@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.62.4] - 2026-11-28
+
+### Fixed
+- establish host-only Link Pages sessions via network SSO
+
 ## [0.62.3] - 2026-11-28
 
 ### Fixed
