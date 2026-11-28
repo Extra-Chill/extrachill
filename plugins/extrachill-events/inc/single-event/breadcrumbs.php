@@ -115,6 +115,13 @@ function ec_events_breadcrumb_trail_archives( $custom_trail ) {
 	}
 	if ( is_tax() ) {
 		$term = get_queried_object();
+		// Non-music formats use the same format-aware title as the H1 (#1816).
+		if ( is_tax( 'event_type' ) && $term && function_exists( 'extrachill_events_event_type_term_title_profile' ) ) {
+			$profile = extrachill_events_event_type_term_title_profile( $term );
+			if ( ! $profile['music'] ) {
+				return '<span>' . esc_html( $profile['archive_title'] ) . '</span>';
+			}
+		}
 		if ( $term && isset( $term->name ) ) {
 			return '<span>' . esc_html( $term->name ) . '</span>';
 		}
@@ -291,6 +298,14 @@ function ec_events_schema_breadcrumb_items( $items ) {
 	if ( is_tax() ) {
 		$term = get_queried_object();
 		if ( $term && isset( $term->name ) ) {
+			$crumb_name = $term->name;
+			// Non-music formats use the same format-aware title as the H1 (#1816).
+			if ( is_tax( 'event_type' ) && function_exists( 'extrachill_events_event_type_term_title_profile' ) ) {
+				$profile = extrachill_events_event_type_term_title_profile( $term );
+				if ( ! $profile['music'] ) {
+					$crumb_name = $profile['archive_title'];
+				}
+			}
 			return array(
 				array(
 					'name' => 'Extra Chill',
@@ -301,7 +316,7 @@ function ec_events_schema_breadcrumb_items( $items ) {
 					'url'  => home_url( '/' ),
 				),
 				array(
-					'name' => $term->name,
+					'name' => $crumb_name,
 					'url'  => '',
 				),
 			);
