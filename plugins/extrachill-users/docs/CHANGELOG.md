@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.77.3] - 2026-11-28
+
+### Fixed
+- establish host-only Link Pages sessions via network SSO
+
 ## [0.77.2] - 2026-11-28
 
 ### Fixed
