@@ -232,6 +232,32 @@ class ArtistUrlImportAbilities {
 		);
 
 		wp_register_ability(
+			'extrachill-events/record-event-source-preview-timeout',
+			array(
+				'label'               => __( 'Record Event Source Preview Timeout', 'extrachill-events' ),
+				'description'         => __( 'Record that a signed-in browser stopped waiting for an event source preview.', 'extrachill-events' ),
+				'category'            => 'extrachill-events',
+				'input_schema'        => array(
+					'type'                 => 'object',
+					'required'             => array( 'url', 'duration_ms' ),
+					'additionalProperties' => false,
+					'properties'           => array(
+						'url'         => array( 'type' => 'string', 'maxLength' => 4096 ),
+						'duration_ms' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => 2147483647 ),
+					),
+				),
+				'output_schema'       => array(
+					'type'       => 'object',
+					'required'   => array( 'recorded' ),
+					'properties' => array( 'recorded' => array( 'type' => 'boolean' ) ),
+				),
+				'execute_callback'    => array( $this, 'executeRecordPreviewTimeout' ),
+				'permission_callback' => array( $this, 'permissionLoggedIn' ),
+				'meta'                => array( 'show_in_rest' => true ),
+			)
+		);
+
+		wp_register_ability(
 			'extrachill-events/submit-event-source',
 			array(
 				'label'               => __( 'Submit Event Source', 'extrachill-events' ),
@@ -1064,7 +1090,75 @@ class ArtistUrlImportAbilities {
 	 * @return array|\WP_Error
 	 */
 	public function executePreview( array $input ) {
-		$normalized = $this->normalizeInputUrl( (string) ( $input['url'] ?? '' ) );
+		$url           = (string) ( $input['url'] ?? '' );
+		$started       = hrtime( true );
+		$qualification = array();
+		$result        = null;
+		// Finish recording even if the browser gives up before qualification returns.
+		$previous_abort_setting = ignore_user_abort( true );
+		try {
+			$result = $this->preview( $url, $qualification );
+			return $result;
+		} finally {
+			try {
+				$outcome = is_wp_error( $result ) ? (string) $result->get_error_code() : ( is_array( $result ) ? 'success' : 'preview_failed' );
+				$this->trackPreview( $url, $outcome, (int) round( ( hrtime( true ) - $started ) / 1e6 ), 'server', $qualification );
+			} finally {
+				ignore_user_abort( (bool) $previous_abort_setting );
+			}
+		}
+	}
+
+	/** Record browser timeouts separately from the server qualification result. */
+	public function executeRecordPreviewTimeout( array $input ): array {
+		$recorded = $this->trackPreview( (string) $input['url'], 'timeout', (int) $input['duration_ms'], 'browser' );
+		return array( 'recorded' => $recorded );
+	}
+
+	/** Write only bounded, diagnostic metadata. Never send the raw URL to analytics. */
+	private function trackPreview( string $url, string $outcome, int $duration_ms, string $origin, array $qualification = array() ): bool {
+		if ( ! function_exists( 'extrachill_track_analytics_event' ) ) {
+			return false;
+		}
+
+		$parts = wp_parse_url( $url );
+		$host  = strtolower( $parts['host'] ?? '' );
+		$path  = '';
+		if ( preg_match( '/\A[a-z0-9.-]{1,253}\z/', $host ) && in_array( strtolower( $parts['scheme'] ?? '' ), array( 'http', 'https' ), true ) ) {
+			// Free-form path segments can contain names, emails, or private tokens.
+			// Keep recognizable calendar routes and the shape, not arbitrary slugs.
+			$public_segments = array( 'calendar', 'calendars', 'event', 'events', 'e', 'show', 'shows', 'tour', 'tour-dates', 'schedule', 'live', 'upcoming', 'tickets', 'venue', 'venues', 'festival', 'festivals', 'music', 'whats-on' );
+			$segments        = explode( '/', trim( $parts['path'] ?? '', '/' ), 9 );
+			foreach ( $segments as $segment ) {
+				if ( '' === $segment ) {
+					continue;
+				}
+				$segment = strtolower( $segment );
+				$path   .= '/' . ( in_array( $segment, $public_segments, true ) ? $segment : ':redacted' );
+			}
+			$path = $path ?: '/';
+		} else {
+			$host = '';
+		}
+
+		return false !== extrachill_track_analytics_event(
+			'event_source_preview',
+			array(
+				'url_host'          => $host,
+				'url_path'          => $path,
+				'outcome'           => $outcome,
+				'origin'            => $origin,
+				'verdict'           => $qualification['verdict'] ?? null,
+				'extraction_method' => $qualification['extraction_method'] ?? null,
+				'events_found'      => $qualification['events_found'] ?? null,
+				'duration_ms'       => $duration_ms,
+			)
+		);
+	}
+
+	/** Run a preview and retain qualification metadata even when admission fails. */
+	private function preview( string $url, array &$qualification ) {
+		$normalized = $this->normalizeInputUrl( $url );
 		if ( is_wp_error( $normalized ) ) {
 			return $normalized;
 		}
@@ -1086,6 +1180,7 @@ class ArtistUrlImportAbilities {
 		if ( is_wp_error( $result ) ) {
 			return $result;
 		}
+		$qualification = $result;
 		$canonical_row = ArtistUrlSubmissionsTable::find_tracked_by_url( (string) $result['canonical_events_url'] );
 		if ( $canonical_row ) {
 			return new \WP_Error(
@@ -1105,7 +1200,7 @@ class ArtistUrlImportAbilities {
 		if ( 0 === $result['events_found'] && empty( $result['existing_coverage']['covered'] ) ) {
 			return new \WP_Error(
 				'no_events_found',
-				__( "We couldn't extract events from that page. Try the manual form below.", 'extrachill-events' ),
+				__( "We couldn't read events from that page. Upload a flyer or enter the event details manually.", 'extrachill-events' ),
 				array( 'status' => 422 )
 			);
 		}
