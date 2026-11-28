@@ -3,7 +3,7 @@
  * Cross-origin write headers for the extrachill.link editor.
  *
  * The Link Page editor runs on extrachill.link and saves to the artist site's
- * REST API with a bearer token (see extrachill-link-token-handoff.php). Its
+ * REST API with a bearer token minted from the Link Pages session. Its
  * saves go through wp.apiFetch, whose built-in httpV1 middleware sends every
  * PUT, PATCH and DELETE as a POST carrying an X-HTTP-Method-Override header.
  * WordPress core honours that header server-side (WP_REST_Server::serve_request)
