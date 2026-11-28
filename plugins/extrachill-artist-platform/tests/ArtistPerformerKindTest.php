@@ -65,6 +65,83 @@ final class ArtistPerformerKindTest extends EC_Artist_Platform_TestCase {
 		}
 	}
 
+	public function test_update_ability_round_trips_the_performer_kind(): void {
+		wp_set_current_user( $this->create_admin_user( 'superadmin' ) );
+		$update = wp_get_ability( 'extrachill/update-artist' );
+		$get    = wp_get_ability( 'extrachill/get-artist-data' );
+		$this->assertNotNull( $update );
+		$this->assertNotNull( $get );
+
+		$this->assertSame( 'music', $get->execute( array( 'artist_id' => $this->profile_id ) )['performer_kind'] );
+
+		$result = $update->execute(
+			array(
+				'artist_id'      => $this->profile_id,
+				'performer_kind' => 'comedy',
+			)
+		);
+		$this->assertNotWPError( $result );
+		$this->assertSame( 'comedy', $result['performer_kind'] );
+		$this->assertSame( 'comedy', $get->execute( array( 'artist_id' => $this->profile_id ) )['performer_kind'] );
+
+		$result = $update->execute(
+			array(
+				'artist_id'      => $this->profile_id,
+				'performer_kind' => 'music',
+			)
+		);
+		$this->assertNotWPError( $result );
+		$this->assertSame( 'music', $result['performer_kind'] );
+		switch_to_blog( $this->artist_blog_id() );
+		try {
+			$this->assertFalse( metadata_exists( 'post', $this->profile_id, EC_ARTIST_PERFORMER_KIND_META ) );
+		} finally {
+			restore_current_blog();
+		}
+	}
+
+	public function test_invalid_kind_rejects_the_whole_update_before_writing(): void {
+		wp_set_current_user( $this->create_admin_user( 'superadmin' ) );
+
+		$result = extrachill_artist_platform_ability_update_artist(
+			array(
+				'artist_id'      => $this->profile_id,
+				'local_city'     => 'Charleston',
+				'performer_kind' => 'opera',
+			)
+		);
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'invalid_performer_kind', $result->get_error_code() );
+		switch_to_blog( $this->artist_blog_id() );
+		try {
+			$this->assertSame( '', get_post_meta( $this->profile_id, '_local_city', true ), 'An invalid kind must not leave a partial update.' );
+			$this->assertSame( 'music', ec_artist_get_performer_kind( $this->profile_id ) );
+		} finally {
+			restore_current_blog();
+		}
+	}
+
+	public function test_non_manager_cannot_change_the_performer_kind(): void {
+		wp_set_current_user( (int) self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$result = extrachill_artist_platform_ability_update_artist(
+			array(
+				'artist_id'      => $this->profile_id,
+				'performer_kind' => 'comedy',
+			)
+		);
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'artist_access_denied', $result->get_error_code() );
+		switch_to_blog( $this->artist_blog_id() );
+		try {
+			$this->assertSame( 'music', ec_artist_get_performer_kind( $this->profile_id ) );
+		} finally {
+			restore_current_blog();
+		}
+	}
+
 	public function test_meta_is_registered_on_artist_profiles(): void {
 		$this->assertSame( 10, has_action( 'init', 'ec_artist_register_performer_kind_meta' ) );
 		switch_to_blog( $this->artist_blog_id() );

@@ -99,6 +99,23 @@ function ec_artist_performer_kind_has_genre( $kind ) {
 }
 
 /**
+ * Error returned for an unsupported performer kind.
+ *
+ * @return WP_Error
+ */
+function ec_artist_invalid_performer_kind_error() {
+	return new WP_Error(
+		'invalid_performer_kind',
+		sprintf(
+			/* translators: %s: comma-separated list of supported kinds. */
+			__( 'Performer kind must be one of: %s.', 'extrachill-artist-platform' ),
+			implode( ', ', array_keys( ec_artist_performer_kind_schema_types() ) )
+		),
+		array( 'status' => 400 )
+	);
+}
+
+/**
  * Read an artist profile's performer kind. Runs on the artist site.
  *
  * @param int $artist_id Artist profile ID.
@@ -120,15 +137,7 @@ function ec_artist_get_performer_kind( $artist_id ) {
  */
 function ec_artist_set_performer_kind( $artist_id, $kind ) {
 	if ( ! ec_artist_is_performer_kind( $kind ) ) {
-		return new WP_Error(
-			'invalid_performer_kind',
-			sprintf(
-				/* translators: %s: comma-separated list of supported kinds. */
-				__( 'Performer kind must be one of: %s.', 'extrachill-artist-platform' ),
-				implode( ', ', array_keys( ec_artist_performer_kind_schema_types() ) )
-			),
-			array( 'status' => 400 )
-		);
+		return ec_artist_invalid_performer_kind_error();
 	}
 	if ( EC_ARTIST_PERFORMER_KIND_DEFAULT === $kind ) {
 		delete_post_meta( (int) $artist_id, EC_ARTIST_PERFORMER_KIND_META );

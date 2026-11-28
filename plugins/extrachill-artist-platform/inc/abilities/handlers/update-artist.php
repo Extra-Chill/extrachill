@@ -53,6 +53,16 @@ function extrachill_artist_platform_ability_update_artist_under_lock( $input, $l
 		return new WP_Error( 'artist_access_denied', 'You are not allowed to manage this artist.' );
 	}
 
+	// Validate the performer kind before any write so an invalid value cannot
+	// leave a partially applied update behind.
+	$performer_kind = null;
+	if ( array_key_exists( 'performer_kind', $input ) ) {
+		$performer_kind = is_string( $input['performer_kind'] ) ? sanitize_key( $input['performer_kind'] ) : '';
+		if ( ! ec_artist_is_performer_kind( $performer_kind ) ) {
+			return ec_artist_invalid_performer_kind_error();
+		}
+	}
+
 	$artist_blog_id = ec_get_blog_id( 'artist' );
 	if ( ! $artist_blog_id ) {
 		return new WP_Error( 'dependency_missing', 'Multisite not configured.' );
@@ -116,8 +126,8 @@ function extrachill_artist_platform_ability_update_artist_under_lock( $input, $l
 		}
 	}
 
-	if ( array_key_exists( 'performer_kind', $input ) ) {
-		$kind_result = ec_artist_set_performer_kind( $artist_id, is_string( $input['performer_kind'] ) ? sanitize_key( $input['performer_kind'] ) : $input['performer_kind'] );
+	if ( null !== $performer_kind ) {
+		$kind_result = ec_artist_set_performer_kind( $artist_id, $performer_kind );
 		if ( is_wp_error( $kind_result ) ) {
 			if ( $did_switch ) {
 				restore_current_blog();
