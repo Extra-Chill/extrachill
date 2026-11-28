@@ -1,8 +1,9 @@
 # Extra Chill Link Pages abilities
 
-Extra Chill Link Pages registers six abilities, all in the core `site` category:
+Extra Chill Link Pages registers 15 abilities, all in the core `site` category:
 
 - one that builds the Link Page editor configuration for the `/edit` shell on the public extrachill.link host;
+- nine that list or manage tabs and feed sections;
 - five that manage team-owned QR codes (`ec_qr_code` posts on the Link Pages storage site).
 
 ## Editor
@@ -17,6 +18,72 @@ Extra Chill Link Pages registers six abilities, all in the core `site` category:
   - It returns `{ available: false }` when no filter supplies both `adapter` and `identities`.
 - **Permission:** `is_user_logged_in`. The ability does no page-level check itself. Which pages a user can edit is decided by the owner adapter answering the filter.
 - **Exposure:** `show_in_rest` false. REST: `GET /wp-json/extrachill/v1/link-pages/editor-configuration` (`plugins/extrachill-api/inc/routes/link-pages/editor-configuration.php`; see [route docs](../../extrachill-api/docs/routes/link-pages/editor-configuration.md)). No `wp extrachill` command found. See the [README](../README.md) "Editor configuration: exit links" section for the `links` contract.
+
+## Tabs and feed sections
+
+All nine abilities share these rules:
+
+- **Input:** `link_page_id` (required integer ≥ 1), the canonical Link Page post ID. Additional inputs are listed below. Use the stable IDs returned by the list ability, not tab slugs or labels.
+- **Gate:** The Users feature gate must allow `link_page_tabs` for the current viewer (the feature declares an `admin` ceiling). If the gate is unavailable or denies access, the ability returns `link_page_tabs_unavailable` (403).
+- **Permission:** The page's owner operation provider must authorize `read` for listing or `save` for mutations. The feature gate does not grant page access on its own.
+- **Exposure:** `show_in_rest` is true for all nine. Only the list ability is marked read-only.
+- **Output:** The current layout, `{ tabs, sections }`, after the operation succeeds. Tabs include `id`, `label`, `slug`, and `section_ids`; editable sections include `id` and, where present, `section_title`, `type`, and `source_config`.
+
+For feed abilities, `source_config` accepts `limit` (integer 1–25, default 10) and `sources` (an ordered list of up to 10 entries, default empty). Each entry requires a registered `type` and accepts the fields defined by that source. The `rss` source requires an absolute HTTP(S) `url`; it stores the URL but does not fetch it.
+
+### `extrachill/list-link-page-tabs`
+
+- **Purpose:** Lists the page's ordered tabs and editable sections. The first tab is the default.
+- **Input:** No additional fields.
+- **Permission:** Owner-provider `read`, subject to the shared gate.
+
+### `extrachill/create-link-page-tab`
+
+- **Purpose:** Appends a tab with a unique slug derived from its label. Assigning a section moves it from any previous tab.
+- **Input:** `label` (required non-empty string, up to 100 characters); `section_ids` (optional ordered list of up to 100 unique existing section IDs, default empty).
+- **Permission:** Owner-provider `save`, subject to the shared gate.
+
+### `extrachill/update-link-page-tab`
+
+- **Purpose:** Renames a tab and/or replaces its section assignments. Renaming regenerates the slug. Assigned sections move from their previous tabs; unassigned sections appear on the default tab.
+- **Input:** `tab_id` (required); `label` and `section_ids` (optional, same constraints as for creation). Omit a field to leave it unchanged.
+- **Permission:** Owner-provider `save`, subject to the shared gate.
+
+### `extrachill/reorder-link-page-tabs`
+
+- **Purpose:** Changes tab order. The first tab becomes the default.
+- **Input:** `tab_ids` (required ordered list of all current tab IDs, each exactly once, up to 20).
+- **Permission:** Owner-provider `save`, subject to the shared gate.
+
+### `extrachill/delete-link-page-tab`
+
+- **Purpose:** Removes a tab without deleting its sections.
+- **Input:** `tab_id` (required).
+- **Permission:** Owner-provider `save`, subject to the shared gate.
+
+### `extrachill/apply-link-page-tab-preset`
+
+- **Purpose:** Appends an editable tab from a preset. `links` assigns unclaimed manual sections; `shows` adds a shows feed; `news` adds an Extra Chill coverage feed; `feed` combines shows and Extra Chill coverage in one feed section.
+- **Input:** `preset` (required: `links`, `shows`, `feed`, or `news`).
+- **Permission:** Owner-provider `save`, subject to the shared gate.
+
+### `extrachill/add-link-page-feed-section`
+
+- **Purpose:** Adds a feed section and optionally assigns it to a tab. Without an assignment, it appears on the default tab if the page has tabs.
+- **Input:** `tab_id` (optional); `section_title` (optional string, up to 200 characters, default empty); `source_config` (optional, defaults as described above).
+- **Permission:** Owner-provider `save`, subject to the shared gate.
+
+### `extrachill/update-link-page-feed-section`
+
+- **Purpose:** Changes a feed section's title and/or replaces its source configuration. A supplied `source_config` replaces the entire configuration rather than merging with it.
+- **Input:** `section_id` (required, must identify a feed section); `section_title` and `source_config` (optional, same constraints as for creation).
+- **Permission:** Owner-provider `save`, subject to the shared gate.
+
+### `extrachill/remove-link-page-feed-section`
+
+- **Purpose:** Deletes a feed section and its source configuration. The layout drops the deleted section from any tab that referenced it.
+- **Input:** `section_id` (required, must identify a feed section).
+- **Permission:** Owner-provider `save`, subject to the shared gate.
 
 ## Managed QR codes
 

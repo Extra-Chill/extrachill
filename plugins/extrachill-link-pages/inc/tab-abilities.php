@@ -221,6 +221,11 @@ function ec_can_manage_link_page_tabs( $input, $operation ) {
 
 /** Register tab and feed tools on the core abilities transport. */
 function ec_register_link_page_tab_abilities() {
+	// abilities-docs: extrachill/list-link-page-tabs, extrachill/create-link-page-tab.
+	// abilities-docs: extrachill/update-link-page-tab, extrachill/reorder-link-page-tabs.
+	// abilities-docs: extrachill/delete-link-page-tab, extrachill/apply-link-page-tab-preset.
+	// abilities-docs: extrachill/add-link-page-feed-section, extrachill/update-link-page-feed-section.
+	// abilities-docs: extrachill/remove-link-page-feed-section.
 	foreach ( ec_link_page_tab_ability_specs() as $name => list( $label, $properties, $required ) ) {
 		$read = 'list-link-page-tabs' === $name;
 		wp_register_ability(
