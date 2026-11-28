@@ -393,7 +393,7 @@ abstract class Owned_Link_Pages {
 						$slug,
 						static function ( $link_page_id, $owner_reference, $created ) use ( $snapshot ) {
 							if ( $created && '' !== $snapshot['description'] && '' === (string) get_post_meta( $link_page_id, '_link_page_bio_text', true ) ) {
-								$saved = ec_save_link_page_persistence_locked( $link_page_id, array( 'bio' => wp_slash( $snapshot['description'] ) ) );
+								$saved = ec_save_link_page_persistence_composed_locked( $link_page_id, array( 'bio' => wp_slash( $snapshot['description'] ) ), '__return_true' );
 								if ( is_wp_error( $saved ) ) {
 									return $saved;
 								}
