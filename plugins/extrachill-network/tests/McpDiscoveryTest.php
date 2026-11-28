@@ -36,11 +36,13 @@ class McpDiscoveryTest extends WP_UnitTestCase {
 		foreach ( array( 'main', 'link_pages' ) as $site ) {
 			switch_to_blog( ec_get_blog_id( $site ) );
 			try {
-				$this->assertSame( $expected, ec_get_mcp_server_card( '/.well-known/mcp', 'GET' ) );
-				$this->assertSame( $expected, ec_get_mcp_server_card( '/.well-known/mcp.json?source=agent', 'GET' ) );
+				foreach ( array( '/.well-known/mcp', '/.well-known/mcp.json?source=agent' ) as $path ) {
+					$this->assertSame( $expected, ec_get_mcp_server_card( $path, 'GET' ) );
+					$this->assertSame( $expected, ec_get_mcp_server_card( $path, 'HEAD' ) );
+					$this->assertNull( ec_get_mcp_server_card( $path, 'POST' ) );
+				}
 				$this->assertNull( ec_get_mcp_server_card( '/.well-known/mcp.txt', 'GET' ) );
 				$this->assertNull( ec_get_mcp_server_card( '/mcp/', 'GET' ) );
-				$this->assertNull( ec_get_mcp_server_card( '/.well-known/mcp', 'POST' ) );
 			} finally {
 				restore_current_blog();
 			}

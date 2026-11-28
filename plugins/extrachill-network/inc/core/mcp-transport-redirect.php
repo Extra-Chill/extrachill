@@ -51,7 +51,7 @@ function ec_get_mcp_auth_endpoint( string $auth_url ): string {
  * @return array<string, mixed>|null Server card, or null for unrelated requests.
  */
 function ec_get_mcp_server_card( string $request_uri, string $method ): ?array {
-	if ( 'GET' !== $method || ! ec_is_mcp_discovery_site() ) {
+	if ( ! in_array( $method, array( 'GET', 'HEAD' ), true ) || ! ec_is_mcp_discovery_site() ) {
 		return null;
 	}
 
@@ -87,11 +87,24 @@ function ec_get_mcp_server_card( string $request_uri, string $method ): ?array {
  * @return void
  */
 function ec_serve_mcp_server_card(): void {
-	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only used for exact path/method comparisons, never emitted.
-	$card = ec_get_mcp_server_card( wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ), $_SERVER['REQUEST_METHOD'] ?? 'GET' );
-	if ( null !== $card ) {
-		wp_send_json( $card, 200 );
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only used for exact method comparisons.
+	$method = $_SERVER['REQUEST_METHOD'] ?? 'GET';
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only used for exact path comparisons, never emitted.
+	$card = ec_get_mcp_server_card( wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ), $method );
+	if ( null === $card ) {
+		return;
 	}
+
+	if ( 'HEAD' === $method ) {
+		// Match wp_send_json() headers without writing the card body.
+		if ( ! headers_sent() ) {
+			header( 'Content-Type: application/json; charset=' . get_option( 'blog_charset' ) );
+			status_header( 200 );
+		}
+		exit;
+	}
+
+	wp_send_json( $card, 200 );
 }
 
 /**

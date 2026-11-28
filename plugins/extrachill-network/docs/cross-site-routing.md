@@ -82,7 +82,7 @@ Once a site key is resolved (by any of the three mechanisms above, or known ahea
 
 ## Public MCP discovery
 
-On `extrachill.com` and `extrachill.link`, `GET /.well-known/mcp` and `GET /.well-known/mcp.json` return the same JSON server card. Front-end responses also advertise the connection guide with `Link: <https://extrachill.com/mcp/>; rel="mcp"`, including on `HEAD /`.
+On `extrachill.com` and `extrachill.link`, `GET /.well-known/mcp` and `GET /.well-known/mcp.json` return the same JSON server card. `HEAD` on either path returns the same status and headers without the body. Front-end responses also advertise the connection guide with `Link: <https://extrachill.com/mcp/>; rel="mcp"`, including on `HEAD /`.
 
 Use the card's `endpoint` for Streamable HTTP and `authorization.protected_resource_metadata` for OAuth discovery. Both point to `auth.extrachill.com`; the protected resource is `https://auth.extrachill.com`, not the main site. The `/mcp/` URL on `extrachill.com` is the connection guide and a friendly transport alias: POST, DELETE, and GET with `Accept: text/event-stream` still receive a 307 to the canonical auth endpoint.
 
