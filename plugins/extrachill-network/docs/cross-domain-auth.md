@@ -143,7 +143,7 @@ only; `/edit` refreshes them from the session before they expire.
 
 **Single Session**: User's WordPress session is one per user, not per domain — but only across sites that share the `.extrachill.com` cookie. The browser handoff creates an independent session on `extrachill.link`.
 
-**Logout Behavior**: Logout from any `.extrachill.com` site clears the shared session cookie across all `.extrachill.com` domains. Logout on either domain does not end the session on the other. Sign out on both domains to end both sessions. A later visit to `/edit` can create a new Link Pages session if the network session is still active.
+**Logout Behavior**: The site's Log Out link ends the local WordPress session and sends the browser through the other domain to end that session too. On `extrachill.link`, logout also removes the editor hint and suppresses automatic sign-in. An explicit **Sign in to edit** still works.
 
 **Blog Switching**: User remains logged in when visiting different `.extrachill.com` sites
 
@@ -183,30 +183,11 @@ setcookie(
 
 ### Logout Process
 
-**Step 1: User Clicks Logout Link**
-- Link includes nonce for security
-- Posts to `/wp-login.php?action=logout`
+1. `extrachill-users` verifies the session-bound logout nonce and calls `wp_logout()` to destroy the local session token and clear its cookies.
+2. `extrachill-network` sends the browser to the other host with a signed, single-use logout grant that expires after 60 seconds. The grant binds the account, destination and allow-listed return URL. The receiving host destroys its browser's session for that account and clears its own cookies, then redirects back with a 303. Link Pages logout returns to the originating public page (or the Link Pages root if the URL is not allowed); network logout returns to the originating site's home.
+3. On the Link Pages host, logout expires the editor hint and any outstanding SSO state. A host-only signed-out cookie blocks both the public pencil and `/edit` from starting SSO automatically, even with a stale editor signal. Successful explicit Link Pages SSO clears the marker.
 
-**Step 2: Cookie Cleared**
-```php
-// WordPress deletes authentication cookies
-setcookie(
-    'wordpress_logged_in_[hash]',
-    '',
-    time() - 3600,
-    '/',
-    '.extrachill.com'
-);
-```
-
-**Step 3: Session Ended**
-- User no longer authenticated on any site
-- Accessing member-only content redirects to login
-- Session data cleared
-
-**Step 4: Redirect**
-- Redirects to login page or home page
-- User can login again if needed
+WordPress stores both sites’ session tokens in the same user meta. Destroying all of a user's sessions invalidates both tokens; changing the password also invalidates existing WordPress auth cookies.
 
 ## Multisite User Creation
 
@@ -413,17 +394,13 @@ Cross-domain auth relies on:
 
 ### Logout behavior expectations
 
-**Likely Cause**: User is member of multiple blogs with different cache
-
-**Solution**:
-1. Clear browser cookies manually
-2. Wait for cache expiration
-3. Login again
+Both front-channel hops must complete for both browser sessions to end. If the browser blocks the hop, the grant expires, or the hosts are signed in as different accounts, the other session is not logged out. A failed hop cannot undo the local logout. On Link Pages, the signed-out marker still blocks automatic SSO after a local logout.
 
 ## Cross-References
 
 - [Blog ID Helpers](blog-id-helpers.md)
 - [extrachill-users authentication](../../extrachill-users/docs/authentication.md) - Authentication system
 - `inc/link-pages/browser-session.php` - `extrachill.link` browser SSO
+- `inc/link-pages/browser-logout.php` - cross-domain browser logout
 - [WordPress Multisite Handbook](https://developer.wordpress.org/plugins/multisite/)
 - [WordPress Security Handbook](https://developer.wordpress.org/plugins/security/)

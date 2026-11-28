@@ -27,6 +27,26 @@ const EC_LINK_EDITOR_HINT_COOKIE   = 'ec_link_editor';
 const EC_LINK_EDITOR_PRIMED_COOKIE = 'ec_link_editor_primed';
 const EC_LINK_EDITOR_HINT_ACTION   = 'ec_link_editor_hint';
 
+/** Host-only marker read by /edit and by the cacheable public pencil. */
+function ec_network_link_signed_out_cookie(): string {
+	return 'https' === ec_network_link_session_scheme() ? '__Host-ec_link_signed_out' : 'ec_link_signed_out';
+}
+
+function ec_network_link_is_signed_out(): bool {
+	return '1' === ( $_COOKIE[ ec_network_link_signed_out_cookie() ] ?? '' );
+}
+
+/** Forget the editor signal and cancel any outstanding browser sign-in state. */
+function ec_network_link_mark_signed_out(): void {
+	if ( ! ec_network_link_editor_hint_on_public_host() || headers_sent() ) {
+		return;
+	}
+	ec_network_link_editor_hint_set_cookie( EC_LINK_EDITOR_HINT_COOKIE, '', 1, '', false );
+	ec_network_link_editor_hint_set_cookie( ec_network_link_signed_out_cookie(), '1', time() + YEAR_IN_SECONDS, '', false );
+	ec_network_link_session_set_state_cookie( '', 1 );
+}
+add_action( 'wp_logout', 'ec_network_link_mark_signed_out', 10, 0 );
+
 /**
  * Public Link Page host (e.g. extrachill.link).
  *
@@ -129,7 +149,7 @@ function ec_network_link_editor_hint_handle() {
 	$return   = isset( $_GET['return'] ) ? esc_url_raw( wp_unslash( $_GET['return'] ) ) : ''; // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Idempotent, non-credential hint.
 	$fallback = function_exists( 'ec_get_site_url' ) && ec_get_site_url( 'main' ) ? ec_get_site_url( 'main' ) : home_url( '/' );
 
-	if ( ec_network_link_editor_hint_on_public_host() ) {
+	if ( ec_network_link_editor_hint_on_public_host() && ! ec_network_link_is_signed_out() ) {
 		ec_network_link_editor_hint_set_cookie( EC_LINK_EDITOR_HINT_COOKIE, '1', time() + YEAR_IN_SECONDS, '', false );
 	}
 

@@ -488,7 +488,9 @@ function ec_link_page_apply_host_features( $projection, $owned, $context ) {
 		 *                                     `session_url` (same-origin GET returning
 		 *                                     {token, expires_at} for a signed-in
 		 *                                     visitor, 401 otherwise), and optional
-		 *                                     `handoff_url` and `network_url`.
+		 *                                     `handoff_url`, `network_url`, and
+		 *                                     `editor_cookie` / `signed_out_cookie`
+		 *                                     (host-supplied cookie names; value `1`).
 		 * @param int         $link_page_id    Link Page ID.
 		 * @param string      $owner_reference Normalized owner reference.
 		 */
@@ -504,6 +506,12 @@ function ec_link_page_apply_host_features( $projection, $owned, $context ) {
 				$url = esc_url_raw( (string) ( $endpoints[ $key ] ?? '' ), array( 'http', 'https' ) );
 				if ( '' !== $url ) {
 					$attributes[ 'data-extrch-' . $attribute ] = $url;
+				}
+			}
+			foreach ( array( 'editor_cookie' => 'editor-cookie', 'signed_out_cookie' => 'signed-out-cookie' ) as $key => $attribute ) {
+				$name = $endpoints[ $key ] ?? '';
+				if ( is_string( $name ) && preg_match( '/^[a-zA-Z0-9_-]+$/D', $name ) ) {
+					$attributes[ 'data-extrch-' . $attribute ] = $name;
 				}
 			}
 			$projection['_features']['edit'] = true;
