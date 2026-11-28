@@ -97,8 +97,8 @@ if ( ! function_exists( 'extrachill_cache_filter_headers' ) ) {
 	 *
 	 * Header names are matched case-insensitively and emitted in allowlist order.
 	 * Content-Type and Last-Modified use the final valid value. Distinct repeated
-	 * policy values are retained in encounter order because multiple policies can
-	 * be additive; exact duplicates are discarded.
+	 * values for Link and policy headers are retained in encounter order; exact
+	 * duplicates are discarded.
 	 *
 	 * @param mixed $headers Header lines or arrays with name/value keys.
 	 * @return array<int,array{name:string,value:string}> Safe canonical headers.
@@ -107,6 +107,7 @@ if ( ! function_exists( 'extrachill_cache_filter_headers' ) ) {
 		$allowed = array(
 			'content-type'                        => 'Content-Type',
 			'last-modified'                       => 'Last-Modified',
+			'link'                                => 'Link',
 			'content-security-policy'             => 'Content-Security-Policy',
 			'content-security-policy-report-only' => 'Content-Security-Policy-Report-Only',
 			'permissions-policy'                  => 'Permissions-Policy',
