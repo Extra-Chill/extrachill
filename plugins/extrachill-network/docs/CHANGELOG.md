@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.48.0] - 2026-11-28
+
+### Added
+- advertise MCP discovery on public hosts
+
+### Fixed
+- prevent duplicate Turnstile bot flags after verification
+
 ## [2.47.4] - 2026-11-28
 
 ### Fixed
