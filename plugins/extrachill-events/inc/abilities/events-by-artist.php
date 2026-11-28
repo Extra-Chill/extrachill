@@ -34,6 +34,11 @@ function extrachill_events_register_events_by_artist_ability(): void {
 						'minimum'     => 1,
 						'description' => __( 'Canonical main-site artist term ID.', 'extrachill-events' ),
 					),
+					'allow_mapping'  => array(
+						'type'        => 'boolean',
+						'description' => 'Allow lazy artist mapping. Set false for read-only projections.',
+						'default'     => true,
+					),
 					'scope'          => array(
 						'type' => 'string',
 						'enum' => array( 'upcoming', 'past', 'all' ),
@@ -86,7 +91,7 @@ function extrachill_events_ability_events_by_artist( array $input ) {
 		return new WP_Error( 'missing_artist_identity', __( 'A canonical artist_term_id is required.', 'extrachill-events' ), array( 'status' => 400 ) );
 	}
 
-	$resolved = extrachill_events_resolve_artist_term( $artist_term_id );
+	$resolved = extrachill_events_resolve_artist_term( $artist_term_id, $input['allow_mapping'] ?? true );
 	if ( is_wp_error( $resolved ) ) {
 		return $resolved;
 	}
@@ -126,7 +131,7 @@ function extrachill_events_ability_events_by_artist( array $input ) {
  * @param int $artist_term_id Canonical main-site artist term ID.
  * @return array{term_id:int,term_slug:string}|WP_Error
  */
-function extrachill_events_resolve_artist_term( int $artist_term_id ) {
+function extrachill_events_resolve_artist_term( int $artist_term_id, bool $allow_mapping = true ) {
 	$main_blog_id   = (int) ec_get_blog_id( 'main' );
 	$events_blog_id = (int) ec_get_blog_id( 'events' );
 	if ( $main_blog_id < 1 || $events_blog_id < 1 ) {
@@ -145,6 +150,9 @@ function extrachill_events_resolve_artist_term( int $artist_term_id ) {
 
 		$mapped_term_id = absint( get_term_meta( $artist_term_id, EXTRACHILL_EVENTS_ARTIST_TERM_META, true ) );
 		if ( $mapped_term_id < 1 ) {
+			if ( ! $allow_mapping ) {
+				return new WP_Error( 'artist_mapping_missing', __( 'No Events artist mapping exists.', 'extrachill-events' ), array( 'status' => 404 ) );
+			}
 			$mapped_term_id = extrachill_events_maybe_map_artist_term( $canonical, $events_blog_id );
 			if ( is_wp_error( $mapped_term_id ) ) {
 				return $mapped_term_id;

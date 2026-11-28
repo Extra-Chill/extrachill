@@ -302,8 +302,8 @@ function ec_sanitize_link_page_links_locked( $links, $link_page_id, $existing_id
 
 		if ( 'manual' !== $type ) {
 			$source_config = is_array( $existing_section['source_config'] ?? null ) ? $existing_section['source_config'] : array();
-			if ( array_key_exists( 'source_config', $section ) ) {
-				$source_config = ec_sanitize_link_page_section_source_config( $type, $section['source_config'] );
+			if ( array_key_exists( 'source_config', $section ) && ( 'feed' !== $type || ( $existing_section['source_config'] ?? null ) !== $section['source_config'] ) ) {
+				$source_config = 'feed' === $type ? ec_sanitize_link_page_feed_config( $section['source_config'] ) : ec_sanitize_link_page_section_source_config( $type, $section['source_config'] );
 				if ( is_wp_error( $source_config ) ) {
 					return $source_config;
 				}
@@ -883,8 +883,9 @@ function ec_save_link_page_persistence_locked( $link_page_id, $save_data ) {
 
 /** Persist and finalize a composed save while the exact page lock is held. */
 function ec_save_link_page_persistence_composed_locked( $link_page_id, $save_data, $finalizer ) {
-	$meta_keys = array(
+	$meta_keys  = array(
 		'links'                   => '_link_page_links',
+		'tabs'                    => '_link_page_tabs',
 		'css_vars'                => '_link_page_custom_css_vars',
 		'bio'                     => '_link_page_bio_text',
 		'display_title'           => '_link_page_display_title',
@@ -903,9 +904,13 @@ function ec_save_link_page_persistence_composed_locked( $link_page_id, $save_dat
 		'schema_entity_type'      => '_link_page_schema_entity_type',
 		'schema_entity_url'       => '_link_page_schema_entity_url',
 	);
-	$touched   = array_intersect_key( $meta_keys, $save_data );
+	$edit_feeds = ! empty( $save_data['edit_feeds'] );
+	if ( ( array_key_exists( 'tabs', $save_data ) || $edit_feeds ) && ! ec_link_page_tabs_available() ) {
+		return new WP_Error( 'link_page_tabs_unavailable', 'Link Page tabs are unavailable.', array( 'status' => 403 ) );
+	}
+	$touched = array_intersect_key( $meta_keys, $save_data );
 	if ( array_key_exists( 'links', $save_data ) ) {
-		$touched += ec_link_page_id_meta_keys();
+		$touched += ec_link_page_id_meta_keys() + ec_link_page_previous_links_meta_keys();
 	}
 	$snapshots = array();
 	foreach ( $touched as $meta_key ) {
@@ -919,7 +924,25 @@ function ec_save_link_page_persistence_composed_locked( $link_page_id, $save_dat
 		if ( is_wp_error( $refused ) ) {
 			return ec_compensate_link_page_save_error( $link_page_id, $snapshots, $refused );
 		}
-		$links = ec_sanitize_link_page_links_locked( $save_data['links'], $link_page_id, ec_collect_link_page_element_ids( is_array( $stored_links ) ? $stored_links : array() ), ec_link_page_existing_sections( is_array( $stored_links ) ? $stored_links : array() ) );
+		$stored_sections = ec_link_page_existing_sections( $stored_links );
+		$incoming        = $save_data['links'];
+		if ( ! is_array( $incoming ) ) {
+			return new WP_Error( 'invalid_link_page_links', 'Link Page links must be an array.' );
+		}
+		if ( ! $edit_feeds ) {
+			$feeds    = array_values( array_filter( $stored_sections, static fn( $section ) => 'feed' === ( $section['type'] ?? '' ) ) );
+			$feed_ids = array_column( $feeds, 'id' );
+			foreach ( $incoming as $section ) {
+				if ( 'feed' === sanitize_key( $section['type'] ?? '' ) || in_array( sanitize_text_field( $section['id'] ?? '' ), $feed_ids, true ) ) {
+					return new WP_Error( 'link_page_feed_requires_ability', 'Use the feed section abilities to edit a feed.', array( 'status' => 400 ) );
+				}
+			}
+			if ( $feeds && isset( $incoming[0]['link_text'] ) ) {
+				$incoming = array( array( 'links' => $incoming ) );
+			}
+			$incoming = array_merge( $incoming, $feeds );
+		}
+		$links = ec_sanitize_link_page_links_locked( $incoming, $link_page_id, ec_collect_link_page_element_ids( is_array( $stored_links ) ? $stored_links : array() ), $stored_sections );
 		if ( is_wp_error( $links ) ) {
 			return ec_compensate_link_page_save_error( $link_page_id, $snapshots, $links );
 		}
@@ -932,6 +955,17 @@ function ec_save_link_page_persistence_composed_locked( $link_page_id, $save_dat
 		$writes['_link_page_links'] = array(
 			'value'  => $links,
 			'delete' => false,
+		);
+	}
+	if ( array_key_exists( 'tabs', $save_data ) ) {
+		$sections = $writes['_link_page_links']['value'] ?? get_post_meta( $link_page_id, '_link_page_links', true );
+		$tabs     = ec_sanitize_link_page_tabs( $save_data['tabs'], ec_link_page_existing_sections( $sections ) );
+		if ( is_wp_error( $tabs ) ) {
+			return ec_compensate_link_page_save_error( $link_page_id, $snapshots, $tabs );
+		}
+		$writes['_link_page_tabs'] = array(
+			'value'  => $tabs,
+			'delete' => ! $tabs,
 		);
 	}
 	if ( array_key_exists( 'css_vars', $save_data ) ) {
@@ -1348,6 +1382,13 @@ function ec_prepare_owned_link_page_creation( $owner_reference, $title, $slug, $
 		$error       = is_wp_error( $compensated ) ? $compensated : new WP_Error( 'link_page_default_styles_failed', 'The Link Page default styles could not be persisted.' );
 		return ec_compensate_link_page_creation_error( $error, $existing, $owner_reference, $previous_slug );
 	}
+	if ( ! $existing && ec_link_page_tabs_available() ) {
+		$layout = ec_seed_link_page_layout( $link_page_id, $owner_reference );
+		if ( is_wp_error( $layout ) ) {
+			$compensated = ec_compensate_created_link_page( $link_page_id );
+			return is_wp_error( $compensated ) ? $compensated : $layout;
+		}
+	}
 	return (int) $link_page_id;
 }
 
@@ -1386,6 +1427,8 @@ function ec_cleanup_expired_link_page_links() {
 			return $keep;
 		};
 		if ( $sections ) {
+			// Feed configuration is preserved by the ordinary save path.
+			$data['links'] = array_values( array_filter( $data['links'], static fn( $section ) => 'feed' !== ( $section['type'] ?? '' ) ) );
 			foreach ( $data['links'] as &$section ) {
 				$section['links'] = array_values( array_filter( $section['links'] ?? array(), $filter ) );
 			}

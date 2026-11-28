@@ -36,6 +36,16 @@ function esc_attr_e( $text ) {
 function esc_html_e( $text ) {
 	echo $text; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- pass-through stub of the escaping function itself.
 }
+function esc_attr__( $text ) {
+	return esc_attr( $text );
+}
+function untrailingslashit( $value ) {
+	return rtrim( $value, '/\\' );
+}
+function nocache_headers() {}
+function ec_feature_available( $feature ) {
+	return true === ( $GLOBALS['ec_test']['features'][ $feature ] ?? false );
+}
 function esc_attr( $value ) {
 	return htmlspecialchars( (string) $value, ENT_QUOTES, 'UTF-8' ); }
 function esc_url( $value ) {

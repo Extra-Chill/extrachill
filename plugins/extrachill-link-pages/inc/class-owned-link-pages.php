@@ -876,6 +876,10 @@ abstract class Owned_Link_Pages {
 		}
 		$owner_id         = (int) $snapshot['source'][ static::source_id_key() ];
 		$data['revision'] = self::persistence_revision( $data );
+		// Legacy clients edit only ordinary sections; feed abilities own feed mutations.
+		foreach ( array( 'links', 'link_sections' ) as $key ) {
+			$data[ $key ] = array_values( array_filter( $data[ $key ], static fn( $section ) => 'feed' !== ( $section['type'] ?? '' ) ) );
+		}
 		return array(
 			static::KIND => array(
 				static::OWNER_KIND . '_id' => $owner_id,
