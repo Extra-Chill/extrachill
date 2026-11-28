@@ -1,7 +1,6 @@
 /**
  * WordPress dependencies
  */
-// eslint-disable-next-line import/no-extraneous-dependencies -- WordPress external.
 import { useEffect, useId, useState } from '@wordpress/element';
 
 const run = ( name, input, read = false ) => {

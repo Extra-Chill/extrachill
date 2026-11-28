@@ -6,6 +6,13 @@
  */
 
 defined( 'ABSPATH' ) || exit;
+
+/**
+ * @var array[]   $items   Merged feed items.
+ * @var bool|null $pending Whether external feeds are pending ingestion.
+ */
+$items   = isset( $items ) && is_array( $items ) ? $items : array();
+$pending = $pending ?? false;
 ?>
 <section class="extrch-link-page-feed">
 	<?php if ( ! empty( $section['section_title'] ) ) : ?>

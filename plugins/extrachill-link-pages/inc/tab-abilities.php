@@ -310,7 +310,7 @@ function ec_mutate_link_page_layout_locked( $id, $name, $input ) {
 		return is_wp_error( $layout ) ? $layout : $data;
 	}
 	$tabs          = array_column( $layout['tabs'], null, 'id' );
-	$sections      = ec_link_page_existing_sections( $data['links'] );
+	$sections      = (array) ec_link_page_existing_sections( $data['links'] );
 	$tab_id        = $input['tab_id'] ?? '';
 	$section_id    = $input['section_id'] ?? '';
 	$section_index = array_search( $section_id, array_map( static fn( $section ) => $section['id'] ?? '', $sections ), true );
