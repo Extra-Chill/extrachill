@@ -42,7 +42,7 @@ class ArtistRouteGenresAdapterTest extends TestCase {
 		$source = $this->artist_route_source();
 
 		$this->assertStringContainsString(
-			"array( 'name', 'bio', 'local_city', 'genres', 'profile_image_id', 'header_image_id', 'local_scene' )",
+			"array( 'name', 'bio', 'local_city', 'genres', 'performer_kind', 'profile_image_id', 'header_image_id', 'local_scene' )",
 			$source
 		);
 	}
