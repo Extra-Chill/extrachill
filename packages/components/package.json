@@ -170,7 +170,7 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@extrachill/tokens": "^0.9.1",
+    "@extrachill/tokens": "file:../tokens",
     "react": "^18.0.0 || ^19.0.0"
   },
   "peerDependenciesMeta": {
@@ -179,7 +179,7 @@
     }
   },
   "devDependencies": {
-    "@extrachill/tokens": "^0.9.1",
+    "@extrachill/tokens": "file:../tokens",
     "@types/react": "^19.0.0",
     "playwright": "^1.62.1",
     "sass": "^1.90.0",

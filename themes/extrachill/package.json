@@ -7,7 +7,7 @@
     "build": "cp node_modules/@extrachill/tokens/css/root.css assets/css/root.css && cp node_modules/@extrachill/tokens/css/theme.json theme.json && cp node_modules/@extrachill/components/dist/components.css assets/css/components.css && node scripts/build-taxonomy-badges.js && node scripts/build-design-system.js"
   },
   "dependencies": {
-    "@extrachill/components": "^0.9.6",
-    "@extrachill/tokens": "^0.9.1"
+    "@extrachill/components": "file:../../packages/components",
+    "@extrachill/tokens": "file:../../packages/tokens"
   }
 }
