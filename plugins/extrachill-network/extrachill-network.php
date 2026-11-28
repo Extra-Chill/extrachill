@@ -3,7 +3,7 @@
  * Plugin Name: Extra Chill Network
  * Plugin URI: https://extrachill.com
  * Description: Network administration foundation for the ExtraChill Platform. Provides network-wide Cloudflare Turnstile integration and consolidated network admin menu.
- * Version: 2.47.2
+ * Version: 2.47.4
  * Author: Chris Huber
  * Author URI: https://chubes.net
  * Network: true
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_NETWORK_VERSION', '2.47.2' );
+define( 'EXTRACHILL_NETWORK_VERSION', '2.47.4' );
 define( 'EXTRACHILL_NETWORK_PLUGIN_FILE', __FILE__ );
 define( 'EXTRACHILL_NETWORK_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_NETWORK_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -43,6 +43,12 @@ define( 'EXTRACHILL_NETWORK_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
  * downstream changes.
  */
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/blog-ids.php';
+require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/link-pages/cookie-domain.php';
+
+// Core sets the multisite cookie domain before plugins_loaded.
+if ( is_multisite() && ! defined( 'COOKIE_DOMAIN' ) && ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) ) {
+	define( 'COOKIE_DOMAIN', '' );
+}
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/artist-identity.php';
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/stories.php';
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/rate-limit.php';

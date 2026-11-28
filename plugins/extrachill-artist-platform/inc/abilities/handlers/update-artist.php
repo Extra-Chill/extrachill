@@ -59,8 +59,8 @@ function extrachill_artist_platform_ability_update_artist_under_lock( $input, $l
 	}
 	$did_switch = get_current_blog_id() !== (int) $artist_blog_id;
 	if ( $did_switch ) {
+		// switch_to_blog() always returns true; verify the switch took effect instead.
 		switch_to_blog( $artist_blog_id );
-		// Defensive: confirm the switch actually landed on the artist blog.
 		if ( get_current_blog_id() !== (int) $artist_blog_id ) {
 			return new WP_Error( 'dependency_missing', 'Multisite not configured.' );
 		}

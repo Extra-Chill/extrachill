@@ -1,7 +1,12 @@
 /**
+ * WordPress dependencies
+ */
+import { __ } from '@wordpress/i18n';
+/**
  * External dependencies
  */
 import React, { useEffect, useMemo, useState, useRef } from 'react';
+import { render } from '@wordpress/element';
 import {
 	ActionRow,
 	Badge,
@@ -16,13 +21,6 @@ import {
 	PanelHeader,
 	ResponsiveTabs,
 } from '@extrachill/components';
-
-/**
- * WordPress dependencies
- */
-import { __ } from '@wordpress/i18n';
-import { render } from '@wordpress/element';
-
 /**
  * Internal dependencies
  */
@@ -66,20 +64,22 @@ const useDebounce = (value, delay) => {
 };
 
 const useConfig = () => {
-	const rawConfig = window.ecArtistManagerConfig;
-	return useMemo( () => {
-		const config = rawConfig || {};
-		return {
-			restUrl: config.restUrl,
-			nonce: config.nonce,
-			userArtists: Array.isArray(config.userArtists) ? config.userArtists : [],
-			selectedId: config.selectedId || 0,
-			artistSiteUrl: config.artistSiteUrl || '',
-			eventsSubmitUrl: config.eventsSubmitUrl || '',
-			qrCodesUrl: config.qrCodesUrl || '',
-			assets: config.assets || {},
-		};
-	}, [ rawConfig ] );
+	return useMemo(
+		() => {
+			const config = window.ecArtistManagerConfig || {};
+			return {
+				restUrl: config.restUrl,
+				nonce: config.nonce,
+				userArtists: Array.isArray(config.userArtists) ? config.userArtists : [],
+				selectedId: config.selectedId || 0,
+				artistSiteUrl: config.artistSiteUrl || '',
+				eventsSubmitUrl: config.eventsSubmitUrl || '',
+				qrCodesUrl: config.qrCodesUrl || '',
+				assets: config.assets || {},
+			};
+		},
+		[]
+	);
 };
 
 
@@ -144,9 +144,7 @@ const InfoTab = ({ formState, setFormState, selectedId }) => {
 							accept="image/*"
 							onChange={(e) => {
 								const file = e.target.files?.[0];
-								if (file) {
-									handleFileUpload(file, 'profile');
-								}
+								if (file) {handleFileUpload(file, 'profile');}
 							}}
 						/>
 						{formState.profileImage && (
@@ -169,9 +167,7 @@ const InfoTab = ({ formState, setFormState, selectedId }) => {
 							accept="image/*"
 							onChange={(e) => {
 								const file = e.target.files?.[0];
-								if (file) {
-									handleFileUpload(file, 'header');
-								}
+								if (file) {handleFileUpload(file, 'header');}
 							}}
 						/>
 						{formState.headerImage && (

@@ -2,6 +2,36 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.62.4] - 2026-11-28
+
+### Fixed
+- establish host-only Link Pages sessions via network SSO
+
+## [0.62.3] - 2026-11-28
+
+### Fixed
+- route partner RSVPs into My Shows
+
+## [0.62.2] - 2026-11-28
+
+### Fixed
+- rate-limit anonymous calendar feed requests
+
+## [0.62.1] - 2026-11-28
+
+### Fixed
+- prefer partner flyers and label free external tickets RSVP
+
+## [0.62.0] - 2026-11-28
+
+### Added
+- add event type filtering to the public calendar feed
+
+## [0.61.0] - 2026-11-26
+
+### Added
+- keyed partner-scoped venue events API for partner websites
+
 ## [0.60.0] - 2026-11-22
 
 ### Added

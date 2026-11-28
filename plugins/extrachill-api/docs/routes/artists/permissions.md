@@ -26,10 +26,10 @@ Tells extrachill.link whether the logged-in user can edit a specific artist prof
 - The extrachill.link edit button sends a **wp-native bearer token** in the
   `Authorization: Bearer <token>` header, resolved network-wide by wp-native's
   `determine_current_user` filter. It does **not** use cross-site cookies.
-- The token is bootstrapped on the artist site (where the `.extrachill.com`
-  cookie is first-party) via the mint handoff endpoint
-  (`inc/auth/extrachill-link-token-handoff.php`) and returned to the client in a
-  URL fragment. See the artist-platform edit-button JS for the client flow.
+- The token is minted from the visitor's host-only extrachill.link session by
+  the same-origin admin-ajax action `ec_link_session_token` (extrachill-network
+  `inc/link-pages/site-integration.php`). See the extrachill-link-pages
+  edit-button JS for the client flow.
 
 ## CORS Behavior
 - Handled by WordPress core's default REST CORS (`rest_send_cors_headers` +
