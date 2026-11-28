@@ -242,7 +242,7 @@ add_filter( 'ec_users_avatar_menu_login_url', 'ec_network_link_page_header_login
 /** Obtain a REST nonce without personalizing cacheable public HTML. */
 function ec_network_link_session_status() {
 	nocache_headers();
-	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! is_user_logged_in() || empty( $_COOKIE[ LOGGED_IN_COOKIE ] ) || (int) wp_validate_auth_cookie( '', 'logged_in' ) !== get_current_user_id() ) {
+	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! is_user_logged_in() || (int) wp_validate_auth_cookie( '', 'logged_in' ) !== get_current_user_id() ) {
 		wp_send_json( array(), 401 );
 	}
 	wp_send_json( array( 'nonce' => wp_create_nonce( 'wp_rest' ) ) );

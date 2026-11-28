@@ -132,7 +132,7 @@ function ec_network_link_session_mint() {
 
 	nocache_headers();
 	header( 'Referrer-Policy: no-referrer' );
-	$user_id = empty( $_COOKIE[ LOGGED_IN_COOKIE ] ) ? 0 : (int) wp_validate_auth_cookie( '', 'logged_in' );
+	$user_id = (int) wp_validate_auth_cookie( '', 'logged_in' );
 	if ( ! $user_id || get_current_user_id() !== $user_id ) {
 		if ( $prompt && function_exists( 'ec_users_login_url_with_redirect' ) ) {
 			$resume = ec_network_link_session_mint_url( $return, $challenge );
