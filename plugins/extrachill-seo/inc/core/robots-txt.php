@@ -4,7 +4,8 @@
  *
  * Enhances WordPress core virtual robots.txt with Extra Chill rules.
  * WordPress core provides the base (User-agent, Disallow wp-admin, Sitemap per-subsite).
- * This filter adds AI crawler blocking, query parameter blocking, and wp-json blocking.
+ * This filter adds query parameter and wp-json restrictions, plus asset allowances.
+ * No crawlers are blocked by name unless configured through a filter.
  *
  * Replaces the static robots.txt file that served the same content to every subsite
  * with a dynamic per-subsite output via WordPress's `robots_txt` filter.
@@ -38,25 +39,16 @@ add_filter(
 			return $output;
 		}
 
-		$extra_rules = '';
+		$extra_rules = "\n";
 
-		// Block AI training crawlers that scrape content for model training.
-		// These crawlers do not drive traffic — they only extract content.
-		$ai_crawlers = array(
-			'GPTBot'             => 'OpenAI training crawler',
-			'ChatGPT-User'       => 'ChatGPT browsing feature',
-			'CCBot'              => 'Common Crawl (used for AI training)',
-			'Google-Extended'    => 'Google AI training (Gemini/Bard)',
-			'anthropic-ai'       => 'Anthropic training crawler',
-			'ClaudeBot'          => 'Anthropic Claude crawler',
-			'Bytespider'         => 'ByteDance/TikTok crawler',
-			'FacebookBot'        => 'Meta AI training crawler',
-			'meta-externalagent' => 'Meta content crawler (newer agent, distinct from FacebookBot)',
-			'Applebot-Extended'  => 'Apple AI training crawler',
-		);
+		/**
+		 * Filters the crawler user-agent names to block on public sites.
+		 *
+		 * @param string[] $blocked_crawlers Crawler names, empty by default.
+		 */
+		$blocked_crawlers = apply_filters( 'extrachill_seo_robots_blocked_crawlers', array() );
 
-		$extra_rules .= "\n# Block AI training crawlers\n";
-		foreach ( $ai_crawlers as $bot => $description ) {
+		foreach ( $blocked_crawlers as $bot ) {
 			$extra_rules .= "User-agent: {$bot}\n";
 			$extra_rules .= "Disallow: /\n\n";
 		}
