@@ -44,7 +44,8 @@ async function verify() {
 	for ( const referrer of [ '', 'https://other.example/', 'https://example.com.evil.net/' ] ) {
 		const result = await run( { referrer } );
 		assert.equal( result.navigations.length, 0 );
-		assert.equal( result.requests.length, 1 );
+		// Anonymous visitors without an editor signal make no session request.
+		assert.equal( result.requests.length, 0 );
 		assert.equal( result.buttons.length, 0 );
 	}
 	const referrer = 'https://artist.example.com/manage/';
@@ -52,13 +53,15 @@ async function verify() {
 	assert.equal( new URL( result.navigations[ 0 ] ).searchParams.get( 'return' ), origin + '/band' );
 	assert.equal( ( await run( { referrer, attempted: true } ) ).navigations.length, 0 );
 	assert.equal( ( await run( { cookie: 'ec_link_editor=1' } ) ).navigations.length, 1 );
-	assert.equal( ( await run( { cookie: 'not_ec_link_editor=1' } ) ).navigations.length, 0 );
-	const signedIn = await run( { status: 200 } );
+	const notHint = await run( { cookie: 'not_ec_link_editor=1' } );
+	assert.equal( notHint.navigations.length, 0 );
+	assert.equal( notHint.requests.length, 0 );
+	const signedIn = await run( { status: 200, cookie: 'ec_link_editor=1' } );
 	assert.equal( signedIn.requests[ 1 ].options.credentials, 'same-origin' );
 	assert.equal( signedIn.requests[ 1 ].options.headers[ 'X-WP-Nonce' ], 'rest-nonce' );
 	assert.equal( signedIn.buttons[ 0 ].href, origin + '/edit?link_page=42' );
 	assert.equal( signedIn.navigations.length, 0 );
-	assert.equal( ( await run( { status: 200, canEdit: false } ) ).buttons.length, 0 );
+	assert.equal( ( await run( { status: 200, cookie: 'ec_link_editor=1', canEdit: false } ) ).buttons.length, 0 );
 }
 
 verify().catch( ( error ) => {

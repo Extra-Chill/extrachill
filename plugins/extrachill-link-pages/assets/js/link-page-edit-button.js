@@ -9,9 +9,33 @@
 		if ( ! networkUrl || ! document.referrer ) {
 			return false;
 		}
-		const network = new URL( networkUrl ).hostname;
-		const from = new URL( document.referrer ).hostname;
-		return from === network || from.endsWith( '.' + network );
+		try {
+			const network = new URL( networkUrl ).hostname;
+			const from = new URL( document.referrer ).hostname;
+			return from === network || from.endsWith( '.' + network );
+		} catch {
+			return false;
+		}
+	}
+
+	/**
+	 * Whether there is any signal this visitor may edit. Anonymous visitors
+	 * without one make no session request at all, so public page views stay
+	 * free of uncached PHP work.
+	 *
+	 * @param {string} networkUrl Network home URL.
+	 * @return {boolean} True when an editor signal is present.
+	 */
+	function likelyEditor( networkUrl ) {
+		try {
+			if ( window.localStorage.getItem( KNOWN_EDITOR ) === '1' ) {
+				return true;
+			}
+		} catch {}
+		return (
+			/(?:^|;\s*)ec_link_editor=1(?:;|$)/.test( document.cookie ) ||
+			cameFromNetwork( networkUrl )
+		);
 	}
 
 	function maybeSignIn( handoffUrl, networkUrl ) {
@@ -24,11 +48,7 @@
 				document.cookie = 'ec_link_editor=; Max-Age=0; Path=/; SameSite=Lax';
 				return;
 			}
-			if (
-				window.localStorage.getItem( KNOWN_EDITOR ) !== '1' &&
-				! /(?:^|;\s*)ec_link_editor=1(?:;|$)/.test( document.cookie ) &&
-				! cameFromNetwork( networkUrl )
-			) {
+			if ( ! likelyEditor( networkUrl ) ) {
 				return;
 			}
 			window.sessionStorage.setItem( ATTEMPT, '1' );
@@ -43,6 +63,9 @@
 	async function init() {
 		const data = document.body.dataset;
 		if ( ! data.extrchSessionUrl || ! data.extrchPermissionsApiUrl ) {
+			return;
+		}
+		if ( ! likelyEditor( data.extrchNetworkUrl ) ) {
 			return;
 		}
 		try {

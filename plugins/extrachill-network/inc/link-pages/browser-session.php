@@ -3,7 +3,41 @@
 
 defined( 'ABSPATH' ) || exit;
 
-const EC_LINK_SESSION_STATE_COOKIE = '__Host-ec_link_session_state';
+/**
+ * Scheme the Link Pages site is configured to serve.
+ *
+ * Production is HTTPS and requires TLS end to end; a disposable HTTP rig keeps
+ * the same flow without the Secure-only cookie prefix.
+ */
+function ec_network_link_session_scheme(): string {
+	$scheme = wp_parse_url( (string) ec_get_site_url( 'link_pages' ), PHP_URL_SCHEME );
+	return 'http' === $scheme ? 'http' : 'https';
+}
+
+/** Whether this request satisfies the configured transport security. */
+function ec_network_link_session_transport_ok(): bool {
+	return 'http' === ec_network_link_session_scheme() || is_ssl();
+}
+
+/** Browser-state cookie name (`__Host-` needs Secure, so only on HTTPS). */
+function ec_network_link_session_state_cookie(): string {
+	return 'https' === ec_network_link_session_scheme() ? '__Host-ec_link_session_state' : 'ec_link_session_state';
+}
+
+/** Set or clear the host-only browser-state cookie. */
+function ec_network_link_session_set_state_cookie( string $value, int $expires ): void {
+	setcookie(
+		ec_network_link_session_state_cookie(),
+		$value,
+		array(
+			'expires'  => $expires,
+			'path'     => '/',
+			'secure'   => 'https' === ec_network_link_session_scheme(),
+			'httponly' => true,
+			'samesite' => 'Lax',
+		)
+	);
+}
 
 /** Build a handoff endpoint on the Link Pages site. */
 function ec_network_link_session_url( string $action, array $args = array() ): string {
@@ -14,7 +48,7 @@ function ec_network_link_session_url( string $action, array $args = array() ): s
 /** Allow only an HTTPS Link Pages root, public slug or /edit URL. */
 function ec_network_link_session_return_url( string $url ): string {
 	$parts = wp_parse_url( $url );
-	if ( ! is_array( $parts ) || 'https' !== ( $parts['scheme'] ?? '' )
+	if ( ! is_array( $parts ) || ec_network_link_session_scheme() !== ( $parts['scheme'] ?? '' )
 		|| ec_network_link_page_public_host() !== ( $parts['host'] ?? '' )
 		|| isset( $parts['port'] ) || isset( $parts['user'] ) || isset( $parts['pass'] ) || isset( $parts['fragment'] ) ) {
 		return '';
@@ -33,10 +67,10 @@ function ec_network_link_session_return_url( string $url ): string {
 
 /** Read an untrusted return parameter without accepting array input. */
 function ec_network_link_session_requested_return(): string {
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only return URL; redemption checks the token and state.
-	return isset( $_GET['return'] ) && is_string( $_GET['return'] )
-		? ec_network_link_session_return_url( esc_url_raw( wp_unslash( $_GET['return'] ) ) )
-		: '';
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only return URL; redemption checks the token and state.
+	$requested = isset( $_GET['return'] ) && is_string( $_GET['return'] ) ? esc_url_raw( wp_unslash( $_GET['return'] ) ) : '';
+	// phpcs:enable WordPress.Security.NonceVerification.Recommended
+	return '' !== $requested ? ec_network_link_session_return_url( $requested ) : '';
 }
 
 /** A state-bound payload may only be accepted by the browser that started SSO. */
@@ -46,8 +80,12 @@ function ec_network_link_session_matches_state( array $payload, string $state ):
 }
 
 /** Build the front-end login continuation; ordinary members cannot enter wp-admin. */
-function ec_network_link_session_mint_url( string $return, string $challenge, bool $prompt = false ): string {
-	$args = array( 'ec_link_session_mint' => '1', 'return' => rawurlencode( $return ), 'challenge' => $challenge );
+function ec_network_link_session_mint_url( string $return_url, string $challenge, bool $prompt = false ): string {
+	$args = array(
+		'ec_link_session_mint' => '1',
+		'return'               => rawurlencode( $return_url ),
+		'challenge'            => $challenge,
+	);
 	if ( $prompt ) {
 		$args['login'] = '1';
 	}
@@ -60,7 +98,7 @@ function ec_network_link_session_start() {
 	$return = ec_network_link_session_requested_return();
 	$prompt = isset( $_GET['login'] );
 	// phpcs:enable WordPress.Security.NonceVerification.Recommended
-	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! is_ssl() || ! $return ) {
+	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! ec_network_link_session_transport_ok() || ! $return ) {
 		wp_die( 'Invalid Link Page sign-in request.', '', array( 'response' => 400 ) );
 	}
 
@@ -71,7 +109,7 @@ function ec_network_link_session_start() {
 		exit;
 	}
 	$state = wp_generate_password( 64, false, false );
-	setcookie( EC_LINK_SESSION_STATE_COOKIE, $state, array( 'expires' => time() + 15 * MINUTE_IN_SECONDS, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax' ) );
+	ec_network_link_session_set_state_cookie( $state, time() + 15 * MINUTE_IN_SECONDS );
 	wp_safe_redirect( ec_network_link_session_mint_url( $return, hash( 'sha256', $state ), $prompt ) );
 	exit;
 }
@@ -84,18 +122,18 @@ function ec_network_link_session_mint() {
 	if ( ! isset( $_GET['ec_link_session_mint'] ) || (int) get_current_blog_id() !== ec_get_blog_id( 'artist' ) ) {
 		return;
 	}
-	$return = ec_network_link_session_requested_return();
+	$return    = ec_network_link_session_requested_return();
 	$challenge = sanitize_text_field( wp_unslash( $_GET['challenge'] ?? '' ) );
 	$prompt    = isset( $_GET['login'] );
 	// phpcs:enable WordPress.Security.NonceVerification.Recommended
-	if ( ! is_ssl() || ! $return || ! preg_match( '/^[a-f0-9]{64}$/D', $challenge ) ) {
+	if ( ! ec_network_link_session_transport_ok() || ! $return || ! preg_match( '/^[a-f0-9]{64}$/D', $challenge ) ) {
 		wp_die( 'Invalid Link Page sign-in request.', '', array( 'response' => 400 ) );
 	}
 
 	nocache_headers();
 	header( 'Referrer-Policy: no-referrer' );
 	$user_id = empty( $_COOKIE[ LOGGED_IN_COOKIE ] ) ? 0 : (int) wp_validate_auth_cookie( '', 'logged_in' );
-	if ( ! $user_id || $user_id !== get_current_user_id() ) {
+	if ( ! $user_id || get_current_user_id() !== $user_id ) {
 		if ( $prompt && function_exists( 'ec_users_login_url_with_redirect' ) ) {
 			$resume = ec_network_link_session_mint_url( $return, $challenge );
 			wp_safe_redirect( ec_users_login_url_with_redirect( home_url( '/login/' ), $resume ) );
@@ -115,7 +153,7 @@ add_action( 'template_redirect', 'ec_network_link_session_mint', 0 );
 
 /** Receive the fragment on an isolated page and submit it in a same-origin POST. */
 function ec_network_link_session_finish() {
-	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! is_ssl() ) {
+	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! ec_network_link_session_transport_ok() ) {
 		wp_die( 'Invalid Link Page sign-in host.', '', array( 'response' => 400 ) );
 	}
 	nocache_headers();
@@ -143,7 +181,7 @@ function ec_network_link_session_finish() {
 
 	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- The shared service consumes a one-time token, then we verify the browser state cookie.
 	$token = sanitize_text_field( wp_unslash( $_POST['handoff'] ?? '' ) );
-	$state = sanitize_text_field( wp_unslash( $_COOKIE[ EC_LINK_SESSION_STATE_COOKIE ] ?? '' ) );
+	$state = sanitize_text_field( wp_unslash( $_COOKIE[ ec_network_link_session_state_cookie() ] ?? '' ) );
 	if ( ! preg_match( '/^[a-zA-Z0-9]{64}$/D', $token ) || ! function_exists( 'extrachill_users_consume_browser_handoff_token' ) || ! function_exists( 'extrachill_users_establish_browser_handoff_session' ) ) {
 		wp_die( 'Invalid Link Page sign-in token.', '', array( 'response' => 400 ) );
 	}
@@ -151,10 +189,14 @@ function ec_network_link_session_finish() {
 	if ( ! is_array( $payload ) || ! ec_network_link_session_matches_state( $payload, $state ) || ! ec_network_link_session_return_url( $payload['redirect_url'] ) ) {
 		wp_die( 'Link Page sign-in expired or does not match this browser. Please try again.', '', array( 'response' => 400 ) );
 	}
-	setcookie( EC_LINK_SESSION_STATE_COOKIE, '', array( 'expires' => 1, 'path' => '/', 'secure' => true, 'httponly' => true, 'samesite' => 'Lax' ) );
+	ec_network_link_session_set_state_cookie( '', 1 );
 	$user = get_user_by( 'id', (int) $payload['user_id'] );
 	if ( ! $user || ! extrachill_users_establish_browser_handoff_session( $user, (int) ( $payload['two_factor_verified_at'] ?? 0 ) ) ) {
 		wp_die( 'Please sign in to the network again and complete any two-factor challenge, then retry.', '', array( 'response' => 403 ) );
+	}
+	// A signed-in Link Pages session is an editor signal for the public pencil.
+	if ( function_exists( 'ec_network_link_editor_hint_set_cookie' ) && defined( 'EC_LINK_EDITOR_HINT_COOKIE' ) ) {
+		ec_network_link_editor_hint_set_cookie( EC_LINK_EDITOR_HINT_COOKIE, '1', time() + YEAR_IN_SECONDS, '', false );
 	}
 	wp_safe_redirect( $payload['redirect_url'], 303 );
 	exit;

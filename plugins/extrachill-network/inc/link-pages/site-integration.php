@@ -210,7 +210,10 @@ function ec_network_link_page_edit_login_url( $url, $link_page_id ) {
 	if ( $link_page_id ) {
 		$return = add_query_arg( 'link_page', $link_page_id, $return );
 	}
-	return ec_network_link_session_url( 'ec_link_session_start', array( 'return' => rawurlencode( $return ), 'login' => '1' ) );
+	return ec_network_link_session_url( 'ec_link_session_start', array(
+		'return' => rawurlencode( $return ),
+		'login'  => '1',
+	) );
 }
 add_filter( 'ec_link_page_edit_login_url', 'ec_network_link_page_edit_login_url', 10, 2 );
 

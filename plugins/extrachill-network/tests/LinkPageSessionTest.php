@@ -34,4 +34,22 @@ class LinkPageSessionTest extends WP_UnitTestCase {
 		$this->assertSame( '1', $query['login'] );
 		$this->assertSame( rtrim( ec_get_site_url( 'link_pages' ), '/' ) . '/edit?ec_link_sso=1&link_page=42', $query['return'] );
 	}
+
+	public function test_http_link_site_keeps_the_flow_without_secure_only_cookies(): void {
+		$override = static function ( $url, $key ) {
+			return 'link_pages' === $key ? 'http://extrachill.link' : $url;
+		};
+		add_filter( 'ec_site_url_override', $override, 10, 2 );
+		try {
+			$this->assertSame( 'http', ec_network_link_session_scheme() );
+			$this->assertTrue( ec_network_link_session_transport_ok() );
+			$this->assertSame( 'ec_link_session_state', ec_network_link_session_state_cookie() );
+			$this->assertSame( 'http://extrachill.link/edit', ec_network_link_session_return_url( 'http://extrachill.link/edit' ) );
+			$this->assertSame( '', ec_network_link_session_return_url( 'https://extrachill.link/edit' ) );
+		} finally {
+			remove_filter( 'ec_site_url_override', $override, 10 );
+		}
+		$this->assertSame( 'https', ec_network_link_session_scheme() );
+		$this->assertSame( '__Host-ec_link_session_state', ec_network_link_session_state_cookie() );
+	}
 }

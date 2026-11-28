@@ -317,7 +317,13 @@ function extrachill_api_media_assign( $context, $target_id, $attachment_id ) {
 		case 'link_page_profile':
 		case 'link_page_background':
 			$field  = 'link_page_profile' === $context ? 'profile_image_id' : 'background_image_id';
-			$result = extrachill_api_media_link_page_ability( 'save-link-page-settings', array( 'artist_id' => $target_id, $field => $attachment_id ) );
+			$result = extrachill_api_media_link_page_ability(
+				'save-link-page-settings',
+				array(
+					'artist_id' => $target_id,
+					$field      => $attachment_id,
+				)
+			);
 			/* Retain previous media: it may still be referenced by other content. */
 			return is_wp_error( $result ) ? $result : null;
 

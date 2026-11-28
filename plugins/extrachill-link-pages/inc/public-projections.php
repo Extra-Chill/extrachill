@@ -493,7 +493,11 @@ function ec_link_page_apply_host_features( $projection, $owned, $context ) {
 		$permissions = is_array( $endpoints ) ? esc_url_raw( (string) ( $endpoints['permissions_url'] ?? '' ), array( 'http', 'https' ) ) : '';
 		if ( '' !== $permissions ) {
 			$attributes['data-extrch-permissions-api-url'] = $permissions;
-			foreach ( array( 'session_url' => 'session-url', 'handoff_url' => 'session-handoff-url', 'network_url' => 'network-url' ) as $key => $attribute ) {
+			foreach ( array(
+				'session_url' => 'session-url',
+				'handoff_url' => 'session-handoff-url',
+				'network_url' => 'network-url',
+			) as $key => $attribute ) {
 				$url = esc_url_raw( (string) ( $endpoints[ $key ] ?? '' ), array( 'http', 'https' ) );
 				if ( '' !== $url ) {
 					$attributes[ 'data-extrch-' . $attribute ] = $url;
