@@ -36,6 +36,18 @@ const esc = ( s ) =>
 // sans-serif, so the brand specimen must only ever render this exact string.
 const BRAND_SAFE_TEXT = 'Extra Chill';
 
+// Public entry points for PHP templates and React blocks. List the anatomy
+// as well as the root class when a component depends on nested markup.
+const componentClasses = [
+	[ 'Modal', '.ec-modal', '.ec-modal__backdrop', '.ec-modal__content', '.ec-modal__header', '.ec-modal__body' ],
+	[ 'Badge', '.ec-badge' ],
+	[ 'Inline status', '.ec-inline-status' ],
+	[ 'Action row', '.ec-action-row' ],
+	[ 'Field group', '.ec-field-group' ],
+	[ 'Data table', '.ec-data-table', '.ec-data-table__empty' ],
+	[ 'Pagination', '.ec-pagination' ],
+];
+
 // --- Colors -----------------------------------------------------------------
 // Colors are organised by PURPOSE so the page reads for a non-developer: what
 // is this color actually for? Each entry pairs a token with a plain-English
@@ -195,10 +207,11 @@ const html = `<!DOCTYPE html>
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, nofollow" />
-<title>Extra Chill — Colors &amp; Fonts</title>
+<title>Extra Chill — Design System</title>
 
 <!-- Live theme tokens. Values (incl. dark mode) always reflect what's shipped. -->
 <link rel="stylesheet" href="assets/css/root.css" />
+<link rel="stylesheet" href="assets/css/components.css" />
 
 <!-- Custom fonts shipped in the theme (root.css declares the families, not the src). -->
 <style>
@@ -383,7 +396,7 @@ const html = `<!DOCTYPE html>
 <body>
 <div class="wrap">
 
-  <h1><span class="brandmark">${ esc( BRAND_SAFE_TEXT ) }</span> — Colors &amp; Fonts</h1>
+  <h1><span class="brandmark">${ esc( BRAND_SAFE_TEXT ) }</span> — Design System</h1>
   <p class="intro">
     The Extra Chill colors and fonts, with a live preview of how they look in
     real interface pieces. Click any color to try a different shade and watch the
@@ -457,6 +470,17 @@ ${ badgeColorTokens.map( colorSwatch ).join( '\n' ) }
       </div>
     </div>
   </div>
+
+  <h2>Shared components</h2>
+  <p class="section-note">These classes ship in the theme's <code>components.css</code> and work in PHP templates and React blocks.</p>
+  <p class="ec-action-row">
+    <span class="ec-badge ec-badge--md ec-badge--success ec-badge--subtle">Published</span>
+    <span class="ec-inline-status ec-inline-status--info">No changes pending.</span>
+  </p>
+  <dl>
+${ componentClasses.map( ( [ name, ...classes ] ) => `    <dt>${ esc( name ) }</dt>
+    <dd>${ classes.map( ( selector ) => `<code>${ esc( selector ) }</code>` ).join( ', ' ) }</dd>` ).join( '\n' ) }
+  </dl>
 
   <h2>Fonts</h2>
   <h3>Families</h3>
@@ -693,7 +717,7 @@ ${ weightTokens.map( weightRow ).join( '\n' ) }
 
       // Replace the live stylesheet link with a frozen :root holding every
       // token's current value, so the file renders identically standalone.
-      var linkEl = clone.querySelector( 'link[rel="stylesheet"]' );
+      var linkEl = clone.querySelector( 'link[href="assets/css/root.css"]' );
       var inlineRoot = '';
       Object.keys( effective ).forEach( function ( t ) {
         inlineRoot += t + ':' + effective[ t ] + ';';
@@ -704,6 +728,21 @@ ${ weightTokens.map( weightRow ).join( '\n' ) }
         linkEl.parentNode.replaceChild( styleFreeze, linkEl );
       } else {
         clone.querySelector( 'head' ).appendChild( styleFreeze );
+      }
+
+      // Freeze the shared component CSS too so the specimens survive export.
+      var componentsSelector = 'link[href="assets/css/components.css"]';
+      var componentsLink = document.querySelector( componentsSelector );
+      var clonedComponentsLink = clone.querySelector( componentsSelector );
+      try {
+        var componentsStyle = document.createElement( 'style' );
+        componentsStyle.textContent = Array.from( componentsLink.sheet.cssRules, function ( rule ) {
+          return rule.cssText;
+        } ).join( '\\n' );
+        clonedComponentsLink.replaceWith( componentsStyle );
+      } catch ( e ) {
+        // A local file preview can block CSSOM access. Still export the palette.
+        clonedComponentsLink.remove();
       }
 
       // Strip the interactive chrome so it's a clean static document.

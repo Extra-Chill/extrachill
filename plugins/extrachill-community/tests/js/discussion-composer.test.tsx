@@ -29,14 +29,15 @@ function changeInput( input: HTMLInputElement, value: string ) {
 function renderModalMarkup( autoOpen: boolean ) {
 	document.body.innerHTML = `
 		<a id="new-topic-modal-trigger" data-modal-mode="discussion" href="#new-post">Create Discussion</a>
-		<div id="new-topic-modal-overlay"></div>
-		<div id="new-topic-modal" data-auto-open="${ autoOpen }">
-			<button type="button" class="new-topic-modal-close">Close</button>
+		<div id="new-topic-modal" class="ec-modal" hidden data-auto-open="${ autoOpen }">
+			<div class="ec-modal__backdrop"></div>
+			<button type="button" data-modal-close>Close</button>
 			<h2 id="new-topic-modal-title">Create Discussion</h2>
 			<p id="new-topic-modal-description"></p>
 			<p><select id="bbp_forum_id"><option value="1">Music</option></select></p>
 			<input id="bbp_topic_title" type="text" />
 			<textarea id="bbp_topic_content"></textarea>
+			<input type="hidden" name="nonce" />
 		</div>`;
 }
 
@@ -57,6 +58,11 @@ describe( 'discussion composer continuation', () => {
 	} );
 
 	afterEach( () => {
+		// Close any open composer so its document key handler is removed.
+		document.querySelector< HTMLElement >( '[data-modal-close]' )?.click();
+		document.documentElement.classList.remove(
+			'blocks-everywhere-editor-is-fullscreen'
+		);
 		document.body.innerHTML = '';
 		jest.clearAllMocks();
 		jest.useRealTimers();
@@ -70,12 +76,9 @@ describe( 'discussion composer continuation', () => {
 			require( '../../inc/home/assets/js/new-topic-modal.js' );
 		} );
 
-		expect(
-			document.getElementById( 'new-topic-modal' )?.classList
-		).toContain( 'is-open' );
-		expect(
-			document.getElementById( 'new-topic-modal-overlay' )?.classList
-		).toContain( 'is-open' );
+		expect( document.getElementById( 'new-topic-modal' )?.hidden ).toBe(
+			false
+		);
 		expect( document.body.classList ).toContain( 'new-topic-modal-open' );
 		expect(
 			document.getElementById( 'new-topic-modal' )?.ownerDocument
@@ -90,9 +93,74 @@ describe( 'discussion composer continuation', () => {
 			require( '../../inc/home/assets/js/new-topic-modal.js' );
 		} );
 
-		expect(
-			document.getElementById( 'new-topic-modal' )?.classList
-		).not.toContain( 'is-open' );
+		expect( document.getElementById( 'new-topic-modal' )?.hidden ).toBe(
+			true
+		);
+	} );
+
+	it.each( [ 'Escape', 'backdrop', 'close button' ] )(
+		'closes the shared dialog through %s and restores trigger focus',
+		( method ) => {
+			renderModalMarkup( false );
+			jest.isolateModules( () => {
+				require( '../../inc/home/assets/js/new-topic-modal.js' );
+			} );
+			const modal = document.getElementById( 'new-topic-modal' );
+			const trigger = document.getElementById( 'new-topic-modal-trigger' );
+			trigger?.click();
+			expect( modal?.hidden ).toBe( false );
+			expect( document.activeElement?.id ).toBe( 'bbp_topic_title' );
+
+			if ( method === 'Escape' ) {
+				const fullscreen = 'blocks-everywhere-editor-is-fullscreen';
+				const escape = () =>
+					document.dispatchEvent(
+						new KeyboardEvent( 'keydown', { key: 'Escape' } )
+					);
+				document.documentElement.classList.add( fullscreen );
+				escape();
+				expect( modal?.hidden ).toBe( false );
+				document.documentElement.classList.remove( fullscreen );
+				escape();
+			} else {
+				const selector =
+					method === 'backdrop'
+						? '.ec-modal__backdrop'
+						: '[data-modal-close]';
+				modal?.querySelector< HTMLElement >( selector )?.click();
+			}
+
+			expect( modal?.hidden ).toBe( true );
+			expect( document.body.classList ).not.toContain(
+				'new-topic-modal-open'
+			);
+			expect( document.activeElement ).toBe( trigger );
+		}
+	);
+
+	it( 'wraps Tab within the dialog, skipping hidden form fields', () => {
+		renderModalMarkup( true );
+		jest.isolateModules( () => {
+			require( '../../inc/home/assets/js/new-topic-modal.js' );
+		} );
+		const first = document.querySelector< HTMLElement >( '[data-modal-close]' );
+		const last = document.getElementById( 'bbp_topic_content' );
+		// JSDOM has no layout; simulate a rendered box for visible controls.
+		document
+			.querySelectorAll( 'button, select, input:not([type="hidden"]), textarea' )
+			.forEach( ( el ) => {
+				jest.spyOn( el, 'getClientRects' ).mockReturnValue( {
+					length: 1,
+				} as DOMRectList );
+			} );
+
+		last?.focus();
+		document.dispatchEvent( new KeyboardEvent( 'keydown', { key: 'Tab' } ) );
+		expect( document.activeElement ).toBe( first );
+		document.dispatchEvent(
+			new KeyboardEvent( 'keydown', { key: 'Tab', shiftKey: true } )
+		);
+		expect( document.activeElement ).toBe( last );
 	} );
 
 	it( 'preserves existing Community-local IDs on edit', () => {

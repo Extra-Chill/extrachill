@@ -20,6 +20,6 @@
 	"textdomain": "extra-chill-community",
 	"editorScript": "file:./index.js",
 	"viewScript": "file:./view.js",
-	"viewStyle": "file:./view.css",
+	"viewStyle": "extrachill-components",
 	"render": "file:./render.php"
 }

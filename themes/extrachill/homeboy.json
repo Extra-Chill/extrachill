@@ -5,13 +5,13 @@
     "wordpress": {
       "settings": {
         "local_workspace_dependencies": [
-          { "name": "@extrachill/tokens", "path": "../../packages/tokens" }
+          { "name": "@extrachill/tokens", "path": "../../packages/tokens" },
+          { "name": "@extrachill/components", "path": "../../packages/components" }
         ],
         "standalone_php_test_paths": ["tests/*.php"],
         "validation_dependencies": [
           "../../plugins/extrachill-network"
         ],
-        "standalone_php_test_paths": ["tests/*.php"],
         "wordpress_runtime_php_version": "8.4"
       }
     }
@@ -36,6 +36,7 @@
       "php tests/comment-author-links.php",
       "php tests/comments-section-hook.php",
       "php tests/comments-template-filters.php",
+      "php tests/component-styles.php",
       "php tests/header-search-icon-color.php",
       "php tests/mini-dropdown-styles.php",
       "php tests/related-posts-renderer.php",

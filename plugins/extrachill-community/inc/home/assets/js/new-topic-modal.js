@@ -7,29 +7,26 @@
 	'use strict';
 
 	const modal = document.getElementById( 'new-topic-modal' );
-	const overlay = document.getElementById( 'new-topic-modal-overlay' );
-	if ( ! modal || ! overlay ) {
+	if ( ! modal ) {
 		return;
 	}
 
 	const modalTrigger = document.getElementById( 'new-topic-modal-trigger' );
-	const closeButton = modal.querySelector( '.new-topic-modal-close' );
+	const closeButton = modal.querySelector( '[data-modal-close]' );
+	const backdrop = modal.querySelector( '.ec-modal__backdrop' );
 
 	let activeTrigger = null;
 
 	function showModal( triggerEl ) {
 		activeTrigger = triggerEl;
 
-		modal.classList.add( 'is-open' );
-		overlay.classList.add( 'is-open' );
+		modal.hidden = false;
 		document.body.classList.add( 'new-topic-modal-open' );
 
 		const firstInput = modal.querySelector(
-			'input[type="text"], textarea'
+			'input[type="text"]:not(:disabled), textarea:not(:disabled)'
 		);
-		if ( firstInput ) {
-			firstInput.focus();
-		}
+		( firstInput || closeButton )?.focus();
 
 		document.addEventListener( 'keydown', trapFocus );
 	}
@@ -40,8 +37,7 @@
 	}
 
 	function closeModal() {
-		modal.classList.remove( 'is-open' );
-		overlay.classList.remove( 'is-open' );
+		modal.hidden = true;
 		document.body.classList.remove( 'new-topic-modal-open' );
 		document.removeEventListener( 'keydown', trapFocus );
 
@@ -65,8 +61,15 @@
 			return;
 		}
 
-		const focusableElements = modal.querySelectorAll(
-			'button, [href], input, select, textarea, [tabindex]:not([tabindex="-1"])'
+		const focusableElements = Array.from(
+			modal.querySelectorAll(
+				'button, [href], input:not([type="hidden"]), select, textarea, [tabindex]'
+			)
+		).filter(
+			( element ) =>
+				element.tabIndex >= 0 &&
+				! element.matches( ':disabled' ) &&
+				element.getClientRects().length > 0
 		);
 		const firstElement = focusableElements[ 0 ];
 		const lastElement = focusableElements[ focusableElements.length - 1 ];
@@ -93,7 +96,7 @@
 		closeButton.addEventListener( 'click', closeModal );
 	}
 
-	overlay.addEventListener( 'click', closeModal );
+	backdrop?.addEventListener( 'click', closeModal );
 
 	if ( modal.dataset.autoOpen === 'true' ) {
 		showModal( modalTrigger );

@@ -18,7 +18,7 @@ ExtraChill is a modern, performance-optimized WordPress theme designed for music
 - **Conditional Asset Loading**: CSS/JS load only when needed based on page context
 - **Modular CSS Architecture**: Page/component-specific stylesheets loaded conditionally
 - **filemtime() Versioning**: Automatic cache busting for all assets
-- **Minimal Dependencies**: No build step required for development
+- **Minimal Dependencies**: PHP templates can be edited directly; shared design assets are generated at build time
 
 ### Modern Design System
 - **CSS Variables**: Global design tokens in `assets/css/root.css` - fully overridable via filter
@@ -87,7 +87,7 @@ See `/docs/filter-hooks.md` and `/docs/action-hooks.md` for the complete list of
 
 ### Local Development
 
-Direct file editing with no build step required.
+PHP templates can be edited directly. Build the theme through Homeboy before previewing design-system changes so `assets/css/root.css` and `assets/css/components.css` are available.
 
 ### Build + Deployment
 
