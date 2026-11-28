@@ -28,4 +28,4 @@ The `extrachill.link` domain provides public access to artist link pages while m
 
 ## Edit icon and editor
 
-The Link Pages plugin checks the local session without personalizing the public HTML. It uses the returned REST nonce to check artist permissions and shows the pencil only when the user may edit. `/edit` uses the same host's cookie and nonce, with server-side route affinity forwarding artist requests to the owner site.
+The Link Pages plugin checks the local session without personalizing the public HTML, and only for visitors with an editor signal. A signed-in session returns a short-lived wp-native bearer token, which the pencil uses to check artist permissions on the artist site's API; the pencil shows only when the user may edit. `/edit` requires the local session (so the header shows the signed-in user) and uses the same kind of token, held in memory and refreshed from the session, to load the editor configuration and save through the artist site's API.

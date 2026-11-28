@@ -128,8 +128,16 @@ Because `SUBDOMAIN_INSTALL` is `true` and the network domain is `extrachill.com`
 extrachill.link mapping:
 - WordPress core resolves the host to the Link Pages site (Blog ID 13)
 - Does NOT receive the .extrachill.com cookie (different registrable domain)
-- Authenticated REST actions use the local WordPress cookie and a `wp_rest` nonce
+- The local session mints short-lived wp-native bearer tokens (same-origin
+  admin-ajax `ec_link_session_token`) for the editor and the public pencil,
+  which call the artist site's REST API directly with `Authorization: Bearer`
 ```
+
+The owner adapter (extrachill-artist-platform) is active only on the artist
+site, so Link Page editing talks to that site's API. A bearer header is not a
+cookie, so it works cross-origin without third-party cookies, and no editor
+request needs a server-side loopback between sites. Tokens live in memory
+only; `/edit` refreshes them from the session before they expire.
 
 ### Session Consistency
 

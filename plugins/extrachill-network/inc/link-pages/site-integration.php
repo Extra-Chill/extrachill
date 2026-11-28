@@ -133,12 +133,13 @@ function ec_network_link_page_management_endpoints( $endpoints, $link_page_id, $
 		return $endpoints;
 	}
 	$artist_id = ec_network_link_page_artist_owner_id( $owner_reference );
-	if ( ! $artist_id || ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) ) {
+	$base      = ec_network_link_page_artist_api_base();
+	if ( ! $artist_id || ! $base || ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) ) {
 		return is_array( $endpoints ) ? $endpoints : array();
 	}
 	return array(
-		'permissions_url' => rest_url( 'extrachill/v1/artists/' . $artist_id . '/permissions' ),
-		'session_url'     => admin_url( 'admin-ajax.php?action=ec_link_session_status' ),
+		'permissions_url' => $base . '/artists/' . $artist_id . '/permissions',
+		'session_url'     => ec_network_link_session_token_url(),
 		'handoff_url'     => ec_network_link_session_url( 'ec_link_session_start' ),
 		'network_url'     => ec_get_site_url( 'main' ),
 	);
@@ -188,7 +189,10 @@ add_filter( 'ec_link_page_root_slug', 'ec_network_link_page_root_slug' );
 /**
  * Endpoints for the extrachill.link /edit shell.
  *
- * The browser talks to the public host; REST affinity reaches the owner plugin.
+ * The editor configuration and the owner adapter's REST API live on the artist
+ * site, where extrachill-artist-platform is active. The shell reaches them with
+ * a short-lived bearer token minted from the local Link Pages session, so no
+ * editor call depends on a cross-site loopback.
  *
  * @param mixed $endpoints Existing endpoints.
  * @return mixed
@@ -197,7 +201,14 @@ function ec_network_link_page_edit_endpoints( $endpoints ) {
 	if ( ! empty( $endpoints['configuration_url'] ) ) {
 		return $endpoints;
 	}
-	return array( 'configuration_url' => rest_url( 'extrachill/v1/link-pages/editor-configuration' ) );
+	$base = ec_network_link_page_artist_api_base();
+	if ( ! $base ) {
+		return $endpoints;
+	}
+	return array(
+		'configuration_url' => $base . '/link-pages/editor-configuration',
+		'token_url'         => ec_network_link_session_token_url( true ),
+	);
 }
 add_filter( 'ec_link_page_edit_endpoints', 'ec_network_link_page_edit_endpoints' );
 
@@ -239,16 +250,82 @@ function ec_network_link_page_header_login_url( $url ) {
 }
 add_filter( 'ec_users_avatar_menu_login_url', 'ec_network_link_page_header_login_url' );
 
-/** Obtain a REST nonce without personalizing cacheable public HTML. */
-function ec_network_link_session_status() {
+/**
+ * Same-origin endpoint that turns the local Link Pages session into an API token.
+ *
+ * @param bool $edit Whether the token is for a whole /edit session.
+ * @return string
+ */
+function ec_network_link_session_token_url( bool $edit = false ): string {
+	$args = array( 'action' => 'ec_link_session_token' );
+	if ( $edit ) {
+		$args['purpose'] = 'edit';
+	}
+	return add_query_arg( $args, admin_url( 'admin-ajax.php' ) );
+}
+
+/**
+ * Seconds a minted token lives.
+ *
+ * @param bool $edit Whether the token is for a whole /edit session.
+ * @return int 0 keeps the wp-native default.
+ */
+function ec_network_link_session_token_ttl( bool $edit ): int {
+	if ( ! $edit ) {
+		return 0;
+	}
+	/**
+	 * Lifetime in seconds of tokens minted for the extrachill.link editor.
+	 * The shell refreshes them from the session before they expire.
+	 *
+	 * @param int $ttl Default two hours.
+	 */
+	return max( 0, (int) apply_filters( 'ec_link_session_edit_token_ttl', 2 * HOUR_IN_SECONDS ) );
+}
+
+/**
+ * Mint a short-lived wp-native bearer for the signed-in Link Pages user.
+ *
+ * The response never reaches another origin: admin-ajax only echoes CORS for
+ * the site's own origins, and the required custom header forces a preflight
+ * for any cross-origin caller. Cacheable public HTML stays anonymous; only
+ * this private, no-store response knows who is signed in.
+ */
+function ec_network_link_session_token() {
 	nocache_headers();
-	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! is_user_logged_in() || (int) wp_validate_auth_cookie( '', 'logged_in' ) !== get_current_user_id() ) {
+	$user_id = get_current_user_id();
+	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || '1' !== ( $_SERVER['HTTP_X_EC_LINK_SESSION'] ?? '' ) ) {
+		wp_send_json( array(), 400 );
+	}
+	if ( ! $user_id || (int) wp_validate_auth_cookie( '', 'logged_in' ) !== $user_id ) {
 		wp_send_json( array(), 401 );
 	}
-	wp_send_json( array( 'nonce' => wp_create_nonce( 'wp_rest' ) ) );
+	if ( ! function_exists( 'wp_native_auth_generate_access_token' ) ) {
+		wp_send_json( array(), 503 );
+	}
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only TTL selector.
+	$ttl    = ec_network_link_session_token_ttl( 'edit' === ( $_GET['purpose'] ?? '' ) );
+	$extend = static function ( $default_ttl ) use ( $ttl ) {
+		return $ttl > 0 ? $ttl : $default_ttl;
+	};
+	add_filter( 'wp_native_auth_access_token_ttl', $extend, 99 );
+	try {
+		$token = wp_native_auth_generate_access_token( $user_id, wp_generate_uuid4() );
+	} finally {
+		remove_filter( 'wp_native_auth_access_token_ttl', $extend, 99 );
+	}
+	if ( ! is_array( $token ) || empty( $token['token'] ) ) {
+		wp_send_json( array(), 503 );
+	}
+	wp_send_json(
+		array(
+			'token'      => (string) $token['token'],
+			'expires_at' => (int) ( $token['expires_at'] ?? 0 ),
+		)
+	);
 }
-add_action( 'wp_ajax_ec_link_session_status', 'ec_network_link_session_status' );
-add_action( 'wp_ajax_nopriv_ec_link_session_status', 'ec_network_link_session_status' );
+add_action( 'wp_ajax_ec_link_session_token', 'ec_network_link_session_token' );
+add_action( 'wp_ajax_nopriv_ec_link_session_token', 'ec_network_link_session_token' );
 
 /**
  * What a /join visitor can be getting a Link Page for.

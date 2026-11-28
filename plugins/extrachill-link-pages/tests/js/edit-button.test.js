@@ -32,7 +32,7 @@ async function run( { referrer = '', status = 401, cookie = '', attempted = fals
 	const fetch = async ( url, options ) => {
 		requests.push( { url, options } );
 		return url.endsWith( '/session' )
-			? { status, ok: status === 200, json: async () => ( { nonce: 'rest-nonce' } ) }
+			? { status, ok: status === 200, json: async () => ( { token: 'bearer-token', expires_at: 0 } ) }
 			: { ok: true, json: async () => ( { can_edit: canEdit, manage_url: origin + '/edit?link_page=42' } ) };
 	};
 	vm.runInNewContext( source, { window, document, fetch, URL } );
@@ -57,8 +57,11 @@ async function verify() {
 	assert.equal( notHint.navigations.length, 0 );
 	assert.equal( notHint.requests.length, 0 );
 	const signedIn = await run( { status: 200, cookie: 'ec_link_editor=1' } );
-	assert.equal( signedIn.requests[ 1 ].options.credentials, 'same-origin' );
-	assert.equal( signedIn.requests[ 1 ].options.headers[ 'X-WP-Nonce' ], 'rest-nonce' );
+	assert.equal( signedIn.requests[ 0 ].options.credentials, 'same-origin' );
+	assert.equal( signedIn.requests[ 0 ].options.headers[ 'X-EC-Link-Session' ], '1' );
+	assert.equal( signedIn.requests[ 1 ].url, origin + '/permissions' );
+	assert.equal( signedIn.requests[ 1 ].options.credentials, 'omit' );
+	assert.equal( signedIn.requests[ 1 ].options.headers.Authorization, 'Bearer bearer-token' );
 	assert.equal( signedIn.buttons[ 0 ].href, origin + '/edit?link_page=42' );
 	assert.equal( signedIn.navigations.length, 0 );
 	assert.equal( ( await run( { status: 200, cookie: 'ec_link_editor=1', canEdit: false } ) ).buttons.length, 0 );

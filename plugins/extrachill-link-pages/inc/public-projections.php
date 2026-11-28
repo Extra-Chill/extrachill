@@ -483,9 +483,12 @@ function ec_link_page_apply_host_features( $projection, $owned, $context ) {
 		 *
 		 * Callbacks should return an array; any other value is discarded.
 		 *
-		 * @param array|mixed $endpoints       `permissions_url` (same-origin REST GET),
-		 *                                     `session_url` (returns a REST nonce),
-		 *                                     and optional `handoff_url` and `network_url`.
+		 * @param array|mixed $endpoints       `permissions_url` (GET with a bearer
+		 *                                     token, returns {can_edit, manage_url}),
+		 *                                     `session_url` (same-origin GET returning
+		 *                                     {token, expires_at} for a signed-in
+		 *                                     visitor, 401 otherwise), and optional
+		 *                                     `handoff_url` and `network_url`.
 		 * @param int         $link_page_id    Link Page ID.
 		 * @param string      $owner_reference Normalized owner reference.
 		 */

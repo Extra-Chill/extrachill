@@ -1,4 +1,9 @@
-/** Keep the public HTML cacheable; discover edit access via a local session. */
+/**
+ * Keep the public HTML cacheable; discover edit access via the local session.
+ *
+ * Only visitors with an editor signal ask the same-origin session endpoint for
+ * a short-lived bearer token, then check permissions on the owner's API.
+ */
 ( function () {
 	'use strict';
 
@@ -70,11 +75,14 @@
 		}
 		try {
 			const sessionUrl = new URL( data.extrchSessionUrl );
-			const permissionsUrl = new URL( data.extrchPermissionsApiUrl );
-			if ( sessionUrl.origin !== window.location.origin || permissionsUrl.origin !== window.location.origin ) {
+			if ( sessionUrl.origin !== window.location.origin ) {
 				return;
 			}
-			const session = await fetch( sessionUrl.href, { credentials: 'same-origin', cache: 'no-store' } );
+			const session = await fetch( sessionUrl.href, {
+				credentials: 'same-origin',
+				cache: 'no-store',
+				headers: { 'X-EC-Link-Session': '1' },
+			} );
 			if ( session.status === 401 ) {
 				maybeSignIn( data.extrchSessionHandoffUrl, data.extrchNetworkUrl );
 				return;
@@ -82,11 +90,14 @@
 			if ( ! session.ok ) {
 				return;
 			}
-			const { nonce } = await session.json();
-			const response = await fetch( permissionsUrl.href, {
-				credentials: 'same-origin',
+			const { token } = await session.json();
+			if ( ! token ) {
+				return;
+			}
+			const response = await fetch( data.extrchPermissionsApiUrl, {
+				credentials: 'omit',
 				cache: 'no-store',
-				headers: { 'X-WP-Nonce': nonce },
+				headers: { Authorization: 'Bearer ' + token },
 			} );
 			if ( ! response.ok ) {
 				return;

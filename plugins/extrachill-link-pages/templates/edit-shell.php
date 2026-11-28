@@ -2,7 +2,8 @@
 /**
  * /edit shell on the public Link Page host.
  *
- * Private response: the theme and the editor use the local WordPress session.
+ * Private response: the theme header and the editor follow the local
+ * WordPress session.
  *
  * @package ExtraChillLinkPages
  */

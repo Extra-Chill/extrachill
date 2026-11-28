@@ -2,8 +2,10 @@
 /**
  * Owner-neutral editing entry on the public Link Page host (/edit).
  *
- * The shell uses the local WordPress session and REST nonce. Owner adapters
- * answer which pages a user may edit through `ec_link_page_editor_configuration`.
+ * The shell requires a local WordPress session (the theme header reflects it)
+ * and reaches the owner's API with a short-lived bearer token from the host's
+ * same-origin `token_url`. Owner adapters answer which pages a user may edit
+ * through `ec_link_page_editor_configuration`.
  *
  * @package ExtraChillLinkPages
  */
@@ -13,7 +15,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Host-supplied endpoints for the /edit shell.
  *
- * @return array{configuration_url:string}
+ * @return array{configuration_url:string,token_url:string}
  */
 function ec_get_link_page_edit_endpoints() {
 	/**
@@ -22,11 +24,21 @@ function ec_get_link_page_edit_endpoints() {
 	 *
 	 * Callbacks should return an array; any other value is discarded.
 	 *
-	 * @param array|mixed $endpoints `configuration_url` (same-origin GET returning editor configuration).
+	 * @param array|mixed $endpoints `configuration_url` (GET with a bearer
+	 *                               token, returns the editor configuration)
+	 *                               and `token_url` (same-origin GET that
+	 *                               returns {token, expires_at} for the
+	 *                               signed-in user).
 	 */
 	$endpoints = apply_filters( 'ec_link_page_edit_endpoints', array() );
 	$endpoints = is_array( $endpoints ) ? $endpoints : array();
-	return array( 'configuration_url' => esc_url_raw( (string) ( $endpoints['configuration_url'] ?? '' ), array( 'https', 'http' ) ) );
+	$clean     = static function ( $key ) use ( $endpoints ) {
+		return esc_url_raw( (string) ( $endpoints[ $key ] ?? '' ), array( 'https', 'http' ) );
+	};
+	return array(
+		'configuration_url' => $clean( 'configuration_url' ),
+		'token_url'         => $clean( 'token_url' ),
+	);
 }
 
 /** Whether the current request is the /edit shell. */
@@ -108,7 +120,7 @@ function ec_enqueue_link_page_edit_shell() {
 		'window.ecLinkPageEditShell = ' . wp_json_encode(
 			array(
 				'configurationUrl' => $endpoints['configuration_url'],
-				'nonce'            => wp_create_nonce( 'wp_rest' ),
+				'tokenUrl'         => $endpoints['token_url'],
 				'joinUrl'          => ec_link_page_public_base_url() . 'join/',
 			)
 		) . ';',

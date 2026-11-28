@@ -52,4 +52,35 @@ class LinkPageSessionTest extends WP_UnitTestCase {
 		$this->assertSame( 'https', ec_network_link_session_scheme() );
 		$this->assertSame( '__Host-ec_link_session_state', ec_network_link_session_state_cookie() );
 	}
+
+	public function test_session_token_endpoint_is_same_origin_admin_ajax(): void {
+		$url = ec_network_link_session_token_url();
+		$this->assertStringStartsWith( admin_url( 'admin-ajax.php' ), $url );
+		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+		$this->assertSame( array( 'action' => 'ec_link_session_token' ), $query );
+		parse_str( (string) wp_parse_url( ec_network_link_session_token_url( true ), PHP_URL_QUERY ), $query );
+		$this->assertSame( 'edit', $query['purpose'] );
+		$this->assertTrue( has_action( 'wp_ajax_ec_link_session_token' ) > 0 );
+		$this->assertTrue( has_action( 'wp_ajax_nopriv_ec_link_session_token' ) > 0 );
+	}
+
+	public function test_only_edit_sessions_get_the_long_token_lifetime(): void {
+		$this->assertSame( 0, ec_network_link_session_token_ttl( false ) );
+		$this->assertSame( 2 * HOUR_IN_SECONDS, ec_network_link_session_token_ttl( true ) );
+		$ttl = static function () {
+			return -5;
+		};
+		add_filter( 'ec_link_session_edit_token_ttl', $ttl );
+		try {
+			$this->assertSame( 0, ec_network_link_session_token_ttl( true ) );
+		} finally {
+			remove_filter( 'ec_link_session_edit_token_ttl', $ttl );
+		}
+	}
+
+	public function test_editor_endpoints_target_the_owner_api_with_a_local_token_source(): void {
+		$endpoints = ec_network_link_page_edit_endpoints( array() );
+		$this->assertSame( ec_network_link_page_artist_api_base() . '/link-pages/editor-configuration', $endpoints['configuration_url'] );
+		$this->assertSame( ec_network_link_session_token_url( true ), $endpoints['token_url'] );
+	}
 }

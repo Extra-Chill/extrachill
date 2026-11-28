@@ -26,13 +26,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return array
  */
 function extrachill_api_add_artist_route_affinity( $affinity_map ) {
-	$affinity_map['/extrachill/v1/admin/artist-relationships']      = 'artist';
-	$affinity_map['/extrachill/v1/event-submissions']               = 'events';
-	$affinity_map['/extrachill/v1/partner/']                        = 'events';
-	$affinity_map['/extrachill/v1/giveaway/']                       = 'studio';
-	$affinity_map['/extrachill/v1/instagram/']                      = 'studio';
-	$affinity_map['/extrachill/v1/artists/']                        = 'artist';
-	$affinity_map['/extrachill/v1/link-pages/editor-configuration'] = 'artist';
+	$affinity_map['/extrachill/v1/admin/artist-relationships'] = 'artist';
+	$affinity_map['/extrachill/v1/event-submissions']          = 'events';
+	$affinity_map['/extrachill/v1/partner/']                   = 'events';
+	$affinity_map['/extrachill/v1/giveaway/']                  = 'studio';
+	$affinity_map['/extrachill/v1/instagram/']                 = 'studio';
+	$affinity_map['/extrachill/v1/artists/']                   = 'artist';
 
 	return $affinity_map;
 }
