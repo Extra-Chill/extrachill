@@ -13,7 +13,8 @@ namespace ExtraChill\SEO\Core {
 		$GLOBALS['ec_seo_llms_test_status'] = $status;
 	}
 
-	function header( string $header ): void {
+	// Matches core's signature: other files in this namespace call header( $h, true ).
+	function header( string $header, bool $replace = true, int $response_code = 0 ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed
 		$GLOBALS['ec_seo_llms_test_headers'][] = $header;
 	}
 
