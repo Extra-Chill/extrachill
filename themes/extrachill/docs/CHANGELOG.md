@@ -4,6 +4,15 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.25.0] - 2026-11-28
+
+### Added
+- ship shared component styles and migrate the topic modal
+
+### Fixed
+- preserve contrast for primary buttons and search icons
+- correct body and monospace font fallbacks
+
 ## [2.24.0] - 2026-11-28
 
 ### Added
