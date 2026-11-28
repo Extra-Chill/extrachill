@@ -154,6 +154,37 @@ function extrachill_events_location_archive_title( string $city, $event_type_ter
 }
 
 /**
+ * Parse a raw `event_type` filter value into one term slug.
+ *
+ * Multiple formats (comma/plus/space separated or a multi-value array) are not
+ * a single format and return null.
+ *
+ * @param mixed $raw Raw query var or request value.
+ * @return string|null Sanitized slug, or null when empty or ambiguous.
+ */
+function extrachill_events_parse_single_event_type_slug( $raw ): ?string {
+	if ( is_array( $raw ) ) {
+		if ( 1 !== count( $raw ) ) {
+			return null;
+		}
+		$raw = reset( $raw );
+	}
+
+	if ( ! is_scalar( $raw ) ) {
+		return null;
+	}
+
+	$raw = trim( (string) $raw );
+	if ( '' === $raw || false !== strpbrk( $raw, ',+ ' ) ) {
+		return null;
+	}
+
+	$slug = sanitize_title( $raw );
+
+	return '' === $slug ? null : $slug;
+}
+
+/**
  * The single event_type term a location archive is filtered to, if any.
  *
  * Reads the public `event_type` query var (the taxonomy registers
@@ -171,20 +202,8 @@ function extrachill_events_get_single_event_type_filter() {
 		$raw = wp_unslash( $_GET['event_type'] );
 	}
 
-	if ( is_array( $raw ) ) {
-		if ( 1 !== count( $raw ) ) {
-			return null;
-		}
-		$raw = reset( $raw );
-	}
-
-	$raw = trim( (string) $raw );
-	if ( '' === $raw || false !== strpbrk( $raw, ',+ ' ) ) {
-		return null;
-	}
-
-	$slug = sanitize_title( $raw );
-	if ( '' === $slug || ! function_exists( 'get_term_by' ) ) {
+	$slug = extrachill_events_parse_single_event_type_slug( $raw );
+	if ( null === $slug || ! function_exists( 'get_term_by' ) ) {
 		return null;
 	}
 

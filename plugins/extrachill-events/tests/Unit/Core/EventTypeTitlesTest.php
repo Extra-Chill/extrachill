@@ -111,30 +111,24 @@ final class EventTypeTitlesTest extends TestCase {
 	}
 
 	public function test_location_filtered_to_comedy_is_titled_comedy_in_city(): void {
-		$GLOBALS['ett_query_vars']['event_type'] = 'comedy';
-
-		$filter = extrachill_events_get_single_event_type_filter();
-		$this->assertSame( 'Comedy in Charleston', extrachill_events_location_archive_title( 'Charleston', $filter ) );
-	}
-
-	public function test_location_filter_reads_get_param_fallback(): void {
-		$_GET['event_type'] = 'comedy';
-
-		$filter = extrachill_events_get_single_event_type_filter();
-		$this->assertSame( 'Comedy in Charleston', extrachill_events_location_archive_title( 'Charleston', $filter ) );
+		$this->assertSame( 'Comedy in Charleston', extrachill_events_location_archive_title( 'Charleston', $this->term( 11, 'Comedy', 'comedy' ) ) );
 	}
 
 	public function test_unfiltered_and_music_filtered_location_keep_live_music(): void {
-		$this->assertNull( extrachill_events_get_single_event_type_filter() );
 		$this->assertSame( 'Live Music in Charleston', extrachill_events_location_archive_title( 'Charleston', null ) );
-
-		$GLOBALS['ett_query_vars']['event_type'] = 'concert';
-		$this->assertSame( 'Live Music in Charleston', extrachill_events_location_archive_title( 'Charleston', extrachill_events_get_single_event_type_filter() ) );
+		$this->assertSame( 'Live Music in Charleston', extrachill_events_location_archive_title( 'Charleston', $this->term( 12, 'Concert', 'concert' ) ) );
 	}
 
-	public function test_multi_format_filter_keeps_live_music(): void {
-		$GLOBALS['ett_query_vars']['event_type'] = 'comedy,karaoke';
+	public function test_single_format_filter_parses_to_one_slug(): void {
+		$this->assertSame( 'comedy', extrachill_events_parse_single_event_type_slug( 'comedy' ) );
+		$this->assertSame( 'comedy', extrachill_events_parse_single_event_type_slug( array( 'comedy' ) ) );
+	}
 
-		$this->assertNull( extrachill_events_get_single_event_type_filter() );
+	public function test_multi_format_or_empty_filter_is_not_a_single_format(): void {
+		$this->assertNull( extrachill_events_parse_single_event_type_slug( 'comedy,karaoke' ) );
+		$this->assertNull( extrachill_events_parse_single_event_type_slug( 'comedy+karaoke' ) );
+		$this->assertNull( extrachill_events_parse_single_event_type_slug( array( 'comedy', 'karaoke' ) ) );
+		$this->assertNull( extrachill_events_parse_single_event_type_slug( '' ) );
+		$this->assertNull( extrachill_events_parse_single_event_type_slug( null ) );
 	}
 }
