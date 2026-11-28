@@ -449,7 +449,16 @@ Registration: [`ArtistUrlImportAbilities.php`](../inc/Abilities/ArtistUrlImportA
 - **Output:** `object {success: boolean, qualified: boolean, canonical_events_url: string, source_identity_url: string, verdict: string, events_found: integer, events_preview: array<object {title: string, startDate: string, startTime: string, venue: string, ticketUrl: string}>, extraction_method: string, source_kind: string, classification_confidence: string, entity_candidates: array<object {taxonomy: string, term_id: integer | null, name: string}>, existing_coverage: object {covered: boolean, type: string, flow_id: integer, flow_name: string}, warnings: array<string>, recommended_route: string, recommended_binding: object {taxonomy: string, term_id: integer | null, name: string}, recurring_eligible: boolean, scope_evidence: object {bounded: boolean, type: string, host: string, official_host: string, event_page_shape: string}, detected_format: string, source_metadata: object, suggested_artist_name: string, suggested_artist_term_id: integer | null}`.
 - **Permission:** WP-CLI execution or a logged-in user.
 - **Exposure:** `show_in_rest: true`; [API: event-source](../../extrachill-api/docs/routes/events/event-source.md).
-- **Side effects:** Fetches remote pages and runs source qualification/extraction for preview.
+- **Side effects:** Fetches remote pages, runs source qualification/extraction, and records the [preview outcome](blocks/event-submission.md#url-import-preview) in first-party analytics when available.
+
+### `extrachill-events/record-event-source-preview-timeout`
+
+- **Purpose:** Record when a browser aborts an event source preview at its deadline.
+- **Input:** `url` (string, required); `duration_ms` (integer, required).
+- **Output:** `object {recorded: boolean}`.
+- **Permission:** WP-CLI execution or a logged-in user.
+- **Exposure:** `show_in_rest: true`; uses the native WordPress Abilities REST endpoint.
+- **Side effects:** Records a browser timeout in first-party analytics when available. Does not fetch or qualify the URL.
 
 ### `extrachill-events/reject-event-source-submission`
 

@@ -64,6 +64,12 @@ Frontend block for collecting event submissions that route into Data Machine flo
 - **Logged-in Users**: Contact fields hidden, submission attributed to current user
 - **Anonymous Users**: Contact fields required for identification
 
+### URL Import Preview
+
+Logged-in users can test a calendar URL. The block shows progress and gives qualification up to 60 seconds, including reading the response body. If no events are found or the preview times out, it reveals and focuses the manual form, prefills the event link without replacing a manually entered link, and suggests uploading a flyer.
+
+With Extra Chill Analytics active, each preview that reaches the ability records one `event_source_preview` event with `origin: server`, `outcome`, `url_host`, `url_path`, `verdict`, `extraction_method`, `events_found`, and `duration_ms`. Qualification fields are `null` when qualification did not produce them. The URL excludes credentials, query, and fragment; unrecognized path segments are redacted because they may contain personal data or tokens. Browser deadline aborts send a separate best-effort event with `origin: browser` and `outcome: timeout`. Filter by origin when counting attempts so a browser timeout does not double-count a preview that later finishes on the server.
+
 ### Validation
 - Required fields: Contact name/email (if shown), event title, event date
 - Email format validation

@@ -209,6 +209,13 @@ if ( ! function_exists( 'wp_register_ability' ) ) {
 	}
 }
 
+if ( ! function_exists( 'extrachill_track_analytics_event' ) ) {
+	function extrachill_track_analytics_event( $event_type, $event_data ) {
+		$GLOBALS['event_source_analytics'][] = array( $event_type, $event_data );
+		return count( $GLOBALS['event_source_analytics'] );
+	}
+}
+
 // HTTP doubles for the homepage fetch qualification performs (#1427).
 if ( ! function_exists( 'wp_remote_get' ) ) {
 	function wp_remote_get( $url, $args = array() ) {
@@ -354,6 +361,7 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		);
 		$GLOBALS['event_source_venue_data'] = array( 41 => array( 'website' => 'https://venue.test' ) );
 		$GLOBALS['event_source_registered_abilities'] = array();
+		$GLOBALS['event_source_analytics']            = array();
 		$GLOBALS['event_source_current_user']         = (object) array( 'user_email' => 'person@example.test', 'display_name' => 'Person', 'user_login' => 'person' );
 		$GLOBALS['ec_artist_test']['registered']      = array();
 		$GLOBALS['ec_artist_test']['user_caps'][7]    = array( 'manage_options' => false, 'access_events_admin' => false );
@@ -465,6 +473,65 @@ final class EventSourceIntakeTest extends BookingTestCase {
 
 		$this->assertInstanceOf( WP_Error::class, $error );
 		$this->assertSame( 'no_events_found', $error->get_error_code() );
+	}
+
+	public function test_preview_records_each_server_outcome_with_qualification_metadata(): void {
+		$intake                 = new TestableEventSourceIntake();
+		$success                = $this->qualification( 'venue' );
+		$empty                  = array_replace( $success, array( 'events_found' => 0 ) );
+		$intake->qualifications = array( $success, $empty, new WP_Error( 'upstream_failure' ) );
+		$url                    = 'https://person:secret@source.test/events/person%40example.test/private-token?email=hidden#private';
+
+		$this->assertSame( $success, $intake->executePreview( array( 'url' => $url ) ) );
+		$this->assertSame( 'no_events_found', $intake->executePreview( array( 'url' => $url ) )->get_error_code() );
+		$this->assertSame( 'upstream_failure', $intake->executePreview( array( 'url' => $url ) )->get_error_code() );
+
+		$events = $GLOBALS['event_source_analytics'];
+		$this->assertCount( 3, $events );
+		foreach ( array( 'success', 'no_events_found', 'upstream_failure' ) as $index => $outcome ) {
+			[ $type, $data ] = $events[ $index ];
+			$this->assertSame( 'event_source_preview', $type );
+			$this->assertIsInt( $data['duration_ms'] );
+			$this->assertGreaterThanOrEqual( 0, $data['duration_ms'] );
+			unset( $data['duration_ms'] );
+			$this->assertSame(
+				array(
+					'url_host'          => 'source.test',
+					'url_path'          => '/events/:redacted/:redacted',
+					'outcome'           => $outcome,
+					'origin'            => 'server',
+					'verdict'           => $index < 2 ? 'qualified_structured' : null,
+					'extraction_method' => $index < 2 ? 'json_ld' : null,
+					'events_found'      => array( 3, 0, null )[ $index ],
+				),
+				$data
+			);
+		}
+		$this->assertEmpty( $this->wpdb->submissions );
+	}
+
+	public function test_browser_timeout_records_without_qualifying_the_url(): void {
+		$intake = new TestableEventSourceIntake();
+		$result = $intake->executeRecordPreviewTimeout( array( 'url' => 'https://source.test/calendar?private=value', 'duration_ms' => 60005 ) );
+		$this->assertSame( array( 'recorded' => true ), $result );
+		$this->assertSame(
+			array(
+				array(
+					'event_source_preview',
+					array(
+						'url_host'          => 'source.test',
+						'url_path'          => '/calendar',
+						'outcome'           => 'timeout',
+						'origin'            => 'browser',
+						'verdict'           => null,
+						'extraction_method' => null,
+						'events_found'      => null,
+						'duration_ms'       => 60005,
+					),
+				),
+			),
+			$GLOBALS['event_source_analytics']
+		);
 	}
 
 	public function test_venue_requires_official_host_ownership(): void {
@@ -1115,6 +1182,9 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		$registered = array_merge( $GLOBALS['event_source_registered_abilities'], $GLOBALS['ec_artist_test']['registered'] );
 		$qualify    = $registered['extrachill/qualify-event-source'];
 		$approve    = $registered['extrachill-events/approve-event-source-submission'];
+		$timeout    = $registered['extrachill-events/record-event-source-preview-timeout'];
+		$this->assertTrue( $timeout['meta']['show_in_rest'] );
+		$this->assertSame( array( $this->intake, 'permissionLoggedIn' ), $timeout['permission_callback'] );
 		$this->assertArrayHasKey( 'recurring_eligible', $qualify['output_schema']['properties'] );
 		$this->assertCount( 3, $approve['output_schema']['oneOf'] );
 		$this->assertContains( 'listing', $approve['input_schema']['properties']['source_kind']['enum'] );
