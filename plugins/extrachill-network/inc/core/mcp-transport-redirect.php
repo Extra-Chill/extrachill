@@ -1,6 +1,6 @@
 <?php
 /**
- * Route MCP transport requests from the main-site landing page to auth.
+ * Advertise MCP on public sites and route main-site transport requests to auth.
  *
  * @package ExtraChillNetwork
  */
@@ -9,8 +9,110 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-// Run before WordPress's redirect_canonical callback (template_redirect, 10).
+// Run before the Link Pages resolver (5) and WordPress canonical redirects (10).
+add_action( 'template_redirect', 'ec_serve_mcp_server_card', 0 );
 add_action( 'template_redirect', 'ec_redirect_mcp_transport_to_auth', 0 );
+add_filter( 'wp_headers', 'ec_add_mcp_link_header' );
+
+/**
+ * Whether the current site publishes MCP discovery information.
+ *
+ * @return bool
+ */
+function ec_is_mcp_discovery_site(): bool {
+	return in_array( ec_get_blog_slug_by_id( get_current_blog_id() ), array( 'main', 'link_pages' ), true );
+}
+
+/**
+ * Resolve the main site's MCP connection guide and friendly transport alias.
+ *
+ * @return string|null Landing URL, or null when main is not configured.
+ */
+function ec_get_mcp_landing_url(): ?string {
+	$main_url = ec_get_site_url( 'main' );
+	return $main_url ? untrailingslashit( $main_url ) . '/mcp/' : null;
+}
+
+/**
+ * Resolve the MCP transport endpoint on auth.
+ *
+ * @param string $auth_url Auth site URL.
+ * @return string
+ */
+function ec_get_mcp_auth_endpoint( string $auth_url ): string {
+	return untrailingslashit( $auth_url ) . '/wp-json/extrachill-mcp/v1/mcp';
+}
+
+/**
+ * Build the same server card for both discovery URLs on either public site.
+ *
+ * @param string $request_uri Request URI, including any query string.
+ * @param string $method      HTTP request method.
+ * @return array<string, mixed>|null Server card, or null for unrelated requests.
+ */
+function ec_get_mcp_server_card( string $request_uri, string $method ): ?array {
+	if ( 'GET' !== $method || ! ec_is_mcp_discovery_site() ) {
+		return null;
+	}
+
+	$path = wp_parse_url( $request_uri, PHP_URL_PATH );
+	if ( ! in_array( $path, array( '/.well-known/mcp', '/.well-known/mcp.json' ), true ) ) {
+		return null;
+	}
+
+	$auth_url    = ec_get_site_url( 'auth' );
+	$landing_url = ec_get_mcp_landing_url();
+	if ( ! $auth_url || ! $landing_url ) {
+		return null;
+	}
+
+	return array(
+		'name'           => 'Extra Chill',
+		'description'    => 'Access Extra Chill artist profiles, link pages, events, community, shop, and newsletter via extrachill/ability-search and extrachill/ability-call.',
+		'endpoint'       => ec_get_mcp_auth_endpoint( $auth_url ),
+		'endpoint_alias' => $landing_url,
+		'transport'      => 'streamable-http',
+		'authorization'  => array(
+			'protected_resource_metadata' => untrailingslashit( $auth_url ) . '/.well-known/oauth-protected-resource',
+			'dynamic_client_registration' => true,
+			'grant_types_supported'       => array( 'urn:ietf:params:oauth:grant-type:device_code' ),
+		),
+		'documentation'  => $landing_url,
+	);
+}
+
+/**
+ * Serve discovery JSON before canonical or Link Pages redirects can run.
+ *
+ * @return void
+ */
+function ec_serve_mcp_server_card(): void {
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only used for exact path/method comparisons, never emitted.
+	$card = ec_get_mcp_server_card( wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ), $_SERVER['REQUEST_METHOD'] ?? 'GET' );
+	if ( null !== $card ) {
+		wp_send_json( $card, 200 );
+	}
+}
+
+/**
+ * Advertise the connection guide in front-end responses, including HEAD.
+ *
+ * @param array<string, string> $headers Response headers.
+ * @return array<string, string>
+ */
+function ec_add_mcp_link_header( array $headers ): array {
+	if ( ! ec_is_mcp_discovery_site() ) {
+		return $headers;
+	}
+
+	$landing_url = ec_get_mcp_landing_url();
+	if ( $landing_url ) {
+		$link            = sprintf( '<%s>; rel="mcp"', esc_url_raw( $landing_url ) );
+		$headers['Link'] = empty( $headers['Link'] ) ? $link : $headers['Link'] . ', ' . $link;
+	}
+
+	return $headers;
+}
 
 /**
  * Redirect MCP transport requests to the auth site's MCP endpoint.
@@ -68,6 +170,6 @@ function ec_get_mcp_transport_redirect_url( $request_uri, $method, $accept ) {
 	}
 
 	$query  = wp_parse_url( $request_uri, PHP_URL_QUERY );
-	$target = untrailingslashit( $auth_url ) . '/wp-json/extrachill-mcp/v1/mcp';
+	$target = ec_get_mcp_auth_endpoint( $auth_url );
 	return is_string( $query ) && '' !== $query ? $target . '?' . $query : $target;
 }

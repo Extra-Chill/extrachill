@@ -80,6 +80,12 @@ Once a site key is resolved (by any of the three mechanisms above, or known ahea
 
 `ec_get_blog_ids()`, `ec_get_site_url()`, `ec_get_blog_slug_by_id()`, and `ec_get_all_site_ids()` are the vocabulary every other mechanism speaks — a site key in, a blog ID/URL/slug out (or the reverse). See `docs/blog-id-helpers.md` for the complete reference. The one routing-specific note: `ec_get_all_site_ids()` is the only one of these that reflects sites *without* a known site key (e.g. immediately after a new site is created but before a deploy adds its slug to `ec_get_blog_ids()`) — every other helper, and both affinity mechanisms, silently skip a site they can't name.
 
+## Public MCP discovery
+
+On `extrachill.com` and `extrachill.link`, `GET /.well-known/mcp` and `GET /.well-known/mcp.json` return the same JSON server card. Front-end responses also advertise the connection guide with `Link: <https://extrachill.com/mcp/>; rel="mcp"`, including on `HEAD /`.
+
+Use the card's `endpoint` for Streamable HTTP and `authorization.protected_resource_metadata` for OAuth discovery. Both point to `auth.extrachill.com`; the protected resource is `https://auth.extrachill.com`, not the main site. The `/mcp/` URL on `extrachill.com` is the connection guide and a friendly transport alias: POST, DELETE, and GET with `Accept: text/event-stream` still receive a 307 to the canonical auth endpoint.
+
 ## Dispatch: in-process vs. HTTP loopback
 
 `ec_cross_site_rest_request()` has two transports:
