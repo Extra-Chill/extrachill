@@ -205,6 +205,38 @@ class LinkPageSessionTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_fresh_network_sign_in_priming_ends_an_earlier_link_sign_out(): void {
+		$original_server  = $_SERVER;
+		$original_get     = $_GET;
+		$original_cookies = $_COOKIE;
+		$return           = 'https://extrachill.com/some-page/';
+		$redirect         = static function ( $location ) {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'wp_redirect', $redirect );
+		try {
+			$_SERVER['HTTP_HOST']                           = 'extrachill.link';
+			$_SERVER['HTTPS']                               = 'on';
+			$_COOKIE[ ec_network_link_signed_out_cookie() ] = '1';
+			$_GET = array( 'action' => EC_LINK_EDITOR_HINT_ACTION, 'return' => $return );
+			$this->assertTrue( ec_network_link_is_signed_out() );
+			try {
+				ec_network_link_editor_hint_handle();
+				$this->fail( 'The hint hop must return to the network.' );
+			} catch ( RuntimeException $e ) {
+				$this->assertSame( $return, $e->getMessage() );
+			}
+		} finally {
+			$_SERVER = $original_server;
+			$_GET    = $original_get;
+			$_COOKIE = $original_cookies;
+			remove_filter( 'wp_redirect', $redirect );
+		}
+		$source = (string) file_get_contents( dirname( __DIR__ ) . '/inc/link-pages/editor-hint.php' );
+		$handle = substr( $source, (int) strpos( $source, 'function ec_network_link_editor_hint_handle' ) );
+		$this->assertStringContainsString( 'ec_network_link_clear_signed_out();', substr( $handle, 0, (int) strpos( $handle, 'nocache_headers' ) ) );
+	}
+
 	public function test_session_token_endpoint_is_same_origin_admin_ajax(): void {
 		$url = ec_network_link_session_token_url();
 		$this->assertStringStartsWith( admin_url( 'admin-ajax.php' ), $url );
