@@ -242,8 +242,15 @@ class ArtistUrlImportAbilities {
 					'required'             => array( 'url', 'duration_ms' ),
 					'additionalProperties' => false,
 					'properties'           => array(
-						'url'         => array( 'type' => 'string', 'maxLength' => 4096 ),
-						'duration_ms' => array( 'type' => 'integer', 'minimum' => 0, 'maximum' => 2147483647 ),
+						'url'         => array(
+							'type'      => 'string',
+							'maxLength' => 4096,
+						),
+						'duration_ms' => array(
+							'type'    => 'integer',
+							'minimum' => 0,
+							'maximum' => 2147483647,
+						),
 					),
 				),
 				'output_schema'       => array(
@@ -1136,7 +1143,7 @@ class ArtistUrlImportAbilities {
 				$segment = strtolower( $segment );
 				$path   .= '/' . ( in_array( $segment, $public_segments, true ) ? $segment : ':redacted' );
 			}
-			$path = $path ?: '/';
+			$path = '' !== $path ? $path : '/';
 		} else {
 			$host = '';
 		}
