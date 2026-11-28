@@ -72,7 +72,7 @@ final class Artist_Link_Pages extends \ExtraChill\LinkPages\Owned_Link_Pages {
 	 */
 	protected static function read_source( $owner ) {
 		$artist_id    = (int) $owner->ID;
-		$description  = wp_strip_all_tags( $owner->post_excerpt ? $owner->post_excerpt : $owner->post_content );
+		$description  = ec_artist_link_page_seed_bio( $owner );
 		$thumbnail_id = (int) get_post_thumbnail_id( $artist_id );
 		$image_url    = $thumbnail_id ? get_the_post_thumbnail_url( $artist_id, 'large' ) : '';
 		$image_alt    = $thumbnail_id ? (string) get_post_meta( $thumbnail_id, '_wp_attachment_image_alt', true ) : '';

@@ -330,7 +330,9 @@ final class PublicRuntimeTest extends TestCase {
 		$this->assertIsArray( $record );
 		$projection = ec_get_link_page_public_projection( $id );
 		$this->assertSame( 'Stored Place', $projection['display_title'] );
-		$this->assertSame( "Public snapshot\nSecond line", $projection['bio'] );
+		$this->assertSame( '', $projection['bio'] );
+		$this->assertIsArray( ec_save_link_page_persistence( $id, array( 'bio' => "<b>Page bio</b>\n\nSecond paragraph" ) ) );
+		$this->assertSame( "Page bio\n\nSecond paragraph", ec_get_link_page_public_projection( $id )['bio'] );
 		$this->assertSame( 'https://place.example/events/live%20music/', $projection['seo']['schema'][0]['url'] );
 		$this->assertSame( "Venue description\nSecond line", $projection['seo']['schema'][0]['description'] );
 		$this->assertSame( 'place', $projection['body_attributes']['data-owner-type'] );

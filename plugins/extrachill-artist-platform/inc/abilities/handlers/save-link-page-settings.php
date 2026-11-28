@@ -39,7 +39,7 @@ function extrachill_artist_platform_ability_save_link_page_settings( $input ) {
 	}
 
 	if ( array_key_exists( 'bio', $input ) ) {
-		$save_data['bio'] = sanitize_text_field( wp_unslash( (string) $input['bio'] ) );
+		$save_data['bio'] = sanitize_textarea_field( wp_unslash( (string) $input['bio'] ) );
 	}
 
 	if ( isset( $input['background_image_id'] ) ) {

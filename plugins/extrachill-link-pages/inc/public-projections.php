@@ -398,10 +398,13 @@ function ec_get_link_page_public_projection( $link_page_id, $request = array() )
 			return is_wp_error( $loaded ) ? $loaded : new WP_Error( 'link_page_public_projection_assets_failed', 'The Link Page owner assets could not be loaded.' );
 		}
 	}
-	// Page-owned content always wins over the deprecated projection
-	// fallback; the projection only fills fields the page does not yet own
-	// (extrachill-link-pages#37).
-	$owned = ec_read_link_page_persistence( $link_page_id );
+	// Ignore descriptions in live providers and older stored projections.
+	// An explicitly empty page bio is not an invitation to inherit one.
+	$owned             = ec_read_link_page_persistence( $link_page_id );
+	$projection['bio'] = is_wp_error( $owned ) ? '' : sanitize_textarea_field( $owned['bio'] );
+	if ( $projection['seo'] ) {
+		$projection['seo']['description'] = $projection['bio'];
+	}
 	if ( ! is_wp_error( $owned ) ) {
 		if ( ! empty( $owned['display_title_is_owned'] ) ) {
 			$projection['display_title'] = $owned['display_title'];

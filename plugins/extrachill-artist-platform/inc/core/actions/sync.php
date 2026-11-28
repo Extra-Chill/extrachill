@@ -60,11 +60,12 @@ function ec_artist_save_link_page_fields( $link_page_id, $fields ) {
  * Must run in the artist site context. No-ops when the artist has no Link
  * Page or when the page already matches.
  *
- * @param int $artist_id Artist profile ID.
+ * @param int  $artist_id Artist profile ID.
+ * @param bool $seed      Only populate a missing image during creation.
  * @return bool|WP_Error True on success or no-op.
  */
 // phpcs:ignore Universal.Files.SeparateFunctionsFromOO.Mixed -- WordPress plugin idiom: guard class plus procedural hook wiring in one module.
-function ec_artist_push_link_page_identity( $artist_id ) {
+function ec_artist_push_link_page_identity( $artist_id, $seed = false ) {
 	$artist_id = absint( $artist_id );
 	if ( ! $artist_id || 'artist_profile' !== get_post_type( $artist_id ) ) {
 		return new WP_Error( 'invalid_artist_profile', 'Invalid artist profile ID for identity push.' );
@@ -81,17 +82,33 @@ function ec_artist_push_link_page_identity( $artist_id ) {
 	}
 
 	$artist_blog = get_current_blog_id();
-	return ec_with_link_page_storage_blog( static function () use ( $artist_id, $link_page_id, $artist_blog ) {
-		return ec_with_link_page_lock_scope( $link_page_id, static function () use ( $artist_id, $link_page_id, $artist_blog ) {
-			return ec_with_blog( $artist_blog, static function () use ( $artist_id, $link_page_id ) {
-				return ec_artist_push_link_page_identity_locked( $artist_id, $link_page_id );
-			} );
-		}, 'separate' );
-	} );
+	return ec_with_link_page_storage_blog(
+		static function () use ( $artist_id, $link_page_id, $artist_blog, $seed ) {
+			return ec_with_link_page_lock_scope(
+				$link_page_id,
+				static function () use ( $artist_id, $link_page_id, $artist_blog, $seed ) {
+					return ec_with_blog(
+						$artist_blog,
+						static function () use ( $artist_id, $link_page_id, $seed ) {
+							return ec_artist_push_link_page_identity_locked( $artist_id, $link_page_id, $seed );
+						}
+					);
+				},
+				'separate'
+			);
+		}
+	);
 }
 
-/** Materialize and persist identity while holding the page lock, on the artist blog. */
-function ec_artist_push_link_page_identity_locked( $artist_id, $link_page_id ) {
+/**
+ * Materialize and persist identity while holding the page lock, on the artist blog.
+ *
+ * @param int  $artist_id    Artist profile ID.
+ * @param int  $link_page_id Link Page ID.
+ * @param bool $seed        Only populate a missing image during creation.
+ * @return bool|WP_Error True on success or no-op.
+ */
+function ec_artist_push_link_page_identity_locked( $artist_id, $link_page_id, $seed = false ) {
 	$artist    = get_post( $artist_id );
 	$permalink = get_permalink( $artist_id );
 	$identity  = array(
@@ -107,7 +124,7 @@ function ec_artist_push_link_page_identity_locked( $artist_id, $link_page_id ) {
 	}
 	$source_blog = get_current_blog_id();
 	$source_id   = $identity['profile_image_id'];
-	$local_image = ec_with_link_page_storage_blog(
+	$local_image = $seed && $current['profile_image_id'] ? (int) $current['profile_image_id'] : ec_with_link_page_storage_blog(
 		static function () use ( $source_blog, $source_id, $current ) {
 			return ec_artist_materialize_profile_image( $source_blog, $source_id, $current['profile_image_id'] );
 		}

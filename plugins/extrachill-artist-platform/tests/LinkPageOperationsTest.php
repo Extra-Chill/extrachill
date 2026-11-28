@@ -412,7 +412,7 @@ final class LinkPageOperationsTest extends EC_Artist_Platform_TestCase {
 		$this->assertSame( $this->profile_id, $snapshot['source']['artist_profile_post_id'] );
 	}
 
-	public function test_public_projection_renders_from_snapshot_with_page_bio_over_artist_bio(): void {
+	public function test_public_projection_uses_page_bio_and_never_falls_back_to_artist_bio(): void {
 		$this->seedArtistIdentity();
 		$this->storeArtistSnapshot();
 		// A canonical change the snapshot has not seen must not leak into the
@@ -429,7 +429,7 @@ final class LinkPageOperationsTest extends EC_Artist_Platform_TestCase {
 		$projection = ec_get_link_page_public_projection( $this->link_page_id );
 		$this->assertIsArray( $projection );
 		$this->assertSame( 'Test Owner', $projection['display_title'] );
-		$this->assertSame( 'Artist excerpt.', $projection['bio'] );
+		$this->assertSame( '', $projection['bio'] );
 		$this->assertSame( (string) $this->profile_id, $projection['body_attributes']['data-extrch-artist-id'] );
 		$this->assertSame( array( $this->profile_id ), $projection['legacy_head_arguments'] );
 		$this->assertSame( 'ec_artist_link_page_enqueue_asset_extensions', $projection['assets'] );
