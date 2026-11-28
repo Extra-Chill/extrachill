@@ -82,7 +82,7 @@ describe( 'qualified event-source preview', () => {
 			"Checking that page took too long. We've added the link below. Upload a flyer or enter the event details below."
 		);
 		expect( ui.link.value ).toBe( ui.input.value );
-		expect( document.activeElement ).toBe( ui.form );
+		expect( ui.form.ownerDocument.activeElement ).toBe( ui.form );
 		expect( ui.button.disabled ).toBe( false );
 		expect( fetch ).toHaveBeenCalledTimes( 2 );
 		const [ endpoint, options ] = fetch.mock.calls[ 1 ];
@@ -107,7 +107,7 @@ describe( 'qualified event-source preview', () => {
 
 		expect( ui.form.hidden ).toBe( false );
 		expect( ui.link.value ).toBe( 'https://venue.test/events' );
-		expect( document.activeElement ).toBe( ui.form );
+		expect( ui.form.ownerDocument.activeElement ).toBe( ui.form );
 		expect( ui.status.textContent ).toBe(
 			"We couldn't read events from that page. We've added the link below. Upload a flyer or enter the event details below."
 		);
@@ -118,7 +118,7 @@ describe( 'qualified event-source preview', () => {
 		ui.button.click();
 		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
 		expect( ui.link.value ).toBe( 'https://venue.test/my-ticket-link' );
-		expect( document.activeElement ).toBe( ui.link );
+		expect( ui.link.ownerDocument.activeElement ).toBe( ui.link );
 		expect( ui.status.textContent ).not.toContain( 'added the link' );
 	} );
 
@@ -133,7 +133,7 @@ describe( 'qualified event-source preview', () => {
 		await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
 
 		expect( ui.link.value ).toBe( ui.input.value );
-		expect( document.activeElement ).toBe( ui.form );
+		expect( ui.form.ownerDocument.activeElement ).toBe( ui.form );
 		expect( ui.status.textContent ).toContain( 'took too long' );
 		expect( fetch ).toHaveBeenCalledTimes( 1 );
 	} );

@@ -145,6 +145,7 @@
 
 	const fetchJson = async ( url, body, nonce ) => {
 		const controller = new AbortController();
+		let result;
 		const timer = setTimeout(
 			() => controller.abort(),
 			urlImportTimeoutMs
@@ -167,15 +168,16 @@
 				}
 				return {};
 			} );
-			return { ok: response.ok, status: response.status, payload };
+			result = { ok: response.ok, status: response.status, payload };
 		} catch ( err ) {
-			if ( controller.signal.aborted ) {
-				return { ok: false, timedOut: true };
+			if ( ! controller.signal.aborted ) {
+				throw err;
 			}
-			throw err;
+			result = { ok: false, timedOut: true };
 		} finally {
 			clearTimeout( timer );
 		}
+		return result;
 	};
 
 	const renderConfirmationEvents = ( listEl, events ) => {
@@ -223,18 +225,18 @@
 		const input = wrap.querySelector(
 			'.ec-event-submission__url-import-input'
 		);
-		const tryBtn = wrap.querySelector(
-			'.ec-event-submission__url-import-try'
-		);
-		const statusEl = wrap.querySelector(
-			'.ec-event-submission__url-import-status'
-		);
 		const confirmPanel = wrap.querySelector(
 			'.ec-event-submission__url-import-confirm'
 		);
 		if ( ! input || ! confirmPanel ) {
 			return; // Anonymous visitors see a join prompt, not import controls.
 		}
+		const tryBtn = wrap.querySelector(
+			'.ec-event-submission__url-import-try'
+		);
+		const statusEl = wrap.querySelector(
+			'.ec-event-submission__url-import-status'
+		);
 		const summaryEl = confirmPanel.querySelector(
 			'.ec-event-submission__url-import-summary'
 		);
@@ -283,7 +285,7 @@
 				true
 			);
 			setState( 'error' );
-			if ( form && ! form.contains( document.activeElement ) ) {
+			if ( form && ! form.contains( form.ownerDocument.activeElement ) ) {
 				form.focus();
 			}
 		};
