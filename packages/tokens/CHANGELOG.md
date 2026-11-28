@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.10.1] - 2026-11-28
+
+### Fixed
+- preserve contrast for primary buttons and search icons
+- correct body and monospace font fallbacks
+
 ## [0.10.0] - 2026-11-15
 
 ### Added
