@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.48.1] - 2026-11-28
+
+### Fixed
+- serve HEAD on MCP discovery endpoints
+
 ## [2.48.0] - 2026-11-28
 
 ### Added
