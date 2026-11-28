@@ -236,6 +236,11 @@ function ec_collect_link_page_element_ids( $links ) {
 
 /** Validate and allocate persistent IDs while the page lock is held. */
 function ec_sanitize_link_page_links_locked( $links, $link_page_id, $existing_ids = array(), $existing_sections = array() ) {
+	return ec_normalize_link_page_links( $links, $link_page_id, $existing_ids, $existing_sections );
+}
+
+/** Normalize draft links without allocating IDs when no page ID is supplied. */
+function ec_normalize_link_page_links( $links, $link_page_id, $existing_ids, $existing_sections, $preview = false ) {
 	$legacy_flat = ! empty( $links ) && isset( $links[0]['link_text'] ) && ! isset( $links[0]['links'] );
 	if ( $legacy_flat ) {
 		$links = array(
@@ -302,7 +307,7 @@ function ec_sanitize_link_page_links_locked( $links, $link_page_id, $existing_id
 
 		if ( 'manual' !== $type ) {
 			$source_config = is_array( $existing_section['source_config'] ?? null ) ? $existing_section['source_config'] : array();
-			if ( array_key_exists( 'source_config', $section ) ) {
+			if ( ! $preview && array_key_exists( 'source_config', $section ) ) {
 				$source_config = ec_sanitize_link_page_section_source_config( $type, $section['source_config'] );
 				if ( is_wp_error( $source_config ) ) {
 					return $source_config;
@@ -312,7 +317,9 @@ function ec_sanitize_link_page_links_locked( $links, $link_page_id, $existing_id
 			$clean['source_config'] = $source_config;
 			$clean['refreshed_at']  = $existing_section['refreshed_at'] ?? null;
 
-			if ( $link_page_id ) {
+			if ( $preview && ( $existing_section['type'] ?? null ) === $type ) {
+				$clean['links'] = $existing_section['links'];
+			} elseif ( $link_page_id ) {
 				/*
 				 * Managed links only ever change through the section-source
 				 * refresh write operation, never through a general save

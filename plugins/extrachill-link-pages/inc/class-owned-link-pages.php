@@ -665,10 +665,10 @@ abstract class Owned_Link_Pages {
 		if ( is_wp_error( $snapshot ) ) {
 			return $snapshot;
 		}
-		if ( ! static::snapshot_is_public( $snapshot ) ) {
+		if ( ! isset( $context['draft_data'] ) && ! static::snapshot_is_public( $snapshot ) ) {
 			return new \WP_Error( 'link_page_public_owner_unavailable', __( 'The Link Page public owner is unavailable.', 'extrachill-link-pages' ), array( 'status' => 404 ) );
 		}
-		return self::projection_from_snapshot( $snapshot, $link_page_id );
+		return self::projection_from_snapshot( $snapshot, $link_page_id, $context['draft_data'] ?? null );
 	}
 
 	/**
@@ -696,13 +696,14 @@ abstract class Owned_Link_Pages {
 	 *
 	 * @param array $snapshot     Validated snapshot.
 	 * @param int   $link_page_id Canonical Link Page ID.
+	 * @param array $draft_data   Authorized draft data, or null for the saved page.
 	 */
-	private static function projection_from_snapshot( array $snapshot, int $link_page_id ): array {
+	private static function projection_from_snapshot( array $snapshot, int $link_page_id, ?array $draft_data = null ): array {
 		$canonical = ec_get_link_page_public_url( $link_page_id );
 		$node      = static::schema_entity_node( $snapshot, $canonical );
 		$entity_id = (string) $node['@id'];
 		$owner_id  = (int) $snapshot['source'][ static::source_id_key() ];
-		$page      = ec_read_link_page_persistence( $link_page_id );
+		$page      = $draft_data ?? ec_read_link_page_persistence( $link_page_id );
 		$page_bio  = is_wp_error( $page ) ? '' : trim( (string) ( $page['bio'] ?? '' ) );
 		$page_img  = is_wp_error( $page ) ? '' : trim( (string) ( $page['profile_image_url'] ?? '' ) );
 		$bio       = '' !== $page_bio ? $page_bio : $snapshot['description'];
