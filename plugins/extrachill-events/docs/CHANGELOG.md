@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [0.144.1] - 2026-11-28
+
+### Fixed
+- preserve contrast for primary buttons and search icons
+
 ## [0.144.0] - 2026-11-28
 
 ### Added
