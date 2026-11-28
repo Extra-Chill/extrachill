@@ -28,6 +28,9 @@ Lean SEO plugin for the Extra Chill Platform, replacing Yoast SEO with code-firs
 - **Twitter Cards**: X/Twitter sharing
 - **Structured Data**: WebSite, Organization, Article, BreadcrumbList, WebPage schemas
 - **Robots**: Smart noindex for search results and date archives
+- **Agent discovery**: `/llms.txt` on the main, Link Pages, and Events sites, with links to the MCP server and its discovery card. The Events version also explains how to list a show for free.
+
+Plugins can extend the Markdown with the `extrachill_seo_llms_txt` filter. It receives the complete document and the site key (`main`, `link_pages`, or `events`). Return the updated document as a string.
 
 ## Configuration
 

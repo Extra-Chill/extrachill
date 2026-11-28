@@ -113,6 +113,7 @@ add_action(
 		require_once EXTRACHILL_SEO_PATH . 'inc/core/app-banner.php';
 		require_once EXTRACHILL_SEO_PATH . 'inc/core/robots.php';
 		require_once EXTRACHILL_SEO_PATH . 'inc/core/robots-txt.php';
+		require_once EXTRACHILL_SEO_PATH . 'inc/core/llms-txt.php';
 		require_once EXTRACHILL_SEO_PATH . 'inc/core/open-graph.php';
 		require_once EXTRACHILL_SEO_PATH . 'inc/core/twitter-cards.php';
 		// sitemap.php loaded at plugin load time (class definition + wp_loaded registration).
