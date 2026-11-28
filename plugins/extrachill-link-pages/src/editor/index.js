@@ -1495,7 +1495,10 @@ export function Preview( {
 							{ draft.identity.name }
 						</h1>
 						{ draft.page.bio && (
-							<div className="extrch-link-page-bio">
+							<div
+								className="extrch-link-page-bio"
+								style={ { whiteSpace: 'pre-line' } }
+							>
 								{ draft.page.bio }
 							</div>
 						) }

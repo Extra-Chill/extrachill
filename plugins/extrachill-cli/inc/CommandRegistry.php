@@ -97,6 +97,7 @@ class CommandRegistry {
 			// Artists commands.
 			'extrachill artists'                          => Commands\Artists\ArtistCommand::class,
 			'extrachill artists classify-genre'           => Commands\Artists\ClassifyGenreCommand::class,
+			'extrachill artists backfill-link-page-content' => Commands\Artists\BackfillLinkPageContentCommand::class,
 
 			// Users commands.
 			'extrachill users'                            => Commands\Users\BanCommand::class,

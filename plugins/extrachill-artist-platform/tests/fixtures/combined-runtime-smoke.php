@@ -179,6 +179,39 @@ $GLOBALS['ec_test']['blogs'][4]['post_meta'][40] = array(
 );
 
 $created                        = ec_create_link_page( 20 );
+if ( 'backfill-content' === ( $argv[1] ?? '' ) ) {
+	require_once $artist_root . '/inc/link-pages/backfill-content.php';
+	$bio                                                    = "Legacy artist bio.\n\nSecond paragraph.";
+	$GLOBALS['ec_test']['blogs'][4]['posts'][21]->post_content = $bio;
+	$preview = ec_artist_backfill_link_page_content();
+	$before  = ec_read_link_page_persistence( 40 )['bio'];
+	$applied = ec_artist_backfill_link_page_content( true );
+	$seeded       = ec_read_link_page_persistence( $created )['bio'];
+	$link_page_id = $created;
+	$data         = ec_save_link_page_persistence( $link_page_id, array( 'bio' => $bio ) );
+	$projection   = ec_prepare_link_page_public_render( ec_get_link_page_public_projection( $link_page_id ), $data );
+	ob_start();
+	require $standalone . '/templates/link-page.php';
+	$rendered          = ob_get_clean();
+	$data['bio']       = '';
+	$projection['bio'] = 'Old projection bio';
+	ob_start();
+	require $standalone . '/templates/link-page.php';
+	$cleared = ob_get_clean();
+	echo wp_json_encode(
+		array(
+			'seeded'       => $seeded,
+			'before'       => $before,
+			'preview'      => $preview,
+			'applied'      => $applied,
+			'after'        => ec_read_link_page_persistence( 40 )['bio'],
+			'rerun'        => ec_artist_backfill_link_page_content( true ),
+			'rendered_bio' => str_contains( $rendered, '<div class="extrch-link-page-bio">' . esc_html( $bio ) . '</div>' ),
+			'cleared_bio'  => ! str_contains( $cleared, 'extrch-link-page-bio' ),
+		)
+	);
+	exit( 0 );
+}
 if ( 'save-styles-response' === ( $argv[1] ?? '' ) ) {
 	require __DIR__ . '/../support/save-styles-response-cases.php';
 	exit( 0 );

@@ -102,9 +102,7 @@ final class ContentOwnershipTest extends TestCase {
 	}
 
 	public function test_existing_page_without_owned_content_still_renders_via_deprecated_fallback(): void {
-		// Mirrors an unmigrated artist page today: nothing is page-owned
-		// yet, so a live provider still supplies everything and the page
-		// must keep rendering exactly as it does now.
+		// Legacy title, image, and socials still resolve, but not the bio.
 		ec_register_link_page_public_projection_provider(
 			'fixture',
 			static function () {
@@ -119,6 +117,7 @@ final class ContentOwnershipTest extends TestCase {
 		$projection = ec_get_link_page_public_projection( 40 );
 		$this->assertFalse( is_wp_error( $projection ) );
 		$this->assertSame( 'Live Artist Name', $projection['display_title'] );
+		$this->assertSame( '', $projection['bio'] );
 		$this->assertSame( 'https://media.example/live.jpg', $projection['profile_img_url'] );
 		$this->assertSame( 'spotify', $projection['social_links'][0]['type'] );
 	}
@@ -461,25 +460,25 @@ final class ContentOwnershipTest extends TestCase {
 		$this->assertSame( array( 'https://owner.example', 'https://instagram.com/owner' ), $entity['sameAs'] );
 	}
 
-	public function test_owned_page_without_bio_or_image_falls_back_to_owner_snapshot(): void {
+	public function test_owned_page_without_bio_does_not_inherit_the_snapshot_description(): void {
 		$projection = $this->ownedProjection( $this->ownedDefinition() );
 
-		$this->assertSame( 'Owner description.', $projection['bio'] );
+		$this->assertSame( '', $projection['bio'] );
 		$this->assertSame( 'https://owner.example/logo.jpg', $projection['profile_img_url'] );
-		$this->assertSame( 'Owner description.', $projection['seo']['description'] );
+		$this->assertSame( '', $projection['seo']['description'] );
 		$this->assertSame( 'https://owner.example/logo.jpg', $projection['seo']['image'] );
 	}
 
-	public function test_owned_page_persistence_error_falls_back_to_owner_snapshot(): void {
+	public function test_owned_page_persistence_error_does_not_inherit_the_snapshot_description(): void {
 		$definition = $this->ownedDefinition();
 		$snapshot   = get_post_meta( 40, $definition::SNAPSHOT_META_KEY, true );
 		$this->assertInstanceOf( WP_Error::class, ec_read_link_page_persistence( 999 ) );
 
 		$projection = $this->ownedEngine( $definition, 'projection_from_snapshot', array( $snapshot, 999 ) );
 
-		$this->assertSame( 'Owner description.', $projection['bio'] );
+		$this->assertSame( '', $projection['bio'] );
 		$this->assertSame( 'https://owner.example/logo.jpg', $projection['profile_img_url'] );
-		$this->assertSame( 'Owner description.', $projection['seo']['description'] );
+		$this->assertSame( '', $projection['seo']['description'] );
 	}
 
 	public function test_owned_projection_extras_merge_body_attributes(): void {
@@ -623,6 +622,22 @@ final class ContentOwnershipTest extends TestCase {
 		return $definition;
 	}
 
+	public function test_provision_seeds_multiline_bio_only_at_creation(): void {
+		$definition               = $this->liveDefinition( true );
+		$definition::$description = "First paragraph.\n\nSecond paragraph.";
+		// The fixture already owns page 40; remove it to exercise creation.
+		wp_delete_post( 40, true );
+		$created = $definition::provision( 20 );
+		$this->assertIsArray( $created );
+		$this->assertTrue( $created['created'] );
+		$this->assertSame( $definition::$description, $created['link_page']['bio'] );
+		$this->assertIsArray( ec_save_link_page_persistence( $created['link_page']['link_page_id'], array( 'bio' => '' ) ) );
+		$existing = $definition::provision( 20 );
+		$this->assertIsArray( $existing );
+		$this->assertFalse( $existing['created'] );
+		$this->assertSame( '', $existing['link_page']['bio'] );
+	}
+
 	public function test_missing_snapshot_fails_closed(): void {
 		$definition = $this->liveDefinition( true );
 
@@ -672,7 +687,6 @@ final class ContentOwnershipTest extends TestCase {
 		$this->assertLessThanOrEqual( 2048, strlen( $description ) );
 		$this->assertStringEndsWith( 'Dénouement...', $description );
 		$this->assertTrue( ec_validate_link_page_public_schema_value( $projection['seo']['schema'] ) );
-		// The page-facing bio is not shortened.
-		$this->assertSame( trim( $definition::$description ), $projection['bio'] );
+		$this->assertSame( '', $projection['bio'] );
 	}
 }
