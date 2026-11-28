@@ -508,7 +508,10 @@ function ec_link_page_apply_host_features( $projection, $owned, $context ) {
 					$attributes[ 'data-extrch-' . $attribute ] = $url;
 				}
 			}
-			foreach ( array( 'editor_cookie' => 'editor-cookie', 'signed_out_cookie' => 'signed-out-cookie' ) as $key => $attribute ) {
+			foreach ( array(
+				'editor_cookie'     => 'editor-cookie',
+				'signed_out_cookie' => 'signed-out-cookie',
+			) as $key => $attribute ) {
 				$name = $endpoints[ $key ] ?? '';
 				if ( is_string( $name ) && preg_match( '/^[a-zA-Z0-9_-]+$/D', $name ) ) {
 					$attributes[ 'data-extrch-' . $attribute ] = $name;
