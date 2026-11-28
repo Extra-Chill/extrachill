@@ -144,9 +144,12 @@ Badges use predictable CSS classes:
 
 - `.taxonomy-badge` (base)
 - `.{taxonomy}-badge` and `.{taxonomy}-{term-slug}`
-- Categories also get `.category-{slug}-badge` for legacy compatibility
+- Categories use `.category-{slug}-badge` for the term class
+- `.badge-palette-{0–15}` selects a fallback pair from the shared tokens
 
-**Styling file**: `assets/css/taxonomy-badges.css`
+When rendering a term outside the main helper, add `extrachill_taxonomy_badge_palette_class( $taxonomy, $slug )` to the existing badge classes. The slot is stable across sites and uses the raw slug, before HTML class sanitization. Curated term selectors win over the palette, and both sets of color pairs are tested for 4.5:1 contrast.
+
+**Styling file**: `assets/css/taxonomy-badges.css` (generated from `packages/tokens`)
 
 ## Breadcrumb Component
 

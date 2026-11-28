@@ -15,8 +15,7 @@ const path = require('path');
 const baseStyles = `/*
  * Taxonomy Badges - Base Styling
  *
- * Generic badge styling for taxonomy terms. Specific colors for
- * festivals, locations, venues, and artists provided by plugins.
+ * Generic badge styling followed by generated palette and term colors.
  *
  * @package ExtraChill
  * @since 2.0.0

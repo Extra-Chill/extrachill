@@ -10,10 +10,35 @@
  */
 
 /**
+ * Pick one of the 16 badge palette slots for a taxonomy term.
+ *
+ * Use the last hex digit of CRC32B (modulo 16 without signed integer issues).
+ * Keep in sync with the palette tokens and the Events block badge helper.
+ *
+ * @param string $taxonomy Taxonomy slug.
+ * @param string $slug     Raw term slug.
+ * @return int Zero-based palette slot.
+ */
+function extrachill_taxonomy_badge_slot( $taxonomy, $slug ) {
+	return (int) hexdec( substr( hash( 'crc32b', $taxonomy . ':' . $slug ), -1 ) );
+}
+
+/**
+ * Return a palette class to add alongside the existing term classes.
+ *
+ * @param string $taxonomy Taxonomy slug.
+ * @param string $slug     Raw term slug, or empty if the term is unknown.
+ * @return string Palette class or an empty string.
+ */
+function extrachill_taxonomy_badge_palette_class( $taxonomy, $slug ) {
+	return '' === $slug ? '' : 'badge-palette-' . extrachill_taxonomy_badge_slot( $taxonomy, $slug );
+}
+
+/**
  * Display taxonomy badges for a post
  *
  * Dynamically displays badges for ANY taxonomy assigned to the post.
- * Maintains CSS compatibility with existing badge-colors.css styles.
+ * Keeps the existing per-term CSS classes for curated overrides.
  *
  * @param int|null $post_id Post ID. Defaults to current post.
  * @param array    $args Configuration arguments.
@@ -144,6 +169,8 @@ function extrachill_display_taxonomy_badges( $post_id = null, $args = array() ) 
 				} else {
 					$badge_class .= ' ' . $taxonomy . '-' . $term_slug;
 				}
+
+				$badge_class .= ' ' . extrachill_taxonomy_badge_palette_class( $taxonomy, $term->slug );
 
 				// Use manually constructed cross-site link if available, otherwise use get_term_link()
 				$term_link = isset( $cross_site_links[ $term->term_id ] ) ? $cross_site_links[ $term->term_id ] : get_term_link( $term );

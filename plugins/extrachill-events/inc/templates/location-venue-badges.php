@@ -112,8 +112,9 @@ usort(
 		foreach ( $venue_counts as $venue ) :
 			$is_priority    = ! empty( $priority_venue_ids ) && in_array( (int) ( $venue['term_id'] ?? 0 ), $priority_venue_ids, true );
 			$priority_class = $is_priority ? ' venue-badge-priority' : '';
+			$palette_class  = function_exists( 'extrachill_taxonomy_badge_palette_class' ) ? ' ' . extrachill_taxonomy_badge_palette_class( 'venue', $venue['slug'] ) : '';
 			?>
-			<a href="<?php echo esc_url( $venue['url'] ); ?>" class="taxonomy-badge venue-badge venue-<?php echo esc_attr( $venue['slug'] ); ?><?php echo esc_attr( $priority_class ); ?>">
+			<a href="<?php echo esc_url( $venue['url'] ); ?>" class="taxonomy-badge venue-badge venue-<?php echo esc_attr( $venue['slug'] ); ?><?php echo esc_attr( $palette_class . $priority_class ); ?>">
 				<?php echo esc_html( $venue['name'] ); ?> (<?php echo esc_html( $venue['count'] ); ?>)
 			</a>
 		<?php endforeach; ?>

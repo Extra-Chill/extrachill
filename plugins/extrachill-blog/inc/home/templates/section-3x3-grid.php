@@ -99,7 +99,8 @@ $events_url      = ec_get_site_url( 'events' );
 			<?php if ( ! empty( $location_counts ) ) : ?>
 				<div class="taxonomy-badges home-city-badges">
 					<?php foreach ( $location_counts as $location ) : ?>
-						<a href="<?php echo esc_url( $location['url'] ); ?>" class="taxonomy-badge location-badge location-<?php echo esc_attr( $location['slug'] ); ?>">
+						<?php $palette_class = function_exists( 'extrachill_taxonomy_badge_palette_class' ) ? ' ' . extrachill_taxonomy_badge_palette_class( 'location', $location['slug'] ) : ''; ?>
+						<a href="<?php echo esc_url( $location['url'] ); ?>" class="taxonomy-badge location-badge location-<?php echo esc_attr( $location['slug'] . $palette_class ); ?>">
 							<?php echo esc_html( $location['name'] ); ?> (<?php echo esc_html( $location['count'] ); ?>)
 						</a>
 					<?php endforeach; ?>

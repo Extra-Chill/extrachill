@@ -164,7 +164,8 @@ unset( $region );
 						<h3 class="cities-state-title"><?php echo esc_html( $state['name'] ); ?> <span>(<?php echo esc_html( number_format_i18n( $rollup_by_id[ $state_id ] ?? 0 ) ); ?>)</span></h3>
 						<div class="taxonomy-badges">
 							<?php foreach ( $state['cities'] as $city ) : ?>
-								<a href="<?php echo esc_url( $city['url'] ); ?>" class="taxonomy-badge location-badge location-<?php echo esc_attr( $city['slug'] ); ?>"><?php echo esc_html( $city['name'] ); ?> (<?php echo esc_html( number_format_i18n( $city['count'] ) ); ?>)</a>
+								<?php $palette_class = function_exists( 'extrachill_taxonomy_badge_palette_class' ) ? ' ' . extrachill_taxonomy_badge_palette_class( 'location', $city['slug'] ) : ''; ?>
+								<a href="<?php echo esc_url( $city['url'] ); ?>" class="taxonomy-badge location-badge location-<?php echo esc_attr( $city['slug'] . $palette_class ); ?>"><?php echo esc_html( $city['name'] ); ?> (<?php echo esc_html( number_format_i18n( $city['count'] ) ); ?>)</a>
 							<?php endforeach; ?>
 						</div>
 					</section>

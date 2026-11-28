@@ -456,6 +456,9 @@ function extrachill_blog_get_artist_activity_badges( $relationships ) {
 		$classes = array( 'taxonomy-badge', $badge_class );
 		if ( ! empty( $relationship['slug'] ) ) {
 			$classes[] = $relationship_type . '-' . sanitize_html_class( $relationship['slug'] );
+			if ( function_exists( 'extrachill_taxonomy_badge_palette_class' ) ) {
+				$classes[] = extrachill_taxonomy_badge_palette_class( $relationship_type, $relationship['slug'] );
+			}
 		}
 
 		$badges[] = array(

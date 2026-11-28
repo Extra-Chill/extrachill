@@ -14,8 +14,7 @@
  *   - city:  `location-badge` + `location-<slug>`
  * Per-term color classes (`venue-<slug>` / `location-<slug>`) resolve
  * against the theme's `taxonomy-badges.css`; terms without a custom color
- * fall back to the base `taxonomy-badge` + `venue-badge`/`location-badge`
- * styling, so every term still reads as a badge. Artists are intentionally
+ * fall back to a generated palette slot. Artists are intentionally
  * NOT badged — the artist taxonomy is excluded from the badge system by
  * design (see `extrachill_events_exclude_taxonomies`).
  *
@@ -28,21 +27,9 @@
 import { Badge, Panel } from '@extrachill/components';
 
 /**
- * Build the taxonomy-badge class list for a leaderboard term.
- *
- * @param {string} taxonomy Badge taxonomy: `venue` | `location` | undefined.
- * @param {string} slug     Term slug for the per-term color class.
- * @return {string|null} Space-joined badge classes, or null when unbadged.
+ * Internal dependencies
  */
-const badgeClasses = ( taxonomy, slug ) => {
-	if ( 'venue' === taxonomy ) {
-		return `taxonomy-badge venue-badge venue-${ slug }`;
-	}
-	if ( 'location' === taxonomy ) {
-		return `taxonomy-badge location-badge location-${ slug }`;
-	}
-	return null;
-};
+import { taxonomyBadgeClasses } from '../../../taxonomy-badge-classes';
 
 /**
  * @param {Object}      props          Component props.
@@ -62,7 +49,9 @@ const Leaderboard = ( { title, items, maxItems = 5, taxonomy = null } ) => {
 			<h3 className="ec-concert-stats__leaderboard-title">{ title }</h3>
 			<ol className="ec-concert-stats__leaderboard-list">
 				{ items.slice( 0, maxItems ).map( ( item ) => {
-					const badge = badgeClasses( taxonomy, item.slug );
+					const badge = taxonomy
+						? taxonomyBadgeClasses( taxonomy, item.slug )
+						: null;
 					// Badged terms drop the color-bearing `__leaderboard-link`
 					// class so the local link color does not fight the badge's
 					// own background/color; `__leaderboard-name` (flex sizing
