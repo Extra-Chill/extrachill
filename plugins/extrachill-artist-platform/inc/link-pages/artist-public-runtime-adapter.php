@@ -61,7 +61,7 @@ function ec_artist_link_page_public_special_route( $route, $path ) {
 function ec_artist_link_page_enqueue_asset_extensions( $context ) {
 	if ( class_exists( 'ExtraChillArtistPlatform_Fonts' ) ) {
 		// Page-owned styles only: no Artist-site read on the public request.
-		$data = ec_read_link_page_persistence( (int) $context['link_page_id'] );
+		$data = $context['draft_data'] ?? ec_read_link_page_persistence( (int) $context['link_page_id'] );
 		if ( is_wp_error( $data ) ) {
 			return true;
 		}

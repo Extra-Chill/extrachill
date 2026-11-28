@@ -306,14 +306,19 @@ function ec_render_stored_link_page_social_links( $social_links ) {
 
 /** Resolve exactly one owner projection. */
 function ec_get_link_page_public_projection( $link_page_id, $request = array() ) {
+	return ec_resolve_link_page_public_projection( $link_page_id, $request, null );
+}
+
+/** Resolve the public projection against saved data or an authorized in-memory draft. */
+function ec_resolve_link_page_public_projection( $link_page_id, $request, $owned ) {
 	$storage_blog_id = ec_get_link_page_storage_blog_id();
 	if ( ! $storage_blog_id ) {
 		return new WP_Error( 'link_page_storage_unavailable', 'The canonical Link Page storage blog is unavailable.' );
 	}
 	if ( get_current_blog_id() !== $storage_blog_id ) {
 		return ec_with_link_page_storage_blog(
-			static function () use ( $link_page_id, $request ) {
-				return ec_get_link_page_public_projection( $link_page_id, $request );
+			static function () use ( $link_page_id, $request, $owned ) {
+				return ec_resolve_link_page_public_projection( $link_page_id, $request, $owned );
 			}
 		);
 	}
@@ -328,6 +333,9 @@ function ec_get_link_page_public_projection( $link_page_id, $request = array() )
 		'public_url'      => ec_get_link_page_public_url( $link_page_id ),
 		'request'         => is_array( $request ) ? $request : array(),
 	);
+	if ( null !== $owned ) {
+		$context['draft_data'] = $owned;
+	}
 	$matches = array();
 	foreach ( ec_link_page_public_projection_registry()->snapshot() as $provider ) {
 		$result = ec_invoke_link_page_public_projection_callback( $provider['callback'], array( $context ) );
@@ -400,21 +408,26 @@ function ec_get_link_page_public_projection( $link_page_id, $request = array() )
 	}
 	// Ignore descriptions in live providers and older stored projections.
 	// An explicitly empty page bio is not an invitation to inherit one.
-	$owned             = ec_read_link_page_persistence( $link_page_id );
+	$owned             = $owned ?? ec_read_link_page_persistence( $link_page_id );
 	$projection['bio'] = is_wp_error( $owned ) ? '' : sanitize_textarea_field( $owned['bio'] );
 	if ( $projection['seo'] ) {
 		$projection['seo']['description'] = $projection['bio'];
 	}
 	if ( ! is_wp_error( $owned ) ) {
-		if ( ! empty( $owned['display_title_is_owned'] ) ) {
+		$identity = $owned['_draft_identity'] ?? array();
+		if ( isset( $identity['name'] ) ) {
+			$projection['display_title'] = $identity['name'];
+		} elseif ( ! empty( $owned['display_title_is_owned'] ) ) {
 			$projection['display_title'] = $owned['display_title'];
 		} elseif ( '' === $projection['display_title'] ) {
 			$projection['display_title'] = $owned['display_title'];
 		}
-		if ( ! empty( $owned['profile_image_id'] ) ) {
+		if ( isset( $identity['image_url'] ) ) {
+			$projection['profile_img_url'] = $identity['image_url'];
+		} elseif ( ! empty( $owned['profile_image_id'] ) ) {
 			$projection['profile_img_url'] = $owned['profile_image_url'];
 		}
-		if ( ! empty( $owned['social_links'] ) ) {
+		if ( ! empty( $owned['social_links'] ) || ! empty( $owned['_draft_socials'] ) ) {
 			$projection['social_links']    = $owned['social_links'];
 			$projection['social_renderer'] = 'ec_render_link_page_social_links';
 		}
@@ -541,7 +554,7 @@ function ec_render_link_page_subscribe_trigger() {
  * @return string
  */
 function ec_render_link_page_subscribe_component( $context, $projection ) {
-	$data = ec_read_link_page_persistence( (int) $context['link_page_id'] );
+	$data = $context['draft_data'] ?? ec_read_link_page_persistence( (int) $context['link_page_id'] );
 	if ( is_wp_error( $data ) ) {
 		return '';
 	}

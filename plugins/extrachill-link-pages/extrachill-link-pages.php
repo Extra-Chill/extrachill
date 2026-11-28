@@ -840,6 +840,7 @@ require_once EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'inc/managed-qr/codes.php';
 
 // Owner-definition engine: owner plugins extend it instead of hand-wiring providers.
 require_once EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'inc/class-owned-link-pages.php';
+require_once EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'inc/editor-preview.php';
 
 if ( ! defined( 'EC_LINK_PAGES_RUNTIME_API_VERSION' ) ) {
 	define( 'EC_LINK_PAGES_RUNTIME_API_VERSION', '4' );
@@ -943,17 +944,9 @@ function ec_enqueue_link_page_editor() {
 		ec_register_link_page_public_styles();
 		wp_enqueue_style( 'extrch-font-awesome' );
 	}
+	wp_enqueue_script( 'wp-api-fetch' );
 	wp_enqueue_script( 'extrachill-link-page-editor-view-script' );
 	wp_enqueue_style( 'extrachill-link-page-editor-style' );
-	foreach ( array(
-		'extrch-link-page'           => 'assets/css/extrch-links.css',
-		'extrch-share-modal'         => 'assets/css/extrch-share-modal.css',
-		'extrch-custom-social-icons' => 'assets/css/custom-social-icons.css',
-	) as $handle => $path ) {
-		$file  = EXTRACHILL_LINK_PAGES_PLUGIN_DIR . $path;
-		$mtime = file_exists( $file ) ? filemtime( $file ) : false;
-		wp_enqueue_style( $handle, plugins_url( $path, EXTRACHILL_LINK_PAGES_PLUGIN_FILE ), array(), false !== $mtime ? (string) $mtime : EXTRACHILL_LINK_PAGES_VERSION );
-	}
 	return true;
 }
 
