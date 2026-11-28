@@ -68,6 +68,11 @@ function ec_get_artist_identity( array $by ) {}
 function ec_forget_artist_identity( $profile_id = 0, $term_id = 0 ) {}
 
 /**
+ * @return string
+ */
+function ec_network_link_page_public_host() {}
+
+/**
  * @return array<string, int>
  */
 function ec_get_domain_map() {}
