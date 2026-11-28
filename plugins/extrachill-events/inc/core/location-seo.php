@@ -94,7 +94,7 @@ function extrachill_events_location_description( string $description ): string {
 	}
 
 	$term = get_queried_object();
-	if ( ! $term instanceof WP_Term ) {
+	if ( ! $term || ! isset( $term->term_id, $term->name ) ) {
 		return $description;
 	}
 
@@ -142,6 +142,7 @@ function extrachill_events_build_location_description( string $city_name, int $t
 				$venue_names[1]
 			);
 		} else {
+			// Every venue row carries a name, so a non-empty venue list yields at least one.
 			$description .= sprintf( ' including %s.', $venue_names[0] );
 		}
 	} else {
@@ -184,7 +185,9 @@ function extrachill_events_get_upcoming_event_count( int $term_id ): int {
 	}
 
 	// Use the public generation API, not calendar cache storage internals.
-	$generation = \DataMachineEvents\Blocks\Calendar\Cache\CalendarCache::get_generation();
+	$generation = class_exists( \DataMachineEvents\Blocks\Calendar\Cache\CalendarCache::class )
+		? \DataMachineEvents\Blocks\Calendar\Cache\CalendarCache::get_generation()
+		: '';
 	$cache_key  = 'ec_location_upcoming_count_' . $term_id . '_' . md5( $generation );
 	$cached     = get_transient( $cache_key );
 	if ( false !== $cached ) {
