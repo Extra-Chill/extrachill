@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.63.0] - 2026-11-28
+
+### Added
+- performer kind on artist profiles (music | comedy) drives schema type
+
 ## [0.62.4] - 2026-11-28
 
 ### Fixed
