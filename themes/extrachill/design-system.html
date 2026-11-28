@@ -4,10 +4,11 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1" />
 <meta name="robots" content="noindex, nofollow" />
-<title>Extra Chill — Colors &amp; Fonts</title>
+<title>Extra Chill — Design System</title>
 
 <!-- Live theme tokens. Values (incl. dark mode) always reflect what's shipped. -->
 <link rel="stylesheet" href="assets/css/root.css" />
+<link rel="stylesheet" href="assets/css/components.css" />
 
 <!-- Custom fonts shipped in the theme (root.css declares the families, not the src). -->
 <style>
@@ -192,7 +193,7 @@
 <body>
 <div class="wrap">
 
-  <h1><span class="brandmark">Extra Chill</span> — Colors &amp; Fonts</h1>
+  <h1><span class="brandmark">Extra Chill</span> — Design System</h1>
   <p class="intro">
     The Extra Chill colors and fonts, with a live preview of how they look in
     real interface pieces. Click any color to try a different shade and watch the
@@ -464,6 +465,29 @@
       </div>
     </div>
   </div>
+
+  <h2>Shared components</h2>
+  <p class="section-note">These classes ship in the theme's <code>components.css</code> and work in PHP templates and React blocks.</p>
+  <p class="ec-action-row">
+    <span class="ec-badge ec-badge--md ec-badge--success ec-badge--subtle">Published</span>
+    <span class="ec-inline-status ec-inline-status--info">No changes pending.</span>
+  </p>
+  <dl>
+    <dt>Modal</dt>
+    <dd><code>.ec-modal</code>, <code>.ec-modal__backdrop</code>, <code>.ec-modal__content</code>, <code>.ec-modal__header</code>, <code>.ec-modal__body</code></dd>
+    <dt>Badge</dt>
+    <dd><code>.ec-badge</code></dd>
+    <dt>Inline status</dt>
+    <dd><code>.ec-inline-status</code></dd>
+    <dt>Action row</dt>
+    <dd><code>.ec-action-row</code></dd>
+    <dt>Field group</dt>
+    <dd><code>.ec-field-group</code></dd>
+    <dt>Data table</dt>
+    <dd><code>.ec-data-table</code>, <code>.ec-data-table__empty</code></dd>
+    <dt>Pagination</dt>
+    <dd><code>.ec-pagination</code></dd>
+  </dl>
 
   <h2>Fonts</h2>
   <h3>Families</h3>
@@ -746,7 +770,7 @@
 
       // Replace the live stylesheet link with a frozen :root holding every
       // token's current value, so the file renders identically standalone.
-      var linkEl = clone.querySelector( 'link[rel="stylesheet"]' );
+      var linkEl = clone.querySelector( 'link[href="assets/css/root.css"]' );
       var inlineRoot = '';
       Object.keys( effective ).forEach( function ( t ) {
         inlineRoot += t + ':' + effective[ t ] + ';';
@@ -757,6 +781,21 @@
         linkEl.parentNode.replaceChild( styleFreeze, linkEl );
       } else {
         clone.querySelector( 'head' ).appendChild( styleFreeze );
+      }
+
+      // Freeze the shared component CSS too so the specimens survive export.
+      var componentsSelector = 'link[href="assets/css/components.css"]';
+      var componentsLink = document.querySelector( componentsSelector );
+      var clonedComponentsLink = clone.querySelector( componentsSelector );
+      try {
+        var componentsStyle = document.createElement( 'style' );
+        componentsStyle.textContent = Array.from( componentsLink.sheet.cssRules, function ( rule ) {
+          return rule.cssText;
+        } ).join( '\n' );
+        clonedComponentsLink.replaceWith( componentsStyle );
+      } catch ( e ) {
+        // A local file preview can block CSSOM access. Still export the palette.
+        clonedComponentsLink.remove();
       }
 
       // Strip the interactive chrome so it's a clean static document.

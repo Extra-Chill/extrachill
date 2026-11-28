@@ -24,7 +24,6 @@ import {
 	PanelHeader,
 	ResponsiveTabs,
 } from '@extrachill/components';
-import '@extrachill/components/styles/components.scss';
 import { cssVar, spacing, colors } from '@extrachill/tokens';
 
 /**

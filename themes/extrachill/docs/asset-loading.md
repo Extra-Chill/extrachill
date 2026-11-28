@@ -7,6 +7,7 @@ Conditional CSS/JS loading with `filemtime()` cache busting comes from `/inc/cor
 | File | Context | Entry Point |
 |------|---------|-------------|
 | `assets/css/root.css` | All pages | `extrachill_enqueue_root_styles()` (priority 5)
+| `assets/css/components.css` | Theme frontend and editor canvas | `extrachill-components` (after `extrachill-root`) on the frontend; `add_editor_style()` in the post editor |
 | `style.css` | All pages | `extrachill_modify_default_style()` (priority 20) replaces the default WordPress style
 | `assets/css/taxonomy-badges.css` | All pages that render taxonomy badges | `extrachill_enqueue_taxonomy_badges()` (priority 10)
 | `assets/css/single-post.css` | Posts, newsletter | `extrachill_enqueue_single_post_styles()` (priority 20)
@@ -15,6 +16,14 @@ Conditional CSS/JS loading with `filemtime()` cache busting comes from `/inc/cor
 | `assets/css/sidebar.css` | Sidebar-enabled singular/post templates, 404 pages | `extrachill_enqueue_sidebar_styles()` (priority 20; only when `extrachill_sidebar_content` filter returns `false`)|
 | `assets/css/shared-tabs.css` | Shared tab components | Registered via `extrachill_register_shared_tabs()` (priority 5)
 | `assets/css/editor-style.css` | Block editor | `extrachill_enqueue_admin_styles()` (via `admin_enqueue_scripts` when editing posts)
+
+### Shared component stylesheet
+
+The theme build copies the compiled stylesheet from `@extrachill/components` alongside the token assets. PHP templates and React blocks use the same `.ec-*` classes; see the generated `design-system.html` for the class reference. Theme-rendered frontend blocks can use `extrachill-components` in `viewStyle` instead of bundling the Sass entry. Community's Edit Profile, Leaderboard and User Settings views use that handle.
+
+The shared stylesheet supplies appearance, not interaction. For PHP dialogs, put `hidden` on `.ec-modal` and toggle it in the feature script. Nest the backdrop and content in the dialog, then put the header and scrolling body in the content. Keep focus management and Escape handling in the script.
+
+The frontend handle is not an admin-page or standalone-shell asset. Keep editor/admin bundles that need styles outside the theme canvas (for example SEO's admin UI and Community's editor entries). Link Pages uses a minimal head instead of `wp_head()` and supports other themes, so its public and preview assets remain self-contained for now. Shared editor/frontend imports in other plugins should not be removed without separating their editor assets and checking their non-theme contexts. Deploy the theme build before the frontend blocks that depend on it.
 
 ## JavaScript Architecture
 

@@ -21,7 +21,6 @@ import {
 	BlockShellInner,
 	Panel,
 } from '@extrachill/components';
-import '@extrachill/components/styles/components.scss';
 import { cssVar, colors, fontSize } from '@extrachill/tokens';
 
 /**

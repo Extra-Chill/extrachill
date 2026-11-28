@@ -113,8 +113,22 @@ function extrachill_enqueue_root_styles() {
 }
 add_action( 'wp_enqueue_scripts', 'extrachill_enqueue_root_styles', 5 );
 
+/** Enqueue the component classes shared by PHP templates and React blocks. */
+function extrachill_enqueue_component_styles() {
+	$css_path = get_template_directory() . '/assets/css/components.css';
+	if ( file_exists( $css_path ) ) {
+		wp_enqueue_style(
+			'extrachill-components',
+			get_template_directory_uri() . '/assets/css/components.css',
+			array( 'extrachill-root' ),
+			(string) filemtime( $css_path )
+		);
+	}
+}
+add_action( 'wp_enqueue_scripts', 'extrachill_enqueue_component_styles', 6 );
+
 /*
- * Editor iframe styles in wp-admin (root.css, editor-style.css, single-post.css,
+ * Editor iframe styles in wp-admin (root.css, components.css, editor-style.css, single-post.css,
  * block-editor.css) are delivered via add_editor_style() in functions.php.
  * That pipeline injects CSS into the iframe via EditorStyles React component
  * without leaking onto the outer wp-admin page.
@@ -235,6 +249,8 @@ function extrachill_enqueue_block_editor_iframe_assets() {
 
 		wp_enqueue_style( 'extrachill-root' );
 	}
+
+	extrachill_enqueue_component_styles();
 
 	$theme_style_path = get_template_directory() . '/style.css';
 	if ( file_exists( $theme_style_path ) ) {
