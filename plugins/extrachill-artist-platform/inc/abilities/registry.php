@@ -396,26 +396,30 @@ function extrachill_artist_platform_register_abilities() {
 			'input_schema'        => array(
 				'type'       => 'object',
 				'properties' => array(
-					'name'        => array(
+					'name'           => array(
 						'type'        => 'string',
 						'description' => __( 'Artist name.', 'extrachill-artist-platform' ),
 					),
-					'bio'         => array(
+					'bio'            => array(
 						'type'        => 'string',
 						'description' => __( 'Artist bio (HTML allowed).', 'extrachill-artist-platform' ),
 					),
-					'local_scene' => array( 'type' => 'string' ),
-					'local_city'  => array(
+					'local_scene'    => array( 'type' => 'string' ),
+					'local_city'     => array(
 						'type'        => 'string',
 						'description' => __( 'Local city/scene.', 'extrachill-artist-platform' ),
 					),
-					'genres'      => array(
+					'genres'         => array(
 						'type'        => 'array',
 						'items'       => array( 'type' => 'string' ),
 						'maxItems'    => 3,
 						'description' => __( 'Genre slugs or names, resolved against the network genre vocabulary (max 3). Unresolvable values are dropped.', 'extrachill-artist-platform' ),
 					),
-					'user_id'     => array(
+					'performer_kind' => array(
+						'type'        => 'string',
+						'description' => __( 'Performer kind: music (default) or comedy. Genre only applies to music.', 'extrachill-artist-platform' ),
+					),
+					'user_id'        => array(
 						'type'        => 'integer',
 						'description' => __( 'User ID to link as member. Defaults to current user.', 'extrachill-artist-platform' ),
 					),

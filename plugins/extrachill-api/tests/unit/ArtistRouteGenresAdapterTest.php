@@ -20,19 +20,29 @@ class ArtistRouteGenresAdapterTest extends TestCase {
 	public function test_create_route_exposes_sanitized_genres_array() {
 		$source = $this->artist_route_source();
 
-		$this->assertStringContainsString( "'genres'      => array(", $source );
+		$this->assertStringContainsString( "'genres'         => array(", $source );
 		$this->assertStringContainsString( "'maxItems'          => 3,", $source );
 		$this->assertStringContainsString( "'items'             => array(", $source );
 		$this->assertStringContainsString( "array_map( 'sanitize_text_field', \$value )", $source );
 	}
 
 	/**
-	 * Create forwards genres to the ability alongside the other optional fields.
+	 * The create route accepts only the Music and Comedy performer kinds.
 	 */
-	public function test_create_handler_forwards_genres() {
+	public function test_create_route_exposes_performer_kind_enum() {
+		$this->assertMatchesRegularExpression(
+			"/'performer_kind'\s*=> array\(\s*'type'\s*=> 'string',\s*'enum'\s*=> array\( 'music', 'comedy' \),/",
+			$this->artist_route_source()
+		);
+	}
+
+	/**
+	 * Create forwards genres and performer kind alongside other optional fields.
+	 */
+	public function test_create_handler_forwards_genres_and_performer_kind() {
 		$source = $this->artist_route_source();
 
-		$this->assertStringContainsString( "array( 'bio', 'local_city', 'genres', 'local_scene' )", $source );
+		$this->assertStringContainsString( "array( 'bio', 'local_city', 'genres', 'local_scene', 'performer_kind' )", $source );
 	}
 
 	/**
