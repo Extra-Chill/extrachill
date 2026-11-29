@@ -353,4 +353,128 @@ final class SectionSourcesTest extends TestCase {
 
 		$this->assertSame( 'invalid_link_page_section_source', $this->errorCode( ec_refresh_link_page_sections_for_source( 'Not Valid' ) ) );
 	}
+	public function test_a_source_can_refuse_adding_its_section_and_existing_sections_stay_editable(): void {
+		$allowed = false;
+		$this->assertTrue(
+			ec_register_link_page_section_source(
+				'gated_source',
+				array(
+					'label'         => 'Gated',
+					'resolve'       => static function () {
+						return array();
+					},
+					'authorize_add' => static function ( $context ) use ( &$allowed ) {
+						$GLOBALS['ec_test']['authorize_calls'][] = $context['owner_reference'];
+						return $allowed ? true : new WP_Error( 'gated_source_forbidden', 'Not for this account.' );
+					},
+				)
+			)
+		);
+		$section = array( 'id' => 'new-1', 'section_title' => 'Gated', 'type' => 'gated_source', 'links' => array() );
+		$this->assertSame( 'gated_source_forbidden', $this->errorCode( ec_save_link_page_persistence( 40, array( 'links' => array( $section ) ) ) ) );
+		$this->assertSame( array( 'post:4:profile:20' ), $GLOBALS['ec_test']['authorize_calls'] );
+
+		$allowed = true;
+		$saved   = ec_save_link_page_persistence( 40, array( 'links' => array( $section ) ) );
+		$this->assertIsArray( $saved );
+
+		// Retitling an already-added section does not ask again.
+		$allowed  = false;
+		$retitled = ec_save_link_page_persistence( 40, array( 'links' => array( array_merge( $saved['links'][0], array( 'section_title' => 'Merch' ) ) ) ) );
+		$this->assertIsArray( $retitled );
+		$this->assertSame( 'Merch', $retitled['links'][0]['section_title'] );
+		$this->assertCount( 2, $GLOBALS['ec_test']['authorize_calls'] );
+	}
+
+	public function test_an_invalid_authorize_add_callback_is_rejected(): void {
+		$this->assertSame( 'invalid_link_page_section_source', $this->errorCode( ec_register_link_page_section_source( 'bad_gate', array( 'label' => 'x', 'resolve' => '__return_true', 'authorize_add' => 'not_a_function_anywhere' ) ) ) );
+	}
+
+	private function registerProductSource(): void {
+		$this->assertTrue(
+			ec_register_link_page_section_source(
+				'products',
+				array(
+					'label'   => 'Merch',
+					'resolve' => static function () {
+						return array(
+							array(
+								'link_text' => 'Tour Tee',
+								'link_url'  => 'https://shop.example.com/product/tour-tee/',
+								'product'   => array(
+									'id'          => 501,
+									'price'       => '$25.00',
+									'image_url'   => 'https://shop.example.com/tee.jpg',
+									'checkout_id' => 0,
+									'options'     => array( array( 'id' => 502, 'label' => 'Large' ), array( 'id' => 0, 'label' => 'Bogus' ), array( 'id' => 503, 'label' => '<b>Small</b>' ) ),
+									'store_api'   => 'https://shop.example.com/wp-json/wc/store/v1',
+									'payment'     => 'stripe_checkout!',
+									'terms_url'   => 'javascript:alert(1)',
+									'injected'    => 'dropped',
+								),
+							),
+						);
+					},
+				)
+			)
+		);
+	}
+
+	public function test_product_snapshot_is_sanitized_at_write_time(): void {
+		$this->registerProductSource();
+		$saved = ec_save_link_page_persistence( 40, array( 'links' => array( array( 'id' => 'new-1', 'section_title' => 'Merch', 'type' => 'products', 'links' => array() ) ) ) );
+		$after = ec_refresh_link_page_section( 40, $saved['links'][0]['id'] );
+		$this->assertIsArray( $after );
+		$product = $after['links'][0]['links'][0]['product'];
+		$this->assertSame( 501, $product['id'] );
+		$this->assertSame( '$25.00', $product['price'] );
+		$this->assertSame( array( array( 'id' => 502, 'label' => 'Large' ), array( 'id' => 503, 'label' => 'Small' ) ), $product['options'] );
+		$this->assertSame( 'stripe_checkout', $product['payment'] );
+		$this->assertSame( '', $product['terms_url'] );
+		$this->assertArrayNotHasKey( 'injected', $product );
+	}
+
+	public function test_product_links_render_from_the_stored_snapshot_with_page_styling(): void {
+		$this->registerProductSource();
+		$saved = ec_save_link_page_persistence( 40, array( 'links' => array( array( 'id' => 'new-1', 'section_title' => 'Merch', 'type' => 'products', 'links' => array() ) ) ) );
+		ec_refresh_link_page_section( 40, $saved['links'][0]['id'] );
+
+		// Rendering must not call the source: drop it from the registry first.
+		$registry = ec_link_page_section_source_registry();
+		$property = ( new ReflectionObject( $registry ) )->getProperty( 'sources' );
+		$property->setAccessible( true );
+		$property->setValue( $registry, array() );
+		$GLOBALS['ec_test']['enqueued_scripts'] = array();
+
+		$data = ec_read_link_page_persistence( 40 );
+		$html = ec_render_link_page_section( $data['link_sections'][0], 40, false );
+		$this->assertStringContainsString( 'extrch-link-page-section-title', $html );
+		$this->assertStringContainsString( 'class="extrch-link-button-wrapper" data-link-page-product="501"', $html );
+		$this->assertStringContainsString( 'href="https://shop.example.com/product/tour-tee/" class="extrch-link-page-link"', $html );
+		$this->assertStringContainsString( 'class="extrch-link-thumbnail" src="https://shop.example.com/tee.jpg"', $html );
+		$this->assertStringContainsString( 'Tour Tee — $25.00', $html );
+		$this->assertStringContainsString( 'data-store-api="https://shop.example.com/wp-json/wc/store/v1"', $html );
+		$this->assertStringContainsString( '<option value="502">Large</option>', $html );
+		$this->assertStringContainsString( 'data-link-page-buy hidden', $html );
+		$this->assertContains( 'extrch-link-page-product-checkout', $GLOBALS['ec_test']['enqueued_scripts'] );
+	}
+
+	public function test_product_links_without_a_store_api_render_only_the_product_page_link(): void {
+		$section = array(
+			'section_title' => 'Merch',
+			'links'         => array(
+				array(
+					'link_text' => 'Poster',
+					'link_url'  => 'https://shop.example.com/product/poster/',
+					'product'   => array( 'id' => 9, 'price' => '$10.00', 'checkout_id' => 9 ),
+				),
+			),
+		);
+		$GLOBALS['ec_test']['enqueued_scripts'] = array();
+		$html = ec_render_link_page_section( $section, 40, false );
+		$this->assertStringContainsString( 'Poster — $10.00', $html );
+		$this->assertStringNotContainsString( 'data-link-page-checkout', $html );
+		$this->assertStringNotContainsString( 'data-link-page-buy', $html );
+		$this->assertNotContains( 'extrch-link-page-product-checkout', $GLOBALS['ec_test']['enqueued_scripts'] ?? array() );
+	}
 }

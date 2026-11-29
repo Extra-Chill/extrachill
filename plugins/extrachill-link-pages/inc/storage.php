@@ -336,6 +336,11 @@ function ec_normalize_link_page_links( $links, $link_page_id, $existing_ids, $ex
 					$clean['links'] = $stored_links_for_section;
 				} elseif ( ! empty( $incoming_links ) ) {
 					return new WP_Error( 'link_page_managed_section_links_readonly', 'A new managed Link Page section must start with no links; its source populates them on first refresh.' );
+				} else {
+					$authorized = ec_authorize_link_page_section_source_add( $type, $clean, $link_page_id );
+					if ( is_wp_error( $authorized ) ) {
+						return $authorized;
+					}
 				}
 			}
 		} else {

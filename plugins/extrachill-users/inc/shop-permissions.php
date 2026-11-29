@@ -104,3 +104,62 @@ function ec_get_shop_product_count_for_user( $user_id = null ) {
 		restore_current_blog();
 	}
 }
+
+add_filter( 'ec_link_page_section_source_can_add', 'ec_link_page_merch_section_can_add', 10, 2 );
+add_filter( 'ec_link_page_editor_configuration', 'ec_link_page_merch_editor_configuration', 20 );
+
+/**
+ * Whether a user may add a Merch (`shop_products`) Link Page section.
+ *
+ * Link Page saves usually run on a site where the shop plugin, which owns the
+ * source, is not loaded. The shop rollout gate is applied network-wide here.
+ * Seller access is checked by the source itself wherever it is loaded.
+ *
+ * @param int|null $user_id User ID (defaults to current).
+ * @return bool
+ */
+function ec_can_add_link_page_merch_section( $user_id = null ) {
+	$user_id = null === $user_id ? get_current_user_id() : (int) $user_id;
+	if ( $user_id <= 0 ) {
+		return false;
+	}
+	if ( user_can( $user_id, 'manage_options' ) ) {
+		return true;
+	}
+	return function_exists( 'ec_feature_available' ) && ec_feature_available( 'shop', $user_id );
+}
+
+/**
+ * Refuse a new Merch section when the shop is not available to the user.
+ *
+ * @param true|WP_Error $allowed Current decision.
+ * @param string        $type    Section source type.
+ * @return true|WP_Error
+ */
+function ec_link_page_merch_section_can_add( $allowed, $type ) {
+	if ( 'shop_products' !== $type || true !== $allowed || ec_can_add_link_page_merch_section() ) {
+		return $allowed;
+	}
+	return new WP_Error( 'shop_unavailable', __( 'The shop is not available for your account yet.', 'extrachill-users' ), array( 'status' => 403 ) );
+}
+
+/**
+ * Offer the Merch section in the Link Page editor to users who may add it.
+ *
+ * @param mixed $configuration Editor configuration from the owner adapter.
+ * @return mixed
+ */
+function ec_link_page_merch_editor_configuration( $configuration ) {
+	if ( ! is_array( $configuration ) || ! ec_can_add_link_page_merch_section() ) {
+		return $configuration;
+	}
+	$sources = isset( $configuration['section_sources'] ) && is_array( $configuration['section_sources'] ) ? $configuration['section_sources'] : array();
+	if ( ! in_array( 'shop_products', array_column( $sources, 'type' ), true ) ) {
+		$sources[] = array(
+			'type'  => 'shop_products',
+			'label' => 'Merch',
+		);
+	}
+	$configuration['section_sources'] = $sources;
+	return $configuration;
+}

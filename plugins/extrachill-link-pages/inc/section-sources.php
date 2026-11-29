@@ -19,7 +19,7 @@ function ec_link_page_section_source_registry() {
 			/**
 			 * Registered section sources keyed by id.
 			 *
-			 * @var array<string, array{id: string, label: string, config_schema: array<mixed>, resolve: callable}>
+			 * @var array<string, array{id: string, label: string, config_schema: array<mixed>, resolve: callable, authorize_add: callable|null}>
 			 */
 			private $sources = array();
 
@@ -27,7 +27,7 @@ function ec_link_page_section_source_registry() {
 				if ( ! is_string( $id ) || 1 !== preg_match( '/^[a-z0-9][a-z0-9_-]*$/', $id ) || 'manual' === $id ) {
 					return new WP_Error( 'invalid_link_page_section_source', 'The Link Page section source id is invalid.' );
 				}
-				if ( ! is_array( $args ) || ! isset( $args['label'] ) || ! is_string( $args['label'] ) || '' === $args['label'] || ( ! is_callable( $args['resolve'] ?? null ) && ! is_callable( $args['feed_items'] ?? null ) ) || ( isset( $args['config_schema'] ) && ! is_array( $args['config_schema'] ) ) ) {
+				if ( ! is_array( $args ) || ! isset( $args['label'] ) || ! is_string( $args['label'] ) || '' === $args['label'] || ( ! is_callable( $args['resolve'] ?? null ) && ! is_callable( $args['feed_items'] ?? null ) ) || ( isset( $args['config_schema'] ) && ! is_array( $args['config_schema'] ) ) || ( isset( $args['authorize_add'] ) && ! is_callable( $args['authorize_add'] ) ) ) {
 					return new WP_Error( 'invalid_link_page_section_source', 'The Link Page section source registration is invalid.' );
 				}
 				return isset( $this->sources[ $id ] ) ? new WP_Error( 'duplicate_link_page_section_source', 'The Link Page section source is already registered.' ) : true;
@@ -45,6 +45,7 @@ function ec_link_page_section_source_registry() {
 					'resolve'       => $args['resolve'] ?? null,
 					'feed_items'    => $args['feed_items'] ?? null,
 					'feed_schema'   => $args['feed_schema'] ?? null,
+					'authorize_add' => $args['authorize_add'] ?? null,
 				);
 				return true;
 			}
@@ -193,9 +194,44 @@ function ec_sanitize_link_page_section_source_links( $links, $link_page_id ) {
 		if ( ! empty( $link['expires_at'] ) ) {
 			$item['expires_at'] = sanitize_text_field( (string) $link['expires_at'] );
 		}
+		if ( isset( $link['product'] ) && is_array( $link['product'] ) ) {
+			$item['product'] = ec_sanitize_link_page_product_snapshot( $link['product'] );
+		}
 		$sanitized[] = $item;
 	}
 	return $sanitized;
+}
+
+/**
+ * Sanitize the optional product snapshot a source may attach to a link.
+ *
+ * A product link renders as a product card (image, price, options) and can
+ * offer an inline checkout against the snapshot's Store API base. Every field
+ * is captured at write time; rendering never calls the source.
+ *
+ * @param array<string, mixed> $product Raw product snapshot.
+ * @return array<string, mixed>
+ */
+function ec_sanitize_link_page_product_snapshot( $product ) {
+	$options = array();
+	foreach ( is_array( $product['options'] ?? null ) ? array_slice( $product['options'], 0, 50 ) : array() as $option ) {
+		if ( is_array( $option ) && absint( $option['id'] ?? 0 ) && '' !== trim( (string) ( $option['label'] ?? '' ) ) ) {
+			$options[] = array(
+				'id'    => absint( $option['id'] ),
+				'label' => sanitize_text_field( (string) $option['label'] ),
+			);
+		}
+	}
+	return array(
+		'id'          => absint( $product['id'] ?? 0 ),
+		'price'       => sanitize_text_field( (string) ( $product['price'] ?? '' ) ),
+		'image_url'   => ec_link_page_thumbnail_url( $product['image_url'] ?? '' ),
+		'checkout_id' => absint( $product['checkout_id'] ?? 0 ),
+		'options'     => $options,
+		'store_api'   => ec_link_page_thumbnail_url( $product['store_api'] ?? '' ),
+		'payment'     => sanitize_key( (string) ( $product['payment'] ?? '' ) ),
+		'terms_url'   => ec_link_page_thumbnail_url( $product['terms_url'] ?? '' ),
+	);
 }
 
 /** Resolve one managed section's source and write its links through the locked save path. */
@@ -247,36 +283,82 @@ function ec_refresh_link_page_section_locked( $link_page_id, $section_id ) {
 	if ( ! is_callable( $source['resolve'] ?? null ) ) {
 		return new WP_Error( 'link_page_section_source_missing', 'No source is registered for this Link Page section type.' );
 	}
-	$owner = ec_get_link_page_owner( $link_page_id );
-	if ( is_wp_error( $owner ) ) {
-		return $owner;
+	$section = ec_resolve_link_page_managed_section( $source, $section, $link_page_id );
+	if ( is_wp_error( $section ) ) {
+		do_action( 'ec_link_page_section_source_refresh_failed', $link_page_id, $section_id, $type, $section );
+		return $section;
 	}
-	$context = array(
-		'link_page_id'    => $link_page_id,
-		'owner_reference' => $owner['reference'],
-		'owner'           => $owner,
-		'section'         => $section,
-	);
-	$result  = ec_invoke_link_page_section_source_callback( $source['resolve'], array( $context ) );
-	if ( is_wp_error( $result ) ) {
-		// A failed resolve keeps the last stored links and records the
-		// error; it never blanks the section (#37).
-		do_action( 'ec_link_page_section_source_refresh_failed', $link_page_id, $section_id, $type, $result );
-		return $result;
-	}
-	$links = ec_sanitize_link_page_section_source_links( $result, $link_page_id );
-	if ( is_wp_error( $links ) ) {
-		do_action( 'ec_link_page_section_source_refresh_failed', $link_page_id, $section_id, $type, $links );
-		return $links;
-	}
-	$sections[ $index ]['links']        = $links;
-	$sections[ $index ]['refreshed_at'] = gmdate( 'Y-m-d H:i:s' );
+	$sections[ $index ] = $section;
 	if ( ! ec_write_link_page_meta( $link_page_id, '_link_page_links', $sections ) ) {
 		return new WP_Error( 'link_page_section_refresh_failed', 'The Link Page section could not be refreshed.' );
 	}
 	do_action( 'ec_link_page_persistence_saved', $link_page_id, array( '_link_page_links' ) );
 	ec_purge_link_page_after_mutation( $link_page_id );
 	return ec_read_link_page_persistence( $link_page_id );
+}
+
+/** Build the owner-scoped context handed to section source callbacks. */
+function ec_link_page_section_source_context( $link_page_id, $section ) {
+	$owner = ec_get_link_page_owner( $link_page_id );
+	if ( is_wp_error( $owner ) ) {
+		return $owner;
+	}
+	return array(
+		'link_page_id'    => $link_page_id,
+		'owner_reference' => $owner['reference'],
+		'owner'           => $owner,
+		'section'         => $section,
+	);
+}
+
+/**
+ * Ask whether the current user may add a managed section of this type.
+ *
+ * A registered source decides through its `authorize_add` callback. Sources
+ * are usually loaded only on their owning site, so the network may also gate
+ * a type through the `ec_link_page_section_source_can_add` filter, which runs
+ * whether or not the source is loaded in this request.
+ */
+function ec_authorize_link_page_section_source_add( $type, $section, $link_page_id ) {
+	$source  = ec_link_page_section_source_registry()->get( $type );
+	$context = ec_link_page_section_source_context( $link_page_id, $section );
+	$allowed = true;
+	if ( $source && ! empty( $source['authorize_add'] ) ) {
+		$allowed = is_wp_error( $context ) ? $context : ec_invoke_link_page_section_source_callback( $source['authorize_add'], array( $context ) );
+	}
+	/**
+	 * Filter whether a managed Link Page section may be added.
+	 *
+	 * @param true|WP_Error              $allowed True, or the refusal.
+	 * @param string                     $type    Section source type.
+	 * @param array<string, mixed>|null  $context Owner context, or null when the page has no resolvable owner.
+	 */
+	$allowed = apply_filters( 'ec_link_page_section_source_can_add', $allowed, $type, is_wp_error( $context ) ? null : $context );
+	if ( true === $allowed ) {
+		return true;
+	}
+	return is_wp_error( $allowed ) ? $allowed : new WP_Error( 'link_page_section_source_forbidden', 'You cannot add this Link Page section.', array( 'status' => 403 ) );
+}
+
+/** Resolve a managed section's links into a fresh section snapshot. */
+function ec_resolve_link_page_managed_section( $source, $section, $link_page_id ) {
+	$context = ec_link_page_section_source_context( $link_page_id, $section );
+	if ( is_wp_error( $context ) ) {
+		return $context;
+	}
+	$result = ec_invoke_link_page_section_source_callback( $source['resolve'], array( $context ) );
+	if ( is_wp_error( $result ) ) {
+		// A failed resolve keeps the last stored links and records the
+		// error; it never blanks the section (#37).
+		return $result;
+	}
+	$links = ec_sanitize_link_page_section_source_links( $result, $link_page_id );
+	if ( is_wp_error( $links ) ) {
+		return $links;
+	}
+	$section['links']        = $links;
+	$section['refreshed_at'] = gmdate( 'Y-m-d H:i:s' );
+	return $section;
 }
 
 /** Refresh every managed section for one source, across one owner or the whole storage site. */

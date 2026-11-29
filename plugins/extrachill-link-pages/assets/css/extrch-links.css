@@ -478,7 +478,9 @@ body {
   flex-direction: column;
   align-items: stretch;
 }
-.extrch-subscribe-form input[type="email"] {
+.extrch-subscribe-form input[type="email"],
+.extrch-subscribe-form input[type="text"],
+.extrch-subscribe-form select {
   width: 100%;
   padding: 0.7em 1em;
   border-radius: 8px;
@@ -491,7 +493,9 @@ body {
   box-sizing: border-box;
   transition: border-color 0.18s;
 }
-.extrch-subscribe-form input[type="email"]:focus {
+.extrch-subscribe-form input[type="email"]:focus,
+.extrch-subscribe-form input[type="text"]:focus,
+.extrch-subscribe-form select:focus {
   border-color: var(--link-page-button-hover-bg-color);
   outline: none;
 }
@@ -562,6 +566,12 @@ body {
   background: var(--link-page-button-hover-bg-color) !important;
   color: var(--link-page-button-bg-color) !important;
   border-color: var(--link-page-button-border-color) !important;
+}
+
+/* Product checkout (source-managed product links): keep hidden until enhanced. */
+.extrch-link-page-subscribe-inline-form-container[hidden],
+.extrch-share-trigger[hidden] {
+  display: none !important;
 }
 
 /* Form styling */

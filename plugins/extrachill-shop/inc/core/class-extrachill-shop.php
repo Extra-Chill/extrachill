@@ -63,6 +63,7 @@ class ExtraChillShop {
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/marketplace-settings.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/commerce-fees.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/seller-storefront.php';
+		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/link-page-merch.php';
 
 		// Commerce credential resolvers. The provider classes + DM registration +
 		// read-filter contract now live at the network layer

@@ -224,7 +224,27 @@ const Field = ( { label, children, help } ) => {
 	);
 };
 
-function LinksPanel( { draft, change, limits } ) {
+/**
+ * Managed section sources the owner adapter lets this user add.
+ *
+ * @param {Array} sources Candidate `{ type, label }` entries.
+ * @return {Array} Valid entries.
+ */
+export const sectionSourcesFor = ( sources ) =>
+	( Array.isArray( sources ) ? sources : [] ).filter(
+		( source ) =>
+			source &&
+			typeof source.type === 'string' &&
+			/^[a-z0-9][a-z0-9_-]*$/.test( source.type ) &&
+			'manual' !== source.type &&
+			typeof source.label === 'string' &&
+			'' !== source.label.trim()
+	);
+
+const isManagedSection = ( section ) =>
+	!! section.type && 'manual' !== section.type;
+
+function LinksPanel( { draft, change, limits, sectionSources = [] } ) {
 	const updateSection = ( index, patch ) => {
 		const links = [ ...draft.page.links ];
 		links[ index ] = { ...links[ index ], ...patch };
@@ -348,7 +368,17 @@ function LinksPanel( { draft, change, limits } ) {
 							Remove
 						</button>
 					</div>
-					<div className="ec-lpe-section__content">
+					{ isManagedSection( section ) && (
+						<p className="ec-lpe-section__content">
+							{ ( section.links || [] ).length
+								? `${ section.links.length } item(s), kept up to date automatically.`
+								: 'Items appear here automatically after the next refresh.' }
+						</p>
+					) }
+					<div
+						className="ec-lpe-section__content"
+						hidden={ isManagedSection( section ) }
+					>
 						{ ( section.links || [] ).map( ( link, linkIndex ) => (
 							<div
 								className="ec-link-item"
@@ -514,6 +544,37 @@ function LinksPanel( { draft, change, limits } ) {
 						</button>
 					</div>
 				</fieldset>
+			) ) }
+			{ sectionSources.map( ( source ) => (
+				<button
+					key={ source.type }
+					type="button"
+					className="button-3 button-small ec-lpe-add-section"
+					disabled={
+						draft.page.links.length >= limits.sections ||
+						draft.page.links.some(
+							( section ) => section.type === source.type
+						)
+					}
+					onClick={ () =>
+						change( {
+							page: {
+								...draft.page,
+								links: [
+									...draft.page.links,
+									{
+										id: tempId( 'section' ),
+										section_title: source.label,
+										type: source.type,
+										links: [],
+									},
+								],
+							},
+						} )
+					}
+				>
+					{ `Add ${ source.label } Section` }
+				</button>
 			) ) }
 			<button
 				type="button"
@@ -2139,6 +2200,9 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 										change( patch, 'links' )
 									}
 									limits={ limits }
+									sectionSources={ sectionSourcesFor(
+										configuration.section_sources
+									) }
 								/>
 							) }
 							{ active === 'layout' &&

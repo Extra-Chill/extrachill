@@ -502,6 +502,17 @@ function ec_enqueue_link_page_minimal_assets( $link_page_id, $owner = null ) {
 	ec_enqueue_link_page_fonts( $link_page_id );
 }
 
+/** Enqueue the optional product checkout enhancement for pages that render product links. */
+function ec_enqueue_link_page_product_checkout() {
+	if ( ! function_exists( 'wp_enqueue_script' ) ) {
+		return;
+	}
+	$path  = 'assets/js/link-page-product-checkout.js';
+	$file  = EXTRACHILL_LINK_PAGES_PLUGIN_DIR . $path;
+	$mtime = file_exists( $file ) ? filemtime( $file ) : false;
+	wp_enqueue_script( 'extrch-link-page-product-checkout', plugins_url( $path, EXTRACHILL_LINK_PAGES_PLUGIN_FILE ), array(), false !== $mtime ? (string) $mtime : EXTRACHILL_LINK_PAGES_VERSION, true );
+}
+
 /** Make a CSS custom-property name or value safe to print inside a <style> element. */
 function ec_link_page_css_declaration_text( $text ) {
 	$text = (string) $text;
@@ -554,6 +565,17 @@ function ec_render_link_page_section_with_featured( $section, $link_page_id, $yo
 	echo '<div class="extrch-link-page-links">';
 	foreach ( $section['links'] ?? array() as $link ) {
 		if ( empty( $link['link_url'] ) || empty( $link['link_text'] ) ) {
+			continue;
+		}
+		if ( isset( $link['product'] ) && is_array( $link['product'] ) ) {
+			// Source-managed product snapshot (#1952): rendered from stored
+			// data only, never from the source.
+			$product          = ec_sanitize_link_page_product_snapshot( $link['product'] );
+			$product_checkout = '' !== $product['store_api'] && '' !== $product['payment'] && ( $product['checkout_id'] || $product['options'] );
+			if ( $product_checkout ) {
+				ec_enqueue_link_page_product_checkout();
+			}
+			require EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'templates/components/product-link.php';
 			continue;
 		}
 		$featured      = ! $featured_seen && ! empty( $link['featured'] );

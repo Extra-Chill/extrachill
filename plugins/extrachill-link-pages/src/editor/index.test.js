@@ -20,6 +20,7 @@ import {
 	exitLinksFor,
 	Preview,
 	registerAdapter,
+	sectionSourcesFor,
 	trackingIdError,
 	validateDraft,
 } from './index';
@@ -961,5 +962,20 @@ describe( 'editor exit links', () => {
 			{ label: 'Manage artist', url: 'https://example.test/manage/' },
 		] );
 		expect( exitLinksFor( undefined ) ).toEqual( [] );
+	} );
+} );
+
+describe( 'managed section sources', () => {
+	it( 'keeps only valid, non-manual source entries', () => {
+		expect(
+			sectionSourcesFor( [
+				{ type: 'shop_products', label: 'Merch' },
+				{ type: 'manual', label: 'Manual' },
+				{ type: 'Bad Type', label: 'Bad' },
+				{ type: 'no_label', label: ' ' },
+				null,
+			] )
+		).toEqual( [ { type: 'shop_products', label: 'Merch' } ] );
+		expect( sectionSourcesFor( undefined ) ).toEqual( [] );
 	} );
 } );
