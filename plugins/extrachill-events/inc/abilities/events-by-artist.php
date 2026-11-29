@@ -123,10 +123,11 @@ function extrachill_events_ability_events_by_artist( array $input ) {
 /**
  * Resolve a canonical main-site artist term to a validated local Events term.
  *
- * @param int $artist_term_id Canonical main-site artist term ID.
+ * @param int  $artist_term_id Canonical main-site artist term ID.
+ * @param bool $allow_mapping  Whether to create a missing mapping by exact slug.
  * @return array{term_id:int,term_slug:string}|WP_Error
  */
-function extrachill_events_resolve_artist_term( int $artist_term_id ) {
+function extrachill_events_resolve_artist_term( int $artist_term_id, bool $allow_mapping = true ) {
 	$main_blog_id   = (int) ec_get_blog_id( 'main' );
 	$events_blog_id = (int) ec_get_blog_id( 'events' );
 	if ( $main_blog_id < 1 || $events_blog_id < 1 ) {
@@ -145,6 +146,9 @@ function extrachill_events_resolve_artist_term( int $artist_term_id ) {
 
 		$mapped_term_id = absint( get_term_meta( $artist_term_id, EXTRACHILL_EVENTS_ARTIST_TERM_META, true ) );
 		if ( $mapped_term_id < 1 ) {
+			if ( ! $allow_mapping ) {
+				return new WP_Error( 'artist_mapping_missing', __( 'No Events artist mapping exists.', 'extrachill-events' ), array( 'status' => 404 ) );
+			}
 			$mapped_term_id = extrachill_events_maybe_map_artist_term( $canonical, $events_blog_id );
 			if ( is_wp_error( $mapped_term_id ) ) {
 				return $mapped_term_id;

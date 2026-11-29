@@ -230,6 +230,14 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Permission:** `is_user_logged_in`; execution validates the stored link page, resolves its owning artist, and requires `ec_can_manage_artist` for that artist.
 - **Exposure:** `show_in_rest`: true. API: `/analytics/link-page`. CLI: none found.
 
+### `extrachill/get-event-stats`
+
+- **Purpose:** Returns human-only engagement aggregates for one published event, or for every published event at one venue or one artist on the Events blog.
+- **Input:** Exactly one of `event_id` (integer), `venue_id` (Events venue term ID) or `artist` (canonical artist term ID); plus `date_range` (integer, optional, 1-90) [default 30], or both `start_date` and `end_date` (Y-m-d, inclusive).
+- **Output:** `object`: `totals` contains `page_views`, `unique_visitors`, `cta_clicks` (`get_tickets`, `going`, `add_to_calendar`, `event_link`; More Info counts as `event_link`), `share_clicks` by destination (excluding `toggle` and `native_cancelled`), `top_referrers` (hostnames only) and `top_utm_sources` (10 each). Venue and artist scopes also return `events` keyed by post ID and an `all_time` total from the first in-scope publication through the selected end date. Rows with `is_bot` true are excluded through the canonical human-row predicate. The ability adds a literal `true` guard for MariaDB versions that return JSON booleans as text. Legacy rows with no `is_bot` flag still count as human. The ability returns no visitor IDs, IP addresses or paths. The ability makes one analytics query per request. CTA and share rows are matched by event URL from publication onward, because the stored click payload does not include a post ID.
+- **Permission:** `is_user_logged_in`; execution permits network super admins and team members to read every scope. Active venue members can read their venue and its events. Members of a bound artist profile can read that artist and its events. Event submitters (`_datamachine_submitted_by`, or a case-insensitive `_datamachine_submitter_email` match when no submitter ID is stored) can read their own event. Artist resolution never creates an Events term mapping.
+- **Exposure:** `show_in_rest`: false. API: none. CLI: none. Google Search Console is not included because no cached Search Console store exists.
+
 ### `extrachill/cleanup-link-page-tables`
 
 - **Purpose:** Drops empty Link Page daily analytics tables (`extrch_link_page_daily_views`, `extrch_link_page_daily_link_clicks`) left on non-storage blogs. Only the Link Page storage blog keeps these tables.
