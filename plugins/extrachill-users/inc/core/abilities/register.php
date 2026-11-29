@@ -88,3 +88,4 @@ require_once __DIR__ . '/get-user-artists.php';
 require_once __DIR__ . '/get-user-artist-access.php';
 require_once __DIR__ . '/team-experience-stats.php';
 require_once __DIR__ . '/artist-access-stats.php';
+require_once __DIR__ . '/feature-rollout.php';

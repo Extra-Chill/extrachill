@@ -27,6 +27,7 @@ class AgentsMdSection {
 		$lines[] = '';
 		$lines[] = '**Default routing**';
 		$lines[] = "- Platform health and analytics: `{$wp} extrachill platform health` and `{$wp} extrachill analytics summary`";
+		$lines[] = "- Feature rollout tiers (network admin): `{$wp} extrachill features list`";
 		$lines[] = "- Events and venues: `{$wp} extrachill events --help` and `{$wp} extrachill venues --help`";
 		$lines[] = "- Artists, users, and community: `{$wp} extrachill artists --help`, `{$wp} extrachill users --help`, and `{$wp} extrachill community --help`";
 		$lines[] = "- Content and newsletters: `{$wp} extrachill content --help` and `{$wp} extrachill newsletter --help`";

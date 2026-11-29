@@ -46,6 +46,25 @@ wp extrachill platform health --format=csv
 This scoped contract intentionally replaces the older JSON/CSV shape that
 repeated the host-wide error rate on every site record.
 
+### Feature Rollout
+
+Thin adapters over the `extrachill/list-feature-rollouts` and
+`extrachill/set-feature-rollout` abilities owned by extrachill-users. They read
+and write the live rollout tier (`ec_feature_tier_{feature}`) through the same
+code path as the Network Admin Feature Rollout screen. Both abilities require
+`manage_network_options`, so pass the global `--user` flag for a network admin:
+
+```bash
+wp --user=1 extrachill features list
+wp --user=1 extrachill features list --format=json
+wp --user=1 extrachill features set shop team
+```
+
+`list` shows each feature's code ceiling, starting tier, stored tier (empty when
+unset) and effective tier. `set` refuses unknown features, invalid tiers and
+tiers above the code ceiling; the error names the ceiling and nothing is
+written. It never clamps silently.
+
 ### Multisite Owner Context
 
 Commands backed by site-only abilities must use WP-CLI's native `--url` bootstrap
@@ -284,7 +303,7 @@ wp extrachill analytics 404 patterns --format=json
 
 1. Create a command class in `inc/Commands/<Domain>/<Command>.php`
 2. Namespace: `ExtraChill\CLI\Commands\<Domain>`
-3. Register in `inc/bootstrap.php`
+3. Register in `inc/CommandRegistry.php` (`inc/bootstrap.php` registers every entry)
 4. Delegate to abilities or query functions from the feature plugin
 5. Always check that the required plugin is active
 

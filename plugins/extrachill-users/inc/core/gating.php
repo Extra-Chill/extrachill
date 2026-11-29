@@ -197,6 +197,114 @@ function ec_feature_tier( $feature ) {
 }
 
 /**
+ * Whether a feature slug is registered in the ceiling registry.
+ *
+ * @param string $feature Feature slug.
+ * @return bool
+ */
+function ec_feature_is_registered( $feature ) {
+	return is_string( $feature ) && array_key_exists( $feature, ec_feature_ceilings() );
+}
+
+/**
+ * Set the live rollout tier for a registered feature.
+ *
+ * The single write path for `ec_feature_tier_{feature}`, shared by the
+ * Network Admin screen and the `extrachill/set-feature-rollout` ability.
+ * The requested tier must be a valid rung on the ladder and must not exceed
+ * the feature's code ceiling. A tier above the ceiling is rejected with an
+ * error naming the ceiling; it is never silently clamped.
+ *
+ * Capability checks belong to callers (the admin screen and the ability both
+ * require `manage_network_options`).
+ *
+ * @param string $feature Feature slug.
+ * @param string $tier    Requested tier (`admin` | `team` | `public`).
+ * @return true|WP_Error True on success, WP_Error when the request is refused.
+ */
+function ec_feature_set_tier( $feature, $tier ) {
+	if ( ! ec_feature_is_registered( $feature ) ) {
+		return new WP_Error(
+			'ec_feature_unknown',
+			sprintf(
+				/* translators: %s: feature slug. */
+				__( 'Unknown feature "%s". It is not registered in the feature ceiling registry.', 'extrachill-users' ),
+				is_scalar( $feature ) ? (string) $feature : ''
+			),
+			array( 'status' => 404 )
+		);
+	}
+
+	if ( ! is_string( $tier ) || ! ec_feature_tier_is_valid( $tier ) ) {
+		return new WP_Error(
+			'ec_feature_invalid_tier',
+			sprintf(
+				/* translators: 1: requested tier, 2: comma-separated list of valid tiers. */
+				__( 'Invalid tier "%1$s". Valid tiers: %2$s.', 'extrachill-users' ),
+				is_scalar( $tier ) ? (string) $tier : '',
+				implode( ', ', ec_feature_tier_ladder() )
+			),
+			array( 'status' => 400 )
+		);
+	}
+
+	$ceiling = ec_feature_ceiling( $feature );
+	if ( ec_feature_tier_min( $tier, $ceiling ) !== $tier ) {
+		return new WP_Error(
+			'ec_feature_tier_above_ceiling',
+			sprintf(
+				/* translators: 1: requested tier, 2: feature slug, 3: ceiling tier. */
+				__( 'Tier "%1$s" exceeds the code ceiling for "%2$s" (ceiling: %3$s). Raise the ceiling in code before promoting.', 'extrachill-users' ),
+				$tier,
+				$feature,
+				$ceiling
+			),
+			array(
+				'status'  => 400,
+				'ceiling' => $ceiling,
+			)
+		);
+	}
+
+	$option = "ec_feature_tier_{$feature}";
+	if ( get_site_option( $option, false ) === $tier ) {
+		return true;
+	}
+
+	if ( ! update_site_option( $option, $tier ) ) {
+		return new WP_Error(
+			'ec_feature_tier_write_failed',
+			sprintf(
+				/* translators: %s: feature slug. */
+				__( 'Could not store the rollout tier for "%s".', 'extrachill-users' ),
+				$feature
+			),
+			array( 'status' => 500 )
+		);
+	}
+
+	return true;
+}
+
+/**
+ * Describe one registered feature's rollout state.
+ *
+ * @param string $feature Feature slug.
+ * @return array{feature:string,ceiling:string,default_tier:string,stored_tier:string|null,effective_tier:string}
+ */
+function ec_feature_rollout_state( $feature ) {
+	$stored = get_site_option( "ec_feature_tier_{$feature}", false );
+
+	return array(
+		'feature'        => (string) $feature,
+		'ceiling'        => ec_feature_ceiling( $feature ),
+		'default_tier'   => ec_feature_default_tier( $feature ),
+		'stored_tier'    => is_string( $stored ) && ec_feature_tier_is_valid( $stored ) ? $stored : null,
+		'effective_tier' => ec_feature_tier( $feature ),
+	);
+}
+
+/**
  * Whether a feature is live for the given user's tier.
  *
  * This answers ONLY the rollout question ("has the feature been promoted to a

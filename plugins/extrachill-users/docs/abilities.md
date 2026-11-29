@@ -250,6 +250,27 @@ The issue’s literal `extrachill/` is a dynamic-registration scanner artifact, 
 - **Permission:** Requires `manage_options` or WP-CLI.
 - **Exposure:** `show_in_rest: false`; CLI `wp extrachill users team stats`.
 
+## Feature rollout
+
+These abilities use the core `site` category. Writes go through `ec_feature_set_tier()` in `inc/core/gating.php`, the same function the Network Admin Feature Rollout screen uses.
+
+### `extrachill/list-feature-rollouts`
+
+- **Purpose:** List each feature in the ceiling registry with its code ceiling, starting tier, stored tier and effective tier.
+- **Input:** none.
+- **Output:** `object {features: array<{feature: string, ceiling: "admin"|"team"|"public", default_tier: "admin"|"team"|"public", stored_tier: "admin"|"team"|"public"|null, effective_tier: "admin"|"team"|"public"}>}`. `stored_tier` is null when the `ec_feature_tier_{feature}` network option is unset.
+- **Permission:** Requires `manage_network_options`.
+- **Exposure:** `show_in_rest: false`; CLI `wp extrachill features list`.
+
+### `extrachill/set-feature-rollout`
+
+- **Purpose:** Set the live rollout tier of a registered feature.
+- **Input:** `feature` (string, **required**); `tier` (string; enum ["admin", "team", "public"], **required**).
+- **Output:** The updated row: `object {feature, ceiling, default_tier, stored_tier, effective_tier}`.
+- **Permission:** Requires `manage_network_options`.
+- **Exposure:** `show_in_rest: false`; CLI `wp extrachill features set <feature> <tier>`; Network Admin Feature Rollout screen shares the write path.
+- **Side effects:** Writes the `ec_feature_tier_{feature}` network option. Returns `WP_Error` for an unknown feature, an invalid tier, or a tier above the code ceiling (the message names the ceiling). It never clamps silently and does not write when it refuses.
+
 ## Settings and profiles
 
 ### `extrachill/get-user-settings`

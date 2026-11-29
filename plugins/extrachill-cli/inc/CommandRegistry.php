@@ -30,6 +30,7 @@ class CommandRegistry {
 			// Platform commands.
 			'extrachill platform'                         => Commands\Platform\HealthCommand::class,
 			'extrachill experiments'                      => Commands\Experiments\ExperimentsCommand::class,
+			'extrachill features'                         => Commands\Platform\FeaturesCommand::class,
 
 			// Network commands — thin wrappers over extrachill-multisite/extrachill-network primitives.
 			'extrachill network'                          => Commands\Network\MigratePostCommand::class,
