@@ -28,7 +28,7 @@ $ec_form_id = 'extrch-subscribe-form-link-page-' . absint( $link_page_id );
 			<label class="screen-reader-text" for="<?php echo esc_attr( $ec_form_id ); ?>-email">Email Address</label>
 			<input type="email" name="subscriber_email" id="<?php echo esc_attr( $ec_form_id ); ?>-email" placeholder="Your email address" required autocomplete="email">
 		</div>
-		<button type="submit" class="button-1 button-medium">Subscribe</button>
+		<button type="submit" class="button-primary button-medium">Subscribe</button>
 		<div class="extrch-form-message" role="status" aria-live="polite"></div>
 	</form>
 </section>

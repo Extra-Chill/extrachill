@@ -38,6 +38,6 @@ final class ManagedQrEntryPointsTest extends EC_Artist_Platform_TestCase {
 		$this->assertStringContainsString( "'qrCodesUrl'", $render );
 		$this->assertStringContainsString( 'extrachill_artist_platform_managed_qr_url()', $render );
 		$this->assertStringContainsString( "qrCodesUrl: config.qrCodesUrl || ''", $view );
-		$this->assertMatchesRegularExpression( '#href=\{config\.qrCodesUrl\}\s*className="button-3 button-small"#', $view );
+		$this->assertMatchesRegularExpression( '#href=\{config\.qrCodesUrl\}\s*className="button-tertiary button-small"#', $view );
 	}
 }

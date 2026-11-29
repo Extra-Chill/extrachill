@@ -263,7 +263,7 @@ function ec_render_artist_profile_shows_section( $artist_id, $artist_term_id = 0
 		echo '<div class="notice">';
 		echo '<p>' . esc_html__( 'No upcoming shows listed. Submit a flyer or enter your show details on Extra Chill Events.', 'extrachill-artist-platform' ) . '</p>';
 		printf(
-			'<a class="button-1" href="%s">%s</a>',
+			'<a class="button-primary" href="%s">%s</a>',
 			esc_url( ec_artist_shows_submit_url() ),
 			esc_html__( 'Add a show', 'extrachill-artist-platform' )
 		);
@@ -289,7 +289,7 @@ function ec_render_artist_profile_shows_section( $artist_id, $artist_term_id = 0
 	if ( '' !== $archive_url ) {
 		echo '<div class="artist-shows-view-all">';
 		printf(
-			'<a href="%s" class="button-3 button-small">%s</a>',
+			'<a href="%s" class="button-tertiary button-small">%s</a>',
 			esc_url( $archive_url ),
 			esc_html__( 'View all shows →', 'extrachill-artist-platform' )
 		);

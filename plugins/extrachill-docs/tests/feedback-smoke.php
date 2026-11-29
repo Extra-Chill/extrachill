@@ -95,7 +95,7 @@ $markup = extrachill_docs_feedback_markup();
 $check( false !== strpos( $markup, 'data-ec-track-placement="doc-feedback"' ), 'placement attribute present' );
 $check( false !== strpos( $markup, 'data-ec-track="doc-helpful-yes"' ), 'yes tracking id present' );
 $check( false !== strpos( $markup, 'data-ec-track="doc-helpful-no"' ), 'no tracking id present' );
-$check( 2 === substr_count( $markup, 'class="button-2 button-small"' ), 'both buttons use theme variant + size classes' );
+$check( 2 === substr_count( $markup, 'class="button-secondary button-small"' ), 'both buttons use theme variant + size classes' );
 $check( false !== strpos( $markup, 'community.extrachill.com/r/tech-support' ), 'no reply points to Tech Support' );
 
 // Renders once, only for the queried post, from either theme hook.

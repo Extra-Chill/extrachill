@@ -64,8 +64,8 @@ function extrachill_docs_feedback_markup() {
 	<section data-docs-feedback-block data-ec-track-placement="doc-feedback" aria-labelledby="docs-feedback-question">
 		<p id="docs-feedback-question"><?php esc_html_e( 'Did this help?', 'extrachill-docs' ); ?></p>
 		<div data-docs-feedback-actions>
-			<button type="button" class="button-2 button-small" data-ec-track="doc-helpful-yes" data-docs-feedback="yes"><?php esc_html_e( 'Yes', 'extrachill-docs' ); ?></button>
-			<button type="button" class="button-2 button-small" data-ec-track="doc-helpful-no" data-docs-feedback="no"><?php esc_html_e( 'No', 'extrachill-docs' ); ?></button>
+			<button type="button" class="button-secondary button-small" data-ec-track="doc-helpful-yes" data-docs-feedback="yes"><?php esc_html_e( 'Yes', 'extrachill-docs' ); ?></button>
+			<button type="button" class="button-secondary button-small" data-ec-track="doc-helpful-no" data-docs-feedback="no"><?php esc_html_e( 'No', 'extrachill-docs' ); ?></button>
 		</div>
 		<p data-docs-feedback-reply="yes" hidden><?php esc_html_e( 'Thanks for letting us know.', 'extrachill-docs' ); ?></p>
 		<div data-docs-feedback-reply="no" hidden>
@@ -83,7 +83,7 @@ function extrachill_docs_feedback_markup() {
 						<input id="docs-feedback-email" type="email" name="email" autocomplete="email" maxlength="254">
 					<?php endif; ?>
 					<template><?php echo $widget; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the network widget renderer. ?></template>
-					<button type="submit" class="button-1 button-small"><?php esc_html_e( 'Send', 'extrachill-docs' ); ?></button>
+					<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Send', 'extrachill-docs' ); ?></button>
 					<p class="notice notice-error" data-docs-feedback-error role="alert" hidden></p>
 				</form>
 				<p class="notice notice-success" data-docs-feedback-success role="status" tabindex="-1" hidden><?php esc_html_e( 'Thanks, this goes straight to the person who maintains these pages.', 'extrachill-docs' ); ?></p>

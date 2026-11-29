@@ -99,7 +99,7 @@ function ec_render_artist_profile_hero_section( $artist_profile_id, $artist_term
 										$manage_artist_url = get_permalink( get_page_by_path( 'manage-artist' ) );
 										if ( $manage_artist_url ) {
 											echo '<div class="artist-profile-actions">';
-											echo '<a href="' . esc_url( $manage_artist_url ) . '" class="button-2 button-medium artist-manage-button">Manage Artist</a>';
+											echo '<a href="' . esc_url( $manage_artist_url ) . '" class="button-secondary button-medium artist-manage-button">Manage Artist</a>';
 											echo '</div>';
 										}
 									endif;
@@ -165,7 +165,7 @@ function ec_render_artist_profile_hero_section( $artist_profile_id, $artist_term
 											$public_url_display_text = preg_replace( '#^https?://#', '', $public_url_href );
 
 											echo '<div class="artist-public-link-display">';
-											echo '<a href="' . esc_url( $public_url_href ) . '" class="button-3 button-medium" rel="ugc noopener">' . esc_html( $public_url_display_text ) . '</a>';
+											echo '<a href="' . esc_url( $public_url_href ) . '" class="button-tertiary button-medium" rel="ugc noopener">' . esc_html( $public_url_display_text ) . '</a>';
 											echo '</div>';
 										}
 									}

@@ -40,7 +40,7 @@
  *
  * Shared primitives (#92 constraint): composes the SHARED theme card system
  * (`.related-tax-grid` / `.related-tax-card` / `.related-tax-header`, plus
- * `button-3 button-small`) — the same server-rendered cards the events "related"
+ * `button-tertiary button-small`) — the same server-rendered cards the events "related"
  * module and the Shows section use. PHP-rendered (crawlable, fast first paint),
  * no React, no ad-hoc markup.
  *
@@ -357,7 +357,7 @@ function ec_render_artist_profile_coverage_section( $artist_id, $artist_term_id 
 							</div>
 						<?php endif; ?>
 
-						<a href="<?php echo esc_url( $card['permalink'] ); ?>" class="button-3 button-small"><?php esc_html_e( 'Read →', 'extrachill-artist-platform' ); ?></a>
+						<a href="<?php echo esc_url( $card['permalink'] ); ?>" class="button-tertiary button-small"><?php esc_html_e( 'Read →', 'extrachill-artist-platform' ); ?></a>
 					</div>
 				</div>
 			<?php endforeach; ?>
@@ -371,7 +371,7 @@ function ec_render_artist_profile_coverage_section( $artist_id, $artist_term_id 
 	if ( '' !== $archive_url ) {
 		echo '<div class="artist-coverage-view-all">';
 		printf(
-			'<a href="%s" class="button-3 button-small">%s</a>',
+			'<a href="%s" class="button-tertiary button-small">%s</a>',
 			esc_url( $archive_url ),
 			esc_html__( 'View all coverage →', 'extrachill-artist-platform' )
 		);

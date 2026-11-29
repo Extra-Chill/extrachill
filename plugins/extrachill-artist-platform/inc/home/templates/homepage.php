@@ -95,8 +95,8 @@ if ( function_exists( 'extrachill_breadcrumbs' ) ) {
 						<h4><?php echo esc_html( $example['name'] ); ?></h4>
 						<p><?php esc_html_e( 'Explore a real artist profile and link page on Extra Chill.', 'extrachill-artist-platform' ); ?></p>
 						<div class="welcome-actions">
-							<a class="button-1 button-medium" href="<?php echo esc_url( $example['profile_url'] ); ?>"><?php esc_html_e( 'View Profile', 'extrachill-artist-platform' ); ?></a>
-							<a class="button-2 button-medium" href="<?php echo esc_url( $example['link_url'] ); ?>"><?php esc_html_e( 'View Link Page', 'extrachill-artist-platform' ); ?></a>
+							<a class="button-primary button-medium" href="<?php echo esc_url( $example['profile_url'] ); ?>"><?php esc_html_e( 'View Profile', 'extrachill-artist-platform' ); ?></a>
+							<a class="button-secondary button-medium" href="<?php echo esc_url( $example['link_url'] ); ?>"><?php esc_html_e( 'View Link Page', 'extrachill-artist-platform' ); ?></a>
 						</div>
 					</section>
 				<?php endif; ?>
@@ -114,7 +114,7 @@ if ( function_exists( 'extrachill_breadcrumbs' ) ) {
 						<h3><?php esc_html_e( 'Active Artists', 'extrachill-artist-platform' ); ?></h3>
 						<?php ec_display_artist_cards_grid( 12, false, false ); ?>
 						<div class="browse-all-artists">
-							<a href="<?php echo esc_url( home_url( '/artists' ) ); ?>" class="button-2 button-medium">
+							<a href="<?php echo esc_url( home_url( '/artists' ) ); ?>" class="button-secondary button-medium">
 								<?php esc_html_e( 'Browse All Artists', 'extrachill-artist-platform' ); ?>
 							</a>
 						</div>
@@ -129,7 +129,7 @@ if ( function_exists( 'extrachill_breadcrumbs' ) ) {
 						<h3><?php esc_html_e( 'Discover Artists', 'extrachill-artist-platform' ); ?></h3>
 						<?php ec_display_artist_cards_grid( 12, false, false ); ?>
 						<div class="browse-all-artists">
-							<a href="<?php echo esc_url( home_url( '/artists' ) ); ?>" class="button-2 button-medium">
+							<a href="<?php echo esc_url( home_url( '/artists' ) ); ?>" class="button-secondary button-medium">
 								<?php esc_html_e( 'Browse All Artists', 'extrachill-artist-platform' ); ?>
 							</a>
 						</div>
@@ -145,7 +145,7 @@ if ( function_exists( 'extrachill_breadcrumbs' ) ) {
 						<h3><?php esc_html_e( 'Discover Other Artists', 'extrachill-artist-platform' ); ?></h3>
 						<?php ec_display_artist_cards_grid( 12, true, false ); ?>
 						<div class="browse-all-artists">
-							<a href="<?php echo esc_url( home_url( '/artists' ) ); ?>" class="button-2 button-medium">
+							<a href="<?php echo esc_url( home_url( '/artists' ) ); ?>" class="button-secondary button-medium">
 								<?php esc_html_e( 'Browse All Artists', 'extrachill-artist-platform' ); ?>
 							</a>
 						</div>

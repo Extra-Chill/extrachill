@@ -410,7 +410,7 @@ const ManagersTab = ({ artistId }) => {
 				</div>
 				<button
 					type="button"
-					className="button-1 button-medium"
+					className="button-primary button-medium"
 					onClick={invite}
 					disabled={loading || !inputValue.trim()}
 				>
@@ -505,7 +505,7 @@ const SubscribersTab = ({ artistId }) => {
 			<PanelHeader
 				description="Export CSV downloads new subscribers, each with a personal unsubscribe link. Include that link in every email you send so fans can leave your list in one click."
 				actions={
-					<button type="button" className="button-2 button-medium" onClick={exportCsv} disabled={!subs.length}>
+					<button type="button" className="button-secondary button-medium" onClick={exportCsv} disabled={!subs.length}>
 						Export CSV
 					</button>
 				}
@@ -528,13 +528,13 @@ const SubscribersTab = ({ artistId }) => {
 			<ActionRow align="between" className="ec-am__footer">
 				<div />
 				<div className="ec-am__pagination">
-					<button type="button" className="button-3 button-small" onClick={() => load(Math.max(1, page - 1))} disabled={page <= 1}>
+					<button type="button" className="button-tertiary button-small" onClick={() => load(Math.max(1, page - 1))} disabled={page <= 1}>
 						Prev
 					</button>
 					<span>
 						Page {page} of {totalPages}
 					</span>
-					<button type="button" className="button-3 button-small" onClick={() => load(Math.min(totalPages, page + 1))} disabled={page >= totalPages}>
+					<button type="button" className="button-tertiary button-small" onClick={() => load(Math.min(totalPages, page + 1))} disabled={page >= totalPages}>
 						Next
 					</button>
 				</div>
@@ -716,7 +716,7 @@ const App = () => {
 							{artist?.slug && config.artistSiteUrl && (
 								<a
 									href={`${config.artistSiteUrl}/${artist.slug}`}
-									className="button-3 button-small"
+									className="button-tertiary button-small"
 								>
 									View Profile
 								</a>
@@ -724,14 +724,14 @@ const App = () => {
 							{config.qrCodesUrl && (
 								<a
 									href={config.qrCodesUrl}
-									className="button-3 button-small"
+									className="button-tertiary button-small"
 								>
 									{ __( 'QR Codes', 'extrachill-artist-platform' ) }
 								</a>
 							)}
 							<button
 								type="button"
-								className="button-1 button-small"
+								className="button-primary button-small"
 								onClick={handleSave}
 								disabled={saving || !selectedId}
 							>

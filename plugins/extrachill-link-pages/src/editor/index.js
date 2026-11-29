@@ -289,7 +289,7 @@ function LinksPanel( { draft, change, limits } ) {
 					</p>
 					<button
 						type="button"
-						className="button-1 button-medium ec-lpe-links-empty__add-link"
+						className="button-secondary button-medium ec-lpe-links-empty__add-link"
 						onClick={ addFirstLink }
 					>
 						Add Link
@@ -315,7 +315,7 @@ function LinksPanel( { draft, change, limits } ) {
 						/>
 						<button
 							type="button"
-							className="button-3 button-small"
+							className="button-tertiary button-small"
 							aria-label="Move section up"
 							onClick={ () => move( sectionIndex, -1 ) }
 						>
@@ -323,7 +323,7 @@ function LinksPanel( { draft, change, limits } ) {
 						</button>
 						<button
 							type="button"
-							className="button-3 button-small"
+							className="button-tertiary button-small"
 							aria-label="Move section down"
 							onClick={ () => move( sectionIndex, 1 ) }
 						>
@@ -454,7 +454,7 @@ function LinksPanel( { draft, change, limits } ) {
 								</div>
 								<button
 									type="button"
-									className="button-3 button-small"
+									className="button-tertiary button-small"
 									disabled={ 0 === linkIndex }
 									onClick={ () =>
 										moveLink( sectionIndex, linkIndex, -1 )
@@ -464,7 +464,7 @@ function LinksPanel( { draft, change, limits } ) {
 								</button>
 								<button
 									type="button"
-									className="button-3 button-small"
+									className="button-tertiary button-small"
 									disabled={
 										linkIndex === section.links.length - 1
 									}
@@ -493,7 +493,7 @@ function LinksPanel( { draft, change, limits } ) {
 						) ) }
 						<button
 							type="button"
-							className="button-2 button-small"
+							className="button-secondary button-small"
 							disabled={
 								section.links.length >= limits.linksPerSection
 							}
@@ -517,7 +517,7 @@ function LinksPanel( { draft, change, limits } ) {
 			) ) }
 			<button
 				type="button"
-				className="button-3 button-small ec-lpe-add-section"
+				className="button-tertiary button-small ec-lpe-add-section"
 				disabled={ draft.page.links.length >= limits.sections }
 				onClick={ () =>
 					change( {
@@ -998,7 +998,7 @@ function CustomizePanel( { draft, change, adapter, runUpload, fonts } ) {
 						{ draft.page.backgroundImageUrl && (
 							<button
 								type="button"
-								className="button-2"
+								className="button-secondary"
 								onClick={ () =>
 									runUpload(
 										'background-remove',
@@ -1494,7 +1494,7 @@ export function QrModal( { url, error, onClose, restoreFocus, titleId } ) {
 				<h2 id={ titleId }>Link Page QR Code</h2>
 				<button
 					type="button"
-					className="button-3 button-small"
+					className="button-tertiary button-small"
 					onClick={ onClose }
 				>
 					Close
@@ -1507,7 +1507,7 @@ export function QrModal( { url, error, onClose, restoreFocus, titleId } ) {
 					<>
 						<img src={ url } alt="Link Page QR Code" />
 						<a
-							className="button-2"
+							className="button-secondary"
 							href={ url }
 							download="link-page-qr-code.png"
 						>
@@ -1878,7 +1878,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 			<div className="ec-lpe-empty">
 				<p>This identity does not have a Link Page yet.</p>
 				{ adapter.provision && (
-					<button className="button-1" onClick={ provision }>
+					<button className="button-primary" onClick={ provision }>
 						Create Link Page
 					</button>
 				) }
@@ -1896,7 +1896,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 		return (
 			<div className="notice notice-error" role="alert">
 				<p>{ message }</p>
-				<button className="button-2" onClick={ () => load() }>
+				<button className="button-secondary" onClick={ () => load() }>
 					Retry
 				</button>
 			</div>
@@ -1939,7 +1939,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 								{ draft.page.publicUrl }
 							</a>
 							<a
-								className="button-2 button-small"
+								className="button-secondary button-small"
 								href={ draft.page.publicUrl }
 								target="_blank"
 								rel="noreferrer"
@@ -1949,7 +1949,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 							{ adapter.qrCode && (
 								<button
 									type="button"
-									className="button-2 button-small"
+									className="button-secondary button-small"
 									ref={ qrButtonRef }
 									disabled={ isBusy }
 									onClick={ openQrCode }
@@ -1967,7 +1967,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 							{ exitLinks.map( ( link ) => (
 								<a
 									key={ link.url }
-									className="button-3 button-small"
+									className="button-tertiary button-small"
 									href={ link.url }
 								>
 									{ link.label }
@@ -1996,7 +1996,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 					{ message && <span role="status">{ message }</span> }
 					<button
 						type="submit"
-						className="button-1 button-medium"
+						className="button-primary button-medium"
 						disabled={ isBusy || ! dirty }
 					>
 						{ saveLabel }
