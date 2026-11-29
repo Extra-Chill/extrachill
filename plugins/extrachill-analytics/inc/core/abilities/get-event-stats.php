@@ -106,11 +106,15 @@ function extrachill_analytics_ability_get_event_stats( array $input ) {
 		if ( ! $staff && ! extrachill_analytics_event_stats_owns_artist( $user_id, $id ) ) {
 			return $denied;
 		}
-		$mapped = function_exists( 'extrachill_events_resolve_artist_term' ) ? extrachill_events_resolve_artist_term( $id, false ) : null;
+		if ( ! function_exists( 'extrachill_events_resolve_artist_term' ) ) {
+			return $denied;
+		}
+		/** @var array{term_id:int,term_slug:string}|WP_Error $mapped */
+		$mapped = extrachill_events_resolve_artist_term( $id, false );
 		if ( is_wp_error( $mapped ) ) {
 			return $mapped;
 		}
-		$term_id = (int) ( $mapped['term_id'] ?? 0 );
+		$term_id = (int) $mapped['term_id'];
 		if ( $term_id < 1 ) {
 			return $denied;
 		}

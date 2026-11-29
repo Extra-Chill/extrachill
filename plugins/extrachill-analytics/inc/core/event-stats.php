@@ -27,6 +27,7 @@ function extrachill_analytics_query_event_stats( int $blog_id, array $pages, arr
 		'top_referrers'   => array(),
 		'top_utm_sources' => array(),
 	);
+	/** @var array<int, array<string, mixed>> $stats */
 	$stats    = array( 0 => $empty );
 	$lifetime = array(
 		'page_views'   => 0,
