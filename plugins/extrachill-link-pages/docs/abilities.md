@@ -1,8 +1,8 @@
 # Extra Chill Link Pages abilities
 
-Extra Chill Link Pages registers six abilities, all in the core `site` category:
+Extra Chill Link Pages registers seven abilities, all in the core `site` category:
 
-- one that builds the Link Page editor configuration for the `/edit` shell on the public extrachill.link host;
+- two for the editor: configuration and unsaved draft rendering;
 - five that manage team-owned QR codes (`ec_qr_code` posts on the Link Pages storage site).
 
 ## Editor
@@ -17,6 +17,13 @@ Extra Chill Link Pages registers six abilities, all in the core `site` category:
   - It returns `{ available: false }` when no filter supplies both `adapter` and `identities`.
 - **Permission:** `is_user_logged_in`. The ability does no page-level check itself. Which pages a user can edit is decided by the owner adapter answering the filter.
 - **Exposure:** `show_in_rest` false. REST: `GET /wp-json/extrachill/v1/link-pages/editor-configuration` (`plugins/extrachill-api/inc/routes/link-pages/editor-configuration.php`; see [route docs](../../extrachill-api/docs/routes/link-pages/editor-configuration.md)). No `wp extrachill` command found. See the [README](../README.md) "Editor configuration: exit links" section for the `links` contract.
+
+### `extrachill/render-link-page-draft`
+
+- **Input:** `link_page_id` (canonical page ID), `draft` (the editor save document containing `identity`, `page`, and `socials`), and `dirty_areas` (the areas to apply over saved data). An empty `dirty_areas` list previews the saved page.
+- **Output:** `{ html }`, a document rendered with the public template, styles, and fonts. The editor displays it in a sandboxed iframe without public scripts, tracking, redirects, or live form submissions.
+- **Permission:** The caller must be logged in and authorized for the page's `save` operation by its owner provider. The ability does not invoke the save callback or allocate persistent link IDs.
+- **Exposure:** `show_in_rest` false. The editor uses `POST /wp-json/extrachill/v1/link-pages/editor-preview` through the existing authenticated `wp.apiFetch` transport.
 
 ## Managed QR codes
 

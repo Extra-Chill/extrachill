@@ -222,11 +222,16 @@ function ec_enqueue_link_page_fonts( $link_page_id ) {
 	if ( is_wp_error( $data ) ) {
 		return;
 	}
+	ec_enqueue_link_page_font_values( $data['css_vars'] );
+}
+
+/** Enqueue fonts for a resolved CSS variable set, including an unsaved draft. */
+function ec_enqueue_link_page_font_values( $css_vars ) {
 	$values = array_values(
 		array_filter(
 			array(
-				$data['css_vars']['--link-page-title-font-family'] ?? '',
-				$data['css_vars']['--link-page-body-font-family'] ?? '',
+				$css_vars['--link-page-title-font-family'] ?? '',
+				$css_vars['--link-page-body-font-family'] ?? '',
 			)
 		)
 	);

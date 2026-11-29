@@ -2,15 +2,11 @@
 /**
  * WordPress dependencies
  */
-// Installed transitively through @wordpress/scripts for tests.
-// eslint-disable-next-line import/no-extraneous-dependencies
 import { createRoot } from '@wordpress/element';
 
 /**
  * External dependencies
  */
-// React's test-only act helper is supplied transitively by @wordpress/element.
-// eslint-disable-next-line import/no-extraneous-dependencies
 import { act } from 'react';
 
 /**
@@ -146,7 +142,7 @@ describe( 'portable editor behavior', () => {
 		delete window.ecLinkPageEditorAdapters;
 	} );
 
-	it( 'previews background treatment and saves focal point and overlay alpha', async () => {
+	it( 'saves background treatment, focal point, and overlay alpha', async () => {
 		const save = jest.fn( async () => documentFor() );
 		window.ecLinkPageEditorAdapters[ 'test-adapter' ] = {
 			read: jest.fn( async () =>
@@ -178,16 +174,6 @@ describe( 'portable editor behavior', () => {
 		await input( control( 'Horizontal Focal Point' ), '27' );
 		await input( control( 'Vertical Focal Point' ), '63' );
 		await input( control( 'Overlay Opacity' ), '0' );
-		const preview = container.querySelector(
-			'.extrch-link-page-preview-container'
-		);
-		expect( preview.style.backgroundImage ).toBe( 'none' );
-		expect(
-			preview.style.getPropertyValue( '--link-page-image-position' )
-		).toBe( '27% 63%' );
-		expect(
-			preview.style.getPropertyValue( '--link-page-overlay-color' )
-		).toBe( 'rgba(12, 34, 56, 0)' );
 		await act( async () =>
 			container.querySelector( 'button[type="submit"]' ).click()
 		);
@@ -284,11 +270,7 @@ describe( 'portable editor behavior', () => {
 				url: 'https://example.com/uploaded.jpg',
 			} )
 		);
-		expect(
-			container
-				.querySelector( '.extrch-link-page-preview-container' )
-				.style.getPropertyValue( '--link-page-background-image-url' )
-		).toContain( 'uploaded.jpg' );
+		expect( container.textContent ).toContain( 'Remove Background Image' );
 		expect(
 			container.querySelector( '[aria-label="Link Page identity"]' )
 				.disabled
@@ -296,7 +278,7 @@ describe( 'portable editor behavior', () => {
 		await act( async () => root.unmount() );
 	} );
 
-	it( 'updates the card preview and saves fully transparent color', async () => {
+	it( 'saves a fully transparent card color', async () => {
 		const save = jest.fn( async ( id, draft ) =>
 			documentFor( id, { css_vars: draft.page.styles } )
 		);
@@ -316,11 +298,6 @@ describe( 'portable editor behavior', () => {
 			);
 		await input( controlFor( 'Card Color' ), '#123456' );
 		await input( controlFor( 'Card Opacity' ), '0' );
-		expect(
-			container
-				.querySelector( '.extrch-link-page-preview-container' )
-				.style.getPropertyValue( '--link-page-card-bg-color' )
-		).toBe( 'rgba(18, 52, 86, 0)' );
 		await act( async () =>
 			container
 				.querySelector( 'form' )
@@ -497,12 +474,6 @@ describe( 'portable editor behavior', () => {
 		await input( control( 'Gradient Angle (degrees)' ), '27.5' );
 		await act( async () => control( 'Use Middle Color' ).click() );
 		await input( control( 'Gradient Middle' ), '#8000ff' );
-		const preview = () =>
-			container.querySelector( '.extrch-link-page-preview-container' )
-				.dataset.backgroundImage;
-		expect( preview() ).toBe(
-			'linear-gradient(27.5deg, #0b5394, #8000ff, #53940b)'
-		);
 		await act( async () =>
 			container.querySelector( 'form' ).requestSubmit()
 		);
@@ -512,9 +483,6 @@ describe( 'portable editor behavior', () => {
 			]
 		).toBe( '#8000ff' );
 		await act( async () => control( 'Use Middle Color' ).click() );
-		expect( preview() ).toBe(
-			'linear-gradient(27.5deg, #0b5394, #53940b)'
-		);
 		await act( async () =>
 			container.querySelector( 'form' ).requestSubmit()
 		);
@@ -526,103 +494,72 @@ describe( 'portable editor behavior', () => {
 		await act( async () => root.unmount() );
 	} );
 
-	it( 'renders gradient, cleared image, and public link wrappers faithfully', async () => {
+	it( 'debounces drafts and retains the last good sandboxed render', async () => {
+		jest.useFakeTimers();
 		const container = document.createElement( 'div' );
 		const root = createRoot( container );
-		const gradient = documentFor( 'a', {
-			css_vars: {
-				'--link-page-background-type': 'gradient',
-				'--link-page-background-gradient-direction': 'to bottom',
-				'--link-page-background-gradient-start': '#000000',
-				'--link-page-background-gradient-end': '#ffffff',
-			},
-		} );
-		const draft = {
-			identity: { id: 'a', name: 'Preview', imageUrl: '' },
-			page: {
-				links: gradient.link_page.link_sections,
-				styles: gradient.link_page.css_vars,
-				settings: {},
-				bio: '',
-				backgroundImageUrl: '',
-				publicUrl: '',
-			},
-			socials: [
-				{
-					type: 'instagram',
-					url: 'https://instagram.com/example',
-					icon_class: 'fab fa-instagram',
-				},
-			],
-		};
-		await act( async () => root.render( <Preview draft={ draft } /> ) );
-		for ( const [ selector, icon ] of [
-			[ '.extrch-share-page-trigger', 'fa-ellipsis-h' ],
-			[ '.extrch-share-item-trigger', 'fa-ellipsis-v' ],
-			[ '.extrch-bell-page-trigger', 'fa-bell' ],
-		] ) {
-			const trigger = container.querySelector( selector );
-			expect( trigger.textContent.trim() ).toBe( '' );
-			expect( trigger.querySelector( `i.fas.${ icon }` ) ).not.toBeNull();
-			expect( trigger.getAttribute( 'aria-label' ) ).toBeTruthy();
+		const outdated = deferred();
+		const latest = deferred();
+		const request = jest
+			.fn()
+			.mockResolvedValueOnce( { html: '<p>Saved bio</p>' } )
+			.mockReturnValueOnce( outdated.promise )
+			.mockReturnValueOnce( latest.promise )
+			.mockRejectedValueOnce( new Error( 'Offline' ) );
+		const dirtyAreas = { current: new Set() };
+		const render = ( bio ) =>
+			act( async () =>
+				root.render(
+					<Preview
+						draft={ { page: { id: 10, bio } } }
+						dirtyAreas={ dirtyAreas }
+						request={ request }
+					/>
+				)
+			);
+		const tick = () => act( async () => jest.advanceTimersByTime( 250 ) );
+		try {
+			await render( 'Saved bio' );
+			await tick();
+			const frame = container.querySelector( 'iframe' );
+			expect( frame.getAttribute( 'sandbox' ) ).toBe( '' );
+			expect( frame.srcdoc ).toBe( '<p>Saved bio</p>' );
+			dirtyAreas.current.add( 'bio' );
+			await render( 'Intermediate edit' );
+			await render( 'Older request' );
+			expect( request ).toHaveBeenCalledTimes( 1 );
+			await tick();
+			await render( 'Latest request' );
+			await tick();
+			expect( request ).toHaveBeenLastCalledWith(
+				expect.objectContaining( {
+					path: '/extrachill/v1/link-pages/editor-preview',
+					method: 'POST',
+					data: {
+						link_page_id: 10,
+						draft: { page: { id: 10, bio: 'Latest request' } },
+						dirty_areas: [ 'bio' ],
+					},
+				} )
+			);
+			expect( frame.srcdoc ).toBe( '<p>Saved bio</p>' );
+			await act( async () =>
+				latest.resolve( { html: '<p>Latest</p>' } )
+			);
+			await act( async () =>
+				outdated.resolve( { html: '<p>Outdated</p>' } )
+			);
+			expect( frame.srcdoc ).toBe( '<p>Latest</p>' );
+			await render( 'Failed request' );
+			await tick();
+			expect( frame.srcdoc ).toBe( '<p>Latest</p>' );
+			expect(
+				container.querySelector( '[role="status"]' )
+			).not.toBeNull();
+		} finally {
+			await act( async () => root.unmount() );
+			jest.useRealTimers();
 		}
-		expect(
-			container.querySelector( '.extrch-social-icon i.fa-instagram' )
-		).not.toBeNull();
-		await act( async () =>
-			root.render(
-				<Preview
-					draft={ {
-						...draft,
-						page: {
-							...draft.page,
-							settings: { subscribe_display_mode: 'inline_form' },
-						},
-					} }
-				/>
-			)
-		);
-		const subscribe = container.querySelector(
-			'.extrch-subscribe-form button'
-		);
-		expect( subscribe.className ).toBe( 'extrch-subscribe-btn' );
-		expect( subscribe.type ).toBe( 'button' );
-		expect(
-			container.querySelector(
-				'.extrch-subscribe-form .form-group input[type="email"]'
-			)
-		).not.toBeNull();
-		expect(
-			container.querySelector( '.extrch-subscribe-form form' )
-		).toBeNull();
-		expect(
-			container.querySelector( '.extrch-link-page-preview-container' )
-				.dataset.backgroundImage
-		).toContain( 'linear-gradient' );
-		expect(
-			container.querySelector(
-				'.extrch-link-button-wrapper .extrch-share-item-trigger'
-			)
-		).not.toBeNull();
-		await act( async () =>
-			root.render(
-				<Preview
-					draft={ {
-						...draft,
-						page: {
-							...draft.page,
-							styles: { '--link-page-background-type': 'image' },
-							backgroundImageUrl: '',
-						},
-					} }
-				/>
-			)
-		);
-		expect(
-			container.querySelector( '.extrch-link-page-preview-container' )
-				.style.backgroundImage
-		).toBe( 'none' );
-		await act( async () => root.unmount() );
 	} );
 
 	it( 'implements keyboard tabs and an Escape-closing focus-restoring QR dialog', async () => {
@@ -797,7 +734,7 @@ describe( 'portable editor behavior', () => {
 		await act( async () => root.unmount() );
 	} );
 
-	it( 'exposes the full control and public-preview surface', async () => {
+	it( 'exposes newsletter and design controls', async () => {
 		window.ecLinkPageEditorAdapters[ 'test-adapter' ] = {
 			read: jest.fn( async ( id ) => documentFor( id ) ),
 			save: jest.fn(),
@@ -834,25 +771,10 @@ describe( 'portable editor behavior', () => {
 			finish.value = 'gloss';
 			finish.dispatchEvent( new Event( 'change', { bubbles: true } ) );
 		} );
-		const preview = container.querySelector(
-			'.extrch-link-page-preview-container'
-		);
-		expect(
-			preview.style.getPropertyValue( '--link-page-button-finish' )
-		).toBe( 'gloss' );
-		expect(
-			preview.style.getPropertyValue( '--link-page-button-sheen' )
-		).toContain( 'linear-gradient' );
-		expect(
-			container.querySelector( '.extrch-share-page-trigger' )
-		).not.toBeNull();
-		expect(
-			container.querySelector( '#extrch-subscribe-modal' )
-		).not.toBeNull();
 		await act( async () => root.unmount() );
 	} );
 
-	it( 'omits subscription controls and preview when capability is disabled', async () => {
+	it( 'omits subscription controls when capability is disabled', async () => {
 		window.ecLinkPageEditorAdapters[ 'test-adapter' ] = {
 			read: jest.fn( async ( id ) => documentFor( id ) ),
 			save: jest.fn(),
@@ -871,9 +793,6 @@ describe( 'portable editor behavior', () => {
 			)
 		).not.toContain( 'Newsletter' );
 		expect( container.textContent ).not.toContain( 'How fans sign up' );
-		expect(
-			container.querySelector( '#extrch-subscribe-modal' )
-		).toBeNull();
 		await act( async () => root.unmount() );
 	} );
 
