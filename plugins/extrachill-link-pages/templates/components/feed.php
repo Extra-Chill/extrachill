@@ -8,6 +8,8 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
+ * Template variables provided by ec_render_link_page_feed().
+ *
  * @var array[]   $items   Merged feed items.
  * @var bool|null $pending Whether external feeds are pending ingestion.
  */
