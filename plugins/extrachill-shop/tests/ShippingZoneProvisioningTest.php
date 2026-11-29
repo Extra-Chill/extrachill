@@ -3,12 +3,6 @@
 /** US shipping zone provisioning: first run creates, re-runs are no-ops. */
 use PHPUnit\Framework\TestCase;
 
-if ( ! function_exists( 'do_action' ) ) {
-	function do_action( $hook, ...$args ) {
-		$GLOBALS['test_actions'][] = array( $hook, $args );
-	}
-}
-
 /** In-memory shipping zone store shared by the WC stubs. */
 final class ShippingZoneTestStore {
 	public static $zones        = array();
@@ -137,7 +131,6 @@ final class ShippingZoneProvisioningTest extends TestCase {
 		ShippingZoneTestStore::reset();
 		$this->previous_wpdb     = $GLOBALS['wpdb'] ?? null;
 		$GLOBALS['test_options'] = array();
-		$GLOBALS['test_actions'] = array();
 		$GLOBALS['wpdb']         = new ShippingZoneTestWpdb();
 	}
 

@@ -9,6 +9,7 @@
 
 define( 'ABSPATH', __DIR__ . '/' );
 
+$GLOBALS['test_actions'] = array();
 $GLOBALS['test_filters'] = array();
 
 require_once __DIR__ . '/fixtures/class-wp-error.php';
@@ -20,6 +21,13 @@ function add_action( $hook, $callback, $priority = 10, $accepted_args = 1 ) {
 		'accepted_args' => $accepted_args,
 	);
 }
+function do_action( $hook, ...$args ) {
+	$callbacks = $GLOBALS['test_actions'][ $hook ] ?? array();
+	usort( $callbacks, static fn( $a, $b ) => $a['priority'] <=> $b['priority'] );
+	foreach ( $callbacks as $registered ) {
+		$registered['callback']( ...array_slice( $args, 0, $registered['accepted_args'] ) );
+	}
+}
 function add_filter( $hook, $callback, $priority = 10, $accepted_args = 1 ) {
 	$GLOBALS['test_filters'][ $hook ][] = array(
 		'callback'      => $callback,
@@ -27,8 +35,19 @@ function add_filter( $hook, $callback, $priority = 10, $accepted_args = 1 ) {
 		'accepted_args' => $accepted_args,
 	);
 }
+function remove_filter( $hook, $callback, $priority = 10 ) {
+	foreach ( $GLOBALS['test_filters'][ $hook ] ?? array() as $key => $registered ) {
+		if ( $registered['callback'] === $callback && $registered['priority'] === $priority ) {
+			unset( $GLOBALS['test_filters'][ $hook ][ $key ] );
+			return true;
+		}
+	}
+	return false;
+}
 function apply_filters( $hook, $value, ...$args ) {
-	foreach ( $GLOBALS['test_filters'][ $hook ] ?? array() as $registered ) {
+	$callbacks = $GLOBALS['test_filters'][ $hook ] ?? array();
+	usort( $callbacks, static fn( $a, $b ) => $a['priority'] <=> $b['priority'] );
+	foreach ( $callbacks as $registered ) {
 		$value = call_user_func_array(
 			$registered['callback'],
 			array_merge( array( $value ), array_slice( $args, 0, $registered['accepted_args'] - 1 ) )
@@ -183,6 +202,24 @@ require_once dirname( __DIR__ ) . '/inc/shipping/shipping-recovery.php';
 require_once dirname( __DIR__ ) . '/inc/shipping/label-parcel.php';
 function extrachill_shop_get_priority_boost_product_id() {
 	return 99;
+}
+function WC() {
+	return $GLOBALS['wc'] ?? null;
+}
+function wc_add_notice( $message, $type = 'success' ) {
+	$GLOBALS['test_wc_notices'][ $type ][] = $message;
+}
+function wc_get_product( $id ) {
+	return new class( $id ) {
+		public function __construct( private $id ) {}
+		public function get_name() { return 'Product ' . $this->id; }
+		public function get_sku() { return $GLOBALS['test_product_skus'][ $this->id ] ?? ''; }
+		// Weight and dimensions in store units.
+		public function get_weight() { return $GLOBALS['test_product_dims'][ $this->id ]['weight'] ?? ''; }
+		public function get_length() { return $GLOBALS['test_product_dims'][ $this->id ]['length'] ?? ''; }
+		public function get_width() { return $GLOBALS['test_product_dims'][ $this->id ]['width'] ?? ''; }
+		public function get_height() { return $GLOBALS['test_product_dims'][ $this->id ]['height'] ?? ''; }
+	};
 }
 function wc_get_order( $order_id ) {
 	return $GLOBALS['test_orders'][ $order_id ] ?? null;

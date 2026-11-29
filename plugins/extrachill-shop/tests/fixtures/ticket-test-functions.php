@@ -13,10 +13,6 @@ function extrachill_shop_stripe_init() {
 	return true;
 }
 
-function do_action( ...$args ) {
-	$GLOBALS['ticket_actions'][] = $args;
-}
-
 // User meta doubles: multi-value rows stored as a list, compatible with ShopManagerTest's.
 if ( ! function_exists( 'add_user_meta' ) ) {
 	function add_user_meta( $user_id, $key, $value ) {
