@@ -85,9 +85,6 @@ function ec_merge_link_page_feed_items( array $groups, $limit = 10 ) {
 
 /** Resolve visible feed sections only. RSS has no render-time network path. */
 function ec_render_link_page_feed( $section, $link_page_id ) {
-	if ( ! ec_link_page_tabs_available() ) {
-		return '';
-	}
 	$config    = $section['source_config'] ?? array();
 	$limit     = max( 1, min( 25, (int) ( $config['limit'] ?? 10 ) ) );
 	$owner     = ec_get_link_page_owner( $link_page_id );
