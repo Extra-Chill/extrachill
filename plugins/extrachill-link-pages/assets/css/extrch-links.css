@@ -214,34 +214,75 @@ body {
 }
 .extrch-link-page-tabs {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: .75rem;
+  gap: .5rem;
+  max-width: 100%;
+  overflow-x: auto;
   margin-block: 1rem;
+  padding-block: .25rem;
 }
-.extrch-link-page-tabs a,
-.extrch-link-page-feed a {
+.extrch-link-page-tabs a {
+  display: flex;
+  align-items: center;
+  flex: 0 0 auto;
+  box-sizing: border-box;
+  min-height: 44px;
+  padding: 0 1rem;
+  border: 2px solid var(--link-page-button-border-color);
+  border-radius: 999px;
   color: var(--link-page-text-color);
+  text-decoration: none;
+  white-space: nowrap;
 }
 .extrch-link-page-tabs a[aria-current="page"] {
+  background: var(--link-page-button-bg-color);
+  color: var(--link-page-link-text-color);
   font-weight: 700;
-  text-decoration: underline;
 }
+.extrch-link-page-tabs a:hover {
+  background: var(--link-page-button-hover-bg-color);
+  color: var(--link-page-button-hover-text-color, var(--link-page-link-text-color));
+}
+.extrch-link-page-tabs a:focus-visible,
+.extrch-link-page-feed-card:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -4px;
+}
+.extrch-link-page-tab-content,
 .extrch-link-page-feed {
+  width: 100%;
+}
+.extrch-link-page-feed-list {
+  display: flex;
+  flex-direction: column;
+  gap: 1em;
+  list-style: none;
+  margin: 0 0 1.5em;
+  padding: 0;
+}
+.extrch-link-page-feed-card {
+  gap: .75rem;
+  justify-content: flex-start;
+}
+.extrch-link-page-feed-image {
+  width: 60px;
+  height: 60px;
+  object-fit: cover;
+  border-radius: min(8px, var(--link-page-button-radius));
+  flex-shrink: 0;
+}
+.extrch-link-page-feed-copy {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.extrch-link-page-feed-copy .extrch-link-page-link-text {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
   text-align: start;
-  color: var(--link-page-text-color);
 }
-.extrch-link-page-feed li {
-  margin-block: .75rem;
-}
-.extrch-link-page-feed img {
+.extrch-link-page-feed-copy small {
   display: block;
-  width: 5rem;
-  border-radius: var(--link-page-button-radius);
-}
-.extrch-link-page-feed small {
-  display: block;
-  color: var(--link-page-muted-text-color);
+  font-weight: 400;
 }
 .extrch-link-thumbnail {
   width: 64px;

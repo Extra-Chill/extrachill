@@ -42,6 +42,7 @@ final class PackageContractTest extends TestCase {
 				'assets/js/link-page-edit-shell.js',
 				'assets/js/link-page-public-tracking.js',
 				'assets/js/link-page-subscribe.js',
+				'assets/js/link-page-tabs.js',
 				'assets/js/link-page-youtube-embed.js',
 				'extrachill-link-pages.php',
 				'homeboy-test-manifest.json',

@@ -487,11 +487,15 @@ function ec_enqueue_link_page_minimal_assets( $link_page_id, $owner = null ) {
 		wp_enqueue_style( $handle );
 	}
 	wp_enqueue_style( 'extrch-font-awesome' );
-	foreach ( array(
+	$scripts = array(
 		'extrch-share-modal'       => 'assets/js/extrch-share-modal.js',
 		'extrch-public-tracking'   => 'assets/js/link-page-public-tracking.js',
 		'extrch-link-page-youtube' => 'assets/js/link-page-youtube-embed.js',
-	) as $handle => $path ) {
+	);
+	if ( ec_read_link_page_tabs( $link_page_id ) ) {
+		$scripts['extrch-link-page-tabs'] = 'assets/js/link-page-tabs.js';
+	}
+	foreach ( $scripts as $handle => $path ) {
 		$file  = EXTRACHILL_LINK_PAGES_PLUGIN_DIR . $path;
 		$mtime = file_exists( $file ) ? filemtime( $file ) : false;
 		wp_enqueue_script( $handle, plugins_url( $path, EXTRACHILL_LINK_PAGES_PLUGIN_FILE ), array(), false !== $mtime ? (string) $mtime : EXTRACHILL_LINK_PAGES_VERSION, true );

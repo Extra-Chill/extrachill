@@ -62,7 +62,7 @@ function ec_sanitize_link_page_feed_config( $config ) {
 /** Merge only valid dated public items, with deterministic order for equal dates. */
 function ec_merge_link_page_feed_items( array $groups, $limit = 10 ) {
 	$items = array();
-	foreach ( $groups as $group ) {
+	foreach ( $groups as $source_index => $group ) {
 		foreach ( $group['items'] as $item ) {
 			$date = strtotime( $item['date'] ?? '' );
 			$url  = ec_link_page_thumbnail_url( $item['url'] ?? '' );
@@ -70,12 +70,13 @@ function ec_merge_link_page_feed_items( array $groups, $limit = 10 ) {
 				continue;
 			}
 			$items[] = array(
-				'title'   => $item['title'],
-				'url'     => $url,
-				'date'    => $date,
-				'image'   => ec_link_page_thumbnail_url( $item['image'] ?? '' ),
-				'excerpt' => $item['excerpt'] ?? '',
-				'source'  => $group['label'],
+				'title'        => $item['title'],
+				'url'          => $url,
+				'date'         => $date,
+				'image'        => ec_link_page_thumbnail_url( $item['image'] ?? '' ),
+				'excerpt'      => $item['excerpt'] ?? '',
+				'source'       => $group['label'],
+				'source_index' => $source_index,
 			);
 		}
 	}
@@ -90,14 +91,15 @@ function ec_render_link_page_feed( $section, $link_page_id ) {
 	$owner     = ec_get_link_page_owner( $link_page_id );
 	$reference = is_array( $owner ) ? $owner['reference'] : '';
 	$groups    = array();
-	$pending   = false;
 	foreach ( $config['sources'] ?? array() as $source ) {
+		if ( 'rss' === $source['type'] ) {
+			continue;
+		}
 		$descriptor = ec_link_page_section_source_registry()->get( $source['type'] );
 		if ( ! is_callable( $descriptor['feed_items'] ?? null ) ) {
 			continue;
 		}
-		$pending = $pending || 'rss' === $source['type'];
-		$items   = ec_invoke_link_page_section_source_callback( $descriptor['feed_items'], array( array( 'owner_reference' => $reference ), $source, $limit ) );
+		$items = ec_invoke_link_page_section_source_callback( $descriptor['feed_items'], array( array( 'owner_reference' => $reference ), $source, $limit ) );
 		if ( is_array( $items ) ) {
 			$groups[] = array(
 				'items' => $items,
@@ -106,6 +108,10 @@ function ec_render_link_page_feed( $section, $link_page_id ) {
 		}
 	}
 	$items = ec_merge_link_page_feed_items( $groups, $limit );
+	if ( ! $items ) {
+		return '';
+	}
+	$show_sources = count( array_unique( array_column( $items, 'source_index' ) ) ) > 1;
 	ob_start();
 	require EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'templates/components/feed.php';
 	return ob_get_clean();

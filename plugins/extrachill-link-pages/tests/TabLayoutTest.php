@@ -94,6 +94,9 @@ final class TabLayoutTest extends TestCase {
 		ec_resolve_link_page_public_query();
 		$html = $this->render_page();
 		$this->assertStringNotContainsString( 'class="extrch-link-page-tabs"', $html );
+		$this->assertStringNotContainsString( 'class="extrch-link-page-tab-content"', $html );
+		ec_enqueue_link_page_minimal_assets( 40 );
+		$this->assertNotContains( 'extrch-link-page-tabs', $GLOBALS['ec_test']['enqueued_scripts'] );
 		$this->assertStringContainsString( 'Listen', $html );
 		$this->assertStringContainsString( 'Tickets', $html );
 		$this->assertStringContainsString( 'Unassigned', $html );
@@ -130,6 +133,7 @@ final class TabLayoutTest extends TestCase {
 						'title' => 'Next show',
 						'url'   => 'https://example.com/next-show',
 						'date'  => '2026-06-01T00:00:00Z',
+						'image' => 'https://example.com/show.jpg',
 					),
 				),
 			)
@@ -137,7 +141,7 @@ final class TabLayoutTest extends TestCase {
 		$feed = array(
 			'id'            => '40-section-4',
 			'type'          => 'feed',
-			'section_title' => 'Upcoming shows',
+			'section_title' => 'SHOWS',
 			'source_config' => array( 'sources' => array( array( 'type' => 'test_shows' ) ) ),
 			'links'         => array(),
 		);
@@ -155,11 +159,26 @@ final class TabLayoutTest extends TestCase {
 		$this->assertStringContainsString( 'class="extrch-link-page-tabs"', $html );
 		$this->assertStringContainsString( 'aria-current="page">Shows', $html );
 		$this->assertStringContainsString( 'Tickets', $html );
+		$this->assertStringContainsString( 'class="extrch-link-page-tab-content"', $html );
+		ec_enqueue_link_page_minimal_assets( 40 );
+		$this->assertContains( 'extrch-link-page-tabs', $GLOBALS['ec_test']['enqueued_scripts'] );
 		$this->assertStringContainsString( 'class="extrch-link-page-feed"', $html );
 		$this->assertStringContainsString( 'Next show', $html );
+		$this->assertStringContainsString( '<time datetime="2026-06-01T00:00:00+00:00">Jun 1, 2026</time>', $html );
+		$this->assertStringContainsString( '<h2 class="extrch-link-page-section-title">SHOWS</h2>', $html );
+		$this->assertStringNotContainsString( 'Shows ·', $html );
 		$this->assertStringNotContainsString( 'Unassigned', $html );
 		$this->assertStringNotContainsString( 'Listen', $html );
 
+		$this->page_tabs[1]['section_ids'] = array( $feed['id'] );
+		update_post_meta( 40, '_link_page_tabs', $this->page_tabs );
+		ec_resolve_link_page_public_query();
+		$html = $this->render_page();
+		$this->assertStringContainsString( 'Next show', $html );
+		$this->assertStringNotContainsString( '<h2 class="extrch-link-page-section-title">', $html );
+
+		$this->page_tabs[1]['section_ids'] = array( '40-section-2', $feed['id'] );
+		update_post_meta( 40, '_link_page_tabs', $this->page_tabs );
 		$_SERVER['REQUEST_URI'] = '/band/';
 		ec_resolve_link_page_public_query();
 		$html = $this->render_page();
@@ -210,6 +229,37 @@ final class TabLayoutTest extends TestCase {
 		$items  = ec_merge_link_page_feed_items( $groups, 2 );
 		$this->assertSame( array( 'Next show', 'New story' ), array_column( $items, 'title' ) );
 		$this->assertSame( array( 'Shows', 'Coverage' ), array_column( $items, 'source' ) );
+	}
+
+	public function test_labels_depend_on_sources_in_the_rendered_slice(): void {
+		foreach ( array( 'coverage' => 'Coverage', 'interviews' => 'Interviews' ) as $type => $label ) {
+			ec_register_link_page_section_source(
+				$type,
+				array(
+					'label'      => $label,
+					'feed_items' => static fn() => array(
+						array(
+							'title' => 'Story',
+							'url'   => 'https://example.com/' . $type,
+							'date'  => '2026-06-01T00:00:00Z',
+						),
+					),
+				)
+			);
+		}
+		$feed                              = $this->rss_feed();
+		$feed['source_config']['sources'][] = array( 'type' => 'coverage' );
+		$feed['source_config']['sources'][] = array( 'type' => 'interviews' );
+		$feed['source_config']['limit']     = 2;
+		$html                              = ec_render_link_page_feed( $feed, 40 );
+		$this->assertStringContainsString( 'Coverage ·', $html );
+		$this->assertStringContainsString( 'Interviews ·', $html );
+		$this->assertStringNotContainsString( 'pending ingestion', $html );
+
+		$feed['source_config']['limit'] = 1;
+		$html                          = ec_render_link_page_feed( $feed, 40 );
+		$this->assertStringContainsString( '>Story</span>', $html );
+		$this->assertStringNotContainsString( '<small>', $html );
 	}
 
 	public function test_ability_schemas_include_optional_and_nested_properties(): void {
@@ -297,7 +347,7 @@ final class TabLayoutTest extends TestCase {
 		);
 	}
 
-	public function test_pending_feed_survives_legacy_save_and_renders_without_tabs(): void {
+	public function test_pending_feed_survives_legacy_save_but_renders_nothing(): void {
 		ec_register_link_page_feed_sources();
 		$feed = $this->rss_feed();
 		update_post_meta( 40, '_link_page_links', array_merge( $this->sections, array( $feed ) ) );
@@ -305,7 +355,16 @@ final class TabLayoutTest extends TestCase {
 		$sections = get_post_meta( 40, '_link_page_links', true );
 		$this->assertSame( $feed['source_config'], end( $sections )['source_config'] );
 		ec_resolve_link_page_public_query();
-		$this->assertStringContainsString( 'External feeds are pending ingestion.', $this->render_page() );
+		$html = $this->render_page();
+		$this->assertStringNotContainsString( 'External feeds are pending ingestion.', $html );
+		$this->assertStringNotContainsString( 'extrch-link-page-feed', $html );
+		$this->assertSame( '', ec_render_link_page_feed( $feed, 40 ) );
+	}
+
+	public function test_empty_feed_renders_nothing(): void {
+		$feed                  = $this->rss_feed();
+		$feed['source_config'] = array( 'sources' => array() );
+		$this->assertSame( '', ec_render_link_page_feed( $feed, 40 ) );
 	}
 
 	public function test_featured_thumbnail_modifier_requires_a_thumbnail_not_the_flag(): void {
