@@ -11,7 +11,6 @@ defined( 'ABSPATH' ) || exit;
 
 /** Register the server-side read. */
 function extrachill_analytics_register_get_event_stats_ability(): void {
-	// abilities-docs: extrachill/get-event-stats.
 	wp_register_ability(
 		'extrachill/get-event-stats',
 		array(
