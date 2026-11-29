@@ -5,19 +5,19 @@ Selling on Extra Chill works like a merch table at a festival. We bring the boot
 ## What Extra Chill Charges
 
 - **Merch:** 10% of the price of the items in each order, after any discount, plus card processing on the whole payment. There's no 10% fee on shipping.
-- **Tickets:** nothing. You keep the full ticket price. Buyers pay a service fee of $1 per ticket plus the card processing cost, shown as one **Service fee** line before they pay.
+- **Tickets:** no ticket fee for sellers. Venues keep the full ticket price. Buyers pay a service fee of $1 per ticket plus card processing, grossed up so the seller nets the ticket price in the standard example below.
 - **Opening a shop, listing products, and printing labels:** free.
 
-The fee is taken automatically when the buyer pays. You never get a bill. The current rates are always shown on the **Payments** tab of the shop manager, and the merch rate is shown under **Price** when you add a product. The rates are set for Extra Chill as a whole, not separately by each shop. If fees ever go up, we'll give you at least 30 days' notice, and the new rate only applies to sales after it starts.
+The fee is taken automatically when the buyer pays. You never get a bill. The current rates are shown on the **Payments** tab of the shop manager, and the merch rate is shown under **Price** when you add a product. The default rates are set for Extra Chill as a whole, not separately by each shop. An individual seller or event can have a different rate. If fees ever go up, we'll give you at least 30 days' notice, and the new rate only applies to sales after it starts.
 
 ## Payment Processing Fees
 
 Every card payment has a processing fee of about 2.9% plus 30¢, worked out on the whole amount the buyer pays.
 
-- **Merch:** you pay it, on the whole payment, shipping included. It's taken when the buyer pays, at the same time as Extra Chill's fee, so you never get a bill. Depending on how your payout account is set up, your payout dashboard shows it either as part of Extra Chill's fee or as its own processing fee. Either way, you get the same amount.
-- **Tickets:** the buyer's service fee covers it, so you end up with the full ticket price.
+- **Merch:** you pay it, on the whole payment, shipping included. It's taken when the buyer pays, at the same time as Extra Chill's fee, so you never get a bill. Depending on how your payout account is set up, your payout dashboard shows it either as part of Extra Chill's fee or as its own processing fee. Either way, you get the same amount. A refund does not return the processing fee on the original payment.
+- **Tickets:** the buyer's service fee is set high enough to cover the estimated processing cost, so you end up with the full ticket price in the standard example below.
 
-Processing is worked out at the usual card rate. A few cards, like ones from outside the US, cost more to process. Depending on how your payout account is set up, that extra cost can come out of your sale, so you may get a few cents less on merch or end up a few cents short of the full ticket price.
+Processing is estimated at the usual card rate. A few cards, like ones from outside the US, cost more to process. Depending on how your payout account is set up, that extra cost can come out of your sale, so you may get a few cents less on merch or end up a few cents short of the full ticket price.
 
 ## What Happens to the Buyer's Shipping
 

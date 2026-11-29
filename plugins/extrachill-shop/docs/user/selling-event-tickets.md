@@ -96,6 +96,6 @@ When the bank decides, we email you again:
 
 ## Fees and Taxes
 
-You keep the full ticket price. Extra Chill takes nothing from it. When a buyer uses a discount code, you get the discounted price, and the service fee is figured on that lower price. Buyers pay a service fee of $1 per ticket plus the card processing cost, shown as one **Service fee** line before they pay. That fee covers the card processing on the whole payment, so a $20 ticket gets you $20. The current rates are always shown on the **Payments** tab of the shop manager. See [Fees, Payouts, and Taxes](fees-payouts-and-taxes.md).
+You keep the full ticket price. Extra Chill takes no ticket fee from you. When a buyer uses a discount code, you get the discounted price, and the service fee is figured on that lower price. Buyers pay a service fee of $1 per ticket plus the card processing cost, grossed up so you net the ticket price in the standard example below. It is shown as one **Service fee** line before they pay. A $20 ticket gets you $20. The current rates are shown on the **Payments** tab of the shop manager. See [Fees, Payouts, and Taxes](fees-payouts-and-taxes.md).
 
 You set the full price, with tax included. You're responsible for any sales or admissions tax on your tickets.
