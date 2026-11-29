@@ -381,11 +381,13 @@ Registration: [`VenueDiscoveryAbilities.php`](../inc/Abilities/VenueDiscoveryAbi
 ### `extrachill/discover-venues`
 
 - **Purpose:** Discover music venues in a city using Google Places API. Returns venues not already in the calendar, with website URLs for qualification.
-- **Input:** `city` (string, required); `query` (string, optional); `include_known` (boolean, optional).
-- **Output:** `object {city: string, total_found: integer, new_venues: integer, known_venues: integer, venues: array<any>}`.
+- **Input:** `city` (string, required); `query` (string, optional); `include_known` (boolean, optional); `max_requests` (integer, optional, default 12, max 30).
+- **Output:** `object {city: string, query: string, queries: array<string>, requests: integer, total_found: integer, new_venues: integer, known_venues: integer, venues: array<any>}`.
 - **Permission:** `current_user_can('manage_options')`.
 - **Exposure:** `show_in_rest: true`; `wp extrachill venues` adapter.
 - **Side effects:** Calls Google Places using a Google access token.
+- **Search budget:** With no `query`, runs several small-venue query variants ("music venues", "live music venue", "live music bar", "jazz club", "concert venue"); a custom `query` runs alone. Each query follows `nextPageToken` for up to three pages, and every Places request counts against `max_requests`. Results are deduplicated by place ID.
+- **Location matching:** The city part of `city` may match the result's locality, postal town (UK), or sublocality (Brooklyn and Queens report locality "New York"). Each comma-separated qualifier after the city must match the state/region (short or long) or country (code, name, or alias such as `UK`/`USA`). So `London, United Kingdom` accepts results whose region is "England", and `Brooklyn, NY` rejects Manhattan results.
 
 ## Event Source Ramp
 
