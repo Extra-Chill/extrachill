@@ -1,0 +1,20 @@
+name: Plugin breakpoints
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+      - run: node --test tools/tests/plugin-breakpoints.test.mjs tools/tests/plugin-breakpoints-phase2c.test.mjs

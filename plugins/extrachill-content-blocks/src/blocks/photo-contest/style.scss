@@ -1,5 +1,6 @@
 /* Photo Contest Block Frontend Styles.
    Mobile-first: nearly every visitor arrives from a QR scan on a phone. */
+@use "@extrachill/tokens/css/_breakpoints.scss" as bp;
 
 .extrachill-blocks-photo-contest-container {
 	margin: 24px 0;
@@ -207,13 +208,13 @@
 	gap: 16px;
 }
 
-@media (min-width: 600px) {
+@media (min-width: bp.$bp-md) {
 	.extrachill-blocks-photo-contest-grid {
 		grid-template-columns: repeat(2, 1fr);
 	}
 }
 
-@media (min-width: 960px) {
+@media (min-width: bp.$bp-lg) {
 	.extrachill-blocks-photo-contest-grid {
 		grid-template-columns: repeat(3, 1fr);
 	}

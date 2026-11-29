@@ -541,7 +541,7 @@
 	color: var(--muted-text);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
 	.ec-studio-card {
 		padding: var(--spacing-md);
 	}
@@ -683,7 +683,7 @@
 	height: 100%;
 }
 
-@media (max-width: 960px) {
+@media (max-width: 1023px) {
 	.ec-studio-pane__grid--compose {
 		grid-template-columns: 1fr;
 	}
@@ -1114,7 +1114,7 @@
 }
 
 /* Mobile: stack sidebar above content */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
 	.ec-studio-socials-layout {
 		grid-template-columns: 1fr;
 	}

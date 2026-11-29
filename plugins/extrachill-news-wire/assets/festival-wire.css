@@ -331,7 +331,7 @@
 }
 
 /* Responsive Styles */
-@media screen and (max-width: 992px) {
+@media screen and (max-width: 1023px) {
     .festival-wire-grid {
         grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
     }
@@ -345,7 +345,7 @@
     }
 }
 
-@media screen and (max-width: 768px) {
+@media screen and (max-width: 767px) {
     .festival-wire-grid {
         grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
         gap: 1rem;
@@ -398,7 +398,7 @@
     
 }
 
-@media screen and (max-width: 576px) {
+@media screen and (max-width: 480px) {
     .festival-wire-grid {
         grid-template-columns: 1fr;
     }

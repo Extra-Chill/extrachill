@@ -100,7 +100,7 @@
 }
 
 /* Mobile responsiveness */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .user-dropdown-menu {
         right: -1rem;
         min-width: 180px;

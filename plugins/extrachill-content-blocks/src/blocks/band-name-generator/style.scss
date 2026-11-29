@@ -1,4 +1,5 @@
 /* Band Name Generator Block Frontend Styles */
+@use "@extrachill/tokens/css/_breakpoints.scss" as bp;
 
 .extrachill-blocks-band-name-generator {
     max-width: 100%;
@@ -178,7 +179,7 @@
 }
 
 /* Responsive Design */
-@media (max-width: 768px) {
+@media (max-width: bp.$bp-md-below) {
     .extrachill-blocks-band-name-generator {
         margin: 16px 0;
         padding: 20px;
@@ -193,7 +194,7 @@
     }
 }
 
-@media (max-width: 480px) {
+@media (max-width: bp.$bp-sm) {
     .extrachill-blocks-band-name-generator {
         padding: 16px;
     }

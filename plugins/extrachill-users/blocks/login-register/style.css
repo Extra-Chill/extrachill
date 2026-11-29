@@ -242,7 +242,7 @@
     white-space: nowrap;
 }
 
-@media (max-width: 360px) {
+@media (max-width: 480px) {
     .google-signin-button {
         min-width: 0;
         width: 100%;

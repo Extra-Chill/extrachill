@@ -93,7 +93,7 @@
 }
 
 /* Responsive */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
 	.docs-homepage {
 		padding: var(--spacing-md);
 	}
@@ -152,7 +152,7 @@
 }
 
 /* Hide TOC on mobile */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
 	.docs-toc {
 		display: none;
 	}

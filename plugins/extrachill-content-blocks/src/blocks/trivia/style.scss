@@ -1,4 +1,5 @@
 /* Trivia Block Frontend Styles */
+@use "@extrachill/tokens/css/_breakpoints.scss" as bp;
 
 /* Theme Integration - Override these variables to match your theme */
 :root {
@@ -349,7 +350,7 @@
 }
 
 /* Responsive Design */
-@media (max-width: 768px) {
+@media (max-width: bp.$bp-md-below) {
 	.trivia-block {
 		margin: 16px 0;
 		padding: 20px;
@@ -383,7 +384,7 @@
 	}
 }
 
-@media (max-width: 480px) {
+@media (max-width: bp.$bp-sm) {
 	.trivia-block {
 		padding: 16px;
 	}

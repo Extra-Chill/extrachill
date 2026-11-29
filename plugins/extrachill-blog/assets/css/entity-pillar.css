@@ -134,7 +134,7 @@
 	margin-top: 0;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 767px) {
 	.entity-pillar-routes {
 		grid-template-columns: 1fr;
 	}

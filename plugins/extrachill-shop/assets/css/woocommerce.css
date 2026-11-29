@@ -1135,7 +1135,7 @@ svg.cart-top:hover {
    17. Responsive
    ========================================================================== */
 
-@media (max-width: 900px) {
+@media (max-width: 1023px) {
     .single-product .product {
         grid-template-columns: 1fr;
         gap: var(--spacing-lg);
@@ -1170,7 +1170,7 @@ svg.cart-top:hover {
     }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .woocommerce ul.products,
     .woocommerce-page ul.products {
         grid-template-columns: repeat(2, 1fr);
