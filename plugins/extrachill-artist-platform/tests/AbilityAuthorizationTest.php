@@ -184,6 +184,7 @@ final class AbilityAuthorizationTest extends EC_Artist_Platform_TestCase {
 		);
 		$special = array(
 			'extrachill/create-artist',
+			'extrachill/resolve-artist-platforms',
 			'extrachill/get-artist-platform-stats',
 			'extrachill/admin-list-artist-relationships',
 			'extrachill/admin-link-artist-relationship',
