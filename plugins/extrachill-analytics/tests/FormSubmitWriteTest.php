@@ -81,6 +81,35 @@ final class FormSubmitWriteTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( 'home', $data['route'] );
 	}
 
+	/** Verify both event submission steps use the browser write path. */
+	public function test_event_submission_steps_are_recorded(): void {
+		$ability = wp_get_ability( 'extrachill/track-event-submission-step' );
+		$this->assertInstanceOf( WP_Ability::class, $ability );
+		$this->assertTrue( $ability->get_meta()['show_in_rest'] );
+		$input = array( 'source_url' => 'https://localhost/submit/' );
+		$this->assertGreaterThan( 0, $ability->execute( $input ) );
+		$this->assertGreaterThan( 0, $ability->execute( $input + array( 'reason' => 'invalid_field:contact_email' ) ) );
+
+		$this->assertSame( 1, $this->event_count( EC_ANALYTICS_EVENT_FORM_START ) );
+		$this->assertSame( 1, $this->event_count( EC_ANALYTICS_EVENT_SUBMIT_BLOCKED ) );
+		$data = $this->event_data( $this->event_rows( EC_ANALYTICS_EVENT_SUBMIT_BLOCKED )[0] );
+		$this->assertSame( EC_ANALYTICS_EVENT_SUBMISSION_FORM, $data['form'] );
+		$this->assertSame( 'invalid_field:contact_email', $data['reason'] );
+	}
+
+	/** Reject arbitrary blocker reasons and contact data. */
+	public function test_event_submission_steps_reject_unbounded_payloads(): void {
+		$form = array( 'form' => EC_ANALYTICS_EVENT_SUBMISSION_FORM );
+		foreach ( array( array(), array( 'reason' => 'invalid_field:private@example.test' ), array( 'reason' => 'turnstile_missing', 'email' => 'private@example.test' ) ) as $data ) {
+			$result = extrachill_analytics_validate_public_event_data( EC_ANALYTICS_EVENT_SUBMIT_BLOCKED, $form + $data );
+			$this->assertWPError( $result );
+			$this->assertSame( 'invalid_event_field', $result->get_error_code() );
+		}
+		$result = extrachill_analytics_ability_track_event( array( 'event_type' => EC_ANALYTICS_EVENT_SUBMISSION_RESULT ) );
+		$this->assertWPError( $result );
+		$this->assertSame( 'protected_event_type', $result->get_error_code() );
+	}
+
 	/**
 	 * A missing form identity is rejected rather than stored as an anonymous,
 	 * indistinguishable row.

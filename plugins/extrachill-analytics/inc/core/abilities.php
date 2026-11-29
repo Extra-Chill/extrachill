@@ -28,6 +28,7 @@ add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_track_calend
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_track_network_click_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_track_content_link_click_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_track_form_submit_ability' );
+add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_track_event_submission_step_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_cta_funnel_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_get_link_page_analytics_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_get_event_stats_ability' );
@@ -152,6 +153,13 @@ function extrachill_analytics_ability_track_event( $input ) {
 		return new WP_Error(
 			'protected_event_type',
 			__( 'Experiment events are accepted only from trusted server hooks.', 'extrachill-analytics' ),
+			array( 'status' => 403 )
+		);
+	}
+	if ( EC_ANALYTICS_EVENT_SUBMISSION_RESULT === $event_type ) {
+		return new WP_Error(
+			'protected_event_type',
+			__( 'Event submission results are accepted only from the submission workflow.', 'extrachill-analytics' ),
 			array( 'status' => 403 )
 		);
 	}

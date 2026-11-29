@@ -559,12 +559,13 @@ function extrachill_analytics_enqueue_outbound_tracking() {
 	);
 
 	$config = array(
-		'endpoint'        => extrachill_analytics_beacon_url( 'extrachill/v1/analytics/click' ),
-		'networkHosts'    => $network_hosts,
-		'networkEndpoint' => extrachill_analytics_beacon_url( 'wp-abilities/v1/abilities/extrachill/track-network-click/run' ),
-		'ctaEndpoint'     => extrachill_analytics_beacon_url( 'wp-abilities/v1/abilities/extrachill/track-cta-click/run' ),
-		'formEndpoint'    => extrachill_analytics_beacon_url( 'wp-abilities/v1/abilities/extrachill/track-form-submit/run' ),
-		'route'           => $route,
+		'endpoint'               => extrachill_analytics_beacon_url( 'extrachill/v1/analytics/click' ),
+		'networkHosts'           => $network_hosts,
+		'networkEndpoint'        => extrachill_analytics_beacon_url( 'wp-abilities/v1/abilities/extrachill/track-network-click/run' ),
+		'ctaEndpoint'            => extrachill_analytics_beacon_url( 'wp-abilities/v1/abilities/extrachill/track-cta-click/run' ),
+		'formEndpoint'           => extrachill_analytics_beacon_url( 'wp-abilities/v1/abilities/extrachill/track-form-submit/run' ),
+		'submissionStepEndpoint' => extrachill_analytics_beacon_url( 'wp-abilities/v1/abilities/extrachill/track-event-submission-step/run' ),
+		'route'                  => $route,
 	);
 
 	// In-article link clicks (#1436) are attributed to the post being read. The

@@ -158,7 +158,30 @@ class EventSubmissionAbilities {
 	 * @return array Result with message and job_id, or error.
 	 */
 	public function executeSubmitEvent( array $input ): array|\WP_Error {
+		$authenticated = get_current_user_id() > 0;
+		$result        = $this->submitEvent( $input, $authenticated );
+		$failed        = is_wp_error( $result );
 
+		if ( function_exists( 'extrachill_track_analytics_event' ) ) {
+			extrachill_track_analytics_event(
+				'event_submission_result',
+				array(
+					'outcome'       => $failed ? $result->get_error_code() : 'ok',
+					'authenticated' => $authenticated,
+					'has_flyer'     => self::hasFlyer( $input['flyer'] ?? null ),
+					'published'     => ! $failed && $result['published'],
+				)
+			);
+		}
+
+		if ( ! $failed ) {
+			unset( $result['published'] );
+		}
+		return $result;
+	}
+
+	/** Run submission validation and queue the workflow. */
+	private function submitEvent( array $input, bool $authenticated ): array|\WP_Error {
 		// 1. Resolve contact info (logged-in user or form fields).
 		$contact = $this->resolveContact( $input );
 		if ( is_wp_error( $contact ) ) {
@@ -184,7 +207,7 @@ class EventSubmissionAbilities {
 
 		$submission = array(
 			'user_id'       => $contact['user_id'],
-			'authenticated' => get_current_user_id() > 0,
+			'authenticated' => $authenticated,
 			'contact_name'  => $contact['contact_name'],
 			'contact_email' => $contact['contact_email'],
 			'event_title'   => $event_title,
@@ -507,9 +530,13 @@ class EventSubmissionAbilities {
 			)
 		);
 
+		// The upsert is the last step; this is the queued publication policy,
+		// not a claim that the asynchronous workflow has finished.
+		$steps = $workflow['steps'];
 		return array(
-			'message' => __( 'Thanks! We queued your submission for review.', 'extrachill-events' ),
-			'job_id'  => $job_id,
+			'message'   => __( 'Thanks! We queued your submission for review.', 'extrachill-events' ),
+			'job_id'    => $job_id,
+			'published' => 'publish' === $steps[ array_key_last( $steps ) ]['handler_configs']['upsert_event']['post_status'],
 		);
 	}
 
