@@ -1,7 +1,6 @@
 /**
- * WordPress dependencies
+ * External dependencies
  */
-import { render, useMemo, useState } from '@wordpress/element';
 import {
 	ActionRow,
 	FieldGroup,
@@ -11,6 +10,10 @@ import {
 	Panel,
 	PanelHeader,
 } from '@extrachill/components';
+/**
+ * WordPress dependencies
+ */
+import { render, useMemo, useState } from '@wordpress/element';
 /**
  * Internal dependencies
  */
