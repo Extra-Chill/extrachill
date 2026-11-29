@@ -213,7 +213,7 @@ final class BookingConsoleTest extends TestCase {
 		$this->assertStringNotContainsString( 'extrachill_events_get_venue_archive_term', $source );
 		$this->assertStringContainsString( '<details class="venue-workspace-disclosure" data-venue-workspace-action>', $source );
 		$this->assertStringContainsString( "esc_html_e( 'Own or manage this venue?'", $source );
-		$this->assertStringContainsString( 'class="button-3 button-small"', $source );
+		$this->assertStringContainsString( 'class="button-tertiary button-small"', $source );
 		$this->assertStringNotContainsString( '<aside class="events-market-context events-market-context--quiet" data-venue-workspace-action>', $source );
 	}
 

@@ -124,10 +124,18 @@ test( 'image voting email field discloses the mailing list signup', () => {
 		"You'll get Extra Chill emails at this address. Unsubscribe anytime."
 	);
 	let tree = h.render( config );
-	nodes( tree )
-		.find( ( node ) => node.children.includes( 'Vote' ) )
-		.props.onClick();
+	const vote = nodes( tree ).find( ( node ) =>
+		node.children.includes( 'Vote' )
+	);
+	assert.match( vote.props.className, /\bbutton-primary\b/ );
+	vote.props.onClick();
 	tree = h.render( config );
+	const primaryButtons = nodes( tree ).filter(
+		( node ) =>
+			node.type === 'button' &&
+			/\bbutton-primary\b/.test( node.props.className )
+	);
+	assert.deepEqual( primaryButtons.map( text ), [ 'Submit Vote' ] );
 	assert.ok( nodes( tree ).some( ( node ) => node.props.type === 'email' ) );
 	assert.ok(
 		nodes( tree ).some(

@@ -14,7 +14,13 @@ const intake = readFileSync(
 	path.resolve( __dirname, 'intake-tab.js' ),
 	'utf8'
 );
-const styles = readFileSync( path.resolve( __dirname, '../../../../extrachill-events/blocks/venue-settings/src/style.scss' ), 'utf8' );
+const styles = readFileSync(
+	path.resolve(
+		__dirname,
+		'../../../../extrachill-events/blocks/venue-settings/src/style.scss'
+	),
+	'utf8'
+);
 const publicForm = readFileSync(
 	path.resolve( __dirname, '../../venue-booking-inquiry/src/view.js' ),
 	'utf8'
@@ -132,10 +138,15 @@ describe( 'booking form workspace', () => {
 	} );
 
 	it( 'uses complete theme button variants', () => {
-		expect( workspace ).toContain( 'button-1 button-medium' );
+		expect( workspace ).toMatch(
+			/className="button-primary button-medium"\s+disabled=\{[^}]+\}\s+onClick=\{ onSave \}/
+		);
+		expect( workspace ).toMatch(
+			/className="button-secondary button-medium"\s+onClick=\{ copyEmbed \}/
+		);
 		expect( intake ).toContain( 'ec-booking-fields__add' );
 		expect( intake ).toContain(
-			'ec-booking-fields__add button-2 button-medium button-block'
+			'ec-booking-fields__add button-secondary button-medium button-block'
 		);
 		expect( styles ).not.toContain( '.ec-booking-fields__add {' );
 		expect( intake ).toContain( 'button-danger button-small' );

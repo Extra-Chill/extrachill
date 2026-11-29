@@ -20,7 +20,10 @@ import {
 /**
  * Internal dependencies
  */
-import { errorDetails, runAbility } from '../../../../extrachill-events/blocks/venue-settings/src/api';
+import {
+	errorDetails,
+	runAbility,
+} from '../../../../extrachill-events/blocks/venue-settings/src/api';
 
 export const BOOKING_TRANSITIONS = {
 	submitted: [ 'needs_info', 'under_review', 'declined', 'withdrawn' ],
@@ -832,7 +835,7 @@ function DealEditor( { booking, defaultDeal, pending, onSave } ) {
 				</FieldGroup>
 				<button
 					type="submit"
-					className="button-2"
+					className="button-secondary"
 					disabled={ pending !== '' }
 				>
 					Save deal terms
@@ -917,7 +920,7 @@ function ProductionEditor( { booking, pending, onSave } ) {
 				</FieldGroup>
 				<button
 					type="submit"
-					className="button-2"
+					className="button-secondary"
 					disabled={ pending !== '' }
 				>
 					Save production details
@@ -972,7 +975,7 @@ function ErrorState( { message, onRetry } ) {
 			{ message }
 			<button
 				type="button"
-				className="button-2 button-small"
+				className="button-secondary button-small"
 				onClick={ onRetry }
 			>
 				Retry
@@ -1002,7 +1005,7 @@ function BookingCard( { booking, active, holds, contention, onSelect } ) {
 		<li>
 			<button
 				type="button"
-				className={ `ec-booking-card button-3 button-medium button-block${
+				className={ `ec-booking-card button-tertiary button-medium button-block${
 					active ? ' is-active' : ''
 				}` }
 				onClick={ () => onSelect( booking.id ) }
@@ -1106,7 +1109,7 @@ function Calendar( {
 					<ActionRow>
 						<button
 							type="button"
-							className="button-2"
+							className="button-secondary"
 							onClick={ () =>
 								onMonthChange( moveMonth( month, -1 ) )
 							}
@@ -1115,14 +1118,14 @@ function Calendar( {
 						</button>
 						<button
 							type="button"
-							className="button-2"
+							className="button-secondary"
 							onClick={ () => onMonthChange( monthKey() ) }
 						>
 							Today
 						</button>
 						<button
 							type="button"
-							className="button-2"
+							className="button-secondary"
 							onClick={ () =>
 								onMonthChange( moveMonth( month, 1 ) )
 							}
@@ -1178,13 +1181,13 @@ function Calendar( {
 														activeHoldCounts[
 															entry.id
 														]
-												  } active hold${
+													} active hold${
 														activeHoldCounts[
 															entry.id
 														] === 1
 															? ''
 															: 's'
-												  }`
+													}`
 												: '' }
 										</small>
 									</>
@@ -1477,7 +1480,7 @@ export function Correspondence( { booking, items, onRefresh, timezone } ) {
 					</FieldGroup>
 					<button
 						type="submit"
-						className="button-1"
+						className="button-secondary"
 						disabled={ sending }
 					>
 						{ sending
@@ -1561,11 +1564,11 @@ function BookingDetail( {
 			const conflict = details.conflict
 				? ` Conflict: ${
 						details.conflict.conflict_type || 'schedule'
-				  } #${
+					} #${
 						details.conflict.id ||
 						details.conflict.booking_id ||
 						'unknown'
-				  }.`
+					}.`
 				: '';
 			setStatus( {
 				tone: details.status === 409 ? 'warning' : 'error',
@@ -1619,7 +1622,7 @@ function BookingDetail( {
 				actions={
 					<button
 						type="button"
-						className="button-2"
+						className="button-secondary"
 						onClick={ onClose }
 					>
 						Close detail
@@ -1703,7 +1706,7 @@ function BookingDetail( {
 							/>
 							<button
 								type="button"
-								className="button-1"
+								className="button-primary"
 								disabled={ ! transition || pending !== '' }
 								onClick={ () =>
 									mutate(
@@ -1777,7 +1780,7 @@ function BookingDetail( {
 				<ActionRow>
 					<button
 						type="button"
-						className="button-2"
+						className="button-secondary"
 						disabled={
 							! space || ! starts || ! ends || pending !== ''
 						}
@@ -1787,7 +1790,7 @@ function BookingDetail( {
 					</button>
 					<button
 						type="button"
-						className="button-2"
+						className="button-secondary"
 						disabled={
 							! booking.performance_start_at ||
 							activeHolds.length > 0 ||
@@ -1944,7 +1947,7 @@ function BookingDetail( {
 					) }
 					<button
 						type="button"
-						className="button-1"
+						className="button-secondary"
 						disabled={
 							pending !== '' ||
 							( ! booking.event_id &&
@@ -2086,7 +2089,7 @@ export function BookingConsole( {
 										? {
 												range_start: range.start,
 												range_end: range.end,
-										  }
+											}
 										: {} ),
 								}
 							),
@@ -2308,8 +2311,8 @@ export function BookingConsole( {
 									key={ option.id }
 									className={
 										view === option.id
-											? 'button-1 button-medium is-active'
-											: 'button-3 button-medium'
+											? 'button-secondary button-medium is-active'
+											: 'button-tertiary button-medium'
 									}
 									aria-pressed={ view === option.id }
 									onClick={ () => setView( option.id ) }
@@ -2409,7 +2412,7 @@ export function BookingConsole( {
 					/>
 					<button
 						type="button"
-						className="button-2"
+						className="button-secondary"
 						onClick={ closeDetail }
 					>
 						Back to bookings
@@ -2422,7 +2425,7 @@ export function BookingConsole( {
 					{ selectedId > 0 && (
 						<button
 							type="button"
-							className="button-2"
+							className="button-secondary"
 							onClick={ closeDetail }
 						>
 							Close detail

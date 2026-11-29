@@ -1,4 +1,11 @@
+/**
+ * WordPress dependencies
+ */
 import { useState } from '@wordpress/element';
+
+/**
+ * Internal dependencies
+ */
 import { useEntryQr } from '../use-entry-qr';
 import type { ContestConfig, Entry } from '../types';
 
@@ -6,11 +13,13 @@ export function SharePanel( {
 	config,
 	entry,
 	prompt,
+	primary = true,
 	initialShowQr = false,
 	qrToggle = true,
 }: {
 	entry: Entry;
 	prompt: string;
+	primary?: boolean;
 	initialShowQr?: boolean;
 	/** False when the QR is already on the photo. */
 	qrToggle?: boolean;
@@ -53,6 +62,29 @@ export function SharePanel( {
 		}
 	};
 
+	const copyLabel = copied ? 'Copied!' : 'Copy my link';
+	let qrContent = <p>Loading QR code…</p>;
+	if ( qrImage ) {
+		qrContent = (
+			<img
+				src={ qrImage }
+				alt={ `Scan to vote for ${ entry.display_name }` }
+			/>
+		);
+	} else if ( qrError ) {
+		qrContent = (
+			<>
+				<p className="notice notice-error">{ qrError }</p>
+				<button
+					className="button-secondary button-small"
+					onClick={ () => setQrAttempt( qrAttempt + 1 ) }
+				>
+					Try again
+				</button>
+			</>
+		);
+	}
+
 	return (
 		<div className="extrachill-blocks-photo-contest-share">
 			<p className="extrachill-blocks-photo-contest-share-prompt">
@@ -60,18 +92,18 @@ export function SharePanel( {
 			</p>
 			<div className="extrachill-blocks-photo-contest-share-buttons">
 				<button
-					className="button-1 button-medium"
+					className={
+						primary
+							? 'button-primary button-medium'
+							: 'button-secondary button-medium'
+					}
 					onClick={ canWebShare ? webShare : copyLink }
 				>
-					{ canWebShare
-						? 'Share my link'
-						: copied
-						? 'Copied!'
-						: 'Copy my link' }
+					{ canWebShare ? 'Share my link' : copyLabel }
 				</button>
 				{ qrToggle && (
 					<button
-						className="button-2 button-medium"
+						className="button-secondary button-medium"
 						aria-expanded={ showQr }
 						onClick={ () => setShowQr( ! showQr ) }
 					>
@@ -84,24 +116,7 @@ export function SharePanel( {
 					className="extrachill-blocks-photo-contest-qr"
 					aria-live="polite"
 				>
-					{ qrImage ? (
-						<img
-							src={ qrImage }
-							alt={ `Scan to vote for ${ entry.display_name }` }
-						/>
-					) : qrError ? (
-						<>
-							<p className="notice notice-error">{ qrError }</p>
-							<button
-								className="button-2 button-small"
-								onClick={ () => setQrAttempt( qrAttempt + 1 ) }
-							>
-								Try again
-							</button>
-						</>
-					) : (
-						<p>Loading QR code…</p>
-					) }
+					{ qrContent }
 				</div>
 			) }
 			<p className="extrachill-blocks-photo-contest-share-link">

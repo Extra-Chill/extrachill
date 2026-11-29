@@ -1,5 +1,12 @@
+/**
+ * WordPress dependencies
+ */
 import { useState, useEffect } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
+
+/**
+ * Internal dependencies
+ */
 import type {
 	ContestConfig,
 	Entry,
@@ -173,7 +180,7 @@ export function PhotoContest( config: ContestConfig ) {
 			prev
 				? prev.map( ( e ) =>
 						e.id === entryId ? { ...e, vote_count: voteCount } : e
-				  )
+					)
 				: prev
 		);
 	};
@@ -183,7 +190,7 @@ export function PhotoContest( config: ContestConfig ) {
 			prev
 				? prev.map( ( e ) =>
 						e.id === entryId ? { ...e, hidden } : e
-				  )
+					)
 				: prev
 		);
 	};
@@ -255,7 +262,7 @@ export function PhotoContest( config: ContestConfig ) {
 						<button
 							key={ name }
 							className={ `${
-								manual ? 'button-2' : 'button-danger'
+								manual ? 'button-secondary' : 'button-danger'
 							} button-small` }
 							disabled={ moderating || ! phase }
 							onClick={ () => togglePhase( name, ! manual ) }
@@ -310,6 +317,7 @@ export function PhotoContest( config: ContestConfig ) {
 					config={ config }
 					entry={ focusedEntry }
 					prompt="Share this costume or show the QR to get votes."
+					primary={ false }
 					initialShowQr={ false }
 					qrToggle={ false }
 				/>

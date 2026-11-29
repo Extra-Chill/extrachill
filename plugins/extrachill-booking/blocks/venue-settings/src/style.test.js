@@ -6,7 +6,13 @@
 import { readFileSync } from 'fs';
 import path from 'path';
 
-const styles = readFileSync( path.resolve( __dirname, '../../../../extrachill-events/blocks/venue-settings/src/style.scss' ), 'utf8' );
+const styles = readFileSync(
+	path.resolve(
+		__dirname,
+		'../../../../extrachill-events/blocks/venue-settings/src/style.scss'
+	),
+	'utf8'
+);
 const consoleSource = readFileSync(
 	path.resolve( __dirname, 'booking-console.js' ),
 	'utf8'
@@ -33,10 +39,10 @@ describe( 'venue booking workspace composition', () => {
 		);
 		expect( consoleSource ).toContain( 'aria-pressed={ view ===' );
 		expect( consoleSource ).toContain(
-			"? 'button-1 button-medium is-active'"
+			"? 'button-secondary button-medium is-active'"
 		);
 		expect( consoleSource ).toContain(
-			'ec-booking-card button-3 button-medium button-block'
+			'ec-booking-card button-tertiary button-medium button-block'
 		);
 		expect( styles ).toContain( '.ec-booking-card.button-block' );
 		expect( consoleSource ).toContain(

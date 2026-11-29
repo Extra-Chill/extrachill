@@ -29,7 +29,7 @@ export function VoterIdentity( {
 			{ canForget && (
 				<button
 					type="button"
-					className="button-3 button-small"
+					className="button-tertiary button-small"
 					onClick={ onForget }
 				>
 					Not you?

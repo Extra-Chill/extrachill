@@ -16,13 +16,19 @@ import { InlineStatus, Panel } from '@extrachill/components';
 /**
  * Internal dependencies
  */
-import { errorDetails, runAbility } from '../../../../extrachill-events/blocks/venue-settings/src/api';
+import {
+	errorDetails,
+	runAbility,
+} from '../../../../extrachill-events/blocks/venue-settings/src/api';
 import { BookingConsole } from './booking-console';
 import { BookingFormTab } from './booking-form-tab';
 import '../../venue-booking-inquiry/src/style.scss';
 import { BookingTab } from './booking-tab';
 import { LoadingPanel } from '../../../../extrachill-events/blocks/venue-settings/src/status';
-import { editableConfig, sameDocument } from '../../../../extrachill-events/blocks/venue-settings/src/state';
+import {
+	editableConfig,
+	sameDocument,
+} from '../../../../extrachill-events/blocks/venue-settings/src/state';
 
 function BookingSettingsProvider( {
 	context,
@@ -138,7 +144,7 @@ function BookingSettingsProvider( {
 						</InlineStatus>
 						<button
 							type="button"
-							className="button-2"
+							className="button-secondary"
 							onClick={ () => load( venue ) }
 						>
 							Retry booking settings

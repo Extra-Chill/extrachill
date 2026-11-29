@@ -5,7 +5,7 @@
  * Write-side ability for the generic, no-per-button `cta_click` event
  * (Extra-Chill/extrachill-analytics#293). A single delegated browser listener
  * (assets/js/outbound-tracking.js) fires this for any click matching the
- * design-system button classes (`.button-1`, `.button-2`, `.button-3`,
+ * design-system button classes (`.button-primary`, `.button-secondary`, `.button-tertiary`,
  * `.button-danger`), an explicit `[data-ec-track]` element, or a submit
  * control inside a form.
  *

@@ -246,7 +246,7 @@ export function ReceiptRecovery( {
 							</FieldGroup>
 						) }
 						<button
-							className="button-1"
+							className="button-primary"
 							type="button"
 							disabled={ opening }
 							onClick={ openWithAccessCode }
@@ -299,7 +299,7 @@ export function ReceiptRecovery( {
 					</div>
 					<ActionRow>
 						<button
-							className="button-1"
+							className="button-secondary"
 							type="submit"
 							disabled={ sending }
 						>
@@ -309,7 +309,7 @@ export function ReceiptRecovery( {
 						</button>
 						{ onCancel && (
 							<button
-								className="button-2"
+								className="button-secondary"
 								type="button"
 								onClick={ onCancel }
 							>
@@ -620,7 +620,7 @@ export function BookingFollowThrough( {
 					) }
 					<ActionRow>
 						<button
-							className="button-2"
+							className="button-secondary"
 							type="button"
 							disabled={ loading }
 							onClick={ () => readStatus() }
@@ -629,7 +629,7 @@ export function BookingFollowThrough( {
 						</button>
 						{ permitted.includes( 'request_correction' ) && (
 							<button
-								className="button-2"
+								className="button-secondary"
 								type="button"
 								disabled={ actionDisabled }
 								onClick={ () =>
@@ -645,7 +645,7 @@ export function BookingFollowThrough( {
 						) }
 						{ permitted.includes( 'withdraw' ) && (
 							<button
-								className="button-2"
+								className="button-secondary"
 								type="button"
 								disabled={ actionDisabled }
 								onClick={ () => {
@@ -668,7 +668,7 @@ export function BookingFollowThrough( {
 						) }
 						{ permitted.includes( 'request_cancellation' ) && (
 							<button
-								className="button-2"
+								className="button-secondary"
 								type="button"
 								disabled={ actionDisabled }
 								onClick={ () =>
@@ -680,7 +680,7 @@ export function BookingFollowThrough( {
 						) }
 						{ receipt.capability && (
 							<button
-								className="button-2"
+								className="button-secondary"
 								type="button"
 								onClick={ () => setRecovering( true ) }
 							>
@@ -688,7 +688,7 @@ export function BookingFollowThrough( {
 							</button>
 						) }
 						<button
-							className="button-2"
+							className="button-secondary"
 							type="button"
 							onClick={ onClear }
 						>

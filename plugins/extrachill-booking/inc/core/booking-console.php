@@ -276,7 +276,7 @@ function ec_events_render_venue_archive_workspace_action(): void {
 		<summary><?php esc_html_e( 'Own or manage this venue?', 'extrachill-booking' ); ?></summary>
 		<div class="venue-workspace-disclosure__content">
 			<p><?php esc_html_e( 'Venue operators can manage inquiries, calendar details, and team access.', 'extrachill-booking' ); ?></p>
-			<a class="button-3 button-small" href="<?php echo esc_url( $action['url'] ); ?>"><?php echo esc_html( $action['label'] ); ?></a>
+			<a class="button-tertiary button-small" href="<?php echo esc_url( $action['url'] ); ?>"><?php echo esc_html( $action['label'] ); ?></a>
 		</div>
 	</details>
 	<?php

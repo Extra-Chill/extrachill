@@ -78,9 +78,13 @@ describe( 'cta_click', () => {
 		jest.restoreAllMocks();
 	} );
 
-	it( 'fires for a design-system button click with an automatic id', () => {
-		document.body.innerHTML =
-			'<main><a class="button-1" href="/power/join/">Join the Scene</a></main>';
+	it.each( [
+		'button-primary',
+		'button-secondary',
+		'button-tertiary',
+		'button-danger',
+	] )( 'tracks %s as a CTA with an automatic id', ( variant ) => {
+		document.body.innerHTML = `<main><a class="${ variant }" href="/power/join/">Join the Scene</a></main>`;
 		const calls = loadTracker( baseConfig );
 
 		document
@@ -114,7 +118,7 @@ describe( 'cta_click', () => {
 
 	it( 'suppresses tracking when data-ec-track is "off"', () => {
 		document.body.innerHTML =
-			'<a class="button-1" data-ec-track="off" href="/power/join/">Join</a>';
+			'<a class="button-primary" data-ec-track="off" href="/power/join/">Join</a>';
 		const calls = loadTracker( baseConfig );
 
 		document
@@ -126,7 +130,8 @@ describe( 'cta_click', () => {
 
 	it( 'does not fire inside wp-admin', () => {
 		window.history.pushState( {}, '', '/wp-admin/post.php' );
-		document.body.innerHTML = '<a class="button-1" href="/x/">Save</a>';
+		document.body.innerHTML =
+			'<a class="button-primary" href="/x/">Save</a>';
 		const calls = loadTracker( baseConfig );
 
 		document
@@ -138,7 +143,7 @@ describe( 'cta_click', () => {
 
 	it( 'does not fire inside a contenteditable region', () => {
 		document.body.innerHTML =
-			'<div contenteditable="true"><a class="button-1" href="/x/">Save</a></div>';
+			'<div contenteditable="true"><a class="button-primary" href="/x/">Save</a></div>';
 		const calls = loadTracker( baseConfig );
 
 		document
@@ -150,7 +155,7 @@ describe( 'cta_click', () => {
 
 	it( 'resolves placement from the nearest data-ec-track-placement override', () => {
 		document.body.innerHTML =
-			'<main><div data-ec-track-placement="hero"><a class="button-1" href="/x/">Go</a></div></main>';
+			'<main><div data-ec-track-placement="hero"><a class="button-primary" href="/x/">Go</a></div></main>';
 		const calls = loadTracker( baseConfig );
 
 		document
@@ -162,7 +167,7 @@ describe( 'cta_click', () => {
 
 	it( 'strips query string and fragment from dest', () => {
 		document.body.innerHTML =
-			'<a class="button-1" href="https://open.spotify.com/artist/123?utm_source=x#top">Listen</a>';
+			'<a class="button-primary" href="https://open.spotify.com/artist/123?utm_source=x#top">Listen</a>';
 		const calls = loadTracker( baseConfig );
 
 		document
@@ -177,7 +182,7 @@ describe( 'cta_click', () => {
 
 	it( 'can fire both outbound_click and cta_click for one off-network button click', () => {
 		document.body.innerHTML =
-			'<a class="button-1" href="https://open.spotify.com/artist/123">Listen</a>';
+			'<a class="button-primary" href="https://open.spotify.com/artist/123">Listen</a>';
 		const calls = loadTracker( baseConfig );
 
 		document
@@ -322,7 +327,7 @@ describe( 'network_click', () => {
 		'<a href="https://tickets.example/show/">Off network</a>',
 		'<a data-ec-track="menu" href="https://community.extrachill.com/">Tracked</a>',
 		'<a data-ec-track="off" href="https://community.extrachill.com/">Opt out</a>',
-		'<a class="button-2" href="https://community.extrachill.com/">CTA</a>',
+		'<a class="button-secondary" href="https://community.extrachill.com/">CTA</a>',
 		'<a class="ec-cross-site-link" href="https://community.extrachill.com/">Bridge</a>',
 	] )( 'does not attribute excluded link %s', ( markup ) => {
 		document.body.innerHTML = markup;
@@ -420,7 +425,7 @@ describe( 'content_link_click', () => {
 		],
 		[
 			'a same-host REST redirect (ticket button)',
-			'<div class="entry-content"><a class="button-1" href="/wp-json/extrachill/v1/events/tickets/5/go">Get Tickets</a></div>',
+			'<div class="entry-content"><a class="button-primary" href="/wp-json/extrachill/v1/events/tickets/5/go">Get Tickets</a></div>',
 		],
 		[
 			'a rest_route query destination',

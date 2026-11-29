@@ -113,7 +113,10 @@ export function ManagedCodes( {
 		}
 		return sprintf(
 			/* translators: 1: QR codes used, 2: free QR code limit. */
-			__( '%1$d of %2$d free QR codes used', 'extrachill-content-blocks' ),
+			__(
+				'%1$d of %2$d free QR codes used',
+				'extrachill-content-blocks'
+			),
 			count,
 			found.quota
 		);
@@ -209,7 +212,7 @@ export function ManagedCodes( {
 				actions={
 					<button
 						type="button"
-						className="button-2"
+						className="button-secondary"
 						aria-expanded={ open }
 						onClick={ () => setOpen( ! open ) }
 					>
@@ -236,7 +239,7 @@ export function ManagedCodes( {
 					{ ! loaded && (
 						<button
 							type="button"
-							className="button-2"
+							className="button-secondary"
 							disabled={ busy }
 							onClick={ load }
 						>
@@ -346,7 +349,7 @@ export function ManagedCodes( {
 														<ActionRow>
 															<button
 																type="button"
-																className="button-2 button-small"
+																className="button-secondary button-small"
 																disabled={
 																	busy
 																}
@@ -369,7 +372,7 @@ export function ManagedCodes( {
 															</button>
 															<button
 																type="button"
-																className="button-3 button-small"
+																className="button-tertiary button-small"
 																disabled={
 																	busy
 																}
@@ -396,7 +399,7 @@ export function ManagedCodes( {
 															</button>
 															<button
 																type="button"
-																className="button-3 button-small"
+																className="button-tertiary button-small"
 																disabled={
 																	busy
 																}
@@ -444,7 +447,7 @@ export function ManagedCodes( {
 															</button>
 															<button
 																type="button"
-																className="button-3 button-small"
+																className="button-tertiary button-small"
 																disabled={
 																	busy
 																}
@@ -469,7 +472,7 @@ export function ManagedCodes( {
 							} ) }
 							{ image && (
 								<a
-									className="button-1"
+									className="button-secondary"
 									href={ image }
 									download="managed-qr-code.png"
 								>
@@ -490,7 +493,7 @@ export function ManagedCodes( {
 									<ActionRow>
 										<button
 											type="button"
-											className="button-1"
+											className="button-secondary"
 											disabled={ busy }
 											onClick={ () =>
 												run( async () => {
@@ -523,7 +526,7 @@ export function ManagedCodes( {
 										</button>
 										<button
 											type="button"
-											className="button-2"
+											className="button-secondary"
 											disabled={ busy }
 											onClick={ () =>
 												setPendingDelete( null )
@@ -618,7 +621,7 @@ export function ManagedCodes( {
 									<ActionRow>
 										<button
 											type="submit"
-											className="button-1"
+											className="button-primary"
 										>
 											{ editing
 												? __(
@@ -633,7 +636,7 @@ export function ManagedCodes( {
 										{ editing && (
 											<button
 												type="button"
-												className="button-2"
+												className="button-secondary"
 												onClick={ () => {
 													setEditing( null );
 													setLabel( '' );

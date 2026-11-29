@@ -218,7 +218,7 @@ export function QRCodeGenerator( {
 				<ActionRow>
 					<button
 						type="submit"
-						className="button-1"
+						className="button-primary"
 						disabled={ busy }
 					>
 						{ busy
@@ -239,8 +239,8 @@ export function QRCodeGenerator( {
 						data-preset={ item.slug }
 						className={
 							preset?.slug === item.slug
-								? 'button-2 button-small'
-								: 'button-3 button-small'
+								? 'button-secondary button-small'
+								: 'button-tertiary button-small'
 						}
 						aria-pressed={ preset?.slug === item.slug }
 						onClick={ () =>
@@ -263,7 +263,7 @@ export function QRCodeGenerator( {
 					<>
 						<ImagePreview src={ image } alt={ altText } />
 						<a
-							className="button-1"
+							className="button-secondary"
 							href={ image }
 							download={ filename }
 						>
