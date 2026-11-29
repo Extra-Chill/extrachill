@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.65.0] - 2026-11-29
+
+### Added
+- choose performer kind when creating an artist
+
 ## [0.64.0] - 2026-11-29
 
 ### Added
