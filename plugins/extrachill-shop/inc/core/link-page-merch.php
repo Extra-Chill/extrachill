@@ -80,11 +80,18 @@ function extrachill_shop_link_page_owner_seller( $owner_reference ) {
 	} else {
 		return new WP_Error( 'link_page_merch_owner_unsupported', 'Merch sections need an artist, venue, or promoter Link Page.' );
 	}
-	return extrachill_shop_validate_seller_ref(
+	$seller = extrachill_shop_validate_seller_ref(
 		array(
 			'type' => $type,
 			'id'   => (int) $owner['object_id'],
 		)
+	);
+	if ( is_wp_error( $seller ) ) {
+		return $seller;
+	}
+	return array(
+		'type' => (string) $seller['type'],
+		'id'   => (int) $seller['id'],
 	);
 }
 
@@ -176,9 +183,9 @@ function extrachill_shop_link_page_merch_links( array $seller ) {
 			'meta_query'     => extrachill_shop_seller_products_meta_query( $seller ), // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Seller products are selected by their typed seller meta.
 		)
 	);
-	$store_api = (string) apply_filters( 'extrachill_shop_link_page_store_api_url', untrailingslashit( get_rest_url( null, 'wc/store/v1' ) ) );
-	$terms_url = extrachill_shop_legal_document( 'terms', 'url' );
-	$links     = array();
+	$store_api   = (string) apply_filters( 'extrachill_shop_link_page_store_api_url', untrailingslashit( get_rest_url( null, 'wc/store/v1' ) ) );
+	$terms_url   = extrachill_shop_legal_document( 'terms', 'url' );
+	$links       = array();
 	foreach ( (array) $product_ids as $product_id ) {
 		$product_id = (int) $product_id;
 		if ( count( $links ) >= EXTRACHILL_SHOP_LINK_PAGE_PRODUCT_LIMIT ) {
@@ -231,8 +238,8 @@ function extrachill_shop_link_page_product_snapshot( int $product_id ) {
 				'fields'      => 'ids',
 			)
 		);
-		foreach ( (array) $variation_ids as $variation_id ) {
-			$variation_id = (int) $variation_id;
+		foreach ( $variation_ids as $variation_id ) {
+			$variation_id = is_numeric( $variation_id ) ? (int) $variation_id : 0;
 			$price        = (string) get_post_meta( $variation_id, '_price', true );
 			if ( ! extrachill_shop_link_page_in_stock( $variation_id ) || '' === $price ) {
 				continue;
@@ -259,11 +266,15 @@ function extrachill_shop_link_page_product_snapshot( int $product_id ) {
 		}
 		$prices[] = (float) $price;
 	}
+	if ( empty( $prices ) ) {
+		return null;
+	}
 	$low      = min( $prices );
+	$high     = max( $prices );
 	$image_id = (int) get_post_thumbnail_id( $product_id );
 	return array(
 		'id'          => $product_id,
-		'price'       => ( $low < max( $prices ) ? 'From ' : '' ) . '$' . number_format( $low, 2 ),
+		'price'       => ( $low < $high ? 'From ' : '' ) . '$' . number_format( $low, 2 ),
 		'image_url'   => $image_id ? (string) wp_get_attachment_image_url( $image_id, 'thumbnail' ) : '',
 		'checkout_id' => $variable ? 0 : $product_id,
 		'options'     => $options,
@@ -293,7 +304,7 @@ function extrachill_shop_schedule_link_page_merch_refresh() {
  * Read the seller now, while the product still exists. Trash and delete hooks
  * run before the product is gone.
  *
- * @param int $post_id Changed post ID, or a WC_Product from the stock hooks.
+ * @param int|object $post_id Changed post ID, or a WC_Product from the stock hooks.
  */
 function extrachill_shop_link_page_merch_product_changed( $post_id ) {
 	if ( is_object( $post_id ) && method_exists( $post_id, 'get_id' ) ) {
