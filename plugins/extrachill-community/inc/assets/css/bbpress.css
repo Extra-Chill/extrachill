@@ -400,7 +400,7 @@ blockquote {
     }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .bbp-topics-grid {
         flex-direction: column;
     }
@@ -746,7 +746,7 @@ p.private-forums {
     }
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     #private-forums {
         display: block;
     }

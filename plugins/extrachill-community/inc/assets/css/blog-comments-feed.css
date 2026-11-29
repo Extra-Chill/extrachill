@@ -89,7 +89,7 @@
 }
 
 /* Mobile responsiveness */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
 	.blog-comment-post-title {
 		font-size: var(--font-size-base);
 		padding: 8px 12px;

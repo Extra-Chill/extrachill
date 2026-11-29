@@ -111,7 +111,7 @@
 }
 
 /* Responsive */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .ec-contact-form {
     padding: var(--spacing-md, 1rem);
   }

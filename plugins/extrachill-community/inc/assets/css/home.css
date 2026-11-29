@@ -234,7 +234,7 @@ body.new-topic-modal-open {
 }
 
 /* Mobile (1 column) */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .bbp-forums-grid {
         flex-direction: column;
         gap: var(--spacing-md);
@@ -302,7 +302,7 @@ body.new-topic-modal-open {
 }
 
 /* Mobile responsive for artist platform buttons */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .artist-platform-homepage-actions {
         flex-direction: column;
         gap: var(--spacing-sm);

@@ -293,7 +293,7 @@
    ------------------------------------------------------ */
 
 /* Wrap flex items on small screens */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .bbp-user-profile .bbp-user-header-card {
         /* Instead of a single row, let elements stack */
         flex-direction: column;

@@ -173,7 +173,7 @@
    Responsive Design
    ========================================================================== */
 
-@media (max-width: 900px) {
+@media (max-width: 1023px) {
     .newsletter-card {
         padding: 1em 0.7em;
         margin-bottom: 1.2em;
@@ -188,7 +188,7 @@
     }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 480px) {
     .newsletter-subscribe-form {
         padding: 1.5em 1em;
         margin: 1.5em 0;

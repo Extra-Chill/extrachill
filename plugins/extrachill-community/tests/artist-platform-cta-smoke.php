@@ -143,7 +143,7 @@ check(
 );
 check(
 	'mobile layout stacks the CTA and gives its anchor a bounded full width',
-	1 === preg_match( '/@media\s*\(max-width:\s*768px\).*?\.artist-platform-homepage-actions\s*\{[^}]*flex-direction:\s*column;.*?\.artist-platform-homepage-actions a\s*\{[^}]*width:\s*100%;[^}]*max-width:\s*300px;/s', $home_css )
+	1 === preg_match( '/@media\s*\(max-width:\s*767px\)\s*\{\s*\.artist-platform-homepage-actions\s*\{[^}]*flex-direction:\s*column;[^}]*\}\s*\.artist-platform-homepage-actions a\s*\{[^}]*width:\s*100%;[^}]*max-width:\s*300px;/s', $home_css )
 );
 
 if ( $failures > 0 ) {

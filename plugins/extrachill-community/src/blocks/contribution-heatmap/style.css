@@ -221,7 +221,7 @@
 }
 
 /* Slightly larger squares on roomier screens for readability. */
-@media (min-width: 900px) {
+@media (min-width: 1024px) {
 	.ec-contribution-heatmap-card {
 		--ec-heat-cell: 12px;
 	}
