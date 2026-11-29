@@ -34,7 +34,7 @@ Links use an existing docs index or overview where available; otherwise they ope
 | [extrachill-analytics](../plugins/extrachill-analytics/docs/) | Network analytics, experiments, privacy and measurement contracts. |
 | [extrachill-api](../plugins/extrachill-api/docs/) | Central `extrachill/v1` REST route and API infrastructure reference; published [Partner Websites guides](../plugins/extrachill-api/docs/partner/index.md). |
 | [extrachill-artist-platform](../plugins/extrachill-artist-platform/docs/overview.md) | Artist profiles, rosters, artist access and link-page integrations. |
-| [extrachill-blog](../plugins/extrachill-blog/docs/) | Editorial site behavior, homepage and artist dispatch rollout. |
+| [extrachill-blog](../plugins/extrachill-blog/docs/) | Editorial site behavior and homepage. |
 | [extrachill-booking](../plugins/extrachill-booking/docs/) | Booking component on the events site; currently changelog only. |
 | [extrachill-cache](../plugins/extrachill-cache/docs/) | Network caching infrastructure; currently changelog only. |
 | [extrachill-cli](../plugins/extrachill-cli/docs/) | Unified `wp extrachill` command surface; currently changelog only. |

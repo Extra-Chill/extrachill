@@ -157,18 +157,6 @@ function ec_users_notification_push_types(): array {
 		),
 
 		// Approvals and decisions on the recipient's own requests/submissions.
-		'artist_dispatch_approved'              => array(
-			'title' => __( 'Artist Dispatch access approved', 'extrachill-users' ),
-			'scope' => 'public',
-		),
-		'artist_dispatch_rejected'              => array(
-			'title' => __( 'Artist Dispatch request update', 'extrachill-users' ),
-			'scope' => 'public',
-		),
-		'artist_dispatch_published'             => array(
-			'title' => __( 'Your Artist Dispatch is live', 'extrachill-users' ),
-			'scope' => 'public',
-		),
 		'studio_published'                      => array(
 			'title' => __( 'Your post is live', 'extrachill-users' ),
 			'scope' => 'public',

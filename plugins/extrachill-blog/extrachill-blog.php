@@ -35,7 +35,6 @@ require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/core/public-entity-projections.ph
 require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/core/stories-abilities.php';
 require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/home/homepage-hooks.php';
 require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/power/power-page.php';
-require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/submit/artist-dispatch.php';
 require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/submit/submission-notify.php';
 require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/archive/blog-archive-routing.php';
 require_once EXTRACHILL_BLOG_PLUGIN_DIR . 'inc/archive/breadcrumbs.php';
@@ -80,9 +79,6 @@ add_action( 'wp_enqueue_scripts', 'extrachill_blog_register_styles', 5 );
 function extrachill_blog_activate() {
 	if ( function_exists( 'extrachill_blog_create_power_page' ) ) {
 		extrachill_blog_create_power_page();
-	}
-	if ( function_exists( 'extrachill_blog_provision_submit_pages' ) ) {
-		extrachill_blog_provision_submit_pages();
 	}
 
 	extrachill_blog_schedule_recently_shipped_refresh();

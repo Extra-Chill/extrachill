@@ -11,10 +11,10 @@ function check( $condition, $message ) {
 	}
 }
 check( ! str_contains( $home, 'Coming Soon' ), 'Shop must be live' );
-foreach ( array( 'Link Page', 'Artist Profile', 'Shows', 'Fan Subscribers', 'Artist Shop', 'Artist Dispatch', 'Team Access', 'Local Scene', 'Extra Chill Coverage', 'Analytics' ) as $title ) {
+foreach ( array( 'Link Page', 'Artist Profile', 'Shows', 'Fan Subscribers', 'Artist Shop', 'Team Access', 'Local Scene', 'Extra Chill Coverage', 'Analytics' ) as $title ) {
 	check( str_contains( $home, "esc_html_e( '$title'," ), "Missing feature: $title" );
 }
-check( 10 === substr_count( $home, 'class="onboarding-card"' ), 'Expected ten feature cards' );
+check( 9 === substr_count( $home, 'class="onboarding-card"' ), 'Expected nine feature cards' );
 check( str_contains( $home, 'ec_artist_home_example()' ), 'Template must resolve the example through the helper' );
 check( (bool) preg_match( "/apply_filters\(\s*'extrachill_artist_home_example'/", $hooks ), 'Missing example filter' );
 
