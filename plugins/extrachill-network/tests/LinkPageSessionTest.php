@@ -53,6 +53,190 @@ class LinkPageSessionTest extends WP_UnitTestCase {
 		$this->assertSame( '__Host-ec_link_session_state', ec_network_link_session_state_cookie() );
 	}
 
+	public function test_logout_grant_is_signed_single_use_and_bound_to_the_destination_and_account(): void {
+		$return = 'https://extrachill.link/my-band';
+		$grant  = ec_network_link_logout_issue( 'network', 42, $return );
+
+		$this->assertNotSame( '', $grant );
+		$this->assertSame( '', ec_network_link_logout_redeem( 'network', $grant . '0', 42 ) );
+		$this->assertSame( '', ec_network_link_logout_redeem( 'link', $grant, 42 ) );
+		$this->assertSame( '', ec_network_link_logout_redeem( 'network', $grant, 43 ) );
+		$this->assertSame( $return, ec_network_link_logout_redeem( 'network', $grant, 42 ) );
+		$this->assertSame( '', ec_network_link_logout_redeem( 'network', $grant, 42 ) );
+		$this->assertNull( extrachill_verify( 'link-logout-network', $grant, time() + EC_LINK_LOGOUT_TTL ) );
+	}
+
+	public function test_link_logout_endpoint_accepts_only_network_returns(): void {
+		$return = 'https://artist.extrachill.com/';
+		$grant  = ec_network_link_logout_issue( 'link', 42, $return );
+		$this->assertSame( $return, ec_network_link_logout_redeem( 'link', $grant, 0 ) );
+
+		foreach ( array( 'https://extrachill.link/', 'https://www.extrachill.link/', 'https://artist.extrachill.com.example.org/' ) as $invalid ) {
+			$this->assertSame( '', ec_network_link_logout_network_return( $invalid ) );
+		}
+	}
+
+	public function test_logout_routes_both_directions_on_the_http_rig(): void {
+		$original_server = $_SERVER;
+		$override        = static function ( $url, $key ) {
+			return 'http://' . ( 'link_pages' === $key ? 'extrachill.link' : 'extrachill.com' );
+		};
+		add_filter( 'ec_site_url_override', $override, 10, 2 );
+		try {
+			$_SERVER['HTTP_HOST']   = 'extrachill.link';
+			$_SERVER['REQUEST_URI'] = '/my-band/?custom_logout=1&logout_nonce=example';
+			$url                    = ec_network_link_logout_redirect( 'http://extrachill.link/', 42 );
+			$this->assertStringStartsWith( 'http://extrachill.com/wp-admin/admin-post.php?', $url );
+			parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $args );
+			$this->assertSame( 'ec_network_session_logout', $args['action'] );
+			$this->assertSame( 'http://extrachill.link/my-band/', ec_network_link_logout_redeem( 'network', $args['grant'], 42 ) );
+
+			$_SERVER['HTTP_HOST'] = 'artist.extrachill.com';
+			$url                  = ec_network_link_logout_redirect( 'http://artist.extrachill.com/', 42 );
+			$this->assertStringStartsWith( 'http://extrachill.link/wp-admin/admin-post.php?', $url );
+			parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $args );
+			$this->assertSame( 'ec_link_session_logout', $args['action'] );
+			$this->assertSame( 'http://artist.extrachill.com/', ec_network_link_logout_redeem( 'link', $args['grant'], 42 ) );
+		} finally {
+			$_SERVER = $original_server;
+			remove_filter( 'ec_site_url_override', $override, 10 );
+		}
+	}
+
+	public function test_link_logout_hop_destroys_only_the_receiving_browser_session(): void {
+		$original_server  = $_SERVER;
+		$original_get     = $_GET;
+		$original_cookies = $_COOKIE;
+		$user_id          = self::factory()->user->create();
+		$sessions         = WP_Session_Tokens::get_instance( $user_id );
+		$expires          = time() + HOUR_IN_SECONDS;
+		$token            = $sessions->create( $expires );
+		$other_token      = $sessions->create( $expires );
+		$return           = 'https://extrachill.com/';
+		$grant            = ec_network_link_logout_issue( 'link', $user_id, $return );
+		$redirect         = static function ( $location, $status ) {
+			throw new RuntimeException( $location, $status );
+		};
+		add_filter( 'wp_redirect', $redirect, 10, 2 );
+		add_filter( 'send_auth_cookies', '__return_false' );
+		try {
+			$_SERVER['HTTP_HOST']        = 'extrachill.link';
+			$_SERVER['HTTPS']            = 'on';
+			$_GET['grant']               = $grant;
+			$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( $user_id, $expires, 'logged_in', $token );
+			// admin-post may dispatch as nopriv when only the front-end cookie is present.
+			wp_set_current_user( 0 );
+			try {
+				do_action( 'admin_post_nopriv_ec_link_session_logout' );
+				$this->fail( 'The logout hop did not redirect.' );
+			} catch ( RuntimeException $exception ) {
+				$this->assertSame( $return, $exception->getMessage() );
+				$this->assertSame( 303, $exception->getCode() );
+			}
+			$this->assertFalse( $sessions->verify( $token ) );
+			$this->assertTrue( $sessions->verify( $other_token ) );
+			$this->assertSame( 0, get_current_user_id() );
+		} finally {
+			$_SERVER = $original_server;
+			$_GET    = $original_get;
+			$_COOKIE = $original_cookies;
+			wp_set_current_user( 0 );
+			remove_filter( 'wp_redirect', $redirect, 10 );
+			remove_filter( 'send_auth_cookies', '__return_false' );
+		}
+	}
+
+	public function test_destroying_all_network_sessions_invalidates_a_cookie_minted_on_another_site(): void {
+		$user_id = self::factory()->user->create();
+		$site_id = self::factory()->blog->create();
+		switch_to_blog( $site_id );
+		try {
+			$link_cookie = wp_generate_auth_cookie( $user_id, time() + HOUR_IN_SECONDS, 'logged_in' );
+		} finally {
+			restore_current_blog();
+		}
+
+		$this->assertSame( $user_id, wp_validate_auth_cookie( $link_cookie, 'logged_in' ) );
+		WP_Session_Tokens::get_instance( $user_id )->destroy_all();
+		switch_to_blog( $site_id );
+		try {
+			$this->assertFalse( wp_validate_auth_cookie( $link_cookie, 'logged_in' ) );
+		} finally {
+			restore_current_blog();
+		}
+	}
+
+	public function test_network_password_change_invalidates_a_link_site_cookie(): void {
+		$user_id = self::factory()->user->create();
+		$site_id = self::factory()->blog->create();
+		$cookie  = ec_with_blog( $site_id, static function () use ( $user_id ) {
+			return wp_generate_auth_cookie( $user_id, time() + HOUR_IN_SECONDS, 'logged_in' );
+		} );
+		$this->assertSame( $user_id, wp_validate_auth_cookie( $cookie, 'logged_in' ) );
+		wp_set_password( wp_generate_password(), $user_id );
+		ec_with_blog( $site_id, function () use ( $cookie ) {
+			$this->assertFalse( wp_validate_auth_cookie( $cookie, 'logged_in' ) );
+		} );
+	}
+
+	public function test_signed_out_marker_blocks_automatic_handoff_with_login_prompt(): void {
+		$original_server  = $_SERVER;
+		$original_get     = $_GET;
+		$original_cookies = $_COOKIE;
+		$return           = 'https://extrachill.link/edit?ec_link_sso=1';
+		$redirect         = static function ( $location ) {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'wp_redirect', $redirect );
+		try {
+			wp_set_current_user( 0 );
+			$_SERVER['HTTP_HOST']                        = 'extrachill.link';
+			$_SERVER['HTTPS']                            = 'on';
+			$_COOKIE[ ec_network_link_signed_out_cookie() ] = '1';
+			$_GET                                        = array( 'return' => $return, 'login' => '1', 'auto' => '1' );
+			$this->expectException( RuntimeException::class );
+			$this->expectExceptionMessage( $return );
+			ec_network_link_session_start();
+		} finally {
+			$_SERVER = $original_server;
+			$_GET    = $original_get;
+			$_COOKIE = $original_cookies;
+			remove_filter( 'wp_redirect', $redirect );
+		}
+	}
+
+	public function test_fresh_network_sign_in_priming_ends_an_earlier_link_sign_out(): void {
+		$original_server  = $_SERVER;
+		$original_get     = $_GET;
+		$original_cookies = $_COOKIE;
+		$return           = 'https://extrachill.com/some-page/';
+		$redirect         = static function ( $location ) {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'wp_redirect', $redirect );
+		try {
+			$_SERVER['HTTP_HOST']                           = 'extrachill.link';
+			$_SERVER['HTTPS']                               = 'on';
+			$_COOKIE[ ec_network_link_signed_out_cookie() ] = '1';
+			$_GET = array( 'action' => EC_LINK_EDITOR_HINT_ACTION, 'return' => $return );
+			$this->assertTrue( ec_network_link_is_signed_out() );
+			try {
+				ec_network_link_editor_hint_handle();
+				$this->fail( 'The hint hop must return to the network.' );
+			} catch ( RuntimeException $e ) {
+				$this->assertSame( $return, $e->getMessage() );
+			}
+		} finally {
+			$_SERVER = $original_server;
+			$_GET    = $original_get;
+			$_COOKIE = $original_cookies;
+			remove_filter( 'wp_redirect', $redirect );
+		}
+		$source = (string) file_get_contents( dirname( __DIR__ ) . '/inc/link-pages/editor-hint.php' );
+		$handle = substr( $source, (int) strpos( $source, 'function ec_network_link_editor_hint_handle' ) );
+		$this->assertStringContainsString( 'ec_network_link_clear_signed_out();', substr( $handle, 0, (int) strpos( $handle, 'nocache_headers' ) ) );
+	}
+
 	public function test_session_token_endpoint_is_same_origin_admin_ajax(): void {
 		$url = ec_network_link_session_token_url();
 		$this->assertStringStartsWith( admin_url( 'admin-ajax.php' ), $url );

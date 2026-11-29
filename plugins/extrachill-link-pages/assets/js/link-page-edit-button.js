@@ -23,41 +23,44 @@
 		}
 	}
 
+	function hasCookie( name ) {
+		return Boolean( name ) && document.cookie.split( ';' ).some( ( cookie ) => cookie.trim() === name + '=1' );
+	}
+
 	/**
 	 * Whether there is any signal this visitor may edit. Anonymous visitors
 	 * without one make no session request at all, so public page views stay
 	 * free of uncached PHP work.
 	 *
-	 * @param {string} networkUrl Network home URL.
+	 * @param {DOMStringMap} data Edit-button settings from the host.
 	 * @return {boolean} True when an editor signal is present.
 	 */
-	function likelyEditor( networkUrl ) {
+	function likelyEditor( data ) {
 		try {
 			if ( window.localStorage.getItem( KNOWN_EDITOR ) === '1' ) {
 				return true;
 			}
 		} catch {}
-		return (
-			/(?:^|;\s*)ec_link_editor=1(?:;|$)/.test( document.cookie ) ||
-			cameFromNetwork( networkUrl )
-		);
+		return hasCookie( data.extrchEditorCookie ) || cameFromNetwork( data.extrchNetworkUrl );
 	}
 
-	function maybeSignIn( handoffUrl, networkUrl ) {
-		if ( ! handoffUrl ) {
+	function maybeSignIn( data ) {
+		if ( ! data.extrchSessionHandoffUrl || hasCookie( data.extrchSignedOutCookie ) ) {
 			return;
 		}
 		try {
 			if ( window.sessionStorage.getItem( ATTEMPT ) ) {
 				window.localStorage.removeItem( KNOWN_EDITOR );
-				document.cookie = 'ec_link_editor=; Max-Age=0; Path=/; SameSite=Lax';
+				if ( data.extrchEditorCookie ) {
+					document.cookie = data.extrchEditorCookie + '=; Max-Age=0; Path=/; SameSite=Lax';
+				}
 				return;
 			}
-			if ( ! likelyEditor( networkUrl ) ) {
+			if ( ! likelyEditor( data ) ) {
 				return;
 			}
 			window.sessionStorage.setItem( ATTEMPT, '1' );
-			const url = new URL( handoffUrl );
+			const url = new URL( data.extrchSessionHandoffUrl );
 			url.searchParams.set( 'return', window.location.origin + window.location.pathname );
 			window.location.assign( url.href );
 		} catch {
@@ -70,7 +73,7 @@
 		if ( ! data.extrchSessionUrl || ! data.extrchPermissionsApiUrl ) {
 			return;
 		}
-		if ( ! likelyEditor( data.extrchNetworkUrl ) ) {
+		if ( hasCookie( data.extrchSignedOutCookie ) || ! likelyEditor( data ) ) {
 			return;
 		}
 		try {
@@ -84,7 +87,7 @@
 				headers: { 'X-EC-Link-Session': '1' },
 			} );
 			if ( session.status === 401 ) {
-				maybeSignIn( data.extrchSessionHandoffUrl, data.extrchNetworkUrl );
+				maybeSignIn( data );
 				return;
 			}
 			if ( ! session.ok ) {

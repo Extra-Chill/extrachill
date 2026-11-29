@@ -95,16 +95,19 @@ function ec_network_link_session_mint_url( string $return_url, string $challenge
 /** Send the browser to the network with state bound to a host-only cookie. */
 function ec_network_link_session_start() {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- State and authentication are checked on redemption.
-	$return = ec_network_link_session_requested_return();
-	$prompt = isset( $_GET['login'] );
+	$return   = ec_network_link_session_requested_return();
+	$prompt   = '1' === ( $_GET['login'] ?? '' );
+	$explicit = $prompt && ! isset( $_GET['auto'] );
 	// phpcs:enable WordPress.Security.NonceVerification.Recommended
 	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! ec_network_link_session_transport_ok() || ! $return ) {
 		wp_die( 'Invalid Link Page sign-in request.', '', array( 'response' => 400 ) );
 	}
 
 	nocache_headers();
-	header( 'Referrer-Policy: no-referrer' );
-	if ( is_user_logged_in() ) {
+	if ( ! headers_sent() ) {
+		header( 'Referrer-Policy: no-referrer' );
+	}
+	if ( is_user_logged_in() || ( ! $explicit && ec_network_link_is_signed_out() ) ) {
 		wp_safe_redirect( $return );
 		exit;
 	}
@@ -196,6 +199,7 @@ function ec_network_link_session_finish() {
 	}
 	// A signed-in Link Pages session is an editor signal for the public pencil.
 	if ( function_exists( 'ec_network_link_editor_hint_set_cookie' ) && defined( 'EC_LINK_EDITOR_HINT_COOKIE' ) ) {
+		ec_network_link_editor_hint_set_cookie( ec_network_link_signed_out_cookie(), '', 1, '', false );
 		ec_network_link_editor_hint_set_cookie( EC_LINK_EDITOR_HINT_COOKIE, '1', time() + YEAR_IN_SECONDS, '', false );
 	}
 	wp_safe_redirect( $payload['redirect_url'], 303 );
