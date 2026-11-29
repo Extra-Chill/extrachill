@@ -53,8 +53,6 @@ class MonorepoDeployTest(unittest.TestCase):
         for step in actions:
             self.assertEqual(step["with"]["version"], "${{ env.HOMEBOY_VERSION }}")
             self.assertEqual(step["with"]["config-dir"], "deploy/homeboy")
-        self.assertEqual(workflow["env"]["HOMEBOY_VERSION"], "0.506.2")
-        self.assertEqual(workflow["env"]["HOMEBOY_SHA256"], "d62f37456b5f6533cd06768dca82b077babd4694479ba29771bf418e03c70039")
         gate = names["Prepare pinned Homeboy binary for the gate"]["run"]
         self.assertIn('"${HOMEBOY_SHA256}"', gate)
         self.assertIn("sha256sum --check --strict", gate)

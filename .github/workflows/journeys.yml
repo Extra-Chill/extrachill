@@ -162,8 +162,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/homeboy-build-cache
-          key: journey-packages-0.506.2-${{ matrix.journey }}-${{ github.sha }}
-          restore-keys: journey-packages-0.506.2-
+          key: journey-packages-0.508.0-${{ matrix.journey }}-${{ github.sha }}
+          restore-keys: journey-packages-0.508.0-
 
       - name: Prepare local package preview
         id: package-preview
@@ -177,15 +177,12 @@ jobs:
         uses: Extra-Chill/homeboy-action@v2
         env:
           HOMEBOY_BUILD_CACHE_DIR: ${{ runner.temp }}/homeboy-build-cache
-          # v0.506.2 scopes workspace locks to each build's private TMPDIR.
-          # Serialize packaging so consumers cannot reinstall shared dependencies concurrently.
-          HOMEBOY_BUILD_CONCURRENCY: '1'
           HOMEBOY_OUTPUT_DIR: ${{ runner.temp }}/network-preview/output
         with:
           component: plugins/extrachill-network
           config-dir: ${{ runner.temp }}/network-preview/config
-          version: '0.506.2'
-          extension-ref: v0.506.2
+          version: '0.508.0'
+          extension-ref: v0.508.0
           php-version: '8.4'
           commands: deploy extrachill-monorepo --ref ${{ steps.package-preview.outputs.sha }} --outdated --dry-run
           auto-setup: 'false'
@@ -223,7 +220,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/homeboy-build-cache
-          key: journey-packages-0.506.2-${{ matrix.journey }}-${{ github.sha }}
+          key: journey-packages-0.508.0-${{ matrix.journey }}-${{ github.sha }}
 
       - name: Summarize journey results
         if: always()

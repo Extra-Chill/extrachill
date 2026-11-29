@@ -148,11 +148,8 @@ Both workflows hold `deploy-main` for the whole job, gate included, with
 `cancel-in-progress: false`. The release poller and journeys have no Select
 result with monorepo packages, so they use a separate Homeboy dry-run against
 an empty localhost target. The release poller combines those packages with
-its existing external release pins. These workflows use one Homeboy build
-lane on v0.506.2: per-invocation temp directories prevent its workspace locks
-from coordinating concurrent consumers of the same package
-([Homeboy #19528](https://github.com/Extra-Chill/homeboy/issues/19528)). The
-Homeboy package cache is still used; the rig never builds from the checkout.
+its existing external release pins. The Homeboy package cache is still used;
+the rig never builds from the checkout.
 
 Targeted local checks:
 

@@ -384,23 +384,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "${RUNNER_TEMP}/homeboy-0.506.2"
+          mkdir -p "${RUNNER_TEMP}/homeboy-0.508.0"
           curl --fail --silent --show-error --location \
-            'https://github.com/Extra-Chill/homeboy/releases/download/v0.506.2/homeboy-x86_64-unknown-linux-gnu.tar.xz' \
-            --output "${RUNNER_TEMP}/homeboy-0.506.2.tar.xz"
+            'https://github.com/Extra-Chill/homeboy/releases/download/v0.508.0/homeboy-x86_64-unknown-linux-gnu.tar.xz' \
+            --output "${RUNNER_TEMP}/homeboy-0.508.0.tar.xz"
           printf '%s  %s\n' \
-            'd62f37456b5f6533cd06768dca82b077babd4694479ba29771bf418e03c70039' \
-            "${RUNNER_TEMP}/homeboy-0.506.2.tar.xz" | sha256sum --check --strict
-          tar --extract --xz --file "${RUNNER_TEMP}/homeboy-0.506.2.tar.xz" \
-            --directory "${RUNNER_TEMP}/homeboy-0.506.2" --strip-components=1
-          chmod +x "${RUNNER_TEMP}/homeboy-0.506.2/homeboy"
+            '55010eb2f40e3e075982bf4c9574c350f08d8e6ebfcf8146dedb424fcdafca6d' \
+            "${RUNNER_TEMP}/homeboy-0.508.0.tar.xz" | sha256sum --check --strict
+          tar --extract --xz --file "${RUNNER_TEMP}/homeboy-0.508.0.tar.xz" \
+            --directory "${RUNNER_TEMP}/homeboy-0.508.0" --strip-components=1
+          chmod +x "${RUNNER_TEMP}/homeboy-0.508.0/homeboy"
           # Scope the pinned gate binary to the gate steps. Appending it to
           # GITHUB_PATH leaked it into every later step: the Deploy and Verify
           # homeboy-action steps then ran 0.383.15 instead of their own
           # resolved release. 0.383.15 predates `post:deploy:project`
           # (homeboy v0.385.0), so the page-cache purge hook from #319 was
           # silently skipped on every gated deploy (#369).
-          echo "HOMEBOY_GATE_BIN_DIR=${RUNNER_TEMP}/homeboy-0.506.2" >> "${GITHUB_ENV}"
+          echo "HOMEBOY_GATE_BIN_DIR=${RUNNER_TEMP}/homeboy-0.508.0" >> "${GITHUB_ENV}"
 
       - name: Set up Node.js for the network rig gate
         if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
@@ -475,9 +475,7 @@ jobs:
           bash tools/prepare-local-network-preview.sh "${root}"
           # Exact-ref deploy installs its pinned extensions into this isolated
           # config; don't share the release poller's extension installation.
-          # v0.506.2 workspace locks are scoped to per-invocation TMPDIRs.
-          HOMEBOY_BUILD_CONCURRENCY=1 \
-            HOMEBOY_CONFIG_ROOT="${root}/config" HOMEBOY_WP_CODEBOX_INSTALL_DIR="${root}/wp-codebox" \
+          HOMEBOY_CONFIG_ROOT="${root}/config" HOMEBOY_WP_CODEBOX_INSTALL_DIR="${root}/wp-codebox" \
             HOMEBOY_WP_CODEBOX_BIN='' HOMEBOY_WP_CODEBOX_CORE_MODULE='' WP_CODEBOX_SOURCE_SHA='' \
             GITHUB_ENV=/dev/null "${HOMEBOY_GATE_BIN_DIR}/homeboy" \
             deploy extrachill-monorepo --ref "$(git rev-parse HEAD)" --outdated --dry-run \

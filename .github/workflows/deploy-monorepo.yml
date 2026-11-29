@@ -33,10 +33,8 @@ concurrency:
 
 # Keep the gate CLI and all action installs on the same release.
 env:
-  HOMEBOY_VERSION: '0.506.2'
-  HOMEBOY_SHA256: 'd62f37456b5f6533cd06768dca82b077babd4694479ba29771bf418e03c70039'
-  # v0.506.2 uses per-invocation TMPDIRs, so shared workspace build locks do not meet.
-  HOMEBOY_BUILD_CONCURRENCY: '1'
+  HOMEBOY_VERSION: '0.508.0'
+  HOMEBOY_SHA256: '55010eb2f40e3e075982bf4c9574c350f08d8e6ebfcf8146dedb424fcdafca6d'
 
 jobs:
   deploy:
