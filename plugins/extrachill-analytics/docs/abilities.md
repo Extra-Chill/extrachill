@@ -121,6 +121,14 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Exposure:** `show_in_rest`: false. API: `/analytics/conversion-map`. CLI: `wp extrachill analytics conversion`.
 - **Side effects:** May populate the shared report cache; does not mutate source analytics.
 
+### `extrachill/get-conversion-sources`
+
+- **Purpose:** Rank acquisition sources by distinct converting visitors. First touch is the earliest non-bot pageview in available network history at or before the visitor's first matching conversion, including pageviews before the conversion window. Source precedence is `utm_source`, then normalized `referrer_host`, then `direct`.
+- **Input:** `conversion` (required): `form_submit`, `user_registration`, `newsletter_signup`, `artist_signup_started`, `artist_profile_created`, or `artist_profile_first_publish`. `form` optionally matches an exact form identifier for `form_submit`. `days` is a rolling UTC lookback (1–364, default 28); paired inclusive UTC `start_date` and `end_date` (`Y-m-d`) override it. `blog_id` limits conversions only (zero for the network). `top_paths` limits ranked landing paths per source (1–100, default 10).
+- **Output:** Ranked `sources` with distinct visitor counts and query-free `landing_paths`, `totals`, and the UTC `window`. `attempts` counts raw matching non-bot rows, not unique physical submissions or successful outcomes. Rows without a visitor ID count toward attempts only. Identified visitors with no eligible pageview are counted as `direct` with no path and tallied in `visitors_without_first_touch` to distinguish missing history from an observed direct landing. Legacy rows without an `is_bot` stamp are kept. No individual visitor IDs are returned.
+- **Permission:** `extrachill_analytics_can_read_reports`: `manage_options` or `access_studio` capability, or an active `WP_CLI` context.
+- **Exposure:** `show_in_rest`: false. CLI: `wp extrachill analytics conversion-sources form_submit --form=events_submission_form --days=90` (add `--format=json` for the full report).
+
 ### `extrachill/get-surface-growth`
 
 - **Purpose:** Compare inventory growth and GA4 organic-session demand slopes across live surfaces, keeping supply and demand separate. Missing instruments are not_instrumented, not zero. See [API reports](../../extrachill-api/docs/routes/analytics/reports.md).

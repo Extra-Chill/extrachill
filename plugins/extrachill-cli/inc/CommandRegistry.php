@@ -48,6 +48,7 @@ class CommandRegistry {
 			'extrachill analytics growth'                 => Commands\Analytics\GrowthCommand::class,
 			'extrachill analytics demand-drill'           => Commands\Analytics\DemandDrillCommand::class,
 			'extrachill analytics conversion'             => Commands\Analytics\ConversionCommand::class,
+			'extrachill analytics conversion-sources'     => Commands\Analytics\ConversionSourcesCommand::class,
 			'extrachill analytics route-transitions'      => Commands\Analytics\RouteTransitionsCommand::class,
 			'extrachill analytics crosslink-targets'      => Commands\Analytics\CrosslinkTargetsCommand::class,
 			'extrachill analytics crosslink-clicks'       => Commands\Analytics\CrosslinkClicksCommand::class,
