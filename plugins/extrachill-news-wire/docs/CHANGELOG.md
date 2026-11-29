@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.7.3] - 2026-11-29
+
+### Fixed
+- align phase 2 plugin media queries with breakpoint tokens
+
 ## [0.7.2] - 2026-11-29
 
 ### Fixed
