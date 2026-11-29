@@ -653,6 +653,7 @@ require_once __DIR__ . '/../inc/core/canonical.php';
 require_once __DIR__ . '/../inc/core/app-banner.php';
 require_once __DIR__ . '/../inc/core/sparse-terms.php';
 require_once __DIR__ . '/../inc/core/recurring-events.php';
+require_once __DIR__ . '/../inc/core/robots-txt.php';
 require_once __DIR__ . '/../inc/core/open-graph.php';
 require_once __DIR__ . '/../inc/schema/schema-output.php';
 require_once __DIR__ . '/../inc/schema/schema-webpage.php';

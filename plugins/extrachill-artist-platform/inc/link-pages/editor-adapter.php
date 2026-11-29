@@ -63,15 +63,9 @@ function extrachill_artist_link_page_editor_configuration( $configuration, $attr
 		$asset['version'],
 		true
 	);
-	$initial         = $identities[0]['id'];
-	$fonts           = class_exists( 'ExtraChillArtistPlatform_Fonts' ) ? ExtraChillArtistPlatform_Fonts::instance()->get_supported_fonts() : array();
-	$local_fonts_css = class_exists( 'ExtraChillArtistPlatform_Fonts' ) ? ExtraChillArtistPlatform_Fonts::instance()->get_local_fonts_css(
-		array(
-			ExtraChillArtistPlatform_Fonts::DEFAULT_TITLE_FONT,
-			ExtraChillArtistPlatform_Fonts::DEFAULT_BODY_FONT,
-		)
-	) : '';
-	$social_types    = array();
+	$initial      = $identities[0]['id'];
+	$fonts        = class_exists( 'ExtraChillArtistPlatform_Fonts' ) ? ExtraChillArtistPlatform_Fonts::instance()->get_supported_fonts() : array();
+	$social_types = array();
 	if ( function_exists( 'extrachill_artist_platform_social_links' ) ) {
 		foreach ( extrachill_artist_platform_social_links()->get_supported_types() as $type => $details ) {
 			$social_types[] = array(
@@ -119,7 +113,6 @@ function extrachill_artist_link_page_editor_configuration( $configuration, $attr
 			),
 		),
 		'fonts'           => $fonts,
-		'localFontsCss'   => $local_fonts_css,
 		'socialTypes'     => $social_types,
 		'limits'          => array(
 			'sections'           => 10,
