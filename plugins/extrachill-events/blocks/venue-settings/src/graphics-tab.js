@@ -178,8 +178,8 @@ export function GraphicsTab( { venue } ) {
 						aria-pressed={ range === option.id }
 						className={
 							range === option.id
-								? 'button-1 button-small is-active'
-								: 'button-3 button-small'
+								? 'button-primary button-small is-active'
+								: 'button-tertiary button-small'
 						}
 						onClick={ () => setRange( option.id ) }
 					>
@@ -237,8 +237,8 @@ export function GraphicsTab( { venue } ) {
 						aria-pressed={ layoutChoice === option.id }
 						className={
 							layoutChoice === option.id
-								? 'button-1 button-small is-active'
-								: 'button-3 button-small'
+								? 'button-primary button-small is-active'
+								: 'button-tertiary button-small'
 						}
 						onClick={ () => setLayout( option.id ) }
 					>
@@ -265,7 +265,7 @@ export function GraphicsTab( { venue } ) {
 			<ActionRow>
 				<button
 					type="button"
-					className="button-1"
+					className="button-primary"
 					disabled={ ! ready }
 					onClick={ generate }
 				>
@@ -274,7 +274,7 @@ export function GraphicsTab( { venue } ) {
 				{ result && result.slides.length > 1 && (
 					<button
 						type="button"
-						className="button-2"
+						className="button-secondary"
 						disabled={ busy }
 						onClick={ downloadAll }
 					>
@@ -297,7 +297,7 @@ export function GraphicsTab( { venue } ) {
 								}` }
 							/>
 							<a
-								className="button-2 button-small"
+								className="button-secondary button-small"
 								href={ slide.data_uri }
 								download={ slide.filename }
 							>

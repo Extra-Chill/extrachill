@@ -45,7 +45,7 @@ function VenueIdentityCard( { venue, onOpen } ) {
 					{ onOpen && (
 						<button
 							type="button"
-							className="button-2"
+							className="button-secondary"
 							onClick={ onOpen }
 						>
 							Open { venue.name }
@@ -78,13 +78,13 @@ export function VenueWorkspaceHeader( {
 					selected ? (
 						<ActionRow>
 							{ shopManagerUrl && (
-								<a className="button-2" href={ shopManagerUrl }>
+								<a className="button-secondary" href={ shopManagerUrl }>
 									Manage shop
 								</a>
 							) }
 							<button
 								type="button"
-								className="button-2"
+								className="button-secondary"
 								onClick={ () => onSwitchVenue( 0 ) }
 							>
 								Back to My Venues

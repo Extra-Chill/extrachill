@@ -44,7 +44,7 @@ function extrachill_events_render_seller_shop_link( $term ): void {
 		return;
 	}
 	?>
-	<p class="seller-shop-link"><a class="button-2 button-medium" href="<?php echo esc_url( $url ); ?>"><?php esc_html_e( 'Shop Merch', 'extrachill-events' ); ?></a></p>
+	<p class="seller-shop-link"><a class="button-secondary button-medium" href="<?php echo esc_url( $url ); ?>"><?php esc_html_e( 'Shop Merch', 'extrachill-events' ); ?></a></p>
 	<?php
 }
 add_action( 'extrachill_events_venue_archive_actions', 'extrachill_events_render_seller_shop_link' );

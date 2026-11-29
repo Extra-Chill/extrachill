@@ -119,7 +119,7 @@ const ImportSourceCard = ( { source, runs, onPreview, onStart } ) => {
 					<ActionRow align="end">
 						<button
 							type="submit"
-							className="button-1 button-medium"
+							className="button-primary button-medium"
 							disabled={ previewing || ! username.trim() }
 						>
 							{ previewing ? 'Checking…' : 'Connect' }
@@ -146,7 +146,7 @@ const ImportSourceCard = ( { source, runs, onPreview, onStart } ) => {
 					<ActionRow align="end">
 						<button
 							type="button"
-							className="button-1 button-medium"
+							className="button-primary button-medium"
 							onClick={ handleStart }
 							disabled={ starting }
 						>
@@ -154,7 +154,7 @@ const ImportSourceCard = ( { source, runs, onPreview, onStart } ) => {
 						</button>
 						<button
 							type="button"
-							className="button-2 button-medium"
+							className="button-secondary button-medium"
 							onClick={ handleCancelPreview }
 							disabled={ starting }
 						>

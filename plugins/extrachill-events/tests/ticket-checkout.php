@@ -56,22 +56,37 @@ function check( $condition, $message ) {
 		throw new RuntimeException( $message );
 	}
 }
-function render_checkout() {
+function ec_events_is_partner_rsvp( $event_id, $timing ) {
+	return 42 === $event_id && 'upcoming' === $timing && ! empty( $GLOBALS['partner_rsvp'] );
+}
+function render_checkout( $timing = 'upcoming' ) {
 	ob_start();
-	extrachill_events_render_ticket_checkout( 42, 'https://external.example/tickets', 'upcoming' );
+	extrachill_events_render_ticket_checkout( 42, 'https://external.example/tickets', $timing );
 	return ob_get_clean();
 }
 require EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/ticket-checkout.php';
 require EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/ad-free-pages.php';
+require EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/data-machine-events/button-styling.php';
 $GLOBALS['singular'] = true;
 $_GET = array();
 $GLOBALS['offer'] = array( 'enabled' => true, 'sale_open' => true, 'price_minor' => 2500, 'currency' => 'usd', 'remaining' => 3 );
 $html = render_checkout();
-foreach ( array( 'Buy tickets', 'USD 25.00', '3 remaining', 'max="3"', 'name="quantity"', 'name="name"', 'name="email"', 'cf-turnstile', 'class="button-1"', 'class="ec-checkbox-row"', 'name="terms_accepted" type="checkbox" value="1" required', 'I agree to the <a href="https://extrachill.com/terms-of-service/"', 'Terms of Service</a>' ) as $expected ) {
+foreach ( array( 'Buy tickets', 'USD 25.00', '3 remaining', 'max="3"', 'name="quantity"', 'name="name"', 'name="email"', 'cf-turnstile', 'class="button-primary"', 'class="ec-checkbox-row"', 'name="terms_accepted" type="checkbox" value="1" required', 'I agree to the <a href="https://extrachill.com/terms-of-service/"', 'Terms of Service</a>' ) as $expected ) {
 	check( str_contains( $html, $expected ), 'Open offer: ' . $expected );
 }
 check( array( array( 'shop', 'GET', '/wp-abilities/v1/abilities/extrachill/get-event-ticket-holds/run', array( 'user_id' => 0, 'query' => array( 'input' => array( 'event' => 42 ) ) ) ) ) === $GLOBALS['owner_calls'], 'Holds read from Shop owner runtime' );
-render_checkout();
+check( 1 === substr_count( $html, 'class="button-primary"' ), 'Checkout exposes only one primary action' );
+check( str_contains( $html, '<summary class="button-secondary">' ), 'Disclosure does not compete with purchase' );
+check( str_contains( $html, '<button class="button-primary" type="submit">Buy tickets' ), 'Purchase is primary' );
+check( in_array( 'button-primary', extrachill_events_add_ticket_button_classes( array(), 42, 'upcoming' ), true ), 'External ticket link is primary when shown' );
+check( in_array( 'button-tertiary', extrachill_events_add_calendar_toggle_button_classes( array() ), true ), 'Calendar is tertiary' );
+check( in_array( 'button-tertiary', extrachill_events_add_more_info_button_classes( array() ), true ), 'More Info is tertiary' );
+check( ! str_contains( render_checkout( 'past' ), 'class="button-primary"' ), 'Past attendance takes precedence over checkout' );
+check( ! in_array( 'button-primary', extrachill_events_add_ticket_button_classes( array(), 42, 'past' ), true ), 'Past attendance takes precedence over external tickets' );
+$GLOBALS['partner_rsvp'] = true;
+check( ! str_contains( render_checkout(), 'class="button-primary"' ), 'Partner RSVP takes precedence over checkout' );
+check( ! in_array( 'button-primary', extrachill_events_add_ticket_button_classes( array(), 42, 'upcoming' ), true ), 'Partner RSVP takes precedence over external tickets' );
+$GLOBALS['partner_rsvp'] = false;
 check( 1 === count( $GLOBALS['owner_calls'] ), 'Zero holds cached too' );
 $GLOBALS['transients'] = array();
 $GLOBALS['holds_result'] = array( 'held' => 2 );

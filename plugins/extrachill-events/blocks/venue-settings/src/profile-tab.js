@@ -106,7 +106,7 @@ export function ProfileTab( {
 			<ActionRow>
 				<button
 					type="button"
-					className="button-1"
+					className="button-primary"
 					disabled={ ! dirty || saving || ! profile.name.trim() }
 					onClick={ onSave }
 				>

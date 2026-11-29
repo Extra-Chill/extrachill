@@ -28,6 +28,9 @@ const tokens = require(
 	path.join( __dirname, '..', 'node_modules', '@extrachill', 'tokens', 'tokens.json' )
 );
 
+const themeStyle = fs.readFileSync( path.join( __dirname, '..', 'style.css' ), 'utf8' );
+const buttonStyles = themeStyle.split( '/* Button Styles */' )[ 1 ].split( '/* SVG Icon System */' )[ 0 ];
+
 const esc = ( s ) =>
 	String( s ).replace( /&/g, '&amp;' ).replace( /</g, '&lt;' ).replace( />/g, '&gt;' );
 
@@ -344,17 +347,7 @@ const html = `<!DOCTYPE html>
   .example__inline { color: var(--link-color); }
   .example__row { display: flex; flex-wrap: wrap; gap: var(--spacing-sm); }
 
-  .btn {
-    display: inline-block;
-    padding: var(--spacing-xs) var(--spacing-md);
-    border-radius: var(--border-radius-sm);
-    color: var(--button-text-color);
-    font-size: var(--font-size-sm);
-  }
-  .btn--primary { background: var(--accent); color: var(--button-on-bright-text-color); }
-  .btn--accent2 { background: var(--accent-2); }
-  .btn--accent3 { background: var(--accent-3); color: var(--button-primary-text-color); }
-  .btn--danger { background: var(--error-color); color: var(--button-danger-text-color); }
+  ${ buttonStyles.trim() }
 
   .notice {
     border-left: 4px solid var(--border-color);
@@ -445,11 +438,13 @@ ${ badgeColorTokens.map( colorSwatch ).join( '\n' ) }
     <div class="example">
       <h3 class="example__title">Buttons</h3>
       <p class="example__row">
-        <span class="btn btn--primary">Primary</span>
-        <span class="btn btn--accent2">Secondary</span>
-        <span class="btn btn--accent3">Tertiary</span>
-        <span class="btn btn--danger">Delete</span>
+        <button type="button" class="button-primary button-medium">Primary</button>
+        <button type="button" class="button-secondary button-medium">Secondary</button>
+        <button type="button" class="button-tertiary button-medium">Tertiary</button>
+        <button type="button" class="button-danger button-medium">Delete</button>
       </p>
+      <p>Use <code>.button-primary</code> for the single main action (for example, Buy tickets), <code>.button-secondary</code> for supporting actions, and <code>.button-tertiary</code> for low-emphasis actions. Pair with <code>.button-small</code>, <code>.button-medium</code>, or <code>.button-large</code>.</p>
+      <p><code>.button-1</code>, <code>.button-2</code>, and <code>.button-3</code> are deprecated aliases, in the same order. Use the semantic names in new markup.</p>
     </div>
 
     <div class="example">
@@ -466,7 +461,7 @@ ${ badgeColorTokens.map( colorSwatch ).join( '\n' ) }
         <strong>A card / panel</strong>
         <p class="muted">Sits on the card background with a border and the
           card shadow. This is how raised surfaces look.</p>
-        <span class="btn btn--primary">Action</span>
+        <button type="button" class="button-primary button-medium">Action</button>
       </div>
     </div>
   </div>

@@ -141,17 +141,156 @@
   .example__inline { color: var(--link-color); }
   .example__row { display: flex; flex-wrap: wrap; gap: var(--spacing-sm); }
 
-  .btn {
-    display: inline-block;
-    padding: var(--spacing-xs) var(--spacing-md);
-    border-radius: var(--border-radius-sm);
-    color: var(--button-text-color);
-    font-size: var(--font-size-sm);
-  }
-  .btn--primary { background: var(--accent); color: var(--button-on-bright-text-color); }
-  .btn--accent2 { background: var(--accent-2); }
-  .btn--accent3 { background: var(--accent-3); color: var(--button-primary-text-color); }
-  .btn--danger { background: var(--error-color); color: var(--button-danger-text-color); }
+  /* Deprecated numbered aliases: use the semantic button classes in new markup. */
+a.button-primary, a.button-1, a.button-secondary, a.button-2, a.button-tertiary, a.button-3, a.button-danger, a.button-success,
+input.button-primary, input.button-1, input.button-secondary, input.button-2, input.button-tertiary, input.button-3, input.button-danger, input.button-success,
+button.button-primary, button.button-1, button.button-secondary, button.button-2, button.button-tertiary, button.button-3, button.button-danger, button.button-success {
+  border: none;
+  border-radius: var(--border-radius-sm);
+  cursor: pointer;
+  display: inline-block;
+  text-decoration: none;
+  transition: background-color 0.3s ease;
+  line-height: 1.4;
+}
+
+.button-primary, .button-1,
+a.button-primary, a.button-1,
+input.button-primary, input.button-1,
+button.button-primary, button.button-1 {
+  background-color: var(--accent-3);
+  color: var(--button-primary-text-color);
+}
+
+.button-primary:hover, .button-1:hover,
+a.button-primary:hover, a.button-1:hover,
+input.button-primary:hover, input.button-1:hover,
+button.button-primary:hover, button.button-1:hover {
+  background-color: var(--button-primary-hover-bg);
+  color: var(--button-primary-text-color);
+  text-decoration: none;
+}
+
+.button-secondary, .button-2,
+a.button-secondary, a.button-2,
+input.button-secondary, input.button-2,
+button.button-secondary, button.button-2 {
+  background-color: var(--accent);
+  color: var(--button-on-bright-text-color);
+}
+
+.button-secondary:hover, .button-2:hover,
+a.button-secondary:hover, a.button-2:hover,
+input.button-secondary:hover, input.button-2:hover,
+button.button-secondary:hover, button.button-2:hover {
+  background-color: var(--button-secondary-hover-bg);
+  color: var(--button-on-bright-text-color);
+}
+
+.button-tertiary, .button-3,
+a.button-tertiary, a.button-3,
+input.button-tertiary, input.button-3,
+button.button-tertiary, button.button-3 {
+  background-color: var(--card-background);
+  border: 1px solid var(--border-color);
+  color: var(--text-color);
+}
+
+.button-tertiary:hover, .button-3:hover,
+a.button-tertiary:hover, a.button-3:hover,
+input.button-tertiary:hover, input.button-3:hover,
+button.button-tertiary:hover, button.button-3:hover {
+  background-color: var(--border-color);
+  color: var(--text-color);
+}
+
+.button-danger,
+a.button-danger,
+input.button-danger,
+button.button-danger {
+  background-color: var(--error-color);
+  color: var(--button-danger-text-color);
+}
+
+.button-danger:hover,
+a.button-danger:hover,
+input.button-danger:hover,
+button.button-danger:hover {
+  background-color: var(--button-danger-hover-bg);
+  color: var(--button-danger-text-color);
+}
+
+/* Positive confirmations, e.g. door Check in and Checked in (extrachill#1246). */
+.button-success,
+a.button-success,
+input.button-success,
+button.button-success {
+  background-color: var(--success-color);
+  color: var(--button-on-bright-text-color);
+}
+
+.button-success:not(:disabled):hover,
+a.button-success:not(:disabled):hover,
+input.button-success:not(:disabled):hover,
+button.button-success:not(:disabled):hover {
+  background-color: var(--button-success-hover-bg);
+  color: var(--button-on-bright-text-color);
+}
+
+.button-success:disabled,
+button.button-success:disabled {
+  background-color: var(--success-color);
+  cursor: default;
+  opacity: 1;
+}
+
+.button-small,
+a.button-small,
+input.button-small,
+button.button-small {
+  padding: var(--spacing-sm) var(--spacing-md);
+  font-size: var(--font-size-sm);
+}
+
+.button-medium,
+a.button-medium,
+input.button-medium,
+button.button-medium {
+  padding: var(--spacing-sm) var(--spacing-md);
+  font-size: var(--font-size-base);
+}
+
+.button-large,
+a.button-large,
+input.button-large,
+button.button-large {
+  padding: var(--spacing-md) var(--spacing-lg);
+  font-size: var(--font-size-body);
+}
+
+/*
+ * Full-width / block modifier.
+ *
+ * Composable SIZE modifier — pair it with any color variant
+ * (.button-primary / .button-secondary / .button-tertiary / .button-danger) and any size
+ * variant (.button-small / .button-medium / .button-large). It only
+ * controls width, so it stacks cleanly with the existing axes, e.g.:
+ *   <a class="button-primary button-medium button-block">Save to Calendar</a>
+ *
+ * Always-on opt-in block: consumers apply it where edge-to-edge buttons
+ * are wanted (e.g. mobile action rows). Using text-align:center keeps the
+ * label centered even though display:block stretches the box. box-sizing
+ * ensures padding doesn't overflow the container.
+ */
+.button-block,
+a.button-block,
+input.button-block,
+button.button-block {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  text-align: center;
+}
 
   .notice {
     border-left: 4px solid var(--border-color);
@@ -440,11 +579,13 @@
     <div class="example">
       <h3 class="example__title">Buttons</h3>
       <p class="example__row">
-        <span class="btn btn--primary">Primary</span>
-        <span class="btn btn--accent2">Secondary</span>
-        <span class="btn btn--accent3">Tertiary</span>
-        <span class="btn btn--danger">Delete</span>
+        <button type="button" class="button-primary button-medium">Primary</button>
+        <button type="button" class="button-secondary button-medium">Secondary</button>
+        <button type="button" class="button-tertiary button-medium">Tertiary</button>
+        <button type="button" class="button-danger button-medium">Delete</button>
       </p>
+      <p>Use <code>.button-primary</code> for the single main action (for example, Buy tickets), <code>.button-secondary</code> for supporting actions, and <code>.button-tertiary</code> for low-emphasis actions. Pair with <code>.button-small</code>, <code>.button-medium</code>, or <code>.button-large</code>.</p>
+      <p><code>.button-1</code>, <code>.button-2</code>, and <code>.button-3</code> are deprecated aliases, in the same order. Use the semantic names in new markup.</p>
     </div>
 
     <div class="example">
@@ -461,7 +602,7 @@
         <strong>A card / panel</strong>
         <p class="muted">Sits on the card background with a border and the
           card shadow. This is how raised surfaces look.</p>
-        <span class="btn btn--primary">Action</span>
+        <button type="button" class="button-primary button-medium">Action</button>
       </div>
     </div>
   </div>

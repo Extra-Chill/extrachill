@@ -102,7 +102,7 @@ export function TeamTab( {
 						Venue owner (can manage team)
 					</label>
 					<ActionRow>
-						<button className="button-1" type="submit">
+						<button className="button-primary" type="submit">
 							Send invitation
 						</button>
 					</ActionRow>
@@ -136,7 +136,7 @@ export function TeamTab( {
 									<ActionRow>
 										<button
 											type="button"
-											className="button-2 button-small"
+											className="button-secondary button-small"
 											onClick={ () =>
 												mutate(
 													'extrachill/update-venue-membership',
@@ -221,7 +221,7 @@ export function TeamTab( {
 									<ActionRow>
 										<button
 											type="button"
-											className="button-2 button-small"
+											className="button-secondary button-small"
 											onClick={ () =>
 												mutate(
 													'extrachill/resend-venue-invitation',

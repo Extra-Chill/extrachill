@@ -40,7 +40,7 @@ function ec_events_recurring_hub_link( $post_id, $ticket_url = '', $timing = '' 
 	}
 	?>
 	<div class="event-recurring-hub-link">
-		<a href="<?php echo esc_url( $url ); ?>" class="button-3 button-small">
+		<a href="<?php echo esc_url( $url ); ?>" class="button-tertiary button-small">
 			<?php
 			echo esc_html(
 				sprintf(

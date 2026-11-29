@@ -784,7 +784,7 @@
 						return;
 					}
 					const field = target.querySelector(
-						'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), a.button-1'
+						'input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled]), a.button-primary'
 					);
 					if ( field ) {
 						field.focus( { preventScroll: true } );

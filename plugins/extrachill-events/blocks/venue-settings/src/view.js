@@ -363,7 +363,7 @@ export function VenueSettingsApp( { context } ) {
 						</InlineStatus>
 						<button
 							type="button"
-							className="button-2"
+							className="button-secondary"
 							onClick={ () => loadProfile( venue ) }
 						>
 							Retry profile

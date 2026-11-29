@@ -151,7 +151,7 @@ get_header();
 						?>
 					</p>
 				<?php else : ?>
-					<button type="button" class="button-2 button-large ec-rsvp-verify__redeem">
+					<button type="button" class="button-secondary button-large ec-rsvp-verify__redeem">
 						<?php echo esc_html( $is_guest_pass ? __( 'Check in', 'extrachill-events' ) : __( 'Redeem', 'extrachill-events' ) ); ?>
 					</button>
 					<p class="ec-rsvp-verify__status" hidden></p>
@@ -181,7 +181,7 @@ get_header();
 								?>
 							</p>
 						<?php else : ?>
-							<button type="button" class="button-2 button-large ec-rsvp-verify__redeem"><?php esc_html_e( 'Check in', 'extrachill-events' ); ?></button>
+							<button type="button" class="button-secondary button-large ec-rsvp-verify__redeem"><?php esc_html_e( 'Check in', 'extrachill-events' ); ?></button>
 							<p class="ec-rsvp-verify__status" hidden></p>
 						<?php endif; ?>
 					</div>
@@ -201,7 +201,7 @@ get_header();
 			<p class="notice notice-info"><?php esc_html_e( 'This pass could not be verified.', 'extrachill-events' ); ?></p>
 			<?php if ( ! is_user_logged_in() ) : ?>
 				<p>
-					<a class="button-3 button-medium" href="<?php echo esc_url( wp_login_url( home_url( add_query_arg( null, null ) ) ) ); ?>">
+					<a class="button-tertiary button-medium" href="<?php echo esc_url( wp_login_url( home_url( add_query_arg( null, null ) ) ) ); ?>">
 						<?php esc_html_e( 'Log In', 'extrachill-events' ); ?>
 					</a>
 				</p>

@@ -274,7 +274,7 @@ final class RelatedEventsRenderTest extends BookingTestCase {
 		$this->assertStringContainsString( '<span>Fri, Oct 2, 2026</span>', $meta_html );
 		$this->assertStringContainsString( '<span>7:30 PM</span>', $meta_html );
 		$this->assertSame( 2, substr_count( $meta_html, 'ec-related-meta-item' ), 'Date and time must render as two meta rows.' );
-		$this->assertStringContainsString( 'class="data-machine-more-info-button button-3 button-small">More Info</a>', $meta_html );
+		$this->assertStringContainsString( 'class="data-machine-more-info-button button-tertiary button-small">More Info</a>', $meta_html );
 
 		$dateless = ec_events_related_meta_html( $post, '', '' );
 		$this->assertStringNotContainsString( 'ec-related-meta-item', $dateless );

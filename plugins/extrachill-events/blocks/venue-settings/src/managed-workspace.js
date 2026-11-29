@@ -339,7 +339,7 @@ export function PromoterWorkspacePanel( {
 				</p>
 				{ shopManagerUrl && (
 					<p>
-						<a className="button-2" href={ shopManagerUrl }>
+						<a className="button-secondary" href={ shopManagerUrl }>
 							Manage shop
 						</a>
 					</p>

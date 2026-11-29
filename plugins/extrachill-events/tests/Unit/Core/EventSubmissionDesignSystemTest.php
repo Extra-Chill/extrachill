@@ -2,11 +2,9 @@
 /**
  * The event submission block's buttons must use theme classes that render.
  *
- * The block renders inside the theme chrome. `.button`, `.button-secondary`
- * and `.button-link` are wp-admin vocabulary and do not exist in
- * themes/extrachill/style.css, so they rendered unstyled on /submit
- * (extrachill-events#985). Source-level check, same idea as
- * RsvpPassDesignSystemTest.
+ * The block renders inside the theme chrome. Use the semantic variants
+ * defined in themes/extrachill/style.css rather than the admin-only
+ * `.button` and `.button-link` or the deprecated numbered aliases.
  *
  * @package ExtraChillEvents
  */
@@ -18,7 +16,7 @@ class EventSubmissionDesignSystemTest extends TestCase {
 	private const TEMPLATE = 'blocks/event-submission/render.php';
 
 	/** Theme button vocabulary, pinned from themes/extrachill/style.css. */
-	private const BUTTON_VARIANTS = array( 'button-1', 'button-2', 'button-3', 'button-danger' );
+	private const BUTTON_VARIANTS = array( 'button-primary', 'button-secondary', 'button-tertiary', 'button-danger' );
 	private const BUTTON_SIZES    = array( 'button-small', 'button-medium', 'button-large' );
 
 	private function source(): string {
@@ -55,8 +53,8 @@ class EventSubmissionDesignSystemTest extends TestCase {
 			$classes = preg_split( '/\s+/', trim( $list ) );
 			foreach ( $classes as $class ) {
 				$this->assertFalse(
-					in_array( $class, array( 'button', 'button-primary', 'button-secondary', 'button-link', 'btn' ), true ) || 0 === strpos( $class, 'btn-' ),
-					"Button uses .{$class}, which the extrachill theme does not define: {$list}"
+					in_array( $class, array( 'button', 'button-link', 'btn' ), true ) || 0 === strpos( $class, 'btn-' ) || 1 === preg_match( '/^button-[1-3]$/', $class ),
+					"Button uses a noncanonical class .{$class}: {$list}"
 				);
 			}
 		}

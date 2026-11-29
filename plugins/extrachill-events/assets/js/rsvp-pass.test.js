@@ -42,7 +42,7 @@ function fireAttendanceChanged( { eventId, blogId = 7, marked } ) {
 describe( 'RSVP pass watcher', () => {
 	beforeEach( () => {
 		document.body.innerHTML = `
-			<button type="button" class="ec-attendance__button button-3 button-medium" aria-pressed="false">
+			<button type="button" class="ec-attendance__button button-tertiary button-medium" aria-pressed="false">
 				<span class="ec-attendance__label">Going</span>
 			</button>
 			<p id="ec-rsvp-perk-teaser-42" class="ec-rsvp-perk-teaser">Mark yourself Going to get your pass.</p>
@@ -238,7 +238,7 @@ describe( 'RSVP door list redeem', () => {
 				<ul class="ec-door-list__rows">
 					<li class="ec-door-list__row" data-user-id="7">
 						<span class="ec-door-list__name">Chris Gardner</span>
-						<button type="button" class="button-2 button-small ec-door-list__redeem" data-user-id="7">Redeem</button>
+						<button type="button" class="button-secondary button-small ec-door-list__redeem" data-user-id="7">Redeem</button>
 					</li>
 				</ul>
 			</div>`;
@@ -334,7 +334,7 @@ describe( 'RSVP verify page redeem (slice 2, QR scan-to-redeem)', () => {
 		document.body.innerHTML = `
 			<div class="ec-rsvp-verify__result" data-event-id="42" data-user-id="7">
 				<p class="ec-rsvp-verify__name">Chris Gardner</p>
-				<button type="button" class="button-2 button-large ec-rsvp-verify__redeem">Redeem</button>
+				<button type="button" class="button-secondary button-large ec-rsvp-verify__redeem">Redeem</button>
 				<p class="ec-rsvp-verify__status" hidden></p>
 			</div>`;
 	} );

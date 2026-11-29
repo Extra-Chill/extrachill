@@ -148,7 +148,7 @@ function extrachill_events_render_submit_cta_archive(): void {
 			<span><?php echo esc_html( $context['body'] ); ?></span>
 		</div>
 		<div class="events-market-context__actions">
-			<a class="button-1 button-small" href="<?php echo esc_url( $url ); ?>" data-ec-track="<?php echo esc_attr( EXTRACHILL_EVENTS_SUBMIT_CTA_TRACK ); ?>" data-ec-track-placement="<?php echo esc_attr( $context['placement'] ); ?>"><?php esc_html_e( 'Add a show', 'extrachill-events' ); ?></a>
+			<a class="button-primary button-small" href="<?php echo esc_url( $url ); ?>" data-ec-track="<?php echo esc_attr( EXTRACHILL_EVENTS_SUBMIT_CTA_TRACK ); ?>" data-ec-track-placement="<?php echo esc_attr( $context['placement'] ); ?>"><?php esc_html_e( 'Add a show', 'extrachill-events' ); ?></a>
 		</div>
 	</aside>
 	<?php

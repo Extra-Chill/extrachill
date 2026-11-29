@@ -148,7 +148,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<?php endforeach; ?>
 			</select></label>
 		</fieldset>
-		<button type="submit" class="button-1 button-small"><?php esc_html_e( 'Save and enable guest list', 'extrachill-events' ); ?></button>
+		<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Save and enable guest list', 'extrachill-events' ); ?></button>
 	</form>
 	<?php endif; ?>
 	<p>
@@ -177,11 +177,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<label><?php esc_html_e( 'Share link', 'extrachill-events' ); ?>
 				<input type="url" readonly value="<?php echo esc_attr( $share_url ); ?>">
 			</label>
-			<button type="button" class="button-2 button-small" data-copy-guest-list><?php esc_html_e( 'Copy share link', 'extrachill-events' ); ?></button>
+			<button type="button" class="button-secondary button-small" data-copy-guest-list><?php esc_html_e( 'Copy share link', 'extrachill-events' ); ?></button>
 			<p role="status" aria-live="polite" data-copy-status></p>
 			<p><a href="<?php echo esc_url( $share_url ); ?>"><?php esc_html_e( 'Open guest list share page', 'extrachill-events' ); ?></a></p>
 			<img src="<?php echo esc_url( $qr_url ); ?>" width="250" height="250" alt="<?php esc_attr_e( 'Guest list share QR code', 'extrachill-events' ); ?>">
-			<p><a class="button-2 button-small" href="<?php echo esc_url( add_query_arg( 'download', '1', $qr_url ) ); ?>"><?php esc_html_e( 'Download share QR', 'extrachill-events' ); ?></a></p>
+			<p><a class="button-secondary button-small" href="<?php echo esc_url( add_query_arg( 'download', '1', $qr_url ) ); ?>"><?php esc_html_e( 'Download share QR', 'extrachill-events' ); ?></a></p>
 		</div>
 	<?php else : ?>
 		<p><?php esc_html_e( 'Enable the perk and save to activate the share page and QR.', 'extrachill-events' ); ?></p>
@@ -205,7 +205,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<label><?php esc_html_e( 'Pass link', 'extrachill-events' ); ?>
 					<input type="url" readonly value="<?php echo esc_attr( extrachill_events_guest_list_pass_link( $event_id, $added_code, $added_name ) ); ?>">
 				</label>
-				<button type="button" class="button-2 button-small" data-copy-guest-list><?php esc_html_e( 'Copy pass link', 'extrachill-events' ); ?></button>
+				<button type="button" class="button-secondary button-small" data-copy-guest-list><?php esc_html_e( 'Copy pass link', 'extrachill-events' ); ?></button>
 				<p role="status" aria-live="polite" data-copy-status></p>
 			</div>
 		<?php endif; ?>
@@ -221,7 +221,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<label><?php esc_html_e( 'Email (optional, sends them the pass)', 'extrachill-events' ); ?>
 				<input type="email" name="email" maxlength="200" autocomplete="off">
 			</label>
-			<button type="submit" class="button-1 button-small"><?php esc_html_e( 'Add to guest list', 'extrachill-events' ); ?></button>
+			<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Add to guest list', 'extrachill-events' ); ?></button>
 		</form>
 		<div id="ec-eventbrite-import">
 			<?php
@@ -253,7 +253,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<label><?php esc_html_e( 'Eventbrite attendee CSV', 'extrachill-events' ); ?>
 					<input type="file" name="eventbrite_csv" accept=".csv,text/csv" required>
 				</label>
-				<button type="submit" class="button-2 button-small"><?php esc_html_e( 'Import to door list', 'extrachill-events' ); ?></button>
+				<button type="submit" class="button-secondary button-small"><?php esc_html_e( 'Import to door list', 'extrachill-events' ); ?></button>
 			</form>
 		</div>
 		<?php if ( ! empty( $requests ) ) : ?>
@@ -304,7 +304,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 										<input type="number" name="spots" min="<?php echo 'spots' === $request_kind ? '1' : '0'; ?>" max="100000" value="<?php echo esc_attr( (string) $request_spots ); ?>">
 									</label>
 								<?php endif; ?>
-								<button type="submit" class="button-1 button-small"><?php esc_html_e( 'Accept', 'extrachill-events' ); ?></button>
+								<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Accept', 'extrachill-events' ); ?></button>
 							</form>
 							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-confirm="<?php echo esc_attr( sprintf( /* translators: %s: band or management name. */ __( 'Deny this request from %s? They will be emailed.', 'extrachill-events' ), (string) $request['name'] ) ); ?>">
 								<input type="hidden" name="action" value="ec_guest_request_deny">
@@ -339,7 +339,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 					<label><?php esc_html_e( 'Invite link', 'extrachill-events' ); ?>
 						<input type="url" readonly value="<?php echo esc_attr( extrachill_events_guest_list_party_invite_url( $event_id, $invite_token ) ); ?>">
 					</label>
-					<button type="button" class="button-2 button-small" data-copy-guest-list><?php esc_html_e( 'Copy invite link', 'extrachill-events' ); ?></button>
+					<button type="button" class="button-secondary button-small" data-copy-guest-list><?php esc_html_e( 'Copy invite link', 'extrachill-events' ); ?></button>
 					<p role="status" aria-live="polite" data-copy-status></p>
 				</div>
 			<?php endif; ?>
@@ -358,7 +358,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 						<input type="number" name="allotment" required min="0" max="100000" value="2">
 					</label>
 				<?php endif; ?>
-				<button type="submit" class="button-1 button-small"><?php esc_html_e( 'Send invite', 'extrachill-events' ); ?></button>
+				<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Send invite', 'extrachill-events' ); ?></button>
 			</form>
 			<?php if ( ! empty( $parties ) ) : ?>
 				<ul>
@@ -401,7 +401,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 									<label><?php esc_html_e( 'Spots', 'extrachill-events' ); ?>
 										<input type="number" name="allotment" min="0" max="100000" value="<?php echo esc_attr( (string) (int) $party['allotment'] ); ?>">
 									</label>
-									<button type="submit" class="button-2 button-small"><?php esc_html_e( 'Save spots', 'extrachill-events' ); ?></button>
+									<button type="submit" class="button-secondary button-small"><?php esc_html_e( 'Save spots', 'extrachill-events' ); ?></button>
 								</form>
 							<?php endif; ?>
 							<?php if ( $party_active ) : ?>
