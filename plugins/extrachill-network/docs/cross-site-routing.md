@@ -86,6 +86,12 @@ On `extrachill.com` and `extrachill.link`, `GET /.well-known/mcp` and `GET /.wel
 
 Use the card's `endpoint` for Streamable HTTP and `authorization.protected_resource_metadata` for OAuth discovery. Both point to `auth.extrachill.com`; the protected resource is `https://auth.extrachill.com`, not the main site. The `/mcp/` URL on `extrachill.com` is the connection guide and a friendly transport alias: POST, DELETE, and GET with `Accept: text/event-stream` still receive a 307 to the canonical auth endpoint.
 
+### OAuth protected-resource metadata
+
+Every site serves its own `/.well-known/oauth-protected-resource` (wp-native-auth). `extrachill-network` filters each one so `authorization_servers` is always auth (`https://auth.extrachill.com`). Auth issues every network token, and bearer auth accepts those tokens on every site.
+
+`resource` intentionally stays the site serving the document, e.g. `https://extrachill.com` on the main host. RFC 9728 section 3.3 requires clients to reject metadata whose `resource` does not match the URL it was fetched from, so naming auth there would break strict clients. MCP clients that follow the server card or the endpoint's `WWW-Authenticate` challenge receive auth's document, where resource and authorization server match.
+
 ## Dispatch: in-process vs. HTTP loopback
 
 `ec_cross_site_rest_request()` has two transports:

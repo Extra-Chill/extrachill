@@ -13,6 +13,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 add_action( 'template_redirect', 'ec_serve_mcp_server_card', 0 );
 add_action( 'template_redirect', 'ec_redirect_mcp_transport_to_auth', 0 );
 add_filter( 'wp_headers', 'ec_add_mcp_link_header' );
+add_filter( 'wp_native_auth_oauth_protected_resource_metadata', 'ec_use_auth_as_oauth_authorization_server' );
 
 /**
  * Whether the current site publishes MCP discovery information.
@@ -68,7 +69,7 @@ function ec_get_mcp_server_card( string $request_uri, string $method ): ?array {
 
 	return array(
 		'name'           => 'Extra Chill',
-		'description'    => 'Access Extra Chill artist profiles, link pages, events, community, shop, and newsletter via extrachill/ability-search and extrachill/ability-call.',
+		'description'    => 'Access Extra Chill artist profiles, link pages, events, community, shop, and newsletter via the extrachill-ability-search and extrachill-ability-call MCP tools.',
 		'endpoint'       => ec_get_mcp_auth_endpoint( $auth_url ),
 		'endpoint_alias' => $landing_url,
 		'transport'      => 'streamable-http',
@@ -185,4 +186,25 @@ function ec_get_mcp_transport_redirect_url( $request_uri, $method, $accept ) {
 	$query  = wp_parse_url( $request_uri, PHP_URL_QUERY );
 	$target = ec_get_mcp_auth_endpoint( $auth_url );
 	return is_string( $query ) && '' !== $query ? $target . '?' . $query : $target;
+}
+
+/**
+ * Advertise auth as the only OAuth authorization server on every site.
+ *
+ * Auth issues every token the network uses, and bearer auth accepts those
+ * tokens on every site. `resource` keeps naming the site that serves the
+ * document: RFC 9728 section 3.3 requires clients to reject a document
+ * whose `resource` differs from the URL it was fetched from.
+ *
+ * @param array<string, mixed> $metadata RFC 9728 protected-resource metadata.
+ * @return array<string, mixed>
+ */
+function ec_use_auth_as_oauth_authorization_server( array $metadata ): array {
+	$auth_url = ec_get_site_url( 'auth' );
+	if ( ! $auth_url ) {
+		return $metadata;
+	}
+
+	$metadata['authorization_servers'] = array( untrailingslashit( $auth_url ) );
+	return $metadata;
 }
