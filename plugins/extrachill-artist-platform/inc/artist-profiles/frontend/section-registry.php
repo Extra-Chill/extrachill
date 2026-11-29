@@ -104,10 +104,12 @@ function ec_get_artist_profile_sections( $artist_id, $artist_term_id = null ) {
 /**
  * Render all registered sections for an artist profile, in priority order.
  *
- * Each section's render callable echoes server-side. For THIS foundation the
- * template keeps the existing stacked layout (no tabs), so every section is
- * rendered in sequence. Tabbed rendering (using the theme shared-tabs primitive
- * or @extrachill/components Tabs) is a later layer that consumes `as_tab`.
+ * Each section's render callable echoes server-side. Sections without `as_tab`
+ * render stacked, in sequence. When two or more sections set `as_tab`, they are
+ * grouped into one tab set, rendered through the theme's extrachill_ui_tabs()
+ * (`extrachill/ui` Interactivity store) at the position of the first tabbed
+ * section. A single `as_tab` section has nothing to switch between, so it
+ * renders stacked like the rest.
  *
  * @param int      $artist_id      Artist profile post ID.
  * @param int|null $artist_term_id Bound main-blog `artist` term_id.
@@ -124,8 +126,56 @@ function ec_render_artist_profile_sections( $artist_id, $artist_term_id = null )
 	}
 	$artist_term_id = (int) $artist_term_id;
 
-	$sections = ec_get_artist_profile_sections( $artist_id, $artist_term_id );
+	$sections     = ec_get_artist_profile_sections( $artist_id, $artist_term_id );
+	$tab_sections = array_values( array_filter( $sections, static fn ( $section ) => $section['as_tab'] ) );
+	$use_tabs     = count( $tab_sections ) > 1 && function_exists( 'extrachill_ui_tabs' );
+	$tabs_done    = false;
+
 	foreach ( $sections as $section ) {
+		if ( $use_tabs && $section['as_tab'] ) {
+			if ( ! $tabs_done ) {
+				// Labels and attributes are escaped by the helper; panel HTML comes from section renderers.
+				echo ec_render_artist_profile_section_tabs( $tab_sections, $artist_id, $artist_term_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+				$tabs_done = true;
+			}
+			continue;
+		}
+
 		call_user_func( $section['render'], $artist_id, $artist_term_id );
 	}
+}
+
+/**
+ * Render `as_tab` sections as one tab set via the theme's extrachill_ui_tabs().
+ *
+ * Panel ids are `artist-section-{id}`, so `#artist-section-shows` deep-links
+ * to the Shows tab.
+ *
+ * @param array[] $tab_sections   Normalized sections with `as_tab` set.
+ * @param int     $artist_id      Artist profile post ID.
+ * @param int     $artist_term_id Bound main-blog `artist` term_id.
+ * @return string Tabs HTML.
+ */
+function ec_render_artist_profile_section_tabs( array $tab_sections, $artist_id, $artist_term_id ) {
+	if ( ! function_exists( 'extrachill_ui_tabs' ) ) {
+		return '';
+	}
+
+	$tabs = array();
+	foreach ( $tab_sections as $section ) {
+		$tabs[] = array(
+			'id'       => $section['id'],
+			'label'    => '' !== $section['label'] ? $section['label'] : $section['id'],
+			'callback' => $section['render'],
+			'args'     => array( (int) $artist_id, (int) $artist_term_id ),
+		);
+	}
+
+	return extrachill_ui_tabs(
+		$tabs,
+		array(
+			'id_prefix' => 'artist-section-',
+			'label'     => __( 'Artist profile sections', 'extrachill-artist-platform' ),
+		)
+	);
 }

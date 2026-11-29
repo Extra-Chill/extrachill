@@ -62,16 +62,3 @@ function extrachill_shop_enqueue_product_gallery() {
 		);
 	}
 }
-
-/**
- * Enqueue shared-tabs assets for product tabs.
- */
-add_action( 'wp_enqueue_scripts', 'extrachill_shop_enqueue_product_tab_assets' );
-function extrachill_shop_enqueue_product_tab_assets() {
-	if ( ! is_product() ) {
-		return;
-	}
-
-	wp_enqueue_style( 'extrachill-shared-tabs' );
-	wp_enqueue_script( 'extrachill-shared-tabs' );
-}

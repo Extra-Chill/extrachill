@@ -37,7 +37,6 @@ const moduleNames = [
 	'Surface',
 	'Tabs',
 	'Toolbar',
-	'initResponsiveTabsDom',
 	'useTabClientContext',
 ];
 

@@ -123,10 +123,6 @@
       "types": "./dist/Toolbar.d.ts",
       "default": "./dist/Toolbar.js"
     },
-    "./initResponsiveTabsDom": {
-      "types": "./dist/initResponsiveTabsDom.d.ts",
-      "default": "./dist/initResponsiveTabsDom.js"
-    },
     "./useTabClientContext": {
       "types": "./dist/useTabClientContext.d.ts",
       "default": "./dist/useTabClientContext.js"

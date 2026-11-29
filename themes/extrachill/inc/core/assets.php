@@ -561,27 +561,6 @@ function extrachill_enqueue_sidebar_styles() {
 }
 add_action( 'wp_enqueue_scripts', 'extrachill_enqueue_sidebar_styles', 20 );
 
-function extrachill_register_shared_tabs() {
-	wp_register_style(
-		'extrachill-shared-tabs',
-		get_template_directory_uri() . '/assets/css/shared-tabs.css',
-		array(),
-		(string) filemtime( get_template_directory() . '/assets/css/shared-tabs.css' )
-	);
-
-	wp_register_script(
-		'extrachill-shared-tabs',
-		get_template_directory_uri() . '/assets/js/shared-tabs.js',
-		array(),
-		(string) filemtime( get_template_directory() . '/assets/js/shared-tabs.js' ),
-		array(
-			'strategy'  => 'defer',
-			'in_footer' => true,
-		)
-	);
-}
-add_action( 'wp_enqueue_scripts', 'extrachill_register_shared_tabs', 5 );
-
 function extrachill_register_mini_dropdown() {
 	wp_register_script(
 		'extrachill-mini-dropdown',
