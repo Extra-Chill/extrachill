@@ -68,6 +68,7 @@ function extrachill_users_privacy_meta_keys() {
 		'_ec_account_claim_minted_at',
 		'google_user_id',
 		'apple_user_id',
+		'github_user_id',
 		'apple_refresh_token',
 		'oauth_linked_at',
 	);
@@ -171,6 +172,43 @@ function extrachill_users_erase_user_data_batch( $user_id, $limit = 100 ) {
 	);
 	return $result;
 }
+
+/**
+ * Export the account's GitHub identity through WordPress's privacy workflow.
+ *
+ * @param string $email_address Account email from the verified privacy request.
+ * @return array Export rows and pagination flag.
+ */
+function extrachill_users_export_github_identity( $email_address ) {
+	$user = get_user_by( 'email', $email_address );
+	$id   = $user ? get_user_meta( $user->ID, 'github_user_id', true ) : '';
+	return array(
+		'data' => '' === $id ? array() : array(
+			array(
+				'group_id'    => 'extrachill-users',
+				'group_label' => __( 'Extra Chill Users', 'extrachill-users' ),
+				'item_id'     => 'extrachill-users-github-' . $user->ID,
+				'data'        => array(
+					array(
+						'name'  => __( 'GitHub user ID', 'extrachill-users' ),
+						'value' => $id,
+					),
+				),
+			),
+		),
+		'done' => true,
+	);
+}
+
+/** Add the GitHub link to the core personal data export. */
+function extrachill_users_register_github_identity_exporter( $exporters ) {
+	$exporters['extrachill-users-github'] = array(
+		'exporter_friendly_name' => __( 'Extra Chill GitHub account link', 'extrachill-users' ),
+		'callback'               => 'extrachill_users_export_github_identity',
+	);
+	return $exporters;
+}
+add_filter( 'wp_privacy_personal_data_exporters', 'extrachill_users_register_github_identity_exporter' );
 
 /** Email is resolved by core's normal privacy workflow, not a parallel request store. */
 function extrachill_users_personal_data_eraser( $email_address, $page = 1 ) {

@@ -103,7 +103,18 @@ if ( $google_oauth_enabled && ! $google_is_canonical && function_exists( 'ec_use
 	$google_signin_redirect_url = ec_users_canonical_google_signin_url( $success_redirect, $from_join );
 }
 
+$github_signin_url = defined( 'EXTRACHILL_API_PATH' ) ? ec_github_signin_url( $success_redirect, $from_join ) : '';
+// phpcs:disable WordPress.Security.NonceVerification.Recommended -- These flags only select UI; the challenge route authenticates the pending flow separately.
+$github_challenge_url = $github_signin_url && ec_users_is_canonical_google_origin() && isset( $_GET['github_challenge'] )
+	? ec_github_oauth_url( 'challenge' )
+	: '';
+$github_error         = isset( $_GET['github_error'] ) ? ec_github_oauth_error()->get_error_message() : '';
+// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
 $config = array(
+	'githubSignInUrl'         => $github_signin_url,
+	'githubChallengeUrl'      => $github_challenge_url,
+	'githubError'             => $github_error,
 	'loggedIn'                => is_user_logged_in(),
 	'googleOAuthEnabled'      => $google_oauth_enabled,
 	'googleSignInRedirectUrl' => $google_signin_redirect_url,

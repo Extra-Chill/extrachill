@@ -26,6 +26,24 @@ Gutenberg block provides unified login interface with:
 - Error handling
 - Redirect management
 
+### GitHub Sign-In
+
+Create a GitHub **OAuth App** with this authorization callback URL:
+
+`https://community.extrachill.com/wp-json/extrachill/v1/auth/github/callback`
+
+Set the network options `extrachill_github_client_id` and
+`extrachill_github_client_secret`. The login/register block only shows GitHub
+when both are set. Keep the client secret server-side.
+
+All subsites send visitors to the community site's OAuth start endpoint. The
+callback checks a short-lived, single-use state bound to the initiating browser,
+then exchanges the authorization code server-side with PKCE. Existing links use
+the numeric GitHub user ID. For a first sign-in, GitHub must provide a verified
+primary email: it is used to link a matching account or create a new one. GitHub
+access tokens are not saved. Account deletion and WordPress privacy erasure
+remove the stored link, and the personal data export includes the GitHub ID.
+
 ### Two-Factor Authentication
 
 Members who use the Two Factor plugin enter their code in the app or in the
@@ -37,6 +55,7 @@ entry point runs wp-native-auth's challenge policies before a session exists:
 |---|---|
 | Password (`/auth/login`, login block) | `extrachill_users_login_with_tokens()` → `extrachill_users_maybe_challenge_login()` |
 | Google (`/auth/google`, login block button) | `ec_oauth_complete_token_login()` → `extrachill_users_maybe_challenge_login()` |
+| GitHub (`/auth/github/callback`, login block button) | `ec_oauth_complete_token_login()` → `extrachill_users_maybe_challenge_login()` |
 | Apple (`/auth/apple`) | `ec_oauth_complete_token_login()` → `extrachill_users_maybe_challenge_login()` |
 | OAuth authorize | Sends signed-out users to the login block, which uses the password or Google path |
 | wp-native-auth's own login ability | Runs the loop itself; this plugin only lifts Two Factor's API-login block for the password check |
@@ -57,7 +76,7 @@ The policy needs Two Factor's non-rendering login API
 (`Two_Factor_Core::verify_authentication_code()` and `get_login_challenge()`)
 and wp-native-auth's challenge loop. Until both are installed, the policy is
 not registered and password logins for 2FA members keep returning
-`{ requires_2fa, redirect_url }` to the Two Factor page. Google and Apple
+`{ requires_2fa, redirect_url }` to the Two Factor page. Google, GitHub, and Apple
 sign-in have no such fallback, so for a 2FA member they fail closed with
 `two_factor_required` (403) instead of skipping the second factor.
 

@@ -68,6 +68,21 @@ class Test_Users_Privacy_Erasure extends WP_UnitTestCase {
 		$this->assertTrue( $response['done'] );
 	}
 
+	public function test_github_link_is_exported_and_erased() {
+		$user = self::factory()->user->create_and_get();
+		update_user_meta( $user->ID, 'github_user_id', '123456' );
+
+		$exporters = apply_filters( 'wp_privacy_personal_data_exporters', array() );
+		$export    = call_user_func( $exporters['extrachill-users-github']['callback'], $user->user_email, 1 );
+		$this->assertSame( '123456', $export['data'][0]['data'][0]['value'] );
+		$this->assertTrue( $export['done'] );
+
+		$result = extrachill_users_personal_data_eraser( $user->user_email );
+		$this->assertTrue( $result['items_removed'] );
+		$this->assertSame( '', get_user_meta( $user->ID, 'github_user_id', true ) );
+		$this->assertSame( array(), extrachill_users_export_github_identity( $user->user_email )['data'] );
+	}
+
 	public function test_database_failure_is_reported_and_retry_recovers() {
 		global $wpdb;
 		$user  = self::factory()->user->create();

@@ -11,7 +11,10 @@ import {
 } from '@extrachill/components';
 import '@extrachill/components/styles/components.scss';
 
-export function GoogleButtons( { redirectUrl, registration = false } ) {
+export function GoogleButtons( { redirectUrl, registration = false, googleEnabled = true, githubUrl } ) {
+	if ( ! googleEnabled && ! githubUrl ) {
+		return null;
+	}
 	const buttonLabel = registration ? 'Sign up with Google' : 'Continue with Google';
 	const googleText = registration ? 'signup_with' : 'continue_with';
 
@@ -27,7 +30,7 @@ export function GoogleButtons( { redirectUrl, registration = false } ) {
 				<span>or</span>
 			</div>
 			<div className="social-login-buttons">
-				{ redirectUrl ? (
+				{ googleEnabled && redirectUrl && (
 					<a
 						href={ redirectUrl }
 						className="google-signin-button google-signin-button--redirect"
@@ -43,8 +46,14 @@ export function GoogleButtons( { redirectUrl, registration = false } ) {
 						</span>
 						<span className="google-signin-button__label">{ buttonLabel }</span>
 					</a>
-				) : (
+				) }
+				{ googleEnabled && ! redirectUrl && (
 					<div className="google-signin-button" data-google-text={ googleText }></div>
+				) }
+				{ githubUrl && (
+					<a href={ githubUrl } className="button-secondary button-medium">
+						{ registration ? 'Sign up with GitHub' : 'Continue with GitHub' }
+					</a>
 				) }
 			</div>
 		</>
@@ -539,7 +548,11 @@ export function LoginPanel( { config, notice, setNotice, setChallenge = () => {}
 						<a href={ config.resetPasswordUrl }>Forgot your password?</a>
 					</div>
 				</form>
-				{ config.googleOAuthEnabled && <GoogleButtons redirectUrl={ config.googleSignInRedirectUrl } /> }
+				<GoogleButtons
+					googleEnabled={ Boolean( config.googleOAuthEnabled ) }
+					redirectUrl={ config.googleSignInRedirectUrl }
+					githubUrl={ config.githubSignInUrl }
+				/>
 				<p className="login-register-prompt">
 					Don&apos;t have an account? <a href="#tab-register">Register here</a>
 				</p>
@@ -662,7 +675,12 @@ export function RegisterPanel( { config, notice, setNotice } ) {
 					</div>
 					<div className="login-register-turnstile" dangerouslySetInnerHTML={ { __html: config.turnstileHtml } } />
 				</form>
-				{ config.googleOAuthEnabled && <GoogleButtons redirectUrl={ config.googleSignInRedirectUrl } registration={ true } /> }
+				<GoogleButtons
+					googleEnabled={ Boolean( config.googleOAuthEnabled ) }
+					redirectUrl={ config.googleSignInRedirectUrl }
+					githubUrl={ config.githubSignInUrl }
+					registration={ true }
+				/>
 			</div>
 		</Panel>
 	);
@@ -725,7 +743,9 @@ function waitForGoogleIdentity( timeoutMs = 5000 ) {
 
 export function LoginRegisterApp( { config, navigate } ) {
 	const [ activeTab, setActiveTab ] = useState( 'login' );
-	const [ loginNotice, setLoginNotice ] = useState( null );
+	const [ loginNotice, setLoginNotice ] = useState(
+		config.githubError ? { type: 'error', message: config.githubError } : null
+	);
 	const [ registerNotice, setRegisterNotice ] = useState(
 		config.initialNotice ? { type: config.initialNotice.type, message: config.initialNotice.message } : null
 	);
@@ -748,6 +768,36 @@ export function LoginRegisterApp( { config, navigate } ) {
 		window.addEventListener( AUTH_CHALLENGE_EVENT, onChallenge );
 		return () => window.removeEventListener( AUTH_CHALLENGE_EVENT, onChallenge );
 	}, [] );
+
+	useEffect( () => {
+		if ( config.loggedIn || ! config.githubChallengeUrl ) {
+			return;
+		}
+
+		let cancelled = false;
+		async function resumeGitHubLogin() {
+			try {
+				const response = await fetch( config.githubChallengeUrl, {
+					method: 'POST',
+					credentials: 'same-origin',
+				} );
+				const detail = response.ok ? await response.json() : null;
+				if ( ! isTwoFactorChallenge( detail?.challenge ) ) {
+					throw new Error( 'GitHub sign-in challenge unavailable' );
+				}
+				if ( ! cancelled ) {
+					setChallenge( detail );
+				}
+			} catch {
+				if ( ! cancelled ) {
+					setLoginNotice( { type: 'error', message: 'Your GitHub sign-in could not be resumed. Please try again.' } );
+				}
+			}
+		}
+
+		resumeGitHubLogin();
+		return () => { cancelled = true; };
+	}, [ config.githubChallengeUrl, config.loggedIn ] );
 
 	useEffect( () => {
 		if ( ! config.googleOAuthEnabled ) {

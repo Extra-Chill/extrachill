@@ -2,6 +2,7 @@
 /** Standalone OAuth unit tests: php tests/oauth/run.php (PHP OpenSSL required). */
 // phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed, Generic.CodeAnalysis.UnusedFunctionParameter, WordPress.WP.AlternativeFunctions.json_encode_json_encode, WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- standalone test harness stubs WordPress functions.
 define( 'ABSPATH', __DIR__ );
+define( 'MINUTE_IN_SECONDS', 60 );
 class WP_Error {
 	public function __construct( public $code, public $message, public $data = array() ) {}
 	public function get_error_message() { return $this->message; }
@@ -12,9 +13,30 @@ function sanitize_email( $v ) { return filter_var( $v, FILTER_SANITIZE_EMAIL ); 
 function esc_url_raw( $v ) { return $v; }
 function absint( $v ) { return abs( (int) $v ); }
 function get_site_option( $k, $default_value = '' ) { return $GLOBALS['options'][ $k ] ?? $default_value; }
+function get_site_transient( $key ) { return $GLOBALS['site_transients'][ $key ] ?? false; }
+function set_site_transient( $key, $value, $ttl ) {
+	$GLOBALS['site_transients'][ $key ] = $value;
+	return true;
+}
+function delete_site_transient( $key ) {
+	if ( ! isset( $GLOBALS['site_transients'][ $key ] ) ) {
+		return false;
+	}
+	unset( $GLOBALS['site_transients'][ $key ] );
+	return true;
+}
 function get_transient( $k ) { return false; }
 function set_transient( $k, $v, $ttl ) {}
+function wp_remote_post( $url, $args ) {
+	check( 'https://github.com/login/oauth/access_token' === $url && 'pkce-verifier' === $args['body']['code_verifier'], 'GitHub server token exchange uses PKCE' );
+	return array( 'access_token' => 'gho_mock' );
+}
 function wp_remote_get( $url, $args ) {
+	if ( str_starts_with( $url, 'https://api.github.com/' ) ) {
+		check( 'Bearer gho_mock' === $args['headers']['Authorization'] && 0 === $args['redirection'], 'GitHub authenticated request does not follow redirects' );
+		$GLOBALS['github_requests'][] = $url;
+		return $GLOBALS['github_responses'][ $url ];
+	}
 	check( in_array( $url, array( 'https://appleid.apple.com/auth/keys', EC_GOOGLE_JWKS_URL ), true ), 'JWKS URL' );
 	return array( 'keys' => array( $GLOBALS['jwk'] ) );
 }
@@ -36,6 +58,22 @@ function get_user_by( $field, $v ) {
 	return false;
 }
 function update_user_meta( $id, $k, $v ) { $GLOBALS['meta'][ $id ][ $k ] = $v; }
+function get_user_meta( $id, $key, $single ) { return $GLOBALS['meta'][ $id ][ $key ] ?? ''; }
+function add_user_meta( $id, $key, $value, $unique ) {
+	if ( $unique && isset( $GLOBALS['meta'][ $id ][ $key ] ) ) {
+		return false;
+	}
+	$GLOBALS['meta'][ $id ][ $key ] = $value;
+	return true;
+}
+function is_email( $value ) { return filter_var( $value, FILTER_VALIDATE_EMAIL ); }
+function __( $text, $domain ) { return $text; }
+function wp_generate_uuid4() { return '12345678-1234-4234-8234-123456789abc'; }
+function get_rest_url( $blog_id, $path, $scheme ) { return $scheme . '://community.extrachill.com/wp-json/' . $path; }
+function rest_url( $path ) { return get_rest_url( 2, $path, 'https' ); }
+function home_url( $path ) { return 'https://community.extrachill.com' . $path; }
+function add_query_arg( $key, $value, $url ) { return $url . ( str_contains( $url, '?' ) ? '&' : '?' ) . $key . '=' . $value; }
+function ec_users_login_url_with_redirect( $url, $return_to ) { return add_query_arg( 'redirect_to', rawurlencode( $return_to ), $url ); }
 function wp_update_user( $data ) { $GLOBALS['users'][ $data['ID'] ]->display_name = $data['display_name']; }
 function wp_generate_password( ...$args ) { return 'random-password'; }
 function wp_rand( $min, $max ) { return 12345; }
@@ -87,6 +125,7 @@ function wp_set_auth_cookie( ...$args ) { ++$GLOBALS['cookies']; }
 require dirname( __DIR__, 2 ) . '/inc/oauth/jwt-rs256.php';
 require dirname( __DIR__, 2 ) . '/inc/oauth/google-service.php';
 require dirname( __DIR__, 2 ) . '/inc/oauth/apple-service.php';
+require dirname( __DIR__, 2 ) . '/inc/oauth/github-service.php';
 
 function check( $condition, $label ) {
 	if ( ! $condition ) {
@@ -253,4 +292,69 @@ $google['aud'] = array( 'other', 'google-client' );
 check( ! is_wp_error( ec_verify_google_token( jwt( $google ) ) ), 'Google array audience compatibility' );
 $google['email_verified'] = 'true';
 check( is_wp_error( ec_verify_google_token( jwt( $google ) ) ), 'Google still requires boolean verified email' );
+// GitHub OAuth state must match the initiating browser, be fresh and be used once.
+$state   = str_repeat( 'a', 64 );
+$browser = str_repeat( 'b', 64 );
+$key     = 'ec_github_state_' . hash( 'sha256', $state );
+$flow    = array(
+	'browser_hash' => hash( 'sha256', $browser ),
+	'expires_at'   => time() + 600,
+	'pkce'         => 'pkce-verifier',
+	'from_join'    => true,
+	'return_to'    => 'https://community.extrachill.com/feature/',
+);
+$GLOBALS['site_transients'][ $key ] = $flow;
+check( is_wp_error( ec_github_consume_state( '', $browser ) ), 'GitHub missing state rejected' );
+check( is_wp_error( ec_github_consume_state( str_repeat( 'c', 64 ), $browser ) ), 'GitHub unknown state rejected' );
+check( is_wp_error( ec_github_consume_state( $state, '' ) ), 'GitHub missing browser binding rejected' );
+check( is_wp_error( ec_github_consume_state( $state, str_repeat( 'c', 64 ) ) ), 'GitHub wrong browser rejected' );
+check( $flow === ec_github_consume_state( $state, $browser ), 'GitHub valid state returns stored flow' );
+check( is_wp_error( ec_github_consume_state( $state, $browser ) ), 'GitHub consumed state rejected' );
+$GLOBALS['site_transients'][ $key ] = array_merge( $flow, array( 'expires_at' => time() - 1 ) );
+check( is_wp_error( ec_github_consume_state( $state, $browser ) ), 'GitHub expired state rejected' );
+check( '' === ec_github_signin_url( $flow['return_to'], false ), 'GitHub does not expose an unconfigured entry point' );
+$GLOBALS['options']['extrachill_github_client_id'] = 'client';
+check( ! ec_is_github_oauth_configured(), 'GitHub requires both credentials' );
+$GLOBALS['options']['extrachill_github_client_secret'] = 'secret';
+check( ec_is_github_oauth_configured(), 'GitHub enabled with both credentials' );
+$start = ec_github_start_oauth( 'https://untrusted.example/', true );
+parse_str( parse_url( $start, PHP_URL_QUERY ), $start_query );
+$stored_flow = get_site_transient( 'ec_github_state_' . hash( 'sha256', $start_query['state'] ) );
+check( 'user:email' === $start_query['scope'] && 'S256' === $start_query['code_challenge_method'] && b64( hash( 'sha256', $stored_flow['pkce'], true ) ) === $start_query['code_challenge'], 'GitHub start uses email scope and binds PKCE' );
+check( 'https://community.extrachill.com/wp-json/extrachill/v1/auth/github/callback' === $start_query['redirect_uri'] && '' === $stored_flow['return_to'] && $stored_flow['from_join'], 'GitHub start pins the canonical callback and drops unsafe destinations' );
+
+reset_accounts();
+$existing = add_test_user( 'developer@example.com' );
+$profile  = 'https://api.github.com/user';
+$emails   = 'https://api.github.com/user/emails?per_page=100';
+$GLOBALS['github_responses'] = array(
+	$profile => array( 'id' => 123, 'email' => $existing->user_email ),
+	$emails  => array(),
+);
+foreach ( array( array( true, false ), array( false, true ), array( true, 'true' ) ) as list( $primary, $verified ) ) {
+	$GLOBALS['github_responses'][ $emails ] = array( array(
+		'email'    => $existing->user_email,
+		'primary'  => $primary,
+		'verified' => $verified,
+	) );
+	check( is_wp_error( ec_github_complete_oauth( 'code', $flow ) ) && empty( $GLOBALS['meta'] ) && 0 === $GLOBALS['cookies'] && 1 === count( $GLOBALS['users'] ), 'Only a boolean verified primary email can link or register' );
+}
+$GLOBALS['github_responses'][ $emails ][0]['verified'] = true;
+check( array( 'redirect_url' => $flow['return_to'] ) === ec_github_complete_oauth( 'code', $flow ) && 2 === $GLOBALS['cookies'], 'GitHub browser login returns only a redirect and sets cookies' );
+check( '123' === $GLOBALS['meta'][ $existing->ID ]['github_user_id'] && 1 === count( $GLOBALS['users'] ), 'GitHub links the existing account by verified primary email' );
+$GLOBALS['github_responses'][ $profile ]['id'] = 124;
+check( is_wp_error( ec_github_complete_oauth( 'code', $flow ) ) && '123' === $GLOBALS['meta'][ $existing->ID ]['github_user_id'], 'GitHub cannot replace a different linked ID' );
+$GLOBALS['github_responses'][ $profile ]['id'] = 123;
+$GLOBALS['github_requests']                   = array();
+check( ! is_wp_error( ec_github_complete_oauth( 'code', $flow ) ) && array( $profile ) === $GLOBALS['github_requests'], 'GitHub linked ID signs in without reading email' );
+
+reset_accounts();
+check( ! is_wp_error( ec_github_complete_oauth( 'code', $flow ) ) && 'github' === $GLOBALS['created']['registration_method'] && $GLOBALS['created']['from_join'], 'GitHub registration uses the shared creation path and carries join intent' );
+
+reset_accounts();
+$GLOBALS['challenge'] = true;
+$r                    = ec_github_complete_oauth( 'code', $flow );
+check( str_starts_with( $r['redirect_url'], 'https://community.extrachill.com/login/' ) && str_contains( $r['redirect_url'], 'github_challenge=1' ), 'GitHub hands the challenge back to the login block' );
+check( 0 === $GLOBALS['cookies'] && empty( $GLOBALS['access'] ) && 'github' === $GLOBALS['challenge_calls'][0][3]['provider'], 'GitHub 2FA stops before authentication cookies and tokens' );
+
 echo 'Passed ' . (int) $GLOBALS['checks'] . " OAuth checks.\n";

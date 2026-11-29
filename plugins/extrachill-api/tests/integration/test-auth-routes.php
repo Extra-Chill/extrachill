@@ -19,6 +19,25 @@ class Test_Auth_Routes extends WP_UnitTestCase {
 		}
 	}
 
+	/** GitHub uses browser GET redirects and a separate POST challenge handoff. */
+	public function test_github_browser_routes_are_registered() {
+		$routes = rest_get_server()->get_routes();
+		foreach ( array( 'start' => 'GET', 'callback' => 'GET', 'challenge' => 'POST' ) as $action => $method ) {
+			$route = $routes[ '/extrachill/v1/auth/github/' . $action ][0];
+			$this->assertTrue( $route['methods'][ $method ] );
+			$this->assertSame( 'extrachill_api_auth_github_available', $route['permission_callback'] );
+		}
+	}
+
+	/** A GitHub challenge response cannot be fetched by another origin. */
+	public function test_github_challenge_rejects_other_origins() {
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/auth/github/challenge' );
+		$request->set_header( 'Origin', 'https://untrusted.example' );
+		$response = extrachill_api_auth_github_challenge( $request );
+		$this->assertSame( 403, $response->get_status() );
+		$this->assertNull( $response->get_data() );
+	}
+
 	/** Password registration forwards affirmative consent to Users policy. */
 	public function test_password_registration_forwards_newsletter_consent() {
 		$request = new WP_REST_Request( 'POST', '/extrachill/v1/auth/register' );

@@ -300,7 +300,7 @@ function ec_google_login_with_tokens( $id_token, $device_id, $options = array() 
  * Complete a verified OAuth login for any provider.
  *
  * Call only after device validation and identity resolution. Browser-only options
- * are supported for Google; native providers must omit them.
+ * are supported for web sign-in; native clients must omit them.
  *
  * @param array  $result            Resolved user, user_id and is_new.
  * @param string $device_id         Validated UUIDv4.
@@ -404,7 +404,7 @@ function ec_oauth_complete_token_login( $result, $device_id, $options, $registra
 }
 
 /**
- * Shape a completed OAuth (Google/Apple) login for Extra Chill clients.
+ * Shape a completed OAuth login for Extra Chill clients.
  *
  * Shared by the direct login and by a login continued after a challenge.
  *
