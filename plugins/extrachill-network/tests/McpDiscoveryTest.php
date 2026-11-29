@@ -15,13 +15,14 @@ class McpDiscoveryTest extends WP_UnitTestCase {
 	public function test_discovery_hooks_are_registered(): void {
 		$this->assertSame( 0, has_action( 'template_redirect', 'ec_serve_mcp_server_card' ) );
 		$this->assertNotFalse( has_filter( 'wp_headers', 'ec_add_mcp_link_header' ) );
+		$this->assertNotFalse( has_filter( 'wp_native_auth_oauth_protected_resource_metadata', 'ec_use_auth_as_oauth_authorization_server' ) );
 	}
 
 	public function test_both_paths_on_both_sites_publish_the_same_card(): void {
 		$this->require_multisite();
 		$expected = array(
 			'name'           => 'Extra Chill',
-			'description'    => 'Access Extra Chill artist profiles, link pages, events, community, shop, and newsletter via extrachill/ability-search and extrachill/ability-call.',
+			'description'    => 'Access Extra Chill artist profiles, link pages, events, community, shop, and newsletter via the extrachill-ability-search and extrachill-ability-call MCP tools.',
 			'endpoint'       => 'https://auth.extrachill.com/wp-json/extrachill-mcp/v1/mcp',
 			'endpoint_alias' => 'https://extrachill.com/mcp/',
 			'transport'      => 'streamable-http',
@@ -95,6 +96,43 @@ class McpDiscoveryTest extends WP_UnitTestCase {
 			} finally {
 				restore_current_blog();
 			}
+		}
+	}
+
+	public function test_every_site_advertises_auth_as_the_authorization_server(): void {
+		$this->require_multisite();
+		foreach ( array( 'main', 'link_pages', 'auth', 'community' ) as $site ) {
+			switch_to_blog( ec_get_blog_id( $site ) );
+			try {
+				$resource = untrailingslashit( home_url() );
+				$metadata = ec_use_auth_as_oauth_authorization_server(
+					array(
+						'resource'              => $resource,
+						'authorization_servers' => array( $resource ),
+						'scopes_supported'      => array( 'account' ),
+					)
+				);
+
+				$this->assertSame( array( 'https://auth.extrachill.com' ), $metadata['authorization_servers'], $site );
+				$this->assertSame( $resource, $metadata['resource'], $site );
+				$this->assertSame( array( 'account' ), $metadata['scopes_supported'], $site );
+			} finally {
+				restore_current_blog();
+			}
+		}
+	}
+
+	public function test_authorization_server_follows_auth_url_override(): void {
+		$this->require_multisite();
+		$override = static function ( $url, $key ) {
+			return 'auth' === $key ? 'https://auth.example.test/' : $url;
+		};
+		add_filter( 'ec_site_url_override', $override, 10, 2 );
+		try {
+			$metadata = ec_use_auth_as_oauth_authorization_server( array( 'authorization_servers' => array( 'https://extrachill.com' ) ) );
+			$this->assertSame( array( 'https://auth.example.test' ), $metadata['authorization_servers'] );
+		} finally {
+			remove_filter( 'ec_site_url_override', $override, 10 );
 		}
 	}
 
