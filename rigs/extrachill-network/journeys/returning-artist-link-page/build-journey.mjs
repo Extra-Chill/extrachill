@@ -96,16 +96,11 @@ const steps = [
   step('returns-from-own-public-page', {
     url: PUBLIC,
     steps: [
-      // A signed-in artist's browser has been on the network before (that is
-      // where they signed in). Their first network page view primes the
-      // public host's editor hint, so opening their page directly later, with
-      // no referrer, still gets the pencil. Anonymous visitors are never
-      // redirected (#1247).
-      nav('http://artist.extrachill.com/'),
-      check("location.hostname === 'artist.extrachill.com'"),
+      // An earlier editor visit establishes the Link Pages session and hint.
+      nav('http://extrachill.link/edit'),
+      ...onEditor,
       nav(PUBLIC),
-      check("document.cookie.includes('ec_link_editor=1')"),
-      // The owner's pencil appears after a token handoff round-trip.
+      // The pencil recognizes the owner via the local session.
       { kind: 'waitFor', selector: '.extrch-link-page-edit-btn', timeout: '60s' },
       shot('public-page-owner-pencil'),
       { kind: 'click', selector: '.extrch-link-page-edit-btn' },

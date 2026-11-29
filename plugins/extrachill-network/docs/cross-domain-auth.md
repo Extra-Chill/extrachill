@@ -143,7 +143,7 @@ only; `/edit` refreshes them from the session before they expire.
 
 **Single Session**: User's WordPress session is one per user, not per domain — but only across sites that share the `.extrachill.com` cookie. The browser handoff creates an independent session on `extrachill.link`.
 
-**Logout Behavior**: The site's Log Out link ends the local WordPress session and sends the browser through the other domain to end that session too. On `extrachill.link`, logout also removes the editor hint and suppresses automatic sign-in. An explicit **Sign in to edit** still works.
+**Logout Behavior**: The site's Log Out link ends the local WordPress session and sends the browser through the other domain to end that session too. On `extrachill.link`, logout also removes the editor hint and suppresses automatic sign-in until a fresh network session is available on `/edit`. An explicit **Sign in to edit** still works.
 
 **Blog Switching**: User remains logged in when visiting different `.extrachill.com` sites
 
@@ -185,7 +185,7 @@ setcookie(
 
 1. `extrachill-users` verifies the session-bound logout nonce and calls `wp_logout()` to destroy the local session token and clear its cookies.
 2. `extrachill-network` sends the browser to the other host with a signed, single-use logout grant that expires after 60 seconds. The grant binds the account, destination and allow-listed return URL. The receiving host destroys its browser's session for that account and clears its own cookies, then redirects back with a 303. Link Pages logout returns to the originating public page (or the Link Pages root if the URL is not allowed); network logout returns to the originating site's home.
-3. On the Link Pages host, logout expires the editor hint and any outstanding SSO state. A host-only signed-out cookie blocks both the public pencil and `/edit` from starting SSO automatically, even with a stale editor signal. Successful explicit Link Pages SSO clears the marker.
+3. On the Link Pages host, logout expires the editor hint and any outstanding SSO state, and records the logout time in a host-only signed-out cookie. The cookie keeps the public pencil from checking the session, even with a stale editor signal. When the user opens `/edit` (including through **My Link Page**), the automatic handoff passes that time to the artist site. It mints a handoff only if the browser has a valid network session whose WordPress login time is strictly newer than the logout time. Otherwise it returns to the signed-out editor without prompting for network login. A legacy marker without a timestamp requires explicit sign-in. Successful Link Pages SSO clears the marker and sets the editor hint.
 
 WordPress stores both sites’ session tokens in the same user meta. Destroying all of a user's sessions invalidates both tokens; changing the password also invalidates existing WordPress auth cookies.
 
@@ -360,7 +360,7 @@ Cross-domain auth relies on:
 - `extrachill.link` as a native multisite domain for blog 13 (no domain-mapping drop-in)
 - `extrachill-network` defines `COOKIE_DOMAIN` as `''` on the canonical Link Pages host before core can derive it from the network domain. No third-party cookies are needed.
 - `/edit` and the header's Log In link start a browser handoff. The artist site uses the network session or redirects to its login page. It hands a 60-second, single-use token back in a URL fragment; an isolated page removes the fragment and submits the token by POST. The Link Pages host checks the initiating browser's state cookie before creating a session.
-- Public Link Pages remain cacheable: the pencil checks the local session separately, and only browsers with an editor hint, a remembered editor marker, or a network referrer try SSO automatically. The hint and marker are not credentials.
+- Network page views don't redirect to set an editor hint. Public Link Pages remain cacheable: only browsers with an editor hint from a previous handoff, a remembered editor in local storage, or a network referrer check the local session and try SSO automatically. These signals are not credentials.
 - When deploying, purge cached Link Pages HTML and any previously cached `/edit` response so the new button configuration and private editor response take effect.
 
 ### Cookie domain expectations
@@ -394,7 +394,7 @@ Cross-domain auth relies on:
 
 ### Logout behavior expectations
 
-Both front-channel hops must complete for both browser sessions to end. If the browser blocks the hop, the grant expires, or the hosts are signed in as different accounts, the other session is not logged out. A failed hop cannot undo the local logout. On Link Pages, the signed-out marker still blocks automatic SSO after a local logout.
+Both front-channel hops must complete for both browser sessions to end. If the browser blocks the hop, the grant expires, or the hosts are signed in as different accounts, the other session is not logged out. A failed hop cannot undo the local logout. On Link Pages, the signed-out marker still blocks automatic SSO with the old network session after a local logout.
 
 ## Cross-References
 

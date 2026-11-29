@@ -58,10 +58,12 @@ async function verify() {
 	assert.equal( new URL( result.navigations[ 0 ] ).searchParams.get( 'return' ), origin + '/band' );
 	assert.equal( ( await run( { referrer, attempted: true } ) ).navigations.length, 0 );
 	assert.equal( ( await run( { cookie: 'editor_hint=1' } ) ).navigations.length, 1 );
-	const signedOut = await run( { referrer, knownEditor: true, cookie: 'editor_hint=1; __Host-signed_out=1' } );
-	assert.equal( signedOut.requests.length, 0 );
-	assert.equal( signedOut.navigations.length, 0 );
-	const logoutDuringProbe = await run( { referrer, cookieAfterProbe: '__Host-signed_out=1' } );
+	for ( const marker of [ '1', '1780000000' ] ) {
+		const signedOut = await run( { referrer, knownEditor: true, cookie: 'editor_hint=1; __Host-signed_out=' + marker } );
+		assert.equal( signedOut.requests.length, 0 );
+		assert.equal( signedOut.navigations.length, 0 );
+	}
+	const logoutDuringProbe = await run( { referrer, cookieAfterProbe: '__Host-signed_out=1780000000' } );
 	assert.equal( logoutDuringProbe.requests.length, 1 );
 	assert.equal( logoutDuringProbe.navigations.length, 0 );
 	const notHint = await run( { cookie: 'not_editor_hint=1' } );
