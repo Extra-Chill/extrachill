@@ -35,12 +35,11 @@ class Test_Feature_Rollout_Abilities extends WP_UnitTestCase {
 		);
 		add_filter( 'ec_feature_default_tiers', static fn() => array( 'rollout_public' => 'team' ) );
 
-		// The WordPress PHPUnit bootstrap unhooks core's ability categories,
-		// which always exist in production. Register the core `site` category
-		// with only core's registrar attached (hooks are restored per test).
-		if ( ! wp_has_ability_category( 'site' ) ) {
+		// Make sure the plugin's own ability category exists (hooks are
+		// restored per test).
+		if ( ! wp_has_ability_category( 'extrachill-users' ) ) {
 			remove_all_actions( 'wp_abilities_api_categories_init' );
-			add_action( 'wp_abilities_api_categories_init', 'wp_register_core_ability_categories' );
+			add_action( 'wp_abilities_api_categories_init', 'extrachill_users_register_category' );
 			do_action( 'wp_abilities_api_categories_init' );
 		}
 		foreach ( array( 'extrachill/list-feature-rollouts', 'extrachill/set-feature-rollout' ) as $name ) {

@@ -252,7 +252,7 @@ The issue’s literal `extrachill/` is a dynamic-registration scanner artifact, 
 
 ## Feature rollout
 
-These abilities use the core `site` category. Writes go through `ec_feature_set_tier()` in `inc/core/gating.php`, the same function the Network Admin Feature Rollout screen uses.
+These abilities use the plugin's `extrachill-users` category. Writes go through `ec_feature_set_tier()` in `inc/core/gating.php`, the same function the Network Admin Feature Rollout screen uses.
 
 ### `extrachill/list-feature-rollouts`
 

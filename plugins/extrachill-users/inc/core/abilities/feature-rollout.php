@@ -73,7 +73,7 @@ function extrachill_users_register_feature_rollout_abilities() {
 		array(
 			'label'               => __( 'List Feature Rollouts', 'extrachill-users' ),
 			'description'         => __( 'List each registered feature with its code ceiling, starting tier, stored tier, and effective rollout tier.', 'extrachill-users' ),
-			'category'            => 'site',
+			'category'            => 'extrachill-users',
 			'input_schema'        => array(
 				'type'       => 'object',
 				'default'    => array(),
@@ -107,7 +107,7 @@ function extrachill_users_register_feature_rollout_abilities() {
 		array(
 			'label'               => __( 'Set Feature Rollout', 'extrachill-users' ),
 			'description'         => __( 'Set the live rollout tier of a registered feature. Rejects unknown features, invalid tiers, and tiers above the code ceiling.', 'extrachill-users' ),
-			'category'            => 'site',
+			'category'            => 'extrachill-users',
 			'input_schema'        => array(
 				'type'       => 'object',
 				'required'   => array( 'feature', 'tier' ),
