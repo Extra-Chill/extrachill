@@ -16,6 +16,7 @@ import {
  * Internal dependencies
  */
 import './style.scss';
+import PageLayout from './page-layout';
 
 const DEFAULT_STYLES = {
 	'--link-page-background-color': '#121212',
@@ -170,7 +171,9 @@ export const normalizeDocument = ( value = {} ) => {
 			bio: hasOwn( page, 'bio' )
 				? text( page.bio )
 				: text( identity.snapshot?.description ),
-			links: Array.isArray( sections ) ? sections : [],
+			links: Array.isArray( sections )
+				? sections.filter( ( section ) => section.type !== 'feed' )
+				: [],
 			styles: {
 				...DEFAULT_STYLES,
 				...( page.css_vars || page.styles || {} ),
@@ -1569,6 +1572,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 			? [ 'info' ]
 			: [] ),
 		'links',
+		...( configuration.pageLayout ? [ 'layout' ] : [] ),
 		...( capabilities.socials ? [ 'socials' ] : [] ),
 		'customize',
 		...( capabilities.subscriptions ? [ 'newsletter' ] : [] ),
@@ -2137,6 +2141,24 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 									limits={ limits }
 								/>
 							) }
+							{ active === 'layout' &&
+								configuration.pageLayout && (
+									<PageLayout
+										key={ draft.page.id }
+										pageId={ draft.page.id }
+										config={ configuration.pageLayout }
+										dirty={ dirty }
+										onSaved={ () => {
+											if (
+												identityRef.current ===
+													identityId &&
+												! dirtyAreasRef.current.size
+											) {
+												return load( identityId );
+											}
+										} }
+									/>
+								) }
 							{ active === 'socials' && (
 								<div className="ec-tab">
 									<Field label="Social Icon Position">

@@ -110,6 +110,7 @@ final class BootstrapAndPurityTest extends TestCase {
 			'partial component' => array( 'partial', 'ec_link_pages_runtime_partial' ),
 			'partial storage component' => array( 'partial_storage', 'ec_link_pages_runtime_partial' ),
 			'partial lifecycle component' => array( 'partial_lifecycle', 'ec_link_pages_runtime_partial' ),
+			'partial tabs component' => array( 'partial_tabs', 'ec_link_pages_runtime_partial' ),
 			'wrong constants' => array( 'wrong_constants', 'ec_link_pages_runtime_incompatible' ),
 			'wrong API' => array( 'wrong_api', 'ec_link_pages_runtime_incompatible' ),
 			'incompatible signature' => array( 'incompatible_signature', 'ec_link_pages_runtime_incompatible' ),

@@ -34,6 +34,11 @@ function extrachill_events_register_events_by_artist_ability(): void {
 						'minimum'     => 1,
 						'description' => __( 'Canonical main-site artist term ID.', 'extrachill-events' ),
 					),
+					'allow_mapping'  => array(
+						'type'        => 'boolean',
+						'description' => 'Allow lazy artist mapping. Set false for read-only projections.',
+						'default'     => true,
+					),
 					'scope'          => array(
 						'type' => 'string',
 						'enum' => array( 'upcoming', 'past', 'all' ),
@@ -86,7 +91,7 @@ function extrachill_events_ability_events_by_artist( array $input ) {
 		return new WP_Error( 'missing_artist_identity', __( 'A canonical artist_term_id is required.', 'extrachill-events' ), array( 'status' => 400 ) );
 	}
 
-	$resolved = extrachill_events_resolve_artist_term( $artist_term_id );
+	$resolved = extrachill_events_resolve_artist_term( $artist_term_id, $input['allow_mapping'] ?? true );
 	if ( is_wp_error( $resolved ) ) {
 		return $resolved;
 	}

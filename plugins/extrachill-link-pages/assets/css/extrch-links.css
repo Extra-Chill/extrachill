@@ -203,9 +203,45 @@ body {
   box-shadow: 0 0 16px var(--link-page-button-border-color, var(--link-page-accent));
 }
 .extrch-link-button-wrapper.is-featured {
+  font-size: 1.08em;
+  font-weight: 700;
+}
+.extrch-link-button-wrapper.is-featured.has-thumbnail,
+.extrch-link-button-wrapper.is-featured:has(.extrch-link-thumbnail) {
   min-height: 5em;
   padding: 1.3em;
   font-size: 1.2em;
+}
+.extrch-link-page-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: .75rem;
+  margin-block: 1rem;
+}
+.extrch-link-page-tabs a,
+.extrch-link-page-feed a {
+  color: var(--link-page-text-color);
+}
+.extrch-link-page-tabs a[aria-current="page"] {
+  font-weight: 700;
+  text-decoration: underline;
+}
+.extrch-link-page-feed {
+  text-align: start;
+  color: var(--link-page-text-color);
+}
+.extrch-link-page-feed li {
+  margin-block: .75rem;
+}
+.extrch-link-page-feed img {
+  display: block;
+  width: 5rem;
+  border-radius: var(--link-page-button-radius);
+}
+.extrch-link-page-feed small {
+  display: block;
+  color: var(--link-page-muted-text-color);
 }
 .extrch-link-thumbnail {
   width: 64px;
