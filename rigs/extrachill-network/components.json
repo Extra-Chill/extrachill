@@ -5,7 +5,7 @@
     "repo": "Extra-Chill/extrachill-theme",
     "asset": "extrachill.zip",
     "settingsKey": "extrachill_theme_source",
-    "note": "wp_codebox_extra_themes / inputs.extra_themes only accepts a remote https zip as of Automattic/wp-codebox#2519 (merged into wp-codebox main 2026-09-21 as v0.27.0). The wp-codebox CLI installed on this host is still v0.26.12 (packages/cli/dist not yet rebuilt past 'release: v0.26.12'), which only accepts an absolute local directory path. run.mjs auto-detects which mode to use from the value supplied in extrachill_theme_source: an https://...zip URL is passed straight through to inputs.extra_themes (forward-compatible, will start working the moment the installed CLI updates); anything else is treated as a local checkout path and mounted the way wordpress-multisite-e2e's run.mjs already does. There is no default: callers must supply extrachill_theme_source (a local checkout of the theme (themes/extrachill in Extra-Chill/extrachill), or eventually its release zip)."
+    "note": "The deploy gate supplies the Homeboy preview zip in extrachill_monorepo_packages. Local theme zips and directories use the rig's per-site activation step; remote zip overrides retain WP Codebox's single-site activation behavior."
   },
   "excludedComponents": [
     {

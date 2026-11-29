@@ -119,8 +119,12 @@ unless `MONOREPO_DEPLOY_AUTOMATION=enabled`.
    build with the server's deploy receipt and installed tree. Selection is
    read-only and needs no record of what was last deployed.
 3. **Gate:** when anything is outdated, boot the network rig once with
-   `HOMEBOY_SETTINGS_JSON={"extrachill_monorepo_source":"<absolute checkout>"}`.
-   A failed gate blocks the deploy. No emergency bypass is provided.
+   `extrachill_monorepo_packages` in `HOMEBOY_SETTINGS_JSON`. The map carries
+   `artifact_path` and `content_key` from every Select result, including
+   `current` components. Select and the gate share the runner filesystem;
+   the gate uses those zips without rebuilding. A missing package fails by
+   component ID. The gate summary and `component-packages.json` record the
+   paths and content keys. A failed gate blocks deploy; there is no bypass.
 4. **Deploy:** `homeboy deploy extrachill-monorepo --ref <sha> --outdated
    --verify --confirm-dangerous` deploys what is outdated, then receipt-checks
    exactly what it deployed. Discord reporting and 30-day evidence uploads
@@ -141,7 +145,11 @@ the next run, because selection always starts from the server's state.
   differ.
 
 Both workflows hold `deploy-main` for the whole job, gate included, with
-`cancel-in-progress: false`.
+`cancel-in-progress: false`. The release poller and journeys have no Select
+result with monorepo packages, so they use a separate Homeboy dry-run against
+an empty localhost target. The release poller combines those packages with
+its existing external release pins. The Homeboy package cache is still used;
+the rig never builds from the checkout.
 
 Targeted local checks:
 
