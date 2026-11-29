@@ -13,6 +13,7 @@ require_once __DIR__ . '/helpers.php';
 require_once __DIR__ . '/category.php';
 require_once __DIR__ . '/registry.php';
 
+require_once __DIR__ . '/handlers/resolve-artist-platforms.php';
 require_once __DIR__ . '/handlers/get-artist-data.php';
 require_once __DIR__ . '/handlers/get-link-page-data.php';
 require_once __DIR__ . '/handlers/preview-link-page.php';

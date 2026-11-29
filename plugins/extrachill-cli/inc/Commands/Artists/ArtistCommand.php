@@ -1041,6 +1041,52 @@ class ArtistCommand {
 	}
 
 	/**
+	 * Resolve one public artist URL. Prints suggestions as JSON.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <url>
+	 * : A supported artist or channel URL.
+	 *
+	 * [--artist=<id>]
+	 * : Target artist profile ID (required with --apply).
+	 *
+	 * [--apply]
+	 * : Fill only empty profile links and save matching public stats.
+	 *
+	 * @subcommand resolve
+	 */
+	public function resolve( $args, $assoc_args ) {
+		$this->ensure_artist_site_context();
+		$artist_id = filter_var( $assoc_args['artist'] ?? '', FILTER_VALIDATE_INT, array( 'options' => array( 'min_range' => 1 ) ) );
+		$apply     = isset( $assoc_args['apply'] );
+		if ( $apply && false === $artist_id ) {
+			WP_CLI::error( '--apply requires a valid --artist=<id>.' );
+		}
+
+		$ability = $this->get_artist_ability( 'extrachill/resolve-artist-platforms' );
+		if ( ! $ability || ( $apply && ! function_exists( 'extrachill_artist_platform_apply_resolved_platforms' ) ) ) {
+			WP_CLI::error( 'Artist platform resolver not available.' );
+		}
+		$result = $ability->execute( array( 'url' => $args[0] ) );
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+		if ( $apply && false !== $artist_id ) {
+			$applied = extrachill_artist_platform_apply_resolved_platforms( $artist_id, $result );
+			if ( is_wp_error( $applied ) ) {
+				WP_CLI::error( $applied->get_error_message() );
+			}
+		}
+		$json = wp_json_encode( $result, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES );
+		if ( false === $json ) {
+			WP_CLI::error( 'Could not encode the resolver result as JSON.' );
+			return;
+		}
+		WP_CLI::line( $json );
+	}
+
+	/**
 	 * Show point-in-time artist platform stats.
 	 *
 	 * Thin wrapper over the extrachill/get-artist-platform-stats ability:
