@@ -20,7 +20,7 @@ if ( false === strpos( $share_template, 'data-native-share-url=' ) || false === 
 }
 
 // Pinned design-system classes, plus the wrapper hook used by event and blog layouts.
-$share_allowed = array( 'ec-mini-dropdown', 'ec-mini-dropdown-toggle', 'ec-mini-dropdown-menu', 'button-2', 'share-dropdown' );
+$share_allowed = array( 'ec-mini-dropdown', 'ec-mini-dropdown-toggle', 'ec-mini-dropdown-menu', 'button-secondary', 'share-dropdown' );
 $share_markup  = preg_replace( '/<\?php.*?\?>/s', '', $share_template );
 preg_match_all( '/\bclass=["\']([^"\']+)["\']/', $share_markup, $share_matches );
 $share_classes = preg_split( '/\s+/', trim( implode( ' ', $share_matches[1] ) ), -1, PREG_SPLIT_NO_EMPTY );

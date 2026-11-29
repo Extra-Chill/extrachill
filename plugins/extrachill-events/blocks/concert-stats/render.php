@@ -110,10 +110,10 @@ if ( ! $user_id ) {
 								<?php esc_html_e( 'My Shows turns the concerts you have seen and the ones still ahead into a personal archive you can explore by date, artist, venue, city, and route.', 'extrachill-events' ); ?>
 							</p>
 							<div class="ec-action-row">
-								<a href="<?php echo esc_url( $signup_url ); ?>" class="button-1 button-large">
+								<a href="<?php echo esc_url( $signup_url ); ?>" class="button-primary button-large">
 									<?php esc_html_e( 'Start My Shows', 'extrachill-events' ); ?>
 								</a>
-								<a href="#how-it-works" class="button-2 button-large">
+								<a href="#how-it-works" class="button-secondary button-large">
 									<?php esc_html_e( 'See How It Works', 'extrachill-events' ); ?>
 								</a>
 							</div>
@@ -178,15 +178,15 @@ if ( ! $user_id ) {
 							<h2><?php esc_html_e( 'Start with the full My Shows guide', 'extrachill-events' ); ?></h2>
 							<p><?php esc_html_e( 'Learn how marking, search, imports, public histories, and each dashboard view fit together.', 'extrachill-events' ); ?></p>
 						</div>
-						<a href="<?php echo esc_url( extrachill_events_docs_url( 'getting-started-with-my-shows' ) ); ?>" class="button-2 button-large"><?php esc_html_e( 'Read the Guide', 'extrachill-events' ); ?></a>
+						<a href="<?php echo esc_url( extrachill_events_docs_url( 'getting-started-with-my-shows' ) ); ?>" class="button-secondary button-large"><?php esc_html_e( 'Read the Guide', 'extrachill-events' ); ?></a>
 					</section>
 
 					<section class="ec-concert-stats-marketing__closing">
 						<h2><?php esc_html_e( 'Your next favorite show belongs here.', 'extrachill-events' ); ?></h2>
 						<p><?php esc_html_e( 'Start with one concert. The archive grows from there.', 'extrachill-events' ); ?></p>
 						<div class="ec-action-row ec-action-row--center">
-							<a href="<?php echo esc_url( $signup_url ); ?>" class="button-1 button-large"><?php esc_html_e( 'Create Free Account', 'extrachill-events' ); ?></a>
-							<a href="<?php echo esc_url( $login_url ); ?>" class="button-2 button-large"><?php esc_html_e( 'Log In', 'extrachill-events' ); ?></a>
+							<a href="<?php echo esc_url( $signup_url ); ?>" class="button-primary button-large"><?php esc_html_e( 'Create Free Account', 'extrachill-events' ); ?></a>
+							<a href="<?php echo esc_url( $login_url ); ?>" class="button-secondary button-large"><?php esc_html_e( 'Log In', 'extrachill-events' ); ?></a>
 						</div>
 					</section>
 				</div>

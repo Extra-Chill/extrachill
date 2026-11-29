@@ -146,7 +146,7 @@ endif;
 			array(
 				'comment_notes_before' => '',
 				'comment_notes_after'  => '',
-				'class_submit'         => 'button-1 button-medium',
+				'class_submit'         => 'button-primary button-medium',
 			)
 		);
 	} else {

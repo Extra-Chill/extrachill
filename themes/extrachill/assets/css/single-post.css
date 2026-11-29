@@ -94,7 +94,7 @@
 }
 .related-tax-card:hover {
   box-shadow: 0 4px 16px rgba(83,148,11,0.13);
-  /* Background color on hover - consider using button-2 class if these become clickable buttons */
+  /* Background color on hover - consider using button-secondary class if these become clickable buttons */
 }
 .related-tax-thumb img {
   width: 100%;

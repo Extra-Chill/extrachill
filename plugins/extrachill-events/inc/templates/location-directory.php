@@ -123,7 +123,7 @@ unset( $region );
 			<label for="location-directory-search"><?php esc_html_e( 'Search cities', 'extrachill-events' ); ?></label>
 			<div class="events-location-search__controls">
 				<input id="location-directory-search" name="search" type="search" value="<?php echo esc_attr( $directory_search ); ?>" placeholder="<?php esc_attr_e( 'City or state', 'extrachill-events' ); ?>">
-				<button class="button-1 button-small" type="submit"><?php esc_html_e( 'Search', 'extrachill-events' ); ?></button>
+				<button class="button-primary button-small" type="submit"><?php esc_html_e( 'Search', 'extrachill-events' ); ?></button>
 			</div>
 		</form>
 	</div>

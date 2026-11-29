@@ -25,7 +25,7 @@ Universal navigation hook before footer.
 // Example usage
 add_action( 'extrachill_above_footer', function() {
     echo '<div class="custom-nav-section">';
-    echo '<a href="' . home_url() . '" class="button-1">Back to Home</a>';
+    echo '<a href="' . home_url() . '" class="button-primary">Back to Home</a>';
     echo '</div>';
 }, 20 );
 ```

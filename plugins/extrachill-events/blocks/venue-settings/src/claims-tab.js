@@ -72,7 +72,7 @@ export function ClaimsTab( { claims, venues, onRefresh } ) {
 								<ActionRow>
 									<button
 										type="button"
-										className="button-1 button-small"
+										className="button-primary button-small"
 										onClick={ () =>
 											review( claim, 'approved' )
 										}
@@ -81,7 +81,7 @@ export function ClaimsTab( { claims, venues, onRefresh } ) {
 									</button>
 									<button
 										type="button"
-										className="button-2 button-small"
+										className="button-secondary button-small"
 										onClick={ () =>
 											review( claim, 'rejected' )
 										}
@@ -161,7 +161,7 @@ export function ClaimPanel( {
 				<ActionRow>
 					<button
 						type="submit"
-						className="button-1"
+						className="button-primary"
 						disabled={ ! venueId }
 					>
 						Submit claim

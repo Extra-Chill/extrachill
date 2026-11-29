@@ -129,7 +129,7 @@ function extrachill_display_notices() {
 			foreach ( $notice['args']['actions'] as $action ) {
 				if ( isset( $action['label'], $action['url'] ) ) {
 					printf(
-						'<a href="%s" class="button-2 button-medium">%s</a> ',
+						'<a href="%s" class="button-secondary button-medium">%s</a> ',
 						esc_url( $action['url'] ),
 						esc_html( $action['label'] )
 					);

@@ -10,6 +10,7 @@
  * @var int|null $available Remaining inventory less advisory checkout holds.
  * @var array[] $ticket_types Buyer-visible ticket types, remaining less holds.
  * @var string  $entered_code Code from the page URL ('' for none).
+ * @var string  $purchase_class Button variant chosen by the checkout renderer.
  */
 defined( 'ABSPATH' ) || exit;
 $currency = strtoupper( $offer['currency'] );
@@ -30,7 +31,7 @@ foreach ( $ticket_types as $ticket_type ) {
 }
 ?>
 <details<?php echo '' !== $entered_code ? ' open' : ''; ?>>
-	<summary class="button-1"><?php esc_html_e( 'Buy tickets', 'extrachill-events' ); ?></summary>
+	<summary class="button-secondary"><?php esc_html_e( 'Buy tickets', 'extrachill-events' ); ?></summary>
 	<?php if ( 1 === count( $ticket_types ) ) : ?>
 		<p><?php echo esc_html( $format_price( (int) $ticket_types[0]['unit_price_minor'] ) ); ?>
 		<?php if ( $ticket_types[0]['unit_price_minor'] < $ticket_types[0]['price_minor'] ) : ?>
@@ -48,7 +49,7 @@ foreach ( $ticket_types as $ticket_type ) {
 	<?php endif; ?>
 	<form method="get" action="<?php echo esc_url( (string) get_permalink( $post_id ) ); ?>">
 		<p><label><?php esc_html_e( 'Have a code?', 'extrachill-events' ); ?> <input name="ticket_code" type="text" maxlength="32" autocomplete="off" value="<?php echo esc_attr( $entered_code ); ?>"></label>
-		<button class="button-3 button-small" type="submit"><?php esc_html_e( 'Apply', 'extrachill-events' ); ?></button></p>
+		<button class="button-tertiary button-small" type="submit"><?php esc_html_e( 'Apply', 'extrachill-events' ); ?></button></p>
 	</form>
 	<form data-ticket-checkout data-event="<?php echo esc_attr( (string) $post_id ); ?>">
 		<?php if ( $code ) : ?>
@@ -111,7 +112,7 @@ foreach ( $ticket_types as $ticket_type ) {
 			echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) );
 		}
 		?>
-		<button class="button-1" type="submit"><?php esc_html_e( 'Buy tickets', 'extrachill-events' ); ?></button>
+		<button class="<?php echo esc_attr( $purchase_class ); ?>" type="submit"><?php esc_html_e( 'Buy tickets', 'extrachill-events' ); ?></button>
 		<p class="notice notice-error" role="alert" data-ticket-error hidden></p>
 		<noscript><?php esc_html_e( 'Please enable JavaScript to buy tickets.', 'extrachill-events' ); ?></noscript>
 	</form>

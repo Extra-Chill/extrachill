@@ -63,7 +63,7 @@ The data-machine-events plugin renders action buttons container:
 ```html
 <div class="event-action-buttons">
     <!-- Ticket button (if ticket URL exists) -->
-    <a href="[ticket-url]" class="button-1 button-large">Buy Tickets</a>
+    <a href="[ticket-url]" class="button-primary button-large">Buy Tickets</a>
     
     <!-- Share button (rendered by this plugin) -->
     <!-- extrachill_share_button() output -->
@@ -99,7 +99,7 @@ See Styling → Single Event CSS documentation for flexbox container styles.
 ### With Ticket URL
 ```html
 <div class="event-action-buttons">
-    <a href="https://tickets.example.com" class="button-1 button-large">Buy Tickets</a>
+    <a href="https://tickets.example.com" class="button-primary button-large">Buy Tickets</a>
     <button class="share-button button-large">Share Event</button>
 </div>
 ```
@@ -193,7 +193,7 @@ add_action('wp_enqueue_scripts', array($this, 'enqueue_single_post_styles'));
 <div class="event-action-buttons">
     <!-- Ticket button (from data-machine-events) -->
     <a href="https://tickets.example.com/event/123" 
-       class="datamachine-ticket-button button-1 button-large" 
+       class="datamachine-ticket-button button-primary button-large"
        target="_blank" 
        rel="noopener noreferrer">
         Buy Tickets
@@ -201,7 +201,7 @@ add_action('wp_enqueue_scripts', array($this, 'enqueue_single_post_styles'));
     
     <!-- Share button (from extrachill-events via extrachill_share_button) -->
     <div class="share-button-container">
-        <button class="share-button button-large" 
+        <button class="share-button button-large"
                 data-share-url="https://events.extrachill.com/pearl-jam-wrigley-field/" 
                 data-share-title="Pearl Jam at Wrigley Field">
             Share Event

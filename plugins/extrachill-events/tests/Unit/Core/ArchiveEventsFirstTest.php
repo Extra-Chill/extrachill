@@ -1,4 +1,5 @@
 <?php
+// phpcs:disable WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- This test reads local source fixtures only.
 /**
  * Events-first archive layout contract (#847).
  *
@@ -62,7 +63,7 @@ final class ArchiveEventsFirstTest extends TestCase {
 			. file_get_contents( __DIR__ . '/../../../../extrachill-booking/inc/core/booking-ui.php' );
 
 		$this->assertIsString( $source );
-		preg_match_all( '/class="(button-(?:1|2|3|danger)\b[^"]*)"/', $source, $matches );
+		preg_match_all( '/class="(button-(?:primary|secondary|tertiary|danger|[123])\b[^"]*)"/', $source, $matches );
 		$this->assertNotEmpty( $matches[1] );
 		foreach ( $matches[1] as $classes ) {
 			$this->assertMatchesRegularExpression( '/\bbutton-(small|medium|large)\b/', $classes, "Button classes \"{$classes}\" need a size variant." );
@@ -103,7 +104,7 @@ final class ArchiveEventsFirstTest extends TestCase {
 
 	/** The archive and common bootstrap do not import booking UI. */
 	public function test_booking_ui_is_owned_by_the_booking_provider(): void {
-		$base = dirname( __DIR__, 3 );
+		$base    = dirname( __DIR__, 3 );
 		$archive = file_get_contents( $base . '/inc/templates/archive.php' );
 		$this->assertStringContainsString( "do_action( 'extrachill_events_venue_archive_actions', \$queried_term )", $archive );
 		$this->assertStringNotContainsString( 'VenueBooking', $archive );

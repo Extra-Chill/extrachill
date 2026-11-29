@@ -172,7 +172,7 @@ export function CalendarFeedTab( { venue } ) {
 		return (
 			<Panel>
 				<InlineStatus tone="error">{ loadError }</InlineStatus>
-				<button type="button" className="button-2" onClick={ load }>
+				<button type="button" className="button-secondary" onClick={ load }>
 					Retry
 				</button>
 			</Panel>
@@ -246,7 +246,7 @@ export function CalendarFeedTab( { venue } ) {
 			<ActionRow>
 				<button
 					type="button"
-					className="button-1"
+					className="button-primary"
 					disabled={ Boolean( busy ) || ! url.trim() }
 					onClick={ connect }
 				>
@@ -255,7 +255,7 @@ export function CalendarFeedTab( { venue } ) {
 				{ feed.bound && (
 					<button
 						type="button"
-						className="button-2"
+						className="button-secondary"
 						disabled={ Boolean( busy ) }
 						onClick={ sync }
 					>
@@ -265,7 +265,7 @@ export function CalendarFeedTab( { venue } ) {
 				{ feed.bound && (
 					<button
 						type="button"
-						className="button-2"
+						className="button-secondary"
 						disabled={ Boolean( busy ) }
 						onClick={ disconnect }
 					>

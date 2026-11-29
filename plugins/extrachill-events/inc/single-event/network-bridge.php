@@ -196,7 +196,7 @@ function ec_events_network_bridge( $post_id, $ticket_url = '', $timing = '' ) {
 		<div class="network-bridge-links ec-cross-site-links">
 			<?php foreach ( $cards as $card ) : ?>
 				<?php if ( ! empty( $card['is_same_site'] ) ) : ?>
-					<a href="<?php echo esc_url( $card['url'] ); ?>" class="button-3 button-small event-exploration-link"><?php echo esc_html( $card['term_name'] . ' ' . $card['label'] ); ?></a>
+					<a href="<?php echo esc_url( $card['url'] ); ?>" class="button-tertiary button-small event-exploration-link"><?php echo esc_html( $card['term_name'] . ' ' . $card['label'] ); ?></a>
 				<?php else : ?>
 					<?php extrachill_cross_site_link_button( $card, 'network-bridge-link event-exploration-link' ); ?>
 				<?php endif; ?>

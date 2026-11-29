@@ -242,7 +242,7 @@ add_action( 'extrachill_filter_bar_end', function () {
 	if ( is_tax( 'venue' ) ) {
 		$term = get_queried_object();
 		echo '<div class="venue-nav">';
-		echo '<a href="/venues/' . esc_attr( $term->slug ) . '/events/" class="button-2">View Events</a>';
+		echo '<a href="/venues/' . esc_attr( $term->slug ) . '/events/" class="button-secondary">View Events</a>';
 		echo '</div>';
 	}
 } );

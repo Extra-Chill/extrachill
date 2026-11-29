@@ -108,7 +108,7 @@ const ShowList = ( {
 			{ ! loading && page < pages && (
 				<ActionRow align="center">
 					<button
-						className="button-2 button-medium"
+						className="button-secondary button-medium"
 						onClick={ loadMore }
 						type="button"
 					>

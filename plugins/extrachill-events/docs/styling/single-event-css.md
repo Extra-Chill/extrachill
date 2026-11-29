@@ -175,7 +175,7 @@ These properties enable consistent theming across all card elements.
     
     <!-- Action buttons flexbox container -->
     <div class="event-action-buttons">
-        <a href="https://tickets.example.com" class="button-1 button-large">
+        <a href="https://tickets.example.com" class="button-primary button-large">
             Buy Tickets
         </a>
         <div class="share-button-container">

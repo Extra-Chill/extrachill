@@ -775,8 +775,8 @@ a.ec-concert-stats__stat {
 }
 
 /*
- * Action area inside the search-result row. The canonical button-1 /
- * button-2 classes own the button visuals; InlineStatus owns the error
+ * Action area inside the search-result row. The canonical button-primary /
+ * button-secondary classes own the button visuals; InlineStatus owns the error
  * pill. This rule only provides the column-stack layout (button on top,
  * error below, right-aligned) the ActionRow's right side needs.
  */

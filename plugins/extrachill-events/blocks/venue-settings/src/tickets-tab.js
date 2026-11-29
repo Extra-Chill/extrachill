@@ -198,7 +198,7 @@ function ShowSales( { event, onRefund, refunding, onCancel, cancelling } ) {
 			<p>
 				{ event.manage_url && (
 					<a
-						className="button-3 button-small"
+						className="button-tertiary button-small"
 						href={ event.manage_url }
 					>
 						Guest list and ticket settings

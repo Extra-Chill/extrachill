@@ -27,8 +27,8 @@ final class PartnerVenueEventsTest extends TestCase {
 		$this->assertFalse( ec_events_is_partner_rsvp( 102, 'ongoing' ) );
 		$this->assertFalse( ec_events_is_partner_rsvp( 103, 'upcoming' ) );
 
-		$this->assertSame( array( 'ticket-button', 'button-3', 'button-medium' ), extrachill_events_add_ticket_button_classes( array( 'ticket-button' ), 102, 'upcoming' ) );
-		$this->assertSame( array( 'ticket-button', 'button-1', 'button-medium' ), extrachill_events_add_ticket_button_classes( array( 'ticket-button' ), 103, 'upcoming' ) );
+		$this->assertSame( array( 'ticket-button', 'button-tertiary', 'button-medium' ), extrachill_events_add_ticket_button_classes( array( 'ticket-button' ), 102, 'upcoming' ) );
+		$this->assertSame( array( 'ticket-button', 'button-primary', 'button-medium' ), extrachill_events_add_ticket_button_classes( array( 'ticket-button' ), 103, 'upcoming' ) );
 
 		$this->expectOutputRegex( '/<h2>RSVP on Extra Chill<\/h2>/' );
 		ec_events_render_attendance_button( 102, 'https://seller.example/rsvp', 'upcoming' );
@@ -56,21 +56,47 @@ final class PartnerVenueEventsTest extends TestCase {
 		$GLOBALS['partner_booking']       = array();
 		$GLOBALS['partner_venue_data']    = array( 1524 => array( 'timezone' => 'America/New_York' ) );
 		$GLOBALS['partner_posts']         = array(
-			101 => (object) array( 'ID' => 101, 'post_title' => 'Show A', 'post_excerpt' => '<p>An evening &amp; more.</p>' ),
-			102 => (object) array( 'ID' => 102, 'post_title' => 'Show B', 'post_excerpt' => '' ),
-			103 => (object) array( 'ID' => 103, 'post_title' => 'Show C', 'post_excerpt' => '' ),
-			104 => (object) array( 'ID' => 104, 'post_title' => 'Show D', 'post_excerpt' => '' ),
+			101 => (object) array(
+				'ID'           => 101,
+				'post_title'   => 'Show A',
+				'post_excerpt' => '<p>An evening &amp; more.</p>',
+			),
+			102 => (object) array(
+				'ID'           => 102,
+				'post_title'   => 'Show B',
+				'post_excerpt' => '',
+			),
+			103 => (object) array(
+				'ID'           => 103,
+				'post_title'   => 'Show C',
+				'post_excerpt' => '',
+			),
+			104 => (object) array(
+				'ID'           => 104,
+				'post_title'   => 'Show D',
+				'post_excerpt' => '',
+			),
 		);
 		$GLOBALS['partner_event_data']    = array(
-			101 => array( 'performer' => 'Fallback Band', 'price' => '$10', 'ticketUrl' => 'https://seller.example/buy?aff=1' ),
-			102 => array( 'performer' => 'Solo Act', 'ticketUrl' => 'https://seller.example/rsvp' ),
-			103 => array( 'eventStatus' => 'EventCancelled', 'ticketUrl' => 'https://seller.example/x' ),
+			101 => array(
+				'performer' => 'Fallback Band',
+				'price'     => '$10',
+				'ticketUrl' => 'https://seller.example/buy?aff=1',
+			),
+			102 => array(
+				'performer' => 'Solo Act',
+				'ticketUrl' => 'https://seller.example/rsvp',
+			),
+			103 => array(
+				'eventStatus' => 'EventCancelled',
+				'ticketUrl'   => 'https://seller.example/x',
+			),
 			104 => array(),
 		);
 		// Page entities as ec_seo_build_event_schema() emits them for our own
 		// event pages: offers.url is the outside seller, Place.url the venue's
 		// own website, organizer.url a promoter site.
-		$GLOBALS['partner_schemas'] = array(
+		$GLOBALS['partner_schemas']   = array(
 			101 => array(
 				'@context'            => 'https://schema.org',
 				'@type'               => 'MusicEvent',
@@ -91,8 +117,14 @@ final class PartnerVenueEventsTest extends TestCase {
 					'url'   => 'https://pixelpromo.example/',
 				),
 				'performer'           => array(
-					array( '@type' => 'MusicGroup', 'name' => 'Band One' ),
-					array( '@type' => 'MusicGroup', 'name' => 'Band Two' ),
+					array(
+						'@type' => 'MusicGroup',
+						'name'  => 'Band One',
+					),
+					array(
+						'@type' => 'MusicGroup',
+						'name'  => 'Band Two',
+					),
 				),
 				'offers'              => array(
 					'@type'         => 'Offer',
@@ -113,7 +145,10 @@ final class PartnerVenueEventsTest extends TestCase {
 					'name'  => 'Lo-Fi Brewing',
 					'url'   => 'https://www.lofibrewing.com/',
 				),
-				'performer'   => array( '@type' => 'MusicGroup', 'name' => 'Solo Act' ),
+				'performer'   => array(
+					'@type' => 'MusicGroup',
+					'name'  => 'Solo Act',
+				),
 				'offers'      => array(
 					'@type'         => 'AggregateOffer',
 					'lowPrice'      => '10',
@@ -121,8 +156,16 @@ final class PartnerVenueEventsTest extends TestCase {
 					'priceCurrency' => 'USD',
 					'url'           => 'https://www.eventbrite.com/e/show-b-tickets-1',
 					'offers'        => array(
-						array( '@type' => 'Offer', 'price' => '10', 'url' => 'https://www.eventbrite.com/e/show-b-tickets-1?tier=ga' ),
-						array( '@type' => 'Offer', 'price' => '15', 'url' => 'https://www.ticketmaster.com/show-b/event/2' ),
+						array(
+							'@type' => 'Offer',
+							'price' => '10',
+							'url'   => 'https://www.eventbrite.com/e/show-b-tickets-1?tier=ga',
+						),
+						array(
+							'@type' => 'Offer',
+							'price' => '15',
+							'url'   => 'https://www.ticketmaster.com/show-b/event/2',
+						),
 					),
 				),
 			),
@@ -132,24 +175,66 @@ final class PartnerVenueEventsTest extends TestCase {
 				'name'        => 'Show C',
 				'eventStatus' => 'https://schema.org/EventCancelled',
 				'offers'      => array(
-					array( '@type' => 'Offer', 'url' => 'https://seller.example/x' ),
-					array( '@type' => 'Offer', 'url' => 'https://seller.example/y' ),
+					array(
+						'@type' => 'Offer',
+						'url'   => 'https://seller.example/x',
+					),
+					array(
+						'@type' => 'Offer',
+						'url'   => 'https://seller.example/y',
+					),
 				),
 			),
 		);
-		$offers = array(
-			102 => array( 'enabled' => true, 'sale_open' => true, 'remaining' => 5, 'price_minor' => 1250, 'currency' => 'usd' ),
-			104 => array( 'enabled' => true, 'sale_open' => false, 'remaining' => 0, 'price_minor' => 1000, 'currency' => 'usd' ),
+		$offers                       = array(
+			102 => array(
+				'enabled'     => true,
+				'sale_open'   => true,
+				'remaining'   => 5,
+				'price_minor' => 1250,
+				'currency'    => 'usd',
+			),
+			104 => array(
+				'enabled'     => true,
+				'sale_open'   => false,
+				'remaining'   => 0,
+				'price_minor' => 1000,
+				'currency'    => 'usd',
+			),
 		);
 		$GLOBALS['partner_abilities'] = array(
 			'data-machine-events/query-events'  => new PartnerAbilityDouble(
 				static function () {
 					return array(
 						'posts' => array(
-							array( 'event_id' => 101, 'title' => 'Show A &amp; Friends', 'permalink' => 'https://events.extrachill.com/events/show-a/', 'start_datetime' => '2026-12-01 20:00:00', 'end_datetime' => null ),
-							array( 'event_id' => 102, 'title' => 'Show B', 'permalink' => 'https://events.extrachill.com/events/show-b/', 'start_datetime' => '2026-07-04 19:30:00', 'end_datetime' => '2026-07-04 23:00:00' ),
-							array( 'event_id' => 103, 'title' => 'Show C', 'permalink' => 'https://events.extrachill.com/events/show-c/', 'start_datetime' => '2026-12-02 20:00:00', 'end_datetime' => '2026-12-02 20:00:00' ),
-							array( 'event_id' => 104, 'title' => 'Show D', 'permalink' => 'https://events.extrachill.com/events/show-d/', 'start_datetime' => '2026-12-03 20:00:00', 'end_datetime' => null ),
+							array(
+								'event_id'       => 101,
+								'title'          => 'Show A &amp; Friends',
+								'permalink'      => 'https://events.extrachill.com/events/show-a/',
+								'start_datetime' => '2026-12-01 20:00:00',
+								'end_datetime'   => null,
+							),
+							array(
+								'event_id'       => 102,
+								'title'          => 'Show B',
+								'permalink'      => 'https://events.extrachill.com/events/show-b/',
+								'start_datetime' => '2026-07-04 19:30:00',
+								'end_datetime'   => '2026-07-04 23:00:00',
+							),
+							array(
+								'event_id'       => 103,
+								'title'          => 'Show C',
+								'permalink'      => 'https://events.extrachill.com/events/show-c/',
+								'start_datetime' => '2026-12-02 20:00:00',
+								'end_datetime'   => '2026-12-02 20:00:00',
+							),
+							array(
+								'event_id'       => 104,
+								'title'          => 'Show D',
+								'permalink'      => 'https://events.extrachill.com/events/show-d/',
+								'start_datetime' => '2026-12-03 20:00:00',
+								'end_datetime'   => null,
+							),
 						),
 						'total' => 4,
 					);
@@ -162,7 +247,13 @@ final class PartnerVenueEventsTest extends TestCase {
 			),
 			'extrachill/get-event-ticket-offer' => new PartnerAbilityDouble(
 				static function ( $input ) use ( $offers ) {
-					return $offers[ $input['event'] ] ?? array( 'enabled' => false, 'sale_open' => false, 'remaining' => null, 'price_minor' => 0, 'currency' => 'usd' );
+					return $offers[ $input['event'] ] ?? array(
+						'enabled'     => false,
+						'sale_open'   => false,
+						'remaining'   => null,
+						'price_minor' => 0,
+						'currency'    => 'usd',
+					);
 				}
 			),
 		);
@@ -213,8 +304,12 @@ final class PartnerVenueEventsTest extends TestCase {
 		$this->assertSame( 'https://schema.org', $a['schema']['@context'] );
 		$this->assertSame( 'MusicEvent', $a['schema']['@type'] );
 		// Outside seller: the event page, never the seller/affiliate URL.
-		$this->assertSame( array( 'url' => 'https://events.extrachill.com/events/show-a/', 'label' => 'Get Tickets', 'kind' => 'external' ), $a['ticket'] );
-		$this->assertStringNotContainsString( 'seller.example', json_encode( $doc ) );
+		$this->assertSame( array(
+			'url'   => 'https://events.extrachill.com/events/show-a/',
+			'label' => 'Get Tickets',
+			'kind'  => 'external',
+		), $a['ticket'] );
+		$this->assertStringNotContainsString( 'seller.example', json_encode( $doc ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- Standalone test inspects JSON without WordPress serialization.
 	}
 
 	public function test_ticket_kinds_dates_and_fallbacks(): void {
@@ -229,24 +324,40 @@ final class PartnerVenueEventsTest extends TestCase {
 		$this->assertSame( 'https://events.extrachill.com/thumb-102.jpg', $b['image'], 'no schema image: featured image' );
 		$this->assertSame( array( $b['image'] ), $b['schema']['image'] );
 		$this->assertNull( $b['excerpt'] );
-		$this->assertSame( array( 'url' => 'https://events.extrachill.com/events/show-b/', 'label' => 'Get Tickets', 'kind' => 'checkout' ), $b['ticket'] );
+		$this->assertSame( array(
+			'url'   => 'https://events.extrachill.com/events/show-b/',
+			'label' => 'Get Tickets',
+			'kind'  => 'checkout',
+		), $b['ticket'] );
 
 		$c = $events[2];
 		$this->assertNull( $c['end'], 'end identical to start is no end' );
 		$this->assertSame( 'EventCancelled', $c['status'] );
-		$this->assertSame( array( 'url' => null, 'label' => 'Cancelled', 'kind' => 'none' ), $c['ticket'] );
+		$this->assertSame( array(
+			'url'   => null,
+			'label' => 'Cancelled',
+			'kind'  => 'none',
+		), $c['ticket'] );
 
 		$d = $events[3];
 		$this->assertNull( $d['schema'], 'schema is null when the SEO entity is unavailable' );
 		$this->assertSame( array(), $d['performers'] );
 		$this->assertNull( $d['image'] );
-		$this->assertSame( array( 'url' => null, 'label' => 'Sold Out', 'kind' => 'none' ), $d['ticket'] );
+		$this->assertSame( array(
+			'url'   => null,
+			'label' => 'Sold Out',
+			'kind'  => 'none',
+		), $d['ticket'] );
 	}
 
 	public function test_info_ticket_when_no_seller(): void {
 		$GLOBALS['partner_event_data'][101] = array();
 		$a                                  = PartnerVenueEvents::for_key( $this->key, 1 )['events'][0];
-		$this->assertSame( array( 'url' => 'https://events.extrachill.com/events/show-a/', 'label' => 'Event Details', 'kind' => 'info' ), $a['ticket'] );
+		$this->assertSame( array(
+			'url'   => 'https://events.extrachill.com/events/show-a/',
+			'label' => 'Event Details',
+			'kind'  => 'info',
+		), $a['ticket'] );
 	}
 
 	/**
@@ -279,10 +390,22 @@ final class PartnerVenueEventsTest extends TestCase {
 	public function test_schema_performer_list_projects_individual_names_in_order(): void {
 		$GLOBALS['partner_event_data'][101]['performer'] = 'Pixel Chix, Bruissierre, Dr. Primate, Poster Grrrl';
 		$GLOBALS['partner_schemas'][101]['performer']    = array(
-			array( '@type' => 'MusicGroup', 'name' => 'Pixel Chix' ),
-			array( '@type' => 'MusicGroup', 'name' => 'Bruissierre' ),
-			array( '@type' => 'MusicGroup', 'name' => 'Dr. Primate' ),
-			array( '@type' => 'MusicGroup', 'name' => 'Poster Grrrl' ),
+			array(
+				'@type' => 'MusicGroup',
+				'name'  => 'Pixel Chix',
+			),
+			array(
+				'@type' => 'MusicGroup',
+				'name'  => 'Bruissierre',
+			),
+			array(
+				'@type' => 'MusicGroup',
+				'name'  => 'Dr. Primate',
+			),
+			array(
+				'@type' => 'MusicGroup',
+				'name'  => 'Poster Grrrl',
+			),
 		);
 		$event = PartnerVenueEvents::for_key( $this->key, 1 )['events'][0];
 
@@ -295,10 +418,16 @@ final class PartnerVenueEventsTest extends TestCase {
 	}
 
 	public function test_booking_embed_url_requires_enabled_allowlisted_booking(): void {
-		$GLOBALS['partner_booking'][1524] = array( 'enabled' => true, 'embed' => array( 'allowed_parent_origins' => array() ) );
+		$GLOBALS['partner_booking'][1524] = array(
+			'enabled' => true,
+			'embed'   => array( 'allowed_parent_origins' => array() ),
+		);
 		$this->assertNull( PartnerVenueEvents::for_key( $this->key )['venue']['booking_embed_url'] );
 
-		$GLOBALS['partner_booking'][1524] = array( 'enabled' => true, 'embed' => array( 'allowed_parent_origins' => array( 'https://lofibrewing.com' ) ) );
+		$GLOBALS['partner_booking'][1524] = array(
+			'enabled' => true,
+			'embed'   => array( 'allowed_parent_origins' => array( 'https://lofibrewing.com' ) ),
+		);
 		$this->assertSame( 'https://events.extrachill.com/venue/lo-fi-brewing/?booking-embed=1', PartnerVenueEvents::for_key( $this->key )['venue']['booking_embed_url'] );
 	}
 
@@ -340,7 +469,10 @@ final class PartnerVenueEventsTest extends TestCase {
 		$this->assertSame( 50, $args['input_schema']['properties']['limit']['maximum'] );
 		$this->assertSame( 20, $args['input_schema']['properties']['limit']['default'] );
 
-		$doc = ( $args['execute_callback'] )( array( 'partner_key' => $this->key, 'limit' => 1 ) );
+		$doc = ( $args['execute_callback'] )( array(
+			'partner_key' => $this->key,
+			'limit'       => 1,
+		) );
 		$this->assertSame( 1524, $doc['venue']['id'] );
 		$this->assertSame( $args['output_schema']['required'], array_keys( $doc ) );
 		$this->assertSame( $args['output_schema']['properties']['events']['items']['required'], array_keys( $doc['events'][0] ) );
@@ -356,7 +488,10 @@ final class PartnerVenueEventsTest extends TestCase {
 		$this->assertSame( 'https://schema.org/InStock', $a['schema']['offers']['availability'] );
 		$this->assertSame( 'Lo-Fi Brewing', $a['schema']['location']['name'] );
 		$this->assertArrayNotHasKey( 'url', $a['schema']['location'], 'off-network venue website is dropped' );
-		$this->assertSame( array( '@type' => 'Organization', 'name' => 'Pixel Promotions' ), $a['schema']['organizer'] );
+		$this->assertSame( array(
+			'@type' => 'Organization',
+			'name'  => 'Pixel Promotions',
+		), $a['schema']['organizer'] );
 		$this->assertSame( 'https://events.extrachill.com/events/show-a/#event', $a['schema']['@id'] );
 
 		$this->assertOnlyExtraChillHosts( $a );
@@ -388,16 +523,31 @@ final class PartnerVenueEventsTest extends TestCase {
 
 	public function test_offer_list_with_ticket_url_points_every_offer_at_it(): void {
 		$GLOBALS['partner_schemas'][101]['offers'] = array(
-			array( '@type' => 'Offer', 'price' => '10', 'url' => 'https://www.eventbrite.com/e/a' ),
-			array( '@type' => 'Offer', 'price' => '20' ),
+			array(
+				'@type' => 'Offer',
+				'price' => '10',
+				'url'   => 'https://www.eventbrite.com/e/a',
+			),
+			array(
+				'@type' => 'Offer',
+				'price' => '20',
+			),
 		);
 		$a = PartnerVenueEvents::for_key( $this->key, 1 )['events'][0];
 
 		$this->assertSame( 'https://events.extrachill.com/events/show-a/', $a['ticket']['url'] );
 		$this->assertSame(
 			array(
-				array( '@type' => 'Offer', 'price' => '10', 'url' => $a['ticket']['url'] ),
-				array( '@type' => 'Offer', 'price' => '20', 'url' => $a['ticket']['url'] ),
+				array(
+					'@type' => 'Offer',
+					'price' => '10',
+					'url'   => $a['ticket']['url'],
+				),
+				array(
+					'@type' => 'Offer',
+					'price' => '20',
+					'url'   => $a['ticket']['url'],
+				),
 			),
 			$a['schema']['offers']
 		);
@@ -414,11 +564,11 @@ final class PartnerVenueEventsTest extends TestCase {
 	}
 
 	public function test_partner_schema_moves_the_flyer_to_the_front_without_duplicating_it(): void {
-		$card                                    = $GLOBALS['partner_schemas'][101]['image'];
-		$flyer                                   = 'https://events.extrachill.com/flyer-101.jpg';
+		$card                                     = $GLOBALS['partner_schemas'][101]['image'];
+		$flyer                                    = 'https://events.extrachill.com/flyer-101.jpg';
 		$GLOBALS['partner_thumbnails'][101]       = $flyer;
 		$GLOBALS['partner_schemas'][101]['image'] = array( $card, $flyer, 'https://cdn.seller.example/poster.jpg' );
-		$event                                   = PartnerVenueEvents::for_key( $this->key, 1 )['events'][0];
+		$event                                    = PartnerVenueEvents::for_key( $this->key, 1 )['events'][0];
 
 		$this->assertSame( array( $flyer, $card ), $event['schema']['image'] );
 	}
@@ -434,7 +584,7 @@ final class PartnerVenueEventsTest extends TestCase {
 
 	public function test_offsite_schema_image_is_not_published(): void {
 		$GLOBALS['partner_schemas'][101]['image'] = array( 'https://cdn.seller.example/poster.jpg' );
-		$a = PartnerVenueEvents::for_key( $this->key, 1 )['events'][0];
+		$a                                        = PartnerVenueEvents::for_key( $this->key, 1 )['events'][0];
 
 		$this->assertSame( array(), $a['schema']['image'] );
 		$this->assertNull( $a['image'] );
@@ -442,7 +592,10 @@ final class PartnerVenueEventsTest extends TestCase {
 	}
 
 	public function test_whole_response_has_no_offsite_host(): void {
-		$GLOBALS['partner_booking'][1524] = array( 'enabled' => true, 'embed' => array( 'allowed_parent_origins' => array( 'https://www.lofibrewing.com' ) ) );
+		$GLOBALS['partner_booking'][1524] = array(
+			'enabled' => true,
+			'embed'   => array( 'allowed_parent_origins' => array( 'https://www.lofibrewing.com' ) ),
+		);
 		$this->assertOnlyExtraChillHosts( PartnerVenueEvents::for_key( $this->key, 20 ) );
 	}
 
@@ -453,7 +606,7 @@ final class PartnerVenueEventsTest extends TestCase {
 	 * @param mixed $value Response fragment.
 	 */
 	private function assertOnlyExtraChillHosts( $value ): void {
-		$json = json_encode( $value, JSON_UNESCAPED_SLASHES );
+		$json = json_encode( $value, JSON_UNESCAPED_SLASHES ); // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode -- Standalone test inspects JSON without WordPress serialization.
 		preg_match_all( '#(?:[a-z][a-z0-9+.-]*:)?//([^/"?\\#:\s]+)#i', $json, $matches );
 		$this->assertNotEmpty( $matches[1] );
 		foreach ( $matches[1] as $host ) {

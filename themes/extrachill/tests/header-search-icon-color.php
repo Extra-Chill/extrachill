@@ -52,11 +52,29 @@ require_search_icon_declaration( $css, '.search-icon.menu-open svg', 'transform'
 require_search_icon_declaration( $css, '.ec-icon', 'fill', 'currentColor' );
 require_search_icon_declaration( $css, '.header-search-panel .search-wrap button svg', 'fill', 'currentColor' );
 require_search_icon_declaration( $css, '.error-404 .search-wrap button svg', 'fill', 'currentColor' );
-require_search_icon_declaration( $css, 'button.button-1', 'color', 'var(--button-primary-text-color)' );
+require_search_icon_declaration( $css, 'button.button-primary', 'color', 'var(--button-primary-text-color)' );
+
+// The deprecated variants must receive exactly the same declarations, including hover.
+foreach ( array( 'primary', 'secondary', 'tertiary' ) as $index => $variant ) {
+	foreach ( array( '', 'a', 'input', 'button' ) as $element ) {
+		foreach ( array( '', ':hover' ) as $state ) {
+			$semantic     = $element . '.button-' . $variant . $state;
+			$legacy       = $element . '.button-' . ( $index + 1 ) . $state;
+			$rules        = search_icon_declarations( $css, $semantic );
+			$legacy_rules = search_icon_declarations( $css, $legacy );
+			if ( '' === $rules || $rules !== $legacy_rules ) {
+				fwrite( STDERR, "FAIL: $legacy must match $semantic.\n" );
+				exit( 1 );
+			}
+		}
+	}
+}
+
+require_search_icon_declaration( $css, 'button.button-primary:hover', 'background-color', 'var(--button-primary-hover-bg)' );
 
 $templates = array(
 	'inc/header/header-search.php'      => 'search-icon header-right-icon',
-	'inc/core/templates/searchform.php' => 'button-1 button-medium',
+	'inc/core/templates/searchform.php' => 'button-primary button-medium',
 );
 foreach ( $templates as $path => $classes ) {
 	$template = file_get_contents( dirname( __DIR__ ) . '/' . $path );

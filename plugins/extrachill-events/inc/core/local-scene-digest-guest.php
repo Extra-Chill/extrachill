@@ -749,7 +749,7 @@ function extrachill_events_render_guest_digest_form( $term, string $placement = 
 	?>
 	<form class="ec-digest-guest" data-ec-digest-guest data-location-slug="<?php echo esc_attr( $term->slug ); ?>" data-digest-scope="<?php echo esc_attr( $scope ); ?>" novalidate>
 		<input type="email" id="<?php echo esc_attr( $id ); ?>" aria-label="<?php esc_attr_e( 'Email', 'extrachill-events' ); ?>" name="email" autocomplete="email" placeholder="<?php esc_attr_e( 'you@example.com', 'extrachill-events' ); ?>" required>
-		<button type="submit" class="button-1 button-small" data-ec-track="<?php echo esc_attr( 'digest-guest-' . sanitize_key( $placement ) ); ?>"><?php echo 'venue' === $scope ? esc_html__( 'Get show updates', 'extrachill-events' ) : esc_html__( "Get this week's shows", 'extrachill-events' ); ?></button>
+		<button type="submit" class="button-secondary button-small" data-ec-track="<?php echo esc_attr( 'digest-guest-' . sanitize_key( $placement ) ); ?>"><?php echo 'venue' === $scope ? esc_html__( 'Get show updates', 'extrachill-events' ) : esc_html__( "Get this week's shows", 'extrachill-events' ); ?></button>
 		<?php
 		if ( function_exists( 'ec_render_turnstile_widget' ) ) {
 			echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) );

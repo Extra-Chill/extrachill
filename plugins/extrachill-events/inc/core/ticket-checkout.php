@@ -220,7 +220,9 @@ function extrachill_events_render_ticket_checkout( $post_id, $ticket_url = '', $
 		}
 		$ticket_types[] = $type;
 	}
-	$maximum = null === $available ? 10 : min( 10, (int) $available );
+	$maximum         = null === $available ? 10 : min( 10, (int) $available );
+	$is_partner_rsvp = function_exists( 'ec_events_is_partner_rsvp' ) && ec_events_is_partner_rsvp( (int) $post_id, $timing );
+	$purchase_class  = 'past' === $timing || $is_partner_rsvp ? 'button-secondary' : 'button-primary';
 	include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/ticket-checkout.php';
 }
 add_action( 'data_machine_events_action_buttons', 'extrachill_events_render_ticket_checkout', 7, 3 );
