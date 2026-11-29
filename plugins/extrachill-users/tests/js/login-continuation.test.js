@@ -19,14 +19,14 @@ jest.mock( '@extrachill/components', () => {
 		BlockShellInner: ( { children } ) =>
 			React.createElement( 'div', null, children ),
 		Panel: ( { children } ) => React.createElement( 'div', null, children ),
-		ResponsiveTabs: ( { tabs, active, renderPanel } ) =>
+		ResponsiveTabs: ( { tabs, active, onChange, renderPanel } ) =>
 			React.createElement(
 				'div',
 				null,
 				tabs.map( ( tab ) =>
 					React.createElement(
 						'button',
-						{ key: tab.id, role: 'tab' },
+						{ key: tab.id, role: 'tab', onClick: () => onChange( tab.id ) },
 						tab.label
 					)
 				),
@@ -54,7 +54,7 @@ function renderLoginPanel() {
 	const root = createRoot( container );
 
 	act( () => {
-		root.render( <LoginPanel config={ authConfig() } notice={ null } setNotice={ jest.fn() } /> );
+		root.render( <LoginPanel config={ authConfig() } googleReady={ true } notice={ null } setNotice={ jest.fn() } /> );
 	} );
 
 	return { container, root };
@@ -261,6 +261,83 @@ describe( 'GitHub sign-in', () => {
 	} );
 } );
 
+describe( 'Google sign-in availability', () => {
+	let container;
+	let root;
+	let previousActEnvironment;
+
+	beforeEach( () => {
+		previousActEnvironment = global.IS_REACT_ACT_ENVIRONMENT;
+		global.IS_REACT_ACT_ENVIRONMENT = true;
+		jest.useFakeTimers();
+		container = document.createElement( 'div' );
+		root = createRoot( container );
+	} );
+
+	afterEach( () => {
+		act( () => root.unmount() );
+		jest.useRealTimers();
+		global.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+	} );
+
+	test( 'keeps the Google controls out of both forms when GIS times out', async () => {
+		act( () => root.render( <LoginRegisterApp config={ authConfig() } /> ) );
+
+		const googleControls = '.social-login-divider, .social-login-buttons, .google-signin-button';
+		expect( container.querySelector( googleControls ) ).toBeNull();
+
+		await act( async () => {
+			jest.advanceTimersByTime( 5000 );
+		} );
+
+		expect( container.querySelector( '#loginform' ) ).not.toBeNull();
+		expect( container.querySelector( googleControls ) ).toBeNull();
+
+		act( () => container.querySelectorAll( '[role="tab"]' )[ 1 ].click() );
+
+		expect( container.querySelector( '#extrachill_email' ) ).not.toBeNull();
+		expect( container.querySelector( googleControls ) ).toBeNull();
+	} );
+
+	test( 'initializes GIS before rendering a late-loading Google button', async () => {
+		const previousGoogle = window.google;
+		const previousSignIn = window.ECGoogleSignIn;
+		const previousConfig = window.ecGoogleConfig;
+		const init = jest.fn();
+		const renderAllButtons = jest.fn( () => container.querySelector( '.google-signin-button' ) );
+		window.ECGoogleSignIn = { init, renderAllButtons };
+		window.ecGoogleConfig = { clientId: 'client-id' };
+
+		try {
+			act( () => root.render( <LoginRegisterApp config={ authConfig() } /> ) );
+			expect( init ).not.toHaveBeenCalled();
+
+			await act( async () => {
+				window.google = { accounts: { id: {} } };
+				jest.advanceTimersByTime( 100 );
+			} );
+
+			expect( init ).toHaveBeenCalledWith( window.ecGoogleConfig );
+			expect( renderAllButtons.mock.invocationCallOrder[ 0 ] ).toBeGreaterThan( init.mock.invocationCallOrder[ 0 ] );
+			expect( renderAllButtons.mock.results[ 0 ].value.dataset.googleText ).toBe( 'continue_with' );
+		} finally {
+			window.google = previousGoogle;
+			window.ECGoogleSignIn = previousSignIn;
+			window.ecGoogleConfig = previousConfig;
+		}
+	} );
+
+	test( 'shows the cross-site redirect immediately without GIS', () => {
+		const redirectUrl = 'https://community.extrachill.com/login/';
+		act( () => {
+			root.render( <LoginRegisterApp config={ { ...authConfig(), googleSignInRedirectUrl: redirectUrl } } /> );
+		} );
+
+		expect( container.querySelector( '.social-login-divider' ) ).not.toBeNull();
+		expect( container.querySelector( 'a.google-signin-button' ).href ).toBe( redirectUrl );
+	} );
+} );
+
 describe( 'registration newsletter consent', () => {
 	let root;
 	let container;
@@ -293,7 +370,7 @@ describe( 'registration newsletter consent', () => {
 		};
 		jest.resetModules();
 		act( () => {
-			root.render( <RegisterPanel config={ authConfig() } notice={ null } setNotice={ jest.fn() } /> );
+			root.render( <RegisterPanel config={ authConfig() } googleReady={ true } notice={ null } setNotice={ jest.fn() } /> );
 		} );
 	} );
 
