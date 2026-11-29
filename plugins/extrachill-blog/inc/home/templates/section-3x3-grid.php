@@ -23,7 +23,7 @@ $events_url      = ec_get_site_url( 'events' );
 	<div class="home-3x3-col">
 		<div class="home-3x3-header">
 		<span class="home-3x3-label"><?php esc_html_e( 'Festival Wire', 'extrachill-blog' ); ?></span>
-		<a class="home-3x3-archive-link button-3 button-small" href="<?php echo esc_url( $wire_url ); ?>"><?php esc_html_e( 'View All', 'extrachill-blog' ); ?></a>
+		<a class="home-3x3-archive-link button-tertiary button-small" href="<?php echo esc_url( $wire_url ); ?>"><?php esc_html_e( 'View All', 'extrachill-blog' ); ?></a>
 		</div>
 		<div class="home-3x3-list">
 		<?php
@@ -55,7 +55,7 @@ $events_url      = ec_get_site_url( 'events' );
 	<div class="home-3x3-col">
 		<div class="home-3x3-header">
 		<span class="home-3x3-label"><?php esc_html_e( 'Latest Stories', 'extrachill-blog' ); ?></span>
-		<a class="home-3x3-archive-link button-3 button-small" href="<?php echo esc_url( home_url( '/blog/' ) ); ?>"><?php esc_html_e( 'View All', 'extrachill-blog' ); ?></a>
+		<a class="home-3x3-archive-link button-tertiary button-small" href="<?php echo esc_url( home_url( '/blog/' ) ); ?>"><?php esc_html_e( 'View All', 'extrachill-blog' ); ?></a>
 		</div>
 		<div class="home-3x3-list">
 		<?php
@@ -94,7 +94,7 @@ $events_url      = ec_get_site_url( 'events' );
 		<div class="home-3x3-stacked-section">
 			<div class="home-3x3-header">
 				<span class="home-3x3-label"><?php esc_html_e( 'Top Event Markets', 'extrachill-blog' ); ?></span>
-				<a class="home-3x3-archive-link button-3 button-small" href="<?php echo esc_url( $events_url ); ?>"><?php esc_html_e( 'View All', 'extrachill-blog' ); ?></a>
+				<a class="home-3x3-archive-link button-tertiary button-small" href="<?php echo esc_url( $events_url ); ?>"><?php esc_html_e( 'View All', 'extrachill-blog' ); ?></a>
 			</div>
 			<?php if ( ! empty( $location_counts ) ) : ?>
 				<div class="taxonomy-badges home-city-badges">

@@ -533,7 +533,9 @@ const GiveawayPane = (): ReactElement => {
 						'button',
 						{
 							type: 'button',
-							className: 'button-1 button-medium',
+							className: hasPreview
+								? 'button-secondary button-medium'
+								: 'button-primary button-medium',
 							onClick: loadPreview,
 							disabled: isLoading || ! mediaInput.trim(),
 						},
@@ -546,7 +548,7 @@ const GiveawayPane = (): ReactElement => {
 								'button',
 								{
 									type: 'button',
-									className: 'button-1 button-medium',
+									className: 'button-primary button-medium',
 									onClick: () => drawWinners(),
 									disabled:
 										isDrawing ||
@@ -760,7 +762,7 @@ const GiveawayPane = (): ReactElement => {
 										'button',
 										{
 											type: 'button',
-											className: 'button-1 button-medium',
+											className: 'button-secondary button-medium',
 											onClick: () =>
 												announceWinner( winner ),
 											disabled:
@@ -788,7 +790,7 @@ const GiveawayPane = (): ReactElement => {
 							'button',
 							{
 								type: 'button',
-								className: 'button-2 button-medium',
+								className: 'button-secondary button-medium',
 								onClick: redraw,
 							},
 							__(

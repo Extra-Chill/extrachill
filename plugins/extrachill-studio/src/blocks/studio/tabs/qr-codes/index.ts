@@ -116,7 +116,7 @@ const QrCodesPane = (): ReactElement => {
 						'button',
 						{
 							type: 'button',
-							className: 'button-1 button-medium',
+							className: 'button-primary button-medium',
 							onClick: generateQrCode,
 							disabled: isLoading,
 						},
@@ -157,7 +157,7 @@ const QrCodesPane = (): ReactElement => {
 							'a',
 							{
 								className:
-									'button-1 button-medium ec-studio-qr-result__download',
+									'button-secondary button-medium ec-studio-qr-result__download',
 								href: imageUrl,
 								download: 'extrachill-qr-code.png',
 							},

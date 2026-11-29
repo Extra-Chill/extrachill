@@ -94,7 +94,7 @@ do_action( 'extrachill_before_body_content' );
 								</div>
 							</div>
 							<div class="filter-actions">
-								<button id="festival-filter-button" class="filter-button button-1 button-medium" type="submit">Apply Filters</button>
+								<button id="festival-filter-button" class="filter-button button-primary button-medium" type="submit">Apply Filters</button>
 								<a href="<?php echo esc_url( (string) get_post_type_archive_link( 'festival_wire' ) ); ?>" class="filter-reset">Reset Filters</a>
 							</div>
 						</div>
@@ -155,7 +155,7 @@ do_action( 'extrachill_before_body_content' );
 					<h2 class="forum-cta-title">Join our Community!</h2>
 					<p class="forum-cta-description">Discuss with fellow festival fans and share your experiences in our community forum.</p>
 					<?php $community_url = ec_get_site_url( 'community' ); ?>
-					<a href="<?php echo esc_url( trailingslashit( $community_url ) . 'r/music-discussion' ); ?>" class="forum-cta-link button-1 button-medium" target="_blank" rel="noopener noreferrer">Visit the Forum</a>
+					<a href="<?php echo esc_url( trailingslashit( $community_url ) . 'r/music-discussion' ); ?>" class="forum-cta-link button-secondary button-medium" target="_blank" rel="noopener noreferrer">Visit the Forum</a>
 				</div>
 
 				<!-- Festival Wire FAQ Section -->

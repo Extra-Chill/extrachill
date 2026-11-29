@@ -126,7 +126,7 @@
 
 ### Changed
 - Improved container structure on wire hub homepage by adding `<div class="festival-wire-page">` wrapper for better CSS targeting and consistent layout
-- Enhanced "View all Festival Wire" button on homepage hub with `button-1 button-medium` classes to match theme design system
+- Applied the theme's medium-sized primary button styling to "View all Festival Wire" on the homepage hub
 - Cleaned up archive template by removing redundant sidebar and commented-out pagination code
 - Simplified content card meta display by removing unnecessary author/location placeholder comments
 
@@ -221,7 +221,7 @@
 - Single post template now uses theme action hooks for consistent layout
 - Related posts section uses theme's `.related-tax-section` pattern
 - Simplified CSS by removing redundant styles inherited from theme
-- Updated archive button styling to use theme's `button-1` class
+- Applied the theme's primary button styling to the archive button
 - Updated forum CTA link to new URL structure
 
 ### Fixed

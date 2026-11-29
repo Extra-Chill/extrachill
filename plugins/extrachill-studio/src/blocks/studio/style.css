@@ -1162,7 +1162,7 @@
 		height: 56px;
 	}
 
-	.ec-studio-article-source__selected .button-1 {
+	.ec-studio-article-source__selected .button-secondary {
 		grid-column: 1 / -1;
 		width: 100%;
 	}

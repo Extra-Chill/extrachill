@@ -3,7 +3,7 @@
  *
  * Styles the contextual cross-site section rendered after single posts by the
  * shared network bridge primitive (extrachill_render_network_bridge()). Reuses
- * the cross-site link button styling (button-3 button-small) from the shared
+ * the cross-site link button styling (button-tertiary button-small) from the shared
  * cross-site link renderer; this file only lays out the section and its link
  * row. Centralized here so the blog, events, and wire bridges share one
  * stylesheet instead of three identical copies.
