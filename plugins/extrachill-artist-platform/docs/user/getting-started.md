@@ -7,8 +7,8 @@ Give people one place to learn about your music, find your important links, and 
 1. Open [Join Extra Chill](https://extrachill.link/join).
 2. Sign in, or create an account if you do not have one.
 3. Name your artist and choose a **Performer Type**: **Music** (the default) or **Comedy**. Extra Chill lists comedy acts as performers rather than bands. Genre only applies to music.
-4. Open the link page editor and add the destinations people need most, such as your music or tickets.
-5. Choose a picture and colors, then save your changes.
+4. Save your artist profile.
+5. Open the link page editor and choose **Get your free link-in-bio** to create your link page. Add the destinations people need most, such as your music or tickets, then choose a picture and colors and save your changes.
 6. Open your public profile and link page to check what people will see.
 
 Use your existing account if you already have one. A second account can make it harder to find the artist you manage.
