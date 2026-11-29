@@ -149,7 +149,7 @@ export default function Analytics() {
 							{ artistSlug && linkPageBaseUrl && (
 								<a
 									href={ `${ linkPageBaseUrl }/${ artistSlug }` }
-									className="button-3 button-small"
+									className="button-tertiary button-small"
 								>
 									{ __(
 										'View Link Page',

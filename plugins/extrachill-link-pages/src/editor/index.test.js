@@ -363,16 +363,18 @@ describe( 'portable editor behavior', () => {
 		).not.toBeNull();
 		const submit = container.querySelector( 'button[type="submit"]' );
 		expect( submit.textContent ).toBe( 'Save changes' );
+		expect( submit.className ).toBe( 'button-primary button-medium' );
 		expect( submit.disabled ).toBe( true );
 		await act( async () =>
 			container.querySelector( '[role="tab"][id$="-links"]' ).click()
 		);
 		expect(
 			container.querySelector( '.ec-lpe-add-section' ).className
-		).toBe( 'button-3 button-small ec-lpe-add-section' );
-		await act( async () =>
-			container.querySelector( '.ec-lpe-links-empty__add-link' ).click()
-		);
+		).toBe( 'button-tertiary button-small ec-lpe-add-section' );
+		const addLink = container.querySelector( '.ec-lpe-links-empty__add-link' );
+		expect( addLink.classList.contains( 'button-secondary' ) ).toBe( true );
+		expect( [ ...container.querySelectorAll( '.button-primary' ) ] ).toEqual( [ submit ] );
+		await act( async () => addLink.click() );
 		expect( container.querySelector( '.ec-lpe-links-empty' ) ).toBeNull();
 		expect(
 			container.querySelectorAll( 'input[aria-label="Link title"]' )
@@ -424,7 +426,7 @@ describe( 'portable editor behavior', () => {
 				button.classList.contains(
 					button.textContent.trim() === 'Remove'
 						? 'button-danger'
-						: 'button-3'
+						: 'button-tertiary'
 				)
 			).toBe( true );
 		} );
@@ -594,7 +596,7 @@ describe( 'portable editor behavior', () => {
 			'.ec-qr-modal [role="dialog"]'
 		);
 		expect( dialog.querySelector( 'button' ).className ).toBe(
-			'button-3 button-small'
+			'button-tertiary button-small'
 		);
 		expect( dialog.querySelector( 'button' ) ).toBe(
 			document.activeElement

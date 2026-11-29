@@ -72,7 +72,7 @@ if ( empty( $artist_name ) ) {
 			>
 		</div>
 
-		<button type="submit" class="button-1 button-medium">
+		<button type="submit" class="button-primary button-medium">
 			<?php esc_html_e( 'Subscribe', 'extrachill-artist-platform' ); ?>
 		</button>
 

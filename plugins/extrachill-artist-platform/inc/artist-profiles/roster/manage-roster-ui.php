@@ -73,7 +73,7 @@ if ( ! function_exists('ec_display_manage_members_section') ) {
 							(<?php echo esc_html( $user_info->user_login ); ?>)</span>
 							<span class="member-status-label">(Linked Account)</span>
 							<?php if ( $user_info->ID !== $current_user_id ) : ?>
-								<button type="button" class="button-2 button-small ec-remove-member-button" data-user-id="<?php echo esc_attr( (string) $user_info->ID ); ?>" title="<?php esc_attr_e( 'Remove this member from artist', 'extrachill-artist-platform' ); ?>">&times; <?php esc_html_e('Remove', 'extrachill-artist-platform'); ?></button>
+								<button type="button" class="button-secondary button-small ec-remove-member-button" data-user-id="<?php echo esc_attr( (string) $user_info->ID ); ?>" title="<?php esc_attr_e( 'Remove this member from artist', 'extrachill-artist-platform' ); ?>">&times; <?php esc_html_e('Remove', 'extrachill-artist-platform'); ?></button>
 							<?php else : ?>
 								<span class="is-current-user"><?php esc_html_e('You', 'extrachill-artist-platform'); ?></span>
 							<?php endif; ?>
@@ -126,7 +126,7 @@ if ( ! function_exists('ec_display_manage_members_section') ) {
 		</ul>
 
 		<div id="ec-add-member-controls" style="margin-bottom: 20px;">
-			<a href="#" id="ec-show-add-member-form-link" class="button-2 button-medium"><?php esc_html_e('[+] Add Member', 'extrachill-artist-platform'); ?></a>
+			<a href="#" id="ec-show-add-member-form-link" class="button-secondary button-medium"><?php esc_html_e('[+] Add Member', 'extrachill-artist-platform'); ?></a>
 			<div id="ec-add-member-form-area" class="ec-add-member-form" style="display: none; margin-top: 15px;">
 				<h4><?php esc_html_e('Invite New Member by Email', 'extrachill-artist-platform'); ?></h4>
 				<div class="form-group">
@@ -135,7 +135,7 @@ if ( ! function_exists('ec_display_manage_members_section') ) {
 					</label>
 					<input type="email" id="ec-new-member-email-input" name="ec_new_member_email" style="width: 100%; max-width: 300px; margin-bottom:10px;">
 				</div>
-				<button type="button" id="ec-send-invite-member-button" class="button-2 button-medium"><?php esc_html_e('Send Invitation', 'extrachill-artist-platform'); ?></button>
+				<button type="button" id="ec-send-invite-member-button" class="button-secondary button-medium"><?php esc_html_e('Send Invitation', 'extrachill-artist-platform'); ?></button>
 				<a href="#" id="ec-cancel-add-member-form-link" style="margin-left: 10px; display: inline-block; vertical-align: middle;">
 					<?php esc_html_e('Cancel', 'extrachill-artist-platform'); ?>
 				</a>

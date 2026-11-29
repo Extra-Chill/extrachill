@@ -73,7 +73,7 @@ describe( 'shared editor Artist adapter', () => {
 			expect( button.className ).toBe(
 				button.textContent === 'Remove'
 					? 'button-danger button-small'
-					: 'button-3 button-small'
+					: 'button-tertiary button-small'
 			);
 		} );
 		expect( buttons.map( ( button ) => button.disabled ) ).toEqual( [
@@ -90,12 +90,18 @@ describe( 'shared editor Artist adapter', () => {
 		).toBe( 'ec-field__select' );
 	} );
 
-	it( 'saves only identity resources when only identity is dirty', async () => {
+	it( 'saves the Link Page title without updating the artist when identity is dirty', async () => {
 		await adapter.save( 7, draft, { dirtyAreas: [ 'identity' ] } );
-		expect( updateArtist ).toHaveBeenCalledTimes( 1 );
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/wp-abilities/v1/abilities/extrachill/save-link-page-settings/run',
+			method: 'POST',
+			data: { input: { artist_id: 7, display_title: 'Changed' } },
+		} );
+		expect( updateArtist ).not.toHaveBeenCalled();
 		expect( updateLinks ).not.toHaveBeenCalled();
 		expect( updateSocials ).not.toHaveBeenCalled();
-		expect( getArtist ).toHaveBeenCalledWith( 7 );
+		expect( getArtist ).not.toHaveBeenCalled();
 		expect( getLinks ).toHaveBeenCalledWith( 7 );
 		expect( getSocials ).toHaveBeenCalledWith( 7 );
 	} );
@@ -176,6 +182,7 @@ describe( 'shared editor Artist adapter — clearing all links (extrachill-artis
 
 		expect( window.confirm ).toHaveBeenCalledTimes( 1 );
 		expect( updateLinks ).not.toHaveBeenCalled();
+		expect( apiFetch ).not.toHaveBeenCalled();
 		expect( updateArtist ).not.toHaveBeenCalled();
 	} );
 
