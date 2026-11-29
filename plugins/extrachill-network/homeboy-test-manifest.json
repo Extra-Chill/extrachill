@@ -82,9 +82,6 @@
     "tests/frontend-path-resolver-runtime-smoke.php": {
       "environment": "standalone-php"
     },
-    "tests/link-editor-hint-smoke.php": {
-      "environment": "standalone-php"
-    },
     "tests/mail-system-send-smoke.php": {
       "environment": "standalone-php"
     },

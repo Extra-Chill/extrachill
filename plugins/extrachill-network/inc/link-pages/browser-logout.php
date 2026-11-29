@@ -5,6 +5,18 @@ defined( 'ABSPATH' ) || exit;
 
 const EC_LINK_LOGOUT_TTL = 60;
 
+/** Forget the editor hint and record when this browser signed out. */
+function ec_network_link_mark_signed_out(): void {
+	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! ec_network_link_session_transport_ok() || headers_sent() ) {
+		return;
+	}
+	$now = time();
+	ec_network_link_session_set_cookie( EC_LINK_EDITOR_HINT_COOKIE, '', 1, false );
+	ec_network_link_session_set_cookie( ec_network_link_signed_out_cookie(), (string) $now, $now + YEAR_IN_SECONDS, false );
+	ec_network_link_session_set_state_cookie( '', 1 );
+}
+add_action( 'wp_logout', 'ec_network_link_mark_signed_out', 10, 0 );
+
 /** Accept only configured network hosts (not Link Pages or arbitrary allowed redirects). */
 function ec_network_link_logout_network_return( string $url ): string {
 	$host    = wp_parse_url( $url, PHP_URL_HOST );
@@ -48,7 +60,7 @@ function ec_network_link_logout_redirect( string $url, int $user_id ): string {
 	if ( ! ec_network_link_session_transport_ok() ) {
 		return $url;
 	}
-	if ( ec_network_link_editor_hint_on_public_host() ) {
+	if ( ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) ) {
 		$base = ec_get_site_url( 'link_pages' );
 		$main = ec_get_site_url( 'main' );
 		if ( ! $base || ! $main ) {

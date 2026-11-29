@@ -44,6 +44,7 @@ class LinkPageSessionTest extends WP_UnitTestCase {
 			$this->assertSame( 'http', ec_network_link_session_scheme() );
 			$this->assertTrue( ec_network_link_session_transport_ok() );
 			$this->assertSame( 'ec_link_session_state', ec_network_link_session_state_cookie() );
+			$this->assertSame( 'ec_link_signed_out', ec_network_link_signed_out_cookie() );
 			$this->assertSame( 'http://extrachill.link/edit', ec_network_link_session_return_url( 'http://extrachill.link/edit' ) );
 			$this->assertSame( '', ec_network_link_session_return_url( 'https://extrachill.link/edit' ) );
 		} finally {
@@ -51,6 +52,7 @@ class LinkPageSessionTest extends WP_UnitTestCase {
 		}
 		$this->assertSame( 'https', ec_network_link_session_scheme() );
 		$this->assertSame( '__Host-ec_link_session_state', ec_network_link_session_state_cookie() );
+		$this->assertSame( '__Host-ec_link_signed_out', ec_network_link_signed_out_cookie() );
 	}
 
 	public function test_logout_grant_is_signed_single_use_and_bound_to_the_destination_and_account(): void {
@@ -179,24 +181,63 @@ class LinkPageSessionTest extends WP_UnitTestCase {
 		} );
 	}
 
-	public function test_signed_out_marker_blocks_automatic_handoff_with_login_prompt(): void {
+	public function test_signed_in_editor_records_the_hint_and_lifts_a_stale_logout_marker(): void {
+		$hint       = EC_LINK_EDITOR_HINT_COOKIE;
+		$signed_out = ec_network_link_signed_out_cookie();
+		$this->assertSame( array( $hint => '1' ), ec_network_link_editor_hint_changes( array() ) );
+		$this->assertSame( array(), ec_network_link_editor_hint_changes( array( $hint => '1' ) ) );
+		$this->assertSame(
+			array( $signed_out => '', $hint => '1' ),
+			ec_network_link_editor_hint_changes( array( $signed_out => '1795930000' ) )
+		);
+	}
+
+	public function test_edit_view_by_a_signed_in_user_is_not_redirected_to_sso(): void {
+		$original_server = $_SERVER;
+		$redirect        = static function ( $location ) {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'wp_redirect', $redirect );
+		$GLOBALS['ec_link_page_edit_request'] = true;
+		try {
+			wp_set_current_user( self::factory()->user->create() );
+			$_SERVER['HTTP_HOST'] = 'extrachill.link';
+			ec_network_link_page_require_edit_session();
+			$this->assertTrue( true );
+		} finally {
+			$_SERVER = $original_server;
+			remove_filter( 'wp_redirect', $redirect );
+			unset( $GLOBALS['ec_link_page_edit_request'] );
+			wp_set_current_user( 0 );
+		}
+	}
+
+	public function test_automatic_edit_handoff_passes_logout_time_without_prompting_for_login(): void {
 		$original_server  = $_SERVER;
 		$original_get     = $_GET;
 		$original_cookies = $_COOKIE;
-		$return           = 'https://extrachill.link/edit?ec_link_sso=1';
+		$return           = 'https://extrachill.link/edit?ec_link_sso=1&link_page=42';
+		$signed_out_at    = (string) time();
 		$redirect         = static function ( $location ) {
 			throw new RuntimeException( $location );
 		};
 		add_filter( 'wp_redirect', $redirect );
 		try {
 			wp_set_current_user( 0 );
-			$_SERVER['HTTP_HOST']                        = 'extrachill.link';
-			$_SERVER['HTTPS']                            = 'on';
-			$_COOKIE[ ec_network_link_signed_out_cookie() ] = '1';
-			$_GET                                        = array( 'return' => $return, 'login' => '1', 'auto' => '1' );
-			$this->expectException( RuntimeException::class );
-			$this->expectExceptionMessage( $return );
-			ec_network_link_session_start();
+			$_SERVER['HTTP_HOST']                           = 'extrachill.link';
+			$_SERVER['HTTPS']                               = 'on';
+			$_COOKIE[ ec_network_link_signed_out_cookie() ] = $signed_out_at;
+			$_GET = array( 'return' => $return, 'login' => '1', 'auto' => '1' );
+			try {
+				ec_network_link_session_start();
+				$this->fail( 'The automatic edit handoff must redirect.' );
+			} catch ( RuntimeException $e ) {
+				parse_str( (string) wp_parse_url( $e->getMessage(), PHP_URL_QUERY ), $query );
+				$this->assertSame( '1', $query['ec_link_session_mint'] );
+				$this->assertSame( $return, $query['return'] );
+				$this->assertSame( $signed_out_at, $query['signed_out_at'] );
+				$this->assertArrayNotHasKey( 'login', $query );
+			}
 		} finally {
 			$_SERVER = $original_server;
 			$_GET    = $original_get;
@@ -205,36 +246,34 @@ class LinkPageSessionTest extends WP_UnitTestCase {
 		}
 	}
 
-	public function test_fresh_network_sign_in_priming_ends_an_earlier_link_sign_out(): void {
-		$original_server  = $_SERVER;
-		$original_get     = $_GET;
+	public function test_automatic_relogin_requires_the_current_network_session_to_be_newer_than_logout(): void {
 		$original_cookies = $_COOKIE;
-		$return           = 'https://extrachill.com/some-page/';
-		$redirect         = static function ( $location ) {
-			throw new RuntimeException( $location );
-		};
-		add_filter( 'wp_redirect', $redirect );
+		$user_id          = self::factory()->user->create();
+		$sessions         = WP_Session_Tokens::get_instance( $user_id );
+		$expires          = time() + HOUR_IN_SECONDS;
+		$signed_out_at    = time() - 60;
+		$older            = $sessions->create( $expires );
+		$newer            = $sessions->create( $expires );
+		$sessions->update( $older, array( 'expiration' => $expires, 'login' => $signed_out_at - 1 ) );
+		$sessions->update( $newer, array( 'expiration' => $expires, 'login' => $signed_out_at + 1 ) );
+
 		try {
-			$_SERVER['HTTP_HOST']                           = 'extrachill.link';
-			$_SERVER['HTTPS']                               = 'on';
-			$_COOKIE[ ec_network_link_signed_out_cookie() ] = '1';
-			$_GET = array( 'action' => EC_LINK_EDITOR_HINT_ACTION, 'return' => $return );
-			$this->assertTrue( ec_network_link_is_signed_out() );
-			try {
-				ec_network_link_editor_hint_handle();
-				$this->fail( 'The hint hop must return to the network.' );
-			} catch ( RuntimeException $e ) {
-				$this->assertSame( $return, $e->getMessage() );
-			}
+			wp_set_current_user( $user_id );
+			$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( $user_id, $expires, 'logged_in', $older );
+			$this->assertSame( 0, ec_network_link_session_mint_user( (string) $signed_out_at ) );
+
+			$_COOKIE[ LOGGED_IN_COOKIE ] = wp_generate_auth_cookie( $user_id, $expires, 'logged_in', $newer );
+			$this->assertSame( $user_id, ec_network_link_session_mint_user( (string) $signed_out_at ) );
+			$this->assertSame( 0, ec_network_link_session_mint_user( (string) ( $signed_out_at + 1 ) ) );
+			$this->assertSame( 0, ec_network_link_session_mint_user( '1' ) ); // Legacy marker without a logout time.
+			$this->assertSame( $user_id, ec_network_link_session_mint_user( null ) );
+
+			$sessions->destroy( $newer );
+			$this->assertSame( 0, ec_network_link_session_mint_user( (string) $signed_out_at ) );
 		} finally {
-			$_SERVER = $original_server;
-			$_GET    = $original_get;
 			$_COOKIE = $original_cookies;
-			remove_filter( 'wp_redirect', $redirect );
+			wp_set_current_user( 0 );
 		}
-		$source = (string) file_get_contents( dirname( __DIR__ ) . '/inc/link-pages/editor-hint.php' );
-		$handle = substr( $source, (int) strpos( $source, 'function ec_network_link_editor_hint_handle' ) );
-		$this->assertStringContainsString( 'ec_network_link_clear_signed_out();', substr( $handle, 0, (int) strpos( $handle, 'nocache_headers' ) ) );
 	}
 
 	public function test_session_token_endpoint_is_same_origin_admin_ajax(): void {
