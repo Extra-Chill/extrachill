@@ -2,6 +2,7 @@
 // Uses theme design system from extrachill/assets/css/root.css
 
 @use '../../../node_modules/@extrachill/components/styles/components' as *;
+@use '@extrachill/tokens/css/_breakpoints.scss' as bp;
 
 .ec-am {
   display: grid;
@@ -196,7 +197,7 @@
 	font-size: var(--font-size-sm);
 }
 
-@media (max-width: 480px) {
+@media (max-width: bp.$bp-sm) {
 
 	.ec-am__inline {
 		flex-direction: column;

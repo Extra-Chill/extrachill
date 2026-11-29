@@ -10,6 +10,7 @@
 	"devDependencies": {
 		"@babel/core": "^7.29.7",
 		"@extrachill/components": "file:../../packages/components",
+		"@extrachill/tokens": "file:../../packages/tokens",
 		"@wordpress/babel-preset-default": "^8.55.0",
 		"@wordpress/element": "^10.0.0",
 		"@wordpress/jest-preset-default": "^14.2.0",

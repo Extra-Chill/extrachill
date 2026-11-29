@@ -1,4 +1,5 @@
 @use "@extrachill/components/styles/components.scss";
+@use "@extrachill/tokens/css/_breakpoints.scss" as bp;
 
 .ec-venue-settings-page {
 	padding-block: var(--wp--preset--spacing--40, 2rem);
@@ -691,6 +692,7 @@
 	text-align: center;
 }
 
+/* Stack early so the booking fields and live form preview both have room. */
 @media screen and (max-width: 1200px) {
 	.ec-booking-form-editor {
 		grid-template-columns: minmax(0, 1fr);
@@ -710,7 +712,7 @@
 	}
 }
 
-@media screen and (max-width: 480px) {
+@media screen and (max-width: bp.$bp-sm) {
 	.ec-managed-identity {
 		grid-template-columns: minmax(0, 1fr);
 		padding: var(--spacing-sm);

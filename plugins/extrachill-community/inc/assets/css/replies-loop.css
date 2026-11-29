@@ -112,7 +112,7 @@ li.bbp-body div.hentry {
     width: max-content;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .upvote-date {
         flex-direction: column;
         width: auto;
@@ -330,7 +330,7 @@ span.bbp-topic-post-date {
     margin-bottom: 1rem;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .topic-with-sidebar {
         flex-direction: column;
     }

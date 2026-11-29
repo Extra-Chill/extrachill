@@ -80,7 +80,7 @@
 }
 
 /* Mobile Responsiveness */
-@media (max-width: 600px) {
+@media (max-width: 767px) {
     .artist-profile-header {
         flex-direction: column; /* Stack vertically */
         align-items: center; /* Center items */
@@ -243,7 +243,7 @@
 /* --- End Artist Hero Section Styles --- */ 
 
 /* --- Mobile Adjustments for Hero --- */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .artist-hero {
         padding: 30px 15px; /* Reduced mobile padding for better proportions */
     }
@@ -338,7 +338,7 @@
 
 
 /* Responsive adjustments for the two-column layout */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .artist-details-columns {
         flex-direction: column; /* Stack columns */
         gap: 20px;
@@ -347,7 +347,7 @@
 } 
 
 /* Mobile Responsive Styles */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .artist-hero-top-row {
         justify-content: center; /* Center justify content on mobile */
     }

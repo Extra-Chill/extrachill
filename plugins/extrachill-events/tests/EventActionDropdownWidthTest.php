@@ -11,13 +11,15 @@
  * @package ExtraChillEvents
  */
 
-class EventActionDropdownWidthTest extends WP_UnitTestCase {
+use PHPUnit\Framework\TestCase;
+
+class EventActionDropdownWidthTest extends TestCase {
 
 	public function test_mobile_action_menus_span_their_toggles(): void {
-		$css = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'assets/css/single-event.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level stylesheet read; local plugin file.
+		$css = (string) file_get_contents( dirname( __DIR__ ) . '/assets/css/single-event.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level stylesheet read; local plugin file.
 
-		$this->assertMatchesRegularExpression( '/@media \(max-width: 768px\)\s*\{/', $css );
-		$mobile = substr( $css, (int) strpos( $css, '@media (max-width: 768px)' ) );
+		$this->assertMatchesRegularExpression( '/@media \(max-width: 767px\)\s*\{/', $css );
+		$mobile = substr( $css, (int) strpos( $css, '@media (max-width: 767px)' ) );
 
 		foreach ( array(
 			'.share-dropdown .ec-mini-dropdown-menu',

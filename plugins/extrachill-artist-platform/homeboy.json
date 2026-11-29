@@ -7,7 +7,8 @@
       "settings": {
         "local_workspace_dependencies": [
           { "name": "@extrachill/api-client", "path": "../../packages/api-client" },
-          { "name": "@extrachill/components", "path": "../../packages/components" }
+          { "name": "@extrachill/components", "path": "../../packages/components" },
+          { "name": "@extrachill/tokens", "path": "../../packages/tokens" }
         ],
         "phpunit_no_tests": "fail",
         "runtime_wordpress_version": "7.0",

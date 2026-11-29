@@ -17,4 +17,4 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: 24
-      - run: node --test tools/tests/plugin-breakpoints.test.mjs
+      - run: node --test tools/tests/plugin-breakpoints.test.mjs tools/tests/plugin-breakpoints-phase2c.test.mjs

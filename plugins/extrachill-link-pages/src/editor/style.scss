@@ -1,3 +1,5 @@
+@use '@extrachill/tokens/css/_breakpoints.scss' as bp;
+
 .ec-link-page-editor-root {
 	width: 100%;
 }
@@ -218,6 +220,7 @@
 	height: auto;
 }
 
+/* Stack before the 790px preview squeezes the editor controls. */
 @media (max-width: 1150px) {
 
 	.ec-editor__body {
@@ -229,7 +232,7 @@
 	}
 }
 
-@media (max-width: 600px) {
+@media (max-width: bp.$bp-md-below) {
 
 	.ec-editor__header {
 		align-items: stretch;
