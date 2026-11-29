@@ -38,6 +38,6 @@ The **Subscriptions** tab in **Settings** lists the updates you asked Extra Chil
 
 ## On-site and device notifications
 
-Select the notification bell or **Notifications** area to see account activity on the site. Some accounts may also have a choice for push notifications on a registered device, and a choice about automatically receiving replies on conversations you take part in. These options only help if the relevant device or conversation is available to your account.
+Select the notification bell or **Notifications** area to see account activity on the site. In **Settings**, you can also turn on **Push notifications** to get replies, mentions, and requests on your phone through the Extra Chill app. **Auto-subscribe to replies** signs you up for reply notifications on conversations you join.
 
 If you expected an email but did not get one, check your spam folder, confirm you are signed in to the right account, and make sure email notifications are enabled. If you opted out from an email link, turn them back on in **Settings**.

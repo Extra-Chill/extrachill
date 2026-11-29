@@ -4,7 +4,7 @@ A few choices help make your Extra Chill profile yours and make it easier to fin
 
 ## Complete first-time setup
 
-After you create an account, the welcome page asks you to set up your profile.
+After you create an account, the welcome page helps you finish your profile. One account works across every Extra Chill site, so you can use the same sign-in wherever you go.
 
 1. Choose a username. Use 3–60 characters made from letters, numbers, hyphens, or underscores.
 2. Add a **Local Scene** if you want. Search for a city or region. This helps you find live music nearby, and you can change it later.
