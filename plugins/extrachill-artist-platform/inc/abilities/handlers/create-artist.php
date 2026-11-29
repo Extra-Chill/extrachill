@@ -11,7 +11,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Create a new artist profile.
  *
- * @param array $input { name: string, bio?: string, local_city?: string, genres?: string[], user_id?: int }.
+ * @param array $input { name: string, bio?: string, local_city?: string, genres?: string[], performer_kind?: string, user_id?: int }.
  * @return array|WP_Error
  */
 function extrachill_artist_platform_ability_create_artist( $input ) {
@@ -27,6 +27,14 @@ function extrachill_artist_platform_ability_create_artist( $input ) {
 
 	if ( strlen( $name ) < 1 ) {
 		return new WP_Error( 'invalid_artist_name', 'Artist name is required.' );
+	}
+
+	$performer_kind = null;
+	if ( array_key_exists( 'performer_kind', $input ) ) {
+		$performer_kind = $input['performer_kind'];
+		if ( ! ec_artist_is_performer_kind( $performer_kind ) ) {
+			return ec_artist_invalid_performer_kind_error();
+		}
 	}
 
 	$local_scene = null;
@@ -123,7 +131,7 @@ function extrachill_artist_platform_ability_create_artist( $input ) {
 		// Fail closed: a genre write that cannot be resolved against the network
 		// vocabulary rolls the whole creation back instead of leaving a profile
 		// that silently lost its genres.
-		if ( ! empty( $genres ) ) {
+		if ( ! empty( $genres ) && ec_artist_performer_kind_has_genre( $performer_kind ) ) {
 			$genre_result = ec_artist_set_genres( $artist_id, $genres );
 			if ( is_wp_error( $genre_result ) ) {
 				if ( function_exists( 'ec_remove_artist_membership' ) ) {
@@ -143,6 +151,11 @@ function extrachill_artist_platform_ability_create_artist( $input ) {
 				}
 				return $genre_result;
 			}
+		}
+
+		// The setter only rejects invalid kinds, which were checked before insertion.
+		if ( null !== $performer_kind ) {
+			ec_artist_set_performer_kind( $artist_id, $performer_kind );
 		}
 
 		// Bind only after genre resolution; binding also mirrors the saved genres.
