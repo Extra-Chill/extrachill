@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.48.2] - 2026-11-29
+
+### Fixed
+- end Link Pages and network sessions on logout
+
 ## [2.48.1] - 2026-11-28
 
 ### Fixed
