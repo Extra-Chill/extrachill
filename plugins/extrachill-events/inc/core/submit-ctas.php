@@ -31,6 +31,15 @@ const EXTRACHILL_EVENTS_SUBMIT_PREFILL_ARGS = array(
 	'lineup' => 'submit_lineup',
 );
 
+// Block crawling prefilled CTA URLs without blocking the plain /submit page.
+add_filter(
+	'extrachill_seo_robots_extra_disallow_paths',
+	static function ( array $paths ): array {
+		$paths[] = '/*?submit_';
+		return $paths;
+	}
+);
+
 /** Longest prefill value accepted from the query string. */
 const EXTRACHILL_EVENTS_SUBMIT_PREFILL_MAX = 120;
 

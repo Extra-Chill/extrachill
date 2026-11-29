@@ -48,6 +48,13 @@ add_filter(
 		 */
 		$blocked_crawlers = apply_filters( 'extrachill_seo_robots_blocked_crawlers', array() );
 
+		/**
+		 * Filters additional robots.txt disallow paths for the wildcard user-agent.
+		 *
+		 * @param string[] $extra_disallow_paths Path patterns without the "Disallow:" prefix, empty by default.
+		 */
+		$extra_disallow_paths = apply_filters( 'extrachill_seo_robots_extra_disallow_paths', array() );
+
 		foreach ( $blocked_crawlers as $bot ) {
 			$extra_rules .= "User-agent: {$bot}\n";
 			$extra_rules .= "Disallow: /\n\n";
@@ -61,6 +68,10 @@ add_filter(
 
 		// Block WP REST API from indexing (content is served via HTML pages).
 		$extra_rules .= "Disallow: /wp-json/\n";
+
+		foreach ( $extra_disallow_paths as $path ) {
+			$extra_rules .= "Disallow: {$path}\n";
+		}
 
 		// Allow specific wp-content directories for assets.
 		$extra_rules .= "\n# Allow assets\n";
