@@ -20,6 +20,36 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+const EVENT_POST_TYPE     = 'data_machine_events';
+const EVENT_GRACE_SECONDS = 7 * 86400;
+
+/** Return null when the date API has no usable date. */
+function event_in_card_window( int $post_id, ?int $now = null ): ?bool {
+	if ( ! function_exists( 'datamachine_get_event_dates' ) ) {
+		return null;
+	}
+
+	$dates = datamachine_get_event_dates( $post_id );
+	$end   = ! empty( $dates->end_datetime ) ? $dates->end_datetime : ( $dates->start_datetime ?? '' );
+	$date  = is_string( $end ) && '' !== $end ? date_create_immutable( $end, wp_timezone() ) : false;
+	return $date ? $date->getTimestamp() >= ( $now ?? time() ) - EVENT_GRACE_SECONDS : null;
+}
+
+/** Return whether a post may serve or generate an OG card. */
+function card_is_eligible( \WP_Post $post ): bool {
+	return 'publish' === $post->post_status && ( EVENT_POST_TYPE !== $post->post_type || true === event_in_card_window( $post->ID ) );
+}
+
+/** Refresh cached page HTML when its share-card URL changes. */
+function purge_card_page( int $post_id ): void {
+	if ( function_exists( 'extrachill_cache_delete_url' ) ) {
+		$url = get_permalink( $post_id );
+		if ( $url ) {
+			extrachill_cache_delete_url( $url );
+		}
+	}
+}
+
 /**
  * Resolve the OG card template ID for a post.
  *
@@ -28,7 +58,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 function template_id_for_post( \WP_Post $post ): ?string {
 	$default_map = array(
-		'data_machine_events' => 'event_og_card',
+		EVENT_POST_TYPE => 'event_og_card',
 	);
 
 	/**

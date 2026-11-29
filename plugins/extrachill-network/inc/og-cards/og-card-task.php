@@ -6,11 +6,8 @@
  * the Data Machine task machinery (jobs table, undo, CLI surface, admin
  * UI, settings toggle) by extending DataMachine\Engine\AI\System\Tasks\SystemTask.
  *
- * Unlike AI-driven tasks, this one is purely synchronous CPU work (GD
- * rasterization, ~50ms). The OG image filter calls render_for_post()
- * directly so the card is ready by the time the meta tag is emitted —
- * the SystemTask shell exists primarily to plug into the rest of DM's
- * task tooling (CLI run, undo, audit) without reinventing it.
+ * Rendering runs in background tasks, never in the SEO filter. The trusted
+ * internal renderer is independent of the requesting user's permissions.
  *
  * @package ExtraChillNetwork\OgCards
  * @since 1.11.0
@@ -45,10 +42,14 @@ class OgCardGenerationTask extends SystemTask {
 			'description'     => 'Render branded Open Graph cards for posts that lack a featured image.',
 			'setting_key'     => 'og_card_generation_enabled',
 			'default_enabled' => true,
-			'trigger'         => 'On first share/crawler',
+			'trigger'         => 'On publish or card data change',
 			'trigger_type'    => 'event',
 			'supports_run'    => true,
 		);
+	}
+
+	public function requiresAgentContext(): bool {
+		return false;
 	}
 
 	public function supportsUndo(): bool {
@@ -59,8 +60,7 @@ class OgCardGenerationTask extends SystemTask {
 	 * Execute card generation for a single post.
 	 *
 	 * Called by the DM job runner (e.g. when triggered via `wp datamachine
-	 * system run og_card_generation --post_id=...`). The synchronous
-	 * filter path bypasses this and calls render_for_post() directly.
+	 * system run og_card_generation --post_id=...`) or the deferred save hook.
 	 *
 	 * @param int   $jobId  Job ID.
 	 * @param array $params { post_id, force? }.
@@ -123,6 +123,10 @@ class OgCardGenerationTask extends SystemTask {
 	 * @return array { cached_url?, cached_path?, reused_cache?, error? }
 	 */
 	public static function render_for_post( \WP_Post $post, bool $force = false ): array {
+		if ( ! card_is_eligible( $post ) ) {
+			return array( 'error' => "Post #{$post->ID} is not eligible for an OG card" );
+		}
+
 		$inspection = self::inspect_for_post( $post );
 
 		if ( null === $inspection['template_id'] ) {
@@ -145,16 +149,9 @@ class OgCardGenerationTask extends SystemTask {
 			);
 		}
 
-		if ( ! function_exists( 'wp_get_ability' ) ) {
-			return array( 'error' => 'Abilities API not available' );
-		}
-
-		$ability = wp_get_ability( 'datamachine/render-image-template' );
-		if ( ! $ability ) {
-			return array( 'error' => 'datamachine/render-image-template ability not registered' );
-		}
-
-		$result = $ability->execute(
+		// Trusted internal call to the same implementation the ability wraps.
+		// Do not bypass or weaken the public ability's permission callback.
+		$result = \DataMachine\Abilities\Media\ImageTemplateAbilities::renderTemplate(
 			array(
 				'template_id' => $inspection['template_id'],
 				'data'        => $inspection['data'],
@@ -169,7 +166,7 @@ class OgCardGenerationTask extends SystemTask {
 		);
 
 		if ( is_wp_error( $result ) ) {
-			return array( 'error' => 'Ability execution failed: ' . $result->get_error_message() );
+			return array( 'error' => 'Image rendering failed: ' . $result->get_error_message() );
 		}
 
 		if ( empty( $result['cached_urls'][0] ) ) {
@@ -190,6 +187,7 @@ class OgCardGenerationTask extends SystemTask {
 
 		update_post_meta( $post->ID, self::META_URL, $url );
 		update_post_meta( $post->ID, self::META_SIGNATURE, $signature );
+		purge_card_page( $post->ID );
 
 		return array(
 			'cached_url'   => $url,
@@ -221,7 +219,7 @@ class OgCardGenerationTask extends SystemTask {
 	 * }
 	 */
 	public static function inspect_for_post( \WP_Post $post ): array {
-		$template_id = template_id_for_post( $post );
+		$template_id = card_is_eligible( $post ) ? template_id_for_post( $post ) : null;
 		$data        = array();
 		$signature   = '';
 
@@ -335,23 +333,27 @@ class OgCardGenerationTask extends SystemTask {
 	 * @return void
 	 */
 	private static function delete_cached_file_for_url( string $url ): void {
-		$url = trim( $url );
-		if ( '' === $url ) {
-			return;
-		}
-
-		$path     = wp_parse_url( $url, PHP_URL_PATH );
-		$filename = is_string( $path ) ? wp_basename( $path ) : '';
+		$filename = self::bucket_filename_for_url( $url );
 		if ( '' === $filename ) {
 			return;
 		}
 
-		$upload_dir = wp_upload_dir();
-		$file       = trailingslashit( $upload_dir['basedir'] ) . self::CACHE_BUCKET . '/' . $filename;
+		$upload_dir = wp_upload_dir( null, false );
+		$bucket     = trailingslashit( $upload_dir['basedir'] ) . self::CACHE_BUCKET;
+		$file       = $bucket . '/' . $filename;
 
-		if ( file_exists( $file ) ) {
+		if ( ! is_link( $bucket ) && ! is_link( $file ) && is_file( $file ) ) {
 			wp_delete_file( $file );
 		}
+	}
+
+	/** Resolve a stored card URL to a filename in the OG card bucket. */
+	public static function bucket_filename_for_url( string $url ): string {
+		$path = wp_parse_url( trim( $url ), PHP_URL_PATH );
+		if ( ! is_string( $path ) || self::CACHE_BUCKET !== basename( dirname( $path ) ) || ! str_ends_with( $path, '.png' ) ) {
+			return '';
+		}
+		return wp_basename( $path );
 	}
 
 	/**
