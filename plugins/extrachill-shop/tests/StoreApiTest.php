@@ -33,11 +33,8 @@ final class StoreApiTest extends TestCase {
 		$_POST              = array();
 		unset( $_SERVER['REQUEST_METHOD'] );
 
-		$cart = new class() {
-			public $cart_context = 'store-api';
-			public $items = array();
-			public function get_cart() { return $this->items; }
-		};
+		$cart               = new WC_Cart();
+		$cart->cart_context = 'store-api';
 		$state = array(
 			// Keep the real plugin registrations; only the REST sender is request-specific.
 			'test_actions'             => $GLOBALS['test_actions'],

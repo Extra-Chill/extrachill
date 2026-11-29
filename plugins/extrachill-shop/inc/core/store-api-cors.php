@@ -29,11 +29,24 @@ function extrachill_shop_register_store_api_cors() {
 /**
  * Check the REST route prefix, not the URL path or a substring.
  *
- * @param string $route REST route.
+ * @param mixed $route REST route; query vars are not guaranteed strings.
  * @return bool
  */
 function extrachill_shop_is_store_api_route( $route ): bool {
 	return is_string( $route ) && 0 === stripos( $route, '/wc/store/' );
+}
+
+/**
+ * Whether the current WooCommerce cart was loaded by the Store API.
+ *
+ * WooCommerce leaves the cart unset outside cart-loading requests, so check
+ * it before reading its context.
+ *
+ * @return bool
+ */
+function extrachill_shop_is_store_api_cart(): bool {
+	$cart = function_exists( 'WC' ) ? WC()->cart : null;
+	return $cart instanceof WC_Cart && 'store-api' === $cart->cart_context;
 }
 
 /**

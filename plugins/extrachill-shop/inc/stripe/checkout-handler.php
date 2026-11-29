@@ -35,7 +35,7 @@ function extrachill_shop_single_seller( array $product_ids ) {
 function extrachill_shop_validate_add_to_cart( $valid, $product_id ) {
 	// The Store API fires this legacy filter first; use its action below so
 	// WooCommerce returns mixed_sellers rather than a generic notice error.
-	if ( 'store-api' === ( WC()->cart->cart_context ?? '' ) ) {
+	if ( extrachill_shop_is_store_api_cart() ) {
 		return $valid;
 	}
 
@@ -63,7 +63,7 @@ function extrachill_shop_store_api_validate_add_to_cart( $product ) {
 	$result    = extrachill_shop_single_seller( $ids );
 	if ( is_wp_error( $result ) ) {
 		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- WooCommerce serializes the fixed error as JSON.
-		throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException( $result->get_error_code(), $result->get_error_message(), 400 );
+		throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException( (string) $result->get_error_code(), $result->get_error_message(), 400 );
 	}
 }
 add_action( 'woocommerce_store_api_validate_add_to_cart', 'extrachill_shop_store_api_validate_add_to_cart' );

@@ -86,7 +86,7 @@ function extrachill_shop_validate_lifetime_membership_add_to_cart( $passed, $pro
 		return $passed;
 	}
 
-	$username = 'store-api' === ( WC()->cart->cart_context ?? '' )
+	$username = extrachill_shop_is_store_api_cart()
 		? ( $cart_item_data['community_username'] ?? '' )
 		: extrachill_shop_get_posted_community_username();
 	if ( empty( $username ) ) {
@@ -112,14 +112,14 @@ function extrachill_shop_validate_lifetime_membership_add_to_cart( $passed, $pro
  */
 function extrachill_shop_store_api_membership_cart_data( $data, $request ) {
 	if ( extrachill_shop_is_lifetime_membership_product_id( $data['id'] ) ) {
-		$username                                    = $request['extensions']['extrachill-shop']['community_username'] ?? '';
+		$username                                     = $request['extensions']['extrachill-shop']['community_username'] ?? '';
 		$data['cart_item_data']['community_username'] = is_string( $username ) ? sanitize_text_field( $username ) : '';
 	}
 	return $data;
 }
 
 function extrachill_shop_save_username_to_cart( $cart_item_data, $product_id, $variation_id ) {
-	if ( ! extrachill_shop_is_lifetime_membership_product_id( $product_id ) || 'store-api' === ( WC()->cart->cart_context ?? '' ) ) {
+	if ( ! extrachill_shop_is_lifetime_membership_product_id( $product_id ) || extrachill_shop_is_store_api_cart() ) {
 		return $cart_item_data;
 	}
 

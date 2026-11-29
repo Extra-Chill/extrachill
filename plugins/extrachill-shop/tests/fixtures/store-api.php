@@ -61,4 +61,14 @@ namespace {
 	function get_sites( $args ) {
 		return 3 === $args['network_id'] ? ( $GLOBALS['store_api_sites'][ $args['domain'] ] ?? array() ) : array();
 	}
+	if ( ! class_exists( 'WC_Cart' ) ) {
+		// Minimal cart double: the plugin reads the context and items only.
+		class WC_Cart {
+			public $cart_context = 'shortcode';
+			public $items        = array();
+			public function get_cart() {
+				return $this->items;
+			}
+		}
+	}
 }
