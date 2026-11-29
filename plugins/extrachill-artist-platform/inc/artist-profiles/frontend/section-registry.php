@@ -157,6 +157,10 @@ function ec_render_artist_profile_sections( $artist_id, $artist_term_id = null )
  * @return string Tabs HTML.
  */
 function ec_render_artist_profile_section_tabs( array $tab_sections, $artist_id, $artist_term_id ) {
+	if ( ! function_exists( 'extrachill_ui_tabs' ) ) {
+		return '';
+	}
+
 	$tabs = array();
 	foreach ( $tab_sections as $section ) {
 		$tabs[] = array(
