@@ -19,7 +19,7 @@
     "react-dom": "^18.3.1"
   },
   "dependencies": {
-    "@extrachill/components": "^0.9.4"
+    "@extrachill/components": "file:../../packages/components"
   },
   "name": "extrachill-booking",
   "scripts": {
