@@ -65,5 +65,5 @@ namespace ExtraChillNetwork\OgCards;
 
 /** Report the current site's actual OG card storage usage. */
 \WP_CLI::add_command( 'extrachill og-cards status', function (): void {
-	\WP_CLI::line( wp_json_encode( OgCardRetentionTask::status() ) );
+	\WP_CLI::line( (string) wp_json_encode( OgCardRetentionTask::status() ) );
 } );

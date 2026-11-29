@@ -204,6 +204,9 @@ class OgCardRetentionTask extends SystemTask {
 			return;
 		}
 		foreach ( new \FilesystemIterator( $bucket ) as $entry ) {
+			if ( ! $entry instanceof \SplFileInfo ) {
+				continue;
+			}
 			if ( 'png' === $entry->getExtension() && ! $entry->isLink() && $entry->isFile() ) {
 				yield $entry->getFilename() => $entry->getPathname();
 			}
