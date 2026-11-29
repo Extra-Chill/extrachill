@@ -31,7 +31,7 @@ Extra Chill Link Pages registers 16 abilities, all in the core `site` category:
 All nine abilities share these rules:
 
 - **Input:** `link_page_id` (required integer ≥ 1), the canonical Link Page post ID. Additional inputs are listed below. Use the stable IDs returned by the list ability, not tab slugs or labels.
-- **Gate:** The Users feature gate must allow `link_page_tabs` for the current viewer (the feature declares an `admin` ceiling). If the gate is unavailable or denies access, the ability returns `link_page_tabs_unavailable` (403).
+- **Gate:** The Users feature gate must allow `link_page_tabs` for the caller (the feature declares an `admin` ceiling). If the gate is unavailable or denies access, the ability returns `link_page_tabs_unavailable` (403). The gate controls layout authoring, including these abilities, not public viewing: anyone can view saved tabs, tab URLs, and feed sections on a published Link Page.
 - **Permission:** The page's owner operation provider must authorize `read` for listing or `save` for mutations. The feature gate does not grant page access on its own.
 - **Exposure:** `show_in_rest` is true for all nine. Only the list ability is marked read-only.
 - **Output:** The current layout, `{ tabs, sections }`, after the operation succeeds. Tabs include `id`, `label`, `slug`, and `section_ids`; editable sections include `id` and, where present, `section_title`, `type`, and `source_config`.

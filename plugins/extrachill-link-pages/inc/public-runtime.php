@@ -338,9 +338,6 @@ function ec_resolve_link_page_public_query() {
 		}
 		return;
 	}
-	if ( ec_link_page_tabs_available() ) {
-		nocache_headers();
-	}
 	if ( $tab_path ) {
 		$tabs = array_column( ec_read_link_page_tabs( $resolved->ID ), null, 'slug' );
 		if ( ! isset( $tabs[ $tab_path[1] ] ) ) {

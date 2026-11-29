@@ -4,7 +4,7 @@ Owner-neutral Link Pages storage and operation runtime for the Extra Chill netwo
 
 ## Documentation
 
-- [Abilities](docs/abilities.md): editor-configuration and managed QR code abilities.
+- [Abilities](docs/abilities.md): editor configuration, tabs and feed sections, and managed QR codes.
 - [Managed QR codes](docs/managed-qr-codes.md)
 
 ## Runtime contract
@@ -18,6 +18,13 @@ therefore available before `plugins_loaded` priority 20.
 Link Pages are stored as the `ec_link_page` post type on the dedicated Link
 Pages site; `ec_link_page_post_type()` returns that slug. Owner references live
 in `EC_LINK_PAGE_OWNER_META_KEY` (`_ec_link_page_owner_reference`).
+
+## Public tabs and feeds
+
+The `link_page_tabs` rollout flag controls who can author tabs and feed sections,
+not who can view them. Published Link Pages render saved tabs, tab URLs, and feeds
+for everyone, including logged-out visitors. Pages without saved tabs render
+without tab navigation.
 
 ## Backfilling legacy artist content
 
