@@ -42,9 +42,10 @@ final class EditorPreviewTest extends TestCase {
 			'test',
 			static function () {
 				return array(
-					'display_title' => 'Owner title',
-					'bio'           => 'Owner fallback bio',
-					'components'    => array(
+					'display_title'   => 'Owner title',
+					'profile_img_url' => 'https://media.example/owner.jpg',
+					'bio'             => 'Owner fallback bio',
+					'components'      => array(
 						'before_header' => array(
 							static function () {
 								return '<div>Owner component</div>';
@@ -113,11 +114,15 @@ final class EditorPreviewTest extends TestCase {
 		$this->assertSame( $writes, $GLOBALS['ec_test']['meta_write_calls'] );
 		$this->assertSame( '', ec_read_link_page_persistence( 40 )['bio'] );
 		$this->assertStringContainsString( 'New bio', $preview['html'] );
+		$this->assertStringContainsString( 'Public title', $preview['html'] );
+		$this->assertStringNotContainsString( 'Owner title', $preview['html'] );
+		$this->assertStringNotContainsString( 'owner.jpg', $preview['html'] );
 		$this->assertStringNotContainsString( 'Owner fallback bio', $preview['html'] );
 		$this->assertStringContainsString( 'Owner component', $preview['html'] );
 		$this->assertStringContainsString( 'is-featured', $preview['html'] );
 		$this->assertStringContainsString( 'extrch-subscribe-form', $preview['html'] );
 		$this->assertStringContainsString( 'extrch-links.css', $preview['html'] );
+		$this->assertStringContainsString( '/plugins/extrachill-link-pages/build/components.css', $preview['html'] );
 		$this->assertStringContainsString( 'family=Inter', $preview['html'] );
 		$this->assertStringNotContainsString( '<script', $preview['html'] );
 
@@ -137,6 +142,7 @@ final class EditorPreviewTest extends TestCase {
 		require EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'templates/single-link-page.php';
 		$public = ob_get_clean();
 		$this->assertStringContainsString( '<body', $public );
+		$this->assertStringContainsString( 'id="extrch-share-modal" class="ec-modal" role="dialog" aria-modal="true" aria-labelledby="extrch-share-modal-title" hidden', $public );
 		$this->assertSame( strstr( $public, '<body' ), strstr( $preview['html'], '<body' ) );
 	}
 }

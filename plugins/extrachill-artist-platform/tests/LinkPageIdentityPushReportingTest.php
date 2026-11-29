@@ -60,7 +60,7 @@ final class LinkPageIdentityPushReportingTest extends EC_Artist_Platform_TestCas
 	public function test_hook_callers_are_registered(): void {
 		$this->assertSame( 10, has_action( 'ec_artist_platform_sync', 'ec_handle_sync_action' ) );
 		$this->assertSame( 20, has_action( 'save_post_artist_profile', 'ec_artist_push_identity_on_save' ) );
-		$this->assertSame( 10, has_action( 'updated_post_meta', 'ec_artist_push_identity_on_thumbnail_change' ) );
+		$this->assertFalse( has_action( 'updated_post_meta', 'ec_artist_push_identity_on_thumbnail_change' ) );
 	}
 
 	public function test_reporter_is_silent_for_non_errors(): void {
@@ -102,7 +102,7 @@ final class LinkPageIdentityPushReportingTest extends EC_Artist_Platform_TestCas
 		$this->assertSame( 'sync_action', $this->failures[0][2] );
 	}
 
-	public function test_no_page_push_from_save_and_thumbnail_hooks_is_silent(): void {
+	public function test_no_page_sync_from_save_hook_is_silent(): void {
 		if ( ! function_exists( 'ec_read_link_page_persistence' ) || ! function_exists( 'ec_with_link_page_storage_blog' ) ) {
 			$this->markTestSkipped( 'Requires the Link Pages runtime.' );
 		}
@@ -111,8 +111,6 @@ final class LinkPageIdentityPushReportingTest extends EC_Artist_Platform_TestCas
 		try {
 			$this->assertFalse( ec_get_link_page_for_artist( $artist, true ) );
 			ec_artist_push_identity_on_save( $artist, get_post( $artist ) );
-			ec_artist_push_identity_on_thumbnail_change( 0, $artist, '_thumbnail_id' );
-			ec_artist_push_identity_on_thumbnail_change( 0, $artist, '_unrelated_meta' );
 		} finally {
 			restore_current_blog();
 		}
@@ -120,7 +118,7 @@ final class LinkPageIdentityPushReportingTest extends EC_Artist_Platform_TestCas
 		$this->assertSame( '', $this->log_contents() );
 	}
 
-	public function test_thumbnail_hook_reports_failure_and_save_hook_success_is_silent(): void {
+	public function test_thumbnail_changes_do_not_attempt_an_identity_push(): void {
 		if ( ! function_exists( 'ec_get_link_page_storage_blog_id' ) ) {
 			$this->markTestSkipped( 'Requires the standalone Link Pages storage runtime.' );
 		}
@@ -138,7 +136,7 @@ final class LinkPageIdentityPushReportingTest extends EC_Artist_Platform_TestCas
 		}
 		switch_to_blog( $this->artist_blog_id() );
 		try {
-			// A successful push (name only, no photo) stays silent.
+			// A successful schema sync stays silent.
 			ec_artist_push_identity_on_save( $artist, get_post( $artist ) );
 			$this->assertSame( array(), $this->failures );
 
@@ -148,11 +146,7 @@ final class LinkPageIdentityPushReportingTest extends EC_Artist_Platform_TestCas
 		} finally {
 			restore_current_blog();
 		}
-		$this->assertNotEmpty( $this->failures );
-		$last = end( $this->failures );
-		$this->assertSame( $artist, $last[0] );
-		$this->assertSame( 'invalid_profile_image', $last[1]->get_error_code() );
-		$this->assertSame( 'thumbnail_change', $last[2] );
-		$this->assertStringContainsString( "Artist {$artist} Link Page identity push failed (thumbnail_change): invalid_profile_image", $this->log_contents() );
+		$this->assertSame( array(), $this->failures );
+		$this->assertSame( '', $this->log_contents() );
 	}
 }

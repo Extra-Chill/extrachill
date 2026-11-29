@@ -7,10 +7,8 @@ import apiFetch from '@wordpress/api-fetch';
  * Internal dependencies
  */
 import {
-	getArtist,
 	getLinks,
 	getSocials,
-	updateArtist,
 	updateLinks,
 	updateSocials,
 	uploadMedia,
@@ -19,23 +17,27 @@ import {
 } from '../shared/api/client';
 
 const read = async ( artistId ) => {
-	const [ artist, page, socials ] = await Promise.all( [
-		getArtist( artistId ),
+	const [ page, socials ] = await Promise.all( [
 		getLinks( artistId ),
 		getSocials( artistId ),
 	] );
 	return {
-		identity: artist,
+		identity: {
+			id: artistId,
+			name: page.display_title,
+			profile_image_id: page.profile_image_id,
+			profile_image_url: page.profile_img_url,
+		},
 		link_page: page,
 		socials: socials.social_links || [],
 	};
 };
 
-const saveBio = ( artistId, bio ) =>
+const saveContent = ( artistId, content ) =>
 	apiFetch( {
 		path: '/wp-abilities/v1/abilities/extrachill/save-link-page-settings/run',
 		method: 'POST',
-		data: { input: { artist_id: artistId, bio } },
+		data: { input: { artist_id: artistId, ...content } },
 	} );
 
 const countLinks = ( sections ) =>
@@ -87,13 +89,16 @@ const save = async ( artistId, draft, { dirtyAreas = [] } = {} ) => {
 		return read( artistId );
 	}
 	const tasks = [];
-	if ( dirty.has( 'identity' ) ) {
-		tasks.push(
-			updateArtist( artistId, {
-				name: draft.identity.name,
-				profile_image_id: draft.identity.imageId,
-			} )
-		);
+	if ( dirty.has( 'identity' ) || dirty.has( 'bio' ) ) {
+		const content = {};
+		if ( dirty.has( 'identity' ) ) {
+			content.display_title = draft.identity.name;
+			// Profile media uploads/removals already persist via link_page_profile.
+		}
+		if ( dirty.has( 'bio' ) ) {
+			content.bio = draft.page.bio;
+		}
+		tasks.push( saveContent( artistId, content ) );
 	}
 	if (
 		[ 'links', 'styles', 'settings', 'background' ].some( ( area ) =>
@@ -117,9 +122,6 @@ const save = async ( artistId, draft, { dirtyAreas = [] } = {} ) => {
 			pageChanges.background_image_id = draft.page.backgroundImageId;
 		}
 		tasks.push( updateLinks( artistId, pageChanges ) );
-	}
-	if ( dirty.has( 'bio' ) ) {
-		tasks.push( saveBio( artistId, draft.page.bio ) );
 	}
 	if ( dirty.has( 'socials' ) ) {
 		tasks.push(
@@ -293,13 +295,13 @@ export const adapter = {
 	save,
 	upload: ( type, artistId, file ) => {
 		if ( 'profile-remove' === type ) {
-			return deleteMedia( 'artist_profile', artistId );
+			return deleteMedia( 'link_page_profile', artistId );
 		}
 		if ( 'background-remove' === type ) {
 			return deleteMedia( 'link_page_background', artistId );
 		}
 		return uploadMedia(
-			type === 'background' ? 'link_page_background' : 'artist_profile',
+			type === 'background' ? 'link_page_background' : 'link_page_profile',
 			artistId,
 			file
 		);

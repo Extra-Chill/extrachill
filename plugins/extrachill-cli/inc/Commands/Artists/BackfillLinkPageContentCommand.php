@@ -13,7 +13,7 @@ use WP_CLI;
 class BackfillLinkPageContentCommand {
 
 	/**
-	 * Copy artist bios and profile images into empty Link Page fields.
+	 * Copy artist titles, bios and profile images into empty Link Page fields.
 	 *
 	 * ## OPTIONS
 	 *

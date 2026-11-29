@@ -159,11 +159,10 @@ export const normalizeDocument = ( value = {} ) => {
 			hasName: hasOwn( identity, 'name' ) || hasOwn( identity, 'title' ),
 			slug: text( identity.slug ),
 			imageId: identity.image_id || identity.profile_image_id || 0,
-			imageUrl: text(
-				identity.image_url ||
-					identity.profile_image_url ||
-					identity.snapshot?.image_url
-			),
+			imageUrl: text( identity.image_url ?? identity.profile_image_url ),
+			hasImage:
+				hasOwn( identity, 'image_url' ) ||
+				hasOwn( identity, 'profile_image_url' ),
 		},
 		page: {
 			id: page.link_page_id || page.id || 0,
@@ -1604,7 +1603,9 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 			name: normalized.identity.hasName
 				? normalized.identity.name
 				: current.label || current.name || '',
-			imageUrl: normalized.identity.imageUrl || current.imageUrl,
+			imageUrl: normalized.identity.hasImage
+				? normalized.identity.imageUrl
+				: current.imageUrl,
 		};
 		normalized.page.publicUrl =
 			normalized.page.publicUrl || current.publicUrl || '';
