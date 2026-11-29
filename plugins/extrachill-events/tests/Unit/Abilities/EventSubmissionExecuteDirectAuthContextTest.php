@@ -117,6 +117,25 @@ namespace {
 		}
 	}
 
+	if ( ! function_exists( 'get_current_user_id' ) ) {
+		function get_current_user_id() {
+			return 0;
+		}
+	}
+
+	if ( ! function_exists( 'sanitize_email' ) ) {
+		function sanitize_email( $email ) {
+			return filter_var( $email, FILTER_VALIDATE_EMAIL ) ?: '';
+		}
+	}
+
+	if ( ! function_exists( 'extrachill_track_analytics_event' ) ) {
+		function extrachill_track_analytics_event( $type, $data ) {
+			$GLOBALS['event_source_analytics'][] = array( $type, $data );
+			return 1;
+		}
+	}
+
 	if ( ! function_exists( 'get_option' ) ) {
 		function get_option( $option, $default = false ) {
 			return '' === $default ? '' : '';
@@ -232,6 +251,29 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			return $method->invoke( $instance, $submission, null, '' );
 		}
 
+		/** A validation failure records one result without contact or flyer metadata. */
+		public function test_missing_contact_records_one_result(): void {
+			$reflection = new ReflectionClass( EventSubmissionAbilities::class );
+			$instance   = $reflection->newInstanceWithoutConstructor();
+			$GLOBALS['event_source_analytics'] = array();
+			try {
+				$result = $instance->executeSubmitEvent(
+					array(
+						'contact_name' => 'Private Name',
+						'flyer'        => array( 'tmp_name' => '/tmp/private-flyer' ),
+					)
+				);
+				$this->assertInstanceOf( WP_Error::class, $result );
+				$this->assertSame( 'missing_contact', $result->get_error_code() );
+				$this->assertSame(
+					array( array( 'event_submission_result', array( 'outcome' => 'missing_contact', 'authenticated' => false, 'has_flyer' => true, 'published' => false ) ) ),
+					$GLOBALS['event_source_analytics']
+				);
+			} finally {
+				unset( $GLOBALS['event_source_analytics'] );
+			}
+		}
+
 		/**
 		 * The core regression proof for #910: an anonymous submitter (no
 		 * capabilities, no logged-in user, nothing in this test grants
@@ -249,6 +291,7 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 
 			$this->assertIsArray( $result );
 			$this->assertSame( 4242, $result['job_id'] );
+			$this->assertFalse( $result['published'] );
 			$this->assertCount( 1, $this->stub_ability->calls, 'The workflow ability must be executed exactly once.' );
 			$this->assertArrayHasKey( 'workflow', $this->stub_ability->calls[0] );
 			$this->assertArrayHasKey( 'initial_data', $this->stub_ability->calls[0] );

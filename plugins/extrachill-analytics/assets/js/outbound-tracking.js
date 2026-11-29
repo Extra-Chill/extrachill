@@ -75,6 +75,16 @@
 		}
 	}
 
+	document.addEventListener( 'extrachill:event-submission-step', ( event ) => {
+		const input = {
+			source_url: window.location.origin + window.location.pathname,
+		};
+		if ( typeof event.detail?.reason === 'string' ) {
+			input.reason = event.detail.reason;
+		}
+		sendAbility( config.submissionStepEndpoint, input );
+	} );
+
 	// Any design-system button class, an explicitly-tracked element, or a
 	// submit control — the last covers forms whose "button" has no design-
 	// system class at all (still a real call to action). See RULES.md for the

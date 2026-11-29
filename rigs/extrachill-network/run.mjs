@@ -12,12 +12,10 @@
  * and the documented gaps (theme remote sourcing, a handful of excluded
  * components with no public source).
  */
-import { mkdir, mkdtemp, readFile, readdir, rename, rm, stat, writeFile } from 'node:fs/promises';
-import { existsSync } from 'node:fs';
-import { createHash } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
-import { spawn, spawnSync } from 'node:child_process';
+import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
 const packageRoot = path.dirname(fileURLToPath(import.meta.url));
@@ -681,10 +679,10 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
     }
   }
 
-  const monorepoSources = await prepareMonorepoSources(settings, activePlugins, components.theme, artifactsRoot(cwd));
-  const pinnedReleaseSet = await pinMonorepoReleases(activePlugins, overrides, releaseSet, monorepoSources);
+  const sources = { ...overrides, ...await readMonorepoPackages(settings.extrachill_monorepo_packages, artifactsRoot(cwd)) };
+  const pinnedReleaseSet = await pinMonorepoReleases(activePlugins, sources, releaseSet);
   const extraPlugins = activePlugins.map((component) => ({
-    source: resolveComponentSource(component, overrides, pinnedReleaseSet, monorepoSources),
+    source: resolveComponentSource(component, sources, pinnedReleaseSet),
     slug: component.slug,
     // wp-codebox validates a single pluginFile exists in the mounted source
     // regardless of activate:false; components whose main file does not
@@ -697,7 +695,7 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
     metadata: { extrachillActivations: component.activations },
   }));
 
-  const themeSource = overrides[components.theme.slug] || monorepoSources[components.theme.slug] || settings.extrachill_theme_source;
+  const themeSource = sources[components.theme.slug] || settings.extrachill_theme_source;
   const theme = buildThemeInputs(components.theme, themeSource);
 
   const additionalPrepareSteps = recipeArray(settings.wordpress_runtime_prepare_steps, 'wordpress_runtime_prepare_steps');
@@ -877,8 +875,8 @@ function artifactsRoot(cwd) {
  * only works for the component that owns it. A component released from a
  * monorepo under `<slug>-vX.Y.Z` tags (`releaseTagPrefix` in components.json,
  * e.g. the Data Machine extensions) is pinned to its own newest release
- * instead, unless an override, a monorepo checkout or the caller's release set
- * already decides its source.
+ * instead, unless a source override or the caller's release set already
+ * decides its source.
  */
 let releaseLookup = latestPrefixedReleaseTag;
 
@@ -889,11 +887,11 @@ export function setReleaseLookup(lookup) {
   return previous;
 }
 
-export async function pinMonorepoReleases(plugins, overrides, releaseSet, monorepoSources = {}) {
+export async function pinMonorepoReleases(plugins, overrides, releaseSet) {
   const pinned = { ...releaseSet };
   for (const component of plugins) {
     if (!component.releaseTagPrefix || component.source !== 'github') continue;
-    if (overrides[component.slug] || monorepoSources[component.slug] || pinned[component.slug]?.ref) continue;
+    if (overrides[component.slug] || pinned[component.slug]?.ref) continue;
     const ref = await releaseLookup(component.repo, component.releaseTagPrefix);
     if (!ref) {
       throw new Error(`No ${component.releaseTagPrefix}* release found in ${component.repo} for ${component.slug}.`);
@@ -924,12 +922,9 @@ export async function latestPrefixedReleaseTag(repo, prefix, fetchImpl = fetch, 
   return null;
 }
 
-function resolveComponentSource(component, overrides, releaseSet, monorepoSources = {}) {
+function resolveComponentSource(component, overrides, releaseSet) {
   if (overrides[component.slug]) {
     return overrides[component.slug];
-  }
-  if (monorepoSources[component.slug]) {
-    return monorepoSources[component.slug];
   }
   const pin = releaseSet[component.slug];
   if (component.source === 'wporg') {
@@ -947,247 +942,51 @@ function resolveComponentSource(component, overrides, releaseSet, monorepoSource
   throw new Error(`Unknown component source strategy for ${component.slug}: ${component.source}`);
 }
 
-/** Build only selected checkout components, never sources supplied as overrides. */
-export async function buildCheckoutComponent(directory, run = runCheckoutBuild) {
-  const composer = await optionalManifest(path.join(directory, 'composer.json'));
-  if (composer) {
-    await run('composer', ['install', '--no-dev', '--prefer-dist', '--no-interaction', '--optimize-autoloader'], directory);
-  }
-  const npm = await optionalManifest(path.join(directory, 'package.json'));
-  if (npm?.scripts?.build) {
-    const locked = await isFile(path.join(directory, 'package-lock.json'));
-    await run('npm', [locked ? 'ci' : 'install', '--include=dev'], directory);
-    await run('npm', ['run', 'build'], directory);
-  }
+function isAbsoluteZip(source) {
+  return typeof source === 'string' && path.isAbsolute(source) && /\.zip$/i.test(source);
 }
 
-function runCheckoutBuild(command, args, cwd) {
-  // Keep stdout clean: run.mjs emits a JSON protocol response there. Async so
-  // several components can build at once (prepareMonorepoSources).
-  return new Promise((resolve, reject) => {
-    const child = spawn(command, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
-    let output = '';
-    const keep = (chunk) => { output = (output + chunk).slice(-WP_CODEBOX_MAX_BUFFER_BYTES); };
-    child.stdout.on('data', keep);
-    child.stderr.on('data', keep);
-    child.on('error', (error) => reject(new Error(`Monorepo build failed in ${cwd}: ${command} ${args.join(' ')}\n${error.message}`)));
-    child.on('close', (status) => {
-      if (status === 0) resolve();
-      else reject(new Error(`Monorepo build failed in ${cwd}: ${command} ${args.join(' ')} (exit ${status})\n${output.slice(-20000)}`));
-    });
-  });
-}
+async function readMonorepoPackages(packages, artifactDirectory) {
+  if (packages === undefined) return {};
+  if (!isRecord(packages)) throw new Error('extrachill_monorepo_packages must be a map keyed by component id.');
 
-// Bump to invalidate every cached component build.
-const BUILD_CACHE_FORMAT = 1;
-
-function gitOutput(args, cwd) {
-  const result = spawnSync('git', args, { cwd, encoding: 'utf8', maxBuffer: WP_CODEBOX_MAX_BUFFER_BYTES });
-  return result.status === 0 && !result.error ? result.stdout : undefined;
-}
-
-/**
- * Content key for a component's build: its tracked files (git index blob
- * ids), the Node major version and the cache format. Undefined when the
- * directory can't be keyed safely -- not a git checkout, or uncommitted or
- * untracked changes under it -- so a local edit always rebuilds.
- */
-export function componentBuildKey(directory, git = gitOutput, dependencyKeys = []) {
-  const index = git(['ls-files', '-s', '--', '.'], directory);
-  if (!index) return undefined;
-  const dirty = git(['status', '--porcelain', '--untracked-files=normal', '--', '.'], directory);
-  if (dirty === undefined || dirty.trim() !== '') return undefined;
-  // A consumer bundles its in-tree packages, so their keys are part of its key.
-  if (dependencyKeys.some((key) => key === undefined)) return undefined;
-  return createHash('sha256')
-    .update(`${BUILD_CACHE_FORMAT}\n${process.versions.node.split('.')[0]}\n${index}\n${dependencyKeys.join('\n')}`)
-    .digest('hex')
-    .slice(0, 32);
-}
-
-/**
- * In-tree packages a component builds against: the `local_workspace_dependencies`
- * entries of any extension in its homeboy.json, as absolute directories.
- */
-export async function localWorkspaceDependencies(directory) {
-  const manifest = await optionalManifest(path.join(directory, 'homeboy.json'));
-  const entries = Object.values(manifest?.extensions ?? {})
-    .flatMap((extension) => extension?.settings?.local_workspace_dependencies ?? []);
-  return [...new Set(entries.map((entry) => path.resolve(directory, entry.package_dir ? path.join(entry.path, entry.package_dir) : entry.path)))];
-}
-
-/**
- * Order the in-tree packages the given directories depend on, dependencies
- * first, with each package's cache key (undefined when uncacheable). A key
- * covers the package and, transitively, the packages it builds against.
- */
-export async function resolveWorkspacePackages(directories, git = gitOutput) {
-  const keys = new Map();
-  const visit = async (directory, trail) => {
-    if (keys.has(directory)) return keys.get(directory);
-    if (trail.includes(directory)) throw new Error(`local_workspace_dependencies cycle: ${[...trail, directory].join(' -> ')}`);
-    const dependencyKeys = [];
-    for (const dependency of await localWorkspaceDependencies(directory)) {
-      dependencyKeys.push(await visit(dependency, [...trail, directory]));
+  const project = await loadJson('../../deploy/homeboy/projects/extrachill-monorepo/extrachill-monorepo.json');
+  const records = [];
+  for (const { id } of project.components) {
+    const entry = Object.hasOwn(packages, id) ? packages[id] : undefined;
+    if (!entry) throw new Error(`extrachill-network: missing Homeboy preview package for ${id}.`);
+    const { artifact_path, content_key } = entry;
+    if (!isAbsoluteZip(artifact_path) || typeof content_key !== 'string' || !content_key.trim()) {
+      throw new Error(`extrachill-network: invalid Homeboy preview package for ${id}; expected an absolute zip path and content_key.`);
     }
-    const key = componentBuildKey(directory, git, dependencyKeys);
-    keys.set(directory, key);
-    return key;
-  };
-  for (const directory of directories) await visit(directory, []);
-  return keys;
-}
-
-/**
- * What a build added or changed: git-ignored files (build/, vendor/,
- * generated CSS, composer.lock), new untracked files, and tracked files the
- * build rewrote.
- * node_modules is install state, not build output, and stays out.
- */
-export function componentBuildOutputs(directory, git = gitOutput) {
-  const ignored = git(['ls-files', '--others', '--ignored', '--exclude-standard', '--directory', '--', '.'], directory) ?? '';
-  const untracked = git(['ls-files', '--others', '--exclude-standard', '--', '.'], directory) ?? '';
-  const rewritten = git(['diff', '--name-only', '--relative', '--', '.'], directory) ?? '';
-  return [...new Set([...ignored.split('\n'), ...untracked.split('\n'), ...rewritten.split('\n')])]
-    .map((entry) => entry.trim())
-    .filter((entry) => entry && !entry.split('/').includes('node_modules'))
-    .sort();
-}
-
-function runTar(args) {
-  const result = spawnSync('tar', args, { encoding: 'utf8', maxBuffer: WP_CODEBOX_MAX_BUFFER_BYTES });
-  if (result.status !== 0 || result.error) throw new Error(`tar ${args.join(' ')} failed: ${result.error?.message ?? result.stderr}`);
-}
-
-/**
- * Builds one component, or restores its outputs from the content-addressed
- * cache directory when its sources are unchanged since a cached build.
- * Returns how the component was produced, for the run's timing evidence.
- */
-export async function buildOrRestoreComponent(directory, slug, cacheDirectory, build = buildCheckoutComponent, key = cacheDirectory ? componentBuildKey(directory) : undefined) {
-  const archive = key ? path.join(cacheDirectory, `${slug}-${key}.tgz`) : undefined;
-  if (archive && (await isFile(archive))) {
-    runTar(['-xzf', archive, '-C', directory]);
-    return { status: 'cached', archive };
-  }
-  await build(directory);
-  if (!archive) return { status: cacheDirectory ? 'built-uncacheable' : 'built' };
-  const outputs = componentBuildOutputs(directory);
-  const partial = `${archive}.${process.pid}.tmp`;
-  // An empty file list is still a valid (empty) archive: the build ran and
-  // produced nothing new, which is worth remembering too.
-  runTar(['-czf', partial, '-C', directory, ...(outputs.length ? ['--', ...outputs] : ['-T', '/dev/null'])]);
-  await rename(partial, archive);
-  return { status: 'built', archive };
-}
-
-async function mapWithConcurrency(items, limit, worker) {
-  const results = new Array(items.length);
-  let next = 0;
-  const lanes = Array.from({ length: Math.min(limit, items.length) }, async () => {
-    while (next < items.length) {
-      const index = next++;
-      results[index] = await worker(items[index], index);
+    if (!(await stat(artifact_path).catch(() => null))?.isFile()) {
+      throw new Error(`extrachill-network: Homeboy preview package for ${id} is not a file on this runner: ${artifact_path}`);
     }
-  });
-  await Promise.all(lanes);
-  return results;
-}
-
-async function isFile(file) {
-  try { return (await stat(file)).isFile(); } catch (error) {
-    if (error.code === 'ENOENT') return false;
-    throw error;
+    records.push({ id, artifact_path, content_key });
   }
-}
-
-async function optionalManifest(file) {
-  if (!(await isFile(file))) return undefined;
-  return JSON.parse(await readFile(file, 'utf8'));
-}
-
-export async function prepareMonorepoSources(settings, plugins, theme, artifactDirectory, build = buildCheckoutComponent) {
-  const root = settings.extrachill_monorepo_source;
-  if (root === undefined) return {};
-  if (typeof root !== 'string' || !path.isAbsolute(root)) {
-    throw new Error('extrachill_monorepo_source must be an absolute checkout path.');
-  }
-  if (!(await stat(root)).isDirectory()) throw new Error('extrachill_monorepo_source must be a checkout directory.');
-  const cacheDirectory = settings.extrachill_build_cache;
-  if (cacheDirectory !== undefined && (typeof cacheDirectory !== 'string' || !path.isAbsolute(cacheDirectory))) {
-    throw new Error('extrachill_build_cache must be an absolute directory path.');
-  }
-  if (cacheDirectory) await mkdir(cacheDirectory, { recursive: true });
-  const overrides = isRecord(settings.extrachill_component_source_overrides) ? settings.extrachill_component_source_overrides : {};
-  const selected = [];
-  for (const component of [...plugins, theme]) {
-    if (overrides[component.slug]) continue;
-    const directory = path.join(root, component === theme ? 'themes' : 'plugins', component.slug);
-    const entrypoint = component === theme ? 'style.css' : (component.activations?.[0]?.pluginFile?.split('/').slice(1).join('/') || `${component.slug}.php`);
-    if (!(await isFile(path.join(directory, entrypoint)))) continue;
-    selected.push({ slug: component.slug, directory });
-  }
-
-  const started = Date.now();
-  // Consumer lockfiles link in-tree packages as `file:` directories, so those
-  // need built output before any consumer installs. They are built (not
-  // cached: a restored package has no node_modules of its own) only when some
-  // consumer misses the cache, since a cached consumer already bundles them.
-  const dependencies = new Map();
-  for (const component of selected) dependencies.set(component.directory, await localWorkspaceDependencies(component.directory));
-  const packageKeys = await resolveWorkspacePackages([...new Set([...dependencies.values()].flat())]);
-  const keyFor = (directory) => (cacheDirectory ? componentBuildKey(directory, gitOutput, dependencies.get(directory).map((dependency) => packageKeys.get(dependency))) : undefined);
-  const cached = (slug, key) => Boolean(key) && existsSync(path.join(cacheDirectory, `${slug}-${key}.tgz`));
-  const packageRecords = [];
-  if (packageKeys.size && !selected.every(({ slug, directory }) => dependencies.get(directory).length === 0 || cached(slug, keyFor(directory)))) {
-    for (const directory of packageKeys.keys()) {
-      const packageStarted = Date.now();
-      await build(directory);
-      const durationMs = Date.now() - packageStarted;
-      const slug = `packages/${path.basename(directory)}`;
-      process.stderr.write(`extrachill-network: ${slug} built in ${(durationMs / 1000).toFixed(1)}s\n`);
-      packageRecords.push({ slug, status: 'built', durationMs });
-    }
-  }
-
-  // npm ci dominates (one @wordpress/scripts install per plugin), so a few
-  // lanes in parallel; more mostly contends for disk on a 4-core runner.
-  const concurrency = Number(settings.extrachill_build_concurrency) > 0 ? Number(settings.extrachill_build_concurrency) : 3;
-  const componentRecords = await mapWithConcurrency(selected, concurrency, async ({ slug, directory }) => {
-    const componentStarted = Date.now();
-    const outcome = await buildOrRestoreComponent(directory, slug, cacheDirectory, build, keyFor(directory));
-    const durationMs = Date.now() - componentStarted;
-    process.stderr.write(`extrachill-network: ${slug} ${outcome.status} in ${(durationMs / 1000).toFixed(1)}s\n`);
-    return { slug, status: outcome.status, durationMs, archive: outcome.archive ? path.basename(outcome.archive) : undefined };
-  });
-  const records = [...packageRecords, ...componentRecords];
-  const evidence = { schema: 'extrachill-network/component-builds/v1', concurrency, cacheDirectory: cacheDirectory ?? null, wallMs: Date.now() - started, components: records };
-  if (artifactDirectory) {
-    await mkdir(artifactDirectory, { recursive: true });
-    await writeFile(path.join(artifactDirectory, 'component-builds.json'), `${JSON.stringify(evidence, null, 2)}\n`);
-  }
-  process.stderr.write(`extrachill-network: ${records.length} monorepo components ready in ${(evidence.wallMs / 1000).toFixed(1)}s (${records.filter((r) => r.status === 'cached').length} from cache)\n`);
-
-  // Keep the cache to exactly this run's entries so it can't grow without bound.
-  if (cacheDirectory) {
-    const keep = new Set(records.map((record) => record.archive).filter(Boolean));
-    for (const entry of await readdir(cacheDirectory)) {
-      if (entry.endsWith('.tgz') && !keep.has(entry)) await rm(path.join(cacheDirectory, entry), { force: true });
-    }
-  }
-  return Object.fromEntries(selected.map(({ slug, directory }) => [slug, directory]));
+  await mkdir(artifactDirectory, { recursive: true });
+  await writeFile(path.join(artifactDirectory, 'component-packages.json'), `${JSON.stringify({
+    schema: 'extrachill-network/component-packages/v1', components: records,
+  }, null, 2)}\n`);
+  return Object.fromEntries(records.map(({ id, artifact_path }) => [id, artifact_path]));
 }
 
 function buildThemeInputs(themeComponent, themeSource) {
   if (!themeSource) {
     return { extraThemes: undefined, mounts: undefined, activateStep: undefined };
   }
+  if (isAbsoluteZip(themeSource)) {
+    return {
+      extraThemes: [{ source: themeSource, slug: themeComponent.slug, activate: false }],
+      mounts: undefined,
+      // Keep the same per-site activation and assertions as a directory mount.
+      activateStep: activateThemeStep(themeComponent.slug),
+    };
+  }
   const isRemote = /^https:\/\/.*\.zip$/i.test(themeSource.trim());
   if (isRemote) {
-    // Forward-compatible with Automattic/wp-codebox#2519 (merged upstream,
-    // not yet in the installed wp-codebox CLI as of this rig's authoring --
-    // see components.json theme.note). Recipe validation will reject
-    // inputs.extra_themes until the installed CLI updates past v0.26.12.
+    // Preserve legacy remote override behavior: WP Codebox activates the
+    // theme on the current site, unlike the rig's local per-site step.
     return {
       extraThemes: [{ source: themeSource, slug: themeComponent.slug, activate: true }],
       mounts: undefined,

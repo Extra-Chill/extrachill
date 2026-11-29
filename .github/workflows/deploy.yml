@@ -354,20 +354,7 @@ jobs:
             ] | add // {}
           ' "${out}")"
 
-          # The theme is a monorepo member (themes/extrachill): the rig boots it
-          # from this checkout via extrachill_monorepo_source, so it needs no
-          # release-zip source of its own.
-
-          # Monorepo members (plugins/, themes/) boot from this checkout of main;
-          # the release set pins only the release-based components this poller owns.
-          gate_settings_json="$(jq -n --argjson release_set "${release_set_json}" \
-            --arg monorepo "${GITHUB_WORKSPACE}" \
-            '{extrachill_release_set: $release_set, extrachill_monorepo_source: $monorepo}')"
-          {
-            echo "gate_settings_json<<GATE_SETTINGS_EOF"
-            echo "${gate_settings_json}"
-            echo "GATE_SETTINGS_EOF"
-          } >> "${GITHUB_OUTPUT}"
+          echo "release_set_json=${release_set_json}" >> "${GITHUB_OUTPUT}"
           echo "Gate release set: ${release_set_json}"
 
       - name: Log network gate bypass
@@ -397,23 +384,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "${RUNNER_TEMP}/homeboy-0.383.15"
+          mkdir -p "${RUNNER_TEMP}/homeboy-0.508.0"
           curl --fail --silent --show-error --location \
-            'https://github.com/Extra-Chill/homeboy/releases/download/v0.383.15/homeboy-x86_64-unknown-linux-gnu.tar.xz' \
-            --output "${RUNNER_TEMP}/homeboy-0.383.15.tar.xz"
+            'https://github.com/Extra-Chill/homeboy/releases/download/v0.508.0/homeboy-x86_64-unknown-linux-gnu.tar.xz' \
+            --output "${RUNNER_TEMP}/homeboy-0.508.0.tar.xz"
           printf '%s  %s\n' \
-            '14cfff51685bccc8d0f0a318f3039312516f2488c4f622022e1038557bbb9e06' \
-            "${RUNNER_TEMP}/homeboy-0.383.15.tar.xz" | sha256sum --check --strict
-          tar --extract --xz --file "${RUNNER_TEMP}/homeboy-0.383.15.tar.xz" \
-            --directory "${RUNNER_TEMP}/homeboy-0.383.15" --strip-components=1
-          chmod +x "${RUNNER_TEMP}/homeboy-0.383.15/homeboy"
+            '55010eb2f40e3e075982bf4c9574c350f08d8e6ebfcf8146dedb424fcdafca6d' \
+            "${RUNNER_TEMP}/homeboy-0.508.0.tar.xz" | sha256sum --check --strict
+          tar --extract --xz --file "${RUNNER_TEMP}/homeboy-0.508.0.tar.xz" \
+            --directory "${RUNNER_TEMP}/homeboy-0.508.0" --strip-components=1
+          chmod +x "${RUNNER_TEMP}/homeboy-0.508.0/homeboy"
           # Scope the pinned gate binary to the gate steps. Appending it to
           # GITHUB_PATH leaked it into every later step: the Deploy and Verify
           # homeboy-action steps then ran 0.383.15 instead of their own
           # resolved release. 0.383.15 predates `post:deploy:project`
           # (homeboy v0.385.0), so the page-cache purge hook from #319 was
           # silently skipped on every gated deploy (#369).
-          echo "HOMEBOY_GATE_BIN_DIR=${RUNNER_TEMP}/homeboy-0.383.15" >> "${GITHUB_ENV}"
+          echo "HOMEBOY_GATE_BIN_DIR=${RUNNER_TEMP}/homeboy-0.508.0" >> "${GITHUB_ENV}"
 
       - name: Set up Node.js for the network rig gate
         if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
@@ -468,6 +455,37 @@ jobs:
           fi
           (cd "${source_root}" && node ./node_modules/playwright/cli.js install --with-deps chromium)
 
+      - name: Set up PHP for monorepo packaging
+        if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.4'
+          tools: composer:v2
+          coverage: none
+
+      - name: Prepare monorepo packages for the release gate
+        id: gate-settings
+        if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
+        shell: bash
+        env:
+          RELEASE_SET: ${{ steps.release_set.outputs.release_set_json }}
+        run: |
+          set -euo pipefail
+          root="${RUNNER_TEMP}/network-preview"
+          bash tools/prepare-local-network-preview.sh "${root}"
+          # Exact-ref deploy installs its pinned extensions into this isolated
+          # config; don't share the release poller's extension installation.
+          HOMEBOY_CONFIG_ROOT="${root}/config" HOMEBOY_WP_CODEBOX_INSTALL_DIR="${root}/wp-codebox" \
+            HOMEBOY_WP_CODEBOX_BIN='' HOMEBOY_WP_CODEBOX_CORE_MODULE='' WP_CODEBOX_SOURCE_SHA='' \
+            GITHUB_ENV=/dev/null "${HOMEBOY_GATE_BIN_DIR}/homeboy" \
+            deploy extrachill-monorepo --ref "$(git rev-parse HEAD)" --outdated --dry-run \
+            --output "${root}/output/packages.json"
+          settings="$(jq -ce --argjson release_set "${RELEASE_SET}" '
+            {extrachill_release_set: $release_set,
+             extrachill_monorepo_packages: (.data.results
+               | map({key: .id, value: {artifact_path, content_key}}) | from_entries)}' "${root}/output/packages.json")"
+          echo "gate_settings_json=${settings}" >> "${GITHUB_OUTPUT}"
+
       - name: Install extrachill-network rig
         if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
         shell: bash
@@ -483,7 +501,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           HOMEBOY_ARTIFACT_ROOT: ${{ runner.temp }}/extrachill-network-gate/artifacts
-          HOMEBOY_SETTINGS_JSON: ${{ steps.release_set.outputs.gate_settings_json }}
+          HOMEBOY_SETTINGS_JSON: ${{ steps.gate-settings.outputs.gate_settings_json }}
         run: |
           set -euo pipefail
           export PATH="${HOMEBOY_GATE_BIN_DIR}:${PATH}"
@@ -501,6 +519,8 @@ jobs:
       # exit code.
       - name: Summarize network gate result
         id: gate_summary
+        env:
+          GATE_SETTINGS: ${{ steps.gate-settings.outputs.gate_settings_json }}
         if: always() && (steps.gate.outcome == 'success' || steps.gate.outcome == 'failure')
         shell: bash
         run: |
@@ -512,9 +532,9 @@ jobs:
             {
               echo "## :white_check_mark: Network rig gate: PASSED"
               echo
-              echo "All 11 sites in \`rigs/extrachill-network/network-topology.json\` activated the expected plugins and served an anonymous page load with no fatal marker and no console/page errors. Release set gated:"
+              echo "All 11 sites in \`rigs/extrachill-network/network-topology.json\` activated the expected plugins and served an anonymous page load with no fatal marker and no console/page errors. Packages and releases gated:"
               echo '```json'
-              echo "${{ steps.release_set.outputs.gate_settings_json }}"
+              echo "${GATE_SETTINGS}"
               echo '```'
             } >> "${GITHUB_STEP_SUMMARY}"
             exit 0
@@ -524,9 +544,9 @@ jobs:
           {
             echo "## :no_entry: Network rig gate: FAILED — deploy blocked"
             echo
-            echo "Release set gated:"
+            echo "Packages and releases gated:"
             echo '```json'
-            echo "${{ steps.release_set.outputs.gate_settings_json }}"
+            echo "${GATE_SETTINGS}"
             echo '```'
           } >> "${GITHUB_STEP_SUMMARY}"
 

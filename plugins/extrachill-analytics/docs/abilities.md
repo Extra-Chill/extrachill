@@ -42,6 +42,15 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Exposure:** `show_in_rest`: true. Read the breakdown with `wp extrachill analytics calendar-queries`.
 - **Side effects:** Resolves term IDs to slugs and stores only a sanitized, length-capped search term. Probe-shaped terms use the shared `search_attack` classification instead.
 
+### `extrachill/track-event-submission-step`
+
+- **Purpose:** Record a manual event submission funnel step from the browser: `form_start` (no reason) or `submit_blocked` (with a reason). Never carries field values.
+- **Input:** `reason` (string, optional): Client-side blocker. [one of `EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS`: turnstile_missing, invalid_field:<field>]; `source_url` (string, required): URL of the page with the form. [maxLength 2048].
+- **Output:** `integer`: Event ID on success, 0 on failure. May return WP_Error on admission/validation failure.
+- **Permission:** `__return_true` (no authentication/capability check); execute-time public event admission still applies.
+- **Exposure:** `show_in_rest`: true. API: none found. CLI: none found.
+- **Side effects:** Writes an admitted `form_start` or `submit_blocked` event to the network-wide analytics events table.
+
 ### `extrachill/track-form-submit`
 
 - **Purpose:** Record a form_submit event for a named form. Never carries field values.
