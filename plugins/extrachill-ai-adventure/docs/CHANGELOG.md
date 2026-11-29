@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.6] - 2026-11-29
+
+### Fixed
+- load the progress_story executor after Agents API boots
+
 ## [1.3.5] - 2026-11-02
 
 ### Changed
