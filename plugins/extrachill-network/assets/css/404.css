@@ -27,7 +27,7 @@
 	margin-top: var(--spacing-lg);
 }
 
-@media (min-width: 600px) {
+@media (min-width: 768px) {
 	.error-404-links {
 		flex-direction: row;
 		justify-content: center;
