@@ -28,14 +28,15 @@ final class PackageContractTest extends TestCase {
 			}
 		}
 		sort( $files );
-		$this->assertNotContains( 'build/', $patterns, 'The generated editor build must ship in the package.' );
-		$this->assertNotContains( 'build', $patterns, 'The generated editor build must ship in the package.' );
+		$this->assertNotContains( 'build/', $patterns, 'The generated editor and component CSS must ship in the package.' );
+		$this->assertNotContains( 'build', $patterns, 'The generated editor and component CSS must ship in the package.' );
+		$package = json_decode( file_get_contents( $root . '/package.json' ), true );
+		$this->assertStringContainsString( 'cp node_modules/@extrachill/components/dist/components.css build/components.css', $package['scripts']['build'] );
 		$this->assertSame(
 			array(
 				'README.md',
 				'assets/css/custom-social-icons.css',
 				'assets/css/extrch-links.css',
-				'assets/css/extrch-share-modal.css',
 				'assets/js/extrch-share-modal.js',
 				'assets/js/link-page-edit-button.js',
 				'assets/js/link-page-edit-shell.js',

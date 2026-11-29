@@ -92,10 +92,14 @@ final class ContentOwnershipTest extends TestCase {
 		$data = ec_read_link_page_persistence( 40 );
 		$prepared = ec_prepare_link_page_public_render( $projection, $data );
 		$this->assertFalse( is_wp_error( $prepared ) );
+		$GLOBALS['ec_test']['execute_actions'] = true;
 		ob_start();
 		ec_render_link_page_public_head( 40, $data, $prepared );
 		$head = ob_get_clean();
 		$this->assertStringContainsString( '<title>Owned Title</title>', $head );
+		$this->assertContains( 'extrch-link-page-components', $GLOBALS['ec_test']['enqueued_styles'] );
+		$this->assertStringEndsWith( '/plugins/extrachill-link-pages/build/components.css', $GLOBALS['ec_test']['registered_styles']['extrch-link-page-components']['src'] );
+		$this->assertTrue( $GLOBALS['ec_test']['printed_styles'] );
 
 		$body = ec_render_link_page_section( $data['link_sections'][0], 40, false );
 		$this->assertStringContainsString( 'Song', $body );
@@ -302,8 +306,10 @@ final class ContentOwnershipTest extends TestCase {
 		$this->assertSame( 'https://api.example/subscribe/post:4:profile:20', $projection['body_attributes']['data-extrch-subscribe-api-url'] );
 		$prepared = ec_prepare_link_page_public_render( $projection, ec_read_link_page_persistence( 40 ) );
 		$this->assertStringContainsString( 'extrch-subscribe-icon-trigger', $prepared['_rendered_components']['header_actions'] );
-		$this->assertStringContainsString( 'id="extrch-subscribe-modal"', $prepared['_rendered_components']['after_links'] );
-		$this->assertStringContainsString( 'Subscribe to The Band', $prepared['_rendered_components']['after_links'] );
+		$modal = $prepared['_rendered_components']['after_links'];
+		$this->assertStringContainsString( 'id="extrch-subscribe-modal" class="ec-modal" role="dialog" aria-modal="true" aria-labelledby="extrch-subscribe-modal-title" hidden', $modal );
+		$this->assertStringContainsString( 'Subscribe to The Band', $modal );
+		$this->assertStringContainsString( 'data-subscribe-api-url="https://api.example/subscribe/post:4:profile:20"', $modal );
 	}
 
 	public function test_inline_and_disabled_modes_come_from_page_settings(): void {

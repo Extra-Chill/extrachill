@@ -11,102 +11,127 @@ function classes( initial = [] ) {
 	};
 }
 
-async function testSharing() {
-	const listeners = {};
-	const element = ( initialClasses = [] ) => ( {
-		classList: classes( initialClasses ),
-		dataset: {},
-		style: {},
-		addEventListener( type, callback ) {
-			listeners[ this.name + ':' + type ] = callback;
-		},
-		querySelector() {
-			return null;
-		},
+function loadModal( template, script, triggers, setup = () => {} ) {
+	const { JSDOM } = require( 'jsdom' );
+	const html = fs
+		.readFileSync( template, 'utf8' )
+		.replace( /<\?php[\s\S]*?\?>/g, '' );
+	const { window } = new JSDOM( triggers + html, {
+		url: 'https://example.com/page',
+		runScripts: 'outside-only',
 	} );
-	const bell = element( [
-		'extrch-share-trigger',
-		'extrch-bell-page-trigger',
-	] );
-	bell.name = 'bell';
-	const page = element( [
-		'extrch-share-trigger',
-		'extrch-share-page-trigger',
-	] );
-	page.name = 'page';
-	page.dataset = { shareUrl: 'https://example.com/page', shareTitle: 'Page' };
-	const native = element();
-	native.name = 'native';
-	const icon = { className: 'fas fa-copy' };
-	const label = { textContent: 'Copy Link' };
-	const copy = element();
-	copy.name = 'copy';
-	copy.querySelector = ( selector ) =>
-		selector.includes( 'icon' ) ? icon : label;
-	const modal = element( [ 'extrch-modal-hidden' ] );
-	modal.name = 'modal';
-	const named = {
-		'.extrch-share-option-native': native,
-		'.extrch-share-option-copy-link': copy,
-	};
-	modal.querySelector = ( selector ) => named[ selector ] || null;
-	modal.querySelectorAll = () => [];
-	let nativeShares = 0;
-	let clipboardWrites = 0;
-	const document = {
-		body: {
-			dataset: {
-				extrchTrackingClickUrl: 'https://api.example/click',
-				extrchLinkPageId: '40',
-			},
-			style: {},
-		},
-		addEventListener( type, callback ) {
-			if ( 'DOMContentLoaded' === type ) {
-				callback();
-			}
-		},
-		getElementById: () => modal,
-		querySelectorAll: ( selector ) =>
-			'.extrch-share-trigger' === selector ? [ bell, page ] : [],
-		querySelector: () => null,
-	};
-	const context = {
-		document,
-		navigator: {
-			share: async () => {
-				++nativeShares;
-			},
-			clipboard: {
-				writeText: async () => {
-					++clipboardWrites;
+	setup( window );
+	window.eval( fs.readFileSync( script, 'utf8' ) );
+	window.document.dispatchEvent( new window.Event( 'DOMContentLoaded' ) );
+	return window;
+}
+
+async function testSharing() {
+	let shared;
+	let copied;
+	const window = loadModal(
+		'templates/share-modal.php',
+		'assets/js/extrch-share-modal.js',
+		'<button class="extrch-share-trigger" data-share-title="Page">Share</button>' +
+			'<button class="extrch-share-trigger extrch-bell-page-trigger">Bell</button>',
+		( win ) => {
+			win.navigator.clipboard = {
+				writeText: async ( url ) => {
+					copied = url;
 				},
-			},
-			sendBeacon: () => true,
-		},
-		window: { location: { href: 'https://example.com/page' } },
-		URL,
-		Blob,
-		setTimeout: ( callback ) => callback(),
-		fetch: async () => ( {} ),
-		console,
-	};
-	vm.runInNewContext(
-		fs.readFileSync( 'assets/js/extrch-share-modal.js', 'utf8' ),
-		context
+			};
+		}
+	);
+	const doc = window.document;
+	const modal = doc.querySelector( '.ec-modal[role="dialog"]' );
+	const close = modal.querySelector( '.ec-modal__header [data-modal-close]' );
+	const trigger = doc.querySelector( '.extrch-share-trigger' );
+	const copy = modal.querySelector( '[data-share-copy]' );
+	assert.equal( modal.hidden, true );
+	doc.querySelector( '.extrch-bell-page-trigger' ).click();
+	assert.equal( modal.hidden, true );
+	trigger.click();
+	assert.equal( modal.hidden, false );
+	assert.equal( doc.activeElement, close );
+	assert.equal(
+		doc.getElementById( modal.getAttribute( 'aria-labelledby' ) )
+			.textContent,
+		'Page'
 	);
 	assert.equal(
-		listeners[ 'bell:click' ],
-		undefined,
-		'Subscription bell must not open share modal.'
+		modal.querySelector( '[data-share-fallback]' ).hidden,
+		false
 	);
-	assert.equal( typeof listeners[ 'page:click' ], 'function' );
-	listeners[ 'page:click' ]( { preventDefault() {} } );
-	assert.equal( typeof listeners[ 'native:click' ], 'function' );
-	await listeners[ 'native:click' ]();
-	assert.equal( nativeShares, 1 );
-	await listeners[ 'copy:click' ]();
-	assert.equal( clipboardWrites, 1 );
+	assert.match(
+		modal.querySelector( '[data-share-option="facebook"]' ).href,
+		/example.com%2Fpage/
+	);
+	close.dispatchEvent(
+		new window.KeyboardEvent( 'keydown', {
+			key: 'Tab',
+			shiftKey: true,
+			bubbles: true,
+		} )
+	);
+	assert.equal( doc.activeElement, copy );
+	copy.click();
+	await Promise.resolve();
+	assert.equal( copied, 'https://example.com/page' );
+	doc.dispatchEvent(
+		new window.KeyboardEvent( 'keydown', { key: 'Escape' } )
+	);
+	assert.equal( modal.hidden, true );
+	assert.equal( doc.activeElement, trigger );
+	window.close();
+
+	const nativeWindow = loadModal(
+		'templates/share-modal.php',
+		'assets/js/extrch-share-modal.js',
+		'<button class="extrch-share-trigger" data-share-title="Page">Share</button>',
+		( win ) => {
+			win.navigator.share = async ( data ) => {
+				shared = data.url;
+			};
+		}
+	);
+	const nativeDoc = nativeWindow.document;
+	nativeDoc.querySelector( '.extrch-share-trigger' ).click();
+	assert.equal(
+		nativeDoc.querySelector( '[data-share-fallback]' ).hidden,
+		true
+	);
+	nativeDoc.querySelector( '[data-share-native] button' ).click();
+	await new Promise( ( resolve ) => setImmediate( resolve ) );
+	assert.equal( shared, 'https://example.com/page' );
+	assert.equal( nativeDoc.querySelector( '.ec-modal' ).hidden, true );
+	nativeWindow.close();
+}
+
+function testSubscribeModal() {
+	const window = loadModal(
+		'templates/components/subscribe-modal.php',
+		'assets/js/link-page-subscribe.js',
+		'<button class="extrch-subscribe-icon-trigger">Subscribe</button>'
+	);
+	const doc = window.document;
+	const modal = doc.querySelector( '.ec-modal[role="dialog"]' );
+	const input = modal.querySelector( '.ec-modal__body input[type="email"]' );
+	const trigger = doc.querySelector( '.extrch-subscribe-icon-trigger' );
+	assert.equal( modal.hidden, true );
+	doc.body.style.overflow = 'auto';
+	trigger.click();
+	assert.equal( modal.hidden, false );
+	assert.equal( doc.activeElement, input );
+	input.value = 'fan@example.com';
+	modal.querySelector( '.ec-modal__backdrop' ).click();
+	assert.equal( input.value, '' );
+	assert.equal( modal.hidden, true );
+	assert.equal( doc.activeElement, trigger );
+	assert.equal( doc.body.style.overflow, 'auto' );
+	trigger.click();
+	modal.querySelector( '.ec-modal__header [data-modal-close]' ).click();
+	assert.equal( modal.hidden, true );
+	window.close();
 }
 
 function testYoutubeToggle() {
@@ -195,6 +220,7 @@ function testYoutubeToggle() {
 
 ( async () => {
 	await testSharing();
+	testSubscribeModal();
 	testYoutubeToggle();
 	// eslint-disable-next-line no-console
 	console.log( 'Standalone public DOM behavior passes.' );

@@ -434,9 +434,10 @@ function ec_redirect_direct_link_page_request() {
  */
 function ec_link_page_public_style_handles() {
 	return array(
-		'extrch-link-page'           => 'assets/css/extrch-links.css',
-		'extrch-share-modal'         => 'assets/css/extrch-share-modal.css',
-		'extrch-custom-social-icons' => 'assets/css/custom-social-icons.css',
+		'extrch-link-page'            => 'assets/css/extrch-links.css',
+		// The public shell and draft preview both bypass the theme's enqueue.
+		'extrch-link-page-components' => 'build/components.css',
+		'extrch-custom-social-icons'  => 'assets/css/custom-social-icons.css',
 	);
 }
 
