@@ -390,6 +390,17 @@ body {
     /* background-color: #ffdddd; */ 
 }
 
+/* Keep the shared subscribe panel opaque even without a background type. */
+#extrch-subscribe-modal > .ec-modal__content {
+  background-color: var(--link-page-background-color, #121212);
+  background-image: linear-gradient(var(--link-page-card-bg-color, transparent), var(--link-page-card-bg-color, transparent));
+  color: var(--link-page-text-color, #e5e5e5);
+}
+
+#extrch-subscribe-modal > .ec-modal__content[data-bg-type="color"] {
+  background-image: none;
+}
+
 /* --- Subscribe Inline Form Styles --- */
 .extrch-link-page-subscribe-inline-form-container {
   background: var(--link-page-card-bg-color);

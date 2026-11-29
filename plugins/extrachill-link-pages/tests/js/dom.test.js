@@ -115,8 +115,10 @@ function testSubscribeModal() {
 	);
 	const doc = window.document;
 	const modal = doc.querySelector( '.ec-modal[role="dialog"]' );
+	const panel = modal.querySelector( '.ec-modal__content' );
 	const input = modal.querySelector( '.ec-modal__body input[type="email"]' );
 	const trigger = doc.querySelector( '.extrch-subscribe-icon-trigger' );
+	assert.equal( panel.getAttribute( 'data-bg-type' ), 'color' );
 	assert.equal( modal.hidden, true );
 	doc.body.style.overflow = 'auto';
 	trigger.click();
