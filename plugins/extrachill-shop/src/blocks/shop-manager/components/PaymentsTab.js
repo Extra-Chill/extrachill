@@ -132,7 +132,7 @@ const PaymentsTab = ( {
 						{ ! connected ? (
 							<button
 								type="button"
-								className="button-1 button-small"
+								className="button-primary button-small"
 								onClick={ onConnect }
 								disabled={
 									loading || ! sellerAgreementAccepted
@@ -143,7 +143,7 @@ const PaymentsTab = ( {
 						) : (
 							<button
 								type="button"
-								className="button-2 button-small"
+								className="button-secondary button-small"
 								onClick={ onOpenDashboard }
 								disabled={ loading }
 							>
@@ -152,7 +152,7 @@ const PaymentsTab = ( {
 						) }
 						<button
 							type="button"
-							className="button-2 button-small"
+							className="button-secondary button-small"
 							onClick={ onRefresh }
 							disabled={ loading }
 						>

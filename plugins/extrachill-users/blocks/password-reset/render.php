@@ -11,8 +11,8 @@ if ( is_user_logged_in() ) {
 	<div class="password-reset-form">
 		<p><strong>You're already logged in as <?php echo esc_html( $logged_in_user->display_name ); ?></strong></p>
 		<p>
-			<a href="<?php echo esc_url( home_url() ); ?>" class="button-1 button-medium">Go to Homepage</a>
-			<a href="<?php echo esc_url( wp_logout_url( home_url() ) ); ?>" class="button-3 button-medium">Log Out</a>
+			<a href="<?php echo esc_url( home_url() ); ?>" class="button-primary button-medium">Go to Homepage</a>
+			<a href="<?php echo esc_url( wp_logout_url( home_url() ) ); ?>" class="button-tertiary button-medium">Log Out</a>
 		</p>
 	</div>
 	<?php
@@ -66,7 +66,7 @@ if ( 'reset' === $password_reset_action && ! empty( $key ) && ! empty( $login ) 
 			<label for="pass2"><?php esc_html_e( 'Confirm Password', 'extrachill-users' ); ?></label>
 			<input type="password" name="pass2" id="pass2" required minlength="8">
 
-			<input type="submit" class="button-1 button-medium" value="<?php echo esc_attr( $is_claim ? __( 'Set password', 'extrachill-users' ) : __( 'Reset Password', 'extrachill-users' ) ); ?>">
+			<input type="submit" class="button-primary button-medium" value="<?php echo esc_attr( $is_claim ? __( 'Set password', 'extrachill-users' ) : __( 'Reset Password', 'extrachill-users' ) ); ?>">
 		</form>
 	</div>
 	<?php
@@ -84,7 +84,7 @@ if ( 'reset' === $password_reset_action && ! empty( $key ) && ! empty( $login ) 
 			<label for="user_login"><?php esc_html_e( 'Email or Username', 'extrachill-users' ); ?></label>
 			<input type="text" name="user_login" id="user_login" required>
 
-			<input type="submit" class="button-1 button-medium" value="<?php esc_attr_e( 'Send Reset Link', 'extrachill-users' ); ?>">
+			<input type="submit" class="button-primary button-medium" value="<?php esc_attr_e( 'Send Reset Link', 'extrachill-users' ); ?>">
 		</form>
 
 		<p><a href="<?php echo esc_url( home_url( user_trailingslashit( '/login' ) ) ); ?>"><?php esc_html_e( '← Back to Login', 'extrachill-users' ); ?></a></p>

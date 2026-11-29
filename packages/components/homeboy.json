@@ -1,6 +1,9 @@
 {
   "auto_cleanup": false,
   "changelog_target": "CHANGELOG.md",
+  "env": {
+    "HOMEBOY_NODE_LINT_COMMAND": "node -e const{existsSync}=require('node:fs'),{execFileSync}=require('node:child_process');if(!existsSync('node_modules/.bin/tsc'))execFileSync('npm',['ci','--include=dev','--no-audit','--no-fund'],{stdio:'inherit'});execFileSync('npm',['run','lint'],{stdio:'inherit'});"
+  },
   "extensions": {
     "nodejs": {
       "settings": {

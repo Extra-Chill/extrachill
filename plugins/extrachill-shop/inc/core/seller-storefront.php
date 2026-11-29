@@ -187,10 +187,10 @@ function extrachill_shop_render_storefront_header( array $seller ): void {
 		</h1>
 		<p>
 			<?php if ( '' !== $public['url'] ) : ?>
-				<a class="button-3 button-small" href="<?php echo esc_url( $public['url'] ); ?>"><?php echo esc_html( extrachill_shop_seller_public_link_label( $public['type'] ) ); ?></a>
+				<a class="button-tertiary button-small" href="<?php echo esc_url( $public['url'] ); ?>"><?php echo esc_html( extrachill_shop_seller_public_link_label( $public['type'] ) ); ?></a>
 			<?php endif; ?>
 			<?php if ( '' !== $manage_url ) : ?>
-				<a class="button-1 button-small" href="<?php echo esc_url( $manage_url ); ?>"><?php esc_html_e( 'Manage Shop', 'extrachill-shop' ); ?></a>
+				<a class="button-primary button-small" href="<?php echo esc_url( $manage_url ); ?>"><?php esc_html_e( 'Manage Shop', 'extrachill-shop' ); ?></a>
 			<?php endif; ?>
 		</p>
 		<?php

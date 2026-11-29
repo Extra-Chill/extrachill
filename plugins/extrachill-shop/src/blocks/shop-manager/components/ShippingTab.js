@@ -303,7 +303,7 @@ const ShippingTab = ( { seller } ) => {
 				<ActionRow className="ec-asm__actions">
 					<button
 						type="button"
-						className="button-1 button-small"
+						className="button-primary button-small"
 						onClick={ handleSave }
 						disabled={ saving }
 					>
@@ -345,7 +345,7 @@ const ShippingTab = ( { seller } ) => {
 				<ActionRow className="ec-asm__actions">
 					<button
 						type="button"
-						className="button-1 button-small"
+						className="button-secondary button-small"
 						onClick={ handleSavePolicy }
 						disabled={ policySaving }
 					>

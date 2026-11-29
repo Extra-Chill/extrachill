@@ -344,7 +344,7 @@ const App = ( { config } ) => {
 							{ storefrontUrl && (
 								<a
 									href={ storefrontUrl }
-									className="button-3 button-small"
+									className="button-tertiary button-small"
 								>
 									View Shop
 								</a>

@@ -80,7 +80,7 @@
 - add Toolbar component for horizontal view switcher + actions layout
 
 ### Fixed
-- emit canonical button-1 / button-2 classes on internal buttons
+- emit the theme's then-canonical numbered primary and secondary classes on internal buttons
 - scroll mobile accordion trigger into view on tab switch
 - restore block-shell negative margins for mobile gutter breakout
 

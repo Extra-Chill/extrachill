@@ -48,7 +48,7 @@ export function SearchBox({
 			/>
 			<button
 				type="button"
-				className="button-1 button-medium"
+				className="button-primary button-medium"
 				onClick={handleSearch}
 			>
 				Search
@@ -56,7 +56,7 @@ export function SearchBox({
 			{inputValue && (
 				<button
 					type="button"
-					className="button-2 button-medium"
+					className="button-secondary button-medium"
 					onClick={handleClear}
 				>
 					Clear

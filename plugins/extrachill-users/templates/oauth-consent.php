@@ -9,7 +9,7 @@
  * actually defines — this plugin ships no CSS for this screen.
  *
  * The theme's design system, from themes/extrachill/style.css:
- *   buttons  .button-1 (primary) .button-2 .button-3 (quiet) .button-danger
+ *   buttons  .button-primary (primary) .button-secondary .button-tertiary (quiet) .button-danger
  *            sized with .button-small | .button-medium | .button-large
  *   notices  .notice with .notice-info | .notice-success | .notice-error
  *   card     .card
@@ -123,7 +123,7 @@ get_header();
 		<input type="hidden" name="oauth_request" value="<?php echo esc_attr( $args['bundle'] ); ?>">
 		<input type="hidden" name="oauth_signature" value="<?php echo esc_attr( $args['signature'] ); ?>">
 		<p>
-			<button type="submit" class="button-1 button-medium" name="oauth_decision" value="approve"><?php esc_html_e( 'Approve', 'extrachill-users' ); ?></button>
+			<button type="submit" class="button-primary button-medium" name="oauth_decision" value="approve"><?php esc_html_e( 'Approve', 'extrachill-users' ); ?></button>
 			<button type="submit" class="button-danger button-medium" name="oauth_decision" value="deny"><?php esc_html_e( 'Deny', 'extrachill-users' ); ?></button>
 		</p>
 	</form>

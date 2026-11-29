@@ -64,7 +64,7 @@ get_header();
 			>
 		</p>
 		<p>
-			<button type="submit" class="button-1 button-medium"><?php esc_html_e( 'Continue', 'extrachill-users' ); ?></button>
+			<button type="submit" class="button-primary button-medium"><?php esc_html_e( 'Continue', 'extrachill-users' ); ?></button>
 		</p>
 	</form>
 

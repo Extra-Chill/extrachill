@@ -1,7 +1,7 @@
 /**
  * Concert Tracking — Attendance Button Styles
  *
- * Supplements the theme's button class system (button-2, button-3, button-large).
+ * Supplements the theme's button class system (button-secondary, button-tertiary, button-large).
  * Only defines layout for the attendance container and count label.
  * Button styling comes from the theme's button-* classes in style.css.
  *

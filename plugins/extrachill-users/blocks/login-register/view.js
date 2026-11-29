@@ -182,9 +182,9 @@ function LoggedInCard( { config } ) {
 					<h3>{ config.displayName }</h3>
 					<p className="logged-in-status">You are logged in</p>
 					<div className="logged-in-actions">
-						<a href={ config.profileUrl } className="button-1 button-medium">View Profile</a>
-						<a href={ config.homeUrl } className="button-2 button-medium">Go to Homepage</a>
-						<a href={ config.logoutUrl } className="button-3 button-medium">Log Out</a>
+						<a href={ config.profileUrl } className="button-primary button-medium">View Profile</a>
+						<a href={ config.homeUrl } className="button-secondary button-medium">Go to Homepage</a>
+						<a href={ config.logoutUrl } className="button-tertiary button-medium">Log Out</a>
 					</div>
 				</Panel>
 			</BlockShellInner>
@@ -375,7 +375,7 @@ export function TwoFactorStep( {
 					onChange={ ( event ) => setCode( event.target.value ) }
 					required
 				/>
-				<button type="submit" className="button-2 button-medium" disabled={ locked }>
+				<button type="submit" className="button-secondary button-medium" disabled={ locked }>
 					{ retryAfter > 0 ? `Try again in ${ retryAfter }s` : 'Verify' }
 				</button>
 			</form>
@@ -383,7 +383,7 @@ export function TwoFactorStep( {
 				{ provider.resend && (
 					<button
 						type="button"
-						className="button-3 button-small"
+						className="button-tertiary button-small"
 						disabled={ locked }
 						onClick={ () => send( { provider: providerKey, resend: true } ) }
 					>
@@ -394,14 +394,14 @@ export function TwoFactorStep( {
 					<button
 						type="button"
 						key={ item.key }
-						className="button-3 button-small"
+						className="button-tertiary button-small"
 						disabled={ busy }
 						onClick={ () => switchProvider( item ) }
 					>
 						{ `Use ${ item.label || item.key }` }
 					</button>
 				) ) }
-				<button type="button" className="button-3 button-small" disabled={ busy } onClick={ () => onCancel( null ) }>
+				<button type="button" className="button-tertiary button-small" disabled={ busy } onClick={ () => onCancel( null ) }>
 					Back to login
 				</button>
 			</div>
@@ -533,7 +533,7 @@ export function LoginPanel( { config, notice, setNotice, setChallenge = () => {}
 							Remember me
 						</label>
 					</div>
-					<input type="submit" className="button-2 button-medium" value="Log In" />
+					<input type="submit" className="button-secondary button-medium" value="Log In" />
 					<div className="login-register-turnstile" dangerouslySetInnerHTML={ { __html: config.turnstileHtml } } />
 					<div className="login-forgot-password">
 						<a href={ config.resetPasswordUrl }>Forgot your password?</a>
@@ -658,7 +658,7 @@ export function RegisterPanel( { config, notice, setNotice } ) {
 						<label htmlFor="newsletter_consent">Email me the Extra Chill newsletter</label>
 					</div>
 					<div className="registration-submit-section">
-						<input type="submit" name="extrachill_register" className="button-1 button-medium" value="Join Now" />
+						<input type="submit" name="extrachill_register" className="button-primary button-medium" value="Join Now" />
 					</div>
 					<div className="login-register-turnstile" dangerouslySetInnerHTML={ { __html: config.turnstileHtml } } />
 				</form>

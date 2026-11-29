@@ -14,18 +14,15 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Add theme button classes to product loop add-to-cart buttons.
  *
- * @param array      $args    Button arguments.
- * @param WC_Product $product Product object.
+ * @param array $args Button arguments.
  * @return array Modified arguments.
  */
 add_filter(
 	'woocommerce_loop_add_to_cart_args',
-	function ( $args, $product ) {
-		$args['class'] .= ' button-1 button-medium';
+	function ( $args ) {
+		$args['class'] .= ' button-primary button-medium';
 		return $args;
-	},
-	10,
-	2
+	}
 );
 
 /**
@@ -37,6 +34,6 @@ add_filter(
 add_filter(
 	'woocommerce_order_button_html',
 	function ( $html ) {
-		return str_replace( 'class="button alt', 'class="button alt button-1 button-medium', $html );
+		return str_replace( 'class="button alt', 'class="button alt button-primary button-medium', $html );
 	}
 );

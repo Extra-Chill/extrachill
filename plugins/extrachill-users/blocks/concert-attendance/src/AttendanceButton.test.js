@@ -199,7 +199,7 @@ describe( 'AttendanceButton click', () => {
 
 		const button = container.querySelector( 'button' );
 		expect( document.activeElement ).toBe( button );
-		expect( button.classList.contains( 'button-1' ) ).toBe( true );
+		expect( button.classList.contains( 'button-primary' ) ).toBe( true );
 		expect( mark ).not.toHaveBeenCalled();
 
 		await act( async () => button.click() );
@@ -231,13 +231,17 @@ describe( 'AttendanceButton click', () => {
 			root.render( <AttendanceButton { ...clickProps } /> );
 		} );
 
+		const button = container.querySelector( 'button' );
+		expect( button.classList.contains( 'button-tertiary' ) ).toBe( true );
+
 		await act( async () => {
-			container.querySelector( 'button' ).click();
+			button.click();
 			await Promise.resolve();
 		} );
 
 		document.removeEventListener( 'ec:attendance-changed', listener );
 
+		expect( button.classList.contains( 'button-secondary' ) ).toBe( true );
 		expect( listener ).toHaveBeenCalledTimes( 1 );
 		expect( listener.mock.calls[ 0 ][ 0 ].detail ).toEqual( {
 			eventId: 123,

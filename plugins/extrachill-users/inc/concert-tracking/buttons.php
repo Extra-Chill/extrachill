@@ -3,7 +3,7 @@
  * Concert tracking button rendering and asset loading.
  *
  * Renders the attendance toggle button on event detail pages.
- * Uses the theme's button class system (button-2/button-3 + button-large)
+ * Uses the theme's button class system (button-secondary/button-tertiary + button-large)
  * to stay consistent with ticket and share buttons in the action row.
  *
  * The button label is derived from event timing:
@@ -166,7 +166,7 @@ function ec_users_render_attendance_button( int $event_id, array $args = array()
 	$button_label = $is_marked ? $label_set['active'] : $label_set['default'];
 
 	// Keep the marked state distinct even when the unmarked button is primary.
-	$button_class = $is_marked ? 'button-2' : ( ! empty( $args['primary'] ) ? 'button-1' : 'button-3' );
+	$button_class = $is_marked ? 'button-secondary' : ( ! empty( $args['primary'] ) ? 'button-primary' : 'button-tertiary' );
 	$marked_class = $is_marked ? ' ec-attendance--marked' : '';
 
 	$variant = isset( $args['variant'] ) && '' !== $args['variant']
@@ -525,7 +525,7 @@ function ec_users_render_import_nudge( array $args = array() ) {
 			<p class="ec-import-nudge__heading"><?php echo esc_html( $heading ); ?></p>
 			<p class="ec-import-nudge__text"><?php echo esc_html( $body ); ?></p>
 		</div>
-		<a class="ec-import-nudge__cta button-1 button-medium" href="<?php echo esc_url( $import_url ); ?>">
+		<a class="ec-import-nudge__cta button-primary button-medium" href="<?php echo esc_url( $import_url ); ?>">
 			<?php echo esc_html( $cta ); ?>
 		</a>
 	</div>
