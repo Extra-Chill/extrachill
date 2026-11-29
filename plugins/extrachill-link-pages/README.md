@@ -21,11 +21,11 @@ in `EC_LINK_PAGE_OWNER_META_KEY` (`_ec_link_page_owner_reference`).
 
 ## Backfilling legacy artist content
 
-New artist Link Pages seed their bio and missing profile image from the artist
-profile. The live page bio is then read only from the page, even when cleared.
-Legacy owner image fallback is unchanged.
+Artist, venue, and promoter Link Pages seed their title, bio, and any available
+profile image at creation. Later owner edits do not change those fields. Public
+pages and editor previews use page content, not an owner fallback.
 
-For existing artist pages, run `wp extrachill artists backfill-link-page-content`
+After deploying, for existing artist pages, run `wp extrachill artists backfill-link-page-content`
 with ExtraChill CLI, Artist Platform, and Link Pages active to preview the
 migration. Review the listed page IDs and fields, then rerun with `--apply` to
 copy missing values. The command uses the canonical Link Pages storage site and

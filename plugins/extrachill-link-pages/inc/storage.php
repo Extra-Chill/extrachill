@@ -738,17 +738,12 @@ function ec_read_link_page_persistence( $link_page_id, $overrides = array() ) {
 	}
 	$settings['subscribe_description'] = (string) $settings['subscribe_description'];
 
-	/*
-	 * Page-owned content (extrachill-link-pages#37): display_title falls
-	 * back to post_title only when the page does not yet own it, so the
-	 * projection layer can tell a genuinely-owned value apart from that
-	 * fallback and never let a "deprecated fallback" regress an owned page.
-	 */
-	$display_title_raw      = (string) get_post_meta( $link_page_id, '_link_page_display_title', true );
-	$display_title_is_owned = '' !== trim( $display_title_raw );
-	$profile_image_id       = absint( get_post_meta( $link_page_id, '_link_page_profile_image_id', true ) );
-	$social_links_raw       = get_post_meta( $link_page_id, '_link_page_social_links', true );
-	$post_title             = get_post_field( 'post_title', $link_page_id );
+	// The page's own post_title is the default when no explicit title is set.
+	$display_title_raw = (string) get_post_meta( $link_page_id, '_link_page_display_title', true );
+	$profile_image_id  = absint( get_post_meta( $link_page_id, '_link_page_profile_image_id', true ) );
+	$social_links_raw  = get_post_meta( $link_page_id, '_link_page_social_links', true );
+	$post_title        = get_post_field( 'post_title', $link_page_id );
+	$display_title     = '' !== trim( $display_title_raw ) ? $display_title_raw : ( is_scalar( $post_title ) ? (string) $post_title : '' );
 
 	$data = array(
 		'link_page_id'           => $link_page_id,
@@ -761,8 +756,8 @@ function ec_read_link_page_persistence( $link_page_id, $overrides = array() ) {
 			),
 		),
 		'bio'                    => (string) get_post_meta( $link_page_id, '_link_page_bio_text', true ),
-		'display_title'          => $display_title_is_owned ? $display_title_raw : ( is_scalar( $post_title ) ? (string) $post_title : '' ),
-		'display_title_is_owned' => $display_title_is_owned,
+		'display_title'          => $display_title,
+		'display_title_is_owned' => '' !== trim( $display_title ),
 		'profile_image_id'       => $profile_image_id,
 		'profile_image_url'      => $profile_image_id ? (string) wp_get_attachment_url( $profile_image_id ) : '',
 		'social_links'           => is_array( $social_links_raw ) ? $social_links_raw : array(),

@@ -107,6 +107,8 @@ final class VenueLinkPagesCoordinatedRuntimeTest extends TestCase {
 		$this->assertSame( 'venue_action_forbidden', $result['refresh']['revoked'] );
 		$this->assertSame( str_repeat( 'd', 64 ), $result['trusted_refresh'] );
 		$this->assertSame( 'The Royal American', $result['projection']['title'] );
+		$this->assertSame( 'https://media.example/155.jpg', $result['projection']['image'] );
+		$this->assertSame( $result['projection']['image'], $result['projection']['schema_image'] );
 		$this->assertSame( 'venue', $result['projection']['owner_type'] );
 		$this->assertSame( 'MusicVenue', $result['projection']['schema_type'] );
 		$this->assertFalse( $result['projection']['has_artist_id'] );

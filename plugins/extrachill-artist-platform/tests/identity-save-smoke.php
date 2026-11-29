@@ -30,14 +30,19 @@ function ec_assert_identity_save( $result, $page_id, $title, $action_offset ) {
 		}
 	}
 	$persistence = ec_read_link_page_persistence( $page_id );
-	if ( 1 !== $GLOBALS['identity_push_attempts'] || is_wp_error( $persistence ) || $persistence['display_title'] !== $title ) {
-		throw new RuntimeException( 'Expected exactly one identity push for ' . esc_html( $title ) );
+	if ( 1 !== $GLOBALS['identity_push_attempts'] || is_wp_error( $persistence ) || 'Combined Artist' !== $persistence['display_title'] || 56 !== $persistence['profile_image_id'] ) {
+		throw new RuntimeException( 'Expected one schema sync and unchanged page content for ' . esc_html( $title ) );
 	}
 	unset( $GLOBALS['identity_push_attempts'] );
 }
 
 if ( is_wp_error( $created ) ) {
 	throw new RuntimeException( 'Failed to provision the artist Link Page.' );
+}
+
+$saved = ec_artist_save_link_page_fields( $created, array( 'profile_image_id' => 56 ) );
+if ( is_wp_error( $saved ) ) {
+	throw new RuntimeException( 'Failed to set the Link Page image.' );
 }
 
 // The test runtime omits Core's post-meta hooks; the thumbnail stub emits
@@ -71,7 +76,7 @@ $GLOBALS['identity_push_attempts'] = 0;
 do_action( 'save_post_artist_profile', 20, get_post( 20 ) );
 ec_assert_identity_save( true, $created, 'Classic editor rename', $action_offset );
 
-// Simulate stale page identity, then save through the owner provider used by REST.
+// Change the owner without changing the page, then save through the REST provider.
 wp_update_post(
 	array(
 		'ID'         => 20,
