@@ -1,5 +1,10 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.16.2] - 2026-11-29
+
+### Fixed
+- align phase 2 plugin media queries with breakpoint tokens
+
 ## [0.16.1] - 2026-11-29
 
 ### Fixed
