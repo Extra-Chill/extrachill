@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.10.2] - 2026-11-29
+
+### Fixed
+- generate readable colors for taxonomy badges
+
 ## [0.10.1] - 2026-11-28
 
 ### Fixed
