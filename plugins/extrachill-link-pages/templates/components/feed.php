@@ -10,37 +10,34 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Template variables provided by ec_render_link_page_feed().
  *
- * @var array[]   $items   Merged feed items.
- * @var bool|null $pending Whether external feeds are pending ingestion.
+ * @var array[] $items        Merged feed items.
+ * @var bool    $show_sources Whether the visible items span multiple sources.
  */
-$items   = isset( $items ) && is_array( $items ) ? $items : array();
-$pending = $pending ?? false;
 ?>
 <section class="extrch-link-page-feed">
 	<?php if ( ! empty( $section['section_title'] ) ) : ?>
 		<h2 class="extrch-link-page-section-title"><?php echo esc_html( $section['section_title'] ); ?></h2>
 	<?php endif; ?>
-	<?php if ( $items ) : ?>
-		<ol>
+	<ol class="extrch-link-page-feed-list" role="list">
 		<?php foreach ( $items as $item ) : ?>
 			<li>
-				<a href="<?php echo esc_url( $item['url'] ); ?>">
+				<a class="extrch-link-button-wrapper extrch-link-page-feed-card" href="<?php echo esc_url( $item['url'] ); ?>">
 					<?php if ( $item['image'] ) : ?>
-						<img src="<?php echo esc_url( $item['image'] ); ?>" alt="" loading="lazy">
+						<img class="extrch-link-page-feed-image" src="<?php echo esc_url( $item['image'] ); ?>" alt="" width="60" height="60" loading="lazy">
 					<?php endif; ?>
-					<?php echo esc_html( $item['title'] ); ?>
+					<span class="extrch-link-page-feed-copy">
+						<span class="extrch-link-page-link-text"><?php echo esc_html( $item['title'] ); ?></span>
+						<?php if ( $item['image'] || $show_sources ) : ?>
+							<small>
+								<?php if ( $show_sources ) : ?>
+									<?php echo esc_html( $item['source'] ); ?> ·
+								<?php endif; ?>
+								<time datetime="<?php echo esc_attr( gmdate( DATE_ATOM, $item['date'] ) ); ?>"><?php echo esc_html( gmdate( 'M j, Y', $item['date'] ) ); ?></time>
+							</small>
+						<?php endif; ?>
+					</span>
 				</a>
-				<small><?php echo esc_html( $item['source'] ); ?> · <time datetime="<?php echo esc_attr( gmdate( DATE_ATOM, $item['date'] ) ); ?>"><?php echo esc_html( gmdate( 'M j, Y', $item['date'] ) ); ?></time></small>
-				<?php if ( $item['excerpt'] ) : ?>
-					<p><?php echo esc_html( $item['excerpt'] ); ?></p>
-				<?php endif; ?>
 			</li>
 		<?php endforeach; ?>
-		</ol>
-	<?php endif; ?>
-	<?php if ( $pending ) : ?>
-		<p><?php esc_html_e( 'External feeds are pending ingestion.', 'extrachill-link-pages' ); ?></p>
-	<?php elseif ( ! $items ) : ?>
-		<p><?php esc_html_e( 'No feed items yet.', 'extrachill-link-pages' ); ?></p>
-	<?php endif; ?>
+	</ol>
 </section>

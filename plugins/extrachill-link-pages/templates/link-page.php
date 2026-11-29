@@ -43,9 +43,19 @@ $image_style      = ! empty( $data['background_image_url'] ) ? '--link-page-back
 		$active_tab = $active_route_tab ?? ( $page_tabs[0] ?? null );
 		$active_id  = $active_tab['id'] ?? null;
 		ec_render_link_page_tabs( $link_page_id, $page_tabs, $active_id );
-		$featured_seen = false;
-		foreach ( ec_link_page_tab_sections( $data['link_sections'], $page_tabs, $active_id ) as $section ) {
+		$featured_seen   = false;
+		$active_sections = ec_link_page_tab_sections( $data['link_sections'], $page_tabs, $active_id );
+		if ( $page_tabs ) {
+			echo '<div class="extrch-link-page-tab-content">';
+		}
+		foreach ( $active_sections as $section ) {
+			if ( $active_tab && 1 === count( $active_sections ) && 0 === strcasecmp( $section['section_title'] ?? '', $active_tab['label'] ) ) {
+				unset( $section['section_title'] );
+			}
 			echo ec_render_link_page_section_with_featured( $section, $link_page_id, ! empty( $data['settings']['youtube_embed_enabled'] ), $featured_seen ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by renderer.
+		}
+		if ( $page_tabs ) {
+			echo '</div>';
 		}
 		echo $projection['_rendered_components']['after_links']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Validated provider output.
 		echo $projection['_rendered_social_below']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Validated provider output.

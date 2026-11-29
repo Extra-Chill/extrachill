@@ -95,16 +95,16 @@ document.addEventListener( 'DOMContentLoaded', () => {
 		trigger.focus();
 	}
 
-	document
-		.querySelectorAll(
+	// Delegate so share controls in a freshly swapped tab work immediately.
+	document.addEventListener( 'click', ( event ) => {
+		const button = event.target.closest(
 			'.extrch-share-trigger:not(.extrch-bell-page-trigger)'
-		)
-		.forEach( ( button ) => {
-			button.addEventListener( 'click', ( event ) => {
-				event.preventDefault();
-				openModal( button );
-			} );
-		} );
+		);
+		if ( button ) {
+			event.preventDefault();
+			openModal( button );
+		}
+	} );
 	closeButton.addEventListener( 'click', closeModal );
 	modal
 		.querySelector( '.ec-modal__backdrop' )

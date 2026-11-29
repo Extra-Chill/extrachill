@@ -1,3 +1,6 @@
+/**
+ * External dependencies
+ */
 const fs = require( 'node:fs' );
 const vm = require( 'node:vm' );
 const assert = require( 'node:assert/strict' );
@@ -220,8 +223,78 @@ function testYoutubeToggle() {
 	);
 }
 
+async function testTabSwap() {
+	const { JSDOM } = require( 'jsdom' );
+	const origin = 'https://example.com';
+	const base = `${ origin }/band/`;
+	const writing = `${ base }writing/`;
+	const page = ( isWriting ) => `<!doctype html>
+		<title>${ isWriting ? 'Writing | Band' : 'Band' }</title>
+		<link rel="canonical" href="${ isWriting ? writing : base }">
+		<body data-extrch-link-page-id="40" data-extrch-tracking-click-url="/click">
+		<div class="extrch-link-page-content-wrapper">
+			<nav class="extrch-link-page-tabs">
+				<a href="${ base }links/" ${ isWriting ? '' : 'aria-current="page"' }>Links</a>
+				<a href="${ writing }" ${ isWriting ? 'aria-current="page"' : '' }>Writing</a>
+			</nav>
+			<div class="extrch-link-page-tab-content">${
+				isWriting
+					? '<a href="https://example.com/story"><span class="extrch-link-page-link-text">Read story</span></a>'
+					: 'Original links'
+			}</div>
+		</div></body>`;
+	const { window } = new JSDOM( page( false ), {
+		url: base,
+		runScripts: 'outside-only',
+	} );
+	const requests = [];
+	let tracked;
+	window.fetch = async ( url, options ) => {
+		if ( options.method === 'POST' ) {
+			tracked = JSON.parse( options.body );
+			return;
+		}
+		requests.push( url );
+		return { ok: true, text: async () => page( url === writing ) };
+	};
+	for ( const script of [ 'link-page-tabs', 'link-page-public-tracking' ] ) {
+		window.eval( fs.readFileSync( `assets/js/${ script }.js`, 'utf8' ) );
+	}
+	const doc = window.document;
+	const content = doc.querySelector( '.extrch-link-page-tab-content' );
+	const current = () => doc.querySelector( '[aria-current="page"]' );
+	doc.querySelector( `a[href="${ writing }"]` ).click();
+	assert.equal( content.getAttribute( 'aria-busy' ), 'true' );
+	await new Promise( ( resolve ) => setImmediate( resolve ) );
+	assert.equal( content.hasAttribute( 'aria-busy' ), false );
+	assert.equal( current().textContent, 'Writing' );
+	assert.equal( window.location.href, writing );
+	assert.equal( doc.title, 'Writing | Band' );
+	assert.equal( doc.querySelector( 'link[rel="canonical"]' ).href, writing );
+	const story = content.querySelector( 'a' );
+	assert.equal( story.textContent, 'Read story' );
+	story.addEventListener( 'click', ( event ) => event.preventDefault() );
+	story.click();
+	assert.equal( tracked.element_text, 'Read story' );
+	assert.equal( tracked.source_url, writing );
+
+	const popped = new Promise( ( resolve ) =>
+		window.addEventListener( 'popstate', resolve, { once: true } )
+	);
+	window.history.back();
+	await popped;
+	await new Promise( ( resolve ) => setImmediate( resolve ) );
+	assert.equal( current().textContent, 'Links' );
+	assert.equal( content.textContent, 'Original links' );
+	assert.equal( doc.title, 'Band' );
+	assert.equal( doc.querySelector( 'link[rel="canonical"]' ).href, base );
+	assert.deepEqual( requests, [ writing, base ] );
+	window.close();
+}
+
 ( async () => {
 	await testSharing();
+	await testTabSwap();
 	testSubscribeModal();
 	testYoutubeToggle();
 	// eslint-disable-next-line no-console
