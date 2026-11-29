@@ -25,7 +25,20 @@ function extrachill_shop_single_seller( array $product_ids ) {
 	return $seller;
 }
 
+/**
+ * Validate seller compatibility for classic add-to-cart requests.
+ *
+ * @param bool $valid      Whether earlier validation passed.
+ * @param int  $product_id Product being added.
+ * @return bool
+ */
 function extrachill_shop_validate_add_to_cart( $valid, $product_id ) {
+	// The Store API fires this legacy filter first; use its action below so
+	// WooCommerce returns mixed_sellers rather than a generic notice error.
+	if ( 'store-api' === ( WC()->cart->cart_context ?? '' ) ) {
+		return $valid;
+	}
+
 	$ids    = array_column( WC()->cart ? WC()->cart->get_cart() : array(), 'product_id' );
 	$ids[]  = $product_id;
 	$result = extrachill_shop_single_seller( $ids );
@@ -36,6 +49,38 @@ function extrachill_shop_validate_add_to_cart( $valid, $product_id ) {
 	return $valid;
 }
 add_filter( 'woocommerce_add_to_cart_validation', 'extrachill_shop_validate_add_to_cart', 10, 2 );
+
+/**
+ * Reject a mixed cart with a structured error before adding the requested item.
+ *
+ * @param WC_Product $product Product being added, possibly a variation.
+ * @throws \Automattic\WooCommerce\StoreApi\Exceptions\RouteException For mixed sellers.
+ */
+function extrachill_shop_store_api_validate_add_to_cart( $product ) {
+	$ids       = array_column( WC()->cart->get_cart(), 'product_id' );
+	$parent_id = $product->get_parent_id();
+	$ids[]     = $parent_id ? $parent_id : $product->get_id();
+	$result    = extrachill_shop_single_seller( $ids );
+	if ( is_wp_error( $result ) ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- WooCommerce serializes the fixed error as JSON.
+		throw new \Automattic\WooCommerce\StoreApi\Exceptions\RouteException( $result->get_error_code(), $result->get_error_message(), 400 );
+	}
+}
+add_action( 'woocommerce_store_api_validate_add_to_cart', 'extrachill_shop_store_api_validate_add_to_cart' );
+
+/**
+ * Reject mixed carts during Store API cart validation, including checkout.
+ *
+ * @param WP_Error $errors Cart validation errors.
+ * @param WC_Cart  $cart   Cart being validated.
+ */
+function extrachill_shop_store_api_validate_cart( $errors, $cart ) {
+	$result = extrachill_shop_single_seller( array_column( $cart->get_cart(), 'product_id' ) );
+	if ( is_wp_error( $result ) ) {
+		$errors->add( $result->get_error_code(), $result->get_error_message() );
+	}
+}
+add_action( 'woocommerce_store_api_cart_errors', 'extrachill_shop_store_api_validate_cart', 10, 2 );
 
 function extrachill_shop_validate_cart_at_checkout() {
 	if ( ! WC()->cart ) {

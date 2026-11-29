@@ -10,7 +10,11 @@ class WP_Error {
 	private $message;
 	private $data;
 
-	public function __construct( $code, $message = '', $data = array() ) {
+	public function __construct( $code = '', $message = '', $data = array() ) {
+		$this->add( $code, $message, $data );
+	}
+
+	public function add( $code, $message, $data = array() ) {
 		$this->code    = $code;
 		$this->message = $message;
 		$this->data    = $data;

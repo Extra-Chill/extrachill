@@ -43,6 +43,7 @@ class ExtraChillShop {
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/products/priority-boost.php';
 
 		// Core functionality
+		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/store-api-cors.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/commerce-state.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/seller-permissions.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/legal-documents.php';

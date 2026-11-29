@@ -69,4 +69,5 @@ composer run lint:php
 
 ## Documentation
 
+- [Headless checkout](docs/headless-checkout.md): Store API cart tokens, validation, and Stripe redirects.
 - [Abilities](docs/abilities.md): every ability the plugin registers, with inputs, outputs, permissions, exposure and side effects.

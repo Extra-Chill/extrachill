@@ -10,6 +10,7 @@ namespace {
 		private $id;
 		public function __construct( $id ) { $this->id = $id; }
 		public function get_name() { return 'Product ' . $this->id; }
+		public function get_sku() { return $GLOBALS['test_product_skus'][ $this->id ] ?? ''; }
 		// Weight and dimensions in the store units, from `$GLOBALS['test_product_dims']`.
 		public function get_weight() { return $GLOBALS['test_product_dims'][ $this->id ]['weight'] ?? ''; }
 		public function get_length() { return $GLOBALS['test_product_dims'][ $this->id ]['length'] ?? ''; }

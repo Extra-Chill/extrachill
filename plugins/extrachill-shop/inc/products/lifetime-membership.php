@@ -12,7 +12,8 @@
 defined( 'ABSPATH' ) || exit;
 
 add_action( 'woocommerce_before_add_to_cart_button', 'extrachill_shop_add_community_username_field' );
-add_filter( 'woocommerce_add_to_cart_validation', 'extrachill_shop_validate_lifetime_membership_add_to_cart', 10, 3 );
+add_filter( 'woocommerce_add_to_cart_validation', 'extrachill_shop_validate_lifetime_membership_add_to_cart', 10, 6 );
+add_filter( 'woocommerce_store_api_add_to_cart_data', 'extrachill_shop_store_api_membership_cart_data', 10, 2 );
 add_filter( 'woocommerce_add_cart_item_data', 'extrachill_shop_save_username_to_cart', 10, 3 );
 
 add_action( 'woocommerce_cart_updated', 'extrachill_shop_save_username_cart_on_cart' );
@@ -69,12 +70,25 @@ function extrachill_shop_add_community_username_field() {
 	<?php
 }
 
-function extrachill_shop_validate_lifetime_membership_add_to_cart( $passed, $product_id, $quantity ) {
+/**
+ * Validate the recipient from classic form data or the Store API cart payload.
+ *
+ * @param bool  $passed        Whether earlier validation passed.
+ * @param int   $product_id    Product being added.
+ * @param int   $quantity      Requested quantity.
+ * @param int   $variation_id  Variation ID.
+ * @param array $variation     Variation attributes.
+ * @param array $cart_item_data Supplemental cart data on the Store API path.
+ * @return bool
+ */
+function extrachill_shop_validate_lifetime_membership_add_to_cart( $passed, $product_id, $quantity, $variation_id = 0, $variation = array(), $cart_item_data = array() ) {
 	if ( ! extrachill_shop_is_lifetime_membership_product_id( $product_id ) ) {
 		return $passed;
 	}
 
-	$username = extrachill_shop_get_posted_community_username();
+	$username = 'store-api' === ( WC()->cart->cart_context ?? '' )
+		? ( $cart_item_data['community_username'] ?? '' )
+		: extrachill_shop_get_posted_community_username();
 	if ( empty( $username ) ) {
 		wc_add_notice( 'Please enter a valid Community Username for the Lifetime Membership.', 'error' );
 		return false;
@@ -89,8 +103,23 @@ function extrachill_shop_validate_lifetime_membership_add_to_cart( $passed, $pro
 	return $passed;
 }
 
+/**
+ * Copy a headless membership recipient into the cart item before validation.
+ *
+ * @param array           $data    WooCommerce add-item data.
+ * @param WP_REST_Request $request Store API request.
+ * @return array
+ */
+function extrachill_shop_store_api_membership_cart_data( $data, $request ) {
+	if ( extrachill_shop_is_lifetime_membership_product_id( $data['id'] ) ) {
+		$username                                    = $request['extensions']['extrachill-shop']['community_username'] ?? '';
+		$data['cart_item_data']['community_username'] = is_string( $username ) ? sanitize_text_field( $username ) : '';
+	}
+	return $data;
+}
+
 function extrachill_shop_save_username_to_cart( $cart_item_data, $product_id, $variation_id ) {
-	if ( ! extrachill_shop_is_lifetime_membership_product_id( $product_id ) ) {
+	if ( ! extrachill_shop_is_lifetime_membership_product_id( $product_id ) || 'store-api' === ( WC()->cart->cart_context ?? '' ) ) {
 		return $cart_item_data;
 	}
 
