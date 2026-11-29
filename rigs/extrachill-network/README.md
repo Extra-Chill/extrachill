@@ -305,7 +305,10 @@ WooCommerce to already be active).
 
 Run Homeboy 0.506.2 or later with `deploy extrachill-monorepo --ref <sha>
 --outdated --dry-run`, and keep its result JSON and packages on the same
-runner as the rig. Given that JSON in `select.json`:
+runner as the rig. On 0.506.2, set `HOMEBOY_BUILD_CONCURRENCY=1` for the
+preview to avoid concurrent workspace dependency installs
+([Homeboy #19528](https://github.com/Extra-Chill/homeboy/issues/19528)).
+Given that JSON in `select.json`:
 
 ```bash
 settings="$(jq -ce '{extrachill_monorepo_packages: (.data.results

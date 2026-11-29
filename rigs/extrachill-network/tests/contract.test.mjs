@@ -4,7 +4,7 @@
  * asserts the shape of the generated wp-codebox/workspace-recipe/v1 document.
  */
 import { strict as assert } from 'node:assert';
-import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -103,6 +103,12 @@ try {
 
   // Prepare path fixtures (WP Codebox, not the recipe builder, reads zip contents).
   const { components: attachments } = JSON.parse(await readFile(path.join(packageRoot, '../../deploy/homeboy/projects/extrachill-monorepo/extrachill-monorepo.json'), 'utf8'));
+  const attachedIds = new Set(attachments.map(({ id }) => id));
+  const localPluginDirs = new Set(await readdir(path.join(packageRoot, '../../plugins')));
+  for (const { slug } of components.plugins) {
+    if (localPluginDirs.has(slug)) assert.ok(attachedIds.has(slug), `Missing ${slug} in extrachill-monorepo`);
+  }
+  assert.ok(attachedIds.has(components.theme.slug), `Missing ${components.theme.slug} in extrachill-monorepo`);
   const packages = {};
   for (const { id } of attachments) {
     const artifact_path = path.join(temporary, `${id}.zip`);

@@ -35,6 +35,8 @@ concurrency:
 env:
   HOMEBOY_VERSION: '0.506.2'
   HOMEBOY_SHA256: 'd62f37456b5f6533cd06768dca82b077babd4694479ba29771bf418e03c70039'
+  # v0.506.2 uses per-invocation TMPDIRs, so shared workspace build locks do not meet.
+  HOMEBOY_BUILD_CONCURRENCY: '1'
 
 jobs:
   deploy:

@@ -177,6 +177,9 @@ jobs:
         uses: Extra-Chill/homeboy-action@v2
         env:
           HOMEBOY_BUILD_CACHE_DIR: ${{ runner.temp }}/homeboy-build-cache
+          # v0.506.2 scopes workspace locks to each build's private TMPDIR.
+          # Serialize packaging so consumers cannot reinstall shared dependencies concurrently.
+          HOMEBOY_BUILD_CONCURRENCY: '1'
           HOMEBOY_OUTPUT_DIR: ${{ runner.temp }}/network-preview/output
         with:
           component: plugins/extrachill-network

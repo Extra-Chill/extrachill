@@ -475,7 +475,9 @@ jobs:
           bash tools/prepare-local-network-preview.sh "${root}"
           # Exact-ref deploy installs its pinned extensions into this isolated
           # config; don't share the release poller's extension installation.
-          HOMEBOY_CONFIG_ROOT="${root}/config" HOMEBOY_WP_CODEBOX_INSTALL_DIR="${root}/wp-codebox" \
+          # v0.506.2 workspace locks are scoped to per-invocation TMPDIRs.
+          HOMEBOY_BUILD_CONCURRENCY=1 \
+            HOMEBOY_CONFIG_ROOT="${root}/config" HOMEBOY_WP_CODEBOX_INSTALL_DIR="${root}/wp-codebox" \
             HOMEBOY_WP_CODEBOX_BIN='' HOMEBOY_WP_CODEBOX_CORE_MODULE='' WP_CODEBOX_SOURCE_SHA='' \
             GITHUB_ENV=/dev/null "${HOMEBOY_GATE_BIN_DIR}/homeboy" \
             deploy extrachill-monorepo --ref "$(git rev-parse HEAD)" --outdated --dry-run \
