@@ -13,7 +13,7 @@
 		Founded in 2011 in Charleston, SC, Extra Chill is an open-source, independent music platform. We value storytelling and believe in the power of community. Our platform is a meeting ground for artists, fans, and music industry professionals.
 	</div>
 	<div class="home-network-card-cta home-network-card-cta-row">
-		<a href="/about" class="button-2 button-medium">Learn More</a>
-		<a href="/power" class="button-3 button-medium">The Power of Extra Chill</a>
+		<a href="/about" class="button-secondary button-medium">Learn More</a>
+		<a href="/power" class="button-tertiary button-medium">The Power of Extra Chill</a>
 	</div>
 </div>

@@ -111,7 +111,7 @@ function extrachill_community_render_upvote( $post_id, $type ) {
 			// Return to the page containing the card, including any feed filters.
 			$login_url = wp_login_url( home_url( add_query_arg( array() ) ) );
 			?>
-			<a class="upvote-icon button-3 button-small" href="<?php echo esc_url( $login_url ); ?>" aria-label="<?php esc_attr_e( 'Log in to upvote', 'extra-chill-community' ); ?>">
+			<a class="upvote-icon button-tertiary button-small" href="<?php echo esc_url( $login_url ); ?>" aria-label="<?php esc_attr_e( 'Log in to upvote', 'extra-chill-community' ); ?>">
 				<?php echo ec_icon( 'circle-up-outline' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Trusted SVG for a fixed internal icon ID. ?>
 			</a>
 		<?php endif; ?>

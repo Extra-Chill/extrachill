@@ -163,7 +163,7 @@ function ec_community_display_concert_history() {
 		<div class="bbp-user-profile-card ec-concert-history-card ec-concert-history-empty">
 			<h3><?php esc_html_e( 'Concert History', 'extra-chill-community' ); ?></h3>
 			<p><?php esc_html_e( 'You haven\'t tracked any shows yet. Build your concert history — every show you\'ve been to, in one place.', 'extra-chill-community' ); ?></p>
-			<p><a class="button-1 button-small" href="<?php echo esc_url( $my_shows_url ); ?>"><?php esc_html_e( 'Start your concert history →', 'extra-chill-community' ); ?></a></p>
+			<p><a class="button-secondary button-small" href="<?php echo esc_url( $my_shows_url ); ?>"><?php esc_html_e( 'Start your concert history →', 'extra-chill-community' ); ?></a></p>
 		</div>
 		<?php
 		return;

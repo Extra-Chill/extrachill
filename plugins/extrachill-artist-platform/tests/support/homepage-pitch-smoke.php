@@ -18,9 +18,13 @@ check( 9 === substr_count( $home, 'class="onboarding-card"' ), 'Expected nine fe
 check( str_contains( $home, 'ec_artist_home_example()' ), 'Template must resolve the example through the helper' );
 check( (bool) preg_match( "/apply_filters\(\s*'extrachill_artist_home_example'/", $hooks ), 'Missing example filter' );
 
+check( 1 === substr_count( $hooks, 'class="button-primary button-large"' ), 'Expected one primary support action' );
+check( str_contains( $hooks, 'class="button-primary button-large"><?php esc_html_e( \'Support Forum\'' ), 'Support Forum is the primary support action' );
+check( str_contains( $hooks, 'class="button-secondary button-large"><?php esc_html_e( \'Contact\'' ), 'Contact is a secondary action' );
+
 // Theme layout utilities and buttons; all other template classes must be
 // explicitly defined in the plugin homepage stylesheet (including dashicons).
-$theme_classes = array( 'ec-edge-gutter', 'entry-content', 'card', 'button-1', 'button-2', 'button-3', 'button-small', 'button-medium', 'button-large', 'notice', 'notice-success', 'notice-error', 'notice-warning', 'notice-info' );
+$theme_classes = array( 'ec-edge-gutter', 'entry-content', 'card', 'button-primary', 'button-secondary', 'button-tertiary', 'button-small', 'button-medium', 'button-large', 'notice', 'notice-success', 'notice-error', 'notice-warning', 'notice-info' );
 preg_match_all( '/\.([a-zA-Z_][a-zA-Z0-9_-]*)/', $css, $css_matches );
 $allowed = array_merge( $theme_classes, $css_matches[1] );
 foreach ( array( 'homepage.php' => $home, 'hero.php' => $hero ) as $file => $source ) {

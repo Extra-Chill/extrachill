@@ -272,7 +272,7 @@ function extrachill_network_render_artist_discussions_section( $artist_id, $arti
 					<?php if ( '' !== $topic['date'] ) : ?>
 						<div class="ec-related-meta-item"><span><?php echo esc_html( $topic['date'] ); ?></span></div>
 					<?php endif; ?>
-					<a href="<?php echo esc_url( $topic['url'] ); ?>" class="button-3 button-small"><?php esc_html_e( 'Join discussion', 'extrachill-network' ); ?></a>
+					<a href="<?php echo esc_url( $topic['url'] ); ?>" class="button-tertiary button-small"><?php esc_html_e( 'Join discussion', 'extrachill-network' ); ?></a>
 				</div>
 			</div>
 			<?php
@@ -283,7 +283,7 @@ function extrachill_network_render_artist_discussions_section( $artist_id, $arti
 	}
 
 	printf(
-		'<div class="artist-discussions-view-all"><a href="%1$s" class="button-3 button-small">%2$s</a></div>',
+		'<div class="artist-discussions-view-all"><a href="%1$s" class="button-tertiary button-small">%2$s</a></div>',
 		esc_url( $data['archive_url'] ),
 		esc_html__( 'View artist discussions', 'extrachill-network' )
 	);

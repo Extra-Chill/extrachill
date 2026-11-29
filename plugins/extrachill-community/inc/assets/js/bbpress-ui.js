@@ -43,7 +43,7 @@ document.addEventListener( 'DOMContentLoaded', function () {
 	function createCancelButton() {
 		const btn = document.createElement( 'button' );
 		btn.type = 'button';
-		btn.className = 'button-3 button-large ec-inline-reply-cancel';
+		btn.className = 'button-tertiary button-large ec-inline-reply-cancel';
 		btn.textContent = 'Cancel';
 		btn.addEventListener( 'click', function ( e ) {
 			e.preventDefault();

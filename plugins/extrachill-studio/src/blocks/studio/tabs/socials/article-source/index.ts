@@ -183,7 +183,7 @@ const ArticleSourcePicker = ( {
 						{
 							type: 'button',
 							className:
-								'button-1 button-medium button-secondary',
+								'button-secondary button-medium',
 							onClick: () => onSelect( null ),
 						},
 						__( 'Clear source', 'extrachill-studio' )

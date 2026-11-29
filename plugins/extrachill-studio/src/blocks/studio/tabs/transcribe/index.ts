@@ -732,7 +732,7 @@ const TranscribePane = (): ReactElement => {
 		'button',
 		{
 			type: 'button',
-			className: 'button-1 button-medium',
+			className: 'button-primary button-medium',
 			onClick: startTranscription,
 			disabled: ! selectedFile || isBusy,
 		},
@@ -870,7 +870,7 @@ const TranscribePane = (): ReactElement => {
 						'button',
 						{
 							type: 'button',
-							className: 'button-1 button-small',
+							className: 'button-secondary button-small',
 							onClick: () => retryFromHistory( job ),
 						},
 						__( 'Retry', 'extrachill-studio' )
@@ -892,7 +892,7 @@ const TranscribePane = (): ReactElement => {
 					'button',
 					{
 						type: 'button',
-						className: 'button-1 button-small',
+						className: 'button-secondary button-small',
 						onClick: () => copyTranscript( job ),
 						disabled: ! job.transcript,
 					},
@@ -904,7 +904,7 @@ const TranscribePane = (): ReactElement => {
 					'button',
 					{
 						type: 'button',
-						className: 'button-1 button-small button-secondary',
+						className: 'button-secondary button-small',
 						onClick: () => downloadTranscript( job ),
 						disabled: ! job.transcript,
 					},
@@ -914,7 +914,7 @@ const TranscribePane = (): ReactElement => {
 					'button',
 					{
 						type: 'button',
-						className: 'button-1 button-small button-secondary',
+						className: 'button-secondary button-small',
 						onClick: () => toggleExpanded( job.jobId ),
 						disabled: ! job.transcript,
 					},

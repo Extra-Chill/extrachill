@@ -99,7 +99,7 @@ $hero_style = $header_image_url ? 'background-image: url(' . esc_url( $header_im
 		<?php endif; ?>
 
 		<div class="artist-card-actions">
-			<a href="<?php echo esc_url( (string) $artist_url ); ?>" class="button-1 button-medium" data-action-button>
+			<a href="<?php echo esc_url( (string) $artist_url ); ?>" class="button-primary button-medium" data-action-button>
 				<?php esc_html_e('View Profile', 'extrachill-artist-platform'); ?>
 			</a>
 			<?php

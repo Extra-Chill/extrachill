@@ -18,6 +18,11 @@ const consoleSource = readFileSync(
 	'utf8'
 );
 
+const formSource = readFileSync(
+	path.resolve( __dirname, 'booking-form-tab.js' ),
+	'utf8'
+);
+
 describe( 'venue booking workspace composition', () => {
 	it( 'loads and composes the canonical shared primitives', () => {
 		expect( styles ).toContain(
@@ -39,6 +44,7 @@ describe( 'venue booking workspace composition', () => {
 		expect( consoleSource ).toContain(
 			'ec-booking-card button-tertiary button-medium button-block'
 		);
+		expect( styles ).toContain( '.ec-booking-card.button-block' );
 		expect( consoleSource ).toContain(
 			'className="ec-booking-console__toolbar"'
 		);
@@ -100,7 +106,10 @@ describe( 'venue booking workspace composition', () => {
 	it( 'keeps technical and mobile preview details progressive', () => {
 		expect( styles ).toContain( '.ec-booking-embed-advanced' );
 		expect( styles ).toContain(
-			'.ec-booking-form-editor__preview-toggle.button-secondary'
+			'.ec-booking-form-editor__preview-toggle.button-block'
+		);
+		expect( formSource ).toMatch(
+			/className="ec-booking-form-editor__preview-toggle\b[^"\n]*\bbutton-block\b/
 		);
 		expect( styles ).toContain( '@media screen and (max-width: 1200px)' );
 	} );

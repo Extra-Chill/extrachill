@@ -17,6 +17,14 @@ describe( 'Studio usability regression contracts', () => {
 		);
 	} );
 
+	it( 'keeps Submit for Review as the only primary Compose action', () => {
+		const source = readTab( 'compose/index.ts' );
+		expect( source.match( /\bbutton-primary\b/g ) ).toHaveLength( 1 );
+		expect( source ).toMatch(
+			/button-primary button-medium',\s+onClick: submitForReview/
+		);
+	} );
+
 	it( 'activates the Transcribe dropzone from Enter and Space', () => {
 		const source = readTab( 'transcribe/index.ts' );
 		expect( source ).toContain(

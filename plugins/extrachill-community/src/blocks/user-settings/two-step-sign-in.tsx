@@ -322,7 +322,7 @@ export function ConfirmItsYou( {
 				<ActionRow>
 					<button
 						type="button"
-						className="button-2 button-small"
+						className="button-secondary button-small"
 						onClick={ () => load() }
 					>
 						Try again
@@ -377,7 +377,7 @@ export function ConfirmItsYou( {
 				{ current && (
 					<button
 						type="button"
-						className="button-1 button-small"
+						className="button-primary button-small"
 						disabled={ busy || ! codeReady( current.kind, code ) }
 						onClick={ confirm }
 					>
@@ -387,7 +387,7 @@ export function ConfirmItsYou( {
 				{ current?.kind === 'email' && (
 					<button
 						type="button"
-						className="button-3 button-small"
+						className="button-tertiary button-small"
 						disabled={ busy }
 						onClick={ sendEmail }
 					>
@@ -396,7 +396,7 @@ export function ConfirmItsYou( {
 				) }
 				<button
 					type="button"
-					className="button-3 button-small"
+					className="button-tertiary button-small"
 					disabled={ busy }
 					onClick={ () => onDone( false ) }
 				>
@@ -543,7 +543,7 @@ export function TwoStepSignInSection( {
 				<ActionRow>
 					<button
 						type="button"
-						className="button-2 button-small"
+						className="button-secondary button-small"
 						onClick={ () => {
 							setLoad( { state: 'loading' } );
 							refresh();
@@ -679,7 +679,7 @@ export function TwoStepSignInSection( {
 					</button>
 					<button
 						type="button"
-						className="button-3 button-small"
+						className="button-tertiary button-small"
 						onClick={ () => setPending( null ) }
 					>
 						Keep it on
@@ -716,7 +716,7 @@ export function TwoStepSignInSection( {
 						{ ! provider.primary && enabledMethods.length > 1 && (
 							<button
 								type="button"
-								className="button-3 button-small"
+								className="button-tertiary button-small"
 								disabled={ busy }
 								onClick={ () =>
 									applyChange(
@@ -730,7 +730,7 @@ export function TwoStepSignInSection( {
 						) }
 						<button
 							type="button"
-							className="button-3 button-small"
+							className="button-tertiary button-small"
 							disabled={ busy }
 							onClick={ () => askTurnOff( provider ) }
 						>
@@ -740,7 +740,7 @@ export function TwoStepSignInSection( {
 				) : (
 					<button
 						type="button"
-						className="button-2 button-small"
+						className="button-secondary button-small"
 						disabled={ busy || !! enrollment }
 						onClick={ onEnable }
 					>
@@ -823,7 +823,7 @@ export function TwoStepSignInSection( {
 					<ActionRow>
 						<button
 							type="button"
-							className="button-3 button-small"
+							className="button-tertiary button-small"
 							onClick={ () =>
 								copy( enrollment.secret, 'Setup key' )
 							}
@@ -832,7 +832,7 @@ export function TwoStepSignInSection( {
 						</button>
 						{ otpauth && (
 							<a
-								className="button-3 button-small"
+								className="button-tertiary button-small"
 								href={ otpauth }
 							>
 								Open in authenticator app
@@ -861,7 +861,7 @@ export function TwoStepSignInSection( {
 					<ActionRow>
 						<button
 							type="button"
-							className="button-1 button-small"
+							className="button-primary button-small"
 							disabled={ busy || ! codeReady( 'app', setupCode ) }
 							onClick={ finishSetup }
 						>
@@ -869,7 +869,7 @@ export function TwoStepSignInSection( {
 						</button>
 						<button
 							type="button"
-							className="button-3 button-small"
+							className="button-tertiary button-small"
 							disabled={ busy }
 							onClick={ () => {
 								setEnrollment( null );
@@ -909,7 +909,7 @@ export function TwoStepSignInSection( {
 							<ActionRow>
 								<button
 									type="button"
-									className="button-2 button-small"
+									className="button-secondary button-small"
 									onClick={ () =>
 										copy(
 											backupCodesText( codes ),
@@ -920,7 +920,7 @@ export function TwoStepSignInSection( {
 									Copy codes
 								</button>
 								<a
-									className="button-3 button-small"
+									className="button-tertiary button-small"
 									href={ backupCodesDownloadHref( codes ) }
 									download="extra-chill-backup-codes.txt"
 								>
@@ -928,7 +928,7 @@ export function TwoStepSignInSection( {
 								</a>
 								<button
 									type="button"
-									className="button-3 button-small"
+									className="button-tertiary button-small"
 									onClick={ () => setCodes( null ) }
 								>
 									I saved them
@@ -959,7 +959,7 @@ export function TwoStepSignInSection( {
 									<ActionRow>
 										<button
 											type="button"
-											className="button-1 button-small"
+											className="button-primary button-small"
 											disabled={ busy }
 											onClick={ generateCodes }
 										>
@@ -967,7 +967,7 @@ export function TwoStepSignInSection( {
 										</button>
 										<button
 											type="button"
-											className="button-3 button-small"
+											className="button-tertiary button-small"
 											onClick={ () => setPending( null ) }
 										>
 											Keep my codes
@@ -980,8 +980,8 @@ export function TwoStepSignInSection( {
 										type="button"
 										className={
 											summary.backup.enabled
-												? 'button-3 button-small'
-												: 'button-1 button-small'
+												? 'button-tertiary button-small'
+												: 'button-primary button-small'
 										}
 										disabled={ busy }
 										onClick={ askNewCodes }
@@ -993,7 +993,7 @@ export function TwoStepSignInSection( {
 									{ summary.backup.enabled && (
 										<button
 											type="button"
-											className="button-3 button-small"
+											className="button-tertiary button-small"
 											disabled={ busy }
 											onClick={ () =>
 												summary.backup &&

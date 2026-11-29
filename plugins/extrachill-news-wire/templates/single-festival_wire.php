@@ -130,7 +130,7 @@ get_header(); ?>
 
 		<!-- Back to Archive Button -->
 		<div class="festival-wire-back-button-container">
-			<a href="<?php echo esc_url( (string) get_post_type_archive_link( 'festival_wire' ) ); ?>" class="button-3 button-medium">Back to Festival Wire</a>
+			<a href="<?php echo esc_url( (string) get_post_type_archive_link( 'festival_wire' ) ); ?>" class="button-tertiary button-medium">Back to Festival Wire</a>
 		</div>
 
 	</div><!-- .content-column -->

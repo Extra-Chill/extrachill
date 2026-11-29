@@ -143,20 +143,20 @@ const App = () => {
 				<ActionRow className="ec-artist-creator__actions">
 					<a
 						href={ config.manageArtistUrl }
-						className="button-2 button-small"
+						className="button-secondary button-small"
 					>
 						Manage Artist Profile
 					</a>
 					<a
 						href={ config.createLinkPageUrl }
-						className="button-1 button-small"
+						className="button-primary button-small"
 					>
 						Create Link Page
 					</a>
 					{ config.createShopUrl && (
 						<a
 							href={ config.createShopUrl }
-							className="button-1 button-small"
+							className="button-secondary button-small"
 						>
 							Create Shop
 						</a>
@@ -264,7 +264,7 @@ const App = () => {
 				<ActionRow className="ec-artist-creator-actions">
 					<button
 						type="submit"
-						className="button-1 button-medium"
+						className="button-primary button-medium"
 						disabled={ saving }
 					>
 						{ saving ? 'Creating...' : 'Create Artist Profile' }

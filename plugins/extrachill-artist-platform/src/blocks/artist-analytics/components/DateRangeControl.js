@@ -130,7 +130,7 @@ export default function DateRangeControl( {
 			) }
 			<button
 				type="button"
-				className="button-3 button-small"
+				className="button-tertiary button-small"
 				onClick={ handleReset }
 			>
 				{ __( 'Reset', 'extrachill-artist-platform' ) }

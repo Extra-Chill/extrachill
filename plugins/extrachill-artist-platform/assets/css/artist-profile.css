@@ -379,7 +379,7 @@
     transition: background-color 0.2s ease;
 }
 
-/* Artist manage button - should use .button-1 class in HTML */
+/* Artist manage button uses .button-secondary in the profile header. */
 .artist-manage-button:hover {
     color: #fff;
 }

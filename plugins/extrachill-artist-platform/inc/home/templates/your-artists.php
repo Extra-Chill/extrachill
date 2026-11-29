@@ -51,16 +51,16 @@ if ( empty( $user_artist_ids ) ) {
 					</a>
 				</div>
 				<div class="artist-card-minimal-actions">
-					<a href="<?php echo esc_url( $artist_url ); ?>" class="button-1 button-small">
+					<a href="<?php echo esc_url( $artist_url ); ?>" class="button-primary button-small">
 						<?php esc_html_e( 'View Profile', 'extrachill-artist-platform' ); ?>
 					</a>
 					<?php if ( $manage_artist_url ) : ?>
-						<a href="<?php echo esc_url( $manage_artist_url ); ?>" class="button-2 button-small">
+						<a href="<?php echo esc_url( $manage_artist_url ); ?>" class="button-secondary button-small">
 							<?php esc_html_e( 'Manage Artist', 'extrachill-artist-platform' ); ?>
 						</a>
 					<?php endif; ?>
 					<?php if ( $manage_link_url ) : ?>
-						<a href="<?php echo esc_url( $manage_link_url ); ?>" class="button-3 button-small">
+						<a href="<?php echo esc_url( $manage_link_url ); ?>" class="button-tertiary button-small">
 							<?php esc_html_e( 'Manage Link Page', 'extrachill-artist-platform' ); ?>
 						</a>
 					<?php endif; ?>

@@ -62,7 +62,7 @@ if ( ! empty( $existing_artists ) ) {
 			esc_html( (string) $artist_count )
 		) . '</p>';
 	}
-	echo '<a href="' . esc_url( home_url( '/manage-artist' ) ) . '" class="button-1 button-medium">' . esc_html__( 'Manage Artist', 'extrachill-artist-platform' ) . '</a>';
+	echo '<a href="' . esc_url( home_url( '/manage-artist' ) ) . '" class="button-primary button-medium">' . esc_html__( 'Manage Artist', 'extrachill-artist-platform' ) . '</a>';
 	echo '</div>';
 	return;
 }

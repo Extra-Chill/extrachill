@@ -1296,7 +1296,7 @@ const ComposePane = ( props: StudioPaneProps ): ReactElement => {
 								'a',
 								{
 									className:
-										'button-1 button-small button-secondary',
+										'button-secondary button-small',
 									href: 'https://docs.extrachill.com/studio/team-contribution-guide/',
 									target: '_blank',
 									rel: 'noopener noreferrer',
@@ -1308,7 +1308,7 @@ const ComposePane = ( props: StudioPaneProps ): ReactElement => {
 								'button',
 								{
 									type: 'button',
-									className: 'button-1 button-small',
+									className: 'button-secondary button-small',
 									onClick: startNew,
 									disabled:
 										isSubmitting ||
@@ -1380,7 +1380,7 @@ const ComposePane = ( props: StudioPaneProps ): ReactElement => {
 						'button',
 						{
 							type: 'button',
-							className: 'button-1 button-medium',
+							className: 'button-primary button-medium',
 							onClick: submitForReview,
 							disabled:
 								isSubmitting ||
@@ -1397,7 +1397,7 @@ const ComposePane = ( props: StudioPaneProps ): ReactElement => {
 						{
 							type: 'button',
 							className:
-								'button-1 button-medium button-secondary',
+								'button-secondary button-medium',
 							onClick: previewPost,
 							disabled:
 								isSubmitting ||
@@ -1418,7 +1418,7 @@ const ComposePane = ( props: StudioPaneProps ): ReactElement => {
 						{
 							type: 'button',
 							className:
-								'button-1 button-medium button-secondary',
+								'button-secondary button-medium',
 							onClick: saveDraft,
 							disabled:
 								isSubmitting ||

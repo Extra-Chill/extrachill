@@ -87,7 +87,7 @@ $heading_tag   = tag_escape( $args['heading_level'] );
 		}
 		?>
 
-		<button type="submit" class="button-2 button-medium"><?php echo esc_html( $args['button_text'] ); ?></button>
+		<button type="submit" class="button-secondary button-medium"><?php echo esc_html( $args['button_text'] ); ?></button>
 
 		<p data-newsletter-feedback class="notice" style="display:none;" aria-live="polite"></p>
 

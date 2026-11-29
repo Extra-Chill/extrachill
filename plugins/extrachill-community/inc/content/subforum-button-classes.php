@@ -80,7 +80,7 @@ function extrachill_community_subforum_taxonomy_badges( $output, $r, $args ) {
 }
 
 /**
- * Add button-3 button-small classes to non-location subforum links.
+ * Add button-tertiary button-small classes to non-location subforum links.
  *
  * Location-tagged subforums use taxonomy badges (rendered via bbp_list_forums filter).
  * This fallback styles any remaining subforums as buttons.
@@ -92,7 +92,7 @@ function extrachill_community_subforum_taxonomy_badges( $output, $r, $args ) {
 add_filter( 'bbp_list_forums_subforum_classes', 'extrachill_subforum_button_classes', 10, 2 );
 function extrachill_subforum_button_classes( $classes, $forum_id ) {
 	unset( $forum_id );
-	$classes[] = 'button-3';
+	$classes[] = 'button-tertiary';
 	$classes[] = 'button-small';
 	return $classes;
 }

@@ -90,67 +90,84 @@ final class TabLayoutTest extends TestCase {
 		return ob_get_clean();
 	}
 
-	public function test_gate_off_html_is_identical_with_saved_tabs_and_feed(): void {
-		$GLOBALS['ec_test']['features']['link_page_tabs'] = false;
+	public function test_page_without_tabs_renders_all_manual_sections_without_tab_navigation(): void {
 		ec_resolve_link_page_public_query();
-		$before = $this->render_page();
-		$this->assertStringContainsString( 'Listen', $before );
-		update_post_meta( 40, '_link_page_tabs', $this->page_tabs );
-		update_post_meta(
-			40,
-			'_link_page_links',
-			array_merge(
-				$this->sections,
-				array(
-					array(
-						'type'          => 'feed',
-						'id'            => '40-section-4',
-						'section_title' => 'News',
-						'links'         => array(),
-					),
-				)
-			)
-		);
-		$this->assertSame( $before, $this->render_page() );
-		$this->assertFalse( ec_link_page_tabs_available() );
+		$html = $this->render_page();
+		$this->assertStringNotContainsString( 'class="extrch-link-page-tabs"', $html );
+		$this->assertStringContainsString( 'Listen', $html );
+		$this->assertStringContainsString( 'Tickets', $html );
+		$this->assertStringContainsString( 'Unassigned', $html );
+	}
+
+	public function test_non_flagged_user_cannot_author_tabs_or_feeds(): void {
 		$this->assertArrayNotHasKey( 'pageLayout', ec_link_page_layout_editor_configuration( array() ) );
+		$this->assertSame( 'link_page_tabs_unavailable', ec_save_link_page_persistence( 40, array( 'tabs' => $this->page_tabs ) )->get_error_code() );
 		$this->assertSame(
 			'link_page_tabs_unavailable',
-			ec_run_link_page_tab_ability(
-				'create-link-page-tab',
+			ec_save_link_page_persistence(
+				40,
 				array(
-					'link_page_id' => 40,
-					'label'        => 'Denied',
+					'links'      => array_merge( $this->sections, array( $this->rss_feed() ) ),
+					'edit_feeds' => true,
 				)
 			)->get_error_code()
 		);
+		foreach ( array( 'list-link-page-tabs', 'create-link-page-tab', 'add-link-page-feed-section' ) as $name ) {
+			$this->assertSame( 'link_page_tabs_unavailable', ec_run_link_page_tab_ability( $name, array( 'link_page_id' => 40 ) )->get_error_code() );
+		}
+		$this->assertSame( array(), ec_read_link_page_tabs( 40 ) );
+		$this->assertSame( $this->sections, get_post_meta( 40, '_link_page_links', true ) );
 	}
 
-	public function test_routes_and_default_tab_use_viewer_gate(): void {
-		$GLOBALS['ec_test']['features']['link_page_tabs'] = false;
+	public function test_logged_out_visitor_can_view_tab_routes_and_feeds(): void {
+		$this->assertFalse( ec_link_page_tabs_available() );
+		ec_register_link_page_section_source(
+			'test_shows',
+			array(
+				'label'      => 'Shows',
+				'feed_items' => static fn() => array(
+					array(
+						'title' => 'Next show',
+						'url'   => 'https://example.com/next-show',
+						'date'  => '2026-06-01T00:00:00Z',
+					),
+				),
+			)
+		);
+		$feed = array(
+			'id'            => '40-section-4',
+			'type'          => 'feed',
+			'section_title' => 'Upcoming shows',
+			'source_config' => array( 'sources' => array( array( 'type' => 'test_shows' ) ) ),
+			'links'         => array(),
+		);
+		$this->page_tabs[1]['section_ids'][] = $feed['id'];
 		update_post_meta( 40, '_link_page_tabs', $this->page_tabs );
+		update_post_meta( 40, '_link_page_links', array_merge( $this->sections, array( $feed ) ) );
 		$_SERVER['REQUEST_URI'] = '/band/shows/';
 		ec_resolve_link_page_public_query();
-		$this->assertSame( array( ec_link_page_public_base_url(), 301, false ), $GLOBALS['ec_test']['redirect'] );
-
-		$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
-		ec_resolve_link_page_public_query();
+		$this->assertArrayNotHasKey( 'redirect', $GLOBALS['ec_test'] );
 		$this->assertSame( 200, $GLOBALS['ec_test']['status'] );
 		$this->assertSame( 'shows', ec_link_page_active_route_tab( 40 )['slug'] );
 		$html = $this->render_page();
 		$this->assertStringContainsString( '<title>Shows | Band</title>', $html );
 		$this->assertStringContainsString( 'rel="canonical" href="' . ec_get_link_page_public_url( 40 ) . 'shows/"', $html );
+		$this->assertStringContainsString( 'class="extrch-link-page-tabs"', $html );
 		$this->assertStringContainsString( 'aria-current="page">Shows', $html );
 		$this->assertStringContainsString( 'Tickets', $html );
+		$this->assertStringContainsString( 'class="extrch-link-page-feed"', $html );
+		$this->assertStringContainsString( 'Next show', $html );
 		$this->assertStringNotContainsString( 'Unassigned', $html );
 		$this->assertStringNotContainsString( 'Listen', $html );
 
 		$_SERVER['REQUEST_URI'] = '/band/';
 		ec_resolve_link_page_public_query();
 		$html = $this->render_page();
+		$this->assertStringContainsString( 'aria-current="page">Links', $html );
 		$this->assertStringContainsString( 'Unassigned', $html );
 		$this->assertStringContainsString( 'Listen', $html );
 		$this->assertStringNotContainsString( 'Tickets', $html );
+		$this->assertStringNotContainsString( 'Next show', $html );
 
 		$_SERVER['REQUEST_URI'] = '/band/missing';
 		ec_resolve_link_page_public_query();
@@ -263,10 +280,8 @@ final class TabLayoutTest extends TestCase {
 		$this->assertSame( $this->sections, get_post_meta( 40, '_link_page_links', true ) );
 	}
 
-	public function test_pending_feed_survives_legacy_save_and_is_hidden_when_gate_is_off(): void {
-		$GLOBALS['ec_test']['features']['link_page_tabs'] = false;
-		ec_register_link_page_feed_sources();
-		$feed = array(
+	private function rss_feed(): array {
+		return array(
 			'id'            => '40-section-4',
 			'type'          => 'feed',
 			'section_title' => 'News',
@@ -280,17 +295,20 @@ final class TabLayoutTest extends TestCase {
 			),
 			'links'         => array(),
 		);
+	}
+
+	public function test_pending_feed_survives_legacy_save_and_renders_without_tabs(): void {
+		ec_register_link_page_feed_sources();
+		$feed = $this->rss_feed();
 		update_post_meta( 40, '_link_page_links', array_merge( $this->sections, array( $feed ) ) );
-		$this->assertSame( '', ec_render_link_page_feed( $feed, 40 ) );
 		$this->assertIsArray( ec_save_link_page_persistence( 40, array( 'links' => $this->sections ) ) );
 		$sections = get_post_meta( 40, '_link_page_links', true );
 		$this->assertSame( $feed['source_config'], end( $sections )['source_config'] );
-		$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
-		$this->assertStringContainsString( 'External feeds are pending ingestion.', ec_render_link_page_feed( end( $sections ), 40 ) );
+		ec_resolve_link_page_public_query();
+		$this->assertStringContainsString( 'External feeds are pending ingestion.', $this->render_page() );
 	}
 
-	public function test_featured_thumbnail_modifier_requires_a_thumbnail(): void {
-		$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
+	public function test_featured_thumbnail_modifier_requires_a_thumbnail_not_the_flag(): void {
 		$section = $this->sections[0];
 		$this->assertStringContainsString( 'is-featured has-thumbnail', ec_render_link_page_section( $section, 40, false ) );
 		unset( $section['links'][0]['thumbnail_url'] );

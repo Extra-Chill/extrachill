@@ -364,7 +364,7 @@ const MediaPicker = ({
 						'button',
 						{
 							type: 'button',
-							className: 'button-1 button-medium',
+							className: 'button-secondary button-medium',
 							onClick: loadMore,
 							disabled: isLoading,
 						},

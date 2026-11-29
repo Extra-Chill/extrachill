@@ -821,7 +821,7 @@ const PlatformPublishPane = ({
 								'button',
 								{
 									type: 'button',
-									className: 'button-1 button-medium',
+									className: 'button-primary button-medium',
 									onClick: submitForReview,
 									disabled: isPublishing,
 								},
@@ -834,7 +834,9 @@ const PlatformPublishPane = ({
 						'button',
 						{
 							type: 'button',
-							className: 'button-1 button-medium button-secondary',
+							className: canSubmitForReview
+								? 'button-secondary button-medium'
+								: 'button-primary button-medium',
 							onClick: publishPost,
 							disabled: isPublishing,
 						},

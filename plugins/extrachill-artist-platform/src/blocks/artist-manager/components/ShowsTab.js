@@ -17,7 +17,7 @@ export default function ShowsTab( { artistName, submitUrl } ) {
 			</p>
 			<h3>Add a show</h3>
 			<p>Upload a flyer or enter the show details manually.</p>
-			<a className="button-1" href={ submitUrl }>
+			<a className="button-primary" href={ submitUrl }>
 				Add a show
 			</a>
 			<h3>Import a recurring source</h3>
@@ -26,7 +26,7 @@ export default function ShowsTab( { artistName, submitUrl } ) {
 				recurring import on Extra Chill Events.
 			</p>
 			<a
-				className="button-2"
+				className="button-secondary"
 				href={ `${ submitUrl }#ec-event-source-import` }
 			>
 				Import a show source

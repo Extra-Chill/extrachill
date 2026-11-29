@@ -246,7 +246,7 @@ function extrachill_artist_subscriber_unsubscribe_form( string $token, string $n
 	$label = sprintf( __( 'Unsubscribe from %s', 'extrachill-artist-platform' ), $name );
 	return '<form method="post" action="' . esc_url( rest_url( EXTRACHILL_ARTIST_SUBSCRIBER_UNSUBSCRIBE_ROUTE ) ) . '">'
 		. '<input type="hidden" name="token" value="' . esc_attr( $token ) . '">'
-		. '<button type="submit" class="button-1 button-medium">' . esc_html( $label ) . '</button></form>';
+		. '<button type="submit" class="button-primary button-medium">' . esc_html( $label ) . '</button></form>';
 }
 
 /**
@@ -264,7 +264,7 @@ function extrachill_artist_subscriber_unsubscribe_form( string $token, string $n
 function extrachill_artist_build_subscriber_unsubscribe_page( string $title, string $message, string $action_html, string $back_url ): string {
 	$html  = '<!DOCTYPE html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><meta name="robots" content="noindex,nofollow"><title>' . esc_html( $title ) . '</title>';
 	$html .= '<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f6f6f6;color:#222;margin:0;padding:0}.wrap{max-width:520px;margin:10vh auto;padding:2rem;background:#fff;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.08);text-align:center}h1{font-size:1.4rem;margin:0 0 1rem}p{line-height:1.5;margin:0 0 1.5rem}a,button{display:inline-block;color:#fff;background:#222;text-decoration:none;padding:.65rem 1.25rem;border:0;border-radius:6px;cursor:pointer;font:inherit}form{margin:0 0 1rem}</style>';
-	$html .= '</head><body><div class="wrap"><h1>' . esc_html( $title ) . '</h1><p>' . esc_html( $message ) . '</p>' . $action_html . '<a class="button-3 button-medium" href="' . esc_url( $back_url ) . '">' . esc_html__( 'Back to Extra Chill', 'extrachill-artist-platform' ) . '</a></div></body></html>';
+	$html .= '</head><body><div class="wrap"><h1>' . esc_html( $title ) . '</h1><p>' . esc_html( $message ) . '</p>' . $action_html . '<a class="button-tertiary button-medium" href="' . esc_url( $back_url ) . '">' . esc_html__( 'Back to Extra Chill', 'extrachill-artist-platform' ) . '</a></div></body></html>';
 	return $html;
 }
 

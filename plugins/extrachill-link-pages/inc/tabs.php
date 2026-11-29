@@ -18,16 +18,13 @@ if ( function_exists( 'add_filter' ) ) {
 	);
 }
 
-/** Fail closed when the Users gate is unavailable. */
+/** Fail closed for layout authoring when the Users gate is unavailable. */
 function ec_link_page_tabs_available() {
 	return function_exists( 'ec_feature_available' ) && ec_feature_available( 'link_page_tabs' );
 }
 
 /** Return groups from the same post-meta store as the page's sections. */
 function ec_read_link_page_tabs( $link_page_id ) {
-	if ( ! ec_link_page_tabs_available() ) {
-		return array();
-	}
 	$tabs = ec_with_link_page_storage_blog( static fn() => get_post_meta( $link_page_id, '_link_page_tabs', true ) );
 	return is_array( $tabs ) ? $tabs : array();
 }
@@ -82,9 +79,6 @@ function ec_link_page_tab_slug( $label, array $used ) {
 
 /** Project the stored groups over the current sections (deleted references are ignored). */
 function ec_link_page_tab_sections( array $sections, array $tabs, $active_id ) {
-	if ( ! ec_link_page_tabs_available() ) {
-		return array_values( array_filter( $sections, static fn( $section ) => 'feed' !== ( $section['type'] ?? '' ) ) );
-	}
 	if ( ! $tabs ) {
 		return $sections;
 	}
@@ -113,7 +107,7 @@ function ec_link_page_tab_sections( array $sections, array $tabs, $active_id ) {
 
 /** Match only a two-segment path, without changing legacy route matching. */
 function ec_link_page_split_tab_path( $path ) {
-	if ( ! ec_link_page_tabs_available() || ! preg_match( '#^([^/.]+)/([^/.]+)$#D', $path, $matches ) ) {
+	if ( ! preg_match( '#^([^/.]+)/([^/.]+)$#D', $path, $matches ) ) {
 		return null;
 	}
 	return array( $matches[1], sanitize_title( rawurldecode( $matches[2] ) ) );
@@ -125,15 +119,15 @@ function ec_get_link_page_tab_url( $link_page_id, array $tab ) {
 	return $base ? $base . $tab['slug'] . '/' : '';
 }
 
-/** Read the resolved tab only for the current page and eligible viewer. */
+/** Read the resolved tab only for the current page. */
 function ec_link_page_active_route_tab( $link_page_id ) {
 	$route = $GLOBALS['ec_link_page_tab_route'] ?? null;
-	return ec_link_page_tabs_available() && ( $route['link_page_id'] ?? null ) === (int) $link_page_id ? $route['tab'] : null;
+	return ( $route['link_page_id'] ?? null ) === (int) $link_page_id ? $route['tab'] : null;
 }
 
 /** Render navigation as ordinary page links, not an ARIA tab widget. */
 function ec_render_link_page_tabs( $link_page_id, array $tabs, $active_id ) {
-	if ( ! ec_link_page_tabs_available() || ! $tabs ) {
+	if ( ! $tabs ) {
 		return;
 	}
 	echo '<nav class="extrch-link-page-tabs" aria-label="' . esc_attr__( 'Link Page sections', 'extrachill-link-pages' ) . '">';

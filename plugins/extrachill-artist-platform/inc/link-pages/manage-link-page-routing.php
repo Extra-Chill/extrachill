@@ -67,7 +67,7 @@ function ec_manage_link_page_create_prompt( $content, $block ) {
 		return '<div class="notice notice-info"><p>'
 			. esc_html__( 'Create an artist profile to get your free link-in-bio.', 'extrachill-artist-platform' )
 			. '</p>'
-			. ( $can_create ? '<a class="button-1 button-medium" href="' . esc_url( home_url( '/create-artist' ) ) . '">' . esc_html__( 'Create Artist Profile', 'extrachill-artist-platform' ) . '</a>' : '' )
+			. ( $can_create ? '<a class="button-primary button-medium" href="' . esc_url( home_url( '/create-artist' ) ) . '">' . esc_html__( 'Create Artist Profile', 'extrachill-artist-platform' ) . '</a>' : '' )
 			. '</div>';
 	}
 	$missing = ec_manage_link_page_artists_without_page();
@@ -83,7 +83,7 @@ function ec_manage_link_page_create_prompt( $content, $block ) {
 				<input type="hidden" name="action" value="ec_create_artist_link_page">
 				<input type="hidden" name="artist_id" value="<?php echo esc_attr( (string) $artist->ID ); ?>">
 				<?php wp_nonce_field( 'ec_create_artist_link_page_' . $artist->ID ); ?>
-				<button type="submit" class="button-1 button-medium">
+				<button type="submit" class="button-primary button-medium">
 					<?php
 					/* translators: %s: artist name. */
 					echo esc_html( sprintf( __( 'Create Link Page for %s', 'extrachill-artist-platform' ), $artist->post_title ) );

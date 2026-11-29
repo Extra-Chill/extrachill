@@ -79,7 +79,7 @@ const LocalSupportTab = ( { artistId, onSaved } ) => {
 			<p>Local Scene: { scene?.hierarchy?.label || scene?.name || 'Your account scene will be used if the artist has none.' } Change the artist&apos;s hometown in the Info tab.</p>
 			<p className="ec-am__privacy-note">Your contact information is never included in candidate results. Events may share contact information only after explicit, request-scoped consent.</p>
 			<ActionRow align="end">
-				<button type="button" className="button-1 button-small" disabled={ loading || saving } onClick={ save }>{ saving ? 'Saving…' : 'Save Local Support Settings' }</button>
+				<button type="button" className="button-primary button-small" disabled={ loading || saving } onClick={ save }>{ saving ? 'Saving…' : 'Save Local Support Settings' }</button>
 			</ActionRow>
 		</Panel>
 	);

@@ -168,6 +168,7 @@ $_SERVER['REMOTE_ADDR'] = '192.0.2.2';
 check_feedback( array( 'success' => true ) === $submit( $input ), 'another guest IP has its own allowance' );
 
 $guest_markup = extrachill_docs_feedback_markup();
+check_feedback( 1 === substr_count( $guest_markup, 'button-primary' ) && str_contains( $guest_markup, '<button type="submit" class="button-primary button-small">Send</button>' ), 'Send is the only primary feedback action' );
 check_feedback( str_contains( $guest_markup, 'data-docs-feedback-reply="no" hidden' ) && str_contains( $guest_markup, '<form' ), 'No form is initially hidden on a child article' );
 check_feedback( str_contains( $guest_markup, 'required maxlength="2000"' ) && str_contains( $guest_markup, 'name="email" autocomplete' ), 'guest form has a bounded required message and optional email' );
 check_feedback( str_contains( $guest_markup, 'cf-turnstile' ) && str_contains( $guest_markup, '/wp-abilities/v1/abilities/extrachill/docs-feedback-submit/run' ), 'form renders the network widget and targets core REST' );
@@ -187,7 +188,7 @@ check_feedback( ! str_contains( $fallback, '<form' ) && str_contains( $fallback,
 
 // The source may only use existing theme classes. The rendered widget adds
 // its own behavioral class, which is owned by the network plugin, not the theme.
-$allowed_classes = array( 'button-1', 'button-2', 'button-small', 'ec-form-stack', 'notice', 'notice-success', 'notice-error' );
+$allowed_classes = array( 'button-primary', 'button-secondary', 'button-small', 'ec-form-stack', 'notice', 'notice-success', 'notice-error' );
 $source = file_get_contents( $dir . '/inc/core/feedback.php' );
 preg_match_all( '/\bclass="([^"]+)"/', $source, $classes );
 check_feedback( ! empty( $classes[1] ), 'class allow-list matched the source markup' );
