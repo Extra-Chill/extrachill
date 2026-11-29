@@ -14,6 +14,7 @@ export type TokenCategory =
 	| 'layout'
 	| 'lineHeight'
 	| 'spacing'
+	| 'breakpoint'
 	| 'badge'
 	| 'taxonomyBadge';
 
@@ -138,7 +139,9 @@ export type SpacingTokenKey =
 	| 'spacingSm'
 	| 'spacingMd'
 	| 'spacingLg'
-	| 'spacingXl';
+	| 'spacingXl'
+	| 'spacing2xl'
+	| 'spacing3xl';
 
 /** All badge color token keys */
 export type BadgeTokenKey =

@@ -7,7 +7,7 @@
  * 2. Every CSS variable in the CSS file is accounted for in JSON
  * 3. Taxonomy badge tokens appear in both root.css and taxonomy-badges.css
  * 4. Font family stacks end in the expected generic family
- * 5. Token count matches expectations
+ * 5. Sass breakpoints and spacing presets match the canonical values
  */
 
 import { readFileSync, existsSync } from 'fs';
@@ -21,6 +21,7 @@ const tokensJson = JSON.parse( readFileSync( join( PROJECT, 'tokens.json' ), 'ut
 const lightCss = readFileSync( join( PROJECT, 'css', 'tokens.css' ), 'utf-8' );
 const darkCss = readFileSync( join( PROJECT, 'css', 'tokens-dark.css' ), 'utf-8' );
 const rootCss = readFileSync( join( PROJECT, 'css', 'root.css' ), 'utf-8' );
+const breakpointsScss = readFileSync( join( PROJECT, 'css', '_breakpoints.scss' ), 'utf-8' );
 
 const taxonomyBadgesCssPath = join( PROJECT, 'css', 'taxonomy-badges.css' );
 const hasTaxonomyBadgesCss = existsSync( taxonomyBadgesCssPath );
@@ -57,7 +58,7 @@ for ( const [ category, tokens ] of Object.entries( tokensJson.categories ) ) {
 			jsonTaxonomyBadgeVars.add( `--badge-${ name }-bg` );
 			jsonTaxonomyBadgeVars.add( `--badge-${ name }-text` );
 		}
-	} else {
+	} else if ( category !== 'breakpoint' ) {
 		for ( const name of Object.keys( tokens ) ) {
 			jsonTokenNames.add( `--${ name }` );
 		}
@@ -80,6 +81,32 @@ function extractCssVarNames( css ) {
 const lightCssVars = extractCssVarNames( lightCss );
 const darkCssVars = extractCssVarNames( darkCss );
 const rootCssVars = extractCssVarNames( rootCss );
+
+// ─── Validate: Sass breakpoints ─────────────────────────────────────────────
+
+console.log( '\n--- Sass breakpoints ---' );
+const sassBreakpoints = new Map( Array.from(
+	breakpointsScss.matchAll( /^\$([\w-]+):\s*([^;]+);$/gm ),
+	( [ , name, value ] ) => [ name, value ]
+) );
+for ( const [ name, { value } ] of Object.entries( tokensJson.categories.breakpoint ) ) {
+	if ( ! /^bp-[a-z]+$/.test( name ) || ! /^[1-9]\d*px$/.test( value ) ) {
+		error( `Breakpoint "${ name }" must use a bp- name and a positive whole pixel width` );
+		continue;
+	}
+	const below = `${ parseInt( value, 10 ) - 1 }px`;
+	if ( sassBreakpoints.get( name ) !== value || sassBreakpoints.get( `${ name }-below` ) !== below ) {
+		error( `Breakpoint "${ name }" in _breakpoints.scss must match ${ value } / ${ below }` );
+	}
+	if ( lightCssVars.has( `--${ name }` ) || rootCssVars.has( `--${ name }` ) ) {
+		error( `Breakpoint "${ name }" must not be emitted as a CSS custom property` );
+	}
+	sassBreakpoints.delete( name );
+	sassBreakpoints.delete( `${ name }-below` );
+}
+if ( sassBreakpoints.size ) {
+	error( `Unexpected Sass breakpoint variables: ${ [ ...sassBreakpoints.keys() ].join( ', ' ) }` );
+}
 
 // ─── Validate: Every JSON token exists in light CSS ──────────────────────────
 
@@ -193,6 +220,13 @@ if ( existsSync( themeJsonPath ) ) {
 	}
 
 	if ( themeJson ) {
+		const sizes = new Map( ( themeJson.settings?.spacing?.spacingSizes || [] ).map( ( { slug, size } ) => [ slug, size ] ) );
+		for ( const [ name, { value } ] of Object.entries( tokensJson.categories.spacing ) ) {
+			if ( sizes.get( name ) !== value || ! rootCss.includes( `--${ name }: ${ value };` ) ) {
+				error( `Spacing token "${ name }" must match ${ value } in root.css and theme.json` );
+			}
+		}
+
 		const paletteSlugs = new Set(
 			( themeJson?.settings?.color?.palette || [] ).map( ( p ) => p.slug )
 		);

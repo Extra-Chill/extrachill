@@ -466,6 +466,18 @@
     </div>
   </div>
 
+  <h2>Breakpoints</h2>
+  <p>These are viewport widths, not CSS custom properties: <code>var()</code> does not work in a media query. Use the literal widths in plain CSS, the generated <code>_breakpoints.scss</code> partial in Sass, or the <code>breakpoints</code> export in JavaScript.</p>
+  <dl>
+    <dt><code>bp-sm</code> — 480px</dt>
+    <dd>Small screens. Use <code>min-width: 480px</code> at and above this step, or <code>max-width: 479px</code> for the paired lower range.</dd>
+    <dt><code>bp-md</code> — 768px</dt>
+    <dd>Tablet and desktop layout threshold. Use <code>min-width: 768px</code> at and above this step, or <code>max-width: 767px</code> for the paired lower range.</dd>
+    <dt><code>bp-lg</code> — 1024px</dt>
+    <dd>Large screens. Use <code>min-width: 1024px</code> at and above this step, or <code>max-width: 1023px</code> for the paired lower range.</dd>
+  </dl>
+  <p>The theme switches from mobile (<code>max-width: 767px</code>) to desktop (<code>min-width: 768px</code>). Standalone small-screen styles include 480px.</p>
+
   <h2>Shared components</h2>
   <p class="section-note">These classes ship in the theme's <code>components.css</code> and work in PHP templates and React blocks.</p>
   <p class="ec-action-row">

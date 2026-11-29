@@ -215,6 +215,16 @@
 					"slug": "spacing-xl",
 					"size": "2rem",
 					"name": "Extra large"
+				},
+				{
+					"slug": "spacing-2xl",
+					"size": "3rem",
+					"name": "2x large"
+				},
+				{
+					"slug": "spacing-3xl",
+					"size": "4rem",
+					"name": "3x large"
 				}
 			]
 		},

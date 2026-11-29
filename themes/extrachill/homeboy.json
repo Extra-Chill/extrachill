@@ -31,6 +31,7 @@
   "self_checks": {
     "test": [
       "node tests/app-prompt-gating.js",
+      "node tests/breakpoints.js",
       "node tests/share-flow.js",
       "php tests/app-prompt.php",
       "php tests/comment-author-links.php",

@@ -15,13 +15,14 @@ export {
 	layout,
 	lineHeight,
 	spacing,
+	breakpoints,
 	badge,
 	taxonomyBadge,
 	cssVar,
 	cssVarBg,
 	cssVarText,
 	getAllCssVarNames,
-} from './tokens';
+} from './tokens.js';
 
 // Type definitions
 export type {

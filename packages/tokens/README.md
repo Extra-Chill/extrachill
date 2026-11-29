@@ -21,6 +21,7 @@ Published to npm as `@extrachill/tokens` alongside `@extrachill/components` and 
 | CSS (light only) | `@extrachill/tokens/css/tokens.css` | Light theme tokens |
 | CSS (dark only) | `@extrachill/tokens/css/tokens-dark.css` | Dark mode overrides via `prefers-color-scheme` |
 | CSS (light + dark) | `@extrachill/tokens/css/tokens-all.css` | Drop-in replacement with auto dark mode |
+| Sass breakpoints | `@extrachill/tokens/css/_breakpoints.scss` | Compile-time widths for media queries |
 | TypeScript | `@extrachill/tokens` | Type-safe token constants |
 | JSON | `@extrachill/tokens/tokens.json` | Raw definitions for build tools / transforms |
 
@@ -57,6 +58,28 @@ const style = {
 };
 ```
 
+### Responsive breakpoints
+
+| Token | At or above (`min-width`) | Paired lower range (`max-width`) |
+|-------|---------------------------|----------------------------------|
+| `bp-sm` | `480px` | `479px` |
+| `bp-md` | `768px` | `767px` |
+| `bp-lg` | `1024px` | `1023px` |
+
+Use these literal widths in plain CSS; `var()` cannot be used in media queries. The theme uses the `bp-md` pair for mobile/desktop, while standalone small-screen rules include `480px`.
+
+With a Sass resolver configured for npm packages, load the generated partial:
+
+```scss
+@use '@extrachill/tokens/css/_breakpoints.scss' as bp;
+
+@media (min-width: bp.$bp-md) {
+    /* Desktop styles */
+}
+```
+
+Use `bp.$bp-md-below` for the paired lower range. In React or other JavaScript, import `breakpoints` and pass `` `(min-width: ${breakpoints.bpMd})` `` to `matchMedia` or use it in CSS-in-JS. The values are CSS strings with units, not CSS custom properties.
+
 ### TypeScript — Type-Safe Token Keys
 
 ```typescript
@@ -92,9 +115,8 @@ for (const [name, token] of Object.entries(tokens.categories.color)) {
 | Border Radius | 6 | `--border-radius-sm`, `--border-radius-pill` |
 | Layout | 5 | `--container-width`, `--sidebar-width` |
 | Line Height | 3 | `--line-height-base`, `--line-height-tight` |
-| Spacing | 5 | `--spacing-xs`, `--spacing-xl` |
-
-**Total: 58 tokens** (26 with light/dark variants, 32 static)
+| Spacing | 7 | `--spacing-xs` through `--spacing-3xl` |
+| Breakpoints | 3 | `bp-sm`, `bp-md`, `bp-lg` |
 
 ## Architecture
 
@@ -104,6 +126,7 @@ tokens.json          ← Single source of truth
     ├── css/tokens.css       ← CSS custom properties (:root)
     ├── css/tokens-dark.css  ← Dark mode overrides (@media)
     ├── css/tokens-all.css   ← Combined (imports both)
+    ├── css/_breakpoints.scss ← Sass media-query widths
     │
     └── src/tokens.ts        ← TypeScript constants
         src/types.ts         ← TypeScript type definitions
