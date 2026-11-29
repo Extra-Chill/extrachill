@@ -23,8 +23,11 @@
 		}
 	}
 
-	function hasCookie( name ) {
-		return Boolean( name ) && document.cookie.split( ';' ).some( ( cookie ) => cookie.trim() === name + '=1' );
+	function hasCookie( name, value ) {
+		return Boolean( name ) && document.cookie.split( ';' ).some( ( cookie ) => {
+			const entry = cookie.trim();
+			return value === undefined ? entry.startsWith( name + '=' ) : entry === name + '=' + value;
+		} );
 	}
 
 	/**
@@ -41,7 +44,7 @@
 				return true;
 			}
 		} catch {}
-		return hasCookie( data.extrchEditorCookie ) || cameFromNetwork( data.extrchNetworkUrl );
+		return hasCookie( data.extrchEditorCookie, '1' ) || cameFromNetwork( data.extrchNetworkUrl );
 	}
 
 	function maybeSignIn( data ) {

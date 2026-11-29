@@ -233,7 +233,7 @@ add_filter( 'ec_link_page_edit_login_url', 'ec_network_link_page_edit_login_url'
 /** Automatically sign in on /edit, but never loop if a browser rejects cookies. */
 function ec_network_link_page_require_edit_session() {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only navigation; the SSO validates its own state.
-	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! function_exists( 'ec_is_link_page_edit_request' ) || ! ec_is_link_page_edit_request() || is_user_logged_in() || ec_network_link_is_signed_out() || isset( $_GET['ec_link_sso'] ) ) {
+	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! function_exists( 'ec_is_link_page_edit_request' ) || ! ec_is_link_page_edit_request() || is_user_logged_in() || isset( $_GET['ec_link_sso'] ) ) {
 		return;
 	}
 	$url = ec_network_link_page_edit_login_url( '', absint( $_GET['link_page'] ?? 0 ) );

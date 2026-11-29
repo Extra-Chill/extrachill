@@ -3,6 +3,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+const EC_LINK_EDITOR_HINT_COOKIE = 'ec_link_editor';
+
 /**
  * Scheme the Link Pages site is configured to serve.
  *
@@ -26,14 +28,28 @@ function ec_network_link_session_state_cookie(): string {
 
 /** Set or clear the host-only browser-state cookie. */
 function ec_network_link_session_set_state_cookie( string $value, int $expires ): void {
+	ec_network_link_session_set_cookie( ec_network_link_session_state_cookie(), $value, $expires );
+}
+
+/** Host-only marker read by /edit and by the cacheable public pencil. */
+function ec_network_link_signed_out_cookie(): string {
+	return 'https' === ec_network_link_session_scheme() ? '__Host-ec_link_signed_out' : 'ec_link_signed_out';
+}
+
+function ec_network_link_is_signed_out(): bool {
+	return isset( $_COOKIE[ ec_network_link_signed_out_cookie() ] );
+}
+
+/** Set a host-only Lax cookie, Secure when Link Pages is served over HTTPS. */
+function ec_network_link_session_set_cookie( string $name, string $value, int $expires, bool $http_only = true ): void {
 	setcookie(
-		ec_network_link_session_state_cookie(),
+		$name,
 		$value,
 		array(
 			'expires'  => $expires,
 			'path'     => '/',
 			'secure'   => 'https' === ec_network_link_session_scheme(),
-			'httponly' => true,
+			'httponly' => $http_only,
 			'samesite' => 'Lax',
 		)
 	);
@@ -80,13 +96,15 @@ function ec_network_link_session_matches_state( array $payload, string $state ):
 }
 
 /** Build the front-end login continuation; ordinary members cannot enter wp-admin. */
-function ec_network_link_session_mint_url( string $return_url, string $challenge, bool $prompt = false ): string {
+function ec_network_link_session_mint_url( string $return_url, string $challenge, bool $prompt = false, ?string $signed_out_at = null ): string {
 	$args = array(
 		'ec_link_session_mint' => '1',
 		'return'               => rawurlencode( $return_url ),
 		'challenge'            => $challenge,
 	);
-	if ( $prompt ) {
+	if ( null !== $signed_out_at ) {
+		$args['signed_out_at'] = rawurlencode( $signed_out_at );
+	} elseif ( $prompt ) {
 		$args['login'] = '1';
 	}
 	return add_query_arg( $args, trailingslashit( ec_get_site_url( 'artist' ) ) );
@@ -97,6 +115,7 @@ function ec_network_link_session_start() {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- State and authentication are checked on redemption.
 	$return   = ec_network_link_session_requested_return();
 	$prompt   = '1' === ( $_GET['login'] ?? '' );
+	$auto     = '1' === ( $_GET['auto'] ?? '' );
 	$explicit = $prompt && ! isset( $_GET['auto'] );
 	// phpcs:enable WordPress.Security.NonceVerification.Recommended
 	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! ec_network_link_session_transport_ok() || ! $return ) {
@@ -107,17 +126,45 @@ function ec_network_link_session_start() {
 	if ( ! headers_sent() ) {
 		header( 'Referrer-Policy: no-referrer' );
 	}
-	if ( is_user_logged_in() || ( ! $explicit && ec_network_link_is_signed_out() ) ) {
+	$signed_out_at = null;
+	if ( ec_network_link_is_signed_out() && ! $explicit ) {
+		if ( ! $auto ) {
+			wp_safe_redirect( $return );
+			exit;
+		}
+		$marker        = $_COOKIE[ ec_network_link_signed_out_cookie() ];
+		$signed_out_at = is_string( $marker ) ? sanitize_text_field( wp_unslash( $marker ) ) : '';
+	}
+	if ( is_user_logged_in() ) {
 		wp_safe_redirect( $return );
 		exit;
 	}
 	$state = wp_generate_password( 64, false, false );
 	ec_network_link_session_set_state_cookie( $state, time() + 15 * MINUTE_IN_SECONDS );
-	wp_safe_redirect( ec_network_link_session_mint_url( $return, hash( 'sha256', $state ), $prompt ) );
+	wp_safe_redirect( ec_network_link_session_mint_url( $return, hash( 'sha256', $state ), $prompt, $signed_out_at ) );
 	exit;
 }
 add_action( 'admin_post_ec_link_session_start', 'ec_network_link_session_start' );
 add_action( 'admin_post_nopriv_ec_link_session_start', 'ec_network_link_session_start' );
+
+/** Return the authenticated network user, subject to the automatic re-login rule. */
+function ec_network_link_session_mint_user( ?string $signed_out_at ): int {
+	$user_id = (int) wp_validate_auth_cookie( '', 'logged_in' );
+	if ( ! $user_id || get_current_user_id() !== $user_id ) {
+		return 0;
+	}
+	if ( null !== $signed_out_at ) {
+		// A legacy marker ('1') or an invalid timestamp cannot prove a fresh sign-in.
+		if ( ! ctype_digit( $signed_out_at ) || (int) $signed_out_at <= 1 ) {
+			return 0;
+		}
+		$session = WP_Session_Tokens::get_instance( $user_id )->get( wp_get_session_token() );
+		if ( (int) ( $session['login'] ?? 0 ) <= (int) $signed_out_at ) {
+			return 0;
+		}
+	}
+	return $user_id;
+}
 
 /** Mint on the network, where the shared auth cookie is first-party. */
 function ec_network_link_session_mint() {
@@ -125,18 +172,21 @@ function ec_network_link_session_mint() {
 	if ( ! isset( $_GET['ec_link_session_mint'] ) || (int) get_current_blog_id() !== ec_get_blog_id( 'artist' ) ) {
 		return;
 	}
-	$return    = ec_network_link_session_requested_return();
-	$challenge = sanitize_text_field( wp_unslash( $_GET['challenge'] ?? '' ) );
-	$prompt    = isset( $_GET['login'] );
+	$return        = ec_network_link_session_requested_return();
+	$challenge     = sanitize_text_field( wp_unslash( $_GET['challenge'] ?? '' ) );
+	$signed_out_at = isset( $_GET['signed_out_at'] ) ? sanitize_text_field( wp_unslash( $_GET['signed_out_at'] ) ) : null;
+	$prompt        = null === $signed_out_at && isset( $_GET['login'] );
 	// phpcs:enable WordPress.Security.NonceVerification.Recommended
 	if ( ! ec_network_link_session_transport_ok() || ! $return || ! preg_match( '/^[a-f0-9]{64}$/D', $challenge ) ) {
 		wp_die( 'Invalid Link Page sign-in request.', '', array( 'response' => 400 ) );
 	}
 
 	nocache_headers();
-	header( 'Referrer-Policy: no-referrer' );
-	$user_id = (int) wp_validate_auth_cookie( '', 'logged_in' );
-	if ( ! $user_id || get_current_user_id() !== $user_id ) {
+	if ( ! headers_sent() ) {
+		header( 'Referrer-Policy: no-referrer' );
+	}
+	$user_id = ec_network_link_session_mint_user( $signed_out_at );
+	if ( ! $user_id ) {
 		if ( $prompt && function_exists( 'ec_users_login_url_with_redirect' ) ) {
 			$resume = ec_network_link_session_mint_url( $return, $challenge );
 			wp_safe_redirect( ec_users_login_url_with_redirect( home_url( '/login/' ), $resume ) );
@@ -198,10 +248,8 @@ function ec_network_link_session_finish() {
 		wp_die( 'Please sign in to the network again and complete any two-factor challenge, then retry.', '', array( 'response' => 403 ) );
 	}
 	// A signed-in Link Pages session is an editor signal for the public pencil.
-	if ( function_exists( 'ec_network_link_editor_hint_set_cookie' ) && defined( 'EC_LINK_EDITOR_HINT_COOKIE' ) ) {
-		ec_network_link_editor_hint_set_cookie( ec_network_link_signed_out_cookie(), '', 1, '', false );
-		ec_network_link_editor_hint_set_cookie( EC_LINK_EDITOR_HINT_COOKIE, '1', time() + YEAR_IN_SECONDS, '', false );
-	}
+	ec_network_link_session_set_cookie( ec_network_link_signed_out_cookie(), '', 1, false );
+	ec_network_link_session_set_cookie( EC_LINK_EDITOR_HINT_COOKIE, '1', time() + YEAR_IN_SECONDS, false );
 	wp_safe_redirect( $payload['redirect_url'], 303 );
 	exit;
 }
