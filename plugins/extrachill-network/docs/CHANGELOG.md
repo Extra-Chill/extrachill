@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.48.7] - 2026-11-29
+
+### Fixed
+- migrate Studio, Blog, Network, and News Wire button classes
+
 ## [2.48.6] - 2026-11-29
 
 ### Fixed
