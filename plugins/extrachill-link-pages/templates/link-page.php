@@ -31,9 +31,9 @@ $image_style   = ! empty( $data['background_image_url'] ) ? '--link-page-backgro
 				<div class="extrch-link-page-profile-img shape-<?php echo esc_attr( $shape ); ?>"><img src="<?php echo esc_url( $projection['profile_img_url'] ); ?>" alt="<?php echo esc_attr( $projection['display_title'] ); ?>"></div><?php endif; ?>
 			<h1 class="extrch-link-page-title"><?php echo esc_html( $projection['display_title'] ); ?></h1>
 			<?php
-			if ( $projection['bio'] || $data['bio'] ) :
+			if ( '' !== $data['bio'] ) :
 				?>
-				<div class="extrch-link-page-bio"><?php echo esc_html( $data['bio'] ? $data['bio'] : $projection['bio'] ); ?></div><?php endif; ?>
+				<div class="extrch-link-page-bio"><?php echo esc_html( $data['bio'] ); ?></div><?php endif; ?>
 		</div>
 		<?php echo $projection['_rendered_components']['after_header']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Validated provider output. ?>
 		<?php
