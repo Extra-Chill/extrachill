@@ -17,9 +17,11 @@ $cases = array(
 	array( 'venue', '', '' ),
 );
 
-foreach ( $cases as list( $taxonomy, $slug, $expected ) ) {
-	if ( $expected !== extrachill_taxonomy_badge_palette_class( $taxonomy, $slug ) ) {
-		throw new RuntimeException( "Unexpected palette class for {$taxonomy}:{$slug}" );
+foreach ( $cases as list( $case_taxonomy, $case_slug, $case_expected ) ) {
+	$actual = extrachill_taxonomy_badge_palette_class( $case_taxonomy, $case_slug );
+	if ( $actual !== $case_expected ) {
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI test failure message, not HTML output.
+		throw new RuntimeException( "Unexpected palette class for {$case_taxonomy}:{$case_slug}" );
 	}
 }
 
