@@ -391,12 +391,27 @@ abstract class Owned_Link_Pages {
 						$reference,
 						$source['name'],
 						$slug,
-						static function ( $link_page_id, $owner_reference, $created ) use ( $snapshot ) {
-							if ( $created && '' !== $snapshot['description'] && '' === (string) get_post_meta( $link_page_id, '_link_page_bio_text', true ) ) {
-								$saved = ec_save_link_page_persistence_composed_locked( $link_page_id, array( 'bio' => wp_slash( $snapshot['description'] ) ), '__return_true' );
-								if ( is_wp_error( $saved ) ) {
-									return $saved;
+						static function ( $link_page_id, $owner_reference, $created ) use ( $snapshot, $source ) {
+							if ( $created ) {
+								$fields = array( 'display_title' => wp_slash( $snapshot['title'] ) );
+								if ( '' !== $snapshot['description'] && '' === (string) get_post_meta( $link_page_id, '_link_page_bio_text', true ) ) {
+									$fields['bio'] = wp_slash( $snapshot['description'] );
 								}
+								if ( ! empty( $source['image_id'] ) ) {
+									$image = self::materialize_seed_image( (int) $source['image_id'] );
+									if ( is_wp_error( $image ) ) {
+										return $image;
+									}
+									$fields['profile_image_id'] = $image;
+								}
+								$saved = ec_save_link_page_persistence_composed_locked(
+									$link_page_id,
+									$fields,
+									static function ( $finalized_id ) use ( $owner_reference, $snapshot ) {
+										return self::finalize_owner_state( (int) $finalized_id, (string) $owner_reference, $snapshot, 'provision' );
+									}
+								);
+								return is_wp_error( $saved ) ? $saved : true;
 							}
 							return self::finalize_owner_state( (int) $link_page_id, (string) $owner_reference, $snapshot, 'provision' );
 						},
@@ -418,6 +433,58 @@ abstract class Owned_Link_Pages {
 				return $response;
 			}
 		);
+	}
+
+	/**
+	 * Copy an owner attachment to the storage blog. Attachment IDs are site-local.
+	 *
+	 * @param int $image_id Owner attachment ID.
+	 * @return int|\WP_Error Storage attachment ID or error.
+	 */
+	private static function materialize_seed_image( int $image_id ) {
+		$source = static::with_owner_blog(
+			static function () use ( $image_id ) {
+				if ( ! wp_attachment_is_image( $image_id ) ) {
+					return self::error( 'invalid_profile_image', __( 'The owner image is not an image attachment.', 'extrachill-link-pages' ) );
+				}
+				return array(
+					'file'  => get_attached_file( $image_id ),
+					'title' => get_the_title( $image_id ),
+				);
+			}
+		);
+		if ( is_wp_error( $source ) ) {
+			return $source;
+		}
+		if ( get_current_blog_id() === static::owner_blog_id() ) {
+			return $image_id;
+		}
+		if ( ! $source['file'] || ! is_readable( $source['file'] ) ) {
+			return self::error( 'profile_image_file_missing', __( 'The owner image file is unavailable.', 'extrachill-link-pages' ) );
+		}
+		if ( ! function_exists( 'media_handle_sideload' ) ) {
+			require_once ABSPATH . 'wp-admin/includes/file.php';
+			require_once ABSPATH . 'wp-admin/includes/image.php';
+			require_once ABSPATH . 'wp-admin/includes/media.php';
+		}
+		$temp = wp_tempnam( $source['file'] );
+		try {
+			if ( ! $temp || ! copy( $source['file'], $temp ) ) {
+				return self::error( 'profile_image_copy_failed', __( 'The owner image could not be copied.', 'extrachill-link-pages' ) );
+			}
+			return media_handle_sideload(
+				array(
+					'name'     => wp_basename( $source['file'] ),
+					'tmp_name' => $temp,
+				),
+				0,
+				$source['title']
+			);
+		} finally {
+			if ( $temp && file_exists( $temp ) ) {
+				wp_delete_file( $temp );
+			}
+		}
 	}
 
 	/**
@@ -696,8 +763,7 @@ abstract class Owned_Link_Pages {
 	/**
 	 * Build the public projection shared by live and stored paths.
 	 *
-	 * The owner supplies identity and a legacy fallback image. The visible
-	 * bio and page SEO description come only from page persistence.
+	 * The snapshot supplies entity metadata, not the page title, image or bio.
 	 *
 	 * @param array $snapshot     Validated snapshot.
 	 * @param int   $link_page_id Canonical Link Page ID.
@@ -710,17 +776,17 @@ abstract class Owned_Link_Pages {
 		$owner_id  = (int) $snapshot['source'][ static::source_id_key() ];
 		$page      = $draft_data ?? ec_read_link_page_persistence( $link_page_id );
 		$bio       = is_wp_error( $page ) ? '' : (string) ( $page['bio'] ?? '' );
-		$page_img  = is_wp_error( $page ) ? '' : trim( (string) ( $page['profile_image_url'] ?? '' ) );
-		$image_url = '' !== $page_img ? $page_img : $snapshot['image_url'];
+		$title     = is_wp_error( $page ) ? '' : (string) $page['display_title'];
+		$image_url = is_wp_error( $page ) ? '' : (string) $page['profile_image_url'];
 		$entity    = array(
 			'@type'       => static::SCHEMA_TYPE,
 			'@id'         => $entity_id,
-			'name'        => $snapshot['title'],
+			'name'        => $title,
 			'url'         => (string) $node['url'],
 			'description' => self::schema_text( $snapshot['description'] ),
 		);
-		if ( $snapshot['image_url'] ) {
-			$entity['image'] = $snapshot['image_url'];
+		if ( '' !== $image_url ) {
+			$entity['image'] = $image_url;
 		}
 		$entity  = array_merge( $entity, static::schema_entity_extras( $snapshot ) );
 		$same_as = array_values( array_unique( array_filter( array_merge( array( $snapshot['website'] ), array_column( $snapshot['social_links'], 'url' ) ) ) ) );
@@ -728,7 +794,7 @@ abstract class Owned_Link_Pages {
 			$entity['sameAs'] = $same_as;
 		}
 		$projection = array(
-			'display_title'   => $snapshot['title'],
+			'display_title'   => $title,
 			'bio'             => $bio,
 			'profile_img_url' => $image_url,
 			'social_links'    => $snapshot['social_links'],
@@ -739,11 +805,9 @@ abstract class Owned_Link_Pages {
 				'data-extrch-' . static::KIND . '-id' => (string) $owner_id,
 			),
 			'seo'             => array(
-				'title'       => $snapshot['title'] . ' | extrachill.link',
 				'description' => $bio,
 				'canonical'   => $canonical,
 				'image'       => $image_url,
-				'image_alt'   => $snapshot['image_alt'] ? $snapshot['image_alt'] : $snapshot['title'],
 				'og_type'     => static::OG_TYPE,
 				'schema'      => array(
 					$entity,
@@ -751,7 +815,7 @@ abstract class Owned_Link_Pages {
 						'@type'      => 'ProfilePage',
 						'@id'        => $canonical . '#profilepage',
 						'url'        => $canonical,
-						'name'       => $snapshot['title'],
+						'name'       => $title,
 						'mainEntity' => array( '@id' => $entity_id ),
 					),
 				),

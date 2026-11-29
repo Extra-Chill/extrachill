@@ -21,10 +21,10 @@ final class ContentOwnershipTest extends TestCase {
 		return $result->get_error_code();
 	}
 
-	public function test_display_title_falls_back_to_post_title_when_unowned(): void {
+	public function test_page_post_title_counts_as_owned(): void {
 		$data = ec_read_link_page_persistence( 40 );
 		$this->assertSame( 'Fallback Title', $data['display_title'] );
-		$this->assertFalse( $data['display_title_is_owned'] );
+		$this->assertTrue( $data['display_title_is_owned'] );
 		$this->assertSame( 0, $data['profile_image_id'] );
 		$this->assertSame( '', $data['profile_image_url'] );
 		$this->assertSame( array(), $data['social_links'] );
@@ -97,12 +97,18 @@ final class ContentOwnershipTest extends TestCase {
 		$head = ob_get_clean();
 		$this->assertStringContainsString( '<title>Owned Title</title>', $head );
 
-		$body = ec_render_link_page_section( $data['link_sections'][0], 40, false );
+		$link_page_id = 40;
+		$projection   = $prepared;
+		ob_start();
+		require EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'templates/link-page.php';
+		$body = ob_get_clean();
+		$this->assertStringContainsString( 'Owned Title', $body );
+		$this->assertStringContainsString( 'https://media.example/55.jpg', $body );
 		$this->assertStringContainsString( 'Song', $body );
 	}
 
-	public function test_existing_page_without_owned_content_still_renders_via_deprecated_fallback(): void {
-		// Legacy title, image, and socials still resolve, but not the bio.
+	public function test_live_projection_cannot_supply_title_bio_or_image(): void {
+		// Legacy socials remain supported.
 		ec_register_link_page_public_projection_provider(
 			'fixture',
 			static function () {
@@ -116,9 +122,9 @@ final class ContentOwnershipTest extends TestCase {
 		);
 		$projection = ec_get_link_page_public_projection( 40 );
 		$this->assertFalse( is_wp_error( $projection ) );
-		$this->assertSame( 'Live Artist Name', $projection['display_title'] );
+		$this->assertSame( 'Fallback Title', $projection['display_title'] );
 		$this->assertSame( '', $projection['bio'] );
-		$this->assertSame( 'https://media.example/live.jpg', $projection['profile_img_url'] );
+		$this->assertSame( '', $projection['profile_img_url'] );
 		$this->assertSame( 'spotify', $projection['social_links'][0]['type'] );
 	}
 
@@ -148,7 +154,7 @@ final class ContentOwnershipTest extends TestCase {
 		$this->assertSame( 'website', $projection['social_links'][0]['type'] );
 	}
 
-	public function test_unowned_display_title_still_prefers_a_live_projection_over_the_post_title_fallback(): void {
+	public function test_page_post_title_wins_over_live_projection(): void {
 		ec_register_link_page_public_projection_provider(
 			'fixture',
 			static function () {
@@ -156,7 +162,7 @@ final class ContentOwnershipTest extends TestCase {
 			}
 		);
 		$projection = ec_get_link_page_public_projection( 40 );
-		$this->assertSame( 'Live Artist Name', $projection['display_title'] );
+		$this->assertSame( 'Fallback Title', $projection['display_title'] );
 	}
 
 	public function test_font_catalog_stack_and_local_css_resolution(): void {
@@ -451,12 +457,11 @@ final class ContentOwnershipTest extends TestCase {
 		$this->assertSame( 'https://media.example/55.jpg', $projection['profile_img_url'] );
 		$this->assertSame( 'Page bio.', $projection['seo']['description'] );
 		$this->assertSame( 'https://media.example/55.jpg', $projection['seo']['image'] );
-		// The owner supplies identity: title and schema entity stay the owner's.
 		$entity = $projection['seo']['schema'][0];
-		$this->assertSame( 'Owner Name', $projection['display_title'] );
-		$this->assertSame( 'Owner Name', $entity['name'] );
+		$this->assertSame( 'Fallback Title', $projection['display_title'] );
+		$this->assertSame( 'Fallback Title', $entity['name'] );
 		$this->assertSame( 'Owner description.', $entity['description'] );
-		$this->assertSame( 'https://owner.example/logo.jpg', $entity['image'] );
+		$this->assertSame( 'https://media.example/55.jpg', $entity['image'] );
 		$this->assertSame( array( 'https://owner.example', 'https://instagram.com/owner' ), $entity['sameAs'] );
 	}
 
@@ -464,9 +469,10 @@ final class ContentOwnershipTest extends TestCase {
 		$projection = $this->ownedProjection( $this->ownedDefinition() );
 
 		$this->assertSame( '', $projection['bio'] );
-		$this->assertSame( 'https://owner.example/logo.jpg', $projection['profile_img_url'] );
+		$this->assertSame( '', $projection['profile_img_url'] );
 		$this->assertSame( '', $projection['seo']['description'] );
-		$this->assertSame( 'https://owner.example/logo.jpg', $projection['seo']['image'] );
+		$this->assertSame( '', $projection['seo']['image'] );
+		$this->assertArrayNotHasKey( 'image', $projection['seo']['schema'][0] );
 	}
 
 	public function test_owned_page_persistence_error_does_not_inherit_the_snapshot_description(): void {
@@ -477,7 +483,7 @@ final class ContentOwnershipTest extends TestCase {
 		$projection = $this->ownedEngine( $definition, 'projection_from_snapshot', array( $snapshot, 999 ) );
 
 		$this->assertSame( '', $projection['bio'] );
-		$this->assertSame( 'https://owner.example/logo.jpg', $projection['profile_img_url'] );
+		$this->assertSame( '', $projection['profile_img_url'] );
 		$this->assertSame( '', $projection['seo']['description'] );
 	}
 

@@ -42,9 +42,10 @@ final class EditorPreviewTest extends TestCase {
 			'test',
 			static function () {
 				return array(
-					'display_title' => 'Owner title',
-					'bio'           => 'Owner fallback bio',
-					'components'    => array(
+					'display_title'   => 'Owner title',
+					'profile_img_url' => 'https://media.example/owner.jpg',
+					'bio'             => 'Owner fallback bio',
+					'components'      => array(
 						'before_header' => array(
 							static function () {
 								return '<div>Owner component</div>';
@@ -113,6 +114,9 @@ final class EditorPreviewTest extends TestCase {
 		$this->assertSame( $writes, $GLOBALS['ec_test']['meta_write_calls'] );
 		$this->assertSame( '', ec_read_link_page_persistence( 40 )['bio'] );
 		$this->assertStringContainsString( 'New bio', $preview['html'] );
+		$this->assertStringContainsString( 'Public title', $preview['html'] );
+		$this->assertStringNotContainsString( 'Owner title', $preview['html'] );
+		$this->assertStringNotContainsString( 'owner.jpg', $preview['html'] );
 		$this->assertStringNotContainsString( 'Owner fallback bio', $preview['html'] );
 		$this->assertStringContainsString( 'Owner component', $preview['html'] );
 		$this->assertStringContainsString( 'is-featured', $preview['html'] );

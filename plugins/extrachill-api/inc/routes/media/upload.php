@@ -289,9 +289,9 @@ function extrachill_api_media_assign( $context, $target_id, $attachment_id ) {
 			break;
 
 		case 'artist_profile':
-			$old_attachment_id = get_post_thumbnail_id( $target_id );
 			set_post_thumbnail( $target_id, $attachment_id );
-			break;
+			// A Link Page may still reference the previous attachment on this site.
+			return null;
 
 		case 'artist_header':
 			$old_attachment_id = get_post_meta( $target_id, '_artist_profile_header_image_id', true );
@@ -375,8 +375,6 @@ function extrachill_api_media_delete_handler( WP_REST_Request $request ) {
 		);
 	}
 
-	// Product images delete from shop site
-
 	// Get current attachment ID and clear assignment
 	$attachment_id = extrachill_api_media_unassign( $context, $target_id );
 	if ( is_wp_error( $attachment_id ) ) {
@@ -391,10 +389,8 @@ function extrachill_api_media_delete_handler( WP_REST_Request $request ) {
 		);
 	}
 
-	// Delete the attachment
-	$deleted = wp_delete_attachment( $attachment_id, true );
-
-	if ( ! $deleted ) {
+	// Artist thumbnails may still be referenced by a Link Page on the same site.
+	if ( 'artist_profile' !== $context && ! wp_delete_attachment( $attachment_id, true ) ) {
 		return new WP_Error(
 			'delete_failed',
 			'Failed to delete attachment.',

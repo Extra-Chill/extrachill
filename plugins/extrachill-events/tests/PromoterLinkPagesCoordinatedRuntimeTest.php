@@ -66,7 +66,7 @@ final class PromoterLinkPagesCoordinatedRuntimeTest extends TestCase {
 	public function test_promoter_and_venue_adapters_coordinate_with_stored_public_runtime(): void {
 		$result = $this->fixture( 'promoter-link-pages-coordinated-runtime.php' );
 		$this->assertTrue( $result['created'] );
-		$this->assertSame( array( 'legacy_save' => 1, 'generic_save' => 0, 'generic_create' => 1 ), $result['created_hooks'] );
+		$this->assertSame( array( 'legacy_save' => 1, 'generic_save' => 1, 'generic_create' => 1 ), $result['created_hooks'] );
 		$this->assertFalse( $result['winner_created'] );
 		$this->assertSame( array( 'legacy_save' => 1, 'generic_save' => 0, 'generic_create' => 0 ), $result['winner_hooks'] );
 		$this->assertSame( array( 'term:7:promoter:30' ), $result['owner'] );
@@ -100,7 +100,7 @@ final class PromoterLinkPagesCoordinatedRuntimeTest extends TestCase {
 		$this->assertSame( 'promoter_link_page_snapshot_save_failed', $result['rollback']['error'] );
 		$this->assertSame( 'Promoter managed bio.', $result['rollback']['bio'] );
 		$this->assertSame( array( 'legacy_save' => 0, 'generic_save' => 0, 'generic_create' => 0 ), $result['rollback']['hooks'] );
-		$this->assertSame( 'promoter_link_page_snapshot_save_failed', $result['failed_creation']['error'] );
+		$this->assertSame( 'link_page_save_failed', $result['failed_creation']['error'] );
 		$this->assertSame( 0, $result['failed_creation']['page_id'] );
 		$this->assertSame( array( 'legacy_save' => 0, 'generic_save' => 0, 'generic_create' => 0 ), $result['failed_creation']['hooks'] );
 		$this->assertSame( '3:2026-08-24 13:00:00', $result['trusted_version'] );

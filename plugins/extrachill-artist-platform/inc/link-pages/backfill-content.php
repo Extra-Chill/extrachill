@@ -1,6 +1,6 @@
 <?php
 /**
- * One-time materialization of artist bios and images on legacy Link Pages.
+ * One-time materialization of artist titles, bios and images on legacy Link Pages.
  *
  * @package ExtraChillArtistPlatform
  */
@@ -42,7 +42,7 @@ function ec_artist_backfill_link_page_content( bool $apply = false, int $offset 
 					static function () use ( $page, $apply ) {
 						return ec_artist_backfill_link_page_content_locked( (int) $page, $apply );
 					},
-					'separate'
+					'generic'
 				);
 				if ( is_wp_error( $fields ) ) {
 					$result['errors'][ $page ] = $fields->get_error_message();
@@ -76,7 +76,10 @@ function ec_artist_backfill_link_page_content_locked( int $page, bool $apply ) {
 	if ( is_wp_error( $current ) ) {
 		return $current;
 	}
-	if ( '' !== trim( $current['bio'] ) && $current['profile_image_id'] ) {
+	// The page post_title is owned for rendering, but legacy pages without
+	// explicit title meta still need the one-time migration.
+	$has_display_title = '' !== trim( (string) get_post_meta( $page, '_link_page_display_title', true ) );
+	if ( $has_display_title && '' !== trim( $current['bio'] ) && $current['profile_image_id'] ) {
 		return array();
 	}
 	$source = ec_with_blog(
@@ -87,6 +90,7 @@ function ec_artist_backfill_link_page_content_locked( int $page, bool $apply ) {
 				return new WP_Error( 'invalid_artist_profile', 'The Link Page owner is not an active artist profile.' );
 			}
 			return array(
+				'title'    => sanitize_text_field( $post->post_title ),
 				'bio'      => ec_artist_link_page_seed_bio( $post ),
 				'image_id' => (int) get_post_thumbnail_id( $artist ),
 			);
@@ -96,6 +100,9 @@ function ec_artist_backfill_link_page_content_locked( int $page, bool $apply ) {
 		return $source;
 	}
 	$changes = array();
+	if ( ! $has_display_title && '' !== $source['title'] ) {
+		$changes['display_title'] = wp_slash( $source['title'] );
+	}
 	if ( '' === trim( $current['bio'] ) && '' !== $source['bio'] ) {
 		$changes['bio'] = wp_slash( $source['bio'] );
 	}
@@ -107,7 +114,7 @@ function ec_artist_backfill_link_page_content_locked( int $page, bool $apply ) {
 		$changes['profile_image_id'] = $local;
 	}
 	if ( $apply && $changes ) {
-		$saved = ec_save_link_page_persistence_locked( $page, $changes );
+		$saved = ec_save_link_page_persistence_composed_locked( $page, $changes, '__return_true' );
 		if ( is_wp_error( $saved ) ) {
 			return $saved;
 		}

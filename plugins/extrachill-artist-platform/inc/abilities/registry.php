@@ -603,6 +603,10 @@ function extrachill_artist_platform_register_abilities() {
 						'type'        => 'string',
 						'description' => __( 'Short bio displayed on the public link page.', 'extrachill-artist-platform' ),
 					),
+					'display_title'       => array(
+						'type'        => 'string',
+						'description' => __( 'Display title owned by the Link Page.', 'extrachill-artist-platform' ),
+					),
 					'background_image_id' => array(
 						'type'        => 'integer',
 						'description' => __( 'Background image attachment ID. 0 to remove.', 'extrachill-artist-platform' ),

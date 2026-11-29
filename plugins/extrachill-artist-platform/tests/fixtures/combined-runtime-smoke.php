@@ -197,9 +197,10 @@ if ( 'backfill-content' === ( $argv[1] ?? '' ) ) {
 	require_once $artist_root . '/inc/link-pages/backfill-content.php';
 	$bio                                                    = "Legacy artist bio.\n\nSecond paragraph.";
 	$GLOBALS['ec_test']['blogs'][4]['posts'][21]->post_content = $bio;
-	$preview = ec_artist_backfill_link_page_content();
-	$before  = ec_read_link_page_persistence( 40 )['bio'];
-	$applied = ec_artist_backfill_link_page_content( true );
+	$preview      = ec_artist_backfill_link_page_content();
+	$before       = ec_read_link_page_persistence( 40 )['bio'];
+	$title_before = get_post_meta( 40, '_link_page_display_title', true );
+	$applied      = ec_artist_backfill_link_page_content( true );
 	$seeded       = ec_read_link_page_persistence( $created )['bio'];
 	$link_page_id = $created;
 	$data         = ec_save_link_page_persistence( $link_page_id, array( 'bio' => $bio ) );
@@ -219,6 +220,8 @@ if ( 'backfill-content' === ( $argv[1] ?? '' ) ) {
 			'preview'      => $preview,
 			'applied'      => $applied,
 			'after'        => ec_read_link_page_persistence( 40 )['bio'],
+			'title_before' => $title_before,
+			'title_after'  => get_post_meta( 40, '_link_page_display_title', true ),
 			'rerun'        => ec_artist_backfill_link_page_content( true ),
 			'rendered_bio' => str_contains( $rendered, '<div class="extrch-link-page-bio">' . esc_html( $bio ) . '</div>' ),
 			'cleared_bio'  => ! str_contains( $cleared, 'extrch-link-page-bio' ),

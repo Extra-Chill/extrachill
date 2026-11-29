@@ -416,6 +416,10 @@ final class LinkPageOperationsTest extends EC_Artist_Platform_TestCase {
 	public function test_public_projection_uses_page_bio_and_never_falls_back_to_artist_bio(): void {
 		$this->seedArtistIdentity();
 		$this->storeArtistSnapshot();
+		// The page owns its title (seeded at creation); owner renames never reach it.
+		switch_to_blog( ec_get_link_page_storage_blog_id() );
+		update_post_meta( $this->link_page_id, '_link_page_display_title', 'Test Owner' );
+		restore_current_blog();
 		// A canonical change the snapshot has not seen must not leak into the
 		// public page: rendering reads only the snapshot plus page content.
 		switch_to_blog( $this->artist_blog_id() );

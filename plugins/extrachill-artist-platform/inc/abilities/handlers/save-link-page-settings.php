@@ -11,7 +11,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Save advanced settings for a link page. Merges with existing settings.
  *
- * @param array $input { artist_id: int, settings?: array, bio?: string, background_image_id?: int, profile_image_id?: int }.
+ * @param array $input { artist_id: int, settings?: array, bio?: string, display_title?: string, background_image_id?: int, profile_image_id?: int }.
  * @return array|WP_Error
  */
 function extrachill_artist_platform_ability_save_link_page_settings( $input ) {
@@ -40,6 +40,10 @@ function extrachill_artist_platform_ability_save_link_page_settings( $input ) {
 
 	if ( array_key_exists( 'bio', $input ) ) {
 		$save_data['bio'] = sanitize_textarea_field( wp_unslash( (string) $input['bio'] ) );
+	}
+
+	if ( isset( $input['display_title'] ) ) {
+		$save_data['display_title'] = wp_slash( sanitize_text_field( $input['display_title'] ) );
 	}
 
 	if ( isset( $input['background_image_id'] ) ) {

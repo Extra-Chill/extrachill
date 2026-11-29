@@ -115,14 +115,11 @@ function ec_handle_artist_profile_file_uploads( $artist_id, $files_data ) {
 	// Featured image upload
 	if ( ! empty( $files_data['featured_image']['tmp_name'] ) ) {
 		if ( $files_data['featured_image']['size'] <= $max_file_size && UPLOAD_ERR_OK === $files_data['featured_image']['error'] ) {
-			$old_thumbnail_id = get_post_thumbnail_id( $artist_id );
-			$new_image_id     = media_handle_upload( 'featured_image', $artist_id );
+			$new_image_id = media_handle_upload( 'featured_image', $artist_id );
 
 			if ( is_numeric( $new_image_id ) ) {
+				// Retain the old attachment: the Link Page may still reference it.
 				set_post_thumbnail( $artist_id, $new_image_id );
-				if ( $old_thumbnail_id && (int) $old_thumbnail_id !== (int) $new_image_id ) {
-					wp_delete_attachment( $old_thumbnail_id, true );
-				}
 			}
 		}
 	} elseif ( isset( $files_data['prefill_avatar_id'] ) && is_numeric( $files_data['prefill_avatar_id'] ) ) {

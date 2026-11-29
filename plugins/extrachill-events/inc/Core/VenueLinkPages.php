@@ -49,6 +49,7 @@ final class VenueLinkPages extends TeamTermLinkPages {
 		$profile['name']        = (string) ( $profile['name'] ?? $term->name );
 		$profile['slug']        = (string) $term->slug;
 		$profile['description'] = (string) ( $profile['description'] ?? $term->description );
+		$profile['image_id']    = ! empty( $logo['url'] ) ? absint( $profile['logo_attachment_id'] ?? 0 ) : 0;
 		$profile['image_url']   = (string) ( $logo['url'] ?? '' );
 		$profile['image_alt']   = (string) ( $logo['alt'] ?? '' );
 		$profile['source_url']  = get_term_link( $term );

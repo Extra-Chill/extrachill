@@ -699,28 +699,27 @@ final class TeamTermLinkPageAbilities {
 				'link_page' => array(
 					'type'                 => 'object',
 					'properties'           => array(
-						'link_page_id'           => array( 'type' => 'integer' ),
-						'css_vars'               => $styles,
-						'links'                  => array(
+						'link_page_id'         => array( 'type' => 'integer' ),
+						'css_vars'             => $styles,
+						'links'                => array(
 							'type'     => 'array',
 							'maxItems' => self::MAX_LINK_ITEMS,
 							'items'    => array( 'oneOf' => array( $section, $link ) ),
 						),
-						'link_sections'          => array(
+						'link_sections'        => array(
 							'type'     => 'array',
 							'maxItems' => self::MAX_LINK_SECTIONS,
 							'items'    => $normalized_section,
 						),
-						'bio'                    => array( 'type' => 'string' ),
-						'display_title'          => array( 'type' => 'string' ),
-						'display_title_is_owned' => array( 'type' => 'boolean' ),
-						'profile_image_id'       => array( 'type' => 'integer' ),
-						'profile_image_url'      => array( 'type' => 'string' ),
-						'social_links'           => array(
+						'bio'                  => array( 'type' => 'string' ),
+						'display_title'        => array( 'type' => 'string' ),
+						'profile_image_id'     => array( 'type' => 'integer' ),
+						'profile_image_url'    => array( 'type' => 'string' ),
+						'social_links'         => array(
 							'type'  => 'array',
 							'items' => $runtime_social,
 						),
-						'schema_entity'          => array(
+						'schema_entity'        => array(
 							'type'                 => 'object',
 							'properties'           => array(
 								'type' => array( 'type' => 'string' ),
@@ -729,7 +728,7 @@ final class TeamTermLinkPageAbilities {
 							'required'             => array( 'type', 'url' ),
 							'additionalProperties' => false,
 						),
-						'previous_links'         => array(
+						'previous_links'       => array(
 							'type'                 => array( 'object', 'null' ),
 							'properties'           => array(
 								'links'     => array( 'type' => 'array' ),
@@ -738,11 +737,11 @@ final class TeamTermLinkPageAbilities {
 							'required'             => array( 'links', 'stored_at' ),
 							'additionalProperties' => false,
 						),
-						'settings'               => $settings,
-						'background_image_id'    => array( 'type' => 'integer' ),
-						'background_image_url'   => array( 'type' => 'string' ),
-						'public_url'             => array( 'type' => 'string' ),
-						'revision'               => $this->revision_schema(),
+						'settings'             => $settings,
+						'background_image_id'  => array( 'type' => 'integer' ),
+						'background_image_url' => array( 'type' => 'string' ),
+						'public_url'           => array( 'type' => 'string' ),
+						'revision'             => $this->revision_schema(),
 					),
 					'required'             => array( 'link_page_id', 'css_vars', 'links', 'link_sections', 'bio', 'settings', 'background_image_id', 'background_image_url', 'public_url', 'revision' ),
 					'additionalProperties' => false,
