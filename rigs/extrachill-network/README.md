@@ -95,19 +95,17 @@ HOMEBOY_SETTINGS_JSON='{"extrachill_theme_source":"/absolute/path/to/extrachill-
   homeboy rig up extrachill-network
 ```
 
-`extrachill_theme_source` (or a theme supplied by `extrachill_monorepo_source`) is required for a real `up` (omit it for `check`'s
-dry-run, which never mounts the theme). See "Theme sourcing" below for why
-this is a local checkout path today, not a release zip.
+For a real `up`, supply a theme via `extrachill_theme_source` or the
+`extrachill_monorepo_packages` map. The theme source can be omitted for the
+`check` dry-run.
 
 ### Settings this rig reads (`HOMEBOY_SETTINGS_JSON`)
 
 | Key | Purpose |
 | --- | --- |
-| `extrachill_monorepo_source` | Absolute checkout path of the exact monorepo commit to boot. Builds and selects components present there; see below. |
-| `extrachill_build_cache` | Optional absolute directory for built component outputs (`build/`, `vendor/`, generated CSS), keyed by each component's tracked files. A component whose sources are unchanged is restored instead of rebuilt; uncommitted changes always rebuild. `node_modules` is never cached. Build timings land in `<artifact root>/component-builds.json`. |
-| `extrachill_build_concurrency` | Components built at once (default 3). |
+| `extrachill_monorepo_packages` | Complete map of deploy project component IDs to `{artifact_path, content_key}` from Homeboy's dry-run JSON. All zip paths must be absolute and available on the rig runner. |
 | `extrachill_runtime_workers` | Playground request workers (1–64 or `"auto"`, default 4). wp-codebox lets the preview proxy forward that many requests at once, so parallel browser requests don't queue. Use 1 to serialize every request. |
-| `extrachill_theme_source` | Absolute local theme checkout path, or (forward-compatible only, see below) an `https://…zip` URL. Required for a real `up`. |
+| `extrachill_theme_source` | Absolute local theme directory or zip, or an `https://…zip` URL. Used when no theme package or explicit theme override is supplied. |
 | `extrachill_journeys` | Array of journey IDs from `journeys/` to run after the baseline, e.g. `["gardner-event-rsvp"]`. Unknown IDs, wrong schemas, undeclared site domains, or missing persona files fail recipe validation loudly. |
 | `extrachill_journey_seed` | Optional deterministic seed string, passed through opaquely as `get_site_option('ec_rig_journey_seed')` for any selected journey's `seed.php` to consume when it needs a replayable, seeded case plan (e.g. `auth-multisite`'s fuzz plan). The rig never inspects or names what a journey does with it. |
 | `extrachill_demo` | Set `true` to render selected demo-capable journeys as instructional videos. Requires WP Codebox >= `0.31.2` and ffmpeg on PATH. |
@@ -303,67 +301,37 @@ satisfied, and the loop only throws once a full pass makes zero progress
 during this rig's own verification run (`extrachill-shop` requires
 WooCommerce to already be active).
 
-## Monorepo checkout sourcing
+## Monorepo package sourcing
+
+Run Homeboy 0.506.2 or later with `deploy extrachill-monorepo --ref <sha>
+--outdated --dry-run`, and keep its result JSON and packages on the same
+runner as the rig. Given that JSON in `select.json`:
 
 ```bash
-HOMEBOY_SETTINGS_JSON='{"extrachill_monorepo_source":"/absolute/path/to/checkout"}' \
-  homeboy rig up extrachill-network
+settings="$(jq -ce '{extrachill_monorepo_packages: (.data.results
+  | map({key: .id, value: {artifact_path, content_key}}) | from_entries)}' select.json)" || exit 1
+HOMEBOY_SETTINGS_JSON="${settings}" homeboy rig up extrachill-network
 ```
 
-The caller checks out the intended commit first. The rig selects `plugins/<slug>`
-for declared plugins and `themes/extrachill` for the theme when their entrypoint
-exists. During staging, `extrachill-network` is selected from the checkout root
-and copied into a unique artifact directory, excluding `plugins/`, `themes/`,
-`packages/`, `rigs/`, `deploy/`, `.github/`, `.git/`, `node_modules/`, and
-`artifacts/` (and the rig artifact directory itself). Its production `vendor/`
-is retained. The checkout is not mounted recursively as a plugin.
+Keep all result rows, including `current` rows: the rig boots the entire
+network, not just the components that will deploy. If the package map is
+supplied, every component attached to `extrachill-monorepo` needs a local zip
+and content key. A missing package fails recipe creation by component ID;
+the rig never rebuilds or falls back to a release for that component. The
+validated paths and keys appear in `<artifact root>/component-packages.json`.
 
-Build approach: before mounting each selected component, the rig runs
-`composer install --no-dev --prefer-dist --no-interaction --optimize-autoloader`
-when it has `composer.json`. For a `package.json` with a `build` script it runs
-`npm ci --include=dev` (or `npm install --include=dev` without a lockfile), then
-`npm run build`, in that component's checkout directory. These are direct
-checkout builds, not Homeboy registry builds; Composer/npm and dependency
-network access must be available. Build failures abort recipe creation. This
-also runs during `check`, so use a disposable, writable checkout; dependencies
-and generated assets are updated there. No versions or release artifacts are
-selected for these components.
-
-Precedence: `extrachill_component_source_overrides[slug]` wins, then the
-monorepo path, then the existing release-set/default source (or
-`extrachill_theme_source` for the theme). Theme overrides use slug `extrachill`.
-Overridden components are not built. Components absent from the checkout,
-including the Data Machine family, blocks-everywhere and wp.org/third-party
-plugins, retain their existing sources. Excluded components still require
+The package map takes precedence over individual source overrides for
+monorepo components. For external components, source overrides and release
+pins/defaults still work as before. Excluded components still require
 explicit opt-in and overrides.
 
-## Theme sourcing (documented gap)
+## Theme sourcing
 
-`wp_codebox_extra_themes` / `inputs.extra_themes` accepts a remote
-`https://…zip` source as of
-[Automattic/wp-codebox#2519](https://github.com/Automattic/wp-codebox/pull/2519)
-(merged into wp-codebox `main` 2026-09-21 as v0.27.0, itself born from
-[homeboy-extensions#2857](https://github.com/Extra-Chill/homeboy-extensions/issues/2857)
-filed during this rig's own spike). The wp-codebox CLI installed on this host
-is v0.28.2, so both sourcing modes below are available. One caveat drove the
-rig's default: wp-codebox's own `extra_themes` activation is not
-multisite-aware (it does not `switch_theme()` on every created site), while
-the local-mount path carries a rig-owned activation step that switches the
-theme on all 11 sites. A network boot therefore uses the local checkout path;
-the remote zip path stays supported for single-site consumers of the rig.
-
-`run.mjs` auto-detects which mode to use from `extrachill_theme_source`:
-
-- An `https://…zip` URL is passed straight through to `inputs.extra_themes`.
-  Works on wp-codebox v0.27.0+; note the multisite activation caveat above.
-- Anything else is treated as a local checkout path and mounted as a readonly
-  directory the same way `wordpress-multisite-e2e`'s own `run.mjs` already
-  does, with a workflow step that `switch_theme()`s every created site.
-
-Without `extrachill_monorepo_source`, there is deliberately **no default** for `extrachill_theme_source` on a real
-`up` -- callers must supply a checkout of `Extra-Chill/extrachill` (or, once
-the CLI updates, its release zip). `homeboy rig check`'s dry-run validates
-cleanly without it (no theme mount at all in that mode).
+The rig passes a local theme zip to WP Codebox through `inputs.extra_themes`
+with automatic activation disabled, then switches the theme on every site
+in its own workflow. A local directory is mounted read-only and uses that
+same per-site activation step. An `https://…zip` override retains the
+legacy WP Codebox activation behavior, which only switches the current site.
 
 ## Excluded components (documented, not silent)
 

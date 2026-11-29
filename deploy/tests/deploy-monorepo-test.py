@@ -2,6 +2,9 @@
 """Targeted tests: python3 deploy/tests/deploy-monorepo-test.py (requires PyYAML)."""
 import json
 from pathlib import Path
+import os
+import subprocess
+import tempfile
 import unittest
 import yaml
 
@@ -50,6 +53,8 @@ class MonorepoDeployTest(unittest.TestCase):
         for step in actions:
             self.assertEqual(step["with"]["version"], "${{ env.HOMEBOY_VERSION }}")
             self.assertEqual(step["with"]["config-dir"], "deploy/homeboy")
+        self.assertEqual(workflow["env"]["HOMEBOY_VERSION"], "0.506.2")
+        self.assertEqual(workflow["env"]["HOMEBOY_SHA256"], "d62f37456b5f6533cd06768dca82b077babd4694479ba29771bf418e03c70039")
         gate = names["Prepare pinned Homeboy binary for the gate"]["run"]
         self.assertIn('"${HOMEBOY_SHA256}"', gate)
         self.assertIn("sha256sum --check --strict", gate)
@@ -59,6 +64,30 @@ class MonorepoDeployTest(unittest.TestCase):
         self.assertIn("--outdated --verify --confirm-dangerous", names["Deploy"]["with"]["commands"])
         order = [s.get("name") for s in steps]
         self.assertLess(order.index("Network rig gate"), order.index("Deploy"))
+        self.assertEqual(names["Network rig gate"]["env"]["HOMEBOY_SETTINGS_JSON"], "${{ steps.plan.outputs.gate_settings_json }}")
+
+    def test_plan_passes_current_packages_to_the_gate(self):
+        workflow = yaml.safe_load(WORKFLOW.read_text())
+        plan = next(s for s in workflow["jobs"]["deploy"]["steps"] if s.get("id") == "plan")
+        rows = [
+            {"id": "extrachill-cache", "status": "current", "artifact_path": "/runner/cache/extrachill-cache.zip", "content_key": "cache-key"},
+            {"id": "extrachill", "status": "planned", "artifact_path": "/runner/cache/extrachill.zip", "content_key": "theme-key"},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "homeboy-select").mkdir()
+            (root / "homeboy-select/operations-1.json").write_text(json.dumps({"data": {"results": rows}}))
+            output = root / "output"
+            subprocess.run(["bash", "-c", plan["run"]], check=True, env={
+                **os.environ, "RUNNER_TEMP": directory, "GITHUB_OUTPUT": str(output),
+                "GITHUB_STEP_SUMMARY": str(root / "summary"), "SHA": "fixture", "EVENT": "workflow_dispatch",
+                "AUTOMATION": "paused",
+            })
+            outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
+        self.assertEqual(json.loads(outputs["components"]), ["extrachill"])
+        self.assertEqual(json.loads(outputs["gate_settings_json"]), {"extrachill_monorepo_packages": {
+            row["id"]: {key: row[key] for key in ("artifact_path", "content_key")} for row in rows
+        }})
 
 
 if __name__ == "__main__":
