@@ -98,7 +98,12 @@ const EC_ANALYTICS_EVENT_REDIRECT_FIRE     = 'redirect_fire';
  *   (taxonomy to term slugs), archive_taxonomy, archive_term, result_count, route.
  * - form_submit: form, placement, route. NEVER field values — the write gate
  *   admits no input-value dimension for this event type (see
- *   extrachill/track-form-submit).
+ *   extrachill/track-form-submit). The event submission block opts out;
+ *   use event_submission_result instead to measure accepted submissions.
+ * - form_start: form (`events_submission_form`), once per page load on the
+ *   first field edit or submit attempt in the manual event submission form.
+ * - submit_blocked: form (`events_submission_form`), reason (`turnstile_missing`
+ *   or `invalid_field:<name>` for a fixed form field). Never field values.
  */
 const EC_ANALYTICS_EVENT_SHARE_CLICK       = 'share_click';
 const EC_ANALYTICS_EVENT_BRIDGE_CLICK      = 'bridge_click';
@@ -108,6 +113,8 @@ const EC_ANALYTICS_EVENT_CTA_CLICK         = 'cta_click';
 const EC_ANALYTICS_EVENT_NETWORK_CLICK     = 'network_click';
 const EC_ANALYTICS_EVENT_CONTENT_LINK      = 'content_link_click';
 const EC_ANALYTICS_EVENT_FORM_SUBMIT       = 'form_submit';
+const EC_ANALYTICS_EVENT_FORM_START        = 'form_start';
+const EC_ANALYTICS_EVENT_SUBMIT_BLOCKED    = 'submit_blocked';
 const EC_ANALYTICS_EVENT_CALENDAR_QUERY    = 'calendar_query';
 const EC_ANALYTICS_CALENDAR_TRIGGERS       = array( 'search', 'date_range', 'scope', 'taxonomy_filter', 'clear', 'pagination', 'geo', 'initial' );
 
@@ -139,7 +146,36 @@ const EC_ANALYTICS_PUBLIC_BROWSER_EVENTS = array(
 	EC_ANALYTICS_EVENT_NETWORK_CLICK,
 	EC_ANALYTICS_EVENT_CONTENT_LINK,
 	EC_ANALYTICS_EVENT_FORM_SUBMIT,
+	EC_ANALYTICS_EVENT_FORM_START,
+	EC_ANALYTICS_EVENT_SUBMIT_BLOCKED,
 	EC_ANALYTICS_EVENT_CALENDAR_QUERY,
+);
+
+/**
+ * Server-only event submission result, once per handled attempt:
+ * - outcome: `ok` (workflow accepted) or a server error code.
+ * - authenticated: bool, whether the submitter had a session on entry.
+ * - has_flyer: bool, whether a flyer upload was supplied.
+ * - published: bool, true for accepted submissions queued with trusted publish
+ *   status; false for pending or rejected submissions. Not a publication receipt.
+ * No contact details, flyer metadata, error messages, or other form values.
+ */
+const EC_ANALYTICS_EVENT_SUBMISSION_RESULT = 'event_submission_result';
+
+const EC_ANALYTICS_EVENT_SUBMISSION_FORM     = 'events_submission_form';
+const EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS = array(
+	'turnstile_missing',
+	'invalid_field:contact_name',
+	'invalid_field:contact_email',
+	'invalid_field:flyer',
+	'invalid_field:event_title',
+	'invalid_field:event_date',
+	'invalid_field:event_time',
+	'invalid_field:venue_name',
+	'invalid_field:event_city',
+	'invalid_field:event_lineup',
+	'invalid_field:event_link',
+	'invalid_field:notes',
 );
 
 /** Team-experience events (team membership + Studio usage; MCP defined below). */

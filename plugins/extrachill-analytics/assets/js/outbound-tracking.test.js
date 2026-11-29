@@ -67,6 +67,28 @@ afterEach( () => {
 	attachedListeners = [];
 } );
 
+it( 'tracks the manual submit CTA and explicit client steps, not clicks inside the form', () => {
+	const submissionStepEndpoint = '/wp-json/wp-abilities/v1/abilities/extrachill/track-event-submission-step/run';
+	window.history.pushState( {}, '', '/submit/?private=1' );
+	document.body.innerHTML = `<form id="manual" data-ec-track="off">
+		<input name="contact_email" value="private@example.test">
+		<button type="submit" data-ec-track="events_submission_form">Send Submission</button>
+	</form>`;
+	const calls = loadTracker( { ...baseConfig, submissionStepEndpoint } );
+	const form = document.querySelector( 'form' );
+	form.addEventListener( 'submit', ( event ) => event.preventDefault() );
+	form.querySelector( 'input' ).click();
+	form.querySelector( 'button' ).click();
+	for ( const detail of [ {}, { reason: 'turnstile_missing' } ] ) {
+		document.dispatchEvent( new CustomEvent( 'extrachill:event-submission-step', { detail } ) );
+	}
+
+	expect( calls.map( ( call ) => call.endpoint ) ).toEqual( [ CTA_ENDPOINT, submissionStepEndpoint, submissionStepEndpoint ] );
+	expect( calls[ 0 ].input.input.cta_override ).toBe( 'events_submission_form' );
+	expect( calls[ 1 ].input.input ).toEqual( { source_url: 'http://localhost/submit/' } );
+	expect( calls[ 2 ].input.input ).toEqual( { source_url: 'http://localhost/submit/', reason: 'turnstile_missing' } );
+} );
+
 describe( 'cta_click', () => {
 	beforeEach( () => {
 		document.body.innerHTML = '';

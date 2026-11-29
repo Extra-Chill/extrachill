@@ -1,5 +1,35 @@
 ( function () {
 	const SELECTOR = '.ec-event-submission';
+	// Track stable field names only; never include user-entered values.
+	const fields = new Set( [
+		'contact_name',
+		'contact_email',
+		'flyer',
+		'event_title',
+		'event_date',
+		'event_time',
+		'venue_name',
+		'event_city',
+		'event_lineup',
+		'event_link',
+		'notes',
+	] );
+	let started = false;
+
+	const track = ( reason ) => {
+		document.dispatchEvent(
+			new CustomEvent( 'extrachill:event-submission-step', {
+				detail: reason ? { reason } : {},
+			} )
+		);
+	};
+
+	const trackStart = () => {
+		if ( ! started ) {
+			started = true;
+			track();
+		}
+	};
 
 	const restNonceHeaders = ( nonce ) =>
 		nonce ? { 'X-WP-Nonce': nonce } : {};
@@ -45,6 +75,17 @@
 			return;
 		}
 
+		trackStart();
+		// Run native validation here so the browser still focuses the invalid
+		// field and we can record just the first blocker per submit attempt.
+		if ( ! form.reportValidity() ) {
+			const invalid = form.querySelector( ':invalid' );
+			if ( fields.has( invalid?.name ) ) {
+				track( `invalid_field:${ invalid.name }` );
+			}
+			return;
+		}
+
 		const statusEl = form.querySelector( '.ec-event-submission__status' );
 		const endpoint = container.dataset.endpoint;
 		const systemPrompt = container.dataset.systemPrompt;
@@ -67,6 +108,7 @@
 			? turnstileInput.value.trim()
 			: '';
 		if ( ! turnstileResponse ) {
+			track( 'turnstile_missing' );
 			setStatus(
 				statusEl,
 				'Complete the security check before submitting.',
@@ -336,7 +378,7 @@
 			resetConfirmation();
 			tryBtn.disabled = true;
 
-			const started = performance.now();
+			const previewStartedAt = performance.now();
 			try {
 				const { ok, payload, status, timedOut } = await fetchJson(
 					previewUrl,
@@ -346,7 +388,7 @@
 				if ( timedOut || status === 504 ) {
 					if ( timedOut ) {
 						const duration = Math.round(
-							performance.now() - started
+							performance.now() - previewStartedAt
 						);
 						recordPreviewTimeout( url, duration ).catch( () => {} );
 					}
@@ -732,7 +774,15 @@
 		}
 
 		form.dataset.ecSubmissionBound = 'true';
+		form.noValidate = true;
 		form.addEventListener( 'submit', handleSubmit );
+		const onEdit = ( event ) => {
+			if ( fields.has( event.target.name ) ) {
+				trackStart();
+			}
+		};
+		form.addEventListener( 'input', onEdit );
+		form.addEventListener( 'change', onEdit );
 		initFlyerOptional( form );
 	};
 

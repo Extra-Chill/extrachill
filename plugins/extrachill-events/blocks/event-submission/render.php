@@ -149,7 +149,7 @@ if ( $show_landing ) {
 		<form
 			id="<?php echo esc_attr( $form_id ); ?>"
 			class="ec-event-submission__form"
-			data-ec-track="events_submission_form"
+			data-ec-track="off"
 			tabindex="-1"
 			aria-label="<?php esc_attr_e( 'Manual event submission', 'extrachill-events' ); ?>"
 			method="post"
@@ -284,7 +284,7 @@ if ( $show_landing ) {
 			</div>
 
 			<div class="ec-event-submission__actions">
-				<button type="submit" class="button-primary button-large">
+				<button type="submit" class="button-primary button-large" data-ec-track="events_submission_form">
 					<?php echo esc_html( $button_label ); ?>
 				</button>
 				<div class="ec-event-submission__status" aria-live="polite"></div>

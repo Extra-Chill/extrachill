@@ -14,6 +14,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 add_action( 'extrachill_api_register_routes', 'extrachill_api_register_event_submission_route' );
+add_filter( 'rest_request_after_callbacks', 'extrachill_api_track_event_submission_rejection', 10, 3 );
 
 /** Register the public event submission adapter. */
 /**
@@ -118,4 +119,47 @@ function extrachill_api_handle_event_submission( WP_REST_Request $request ) {
 	}
 
 	return rest_ensure_response( $result );
+}
+
+/**
+ * Track route-owned rejections only; the ability records its own results,
+ * including missing_contact. Don't track from the permission callback itself:
+ * WordPress can also call it to calculate the Allow header.
+ *
+ * @param mixed           $response REST callback result.
+ * @param array           $handler  Matched REST handler.
+ * @param WP_REST_Request $request  REST request.
+ * @return mixed Unchanged result.
+ */
+function extrachill_api_track_event_submission_rejection( $response, array $handler, WP_REST_Request $request ) {
+	if ( 'extrachill_api_handle_event_submission' !== ( $handler['callback'] ?? null )
+		|| 'POST' !== $request->get_method()
+		|| ! is_wp_error( $response )
+		|| ! function_exists( 'extrachill_track_analytics_event' ) ) {
+		return $response;
+	}
+
+	$outcome          = $response->get_error_code();
+	$early_rejections = array(
+		'rest_invalid_param',
+		'rest_invalid_json',
+		'rest_missing_callback_param',
+		'turnstile_missing',
+		'turnstile_missing_token',
+		'turnstile_failed',
+		'ability_not_found',
+	);
+	if ( in_array( $outcome, $early_rejections, true ) ) {
+		$files = $request->get_file_params();
+		extrachill_track_analytics_event(
+			'event_submission_result',
+			array(
+				'outcome'       => $outcome,
+				'authenticated' => is_user_logged_in(),
+				'has_flyer'     => ! empty( $files['flyer']['tmp_name'] ),
+				'published'     => false,
+			)
+		);
+	}
+	return $response;
 }
