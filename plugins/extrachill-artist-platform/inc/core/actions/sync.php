@@ -62,10 +62,11 @@ function ec_artist_save_link_page_fields( $link_page_id, $fields ) {
  *
  * @param int  $artist_id Artist profile ID.
  * @param bool $seed      Only populate a missing image during creation.
+ * @param bool $composed  Join a composed editor save instead of an artist mutation.
  * @return bool|WP_Error True on success or no-op.
  */
 // phpcs:ignore Universal.Files.SeparateFunctionsFromOO.Mixed -- WordPress plugin idiom: guard class plus procedural hook wiring in one module.
-function ec_artist_push_link_page_identity( $artist_id, $seed = false ) {
+function ec_artist_push_link_page_identity( $artist_id, $seed = false, $composed = false ) {
 	$artist_id = absint( $artist_id );
 	if ( ! $artist_id || 'artist_profile' !== get_post_type( $artist_id ) ) {
 		return new WP_Error( 'invalid_artist_profile', 'Invalid artist profile ID for identity push.' );
@@ -73,7 +74,7 @@ function ec_artist_push_link_page_identity( $artist_id, $seed = false ) {
 	if ( ArtistDataSyncManager::is_syncing() ) {
 		return true;
 	}
-	if ( ! function_exists( 'ec_read_link_page_persistence' ) || ! function_exists( 'ec_with_link_page_storage_blog' ) || ! function_exists( 'ec_with_link_page_lock_scope' ) ) {
+	if ( ! function_exists( 'ec_read_link_page_persistence' ) || ! function_exists( 'ec_with_link_page_storage_blog' ) || ! function_exists( 'ec_with_link_page_lock_scope' ) || ! function_exists( 'ec_save_link_page_persistence_locked' ) ) {
 		return new WP_Error( 'link_pages_runtime_unavailable', 'The Link Pages runtime is not loaded.' );
 	}
 	$link_page_id = (int) ec_get_link_page_for_artist( $artist_id );
@@ -83,7 +84,7 @@ function ec_artist_push_link_page_identity( $artist_id, $seed = false ) {
 
 	$artist_blog = get_current_blog_id();
 	return ec_with_link_page_storage_blog(
-		static function () use ( $artist_id, $link_page_id, $artist_blog, $seed ) {
+		static function () use ( $artist_id, $link_page_id, $artist_blog, $seed, $composed ) {
 			return ec_with_link_page_lock_scope(
 				$link_page_id,
 				static function () use ( $artist_id, $link_page_id, $artist_blog, $seed ) {
@@ -94,7 +95,7 @@ function ec_artist_push_link_page_identity( $artist_id, $seed = false ) {
 						}
 					);
 				},
-				'separate'
+				$composed ? 'generic' : 'separate'
 			);
 		}
 	);
@@ -156,7 +157,11 @@ function ec_artist_push_link_page_identity_locked( $artist_id, $link_page_id, $s
 
 	ArtistDataSyncManager::start_sync();
 	try {
-		$saved = ec_artist_save_link_page_fields( $link_page_id, $changes );
+		$saved = ec_with_link_page_storage_blog(
+			static function () use ( $link_page_id, $changes ) {
+				return ec_save_link_page_persistence_locked( $link_page_id, $changes );
+			}
+		);
 	} finally {
 		ArtistDataSyncManager::stop_sync();
 	}
@@ -241,12 +246,18 @@ function ec_sync_artist_platform( $artist_id ) {
 /**
  * Action handler for `ec_artist_platform_sync`.
  *
- * @param int $artist_id Artist profile ID.
+ * @param int  $artist_id Artist profile ID.
+ * @param bool $composed  Whether the Link Page editor already holds the page lock.
  */
-function ec_handle_sync_action( $artist_id ) {
-	ec_artist_report_link_page_identity_push( $artist_id, ec_artist_push_link_page_identity( $artist_id ), 'sync_action' );
+function ec_handle_sync_action( $artist_id, $composed = false ) {
+	if ( ArtistDataSyncManager::is_managing_save( $artist_id ) ) {
+		// update-artist pushes explicitly so it can return a write failure.
+		return;
+	}
+	$result = ec_artist_push_link_page_identity( $artist_id, false, $composed );
+	ec_artist_report_link_page_identity_push( $artist_id, $result, 'sync_action' );
 }
-add_action( 'ec_artist_platform_sync', 'ec_handle_sync_action', 10, 1 );
+add_action( 'ec_artist_platform_sync', 'ec_handle_sync_action', 10, 2 );
 
 /**
  * Push identity when the artist profile is saved (name changes).
@@ -255,7 +266,7 @@ add_action( 'ec_artist_platform_sync', 'ec_handle_sync_action', 10, 1 );
  * @param WP_Post $post    Post object.
  */
 function ec_artist_push_identity_on_save( $post_id, $post ) {
-	if ( wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) || 'artist_profile' !== $post->post_type ) {
+	if ( ArtistDataSyncManager::is_managing_save( $post_id ) || wp_is_post_revision( $post_id ) || wp_is_post_autosave( $post_id ) || 'artist_profile' !== $post->post_type ) {
 		return;
 	}
 	ec_artist_report_link_page_identity_push( $post_id, ec_artist_push_link_page_identity( $post_id ), 'save' );
@@ -271,7 +282,7 @@ add_action( 'save_post_artist_profile', 'ec_artist_push_identity_on_save', 20, 2
  */
 function ec_artist_push_identity_on_thumbnail_change( $meta_id, $object_id, $meta_key ) {
 	unset( $meta_id );
-	if ( '_thumbnail_id' !== $meta_key || 'artist_profile' !== get_post_type( $object_id ) ) {
+	if ( '_thumbnail_id' !== $meta_key || 'artist_profile' !== get_post_type( $object_id ) || ArtistDataSyncManager::is_managing_save( $object_id ) ) {
 		return;
 	}
 	ec_artist_report_link_page_identity_push( $object_id, ec_artist_push_link_page_identity( $object_id ), 'thumbnail_change' );
