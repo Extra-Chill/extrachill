@@ -11,8 +11,13 @@ use ExtraChillArtistPlatform\Platform_Resolution\Resolver;
 
 defined( 'ABSPATH' ) || exit;
 
-/** Resolve without writing to the profile. */
-function extrachill_artist_platform_ability_resolve_artist_platforms( array $input ): array|WP_Error {
+/**
+ * Resolve without writing to the profile.
+ *
+ * @param array $input Ability input.
+ * @return array|WP_Error
+ */
+function extrachill_artist_platform_ability_resolve_artist_platforms( array $input ) {
 	return Resolver::resolve( $input['url'] );
 }
 
@@ -22,8 +27,14 @@ function extrachill_artist_platform_ability_resolve_platforms_permission(): bool
 	return $actor['trusted_system'] || ( $actor['user_id'] > 0 && function_exists( 'ec_user_can' ) && ec_user_can( 'create_artist_profile', array( 'user_id' => $actor['user_id'] ) ) );
 }
 
-/** Apply a confirmed resolver record to an authorized artist on the artist site. */
-function extrachill_artist_platform_apply_resolved_platforms( int $artist_id, array $record ): array|WP_Error {
+/**
+ * Apply a confirmed resolver record to an authorized artist on the artist site.
+ *
+ * @param int   $artist_id Artist profile ID.
+ * @param array $record    Resolver record.
+ * @return array|WP_Error
+ */
+function extrachill_artist_platform_apply_resolved_platforms( int $artist_id, array $record ) {
 	if ( ! function_exists( 'ec_get_blog_id' ) || get_current_blog_id() !== (int) ec_get_blog_id( 'artist' ) || 'artist_profile' !== get_post_type( $artist_id ) ) {
 		return new WP_Error( 'invalid_artist', __( 'Artist profile not found on this site.', 'extrachill-artist-platform' ) );
 	}

@@ -11,8 +11,13 @@ use WP_Error;
 
 /** Resolve known links first, then ask keyless providers to enrich them. */
 final class Resolver {
-	/** Return the partial or complete record for a supported artist URL. */
-	public static function resolve( string $url ): array|WP_Error {
+	/**
+	 * Return the partial or complete record for a supported artist URL.
+	 *
+	 * @param string $url Artist platform URL.
+	 * @return array|\WP_Error
+	 */
+	public static function resolve( string $url ) {
 		$link = Platform_URL::identify( $url );
 		if ( ! $link ) {
 			return new WP_Error( 'invalid_artist_platform_url', __( 'Enter a supported platform’s artist or channel URL.', 'extrachill-artist-platform' ) );
