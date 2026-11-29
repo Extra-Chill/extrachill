@@ -1,5 +1,12 @@
+/**
+ * WordPress dependencies
+ */
 import { useState, useEffect, useRef } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
+
+/**
+ * Internal dependencies
+ */
 import type { ContestConfig, Entry, SubmitResponse } from '../types';
 import { getSavedEmail, saveEmail } from '../storage';
 import { isValidEmail, PHOTO_CONTEST_EMAIL_DISCLOSURE } from '../utils';
@@ -158,7 +165,9 @@ export function SubmissionForm( {
 	};
 
 	const choosePhoto = ( selected?: File ) => {
-		if ( ! selected ) return;
+		if ( ! selected ) {
+			return;
+		}
 		setFile( selected );
 		setError(
 			selected.type.startsWith( 'image/' )
@@ -180,7 +189,7 @@ export function SubmissionForm( {
 					<h3>{ config.heading }</h3>
 					<button
 						type="button"
-						className="button-1 button-large extrachill-blocks-photo-contest-upload"
+						className="button-primary button-large extrachill-blocks-photo-contest-upload"
 						onClick={ () => pageFileRef.current?.click() }
 					>
 						📸 Upload your costume photo
@@ -217,7 +226,7 @@ export function SubmissionForm( {
 							initialShowQr
 						/>
 						<button
-							className="button-2 button-large"
+							className="button-secondary button-large"
 							onClick={ () => setOpen( false ) }
 						>
 							Done
@@ -255,7 +264,7 @@ export function SubmissionForm( {
 							) }
 							<button
 								type="button"
-								className="button-3 button-small extrachill-blocks-photo-contest-upload"
+								className="button-tertiary button-small extrachill-blocks-photo-contest-upload"
 								onClick={ () => dialogFileRef.current?.click() }
 							>
 								Change photo
@@ -270,6 +279,7 @@ export function SubmissionForm( {
 									e.target.value = '';
 								} }
 							/>
+							{ /* eslint-disable-next-line jsx-a11y/label-has-associated-control -- The nested input is implicitly labelled. */ }
 							<label>
 								Name
 								<input
@@ -284,6 +294,7 @@ export function SubmissionForm( {
 									required
 								/>
 							</label>
+							{ /* eslint-disable-next-line jsx-a11y/label-has-associated-control -- The nested input is implicitly labelled. */ }
 							<label>
 								Email
 								<input
@@ -303,6 +314,7 @@ export function SubmissionForm( {
 									: 'So we can reach you if you win. One entry per email.' }
 							</p>
 							<p>{ PHOTO_CONTEST_EMAIL_DISCLOSURE }</p>
+							{ /* eslint-disable-next-line jsx-a11y/label-has-associated-control -- The nested input is implicitly labelled. */ }
 							<label>
 								Instagram (optional)
 								<input
@@ -333,7 +345,7 @@ export function SubmissionForm( {
 								} }
 							/>
 							<button
-								className="button-1 button-large"
+								className="button-primary button-large"
 								disabled={ isSubmitting }
 								type="submit"
 							>

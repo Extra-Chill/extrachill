@@ -1,4 +1,11 @@
+/**
+ * WordPress dependencies
+ */
 import { useState } from '@wordpress/element';
+
+/**
+ * Internal dependencies
+ */
 import type { ContestConfig } from '../types';
 import { useEntryQr } from '../use-entry-qr';
 import { ContestDialog } from './ContestDialog';
@@ -6,6 +13,10 @@ import { ContestDialog } from './ContestDialog';
 /**
  * Vote QR pinned to the bottom-right of an entry photo, so an entrant can
  * hold up their screen and someone scans it. Tap to enlarge.
+ * @param props         Component props.
+ * @param props.config  Contest configuration.
+ * @param props.entryId Contest entry ID.
+ * @param props.name    Display name of the entrant.
  */
 export function PhotoQr( {
 	config,
@@ -37,7 +48,7 @@ export function PhotoQr( {
 					<img src={ image } alt={ `Scan to vote for ${ name }` } />
 					<button
 						type="button"
-						className="button-2 button-large"
+						className="button-secondary button-large"
 						onClick={ () => setBig( false ) }
 					>
 						Done

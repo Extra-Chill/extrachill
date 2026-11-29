@@ -23,6 +23,12 @@ namespace ExtraChillEvents\Tests\VenueSettingsP1d {
 			return true;
 		}
 	}
+	final class CommerceSellerAbilitiesDouble {
+		public function shop_manager_url( $type, $id ): string {
+			unset( $type, $id );
+			return '';
+		}
+	}
 	final class VenueBookingEmbedDouble {
 		public static function booking_url( $term ) { return 'https://events.example/booking/' . $term->slug . '/'; }
 	}
@@ -49,6 +55,7 @@ namespace ExtraChillEvents\Tests\VenueSettingsP1d {
 	// Deliberately absent: \ExtraChillEvents\Core\VenueLinkPages. This is the
 	// exact state VenueLinkPagesProvider::initialize() leaves behind when
 	// validate_runtime() fails (#899's root cause).
+	class_alias( CommerceSellerAbilitiesDouble::class, 'ExtraChillEvents\\Abilities\\CommerceSellerAbilities' );
 	class_alias( VenueSchemaDouble::class, 'ExtraChillEvents\\Core\\VenueSchema' );
 	class_alias( VenueBookingEmbedDouble::class, 'ExtraChillEvents\\Core\\VenueBookingEmbed' );
 	class_alias( VenueMembershipRepositoryDouble::class, 'ExtraChillEvents\\Core\\VenueMembershipRepository' );

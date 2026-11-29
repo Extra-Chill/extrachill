@@ -1,5 +1,12 @@
+/**
+ * WordPress dependencies
+ */
 import { useState, useEffect, useRef } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
+
+/**
+ * Internal dependencies
+ */
 import type { ContestConfig, Entry, SubmitResponse } from '../types';
 import { isValidEmail } from '../utils';
 import { ContestDialog } from './ContestDialog';
@@ -10,6 +17,9 @@ import { SharePanel } from './SharePanel';
  * Moderator backup path: add an entry for someone else. Same dialog as the
  * public form, but email is optional and there is no Turnstile (the route
  * trusts the moderator's REST nonce). Nothing is saved as "my entry".
+ * @param props         Component props.
+ * @param props.config  Contest configuration.
+ * @param props.onAdded Callback for the new entry.
  */
 export function TeamEntryForm( {
 	config,
@@ -56,7 +66,9 @@ export function TeamEntryForm( {
 	};
 
 	const choosePhoto = ( selected?: File ) => {
-		if ( ! selected ) return;
+		if ( ! selected ) {
+			return;
+		}
 		setAdded( null );
 		setFile( selected );
 		setError(
@@ -68,7 +80,9 @@ export function TeamEntryForm( {
 	};
 
 	const handleSubmit = async () => {
-		if ( isSubmitting ) return;
+		if ( isSubmitting ) {
+			return;
+		}
 		if ( ! displayName.trim() ) {
 			setError( 'Please enter their name' );
 			return;
@@ -86,7 +100,9 @@ export function TeamEntryForm( {
 		const formData = new FormData();
 		formData.append( 'post_id', String( config.postId ) );
 		formData.append( 'contest_id', config.contestId );
-		if ( email.trim() ) formData.append( 'email', email.trim() );
+		if ( email.trim() ) {
+			formData.append( 'email', email.trim() );
+		}
 		formData.append( 'display_name', displayName.trim() );
 		formData.append( 'instagram', instagram.trim() );
 		formData.append( 'photo', await shrinkPhoto( file ) );
@@ -126,7 +142,7 @@ export function TeamEntryForm( {
 		<>
 			<button
 				type="button"
-				className="button-3 button-small"
+				className="button-tertiary button-small"
 				onClick={ () => pageFileRef.current?.click() }
 			>
 				Add an entry for someone
@@ -136,7 +152,9 @@ export function TeamEntryForm( {
 				open={ open }
 				onClose={ () => {
 					setOpen( false );
-					if ( added ) reset();
+					if ( added ) {
+						reset();
+					}
 				} }
 			>
 				{ added ? (
@@ -155,7 +173,7 @@ export function TeamEntryForm( {
 						/>
 						<button
 							type="button"
-							className="button-1 button-large"
+							className="button-secondary button-large"
 							onClick={ () => {
 								reset();
 								dialogFileRef.current?.click();
@@ -166,7 +184,7 @@ export function TeamEntryForm( {
 						{ fileInput( dialogFileRef ) }
 						<button
 							type="button"
-							className="button-2 button-large"
+							className="button-secondary button-large"
 							onClick={ () => {
 								setOpen( false );
 								reset();
@@ -208,12 +226,13 @@ export function TeamEntryForm( {
 							) }
 							<button
 								type="button"
-								className="button-3 button-small extrachill-blocks-photo-contest-upload"
+								className="button-tertiary button-small extrachill-blocks-photo-contest-upload"
 								onClick={ () => dialogFileRef.current?.click() }
 							>
 								Change photo
 							</button>
 							{ fileInput( dialogFileRef ) }
+							{ /* eslint-disable-next-line jsx-a11y/label-has-associated-control -- The nested input is implicitly labelled. */ }
 							<label>
 								Their name
 								<input
@@ -226,6 +245,7 @@ export function TeamEntryForm( {
 									required
 								/>
 							</label>
+							{ /* eslint-disable-next-line jsx-a11y/label-has-associated-control -- The nested input is implicitly labelled. */ }
 							<label>
 								Their email (optional)
 								<input
@@ -237,6 +257,7 @@ export function TeamEntryForm( {
 									}
 								/>
 							</label>
+							{ /* eslint-disable-next-line jsx-a11y/label-has-associated-control -- The nested input is implicitly labelled. */ }
 							<label>
 								Instagram (optional)
 								<input
@@ -250,7 +271,7 @@ export function TeamEntryForm( {
 							</label>
 							<button
 								type="submit"
-								className="button-1 button-large"
+								className="button-primary button-large"
 								disabled={ isSubmitting }
 							>
 								{ isSubmitting

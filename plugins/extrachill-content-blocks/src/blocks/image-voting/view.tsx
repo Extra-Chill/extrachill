@@ -3,7 +3,7 @@
  *
  * Mounts into the empty root emitted by render.php and renders the image,
  * vote badge, and voting form. State is managed in React; votes are submitted
- * via @wordpress/api-fetch against the content-blocks image-voting ability
+ * via `@wordpress/api-fetch` against the content-blocks image-voting ability
  * route. The voter email is remembered in localStorage so later votes are one
  * tap; a visible "Not you?" control forgets it on shared devices, and every
  * email field discloses the mailing-list signup.
@@ -17,6 +17,9 @@
  * preserving the original "highest votes first" behavior.
  */
 
+/**
+ * WordPress dependencies
+ */
 import { createRoot, useState, useEffect, useRef } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 
@@ -198,7 +201,7 @@ export function ImageVoting( config: ImageVotingConfig ) {
 					error instanceof Error
 						? error.message
 						: ( error as { message?: string } )?.message ||
-						  'An error occurred';
+							'An error occurred';
 				flashMessage( messageText, 'error' );
 			}
 		} finally {
@@ -233,12 +236,13 @@ export function ImageVoting( config: ImageVotingConfig ) {
 	const messageClass = message
 		? `extrachill-voting-message message-${
 				message.type === 'error' ? 'error' : 'info'
-		  } ${ message.visible ? 'fade-in' : 'fade-out' }`
+			} ${ message.visible ? 'fade-in' : 'fade-out' }`
 		: 'extrachill-voting-message';
 
-	const voteButtonClass = hasVoted
-		? 'extrachill-blocks-image-voting-button button-2 button-large'
-		: 'extrachill-blocks-image-voting-button button-1 button-large';
+	const voteButtonClass =
+		hasVoted || showForm
+			? 'extrachill-blocks-image-voting-button button-secondary button-large'
+			: 'extrachill-blocks-image-voting-button button-primary button-large';
 
 	let voteButtonLabel = 'Vote';
 	if ( hasVoted ) {
@@ -283,7 +287,7 @@ export function ImageVoting( config: ImageVotingConfig ) {
 								Voting as { savedEmail }.{ ' ' }
 								<button
 									type="button"
-									className="button-3 button-small"
+									className="button-tertiary button-small"
 									onClick={ forgetEmail }
 								>
 									Not you?
@@ -314,7 +318,7 @@ export function ImageVoting( config: ImageVotingConfig ) {
 								/>
 								<p>{ IMAGE_VOTING_EMAIL_DISCLOSURE }</p>
 								<button
-									className="extrachill-blocks-submit-vote button-1 button-medium"
+									className="extrachill-blocks-submit-vote button-primary button-medium"
 									disabled={ isVoting }
 									onClick={ handleSubmitVote }
 								>

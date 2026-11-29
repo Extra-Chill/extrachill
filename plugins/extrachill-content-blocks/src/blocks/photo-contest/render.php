@@ -36,7 +36,7 @@ if ( ! $contest_post_id && is_admin() ) {
 
 // Anonymous config stays byte-identical (full-page cached); moderators get
 // canModerate + a REST nonce on their cache-bypassing logged-in requests.
-$config = extrachill_content_blocks_photo_contest_render_config( (array) $attributes, (int) $contest_post_id );
+$config = extrachill_content_blocks_photo_contest_render_config( (array) ( $attributes ?? array() ), (int) $contest_post_id );
 
 $wrapper_attributes = get_block_wrapper_attributes(
 	array(
@@ -63,10 +63,10 @@ $wrapper_attributes = get_block_wrapper_attributes(
 			</div>
 			<div class="extrachill-blocks-photo-contest-cta-actions">
 				<?php if ( '' !== $ticket_url ) : ?>
-					<a class="button-1 button-medium" href="<?php echo esc_url( $ticket_url ); ?>">Get Tickets</a>
+					<a class="button-primary button-medium" href="<?php echo esc_url( $ticket_url ); ?>">Get Tickets</a>
 				<?php endif; ?>
 				<?php if ( '' !== $event_url ) : ?>
-					<a class="button-3 button-medium" href="<?php echo esc_url( $event_url ); ?>">Event Details</a>
+					<a class="button-tertiary button-medium" href="<?php echo esc_url( $event_url ); ?>">Event Details</a>
 				<?php endif; ?>
 			</div>
 		</div>

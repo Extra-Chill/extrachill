@@ -80,7 +80,7 @@
 	// system class at all (still a real call to action). See RULES.md for the
 	// canonical button classes.
 	const CTA_SELECTOR =
-		'.button-1, .button-2, .button-3, .button-danger, [data-ec-track], button[type="submit"], input[type="submit"]';
+		'.button-primary, .button-secondary, .button-tertiary, .button-danger, [data-ec-track], button[type="submit"], input[type="submit"]';
 	const LANDMARK_TAGS = [ 'HEADER', 'MAIN', 'FOOTER', 'NAV', 'ASIDE' ];
 
 	// wp-admin (including the block editor, which renders inside wp-admin) is

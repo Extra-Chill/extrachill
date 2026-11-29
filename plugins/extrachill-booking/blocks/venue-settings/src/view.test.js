@@ -10,6 +10,7 @@ import { createRoot } from '@wordpress/element';
 /**
  * External dependencies
  */
+import { TextEncoder } from 'node:util';
 import { act } from 'react';
 
 /**
@@ -69,7 +70,7 @@ jest.mock( '@extrachill/components', () => {
 							'Close'
 						),
 						children
-				  )
+					)
 				: null,
 		Panel: Wrapper,
 		PanelHeader: ( { title, description, actions } ) =>
@@ -503,7 +504,9 @@ describe( 'venue settings authorization-facing states', () => {
 		await act( async () => root.unmount() );
 	} );
 
+	const originalTextEncoder = global.TextEncoder;
 	beforeAll( () => {
+		global.TextEncoder ??= TextEncoder;
 		global.IS_REACT_ACT_ENVIRONMENT = true;
 		// The booking console opens on the current month, so pin the clock to
 		// the month these booking, hold, and event fixtures are dated in.
@@ -514,6 +517,7 @@ describe( 'venue settings authorization-facing states', () => {
 	} );
 	afterAll( () => {
 		jest.useRealTimers();
+		global.TextEncoder = originalTextEncoder;
 		delete global.IS_REACT_ACT_ENVIRONMENT;
 	} );
 	beforeEach( () => {
@@ -763,6 +767,7 @@ describe( 'venue settings authorization-facing states', () => {
 			'Calendar Feed',
 			'Graphics',
 			'Link Page',
+			'Tickets',
 			'Booking Form',
 			'Booking Rules',
 			'Team',
@@ -952,6 +957,7 @@ describe( 'venue settings authorization-facing states', () => {
 			'Calendar Feed',
 			'Graphics',
 			'Link Page',
+			'Tickets',
 			'Booking Form',
 			'Booking Rules',
 		] );
@@ -973,7 +979,7 @@ describe( 'venue settings authorization-facing states', () => {
 		await act( async () => root.unmount() );
 	} );
 
-	it( 'shows exactly seven venue tabs to authorized managers', async () => {
+	it( 'shows the venue tabs available to authorized managers', async () => {
 		apiFetch.mockImplementation( ( request ) => {
 			const input = requestInput( request );
 			if ( request.path.includes( 'get-venue-profile' ) ) {
@@ -1005,6 +1011,7 @@ describe( 'venue settings authorization-facing states', () => {
 			'Calendar Feed',
 			'Graphics',
 			'Link Page',
+			'Tickets',
 			'Booking Form',
 			'Booking Rules',
 			'Team',
@@ -1076,7 +1083,7 @@ describe( 'venue settings authorization-facing states', () => {
 			container.querySelectorAll(
 				'[data-context-surface="venue-settings"] > button'
 			)
-		).toHaveLength( 7 );
+		).toHaveLength( 8 );
 		await act( async () => root.unmount() );
 	} );
 
@@ -1166,7 +1173,7 @@ describe( 'venue settings authorization-facing states', () => {
 						? {
 								...profile( 44 ),
 								website: 'https://venue.example/about',
-						  }
+							}
 						: config( 44 )
 				);
 				await Promise.resolve();
@@ -1177,7 +1184,7 @@ describe( 'venue settings authorization-facing states', () => {
 						? {
 								...profile( 44 ),
 								website: 'https://venue.example/about',
-						  }
+							}
 						: config( 44 )
 				);
 				await Promise.resolve();
@@ -1343,7 +1350,7 @@ describe( 'venue settings authorization-facing states', () => {
 								status: 'pending',
 								version: 1,
 							},
-					  ] );
+						] );
 			}
 			return Promise.resolve( [] );
 		} );
@@ -1356,7 +1363,7 @@ describe( 'venue settings authorization-facing states', () => {
 		);
 		expect( container.textContent ).toContain( 'Claims unavailable.' );
 		expect( buttonByText( container, 'Retry' ).className ).toBe(
-			'button-2 button-small'
+			'button-secondary button-small'
 		);
 		await act( async () => {
 			buttonByText( container, 'Retry' ).click();

@@ -1,5 +1,12 @@
+/**
+ * WordPress dependencies
+ */
 import { useState, useEffect, useRef } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
+
+/**
+ * Internal dependencies
+ */
 import type { ContestConfig, Entry, VoteResponse } from '../types';
 import { PhotoQr } from './PhotoQr';
 import { runAbility } from '../api';
@@ -93,7 +100,7 @@ export function EntryCard( {
 					err instanceof Error
 						? err.message
 						: ( err as { message?: string } )?.message ||
-						  'An error occurred';
+							'An error occurred';
 				setError( messageText );
 			}
 		} finally {
@@ -122,7 +129,7 @@ export function EntryCard( {
 				err instanceof Error
 					? err.message
 					: ( err as { message?: string } )?.message ||
-					  'Moderation failed — please try again.';
+						'Moderation failed — please try again.';
 			setError( messageText );
 		} finally {
 			setIsModerating( false );
@@ -218,7 +225,7 @@ export function EntryCard( {
 				{ hasOpened( config.votingOpensAt ) && (
 					<button
 						className={ `extrachill-blocks-photo-contest-vote-button ${
-							hasVoted ? 'button-2' : 'button-1'
+							hasVoted ? 'button-secondary' : 'button-primary'
 						} ${ highlighted ? 'button-large' : 'button-medium' }` }
 						disabled={
 							hasVoted || isVoting || votingClosed || isHidden
@@ -231,7 +238,7 @@ export function EntryCard( {
 				{ config.canModerate && (
 					<button
 						className={ `extrachill-blocks-photo-contest-mod-button ${
-							isHidden ? 'button-2' : 'button-3'
+							isHidden ? 'button-secondary' : 'button-tertiary'
 						} button-small` }
 						disabled={ isModerating }
 						onClick={ toggleHidden }
@@ -260,6 +267,7 @@ export function EntryCard( {
 								} }
 							>
 								<h3>Vote for { entry.display_name }</h3>
+								{ /* eslint-disable-next-line jsx-a11y/label-has-associated-control -- The nested input is implicitly labelled. */ }
 								<label>
 									Email
 									<input
@@ -276,14 +284,14 @@ export function EntryCard( {
 									/>
 								</label>
 								<p>
-									We'll remember it on this device, so every
-									other vote is one tap.
+									We&apos;ll remember it on this device, so
+									every other vote is one tap.
 									{ config.welcomeVoter &&
 										" We'll send you a quick thank-you email." }
 								</p>
 								<p>{ PHOTO_CONTEST_EMAIL_DISCLOSURE }</p>
 								<button
-									className="button-1 button-large"
+									className="button-primary button-large"
 									disabled={ isVoting }
 									type="submit"
 								>

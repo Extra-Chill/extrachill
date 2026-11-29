@@ -14,7 +14,10 @@ import {
  * Internal dependencies
  */
 import { Status } from '../../../../extrachill-events/blocks/venue-settings/src/status';
-import { normalizeKey, sameDocument } from '../../../../extrachill-events/blocks/venue-settings/src/state';
+import {
+	normalizeKey,
+	sameDocument,
+} from '../../../../extrachill-events/blocks/venue-settings/src/state';
 import {
 	BOOKING_ATTACHMENT_PURPOSES,
 	BOOKING_WEEKDAYS,
@@ -144,7 +147,7 @@ function SpacesEditor( { spaces, onChange, idPrefix } ) {
 			) ) }
 			<button
 				type="button"
-				className="button-2"
+				className="button-secondary"
 				onClick={ () =>
 					onChange( [
 						...spaces,
@@ -169,11 +172,11 @@ function AttachmentPolicyEditor( { policy, onChange, idPrefix } ) {
 			purposes: current
 				? policy.purposes.map( ( purpose ) =>
 						purpose.key === key ? { ...purpose, ...patch } : purpose
-				  )
+					)
 				: [
 						...policy.purposes,
 						{ key, requirement: 'invited', ...patch },
-				  ],
+					],
 		} );
 	};
 
@@ -235,7 +238,7 @@ function AttachmentPolicyEditor( { policy, onChange, idPrefix } ) {
 																	item.key !==
 																	key
 															),
-												  } )
+													} )
 										}
 									/>{ ' ' }
 									{ label }
@@ -569,7 +572,7 @@ export function BookingTab( {
 			<ActionRow>
 				<button
 					type="button"
-					className="button-1"
+					className="button-primary"
 					disabled={ ! dirty || saving || errors.length > 0 }
 					onClick={ onSave }
 				>

@@ -113,7 +113,7 @@ export function BookingInquiry( { config, wrapper, preview = false } ) {
 					values: initialValues( config ),
 					scope: DRAFT_SCOPE_SESSION,
 					outcome: 'none',
-			  }
+				}
 			: loadDraft( config, initialValues( config ) );
 	}
 	const [ values, setValues ] = useState( restored.current.values );
@@ -415,7 +415,7 @@ export function BookingInquiry( { config, wrapper, preview = false } ) {
 				<ActionRow>
 					<button
 						type="button"
-						className="button-1 button-large"
+						className="button-primary button-large"
 						disabled={ preview }
 						onClick={ () => setFormOpen( true ) }
 					>
@@ -752,14 +752,14 @@ export function BookingInquiry( { config, wrapper, preview = false } ) {
 					</div>
 					<ActionRow>
 						<button
-							className="button-1 button-large"
+							className="button-primary button-large"
 							type="submit"
 							disabled={ preview || submitting || checking }
 						>
 							{ submitLabel }
 						</button>
 						<button
-							className="button-3 button-large"
+							className="button-tertiary button-large"
 							type="button"
 							onClick={ closeForm }
 						>

@@ -3,9 +3,12 @@
  *
  * Mounts into the empty root emitted by render.php and renders the entire
  * generator form. State is managed in React; the generated name is fetched
- * via @wordpress/api-fetch against the content-blocks ability REST route.
+ * via `@wordpress/api-fetch` against the content-blocks ability REST route.
  */
 
+/**
+ * WordPress dependencies
+ */
 import { createRoot, useState, useEffect, useRef } from '@wordpress/element';
 import apiFetch from '@wordpress/api-fetch';
 
@@ -127,7 +130,7 @@ function RapperNameGenerator( { title, buttonText }: GeneratorConfig ) {
 				error instanceof Error
 					? error.message
 					: ( error as { message?: string } )?.message ||
-					  'An error occurred';
+						'An error occurred';
 			showMessage( messageText, 'error' );
 		} finally {
 			isGeneratingRef.current = false;
@@ -138,7 +141,7 @@ function RapperNameGenerator( { title, buttonText }: GeneratorConfig ) {
 	const messageClass = message
 		? `extrachill-generator-message message-${
 				message.type === 'error' ? 'error' : 'info'
-		  } ${ message.visible ? 'fade-in' : 'fade-out' }`
+			} ${ message.visible ? 'fade-in' : 'fade-out' }`
 		: 'extrachill-generator-message';
 
 	return (
@@ -207,7 +210,7 @@ function RapperNameGenerator( { title, buttonText }: GeneratorConfig ) {
 				</div>
 				<button
 					type="submit"
-					className="button-1 button-medium"
+					className="button-primary button-medium"
 					disabled={ isGenerating }
 				>
 					{ isGenerating ? 'Generating...' : buttonText }

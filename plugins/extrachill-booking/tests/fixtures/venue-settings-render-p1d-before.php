@@ -12,6 +12,7 @@
 use ExtraChillEvents\Core\PromoterWorkspace;
 use ExtraChillEvents\Core\TeamAuthorization;
 use ExtraChillEvents\Core\VenueMembershipRepository;
+use ExtraChillEvents\Core\VenueSchema;
 
 $wrapper_attributes = get_block_wrapper_attributes(
 	array( 'class' => 'ec-venue-settings ec-mobile-full-width-panel' )
@@ -42,7 +43,7 @@ if ( ! is_user_logged_in() ) {
 			<div class="ec-block-shell-inner ec-block-shell-inner--narrow">
 				<h1><?php esc_html_e( 'Venue settings', 'extrachill-booking' ); ?></h1>
 				<p><?php esc_html_e( 'Sign in to manage a venue or request access to an unclaimed profile.', 'extrachill-booking' ); ?></p>
-				<a class="button-1" href="<?php echo esc_url( $login_url ); ?>"><?php esc_html_e( 'Sign in', 'extrachill-booking' ); ?></a>
+				<a class="button-primary" href="<?php echo esc_url( $login_url ); ?>"><?php esc_html_e( 'Sign in', 'extrachill-booking' ); ?></a>
 			</div>
 		</div>
 	</div>
@@ -184,12 +185,13 @@ if ( is_wp_error( $workspace ) ) {
 	);
 }
 $context = array(
+	'shop_manager_url' => '',
 	'user'      => array(
 		'id'       => $user_id,
 		'name'     => wp_get_current_user()->display_name,
 		'is_admin' => $is_admin,
 	),
-	'route_url' => home_url( '/venue-settings/' ),
+	'route_url' => home_url( '/venue-settings' ),
 	'workspace' => $workspace,
 );
 if ( ! $promoter_mode ) {

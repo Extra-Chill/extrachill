@@ -112,7 +112,7 @@ export function BookingFormTab( {
 				<ActionRow>
 					<button
 						type="button"
-						className="button-1 button-medium"
+						className="button-primary button-medium"
 						disabled={ ! dirty || saving || errors.length > 0 }
 						onClick={ onSave }
 					>
@@ -164,7 +164,7 @@ export function BookingFormTab( {
 							<ActionRow>
 								<button
 									type="button"
-									className="button-1 button-medium"
+									className="button-secondary button-medium"
 									onClick={ copyEmbed }
 								>
 									Copy website code
@@ -205,7 +205,7 @@ export function BookingFormTab( {
 			>
 				<button
 					type="button"
-					className="ec-booking-form-editor__preview-toggle button-2 button-medium button-block"
+					className="ec-booking-form-editor__preview-toggle button-secondary button-medium button-block"
 					aria-expanded={ previewOpen }
 					aria-controls={ `${ idPrefix }booking-form-preview` }
 					onClick={ () => setPreviewOpen( ( open ) => ! open ) }
