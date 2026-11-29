@@ -191,13 +191,13 @@ $is_lead_topic     = ( $reply_id_check === $topic_id_check ) || ( bbp_get_topic_
 			if ( $is_lead_topic ) {
 				if ( $topic_id && current_user_can( 'edit_topic', $topic_id ) ) {
 					$edit_url = bbp_get_topic_edit_url( $topic_id );
-					echo '<a href="' . esc_url( $edit_url ) . '" class="button-3 button-small">' . esc_html__( 'Edit', 'extra-chill-community' ) . '</a>';
+					echo '<a href="' . esc_url( $edit_url ) . '" class="button-tertiary button-small">' . esc_html__( 'Edit', 'extra-chill-community' ) . '</a>';
 				}
 			} else {
 				$reply = bbp_get_reply( $reply_id );
 				if ( $reply instanceof WP_Post && current_user_can( 'edit_reply', $reply_id ) && ! bbp_past_edit_lock( $reply->post_date_gmt ) ) {
 					$edit_url = bbp_get_reply_edit_url( $reply_id );
-					echo '<a href="' . esc_url( $edit_url ) . '" class="button-3 button-small">' . esc_html__( 'Edit', 'extra-chill-community' ) . '</a>';
+					echo '<a href="' . esc_url( $edit_url ) . '" class="button-tertiary button-small">' . esc_html__( 'Edit', 'extra-chill-community' ) . '</a>';
 				}
 			}
 
@@ -207,7 +207,7 @@ $is_lead_topic     = ( $reply_id_check === $topic_id_check ) || ( bbp_get_topic_
 
 			if ( $can_reply ) {
 				$author_slug = basename( untrailingslashit( $author_url ) );
-				echo '<a href="#" class="bbp-reply-to-link button-3 button-small" data-reply-slug="' . esc_attr( $author_slug ) . '">' . esc_html__( 'Reply', 'extra-chill-community' ) . '</a>';
+				echo '<a href="#" class="bbp-reply-to-link button-tertiary button-small" data-reply-slug="' . esc_attr( $author_slug ) . '">' . esc_html__( 'Reply', 'extra-chill-community' ) . '</a>';
 			}
 			?>
 		</div>

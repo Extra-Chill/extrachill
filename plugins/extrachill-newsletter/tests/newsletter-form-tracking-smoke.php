@@ -33,6 +33,11 @@ $check(
 	false !== strpos( $template, 'data-newsletter-form' ) && false !== strpos( $template, 'data-newsletter-context=' )
 );
 
+$check(
+	'the submit button uses the shared secondary style and medium size',
+	false !== strpos( $template, '<button type="submit" class="button-secondary button-medium">' )
+);
+
 if ( $failures ) {
 	exit( 1 );
 }

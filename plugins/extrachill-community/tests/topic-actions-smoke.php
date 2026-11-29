@@ -107,9 +107,9 @@ check( 'non-topic subscription output keeps its existing prefix', '&nbsp;|&nbsp;
 
 $style_filter = $GLOBALS['_test_filters']['bbp_get_user_subscribe_link'];
 $styled_link  = $style_filter( '<a class="subscription-toggle">Subscribe</a>', array(), 1, 42 );
-check( 'topic action links use shared button classes', false !== strpos( $styled_link, 'class="subscription-toggle button-3 button-small"' ) );
+check( 'topic action links use shared button classes', false !== strpos( $styled_link, 'class="subscription-toggle button-tertiary button-small"' ) );
 $favorite_filter = $GLOBALS['_test_filters']['bbp_get_user_favorites_link'];
-check( 'topic favorite links use shared button classes', false !== strpos( $favorite_filter( '<a class="favorite-toggle">Favorite</a>', array(), 1, 42 ), 'class="favorite-toggle button-3 button-small"' ) );
+check( 'topic favorite links use shared button classes', false !== strpos( $favorite_filter( '<a class="favorite-toggle">Favorite</a>', array(), 1, 42 ), 'class="favorite-toggle button-tertiary button-small"' ) );
 check( 'non-topic links are not restyled', '<a class="subscription-toggle">Subscribe</a>' === $style_filter( '<a class="subscription-toggle">Subscribe</a>', array(), 1, 7 ) );
 
 if ( $failures ) {

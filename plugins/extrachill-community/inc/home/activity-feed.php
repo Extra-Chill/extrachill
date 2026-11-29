@@ -97,7 +97,7 @@ if ( ! function_exists( 'extrachill_community_render_activity_feed' ) ) {
 			</div>
 			<div class="community-section-header community-activity-feed-footer">
 				<div class="view-all-users-link">
-					<a href="<?php echo esc_url( home_url( '/recent' ) ); ?>" class="button-3 button-medium">
+					<a href="<?php echo esc_url( home_url( '/recent' ) ); ?>" class="button-tertiary button-medium">
 						<?php esc_html_e( 'View all activity', 'extra-chill-community' ); ?>
 					</a>
 				</div>

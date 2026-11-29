@@ -194,7 +194,7 @@ if ( ! bbp_is_single_forum() ) : ?>
 
 					<?php do_action( 'bbp_theme_before_topic_form_submit_button' ); ?>
 
-					<button type="submit" id="bbp_topic_submit" name="bbp_topic_submit" class="button-1 button-large bbp-submit-button"><?php esc_html_e( 'Submit', 'extra-chill-community' ); ?></button>
+					<button type="submit" id="bbp_topic_submit" name="bbp_topic_submit" class="button-primary button-large bbp-submit-button"><?php esc_html_e( 'Submit', 'extra-chill-community' ); ?></button>
 
 					<?php do_action( 'bbp_theme_after_topic_form_submit_button' ); ?>
 

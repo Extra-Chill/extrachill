@@ -133,8 +133,7 @@
     margin: 0;
 }
 
-.venue-workspace-disclosure__content .button-tertiary,
-.venue-workspace-disclosure__content .button-3 {
+.venue-workspace-disclosure__content .button-small {
     flex-shrink: 0;
 }
 

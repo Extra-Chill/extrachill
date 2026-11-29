@@ -68,6 +68,12 @@ check(
 	false === strpos( $template, 'rel="noopener"' )
 );
 
+check(
+	'Edit Profile is the only primary action on the profile',
+	1 === substr_count( $template, 'button-primary' ) &&
+	1 === preg_match( '/class="button-primary button-small">[^\n]*Edit Profile/', $template )
+);
+
 // --- Participation detection ---
 
 check( 'user with no topics or replies has no participation', ! extrachill_community_user_has_participation( 10 ) );

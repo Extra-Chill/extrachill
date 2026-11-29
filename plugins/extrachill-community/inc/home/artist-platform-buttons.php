@@ -60,7 +60,7 @@ function ec_community_add_artist_platform_buttons() {
 	}
 	?>
 	<div class="artist-platform-homepage-actions">
-		<a href="<?php echo esc_url( $action['url'] ); ?>" class="button-2 button-medium">
+		<a href="<?php echo esc_url( $action['url'] ); ?>" class="button-secondary button-medium">
 			<?php echo esc_html( $action['label'] ); ?>
 		</a>
 	</div>

@@ -225,7 +225,7 @@ export function Leaderboard( { perPage, spriteUrl, initial }: LeaderboardProps )
 					<ActionRow align="between">
 						<button
 							type="button"
-							className="button-3 button-small"
+							className="button-tertiary button-small"
 							disabled={ page <= 1 }
 							onClick={ () =>
 								setPage( ( p ) => Math.max( 1, p - 1 ) )
@@ -238,7 +238,7 @@ export function Leaderboard( { perPage, spriteUrl, initial }: LeaderboardProps )
 						</span>
 						<button
 							type="button"
-							className="button-3 button-small"
+							className="button-tertiary button-small"
 							disabled={ page >= totalPages }
 							onClick={ () => setPage( ( p ) => p + 1 ) }
 						>
