@@ -199,9 +199,9 @@ function ec_get_mcp_transport_redirect_url( $request_uri, $method, $accept ) {
  * @param array<string, mixed> $metadata RFC 9728 protected-resource metadata.
  * @return array<string, mixed>
  */
-function ec_use_auth_as_oauth_authorization_server( $metadata ) {
+function ec_use_auth_as_oauth_authorization_server( array $metadata ): array {
 	$auth_url = ec_get_site_url( 'auth' );
-	if ( ! is_array( $metadata ) || ! $auth_url ) {
+	if ( ! $auth_url ) {
 		return $metadata;
 	}
 
