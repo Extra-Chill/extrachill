@@ -18,8 +18,7 @@
           "../extrachill-api",
           "../extrachill-users",
           "agents-api",
-          "../extrachill-link-pages",
-          "../../themes/extrachill"
+          "../extrachill-link-pages"
         ],
         "wp_codebox_multisite": true,
         "wp_codebox_phpunit_bootstrap_mode": "managed",
