@@ -18,7 +18,7 @@ currently selected site's prefix.
 The metadata inventory covers registration attribution, activity timestamps,
 onboarding and welcome receipts, profile fields and avatar references, local
 scene and visibility preferences, team flags, points cache, lifetime membership,
-moderation, dispatch access/audit/delivery state, newsletter registration receipt,
+moderation, newsletter registration receipt,
 legacy notification blobs, notification preferences, OAuth identifiers/tokens,
 and account claim state. No membership or moderation exception is retained by
 this implementation. Erasure does not delete the still-existing core account.

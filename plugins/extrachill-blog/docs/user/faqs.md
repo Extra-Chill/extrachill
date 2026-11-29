@@ -4,13 +4,13 @@
 
 No. The blog is free to browse without signing in.
 
-## Can every musician send an Artist Dispatch?
+## Can I submit a story or write for the blog?
 
-No. Artist Dispatch access is limited. Sign in on the Artist Dispatch page to see whether you can request access.
+No. Blog articles are written and edited by the Extra Chill team. If you are a musician, share your own news, releases, and shows by posting in the Community at [community.extrachill.com](https://community.extrachill.com).
 
-## Does submitting guarantee that my story will be published?
+## Will posting in the Community get my music covered on the blog?
 
-No. An editor reviews each story and may ask for changes, hold it, or decide not to publish it.
+Not automatically. The Extra Chill team decides what to cover, but the Community is a good place for the team and other fans to find out what you are working on.
 
 ## What if I cannot comment?
 

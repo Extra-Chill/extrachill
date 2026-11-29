@@ -62,12 +62,6 @@ if ( function_exists( 'extrachill_breadcrumbs' ) ) {
 					</div>
 
 					<div class="onboarding-card">
-						<div class="onboarding-card-icon"><span class="dashicons dashicons-megaphone" aria-hidden="true"></span></div>
-						<h4><?php esc_html_e( 'Artist Dispatch', 'extrachill-artist-platform' ); ?></h4>
-						<p><?php esc_html_e( 'Post updates on Extra Chill to share what you are working on.', 'extrachill-artist-platform' ); ?></p>
-					</div>
-
-					<div class="onboarding-card">
 						<div class="onboarding-card-icon"><span class="dashicons dashicons-groups" aria-hidden="true"></span></div>
 						<h4><?php esc_html_e( 'Team Access', 'extrachill-artist-platform' ); ?></h4>
 						<p><?php esc_html_e( 'Add bandmates or a manager to help manage your presence.', 'extrachill-artist-platform' ); ?></p>
