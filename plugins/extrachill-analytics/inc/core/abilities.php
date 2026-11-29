@@ -37,6 +37,7 @@ add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_display_pref
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_surface_growth_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_demand_drill_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_conversion_map_ability' );
+add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_conversion_sources_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_route_transitions_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_geo_bridge_experiment_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_experiment_summary_ability' );
