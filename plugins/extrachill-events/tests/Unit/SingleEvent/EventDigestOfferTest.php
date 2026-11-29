@@ -169,6 +169,27 @@ if ( ! function_exists( 'wp_enqueue_script' ) ) {
 	function wp_enqueue_script( $handle ) { $GLOBALS['digest_test']['scripts'][] = $handle; }
 }
 
+if ( ! function_exists( 'wp_register_script_module' ) ) {
+	function wp_register_script_module( $id, $src, $deps = array(), $version = false ) { $GLOBALS['digest_test']['modules'][ $id ] = array( $src, $deps ); }
+}
+
+if ( ! function_exists( 'wp_enqueue_script_module' ) ) {
+	function wp_enqueue_script_module( $id ) { $GLOBALS['digest_test']['enqueued_modules'][] = $id; }
+}
+
+if ( ! function_exists( 'wp_interactivity_data_wp_context' ) ) {
+	function wp_interactivity_data_wp_context( array $context ) {
+		return "data-wp-context='" . json_encode( $context, JSON_HEX_TAG | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_HEX_AMP | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "'";
+	}
+}
+
+if ( ! function_exists( 'wp_interactivity_process_directives' ) ) {
+	function wp_interactivity_process_directives( $html ) {
+		$GLOBALS['digest_test']['processed'][] = $html;
+		return $html;
+	}
+}
+
 if ( ! function_exists( 'esc_html_e' ) ) {
 	function esc_html_e( $v ) { echo htmlspecialchars( (string) $v, ENT_QUOTES ); }
 }
@@ -199,6 +220,9 @@ final class EventDigestOfferTest extends TestCase {
 			'subscriptions' => array(),
 			'analytics'     => array(),
 			'scripts'       => array(),
+			'modules'          => array(),
+			'enqueued_modules' => array(),
+			'processed'        => array(),
 			'post_terms'    => array(
 				self::EVENT_ID => array( 'location' => array( $this->term( 77, 'Charleston' ) ) ),
 			),
@@ -336,7 +360,61 @@ final class EventDigestOfferTest extends TestCase {
 		$this->assertIsArray( $claims );
 		$this->assertSame( 'subscribe_digest', $claims['intent'] );
 		$this->assertSame( 'charleston', $claims['term'] );
-		$this->assertContains( 'extrachill-events-event-digest-offer', $GLOBALS['digest_test']['scripts'] );
+		// Anonymous offers have nothing to dismiss or reframe: plain markup, no JS.
+		$this->assertSame( array(), $GLOBALS['digest_test']['scripts'] );
+		$this->assertSame( array(), $GLOBALS['digest_test']['enqueued_modules'] );
+		$this->assertStringNotContainsString( 'data-wp-interactive', $html );
+	}
+
+	public function test_actionable_offer_renders_events_store_directives_and_state(): void {
+		$this->login( 'charleston' );
+
+		$html = $this->render();
+
+		$this->assertSame( array( 'extrachill-events/digest-offer' ), $GLOBALS['digest_test']['enqueued_modules'] );
+		$this->assertSame(
+			array( 'https://events.example/wp-content/plugins/extrachill-events/assets/js/interactivity/digest-offer.js', array( array( 'id' => '@wordpress/interactivity' ) ) ),
+			$GLOBALS['digest_test']['modules']['extrachill-events/digest-offer']
+		);
+		$this->assertSame( array(), $GLOBALS['digest_test']['scripts'], 'The classic event-digest-offer.js handle is gone.' );
+		$this->assertCount( 1, $GLOBALS['digest_test']['processed'], 'Classic markup runs through the directive processor once.' );
+
+		$this->assertStringContainsString( 'data-wp-interactive="extrachill/events"', $html );
+		$this->assertStringContainsString( 'data-wp-init="callbacks.initDigestOffer"', $html );
+		$this->assertStringContainsString( 'data-wp-bind--hidden="context.dismissed"', $html );
+		$this->assertStringContainsString( 'aria-labelledby="ec-event-digest-heading"', $html );
+		$this->assertSame( 1, preg_match( "/data-wp-context='([^']+)'/", $html, $m ) );
+		$context = json_decode( html_entity_decode( $m[1] ), true );
+		$this->assertSame(
+			array(
+				'city'            => 'charleston',
+				'ready'           => false,
+				'dismissed'       => false,
+				'heading'         => "Get this week's shows in Charleston by email",
+				'postMarkHeading' => "You're in. Get the rest of this week's shows in Charleston by email",
+				'surface'         => 'event_page',
+			),
+			$context
+		);
+		$this->assertStringContainsString( '<strong data-wp-text="context.heading">Get this week&#039;s shows in Charleston by email</strong>', $html );
+		$this->assertStringContainsString( 'value="event_page" data-wp-bind--value="context.surface"', $html );
+		// No-JS first paint: the dismiss control is hidden until the store hydrates.
+		$this->assertSame( 1, preg_match( '/<button[^>]*data-ec-track="event-digest-dismiss"[^>]*>/', $html, $button ) );
+		$this->assertStringContainsString( ' hidden ', $button[0] );
+		$this->assertStringContainsString( 'data-wp-bind--hidden="!context.ready"', $button[0] );
+		$this->assertStringContainsString( 'data-wp-on--click="actions.dismissDigestOffer"', $button[0] );
+		$this->assertStringContainsString( 'type="button"', $button[0] );
+	}
+
+	public function test_confirm_and_subscribed_offers_stay_plain_markup(): void {
+		$this->login();
+		$_GET = array( 'digest_status' => 'subscribed' );
+		$subscribed = $this->render();
+
+		$this->assertStringContainsString( 'data-event-digest-mode="subscribed"', $subscribed );
+		$this->assertStringNotContainsString( 'data-wp-', $subscribed );
+		$this->assertStringNotContainsString( 'event-digest-dismiss', $subscribed );
+		$this->assertSame( array(), $GLOBALS['digest_test']['enqueued_modules'] );
 	}
 
 	public function test_member_without_scene_gets_one_click_set_scene_offer(): void {
@@ -417,6 +495,8 @@ final class EventDigestOfferTest extends TestCase {
 		$this->assertStringContainsString( 'data-event-digest-mode="confirm"', $confirm );
 		$this->assertStringContainsString( 'value="1"', $confirm );
 		$this->assertStringContainsString( 'autofocus', $confirm );
+		$this->assertStringNotContainsString( 'data-wp-', $confirm, 'Confirm is a plain one-click form.' );
+		$this->assertStringNotContainsString( 'event-digest-dismiss', $confirm );
 		$this->assertStringContainsString( 'action="https://events.example/events/show-' . self::EVENT_ID . '/#ec-event-digest"', $confirm );
 
 		$this->assertSame( 'subscribed', extrachill_events_subscribe_to_event_digest( self::EVENT_ID, 'event_page', true ) );

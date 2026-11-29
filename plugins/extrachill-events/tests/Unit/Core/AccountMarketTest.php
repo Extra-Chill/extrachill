@@ -1040,6 +1040,36 @@ final class AccountMarketTest extends TestCase {
 		$this->assertStringContainsString( 'data-local-scene-digest', $output );
 		$this->assertStringContainsString( 'Checking your subscription', $output );
 		$this->assertStringNotContainsString( 'Make this my city', $output );
+
+		// The aside is the `extrachill/events` subscription-toggle root.
+		$this->assertStringContainsString( 'data-wp-interactive="extrachill/events"', $output );
+		$this->assertStringContainsString( 'data-wp-init="callbacks.initSubscriptionToggle"', $output );
+		$this->assertSame( 1, preg_match( "/data-wp-context='([^']+)'/", $output, $match ) );
+		$context = json_decode( html_entity_decode( $match[1] ), true );
+		$this->assertSame(
+			array(
+				'entity_type' => 'local_scene_digest',
+				'taxonomy'    => 'location',
+				'slug'        => 'charleston',
+			),
+			$context['input']
+		);
+		$this->assertFalse( $context['subscribed'] );
+		$this->assertTrue( $context['busy'] );
+		$this->assertSame( 'Subscribe to email + updates', $context['label'] );
+		$this->assertSame( 'Checking your subscription…', $context['status'] );
+		$this->assertSame( array( 'on' => 'Subscribed to email + updates', 'off' => 'Subscribe to email + updates' ), $context['labels'] );
+		$this->assertSame( 'Weekly email and in-app updates are off.', $context['messages']['off'] );
+		$this->assertStringContainsString( 'wp-abilities/v1/abilities/', $context['endpoint'] );
+		$this->assertStringContainsString( 'data-wp-text="context.status"', $output );
+		$this->assertSame( 1, preg_match( '/<button[^>]*data-local-scene-digest[^>]*>([^<]*)<\/button>/', $output, $button ) );
+		$this->assertStringContainsString( 'type="button" disabled aria-pressed="false"', $button[0] );
+		$this->assertStringContainsString( 'data-wp-bind--disabled="context.busy"', $button[0] );
+		$this->assertStringContainsString( 'data-wp-bind--aria-pressed="context.subscribed"', $button[0] );
+		$this->assertStringContainsString( 'data-wp-text="context.label"', $button[0] );
+		$this->assertStringContainsString( 'data-wp-on--click="actions.toggleSubscription"', $button[0] );
+		$this->assertSame( 'Subscribe to email + updates', $button[1] );
+		$this->assertStringNotContainsString( 'data-endpoint=', $output, 'Toggle state lives in the context, not data attributes.' );
 	}
 
 	/** Outcome flashes stay inside the single merged panel with the live toggle. */

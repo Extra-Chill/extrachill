@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/interactivity-subscription-toggle.php';
+
 const EXTRACHILL_EVENTS_LOCAL_SCENE_DIGEST_PRODUCER = 'extrachill-events-local-scene-digest';
 const EXTRACHILL_EVENTS_LOCAL_SCENE_DIGEST_TYPE     = 'local_scene_weekly_digest';
 const EXTRACHILL_EVENTS_LOCAL_SCENE_DIGEST_ENTITY   = 'local_scene_digest';
@@ -1184,9 +1186,10 @@ function extrachill_events_build_local_scene_digest_unsubscribe_page( string $ti
  * has the archived city saved — the old standalone opt-in panel stacked a
  * second sign-in ask above the calendar and no longer renders on its own.
  *
- * Markup contract of assets/js/local-scene-digest.js: the caller owns the
- * `[data-local-scene-digest-control]` container attribute; this fragment
- * supplies the status span and the progressive-disclosure button inside it.
+ * `extrachill/events` subscription-toggle piece: the caller owns the
+ * interactive container (extrachill_events_subscription_toggle_attributes())
+ * and the status element; this fragment supplies the toggle button, which
+ * reads that container's context.
  *
  * @hook none (direct call from the merged scene prompt)
  */
@@ -1195,21 +1198,5 @@ function extrachill_events_render_local_scene_digest_control(): void {
 	if ( null === $term ) {
 		return;
 	}
-	?>
-	<button class="button-primary button-small" type="button" disabled aria-pressed="false" data-local-scene-digest data-endpoint="<?php echo esc_url( rest_url( 'wp-abilities/v1/abilities/' ) ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>" data-slug="<?php echo esc_attr( $term->slug ); ?>"><?php esc_html_e( 'Subscribe to email + updates', 'extrachill-events' ); ?></button>
-	<?php
+	echo extrachill_events_subscription_toggle_button( __( 'Subscribe to email + updates', 'extrachill-events' ), 'button-primary button-small' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the toggle helper.
 }
-
-/** Enqueue the progressive toggle only when its current-scene control exists. */
-function extrachill_events_local_scene_digest_scripts(): void {
-	$term = extrachill_events_get_archive_scene_term();
-	if ( null === $term || ! is_user_logged_in() ) {
-		return;
-	}
-	$current = extrachill_events_get_account_market();
-	if ( ! $current || (int) $current['term_id'] !== (int) $term->term_id ) {
-		return;
-	}
-	wp_enqueue_script( 'extrachill-events-local-scene-digest', EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/local-scene-digest.js', array(), EXTRACHILL_EVENTS_VERSION, true );
-}
-add_action( 'wp_enqueue_scripts', 'extrachill_events_local_scene_digest_scripts' );

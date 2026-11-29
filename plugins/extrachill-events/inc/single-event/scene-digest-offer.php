@@ -27,7 +27,8 @@
  *   - Local Scene is this city                   → one click subscribes.
  *
  * The extrachill-users attendance button dispatches `ec:attendance-changed`
- * after a mark; assets/js/event-digest-offer.js reframes this same offer at
+ * after a mark; the `extrachill/events` digest-offer piece
+ * (assets/js/interactivity/digest-offer.js) reframes this same offer at
  * that moment (extrachill-users#450). Users never learns about the digest.
  *
  * Analytics:
@@ -43,6 +44,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+
+require_once dirname( __DIR__ ) . '/core/interactivity.php';
 
 const EXTRACHILL_EVENTS_EVENT_DIGEST_SURFACES = array( 'event_page', 'post_mark' );
 
@@ -264,16 +267,41 @@ function extrachill_events_render_event_digest_offer( $post_id, $ticket_url = ''
 		nocache_headers();
 	}
 
-	wp_enqueue_script( 'extrachill-events-event-digest-offer', EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/event-digest-offer.js', array(), EXTRACHILL_EVENTS_VERSION, true );
-
 	/* translators: %s: City name. */
 	$heading = sprintf( __( "Get this week's shows in %s by email", 'extrachill-events' ), $term->name );
 	/* translators: %s: City name. */
 	$post_mark_heading = sprintf( __( "You're in. Get the rest of this week's shows in %s by email", 'extrachill-events' ), $term->name );
 	$notice_class      = 'subscribed' === $mode ? 'notice-success' : 'notice-info';
+
+	/*
+	 * Only the actionable modes are interactive (`extrachill/events` store,
+	 * assets/js/interactivity/digest-offer.js): "Not now" and the post-mark
+	 * reframe. Anonymous, confirm and subscribed offers stay plain markup.
+	 */
+	$interactive = in_array( $mode, array( 'subscribe', 'set_scene' ), true );
+	$directives  = '';
+	if ( $interactive ) {
+		extrachill_events_interactivity_enqueue( 'digest-offer' );
+		$directives = sprintf(
+			' data-wp-interactive="%1$s" %2$s data-wp-init="callbacks.initDigestOffer" data-wp-bind--hidden="context.dismissed"',
+			esc_attr( EXTRACHILL_EVENTS_STORE ),
+			extrachill_events_interactivity_context(
+				array(
+					'city'            => (string) $term->slug,
+					'ready'           => false,
+					'dismissed'       => false,
+					'heading'         => $heading,
+					'postMarkHeading' => $post_mark_heading,
+					'surface'         => 'event_page',
+				)
+			)
+		);
+	}
+
+	ob_start();
 	?>
-	<aside class="notice <?php echo esc_attr( $notice_class ); ?> event-digest-offer" id="ec-event-digest" data-event-digest-offer data-event-digest-mode="<?php echo esc_attr( $mode ); ?>" data-event-digest-city="<?php echo esc_attr( $term->slug ); ?>" data-post-mark-heading="<?php echo esc_attr( $post_mark_heading ); ?>" data-ec-track-placement="event_digest_offer" aria-labelledby="ec-event-digest-heading">
-		<p class="event-digest-offer__heading" id="ec-event-digest-heading" data-event-digest-heading><strong><?php echo esc_html( 'subscribed' === $mode ? sprintf( /* translators: %s: City name. */ __( "You're getting this week's shows in %s", 'extrachill-events' ), $term->name ) : $heading ); ?></strong></p>
+	<aside class="notice <?php echo esc_attr( $notice_class ); ?> event-digest-offer" id="ec-event-digest" data-event-digest-offer data-event-digest-mode="<?php echo esc_attr( $mode ); ?>" data-event-digest-city="<?php echo esc_attr( $term->slug ); ?>" data-ec-track-placement="event_digest_offer" aria-labelledby="ec-event-digest-heading"<?php echo $directives; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attribute values escaped above. ?>>
+		<p class="event-digest-offer__heading" id="ec-event-digest-heading"><strong<?php echo $interactive ? ' data-wp-text="context.heading"' : ''; ?>><?php echo esc_html( 'subscribed' === $mode ? sprintf( /* translators: %s: City name. */ __( "You're getting this week's shows in %s", 'extrachill-events' ), $term->name ) : $heading ); ?></strong></p>
 		<?php if ( 'anonymous' === $mode ) : ?>
 			<p><?php echo esc_html( sprintf( /* translators: %s: City name. */ __( 'One email a week with upcoming shows in %s. Just your email, unsubscribe any time.', 'extrachill-events' ), $term->name ) ); ?></p>
 			<?php do_action( 'extrachill_events_render_guest_digest_form', $term, 'event_digest_offer' ); ?>
@@ -295,16 +323,18 @@ function extrachill_events_render_event_digest_offer( $post_id, $ticket_url = ''
 			<form class="event-digest-offer__actions" method="post" action="<?php echo esc_url( extrachill_events_archive_intent_clean_url( $term, $event_url ) ); ?>#ec-event-digest">
 				<input type="hidden" name="extrachill_events_digest_action" value="subscribe">
 				<input type="hidden" name="extrachill_events_digest_nonce" value="<?php echo esc_attr( wp_create_nonce( 'extrachill_events_event_digest_' . $post_id ) ); ?>">
-				<input type="hidden" name="extrachill_events_digest_surface" value="event_page" data-event-digest-surface>
+				<input type="hidden" name="extrachill_events_digest_surface" value="event_page"<?php echo $interactive ? ' data-wp-bind--value="context.surface"' : ''; ?>>
 				<input type="hidden" name="extrachill_events_digest_continuation" value="<?php echo 'confirm' === $mode ? '1' : '0'; ?>">
 				<button class="button-secondary button-small" type="submit" data-ec-track="<?php echo esc_attr( 'confirm' === $mode ? 'event-digest-confirm' : 'event-digest-subscribe' ); ?>"<?php echo 'confirm' === $mode ? ' autofocus' : ''; ?>><?php echo 'confirm' === $mode ? esc_html__( 'Confirm: send me the weekly email', 'extrachill-events' ) : esc_html__( 'Email me the weekly shows', 'extrachill-events' ); ?></button>
-				<?php if ( 'confirm' !== $mode ) : ?>
-					<button class="button-tertiary button-small" type="button" data-event-digest-dismiss data-ec-track="event-digest-dismiss" hidden><?php esc_html_e( 'Not now', 'extrachill-events' ); ?></button>
+				<?php if ( $interactive ) : ?>
+					<button class="button-tertiary button-small" type="button" data-ec-track="event-digest-dismiss" hidden data-wp-bind--hidden="!context.ready" data-wp-on--click="actions.dismissDigestOffer"><?php esc_html_e( 'Not now', 'extrachill-events' ); ?></button>
 				<?php endif; ?>
 			</form>
 		<?php endif; ?>
 	</aside>
 	<?php
+	$html = (string) ob_get_clean();
+	echo $interactive ? extrachill_events_interactivity_render( $html ) : $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup escaped while buffering.
 }
 add_action( 'data_machine_events_action_buttons', 'extrachill_events_render_event_digest_offer', 27, 3 );
 
