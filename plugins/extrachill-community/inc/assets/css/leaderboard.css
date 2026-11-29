@@ -65,7 +65,7 @@
 
 
 /* Responsive adjustments (example for mobile) */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .leaderboard-container {
         padding: 15px;
         margin: 15px auto;

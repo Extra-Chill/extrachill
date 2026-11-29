@@ -71,7 +71,7 @@
 	grid-column: 1 / -1;
 }
 
-@media (max-width: 900px) {
+@media (max-width: 1023px) {
 
 	.ec-local-scene-prompt {
 		align-items: stretch;
@@ -84,7 +84,7 @@
 	}
 }
 
-@media (max-width: 600px) {
+@media (max-width: 767px) {
 
 	.ec-local-scene-prompt__form {
 		grid-template-columns: 1fr;

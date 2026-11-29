@@ -194,6 +194,7 @@ h2:not(:first-child) {
    Responsive Design
    ========================================================================== */
 
+/* Match the WordPress admin bar and admin form layout breakpoint. */
 @media (max-width: 782px) {
     .form-table th,
     .form-table td {
