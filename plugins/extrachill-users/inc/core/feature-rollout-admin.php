@@ -55,9 +55,8 @@ add_action( 'network_admin_edit_extrachill_feature_rollout', 'ec_feature_rollout
  * network_admin_edit_{action}; we persist there and redirect back with a
  * success flag (mirroring the OAuth/Security network settings pattern).
  *
- * Write-side defense-in-depth: each submitted tier must be a valid rung on the
- * ladder AND not above the feature's code ceiling. The read path already clamps
- * via ec_feature_tier(), but we refuse to even store an out-of-range value.
+ * Persistence goes through ec_feature_rollout_save_submitted(), which writes
+ * each tier with the shared ec_feature_set_tier() validator.
  */
 function ec_feature_rollout_handle_save() {
 	if ( ! current_user_can( 'manage_network_options' ) ) {
@@ -70,29 +69,7 @@ function ec_feature_rollout_handle_save() {
 		? wp_unslash( $_POST['ec_feature_tier'] )
 		: array();
 
-	$ceilings = ec_feature_ceilings();
-
-	foreach ( $ceilings as $feature => $ceiling ) {
-		if ( ! isset( $submitted[ $feature ] ) ) {
-			continue;
-		}
-
-		$requested = sanitize_text_field( $submitted[ $feature ] );
-
-		// Must be a valid rung on the ladder.
-		if ( ! ec_feature_tier_is_valid( $requested ) ) {
-			continue;
-		}
-
-		// Must not exceed the code ceiling: clamp() returning the request
-		// unchanged proves the request is at or below the ceiling.
-		$ceiling_for_feature = ec_feature_ceiling( $feature );
-		if ( ec_feature_tier_min( $requested, $ceiling_for_feature ) !== $requested ) {
-			continue;
-		}
-
-		update_site_option( "ec_feature_tier_{$feature}", $requested );
-	}
+	ec_feature_rollout_save_submitted( $submitted );
 
 	$redirect_url = add_query_arg(
 		array(
@@ -104,6 +81,31 @@ function ec_feature_rollout_handle_save() {
 
 	wp_safe_redirect( $redirect_url );
 	exit;
+}
+
+/**
+ * Persist submitted rollout tiers through the shared write path.
+ *
+ * Only registered features are considered. Each tier is written with
+ * ec_feature_set_tier(), which refuses invalid tiers and tiers above the code
+ * ceiling, so the admin screen and the `extrachill/set-feature-rollout`
+ * ability share one validation path.
+ *
+ * @param array $submitted Feature slug => requested tier (unslashed).
+ * @return array<string,true|WP_Error> Feature slug => write result.
+ */
+function ec_feature_rollout_save_submitted( array $submitted ) {
+	$results = array();
+
+	foreach ( array_keys( ec_feature_ceilings() ) as $feature ) {
+		if ( ! isset( $submitted[ $feature ] ) || ! is_string( $submitted[ $feature ] ) ) {
+			continue;
+		}
+
+		$results[ $feature ] = ec_feature_set_tier( $feature, sanitize_text_field( $submitted[ $feature ] ) );
+	}
+
+	return $results;
 }
 
 /**

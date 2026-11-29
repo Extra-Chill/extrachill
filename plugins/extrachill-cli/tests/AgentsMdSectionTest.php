@@ -24,6 +24,7 @@ $check = static function ( $condition, $message ) use ( &$failures ) {
 $routes = array(
 	'extrachill platform health',
 	'extrachill analytics summary',
+	'extrachill features list',
 	'extrachill events --help',
 	'extrachill venues --help',
 	'extrachill artists --help',

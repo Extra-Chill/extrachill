@@ -33,7 +33,8 @@
           "tests/EventRoundupCommandTest.php",
           "tests/PhotoContestCommandTest.php",
           "tests/NewsletterSendCampaignCommandTest.php",
-          "tests/ShopCommandTest.php"
+          "tests/ShopCommandTest.php",
+          "tests/FeaturesCommandTest.php"
         ]
       }
     }
@@ -71,7 +72,8 @@
       "php tests/EventRoundupCommandTest.php",
       "php tests/PhotoContestCommandTest.php",
       "php tests/NewsletterSendCampaignCommandTest.php",
-      "php tests/ShopCommandTest.php"
+      "php tests/ShopCommandTest.php",
+      "php tests/FeaturesCommandTest.php"
     ]
   },
   "version_targets": [
