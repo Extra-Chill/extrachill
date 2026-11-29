@@ -16,6 +16,7 @@ require_once __DIR__ . '/support/class-ectestactivationexception.php';
 require_once __DIR__ . '/support/class-ectestmultisiteapiunavailable.php';
 require_once __DIR__ . '/support/class-ectestwpdb.php';
 require_once __DIR__ . '/support/class-wp-block-type-registry.php';
+require_once __DIR__ . '/support/class-wp-styles.php';
 
 $GLOBALS['wpdb'] = new EcTestWpdb(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the harness installs its fake wpdb.
 
@@ -94,6 +95,11 @@ function plugins_url( $path ) {
 	return 'https://example.test/plugins/extrachill-link-pages/' . ltrim( $path, '/' ); }
 function trailingslashit( $value ) {
 	return rtrim( $value, '/\\' ) . '/'; }
+if ( ! function_exists( 'untrailingslashit' ) ) {
+	function untrailingslashit( $value ) {
+		return rtrim( $value, '/\\' );
+	}
+}
 function wp_normalize_path( $value ) {
 	return str_replace( '\\', '/', $value ); }
 function register_activation_hook( $file, $callback ) {
@@ -653,6 +659,9 @@ function get_bloginfo( $key = '' ) { // phpcs:ignore Generic.CodeAnalysis.Unused
 	return 'UTF-8'; }
 function get_site_icon_url( $size = 512 ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- stub mirrors the WordPress core signature.
 	return ''; }
+function wp_styles() {
+	return $GLOBALS['wp_styles'] ?? new WP_Styles();
+}
 function wp_print_styles() {
 	$GLOBALS['ec_test']['printed_styles'] = true; }
 function wp_print_footer_scripts() {}

@@ -280,6 +280,11 @@ final class Artist_Link_Pages extends \ExtraChill\LinkPages\Owned_Link_Pages {
 		}
 	}
 
+	/** Whether the engine is emitting save hooks for a snapshot-only refresh. */
+	public static function is_refreshing_snapshot(): bool {
+		return self::$refreshing;
+	}
+
 	/** Write every queued artist snapshot through the trusted engine refresh. */
 	public static function flush_refreshes(): void {
 		$pending                 = array_keys( self::$pending_refreshes );

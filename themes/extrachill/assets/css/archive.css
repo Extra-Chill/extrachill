@@ -139,19 +139,11 @@ a.card-link-target:hover,
   text-decoration-color: var(--link-color);
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .archive-card h2 a {
     font-size: var(--font-size-body);
   }
 }
-
-@media (max-width: 900px) {
-  .archive-card {
-    margin-bottom: var(--spacing-md);
-  }
-
-
-} 
 
 /*
  * Archive & Search Page Styles
@@ -181,7 +173,7 @@ a.card-link-target:hover,
 }
 
 /* Responsive adjustments */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
 	.ec-mobile-full-width-panel .article-container {
         grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
         gap: var(--spacing-lg);
@@ -258,7 +250,7 @@ a.card-link-target:hover,
   border: 1px solid var(--border-color);
 }
 
-@media (max-width: 600px) {
+@media (max-width: 767px) {
   .taxonomy-badges {
     gap: var(--spacing-xs);
     margin-bottom: var(--spacing-sm);

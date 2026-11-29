@@ -29,8 +29,13 @@ function extrachill_artist_platform_ability_update_artist( $input ) {
 	}
 	return \ExtraChillArtistPlatform\Artist_Link_Pages::with_link_page_lock(
 		$artist_id,
-		static function ( $link_page_id ) use ( $input ) {
-			return extrachill_artist_platform_ability_update_artist_under_lock( $input, $link_page_id );
+		static function ( $link_page_id ) use ( $artist_id, $input ) {
+			return ArtistDataSyncManager::during_managed_save(
+				$artist_id,
+				static function () use ( $input, $link_page_id ) {
+					return extrachill_artist_platform_ability_update_artist_under_lock( $input, $link_page_id );
+				}
+			);
 		}
 	);
 }

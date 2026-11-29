@@ -58,6 +58,9 @@ function extrachill_community_subforum_taxonomy_badges( $output, $r, $args ) {
 		$classes = array( 'taxonomy-badge', 'location-badge' );
 		if ( ! empty( $terms ) && ! is_wp_error( $terms ) ) {
 			$classes[] = 'location-' . $terms[0]->slug;
+			if ( function_exists( 'extrachill_taxonomy_badge_palette_class' ) ) {
+				$classes[] = extrachill_taxonomy_badge_palette_class( 'location', $terms[0]->slug );
+			}
 		}
 
 		$count_display = $topic_count > 0

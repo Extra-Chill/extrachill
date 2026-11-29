@@ -2,6 +2,11 @@
 
 Maintained by Homeboy. Do not edit by hand.
 
+## [0.3.2] - 2026-11-29
+
+### Fixed
+- surface ability-call images as MCP content
+
 ## [0.3.1] - 2026-11-15
 
 ### Fixed

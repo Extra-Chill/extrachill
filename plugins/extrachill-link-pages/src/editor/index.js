@@ -2,7 +2,6 @@
  * WordPress dependencies
  */
 // Provided at runtime as a webpack external by @wordpress/scripts.
-// eslint-disable-next-line import/no-extraneous-dependencies
 import {
 	Children,
 	cloneElement,
@@ -1378,296 +1377,63 @@ function NewsletterPanel( { draft, change } ) {
 
 export function Preview( {
 	draft,
-	fonts = [],
-	localFontsCss = '',
-	instanceId = 'ec-lpe-preview',
-	subscriptions = true,
+	dirtyAreas,
+	request = window.wp?.apiFetch,
 } ) {
-	const style = { ...draft.page.styles };
-	style[ '--link-page-button-sheen' ] =
-		style[ '--link-page-button-finish' ] === 'gloss'
-			? 'linear-gradient(to bottom, rgba(255,255,255,.45), rgba(255,255,255,.12) 48%, transparent 50%)'
-			: 'none';
-	const backgroundType =
-		draft.page.styles[ '--link-page-background-type' ] || 'color';
-	style.backgroundImage = 'none';
-	style.backgroundColor =
-		draft.page.styles[ '--link-page-background-color' ] || '#121212';
-	if ( 'gradient' === backgroundType ) {
-		style.backgroundImage = `linear-gradient(${
-			draft.page.styles[ '--link-page-background-gradient-direction' ] ||
-			'to right'
-		}, ${
-			draft.page.styles[ '--link-page-background-gradient-start' ] ||
-			'#0b5394'
-		}, ${ draft.page.styles[ '--link-page-background-gradient-middle' ] ? `${ draft.page.styles[ '--link-page-background-gradient-middle' ] }, ` : '' }${
-			draft.page.styles[ '--link-page-background-gradient-end' ] ||
-			'#53940b'
-		})`;
-	} else if ( 'image' === backgroundType && draft.page.backgroundImageUrl ) {
-		style[ '--link-page-background-image-url' ] =
-			`url("${ draft.page.backgroundImageUrl.replace( /["\\\n\r]/g, '' ) }")`;
-		style.backgroundSize =
-			draft.page.styles[ '--link-page-image-size' ] || 'cover';
-		style.backgroundPosition =
-			draft.page.styles[ '--link-page-image-position' ] ||
-			'center center';
-		style.backgroundRepeat =
-			draft.page.styles[ '--link-page-image-repeat' ] || 'no-repeat';
-	}
-	const renderSocials = () =>
-		draft.socials.length > 0 ? (
-			<div className="extrch-link-page-socials">
-				{ draft.socials.map( ( item, index ) => (
-					<a
-						key={ item.id || index }
-						href={ item.url || '#' }
-						className="extrch-social-icon"
-						aria-label={ item.label || item.type }
-					>
-						<i className={ item.icon_class } />
-					</a>
-				) ) }
-			</div>
-		) : null;
+	const [ html, setHtml ] = useState( '' );
+	const [ error, setError ] = useState( false );
 	useEffect( () => {
-		const styleId = `${ instanceId }-local-fonts`;
-		const linkId = `${ instanceId }-remote-fonts`;
-		if ( localFontsCss ) {
-			const styleElement = document.createElement( 'style' );
-			styleElement.id = styleId;
-			styleElement.textContent = localFontsCss;
-			document.head.appendChild( styleElement );
+		if ( ! request || ! draft.page.id ) {
+			return;
 		}
-		const selected = [
-			draft.page.styles[ '--link-page-title-font-family' ],
-			draft.page.styles[ '--link-page-body-font-family' ],
-		];
-		const families = selected
-			.map(
-				( value ) =>
-					fonts.find( ( font ) => font.value === value )
-						?.google_font_param
-			)
-			.filter( ( value ) => value && 'local_default' !== value );
-		if ( families.length ) {
-			const link = document.createElement( 'link' );
-			link.id = linkId;
-			link.rel = 'stylesheet';
-			link.href = `https://fonts.googleapis.com/css2?family=${ [
-				...new Set( families ),
-			].join( '&family=' ) }&display=swap`;
-			document.head.appendChild( link );
-		}
+		const controller = new AbortController();
+		const areas = [ ...dirtyAreas.current ];
+		const timer = setTimeout( async () => {
+			try {
+				const result = await request( {
+					path: '/extrachill/v1/link-pages/editor-preview',
+					method: 'POST',
+					data: {
+						link_page_id: Number( draft.page.id ),
+						draft,
+						dirty_areas: areas,
+					},
+					signal: controller.signal,
+				} );
+				if ( typeof result?.html !== 'string' || ! result.html ) {
+					throw new Error( 'The preview response was empty.' );
+				}
+				if ( ! controller.signal.aborted ) {
+					setHtml( result.html );
+					setError( false );
+				}
+			} catch {
+				if ( ! controller.signal.aborted ) {
+					setError( true );
+				}
+			}
+		}, 250 );
 		return () => {
-			document.getElementById( styleId )?.remove();
-			document.getElementById( linkId )?.remove();
+			clearTimeout( timer );
+			controller.abort();
 		};
-	}, [ draft.page.styles, fonts, instanceId, localFontsCss ] );
+	}, [ draft, dirtyAreas, request ] );
+
 	return (
-		<div className="ec-preview-wrapper">
-			<div
-				className="extrch-link-page-container extrch-link-page-preview-container"
-				data-button-fill={
-					draft.page.styles[ '--link-page-button-fill' ] || 'solid'
-				}
-				data-button-shadow={
-					draft.page.styles[ '--link-page-button-shadow' ] || 'none'
-				}
-				style={ style }
-				data-bg-type={ backgroundType }
-				data-background-image={ style.backgroundImage }
-			>
-				<div
-					className={ `extrch-link-page-content-wrapper${
-						draft.page.styles.overlay === '0' ? ' no-overlay' : ''
-					}` }
-				>
-					<div className="extrch-link-page-header-content">
-						<div
-							className={ `extrch-link-page-profile-img shape-${
-								draft.page.settings.profile_image_shape ||
-								'circle'
-							}${ draft.identity.imageUrl ? '' : ' no-image' }` }
-						>
-							{ draft.identity.imageUrl && (
-								<img src={ draft.identity.imageUrl } alt="" />
-							) }
-						</div>
-						<h1 className="extrch-link-page-title">
-							{ draft.identity.name }
-						</h1>
-						{ draft.page.bio && (
-							<div
-								className="extrch-link-page-bio"
-								style={ { whiteSpace: 'pre-line' } }
-							>
-								{ draft.page.bio }
-							</div>
-						) }
-						{ subscriptions &&
-							'icon_modal' ===
-								( draft.page.settings.subscribe_display_mode ||
-									'icon_modal' ) && (
-								<button
-									type="button"
-									className="extrch-share-trigger extrch-subscribe-icon-trigger extrch-bell-page-trigger"
-									aria-label="Subscribe to this page"
-								>
-									<i
-										className="fas fa-bell"
-										aria-hidden="true"
-									/>
-								</button>
-							) }
-						<button
-							type="button"
-							className="extrch-share-trigger extrch-share-page-trigger"
-							aria-label="Share this page"
-						>
-							<i
-								className="fas fa-ellipsis-h"
-								aria-hidden="true"
-							/>
-						</button>
-					</div>
-					{ 'below' !== draft.page.settings.social_icons_position &&
-						renderSocials() }
-					{ draft.page.links.map( ( section, index ) => (
-						<div key={ section.id || index }>
-							{ section.section_title && (
-								<div className="extrch-link-page-section-title">
-									{ section.section_title }
-								</div>
-							) }
-							<div className="extrch-link-page-links">
-								{ ( section.links || [] ).map(
-									( link, itemIndex ) => (
-										<div
-											key={ link.id || itemIndex }
-											className={ `extrch-link-button-wrapper${ link.featured && draft.page.links.flatMap( ( item ) => item.links || [] ).find( ( item ) => item.featured ) === link ? ' is-featured' : '' }` }
-										>
-											<a
-												href={ link.link_url || '#' }
-												className="extrch-link-page-link"
-												rel="ugc noopener"
-											>
-												{ link.featured &&
-													draft.page.links
-														.flatMap(
-															( item ) =>
-																item.links || []
-														)
-														.find(
-															( item ) =>
-																item.featured
-														) === link &&
-													/^https?:\/\//i.test(
-														link.thumbnail_url || ''
-													) && (
-														<img
-															className="extrch-link-thumbnail"
-															src={
-																link.thumbnail_url
-															}
-															alt=""
-														/>
-													) }
-												<span className="extrch-link-page-link-text">
-													{ link.link_text ||
-														'Untitled Link' }
-												</span>
-											</a>
-											<button
-												type="button"
-												className="extrch-share-trigger extrch-share-item-trigger"
-												aria-label="Share this link"
-											>
-												<i
-													className="fas fa-ellipsis-v"
-													aria-hidden="true"
-												/>
-											</button>
-										</div>
-									)
-								) }
-							</div>
-						</div>
-					) ) }
-					{ 'below' === draft.page.settings.social_icons_position &&
-						renderSocials() }
-					{ subscriptions &&
-						'inline_form' ===
-							draft.page.settings.subscribe_display_mode && (
-							<div className="extrch-link-page-subscribe-inline-form-container">
-								<h3 className="extrch-subscribe-header">
-									Subscribe
-								</h3>
-								<p className="extrch-subscribe-description">
-									{ draft.page.settings
-										.subscribe_description ||
-										'Enter your email address to receive updates.' }
-								</p>
-								{ /* Avoid nesting a form inside the editor's save form.
-								   The public CSS supports extrch-subscribe-btn directly. */ }
-								<div
-									className="extrch-subscribe-form"
-									role="presentation"
-								>
-									<div className="form-group">
-										<input
-											type="email"
-											name="subscriber_email"
-											autoComplete="email"
-											aria-label="Email Address"
-											placeholder="Your email address"
-										/>
-									</div>
-									<button
-										type="button"
-										className="extrch-subscribe-btn"
-									>
-										Subscribe
-									</button>
-								</div>
-							</div>
-						) }
-					<div className="extrch-link-page-powered">
-						Powered by Extra Chill
-					</div>
-					{ subscriptions &&
-						'icon_modal' ===
-							( draft.page.settings.subscribe_display_mode ||
-								'icon_modal' ) && (
-							<div
-								id="extrch-subscribe-modal"
-								className="extrch-subscribe-modal extrch-modal extrch-modal-hidden"
-								role="dialog"
-								aria-modal="true"
-								aria-label="Subscribe"
-							>
-								<div className="extrch-subscribe-modal-overlay extrch-modal-overlay" />
-								<div className="extrch-subscribe-modal-content extrch-modal-content">
-									<p className="extrch-subscribe-description">
-										{ draft.page.settings
-											.subscribe_description ||
-											'Enter your email address to receive updates.' }
-									</p>
-								</div>
-							</div>
-						) }
-					<div
-						id="extrch-share-modal"
-						className="extrch-share-modal extrch-modal extrch-modal-hidden"
-					>
-						<div className="extrch-share-modal-overlay extrch-modal-overlay" />
-						<div className="extrch-share-modal-content extrch-modal-content">
-							Share this page
-						</div>
-					</div>
-				</div>
-			</div>
-		</div>
+		<>
+			{ ( error || ! request || ! draft.page.id ) && (
+				<p role="status">Could not load the Link Page preview.</p>
+			) }
+			{ html && (
+				<iframe
+					className="ec-editor__preview-frame"
+					title="Public Link Page preview"
+					sandbox=""
+					referrerPolicy="no-referrer"
+					srcDoc={ html }
+				/>
+			) }
+		</>
 	);
 }
 
@@ -2481,11 +2247,9 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 						<h2>Preview</h2>
 						<p>Live preview of your public Link Page.</p>
 						<Preview
+							key={ `${ identityId }:${ draft.page.id }` }
 							draft={ draft }
-							fonts={ configuration.fonts || [] }
-							localFontsCss={ configuration.localFontsCss || '' }
-							instanceId={ instanceRef.current }
-							subscriptions={ capabilities.subscriptions }
+							dirtyAreas={ dirtyAreasRef }
 						/>
 					</aside>
 				</div>

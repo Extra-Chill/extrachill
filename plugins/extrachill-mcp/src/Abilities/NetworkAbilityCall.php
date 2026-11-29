@@ -254,7 +254,7 @@ final class NetworkAbilityCall {
 
 		$result['site'] = NetworkDispatch::local_site_key();
 
-		return $result;
+		return $this->format_result( $result, $name );
 	}
 
 	/**
@@ -282,10 +282,47 @@ final class NetworkAbilityCall {
 		// plugin has no local copy of a remote-only ability's schema to
 		// redact sensitive input against. Echoing raw parameters back here
 		// could leak them; omitting the field entirely is the safe default.
+		return $this->format_result(
+			array(
+				'name'   => $name,
+				'site'   => $site_key,
+				'result' => $result,
+			),
+			$name
+		);
+	}
+
+	/**
+	 * Decode images only after dispatch, where the MCP adapter can consume bytes.
+	 *
+	 * @param array<string,mixed> $response Wrapped target response.
+	 * @param string              $name     Dispatched ability name.
+	 * @return array<string,mixed>
+	 */
+	private function format_result( array $response, string $name ): array {
+		$result = $response['result'] ?? null;
+		if ( ! is_array( $result ) || 'image' !== ( $result['type'] ?? null ) || ! is_string( $result['image_base64'] ?? null ) ) {
+			return $response;
+		}
+
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- Convert the JSON-safe image into bytes for the MCP adapter.
+		$bytes = base64_decode( $result['image_base64'], true );
+		if ( false === $bytes || '' === $bytes ) {
+			return $response;
+		}
+
 		return array(
-			'name'   => $name,
-			'site'   => $site_key,
-			'result' => $result,
+			'type'     => 'image',
+			'mimeType' => is_string( $result['mimeType'] ?? null ) ? $result['mimeType'] : 'image/png',
+			'results'  => $bytes,
+			'_meta'    => array(
+				'name'      => $name,
+				'site'      => $response['site'],
+				'url'       => $result['url'] ?? null,
+				'final_url' => $result['final_url'] ?? null,
+				'width'     => $result['width'] ?? null,
+				'height'    => $result['height'] ?? null,
+			),
 		);
 	}
 
@@ -318,6 +355,31 @@ final class NetworkAbilityCall {
 	 * @return array<string,mixed>
 	 */
 	private function output_schema(): array {
+		return array(
+			'type'  => 'object',
+			'anyOf' => array(
+				$this->wrapped_output_schema(),
+				array(
+					'type'       => 'object',
+					'required'   => array( 'type', 'mimeType', 'results', '_meta' ),
+					'properties' => array(
+						'type'     => array(
+							'type' => 'string',
+							'enum' => array( 'image' ),
+						),
+						'mimeType' => array( 'type' => 'string' ),
+						'results'  => array( 'type' => 'string' ),
+						'_meta'    => array( 'type' => 'object' ),
+					),
+				),
+			),
+		);
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	private function wrapped_output_schema(): array {
 		return array(
 			'type'       => 'object',
 			'required'   => array( 'name', 'site', 'result' ),

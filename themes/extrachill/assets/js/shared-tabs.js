@@ -10,7 +10,8 @@ document.addEventListener('DOMContentLoaded', function() {
 
         const tabButtons = tabButtonsContainer.querySelectorAll('.shared-tab-button');
         const desktopContentArea = component.querySelector('.shared-desktop-tab-content-area');
-        const mobileBreakpoint = 768;
+        // Match the bp-md desktop query in shared-tabs.css, including at 768px.
+        const desktopQuery = window.matchMedia('(min-width: 768px)');
         const originalPaneInfo = new Map();
         let isInitialLoad = true;
 
@@ -51,7 +52,7 @@ document.addEventListener('DOMContentLoaded', function() {
             }
             const targetTabId = activeButton.dataset.tab;
             const targetPane = component.querySelector('#' + targetTabId + '.shared-tab-pane');
-            const isDesktop = window.innerWidth >= mobileBreakpoint;
+            const isDesktop = desktopQuery.matches;
 
              // On mobile, if not forced open and clicking an active button, close it.
             if (!isDesktop && !forceOpen && isButtonClick && activeButton.classList.contains('active')) {
@@ -195,7 +196,7 @@ document.addEventListener('DOMContentLoaded', function() {
             button.addEventListener('click', function(e) {
                 e.preventDefault();
                 // Pass shouldScroll = true only if on mobile (accordion mode)
-                updateTabs(this, window.innerWidth < mobileBreakpoint, false, true, true); // Args: activeButton, shouldScroll, forceOpen, isButtonClick, shouldUpdateHash
+                updateTabs(this, !desktopQuery.matches, false, true, true); // Args: activeButton, shouldScroll, forceOpen, isButtonClick, shouldUpdateHash
             });
         });
 
@@ -251,12 +252,12 @@ document.addEventListener('DOMContentLoaded', function() {
 
         let resizeTimeout;
         // Keep track of the last determined layout mode (mobile or desktop)
-        let lastLayoutMode = window.innerWidth < mobileBreakpoint ? 'mobile' : 'desktop';
+        let lastLayoutMode = desktopQuery.matches ? 'desktop' : 'mobile';
 
         window.addEventListener('resize', () => {
             clearTimeout(resizeTimeout);
             resizeTimeout = setTimeout(() => {
-                const currentLayoutMode = window.innerWidth < mobileBreakpoint ? 'mobile' : 'desktop';
+                const currentLayoutMode = desktopQuery.matches ? 'desktop' : 'mobile';
                 const activeButtonOnResize = tabButtonsContainer.querySelector('.shared-tab-button.active');
                 
                 // Determine if a layout mode change occurred

@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.64.0] - 2026-11-29
+
+### Added
+- render the editor preview with the public Link Page template
+
 ## [0.63.0] - 2026-11-28
 
 ### Added

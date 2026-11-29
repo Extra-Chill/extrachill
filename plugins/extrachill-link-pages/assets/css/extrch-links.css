@@ -301,19 +301,6 @@ body {
   color: var(--link-page-button-hover-bg-color); /* Consistent hover */
 }
 
-.extrch-link-page-preview-indicator {
-  display: inline-block;
-  margin-bottom: 0.7em;
-  padding: 0.18em 0.7em;
-  font-size: 0.98em;
-  font-weight: 600;
-  color: var(--accent);
-  background: rgba(83,148,11,0.08);
-  border-radius: 8px;
-  letter-spacing: 0.01em;
-  text-align: center;
-}
-
 .extrch-link-page-section-title {
   font-size: 1.15em;
   font-weight: 700;
@@ -659,15 +646,6 @@ body {
 .extrch-subscribe-modal form.extrch-subscribe-form button[type="submit"]:hover:not(:disabled),
 .extrch-subscribe-modal .button:hover:not(:disabled),
 .extrch-subscribe-modal .extrch-subscribe-btn:hover:not(:disabled) {
-  background: var(--link-page-button-hover-bg-color) !important;
-  color: var(--link-page-button-bg-color) !important;
-  border-color: var(--link-page-button-border-color) !important;
-}
-
-/* --- Ensure subscribe button hover works in live preview (iframe) --- */
-.extrch-link-page-preview-container .extrch-link-page-subscribe-inline-form-container form.extrch-subscribe-form button[type="submit"]:hover:not(:disabled),
-.extrch-link-page-preview-container .extrch-link-page-subscribe-inline-form-container .button:hover:not(:disabled),
-.extrch-link-page-preview-container .extrch-link-page-subscribe-inline-form-container .extrch-subscribe-btn:hover:not(:disabled) {
   background: var(--link-page-button-hover-bg-color) !important;
   color: var(--link-page-button-bg-color) !important;
   border-color: var(--link-page-button-border-color) !important;

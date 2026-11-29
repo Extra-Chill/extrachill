@@ -314,10 +314,11 @@ function extrachill_events_render_home_market_router( array $locations ): void {
 			<article class="events-primary-market">
 				<div>
 					<span class="events-primary-market__eyebrow"><?php esc_html_e( 'Your Local Scene', 'extrachill-events' ); ?></span>
+					<?php $palette_class = function_exists( 'extrachill_taxonomy_badge_palette_class' ) ? ' ' . extrachill_taxonomy_badge_palette_class( 'location', $market['slug'] ) : ''; ?>
 					<?php if ( '' !== $market['url'] ) : ?>
-						<a href="<?php echo esc_url( $market['url'] ); ?>" class="taxonomy-badge location-badge location-<?php echo esc_attr( $market['slug'] ); ?>"><?php echo esc_html( '' !== $market_name ? $market_name : $market['slug'] ); ?></a>
+						<a href="<?php echo esc_url( $market['url'] ); ?>" class="taxonomy-badge location-badge location-<?php echo esc_attr( $market['slug'] . $palette_class ); ?>"><?php echo esc_html( '' !== $market_name ? $market_name : $market['slug'] ); ?></a>
 					<?php else : ?>
-						<span class="taxonomy-badge location-badge location-<?php echo esc_attr( $market['slug'] ); ?>"><?php echo esc_html( '' !== $market_name ? $market_name : $market['slug'] ); ?></span>
+						<span class="taxonomy-badge location-badge location-<?php echo esc_attr( $market['slug'] . $palette_class ); ?>"><?php echo esc_html( '' !== $market_name ? $market_name : $market['slug'] ); ?></span>
 					<?php endif; ?>
 					<?php if ( $market_count > 0 ) : ?>
 						<p><?php echo esc_html( sprintf( /* translators: %s: Number of upcoming events. */ _n( '%s upcoming event', '%s upcoming events', $market_count, 'extrachill-events' ), number_format_i18n( $market_count ) ) ); ?></p>
@@ -337,7 +338,8 @@ function extrachill_events_render_home_market_router( array $locations ): void {
 				<h3><?php echo esc_html( $market ? __( 'Explore other active scenes', 'extrachill-events' ) : __( 'Active scenes', 'extrachill-events' ) ); ?></h3>
 				<div class="taxonomy-badges">
 					<?php foreach ( $sample as $location ) : ?>
-						<a href="<?php echo esc_url( $location['url'] ); ?>" class="taxonomy-badge location-badge location-<?php echo esc_attr( $location['slug'] ); ?>"><?php echo esc_html( $location['name'] ); ?> (<?php echo esc_html( number_format_i18n( $location['count'] ) ); ?>)</a>
+						<?php $palette_class = function_exists( 'extrachill_taxonomy_badge_palette_class' ) ? ' ' . extrachill_taxonomy_badge_palette_class( 'location', $location['slug'] ) : ''; ?>
+						<a href="<?php echo esc_url( $location['url'] ); ?>" class="taxonomy-badge location-badge location-<?php echo esc_attr( $location['slug'] . $palette_class ); ?>"><?php echo esc_html( $location['name'] ); ?> (<?php echo esc_html( number_format_i18n( $location['count'] ) ); ?>)</a>
 					<?php endforeach; ?>
 				</div>
 			</div>

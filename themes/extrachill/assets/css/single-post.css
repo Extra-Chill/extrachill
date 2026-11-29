@@ -126,6 +126,8 @@
   color: var(--muted-text);
   margin-top: 0.1em;
 }
+/* Keep three cards from squeezing next to the sidebar at 768–900px,
+ * without forcing a single-column grid all the way up to bp-lg. */
 @media (max-width: 900px) {
   .related-tax-grid {
     grid-template-columns: 1fr;
@@ -315,7 +317,7 @@ span.comments .fa {
 }
 
 /* Responsive adjustments for single posts */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .single h1 {
         font-size: 26px;
         line-height: 1.6;

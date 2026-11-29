@@ -3,7 +3,7 @@
  * Plugin Name: Extra Chill Link Pages
  * Plugin URI: https://extrachill.com
  * Description: Owner-neutral Link Page storage and operation runtime for the Extra Chill network.
- * Version: 0.15.3
+ * Version: 0.16.1
  * Author: Extra Chill
  * Author URI: https://extrachill.com
  * License: GPL v2 or later
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-defined( 'EXTRACHILL_LINK_PAGES_VERSION' ) || define( 'EXTRACHILL_LINK_PAGES_VERSION', '0.15.3' );
+defined( 'EXTRACHILL_LINK_PAGES_VERSION' ) || define( 'EXTRACHILL_LINK_PAGES_VERSION', '0.16.1' );
 defined( 'EXTRACHILL_LINK_PAGES_PLUGIN_FILE' ) || define( 'EXTRACHILL_LINK_PAGES_PLUGIN_FILE', __FILE__ );
 defined( 'EXTRACHILL_LINK_PAGES_PLUGIN_DIR' ) || define( 'EXTRACHILL_LINK_PAGES_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 defined( 'EXTRACHILL_LINK_PAGES_PLUGIN_BASENAME' ) || define( 'EXTRACHILL_LINK_PAGES_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
@@ -961,6 +961,7 @@ require_once EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'inc/managed-qr/codes.php';
 
 // Owner-definition engine: owner plugins extend it instead of hand-wiring providers.
 require_once EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'inc/class-owned-link-pages.php';
+require_once EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'inc/editor-preview.php';
 
 if ( ! defined( 'EC_LINK_PAGES_RUNTIME_API_VERSION' ) ) {
 	define( 'EC_LINK_PAGES_RUNTIME_API_VERSION', '4' );
@@ -1064,20 +1065,9 @@ function ec_enqueue_link_page_editor() {
 		ec_register_link_page_public_styles();
 		wp_enqueue_style( 'extrch-font-awesome' );
 	}
-	if ( ec_link_page_tabs_available() ) {
-		wp_enqueue_script( 'wp-api-fetch' );
-	}
+	wp_enqueue_script( 'wp-api-fetch' );
 	wp_enqueue_script( 'extrachill-link-page-editor-view-script' );
 	wp_enqueue_style( 'extrachill-link-page-editor-style' );
-	foreach ( array(
-		'extrch-link-page'           => 'assets/css/extrch-links.css',
-		'extrch-share-modal'         => 'assets/css/extrch-share-modal.css',
-		'extrch-custom-social-icons' => 'assets/css/custom-social-icons.css',
-	) as $handle => $path ) {
-		$file  = EXTRACHILL_LINK_PAGES_PLUGIN_DIR . $path;
-		$mtime = file_exists( $file ) ? filemtime( $file ) : false;
-		wp_enqueue_style( $handle, plugins_url( $path, EXTRACHILL_LINK_PAGES_PLUGIN_FILE ), array(), false !== $mtime ? (string) $mtime : EXTRACHILL_LINK_PAGES_VERSION );
-	}
 	return true;
 }
 

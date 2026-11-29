@@ -29,6 +29,7 @@ declare( strict_types = 1 );
 use ExtraChillMcp\Abilities\CategoryRegistration;
 use ExtraChillMcp\Abilities\NetworkAbilityCall;
 use ExtraChillMcp\Access;
+use ExtraChillMcp\Network\NetworkDispatch;
 
 if ( ! class_exists( 'WP_UnitTestCase' ) ) {
 	return;
@@ -40,10 +41,11 @@ if ( ! class_exists( 'WP_UnitTestCase' ) ) {
  */
 class NonTeamAbilityCallTest extends WP_UnitTestCase {
 
-	private const CATEGORY  = 'extrachill-mcp-test';
-	private const SUBSTRATE = 'agents/ability-call';
-	private const OWN_EVENT = 'extrachill-mcp-test/manage-own-event';
-	private const META_CALL = 'extrachill/ability-call';
+	private const CATEGORY   = 'extrachill-mcp-test';
+	private const SUBSTRATE  = 'agents/ability-call';
+	private const OWN_EVENT  = 'extrachill-mcp-test/manage-own-event';
+	private const META_CALL  = 'extrachill/ability-call';
+	private const SCREENSHOT = 'extrachill-mcp-test/web-screenshot';
 
 	/** @var int[] Users allowed to manage the test event. */
 	public static array $event_managers = array();
@@ -74,7 +76,7 @@ class NonTeamAbilityCallTest extends WP_UnitTestCase {
 	}
 
 	public function tear_down(): void {
-		foreach ( array( self::OWN_EVENT, self::META_CALL ) as $name ) {
+		foreach ( array( self::OWN_EVENT, self::SCREENSHOT, self::META_CALL ) as $name ) {
 			if ( wp_has_ability( $name ) ) {
 				wp_unregister_ability( $name );
 			}
@@ -152,6 +154,28 @@ class NonTeamAbilityCallTest extends WP_UnitTestCase {
 					)
 				);
 
+				wp_register_ability(
+					self::SCREENSHOT,
+					array(
+						'label'               => 'Web Screenshot',
+						'description'         => 'Test screenshot ability with JSON-safe output.',
+						'category'            => self::CATEGORY,
+						'input_schema'        => array( 'type' => 'object' ),
+						'output_schema'       => array( 'type' => 'object' ),
+						'permission_callback' => '__return_true',
+						'execute_callback'    => static fn(): array => array(
+							'type'         => 'image',
+							'mimeType'     => 'image/png',
+							'image_base64' => 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jR9sAAAAASUVORK5CYII=',
+							'url'          => 'https://example.test',
+							'final_url'    => 'https://example.test/home',
+							'width'        => 1,
+							'height'       => 1,
+						),
+						'meta'                => array( 'show_in_rest' => true ),
+					)
+				);
+
 				if ( $register_substrate ) {
 					wp_register_ability(
 						self::SUBSTRATE,
@@ -210,6 +234,29 @@ class NonTeamAbilityCallTest extends WP_UnitTestCase {
 		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_code() : '' );
 		$this->assertSame( array( 'managed_event' => 42 ), $result['result'] );
 		$this->assertSame( 1, self::$target_runs );
+	}
+
+	public function test_local_image_passes_the_registered_ability_output_schema(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+
+		$result = wp_get_ability( self::META_CALL )->execute( array( 'name' => self::SCREENSHOT ) );
+
+		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_message() : '' );
+		$this->assertSame( 'image', $result['type'] );
+		$this->assertSame( 'image/png', $result['mimeType'] );
+		$this->assertStringStartsWith( "\x89PNG\r\n\x1a\n", $result['results'] );
+		$this->assertSame(
+			array(
+				'name'      => self::SCREENSHOT,
+				'site'      => NetworkDispatch::local_site_key(),
+				'url'       => 'https://example.test',
+				'final_url' => 'https://example.test/home',
+				'width'     => 1,
+				'height'    => 1,
+			),
+			$result['_meta']
+		);
+		$this->assertArrayNotHasKey( 'result', $result );
 	}
 
 	public function test_non_team_account_is_still_denied_by_the_target_permission(): void {

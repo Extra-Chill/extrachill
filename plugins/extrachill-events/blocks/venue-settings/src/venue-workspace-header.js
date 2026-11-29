@@ -8,6 +8,11 @@ import {
 	Panel,
 } from '@extrachill/components';
 
+/**
+ * Internal dependencies
+ */
+import { taxonomyBadgeClasses } from '../../taxonomy-badge-classes';
+
 const STATUS_TONES = {
 	administrator: 'info',
 	active: 'success',
@@ -24,7 +29,7 @@ function VenueIdentityCard( { venue, onOpen } ) {
 			<ActionRow align="between">
 				<a
 					href={ venue.archive_url }
-					className={ `taxonomy-badge venue-badge venue-${ venue.slug }` }
+					className={ taxonomyBadgeClasses( 'venue', venue.slug ) }
 				>
 					{ venue.name }
 				</a>

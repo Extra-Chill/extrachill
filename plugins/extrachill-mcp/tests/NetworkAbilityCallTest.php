@@ -96,12 +96,46 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 			)
 		);
 
-		$this->assertIsArray( $result );
-		$this->assertSame( 'extrachill/get-venue', $result['name'] );
-		$this->assertSame( 'events', $result['site'] );
-		$this->assertSame( array( 'venue_id' => 4, 'name' => 'The Royal American' ), $result['result'] );
+		$this->assertSame(
+			array(
+				'name'   => 'extrachill/get-venue',
+				'site'   => 'events',
+				'result' => array( 'venue_id' => 4, 'name' => 'The Royal American' ),
+			),
+			$result
+		);
 		$this->assertCount( 1, $captured, 'The remote hop must reach the cross-site transport exactly once.' );
 		$this->assertSame( 'events', $captured[0][0] );
+	}
+
+	public function test_remote_base64_image_is_returned_as_adapter_content(): void {
+		NetworkStub::$affinity_handler   = static fn(): string => 'events';
+		NetworkStub::$cross_site_handler = static fn(): array => array(
+			'type'         => 'image',
+			'mimeType'     => 'image/png',
+			'image_base64' => 'iVBORw0KGgo=',
+			'url'          => 'https://example.test',
+			'final_url'    => 'https://example.test/home',
+			'width'        => 1280,
+			'height'       => 800,
+		);
+
+		$this->assertSame(
+			array(
+				'type'     => 'image',
+				'mimeType' => 'image/png',
+				'results'  => "\x89PNG\r\n\x1a\n",
+				'_meta'    => array(
+					'name'      => 'datamachine/web-screenshot',
+					'site'      => 'events',
+					'url'       => 'https://example.test',
+					'final_url' => 'https://example.test/home',
+					'width'     => 1280,
+					'height'    => 800,
+				),
+			),
+			$this->call->execute( array( 'name' => 'datamachine/web-screenshot' ) )
+		);
 	}
 
 	public function test_execute_surfaces_a_remote_transport_error(): void {

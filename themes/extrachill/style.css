@@ -745,22 +745,6 @@ a.author.url.fn, .forum-meta a {
 	fill: currentColor;
 }
 
-/* 404 Error Links */
-.error-404-links {
-	display: flex;
-	flex-direction: column;
-	gap: var(--spacing-md);
-	align-items: center;
-	margin-top: var(--spacing-lg);
-}
-
-@media (min-width: 600px) {
-	.error-404-links {
-		flex-direction: row;
-		justify-content: center;
-	}
-}
-
 /*--------------------------------------------------------------
 12.0 Plugins Support
 --------------------------------------------------------------*/
@@ -1221,21 +1205,10 @@ p.site-title {
     margin: var(--spacing-sm) 0;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .site-title a {
-        font-size: 34px;
-    }
-}
-
-@media (max-width: 425px) {
-    .site-title a {
-        font-size: 32px;
-    }
-}
-
-@media (max-width: 350px) {
-    .site-title a {
-        font-size: 27px;
+        /* Keep room for the search button on narrow phones without extra breakpoints. */
+        font-size: clamp(27px, 13px + 4.375vw, 34px);
     }
 }
 
@@ -1435,7 +1408,7 @@ p.site-title {
     border: 0;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .wp-block-embed.is-type-wp-embed {
         text-align: center;
     }
@@ -1448,7 +1421,7 @@ p.site-title {
     display: none;
 }
 
-@media screen and (max-width: 768px) {
+@media screen and (max-width: 767px) {
 	.mobile-only {
 		display: block;
 	}

@@ -13,7 +13,7 @@ these paths, and none of them were tested before.
 | community | `community.extrachill.com` | Account menu → **My Link Page** |
 | phone | `extrachill.com` at 390px | Account menu → **My Link Page** |
 | dashboard | `artist.extrachill.com` | **Manage Link Page** |
-| public page | `extrachill.link/night-shift-radio` | Owner edit pencil |
+| public page | `extrachill.link/edit`, then `extrachill.link/night-shift-radio` | Owner edit pencil after the same browser establishes an editor session |
 | edit | editor | Rename the link, save, see it on the public page |
 | analytics | `/analytics/` | Recognises the page (no "Create a link page") |
 

@@ -24,12 +24,23 @@ function ec_with_blog( $blog_id, $callback ) {
 function ec_get_site_url( $type ) { return 'artist' === $type ? 'https://artist.extrachill.com' : 'https://extrachill.com'; }
 function get_the_title( $id ) { $post = get_post( $id );
 	return $post ? $post->post_title : ''; }
-function get_permalink( $id ) { return 'https://artist.extrachill.com/artists/' . get_post_field( 'post_name', $id ) . '/'; }
+function get_permalink( $id ) {
+	if ( isset( $GLOBALS['identity_push_attempts'] ) && ! empty( $GLOBALS['ec_link_page_lock_scope'] ) ) {
+		++$GLOBALS['identity_push_attempts'];
+	}
+	return 'https://artist.extrachill.com/artists/' . get_post_field( 'post_name', $id ) . '/';
+}
 function get_the_post_thumbnail_url( $id ) { $thumb = get_post_thumbnail_id( $id );
 	return $thumb ? wp_get_attachment_url( $thumb ) : false; }
 function get_post_thumbnail_id( $id ) { return (int) get_post_meta( $id, '_thumbnail_id', true ); }
 function set_post_thumbnail( $id, $thumb ) { return update_post_meta( $id, '_thumbnail_id', (int) $thumb ); }
-function delete_post_thumbnail( $id ) { return delete_post_meta( $id, '_thumbnail_id' ); }
+function delete_post_thumbnail( $id ) {
+	$deleted = delete_post_meta( $id, '_thumbnail_id' );
+	if ( $deleted && defined( 'EC_TEST_ARTIST_IDENTITY_SAVE' ) ) {
+		do_action( 'deleted_post_meta', array(), $id, '_thumbnail_id' );
+	}
+	return $deleted;
+}
 function wp_get_attachment_image_url( $id ) { return wp_get_attachment_url( $id ); }
 function get_post_status( $id ) { $post = get_post( $id );
 	return $post ? $post->post_status : false; }
@@ -178,7 +189,10 @@ $GLOBALS['ec_test']['blogs'][4]['post_meta'][40] = array(
 	EC_LINK_PAGE_OWNER_META_KEY => 'post:4:artist_profile:21',
 );
 
-$created                        = ec_create_link_page( 20 );
+$created = ec_create_link_page( 20 );
+if ( defined( 'EC_TEST_ARTIST_IDENTITY_SAVE' ) ) {
+	return;
+}
 if ( 'backfill-content' === ( $argv[1] ?? '' ) ) {
 	require_once $artist_root . '/inc/link-pages/backfill-content.php';
 	$bio                                                    = "Legacy artist bio.\n\nSecond paragraph.";

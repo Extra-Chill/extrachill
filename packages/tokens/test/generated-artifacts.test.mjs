@@ -41,6 +41,7 @@ test( 'css/tokens.css and css/tokens-dark.css match tokens.json', () => {
 
 for ( const [ script, file ] of [
 	[ 'generate-root-css.mjs', 'root.css' ],
+	[ 'generate-breakpoints-scss.mjs', '_breakpoints.scss' ],
 	[ 'generate-taxonomy-badges-css.mjs', 'taxonomy-badges.css' ],
 	[ 'generate-theme-json.mjs', 'theme.json' ],
 ] ) {
@@ -48,6 +49,71 @@ for ( const [ script, file ] of [
 		assert.equal( run( script ), committed( file ), `css/${ file } is stale. ${ REGENERATE }` );
 	} );
 }
+
+function luminance( hex ) {
+	assert.match( hex, /^#[\da-f]{6}$/i, 'Badge colors must be opaque sRGB hex values' );
+	const channels = hex.slice( 1 ).match( /../g ).map( ( byte ) => {
+		const value = parseInt( byte, 16 ) / 255;
+		return value <= 0.04045 ? value / 12.92 : ( ( value + 0.055 ) / 1.055 ) ** 2.4;
+	} );
+	return 0.2126 * channels[ 0 ] + 0.7152 * channels[ 1 ] + 0.0722 * channels[ 2 ];
+}
+
+const { categories } = JSON.parse( readFileSync( join( PROJECT, 'tokens.json' ), 'utf-8' ) );
+const badges = categories[ 'taxonomy-badge' ];
+
+test( 'published JS entry points expose canonical breakpoints and extended spacing', () => {
+	execFileSync( 'npm', [ 'run', 'build' ], { cwd: PROJECT, stdio: 'pipe' } );
+	const imports = [
+		[ '--input-type=module', 'import * as tokens from "@extrachill/tokens";' ],
+		[ '--input-type=commonjs', 'const tokens = require("@extrachill/tokens");' ],
+	];
+	for ( const [ mode, load ] of imports ) {
+		const output = execFileSync( process.execPath, [ mode, '-e', `${ load }
+			console.log(JSON.stringify({ breakpoints: tokens.breakpoints, spacing: tokens.spacing }));` ], {
+			cwd: PROJECT,
+			encoding: 'utf-8',
+		} );
+		const { breakpoints, spacing } = JSON.parse( output );
+		assert.deepEqual( breakpoints, { bpSm: '480px', bpMd: '768px', bpLg: '1024px' } );
+		for ( const [ name, key, value, px ] of [
+			[ 'spacing-2xl', 'spacing2xl', '3rem', 48 ],
+			[ 'spacing-3xl', 'spacing3xl', '4rem', 64 ],
+		] ) {
+			assert.equal( spacing[ key ].cssVar, `--${ name }` );
+			assert.equal( spacing[ key ].value, value );
+			assert.equal( spacing[ key ].px, px );
+		}
+	}
+} );
+
+test( 'all badge palette and override pairs meet WCAG AA (4.5:1)', () => {
+	const paletteKeys = Object.keys( badges ).filter( ( key ) => key.startsWith( 'palette-' ) );
+	assert.deepEqual( paletteKeys.sort(), Array.from( { length: 16 }, ( _, i ) => `palette-${ i }` ).sort() );
+	for ( const [ name, { bg, text } ] of Object.entries( badges ) ) {
+		const colors = [ luminance( bg ), luminance( text ) ];
+		const ratio = ( Math.max( ...colors ) + 0.05 ) / ( Math.min( ...colors ) + 0.05 );
+		assert.ok( ratio >= 4.5, `${ name } contrast is ${ ratio.toFixed( 3 ) }:1` );
+	}
+} );
+
+test( 'curated badge overrides win over palette slots at equal specificity', () => {
+	const rules = [ ...committed( 'taxonomy-badges.css' ).matchAll(
+		/^\.taxonomy-badge\.([\w-]+),\n\.taxonomy-badge\.\1:hover \{\n    background-color: var\(--badge-([\w-]+)-bg\);\n    color: var\(--badge-\2-text\);\n\}/gm
+	) ];
+	const selectors = rules.map( ( [ , selector ] ) => selector );
+	const paletteSelectors = Array.from( { length: 16 }, ( _, i ) => `badge-palette-${ i }` );
+	assert.deepEqual( selectors.slice( 0, 16 ), paletteSelectors );
+	assert.deepEqual( rules.map( ( [ , , key ] ) => key ).sort(), Object.keys( badges ).sort() );
+	for ( const [ , selector, key ] of rules ) {
+		const expected = key.startsWith( 'palette-' ) ? `badge-${ key }`
+			: key.startsWith( 'category-' ) ? `${ key }-badge` : key;
+		assert.equal( selector, expected );
+	}
+	assert.ok( selectors.slice( 16 ).includes( 'festival-bonnaroo' ) );
+	assert.ok( ! selectors.includes( 'location-oklahoma-city' ) );
+	assert.ok( ! selectors.includes( 'venue-badge' ) );
+} );
 
 test( 'tokens.json, CSS and theme.json agree (scripts/validate.mjs)', () => {
 	run( 'validate.mjs' );

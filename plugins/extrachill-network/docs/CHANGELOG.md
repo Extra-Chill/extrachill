@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.48.4] - 2026-11-29
+
+### Fixed
+- remove editor hint priming bounce
+
+## [2.48.3] - 2026-11-29
+
+### Fixed
+- generate readable colors for taxonomy badges
+
 ## [2.48.2] - 2026-11-29
 
 ### Fixed

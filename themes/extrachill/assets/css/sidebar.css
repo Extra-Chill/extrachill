@@ -26,7 +26,7 @@ h2.recent-title {
 	transition: box-shadow 0.18s;
 }
 
-@media (max-width: 700px) {
+@media (max-width: 767px) {
 	.sidebar-card {
 		padding: var(--spacing-md) var(--spacing-sm);
 		margin-bottom: var(--spacing-md);
@@ -34,7 +34,7 @@ h2.recent-title {
 }
 
 /* Sidebar Recent Posts Title Margin for Desktop */
-@media (min-width: 900px) {
+@media (min-width: 1024px) {
 	.sidebar {
 		margin-top: var(--spacing-xl);
 	}

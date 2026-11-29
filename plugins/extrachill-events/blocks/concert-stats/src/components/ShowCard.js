@@ -20,9 +20,8 @@
  *   - base:  `taxonomy-badge`
  *   - venue: `venue-badge` + `venue-<slug>`
  *   - city:  `location-badge` + `location-<slug>`
- * Terms without a custom per-term color fall back to the base
- * `taxonomy-badge` + `venue-badge`/`location-badge` styling, so every term
- * still reads as a badge. Artists are intentionally left as plain links —
+ * Terms without a custom color use a generated palette slot. Artists are
+ * intentionally left as plain links —
  * the artist taxonomy is excluded from the badge system by design (see
  * `extrachill_events_exclude_taxonomies`).
  *
@@ -36,26 +35,10 @@
 /**
  * Internal dependencies
  */
+import { taxonomyBadgeClasses } from '../../../taxonomy-badge-classes';
 import { formatShortDate } from '../utils/formatDate';
 import RsvpPassBadge from './RsvpPassBadge';
 import ShowRating from './ShowRating';
-
-/**
- * Build the taxonomy-badge class list for a venue / city term.
- *
- * @param {string} taxonomy Badge taxonomy: `venue` | `location`.
- * @param {string} slug     Term slug for the per-term color class.
- * @return {string|null} Space-joined badge classes, or null when unbadged.
- */
-const badgeClasses = ( taxonomy, slug ) => {
-	if ( 'venue' === taxonomy ) {
-		return `taxonomy-badge venue-badge venue-${ slug }`;
-	}
-	if ( 'location' === taxonomy ) {
-		return `taxonomy-badge location-badge location-${ slug }`;
-	}
-	return null;
-};
 
 /**
  * Render a venue / city term as a taxonomy-badge link when it has a
@@ -74,7 +57,9 @@ const TermLink = ( { term, className, taxonomy } ) => {
 
 	// The badge classes own the visual; the local link class would fight
 	// the badge's own background/color.
-	const finalClass = badgeClasses( taxonomy, term.slug ) || className;
+	const finalClass = taxonomy
+		? taxonomyBadgeClasses( taxonomy, term.slug )
+		: className;
 
 	if ( term.url ) {
 		return (

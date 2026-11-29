@@ -45,8 +45,7 @@ function extrachill_events_add_wrapper_classes( $wrapper_classes, $post_id ) {
 /**
  * Map festival/location taxonomies to theme badge classes
  *
- * Enables custom colors from theme's badge-colors.css via taxonomy-specific
- * classes (e.g., festival-bonnaroo, location-charleston).
+ * Preserves theme override classes and adds the generated palette fallback.
  *
  * @param array   $badge_classes  Default badge classes from data-machine-events.
  * @param string  $taxonomy_slug  Taxonomy name (festival, venue, location, etc.).
@@ -78,6 +77,10 @@ function extrachill_events_add_badge_classes( $badge_classes, $taxonomy_slug, $t
 			$badge_classes[] = 'genre-badge';
 			$badge_classes[] = 'genre-' . esc_attr( $term->slug );
 			break;
+	}
+
+	if ( function_exists( 'extrachill_taxonomy_badge_palette_class' ) && '' !== $term->slug ) {
+		$badge_classes[] = extrachill_taxonomy_badge_palette_class( $taxonomy_slug, $term->slug );
 	}
 
 	return $badge_classes;

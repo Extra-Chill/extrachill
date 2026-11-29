@@ -259,5 +259,14 @@ function badge_token_map(): array {
 function term_badge_colors( \WP_Term $term, string $tax_slug ): ?array {
 	$tokens = badge_token_map();
 	$key    = $tax_slug . '-' . $term->slug;
-	return $tokens[ $key ] ?? null;
+	if ( isset( $tokens[ $key ] ) ) {
+		return $tokens[ $key ];
+	}
+
+	if ( '' !== $term->slug && function_exists( 'extrachill_taxonomy_badge_slot' ) ) {
+		$slot = extrachill_taxonomy_badge_slot( $tax_slug, $term->slug );
+		return $tokens[ 'palette-' . $slot ] ?? null;
+	}
+
+	return null;
 }

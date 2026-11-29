@@ -123,7 +123,8 @@ function ec_finalize_external_artist_link_page_save( $link_page_id, $artist_id, 
 		}
 		return $restored ? $result : new WP_Error( 'artist_link_page_save_compensation_failed', 'The failed artist Link Page save could not be compensated.', array( 'cause' => $result->get_error_code() ) );
 	}
-	do_action( 'ec_link_page_save', $link_page_id );
+	// The editor already holds the exact page lock, including via REST.
+	do_action( 'ec_link_page_save', $link_page_id, true );
 	return true;
 }
 
@@ -133,21 +134,28 @@ function ec_finalize_external_artist_link_page_save( $link_page_id, $artist_id, 
  * Triggered by ec_link_page_save action to complete the save process
  * by triggering the sync action for associated artist profile.
  *
- * @param int $link_page_id The saved link page ID
+ * @param int  $link_page_id The saved Link Page ID.
+ * @param bool $composed     Whether the editor holds the page's composed save lock.
  * @return void
  */
-function ec_handle_link_page_save_completion( $link_page_id ) {
-	$artist_id = apply_filters('ec_get_artist_id', $link_page_id);
+function ec_handle_link_page_save_completion( $link_page_id, $composed = false ) {
+	if ( class_exists( \ExtraChillArtistPlatform\Artist_Link_Pages::class ) && \ExtraChillArtistPlatform\Artist_Link_Pages::is_refreshing_snapshot() ) {
+		return;
+	}
+	$artist_id = ec_get_artist_for_link_page( $link_page_id );
 	if ( $artist_id ) {
 		$blog = (int) ec_get_blog_id( 'artist' );
-		ec_with_blog( $blog, static function () use ( $artist_id ) {
-			if ( 'artist_profile' === get_post_type( $artist_id ) ) {
-				do_action( 'ec_artist_platform_sync', $artist_id );
+		ec_with_blog(
+			$blog,
+			static function () use ( $artist_id, $composed ) {
+				if ( 'artist_profile' === get_post_type( $artist_id ) ) {
+					do_action( 'ec_artist_platform_sync', $artist_id, $composed );
+				}
 			}
-		} );
+		);
 	}
 }
-add_action( 'ec_link_page_save', 'ec_handle_link_page_save_completion', 10, 1 );
+add_action( 'ec_link_page_save', 'ec_handle_link_page_save_completion', 10, 2 );
 
 /**
  * Process social icon form fields (social_type[], social_url[]) into structured array
@@ -417,6 +425,33 @@ function ec_handle_artist_profile_save( $artist_id, $save_data = array(), $files
 		return new WP_Error( 'invalid_artist_profile', 'Invalid artist profile ID' );
 	}
 
+	$result = ArtistDataSyncManager::during_managed_save(
+		$artist_id,
+		static function () use ( $artist_id, $save_data, $files_data ) {
+			return ec_persist_artist_profile_save( $artist_id, $save_data, $files_data );
+		}
+	);
+	if ( ! is_wp_error( $result ) ) {
+		/**
+		 * Fires after the editor has persisted the full artist profile save.
+		 *
+		 * @since 1.0.0
+		 * @param int $artist_id The ID of the saved artist profile.
+		 */
+		do_action( 'ec_artist_profile_save', $artist_id );
+	}
+	return $result;
+}
+
+/**
+ * Persist an editor profile save before firing its completion hook.
+ *
+ * @param int   $artist_id Artist profile ID.
+ * @param array $save_data Prepared profile data.
+ * @param array $files_data Uploaded files.
+ * @return true|WP_Error
+ */
+function ec_persist_artist_profile_save( $artist_id, $save_data, $files_data ) {
 	if ( array_key_exists( 'local_scene', $save_data ) ) {
 		$scene = extrachill_artist_platform_set_local_scene( $artist_id, $save_data['local_scene'] );
 		if ( is_wp_error( $scene ) ) {
@@ -500,22 +535,6 @@ function ec_handle_artist_profile_save( $artist_id, $save_data = array(), $files
 			}
 		}
 	}
-
-	/**
-	 * Fires when an artist profile needs post-save processing.
-	 *
-	 * This action hook triggers essential post-save operations like data
-	 * synchronization. Other plugins and theme functions can also hook in
-	 * to perform additional operations after the artist profile data is saved.
-	 *
-	 * Hooked functions should check for errors and may prevent save completion
-	 * by returning WP_Error or throwing exceptions.
-	 *
-	 * @since 1.0.0
-	 *
-	 * @param int $artist_id The ID of the artist profile that was saved.
-	 */
-	do_action( 'ec_artist_profile_save', $artist_id );
 
 	return true;
 }
