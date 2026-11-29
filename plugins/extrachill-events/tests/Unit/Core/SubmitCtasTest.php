@@ -97,6 +97,19 @@ final class SubmitCtasTest extends TestCase {
 		$this->assertSame( $lineup, extrachill_events_submit_prefill()['lineup'] );
 	}
 
+	public function test_robots_rule_matches_prefilled_submit_urls_but_not_plain_submit(): void {
+		$paths = apply_filters( 'extrachill_seo_robots_extra_disallow_paths', array( '/existing/' ) );
+		$this->assertSame( array( '/existing/', '/*?submit_' ), $paths );
+
+		// Robots rules match a path prefix, with * as a wildcard and ? as a literal.
+		$pattern = '~^' . str_replace( '\\*', '.*', preg_quote( $paths[1], '~' ) ) . '~';
+		foreach ( array( array( 'Some Venue' ), array( '', 'Austin' ), array( '', '', 'Some Band' ) ) as $args ) {
+			$url_path = str_replace( home_url(), '', extrachill_events_submit_url( ...$args ) );
+			$this->assertMatchesRegularExpression( $pattern, $url_path );
+		}
+		$this->assertDoesNotMatchRegularExpression( $pattern, str_replace( home_url(), '', extrachill_events_submit_url() ) );
+	}
+
 	public function test_venue_archive_cta_names_venue_and_prefills_city(): void {
 		$GLOBALS['submit_cta_tax']                     = 'venue';
 		$GLOBALS['submit_cta_term']                    = $this->term( 11, 'The Pour House' );
