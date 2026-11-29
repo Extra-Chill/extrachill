@@ -81,7 +81,7 @@ function extrachill_users_get_avatar_menu_items( $user_id ) {
 			'danger'   => false,
 		);
 		// The artist site's /manage-link-page/ routes owners to their Link Page
-		// editor (extrachill.link/edit after the cutover) and offers creation
+		// editor (extrachill.link/{slug}/edit) and offers creation
 		// otherwise, so one stable URL works from every site.
 		$items[] = array(
 			'id'       => 'link_page',
@@ -96,6 +96,20 @@ function extrachill_users_get_avatar_menu_items( $user_id ) {
 			'label'    => __( 'Create Artist Profile', 'extrachill-users' ),
 			'url'      => ec_get_site_url( 'artist' ) . '/create-artist',
 			'priority' => 30,
+			'danger'   => false,
+		);
+	}
+
+	$analytics_url = ec_users_get_link_page_tool_url( $user_id, 'analytics' );
+	if ( ! $analytics_url ) {
+		$analytics_url = extrachill_users_get_team_link_page_analytics_url( $user_id );
+	}
+	if ( $analytics_url ) {
+		$items[] = array(
+			'id'       => 'analytics',
+			'label'    => __( 'Analytics', 'extrachill-users' ),
+			'url'      => $analytics_url,
+			'priority' => 40,
 			'danger'   => false,
 		);
 	}
@@ -167,4 +181,26 @@ function extrachill_users_get_avatar_menu_items( $user_id ) {
 	unset( $item );
 
 	return $items;
+}
+
+/** Offer analytics to members of published venue or promoter Link Pages too. */
+function extrachill_users_get_team_link_page_analytics_url( int $user_id ): string {
+	$blog_id = (int) ec_get_blog_id( 'events' );
+	if ( ! $blog_id || ! function_exists( 'ec_get_link_page_tool_url' ) || ! function_exists( 'ec_get_link_page_id_for_owner' ) ) {
+		return '';
+	}
+	$members = new \ExtraChill\Users\Teams\TeamMembershipRepository();
+	foreach ( array( 'venue', 'promoter' ) as $type ) {
+		foreach ( $members->term_ids( $type, array(
+			'user_id' => $user_id,
+			'status'  => 'active',
+		) ) as $term_id ) {
+			$page_id = ec_get_link_page_id_for_owner( 'term:' . $blog_id . ':' . $type . ':' . $term_id );
+			$url     = is_int( $page_id ) && $page_id > 0 ? ec_get_link_page_tool_url( $page_id, 'analytics' ) : '';
+			if ( $url ) {
+				return $url;
+			}
+		}
+	}
+	return '';
 }

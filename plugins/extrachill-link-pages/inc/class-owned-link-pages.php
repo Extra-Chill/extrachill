@@ -267,7 +267,7 @@ abstract class Owned_Link_Pages {
 	 * @param string $operation Runtime operation.
 	 */
 	public static function operation_authorize( $resolved, $operation ) {
-		if ( ! in_array( $operation, array( 'read', 'save' ), true ) || ! self::binding_is_exact( $resolved ) ) {
+		if ( ! in_array( $operation, array( 'read', 'save', 'read-analytics' ), true ) || ! self::binding_is_exact( $resolved ) ) {
 			return false;
 		}
 		return static::authorize( (int) $resolved['owner']['object_id'] );

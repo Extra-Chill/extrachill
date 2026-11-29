@@ -191,36 +191,54 @@ add_filter( 'ec_link_page_root_slug', 'ec_network_link_page_root_slug' );
 /**
  * Endpoints for the extrachill.link /edit shell.
  *
- * The editor configuration and the owner adapter's REST API live on the artist
- * site, where extrachill-artist-platform is active. The shell reaches them with
+ * Each page's owner adapter runs on its canonical owner's site. The bare
+ * editor keeps its default destination. The shell reaches the APIs with
  * a short-lived bearer token minted from the local Link Pages session, so no
  * editor call depends on a cross-site loopback.
  *
  * @param mixed $endpoints Existing endpoints.
+ * @param int   $link_page_id Resolved page, or 0 for the bare editor.
  * @return mixed
  */
-function ec_network_link_page_edit_endpoints( $endpoints ) {
+function ec_network_link_page_edit_endpoints( $endpoints, $link_page_id = 0 ) {
 	if ( ! empty( $endpoints['configuration_url'] ) ) {
 		return $endpoints;
 	}
-	$base = ec_network_link_page_artist_api_base();
-	if ( ! $base ) {
+	$owner = $link_page_id ? ec_get_link_page_owner( $link_page_id ) : null;
+	$base  = $link_page_id ? '' : ec_network_link_page_artist_api_base();
+	$url   = is_array( $owner )
+		? get_rest_url( (int) $owner['blog_id'], 'extrachill/v1/link-pages/editor-configuration' )
+		: ( $base ? $base . '/link-pages/editor-configuration' : '' );
+	if ( ! $url ) {
 		return $endpoints;
 	}
 	return array(
-		'configuration_url' => $base . '/link-pages/editor-configuration',
+		'configuration_url' => $url,
 		'token_url'         => ec_network_link_session_token_url( true ),
 	);
 }
-add_filter( 'ec_link_page_edit_endpoints', 'ec_network_link_page_edit_endpoints' );
+add_filter( 'ec_link_page_edit_endpoints', 'ec_network_link_page_edit_endpoints', 10, 2 );
+
+/** Run the read ability where the Link Page's owner provider is loaded. */
+function ec_network_link_page_analytics_config( $config, $link_page_id ) {
+	$owner = ec_get_link_page_owner( $link_page_id );
+	if ( is_wp_error( $owner ) || empty( $owner['blog_id'] ) || get_current_blog_id() === (int) $owner['blog_id'] ) {
+		return $config;
+	}
+	$config['endpoint'] = get_rest_url( (int) $owner['blog_id'], 'wp-abilities/v1/abilities/extrachill/get-link-page-analytics/run' );
+	$config['tokenUrl'] = ec_network_link_session_token_url( true );
+	unset( $config['nonce'] );
+	return $config;
+}
+add_filter( 'ec_link_page_analytics_dashboard_config', 'ec_network_link_page_analytics_config', 10, 2 );
 
 /** Point explicit sign-in requests at the network, preserving the page ID. */
-function ec_network_link_page_edit_login_url( $url, $link_page_id ) {
+function ec_network_link_page_edit_login_url( $url, $link_page_id, $destination = '' ) {
 	if ( ! ec_get_site_url( 'link_pages' ) ) {
 		return $url;
 	}
-	$return = add_query_arg( 'ec_link_sso', '1', trailingslashit( ec_get_site_url( 'link_pages' ) ) . 'edit' );
-	if ( $link_page_id ) {
+	$return = add_query_arg( 'ec_link_sso', '1', '' !== $destination ? $destination : trailingslashit( ec_get_site_url( 'link_pages' ) ) . 'edit' );
+	if ( ! $destination && $link_page_id ) {
 		$return = add_query_arg( 'link_page', $link_page_id, $return );
 	}
 	return ec_network_link_session_url( 'ec_link_session_start', array(
@@ -228,12 +246,12 @@ function ec_network_link_page_edit_login_url( $url, $link_page_id ) {
 		'login'  => '1',
 	) );
 }
-add_filter( 'ec_link_page_edit_login_url', 'ec_network_link_page_edit_login_url', 10, 2 );
+add_filter( 'ec_link_page_edit_login_url', 'ec_network_link_page_edit_login_url', 10, 3 );
 
-/** Automatically sign in on /edit, but never loop if a browser rejects cookies. */
+/** Automatically sign in for owner tools, without looping if cookies are rejected. */
 function ec_network_link_page_require_edit_session() {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only navigation; the SSO validates its own state.
-	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! function_exists( 'ec_is_link_page_edit_request' ) || ! ec_is_link_page_edit_request() ) {
+	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! function_exists( 'ec_is_link_page_edit_request' ) || ( ! ec_is_link_page_edit_request() && ( ! function_exists( 'ec_link_page_tool_id' ) || ! ec_link_page_tool_id() ) ) ) {
 		return;
 	}
 	if ( is_user_logged_in() ) {
@@ -243,7 +261,7 @@ function ec_network_link_page_require_edit_session() {
 	if ( isset( $_GET['ec_link_sso'] ) ) {
 		return;
 	}
-	$url = ec_network_link_page_edit_login_url( '', absint( $_GET['link_page'] ?? 0 ) );
+	$url = function_exists( 'ec_link_page_tool_login_url' ) ? ec_link_page_tool_login_url() : ec_network_link_page_edit_login_url( '', 0 );
 	// phpcs:enable WordPress.Security.NonceVerification.Recommended
 	if ( $url ) {
 		nocache_headers();
@@ -404,13 +422,16 @@ function ec_network_onboarding_join_destination( $redirect_url, $user_id, $roles
 		return $redirect_url;
 	}
 	$artist_blog_id = (int) ec_get_blog_id( 'artist' );
-	$can_edit_here  = function_exists( 'ec_get_link_page_id_for_owner' ) && function_exists( 'ec_link_page_public_base_url' ) && function_exists( 'ec_get_link_page_edit_endpoints' )
+	$can_edit_here  = function_exists( 'ec_get_link_page_id_for_owner' ) && function_exists( 'ec_get_link_page_tool_url' ) && function_exists( 'ec_get_link_page_edit_endpoints' )
 		&& '' !== ( ec_get_link_page_edit_endpoints()['configuration_url'] ?? '' );
 	if ( $can_edit_here && $artist_blog_id && function_exists( 'ec_get_artists_for_user' ) ) {
 		foreach ( (array) ec_get_artists_for_user( (int) $user_id ) as $artist_id ) {
 			$link_page_id = ec_get_link_page_id_for_owner( 'post:' . $artist_blog_id . ':artist_profile:' . (int) $artist_id );
 			if ( ! is_wp_error( $link_page_id ) && (int) $link_page_id > 0 ) {
-				return add_query_arg( 'link_page', (int) $link_page_id, ec_link_page_public_base_url() . 'edit' );
+				$url = ec_get_link_page_tool_url( (int) $link_page_id, 'edit' );
+				if ( $url ) {
+					return $url;
+				}
 			}
 		}
 	}

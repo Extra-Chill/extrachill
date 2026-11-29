@@ -204,6 +204,27 @@ function ec_get_latest_artist_for_user( $user_id = null ) {
 	return $latest_artist_id > 0 ? $latest_artist_id : reset( $user_artists );
 }
 
+/** Pick the same published Link Page for both owner tools, from any site. */
+function ec_users_get_link_page_tool_url( $user_id, $tool ) {
+	$user_id = $user_id ? (int) $user_id : get_current_user_id();
+	if ( ! $user_id || ! function_exists( 'ec_get_link_page_tool_url' ) ) {
+		return '';
+	}
+	$artist_ids = array_map( 'intval', ec_get_artists_for_user( $user_id ) );
+	$latest     = (int) ec_get_latest_artist_for_user( $user_id );
+	if ( in_array( $latest, $artist_ids, true ) ) {
+		array_unshift( $artist_ids, $latest );
+	}
+	foreach ( array_unique( $artist_ids ) as $artist_id ) {
+		$link_page_id = ec_users_get_artist_link_page_id( $artist_id );
+		$url          = $link_page_id ? ec_get_link_page_tool_url( $link_page_id, $tool ) : '';
+		if ( $url ) {
+			return $url;
+		}
+	}
+	return '';
+}
+
 /**
  * Check if user can manage a specific artist profile
  *

@@ -39,7 +39,10 @@ function extrachill_artist_link_page_editor_configuration( $configuration, $attr
 		if ( ! $post || 'publish' !== $post->post_status || ! $link_page_id || ! ec_artist_link_page_is_published( $link_page_id ) ) {
 			continue;
 		}
-		if ( $requested_page_id && (int) $link_page_id === $requested_page_id ) {
+		if ( $requested_page_id ) {
+			if ( (int) $link_page_id !== $requested_page_id ) {
+				continue;
+			}
 			$requested_artist = (int) $artist_id;
 		}
 		$identities[] = array(
@@ -48,7 +51,7 @@ function extrachill_artist_link_page_editor_configuration( $configuration, $attr
 			'publicUrl' => function_exists( 'ec_get_link_page_public_url' ) ? ec_get_link_page_public_url( $link_page_id ) : 'https://extrachill.link/' . $post->post_name,
 		);
 	}
-	if ( ! $identities || ! function_exists( 'ec_enqueue_link_page_editor' ) || ! ec_enqueue_link_page_editor() ) {
+	if ( ! $identities || ( $requested_page_id && ! $requested_artist ) || ! function_exists( 'ec_enqueue_link_page_editor' ) || ! ec_enqueue_link_page_editor() ) {
 		return $configuration;
 	}
 	$asset_file = EXTRACHILL_ARTIST_PLATFORM_PLUGIN_DIR . 'build/blocks/link-page-editor/adapter.asset.php';
@@ -101,7 +104,7 @@ function extrachill_artist_link_page_editor_configuration( $configuration, $attr
 			),
 			array(
 				'label' => __( 'Analytics', 'extrachill-artist-platform' ),
-				'url'   => site_url( '/analytics' ),
+				'url'   => $requested_page_id ? ec_get_link_page_tool_url( $requested_page_id, 'analytics' ) : ec_users_get_link_page_tool_url( get_current_user_id(), 'analytics' ),
 			),
 			array(
 				'label' => __( 'QR Codes', 'extrachill-artist-platform' ),

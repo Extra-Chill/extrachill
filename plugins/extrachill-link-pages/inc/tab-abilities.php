@@ -559,7 +559,7 @@ function ec_mutate_link_page_layout_locked( $id, $name, $input ) {
 		}
 	}
 	if ( null !== $label ) {
-		if ( '' === $label ) {
+		if ( '' === $label || ec_is_link_page_tool( sanitize_title( $label ) ) ) {
 			return $error;
 		}
 		if ( $label !== $tabs[ $tab_id ]['label'] ) {

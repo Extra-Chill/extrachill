@@ -31,6 +31,20 @@ function ec_manage_link_page_route_to_editor() {
 }
 add_action( 'template_redirect', 'ec_manage_link_page_route_to_editor', 20 );
 
+/** Keep the old dashboard address as a user-specific entry point. */
+function ec_artist_analytics_route_to_link_page() {
+	if ( ! is_page( 'analytics' ) || ! is_user_logged_in() || get_current_blog_id() !== (int) ec_get_blog_id( 'artist' ) ) {
+		return;
+	}
+	$url = ec_users_get_link_page_tool_url( get_current_user_id(), 'analytics' );
+	if ( $url ) {
+		nocache_headers();
+		wp_safe_redirect( $url );
+		exit;
+	}
+}
+add_action( 'template_redirect', 'ec_artist_analytics_route_to_link_page', 20 );
+
 /**
  * Artists the current user manages that have no published Link Page.
  *

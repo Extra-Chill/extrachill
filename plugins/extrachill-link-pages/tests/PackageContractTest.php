@@ -63,6 +63,7 @@ final class PackageContractTest extends TestCase {
 				'inc/storage.php',
 				'inc/tab-abilities.php',
 				'inc/tabs.php',
+				'templates/analytics-shell.php',
 				'templates/components/feed.php',
 				'templates/components/single-link.php',
 				'templates/components/subscribe-inline-form.php',

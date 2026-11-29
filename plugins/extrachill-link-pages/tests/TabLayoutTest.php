@@ -564,7 +564,18 @@ final class TabLayoutTest extends TestCase {
 		$this->assertSame( array( 'shows', 'shows-2' ), array_column( $second['tabs'], 'slug' ) );
 		$this->assertSame( array(), $second['tabs'][0]['section_ids'] );
 		$this->assertSame( array( '40-section-1' ), $second['tabs'][1]['section_ids'] );
-		$ids       = array_column( $second['tabs'], 'id' );
+		$ids = array_column( $second['tabs'], 'id' );
+		foreach ( array( 'Edit', 'Analytics' ) as $reserved ) {
+			$this->assertInstanceOf( WP_Error::class, ec_run_link_page_tab_ability( 'create-link-page-tab', array(
+				'link_page_id' => 40,
+				'label'        => $reserved,
+			) ) );
+			$this->assertInstanceOf( WP_Error::class, ec_run_link_page_tab_ability( 'update-link-page-tab', array(
+				'link_page_id' => 40,
+				'tab_id'       => $ids[0],
+				'label'        => $reserved,
+			) ) );
+		}
 		$reordered = ec_run_link_page_tab_ability(
 			'reorder-link-page-tabs',
 			array(

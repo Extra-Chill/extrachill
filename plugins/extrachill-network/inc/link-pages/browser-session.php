@@ -93,7 +93,7 @@ function ec_network_link_session_url( string $action, array $args = array() ): s
 	return $base ? add_query_arg( array( 'action' => $action ) + $args, $base . '/wp-admin/admin-post.php' ) : '';
 }
 
-/** Allow only an HTTPS Link Pages root, public slug or /edit URL. */
+/** Allow only an HTTPS Link Pages root, public slug or owner tool URL. */
 function ec_network_link_session_return_url( string $url ): string {
 	$parts = wp_parse_url( $url );
 	if ( ! is_array( $parts ) || ec_network_link_session_scheme() !== ( $parts['scheme'] ?? '' )
@@ -102,12 +102,14 @@ function ec_network_link_session_return_url( string $url ): string {
 		return '';
 	}
 	$path = $parts['path'] ?? '/';
+	// Per-page owner tools may carry the SSO marker query.
+	$tool_path = (bool) preg_match( '~^/(?:[a-z0-9_-]|%[89a-f][a-f0-9])+/(?:edit|analytics)/?$~Di', $path );
 	// A public slug or slug/tab path. Permit encoded non-ASCII slug bytes, not encoded ASCII delimiters.
 	if ( ! preg_match( '~^/(?:(?:[a-z0-9_-]|%[89a-f][a-f0-9])+(?:/(?:[a-z0-9_-]|%[89a-f][a-f0-9])+)?/?)?$~Di', $path ) ) {
 		return '';
 	}
 	$query = $parts['query'] ?? '';
-	if ( '' !== $query && ( '/edit' !== rtrim( $path, '/' ) || ! preg_match( '/^(?:ec_link_sso=1(?:&link_page=[0-9]+)?|link_page=[0-9]+)$/D', $query ) ) ) {
+	if ( '' !== $query && ! ( $tool_path && 'ec_link_sso=1' === $query ) && ( '/edit' !== rtrim( $path, '/' ) || ! preg_match( '/^(?:ec_link_sso=1(?:&link_page=[0-9]+)?|link_page=[0-9]+)$/D', $query ) ) ) {
 		return '';
 	}
 	return $url;

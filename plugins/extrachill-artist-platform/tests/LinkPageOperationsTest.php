@@ -119,6 +119,16 @@ final class LinkPageOperationsTest extends EC_Artist_Platform_TestCase {
 		}
 	}
 
+	public function test_analytics_operation_requires_the_page_owner(): void {
+		$this->assertWPError( ec_prepare_link_page_operation( $this->link_page_id, 'read-analytics' ) );
+		$this->authorizeOwner();
+		$prepared = ec_prepare_link_page_operation( $this->link_page_id, 'read-analytics' );
+		$this->assertIsArray( $prepared );
+		$this->assertSame( $this->link_page_id, $prepared['resolved']['link_page_id'] );
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'subscriber' ) ) );
+		$this->assertWPError( ec_prepare_link_page_operation( $this->link_page_id, 'read-analytics' ) );
+	}
+
 	public function test_unknown_operation_is_rejected_by_owner_authorization(): void {
 		$this->authorizeOwner();
 

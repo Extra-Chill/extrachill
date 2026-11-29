@@ -236,7 +236,7 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Purpose:** Returns aggregated analytics data for an artist link page. See [link-page analytics](../../extrachill-api/docs/routes/analytics/link-page.md).
 - **Input:** `link_page_id` (integer, required): The link page post ID.; `date_range` (integer, optional): Number of days to query. Defaults to 30. [default 30]; `start_date` (string, optional): Inclusive start date in Y-m-d format. Requires end_date.; `end_date` (string, optional): Inclusive end date in Y-m-d format. Requires start_date..
 - **Output:** `object`: Aggregated analytics data for the link page. The callback returns the array supplied by the `extrachill_get_link_page_analytics` filter unchanged; it does not itself enforce nested fields. Invalid ownership, dates or missing provider return WP_Error. The Analytics provider returns `summary`, `chart_data` and `top_links`; for pages with tabs it adds `tab_views` (`[{id, slug, label, views}]`, one entry per current tab in tab order, from `extrch_link_page_daily_tab_views`). Pages without tabs have no `tab_views` key.
-- **Permission:** `is_user_logged_in`; execution validates the stored link page, resolves its owning artist, and requires `ec_can_manage_artist` for that artist.
+- **Permission:** A signed-in caller must pass the Link Page owner's `read-analytics` operation check via `ec_prepare_link_page_operation()`.
 - **Exposure:** `show_in_rest`: true. API: `/analytics/link-page`. CLI: none found.
 
 ### `extrachill/get-event-stats`

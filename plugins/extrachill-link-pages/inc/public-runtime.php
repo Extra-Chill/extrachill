@@ -108,6 +108,18 @@ function ec_get_link_page_public_url( $link_page_id ) {
 	return $slug && $base ? $base . rawurlencode( $slug ) . '/' : '';
 }
 
+/** Return a private tool URL for a published Link Page on the storage blog. */
+function ec_get_link_page_tool_url( $link_page_id, $tool ) {
+	if ( ! ec_is_link_page_tool( $tool ) ) {
+		return '';
+	}
+	$url = ec_with_link_page_storage_blog(
+		static fn() => 'publish' === get_post_field( 'post_status', $link_page_id ) ? ec_get_link_page_public_url( $link_page_id ) : ''
+	);
+	// The public URL builder can double-encode WordPress's stored percent escapes.
+	return is_string( $url ) && '' !== $url ? str_replace( '%25', '%', $url ) . $tool : '';
+}
+
 /** Return the owner-configured public query variable. */
 function ec_get_link_page_public_query_var() {
 	$query_var = apply_filters( 'ec_link_page_public_query_var', 'link_page' );
@@ -271,13 +283,17 @@ function ec_resolve_link_page_public_query() {
 		return;
 	}
 	global $wp_query;
-	unset( $GLOBALS['ec_link_page_tab_route'] );
-	$path     = trim( (string) wp_parse_url( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ) ), PHP_URL_PATH ), '/' );
-	$tab_path = ec_link_page_split_tab_path( $path );
+	unset( $GLOBALS['ec_link_page_tab_route'], $GLOBALS['ec_link_page_edit_request'], $GLOBALS['ec_link_page_tool_route'] );
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Parse before sanitizing so percent-encoded slugs are preserved.
+	$request    = wp_unslash( $_SERVER['REQUEST_URI'] ?? '' );
+	$path       = trim( (string) wp_parse_url( $request, PHP_URL_PATH ), '/' );
+	$child_path = ec_link_page_split_child_path( $path );
+	$tool       = ec_is_link_page_tool( $child_path[1] ?? '' ) ? $child_path[1] : '';
+	$tab_path   = $tool ? null : $child_path;
 	// Leave core-owned routes (sitemaps, robots.txt, feeds, favicon) to core.
 	if ( ( function_exists( 'get_query_var' ) && '' !== (string) get_query_var( 'sitemap' ) )
 		|| ( function_exists( 'is_robots' ) && is_robots() )
-		|| ( ! $tab_path && function_exists( 'is_feed' ) && is_feed() )
+		|| ( ! $child_path && function_exists( 'is_feed' ) && is_feed() )
 		|| ( function_exists( 'is_favicon' ) && is_favicon() ) ) {
 		return;
 	}
@@ -290,7 +306,14 @@ function ec_resolve_link_page_public_query() {
 		return;
 	}
 	if ( 'edit' === $path ) {
-		// Owner-neutral editing entry (see inc/edit-entry.php).
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only legacy navigation.
+		$legacy_id = isset( $_GET['link_page'] ) && is_string( $_GET['link_page'] ) ? absint( wp_unslash( $_GET['link_page'] ) ) : 0;
+		$url       = $legacy_id ? ec_get_link_page_tool_url( $legacy_id, 'edit' ) : '';
+		if ( $url ) {
+			ec_link_page_public_redirect( $url, 301 );
+			return;
+		}
+		nocache_headers();
 		$GLOBALS['ec_link_page_edit_request'] = true;
 		$wp_query->is_404                     = false;
 		status_header( 200 );
@@ -305,7 +328,9 @@ function ec_resolve_link_page_public_query() {
 		}
 		return;
 	}
-	$slug     = $tab_path[0] ?? ( $root ? $root_slug : $path );
+	$slug = $child_path[0] ?? ( $root ? $root_slug : $path );
+	// Do not turn an unmatched multi-segment path into a valid page slug.
+	$slug     = $tool ? sanitize_title( rawurldecode( $slug ) ) : $slug;
 	$resolved = ec_with_link_page_storage_blog(
 		static function () use ( $slug ) {
 			$ids = get_posts(
@@ -336,6 +361,19 @@ function ec_resolve_link_page_public_query() {
 				status_header( 500 );
 			}
 		}
+		return;
+	}
+	if ( $tool ) {
+		$GLOBALS['ec_link_page_tool_route'] = array(
+			'tool'         => $tool,
+			'link_page_id' => (int) $resolved->ID,
+		);
+		if ( 'edit' === $tool ) {
+			$GLOBALS['ec_link_page_edit_request'] = true;
+		}
+		$wp_query->is_404 = false;
+		status_header( 200 );
+		nocache_headers();
 		return;
 	}
 	if ( $tab_path ) {
@@ -407,6 +445,9 @@ function ec_link_page_public_template( $template ) {
 	if ( function_exists( 'ec_is_link_page_edit_request' ) && ec_is_link_page_edit_request() ) {
 		return EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'templates/edit-shell.php';
 	}
+	if ( 'analytics' === ( $GLOBALS['ec_link_page_tool_route']['tool'] ?? '' ) ) {
+		return EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'templates/analytics-shell.php';
+	}
 	$link_page_post_type = ec_link_page_post_type( get_current_blog_id() );
 	$resolved            = ! empty( $wp_query->posts[0] ) && get_post_type( $wp_query->posts[0] ) === $link_page_post_type;
 	if ( $resolved && ( ec_is_link_page_public_host() || is_singular( $link_page_post_type ) ) ) {
@@ -417,7 +458,7 @@ function ec_link_page_public_template( $template ) {
 
 /** Redirect direct CPT requests to the public host or a configured temporary target. */
 function ec_redirect_direct_link_page_request() {
-	if ( ! is_singular( ec_link_page_post_type( get_current_blog_id() ) ) ) {
+	if ( ! empty( $GLOBALS['ec_link_page_tool_route'] ) || ! is_singular( ec_link_page_post_type( get_current_blog_id() ) ) ) {
 		return;
 	}
 	$post = get_queried_object();
