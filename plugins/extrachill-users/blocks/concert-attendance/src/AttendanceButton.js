@@ -9,8 +9,8 @@
  * first paint matches the prior server output (label, marked state, count).
  *
  * Theme button classes:
- *   - button-2 (green accent) when marked
- *   - button-3 (neutral) or button-1 (primary) when unmarked
+ *   - button-secondary (green accent) when marked
+ *   - button-tertiary (neutral) or button-primary (primary) when unmarked
  *
  * @package
  */
@@ -203,8 +203,8 @@ const AttendanceButton = ( {
 	};
 
 	const label = marked ? labelActive : labelDefault;
-	const unmarkedClass = primary ? 'button-1' : 'button-3';
-	const buttonClass = marked ? 'button-2' : unmarkedClass;
+	const unmarkedClass = primary ? 'button-primary' : 'button-tertiary';
+	const buttonClass = marked ? 'button-secondary' : unmarkedClass;
 
 	return (
 		<>

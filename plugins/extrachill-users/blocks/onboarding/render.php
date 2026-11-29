@@ -151,7 +151,7 @@ ec_users_emit_onboarding_viewed_once( $user_id );
 			<div class="onboarding-error" id="onboarding-error" style="display: none;"></div>
 
 			<div class="onboarding-actions">
-				<button type="submit" class="button-1 button-large" id="onboarding-submit">
+				<button type="submit" class="button-primary button-large" id="onboarding-submit">
 					<?php esc_html_e( 'Complete Setup', 'extrachill-users' ); ?>
 				</button>
 			</div>

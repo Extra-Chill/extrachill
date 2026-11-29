@@ -35,9 +35,9 @@ class Test_Attendance_Button_Design_System extends WP_UnitTestCase {
 	 * @var string[]
 	 */
 	private const THEME_CLASSES = array(
-		'button-1',
-		'button-2',
-		'button-3',
+		'button-primary',
+		'button-secondary',
+		'button-tertiary',
 		'button-danger',
 		'button-small',
 		'button-medium',

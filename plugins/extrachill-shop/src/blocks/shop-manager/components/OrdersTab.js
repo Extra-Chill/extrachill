@@ -263,7 +263,7 @@ const OrdersTab = ( {
 				actions={
 					<button
 						type="button"
-						className="button-2 button-small"
+						className="button-secondary button-small"
 						onClick={ onRefresh }
 						disabled={ loading }
 					>
@@ -352,7 +352,7 @@ const OrdersTab = ( {
 					<div className="ec-asm__order-detail-header">
 						<button
 							type="button"
-							className="button-2 button-small"
+							className="button-secondary button-small"
 							onClick={ () => onSelectOrder( null ) }
 						>
 							&larr; Back
@@ -557,7 +557,7 @@ const OrdersTab = ( {
 													{ ! labelQuote && (
 														<button
 															type="button"
-															className="button-2 button-small"
+															className="button-secondary button-small"
 															onClick={
 																handleQuoteLabel
 															}
@@ -666,7 +666,7 @@ const OrdersTab = ( {
 															{ labelQuote.can_purchase && (
 																<button
 																	type="button"
-																	className="button-1 button-small"
+																	className="button-secondary button-small"
 																	onClick={
 																		handlePrintLabel
 																	}
@@ -705,7 +705,7 @@ const OrdersTab = ( {
 											href={ labelSuccess.label_url }
 											target="_blank"
 											rel="noopener noreferrer"
-											className="button-2 button-small"
+											className="button-secondary button-small"
 										>
 											Reprint Label
 										</a>
@@ -728,7 +728,7 @@ const OrdersTab = ( {
 											href={ selectedOrder.label_url }
 											target="_blank"
 											rel="noopener noreferrer"
-											className="button-2 button-small"
+											className="button-secondary button-small"
 										>
 											Reprint Label
 										</a>
@@ -755,7 +755,7 @@ const OrdersTab = ( {
 								</FieldGroup>
 								<button
 									type="button"
-									className="button-1 button-small"
+									className="button-primary button-small"
 									onClick={ handleMarkShipped }
 									disabled={
 										actionLoading || labelPurchasing
@@ -826,7 +826,7 @@ const OrdersTab = ( {
 									</button>
 									<button
 										type="button"
-										className="button-2 button-small"
+										className="button-secondary button-small"
 										onClick={ () =>
 											setShowRefundConfirm( false )
 										}

@@ -60,9 +60,9 @@ class Test_OAuth_Template_Design_System extends WP_UnitTestCase {
 	 */
 	private const ALLOWED = array(
 		'card',
-		'button-1',
-		'button-2',
-		'button-3',
+		'button-primary',
+		'button-secondary',
+		'button-tertiary',
 		'button-danger',
 		'button-small',
 		'button-medium',
@@ -156,7 +156,7 @@ class Test_OAuth_Template_Design_System extends WP_UnitTestCase {
 		foreach ( $submits as $button ) {
 
 			$this->assertMatchesRegularExpression(
-				'/class="[^"]*\bbutton-(1|2|3|danger)\b/',
+				'/class="[^"]*\bbutton-(primary|secondary|tertiary|danger)\b/',
 				$button,
 				"{$template}: a submit button has no theme button class: {$button}"
 			);

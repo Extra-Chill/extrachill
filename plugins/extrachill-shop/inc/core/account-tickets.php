@@ -227,7 +227,7 @@ function extrachill_shop_account_tickets_html( array $orders ): string {
 			foreach ( $order['passes'] as $pass ) {
 				$html .= '<li>' . esc_html( $pass['code'] . ' · ' . extrachill_shop_ticket_pass_status_label( $pass['status'] ) );
 				if ( '' !== $pass['url'] && 'active' === $pass['status'] ) {
-					$html .= ' <a class="button-2 button-small" href="' . esc_url( $pass['url'] ) . '">' . esc_html__( 'Open pass', 'extrachill-shop' ) . '</a>';
+					$html .= ' <a class="button-secondary button-small" href="' . esc_url( $pass['url'] ) . '">' . esc_html__( 'Open pass', 'extrachill-shop' ) . '</a>';
 				}
 				$html .= '</li>';
 			}

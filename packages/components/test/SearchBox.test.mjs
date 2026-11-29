@@ -12,3 +12,8 @@ test( 'search box gives its input a generic accessible name by default', () => {
 test( 'search box accepts context-specific accessible names', () => {
 	assert.match( source, /"aria-label": label/ );
 } );
+
+test( 'search is primary and clear is secondary, both at medium size', () => {
+	assert.match( source, /className: "button-primary button-medium", onClick: handleSearch/ );
+	assert.match( source, /className: "button-secondary button-medium", onClick: handleClear/ );
+} );

@@ -466,7 +466,7 @@ const ProductsTab = ( {
 						sellerProducts.length > 0 ? (
 							<button
 								type="button"
-								className="button-1 button-small"
+								className="button-primary button-small"
 								onClick={ startNew }
 							>
 								Add Product
@@ -494,7 +494,7 @@ const ProductsTab = ( {
 						{ typeof onOpenPayments === 'function' && (
 							<button
 								type="button"
-								className="button-2 button-small"
+								className="button-secondary button-small"
 								onClick={ onOpenPayments }
 							>
 								Go to Payments
@@ -570,7 +570,7 @@ const ProductsTab = ( {
 						<p>No products yet.</p>
 						<button
 							type="button"
-							className="button-1 button-small"
+							className="button-primary button-small"
 							onClick={ startNew }
 						>
 							Create your first product
@@ -634,7 +634,7 @@ const ProductsTab = ( {
 
 								<ActionRow className="ec-asm__actions">
 									<label
-										className="button-2 button-small"
+										className="button-secondary button-small"
 										htmlFor="ec-asm-image-input"
 									>
 										<input
@@ -654,7 +654,7 @@ const ProductsTab = ( {
 									pendingImageFiles.length > 0 ? (
 										<button
 											type="button"
-											className="button-1 button-small"
+											className="button-secondary button-small"
 											onClick={ uploadPendingImages }
 											disabled={ saving }
 										>
@@ -664,7 +664,7 @@ const ProductsTab = ( {
 									{ pendingImageFiles.length > 0 ? (
 										<button
 											type="button"
-											className="button-2 button-small"
+											className="button-secondary button-small"
 											onClick={ () => {
 												cleanupPreviews();
 												setPendingImageFiles( [] );
@@ -980,7 +980,7 @@ const ProductsTab = ( {
 							<ActionRow className="ec-asm__actions">
 								<button
 									type="button"
-									className="button-1 button-small"
+									className="button-primary button-small"
 									onClick={ save }
 									disabled={ saving }
 								>
@@ -989,7 +989,7 @@ const ProductsTab = ( {
 								{ editingId ? (
 									<button
 										type="button"
-										className="button-2 button-small"
+										className="button-secondary button-small"
 										onClick={ reset }
 										disabled={ saving }
 									>
