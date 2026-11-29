@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.48.6] - 2026-11-29
+
+### Fixed
+- correct MCP tool names in server card; advertise auth as sole OAuth authorization server
+
 ## [2.48.5] - 2026-11-29
 
 ### Fixed
