@@ -334,13 +334,13 @@ body {
   opacity: 1;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
   .extrch-link-page-content-wrapper {
     padding: 2em;
   }
 }
 
-@media (max-width: 600px) {
+@media (max-width: 480px) {
   .extrch-link-page-container {
     padding: 15px;
   }
@@ -518,7 +518,7 @@ body {
   text-align: center;
   color: var(--link-page-muted-text-color);
 }
-@media (max-width: 600px) {
+@media (max-width: 480px) {
   .extrch-link-page-subscribe-inline-form-container {
     padding: 1em 0.7em 1em 0.7em;
     width: 100% !important;

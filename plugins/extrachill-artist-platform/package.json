@@ -37,6 +37,7 @@
   },
   "devDependencies": {
     "@babel/core": "^7.29.7",
+    "@extrachill/tokens": "file:../../packages/tokens",
     "@wordpress/babel-preset-default": "^8.55.0",
     "@wordpress/jest-preset-default": "^14.2.0",
     "@wordpress/scripts": "^37.0.0",
