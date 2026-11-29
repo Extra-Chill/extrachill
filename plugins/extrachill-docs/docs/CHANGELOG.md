@@ -1,5 +1,10 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.16.1] - 2026-11-29
+
+### Fixed
+- migrate artist platform, link pages, and docs buttons
+
 ## [0.16.0] - 2026-11-29
 
 ### Changed
