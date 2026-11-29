@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.11.0] - 2026-11-29
+
+### Added
+- add breakpoints and extend spacing scale
+
 ## [0.10.2] - 2026-11-29
 
 ### Fixed
