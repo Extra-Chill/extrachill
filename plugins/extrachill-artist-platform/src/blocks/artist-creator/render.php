@@ -106,13 +106,15 @@ if ( $current_user->ID ) {
 
 // Build config payload for frontend
 $config = array(
-	'restUrl'           => rest_url( 'extrachill/v1/' ),
-	'nonce'             => wp_create_nonce( 'wp_rest' ),
-	'prefill'           => $prefill,
-	'manageArtistUrl'   => home_url( '/manage-artist' ),
-	'createLinkPageUrl' => home_url( '/manage-link-page' ),
+	'restUrl'              => rest_url( 'extrachill/v1/' ),
+	'nonce'                => wp_create_nonce( 'wp_rest' ),
+	'prefill'              => $prefill,
+	'performerKinds'       => ec_artist_performer_kinds(),
+	'defaultPerformerKind' => EC_ARTIST_PERFORMER_KIND_DEFAULT,
+	'manageArtistUrl'      => home_url( '/manage-artist' ),
+	'createLinkPageUrl'    => home_url( '/manage-link-page' ),
 	// Shown once the shop rollout reaches this user; the new artist makes them a seller.
-	'createShopUrl'     => function_exists( 'ec_feature_available' ) && ec_feature_available( 'shop', get_current_user_id() ) && function_exists( 'ec_get_shop_manager_url' ) ? ec_get_shop_manager_url() : '',
+	'createShopUrl'        => function_exists( 'ec_feature_available' ) && ec_feature_available( 'shop', get_current_user_id() ) && function_exists( 'ec_get_shop_manager_url' ) ? ec_get_shop_manager_url() : '',
 );
 
 // Enqueue frontend script and styles

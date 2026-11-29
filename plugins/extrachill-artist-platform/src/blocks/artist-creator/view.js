@@ -1,32 +1,38 @@
 /**
  * External dependencies
  */
-import React, { useMemo, useState } from 'react';
+import {
+	ActionRow,
+	FieldGroup,
+	ImagePreview,
+	InlineStatus,
+	MediaField,
+	Panel,
+	PanelHeader,
+} from '@extrachill/components';
 /**
  * WordPress dependencies
  */
-import { render } from '@wordpress/element';
-import { ActionRow, FieldGroup, ImagePreview, InlineStatus, MediaField, Panel, PanelHeader } from '@extrachill/components';
+import { render, useMemo, useState } from '@wordpress/element';
 /**
  * Internal dependencies
  */
 import { createArtist, uploadMedia } from '../shared/api/client';
 
 const useConfig = () => {
-	return useMemo(
-		() => {
-			const config = window.ecArtistCreatorConfig || {};
-			return {
-				restUrl: config.restUrl,
-				nonce: config.nonce,
-				prefill: config.prefill || {},
-				manageArtistUrl: config.manageArtistUrl || '/manage-artist',
-				createLinkPageUrl: config.createLinkPageUrl || '/manage-link-page',
-				createShopUrl: config.createShopUrl || '',
-			};
-		},
-		[]
-	);
+	return useMemo( () => {
+		const config = window.ecArtistCreatorConfig || {};
+		return {
+			restUrl: config.restUrl,
+			nonce: config.nonce,
+			prefill: config.prefill || {},
+			performerKinds: config.performerKinds,
+			defaultPerformerKind: config.defaultPerformerKind,
+			manageArtistUrl: config.manageArtistUrl || '/manage-artist',
+			createLinkPageUrl: config.createLinkPageUrl || '/manage-link-page',
+			createShopUrl: config.createShopUrl || '',
+		};
+	}, [] );
 };
 
 const App = () => {
@@ -36,6 +42,7 @@ const App = () => {
 	const [ createdArtist, setCreatedArtist ] = useState( null );
 	const [ formState, setFormState ] = useState( {
 		name: config.prefill?.artist_name || '',
+		performerKind: config.defaultPerformerKind,
 		profileImage: config.prefill?.avatar_thumb || '',
 		profileImageId: config.prefill?.avatar_id || null,
 		profileImageFile: null,
@@ -75,7 +82,10 @@ const App = () => {
 		setError( '' );
 
 		try {
-			const created = await createArtist( { name: formState.name } );
+			const created = await createArtist( {
+				name: formState.name,
+				performer_kind: formState.performerKind,
+			} );
 
 			if ( created?.id && formState.profileImageFile ) {
 				try {
@@ -125,38 +135,38 @@ const App = () => {
 
 	if ( createdArtist ) {
 		return (
-				<Panel>
-					<PanelHeader
-						title={ `Your artist profile "${ createdArtist.name }" has been created!` }
-						description="What would you like to do next?"
-					/>
-					<ActionRow className="ec-artist-creator__actions">
+			<Panel>
+				<PanelHeader
+					title={ `Your artist profile "${ createdArtist.name }" has been created!` }
+					description="What would you like to do next?"
+				/>
+				<ActionRow className="ec-artist-creator__actions">
+					<a
+						href={ config.manageArtistUrl }
+						className="button-2 button-small"
+					>
+						Manage Artist Profile
+					</a>
+					<a
+						href={ config.createLinkPageUrl }
+						className="button-1 button-small"
+					>
+						Create Link Page
+					</a>
+					{ config.createShopUrl && (
 						<a
-							href={ config.manageArtistUrl }
-							className="button-2 button-small"
-						>
-							Manage Artist Profile
-						</a>
-						<a
-							href={ config.createLinkPageUrl }
+							href={ config.createShopUrl }
 							className="button-1 button-small"
 						>
-							Create Link Page
+							Create Shop
 						</a>
-						{ config.createShopUrl && (
-							<a
-								href={ config.createShopUrl }
-								className="button-1 button-small"
-							>
-								Create Shop
-							</a>
-						) }
-					</ActionRow>
+					) }
+				</ActionRow>
 
 				{ error && (
 					<InlineStatus tone="error">Error: { error }</InlineStatus>
 				) }
-				</Panel>
+			</Panel>
 		);
 	}
 
@@ -168,7 +178,11 @@ const App = () => {
 			/>
 
 			<form onSubmit={ handleSubmit }>
-				<FieldGroup label="Artist Name" htmlFor="ec-artist-name" required>
+				<FieldGroup
+					label="Artist Name"
+					htmlFor="ec-artist-name"
+					required
+				>
 					<input
 						type="text"
 						id="ec-artist-name"
@@ -184,18 +198,53 @@ const App = () => {
 					/>
 				</FieldGroup>
 
+				<FieldGroup
+					label="Performer Type"
+					htmlFor="ec-artist-performer-kind"
+					help="Comedy acts are published as performers rather than bands. Genre only applies to music."
+				>
+					<select
+						id="ec-artist-performer-kind"
+						value={ formState.performerKind }
+						onChange={ ( e ) =>
+							setFormState( ( prev ) => ( {
+								...prev,
+								performerKind: e.target.value,
+							} ) )
+						}
+					>
+						{ Object.entries( config.performerKinds ).map(
+							( [ kind, label ] ) => (
+								<option key={ kind } value={ kind }>
+									{ label }
+								</option>
+							)
+						) }
+					</select>
+				</FieldGroup>
+
 				<MediaField
 					label="Profile Picture"
 					htmlFor="ec-artist-profile-image"
-					preview={ formState.profileImage ? <ImagePreview src={ formState.profileImage } alt="Profile preview" className="ec-artist-creator-image-preview" /> : null }
+					preview={
+						formState.profileImage ? (
+							<ImagePreview
+								src={ formState.profileImage }
+								alt="Profile preview"
+								className="ec-artist-creator-image-preview"
+							/>
+						) : null
+					}
 					empty="No profile image selected yet."
-						actions={
-							<>
-								<input
-									id="ec-artist-profile-image"
+					actions={
+						<>
+							<input
+								id="ec-artist-profile-image"
 								type="file"
 								accept="image/*"
-								onChange={ ( e ) => handleFileSelect( e.target.files?.[ 0 ] ) }
+								onChange={ ( e ) =>
+									handleFileSelect( e.target.files?.[ 0 ] )
+								}
 							/>
 							{ formState.profileImage ? (
 								<button
