@@ -181,6 +181,37 @@ class LinkPageSessionTest extends WP_UnitTestCase {
 		} );
 	}
 
+	public function test_signed_in_editor_records_the_hint_and_lifts_a_stale_logout_marker(): void {
+		$hint       = EC_LINK_EDITOR_HINT_COOKIE;
+		$signed_out = ec_network_link_signed_out_cookie();
+		$this->assertSame( array( $hint => '1' ), ec_network_link_editor_hint_changes( array() ) );
+		$this->assertSame( array(), ec_network_link_editor_hint_changes( array( $hint => '1' ) ) );
+		$this->assertSame(
+			array( $signed_out => '', $hint => '1' ),
+			ec_network_link_editor_hint_changes( array( $signed_out => '1795930000' ) )
+		);
+	}
+
+	public function test_edit_view_by_a_signed_in_user_is_not_redirected_to_sso(): void {
+		$original_server = $_SERVER;
+		$redirect        = static function ( $location ) {
+			throw new RuntimeException( $location );
+		};
+		add_filter( 'wp_redirect', $redirect );
+		$GLOBALS['ec_link_page_edit_request'] = true;
+		try {
+			wp_set_current_user( self::factory()->user->create() );
+			$_SERVER['HTTP_HOST'] = 'extrachill.link';
+			ec_network_link_page_require_edit_session();
+			$this->assertTrue( true );
+		} finally {
+			$_SERVER = $original_server;
+			remove_filter( 'wp_redirect', $redirect );
+			unset( $GLOBALS['ec_link_page_edit_request'] );
+			wp_set_current_user( 0 );
+		}
+	}
+
 	public function test_automatic_edit_handoff_passes_logout_time_without_prompting_for_login(): void {
 		$original_server  = $_SERVER;
 		$original_get     = $_GET;

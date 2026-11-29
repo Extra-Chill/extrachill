@@ -40,6 +40,38 @@ function ec_network_link_is_signed_out(): bool {
 	return isset( $_COOKIE[ ec_network_link_signed_out_cookie() ] );
 }
 
+/**
+ * A signed-in Link Pages session is an editor signal for the public pencil.
+ *
+ * Set on SSO finish and whenever /edit serves a signed-in user, so a session
+ * that predates the hint (or arrived without SSO) still primes the pencil.
+ */
+function ec_network_link_editor_hint_remember(): void {
+	if ( headers_sent() ) {
+		return;
+	}
+	foreach ( ec_network_link_editor_hint_changes( $_COOKIE ) as $name => $value ) {
+		ec_network_link_session_set_cookie( $name, $value, '' === $value ? 1 : time() + YEAR_IN_SECONDS, false );
+	}
+}
+
+/**
+ * Cookie writes needed to record a signed-in editor ('' clears a cookie).
+ *
+ * @param array $cookies Request cookies.
+ * @return array<string,string>
+ */
+function ec_network_link_editor_hint_changes( array $cookies ): array {
+	$changes = array();
+	if ( isset( $cookies[ ec_network_link_signed_out_cookie() ] ) ) {
+		$changes[ ec_network_link_signed_out_cookie() ] = '';
+	}
+	if ( '1' !== ( $cookies[ EC_LINK_EDITOR_HINT_COOKIE ] ?? '' ) ) {
+		$changes[ EC_LINK_EDITOR_HINT_COOKIE ] = '1';
+	}
+	return $changes;
+}
+
 /** Set a host-only Lax cookie, Secure when Link Pages is served over HTTPS. */
 function ec_network_link_session_set_cookie( string $name, string $value, int $expires, bool $http_only = true ): void {
 	setcookie(
@@ -247,9 +279,7 @@ function ec_network_link_session_finish() {
 	if ( ! $user || ! extrachill_users_establish_browser_handoff_session( $user, (int) ( $payload['two_factor_verified_at'] ?? 0 ) ) ) {
 		wp_die( 'Please sign in to the network again and complete any two-factor challenge, then retry.', '', array( 'response' => 403 ) );
 	}
-	// A signed-in Link Pages session is an editor signal for the public pencil.
-	ec_network_link_session_set_cookie( ec_network_link_signed_out_cookie(), '', 1, false );
-	ec_network_link_session_set_cookie( EC_LINK_EDITOR_HINT_COOKIE, '1', time() + YEAR_IN_SECONDS, false );
+	ec_network_link_editor_hint_remember();
 	wp_safe_redirect( $payload['redirect_url'], 303 );
 	exit;
 }
