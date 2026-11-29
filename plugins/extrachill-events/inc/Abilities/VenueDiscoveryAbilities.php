@@ -31,9 +31,48 @@ class VenueDiscoveryAbilities {
 	private const SCOPE = 'https://www.googleapis.com/auth/cloud-platform';
 
 	/**
-	 * Max results per Places API request (API maximum is 20).
+	 * Max results per Places API page (API maximum is 20).
 	 */
-	private const MAX_RESULTS = 20;
+	private const PAGE_SIZE = 20;
+
+	/**
+	 * Places only serves three pages (60 results) per Text Search query.
+	 */
+	private const MAX_PAGES_PER_QUERY = 3;
+
+	/**
+	 * Default number of Places requests one discovery run may spend.
+	 */
+	private const DEFAULT_MAX_REQUESTS = 12;
+
+	/**
+	 * Hard ceiling on Places requests one discovery run may spend.
+	 */
+	private const MAX_REQUESTS_CEILING = 30;
+
+	/**
+	 * Default query variants run when the caller does not supply a query.
+	 */
+	private const DEFAULT_QUERY_TERMS = array(
+		'music venues',
+		'live music venue',
+		'live music bar',
+		'jazz club',
+		'concert venue',
+	);
+
+	/**
+	 * Country aliases callers commonly type, keyed by normalized alias.
+	 */
+	private const COUNTRY_ALIASES = array(
+		'uk'                    => 'gb',
+		'unitedkingdom'         => 'gb',
+		'greatbritain'          => 'gb',
+		'britain'               => 'gb',
+		'usa'                   => 'us',
+		'unitedstates'          => 'us',
+		'unitedstatesofamerica' => 'us',
+	);
 
 	/**
 	 * DM config option that stores the Google service account JSON.
@@ -73,12 +112,19 @@ class VenueDiscoveryAbilities {
 								'type'        => 'boolean',
 								'description' => 'Include venues that already exist in our taxonomy. Default: false.',
 							),
+							'max_requests'  => array(
+								'type'        => 'integer',
+								'description' => 'Places request budget across query variants and result pages. Default: 12, max: 30.',
+							),
 						),
 					),
 					'output_schema'       => array(
 						'type'       => 'object',
 						'properties' => array(
 							'city'         => array( 'type' => 'string' ),
+							'query'        => array( 'type' => 'string' ),
+							'queries'      => array( 'type' => 'array' ),
+							'requests'     => array( 'type' => 'integer' ),
 							'total_found'  => array( 'type' => 'integer' ),
 							'new_venues'   => array( 'type' => 'integer' ),
 							'known_venues' => array( 'type' => 'integer' ),
@@ -112,7 +158,9 @@ class VenueDiscoveryAbilities {
 			return new \WP_Error( 'missing_city', 'City is required.', array( 'status' => 400 ) );
 		}
 
-		$query = $this->buildSearchQuery( $city, $custom_query );
+		$queries      = $this->buildSearchQueries( $city, $custom_query );
+		$max_requests = isset( $input['max_requests'] ) ? (int) $input['max_requests'] : self::DEFAULT_MAX_REQUESTS;
+		$max_requests = max( 1, min( self::MAX_REQUESTS_CEILING, $max_requests ) );
 
 		// Get access token.
 		$token = $this->accessToken();
@@ -120,11 +168,12 @@ class VenueDiscoveryAbilities {
 			return $token;
 		}
 
-		// Query Google Places.
-		$places = $this->searchPlaces( $token, $query );
-		if ( is_wp_error( $places ) ) {
-			return $places;
+		// Query Google Places across query variants and pages within the budget.
+		$search = $this->collectPlaces( $token, $queries, $max_requests );
+		if ( is_wp_error( $search ) ) {
+			return $search;
 		}
+		$places = $search['places'];
 
 		// Get existing venue terms for cross-reference.
 		$existing_venues = $this->getExistingVenueNames();
@@ -174,6 +223,7 @@ class VenueDiscoveryAbilities {
 				'state'         => $address_components['state'] ?? '',
 				'zip'           => $address_components['zip'] ?? '',
 				'country'       => $address_components['country'] ?? '',
+				'sublocality'   => $address_components['sublocality'] ?? '',
 				'website'       => $website,
 				'latitude'      => $lat,
 				'longitude'     => $lng,
@@ -186,7 +236,9 @@ class VenueDiscoveryAbilities {
 
 		return array(
 			'city'         => $city,
-			'query'        => $query,
+			'query'        => $queries[0],
+			'queries'      => $search['queries'],
+			'requests'     => $search['requests'],
 			'total_found'  => $total_found,
 			'new_venues'   => $new_count,
 			'known_venues' => $known_count,
@@ -215,27 +267,171 @@ class VenueDiscoveryAbilities {
 	}
 
 	/**
-	 * Check a Places result against the requested city and optional state.
+	 * Build the Places query variants for one discovery run.
 	 *
-	 * @param string $requested_location Requested city and optional state.
+	 * A caller-supplied query runs alone (paginated); otherwise several
+	 * small-venue phrasings run so dense metros surface more than one page.
+	 *
+	 * @param string $city         Requested city and optional region.
+	 * @param string $custom_query Optional caller-provided search terms.
+	 * @return string[] Unique location-aware Places queries.
+	 */
+	private function buildSearchQueries( string $city, string $custom_query ): array {
+		if ( '' !== $custom_query ) {
+			return array( $this->buildSearchQuery( $city, $custom_query ) );
+		}
+
+		$queries = array( $this->buildSearchQuery( $city, '' ) );
+		foreach ( self::DEFAULT_QUERY_TERMS as $term ) {
+			$queries[] = $this->buildSearchQuery( $city, $term );
+		}
+
+		return array_values( array_unique( $queries ) );
+	}
+
+	/**
+	 * Run query variants with pagination, deduplicating by place ID.
+	 *
+	 * @param string   $token        Access token.
+	 * @param string[] $queries      Places queries in priority order.
+	 * @param int      $max_requests Places request budget.
+	 * @return array|\WP_Error {places, queries, requests} or the first-request failure.
+	 */
+	private function collectPlaces( string $token, array $queries, int $max_requests ) {
+		$places   = array();
+		$requests = 0;
+		$ran      = array();
+
+		foreach ( $queries as $query ) {
+			$page_token = '';
+			for ( $page = 0; $page < self::MAX_PAGES_PER_QUERY && $requests < $max_requests; $page++ ) {
+				$result = $this->searchPlaces( $token, $query, $page_token );
+				++$requests;
+
+				if ( is_wp_error( $result ) ) {
+					if ( 1 === $requests ) {
+						return $result;
+					}
+					break;
+				}
+
+				$ran[ $query ] = true;
+				foreach ( (array) ( $result['places'] ?? array() ) as $place ) {
+					if ( ! is_array( $place ) ) {
+						continue;
+					}
+					$key = $this->placeKey( $place );
+					if ( '' !== $key && ! isset( $places[ $key ] ) ) {
+						$places[ $key ] = $place;
+					}
+				}
+
+				$page_token = (string) ( $result['nextPageToken'] ?? '' );
+				if ( '' === $page_token ) {
+					break;
+				}
+			}
+
+			if ( $requests >= $max_requests ) {
+				break;
+			}
+		}
+
+		return array(
+			'places'   => array_values( $places ),
+			'queries'  => array_keys( $ran ),
+			'requests' => $requests,
+		);
+	}
+
+	/**
+	 * Stable dedupe key for a Places result.
+	 *
+	 * @param array $place Places result.
+	 * @return string Place ID, or a name/address fallback.
+	 */
+	private function placeKey( array $place ): string {
+		$id = (string) ( $place['id'] ?? '' );
+		if ( '' !== $id ) {
+			return 'id:' . $id;
+		}
+
+		$name = $this->normalizeLocationPart( (string) ( $place['displayName']['text'] ?? '' ) );
+		if ( '' === $name ) {
+			return '';
+		}
+
+		return 'na:' . $name . '|' . $this->normalizeLocationPart( (string) ( $place['formattedAddress'] ?? '' ) );
+	}
+
+	/**
+	 * Check a Places result against the requested city and optional region.
+	 *
+	 * The city may match the locality, postal town (UK), or a borough-style
+	 * sublocality (Brooklyn/Queens report locality "New York"). Each
+	 * comma-separated qualifier after the city must match the result's
+	 * state/region or country, so "London, United Kingdom" accepts results
+	 * whose region is "England".
+	 *
+	 * @param string $requested_location Requested city and optional region/country.
 	 * @param array  $address_components Canonical Places address fields.
 	 * @return bool Whether the result belongs to the requested location.
 	 */
 	private function matchesRequestedLocation( string $requested_location, array $address_components ): bool {
-		$requested_parts = array_map( 'trim', explode( ',', $requested_location, 2 ) );
-		$requested_city  = $requested_parts[0];
-		$requested_state = $requested_parts[1] ?? '';
-		$result_city     = (string) ( $address_components['city'] ?? '' );
+		$requested_parts = array_values( array_filter( array_map( 'trim', explode( ',', $requested_location ) ), 'strlen' ) );
+		$requested_city  = $this->normalizeLocationPart( $requested_parts[0] ?? '' );
 
-		if ( '' === $requested_city || '' === $result_city || $this->normalizeLocationPart( $requested_city ) !== $this->normalizeLocationPart( $result_city ) ) {
+		if ( '' === $requested_city ) {
 			return false;
 		}
 
-		if ( '' === $requested_state ) {
-			return true;
+		$city_candidates = array();
+		foreach ( array( 'city', 'postal_town', 'sublocality' ) as $field ) {
+			$value = $this->normalizeLocationPart( (string) ( $address_components[ $field ] ?? '' ) );
+			if ( '' !== $value ) {
+				$city_candidates[] = $value;
+			}
 		}
 
-		return $this->normalizeState( $requested_state ) === $this->normalizeState( (string) ( $address_components['state'] ?? '' ) );
+		if ( ! in_array( $requested_city, $city_candidates, true ) ) {
+			return false;
+		}
+
+		$region_candidates = array();
+		foreach ( array( 'state', 'state_name' ) as $field ) {
+			$value = $this->normalizeState( (string) ( $address_components[ $field ] ?? '' ) );
+			if ( '' !== $value ) {
+				$region_candidates[] = $value;
+			}
+		}
+		foreach ( array( 'country', 'country_name' ) as $field ) {
+			$value = $this->normalizeCountry( (string) ( $address_components[ $field ] ?? '' ) );
+			if ( '' !== $value ) {
+				$region_candidates[] = $value;
+			}
+		}
+
+		foreach ( array_slice( $requested_parts, 1 ) as $qualifier ) {
+			$as_state   = $this->normalizeState( $qualifier );
+			$as_country = $this->normalizeCountry( $qualifier );
+			if ( ! in_array( $as_state, $region_candidates, true ) && ! in_array( $as_country, $region_candidates, true ) ) {
+				return false;
+			}
+		}
+
+		return true;
+	}
+
+	/**
+	 * Normalize a country name, code, or common alias.
+	 *
+	 * @param string $country Country name or code.
+	 * @return string Normalized country identifier.
+	 */
+	private function normalizeCountry( string $country ): string {
+		$normalized = $this->normalizeLocationPart( $country );
+
+		return self::COUNTRY_ALIASES[ $normalized ] ?? $normalized;
 	}
 
 	/**
@@ -263,7 +459,7 @@ class VenueDiscoveryAbilities {
 	 *
 	 * @return string|\WP_Error Access token, or a failure.
 	 */
-	private function accessToken() {
+	protected function accessToken() {
 		if ( ! class_exists( '\DataMachineBusiness\OAuth\Providers\GoogleServiceAccountAuth' ) ) {
 			return new \WP_Error(
 				'venue_discovery_provider_unavailable',
@@ -288,15 +484,23 @@ class VenueDiscoveryAbilities {
 
 
 	/**
-	 * Search Google Places API for venues.
+	 * Search Google Places API for one page of venues.
 	 *
-	 * @param string $token  Access token.
-	 * @param string $query  Search query.
-	 * @return array|\WP_Error Array of place results or error.
+	 * @param string $token      Access token.
+	 * @param string $query      Search query.
+	 * @param string $page_token Places nextPageToken from the previous page, if any.
+	 * @return array|\WP_Error {places, nextPageToken} or error.
 	 */
-	private function searchPlaces( string $token, string $query ) {
-		$response = wp_remote_post(
-			self::PLACES_API_URL,
+	private function searchPlaces( string $token, string $query, string $page_token = '' ) {
+		$body = array(
+			'textQuery' => $query,
+			'pageSize'  => self::PAGE_SIZE,
+		);
+		if ( '' !== $page_token ) {
+			$body['pageToken'] = $page_token;
+		}
+
+		$response = $this->postPlacesRequest(
 			array(
 				'headers' => array(
 					'Authorization'    => 'Bearer ' . $token,
@@ -304,6 +508,7 @@ class VenueDiscoveryAbilities {
 					'X-Goog-FieldMask' => implode(
 						',',
 						array(
+							'places.id',
 							'places.displayName',
 							'places.formattedAddress',
 							'places.addressComponents',
@@ -311,15 +516,11 @@ class VenueDiscoveryAbilities {
 							'places.types',
 							'places.location',
 							'places.googleMapsUri',
+							'nextPageToken',
 						)
 					),
 				),
-				'body'    => (string) wp_json_encode(
-					array(
-						'textQuery'      => $query,
-						'maxResultCount' => self::MAX_RESULTS,
-					)
-				),
+				'body'    => (string) wp_json_encode( $body ),
 			)
 		);
 
@@ -327,15 +528,38 @@ class VenueDiscoveryAbilities {
 			return $response;
 		}
 
-		$status = wp_remote_retrieve_response_code( $response );
-		$body   = json_decode( wp_remote_retrieve_body( $response ), true );
+		$status = (int) ( $response['status'] ?? 0 );
+		$body   = is_array( $response['body'] ?? null ) ? $response['body'] : array();
 
 		if ( 200 !== $status ) {
 			$msg = $body['error']['message'] ?? "Google Places API returned status {$status}";
 			return new \WP_Error( 'places_api_error', $msg );
 		}
 
-		return $body['places'] ?? array();
+		return array(
+			'places'        => (array) ( $body['places'] ?? array() ),
+			'nextPageToken' => (string) ( $body['nextPageToken'] ?? '' ),
+		);
+	}
+
+	/**
+	 * Send one Places Text Search request (overridable HTTP seam for tests).
+	 *
+	 * @param array $args wp_remote_post arguments.
+	 * @return array|\WP_Error {status: int, body: array} or transport error.
+	 */
+	protected function postPlacesRequest( array $args ) {
+		$response = wp_remote_post( self::PLACES_API_URL, $args );
+		if ( is_wp_error( $response ) ) {
+			return $response;
+		}
+
+		$body = json_decode( (string) wp_remote_retrieve_body( $response ), true );
+
+		return array(
+			'status' => (int) wp_remote_retrieve_response_code( $response ),
+			'body'   => is_array( $body ) ? $body : array(),
+		);
 	}
 
 	/**
@@ -343,7 +567,7 @@ class VenueDiscoveryAbilities {
 	 *
 	 * @return array Map of lowercase name => term_id.
 	 */
-	private function getExistingVenueNames(): array {
+	protected function getExistingVenueNames(): array {
 		$terms = get_terms(
 			array(
 				'taxonomy'   => 'venue',
@@ -430,20 +654,29 @@ class VenueDiscoveryAbilities {
 			}
 		}
 
-		$long   = static fn( string $type ): string => sanitize_text_field( (string) ( $parts[ $type ]['longText'] ?? '' ) );
-		$short  = static fn( string $type ): string => sanitize_text_field( (string) ( $parts[ $type ]['shortText'] ?? $parts[ $type ]['longText'] ?? '' ) );
-		$street = trim( $long( 'street_number' ) . ' ' . $long( 'route' ) );
-		$city   = $long( 'locality' );
+		$long        = static fn( string $type ): string => sanitize_text_field( (string) ( $parts[ $type ]['longText'] ?? '' ) );
+		$short       = static fn( string $type ): string => sanitize_text_field( (string) ( $parts[ $type ]['shortText'] ?? $parts[ $type ]['longText'] ?? '' ) );
+		$street      = trim( $long( 'street_number' ) . ' ' . $long( 'route' ) );
+		$postal_town = $long( 'postal_town' );
+		$city        = $long( 'locality' );
 		if ( '' === $city ) {
-			$city = $long( 'postal_town' );
+			$city = $postal_town;
+		}
+		$sublocality = $long( 'sublocality_level_1' );
+		if ( '' === $sublocality ) {
+			$sublocality = $long( 'sublocality' );
 		}
 
 		return array(
-			'address' => $street,
-			'city'    => $city,
-			'state'   => $short( 'administrative_area_level_1' ),
-			'zip'     => $long( 'postal_code' ),
-			'country' => $short( 'country' ),
+			'address'      => $street,
+			'city'         => $city,
+			'postal_town'  => $postal_town,
+			'sublocality'  => $sublocality,
+			'state'        => $short( 'administrative_area_level_1' ),
+			'state_name'   => $long( 'administrative_area_level_1' ),
+			'zip'          => $long( 'postal_code' ),
+			'country'      => $short( 'country' ),
+			'country_name' => $long( 'country' ),
 		);
 	}
 
