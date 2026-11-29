@@ -309,22 +309,14 @@ function extrachill_enqueue_new_topic_modal_assets() {
 		return;
 	}
 
-	$css_path = EXTRACHILL_COMMUNITY_PLUGIN_DIR . '/inc/home/assets/css/new-topic-modal.css';
-	$js_path  = EXTRACHILL_COMMUNITY_PLUGIN_DIR . '/inc/home/assets/js/new-topic-modal.js';
-
-	wp_enqueue_style(
-		'extrachill-new-topic-modal',
-		EXTRACHILL_COMMUNITY_PLUGIN_URL . '/inc/home/assets/css/new-topic-modal.css',
-		array(),
-		(string) filemtime($css_path)
-	);
+	$js_path = EXTRACHILL_COMMUNITY_PLUGIN_DIR . '/inc/home/assets/js/new-topic-modal.js';
 
 	wp_enqueue_script(
 		'extrachill-new-topic-modal',
 		EXTRACHILL_COMMUNITY_PLUGIN_URL . '/inc/home/assets/js/new-topic-modal.js',
 		array(),
-		(string) filemtime($js_path),
+		(string) filemtime( $js_path ),
 		true
 	);
 }
-add_action('wp_enqueue_scripts', 'extrachill_enqueue_new_topic_modal_assets');
+add_action( 'wp_enqueue_scripts', 'extrachill_enqueue_new_topic_modal_assets' );

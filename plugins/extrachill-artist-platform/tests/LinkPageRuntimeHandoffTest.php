@@ -210,6 +210,21 @@ final class LinkPageRuntimeHandoffTest extends EC_Artist_Platform_TestCase {
 		}
 	}
 
+	public function test_backfill_only_materializes_empty_bios_and_can_be_rerun(): void {
+		$this->require_real_runtime_fixture_source();
+		$result = $this->runSmokeFixture( 'combined-runtime-smoke.php', 'backfill-content' );
+
+		$this->assertSame( 'Combined artist excerpt.', $result['seeded'] );
+		$this->assertSame( '', $result['before'] );
+		$this->assertSame( array( 40 => array( 'bio' ) ), $result['preview']['changes'] );
+		$this->assertSame( array(), $result['preview']['errors'] );
+		$this->assertSame( $result['preview'], $result['applied'] );
+		$this->assertSame( "Legacy artist bio.\n\nSecond paragraph.", $result['after'] );
+		$this->assertTrue( $result['rendered_bio'] );
+		$this->assertTrue( $result['cleared_bio'] );
+		$this->assertSame( array( 'changes' => array(), 'errors' => array(), 'next_offset' => null ), $result['rerun'] );
+	}
+
 	public function test_saved_styles_response_matches_fresh_persisted_projection(): void {
 		$result = $this->runSmokeFixture( 'combined-runtime-smoke.php', 'save-styles-response' );
 		$this->assertTrue( $result['save_styles_response'] );
@@ -255,7 +270,7 @@ final class LinkPageRuntimeHandoffTest extends EC_Artist_Platform_TestCase {
 
 		$this->assertSame( 'social_failure', $result['saved'] );
 		$this->assertSame( array(), $result['save_hooks'] );
-		$this->assertSame( '', $result['persisted_bio'] );
+		$this->assertSame( 'Combined artist excerpt.', $result['persisted_bio'] );
 		$this->assertSame( 0, $result['social_count'] );
 		// Only the creation and end-of-request snapshot refreshes; the failed
 		// save fires no final hook (save_hooks above).

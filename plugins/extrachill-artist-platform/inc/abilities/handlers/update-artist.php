@@ -11,7 +11,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Update an existing artist profile. Supports partial updates.
  *
- * @param array $input { artist_id: int, name?: string, bio?: string, local_city?: string, genres?: string[], profile_image_id?: int, header_image_id?: int }.
+ * @param array $input { artist_id: int, name?: string, bio?: string, local_city?: string, genres?: string[], performer_kind?: string, profile_image_id?: int, header_image_id?: int }.
  * @return array|WP_Error
  */
 function extrachill_artist_platform_ability_update_artist( $input ) {
@@ -22,7 +22,7 @@ function extrachill_artist_platform_ability_update_artist( $input ) {
 	if ( ! extrachill_artist_platform_ability_artist_permission( $input ) ) {
 		return new WP_Error( 'artist_access_denied', 'You are not allowed to manage this artist.' );
 	}
-	$projection_fields  = array( 'name', 'bio', 'genres', 'profile_image_id' );
+	$projection_fields  = array( 'name', 'bio', 'genres', 'performer_kind', 'profile_image_id' );
 	$affects_projection = (bool) array_intersect( $projection_fields, array_keys( $input ) );
 	if ( ! $affects_projection ) {
 		return extrachill_artist_platform_ability_update_artist_under_lock( $input, 0 );
@@ -51,6 +51,16 @@ function extrachill_artist_platform_ability_update_artist_under_lock( $input, $l
 
 	if ( ! extrachill_artist_platform_ability_artist_permission( $input ) ) {
 		return new WP_Error( 'artist_access_denied', 'You are not allowed to manage this artist.' );
+	}
+
+	// Validate the performer kind before any write so an invalid value cannot
+	// leave a partially applied update behind.
+	$performer_kind = null;
+	if ( array_key_exists( 'performer_kind', $input ) ) {
+		$performer_kind = is_string( $input['performer_kind'] ) ? sanitize_key( $input['performer_kind'] ) : '';
+		if ( ! ec_artist_is_performer_kind( $performer_kind ) ) {
+			return ec_artist_invalid_performer_kind_error();
+		}
 	}
 
 	$artist_blog_id = ec_get_blog_id( 'artist' );
@@ -113,6 +123,16 @@ function extrachill_artist_platform_ability_update_artist_under_lock( $input, $l
 				restore_current_blog();
 			}
 			return $genre_result;
+		}
+	}
+
+	if ( null !== $performer_kind ) {
+		$kind_result = ec_artist_set_performer_kind( $artist_id, $performer_kind );
+		if ( is_wp_error( $kind_result ) ) {
+			if ( $did_switch ) {
+				restore_current_blog();
+			}
+			return $kind_result;
 		}
 	}
 

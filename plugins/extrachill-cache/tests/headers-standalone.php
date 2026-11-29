@@ -99,5 +99,23 @@ foreach ( array( $desktop_key, $mobile_key ) as $key ) {
 	extrachill_cache_header_test_assert_same( $filtered, $payload['headers'], 'safe headers survive cache storage for each device variant' );
 }
 
+$link_headers = array(
+	'link: <https://example.com/wp-json/>; rel="https://api.w.org/"',
+	'Link: <https://example.com/mcp>; rel="mcp"',
+);
+$expected_links = array(
+	array( 'name' => 'Link', 'value' => '<https://example.com/wp-json/>; rel="https://api.w.org/"' ),
+	array( 'name' => 'Link', 'value' => '<https://example.com/mcp>; rel="mcp"' ),
+);
+
+extrachill_cache_header_test_assert_same(
+	true,
+	extrachill_cache_store_page( $desktop_key, '<html><body>cached</body></html>', $link_headers, 1 ),
+	'page with multiple Link headers is stored successfully'
+);
+$payload = extrachill_cache_read( $desktop_key, 1, 60 );
+extrachill_cache_header_test_assert_same( $expected_links, $payload['headers'], 'both Link headers are stored in encounter order' );
+extrachill_cache_header_test_assert_same( $expected_links, extrachill_cache_filter_headers( $payload['headers'] ), 'both Link headers survive the cache HIT replay filter' );
+
 extrachill_cache_rrmdir( EXTRACHILL_CACHE_DIR );
 fwrite( STDOUT, "All header tests passed.\n" );

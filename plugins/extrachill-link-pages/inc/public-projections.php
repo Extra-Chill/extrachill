@@ -398,10 +398,13 @@ function ec_get_link_page_public_projection( $link_page_id, $request = array() )
 			return is_wp_error( $loaded ) ? $loaded : new WP_Error( 'link_page_public_projection_assets_failed', 'The Link Page owner assets could not be loaded.' );
 		}
 	}
-	// Page-owned content always wins over the deprecated projection
-	// fallback; the projection only fills fields the page does not yet own
-	// (extrachill-link-pages#37).
-	$owned = ec_read_link_page_persistence( $link_page_id );
+	// Ignore descriptions in live providers and older stored projections.
+	// An explicitly empty page bio is not an invitation to inherit one.
+	$owned             = ec_read_link_page_persistence( $link_page_id );
+	$projection['bio'] = is_wp_error( $owned ) ? '' : sanitize_textarea_field( $owned['bio'] );
+	if ( $projection['seo'] ) {
+		$projection['seo']['description'] = $projection['bio'];
+	}
 	if ( ! is_wp_error( $owned ) ) {
 		if ( ! empty( $owned['display_title_is_owned'] ) ) {
 			$projection['display_title'] = $owned['display_title'];
@@ -488,7 +491,9 @@ function ec_link_page_apply_host_features( $projection, $owned, $context ) {
 		 *                                     `session_url` (same-origin GET returning
 		 *                                     {token, expires_at} for a signed-in
 		 *                                     visitor, 401 otherwise), and optional
-		 *                                     `handoff_url` and `network_url`.
+		 *                                     `handoff_url`, `network_url`, and
+		 *                                     `editor_cookie` / `signed_out_cookie`
+		 *                                     (host-supplied cookie names; value `1`).
 		 * @param int         $link_page_id    Link Page ID.
 		 * @param string      $owner_reference Normalized owner reference.
 		 */
@@ -504,6 +509,15 @@ function ec_link_page_apply_host_features( $projection, $owned, $context ) {
 				$url = esc_url_raw( (string) ( $endpoints[ $key ] ?? '' ), array( 'http', 'https' ) );
 				if ( '' !== $url ) {
 					$attributes[ 'data-extrch-' . $attribute ] = $url;
+				}
+			}
+			foreach ( array(
+				'editor_cookie'     => 'editor-cookie',
+				'signed_out_cookie' => 'signed-out-cookie',
+			) as $key => $attribute ) {
+				$name = $endpoints[ $key ] ?? '';
+				if ( is_string( $name ) && preg_match( '/^[a-zA-Z0-9_-]+$/D', $name ) ) {
+					$attributes[ 'data-extrch-' . $attribute ] = $name;
 				}
 			}
 			$projection['_features']['edit'] = true;

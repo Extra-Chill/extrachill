@@ -2,8 +2,7 @@
 /**
  * Logout Functionality
  *
- * Custom logout handler with nonce verification using EC_Redirect_Handler
- * for consistent redirect behavior.
+ * Custom logout handler with nonce verification and a post-logout redirect.
  *
  * @package ExtraChill\Users
  */
@@ -36,15 +35,26 @@ function extrachill_handle_custom_logout() {
 		return;
 	}
 
-	$nonce = isset( $_GET['logout_nonce'] ) ? sanitize_text_field( wp_unslash( $_GET['logout_nonce'] ) ) : '';
-
-	if ( ! wp_verify_nonce( $nonce, 'custom-logout-action' ) ) {
+	$nonce   = isset( $_GET['logout_nonce'] ) && is_string( $_GET['logout_nonce'] ) ? sanitize_text_field( wp_unslash( $_GET['logout_nonce'] ) ) : '';
+	$user_id = get_current_user_id();
+	if ( ! $user_id || ! wp_verify_nonce( $nonce, 'custom-logout-action' ) ) {
 		return;
 	}
 
+	nocache_headers();
+	if ( ! headers_sent() ) {
+		header( 'Referrer-Policy: no-referrer' );
+	}
 	wp_logout();
 
-	$redirect = new EC_Redirect_Handler( home_url(), '', 'ec_logout' );
-	$redirect->redirect_to( home_url() );
+	/**
+	 * Filter where a verified custom logout goes after the local session ends.
+	 *
+	 * @param string $url     Default destination.
+	 * @param int    $user_id The user who just signed out.
+	 */
+	$url = apply_filters( 'ec_users_custom_logout_redirect', home_url(), $user_id );
+	wp_safe_redirect( $url, 303 );
+	exit;
 }
 add_action( 'init', 'extrachill_handle_custom_logout' );

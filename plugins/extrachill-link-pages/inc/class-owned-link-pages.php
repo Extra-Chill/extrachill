@@ -391,7 +391,13 @@ abstract class Owned_Link_Pages {
 						$reference,
 						$source['name'],
 						$slug,
-						static function ( $link_page_id, $owner_reference ) use ( $snapshot ) {
+						static function ( $link_page_id, $owner_reference, $created ) use ( $snapshot ) {
+							if ( $created && '' !== $snapshot['description'] && '' === (string) get_post_meta( $link_page_id, '_link_page_bio_text', true ) ) {
+								$saved = ec_save_link_page_persistence_composed_locked( $link_page_id, array( 'bio' => wp_slash( $snapshot['description'] ) ), '__return_true' );
+								if ( is_wp_error( $saved ) ) {
+									return $saved;
+								}
+							}
 							return self::finalize_owner_state( (int) $link_page_id, (string) $owner_reference, $snapshot, 'provision' );
 						},
 						false,
@@ -690,9 +696,8 @@ abstract class Owned_Link_Pages {
 	/**
 	 * Build the public projection shared by live and stored paths.
 	 *
-	 * The owner supplies identity: title, schema entity, socials, website and
-	 * a fallback description and image. The page owns content: its own bio and
-	 * profile image win whenever they are set.
+	 * The owner supplies identity and a legacy fallback image. The visible
+	 * bio and page SEO description come only from page persistence.
 	 *
 	 * @param array $snapshot     Validated snapshot.
 	 * @param int   $link_page_id Canonical Link Page ID.
@@ -703,9 +708,8 @@ abstract class Owned_Link_Pages {
 		$entity_id = (string) $node['@id'];
 		$owner_id  = (int) $snapshot['source'][ static::source_id_key() ];
 		$page      = ec_read_link_page_persistence( $link_page_id );
-		$page_bio  = is_wp_error( $page ) ? '' : trim( (string) ( $page['bio'] ?? '' ) );
+		$bio       = is_wp_error( $page ) ? '' : (string) $page['bio'];
 		$page_img  = is_wp_error( $page ) ? '' : trim( (string) ( $page['profile_image_url'] ?? '' ) );
-		$bio       = '' !== $page_bio ? $page_bio : $snapshot['description'];
 		$image_url = '' !== $page_img ? $page_img : $snapshot['image_url'];
 		$entity    = array(
 			'@type'       => static::SCHEMA_TYPE,

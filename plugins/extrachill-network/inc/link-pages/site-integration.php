@@ -138,10 +138,12 @@ function ec_network_link_page_management_endpoints( $endpoints, $link_page_id, $
 		return is_array( $endpoints ) ? $endpoints : array();
 	}
 	return array(
-		'permissions_url' => $base . '/artists/' . $artist_id . '/permissions',
-		'session_url'     => ec_network_link_session_token_url(),
-		'handoff_url'     => ec_network_link_session_url( 'ec_link_session_start' ),
-		'network_url'     => ec_get_site_url( 'main' ),
+		'permissions_url'   => $base . '/artists/' . $artist_id . '/permissions',
+		'session_url'       => ec_network_link_session_token_url(),
+		'handoff_url'       => ec_network_link_session_url( 'ec_link_session_start' ),
+		'network_url'       => ec_get_site_url( 'main' ),
+		'editor_cookie'     => EC_LINK_EDITOR_HINT_COOKIE,
+		'signed_out_cookie' => ec_network_link_signed_out_cookie(),
 	);
 }
 add_filter( 'ec_link_page_management_endpoints', 'ec_network_link_page_management_endpoints', 20, 3 );
@@ -231,14 +233,14 @@ add_filter( 'ec_link_page_edit_login_url', 'ec_network_link_page_edit_login_url'
 /** Automatically sign in on /edit, but never loop if a browser rejects cookies. */
 function ec_network_link_page_require_edit_session() {
 	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Read-only navigation; the SSO validates its own state.
-	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! function_exists( 'ec_is_link_page_edit_request' ) || ! ec_is_link_page_edit_request() || is_user_logged_in() || isset( $_GET['ec_link_sso'] ) ) {
+	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! function_exists( 'ec_is_link_page_edit_request' ) || ! ec_is_link_page_edit_request() || is_user_logged_in() || ec_network_link_is_signed_out() || isset( $_GET['ec_link_sso'] ) ) {
 		return;
 	}
 	$url = ec_network_link_page_edit_login_url( '', absint( $_GET['link_page'] ?? 0 ) );
 	// phpcs:enable WordPress.Security.NonceVerification.Recommended
 	if ( $url ) {
 		nocache_headers();
-		wp_safe_redirect( $url );
+		wp_safe_redirect( add_query_arg( 'auto', '1', $url ) );
 		exit;
 	}
 }

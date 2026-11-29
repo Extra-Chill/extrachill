@@ -980,7 +980,7 @@ function ec_save_link_page_persistence_composed_locked( $link_page_id, $save_dat
 		);
 	}
 	if ( array_key_exists( 'bio', $save_data ) ) {
-		$bio                           = sanitize_text_field( wp_unslash( (string) $save_data['bio'] ) );
+		$bio                           = sanitize_textarea_field( wp_unslash( (string) $save_data['bio'] ) );
 		$writes['_link_page_bio_text'] = array(
 			'value'  => $bio,
 			'delete' => '' === $bio,
@@ -1201,7 +1201,7 @@ function ec_provision_owned_link_page_internal( $owner_reference, $title, $slug,
 				$finalized = ec_with_link_page_lock_scope(
 					$existing,
 					static function () use ( $existing, $owner_reference, $finalizer ) {
-						return ec_invoke_link_page_mutation_finalizer( $finalizer, array( (int) $existing, $owner_reference ) );
+						return ec_invoke_link_page_mutation_finalizer( $finalizer, array( (int) $existing, $owner_reference, false ) );
 					},
 					'combined'
 				);
@@ -1225,7 +1225,7 @@ function ec_provision_owned_link_page_internal( $owner_reference, $title, $slug,
 			$finalized = ec_with_link_page_lock_scope(
 				$result,
 				static function () use ( $result, $owner_reference, $finalizer ) {
-					return ec_invoke_link_page_mutation_finalizer( $finalizer, array( (int) $result, $owner_reference ) );
+					return ec_invoke_link_page_mutation_finalizer( $finalizer, array( (int) $result, $owner_reference, true ) );
 				},
 				'combined'
 			);

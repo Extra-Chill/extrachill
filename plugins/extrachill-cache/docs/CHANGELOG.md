@@ -2,6 +2,16 @@
 
 All notable changes to extrachill-cache are documented here.
 
+## [0.5.0] - 2026-11-29
+
+### Added
+- compress page bodies and enforce per-blog disk budgets
+
+## [0.4.1] - 2026-11-28
+
+### Fixed
+- preserve Link headers on cache hits
+
 ## [0.4.0] - 2026-11-11
 
 ### Added

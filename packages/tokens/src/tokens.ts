@@ -120,6 +120,34 @@ export const colors: Record< ColorTokenKey, ColorToken > = {
 		dark: '#fff',
 		description: 'Button text on accent backgrounds',
 	},
+	buttonPrimaryTextColor: {
+		cssVar: '--button-primary-text-color',
+		...tokensJson.categories.color['button-primary-text-color'],
+	},
+	buttonPrimaryHoverBg: {
+		cssVar: '--button-primary-hover-bg',
+		...tokensJson.categories.color['button-primary-hover-bg'],
+	},
+	buttonOnBrightTextColor: {
+		cssVar: '--button-on-bright-text-color',
+		...tokensJson.categories.color['button-on-bright-text-color'],
+	},
+	buttonSecondaryHoverBg: {
+		cssVar: '--button-secondary-hover-bg',
+		...tokensJson.categories.color['button-secondary-hover-bg'],
+	},
+	buttonSuccessHoverBg: {
+		cssVar: '--button-success-hover-bg',
+		...tokensJson.categories.color['button-success-hover-bg'],
+	},
+	buttonDangerTextColor: {
+		cssVar: '--button-danger-text-color',
+		...tokensJson.categories.color['button-danger-text-color'],
+	},
+	buttonDangerHoverBg: {
+		cssVar: '--button-danger-hover-bg',
+		...tokensJson.categories.color['button-danger-hover-bg'],
+	},
 	headerBackground: {
 		cssVar: '--header-background',
 		light: '#000',
@@ -204,7 +232,7 @@ export const typography: Record< TypographyTokenKey, StaticToken > = {
 	},
 	fontFamilyBody: {
 		cssVar: '--font-family-body',
-		value: "'Helvetica', 'Open Sans', serif",
+		value: "Helvetica, 'Open Sans', Arial, sans-serif",
 		description: 'Body text',
 	},
 	fontFamilyBrand: {
@@ -214,7 +242,7 @@ export const typography: Record< TypographyTokenKey, StaticToken > = {
 	},
 	fontFamilyMono: {
 		cssVar: '--font-family-mono',
-		value: "'Helvetica', Arial, sans-serif",
+		value: 'ui-monospace, SFMono-Regular, Menlo, Consolas, monospace',
 		description: 'Monospace / code',
 	},
 } as const;

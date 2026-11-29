@@ -46,8 +46,8 @@
     "typescript": "^5.4.5"
   },
   "dependencies": {
-    "@extrachill/components": "^0.9.4",
-    "@extrachill/tokens": "^0.9.1",
+    "@extrachill/components": "file:../../packages/components",
+    "@extrachill/tokens": "file:../../packages/tokens",
     "@wordpress/api-fetch": "^7.0.0",
     "@wordpress/block-editor": "^14.0.0",
     "@wordpress/blocks": "^15.9.0",

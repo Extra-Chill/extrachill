@@ -42,8 +42,14 @@ if ( ! function_exists( 'wp_json_encode' ) ) {
 
 if ( ! function_exists( 'is_tax' ) ) {
 	function is_tax( $taxonomies = array() ) {
-		unset( $taxonomies );
-		return (bool) ( $GLOBALS['test_is_tax'] ?? false );
+		if ( empty( $GLOBALS['test_is_tax'] ) ) {
+			return false;
+		}
+		// When a test pins the archive taxonomy, honor taxonomy-specific checks.
+		if ( ! empty( $taxonomies ) && isset( $GLOBALS['test_tax_taxonomy'] ) ) {
+			return in_array( $GLOBALS['test_tax_taxonomy'], (array) $taxonomies, true );
+		}
+		return true;
 	}
 }
 

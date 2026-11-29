@@ -49,6 +49,7 @@ function extrachill_events_is_location_archive(): bool {
  * Override document title for location archives on the events site.
  *
  * Changes "{City} Live Music Calendar" → "Live Music in {City} Tonight & This Week".
+ * A single non-music `?event_type=` filter swaps the noun: "Comedy in {City} …" (#1816).
  * Runs at priority 1000 to override extrachill-seo's default pattern.
  *
  * @hook document_title_parts
@@ -60,8 +61,15 @@ function extrachill_events_location_title( array $title_parts ): array {
 		return $title_parts;
 	}
 
-	$term_name            = single_term_title( '', false );
-	$title_parts['title'] = sprintf( 'Live Music in %s Tonight & This Week', $term_name );
+	$term_name      = single_term_title( '', false );
+	$location_title = function_exists( 'extrachill_events_location_archive_title' )
+		? extrachill_events_location_archive_title(
+			$term_name,
+			function_exists( 'extrachill_events_get_single_event_type_filter' ) ? extrachill_events_get_single_event_type_filter() : null
+		)
+		: sprintf( 'Live Music in %s', $term_name );
+
+	$title_parts['title'] = $location_title . ' Tonight & This Week';
 
 	return $title_parts;
 }

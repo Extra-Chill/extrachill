@@ -145,13 +145,13 @@
 
 	const fetchJson = async ( url, body, nonce ) => {
 		const controller = new AbortController();
+		let result;
 		const timer = setTimeout(
 			() => controller.abort(),
 			urlImportTimeoutMs
 		);
-		let response;
 		try {
-			response = await fetch( url, {
+			const response = await fetch( url, {
 				method: 'POST',
 				headers: {
 					'Content-Type': 'application/json',
@@ -162,11 +162,22 @@
 				body: JSON.stringify( body || {} ),
 				signal: controller.signal,
 			} );
+			const payload = await response.json().catch( ( err ) => {
+				if ( controller.signal.aborted ) {
+					throw err;
+				}
+				return {};
+			} );
+			result = { ok: response.ok, status: response.status, payload };
+		} catch ( err ) {
+			if ( ! controller.signal.aborted ) {
+				throw err;
+			}
+			result = { ok: false, timedOut: true };
 		} finally {
 			clearTimeout( timer );
 		}
-		const payload = await response.json().catch( () => ( {} ) );
-		return { ok: response.ok, status: response.status, payload };
+		return result;
 	};
 
 	const renderConfirmationEvents = ( listEl, events ) => {
@@ -190,6 +201,7 @@
 		if ( form ) {
 			form.hidden = false;
 		}
+		return form;
 	};
 
 	const hideManualForm = ( container ) => {
@@ -206,21 +218,24 @@
 			'.ec-event-submission__url-import'
 		);
 		if ( ! wrap ) {
-			return; // anonymous user, no URL import block rendered
+			return;
 		}
 		const skipsReview = wrap.dataset.skipsReview === '1';
 
 		const input = wrap.querySelector(
 			'.ec-event-submission__url-import-input'
 		);
+		const confirmPanel = wrap.querySelector(
+			'.ec-event-submission__url-import-confirm'
+		);
+		if ( ! input || ! confirmPanel ) {
+			return; // Anonymous visitors see a join prompt, not import controls.
+		}
 		const tryBtn = wrap.querySelector(
 			'.ec-event-submission__url-import-try'
 		);
 		const statusEl = wrap.querySelector(
 			'.ec-event-submission__url-import-status'
-		);
-		const confirmPanel = wrap.querySelector(
-			'.ec-event-submission__url-import-confirm'
 		);
 		const summaryEl = confirmPanel.querySelector(
 			'.ec-event-submission__url-import-summary'
@@ -236,6 +251,7 @@
 		);
 
 		const previewUrl = container.dataset.eventSourcePreview;
+		const timeoutUrl = container.dataset.eventSourcePreviewTimeout;
 		const submitUrl = container.dataset.eventSourceSubmit;
 		const nonce = container.dataset.restNonce;
 
@@ -254,7 +270,61 @@
 			eventsListEl.innerHTML = '';
 		};
 
+		let lastPrefilledLink = '';
+		const handoffToManualForm = ( url, message ) => {
+			const form = showManualForm( container );
+			const link = form?.querySelector( '[name="event_link"]' );
+			const addLink =
+				link && ( ! link.value || link.value === lastPrefilledLink );
+			if ( addLink ) {
+				link.value = url;
+				lastPrefilledLink = url;
+			}
+			setUrlStatus(
+				`${ message }${ addLink ? " We've added the link below." : '' } Upload a flyer or enter the event details below.`,
+				true
+			);
+			setState( 'error' );
+			if ( form && ! form.contains( form.ownerDocument.activeElement ) ) {
+				form.focus();
+			}
+		};
+
+		const recordPreviewTimeout = async ( url, duration ) => {
+			if ( ! timeoutUrl ) {
+				return;
+			}
+			// Use a separate request: the aborted preview may still finish server-side.
+			let source = '';
+			try {
+				const submitted = new URL( url );
+				if ( [ 'http:', 'https:' ].includes( submitted.protocol ) ) {
+					source = `${ submitted.origin }${ submitted.pathname }`;
+				}
+			} catch {
+				// Still record the timeout if the input was not a parseable URL.
+			}
+			await fetch( timeoutUrl, {
+				method: 'POST',
+				headers: {
+					'Content-Type': 'application/json',
+					...restNonceHeaders( nonce ),
+				},
+				credentials: 'same-origin',
+				keepalive: true,
+				body: JSON.stringify( {
+					input: {
+						url: source.length <= 4096 ? source : '',
+						duration_ms: duration,
+					},
+				} ),
+			} );
+		};
+
 		const runPreview = async () => {
+			if ( tryBtn.disabled || submitBtn.disabled ) {
+				return;
+			}
 			const url = ( input.value || '' ).trim();
 			if ( ! url ) {
 				setUrlStatus( 'Enter a URL to try.', true );
@@ -262,16 +332,30 @@
 			}
 
 			setState( 'loading' );
-			setUrlStatus( 'Checking that URL…' );
+			setUrlStatus( 'Checking that page…' );
 			resetConfirmation();
 			tryBtn.disabled = true;
 
+			const started = performance.now();
 			try {
-				const { ok, payload } = await fetchJson(
+				const { ok, payload, status, timedOut } = await fetchJson(
 					previewUrl,
 					{ url },
 					nonce
 				);
+				if ( timedOut || status === 504 ) {
+					if ( timedOut ) {
+						const duration = Math.round(
+							performance.now() - started
+						);
+						recordPreviewTimeout( url, duration ).catch( () => {} );
+					}
+					handoffToManualForm(
+						url,
+						'Checking that page took too long.'
+					);
+					return;
+				}
 				if ( ! ok ) {
 					const code = payload?.code || 'preview_failed';
 					const message =
@@ -286,12 +370,10 @@
 						return;
 					}
 					if ( code === 'no_events_found' ) {
-						setUrlStatus(
-							"We couldn't extract events from that page. Try the manual form below.",
-							true
+						handoffToManualForm(
+							url,
+							"We couldn't read events from that page."
 						);
-						setState( 'error' );
-						showManualForm( container );
 						return;
 					}
 					setUrlStatus( message, true );
@@ -339,18 +421,11 @@
 				setUrlStatus( '' );
 				setState( 'preview' );
 				hideManualForm( container );
-			} catch ( err ) {
-				if ( err && err.name === 'AbortError' ) {
-					setUrlStatus(
-						'That URL took too long to respond. Try again or use the manual form below.',
-						true
-					);
-				} else {
-					setUrlStatus(
-						'Something went wrong checking that URL. Try the manual form below.',
-						true
-					);
-				}
+			} catch {
+				setUrlStatus(
+					'Something went wrong checking that URL. Try the manual form below.',
+					true
+				);
 				setState( 'error' );
 				showManualForm( container );
 			} finally {

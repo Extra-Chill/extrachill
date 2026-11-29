@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.10.0] - 2026-11-28
+
+### Added
+- ship shared component styles and migrate the topic modal
+
 ## [0.9.6] - 2026-11-01
 
 ### Changed

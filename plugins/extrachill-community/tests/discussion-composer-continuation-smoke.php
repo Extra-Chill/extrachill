@@ -222,7 +222,18 @@ function render_topic_modal() {
 
 $GLOBALS['_test_can_publish'] = true;
 $_GET                         = $valid_query;
-check( 'valid authorized continuation marks modal for auto-open', false !== strpos( render_topic_modal(), 'data-auto-open="true"' ) );
+$modal_markup = render_topic_modal();
+check( 'valid authorized continuation marks modal for auto-open', false !== strpos( $modal_markup, 'data-auto-open="true"' ) );
+check( 'composer is a labelled dialog hidden until JS opens it', 1 === preg_match( '/id="new-topic-modal"[^>]+\bhidden\b[^>]+role="dialog"[^>]+aria-labelledby="new-topic-modal-title"/', $modal_markup ) );
+
+// This template uses no private modal shell classes. Keep its class vocabulary
+// pinned to the shared stylesheet shipped by the theme.
+$modal_classes = array();
+preg_match_all( '/\bclass="([^"]+)"/', $modal_markup, $modal_classes );
+check(
+	'composer markup uses the shared modal class contract',
+	array( 'ec-modal', 'ec-modal__backdrop', 'ec-modal__content', 'ec-modal__header', 'ec-modal__body' ) === $modal_classes[1]
+);
 
 $_GET = array_merge( $valid_query, array( 'entity_slug' => '../phish' ) );
 check( 'malformed continuation leaves modal closed', false !== strpos( render_topic_modal(), 'data-auto-open="false"' ) );

@@ -36,8 +36,15 @@ if ( ! function_exists( 'is_front_page' ) ) {
 
 if ( ! function_exists( 'is_tax' ) ) {
 	/** Return the fixture's taxonomy condition. */
-	function is_tax() {
-		return (bool) ( $GLOBALS['test_is_tax'] ?? false );
+	function is_tax( $taxonomies = array() ) {
+		if ( empty( $GLOBALS['test_is_tax'] ) ) {
+			return false;
+		}
+		// When a test pins the archive taxonomy, honor taxonomy-specific checks.
+		if ( ! empty( $taxonomies ) && isset( $GLOBALS['test_tax_taxonomy'] ) ) {
+			return in_array( $GLOBALS['test_tax_taxonomy'], (array) $taxonomies, true );
+		}
+		return true;
 	}
 }
 
@@ -118,7 +125,7 @@ final class BreadcrumbsTest extends TestCase {
 			$GLOBALS['wp_query']->is_tax         = false;
 			$GLOBALS['wp_query']->queried_object = null;
 		}
-		unset( $GLOBALS['test_query_vars'], $GLOBALS['test_is_tax'], $GLOBALS['test_queried_term'] );
+		unset( $GLOBALS['test_query_vars'], $GLOBALS['test_is_tax'], $GLOBALS['test_tax_taxonomy'], $GLOBALS['test_queried_term'] );
 		if ( $this->switched_to_events_site ) {
 			restore_current_blog();
 			$this->switched_to_events_site = false;
@@ -149,7 +156,11 @@ final class BreadcrumbsTest extends TestCase {
 	/** Ordinary taxonomy archives retain the queried term label. */
 	public function test_taxonomy_archive_keeps_term_breadcrumb(): void {
 		$GLOBALS['test_is_tax']       = true;
-		$GLOBALS['test_queried_term'] = (object) array( 'name' => 'Charleston' );
+		$GLOBALS['test_tax_taxonomy'] = 'location';
+		$GLOBALS['test_queried_term'] = (object) array(
+			'name'     => 'Charleston',
+			'taxonomy' => 'location',
+		);
 		if ( isset( $GLOBALS['wp_query'] ) ) {
 			$GLOBALS['wp_query']->is_tax         = true;
 			$GLOBALS['wp_query']->queried_object = $GLOBALS['test_queried_term'];

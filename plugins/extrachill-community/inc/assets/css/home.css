@@ -6,6 +6,32 @@
     }
 }
 
+/* Keep the page behind the shared modal from scrolling. */
+body.new-topic-modal-open {
+    overflow: hidden;
+}
+
+/* The composer uses the shared modal shell; normalize the embedded bbPress form. */
+#new-topic-modal .bbp-topic-form {
+    margin: 0;
+}
+
+#new-topic-modal .bbp-topic-form legend {
+    display: none;
+}
+
+#new-topic-modal .bbp-topic-form fieldset {
+    border: 0;
+    padding: 0;
+    margin: 0;
+}
+
+/* Let Blocks Everywhere's fixed editor escape the modal's scroll container. */
+.blocks-everywhere-editor-is-fullscreen #new-topic-modal .ec-modal__content,
+.blocks-everywhere-editor-is-fullscreen #new-topic-modal .ec-modal__body {
+    overflow: visible;
+}
+
 /* --- Homepage Topic Actions --- */
 .community-newcomer-welcome {
     width: 100%;

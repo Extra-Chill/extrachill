@@ -77,6 +77,11 @@
 	padding: var(--spacing-md, 1rem);
 }
 
+// PHP consumers keep the dialog in the DOM and toggle its hidden attribute.
+.ec-modal[hidden] {
+	display: none;
+}
+
 .ec-modal__backdrop {
 	position: fixed;
 	inset: 0;

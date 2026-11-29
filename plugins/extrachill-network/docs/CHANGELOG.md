@@ -1,5 +1,23 @@
 # Changelog
 
+## [2.48.2] - 2026-11-29
+
+### Fixed
+- end Link Pages and network sessions on logout
+
+## [2.48.1] - 2026-11-28
+
+### Fixed
+- serve HEAD on MCP discovery endpoints
+
+## [2.48.0] - 2026-11-28
+
+### Added
+- advertise MCP discovery on public hosts
+
+### Fixed
+- prevent duplicate Turnstile bot flags after verification
+
 ## [2.47.4] - 2026-11-28
 
 ### Fixed

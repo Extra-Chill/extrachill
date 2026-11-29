@@ -33,6 +33,16 @@ function ec_artist_restore_owned_meta_snapshots( $post_id, $snapshots ) {
 }
 
 /**
+ * Read the same plain-text artist bio for creation, migration, and snapshots.
+ *
+ * @param WP_Post $artist Canonical artist profile.
+ * @return string Plain-text bio with line breaks preserved.
+ */
+function ec_artist_link_page_seed_bio( $artist ) {
+	return sanitize_textarea_field( wp_strip_all_tags( $artist->post_excerpt ? $artist->post_excerpt : $artist->post_content ) );
+}
+
+/**
  * Create a link page for an artist profile (centralized creation logic)
  *
  * The runtime owner reference is the only artist/page binding: the runtime
@@ -83,7 +93,18 @@ function ec_create_link_page( $artist_id, $force = false ) {
 		$owner_reference,
 		$link_page_title,
 		$artist_profile_slug,
-		static function ( $new_link_page_id ) use ( $artist_id, $force ) {
+		static function ( $new_link_page_id, $reference, $created = null ) use ( $artist_id, $artist_post, $force ) {
+			unset( $reference );
+			if ( false === $created ) {
+				return true;
+			}
+			$bio = ec_artist_link_page_seed_bio( $artist_post );
+			if ( true === $created && '' !== $bio && '' === (string) get_post_meta( $new_link_page_id, '_link_page_bio_text', true ) ) {
+				$saved = ec_save_link_page_persistence_locked( $new_link_page_id, array( 'bio' => wp_slash( $bio ) ) );
+				if ( is_wp_error( $saved ) ) {
+					return $saved;
+				}
+			}
 			do_action( 'ec_link_page_created', $new_link_page_id, $artist_id, (bool) $force );
 			return true;
 		},
@@ -96,7 +117,7 @@ function ec_create_link_page( $artist_id, $force = false ) {
 	// Seed the artist name and profile photo now that provisioning released
 	// the page lock. The page already exists, so a failed push is logged
 	// rather than undoing the creation; the next artist save retries it.
-	$identity = function_exists( 'ec_artist_push_link_page_identity' ) ? ec_artist_push_link_page_identity( $artist_id ) : true;
+	$identity = ! empty( $result['created'] ) && function_exists( 'ec_artist_push_link_page_identity' ) ? ec_artist_push_link_page_identity( $artist_id, true ) : true;
 	if ( function_exists( 'ec_artist_report_link_page_identity_push' ) ) {
 		ec_artist_report_link_page_identity_push( $artist_id, $identity, 'create', $new_link_page_id );
 	}

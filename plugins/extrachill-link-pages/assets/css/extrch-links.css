@@ -139,6 +139,7 @@ body {
 }
 
 .extrch-link-page-bio {
+  white-space: pre-line;
   color: var(--link-page-text-color); /* Ensures bio uses the main text color variable */
   font-family: var(--link-page-body-font-family); /* Directly apply body font */
   font-size: 1.08em;

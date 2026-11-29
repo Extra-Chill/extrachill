@@ -78,3 +78,7 @@ jobs:
         run: node tools/check-abilities-docs.mjs
       - name: Ability documentation checker tests
         run: node --test tools/tests/check-abilities-docs.test.mjs
+      - name: Workspace dependencies resolve locally
+        run: node tools/check-workspace-deps.mjs
+      - name: Workspace dependency checker tests
+        run: node --test tools/tests/check-workspace-deps.test.mjs

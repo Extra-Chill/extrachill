@@ -199,6 +199,16 @@ const InfoTab = ({ formState, setFormState, selectedId }) => {
 				} ) ) }
 			/>
 
+			<FieldGroup label="Performer Type" help="Comedy acts are published as performers rather than bands. Genre only applies to music.">
+				<select
+					value={formState.performerKind}
+					onChange={(e) => setFormState((prev) => ({ ...prev, performerKind: e.target.value }))}
+				>
+					<option value="music">Music</option>
+					<option value="comedy">Comedy</option>
+				</select>
+			</FieldGroup>
+
 			<FieldGroup label="Genre">
 				<input
 					type="text"
@@ -540,6 +550,7 @@ const getInitialFormState = (artist) => ({
 	localSceneLabel: artist?.local_scene_label || artist?.local_scene || '',
 	scenePending: false,
 	genres: Array.isArray(artist?.genre_labels) ? artist.genre_labels.join(', ') : '',
+	performerKind: artist?.performer_kind === 'comedy' ? 'comedy' : 'music',
 	profileImage: artist?.profile_image_url || '',
 	headerImage: artist?.header_image_url || '',
 	profileImageId: artist?.profile_image_id || null,
@@ -593,7 +604,6 @@ const App = () => {
 		if (initialSelectedId) {
 			loadArtist(initialSelectedId);
 		}
-	 
 	}, [ initialSelectedId ]);
 
 	const handleSave = async () => {
@@ -624,6 +634,7 @@ const App = () => {
 				.split(',')
 				.map((g) => g.trim())
 				.filter(Boolean),
+			performer_kind: formState.performerKind,
 			profile_image_id: formState.profileImageId,
 			header_image_id: formState.headerImageId,
 		};

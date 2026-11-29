@@ -77,7 +77,7 @@ function wp_parse_url( $url, $component = -1 ) {
 function wp_unslash( $value ) {
 	return $value; }
 function sanitize_text_field( $value ) {
-	return trim( wp_strip_all_tags( (string) $value ) ); }
+	return trim( preg_replace( '/[\r\n\t ]+/', ' ', wp_strip_all_tags( (string) $value ) ) ); }
 function sanitize_textarea_field( $value ) {
 	return trim( wp_strip_all_tags( (string) $value ) ); }
 function sanitize_key( $value ) {
@@ -484,7 +484,7 @@ function get_posts( $args ) {
 	foreach ( ec_test_store( 'posts' ) as $id => $post ) {
 		if ( isset( $args['post_type'] ) && $post->post_type !== $args['post_type'] ) {
 			continue; }
-		if ( isset( $args['post_status'] ) && 'any' !== $args['post_status'] && ( $post->post_status ?? 'publish' ) !== $args['post_status'] ) {
+		if ( isset( $args['post_status'] ) && 'any' !== $args['post_status'] && ! in_array( $post->post_status ?? 'publish', (array) $args['post_status'], true ) ) {
 			continue; }
 		if ( isset( $args['name'] ) && ( $post->post_name ?? '' ) !== $args['name'] ) {
 			continue; }

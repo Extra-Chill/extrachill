@@ -19,6 +19,20 @@ Link Pages are stored as the `ec_link_page` post type on the dedicated Link
 Pages site; `ec_link_page_post_type()` returns that slug. Owner references live
 in `EC_LINK_PAGE_OWNER_META_KEY` (`_ec_link_page_owner_reference`).
 
+## Backfilling legacy artist content
+
+New artist Link Pages seed their bio and missing profile image from the artist
+profile. The live page bio is then read only from the page, even when cleared.
+Legacy owner image fallback is unchanged.
+
+For existing artist pages, run `wp extrachill artists backfill-link-page-content`
+with ExtraChill CLI, Artist Platform, and Link Pages active to preview the
+migration. Review the listed page IDs and fields, then rerun with `--apply` to
+copy missing values. The command uses the canonical Link Pages storage site and
+copies images into its media library. It never replaces populated fields.
+Run it once as a migration, not on a schedule: a later run can seed fields
+that an editor intentionally cleared after the migration.
+
 ## Owner adapter contract
 
 Owner plugins keep authorization and management operations in an operation
@@ -49,8 +63,9 @@ constant supports fresh network activation before host plugins can register
 runtime filters.
 
 The composed save finalizer receives `( $link_page_id, $persistence )`; the
-composed provision finalizer receives `( $link_page_id, $owner_reference )` for
-new, force-replaced, and existing exact owner pages. Finalizers return exactly
+composed provision finalizer receives `( $link_page_id, $owner_reference, $created )`.
+`$created` is true for new or force-replaced pages and false for existing pages.
+Finalizers return exactly
 `true` or `WP_Error`. Both run under the exact Link Page lock before any generic
 success hook. On failure, generic save metadata is restored or a newly created
 page is removed; an existing page remains unchanged. The finalizer owns

@@ -2,7 +2,7 @@
   "$schema": "https://schemas.wp.org/trunk/block.json",
   "apiVersion": 3,
   "name": "extrachill/user-settings",
-  "version": "1.35.2",
+  "version": "1.36.0",
   "title": "User Settings",
   "category": "widgets",
   "icon": "admin-generic",
@@ -14,6 +14,6 @@
   "textdomain": "extra-chill-community",
   "editorScript": "file:./index.js",
   "viewScriptModule": "file:./view.js",
-  "viewStyle": "file:./view.css",
+  "viewStyle": "extrachill-components",
   "render": "file:./render.php"
 }
