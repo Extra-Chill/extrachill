@@ -44,9 +44,10 @@ See the [README](../README.md) for the authorization model and OAuth setup.
   - `name` (string, required): the ability to run, for example `extrachill/add-venue`.
   - `site` (string, optional): network site key, for example `main`. Required when the ability is registered on more than one site.
   - `parameters` (object, optional, default `{}`): passed to the target ability.
-- **Output:** `{ name, site, result }`.
-  - On a local dispatch, it is the substrate `agents/ability-call` response plus `site`. That response also has `parameters` (with sensitive values redacted) and `parameters_redacted`.
-  - On a remote dispatch, it is `{ name, site, result }` only. Parameters are left out, because no local schema is available to redact them.
+- **Output:**
+  - A target image result (`type: "image"` with a valid, non-empty `image_base64` string) becomes an MCP image content block rather than JSON text. This works for both local and remote calls, including `datamachine/web-screenshot`. The target result stays JSON-safe across dispatch; `ability-call` decodes it to `{ type: "image", mimeType, results: <bytes>, _meta: { name, site, url, final_url, width, height } }` for the MCP adapter, which encodes the bytes for the client. For JSON REST consumers that need the base64 payload, call the target ability's run route directly.
+  - Other local results keep the substrate `agents/ability-call` response plus `site`, including `parameters` (with sensitive values redacted) and `parameters_redacted`.
+  - Other remote results keep `{ name, site, result }` only. Parameters are left out, because no local schema is available to redact them.
 - **Errors:**
   - `extrachill_mcp_ability_call_missing_name`.
   - `extrachill_mcp_ability_call_recursion`: the ability tried to call itself.
