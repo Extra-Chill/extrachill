@@ -113,8 +113,9 @@ namespace {
 
 	function wp_delete_file( $file ) {
 		if ( file_exists( $file ) ) {
-			unlink( $file );
+			return unlink( $file );
 		}
+		return false;
 	}
 
 	class OgSmokeImageTemplateAbility {
@@ -147,7 +148,7 @@ namespace {
 		if ( 'datamachine/render-image-template' !== $slug ) {
 			return null;
 		}
-		return new OgSmokeImageTemplateAbility();
+		throw new \RuntimeException( 'Anonymous callers cannot execute the public ability' );
 	}
 
 	function is_wp_error( $thing ) {
@@ -171,6 +172,14 @@ namespace {
 	register_shutdown_function( 'og_smoke_rmrf', $GLOBALS['og_smoke_uploads_base'] );
 }
 
+namespace DataMachine\Abilities\Media {
+	class ImageTemplateAbilities {
+		public static function renderTemplate( array $input ) {
+			return ( new \OgSmokeImageTemplateAbility() )->execute( $input );
+		}
+	}
+}
+
 // Minimal SystemTask stand-in: only the two abstract methods the real
 // base class declares. render_for_post()/cache_key_for() etc. are all
 // static and never touch job machinery, so nothing else is needed.
@@ -187,6 +196,7 @@ namespace {
 		public $ID;
 		public $post_type;
 		public $post_title = '';
+		public $post_status = 'publish';
 
 		public function __construct( int $id, string $post_type ) {
 			$this->ID        = $id;
