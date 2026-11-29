@@ -14,7 +14,6 @@ Conditional CSS/JS loading with `filemtime()` cache busting comes from `/inc/cor
 | `assets/css/archive.css` | Archive, search, and blog archive (`/all`) | `extrachill_enqueue_archive_styles()` (priority 20)
 | `assets/css/search.css` | Search results | `extrachill_enqueue_search_styles()` (priority 20)
 | `assets/css/sidebar.css` | Sidebar-enabled singular/post templates, 404 pages | `extrachill_enqueue_sidebar_styles()` (priority 20; only when `extrachill_sidebar_content` filter returns `false`)|
-| `assets/css/shared-tabs.css` | Shared tab components | Registered via `extrachill_register_shared_tabs()` (priority 5)
 | `assets/css/editor-style.css` | Block editor | `extrachill_enqueue_admin_styles()` (via `admin_enqueue_scripts` when editing posts)
 
 ### Shared component stylesheet
@@ -30,16 +29,18 @@ The frontend handle is not an admin-page or standalone-shell asset. Keep editor/
 | Script | Context | Entry Point |
 |--------|---------|-------------|
 | `assets/js/nav-menu.js` | Header search overlay open/close | `extrachill_enqueue_navigation_assets()`
-| `assets/js/shared-tabs.js` | Shared tab components with desktop/mobile logic | Registered alongside `shared-tabs.css` in `extrachill_register_shared_tabs()`
+| `assets/js/ui.js` | `extrachill/ui` Interactivity store (script module) | Registered by `extrachill_ui_register_script_module()` on `init`; enqueued by `extrachill_ui_enqueue()` only when a UI renderer such as `extrachill_ui_tabs()` prints markup
 | (none) | View tracking | Not present in current theme assets; the theme does not enqueue a view-tracking script. |
 
 ### Header Search Overlay Assets
 
 `extrachill_enqueue_navigation_assets()` loads `nav-menu.js` on every page and relies on `filemtime()` for versions so deployment changes flush caches without touching `functions.php`.
 
-### Shared Tabs & Sidebar Assets
+### UI Store & Sidebar Assets
 
-`extrachill_register_shared_tabs()` leaves the shared tab styles/scripts registered so templates or plugins can enqueue them when needed; the JavaScript manages desktop and accordion behaviors, hash updates, and emits the `sharedTabActivated` event for integrations.
+`extrachill/ui` is the theme's Interactivity API store for generic server-rendered UI pieces. `assets/js/ui.js` is a plain ES module that imports `@wordpress/interactivity` from core, so it needs no build step. Renderers in `inc/components/` call `extrachill_ui_enqueue()`, which enqueues the module and seeds server-side derived state with `wp_interactivity_state()`.
+
+`extrachill_ui_tabs( array $tabs, array $args = array() )` (`inc/components/ui-tabs.php`) returns responsive tabs as `ec-responsive-tabs` / `ec-tabs` markup with `data-wp-*` directives, passed through `wp_interactivity_process_directives()` so the first paint is complete. Each tab takes an `id`, a plain-text `label`, and either `content` HTML or a `callback` that echoes it. Panel ids are `{id_prefix}{id}` (default prefix `tab-`) and double as deep-link hashes. Below bp-md the panels render as an accordion; at bp-md and up a `tablist` selects the visible panel with arrow, Home and End keys. The layout styles live in the `@extrachill/components` stylesheet.
 
 Sidebar assets (including `sidebar.css`) load via `extrachill_enqueue_sidebar_styles()` only when no `extrachill_sidebar_content` override replaces the sidebar, ensuring widgets render styled content without extra overhead.
 
@@ -116,11 +117,11 @@ Loads search result styles.
 **File**: `/assets/css/search.css`
 **Dependencies**: `extrachill-root`, `extrachill-style`
 
-### extrachill_enqueue_shared_tabs()
-Registers shared tab styles and scripts so templates or plugins can enqueue them on demand.
+### extrachill_ui_enqueue()
+Enqueues the `extrachill/ui` script module and seeds its derived state. Called by UI renderers such as `extrachill_ui_tabs()`; templates do not enqueue tab assets themselves.
 
-**Files**: `shared-tabs.css`, `shared-tabs.js`
-**Dependencies**: `extrachill-root` for CSS, `wp-polyfill` and vanilla JS for scripts (no jQuery)
+**File**: `assets/js/ui.js`
+**Dependencies**: `@wordpress/interactivity` (core script module); styles come from `extrachill-components`
 
 ## JavaScript Loading
 
@@ -197,7 +198,6 @@ assets/
     single-post.css       # Single post styles
     archive.css           # Archive page styles
     search.css            # Search result styles
-    shared-tabs.css       # Tab interface styles
     share.css             # Social share buttons
     sidebar.css           # Sidebar component styles
     editor-style.css      # Block editor styles
@@ -205,7 +205,7 @@ assets/
     network-dropdown.css  # Network dropdown styles
   /js/
     nav-menu.js           # Header search overlay
-    shared-tabs.js        # Tab interface logic
+    ui.js                 # extrachill/ui Interactivity store (script module)
     mini-dropdown.js      # Small dropdown helper (dependency for share)
     share.js              # Share button interactions
   /fonts/

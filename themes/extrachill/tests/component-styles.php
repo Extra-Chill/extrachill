@@ -104,5 +104,6 @@ foreach ( $selectors as $selector ) {
 	component_test_require( 1 === preg_match( '/\\.' . $selector . '(?![\\w-])/', $css ), "The shipped stylesheet must define .$selector." );
 }
 component_test_require( 1 === preg_match( '/\.ec-modal\[hidden\]\s*\{\s*display:\s*none\s*;/', $css ), 'The shared CSS must keep closed PHP modals hidden.' );
+component_test_require( str_contains( $css, '.ec-responsive-tabs:not(.ec-responsive-tabs--mobile):not(.ec-responsive-tabs--desktop)' ), 'The shared CSS must lay out server-rendered extrachill_ui_tabs() markup.' );
 
 echo "Shared component asset and design-system contract passed.\n";

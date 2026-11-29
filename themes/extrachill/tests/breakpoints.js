@@ -30,8 +30,9 @@ for ( const file of [ 'style.css', ...fs.readdirSync( path.join( theme, 'assets/
 
 assert.ok( read( 'style.css' ).includes( `@media screen and (max-width: ${ belowMedium })` ) );
 const desktop = `(min-width: ${ medium })`;
-assert.ok( read( 'assets/css/shared-tabs.css' ).includes( `@media ${ desktop }` ) );
-assert.ok( read( 'assets/js/shared-tabs.js' ).includes( `window.matchMedia('${ desktop }')` ) );
+const componentStyles = fs.readFileSync( path.join( theme, '../../packages/components/styles/components.scss' ), 'utf8' );
+assert.ok( componentStyles.includes( `@media ${ desktop }` ), 'Server-rendered tabs must switch layouts at bp-md' );
+assert.ok( componentStyles.includes( `@media (max-width: ${ belowMedium })` ), 'Server-rendered tabs must use the accordion below bp-md' );
 
 const reference = read( 'design-system.html' );
 for ( const [ name, { value } ] of Object.entries( breakpoint ) ) {
@@ -42,4 +43,4 @@ const presets = JSON.parse( read( 'theme.json' ) ).settings.spacing.spacingSizes
 for ( const name of [ 'spacing-2xl', 'spacing-3xl' ] ) {
 	assert.equal( presets.find( ( { slug } ) => slug === name )?.size, spacing[ name ].value );
 }
-console.log( 'Theme breakpoint queries, shared tabs, design reference, and spacing presets match the tokens.' );
+console.log( 'Theme breakpoint queries, responsive tabs, design reference, and spacing presets match the tokens.' );
