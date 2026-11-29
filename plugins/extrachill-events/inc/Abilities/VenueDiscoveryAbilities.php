@@ -378,7 +378,7 @@ class VenueDiscoveryAbilities {
 	 * @return bool Whether the result belongs to the requested location.
 	 */
 	private function matchesRequestedLocation( string $requested_location, array $address_components ): bool {
-		$requested_parts = array_values( array_filter( array_map( 'trim', explode( ',', $requested_location ) ), 'strlen' ) );
+		$requested_parts = array_values( array_filter( array_map( 'trim', explode( ',', $requested_location ) ), static fn( string $part ): bool => '' !== $part ) );
 		$requested_city  = $this->normalizeLocationPart( $requested_parts[0] ?? '' );
 
 		if ( '' === $requested_city ) {
