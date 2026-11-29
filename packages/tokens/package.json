@@ -11,6 +11,7 @@
       "require": "./dist/index.js",
       "types": "./dist/index.d.ts"
     },
+    "./css/_breakpoints.scss": "./css/_breakpoints.scss",
     "./css/tokens.css": "./css/tokens.css",
     "./css/tokens-dark.css": "./css/tokens-dark.css",
     "./css/tokens-all.css": "./css/tokens-all.css",
@@ -31,7 +32,8 @@
     "generate:root-css": "node scripts/generate-root-css.mjs --out css/root.css",
     "generate:taxonomy-badges-css": "node scripts/generate-taxonomy-badges-css.mjs --out css/taxonomy-badges.css",
     "generate:theme-json": "node scripts/generate-theme-json.mjs --out css/theme.json",
-    "generate": "npm run generate:tokens-css && npm run generate:root-css && npm run generate:taxonomy-badges-css && npm run generate:theme-json",
+    "generate:breakpoints-scss": "node scripts/generate-breakpoints-scss.mjs --out css/_breakpoints.scss",
+    "generate": "npm run generate:tokens-css && npm run generate:root-css && npm run generate:taxonomy-badges-css && npm run generate:theme-json && npm run generate:breakpoints-scss",
     "validate": "node scripts/validate.mjs",
     "test": "node --test test/*.test.mjs",
     "typecheck": "tsc --noEmit",

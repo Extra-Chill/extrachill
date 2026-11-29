@@ -41,6 +41,7 @@ test( 'css/tokens.css and css/tokens-dark.css match tokens.json', () => {
 
 for ( const [ script, file ] of [
 	[ 'generate-root-css.mjs', 'root.css' ],
+	[ 'generate-breakpoints-scss.mjs', '_breakpoints.scss' ],
 	[ 'generate-taxonomy-badges-css.mjs', 'taxonomy-badges.css' ],
 	[ 'generate-theme-json.mjs', 'theme.json' ],
 ] ) {
@@ -58,7 +59,33 @@ function luminance( hex ) {
 	return 0.2126 * channels[ 0 ] + 0.7152 * channels[ 1 ] + 0.0722 * channels[ 2 ];
 }
 
-const badges = JSON.parse( readFileSync( join( PROJECT, 'tokens.json' ), 'utf-8' ) ).categories[ 'taxonomy-badge' ];
+const { categories } = JSON.parse( readFileSync( join( PROJECT, 'tokens.json' ), 'utf-8' ) );
+const badges = categories[ 'taxonomy-badge' ];
+
+test( 'published JS entry points expose canonical breakpoints and extended spacing', () => {
+	execFileSync( 'npm', [ 'run', 'build' ], { cwd: PROJECT, stdio: 'pipe' } );
+	const imports = [
+		[ '--input-type=module', 'import * as tokens from "@extrachill/tokens";' ],
+		[ '--input-type=commonjs', 'const tokens = require("@extrachill/tokens");' ],
+	];
+	for ( const [ mode, load ] of imports ) {
+		const output = execFileSync( process.execPath, [ mode, '-e', `${ load }
+			console.log(JSON.stringify({ breakpoints: tokens.breakpoints, spacing: tokens.spacing }));` ], {
+			cwd: PROJECT,
+			encoding: 'utf-8',
+		} );
+		const { breakpoints, spacing } = JSON.parse( output );
+		assert.deepEqual( breakpoints, { bpSm: '480px', bpMd: '768px', bpLg: '1024px' } );
+		for ( const [ name, key, value, px ] of [
+			[ 'spacing-2xl', 'spacing2xl', '3rem', 48 ],
+			[ 'spacing-3xl', 'spacing3xl', '4rem', 64 ],
+		] ) {
+			assert.equal( spacing[ key ].cssVar, `--${ name }` );
+			assert.equal( spacing[ key ].value, value );
+			assert.equal( spacing[ key ].px, px );
+		}
+	}
+} );
 
 test( 'all badge palette and override pairs meet WCAG AA (4.5:1)', () => {
 	const paletteKeys = Object.keys( badges ).filter( ( key ) => key.startsWith( 'palette-' ) );

@@ -30,7 +30,7 @@ import type {
 	TaxonomyBadgeTokenKey,
 } from './types';
 
-// Import raw taxonomy badge data from tokens.json
+// Load canonical values shared with the generated stylesheets.
 import tokensJson from '../tokens.json';
 
 // ─── Colors ──────────────────────────────────────────────────────────────────
@@ -424,6 +424,21 @@ export const spacing: Record< SpacingTokenKey, SpacingToken > = {
 		px: 32,
 		description: 'Extra large',
 	},
+	spacing2xl: {
+		cssVar: '--spacing-2xl',
+		...tokensJson.categories.spacing['spacing-2xl'],
+	},
+	spacing3xl: {
+		cssVar: '--spacing-3xl',
+		...tokensJson.categories.spacing['spacing-3xl'],
+	},
+} as const;
+
+/** Widths for matchMedia or CSS-in-JS, not CSS custom properties. */
+export const breakpoints = {
+	bpSm: tokensJson.categories.breakpoint['bp-sm'].value,
+	bpMd: tokensJson.categories.breakpoint['bp-md'].value,
+	bpLg: tokensJson.categories.breakpoint['bp-lg'].value,
 } as const;
 
 // ─── Badge Colors ────────────────────────────────────────────────────────────

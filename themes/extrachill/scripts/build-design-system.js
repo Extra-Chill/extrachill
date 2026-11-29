@@ -471,6 +471,14 @@ ${ badgeColorTokens.map( colorSwatch ).join( '\n' ) }
     </div>
   </div>
 
+  <h2>Breakpoints</h2>
+  <p>These are viewport widths, not CSS custom properties: <code>var()</code> does not work in a media query. Use the literal widths in plain CSS, the generated <code>_breakpoints.scss</code> partial in Sass, or the <code>breakpoints</code> export in JavaScript.</p>
+  <dl>
+${ Object.entries( tokens.categories.breakpoint ).map( ( [ name, { value, description } ] ) => `    <dt><code>${ esc( name ) }</code> — ${ esc( value ) }</dt>
+    <dd>${ esc( description ) }. Use <code>min-width: ${ esc( value ) }</code> at and above this step, or <code>max-width: ${ parseInt( value, 10 ) - 1 }px</code> for the paired lower range.</dd>` ).join( '\n' ) }
+  </dl>
+  <p>The theme switches from mobile (<code>max-width: ${ parseInt( tokens.categories.breakpoint['bp-md'].value, 10 ) - 1 }px</code>) to desktop (<code>min-width: ${ esc( tokens.categories.breakpoint['bp-md'].value ) }</code>). Standalone small-screen styles include ${ esc( tokens.categories.breakpoint['bp-sm'].value ) }.</p>
+
   <h2>Shared components</h2>
   <p class="section-note">These classes ship in the theme's <code>components.css</code> and work in PHP templates and React blocks.</p>
   <p class="ec-action-row">
