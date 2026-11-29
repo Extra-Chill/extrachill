@@ -183,7 +183,7 @@ function AvatarUpload( {
 				</p>
 				<label
 					htmlFor="ec-edit-profile-avatar-upload"
-					className={ `button-3 button-small${
+					className={ `button-tertiary button-small${
 						uploading ? ' is-disabled' : ''
 					}` }
 					style={ uploading ? styles.disabledButton : undefined }
@@ -287,7 +287,7 @@ function LinksManager( {
 					) }
 					<button
 						type="button"
-						className="button-3 button-small"
+						className="button-tertiary button-small"
 						onClick={ () => removeLink( index ) }
 						title="Remove link"
 					>
@@ -298,7 +298,7 @@ function LinksManager( {
 			<ActionRow>
 				<button
 					type="button"
-					className="button-3 button-small"
+					className="button-tertiary button-small"
 					onClick={ addLink }
 				>
 					+ Add Link
@@ -552,7 +552,7 @@ export function EditProfileApp( {
 											<ActionRow>
 												<a
 													href={ `${ artistSiteUrl }/manage-artist` }
-													className="button-2 button-small"
+													className="button-secondary button-small"
 													style={
 														styles.inlineButtonLink
 													}
@@ -565,7 +565,7 @@ export function EditProfileApp( {
 											<ActionRow>
 												<a
 													href={ `${ artistSiteUrl }/create-artist` }
-													className="button-2 button-small"
+													className="button-secondary button-small"
 													style={
 														styles.inlineButtonLink
 													}
@@ -594,7 +594,7 @@ export function EditProfileApp( {
 				<ActionRow>
 					<button
 						type="button"
-						className="button-1 button-small"
+						className="button-primary button-small"
 						style={ saving ? styles.disabledButton : undefined }
 						onClick={ handleSave }
 						disabled={ saving }
@@ -604,7 +604,7 @@ export function EditProfileApp( {
 					{ profileUrl && (
 						<a
 							href={ profileUrl }
-							className="button-3 button-small"
+							className="button-tertiary button-small"
 							style={ styles.inlineButtonLink }
 						>
 							View Public Profile

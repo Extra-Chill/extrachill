@@ -146,7 +146,7 @@ if ( bbp_is_forum_edit() ) : ?>
 
 					<?php do_action( 'bbp_theme_before_forum_form_submit_button' ); ?>
 
-					<button type="submit" id="bbp_forum_submit" name="bbp_forum_submit" class="button-1 button-large bbp-submit-button"><?php esc_html_e( 'Submit', 'extra-chill-community' ); ?></button>
+					<button type="submit" id="bbp_forum_submit" name="bbp_forum_submit" class="button-primary button-large bbp-submit-button"><?php esc_html_e( 'Submit', 'extra-chill-community' ); ?></button>
 
 					<?php do_action( 'bbp_theme_after_forum_form_submit_button' ); ?>
 

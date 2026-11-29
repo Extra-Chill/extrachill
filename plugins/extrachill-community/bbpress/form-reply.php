@@ -178,7 +178,7 @@ if ( bbp_is_reply_edit() ) : ?>
 				<div class="ec-reply-actions">
 					<?php do_action( 'bbp_theme_before_reply_form_submit_button' ); ?>
 
-					<button type="submit" id="bbp_reply_submit" name="bbp_reply_submit" class="button-1 button-large bbp-submit-button"><?php esc_html_e( 'Submit', 'extra-chill-community' ); ?></button>
+					<button type="submit" id="bbp_reply_submit" name="bbp_reply_submit" class="button-primary button-large bbp-submit-button"><?php esc_html_e( 'Submit', 'extra-chill-community' ); ?></button>
 
 					<?php do_action( 'bbp_theme_after_reply_form_submit_button' ); ?>
 				</div>

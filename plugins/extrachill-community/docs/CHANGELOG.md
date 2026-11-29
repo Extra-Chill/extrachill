@@ -1248,7 +1248,7 @@
 
 ### Changed
 - Updated CLAUDE.md documentation to clarify build system creates only ZIP file, not directory
-- Changed artist access tab button classes from `button` to `button-1 button-medium` for theme consistency
+- Changed the artist access tab from a generic button to the theme’s medium primary button for consistency
 
 ## [1.2.0] - 2025-12-20
 
@@ -1480,7 +1480,7 @@
 ### Changed
 - Refactored TinyMCE image upload JavaScript to remove IIFE wrapper for cleaner initialization
 - Added proper script dependencies to extrachill-mentions and custom-tinymce-plugin scripts
-- Improved button styling in user settings with button-1 and button-large classes for better theme consistency
+- Improved button styling in user settings with the theme’s large primary button style
 
 ### Fixed
 - Ensured proper script loading order with correct dependency declarations

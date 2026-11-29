@@ -134,7 +134,7 @@ $rendered                                    = render_artist_cta();
 check( 'render escapes the action URL', false !== strpos( $rendered, '&quot; onclick=&quot;alert(1)/create-artist' ) );
 check( 'render does not emit an executable injected attribute', false === strpos( $rendered, 'href="https://artist.extrachill.com/" onclick=' ) );
 check( 'render escapes the translated action label', false !== strpos( $rendered, '&lt;script&gt;Create&lt;/script&gt;' ) );
-check( 'render includes the established CTA classes', false !== strpos( $rendered, 'class="button-2 button-medium"' ) );
+check( 'render includes the established CTA classes', false !== strpos( $rendered, 'class="button-secondary button-medium"' ) );
 
 $home_css = file_get_contents( dirname( __DIR__ ) . '/inc/assets/css/home.css' );
 check(

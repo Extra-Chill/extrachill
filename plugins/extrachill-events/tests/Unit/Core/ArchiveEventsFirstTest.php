@@ -56,7 +56,6 @@ final class ArchiveEventsFirstTest extends TestCase {
 		$this->assertStringContainsString( "do_action( 'extrachill_archive_below_description' )", $source );
 	}
 
-	/** Map, merged scene prompt, and workspace action all register below the calendar. */
 	/** The theme only pads buttons that carry a size variant. */
 	public function test_archive_buttons_carry_a_theme_size_variant(): void {
 		$source = file_get_contents( dirname( __DIR__, 3 ) . '/inc/templates/archive.php' )
@@ -70,6 +69,16 @@ final class ArchiveEventsFirstTest extends TestCase {
 		}
 	}
 
+	/** Workspace link sizing is independent of the booking button's visual variant. */
+	public function test_workspace_link_keeps_its_width_in_the_archive_header(): void {
+		$workspace = file_get_contents( dirname( __DIR__, 4 ) . '/extrachill-booking/inc/core/booking-console.php' );
+		$css       = file_get_contents( dirname( __DIR__, 3 ) . '/assets/css/calendar.css' );
+
+		$this->assertMatchesRegularExpression( '/<a class="[^"\n]*\bbutton-small\b/', $workspace );
+		$this->assertMatchesRegularExpression( '/\.venue-workspace-disclosure__content \.button-small\s*\{\s*flex-shrink:\s*0;/', $css );
+	}
+
+	/** Archive furniture registers below the calendar except for the workspace disclosure. */
 	public function test_archive_furniture_registers_below_calendar(): void {
 		$base = dirname( __DIR__, 3 ) . '/inc/core/';
 

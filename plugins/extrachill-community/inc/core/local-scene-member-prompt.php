@@ -139,8 +139,8 @@ function extrachill_community_render_local_scene_prompt() {
 				<span><?php esc_html_e( 'Show publicly', 'extra-chill-community' ); ?></span>
 			</label>
 			<div class="ec-local-scene-prompt__actions">
-				<button type="submit" class="button-1 button-small"><?php esc_html_e( 'Save', 'extra-chill-community' ); ?></button>
-				<button type="button" class="button-3 button-small ec-local-scene-prompt__dismiss"><?php esc_html_e( 'Dismiss', 'extra-chill-community' ); ?></button>
+				<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Save', 'extra-chill-community' ); ?></button>
+				<button type="button" class="button-tertiary button-small ec-local-scene-prompt__dismiss"><?php esc_html_e( 'Dismiss', 'extra-chill-community' ); ?></button>
 			</div>
 			<p class="ec-local-scene-prompt__status" role="status" aria-live="polite"></p>
 		</form>

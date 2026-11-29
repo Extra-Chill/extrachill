@@ -57,7 +57,7 @@ document.addEventListener( 'DOMContentLoaded', function () {
 					<input type="url" name="user_links[${ index }][url]" id="user_links_${ index }_url" value="${ url }" placeholder="https://..." required>
 				</div>
 				<div class="user-link-remove">
-					<button type="button" class="button-1 button-small user-remove-link-button" title="${ transRemoveLink }">&times;</button>
+					<button type="button" class="button-tertiary button-small user-remove-link-button" title="${ transRemoveLink }">&times;</button>
 				</div>
 			</div>
 		`;

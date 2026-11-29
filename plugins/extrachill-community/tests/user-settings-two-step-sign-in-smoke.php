@@ -137,9 +137,9 @@ function visible_strings( string $source ): string {
 }
 
 $allowed = array(
-	'button-1',
-	'button-2',
-	'button-3',
+	'button-primary',
+	'button-secondary',
+	'button-tertiary',
 	'button-danger',
 	'button-small',
 	'notice',

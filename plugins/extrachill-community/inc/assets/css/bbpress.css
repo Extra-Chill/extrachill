@@ -275,7 +275,7 @@ blockquote {
     margin: 0 0 var(--spacing-lg) 0;
 }
 
-.ec-single-forum-create-topic .button-1 {
+.ec-single-forum-create-topic .button-secondary {
     display: inline-flex;
 }
 
@@ -526,7 +526,7 @@ blockquote {
 }
 
 /* ==================================================
-   Buttons - Use .button-1, .button-2, .button-3 classes in HTML
+   Buttons - Use .button-primary, .button-secondary, .button-tertiary classes in HTML
 ================================================== */
 button,
 /* ==================================================

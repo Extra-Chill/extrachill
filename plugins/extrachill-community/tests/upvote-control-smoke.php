@@ -65,7 +65,7 @@ function render_upvote( $user_id, $post_id, $type ) {
 
 foreach ( array( 'topic' => 42, 'reply' => 43 ) as $type => $post_id ) {
 	$guest = render_upvote( 0, $post_id, $type );
-	check( 1 === preg_match( '/<a class="upvote-icon button-3 button-small" href="([^"]+)" aria-label="Log in to upvote">/', $guest, $link ), "Guest {$type} arrow is a labelled, styled link." );
+	check( 1 === preg_match( '/<a class="upvote-icon button-tertiary button-small" href="([^"]+)" aria-label="Log in to upvote">/', $guest, $link ), "Guest {$type} arrow is a labelled, styled link." );
 	$url = parse_url( html_entity_decode( $link[1], ENT_QUOTES ) );
 	parse_str( $url['query'] ?? '', $args );
 	check( '/wp-login.php' === $url['path'] && 'https://community.example.test/recent/?page=2&filter=topics' === ( $args['redirect_to'] ?? '' ), "Guest {$type} link returns to the feed with its query parameters." );

@@ -115,7 +115,7 @@ function extrachill_community_style_topic_action_link( $html, $args, $user_id, $
 
 	return str_replace(
 		array( 'class="subscription-toggle"', 'class="favorite-toggle"' ),
-		array( 'class="subscription-toggle button-3 button-small"', 'class="favorite-toggle button-3 button-small"' ),
+		array( 'class="subscription-toggle button-tertiary button-small"', 'class="favorite-toggle button-tertiary button-small"' ),
 		$html
 	);
 }

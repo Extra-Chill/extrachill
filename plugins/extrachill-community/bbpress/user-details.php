@@ -36,7 +36,7 @@ defined( 'ABSPATH' ) || exit;
 		<p class="bbp-user-title-rank">
 			<b>Title:</b> <?php echo esc_html(bbp_get_user_display_role()); ?>
 			| <b>Points:</b> <?php echo esc_html( (string) extrachill_display_user_points( bbp_get_displayed_user_id() ) ); ?>
-			<a class="button-3 button-small" href="<?php echo esc_url( extrachill_community_docs_url( 'understanding-ranks' ) ); ?>" data-ec-track="docs-help-understanding-ranks"><?php esc_html_e( 'How does this work?', 'extra-chill-community' ); ?></a>
+			<a class="button-tertiary button-small" href="<?php echo esc_url( extrachill_community_docs_url( 'understanding-ranks' ) ); ?>" data-ec-track="docs-help-understanding-ranks"><?php esc_html_e( 'How does this work?', 'extra-chill-community' ); ?></a>
 		</p>
 		<?php
 		// Compact meta line: join date + linked activity counts (threads,
@@ -144,8 +144,8 @@ defined( 'ABSPATH' ) || exit;
 		?>
 		<div class="bbp-user-actions-area">
 				<?php if ( bbp_get_displayed_user_id() === get_current_user_id() ) : ?>
-					<a href="/settings" class="button-1 button-small"><?php esc_html_e('Settings', 'extra-chill-community'); ?></a>
-				<a href="<?php echo esc_url( bbp_get_user_profile_edit_url( bbp_get_displayed_user_id() ) ); ?>" class="button-1 button-small"><?php esc_html_e('Edit Profile', 'extra-chill-community'); ?></a>
+					<a href="/settings" class="button-secondary button-small"><?php esc_html_e('Settings', 'extra-chill-community'); ?></a>
+				<a href="<?php echo esc_url( bbp_get_user_profile_edit_url( bbp_get_displayed_user_id() ) ); ?>" class="button-primary button-small"><?php esc_html_e('Edit Profile', 'extra-chill-community'); ?></a>
 					<?php
 					// Artist management action for artist/professional accounts.
 					// Lives here with the other self-management buttons — the old
@@ -166,7 +166,7 @@ defined( 'ABSPATH' ) || exit;
 							$ec_artist_action_label = __( 'Create Artist Profile', 'extra-chill-community' );
 						}
 						?>
-					<a href="<?php echo esc_url( $ec_artist_action_url ); ?>" class="button-1 button-small"><?php echo esc_html( $ec_artist_action_label ); ?></a>
+					<a href="<?php echo esc_url( $ec_artist_action_url ); ?>" class="button-secondary button-small"><?php echo esc_html( $ec_artist_action_label ); ?></a>
 					<?php } ?>
 			<?php endif; ?>
 		</div>

@@ -374,7 +374,7 @@ export function AccountTab( {
 			</FieldGroup>
 			<ActionRow>
 				<button
-					className="button-1 button-small"
+					className="button-primary button-small"
 					style={ saving ? styles.button : undefined }
 					onClick={ handleSave }
 					disabled={ saving }
@@ -687,7 +687,7 @@ export function SecurityTab( {
 			</FieldGroup>
 			<ActionRow>
 				<button
-					className="button-1 button-small"
+					className="button-secondary button-small"
 					style={
 						emailSaving || ! newEmail ? styles.button : undefined
 					}
@@ -737,7 +737,7 @@ export function SecurityTab( {
 			</FieldGroup>
 			<ActionRow>
 				<button
-					className="button-1 button-small"
+					className="button-primary button-small"
 					style={
 						passwordSaving || ! currentPassword || ! newPassword
 							? styles.button
@@ -1046,7 +1046,7 @@ function SubscriptionsTab() {
 					</div>
 				</div>
 				<button
-					className="button-3 button-small"
+					className="button-tertiary button-small"
 					disabled={ removing === key }
 					onClick={ () => removeArtistList( item ) }
 				>
@@ -1308,7 +1308,7 @@ function NotificationsTab( {
 			</ul>
 			<ActionRow>
 				<button
-					className="button-1 button-small"
+					className="button-primary button-small"
 					style={ saving ? styles.button : undefined }
 					onClick={ handleSave }
 					disabled={ saving }
@@ -1383,7 +1383,7 @@ function ArtistPlatformTab( {
 						<ActionRow>
 							<a
 								href={ `${ artistSiteUrl }/manage-artist` }
-								className="button-1 button-small"
+								className="button-primary button-small"
 							>
 								Manage Artist
 							</a>
@@ -1393,7 +1393,7 @@ function ArtistPlatformTab( {
 						<ActionRow>
 							<a
 								href={ `${ artistSiteUrl }/create-artist` }
-								className="button-1 button-small"
+								className="button-primary button-small"
 							>
 								Create Artist Profile
 							</a>
@@ -1468,7 +1468,7 @@ function ArtistPlatformTab( {
 					</fieldset>
 					<ActionRow>
 						<button
-							className="button-1 button-small"
+							className="button-primary button-small"
 							style={ submitting ? styles.button : undefined }
 							onClick={ handleRequest }
 							disabled={ submitting }
