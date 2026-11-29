@@ -33,12 +33,12 @@ if ( $is_logged_in ) {
 	</p>
 	<div class="home-network-card-cta home-network-card-cta-row">
 		<?php if ( $is_logged_in && ! empty( $user_artist_ids ) ) : ?>
-			<a href="<?php echo esc_url( $manage_url ); ?>" class="button-1 button-medium ec-cross-site-link">Manage Artists</a>
+			<a href="<?php echo esc_url( $manage_url ); ?>" class="button-primary button-medium ec-cross-site-link">Manage Artists</a>
 		<?php elseif ( $is_logged_in && $can_create_artists ) : ?>
-			<a href="<?php echo esc_url( $create_url ); ?>" class="button-1 button-medium ec-cross-site-link">Create Artist Profile</a>
+			<a href="<?php echo esc_url( $create_url ); ?>" class="button-primary button-medium ec-cross-site-link">Create Artist Profile</a>
 		<?php else : ?>
-			<a href="<?php echo esc_url( $join_url ); ?>" class="button-1 button-medium ec-cross-site-link" target="_blank" rel="noopener">Join the Platform</a>
+			<a href="<?php echo esc_url( $join_url ); ?>" class="button-primary button-medium ec-cross-site-link" target="_blank" rel="noopener">Join the Platform</a>
 		<?php endif; ?>
-		<a href="<?php echo esc_url( $browse_url ); ?>" class="button-3 button-medium ec-cross-site-link">Browse Artists</a>
+		<a href="<?php echo esc_url( $browse_url ); ?>" class="button-tertiary button-medium ec-cross-site-link">Browse Artists</a>
 	</div>
 </div>

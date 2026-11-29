@@ -82,19 +82,19 @@ export default function ReviewPane( { context }: StudioPaneProps ): ReactElement
 		body = <p role="status">{ __( 'Loading…', 'extrachill-studio' ) }</p>;
 	} else if ( article ) {
 		body = <>
-			<button type="button" className="button-2 button-small" onClick={ () => setArticle( null ) }>{ __( 'Back to submissions', 'extrachill-studio' ) }</button>
+			<button type="button" className="button-secondary button-small" onClick={ () => setArticle( null ) }>{ __( 'Back to submissions', 'extrachill-studio' ) }</button>
 			<article className="ec-surface-card ec-card-padding">
 				<h2>{ article.title }</h2>
 				<p>{ article.author } · { article.submitted_at || article.modified_gmt }</p>
 				{ article.featured_image && <img src={ article.featured_image } alt="" /> }
 				<p>{ [ ...( article.categories || [] ), ...( article.tags || [] ) ].join( ', ' ) }</p>
 				<div className="entry-content" dangerouslySetInnerHTML={ { __html: article.content || '' } } />
-				{ article.edit_url && <a className="button-1 button-medium" href={ article.edit_url }>{ __( 'Edit / publish on main', 'extrachill-studio' ) }</a> }
+				{ article.edit_url && <a className="button-primary button-medium" href={ article.edit_url }>{ __( 'Edit / publish on main', 'extrachill-studio' ) }</a> }
 			</article>
 		</>;
 	} else if ( rows.length ) {
 		body = <ul>{ rows.map( ( row ) => <li key={ row.id }>
-			<button type="button" className="button-3 button-small" onClick={ () => void open( row.id ) }>{ row.title }</button>
+			<button type="button" className="button-tertiary button-small" onClick={ () => void open( row.id ) }>{ row.title }</button>
 			<p>{ row.author } · { row.submitted_at || row.modified_gmt }</p>
 		</li> ) }</ul>;
 	} else {

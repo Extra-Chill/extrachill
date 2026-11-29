@@ -47,7 +47,7 @@ if ( ! function_exists( 'extrachill_network_community_activity_widget' ) ) :
 
 		echo '</div>';
 		echo '<div class="widget-button-wrapper">';
-		echo '<a href="' . esc_url( ec_get_site_url( 'community' ) . '/recent' ) . '" class="button-2 button-medium">' . esc_html__( 'View All', 'extrachill-network' ) . '</a>';
+		echo '<a href="' . esc_url( ec_get_site_url( 'community' ) . '/recent' ) . '" class="button-secondary button-medium">' . esc_html__( 'View All', 'extrachill-network' ) . '</a>';
 		echo '</div>';
 		echo '</div>';
 		echo '</div>';

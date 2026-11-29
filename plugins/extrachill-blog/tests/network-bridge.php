@@ -11,7 +11,7 @@ define( 'ABSPATH', __DIR__ . '/' );
 define( 'EXTRACHILL_BLOG_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 define( 'EXTRACHILL_BLOG_PLUGIN_URL', 'https://extrachill.test/wp-content/plugins/extrachill-blog/' );
 
-// Test doubles intentionally mirror WordPress and shared renderer signatures.
+// Test doubles intentionally mirror WordPress signatures.
 // phpcs:disable Squiz.Commenting.FunctionComment.Missing,Squiz.Commenting.FunctionComment.MissingParamTag,WordPress.NamingConventions.ValidFunctionName.FunctionNameInvalid,Universal.NamingConventions.NoReservedKeywordParameterNames.classFound
 
 $test_cards_by_taxonomy    = array();
@@ -148,21 +148,12 @@ function extrachill_network_bridge_get_cards( $post_id, $taxonomies, $allowed_si
 	return $test_cards_by_taxonomy[ $key ] ?? array();
 }
 
-/** Stub the shared escaped card renderer. */
-function extrachill_cross_site_link_button( $card, $class = '' ) {
-	if ( empty( $card['url'] ) || empty( $card['label'] ) ) {
-		return;
-	}
-
-	printf(
-		'<a href="%s" class="button-3 button-small ec-cross-site-link %s">%s %s</a>',
-		esc_url( $card['url'] ),
-		esc_attr( $class ),
-		esc_html( $card['term_name'] ?? '' ),
-		esc_html( $card['label'] )
-	);
+/** Keep the renderer's default minimum count. */
+function apply_filters( $hook_name, $value ) {
+	return $value;
 }
 
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/cross-site-links/renderers.php';
 require_once dirname( __DIR__ ) . '/inc/single/network-bridge.php';
 extrachill_blog_register_geographic_bridge_script();
 
@@ -245,7 +236,7 @@ ob_start();
 extrachill_blog_network_bridge();
 $mobile_output = ob_get_clean();
 assert_same( true, false !== strpos( $mobile_output, 'network-bridge-links ec-cross-site-links' ), 'Bridge output should retain the existing responsive link-row classes.' );
-assert_same( true, false !== strpos( $mobile_output, 'button-3 button-small ec-cross-site-link network-bridge-link' ), 'Mobile cards should use the shared compact card renderer.' );
+assert_same( true, false !== strpos( $mobile_output, 'button-tertiary button-small ec-cross-site-link network-bridge-link' ), 'Mobile cards should use the shared compact card renderer.' );
 assert_same( true, in_array( 'extrachill-network-bridge', $test_enqueued_styles, true ), 'A rendered bridge should enqueue the shared responsive stylesheet.' );
 assert_same( true, false !== strpos( $mobile_output, 'utm_medium=network_bridge' ), 'Rendered destinations should retain shared UTM instrumentation.' );
 assert_same( true, false !== strpos( $mobile_output, 'data-ec-experiment-key="geo-bridge-holdout"' ), 'Eligible bridges should use Network experiment markup.' );

@@ -51,9 +51,9 @@ function extrachill_network_404_content_links() {
 	?>
 	<p><?php esc_html_e( 'Think this page should exist?', 'extrachill-network' ); ?> <a href="<?php echo esc_url( $main_site_url ); ?>/contact/"><?php esc_html_e( 'Let us know.', 'extrachill-network' ); ?></a></p>
 	<div class="error-404-links">
-		<a href="<?php echo esc_url( $main_site_url ); ?>/contact/" class="button-2 button-medium"><?php esc_html_e( 'Contact Us', 'extrachill-network' ); ?></a>
-		<a href="<?php echo esc_url( ec_get_site_url( 'docs' ) ); ?>" class="button-2 button-medium"><?php esc_html_e( 'Browse Documentation', 'extrachill-network' ); ?></a>
-		<a href="<?php echo esc_url( ec_get_site_url( 'community' ) . '/r/tech-support' ); ?>" class="button-2 button-medium"><?php esc_html_e( 'Tech Support Forum', 'extrachill-network' ); ?></a>
+		<a href="<?php echo esc_url( $main_site_url ); ?>/contact/" class="button-secondary button-medium"><?php esc_html_e( 'Contact Us', 'extrachill-network' ); ?></a>
+		<a href="<?php echo esc_url( ec_get_site_url( 'docs' ) ); ?>" class="button-secondary button-medium"><?php esc_html_e( 'Browse Documentation', 'extrachill-network' ); ?></a>
+		<a href="<?php echo esc_url( ec_get_site_url( 'community' ) . '/r/tech-support' ); ?>" class="button-secondary button-medium"><?php esc_html_e( 'Tech Support Forum', 'extrachill-network' ); ?></a>
 	</div>
 	<?php
 }

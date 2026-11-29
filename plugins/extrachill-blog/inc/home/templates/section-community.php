@@ -60,10 +60,10 @@ $community_activity = function_exists( 'extrachill_get_community_activity_items'
 	<?php endif; ?>
 	<div class="home-network-card-cta home-network-card-cta-row">
 		<?php if ( $is_logged_in && $profile_url ) : ?>
-			<a href="<?php echo esc_url( $profile_url ); ?>" class="button-2 button-medium ec-cross-site-link"><?php esc_html_e( 'Your Profile', 'extrachill-blog' ); ?></a>
+			<a href="<?php echo esc_url( $profile_url ); ?>" class="button-secondary button-medium ec-cross-site-link"><?php esc_html_e( 'Your Profile', 'extrachill-blog' ); ?></a>
 		<?php else : ?>
-			<a href="<?php echo esc_url( extrachill_blog_bridge_url( 'https://community.extrachill.com', 'community' ) ); ?>" class="button-2 button-medium ec-cross-site-link"><?php esc_html_e( 'Join the Conversation', 'extrachill-blog' ); ?></a>
+			<a href="<?php echo esc_url( extrachill_blog_bridge_url( 'https://community.extrachill.com', 'community' ) ); ?>" class="button-secondary button-medium ec-cross-site-link"><?php esc_html_e( 'Join the Conversation', 'extrachill-blog' ); ?></a>
 		<?php endif; ?>
-		<a href="<?php echo esc_url( extrachill_blog_bridge_url( 'https://community.extrachill.com/recent', 'community' ) ); ?>" class="button-3 button-medium ec-cross-site-link"><?php esc_html_e( 'Recent Activity', 'extrachill-blog' ); ?></a>
+		<a href="<?php echo esc_url( extrachill_blog_bridge_url( 'https://community.extrachill.com/recent', 'community' ) ); ?>" class="button-tertiary button-medium ec-cross-site-link"><?php esc_html_e( 'Recent Activity', 'extrachill-blog' ); ?></a>
 	</div>
 </div>

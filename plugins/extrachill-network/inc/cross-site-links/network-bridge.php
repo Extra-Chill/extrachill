@@ -148,7 +148,7 @@ function extrachill_render_network_bridge( array $args ) {
 	echo '<div class="network-bridge-links ec-cross-site-links">';
 
 	foreach ( $cards as $card ) {
-		// Reuse the canonical cross-site button renderer (button-3 button-small).
+		// Reuse the canonical cross-site button renderer (button-tertiary button-small).
 		// Click instrumentation lives in that shared function (multisite#58).
 		extrachill_cross_site_link_button( $card, 'network-bridge-link' );
 	}

@@ -80,17 +80,17 @@ $artist_url    = extrachill_blog_bridge_url( $artist_url, 'artist' );
 
 	<div class="hero-buttons-container">
 		<a href="<?php echo esc_url( $events_url ); ?>"
-			class="button-1 button-medium ec-cross-site-link">
+			class="button-primary button-medium ec-cross-site-link">
 			<?php esc_html_e( 'Live Music Calendar', 'extrachill-blog' ); ?>
 		</a>
 
 		<a href="<?php echo esc_url( $community_url ); ?>"
-			class="button-2 button-medium ec-cross-site-link">
+			class="button-secondary button-medium ec-cross-site-link">
 			<?php esc_html_e( 'Community', 'extrachill-blog' ); ?>
 		</a>
 
 		<a href="<?php echo esc_url( $artist_url ); ?>"
-			class="button-3 button-medium ec-cross-site-link">
+			class="button-tertiary button-medium ec-cross-site-link">
 			<?php esc_html_e( 'Artist Platform', 'extrachill-blog' ); ?>
 		</a>
 	</div>

@@ -235,7 +235,7 @@ const CommentsView = ( { slug, label }: CommentsViewProps ): ReactElement => {
 						'button',
 						{
 							type: 'button',
-							className: 'button-1 button-medium',
+							className: 'button-primary button-medium',
 							onClick: handleFilter,
 							disabled: isLoading,
 						},
@@ -246,7 +246,7 @@ const CommentsView = ( { slug, label }: CommentsViewProps ): ReactElement => {
 								'button',
 								{
 									type: 'button',
-									className: 'button-2 button-medium',
+									className: 'button-secondary button-medium',
 									onClick: clearFilter,
 									disabled: isLoading,
 								},
@@ -376,7 +376,7 @@ const CommentsView = ( { slug, label }: CommentsViewProps ): ReactElement => {
 											{
 												type: 'button',
 												className:
-													'button-1 button-medium',
+													'button-secondary button-medium',
 												onClick: () =>
 													replyToComment(
 														comment.id

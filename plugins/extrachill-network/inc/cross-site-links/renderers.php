@@ -3,7 +3,7 @@
  * Cross-Site Link Renderers
  *
  * Display components for rendering cross-site navigation buttons.
- * Uses button-3 button-small classes from theme root.css for consistent styling.
+ * Uses button-tertiary button-small classes from theme root.css for consistent styling.
  *
  * @package ExtraChillNetwork
  * @since 1.4.0
@@ -78,7 +78,7 @@ function extrachill_cross_site_link_button( $link, $extra_class = '' ) {
 		return;
 	}
 
-	$button_class = 'button-3 button-small ec-cross-site-link';
+	$button_class = 'button-tertiary button-small ec-cross-site-link';
 	if ( ! empty( $extra_class ) ) {
 		$button_class .= ' ' . esc_attr( $extra_class );
 	}

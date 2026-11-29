@@ -301,7 +301,7 @@ function extrachill_blog_power_manifesto_html() {
 			<section class="power-link-page-callout">
 				<h2 class="power-link-page-callout__title"><?php esc_html_e( 'Liked that link page? Get your own — free.', 'extrachill-blog' ); ?></h2>
 				<p><?php esc_html_e( 'One link for your music, shows, socials, and merch, plus a mailing list your fans can join. Set it up in a couple of minutes.', 'extrachill-blog' ); ?></p>
-				<a class="button-1 button-large ec-cross-site-link" href="<?php echo esc_url( extrachill_blog_bridge_url( extrachill_blog_power_join_url(), 'artist', 'power' ) ); ?>" data-ec-track="power-link-page-callout" data-ec-track-placement="power-hero"><?php esc_html_e( 'Get your free link page', 'extrachill-blog' ); ?></a>
+				<a class="button-primary button-large ec-cross-site-link" href="<?php echo esc_url( extrachill_blog_bridge_url( extrachill_blog_power_join_url(), 'artist', 'power' ) ); ?>" data-ec-track="power-link-page-callout" data-ec-track-placement="power-hero"><?php esc_html_e( 'Get your free link page', 'extrachill-blog' ); ?></a>
 			</section>
 		<?php endif; ?>
 
