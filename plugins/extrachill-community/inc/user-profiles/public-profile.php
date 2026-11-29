@@ -142,6 +142,9 @@ function extrachill_community_render_local_scene_badge( array $scene, bool $comp
 	$classes = 'taxonomy-badge location-badge';
 	if ( '' !== $slug ) {
 		$classes .= ' location-' . sanitize_html_class( $slug );
+		if ( function_exists( 'extrachill_taxonomy_badge_palette_class' ) ) {
+			$classes .= ' ' . extrachill_taxonomy_badge_palette_class( 'location', $slug );
+		}
 	}
 
 	if ( '' !== $url ) {

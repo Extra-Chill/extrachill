@@ -1,6 +1,6 @@
 # Badge Styling Integration
 
-The badge styling system maps data-machine-events taxonomy badges to ExtraChill theme's badge class structure, enabling custom festival and location colors.
+The badge styling system maps data-machine-events taxonomy badges to the ExtraChill theme. With the theme active, each term gets a deterministic `.badge-palette-{0–15}` class based on its taxonomy and raw slug. Curated term selectors take precedence over that fallback.
 
 ## How It Works
 
@@ -26,7 +26,7 @@ Festival taxonomy badges receive:
 </span>
 ```
 
-The `festival-bonnaroo` class enables custom Bonnaroo colors in theme's `badge-colors.css`.
+The `festival-bonnaroo` class enables curated Bonnaroo colors in the theme's `taxonomy-badges.css`.
 
 ### Location Badges
 Location taxonomy badges receive:
@@ -41,7 +41,7 @@ Location taxonomy badges receive:
 </span>
 ```
 
-The `location-charleston` class enables custom Charleston colors in theme's `badge-colors.css`.
+The `location-charleston` class enables curated Charleston colors in the theme's `taxonomy-badges.css`. Other cities do not need a curated entry.
 
 ### Venue Badges
 Venue taxonomy badges receive:
@@ -56,10 +56,10 @@ Venue taxonomy badges receive:
 </span>
 ```
 
-The `venue-ryman` class enables custom venue styling in theme's `badge-colors.css`.
+Venues use the generated palette by default; there is no shared venue color.
 
 ### Other Taxonomies
-Taxonomies other than festival, location, and venue receive base class only:
+Visible terms also receive the generated palette class alongside the base class:
 ```css
 .taxonomy-badge
 ```
@@ -183,32 +183,8 @@ This ensures:
 
 ## Theme Requirements
 
-### badge-colors.css
-The ExtraChill theme must include `badge-colors.css` with:
-
-**Festival Styles:**
-```css
-.festival-badge.festival-bonnaroo {
-    background: /* custom color */;
-    color: /* custom color */;
-}
-```
-
-**Location Styles:**
-```css
-.location-badge.location-charleston {
-    background: /* custom color */;
-    color: /* custom color */;
-}
-```
-
-**Venue Styles:**
-```css
-.venue-badge.venue-ryman {
-    background: /* custom color */;
-    color: /* custom color */;
-}
-```
+### taxonomy-badges.css
+The ExtraChill theme builds `taxonomy-badges.css` from `packages/tokens`. It maps each palette class to a contrast-tested color pair from `root.css`, then applies any curated term override.
 
 ### Base Classes
 The theme must include base classes:
@@ -226,7 +202,7 @@ The theme must include base classes:
 
 1. **data-machine-events renders badge** with default classes (datamachine-taxonomy-badges, datamachine-taxonomy-badge)
 2. **Integration filters add ExtraChill classes** via data_machine_events_badge_wrapper_classes and data_machine_events_badge_classes
-3. **Theme's badge-colors.css applies styling** using taxonomy-specific classes
+3. **Theme's taxonomy-badges.css applies styling** using palette and per-term classes
 4. **Both plugin and theme styles apply** maintaining dual compatibility
 
 ## Example Output

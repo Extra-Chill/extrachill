@@ -165,6 +165,9 @@ describe( 'ShowCard opens the show', () => {
 		const city = container.querySelector( 'a.location-badge' );
 		expect( venue.getAttribute( 'href' ) ).toBe( pastShow.venue.url );
 		expect( city.getAttribute( 'href' ) ).toBe( pastShow.city.url );
+		expect( venue.classList.contains( 'badge-palette-14' ) ).toBe( true );
+		expect( city.classList.contains( 'badge-palette-14' ) ).toBe( true );
+		expect( city.classList.contains( 'location-charleston' ) ).toBe( true );
 	} );
 
 	it( 'falls back to the show title when there are no artists', () => {

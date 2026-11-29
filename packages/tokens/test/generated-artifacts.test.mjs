@@ -49,6 +49,45 @@ for ( const [ script, file ] of [
 	} );
 }
 
+function luminance( hex ) {
+	assert.match( hex, /^#[\da-f]{6}$/i, 'Badge colors must be opaque sRGB hex values' );
+	const channels = hex.slice( 1 ).match( /../g ).map( ( byte ) => {
+		const value = parseInt( byte, 16 ) / 255;
+		return value <= 0.04045 ? value / 12.92 : ( ( value + 0.055 ) / 1.055 ) ** 2.4;
+	} );
+	return 0.2126 * channels[ 0 ] + 0.7152 * channels[ 1 ] + 0.0722 * channels[ 2 ];
+}
+
+const badges = JSON.parse( readFileSync( join( PROJECT, 'tokens.json' ), 'utf-8' ) ).categories[ 'taxonomy-badge' ];
+
+test( 'all badge palette and override pairs meet WCAG AA (4.5:1)', () => {
+	const paletteKeys = Object.keys( badges ).filter( ( key ) => key.startsWith( 'palette-' ) );
+	assert.deepEqual( paletteKeys.sort(), Array.from( { length: 16 }, ( _, i ) => `palette-${ i }` ).sort() );
+	for ( const [ name, { bg, text } ] of Object.entries( badges ) ) {
+		const colors = [ luminance( bg ), luminance( text ) ];
+		const ratio = ( Math.max( ...colors ) + 0.05 ) / ( Math.min( ...colors ) + 0.05 );
+		assert.ok( ratio >= 4.5, `${ name } contrast is ${ ratio.toFixed( 3 ) }:1` );
+	}
+} );
+
+test( 'curated badge overrides win over palette slots at equal specificity', () => {
+	const rules = [ ...committed( 'taxonomy-badges.css' ).matchAll(
+		/^\.taxonomy-badge\.([\w-]+),\n\.taxonomy-badge\.\1:hover \{\n    background-color: var\(--badge-([\w-]+)-bg\);\n    color: var\(--badge-\2-text\);\n\}/gm
+	) ];
+	const selectors = rules.map( ( [ , selector ] ) => selector );
+	const paletteSelectors = Array.from( { length: 16 }, ( _, i ) => `badge-palette-${ i }` );
+	assert.deepEqual( selectors.slice( 0, 16 ), paletteSelectors );
+	assert.deepEqual( rules.map( ( [ , , key ] ) => key ).sort(), Object.keys( badges ).sort() );
+	for ( const [ , selector, key ] of rules ) {
+		const expected = key.startsWith( 'palette-' ) ? `badge-${ key }`
+			: key.startsWith( 'category-' ) ? `${ key }-badge` : key;
+		assert.equal( selector, expected );
+	}
+	assert.ok( selectors.slice( 16 ).includes( 'festival-bonnaroo' ) );
+	assert.ok( ! selectors.includes( 'location-oklahoma-city' ) );
+	assert.ok( ! selectors.includes( 'venue-badge' ) );
+} );
+
 test( 'tokens.json, CSS and theme.json agree (scripts/validate.mjs)', () => {
 	run( 'validate.mjs' );
 } );
