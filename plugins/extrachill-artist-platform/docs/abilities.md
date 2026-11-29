@@ -8,6 +8,13 @@ Shared [actor helpers](../inc/abilities/helpers.php) resolve an Agents API princ
 
 ## Profiles and discovery
 
+### `extrachill/resolve-artist-platforms`
+
+- **Input:** `url` (required string): a Spotify, Apple Music/iTunes, YouTube, SoundCloud, Deezer, Bandcamp, or MusicBrainz artist/channel URL. Track, release, and video URLs are not supported.
+- **Output:** `links` (platform key → URL), `images` (suggestions with `platform` and `url`), `genres` (strings), and `stats` (entries with `platform`, `metric`, `value`, and UTC `fetched_at`). MusicBrainz looks up exact links and omits ambiguous matches; Deezer provides image suggestions and fan counts, and iTunes adds Apple artist links and genre. Unavailable data is omitted. Spotify and YouTube links can be returned without calling those APIs.
+- **Permission and exposure:** Users permitted to create artist profiles, or trusted system callers. Not exposed via REST. `wp extrachill artists resolve <url>` prints the record without applying it. `--artist=<id> --apply` fills empty profile link fields on the Artist Platform site; it never changes profile images, genres, or Link Page socials.
+- **External stats:** A confirmed Deezer link is stored in `_deezer_url`. The `_ec_external_platform_stats_deezer` snapshot contains `source_url` and `stats`. Hourly WP-Cron batches refresh stale snapshots for published profiles with that link. A failed refresh preserves the last good snapshot; consumers should only show it if its `source_url` still matches the saved link. These public counts are display context only and are not used for ranking. No external platform is written to.
+
 ### `extrachill/artists-list`
 
 - **Purpose:** Returns paginated list of published artist profiles.

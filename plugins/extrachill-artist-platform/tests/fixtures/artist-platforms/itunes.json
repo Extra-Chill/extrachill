@@ -1,0 +1,15 @@
+{
+  "resultCount": 1,
+  "results": [
+    {
+      "wrapperType": "artist",
+      "artistType": "Artist",
+      "artistName": "Radiohead",
+      "artistLinkUrl": "https://music.apple.com/us/artist/radiohead/657515?uo=4",
+      "artistId": 657515,
+      "amgArtistId": 41092,
+      "primaryGenreName": "Alternative",
+      "primaryGenreId": 20
+    }
+  ]
+}

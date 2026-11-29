@@ -16,6 +16,46 @@ function extrachill_artist_platform_register_abilities() {
 	// --- Read abilities ---
 
 	wp_register_ability(
+		'extrachill/resolve-artist-platforms',
+		array(
+			'label'               => __( 'Resolve Artist Platforms', 'extrachill-artist-platform' ),
+			'description'         => __( 'Find public artist links, photo suggestions, genres, and stats from one artist URL.', 'extrachill-artist-platform' ),
+			'category'            => 'extrachill-artist-platform',
+			'input_schema'        => array(
+				'type'                 => 'object',
+				'properties'           => array(
+					'url' => array(
+						'type'      => 'string',
+						'maxLength' => 2048,
+					),
+				),
+				'required'             => array( 'url' ),
+				'additionalProperties' => false,
+			),
+			'output_schema'       => array(
+				'type'       => 'object',
+				'required'   => array( 'links', 'images', 'genres', 'stats' ),
+				'properties' => array(
+					'links'  => array( 'type' => 'object' ),
+					'images' => array( 'type' => 'array' ),
+					'genres' => array( 'type' => 'array' ),
+					'stats'  => array( 'type' => 'array' ),
+				),
+			),
+			'execute_callback'    => 'extrachill_artist_platform_ability_resolve_artist_platforms',
+			'permission_callback' => 'extrachill_artist_platform_ability_resolve_platforms_permission',
+			'meta'                => array(
+				'show_in_rest' => false,
+				'annotations'  => array(
+					'readonly'    => true,
+					'idempotent'  => true,
+					'destructive' => false,
+				),
+			),
+		)
+	);
+
+	wp_register_ability(
 		'extrachill/get-artist-data',
 		array(
 			'label'               => __( 'Get Artist Data', 'extrachill-artist-platform' ),
