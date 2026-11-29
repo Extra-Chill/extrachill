@@ -58,9 +58,9 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		'notice-info',
 		'notice-success',
 		'notice-error',
-		'button-1',
-		'button-2',
-		'button-3',
+		'button-primary',
+		'button-secondary',
+		'button-tertiary',
 		'button-danger',
 		'button-success',
 		'button-small',
@@ -131,7 +131,7 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		'ec-rsvp-verify__name'     => 'plain text; inherits theme typography',
 		'ec-rsvp-verify__perk'     => 'plain text; inherits theme typography',
 		'ec-rsvp-verify__status'   => 'JS write target; plain text',
-		'ec-rsvp-verify__redeem'   => 'styled via button-2 button-large; hook for JS only',
+		'ec-rsvp-verify__redeem'   => 'styled via button-secondary button-large; hook for JS only',
 		'ec-rsvp-guest__status'    => 'JS write target; styled via notice + notice-success|notice-error set by JS',
 		'ec-door-list__count'      => 'plain text guest list count; inherits theme typography',
 		'ec-rsvp-verify__count'    => 'plain text guest list count; inherits theme typography',
@@ -213,7 +213,7 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 
 		foreach ( $buttons[0] as $button ) {
 			$this->assertMatchesRegularExpression(
-				'/class="[^"]*\bbutton-(1|2|3|danger|success)\b/',
+				'/class="[^"]*\bbutton-(primary|secondary|tertiary|danger|success)\b/',
 				$button,
 				"{$template}: a button has no theme button class: {$button}"
 			);
@@ -248,7 +248,7 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		}
 		$css = (string) file_get_contents( $theme_css ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level stylesheet read; local theme file.
 
-		foreach ( array( 'button-1', 'button-2', 'button-3', 'button-danger', 'button-success', 'button-small', 'button-medium', 'button-large' ) as $class ) {
+		foreach ( array( 'button-primary', 'button-secondary', 'button-tertiary', 'button-danger', 'button-success', 'button-small', 'button-medium', 'button-large' ) as $class ) {
 			$this->assertMatchesRegularExpression( '/\\.' . preg_quote( $class, '/' ) . '(?![a-z0-9_-])[^{]*\\{/', $css, "theme style.css has no rule for .{$class}" );
 		}
 	}
@@ -269,7 +269,7 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 	}
 
 	public function test_management_controls_cover_host_workflow(): void {
-		$source = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-management.php' );
+		$source = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-management.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Test reads a local source fixture.
 		foreach ( array( 'extrachill_events_render_perk_mode_select', 'name="password"', 'name="capacity"', 'data-copy-guest-list', 'Download share QR', "\$counts['claimed']", "\$counts['checked_in']", "\$counts['spots_left']", '#ec-guest-list-door', 'Guest Check-In', '/rsvp-verify/' ) as $required ) {
 			$this->assertStringContainsString( $required, $source );
 		}
@@ -277,7 +277,7 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 	}
 
 	public function test_management_endpoints_use_shared_authority_and_qr_tooling(): void {
-		$source = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/guest-list-management.php' );
+		$source = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/guest-list-management.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Test reads a local source fixture.
 		// Render and QR check manager authority directly; saving delegates to the set-event-perk ability's permission callback.
 		$this->assertSame( 2, substr_count( $source, 'extrachill_events_user_can_manage_event( get_current_user_id(), $event_id )' ) );
 		$this->assertStringContainsString( "wp_get_ability( 'extrachill/set-event-perk' )", $source );

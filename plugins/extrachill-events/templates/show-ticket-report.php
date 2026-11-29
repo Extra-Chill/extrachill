@@ -115,5 +115,5 @@ $report_money    = static function ( int $minor ) use ( $report_currency ): stri
 	<?php else : ?>
 		<p><?php esc_html_e( 'This show has no ticket sales yet.', 'extrachill-events' ); ?></p>
 	<?php endif; ?>
-	<p><a class="button-2 button-small" href="<?php echo esc_url( $door_list_csv_url ); ?>"><?php esc_html_e( 'Download door list (CSV)', 'extrachill-events' ); ?></a></p>
+	<p><a class="button-secondary button-small" href="<?php echo esc_url( $door_list_csv_url ); ?>"><?php esc_html_e( 'Download door list (CSV)', 'extrachill-events' ); ?></a></p>
 </section>

@@ -271,14 +271,16 @@ function ec_resolve_link_page_public_query() {
 		return;
 	}
 	global $wp_query;
+	unset( $GLOBALS['ec_link_page_tab_route'] );
+	$path     = trim( (string) wp_parse_url( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ) ), PHP_URL_PATH ), '/' );
+	$tab_path = ec_link_page_split_tab_path( $path );
 	// Leave core-owned routes (sitemaps, robots.txt, feeds, favicon) to core.
 	if ( ( function_exists( 'get_query_var' ) && '' !== (string) get_query_var( 'sitemap' ) )
 		|| ( function_exists( 'is_robots' ) && is_robots() )
-		|| ( function_exists( 'is_feed' ) && is_feed() )
+		|| ( ! $tab_path && function_exists( 'is_feed' ) && is_feed() )
 		|| ( function_exists( 'is_favicon' ) && is_favicon() ) ) {
 		return;
 	}
-	$path    = trim( (string) wp_parse_url( sanitize_text_field( wp_unslash( $_SERVER['REQUEST_URI'] ?? '' ) ), PHP_URL_PATH ), '/' );
 	$special = apply_filters( 'ec_link_page_public_special_route', null, $path );
 	if ( is_array( $special ) && ! empty( $special['url'] ) ) {
 		$redirected = ec_link_page_public_redirect( $special['url'], isset( $special['status'] ) ? (int) $special['status'] : 302, ! empty( $special['safe'] ) );
@@ -303,7 +305,7 @@ function ec_resolve_link_page_public_query() {
 		}
 		return;
 	}
-	$slug     = $root ? $root_slug : $path;
+	$slug     = $tab_path[0] ?? ( $root ? $root_slug : $path );
 	$resolved = ec_with_link_page_storage_blog(
 		static function () use ( $slug ) {
 			$ids = get_posts(
@@ -323,6 +325,9 @@ function ec_resolve_link_page_public_query() {
 		return;
 	}
 	if ( ! $resolved ) {
+		if ( $tab_path && function_exists( 'is_feed' ) && is_feed() ) {
+			return;
+		}
 		if ( $root ) {
 			status_header( 404 );
 		} else {
@@ -332,6 +337,21 @@ function ec_resolve_link_page_public_query() {
 			}
 		}
 		return;
+	}
+	if ( ec_link_page_tabs_available() ) {
+		nocache_headers();
+	}
+	if ( $tab_path ) {
+		$tabs = array_column( ec_read_link_page_tabs( $resolved->ID ), null, 'slug' );
+		if ( ! isset( $tabs[ $tab_path[1] ] ) ) {
+			$base = $slug === $root_slug ? ec_link_page_public_base_url() : ec_get_link_page_public_url( $resolved->ID );
+			ec_link_page_public_redirect( $base, 302 );
+			return;
+		}
+		$GLOBALS['ec_link_page_tab_route'] = array(
+			'link_page_id' => (int) $resolved->ID,
+			'tab'          => $tabs[ $tab_path[1] ],
+		);
 	}
 	$post                    = $resolved;
 	$wp_query->posts         = array( $post );
@@ -527,6 +547,9 @@ function ec_render_link_page_section_with_featured( $section, $link_page_id, $yo
 	if ( ! is_array( $section ) ) {
 		return '';
 	}
+	if ( 'feed' === ( $section['type'] ?? '' ) ) {
+		return ec_render_link_page_feed( $section, $link_page_id );
+	}
 	ob_start();
 	if ( ! empty( $section['section_title'] ) ) {
 		echo '<div class="extrch-link-page-section-title">' . esc_html( $section['section_title'] ) . '</div>';
@@ -557,8 +580,10 @@ function ec_render_link_page_public_head( $link_page_id, $data, $projection ) {
 	 * @param int    $link_page_id Link Page ID.
 	 */
 	$title_suffix = (string) apply_filters( 'ec_link_page_title_suffix', '', $link_page_id );
-	echo '<title>' . esc_html( $projection['display_title'] . $title_suffix ) . '</title>';
-	$seo             = array_merge(
+	$tab          = ec_link_page_active_route_tab( $link_page_id );
+	$title        = ( $tab ? $tab['label'] . ' | ' : '' ) . $projection['display_title'] . $title_suffix;
+	echo '<title>' . esc_html( $title ) . '</title>';
+	$seo = array_merge(
 		array(
 			'title'       => $projection['display_title'] . $title_suffix,
 			'description' => $projection['bio'],
@@ -569,6 +594,10 @@ function ec_render_link_page_public_head( $link_page_id, $data, $projection ) {
 		),
 		$projection['seo']
 	);
+	if ( $tab ) {
+		$seo['title']     = $title;
+		$seo['canonical'] = ec_get_link_page_tab_url( $link_page_id, $tab );
+	}
 	$schema_override = null;
 	if ( ! empty( $seo['schema'] ) && is_array( $seo['schema'] ) && function_exists( 'add_filter' ) && function_exists( 'remove_filter' ) ) {
 		$schema_override = static function () use ( $seo ) {

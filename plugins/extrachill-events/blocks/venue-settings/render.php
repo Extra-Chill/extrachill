@@ -41,7 +41,7 @@ if ( ! is_user_logged_in() ) {
 			<div class="ec-block-shell-inner ec-block-shell-inner--narrow">
 				<h1><?php esc_html_e( 'Venue settings', 'extrachill-events' ); ?></h1>
 				<p><?php esc_html_e( 'Sign in to manage a venue or request access to an unclaimed profile.', 'extrachill-events' ); ?></p>
-				<a class="button-1" href="<?php echo esc_url( $login_url ); ?>"><?php esc_html_e( 'Sign in', 'extrachill-events' ); ?></a>
+				<a class="button-primary" href="<?php echo esc_url( $login_url ); ?>"><?php esc_html_e( 'Sign in', 'extrachill-events' ); ?></a>
 			</div>
 		</div>
 	</div>

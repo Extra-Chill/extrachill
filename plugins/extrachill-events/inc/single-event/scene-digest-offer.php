@@ -297,9 +297,9 @@ function extrachill_events_render_event_digest_offer( $post_id, $ticket_url = ''
 				<input type="hidden" name="extrachill_events_digest_nonce" value="<?php echo esc_attr( wp_create_nonce( 'extrachill_events_event_digest_' . $post_id ) ); ?>">
 				<input type="hidden" name="extrachill_events_digest_surface" value="event_page" data-event-digest-surface>
 				<input type="hidden" name="extrachill_events_digest_continuation" value="<?php echo 'confirm' === $mode ? '1' : '0'; ?>">
-				<button class="button-1 button-small" type="submit" data-ec-track="<?php echo esc_attr( 'confirm' === $mode ? 'event-digest-confirm' : 'event-digest-subscribe' ); ?>"<?php echo 'confirm' === $mode ? ' autofocus' : ''; ?>><?php echo 'confirm' === $mode ? esc_html__( 'Confirm: send me the weekly email', 'extrachill-events' ) : esc_html__( 'Email me the weekly shows', 'extrachill-events' ); ?></button>
+				<button class="button-secondary button-small" type="submit" data-ec-track="<?php echo esc_attr( 'confirm' === $mode ? 'event-digest-confirm' : 'event-digest-subscribe' ); ?>"<?php echo 'confirm' === $mode ? ' autofocus' : ''; ?>><?php echo 'confirm' === $mode ? esc_html__( 'Confirm: send me the weekly email', 'extrachill-events' ) : esc_html__( 'Email me the weekly shows', 'extrachill-events' ); ?></button>
 				<?php if ( 'confirm' !== $mode ) : ?>
-					<button class="button-3 button-small" type="button" data-event-digest-dismiss data-ec-track="event-digest-dismiss" hidden><?php esc_html_e( 'Not now', 'extrachill-events' ); ?></button>
+					<button class="button-tertiary button-small" type="button" data-event-digest-dismiss data-ec-track="event-digest-dismiss" hidden><?php esc_html_e( 'Not now', 'extrachill-events' ); ?></button>
 				<?php endif; ?>
 			</form>
 		<?php endif; ?>

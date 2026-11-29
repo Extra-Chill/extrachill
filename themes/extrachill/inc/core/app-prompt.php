@@ -111,8 +111,8 @@ function extrachill_render_app_prompt() {
 	<div class="notice notice-info" data-ec-app-prompt data-article="<?php echo is_singular( 'post' ) ? '1' : '0'; ?>" data-cookie-domain="<?php echo esc_attr( $cookie_domain ); ?>" hidden>
 		<p><?php esc_html_e( 'Get the Extra Chill app for music news, shows and community on the go.', 'extrachill' ); ?></p>
 		<p>
-			<a class="button-1 button-small" href="<?php echo esc_url( extrachill_get_app_play_url() ); ?>" rel="noopener"><?php esc_html_e( 'Get the Extra Chill app', 'extrachill' ); ?></a>
-			<button type="button" class="button-3 button-small" data-ec-app-prompt-dismiss><?php esc_html_e( 'Not now', 'extrachill' ); ?></button>
+			<a class="button-primary button-small" href="<?php echo esc_url( extrachill_get_app_play_url() ); ?>" rel="noopener"><?php esc_html_e( 'Get the Extra Chill app', 'extrachill' ); ?></a>
+			<button type="button" class="button-tertiary button-small" data-ec-app-prompt-dismiss><?php esc_html_e( 'Not now', 'extrachill' ); ?></button>
 		</p>
 	</div>
 	<?php

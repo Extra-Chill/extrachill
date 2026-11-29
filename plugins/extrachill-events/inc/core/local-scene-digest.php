@@ -1196,7 +1196,7 @@ function extrachill_events_render_local_scene_digest_control(): void {
 		return;
 	}
 	?>
-	<button class="button-1 button-small" type="button" disabled aria-pressed="false" data-local-scene-digest data-endpoint="<?php echo esc_url( rest_url( 'wp-abilities/v1/abilities/' ) ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>" data-slug="<?php echo esc_attr( $term->slug ); ?>"><?php esc_html_e( 'Subscribe to email + updates', 'extrachill-events' ); ?></button>
+	<button class="button-primary button-small" type="button" disabled aria-pressed="false" data-local-scene-digest data-endpoint="<?php echo esc_url( rest_url( 'wp-abilities/v1/abilities/' ) ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>" data-slug="<?php echo esc_attr( $term->slug ); ?>"><?php esc_html_e( 'Subscribe to email + updates', 'extrachill-events' ); ?></button>
 	<?php
 }
 

@@ -232,9 +232,10 @@ function ec_get_external_artist_link_page_data( $artist_id, $link_page_id, $over
 		)
 	);
 	$data     = array(
-		'display_title'                     => ! empty( $overrides['artist_profile_title'] ) ? $overrides['artist_profile_title'] : (string) get_the_title( $artist_id ),
+		'display_title'                     => $persistence['display_title'],
 		'bio'                               => ! empty( $overrides['link_page_bio_text'] ) ? $overrides['link_page_bio_text'] : $persistence['bio'],
 		'profile_img_url'                   => ! empty( $overrides['profile_img_url'] ) ? $overrides['profile_img_url'] : $persistence['profile_image_url'],
+		'profile_image_id'                  => $persistence['profile_image_id'],
 		'social_links'                      => isset( $overrides['social_links'] ) ? $overrides['social_links'] : $socials,
 		'socials'                           => $socials,
 		'link_sections'                     => $persistence['link_sections'],

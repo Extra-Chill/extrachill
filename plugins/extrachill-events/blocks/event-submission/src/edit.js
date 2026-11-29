@@ -98,7 +98,7 @@ export default function Edit( { attributes, setAttributes } ) {
 					<div className="ec-event-submission-editor__field ec-event-submission-editor__field--half" />
 					<div className="ec-event-submission-editor__field" />
 					<div className="ec-event-submission-editor__field ec-event-submission-editor__field--textarea" />
-					<button className="button-1 button-large" type="button">
+					<button className="button-primary button-large" type="button">
 						{ buttonLabel ||
 							__( 'Send Submission', 'extrachill-events' ) }
 					</button>

@@ -25,9 +25,7 @@ function extrachill_events_init_button_styling() {
 /**
  * Add theme button classes to modal buttons
  *
- * Maps WordPress admin button classes (button-primary/secondary) to theme
- * button styling classes. Primary buttons get button-1 (blue accent) with
- * large size, secondary buttons get button-3 (neutral) with medium size.
+ * Confirm is the modal's primary action; clear and close are tertiary.
  *
  * @param array  $classes     Default button classes from data-machine-events.
  * @param string $button_type Button type ('primary' or 'secondary').
@@ -36,11 +34,11 @@ function extrachill_events_init_button_styling() {
 function extrachill_events_add_modal_button_classes( $classes, $button_type ) {
 	switch ( $button_type ) {
 		case 'primary':
-			$classes[] = 'button-1';
+			$classes[] = 'button-primary';
 			$classes[] = 'button-large';
 			break;
 		case 'secondary':
-			$classes[] = 'button-3';
+			$classes[] = 'button-tertiary';
 			$classes[] = 'button-medium';
 			break;
 	}
@@ -50,7 +48,7 @@ function extrachill_events_add_modal_button_classes( $classes, $button_type ) {
 /**
  * Add theme button classes to ticket button
  *
- * Uses primary theme styling except when attendance is the partner RSVP CTA.
+ * Attendance takes precedence on past events and on the partner RSVP surface.
  *
  * @param array  $classes Default button classes from data-machine-events.
  * @param int    $post_id Event post ID.
@@ -59,7 +57,7 @@ function extrachill_events_add_modal_button_classes( $classes, $button_type ) {
  */
 function extrachill_events_add_ticket_button_classes( $classes, $post_id = 0, $timing = '' ) {
 	$is_partner_rsvp = function_exists( 'ec_events_is_partner_rsvp' ) && ec_events_is_partner_rsvp( (int) $post_id, $timing );
-	$classes[]       = $is_partner_rsvp ? 'button-3' : 'button-1';
+	$classes[]       = 'past' === $timing || $is_partner_rsvp ? 'button-tertiary' : 'button-primary';
 	$classes[]       = 'button-medium';
 	return $classes;
 }
@@ -67,19 +65,14 @@ function extrachill_events_add_ticket_button_classes( $classes, $post_id = 0, $t
 /**
  * Add theme button classes to the Add-to-Calendar toggle
  *
- * Routes the data-machine-events Add-to-Calendar toggle through the same
- * theme button styling as the ticket button (button-1 + button-medium), so
- * the single-event action-button row (Ticket / Attendance / Add to Calendar /
- * Share) is visually consistent in the Extra Chill design system rather than
- * falling back to the plugin's default ad-hoc styling. The toggle's own base
- * classes handle layout (icon alignment, dropdown positioning); this only
- * replaces the default `ticket-button` style class.
+ * Keep the calendar toggle tertiary so it doesn't compete with tickets or RSVP.
+ * The toggle's own base classes handle icon alignment and dropdown positioning.
  *
  * @param array $classes Default style classes from data-machine-events.
  * @return array Enhanced button classes with theme styling.
  */
 function extrachill_events_add_calendar_toggle_button_classes( $classes ) {
-	$classes[] = 'button-1';
+	$classes[] = 'button-tertiary';
 	$classes[] = 'button-medium';
 	return $classes;
 }
@@ -87,14 +80,14 @@ function extrachill_events_add_calendar_toggle_button_classes( $classes ) {
 /**
  * Add theme button classes to more info button
  *
- * Applies neutral theme button styling (button-3) with small size
+ * Applies neutral theme button styling (button-tertiary) with small size
  * to calendar card "More Info" links for secondary call-to-action appearance.
  *
  * @param array $classes Default button classes from data-machine-events.
  * @return array Enhanced button classes with theme styling.
  */
 function extrachill_events_add_more_info_button_classes( $classes ) {
-	$classes[] = 'button-3';
+	$classes[] = 'button-tertiary';
 	$classes[] = 'button-small';
 	return $classes;
 }

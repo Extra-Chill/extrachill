@@ -99,7 +99,7 @@ if ( isset( $guest_list['spots_left'] ) && ! $guest_list_full ) {
 		echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) );
 	}
 	?>
-	<button type="submit" class="button-1 button-medium"><?php esc_html_e( 'Get my pass', 'extrachill-events' ); ?></button>
+	<button type="submit" class="button-secondary button-medium"><?php esc_html_e( 'Get my pass', 'extrachill-events' ); ?></button>
 	<p class="ec-rsvp-guest__note"><?php esc_html_e( "We'll email your pass and a link to set up your free Extra Chill account.", 'extrachill-events' ); ?></p>
 	<div class="notice ec-rsvp-guest__status" role="status" hidden></div>
 </form>

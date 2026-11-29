@@ -58,7 +58,7 @@ function ec_render_link_page_editor_draft( $input ) {
 			if ( is_wp_error( $data ) ) {
 				return $data;
 			}
-			$data = ec_apply_link_page_editor_draft( $data, $input['draft'], $input['dirty_areas'], $prepared['resolved']['owner'] );
+			$data = ec_apply_link_page_editor_draft( $data, $input['draft'], $input['dirty_areas'] );
 			if ( is_wp_error( $data ) ) {
 				return $data;
 			}
@@ -68,7 +68,7 @@ function ec_render_link_page_editor_draft( $input ) {
 }
 
 /** Overlay only the areas that the editor would save. Never allocate persistent IDs. */
-function ec_apply_link_page_editor_draft( $data, $draft, $dirty_areas, $owner ) {
+function ec_apply_link_page_editor_draft( $data, $draft, $dirty_areas ) {
 	$page     = (array) ( $draft['page'] ?? array() );
 	$identity = (array) ( $draft['identity'] ?? array() );
 	$dirty    = array_fill_keys( $dirty_areas, true );
@@ -115,11 +115,14 @@ function ec_apply_link_page_editor_draft( $data, $draft, $dirty_areas, $owner ) 
 	}
 	if ( isset( $dirty['identity'] ) ) {
 		if ( is_string( $identity['name'] ?? null ) ) {
-			$data['_draft_identity']['name'] = sanitize_text_field( wp_unslash( $identity['name'] ) );
+			$title                 = sanitize_text_field( wp_unslash( $identity['name'] ) );
+			$post_title            = get_post_field( 'post_title', $data['link_page_id'] );
+			$data['display_title'] = '' !== $title ? $title : ( is_scalar( $post_title ) ? (string) $post_title : '' );
 		}
 		if ( is_numeric( $identity['imageId'] ?? null ) ) {
-			$image_id                             = absint( $identity['imageId'] );
-			$data['_draft_identity']['image_url'] = $image_id ? (string) ec_link_page_preview_owner_image_url( $owner['blog_id'], $image_id ) : '';
+			$image_id                  = absint( $identity['imageId'] );
+			$data['profile_image_id']  = $image_id;
+			$data['profile_image_url'] = $image_id ? (string) wp_get_attachment_url( $image_id ) : '';
 		}
 	}
 	if ( isset( $dirty['socials'] ) && is_array( $draft['socials'] ?? null ) ) {
@@ -139,19 +142,6 @@ function ec_apply_link_page_editor_draft( $data, $draft, $dirty_areas, $owner ) 
 		$data['_draft_socials'] = true;
 	}
 	return $data;
-}
-
-/** Read an owner attachment on the owner's site, never from a client-supplied URL. */
-function ec_link_page_preview_owner_image_url( $blog_id, $attachment_id ) {
-	if ( get_current_blog_id() === (int) $blog_id ) {
-		return wp_get_attachment_url( $attachment_id );
-	}
-	switch_to_blog( (int) $blog_id );
-	try {
-		return wp_get_attachment_url( $attachment_id );
-	} finally {
-		restore_current_blog();
-	}
 }
 
 /** Prepare and render the same document as public, without live scripts or telemetry hooks. */

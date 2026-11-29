@@ -25,14 +25,14 @@ Adds theme button classes to modal buttons based on button type.
 #### Primary Buttons
 ```php
 case 'primary':
-    $classes[] = 'button-1';       // Theme's primary blue accent button
+    $classes[] = 'button-primary';       // Theme's primary blue accent button
     $classes[] = 'button-large';   // Large button size
     break;
 ```
 
 **Result:**
 ```html
-<button class="button button-primary button-1 button-large">
+<button class="button button-primary button-large">
     Confirm
 </button>
 ```
@@ -40,14 +40,14 @@ case 'primary':
 #### Secondary Buttons
 ```php
 case 'secondary':
-    $classes[] = 'button-3';       // Theme's neutral button
+    $classes[] = 'button-tertiary';       // Theme's neutral button
     $classes[] = 'button-medium';  // Medium button size
     break;
 ```
 
 **Result:**
 ```html
-<button class="button button-secondary button-3 button-medium">
+<button class="button button-tertiary button-medium">
     Cancel
 </button>
 ```
@@ -57,11 +57,11 @@ case 'secondary':
 public function add_modal_button_classes($classes, $button_type) {
     switch ($button_type) {
         case 'primary':
-            $classes[] = 'button-1';
+            $classes[] = 'button-primary';
             $classes[] = 'button-large';
             break;
         case 'secondary':
-            $classes[] = 'button-3';
+            $classes[] = 'button-tertiary';
             $classes[] = 'button-medium';
             break;
     }
@@ -81,13 +81,13 @@ Adds theme button classes to ticket purchase buttons for prominent call-to-actio
 
 **Class Mapping:**
 ```php
-$classes[] = 'button-1';       // Theme's primary blue accent button
+$classes[] = 'button-primary';       // Theme's primary blue accent button
 $classes[] = 'button-large';   // Large button size
 ```
 
 **Result:**
 ```html
-<a href="[ticket-url]" class="datamachine-ticket-button button-1 button-large">
+<a href="[ticket-url]" class="datamachine-ticket-button button-primary button-large">
     Buy Tickets
 </a>
 ```
@@ -95,7 +95,7 @@ $classes[] = 'button-large';   // Large button size
 ### Filter Implementation
 ```php
 public function add_ticket_button_classes($classes) {
-    $classes[] = 'button-1';
+    $classes[] = 'button-primary';
     $classes[] = 'button-large';
     return $classes;
 }
@@ -106,24 +106,22 @@ add_filter('data_machine_events_ticket_button_classes', array($this, 'add_ticket
 
 ### data_machine_events_add_to_calendar_button_classes Filter
 
-Routes the single-event "Add to Calendar" toggle through the same theme button
-styling as the ticket button, so the action-button row (Ticket / Attendance /
-Add to Calendar / Share) stays visually consistent in the Extra Chill design
-system instead of falling back to the plugin's default `ticket-button` styling.
+Styles the single-event "Add to Calendar" toggle as a tertiary action so it
+doesn't compete with buying tickets or responding to an RSVP.
 
 **Filter Parameters:**
 - `$classes` (array): Default style classes from data-machine-events (`['ticket-button']`)
 
 **Class Mapping:**
 ```php
-$classes[] = 'button-1';       // Theme's primary blue accent button
-$classes[] = 'button-medium';  // Medium button size
+$classes[] = 'button-tertiary';
+$classes[] = 'button-medium';
 ```
 
 ### Filter Implementation
 ```php
 public function add_calendar_toggle_button_classes($classes) {
-    $classes[] = 'button-1';
+    $classes[] = 'button-tertiary';
     $classes[] = 'button-medium';
     return $classes;
 }
@@ -136,7 +134,7 @@ filter only augments the style classes.
 
 ## Theme Button Classes
 
-### button-1 (Primary)
+### button-primary (Primary)
 Theme's primary blue accent button for important actions:
 - Ticket purchase buttons
 - Modal confirmation buttons
@@ -148,8 +146,11 @@ Theme's primary blue accent button for important actions:
 - Keyboard focus styling
 - High visual prominence
 
-### button-3 (Neutral)
-Theme's neutral button for secondary actions:
+### button-secondary (Supporting)
+Use for supporting actions such as Share or opening the checkout form.
+
+### button-tertiary (Neutral)
+Use for low-emphasis actions such as Add to Calendar, More Info, and Cancel:
 - Modal cancel buttons
 - Dismissal actions
 - Lower-priority interactions
@@ -158,7 +159,7 @@ Theme's neutral button for secondary actions:
 - Neutral background color
 - Subtle styling
 - Hover and focus states
-- Lower visual prominence than button-1
+- Lower visual prominence than button-primary
 
 ### button-large
 Large button size for prominent display:
@@ -174,12 +175,12 @@ Medium button size for secondary actions:
 
 ## Button Size Pairing
 
-### Primary Actions (button-1 + button-large)
+### Primary Actions (button-primary + button-large)
 - Ticket purchase buttons
 - Modal confirmation buttons
 - Maximum visual prominence
 
-### Secondary Actions (button-3 + button-medium)
+### Secondary Actions (button-tertiary + button-medium)
 - Modal cancel buttons
 - Dismissal actions
 - Reduced visual prominence
@@ -190,12 +191,12 @@ The plugin maintains both data-machine-events classes AND theme classes:
 
 **Modal Primary Button:**
 ```html
-<button class="button button-primary button-1 button-large">
+<button class="button button-primary button-large">
 ```
 
 **Ticket Button:**
 ```html
-<a class="datamachine-ticket-button button-1 button-large">
+<a class="datamachine-ticket-button button-primary button-large">
 ```
 
 This ensures:
@@ -209,11 +210,11 @@ The ExtraChill theme must include button styling for:
 
 ### Button Classes
 ```css
-.button-1 {
+.button-primary {
     /* Primary button styling */
 }
 
-.button-3 {
+.button-tertiary {
     /* Neutral button styling */
 }
 
@@ -228,11 +229,11 @@ The ExtraChill theme must include button styling for:
 
 ### Combined Classes
 ```css
-.button-1.button-large {
+.button-primary.button-large {
     /* Primary large button styling */
 }
 
-.button-3.button-medium {
+.button-tertiary.button-medium {
     /* Neutral medium button styling */
 }
 ```
@@ -242,7 +243,7 @@ The ExtraChill theme must include button styling for:
 ### Ticket Purchase Button
 ```html
 <a href="https://tickets.example.com/event/123" 
-   class="datamachine-ticket-button button-1 button-large" 
+   class="datamachine-ticket-button button-primary button-large"
    target="_blank" 
    rel="noopener noreferrer">
     Buy Tickets
@@ -252,7 +253,7 @@ The ExtraChill theme must include button styling for:
 ### Modal Confirmation Button
 ```html
 <button type="submit" 
-        class="button button-primary button-1 button-large">
+        class="button button-primary button-large">
     Confirm Reservation
 </button>
 ```
@@ -260,7 +261,7 @@ The ExtraChill theme must include button styling for:
 ### Modal Cancel Button
 ```html
 <button type="button" 
-        class="button button-secondary button-3 button-medium" 
+        class="button button-tertiary button-medium"
         data-dismiss="modal">
     Cancel
 </button>

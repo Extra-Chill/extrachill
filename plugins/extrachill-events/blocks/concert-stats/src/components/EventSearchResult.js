@@ -117,7 +117,7 @@ const EventSearchResult = ( { event, onMarkedChange } ) => {
 				{ isMarked ? (
 					<button
 						type="button"
-						className="button-2 button-medium"
+						className="button-secondary button-medium"
 						disabled
 						aria-label={ labels.markedAria }
 					>
@@ -126,7 +126,7 @@ const EventSearchResult = ( { event, onMarkedChange } ) => {
 				) : (
 					<button
 						type="button"
-						className="button-1 button-medium"
+						className="button-primary button-medium"
 						onClick={ handleMark }
 						disabled={ isMarking }
 					>

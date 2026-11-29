@@ -125,7 +125,7 @@ const EventQuickAdd = ( {
 				<ActionRow align="center">
 					<button
 						type="button"
-						className="button-2 button-medium"
+						className="button-secondary button-medium"
 						onClick={ loadMore }
 					>
 						Load more ({ total - events.length } remaining)

@@ -49,7 +49,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 						<label><?php esc_html_e( 'Pass link', 'extrachill-events' ); ?>
 							<input type="url" readonly value="<?php echo esc_attr( $member['pass_url'] ); ?>">
 						</label>
-						<button type="button" class="button-2 button-small" data-copy-guest-list><?php esc_html_e( 'Copy pass link', 'extrachill-events' ); ?></button>
+						<button type="button" class="button-secondary button-small" data-copy-guest-list><?php esc_html_e( 'Copy pass link', 'extrachill-events' ); ?></button>
 						<p role="status" aria-live="polite" data-copy-status></p>
 						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-confirm="<?php echo esc_attr( sprintf( /* translators: %s: guest name. */ __( 'Take %s off the list? Their pass stops working right away.', 'extrachill-events' ), $member['name'] ) ); ?>">
 							<input type="hidden" name="action" value="ec_owner_list_remove">
@@ -77,7 +77,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<label><?php esc_html_e( 'Email (optional, sends them the pass)', 'extrachill-events' ); ?>
 				<input type="email" name="email" maxlength="200" autocomplete="off">
 			</label>
-			<button type="submit" class="button-1 button-small"><?php esc_html_e( 'Add to list', 'extrachill-events' ); ?></button>
+			<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Add to list', 'extrachill-events' ); ?></button>
 		</form>
 	<?php endforeach; ?>
 </section>

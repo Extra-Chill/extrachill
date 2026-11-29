@@ -183,7 +183,7 @@ final class LinkPageRuntimeHandoffTest extends EC_Artist_Platform_TestCase {
 		$this->assertSame( 55, $result['thumbnail'] );
 		$this->assertSame( 'Combined Artist', $result['projection_title'] );
 		$this->assertTrue( $result['projection_schema'] );
-		$this->assertSame( 'Combined Artist portrait', $result['projection_alt'] );
+		$this->assertSame( 'Combined Artist', $result['projection_alt'] );
 		$this->assertSame( 'https://extrachill.link/combined-artist/', $result['projection_canonical'] );
 		$this->assertTrue( $result['rendered_body'] );
 		$this->assertTrue( $result['rendered_subscribe'] );
@@ -210,15 +210,17 @@ final class LinkPageRuntimeHandoffTest extends EC_Artist_Platform_TestCase {
 		}
 	}
 
-	public function test_backfill_only_materializes_empty_bios_and_can_be_rerun(): void {
+	public function test_backfill_materializes_missing_page_content_and_can_be_rerun(): void {
 		$this->require_real_runtime_fixture_source();
 		$result = $this->runSmokeFixture( 'combined-runtime-smoke.php', 'backfill-content' );
 
 		$this->assertSame( 'Combined artist excerpt.', $result['seeded'] );
 		$this->assertSame( '', $result['before'] );
-		$this->assertSame( array( 40 => array( 'bio' ) ), $result['preview']['changes'] );
+		$this->assertSame( array( 40 => array( 'display_title', 'bio' ) ), $result['preview']['changes'] );
 		$this->assertSame( array(), $result['preview']['errors'] );
 		$this->assertSame( $result['preview'], $result['applied'] );
+		$this->assertSame( '', $result['title_before'] );
+		$this->assertSame( 'Existing Artist', $result['title_after'] );
 		$this->assertSame( "Legacy artist bio.\n\nSecond paragraph.", $result['after'] );
 		$this->assertTrue( $result['rendered_bio'] );
 		$this->assertTrue( $result['cleared_bio'] );

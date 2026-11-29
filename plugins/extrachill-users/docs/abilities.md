@@ -86,7 +86,7 @@ The issue’s literal `extrachill/` is a dynamic-registration scanner artifact, 
 - **Output:** The moderation-status object described above, with optional `results` for applied content actions.
 - **Permission:** Allows WP-CLI or `manage_network_users`, then applies the `extrachill_users_can_moderate_users` filter.
 - **Exposure:** `show_in_rest: false`; CLI `wp extrachill users ban`.
-- **Side effects:** Persists moderation state and applies login restrictions; may revoke Artist Dispatch access and send a policy-driven moderation email. Spam/abuse/fraud also hide content; impersonation/other leave content live. `purge_content: true` irreversibly hard-deletes network content and supersedes hiding.
+- **Side effects:** Persists moderation state and applies login restrictions; may send a policy-driven moderation email. Spam/abuse/fraud also hide content; impersonation/other leave content live. `purge_content: true` irreversibly hard-deletes network content and supersedes hiding.
 
 ### `extrachill/clear-user-moderation`
 
@@ -149,60 +149,6 @@ The issue’s literal `extrachill/` is a dynamic-registration scanner artifact, 
 - **Output:** `{days, period, requests_in_window, pending_requests, granted_artist, granted_professional, granted_total}`; requests use the windowed analytics reader, falling back to pending meta when unavailable.
 - **Permission:** Requires `manage_options` or WP-CLI.
 - **Exposure:** `show_in_rest: false`; CLI `wp extrachill users access stats`.
-
-## Artist Dispatch access
-
-### `extrachill/get-artist-dispatch-access`
-
-- **Purpose:** Get the current user's safe Artist Dispatch eligibility and access state.
-- **Input:** No declared fields (object input).
-- **Output:** `{status, request_id, requested_at, artist_id, terms_acknowledged, terms_version, terms_renewal_required, decided_at, revoked_at, eligibility}` plus `artist_label` when an artist is selected.
-- **Permission:** Requires a logged-in user.
-- **Exposure:** `show_in_rest: true`; none found.
-
-### `extrachill/request-artist-dispatch-access`
-
-- **Purpose:** Submit the current user's eligible Artist Dispatch access request.
-- **Input:** `artist_id` (integer, optional); `description` (string; minLength 50; maxLength 2000, optional); `sample_url` (string, optional); `acknowledgement` (boolean; enum [true], **required**); `terms_version` (string; enum ["2026-07-18"], **required**).
-- **Output:** The same safe state object as `get-artist-dispatch-access` after a successful request.
-- **Permission:** Requires a logged-in user.
-- **Exposure:** `show_in_rest: true`; none found.
-- **Side effects:** Persists an eligible access request through the Artist Dispatch service.
-
-### `extrachill/list-artist-dispatch-access-requests`
-
-- **Purpose:** List Artist Dispatch applications and grants for network administration.
-- **Input:** `status` (string; enum ["pending", "approved", "rejected", "revoked"], optional).
-- **Output:** `{requests: [{user_id, user_login, display_name, state, artist_label, eligibility, moderation, main_membership}]}`, newest request first.
-- **Permission:** Requires `manage_network_options` or WP-CLI; execute also rechecks this gate.
-- **Exposure:** `show_in_rest: false`; none found.
-
-### `extrachill/approve-artist-dispatch-access`
-
-- **Purpose:** Approve a matching pending Artist Dispatch request.
-- **Input:** `user_id` (integer, **required**); `request_id` (string, **required**); `note` (string; maxLength 2000, optional); `reason` (string; minLength 1; maxLength 2000, optional).
-- **Output:** Access transition result object from `ec_users_approve_artist_dispatch_access`.
-- **Permission:** Requires `manage_network_options` or WP-CLI; execute also rechecks this gate.
-- **Exposure:** `show_in_rest: false`; none found.
-- **Side effects:** Approves the matching request through the access service, updating access state and site membership as required.
-
-### `extrachill/reject-artist-dispatch-access`
-
-- **Purpose:** Reject a matching pending Artist Dispatch request.
-- **Input:** `user_id` (integer, **required**); `request_id` (string, **required**); `note` (string; maxLength 2000, optional); `reason` (string; minLength 1; maxLength 2000, **required**).
-- **Output:** Access transition result object from `ec_users_reject_artist_dispatch_access`.
-- **Permission:** Requires `manage_network_options` or WP-CLI; execute also rechecks this gate.
-- **Exposure:** `show_in_rest: false`; none found.
-- **Side effects:** Records rejection of the matching pending request.
-
-### `extrachill/revoke-artist-dispatch-access`
-
-- **Purpose:** Revoke an approved Artist Dispatch grant.
-- **Input:** `user_id` (integer, **required**); `request_id` (string, **required**); `note` (string; maxLength 2000, optional); `reason` (string; minLength 1; maxLength 2000, **required**).
-- **Output:** Access transition result object from `ec_users_revoke_artist_dispatch_access`.
-- **Permission:** Requires `manage_network_options` or WP-CLI; execute also rechecks this gate.
-- **Exposure:** `show_in_rest: false`; none found.
-- **Side effects:** Revokes the matching approved access grant through the access service.
 
 ## Membership and team administration
 

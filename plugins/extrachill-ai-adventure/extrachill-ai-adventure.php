@@ -3,7 +3,7 @@
  * Plugin Name: Extra Chill AI Adventure
  * Plugin URI: https://extrachill.com
  * Description: AI-powered interactive text adventure block for WordPress. Create branching narratives with a game master agent built on the Agents API substrate and WordPress core's AI Client.
- * Version: 1.3.5
+ * Version: 1.3.6
  * Requires at least: 7.0
  * Requires PHP: 8.1
  * Author: Chris Huber
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_AI_ADVENTURE_VERSION', '1.3.5' );
+define( 'EXTRACHILL_AI_ADVENTURE_VERSION', '1.3.6' );
 define( 'EXTRACHILL_AI_ADVENTURE_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_AI_ADVENTURE_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
@@ -36,8 +36,22 @@ require_once EXTRACHILL_AI_ADVENTURE_PLUGIN_DIR . 'inc/abilities/progress-story.
 // Register the game-master agent declaratively (hooks into wp_agents_api_init).
 require_once EXTRACHILL_AI_ADVENTURE_PLUGIN_DIR . 'inc/agent/register-agent.php';
 
-// Runtime tool declaration + executor for the progress_story tool.
-require_once EXTRACHILL_AI_ADVENTURE_PLUGIN_DIR . 'inc/tools/progress-story-tool.php';
+/**
+ * Load the progress_story tool declaration and executor.
+ *
+ * The executor implements an Agents API interface. Agents API 0.18 boots on
+ * `plugins_loaded` (priority 0) and announces itself with `agents_api_loaded`,
+ * so its classes do not exist while plugins are being included. Declaring the
+ * class at include time would fatal the site.
+ */
+function extrachill_ai_adventure_load_agents_api_tools() {
+	require_once EXTRACHILL_AI_ADVENTURE_PLUGIN_DIR . 'inc/tools/progress-story-tool.php';
+}
+if ( did_action( 'agents_api_loaded' ) ) {
+	extrachill_ai_adventure_load_agents_api_tools();
+} else {
+	add_action( 'agents_api_loaded', 'extrachill_ai_adventure_load_agents_api_tools' );
+}
 
 // Conversation runner that dispatches turns through agents-api + wp-ai-client.
 require_once EXTRACHILL_AI_ADVENTURE_PLUGIN_DIR . 'inc/runtime/conversation-runner.php';

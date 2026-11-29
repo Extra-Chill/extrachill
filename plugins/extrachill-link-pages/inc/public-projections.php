@@ -406,31 +406,32 @@ function ec_resolve_link_page_public_projection( $link_page_id, $request, $owned
 			return is_wp_error( $loaded ) ? $loaded : new WP_Error( 'link_page_public_projection_assets_failed', 'The Link Page owner assets could not be loaded.' );
 		}
 	}
-	// Ignore descriptions in live providers and older stored projections.
-	// An explicitly empty page bio is not an invitation to inherit one.
-	$owned             = $owned ?? ec_read_link_page_persistence( $link_page_id );
-	$projection['bio'] = is_wp_error( $owned ) ? '' : sanitize_textarea_field( $owned['bio'] );
+	// Live providers and legacy snapshots cannot supply visible page content.
+	$owned                         = $owned ?? ec_read_link_page_persistence( $link_page_id );
+	$projection['bio']             = is_wp_error( $owned ) ? '' : sanitize_textarea_field( $owned['bio'] );
+	$projection['display_title']   = is_wp_error( $owned ) ? '' : $owned['display_title'];
+	$projection['profile_img_url'] = is_wp_error( $owned ) ? '' : $owned['profile_image_url'];
 	if ( $projection['seo'] ) {
+		// Let the public head apply the host's title suffix.
+		unset( $projection['seo']['title'] );
 		$projection['seo']['description'] = $projection['bio'];
+		$projection['seo']['image']       = $projection['profile_img_url'];
+		$projection['seo']['image_alt']   = $projection['display_title'];
+		$schema                           = $projection['seo']['schema'] ?? array();
+		foreach ( is_array( $schema ) ? $schema : array() as $key => $node ) {
+			if ( ! is_array( $node ) ) {
+				continue;
+			}
+			$projection['seo']['schema'][ $key ]['name'] = $projection['display_title'];
+			unset( $projection['seo']['schema'][ $key ]['image'] );
+			if ( '' !== $projection['profile_img_url'] && 'ProfilePage' !== ( $node['@type'] ?? '' ) ) {
+				$projection['seo']['schema'][ $key ]['image'] = $projection['profile_img_url'];
+			}
+		}
 	}
-	if ( ! is_wp_error( $owned ) ) {
-		$identity = $owned['_draft_identity'] ?? array();
-		if ( isset( $identity['name'] ) ) {
-			$projection['display_title'] = $identity['name'];
-		} elseif ( ! empty( $owned['display_title_is_owned'] ) ) {
-			$projection['display_title'] = $owned['display_title'];
-		} elseif ( '' === $projection['display_title'] ) {
-			$projection['display_title'] = $owned['display_title'];
-		}
-		if ( isset( $identity['image_url'] ) ) {
-			$projection['profile_img_url'] = $identity['image_url'];
-		} elseif ( ! empty( $owned['profile_image_id'] ) ) {
-			$projection['profile_img_url'] = $owned['profile_image_url'];
-		}
-		if ( ! empty( $owned['social_links'] ) || ! empty( $owned['_draft_socials'] ) ) {
-			$projection['social_links']    = $owned['social_links'];
-			$projection['social_renderer'] = 'ec_render_link_page_social_links';
-		}
+	if ( ! is_wp_error( $owned ) && ( ! empty( $owned['social_links'] ) || ! empty( $owned['_draft_socials'] ) ) ) {
+		$projection['social_links']    = $owned['social_links'];
+		$projection['social_renderer'] = 'ec_render_link_page_social_links';
 	}
 	if ( '' === $projection['tracking_url'] ) {
 		/**

@@ -68,7 +68,7 @@ final class ArtistProfileImageMaterializationTest extends EC_Artist_Platform_Tes
 		$this->assertSame( $source_blog, get_current_blog_id() );
 	}
 
-	public function test_update_artist_pushes_a_storage_local_renderable_image() {
+	public function test_artist_ability_leaves_page_image_alone_and_page_settings_use_local_media() {
 		if ( ! function_exists( 'ec_get_link_page_storage_blog_id' ) ) {
 			$this->markTestSkipped( 'Requires the standalone Link Pages storage runtime.' );
 		}
@@ -89,22 +89,17 @@ final class ArtistProfileImageMaterializationTest extends EC_Artist_Platform_Tes
 		switch_to_blog( $this->artist_blog_id() );
 		try {
 			$source = $this->image();
-			$source_file = get_attached_file( $source );
 			$result = extrachill_artist_platform_ability_update_artist( array( 'artist_id' => $artist, 'profile_image_id' => $source ) );
 			$this->assertNotWPError( $result );
 			$current = ec_read_link_page_persistence( $page );
 			$this->assertNotWPError( $current );
-			$local = $current['profile_image_id'];
-			$this->assertTrue( ec_artist_push_link_page_identity( $artist ) );
-			$this->assertSame( $local, ec_read_link_page_persistence( $page )['profile_image_id'] );
+			$this->assertSame( 0, $current['profile_image_id'] );
+			$this->assertSame( $source, (int) get_post_thumbnail_id( $artist ) );
 		} finally {
 			restore_current_blog();
 		}
 		switch_to_blog( $storage );
 		try {
-			$this->assertNotEmpty( wp_get_attachment_image( $local ) );
-			$this->assertSame( hash_file( 'sha256', $source_file ), hash_file( 'sha256', get_attached_file( $local ) ) );
-			$this->assertSame( $this->artist_blog_id() . ':' . $source, get_post_meta( $local, '_ec_source_attachment', true ) );
 			$page_image = $this->image();
 			$saved = extrachill_artist_platform_ability_save_link_page_settings( array( 'artist_id' => $artist, 'profile_image_id' => $page_image ) );
 			$this->assertNotWPError( $saved );
@@ -122,7 +117,7 @@ final class ArtistProfileImageMaterializationTest extends EC_Artist_Platform_Tes
 		}
 	}
 
-	public function test_link_page_creation_seeds_the_artist_bio_and_photo_once() {
+	public function test_link_page_creation_seeds_the_artist_title_bio_and_photo_once() {
 		if ( ! function_exists( 'ec_get_link_page_storage_blog_id' ) ) {
 			$this->markTestSkipped( 'Requires the standalone Link Pages storage runtime.' );
 		}
@@ -139,16 +134,20 @@ final class ArtistProfileImageMaterializationTest extends EC_Artist_Platform_Tes
 			$this->assertNotWPError( $page );
 			$current = ec_read_link_page_persistence( (int) $page );
 			$this->assertNotWPError( $current );
-			$this->assertTrue( $current['display_title_is_owned'] );
 			$this->assertSame( 'Photo first band', $current['display_title'] );
 			$this->assertSame( $bio, $current['bio'] );
 			$local = (int) $current['profile_image_id'];
 			$this->assertGreaterThan( 0, $local );
 
 			$this->assertNotWPError( ec_artist_save_link_page_fields( $page, array( 'bio' => '' ) ) );
-			wp_update_post( array( 'ID' => $artist, 'post_content' => 'Edited artist bio.' ) );
+			wp_update_post( array( 'ID' => $artist, 'post_title' => 'Renamed band', 'post_content' => 'Edited artist bio.' ) );
+			set_post_thumbnail( $artist, $this->image() );
+			do_action( 'ec_artist_platform_sync', $artist );
 			$this->assertSame( $page, ec_create_link_page( $artist ) );
-			$this->assertSame( '', ec_read_link_page_persistence( $page )['bio'] );
+			$unchanged = ec_read_link_page_persistence( $page );
+			$this->assertSame( '', $unchanged['bio'] );
+			$this->assertSame( 'Photo first band', $unchanged['display_title'] );
+			$this->assertSame( $local, $unchanged['profile_image_id'] );
 		} finally {
 			restore_current_blog();
 		}
@@ -182,13 +181,14 @@ final class ArtistProfileImageMaterializationTest extends EC_Artist_Platform_Tes
 			$this->assertNotWPError( $page );
 			$this->assertNotWPError( $own );
 			$own_image = $this->image();
-			$this->assertNotWPError( ec_artist_save_link_page_fields( $own, array( 'bio' => 'Page bio', 'profile_image_id' => $own_image ) ) );
+			$this->assertNotWPError( ec_artist_save_link_page_fields( $own, array( 'display_title' => 'Page title', 'bio' => 'Page bio', 'profile_image_id' => $own_image ) ) );
 
-			$expected = array( $page => array( 'bio', 'profile_image_id' ) );
+			$expected = array( $page => array( 'display_title', 'bio', 'profile_image_id' ) );
 			$preview  = ec_artist_backfill_link_page_content();
 			$this->assertSame( $expected, $preview['changes'] );
 			$this->assertSame( array(), $preview['errors'] );
 			$this->assertSame( '', ec_read_link_page_persistence( $page )['bio'] );
+			$this->assertSame( '', get_post_meta( $page, '_link_page_display_title', true ) );
 			$this->assertSame( 0, ec_read_link_page_persistence( $page )['profile_image_id'] );
 
 			$applied = ec_artist_backfill_link_page_content( true );
@@ -196,6 +196,8 @@ final class ArtistProfileImageMaterializationTest extends EC_Artist_Platform_Tes
 			$this->assertSame( array(), $applied['errors'] );
 			$data = ec_read_link_page_persistence( $page );
 			$this->assertSame( $bio, $data['bio'] );
+			$this->assertSame( 'Legacy bio', get_post_meta( $page, '_link_page_display_title', true ) );
+			$this->assertSame( 'Page title', ec_read_link_page_persistence( $own )['display_title'] );
 			$this->assertSame( $this->artist_blog_id() . ':' . $source, get_post_meta( $data['profile_image_id'], '_ec_source_attachment', true ) );
 			$this->assertSame( 'Page bio', ec_read_link_page_persistence( $own )['bio'] );
 			$this->assertSame( $own_image, ec_read_link_page_persistence( $own )['profile_image_id'] );

@@ -59,11 +59,11 @@ $featured_image_size = 'medium_large';
 
 			<?php if ( isset( $post->_is_forum_post ) && $post->_is_forum_post ) : ?>
 				<span>
-					<a href="<?php echo isset( $post->permalink ) ? esc_url( $post->permalink ) : esc_url( (string) get_permalink() ); ?>" class="button-1 button-small" id="forum-post" target="_blank" rel="noopener noreferrer">View in Community</a>
+					<a href="<?php echo isset( $post->permalink ) ? esc_url( $post->permalink ) : esc_url( (string) get_permalink() ); ?>" class="button-primary button-small" id="forum-post" target="_blank" rel="noopener noreferrer">View in Community</a>
 				</span>
 			<?php else : ?>
 				<span>
-					<a href="<?php echo isset( $post->permalink ) ? esc_url( $post->permalink ) : esc_url( (string) get_permalink() ); ?>" class="button-1 button-medium" target="_self" rel="noopener noreferrer">View Full Post</a>
+					<a href="<?php echo isset( $post->permalink ) ? esc_url( $post->permalink ) : esc_url( (string) get_permalink() ); ?>" class="button-primary button-medium" target="_self" rel="noopener noreferrer">View Full Post</a>
 				</span>
 			<?php endif; ?>
 		</div>

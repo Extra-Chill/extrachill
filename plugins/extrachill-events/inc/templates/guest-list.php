@@ -167,7 +167,7 @@ get_header();
 					echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) );
 				}
 				?>
-				<button type="submit" class="button-1 button-large"><?php esc_html_e( 'Get my pass', 'extrachill-events' ); ?></button>
+				<button type="submit" class="button-primary button-large"><?php esc_html_e( 'Get my pass', 'extrachill-events' ); ?></button>
 				<div class="notice ec-rsvp-guest__status" role="status" hidden></div>
 			</form>
 		<?php endif; ?>
@@ -230,7 +230,7 @@ get_header();
 						<textarea id="ec-guest-request-names-<?php echo esc_attr( (string) $event_id ); ?>" name="names" rows="4"></textarea>
 						<label for="ec-guest-request-note-<?php echo esc_attr( (string) $event_id ); ?>"><?php esc_html_e( 'Note to the venue (optional)', 'extrachill-events' ); ?></label>
 						<textarea id="ec-guest-request-note-<?php echo esc_attr( (string) $event_id ); ?>" name="note" rows="2" maxlength="500"></textarea>
-						<button type="submit" class="button-2 button-medium"><?php esc_html_e( 'Send request', 'extrachill-events' ); ?></button>
+						<button type="submit" class="button-secondary button-medium"><?php esc_html_e( 'Send request', 'extrachill-events' ); ?></button>
 					</form>
 				<?php endif; ?>
 			</details>

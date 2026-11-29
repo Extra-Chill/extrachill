@@ -89,7 +89,7 @@ if ( ! function_exists( 'extrachill_share_button' ) ) :
 		$share_urls = extrachill_share_urls( $share_url, $share_title );
 		?>
 		<div class="ec-mini-dropdown share-dropdown" aria-expanded="false" data-post-id="<?php echo esc_attr( (string) get_the_ID() ); ?>" data-blog-id="<?php echo esc_attr( (string) get_current_blog_id() ); ?>">
-			<button type="button" class="ec-mini-dropdown-toggle button-2 <?php echo esc_attr( $button_size ); ?>" data-share-title="<?php echo esc_attr( extrachill_share_title_text( $share_title ) ); ?>" data-native-share-url="<?php echo esc_url( $share_urls['native'] ); ?>">
+			<button type="button" class="ec-mini-dropdown-toggle button-secondary <?php echo esc_attr( $button_size ); ?>" data-share-title="<?php echo esc_attr( extrachill_share_title_text( $share_title ) ); ?>" data-native-share-url="<?php echo esc_url( $share_urls['native'] ); ?>">
 				<?php echo ec_icon( 'share' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- ec_icon() returns SVG markup built from a fixed template with esc_attr()'d values. ?> Share
 			</button>
 			<ul class="ec-mini-dropdown-menu" role="menu">

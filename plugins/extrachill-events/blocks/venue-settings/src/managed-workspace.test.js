@@ -246,7 +246,7 @@ describe( 'managed identity workspace', () => {
 				shopManagerUrl="https://shop.extrachill.com/manage/?seller=promoter:10"
 			/>
 		);
-		const link = withLink.container.querySelector( 'a.button-2' );
+		const link = withLink.container.querySelector( 'a.button-secondary' );
 		expect( link.textContent ).toBe( 'Manage shop' );
 		expect( link.getAttribute( 'href' ) ).toBe(
 			'https://shop.extrachill.com/manage/?seller=promoter:10'

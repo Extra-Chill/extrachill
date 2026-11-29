@@ -27,7 +27,7 @@ function ec_link_page_section_source_registry() {
 				if ( ! is_string( $id ) || 1 !== preg_match( '/^[a-z0-9][a-z0-9_-]*$/', $id ) || 'manual' === $id ) {
 					return new WP_Error( 'invalid_link_page_section_source', 'The Link Page section source id is invalid.' );
 				}
-				if ( ! is_array( $args ) || ! isset( $args['label'], $args['resolve'] ) || ! is_string( $args['label'] ) || '' === $args['label'] || ! is_callable( $args['resolve'] ) || ( isset( $args['config_schema'] ) && ! is_array( $args['config_schema'] ) ) ) {
+				if ( ! is_array( $args ) || ! isset( $args['label'] ) || ! is_string( $args['label'] ) || '' === $args['label'] || ( ! is_callable( $args['resolve'] ?? null ) && ! is_callable( $args['feed_items'] ?? null ) ) || ( isset( $args['config_schema'] ) && ! is_array( $args['config_schema'] ) ) ) {
 					return new WP_Error( 'invalid_link_page_section_source', 'The Link Page section source registration is invalid.' );
 				}
 				return isset( $this->sources[ $id ] ) ? new WP_Error( 'duplicate_link_page_section_source', 'The Link Page section source is already registered.' ) : true;
@@ -42,7 +42,9 @@ function ec_link_page_section_source_registry() {
 					'id'            => $id,
 					'label'         => $args['label'],
 					'config_schema' => is_array( $args['config_schema'] ?? null ) ? $args['config_schema'] : array(),
-					'resolve'       => $args['resolve'],
+					'resolve'       => $args['resolve'] ?? null,
+					'feed_items'    => $args['feed_items'] ?? null,
+					'feed_schema'   => $args['feed_schema'] ?? null,
 				);
 				return true;
 			}
@@ -242,7 +244,7 @@ function ec_refresh_link_page_section_locked( $link_page_id, $section_id ) {
 		return new WP_Error( 'link_page_section_not_managed', 'Only a managed Link Page section can be refreshed.' );
 	}
 	$source = ec_link_page_section_source_registry()->get( $type );
-	if ( ! $source ) {
+	if ( ! is_callable( $source['resolve'] ?? null ) ) {
 		return new WP_Error( 'link_page_section_source_missing', 'No source is registered for this Link Page section type.' );
 	}
 	$owner = ec_get_link_page_owner( $link_page_id );

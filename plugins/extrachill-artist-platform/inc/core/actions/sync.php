@@ -2,15 +2,8 @@
 /**
  * Artist identity push to the owned Link Page.
  *
- * The artist profile is the source of truth for identity (name and profile
- * image): every editor, upload and admin path writes the profile. The Link
- * Page owns a materialized copy so it renders from its own storage with no
- * owner plugin loaded (extrachill-link-pages#36). This file keeps that copy
- * current by pushing profile identity to the page whenever it changes.
- *
- * The push is one-way. The previous bidirectional sync also copied page
- * values back onto the profile; nothing edits page identity independently
- * any more, so that direction only created ways for the two to fight.
+ * Seed the page's display title and profile image at creation. Subsequent
+ * artist changes only sync the schema entity type and URL.
  *
  * @package ExtraChillArtistPlatform
  */
@@ -55,13 +48,13 @@ function ec_artist_save_link_page_fields( $link_page_id, $fields ) {
 }
 
 /**
- * Push an artist's identity (name, profile image, schema entity) onto its Link Page.
+ * Sync schema identity and optionally seed a new Link Page.
  *
  * Must run in the artist site context. No-ops when the artist has no Link
  * Page or when the page already matches.
  *
  * @param int  $artist_id Artist profile ID.
- * @param bool $seed      Only populate a missing image during creation.
+ * @param bool $seed      Whether to seed page content during creation.
  * @param bool $composed  Join a composed editor save instead of an artist mutation.
  * @return bool|WP_Error True on success or no-op.
  */
@@ -106,15 +99,12 @@ function ec_artist_push_link_page_identity( $artist_id, $seed = false, $composed
  *
  * @param int  $artist_id    Artist profile ID.
  * @param int  $link_page_id Link Page ID.
- * @param bool $seed        Only populate a missing image during creation.
+ * @param bool $seed         Whether to seed page content during creation.
  * @return bool|WP_Error True on success or no-op.
  */
 function ec_artist_push_link_page_identity_locked( $artist_id, $link_page_id, $seed = false ) {
-	$artist    = get_post( $artist_id );
 	$permalink = get_permalink( $artist_id );
 	$identity  = array(
-		'display_title'      => $artist ? $artist->post_title : '',
-		'profile_image_id'   => (int) get_post_thumbnail_id( $artist_id ),
 		'schema_entity_type' => ec_artist_performer_kind_schema_type( ec_artist_get_performer_kind( $artist_id ) ),
 		'schema_entity_url'  => $permalink ? (string) $permalink : '',
 	);
@@ -123,23 +113,23 @@ function ec_artist_push_link_page_identity_locked( $artist_id, $link_page_id, $s
 	if ( is_wp_error( $current ) ) {
 		return $current;
 	}
-	$source_blog = get_current_blog_id();
-	$source_id   = $identity['profile_image_id'];
-	$local_image = $seed && $current['profile_image_id'] ? (int) $current['profile_image_id'] : ec_with_link_page_storage_blog(
-		static function () use ( $source_blog, $source_id, $current ) {
-			return ec_artist_materialize_profile_image( $source_blog, $source_id, $current['profile_image_id'] );
+	$changes = array();
+	if ( $seed ) {
+		$artist                   = get_post( $artist_id );
+		$changes['display_title'] = wp_slash( $artist ? $artist->post_title : '' );
+		$source_id                = (int) get_post_thumbnail_id( $artist_id );
+		if ( $source_id && ! $current['profile_image_id'] ) {
+			$source_blog = get_current_blog_id();
+			$local_image = ec_with_link_page_storage_blog(
+				static function () use ( $source_blog, $source_id ) {
+					return ec_artist_materialize_profile_image( $source_blog, $source_id );
+				}
+			);
+			if ( is_wp_error( $local_image ) ) {
+				return $local_image;
+			}
+			$changes['profile_image_id'] = $local_image;
 		}
-	);
-	if ( is_wp_error( $local_image ) ) {
-		return $local_image;
-	}
-	$identity['profile_image_id'] = $local_image;
-	$changes                      = array();
-	if ( ! $current['display_title_is_owned'] || $current['display_title'] !== $identity['display_title'] ) {
-		$changes['display_title'] = $identity['display_title'];
-	}
-	if ( (int) $current['profile_image_id'] !== $identity['profile_image_id'] ) {
-		$changes['profile_image_id'] = $identity['profile_image_id'];
 	}
 	// Schema entity fields exist from Link Pages 0.6; older runtimes omit
 	// them from persistence, so only push when the runtime reports them.
@@ -188,7 +178,7 @@ function ec_artist_push_link_page_identity_locked( $artist_id, $link_page_id, $s
  *
  * @param int    $artist_id    Artist profile ID.
  * @param mixed  $result       Result of ec_artist_push_link_page_identity().
- * @param string $context      Caller label, e.g. `save` or `thumbnail_change`.
+ * @param string $context      Caller label, e.g. `save` or `create`.
  * @param int    $link_page_id Optional Link Page ID when the caller knows it.
  * @return bool True when a failure was reported.
  */
@@ -272,24 +262,6 @@ function ec_artist_push_identity_on_save( $post_id, $post ) {
 	ec_artist_report_link_page_identity_push( $post_id, ec_artist_push_link_page_identity( $post_id ), 'save' );
 }
 add_action( 'save_post_artist_profile', 'ec_artist_push_identity_on_save', 20, 2 );
-
-/**
- * Push identity when the artist profile image changes.
- *
- * @param mixed  $meta_id   Meta ID(s).
- * @param int    $object_id Post ID.
- * @param string $meta_key  Meta key.
- */
-function ec_artist_push_identity_on_thumbnail_change( $meta_id, $object_id, $meta_key ) {
-	unset( $meta_id );
-	if ( '_thumbnail_id' !== $meta_key || 'artist_profile' !== get_post_type( $object_id ) || ArtistDataSyncManager::is_managing_save( $object_id ) ) {
-		return;
-	}
-	ec_artist_report_link_page_identity_push( $object_id, ec_artist_push_link_page_identity( $object_id ), 'thumbnail_change' );
-}
-add_action( 'added_post_meta', 'ec_artist_push_identity_on_thumbnail_change', 10, 3 );
-add_action( 'updated_post_meta', 'ec_artist_push_identity_on_thumbnail_change', 10, 3 );
-add_action( 'deleted_post_meta', 'ec_artist_push_identity_on_thumbnail_change', 10, 3 );
 
 // A freshly created Link Page gets its identity from ec_create_link_page()
 // once provisioning has released the page lock. The identity push takes a

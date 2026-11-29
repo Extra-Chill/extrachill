@@ -36,7 +36,7 @@ function extrachill_display_back_to_home_link() {
 
 	?>
 	<div class="back-to-home-container ec-mobile-full-width-panel">
-		<a href="<?php echo esc_url( $url ); ?>" class="button-1 button-large"><?php echo esc_html( $label ); ?></a>
+		<a href="<?php echo esc_url( $url ); ?>" class="button-primary button-large"><?php echo esc_html( $label ); ?></a>
 	</div>
 	<?php
 }

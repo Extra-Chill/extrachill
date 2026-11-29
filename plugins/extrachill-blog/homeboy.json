@@ -2,13 +2,7 @@
   "auto_cleanup": false,
   "changelog_target": "docs/CHANGELOG.md",
   "extensions": {
-    "wordpress": {
-      "settings": {
-        "test_path_excludes": [
-          "tests/integration/artist-dispatch-rest-smoke.php"
-        ]
-      }
-    }
+    "wordpress": {}
   },
   "id": "extrachill-blog",
   "remote_path": "wp-content/plugins/extrachill-blog",

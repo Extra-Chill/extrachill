@@ -83,25 +83,39 @@ function get_home_url( $blog_id, $path = '/' ) {
 	return ( 7 === (int) $blog_id ? 'https://events.extrachill.com' : 'https://artist.extrachill.com' ) . $path; }
 function add_query_arg( $key, $value, $url ) {
 	return $url . '?' . rawurlencode( $key ) . '=' . rawurlencode( (string) $value ); }
+function wp_attachment_is_image( $id ) {
+	return 7 === get_current_blog_id() && 55 === $id; }
+function get_attached_file( $id ) {
+	return __FILE__; }
+function get_the_title( $id ) {
+	return 'Venue logo'; }
+function wp_tempnam( $file ) {
+	return tempnam( sys_get_temp_dir(), 'venue-logo-' ); }
+function wp_basename( $file ) {
+	return basename( $file ); }
+function media_handle_sideload( $file, $post_id, $title ) {
+	return 4 === get_current_blog_id() && is_readable( $file['tmp_name'] ) && 'Venue logo' === $title ? 155 : new WP_Error( 'invalid_test_sideload' );
+}
 function data_machine_events_get_venue_profile( $term_id ) {
 	$term = $GLOBALS['ec_test']['blogs'][7]['terms'][ $term_id ] ?? null;
 	if ( ! $term ) {
 		return new WP_Error( 'not_found', 'Not found.' ); }
 	return array(
-		'term_id'     => $term_id,
-		'name'        => $term->name,
-		'description' => $term->description,
-		'address'     => '42 King Street',
-		'city'        => 'Charleston',
-		'state'       => 'SC',
-		'zip'         => '29403',
-		'country'     => 'US',
-		'website'     => 'https://venue.example',
-		'logo'        => array(
+		'term_id'            => $term_id,
+		'name'               => $term->name,
+		'description'        => $term->description,
+		'address'            => '42 King Street',
+		'city'               => 'Charleston',
+		'state'              => 'SC',
+		'zip'                => '29403',
+		'country'            => 'US',
+		'website'            => 'https://venue.example',
+		'logo_attachment_id' => 30 === $term_id ? ( $GLOBALS['venue_link_page_fixture']['logo_id'] ?? 55 ) : 0,
+		'logo'               => array(
 			'url' => 'https://venue.example/logo.jpg',
 			'alt' => 'Venue logo',
 		),
-		'revision'    => $GLOBALS['venue_link_page_fixture']['revision'],
+		'revision'           => $GLOBALS['venue_link_page_fixture']['revision'],
 	);
 }
 
@@ -321,6 +335,8 @@ $revoked_refresh = VenueLinkPages::refresh_snapshot( 30 );
 $GLOBALS['venue_link_page_fixture']['memberships']['10:30'] = true;
 $GLOBALS['venue_link_page_fixture']['revision']             = str_repeat( 'd', 64 );
 $GLOBALS['venue_link_page_fixture']['user_id']              = 0;
+$GLOBALS['ec_test']['blogs'][7]['terms'][30]->name          = 'Renamed venue';
+$GLOBALS['venue_link_page_fixture']['logo_id']              = 56;
 VenueLinkPages::refresh_after_profile_update( 30 );
 $GLOBALS['venue_link_page_fixture']['user_id'] = 10;
 $trusted_snapshot                              = ec_with_link_page_storage_blog(
@@ -430,6 +446,8 @@ echo wp_json_encode(
 		'trusted_refresh'    => $trusted_snapshot['source']['version'] ?? '',
 		'projection'         => ! is_wp_error( $projection ) ? array(
 			'title'         => $projection['display_title'],
+			'image'         => $projection['profile_img_url'],
+			'schema_image'  => $projection['seo']['schema'][0]['image'] ?? '',
 			'owner_type'    => $projection['body_attributes']['data-extrch-owner-type'],
 			'schema_type'   => $projection['seo']['schema'][0]['@type'],
 			'has_artist_id' => isset( $projection['body_attributes']['data-extrch-artist-id'] ),

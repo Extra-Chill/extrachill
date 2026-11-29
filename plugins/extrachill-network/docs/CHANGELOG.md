@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.48.5] - 2026-11-29
+
+### Fixed
+- generate event OG cards in background tasks with retention
+
 ## [2.48.4] - 2026-11-29
 
 ### Fixed

@@ -20,7 +20,7 @@ defined( 'ABSPATH' ) || exit;
 ?>
 <div id="extrch-subscribe-modal" class="ec-modal" role="dialog" aria-modal="true" aria-labelledby="extrch-subscribe-modal-title" hidden>
 	<div class="ec-modal__backdrop" aria-hidden="true"></div>
-	<div class="ec-modal__content">
+	<div class="ec-modal__content" data-bg-type="color">
 		<div class="ec-modal__header">
 			<h2 id="extrch-subscribe-modal-title"><?php echo esc_html( $heading ); ?></h2>
 			<button type="button" data-modal-close aria-label="<?php esc_attr_e( 'Close subscribe dialog', 'extrachill-link-pages' ); ?>">&times;</button>

@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.65.1] - 2026-11-29
+
+### Fixed
+- page owns its title and image; seed once, no live owner push or render fallback
+
 ## [0.65.0] - 2026-11-29
 
 ### Added

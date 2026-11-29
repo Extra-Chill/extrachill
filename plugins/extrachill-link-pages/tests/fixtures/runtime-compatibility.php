@@ -75,6 +75,12 @@ if ( 'partial_lifecycle' === $runtime_mode ) {
 		return 1; }
 }
 
+if ( 'partial_tabs' === $runtime_mode ) {
+	function ec_link_page_tabs_available() {
+		return false;
+	}
+}
+
 if ( 'incompatible_signature' === $runtime_mode ) {
 	function ec_link_page_owner_compatibility_registry( $unexpected ) {}
 	function ec_register_link_page_owner_compatibility_provider( $name, $callback, $priority = 10 ) {}

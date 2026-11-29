@@ -144,11 +144,11 @@ add_filter('data_machine_events_modal_button_classes', array($this, 'add_modal_b
 public function add_modal_button_classes($classes, $button_type) {
     switch ($button_type) {
         case 'primary':
-            $classes[] = 'button-1';
+            $classes[] = 'button-primary';
             $classes[] = 'button-large';
             break;
         case 'secondary':
-            $classes[] = 'button-3';
+            $classes[] = 'button-tertiary';
             $classes[] = 'button-medium';
             break;
     }
@@ -161,8 +161,8 @@ data-machine-events modal renderer when building button HTML
 
 **Result:**
 ```html
-<button class="button button-primary button-1 button-large">Confirm</button>
-<button class="button button-secondary button-3 button-medium">Cancel</button>
+<button class="button button-primary button-large">Confirm</button>
+<button class="button button-tertiary button-medium">Cancel</button>
 ```
 
 ---
@@ -182,7 +182,7 @@ Enhanced button classes with theme styling
 add_filter('data_machine_events_ticket_button_classes', array($this, 'add_ticket_button_classes'), 10, 1);
 
 public function add_ticket_button_classes($classes) {
-    $classes[] = 'button-1';
+    $classes[] = 'button-primary';
     $classes[] = 'button-large';
     return $classes;
 }
@@ -193,7 +193,7 @@ data-machine-events single event template when rendering ticket button
 
 **Result:**
 ```html
-<a href="[ticket-url]" class="datamachine-ticket-button button-1 button-large">Buy Tickets</a>
+<a href="[ticket-url]" class="datamachine-ticket-button button-primary button-large">Buy Tickets</a>
 ```
 
 ---
@@ -214,7 +214,7 @@ Enhanced style classes with theme styling
 add_filter('data_machine_events_add_to_calendar_button_classes', array($this, 'add_calendar_toggle_button_classes'), 10, 1);
 
 public function add_calendar_toggle_button_classes($classes) {
-    $classes[] = 'button-1';
+    $classes[] = 'button-tertiary';
     $classes[] = 'button-medium';
     return $classes;
 }
@@ -288,7 +288,7 @@ data-machine-events single event template inside action buttons container, after
 **Result:**
 ```html
 <div class="event-action-buttons">
-    <a href="[ticket-url]" class="button-1 button-large">Buy Tickets</a>
+    <a href="[ticket-url]" class="button-primary button-large">Buy Tickets</a>
     <!-- Share button rendered here by this action -->
 </div>
 ```

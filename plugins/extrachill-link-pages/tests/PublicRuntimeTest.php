@@ -315,7 +315,7 @@ final class PublicRuntimeTest extends TestCase {
 			$id,
 			'term:7:place:30',
 			array(
-				'display_title'   => 'Stored Place',
+				'display_title'   => 'Stale Owner Title',
 				'bio'             => "Public snapshot\nSecond line",
 				'profile_img_url' => 'https://media.example/place.jpg',
 				'social_links'    => array( array( 'type' => 'web', 'url' => 'https://place.example' ) ),
@@ -323,7 +323,7 @@ final class PublicRuntimeTest extends TestCase {
 				'seo'             => array(
 					'canonical'   => 'https://place.example/events/live%20music/',
 					'description' => "Venue description\nSecond line",
-					'schema'      => array( array( '@type' => 'Place', 'url' => 'https://place.example/events/live%20music/', 'description' => "Venue description\nSecond line" ) ),
+					'schema'      => array( array( '@type' => 'Place', 'url' => 'https://place.example/events/live%20music/', 'description' => "Venue description\nSecond line", 'image' => 'https://media.example/place.jpg' ) ),
 				),
 			)
 		);
@@ -331,8 +331,14 @@ final class PublicRuntimeTest extends TestCase {
 		$projection = ec_get_link_page_public_projection( $id );
 		$this->assertSame( 'Stored Place', $projection['display_title'] );
 		$this->assertSame( '', $projection['bio'] );
-		$this->assertIsArray( ec_save_link_page_persistence( $id, array( 'bio' => "<b>Page bio</b>\n\nSecond paragraph" ) ) );
-		$this->assertSame( "Page bio\n\nSecond paragraph", ec_get_link_page_public_projection( $id )['bio'] );
+		$this->assertSame( '', $projection['profile_img_url'] );
+		$this->assertArrayNotHasKey( 'image', $projection['seo']['schema'][0] );
+		$this->assertIsArray( ec_save_link_page_persistence( $id, array( 'bio' => "<b>Page bio</b>\n\nSecond paragraph", 'display_title' => 'Page Title', 'profile_image_id' => 55 ) ) );
+		$projection = ec_get_link_page_public_projection( $id );
+		$this->assertSame( "Page bio\n\nSecond paragraph", $projection['bio'] );
+		$this->assertSame( 'Page Title', $projection['display_title'] );
+		$this->assertSame( 'https://media.example/55.jpg', $projection['profile_img_url'] );
+		$this->assertSame( 'https://media.example/55.jpg', $projection['seo']['schema'][0]['image'] );
 		$this->assertSame( 'https://place.example/events/live%20music/', $projection['seo']['schema'][0]['url'] );
 		$this->assertSame( "Venue description\nSecond line", $projection['seo']['schema'][0]['description'] );
 		$this->assertSame( 'place', $projection['body_attributes']['data-owner-type'] );
@@ -429,7 +435,8 @@ final class PublicRuntimeTest extends TestCase {
 			);
 		} );
 		$projection = ec_get_link_page_public_projection( 40 );
-		$this->assertSame( 'Legacy Owner', $projection['display_title'] );
+		$this->assertSame( 'Legacy Page', $projection['display_title'] );
+		$this->assertSame( '', $projection['profile_img_url'] );
 		$this->assertSame( '20', $projection['body_attributes']['data-extrch-artist-id'] );
 		$this->assertSame( 'Artist Font', $projection['css_vars']['--link-page-title-font-family'] );
 		$this->assertSame( 'https://extrachill.link/legacy-page/', ec_get_link_page_public_url( 40 ) );
@@ -443,7 +450,7 @@ final class PublicRuntimeTest extends TestCase {
 		$this->assignPostOwner();
 		ec_register_link_page_public_projection_provider( 'z', static function () { $GLOBALS['ec_test']['projection_order'][] = 'z'; return null; }, 20 );
 		ec_register_link_page_public_projection_provider( 'a', static function () { $GLOBALS['ec_test']['projection_order'][] = 'a'; return array( 'display_title' => 'Page' ); }, 5 );
-		$this->assertSame( 'Page', ec_get_link_page_public_projection( 40 )['display_title'] );
+		$this->assertSame( 'Legacy Page', ec_get_link_page_public_projection( 40 )['display_title'] );
 		$this->assertSame( array( 'a', 'z' ), $GLOBALS['ec_test']['projection_order'] );
 		$this->assertFalse( method_exists( ec_link_page_public_projection_registry(), 'unregister' ) );
 

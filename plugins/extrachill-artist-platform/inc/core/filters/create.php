@@ -116,7 +116,7 @@ function ec_create_link_page( $artist_id, $force = false ) {
 	$new_link_page_id = (int) $result['link_page_id'];
 	// Seed the artist name and profile photo now that provisioning released
 	// the page lock. The page already exists, so a failed push is logged
-	// rather than undoing the creation; the next artist save retries it.
+	// rather than undoing the creation; the backfill can repair it.
 	$identity = ! empty( $result['created'] ) && function_exists( 'ec_artist_push_link_page_identity' ) ? ec_artist_push_link_page_identity( $artist_id, true ) : true;
 	if ( function_exists( 'ec_artist_report_link_page_identity_push' ) ) {
 		ec_artist_report_link_page_identity_push( $artist_id, $identity, 'create', $new_link_page_id );

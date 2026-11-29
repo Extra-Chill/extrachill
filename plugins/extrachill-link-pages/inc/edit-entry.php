@@ -76,6 +76,24 @@ function ec_get_link_page_editor_configuration_for_user( $input ) {
 	return $configuration;
 }
 
+/** Advertise the layout controls only to eligible viewers in either editor mount. */
+function ec_link_page_layout_editor_configuration( $configuration ) {
+	if ( ! is_array( $configuration ) ) {
+		return $configuration;
+	}
+	unset( $configuration['pageLayout'] );
+	if ( ec_link_page_tabs_available() ) {
+		$configuration['pageLayout'] = array(
+			'presets' => array_map( static fn( $preset ) => $preset['label'], ec_link_page_tab_presets() ),
+			'sources' => array_map( static fn( $source ) => array_intersect_key( $source, array_flip( array( 'id', 'label', 'feed_schema' ) ) ), ec_link_page_feed_sources() ),
+		);
+	}
+	return $configuration;
+}
+if ( function_exists( 'add_filter' ) ) {
+	add_filter( 'ec_link_page_editor_configuration', 'ec_link_page_layout_editor_configuration', PHP_INT_MAX );
+}
+
 /** Register the editor configuration ability. */
 function ec_register_link_page_editor_configuration_ability() {
 	wp_register_ability(

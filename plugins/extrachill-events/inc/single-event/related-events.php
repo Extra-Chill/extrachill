@@ -132,7 +132,7 @@ function ec_events_related_meta_html( $related_post, $date_str, $time_str ) {
 		$meta_html .= $t7;
 	}
 	$meta_html .= "\n";
-	$meta_html .= $t7 . '<a href="' . esc_url( get_permalink( $related_post ) ) . '" class="data-machine-more-info-button button-3 button-small">More Info</a>' . "\n";
+	$meta_html .= $t7 . '<a href="' . esc_url( get_permalink( $related_post ) ) . '" class="data-machine-more-info-button button-tertiary button-small">More Info</a>' . "\n";
 
 	return $meta_html;
 }

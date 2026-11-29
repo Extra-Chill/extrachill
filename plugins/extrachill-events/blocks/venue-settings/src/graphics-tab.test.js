@@ -292,9 +292,9 @@ describe( 'venue graphics tab design system', () => {
 	);
 
 	const THEME_CLASSES = [
-		'button-1',
-		'button-2',
-		'button-3',
+		'button-primary',
+		'button-secondary',
+		'button-tertiary',
 		'button-danger',
 		'button-small',
 		'button-medium',
@@ -352,7 +352,7 @@ describe( 'venue graphics tab design system', () => {
 			/<(?:button|a)\b[\s\S]*?className=(?:"([^"]+)"|\{([\s\S]*?)\})/g
 		) ) {
 			const value = match[ 1 ] || match[ 2 ];
-			expect( value ).toMatch( /button-(1|2|3|danger)/ );
+			expect( value ).toMatch( /button-(primary|secondary|tertiary|danger)/ );
 		}
 	} );
 } );

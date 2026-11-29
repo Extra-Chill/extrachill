@@ -97,7 +97,7 @@ if ( $show_landing ) {
 						placeholder="https://"
 						autocomplete="off"
 					/>
-					<button type="button" class="button-2 button-medium ec-event-submission__url-import-try">
+					<button type="button" class="button-secondary button-medium ec-event-submission__url-import-try">
 						<?php esc_html_e( 'Try URL', 'extrachill-events' ); ?>
 					</button>
 				</div>
@@ -108,10 +108,10 @@ if ( $show_landing ) {
 				<p class="ec-event-submission__url-import-summary"></p>
 				<ul class="ec-event-submission__url-import-events"></ul>
 				<div class="ec-event-submission__url-import-actions">
-					<button type="button" class="button-1 button-medium ec-event-submission__url-import-submit">
+					<button type="button" class="button-primary button-medium ec-event-submission__url-import-submit">
 						<?php echo $import_skips_review ? esc_html__( 'Add to calendar', 'extrachill-events' ) : esc_html__( 'Submit for review', 'extrachill-events' ); ?>
 					</button>
-					<button type="button" class="button-3 button-medium ec-event-submission__url-import-cancel">
+					<button type="button" class="button-tertiary button-medium ec-event-submission__url-import-cancel">
 						<?php esc_html_e( 'Cancel and use manual form', 'extrachill-events' ); ?>
 					</button>
 				</div>
@@ -140,8 +140,8 @@ if ( $show_landing ) {
 					<?php endif; ?>
 				</p>
 				<div class="ec-event-submission__url-import-actions">
-					<a class="button-1 button-medium" href="<?php echo esc_url( $join_url ); ?>"><?php esc_html_e( 'Join', 'extrachill-events' ); ?></a>
-					<a class="button-2 button-medium" href="<?php echo esc_url( $login_url ); ?>"><?php esc_html_e( 'Log in', 'extrachill-events' ); ?></a>
+					<a class="button-primary button-medium" href="<?php echo esc_url( $join_url ); ?>"><?php esc_html_e( 'Join', 'extrachill-events' ); ?></a>
+					<a class="button-secondary button-medium" href="<?php echo esc_url( $login_url ); ?>"><?php esc_html_e( 'Log in', 'extrachill-events' ); ?></a>
 				</div>
 			</div>
 		<?php endif; ?>
@@ -284,7 +284,7 @@ if ( $show_landing ) {
 			</div>
 
 			<div class="ec-event-submission__actions">
-				<button type="submit" class="button-1 button-large">
+				<button type="submit" class="button-primary button-large">
 					<?php echo esc_html( $button_label ); ?>
 				</button>
 				<div class="ec-event-submission__status" aria-live="polite"></div>

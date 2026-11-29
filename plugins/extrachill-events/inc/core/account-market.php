@@ -242,7 +242,7 @@ function extrachill_events_render_account_market_context(): void {
 				<a href="<?php echo esc_url( $settings_url ); ?>"><?php esc_html_e( 'Change Local Scene', 'extrachill-events' ); ?></a>
 				<a href="<?php echo esc_url( $explore_url ); ?>"><?php esc_html_e( 'Explore all locations', 'extrachill-events' ); ?></a>
 			<?php elseif ( $is_logged_in ) : ?>
-				<a class="button-1 button-small" href="<?php echo esc_url( $settings_url ); ?>"><?php esc_html_e( 'Set Local Scene', 'extrachill-events' ); ?></a>
+				<a class="button-primary button-small" href="<?php echo esc_url( $settings_url ); ?>"><?php esc_html_e( 'Set Local Scene', 'extrachill-events' ); ?></a>
 			<?php else : ?>
 				<a href="<?php echo esc_url( wp_login_url( $current_url ) ); ?>"><?php esc_html_e( 'Sign in', 'extrachill-events' ); ?></a>
 			<?php endif; ?>
@@ -303,7 +303,7 @@ function extrachill_events_render_home_market_router( array $locations ): void {
 			<label for="events-location-search"><?php esc_html_e( 'Search shows', 'extrachill-events' ); ?></label>
 			<div class="events-location-search__controls">
 				<input id="events-location-search" name="<?php echo esc_attr( EXTRACHILL_EVENTS_HOME_SEARCH_PARAM ); ?>" type="search" autocomplete="off" required placeholder="<?php esc_attr_e( 'City, venue, artist, or show', 'extrachill-events' ); ?>">
-				<button class="button-1 button-small" type="submit"><?php esc_html_e( 'Search', 'extrachill-events' ); ?></button>
+				<button class="button-primary button-small" type="submit"><?php esc_html_e( 'Search', 'extrachill-events' ); ?></button>
 			</div>
 		</form>
 		<?php if ( function_exists( 'extrachill_events_docs_url' ) ) : ?>
@@ -605,13 +605,13 @@ function extrachill_events_render_archive_scene_cta(): void {
 				<form method="post" action="<?php echo esc_url( extrachill_events_archive_intent_clean_url( $term ) ); ?>">
 					<input type="hidden" name="extrachill_events_scene_action" value="subscribe_digest">
 					<input type="hidden" name="extrachill_events_scene_nonce" value="<?php echo esc_attr( wp_create_nonce( 'extrachill_events_subscribe_scene_' . $term->term_id ) ); ?>">
-					<button class="button-1 button-small" type="submit" autofocus><?php esc_html_e( 'Confirm: save and subscribe', 'extrachill-events' ); ?></button>
+					<button class="button-primary button-small" type="submit" autofocus><?php esc_html_e( 'Confirm: save and subscribe', 'extrachill-events' ); ?></button>
 				</form>
 			<?php elseif ( 'save_scene' === $intent ) : ?>
 				<form method="post" action="<?php echo esc_url( extrachill_events_archive_intent_clean_url( $term ) ); ?>">
 					<?php wp_nonce_field( 'extrachill_events_save_scene_' . $term->term_id, 'extrachill_events_scene_nonce' ); ?>
 					<input type="hidden" name="extrachill_events_scene_action" value="save">
-					<button class="button-1 button-small" type="submit" autofocus><?php esc_html_e( 'Confirm: save this city', 'extrachill-events' ); ?></button>
+					<button class="button-primary button-small" type="submit" autofocus><?php esc_html_e( 'Confirm: save this city', 'extrachill-events' ); ?></button>
 				</form>
 			<?php elseif ( $has_digest_control ) : ?>
 				<?php extrachill_events_render_local_scene_digest_control(); ?>
@@ -619,7 +619,7 @@ function extrachill_events_render_archive_scene_cta(): void {
 				<form method="post" action="<?php echo esc_url( $archive_url ); ?>">
 					<?php wp_nonce_field( 'extrachill_events_save_scene_' . $term->term_id, 'extrachill_events_scene_nonce' ); ?>
 					<input type="hidden" name="extrachill_events_scene_action" value="save">
-					<button class="button-1 button-small" type="submit"><?php esc_html_e( 'Make this my city', 'extrachill-events' ); ?></button>
+					<button class="button-primary button-small" type="submit"><?php esc_html_e( 'Make this my city', 'extrachill-events' ); ?></button>
 				</form>
 			<?php endif; ?>
 		</div>

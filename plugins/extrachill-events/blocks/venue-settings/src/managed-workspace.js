@@ -49,8 +49,9 @@ export function SharedLinkPageEditor( {
 		const mapDocument = ( document ) => ( {
 			identity: {
 				id: identityId,
-				name: document[ identityType ]?.title || identityName,
-				image_url: document[ identityType ]?.snapshot?.image_url || '',
+				name: document.link_page?.display_title ?? '',
+				profile_image_id: document.link_page?.profile_image_id || 0,
+				image_url: document.link_page?.profile_image_url || '',
 			},
 			link_page: document.link_page,
 			socials: document[ identityType ]?.snapshot?.social_links || [],
@@ -339,7 +340,7 @@ export function PromoterWorkspacePanel( {
 				</p>
 				{ shopManagerUrl && (
 					<p>
-						<a className="button-2" href={ shopManagerUrl }>
+						<a className="button-secondary" href={ shopManagerUrl }>
 							Manage shop
 						</a>
 					</p>

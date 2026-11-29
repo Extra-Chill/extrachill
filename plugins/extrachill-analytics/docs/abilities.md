@@ -121,6 +121,14 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Exposure:** `show_in_rest`: false. API: `/analytics/conversion-map`. CLI: `wp extrachill analytics conversion`.
 - **Side effects:** May populate the shared report cache; does not mutate source analytics.
 
+### `extrachill/get-conversion-sources`
+
+- **Purpose:** Rank acquisition sources by distinct converting visitors. First touch is the earliest non-bot pageview in available network history at or before the visitor's first matching conversion, including pageviews before the conversion window. Source precedence is `utm_source`, then normalized `referrer_host`, then `direct`.
+- **Input:** `conversion` (required): `form_submit`, `user_registration`, `newsletter_signup`, `artist_signup_started`, `artist_profile_created`, or `artist_profile_first_publish`. `form` optionally matches an exact form identifier for `form_submit`. `days` is a rolling UTC lookback (1–364, default 28); paired inclusive UTC `start_date` and `end_date` (`Y-m-d`) override it. `blog_id` limits conversions only (zero for the network). `top_paths` limits ranked landing paths per source (1–100, default 10).
+- **Output:** Ranked `sources` with distinct visitor counts and query-free `landing_paths`, `totals`, and the UTC `window`. `attempts` counts raw matching non-bot rows, not unique physical submissions or successful outcomes. Rows without a visitor ID count toward attempts only. Identified visitors with no eligible pageview are counted as `direct` with no path and tallied in `visitors_without_first_touch` to distinguish missing history from an observed direct landing. Legacy rows without an `is_bot` stamp are kept. No individual visitor IDs are returned.
+- **Permission:** `extrachill_analytics_can_read_reports`: `manage_options` or `access_studio` capability, or an active `WP_CLI` context.
+- **Exposure:** `show_in_rest`: false. CLI: `wp extrachill analytics conversion-sources form_submit --form=events_submission_form --days=90` (add `--format=json` for the full report).
+
 ### `extrachill/get-surface-growth`
 
 - **Purpose:** Compare inventory growth and GA4 organic-session demand slopes across live surfaces, keeping supply and demand separate. Missing instruments are not_instrumented, not zero. See [API reports](../../extrachill-api/docs/routes/analytics/reports.md).
@@ -221,6 +229,14 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Output:** `object`: Aggregated analytics data for the link page. The callback returns the array supplied by the `extrachill_get_link_page_analytics` filter unchanged; it does not itself enforce nested fields. Invalid ownership, dates or missing provider return WP_Error.
 - **Permission:** `is_user_logged_in`; execution validates the stored link page, resolves its owning artist, and requires `ec_can_manage_artist` for that artist.
 - **Exposure:** `show_in_rest`: true. API: `/analytics/link-page`. CLI: none found.
+
+### `extrachill/get-event-stats`
+
+- **Purpose:** Returns human-only engagement aggregates for one published event, or for every published event at one venue or one artist on the Events blog.
+- **Input:** Exactly one of `event_id` (integer), `venue_id` (Events venue term ID) or `artist` (canonical artist term ID); plus `date_range` (integer, optional, 1-90) [default 30], or both `start_date` and `end_date` (Y-m-d, inclusive).
+- **Output:** `object`: `totals` contains `page_views`, `unique_visitors`, `cta_clicks` (`get_tickets`, `going`, `add_to_calendar`, `event_link`; More Info counts as `event_link`), `share_clicks` by destination (excluding `toggle` and `native_cancelled`), `top_referrers` (hostnames only) and `top_utm_sources` (10 each). Venue and artist scopes also return `events` keyed by post ID and an `all_time` total from the first in-scope publication through the selected end date. Rows with `is_bot` true are excluded through the canonical human-row predicate. The ability adds a literal `true` guard for MariaDB versions that return JSON booleans as text. Legacy rows with no `is_bot` flag still count as human. The ability returns no visitor IDs, IP addresses or paths. The ability makes one analytics query per request. CTA and share rows are matched by event URL from publication onward, because the stored click payload does not include a post ID.
+- **Permission:** `is_user_logged_in`; execution permits network super admins and team members to read every scope. Active venue members can read their venue and its events. Members of a bound artist profile can read that artist and its events. Event submitters (`_datamachine_submitted_by`, or a case-insensitive `_datamachine_submitter_email` match when no submitter ID is stored) can read their own event. Artist resolution never creates an Events term mapping.
+- **Exposure:** `show_in_rest`: false. API: none. CLI: none. Google Search Console is not included because no cached Search Console store exists.
 
 ### `extrachill/cleanup-link-page-tables`
 

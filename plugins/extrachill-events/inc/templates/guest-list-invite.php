@@ -99,7 +99,7 @@ get_header();
 					<label><?php esc_html_e( 'Pass link', 'extrachill-events' ); ?>
 						<input type="url" readonly value="<?php echo esc_attr( extrachill_events_guest_list_pass_link( $event_id, (string) $added_pass['code'], (string) $added_pass['guest_name'] ) ); ?>">
 					</label>
-					<button type="button" class="button-2 button-small" data-copy-guest-list><?php esc_html_e( 'Copy pass link', 'extrachill-events' ); ?></button>
+					<button type="button" class="button-secondary button-small" data-copy-guest-list><?php esc_html_e( 'Copy pass link', 'extrachill-events' ); ?></button>
 					<p role="status" aria-live="polite" data-copy-status></p>
 				</div>
 			<?php endif; ?>
@@ -121,7 +121,7 @@ get_header();
 					<label><?php esc_html_e( 'Email (optional, sends them the pass)', 'extrachill-events' ); ?>
 						<input type="email" name="email" maxlength="200" autocomplete="off">
 					</label>
-					<button type="submit" class="button-1 button-medium"><?php esc_html_e( 'Add to guest list', 'extrachill-events' ); ?></button>
+					<button type="submit" class="button-primary button-medium"><?php esc_html_e( 'Add to guest list', 'extrachill-events' ); ?></button>
 				</form>
 			<?php endif; ?>
 
@@ -147,7 +147,7 @@ get_header();
 								<label><?php esc_html_e( 'Note to the venue (optional)', 'extrachill-events' ); ?>
 									<textarea name="note" rows="2" maxlength="500"></textarea>
 								</label>
-								<button type="submit" class="button-2 button-medium"><?php esc_html_e( 'Ask for more spots', 'extrachill-events' ); ?></button>
+								<button type="submit" class="button-secondary button-medium"><?php esc_html_e( 'Ask for more spots', 'extrachill-events' ); ?></button>
 							</form>
 						</details>
 					<?php endif; ?>
@@ -162,7 +162,7 @@ get_header();
 						<label><?php esc_html_e( 'Guest names', 'extrachill-events' ); ?>
 							<textarea name="names" rows="6" required></textarea>
 						</label>
-						<button type="submit" class="button-2 button-medium"><?php esc_html_e( 'Send list for approval', 'extrachill-events' ); ?></button>
+						<button type="submit" class="button-secondary button-medium"><?php esc_html_e( 'Send list for approval', 'extrachill-events' ); ?></button>
 					</form>
 				</details>
 			<?php endif; ?>

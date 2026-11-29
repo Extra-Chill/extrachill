@@ -134,6 +134,7 @@
 	margin-block-end: var(--spacing-md);
 }
 
+.ec-booking-form-editor__preview-toggle.button-secondary,
 .ec-booking-form-editor__preview-toggle.button-2 {
 	display: none;
 }
@@ -445,6 +446,7 @@
 	font-weight: 700;
 }
 
+.ec-booking-card.button-tertiary,
 .ec-booking-card.button-3 {
 	display: grid;
 	grid-template-columns: minmax(10rem, 1fr) minmax(10rem, auto) minmax(
@@ -701,6 +703,7 @@
 		padding: 0;
 	}
 
+	.ec-booking-form-editor__preview-toggle.button-secondary,
 	.ec-booking-form-editor__preview-toggle.button-2 {
 		display: flex;
 	}
@@ -796,6 +799,7 @@
 		flex-direction: column;
 	}
 
+	.ec-booking-card.button-tertiary,
 	.ec-booking-card.button-3 {
 		grid-template-columns: 1fr;
 		gap: 0.5rem;
