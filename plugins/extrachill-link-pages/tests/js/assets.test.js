@@ -24,7 +24,10 @@ assert.match( sharing, /extrch-link-page-profile-img img/ );
 assert.match( youtube, /ExtrchLinkPageYoutubeEmbeds/ );
 assert.match( youtube, /extrch-youtube-video-placeholder/ );
 assert.match( linksCss, /\.extrch-link-page-profile-img/ );
-assert.match( linksCss, /@media/ );
+assert.deepEqual(
+	Array.from( linksCss.matchAll( /@media\s+([^{}]+)\{/g ), ( [ , query ] ) => query.trim() ),
+	[ '(max-width: 767px)', '(max-width: 480px)', '(max-width: 480px)' ]
+);
 assert.match( linksCss, /\.extrch-share-page-trigger/ );
 assert.match( linksCss, /\.extrch-bell-page-trigger/ );
 assert.doesNotMatch( linksCss, /\.extrch-(?:share-|subscribe-)?modal/ );

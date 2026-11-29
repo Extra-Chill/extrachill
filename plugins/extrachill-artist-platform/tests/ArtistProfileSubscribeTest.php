@@ -141,8 +141,11 @@ final class ArtistProfileSubscribeTest extends EC_Artist_Platform_TestCase {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local asset read, not a remote URL.
 		$styles = file_get_contents( dirname( __DIR__ ) . '/assets/css/artist-profile-subscribe.css' );
 
-		$this->assertStringContainsString( '@media (max-width: 600px)', $styles );
-		$this->assertStringContainsString( '.extrch-profile-subscribe-inline-form-container', $styles );
-		$this->assertStringContainsString( 'grid-template-columns: 1fr;', $styles );
+		$this->assertStringContainsString( '@media (max-width: 767px)', $styles );
+		$mobile = strstr( $styles, '@media (max-width: 767px)' );
+		$this->assertMatchesRegularExpression(
+			'/\.extrch-profile-subscribe-inline-form-container \.extrch-subscribe-form\s*\{\s*grid-template-columns: 1fr;/',
+			$mobile
+		);
 	}
 }

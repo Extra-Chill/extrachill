@@ -108,7 +108,7 @@ No custom calendar-specific styles needed at this time.
 ### Mobile Optimization
 ```css
 /* Example: Mobile-specific calendar adjustments */
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     .data-machine-events-calendar .calendar-grid {
         grid-template-columns: 1fr;
     }

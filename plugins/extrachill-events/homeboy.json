@@ -10,6 +10,10 @@
           {
             "name": "@extrachill/components",
             "path": "../../packages/components"
+          },
+          {
+            "name": "@extrachill/tokens",
+            "path": "../../packages/tokens"
           }
         ],
         "wordpress_runtime_php_version": "8.4",

@@ -326,7 +326,7 @@
     opacity: 0.7;
 }
 
-@media (max-width: 768px) {
+@media (max-width: 767px) {
     /*
      * Mobile: one full-width CTA per row. Every direct child stretches edge to
      * edge and stacks — the theme ships a .button-block modifier for exactly

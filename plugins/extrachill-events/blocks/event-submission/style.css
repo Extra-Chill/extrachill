@@ -141,7 +141,7 @@
 	pointer-events: none;
 }
 
-@media (max-width: 640px) {
+@media (max-width: 767px) {
 	.ec-event-submission {
 		padding: 20px;
 	}

@@ -117,10 +117,10 @@ Only share button displays (ticket button hidden when no URL).
 
 ## Responsive Behavior
 
-### Desktop (> 768px)
+### Desktop (768px and up)
 Buttons display side-by-side with 1rem gap.
 
-### Mobile (≤ 768px)
+### Mobile (up to 767px)
 Buttons stack vertically with 0.75rem gap.
 
 See Styling → Single Event CSS for responsive styles.

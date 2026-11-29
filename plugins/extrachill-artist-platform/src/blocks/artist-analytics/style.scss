@@ -3,6 +3,7 @@
  */
 
 @use "../../../node_modules/@extrachill/components/styles/components" as *;
+@use "@extrachill/tokens/css/_breakpoints.scss" as bp;
 
 .ec-artist-analytics {
 	max-width: 1200px;
@@ -195,7 +196,7 @@
 }
 
 /* Responsive - Tablet */
-@media (max-width: 768px) {
+@media (max-width: bp.$bp-md-below) {
 
 	.ec-aa {
 		gap: 16px;
@@ -231,7 +232,7 @@
 }
 
 /* Responsive - Mobile */
-@media (max-width: 480px) {
+@media (max-width: bp.$bp-sm) {
 
 	.ec-aa__table {
 

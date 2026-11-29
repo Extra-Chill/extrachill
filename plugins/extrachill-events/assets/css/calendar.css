@@ -218,7 +218,7 @@
     font-weight: 600;
 }
 
-@media (max-width: 600px) {
+@media (max-width: 767px) {
     .venue-workspace-disclosure__content {
         align-items: flex-start;
         flex-direction: column;
@@ -395,7 +395,7 @@
     font-size: var(--font-size-sm);
 }
 
-@media (max-width: 600px) {
+@media (max-width: 480px) {
     .events-feature-cards {
         grid-template-columns: 1fr;
     }
@@ -468,7 +468,7 @@
     font-size: var(--font-size-sm);
 }
 
-@media (max-width: 600px) {
+@media (max-width: 480px) {
     .promoted-events {
         grid-template-columns: 1fr;
     }

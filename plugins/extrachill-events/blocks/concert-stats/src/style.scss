@@ -12,7 +12,8 @@
  * @package ExtraChillEvents
  */
 
-@import '@extrachill/components/styles/components.scss';
+@use '@extrachill/tokens/css/_breakpoints.scss' as bp;
+@use '@extrachill/components/styles/components.scss';
 
 /* ─── ActionRow center alignment ───────────────────────────────────────── */
 
@@ -275,7 +276,7 @@
 	color: var(--muted-text, #6b7280);
 }
 
-@media (max-width: 780px) {
+@media (max-width: bp.$bp-md-below) {
 
 	.ec-concert-stats-marketing__hero,
 	.ec-concert-stats-marketing__steps,
@@ -790,7 +791,7 @@ a.ec-concert-stats__stat {
 
 /* ─── Mobile ────────────────────────────────────────────────────────────── */
 
-@media (max-width: 480px) {
+@media (max-width: bp.$bp-sm) {
 	.ec-concert-stats__stats-bar {
 		gap: var(--spacing-md, 1rem);
 	}
