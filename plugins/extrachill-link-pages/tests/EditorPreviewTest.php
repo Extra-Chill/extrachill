@@ -118,6 +118,7 @@ final class EditorPreviewTest extends TestCase {
 		$this->assertStringContainsString( 'is-featured', $preview['html'] );
 		$this->assertStringContainsString( 'extrch-subscribe-form', $preview['html'] );
 		$this->assertStringContainsString( 'extrch-links.css', $preview['html'] );
+		$this->assertStringContainsString( '/plugins/extrachill-link-pages/build/components.css', $preview['html'] );
 		$this->assertStringContainsString( 'family=Inter', $preview['html'] );
 		$this->assertStringNotContainsString( '<script', $preview['html'] );
 
@@ -137,6 +138,7 @@ final class EditorPreviewTest extends TestCase {
 		require EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'templates/single-link-page.php';
 		$public = ob_get_clean();
 		$this->assertStringContainsString( '<body', $public );
+		$this->assertStringContainsString( 'id="extrch-share-modal" class="ec-modal" role="dialog" aria-modal="true" aria-labelledby="extrch-share-modal-title" hidden', $public );
 		$this->assertSame( strstr( $public, '<body' ), strstr( $preview['html'], '<body' ) );
 	}
 }

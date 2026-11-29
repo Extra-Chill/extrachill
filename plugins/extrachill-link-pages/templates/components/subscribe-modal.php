@@ -18,20 +18,24 @@ defined( 'ABSPATH' ) || exit;
  * @var int    $link_page_id Link Page ID.
  */
 ?>
-<div id="extrch-subscribe-modal" class="extrch-subscribe-modal extrch-modal extrch-modal-hidden" role="dialog" aria-modal="true" aria-labelledby="extrch-subscribe-modal-title">
-	<div class="extrch-subscribe-modal-overlay extrch-modal-overlay"></div>
-	<div class="extrch-subscribe-modal-content extrch-modal-content">
-		<button class="extrch-subscribe-modal-close extrch-modal-close" aria-label="Close subscribe dialog">&times;</button>
-		<div class="extrch-subscribe-modal-header">
-			<h3 id="extrch-subscribe-modal-title" class="extrch-subscribe-header"><?php echo esc_html( $heading ); ?></h3>
-			<p><?php echo esc_html( $description ); ?></p>
+<div id="extrch-subscribe-modal" class="ec-modal" role="dialog" aria-modal="true" aria-labelledby="extrch-subscribe-modal-title" hidden>
+	<div class="ec-modal__backdrop" aria-hidden="true"></div>
+	<div class="ec-modal__content">
+		<div class="ec-modal__header">
+			<h2 id="extrch-subscribe-modal-title"><?php echo esc_html( $heading ); ?></h2>
+			<button type="button" data-modal-close aria-label="<?php esc_attr_e( 'Close subscribe dialog', 'extrachill-link-pages' ); ?>">&times;</button>
 		</div>
-		<form id="extrch-subscribe-form-modal" class="extrch-subscribe-form" data-subscribe-api-url="<?php echo esc_url( $url ); ?>">
-			<div class="form-group">
-				<input type="email" name="subscriber_email" id="subscriber_email_modal" placeholder="Your email address" required aria-label="Email Address" autocomplete="email">
-			</div>
-			<button type="submit" class="button-1 button-medium">Subscribe</button>
-			<div class="extrch-form-message" aria-live="polite"></div>
-		</form>
+		<div class="ec-modal__body">
+			<p id="extrch-subscribe-modal-description"><?php echo esc_html( $description ); ?></p>
+			<form id="extrch-subscribe-form-modal" data-subscribe-form data-subscribe-api-url="<?php echo esc_url( $url ); ?>" aria-describedby="extrch-subscribe-modal-description">
+				<div class="ec-field-group">
+					<div class="ec-field-group__control">
+						<input type="email" name="subscriber_email" id="subscriber_email_modal" placeholder="<?php esc_attr_e( 'Your email address', 'extrachill-link-pages' ); ?>" required aria-label="<?php esc_attr_e( 'Email Address', 'extrachill-link-pages' ); ?>" autocomplete="email">
+					</div>
+				</div>
+				<button type="submit" class="ec-tabs__tab"><?php esc_html_e( 'Subscribe', 'extrachill-link-pages' ); ?></button>
+				<div class="ec-inline-status" data-subscribe-message role="status"></div>
+			</form>
+		</div>
 	</div>
 </div>

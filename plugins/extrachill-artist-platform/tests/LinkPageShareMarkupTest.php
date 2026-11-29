@@ -39,17 +39,33 @@ final class LinkPageShareMarkupTest extends EC_Artist_Platform_TestCase {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local asset read, not a remote URL.
 		$script = file_get_contents( dirname( __DIR__ ) . '/inc/link-pages/live/assets/js/extrch-share-modal.js' );
 
-		$this->assertStringContainsString( "trigger.addEventListener('click'", $script );
-		$this->assertStringContainsString( 'e.preventDefault();', $script );
-		$this->assertStringContainsString( 'openModal(trigger);', $script );
-		$this->assertStringNotContainsString( 'e.stopPropagation();', $script );
+		$this->assertStringContainsString( "button.addEventListener( 'click'", $script );
+		$this->assertStringContainsString( 'event.preventDefault();', $script );
+		$this->assertStringContainsString( 'openModal( button );', $script );
+		$this->assertStringNotContainsString( '.stopPropagation()', $script );
 	}
 
-	public function test_share_modal_overlay_has_a_valid_background_color_declaration(): void {
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local asset read, not a remote URL.
-		$styles = file_get_contents( dirname( __DIR__ ) . '/assets/css/extrch-share-modal.css' );
-
-		$this->assertStringContainsString( 'background-color: var(--link-page-overlay-color);', $styles );
-		$this->assertStringNotContainsString( 'var(--link-page-overlay-color));', $styles );
+	public function test_legacy_artist_modals_render_the_shared_structure(): void {
+		$artist_id = $this->create_artist_profile( 'The Band' );
+		switch_to_blog( $this->artist_blog_id() );
+		try {
+			foreach ( array( 'share', 'subscribe' ) as $kind ) {
+				$id   = 'extrch-' . $kind . '-modal';
+				$html = ec_render_template(
+					$kind . '-modal',
+					array(
+						'artist_id'   => $artist_id,
+						'artist_name' => 'The Band',
+					)
+				);
+				$this->assertStringContainsString( 'id="' . $id . '" class="ec-modal" role="dialog" aria-modal="true" aria-labelledby="' . $id . '-title" hidden', $html );
+				foreach ( array( 'backdrop', 'content', 'header', 'body' ) as $part ) {
+					$this->assertStringContainsString( 'class="ec-modal__' . $part . '"', $html );
+				}
+				$this->assertStringContainsString( 'data-modal-close', $html );
+			}
+		} finally {
+			restore_current_blog();
+		}
 	}
 }

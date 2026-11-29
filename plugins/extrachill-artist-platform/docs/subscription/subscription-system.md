@@ -84,31 +84,7 @@ Embedded form within link page content:
 
 ### Modal Form
 
-Location: `inc/link-pages/live/templates/subscribe-modal.php`
-
-Modal popup triggered by button or icon:
-
-```php
-<div id="extrch-subscribe-modal" class="extrch-subscribe-modal extrch-modal extrch-modal-hidden" role="dialog" aria-modal="true" aria-labelledby="extrch-subscribe-modal-title">
-    <div class="modal-content">
-        <span class="close-modal">&times;</span>
-        <h3>Subscribe to <?php echo esc_html($artist_name); ?></h3>
-        <p><?php echo esc_html($subscribe_description); ?></p>
-        
-        <form id="modal-subscribe-form" class="subscribe-form">
-            <input type="email" 
-                   name="subscriber_email" 
-                   placeholder="Enter your email" 
-                   required>
-            <button type="submit"><?php echo esc_html($subscribe_button_text); ?></button>
-            <input type="hidden" name="artist_id" value="<?php echo esc_attr($artist_id); ?>">
-            <input type="hidden" name="source" value="modal_form">
-        </form>
-        
-        <div class="subscribe-message"></div>
-    </div>
-</div>
-```
+The public Link Pages runtime renders the subscribe dialog for `icon_modal` mode. The legacy `subscribe-modal` template filter also renders a dialog using `@extrachill/components` (`.ec-modal`). Both start hidden, focus the email field on open, and return focus to the trigger on close. The standalone Link Page shell loads its own copy of the component stylesheet; it does not depend on the active theme.
 
 ### Icon Trigger
 

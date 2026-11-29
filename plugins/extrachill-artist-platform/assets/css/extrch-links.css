@@ -360,100 +360,6 @@ body {
     /* background-color: #ffdddd; */ 
 }
 
-/* --- Subscribe Modal Styles --- */
-.extrch-subscribe-modal {
-  position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
-  z-index: 2000;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-.extrch-subscribe-modal-overlay {
-  position: absolute;
-  top: 0; left: 0; right: 0; bottom: 0;
-  background: rgba(0,0,0,0.45);
-  z-index: 1;
-}
-.extrch-subscribe-modal-content {
-  position: relative;
-  z-index: 2;
-  background: var(--link-page-card-bg-color);
-  color: var(--link-page-text-color);
-  border-radius: 16px;
-  box-shadow: 0 4px 24px rgba(0,0,0,0.18);
-  padding: 2em 2em 1.5em 2em;
-  max-width: 95vw;
-  width: 350px;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  animation: extrch-modal-fadein 0.2s;
-  border: 1px solid var(--link-page-button-border-color);
-}
-
-/* Background inheritance for subscribe modal - matches main container */
-.extrch-subscribe-modal-content[data-bg-type="color"] {
-  background-color: var(--link-page-background-color);
-  background-image: none; /* Explicitly remove image/gradient */
-}
-
-.extrch-subscribe-modal-content[data-bg-type="gradient"] {
-  background: linear-gradient(
-    var(--link-page-background-gradient-direction),
-    var(--link-page-background-gradient-start),
-    var(--link-page-background-gradient-end)
-  );
-  background-image: linear-gradient(
-    var(--link-page-background-gradient-direction),
-    var(--link-page-background-gradient-start),
-    var(--link-page-background-gradient-end)
-  );
-  background-color: transparent; /* Ensure no base color shows through */
-}
-
-.extrch-subscribe-modal-content[data-bg-type="image"] {
-  background-image: var(--link-page-background-image-url);
-  background-size: var(--link-page-image-size); /* Use variable */
-  background-position: var(--link-page-image-position); /* Use variable */
-  background-repeat: var(--link-page-image-repeat); /* Use variable */
-  background-color: transparent; /* Ensure no base color shows through */
-}
-@keyframes extrch-modal-fadein {
-  from { opacity: 0; transform: translateY(30px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-.extrch-subscribe-modal-close {
-  position: absolute;
-  top: 0.7em;
-  right: 0.7em;
-  background: none;
-  border: none;
-  color: var(--link-page-text-color);
-  font-size: 1.5em;
-  cursor: pointer;
-  opacity: 0.7;
-  transition: opacity 0.15s;
-}
-.extrch-subscribe-modal-close:hover {
-  opacity: 1;
-}
-.extrch-subscribe-modal-header {
-  text-align: center;
-  margin-bottom: 1.2em;
-}
-.extrch-subscribe-modal-header h3 {
-  margin: 0 0 0.3em 0;
-  font-size: 1.25em;
-  font-family: var(--link-page-title-font-family);
-  color: var(--link-page-text-color);
-}
-.extrch-subscribe-modal-header p {
-  margin: 0;
-  color: var(--link-page-muted-text-color);
-  font-size: 1em;
-}
-
 /* --- Subscribe Inline Form Styles --- */
 .extrch-link-page-subscribe-inline-form-container {
   background: var(--link-page-card-bg-color);
@@ -554,10 +460,7 @@ body {
 /* --- Bulletproof subscribe form input and button override for manager and live page (restored) --- */
 .extrch-link-page-subscribe-inline-form-container form.extrch-subscribe-form button[type="submit"],
 .extrch-link-page-subscribe-inline-form-container .button,
-.extrch-link-page-subscribe-inline-form-container .extrch-subscribe-btn,
-.extrch-subscribe-modal form.extrch-subscribe-form button[type="submit"],
-.extrch-subscribe-modal .button,
-.extrch-subscribe-modal .extrch-subscribe-btn {
+.extrch-link-page-subscribe-inline-form-container .extrch-subscribe-btn {
   background: var(--link-page-button-bg-color) !important;
   color: var(--link-page-link-text-color) !important;
   border: 1.2px solid var(--link-page-button-border-color) !important;
@@ -578,10 +481,7 @@ body {
 }
 .extrch-link-page-subscribe-inline-form-container form.extrch-subscribe-form button[type="submit"]:hover:not(:disabled),
 .extrch-link-page-subscribe-inline-form-container .button:hover:not(:disabled),
-.extrch-link-page-subscribe-inline-form-container .extrch-subscribe-btn:hover:not(:disabled),
-.extrch-subscribe-modal form.extrch-subscribe-form button[type="submit"]:hover:not(:disabled),
-.extrch-subscribe-modal .button:hover:not(:disabled),
-.extrch-subscribe-modal .extrch-subscribe-btn:hover:not(:disabled) {
+.extrch-link-page-subscribe-inline-form-container .extrch-subscribe-btn:hover:not(:disabled) {
   background: var(--link-page-button-hover-bg-color) !important;
   color: var(--link-page-button-bg-color) !important;
   border-color: var(--link-page-button-border-color) !important;
@@ -596,20 +496,6 @@ body {
   border-color: var(--link-page-button-border-color) !important;
 }
 
-/* Modal visibility control */
-.extrch-modal-hidden {
-  display: none !important;
-}
-
-/* Share modal element visibility */
-.extrch-share-option-visible {
-  display: flex !important;
-}
-
-.extrch-share-profile-img-hidden {
-  display: none !important;
-}
-
 /* Form styling */
 .extrch-form-input-wide {
   width: 100%;
@@ -622,4 +508,145 @@ body {
 
 .extrch-form-button-spaced {
   margin-left: 5px;
+}
+
+/* --- Base Share Trigger Styles --- */
+.extrch-share-trigger {
+    border: none;
+    background-color: transparent; /* All triggers transparent by default */
+    color: var(--link-page-text-color);
+    cursor: pointer;
+    padding: 0; /* Remove default padding, specific triggers will add their own */
+    font-size: 1em; /* Base size, can be overridden */
+    line-height: 1;
+    opacity: 0.7;
+    transition: opacity 0.2s ease-in-out, background-color 0.2s ease-in-out; /* Add background-color transition here too */
+    -webkit-appearance: none; /* Remove default button styling on iOS */
+    appearance: none; /* Remove default button styling */
+}
+
+.extrch-share-trigger:hover,
+.extrch-share-trigger:focus {
+    opacity: 1; /* Base hover/focus is just opacity, specifics below */
+}
+
+/* --- Page Share Trigger (Top Right of Header) --- */
+/* This is for the button that shares the entire page */
+.extrch-link-page-header-content {
+    position: relative; /* Context for positioning the page share trigger */
+    /* Other layout properties for header content are in extrch-links.css */
+}
+
+.extrch-share-page-trigger{
+    /* Specific styles for the page share button. It should also have .extrch-share-trigger class. */
+    position: absolute;
+    top: 0.25em; /* Small offset from the very top */
+    right: 0.25em; /* Small offset from the very right */
+    background-color: var(--link-page-card-bg-color); /* Overlay effect */
+    padding: 0.6em; /* Uniform padding for a circle */
+    border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    opacity: 0.85; /* Slightly more visible by default */
+    /* transition properties inherited from .extrch-share-trigger, plus background-color */
+    transition-property: opacity, background-color;
+}
+
+/* Specific hover for page trigger - ensuring high specificity */
+.extrch-link-page-container .extrch-share-page-trigger:hover,
+body .extrch-share-page-trigger:hover { /* Adding body prefix for more general override if needed */
+    background-color: rgba(0,0,0,0.55) !important; /* Darken, try !important for live page */
+    color: var(--link-page-text-color) !important; /* Ensure text color isn't lost */
+    opacity: 1 !important;
+}
+
+/* Specific active state for page trigger - ensuring high specificity */
+.extrch-link-page-container .extrch-share-page-trigger:active,
+body .extrch-share-page-trigger:active {
+    background-color: rgba(0,0,0,0.7) !important; /* Even darker, try !important for live page */
+    color: var(--link-page-text-color) !important;
+    transform: translateY(1px);
+    opacity: 1 !important;
+}
+
+.extrch-share-page-trigger i {
+    font-size: 0.9em;
+    display: block; /* Helps with precise centering if line-height issues */
+    line-height: 1;
+}
+
+.extrch-share-item-trigger {
+    padding: 0.3em .1em;
+    font-size: 1em;
+    border-radius: 4px;
+    flex-shrink: 0;
+    /* Ensure no unwanted button styles bleed through */
+    border: none;
+    box-shadow: none;
+    text-decoration: none;
+    line-height: 1; /* from base .extrch-share-trigger is good */
+}
+
+
+/* Hover for item trigger: subtle background - specific for preview and general contexts */
+.extrch-link-page-container .extrch-share-item-trigger:hover, button.extrch-share-item-trigger:hover, div.extrch-link-page-header-content > button:hover {
+    color: var(--link-page-text-color) !important;
+    opacity: 1 !important;
+    box-shadow: none !important;
+    background-color: transparent !important;
+}
+
+.extrch-link-page-container button.extrch-share-item-trigger:active,
+body button.extrch-share-item-trigger:active {
+    color: var(--link-page-text-color) !important;
+    opacity: 1 !important;
+    transform: scale(0.95);
+    box-shadow: none !important;
+    background-color: transparent !important;
+}
+
+.extrch-link-page-container button.extrch-share-item-trigger:focus,
+body button.extrch-share-item-trigger:active {
+    color: var(--link-page-text-color) !important;
+    opacity: 1 !important;
+    transform: scale(0.95);
+    box-shadow: none !important;
+    background-color: transparent !important;
+}
+
+.extrch-share-item-trigger i {
+    /* FontAwesome icons usually center well with line-height from parent */
+    /* If specific sizing needed, add here */
+    color: var(--link-page-text-color); /* Ensure icon inherits the button's color */
+}
+
+.extrch-bell-page-trigger {    position: absolute;
+    top: 0.25em;
+    left: 0.25em;
+    background-color: var(--link-page-card-bg-color);
+    padding: 0.6em;
+    border-radius: 50%;
+    box-shadow: 0 1px 3px rgba(0,0,0,0.2);
+    opacity: 0.85;
+    transition-property: opacity, background-color;
+    color: var(--link-page-text-color);
+    border: none;
+    z-index: 2;
+}
+.extrch-link-page-container .extrch-bell-page-trigger:hover,
+body .extrch-bell-page-trigger:hover {
+    background-color: rgba(0,0,0,0.55) !important;
+    color: var(--link-page-text-color) !important;
+    opacity: 1 !important;
+}
+.extrch-link-page-container .extrch-bell-page-trigger:active,
+body .extrch-bell-page-trigger:active {
+    background-color: rgba(0,0,0,0.7) !important;
+    color: var(--link-page-text-color) !important;
+    transform: translateY(1px);
+    opacity: 1 !important;
+}
+.extrch-bell-page-trigger i {
+    font-size: 0.9em;
+    display: block;
+    line-height: 1;
 }

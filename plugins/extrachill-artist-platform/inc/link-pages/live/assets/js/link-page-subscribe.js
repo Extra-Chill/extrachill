@@ -9,50 +9,80 @@ document.addEventListener( 'DOMContentLoaded', function () {
 		'.extrch-subscribe-icon-trigger'
 	);
 	const modalCloseButton = subscribeModal
-		? subscribeModal.querySelector( '.extrch-subscribe-modal-close' )
+		? subscribeModal.querySelector( '[data-modal-close]' )
 		: null;
 	const modalOverlay = subscribeModal
-		? subscribeModal.querySelector( '.extrch-subscribe-modal-overlay' )
+		? subscribeModal.querySelector( '.ec-modal__backdrop' )
 		: null;
 	const modalForm = subscribeModal
 		? subscribeModal.querySelector( '#extrch-subscribe-form-modal' )
 		: null;
 	const subscribeForms = document.querySelectorAll(
-		'.extrch-subscribe-form'
+		'.extrch-subscribe-form, [data-subscribe-form]'
 	);
 
+	let previousOverflow;
+	let closeTimer;
+
 	function closeSubscribeModal() {
-		if ( subscribeModal ) {
-			subscribeModal.classList.add( 'extrch-modal-hidden' );
-			document.body.classList.remove( 'extrch-modal-open' );
-			if ( modalForm ) {
-				modalForm.reset();
-				const formMessage = modalForm.querySelector(
-					'.extrch-form-message'
-				);
-				if ( formMessage ) {
-					formMessage.textContent = '';
-				}
+		if ( ! subscribeModal || subscribeModal.hidden ) {
+			return;
+		}
+		clearTimeout( closeTimer );
+		subscribeModal.hidden = true;
+		document.body.style.overflow = previousOverflow;
+		if ( modalForm ) {
+			modalForm.reset();
+			const formMessage = modalForm.querySelector(
+				'[data-subscribe-message]'
+			);
+			if ( formMessage ) {
+				formMessage.textContent = '';
 			}
 		}
+		subscribeIconTrigger?.focus();
 	}
 
 	if ( subscribeModal && subscribeIconTrigger ) {
-		subscribeIconTrigger.addEventListener( 'click', function () {
-			subscribeModal.classList.remove( 'extrch-modal-hidden' );
-			document.body.classList.add( 'extrch-modal-open' );
+		subscribeIconTrigger.addEventListener( 'click', function ( event ) {
+			event.preventDefault();
+			if ( subscribeModal.hidden ) {
+				previousOverflow = document.body.style.overflow;
+			}
+			subscribeModal.hidden = false;
+			document.body.style.overflow = 'hidden';
+			(
+				modalForm?.querySelector( 'input[type="email"]' ) ||
+				modalCloseButton
+			)?.focus();
 		} );
+		modalCloseButton?.addEventListener( 'click', closeSubscribeModal );
+		modalOverlay?.addEventListener( 'click', closeSubscribeModal );
 
-		if ( modalCloseButton ) {
-			modalCloseButton.addEventListener( 'click', closeSubscribeModal );
-		}
-		if ( modalOverlay ) {
-			modalOverlay.addEventListener( 'click', closeSubscribeModal );
-		}
-
-		document.addEventListener( 'keydown', function ( event ) {
+		document.addEventListener( 'keydown', ( event ) => {
+			if ( subscribeModal.hidden ) {
+				return;
+			}
 			if ( event.key === 'Escape' ) {
+				event.preventDefault();
 				closeSubscribeModal();
+			} else if ( event.key === 'Tab' ) {
+				const controls = [
+					...subscribeModal.querySelectorAll(
+						'button, a[href], input'
+					),
+				].filter(
+					( control ) =>
+						! control.disabled && ! control.closest( '[hidden]' )
+				);
+				const edge = event.shiftKey ? controls[ 0 ] : controls.at( -1 );
+				if ( edge === subscribeModal.ownerDocument.activeElement ) {
+					event.preventDefault();
+					( event.shiftKey
+						? controls.at( -1 )
+						: controls[ 0 ]
+					).focus();
+				}
 			}
 		} );
 	}
@@ -61,7 +91,9 @@ document.addEventListener( 'DOMContentLoaded', function () {
 		event.preventDefault();
 
 		const form = event.target;
-		const formMessage = form.querySelector( '.extrch-form-message' );
+		const formMessage = form.querySelector(
+			'.extrch-form-message, [data-subscribe-message]'
+		);
 		const emailInput = form.querySelector( 'input[type="email"]' );
 
 		if ( ! emailInput || ! emailInput.value ) {
@@ -126,8 +158,13 @@ document.addEventListener( 'DOMContentLoaded', function () {
 					formMessage.style.color = 'green';
 				}
 				form.reset();
-				if ( form.id === 'extrch-subscribe-form-modal' ) {
-					setTimeout( closeSubscribeModal, 2000 );
+				if (
+					form === modalForm &&
+					subscribeModal &&
+					! subscribeModal.hidden
+				) {
+					clearTimeout( closeTimer );
+					closeTimer = setTimeout( closeSubscribeModal, 2000 );
 				}
 			} )
 			.catch( ( error ) => {

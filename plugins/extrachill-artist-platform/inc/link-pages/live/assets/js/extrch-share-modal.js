@@ -1,234 +1,157 @@
-// extrch-share-modal.js
-document.addEventListener('DOMContentLoaded', () => {
-    const modal = document.getElementById('extrch-share-modal');
-    if (!modal) {
-        return;
-    }
+document.addEventListener( 'DOMContentLoaded', () => {
+	const modal = document.getElementById( 'extrch-share-modal' );
+	if ( ! modal ) {
+		return;
+	}
 
-    /**
-     * Track share click via analytics endpoint.
-     *
-     * @param {string} destination - Share destination (facebook, twitter, etc.)
-     * @param {string} shareUrl    - URL being shared
-     */
-    function trackShare(destination, shareUrl) {
-        const endpoint = '/wp-json/extrachill/v1/analytics/click';
-        const data = {
-            click_type: 'share',
-            share_destination: destination,
-            source_url: window.location.href,
-            destination_url: shareUrl || window.location.href
-        };
+	const closeButton = modal.querySelector( '[data-modal-close]' );
+	const nativeShare = modal.querySelector( '[data-share-native]' );
+	const fallback = modal.querySelector( '[data-share-fallback]' );
+	const copyButton = modal.querySelector( '[data-share-copy]' );
+	const copyLabel = copyButton.textContent;
+	let trigger;
+	let previousOverflow;
+	let shareUrl;
+	let shareTitle;
 
-        if (navigator.sendBeacon) {
-            navigator.sendBeacon(endpoint, new Blob([JSON.stringify(data)], { type: 'application/json' }));
-        } else {
-            fetch(endpoint, {
-                method: 'POST',
-                body: JSON.stringify(data),
-                headers: { 'Content-Type': 'application/json' },
-                keepalive: true
-            }).catch(() => {});
-        }
-    }
+	function trackShare( destination ) {
+		const endpoint = '/wp-json/extrachill/v1/analytics/click';
+		const body = JSON.stringify( {
+			click_type: 'share',
+			share_destination: destination,
+			source_url: window.location.href,
+			destination_url: shareUrl,
+		} );
+		if ( navigator.sendBeacon ) {
+			navigator.sendBeacon(
+				endpoint,
+				new Blob( [ body ], { type: 'application/json' } )
+			);
+		} else {
+			fetch( endpoint, {
+				method: 'POST',
+				body,
+				headers: { 'Content-Type': 'application/json' },
+				keepalive: true,
+			} ).catch( () => {} );
+		}
+	}
 
-    const overlay = modal.querySelector('.extrch-share-modal-overlay');
-    const closeButton = modal.querySelector('.extrch-share-modal-close');
-    const copyLinkButton = modal.querySelector('.extrch-share-option-copy-link');
-    const shareTriggers = document.querySelectorAll('.extrch-share-trigger');
-    
-    const nativeShareOptionButton = modal.querySelector('.extrch-share-option-native');
+	function openModal( button ) {
+		if ( modal.hidden ) {
+			previousOverflow = document.body.style.overflow;
+		}
+		trigger = button;
+		shareUrl = button.dataset.shareUrl || window.location.href;
+		shareTitle = button.dataset.shareTitle || document.title;
+		modal.querySelector( '#extrch-share-modal-title' ).textContent =
+			shareTitle;
+		modal.querySelector( '[data-share-url]' ).textContent =
+			shareUrl.replace( /^https?:\/\//, '' );
 
-    // Selectors for social media fallback links (to hide them when native share is used)
-    const socialMediaShareButtons = modal.querySelectorAll('.extrch-share-option-facebook, .extrch-share-option-twitter, .extrch-share-option-linkedin, .extrch-share-option-email');
+		const image = modal.querySelector( '[data-share-image]' );
+		const profileUrl = document.querySelector(
+			'.extrch-link-page-profile-img img'
+		)?.src;
+		image.hidden =
+			! profileUrl ||
+			/\/default\.(png|jpg|jpeg|gif)$/i.test( profileUrl );
+		if ( ! image.hidden ) {
+			image.src = profileUrl;
+		}
 
-    // Modal Header Elements
-    const modalProfileImg = modal.querySelector('.extrch-share-modal-profile-img');
-    const modalMainTitle = modal.querySelector('.extrch-share-modal-main-title');
-    const modalSubtitle = modal.querySelector('.extrch-share-modal-subtitle');
+		const url = encodeURIComponent( shareUrl );
+		const title = encodeURIComponent( shareTitle );
+		const urls = {
+			facebook: `https://www.facebook.com/sharer/sharer.php?u=${ url }`,
+			twitter: `https://twitter.com/intent/tweet?url=${ url }&text=${ title }`,
+			linkedin: `https://www.linkedin.com/shareArticle?mini=true&url=${ url }&title=${ title }`,
+			email: `mailto:?subject=${ title }&body=${ url }`,
+		};
+		fallback
+			.querySelectorAll( '[data-share-option]' )
+			.forEach( ( link ) => {
+				link.href = urls[ link.dataset.shareOption ];
+			} );
+		nativeShare.hidden = ! navigator.share;
+		fallback.hidden = !! navigator.share;
+		modal.hidden = false;
+		document.body.style.overflow = 'hidden';
+		closeButton.focus();
+	}
 
-    // Social Media Link Placeholders
-    const facebookLink = modal.querySelector('.extrch-share-option-facebook');
-    const twitterLink = modal.querySelector('.extrch-share-option-twitter');
-    const linkedinLink = modal.querySelector('.extrch-share-option-linkedin');
-    const emailLink = modal.querySelector('.extrch-share-option-email');
+	function closeModal() {
+		if ( modal.hidden ) {
+			return;
+		}
+		modal.hidden = true;
+		document.body.style.overflow = previousOverflow;
+		copyButton.textContent = copyLabel;
+		trigger.focus();
+	}
 
-    let currentShareUrl = '';
-    let currentShareTitle = '';
-    let mainPageProfileImgUrl = ''; // To store the main page's profile image
+	document
+		.querySelectorAll(
+			'.extrch-share-trigger:not(.extrch-bell-page-trigger)'
+		)
+		.forEach( ( button ) => {
+			button.addEventListener( 'click', ( event ) => {
+				event.preventDefault();
+				openModal( button );
+			} );
+		} );
+	closeButton.addEventListener( 'click', closeModal );
+	modal
+		.querySelector( '.ec-modal__backdrop' )
+		.addEventListener( 'click', closeModal );
+	document.addEventListener( 'keydown', ( event ) => {
+		if ( modal.hidden ) {
+			return;
+		}
+		if ( event.key === 'Escape' ) {
+			event.preventDefault();
+			closeModal();
+		} else if ( event.key === 'Tab' ) {
+			const controls = [
+				...modal.querySelectorAll( 'button, a[href], input' ),
+			].filter(
+				( control ) =>
+					! control.disabled && ! control.closest( '[hidden]' )
+			);
+			const edge = event.shiftKey ? controls[ 0 ] : controls.at( -1 );
+			if ( edge === modal.ownerDocument.activeElement ) {
+				event.preventDefault();
+				( event.shiftKey ? controls.at( -1 ) : controls[ 0 ] ).focus();
+			}
+		}
+	} );
 
-    function openModal(triggerButton) {
-        currentShareUrl = triggerButton.dataset.shareUrl || window.location.href;
-        currentShareTitle = triggerButton.dataset.shareTitle || document.title;
-
-        // Update modal header
-        if (modalMainTitle) {
-            modalMainTitle.textContent = currentShareTitle; 
-        }
-        if (modalSubtitle) {
-            try {
-                const urlObj = new URL(currentShareUrl);
-                modalSubtitle.textContent = urlObj.hostname + urlObj.pathname.replace(/^\/(.*)\/$/, '$1'); // Remove trailing/leading slashes from path
-            } catch {
-                modalSubtitle.textContent = currentShareUrl.replace(/^https?:\/\//, '');
-            }
-        }
-
-        // Profile image logic
-        if (modalProfileImg) {
-            let imgUrl = '';
-            if (mainPageProfileImgUrl) { // Use cached main page profile image
-                imgUrl = mainPageProfileImgUrl;
-            } else {
-                // Try to find the main page profile image if not cached
-                const mainProfileImgElement = document.querySelector('.extrch-link-page-profile-img img');
-                if (mainProfileImgElement && mainProfileImgElement.src) {
-                    imgUrl = mainProfileImgElement.src;
-                    mainPageProfileImgUrl = imgUrl;
-                }
-            }
-            if (imgUrl && imgUrl.trim() !== '' && !imgUrl.match(/\/default\.(png|jpg|jpeg|gif)$/i)) {
-                modalProfileImg.src = imgUrl;
-                modalProfileImg.style.display = 'block';
-            } else {
-                modalProfileImg.src = '';
-                modalProfileImg.style.display = 'none';
-            }
-        }
-
-        // Update social media links
-        if (facebookLink) {facebookLink.href = `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(currentShareUrl)}`;}
-        if (twitterLink) {twitterLink.href = `https://twitter.com/intent/tweet?url=${encodeURIComponent(currentShareUrl)}&text=${encodeURIComponent(currentShareTitle)}`;}
-        if (linkedinLink) {linkedinLink.href = `https://www.linkedin.com/shareArticle?mini=true&url=${encodeURIComponent(currentShareUrl)}&title=${encodeURIComponent(currentShareTitle)}`;}
-        if (emailLink) {emailLink.href = `mailto:?subject=${encodeURIComponent(currentShareTitle)}&body=${encodeURIComponent(currentShareUrl)}`;}
-
-        // Show/hide buttons based on navigator.share availability
-        if (navigator.share && nativeShareOptionButton) {
-            nativeShareOptionButton.classList.remove('extrch-modal-hidden');
-            socialMediaShareButtons.forEach(btn => { btn.classList.remove('extrch-share-option-visible'); btn.classList.add('extrch-modal-hidden'); });
-        } else {
-            if (nativeShareOptionButton) {nativeShareOptionButton.classList.add('extrch-modal-hidden');}
-            socialMediaShareButtons.forEach(btn => { btn.classList.add('extrch-share-option-visible'); btn.classList.remove('extrch-modal-hidden'); });
-        }
-        modal.classList.remove('extrch-modal-hidden'); // Make the modal container visible
-        // Timeout to allow the display change to take effect before adding class for transition
-        setTimeout(() => {
-            modal.classList.add('active');
-        }, 10); 
-        document.body.style.overflow = 'hidden'; // Prevent background scrolling
-    }
-
-    function closeModal() {
-        modal.classList.remove('active');
-        // Add a timeout to allow the fade-out transition to complete before hiding
-        setTimeout(() => {
-            modal.classList.add('extrch-modal-hidden'); 
-            document.body.style.overflow = ''; // Restore background scrolling
-        }, 300); // Match CSS transition duration
-
-        // Reset copy button text if needed
-        if (copyLinkButton) {
-            const icon = copyLinkButton.querySelector('.extrch-share-option-icon i');
-            const label = copyLinkButton.querySelector('.extrch-share-option-label');
-            if (icon && label && label.textContent === 'Copied!') {
-                icon.className = 'fas fa-copy';
-                label.textContent = 'Copy Link';
-            }
-        }
-    }
-
-    if (shareTriggers.length > 0) {
-        shareTriggers.forEach(trigger => {
-            // Only open the share modal for share-page or share-item triggers, not the bell/subscribe trigger
-            if (trigger.classList.contains('extrch-bell-page-trigger')) {return;}
-            trigger.addEventListener('click', (e) => {
-                e.preventDefault();
-                openModal(trigger); // Pass the trigger element directly
-            });
-        });
-    }
-
-    if (overlay) {
-        overlay.addEventListener('click', closeModal);
-    }
-    
-    if (closeButton) {
-        closeButton.addEventListener('click', closeModal);
-    }
-
-    // Copy link functionality
-    if (copyLinkButton) {
-        const icon = copyLinkButton.querySelector('.extrch-share-option-icon i');
-        const label = copyLinkButton.querySelector('.extrch-share-option-label');
-
-        copyLinkButton.addEventListener('click', () => {
-            if (!icon || !label) {
-                return;
-            }
-            if (!currentShareUrl) {
-                return;
-            }
-
-            trackShare('copy_link', currentShareUrl);
-            navigator.clipboard.writeText(currentShareUrl)
-                .then(() => {
-                    const originalIconClass = icon.className;
-                    const originalLabelText = label.textContent;
-                    icon.className = 'fas fa-check';
-                    label.textContent = 'Copied!';
-                    copyLinkButton.disabled = true;
-
-                    setTimeout(() => {
-                        icon.className = originalIconClass;
-                        label.textContent = originalLabelText;
-                        copyLinkButton.disabled = false;
-                    }, 2000);
-                })
-                .catch(() => {
-                    label.textContent = 'Error'; // Basic error feedback
-                    setTimeout(() => {
-                        label.textContent = 'Copy Link';
-                    }, 2000);
-                });
-        });
-    }
-
-    // Native Web Share API - now targets nativeShareOptionButton
-    if (nativeShareOptionButton && navigator.share) {
-        nativeShareOptionButton.addEventListener('click', async () => {
-            try {
-                trackShare('native', currentShareUrl);
-                await navigator.share({
-                    title: currentShareTitle,
-                    url: currentShareUrl,
-                });
-                closeModal();
-            } catch (err) {
-                if (err.name !== 'AbortError') {
-                    // Handle other errors if needed
-                }
-            }
-        });
-    }
-
-    // Track social media link clicks (these open in new tabs)
-    [facebookLink, twitterLink, linkedinLink, emailLink].forEach(link => {
-        if (link) {
-            link.addEventListener('click', () => {
-                let destination = 'unknown';
-                if (link === facebookLink) {destination = 'facebook';}
-                else if (link === twitterLink) {destination = 'twitter';}
-                else if (link === linkedinLink) {destination = 'linkedin';}
-                else if (link === emailLink) {destination = 'email';}
-                trackShare(destination, currentShareUrl);
-            });
-        }
-    });
-
-    // Close modal with Escape key
-    document.addEventListener('keydown', (event) => {
-        if (event.key === 'Escape' && modal.classList.contains('active')) {
-            closeModal();
-        }
-    });
-});
+	copyButton.addEventListener( 'click', async () => {
+		trackShare( 'copy_link' );
+		try {
+			await navigator.clipboard.writeText( shareUrl );
+			copyButton.textContent = 'Copied!';
+		} catch {
+			copyButton.textContent = 'Error';
+		}
+		setTimeout( () => {
+			copyButton.textContent = copyLabel;
+		}, 2000 );
+	} );
+	nativeShare
+		.querySelector( 'button' )
+		.addEventListener( 'click', async () => {
+			try {
+				trackShare( 'native' );
+				await navigator.share( { title: shareTitle, url: shareUrl } );
+				closeModal();
+			} catch {
+				// Leave the dialog open when native share is dismissed or fails.
+			}
+		} );
+	fallback.querySelectorAll( '[data-share-option]' ).forEach( ( link ) => {
+		link.addEventListener( 'click', () =>
+			trackShare( link.dataset.shareOption )
+		);
+	} );
+} );
