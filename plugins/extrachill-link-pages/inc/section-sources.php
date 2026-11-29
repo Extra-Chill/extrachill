@@ -329,7 +329,7 @@ function ec_authorize_link_page_section_source_add( $type, $section, $link_page_
 	/**
 	 * Filter whether a managed Link Page section may be added.
 	 *
-	 * @param true|WP_Error              $allowed True, or the refusal.
+	 * @param mixed                      $allowed True, or a WP_Error refusal. Other values are refused.
 	 * @param string                     $type    Section source type.
 	 * @param array<string, mixed>|null  $context Owner context, or null when the page has no resolvable owner.
 	 */
