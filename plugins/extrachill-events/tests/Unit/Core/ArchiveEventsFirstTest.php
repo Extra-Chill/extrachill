@@ -63,7 +63,7 @@ final class ArchiveEventsFirstTest extends TestCase {
 			. file_get_contents( __DIR__ . '/../../../../extrachill-booking/inc/core/booking-ui.php' );
 
 		$this->assertIsString( $source );
-		preg_match_all( '/class="(button-(?:primary|secondary|tertiary|danger)\b[^"]*)"/', $source, $matches );
+		preg_match_all( '/class="(button-(?:primary|secondary|tertiary|danger|[123])\b[^"]*)"/', $source, $matches );
 		$this->assertNotEmpty( $matches[1] );
 		foreach ( $matches[1] as $classes ) {
 			$this->assertMatchesRegularExpression( '/\bbutton-(small|medium|large)\b/', $classes, "Button classes \"{$classes}\" need a size variant." );
