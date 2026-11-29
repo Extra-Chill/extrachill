@@ -378,7 +378,7 @@
 			resetConfirmation();
 			tryBtn.disabled = true;
 
-			const started = performance.now();
+			const previewStartedAt = performance.now();
 			try {
 				const { ok, payload, status, timedOut } = await fetchJson(
 					previewUrl,
@@ -388,7 +388,7 @@
 				if ( timedOut || status === 504 ) {
 					if ( timedOut ) {
 						const duration = Math.round(
-							performance.now() - started
+							performance.now() - previewStartedAt
 						);
 						recordPreviewTimeout( url, duration ).catch( () => {} );
 					}
