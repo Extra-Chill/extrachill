@@ -6,7 +6,7 @@ Keep your artist's bio, pictures, and contact with fans up to date from the [pro
 
 1. Sign in and choose the artist you want to edit.
 2. Open **Info**.
-3. Update your artist name, hometown under **Local Scene**, genre, and bio. For **Local Scene**, pick your city from the search results.
+3. Update your artist name, hometown under **Local Scene**, **Performer Type**, genre, and bio. For **Local Scene**, pick your city from the search results. Set **Performer Type** to **Comedy** if you're a comedian or comedy act. Comedy profiles are shown to search engines as performers instead of bands, and genre only applies to music.
 4. Choose a profile picture and header image. Use **Remove** to clear a picture you no longer want.
 5. Choose **Save** and wait for the saved message.
 6. Choose **View Profile** to check the public result.
