@@ -20,7 +20,7 @@ function extrachill_events_purge_booking_archive_cache( $venue_term_id ) {
 
 	$venue_url = get_term_link( absint( $venue_term_id ), 'venue' );
 	if ( ! is_wp_error( $venue_url ) ) {
-		extrachill_cache_delete_url( $venue_url, get_current_blog_id() );
+		extrachill_cache_delete_url( $venue_url ); // Defaults to the current blog.
 	}
 }
 

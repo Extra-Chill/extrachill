@@ -19,6 +19,8 @@ const self = path.relative( plugin, __filename );
 const MIGRATED = {
 	'assets/js/event-digest-offer.js': 'extrachill-events-event-digest-offer',
 	'assets/js/local-scene-digest.js': 'extrachill-events-local-scene-digest',
+	'assets/js/guest-digest.js': 'extrachill-events-guest-digest',
+	'assets/js/vendor-application.js': 'extrachill-events-vendor-application',
 };
 
 function sourceFiles( dir ) {
@@ -89,6 +91,7 @@ describe( 'extrachill/events migration allow-list', () => {
 
 		expect( [ ...pieces ].sort() ).toEqual( [
 			'digest-offer',
+			'guest-digest',
 			'subscription-toggle',
 		] );
 		pieces.forEach( ( piece ) => {

@@ -158,11 +158,11 @@ class QualifyFingerprinter {
 		$result['http_status'] = (int) wp_remote_retrieve_response_code( $response );
 
 		// Final URL after redirect chain (when WP exposes it).
-		if ( isset( $response['http_response'] ) && is_object( $response['http_response'] )
-			&& method_exists( $response['http_response'], 'get_response_object' ) ) {
-			$resp = $response['http_response']->get_response_object();
-			if ( isset( $resp->url ) && is_string( $resp->url ) && '' !== $resp->url ) {
-				$result['final_url'] = $resp->url;
+		$http_response = $response['http_response'] ?? null; // Absent when a pre_http_request filter short-circuits.
+		if ( $http_response instanceof \WP_HTTP_Requests_Response ) {
+			$final_url = (string) $http_response->get_response_object()->url;
+			if ( '' !== $final_url ) {
+				$result['final_url'] = $final_url;
 				if ( $result['final_url'] !== $url ) {
 					$result['redirects'][] = $url . ' → ' . $result['final_url'];
 				}
@@ -171,8 +171,8 @@ class QualifyFingerprinter {
 
 		$body           = (string) wp_remote_retrieve_body( $response );
 		$result['html'] = $body;
-		$server         = (string) wp_remote_retrieve_header( $response, 'server' );
-		$cf_ray         = (string) wp_remote_retrieve_header( $response, 'cf-ray' );
+		$server         = implode( ', ', (array) wp_remote_retrieve_header( $response, 'server' ) );
+		$cf_ray         = implode( ', ', (array) wp_remote_retrieve_header( $response, 'cf-ray' ) );
 		$lc_body        = strtolower( $body );
 
 		// Cloudflare challenge detection. Multiple signals — any one is
