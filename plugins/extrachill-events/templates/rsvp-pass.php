@@ -20,11 +20,13 @@
  * @var string $perk_image_url    Pass artwork URL: custom pass image (extrachill#500), else the event poster (extrachill#1118). Empty when neither is set.
  * @var string $perk_image_alt    Pass artwork alt text.
  * @var string $pass_card_html    Calendar-style event card (extrachill#1127), used when there is no artwork. Escaped by extrachill_events_render_pass_card().
+ * @var array  $guest_form_context Guest RSVP form context for the `extrachill/events` store.
  *
  * The teaser is the conversion half of the perk: anyone without an active
  * pass (logged out, not Going yet) sees what marking Going gets them. It and
- * the pass card are mutually exclusive; assets/js/rsvp-pass.js swaps them when
- * attendance changes.
+ * the pass card are mutually exclusive: both bind to `state.rsvpPass.issued`,
+ * which the `extrachill/events` rsvp-pass piece
+ * (assets/js/interactivity/rsvp-pass.js) refreshes when attendance changes.
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -47,6 +49,8 @@ if ( isset( $guest_list['spots_left'] ) && ! $guest_list_full ) {
 	id="ec-rsvp-perk-teaser-<?php echo esc_attr( (string) $event_id ); ?>"
 	class="ec-rsvp-perk-teaser"
 	<?php echo $has_pass ? 'hidden' : ''; ?>
+	data-wp-interactive="extrachill/events"
+	data-wp-bind--hidden="state.rsvpPass.issued"
 >
 	<?php
 	if ( $guest_list_full ) {
@@ -75,6 +79,7 @@ if ( isset( $guest_list['spots_left'] ) && ! $guest_list_full ) {
 	class="ec-rsvp-guest"
 	data-event-id="<?php echo esc_attr( (string) $event_id ); ?>"
 	novalidate
+	<?php echo extrachill_events_rsvp_pass_root_attributes( $guest_form_context, 'data-wp-on--submit="actions.submitGuestRsvp"' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>
 >
 	<label for="ec-rsvp-guest-email-<?php echo esc_attr( (string) $event_id ); ?>"><?php esc_html_e( 'Email', 'extrachill-events' ); ?></label>
 	<input
@@ -83,6 +88,7 @@ if ( isset( $guest_list['spots_left'] ) && ! $guest_list_full ) {
 		name="email"
 		autocomplete="email"
 		required
+		data-wp-bind--disabled="context.done"
 	>
 	<?php if ( ! empty( $password_required ) ) : ?>
 	<label for="ec-rsvp-guest-password-<?php echo esc_attr( (string) $event_id ); ?>"><?php esc_html_e( 'Guest list password', 'extrachill-events' ); ?></label>
@@ -92,6 +98,7 @@ if ( isset( $guest_list['spots_left'] ) && ! $guest_list_full ) {
 		name="password"
 		autocomplete="off"
 		required
+		data-wp-bind--disabled="context.done"
 	>
 	<?php endif; ?>
 	<?php
@@ -99,9 +106,9 @@ if ( isset( $guest_list['spots_left'] ) && ! $guest_list_full ) {
 		echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) );
 	}
 	?>
-	<button type="submit" class="button-secondary button-medium"><?php esc_html_e( 'Get my pass', 'extrachill-events' ); ?></button>
+	<button type="submit" class="button-secondary button-medium" data-wp-bind--disabled="context.busy" data-wp-bind--hidden="context.done"><?php esc_html_e( 'Get my pass', 'extrachill-events' ); ?></button>
 	<p class="ec-rsvp-guest__note"><?php esc_html_e( "We'll email your pass and a link to set up your free Extra Chill account.", 'extrachill-events' ); ?></p>
-	<div class="notice ec-rsvp-guest__status" role="status" hidden></div>
+	<div class="notice ec-rsvp-guest__status" role="status" hidden data-wp-bind--hidden="!context.message" data-wp-class--notice-success="context.success" data-wp-class--notice-error="context.error" data-wp-text="context.message"></div>
 </form>
 <?php endif; ?>
 <div
@@ -109,8 +116,11 @@ if ( isset( $guest_list['spots_left'] ) && ! $guest_list_full ) {
 	class="ec-rsvp-pass ec-surface-card ec-card-padding"
 	data-event-id="<?php echo esc_attr( (string) $event_id ); ?>"
 	<?php echo $has_pass ? '' : 'hidden'; ?>
+	data-wp-interactive="extrachill/events"
+	data-wp-bind--hidden="!state.rsvpPass.issued"
+	data-wp-init="callbacks.watchRsvpPass"
 >
-	<p class="ec-rsvp-pass__perk"><?php echo esc_html( $perk_text ); ?></p>
+	<p class="ec-rsvp-pass__perk" data-wp-text="state.rsvpPass.perkText"><?php echo esc_html( $perk_text ); ?></p>
 	<?php if ( '' !== $perk_image_url ) : ?>
 	<img
 		class="ec-rsvp-pass__art"
@@ -122,13 +132,17 @@ if ( isset( $guest_list['spots_left'] ) && ! $guest_list_full ) {
 		<?php echo $pass_card_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by extrachill_events_render_pass_card(). ?>
 	<?php endif; ?>
 	<p class="ec-rsvp-pass__label"><?php esc_html_e( 'Show this pass at check-in:', 'extrachill-events' ); ?></p>
-	<p class="ec-rsvp-pass__code"><?php echo esc_html( $code ); ?></p>
+	<p class="ec-rsvp-pass__code" data-wp-text="state.rsvpPass.code"><?php echo esc_html( $code ); ?></p>
 	<img
 		class="ec-rsvp-pass__qr"
-		src="<?php echo $has_pass ? esc_url( $qr_url ) : ''; ?>"
+		<?php if ( $has_pass ) : ?>
+		src="<?php echo esc_url( $qr_url ); ?>"
+		<?php endif; ?>
 		alt="<?php esc_attr_e( 'QR code for this pass', 'extrachill-events' ); ?>"
 		width="200"
 		height="200"
 		<?php echo $has_pass ? '' : 'hidden'; ?>
+		data-wp-bind--src="state.rsvpPass.qrSrc"
+		data-wp-bind--hidden="!state.rsvpPass.qrShown"
 	>
 </div>

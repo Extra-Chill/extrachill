@@ -5,7 +5,7 @@
  *
  * Ships no CSS of its own; theme classes only, allow-listed in
  * RsvpPassDesignSystemTest.php. Copy buttons reuse
- * assets/js/guest-list-management.js (data-guest-list-share).
+ * the `extrachill/events` guest-list-management piece (`actions.copyShareLink`).
  *
  * @var int     $event_id        Event post ID the panel renders on.
  * @var array[] $owner_lists     extrachill_events_list_owner_list() results the viewer may manage.
@@ -38,7 +38,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<?php else : ?>
 			<ul>
 				<?php foreach ( $owner_list['members'] as $member ) : ?>
-					<li data-guest-list-share>
+					<li<?php echo extrachill_events_guest_list_share_attributes(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
 						<strong><?php echo esc_html( $member['name'] ); ?></strong>
 						<?php if ( '' !== $member['email'] ) : ?>
 							(<?php echo esc_html( $member['email'] ); ?>)
@@ -49,9 +49,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 						<label><?php esc_html_e( 'Pass link', 'extrachill-events' ); ?>
 							<input type="url" readonly value="<?php echo esc_attr( $member['pass_url'] ); ?>">
 						</label>
-						<button type="button" class="button-secondary button-small" data-copy-guest-list><?php esc_html_e( 'Copy pass link', 'extrachill-events' ); ?></button>
-						<p role="status" aria-live="polite" data-copy-status></p>
-						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-confirm="<?php echo esc_attr( sprintf( /* translators: %s: guest name. */ __( 'Take %s off the list? Their pass stops working right away.', 'extrachill-events' ), $member['name'] ) ); ?>">
+						<button type="button" class="button-secondary button-small" data-copy-guest-list data-wp-on--click="actions.copyShareLink"><?php esc_html_e( 'Copy pass link', 'extrachill-events' ); ?></button>
+						<p role="status" aria-live="polite" data-copy-status data-wp-text="context.copyStatus"></p>
+						<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" <?php echo extrachill_events_confirm_form_attributes( sprintf( /* translators: %s: guest name. */ __( 'Take %s off the list? Their pass stops working right away.', 'extrachill-events' ), $member['name'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
 							<input type="hidden" name="action" value="ec_owner_list_remove">
 							<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
 							<input type="hidden" name="owner_type" value="<?php echo esc_attr( $owner_list['owner_type'] ); ?>">

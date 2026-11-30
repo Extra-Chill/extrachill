@@ -67,6 +67,7 @@ if ( ! $revoked ) {
 }
 
 get_header();
+ob_start();
 ?>
 <main class="extrachill-content ec-guest-list-page">
 	<div class="content-column">
@@ -89,7 +90,7 @@ get_header();
 			<p class="notice notice-info"><?php echo esc_html( $party->get_error_message() ); ?></p>
 		<?php else : ?>
 			<?php if ( $added_pass ) : ?>
-				<div class="notice notice-success" data-guest-list-share>
+				<div class="notice notice-success"<?php echo extrachill_events_guest_list_share_attributes(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
 					<p>
 					<?php
 					/* translators: %s: guest name. */
@@ -99,8 +100,8 @@ get_header();
 					<label><?php esc_html_e( 'Pass link', 'extrachill-events' ); ?>
 						<input type="url" readonly value="<?php echo esc_attr( extrachill_events_guest_list_pass_link( $event_id, (string) $added_pass['code'], (string) $added_pass['guest_name'] ) ); ?>">
 					</label>
-					<button type="button" class="button-secondary button-small" data-copy-guest-list><?php esc_html_e( 'Copy pass link', 'extrachill-events' ); ?></button>
-					<p role="status" aria-live="polite" data-copy-status></p>
+					<button type="button" class="button-secondary button-small" data-copy-guest-list data-wp-on--click="actions.copyShareLink"><?php esc_html_e( 'Copy pass link', 'extrachill-events' ); ?></button>
+					<p role="status" aria-live="polite" data-copy-status data-wp-text="context.copyStatus"></p>
 				</div>
 			<?php endif; ?>
 
@@ -185,7 +186,7 @@ get_header();
 								<?php else : ?>
 								— <a href="<?php echo esc_url( extrachill_events_guest_list_pass_link( $event_id, (string) $guest['code'], (string) $guest['guest_name'] ) ); ?>" rel="noreferrer"><?php esc_html_e( 'Pass link', 'extrachill-events' ); ?></a>
 								<?php endif; ?>
-								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-confirm="<?php echo esc_attr( sprintf( /* translators: %s: guest name. */ __( 'Take %s off the guest list?', 'extrachill-events' ), (string) $guest['guest_name'] ) ); ?>">
+								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" <?php echo extrachill_events_confirm_form_attributes( sprintf( /* translators: %s: guest name. */ __( 'Take %s off the guest list?', 'extrachill-events' ), (string) $guest['guest_name'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
 									<input type="hidden" name="action" value="ec_guest_party_remove">
 									<input type="hidden" name="token" value="<?php echo esc_attr( $token ); ?>">
 									<input type="hidden" name="code" value="<?php echo esc_attr( (string) $guest['code'] ); ?>">
@@ -203,4 +204,5 @@ get_header();
 	</div>
 </main>
 <?php
+echo extrachill_events_interactivity_render( (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped while buffering.
 get_footer();

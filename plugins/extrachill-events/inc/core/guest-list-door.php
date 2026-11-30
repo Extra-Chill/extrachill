@@ -20,6 +20,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/interactivity-rsvp-pass.php';
+
 /**
  * Whether a viewer may open an event's /guest-list page (extrachill#1702).
  *
@@ -199,9 +201,9 @@ function extrachill_events_guest_list_host_tools_open( int $event_id ): bool {
  * title, the A to Z list with big Check in buttons and a find-a-name box,
  * an add-names form (paste or CSV/TXT upload), then the host tools in a
  * collapsible section. Check-in posts to the extrachill/redeem-event-pass
- * ability (and its manager permission check and REST nonce) via
- * assets/js/rsvp-pass.js; copy, confirm, and filter come from
- * assets/js/guest-list-management.js.
+ * ability (and its manager permission check and REST nonce) through the
+ * `extrachill/events` rsvp-pass piece; copy, confirm, and filter come from
+ * its guest-list-management piece (extrachill#2030).
  *
  * Renders nothing unless the current user manages the event.
  *
@@ -212,21 +214,16 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 		return;
 	}
 
-	if ( function_exists( 'wp_enqueue_script' ) && defined( 'EXTRACHILL_EVENTS_PLUGIN_URL' ) ) {
-		wp_enqueue_script( 'extrachill-events-rsvp-pass', EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/rsvp-pass.js', array( 'wp-api-fetch' ), EXTRACHILL_EVENTS_VERSION, true );
-		// Find a name, Remove confirms, and the host tools' copy buttons.
-		wp_enqueue_script( 'ec-guest-list-management', EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/guest-list-management.js', array(), EXTRACHILL_EVENTS_VERSION, true );
-		if ( function_exists( 'wp_localize_script' ) ) {
-			wp_localize_script(
-				'ec-guest-list-management',
-				'ecGuestListManagement',
-				array(
-					'copied'   => __( 'Share link copied.', 'extrachill-events' ),
-					'copyHint' => __( 'Select and copy the link above.', 'extrachill-events' ),
-				)
-			);
-		}
-	}
+	// Check in (rsvp-pass piece); find a name, Remove confirms, and the host
+	// tools' copy buttons (guest-list-management piece).
+	extrachill_events_rsvp_pass_interactivity();
+	extrachill_events_guest_list_management_interactivity( __( 'Share link copied.', 'extrachill-events' ) );
+	$door_context = array(
+		'eventId'          => $event_id,
+		'doorQuery'        => '',
+		'doorVisible'      => array(),
+		'doorFilterStatus' => '',
+	);
 
 	$door_list       = extrachill_events_get_door_list_rows( $event_id );
 	$door_rows       = extrachill_events_guest_list_door_rows( $door_list['door_rows'] );
@@ -247,5 +244,7 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 	$added_summary = isset( $_GET['ec_names_added'] ) ? sanitize_text_field( wp_unslash( $_GET['ec_names_added'] ) ) : '';
 	$added_counts  = preg_match( '/^(\d+)\.(\d+)\.(\d+)$/', $added_summary, $added_match ) ? array_map( 'intval', array_slice( $added_match, 1 ) ) : null;
 
+	ob_start();
 	include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-door.php';
+	echo extrachill_events_interactivity_render( (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the template.
 }

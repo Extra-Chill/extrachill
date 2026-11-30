@@ -24,6 +24,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/interactivity-rsvp-pass.php';
+
 /**
  * Register the endpoint on single-post permalinks.
  *
@@ -110,15 +112,8 @@ function extrachill_events_guest_invite_template_redirect(): void {
 		return;
 	}
 
-	wp_enqueue_script( 'ec-guest-list-management', EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/guest-list-management.js', array(), EXTRACHILL_EVENTS_VERSION, true );
-	wp_localize_script(
-		'ec-guest-list-management',
-		'ecGuestListManagement',
-		array(
-			'copied'   => __( 'Pass link copied.', 'extrachill-events' ),
-			'copyHint' => __( 'Select and copy the link above.', 'extrachill-events' ),
-		)
-	);
+	// Copy buttons and Remove confirms: the guest-list-management piece.
+	extrachill_events_guest_list_management_interactivity( __( 'Pass link copied.', 'extrachill-events' ) );
 }
 add_action( 'template_redirect', 'extrachill_events_guest_invite_template_redirect', 5 );
 

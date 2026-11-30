@@ -1,0 +1,203 @@
+/**
+ * `extrachill/events` guest-list-management piece (extrachill#2030): copy a
+ * share link, confirm before a removal submits, and find a name on the
+ * door list.
+ */
+/* global beforeEach, describe, expect, it, jest */
+
+jest.mock(
+	'@wordpress/interactivity',
+	() => ( {
+		store: ( namespace, definition ) => definition,
+		getContext: () => global.__ecContext,
+		getElement: () => ( { ref: global.__ecElement } ),
+	} ),
+	{ virtual: true }
+);
+
+/**
+ * Internal dependencies
+ */
+const {
+	foldName,
+	matchingDoorGroups,
+	state,
+	actions,
+} = require( './guest-list-management' );
+
+describe( 'copy share link', () => {
+	let input;
+
+	beforeEach( () => {
+		document.body.innerHTML = `
+			<div data-guest-list-share>
+				<input type="url" readonly value="https://events.extrachill.com/show/guest-list/">
+				<button type="button" data-copy-guest-list>Copy</button>
+				<p data-copy-status role="status"></p>
+			</div>`;
+		input = document.querySelector( 'input' );
+		global.__ecElement = document.querySelector( 'button' );
+		state.guestListManagement = {
+			copied: 'Share link copied.',
+			copyHint: 'Select and copy the link above.',
+		};
+	} );
+
+	it( 'copies the link and confirms it', async () => {
+		const writeText = jest.fn( () => Promise.resolve() );
+		Object.defineProperty( window.navigator, 'clipboard', {
+			value: { writeText },
+			configurable: true,
+		} );
+		const context = { copyStatus: '' };
+		global.__ecContext = context;
+
+		await actions.copyShareLink();
+
+		expect( writeText ).toHaveBeenCalledWith(
+			'https://events.extrachill.com/show/guest-list/'
+		);
+		expect( context.copyStatus ).toBe( 'Share link copied.' );
+	} );
+
+	it( 'selects the link with a hint when the clipboard is unavailable', async () => {
+		Object.defineProperty( window.navigator, 'clipboard', {
+			value: {
+				writeText: () => Promise.reject( new Error( 'denied' ) ),
+			},
+			configurable: true,
+		} );
+		const select = jest.spyOn( input, 'select' );
+		const context = { copyStatus: '' };
+		global.__ecContext = context;
+
+		await actions.copyShareLink();
+
+		expect( document.activeElement ).toBe( input );
+		expect( select ).toHaveBeenCalled();
+		expect( context.copyStatus ).toBe( 'Select and copy the link above.' );
+	} );
+} );
+
+describe( 'confirm before submit', () => {
+	beforeEach( () => {
+		document.body.innerHTML =
+			'<form data-confirm="Take Sam off the guest list?"></form>';
+		global.__ecElement = document.querySelector( 'form' );
+	} );
+
+	it( 'submits when the host confirms', () => {
+		window.confirm = jest.fn( () => true );
+		const event = { preventDefault: jest.fn() };
+
+		actions.confirmSubmit( event );
+
+		expect( window.confirm ).toHaveBeenCalledWith(
+			'Take Sam off the guest list?'
+		);
+		expect( event.preventDefault ).not.toHaveBeenCalled();
+	} );
+
+	it( 'stops the submit when the host cancels', () => {
+		window.confirm = jest.fn( () => false );
+		const event = { preventDefault: jest.fn() };
+
+		actions.confirmSubmit( event );
+
+		expect( event.preventDefault ).toHaveBeenCalled();
+	} );
+} );
+
+describe( 'find a name', () => {
+	let input;
+
+	function filter( value, context ) {
+		input.value = value;
+		global.__ecContext = context;
+		actions.filterDoorList( { target: input } );
+	}
+
+	function rowDisplay( context, group ) {
+		global.__ecContext = { ...context, doorGroup: group };
+		return state.doorRowDisplay;
+	}
+
+	beforeEach( () => {
+		document.body.innerHTML = `
+			<input type="search" data-door-list-filter data-no-match="No names match." aria-controls="rows">
+			<ul id="rows">
+				<li class="ec-door-list__row" data-door-group="party-1"><span class="ec-door-list__name">José Ramírez</span></li>
+				<li class="ec-door-list__row" data-door-group="party-1"><span class="ec-door-list__name">José Ramírez +1</span></li>
+				<li class="ec-door-list__row" data-door-group="ec-door-row-2"><span class="ec-door-list__name"><span aria-hidden="true">✅</span> Pat   Smith</span></li>
+			</ul>`;
+		input = document.querySelector( 'input' );
+	} );
+
+	it( 'folds accents, case and spacing', () => {
+		expect( foldName( '  JOSÉ   Ramírez ' ) ).toBe( 'jose ramirez' );
+		expect(
+			matchingDoorGroups(
+				[
+					{ group: 'a', name: 'Sam' },
+					{ group: 'b', name: 'Pat' },
+				],
+				''
+			)
+		).toEqual( [ 'a', 'b' ] );
+	} );
+
+	it( 'keeps a whole party visible when any of its names match', () => {
+		const context = {
+			doorQuery: '',
+			doorVisible: [],
+			doorFilterStatus: '',
+		};
+
+		filter( 'jose', context );
+
+		expect( context.doorQuery ).toBe( 'jose' );
+		expect( context.doorVisible ).toEqual( [ 'party-1' ] );
+		expect( context.doorFilterStatus ).toBe( '' );
+		expect( rowDisplay( context, 'party-1' ) ).toBeNull();
+		expect( rowDisplay( context, 'ec-door-row-2' ) ).toBe( 'none' );
+	} );
+
+	it( 'matches across collapsed spaces and ignores the check mark', () => {
+		const context = { doorQuery: '', doorVisible: [] };
+
+		filter( 'PAT SMITH', context );
+
+		expect( context.doorVisible ).toEqual( [ 'ec-door-row-2' ] );
+	} );
+
+	it( 'announces when nothing matches', () => {
+		const context = { doorQuery: '', doorVisible: [] };
+
+		filter( 'zzz', context );
+
+		expect( context.doorVisible ).toEqual( [] );
+		expect( context.doorFilterStatus ).toBe( 'No names match.' );
+		expect( rowDisplay( context, 'party-1' ) ).toBe( 'none' );
+	} );
+
+	it( 'shows every row again once the query is cleared', () => {
+		const context = { doorQuery: '', doorVisible: [] };
+		filter( 'zzz', context );
+
+		filter( '   ', context );
+
+		expect( context.doorQuery ).toBe( '' );
+		expect( context.doorFilterStatus ).toBe( '' );
+		expect( rowDisplay( context, 'party-1' ) ).toBeNull();
+		expect( rowDisplay( context, 'ec-door-row-2' ) ).toBeNull();
+	} );
+
+	it( 'does nothing when the controlled list is missing', () => {
+		input.setAttribute( 'aria-controls', 'missing' );
+		const context = { doorQuery: 'keep', doorVisible: [ 'x' ] };
+
+		filter( 'pat', context );
+
+		expect( context ).toEqual( { doorQuery: 'keep', doorVisible: [ 'x' ] } );
+	} );
+} );

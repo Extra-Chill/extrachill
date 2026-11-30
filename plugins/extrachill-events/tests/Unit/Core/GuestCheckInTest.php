@@ -458,12 +458,16 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	}
 
 	public function test_host_screen_enqueues_check_in_copy_qr_and_filter_scripts(): void {
+		// Interactivity pieces on the `extrachill/events` store (extrachill#2030).
 		$door = $this->source( 'inc/core/guest-list-door.php' );
-		$this->assertStringContainsString( "wp_enqueue_script( 'extrachill-events-rsvp-pass', EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/rsvp-pass.js'", $door, 'Check in.' );
-		$this->assertStringContainsString( "wp_enqueue_script( 'ec-guest-list-management', EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/guest-list-management.js'", $door, 'Copy, confirm, and find a name.' );
-		$this->assertStringContainsString( "'ecGuestListManagement'", $door );
-		// rsvp-pass.js binds the first .ec-door-list; the host screen is it.
-		$this->assertStringContainsString( 'class="ec-guest-list-door ec-door-list', $this->source( 'templates/guest-list-door.php' ) );
+		$this->assertStringContainsString( 'extrachill_events_rsvp_pass_interactivity();', $door, 'Check in.' );
+		$this->assertStringContainsString( 'extrachill_events_guest_list_management_interactivity(', $door, 'Copy, confirm, and find a name.' );
+		$this->assertStringContainsString( 'extrachill_events_interactivity_render(', $door, 'Directives are processed for the first paint.' );
+
+		$template = $this->source( 'templates/guest-list-door.php' );
+		$this->assertStringContainsString( 'class="ec-guest-list-door ec-door-list', $template );
+		$this->assertStringContainsString( 'data-wp-on--click="actions.redeemDoorRow"', $template );
+		$this->assertStringContainsString( 'data-wp-on--input="actions.filterDoorList"', $template );
 	}
 
 	public function test_host_screen_with_the_perk_off_opens_host_tools(): void {

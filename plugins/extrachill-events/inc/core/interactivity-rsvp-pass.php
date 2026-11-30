@@ -1,0 +1,205 @@
+<?php
+/**
+ * `extrachill/events` pieces: RSVP pass + host guest-list tools.
+ *
+ * Server half of assets/js/interactivity/rsvp-pass.js (attendee pass card,
+ * guest RSVP form, /guest-list claim page, door list and verify page
+ * check-in) and assets/js/interactivity/guest-list-management.js (copy
+ * links, confirm removals, find a name), which replaced the classic
+ * rsvp-pass.js and guest-list-management.js scripts (extrachill#2030).
+ *
+ * Renderers call these helpers where they print the markup: each one
+ * enqueues its piece and seeds the shared state, prints its own context,
+ * and passes its markup through extrachill_events_interactivity_render().
+ *
+ * @package ExtraChillEvents
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+require_once __DIR__ . '/interactivity.php';
+
+/**
+ * Enqueue the rsvp-pass piece and seed `state.rsvpPass`.
+ *
+ * The REST root, nonce, QR base URL and copy are set once per request;
+ * later calls only merge `$state` (e.g. the viewer's pass on the event
+ * page), so a second renderer never resets the first one's values.
+ *
+ * @param array<string, mixed> $state Values to merge into `state.rsvpPass`.
+ */
+function extrachill_events_rsvp_pass_interactivity( array $state = array() ): void {
+	extrachill_events_interactivity_enqueue( 'rsvp-pass' );
+
+	if ( ! function_exists( 'wp_interactivity_state' ) ) {
+		return;
+	}
+
+	$current = wp_interactivity_state( EXTRACHILL_EVENTS_STORE );
+	if ( empty( $current['rsvpPass']['text'] ) ) {
+		$state = array_merge( extrachill_events_rsvp_pass_default_state(), $state );
+	}
+
+	wp_interactivity_state( EXTRACHILL_EVENTS_STORE, array( 'rsvpPass' => $state ) );
+}
+
+/**
+ * Base `state.rsvpPass`: request plumbing, copy, and an empty pass.
+ *
+ * @return array<string, mixed>
+ */
+function extrachill_events_rsvp_pass_default_state(): array {
+	return array(
+		'restRoot'  => function_exists( 'rest_url' ) ? esc_url_raw( rest_url() ) : '/wp-json/',
+		'nonce'     => function_exists( 'wp_create_nonce' ) ? wp_create_nonce( 'wp_rest' ) : '',
+		'qrBaseUrl' => function_exists( 'extrachill_events_rsvp_pass_qr_base_url' ) ? extrachill_events_rsvp_pass_qr_base_url() : '',
+		'eventId'   => 0,
+		'issued'    => false,
+		'code'      => '',
+		'perkText'  => '',
+		'qrSrc'     => null,
+		'qrShown'   => false,
+		'text'      => array(
+			'sending'     => __( 'Sending your pass...', 'extrachill-events' ),
+			'success'     => __( 'Check your inbox. Your pass is on its way.', 'extrachill-events' ),
+			'error'       => __( 'Something went wrong. Check your email address and try again.', 'extrachill-events' ),
+			'claimed'     => __( "You're on the list. Show this pass at the door.", 'extrachill-events' ),
+			'needPw'      => __( 'Enter the guest list password.', 'extrachill-events' ),
+			'needName'    => __( 'Enter your name.', 'extrachill-events' ),
+			'badEmail'    => __( 'Check the email address, or leave it blank.', 'extrachill-events' ),
+			/* translators: %s: check-in time. */
+			'checkedInAt' => __( 'Checked in %s', 'extrachill-events' ),
+			/* translators: %s: redemption time. */
+			'redeemedAt'  => __( 'Redeemed %s', 'extrachill-events' ),
+			'redeemed'    => __( 'Redeemed', 'extrachill-events' ),
+		),
+	);
+}
+
+/**
+ * Root attributes (store + context) for one interactive element.
+ *
+ * @param array<string, mixed> $context Context.
+ * @param string               $extra   Extra pre-escaped directives.
+ * @return string Attribute markup, starting with a space.
+ */
+function extrachill_events_rsvp_pass_root_attributes( array $context, string $extra = '' ): string {
+	return sprintf(
+		' data-wp-interactive="%1$s" %2$s%3$s',
+		esc_attr( EXTRACHILL_EVENTS_STORE ),
+		extrachill_events_interactivity_context( $context ),
+		'' !== $extra ? ' ' . trim( $extra ) : ''
+	);
+}
+
+/**
+ * Door list row context: Check in state and the find-a-name group key.
+ *
+ * @param array<string, mixed> $door_row extrachill_events_guest_list_door_rows() row.
+ * @param int                  $index    Row position, keys a row without a party.
+ * @return array<string, mixed>
+ */
+function extrachill_events_door_row_context( array $door_row, int $index ): array {
+	$checked_in  = ! empty( $door_row['checked_in'] );
+	$is_attendee = 'attendee' === ( $door_row['kind'] ?? '' );
+
+	return array(
+		'doorGroup'      => extrachill_events_door_row_group( $door_row, $index ),
+		'userId'         => $is_attendee ? (int) ( $door_row['user_id'] ?? 0 ) : 0,
+		'passCode'       => $is_attendee ? '' : (string) ( $door_row['code'] ?? '' ),
+		'busy'           => false,
+		'checkedIn'      => $checked_in,
+		'redeemDisplay'  => $checked_in ? 'none' : null,
+		'checkedDisplay' => $checked_in ? null : 'none',
+		'checkedTitle'   => null,
+	);
+}
+
+/**
+ * Find-a-name group key: the party's group, or a key unique to the row.
+ *
+ * @param array<string, mixed> $door_row Door row.
+ * @param int                  $index    Row position.
+ * @return string
+ */
+function extrachill_events_door_row_group( array $door_row, int $index ): string {
+	$group = (string) ( $door_row['door_group'] ?? '' );
+	return '' !== $group ? $group : 'ec-door-row-' . $index;
+}
+
+/**
+ * Enqueue the guest-list-management piece and set its copy messages.
+ *
+ * Like the localized script it replaced, the most recent caller's "copied"
+ * message wins unless `$keep` asks to leave an earlier one in place.
+ *
+ * @param string $copied Message after a successful copy.
+ * @param bool   $keep   Keep a message an earlier renderer already set.
+ */
+function extrachill_events_guest_list_management_interactivity( string $copied, bool $keep = false ): void {
+	extrachill_events_interactivity_enqueue( 'guest-list-management' );
+
+	if ( ! function_exists( 'wp_interactivity_state' ) ) {
+		return;
+	}
+
+	$current = wp_interactivity_state( EXTRACHILL_EVENTS_STORE );
+	if ( $keep && ! empty( $current['guestListManagement']['copied'] ) ) {
+		return;
+	}
+
+	wp_interactivity_state(
+		EXTRACHILL_EVENTS_STORE,
+		array(
+			'guestListManagement' => array(
+				'copied'   => $copied,
+				'copyHint' => __( 'Select and copy the link above.', 'extrachill-events' ),
+			),
+		)
+	);
+}
+
+/**
+ * Attributes for a `[data-guest-list-share]` container (copy a link).
+ *
+ * @return string Attribute markup, starting with a space.
+ */
+function extrachill_events_guest_list_share_attributes(): string {
+	return ' data-guest-list-share' . extrachill_events_rsvp_pass_root_attributes( array( 'copyStatus' => '' ) );
+}
+
+/**
+ * Attributes for a form that asks before it submits.
+ *
+ * @param string $message Confirmation question.
+ * @return string Attribute markup, starting with a space.
+ */
+function extrachill_events_confirm_form_attributes( string $message ): string {
+	return sprintf(
+		' data-confirm="%1$s" data-wp-interactive="%2$s" data-wp-on--submit="actions.confirmSubmit"',
+		esc_attr( $message ),
+		esc_attr( EXTRACHILL_EVENTS_STORE )
+	);
+}
+
+/**
+ * Root attributes for one QR verify result (Redeem / Check in).
+ *
+ * @param int    $event_id Event the pass checks in to.
+ * @param int    $user_id  Attendee user ID, 0 for a guest list pass.
+ * @param string $code     Pass code for guest list passes (they redeem by code), else ''.
+ * @return string Attribute markup, starting with a space.
+ */
+function extrachill_events_rsvp_verify_result_attributes( int $event_id, int $user_id, string $code ): string {
+	return extrachill_events_rsvp_pass_root_attributes(
+		array(
+			'eventId'       => $event_id,
+			'userId'        => $user_id,
+			'passCode'      => $code,
+			'busy'          => false,
+			'redeemed'      => false,
+			'status'        => '',
+			'redeemDisplay' => null,
+		)
+	);
+}
