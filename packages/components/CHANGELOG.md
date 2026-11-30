@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.11.0] - 2026-11-30
+
+### Added
+- add extrachill/ui Interactivity store and server-rendered tabs
+
+### Fixed
+- migrate Users, Shop, and shared buttons to semantic classes
+- accept @extrachill/tokens 0.11 in peer range
+- resolve @extrachill workspace packages via file: specs
+
 ## [0.10.0] - 2026-11-28
 
 ### Added
