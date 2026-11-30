@@ -199,10 +199,7 @@ final class CityAbilitiesTest extends TestCase {
 		$GLOBALS['ec_test_ability_resolver'] = $this->dm->resolver();
 
 		$this->abilities = ( new ReflectionClass( CityAbilities::class ) )->newInstanceWithoutConstructor();
-		$geocoder        = new ReflectionProperty( CityAbilities::class, 'geocoder' );
-		$geocoder->setAccessible( true );
-		$geocoder->setValue(
-			$this->abilities,
+		$this->abilities->setGeocoder(
 			static function ( $city ) {
 				return array(
 					'lat'          => '40.78',

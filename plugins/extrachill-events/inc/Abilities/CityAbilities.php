@@ -84,6 +84,15 @@ class CityAbilities {
 	 */
 	private $geocoder = null;
 
+	/**
+	 * Replace geocoding (Nominatim) with a custom resolver.
+	 *
+	 * @param callable $geocoder Receives the city name and returns the geocodeCity() shape.
+	 */
+	public function setGeocoder( callable $geocoder ): void {
+		$this->geocoder = $geocoder;
+	}
+
 	private static bool $registered = false;
 
 	public function __construct() {
