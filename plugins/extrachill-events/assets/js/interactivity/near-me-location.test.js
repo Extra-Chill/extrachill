@@ -58,7 +58,12 @@ function renderNearMe() {
 		</div>`;
 }
 
-/** Server state for `state.nearMe`, as extrachill_events_near_me_state() prints it. */
+/**
+ * Server state for `state.nearMe`, as extrachill_events_near_me_state() prints it.
+ *
+ * @param {Object} extra State overrides.
+ * @return {Object} Server state.
+ */
 function serverState( extra = {} ) {
 	return {
 		hasLocation: false,

@@ -101,7 +101,7 @@ export function syncCalendar() {
  * @param {Object}  options         Options.
  * @param {boolean} options.replace Replace the history entry instead of pushing one.
  * @param {number}  options.timeout Router timeout in milliseconds.
- * @return {Generator<Promise, boolean>} True once the destination rendered.
+ * @return {Object} Generator that resolves true once the destination rendered.
  */
 export function* navigateCalendar( href, { replace = false, timeout } = {} ) {
 	const token = ++navigation;
@@ -192,7 +192,7 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 			}
 			event.preventDefault();
 			const nav = link.closest( '.discovery-scope-nav' );
-			focusScopeAfterSwap = !! nav && nav.contains( document.activeElement );
+			focusScopeAfterSwap = !! nav && nav.contains( link.ownerDocument.activeElement );
 			markActiveTab( link );
 			yield* navigateCalendar( link.href );
 		} ),

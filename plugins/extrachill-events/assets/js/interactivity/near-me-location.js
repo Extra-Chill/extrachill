@@ -20,15 +20,15 @@
  *   calendar once it reports updated content.
  */
 /**
+ * External dependencies
+ */
+// eslint-disable-next-line import/no-unresolved -- Sibling events piece, resolved through the script module import map.
+import { navigateCalendar } from 'extrachill-events/calendar-router';
+/**
  * WordPress dependencies
  */
 // eslint-disable-next-line import/no-unresolved -- Core serves @wordpress/interactivity as a script module; nothing is bundled.
 import { store } from '@wordpress/interactivity';
-/**
- * Internal dependencies
- */
-// eslint-disable-next-line import/no-unresolved -- Sibling events piece, resolved through the script module import map.
-import { navigateCalendar } from 'extrachill-events/calendar-router';
 
 const MESSAGES = {
 	found: 'Found you! Loading nearby events...',
