@@ -23,9 +23,10 @@ function ec_register_link_page_platform_feed_sources() {
 	ec_register_link_page_section_source(
 		'extra_chill_coverage',
 		array(
-			'label'       => 'Extra Chill coverage',
-			'feed_items'  => 'ec_link_page_coverage_feed_items',
-			'feed_schema' => array(
+			'label'         => 'Extra Chill coverage',
+			'display_label' => 'Extra Chill',
+			'feed_items'    => 'ec_link_page_coverage_feed_items',
+			'feed_schema'   => array(
 				'author_id'      => $id + array( 'description' => 'Main-site author user ID. Omit to filter by artist only.' ),
 				'artist_term_id' => $id + array( 'description' => 'Canonical artist taxonomy term ID. When both filters are omitted, use the owning artist.' ),
 			),

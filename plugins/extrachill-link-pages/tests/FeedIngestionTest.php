@@ -10,6 +10,7 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/support/class-httpclient.php';
 require_once __DIR__ . '/support/cron-stubs.php';
+require_once __DIR__ . '/support/http-head-stubs.php';
 
 /** Exercise fetch, parse, storage, registry sync and rendering of rss sources. */
 final class FeedIngestionTest extends TestCase {
@@ -174,8 +175,9 @@ final class FeedIngestionTest extends TestCase {
 		$html = ec_render_link_page_feed( $this->feed_section( get_post_meta( 40, '_link_page_links', true )[0]['source_config']['sources'] ), 40 );
 		$this->assertStringContainsString( 'Newest', $html );
 		$this->assertStringContainsString( 'Connect Your AI to WordPress.com', $html );
-		$this->assertStringContainsString( 'chubes.net ·', $html );
-		$this->assertStringContainsString( 'Chris Huber – WordPress.com Blog ·', $html );
+		$this->assertStringContainsString( '<span class="extrch-link-page-feed-source">chubes.net</span>', $html );
+		$this->assertStringContainsString( '<span class="extrch-link-page-feed-source">wordpress.com</span>', $html, 'Unlabeled rss sources show the feed host, not the channel title.' );
+		$this->assertStringNotContainsString( 'Chris Huber – WordPress.com Blog', $html );
 		$this->assertLessThan( strpos( $html, 'Older' ), strpos( $html, 'Connect Your AI' ) );
 		$this->assertStringContainsString( 'src="https://wordpress.com/blog/hero.jpg"', $html );
 	}
@@ -200,7 +202,7 @@ final class FeedIngestionTest extends TestCase {
 		HttpClient::$calls = array();
 		$html              = ec_render_link_page_feed( get_post_meta( 40, '_link_page_links', true )[0], 40 );
 		$this->assertStringContainsString( 'Newest', $html );
-		$this->assertStringNotContainsString( '<small>', $html, 'A single source shows no labels.' );
+		$this->assertStringNotContainsString( 'extrch-link-page-feed-source', $html, 'A single source shows no labels.' );
 		$this->assertSame( array(), HttpClient::$calls );
 	}
 
@@ -306,9 +308,122 @@ final class FeedIngestionTest extends TestCase {
 			)
 		);
 		$this->assertSame( 'chubes.net', ec_link_page_rss_source_label( 40, array( 'url' => 'https://www.chubes.net/feed/' ) ) );
+		$this->assertSame( 'wordpress.com', ec_link_page_rss_source_label( 40, array( 'url' => self::WPCOM ) ) );
+		$this->assertSame(
+			'wordpress.com',
+			ec_link_page_rss_source_label(
+				40,
+				array(
+					'url'   => self::WPCOM,
+					'label' => '  ',
+				)
+			)
+		);
 		$schema = ec_link_page_section_source_registry()->get( 'rss' )['feed_schema'];
 		$this->assertArrayHasKey( 'label', $schema );
 		$this->assertTrue( $schema['url']['required'] );
 		$this->assertArrayNotHasKey( 'required', $schema['label'] );
+	}
+
+	public function test_ingestion_records_redirect_resolved_image_once(): void {
+		$original                         = 'https://en-blog.files.wordpress.com/2026/10/connect-ai.png';
+		$resolved                         = 'https://en.blog.wordpress.com/wp-content/uploads/2026/10/connect-ai.png';
+		$GLOBALS['ec_test']['head']       = array(
+			'https://wordpress.com/blog/hero.jpg' => array(
+				'status'   => 302,
+				'location' => $original,
+			),
+			$original                             => array(
+				'status'   => 302,
+				'location' => $resolved,
+			),
+		);
+		$GLOBALS['ec_test']['head_calls'] = array();
+		$this->configure(
+			array(
+				array(
+					'type' => 'rss',
+					'url'  => self::WPCOM,
+				),
+			)
+		);
+		HttpClient::$responses[ self::WPCOM ] = array( self::ok( self::wpcom_rss() ) );
+
+		ec_ingest_link_page_feeds( 40 );
+		$item = get_post_meta( 40, EC_LINK_PAGE_FEED_ITEMS_META, true )[ ec_link_page_feed_source_key( self::WPCOM ) ]['items'][0];
+		$this->assertSame( $resolved, $item['image'] );
+		$this->assertSame( 'https://wordpress.com/blog/hero.jpg', $item['image_source'] );
+		$this->assertSame( array( 'https://wordpress.com/blog/hero.jpg', $original, $resolved ), array_column( $GLOBALS['ec_test']['head_calls'], 0 ) );
+		$this->assertSame( 0, $GLOBALS['ec_test']['head_calls'][0][1]['redirection'] );
+
+		// Later polls keep the resolved image without new HEAD requests.
+		$GLOBALS['ec_test']['head_calls'] = array();
+		ec_ingest_link_page_feeds( 40 );
+		$item = get_post_meta( 40, EC_LINK_PAGE_FEED_ITEMS_META, true )[ ec_link_page_feed_source_key( self::WPCOM ) ]['items'][0];
+		$this->assertSame( $resolved, $item['image'] );
+		$this->assertSame( array(), $GLOBALS['ec_test']['head_calls'] );
+
+		$html = ec_render_link_page_feed( get_post_meta( 40, '_link_page_links', true )[0], 40 );
+		$this->assertStringContainsString( 'src="' . $resolved . '"', $html );
+		$this->assertSame( array(), $GLOBALS['ec_test']['head_calls'], 'Rendering never resolves images.' );
+
+		// A failed HEAD keeps the feed image.
+		$GLOBALS['ec_test']['head'] = array( 'https://x.test/a.png' => new WP_Error( 'http_request_failed', 'down' ) );
+		$this->assertSame( 'https://x.test/a.png', ec_resolve_link_page_feed_image_url( 'https://x.test/a.png' ) );
+	}
+
+	public function test_platform_coverage_source_uses_short_display_label(): void {
+		ec_register_link_page_platform_feed_sources();
+		$coverage = ec_link_page_section_source_registry()->get( 'extra_chill_coverage' );
+		$this->assertSame( 'Extra Chill', $coverage['display_label'] );
+		$this->assertSame( 'Extra Chill coverage', $coverage['label'], 'The editor keeps the registry label.' );
+		$this->assertSame( 'RSS / Atom', ec_link_page_section_source_registry()->get( 'rss' )['display_label'], 'Display label defaults to the label.' );
+
+		ec_register_link_page_section_source(
+			'short_label_probe',
+			array(
+				'label'         => 'Long internal probe label',
+				'display_label' => 'Probe',
+				'feed_items'    => static fn() => array(
+					array(
+						'title' => 'Probe item',
+						'url'   => 'https://probe.test/1',
+						'date'  => '2026-05-20T00:00:00+00:00',
+					),
+				),
+			)
+		);
+		$this->configure(
+			array(
+				array( 'type' => 'short_label_probe' ),
+				array(
+					'type'  => 'rss',
+					'url'   => self::CHUBES,
+					'label' => 'My blog',
+				),
+			)
+		);
+		update_post_meta(
+			40,
+			EC_LINK_PAGE_FEED_ITEMS_META,
+			array(
+				ec_link_page_feed_source_key( self::CHUBES ) => array(
+					'url'   => self::CHUBES,
+					'title' => 'chubes.net channel',
+					'items' => array(
+						array(
+							'title' => 'Blog item',
+							'url'   => 'https://chubes.net/1/',
+							'date'  => '2026-05-21T00:00:00+00:00',
+							'image' => '',
+						),
+					),
+				),
+			)
+		);
+		$html = ec_render_link_page_feed( get_post_meta( 40, '_link_page_links', true )[0], 40 );
+		$this->assertStringContainsString( '<span class="extrch-link-page-feed-source">Probe</span>', $html );
+		$this->assertStringNotContainsString( 'Long internal probe label', $html );
+		$this->assertStringContainsString( '<span class="extrch-link-page-feed-source">My blog</span>', $html, 'An explicit rss label wins.' );
 	}
 }

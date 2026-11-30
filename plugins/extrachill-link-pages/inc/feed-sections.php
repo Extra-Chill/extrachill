@@ -28,7 +28,7 @@ function ec_register_link_page_feed_sources() {
 				),
 				'label' => array(
 					'type'        => 'string',
-					'description' => 'Optional source label shown when items span sources. Defaults to the feed title.',
+					'description' => 'Optional source label shown when items span sources. Defaults to the feed host without www.',
 					'maxLength'   => 100,
 				),
 			),
@@ -109,7 +109,7 @@ function ec_render_link_page_feed( $section, $link_page_id ) {
 		if ( is_array( $items ) ) {
 			$groups[] = array(
 				'items' => $items,
-				'label' => 'rss' === $source['type'] ? ec_link_page_rss_source_label( $link_page_id, $source ) : $descriptor['label'],
+				'label' => 'rss' === $source['type'] ? ec_link_page_rss_source_label( $link_page_id, $source ) : ( $descriptor['display_label'] ?? $descriptor['label'] ),
 			);
 		}
 	}

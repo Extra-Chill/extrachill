@@ -19,7 +19,7 @@ function ec_link_page_section_source_registry() {
 			/**
 			 * Registered section sources keyed by id.
 			 *
-			 * @var array<string, array{id: string, label: string, config_schema: array<mixed>, resolve: callable}>
+			 * @var array<string, array{id: string, label: string, display_label: string, config_schema: array<mixed>, resolve: callable}>
 			 */
 			private $sources = array();
 
@@ -41,6 +41,7 @@ function ec_link_page_section_source_registry() {
 				$this->sources[ $id ] = array(
 					'id'            => $id,
 					'label'         => $args['label'],
+					'display_label' => is_string( $args['display_label'] ?? null ) && '' !== $args['display_label'] ? $args['display_label'] : $args['label'],
 					'config_schema' => is_array( $args['config_schema'] ?? null ) ? $args['config_schema'] : array(),
 					'resolve'       => $args['resolve'] ?? null,
 					'feed_items'    => $args['feed_items'] ?? null,
