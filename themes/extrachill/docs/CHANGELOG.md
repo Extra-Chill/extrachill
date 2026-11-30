@@ -4,6 +4,18 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.26.0] - 2026-11-30
+
+### Added
+- add extrachill/ui Interactivity store and server-rendered tabs
+- add breakpoints and extend spacing scale
+
+### Fixed
+- Interactivity phase 2: theme chrome (dropdown, nav, share, back-to-top) onto extrachill/ui
+- migrate theme and event buttons to semantic variants
+- generate readable colors for taxonomy badges
+- resolve @extrachill workspace packages via file: specs
+
 ## [2.25.0] - 2026-11-28
 
 ### Added
