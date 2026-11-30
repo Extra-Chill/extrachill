@@ -15,6 +15,9 @@
     },
     "tests/interactivity-subscription-toggle.php": {
       "environment": "standalone-php"
+    },
+    "tests/interactivity-calendar-router.php": {
+      "environment": "standalone-php"
     }
   }
 }

@@ -21,6 +21,11 @@ $label        = extrachill_events_get_scope_label( $scope );
 
 <div class="events-calendar-container ec-mobile-full-width-panel">
 	<div class="page-content">
+	<?php
+	// Router region: scope tabs navigate through the Interactivity router,
+	// which swaps this header (H1, active tab) and the calendar region.
+	ob_start();
+	?>
 	<header class="taxonomy-archive-header location-archive-header">
 		<h1 class="page-title">Live Music in <?php echo esc_html( $queried_term->name ); ?> <?php echo esc_html( $label ); ?></h1>
 		<?php if ( term_description() ) : ?>
@@ -28,7 +33,10 @@ $label        = extrachill_events_get_scope_label( $scope );
 		<?php endif; ?>
 	</header>
 
-	<?php extrachill_events_render_scope_nav( $queried_term, $scope ); ?>
+	<?php
+	extrachill_events_render_scope_nav( $queried_term, $scope );
+	echo extrachill_events_discovery_header_region( (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Header markup is escaped above; the region wrapper escapes its attributes.
+	?>
 
 	<?php do_action( 'extrachill_archive_below_description' ); ?>
 	</div>

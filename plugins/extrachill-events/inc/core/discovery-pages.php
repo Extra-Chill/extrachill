@@ -25,6 +25,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/interactivity-calendar-router.php';
+
 // --- Constants ---
 
 /**
@@ -402,7 +404,10 @@ add_filter( 'extrachill_breadcrumbs_override_trail', 'extrachill_events_discover
 // --- Assets ---
 
 /**
- * Enqueue discovery page CSS and JS.
+ * Enqueue discovery page CSS.
+ *
+ * Scope tab behavior is the `extrachill/events` calendar-router piece, which
+ * extrachill_events_render_scope_nav() enqueues with the tabs it prints.
  *
  * @hook wp_enqueue_scripts
  */
@@ -423,14 +428,6 @@ function extrachill_events_discovery_scripts() {
 		array(),
 		EXTRACHILL_EVENTS_VERSION
 	);
-
-	wp_enqueue_script(
-		'extrachill-events-discovery',
-		EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/discovery.js',
-		array(),
-		EXTRACHILL_EVENTS_VERSION,
-		true
-	);
 }
 add_action( 'wp_enqueue_scripts', 'extrachill_events_discovery_scripts' );
 
@@ -442,6 +439,12 @@ add_action( 'wp_enqueue_scripts', 'extrachill_events_discovery_scripts' );
  * Shows tabs for Tonight | This Weekend | This Week | All Shows.
  * Highlights the current scope. Links to sibling scopes and the
  * base location archive.
+ *
+ * Scoped tabs are links to real discovery URLs; inside the
+ * `extrachill-events/discovery-header` router region (inc/templates/discovery.php)
+ * the `extrachill/events` store turns a click into an Interactivity router
+ * navigation. "All Shows" leads to the location archive, a different template
+ * with no calendar regions, so it stays a full page load.
  *
  * @param \WP_Term $term        Location term object.
  * @param string   $current     Current scope slug.
@@ -491,11 +494,12 @@ function extrachill_events_render_scope_nav( \WP_Term $term, string $current, st
 		}
 
 		printf(
-			'<li%s><a href="%s" data-scope="%s"%s>%s</a></li>',
+			'<li%s><a href="%s" data-scope="%s"%s%s>%s</a></li>',
 			$class, // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Hardcoded literal (' class="active"' or ''), not user-supplied.
 			esc_url( $url ),
 			esc_attr( $scope_slug ),
 			$is_active ? ' aria-current="page"' : '',
+			'' === $scope_slug ? '' : ' data-wp-on--click="actions.navigateScope"',
 			esc_html( $label )
 		);
 	}

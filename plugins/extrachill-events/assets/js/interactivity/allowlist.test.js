@@ -19,6 +19,9 @@ const self = path.relative( plugin, __filename );
 const MIGRATED = {
 	'assets/js/event-digest-offer.js': 'extrachill-events-event-digest-offer',
 	'assets/js/local-scene-digest.js': 'extrachill-events-local-scene-digest',
+	// extrachill#2029: scope tabs and Near Me run on the Interactivity router.
+	'assets/js/discovery.js': 'extrachill-events-discovery',
+	'assets/js/near-me.js': 'extrachill-events-near-me',
 };
 
 function sourceFiles( dir ) {
@@ -81,14 +84,16 @@ describe( 'extrachill/events migration allow-list', () => {
 			.forEach( ( file ) => {
 				const source = fs.readFileSync( file, 'utf8' );
 				for ( const match of source.matchAll(
-					/extrachill_events_interactivity_enqueue\(\s*'([a-z0-9-]+)'\s*\)/g
+					/extrachill_events_interactivity_enqueue\(\s*'([a-z0-9-]+)'\s*[,)]/g
 				) ) {
 					pieces.add( match[ 1 ] );
 				}
 			} );
 
 		expect( [ ...pieces ].sort() ).toEqual( [
+			'calendar-router',
 			'digest-offer',
+			'near-me-location',
 			'subscription-toggle',
 		] );
 		pieces.forEach( ( piece ) => {
@@ -101,5 +106,24 @@ describe( 'extrachill/events migration allow-list', () => {
 			expect( source ).toMatch( /from '@wordpress\/interactivity'/ );
 			expect( source ).toMatch( /store\( 'extrachill\/events'/ );
 		} );
+	} );
+
+	it( 'routes discovery scope tabs and Near Me through the Interactivity router', () => {
+		const read = ( file ) =>
+			fs.readFileSync( path.join( plugin, file ), 'utf8' );
+		const router = read( 'assets/js/interactivity/calendar-router.js' );
+		expect( router ).toMatch(
+			/import\( '@wordpress\/interactivity-router' \)/
+		);
+		expect( router ).not.toMatch( /wp-json|innerHTML|pushState/ );
+		expect( read( 'assets/js/interactivity/near-me-location.js' ) ).toMatch(
+			/from 'extrachill-events\/calendar-router'/
+		);
+		expect( read( 'inc/core/interactivity-calendar-router.php' ) ).toMatch(
+			/data-wp-router-region/
+		);
+		expect( read( 'inc/core/discovery-pages.php' ) ).toMatch(
+			/data-wp-on--click="actions\.navigateScope"/
+		);
 	} );
 } );

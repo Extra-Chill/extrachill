@@ -8,11 +8,14 @@
  * syncs automatically via geo-sync.
  *
  * Flow:
- * 1. Page loads: loading spinner + geolocation request
- * 2. Geolocation granted: map centers on user, dynamic mode fetches venues
- * 3. Map fires bounds-changed → calendar geo-sync re-fetches events
+ * 1. Page loads: loading spinner; the `extrachill/events` near-me-location
+ *    piece asks the browser for its location.
+ * 2. Geolocation granted: the store navigates to the server-rendered
+ *    `/near-me/?lat=&lng=` URL through the Interactivity router, which swaps
+ *    the detect region and the calendar region; the map recenters on the user.
+ * 3. Map fires bounds-changed → calendar geo-sync re-fetches events.
  * 4. User pans/zooms map → everything updates reactively (no page reload)
- * 5. Geolocation denied: city grid fallback shown via JS
+ * 5. Geolocation denied: city grid fallback.
  *
  * The map viewport IS the radius. Zooming in/out controls which venues
  * and events are visible. No separate radius control needed.
@@ -24,6 +27,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+
+require_once __DIR__ . '/interactivity-calendar-router.php';
 
 /**
  * Check if the current page is the Near Me page on the events site.
@@ -100,10 +105,13 @@ function extrachill_events_near_me_description( string $description ): string {
 }
 add_filter( 'extrachill_seo_meta_description', 'extrachill_events_near_me_description' );
 
-// --- Geolocation JS ---
+// --- Geolocation ---
 
 /**
- * Enqueue geolocation script and styles on the Near Me page.
+ * Enqueue the Near Me styles.
+ *
+ * Geolocation behavior is the `extrachill/events` near-me-location piece,
+ * enqueued by extrachill_events_near_me_content() with the markup it drives.
  *
  * @hook wp_enqueue_scripts
  */
@@ -118,32 +126,47 @@ function extrachill_events_near_me_scripts() {
 		array(),
 		EXTRACHILL_EVENTS_VERSION
 	);
-
-	wp_enqueue_script(
-		'extrachill-events-near-me',
-		EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/near-me.js',
-		array(),
-		EXTRACHILL_EVENTS_VERSION,
-		true
-	);
-
-	$geo                = extrachill_events_get_geo_params();
-	$account_market     = extrachill_events_is_exploring_all_markets() ? null : extrachill_events_get_account_market();
-	$has_account_market = null !== $account_market && null !== $account_market['lat'] && null !== $account_market['lon'];
-
-	wp_localize_script(
-		'extrachill-events-near-me',
-		'ecNearMe',
-		array(
-			'hasLocation'      => null !== $geo['lat'] && null !== $geo['lng'],
-			'lat'              => $geo['lat'],
-			'lng'              => $geo['lng'],
-			'pageUrl'          => get_permalink(),
-			'hasAccountMarket' => $has_account_market,
-		)
-	);
 }
 add_action( 'wp_enqueue_scripts', 'extrachill_events_near_me_scripts' );
+
+/**
+ * Server state of the Near Me location UI (`state.nearMe`).
+ *
+ * The first paint is rendered from this state; the store mutates it as the
+ * browser location resolves.
+ *
+ * @param bool $has_location       Whether the URL carries coordinates.
+ * @param bool $has_account_market Whether the account market scopes results.
+ * @return array<string, mixed> State.
+ */
+function extrachill_events_near_me_state( bool $has_location, bool $has_account_market ): array {
+	/**
+	 * Milliseconds to wait for scoped results before offering the city grid.
+	 *
+	 * @param int $timeout_ms Timeout in milliseconds.
+	 */
+	$timeout_ms = (int) apply_filters( 'extrachill_events_near_me_scoped_results_timeout_ms', 10000 );
+
+	return array(
+		'hasLocation'      => $has_location,
+		'hasAccountMarket' => $has_account_market,
+		'pageUrl'          => (string) get_permalink(),
+		'timeoutMs'        => $timeout_ms > 0 ? $timeout_ms : 10000,
+		'pending'          => ! ( $has_location || $has_account_market ),
+		'detectDisplay'    => $has_location ? 'none' : null,
+		'loadingDisplay'   => $has_location ? 'none' : 'flex',
+		'spinnerDisplay'   => null,
+		'citiesDisplay'    => $has_location ? 'none' : 'block',
+		'status'           => __( 'Detecting your location...', 'extrachill-events' ),
+		'retryUrl'         => '',
+		'messages'         => array(
+			'found'    => __( 'Found you! Loading nearby events...', 'extrachill-events' ),
+			'area'     => __( 'Loading events for that area...', 'extrachill-events' ),
+			'fallback' => __( "We couldn't determine your location. Choose a city or search an area.", 'extrachill-events' ),
+			'timeout'  => __( "We found you, but couldn't load nearby shows. Pick a city below or try again.", 'extrachill-events' ),
+		),
+	);
+}
 
 // --- Map Block Filters ---
 
@@ -224,8 +247,9 @@ add_filter( 'data_machine_events_map_show_location_search', 'extrachill_events_n
  * Inject loading state, city grid fallback, and block wrapper.
  *
  * The blocks always render (map in dynamic mode starts empty, calendar
- * starts with all events). When geolocation resolves, JS hides the detect
- * UI and the blocks populate via REST.
+ * starts with all events). When geolocation resolves, the store navigates
+ * to the scoped URL, whose server render hides the detect UI and scopes the
+ * calendar.
  *
  * When URL already has geo params (shareable link), the detect UI is hidden
  * and blocks render with server-side data immediately.
@@ -241,25 +265,38 @@ function extrachill_events_near_me_content( string $content ): string {
 	$has_location       = null !== $geo['lat'] && null !== $geo['lng'];
 	$account_market     = extrachill_events_is_exploring_all_markets() ? null : extrachill_events_get_account_market();
 	$has_account_market = null !== $account_market && null !== $account_market['lat'] && null !== $account_market['lon'];
-	$has_scoped_results = $has_location || $has_account_market;
+	$state              = extrachill_events_near_me_state( $has_location, $has_account_market );
 
-	// Detection UI — hidden when URL already has location.
-	$detect_style = $has_location ? ' style="display:none;"' : '';
-
-	$html = '<div class="near-me-detect"' . $detect_style . '>';
-
-	// Loading state (visible by default when no location, JS hides if geo fails).
-	$loading_display = $has_location ? 'none' : 'flex';
-	$html           .= '<div class="near-me-loading" role="status" aria-live="polite" style="display:' . $loading_display . ';">';
-	$html           .= '<div class="near-me-spinner" aria-hidden="true"></div>';
-	$html           .= '<p class="near-me-status">' . esc_html__( 'Detecting your location...', 'extrachill-events' ) . '</p>';
-	$html           .= '</div>';
-
-	$html .= '</div>';
+	extrachill_events_calendar_router_enqueue();
+	extrachill_events_interactivity_enqueue(
+		'near-me-location',
+		array( array( 'id' => extrachill_events_interactivity_module_id( 'calendar-router' ) ) )
+	);
+	if ( function_exists( 'wp_interactivity_state' ) ) {
+		wp_interactivity_state( EXTRACHILL_EVENTS_STORE, array( 'nearMe' => $state ) );
+	}
 
 	ob_start();
 	extrachill_events_render_account_market_context();
-	$html = (string) ob_get_clean() . $html;
+	$html = (string) ob_get_clean();
+
+	// Router region: the store navigates to the server-rendered ?lat=&lng=
+	// URL, which swaps this region and the calendar region.
+	$region = sprintf(
+		'<div class="near-me-location" data-wp-interactive="%1$s" data-wp-router-region="extrachill-events/near-me" data-wp-init="callbacks.initNearMe">',
+		esc_attr( EXTRACHILL_EVENTS_STORE )
+	);
+
+	// Detection UI — hidden when URL already has location.
+	$region .= '<div class="near-me-detect" data-wp-style--display="state.nearMe.detectDisplay">';
+	$region .= '<div class="near-me-loading" role="status" aria-live="polite" data-wp-style--display="state.nearMe.loadingDisplay">';
+	$region .= '<div class="near-me-spinner" aria-hidden="true" data-wp-style--display="state.nearMe.spinnerDisplay"></div>';
+	$region .= '<p class="near-me-status" data-wp-text="state.nearMe.status">' . esc_html( $state['status'] ) . '</p>';
+	// The scoped URL renders nearby results server-side, so retrying is a
+	// plain link to it. Hidden until scoped results time out.
+	$region .= '<a class="near-me-retry" hidden data-wp-bind--hidden="!state.nearMe.retryUrl" data-wp-bind--href="state.nearMe.retryUrl">' . esc_html__( 'Try again', 'extrachill-events' ) . '</a>';
+	$region .= '</div>';
+	$region .= '</div>';
 
 	// City browsing remains available while browser location is unresolved.
 	// Uses the same upcoming-count source and ordering as the events home
@@ -282,13 +319,12 @@ function extrachill_events_near_me_content( string $content ): string {
 		: extrachill_events_near_me_city_rows( (array) $results );
 
 	if ( ! empty( $locations ) ) {
-		$cities_display = $has_location ? 'none' : 'block';
-		$html          .= '<div class="near-me-cities" style="display:' . $cities_display . ';">';
-		$html          .= '<h2>' . esc_html__( 'Browse by City', 'extrachill-events' ) . '</h2>';
-		$html          .= '<div class="near-me-city-grid">';
+		$region .= '<div class="near-me-cities" data-wp-style--display="state.nearMe.citiesDisplay">';
+		$region .= '<h2>' . esc_html__( 'Browse by City', 'extrachill-events' ) . '</h2>';
+		$region .= '<div class="near-me-city-grid">';
 
 		foreach ( $locations as $location ) {
-			$html .= sprintf(
+			$region .= sprintf(
 				'<a href="%s" class="near-me-city-card"><span class="near-me-city-name">%s</span><span class="near-me-city-count">%d events</span></a>',
 				esc_url( $location['url'] ),
 				esc_html( $location['name'] ),
@@ -296,15 +332,19 @@ function extrachill_events_near_me_content( string $content ): string {
 			);
 		}
 
-		$html .= '</div>';
-		$html .= '</div>';
+		$region .= '</div>';
+		$region .= '</div>';
 	}
+
+	$region .= '</div>';
+	$html   .= extrachill_events_interactivity_render( $region );
 
 	// Noscript fallback — show city discovery but never the unscoped calendar.
 	$html .= '<noscript><style>.near-me-loading{display:none!important}.near-me-cities{display:block!important}</style></noscript>';
 
 	// Keep the map's area search available, but conceal an unscoped calendar.
-	$results_class = $has_scoped_results ? 'near-me-results' : 'near-me-results is-location-pending';
+	// The calendar block inside is the `extrachill-events/calendar` region.
+	$results_class = $state['pending'] ? 'near-me-results is-location-pending' : 'near-me-results';
 	$html         .= '<div class="' . esc_attr( $results_class ) . '">' . $content . '</div>';
 
 	return $html;

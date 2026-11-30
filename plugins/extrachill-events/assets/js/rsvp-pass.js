@@ -2,7 +2,7 @@
  * RSVP Perk Pass — attendee pass watcher + host door-list redeem.
  *
  * Vanilla script, no build step, matching this plugin's other single-page
- * enhancements (assets/js/near-me.js, assets/js/discovery.js).
+ * enhancements (assets/js/archive-map.js, assets/js/calendar-analytics.js).
  *
  * Attendee side: listens for `ec:attendance-changed`, a generic DOM
  * CustomEvent extrachill-users' concert-attendance block dispatches on
