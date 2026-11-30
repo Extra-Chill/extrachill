@@ -33,6 +33,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/interactivity.php';
+
 const EXTRACHILL_EVENTS_GUEST_DIGEST_CONFIRM_TTL = 604800; // 7 days; a literal so loading never depends on WP time constants.
 const EXTRACHILL_EVENTS_GUEST_DIGEST_QUERY_VAR   = 'ec_digest_confirm';
 
@@ -733,6 +735,13 @@ function extrachill_events_build_guest_digest_confirm_form( array $params ): str
  * Templates fire `extrachill_events_render_guest_digest_form` for logged-out
  * visitors; this is the only listener. Signed-in states never call it.
  *
+ * The form is an `extrachill/events` Interactivity piece
+ * (assets/js/interactivity/guest-digest.js): its state is printed as
+ * `data-wp-context` and the markup is server-rendered through
+ * extrachill_events_interactivity_render(), so the first paint matches the
+ * hydrated form. Turnstile stays third-party; its widget renders inside the
+ * form and the store action reads the token it fills in.
+ *
  * @hook extrachill_events_render_guest_digest_form
  * @param mixed  $term      City term, or venue term for the venue scope (anything else renders nothing).
  * @param string $placement Analytics placement (event_digest_offer|archive_scene|venue_updates_event|venue_updates_archive).
@@ -745,43 +754,55 @@ function extrachill_events_render_guest_digest_form( $term, string $placement = 
 
 	$scope = extrachill_events_normalize_digest_scope( $scope );
 	extrachill_events_enqueue_guest_digest_assets();
-	$id = 'ec-digest-guest-email-' . sanitize_key( $placement . '-' . $term->term_id );
-	?>
-	<form class="ec-digest-guest" data-ec-digest-guest data-location-slug="<?php echo esc_attr( $term->slug ); ?>" data-digest-scope="<?php echo esc_attr( $scope ); ?>" novalidate>
-		<input type="email" id="<?php echo esc_attr( $id ); ?>" aria-label="<?php esc_attr_e( 'Email', 'extrachill-events' ); ?>" name="email" autocomplete="email" placeholder="<?php esc_attr_e( 'you@example.com', 'extrachill-events' ); ?>" required>
-		<button type="submit" class="button-secondary button-small" data-ec-track="<?php echo esc_attr( 'digest-guest-' . sanitize_key( $placement ) ); ?>"><?php echo 'venue' === $scope ? esc_html__( 'Get show updates', 'extrachill-events' ) : esc_html__( "Get this week's shows", 'extrachill-events' ); ?></button>
-		<?php
-		if ( function_exists( 'ec_render_turnstile_widget' ) ) {
-			echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) );
-		}
-		?>
-		<div class="notice ec-digest-guest__status" role="status" hidden></div>
-	</form>
-	<?php
+	echo extrachill_events_guest_digest_form_html( $term, $placement, $scope ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped while building the markup.
 }
 add_action( 'extrachill_events_render_guest_digest_form', 'extrachill_events_render_guest_digest_form', 10, 3 );
 
-/** Enqueue the guest form script, Turnstile, and its route config once. */
-function extrachill_events_enqueue_guest_digest_assets(): void {
-	if ( wp_script_is( 'extrachill-events-guest-digest', 'enqueued' ) ) {
-		return;
-	}
+/**
+ * Server-rendered guest signup form markup.
+ *
+ * @param WP_Term $term      City or venue term.
+ * @param string  $placement Analytics placement.
+ * @param string  $scope     location|venue (already normalized).
+ * @return string Markup.
+ */
+function extrachill_events_guest_digest_form_html( WP_Term $term, string $placement, string $scope ): string {
+	$id      = 'ec-digest-guest-email-' . sanitize_key( $placement . '-' . $term->term_id );
+	$context = array(
+		'endpoint' => esc_url_raw( rest_url( 'extrachill/v1/events/local-scene-digest/guest-subscribe' ) ),
+		'slug'     => (string) $term->slug,
+		'scope'    => $scope,
+		'sending'  => false,
+		'done'     => false,
+		'status'   => '',
+		'success'  => false,
+		'error'    => false,
+		'messages' => array(
+			'sending' => __( 'Sending...', 'extrachill-events' ),
+			'success' => __( 'Check your inbox and tap Confirm. That\'s it.', 'extrachill-events' ),
+			'error'   => __( 'Something went wrong. Check your email address and try again.', 'extrachill-events' ),
+		),
+	);
 
+	$turnstile = function_exists( 'ec_render_turnstile_widget' ) ? wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) ) : '';
+
+	ob_start();
+	?>
+	<form class="ec-digest-guest" data-ec-digest-guest data-location-slug="<?php echo esc_attr( $term->slug ); ?>" data-digest-scope="<?php echo esc_attr( $scope ); ?>" novalidate data-wp-interactive="<?php echo esc_attr( EXTRACHILL_EVENTS_STORE ); ?>" <?php echo extrachill_events_interactivity_context( $context ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON attribute encoded with core's flags. ?> data-wp-on--submit="actions.submitGuestDigest">
+		<input type="email" id="<?php echo esc_attr( $id ); ?>" aria-label="<?php esc_attr_e( 'Email', 'extrachill-events' ); ?>" name="email" autocomplete="email" placeholder="<?php esc_attr_e( 'you@example.com', 'extrachill-events' ); ?>" required data-wp-bind--disabled="context.done">
+		<button type="submit" class="button-secondary button-small" data-ec-track="<?php echo esc_attr( 'digest-guest-' . sanitize_key( $placement ) ); ?>" data-wp-bind--disabled="context.sending" data-wp-bind--hidden="context.done"><?php echo 'venue' === $scope ? esc_html__( 'Get show updates', 'extrachill-events' ) : esc_html__( "Get this week's shows", 'extrachill-events' ); ?></button>
+		<?php echo $turnstile; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Passed through wp_kses_post() above. ?>
+		<div class="notice ec-digest-guest__status" role="status" hidden data-wp-bind--hidden="!context.status" data-wp-class--notice-success="context.success" data-wp-class--notice-error="context.error" data-wp-text="context.status"></div>
+	</form>
+	<?php
+	return extrachill_events_interactivity_render( (string) ob_get_clean() );
+}
+
+/** Enqueue the guest form store piece and Turnstile once. */
+function extrachill_events_enqueue_guest_digest_assets(): void {
 	if ( function_exists( 'ec_enqueue_turnstile_script' ) ) {
 		ec_enqueue_turnstile_script();
 	}
 
-	wp_enqueue_script( 'extrachill-events-guest-digest', EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/guest-digest.js', array( 'wp-api-fetch' ), EXTRACHILL_EVENTS_VERSION, true );
-	wp_localize_script(
-		'extrachill-events-guest-digest',
-		'ecGuestDigest',
-		array(
-			'path' => '/extrachill/v1/events/local-scene-digest/guest-subscribe',
-			'text' => array(
-				'sending' => __( 'Sending...', 'extrachill-events' ),
-				'success' => __( 'Check your inbox and tap Confirm. That\'s it.', 'extrachill-events' ),
-				'error'   => __( 'Something went wrong. Check your email address and try again.', 'extrachill-events' ),
-			),
-		)
-	);
+	extrachill_events_interactivity_enqueue( 'guest-digest' );
 }
