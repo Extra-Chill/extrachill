@@ -81,6 +81,21 @@ test( 'every block declares its compiled metadata and frontend assets', () => {
 	}
 } );
 
+test( 'every block business-logic file is declared', () => {
+	for ( const block of blocks ) {
+		if (
+			! fs.existsSync( path.join( blocksDirectory, block, 'index.php' ) )
+		) {
+			continue;
+		}
+		const file = `build/blocks/${ block }/index.php`;
+		assert.ok(
+			artifacts.includes( file ),
+			`${ file } must be declared in homeboy.json package_artifacts`
+		);
+	}
+} );
+
 test(
 	'the build produces every declared package artifact',
 	{
