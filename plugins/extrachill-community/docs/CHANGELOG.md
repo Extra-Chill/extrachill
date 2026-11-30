@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.37.0] - 2026-11-30
+
+### Added
+- extrachill/ui modal piece; move Link Page tabs onto the Interactivity router
+
 ## [1.36.1] - 2026-11-30
 
 ### Fixed
