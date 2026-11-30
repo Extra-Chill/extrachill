@@ -303,7 +303,7 @@ WooCommerce to already be active).
 
 ## Monorepo package sourcing
 
-Run Homeboy 0.508.0 or later with `deploy extrachill-monorepo --ref <sha>
+Run Homeboy 0.509.3 or later with `deploy extrachill-monorepo --ref <sha>
 --outdated --dry-run`, and keep its result JSON and packages on the same
 runner as the rig.
 Given that JSON in `select.json`:

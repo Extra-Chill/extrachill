@@ -384,23 +384,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "${RUNNER_TEMP}/homeboy-0.508.0"
+          mkdir -p "${RUNNER_TEMP}/homeboy-0.509.3"
           curl --fail --silent --show-error --location \
-            'https://github.com/Extra-Chill/homeboy/releases/download/v0.508.0/homeboy-x86_64-unknown-linux-gnu.tar.xz' \
-            --output "${RUNNER_TEMP}/homeboy-0.508.0.tar.xz"
+            'https://github.com/Extra-Chill/homeboy/releases/download/v0.509.3/homeboy-x86_64-unknown-linux-gnu.tar.xz' \
+            --output "${RUNNER_TEMP}/homeboy-0.509.3.tar.xz"
           printf '%s  %s\n' \
-            '55010eb2f40e3e075982bf4c9574c350f08d8e6ebfcf8146dedb424fcdafca6d' \
-            "${RUNNER_TEMP}/homeboy-0.508.0.tar.xz" | sha256sum --check --strict
-          tar --extract --xz --file "${RUNNER_TEMP}/homeboy-0.508.0.tar.xz" \
-            --directory "${RUNNER_TEMP}/homeboy-0.508.0" --strip-components=1
-          chmod +x "${RUNNER_TEMP}/homeboy-0.508.0/homeboy"
+            'ad54508dc2288fed2e8baaac4d4bde0487739c6963c1b9e9a27351a83f6a158a' \
+            "${RUNNER_TEMP}/homeboy-0.509.3.tar.xz" | sha256sum --check --strict
+          tar --extract --xz --file "${RUNNER_TEMP}/homeboy-0.509.3.tar.xz" \
+            --directory "${RUNNER_TEMP}/homeboy-0.509.3" --strip-components=1
+          chmod +x "${RUNNER_TEMP}/homeboy-0.509.3/homeboy"
           # Scope the pinned gate binary to the gate steps. Appending it to
           # GITHUB_PATH leaked it into every later step: the Deploy and Verify
           # homeboy-action steps then ran 0.383.15 instead of their own
           # resolved release. 0.383.15 predates `post:deploy:project`
           # (homeboy v0.385.0), so the page-cache purge hook from #319 was
           # silently skipped on every gated deploy (#369).
-          echo "HOMEBOY_GATE_BIN_DIR=${RUNNER_TEMP}/homeboy-0.508.0" >> "${GITHUB_ENV}"
+          echo "HOMEBOY_GATE_BIN_DIR=${RUNNER_TEMP}/homeboy-0.509.3" >> "${GITHUB_ENV}"
 
       - name: Set up Node.js for the network rig gate
         if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
