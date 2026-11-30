@@ -89,6 +89,14 @@ foreach ( $selectors as $selector ) {
 	component_test_require( str_contains( $reference, "<code>.$selector</code>" ), "The design system must list .$selector." );
 }
 
+// The modal renderer may only emit published modal classes.
+preg_match_all( '/ec-modal[\w-]*/', (string) file_get_contents( dirname( __DIR__ ) . '/inc/components/ui-modal.php' ), $modal_classes );
+$modal_classes = array_values( array_unique( $modal_classes[0] ) );
+component_test_require( in_array( 'ec-modal__content', $modal_classes, true ), 'extrachill_ui_modal() must render the shared ec-modal markup.' );
+foreach ( $modal_classes as $modal_class ) {
+	component_test_require( in_array( $modal_class, $selectors, true ), "extrachill_ui_modal() must only emit published classes; .$modal_class is not in the contract." );
+}
+
 if ( ! is_file( $asset_path ) ) {
 	component_test_require( null === $asset, 'Do not enqueue a missing asset in an unbuilt checkout.' );
 	echo "Component reference and unbuilt asset guard passed. Run the theme build to test the packaged stylesheet.\n";
