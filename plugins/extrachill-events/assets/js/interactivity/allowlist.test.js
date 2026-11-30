@@ -98,8 +98,8 @@ describe( 'extrachill/events migration allow-list', () => {
 			'calendar-router',
 			'digest-offer',
 			'guest-digest',
-			'near-me-location',
 			'guest-list-management',
+			'near-me-location',
 			'rsvp-pass',
 			'subscription-toggle',
 		] );
