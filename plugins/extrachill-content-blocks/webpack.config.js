@@ -13,15 +13,22 @@ const defaultConfig = require('@wordpress/scripts/config/webpack.config');
 const CopyWebpackPlugin = require('copy-webpack-plugin');
 const path = require('path');
 
+/**
+ * Internal dependencies
+ */
+const { componentsSourceAlias } = require( './webpack.resolve' );
+
 module.exports = {
 	...defaultConfig,
 	resolve: {
 		...defaultConfig.resolve,
 		alias: {
 			...( defaultConfig.resolve?.alias || {} ),
-			// Compile the shared design-system components from monorepo source so
-			// builds never depend on a pre-built packages/components/dist.
-			'@extrachill/components$': path.resolve( __dirname, '../../packages/components/src/index.tsx' ),
+			// Compile the shared design-system components from source when it is
+			// available (monorepo checkout). Isolated release/deploy builds install
+			// @extrachill/components from a packed tarball without src/, so they
+			// resolve the package's built dist instead (Extra-Chill/extrachill#2038).
+			...componentsSourceAlias( __dirname ),
 		},
 	},
 	plugins: [

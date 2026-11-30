@@ -49,6 +49,17 @@ Build output goes to `/build/blocks/`. The npm `prepare` lifecycle builds these
 assets during `npm install` / `npm ci`, including dependency hydration in clean
 Homeboy test workspaces. Generated assets remain untracked.
 
+Release and deploy packages must contain `build/`. `homeboy.json` lists the
+compiled block assets under `extensions.wordpress.settings.package_artifacts`;
+the Homeboy packager fails when a listed file is missing, so a broken frontend
+build cannot ship a source-only zip. Release and deploy builds run from an
+isolated copy of the plugin without the monorepo `packages/` tree, so
+`webpack.resolve.js` compiles `@extrachill/components` from source only when
+that source exists and otherwise uses the installed package. In production the
+plugin will not register blocks from `src/blocks/` when `build/` is missing. It
+logs an error and shows an admin notice instead (#2038). Outside production it
+still falls back to `src/blocks/`.
+
 ### Tests
 
 ```bash

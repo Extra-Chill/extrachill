@@ -82,3 +82,7 @@ jobs:
         run: node tools/check-workspace-deps.mjs
       - name: Workspace dependency checker tests
         run: node --test tools/tests/check-workspace-deps.test.mjs
+      - name: Build-script components declare required build output
+        run: node tools/check-build-artifacts.mjs
+      - name: Build output checker tests
+        run: node --test tools/tests/check-build-artifacts.test.mjs
