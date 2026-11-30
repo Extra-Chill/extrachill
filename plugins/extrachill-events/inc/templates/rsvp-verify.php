@@ -81,6 +81,7 @@ $owner_view = ( $owner_pass && is_user_logged_in() && function_exists( 'extrachi
 	: null;
 
 get_header();
+ob_start();
 ?>
 <main class="extrachill-content ec-rsvp-verify-page">
 	<div class="ec-rsvp-verify ec-surface-card ec-card-padding ec-narrow-column">
@@ -101,6 +102,7 @@ get_header();
 				<?php if ( $is_guest_pass ) : ?>
 				data-pass-code="<?php echo esc_attr( (string) $pass['code'] ); ?>"
 				<?php endif; ?>
+				<?php echo extrachill_events_rsvp_verify_result_attributes( (int) $event_id, (int) $pass['user_id'], $is_guest_pass ? (string) $pass['code'] : '' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>
 			>
 				<?php if ( $event ) : ?>
 					<p class="ec-rsvp-verify__event"><?php echo esc_html( $event->post_title ); ?></p>
@@ -151,10 +153,10 @@ get_header();
 						?>
 					</p>
 				<?php else : ?>
-					<button type="button" class="button-secondary button-large ec-rsvp-verify__redeem">
+					<button type="button" class="button-secondary button-large ec-rsvp-verify__redeem" data-wp-on--click="actions.redeemVerifyResult" data-wp-bind--disabled="context.busy" data-wp-style--display="context.redeemDisplay">
 						<?php echo esc_html( $is_guest_pass ? __( 'Check in', 'extrachill-events' ) : __( 'Redeem', 'extrachill-events' ) ); ?>
 					</button>
-					<p class="ec-rsvp-verify__status" hidden></p>
+					<p class="ec-rsvp-verify__status" hidden data-wp-bind--hidden="!context.redeemed" data-wp-text="context.status"></p>
 				<?php endif; ?>
 			</div>
 		<?php elseif ( $owner_view ) : ?>
@@ -168,6 +170,7 @@ get_header();
 						data-event-id="<?php echo esc_attr( (string) $owner_event['event_id'] ); ?>"
 						data-user-id="0"
 						data-pass-code="<?php echo esc_attr( (string) $owner_view['code'] ); ?>"
+						<?php echo extrachill_events_rsvp_verify_result_attributes( (int) $owner_event['event_id'], 0, (string) $owner_view['code'] ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>
 					>
 						<p class="ec-rsvp-verify__event"><?php echo esc_html( $owner_event['title'] ); ?></p>
 						<?php if ( '' !== $owner_event['checked_in_at'] ) : ?>
@@ -181,8 +184,8 @@ get_header();
 								?>
 							</p>
 						<?php else : ?>
-							<button type="button" class="button-secondary button-large ec-rsvp-verify__redeem"><?php esc_html_e( 'Check in', 'extrachill-events' ); ?></button>
-							<p class="ec-rsvp-verify__status" hidden></p>
+							<button type="button" class="button-secondary button-large ec-rsvp-verify__redeem" data-wp-on--click="actions.redeemVerifyResult" data-wp-bind--disabled="context.busy" data-wp-style--display="context.redeemDisplay"><?php esc_html_e( 'Check in', 'extrachill-events' ); ?></button>
+							<p class="ec-rsvp-verify__status" hidden data-wp-bind--hidden="!context.redeemed" data-wp-text="context.status"></p>
 						<?php endif; ?>
 					</div>
 				<?php endforeach; ?>
@@ -210,4 +213,5 @@ get_header();
 	</div>
 </main>
 <?php
+echo extrachill_events_interactivity_render( (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped while buffering.
 get_footer();

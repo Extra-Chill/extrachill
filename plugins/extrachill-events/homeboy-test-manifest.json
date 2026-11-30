@@ -15,6 +15,9 @@
     },
     "tests/interactivity-subscription-toggle.php": {
       "environment": "standalone-php"
+    },
+    "tests/interactivity-rsvp-pass.php": {
+      "environment": "standalone-php"
     }
   }
 }

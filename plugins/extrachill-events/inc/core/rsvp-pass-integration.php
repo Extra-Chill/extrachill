@@ -18,13 +18,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/interactivity-rsvp-pass.php';
+
 /**
  * Render the attendee's RSVP pass card right after the attendance button.
  *
  * Fires at priority 6 on data_machine_events_action_buttons — after the
  * attendance button itself (priority 5, concert-tracking-integration.php).
  * Server-renders the pass when the viewer already holds one (reload
- * persistence); assets/js/rsvp-pass.js fills it in live after a fresh
+ * persistence); the `extrachill/events` rsvp-pass piece
+ * (assets/js/interactivity/rsvp-pass.js) fills it in live after a fresh
  * "Going" click without a full page reload.
  *
  * @hook data_machine_events_action_buttons
@@ -81,7 +84,30 @@ function extrachill_events_render_rsvp_pass_card( $post_id, $ticket_url, $timing
 	$perk_image_alt = '' !== $perk_image_url ? extrachill_events_get_pass_image_alt( $post_id ) : '';
 	$pass_card_html = '' === $perk_image_url && function_exists( 'extrachill_events_render_pass_card' ) ? extrachill_events_render_pass_card( $post_id ) : '';
 
+	// First paint: the viewer's pass in `state.rsvpPass`, which the
+	// `extrachill/events` rsvp-pass piece refreshes on attendance changes.
+	extrachill_events_rsvp_pass_interactivity(
+		array(
+			'eventId'  => $post_id,
+			'issued'   => $has_pass,
+			'code'     => $code,
+			'perkText' => $perk_text,
+			'qrSrc'    => $has_pass && '' !== $qr_url ? $qr_url : null,
+			'qrShown'  => $has_pass,
+		)
+	);
+	$guest_form_context = array(
+		'route'   => 'extrachill/v1/events/' . $post_id . '/guest-rsvp',
+		'busy'    => false,
+		'done'    => false,
+		'message' => '',
+		'success' => false,
+		'error'   => false,
+	);
+
+	ob_start();
 	include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/rsvp-pass.php';
+	echo extrachill_events_interactivity_render( (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the template.
 }
 add_action( 'data_machine_events_action_buttons', 'extrachill_events_render_rsvp_pass_card', 6, 3 );
 
@@ -158,15 +184,13 @@ function extrachill_events_get_door_list_rows( int $event_id ): array {
 }
 
 /**
- * Enqueue the pass-watcher / door-list / verify-redeem script.
+ * Enqueue the `extrachill/events` rsvp-pass piece (pass watcher, guest
+ * RSVP and claim forms, verify-page redeem) and Turnstile.
  *
  * Fires on perk-enabled event pages and their /guest-list page (pass card,
- * guest list claims) and on
- * the RSVP verify page (QR-scan redeem, slice 2). Depends on
- * 'wp-api-fetch': WordPress core auto-wires the REST root URL and nonce
- * middleware for that handle on every enqueue (front end included, see
- * wp_default_packages_inline_scripts()), so no custom nonce plumbing is
- * needed here.
+ * guest list claims) and on the RSVP verify page (QR-scan redeem, slice 2).
+ * The piece calls REST with the REST root and `wp_rest` nonce printed in
+ * `state.rsvpPass` (extrachill_events_rsvp_pass_interactivity()).
  */
 function extrachill_events_enqueue_rsvp_pass_assets() {
 	$is_verify_page = function_exists( 'extrachill_events_is_rsvp_verify_page' ) && extrachill_events_is_rsvp_verify_page();
@@ -183,13 +207,7 @@ function extrachill_events_enqueue_rsvp_pass_assets() {
 		}
 	}
 
-	wp_enqueue_script(
-		'extrachill-events-rsvp-pass',
-		EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/rsvp-pass.js',
-		array( 'wp-api-fetch' ),
-		EXTRACHILL_EVENTS_VERSION,
-		true
-	);
+	extrachill_events_rsvp_pass_interactivity( array( 'eventId' => $post_id ) );
 
 	// Logged-out visitors get the email-only guest RSVP form, gated by
 	// Turnstile at the extrachill-api route.
@@ -199,25 +217,5 @@ function extrachill_events_enqueue_rsvp_pass_assets() {
 	if ( ( $guest_form || $claim_form ) && function_exists( 'ec_enqueue_turnstile_script' ) ) {
 		ec_enqueue_turnstile_script();
 	}
-
-	wp_localize_script(
-		'extrachill-events-rsvp-pass',
-		'ecRsvpPass',
-		array(
-			'eventId'       => $post_id,
-			'qrBaseUrl'     => function_exists( 'extrachill_events_rsvp_pass_qr_base_url' ) ? extrachill_events_rsvp_pass_qr_base_url() : '',
-			'guestRsvpPath' => $guest_form ? '/extrachill/v1/events/' . $post_id . '/guest-rsvp' : '',
-			'guestListPath' => $is_guest_list ? '/extrachill/v1/events/' . $post_id . '/guest-list-pass' : '',
-			'guestRsvpText' => array(
-				'sending'  => __( 'Sending your pass...', 'extrachill-events' ),
-				'success'  => __( 'Check your inbox. Your pass is on its way.', 'extrachill-events' ),
-				'error'    => __( 'Something went wrong. Check your email address and try again.', 'extrachill-events' ),
-				'claimed'  => __( "You're on the list. Show this pass at the door.", 'extrachill-events' ),
-				'needPw'   => __( 'Enter the guest list password.', 'extrachill-events' ),
-				'needName' => __( 'Enter your name.', 'extrachill-events' ),
-				'badEmail' => __( 'Check the email address, or leave it blank.', 'extrachill-events' ),
-			),
-		)
-	);
 }
 add_action( 'wp_enqueue_scripts', 'extrachill_events_enqueue_rsvp_pass_assets' );

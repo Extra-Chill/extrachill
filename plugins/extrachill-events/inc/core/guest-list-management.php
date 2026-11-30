@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/interactivity-rsvp-pass.php';
+
 /**
  * Render the host guest-list panel (settings, counts, share link, QR, band
  * invites and requests). It lives in the host tools section of the host
@@ -24,22 +26,17 @@ function extrachill_events_render_guest_list_management( int $event_id, bool $se
 	if ( 'data_machine_events' !== get_post_type( $event_id ) || ! extrachill_events_user_can_manage_event( get_current_user_id(), $event_id ) ) {
 		return;
 	}
-	wp_enqueue_script( 'ec-guest-list-management', EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/guest-list-management.js', array(), EXTRACHILL_EVENTS_VERSION, true );
-	wp_localize_script(
-		'ec-guest-list-management',
-		'ecGuestListManagement',
-		array(
-			'copied'   => __( 'Share link copied.', 'extrachill-events' ),
-			'copyHint' => __( 'Select and copy the link above.', 'extrachill-events' ),
-		)
-	);
+	// Copy buttons and Remove confirms: the guest-list-management piece.
+	extrachill_events_guest_list_management_interactivity( __( 'Share link copied.', 'extrachill-events' ) );
 	$counts             = extrachill_events_get_guest_list_counts( $event_id );
 	$allotments_enabled = extrachill_events_guest_list_allotments_enabled( $event_id );
 	$parties            = function_exists( 'extrachill_events_list_guest_list_parties' ) ? extrachill_events_list_guest_list_parties( $event_id ) : array();
 	$parties            = is_wp_error( $parties ) ? array() : (array) ( $parties['parties'] ?? array() );
 	$requests           = function_exists( 'extrachill_events_list_guest_list_requests' ) ? extrachill_events_list_guest_list_requests( $event_id ) : array();
 	$requests           = is_wp_error( $requests ) ? array() : (array) ( $requests['requests'] ?? array() );
+	ob_start();
 	include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-management.php';
+	echo extrachill_events_interactivity_render( (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the template.
 }
 
 /**

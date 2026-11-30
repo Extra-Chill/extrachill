@@ -1,0 +1,849 @@
+/**
+ * `extrachill/events` rsvp-pass piece, ported from the classic rsvp-pass.js
+ * suite (pass watcher, door list and verify page check-in) plus the guest
+ * RSVP form and the /guest-list claim page it also drove (extrachill#2030).
+ */
+/* global afterEach, beforeEach, describe, expect, it, jest */
+
+jest.mock(
+	'@wordpress/interactivity',
+	() => ( {
+		store: ( namespace, definition ) => {
+			global.__ecStores = global.__ecStores || {};
+			global.__ecStores[ namespace ] = definition;
+			return definition;
+		},
+		getContext: () => global.__ecContext,
+		getElement: () => ( { ref: global.__ecElement } ),
+		withScope: ( callback ) => callback,
+	} ),
+	{ virtual: true }
+);
+
+/**
+ * Internal dependencies
+ */
+const {
+	state,
+	actions,
+	callbacks,
+	restUrl,
+	GUEST_LIST_STORAGE_PREFIX,
+} = require( './rsvp-pass' );
+
+const REST_ROOT = 'https://events.extrachill.com/wp-json/';
+const QR_BASE =
+	'https://events.extrachill.com/wp-admin/admin-post.php?action=ec_rsvp_pass_qr&code=';
+const PASS_URL =
+	REST_ROOT +
+	'wp-abilities/v1/abilities/extrachill/get-my-event-pass/run?input%5Bevent_id%5D=';
+const REDEEM_URL =
+	REST_ROOT + 'wp-abilities/v1/abilities/extrachill/redeem-event-pass/run';
+
+async function flushPromises() {
+	await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
+}
+
+function respond( data, ok = true ) {
+	return { ok, json: () => Promise.resolve( data ) };
+}
+
+function mockFetch( implementation ) {
+	global.fetch = jest.fn( implementation );
+	window.fetch = global.fetch;
+}
+
+function body( call ) {
+	return JSON.parse( call[ 1 ].body );
+}
+
+/**
+ * Seed `state.rsvpPass` as extrachill_events_rsvp_pass_interactivity() does.
+ *
+ * @param {Object} overrides State overrides.
+ */
+function seedState( overrides = {} ) {
+	state.rsvpPass = {
+		restRoot: REST_ROOT,
+		nonce: 'rest-nonce',
+		qrBaseUrl: QR_BASE,
+		eventId: 0,
+		issued: false,
+		code: '',
+		perkText: '',
+		qrSrc: null,
+		qrShown: false,
+		text: {
+			sending: 'Sending your pass...',
+			success: 'Check your inbox. Your pass is on its way.',
+			error: 'Something went wrong. Check your email address and try again.',
+			needPw: 'Enter the guest list password.',
+			needName: 'Enter your name.',
+			badEmail: 'Check the email address, or leave it blank.',
+			checkedInAt: 'Checked in %s',
+			redeemedAt: 'Redeemed %s',
+			redeemed: 'Redeemed',
+		},
+		...overrides,
+	};
+}
+
+/**
+ * Dispatch the real cross-plugin contract, matching extrachill-users'
+ * dispatchAttendanceChanged().
+ *
+ * @param {Object}  detail
+ * @param {number}  detail.eventId  Event post ID.
+ * @param {number}  [detail.blogId] Blog ID the event lives on.
+ * @param {boolean} detail.marked   Attendance state after the request resolved.
+ */
+function fireAttendanceChanged( { eventId, blogId = 7, marked } ) {
+	document.dispatchEvent(
+		new CustomEvent( 'ec:attendance-changed', {
+			detail: { eventId, blogId, marked },
+		} )
+	);
+}
+
+describe( 'restUrl', () => {
+	it( 'joins pretty and plain REST roots with a query', () => {
+		expect(
+			restUrl( REST_ROOT, '/extrachill/v1/events/42/guest-rsvp' )
+		).toBe( REST_ROOT + 'extrachill/v1/events/42/guest-rsvp' );
+		expect(
+			restUrl( 'https://x.test/?rest_route=/', 'wp/v2/x', { a: 'b' } )
+		).toBe( 'https://x.test/?rest_route=%2Fwp%2Fv2%2Fx&a=b' );
+	} );
+} );
+
+describe( 'RSVP pass watcher', () => {
+	let cleanup;
+
+	function watch( eventId ) {
+		seedState( { eventId } );
+		cleanup = callbacks.watchRsvpPass();
+	}
+
+	afterEach( () => {
+		if ( cleanup ) {
+			cleanup();
+		}
+		cleanup = undefined;
+	} );
+
+	it( 'reveals the pass after an ec:attendance-changed(marked: true) event', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( {
+					issued: true,
+					code: 'ABCDE-FGH2J-K3LMN',
+					perk_text: 'First beer on Extra Chill',
+				} )
+			)
+		);
+		watch( 42 );
+
+		fireAttendanceChanged( { eventId: 42, marked: true } );
+		await flushPromises();
+
+		expect( state.rsvpPass.issued ).toBe( true );
+		expect( state.rsvpPass.code ).toBe( 'ABCDE-FGH2J-K3LMN' );
+		expect( state.rsvpPass.perkText ).toBe( 'First beer on Extra Chill' );
+		const [ url, options ] = fetch.mock.calls[ 0 ];
+		expect( url ).toBe( PASS_URL + '42' );
+		expect( options.method ).toBe( 'GET' );
+		expect( options.credentials ).toBe( 'same-origin' );
+		expect( options.headers ).toEqual( { 'X-WP-Nonce': 'rest-nonce' } );
+	} );
+
+	it( 'reveals the pass when the event id arrives as a string', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( { issued: true, code: 'ABCDE-FGH2J-K3LMN' } )
+			)
+		);
+		watch( '42' );
+
+		fireAttendanceChanged( { eventId: 42, marked: true } );
+		await flushPromises();
+
+		expect( fetch ).toHaveBeenCalled();
+		expect( state.rsvpPass.issued ).toBe( true );
+	} );
+
+	it( 'sets the QR image src from qrBaseUrl + the pass code (slice 2)', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { issued: true, code: 'AB CD/EF' } ) )
+		);
+		watch( 42 );
+
+		fireAttendanceChanged( { eventId: 42, marked: true } );
+		await flushPromises();
+
+		expect( state.rsvpPass.qrShown ).toBe( true );
+		expect( state.rsvpPass.qrSrc ).toBe(
+			QR_BASE + encodeURIComponent( 'AB CD/EF' )
+		);
+	} );
+
+	it( 'hides the pass after an ec:attendance-changed(marked: false) event', async () => {
+		mockFetch( () => Promise.resolve( respond( { issued: false } ) ) );
+		watch( 42 );
+		state.rsvpPass.issued = true;
+
+		fireAttendanceChanged( { eventId: 42, marked: false } );
+		await flushPromises();
+
+		expect( state.rsvpPass.issued ).toBe( false );
+	} );
+
+	it( 'swaps the perk teaser for the pass on mark, and back on unmark', async () => {
+		// The teaser binds `hidden` to state.rsvpPass.issued, the card to
+		// its negation, so one flag decides both.
+		mockFetch( () =>
+			Promise.resolve(
+				respond( { issued: true, code: 'ABCDE-FGH2J-K3LMN' } )
+			)
+		);
+		watch( 42 );
+		fireAttendanceChanged( { eventId: 42, marked: true } );
+		await flushPromises();
+		expect( state.rsvpPass.issued ).toBe( true );
+
+		fetch.mockImplementation( () =>
+			Promise.resolve( respond( { issued: false } ) )
+		);
+		fireAttendanceChanged( { eventId: 42, marked: false } );
+		await flushPromises();
+		expect( state.rsvpPass.issued ).toBe( false );
+	} );
+
+	it( 'ignores ec:attendance-changed for a different event on the same page load', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { issued: true, code: 'X' } ) )
+		);
+		watch( 42 );
+
+		fireAttendanceChanged( { eventId: 999, marked: true } );
+		await flushPromises();
+
+		expect( fetch ).not.toHaveBeenCalled();
+		expect( state.rsvpPass.issued ).toBe( false );
+	} );
+
+	it( 'renders correctly once a deliberately slow pass-state fetch resolves — no premature render, no timer guess', async () => {
+		let resolveFetch;
+		const pending = new Promise( ( resolve ) => {
+			resolveFetch = resolve;
+		} );
+		mockFetch( () => pending );
+		watch( 42 );
+
+		fireAttendanceChanged( { eventId: 42, marked: true } );
+		await flushPromises();
+
+		// Correctness depends only on real resolution, not on timing.
+		expect( state.rsvpPass.issued ).toBe( false );
+
+		resolveFetch( respond( { issued: true, code: 'SLOW-BAR-WIFI' } ) );
+		await pending;
+		await flushPromises();
+
+		expect( state.rsvpPass.issued ).toBe( true );
+		expect( state.rsvpPass.code ).toBe( 'SLOW-BAR-WIFI' );
+	} );
+
+	it( 'does nothing when the attendance-changed event never fires — server-rendered pass stands', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { issued: true, code: 'X' } ) )
+		);
+		watch( 42 );
+		state.rsvpPass.issued = true;
+		state.rsvpPass.code = 'SERVER-CODE';
+
+		await flushPromises();
+
+		expect( fetch ).not.toHaveBeenCalled();
+		expect( state.rsvpPass.issued ).toBe( true );
+		expect( state.rsvpPass.code ).toBe( 'SERVER-CODE' );
+	} );
+
+	it( 'keeps the pass as it was when the refresh fails', async () => {
+		mockFetch( () => Promise.reject( new Error( 'offline' ) ) );
+		watch( 42 );
+		state.rsvpPass.issued = true;
+
+		expect( () =>
+			fireAttendanceChanged( { eventId: 42, marked: false } )
+		).not.toThrow();
+		await flushPromises();
+
+		expect( state.rsvpPass.issued ).toBe( true );
+	} );
+
+	it( 'does not watch without an event id', async () => {
+		mockFetch( () => Promise.resolve( respond( { issued: true } ) ) );
+		seedState( { eventId: 0 } );
+
+		expect( callbacks.watchRsvpPass() ).toBeUndefined();
+		fireAttendanceChanged( { eventId: 0, marked: true } );
+		await flushPromises();
+
+		expect( fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'requests the pass for the event even when no pass mount is printed', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { issued: true, code: 'X' } ) )
+		);
+		watch( 999 );
+
+		expect( () =>
+			fireAttendanceChanged( { eventId: 999, marked: true } )
+		).not.toThrow();
+		await flushPromises();
+
+		expect( fetch.mock.calls[ 0 ][ 0 ] ).toBe( PASS_URL + '999' );
+	} );
+} );
+
+describe( 'RSVP door list check-in', () => {
+	function rowContext( overrides = {} ) {
+		return {
+			eventId: 42,
+			doorGroup: 'ec-door-row-0',
+			userId: 7,
+			passCode: '',
+			busy: false,
+			checkedIn: false,
+			redeemDisplay: null,
+			checkedDisplay: 'none',
+			checkedTitle: null,
+			...overrides,
+		};
+	}
+
+	beforeEach( () => seedState() );
+
+	it( 'swaps Check in for a ✅ and the green Checked in state on success', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( {
+					already_redeemed: false,
+					redeemed_at: '2026-10-21 19:05:00',
+					redeemed_by_user_id: 3,
+				} )
+			)
+		);
+		const context = rowContext();
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+
+		const [ url, options ] = fetch.mock.calls[ 0 ];
+		expect( url ).toBe( REDEEM_URL );
+		expect( options.method ).toBe( 'POST' );
+		expect( options.headers ).toEqual( {
+			'X-WP-Nonce': 'rest-nonce',
+			'Content-Type': 'application/json',
+		} );
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			input: { event_id: 42, user_id: 7 },
+		} );
+		expect( context.checkedIn ).toBe( true );
+		expect( context.redeemDisplay ).toBe( 'none' );
+		expect( context.checkedDisplay ).toBeNull();
+		expect( context.checkedTitle ).toBe(
+			'Checked in 2026-10-21 19:05:00'
+		);
+		// The button stays disabled: it is gone from view.
+		expect( context.busy ).toBe( true );
+	} );
+
+	it( 'redeems guest list passes by code and leaves no title without a time', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( { already_redeemed: true, redeemed_at: '' } )
+			)
+		);
+		const context = rowContext( { userId: 0, passCode: 'ABCD-EFGH' } );
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			input: { event_id: 42, code: 'ABCD-EFGH' },
+		} );
+		expect( context.checkedIn ).toBe( true );
+		expect( context.checkedTitle ).toBeNull();
+	} );
+
+	it( 're-enables the Check in button when the request fails', async () => {
+		mockFetch( () => Promise.reject( new Error( 'network error' ) ) );
+		const context = rowContext();
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+
+		expect( context.busy ).toBe( false );
+		expect( context.checkedIn ).toBe( false );
+		expect( context.redeemDisplay ).toBeNull();
+	} );
+
+	it( 're-enables the button when the ability answers with an error', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { message: 'Not on the list.' }, false ) )
+		);
+		const context = rowContext( { userId: 0, passCode: 'REVOKED' } );
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+
+		expect( context.busy ).toBe( false );
+		expect( context.checkedIn ).toBe( false );
+	} );
+
+	it( 'does nothing without a pass to redeem, or while a request is in flight', async () => {
+		mockFetch( () => Promise.resolve( respond( {} ) ) );
+
+		global.__ecContext = rowContext( { userId: 0, passCode: '' } );
+		await actions.redeemDoorRow();
+		global.__ecContext = rowContext( { eventId: 0 } );
+		await actions.redeemDoorRow();
+		global.__ecContext = rowContext( { busy: true } );
+		await actions.redeemDoorRow();
+
+		expect( fetch ).not.toHaveBeenCalled();
+	} );
+} );
+
+describe( 'RSVP verify page redeem (slice 2, QR scan-to-redeem)', () => {
+	function resultContext( overrides = {} ) {
+		return {
+			eventId: 42,
+			userId: 7,
+			passCode: '',
+			busy: false,
+			redeemed: false,
+			status: '',
+			redeemDisplay: null,
+			...overrides,
+		};
+	}
+
+	beforeEach( () => seedState() );
+
+	it( 'reveals the redeemed status and removes the button on success', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( {
+					already_redeemed: false,
+					redeemed_at: '2026-10-21 19:05:00',
+					redeemed_by_user_id: 3,
+				} )
+			)
+		);
+		const context = resultContext();
+		global.__ecContext = context;
+
+		await actions.redeemVerifyResult();
+
+		expect( fetch.mock.calls[ 0 ][ 0 ] ).toBe( REDEEM_URL );
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			input: { event_id: 42, user_id: 7 },
+		} );
+		expect( context.redeemDisplay ).toBe( 'none' );
+		expect( context.redeemed ).toBe( true );
+		expect( context.status ).toBe( 'Redeemed 2026-10-21 19:05:00' );
+	} );
+
+	it( 'shows "already redeemed" on a second scan without erroring — the exact acceptance scenario', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( {
+					already_redeemed: true,
+					redeemed_at: '2026-10-21 19:05:00',
+					redeemed_by_user_id: 3,
+				} )
+			)
+		);
+		const context = resultContext();
+		global.__ecContext = context;
+
+		await actions.redeemVerifyResult();
+
+		expect( context.status ).toBe( 'Redeemed 2026-10-21 19:05:00' );
+	} );
+
+	it( 'checks in an owner-list pass by code and says Redeemed without a time', async () => {
+		mockFetch( () => Promise.resolve( respond( {} ) ) );
+		const context = resultContext( { userId: 0, passCode: 'OWNER-CODE' } );
+		global.__ecContext = context;
+
+		await actions.redeemVerifyResult();
+
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			input: { event_id: 42, code: 'OWNER-CODE' },
+		} );
+		expect( context.status ).toBe( 'Redeemed' );
+	} );
+
+	it( 're-enables the Redeem button when the request fails', async () => {
+		mockFetch( () => Promise.reject( new Error( 'network error' ) ) );
+		const context = resultContext();
+		global.__ecContext = context;
+
+		await actions.redeemVerifyResult();
+
+		expect( context.busy ).toBe( false );
+		expect( context.redeemed ).toBe( false );
+	} );
+
+	it( 'does nothing when the result has no pass to redeem', async () => {
+		mockFetch( () => Promise.resolve( respond( {} ) ) );
+		global.__ecContext = resultContext( { userId: 0 } );
+
+		await expect( actions.redeemVerifyResult() ).resolves.toBeUndefined();
+		expect( fetch ).not.toHaveBeenCalled();
+	} );
+} );
+
+describe( 'Guest RSVP form', () => {
+	let form;
+
+	function formContext() {
+		return {
+			route: 'extrachill/v1/events/42/guest-rsvp',
+			busy: false,
+			done: false,
+			message: '',
+			success: false,
+			error: false,
+		};
+	}
+
+	function submit( context ) {
+		global.__ecContext = context;
+		global.__ecElement = form;
+		const event = { preventDefault: jest.fn() };
+		const result = actions.submitGuestRsvp( event );
+		expect( event.preventDefault ).toHaveBeenCalled();
+		return result;
+	}
+
+	beforeEach( () => {
+		seedState( { eventId: 42 } );
+		document.body.innerHTML = `
+			<form class="ec-rsvp-guest" novalidate>
+				<input type="email" name="email" required>
+				<input type="hidden" name="cf-turnstile-response" value="ts-token">
+				<button type="submit">Get my pass</button>
+			</form>`;
+		form = document.querySelector( 'form' );
+		window.history.replaceState( null, '', '/events/show/' );
+		delete window.turnstile;
+	} );
+
+	it( 'rejects a missing email without a request', async () => {
+		mockFetch( () => Promise.resolve( respond( {} ) ) );
+		const context = formContext();
+
+		await submit( context );
+
+		expect( fetch ).not.toHaveBeenCalled();
+		expect( context.error ).toBe( true );
+		expect( context.message ).toBe(
+			'Something went wrong. Check your email address and try again.'
+		);
+	} );
+
+	it( 'asks for the password on a gated list', async () => {
+		mockFetch( () => Promise.resolve( respond( {} ) ) );
+		form.insertAdjacentHTML(
+			'afterbegin',
+			'<input type="password" name="password">'
+		);
+		form.querySelector( 'input[name="email"]' ).value = 'fan@example.com';
+		const context = formContext();
+
+		await submit( context );
+
+		expect( fetch ).not.toHaveBeenCalled();
+		expect( context.message ).toBe( 'Enter the guest list password.' );
+	} );
+
+	it( 'posts email, token, password, referrer-free utm and confirms by email only', async () => {
+		let resolveFetch;
+		mockFetch(
+			() =>
+				new Promise( ( resolve ) => {
+					resolveFetch = resolve;
+				} )
+		);
+		window.history.replaceState(
+			null,
+			'',
+			'/events/show/?utm_source=ig&utm_medium=story&other=1'
+		);
+		form.insertAdjacentHTML(
+			'afterbegin',
+			'<input type="password" name="password" value="secret">'
+		);
+		form.querySelector( 'input[name="email"]' ).value = ' fan@example.com ';
+		const context = formContext();
+
+		const done = submit( context );
+		expect( context.busy ).toBe( true );
+		expect( context.message ).toBe( 'Sending your pass...' );
+		expect( context.success || context.error ).toBe( false );
+
+		resolveFetch( respond( { status: 'rsvped' } ) );
+		await done;
+
+		const [ url, options ] = fetch.mock.calls[ 0 ];
+		expect( url ).toBe( REST_ROOT + 'extrachill/v1/events/42/guest-rsvp' );
+		expect( options.method ).toBe( 'POST' );
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			email: 'fan@example.com',
+			turnstile_response: 'ts-token',
+			password: 'secret',
+			utm: { utm_source: 'ig', utm_medium: 'story' },
+		} );
+		expect( context.done ).toBe( true );
+		expect( context.success ).toBe( true );
+		expect( context.message ).toBe(
+			'Check your inbox. Your pass is on its way.'
+		);
+	} );
+
+	it( 'shows the route error, re-enables the button and resets Turnstile', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( { message: 'The guest list is full.' }, false )
+			)
+		);
+		window.turnstile = { reset: jest.fn() };
+		form.querySelector( 'input[name="email"]' ).value = 'fan@example.com';
+		const context = formContext();
+
+		await submit( context );
+
+		expect( context.busy ).toBe( false );
+		expect( context.done ).toBe( false );
+		expect( context.error ).toBe( true );
+		expect( context.message ).toBe( 'The guest list is full.' );
+		expect( window.turnstile.reset ).toHaveBeenCalled();
+	} );
+
+	it( 'falls back to the generic error when the network fails', async () => {
+		mockFetch( () => Promise.reject( new Error( '' ) ) );
+		form.querySelector( 'input[name="email"]' ).value = 'fan@example.com';
+		const context = formContext();
+
+		await submit( context );
+
+		expect( context.message ).toBe(
+			'Something went wrong. Check your email address and try again.'
+		);
+	} );
+} );
+
+describe( '/guest-list claim page', () => {
+	const STORAGE_KEY = GUEST_LIST_STORAGE_PREFIX + 42;
+	let form;
+
+	function pageContext( overrides = {} ) {
+		return {
+			eventId: 42,
+			route: 'extrachill/v1/events/42/guest-list-pass',
+			hasPass: false,
+			code: '',
+			name: '',
+			qrSrc: null,
+			teaserHidden: false,
+			formHidden: false,
+			busy: false,
+			message: '',
+			success: false,
+			error: false,
+			...overrides,
+		};
+	}
+
+	function submit( context ) {
+		global.__ecContext = context;
+		global.__ecElement = form;
+		return actions.submitGuestListClaim( { preventDefault: jest.fn() } );
+	}
+
+	beforeEach( () => {
+		seedState( { eventId: 42 } );
+		window.localStorage.clear();
+		window.history.replaceState( null, '', '/events/show/guest-list/' );
+		document.body.innerHTML = `
+			<form class="ec-rsvp-guest" data-mode="guest-list" novalidate>
+				<input type="text" name="name">
+				<input type="password" name="password">
+				<input type="email" name="email">
+			</form>`;
+		form = document.querySelector( 'form' );
+		delete window.turnstile;
+	} );
+
+	it( 'shows a pass stored on this phone', () => {
+		window.localStorage.setItem( STORAGE_KEY, 'STORED-CODE' );
+		window.localStorage.setItem( STORAGE_KEY + ':name', 'Jane' );
+		const context = pageContext();
+		global.__ecContext = context;
+
+		callbacks.initGuestListPage();
+
+		expect( context.hasPass ).toBe( true );
+		expect( context.code ).toBe( 'STORED-CODE' );
+		expect( context.name ).toBe( 'Jane' );
+		expect( context.qrSrc ).toBe( QR_BASE + 'STORED-CODE' );
+		expect( context.formHidden ).toBe( true );
+		expect( context.teaserHidden ).toBe( true );
+	} );
+
+	it( 'seeds storage from a ?pass= link and drops it from the address bar', () => {
+		window.history.replaceState(
+			null,
+			'',
+			'/events/show/guest-list/?pass=LINK%20CODE&name=Sam&utm_source=sms'
+		);
+		const context = pageContext( { teaserHidden: true, formHidden: true } );
+		global.__ecContext = context;
+
+		callbacks.initGuestListPage();
+
+		expect( window.localStorage.getItem( STORAGE_KEY ) ).toBe( 'LINK CODE' );
+		expect( window.location.search ).toBe( '?utm_source=sms' );
+		expect( context.code ).toBe( 'LINK CODE' );
+		expect( context.name ).toBe( 'Sam' );
+		expect( context.qrSrc ).toBe(
+			QR_BASE + encodeURIComponent( 'LINK CODE' )
+		);
+	} );
+
+	it( 'leaves the form alone with nothing stored', () => {
+		const context = pageContext();
+		global.__ecContext = context;
+
+		callbacks.initGuestListPage();
+
+		expect( context.hasPass ).toBe( false );
+		expect( context.formHidden ).toBe( false );
+	} );
+
+	it( 'forgets a pass whose QR no longer loads and offers the form again', () => {
+		window.localStorage.setItem( STORAGE_KEY, 'REVOKED' );
+		const context = pageContext();
+		global.__ecContext = context;
+		callbacks.initGuestListPage();
+
+		actions.forgetGuestListPass();
+
+		expect( window.localStorage.getItem( STORAGE_KEY ) ).toBeNull();
+		expect( context.hasPass ).toBe( false );
+		expect( context.formHidden ).toBe( false );
+		expect( context.teaserHidden ).toBe( false );
+	} );
+
+	it( 'ignores a QR error before any pass is shown', () => {
+		window.localStorage.setItem( STORAGE_KEY + ':name', 'Keep' );
+		const context = pageContext( { formHidden: true } );
+		global.__ecContext = context;
+
+		actions.forgetGuestListPass();
+
+		expect( context.formHidden ).toBe( true );
+		expect( window.localStorage.getItem( STORAGE_KEY + ':name' ) ).toBe(
+			'Keep'
+		);
+	} );
+
+	it( 'validates name, password and email before asking the server', async () => {
+		mockFetch( () => Promise.resolve( respond( {} ) ) );
+		const context = pageContext();
+
+		await submit( context );
+		expect( context.message ).toBe( 'Enter your name.' );
+
+		form.querySelector( 'input[name="name"]' ).value = 'Jane';
+		await submit( context );
+		expect( context.message ).toBe( 'Enter the guest list password.' );
+
+		form.querySelector( 'input[name="password"]' ).value = 'secret';
+		form.querySelector( 'input[name="email"]' ).value = 'not-an-email';
+		await submit( context );
+		expect( context.message ).toBe(
+			'Check the email address, or leave it blank.'
+		);
+		expect( context.error ).toBe( true );
+		expect( fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'claims a pass, keeps it on this phone and shows it', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { code: 'NEW-CODE', name: 'Jane D.' } ) )
+		);
+		form.querySelector( 'input[name="name"]' ).value = ' Jane ';
+		form.querySelector( 'input[name="password"]' ).value = 'secret';
+		form.querySelector( 'input[name="email"]' ).value = 'jane@example.com';
+		const context = pageContext();
+
+		await submit( context );
+
+		expect( fetch.mock.calls[ 0 ][ 0 ] ).toBe(
+			REST_ROOT + 'extrachill/v1/events/42/guest-list-pass'
+		);
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			name: 'Jane',
+			password: 'secret',
+			turnstile_response: '',
+			email: 'jane@example.com',
+		} );
+		expect( window.localStorage.getItem( STORAGE_KEY ) ).toBe( 'NEW-CODE' );
+		expect( window.localStorage.getItem( STORAGE_KEY + ':name' ) ).toBe(
+			'Jane D.'
+		);
+		expect( context.hasPass ).toBe( true );
+		expect( context.name ).toBe( 'Jane D.' );
+		expect( context.formHidden ).toBe( true );
+		expect( context.message ).toBe( '' );
+	} );
+
+	it( 'treats a response without a code as an error', async () => {
+		mockFetch( () => Promise.resolve( respond( {} ) ) );
+		window.turnstile = { reset: jest.fn() };
+		form.querySelector( 'input[name="name"]' ).value = 'Jane';
+		form.querySelector( 'input[name="password"]' ).value = 'secret';
+		const context = pageContext();
+
+		await submit( context );
+
+		expect( context.hasPass ).toBe( false );
+		expect( context.busy ).toBe( false );
+		expect( context.message ).toBe(
+			'Something went wrong. Check your email address and try again.'
+		);
+		expect( window.turnstile.reset ).toHaveBeenCalled();
+	} );
+
+	it( 'shows a wrong password from the route', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( { message: 'That password is not right.' }, false )
+			)
+		);
+		form.querySelector( 'input[name="name"]' ).value = 'Jane';
+		form.querySelector( 'input[name="password"]' ).value = 'nope';
+		const context = pageContext();
+
+		await submit( context );
+
+		expect( context.message ).toBe( 'That password is not right.' );
+		expect( context.error ).toBe( true );
+	} );
+} );

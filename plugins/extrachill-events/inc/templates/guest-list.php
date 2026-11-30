@@ -11,8 +11,9 @@
  * password prompt.
  *
  * Name and password in, QR pass out. The email field is optional and only sends a
- * copy. The pass card is filled by assets/js/rsvp-pass.js from the issue
- * response, and refilled from the phone's local storage on later visits,
+ * copy. The pass card is filled by the `extrachill/events` rsvp-pass piece
+ * (assets/js/interactivity/rsvp-pass.js) from the issue response, and
+ * refilled from the phone's local storage on later visits,
  * so a reload shows the same pass and never uses another spot.
  *
  * Below the pass, bands and managers who weren't invited can ask the venue
@@ -84,7 +85,26 @@ if ( isset( $guest_list['spots_left'] ) && ! $list_full ) {
 	);
 }
 
+// `extrachill/events` rsvp-pass piece (extrachill#2030): the claim form,
+// the pass from local storage or a ?pass= link, and a dead QR's reset.
+extrachill_events_rsvp_pass_interactivity();
+$guest_list_context = array(
+	'eventId'      => $event_id,
+	'route'        => 'extrachill/v1/events/' . $event_id . '/guest-list-pass',
+	'hasPass'      => false,
+	'code'         => '',
+	'name'         => '',
+	'qrSrc'        => null,
+	'teaserHidden' => $pass_link,
+	'formHidden'   => $list_full || $pass_link,
+	'busy'         => false,
+	'message'      => '',
+	'success'      => false,
+	'error'        => false,
+);
+
 get_header();
+ob_start();
 ?>
 <main class="extrachill-content ec-guest-list-page">
 	<div class="content-column">
@@ -96,6 +116,7 @@ get_header();
 	<div
 		class="ec-guest-list ec-surface-card ec-card-padding ec-narrow-column"
 		data-event-id="<?php echo esc_attr( (string) $event_id ); ?>"
+		<?php echo extrachill_events_rsvp_pass_root_attributes( $guest_list_context, 'data-wp-init="callbacks.initGuestListPage"' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>
 	>
 		<h1 class="ec-guest-list__heading"><?php echo esc_html( '' !== $perk_text ? $perk_text : __( 'Guest list', 'extrachill-events' ) ); ?></h1>
 		<p class="ec-guest-list__event">
@@ -110,14 +131,14 @@ get_header();
 		<?php elseif ( 'pass_only' === $view ) : ?>
 			<?php // Ticket-only event: the page just opens purchased pass links. ?>
 		<?php elseif ( 'host_managed' === $view ) : ?>
-			<p class="notice notice-info" id="ec-guest-list-teaser-<?php echo esc_attr( (string) $event_id ); ?>" <?php echo $pass_link ? 'hidden' : ''; ?>><?php esc_html_e( 'This guest list is managed by the host. Ask them to add your name, and they will send you a link to your pass.', 'extrachill-events' ); ?></p>
+			<p class="notice notice-info" id="ec-guest-list-teaser-<?php echo esc_attr( (string) $event_id ); ?>" <?php echo $pass_link ? 'hidden' : ''; ?> data-wp-bind--hidden="context.teaserHidden"><?php esc_html_e( 'This guest list is managed by the host. Ask them to add your name, and they will send you a link to your pass.', 'extrachill-events' ); ?></p>
 		<?php elseif ( 'going' === $view ) : ?>
-			<p class="notice notice-info" id="ec-guest-list-teaser-<?php echo esc_attr( (string) $event_id ); ?>" <?php echo $pass_link ? 'hidden' : ''; ?>>
+			<p class="notice notice-info" id="ec-guest-list-teaser-<?php echo esc_attr( (string) $event_id ); ?>" <?php echo $pass_link ? 'hidden' : ''; ?> data-wp-bind--hidden="context.teaserHidden">
 				<?php esc_html_e( 'Mark yourself Going on the event page to get your pass.', 'extrachill-events' ); ?>
 				<a href="<?php echo esc_url( (string) get_permalink( $event_id ) ); ?>"><?php esc_html_e( 'Go to the event', 'extrachill-events' ); ?></a>
 			</p>
 		<?php else : ?>
-			<p class="ec-rsvp-perk-teaser" id="ec-guest-list-teaser-<?php echo esc_attr( (string) $event_id ); ?>" <?php echo $pass_link ? 'hidden' : ''; ?>>
+			<p class="ec-rsvp-perk-teaser" id="ec-guest-list-teaser-<?php echo esc_attr( (string) $event_id ); ?>" <?php echo $pass_link ? 'hidden' : ''; ?> data-wp-bind--hidden="context.teaserHidden">
 				<?php
 				if ( $list_full ) {
 					esc_html_e( 'The guest list is full.', 'extrachill-events' );
@@ -137,6 +158,8 @@ get_header();
 				data-mode="guest-list"
 				novalidate
 				<?php echo $list_full || $pass_link ? 'hidden' : ''; ?>
+				data-wp-bind--hidden="context.formHidden"
+				data-wp-on--submit="actions.submitGuestListClaim"
 			>
 				<label for="ec-guest-list-name-<?php echo esc_attr( (string) $event_id ); ?>"><?php esc_html_e( 'Your name', 'extrachill-events' ); ?></label>
 				<input
@@ -167,8 +190,8 @@ get_header();
 					echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) );
 				}
 				?>
-				<button type="submit" class="button-primary button-large"><?php esc_html_e( 'Get my pass', 'extrachill-events' ); ?></button>
-				<div class="notice ec-rsvp-guest__status" role="status" hidden></div>
+				<button type="submit" class="button-primary button-large" data-wp-bind--disabled="context.busy"><?php esc_html_e( 'Get my pass', 'extrachill-events' ); ?></button>
+				<div class="notice ec-rsvp-guest__status" role="status" hidden data-wp-bind--hidden="!context.message" data-wp-class--notice-success="context.success" data-wp-class--notice-error="context.error" data-wp-text="context.message"></div>
 			</form>
 		<?php endif; ?>
 
@@ -177,8 +200,9 @@ get_header();
 			class="ec-rsvp-pass"
 			data-event-id="<?php echo esc_attr( (string) $event_id ); ?>"
 			hidden
+			data-wp-bind--hidden="!context.hasPass"
 		>
-			<p class="ec-rsvp-pass__perk ec-guest-list__name"></p>
+			<p class="ec-rsvp-pass__perk ec-guest-list__name" hidden data-wp-bind--hidden="!context.name" data-wp-text="context.name"></p>
 			<?php if ( '' !== $perk_image_url ) : ?>
 			<img
 				class="ec-rsvp-pass__art"
@@ -192,12 +216,13 @@ get_header();
 			<p class="ec-rsvp-pass__label"><?php esc_html_e( "You're on the list. Show this at the door:", 'extrachill-events' ); ?></p>
 			<img
 				class="ec-rsvp-pass__qr"
-				src=""
+				data-wp-bind--src="context.qrSrc"
+				data-wp-on--error="actions.forgetGuestListPass"
 				alt="<?php esc_attr_e( 'QR code for this pass', 'extrachill-events' ); ?>"
 				width="260"
 				height="260"
 			>
-			<p class="ec-rsvp-pass__code"></p>
+			<p class="ec-rsvp-pass__code" data-wp-text="context.code"></p>
 			<p class="ec-rsvp-guest__note"><?php esc_html_e( 'Screenshot this to be safe. It stays on this phone if you come back to this page.', 'extrachill-events' ); ?></p>
 		</div>
 
@@ -239,4 +264,5 @@ get_header();
 	</div>
 </main>
 <?php
+echo extrachill_events_interactivity_render( (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped while buffering.
 get_footer();

@@ -11,9 +11,12 @@
  * requests, owner's lists) in a collapsible section. No directions, map,
  * related events, or other listing chrome.
  *
- * Check in: assets/js/rsvp-pass.js binds `.ec-door-list__redeem` and posts
- * to extrachill/redeem-event-pass. Find a name, Remove confirms, and copy
- * buttons: assets/js/guest-list-management.js.
+ * Interactive through the `extrachill/events` store (extrachill#2030):
+ * Check in (`actions.redeemDoorRow`, assets/js/interactivity/rsvp-pass.js)
+ * posts to extrachill/redeem-event-pass; find a name, Remove confirms, and
+ * copy buttons come from assets/js/interactivity/guest-list-management.js.
+ * The root carries the door context, each row its own
+ * (extrachill_events_door_row_context()).
  *
  * Ships no CSS of its own: theme classes, allow-listed in
  * RsvpPassDesignSystemTest.php.
@@ -34,13 +37,14 @@
  * @var string     $buy_tickets_qr    Buy tickets QR image URL, '' while the sale is closed.
  * @var array|null $ticket_report     Sales report (extrachill/get-show-ticket-report), or null.
  * @var string     $door_list_csv_url Nonced door list CSV download, or ''.
+ * @var array      $door_context    Door list root context (event, find-a-name state).
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 ?>
-<div id="ec-guest-list-door" class="ec-guest-list-door ec-door-list ec-surface-card ec-card-padding ec-narrow-column" data-event-id="<?php echo esc_attr( (string) $event_id ); ?>">
+<div id="ec-guest-list-door" class="ec-guest-list-door ec-door-list ec-surface-card ec-card-padding ec-narrow-column" data-event-id="<?php echo esc_attr( (string) $event_id ); ?>"<?php echo extrachill_events_rsvp_pass_root_attributes( $door_context ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
 	<h1 class="ec-guest-list__heading"><?php echo esc_html( $event_title ); ?></h1>
 
 	<?php if ( null !== $added_counts ) : ?>
@@ -70,17 +74,22 @@ if ( ! defined( 'ABSPATH' ) ) {
 	<?php else : ?>
 		<?php if ( count( $door_rows ) > 1 ) : ?>
 			<label><?php esc_html_e( 'Find a name', 'extrachill-events' ); ?>
-				<input type="search" autocomplete="off" data-door-list-filter data-no-match="<?php esc_attr_e( 'No names match.', 'extrachill-events' ); ?>" aria-controls="ec-guest-list-door-rows">
+				<input type="search" autocomplete="off" data-door-list-filter data-wp-on--input="actions.filterDoorList" data-no-match="<?php esc_attr_e( 'No names match.', 'extrachill-events' ); ?>" aria-controls="ec-guest-list-door-rows">
 			</label>
-			<p role="status" aria-live="polite" data-door-list-filter-status></p>
+			<p role="status" aria-live="polite" data-door-list-filter-status data-wp-text="context.doorFilterStatus"></p>
 		<?php endif; ?>
 		<ul id="ec-guest-list-door-rows" class="ec-door-list__rows">
-			<?php foreach ( $door_rows as $door_row ) : ?>
-				<?php $is_attendee = 'attendee' === $door_row['kind']; ?>
-				<li class="ec-door-list__row" data-door-group="<?php echo esc_attr( (string) ( $door_row['door_group'] ?? '' ) ); ?>">
+			<?php foreach ( array_values( $door_rows ) as $door_index => $door_row ) : ?>
+				<?php
+				$is_attendee  = 'attendee' === $door_row['kind'];
+				$door_row_ctx = extrachill_events_door_row_context( $door_row, (int) $door_index );
+				?>
+				<li class="ec-door-list__row" data-door-group="<?php echo esc_attr( $door_row_ctx['doorGroup'] ); ?>" <?php echo extrachill_events_interactivity_context( $door_row_ctx ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?> data-wp-style--display="state.doorRowDisplay">
 					<span class="ec-door-list__name">
 						<?php if ( $door_row['checked_in'] ) : ?>
 							<span class="ec-door-list__check" aria-hidden="true">✅</span>
+						<?php else : ?>
+							<span class="ec-door-list__check" aria-hidden="true" style="display:none" data-wp-style--display="context.checkedDisplay">✅</span>
 						<?php endif; ?>
 						<?php echo esc_html( (string) $door_row['name'] ); ?>
 					</span>
@@ -94,13 +103,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 					<?php endif; ?>
 					<?php if ( $door_row['checked_in'] ) : ?>
 						<button type="button" class="button-success button-large ec-door-list__checked-in" disabled><?php esc_html_e( 'Checked in', 'extrachill-events' ); ?></button>
-					<?php elseif ( $is_attendee ) : ?>
-						<button type="button" class="button-success button-large ec-door-list__redeem" data-user-id="<?php echo esc_attr( (string) $door_row['user_id'] ); ?>"><?php esc_html_e( 'Check in', 'extrachill-events' ); ?></button>
 					<?php else : ?>
-						<button type="button" class="button-success button-large ec-door-list__redeem" data-pass-code="<?php echo esc_attr( (string) $door_row['code'] ); ?>"><?php esc_html_e( 'Check in', 'extrachill-events' ); ?></button>
+						<?php if ( $is_attendee ) : ?>
+							<button type="button" class="button-success button-large ec-door-list__redeem" data-user-id="<?php echo esc_attr( (string) $door_row['user_id'] ); ?>" data-wp-on--click="actions.redeemDoorRow" data-wp-bind--disabled="context.busy" data-wp-style--display="context.redeemDisplay"><?php esc_html_e( 'Check in', 'extrachill-events' ); ?></button>
+						<?php else : ?>
+							<button type="button" class="button-success button-large ec-door-list__redeem" data-pass-code="<?php echo esc_attr( (string) $door_row['code'] ); ?>" data-wp-on--click="actions.redeemDoorRow" data-wp-bind--disabled="context.busy" data-wp-style--display="context.redeemDisplay"><?php esc_html_e( 'Check in', 'extrachill-events' ); ?></button>
+						<?php endif; ?>
+						<button type="button" class="button-success button-large ec-door-list__checked-in" disabled style="display:none" data-wp-style--display="context.checkedDisplay" data-wp-bind--title="context.checkedTitle"><?php esc_html_e( 'Checked in', 'extrachill-events' ); ?></button>
+					<?php endif; ?>
+					<?php if ( ! $door_row['checked_in'] && ! $is_attendee ) : ?>
 						<?php if ( empty( $door_row['owner_list'] ) ) : ?>
 							<?php $guest_name = (string) ( $door_row['guest_name'] ?? '' ); ?>
-							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-confirm="<?php echo esc_attr( sprintf( /* translators: %s: guest name. */ __( 'Take %s off the guest list?', 'extrachill-events' ), '' !== $guest_name ? $guest_name : __( 'this guest', 'extrachill-events' ) ) ); ?>">
+							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" <?php echo extrachill_events_confirm_form_attributes( sprintf( /* translators: %s: guest name. */ __( 'Take %s off the guest list?', 'extrachill-events' ), '' !== $guest_name ? $guest_name : __( 'this guest', 'extrachill-events' ) ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
 								<input type="hidden" name="action" value="ec_guest_list_remove">
 								<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
 								<input type="hidden" name="code" value="<?php echo esc_attr( (string) $door_row['code'] ); ?>">

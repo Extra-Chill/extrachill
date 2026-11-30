@@ -16,6 +16,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/interactivity-rsvp-pass.php';
+
 /**
  * Render the owner's-list panels for one event, for the current user.
  *
@@ -37,22 +39,15 @@ function extrachill_events_render_owner_guest_lists( int $event_id ): void {
 		return;
 	}
 
-	// Copy and confirm buttons; the host panel usually enqueued it already.
-	if ( ! wp_script_is( 'ec-guest-list-management', 'enqueued' ) ) {
-		wp_enqueue_script( 'ec-guest-list-management', EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/guest-list-management.js', array(), EXTRACHILL_EVENTS_VERSION, true );
-		wp_localize_script(
-			'ec-guest-list-management',
-			'ecGuestListManagement',
-			array(
-				'copied'   => __( 'Pass link copied.', 'extrachill-events' ),
-				'copyHint' => __( 'Select and copy the link above.', 'extrachill-events' ),
-			)
-		);
-	}
+	// Copy and confirm buttons; keep the host panel's copy message when it
+	// already set one.
+	extrachill_events_guest_list_management_interactivity( __( 'Pass link copied.', 'extrachill-events' ), true );
 
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only confirmation after the add redirect; matched against the lists below.
 	$added_member_id = isset( $_GET['ec_owner_list_added'] ) ? absint( $_GET['ec_owner_list_added'] ) : 0;
+	ob_start();
 	include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/owner-guest-list.php';
+	echo extrachill_events_interactivity_render( (string) ob_get_clean() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the template.
 }
 
 /**

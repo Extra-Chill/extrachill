@@ -173,12 +173,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 			admin_url( 'admin-post.php' )
 		);
 		?>
-		<div data-guest-list-share>
+		<div<?php echo extrachill_events_guest_list_share_attributes(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
 			<label><?php esc_html_e( 'Share link', 'extrachill-events' ); ?>
 				<input type="url" readonly value="<?php echo esc_attr( $share_url ); ?>">
 			</label>
-			<button type="button" class="button-secondary button-small" data-copy-guest-list><?php esc_html_e( 'Copy share link', 'extrachill-events' ); ?></button>
-			<p role="status" aria-live="polite" data-copy-status></p>
+			<button type="button" class="button-secondary button-small" data-copy-guest-list data-wp-on--click="actions.copyShareLink"><?php esc_html_e( 'Copy share link', 'extrachill-events' ); ?></button>
+			<p role="status" aria-live="polite" data-copy-status data-wp-text="context.copyStatus"></p>
 			<p><a href="<?php echo esc_url( $share_url ); ?>"><?php esc_html_e( 'Open guest list share page', 'extrachill-events' ); ?></a></p>
 			<img src="<?php echo esc_url( $qr_url ); ?>" width="250" height="250" alt="<?php esc_attr_e( 'Guest list share QR code', 'extrachill-events' ); ?>">
 			<p><a class="button-secondary button-small" href="<?php echo esc_url( add_query_arg( 'download', '1', $qr_url ) ); ?>"><?php esc_html_e( 'Download share QR', 'extrachill-events' ); ?></a></p>
@@ -195,7 +195,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 		if ( $added_pass && (int) $added_pass['event_id'] === $event_id && empty( $added_pass['user_id'] ) ) :
 			$added_name = (string) ( $added_pass['guest_name'] ?? '' );
 			?>
-			<div class="notice notice-success" data-guest-list-share>
+			<div class="notice notice-success"<?php echo extrachill_events_guest_list_share_attributes(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
 				<p>
 				<?php
 				/* translators: %s: guest name. */
@@ -205,8 +205,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<label><?php esc_html_e( 'Pass link', 'extrachill-events' ); ?>
 					<input type="url" readonly value="<?php echo esc_attr( extrachill_events_guest_list_pass_link( $event_id, $added_code, $added_name ) ); ?>">
 				</label>
-				<button type="button" class="button-secondary button-small" data-copy-guest-list><?php esc_html_e( 'Copy pass link', 'extrachill-events' ); ?></button>
-				<p role="status" aria-live="polite" data-copy-status></p>
+				<button type="button" class="button-secondary button-small" data-copy-guest-list data-wp-on--click="actions.copyShareLink"><?php esc_html_e( 'Copy pass link', 'extrachill-events' ); ?></button>
+				<p role="status" aria-live="polite" data-copy-status data-wp-text="context.copyStatus"></p>
 			</div>
 		<?php endif; ?>
 		<form class="ec-form-stack" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -306,7 +306,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 								<?php endif; ?>
 								<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Accept', 'extrachill-events' ); ?></button>
 							</form>
-							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-confirm="<?php echo esc_attr( sprintf( /* translators: %s: band or management name. */ __( 'Deny this request from %s? They will be emailed.', 'extrachill-events' ), (string) $request['name'] ) ); ?>">
+							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" <?php echo extrachill_events_confirm_form_attributes( sprintf( /* translators: %s: band or management name. */ __( 'Deny this request from %s? They will be emailed.', 'extrachill-events' ), (string) $request['name'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
 								<input type="hidden" name="action" value="ec_guest_request_deny">
 								<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
 								<input type="hidden" name="party_id" value="<?php echo esc_attr( (string) $request['party_id'] ); ?>">
@@ -329,7 +329,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 			$invite_party = '' !== $invite_token ? extrachill_events_resolve_guest_list_party( $invite_token ) : null;
 			if ( is_array( $invite_party ) && (int) $invite_party['event_id'] === $event_id ) :
 				?>
-				<div class="notice notice-success" data-guest-list-share>
+				<div class="notice notice-success"<?php echo extrachill_events_guest_list_share_attributes(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
 					<p>
 					<?php
 					/* translators: %s: band or management name. */
@@ -339,8 +339,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 					<label><?php esc_html_e( 'Invite link', 'extrachill-events' ); ?>
 						<input type="url" readonly value="<?php echo esc_attr( extrachill_events_guest_list_party_invite_url( $event_id, $invite_token ) ); ?>">
 					</label>
-					<button type="button" class="button-secondary button-small" data-copy-guest-list><?php esc_html_e( 'Copy invite link', 'extrachill-events' ); ?></button>
-					<p role="status" aria-live="polite" data-copy-status></p>
+					<button type="button" class="button-secondary button-small" data-copy-guest-list data-wp-on--click="actions.copyShareLink"><?php esc_html_e( 'Copy invite link', 'extrachill-events' ); ?></button>
+					<p role="status" aria-live="polite" data-copy-status data-wp-text="context.copyStatus"></p>
 				</div>
 			<?php endif; ?>
 			<form class="ec-form-stack" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -405,7 +405,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 								</form>
 							<?php endif; ?>
 							<?php if ( $party_active ) : ?>
-								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-confirm="<?php echo esc_attr( sprintf( /* translators: %s: band or management name. */ __( 'Revoke the invite for %s? Their link stops working. Guests they already added stay on the list.', 'extrachill-events' ), (string) $party['name'] ) ); ?>">
+								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" <?php echo extrachill_events_confirm_form_attributes( sprintf( /* translators: %s: band or management name. */ __( 'Revoke the invite for %s? Their link stops working. Guests they already added stay on the list.', 'extrachill-events' ), (string) $party['name'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
 									<input type="hidden" name="action" value="ec_guest_party_revoke">
 									<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
 									<input type="hidden" name="party_id" value="<?php echo esc_attr( (string) $party['party_id'] ); ?>">
