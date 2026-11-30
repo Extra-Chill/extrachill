@@ -16,7 +16,6 @@
 /**
  * WordPress dependencies
  */
-// eslint-disable-next-line import/no-unresolved -- Core serves @wordpress/interactivity as a script module; nothing is bundled.
 import { store, getContext, withSyncEvent } from '@wordpress/interactivity';
 
 const syncEvent =
