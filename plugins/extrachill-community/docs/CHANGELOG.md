@@ -1,5 +1,13 @@
 # Changelog
 
+## [1.36.1] - 2026-11-30
+
+### Fixed
+- align community, newsletter and contact breakpoints
+- migrate community, newsletter, and events button classes
+- generate readable colors for taxonomy badges
+- resolve @extrachill workspace packages via file: specs
+
 ## [1.36.0] - 2026-11-28
 
 ### Added
