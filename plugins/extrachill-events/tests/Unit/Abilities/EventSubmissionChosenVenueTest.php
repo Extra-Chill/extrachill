@@ -244,6 +244,128 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$this->assertStringContainsString( 'Show time (start): 21:00', self::ai_message( $call ) );
 		}
 
+		/**
+		 * Mirror of Data Machine Events' EventTaxonomyAssigner::withUnverifiedLocationFields():
+		 * a venue location value is source-verified only when it equals the
+		 * engine's canonical key. Unverified fields are dropped from venue
+		 * geography, which let a same-named venue in another city match by name.
+		 */
+		private static function unverified_location_fields( array $venue_metadata, array $engine ): array {
+			$fields     = array(
+				'city'  => 'venueCity',
+				'state' => 'venueState',
+			);
+			$unverified = array();
+			foreach ( $fields as $field => $engine_key ) {
+				$value = trim( (string) ( $venue_metadata[ $field ] ?? '' ) );
+				if ( '' !== $value && trim( (string) ( $engine[ $engine_key ] ?? '' ) ) !== $value ) {
+					$unverified[] = $field;
+				}
+			}
+			return $unverified;
+		}
+
+		/**
+		 * The #2044 case: "Emmanuel Episcopal Church" in Baltimore matched the
+		 * Athens, GA venue of the same name because the typed city never
+		 * reached the engine, so the upsert's venueCity was unverified and
+		 * venue resolution saw no geography. Seeding venue/venueCity keeps
+		 * the city as verified evidence, so resolution takes the conflict path
+		 * (new venue) instead of attaching to the other city's venue.
+		 */
+		public function test_typed_venue_and_city_are_seeded_as_engine_source_evidence(): void {
+			$call = $this->submit_with_venue(
+				$this->submission(
+					array(
+						'venue_name' => 'Emmanuel Episcopal Church',
+						'event_city' => 'Baltimore',
+					)
+				),
+				0
+			);
+
+			$initial_data = $call['initial_data'];
+			$this->assertSame( 'Emmanuel Episcopal Church', $initial_data['venue'] );
+			$this->assertSame( 'Baltimore', $initial_data['venueCity'] );
+			$this->assertArrayNotHasKey( 'venue_term_id', $initial_data );
+
+			// The AI upsert passes the city the submitter typed; it is now verified.
+			$this->assertNotContains(
+				'city',
+				self::unverified_location_fields( array( 'city' => 'Baltimore' ), $initial_data )
+			);
+			// Before the fix (no engine venueCity) the same city was dropped.
+			$this->assertContains(
+				'city',
+				self::unverified_location_fields( array( 'city' => 'Baltimore' ), array() )
+			);
+		}
+
+		/** A city matching the existing venue's city is equally verified, so it still matches. */
+		public function test_matching_city_is_seeded_so_existing_venue_still_matches(): void {
+			$call = $this->submit_with_venue(
+				$this->submission(
+					array(
+						'venue_name' => 'Emmanuel Episcopal Church',
+						'event_city' => 'Athens',
+					)
+				),
+				0
+			);
+
+			$this->assertSame( 'Athens', $call['initial_data']['venueCity'] );
+			$this->assertSame(
+				array(),
+				self::unverified_location_fields( array( 'city' => 'Athens' ), $call['initial_data'] )
+			);
+		}
+
+		public function test_empty_venue_fields_are_not_seeded(): void {
+			$call = $this->submit_with_venue(
+				$this->submission(
+					array(
+						'venue_name' => '',
+						'event_city' => '',
+					)
+				),
+				0
+			);
+
+			$this->assertArrayNotHasKey( 'venue', $call['initial_data'] );
+			$this->assertArrayNotHasKey( 'venueCity', $call['initial_data'] );
+		}
+
+		public function test_typed_venue_without_city_seeds_only_the_venue(): void {
+			$call = $this->submit_with_venue( $this->submission( array( 'venue_name' => 'Brand New Room' ) ), 0 );
+
+			$this->assertSame( 'Brand New Room', $call['initial_data']['venue'] );
+			$this->assertArrayNotHasKey( 'venueCity', $call['initial_data'] );
+		}
+
+		/** An explicit venue term is authoritative; no typed evidence is seeded. */
+		public function test_chosen_venue_term_skips_venue_source_evidence(): void {
+			$call = $this->submit_with_venue( $this->submission(), self::VENUE_ID );
+
+			$this->assertSame( self::VENUE_ID, $call['initial_data']['venue_term_id'] );
+			$this->assertArrayNotHasKey( 'venue', $call['initial_data'] );
+			$this->assertArrayNotHasKey( 'venueCity', $call['initial_data'] );
+		}
+
+		/** The flyer path seeds the same evidence and its handler config carries venue_city. */
+		public function test_flyer_submission_seeds_venue_evidence_and_handler_city(): void {
+			$submission = $this->submission(
+				array(
+					'venue_name' => 'Emmanuel Episcopal Church',
+					'event_city' => 'Baltimore',
+				)
+			);
+			$workflow   = $this->invoke( 'buildWorkflow', $submission, array( 'stored_path' => '/dm-files/flyer.png' ) );
+			$config     = $workflow['steps'][0]['handler_configs']['event_flyer'];
+
+			$this->assertSame( 'Emmanuel Episcopal Church', $config['venue_name'] );
+			$this->assertSame( 'Baltimore', $config['venue_city'] );
+		}
+
 		public function test_flyer_handler_config_gets_the_canonical_venue_name(): void {
 			$submission = $this->invoke( 'applyChosenVenue', $this->submission(), self::VENUE_ID );
 			$workflow   = $this->invoke( 'buildWorkflow', $submission, array( 'stored_path' => '/dm-files/flyer.png' ) );
