@@ -164,7 +164,7 @@ function extrachill_events_calendar_router_region( string $html ): string {
  * Region ids are unique per document, so only the first calendar is routed.
  *
  * @hook render_block
- * @param string               $block_content Rendered block markup.
+ * @param mixed                $block_content Rendered block markup (filters may pass non-strings).
  * @param array<string, mixed> $block         Parsed block.
  * @return string Block markup.
  */

@@ -27,7 +27,6 @@ import { navigateCalendar } from 'extrachill-events/calendar-router';
 /**
  * WordPress dependencies
  */
-// eslint-disable-next-line import/no-unresolved -- Core serves @wordpress/interactivity as a script module; nothing is bundled.
 import { store } from '@wordpress/interactivity';
 
 const MESSAGES = {

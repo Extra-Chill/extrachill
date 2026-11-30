@@ -39,7 +39,7 @@ function extrachill_events_interactivity_module_id( string $piece ): string {
  *
  * @param string                           $piece        Piece name; the module lives at
  *                                                       assets/js/interactivity/<piece>.js.
- * @param array<int, array<string, string>> $dependencies Extra script module dependencies, e.g.
+ * @param array<int, array{id: string, import?: string}> $dependencies Extra script module dependencies, e.g.
  *                                                       `array( 'id' => '@wordpress/interactivity-router', 'import' => 'dynamic' )`.
  */
 function extrachill_events_interactivity_enqueue( string $piece, array $dependencies = array() ): void {

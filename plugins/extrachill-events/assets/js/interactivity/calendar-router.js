@@ -22,7 +22,6 @@
 /**
  * WordPress dependencies
  */
-// eslint-disable-next-line import/no-unresolved -- Core serves @wordpress/interactivity as a script module; nothing is bundled.
 import { store, getElement, getServerState, withSyncEvent } from '@wordpress/interactivity';
 
 export const CALENDAR_REGION = 'extrachill-events/calendar';
