@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.27.0] - 2026-11-30
+
+### Added
+- extrachill/ui modal piece; move Link Page tabs onto the Interactivity router
+
 ## [2.26.0] - 2026-11-30
 
 ### Added
