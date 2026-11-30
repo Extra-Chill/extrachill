@@ -33,6 +33,7 @@ const blocks = fs
 const REQUIRED_FIELDS = [
 	'editorScript',
 	'viewScript',
+	'editorStyle',
 	'style',
 	'viewStyle',
 	'render',

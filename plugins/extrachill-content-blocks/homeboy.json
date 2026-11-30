@@ -38,6 +38,7 @@
           "build/blocks/image-voting/view.js",
           "build/blocks/image-voting/view.asset.php",
           "build/blocks/image-voting/style-index.css",
+          "build/blocks/image-voting/index.css",
           "build/blocks/photo-contest/block.json",
           "build/blocks/photo-contest/index.js",
           "build/blocks/photo-contest/index.asset.php",
@@ -45,6 +46,7 @@
           "build/blocks/photo-contest/view.js",
           "build/blocks/photo-contest/view.asset.php",
           "build/blocks/photo-contest/style-index.css",
+          "build/blocks/photo-contest/index.css",
           "build/blocks/qr-code-generator/block.json",
           "build/blocks/qr-code-generator/index.js",
           "build/blocks/qr-code-generator/index.asset.php",
@@ -65,7 +67,8 @@
           "build/blocks/trivia/render.php",
           "build/blocks/trivia/view.js",
           "build/blocks/trivia/view.asset.php",
-          "build/blocks/trivia/style-index.css"
+          "build/blocks/trivia/style-index.css",
+          "build/blocks/trivia/index.css"
         ]
       }
     }
