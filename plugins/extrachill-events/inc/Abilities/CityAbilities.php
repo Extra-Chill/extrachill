@@ -46,6 +46,44 @@ class CityAbilities {
 	 */
 	private const DEFAULT_POST_AUTHOR = 32;
 
+	/**
+	 * Fields upsert_event is known to accept, used only when the handler's
+	 * declared fields cannot be read from Data Machine. Category and post_tag
+	 * selections are intentionally absent: the handler rejects them.
+	 */
+	private const UPSERT_EVENT_FALLBACK_FIELDS = array(
+		'post_status',
+		'include_images',
+		'post_author',
+		'taxonomy_location_selection',
+		'taxonomy_festival_selection',
+		'taxonomy_artist_selection',
+		'taxonomy_genre_selection',
+		'taxonomy_promoter_selection',
+	);
+
+	/**
+	 * City labels that belong to an existing metro pipeline, keyed by
+	 * lowercase "label|STATE" (or "label|" for no state). Each value lists
+	 * the canonical city label first, then pipeline names to try in order.
+	 */
+	private const CITY_ALIASES = array(
+		'manhattan|ny'     => array( 'New York City', 'New York City Events', 'New York Events', 'NYC Events' ),
+		'manhattan|'       => array( 'New York City', 'New York City Events', 'New York Events', 'NYC Events' ),
+		'new york|ny'      => array( 'New York City', 'New York City Events', 'New York Events', 'NYC Events' ),
+		'new york city|ny' => array( 'New York City', 'New York City Events', 'New York Events', 'NYC Events' ),
+		'nyc|ny'           => array( 'New York City', 'New York City Events', 'New York Events', 'NYC Events' ),
+		'nyc|'             => array( 'New York City', 'New York City Events', 'New York Events', 'NYC Events' ),
+	);
+
+	/**
+	 * Optional geocoder override (test seam). Receives the city name and
+	 * returns the same shape as geocodeCity().
+	 *
+	 * @var callable|null
+	 */
+	private $geocoder = null;
+
 	private static bool $registered = false;
 
 	public function __construct() {
@@ -146,16 +184,24 @@ class CityAbilities {
 
 		// Derive a short city label (e.g. "Nashville" from "Nashville, TN").
 		$city_label = $this->deriveCityLabel( $city_name );
+		$state_abbr = $this->deriveStateAbbreviation( $city_name );
 
 		// Step 1b: Check for idempotency — does this city already have a pipeline?
-		$pipeline_name     = $city_label . ' Events';
-		$state_abbr        = $this->deriveStateAbbreviation( $city_name );
-		$existing_pipeline = $this->findExistingPipeline( $pipeline_name );
+		// Borough/city aliases (e.g. Manhattan) resolve to the metro pipeline.
+		$alias = $this->resolveCityAlias( $city_label, $state_abbr );
+		if ( $alias ) {
+			$city_label        = $alias['city_label'];
+			$pipeline_name     = $alias['pipeline_name'];
+			$existing_pipeline = $alias['pipeline_id'];
+		} else {
+			$pipeline_name     = $city_label . ' Events';
+			$existing_pipeline = $this->findExistingPipeline( $pipeline_name );
+		}
 
 		// Auto-disambiguate when a same-named city exists in a different state.
 		// e.g. "Charleston Events" exists (SC) → auto-use "Charleston WV Events".
 		// No --force required — different states are different cities, not duplicates.
-		if ( $existing_pipeline && ! empty( $state_abbr ) ) {
+		if ( ! $alias && $existing_pipeline && ! empty( $state_abbr ) ) {
 			// Check if the existing pipeline is for a different state by comparing
 			// the TM coordinates. If they differ significantly, it's a different city.
 			$is_same_city = $this->pipelineMatchesCoordinates( $existing_pipeline, $coordinates );
@@ -286,12 +332,20 @@ class CityAbilities {
 		$flows_created = array();
 		$tm_result     = $this->createTicketmasterFlow( $pipeline_id, $city_label, $city_name, $coordinates, $radius, $interval, $location_term );
 		if ( is_wp_error( $tm_result ) ) {
+			$rollback = $this->rollbackPipeline( (int) $pipeline_id );
+
 			return new \WP_Error(
 				'flow_creation_failed',
-				'Pipeline created (ID: ' . $pipeline_id . ') but Ticketmaster flow failed: ' . $tm_result->get_error_message(),
+				sprintf(
+					'Ticketmaster flow failed: %s. Pipeline %d %s.',
+					$tm_result->get_error_message(),
+					$pipeline_id,
+					true === $rollback ? 'was rolled back' : 'could not be rolled back: ' . $rollback
+				),
 				array(
 					'status'      => 500,
 					'pipeline_id' => $pipeline_id,
+					'rolled_back' => true === $rollback,
 				)
 			);
 		}
@@ -380,6 +434,99 @@ class CityAbilities {
 
 		// No TM flow found — can't determine, assume same city to be safe.
 		return true;
+	}
+
+	/**
+	 * Resolve a borough/city alias to its metro pipeline.
+	 *
+	 * @param string $city_label City label (e.g. "Manhattan").
+	 * @param string $state_abbr State abbreviation (e.g. "NY"), may be empty.
+	 * @return array{city_label:string,pipeline_name:string,pipeline_id:?int}|null
+	 */
+	private function resolveCityAlias( string $city_label, string $state_abbr ): ?array {
+		$key = strtolower( trim( $city_label ) ) . '|' . strtolower( trim( $state_abbr ) );
+		if ( ! isset( self::CITY_ALIASES[ $key ] ) ) {
+			return null;
+		}
+
+		$names     = self::CITY_ALIASES[ $key ];
+		$canonical = array_shift( $names );
+		foreach ( $names as $name ) {
+			$pipeline_id = $this->findExistingPipeline( $name );
+			if ( $pipeline_id ) {
+				return array(
+					'city_label'    => $canonical,
+					'pipeline_name' => $name,
+					'pipeline_id'   => $pipeline_id,
+				);
+			}
+		}
+
+		return array(
+			'city_label'    => $canonical,
+			'pipeline_name' => $canonical . ' Events',
+			'pipeline_id'   => null,
+		);
+	}
+
+	/**
+	 * Delete a pipeline this ability just created after a fatal flow failure.
+	 *
+	 * @param int $pipeline_id Pipeline ID.
+	 * @return true|string True on success, failure reason otherwise.
+	 */
+	private function rollbackPipeline( int $pipeline_id ): bool|string {
+		$ability = wp_get_ability( 'datamachine/delete-pipeline' );
+		if ( ! $ability ) {
+			return 'delete-pipeline ability not available';
+		}
+
+		$result = $ability->execute( array( 'pipeline_id' => $pipeline_id ) );
+		if ( is_wp_error( $result ) ) {
+			return $result->get_error_message();
+		}
+		if ( is_array( $result ) && array_key_exists( 'success', $result ) && ! $result['success'] ) {
+			return (string) ( $result['error'] ?? 'delete-pipeline reported failure' );
+		}
+
+		return true;
+	}
+
+	/**
+	 * Field names upsert_event declares, read from Data Machine.
+	 *
+	 * @return string[]
+	 */
+	private function upsertEventDeclaredFields(): array {
+		$ability = wp_get_ability( 'datamachine/get-handler-config-fields' );
+		if ( $ability ) {
+			$result = $ability->execute( array( 'handler_slug' => 'upsert_event' ) );
+			if ( is_array( $result ) && ! empty( $result['fields'] ) && is_array( $result['fields'] ) ) {
+				return array_map( 'strval', array_keys( $result['fields'] ) );
+			}
+		}
+
+		return self::UPSERT_EVENT_FALLBACK_FIELDS;
+	}
+
+	/**
+	 * Build the upsert_event handler config, limited to declared fields.
+	 *
+	 * @param string $location_term Location term ID or name.
+	 * @return array
+	 */
+	private function buildUpsertEventConfig( string $location_term ): array {
+		$desired = array(
+			'post_status'                 => 'publish',
+			'include_images'              => false,
+			'post_author'                 => self::DEFAULT_POST_AUTHOR,
+			'taxonomy_location_selection' => $location_term,
+			'taxonomy_festival_selection' => 'ai_decides',
+			'taxonomy_artist_selection'   => 'ai_decides',
+			'taxonomy_promoter_selection' => 'skip',
+		);
+
+		return array_intersect_key( $desired, array_flip( $this->upsertEventDeclaredFields() ) );
 	}
 
 	/**
@@ -548,6 +695,10 @@ class CityAbilities {
 	 * Geocode a city name to coordinates via Nominatim.
 	 */
 	private function geocodeCity( string $city_name ): array|\WP_Error {
+		if ( is_callable( $this->geocoder ) ) {
+			return ( $this->geocoder )( $city_name );
+		}
+
 		$geocoding = new Geocoding();
 		$request   = new \WP_REST_Request( 'GET' );
 		$request->set_param( 'query', $city_name );
@@ -676,17 +827,7 @@ class CityAbilities {
 					),
 					'upsert'       => array(
 						'handler_slug'   => 'upsert_event',
-						'handler_config' => array(
-							'post_status'                 => 'publish',
-							'include_images'              => false,
-							'post_author'                 => self::DEFAULT_POST_AUTHOR,
-							'taxonomy_category_selection' => 'skip',
-							'taxonomy_post_tag_selection' => 'skip',
-							'taxonomy_location_selection' => $location_term,
-							'taxonomy_festival_selection' => 'ai_decides',
-							'taxonomy_artist_selection'   => 'ai_decides',
-							'taxonomy_promoter_selection' => 'skip',
-						),
+						'handler_config' => $this->buildUpsertEventConfig( $location_term ),
 					),
 					'ai'           => array(
 						'user_message' => '',
@@ -834,17 +975,7 @@ class CityAbilities {
 			if ( 'upsert' === $step_type ) {
 				$step['handler_slugs']   = array( 'upsert_event' );
 				$step['handler_configs'] = array(
-					'upsert_event' => array(
-						'post_status'                 => 'publish',
-						'include_images'              => false,
-						'post_author'                 => self::DEFAULT_POST_AUTHOR,
-						'taxonomy_category_selection' => 'skip',
-						'taxonomy_post_tag_selection' => 'skip',
-						'taxonomy_location_selection' => $location_term,
-						'taxonomy_festival_selection' => 'ai_decides',
-						'taxonomy_artist_selection'   => 'ai_decides',
-						'taxonomy_promoter_selection' => 'skip',
-					),
+					'upsert_event' => $this->buildUpsertEventConfig( $location_term ),
 				);
 				$step['enabled']         = true;
 			}
