@@ -73,7 +73,7 @@ foreach ( array( 'primary', 'secondary', 'tertiary' ) as $index => $variant ) {
 require_search_icon_declaration( $css, 'button.button-primary:hover', 'background-color', 'var(--button-primary-hover-bg)' );
 
 $templates = array(
-	'inc/header/header-search.php'      => 'search-icon header-right-icon',
+	'inc/components/ui-nav.php'         => 'search-icon header-right-icon',
 	'inc/core/templates/searchform.php' => 'button-primary button-medium',
 );
 foreach ( $templates as $path => $classes ) {

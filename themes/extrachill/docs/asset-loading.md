@@ -28,19 +28,26 @@ The frontend handle is not an admin-page or standalone-shell asset. Keep editor/
 
 | Script | Context | Entry Point |
 |--------|---------|-------------|
-| `assets/js/nav-menu.js` | Header search overlay open/close | `extrachill_enqueue_navigation_assets()`
 | `assets/js/ui.js` | `extrachill/ui` Interactivity store (script module) | Registered by `extrachill_ui_register_script_module()` on `init`; enqueued by `extrachill_ui_enqueue()` only when a UI renderer such as `extrachill_ui_tabs()` prints markup
+| `assets/js/ui/<piece>.js` | `extrachill/ui` pieces: `dropdown`, `share`, `nav` (header search), `back-to-top` | `extrachill_ui_enqueue_piece( $piece )`, called by the piece's renderer only when it prints markup
 | (none) | View tracking | Not present in current theme assets; the theme does not enqueue a view-tracking script. |
 
 ### Header Search Overlay Assets
 
-`extrachill_enqueue_navigation_assets()` loads `nav-menu.js` on every page and relies on `filemtime()` for versions so deployment changes flush caches without touching `functions.php`.
+`extrachill_ui_header_search()` (`inc/components/ui-nav.php`) renders the search toggle and overlay and enqueues the `nav` piece. There is no separate navigation script.
 
 ### UI Store & Sidebar Assets
 
 `extrachill/ui` is the theme's Interactivity API store for generic server-rendered UI pieces. `assets/js/ui.js` is a plain ES module that imports `@wordpress/interactivity` from core, so it needs no build step. Renderers in `inc/components/` call `extrachill_ui_enqueue()`, which enqueues the module and seeds server-side derived state with `wp_interactivity_state()`.
 
 `extrachill_ui_tabs( array $tabs, array $args = array() )` (`inc/components/ui-tabs.php`) returns responsive tabs as `ec-responsive-tabs` / `ec-tabs` markup with `data-wp-*` directives, passed through `wp_interactivity_process_directives()` so the first paint is complete. Each tab takes an `id`, a plain-text `label`, and either `content` HTML or a `callback` that echoes it. Panel ids are `{id_prefix}{id}` (default prefix `tab-`) and double as deep-link hashes. Below bp-md the panels render as an accordion; at bp-md and up a `tablist` selects the visible panel with arrow, Home and End keys. The layout styles live in the `@extrachill/components` stylesheet.
+
+Phase 2 pieces live in their own files: `assets/js/ui/<piece>.js` (a script module calling `store( 'extrachill/ui', ... )`; stores sharing a namespace merge) and `inc/components/ui-<piece>.php`. `extrachill_ui_enqueue_piece( $piece )` registers the module as `extrachill/ui/<piece>` and enqueues it.
+
+- `extrachill_ui_dropdown( array $args )` (`ui-dropdown.php`, piece `dropdown`): `ec-mini-dropdown` disclosure. Opens from the toggle; any click outside the toggle and Escape close it, and Escape returns focus to the toggle. Used by the share button and the network dropdown.
+- `extrachill_share_button()` (`inc/core/templates/share.php`, piece `share`): builds share URLs in PHP and renders a dropdown whose toggle tries the native share sheet first, with copy actions and funnel tracking.
+- `extrachill_ui_header_search()` (`ui-nav.php`, piece `nav`): header search modal overlay.
+- `extrachill_ui_back_to_top()` (`ui-back-to-top.php`, piece `back-to-top`): footer back-to-top button on singular views (`extrachill_show_back_to_top` filter).
 
 Sidebar assets (including `sidebar.css`) load via `extrachill_enqueue_sidebar_styles()` only when no `extrachill_sidebar_content` override replaces the sidebar, ensuring widgets render styled content without extra overhead.
 
@@ -50,7 +57,7 @@ The theme does not enqueue a dedicated view-tracking script. View-count storage 
 
 ### Share Assets
 
-`inc/core/assets.php` registers `assets/css/share.css` and `assets/js/share.js` (via `extrachill_register_share_assets()`), so templates/plugins can enqueue `extrachill-share` when needed.
+`extrachill_share_button()` enqueues the `share` and `dropdown` pieces itself; callers never enqueue share scripts.
 
 
 ## Admin/Editor Styles
@@ -127,16 +134,7 @@ Enqueues the `extrachill/ui` script module and seeds its derived state. Called b
 
 ### Navigation Scripts
 
-```php
-function extrachill_enqueue_navigation_assets() {
-    wp_enqueue_style( 'extrachill-nav-styles', ... );
-    wp_enqueue_script( 'extrachill-nav-menu', ... );
-}
-```
-
-**Files**: `nav-menu.js`
-**Context**: All pages
-**Load Position**: Footer (`true` parameter)
+The header search overlay is the `nav` piece of the `extrachill/ui` store (`assets/js/ui/nav.js`), enqueued by `extrachill_ui_header_search()` when the header renders.
 
 ## Admin/Editor Styles
 
@@ -204,10 +202,11 @@ assets/
     embed.css             # Embed iframe styles
     network-dropdown.css  # Network dropdown styles
   /js/
-    nav-menu.js           # Header search overlay
     ui.js                 # extrachill/ui Interactivity store (script module)
-    mini-dropdown.js      # Small dropdown helper (dependency for share)
-    share.js              # Share button interactions
+    ui/dropdown.js        # extrachill/ui dropdown piece (mini dropdown)
+    ui/share.js           # extrachill/ui share piece (native share, copy)
+    ui/nav.js             # extrachill/ui nav piece (header search overlay)
+    ui/back-to-top.js     # extrachill/ui back-to-top piece
   /fonts/
     extrachill.svg        # Icon sprite with QR/download icons
 ```

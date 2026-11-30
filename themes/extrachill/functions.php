@@ -132,7 +132,6 @@ require_once EXTRACHILL_INCLUDES_DIR . '/core/templates/taxonomy-badges.php';
 require_once EXTRACHILL_INCLUDES_DIR . '/core/actions.php';
 require_once EXTRACHILL_INCLUDES_DIR . '/core/assets.php';
 require_once EXTRACHILL_INCLUDES_DIR . '/core/icons.php';
-require_once EXTRACHILL_INCLUDES_DIR . '/core/back-to-top.php';
 require_once EXTRACHILL_INCLUDES_DIR . '/core/app-prompt.php';
 require_once EXTRACHILL_INCLUDES_DIR . '/core/notices.php';
 require_once EXTRACHILL_INCLUDES_DIR . '/core/rewrite.php';
@@ -155,6 +154,9 @@ require_once EXTRACHILL_INCLUDES_DIR . '/archives/archive-custom-sorting.php';
 
 require_once EXTRACHILL_INCLUDES_DIR . '/components/ui.php';
 require_once EXTRACHILL_INCLUDES_DIR . '/components/ui-tabs.php';
+require_once EXTRACHILL_INCLUDES_DIR . '/components/ui-dropdown.php';
+require_once EXTRACHILL_INCLUDES_DIR . '/components/ui-nav.php';
+require_once EXTRACHILL_INCLUDES_DIR . '/components/ui-back-to-top.php';
 require_once EXTRACHILL_INCLUDES_DIR . '/components/filter-bar.php';
 require_once EXTRACHILL_INCLUDES_DIR . '/components/filter-bar-defaults.php';
 

@@ -278,7 +278,7 @@ extrachill_share_button( array(
 - Show "Copied!" after successful clipboard copy.
 - Open external social links in a new tab.
 
-`share.js` records `share_click` events via the existing click endpoint. Use `destination=toggle` as the funnel denominator (opening attempts only, not closing clicks), and count menu destinations and `native` as picks. `native` means the browser's share promise resolved, not that a message was delivered. A cancelled native sheet records `destination=native_cancelled` separately; exclude it from picks.
+The `share` piece of the `extrachill/ui` store (`assets/js/ui/share.js`) records `share_click` events via the existing click endpoint. Use `destination=toggle` as the funnel denominator (opening attempts only, not closing clicks), and count menu destinations and `native` as picks. `native` means the browser's share promise resolved, not that a message was delivered. A cancelled native sheet records `destination=native_cancelled` separately; exclude it from picks.
 
 ## Notice System Component
 

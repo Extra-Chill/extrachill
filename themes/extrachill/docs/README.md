@@ -189,7 +189,7 @@ All taxonomies include REST API support and block editor integration.
 - 11 modular CSS files loaded conditionally
 - Cache busting via `filemtime()`
 - Root CSS variables for global theming
-- JavaScript conditional loading including share.js and notice interactions
+- JavaScript conditional loading: `extrachill/ui` script module pieces (tabs, dropdown, share, header search, back-to-top) enqueue only when their renderer prints markup
 - FontAwesome SVG sprite with versioning and QR/download icons
 
 ### Embed Support

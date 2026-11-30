@@ -3,7 +3,8 @@
  * Share Button Component
  *
  * Self-contained share button with native sharing and a social dropdown fallback.
- * Automatically enqueues required CSS and JS assets when called.
+ * Share URLs are built here; the `share` and `dropdown` pieces of the
+ * `extrachill/ui` store handle native share, copy and the menu.
  *
  * @package ExtraChill
  * @since 1.0.0
@@ -64,60 +65,100 @@ if ( ! function_exists( 'extrachill_share_button' ) ) :
 	/**
 	 * Display share button
 	 *
+	 * Renders an `extrachill_ui_dropdown()` whose toggle runs the `share`
+	 * piece of the `extrachill/ui` store: native share first, then the menu.
+	 *
 	 * @param array $args Optional arguments (share_url, share_title, button_size)
 	 */
 	function extrachill_share_button( $args = array() ) {
-		wp_enqueue_script( 'extrachill-share' );
-
-		$share_url   = isset( $args['share_url'] ) ? $args['share_url'] : '';
-		$share_title = isset( $args['share_title'] ) ? $args['share_title'] : '';
-		$button_size = isset( $args['button_size'] ) ? $args['button_size'] : 'button-small';
-
-		if ( is_array( $share_url ) ) {
-			$share_url = reset( $share_url );
-		}
-
-		if ( is_array( $share_title ) ) {
-			$share_title = reset( $share_title );
-		}
-
-		$share_url   = $share_url ? (string) $share_url : (string) get_permalink();
-		$share_title = $share_title ? (string) $share_title : get_the_title();
-		if ( ! in_array( $button_size, array( 'button-small', 'button-medium', 'button-large' ), true ) ) {
-			$button_size = 'button-small';
-		}
-		$share_urls = extrachill_share_urls( $share_url, $share_title );
-		?>
-		<div class="ec-mini-dropdown share-dropdown" aria-expanded="false" data-post-id="<?php echo esc_attr( (string) get_the_ID() ); ?>" data-blog-id="<?php echo esc_attr( (string) get_current_blog_id() ); ?>">
-			<button type="button" class="ec-mini-dropdown-toggle button-secondary <?php echo esc_attr( $button_size ); ?>" data-share-title="<?php echo esc_attr( extrachill_share_title_text( $share_title ) ); ?>" data-native-share-url="<?php echo esc_url( $share_urls['native'] ); ?>">
-				<?php echo ec_icon( 'share' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- ec_icon() returns SVG markup built from a fixed template with esc_attr()'d values. ?> Share
-			</button>
-			<ul class="ec-mini-dropdown-menu" role="menu">
-				<li role="menuitem">
-					<a href="<?php echo esc_url( $share_urls['facebook'] ); ?>" data-share-destination="facebook" target="_blank" rel="noopener noreferrer">Facebook</a>
-				</li>
-				<li role="menuitem">
-					<a href="<?php echo esc_url( $share_urls['twitter'] ); ?>" data-share-destination="twitter" target="_blank" rel="noopener noreferrer">X</a>
-				</li>
-				<li role="menuitem">
-					<a href="<?php echo esc_url( $share_urls['reddit'] ); ?>" data-share-destination="reddit" target="_blank" rel="noopener noreferrer">Reddit</a>
-				</li>
-				<li role="menuitem">
-					<a href="<?php echo esc_url( $share_urls['bluesky'] ); ?>" data-share-destination="bluesky" target="_blank" rel="noopener noreferrer">Bluesky</a>
-				</li>
-				<li role="menuitem">
-					<a href="<?php echo esc_url( $share_urls['email'], array( 'mailto' ) ); ?>" data-share-destination="email">Email</a>
-				</li>
-				<li role="menuitem">
-					<a href="#" data-share-destination="copy_link" data-share-url="<?php echo esc_url( $share_urls['copy_link'] ); ?>">Copy Link</a>
-				</li>
-				<li role="menuitem">
-					<a href="#" data-share-destination="copy_markdown">Copy Markdown</a>
-				</li>
-			</ul>
-		</div>
-		<?php
+		echo extrachill_share_button_html( (array) $args ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Built from escaped values in extrachill_share_button_html().
 	}
 endif;
+
+/**
+ * Build the share button markup.
+ *
+ * @param array $args Optional arguments (share_url, share_title, button_size).
+ * @return string Share button HTML.
+ */
+function extrachill_share_button_html( array $args = array() ) {
+	$share_url   = isset( $args['share_url'] ) ? $args['share_url'] : '';
+	$share_title = isset( $args['share_title'] ) ? $args['share_title'] : '';
+	$button_size = isset( $args['button_size'] ) ? $args['button_size'] : 'button-small';
+
+	if ( is_array( $share_url ) ) {
+		$share_url = reset( $share_url );
+	}
+
+	if ( is_array( $share_title ) ) {
+		$share_title = reset( $share_title );
+	}
+
+	$share_url   = $share_url ? (string) $share_url : (string) get_permalink();
+	$share_title = $share_title ? (string) $share_title : (string) get_the_title();
+	if ( ! in_array( $button_size, array( 'button-small', 'button-medium', 'button-large' ), true ) ) {
+		$button_size = 'button-small';
+	}
+	$share_urls = extrachill_share_urls( $share_url, $share_title );
+	$labels     = array(
+		'copyLink'     => __( 'Copy Link', 'extrachill' ),
+		'copyMarkdown' => __( 'Copy Markdown', 'extrachill' ),
+		'copied'       => __( 'Copied!', 'extrachill' ),
+		'loading'      => __( 'Loading...', 'extrachill' ),
+	);
+
+	$social = array(
+		'facebook' => 'Facebook',
+		'twitter'  => 'X',
+		'reddit'   => 'Reddit',
+		'bluesky'  => 'Bluesky',
+	);
+	$items  = array();
+	foreach ( $social as $destination => $label ) {
+		$items[] = sprintf(
+			'<a href="%1$s" data-share-destination="%2$s" target="_blank" rel="noopener noreferrer" data-wp-on--click="actions.trackShareDestination">%3$s</a>',
+			esc_url( $share_urls[ $destination ] ),
+			esc_attr( $destination ),
+			esc_html( $label )
+		);
+	}
+	$items[] = sprintf(
+		'<a href="%s" data-share-destination="email" data-wp-on--click="actions.trackShareDestination">%s</a>',
+		esc_url( $share_urls['email'], array( 'mailto' ) ),
+		esc_html__( 'Email', 'extrachill' )
+	);
+	$items[] = sprintf(
+		'<a href="#" data-share-destination="copy_link" data-share-url="%s" data-wp-on--click="actions.copyShareLink" data-wp-text="context.copyLinkText">%s</a>',
+		esc_url( $share_urls['copy_link'] ),
+		esc_html( $labels['copyLink'] )
+	);
+	$items[] = sprintf(
+		'<a href="#" data-share-destination="copy_markdown" data-wp-on--click="actions.copyShareMarkdown" data-wp-text="context.copyMarkdownText">%s</a>',
+		esc_html( $labels['copyMarkdown'] )
+	);
+
+	extrachill_ui_enqueue_piece( 'share' );
+
+	return extrachill_ui_dropdown(
+		array(
+			'toggle'        => ec_icon( 'share' ) . ' ' . esc_html__( 'Share', 'extrachill' ),
+			'items'         => $items,
+			'class'         => 'share-dropdown',
+			'toggle_class'  => 'button-secondary ' . $button_size,
+			'toggle_action' => 'actions.toggleShare',
+			'context'       => array(
+				'shareTitle'       => extrachill_share_title_text( $share_title ),
+				'shareUrl'         => esc_url_raw( $share_urls['native'] ),
+				'copyUrl'          => esc_url_raw( $share_urls['copy_link'] ),
+				'postId'           => (string) get_the_ID(),
+				'blogId'           => (string) get_current_blog_id(),
+				'sharePending'     => false,
+				'copyLinkText'     => $labels['copyLink'],
+				'copyMarkdownText' => $labels['copyMarkdown'],
+				'labels'           => $labels,
+			),
+		)
+	);
+}
 
 add_action( 'extrachill_share_button', 'extrachill_share_button', 10 );
