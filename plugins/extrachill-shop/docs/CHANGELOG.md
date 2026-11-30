@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.31.0] - 2026-11-30
+
+### Added
+- add extrachill/ui Interactivity store and server-rendered tabs
+
+### Fixed
+- migrate Users, Shop, and shared buttons to semantic classes
+- align phase 2 plugin media queries with breakpoint tokens
+- generate readable colors for taxonomy badges
+- resolve @extrachill workspace packages via file: specs
+
 ## [0.30.0] - 2026-11-22
 
 ### Added
