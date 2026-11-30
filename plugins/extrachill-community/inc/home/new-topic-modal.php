@@ -23,25 +23,36 @@ $homepage_topic_form_access = static function () {
 		&& bbp_is_user_active()
 		&& bbp_current_user_can_publish_topics();
 };
-?>
 
-<div id="new-topic-modal" class="ec-modal" hidden role="dialog" aria-modal="true" aria-labelledby="new-topic-modal-title" aria-describedby="new-topic-modal-description" data-auto-open="<?php echo $discussion_continuation ? 'true' : 'false'; ?>">
-	<div class="ec-modal__backdrop" aria-hidden="true"></div>
-	<div class="ec-modal__content">
-		<div class="ec-modal__header">
-			<h2 id="new-topic-modal-title"><?php esc_html_e( 'New Community Post', 'extra-chill-community' ); ?></h2>
-			<button type="button" data-modal-close aria-label="<?php esc_attr_e( 'Close modal', 'extra-chill-community' ); ?>">&times;</button>
-		</div>
-		<div class="ec-modal__body">
-			<p id="new-topic-modal-description"><?php esc_html_e( 'Publish to the Extra Chill Community.', 'extra-chill-community' ); ?></p>
-			<?php
-			add_filter( 'bbp_current_user_can_access_create_topic_form', $homepage_topic_form_access );
-			try {
-				bbp_get_template_part( 'form', 'topic' );
-			} finally {
-				remove_filter( 'bbp_current_user_can_access_create_topic_form', $homepage_topic_form_access );
-			}
-			?>
-		</div>
-	</div>
-</div>
+if ( ! function_exists( 'extrachill_ui_modal' ) ) {
+	// The theme owns modal mechanics; without it the trigger's href falls back to the forum form.
+	return;
+}
+
+ob_start();
+?>
+<p id="new-topic-modal-description"><?php esc_html_e( 'Publish to the Extra Chill Community.', 'extra-chill-community' ); ?></p>
+<?php
+add_filter( 'bbp_current_user_can_access_create_topic_form', $homepage_topic_form_access );
+try {
+	bbp_get_template_part( 'form', 'topic' );
+} finally {
+	remove_filter( 'bbp_current_user_can_access_create_topic_form', $homepage_topic_form_access );
+}
+$new_topic_modal_body = (string) ob_get_clean();
+
+// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The theme renderer escapes its attributes; the body is bbPress template output.
+echo extrachill_ui_modal(
+	array(
+		'id'            => 'new-topic-modal',
+		'title'         => __( 'New Community Post', 'extra-chill-community' ),
+		'describedby'   => 'new-topic-modal-description',
+		'content'       => $new_topic_modal_body,
+		'close_label'   => __( 'Close modal', 'extra-chill-community' ),
+		'initial_focus' => 'input[type="text"]:not(:disabled), textarea:not(:disabled)',
+		// Reopen a continued discussion draft on load.
+		'auto_open'     => (bool) $discussion_continuation,
+		// Escape belongs to the Blocks Everywhere editor while it is fullscreen.
+		'escape_unless' => '.blocks-everywhere-editor-is-fullscreen',
+	)
+);

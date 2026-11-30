@@ -62,10 +62,10 @@ Complete artist profile management interface providing profile editing, roster m
 
 **Location**: `inc/link-pages/live/assets/js/`
 - `link-page-public-tracking.js` - Analytics and click tracking
-- `link-page-subscribe.js` - Subscription form functionality
 - `link-page-youtube-embed.js` - YouTube video embed handling
-- `extrch-share-modal.js` - Native Web Share API with social fallbacks
 - `link-page-edit-button.js` - Permission check and button rendering
+
+Share and subscribe dialogs are owned by the Link Pages runtime (`extrachill-link-pages`): theme `extrachill/ui` modals plus its `extrachill-link-pages/store` script module (copy link, native share, share tracking, subscribe POST).
 
 ### Artist Profile Management
 

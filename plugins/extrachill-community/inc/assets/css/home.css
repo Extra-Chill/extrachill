@@ -6,11 +6,6 @@
     }
 }
 
-/* Keep the page behind the shared modal from scrolling. */
-body.new-topic-modal-open {
-    overflow: hidden;
-}
-
 /* The composer uses the shared modal shell; normalize the embedded bbPress form. */
 #new-topic-modal .bbp-topic-form {
     margin: 0;

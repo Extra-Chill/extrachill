@@ -2,7 +2,9 @@
 /**
  * Link Page subscribe modal.
  *
- * Expects $heading, $description, $url, $link_page_id.
+ * Expects $heading, $description, $url, $link_page_id. The dialog is a theme
+ * `extrachill/ui` modal; the form posts through the `extrachill-link-pages`
+ * store and resets when the dialog closes.
  *
  * @package ExtraChillLinkPages
  */
@@ -17,25 +19,34 @@ defined( 'ABSPATH' ) || exit;
  * @var string $url          Subscribe API URL.
  * @var int    $link_page_id Link Page ID.
  */
+
+ec_link_page_enqueue_public_store();
+
+ob_start();
 ?>
-<div id="extrch-subscribe-modal" class="ec-modal" role="dialog" aria-modal="true" aria-labelledby="extrch-subscribe-modal-title" hidden>
-	<div class="ec-modal__backdrop" aria-hidden="true"></div>
-	<div class="ec-modal__content" data-bg-type="color">
-		<div class="ec-modal__header">
-			<h2 id="extrch-subscribe-modal-title"><?php echo esc_html( $heading ); ?></h2>
-			<button type="button" data-modal-close aria-label="<?php esc_attr_e( 'Close subscribe dialog', 'extrachill-link-pages' ); ?>">&times;</button>
-		</div>
-		<div class="ec-modal__body">
-			<p id="extrch-subscribe-modal-description"><?php echo esc_html( $description ); ?></p>
-			<form id="extrch-subscribe-form-modal" data-subscribe-form data-subscribe-api-url="<?php echo esc_url( $url ); ?>" aria-describedby="extrch-subscribe-modal-description">
-				<div class="ec-field-group">
-					<div class="ec-field-group__control">
-						<input type="email" name="subscriber_email" id="subscriber_email_modal" placeholder="<?php esc_attr_e( 'Your email address', 'extrachill-link-pages' ); ?>" required aria-label="<?php esc_attr_e( 'Email Address', 'extrachill-link-pages' ); ?>" autocomplete="email">
-					</div>
-				</div>
-				<button type="submit" class="ec-tabs__tab"><?php esc_html_e( 'Subscribe', 'extrachill-link-pages' ); ?></button>
-				<div class="ec-inline-status" data-subscribe-message role="status"></div>
-			</form>
+<p id="extrch-subscribe-modal-description"><?php echo esc_html( $description ); ?></p>
+<form id="extrch-subscribe-form-modal" data-subscribe-form data-subscribe-api-url="<?php echo esc_url( $url ); ?>" aria-describedby="extrch-subscribe-modal-description" data-wp-interactive="extrachill-link-pages" data-wp-on--submit="actions.submitSubscribe" data-wp-watch="callbacks.resetSubscribeOnClose">
+	<div class="ec-field-group">
+		<div class="ec-field-group__control">
+			<input type="email" name="subscriber_email" id="subscriber_email_modal" placeholder="<?php esc_attr_e( 'Your email address', 'extrachill-link-pages' ); ?>" required aria-label="<?php esc_attr_e( 'Email Address', 'extrachill-link-pages' ); ?>" autocomplete="email">
 		</div>
 	</div>
-</div>
+	<button type="submit" class="ec-tabs__tab"><?php esc_html_e( 'Subscribe', 'extrachill-link-pages' ); ?></button>
+	<div class="ec-inline-status" data-subscribe-message role="status"></div>
+</form>
+<?php
+$ec_subscribe_body = (string) ob_get_clean();
+
+// phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- The renderer escapes its attributes; the header and body are escaped here.
+echo ec_link_page_modal(
+	array(
+		'id'                 => 'extrch-subscribe-modal',
+		'labelledby'         => 'extrch-subscribe-modal-title',
+		'header'             => '<h2 id="extrch-subscribe-modal-title">' . esc_html( $heading ) . '</h2>',
+		'content'            => $ec_subscribe_body,
+		'close_label'        => __( 'Close subscribe dialog', 'extrachill-link-pages' ),
+		'initial_focus'      => 'input[type="email"]',
+		'content_attributes' => array( 'data-bg-type' => 'color' ),
+	)
+);
+unset( $ec_subscribe_body );

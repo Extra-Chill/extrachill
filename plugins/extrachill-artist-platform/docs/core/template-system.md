@@ -33,9 +33,7 @@ inc/artist-profiles/frontend/templates/
 
 inc/link-pages/live/templates/
 ├── components/
-├── subscribe-inline-form.php
-├── subscribe-modal.php
-└── extrch-share-modal.php
+└── subscribe-inline-form.php
 
 inc/link-pages/management/templates/
 └── components/

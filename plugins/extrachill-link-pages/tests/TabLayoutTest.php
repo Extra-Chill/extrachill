@@ -95,6 +95,7 @@ final class TabLayoutTest extends TestCase {
 		$html = $this->render_page();
 		$this->assertStringNotContainsString( 'class="extrch-link-page-tabs"', $html );
 		$this->assertStringNotContainsString( 'class="extrch-link-page-tab-content"', $html );
+		$this->assertStringNotContainsString( 'data-wp-router-region', $html );
 		ec_enqueue_link_page_minimal_assets( 40 );
 		$this->assertNotContains( 'extrch-link-page-tabs', $GLOBALS['ec_test']['enqueued_scripts'] );
 		$this->assertStringContainsString( 'Listen', $html );
@@ -159,9 +160,19 @@ final class TabLayoutTest extends TestCase {
 		$this->assertStringContainsString( 'class="extrch-link-page-tabs"', $html );
 		$this->assertStringContainsString( 'aria-current="page">Shows', $html );
 		$this->assertStringContainsString( 'Tickets', $html );
-		$this->assertStringContainsString( 'class="extrch-link-page-tab-content"', $html );
+		$this->assertStringContainsString( 'class="extrch-link-page-tab-content" data-wp-key="tab-b" data-wp-bind--aria-busy="state.tabBusy"', $html );
+		// Tabs navigate through the Interactivity router (the store module),
+		// not a classic script that swaps unhydrated markup.
 		ec_enqueue_link_page_minimal_assets( 40 );
-		$this->assertContains( 'extrch-link-page-tabs', $GLOBALS['ec_test']['enqueued_scripts'] );
+		$this->assertNotContains( 'extrch-link-page-tabs', $GLOBALS['ec_test']['enqueued_scripts'] );
+		$this->assertContains( 'extrachill-link-pages/store', $GLOBALS['ec_test']['enqueued_script_modules'] );
+		$this->assertStringContainsString( '<div class="extrch-link-page-tabs-region" data-wp-interactive="extrachill-link-pages" data-wp-router-region="extrch-link-page-tabs"><nav class="extrch-link-page-tabs"', $html );
+		$this->assertStringContainsString( 'data-wp-watch="callbacks.syncTabPage" data-wp-on-window--popstate="actions.rememberTabFocus">', $html );
+		$this->assertStringContainsString( 'href="' . ec_get_link_page_public_url( 40 ) . 'shows/" data-wp-on--click="actions.navigateTab" aria-current="page">Shows', $html );
+		// Per-document state the store copies in after each swap.
+		$state = $GLOBALS['ec_test']['interactivity_state']['extrachill-link-pages'];
+		$this->assertSame( ec_get_link_page_public_url( 40 ) . 'shows/', $state['canonicalUrl'] );
+		$this->assertSame( untrailingslashit( ec_get_link_page_public_url( 40 ) . 'shows/' ), $state['pageShareUrl'] );
 		$this->assertStringContainsString( 'class="extrch-link-page-feed"', $html );
 		$this->assertStringContainsString( 'Next show', $html );
 		$this->assertStringContainsString( '<time datetime="2026-06-01T00:00:00+00:00">Jun 1, 2026</time>', $html );
@@ -183,6 +194,12 @@ final class TabLayoutTest extends TestCase {
 		ec_resolve_link_page_public_query();
 		$html = $this->render_page();
 		$this->assertStringContainsString( 'aria-current="page">Links', $html );
+		// Share triggers of the active tab's links sit inside the router
+		// region, so the router hydrates them after a swap.
+		$region = substr( $html, strpos( $html, 'data-wp-router-region' ), strpos( $html, '</div></div>', strpos( $html, 'data-wp-router-region' ) ) - strpos( $html, 'data-wp-router-region' ) );
+		$this->assertStringContainsString( 'data-wp-key="tab-a"', $region );
+		$this->assertStringContainsString( 'extrch-share-item-trigger', $region );
+		$this->assertSame( untrailingslashit( ec_get_link_page_public_url( 40 ) ), $GLOBALS['ec_test']['interactivity_state']['extrachill-link-pages']['pageShareUrl'] );
 		$this->assertStringContainsString( 'Unassigned', $html );
 		$this->assertStringContainsString( 'Listen', $html );
 		$this->assertStringNotContainsString( 'Tickets', $html );

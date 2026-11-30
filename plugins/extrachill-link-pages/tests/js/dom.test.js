@@ -14,129 +14,335 @@ function classes( initial = [] ) {
 	};
 }
 
-function loadModal( template, script, triggers, setup = () => {} ) {
-	const { JSDOM } = require( 'jsdom' );
-	const html = fs
-		.readFileSync( template, 'utf8' )
-		.replace( /<\?php[\s\S]*?\?>/g, '' );
-	const { window } = new JSDOM( triggers + html, {
-		url: 'https://example.com/page',
-		runScripts: 'outside-only',
-	} );
-	setup( window );
-	window.eval( fs.readFileSync( script, 'utf8' ) );
-	window.document.dispatchEvent( new window.Event( 'DOMContentLoaded' ) );
-	return window;
+const interactivityDouble = `
+export function store( namespace, definition = {} ) {
+	const stores = ( globalThis.__ecStores = globalThis.__ecStores || {} );
+	const target = ( stores[ namespace ] = stores[ namespace ] || { state: {}, actions: {}, callbacks: {} } );
+	Object.defineProperties( target.state, Object.getOwnPropertyDescriptors( definition.state || {} ) );
+	Object.assign( target.actions, definition.actions || {} );
+	Object.assign( target.callbacks, definition.callbacks || {} );
+	return target;
 }
+export function getElement() { return { ref: globalThis.__ecElement || null }; }
+export function getServerState() { return globalThis.__ecServerState || {}; }
+export function withSyncEvent( callback ) { callback.sync = true; return callback; }
+`;
+
+// Core's router, as the store uses it: actions.navigate( href, options ).
+const routerDouble = `
+export const actions = {
+	navigate: ( ...args ) => globalThis.__ecRouter.navigate( ...args ),
+};
+`;
+
+/**
+ * Load the Link Page store as an ES module against a JSDOM document, with a
+ * double of `@wordpress/interactivity` and of the theme's `extrachill/ui`
+ * modal state (the theme tests own the modal mechanics).
+ *
+ * @param {string} body         Body markup.
+ * @param {Object} options      Document options.
+ * @param {string} options.head Extra head markup.
+ * @param {string} options.url  Document URL.
+ * @return {Promise<Object>} Store, ui double, window and recorded calls.
+ */
+async function loadStore( body, { head = '', url = 'https://example.com/page' } = {} ) {
+	const { JSDOM, VirtualConsole } = require( 'jsdom' );
+	const { register } = require( 'node:module' );
+	if ( ! globalThis.__ecLoaderRegistered ) {
+		const target =
+			'data:text/javascript,' + encodeURIComponent( interactivityDouble );
+		const router =
+			'data:text/javascript,' + encodeURIComponent( routerDouble );
+		const loader = `export async function resolve( specifier, context, next ) {
+			if ( specifier === '@wordpress/interactivity' ) {
+				return { url: ${ JSON.stringify( target ) }, shortCircuit: true };
+			}
+			if ( specifier === '@wordpress/interactivity-router' ) {
+				return { url: ${ JSON.stringify( router ) }, shortCircuit: true };
+			}
+			return next( specifier, context );
+		}`;
+		register( 'data:text/javascript,' + encodeURIComponent( loader ) );
+		globalThis.__ecLoaderRegistered = true;
+	}
+
+	const calls = { closed: [], beacons: [], fetches: [], navigations: [] };
+	const virtualConsole = new VirtualConsole();
+	// JSDOM reports full page loads (location.assign) as not implemented.
+	virtualConsole.on( 'jsdomError', ( error ) => calls.navigations.push( error.message ) );
+	const { window } = new JSDOM( `<!DOCTYPE html><title>Doc Title</title>${ head }<body>${ body }</body>`, {
+		url,
+		runScripts: 'outside-only',
+		virtualConsole,
+	} );
+	globalThis.__ecServerState = {};
+	globalThis.window = window;
+	globalThis.document = window.document;
+	Object.defineProperty( globalThis, 'navigator', {
+		configurable: true,
+		value: {
+			sendBeacon: ( url, blob ) => calls.beacons.push( { url, blob } ),
+		},
+	} );
+	globalThis.__ecStores = {
+		'extrachill/ui': {
+			state: { modals: {} },
+			actions: {
+				closeModalById: ( id ) => {
+					calls.closed.push( id );
+					globalThis.__ecStores[ 'extrachill/ui' ].state.modals[ id ].open = false;
+				},
+			},
+			callbacks: {},
+		},
+	};
+	const source = fs.readFileSync( 'assets/js/link-page-store.js', 'utf8' );
+	// A unique comment makes each import a fresh module instance.
+	const module = await import(
+		'data:text/javascript,' +
+			encodeURIComponent( `${ source }\n// ${ Math.random() }` )
+	);
+	return { module, ui: globalThis.__ecStores[ 'extrachill/ui' ], window, calls };
+}
+
+const tick = () => new Promise( ( resolve ) => setImmediate( resolve ) );
 
 async function testSharing() {
-	let shared;
-	let copied;
-	const window = loadModal(
-		'templates/share-modal.php',
-		'assets/js/extrch-share-modal.js',
-		'<button class="extrch-share-trigger" data-share-title="Page">Share</button>' +
-			'<button class="extrch-share-trigger extrch-bell-page-trigger">Bell</button>',
-		( win ) => {
-			win.navigator.clipboard = {
-				writeText: async ( url ) => {
-					copied = url;
-				},
-			};
-		}
+	const { module, ui, window, calls } = await loadStore(
+		'<div class="extrch-link-page-profile-img"><img src="https://cdn.example/band.jpg"></div>'
 	);
-	const doc = window.document;
-	const modal = doc.querySelector( '.ec-modal[role="dialog"]' );
-	const close = modal.querySelector( '.ec-modal__header [data-modal-close]' );
-	const trigger = doc.querySelector( '.extrch-share-trigger' );
-	const copy = modal.querySelector( '[data-share-copy]' );
-	assert.equal( modal.hidden, true );
-	doc.querySelector( '.extrch-bell-page-trigger' ).click();
-	assert.equal( modal.hidden, true );
-	trigger.click();
-	assert.equal( modal.hidden, false );
-	assert.equal( doc.activeElement, close );
-	assert.equal(
-		doc.getElementById( modal.getAttribute( 'aria-labelledby' ) )
-			.textContent,
-		'Page'
-	);
-	assert.equal(
-		modal.querySelector( '[data-share-fallback]' ).hidden,
-		false
-	);
-	assert.match(
-		modal.querySelector( '[data-share-option="facebook"]' ).href,
-		/example.com%2Fpage/
-	);
-	close.dispatchEvent(
-		new window.KeyboardEvent( 'keydown', {
-			key: 'Tab',
-			shiftKey: true,
-			bubbles: true,
-		} )
-	);
-	assert.equal( doc.activeElement, copy );
-	copy.click();
-	await Promise.resolve();
-	assert.equal( copied, 'https://example.com/page' );
-	doc.dispatchEvent(
-		new window.KeyboardEvent( 'keydown', { key: 'Escape' } )
-	);
-	assert.equal( modal.hidden, true );
-	assert.equal( doc.activeElement, trigger );
-	window.close();
+	const { state, actions, callbacks } = module;
+	window.document.body.dataset.extrchTrackingClickUrl =
+		'https://example.com/track';
+	window.document.body.dataset.extrchLinkPageId = '40';
 
-	const nativeWindow = loadModal(
-		'templates/share-modal.php',
-		'assets/js/extrch-share-modal.js',
-		'<button class="extrch-share-trigger" data-share-title="Page">Share</button>',
-		( win ) => {
-			win.navigator.share = async ( data ) => {
-				shared = data.url;
-			};
+	assert.equal( actions.submitSubscribe.sync, true );
+
+	// Without a payload the page URL and document title are shared.
+	assert.equal( state.shareUrl, 'https://example.com/page' );
+	assert.equal( state.shareTitle, 'Doc Title' );
+
+	ui.state.modals[ module.SHARE_MODAL ] = {
+		open: true,
+		payload: { url: 'https://extrachill.link/band', title: 'The Band & Co' },
+	};
+	assert.equal( state.shareTitle, 'The Band & Co' );
+	assert.equal( state.shareDisplayUrl, 'extrachill.link/band' );
+	assert.equal(
+		state.facebookUrl,
+		'https://www.facebook.com/sharer/sharer.php?u=https%3A%2F%2Fextrachill.link%2Fband'
+	);
+	assert.match( state.twitterUrl, /text=The%20Band%20%26%20Co$/ );
+	assert.match( state.linkedinUrl, /url=https%3A%2F%2Fextrachill\.link%2Fband&title=/ );
+	assert.equal(
+		state.emailUrl,
+		'mailto:?subject=The%20Band%20%26%20Co&body=https%3A%2F%2Fextrachill.link%2Fband'
+	);
+	assert.equal( state.shareImage, 'https://cdn.example/band.jpg' );
+	assert.equal( state.shareImageHidden, false );
+
+	// The fallback links show until native share is available.
+	assert.equal( state.nativeShareHidden, true );
+	assert.equal( state.fallbackShareHidden, false );
+
+	// Copy link: clipboard, feedback, tracking; feedback clears on close.
+	let copied;
+	navigator.clipboard = {
+		writeText: async ( url ) => {
+			copied = url;
+		},
+	};
+	state.copyLabel = 'Copy Link';
+	assert.equal( state.copyText, 'Copy Link' );
+	await actions.copyLink();
+	assert.equal( copied, 'https://extrachill.link/band' );
+	assert.equal( state.copyText, 'Copied!' );
+	assert.equal( calls.beacons.length, 1 );
+	const tracked = JSON.parse( await calls.beacons[ 0 ].blob.text() );
+	assert.deepEqual(
+		{ ...tracked },
+		{
+			click_type: 'share',
+			link_page_id: '40',
+			share_destination: 'copy_link',
+			source_url: 'https://example.com/page',
+			destination_url: 'https://extrachill.link/band',
 		}
 	);
-	const nativeDoc = nativeWindow.document;
-	nativeDoc.querySelector( '.extrch-share-trigger' ).click();
+	navigator.clipboard.writeText = async () => {
+		throw new Error( 'denied' );
+	};
+	await actions.copyLink();
+	assert.equal( state.copyText, 'Error' );
+	callbacks.resetShare();
+	assert.equal( state.copyText, 'Error', 'Open dialogs keep their feedback' );
+	ui.state.modals[ module.SHARE_MODAL ].open = false;
+	callbacks.resetShare();
+	assert.equal( state.copyText, 'Copy Link', 'Closing resets the copy label' );
+
+	// Fallback share links record their destination.
+	globalThis.__ecElement = { dataset: { shareOption: 'facebook' } };
+	actions.trackShareOption();
+	globalThis.__ecElement = null;
 	assert.equal(
-		nativeDoc.querySelector( '[data-share-fallback]' ).hidden,
-		true
+		JSON.parse( await calls.beacons.at( -1 ).blob.text() ).share_destination,
+		'facebook'
 	);
-	nativeDoc.querySelector( '[data-share-native] button' ).click();
-	await new Promise( ( resolve ) => setImmediate( resolve ) );
-	assert.equal( shared, 'https://example.com/page' );
-	assert.equal( nativeDoc.querySelector( '.ec-modal' ).hidden, true );
-	nativeWindow.close();
+
+	// Native share closes the dialog through the theme store on success only.
+	ui.state.modals[ module.SHARE_MODAL ].open = true;
+	let shared;
+	navigator.share = async ( data ) => {
+		shared = data;
+	};
+	assert.equal( state.nativeShareHidden, false );
+	assert.equal( state.fallbackShareHidden, true );
+	await actions.nativeShare();
+	assert.deepEqual( shared, {
+		title: 'The Band & Co',
+		url: 'https://extrachill.link/band',
+	} );
+	assert.deepEqual( calls.closed, [ module.SHARE_MODAL ] );
+	ui.state.modals[ module.SHARE_MODAL ].open = true;
+	navigator.share = async () => {
+		throw new Error( 'AbortError' );
+	};
+	await actions.nativeShare();
+	assert.deepEqual( calls.closed, [ module.SHARE_MODAL ], 'A dismissed share sheet leaves the dialog open' );
+
+	// Default profile images are not shown.
+	const { module: fresh } = await loadStore(
+		'<div class="extrch-link-page-profile-img"><img src="https://cdn.example/default.png"></div>'
+	);
+	assert.equal( fresh.state.shareImageHidden, true );
 }
 
-function testSubscribeModal() {
-	const window = loadModal(
-		'templates/components/subscribe-modal.php',
-		'assets/js/link-page-subscribe.js',
-		'<button class="extrch-subscribe-icon-trigger">Subscribe</button>'
-	);
-	const doc = window.document;
-	const modal = doc.querySelector( '.ec-modal[role="dialog"]' );
-	const panel = modal.querySelector( '.ec-modal__content' );
-	const input = modal.querySelector( '.ec-modal__body input[type="email"]' );
-	const trigger = doc.querySelector( '.extrch-subscribe-icon-trigger' );
-	assert.equal( panel.getAttribute( 'data-bg-type' ), 'color' );
-	assert.equal( modal.hidden, true );
-	doc.body.style.overflow = 'auto';
-	trigger.click();
-	assert.equal( modal.hidden, false );
-	assert.equal( doc.activeElement, input );
-	input.value = 'fan@example.com';
-	modal.querySelector( '.ec-modal__backdrop' ).click();
-	assert.equal( input.value, '' );
-	assert.equal( modal.hidden, true );
-	assert.equal( doc.activeElement, trigger );
-	assert.equal( doc.body.style.overflow, 'auto' );
-	trigger.click();
-	modal.querySelector( '.ec-modal__header [data-modal-close]' ).click();
-	assert.equal( modal.hidden, true );
-	window.close();
+const subscribeForm = ( endpoint, inDialog ) => {
+	const form = `<form class="extrch-subscribe-form" data-subscribe-api-url="${ endpoint }">
+		<input type="email">
+		<button type="submit">Subscribe</button>
+		<div class="extrch-form-message" data-subscribe-message role="status"></div>
+	</form>`;
+	return inDialog
+		? `<div id="extrch-subscribe-modal" role="dialog">${ form }</div>`
+		: form;
+};
+
+function submitEvent( form ) {
+	return {
+		target: form,
+		prevented: false,
+		preventDefault() {
+			this.prevented = true;
+		},
+	};
+}
+
+async function testSubscribe() {
+	// Success inside a dialog: posts, reports, resets and closes after 2s.
+	{
+		const { module, ui, window, calls } = await loadStore(
+			subscribeForm( 'https://api.example/form-endpoint', true )
+		);
+		const form = window.document.querySelector( 'form' );
+		form.querySelector( 'input' ).value = 'fan@example.com';
+		window.document.body.dataset.extrchSubscribeApiUrl =
+			'https://api.example/body-endpoint';
+		ui.state.modals[ 'extrch-subscribe-modal' ] = { open: true };
+		globalThis.fetch = async ( url, options ) => {
+			calls.fetches.push( { url, options } );
+			return {
+				ok: true,
+				json: async () => ( { message: 'Thank you for subscribing!' } ),
+			};
+		};
+		const timers = [];
+		const realTimeout = globalThis.setTimeout;
+		globalThis.setTimeout = ( callback, delay ) => {
+			timers.push( { callback, delay } );
+			return timers.length;
+		};
+		globalThis.__ecElement = form;
+		const event = submitEvent( form );
+		await module.actions.submitSubscribe( event );
+		globalThis.__ecElement = null;
+		globalThis.setTimeout = realTimeout;
+
+		assert.equal( event.prevented, true );
+		assert.equal( calls.fetches[ 0 ].url, 'https://api.example/form-endpoint', 'The per-form endpoint wins over the body fallback' );
+		assert.equal( calls.fetches[ 0 ].options.method, 'POST' );
+		assert.equal( calls.fetches[ 0 ].options.body, JSON.stringify( { email: 'fan@example.com' } ) );
+		assert.equal( form.querySelector( '[role="status"]' ).textContent, 'Thank you for subscribing!' );
+		assert.equal( form.querySelector( 'input' ).value, '' );
+		assert.equal( form.hasAttribute( 'aria-busy' ), false );
+		assert.equal( form.querySelector( 'button' ).disabled, false );
+		assert.equal( timers.length, 1 );
+		assert.equal( timers.at( -1 ).delay, 2000 );
+		timers.at( -1 ).callback();
+		assert.deepEqual( calls.closed, [ 'extrch-subscribe-modal' ] );
+
+		// Closing the dialog resets the modal form and its message.
+		ui.state.modals[ 'extrch-subscribe-modal' ].open = true;
+		globalThis.__ecElement = form;
+		module.callbacks.resetSubscribeOnClose();
+		form.querySelector( 'input' ).value = 'typed@example.com';
+		ui.state.modals[ 'extrch-subscribe-modal' ].open = false;
+		module.callbacks.resetSubscribeOnClose();
+		globalThis.__ecElement = null;
+		assert.equal( form.querySelector( 'input' ).value, '', 'Closing resets the form' );
+		assert.equal( form.querySelector( '[role="status"]' ).textContent, '' );
+	}
+
+	// Error response: reports the endpoint message.
+	{
+		const { module, window } = await loadStore(
+			subscribeForm( 'https://api.example/subscribe', false )
+		);
+		const form = window.document.querySelector( 'form' );
+		form.querySelector( 'input' ).value = 'fan@example.com';
+		globalThis.fetch = async () => ( {
+			ok: false,
+			json: async () => ( { message: 'You are already subscribed.' } ),
+		} );
+		await module.subscribe( form );
+		assert.equal( form.querySelector( '[role="status"]' ).textContent, 'You are already subscribed.' );
+		assert.equal( form.querySelector( '[role="status"]' ).style.color, 'red' );
+	}
+
+	// No endpoint anywhere: fails accessibly and never posts.
+	{
+		const { module, window } = await loadStore( subscribeForm( '', false ) );
+		const form = window.document.querySelector( 'form' );
+		form.querySelector( 'input' ).value = 'fan@example.com';
+		let posted = false;
+		globalThis.fetch = async () => {
+			posted = true;
+		};
+		await module.subscribe( form );
+		assert.equal( posted, false );
+		assert.equal( form.querySelector( '[role="status"]' ).textContent, 'Subscribing is temporarily unavailable.' );
+		assert.equal( form.querySelector( 'button' ).disabled, false );
+	}
+
+	// Body fallback endpoint (custom domains) and an empty email.
+	{
+		const { module, window } = await loadStore( subscribeForm( '', false ) );
+		const form = window.document.querySelector( 'form' );
+		form.querySelector( 'input' ).value = 'fan@example.com';
+		window.document.body.dataset.extrchSubscribeApiUrl = 'https://custom.example/body-endpoint';
+		let url;
+		globalThis.fetch = async ( target ) => {
+			url = target;
+			return { ok: true, json: async () => ( {} ) };
+		};
+		await module.subscribe( form );
+		assert.equal( url, 'https://custom.example/body-endpoint' );
+		assert.equal( form.querySelector( '[role="status"]' ).textContent, 'Success!' );
+		await module.subscribe( form );
+		assert.equal( form.querySelector( '[role="status"]' ).textContent, 'Please enter your email address.' );
+	}
+	await tick();
 }
 
 function testYoutubeToggle() {
@@ -223,79 +429,208 @@ function testYoutubeToggle() {
 	);
 }
 
-async function testTabSwap() {
-	const { JSDOM } = require( 'jsdom' );
-	const origin = 'https://example.com';
-	const base = `${ origin }/band/`;
-	const writing = `${ base }writing/`;
-	const page = ( isWriting ) => `<!doctype html>
-		<title>${ isWriting ? 'Writing | Band' : 'Band' }</title>
-		<link rel="canonical" href="${ isWriting ? writing : base }">
-		<body data-extrch-link-page-id="40" data-extrch-tracking-click-url="/click">
-		<div class="extrch-link-page-content-wrapper">
-			<nav class="extrch-link-page-tabs">
-				<a href="${ base }links/" ${ isWriting ? '' : 'aria-current="page"' }>Links</a>
-				<a href="${ writing }" ${ isWriting ? 'aria-current="page"' : '' }>Writing</a>
-			</nav>
-			<div class="extrch-link-page-tab-content">${
-				isWriting
-					? '<a href="https://example.com/story"><span class="extrch-link-page-link-text">Read story</span></a>'
-					: 'Original links'
-			}</div>
-		</div></body>`;
-	const { window } = new JSDOM( page( false ), {
-		url: base,
-		runScripts: 'outside-only',
-	} );
-	const requests = [];
-	let tracked;
-	window.fetch = async ( url, options ) => {
-		if ( options.method === 'POST' ) {
-			tracked = JSON.parse( options.body );
-			return;
+/**
+ * Drive a generator action the way the Interactivity runtime does: each
+ * yielded promise resolves into the next step.
+ *
+ * @param {Generator} generator Action generator.
+ * @return {Promise<*>} Settles when the action finishes.
+ */
+async function run( generator ) {
+	let step = generator.next();
+	while ( ! step.done ) {
+		try {
+			step = generator.next( await step.value );
+		} catch ( error ) {
+			step = generator.throw( error );
 		}
-		requests.push( url );
-		return { ok: true, text: async () => page( url === writing ) };
-	};
-	for ( const script of [ 'link-page-tabs', 'link-page-public-tracking' ] ) {
-		window.eval( fs.readFileSync( `assets/js/${ script }.js`, 'utf8' ) );
 	}
+	return step.value;
+}
+
+function click( init = {} ) {
+	return {
+		button: 0,
+		defaultPrevented: false,
+		...init,
+		preventDefault() {
+			this.defaultPrevented = true;
+		},
+	};
+}
+
+async function testTabNavigation() {
+	const base = 'https://example.com/band/';
+	const links = `${ base }links/`;
+	const writing = `${ base }writing/`;
+	// Server markup of templates/link-page.php for one tab document.
+	const tabs = ( isWriting ) => `
+		<nav class="extrch-link-page-tabs" data-wp-watch="callbacks.syncTabPage" data-wp-on-window--popstate="actions.rememberTabFocus">
+			<a href="${ links }" ${ isWriting ? '' : 'aria-current="page"' } data-wp-on--click="actions.navigateTab">Links</a>
+			<a href="${ writing }" ${ isWriting ? 'aria-current="page"' : '' } data-wp-on--click="actions.navigateTab">Writing</a>
+		</nav>
+		<div class="extrch-link-page-tab-content" data-wp-key="tab-${ isWriting ? 'b' : 'a' }">${
+			isWriting
+				? '<div class="extrch-link-button-wrapper"><a href="https://example.com/story"><span class="extrch-link-page-link-text">Read story</span></a><button type="button" class="extrch-share-trigger extrch-share-item-trigger">Share</button></div>'
+				: 'Original links'
+		}</div>`;
+	const serverState = ( isWriting ) => ( {
+		pageShareUrl: isWriting ? writing.slice( 0, -1 ) : base.slice( 0, -1 ),
+		canonicalUrl: isWriting ? writing : base,
+	} );
+	const { module, ui, window, calls } = await loadStore(
+		`<div class="extrch-link-page-content-wrapper">
+			<button type="button" class="extrch-share-trigger extrch-share-page-trigger">Share page</button>
+			<div class="extrch-link-page-tabs-region" data-wp-interactive="extrachill-link-pages" data-wp-router-region="extrch-link-page-tabs">${ tabs( false ) }</div>
+		</div>`,
+		{ head: `<link rel="canonical" href="${ base }">`, url: base }
+	);
+	const { state, actions, callbacks } = module;
 	const doc = window.document;
-	const content = doc.querySelector( '.extrch-link-page-tab-content' );
-	const current = () => doc.querySelector( '[aria-current="page"]' );
-	doc.querySelector( `a[href="${ writing }"]` ).click();
-	assert.equal( content.getAttribute( 'aria-busy' ), 'true' );
-	await new Promise( ( resolve ) => setImmediate( resolve ) );
-	assert.equal( content.hasAttribute( 'aria-busy' ), false );
+	const region = doc.querySelector( '[data-wp-router-region]' );
+	const nav = () => region.querySelector( 'nav' );
+	const current = () => region.querySelector( '[aria-current="page"]' );
+	const canonical = () => doc.querySelector( 'link[rel="canonical"]' ).getAttribute( 'href' );
+
+	// The router swaps the region from the fetched document, sets the title,
+	// pushes history and publishes that document's server state; the nav's
+	// watch then runs (the test calls it like the runtime does).
+	const swap = ( url ) => {
+		const isWriting = url === writing;
+		region.innerHTML = tabs( isWriting );
+		doc.title = isWriting ? 'Writing | Band' : 'Band';
+		globalThis.__ecServerState = serverState( isWriting );
+	};
+	const watch = () => {
+		globalThis.__ecElement = nav();
+		callbacks.syncTabPage();
+		globalThis.__ecElement = null;
+	};
+	const navigations = [];
+	let release;
+	globalThis.__ecRouter = {
+		navigate: ( url, options ) => {
+			navigations.push( { url, options } );
+			return new Promise( ( resolve ) => {
+				release = () => {
+					swap( url );
+					window.history.pushState( null, '', url );
+					resolve();
+				};
+			} );
+		},
+	};
+
+	// Hydration: the page share trigger shares the tab URL from state.
+	globalThis.__ecServerState = serverState( false );
+	watch();
+	ui.state.modals[ module.SHARE_MODAL ] = { open: false, payload: { title: 'Band' } };
+	assert.equal( state.shareUrl, 'https://example.com/band' );
+	assert.equal( doc.activeElement, doc.body, 'Hydration does not move focus' );
+
+	// Modified, non-primary and cross-origin clicks stay browser navigations.
+	const writingLink = region.querySelector( `a[href="${ writing }"]` );
+	for ( const init of [ { metaKey: true }, { ctrlKey: true }, { shiftKey: true }, { altKey: true }, { button: 1 } ] ) {
+		const event = click( init );
+		globalThis.__ecElement = writingLink;
+		await run( actions.navigateTab( event ) );
+		assert.equal( event.defaultPrevented, false );
+	}
+	assert.equal( navigations.length, 0 );
+
+	// A tab click navigates through the router; content is busy until done.
+	writingLink.focus();
+	let event = click();
+	globalThis.__ecElement = writingLink;
+	let pending = run( actions.navigateTab( event ) );
+	globalThis.__ecElement = null;
+	assert.equal( event.defaultPrevented, true );
+	assert.equal( state.tabBusy, 'true' );
+	await tick();
+	assert.deepEqual( navigations, [ { url: writing, options: { loadingAnimation: false } } ] );
+	release();
+	await pending;
+	assert.equal( state.tabBusy, null );
+	watch();
 	assert.equal( current().textContent, 'Writing' );
 	assert.equal( window.location.href, writing );
 	assert.equal( doc.title, 'Writing | Band' );
-	assert.equal( doc.querySelector( 'link[rel="canonical"]' ).href, writing );
-	const story = content.querySelector( 'a' );
-	assert.equal( story.textContent, 'Read story' );
-	story.addEventListener( 'click', ( event ) => event.preventDefault() );
+	assert.equal( canonical(), writing, 'The canonical link follows the tab' );
+	assert.equal( state.canonicalUrl, writing );
+	assert.equal( doc.activeElement, current(), 'Focus returns to the active tab after the swap' );
+
+	// The page share URL is state, so the header trigger shares the new tab.
+	assert.equal( state.shareUrl, 'https://example.com/band/writing' );
+	// Item triggers in the swapped content carry their own payload.
+	ui.state.modals[ module.SHARE_MODAL ] = { open: true, payload: { url: 'https://example.com/story', title: 'Read story' } };
+	assert.equal( state.shareUrl, 'https://example.com/story' );
+	ui.state.modals[ module.SHARE_MODAL ] = { open: false, payload: { title: 'Band' } };
+
+	// Delegated click tracking sees links in the swapped content.
+	let tracked;
+	doc.body.dataset.extrchLinkPageId = '40';
+	doc.body.dataset.extrchTrackingClickUrl = '/click';
+	window.fetch = async ( url, options ) => {
+		tracked = JSON.parse( options.body );
+	};
+	window.eval( fs.readFileSync( 'assets/js/link-page-public-tracking.js', 'utf8' ) );
+	const story = region.querySelector( '.extrch-link-page-tab-content a' );
+	story.addEventListener( 'click', ( clickEvent ) => clickEvent.preventDefault() );
 	story.click();
 	assert.equal( tracked.element_text, 'Read story' );
 	assert.equal( tracked.source_url, writing );
 
-	const popped = new Promise( ( resolve ) =>
-		window.addEventListener( 'popstate', resolve, { once: true } )
-	);
-	window.history.back();
-	await popped;
-	await new Promise( ( resolve ) => setImmediate( resolve ) );
+	// History: focus inside the tabs is restored after the router re-renders.
+	current().focus();
+	globalThis.__ecElement = nav();
+	actions.rememberTabFocus();
+	globalThis.__ecElement = null;
+	swap( links );
+	watch();
 	assert.equal( current().textContent, 'Links' );
-	assert.equal( content.textContent, 'Original links' );
-	assert.equal( doc.title, 'Band' );
-	assert.equal( doc.querySelector( 'link[rel="canonical"]' ).href, base );
-	assert.deepEqual( requests, [ writing, base ] );
+	assert.equal( canonical(), base );
+	assert.equal( state.shareUrl, 'https://example.com/band' );
+	assert.equal( doc.activeElement, current() );
+
+	// Races: only the latest click clears the busy state.
+	const releases = [];
+	globalThis.__ecRouter.navigate = ( url ) =>
+		new Promise( ( resolve ) => releases.push( () => {
+			swap( url );
+			resolve();
+		} ) );
+	globalThis.__ecElement = region.querySelector( `a[href="${ writing }"]` );
+	const first = run( actions.navigateTab( click() ) );
+	globalThis.__ecElement = region.querySelector( `a[href="${ links }"]` );
+	const second = run( actions.navigateTab( click() ) );
+	globalThis.__ecElement = null;
+	await tick();
+	releases[ 0 ]();
+	await first;
+	assert.equal( state.tabBusy, 'true', 'A superseded navigation leaves the newer one busy' );
+	releases[ 1 ]();
+	await second;
+	assert.equal( state.tabBusy, null );
+
+	// If the router cannot load, the tab falls back to a full page load.
+	globalThis.__ecRouter.navigate = async () => {
+		throw new Error( 'router unavailable' );
+	};
+	globalThis.__ecElement = region.querySelector( `a[href="${ links }"]` );
+	event = click();
+	pending = run( actions.navigateTab( event ) );
+	globalThis.__ecElement = null;
+	await pending;
+	assert.equal( event.defaultPrevented, true );
+	assert.equal( state.tabBusy, null );
+	assert.ok( calls.navigations.some( ( message ) => /navigation/i.test( message ) ), 'Falls back to location.assign' );
 	window.close();
 }
 
 ( async () => {
 	await testSharing();
-	await testTabSwap();
-	testSubscribeModal();
+	await testSubscribe();
+	await testTabNavigation();
 	testYoutubeToggle();
 	// eslint-disable-next-line no-console
 	console.log( 'Standalone public DOM behavior passes.' );
