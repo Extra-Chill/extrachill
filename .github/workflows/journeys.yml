@@ -165,8 +165,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/homeboy-build-cache
-          key: journey-packages-0.509.3-${{ matrix.journey }}-${{ github.sha }}
-          restore-keys: journey-packages-0.509.3-
+          key: journey-packages-0.511.6-${{ matrix.journey }}-${{ github.sha }}
+          restore-keys: journey-packages-0.511.6-
 
       - name: Prepare local package preview
         id: package-preview
@@ -184,8 +184,8 @@ jobs:
         with:
           component: plugins/extrachill-network
           config-dir: ${{ runner.temp }}/network-preview/config
-          version: '0.509.3'
-          extension-ref: v0.509.3
+          version: '0.511.6'
+          extension-ref: v0.511.6
           php-version: '8.4'
           commands: deploy extrachill-monorepo --ref ${{ steps.package-preview.outputs.sha }} --outdated --dry-run
           auto-setup: 'false'
@@ -223,7 +223,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/homeboy-build-cache
-          key: journey-packages-0.509.3-${{ matrix.journey }}-${{ github.sha }}
+          key: journey-packages-0.511.6-${{ matrix.journey }}-${{ github.sha }}
 
       - name: Summarize journey results
         if: always()

@@ -33,8 +33,8 @@ concurrency:
 
 # Keep the gate CLI and all action installs on the same release.
 env:
-  HOMEBOY_VERSION: '0.509.3'
-  HOMEBOY_SHA256: 'ad54508dc2288fed2e8baaac4d4bde0487739c6963c1b9e9a27351a83f6a158a'
+  HOMEBOY_VERSION: '0.511.6'
+  HOMEBOY_SHA256: '4e38c3ae12fbb6b5e8fda563eadd0c46aed0f3b43bc51a9ef78015be8531993f'
   # A failed frontend build or a missing block asset fails the package build
   # instead of producing a package without built assets (#2036).
   HOMEBOY_REQUIRE_FRONTEND: '1'
