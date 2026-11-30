@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.15.3] - 2026-11-30
+
+### Fixed
+- fail closed when release packages lack build output
+
 ## [1.15.2] - 2026-11-30
 
 ### Fixed
