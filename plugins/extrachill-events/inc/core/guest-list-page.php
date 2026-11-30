@@ -26,6 +26,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/interactivity-rsvp-pass.php';
+
 /** Endpoint slug appended to the event permalink. */
 const EXTRACHILL_EVENTS_GUEST_LIST_ENDPOINT = 'guest-list';
 

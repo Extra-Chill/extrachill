@@ -1,5 +1,5 @@
 /**
- * Guard (extrachill#2020): the classic scripts migrated onto the
+ * Guard (extrachill#2020, #2030): the classic scripts migrated onto the
  * `extrachill/events` Interactivity store stay deleted, their handles are
  * never enqueued again, and every store piece the PHP enqueues exists as a
  * script module that registers the shared namespace.
@@ -22,6 +22,8 @@ const MIGRATED = {
 	// extrachill#2029: scope tabs and Near Me run on the Interactivity router.
 	'assets/js/discovery.js': 'extrachill-events-discovery',
 	'assets/js/near-me.js': 'extrachill-events-near-me',
+	'assets/js/rsvp-pass.js': 'extrachill-events-rsvp-pass',
+	'assets/js/guest-list-management.js': 'ec-guest-list-management',
 	'assets/js/guest-digest.js': 'extrachill-events-guest-digest',
 	'assets/js/vendor-application.js': 'extrachill-events-vendor-application',
 };
@@ -97,6 +99,8 @@ describe( 'extrachill/events migration allow-list', () => {
 			'digest-offer',
 			'guest-digest',
 			'near-me-location',
+			'guest-list-management',
+			'rsvp-pass',
 			'subscription-toggle',
 		] );
 		pieces.forEach( ( piece ) => {

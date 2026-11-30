@@ -77,7 +77,7 @@ final class RsvpPassQrUrlsTest extends PHPUnit\Framework\TestCase {
 	}
 
 	public function test_qr_url_with_an_empty_code_is_a_valid_base_for_client_side_concatenation(): void {
-		// assets/js/rsvp-pass.js appends encodeURIComponent(code) to this
+		// assets/js/interactivity/rsvp-pass.js appends encodeURIComponent(code) to this
 		// base URL after a live pass refresh; the base itself must end in
 		// `code=` with nothing after it.
 		$url = extrachill_events_rsvp_pass_qr_url( '' );

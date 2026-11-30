@@ -23,6 +23,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/interactivity-rsvp-pass.php';
+
 /**
  * Register the /rsvp-verify/ rewrite rule.
  *

@@ -434,7 +434,7 @@ function extrachill_events_issue_guest_list_pass( int $event_id, string $passwor
 
 /**
  * Link that opens a guest list pass on the guest's phone: the event's
- * /guest-list page with the code and name, which assets/js/rsvp-pass.js
+ * /guest-list page with the code and name, which the `extrachill/events` rsvp-pass piece
  * stores and shows. Used by the pass email and by hosts texting a comp.
  *
  * @param int    $event_id Event post ID.
