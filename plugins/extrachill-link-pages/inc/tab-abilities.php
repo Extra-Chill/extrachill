@@ -18,6 +18,11 @@ function ec_link_page_feed_config_schema() {
 				$required[] = $key;
 				unset( $field['required'] );
 			}
+			// Editor presentation hints map onto JSON Schema `title`; `ui` is editor-only.
+			if ( isset( $field['label'] ) ) {
+				$field['title'] = $field['label'];
+			}
+			unset( $field['label'], $field['ui'] );
 		}
 		unset( $field );
 		$variants[] = array(
@@ -297,10 +302,162 @@ function ec_link_page_layout_document( $link_page_id ) {
 	return array(
 		'tabs'     => $tabs,
 		'sections' => array_map(
-			static fn( $section ) => array_intersect_key( $section, array_flip( array( 'id', 'section_title', 'type', 'source_config' ) ) ),
+			static function ( $section ) use ( $link_page_id ) {
+				$document = array_intersect_key( $section, array_flip( array( 'id', 'section_title', 'type', 'source_config' ) ) );
+				if ( 'feed' === ( $section['type'] ?? '' ) ) {
+					$document['source_status'] = ec_link_page_feed_source_statuses( $link_page_id, $section['source_config']['sources'] ?? array() );
+				}
+				return $document;
+			},
 			$sections
 		),
 	);
+}
+
+/**
+ * Read-only status per configured source, aligned with the source list.
+ *
+ * Uses each source's optional `status` callback; stored state only, no fetch.
+ *
+ * @param int   $link_page_id Link page ID.
+ * @param mixed $sources      Configured sources.
+ * @return array<int, array<string, mixed>|null>
+ */
+function ec_link_page_feed_source_statuses( $link_page_id, $sources ) {
+	$statuses = array();
+	foreach ( is_array( $sources ) ? array_values( $sources ) : array() as $source ) {
+		$descriptor = is_array( $source ) ? ec_link_page_section_source_registry()->get( (string) ( $source['type'] ?? '' ) ) : null;
+		$status     = is_callable( $descriptor['status'] ?? null ) ? ec_invoke_link_page_section_source_callback( $descriptor['status'], array( (int) $link_page_id, $source ) ) : null;
+		$statuses[] = is_array( $status ) ? $status : null;
+	}
+	return $statuses;
+}
+
+/** Compare two source configurations independent of key order. */
+function ec_link_page_feed_source_unchanged( $source, $previous_sources ) {
+	$normalize = static function ( $value ) {
+		if ( is_array( $value ) ) {
+			ksort( $value );
+		}
+		return $value;
+	};
+	$candidate = $normalize( $source );
+	foreach ( $previous_sources as $previous ) {
+		if ( $normalize( $previous ) == $candidate ) { // phpcs:ignore Universal.Operators.StrictComparisons.LooseEqual -- Stored integers may round-trip as numeric strings.
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Whether a stored source already connects the same required field values.
+ *
+ * Editing only optional fields (such as a label) keeps the connection, so
+ * the `connect` callback is not run again.
+ *
+ * @param array $source           Submitted source.
+ * @param array $schema           Source feed schema.
+ * @param array $previous_sources Stored sources.
+ * @return bool
+ */
+function ec_link_page_feed_source_connected( $source, $schema, $previous_sources ) {
+	$required = array_keys( array_filter( $schema, static fn( $field ) => ! empty( $field['required'] ) ) );
+	if ( ! $required ) {
+		return false;
+	}
+	foreach ( $previous_sources as $previous ) {
+		if ( ! is_array( $previous ) || ( $previous['type'] ?? '' ) !== ( $source['type'] ?? '' ) ) {
+			continue;
+		}
+		$same = true;
+		foreach ( $required as $key ) {
+			$same = $same && isset( $previous[ $key ], $source[ $key ] ) && (string) $previous[ $key ] === (string) $source[ $key ];
+		}
+		if ( $same ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Connect new or changed feed sources before a feed section save.
+ *
+ * Fills omitted `ui: auto` fields through each source's `auto_config`
+ * callback, then runs its `connect` callback (rss feed autodiscovery).
+ * Unchanged sources are kept as stored, so saving never refetches them.
+ * This runs inside the save/update ability only, never during render.
+ *
+ * @param int   $link_page_id     Link page ID.
+ * @param mixed $sources          Submitted sources.
+ * @param array $previous_sources Sources currently stored on the section.
+ * @return array|WP_Error Prepared sources.
+ */
+function ec_connect_link_page_feed_sources( $link_page_id, $sources, $previous_sources = array() ) {
+	if ( ! is_array( $sources ) ) {
+		return $sources;
+	}
+	$owner   = ec_get_link_page_owner( $link_page_id );
+	$context = array(
+		'link_page_id'    => (int) $link_page_id,
+		'owner_reference' => is_array( $owner ) ? $owner['reference'] : '',
+	);
+	foreach ( $sources as $index => $source ) {
+		if ( ! is_array( $source ) || ec_link_page_feed_source_unchanged( $source, $previous_sources ) ) {
+			continue;
+		}
+		$descriptor = ec_link_page_section_source_registry()->get( (string) ( $source['type'] ?? '' ) );
+		if ( ! $descriptor ) {
+			continue;
+		}
+		$auto = array();
+		foreach ( (array) ( $descriptor['feed_schema'] ?? array() ) as $key => $field ) {
+			if ( 'auto' === ( $field['ui'] ?? '' ) && ! array_key_exists( $key, $source ) ) {
+				$auto[ $key ] = true;
+			}
+		}
+		if ( $auto && is_callable( $descriptor['auto_config'] ?? null ) ) {
+			$resolved = ec_invoke_link_page_section_source_callback( $descriptor['auto_config'], array( $context, $source ) );
+			if ( is_wp_error( $resolved ) ) {
+				return $resolved;
+			}
+			$source += array_filter( array_intersect_key( is_array( $resolved ) ? $resolved : array(), $auto ), 'is_scalar' );
+		}
+		if ( is_callable( $descriptor['connect'] ?? null ) && ! ec_link_page_feed_source_connected( $source, (array) ( $descriptor['feed_schema'] ?? array() ), $previous_sources ) ) {
+			$source = ec_invoke_link_page_section_source_callback( $descriptor['connect'], array( $source, $context ) );
+			if ( is_wp_error( $source ) ) {
+				return $source;
+			}
+			if ( ! is_array( $source ) ) {
+				return new WP_Error( 'invalid_link_page_feed_source', 'A feed source could not be connected.', array( 'status' => 400 ) );
+			}
+		}
+		$sources[ $index ] = $source;
+	}
+	return $sources;
+}
+
+/** Connect a feed section ability's submitted sources outside the page lock. */
+function ec_prepare_link_page_feed_section_input( $id, $name, $input ) {
+	if ( ! in_array( $name, array( 'add-link-page-feed-section', 'update-link-page-feed-section' ), true ) || ! isset( $input['source_config']['sources'] ) ) {
+		return $input;
+	}
+	$previous = array();
+	if ( 'update-link-page-feed-section' === $name ) {
+		$layout = ec_link_page_layout_document( $id );
+		foreach ( is_array( $layout ) ? $layout['sections'] : array() as $section ) {
+			if ( ( $section['id'] ?? '' ) === ( $input['section_id'] ?? null ) ) {
+				$previous = (array) ( $section['source_config']['sources'] ?? array() );
+			}
+		}
+	}
+	$sources = ec_connect_link_page_feed_sources( $id, $input['source_config']['sources'], $previous );
+	if ( is_wp_error( $sources ) ) {
+		return $sources;
+	}
+	$input['source_config']['sources'] = $sources;
+	return $input;
 }
 
 /** Apply a single mutation under the existing page and owner save locks. */
@@ -313,6 +470,11 @@ function ec_run_link_page_tab_ability( $name, $input ) {
 	$id = (int) $input['link_page_id'];
 	if ( $read ) {
 		return ec_link_page_layout_document( $id );
+	}
+	// Network discovery runs before the page lock is taken, never during render.
+	$input = ec_prepare_link_page_feed_section_input( $id, $name, $input );
+	if ( is_wp_error( $input ) ) {
+		return $input;
 	}
 	return ec_with_link_page_storage_blog(
 		static fn() => ec_with_link_page_lock_scope( $id, static fn() => ec_mutate_link_page_layout_locked( $id, $name, $input ) )

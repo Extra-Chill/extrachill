@@ -30,6 +30,9 @@ function ec_link_page_section_source_registry() {
 				if ( ! is_array( $args ) || ! isset( $args['label'] ) || ! is_string( $args['label'] ) || '' === $args['label'] || ( ! is_callable( $args['resolve'] ?? null ) && ! is_callable( $args['feed_items'] ?? null ) ) || ( isset( $args['config_schema'] ) && ! is_array( $args['config_schema'] ) ) || ( isset( $args['order'] ) && ! in_array( $args['order'], array( 'newest', 'upcoming' ), true ) ) ) {
 					return new WP_Error( 'invalid_link_page_section_source', 'The Link Page section source registration is invalid.' );
 				}
+				if ( ! ec_link_page_section_source_hints_valid( $args ) ) {
+					return new WP_Error( 'invalid_link_page_section_source', 'The Link Page section source presentation hints are invalid.' );
+				}
 				return isset( $this->sources[ $id ] ) ? new WP_Error( 'duplicate_link_page_section_source', 'The Link Page section source is already registered.' ) : true;
 			}
 
@@ -48,6 +51,11 @@ function ec_link_page_section_source_registry() {
 					'feed_schema'   => $args['feed_schema'] ?? null,
 					// Feed item order: `newest` (default) sorts newest first; `upcoming` sorts soonest first and drops past items.
 					'order'         => $args['order'] ?? 'newest',
+					'icon'          => (string) ( $args['icon'] ?? '' ),
+					'description'   => (string) ( $args['description'] ?? '' ),
+					'auto_config'   => $args['auto_config'] ?? null,
+					'connect'       => $args['connect'] ?? null,
+					'status'        => $args['status'] ?? null,
 				);
 				return true;
 			}
@@ -69,6 +77,63 @@ function ec_link_page_section_source_registry() {
 		};
 	}
 	return $registry;
+}
+
+/**
+ * Validate optional, source-agnostic presentation hints and save-time hooks.
+ *
+ * - `icon`: short decorative glyph shown on the editor's source card.
+ * - `description`: one-line explanation shown on the source card.
+ * - `feed_schema[field].label`: human label for the field's input.
+ * - `feed_schema[field].ui`: `auto` (resolved server-side by `auto_config`
+ *   when omitted) or `hidden` (managed by `connect`); neither is rendered.
+ * - `auto_config`: callable( $context, $source ) returning values for omitted
+ *   `ui: auto` fields, run when a feed section is saved.
+ * - `connect`: callable( $source, $context ) returning the source to store or
+ *   a WP_Error, run when a feed section is saved with a new or changed source.
+ * - `status`: callable( $link_page_id, $source ) returning a read-only status
+ *   array for the editor, or null.
+ *
+ * @param array $args Registration arguments.
+ * @return bool
+ */
+function ec_link_page_section_source_hints_valid( $args ) {
+	$limits = array(
+		'icon'        => 16,
+		'description' => 300,
+	);
+	foreach ( $limits as $key => $max ) {
+		if ( isset( $args[ $key ] ) && ( ! is_string( $args[ $key ] ) || strlen( $args[ $key ] ) > $max ) ) {
+			return false;
+		}
+	}
+	foreach ( array( 'auto_config', 'connect', 'status' ) as $key ) {
+		if ( isset( $args[ $key ] ) && ! is_callable( $args[ $key ] ) ) {
+			return false;
+		}
+	}
+	if ( isset( $args['feed_schema'] ) ) {
+		if ( ! is_array( $args['feed_schema'] ) ) {
+			return false;
+		}
+		foreach ( $args['feed_schema'] as $field ) {
+			if ( ! is_array( $field ) || ( isset( $field['label'] ) && ! is_string( $field['label'] ) ) || ( isset( $field['ui'] ) && ! in_array( $field['ui'], array( 'auto', 'hidden' ), true ) ) ) {
+				return false;
+			}
+		}
+	}
+	return true;
+}
+
+/** Return a source descriptor's presentation hints for the editor, without callables. */
+function ec_link_page_section_source_editor_descriptor( $source ) {
+	return array(
+		'id'          => $source['id'],
+		'label'       => $source['label'],
+		'icon'        => (string) ( $source['icon'] ?? '' ),
+		'description' => (string) ( $source['description'] ?? '' ),
+		'feed_schema' => is_array( $source['feed_schema'] ?? null ) ? $source['feed_schema'] : array(),
+	);
 }
 
 /** Register a push-based section source. */

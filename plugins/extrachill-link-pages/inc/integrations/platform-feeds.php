@@ -12,9 +12,11 @@ function ec_register_link_page_platform_feed_sources() {
 	ec_register_link_page_section_source(
 		'shows',
 		array(
-			'label'      => 'Upcoming Shows',
-			'feed_items' => 'ec_link_page_shows_feed_items',
-			'order'      => 'upcoming',
+			'label'       => 'Upcoming Shows',
+			'icon'        => '🎟️',
+			'description' => 'Your upcoming shows from the Extra Chill calendar.',
+			'feed_items'  => 'ec_link_page_shows_feed_items',
+			'order'       => 'upcoming',
 		)
 	);
 	$id = array(
@@ -26,10 +28,21 @@ function ec_register_link_page_platform_feed_sources() {
 		array(
 			'label'         => 'Extra Chill coverage',
 			'display_label' => 'Extra Chill',
+			'icon'          => '📰',
+			'description'   => 'Articles from Extra Chill about you or written by you.',
 			'feed_items'    => 'ec_link_page_coverage_feed_items',
+			'auto_config'   => 'ec_link_page_coverage_auto_config',
 			'feed_schema'   => array(
-				'author_id'      => $id + array( 'description' => 'Main-site author user ID. Omit to filter by artist only.' ),
-				'artist_term_id' => $id + array( 'description' => 'Canonical artist taxonomy term ID. When both filters are omitted, use the owning artist.' ),
+				'author_id'      => $id + array(
+					'label'       => 'Author',
+					'ui'          => 'auto',
+					'description' => 'Main-site author user ID. When omitted on save, resolved from the page owner unless the page belongs to an artist.',
+				),
+				'artist_term_id' => $id + array(
+					'label'       => 'Artist',
+					'ui'          => 'auto',
+					'description' => 'Canonical artist taxonomy term ID. When both filters are omitted, use the owning artist.',
+				),
 			),
 		)
 	);
@@ -47,6 +60,53 @@ function ec_link_page_feed_artist_term( $reference ) {
 	}
 	$identity = ec_get_artist_identity( array( 'profile_id' => $owner['object_id'] ) );
 	return ! empty( $identity['binding_valid'] ) && 'publish' === ( $identity['status'] ?? '' ) ? (int) $identity['term_id'] : 0;
+}
+
+/**
+ * Resolve omitted `ui: auto` coverage fields from the page owner at save time.
+ *
+ * Artist-owned pages keep both filters omitted so rendering follows the
+ * canonical artist binding. Other post owners resolve `author_id` to the
+ * owner post's author (users are network-wide), filterable through
+ * `ec_link_page_owner_author_id`.
+ *
+ * @param array $context Save context with `owner_reference`.
+ * @param array $source  Source configuration being saved.
+ * @return array<string, int>
+ */
+function ec_link_page_coverage_auto_config( $context, $source ) {
+	if ( ! empty( $source['author_id'] ) || ! empty( $source['artist_term_id'] ) ) {
+		return array();
+	}
+	$reference = (string) ( $context['owner_reference'] ?? '' );
+	if ( '' === $reference || ec_link_page_feed_artist_term( $reference ) ) {
+		return array();
+	}
+	$author = ec_link_page_owner_author_id( $reference );
+	return $author ? array( 'author_id' => $author ) : array();
+}
+
+/** Return the user who authored a post owner, or 0. */
+function ec_link_page_owner_author_id( $reference ) {
+	$owner  = ec_parse_link_page_owner_reference( $reference );
+	$author = 0;
+	if ( is_array( $owner ) && 'post' === $owner['kind'] ) {
+		$switch = get_current_blog_id() !== $owner['blog_id'];
+		if ( $switch ) {
+			switch_to_blog( $owner['blog_id'] );
+		}
+		$author = (int) get_post_field( 'post_author', $owner['object_id'] );
+		if ( $switch ) {
+			restore_current_blog();
+		}
+	}
+	/**
+	 * Filter the main-site author resolved for a Link Page owner.
+	 *
+	 * @param int    $author    Resolved user ID, or 0.
+	 * @param string $reference Owner reference.
+	 */
+	return max( 0, (int) apply_filters( 'ec_link_page_owner_author_id', $author, $reference ) );
 }
 
 /** Read upcoming shows through the same canonical Events adapter as the managed section. */
