@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.11.1] - 2026-11-30
+
+### Changed
+- publish @extrachill/tokens to npm via trusted publishing
+
 ## [0.11.0] - 2026-11-29
 
 ### Added
