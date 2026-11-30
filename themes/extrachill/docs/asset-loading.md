@@ -30,6 +30,7 @@ The frontend handle is not an admin-page or standalone-shell asset. Keep editor/
 |--------|---------|-------------|
 | `assets/js/nav-menu.js` | Header search overlay open/close | `extrachill_enqueue_navigation_assets()`
 | `assets/js/ui.js` | `extrachill/ui` Interactivity store (script module) | Registered by `extrachill_ui_register_script_module()` on `init`; enqueued by `extrachill_ui_enqueue()` only when a UI renderer such as `extrachill_ui_tabs()` prints markup
+| `assets/js/ui/modal.js` | `extrachill/ui-modal` piece: modal actions merged into the `extrachill/ui` store (script module) | Registered and enqueued by `extrachill_ui_modal_enqueue()` (via `extrachill_ui_enqueue_piece( 'modal' )`) when `extrachill_ui_modal()` renders, or earlier by a host that prints the dialog after script modules (community composer) |
 | (none) | View tracking | Not present in current theme assets; the theme does not enqueue a view-tracking script. |
 
 ### Header Search Overlay Assets
@@ -41,6 +42,8 @@ The frontend handle is not an admin-page or standalone-shell asset. Keep editor/
 `extrachill/ui` is the theme's Interactivity API store for generic server-rendered UI pieces. `assets/js/ui.js` is a plain ES module that imports `@wordpress/interactivity` from core, so it needs no build step. Renderers in `inc/components/` call `extrachill_ui_enqueue()`, which enqueues the module and seeds server-side derived state with `wp_interactivity_state()`.
 
 `extrachill_ui_tabs( array $tabs, array $args = array() )` (`inc/components/ui-tabs.php`) returns responsive tabs as `ec-responsive-tabs` / `ec-tabs` markup with `data-wp-*` directives, passed through `wp_interactivity_process_directives()` so the first paint is complete. Each tab takes an `id`, a plain-text `label`, and either `content` HTML or a `callback` that echoes it. Panel ids are `{id_prefix}{id}` (default prefix `tab-`) and double as deep-link hashes. Below bp-md the panels render as an accordion; at bp-md and up a `tablist` selects the visible panel with arrow, Home and End keys. The layout styles live in the `@extrachill/components` stylesheet.
+
+`extrachill_ui_modal( array $args )` (`inc/components/ui-modal.php`) returns an `ec-modal` dialog (`role="dialog"`, `aria-modal`, labelled by its title) that is `hidden` on first paint. Its behavior is the `extrachill/ui-modal` piece (`assets/js/ui/modal.js`), which adds to the same `extrachill/ui` store: `state.modals[id]` holds `{ open, payload }`; triggers built with `extrachill_ui_modal_trigger_attributes( $id, $payload )` run `actions.openModal`; the close button and backdrop run `actions.closeModal`; Escape closes (unless `escape_unless` matches the document element, e.g. a fullscreen editor); Tab and Shift+Tab are trapped inside the dialog; on open focus moves to `initial_focus` (or the close button) and on close returns to the trigger. Body scroll is locked while any modal is open. `auto_open` opens on hydration. Header and body HTML are passed through untouched, so they can carry directives for another store (`extrachill-link-pages` reads `state.modals['extrch-share-modal'].payload`). Other code can drive a dialog with `actions.openModalById( id, payload )` and `actions.closeModalById( id )`.
 
 Sidebar assets (including `sidebar.css`) load via `extrachill_enqueue_sidebar_styles()` only when no `extrachill_sidebar_content` override replaces the sidebar, ensuring widgets render styled content without extra overhead.
 
@@ -206,6 +209,7 @@ assets/
   /js/
     nav-menu.js           # Header search overlay
     ui.js                 # extrachill/ui Interactivity store (script module)
+    ui/modal.js           # extrachill/ui modal piece (script module)
     mini-dropdown.js      # Small dropdown helper (dependency for share)
     share.js              # Share button interactions
   /fonts/

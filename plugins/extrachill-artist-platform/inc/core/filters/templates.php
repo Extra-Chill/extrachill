@@ -61,15 +61,6 @@ function ec_template_handler( $output, $template_name, $args = array() ) {
 			'file'     => 'inc/link-pages/live/templates/subscribe-inline-form.php',
 			'required' => array( 'artist_id' ),
 		),
-		'subscribe-modal'        => array(
-			'file'     => 'inc/link-pages/live/templates/subscribe-modal.php',
-			'required' => array( 'artist_id' ),
-		),
-		// Share Modal Template (used by both live link page and preview)
-		'share-modal'            => array(
-			'file'     => 'inc/link-pages/live/templates/extrch-share-modal.php',
-			'required' => array(), // JS populates content dynamically
-		),
 		'artist-card'            => array(
 			'file'     => 'inc/artist-profiles/frontend/templates/artist-card.php',
 			'required' => array( 'artist_id' ),

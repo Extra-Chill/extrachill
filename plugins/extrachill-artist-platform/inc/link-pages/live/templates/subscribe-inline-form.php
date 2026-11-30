@@ -56,6 +56,8 @@ if ( empty( $artist_name ) ) {
 		class="extrch-subscribe-form"
 		data-subscribe-api-url="<?php echo esc_url( $subscribe_api_url ); ?>"
 		aria-describedby="<?php echo esc_attr( $description_id ); ?>"
+		data-wp-interactive="extrachill-link-pages"
+		data-wp-on--submit="actions.submitSubscribe"
 	>
 		<div class="form-group">
 			<label class="screen-reader-text" for="<?php echo esc_attr( $email_id ); ?>">

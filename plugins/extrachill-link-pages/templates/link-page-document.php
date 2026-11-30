@@ -72,6 +72,7 @@ if ( ! $is_editor_preview ) {
 <?php
 if ( ! $is_editor_preview ) {
 	wp_print_footer_scripts();
+	ec_print_link_page_script_modules();
 }
 ?>
 </body>

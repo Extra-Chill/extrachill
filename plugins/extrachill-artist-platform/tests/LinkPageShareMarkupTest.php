@@ -35,37 +35,50 @@ final class LinkPageShareMarkupTest extends EC_Artist_Platform_TestCase {
 		$this->assertSame( 'Share this link', $button->getAttribute( 'aria-label' ) );
 	}
 
-	public function test_share_trigger_retains_its_modal_click_handler_without_link_propagation_workaround(): void {
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local asset read, not a remote URL.
-		$script = file_get_contents( dirname( __DIR__ ) . '/inc/link-pages/live/assets/js/extrch-share-modal.js' );
+	public function test_share_trigger_opens_the_runtime_share_dialog_through_extrachill_ui(): void {
+		$html = $this->render_single_link(
+			array(
+				'link_url'  => 'https://example.com/listen',
+				'link_text' => 'Listen now',
+			)
+		);
 
-		$this->assertStringContainsString( "button.addEventListener( 'click'", $script );
-		$this->assertStringContainsString( 'event.preventDefault();', $script );
-		$this->assertStringContainsString( 'openModal( button );', $script );
-		$this->assertStringNotContainsString( '.stopPropagation()', $script );
+		// The click handler script is gone: triggers carry no data-share-url for
+		// a vanilla listener, and open the dialog through the theme store when
+		// the Link Pages runtime and theme are loaded.
+		$this->assertStringNotContainsString( 'data-share-url=', $html );
+		if ( function_exists( 'extrachill_ui_modal_trigger_attributes' ) && function_exists( 'ec_link_page_modal_trigger_attributes' ) ) {
+			$this->assertStringContainsString( 'data-wp-interactive="extrachill/ui"', $html );
+			$this->assertStringContainsString( 'data-wp-on--click="actions.openModal"', $html );
+			$this->assertStringContainsString( 'aria-controls="extrch-share-modal"', $html );
+			$this->assertStringContainsString( 'modalPayload', $html );
+			$this->assertStringContainsString( 'Listen now', $html );
+		}
 	}
 
-	public function test_legacy_artist_modals_render_the_shared_structure(): void {
-		$artist_id = $this->create_artist_profile( 'The Band' );
-		switch_to_blog( $this->artist_blog_id() );
-		try {
-			foreach ( array( 'share', 'subscribe' ) as $kind ) {
-				$id   = 'extrch-' . $kind . '-modal';
-				$html = ec_render_template(
-					$kind . '-modal',
-					array(
-						'artist_id'   => $artist_id,
-						'artist_name' => 'The Band',
-					)
-				);
-				$this->assertStringContainsString( 'id="' . $id . '" class="ec-modal" role="dialog" aria-modal="true" aria-labelledby="' . $id . '-title" hidden', $html );
-				foreach ( array( 'backdrop', 'content', 'header', 'body' ) as $part ) {
-					$this->assertStringContainsString( 'class="ec-modal__' . $part . '"', $html );
-				}
-				$this->assertStringContainsString( 'data-modal-close', $html );
-			}
-		} finally {
-			restore_current_blog();
+	public function test_duplicate_vanilla_modal_scripts_and_templates_are_gone(): void {
+		$root = dirname( __DIR__ );
+		foreach ( array(
+			'inc/link-pages/live/assets/js/extrch-share-modal.js',
+			'inc/link-pages/live/assets/js/link-page-subscribe.js',
+			'inc/link-pages/live/templates/extrch-share-modal.php',
+			'inc/link-pages/live/templates/subscribe-modal.php',
+		) as $deleted ) {
+			$this->assertFileDoesNotExist( $root . '/' . $deleted );
 		}
+
+		foreach ( array( 'share-modal', 'subscribe-modal' ) as $template ) {
+			$this->assertStringNotContainsString( 'ec-modal', ec_render_template( $template, array( 'artist_id' => 1 ) ) );
+		}
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local source read, not a remote URL.
+		$section = file_get_contents( $root . '/inc/artist-profiles/frontend/subscribe-section.php' );
+		$this->assertStringContainsString( 'ec_link_page_enqueue_public_store()', $section );
+		$this->assertStringNotContainsString( 'wp_enqueue_script(', $section );
+
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local source read, not a remote URL.
+		$form = file_get_contents( $root . '/inc/link-pages/live/templates/subscribe-inline-form.php' );
+		$this->assertStringContainsString( 'data-wp-interactive="extrachill-link-pages"', $form );
+		$this->assertStringContainsString( 'data-wp-on--submit="actions.submitSubscribe"', $form );
 	}
 }

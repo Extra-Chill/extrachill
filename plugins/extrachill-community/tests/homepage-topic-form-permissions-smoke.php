@@ -30,6 +30,18 @@ function apply_filters( $hook, $value ) {
 
 	return $value;
 }
+/**
+ * Theme modal renderer double: records the arguments and prints the body, so
+ * these tests pin what the template asks of the theme's extrachill/ui modal.
+ * The theme's own tests cover the rendered dialog.
+ */
+function extrachill_ui_modal( array $args ) {
+	$GLOBALS['_test_modal_args'] = $args;
+	return '<div id="' . $args['id'] . '" data-title="' . $args['title'] . '">' . $args['content'] . '</div>';
+}
+function __( $text ) {
+	return $text;
+}
 function is_user_logged_in() {
 	return $GLOBALS['_test_logged_in'];
 }
@@ -84,7 +96,7 @@ function render_homepage_topic_modal() {
 
 $output = render_homepage_topic_modal();
 check( 'active logged-in participant can access the homepage topic form', false !== strpos( $output, '<form id="new-post">' ) );
-check( 'modal identifies the destination as a Community post', false !== strpos( $output, 'New Community Post' ) );
+check( 'modal identifies the destination as a Community post', 'New Community Post' === $GLOBALS['_test_modal_args']['title'] );
 check( 'homepage permission override is removed after rendering', empty( $GLOBALS['_test_filters']['bbp_current_user_can_access_create_topic_form'] ) );
 
 $button_source = (string) file_get_contents( dirname( __DIR__ ) . '/inc/home/new-topic-button.php' );

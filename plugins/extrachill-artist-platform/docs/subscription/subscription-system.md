@@ -84,111 +84,13 @@ Embedded form within link page content:
 
 ### Modal Form
 
-The public Link Pages runtime renders the subscribe dialog for `icon_modal` mode. The legacy `subscribe-modal` template filter also renders a dialog using `@extrachill/components` (`.ec-modal`). Both start hidden, focus the email field on open, and return focus to the trigger on close. The standalone Link Page shell loads its own copy of the component stylesheet; it does not depend on the active theme.
-
-### Icon Trigger
-
-Subscription icon that opens modal:
-
-```php
-<?php if ($subscribe_display_mode === 'icon_modal'): ?>
-    <button type="button" class="extrch-subscribe-trigger">
-        <i class="fas fa-envelope"></i>
-        <span>Subscribe</span>
-    </a>
-<?php endif; ?>
-```
+The public Link Pages runtime (`extrachill-link-pages`) renders the subscribe dialog for `icon_modal` mode as a theme `extrachill/ui` modal (`extrachill_ui_modal()`), opened by the bell trigger. The theme modal piece owns open/close, Escape, backdrop click, the focus trap and focus return; the dialog focuses the email field on open. Artist Platform no longer ships its own `subscribe-modal` or `share-modal` templates.
 
 ## JavaScript Integration
 
-### Client-Side Handling
+Artist Platform ships no subscribe script. The inline form (`subscribe-inline-form` template, used by the artist profile subscribe section) opts into the Link Pages store with `data-wp-interactive="extrachill-link-pages"` and `data-wp-on--submit="actions.submitSubscribe"`; `subscribe-section.php` enqueues it with `ec_link_page_enqueue_public_store()`.
 
-Location: `inc/link-pages/live/assets/js/link-page-subscribe.js`
-
-```javascript
-const SubscriptionManager = {
-    init: function() {
-        this.bindEvents();
-    },
-
-    bindEvents: function() {
-        // Modal triggers
-        document.addEventListener('click', (e) => {
-            if (e.target.matches('.subscribe-trigger-icon')) {
-                this.openModal(e);
-            } else if (e.target.matches('.close-modal')) {
-                this.closeModal(e);
-            }
-        });
-
-        // Form submissions
-        document.addEventListener('submit', (e) => {
-            if (e.target.matches('.subscribe-form')) {
-                this.handleSubscription(e);
-            }
-        });
-    },
-
-    openModal: function(e) {
-        e.preventDefault();
-        const modal = document.getElementById('subscribe-modal');
-        if (modal) modal.style.display = 'block';
-    },
-
-    closeModal: function(e) {
-        e.preventDefault();
-        const modal = document.getElementById('subscribe-modal');
-        if (modal) modal.style.display = 'none';
-    },
-
-    handleSubscription: function(e) {
-        e.preventDefault();
-
-        const form = e.target;
-        const email = form.querySelector('input[name="subscriber_email"]').value;
-        const artistId = form.querySelector('input[name="artist_id"]').value;
-        const source = form.querySelector('input[name="source"]').value;
-
-        fetch('/wp-json/extrachill/v1/subscribe', {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'X-WP-Nonce': document.querySelector('[data-nonce-field]').value
-            },
-            body: JSON.stringify({
-                subscriber_email: email,
-                artist_id: artistId,
-                source: source
-            })
-        })
-        .then(response => response.json())
-        .then(data => {
-            if (data.success) {
-                form.style.display = 'none';
-                const messageEl = document.querySelector('.subscribe-message');
-                if (messageEl) {
-                    messageEl.innerHTML = '<p class="success">' + data.message + '</p>';
-                }
-
-                // Close modal after delay if modal form
-                if (source === 'modal_form') {
-                    setTimeout(() => {
-                        const modal = document.getElementById('subscribe-modal');
-                        if (modal) modal.style.display = 'none';
-                    }, 2000);
-                }
-            } else {
-                const messageEl = document.querySelector('.subscribe-message');
-                if (messageEl) {
-                    messageEl.innerHTML = '<p class="error">' + data.message + '</p>';
-                }
-            }
-        });
-    }
-};
-
-document.addEventListener('DOMContentLoaded', () => SubscriptionManager.init());
-```
+`actions.submitSubscribe` posts `{ email }` to the form's `data-subscribe-api-url` (or the body's `data-extrch-subscribe-api-url` on custom domains), shows the result in `[data-subscribe-message]`, and closes a containing dialog two seconds after success.
 
 ## Server-Side Processing
 

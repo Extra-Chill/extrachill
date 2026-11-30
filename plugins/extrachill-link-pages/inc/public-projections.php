@@ -544,7 +544,7 @@ function ec_link_page_apply_host_features( $projection, $owned, $context ) {
 
 /** Render the header bell that opens the subscribe modal. */
 function ec_render_link_page_subscribe_trigger() {
-	return '<button class="extrch-share-trigger extrch-subscribe-icon-trigger extrch-bell-page-trigger" aria-label="Subscribe"><i class="fas fa-bell"></i></button>';
+	return '<button type="button" class="extrch-share-trigger extrch-subscribe-icon-trigger extrch-bell-page-trigger" aria-label="Subscribe" ' . ec_link_page_modal_trigger_attributes( 'extrch-subscribe-modal' ) . '><i class="fas fa-bell"></i></button>';
 }
 
 /**
@@ -578,8 +578,7 @@ function ec_render_link_page_subscribe_component( $context, $projection ) {
  */
 function ec_enqueue_link_page_feature_assets( $projection ) {
 	foreach ( array(
-		'subscribe' => array( 'extrch-subscribe', 'assets/js/link-page-subscribe.js' ),
-		'edit'      => array( 'extrch-edit-button', 'assets/js/link-page-edit-button.js' ),
+		'edit' => array( 'extrch-edit-button', 'assets/js/link-page-edit-button.js' ),
 	) as $feature => $script ) {
 		if ( empty( $projection['_features'][ $feature ] ) ) {
 			continue;

@@ -19,13 +19,22 @@ $active_route_tab = ec_link_page_active_route_tab( $link_page_id );
 $shape            = in_array( $data['settings']['profile_image_shape'], array( 'circle', 'rectangle', 'square' ), true ) ? $data['settings']['profile_image_shape'] : 'square';
 $wrapper_class    = 'extrch-link-page-content-wrapper' . ( empty( $data['settings']['overlay_enabled'] ) ? ' no-overlay' : '' );
 $image_style      = ! empty( $data['background_image_url'] ) ? '--link-page-background-image-url:url("' . esc_url( $data['background_image_url'] ) . '");' : '';
+$share_page_url   = $active_route_tab ? ec_get_link_page_tab_url( $link_page_id, $active_route_tab ) : ec_get_link_page_public_url( $link_page_id );
+// Opens the shared share dialog with this page as its payload.
+$ec_page_share_trigger = ec_link_page_modal_trigger_attributes(
+	'extrch-share-modal',
+	array(
+		'url'   => esc_url_raw( untrailingslashit( $share_page_url ) ),
+		'title' => (string) $projection['display_title'],
+	)
+);
 ?>
 <div class="extrch-link-page-container" data-button-fill="<?php echo esc_attr( $data['css_vars']['--link-page-button-fill'] ?? 'solid' ); ?>" data-button-shadow="<?php echo esc_attr( $data['css_vars']['--link-page-button-shadow'] ?? 'none' ); ?>" data-bg-type="<?php echo esc_attr( $data['css_vars']['--link-page-background-type'] ?? 'color' ); ?>" style="<?php echo esc_attr( $image_style ); ?>">
 	<div class="<?php echo esc_attr( $wrapper_class ); ?>" style="flex-grow:1;">
 		<?php echo $projection['_rendered_components']['before_header']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Validated provider output. ?>
 		<div class="extrch-link-page-header-content">
 			<?php echo $projection['_rendered_components']['header_actions']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Validated provider output. ?>
-			<button class="extrch-share-trigger extrch-share-page-trigger" aria-label="Share this page" data-share-type="page" data-share-url="<?php echo esc_url( untrailingslashit( $active_route_tab ? ec_get_link_page_tab_url( $link_page_id, $active_route_tab ) : ec_get_link_page_public_url( $link_page_id ) ) ); ?>" data-share-title="<?php echo esc_attr( $projection['display_title'] ); ?>"><i class="fas fa-ellipsis-h"></i></button>
+			<button type="button" class="extrch-share-trigger extrch-share-page-trigger" aria-label="Share this page" data-share-type="page" <?php echo $ec_page_share_trigger; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped attribute string. ?>><i class="fas fa-ellipsis-h"></i></button>
 			<?php
 			if ( $projection['profile_img_url'] ) :
 				?>

@@ -27,10 +27,15 @@ $music_discussion_forum = get_page_by_path( 'music-discussion', OBJECT, bbp_get_
 $new_topic_fallback_url = ( $music_discussion_forum instanceof WP_Post )
 	? get_permalink( $music_discussion_forum )
 	: home_url( '/recent' );
+
+// Opens the composer through the theme's extrachill/ui modal; the href stays the no-JS fallback.
+$new_topic_modal_trigger = function_exists( 'extrachill_ui_modal_trigger_attributes' )
+	? extrachill_ui_modal_trigger_attributes( 'new-topic-modal' )
+	: '';
 ?>
 
 <div class="community-section-header">
 	<div class="community-home-topic-actions">
-		<a href="<?php echo esc_url( $new_topic_fallback_url ); ?>" id="new-topic-modal-trigger" class="button-primary button-medium"><?php esc_html_e( 'New Community Post', 'extra-chill-community' ); ?></a>
+		<a href="<?php echo esc_url( $new_topic_fallback_url ); ?>" id="new-topic-modal-trigger" class="button-primary button-medium" <?php echo $new_topic_modal_trigger; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped attribute string. ?>><?php esc_html_e( 'New Community Post', 'extra-chill-community' ); ?></a>
 	</div>
 </div>

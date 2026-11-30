@@ -155,6 +155,7 @@ require_once EXTRACHILL_INCLUDES_DIR . '/archives/archive-custom-sorting.php';
 
 require_once EXTRACHILL_INCLUDES_DIR . '/components/ui.php';
 require_once EXTRACHILL_INCLUDES_DIR . '/components/ui-tabs.php';
+require_once EXTRACHILL_INCLUDES_DIR . '/components/ui-modal.php';
 require_once EXTRACHILL_INCLUDES_DIR . '/components/filter-bar.php';
 require_once EXTRACHILL_INCLUDES_DIR . '/components/filter-bar-defaults.php';
 

@@ -144,5 +144,18 @@ final class EditorPreviewTest extends TestCase {
 		$this->assertStringContainsString( '<body', $public );
 		$this->assertStringContainsString( 'id="extrch-share-modal" class="ec-modal" role="dialog" aria-modal="true" aria-labelledby="extrch-share-modal-title" hidden', $public );
 		$this->assertSame( strstr( $public, '<body' ), strstr( $preview['html'], '<body' ) );
+
+		// The public shell skips wp_footer(), so it loads the share and
+		// subscribe store and prints script modules (import map, the theme's
+		// extrachill/ui pieces, @wordpress/interactivity, state) itself.
+		$this->assertContains( 'extrachill-link-pages/store', $GLOBALS['ec_test']['enqueued_script_modules'] );
+		$module = $GLOBALS['ec_test']['registered_script_modules']['extrachill-link-pages/store'];
+		$this->assertStringEndsWith( 'assets/js/link-page-store.js', $module['src'] );
+		$this->assertSame( array( array( 'id' => '@wordpress/interactivity' ) ), $module['deps'] );
+		$this->assertSame( 'Copied!', $GLOBALS['ec_test']['interactivity_state']['extrachill-link-pages']['copiedLabel'] );
+		$this->assertSame(
+			array( 'print_import_map', 'print_script_module_preloads', 'print_enqueued_script_modules', 'print_script_module_data' ),
+			$GLOBALS['ec_test']['script_module_printers']
+		);
 	}
 }

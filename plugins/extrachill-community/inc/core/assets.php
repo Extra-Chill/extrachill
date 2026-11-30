@@ -305,18 +305,14 @@ function extrachill_dequeue_bbpress_default_styles() {
 add_action('wp_enqueue_scripts', 'extrachill_dequeue_bbpress_default_styles', 15);
 
 function extrachill_enqueue_new_topic_modal_assets() {
-	if ( ! is_front_page() ) {
+	if ( ! is_front_page() || ! is_user_logged_in() ) {
 		return;
 	}
 
-	$js_path = EXTRACHILL_COMMUNITY_PLUGIN_DIR . '/inc/home/assets/js/new-topic-modal.js';
-
-	wp_enqueue_script(
-		'extrachill-new-topic-modal',
-		EXTRACHILL_COMMUNITY_PLUGIN_URL . '/inc/home/assets/js/new-topic-modal.js',
-		array(),
-		(string) filemtime( $js_path ),
-		true
-	);
+	// The composer dialog renders on wp_footer, after script modules print, so
+	// the theme's extrachill/ui modal piece is enqueued here.
+	if ( function_exists( 'extrachill_ui_modal_enqueue' ) ) {
+		extrachill_ui_modal_enqueue();
+	}
 }
 add_action( 'wp_enqueue_scripts', 'extrachill_enqueue_new_topic_modal_assets' );
