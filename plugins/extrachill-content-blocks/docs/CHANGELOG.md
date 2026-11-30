@@ -2,6 +2,13 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.15.2] - 2026-11-30
+
+### Fixed
+- align phase 2 plugin media queries with breakpoint tokens
+- migrate booking, content blocks, and analytics to semantic buttons
+- resolve @extrachill workspace packages via file: specs
+
 ## [1.15.1] - 2026-11-17
 
 ### Fixed
