@@ -6,13 +6,25 @@ This is a **platform primitive**. It owns the canonical token definitions that t
 
 ## Installation
 
-In-repo consumers use the workspace source; npm is frozen at the last published version.
+In-repo consumers use the workspace source. External consumers (such as the native app) install the npm package.
 
 ```bash
 npm install @extrachill/tokens
 ```
 
 Published to npm as `@extrachill/tokens` alongside `@extrachill/components` and `@extrachill/api-client`.
+
+### Publishing
+
+Publishing is automatic. Homeboy's release commit for the `extrachill-tokens` component bumps `version` in this `package.json` on `main`. That push runs `.github/workflows/publish-tokens.yml`, which publishes the new version to npm if npm doesn't have it yet (`prepublishOnly` builds, regenerates the CSS and validates first). Run the workflow manually (`workflow_dispatch`) to retry a failed publish.
+
+Auth is npm [trusted publishing](https://docs.npmjs.com/trusted-publishers) over GitHub OIDC, so there is no npm token secret. The trust relationship is configured once by a package maintainer:
+
+```bash
+npm trust github @extrachill/tokens --repo Extra-Chill/extrachill --file publish-tokens.yml
+```
+
+Published versions carry npm provenance.
 
 ## Exports
 
