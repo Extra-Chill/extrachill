@@ -29,6 +29,7 @@ function esc_url( $value ) { return esc_attr( $value ); }
 function ec_icon() { return '<svg><use href="#chevron-down"></use></svg>'; }
 function check( $condition, $message ) { if ( ! $condition ) { throw new RuntimeException( $message ); } echo "PASS: $message\n"; }
 require dirname( __DIR__ ) . '/inc/core/experiments.php';
+require __DIR__ . '/support/theme-ui-dropdown.php';
 require dirname( __DIR__ ) . '/inc/theme/network-dropdown.php';
 $key = 'network-dropdown-everywhere';
 $definition = extrachill_normalize_experiment_definition( extrachill_network_register_dropdown_experiment( array() )[ $key ], $key );

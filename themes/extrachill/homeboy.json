@@ -31,9 +31,11 @@
   "self_checks": {
     "test": [
       "node tests/allowlist-no-shared-tabs.js",
+      "node tests/allowlist-no-vanilla-chrome.js",
       "node tests/app-prompt-gating.js",
       "node tests/breakpoints.js",
       "node tests/share-flow.js",
+      "node tests/ui-chrome-store.mjs",
       "node tests/ui-store.mjs",
       "php tests/app-prompt.php",
       "php tests/comment-author-links.php",
@@ -47,7 +49,8 @@
       "php tests/share-template.php",
       "php tests/share-urls.php",
       "php tests/single-post-template.php",
-      "php tests/taxonomy-badge-palette.php"
+      "php tests/taxonomy-badge-palette.php",
+      "php tests/ui-chrome.php"
     ]
   }
 }

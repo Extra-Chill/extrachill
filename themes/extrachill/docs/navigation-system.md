@@ -7,13 +7,14 @@ Minimal header + hook-driven footer navigation.
 The theme header is intentionally minimal:
 
 - `header.php` renders branding + `do_action( 'extrachill_header_top_right' )`
-- `inc/header/header-search.php` hooks into `extrachill_header_top_right` and renders the search icon + overlay panel
-- `assets/js/nav-menu.js` controls open/close behavior for the search overlay
+- `inc/header/header-search.php` hooks into `extrachill_header_top_right` and prints `extrachill_ui_header_search()`
+- `inc/components/ui-nav.php` renders the search icon + overlay panel with Interactivity directives; `assets/js/ui/nav.js` (the `nav` piece of the `extrachill/ui` store) opens it, focuses the field, and closes it on the close button, Escape or a backdrop click, returning focus to the icon
 
 **Relevant files**:
 - `header.php`
 - `inc/header/header-search.php`
-- `assets/js/nav-menu.js`
+- `inc/components/ui-nav.php`
+- `assets/js/ui/nav.js`
 
 ## Search Form
 
@@ -78,7 +79,7 @@ WordPress menu UI is intentionally hidden by the theme:
 
 ## Assets
 
-- **Search overlay script**: `assets/js/nav-menu.js` (enqueued by `extrachill_enqueue_navigation_assets()` in `inc/core/assets.php`)
+- **Search overlay script**: `assets/js/ui/nav.js` script module (enqueued by `extrachill_ui_header_search()` via `extrachill_ui_enqueue_piece( 'nav' )`)
 - **No `nav.css` in theme**: navigation/search overlay styles live in `style.css` (plus other modular CSS files)
 
 ## Extensibility

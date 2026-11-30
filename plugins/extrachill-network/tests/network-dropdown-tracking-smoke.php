@@ -22,6 +22,7 @@ function esc_url( $value ) { return htmlspecialchars( $value, ENT_QUOTES, 'UTF-8
 function esc_attr( $value ) { return htmlspecialchars( $value, ENT_QUOTES, 'UTF-8' ); }
 function ec_is_team_member() { return $GLOBALS['is_team_member']; }
 
+require __DIR__ . '/support/theme-ui-dropdown.php';
 require dirname( __DIR__ ) . '/inc/theme/network-dropdown.php';
 
 $failures = 0;
@@ -40,6 +41,10 @@ foreach ( array( false, true ) as $is_team_member ) {
 
 	check( 1 === preg_match( '/<span\b[^>]*class="ec-mini-dropdown"[^>]*data-ec-track-placement="network-dropdown"[^>]*>/', $html ), "Wrapper declares tracking placement ({$context})." );
 	check( 1 === preg_match( '/<button\b[^>]*class="ec-mini-dropdown-toggle network-dropdown-toggle"[^>]*data-ec-track="network-dropdown-open"[^>]*>/', $html ), "Toggle declares open tracking ({$context})." );
+
+	check( 1 === preg_match( '/<span\b[^>]*class="ec-mini-dropdown"[^>]*aria-expanded="false"[^>]*data-wp-interactive="extrachill\/ui"[^>]*>/', $html ), "Wrapper renders closed under the extrachill/ui store ({$context})." );
+	check( str_contains( $html, 'data-wp-on--click="actions.toggleDropdown"' ), "Toggle uses the theme dropdown piece ({$context})." );
+	check( in_array( 'extrachill/ui/dropdown', $GLOBALS['theme_ui_enqueued_modules'] ?? array(), true ), "Rendering enqueues the dropdown piece ({$context})." );
 
 	$link_count = preg_match_all( '/<a\b[^>]*>/', $html, $links );
 	check( ( $is_team_member ? 8 : 7 ) === $link_count, "Renders every other network site ({$context})." );

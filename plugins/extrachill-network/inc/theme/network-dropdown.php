@@ -247,8 +247,6 @@ function extrachill_get_dropdown_network_sites() {
 }
 
 function extrachill_network_dropdown( $current_label ) {
-	wp_enqueue_script( 'extrachill-mini-dropdown' );
-
 	$sites = extrachill_get_dropdown_network_sites();
 
 	$other_sites = array_filter(
@@ -258,25 +256,29 @@ function extrachill_network_dropdown( $current_label ) {
 		}
 	);
 
-	if ( empty( $other_sites ) ) {
+	// The dropdown renderer (and its Interactivity store) ships with the theme.
+	if ( empty( $other_sites ) || ! function_exists( 'extrachill_ui_dropdown' ) ) {
 		return '<span>' . esc_html( $current_label ) . '</span>';
 	}
 
-	ob_start();
-	?>
-	<span class="ec-mini-dropdown" aria-expanded="false" data-ec-track-placement="<?php echo esc_attr( 'network-dropdown' ); ?>">
-		<button class="ec-mini-dropdown-toggle network-dropdown-toggle" aria-haspopup="true" data-ec-track="<?php echo esc_attr( 'network-dropdown-open' ); ?>">
-			<?php echo esc_html( $current_label ); ?>
-			<?php echo function_exists( 'ec_icon' ) ? ec_icon( 'chevron-down' ) : ''; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- ec_icon() returns trusted local SVG sprite markup. ?>
-		</button>
-		<ul class="ec-mini-dropdown-menu" role="menu">
-			<?php foreach ( $other_sites as $site ) : ?>
-				<li role="menuitem">
-					<a href="<?php echo esc_url( $site['url'] ); ?>" data-ec-track="<?php echo esc_attr( 'network-dropdown-link' ); ?>"><?php echo esc_html( $site['label'] ); ?></a>
-				</li>
-			<?php endforeach; ?>
-		</ul>
-	</span>
-	<?php
-	return ob_get_clean();
+	$items = array();
+	foreach ( $other_sites as $site ) {
+		$items[] = sprintf(
+			'<a href="%1$s" data-ec-track="%2$s">%3$s</a>',
+			esc_url( $site['url'] ),
+			esc_attr( 'network-dropdown-link' ),
+			esc_html( $site['label'] )
+		);
+	}
+
+	return extrachill_ui_dropdown(
+		array(
+			'tag'               => 'span',
+			'toggle'            => esc_html( $current_label ) . ( function_exists( 'ec_icon' ) ? ' ' . ec_icon( 'chevron-down' ) : '' ),
+			'items'             => $items,
+			'toggle_class'      => 'network-dropdown-toggle',
+			'attributes'        => array( 'data-ec-track-placement' => 'network-dropdown' ),
+			'toggle_attributes' => array( 'data-ec-track' => 'network-dropdown-open' ),
+		)
+	);
 }

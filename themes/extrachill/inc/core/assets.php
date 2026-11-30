@@ -9,23 +9,6 @@
  * @since 1.0.0
  */
 
-function extrachill_enqueue_navigation_assets() {
-	$nav_js_path = get_template_directory() . '/assets/js/nav-menu.js';
-	if ( file_exists( $nav_js_path ) ) {
-		wp_enqueue_script(
-			'extrachill-nav-menu',
-			get_template_directory_uri() . '/assets/js/nav-menu.js',
-			array(),
-			(string) filemtime( $nav_js_path ),
-			array(
-				'strategy'  => 'defer',
-				'in_footer' => true,
-			)
-		);
-	}
-}
-add_action( 'wp_enqueue_scripts', 'extrachill_enqueue_navigation_assets' );
-
 /**
  * Defer non-critical CSS to unblock rendering.
  *
@@ -560,34 +543,6 @@ function extrachill_enqueue_sidebar_styles() {
 	}
 }
 add_action( 'wp_enqueue_scripts', 'extrachill_enqueue_sidebar_styles', 20 );
-
-function extrachill_register_mini_dropdown() {
-	wp_register_script(
-		'extrachill-mini-dropdown',
-		get_template_directory_uri() . '/assets/js/mini-dropdown.js',
-		array(),
-		(string) filemtime( get_template_directory() . '/assets/js/mini-dropdown.js' ),
-		array(
-			'strategy'  => 'defer',
-			'in_footer' => true,
-		)
-	);
-}
-add_action( 'wp_enqueue_scripts', 'extrachill_register_mini_dropdown', 5 );
-
-function extrachill_register_share_assets() {
-	wp_register_script(
-		'extrachill-share',
-		get_template_directory_uri() . '/assets/js/share.js',
-		array( 'extrachill-mini-dropdown' ),
-		(string) filemtime( get_template_directory() . '/assets/js/share.js' ),
-		array(
-			'strategy'  => 'defer',
-			'in_footer' => true,
-		)
-	);
-}
-add_action( 'wp_enqueue_scripts', 'extrachill_register_share_assets', 5 );
 
 function extrachill_enqueue_network_dropdown_assets() {
 	// Only load where network dropdown is rendered (subsite homepages, main blog archive)

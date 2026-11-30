@@ -37,6 +37,36 @@ function extrachill_ui_register_script_module() {
 add_action( 'init', 'extrachill_ui_register_script_module' );
 
 /**
+ * Register and enqueue one piece of the `extrachill/ui` store.
+ *
+ * Each piece is its own script module (`assets/js/ui/<piece>.js`, module id
+ * `extrachill/ui/<piece>`) that calls store( 'extrachill/ui', ... ); stores
+ * sharing a namespace merge on the client. Renderers call this only when they
+ * print markup for the piece.
+ *
+ * @param string $piece Piece slug, for example 'dropdown'.
+ * @return string Module id, or '' when the piece has no module file.
+ */
+function extrachill_ui_enqueue_piece( $piece ) {
+	$piece = sanitize_key( (string) $piece );
+	$path  = get_template_directory() . '/assets/js/ui/' . $piece . '.js';
+	if ( '' === $piece || ! file_exists( $path ) ) {
+		return '';
+	}
+
+	$id = EXTRACHILL_UI_STORE . '/' . $piece;
+	wp_register_script_module(
+		$id,
+		get_template_directory_uri() . '/assets/js/ui/' . $piece . '.js',
+		array( array( 'id' => '@wordpress/interactivity' ) ),
+		(string) filemtime( $path )
+	);
+	wp_enqueue_script_module( $id );
+
+	return $id;
+}
+
+/**
  * Server-side derived state mirroring the store's client getters.
  *
  * wp_interactivity_process_directives() evaluates these closures against the
