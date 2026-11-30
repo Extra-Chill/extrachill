@@ -102,8 +102,8 @@ function ec_network_link_session_return_url( string $url ): string {
 		return '';
 	}
 	$path = $parts['path'] ?? '/';
-	// Permit encoded non-ASCII slug bytes, not encoded ASCII delimiters.
-	if ( ! preg_match( '~^/(?:(?:[a-z0-9_-]|%[89a-f][a-f0-9])+/?)?$~Di', $path ) ) {
+	// A public slug or slug/tab path. Permit encoded non-ASCII slug bytes, not encoded ASCII delimiters.
+	if ( ! preg_match( '~^/(?:(?:[a-z0-9_-]|%[89a-f][a-f0-9])+(?:/(?:[a-z0-9_-]|%[89a-f][a-f0-9])+)?/?)?$~Di', $path ) ) {
 		return '';
 	}
 	$query = $parts['query'] ?? '';
@@ -150,7 +150,16 @@ function ec_network_link_session_start() {
 	$auto     = '1' === ( $_GET['auto'] ?? '' );
 	$explicit = $prompt && ! isset( $_GET['auto'] );
 	// phpcs:enable WordPress.Security.NonceVerification.Recommended
-	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! ec_network_link_session_transport_ok() || ! $return ) {
+	if ( ! ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) || ! ec_network_link_session_transport_ok() ) {
+		wp_die( 'Invalid Link Page sign-in request.', '', array( 'response' => 400 ) );
+	}
+	if ( ! $return ) {
+		// Background sign-in must never strand a visitor on an error page.
+		if ( $auto && ! $explicit ) {
+			nocache_headers();
+			wp_safe_redirect( trailingslashit( (string) ec_get_site_url( 'link_pages' ) ) );
+			exit;
+		}
 		wp_die( 'Invalid Link Page sign-in request.', '', array( 'response' => 400 ) );
 	}
 
