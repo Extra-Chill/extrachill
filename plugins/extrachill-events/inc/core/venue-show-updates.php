@@ -10,7 +10,8 @@
  *   - consent identity `venue_show_updates` on the `venue` taxonomy, stored
  *     in the extrachill-users entity-subscriptions table (no new table);
  *   - signed-in fans toggle it through the generic entity-subscribe
- *     abilities (assets/js/local-scene-digest.js, data-attribute driven);
+ *     abilities (`extrachill/events` subscription-toggle piece,
+ *     assets/js/interactivity/subscription-toggle.js);
  *   - signed-out fans use the guest double opt-in with `scope: venue`;
  *   - the weekly "This week at {venue}" email is the shared digest runner
  *     (`extrachill_events_run_venue_show_updates()`), with the shared signed
@@ -26,6 +27,8 @@
  */
 
 defined( 'ABSPATH' ) || exit;
+
+require_once __DIR__ . '/interactivity-subscription-toggle.php';
 
 const EXTRACHILL_EVENTS_VENUE_UPDATES_OFFER_META = 'ec_venue_show_updates';
 
@@ -77,11 +80,7 @@ function extrachill_events_render_venue_show_updates_control( WP_Term $venue, st
 	<aside class="notice notice-info venue-show-updates" data-venue-show-updates data-ec-track-placement="<?php echo esc_attr( $placement ); ?>">
 		<p class="venue-show-updates__heading"><strong><?php echo esc_html( $heading ); ?></strong></p>
 		<?php if ( is_user_logged_in() ) : ?>
-			<div data-local-scene-digest-control>
-				<?php extrachill_events_enqueue_venue_show_updates_toggle(); ?>
-				<button class="button-secondary button-small" type="button" disabled aria-pressed="false" data-local-scene-digest data-entity-type="<?php echo esc_attr( EXTRACHILL_EVENTS_VENUE_UPDATES_ENTITY ); ?>" data-taxonomy="<?php echo esc_attr( EXTRACHILL_EVENTS_VENUE_UPDATES_TAXONOMY ); ?>" data-label-on="<?php esc_attr_e( 'Getting show updates', 'extrachill-events' ); ?>" data-label-off="<?php esc_attr_e( 'Get show updates', 'extrachill-events' ); ?>" data-status-on="<?php esc_attr_e( 'Weekly show updates from this venue are on.', 'extrachill-events' ); ?>" data-status-off="<?php esc_attr_e( 'One email a week when this venue has shows coming up.', 'extrachill-events' ); ?>" data-endpoint="<?php echo esc_url( rest_url( 'wp-abilities/v1/abilities/' ) ); ?>" data-nonce="<?php echo esc_attr( wp_create_nonce( 'wp_rest' ) ); ?>" data-slug="<?php echo esc_attr( $venue->slug ); ?>" data-ec-track="<?php echo esc_attr( 'venue-updates-toggle-' . sanitize_key( $placement ) ); ?>"><?php esc_html_e( 'Get show updates', 'extrachill-events' ); ?></button>
-				<p class="venue-show-updates__status" data-local-scene-digest-status></p>
-			</div>
+			<?php echo extrachill_events_render_venue_show_updates_toggle( $venue, $placement ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the toggle helpers. ?>
 		<?php else : ?>
 			<p><?php esc_html_e( 'One email a week when this venue has shows coming up. No ticket needed, unsubscribe any time.', 'extrachill-events' ); ?></p>
 			<?php extrachill_events_render_guest_digest_form( $venue, $placement, 'venue' ); ?>
@@ -90,9 +89,40 @@ function extrachill_events_render_venue_show_updates_control( WP_Term $venue, st
 	<?php
 }
 
-/** Enqueue the shared progressive subscription toggle. */
-function extrachill_events_enqueue_venue_show_updates_toggle(): void {
-	wp_enqueue_script( 'extrachill-events-local-scene-digest', EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/local-scene-digest.js', array(), EXTRACHILL_EVENTS_VERSION, true );
+/**
+ * Signed-in venue show-updates toggle (`extrachill/events` subscription-toggle piece).
+ *
+ * @param WP_Term $venue     Venue term.
+ * @param string  $placement Analytics placement.
+ * @return string Server-rendered toggle markup.
+ */
+function extrachill_events_render_venue_show_updates_toggle( WP_Term $venue, string $placement ): string {
+	$label_off = __( 'Get show updates', 'extrachill-events' );
+	$root      = extrachill_events_subscription_toggle_attributes(
+		array(
+			'slug'        => (string) $venue->slug,
+			'entity_type' => EXTRACHILL_EVENTS_VENUE_UPDATES_ENTITY,
+			'taxonomy'    => EXTRACHILL_EVENTS_VENUE_UPDATES_TAXONOMY,
+			'label_on'    => __( 'Getting show updates', 'extrachill-events' ),
+			'label_off'   => $label_off,
+			'status_on'   => __( 'Weekly show updates from this venue are on.', 'extrachill-events' ),
+			'status_off'  => __( 'One email a week when this venue has shows coming up.', 'extrachill-events' ),
+		)
+	);
+	$button    = extrachill_events_subscription_toggle_button(
+		$label_off,
+		'button-secondary button-small',
+		sprintf( 'data-ec-track="%s"', esc_attr( 'venue-updates-toggle-' . sanitize_key( $placement ) ) )
+	);
+
+	return extrachill_events_interactivity_render(
+		sprintf(
+			'<div data-local-scene-digest-control%1$s>%2$s<p class="venue-show-updates__status"%3$s></p></div>',
+			$root,
+			$button,
+			extrachill_events_subscription_toggle_status_attribute()
+		)
+	);
 }
 
 /**

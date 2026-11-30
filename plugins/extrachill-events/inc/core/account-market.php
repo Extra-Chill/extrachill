@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/interactivity-subscription-toggle.php';
+
 /**
  * Get the current user's resolved Local Scene.
  *
@@ -526,11 +528,12 @@ add_action( 'template_redirect', 'extrachill_events_handle_archive_scene_update'
  *   - logged out                         → one panel, two signed intents:
  *                                          subscribe (primary) / save (secondary).
  *
- * The live digest toggle keeps the markup contract of
- * assets/js/local-scene-digest.js: a `[data-local-scene-digest-control]`
- * container holding the `[data-local-scene-digest-status]` span and the
- * `[data-local-scene-digest]` button, rendered by
- * extrachill_events_render_local_scene_digest_control().
+ * The live digest toggle is the `extrachill/events` subscription-toggle
+ * piece (assets/js/interactivity/subscription-toggle.js): this aside is the
+ * interactive root carrying the toggle context, the status span binds
+ * `context.status`, and extrachill_events_render_local_scene_digest_control()
+ * prints the button. The aside runs through the directive processor so the
+ * first paint matches the hydrated state.
  *
  * @hook extrachill_archive_below_calendar
  */
@@ -559,8 +562,15 @@ function extrachill_events_render_archive_scene_cta(): void {
 	}
 
 	$has_digest_control = $is_logged_in && null === $intent && $is_current;
+	$digest_control     = $has_digest_control ? ' data-local-scene-digest-control' . extrachill_events_subscription_toggle_attributes(
+		array(
+			'slug'   => (string) $term->slug,
+			'status' => __( 'Checking your subscription…', 'extrachill-events' ),
+		)
+	) : '';
+	ob_start();
 	?>
-	<aside class="events-market-context<?php echo $is_logged_in ? '' : ' events-market-context--quiet'; ?>"<?php echo $has_digest_control ? ' data-local-scene-digest-control' : ''; ?> role="status" aria-live="polite" aria-label="<?php esc_attr_e( 'City preference and weekly email', 'extrachill-events' ); ?>">
+	<aside class="events-market-context<?php echo $is_logged_in ? '' : ' events-market-context--quiet'; ?>"<?php echo $digest_control; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Attributes escaped by the toggle helper. ?> role="status" aria-live="polite" aria-label="<?php esc_attr_e( 'City preference and weekly email', 'extrachill-events' ); ?>">
 		<div class="events-market-context__copy">
 			<?php if ( ! $is_logged_in ) : ?>
 				<strong><?php echo esc_html( sprintf( /* translators: %s: City name. */ __( 'Get %s shows in your inbox', 'extrachill-events' ), $term->name ) ); ?></strong>
@@ -593,7 +603,7 @@ function extrachill_events_render_archive_scene_cta(): void {
 				<?php endif; ?>
 			<?php endif; ?>
 			<?php if ( $has_digest_control ) : ?>
-				<span data-local-scene-digest-status><?php esc_html_e( 'Checking your subscription…', 'extrachill-events' ); ?></span>
+				<span<?php echo extrachill_events_subscription_toggle_status_attribute(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static attribute markup. ?>><?php esc_html_e( 'Checking your subscription…', 'extrachill-events' ); ?></span>
 			<?php endif; ?>
 		</div>
 		<div class="events-market-context__actions">
@@ -625,5 +635,7 @@ function extrachill_events_render_archive_scene_cta(): void {
 		</div>
 	</aside>
 	<?php
+	$html = (string) ob_get_clean();
+	echo $has_digest_control ? extrachill_events_interactivity_render( $html ) : $html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Markup escaped while buffering.
 }
 add_action( 'extrachill_archive_below_calendar', 'extrachill_events_render_archive_scene_cta', 10 );

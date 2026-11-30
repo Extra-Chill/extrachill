@@ -12,6 +12,9 @@
     },
     "tests/booking-boundary.php": {
       "environment": "standalone-php"
+    },
+    "tests/interactivity-subscription-toggle.php": {
+      "environment": "standalone-php"
     }
   }
 }
