@@ -91,8 +91,8 @@ export function restUrl( root, route, query = {} ) {
  * Rejects with the route's own error message (as apiFetch did) so callers
  * can show it, or an empty message so they fall back to their own copy.
  *
- * @param {string} route         Route under the REST root.
- * @param {Object} options       Request options.
+ * @param {string} route          Route under the REST root.
+ * @param {Object} options        Request options.
  * @param {string} options.method HTTP method.
  * @param {Object} options.data   JSON body.
  * @param {Object} options.query  Query args.
@@ -289,7 +289,9 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 			}
 
 			const data = { email, turnstile_response: turnstileToken( form ) };
-			const passwordInput = form.querySelector( 'input[name="password"]' );
+			const passwordInput = form.querySelector(
+				'input[name="password"]'
+			);
 			if ( passwordInput ) {
 				if ( ! passwordInput.value ) {
 					setStatus( context, 'error', text( 'needPw' ) );
@@ -440,7 +442,7 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 							? text( 'checkedInAt', 'Checked in %s' ).replace(
 									'%s',
 									response.redeemed_at
-							  )
+								)
 							: null;
 				} )
 				.catch( () => {
@@ -471,7 +473,7 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 							? text( 'redeemedAt', 'Redeemed %s' ).replace(
 									'%s',
 									response.redeemed_at
-							  )
+								)
 							: text( 'redeemed', 'Redeemed' );
 					context.redeemed = true;
 					context.redeemDisplay = 'none';

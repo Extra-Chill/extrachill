@@ -138,7 +138,6 @@ export const { state, actions } = store( 'extrachill/events', {
 		 * @param {InputEvent} event Input event.
 		 */
 		filterDoorList( event ) {
-			const context = getContext();
 			const input = event.target;
 			const list = document.getElementById(
 				input.getAttribute( 'aria-controls' )
@@ -146,6 +145,7 @@ export const { state, actions } = store( 'extrachill/events', {
 			if ( ! list ) {
 				return;
 			}
+			const context = getContext();
 
 			const rows = readDoorRows( list );
 			const query = foldName( input.value );
