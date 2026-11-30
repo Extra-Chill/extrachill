@@ -135,6 +135,18 @@ repo-relative `local_path`s (`plugins/<id>`, `themes/<id>`), which Homeboy
 resolves from the workspace root. A replaced, failed or cancelled run heals on
 the next run, because selection always starts from the server's state.
 
+Packaging fails closed (#2038). Both deploy workflows set
+`HOMEBOY_REQUIRE_FRONTEND=1` on every step that builds packages. Without it,
+the WordPress build reports a failed `npm run build` as a warning and zips the
+source tree without `build/`. Components with a `build` script declare the
+compiled files they need in
+`extensions.wordpress.settings.package_artifacts`, and the packager fails if a
+listed file is missing. This applies to release builds too, which run in the
+reusable homeboy-action workflow where this repo cannot set the environment.
+`tools/check-build-artifacts.mjs` requires every build-script component to make
+that declaration. Components that have not been migrated yet are listed in its
+`PENDING` set, and that list may only shrink.
+
 ### Cutover / rollback
 
 - Pause polling with `DEPLOY_AUTOMATION=paused`, and never enable both models.

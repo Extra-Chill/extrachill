@@ -64,6 +64,21 @@ class MonorepoDeployTest(unittest.TestCase):
         self.assertLess(order.index("Network rig gate"), order.index("Deploy"))
         self.assertEqual(names["Network rig gate"]["env"]["HOMEBOY_SETTINGS_JSON"], "${{ steps.plan.outputs.gate_settings_json }}")
 
+    def test_frontend_build_failures_fail_closed(self):
+        # #2038: the WordPress build downgrades a failed frontend build to a
+        # warning unless HOMEBOY_REQUIRE_FRONTEND=1, then ships a zip without
+        # build/. Every packaging step must run with it set.
+        workflow = yaml.safe_load(WORKFLOW.read_text())
+        self.assertEqual(workflow["env"]["HOMEBOY_REQUIRE_FRONTEND"], "1")
+        legacy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text())
+        packaging = [
+            step for job in legacy["jobs"].values() for step in job.get("steps", [])
+            if "--outdated --dry-run" in str(step.get("run", ""))
+        ]
+        self.assertTrue(packaging)
+        for step in packaging:
+            self.assertEqual(step["env"]["HOMEBOY_REQUIRE_FRONTEND"], "1", step.get("name"))
+
     def test_plan_passes_current_packages_to_the_gate(self):
         workflow = yaml.safe_load(WORKFLOW.read_text())
         plan = next(s for s in workflow["jobs"]["deploy"]["steps"] if s.get("id") == "plan")

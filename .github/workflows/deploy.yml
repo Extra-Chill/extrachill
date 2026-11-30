@@ -469,6 +469,8 @@ jobs:
         shell: bash
         env:
           RELEASE_SET: ${{ steps.release_set.outputs.release_set_json }}
+          # Fail closed when a component's frontend build fails (#2038).
+          HOMEBOY_REQUIRE_FRONTEND: '1'
         run: |
           set -euo pipefail
           root="${RUNNER_TEMP}/network-preview"

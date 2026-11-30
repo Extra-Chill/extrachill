@@ -35,6 +35,9 @@ concurrency:
 env:
   HOMEBOY_VERSION: '0.509.3'
   HOMEBOY_SHA256: 'ad54508dc2288fed2e8baaac4d4bde0487739c6963c1b9e9a27351a83f6a158a'
+  # The WordPress build otherwise downgrades a failed frontend build to a
+  # warning and packages the source tree without build/ (#2038). Fail closed.
+  HOMEBOY_REQUIRE_FRONTEND: '1'
 
 jobs:
   deploy:

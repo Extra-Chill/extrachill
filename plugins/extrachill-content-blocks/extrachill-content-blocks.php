@@ -25,6 +25,8 @@ define( 'EXTRACHILL_CONTENT_BLOCKS_VERSION', '1.15.2' );
 define( 'EXTRACHILL_CONTENT_BLOCKS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_CONTENT_BLOCKS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
+require_once __DIR__ . '/inc/blocks-directory.php';
+
 /**
  * Register the extrachill-content ability category.
  *
@@ -117,8 +119,7 @@ extrachill_content_blocks_load_abilities();
  * since block.json only references render.php, JS, and CSS.
  */
 function extrachill_content_blocks_load_business_logic() {
-	$blocks_dir = file_exists( __DIR__ . '/build/blocks' ) ? 'build/blocks' : 'src/blocks';
-	$base       = __DIR__ . '/' . $blocks_dir;
+	$base = __DIR__ . '/' . extrachill_content_blocks_logic_dir( __DIR__ );
 
 	$logic_files = array(
 		'/band-name-generator/index.php',
@@ -162,11 +163,16 @@ extrachill_content_blocks_register_cli_commands();
 /**
  * Register the shared content blocks.
  *
- * In development: registers from src/blocks/
- * In production: registers from build/blocks/ (created by build process)
+ * Registers from build/blocks/ (created by `npm run build`). Outside
+ * production a checkout without build/ falls back to src/blocks/; in
+ * production a missing build/ is reported and blocks are not registered.
  */
 function extrachill_content_blocks_register_blocks() {
-	$blocks_dir = file_exists( __DIR__ . '/build/blocks' ) ? 'build/blocks' : 'src/blocks';
+	$blocks_dir = extrachill_content_blocks_resolve_blocks_dir( __DIR__, wp_get_environment_type() );
+	if ( null === $blocks_dir ) {
+		extrachill_content_blocks_report_missing_build();
+		return;
+	}
 
 	register_block_type( __DIR__ . '/' . $blocks_dir . '/trivia' );
 	register_block_type( __DIR__ . '/' . $blocks_dir . '/image-voting' );
