@@ -75,6 +75,9 @@ permissions:
 # of waiting on GitHub's best-effort cron (#243, #1727).
 env:
   TOOLCHAIN_COMPONENT: wp-coding-agents
+  # A failed frontend build or a missing block asset fails the package build
+  # instead of producing a package without built assets (#2036).
+  HOMEBOY_REQUIRE_FRONTEND: '1'
 
 # Deploys queue; they never race each other on the same server.
 concurrency:

@@ -64,6 +64,9 @@ concurrency:
 env:
   # Pinned: floating refs make journey failures unattributable.
   WP_CODEBOX_REF: v0.33.2
+  # A failed frontend build or a missing block asset fails the package build
+  # instead of producing a package without built assets (#2036).
+  HOMEBOY_REQUIRE_FRONTEND: '1'
   DEFAULT_JOURNEYS: '["musician-link-page-onboarding","returning-artist-link-page","anonymous-event-submission","show-ratings-fan","photo-contest-night"]'
 
 jobs:

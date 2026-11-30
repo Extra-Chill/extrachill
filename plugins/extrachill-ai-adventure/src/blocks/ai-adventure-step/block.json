@@ -32,6 +32,5 @@
 	},
 	"parent": [ "extrachill/ai-adventure-path" ],
 	"textdomain": "extrachill-ai-adventure",
-	"editorScript": "file:./index.js",
-	"editorStyle": "file:./index.css"
+	"editorScript": "file:./index.js"
 }
