@@ -2,8 +2,9 @@
 /**
  * Events Interactivity store (`extrachill/events`).
  *
- * Events business logic that needs client behavior (digest offers, entity
- * subscription toggles) lives in one events-owned Interactivity API store.
+ * Events business logic that needs client behavior (digest offers, the guest
+ * digest signup form, entity subscription toggles) lives in one events-owned
+ * Interactivity API store.
  * Generic UI belongs in the theme's `extrachill/ui` store instead.
  *
  * Every piece is its own script module at

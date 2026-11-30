@@ -22,6 +22,8 @@ const MIGRATED = {
 	// extrachill#2029: scope tabs and Near Me run on the Interactivity router.
 	'assets/js/discovery.js': 'extrachill-events-discovery',
 	'assets/js/near-me.js': 'extrachill-events-near-me',
+	'assets/js/guest-digest.js': 'extrachill-events-guest-digest',
+	'assets/js/vendor-application.js': 'extrachill-events-vendor-application',
 };
 
 function sourceFiles( dir ) {
@@ -93,6 +95,7 @@ describe( 'extrachill/events migration allow-list', () => {
 		expect( [ ...pieces ].sort() ).toEqual( [
 			'calendar-router',
 			'digest-offer',
+			'guest-digest',
 			'near-me-location',
 			'subscription-toggle',
 		] );
