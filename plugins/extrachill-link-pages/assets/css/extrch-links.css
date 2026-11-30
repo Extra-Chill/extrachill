@@ -212,6 +212,13 @@ body {
   padding: 1.3em;
   font-size: 1.2em;
 }
+/* The router region keeps the wrapper's centered column layout. */
+.extrch-link-page-tabs-region {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 100%;
+}
 .extrch-link-page-tabs {
   display: flex;
   gap: .5rem;

@@ -487,15 +487,10 @@ function ec_enqueue_link_page_minimal_assets( $link_page_id, $owner = null ) {
 		wp_enqueue_style( $handle );
 	}
 	wp_enqueue_style( 'extrch-font-awesome' );
-	$scripts = array(
-		'extrch-share-modal'       => 'assets/js/extrch-share-modal.js',
+	foreach ( array(
 		'extrch-public-tracking'   => 'assets/js/link-page-public-tracking.js',
 		'extrch-link-page-youtube' => 'assets/js/link-page-youtube-embed.js',
-	);
-	if ( ec_read_link_page_tabs( $link_page_id ) ) {
-		$scripts['extrch-link-page-tabs'] = 'assets/js/link-page-tabs.js';
-	}
-	foreach ( $scripts as $handle => $path ) {
+	) as $handle => $path ) {
 		$file  = EXTRACHILL_LINK_PAGES_PLUGIN_DIR . $path;
 		$mtime = file_exists( $file ) ? filemtime( $file ) : false;
 		wp_enqueue_script( $handle, plugins_url( $path, EXTRACHILL_LINK_PAGES_PLUGIN_FILE ), array(), false !== $mtime ? (string) $mtime : EXTRACHILL_LINK_PAGES_VERSION, true );
@@ -504,6 +499,123 @@ function ec_enqueue_link_page_minimal_assets( $link_page_id, $owner = null ) {
 	// @font-face rules itself, so typography renders with no owner plugin
 	// loaded (extrachill-link-pages#37).
 	ec_enqueue_link_page_fonts( $link_page_id );
+}
+
+/**
+ * Register the `extrachill-link-pages` store (share, subscribe and tabs).
+ *
+ * The dialogs are theme `extrachill/ui` modals; this module only adds the
+ * Link Page business actions. Tab links navigate through core's
+ * `@wordpress/interactivity-router`, imported on first use, so swapped tab
+ * content is hydrated like the first paint. Registration is idempotent.
+ */
+function ec_register_link_page_script_modules() {
+	if ( ! function_exists( 'wp_register_script_module' ) ) {
+		return;
+	}
+	$path = 'assets/js/link-page-store.js';
+	$file = EXTRACHILL_LINK_PAGES_PLUGIN_DIR . $path;
+	wp_register_script_module(
+		'extrachill-link-pages/store',
+		plugins_url( $path, EXTRACHILL_LINK_PAGES_PLUGIN_FILE ),
+		array(
+			array( 'id' => '@wordpress/interactivity' ),
+			array(
+				'id'     => '@wordpress/interactivity-router',
+				'import' => 'dynamic',
+			),
+		),
+		file_exists( $file ) ? (string) filemtime( $file ) : EXTRACHILL_LINK_PAGES_VERSION
+	);
+}
+
+/**
+ * Enqueue the share and subscribe store and seed its translated labels.
+ *
+ * Public so hosts that render a subscribe form outside a Link Page can reuse
+ * the same behavior instead of shipping a copy.
+ */
+function ec_link_page_enqueue_public_store() {
+	if ( ! function_exists( 'wp_enqueue_script_module' ) ) {
+		return;
+	}
+	ec_register_link_page_script_modules();
+	wp_enqueue_script_module( 'extrachill-link-pages/store' );
+	if ( function_exists( 'wp_interactivity_state' ) ) {
+		wp_interactivity_state(
+			'extrachill-link-pages',
+			array(
+				'copyLabel'      => __( 'Copy Link', 'extrachill-link-pages' ),
+				'copiedLabel'    => __( 'Copied!', 'extrachill-link-pages' ),
+				'copyErrorLabel' => __( 'Error', 'extrachill-link-pages' ),
+			)
+		);
+	}
+}
+
+/**
+ * Render a Link Page dialog through the theme's `extrachill/ui` modal.
+ *
+ * The theme owns modal mechanics on every network site, including the Link
+ * Page host. This runtime also renders without the theme (standalone tests,
+ * other hosts), so it then prints the same closed `ec-modal` shell, inert.
+ *
+ * @param array $args extrachill_ui_modal() arguments (`id`, `header`,
+ *                    `content`, `close_label`, `initial_focus`, `content_attributes`).
+ * @return string Dialog HTML.
+ */
+function ec_link_page_modal( array $args ) {
+	if ( function_exists( 'extrachill_ui_modal' ) ) {
+		return extrachill_ui_modal( $args );
+	}
+	$id         = (string) ( $args['id'] ?? '' );
+	$attributes = '';
+	foreach ( (array) ( $args['content_attributes'] ?? array() ) as $name => $value ) {
+		$attributes .= ' ' . esc_attr( (string) $name ) . '="' . esc_attr( (string) $value ) . '"';
+	}
+	return sprintf(
+		'<div id="%1$s" class="ec-modal" role="dialog" aria-modal="true" aria-labelledby="%2$s" hidden><div class="ec-modal__backdrop" aria-hidden="true"></div><div class="ec-modal__content"%3$s><div class="ec-modal__header">%4$s<button type="button" data-modal-close aria-label="%5$s">&times;</button></div><div class="ec-modal__body">%6$s</div></div></div>',
+		esc_attr( $id ),
+		esc_attr( (string) ( $args['labelledby'] ?? $id . '-title' ) ),
+		$attributes,
+		(string) ( $args['header'] ?? '' ),
+		esc_attr( (string) ( $args['close_label'] ?? '' ) ),
+		(string) ( $args['content'] ?? '' )
+	);
+}
+
+/**
+ * Attributes that make an element open a Link Page dialog.
+ *
+ * @param string $modal_id Dialog id.
+ * @param array  $payload  Data the dialog's store reads (share URL and title).
+ * @return string Escaped attribute string, or '' without the theme.
+ */
+function ec_link_page_modal_trigger_attributes( $modal_id, array $payload = array() ) {
+	if ( ! function_exists( 'extrachill_ui_modal_trigger_attributes' ) ) {
+		return '';
+	}
+	return extrachill_ui_modal_trigger_attributes( $modal_id, $payload );
+}
+
+/**
+ * Print script modules for the isolated public shell.
+ *
+ * The shell skips wp_head()/wp_footer(), where core prints the import map,
+ * enqueued modules (the theme's `extrachill/ui` pieces, this plugin's store
+ * and `@wordpress/interactivity`) and the Interactivity state, so it prints
+ * them here after the classic footer scripts.
+ */
+function ec_print_link_page_script_modules() {
+	if ( ! function_exists( 'wp_script_modules' ) ) {
+		return;
+	}
+	$modules = wp_script_modules();
+	foreach ( array( 'print_import_map', 'print_script_module_preloads', 'print_enqueued_script_modules', 'print_script_module_data' ) as $printer ) {
+		if ( method_exists( $modules, $printer ) ) {
+			$modules->$printer();
+		}
+	}
 }
 
 /** Make a CSS custom-property name or value safe to print inside a <style> element. */
@@ -599,6 +711,11 @@ function ec_render_link_page_public_head( $link_page_id, $data, $projection ) {
 		$seo['title']     = $title;
 		$seo['canonical'] = ec_get_link_page_tab_url( $link_page_id, $tab );
 	}
+	// Tab navigation swaps the body only; the store copies this per-document
+	// value onto the canonical link after each swap.
+	if ( function_exists( 'wp_interactivity_state' ) ) {
+		wp_interactivity_state( 'extrachill-link-pages', array( 'canonicalUrl' => esc_url_raw( (string) $seo['canonical'] ) ) );
+	}
 	$schema_override = null;
 	if ( ! empty( $seo['schema'] ) && is_array( $seo['schema'] ) && function_exists( 'add_filter' ) && function_exists( 'remove_filter' ) ) {
 		$schema_override = static function () use ( $seo ) {
@@ -692,6 +809,7 @@ function ec_link_page_sitemap_urls( $urls ) {
 }
 
 add_action( 'init', 'ec_register_link_page_public_styles', 20 );
+add_action( 'init', 'ec_register_link_page_script_modules', 20 );
 add_action( 'init', 'ec_register_link_page_public_rewrites', 25 );
 add_action( 'init', 'ec_maybe_flush_link_page_public_rewrites', 30 );
 add_action( 'template_redirect', 'ec_resolve_link_page_public_query', 5 );

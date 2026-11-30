@@ -43,6 +43,15 @@ $GLOBALS['_test_terms']       = array(
 	),
 );
 
+/**
+ * Theme modal renderer double: records the arguments and prints the body, so
+ * these tests pin what the template asks of the theme's extrachill/ui modal.
+ * The theme's own tests cover the rendered dialog.
+ */
+function extrachill_ui_modal( array $args ) {
+	$GLOBALS['_test_modal_args'] = $args;
+	return '<div id="' . $args['id'] . '" data-title="' . $args['title'] . '">' . $args['content'] . '</div>';
+}
 function add_action() {}
 function add_filter() {}
 function remove_filter() {}
@@ -223,24 +232,20 @@ function render_topic_modal() {
 $GLOBALS['_test_can_publish'] = true;
 $_GET                         = $valid_query;
 $modal_markup = render_topic_modal();
-check( 'valid authorized continuation marks modal for auto-open', false !== strpos( $modal_markup, 'data-auto-open="true"' ) );
-check( 'composer is a labelled dialog hidden until JS opens it', 1 === preg_match( '/id="new-topic-modal"[^>]+\bhidden\b[^>]+role="dialog"[^>]+aria-labelledby="new-topic-modal-title"/', $modal_markup ) );
-
-// This template uses no private modal shell classes. Keep its class vocabulary
-// pinned to the shared stylesheet shipped by the theme.
-$modal_classes = array();
-preg_match_all( '/\bclass="([^"]+)"/', $modal_markup, $modal_classes );
-check(
-	'composer markup uses the shared modal class contract',
-	array( 'ec-modal', 'ec-modal__backdrop', 'ec-modal__content', 'ec-modal__header', 'ec-modal__body' ) === $modal_classes[1]
-);
+check( 'valid authorized continuation auto-opens the modal', true === $GLOBALS['_test_modal_args']['auto_open'] );
+check( 'composer renders through the theme modal as new-topic-modal', 'new-topic-modal' === $GLOBALS['_test_modal_args']['id'] && false !== strpos( $modal_markup, 'new-topic-modal-description' ) );
+check( 'composer focuses the first enabled field on open', 'input[type="text"]:not(:disabled), textarea:not(:disabled)' === $GLOBALS['_test_modal_args']['initial_focus'] );
+check( 'Escape is left to the fullscreen block editor', '.blocks-everywhere-editor-is-fullscreen' === $GLOBALS['_test_modal_args']['escape_unless'] );
+check( 'composer no longer ships its own modal shell or script hooks', false === strpos( $modal_markup, 'data-auto-open' ) && false === strpos( $modal_markup, 'ec-modal' ) );
 
 $_GET = array_merge( $valid_query, array( 'entity_slug' => '../phish' ) );
-check( 'malformed continuation leaves modal closed', false !== strpos( render_topic_modal(), 'data-auto-open="false"' ) );
+render_topic_modal();
+check( 'malformed continuation leaves modal closed', false === $GLOBALS['_test_modal_args']['auto_open'] );
 
 $GLOBALS['_test_can_publish'] = false;
 $_GET                         = $valid_query;
-check( 'unauthorized continuation leaves modal closed', false !== strpos( render_topic_modal(), 'data-auto-open="false"' ) );
+render_topic_modal();
+check( 'unauthorized continuation leaves modal closed', false === $GLOBALS['_test_modal_args']['auto_open'] );
 
 if ( $failures > 0 ) {
 	exit( 1 );

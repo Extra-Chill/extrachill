@@ -19,13 +19,24 @@ $active_route_tab = ec_link_page_active_route_tab( $link_page_id );
 $shape            = in_array( $data['settings']['profile_image_shape'], array( 'circle', 'rectangle', 'square' ), true ) ? $data['settings']['profile_image_shape'] : 'square';
 $wrapper_class    = 'extrch-link-page-content-wrapper' . ( empty( $data['settings']['overlay_enabled'] ) ? ' no-overlay' : '' );
 $image_style      = ! empty( $data['background_image_url'] ) ? '--link-page-background-image-url:url("' . esc_url( $data['background_image_url'] ) . '");' : '';
+$share_page_url   = $active_route_tab ? ec_get_link_page_tab_url( $link_page_id, $active_route_tab ) : ec_get_link_page_public_url( $link_page_id );
+// The page URL changes with the tab, so it is store state (re-read from each
+// tab document the router loads), not part of the trigger payload.
+if ( function_exists( 'wp_interactivity_state' ) ) {
+	wp_interactivity_state( 'extrachill-link-pages', array( 'pageShareUrl' => esc_url_raw( untrailingslashit( $share_page_url ) ) ) );
+}
+// Opens the shared share dialog for this page.
+$ec_page_share_trigger = ec_link_page_modal_trigger_attributes(
+	'extrch-share-modal',
+	array( 'title' => (string) $projection['display_title'] )
+);
 ?>
 <div class="extrch-link-page-container" data-button-fill="<?php echo esc_attr( $data['css_vars']['--link-page-button-fill'] ?? 'solid' ); ?>" data-button-shadow="<?php echo esc_attr( $data['css_vars']['--link-page-button-shadow'] ?? 'none' ); ?>" data-bg-type="<?php echo esc_attr( $data['css_vars']['--link-page-background-type'] ?? 'color' ); ?>" style="<?php echo esc_attr( $image_style ); ?>">
 	<div class="<?php echo esc_attr( $wrapper_class ); ?>" style="flex-grow:1;">
 		<?php echo $projection['_rendered_components']['before_header']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Validated provider output. ?>
 		<div class="extrch-link-page-header-content">
 			<?php echo $projection['_rendered_components']['header_actions']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Validated provider output. ?>
-			<button class="extrch-share-trigger extrch-share-page-trigger" aria-label="Share this page" data-share-type="page" data-share-url="<?php echo esc_url( untrailingslashit( $active_route_tab ? ec_get_link_page_tab_url( $link_page_id, $active_route_tab ) : ec_get_link_page_public_url( $link_page_id ) ) ); ?>" data-share-title="<?php echo esc_attr( $projection['display_title'] ); ?>"><i class="fas fa-ellipsis-h"></i></button>
+			<button type="button" class="extrch-share-trigger extrch-share-page-trigger" aria-label="Share this page" data-share-type="page" <?php echo $ec_page_share_trigger; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped attribute string. ?>><i class="fas fa-ellipsis-h"></i></button>
 			<?php
 			if ( $projection['profile_img_url'] ) :
 				?>
@@ -42,11 +53,18 @@ $image_style      = ! empty( $data['background_image_url'] ) ? '--link-page-back
 		$page_tabs  = ec_read_link_page_tabs( $link_page_id );
 		$active_tab = $active_route_tab ?? ( $page_tabs[0] ?? null );
 		$active_id  = $active_tab['id'] ?? null;
+		if ( $page_tabs ) {
+			// Router region: tab navigation swaps it through the Interactivity
+			// router, which hydrates the new markup (share triggers included).
+			echo '<div class="extrch-link-page-tabs-region" data-wp-interactive="extrachill-link-pages" data-wp-router-region="extrch-link-page-tabs">';
+		}
 		ec_render_link_page_tabs( $link_page_id, $page_tabs, $active_id );
 		$featured_seen   = false;
 		$active_sections = ec_link_page_tab_sections( $data['link_sections'], $page_tabs, $active_id );
 		if ( $page_tabs ) {
-			echo '<div class="extrch-link-page-tab-content">';
+			// Keyed per tab so a swap mounts fresh elements and contexts
+			// instead of patching the previous tab's triggers.
+			echo '<div class="extrch-link-page-tab-content" data-wp-key="' . esc_attr( 'tab-' . $active_id ) . '" data-wp-bind--aria-busy="state.tabBusy">';
 		}
 		foreach ( $active_sections as $section ) {
 			if ( $active_tab && 1 === count( $active_sections ) && 0 === strcasecmp( $section['section_title'] ?? '', $active_tab['label'] ) ) {
@@ -55,7 +73,7 @@ $image_style      = ! empty( $data['background_image_url'] ) ? '--link-page-back
 			echo ec_render_link_page_section_with_featured( $section, $link_page_id, ! empty( $data['settings']['youtube_embed_enabled'] ), $featured_seen ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by renderer.
 		}
 		if ( $page_tabs ) {
-			echo '</div>';
+			echo '</div></div>';
 		}
 		echo $projection['_rendered_components']['after_links']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Validated provider output.
 		echo $projection['_rendered_social_below']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Validated provider output.

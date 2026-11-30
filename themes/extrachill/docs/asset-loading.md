@@ -29,7 +29,8 @@ The frontend handle is not an admin-page or standalone-shell asset. Keep editor/
 | Script | Context | Entry Point |
 |--------|---------|-------------|
 | `assets/js/ui.js` | `extrachill/ui` Interactivity store (script module) | Registered by `extrachill_ui_register_script_module()` on `init`; enqueued by `extrachill_ui_enqueue()` only when a UI renderer such as `extrachill_ui_tabs()` prints markup
-| `assets/js/ui/<piece>.js` | `extrachill/ui` pieces: `dropdown`, `share`, `nav` (header search), `back-to-top` | `extrachill_ui_enqueue_piece( $piece )`, called by the piece's renderer only when it prints markup
+| `assets/js/ui/<piece>.js` | `extrachill/ui` pieces: `dropdown`, `share`, `nav` (header search), `back-to-top`, `modal` | `extrachill_ui_enqueue_piece( $piece )`, called by the piece's renderer only when it prints markup
+| `assets/js/ui/modal.js` | `extrachill/ui/modal` piece: modal actions merged into the `extrachill/ui` store (script module) | Registered and enqueued by `extrachill_ui_modal_enqueue()` (via `extrachill_ui_enqueue_piece( 'modal' )`) when `extrachill_ui_modal()` renders, or earlier by a host that prints the dialog after script modules (community composer) |
 | (none) | View tracking | Not present in current theme assets; the theme does not enqueue a view-tracking script. |
 
 ### Header Search Overlay Assets
@@ -48,6 +49,7 @@ Phase 2 pieces live in their own files: `assets/js/ui/<piece>.js` (a script modu
 - `extrachill_share_button()` (`inc/core/templates/share.php`, piece `share`): builds share URLs in PHP and renders a dropdown whose toggle tries the native share sheet first, with copy actions and funnel tracking.
 - `extrachill_ui_header_search()` (`ui-nav.php`, piece `nav`): header search modal overlay.
 - `extrachill_ui_back_to_top()` (`ui-back-to-top.php`, piece `back-to-top`): footer back-to-top button on singular views (`extrachill_show_back_to_top` filter).
+- `extrachill_ui_modal( array $args )` (`inc/components/ui-modal.php`) returns an `ec-modal` dialog (`role="dialog"`, `aria-modal`, labelled by its title) that is `hidden` on first paint. Its behavior is the `modal` piece (`assets/js/ui/modal.js`, module `extrachill/ui/modal`), which adds to the same `extrachill/ui` store: `state.modals[id]` holds `{ open, payload }`; triggers built with `extrachill_ui_modal_trigger_attributes( $id, $payload )` run `actions.openModal`; the close button and backdrop run `actions.closeModal`; Escape closes (unless `escape_unless` matches the document element, e.g. a fullscreen editor); Tab and Shift+Tab are trapped inside the dialog; on open focus moves to `initial_focus` (or the close button) and on close returns to the trigger. Body scroll is locked while any modal is open. `auto_open` opens on hydration. Header and body HTML are passed through untouched, so they can carry directives for another store (`extrachill-link-pages` reads `state.modals['extrch-share-modal'].payload`). Other code can drive a dialog with `actions.openModalById( id, payload )` and `actions.closeModalById( id )`.
 
 Sidebar assets (including `sidebar.css`) load via `extrachill_enqueue_sidebar_styles()` only when no `extrachill_sidebar_content` override replaces the sidebar, ensuring widgets render styled content without extra overhead.
 
@@ -207,6 +209,7 @@ assets/
     ui/share.js           # extrachill/ui share piece (native share, copy)
     ui/nav.js             # extrachill/ui nav piece (header search overlay)
     ui/back-to-top.js     # extrachill/ui back-to-top piece
+    ui/modal.js           # extrachill/ui modal piece
   /fonts/
     extrachill.svg        # Icon sprite with QR/download icons
 ```

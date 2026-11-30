@@ -27,6 +27,17 @@ $display_text = ! empty( $link_text ) ? $link_text : '';
 $share_url    = ! empty( $link_url ) ? $link_url : '#';
 $share_title  = ! empty( $link_text ) ? $link_text : 'Untitled Link';
 
+// The share dialog is the Link Pages runtime's `extrachill/ui` modal.
+$share_trigger = function_exists( 'ec_link_page_modal_trigger_attributes' )
+	? ec_link_page_modal_trigger_attributes(
+		'extrch-share-modal',
+		array(
+			'url'   => esc_url_raw( $share_url ),
+			'title' => $share_title,
+		)
+	)
+	: '';
+
 if ( $youtube_embed ) {
 	$link_classes .= ' extrch-youtube-embed-link';
 }
@@ -39,8 +50,7 @@ if ( $youtube_embed ) {
 			class="extrch-share-trigger extrch-share-item-trigger"
 			aria-label="Share this link"
 			data-share-type="link"
-			data-share-url="<?php echo esc_url( $share_url ); ?>"
-			data-share-title="<?php echo esc_attr( $share_title ); ?>">
+			<?php echo $share_trigger; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped attribute string. ?>>
 		<i class="fas fa-ellipsis-v"></i>
 	</button>
 </div>

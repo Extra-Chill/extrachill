@@ -683,6 +683,29 @@ function wp_add_inline_style( $handle, $data ) {
 	return true; }
 function wp_enqueue_script( $handle, $src = '', $deps = array(), $ver = false, $in_footer = false ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- stub mirrors the WordPress core signature.
 	$GLOBALS['ec_test']['enqueued_scripts'][] = $handle; }
+function wp_register_script_module( $id, $src = '', $deps = array(), $version = false ) {
+	$GLOBALS['ec_test']['registered_script_modules'][ $id ] = array(
+		'src'     => $src,
+		'deps'    => $deps,
+		'version' => $version,
+	); }
+function wp_enqueue_script_module( $id ) {
+	$GLOBALS['ec_test']['enqueued_script_modules'][] = $id; }
+function wp_interactivity_state( $store_namespace = '', $state = array() ) {
+	$GLOBALS['ec_test']['interactivity_state'][ $store_namespace ] = array_merge( $GLOBALS['ec_test']['interactivity_state'][ $store_namespace ] ?? array(), $state );
+	return $GLOBALS['ec_test']['interactivity_state'][ $store_namespace ]; }
+/** Records which core script-module printers the Link Page shell calls. */
+function wp_script_modules() {
+	return new class() {
+		public function print_import_map() {
+			$GLOBALS['ec_test']['script_module_printers'][] = __FUNCTION__; }
+		public function print_script_module_preloads() {
+			$GLOBALS['ec_test']['script_module_printers'][] = __FUNCTION__; }
+		public function print_enqueued_script_modules() {
+			$GLOBALS['ec_test']['script_module_printers'][] = __FUNCTION__; }
+		public function print_script_module_data() {
+			$GLOBALS['ec_test']['script_module_printers'][] = __FUNCTION__; }
+	}; }
 function wp_script_is( $handle, $status = 'registered' ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- stub mirrors the WordPress core signature.
 	return in_array( $handle, $GLOBALS['ec_test']['registered_script_handles'] ?? array(), true ); }
 

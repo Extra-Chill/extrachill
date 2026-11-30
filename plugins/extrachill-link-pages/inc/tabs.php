@@ -125,14 +125,21 @@ function ec_link_page_active_route_tab( $link_page_id ) {
 	return ( $route['link_page_id'] ?? null ) === (int) $link_page_id ? $route['tab'] : null;
 }
 
-/** Render navigation as ordinary page links, not an ARIA tab widget. */
+/**
+ * Render navigation as ordinary page links, not an ARIA tab widget.
+ *
+ * The links work without JavaScript. Inside the tabs router region (see
+ * templates/link-page.php) the `extrachill-link-pages` store turns a click into
+ * an Interactivity router navigation, and the nav's watch syncs the per-tab
+ * state (share URL, canonical) and focus after each swap.
+ */
 function ec_render_link_page_tabs( $link_page_id, array $tabs, $active_id ) {
 	if ( ! $tabs ) {
 		return;
 	}
-	echo '<nav class="extrch-link-page-tabs" aria-label="' . esc_attr__( 'Link Page sections', 'extrachill-link-pages' ) . '">';
+	echo '<nav class="extrch-link-page-tabs" aria-label="' . esc_attr__( 'Link Page sections', 'extrachill-link-pages' ) . '" data-wp-watch="callbacks.syncTabPage" data-wp-on-window--popstate="actions.rememberTabFocus">';
 	foreach ( $tabs as $tab ) {
-		echo '<a href="' . esc_url( ec_get_link_page_tab_url( $link_page_id, $tab ) ) . '"' . ( $tab['id'] === $active_id ? ' aria-current="page"' : '' ) . '>' . esc_html( $tab['label'] ) . '</a>';
+		echo '<a href="' . esc_url( ec_get_link_page_tab_url( $link_page_id, $tab ) ) . '" data-wp-on--click="actions.navigateTab"' . ( $tab['id'] === $active_id ? ' aria-current="page"' : '' ) . '>' . esc_html( $tab['label'] ) . '</a>';
 	}
 	echo '</nav>';
 }

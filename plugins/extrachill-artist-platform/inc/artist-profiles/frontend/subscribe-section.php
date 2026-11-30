@@ -8,7 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Load the shared subscription behavior and profile-specific presentation.
+ * Load the shared subscribe behavior and profile-specific presentation.
  *
  * @return void
  */
@@ -24,13 +24,11 @@ function ec_enqueue_artist_profile_subscribe_assets() {
 		EXTRACHILL_ARTIST_PLATFORM_VERSION
 	);
 
-	wp_enqueue_script(
-		'extrachill-subscribe',
-		EXTRACHILL_ARTIST_PLATFORM_PLUGIN_URL . 'inc/link-pages/live/assets/js/link-page-subscribe.js',
-		array(),
-		EXTRACHILL_ARTIST_PLATFORM_VERSION,
-		true
-	);
+	// Link Pages owns the subscribe POST behavior (an Interactivity store
+	// module); the form below opts into it with data-wp-interactive.
+	if ( function_exists( 'ec_link_page_enqueue_public_store' ) ) {
+		ec_link_page_enqueue_public_store();
+	}
 }
 add_action( 'wp_enqueue_scripts', 'ec_enqueue_artist_profile_subscribe_assets' );
 
