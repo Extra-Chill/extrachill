@@ -78,8 +78,8 @@ function ec_sync_link_page_feed_ingestion( $link_page_id, $meta_keys = array( '_
 	$registry = ec_link_page_feed_registry();
 	$previous = is_array( $registry[ $link_page_id ] ?? null ) ? $registry[ $link_page_id ] : array();
 
-	$result['added']   = array_values( array_diff( array_keys( $sources ), array_keys( $previous ) ) );
-	$result['removed'] = array_values( array_diff( array_keys( $previous ), array_keys( $sources ) ) );
+	$result['added']   = array_map( 'strval', array_values( array_diff( array_keys( $sources ), array_keys( $previous ) ) ) );
+	$result['removed'] = array_map( 'strval', array_values( array_diff( array_keys( $previous ), array_keys( $sources ) ) ) );
 	if ( $sources ) {
 		$registry[ $link_page_id ] = $sources;
 	} else {
@@ -167,7 +167,7 @@ add_action( EC_LINK_PAGE_FEED_PAGE_HOOK, 'ec_run_link_page_feed_ingestion_for_pa
  * error on that source.
  *
  * @param int $link_page_id Link page ID on the current (storage) site.
- * @return array<string, true|string> Per-source result: true or an error code.
+ * @return array<array-key, true|string> Per-source result keyed by source key: true or an error code.
  */
 function ec_ingest_link_page_feeds( $link_page_id ) {
 	$link_page_id = absint( $link_page_id );
@@ -193,7 +193,7 @@ function ec_ingest_link_page_feeds( $link_page_id ) {
 				$previous,
 				array( 'error' => $parsed->get_error_code() )
 			);
-			$results[ $key ] = $parsed->get_error_code();
+			$results[ $key ] = (string) $parsed->get_error_code();
 			continue;
 		}
 		$items           = ec_merge_link_page_ingested_items( $previous['items'] ?? array(), $parsed['items'] );
@@ -238,6 +238,10 @@ function ec_ingest_link_page_feeds( $link_page_id ) {
  * @return string|WP_Error Response body.
  */
 function ec_fetch_link_page_feed_url( $url, $max_bytes = 2097152 ) {
+	// Feed and item URLs are owner- or remote-supplied: refuse local and private hosts.
+	if ( function_exists( 'wp_http_validate_url' ) && ! wp_http_validate_url( $url ) ) {
+		return new WP_Error( 'link_page_feed_url_rejected', 'The feed URL is not a public HTTP(S) address.' );
+	}
 	$status = 0;
 	foreach ( array( false, true ) as $browser_mode ) {
 		if ( class_exists( '\DataMachine\Core\HttpClient' ) ) {
@@ -281,7 +285,7 @@ function ec_fetch_link_page_feed_url( $url, $max_bytes = 2097152 ) {
 /**
  * Parse RSS 2.0, RSS 1.0 (RDF) or Atom into normalized items.
  *
- * @param string $xml Raw feed document.
+ * @param mixed $xml Raw feed document.
  * @return array{title: string, items: array<int, array<string, string>>}|WP_Error
  */
 function ec_parse_link_page_feed( $xml ) {
