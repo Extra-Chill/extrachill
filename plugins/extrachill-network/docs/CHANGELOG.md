@@ -1,5 +1,15 @@
 # Changelog
 
+## [2.48.11] - 2026-11-30
+
+### Fixed
+- accept link page tab URLs as SSO return destinations
+
+## [2.48.10] - 2026-11-30
+
+### Fixed
+- fail package builds on missing frontend assets; fix ai-adventure styles and users login-register editor assets
+
 ## [2.48.9] - 2026-11-30
 
 ### Fixed

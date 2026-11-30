@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.78.0] - 2026-11-30
+
+### Added
+- add wp extrachill features list|set for rollout tiers
+
+### Changed
+- remove Artist Dispatch
+
+### Fixed
+- fail package builds on missing frontend assets; fix ai-adventure styles and users login-register editor assets
+- migrate Users, Shop, and shared buttons to semantic classes
+- align phase 2 plugin media queries with breakpoint tokens
+- end Link Pages and network sessions on logout
+- resolve @extrachill workspace packages via file: specs
+
 ## [0.77.3] - 2026-11-28
 
 ### Fixed

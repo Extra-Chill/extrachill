@@ -5,9 +5,8 @@
   "scripts": {
     "build": "npm run build:blocks && npm run copy:block-files",
     "test:unit:js": "wp-scripts test-unit-jest",
-    "build:blocks": "npm run build:login-register && npm run build:login-register:view && npm run build:password-reset && npm run build:onboarding && npm run build:concert-attendance",
-    "build:login-register": "wp-scripts build blocks/login-register/src/index.js --output-path=build/login-register",
-    "build:login-register:view": "wp-scripts build blocks/login-register/view.js --output-path=build/login-register",
+    "build:blocks": "npm run build:login-register && npm run build:password-reset && npm run build:onboarding && npm run build:concert-attendance",
+    "build:login-register": "wp-scripts build blocks/login-register/src/index.js blocks/login-register/view.js --output-path=build/login-register",
     "build:password-reset": "wp-scripts build blocks/password-reset/src/index.js --output-path=build/password-reset",
     "build:onboarding": "wp-scripts build blocks/onboarding/src/index.js --output-path=build/onboarding",
     "build:concert-attendance": "wp-scripts build blocks/concert-attendance/src/index.js --output-path=build/concert-attendance",

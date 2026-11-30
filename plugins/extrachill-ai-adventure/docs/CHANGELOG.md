@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.7] - 2026-11-30
+
+### Fixed
+- fail package builds on missing frontend assets; fix ai-adventure styles and users login-register editor assets
+
 ## [1.3.6] - 2026-11-29
 
 ### Fixed

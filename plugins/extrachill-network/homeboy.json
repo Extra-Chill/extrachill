@@ -4,7 +4,7 @@
   "extensions": {
     "wordpress": {
       "settings": {
-        "validation_dependencies": "data-machine",
+        "validation_dependencies": ["data-machine"],
         "test_path_excludes": [
           "tests/frontend-path-resolver-runtime-smoke.php"
         ],

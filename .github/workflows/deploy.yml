@@ -75,6 +75,9 @@ permissions:
 # of waiting on GitHub's best-effort cron (#243, #1727).
 env:
   TOOLCHAIN_COMPONENT: wp-coding-agents
+  # A failed frontend build or a missing block asset fails the package build
+  # instead of producing a package without built assets (#2036).
+  HOMEBOY_REQUIRE_FRONTEND: '1'
 
 # Deploys queue; they never race each other on the same server.
 concurrency:
@@ -384,23 +387,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "${RUNNER_TEMP}/homeboy-0.509.3"
+          mkdir -p "${RUNNER_TEMP}/homeboy-0.512.2"
           curl --fail --silent --show-error --location \
-            'https://github.com/Extra-Chill/homeboy/releases/download/v0.509.3/homeboy-x86_64-unknown-linux-gnu.tar.xz' \
-            --output "${RUNNER_TEMP}/homeboy-0.509.3.tar.xz"
+            'https://github.com/Extra-Chill/homeboy/releases/download/v0.512.2/homeboy-x86_64-unknown-linux-gnu.tar.xz' \
+            --output "${RUNNER_TEMP}/homeboy-0.512.2.tar.xz"
           printf '%s  %s\n' \
-            'ad54508dc2288fed2e8baaac4d4bde0487739c6963c1b9e9a27351a83f6a158a' \
-            "${RUNNER_TEMP}/homeboy-0.509.3.tar.xz" | sha256sum --check --strict
-          tar --extract --xz --file "${RUNNER_TEMP}/homeboy-0.509.3.tar.xz" \
-            --directory "${RUNNER_TEMP}/homeboy-0.509.3" --strip-components=1
-          chmod +x "${RUNNER_TEMP}/homeboy-0.509.3/homeboy"
+            '01b0f39c7486f11376615b8bcd15c49a2b51918ac565b11ce48e07103a02ed0a' \
+            "${RUNNER_TEMP}/homeboy-0.512.2.tar.xz" | sha256sum --check --strict
+          tar --extract --xz --file "${RUNNER_TEMP}/homeboy-0.512.2.tar.xz" \
+            --directory "${RUNNER_TEMP}/homeboy-0.512.2" --strip-components=1
+          chmod +x "${RUNNER_TEMP}/homeboy-0.512.2/homeboy"
           # Scope the pinned gate binary to the gate steps. Appending it to
           # GITHUB_PATH leaked it into every later step: the Deploy and Verify
           # homeboy-action steps then ran 0.383.15 instead of their own
           # resolved release. 0.383.15 predates `post:deploy:project`
           # (homeboy v0.385.0), so the page-cache purge hook from #319 was
           # silently skipped on every gated deploy (#369).
-          echo "HOMEBOY_GATE_BIN_DIR=${RUNNER_TEMP}/homeboy-0.509.3" >> "${GITHUB_ENV}"
+          echo "HOMEBOY_GATE_BIN_DIR=${RUNNER_TEMP}/homeboy-0.512.2" >> "${GITHUB_ENV}"
 
       - name: Set up Node.js for the network rig gate
         if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'

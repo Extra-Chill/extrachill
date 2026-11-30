@@ -64,6 +64,9 @@ concurrency:
 env:
   # Pinned: floating refs make journey failures unattributable.
   WP_CODEBOX_REF: v0.33.2
+  # A failed frontend build or a missing block asset fails the package build
+  # instead of producing a package without built assets (#2036).
+  HOMEBOY_REQUIRE_FRONTEND: '1'
   DEFAULT_JOURNEYS: '["musician-link-page-onboarding","returning-artist-link-page","anonymous-event-submission","show-ratings-fan","photo-contest-night"]'
 
 jobs:
@@ -162,8 +165,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/homeboy-build-cache
-          key: journey-packages-0.509.3-${{ matrix.journey }}-${{ github.sha }}
-          restore-keys: journey-packages-0.509.3-
+          key: journey-packages-0.512.2-${{ matrix.journey }}-${{ github.sha }}
+          restore-keys: journey-packages-0.512.2-
 
       - name: Prepare local package preview
         id: package-preview
@@ -181,8 +184,8 @@ jobs:
         with:
           component: plugins/extrachill-network
           config-dir: ${{ runner.temp }}/network-preview/config
-          version: '0.509.3'
-          extension-ref: v0.509.3
+          version: '0.512.2'
+          extension-ref: v0.512.2
           php-version: '8.4'
           commands: deploy extrachill-monorepo --ref ${{ steps.package-preview.outputs.sha }} --outdated --dry-run
           auto-setup: 'false'
@@ -220,7 +223,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/homeboy-build-cache
-          key: journey-packages-0.509.3-${{ matrix.journey }}-${{ github.sha }}
+          key: journey-packages-0.512.2-${{ matrix.journey }}-${{ github.sha }}
 
       - name: Summarize journey results
         if: always()

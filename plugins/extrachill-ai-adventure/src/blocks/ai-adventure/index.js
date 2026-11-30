@@ -5,6 +5,8 @@ import { __ } from '@wordpress/i18n';
 import { useSelect } from '@wordpress/data';
 import { useEffect } from '@wordpress/element';
 import metadata from './block.json';
+import './style.scss';
+import './editor.scss';
 
 /**
  * Recursively sanitizes block data to be JSON-safe.
