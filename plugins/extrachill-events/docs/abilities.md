@@ -940,6 +940,7 @@ Registration: [`PendingEventSubmissionsAbility.php`](../inc/Abilities/PendingEve
 - **Output:** `array of pending submission review rows, sorted by event proximity then waiting time`.
 - **Permission:** `current_user_can('edit_others_posts')`.
 - **Exposure:** `show_in_rest: false`; API/CLI: none found.
+- **Events Bot:** submissions are first reviewed asynchronously by the Events Bot (no new ability; cron hook `extrachill_events_bot_review_submission`). The daily digest also lists the bot's auto approvals/rejections since the last digest. See [Public event submission review](event-submission-review.md#events-bot-review).
 
 ## Qualify Digest
 

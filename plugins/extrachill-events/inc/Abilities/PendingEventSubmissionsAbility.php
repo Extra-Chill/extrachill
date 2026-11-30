@@ -7,6 +7,7 @@ defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/EventSubmissionAbilities.php';
 require_once __DIR__ . '/EventSubmissionApproval.php';
+require_once __DIR__ . '/EventSubmissionAutoReview.php';
 
 class PendingEventSubmissionsAbility {
 	public function __construct() {
@@ -101,7 +102,7 @@ class PendingEventSubmissionsAbility {
 	/** Send one daily digest, and remain silent for an empty queue. */
 	public function sendDigest(): array {
 		$rows = $this->getPendingSubmissions();
-		if ( ! $rows ) {
+		if ( ! $rows && ! EventSubmissionAutoReview::hasLoggedDecisions() ) {
 			return array(
 				'sent'  => false,
 				'count' => 0,
@@ -114,7 +115,9 @@ class PendingEventSubmissionsAbility {
 				'count' => count( $rows ),
 			);
 		}
-		$body = '<p>' . esc_html__( 'These public event submissions are awaiting review:', 'extrachill-events' ) . '</p><ul>';
+		$decisions = EventSubmissionAutoReview::takeLoggedDecisions();
+		$body      = $this->botDecisionsHtml( $decisions );
+		$body     .= $rows ? '<p>' . esc_html__( 'These public event submissions are awaiting review:', 'extrachill-events' ) . '</p><ul>' : '<p>' . esc_html__( 'No public event submissions are awaiting review.', 'extrachill-events' ) . '</p><ul>';
 		foreach ( $rows as $row ) {
 			$until = null === $row['days_until_event'] ? __( 'unknown', 'extrachill-events' ) : ( $row['days_until_event'] < 0 ? __( 'past', 'extrachill-events' ) : sprintf(
 				/* translators: %d: number of days until the event. */
@@ -146,9 +149,25 @@ class PendingEventSubmissionsAbility {
 		);
 		EventSubmissionAbilities::dispatchEmail( $args, 'admin' );
 		return array(
-			'sent'      => true,
-			'count'     => count( $rows ),
-			'recipient' => $recipient,
+			'sent'          => true,
+			'count'         => count( $rows ),
+			'bot_decisions' => count( $decisions ),
+			'recipient'     => $recipient,
 		);
+	}
+
+	/** Events Bot auto approvals/rejections since the last digest, with view/edit links. */
+	private function botDecisionsHtml( array $decisions ): string {
+		if ( ! $decisions ) {
+			return '';
+		}
+		$html = '<p>' . esc_html__( 'Events Bot decided these submissions since the last digest:', 'extrachill-events' ) . '</p><ul>';
+		foreach ( $decisions as $decision ) {
+			$id    = (int) ( $decision['post_id'] ?? 0 );
+			$label = strtoupper( (string) ( $decision['decision'] ?? '' ) ) . ': ' . ( $decision['title'] ?? '' ) . ' — ' . ( $decision['rationale'] ?? '' );
+			$view  = 'reject' === ( $decision['decision'] ?? '' ) ? '' : ' <a href="' . esc_url( (string) get_permalink( $id ) ) . '">view</a> |';
+			$html .= '<li>' . esc_html( $label ) . $view . ' <a href="' . esc_url( admin_url( 'post.php?post=' . $id . '&action=edit' ) ) . '">edit</a></li>';
+		}
+		return $html . '</ul>';
 	}
 }

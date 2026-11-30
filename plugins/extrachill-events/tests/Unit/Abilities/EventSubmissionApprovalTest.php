@@ -53,7 +53,17 @@ namespace {
 		}
 	}
 	function apply_filters( $name, $value ) {
-		return $GLOBALS['review_recipient'] ?? $value;
+		if ( 'extrachill_pending_event_submissions_recipient' === $name ) {
+			return $GLOBALS['review_recipient'] ?? $value;
+		}
+		return array_key_exists( $name, $GLOBALS['review_filters'] ?? array() ) ? $GLOBALS['review_filters'][ $name ] : $value;
+	}
+	function wp_schedule_single_event( $timestamp, $hook, $args, $wp_error ) {
+		if ( empty( $GLOBALS['review_cron'] ) ) {
+			return false;
+		}
+		$GLOBALS['review_scheduled'][] = array( $hook, $args );
+		return true;
 	}
 	function get_post( $id ) {
 		return $GLOBALS['review_posts'][ $id ] ?? null;
@@ -77,8 +87,8 @@ namespace {
 	function get_the_title( $id ) {
 		return get_post( $id )->post_title;
 	}
-	function get_option( $name ) {
-		return 'admin@example.test';
+	function get_option( $name, $default = false ) {
+		return 'admin_email' === $name ? 'admin@example.test' : ( $GLOBALS['review_options'][ $name ] ?? $default );
 	}
 	function get_bloginfo( $name ) {
 		return 'Test';
@@ -154,7 +164,12 @@ namespace {
 				'reject_url'  => 'https://example.test/reject',
 				'expires_at'  => '2030-01-08T00:00:00Z',
 			);
+			$GLOBALS['review_filters']       = array();
+			$GLOBALS['review_options']       = array();
+			$GLOBALS['review_cron']          = false;
+			$GLOBALS['review_scheduled']     = array();
 			unset( $GLOBALS['review_recipient'], $GLOBALS['review_hooks']['transition_post_status'] );
+			\ExtraChillEvents\Abilities\EventSubmissionAutoReview::resetAgent();
 			Review::register();
 		}
 
@@ -258,6 +273,71 @@ namespace {
 			$this->assertStringContainsString( 'Edit event', $body );
 			Review::approvalLinks( 1 );
 			$this->assertCount( 1, $GLOBALS['review_stages'] );
+		}
+
+		private function configureBot(): void {
+			$GLOBALS['review_filters']['extrachill_events_bot_agent'] = array(
+				'agent_id' => 6,
+				'owner_id' => 1,
+			);
+		}
+
+		public function test_stages_events_bot_grant_requiring_evidence(): void {
+			$this->configureBot();
+			$this->upsert();
+			$grants = $GLOBALS['review_stages'][0]['resolver_grants'];
+			$this->assertCount( 1, $grants );
+			$this->assertSame( array( 'system_task:6', 'agent:6' ), $grants[0]['resolvers'] );
+			$this->assertSame( array( Review::KIND ), $grants[0]['kinds'] );
+			$this->assertSame( array( 'accepted', 'rejected' ), $grants[0]['decisions'] );
+			$this->assertSame( array( 'rationale', 'checks', 'decision' ), $grants[0]['required_payload_fields'] );
+		}
+
+		public function test_bot_resolver_can_resolve_but_other_machines_cannot(): void {
+			$this->configureBot();
+			$payload = array( 'apply_input' => array( 'post_id' => 1 ) );
+			$this->assertTrue( Review::canResolve( $payload, 'accepted', 1, array( 'resolver' => 'system_task:6' ) ) );
+			$this->assertInstanceOf( WP_Error::class, Review::canResolve( $payload, 'accepted', 0, array( 'resolver' => 'system_task:7' ) ) );
+		}
+
+		public function test_queued_review_defers_email_until_bot_escalates(): void {
+			$this->configureBot();
+			$GLOBALS['review_cron'] = true;
+			$context                = array(
+				'event' => array(
+					'title'     => 'Ernest Aines - Live in Baltimore',
+					'venueCity' => 'Baltimore',
+					'ticketUrl' => 'https://tickets.example.test/ea',
+				),
+			);
+			do_action( 'datamachine_events_after_event_upsert_persistence', $context, 1, array( 'success' => true ) );
+			do_action( 'datamachine_events_after_event_upsert_persistence', $context, 1, array( 'success' => true ) );
+			$this->assertSame( array( array( 'extrachill_events_bot_review_submission', array( 1 ) ) ), $GLOBALS['review_scheduled'] );
+			$this->assertCount( 1, $GLOBALS['review_stages'] );
+			$this->assertCount( 0, $GLOBALS['review_emails'] );
+			$this->assertSame( 'Baltimore', $GLOBALS['review_meta'][1]['_extrachill_submission_review_facts']['city'] );
+
+			Review::notifyReviewer(
+				1,
+				array(
+					'rationale' => 'Needs a human: venue_city did not pass.',
+					'checks'    => array(
+						'venue_city'  => array(
+							'status' => 'fail',
+							'detail' => 'Submitted city "Baltimore" but venue is in Athens, GA.',
+						),
+						'future_date' => array(
+							'status' => 'pass',
+							'detail' => 'ok',
+						),
+					),
+				)
+			);
+			$body = $GLOBALS['review_emails'][0]['context']['body_html'];
+			$this->assertStringStartsWith( '<p><strong>Events Bot escalated', $body );
+			$this->assertStringContainsString( 'Athens, GA', $body );
+			$this->assertStringNotContainsString( 'future_date', $body );
+			$this->assertStringContainsString( '>Approve<', $body );
 		}
 
 		public function test_queueing_no_longer_sends_processing_email_and_legacy_cta_is_events(): void {

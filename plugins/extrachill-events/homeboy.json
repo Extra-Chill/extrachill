@@ -185,6 +185,11 @@
             "runtime": "host"
           },
           {
+            "name": "event-submission-auto-review-unit",
+            "config": "phpunit-event-submission-auto-review-unit.xml.dist",
+            "runtime": "host"
+          },
+          {
             "name": "qualify-v2-unit",
             "config": "phpunit-qualify-v2-unit.xml.dist",
             "runtime": "host"
