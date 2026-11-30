@@ -1,0 +1,60 @@
+name: Publish @extrachill/tokens
+
+# Publishes packages/tokens to npm whenever main carries a version npm doesn't
+# have yet (homeboy's release commit bumps package.json). Auth is npm trusted
+# publishing (GitHub OIDC): no token secret; the trust relationship lives on
+# npmjs.com for this repo + this workflow file. See packages/tokens/README.md.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - packages/tokens/package.json
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+
+concurrency:
+  group: publish-tokens
+  cancel-in-progress: false
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: packages/tokens
+    steps:
+      - uses: actions/checkout@v6
+
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 24
+          registry-url: https://registry.npmjs.org
+
+      - name: Check whether this version is already on npm
+        id: version
+        run: |
+          version=$(node -p "require('./package.json').version")
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if npm view "@extrachill/tokens@$version" version >/dev/null 2>&1; then
+            echo "published=true" >> "$GITHUB_OUTPUT"
+            echo "@extrachill/tokens@$version is already on npm; nothing to do."
+          else
+            echo "published=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Install
+        if: steps.version.outputs.published == 'false'
+        run: npm ci
+
+      - name: Test
+        if: steps.version.outputs.published == 'false'
+        run: npm test
+
+      # prepublishOnly cleans, builds, regenerates the CSS and validates.
+      - name: Publish
+        if: steps.version.outputs.published == 'false'
+        run: npm publish --provenance --access public
