@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.30.1] - 2026-11-30
+
+### Fixed
+- align phase 2 plugin media queries with breakpoint tokens
+- migrate Studio, Blog, Network, and News Wire button classes
+- resolve @extrachill workspace packages via file: specs
+
 ## [0.30.0] - 2026-11-22
 
 ### Added
