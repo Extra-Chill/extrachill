@@ -12,19 +12,24 @@ function ec_link_page_feed_sources() {
 	return array_values( array_filter( ec_link_page_section_source_registry()->snapshot(), static fn( $source ) => is_callable( $source['feed_items'] ?? null ) ) );
 }
 
-/** Register the external source placeholder without making remote requests. */
+/** Register the external source; it reads only items stored by background ingestion. */
 function ec_register_link_page_feed_sources() {
 	ec_register_link_page_section_source(
 		'rss',
 		array(
-			'label'       => 'RSS / Atom (pending ingestion)',
-			'feed_items'  => static fn() => array(),
+			'label'       => 'RSS / Atom',
+			'feed_items'  => 'ec_link_page_rss_feed_items',
 			'feed_schema' => array(
-				'url' => array(
+				'url'   => array(
 					'type'        => 'string',
 					'format'      => 'uri',
-					'description' => 'Absolute HTTP(S) RSS or Atom URL; retained for future ingestion, never fetched here.',
+					'description' => 'Absolute HTTP(S) RSS or Atom URL. Polled hourly in the background; never fetched while a page renders.',
 					'required'    => true,
+				),
+				'label' => array(
+					'type'        => 'string',
+					'description' => 'Optional source label shown when items span sources. Defaults to the feed title.',
+					'maxLength'   => 100,
 				),
 			),
 		)
@@ -84,7 +89,7 @@ function ec_merge_link_page_feed_items( array $groups, $limit = 10 ) {
 	return array_slice( $items, 0, max( 1, min( 25, (int) $limit ) ) );
 }
 
-/** Resolve visible feed sections only. RSS has no render-time network path. */
+/** Resolve visible feed sections only. RSS reads stored items; there is no render-time network path. */
 function ec_render_link_page_feed( $section, $link_page_id ) {
 	$config    = $section['source_config'] ?? array();
 	$limit     = max( 1, min( 25, (int) ( $config['limit'] ?? 10 ) ) );
@@ -92,18 +97,19 @@ function ec_render_link_page_feed( $section, $link_page_id ) {
 	$reference = is_array( $owner ) ? $owner['reference'] : '';
 	$groups    = array();
 	foreach ( $config['sources'] ?? array() as $source ) {
-		if ( 'rss' === $source['type'] ) {
-			continue;
-		}
 		$descriptor = ec_link_page_section_source_registry()->get( $source['type'] );
 		if ( ! is_callable( $descriptor['feed_items'] ?? null ) ) {
 			continue;
 		}
-		$items = ec_invoke_link_page_section_source_callback( $descriptor['feed_items'], array( array( 'owner_reference' => $reference ), $source, $limit ) );
+		$context = array(
+			'owner_reference' => $reference,
+			'link_page_id'    => (int) $link_page_id,
+		);
+		$items   = ec_invoke_link_page_section_source_callback( $descriptor['feed_items'], array( $context, $source, $limit ) );
 		if ( is_array( $items ) ) {
 			$groups[] = array(
 				'items' => $items,
-				'label' => $descriptor['label'],
+				'label' => 'rss' === $source['type'] ? ec_link_page_rss_source_label( $link_page_id, $source ) : $descriptor['label'],
 			);
 		}
 	}

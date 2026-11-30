@@ -957,6 +957,7 @@ foreach ( ec_link_pages_layout_component_contracts() as $ec_link_pages_file => $
 
 // Platform feed providers extend the generic API rather than defining it.
 require_once EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'inc/integrations/platform-feeds.php';
+require_once EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'inc/feed-ingestion.php';
 require_once EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'inc/managed-qr/codes.php';
 
 // Owner-definition engine: owner plugins extend it instead of hand-wiring providers.
