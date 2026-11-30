@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.48.9] - 2026-11-30
+
+### Fixed
+- Interactivity phase 2: theme chrome (dropdown, nav, share, back-to-top) onto extrachill/ui
+
 ## [2.48.8] - 2026-11-29
 
 ### Fixed
