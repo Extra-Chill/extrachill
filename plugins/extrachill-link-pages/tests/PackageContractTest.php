@@ -48,6 +48,7 @@ final class PackageContractTest extends TestCase {
 				'inc/compatibility.php',
 				'inc/edit-entry.php',
 				'inc/editor-preview.php',
+				'inc/feed-ingestion.php',
 				'inc/feed-sections.php',
 				'inc/fonts.php',
 				'inc/integrations/platform-feeds.php',

@@ -1,0 +1,314 @@
+<?php
+/**
+ * Background RSS/Atom ingestion for Link Page feed sections.
+ *
+ * @package ExtraChillLinkPages
+ */
+
+use DataMachine\Core\HttpClient;
+use PHPUnit\Framework\TestCase;
+
+require_once __DIR__ . '/support/class-httpclient.php';
+require_once __DIR__ . '/support/cron-stubs.php';
+
+/** Exercise fetch, parse, storage, registry sync and rendering of rss sources. */
+final class FeedIngestionTest extends TestCase {
+	private const CHUBES = 'https://chubes.net/feed/';
+	private const WPCOM  = 'https://wordpress.com/blog/author/chubes4/feed/';
+	private const ATOM   = 'https://example.org/atom.xml';
+
+	protected function setUp(): void {
+		ec_test_reset();
+		HttpClient::reset();
+		$GLOBALS['ec_test']['blogs'][4]['posts'][40] = (object) array(
+			'ID'          => 40,
+			'post_type'   => 'ec_link_page',
+			'post_status' => 'publish',
+			'post_title'  => 'Chubes',
+			'post_name'   => 'chubes',
+		);
+		ec_register_link_page_feed_sources();
+	}
+
+	private function feed_section( array $sources ): array {
+		return array(
+			'id'            => '40-section-7',
+			'type'          => 'feed',
+			'section_title' => 'Writing',
+			'source_config' => array(
+				'limit'   => 10,
+				'sources' => $sources,
+			),
+			'links'         => array(),
+		);
+	}
+
+	private function configure( array $sources ): void {
+		update_post_meta( 40, '_link_page_links', array( $this->feed_section( $sources ) ) );
+	}
+
+	private static function ok( string $body ): array {
+		return array(
+			'success'     => true,
+			'data'        => $body,
+			'status_code' => 200,
+		);
+	}
+
+	private static function rss_without_images(): string {
+		return '<?xml version="1.0"?><rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>chubes.net</title>'
+			. '<item><title>Older &amp; wiser</title><link>https://chubes.net/older/</link><guid isPermaLink="false">https://chubes.net/?p=1</guid><pubDate>Mon, 01 Jun 2026 10:00:00 +0000</pubDate><description><![CDATA[<p>Old <b>post</b></p>]]></description></item>'
+			. '<item><title>Newest</title><link>https://chubes.net/newest/</link><guid isPermaLink="false">https://chubes.net/?p=2</guid><pubDate>Mon, 01 Nov 2026 10:00:00 +0000</pubDate><content:encoded><![CDATA[<p>No images here.</p>]]></content:encoded></item>'
+			. '</channel></rss>';
+	}
+
+	private static function wpcom_rss(): string {
+		return '<?xml version="1.0"?><rss version="2.0" xmlns:media="http://search.yahoo.com/mrss/"><channel><title>Chris Huber – WordPress.com Blog</title>'
+			. '<item><title>Connect Your AI to WordPress.com: 7 Ways To Get More Done</title><link>https://wordpress.com/blog/2026/10/06/connect-ai/</link><guid>https://wordpress.com/blog/?p=99</guid><pubDate>Tue, 06 Oct 2026 12:00:00 +0000</pubDate>'
+			. '<media:thumbnail url="https://wordpress.com/blog/thumb.jpg"/><media:content url="https://wordpress.com/blog/hero.jpg" medium="image"/></item>'
+			. '</channel></rss>';
+	}
+
+	public function test_parses_rss_items_and_feed_media_in_priority_order(): void {
+		$parsed = ec_parse_link_page_feed( self::wpcom_rss() );
+		$this->assertSame( 'Chris Huber – WordPress.com Blog', $parsed['title'] );
+		$this->assertSame( 'https://wordpress.com/blog/hero.jpg', $parsed['items'][0]['image'] );
+		$this->assertSame( 'https://wordpress.com/blog/?p=99', $parsed['items'][0]['guid'] );
+		$this->assertSame( '2026-10-06T12:00:00+00:00', $parsed['items'][0]['date'] );
+
+		$enclosure = '<rss version="2.0"><channel><title>X</title><item><title>A</title><link>https://x.test/a</link><enclosure url="https://x.test/a.mp3" type="audio/mpeg"/><enclosure url="https://x.test/a.png" type="image/png"/><description><![CDATA[<img src="https://x.test/inline.jpg">]]></description></item></channel></rss>';
+		$this->assertSame( 'https://x.test/a.png', ec_parse_link_page_feed( $enclosure )['items'][0]['image'] );
+
+		$inline = '<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/"><channel><title>X</title><item><title>A</title><link>https://x.test/a</link><content:encoded><![CDATA[<p><img class="x" src="https://x.test/inline.jpg?w=1&amp;h=2"></p>]]></content:encoded></item></channel></rss>';
+		$this->assertSame( 'https://x.test/inline.jpg?w=1&h=2', ec_parse_link_page_feed( $inline )['items'][0]['image'] );
+
+		$plain = ec_parse_link_page_feed( self::rss_without_images() );
+		$this->assertSame( 'Older & wiser', $plain['items'][0]['title'] );
+		$this->assertSame( 'Old post', $plain['items'][0]['excerpt'] );
+		$this->assertSame( '', $plain['items'][1]['image'] );
+	}
+
+	public function test_parses_atom_and_rejects_non_feeds(): void {
+		$atom   = '<?xml version="1.0"?><feed xmlns="http://www.w3.org/2005/Atom" xmlns:media="http://search.yahoo.com/mrss/"><title>Atom Site</title>'
+			. '<entry><id>tag:example.org,2026:1</id><title>Atom entry</title><link rel="replies" href="https://example.org/comments"/><link rel="alternate" href="https://example.org/entry"/>'
+			. '<updated>2026-07-02T00:00:00Z</updated><published>2026-07-01T00:00:00Z</published><summary>Summary text</summary><media:thumbnail url="https://example.org/t.jpg"/></entry></feed>';
+		$parsed = ec_parse_link_page_feed( $atom );
+		$this->assertSame( 'Atom Site', $parsed['title'] );
+		$this->assertSame(
+			array(
+				'guid'    => 'tag:example.org,2026:1',
+				'title'   => 'Atom entry',
+				'url'     => 'https://example.org/entry',
+				'date'    => '2026-07-01T00:00:00+00:00',
+				'excerpt' => 'Summary text',
+				'image'   => 'https://example.org/t.jpg',
+			),
+			$parsed['items'][0]
+		);
+		$this->assertSame( 'link_page_feed_invalid', ec_parse_link_page_feed( '<html><body>nope</body></html>' )->get_error_code() );
+		$this->assertSame( 'link_page_feed_invalid', ec_parse_link_page_feed( 'not xml' )->get_error_code() );
+	}
+
+	public function test_fetch_retries_with_browser_user_agent_after_403(): void {
+		HttpClient::$responses[ self::WPCOM ] = array(
+			array(
+				'success'     => false,
+				'error'       => 'Forbidden',
+				'status_code' => 403,
+			),
+			self::ok( self::wpcom_rss() ),
+		);
+		$this->assertSame( self::wpcom_rss(), ec_fetch_link_page_feed_url( self::WPCOM ) );
+		$this->assertCount( 2, HttpClient::$calls );
+		$this->assertFalse( HttpClient::$calls[0][1]['browser_mode'] );
+		$this->assertTrue( HttpClient::$calls[1][1]['browser_mode'] );
+
+		HttpClient::reset();
+		$this->assertSame( 'link_page_feed_fetch_failed', ec_fetch_link_page_feed_url( 'https://missing.test/feed' )->get_error_code() );
+		$this->assertCount( 1, HttpClient::$calls, 'Only a 403 triggers the browser retry.' );
+	}
+
+	public function test_ingestion_stores_dedupes_resolves_og_image_and_renders_merged_feed(): void {
+		$this->configure(
+			array(
+				array(
+					'type'  => 'rss',
+					'url'   => self::CHUBES,
+					'label' => 'chubes.net',
+				),
+				array(
+					'type' => 'rss',
+					'url'  => self::WPCOM,
+				),
+			)
+		);
+		HttpClient::$responses[ self::CHUBES ]               = array( self::ok( self::rss_without_images() ) );
+		HttpClient::$responses[ self::WPCOM ]                = array(
+			array(
+				'success'     => false,
+				'status_code' => 403,
+			),
+			self::ok( self::wpcom_rss() ),
+		);
+		HttpClient::$responses['https://chubes.net/newest/'] = array( self::ok( '<html><head><meta property="og:image" content="https://chubes.net/og.png"></head></html>' ) );
+
+		$results = ec_ingest_link_page_feeds( 40 );
+		$this->assertSame( array( true, true ), array_values( $results ) );
+		$stored = get_post_meta( 40, EC_LINK_PAGE_FEED_ITEMS_META, true );
+		$chubes = $stored[ ec_link_page_feed_source_key( self::CHUBES ) ];
+		$this->assertSame( 'chubes.net', $chubes['title'] );
+		$this->assertSame( array( 'Newest', 'Older & wiser' ), array_column( $chubes['items'], 'title' ) );
+		$this->assertSame( 'https://chubes.net/og.png', $chubes['items'][0]['image'] );
+		$this->assertTrue( $chubes['items'][1]['image_checked'] );
+		$this->assertSame( '', $chubes['items'][1]['image'] );
+		$this->assertContains( array( 'extrachill_cache_purge_post', array( 40 ) ), $GLOBALS['ec_test']['fired_actions'] );
+
+		// A second poll re-requests feeds but never re-resolves cached og:image lookups.
+		HttpClient::$calls = array();
+		ec_ingest_link_page_feeds( 40 );
+		$this->assertSame( array( self::CHUBES, self::WPCOM ), array_column( HttpClient::$calls, 0 ) );
+		$again = get_post_meta( 40, EC_LINK_PAGE_FEED_ITEMS_META, true )[ ec_link_page_feed_source_key( self::CHUBES ) ];
+		$this->assertCount( 2, $again['items'], 'Items dedupe by GUID across polls.' );
+		$this->assertSame( 'https://chubes.net/og.png', $again['items'][0]['image'] );
+
+		$html = ec_render_link_page_feed( $this->feed_section( get_post_meta( 40, '_link_page_links', true )[0]['source_config']['sources'] ), 40 );
+		$this->assertStringContainsString( 'Newest', $html );
+		$this->assertStringContainsString( 'Connect Your AI to WordPress.com', $html );
+		$this->assertStringContainsString( 'chubes.net ·', $html );
+		$this->assertStringContainsString( 'Chris Huber – WordPress.com Blog ·', $html );
+		$this->assertLessThan( strpos( $html, 'Older' ), strpos( $html, 'Connect Your AI' ) );
+		$this->assertStringContainsString( 'src="https://wordpress.com/blog/hero.jpg"', $html );
+	}
+
+	public function test_failed_fetch_keeps_previous_items_and_render_never_fetches(): void {
+		$this->configure(
+			array(
+				array(
+					'type' => 'rss',
+					'url'  => self::CHUBES,
+				),
+			)
+		);
+		add_filter( 'ec_link_page_feed_resolve_og_image', '__return_false' );
+		HttpClient::$responses[ self::CHUBES ] = array( self::ok( self::rss_without_images() ), array( 'success' => false ) );
+		ec_ingest_link_page_feeds( 40 );
+		$this->assertSame( array( 'link_page_feed_fetch_failed' ), array_values( ec_ingest_link_page_feeds( 40 ) ) );
+		$stored = get_post_meta( 40, EC_LINK_PAGE_FEED_ITEMS_META, true )[ ec_link_page_feed_source_key( self::CHUBES ) ];
+		$this->assertCount( 2, $stored['items'] );
+		$this->assertSame( 'link_page_feed_fetch_failed', $stored['error'] );
+
+		HttpClient::$calls = array();
+		$html              = ec_render_link_page_feed( get_post_meta( 40, '_link_page_links', true )[0], 40 );
+		$this->assertStringContainsString( 'Newest', $html );
+		$this->assertStringNotContainsString( '<small>', $html, 'A single source shows no labels.' );
+		$this->assertSame( array(), HttpClient::$calls );
+	}
+
+	public function test_merge_dedupes_by_guid_then_url_and_caps_retention(): void {
+		$existing = array(
+			array(
+				'guid'          => 'g1',
+				'title'         => 'Old title',
+				'url'           => 'https://x.test/1',
+				'date'          => '2026-01-01T00:00:00+00:00',
+				'image'         => 'https://x.test/og.jpg',
+				'image_checked' => true,
+			),
+		);
+		$incoming = array(
+			array(
+				'guid'  => 'g1',
+				'title' => 'New title',
+				'url'   => 'https://x.test/1?moved',
+				'date'  => '2026-01-01T00:00:00+00:00',
+				'image' => '',
+			),
+			array(
+				'guid'  => '',
+				'title' => 'Same URL',
+				'url'   => 'https://x.test/1?moved',
+				'date'  => '2026-01-01T00:00:00+00:00',
+				'image' => '',
+			),
+		);
+		$merged   = ec_merge_link_page_ingested_items( $existing, $incoming );
+		$this->assertCount( 1, $merged );
+		$this->assertSame( 'Same URL', $merged[0]['title'] );
+		$this->assertSame( 'https://x.test/og.jpg', $merged[0]['image'] );
+
+		$many = array();
+		for ( $i = 1; $i <= 30; $i++ ) {
+			$many[] = array(
+				'guid'  => 'g' . $i,
+				'title' => 'Item ' . $i,
+				'url'   => 'https://x.test/' . $i,
+				'date'  => gmdate( DATE_ATOM, 1700000000 + $i ),
+				'image' => '',
+			);
+		}
+		$capped = ec_merge_link_page_ingested_items( array(), $many );
+		$this->assertCount( EC_LINK_PAGE_FEED_RETENTION, $capped );
+		$this->assertSame( 'Item 30', $capped[0]['title'] );
+	}
+
+	public function test_saving_sources_registers_and_unregisters_ingestion(): void {
+		$this->configure(
+			array(
+				array(
+					'type' => 'rss',
+					'url'  => self::CHUBES,
+				),
+			)
+		);
+		$key  = ec_link_page_feed_source_key( self::CHUBES );
+		$sync = ec_sync_link_page_feed_ingestion( 40, array( '_link_page_links' ) );
+		$this->assertSame( array( $key ), $sync['added'] );
+		$this->assertSame( array( 40 => array( $key => self::CHUBES ) ), ec_link_page_feed_registry() );
+		$this->assertNotFalse( wp_next_scheduled( EC_LINK_PAGE_FEED_PAGE_HOOK, array( 40 ) ) );
+		$this->assertNotFalse( wp_next_scheduled( EC_LINK_PAGE_FEED_POLL_HOOK ) );
+
+		update_post_meta(
+			40,
+			EC_LINK_PAGE_FEED_ITEMS_META,
+			array(
+				$key => array(
+					'url'   => self::CHUBES,
+					'items' => array(),
+				),
+			)
+		);
+		$this->assertSame(
+			array(
+				'added'   => array(),
+				'removed' => array(),
+			),
+			ec_sync_link_page_feed_ingestion( 40, array( '_link_page_settings' ) )
+		);
+
+		$this->configure( array( array( 'type' => 'extra_chill_coverage' ) ) );
+		$sync = ec_sync_link_page_feed_ingestion( 40, array( '_link_page_links' ) );
+		$this->assertSame( array( $key ), $sync['removed'] );
+		$this->assertSame( array(), ec_link_page_feed_registry() );
+		$this->assertSame( '', get_post_meta( 40, EC_LINK_PAGE_FEED_ITEMS_META, true ) );
+		$this->assertFalse( wp_next_scheduled( EC_LINK_PAGE_FEED_POLL_HOOK ) );
+	}
+
+	public function test_persistence_saved_hook_and_label_fallbacks(): void {
+		$this->assertContains( array( 'ec_link_page_persistence_saved', 'ec_sync_link_page_feed_ingestion', 20, 2 ), $GLOBALS['ec_test']['actions'] );
+		$this->assertSame(
+			'Mine',
+			ec_link_page_rss_source_label(
+				40,
+				array(
+					'url'   => self::CHUBES,
+					'label' => 'Mine',
+				)
+			)
+		);
+		$this->assertSame( 'chubes.net', ec_link_page_rss_source_label( 40, array( 'url' => 'https://www.chubes.net/feed/' ) ) );
+		$schema = ec_link_page_section_source_registry()->get( 'rss' )['feed_schema'];
+		$this->assertArrayHasKey( 'label', $schema );
+		$this->assertTrue( $schema['url']['required'] );
+		$this->assertArrayNotHasKey( 'required', $schema['label'] );
+	}
+}

@@ -36,7 +36,7 @@ All nine abilities share these rules:
 - **Exposure:** `show_in_rest` is true for all nine. Only the list ability is marked read-only.
 - **Output:** The current layout, `{ tabs, sections }`, after the operation succeeds. Tabs include `id`, `label`, `slug`, and `section_ids`; editable sections include `id` and, where present, `section_title`, `type`, and `source_config`.
 
-For feed abilities, `source_config` accepts `limit` (integer 1–25, default 10) and `sources` (an ordered list of up to 10 entries, default empty). Each entry requires a registered `type` and accepts the fields defined by that source. The `rss` source requires an absolute HTTP(S) `url`; it stores the URL but does not fetch it.
+For feed abilities, `source_config` accepts `limit` (integer 1–25, default 10) and `sources` (an ordered list of up to 10 entries, default empty). Each entry requires a registered `type` and accepts the fields defined by that source. The `rss` source requires an absolute HTTP(S) `url` and accepts an optional `label` (up to 100 characters) that is shown when items span more than one source; without it, the feed's title is used. Pages never fetch a feed while rendering. Saving a section registers each `rss` source for background ingestion and removing a source unregisters it. An hourly job fetches each feed (through Data Machine's `HttpClient` when available, retrying with a browser user agent after a 403), parses RSS or Atom, and stores up to 25 items per source, deduplicated by GUID and then URL. Images come from feed media (`media:content`, `media:thumbnail`, an image enclosure, or the first `<img>`). When the feed has none, the job reads the item page's `og:image` once at ingestion time and stores it with the item.
 
 ### `extrachill/list-link-page-tabs`
 

@@ -373,6 +373,9 @@ function ec_unregister_and_flush_link_pages_site() {
 	if ( function_exists( 'ec_unschedule_link_page_expiration_cleanup' ) ) {
 		ec_unschedule_link_page_expiration_cleanup();
 	}
+	if ( function_exists( 'ec_unschedule_link_page_feed_ingestion' ) ) {
+		ec_unschedule_link_page_feed_ingestion();
+	}
 	$result = flush_rewrite_rules();
 	return is_wp_error( $result ) ? $result : true;
 }
