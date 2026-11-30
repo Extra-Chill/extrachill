@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [0.145.0] - 2026-11-30
+
+### Added
+- add gated owner-defined tabs and feeds
+- add owner-scoped extrachill/get-event-stats ability
+
+### Changed
+- require semantic button classes in archive size-variant check
+
+### Fixed
+- Interactivity phase 2: audit + migrate extrachill-events frontend scripts
+- match UK regions and boroughs in venue discovery and paginate Places search
+- track manual event submission outcomes
+- disallow crawling prefilled event submission URLs
+- align Events, Artist Platform, and Link Pages breakpoints
+- migrate community, newsletter, and events button classes
+- migrate theme and event buttons to semantic variants
+- page owns its title and image; seed once, no live owner push or render fallback
+- generate readable colors for taxonomy badges
+- resolve @extrachill workspace packages via file: specs
+
 ## [0.144.1] - 2026-11-28
 
 ### Fixed
