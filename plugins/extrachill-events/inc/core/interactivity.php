@@ -37,10 +37,12 @@ function extrachill_events_interactivity_module_id( string $piece ): string {
 /**
  * Register (idempotently) and enqueue one events store piece.
  *
- * @param string $piece Piece name; the module lives at
- *                      assets/js/interactivity/<piece>.js.
+ * @param string                           $piece        Piece name; the module lives at
+ *                                                       assets/js/interactivity/<piece>.js.
+ * @param array<int, array{id: string, import?: string}> $dependencies Extra script module dependencies, e.g.
+ *                                                       `array( 'id' => '@wordpress/interactivity-router', 'import' => 'dynamic' )`.
  */
-function extrachill_events_interactivity_enqueue( string $piece ): void {
+function extrachill_events_interactivity_enqueue( string $piece, array $dependencies = array() ): void {
 	if ( ! function_exists( 'wp_register_script_module' ) || ! function_exists( 'wp_enqueue_script_module' ) || ! defined( 'EXTRACHILL_EVENTS_PLUGIN_URL' ) ) {
 		return;
 	}
@@ -53,7 +55,7 @@ function extrachill_events_interactivity_enqueue( string $piece ): void {
 	wp_register_script_module(
 		$id,
 		EXTRACHILL_EVENTS_PLUGIN_URL . 'assets/js/interactivity/' . $file,
-		array( array( 'id' => '@wordpress/interactivity' ) ),
+		array_merge( array( array( 'id' => '@wordpress/interactivity' ) ), $dependencies ),
 		$version
 	);
 	wp_enqueue_script_module( $id );

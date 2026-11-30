@@ -158,14 +158,11 @@ class QualifyFingerprinter {
 		$result['http_status'] = (int) wp_remote_retrieve_response_code( $response );
 
 		// Final URL after redirect chain (when WP exposes it).
-		$http_response = $response['http_response'] ?? null; // Absent when a pre_http_request filter short-circuits.
-		if ( $http_response instanceof \WP_HTTP_Requests_Response ) {
-			$final_url = (string) $http_response->get_response_object()->url;
-			if ( '' !== $final_url ) {
-				$result['final_url'] = $final_url;
-				if ( $result['final_url'] !== $url ) {
-					$result['redirects'][] = $url . ' → ' . $result['final_url'];
-				}
+		$final_url = self::final_url( $response );
+		if ( '' !== $final_url ) {
+			$result['final_url'] = $final_url;
+			if ( $result['final_url'] !== $url ) {
+				$result['redirects'][] = $url . ' → ' . $result['final_url'];
 			}
 		}
 
@@ -935,5 +932,22 @@ class QualifyFingerprinter {
 			return 1;
 		}
 		return 0;
+	}
+
+	/**
+	 * Final URL after the redirect chain, when WordPress exposes it.
+	 *
+	 * Typed loosely: a `pre_http_request` filter can return a response
+	 * without the `http_response` object.
+	 *
+	 * @param mixed $response HTTP API response.
+	 * @return string Final URL, or '' when unknown.
+	 */
+	private static function final_url( $response ): string {
+		if ( ! is_array( $response ) || ! isset( $response['http_response'] ) || ! $response['http_response'] instanceof \WP_HTTP_Requests_Response ) {
+			return '';
+		}
+
+		return (string) $response['http_response']->get_response_object()->url;
 	}
 }

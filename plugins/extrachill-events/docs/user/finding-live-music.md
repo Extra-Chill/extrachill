@@ -6,9 +6,13 @@ Extra Chill Events helps you move from a broad question like “what is happenin
 
 Open [Live Music Near Me](https://events.extrachill.com/near-me) and allow location access when prompted. Extra Chill uses your location to find relevant event markets without changing your saved profile location.
 
+Once your location is found, the page address changes to a shareable nearby-results link, so you can bookmark it or send it to a friend. If location access is blocked, pick a city from the list or search an area on the map.
+
 ## Browse a City
 
 Location pages collect upcoming shows for a city or region. They are useful for planning a night out, checking a destination before traveling, or keeping up with a scene outside your hometown.
+
+Use the **Tonight**, **This Weekend**, and **This Week** tabs to narrow a city's calendar. Each tab has its own page address, and your browser's back button returns to the previous tab.
 
 ## Search the Network
 
