@@ -4,6 +4,10 @@
  * Kept separate so tests can exercise the resolution without loading
  * `@wordpress/scripts`.
  */
+
+/**
+ * External dependencies
+ */
 const fs = require( 'fs' );
 const path = require( 'path' );
 

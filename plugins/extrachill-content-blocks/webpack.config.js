@@ -12,6 +12,10 @@ const defaultConfig = require('@wordpress/scripts/config/webpack.config');
  */
 const CopyWebpackPlugin = require('copy-webpack-plugin');
 const path = require('path');
+
+/**
+ * Internal dependencies
+ */
 const { componentsSourceAlias } = require( './webpack.resolve' );
 
 module.exports = {
