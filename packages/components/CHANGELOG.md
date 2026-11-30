@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.11.1] - 2026-11-30
+
+### Fixed
+- restore build reuse for workspace-dependent components; pin Homeboy 0.509.3
+
 ## [0.11.0] - 2026-11-30
 
 ### Added
