@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.80.0] - 2026-12-01
+
+### Added
+- sign in with Apple on the website
+
 ## [0.79.0] - 2026-12-01
 
 ### Added
