@@ -36,10 +36,12 @@ dws_assert( (bool) preg_match( '/^\s+workflow_dispatch:\s*$/m', $yaml ), 'workfl
 dws_assert( (bool) preg_match( '/^\s+schedule:\s*$/m', $yaml ), 'schedule trigger present' );
 dws_assert( (bool) preg_match( '/^concurrency:\s*\n\s+group:\s*deploy-main\s*\n\s+cancel-in-progress:\s*false/m', $yaml ), 'deploys queue under one concurrency group' );
 
-// permissions block contains only contents: read.
+// permissions block grants read-only contents plus actions: write, which
+// homeboy-action uses only to prune superseded rolling caches (homeboy#19762).
 preg_match( '/^permissions:\s*\n((?:\s{2,}\S.*\n)+)/m', $yaml, $perm );
 $perm_lines = array_values( array_filter( array_map( 'trim', preg_split( '/\R/', $perm[1] ?? '' ) ?: array() ) ) );
-dws_assert( $perm_lines === array( 'contents: read' ), 'permissions is exactly contents: read' );
+$perm_lines = array_values( array_filter( $perm_lines, static fn( $l ) => '#' !== $l[0] ) );
+dws_assert( $perm_lines === array( 'contents: read', 'actions: write' ), 'permissions is exactly contents: read + actions: write' );
 
 $uses_with_expr = array_filter( $lines, static fn( $l ) => preg_match( '/^\s*-?\s*uses:.*\$\{\{/', $l ) === 1 );
 dws_assert( empty( $uses_with_expr ), 'no uses: line contains an expression' );
