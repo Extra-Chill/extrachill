@@ -85,7 +85,7 @@ function extrachill_shop_register_link_page_products_ability() {
 /**
  * Execute `extrachill-shop/link-page-products`.
  *
- * @param array $input Ability input.
+ * @param mixed $input Ability input.
  * @return array{items: array<int,array>}
  */
 function extrachill_shop_link_page_products_ability( $input ) {
