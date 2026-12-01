@@ -99,7 +99,7 @@ HTML;
 		// https://www.bowerypresents.com/shows/. The page contains outbound
 		// <a href="https://www.ticketmaster.com/event/…"> buy-ticket links
 		// but is hosted on bowerypresents.com, has no LN meta/canonical/SDK.
-		$fixture = dirname( __DIR__, 2 ) . '/Fixtures/bowery-presents-shows.html';
+		$fixture = dirname( __DIR__, 2 ) . '/fixtures/bowery-presents-shows.html';
 		$this->assertFileExists(
 			$fixture,
 			'Bowery Presents fixture missing — re-pull it (see test file docblock).'

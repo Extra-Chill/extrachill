@@ -36,8 +36,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 require_once __DIR__ . '/SubmissionTrustPolicy.php';
-require_once dirname( __DIR__ ) . '/Core/DataMachineFlowGateway.php';
-require_once dirname( __DIR__ ) . '/Core/EventSourceHandler.php';
+require_once dirname( __DIR__ ) . '/core/DataMachineFlowGateway.php';
+require_once dirname( __DIR__ ) . '/core/EventSourceHandler.php';
 
 use ExtraChillEvents\Core\EventSourceHandler;
 

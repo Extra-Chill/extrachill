@@ -13,7 +13,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-require_once dirname( __DIR__, 2 ) . '/Core/TeamAuthorization.php';
+require_once dirname( __DIR__, 2 ) . '/core/TeamAuthorization.php';
 
 /**
  * Resolve DME ability capability gates to the Extra Chill events team capability.

@@ -9,7 +9,7 @@ declare( strict_types=1 );
 
 defined( 'ABSPATH' ) || exit;
 
-require_once dirname( __DIR__ ) . '/Core/ArtistMappingLock.php';
+require_once dirname( __DIR__ ) . '/core/ArtistMappingLock.php';
 
 const EXTRACHILL_EVENTS_ARTIST_TERM_META = '_extrachill_events_artist_term_id';
 

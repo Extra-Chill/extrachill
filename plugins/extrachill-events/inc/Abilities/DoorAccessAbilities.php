@@ -25,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once dirname( __DIR__ ) . '/Core/DoorAccessService.php';
+require_once dirname( __DIR__ ) . '/core/DoorAccessService.php';
 
 /** Registers the door access grant. */
 class DoorAccessAbilities {

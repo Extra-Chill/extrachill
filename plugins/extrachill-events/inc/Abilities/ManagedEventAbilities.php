@@ -38,8 +38,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once __DIR__ . '/../Core/ManagedEventScope.php';
-require_once __DIR__ . '/../Core/ManagedEventFinder.php';
+require_once __DIR__ . '/../core/ManagedEventScope.php';
+require_once __DIR__ . '/../core/ManagedEventFinder.php';
 
 /** Registers the managed-event list and update abilities. */
 class ManagedEventAbilities {

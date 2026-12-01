@@ -120,7 +120,7 @@ class VenueExpansionAbilities {
 		if ( ! class_exists( SystemTask::class ) ) {
 			return false;
 		}
-		require_once dirname( __DIR__ ) . '/Core/VenueExpansionRunner.php';
+		require_once dirname( __DIR__ ) . '/core/VenueExpansionRunner.php';
 		require_once dirname( __DIR__ ) . '/Steps/VenueExpansion/VenueExpansionSystemTask.php';
 		return class_exists( VenueExpansionSystemTask::class );
 	}

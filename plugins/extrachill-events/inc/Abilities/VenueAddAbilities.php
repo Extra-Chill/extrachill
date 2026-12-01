@@ -19,9 +19,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once dirname( __DIR__ ) . '/Core/TeamAuthorization.php';
-require_once dirname( __DIR__ ) . '/Core/DataMachineFlowGateway.php';
-require_once dirname( __DIR__ ) . '/Core/EventSourceHandler.php';
+require_once dirname( __DIR__ ) . '/core/TeamAuthorization.php';
+require_once dirname( __DIR__ ) . '/core/DataMachineFlowGateway.php';
+require_once dirname( __DIR__ ) . '/core/EventSourceHandler.php';
 
 class VenueAddAbilities {
 

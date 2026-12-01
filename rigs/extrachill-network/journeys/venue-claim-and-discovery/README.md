@@ -3,7 +3,7 @@
 Walks the real venue archive page as four roles (logged-out, non-member,
 active venue member, administrator) to verify the contextual claim/manage
 disclosure the product actually renders
-(`extrachill-events` `inc/core/booking-console.php`
+(`extrachill-events` `inc/Core/booking-console.php`
 `ec_events_render_venue_archive_workspace_action()`), then walks a real
 location archive with several venues to verify the collapsed
 venue-directory disclosure.

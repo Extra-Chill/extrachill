@@ -217,7 +217,7 @@ class QualifyFingerprinterTest extends TestCase {
 	// ---- PatronManager routing hint (issue #1412) ----
 
 	public function test_patronmanager_hint_points_venue_page_at_ticket_site(): void {
-		$html = (string) file_get_contents( dirname( __DIR__, 2 ) . '/Fixtures/patronmanager/venue-page.html' );
+		$html = (string) file_get_contents( dirname( __DIR__, 2 ) . '/fixtures/patronmanager/venue-page.html' );
 		$hint = QualifyFingerprinter::build_patronmanager_hint( array( 'squarespace', 'patronmanager' ), $html, 'https://www.ironhorse.org/' );
 
 		$this->assertIsArray( $hint );
@@ -228,7 +228,7 @@ class QualifyFingerprinterTest extends TestCase {
 	}
 
 	public function test_patronmanager_hint_uses_ticket_page_url(): void {
-		$html = (string) file_get_contents( dirname( __DIR__, 2 ) . '/Fixtures/patronmanager/ticket-page.html' );
+		$html = (string) file_get_contents( dirname( __DIR__, 2 ) . '/fixtures/patronmanager/ticket-page.html' );
 		$hint = QualifyFingerprinter::build_patronmanager_hint( array( 'patronmanager' ), $html, 'https://theparlorroom.my.salesforce-sites.com/ticket/#/' );
 
 		$this->assertSame( 'https://theparlorroom.my.salesforce-sites.com/ticket/', $hint['ticket_url'] ?? null );
