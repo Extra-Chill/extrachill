@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.65.3] - 2026-12-01
+
+### Fixed
+- consolidate case-colliding directories in api, booking and events
+
 ## [0.65.2] - 2026-11-29
 
 ### Fixed
