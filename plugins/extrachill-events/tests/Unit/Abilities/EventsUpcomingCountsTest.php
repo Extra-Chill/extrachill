@@ -49,7 +49,7 @@ if ( ! function_exists( 'get_term_by' ) ) {
 	}
 }
 
-require_once dirname( __DIR__, 3 ) . '/inc/abilities/events-upcoming-counts.php';
+require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-upcoming-counts.php';
 
 /** Verifies public upcoming counts always reflect the owning ability. */
 final class EventsUpcomingCountsTest extends BookingTestCase {

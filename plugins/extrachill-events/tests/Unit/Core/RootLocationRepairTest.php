@@ -8,7 +8,7 @@
 use ExtraChillEvents\Core\RootLocationRepair;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/RootLocationRepair.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/RootLocationRepair.php';
 
 /** Verifies mutation ordering and compensating rollback. */
 final class RootLocationRepairTest extends TestCase {

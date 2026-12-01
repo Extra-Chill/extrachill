@@ -123,7 +123,7 @@ namespace {
 	$_SERVER['REMOTE_ADDR'] = '192.0.2.1';
 	require_once dirname( __DIR__ ) . '/inc/middleware/public-write-admission.php';
 	require_once dirname( __DIR__ ) . '/inc/routes/events/calendar.php';
-	require_once dirname( __DIR__, 2 ) . '/extrachill-events/inc/abilities/events-calendar.php';
+	require_once dirname( __DIR__, 2 ) . '/extrachill-events/inc/Abilities/events-calendar.php';
 
 	extrachill_api_register_events_calendar_route();
 	extrachill_events_register_calendar_ability();

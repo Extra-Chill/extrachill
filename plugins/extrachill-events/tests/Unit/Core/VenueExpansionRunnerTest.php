@@ -8,7 +8,7 @@ use ExtraChillEvents\Core\QualifyVerdict;
 use ExtraChillEvents\Core\VenueExpansionRunner;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/VenueExpansionRunner.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/VenueExpansionRunner.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/VenueDiscoveryAbilities.php';
 
 class VenueExpansionRunnerTest extends TestCase {

@@ -17,7 +17,7 @@ use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Stubs/digest-stubs.php';
 require_once __DIR__ . '/Stubs/class-qualifydigestwpdbstub.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/QualifyVerdictsTable.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/QualifyVerdictsTable.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/QualifyDigestAbilities.php';
 
 class QualifyDigestAbilityTest extends TestCase {

@@ -24,8 +24,8 @@ use ExtraChillEvents\Core\QualifyVerdict;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Stubs/recheck-handler-runtime-stubs.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/FlowOps.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/QualifyRecheckHandler.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/FlowOps.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/QualifyRecheckHandler.php';
 
 class QualifyRecheckHandlerTest extends TestCase {
 	private FakeFlowGateway $gateway;

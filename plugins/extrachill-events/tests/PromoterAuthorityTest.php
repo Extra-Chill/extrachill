@@ -129,18 +129,18 @@ if ( ! function_exists( 'wp_get_post_terms' ) ) {
 require_once __DIR__ . '/Support/team-members-fake.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamMembershipRepository.php';
 require_once __DIR__ . '/../../extrachill-booking/inc/Core/BookingSchema.php';
-require_once dirname( __DIR__ ) . '/inc/Core/VenueMembershipRepository.php';
-require_once dirname( __DIR__ ) . '/inc/Core/TeamAuthorization.php';
+require_once dirname( __DIR__ ) . '/inc/core/VenueMembershipRepository.php';
+require_once dirname( __DIR__ ) . '/inc/core/TeamAuthorization.php';
 require_once __DIR__ . '/Support/promoter-term-meta-fake.php';
-require_once dirname( __DIR__ ) . '/inc/Core/PromoterAuthorityRepository.php';
-require_once dirname( __DIR__ ) . '/inc/Core/VenueOnboardingAdapter.php';
-require_once dirname( __DIR__ ) . '/inc/Core/PromoterWorkspace.php';
+require_once dirname( __DIR__ ) . '/inc/core/PromoterAuthorityRepository.php';
+require_once dirname( __DIR__ ) . '/inc/core/VenueOnboardingAdapter.php';
+require_once dirname( __DIR__ ) . '/inc/core/PromoterWorkspace.php';
 require_once dirname( __DIR__ ) . '/inc/Abilities/PromoterAuthorityAbilities.php';
 require_once dirname( __DIR__ ) . '/inc/Abilities/PromoterWorkspaceAbilities.php';
 require_once __DIR__ . '/fixtures/promoter-link-pages-principal.php';
-require_once dirname( __DIR__ ) . '/inc/Core/TeamCapabilities.php';
+require_once dirname( __DIR__ ) . '/inc/core/TeamCapabilities.php';
 require_once dirname( __DIR__ ) . '/inc/core/event-management-authority.php';
-require_once dirname( __DIR__ ) . '/inc/Core/RsvpPassesTable.php';
+require_once dirname( __DIR__ ) . '/inc/core/RsvpPassesTable.php';
 require_once dirname( __DIR__ ) . '/inc/core/owner-guest-list.php';
 require_once dirname( __DIR__ ) . '/inc/core/guest-list-requests.php';
 

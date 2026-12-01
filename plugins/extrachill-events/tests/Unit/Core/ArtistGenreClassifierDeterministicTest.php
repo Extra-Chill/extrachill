@@ -16,7 +16,7 @@ use ExtraChillEvents\Core\ArtistGenreClassifier;
 use PHPUnit\Framework\TestCase;
 
 if ( ! class_exists( ArtistGenreClassifier::class ) ) {
-	require_once dirname( __DIR__, 3 ) . '/inc/Core/ArtistGenreClassifier.php';
+	require_once dirname( __DIR__, 3 ) . '/inc/core/ArtistGenreClassifier.php';
 }
 
 /**

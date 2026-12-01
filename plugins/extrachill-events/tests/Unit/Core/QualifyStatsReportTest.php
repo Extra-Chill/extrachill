@@ -11,10 +11,10 @@ use ExtraChillEvents\Core\QualifyStatsReport;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Stubs/digest-stubs.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/QualifyVerdictsTable.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/QualifyVerdict.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/QualifyCohortDeriver.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/QualifyStatsReport.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/QualifyVerdictsTable.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/QualifyVerdict.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/QualifyCohortDeriver.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/QualifyStatsReport.php';
 
 /**
  * Covers keyset and page-size constraints on stats reads.

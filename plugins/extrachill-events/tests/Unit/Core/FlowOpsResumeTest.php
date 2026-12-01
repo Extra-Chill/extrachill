@@ -17,7 +17,7 @@ use ExtraChillEvents\Core\FlowOps;
 
 require_once __DIR__ . '/Stubs/flow-gateway-stubs.php';
 require_once __DIR__ . '/Stubs/action-scheduler-store-spy.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/FlowOps.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/FlowOps.php';
 
 /**
  * Exercises the real FlowOps class against an in-memory Data Machine

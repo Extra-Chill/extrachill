@@ -49,7 +49,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/GenreSync.php';
+require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/GenreSync.php';
 
 /** Action Scheduler hook that syncs one artist term's events. */
 const EXTRACHILL_EVENTS_GENRE_FANOUT_HOOK = 'extrachill_events_genre_fanout';

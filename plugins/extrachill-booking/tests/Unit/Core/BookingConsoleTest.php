@@ -77,7 +77,7 @@ if ( ! function_exists( 'current_user_can' ) ) {
 }
 
 require_once __DIR__ . '/../../../../extrachill-events/inc/core/venue-settings.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/booking-console.php';
+require_once dirname( __DIR__, 3 ) . '/inc/Core/booking-console.php';
 
 final class BookingConsoleTest extends TestCase {
 	public function test_booking_route_is_deterministic_and_calendar_first(): void {
@@ -166,7 +166,7 @@ final class BookingConsoleTest extends TestCase {
 
 	/** Navigation discovery remains bounded, provider-safe, and multisite-safe by contract. */
 	public function test_managed_identity_discovery_source_contract(): void {
-		$source = file_get_contents( dirname( __DIR__, 3 ) . '/inc/core/booking-console.php' );
+		$source = file_get_contents( dirname( __DIR__, 3 ) . '/inc/Core/booking-console.php' );
 
 		foreach ( array( 'BookingSchema::class', 'TeamAuthorization::class', 'VenueMembershipRepository::class', 'PromoterAuthorityRepository::class' ) as $dependency ) {
 			$this->assertStringContainsString( "class_exists( {$dependency} )", $source );
@@ -206,7 +206,7 @@ final class BookingConsoleTest extends TestCase {
 
 	/** The archive action remains subordinate progressive disclosure. */
 	public function test_archive_action_is_registered_as_quiet_progressive_disclosure(): void {
-		$source = file_get_contents( dirname( __DIR__, 3 ) . '/inc/core/booking-console.php' );
+		$source = file_get_contents( dirname( __DIR__, 3 ) . '/inc/Core/booking-console.php' );
 
 		$this->assertStringContainsString( "add_action( 'extrachill_archive_below_description', 'ec_events_render_venue_archive_workspace_action', 8 )", $source );
 		$this->assertStringContainsString( '$term = is_tax( \'venue\' ) ? get_queried_object() : null;', $source );
@@ -247,7 +247,7 @@ final class BookingConsoleTest extends TestCase {
 	public function test_navigation_surfaces_keep_existing_avatar_link_and_condition_homepage_card(): void {
 		$plugin_root = dirname( __DIR__, 3 );
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading local source contracts.
-		$booking_console = file_get_contents( $plugin_root . '/inc/core/booking-console.php' );
+		$booking_console = file_get_contents( $plugin_root . '/inc/Core/booking-console.php' );
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading local source contracts.
 		$feature_cards = file_get_contents( $plugin_root . '/inc/home/feature-cards.php' );
 

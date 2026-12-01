@@ -29,7 +29,7 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 	use ExtraChillEvents\Abilities\TicketSalesAbilities;
 	use PHPUnit\Framework\TestCase;
 
-	require_once dirname( __DIR__, 3 ) . '/inc/Core/RsvpPassesTable.php';
+	require_once dirname( __DIR__, 3 ) . '/inc/core/RsvpPassesTable.php';
 	require_once dirname( __DIR__, 3 ) . '/inc/Abilities/TicketSalesAbilities.php';
 
 	/** Seller resolver double. */

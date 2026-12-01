@@ -25,7 +25,7 @@ if ( ! defined( 'ARRAY_A' ) ) {
 	define( 'ARRAY_A', 'ARRAY_A' );
 }
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/RsvpPassesTable.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/RsvpPassesTable.php';
 
 /** Bespoke $wpdb fake matching RsvpPassesTable's exact query shapes. */
 final class RsvpPassesTableFakeWpdb {

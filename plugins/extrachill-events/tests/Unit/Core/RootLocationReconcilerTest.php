@@ -10,9 +10,9 @@ use PHPUnit\Framework\TestCase;
 
 // phpcs:disable -- Test doubles intentionally share global WordPress state.
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/QualifiedRootLocation.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/RootLocationRepair.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/RootLocationReconciler.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/QualifiedRootLocation.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/RootLocationRepair.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/RootLocationReconciler.php';
 
 if ( ! function_exists( 'get_terms' ) ) {
 	function get_terms(): array {

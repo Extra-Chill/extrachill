@@ -88,10 +88,10 @@ if ( ! function_exists( 'get_permalink' ) ) {
 	}
 }
 
-require_once dirname( __DIR__, 3 ) . '/inc/abilities/events-get-venue.php';
-require_once dirname( __DIR__, 3 ) . '/inc/abilities/events-list-venues.php';
-require_once dirname( __DIR__, 3 ) . '/inc/abilities/events-check-venue-duplicate.php';
-require_once dirname( __DIR__, 3 ) . '/inc/abilities/events-calendar.php';
+require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-get-venue.php';
+require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-list-venues.php';
+require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-check-venue-duplicate.php';
+require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-calendar.php';
 
 final class CanonicalAdapterContractsTest extends TestCase {
 	private const DME_CONTRACT_NAME = 'data-machine-events/calendar-occurrence';

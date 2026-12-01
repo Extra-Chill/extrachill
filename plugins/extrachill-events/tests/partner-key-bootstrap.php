@@ -177,8 +177,8 @@ namespace ExtraChillEvents\Core {
 
 namespace {
 
-	require_once __DIR__ . '/../inc/Core/VenuePartnerKey.php';
-	require_once __DIR__ . '/../inc/Core/PartnerVenueEvents.php';
+	require_once __DIR__ . '/../inc/core/VenuePartnerKey.php';
+	require_once __DIR__ . '/../inc/core/PartnerVenueEvents.php';
 	require_once __DIR__ . '/../inc/Abilities/PartnerVenueEventsAbilities.php';
 	require_once __DIR__ . '/../inc/core/concert-tracking-integration.php';
 	require_once __DIR__ . '/../inc/core/data-machine-events/button-styling.php';

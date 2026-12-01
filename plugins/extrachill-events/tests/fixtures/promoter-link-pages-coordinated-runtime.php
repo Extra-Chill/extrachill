@@ -146,8 +146,8 @@ function data_machine_events_get_promoter_data( $term_id ) {
 	);
 }
 
-require_once dirname( __DIR__, 2 ) . '/inc/Core/VenueLinkPages.php';
-require_once dirname( __DIR__, 2 ) . '/inc/Core/PromoterLinkPages.php';
+require_once dirname( __DIR__, 2 ) . '/inc/core/VenueLinkPages.php';
+require_once dirname( __DIR__, 2 ) . '/inc/core/PromoterLinkPages.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Abilities/TeamTermLinkPageAbilities.php';
 
 use ExtraChillEvents\Core\PromoterAuthorityRepository;

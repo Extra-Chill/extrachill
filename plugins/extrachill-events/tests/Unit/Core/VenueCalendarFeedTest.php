@@ -72,7 +72,7 @@ if ( ! function_exists( 'sanitize_text_field' ) ) {
 	}
 }
 
-require_once __DIR__ . '/../../../inc/Core/VenueCalendarFeed.php';
+require_once __DIR__ . '/../../../inc/core/VenueCalendarFeed.php';
 
 use ExtraChillEvents\Core\VenueCalendarFeed;
 

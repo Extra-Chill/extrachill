@@ -116,7 +116,7 @@ final class FeatureProviderBootstrapTest extends TestCase {
 
 	/** Provider composition keeps unconditional features ahead of the optional adapter. */
 	public function test_provider_order_is_explicit(): void {
-		$bootstrap = file_get_contents( dirname( __DIR__, 3 ) . '/inc/Core/Plugin.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local source contract.
+		$bootstrap = file_get_contents( dirname( __DIR__, 3 ) . '/inc/core/Plugin.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local source contract.
 
 		$this->assertIsString( $bootstrap );
 		$ingestion = strpos( $bootstrap, 'IngestionProvider::register()' );
@@ -148,8 +148,8 @@ final class FeatureProviderBootstrapTest extends TestCase {
 
 		$this->assertIsString( $entrypoint );
 		$this->assertLessThanOrEqual( 70, substr_count( $entrypoint, "\n" ) + 1 );
-		$this->assertSame( 1, substr_count( $entrypoint, "'/inc/Core/" ) );
-		$this->assertStringContainsString( "'/inc/Core/Plugin.php'", $entrypoint );
+		$this->assertSame( 1, substr_count( $entrypoint, "'/inc/core/" ) );
+		$this->assertStringContainsString( "'/inc/core/Plugin.php'", $entrypoint );
 		$this->assertStringNotContainsString( "'/inc/Abilities/", $entrypoint );
 		$this->assertStringNotContainsString( "'/inc/admin/", $entrypoint );
 		$this->assertStringNotContainsString( 'add_action(', $entrypoint );

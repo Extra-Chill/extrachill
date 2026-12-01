@@ -2,7 +2,7 @@
 use ExtraChillEvents\Templates\EventRoundupTemplate;
 use ExtraChillEvents\Templates\RoundupPhotos;
 require_once dirname( __DIR__, 2 ) . '/fixtures/data-machine-template-interface.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Templates/EventRoundupTemplate.php';
+require_once dirname( __DIR__, 3 ) . '/inc/templates/EventRoundupTemplate.php';
 
 final class RoundupSharingTest extends BookingTestCase {
 	public function test_credit_from_recap_not_uploader(): void {

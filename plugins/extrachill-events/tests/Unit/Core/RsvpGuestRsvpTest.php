@@ -136,7 +136,7 @@ if ( ! defined( 'EXTRACHILL_EVENTS_PLUGIN_DIR' ) ) {
 }
 
 require_once dirname( __DIR__, 3 ) . '/inc/admin/event-perks.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/RsvpPassesTable.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/RsvpPassesTable.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-pass-service.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-guest-service.php';
 

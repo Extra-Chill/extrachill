@@ -59,7 +59,7 @@ final class ArchiveEventsFirstTest extends TestCase {
 	/** The theme only pads buttons that carry a size variant. */
 	public function test_archive_buttons_carry_a_theme_size_variant(): void {
 		$source = file_get_contents( dirname( __DIR__, 3 ) . '/inc/templates/archive.php' )
-			. file_get_contents( __DIR__ . '/../../../../extrachill-booking/inc/core/booking-ui.php' );
+			. file_get_contents( __DIR__ . '/../../../../extrachill-booking/inc/Core/booking-ui.php' );
 
 		$this->assertIsString( $source );
 		preg_match_all( '/class="(button-(?:primary|secondary|tertiary|danger)\b[^"]*)"/', $source, $matches );
@@ -71,7 +71,7 @@ final class ArchiveEventsFirstTest extends TestCase {
 
 	/** Workspace link sizing is independent of the booking button's visual variant. */
 	public function test_workspace_link_keeps_its_width_in_the_archive_header(): void {
-		$workspace = file_get_contents( dirname( __DIR__, 4 ) . '/extrachill-booking/inc/core/booking-console.php' );
+		$workspace = file_get_contents( dirname( __DIR__, 4 ) . '/extrachill-booking/inc/Core/booking-console.php' );
 		$css       = file_get_contents( dirname( __DIR__, 3 ) . '/assets/css/calendar.css' );
 
 		$this->assertMatchesRegularExpression( '/<a class="[^"\n]*\bbutton-small\b/', $workspace );
@@ -100,7 +100,7 @@ final class ArchiveEventsFirstTest extends TestCase {
 		// heading -> booking CTA -> operator action -> calendar.
 		// The workspace action moved to extrachill-booking with the rest of
 		// the booking console.
-		$workspace = file_get_contents( dirname( __DIR__, 4 ) . '/extrachill-booking/inc/core/booking-console.php' );
+		$workspace = file_get_contents( dirname( __DIR__, 4 ) . '/extrachill-booking/inc/Core/booking-console.php' );
 		$this->assertStringContainsString( "add_action( 'extrachill_archive_below_description', 'ec_events_render_venue_archive_workspace_action', 8 )", $workspace );
 		$this->assertStringNotContainsString( 'extrachill_archive_below_calendar', $workspace );
 

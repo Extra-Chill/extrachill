@@ -8,7 +8,7 @@
 use ExtraChillEvents\Core\QualifiedRootLocation;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/QualifiedRootLocation.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/QualifiedRootLocation.php';
 
 /** Verifies exact U.S. and Canadian hierarchy matching. */
 final class QualifiedRootLocationTest extends TestCase {

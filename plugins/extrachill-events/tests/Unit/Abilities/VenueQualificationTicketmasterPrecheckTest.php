@@ -9,7 +9,7 @@
  * false-disqualified promoter aggregator sites (Bowery Presents, AEG
  * Presents, etc.) that legitimately link out to TM only as a ticket vendor.
  *
- * The fixture `tests/Fixtures/bowery-presents-shows.html` was captured live
+ * The fixture `tests/fixtures/bowery-presents-shows.html` was captured live
  * from https://www.bowerypresents.com/shows/ and contains outbound TM event
  * links — it is the canonical negative-case regression anchor.
  *

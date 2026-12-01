@@ -12,8 +12,8 @@ namespace ExtraChillEvents\Tests\Unit\Core;
 use ExtraChillEvents\Core\QualifyFingerprinter;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/QualifyVerdict.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/QualifyFingerprinter.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/QualifyVerdict.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/QualifyFingerprinter.php';
 
 /**
  * Minimal WP_Ability double: denies by default and consults the core

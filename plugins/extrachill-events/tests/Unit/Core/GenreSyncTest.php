@@ -14,7 +14,7 @@ namespace ExtraChillEvents\Tests\Unit\Core;
 use ExtraChillEvents\Core\GenreSync;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/GenreSync.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/GenreSync.php';
 
 class GenreSyncTest extends TestCase {
 

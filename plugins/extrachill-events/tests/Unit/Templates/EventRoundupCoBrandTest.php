@@ -10,7 +10,7 @@ declare( strict_types=1 );
 use ExtraChillEvents\Templates\EventRoundupTemplate;
 
 require_once dirname( __DIR__, 2 ) . '/fixtures/data-machine-template-interface.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Templates/EventRoundupTemplate.php';
+require_once dirname( __DIR__, 3 ) . '/inc/templates/EventRoundupTemplate.php';
 
 /**
  * The partner logo is cover/closing decoration only. When no partner logo is
@@ -23,7 +23,7 @@ final class EventRoundupCoBrandTest extends BookingTestCase {
 	/** Read the template source once. */
 	private function source(): string {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local source fixture.
-		return (string) file_get_contents( dirname( __DIR__, 3 ) . '/inc/Templates/EventRoundupTemplate.php' );
+		return (string) file_get_contents( dirname( __DIR__, 3 ) . '/inc/templates/EventRoundupTemplate.php' );
 	}
 
 	/** Extract one method body from the template source. */

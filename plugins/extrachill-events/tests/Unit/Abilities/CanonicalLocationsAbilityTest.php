@@ -5,7 +5,7 @@
  * @package ExtraChillEvents\Tests
  */
 
-require_once dirname( __DIR__, 3 ) . '/inc/abilities/events-locations.php';
+require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-locations.php';
 
 final class CanonicalLocationsAbilityTest extends WP_UnitTestCase {
 	private int $original_blog_id;

@@ -66,8 +66,8 @@ function extrachill_events_load_recurring_schedule_gate_test_environment(): void
 		};
 	}
 
-	require_once dirname( __DIR__, 3 ) . '/inc/Core/RecurringScheduleGate.php';
-	require_once dirname( __DIR__, 3 ) . '/inc/Core/QualifyVerdictsTable.php';
+	require_once dirname( __DIR__, 3 ) . '/inc/core/RecurringScheduleGate.php';
+	require_once dirname( __DIR__, 3 ) . '/inc/core/QualifyVerdictsTable.php';
 }
 
 /**
