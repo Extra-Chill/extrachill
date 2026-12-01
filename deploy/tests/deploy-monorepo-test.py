@@ -44,7 +44,13 @@ class MonorepoDeployTest(unittest.TestCase):
         self.assertEqual(workflow["concurrency"], legacy["concurrency"])
         self.assertEqual(workflow["concurrency"], {"group": "deploy-main", "cancel-in-progress": False})
         triggers = workflow[True] if True in workflow else workflow["on"]
-        self.assertEqual(set(triggers), {"workflow_run", "workflow_dispatch"})
+        self.assertEqual(set(triggers), {"workflow_run", "schedule", "workflow_dispatch"})
+        # A pending deploy.yml run can replace a pending run of this workflow in
+        # the shared group; the poll is what runs it again (#2079). Its minutes
+        # must not collide with deploy.yml's poll.
+        legacy_triggers = legacy[True] if True in legacy else legacy["on"]
+        minutes = lambda t: set(t["schedule"][0]["cron"].split()[0].split(","))
+        self.assertFalse(minutes(triggers) & minutes(legacy_triggers))
         steps = workflow["jobs"]["deploy"]["steps"]
         names = {s.get("name"): s for s in steps}
         # One Homeboy release everywhere: the gate binary and both actions.
