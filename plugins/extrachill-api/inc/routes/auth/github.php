@@ -69,4 +69,3 @@ function extrachill_api_auth_github_callback( WP_REST_Request $request ) {
 	$url   = ec_github_oauth_callback_redirect( is_string( $state ) ? $state : '', $code );
 	return extrachill_api_auth_oauth_web_response( null, 302, $url );
 }
-
