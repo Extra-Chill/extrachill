@@ -231,6 +231,32 @@ class EventSubmissionAbilities {
 	}
 
 	/**
+	 * Seed the submitter's typed venue fields as engine source evidence (#2044).
+	 *
+	 * Data Machine Events' upsert treats venue location fields as verified
+	 * only when they equal the engine's canonical `venue` / `venueCity`
+	 * keys. Without these, the city the submitter typed was dropped from
+	 * geographic matching and a same-named venue in another city (Emmanuel
+	 * Episcopal Church, Athens vs. Baltimore) matched by name alone. Only
+	 * non-empty values are seeded; an explicit venue term needs none.
+	 *
+	 * @param array $submission Sanitized submission.
+	 * @return array Engine keys to merge into initial_data.
+	 */
+	private function buildVenueSourceEvidence( array $submission ): array {
+		$evidence = array();
+		$venue    = trim( (string) ( $submission['venue_name'] ?? '' ) );
+		$city     = trim( (string) ( $submission['event_city'] ?? '' ) );
+		if ( '' !== $venue ) {
+			$evidence['venue'] = $venue;
+		}
+		if ( '' !== $city ) {
+			$evidence['venueCity'] = $city;
+		}
+		return $evidence;
+	}
+
+	/**
 	 * Apply the venue the submitter picked from suggestions (#965).
 	 *
 	 * The form's venue typeahead submits the chosen venue's term ID. A valid
@@ -472,6 +498,8 @@ class EventSubmissionAbilities {
 		if ( ! empty( $submission['venue_term_id'] ) ) {
 			// Data Machine Events' upsert assigns this term as-is (#965).
 			$initial_data['venue_term_id'] = (int) $submission['venue_term_id'];
+		} else {
+			$initial_data = array_merge( $initial_data, $this->buildVenueSourceEvidence( $submission ) );
 		}
 
 		$item_identifier = $this->resolveSubmissionItemIdentifier( $submission );
