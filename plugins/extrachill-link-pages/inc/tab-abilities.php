@@ -39,14 +39,14 @@ function ec_link_page_feed_config_schema() {
 		'properties'           => array(
 			'limit'   => array(
 				'type'        => 'integer',
-				'description' => 'Maximum items shown after merging by date.',
+				'description' => 'Maximum items shown after merging by date. Upcoming sources (such as shows) list soonest first and hide past items; other sources list newest first.',
 				'minimum'     => 1,
 				'maximum'     => 25,
 				'default'     => 10,
 			),
 			'sources' => array(
 				'type'        => 'array',
-				'description' => 'Ordered source configurations. Replace the list to add, edit, reorder or remove sources.',
+				'description' => 'Ordered source configurations. Replace the list to add, edit, reorder or remove sources. A section cannot mix upcoming sources (such as shows) with newest-first sources.',
 				'maxItems'    => 10,
 				'default'     => array(),
 				'items'       => array( 'oneOf' => $variants ),
@@ -56,25 +56,50 @@ function ec_link_page_feed_config_schema() {
 	);
 }
 
-/** Presets are editable bundles, not special tab types. */
+/**
+ * Presets are editable bundles, not special tab types.
+ *
+ * `sections` lists the feed sections a preset adds to its tab, in order; null
+ * means the preset collects unclaimed manual sections instead.
+ */
 function ec_link_page_tab_presets() {
 	return array(
 		'links' => array(
-			'label'   => 'Links',
-			'sources' => null,
+			'label'    => 'Links',
+			'sections' => null,
 		),
 		'shows' => array(
-			'label'   => 'Shows',
-			'sources' => array( array( 'type' => 'shows' ) ),
+			'label'    => 'Shows',
+			'sections' => array( array( 'sources' => array( array( 'type' => 'shows' ) ) ) ),
 		),
 		'feed'  => array(
-			'label'   => 'Feed',
-			'sources' => array( array( 'type' => 'shows' ), array( 'type' => 'extra_chill_coverage' ) ),
+			'label'    => 'Feed',
+			'sections' => array(
+				array(
+					'section_title' => 'Shows',
+					'sources'       => array( array( 'type' => 'shows' ) ),
+				),
+				array(
+					'section_title' => 'News',
+					'sources'       => array( array( 'type' => 'extra_chill_coverage' ) ),
+				),
+			),
 		),
 		'news'  => array(
-			'label'   => 'News',
-			'sources' => array( array( 'type' => 'extra_chill_coverage' ) ),
+			'label'    => 'News',
+			'sections' => array( array( 'sources' => array( array( 'type' => 'extra_chill_coverage' ) ) ) ),
 		),
+	);
+}
+
+/** Build the stored feed section for one preset section. */
+function ec_link_page_preset_feed_section( $section_id, $preset_section ) {
+	return array(
+		'id'            => $section_id,
+		'type'          => 'feed',
+		'section_title' => $preset_section['section_title'] ?? '',
+		'source_config' => array( 'sources' => $preset_section['sources'] ),
+		'links'         => array(),
 	);
 }
 
@@ -91,24 +116,20 @@ function ec_seed_link_page_layout( $id, $owner_reference ) {
 	$save   = array();
 	$choice = apply_filters( 'ec_link_page_initial_feed_preset', '', $owner_reference );
 	$preset = ec_link_page_tab_presets()[ $choice ] ?? null;
-	if ( ! empty( $preset['sources'] ) ) {
-		$section_id = $id . '-section-1';
-		$tabs[]     = array(
+	if ( ! empty( $preset['sections'] ) ) {
+		$sections = array();
+		foreach ( array_values( $preset['sections'] ) as $index => $preset_section ) {
+			$sections[] = ec_link_page_preset_feed_section( $id . '-section-' . ( $index + 1 ), $preset_section );
+		}
+		$tabs[] = array(
 			'id'          => wp_generate_uuid4(),
 			'label'       => $preset['label'],
 			'slug'        => ec_link_page_tab_slug( $preset['label'], array( 'links' ) ),
-			'section_ids' => array( $section_id ),
+			'section_ids' => array_column( $sections, 'id' ),
 		);
-		$save       = array(
+		$save   = array(
 			'edit_feeds' => true,
-			'links'      => array(
-				array(
-					'id'            => $section_id,
-					'type'          => 'feed',
-					'source_config' => array( 'sources' => $preset['sources'] ),
-					'links'         => array(),
-				),
-			),
+			'links'      => $sections,
 		);
 	}
 	return ec_save_link_page_persistence( $id, $save + array( 'tabs' => $tabs ) );
@@ -340,7 +361,7 @@ function ec_mutate_link_page_layout_locked( $id, $name, $input ) {
 			'section_ids' => array(),
 		);
 		$label           = $preset['label'] ?? $label;
-		if ( $preset && null === $preset['sources'] ) {
+		if ( $preset && null === $preset['sections'] ) {
 			$claimed = array_merge( array(), ...array_column( $tabs, 'section_ids' ) );
 			$members = array_values( array_diff( array_column( array_filter( $sections, static fn( $section ) => 'manual' === ( $section['type'] ?? 'manual' ) ), 'id' ), $claimed ) );
 		}
@@ -363,6 +384,13 @@ function ec_mutate_link_page_layout_locked( $id, $name, $input ) {
 			$sections[ $section_index ] = array_intersect_key( $input, array_flip( array( 'section_title', 'source_config' ) ) ) + $sections[ $section_index ];
 		}
 	}
+	if ( isset( $input['source_config'] ) ) {
+		// Reject a mixed-order section before any layout change; the storage boundary enforces the same rule.
+		$order = ec_link_page_feed_order( $input['source_config']['sources'] ?? array() );
+		if ( is_wp_error( $order ) ) {
+			return $order;
+		}
+	}
 	if ( null !== $label ) {
 		if ( '' === $label ) {
 			return $error;
@@ -382,22 +410,35 @@ function ec_mutate_link_page_layout_locked( $id, $name, $input ) {
 		unset( $tab );
 		$tabs[ $tab_id ]['section_ids'] = $members;
 	}
-	if ( 'add-link-page-feed-section' === $name || isset( $preset['sources'] ) ) {
-		$change_sections = true;
-		// Reserve the next ID in memory; the composed save advances the counter with rollback.
-		$existing_ids = array_column( $sections, 'id' );
-		do {
-			$section_id = $id . '-section-' . ( $next++ );
-		} while ( in_array( $section_id, $existing_ids, true ) );
-		$sections[] = array(
-			'id'            => $section_id,
-			'type'          => 'feed',
+	$new_sections = array();
+	if ( 'add-link-page-feed-section' === $name ) {
+		$new_sections[] = array(
 			'section_title' => $input['section_title'] ?? '',
-			'source_config' => $input['source_config'] ?? array( 'sources' => $preset['sources'] ?? array() ),
-			'links'         => array(),
+			'source_config' => $input['source_config'] ?? array( 'sources' => array() ),
 		);
-		if ( $tab_id ) {
-			$tabs[ $tab_id ]['section_ids'][] = $section_id;
+	} elseif ( ! empty( $preset['sections'] ) ) {
+		foreach ( $preset['sections'] as $preset_section ) {
+			$new_sections[] = ec_link_page_preset_feed_section( '', $preset_section );
+		}
+	}
+	if ( $new_sections ) {
+		$change_sections = true;
+		// Reserve the next IDs in memory; the composed save advances the counter with rollback.
+		$existing_ids = array_column( $sections, 'id' );
+		foreach ( $new_sections as $new_section ) {
+			do {
+				$section_id = $id . '-section-' . ( $next++ );
+			} while ( in_array( $section_id, $existing_ids, true ) );
+			$sections[] = array(
+				'id'            => $section_id,
+				'type'          => 'feed',
+				'section_title' => $new_section['section_title'] ?? '',
+				'source_config' => $new_section['source_config'],
+				'links'         => array(),
+			);
+			if ( $tab_id ) {
+				$tabs[ $tab_id ]['section_ids'][] = $section_id;
+			}
 		}
 	}
 	$save = array( 'tabs' => array_values( $tabs ) );

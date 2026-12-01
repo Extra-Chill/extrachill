@@ -61,31 +61,77 @@ function ec_sanitize_link_page_feed_config( $config ) {
 		}
 	}
 	unset( $source );
-	return $config;
+	$order = ec_link_page_feed_order( $config['sources'] );
+	return is_wp_error( $order ) ? $order : $config;
 }
 
-/** Merge only valid dated public items, with deterministic order for equal dates. */
-function ec_merge_link_page_feed_items( array $groups, $limit = 10 ) {
+/** Return a feed source's declared item order: `upcoming` or `newest`. Unknown sources default to `newest`. */
+function ec_link_page_feed_source_order( $type ) {
+	$descriptor = ec_link_page_section_source_registry()->get( $type );
+	return 'upcoming' === ( $descriptor['order'] ?? 'newest' ) ? 'upcoming' : 'newest';
+}
+
+/** Resolve one feed section's order; a section cannot mix upcoming and newest-first sources. */
+function ec_link_page_feed_order( $sources ) {
+	$orders = array();
+	foreach ( is_array( $sources ) ? $sources : array() as $source ) {
+		$orders[ ec_link_page_feed_source_order( is_array( $source ) ? ( $source['type'] ?? '' ) : '' ) ] = true;
+	}
+	if ( count( $orders ) > 1 ) {
+		return new WP_Error( 'mixed_link_page_feed_order', 'A feed section cannot mix upcoming sources (such as shows, listed soonest first) with newest-first sources. Put them in separate sections.', array( 'status' => 400 ) );
+	}
+	return $orders ? (string) key( $orders ) : 'newest';
+}
+
+/**
+ * Merge only valid dated public items, with deterministic order for equal dates.
+ *
+ * Groups from `upcoming` sources sort soonest first and drop items dated before
+ * today; `newest` groups sort newest first. A legacy section that still mixes
+ * both lists its upcoming items first instead of interleaving them.
+ */
+function ec_merge_link_page_feed_items( array $groups, $limit = 10, $today = null ) {
+	if ( ! is_string( $today ) ) {
+		$today = function_exists( 'current_datetime' ) ? current_datetime()->format( 'Y-m-d' ) : gmdate( 'Y-m-d' );
+	}
 	$items = array();
 	foreach ( $groups as $source_index => $group ) {
+		$order = 'upcoming' === ( $group['order'] ?? 'newest' ) ? 'upcoming' : 'newest';
 		foreach ( $group['items'] as $item ) {
 			$date = strtotime( $item['date'] ?? '' );
 			$url  = ec_link_page_thumbnail_url( $item['url'] ?? '' );
 			if ( false === $date || ! $url || empty( $item['title'] ) ) {
 				continue;
 			}
+			// The item's own calendar day, in the offset it was published with.
+			$day = date_create( (string) $item['date'] );
+			$day = $day ? $day->format( 'Y-m-d' ) : gmdate( 'Y-m-d', $date );
+			if ( 'upcoming' === $order && $day < $today ) {
+				continue;
+			}
 			$items[] = array(
 				'title'        => $item['title'],
 				'url'          => $url,
 				'date'         => $date,
+				'day'          => $day,
 				'image'        => ec_link_page_thumbnail_url( $item['image'] ?? '' ),
 				'excerpt'      => $item['excerpt'] ?? '',
+				'ticket_url'   => ec_link_page_thumbnail_url( $item['ticket_url'] ?? '' ),
+				'order'        => $order,
 				'source'       => $group['label'],
 				'source_index' => $source_index,
 			);
 		}
 	}
-	usort( $items, static fn( $left, $right ) => $right['date'] <=> $left['date'] );
+	usort(
+		$items,
+		static function ( $left, $right ) {
+			if ( $left['order'] !== $right['order'] ) {
+				return 'upcoming' === $left['order'] ? -1 : 1;
+			}
+			return 'upcoming' === $left['order'] ? $left['date'] <=> $right['date'] : $right['date'] <=> $left['date'];
+		}
+	);
 	return array_slice( $items, 0, max( 1, min( 25, (int) $limit ) ) );
 }
 
@@ -109,6 +155,7 @@ function ec_render_link_page_feed( $section, $link_page_id ) {
 		if ( is_array( $items ) ) {
 			$groups[] = array(
 				'items' => $items,
+				'order' => ec_link_page_feed_source_order( $source['type'] ),
 				'label' => 'rss' === $source['type'] ? ec_link_page_rss_source_label( $link_page_id, $source ) : ( $descriptor['display_label'] ?? $descriptor['label'] ),
 			);
 		}

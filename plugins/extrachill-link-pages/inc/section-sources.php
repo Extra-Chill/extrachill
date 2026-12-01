@@ -19,7 +19,7 @@ function ec_link_page_section_source_registry() {
 			/**
 			 * Registered section sources keyed by id.
 			 *
-			 * @var array<string, array{id: string, label: string, display_label: string, config_schema: array<mixed>, resolve: callable}>
+			 * @var array<string, array{id: string, label: string, display_label: string, config_schema: array<mixed>, resolve: callable, order: string}>
 			 */
 			private $sources = array();
 
@@ -27,7 +27,7 @@ function ec_link_page_section_source_registry() {
 				if ( ! is_string( $id ) || 1 !== preg_match( '/^[a-z0-9][a-z0-9_-]*$/', $id ) || 'manual' === $id ) {
 					return new WP_Error( 'invalid_link_page_section_source', 'The Link Page section source id is invalid.' );
 				}
-				if ( ! is_array( $args ) || ! isset( $args['label'] ) || ! is_string( $args['label'] ) || '' === $args['label'] || ( ! is_callable( $args['resolve'] ?? null ) && ! is_callable( $args['feed_items'] ?? null ) ) || ( isset( $args['config_schema'] ) && ! is_array( $args['config_schema'] ) ) ) {
+				if ( ! is_array( $args ) || ! isset( $args['label'] ) || ! is_string( $args['label'] ) || '' === $args['label'] || ( ! is_callable( $args['resolve'] ?? null ) && ! is_callable( $args['feed_items'] ?? null ) ) || ( isset( $args['config_schema'] ) && ! is_array( $args['config_schema'] ) ) || ( isset( $args['order'] ) && ! in_array( $args['order'], array( 'newest', 'upcoming' ), true ) ) ) {
 					return new WP_Error( 'invalid_link_page_section_source', 'The Link Page section source registration is invalid.' );
 				}
 				return isset( $this->sources[ $id ] ) ? new WP_Error( 'duplicate_link_page_section_source', 'The Link Page section source is already registered.' ) : true;
@@ -46,6 +46,8 @@ function ec_link_page_section_source_registry() {
 					'resolve'       => $args['resolve'] ?? null,
 					'feed_items'    => $args['feed_items'] ?? null,
 					'feed_schema'   => $args['feed_schema'] ?? null,
+					// Feed item order: `newest` (default) sorts newest first; `upcoming` sorts soonest first and drops past items.
+					'order'         => $args['order'] ?? 'newest',
 				);
 				return true;
 			}

@@ -20,14 +20,25 @@ defined( 'ABSPATH' ) || exit;
 	<?php endif; ?>
 	<ol class="extrch-link-page-feed-list" role="list">
 		<?php foreach ( $items as $item ) : ?>
-			<li>
+			<?php
+			$upcoming = 'upcoming' === ( $item['order'] ?? 'newest' );
+			$tickets  = $upcoming && ! empty( $item['ticket_url'] ) ? $item['ticket_url'] : '';
+			?>
+			<li<?php echo $tickets ? ' class="has-tickets"' : ''; ?>>
 				<a class="extrch-link-button-wrapper extrch-link-page-feed-card" href="<?php echo esc_url( $item['url'] ); ?>">
 					<?php if ( $item['image'] ) : ?>
 						<img class="extrch-link-page-feed-image" src="<?php echo esc_url( $item['image'] ); ?>" alt="" width="60" height="60" loading="lazy" decoding="async">
 					<?php endif; ?>
 					<span class="extrch-link-page-feed-copy">
 						<span class="extrch-link-page-link-text"><?php echo esc_html( $item['title'] ); ?></span>
-						<?php if ( $item['image'] || $show_sources ) : ?>
+						<?php if ( $upcoming ) : ?>
+							<small class="extrch-link-page-feed-meta">
+								<time datetime="<?php echo esc_attr( $item['day'] ); ?>"><?php echo esc_html( gmdate( 'D, M j, Y', (int) strtotime( $item['day'] . ' 00:00:00 UTC' ) ) ); ?></time>
+								<?php if ( '' !== (string) $item['excerpt'] ) : ?>
+									<span aria-hidden="true"> · </span><span class="extrch-link-page-feed-excerpt"><?php echo esc_html( $item['excerpt'] ); ?></span>
+								<?php endif; ?>
+							</small>
+						<?php elseif ( $item['image'] || $show_sources ) : ?>
 							<small class="extrch-link-page-feed-meta">
 								<?php if ( $show_sources ) : ?>
 									<span class="extrch-link-page-feed-source"><?php echo esc_html( $item['source'] ); ?></span><span aria-hidden="true"> · </span>
@@ -37,6 +48,9 @@ defined( 'ABSPATH' ) || exit;
 						<?php endif; ?>
 					</span>
 				</a>
+				<?php if ( $tickets ) : ?>
+					<a class="extrch-link-button-wrapper extrch-link-page-feed-tickets" href="<?php echo esc_url( $tickets ); ?>" rel="noopener" aria-label="<?php echo esc_attr( 'Tickets: ' . $item['title'] ); ?>">Tickets</a>
+				<?php endif; ?>
 			</li>
 		<?php endforeach; ?>
 	</ol>
