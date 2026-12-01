@@ -110,16 +110,20 @@ function ec_merge_link_page_feed_items( array $groups, $limit = 10, $today = nul
 				continue;
 			}
 			$items[] = array(
-				'title'        => $item['title'],
-				'url'          => $url,
-				'date'         => $date,
-				'day'          => $day,
-				'image'        => ec_link_page_thumbnail_url( $item['image'] ?? '' ),
-				'excerpt'      => $item['excerpt'] ?? '',
-				'ticket_url'   => ec_link_page_thumbnail_url( $item['ticket_url'] ?? '' ),
-				'order'        => $order,
-				'source'       => $group['label'],
-				'source_index' => $source_index,
+				'title'         => $item['title'],
+				'url'           => $url,
+				'date'          => $date,
+				'day'           => $day,
+				'image'         => ec_link_page_thumbnail_url( $item['image'] ?? '' ),
+				'excerpt'       => $item['excerpt'] ?? '',
+				'ticket_url'    => ec_link_page_thumbnail_url( $item['ticket_url'] ?? '' ),
+				// Optional formatted price (shown in place of the date) and stock flag.
+				'price'         => is_scalar( $item['price'] ?? null ) ? (string) $item['price'] : '',
+				'regular_price' => is_scalar( $item['regular_price'] ?? null ) ? (string) $item['regular_price'] : '',
+				'in_stock'      => ! isset( $item['in_stock'] ) || (bool) $item['in_stock'],
+				'order'         => $order,
+				'source'        => $group['label'],
+				'source_index'  => $source_index,
 			);
 		}
 	}

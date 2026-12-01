@@ -23,6 +23,8 @@ defined( 'ABSPATH' ) || exit;
 			<?php
 			$upcoming = 'upcoming' === ( $item['order'] ?? 'newest' );
 			$tickets  = $upcoming && ! empty( $item['ticket_url'] ) ? $item['ticket_url'] : '';
+			$price    = (string) ( $item['price'] ?? '' );
+			$sold_out = false === ( $item['in_stock'] ?? true );
 			?>
 			<li<?php echo $tickets ? ' class="has-tickets"' : ''; ?>>
 				<a class="extrch-link-button-wrapper extrch-link-page-feed-card" href="<?php echo esc_url( $item['url'] ); ?>">
@@ -38,12 +40,26 @@ defined( 'ABSPATH' ) || exit;
 									<span aria-hidden="true"> · </span><span class="extrch-link-page-feed-excerpt"><?php echo esc_html( $item['excerpt'] ); ?></span>
 								<?php endif; ?>
 							</small>
-						<?php elseif ( $item['image'] || $show_sources ) : ?>
+						<?php elseif ( $item['image'] || $show_sources || '' !== $price ) : ?>
 							<small class="extrch-link-page-feed-meta">
 								<?php if ( $show_sources ) : ?>
 									<span class="extrch-link-page-feed-source"><?php echo esc_html( $item['source'] ); ?></span><span aria-hidden="true"> · </span>
 								<?php endif; ?>
-								<time datetime="<?php echo esc_attr( gmdate( DATE_ATOM, $item['date'] ) ); ?>"><?php echo esc_html( gmdate( 'M j, Y', $item['date'] ) ); ?></time>
+								<?php if ( '' !== $price ) : ?>
+									<span class="extrch-link-page-feed-price">
+										<?php if ( ! empty( $item['regular_price'] ) ) : ?>
+											<del><?php echo esc_html( $item['regular_price'] ); ?></del>
+											<ins><?php echo esc_html( $price ); ?></ins>
+										<?php else : ?>
+											<?php echo esc_html( $price ); ?>
+										<?php endif; ?>
+									</span>
+									<?php if ( $sold_out ) : ?>
+										<span aria-hidden="true"> · </span><span class="extrch-link-page-feed-stock">Sold out</span>
+									<?php endif; ?>
+								<?php else : ?>
+									<time datetime="<?php echo esc_attr( gmdate( DATE_ATOM, $item['date'] ) ); ?>"><?php echo esc_html( gmdate( 'M j, Y', $item['date'] ) ); ?></time>
+								<?php endif; ?>
 							</small>
 						<?php endif; ?>
 					</span>

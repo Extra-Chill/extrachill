@@ -404,6 +404,49 @@ final class TabLayoutTest extends TestCase {
 		$this->assertSame( 'News', $feeds[ $tab['section_ids'][1] ]['section_title'] );
 	}
 
+	public function test_shop_preset_adds_a_products_section(): void {
+		$preset = ec_link_page_tab_presets()['shop'];
+		$this->assertSame( 'Shop', $preset['label'] );
+		$this->assertSame( array( array( 'sources' => array( array( 'type' => 'products' ) ) ) ), $preset['sections'] );
+	}
+
+	public function test_priced_items_show_the_price_where_the_date_sits(): void {
+		ec_register_link_page_section_source(
+			'merch_probe',
+			array(
+				'label'      => 'Merch',
+				'order'      => 'newest',
+				'feed_items' => static fn() => array(
+					array(
+						'title'    => 'Tour shirt',
+						'url'      => 'https://shop.test/shirt',
+						'date'     => '2026-05-01T00:00:00Z',
+						'image'    => 'https://shop.test/shirt.jpg',
+						'price'    => '$25.00',
+						'in_stock' => true,
+					),
+					array(
+						'title'         => 'Poster',
+						'url'           => 'https://shop.test/poster',
+						'date'          => '2026-04-01T00:00:00Z',
+						'price'         => '$10.00',
+						'regular_price' => '$15.00',
+						'in_stock'      => false,
+					),
+				),
+			)
+		);
+		$feed                  = $this->rss_feed();
+		$feed['source_config'] = array( 'sources' => array( array( 'type' => 'merch_probe' ) ) );
+		$html                  = ec_render_link_page_feed( $feed, 40 );
+		$this->assertStringContainsString( 'href="https://shop.test/shirt"', $html );
+		$this->assertMatchesRegularExpression( '#<span class="extrch-link-page-feed-price">\s*\$25\.00\s*</span>#', $html );
+		$this->assertMatchesRegularExpression( '#<del>\$15\.00</del>\s*<ins>\$10\.00</ins>#', $html );
+		$this->assertSame( 1, substr_count( $html, '<span class="extrch-link-page-feed-stock">Sold out</span>' ) );
+		$this->assertStringNotContainsString( '<time', $html, 'The price replaces the date.' );
+		$this->assertLessThan( strpos( $html, 'Poster' ), strpos( $html, 'Tour shirt' ), 'Newest first.' );
+	}
+
 	public function test_labels_depend_on_sources_in_the_rendered_slice(): void {
 		foreach ( array(
 			'coverage'   => 'Coverage',
