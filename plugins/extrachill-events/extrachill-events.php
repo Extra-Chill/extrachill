@@ -34,10 +34,6 @@ if ( file_exists( $extrachill_events_autoload ) ) {
 	require_once $extrachill_events_autoload;
 }
 
-// Canonical load site for RecurringScheduleGate: shared by Events services and
-// by extrachill-booking, which relies on the class rather than an Events path.
-require_once __DIR__ . '/inc/core/RecurringScheduleGate.php';
-
 require_once __DIR__ . '/inc/Providers/IngestionProvider.php';
 require_once __DIR__ . '/inc/Providers/AdministrationProvider.php';
 require_once __DIR__ . '/inc/Providers/LifecycleProvider.php';
