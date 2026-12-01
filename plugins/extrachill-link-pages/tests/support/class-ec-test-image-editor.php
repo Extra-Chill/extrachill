@@ -25,6 +25,17 @@ class EC_Test_Image_Editor {
 		$this->file = $file;
 	}
 
+	public function get_size() {
+		$size = $GLOBALS['ec_test']['image_editor_size'] ?? array( 1200, 630 );
+		if ( ! $this->size ) {
+			$this->size = array( $size[0], $size[1], false );
+		}
+		return array(
+			'width'  => $size[0],
+			'height' => $size[1],
+		);
+	}
+
 	public function resize( $width, $height, $crop = false ) {
 		$this->size                                     = array( $width, $height, $crop );
 		$GLOBALS['ec_test']['image_editor']['resize'][] = array( $this->file, $width, $height, $crop );
@@ -32,7 +43,7 @@ class EC_Test_Image_Editor {
 	}
 
 	public function save( $path, $mime = null ) {
-		file_put_contents( $path, 'resized:' . $this->size[0] . 'x' . $this->size[1] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- test double.
+		file_put_contents( $path, ( $this->size[2] ? 'resized:' : 'original:' ) . $this->size[0] . 'x' . $this->size[1] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- test double.
 		$GLOBALS['ec_test']['image_editor']['save'][] = array( $path, $mime );
 		return array(
 			'path'      => $path,

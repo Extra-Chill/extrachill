@@ -500,6 +500,27 @@ final class FeedIngestionTest extends TestCase {
 		$this->assertSame( array(), glob( $location['dir'] . '/*' ) );
 	}
 
+	public function test_small_source_image_is_stored_without_resizing(): void {
+		$GLOBALS['ec_test']['feed_thumbs']       = true;
+		$GLOBALS['ec_test']['image_editor_size'] = array( 72, 72 );
+		$this->configure(
+			array(
+				array(
+					'type' => 'rss',
+					'url'  => self::WPCOM,
+				),
+			)
+		);
+		HttpClient::$responses[ self::WPCOM ] = array( self::ok( self::wpcom_rss() ) );
+		HttpClient::$responses[ self::HERO ]  = array( self::ok( base64_decode( self::PNG ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- fixture image.
+
+		ec_ingest_link_page_feeds( 40 );
+		$file = md5( self::HERO ) . '.png';
+		$this->assertSame( $file, $this->wpcom_item()['image_local'] );
+		$this->assertSame( array(), $GLOBALS['ec_test']['image_editor']['resize'] ?? array(), 'Core refuses to crop an image already within bounds.' );
+		$this->assertSame( 'original:72x72', file_get_contents( ec_link_page_feed_thumb_location( 40 )['dir'] . '/' . $file ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local fixture.
+	}
+
 	public function test_failed_thumbnail_leaves_no_image_and_is_not_retried(): void {
 		$GLOBALS['ec_test']['feed_thumbs'] = true;
 		$this->configure(
