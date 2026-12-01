@@ -47,7 +47,8 @@ final class EventSubmissionApproval {
 		}
 		// Data Machine sets `resolver` from the authenticated principal; its grant check already enforced evidence.
 		if ( is_string( $context['resolver'] ?? null ) && EventSubmissionAutoReview::isBotResolver( $context['resolver'] ) ) {
-			return true;
+			// Kill switch, enforced on the grant path too: off means the bot may only escalate.
+			return EventSubmissionAutoReview::autoDecisionsEnabled() ? true : new \WP_Error( 'events_bot_auto_decisions_off', 'Events Bot auto-decisions are off.', array( 'status' => 403 ) );
 		}
 		$id   = (int) ( $payload['apply_input']['post_id'] ?? 0 );
 		$type = get_post_type_object( 'data_machine_events' );
@@ -135,8 +136,9 @@ final class EventSubmissionApproval {
 	 * Runs after metadata, dates and venue terms are persisted, not at initial post insert.
 	 *
 	 * Stages the pending action (with the Events Bot grant) and queues the
-	 * asynchronous bot review, which escalates to the review email when
-	 * needed. If the review cannot be queued, the email is sent now.
+	 * Events Bot review as a Data Machine job, which escalates to the review
+	 * email when it ends without a bot resolution. If the review cannot be
+	 * queued, the email is sent now.
 	 */
 	public static function afterUpsert( $context, $post_id, $result ): void {
 		$id   = (int) $post_id;
@@ -152,7 +154,7 @@ final class EventSubmissionApproval {
 			if ( get_post_meta( $id, self::QUEUED_META, true ) ) {
 				return;
 			}
-			if ( self::stageAction( $id ) && EventSubmissionAutoReview::schedule( $id ) ) {
+			if ( self::stageAction( $id ) && EventSubmissionAutoReview::queue( $id ) ) {
 				update_post_meta( $id, self::QUEUED_META, time() );
 				return;
 			}

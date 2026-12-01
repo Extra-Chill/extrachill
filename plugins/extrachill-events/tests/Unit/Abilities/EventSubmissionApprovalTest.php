@@ -22,6 +22,14 @@ namespace DataMachine\Engine\AI\Actions {
 	}
 }
 
+namespace DataMachine\Abilities {
+	class PermissionHelper {
+		public static function run_as_authenticated( callable $callback, int $user_id = 0 ) {
+			return $callback();
+		}
+	}
+}
+
 namespace ExtraChillEvents\Abilities {
 	class EventSubmissionAbilities {
 		public static function dispatchEmail( array $args, string $audience ): void {
@@ -58,12 +66,19 @@ namespace {
 		}
 		return array_key_exists( $name, $GLOBALS['review_filters'] ?? array() ) ? $GLOBALS['review_filters'][ $name ] : $value;
 	}
-	function wp_schedule_single_event( $timestamp, $hook, $args, $wp_error ) {
-		if ( empty( $GLOBALS['review_cron'] ) ) {
-			return false;
+	function wp_get_ability( $name ) {
+		if ( empty( $GLOBALS['review_dm'] ) || 'datamachine/execute-workflow' !== $name ) {
+			return null;
 		}
-		$GLOBALS['review_scheduled'][] = array( $hook, $args );
-		return true;
+		return new class() {
+			public function execute( array $input ) {
+				$GLOBALS['review_scheduled'][] = $input;
+				return array(
+					'success' => true,
+					'job_id'  => 42,
+				);
+			}
+		};
 	}
 	function get_post( $id ) {
 		return $GLOBALS['review_posts'][ $id ] ?? null;
@@ -166,7 +181,7 @@ namespace {
 			);
 			$GLOBALS['review_filters']       = array();
 			$GLOBALS['review_options']       = array();
-			$GLOBALS['review_cron']          = false;
+			$GLOBALS['review_dm']            = false;
 			$GLOBALS['review_scheduled']     = array();
 			unset( $GLOBALS['review_recipient'], $GLOBALS['review_hooks']['transition_post_status'] );
 			\ExtraChillEvents\Abilities\EventSubmissionAutoReview::resetAgent();
@@ -302,8 +317,8 @@ namespace {
 
 		public function test_queued_review_defers_email_until_bot_escalates(): void {
 			$this->configureBot();
-			$GLOBALS['review_cron'] = true;
-			$context                = array(
+			$GLOBALS['review_dm'] = true;
+			$context              = array(
 				'event' => array(
 					'title'     => 'Ernest Aines - Live in Baltimore',
 					'venueCity' => 'Baltimore',
@@ -312,7 +327,11 @@ namespace {
 			);
 			do_action( 'datamachine_events_after_event_upsert_persistence', $context, 1, array( 'success' => true ) );
 			do_action( 'datamachine_events_after_event_upsert_persistence', $context, 1, array( 'success' => true ) );
-			$this->assertSame( array( array( 'extrachill_events_bot_review_submission', array( 1 ) ) ), $GLOBALS['review_scheduled'] );
+			// One Data Machine job, owned by the events-bot agent; no WP-Cron.
+			$this->assertCount( 1, $GLOBALS['review_scheduled'] );
+			$this->assertSame( 6, $GLOBALS['review_scheduled'][0]['initial_data']['agent_id'] );
+			$this->assertSame( 'events_bot_review', $GLOBALS['review_scheduled'][0]['initial_data']['job_source'] );
+			$this->assertSame( 42, $GLOBALS['review_meta'][1]['_extrachill_events_bot_review_job'] );
 			$this->assertCount( 1, $GLOBALS['review_stages'] );
 			$this->assertCount( 0, $GLOBALS['review_emails'] );
 			$this->assertSame( 'Baltimore', $GLOBALS['review_meta'][1]['_extrachill_submission_review_facts']['city'] );

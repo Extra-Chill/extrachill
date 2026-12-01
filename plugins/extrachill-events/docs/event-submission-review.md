@@ -12,33 +12,38 @@ If signing is unavailable, the review email still supplies wp-admin review links
 
 ## Events Bot review
 
-`EventSubmissionAutoReview` reviews each staged submission in a single WP-Cron event (`extrachill_events_bot_review_submission`), never inside the submission request. Failures inside the review escalate; they never fail the submission.
+The review is a Data Machine agent workflow, not Extra Chill infrastructure. `EventSubmissionAutoReview` only wires it up: the workflow config, the resolver grant, the kill switch, the decision tool's guard rails, and the escalation fallback.
 
-**Agent.** The agent slug is the `extrachill_events_bot_agent_slug` option (default `events-bot`, filter `extrachill_events_bot_agent_slug`). It resolves to a Data Machine agent through the agents table, or the `extrachill_events_bot_agent_id` option, or the `extrachill_events_bot_agent` filter (`{agent_id, owner_id}`).
+**Queueing.** After the pending action is staged, `EventSubmissionAutoReview::queue()` calls `datamachine/execute-workflow` (the same path `EventSubmissionAbilities` uses for the submission itself) with an ephemeral workflow and `initial_data` `{agent_id: <events-bot>, job_source: events_bot_review, events_bot_review: {post_id, action_id}}`, under `PermissionHelper::run_as_authenticated()` as the agent's owner. The operation key `events-bot-review:<post_id>:<action_id>` keeps repeat upserts idempotent. Data Machine creates the job and runs it through its own asynchronous queue, so the review never runs inside, blocks, or fails the submission. The job ID is stored in `_extrachill_events_bot_review_job`.
 
-**Grant.** The pending action is staged with one resolver grant: `types` `system_task`/`agent`, `resolvers` `system_task:<agent_id>` and `agent:<agent_id>`, `kinds` `extrachill_event_submission`, `decisions` `accepted`/`rejected`, and `required_payload_fields` `rationale`, `checks`, `decision`. Data Machine refuses a bot resolution missing that evidence. If no agent is configured, no grant is staged (an unscoped grant would match any machine resolver). The bot resolves the existing action as its `system_task:<agent_id>` principal, the same principal a Data Machine AI step owned by the agent uses, so approval goes through `approve()` (normal publish transition, submitter email) and rejection through the trash observer.
+**Workflow.** One `ai` step. Its `system_prompt` is `EventSubmissionAutoReview::POLICY`, the only copy of the review policy. Its `user_message` carries the submission facts: post ID, title, performers, event start, ticket/info URL, submitted venue and city, the assigned venue term (name, term ID, address, city/state), and an explicit venue-city comparison (`MISMATCH: submitted city "Baltimore" but venue term "…" is in Athens, GA.`). The submitted facts are captured from the upsert context in `_extrachill_submission_review_facts` before venue resolution can rewrite them. `enabled_tools`:
 
-**Checks.** Each one is recorded as `pass`, `fail` or `unknown` with a detail:
+- `web_fetch`: Data Machine's global tool; reads the ticket/info page.
+- `events_get_event`, `events_get_venue`, `events_get_venue_events`, `events_query_events`: the `data-machine-events/get-event`, `get-venue`, `get-venue-events` and `query-events` abilities, projected as pipeline tools through `datamachine_ability_tool_projections`. They supply venue facts and duplicate lookups.
+- `events_bot_review_decision`: the `extrachill/events-bot-review-decision` ability (below).
 
-- `music_event`, `not_junk`: from the judge (see below).
-- `future_date`: the event day is today or later.
-- `venue_city`: the assigned venue term's city/state matches the city (and state, when both are known) the submitter typed. The submitted facts are captured from the upsert context in `_extrachill_submission_review_facts` before venue resolution can rewrite them.
-- `source_artist`, `source_date`, `source_city`: the fetched info/ticket URL mentions the headliner, the event date, and the venue term's city. Script/style bodies are ignored.
-- `not_duplicate`: no other published/pending/scheduled event at the same venue term on the same day with the same headliner.
+**Policy.** Approve only when it is a real music event, the date is today or later, the ticket page corroborates artist, date and city, the venue term's city/state matches the submitted city and the source, and it is not a duplicate. Reject only clear junk: spam, non-music, abuse, or a past date. Otherwise escalate by leaving the action pending.
 
-**Decision.**
+**Decision tool.** `extrachill/events-bot-review-decision` takes `post_id`, `decision` (`approve`, `reject`, `escalate`), `rationale` and `checks` (`music_event`, `not_junk`, `future_date`, `venue_city`, `source_artist`, `source_date`, `source_city`, `not_duplicate`, each `{status: pass|fail|unknown, detail}`). Only the Events Bot agent context (or a Data Machine manager) may call it. It refuses, independently of the prompt:
 
-- **Reject** only for clear junk: the judge returns `spam`, `non_music` or `abuse`, or the date is past.
-- **Approve** only when every check above passes.
-- **Escalate** everything else. The post stays pending and the existing review email (signed Approve/Reject links) is sent with the bot's rationale and the checks that did not pass at the top.
+- any decision without a rationale and checks (`events_bot_missing_evidence`);
+- approve or reject while the kill switch is off (`events_bot_auto_decisions_off`);
+- approve unless every check is `pass` (`events_bot_checks_incomplete`), or when the venue term's city/state does not match the submitted city (`events_bot_venue_city_mismatch`);
+- reject without a failed `music_event`, `not_junk` or `future_date` check (`events_bot_reject_unjustified`).
 
-If Data Machine refuses the resolution, the bot records a `resolution` failure and escalates. The verdict (`decision`, `would_decide`, `rationale`, `checks`, `failed`, `reviewed_at`, `agent`) is stored in `_extrachill_events_bot_review`, and the rationale and checks are also the resolution payload stored on the pending action. Auto approvals and rejections are logged in the `extrachill_events_bot_recent_decisions` option. The daily digest lists them with view/edit links, then clears the log. A digest with only bot decisions is still sent.
+Approve and reject resolve the existing pending action through the canonical `agents/resolve-pending-action` ability with payload `{rationale, checks, decision}`, as the job's agent principal, so approval goes through `approve()` (normal publish transition, submitter email) and rejection through the trash observer. The bot's verdict (`decision`, `would_decide`, `rationale`, `checks`, `agent`, `reviewed_at`) is stored in `_extrachill_events_bot_review`; refusals are stored as an escalation with the refusal reason.
 
-Post 790345 ("Ernest Aines - Live in Baltimore") is the regression fixture (`tests/Fixtures/events-bot/ernest-aines-790345.html`). The submitter typed Baltimore and the ticket page says 811 Cathedral St, Baltimore, MD, but the event was attached to a same-named venue in Athens, GA (#2044). Both `venue_city` and `source_city` fail, so the bot escalates.
+**Agent.** The agent slug is the `extrachill_events_bot_agent_slug` option (default `events-bot`, filter `extrachill_events_bot_agent_slug`). It resolves to a Data Machine agent through the agents table, or the `extrachill_events_bot_agent_id` option, or the `extrachill_events_bot_agent` filter (`{agent_id, owner_id}`). Without an agent, nothing is queued and the review email is sent immediately.
 
-**Kill switch.** Option `extrachill_events_bot_auto_decisions` (default on; filter `extrachill_events_bot_auto_decisions_enabled`). When it is off, every submission escalates with the bot's notes, including what it would have decided.
+**Grant.** The pending action is staged with one resolver grant: `types` `system_task`/`agent`, `resolvers` `system_task:<agent_id>` and `agent:<agent_id>`, `kinds` `extrachill_event_submission`, `decisions` `accepted`/`rejected`, and `required_payload_fields` `rationale`, `checks`, `decision`. Data Machine refuses a bot resolution missing that evidence. If no agent is configured, no grant is staged (an unscoped grant would match any machine resolver).
 
-**Judge (AI step).** Music and junk judgement goes through the `EventSubmissionJudge` interface, supplied by the `extrachill_events_bot_judge` filter. A Data Machine job run as the events-bot agent is the intended implementation, but none ships yet. With no judge, `music_event` is `unknown`, so nothing is auto-approved and only past dates are auto-rejected. Every other submission escalates with the deterministic checks attached.
+**Kill switch.** Option `extrachill_events_bot_auto_decisions` (default on; filter `extrachill_events_bot_auto_decisions_enabled`). When it is off the bot may only escalate. This is enforced twice: the decision tool refuses approve/reject (recording what the bot would have decided), and `EventSubmissionApproval::canResolve()` refuses the bot resolver on the grant path.
+
+**Escalation (fail closed).** On `datamachine_job_complete` for an `events_bot_review` job, if the submission is still pending the existing review email (signed Approve/Reject links) is sent with the bot's rationale and the checks that did not pass at the top. That covers an explicit escalation, a refused or failed resolution, a job that failed or was timed out by Data Machine's job reaper, and a job that ended without calling the decision tool. No successful bot resolution means the human gets the email.
+
+**Digest.** The daily digest lists the bot's approvals and rejections from the last day, read from Data Machine's pending-action records (`PendingActionStore::list()` filtered by this kind and the bot's resolver identities), with the stored rationale and view/edit links. A digest with only bot decisions is still sent.
+
+Post 790345 ("Ernest Aines - Live in Baltimore") is the regression fixture (`tests/Fixtures/events-bot/ernest-aines-790345.html`). The submitter typed Baltimore and the ticket page says 811 Cathedral St, Baltimore, MD, but the event was attached to a same-named venue in Athens, GA (#2044). The facts handed to the agent state the mismatch explicitly, and the decision tool refuses to approve it even if the agent claims every check passed.
 
 Verification:
 

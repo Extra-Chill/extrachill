@@ -10,6 +10,8 @@ require_once __DIR__ . '/EventSubmissionApproval.php';
 require_once __DIR__ . '/EventSubmissionAutoReview.php';
 
 class PendingEventSubmissionsAbility {
+	private const DIGEST_WINDOW = 86400;
+
 	public function __construct() {
 		EventSubmissionApproval::register();
 		add_action( 'wp_abilities_api_init', array( $this, 'register' ) );
@@ -102,7 +104,9 @@ class PendingEventSubmissionsAbility {
 	/** Send one daily digest, and remain silent for an empty queue. */
 	public function sendDigest(): array {
 		$rows = $this->getPendingSubmissions();
-		if ( ! $rows && ! EventSubmissionAutoReview::hasLoggedDecisions() ) {
+		// Bot resolutions come from Data Machine's pending-action records, one digest window back.
+		$decisions = EventSubmissionAutoReview::recentBotDecisions( time() - self::DIGEST_WINDOW );
+		if ( ! $rows && ! $decisions ) {
 			return array(
 				'sent'  => false,
 				'count' => 0,
@@ -115,9 +119,8 @@ class PendingEventSubmissionsAbility {
 				'count' => count( $rows ),
 			);
 		}
-		$decisions = EventSubmissionAutoReview::takeLoggedDecisions();
-		$body      = $this->botDecisionsHtml( $decisions );
-		$body     .= $rows ? '<p>' . esc_html__( 'These public event submissions are awaiting review:', 'extrachill-events' ) . '</p><ul>' : '<p>' . esc_html__( 'No public event submissions are awaiting review.', 'extrachill-events' ) . '</p><ul>';
+		$body  = $this->botDecisionsHtml( $decisions );
+		$body .= $rows ? '<p>' . esc_html__( 'These public event submissions are awaiting review:', 'extrachill-events' ) . '</p><ul>' : '<p>' . esc_html__( 'No public event submissions are awaiting review.', 'extrachill-events' ) . '</p><ul>';
 		foreach ( $rows as $row ) {
 			$until = null === $row['days_until_event'] ? __( 'unknown', 'extrachill-events' ) : ( $row['days_until_event'] < 0 ? __( 'past', 'extrachill-events' ) : sprintf(
 				/* translators: %d: number of days until the event. */
@@ -156,12 +159,12 @@ class PendingEventSubmissionsAbility {
 		);
 	}
 
-	/** Events Bot auto approvals/rejections since the last digest, with view/edit links. */
+	/** Events Bot auto approvals/rejections in the last digest window, with view/edit links. */
 	private function botDecisionsHtml( array $decisions ): string {
 		if ( ! $decisions ) {
 			return '';
 		}
-		$html = '<p>' . esc_html__( 'Events Bot decided these submissions since the last digest:', 'extrachill-events' ) . '</p><ul>';
+		$html = '<p>' . esc_html__( 'Events Bot decided these submissions in the last day:', 'extrachill-events' ) . '</p><ul>';
 		foreach ( $decisions as $decision ) {
 			$id    = (int) ( $decision['post_id'] ?? 0 );
 			$label = strtoupper( (string) ( $decision['decision'] ?? '' ) ) . ': ' . ( $decision['title'] ?? '' ) . ' — ' . ( $decision['rationale'] ?? '' );
