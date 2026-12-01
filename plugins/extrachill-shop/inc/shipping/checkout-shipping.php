@@ -77,7 +77,9 @@ function extrachill_shop_products_shipping_cost( array $product_ids ) {
 function extrachill_shop_order_ships_free( $order ) {
 	$ids = array();
 	foreach ( $order->get_items() as $item ) {
-		$ids[] = (int) $item->get_product_id();
+		if ( is_callable( array( $item, 'get_product_id' ) ) ) {
+			$ids[] = (int) $item->get_product_id();
+		}
 	}
 	return extrachill_shop_products_ship_free( $ids );
 }

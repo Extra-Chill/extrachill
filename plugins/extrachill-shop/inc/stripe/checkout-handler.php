@@ -204,10 +204,10 @@ function extrachill_shop_merch_cancel_url( $order ) {
  */
 function extrachill_shop_shipping_countries() {
 	$countries = array();
-	if ( function_exists( 'WC' ) && WC()->countries ) {
+	if ( function_exists( 'WC' ) ) {
 		$countries = array_keys( (array) WC()->countries->get_shipping_countries() );
 	}
-	return $countries ? array_values( $countries ) : array( 'US' );
+	return $countries ? $countries : array( 'US' );
 }
 
 /**

@@ -67,7 +67,7 @@ function extrachill_shop_start_buy_now_checkout( array $input ) {
 			$shipping = new WC_Order_Item_Shipping();
 			$shipping->set_method_title( 'Shipping' );
 			$shipping->set_method_id( 'extrachill_artist_shipping' );
-			$shipping->set_total( $cost );
+			$shipping->set_total( (string) $cost );
 			$order->add_item( $shipping );
 		}
 	}
@@ -173,7 +173,8 @@ function extrachill_shop_buy_now_variation_id( $product, array $input ) {
 function extrachill_shop_buy_now_excluded_products() {
 	$ids = array();
 	foreach ( array( 'extrachill_shop_get_priority_boost_product_id', 'extrachill_shop_get_lifetime_membership_product_id' ) as $getter ) {
-		if ( function_exists( $getter ) ) {
+		// Product files load with the plugin, but not in every runtime (tests).
+		if ( function_exists( $getter ) ) { // @phpstan-ignore function.alreadyNarrowedType
 			$ids[] = (int) $getter();
 		}
 	}
