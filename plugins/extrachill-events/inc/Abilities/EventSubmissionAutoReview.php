@@ -1,52 +1,76 @@
 <?php
-/** Events Bot: asynchronous review of pending public event submissions. */
+/** Events Bot: Data Machine agent review of pending public event submissions. */
 
 namespace ExtraChillEvents\Abilities;
 
 defined( 'ABSPATH' ) || exit;
 
-require_once __DIR__ . '/EventSubmissionJudge.php';
-
 /**
- * Reviews a persisted `pending` submission and approves, rejects, or escalates it.
+ * Wiring for the Events Bot review.
  *
- * Approve and reject resolve the submission's existing Data Machine pending
- * action as the Events Bot agent, so publication and trashing go through
- * EventSubmissionApproval exactly as a human click does. The pending action is
- * staged with a resolver grant limited to the bot, this kind, accept/reject,
- * and requiring `rationale`, `checks` and `decision` evidence. Anything
- * uncertain escalates to the existing review email with the bot's notes.
+ * The review itself is an ephemeral Data Machine workflow (one AI step) run as
+ * the events-bot agent, queued through `datamachine/execute-workflow` after a
+ * submission is persisted as pending. The AI step's prompt holds the review
+ * policy; its tools do the work: `web_fetch` reads the ticket/info page,
+ * data-machine-events read abilities supply venue facts and duplicates, and
+ * `events_bot_review_decision` resolves the submission's pending action through
+ * `agents/resolve-pending-action` with the evidence the staged grant requires.
+ *
+ * This class owns only: the workflow config, the resolver grant, the kill
+ * switch, the decision tool's guard rails, and the fail-closed escalation to
+ * the reviewer email when the job ends without a bot resolution.
  */
 final class EventSubmissionAutoReview {
-	public const HOOK               = 'extrachill_events_bot_review_submission';
-	public const ENABLED_OPTION     = 'extrachill_events_bot_auto_decisions';
-	public const AGENT_OPTION       = 'extrachill_events_bot_agent_slug';
-	public const AGENT_ID_OPTION    = 'extrachill_events_bot_agent_id';
-	public const DEFAULT_AGENT      = 'events-bot';
-	public const LOG_OPTION         = 'extrachill_events_bot_recent_decisions';
-	public const FACTS_META         = '_extrachill_submission_review_facts';
-	public const REVIEW_META        = '_extrachill_events_bot_review';
-	public const EVIDENCE_FIELDS    = array( 'rationale', 'checks', 'decision' );
-	public const JUNK_REASONS       = array( 'spam', 'non_music', 'abuse' );
-	public const APPROVAL_CHECKS    = array( 'music_event', 'not_junk', 'future_date', 'venue_city', 'source_artist', 'source_date', 'source_city', 'not_duplicate' );
-	private const LOG_LIMIT         = 100;
+	public const ENABLED_OPTION   = 'extrachill_events_bot_auto_decisions';
+	public const AGENT_OPTION     = 'extrachill_events_bot_agent_slug';
+	public const AGENT_ID_OPTION  = 'extrachill_events_bot_agent_id';
+	public const DEFAULT_AGENT    = 'events-bot';
+	public const FACTS_META       = '_extrachill_submission_review_facts';
+	public const REVIEW_META      = '_extrachill_events_bot_review';
+	public const JOB_META         = '_extrachill_events_bot_review_job';
+	public const JOB_SOURCE       = 'events_bot_review';
+	public const DECISION_ABILITY = 'extrachill/events-bot-review-decision';
+	public const DECISION_TOOL    = 'events_bot_review_decision';
+	public const RESOLVE_ABILITY  = 'agents/resolve-pending-action';
+	public const EVIDENCE_FIELDS  = array( 'rationale', 'checks', 'decision' );
+	public const APPROVAL_CHECKS  = array( 'music_event', 'not_junk', 'future_date', 'venue_city', 'source_artist', 'source_date', 'source_city', 'not_duplicate' );
+	public const REJECT_CHECKS    = array( 'music_event', 'not_junk', 'future_date' );
+	/** Model-facing tool name => data-machine-events read ability. */
+	public const READ_TOOLS = array(
+		'events_get_event'        => 'data-machine-events/get-event',
+		'events_get_venue'        => 'data-machine-events/get-venue',
+		'events_get_venue_events' => 'data-machine-events/get-venue-events',
+		'events_query_events'     => 'data-machine-events/query-events',
+	);
+
+	/** The review policy. The only copy; the AI step's system prompt. */
+	public const POLICY = <<<'POLICY'
+You are the Extra Chill Events Bot. You review one public event submission that is waiting as `pending`, and you decide approve, reject or escalate.
+
+Gather evidence with your tools before deciding:
+- web_fetch: read the submitted ticket/info URL. Confirm the page names the artist, the event date and the city.
+- events_get_venue / events_get_event: read the assigned venue term. Its city/state must match the city the submitter typed and the city on the ticket page.
+- events_get_venue_events / events_query_events: look for an existing event at the same venue on the same day with the same headliner (a duplicate).
+
+Policy:
+- APPROVE only when every one of these passes: music_event (a real music event), not_junk, future_date (today or later), venue_city (the venue term's city/state matches the submitted city and the source page), source_artist, source_date, source_city (the ticket page corroborates artist, date and city), not_duplicate.
+- REJECT only clear junk: spam, non-music, abuse, or a past date. A rejection must include a failed music_event, not_junk or future_date check.
+- Otherwise ESCALATE. Escalation leaves the submission pending for a human. When in doubt, escalate. A venue city mismatch always escalates; it is a wrong venue, not junk.
+
+Finish by calling events_bot_review_decision exactly once with post_id, decision (approve, reject or escalate), a short rationale, and checks: an object keyed by the check names above, each {"status": "pass"|"fail"|"unknown", "detail": "..."}. Never approve with a check that is not "pass". If the tool refuses, call it again with decision "escalate" and the refusal in the rationale.
+POLICY;
+
 	private static bool $registered = false;
 	private static ?array $agent    = null;
 
 	/** @var callable */
-	private $fetch;
-	/** @var callable */
 	private $resolver;
-	/** @var callable */
-	private $duplicates;
 	/** @var callable */
 	private $notify;
 
-	public function __construct( private ?EventSubmissionJudge $judge = null, ?callable $fetch = null, ?callable $resolver = null, ?callable $duplicates = null, ?callable $notify = null ) {
-		$this->fetch      = $fetch ?? array( self::class, 'fetchSource' );
-		$this->resolver   = $resolver ?? array( self::class, 'resolveAsAgent' );
-		$this->duplicates = $duplicates ?? array( self::class, 'findDuplicates' );
-		$this->notify     = $notify ?? array( EventSubmissionApproval::class, 'notifyReviewer' );
+	public function __construct( ?callable $resolver = null, ?callable $notify = null ) {
+		$this->resolver = $resolver ?? array( self::class, 'resolveThroughAbility' );
+		$this->notify   = $notify ?? array( EventSubmissionApproval::class, 'notifyReviewer' );
 	}
 
 	public static function register(): void {
@@ -54,10 +78,12 @@ final class EventSubmissionAutoReview {
 			return;
 		}
 		self::$registered = true;
-		add_action( self::HOOK, array( self::class, 'run' ) );
+		add_filter( 'datamachine_ability_tool_projections', array( self::class, 'toolProjections' ) );
+		add_action( 'wp_abilities_api_init', array( self::class, 'registerAbility' ) );
+		add_action( 'datamachine_job_complete', array( self::class, 'onJobComplete' ), 10, 2 );
 	}
 
-	/** Kill switch: default on. Off escalates everything, with the bot's notes. */
+	/** Kill switch: default on. Off means the bot may only escalate. */
 	public static function autoDecisionsEnabled(): bool {
 		$enabled = get_option( self::ENABLED_OPTION, '1' );
 		$enabled = ! in_array( $enabled, array( false, 0, '0', 'no', 'off', '' ), true );
@@ -72,31 +98,27 @@ final class EventSubmissionAutoReview {
 
 	/** @return array{agent_id:int,owner_id:int}|null */
 	public static function agent(): ?array {
-		if ( null !== self::$agent ) {
-			return self::$agent['agent_id'] > 0 ? array(
-				'agent_id' => (int) self::$agent['agent_id'],
-				'owner_id' => (int) self::$agent['owner_id'],
-			) : null;
-		}
-		$agent = array(
-			'agent_id' => (int) get_option( self::AGENT_ID_OPTION, 0 ),
-			'owner_id' => 0,
-		);
-		if ( class_exists( '\\DataMachine\\Core\\Database\\Agents\\Agents' ) ) {
-			$row = ( new \DataMachine\Core\Database\Agents\Agents() )->get_by_slug( self::agentSlug() );
-			if ( is_array( $row ) && ( $agent['agent_id'] <= 0 || (int) $row['agent_id'] === $agent['agent_id'] ) ) {
-				$agent = array(
-					'agent_id' => (int) $row['agent_id'],
-					'owner_id' => (int) ( $row['owner_id'] ?? 0 ),
-				);
+		if ( null === self::$agent ) {
+			$agent = array(
+				'agent_id' => (int) get_option( self::AGENT_ID_OPTION, 0 ),
+				'owner_id' => 0,
+			);
+			if ( class_exists( '\\DataMachine\\Core\\Database\\Agents\\Agents' ) ) {
+				$row = ( new \DataMachine\Core\Database\Agents\Agents() )->get_by_slug( self::agentSlug() );
+				if ( is_array( $row ) && ( $agent['agent_id'] <= 0 || (int) $row['agent_id'] === $agent['agent_id'] ) ) {
+					$agent = array(
+						'agent_id' => (int) $row['agent_id'],
+						'owner_id' => (int) ( $row['owner_id'] ?? 0 ),
+					);
+				}
 			}
+			$agent       = apply_filters( 'extrachill_events_bot_agent', $agent, self::agentSlug() );
+			$agent       = is_array( $agent ) ? $agent : array();
+			self::$agent = array(
+				'agent_id' => (int) ( $agent['agent_id'] ?? 0 ),
+				'owner_id' => (int) ( $agent['owner_id'] ?? 0 ),
+			);
 		}
-		$agent       = apply_filters( 'extrachill_events_bot_agent', $agent, self::agentSlug() );
-		$agent       = is_array( $agent ) ? $agent : array();
-		self::$agent = array(
-			'agent_id' => (int) ( $agent['agent_id'] ?? 0 ),
-			'owner_id' => (int) ( $agent['owner_id'] ?? 0 ),
-		);
 		return self::$agent['agent_id'] > 0 ? self::$agent : null;
 	}
 
@@ -108,8 +130,8 @@ final class EventSubmissionAutoReview {
 	/**
 	 * Resolver grant staged on each submission's pending action.
 	 *
-	 * Never a blanket bypass: no grant at all when the bot is not configured,
-	 * because a grant without `resolvers` would match every machine resolver.
+	 * No grant at all when the bot is not configured: a grant without
+	 * `resolvers` would match every machine resolver.
 	 *
 	 * @return array<int,array<string,mixed>>
 	 */
@@ -140,6 +162,81 @@ final class EventSubmissionAutoReview {
 		return false;
 	}
 
+	/** Expose the data-machine-events read abilities and the decision ability as pipeline tools. */
+	public static function toolProjections( $tools ): array {
+		$tools = is_array( $tools ) ? $tools : array();
+		foreach ( self::READ_TOOLS as $tool => $ability ) {
+			$tools[ $tool ] = array(
+				'ability' => $ability,
+				'modes'   => array( 'pipeline' ),
+			);
+		}
+		$tools[ self::DECISION_TOOL ] = array(
+			'ability' => self::DECISION_ABILITY,
+			'modes'   => array( 'pipeline' ),
+		);
+		return $tools;
+	}
+
+	/** @return string[] Tools enabled on the review AI step. */
+	public static function enabledTools(): array {
+		return array_merge( array( 'web_fetch' ), array_keys( self::READ_TOOLS ), array( self::DECISION_TOOL ) );
+	}
+
+	public static function registerAbility(): void {
+		if ( ! function_exists( 'wp_register_ability' ) ) {
+			return;
+		}
+		$check = array(
+			'type'       => 'object',
+			'properties' => array(
+				'status' => array(
+					'type' => 'string',
+					'enum' => array( 'pass', 'fail', 'unknown' ),
+				),
+				'detail' => array( 'type' => 'string' ),
+			),
+		);
+		wp_register_ability(
+			self::DECISION_ABILITY,
+			array(
+				'label'               => __( 'Events Bot Review Decision', 'extrachill-events' ),
+				'description'         => __( 'Record the Events Bot decision for a pending event submission. approve/reject resolve its pending action through agents/resolve-pending-action with rationale and per-check evidence; escalate leaves it pending for a human.', 'extrachill-events' ),
+				'category'            => 'extrachill-events',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'required'   => array( 'post_id', 'decision', 'rationale', 'checks' ),
+					'properties' => array(
+						'post_id'   => array( 'type' => 'integer' ),
+						'decision'  => array(
+							'type' => 'string',
+							'enum' => array( 'approve', 'reject', 'escalate' ),
+						),
+						'rationale' => array( 'type' => 'string' ),
+						'checks'    => array(
+							'type'       => 'object',
+							'properties' => array_fill_keys( self::APPROVAL_CHECKS, $check ),
+						),
+					),
+				),
+				'output_schema'       => array( 'type' => 'object' ),
+				'execute_callback'    => static fn( $input ) => ( new self() )->decide( is_array( $input ) ? $input : array() ),
+				'permission_callback' => array( self::class, 'canDecide' ),
+				'meta'                => array( 'show_in_rest' => false ),
+			)
+		);
+	}
+
+	/** Only the Events Bot agent context (or a Data Machine manager) may record decisions. */
+	public static function canDecide(): bool {
+		$helper = '\\DataMachine\\Abilities\\PermissionHelper';
+		if ( ! class_exists( $helper ) ) {
+			return false;
+		}
+		$agent = self::agent();
+		return ( $agent && $helper::get_acting_agent_id() === $agent['agent_id'] ) || $helper::can_manage();
+	}
+
 	/** Persist what the submitter told us, before venue resolution can rewrite it. */
 	public static function captureFacts( int $post_id, $context ): void {
 		$event = is_array( $context ) && is_array( $context['event'] ?? null ) ? $context['event'] : array();
@@ -162,137 +259,7 @@ final class EventSubmissionAutoReview {
 		update_post_meta( $post_id, self::FACTS_META, $facts );
 	}
 
-	/** Queue the review; never runs inline with the submission request. */
-	public static function schedule( int $post_id ): bool {
-		if ( ! function_exists( 'wp_schedule_single_event' ) ) {
-			return false;
-		}
-		$args = array( $post_id );
-		if ( function_exists( 'wp_next_scheduled' ) && wp_next_scheduled( self::HOOK, $args ) ) {
-			return true;
-		}
-		return true === wp_schedule_single_event( time(), self::HOOK, $args, true );
-	}
-
-	/** Cron entry point. */
-	public static function run( $post_id ): void {
-		$judge = apply_filters( 'extrachill_events_bot_judge', null );
-		( new self( $judge instanceof EventSubmissionJudge ? $judge : null ) )->review( (int) $post_id );
-	}
-
-	/** Review one submission. Failures escalate; they never throw. */
-	public function review( int $post_id ): array {
-		$post = get_post( $post_id );
-		if ( ! $post || 'data_machine_events' !== $post->post_type || 'pending' !== $post->post_status ) {
-			return array( 'decision' => 'noop' );
-		}
-		try {
-			$facts      = self::facts( $post_id );
-			$source     = '' !== $facts['info_url'] ? (string) call_user_func( $this->fetch, $facts['info_url'] ) : '';
-			$judgement  = $this->judge ? $this->judge->judge( $facts, $source ) : array(
-				'music_event' => null,
-				'junk'        => '',
-				'rationale'   => 'No AI judge is configured; music/spam judgement was not made.',
-			);
-			$duplicates = (array) call_user_func( $this->duplicates, $facts );
-			$verdict    = self::decide( self::evaluate( $facts, $source, $judgement, $duplicates ), $judgement, self::autoDecisionsEnabled() );
-		} catch ( \Throwable $error ) {
-			$verdict = array(
-				'decision'     => 'escalate',
-				'would_decide' => 'escalate',
-				'rationale'    => 'Events Bot review failed: ' . $error->getMessage(),
-				'checks'       => array(),
-				'failed'       => array( 'review' ),
-			);
-		}
-
-		if ( 'escalate' !== $verdict['decision'] ) {
-			$result = $this->resolve( $post_id, $verdict );
-			if ( is_wp_error( $result ) ) {
-				$verdict['checks']['resolution'] = array(
-					'status' => 'fail',
-					'detail' => $result->get_error_message(),
-				);
-				$verdict['failed'][]             = 'resolution';
-				$verdict['rationale']           .= ' Resolution was refused, so the submission was escalated.';
-				$verdict['decision']             = 'escalate';
-			}
-		}
-
-		$verdict['reviewed_at'] = time();
-		$verdict['agent']       = self::agentSlug();
-		update_post_meta( $post_id, self::REVIEW_META, $verdict );
-
-		if ( 'escalate' === $verdict['decision'] ) {
-			call_user_func( $this->notify, $post_id, $verdict );
-		} else {
-			self::logDecision( $post_id, (string) $post->post_title, $verdict );
-		}
-		return $verdict;
-	}
-
-	/** Accept/reject the existing pending action with evidence. Refuses without it. */
-	public function resolve( int $post_id, array $verdict ) {
-		if ( '' === trim( (string) ( $verdict['rationale'] ?? '' ) ) || empty( $verdict['checks'] ) ) {
-			return new \WP_Error( 'events_bot_missing_evidence', 'Events Bot resolutions require a rationale and per-check results.' );
-		}
-		$action_id = (string) get_post_meta( $post_id, EventSubmissionApproval::ACTION_META, true );
-		if ( '' === $action_id ) {
-			return new \WP_Error( 'events_bot_no_pending_action', 'The submission has no pending action to resolve.' );
-		}
-		$decision = 'approve' === $verdict['decision'] ? 'accepted' : 'rejected';
-		$result   = call_user_func(
-			$this->resolver,
-			$action_id,
-			$decision,
-			array(
-				'rationale' => (string) $verdict['rationale'],
-				'checks'    => $verdict['checks'],
-				'decision'  => (string) $verdict['decision'],
-			)
-		);
-		if ( is_wp_error( $result ) ) {
-			return $result;
-		}
-		if ( ! is_array( $result ) || empty( $result['success'] ) ) {
-			return new \WP_Error( 'events_bot_resolution_failed', is_array( $result ) ? (string) ( $result['error'] ?? 'Resolution failed.' ) : 'Resolution failed.' );
-		}
-		return $result;
-	}
-
-	/** Default resolver: Data Machine's resolve ability, as the bot's system-task principal. */
-	public static function resolveAsAgent( string $action_id, string $decision, array $payload ) {
-		$helper  = '\\DataMachine\\Abilities\\PermissionHelper';
-		$resolve = '\\DataMachine\\Engine\\AI\\Actions\\ResolvePendingActionAbility';
-		$agent   = self::agent();
-		if ( ! $agent || ! class_exists( $resolve ) || ! is_callable( array( $helper, 'run_as_agent_context' ) ) ) {
-			return new \WP_Error( 'events_bot_unavailable', 'The Events Bot agent or Data Machine resolver is unavailable.' );
-		}
-		$previous_user = get_current_user_id();
-		wp_set_current_user( $agent['owner_id'] );
-		try {
-			return $helper::run_as_agent_context(
-				$agent['agent_id'],
-				$agent['owner_id'],
-				static function () use ( $helper, $resolve, $agent, $action_id, $decision, $payload ) {
-					// Same principal a Data Machine AI step owned by the agent uses: system_task:<agent_id>.
-					$helper::set_system_agent_context( $agent['agent_id'], $agent['owner_id'] );
-					return $resolve::execute(
-						array(
-							'action_id' => $action_id,
-							'decision'  => $decision,
-							'payload'   => $payload,
-							'context'   => array( 'source' => 'events-bot-review' ),
-						)
-					);
-				}
-			);
-		} finally {
-			wp_set_current_user( $previous_user );
-		}
-	}
-
-	/** @return array<string,mixed> */
+	/** @return array<string,mixed> Submitted facts plus the persisted date and venue term. */
 	public static function facts( int $post_id ): array {
 		$post      = get_post( $post_id );
 		$submitted = get_post_meta( $post_id, self::FACTS_META, true );
@@ -301,14 +268,14 @@ final class EventSubmissionAutoReview {
 		$terms     = wp_get_post_terms( $post_id, 'venue', array( 'fields' => 'ids' ) );
 		$term_id   = ! is_wp_error( $terms ) && $terms ? (int) reset( $terms ) : 0;
 		$venue     = $term_id && class_exists( '\\DataMachineEvents\\Core\\Venue_Taxonomy' ) ? (array) \DataMachineEvents\Core\Venue_Taxonomy::get_venue_data( $term_id ) : array();
-		$title     = (string) ( $post->post_title ?? ( $submitted['title'] ?? '' ) );
 		return array(
 			'post_id'         => $post_id,
-			'title'           => $title,
-			'artist'          => self::headliner( (string) ( $submitted['performer'] ?? '' ), $title ),
+			'title'           => (string) ( $post->post_title ?? ( $submitted['title'] ?? '' ) ),
+			'performer'       => (string) ( $submitted['performer'] ?? '' ),
 			'start'           => (string) ( $date->start_datetime ?? ( $submitted['date'] ?? '' ) ),
 			'venue_term_id'   => $term_id,
 			'venue_name'      => (string) ( $venue['name'] ?? '' ),
+			'venue_address'   => (string) ( $venue['address'] ?? '' ),
 			'venue_city'      => (string) ( $venue['city'] ?? '' ),
 			'venue_state'     => (string) ( $venue['state'] ?? '' ),
 			'submitted_venue' => (string) ( $submitted['venue'] ?? '' ),
@@ -318,232 +285,320 @@ final class EventSubmissionAutoReview {
 		);
 	}
 
-	/** First performer, else the title before a " - ", " at " or " @ " separator. */
-	public static function headliner( string $performer, string $title ): string {
-		$parts = preg_split( '/\s*(?:,|;|\bw\/|\bwith\b|\+)\s*/i', $performer );
-		$first = trim( (string) ( is_array( $parts ) ? $parts[0] : $performer ) );
-		if ( '' !== $first ) {
-			return $first;
-		}
-		$parts = preg_split( '/\s+(?:-|–|—|@|at)\s+/iu', $title );
-		return trim( (string) ( is_array( $parts ) ? $parts[0] : $title ) );
-	}
-
 	/**
-	 * Deterministic per-check results.
+	 * Compare two structured fields: the venue term's city/state and the city the submitter typed.
 	 *
-	 * @return array<string,array<string,string>>
-	 */
-	public static function evaluate( array $facts, string $source, array $judgement, array $duplicates, ?int $now = null ): array {
-		$now    = $now ?? time();
-		$checks = array();
-		$text   = self::normalize( $source );
-
-		$music                 = $judgement['music_event'] ?? null;
-		$checks['music_event'] = self::check( null === $music ? null : (bool) $music, null === $music ? 'Not determined.' : ( $music ? 'Judged a music event.' : 'Judged not a music event.' ) );
-		$junk                  = (string) ( $judgement['junk'] ?? '' );
-		$checks['not_junk']    = self::check( '' === $junk ? ( null === $music ? null : true ) : false, '' === $junk ? ( null === $music ? 'Not determined.' : 'No spam/abuse signals.' ) : 'Judged ' . $junk . '.' );
-
-		$start = '' !== $facts['start'] ? strtotime( (string) $facts['start'] ) : false;
-		if ( false === $start ) {
-			$checks['future_date'] = self::check( null, 'No event date.' );
-		} else {
-			// Compare whole days so a show later today still counts as upcoming.
-			$checks['future_date'] = self::check( gmdate( 'Y-m-d', $start ) >= gmdate( 'Y-m-d', $now ), 'Event date ' . gmdate( 'Y-m-d', $start ) . '.' );
-		}
-
-		$checks['venue_city'] = self::venueCityCheck( $facts );
-
-		if ( '' === $facts['info_url'] ) {
-			$missing = self::check( null, 'No info/ticket URL submitted.' );
-			$checks += array(
-				'source_artist' => $missing,
-				'source_date'   => $missing,
-				'source_city'   => $missing,
-			);
-		} elseif ( '' === $text ) {
-			$missing = self::check( null, 'Info/ticket page could not be fetched.' );
-			$checks += array(
-				'source_artist' => $missing,
-				'source_date'   => $missing,
-				'source_city'   => $missing,
-			);
-		} else {
-			$artist                  = self::normalize( (string) $facts['artist'] );
-			$checks['source_artist'] = self::check( '' === $artist ? null : self::contains( $text, $artist ), 'Artist "' . $facts['artist'] . '" ' . ( '' !== $artist && self::contains( $text, $artist ) ? 'found' : 'not found' ) . ' on the source page.' );
-			$date_found              = false !== $start && self::containsDate( $text, $start );
-			$checks['source_date']   = self::check( false === $start ? null : $date_found, 'Event date ' . ( $date_found ? 'found' : 'not found' ) . ' on the source page.' );
-			$city                    = self::normalize( (string) $facts['venue_city'] );
-			$city_found              = '' !== $city && self::contains( $text, $city );
-			$checks['source_city']   = self::check( '' === $city ? null : $city_found, 'Venue city "' . $facts['venue_city'] . '" ' . ( $city_found ? 'found' : 'not found' ) . ' on the source page.' );
-		}
-
-		$checks['not_duplicate'] = self::check( ! $duplicates, $duplicates ? 'Possible duplicate of event(s) ' . implode( ', ', array_map( 'intval', $duplicates ) ) . ' at the same venue and date.' : 'No same venue/date/headliner event found.' );
-		return $checks;
-	}
-
-	/**
-	 * Turn checks into one decision.
+	 * This is a fact for the agent and a hard guard on approval, not source corroboration.
 	 *
-	 * Reject only for clear junk (judged spam/non-music/abuse, or a past
-	 * date). Approve only when every approval check passes. Otherwise escalate.
+	 * @return array{status:string,detail:string} status is match, mismatch or unknown.
 	 */
-	public static function decide( array $checks, array $judgement, bool $enabled ): array {
-		$failed  = array_keys( array_filter( $checks, static fn( $check ) => 'pass' !== ( $check['status'] ?? '' ) ) );
-		$junk    = in_array( (string) ( $judgement['junk'] ?? '' ), self::JUNK_REASONS, true ) ? (string) $judgement['junk'] : '';
-		$past    = 'fail' === ( $checks['future_date']['status'] ?? '' );
-		$missing = array_diff( self::APPROVAL_CHECKS, array_keys( $checks ) );
-		if ( '' !== $junk || $past ) {
-			$would  = 'reject';
-			$reason = 'Clear junk: ' . ( '' !== $junk ? $junk : 'past_date' ) . '.';
-		} elseif ( ! $missing && ! array_intersect( self::APPROVAL_CHECKS, $failed ) ) {
-			$would  = 'approve';
-			$reason = 'Music event, upcoming, corroborated by the source page, venue city matches, not a duplicate.';
-		} else {
-			$would  = 'escalate';
-			$reason = 'Needs a human: ' . implode( ', ', array_values( array_intersect( self::APPROVAL_CHECKS, $failed ) ) ) . ' did not pass.';
+	public static function venueCity( array $facts ): array {
+		$norm      = static fn( $value ) => strtolower( trim( (string) $value ) );
+		$where     = trim( $facts['venue_city'] . ( '' !== $facts['venue_state'] ? ', ' . $facts['venue_state'] : '' ) );
+		$venue     = '' !== $facts['venue_name'] ? $facts['venue_name'] : 'the venue term';
+		$submitted = trim( $facts['submitted_city'] . ( '' !== $facts['submitted_state'] ? ', ' . $facts['submitted_state'] : '' ) );
+		if ( '' === $norm( $facts['venue_city'] ) || '' === $norm( $facts['submitted_city'] ) ) {
+			return array(
+				'status' => 'unknown',
+				'detail' => 'Cannot compare: submitted city "' . $submitted . '", venue term "' . $venue . '" city "' . $where . '".',
+			);
 		}
-		$notes = trim( (string) ( $judgement['rationale'] ?? '' ) );
-		if ( '' !== $notes ) {
-			$reason .= ' ' . $notes;
-		}
-		if ( ! $enabled && 'escalate' !== $would ) {
-			$reason = 'Auto-decisions are off; the bot would have chosen ' . $would . '. ' . $reason;
-		}
+		$states = array( $norm( $facts['submitted_state'] ), $norm( $facts['venue_state'] ) );
+		$match  = $norm( $facts['submitted_city'] ) === $norm( $facts['venue_city'] ) && ( in_array( '', $states, true ) || $states[0] === $states[1] );
 		return array(
-			'decision'     => $enabled ? $would : 'escalate',
-			'would_decide' => $would,
-			'rationale'    => $reason,
+			'status' => $match ? 'match' : 'mismatch',
+			'detail' => $match
+				? 'Submitted city "' . $submitted . '" matches venue term "' . $venue . '" in ' . $where . '.'
+				: 'MISMATCH: submitted city "' . $submitted . '" but venue term "' . $venue . '" is in ' . $where . '.',
+		);
+	}
+
+	/** The ephemeral workflow: one AI step with the policy prompt and review tools. */
+	public static function buildWorkflow( array $facts ): array {
+		$city  = self::venueCity( $facts );
+		$lines = array(
+			'Review this pending event submission.',
+			'',
+			'post_id: ' . $facts['post_id'],
+			'Title: ' . $facts['title'],
+			'Performer(s): ' . $facts['performer'],
+			'Event start: ' . $facts['start'],
+			'Ticket/info URL: ' . ( '' !== $facts['info_url'] ? $facts['info_url'] : '(none submitted)' ),
+			'Submitted venue: ' . $facts['submitted_venue'],
+			'Submitted city: ' . trim( $facts['submitted_city'] . ( '' !== $facts['submitted_state'] ? ', ' . $facts['submitted_state'] : '' ) ),
+			'Assigned venue term: ' . $facts['venue_name'] . ' (term_id ' . $facts['venue_term_id'] . ')',
+			'Venue term address: ' . $facts['venue_address'],
+			'Venue term city/state: ' . trim( $facts['venue_city'] . ( '' !== $facts['venue_state'] ? ', ' . $facts['venue_state'] : '' ) ),
+			'Venue city check: ' . $city['detail'],
+			'Today: ' . gmdate( 'Y-m-d' ),
+		);
+		return array(
+			'steps' => array(
+				array(
+					'step_type'     => 'ai',
+					'system_prompt' => self::POLICY,
+					'user_message'  => implode( "\n", $lines ),
+					'enabled_tools' => self::enabledTools(),
+				),
+			),
+		);
+	}
+
+	/**
+	 * Queue the review as a Data Machine job owned by the events-bot agent.
+	 *
+	 * `datamachine/execute-workflow` creates the job and hands it to Data
+	 * Machine's asynchronous queue, so this never runs the review inline.
+	 */
+	public static function queue( int $post_id ): bool {
+		$agent     = self::agent();
+		$action_id = (string) get_post_meta( $post_id, EventSubmissionApproval::ACTION_META, true );
+		$helper    = '\\DataMachine\\Abilities\\PermissionHelper';
+		if ( ! $agent || $agent['owner_id'] <= 0 || '' === $action_id || ! function_exists( 'wp_get_ability' ) || ! class_exists( $helper ) ) {
+			return false;
+		}
+		$execute = wp_get_ability( 'datamachine/execute-workflow' );
+		if ( ! $execute ) {
+			return false;
+		}
+		$input  = array(
+			'workflow'      => self::buildWorkflow( self::facts( $post_id ) ),
+			'initial_data'  => array(
+				'agent_id'          => $agent['agent_id'],
+				'job_source'        => self::JOB_SOURCE,
+				'job_label'         => 'Events Bot review',
+				'events_bot_review' => array(
+					'post_id'   => $post_id,
+					'action_id' => $action_id,
+				),
+			),
+			'operation_key' => 'events-bot-review:' . $post_id . ':' . $action_id,
+		);
+		$result = $helper::run_as_authenticated( static fn() => $execute->execute( $input ), $agent['owner_id'] );
+		if ( is_wp_error( $result ) || ! is_array( $result ) || empty( $result['success'] ) ) {
+			return false;
+		}
+		update_post_meta( $post_id, self::JOB_META, (int) ( $result['job_id'] ?? 0 ) );
+		return true;
+	}
+
+	/**
+	 * The decision tool. Refuses anything the policy does not allow.
+	 *
+	 * @return array|\WP_Error
+	 */
+	public function decide( array $input ) {
+		$post_id   = (int) ( $input['post_id'] ?? 0 );
+		$decision  = (string) ( $input['decision'] ?? '' );
+		$rationale = trim( (string) ( $input['rationale'] ?? '' ) );
+		$checks    = self::normalizeChecks( $input['checks'] ?? array() );
+		$post      = get_post( $post_id );
+		if ( ! $post || 'data_machine_events' !== $post->post_type || 'pending' !== $post->post_status ) {
+			return new \WP_Error( 'events_bot_not_pending', 'The submission is not pending review.' );
+		}
+		if ( ! in_array( $decision, array( 'approve', 'reject', 'escalate' ), true ) ) {
+			return new \WP_Error( 'events_bot_invalid_decision', 'decision must be approve, reject or escalate.' );
+		}
+		if ( '' === $rationale || ! $checks ) {
+			return new \WP_Error( 'events_bot_missing_evidence', 'Events Bot decisions require a rationale and per-check results.' );
+		}
+		$verdict = array(
+			'decision'     => $decision,
+			'would_decide' => $decision,
+			'rationale'    => $rationale,
 			'checks'       => $checks,
-			'failed'       => $failed,
 		);
-	}
-
-	private static function venueCityCheck( array $facts ): array {
-		$submitted = self::normalize( (string) $facts['submitted_city'] );
-		$venue     = self::normalize( (string) $facts['venue_city'] );
-		if ( '' === $venue ) {
-			return self::check( null, 'Venue term has no city.' );
+		$refusal = 'escalate' === $decision ? null : self::refusal( $decision, $checks, self::facts( $post_id ) );
+		if ( $refusal ) {
+			$this->record( $post_id, array_merge( $verdict, array( 'decision' => 'escalate' ) ), $refusal->get_error_message() );
+			return $refusal;
 		}
-		if ( '' === $submitted ) {
-			return self::check( null, 'Submission has no city to compare with venue city "' . $facts['venue_city'] . '".' );
+		if ( 'escalate' === $decision ) {
+			$this->record( $post_id, $verdict );
+			return array(
+				'success'  => true,
+				'decision' => 'escalate',
+				'message'  => 'Left pending for a human reviewer.',
+			);
 		}
-		$state_submitted = self::normalize( (string) $facts['submitted_state'] );
-		$state_venue     = self::normalize( (string) $facts['venue_state'] );
-		$match           = $submitted === $venue && ( '' === $state_submitted || '' === $state_venue || $state_submitted === $state_venue );
-		$where           = trim( $facts['venue_city'] . ( '' !== $facts['venue_state'] ? ', ' . $facts['venue_state'] : '' ) );
-		return self::check( $match, $match ? 'Venue city matches the submitted city.' : 'Submitted city "' . $facts['submitted_city'] . '" but venue "' . $facts['venue_name'] . '" is in ' . $where . '.' );
+		$action_id = (string) get_post_meta( $post_id, EventSubmissionApproval::ACTION_META, true );
+		$result    = '' === $action_id
+			? new \WP_Error( 'events_bot_no_pending_action', 'The submission has no pending action to resolve.' )
+			: call_user_func(
+				$this->resolver,
+				$action_id,
+				'approve' === $decision ? 'accepted' : 'rejected',
+				array(
+					'rationale' => $rationale,
+					'checks'    => $checks,
+					'decision'  => $decision,
+				)
+			);
+		if ( is_array( $result ) && is_array( $result['result'] ?? null ) ) {
+			$result = $result['result'];
+		}
+		if ( ! is_wp_error( $result ) && ( ! is_array( $result ) || empty( $result['success'] ) ) ) {
+			$result = new \WP_Error( 'events_bot_resolution_failed', is_array( $result ) ? (string) ( $result['error'] ?? 'Resolution failed.' ) : 'Resolution failed.' );
+		}
+		if ( is_wp_error( $result ) ) {
+			$this->record( $post_id, array_merge( $verdict, array( 'decision' => 'escalate' ) ), 'Resolution was refused: ' . $result->get_error_message() );
+			return $result;
+		}
+		$this->record( $post_id, $verdict );
+		return $result;
 	}
 
-	private static function check( ?bool $pass, string $detail ): array {
-		return array(
-			'status' => null === $pass ? 'unknown' : ( $pass ? 'pass' : 'fail' ),
-			'detail' => $detail,
-		);
-	}
-
-	public static function normalize( string $text ): string {
-		// Script/style bodies are not page content (trackers, config blobs).
-		$text = (string) preg_replace( '#<(script|style)\b[^>]*>.*?</\1>#is', ' ', $text );
-		$text = html_entity_decode( (string) preg_replace( '/<[^>]*>/', ' ', $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-		$text = strtolower( (string) preg_replace( '/[^\p{L}\p{N}]+/u', ' ', $text ) );
-		return trim( $text );
-	}
-
-	private static function contains( string $haystack, string $needle ): bool {
-		return '' !== $needle && str_contains( ' ' . $haystack . ' ', ' ' . $needle . ' ' );
-	}
-
-	private static function containsDate( string $text, int $start ): bool {
-		foreach ( array( 'F j', 'M j', 'F jS', 'M jS', 'j F', 'j M', 'Y-m-d', 'n/j/Y', 'm/d/Y' ) as $format ) {
-			if ( self::contains( $text, self::normalize( gmdate( $format, $start ) ) ) ) {
-				return true;
+	/** Policy guard rails enforced in the tool, independent of the prompt. */
+	private static function refusal( string $decision, array $checks, array $facts ): ?\WP_Error {
+		if ( ! self::autoDecisionsEnabled() ) {
+			return new \WP_Error( 'events_bot_auto_decisions_off', 'Auto-decisions are off; the bot would have chosen ' . $decision . '. Escalate instead.' );
+		}
+		if ( 'reject' === $decision ) {
+			foreach ( self::REJECT_CHECKS as $name ) {
+				if ( 'fail' === ( $checks[ $name ]['status'] ?? '' ) ) {
+					return null;
+				}
 			}
+			return new \WP_Error( 'events_bot_reject_unjustified', 'Reject only clear junk: a failed music_event, not_junk or future_date check is required.' );
 		}
-		return false;
+		$missing = array_values( array_filter( self::APPROVAL_CHECKS, static fn( $name ) => 'pass' !== ( $checks[ $name ]['status'] ?? '' ) ) );
+		if ( $missing ) {
+			return new \WP_Error( 'events_bot_checks_incomplete', 'Approval requires every check to pass; not passing: ' . implode( ', ', $missing ) . '.' );
+		}
+		$city = self::venueCity( $facts );
+		if ( 'match' !== $city['status'] ) {
+			return new \WP_Error( 'events_bot_venue_city_mismatch', 'Approval refused: ' . $city['detail'] );
+		}
+		return null;
 	}
 
-	/** Default fetcher: the info/ticket page as text. */
-	public static function fetchSource( string $url ): string {
-		if ( ! function_exists( 'wp_safe_remote_get' ) || ! preg_match( '#^https?://#i', $url ) ) {
-			return '';
+	/** @return array<string,array{status:string,detail:string}> */
+	private static function normalizeChecks( $checks ): array {
+		$normalized = array();
+		foreach ( is_array( $checks ) ? $checks : array() as $name => $check ) {
+			if ( ! is_string( $name ) || '' === $name ) {
+				continue;
+			}
+			$status              = is_array( $check ) ? (string) ( $check['status'] ?? '' ) : (string) $check;
+			$normalized[ $name ] = array(
+				'status' => in_array( $status, array( 'pass', 'fail' ), true ) ? $status : 'unknown',
+				'detail' => is_array( $check ) ? (string) ( $check['detail'] ?? '' ) : '',
+			);
 		}
-		$response = wp_safe_remote_get(
-			$url,
+		return $normalized;
+	}
+
+	/** Store the bot's notes on the post: the escalation email and the digest read them. */
+	private function record( int $post_id, array $verdict, string $note = '' ): void {
+		if ( '' !== $note ) {
+			$verdict['rationale']                    .= ' ' . $note;
+			$verdict['checks']['events_bot_decision'] = array(
+				'status' => 'fail',
+				'detail' => $note,
+			);
+		}
+		$verdict['agent']       = self::agentSlug();
+		$verdict['reviewed_at'] = time();
+		update_post_meta( $post_id, self::REVIEW_META, $verdict );
+	}
+
+	/** Default resolver: the canonical pending-action ability, in the agent's job context. */
+	public static function resolveThroughAbility( string $action_id, string $decision, array $payload ) {
+		$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( self::RESOLVE_ABILITY ) : null;
+		if ( ! $ability ) {
+			return new \WP_Error( 'events_bot_unavailable', 'The agents/resolve-pending-action ability is unavailable.' );
+		}
+		return $ability->execute(
 			array(
-				'timeout'             => 10,
-				'redirection'         => 3,
-				'limit_response_size' => 1048576,
+				'action_id' => $action_id,
+				'decision'  => $decision,
+				'payload'   => $payload,
+				'context'   => array( 'source' => 'events-bot-review' ),
 			)
 		);
-		if ( is_wp_error( $response ) || 200 !== (int) wp_remote_retrieve_response_code( $response ) ) {
-			return '';
-		}
-		return (string) wp_remote_retrieve_body( $response );
 	}
 
-	/** Default duplicate finder: other live/pending events at the same venue, date and headliner. */
-	public static function findDuplicates( array $facts ): array {
-		if ( empty( $facts['venue_term_id'] ) || '' === $facts['start'] || ! function_exists( 'get_posts' ) || ! class_exists( '\\DataMachineEvents\\Core\\EventDatesTable' ) ) {
-			return array();
+	/** Data Machine job lifecycle: any terminal review job without a bot resolution escalates. */
+	public static function onJobComplete( $job_id, $status = '' ): void {
+		if ( ! class_exists( '\\DataMachine\\Core\\Database\\Jobs\\Jobs' ) ) {
+			return;
 		}
-		$day    = substr( (string) $facts['start'], 0, 10 );
-		$artist = self::normalize( (string) $facts['artist'] );
-		$ids    = get_posts(
-			array(
-				'post_type'      => 'data_machine_events',
-				'post_status'    => array( 'publish', 'pending', 'future' ),
-				'posts_per_page' => 50,
-				'fields'         => 'ids',
-				'post__not_in'   => array( (int) $facts['post_id'] ),
-				'tax_query'      => array(
-					array(
-						'taxonomy' => 'venue',
-						'field'    => 'term_id',
-						'terms'    => array( (int) $facts['venue_term_id'] ),
+		$job = ( new \DataMachine\Core\Database\Jobs\Jobs() )->get_job( (int) $job_id );
+		if ( ! is_array( $job ) || self::JOB_SOURCE !== ( $job['source'] ?? '' ) ) {
+			return;
+		}
+		$engine = is_array( $job['engine_data'] ?? null ) ? $job['engine_data'] : array();
+		( new self() )->escalateIfUnresolved( (int) ( $engine['events_bot_review']['post_id'] ?? 0 ), (string) $status );
+	}
+
+	/**
+	 * Fail closed: a submission still pending after its review job ends gets the reviewer email.
+	 *
+	 * Covers an explicit escalation, a refused or failed resolution, a job that
+	 * failed or was timed out by Data Machine's job reaper, and a job that ended
+	 * without calling the decision tool.
+	 */
+	public function escalateIfUnresolved( int $post_id, string $status ): bool {
+		$post = get_post( $post_id );
+		if ( ! $post || 'data_machine_events' !== $post->post_type || 'pending' !== $post->post_status ) {
+			return false;
+		}
+		$review = get_post_meta( $post_id, self::REVIEW_META, true );
+		if ( ! is_array( $review ) || ! in_array( $review['decision'] ?? '', array( 'approve', 'reject', 'escalate' ), true ) ) {
+			$review = array(
+				'decision'  => 'escalate',
+				'rationale' => 'The Events Bot review job ended (' . ( '' !== $status ? $status : 'unknown status' ) . ') without a decision.',
+				'checks'    => array(
+					'events_bot_job' => array(
+						'status' => 'fail',
+						'detail' => 'Data Machine job status: ' . ( '' !== $status ? $status : 'unknown' ) . '.',
 					),
 				),
-			)
-		);
-		$found  = array();
-		foreach ( $ids as $id ) {
-			$date = \DataMachineEvents\Core\EventDatesTable::get( (int) $id );
-			if ( $date && substr( (string) $date->start_datetime, 0, 10 ) === $day && '' !== $artist && self::contains( self::normalize( get_the_title( $id ) ), $artist ) ) {
-				$found[] = (int) $id;
+			);
+		} elseif ( 'escalate' !== $review['decision'] ) {
+			$review['rationale'] .= ' The bot chose ' . $review['decision'] . ' but the submission is still pending.';
+			$review['decision']   = 'escalate';
+		}
+		call_user_func( $this->notify, $post_id, $review );
+		return true;
+	}
+
+	/**
+	 * Bot approvals/rejections resolved since a timestamp, from Data Machine's pending-action records.
+	 *
+	 * @return array<int,array{post_id:int,title:string,decision:string,rationale:string,at:int}>
+	 */
+	public static function recentBotDecisions( int $since ): array {
+		$store = '\\DataMachine\\Engine\\AI\\Actions\\PendingActionStore';
+		$agent = class_exists( $store ) ? self::agent() : null;
+		if ( ! $agent ) {
+			return array();
+		}
+		$decisions = array();
+		foreach ( array( 'system_task:', 'agent:' ) as $prefix ) {
+			$rows = $store::list(
+				array(
+					'kind'     => EventSubmissionApproval::KIND,
+					'resolver' => $prefix . $agent['agent_id'],
+					'limit'    => 200,
+				)
+			);
+			foreach ( (array) $rows as $row ) {
+				$status = (string) ( $row['status'] ?? '' );
+				if ( ! in_array( $status, array( 'accepted', 'rejected' ), true ) || (int) ( $row['resolved_at'] ?? 0 ) < $since ) {
+					continue;
+				}
+				$id          = (int) ( $row['apply_input']['post_id'] ?? 0 );
+				$review      = get_post_meta( $id, self::REVIEW_META, true );
+				$decisions[] = array(
+					'post_id'   => $id,
+					'title'     => (string) get_the_title( $id ),
+					'decision'  => 'accepted' === $status ? 'approve' : 'reject',
+					'rationale' => is_array( $review ) ? (string) ( $review['rationale'] ?? '' ) : '',
+					'at'        => (int) $row['resolved_at'],
+				);
 			}
 		}
-		return $found;
-	}
-
-	/** Remember auto approvals/rejections for the reviewer digest. */
-	private static function logDecision( int $post_id, string $title, array $verdict ): void {
-		$log   = get_option( self::LOG_OPTION, array() );
-		$log   = is_array( $log ) ? $log : array();
-		$log[] = array(
-			'post_id'   => $post_id,
-			'title'     => $title,
-			'decision'  => $verdict['decision'],
-			'rationale' => $verdict['rationale'],
-			'at'        => time(),
-		);
-		update_option( self::LOG_OPTION, array_slice( $log, -self::LOG_LIMIT ), false );
-	}
-
-	public static function hasLoggedDecisions(): bool {
-		$log = get_option( self::LOG_OPTION, array() );
-		return is_array( $log ) && (bool) $log;
-	}
-
-	/** Drain logged decisions (called by the daily digest). */
-	public static function takeLoggedDecisions(): array {
-		if ( ! function_exists( 'update_option' ) ) {
-			return array();
-		}
-		$log = get_option( self::LOG_OPTION, array() );
-		if ( ! is_array( $log ) || ! $log ) {
-			return array();
-		}
-		update_option( self::LOG_OPTION, array(), false );
-		return array_values( array_filter( $log, 'is_array' ) );
+		return $decisions;
 	}
 }

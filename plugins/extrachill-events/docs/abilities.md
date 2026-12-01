@@ -940,7 +940,17 @@ Registration: [`PendingEventSubmissionsAbility.php`](../inc/Abilities/PendingEve
 - **Output:** `array of pending submission review rows, sorted by event proximity then waiting time`.
 - **Permission:** `current_user_can('edit_others_posts')`.
 - **Exposure:** `show_in_rest: false`; API/CLI: none found.
-- **Events Bot:** submissions are first reviewed asynchronously by the Events Bot (no new ability; cron hook `extrachill_events_bot_review_submission`). The daily digest also lists the bot's auto approvals/rejections since the last digest. See [Public event submission review](event-submission-review.md#events-bot-review).
+- **Events Bot:** submissions are first reviewed by the events-bot agent in an ephemeral Data Machine workflow (job source `events_bot_review`), which records its decision through `extrachill/events-bot-review-decision`. The daily digest also lists the bot's approvals/rejections from the last day, read from Data Machine pending-action records. See [Public event submission review](event-submission-review.md#events-bot-review).
+
+### `extrachill/events-bot-review-decision`
+
+Registration: [`EventSubmissionAutoReview.php`](../inc/Abilities/EventSubmissionAutoReview.php).
+
+- **Purpose:** The Events Bot's decision tool (`events_bot_review_decision`) for one pending event submission: approve/reject resolve its pending action through `agents/resolve-pending-action`; escalate leaves it pending for a human.
+- **Input:** `post_id`, `decision` (`approve`, `reject`, `escalate`), `rationale`, `checks` (per-check `{status, detail}`).
+- **Output:** the resolver result, or `{success, decision: escalate}`; `WP_Error` when refused (missing evidence, kill switch off, incomplete checks, venue city mismatch, unjustified reject).
+- **Permission:** the configured Events Bot agent context, or `PermissionHelper::can_manage()`.
+- **Exposure:** `show_in_rest: false`; Data Machine pipeline tool `events_bot_review_decision`. The review workflow also projects `data-machine-events/get-event`, `get-venue`, `get-venue-events` and `query-events` as `events_get_event`, `events_get_venue`, `events_get_venue_events` and `events_query_events`.
 
 ## Qualify Digest
 
