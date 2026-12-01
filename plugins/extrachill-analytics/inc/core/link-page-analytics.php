@@ -231,7 +231,7 @@ function extrachill_analytics_link_page_tabs( $link_page_id ) {
 	 */
 	$tabs  = apply_filters( 'extrachill_analytics_link_page_tabs', $tabs, (int) $link_page_id );
 	$clean = array();
-	foreach ( is_array( $tabs ) ? $tabs : array() as $tab ) {
+	foreach ( (array) $tabs as $tab ) {
 		if ( ! is_array( $tab ) || ! isset( $tab['id'] ) || ! is_string( $tab['id'] ) || '' === $tab['id'] ) {
 			continue;
 		}
