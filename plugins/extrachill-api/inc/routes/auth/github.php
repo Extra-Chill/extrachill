@@ -30,10 +30,8 @@ add_action( 'extrachill_api_register_routes', 'extrachill_api_register_auth_gith
  */
 function extrachill_api_auth_github_available( WP_REST_Request $request ): bool {
 	return 'HEAD' !== $request->get_method()
-		&& is_ssl()
-		&& function_exists( 'ec_is_github_oauth_configured' )
-		&& ec_is_github_oauth_configured()
-		&& ec_users_is_canonical_google_origin();
+		&& function_exists( 'ec_github_oauth_available' )
+		&& ec_github_oauth_available();
 }
 
 /**
@@ -57,45 +55,45 @@ function extrachill_api_auth_github_response( ?array $data, int $status, string 
  * Begin an authorization request.
  *
  * @param WP_REST_Request $request Browser request.
+ * @return WP_REST_Response|WP_Error
  */
-function extrachill_api_auth_github_start( WP_REST_Request $request ): WP_REST_Response {
-	$query     = $request->get_query_params();
-	$return_to = $query['redirect_to'] ?? '';
-	$url       = ec_github_start_oauth( is_string( $return_to ) ? $return_to : '', 'true' === ( $query['from_join'] ?? '' ) );
-	return extrachill_api_auth_github_response( null, 302, is_wp_error( $url ) ? extrachill_api_auth_github_retry_url() : $url );
-}
-
-/**
- * Validate the browser-bound callback before exchanging the code.
- *
- * @param WP_REST_Request $request GitHub's redirect request.
- */
-function extrachill_api_auth_github_callback( WP_REST_Request $request ): WP_REST_Response {
-	$query = $request->get_query_params();
-	$state = $query['state'] ?? '';
-	$flow  = ec_github_consume_state( is_string( $state ) ? $state : '', ec_github_flow_cookie( EC_GITHUB_STATE_COOKIE ) );
-	if ( is_wp_error( $flow ) ) {
-		return extrachill_api_auth_github_response( null, 302, extrachill_api_auth_github_retry_url() );
+function extrachill_api_auth_github_start( WP_REST_Request $request ) {
+	if ( ! function_exists( 'ec_github_oauth_start_redirect' ) ) {
+		return extrachill_api_auth_github_dependency_missing();
 	}
 
-	ec_github_set_flow_cookie( EC_GITHUB_STATE_COOKIE, '', -HOUR_IN_SECONDS );
-	$code   = $query['code'] ?? '';
-	$result = ! isset( $query['error'] ) && is_string( $code ) && '' !== $code ? ec_github_complete_oauth( $code, $flow ) : ec_github_oauth_error();
-	$url    = is_wp_error( $result ) ? extrachill_api_auth_github_retry_url( $flow ) : $result['redirect_url'];
+	$query     = $request->get_query_params();
+	$return_to = $query['redirect_to'] ?? '';
+	$url       = ec_github_oauth_start_redirect( is_string( $return_to ) ? $return_to : '', 'true' === ( $query['from_join'] ?? '' ) );
 	return extrachill_api_auth_github_response( null, 302, $url );
 }
 
 /**
- * Send failures back to the login block without exposing upstream errors.
+ * Hand GitHub's redirect to the users service, which validates state before exchanging the code.
  *
- * @param array $flow Validated flow when available.
+ * @param WP_REST_Request $request GitHub's redirect request.
+ * @return WP_REST_Response|WP_Error
  */
-function extrachill_api_auth_github_retry_url( array $flow = array() ): string {
-	$url = ec_users_login_url_with_redirect( home_url( '/login/' ), $flow['return_to'] ?? '' );
-	if ( ! empty( $flow['from_join'] ) ) {
-		$url = add_query_arg( 'from_join', 'true', $url );
+function extrachill_api_auth_github_callback( WP_REST_Request $request ) {
+	if ( ! function_exists( 'ec_github_oauth_callback_redirect' ) ) {
+		return extrachill_api_auth_github_dependency_missing();
 	}
-	return add_query_arg( 'github_error', '1', $url );
+
+	$query = $request->get_query_params();
+	$state = $query['state'] ?? '';
+	$code  = $query['code'] ?? '';
+	$code  = ! isset( $query['error'] ) && is_string( $code ) ? $code : '';
+	$url   = ec_github_oauth_callback_redirect( is_string( $state ) ? $state : '', $code );
+	return extrachill_api_auth_github_response( null, 302, $url );
+}
+
+/** Error when extrachill-users is not loaded. */
+function extrachill_api_auth_github_dependency_missing(): WP_Error {
+	return new WP_Error(
+		'extrachill_dependency_missing',
+		'GitHub sign-in is not available.',
+		array( 'status' => 500 )
+	);
 }
 
 /**
@@ -112,6 +110,10 @@ function extrachill_api_auth_github_challenge( WP_REST_Request $request ): WP_RE
 	$origin = 'https://' . $home['host'] . ( isset( $home['port'] ) && 443 !== $home['port'] ? ':' . $home['port'] : '' );
 	if ( $request->get_header( 'origin' ) !== $origin ) {
 		return extrachill_api_auth_github_response( null, 403 );
+	}
+
+	if ( ! function_exists( 'ec_github_read_login_challenge' ) ) {
+		return extrachill_api_auth_github_response( null, 404 );
 	}
 
 	$data = ec_github_read_login_challenge();

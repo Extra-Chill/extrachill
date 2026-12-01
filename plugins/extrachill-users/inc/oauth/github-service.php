@@ -354,3 +354,53 @@ function ec_github_read_login_challenge(): ?array {
 	$data = get_site_transient( 'ec_github_challenge_' . hash( 'sha256', $handle ) );
 	return is_array( $data ) ? $data : null;
 }
+
+/** Whether GitHub sign-in can run on this request's site (canonical origin, TLS, configured). */
+function ec_github_oauth_available(): bool {
+	return is_ssl()
+		&& ec_is_github_oauth_configured()
+		&& function_exists( 'ec_users_is_canonical_google_origin' )
+		&& ec_users_is_canonical_google_origin();
+}
+
+/**
+ * Login-block URL for a failed attempt, without exposing upstream errors.
+ *
+ * @param array $flow Validated flow when available.
+ */
+function ec_github_oauth_retry_url( array $flow = array() ): string {
+	$url = ec_users_login_url_with_redirect( home_url( '/login/' ), $flow['return_to'] ?? '' );
+	if ( ! empty( $flow['from_join'] ) ) {
+		$url = add_query_arg( 'from_join', 'true', $url );
+	}
+	return add_query_arg( 'github_error', '1', $url );
+}
+
+/**
+ * Start entry point: provider authorization URL, or the retry URL on failure.
+ *
+ * @param string $return_to Requested post-login destination.
+ * @param bool   $from_join Whether to require artist onboarding.
+ */
+function ec_github_oauth_start_redirect( string $return_to, bool $from_join ): string {
+	$url = ec_github_start_oauth( $return_to, $from_join );
+	return is_wp_error( $url ) ? ec_github_oauth_retry_url() : $url;
+}
+
+/**
+ * Callback entry point: validate the browser-bound state, exchange the code,
+ * sign in, and return where the browser should go next.
+ *
+ * @param string $state Provider callback state.
+ * @param string $code  Authorization code; empty when GitHub reported an error.
+ */
+function ec_github_oauth_callback_redirect( string $state, string $code ): string {
+	$flow = ec_github_consume_state( $state, ec_github_flow_cookie( EC_GITHUB_STATE_COOKIE ) );
+	if ( is_wp_error( $flow ) ) {
+		return ec_github_oauth_retry_url();
+	}
+
+	ec_github_set_flow_cookie( EC_GITHUB_STATE_COOKIE, '', -HOUR_IN_SECONDS );
+	$result = '' !== $code ? ec_github_complete_oauth( $code, $flow ) : ec_github_oauth_error();
+	return is_wp_error( $result ) ? ec_github_oauth_retry_url( $flow ) : $result['redirect_url'];
+}
