@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.67.0] - 2026-12-01
+
+### Added
+- Buy now merch checkout via Stripe hosted checkout
+
 ## [0.66.0] - 2026-12-01
 
 ### Added
