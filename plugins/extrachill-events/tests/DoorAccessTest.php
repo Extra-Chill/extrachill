@@ -14,8 +14,8 @@ use ExtraChillEvents\Core\VenueMembershipRepository;
 
 require_once __DIR__ . '/VenueMembershipAuthorizationTest.php';
 require_once __DIR__ . '/PromoterAuthorityTest.php';
-require_once dirname( __DIR__ ) . '/inc/Core/PromoterAuthorityRepository.php';
-require_once dirname( __DIR__ ) . '/inc/Core/DoorAccessService.php';
+require_once dirname( __DIR__ ) . '/inc/core/PromoterAuthorityRepository.php';
+require_once dirname( __DIR__ ) . '/inc/core/DoorAccessService.php';
 require_once dirname( __DIR__ ) . '/inc/Abilities/DoorAccessAbilities.php';
 
 require_once __DIR__ . '/Support/post-fixtures.php';

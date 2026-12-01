@@ -8,7 +8,7 @@ use ExtraChillEvents\Steps\VenueExpansion\VenueExpansionSystemTask;
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Stubs/system-task-base-stub.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/VenueExpansionRunner.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/VenueExpansionRunner.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Steps/VenueExpansion/VenueExpansionSystemTask.php';
 
 class VenueExpansionSystemTaskTest extends TestCase {

@@ -26,5 +26,5 @@ graphics, Link Page, and team tabs continue to work without booking calls.
 The archive exposes `extrachill_events_venue_archive_actions($term)` in its
 venue header and `extrachill_events_venue_archive_after_calendar($term)` after
 the calendar. Booking registers its CTA and inquiry block renderer on these
-hooks from `inc/core/booking-ui.php`, which also owns inquiry block registration.
+hooks from `inc/Core/booking-ui.php`, which also owns inquiry block registration.
 No persisted identifiers or public booking contracts are renamed.

@@ -492,7 +492,7 @@ Registration: [`ArtistUrlImportAbilities.php`](../inc/Abilities/ArtistUrlImportA
 
 ## Calendar
 
-Registration: [`events-calendar.php`](../inc/abilities/events-calendar.php).
+Registration: [`events-calendar.php`](../inc/Abilities/events-calendar.php).
 
 ### `extrachill/events-calendar`
 
@@ -504,7 +504,7 @@ Registration: [`events-calendar.php`](../inc/abilities/events-calendar.php).
 
 ## Check Venue Duplicate
 
-Registration: [`events-check-venue-duplicate.php`](../inc/abilities/events-check-venue-duplicate.php).
+Registration: [`events-check-venue-duplicate.php`](../inc/Abilities/events-check-venue-duplicate.php).
 
 ### `extrachill/events-check-venue-duplicate`
 
@@ -516,7 +516,7 @@ Registration: [`events-check-venue-duplicate.php`](../inc/abilities/events-check
 
 ## By Artist
 
-Registration: [`events-by-artist.php`](../inc/abilities/events-by-artist.php).
+Registration: [`events-by-artist.php`](../inc/Abilities/events-by-artist.php).
 
 ### `extrachill-events/events-by-artist`
 
@@ -528,7 +528,7 @@ Registration: [`events-by-artist.php`](../inc/abilities/events-by-artist.php).
 
 ## Filters
 
-Registration: [`events-filters.php`](../inc/abilities/events-filters.php).
+Registration: [`events-filters.php`](../inc/Abilities/events-filters.php).
 
 ### `extrachill/events-filters`
 
@@ -540,7 +540,7 @@ Registration: [`events-filters.php`](../inc/abilities/events-filters.php).
 
 ## Geocode
 
-Registration: [`events-geocode.php`](../inc/abilities/events-geocode.php).
+Registration: [`events-geocode.php`](../inc/Abilities/events-geocode.php).
 
 ### `extrachill/events-geocode`
 
@@ -552,7 +552,7 @@ Registration: [`events-geocode.php`](../inc/abilities/events-geocode.php).
 
 ## Get Venue
 
-Registration: [`events-get-venue.php`](../inc/abilities/events-get-venue.php).
+Registration: [`events-get-venue.php`](../inc/Abilities/events-get-venue.php).
 
 ### `extrachill/events-get-venue`
 
@@ -564,7 +564,7 @@ Registration: [`events-get-venue.php`](../inc/abilities/events-get-venue.php).
 
 ## List Venues
 
-Registration: [`events-list-venues.php`](../inc/abilities/events-list-venues.php).
+Registration: [`events-list-venues.php`](../inc/Abilities/events-list-venues.php).
 
 ### `extrachill/events-list-venues`
 
@@ -576,7 +576,7 @@ Registration: [`events-list-venues.php`](../inc/abilities/events-list-venues.php
 
 ## Locations
 
-Registration: [`events-locations.php`](../inc/abilities/events-locations.php).
+Registration: [`events-locations.php`](../inc/Abilities/events-locations.php).
 
 ### `extrachill/events-locations`
 
@@ -588,7 +588,7 @@ Registration: [`events-locations.php`](../inc/abilities/events-locations.php).
 
 ## Public Entity Projections
 
-Registration: [`events-public-entity-projections.php`](../inc/abilities/events-public-entity-projections.php).
+Registration: [`events-public-entity-projections.php`](../inc/Abilities/events-public-entity-projections.php).
 
 ### `extrachill/events-public-entity-projections`
 
@@ -600,7 +600,7 @@ Registration: [`events-public-entity-projections.php`](../inc/abilities/events-p
 
 ## Upcoming Counts
 
-Registration: [`events-upcoming-counts.php`](../inc/abilities/events-upcoming-counts.php).
+Registration: [`events-upcoming-counts.php`](../inc/Abilities/events-upcoming-counts.php).
 
 ### `extrachill/events-upcoming-counts`
 

@@ -69,7 +69,7 @@ function get_post_field( $field, $post_id ) {
 
 $link_pages_engine = getenv( 'LINK_PAGES_WORKTREE' ) ? getenv( 'LINK_PAGES_WORKTREE' ) : dirname( __DIR__, 3 ) . '/extrachill-link-pages';
 require_once $link_pages_engine . '/inc/class-owned-link-pages.php';
-require_once dirname( __DIR__, 2 ) . '/inc/Core/PromoterLinkPages.php';
+require_once dirname( __DIR__, 2 ) . '/inc/core/PromoterLinkPages.php';
 
 $restored       = ExtraChillEvents\Core\PromoterLinkPages::authority_precommit( true, 30, 'organization_revoked' );
 $restored_audit = $GLOBALS['promoter_revocation_fixture']['audit'];

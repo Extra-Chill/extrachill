@@ -916,13 +916,13 @@ final class VenueMembershipWpdb {
 }
 
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamMembershipRepository.php';
-require_once dirname( __DIR__ ) . '/inc/Core/TeamAuthorization.php';
-require_once dirname( __DIR__ ) . '/inc/Core/TeamCapabilities.php';
-require_once dirname( __DIR__ ) . '/inc/Core/VenueMembershipRepository.php';
-require_once dirname( __DIR__ ) . '/inc/Core/VenueOnboardingAdapter.php';
+require_once dirname( __DIR__ ) . '/inc/core/TeamAuthorization.php';
+require_once dirname( __DIR__ ) . '/inc/core/TeamCapabilities.php';
+require_once dirname( __DIR__ ) . '/inc/core/VenueMembershipRepository.php';
+require_once dirname( __DIR__ ) . '/inc/core/VenueOnboardingAdapter.php';
 require_once __DIR__ . '/../../extrachill-booking/inc/Core/BookingRepository.php';
 require_once __DIR__ . '/../../extrachill-booking/inc/Core/VenueBookingConfig.php';
-require_once dirname( __DIR__ ) . '/inc/Core/VenueProfile.php';
+require_once dirname( __DIR__ ) . '/inc/core/VenueProfile.php';
 require_once dirname( __DIR__ ) . '/inc/Abilities/VenueMembershipAbilities.php';
 require_once __DIR__ . '/../../extrachill-booking/inc/Abilities/VenueBookingConfigAbilities.php';
 require_once dirname( __DIR__ ) . '/inc/Abilities/VenueProfileAbilities.php';
@@ -1162,7 +1162,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 
 	public function test_promoter_email_invitation_acceptance_and_team_isolation(): void {
 		require_once __DIR__ . '/Support/TeamOnboardingWpdb.php';
-		require_once dirname( __DIR__ ) . '/inc/Core/PromoterAuthorityRepository.php';
+		require_once dirname( __DIR__ ) . '/inc/core/PromoterAuthorityRepository.php';
 		$GLOBALS['venue_membership_test']['term_meta'][55]['_ec_promoter_status'] = 'active';
 		$GLOBALS['venue_membership_test']['term_meta'][55]['_ec_promoter_verification'] = array( 'version' => 1, 'verified_by_user_id' => 1 );
 		$GLOBALS['wpdb'] = new TeamOnboardingWpdb();

@@ -45,7 +45,7 @@ final class BookingProvider {
 		add_action( 'extrachill_events_after_venue_schema_install', array( self::class, 'install_schema' ) );
 		add_filter( 'extrachill_events_schema_versions', array( self::class, 'schema_versions' ) );
 		add_filter( 'extrachill_events_ability_classes', array( self::class, 'ability_classes' ) );
-		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/core/booking-venue-settings.php';
+		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/booking-venue-settings.php';
 		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/BookingRepository.php';
 		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/BookingActivityRepository.php';
 		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/BookingNotificationService.php';
@@ -80,8 +80,8 @@ final class BookingProvider {
 		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/ArtistBookingInquiryService.php';
 		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/VenueBookingEmbed.php';
 		\ExtraChillEvents\Core\VenueBookingEmbed::register();
-		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/core/booking-ui.php';
-		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/core/booking-console.php';
+		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/booking-ui.php';
+		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/booking-console.php';
 		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/TicketReconciliationService.php';
 		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/TicketSettlementService.php';
 		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/ShowSettlementService.php';

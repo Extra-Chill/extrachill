@@ -6,8 +6,8 @@
  * @package ExtraChillEvents\Tests
  */
 
-require_once dirname( __DIR__, 3 ) . '/inc/abilities/events-locations.php';
-require_once dirname( __DIR__, 3 ) . '/inc/abilities/events-public-entity-projections.php';
+require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-locations.php';
+require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-public-entity-projections.php';
 
 /**
  * Verify exact schemas, owner resolution, visibility, and failures.

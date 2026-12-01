@@ -8,7 +8,7 @@
 use ExtraChillEvents\Core\FlowLocationGuard;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/FlowLocationGuard.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/FlowLocationGuard.php';
 
 /** Covers the pure decision logic behind repair-locations and venue add. */
 final class FlowLocationGuardTest extends TestCase {

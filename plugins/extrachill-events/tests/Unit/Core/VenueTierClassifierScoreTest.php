@@ -15,7 +15,7 @@ use ExtraChillEvents\Core\VenueTierClassifier;
 use PHPUnit\Framework\TestCase;
 
 if ( ! class_exists( VenueTierClassifier::class ) ) {
-	require_once dirname( __DIR__, 3 ) . '/inc/Core/VenueTierClassifier.php';
+	require_once dirname( __DIR__, 3 ) . '/inc/core/VenueTierClassifier.php';
 }
 
 class VenueTierClassifierScoreTest extends TestCase {

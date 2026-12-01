@@ -11,7 +11,7 @@ use ExtraChillEvents\Abilities\EventSourceRampAbilities;
 use ExtraChillEvents\Core\EventSourceRampEvaluator;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/EventSourceRampEvaluator.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/EventSourceRampEvaluator.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/EventSourceRampAbilities.php';
 
 /** Covers source profiles, gate decisions, schema, and mutation safety. */

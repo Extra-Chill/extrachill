@@ -49,7 +49,7 @@ namespace {
 		}
 	}
 
-	require_once dirname( __DIR__, 3 ) . '/inc/Core/RsvpPassesTable.php';
+	require_once dirname( __DIR__, 3 ) . '/inc/core/RsvpPassesTable.php';
 	require_once dirname( __DIR__, 3 ) . '/inc/core/eventbrite-attendee-import.php';
 }
 

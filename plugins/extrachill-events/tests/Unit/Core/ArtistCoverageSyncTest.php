@@ -10,7 +10,7 @@ namespace ExtraChillEvents\Tests\Unit\Core;
 use ExtraChillEvents\Core\ArtistCoverageSync;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/ArtistCoverageSync.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/ArtistCoverageSync.php';
 
 /** Covers ID selection, recheck scheduling, and name resolution. */
 class ArtistCoverageSyncTest extends TestCase {

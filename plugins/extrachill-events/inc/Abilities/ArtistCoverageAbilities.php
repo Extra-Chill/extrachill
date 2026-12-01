@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/ArtistCoverageSync.php';
+require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/ArtistCoverageSync.php';
 
 /** Registers the artist coverage abilities. */
 class ArtistCoverageAbilities {

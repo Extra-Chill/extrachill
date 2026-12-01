@@ -45,7 +45,7 @@ function register_block_type( $directory ) {
  $GLOBALS['registrations']++;
  WP_Block_Type_Registry::get_instance()->registered = true;
 }
-require $booking . '/inc/core/booking-ui.php';
+require $booking . '/inc/Core/booking-ui.php';
 $GLOBALS['registrations'] = 0;
 $GLOBALS['events_site'] = false;
 extrachill_events_register_booking_blocks();

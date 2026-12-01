@@ -56,7 +56,7 @@ final class VenuePartnerKeyTest extends TestCase {
 	}
 
 	public function test_verification_uses_timing_safe_compare(): void {
-		$source = file_get_contents( __DIR__ . '/../../../inc/Core/VenuePartnerKey.php' );
+		$source = file_get_contents( __DIR__ . '/../../../inc/core/VenuePartnerKey.php' );
 		$this->assertStringContainsString( 'hash_equals( $expected, self::digest( $key ) )', $source );
 	}
 }

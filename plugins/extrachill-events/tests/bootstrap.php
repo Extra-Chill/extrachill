@@ -319,11 +319,11 @@ require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamOnboardingAdapters
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamOnboardingRepository.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamOnboardingService.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamInvitationDeliveryWorker.php';
-require_once dirname( __DIR__ ) . '/inc/Core/QualifyVerdict.php';
-require_once dirname( __DIR__ ) . '/inc/Core/QualifyCohortDeriver.php';
-require_once dirname( __DIR__ ) . '/inc/Core/QualifyVerdictResolver.php';
-require_once dirname( __DIR__ ) . '/inc/Core/PlatformDetector.php';
-require_once dirname( __DIR__ ) . '/inc/Core/QualifyFingerprinter.php';
+require_once dirname( __DIR__ ) . '/inc/core/QualifyVerdict.php';
+require_once dirname( __DIR__ ) . '/inc/core/QualifyCohortDeriver.php';
+require_once dirname( __DIR__ ) . '/inc/core/QualifyVerdictResolver.php';
+require_once dirname( __DIR__ ) . '/inc/core/PlatformDetector.php';
+require_once dirname( __DIR__ ) . '/inc/core/QualifyFingerprinter.php';
 require_once dirname( __DIR__ ) . '/inc/Abilities/VenueQualificationAbilities.php';
 
 // Managed multisite tests exercise the production Events and Studio blog IDs.

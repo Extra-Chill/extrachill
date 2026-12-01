@@ -28,7 +28,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-require_once dirname( __DIR__ ) . '/abilities/events-by-artist.php';
+require_once dirname( __DIR__ ) . '/Abilities/events-by-artist.php';
 
 /** Events-blog async hook that builds and hands off the signal. */
 const EXTRACHILL_EVENTS_ARTIST_SHOW_SIGNAL_HOOK = 'extrachill_events_emit_artist_show_signal';

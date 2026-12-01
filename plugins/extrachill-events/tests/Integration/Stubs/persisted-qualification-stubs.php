@@ -55,7 +55,7 @@ function wp_remote_retrieve_header( $response, $header ): string {
 }
 
 // QualifyVerdictsTable is intentionally NOT stubbed here. The real class
-// (inc/Core/QualifyVerdictsTable.php, same namespace) is already loaded in
+// (inc/core/QualifyVerdictsTable.php, same namespace) is already loaded in
 // this sandbox runtime — VenueRequalifier instantiates it directly.
 // meets_pause_confirmation() only consults verdict history via a real,
 // already-activated table that has no rows for this test's made-up URLs, so
@@ -109,7 +109,7 @@ function untrailingslashit( string $value ): string {
 // processed" outcome the old fake unconditionally returned. See
 // https://github.com/Extra-Chill/extrachill-events/issues/846.
 
-// FlowOps is intentionally NOT stubbed. The real class (inc/Core/FlowOps.php)
+// FlowOps is intentionally NOT stubbed. The real class (inc/core/FlowOps.php)
 // is already loaded in this sandbox runtime — VenueRequalifier's apply-repair
 // path calls FlowOps::repair_flow_source_url() directly, which reads and
 // writes a real datamachine_flows row through Data Machine abilities. The

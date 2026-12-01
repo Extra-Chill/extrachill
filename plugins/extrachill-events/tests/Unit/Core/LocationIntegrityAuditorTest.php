@@ -3,7 +3,7 @@
 use ExtraChillEvents\Core\LocationIntegrityAuditor;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/LocationIntegrityAuditor.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/LocationIntegrityAuditor.php';
 
 class LocationIntegrityAuditorTest extends TestCase {
 

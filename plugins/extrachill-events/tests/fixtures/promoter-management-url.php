@@ -38,7 +38,7 @@ function add_query_arg( $key, $value, $url ): string {
 
 $link_pages_engine = getenv( 'LINK_PAGES_WORKTREE' ) ? getenv( 'LINK_PAGES_WORKTREE' ) : dirname( __DIR__, 3 ) . '/extrachill-link-pages';
 require_once $link_pages_engine . '/inc/class-owned-link-pages.php';
-require_once dirname( __DIR__, 2 ) . '/inc/Core/PromoterLinkPages.php';
+require_once dirname( __DIR__, 2 ) . '/inc/core/PromoterLinkPages.php';
 
 $url   = \ExtraChillEvents\Core\PromoterLinkPages::management_url( 30 );
 $parts = parse_url( $url ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Deterministic fixture URL.

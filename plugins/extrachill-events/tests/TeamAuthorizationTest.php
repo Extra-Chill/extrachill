@@ -12,8 +12,8 @@ use ExtraChillEvents\Core\VenueMembershipRepository;
 require_once __DIR__ . '/VenueMembershipAuthorizationTest.php';
 require_once __DIR__ . '/PromoterAuthorityTest.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamMembershipRepository.php';
-require_once dirname( __DIR__ ) . '/inc/Core/TeamCapabilities.php';
-require_once dirname( __DIR__ ) . '/inc/Core/PromoterAuthorityRepository.php';
+require_once dirname( __DIR__ ) . '/inc/core/TeamCapabilities.php';
+require_once dirname( __DIR__ ) . '/inc/core/PromoterAuthorityRepository.php';
 
 /** Exercises the public WordPress boundary, not just the policy wrapper. */
 final class TeamAuthorizationTest extends \PHPUnit\Framework\TestCase {

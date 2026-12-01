@@ -7,7 +7,7 @@ use ExtraChillEvents\Abilities\VenueExpansionAbilities;
 use ExtraChillEvents\Core\VenueExpansionRunner;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/VenueExpansionRunner.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/VenueExpansionRunner.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/VenueExpansionAbilities.php';
 require_once __DIR__ . '/Stubs/system-task-base-stub.php';
 

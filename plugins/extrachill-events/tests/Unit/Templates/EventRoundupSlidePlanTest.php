@@ -10,7 +10,7 @@ declare( strict_types=1 );
 use ExtraChillEvents\Templates\EventRoundupTemplate;
 
 require_once dirname( __DIR__, 2 ) . '/fixtures/data-machine-template-interface.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Templates/EventRoundupTemplate.php';
+require_once dirname( __DIR__, 3 ) . '/inc/templates/EventRoundupTemplate.php';
 
 /** Verifies roundup slides never overflow the canvas or the footer CTA. */
 final class EventRoundupSlidePlanTest extends BookingTestCase {

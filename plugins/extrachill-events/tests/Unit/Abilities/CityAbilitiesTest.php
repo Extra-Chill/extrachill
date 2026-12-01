@@ -21,7 +21,7 @@ if ( ! function_exists( 'taxonomy_exists' ) ) {
 	}
 }
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/FlowLocationGuard.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/FlowLocationGuard.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/CityAbilities.php';
 
 /** In-memory Data Machine pipelines/flows tables. */

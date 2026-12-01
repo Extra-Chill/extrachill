@@ -7,9 +7,9 @@
 
 // phpcs:disable -- Isolated pure-unit fixtures intentionally declare WordPress doubles.
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/ArtistUrlSubmissionsTable.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/VenueExpansionRunner.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/FlowLocationGuard.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/ArtistUrlSubmissionsTable.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/VenueExpansionRunner.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/FlowLocationGuard.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/VenueAddAbilities.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/ArtistUrlImportAbilities.php';
 

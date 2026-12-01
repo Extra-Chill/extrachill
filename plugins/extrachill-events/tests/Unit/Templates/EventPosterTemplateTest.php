@@ -15,7 +15,7 @@ declare( strict_types=1 );
 use ExtraChillEvents\Templates\EventPosterTemplate;
 
 require_once dirname( __DIR__, 2 ) . '/fixtures/data-machine-template-interface.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Templates/EventPosterTemplate.php';
+require_once dirname( __DIR__, 3 ) . '/inc/templates/EventPosterTemplate.php';
 
 /** Verifies poster layout planning and copy normalization. */
 final class EventPosterTemplateTest extends BookingTestCase {

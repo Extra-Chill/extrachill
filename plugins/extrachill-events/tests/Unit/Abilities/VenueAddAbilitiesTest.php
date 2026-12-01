@@ -107,8 +107,8 @@ if ( ! function_exists( 'get_terms' ) ) {
 	}
 }
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/TeamAuthorization.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/FlowLocationGuard.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/TeamAuthorization.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/FlowLocationGuard.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/VenueAddAbilities.php';
 require_once __DIR__ . '/VenueAddVenueTaxonomyDouble.php';
 require_once __DIR__ . '/VenueAddPermissionHelperDouble.php';

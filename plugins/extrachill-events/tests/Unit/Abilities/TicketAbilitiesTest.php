@@ -14,7 +14,7 @@ function extrachill_events_digest_scope( $scope ) { return array(
 ); }
 function extrachill_users_subscribe_to_entity( ...$args ) { $GLOBALS['ticket_subscriptions'][] = $args; }
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/RsvpPassesTable.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/RsvpPassesTable.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/TicketAbilities.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/priority-boost-service-authority.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/ticket-service-authority.php';

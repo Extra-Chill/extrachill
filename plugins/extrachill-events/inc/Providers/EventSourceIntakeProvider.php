@@ -38,7 +38,7 @@ final class EventSourceIntakeProvider {
 			return false;
 		}
 
-		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/ArtistUrlSubmissionsTable.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/ArtistUrlSubmissionsTable.php';
 
 		self::$registered = true;
 		return true;

@@ -209,7 +209,7 @@ final class EventsByArtistWpdb {
 	}
 }
 
-require_once dirname( __DIR__, 3 ) . '/inc/abilities/events-by-artist.php';
+require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-by-artist.php';
 
 final class EventsByArtistAbilityTest extends TestCase {
 	private int $starting_blog_id = 4;

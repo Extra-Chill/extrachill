@@ -27,11 +27,11 @@ final class IngestionProvider {
 
 		self::$registered = true;
 
-		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/QualifyVerdict.php';
-		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/QualifyVerdictsTable.php';
-		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/QualifyCohortDeriver.php';
-		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/FlowOps.php';
-		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/QualifyRecheckHandler.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/QualifyVerdict.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/QualifyVerdictsTable.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/QualifyCohortDeriver.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/FlowOps.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/QualifyRecheckHandler.php';
 		\ExtraChillEvents\Core\QualifyRecheckHandler::register();
 
 		add_action( 'init', array( self::class, 'register_data_machine_handlers' ), 20 );
@@ -54,7 +54,7 @@ final class IngestionProvider {
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Steps/LocalSceneDigest/LocalSceneDigestSystemTask.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Steps/VenueShowUpdates/VenueShowUpdatesSystemTask.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Steps/PendingEventSubmissions/PendingEventSubmissionsSystemTask.php';
-		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/VenueExpansionRunner.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/VenueExpansionRunner.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Steps/VenueExpansion/VenueExpansionSystemTask.php';
 		$tasks[ \ExtraChillEvents\Steps\QualifyDigest\QualifyDigestSystemTask::TASK_TYPE ]                     = \ExtraChillEvents\Steps\QualifyDigest\QualifyDigestSystemTask::class;
 		$tasks[ \ExtraChillEvents\Steps\LocalSceneDigest\LocalSceneDigestSystemTask::TASK_TYPE ]               = \ExtraChillEvents\Steps\LocalSceneDigest\LocalSceneDigestSystemTask::class;
@@ -150,13 +150,13 @@ final class IngestionProvider {
 		new \ExtraChillEvents\Handlers\EventRoundup\EventRoundupHandler();
 		new \ExtraChillEvents\Handlers\EventRoundup\RoundupPublishHandler();
 
-		if ( file_exists( EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Templates/EventRoundupTemplate.php' ) ) {
-			require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Templates/EventRoundupTemplate.php';
+		if ( file_exists( EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/templates/EventRoundupTemplate.php' ) ) {
+			require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/templates/EventRoundupTemplate.php';
 			add_filter( 'datamachine/image_generation/templates', array( self::class, 'register_image_template' ) );
 		}
 
-		if ( file_exists( EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Templates/EventPosterTemplate.php' ) ) {
-			require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Templates/EventPosterTemplate.php';
+		if ( file_exists( EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/templates/EventPosterTemplate.php' ) ) {
+			require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/templates/EventPosterTemplate.php';
 			add_filter( 'datamachine/image_generation/templates', array( self::class, 'register_poster_template' ) );
 		}
 	}

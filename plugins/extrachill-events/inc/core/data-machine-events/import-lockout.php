@@ -25,7 +25,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/GenreSync.php';
+require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/GenreSync.php';
 
 /**
  * Initialize the genre import lockout hooks

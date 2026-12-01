@@ -45,7 +45,7 @@ final class AbilitiesProvider {
 		}
 
 		self::$initialized = true;
-		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/abilities/register.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Abilities/register.php';
 
 		$abilities = array(
 			'EventRoundupAbilities',
@@ -107,7 +107,7 @@ final class AbilitiesProvider {
 
 		$abilities = apply_filters( 'extrachill_events_ability_classes', $abilities );
 
-		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/FlowLocationGuard.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/FlowLocationGuard.php';
 		foreach ( $abilities as $ability ) {
 			$class = '\\ExtraChillEvents\\Abilities\\' . $ability;
 			if ( ! class_exists( $class, false ) ) {

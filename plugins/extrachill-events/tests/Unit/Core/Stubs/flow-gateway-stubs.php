@@ -15,7 +15,7 @@ namespace ExtraChillEvents\Tests\Unit\Core {
 
 	use ExtraChillEvents\Core\DataMachineFlowGateway;
 
-	require_once dirname( __DIR__, 4 ) . '/inc/Core/DataMachineFlowGateway.php';
+	require_once dirname( __DIR__, 4 ) . '/inc/core/DataMachineFlowGateway.php';
 
 	if ( ! class_exists( __NAMESPACE__ . '\\FakeFlowGateway' ) ) {
 		class FakeFlowGateway extends DataMachineFlowGateway {

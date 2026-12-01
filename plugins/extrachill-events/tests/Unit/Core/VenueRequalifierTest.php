@@ -11,8 +11,8 @@ use ExtraChillEvents\Core\VenueRequalifier;
 use ExtraChillEvents\Core\QualifyVerdict;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/FlowHelpers.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/VenueRequalifier.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/FlowHelpers.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/VenueRequalifier.php';
 
 class VenueRequalifierTest extends TestCase {
 

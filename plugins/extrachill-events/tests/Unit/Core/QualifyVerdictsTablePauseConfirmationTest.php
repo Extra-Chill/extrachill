@@ -15,7 +15,7 @@ use ExtraChillEvents\Core\QualifyVerdict;
 use ExtraChillEvents\Core\QualifyVerdictsTable;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/QualifyVerdictsTable.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/QualifyVerdictsTable.php';
 require_once __DIR__ . '/Stubs/FakeWpdb.php';
 
 class QualifyVerdictsTablePauseConfirmationTest extends TestCase {

@@ -9,7 +9,7 @@
  * false-disqualified promoter aggregator sites (Bowery Presents, AEG
  * Presents, etc.) that legitimately link out to TM only as a ticket vendor.
  *
- * The fixture `tests/Fixtures/bowery-presents-shows.html` was captured live
+ * The fixture `tests/fixtures/bowery-presents-shows.html` was captured live
  * from https://www.bowerypresents.com/shows/ and contains outbound TM event
  * links — it is the canonical negative-case regression anchor.
  *
@@ -99,7 +99,7 @@ HTML;
 		// https://www.bowerypresents.com/shows/. The page contains outbound
 		// <a href="https://www.ticketmaster.com/event/…"> buy-ticket links
 		// but is hosted on bowerypresents.com, has no LN meta/canonical/SDK.
-		$fixture = dirname( __DIR__, 2 ) . '/Fixtures/bowery-presents-shows.html';
+		$fixture = dirname( __DIR__, 2 ) . '/fixtures/bowery-presents-shows.html';
 		$this->assertFileExists(
 			$fixture,
 			'Bowery Presents fixture missing — re-pull it (see test file docblock).'

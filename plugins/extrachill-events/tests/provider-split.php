@@ -15,7 +15,7 @@ $failures = array();
 
 $venue         = file_get_contents( $root . '/inc/Providers/VenueProvider.php' );
 $booking       = file_get_contents( $root . '/../extrachill-booking/inc/Providers/BookingProvider.php' );
-$plugin_source = file_get_contents( $root . '/inc/Core/Plugin.php' );
+$plugin_source = file_get_contents( $root . '/inc/core/Plugin.php' );
 $owned         = json_decode( file_get_contents( __DIR__ . '/fixtures/booking-owned-paths.json' ), true, 512, JSON_THROW_ON_ERROR );
 
 $required_venue = array(
@@ -33,7 +33,7 @@ foreach ( $required_venue as $class ) {
 	if ( false === strpos( $venue, "'" . $class . "'" ) ) {
 		$failures[] = "VenueProvider does not load {$class}.";
 	}
-	if ( preg_match( '#inc/Core/' . $class . '\.php#', $booking ) ) {
+	if ( preg_match( '#inc/core/' . $class . '\.php#', $booking ) ) {
 		$failures[] = "BookingProvider loads venue-owned {$class}.";
 	}
 }

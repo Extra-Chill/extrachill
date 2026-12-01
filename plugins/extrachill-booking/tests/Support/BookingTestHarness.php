@@ -505,7 +505,7 @@ if ( ! function_exists( 'current_user_can' ) ) {
 if ( ! function_exists( 'user_can' ) ) {
 	function user_can( $user_id, $capability, ...$args ) {
 		if ( 0 === strpos( $capability, 'ec_' ) && empty( $GLOBALS['ec_test_filters']['map_meta_cap'] ) ) {
-			require_once __DIR__ . '/../../../extrachill-events/inc/Core/TeamCapabilities.php';
+			require_once __DIR__ . '/../../../extrachill-events/inc/core/TeamCapabilities.php';
 			\ExtraChillEvents\Core\TeamCapabilities::register();
 		}
 		$caps = function_exists( 'apply_filters' ) ? apply_filters( 'map_meta_cap', array( $capability ), $capability, (int) $user_id, $args ) : array( $capability );
@@ -2397,16 +2397,16 @@ final class BookingWpdb {
 
 require_once __DIR__ . '/../../../extrachill-events/tests/Support/team-members-fake.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingSchema.php';
-require_once __DIR__ . '/../../../extrachill-events/inc/Core/VenueMembershipRepository.php';
-require_once __DIR__ . '/../../../extrachill-events/inc/Core/TeamAuthorization.php';
-require_once __DIR__ . '/../../../extrachill-events/inc/Core/TeamCapabilities.php';
-require_once __DIR__ . '/../../../extrachill-events/inc/Core/ArtistAuthorization.php';
-require_once __DIR__ . '/../../../extrachill-events/inc/Core/ArtistMappingLock.php';
+require_once __DIR__ . '/../../../extrachill-events/inc/core/VenueMembershipRepository.php';
+require_once __DIR__ . '/../../../extrachill-events/inc/core/TeamAuthorization.php';
+require_once __DIR__ . '/../../../extrachill-events/inc/core/TeamCapabilities.php';
+require_once __DIR__ . '/../../../extrachill-events/inc/core/ArtistAuthorization.php';
+require_once __DIR__ . '/../../../extrachill-events/inc/core/ArtistMappingLock.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingRepository.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingActivityRepository.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingNotificationService.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingCommunicationService.php';
-require_once __DIR__ . '/../../../extrachill-events/inc/Core/VenueLock.php';
+require_once __DIR__ . '/../../../extrachill-events/inc/core/VenueLock.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingVenueIntervalConflictProvider.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingHoldRepository.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingMutationService.php';
@@ -2431,7 +2431,7 @@ require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingCorrespondenceAutomationS
 require_once dirname( __DIR__, 2 ) . '/inc/Core/TicketReconciliationService.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/TicketSettlementService.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/ShowSettlementService.php';
-require_once __DIR__ . '/../../../extrachill-events/inc/Core/CanonicalEventPublicationGuard.php';
+require_once __DIR__ . '/../../../extrachill-events/inc/core/CanonicalEventPublicationGuard.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Abilities/VenueBookingAbilities.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Abilities/BookingAttachmentAbilities.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Abilities/VenueBookingHoldAbilities.php';

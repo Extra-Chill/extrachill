@@ -148,7 +148,7 @@ namespace {
 	function wp_login_url( $url ) { return 'https://events.example/login?redirect_to=' . rawurlencode( $url ); }
 	function add_query_arg( $args, $url ) { return $url . '&' . http_build_query( $args ); }
 	function ec_events_get_venue_settings_url( $id, $tab = '' ) { return 'https://events.example/venue-settings/?venue_id=' . $id . '&tab=' . $tab; }
-	require_once dirname( __DIR__, 2 ) . '/inc/core/booking-console.php';
+	require_once dirname( __DIR__, 2 ) . '/inc/Core/booking-console.php';
 	function get_site_option( $name, $default = false ) {
 		unset( $name );
 		return $default; }
@@ -160,7 +160,7 @@ namespace {
 	if ( ! is_string( $ec_network_path ) || '' === $ec_network_path ) {
 		$ec_network_path = dirname( __DIR__, 3 ) . '/extrachill-network';
 	}
-	require_once rtrim( $ec_network_path, '/' ) . '/inc/core/blog-ids.php';
+	require_once rtrim( $ec_network_path, '/' ) . '/inc/Core/blog-ids.php';
 
 	// The exact production precondition from #899: the Link Pages plugin's own
 	// editor assets are available (its runtime loaded fine), independent of
@@ -186,7 +186,7 @@ namespace {
 			$_GET = $query;
 			$GLOBALS['filters'] = array();
 			$before = render_page( __DIR__ . '/venue-settings-render-p1d-before.php' );
-			require_once dirname( __DIR__, 2 ) . '/inc/core/booking-venue-settings.php';
+			require_once dirname( __DIR__, 2 ) . '/inc/Core/booking-venue-settings.php';
 			$GLOBALS['filters'] = array();
 			foreach ( array( 'login_redirect' => 2, 'venue_data' => 2, 'boot_data' => 3 ) as $suffix => $count ) {
 				add_filter( 'extrachill_events_venue_settings_' . $suffix, 'ExtraChillEvents\\Booking\\venue_settings_' . $suffix, 10, $count );

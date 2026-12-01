@@ -58,7 +58,7 @@ final class VenueProvider {
 		}
 
 		foreach ( self::dependencies() as $dependency ) {
-			require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/' . $dependency . '.php';
+			require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/' . $dependency . '.php';
 		}
 
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/venue-settings.php';

@@ -40,7 +40,7 @@ final class PromoterAuthorityProvider {
 			return false;
 		}
 		foreach ( array( 'PromoterAuthorityRepository', 'PromoterWorkspace' ) as $class ) {
-			require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/' . $class . '.php';
+			require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/' . $class . '.php';
 		}
 		self::$registered = true;
 		return true;

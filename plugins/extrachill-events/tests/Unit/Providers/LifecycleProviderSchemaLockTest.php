@@ -24,8 +24,8 @@ use ExtraChillEvents\Core\RsvpPassesTable;
 use ExtraChillEvents\Providers\LifecycleProvider;
 use PHPUnit\Framework\TestCase;
 
-require_once dirname( __DIR__, 3 ) . '/inc/Core/GuestListPartiesTable.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Core/RsvpPassesTable.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/GuestListPartiesTable.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/RsvpPassesTable.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Providers/LifecycleProvider.php';
 
 /*

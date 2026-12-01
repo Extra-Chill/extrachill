@@ -6,7 +6,7 @@ Object-oriented classes provided by the ExtraChill Events plugin.
 
 **Namespace:** Global
 
-**File:** `inc/Core/Plugin.php`
+**File:** `inc/core/Plugin.php`
 
 **Purpose:** Singleton composition facade. Its private constructor registers
 each domain provider (`IngestionProvider`, `AdministrationProvider`, `LifecycleProvider`, `CoreRuntimeProvider`,
