@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.78.1] - 2026-12-01
+
+### Fixed
+- resolve PHPStan findings for Two Factor, WP_CLI guards and push callable
+
 ## [0.78.0] - 2026-11-30
 
 ### Added
