@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.79.0] - 2026-12-01
+
+### Added
+- sign in with GitHub
+
 ## [0.78.1] - 2026-12-01
 
 ### Fixed
