@@ -5,11 +5,19 @@ name: Deploy monorepo
 # differs from the server (`deploy --ref <sha> --outdated`): Homeboy compares
 # deploy receipts and installed trees, so no last-deployed sha is recorded and
 # replaced or failed runs heal on the next run.
+#
+# The schedule guarantees that next run. deploy.yml shares the concurrency
+# group below, and a pending deploy.yml run cancels a pending run of this
+# workflow, which would otherwise not run again until the next Release (#2079).
+# Offsets differ from deploy.yml's 7,37 and avoid the busy hour boundaries.
+# A run with nothing outdated stops after Select and stays quiet in Discord.
 on:
   workflow_run:
     workflows: [Release]
     types: [completed]
     branches: [main]
+  schedule:
+    - cron: '22,52 * * * *'
   workflow_dispatch:
     inputs:
       sha:
@@ -26,7 +34,8 @@ permissions:
 
 # Workflow-level lock covers the gate AND every serial component deploy.
 # deploy.yml shares the group: both rig gates require serial production deploys.
-# Only one pending run survives; the next run deploys whatever it replaced.
+# Only one pending run survives across both workflows; the next run of this
+# workflow (Release or schedule) deploys whatever was replaced.
 concurrency:
   group: deploy-main
   cancel-in-progress: false
