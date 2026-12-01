@@ -11,8 +11,8 @@ import {
 } from '@extrachill/components';
 import '@extrachill/components/styles/components.scss';
 
-export function GoogleButtons( { redirectUrl, registration = false, googleEnabled = true, githubUrl } ) {
-	if ( ! googleEnabled && ! githubUrl ) {
+export function GoogleButtons( { redirectUrl, registration = false, googleEnabled = true, githubUrl, appleUrl } ) {
+	if ( ! googleEnabled && ! githubUrl && ! appleUrl ) {
 		return null;
 	}
 	const buttonLabel = registration ? 'Sign up with Google' : 'Continue with Google';
@@ -49,6 +49,14 @@ export function GoogleButtons( { redirectUrl, registration = false, googleEnable
 				) }
 				{ googleEnabled && ! redirectUrl && (
 					<div className="google-signin-button" data-google-text={ googleText }></div>
+				) }
+				{ appleUrl && (
+					<a href={ appleUrl } className="button-secondary button-medium apple-signin-button">
+						<svg width="14" height="17" viewBox="0 0 14 17" aria-hidden="true" focusable="false">
+							<path fill="currentColor" d="M11.6 9c0-2 1.7-3 1.8-3.1-1-1.4-2.5-1.6-3-1.6-1.3-.1-2.5.8-3.2.8-.7 0-1.7-.8-2.8-.7C3 4.4 1.7 5.2 1 6.5c-1.5 2.6-.4 6.4 1.1 8.5.7 1 1.5 2.2 2.6 2.1 1-.1 1.5-.7 2.7-.7s1.6.7 2.7.6c1.1 0 1.8-1 2.5-2 .8-1.1 1.1-2.3 1.1-2.3s-2.1-.8-2.1-3.7zM9.5 2.9C10.1 2.2 10.5 1.2 10.4.2c-.9 0-1.9.6-2.5 1.3-.5.6-1 1.6-.9 2.6 1 .1 1.9-.5 2.5-1.2z" />
+						</svg>
+						<span>{ registration ? 'Sign up with Apple' : 'Continue with Apple' }</span>
+					</a>
 				) }
 				{ githubUrl && (
 					<a href={ githubUrl } className="button-secondary button-medium">
@@ -552,6 +560,7 @@ export function LoginPanel( { config, notice, setNotice, setChallenge = () => {}
 					googleEnabled={ Boolean( config.googleOAuthEnabled ) }
 					redirectUrl={ config.googleSignInRedirectUrl }
 					githubUrl={ config.githubSignInUrl }
+					appleUrl={ config.appleSignInUrl }
 				/>
 				<p className="login-register-prompt">
 					Don&apos;t have an account? <a href="#tab-register">Register here</a>
@@ -679,6 +688,7 @@ export function RegisterPanel( { config, notice, setNotice } ) {
 					googleEnabled={ Boolean( config.googleOAuthEnabled ) }
 					redirectUrl={ config.googleSignInRedirectUrl }
 					githubUrl={ config.githubSignInUrl }
+					appleUrl={ config.appleSignInUrl }
 					registration={ true }
 				/>
 			</div>
@@ -744,7 +754,7 @@ function waitForGoogleIdentity( timeoutMs = 5000 ) {
 export function LoginRegisterApp( { config, navigate } ) {
 	const [ activeTab, setActiveTab ] = useState( 'login' );
 	const [ loginNotice, setLoginNotice ] = useState(
-		config.githubError ? { type: 'error', message: config.githubError } : null
+		config.oauthError ? { type: 'error', message: config.oauthError } : null
 	);
 	const [ registerNotice, setRegisterNotice ] = useState(
 		config.initialNotice ? { type: config.initialNotice.type, message: config.initialNotice.message } : null
@@ -770,34 +780,34 @@ export function LoginRegisterApp( { config, navigate } ) {
 	}, [] );
 
 	useEffect( () => {
-		if ( config.loggedIn || ! config.githubChallengeUrl ) {
+		if ( config.loggedIn || ! config.oauthChallengeUrl ) {
 			return;
 		}
 
 		let cancelled = false;
-		async function resumeGitHubLogin() {
+		async function resumeOAuthLogin() {
 			try {
-				const response = await fetch( config.githubChallengeUrl, {
+				const response = await fetch( config.oauthChallengeUrl, {
 					method: 'POST',
 					credentials: 'same-origin',
 				} );
 				const detail = response.ok ? await response.json() : null;
 				if ( ! isTwoFactorChallenge( detail?.challenge ) ) {
-					throw new Error( 'GitHub sign-in challenge unavailable' );
+					throw new Error( 'Sign-in challenge unavailable' );
 				}
 				if ( ! cancelled ) {
 					setChallenge( detail );
 				}
 			} catch {
 				if ( ! cancelled ) {
-					setLoginNotice( { type: 'error', message: 'Your GitHub sign-in could not be resumed. Please try again.' } );
+					setLoginNotice( { type: 'error', message: 'Your sign-in could not be resumed. Please try again.' } );
 				}
 			}
 		}
 
-		resumeGitHubLogin();
+		resumeOAuthLogin();
 		return () => { cancelled = true; };
-	}, [ config.githubChallengeUrl, config.loggedIn ] );
+	}, [ config.oauthChallengeUrl, config.loggedIn ] );
 
 	useEffect( () => {
 		if ( ! config.googleOAuthEnabled ) {

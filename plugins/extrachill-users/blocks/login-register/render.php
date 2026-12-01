@@ -104,17 +104,24 @@ if ( $google_oauth_enabled && ! $google_is_canonical && function_exists( 'ec_use
 }
 
 $github_signin_url = defined( 'EXTRACHILL_API_PATH' ) ? ec_github_signin_url( $success_redirect, $from_join ) : '';
+$apple_signin_url  = defined( 'EXTRACHILL_API_PATH' ) ? ec_apple_web_signin_url( $success_redirect, $from_join ) : '';
 // phpcs:disable WordPress.Security.NonceVerification.Recommended -- These flags only select UI; the challenge route authenticates the pending flow separately.
-$github_challenge_url = $github_signin_url && ec_users_is_canonical_google_origin() && isset( $_GET['github_challenge'] )
-	? ec_github_oauth_url( 'challenge' )
+$oauth_challenge_url = defined( 'EXTRACHILL_API_PATH' ) && ec_users_is_canonical_google_origin() && isset( $_GET['oauth_challenge'] )
+	? ec_oauth_web_route_url( 'oauth/challenge' )
 	: '';
-$github_error         = isset( $_GET['github_error'] ) ? ec_github_oauth_error()->get_error_message() : '';
+$oauth_error         = '';
+if ( isset( $_GET['github_error'] ) ) {
+	$oauth_error = ec_github_oauth_error()->get_error_message();
+} elseif ( isset( $_GET['apple_error'] ) ) {
+	$oauth_error = ec_apple_web_error()->get_error_message();
+}
 // phpcs:enable WordPress.Security.NonceVerification.Recommended
 
 $config = array(
 	'githubSignInUrl'         => $github_signin_url,
-	'githubChallengeUrl'      => $github_challenge_url,
-	'githubError'             => $github_error,
+	'appleSignInUrl'          => $apple_signin_url,
+	'oauthChallengeUrl'       => $oauth_challenge_url,
+	'oauthError'              => $oauth_error,
 	'loggedIn'                => is_user_logged_in(),
 	'googleOAuthEnabled'      => $google_oauth_enabled,
 	'googleSignInRedirectUrl' => $google_signin_redirect_url,

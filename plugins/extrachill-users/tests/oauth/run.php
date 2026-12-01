@@ -28,6 +28,10 @@ function delete_site_transient( $key ) {
 function get_transient( $k ) { return false; }
 function set_transient( $k, $v, $ttl ) {}
 function wp_remote_post( $url, $args ) {
+	if ( 'https://appleid.apple.com/auth/token' === $url ) {
+		$GLOBALS['apple_token_requests'][] = $args['body'];
+		return $GLOBALS['apple_token_response'];
+	}
 	check( 'https://github.com/login/oauth/access_token' === $url && 'pkce-verifier' === $args['body']['code_verifier'], 'GitHub server token exchange uses PKCE' );
 	return array( 'access_token' => 'gho_mock' );
 }
@@ -125,6 +129,19 @@ function wp_set_auth_cookie( ...$args ) { ++$GLOBALS['cookies']; }
 require dirname( __DIR__, 2 ) . '/inc/oauth/jwt-rs256.php';
 require dirname( __DIR__, 2 ) . '/inc/oauth/google-service.php';
 require dirname( __DIR__, 2 ) . '/inc/oauth/apple-service.php';
+function ec_is_apple_server_credentials_configured() {
+	foreach ( array( 'extrachill_apple_client_id', 'extrachill_apple_team_id', 'extrachill_apple_key_id', 'extrachill_apple_private_key' ) as $k ) {
+		if ( empty( $GLOBALS['options'][ $k ] ) ) {
+			return false;
+		}
+	}
+	return true;
+}
+if ( ! function_exists( 'wp_json_encode' ) ) {
+	function wp_json_encode( $data ) { return json_encode( $data ); }
+}
+require dirname( __DIR__, 2 ) . '/inc/oauth/web-flow.php';
+require dirname( __DIR__, 2 ) . '/inc/oauth/apple-web.php';
 require dirname( __DIR__, 2 ) . '/inc/oauth/github-service.php';
 
 function check( $condition, $label ) {
@@ -295,7 +312,7 @@ check( is_wp_error( ec_verify_google_token( jwt( $google ) ) ), 'Google still re
 // GitHub OAuth state must match the initiating browser, be fresh and be used once.
 $state   = str_repeat( 'a', 64 );
 $browser = str_repeat( 'b', 64 );
-$key     = 'ec_github_state_' . hash( 'sha256', $state );
+$state_key = 'ec_github_state_' . hash( 'sha256', $state );
 $flow    = array(
 	'browser_hash' => hash( 'sha256', $browser ),
 	'expires_at'   => time() + 600,
@@ -303,14 +320,14 @@ $flow    = array(
 	'from_join'    => true,
 	'return_to'    => 'https://community.extrachill.com/feature/',
 );
-$GLOBALS['site_transients'][ $key ] = $flow;
+$GLOBALS['site_transients'][ $state_key ] = $flow;
 check( is_wp_error( ec_github_consume_state( '', $browser ) ), 'GitHub missing state rejected' );
 check( is_wp_error( ec_github_consume_state( str_repeat( 'c', 64 ), $browser ) ), 'GitHub unknown state rejected' );
 check( is_wp_error( ec_github_consume_state( $state, '' ) ), 'GitHub missing browser binding rejected' );
 check( is_wp_error( ec_github_consume_state( $state, str_repeat( 'c', 64 ) ) ), 'GitHub wrong browser rejected' );
 check( $flow === ec_github_consume_state( $state, $browser ), 'GitHub valid state returns stored flow' );
 check( is_wp_error( ec_github_consume_state( $state, $browser ) ), 'GitHub consumed state rejected' );
-$GLOBALS['site_transients'][ $key ] = array_merge( $flow, array( 'expires_at' => time() - 1 ) );
+$GLOBALS['site_transients'][ $state_key ] = array_merge( $flow, array( 'expires_at' => time() - 1 ) );
 check( is_wp_error( ec_github_consume_state( $state, $browser ) ), 'GitHub expired state rejected' );
 check( '' === ec_github_signin_url( $flow['return_to'], false ), 'GitHub does not expose an unconfigured entry point' );
 $GLOBALS['options']['extrachill_github_client_id'] = 'client';
@@ -354,7 +371,54 @@ check( ! is_wp_error( ec_github_complete_oauth( 'code', $flow ) ) && 'github' ==
 reset_accounts();
 $GLOBALS['challenge'] = true;
 $r                    = ec_github_complete_oauth( 'code', $flow );
-check( str_starts_with( $r['redirect_url'], 'https://community.extrachill.com/login/' ) && str_contains( $r['redirect_url'], 'github_challenge=1' ), 'GitHub hands the challenge back to the login block' );
+check( str_starts_with( $r['redirect_url'], 'https://community.extrachill.com/login/' ) && str_contains( $r['redirect_url'], 'oauth_challenge=1' ), 'GitHub hands the challenge back to the login block' );
 check( 0 === $GLOBALS['cookies'] && empty( $GLOBALS['access'] ) && 'github' === $GLOBALS['challenge_calls'][0][3]['provider'], 'GitHub 2FA stops before authentication cookies and tokens' );
+
+// Apple web sign-in.
+$GLOBALS['apple_token_response'] = null;
+openssl_pkey_export( openssl_pkey_new( array( 'private_key_type' => OPENSSL_KEYTYPE_EC, 'curve_name' => 'prime256v1' ) ), $apple_pem );
+check( '' === ec_apple_web_signin_url( 'https://community.extrachill.com/feature/', false ), 'Apple web hidden without server credentials' );
+$GLOBALS['options']['extrachill_apple_team_id']     = 'TEAM';
+$GLOBALS['options']['extrachill_apple_key_id']      = 'KEY';
+$GLOBALS['options']['extrachill_apple_private_key'] = $apple_pem;
+check( str_contains( ec_apple_web_signin_url( 'https://community.extrachill.com/feature/', true ), '/auth/apple/web/start' ), 'Apple web entry point exposed when configured' );
+$apple_start = ec_apple_web_start_oauth( 'https://untrusted.example/', true );
+parse_str( parse_url( $apple_start, PHP_URL_QUERY ), $apple_query );
+$apple_flow = get_site_transient( 'ec_apple_state_' . hash( 'sha256', $apple_query['state'] ) );
+check( str_starts_with( $apple_start, 'https://appleid.apple.com/auth/authorize?' ) && 'form_post' === $apple_query['response_mode'] && 'code' === $apple_query['response_type'] && 'name email' === $apple_query['scope'] && 'com.extrachill.web' === $apple_query['client_id'], 'Apple start requests a form_post code with name and email' );
+check( hash( 'sha256', $apple_flow['nonce'] ) === $apple_query['nonce'] && 'https://community.extrachill.com/wp-json/extrachill/v1/auth/apple/web/callback' === $apple_query['redirect_uri'] && '' === $apple_flow['return_to'] && $apple_flow['from_join'], 'Apple start binds a hashed nonce, pins the callback, and drops unsafe destinations' );
+check( array( 'given_name' => 'Jerry', 'family_name' => 'Garcia' ) === ec_apple_web_profile( '{"name":{"firstName":"Jerry","lastName":"Garcia"},"email":"x@example.com"}' ) && array( 'given_name' => '', 'family_name' => '' ) === ec_apple_web_profile( 'not json' ), 'Apple first-authorization name is parsed defensively' );
+check( str_contains( ec_apple_web_callback_redirect( str_repeat( 'a', 64 ), 'code' ), 'apple_error=1' ), 'Apple callback without a browser binding returns to the login block with an error' );
+
+reset_accounts();
+$web_flow = array(
+	'nonce'     => 'raw-web-nonce',
+	'return_to' => 'https://community.extrachill.com/feature/',
+	'from_join' => false,
+);
+$apple_claims = array(
+	'iss'            => 'https://appleid.apple.com',
+	'aud'            => 'com.extrachill.web',
+	'sub'            => 'apple-web-sub',
+	'email'          => 'fan@privaterelay.appleid.com',
+	'email_verified' => 'true',
+	'iat'            => time(),
+	'exp'            => time() + 300,
+	'nonce'          => hash( 'sha256', 'raw-web-nonce' ),
+);
+$GLOBALS['apple_token_response'] = array( 'id_token' => jwt( array_merge( $apple_claims, array( 'nonce' => hash( 'sha256', 'other' ) ) ) ), 'refresh_token' => 'r1' );
+check( is_wp_error( ec_apple_web_complete_oauth( 'code', $web_flow ) ) && empty( $GLOBALS['users'] ) && 0 === $GLOBALS['cookies'], 'Apple web rejects an identity token for another nonce' );
+$GLOBALS['apple_token_response'] = array( 'id_token' => jwt( $apple_claims ), 'refresh_token' => 'r1' );
+$r = ec_apple_web_complete_oauth( 'code', $web_flow, '{"name":{"firstName":"Jerry","lastName":"Garcia"}}' );
+$new_id = array_key_last( $GLOBALS['users'] );
+check( array( 'redirect_url' => $web_flow['return_to'] ) === $r && 2 === $GLOBALS['cookies'], 'Apple web login returns only a redirect and sets cookies' );
+check( 'apple-web-sub' === $GLOBALS['meta'][ $new_id ]['apple_user_id'] && 'r1' === $GLOBALS['meta'][ $new_id ]['apple_refresh_token'] && 'Jerry Garcia' === $GLOBALS['users'][ $new_id ]->display_name, 'Apple web links the subject, stores the refresh token for revocation, and uses the first-auth name' );
+$last = end( $GLOBALS['apple_token_requests'] );
+check( 3 === count( explode( '.', $last['client_secret'] ) ) && 'authorization_code' === $last['grant_type'] && 'com.extrachill.web' === $last['client_id'], 'Apple web exchanges the code with the ES256 client secret' );
+
+reset_accounts();
+$GLOBALS['challenge'] = true;
+$r                    = ec_apple_web_complete_oauth( 'code', $web_flow );
+check( str_contains( $r['redirect_url'], 'oauth_challenge=1' ) && 0 === $GLOBALS['cookies'] && 'apple' === $GLOBALS['challenge_calls'][0][3]['provider'], 'Apple web 2FA hands off to the login block before cookies' );
 
 echo 'Passed ' . (int) $GLOBALS['checks'] . " OAuth checks.\n";

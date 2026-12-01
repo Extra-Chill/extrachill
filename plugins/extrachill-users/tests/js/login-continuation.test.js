@@ -246,6 +246,14 @@ describe( 'GitHub sign-in', () => {
 			expect( container.querySelector( 'a' ).textContent ).toBe( 'Continue with GitHub' );
 			act( () => root.render( <GoogleButtons googleEnabled={ false } githubUrl={ githubUrl } registration /> ) );
 			expect( container.querySelector( 'a' ).textContent ).toBe( 'Sign up with GitHub' );
+			const appleUrl = 'https://community.extrachill.com/wp-json/extrachill/v1/auth/apple/web/start';
+			act( () => root.render( <GoogleButtons googleEnabled={ false } appleUrl={ appleUrl } /> ) );
+			expect( container.querySelector( 'a' ).href ).toBe( appleUrl );
+			expect( container.querySelector( 'a' ).textContent ).toBe( 'Continue with Apple' );
+			act( () => root.render( <GoogleButtons googleEnabled={ false } appleUrl={ appleUrl } registration /> ) );
+			expect( container.querySelector( 'a' ).textContent ).toBe( 'Sign up with Apple' );
+			act( () => root.render( <GoogleButtons googleEnabled={ false } /> ) );
+			expect( container.textContent ).not.toContain( 'Apple' );
 		} finally {
 			act( () => root.unmount() );
 			global.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
