@@ -23,6 +23,7 @@ use ExtraChillEvents\Core\VenueCalendarFeedSync;
 use PHPUnit\Framework\TestCase;
 
 require_once dirname( __DIR__, 3 ) . '/inc/core/VenueCalendarFeed.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/RecurringScheduleGate.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/VenueCalendarFeedSync.php';
 
 class VenueCalendarFeedSyncTest extends TestCase {

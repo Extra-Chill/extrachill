@@ -11,8 +11,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/RecurringScheduleGate.php';
-
 /** Recovers lifecycle-backed automatic correspondence through the existing outbox. */
 class BookingCorrespondenceAutomationService {
 
@@ -50,6 +48,11 @@ class BookingCorrespondenceAutomationService {
 	/** Ensure a missed post-commit callback is recovered. */
 	public static function ensure_reconciliation_schedule(): void {
 		if ( ! function_exists( 'as_schedule_recurring_action' ) || ! function_exists( 'as_next_scheduled_action' ) ) {
+			return;
+		}
+		// Events loads RecurringScheduleGate at boot. Booking ships as a separate
+		// release, so never require it by path; degrade to no scheduling if absent.
+		if ( ! class_exists( RecurringScheduleGate::class ) ) {
 			return;
 		}
 		RecurringScheduleGate::ensure(
