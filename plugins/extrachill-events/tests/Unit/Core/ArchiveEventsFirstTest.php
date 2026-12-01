@@ -120,7 +120,7 @@ final class ArchiveEventsFirstTest extends TestCase {
 		$this->assertStringNotContainsString( 'venue-booking-inquiry', $archive );
 		$this->assertStringNotContainsString( 'venue-booking-inquiry', file_get_contents( $base . '/inc/core/bootstrap.php' ) );
 		// Booking UI now ships in the extrachill-booking plugin's provider.
-		$this->assertStringContainsString( 'inc/core/booking-ui.php', file_get_contents( dirname( __DIR__, 4 ) . '/extrachill-booking/inc/Providers/BookingProvider.php' ) );
+		$this->assertStringContainsString( 'inc/Core/booking-ui.php', file_get_contents( dirname( __DIR__, 4 ) . '/extrachill-booking/inc/Providers/BookingProvider.php' ) );
 	}
 
 	/** Archive maps ship collapsed by default with the taller expanded height. */

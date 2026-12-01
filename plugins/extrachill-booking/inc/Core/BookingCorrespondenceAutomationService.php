@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/RecurringScheduleGate.php';
+require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/RecurringScheduleGate.php';
 
 /** Recovers lifecycle-backed automatic correspondence through the existing outbox. */
 class BookingCorrespondenceAutomationService {

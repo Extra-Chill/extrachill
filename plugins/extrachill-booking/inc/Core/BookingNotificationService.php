@@ -11,7 +11,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Core/RecurringScheduleGate.php';
+require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/RecurringScheduleGate.php';
 
 /** Selects source events and reconciles idempotent Users delivery receipts. */
 class BookingNotificationService {

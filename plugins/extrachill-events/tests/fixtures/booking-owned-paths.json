@@ -44,9 +44,9 @@
   "inc/core/VenueBookingConfig.php",
   "inc/core/VenueBookingEmbed.php",
   "inc/Providers/BookingProvider.php",
-  "inc/core/booking-ui.php",
-  "inc/core/booking-venue-settings.php",
-  "inc/core/booking-console.php",
+  "inc/Core/booking-ui.php",
+  "inc/Core/booking-venue-settings.php",
+  "inc/Core/booking-console.php",
   "inc/templates/booking-embed.php",
   "blocks/venue-booking-inquiry/"
 ]
