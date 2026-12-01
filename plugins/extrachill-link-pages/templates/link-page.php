@@ -21,9 +21,20 @@ $wrapper_class    = 'extrch-link-page-content-wrapper' . ( empty( $data['setting
 $image_style      = ! empty( $data['background_image_url'] ) ? '--link-page-background-image-url:url("' . esc_url( $data['background_image_url'] ) . '");' : '';
 $share_page_url   = $active_route_tab ? ec_get_link_page_tab_url( $link_page_id, $active_route_tab ) : ec_get_link_page_public_url( $link_page_id );
 // The page URL changes with the tab, so it is store state (re-read from each
-// tab document the router loads), not part of the trigger payload.
+// tab document the router loads), not part of the trigger payload. `tabView`
+// names the tab this document's URL routes to (null at the page URL); the
+// store records one tab view per document that has one.
 if ( function_exists( 'wp_interactivity_state' ) ) {
-	wp_interactivity_state( 'extrachill-link-pages', array( 'pageShareUrl' => esc_url_raw( untrailingslashit( $share_page_url ) ) ) );
+	wp_interactivity_state(
+		'extrachill-link-pages',
+		array(
+			'pageShareUrl' => esc_url_raw( untrailingslashit( $share_page_url ) ),
+			'tabView'      => $active_route_tab ? array(
+				'id'   => (string) $active_route_tab['id'],
+				'slug' => (string) $active_route_tab['slug'],
+			) : null,
+		)
+	);
 }
 // Opens the shared share dialog for this page.
 $ec_page_share_trigger = ec_link_page_modal_trigger_attributes(

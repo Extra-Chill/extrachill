@@ -2,7 +2,8 @@
  * Public Link Page Click Tracking
  *
  * Tracks owner-projected Link Page clicks via REST API.
- * URL normalization is handled server-side.
+ * URL normalization is handled server-side. Tab navigation links are skipped:
+ * tab views are recorded by the `extrachill-link-pages` store.
  */
 
 ( function () {
@@ -62,10 +63,13 @@
 	if ( linkContainer ) {
 		linkContainer.addEventListener( 'click', ( event ) => {
 			const linkElement = event.target.closest( 'a' );
+			// Tab navigation is recorded as a tab view by the
+			// `extrachill-link-pages` store, never as a link click.
 			if (
 				linkElement &&
 				linkElement.href &&
-				! linkElement.classList.contains( 'extrch-link-page-edit-btn' )
+				! linkElement.classList.contains( 'extrch-link-page-edit-btn' ) &&
+				! linkElement.closest( '.extrch-link-page-tabs' )
 			) {
 				const linkTextEl = linkElement.querySelector(
 					'.extrch-link-page-link-text'

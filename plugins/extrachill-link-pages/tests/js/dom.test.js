@@ -474,9 +474,11 @@ async function testTabNavigation() {
 				? '<div class="extrch-link-button-wrapper"><a href="https://example.com/story"><span class="extrch-link-page-link-text">Read story</span></a><button type="button" class="extrch-share-trigger extrch-share-item-trigger">Share</button></div>'
 				: 'Original links'
 		}</div>`;
-	const serverState = ( isWriting ) => ( {
+	// `tabView` names the tab a document's URL routes to (null at the page URL).
+	const serverState = ( isWriting, url = isWriting ? writing : base ) => ( {
 		pageShareUrl: isWriting ? writing.slice( 0, -1 ) : base.slice( 0, -1 ),
 		canonicalUrl: isWriting ? writing : base,
+		tabView: { [ links ]: { id: 'a', slug: 'links' }, [ writing ]: { id: 'b', slug: 'writing' } }[ url ] || null,
 	} );
 	const { module, ui, window, calls } = await loadStore(
 		`<div class="extrch-link-page-content-wrapper">
@@ -499,7 +501,7 @@ async function testTabNavigation() {
 		const isWriting = url === writing;
 		region.innerHTML = tabs( isWriting );
 		doc.title = isWriting ? 'Writing | Band' : 'Band';
-		globalThis.__ecServerState = serverState( isWriting );
+		globalThis.__ecServerState = serverState( isWriting, url );
 	};
 	const watch = () => {
 		globalThis.__ecElement = nav();
@@ -521,9 +523,16 @@ async function testTabNavigation() {
 		},
 	};
 
+	doc.body.dataset.extrchLinkPageId = '40';
+	doc.body.dataset.extrchTrackingClickUrl = '/click';
+	const tabViews = () => Promise.all(
+		calls.beacons.filter( ( beacon ) => beacon.url === '/click' ).map( async ( beacon ) => JSON.parse( await beacon.blob.text() ) )
+	);
+
 	// Hydration: the page share trigger shares the tab URL from state.
 	globalThis.__ecServerState = serverState( false );
 	watch();
+	assert.deepEqual( await tabViews(), [], 'The page URL is not a tab view' );
 	ui.state.modals[ module.SHARE_MODAL ] = { open: false, payload: { title: 'Band' } };
 	assert.equal( state.shareUrl, 'https://example.com/band' );
 	assert.equal( doc.activeElement, doc.body, 'Hydration does not move focus' );
@@ -559,6 +568,12 @@ async function testTabNavigation() {
 	assert.equal( state.canonicalUrl, writing );
 	assert.equal( doc.activeElement, current(), 'Focus returns to the active tab after the swap' );
 
+	// The router switch records exactly one tab view, keyed by the tab ID.
+	watch();
+	assert.deepEqual( await tabViews(), [
+		{ click_type: 'link_page_tab_view', link_page_id: '40', tab_id: 'b', source_url: writing },
+	], 'One tab view per router switch' );
+
 	// The page share URL is state, so the header trigger shares the new tab.
 	assert.equal( state.shareUrl, 'https://example.com/band/writing' );
 	// Item triggers in the swapped content carry their own payload.
@@ -568,8 +583,6 @@ async function testTabNavigation() {
 
 	// Delegated click tracking sees links in the swapped content.
 	let tracked;
-	doc.body.dataset.extrchLinkPageId = '40';
-	doc.body.dataset.extrchTrackingClickUrl = '/click';
 	window.fetch = async ( url, options ) => {
 		tracked = JSON.parse( options.body );
 	};
@@ -577,8 +590,16 @@ async function testTabNavigation() {
 	const story = region.querySelector( '.extrch-link-page-tab-content a' );
 	story.addEventListener( 'click', ( clickEvent ) => clickEvent.preventDefault() );
 	story.click();
+	assert.equal( tracked.click_type, 'link_page_link' );
 	assert.equal( tracked.element_text, 'Read story' );
 	assert.equal( tracked.source_url, writing );
+
+	// A tab link is navigation, never a `link_page_link` click.
+	tracked = undefined;
+	const tabLink = nav().querySelector( `a[href="${ links }"]` );
+	tabLink.addEventListener( 'click', ( clickEvent ) => clickEvent.preventDefault() );
+	tabLink.click();
+	assert.equal( tracked, undefined, 'Tab clicks do not send link_page_link' );
 
 	// A feed thumbnail that fails to load is removed, including in swapped content.
 	region.querySelector( '.extrch-link-page-tab-content' ).insertAdjacentHTML(
@@ -602,6 +623,8 @@ async function testTabNavigation() {
 	assert.equal( canonical(), base );
 	assert.equal( state.shareUrl, 'https://example.com/band' );
 	assert.equal( doc.activeElement, current() );
+	// Going back to another tab is a new view of that tab.
+	assert.deepEqual( ( await tabViews() ).map( ( view ) => view.tab_id ), [ 'b', 'a' ] );
 
 	// Races: only the latest click clears the busy state.
 	const releases = [];
@@ -638,10 +661,32 @@ async function testTabNavigation() {
 	window.close();
 }
 
+async function testTabViewOnTabUrlLoad() {
+	const writing = 'https://example.com/band/writing/';
+	const { module, window, calls } = await loadStore(
+		'<nav class="extrch-link-page-tabs"><a href="https://example.com/band/links/">Links</a><a href="' + writing + '" aria-current="page">Writing</a></nav>',
+		{ url: writing }
+	);
+	window.document.body.dataset.extrchLinkPageId = '40';
+	window.document.body.dataset.extrchTrackingClickUrl = '/click';
+	globalThis.__ecServerState = { tabView: { id: 'b', slug: 'writing' } };
+	globalThis.__ecElement = window.document.querySelector( 'nav' );
+	// Hydration runs the watch; a re-run for the same document is not a new view.
+	module.callbacks.syncTabPage();
+	module.callbacks.syncTabPage();
+	globalThis.__ecElement = null;
+	const views = await Promise.all( calls.beacons.map( async ( beacon ) => JSON.parse( await beacon.blob.text() ) ) );
+	assert.deepEqual( views, [
+		{ click_type: 'link_page_tab_view', link_page_id: '40', tab_id: 'b', source_url: writing },
+	], 'A full load of a tab URL records one tab view' );
+	window.close();
+}
+
 ( async () => {
 	await testSharing();
 	await testSubscribe();
 	await testTabNavigation();
+	await testTabViewOnTabUrlLoad();
 	testYoutubeToggle();
 	// eslint-disable-next-line no-console
 	console.log( 'Standalone public DOM behavior passes.' );

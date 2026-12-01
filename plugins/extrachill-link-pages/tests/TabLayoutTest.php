@@ -173,6 +173,8 @@ final class TabLayoutTest extends TestCase {
 		$state = $GLOBALS['ec_test']['interactivity_state']['extrachill-link-pages'];
 		$this->assertSame( ec_get_link_page_public_url( 40 ) . 'shows/', $state['canonicalUrl'] );
 		$this->assertSame( untrailingslashit( ec_get_link_page_public_url( 40 ) . 'shows/' ), $state['pageShareUrl'] );
+		// A tab URL names its tab, so the store records one tab view for it.
+		$this->assertSame( array( 'id' => 'b', 'slug' => 'shows' ), $state['tabView'] );
 		$this->assertStringContainsString( 'class="extrch-link-page-feed"', $html );
 		$this->assertStringContainsString( 'Next show', $html );
 		$this->assertStringContainsString( '<time datetime="2026-06-01T00:00:00+00:00">Jun 1, 2026</time>', $html );
@@ -200,6 +202,7 @@ final class TabLayoutTest extends TestCase {
 		$this->assertStringContainsString( 'data-wp-key="tab-a"', $region );
 		$this->assertStringContainsString( 'extrch-share-item-trigger', $region );
 		$this->assertSame( untrailingslashit( ec_get_link_page_public_url( 40 ) ), $GLOBALS['ec_test']['interactivity_state']['extrachill-link-pages']['pageShareUrl'] );
+		$this->assertNull( $GLOBALS['ec_test']['interactivity_state']['extrachill-link-pages']['tabView'], 'The page URL is not a tab route.' );
 		$this->assertStringContainsString( 'Unassigned', $html );
 		$this->assertStringContainsString( 'Listen', $html );
 		$this->assertStringNotContainsString( 'Tickets', $html );
