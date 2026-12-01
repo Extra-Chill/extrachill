@@ -37,20 +37,14 @@ function ec_seo_set_indexnow_key( $key ) {
 	$settings['indexnow_api_key'] = (string) $key;
 	$settings['indexnow_enabled'] = '' !== (string) $key;
 
+	// Data Machine invalidates its settings cache on update_option_datamachine_settings.
 	update_option( 'datamachine_settings', $settings );
-	ec_seo_clear_datamachine_settings_cache();
 }
 
 function ec_seo_is_indexnow_enabled() {
 	$settings = get_option( 'datamachine_settings', array() );
 
 	return ! empty( $settings['indexnow_enabled'] );
-}
-
-function ec_seo_clear_datamachine_settings_cache() {
-	if ( class_exists( '\DataMachine\Core\PluginSettings' ) ) {
-		\DataMachine\Core\PluginSettings::clearCache();
-	}
 }
 
 /**
@@ -78,7 +72,6 @@ function ec_seo_migrate_indexnow_key() {
 		if ( empty( $settings['indexnow_api_key'] ) ) {
 			$settings['indexnow_api_key'] = $legacy_key;
 			update_option( 'datamachine_settings', $settings );
-			ec_seo_clear_datamachine_settings_cache();
 		}
 
 		if ( $switched ) {
