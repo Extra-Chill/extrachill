@@ -1,6 +1,11 @@
 <?php
+/**
+ * Buy now: one product straight to Stripe hosted checkout (extrachill#2075).
+ *
+ * @package ExtraChillShop
+ */
+
 // phpcs:disable -- Test doubles and WordPress/WooCommerce stubs.
-/** Buy now: one product straight to Stripe hosted checkout (extrachill#2075). */
 require_once __DIR__ . '/MerchCheckoutTest.php';
 require_once __DIR__ . '/SellerOrderNotificationsTest.php';
 require_once __DIR__ . '/fixtures/ticket-wc-orders.php';

@@ -15,41 +15,45 @@ add_action( 'extrachill_api_register_routes', 'extrachill_api_register_merch_che
  * Register the Buy now checkout route.
  */
 function extrachill_api_register_merch_checkout_route() {
-	register_rest_route( 'extrachill/v1', '/shop/checkout', array(
-		'methods'             => WP_REST_Server::CREATABLE,
-		'callback'            => 'extrachill_api_merch_checkout',
-		'permission_callback' => 'extrachill_api_merch_checkout_permission',
-		'args'                => array(
-			'product'            => array(
-				'type'     => 'integer',
-				'minimum'  => 1,
-				'required' => true,
+	register_rest_route(
+		'extrachill/v1',
+		'/shop/checkout',
+		array(
+			'methods'             => WP_REST_Server::CREATABLE,
+			'callback'            => 'extrachill_api_merch_checkout',
+			'permission_callback' => 'extrachill_api_merch_checkout_permission',
+			'args'                => array(
+				'product'            => array(
+					'type'     => 'integer',
+					'minimum'  => 1,
+					'required' => true,
+				),
+				'variation'          => array(
+					'type'    => 'integer',
+					'minimum' => 1,
+				),
+				'size'               => array(
+					'type'      => 'string',
+					'maxLength' => 100,
+				),
+				'quantity'           => array(
+					'type'    => 'integer',
+					'minimum' => 1,
+					'maximum' => 10,
+					'default' => 1,
+				),
+				'email'              => array(
+					'type'   => 'string',
+					'format' => 'email',
+				),
+				'return_url'         => array(
+					'type'      => 'string',
+					'maxLength' => 2000,
+				),
+				'turnstile_response' => array( 'type' => 'string' ),
 			),
-			'variation'          => array(
-				'type'    => 'integer',
-				'minimum' => 1,
-			),
-			'size'               => array(
-				'type'      => 'string',
-				'maxLength' => 100,
-			),
-			'quantity'           => array(
-				'type'    => 'integer',
-				'minimum' => 1,
-				'maximum' => 10,
-				'default' => 1,
-			),
-			'email'              => array(
-				'type'   => 'string',
-				'format' => 'email',
-			),
-			'return_url'         => array(
-				'type'      => 'string',
-				'maxLength' => 2000,
-			),
-			'turnstile_response' => array( 'type' => 'string' ),
-		),
-	) );
+		)
+	);
 }
 
 /**
@@ -82,8 +86,8 @@ function extrachill_api_merch_checkout( WP_REST_Request $request ) {
 	if ( ! $ability ) {
 		return new WP_Error( 'ability_not_found', 'Checkout unavailable.', array( 'status' => 503 ) );
 	}
-	$quantity = $request->get_param( 'quantity' );
-	$input    = array(
+	$quantity  = $request->get_param( 'quantity' );
+	$input     = array(
 		'product'  => (int) $request['product'],
 		'quantity' => null === $quantity ? 1 : (int) $quantity,
 	);
