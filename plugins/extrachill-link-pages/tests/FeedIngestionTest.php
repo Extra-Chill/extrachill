@@ -11,12 +11,15 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/support/class-httpclient.php';
 require_once __DIR__ . '/support/cron-stubs.php';
 require_once __DIR__ . '/support/http-head-stubs.php';
+require_once __DIR__ . '/support/image-editor-stubs.php';
 
 /** Exercise fetch, parse, storage, registry sync and rendering of rss sources. */
 final class FeedIngestionTest extends TestCase {
 	private const CHUBES = 'https://chubes.net/feed/';
 	private const WPCOM  = 'https://wordpress.com/blog/author/chubes4/feed/';
 	private const ATOM   = 'https://example.org/atom.xml';
+	private const HERO   = 'https://wordpress.com/blog/hero.jpg';
+	private const PNG    = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=';
 
 	protected function setUp(): void {
 		ec_test_reset();
@@ -29,6 +32,24 @@ final class FeedIngestionTest extends TestCase {
 			'post_name'   => 'chubes',
 		);
 		ec_register_link_page_feed_sources();
+		// Local thumbnails stay off unless a test opts in with $GLOBALS['ec_test']['feed_thumbs'].
+		add_filter( 'ec_link_page_feed_local_thumbnails', static fn() => ! empty( $GLOBALS['ec_test']['feed_thumbs'] ) );
+		$this->remove_thumbs();
+	}
+
+	protected function tearDown(): void {
+		$this->remove_thumbs();
+	}
+
+	private function remove_thumbs(): void {
+		$dir = ec_link_page_feed_thumb_location( 40 )['dir'];
+		foreach ( is_dir( $dir ) ? glob( $dir . '/*' ) : array() as $file ) {
+			unlink( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.unlink_unlink -- test cleanup.
+		}
+	}
+
+	private function wpcom_item(): array {
+		return get_post_meta( 40, EC_LINK_PAGE_FEED_ITEMS_META, true )[ ec_link_page_feed_source_key( self::WPCOM ) ]['items'][0];
 	}
 
 	private function feed_section( array $sources ): array {
@@ -425,5 +446,91 @@ final class FeedIngestionTest extends TestCase {
 		$this->assertStringContainsString( '<span class="extrch-link-page-feed-source">Probe</span>', $html );
 		$this->assertStringNotContainsString( 'Long internal probe label', $html );
 		$this->assertStringContainsString( '<span class="extrch-link-page-feed-source">My blog</span>', $html, 'An explicit rss label wins.' );
+	}
+
+	public function test_ingestion_replaces_remote_image_with_reused_local_thumbnail(): void {
+		$GLOBALS['ec_test']['feed_thumbs'] = true;
+		$this->configure(
+			array(
+				array(
+					'type' => 'rss',
+					'url'  => self::WPCOM,
+				),
+			)
+		);
+		HttpClient::$responses[ self::WPCOM ] = array( self::ok( self::wpcom_rss() ) );
+		HttpClient::$responses[ self::HERO ]  = array( self::ok( base64_decode( self::PNG ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- fixture image.
+
+		ec_ingest_link_page_feeds( 40 );
+		$location = ec_link_page_feed_thumb_location( 40 );
+		$file     = md5( self::HERO ) . '.png';
+		$item     = $this->wpcom_item();
+		$this->assertSame( 'https://uploads.test/blog-4/link-page-feed-thumbs/40/' . $file, $item['image'] );
+		$this->assertSame( $file, $item['image_local'] );
+		$this->assertSame( self::HERO, $item['image_source'] );
+		$this->assertSame( 'resized:160x160', file_get_contents( $location['dir'] . '/' . $file ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local fixture.
+		$this->assertSame( array( 160, 160, true ), array_slice( $GLOBALS['ec_test']['image_editor']['resize'][0], 1 ) );
+		$this->assertSame( array( $file ), array_values( array_diff( scandir( $location['dir'] ), array( '.', '..' ) ) ), 'The download temp file is removed.' );
+		$this->assertSame( 5242880, HttpClient::$calls[1][1]['limit_response_size'] );
+
+		$html = ec_render_link_page_feed( get_post_meta( 40, '_link_page_links', true )[0], 40 );
+		$this->assertStringContainsString( 'src="' . $item['image'] . '" alt="" width="60" height="60" loading="lazy" decoding="async"', $html );
+		$this->assertStringNotContainsString( self::HERO, $html );
+
+		// Later polls reuse the stored thumbnail without downloading or resizing again.
+		HttpClient::$calls                            = array();
+		$GLOBALS['ec_test']['image_editor']['resize'] = array();
+		ec_ingest_link_page_feeds( 40 );
+		$this->assertSame( array( self::WPCOM ), array_column( HttpClient::$calls, 0 ) );
+		$this->assertSame( array(), $GLOBALS['ec_test']['image_editor']['resize'] );
+		$this->assertSame( $item['image'], $this->wpcom_item()['image'] );
+
+		// A new feed image gets a new thumbnail and the unreferenced one is deleted.
+		$moved                                = 'https://wordpress.com/blog/hero-2.jpg';
+		HttpClient::$responses[ self::WPCOM ] = array( self::ok( str_replace( self::HERO, $moved, self::wpcom_rss() ) ) );
+		HttpClient::$responses[ $moved ]      = HttpClient::$responses[ self::HERO ];
+		ec_ingest_link_page_feeds( 40 );
+		$this->assertSame( md5( $moved ) . '.png', $this->wpcom_item()['image_local'] );
+		$this->assertFileDoesNotExist( $location['dir'] . '/' . $file );
+		$this->assertFileExists( $location['dir'] . '/' . md5( $moved ) . '.png' );
+
+		// Removing the source removes its thumbnails.
+		$this->configure( array( array( 'type' => 'extra_chill_coverage' ) ) );
+		ec_sync_link_page_feed_ingestion( 40, array( '_link_page_links' ) );
+		$this->assertSame( array(), glob( $location['dir'] . '/*' ) );
+	}
+
+	public function test_failed_thumbnail_leaves_no_image_and_is_not_retried(): void {
+		$GLOBALS['ec_test']['feed_thumbs'] = true;
+		$this->configure(
+			array(
+				array(
+					'type' => 'rss',
+					'url'  => self::WPCOM,
+				),
+			)
+		);
+		HttpClient::$responses[ self::WPCOM ] = array( self::ok( self::wpcom_rss() ) );
+
+		ec_ingest_link_page_feeds( 40 );
+		$item = $this->wpcom_item();
+		$this->assertSame( '', $item['image'], 'A failed download stores no image.' );
+		$this->assertArrayNotHasKey( 'image_local', $item );
+		$html = ec_render_link_page_feed( get_post_meta( 40, '_link_page_links', true )[0], 40 );
+		$this->assertStringContainsString( 'Connect Your AI', $html );
+		$this->assertStringNotContainsString( '<img', $html );
+
+		HttpClient::$calls = array();
+		ec_ingest_link_page_feeds( 40 );
+		$this->assertSame( array( self::WPCOM ), array_column( HttpClient::$calls, 0 ), 'A failed image is not retried every poll.' );
+		$this->assertSame( '', $this->wpcom_item()['image'] );
+
+		$dir                                 = ec_link_page_feed_thumb_location( 40 )['dir'];
+		HttpClient::$responses[ self::HERO ] = array( self::ok( '<html>not an image</html>' ) );
+		$this->assertSame( '', ec_create_link_page_feed_thumb( self::HERO, $dir, 'probe' ), 'Non-image bodies are rejected.' );
+		HttpClient::$responses[ self::HERO ]      = array( self::ok( base64_decode( self::PNG ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- fixture image.
+		$GLOBALS['ec_test']['image_editor_error'] = true;
+		$this->assertSame( '', ec_create_link_page_feed_thumb( self::HERO, $dir, 'probe' ), 'Editor failures are rejected.' );
+		$this->assertSame( array(), glob( $dir . '/*' ) );
 	}
 }

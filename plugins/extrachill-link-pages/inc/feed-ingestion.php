@@ -27,6 +27,15 @@ const EC_LINK_PAGE_FEED_PAGE_HOOK = 'ec_link_pages_ingest_page_feeds';
 /** Items kept per source after dedupe (the display cap is 25). */
 const EC_LINK_PAGE_FEED_RETENTION = 25;
 
+/** Uploads subdirectory holding resized feed thumbnails, one folder per link page. */
+const EC_LINK_PAGE_FEED_THUMB_DIR = 'link-page-feed-thumbs';
+
+/** Square edge, in pixels, of a stored feed thumbnail (2x+ the 60px card). */
+const EC_LINK_PAGE_FEED_THUMB_SIZE = 160;
+
+/** Largest source image downloaded for a thumbnail. */
+const EC_LINK_PAGE_FEED_THUMB_MAX_BYTES = 5242880;
+
 /** Stable key for one feed URL. */
 function ec_link_page_feed_source_key( $url ) {
 	return 'rss-' . substr( md5( strtolower( trim( (string) $url ) ) ), 0, 12 );
@@ -97,6 +106,7 @@ function ec_sync_link_page_feed_ingestion( $link_page_id, $meta_keys = array( '_
 		} else {
 			delete_post_meta( $link_page_id, EC_LINK_PAGE_FEED_ITEMS_META );
 		}
+		ec_prune_link_page_feed_thumbnails( $link_page_id );
 	}
 
 	if ( $result['added'] ) {
@@ -179,6 +189,7 @@ function ec_ingest_link_page_feeds( $link_page_id ) {
 	$stored  = is_array( $stored ) ? $stored : array();
 	$fresh   = array();
 	$results = array();
+	$budget  = 10;
 	foreach ( $sources as $key => $url ) {
 		$previous = is_array( $stored[ $key ] ?? null ) ? $stored[ $key ] : array();
 		$body     = ec_fetch_link_page_feed_url( $url );
@@ -199,6 +210,7 @@ function ec_ingest_link_page_feeds( $link_page_id ) {
 		$items           = ec_merge_link_page_ingested_items( $previous['items'] ?? array(), $parsed['items'] );
 		$items           = ec_resolve_link_page_feed_item_images( $items );
 		$items           = ec_resolve_link_page_feed_image_redirects( $items );
+		$items           = ec_localize_link_page_feed_item_images( $link_page_id, $items, $budget );
 		$fresh[ $key ]   = array(
 			'url'        => $url,
 			'title'      => '' !== $parsed['title'] ? $parsed['title'] : ( $previous['title'] ?? '' ),
@@ -226,6 +238,7 @@ function ec_ingest_link_page_feeds( $link_page_id ) {
 	if ( true === $written ) {
 		ec_purge_link_page_after_mutation( $link_page_id );
 	}
+	ec_prune_link_page_feed_thumbnails( $link_page_id );
 	return $results;
 }
 
@@ -503,7 +516,7 @@ function ec_merge_link_page_ingested_items( array $existing, array $incoming ) {
 				if ( $incoming_image === $previous['image_source'] ) {
 					$item['image'] = $previous['image'];
 				} else {
-					unset( $item['image_source'] );
+					unset( $item['image_source'], $item['image_local'] );
 				}
 			}
 			$merged[ $index ] = $item;
@@ -616,6 +629,171 @@ function ec_resolve_link_page_feed_image_url( $url ) {
 		$current = $next;
 	}
 	return $current;
+}
+
+/**
+ * Replace remote item images with small local thumbnails, at ingestion only.
+ *
+ * Each source image is downloaded once (through the same URL validation and
+ * HTTP client as feeds), cropped to EC_LINK_PAGE_FEED_THUMB_SIZE square with
+ * core's image editor, and saved under the storage site's uploads as
+ * `link-page-feed-thumbs/{link_page_id}/{md5(source url)}.{ext}`. An existing
+ * file for the same source URL is reused without a download. On failure the
+ * item keeps no image. The original feed URL stays in `image_source` so later
+ * polls keep the local image. Disable with the
+ * `ec_link_page_feed_local_thumbnails` filter.
+ *
+ * @param int   $link_page_id Link page ID on the storage site.
+ * @param array $items        Stored items.
+ * @param int   $budget       Remaining downloads for this run; decremented per download.
+ * @return array
+ */
+function ec_localize_link_page_feed_item_images( $link_page_id, array $items, &$budget = 10 ) {
+	if ( ! apply_filters( 'ec_link_page_feed_local_thumbnails', true ) || ! function_exists( 'wp_get_image_editor' ) ) {
+		return $items;
+	}
+	$location = ec_link_page_feed_thumb_location( $link_page_id );
+	if ( ! $location ) {
+		return $items;
+	}
+	foreach ( $items as &$item ) {
+		if ( empty( $item['image'] ) || ! empty( $item['image_local'] ) ) {
+			continue;
+		}
+		$source = (string) ( $item['image_source'] ?? $item['image'] );
+		$hash   = md5( $source );
+		$file   = ec_link_page_feed_existing_thumb( $location['dir'], $hash );
+		if ( '' === $file ) {
+			if ( $budget <= 0 ) {
+				continue;
+			}
+			--$budget;
+			$file = ec_create_link_page_feed_thumb( (string) $item['image'], $location['dir'], $hash );
+		}
+		$item['image_source'] = $source;
+		if ( '' === $file ) {
+			// Checked: og:image lookup must not replace the failed image with another remote one.
+			$item['image']         = '';
+			$item['image_checked'] = true;
+			unset( $item['image_local'] );
+			continue;
+		}
+		$item['image']       = $location['url'] . '/' . $file;
+		$item['image_local'] = $file;
+	}
+	unset( $item );
+	return $items;
+}
+
+/**
+ * Thumbnail directory and URL for one link page on the current site.
+ *
+ * @param int $link_page_id Link page ID.
+ * @return array{dir: string, url: string}|null
+ */
+function ec_link_page_feed_thumb_location( $link_page_id ) {
+	$link_page_id = absint( $link_page_id );
+	if ( ! $link_page_id || ! function_exists( 'wp_upload_dir' ) ) {
+		return null;
+	}
+	$uploads = wp_upload_dir();
+	if ( ! empty( $uploads['error'] ) || empty( $uploads['basedir'] ) || empty( $uploads['baseurl'] ) ) {
+		return null;
+	}
+	$path = '/' . EC_LINK_PAGE_FEED_THUMB_DIR . '/' . $link_page_id;
+	return array(
+		'dir' => untrailingslashit( $uploads['basedir'] ) . $path,
+		'url' => untrailingslashit( $uploads['baseurl'] ) . $path,
+	);
+}
+
+/** Return the stored thumbnail file name for one source hash, or an empty string. */
+function ec_link_page_feed_existing_thumb( $dir, $hash ) {
+	foreach ( array( 'jpg', 'png', 'gif', 'webp', 'avif' ) as $extension ) {
+		if ( is_file( $dir . '/' . $hash . '.' . $extension ) ) {
+			return $hash . '.' . $extension;
+		}
+	}
+	return '';
+}
+
+/**
+ * Download one image and save a square thumbnail; return its file name or ''.
+ *
+ * @param string $url  Image URL to download.
+ * @param string $dir  Destination directory.
+ * @param string $hash Source URL hash used as the file name.
+ * @return string
+ */
+function ec_create_link_page_feed_thumb( $url, $dir, $hash ) {
+	$body = ec_fetch_link_page_feed_url( $url, EC_LINK_PAGE_FEED_THUMB_MAX_BYTES );
+	// A body at the cap was truncated by the HTTP client.
+	if ( is_wp_error( $body ) || '' === $body || strlen( $body ) >= EC_LINK_PAGE_FEED_THUMB_MAX_BYTES ) {
+		return '';
+	}
+	$info       = function_exists( 'getimagesizefromstring' ) ? @getimagesizefromstring( $body ) : false; // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged -- remote bytes may not be an image.
+	$extensions = array(
+		'image/jpeg' => 'jpg',
+		'image/png'  => 'png',
+		'image/gif'  => 'gif',
+		'image/webp' => 'webp',
+		'image/avif' => 'avif',
+	);
+	$extension  = is_array( $info ) ? ( $extensions[ $info['mime'] ] ?? '' ) : '';
+	if ( '' === $extension || ! wp_mkdir_p( $dir ) ) {
+		return '';
+	}
+	$temp = $dir . '/' . $hash . '.download';
+	if ( false === file_put_contents( $temp, $body ) ) { // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- writes into the plugin's own uploads folder during cron.
+		return '';
+	}
+	$file   = '';
+	$editor = wp_get_image_editor( $temp );
+	if ( ! is_wp_error( $editor ) ) {
+		$resized = $editor->resize( EC_LINK_PAGE_FEED_THUMB_SIZE, EC_LINK_PAGE_FEED_THUMB_SIZE, true );
+		$saved   = is_wp_error( $resized ) ? $resized : $editor->save( $dir . '/' . $hash . '.' . $extension, $info['mime'] );
+		if ( ! is_wp_error( $saved ) && ! empty( $saved['path'] ) && is_file( $saved['path'] ) ) {
+			$file = basename( $saved['path'] );
+		}
+	}
+	wp_delete_file( $temp );
+	return $file;
+}
+
+/**
+ * Delete thumbnails no longer referenced by any stored item of one page.
+ *
+ * Runs on the storage site after each ingestion and source sync, so images of
+ * items that drop out of the retained 25 (or removed sources) go away.
+ *
+ * @param int $link_page_id Link page ID.
+ * @return string[] Deleted file names.
+ */
+function ec_prune_link_page_feed_thumbnails( $link_page_id ) {
+	$location = ec_link_page_feed_thumb_location( $link_page_id );
+	if ( ! $location || ! is_dir( $location['dir'] ) ) {
+		return array();
+	}
+	$keep   = array();
+	$stored = get_post_meta( absint( $link_page_id ), EC_LINK_PAGE_FEED_ITEMS_META, true );
+	foreach ( is_array( $stored ) ? $stored : array() as $feed ) {
+		foreach ( (array) ( $feed['items'] ?? array() ) as $item ) {
+			if ( ! empty( $item['image_local'] ) ) {
+				$keep[ (string) $item['image_local'] ] = true;
+			}
+		}
+	}
+	$deleted = array();
+	$files   = scandir( $location['dir'] );
+	foreach ( false === $files ? array() : $files as $file ) {
+		$path = $location['dir'] . '/' . $file;
+		if ( '.' === $file || '..' === $file || isset( $keep[ $file ] ) || ! is_file( $path ) ) {
+			continue;
+		}
+		wp_delete_file( $path );
+		$deleted[] = $file;
+	}
+	return $deleted;
 }
 
 /** Extract og:image (or twitter:image) from an HTML document. */
