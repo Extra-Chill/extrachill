@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.66.0] - 2026-12-01
+
+### Added
+- tab-aware link page analytics
+
 ## [0.65.3] - 2026-12-01
 
 ### Fixed
