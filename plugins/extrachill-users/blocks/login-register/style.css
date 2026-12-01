@@ -289,3 +289,10 @@
 	gap: var(--spacing-sm);
 	margin-top: var(--spacing-md);
 }
+
+.apple-signin-button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+}

@@ -19,21 +19,39 @@ class Test_Auth_Routes extends WP_UnitTestCase {
 		}
 	}
 
-	/** GitHub uses browser GET redirects and a separate POST challenge handoff. */
+	/** GitHub uses browser GET redirects. */
 	public function test_github_browser_routes_are_registered() {
 		$routes = rest_get_server()->get_routes();
-		foreach ( array( 'start' => 'GET', 'callback' => 'GET', 'challenge' => 'POST' ) as $action => $method ) {
+		foreach ( array( 'start', 'callback' ) as $action ) {
 			$route = $routes[ '/extrachill/v1/auth/github/' . $action ][0];
-			$this->assertTrue( $route['methods'][ $method ] );
+			$this->assertTrue( $route['methods']['GET'] );
 			$this->assertSame( 'extrachill_api_auth_github_available', $route['permission_callback'] );
 		}
 	}
 
-	/** A GitHub challenge response cannot be fetched by another origin. */
-	public function test_github_challenge_rejects_other_origins() {
-		$request = new WP_REST_Request( 'POST', '/extrachill/v1/auth/github/challenge' );
+	/** Apple web starts with a GET and returns with Apple's form POST. */
+	public function test_apple_web_routes_are_registered() {
+		$routes = rest_get_server()->get_routes();
+		foreach ( array( 'start' => 'GET', 'callback' => 'POST' ) as $action => $method ) {
+			$route = $routes[ '/extrachill/v1/auth/apple/web/' . $action ][0];
+			$this->assertTrue( $route['methods'][ $method ] );
+			$this->assertSame( 'extrachill_api_auth_apple_web_available', $route['permission_callback'] );
+		}
+	}
+
+	/** The shared web OAuth 2FA handoff is a POST. */
+	public function test_oauth_challenge_route_is_registered() {
+		$routes = rest_get_server()->get_routes();
+		$route  = $routes['/extrachill/v1/auth/oauth/challenge'][0];
+		$this->assertTrue( $route['methods']['POST'] );
+		$this->assertSame( 'extrachill_api_auth_oauth_challenge_available', $route['permission_callback'] );
+	}
+
+	/** A web OAuth challenge response cannot be fetched by another origin. */
+	public function test_oauth_challenge_rejects_other_origins() {
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/auth/oauth/challenge' );
 		$request->set_header( 'Origin', 'https://untrusted.example' );
-		$response = extrachill_api_auth_github_challenge( $request );
+		$response = extrachill_api_auth_oauth_challenge( $request );
 		$this->assertSame( 403, $response->get_status() );
 		$this->assertNull( $response->get_data() );
 	}

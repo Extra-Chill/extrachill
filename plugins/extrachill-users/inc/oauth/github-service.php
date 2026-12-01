@@ -7,8 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-const EC_GITHUB_STATE_COOKIE     = '__Host-ec_github_oauth';
-const EC_GITHUB_CHALLENGE_COOKIE = '__Host-ec_github_challenge';
+const EC_GITHUB_STATE_COOKIE = '__Host-ec_github_oauth';
 
 /** Whether both network-level GitHub OAuth App credentials are set. */
 function ec_is_github_oauth_configured(): bool {
@@ -22,8 +21,7 @@ function ec_is_github_oauth_configured(): bool {
  * @param string $action Start or callback.
  */
 function ec_github_oauth_url( string $action ): string {
-	$community_id = (int) ec_get_blog_id( 'community' );
-	return $community_id ? get_rest_url( $community_id, 'extrachill/v1/auth/github/' . $action, 'https' ) : '';
+	return ec_oauth_web_route_url( 'github/' . $action );
 }
 
 /**
@@ -56,17 +54,7 @@ function ec_github_signin_url( string $return_to, bool $from_join ): string {
  * @param int    $ttl   Lifetime in seconds.
  */
 function ec_github_set_flow_cookie( string $name, string $value, int $ttl ): bool {
-	return setcookie(
-		$name,
-		$value,
-		array(
-			'expires'  => time() + $ttl,
-			'path'     => '/',
-			'secure'   => true,
-			'httponly' => true,
-			'samesite' => 'Lax',
-		)
-	);
+	return ec_oauth_web_set_cookie( $name, $value, $ttl, 'Lax' );
 }
 
 /**
@@ -75,7 +63,7 @@ function ec_github_set_flow_cookie( string $name, string $value, int $ttl ): boo
  * @param string $name Cookie name.
  */
 function ec_github_flow_cookie( string $name ): string {
-	return isset( $_COOKIE[ $name ] ) ? sanitize_text_field( wp_unslash( $_COOKIE[ $name ] ) ) : '';
+	return ec_oauth_web_cookie( $name );
 }
 
 /**
@@ -86,19 +74,18 @@ function ec_github_flow_cookie( string $name ): string {
  * @return string|WP_Error
  */
 function ec_github_start_oauth( string $return_to, bool $from_join ) {
-	$ttl     = 10 * MINUTE_IN_SECONDS;
-	$state   = bin2hex( random_bytes( 32 ) );
-	$browser = bin2hex( random_bytes( 32 ) );
-	$pkce    = bin2hex( random_bytes( 32 ) );
-	$key     = 'ec_github_state_' . hash( 'sha256', $state );
-	$flow    = array(
-		'browser_hash' => hash( 'sha256', $browser ),
-		'pkce'         => $pkce,
-		'return_to'    => ec_users_is_valid_return_to_url( $return_to ) ? esc_url_raw( $return_to ) : '',
-		'from_join'    => $from_join,
-		'expires_at'   => time() + $ttl,
+	$pkce  = bin2hex( random_bytes( 32 ) );
+	$state = ec_oauth_web_begin_flow(
+		'ec_github_state_',
+		EC_GITHUB_STATE_COOKIE,
+		array(
+			'pkce'      => $pkce,
+			'return_to' => ec_users_is_valid_return_to_url( $return_to ) ? esc_url_raw( $return_to ) : '',
+			'from_join' => $from_join,
+		),
+		10 * MINUTE_IN_SECONDS
 	);
-	if ( ! set_site_transient( $key, $flow, $ttl ) || ! ec_github_set_flow_cookie( EC_GITHUB_STATE_COOKIE, $browser, $ttl ) ) {
+	if ( false === $state ) {
 		return ec_github_oauth_error();
 	}
 
@@ -127,16 +114,8 @@ function ec_github_start_oauth( string $return_to, bool $from_join ) {
  * @return array|WP_Error
  */
 function ec_github_consume_state( string $state, string $browser ) {
-	if ( ! preg_match( '/\A[a-f0-9]{64}\z/', $state ) || ! preg_match( '/\A[a-f0-9]{64}\z/', $browser ) ) {
-		return ec_github_oauth_error();
-	}
-
-	$key  = 'ec_github_state_' . hash( 'sha256', $state );
-	$flow = get_site_transient( $key );
-	if ( ! is_array( $flow ) || $flow['expires_at'] <= time() || ! hash_equals( $flow['browser_hash'], hash( 'sha256', $browser ) ) || ! delete_site_transient( $key ) ) {
-		return ec_github_oauth_error();
-	}
-	return $flow;
+	$flow = ec_oauth_web_consume_flow( 'ec_github_state_', $state, $browser );
+	return false === $flow ? ec_github_oauth_error() : $flow;
 }
 
 /** Browser-safe error, never including a code, token, or GitHub response. */
@@ -326,41 +305,14 @@ function ec_github_link_or_create_user( string $id, array $emails, bool $from_jo
  * @return array|WP_Error
  */
 function ec_github_stage_login_challenge( array $challenge, string $device_id, array $flow ) {
-	$ttl    = 5 * MINUTE_IN_SECONDS;
-	$handle = bin2hex( random_bytes( 32 ) );
-	$data   = array(
-		'challenge'   => $challenge,
-		'deviceId'    => $device_id,
-		'continueUrl' => rest_url( 'extrachill/v1/auth/login/continue' ),
-	);
-	if ( ! set_site_transient( 'ec_github_challenge_' . hash( 'sha256', $handle ), $data, $ttl ) || ! ec_github_set_flow_cookie( EC_GITHUB_CHALLENGE_COOKIE, $handle, $ttl ) ) {
-		return ec_github_oauth_error();
-	}
-
-	$url = ec_users_login_url_with_redirect( home_url( '/login/' ), $flow['return_to'] );
-	if ( $flow['from_join'] ) {
-		$url = add_query_arg( 'from_join', 'true', $url );
-	}
-	return array( 'redirect_url' => add_query_arg( 'github_challenge', '1', $url ) );
+	$staged = ec_oauth_web_stage_challenge( $challenge, $device_id, $flow );
+	return false === $staged ? ec_github_oauth_error() : $staged;
 }
 
-/** Load the browser-bound challenge on the canonical login page only. */
-function ec_github_read_login_challenge(): ?array {
-	$handle = ec_github_flow_cookie( EC_GITHUB_CHALLENGE_COOKIE );
-	if ( ! preg_match( '/\A[a-f0-9]{64}\z/', $handle ) ) {
-		return null;
-	}
-
-	$data = get_site_transient( 'ec_github_challenge_' . hash( 'sha256', $handle ) );
-	return is_array( $data ) ? $data : null;
-}
 
 /** Whether GitHub sign-in can run on this request's site (canonical origin, TLS, configured). */
 function ec_github_oauth_available(): bool {
-	return is_ssl()
-		&& ec_is_github_oauth_configured()
-		&& function_exists( 'ec_users_is_canonical_google_origin' )
-		&& ec_users_is_canonical_google_origin();
+	return ec_is_github_oauth_configured() && ec_oauth_web_origin_available();
 }
 
 /**
@@ -369,11 +321,7 @@ function ec_github_oauth_available(): bool {
  * @param array $flow Validated flow when available.
  */
 function ec_github_oauth_retry_url( array $flow = array() ): string {
-	$url = ec_users_login_url_with_redirect( home_url( '/login/' ), $flow['return_to'] ?? '' );
-	if ( ! empty( $flow['from_join'] ) ) {
-		$url = add_query_arg( 'from_join', 'true', $url );
-	}
-	return add_query_arg( 'github_error', '1', $url );
+	return ec_oauth_web_login_url( $flow, 'github_error' );
 }
 
 /**

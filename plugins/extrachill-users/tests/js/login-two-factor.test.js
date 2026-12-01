@@ -125,15 +125,15 @@ describe( 'login block two-factor step', () => {
 		act( () => root.unmount() );
 	} );
 
-	test( 'resumes the GitHub browser challenge through the shared code step', async () => {
-		const challengeUrl = `${ REST_ROOT }extrachill/v1/auth/github/challenge`;
+	test( 'resumes a GitHub or Apple browser challenge through the shared code step', async () => {
+		const challengeUrl = `${ REST_ROOT }extrachill/v1/auth/oauth/challenge`;
 		fetch.mockImplementationOnce( () => jsonResponse( 200, {
 			challenge: challengeResponse(),
 			deviceId: DEVICE_ID,
 			continueUrl: CONTINUE_URL,
 		} ) );
 		act( () => root.render( <LoginRegisterApp config={ {
-			githubChallengeUrl: challengeUrl,
+			oauthChallengeUrl: challengeUrl,
 			loginRedirectUrl: DESTINATION,
 			successRedirectUrl: DESTINATION,
 			turnstileHtml: '',

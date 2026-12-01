@@ -44,6 +44,34 @@ primary email: it is used to link a matching account or create a new one. GitHub
 access tokens are not saved. Account deletion and WordPress privacy erasure
 remove the stored link, and the personal data export includes the GitHub ID.
 
+### Apple Sign-In (web)
+
+The app's native Apple sign-in uses `POST /auth/apple`. The website uses a
+redirect flow on the community site with an Apple **Services ID**:
+
+- Services ID with Sign in with Apple enabled, domain `community.extrachill.com`,
+  return URL `https://community.extrachill.com/wp-json/extrachill/v1/auth/apple/web/callback`
+- A Sign in with Apple key (.p8)
+
+Set the network options `extrachill_apple_client_id` (the Services ID),
+`extrachill_apple_team_id`, `extrachill_apple_key_id` and
+`extrachill_apple_private_key` (the .p8 contents). The login/register block
+only shows Apple when all four are set.
+
+Apple returns with a cross-site form POST, so the single-use state is bound to
+the browser by a `SameSite=None` host-only cookie. The code is exchanged
+server-side with the ES256 client secret, and the identity token is checked with
+`ec_verify_apple_token()`, including the nonce. Existing links use the Apple
+subject. A first sign-in links a matching verified email or creates an account
+with the name Apple sends only on first authorization. Apple's refresh token is
+stored so account deletion can revoke it.
+
+### Shared web OAuth flow
+
+`inc/oauth/web-flow.php` holds what GitHub and Apple web sign-in share:
+the browser-bound state, the login-block return URL, and the two-step sign-in
+handoff (`POST /auth/oauth/challenge`, same-origin only).
+
 ### Two-Factor Authentication
 
 Members who use the Two Factor plugin enter their code in the app or in the
@@ -56,6 +84,7 @@ entry point runs wp-native-auth's challenge policies before a session exists:
 | Password (`/auth/login`, login block) | `extrachill_users_login_with_tokens()` → `extrachill_users_maybe_challenge_login()` |
 | Google (`/auth/google`, login block button) | `ec_oauth_complete_token_login()` → `extrachill_users_maybe_challenge_login()` |
 | GitHub (`/auth/github/callback`, login block button) | `ec_oauth_complete_token_login()` → `extrachill_users_maybe_challenge_login()` |
+| Apple web (`/auth/apple/web/callback`, login block button) | `ec_oauth_complete_token_login()` → `extrachill_users_maybe_challenge_login()` |
 | Apple (`/auth/apple`) | `ec_oauth_complete_token_login()` → `extrachill_users_maybe_challenge_login()` |
 | OAuth authorize | Sends signed-out users to the login block, which uses the password or Google path |
 | wp-native-auth's own login ability | Runs the loop itself; this plugin only lifts Two Factor's API-login block for the password check |
