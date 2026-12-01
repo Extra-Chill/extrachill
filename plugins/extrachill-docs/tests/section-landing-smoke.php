@@ -15,6 +15,7 @@ class WP_Post {
 	public string $post_status  = 'publish';
 	public string $post_content = '';
 	public string $post_excerpt = '';
+	public string $post_password = '';
 
 	public function __construct( public int $ID, public string $post_name, public string $post_title, array $fields = array() ) {
 		foreach ( $fields as $key => $value ) {
@@ -61,6 +62,10 @@ function get_permalink( $page ) { return 'https://docs.example/' . $page->post_n
 function esc_html( $text ) { return htmlspecialchars( $text, ENT_QUOTES ); }
 function esc_html_e( $text, $domain ) { echo esc_html( $text ); }
 function esc_url( $url ) { return esc_html( $url ); }
+function ec_get_blog_id( $site ) { return 'docs' === $site ? 10 : 0; }
+function get_current_blog_id() { return 10; }
+function get_option( $name ) { return false; }
+function is_user_logged_in() { return false; }
 function ec_get_site_url( $site ) { return 'https://' . $site . '.example/'; }
 function trailingslashit( $url ) { return rtrim( $url, '/' ) . '/'; }
 function _n( $single, $plural, $count, $domain ) { return 1 === $count ? $single : $plural; }
