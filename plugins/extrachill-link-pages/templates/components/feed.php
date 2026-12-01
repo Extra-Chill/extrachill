@@ -23,7 +23,7 @@ defined( 'ABSPATH' ) || exit;
 			<li>
 				<a class="extrch-link-button-wrapper extrch-link-page-feed-card" href="<?php echo esc_url( $item['url'] ); ?>">
 					<?php if ( $item['image'] ) : ?>
-						<img class="extrch-link-page-feed-image" src="<?php echo esc_url( $item['image'] ); ?>" alt="" width="60" height="60" loading="lazy">
+						<img class="extrch-link-page-feed-image" src="<?php echo esc_url( $item['image'] ); ?>" alt="" width="60" height="60" loading="lazy" decoding="async">
 					<?php endif; ?>
 					<span class="extrch-link-page-feed-copy">
 						<span class="extrch-link-page-link-text"><?php echo esc_html( $item['title'] ); ?></span>

@@ -593,7 +593,10 @@ function wp_unique_post_slug( $slug, $post_id, $post_status, $post_type, $post_p
 function wp_get_attachment_url( $id ) {
 	return $id ? 'https://media.example/' . $id . '.jpg' : false; }
 function wp_upload_dir() {
-	return array( 'basedir' => sys_get_temp_dir() . '/ec-link-pages-blog-' . get_current_blog_id() ); }
+	return array(
+		'basedir' => sys_get_temp_dir() . '/ec-link-pages-blog-' . get_current_blog_id(),
+		'baseurl' => 'https://uploads.test/blog-' . get_current_blog_id(),
+	); }
 function wp_get_attachment_metadata( $id ) {
 	return get_post_meta( $id, '_wp_attachment_metadata', true ); }
 function wp_mkdir_p( $path ) {
