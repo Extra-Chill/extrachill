@@ -7,6 +7,13 @@
 
 use PHPUnit\Framework\TestCase;
 
+if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
+	function ec_cross_site_rest_request( $site_key, $method, $path, $args = array() ) {
+		$GLOBALS['ec_test']['cross_site_requests'][] = array( $site_key, $method, $path, $args );
+		return $GLOBALS['ec_test']['cross_site_response'] ?? array();
+	}
+}
+
 /** Exercise the actual public shell and rollout policy. */
 final class TabLayoutTest extends TestCase {
 	private $sections;
@@ -405,6 +412,31 @@ final class TabLayoutTest extends TestCase {
 		$this->assertSame( 'Shows', $feeds[ $tab['section_ids'][0] ]['section_title'] );
 		$this->assertSame( array( array( 'type' => 'extra_chill_coverage' ) ), $feeds[ $tab['section_ids'][1] ]['source_config']['sources'] );
 		$this->assertSame( 'News', $feeds[ $tab['section_ids'][1] ]['section_title'] );
+	}
+
+	public function test_products_source_is_registered_by_link_pages_and_reads_the_shop_ability(): void {
+		ec_register_link_page_feed_sources();
+		ec_register_link_page_platform_feed_sources();
+		$source = ec_link_page_section_source_registry()->get( 'products' );
+		$this->assertSame( 'newest', $source['order'] );
+		$this->assertSame( 'ec_link_page_products_feed_items', $source['feed_items'] );
+
+		$GLOBALS['ec_test']['cross_site_requests'] = array();
+		$GLOBALS['ec_test']['cross_site_response'] = array(
+			'items' => array(
+				array( 'title' => 'Tour shirt', 'url' => 'https://shop.test/shirt', 'price' => '$25.00' ),
+				'not an item',
+			),
+		);
+		$items = ec_link_page_products_feed_items( array( 'owner_reference' => 'post:4:artist_profile:12' ), array( 'seller_id' => 99 ), 40 );
+		$this->assertSame( array( array( 'title' => 'Tour shirt', 'url' => 'https://shop.test/shirt', 'price' => '$25.00' ) ), $items );
+		$request = $GLOBALS['ec_test']['cross_site_requests'][0];
+		$this->assertSame( array( 'shop', 'GET', '/wp-abilities/v1/abilities/extrachill-shop/link-page-products/run' ), array_slice( $request, 0, 3 ) );
+		$this->assertSame( array( 'owner_reference' => 'post:4:artist_profile:12', 'limit' => 25 ), $request[3]['query']['input'], 'The seller comes from the owner, never the config.' );
+
+		$GLOBALS['ec_test']['cross_site_response'] = new WP_Error( 'rest_no_route', 'Shop is down.' );
+		$this->assertSame( array(), ec_link_page_products_feed_items( array( 'owner_reference' => 'post:4:artist_profile:12' ), array(), 10 ) );
+		$this->assertSame( array(), ec_link_page_products_feed_items( array(), array(), 10 ) );
 	}
 
 	public function test_shop_preset_adds_a_products_section(): void {
