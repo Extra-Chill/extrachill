@@ -15,6 +15,10 @@
  *   the share triggers in it work like the first paint. Each tab document
  *   carries its own `pageShareUrl` and `canonicalUrl` state; the nav's watch
  *   copies them in after every swap (clicks and history) and restores focus.
+ * - Tab views: a document whose URL is a tab route carries `tabView` server
+ *   state. The same watch records one `link_page_tab_view` per tab shown, on
+ *   the first paint of a tab URL and after each router swap, so tab
+ *   navigation is counted as a tab view rather than a link click.
  */
 /**
  * WordPress dependencies
@@ -39,6 +43,10 @@ const openedForms = new WeakSet();
 // after a swap when it was inside the tabs region before.
 let tabNavigation = 0;
 let focusTabAfterSwap = false;
+// Tab ID of the last recorded tab view. The watch can run more than once for
+// one document (hydration, re-mount after a swap); a repeat of the tab already
+// on screen is not a new view.
+let lastTabView = null;
 
 /**
  * Modal state from the theme store.
@@ -71,6 +79,34 @@ function trackShare( destination, url ) {
 		share_destination: destination,
 		source_url: window.location.href,
 		destination_url: url,
+	} );
+	if ( typeof navigator !== 'undefined' && navigator.sendBeacon ) {
+		navigator.sendBeacon( endpoint, new Blob( [ body ], { type: 'application/json' } ) );
+		return;
+	}
+	fetch( endpoint, {
+		method: 'POST',
+		body,
+		headers: { 'Content-Type': 'application/json' },
+		keepalive: true,
+	} ).catch( () => {} );
+}
+
+/**
+ * Record a tab view on the host's tracking endpoint.
+ *
+ * @param {string} tabId Stable tab ID.
+ */
+function trackTabView( tabId ) {
+	const { extrchTrackingClickUrl: endpoint, extrchLinkPageId } = document.body?.dataset || {};
+	if ( ! endpoint || ! extrchLinkPageId ) {
+		return;
+	}
+	const body = JSON.stringify( {
+		click_type: 'link_page_tab_view',
+		link_page_id: extrchLinkPageId,
+		tab_id: tabId,
+		source_url: window.location.href,
 	} );
 	if ( typeof navigator !== 'undefined' && navigator.sendBeacon ) {
 		navigator.sendBeacon( endpoint, new Blob( [ body ], { type: 'application/json' } ) );
@@ -337,12 +373,20 @@ export const { state, actions, callbacks } = store( 'extrachill-link-pages', {
 	callbacks: {
 		/**
 		 * Tabs nav watch. Runs on hydration and after every router swap (the
-		 * server state changes with each document): copies the tab's share
-		 * URL and canonical URL into place and restores focus to the active
-		 * tab when the swap took it from the tabs region.
+		 * server state changes with each document): records the tab view,
+		 * copies the tab's share URL and canonical URL into place and
+		 * restores focus to the active tab when the swap took it from the
+		 * tabs region.
 		 */
 		syncTabPage() {
 			const server = getServerState( NAMESPACE ) || {};
+			const tabId = typeof server.tabView?.id === 'string' ? server.tabView.id : null;
+			if ( tabId !== lastTabView ) {
+				lastTabView = tabId;
+				if ( tabId ) {
+					trackTabView( tabId );
+				}
+			}
 			if ( typeof server.pageShareUrl === 'string' ) {
 				state.pageShareUrl = server.pageShareUrl;
 			}

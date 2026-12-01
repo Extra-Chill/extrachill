@@ -5,6 +5,10 @@
  * Unified click tracking endpoint. Routes to appropriate storage based on click_type:
  * - 'share': Tracks via extrachill/track-analytics-event ability to ec_events table
  * - 'link_page_link': Fires action hook for artist link page daily tables
+ * - 'link_page_tab_view': A Link Page tab was shown (router tab switch or a
+ *             full load of a tab URL). Fires `extrachill_link_page_tab_view_recorded`
+ *             with the page ID and the stable tab ID; Analytics owns validation
+ *             against the page's tabs and the per-tab daily storage.
  * - 'bridge': Tracks a cross-site network-bridge click via the analytics ability.
  *             Fired client-side (sendBeacon) so it counts human intent only —
  *             prefetch/prerender can fake a UTM arrival but not a real click in a
@@ -50,7 +54,7 @@ function extrachill_api_register_click_route() {
 					'type'              => 'string',
 					'sanitize_callback' => 'sanitize_key',
 					'validate_callback' => function ( $param ) {
-						$allowed = array( 'share', 'link_page_link', 'bridge', 'outbound' );
+						$allowed = array( 'share', 'link_page_link', 'link_page_tab_view', 'bridge', 'outbound' );
 						return in_array( $param, $allowed, true );
 					},
 				),
@@ -82,6 +86,13 @@ function extrachill_api_register_click_route() {
 					'required'          => false,
 					'type'              => 'integer',
 					'sanitize_callback' => 'absint',
+				),
+				'tab_id'            => array(
+					'required'          => false,
+					'type'              => 'string',
+					'default'           => '',
+					'maxLength'         => 64,
+					'sanitize_callback' => 'sanitize_text_field',
 				),
 				'dest_site'         => array(
 					'required'          => false,
@@ -120,48 +131,6 @@ function extrachill_api_register_click_route() {
 }
 
 /**
- * Normalizes tracked URLs by removing auto-generated analytics parameters.
- *
- * Strips _gl, _ga, and _ga_* query parameters injected by Google Analytics
- * cross-domain linking while preserving affiliate IDs and custom query strings.
- *
- * @param string $url The URL to normalize.
- * @return string The normalized URL with auto-generated params removed.
- */
-function extrachill_api_normalize_tracked_url( $url ) {
-	if ( empty( $url ) ) {
-		return $url;
-	}
-
-	$parsed = wp_parse_url( $url );
-	if ( ! isset( $parsed['query'] ) || empty( $parsed['query'] ) ) {
-		return $url;
-	}
-
-	parse_str( $parsed['query'], $query_params );
-
-	$params_to_strip = array( '_gl', '_ga' );
-	foreach ( $params_to_strip as $param ) {
-		unset( $query_params[ $param ] );
-	}
-
-	foreach ( array_keys( $query_params ) as $key ) {
-		if ( 0 === strpos( (string) $key, '_ga_' ) ) {
-			unset( $query_params[ $key ] );
-		}
-	}
-
-	$scheme   = isset( $parsed['scheme'] ) ? $parsed['scheme'] . '://' : '';
-	$host     = isset( $parsed['host'] ) ? $parsed['host'] : '';
-	$port     = isset( $parsed['port'] ) ? ':' . $parsed['port'] : '';
-	$path     = isset( $parsed['path'] ) ? $parsed['path'] : '';
-	$query    = ! empty( $query_params ) ? '?' . http_build_query( $query_params ) : '';
-	$fragment = isset( $parsed['fragment'] ) ? '#' . $parsed['fragment'] : '';
-
-	return $scheme . $host . $port . $path . $query . $fragment;
-}
-
-/**
  * Handle click tracking request.
  *
  * Routes to appropriate storage based on click_type.
@@ -186,9 +155,11 @@ function extrachill_api_click_handler( WP_REST_Request $request ) {
 	$source_site       = $request->get_param( 'source_site' );
 	$term              = $request->get_param( 'term' );
 	$dest_host         = $request->get_param( 'dest_host' );
+	$tab_id            = (string) $request->get_param( 'tab_id' );
 
 	if ( ! extrachill_api_is_safe_telemetry_text( (string) $element_text )
-		|| ! extrachill_api_is_safe_telemetry_text( (string) $term ) ) {
+		|| ! extrachill_api_is_safe_telemetry_text( (string) $term )
+		|| ! extrachill_api_is_safe_telemetry_text( $tab_id ) ) {
 		return new WP_Error( 'unsafe_telemetry_payload', 'Telemetry text payload is not accepted.', array( 'status' => 400 ) );
 	}
 
@@ -270,6 +241,24 @@ function extrachill_api_click_handler( WP_REST_Request $request ) {
 			 * @param string $element_text         The link text at time of click.
 			 */
 			do_action( 'extrachill_link_click_recorded', $link_page_id, $normalized_destination, $element_text );
+			break;
+
+		case 'link_page_tab_view':
+			if ( empty( $link_page_id ) || '' === $tab_id ) {
+				return new WP_Error(
+					'missing_link_page_tab',
+					'link_page_id and tab_id are required for link_page_tab_view click type.',
+					array( 'status' => 400 )
+				);
+			}
+
+			/**
+			 * Fires when a Link Page tab is shown (router switch or tab URL load).
+			 *
+			 * @param int    $link_page_id The link page post ID.
+			 * @param string $tab_id       Stable tab ID from the page's tab layout.
+			 */
+			do_action( 'extrachill_link_page_tab_view_recorded', $link_page_id, $tab_id );
 			break;
 
 		case 'bridge':

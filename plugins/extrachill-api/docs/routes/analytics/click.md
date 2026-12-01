@@ -11,7 +11,7 @@ Unified click tracking endpoint that routes to appropriate storage based on clic
 ### Common Parameters
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `click_type` | string | Yes | Type of click: `share`, `link_page_link`, `bridge`, or `outbound` |
+| `click_type` | string | Yes | Type of click: `share`, `link_page_link`, `link_page_tab_view`, `bridge`, or `outbound` |
 | `source_url` | string | Yes | Page URL where the click occurred |
 | `destination_url` | string | Conditional | URL being navigated to (required for `link_page_link`) |
 | `element_text` | string | No | Text content of the clicked element |
@@ -24,7 +24,12 @@ Unified click tracking endpoint that routes to appropriate storage based on clic
 ### Link Page Click Parameters
 | Field | Type | Required | Notes |
 | --- | --- | --- | --- |
-| `link_page_id` | integer | Yes (when `click_type=link_page_link`) | WordPress post ID of the artist link page |
+| `link_page_id` | integer | Yes (when `click_type=link_page_link` or `link_page_tab_view`) | WordPress post ID of the artist link page |
+| `tab_id` | string | Yes (when `click_type=link_page_tab_view`) | Stable ID of the Link Page tab that was shown (max 64 characters) |
+
+The public Link Page tracker never sends `link_page_link` for the tab nav. Tab
+navigation is a `link_page_tab_view`, sent once per tab shown (a router tab
+switch or a full load of a tab URL).
 
 ### Outbound Click Parameters
 | Field | Type | Required | Notes |
@@ -40,12 +45,13 @@ Outbound identity is never accepted from the browser. The Analytics integration 
 | --- | --- | --- |
 | `share` | `{base_prefix}extrachill_analytics_events` table | `extrachill_track_analytics_event('share_click', ...)` |
 | `link_page_link` | `{prefix}extrch_link_page_daily_link_clicks` table | `do_action('extrachill_link_click_recorded', ...)` |
+| `link_page_tab_view` | `{prefix}extrch_link_page_daily_tab_views` table | `do_action('extrachill_link_page_tab_view_recorded', $link_page_id, $tab_id)` |
 | `outbound` | `{base_prefix}extrachill_analytics_events` table | `extrachill/track-analytics-event` ability |
 
 ## URL Normalization
 
-All destination URLs are automatically normalized before storage:
-- Strips `_gl` (Google Linker parameter)
+All destination URLs are normalized by `extrachill_api_normalize_telemetry_destination()` before any action or event receives them:
+- Strips `_gl` (Google Linker parameter), including encoded values such as `_gl=1%2A…`
 - Strips `_ga` (Google Analytics client ID)
 - Strips `_ga_*` parameters (Google Analytics measurement IDs)
 - Preserves affiliate IDs and custom query parameters
@@ -61,6 +67,7 @@ All destination URLs are automatically normalized before storage:
 | `missing_share_destination` | 400 | `share_destination` required for share click type |
 | `missing_link_page_id` | 400 | `link_page_id` required for link_page_link click type |
 | `missing_destination_url` | 400 | `destination_url` required for link_page_link click type |
+| `missing_link_page_tab` | 400 | `link_page_id` and `tab_id` required for link_page_tab_view click type |
 | `function_missing` | 500 | Analytics tracking function not available |
 | `tracking_failed` | 500 | Failed to record event |
 

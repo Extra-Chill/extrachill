@@ -92,6 +92,11 @@ function extrachill_api_normalize_telemetry_source( $url ) {
 /**
  * Normalize a destination and remove analytics or sensitive query fields.
  *
+ * This is the only destination normalizer on the click route, so it owns
+ * stripping the Google Analytics linker fields (`_gl`, `_ga`, `_ga_*`) that
+ * gtag appends to outgoing links. They are per-visit noise: left in, every
+ * visit stores the same link under a new URL.
+ *
  * @param string $url Client destination URL.
  * @return array|WP_Error Destination URL and host.
  */
@@ -120,7 +125,7 @@ function extrachill_api_normalize_telemetry_destination( $url ) {
 	if ( ! empty( $parts['query'] ) ) {
 		wp_parse_str( $parts['query'], $query );
 		foreach ( $query as $key => $value ) {
-			if ( extrachill_api_is_sensitive_telemetry_field( (string) $key, $value ) ) {
+			if ( extrachill_api_is_analytics_linker_field( (string) $key ) || extrachill_api_is_sensitive_telemetry_field( (string) $key, $value ) ) {
 				unset( $query[ $key ] );
 			}
 		}
@@ -227,6 +232,18 @@ function extrachill_api_is_unsafe_telemetry_path( $path ) {
 		'#(?:^|/)(?:\.env|\.git|wp-admin|wp-login\.php|xmlrpc\.php|phpmyadmin|vendor/phpunit|cgi-bin|actuator)(?:/|$)#i',
 		$decoded
 	) || (bool) preg_match( '/(?:password|passwd|access_token|authorization|session(?:id)?|api[_-]?key)\s*[=:]/i', $decoded );
+}
+
+/**
+ * Detect Google Analytics linker fields (`_gl`, `_ga`, `_ga_<id>`).
+ *
+ * @param string $key Query field name (as parsed, so already decoded).
+ * @return bool
+ */
+function extrachill_api_is_analytics_linker_field( $key ) {
+	$key = strtolower( $key );
+
+	return '_gl' === $key || '_ga' === $key || 0 === strpos( $key, '_ga_' );
 }
 
 /**

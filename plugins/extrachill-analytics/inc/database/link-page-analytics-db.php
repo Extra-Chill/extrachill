@@ -2,9 +2,10 @@
 /**
  * Link Page Analytics Database Management
  *
- * Owns the two daily-aggregate tables that back artist link-page analytics:
+ * Owns the daily-aggregate tables that back artist link-page analytics:
  *   - {prefix}extrch_link_page_daily_views        (one row per link page per day)
  *   - {prefix}extrch_link_page_daily_link_clicks  (one row per link page / day / link)
+ *   - {prefix}extrch_link_page_daily_tab_views    (one row per link page / day / tab, #2076)
  *
  * These tables historically lived in extrachill-artist-platform (AP). Ownership
  * is being flipped to extrachill-analytics (ECA) per extrachill-analytics#94 so
@@ -25,7 +26,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'EXTRACHILL_ANALYTICS_LINK_PAGE_DB_VERSION', '1.3' );
+define( 'EXTRACHILL_ANALYTICS_LINK_PAGE_DB_VERSION', '1.4' );
 define( 'EXTRACHILL_ANALYTICS_LINK_PAGE_DB_VERSION_OPTION', 'extrachill_analytics_link_page_db_version' );
 
 /**
@@ -49,6 +50,16 @@ function extrachill_analytics_link_page_views_table() {
 function extrachill_analytics_link_page_clicks_table() {
 	global $wpdb;
 	return $wpdb->prefix . 'extrch_link_page_daily_link_clicks';
+}
+
+/**
+ * Get the daily-tab-views table name.
+ *
+ * @return string Table name with the site prefix.
+ */
+function extrachill_analytics_link_page_tab_views_table() {
+	global $wpdb;
+	return $wpdb->prefix . 'extrch_link_page_daily_tab_views';
 }
 
 /**
@@ -109,6 +120,11 @@ function extrachill_analytics_link_page_storage_clicks_table() {
 	return extrachill_analytics_link_page_storage_prefix() . 'extrch_link_page_daily_link_clicks';
 }
 
+/** Daily-tab-views table on the Link Page storage blog. */
+function extrachill_analytics_link_page_storage_tab_views_table() {
+	return extrachill_analytics_link_page_storage_prefix() . 'extrch_link_page_daily_tab_views';
+}
+
 /**
  * Create or update the link-page analytics tables when the DB version changes.
  *
@@ -140,6 +156,7 @@ function extrachill_analytics_link_page_create_table() {
 
 	try {
 		extrachill_analytics_link_page_create_table_on_current_blog();
+		extrachill_analytics_link_page_maybe_remove_tab_url_clicks();
 	} finally {
 		if ( $switched ) {
 			restore_current_blog();
@@ -188,11 +205,26 @@ function extrachill_analytics_link_page_create_table_on_current_blog() {
 		KEY link_page_date (link_page_id, stat_date)
 	) {$charset_collate};";
 
+	// Per-tab views (#2076). Page totals stay in the views table; this one
+	// only answers "which tab did people open", keyed by the stable tab ID.
+	$table_tab_views = extrachill_analytics_link_page_tab_views_table();
+	$sql_tab_views   = "CREATE TABLE {$table_tab_views} (
+		tab_view_id bigint(20) unsigned NOT NULL AUTO_INCREMENT,
+		link_page_id bigint(20) unsigned NOT NULL,
+		stat_date date NOT NULL,
+		tab_id varchar(64) NOT NULL,
+		view_count bigint(20) unsigned NOT NULL DEFAULT 0,
+		PRIMARY KEY  (tab_view_id),
+		UNIQUE KEY unique_daily_tab_view (link_page_id, stat_date, tab_id)
+	) {$charset_collate};";
+
 	dbDelta( $sql_views );
 	dbDelta( $sql_clicks );
+	dbDelta( $sql_tab_views );
 
 	extrachill_analytics_link_page_schema_reconcile_table( $table_views, extrachill_analytics_link_page_schema_view_columns(), extrachill_analytics_link_page_schema_view_indexes() );
 	extrachill_analytics_link_page_schema_reconcile_table( $table_clicks, extrachill_analytics_link_page_schema_click_columns(), extrachill_analytics_link_page_schema_click_indexes() );
+	extrachill_analytics_link_page_schema_reconcile_table( $table_tab_views, extrachill_analytics_link_page_schema_tab_view_columns(), extrachill_analytics_link_page_schema_tab_view_indexes() );
 
 	update_option( EXTRACHILL_ANALYTICS_LINK_PAGE_DB_VERSION_OPTION, EXTRACHILL_ANALYTICS_LINK_PAGE_DB_VERSION );
 }
@@ -368,4 +400,74 @@ function extrachill_analytics_link_page_cleanup_orphan_tables( $dry_run = true )
 	}
 
 	return $report;
+}
+
+/**
+ * Option recording that the one-off tab-URL click cleanup ran (#2076).
+ */
+const EXTRACHILL_ANALYTICS_LINK_PAGE_TAB_CLICK_CLEANUP_OPTION = 'extrachill_analytics_link_page_tab_click_cleanup';
+
+/**
+ * Remove click rows that are really tab navigation (#2076).
+ *
+ * Before #2076 the public click tracker sent a `link_page_link` beacon for
+ * the tab nav, so each page's own tab URLs (with or without query strings
+ * such as `_gl`) became its top "links". Deletes, for every page with click
+ * rows, the rows whose `link_url` is one of that page's tab URLs. Matching
+ * runs in PHP over the page's rows so the query stays portable.
+ *
+ * Idempotent: a second run finds nothing to delete. Callers must already be
+ * on the storage blog (the runtime helpers resolve the storage tables).
+ *
+ * @return int Number of rows deleted.
+ */
+function extrachill_analytics_link_page_remove_tab_url_clicks() {
+	global $wpdb;
+
+	$table    = extrachill_analytics_link_page_storage_clicks_table();
+	$page_ids = $wpdb->get_col( "SELECT DISTINCT link_page_id FROM {$table}" ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Code-defined plugin-owned table; one-off cleanup.
+	$removed  = 0;
+
+	foreach ( (array) $page_ids as $link_page_id ) {
+		$link_page_id = (int) $link_page_id;
+		$tab_urls     = extrachill_analytics_link_page_tab_urls( $link_page_id );
+		if ( ! $tab_urls ) {
+			continue;
+		}
+
+		$rows = $wpdb->get_results( $wpdb->prepare( "SELECT click_id, link_url FROM {$table} WHERE link_page_id = %d", $link_page_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Code-defined plugin-owned table; one-off cleanup.
+		foreach ( (array) $rows as $row ) {
+			if ( extrachill_analytics_link_page_url_is_tab_url( $row->link_url, $tab_urls ) ) {
+				$removed += (int) $wpdb->delete( $table, array( 'click_id' => (int) $row->click_id ), array( '%d' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- One-off cleanup of a plugin-owned table.
+			}
+		}
+	}
+
+	return $removed;
+}
+
+/**
+ * Run the tab-URL click cleanup once per storage blog.
+ *
+ * Follows the table's version-gated upgrade path: it runs from
+ * `extrachill_analytics_link_page_create_table()` (admin_init, plugin
+ * upgrade, first write of a request) while switched to the storage blog. It
+ * waits until tab URLs can be resolved (the Link Pages runtime, or a filter
+ * on `extrachill_analytics_link_page_tab_urls`), so a request without the
+ * runtime never marks it done without doing the work.
+ *
+ * @return int|null Rows deleted, or null when skipped.
+ */
+function extrachill_analytics_link_page_maybe_remove_tab_url_clicks() {
+	if ( get_option( EXTRACHILL_ANALYTICS_LINK_PAGE_TAB_CLICK_CLEANUP_OPTION ) ) {
+		return null;
+	}
+	if ( ! function_exists( 'ec_get_link_page_tab_url' ) && ! has_filter( 'extrachill_analytics_link_page_tab_urls' ) ) {
+		return null;
+	}
+
+	$removed = extrachill_analytics_link_page_remove_tab_url_clicks();
+	update_option( EXTRACHILL_ANALYTICS_LINK_PAGE_TAB_CLICK_CLEANUP_OPTION, gmdate( 'Y-m-d H:i:s' ), false );
+
+	return $removed;
 }

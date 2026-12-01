@@ -427,3 +427,58 @@ function extrachill_analytics_link_page_schema_click_indexes() {
 			'columns' => array( array( 'link_page_id', null ), array( 'stat_date', null ) ),
 		),
 	); }
+
+/** Return the exact daily-tab-view column contract. */
+function extrachill_analytics_link_page_schema_tab_view_columns() {
+	return array(
+		'tab_view_id'  => array(
+			'type'            => 'bigint(20) unsigned',
+			'null'            => 'NO',
+			'default_is_null' => true,
+			'default'         => null,
+			'extra'           => 'auto_increment',
+		),
+		'link_page_id' => array(
+			'type'            => 'bigint(20) unsigned',
+			'null'            => 'NO',
+			'default_is_null' => true,
+			'default'         => null,
+			'extra'           => '',
+		),
+		'stat_date'    => array(
+			'type'            => 'date',
+			'null'            => 'NO',
+			'default_is_null' => true,
+			'default'         => null,
+			'extra'           => '',
+		),
+		'tab_id'       => array(
+			'type'            => 'varchar(64)',
+			'null'            => 'NO',
+			'default_is_null' => true,
+			'default'         => null,
+			'extra'           => '',
+		),
+		'view_count'   => array(
+			'type'            => 'bigint(20) unsigned',
+			'null'            => 'NO',
+			'default_is_null' => false,
+			'default'         => '0',
+			'extra'           => '',
+		),
+	);
+}
+
+/** Return the exact daily-tab-view index contract. */
+function extrachill_analytics_link_page_schema_tab_view_indexes() {
+	return array(
+		'PRIMARY'               => array(
+			'unique'  => true,
+			'columns' => array( array( 'tab_view_id', null ) ),
+		),
+		'unique_daily_tab_view' => array(
+			'unique'  => true,
+			'columns' => array( array( 'link_page_id', null ), array( 'stat_date', null ), array( 'tab_id', null ) ),
+		),
+	);
+}

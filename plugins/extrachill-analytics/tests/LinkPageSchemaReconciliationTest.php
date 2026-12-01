@@ -53,6 +53,13 @@ final class LinkPageSchemaReconciliationTest extends Extrachill_Analytics_TestCa
 			extrachill_analytics_link_page_schema_click_indexes()
 		);
 
+		$tab_views_ready = extrachill_analytics_link_page_schema_table_ready(
+			extrachill_analytics_link_page_tab_views_table(),
+			extrachill_analytics_link_page_schema_tab_view_columns(),
+			extrachill_analytics_link_page_schema_tab_view_indexes()
+		);
+
+		$this->assertTrue( $tab_views_ready, is_wp_error( $tab_views_ready ) ? $tab_views_ready->get_error_message() . ' ' . wp_json_encode( $tab_views_ready->get_error_data() ) : '' );
 		$this->assertTrue( $views_ready, is_wp_error( $views_ready ) ? $views_ready->get_error_message() . ' ' . wp_json_encode( $views_ready->get_error_data() ) : '' );
 		$this->assertTrue( $clicks_ready, is_wp_error( $clicks_ready ) ? $clicks_ready->get_error_message() . ' ' . wp_json_encode( $clicks_ready->get_error_data() ) : '' );
 	}

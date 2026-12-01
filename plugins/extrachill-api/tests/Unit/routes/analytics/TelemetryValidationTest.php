@@ -8,6 +8,9 @@
 use PHPUnit\Framework\TestCase;
 
 require_once dirname( __DIR__, 4 ) . '/inc/routes/analytics/telemetry-validation.php';
+if ( ! function_exists( 'extrachill_api_click_handler' ) ) {
+	require_once dirname( __DIR__, 4 ) . '/inc/routes/analytics/click.php';
+}
 
 /**
  * Exercises sanitized request fixtures without asserting Analytics semantics.
@@ -82,6 +85,111 @@ class TelemetryValidationTest extends TestCase {
 
 		$this->assertIsArray( $result );
 		$this->assertSame( 'https://tickets.example/show?affiliate=extrachill', $result['url'] );
+	}
+
+	/**
+	 * Google Analytics linker fields never survive, including the encoded `_gl`
+	 * value seen on stored Link Page click rows (#2076).
+	 *
+	 * @dataProvider analytics_linker_provider
+	 * @param string $url      Destination fixture.
+	 * @param string $expected Normalized destination.
+	 */
+	public function test_analytics_linker_fields_are_removed( $url, $expected ) {
+		$result = extrachill_api_normalize_telemetry_destination( $url );
+
+		$this->assertIsArray( $result );
+		$this->assertSame( $expected, $result['url'] );
+		$query = array();
+		wp_parse_str( (string) wp_parse_url( $result['url'], PHP_URL_QUERY ), $query );
+		foreach ( array_keys( $query ) as $key ) {
+			$this->assertFalse( extrachill_api_is_analytics_linker_field( (string) $key ), $key );
+		}
+	}
+
+	/**
+	 * Linker fixtures.
+	 *
+	 * @return array
+	 */
+	public function analytics_linker_provider() {
+		return array(
+			'encoded _gl only'         => array(
+				'https://extrachill.link/chubes/writing/?_gl=1%2A1x2y3z%2A_ga%2AMTIzNDU2Nzg5MC4xNzMyODQ4MDAw%2A_ga_K6XXXXXX%2AczE3MzI4NDgwMDAkbzEkZzEkdDE3MzI4NDgwMDAkajAkbDAkaDA.',
+				'https://extrachill.link/chubes/writing/',
+			),
+			'_gl with affiliate'       => array(
+				'https://tickets.example/show?affiliate=extrachill&_gl=1%2Aabc%2A_ga%2AMTIz',
+				'https://tickets.example/show?affiliate=extrachill',
+			),
+			'_ga and _ga_<id>'         => array(
+				'https://artist.example/listen?_ga=2.1234.5678&campaign=summer&_ga_K6XXXXXX=GS1.1',
+				'https://artist.example/listen?campaign=summer',
+			),
+			'uppercase linker key'     => array(
+				'https://artist.example/listen?_GL=1%2Aabc',
+				'https://artist.example/listen',
+			),
+			'look-alike key preserved' => array(
+				'https://artist.example/listen?_gallery=1',
+				'https://artist.example/listen?_gallery=1',
+			),
+		);
+	}
+
+	/**
+	 * The URL the click route hands to `extrachill_link_click_recorded` is the
+	 * normalized one, so the stored `link_url` never carries `_gl`.
+	 */
+	public function test_link_page_click_action_receives_url_without_linker_fields() {
+		$recorded = array();
+		$listener = static function ( $link_page_id, $url, $text ) use ( &$recorded ) {
+			$recorded[] = array( $link_page_id, $url, $text );
+		};
+		add_action( 'extrachill_link_click_recorded', $listener, 10, 3 );
+
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/analytics/click' );
+		$request->set_param( 'click_type', 'link_page_link' );
+		$request->set_param( 'source_url', home_url( '/chubes/' ) );
+		$request->set_param( 'link_page_id', 13758 );
+		$request->set_param( 'destination_url', 'https://open.spotify.com/artist/abc?si=share&_gl=1%2A1x2y3z%2A_ga%2AMTIz%2A_ga_K6XXXXXX%2AczE3' );
+		$request->set_param( 'element_text', 'Spotify' );
+
+		$response = extrachill_api_click_handler( $request );
+		remove_action( 'extrachill_link_click_recorded', $listener, 10 );
+
+		$this->assertNotInstanceOf( WP_Error::class, $response );
+		$this->assertSame( array( array( 13758, 'https://open.spotify.com/artist/abc?si=share', 'Spotify' ) ), $recorded );
+	}
+
+	/**
+	 * A tab view reaches Analytics as page ID plus stable tab ID, and needs both.
+	 */
+	public function test_link_page_tab_view_fires_tab_action() {
+		$recorded = array();
+		$listener = static function ( $link_page_id, $tab_id ) use ( &$recorded ) {
+			$recorded[] = array( $link_page_id, $tab_id );
+		};
+		add_action( 'extrachill_link_page_tab_view_recorded', $listener, 10, 2 );
+
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/analytics/click' );
+		$request->set_param( 'click_type', 'link_page_tab_view' );
+		$request->set_param( 'source_url', home_url( '/chubes/writing/' ) );
+		$request->set_param( 'link_page_id', 13758 );
+		$request->set_param( 'tab_id', 'tab-writing' );
+		$response = extrachill_api_click_handler( $request );
+
+		$missing = new WP_REST_Request( 'POST', '/extrachill/v1/analytics/click' );
+		$missing->set_param( 'click_type', 'link_page_tab_view' );
+		$missing->set_param( 'source_url', home_url( '/chubes/writing/' ) );
+		$missing->set_param( 'link_page_id', 13758 );
+		$error = extrachill_api_click_handler( $missing );
+		remove_action( 'extrachill_link_page_tab_view_recorded', $listener, 10 );
+
+		$this->assertNotInstanceOf( WP_Error::class, $response );
+		$this->assertSame( array( array( 13758, 'tab-writing' ) ), $recorded );
+		$this->assertInstanceOf( WP_Error::class, $error );
+		$this->assertSame( 'missing_link_page_tab', $error->get_error_code() );
 	}
 
 	/**
