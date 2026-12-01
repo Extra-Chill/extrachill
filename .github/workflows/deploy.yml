@@ -469,12 +469,24 @@ jobs:
           tools: composer:v2
           coverage: none
 
+      # The gate packages every monorepo component at main's HEAD, the same
+      # content-keyed builds Deploy monorepo caches after each Release. Without
+      # this every component deploy rebuilt all of them (~13 min).
+      - name: Restore Homeboy build cache
+        if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
+        uses: actions/cache/restore@v5
+        with:
+          path: ${{ runner.temp }}/homeboy-build-cache
+          key: homeboy-build-0.512.2-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: homeboy-build-0.512.2-
+
       - name: Prepare monorepo packages for the release gate
         id: gate-settings
         if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
         shell: bash
         env:
           RELEASE_SET: ${{ steps.release_set.outputs.release_set_json }}
+          HOMEBOY_BUILD_CACHE_DIR: ${{ runner.temp }}/homeboy-build-cache
           # Fail closed when a component's frontend build fails (#2038).
           HOMEBOY_REQUIRE_FRONTEND: '1'
         run: |
@@ -493,6 +505,14 @@ jobs:
              extrachill_monorepo_packages: (.data.results
                | map({key: .id, value: {artifact_path, content_key}}) | from_entries)}' "${root}/output/packages.json")"
           echo "gate_settings_json=${settings}" >> "${GITHUB_OUTPUT}"
+
+      # Saved even when packaging fails, so the next run starts warm.
+      - name: Save Homeboy build cache
+        if: always() && steps.gate-settings.outcome != 'skipped' && steps.gate-settings.outcome != ''
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/homeboy-build-cache
+          key: homeboy-build-0.512.2-${{ github.sha }}-${{ github.run_id }}
 
       - name: Install extrachill-network rig
         if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
