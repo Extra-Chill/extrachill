@@ -25,8 +25,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once __DIR__ . '/RecurringScheduleGate.php';
-
 /** Matches covered artists to Ticketmaster and maintains the import flow. */
 class ArtistCoverageSync {
 

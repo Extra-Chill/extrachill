@@ -2404,6 +2404,7 @@ require_once __DIR__ . '/../../../extrachill-events/inc/core/ArtistAuthorization
 require_once __DIR__ . '/../../../extrachill-events/inc/core/ArtistMappingLock.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingRepository.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingActivityRepository.php';
+require_once __DIR__ . '/../../../extrachill-events/inc/core/RecurringScheduleGate.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingNotificationService.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingCommunicationService.php';
 require_once __DIR__ . '/../../../extrachill-events/inc/core/VenueLock.php';

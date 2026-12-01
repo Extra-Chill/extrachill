@@ -27,6 +27,9 @@ final class CoreRuntimeProvider {
 
 		self::$registered = true;
 
+		// Canonical load site for RecurringScheduleGate. Shared by Events services
+		// and by extrachill-booking, which relies on the class, never an Events path.
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/RecurringScheduleGate.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/GenreSync.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/genre-sync.php';
 		extrachill_events_init_genre_sync();

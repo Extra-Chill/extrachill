@@ -38,8 +38,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-require_once __DIR__ . '/RecurringScheduleGate.php';
-
 class VenueCalendarFeedSync {
 
 	public const SCHEDULE_HOOK = 'extrachill_events_sync_venue_calendar_feeds';
