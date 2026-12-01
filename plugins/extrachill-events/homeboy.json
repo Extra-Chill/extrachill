@@ -218,6 +218,11 @@
             "name": "venue-add-unit",
             "config": "phpunit-venue-add-unit.xml.dist",
             "runtime": "host"
+          },
+          {
+            "name": "city-add-unit",
+            "config": "phpunit-city-add-unit.xml.dist",
+            "runtime": "host"
           }
         ],
         "wp_config_defines": {

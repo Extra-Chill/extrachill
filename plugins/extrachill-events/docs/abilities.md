@@ -66,6 +66,7 @@ Registration: [`CityAbilities.php`](../inc/Abilities/CityAbilities.php).
 - **Permission:** `current_user_can('manage_options')`.
 - **Exposure:** `show_in_rest: true`; `wp extrachill events add-city` adapter.
 - **Side effects:** Geocodes and creates location/pipeline/import flows unless dry-run.
+- **Behavior:** The `upsert_event` config only carries fields the handler declares (read from `datamachine/get-handler-config-fields`, with a known-accepted fallback list). If the Ticketmaster flow fails, the pipeline just created is deleted (`flow_creation_failed` reports `rolled_back`). Metro aliases (Manhattan, New York, NYC in NY) resolve to the existing New York City pipeline and return `city_exists`.
 
 ## Rsvp Pass
 

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="tests/bootstrap.php" colors="true" beStrictAboutOutputDuringTests="true" beStrictAboutTestsThatDoNotTestAnything="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<!--
+			city-add-unit: pure-PHP tests for extrachill/add-city (upsert_event
+			declared fields, pipeline rollback, metro alias resolution). This
+			suite owns file-level taxonomy_exists and $wpdb doubles, so it
+			runs in its own process.
+		-->
+		<testsuite name="city-add-unit">
+			<file>tests/Unit/Abilities/CityAbilitiesTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>
