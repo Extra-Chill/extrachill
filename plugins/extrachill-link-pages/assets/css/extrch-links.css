@@ -288,8 +288,23 @@ body {
   text-align: start;
 }
 .extrch-link-page-feed-copy small {
-  display: block;
+  display: flex;
+  min-width: 0;
   font-weight: 400;
+  white-space: nowrap;
+  overflow-wrap: normal;
+}
+.extrch-link-page-feed-source {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.extrch-link-page-feed-meta span[aria-hidden] {
+  flex-shrink: 0;
+  white-space: pre;
+}
+.extrch-link-page-feed-meta time {
+  flex-shrink: 0;
 }
 .extrch-link-thumbnail {
   width: 64px;

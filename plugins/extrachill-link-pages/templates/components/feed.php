@@ -28,9 +28,9 @@ defined( 'ABSPATH' ) || exit;
 					<span class="extrch-link-page-feed-copy">
 						<span class="extrch-link-page-link-text"><?php echo esc_html( $item['title'] ); ?></span>
 						<?php if ( $item['image'] || $show_sources ) : ?>
-							<small>
+							<small class="extrch-link-page-feed-meta">
 								<?php if ( $show_sources ) : ?>
-									<?php echo esc_html( $item['source'] ); ?> ·
+									<span class="extrch-link-page-feed-source"><?php echo esc_html( $item['source'] ); ?></span><span aria-hidden="true"> · </span>
 								<?php endif; ?>
 								<time datetime="<?php echo esc_attr( gmdate( DATE_ATOM, $item['date'] ) ); ?>"><?php echo esc_html( gmdate( 'M j, Y', $item['date'] ) ); ?></time>
 							</small>

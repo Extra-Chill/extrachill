@@ -177,7 +177,7 @@ final class TabLayoutTest extends TestCase {
 		$this->assertStringContainsString( 'Next show', $html );
 		$this->assertStringContainsString( '<time datetime="2026-06-01T00:00:00+00:00">Jun 1, 2026</time>', $html );
 		$this->assertStringContainsString( '<h2 class="extrch-link-page-section-title">SHOWS</h2>', $html );
-		$this->assertStringNotContainsString( 'Shows ·', $html );
+		$this->assertStringNotContainsString( 'extrch-link-page-feed-source', $html );
 		$this->assertStringNotContainsString( 'Unassigned', $html );
 		$this->assertStringNotContainsString( 'Listen', $html );
 
@@ -269,8 +269,8 @@ final class TabLayoutTest extends TestCase {
 		$feed['source_config']['sources'][] = array( 'type' => 'interviews' );
 		$feed['source_config']['limit']     = 2;
 		$html                              = ec_render_link_page_feed( $feed, 40 );
-		$this->assertStringContainsString( 'Coverage ·', $html );
-		$this->assertStringContainsString( 'Interviews ·', $html );
+		$this->assertStringContainsString( '<span class="extrch-link-page-feed-source">Coverage</span>', $html );
+		$this->assertStringContainsString( '<span class="extrch-link-page-feed-source">Interviews</span>', $html );
 		$this->assertStringNotContainsString( 'pending ingestion', $html );
 
 		$feed['source_config']['limit'] = 1;

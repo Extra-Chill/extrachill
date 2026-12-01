@@ -198,6 +198,7 @@ function ec_ingest_link_page_feeds( $link_page_id ) {
 		}
 		$items           = ec_merge_link_page_ingested_items( $previous['items'] ?? array(), $parsed['items'] );
 		$items           = ec_resolve_link_page_feed_item_images( $items );
+		$items           = ec_resolve_link_page_feed_image_redirects( $items );
 		$fresh[ $key ]   = array(
 			'url'        => $url,
 			'title'      => '' !== $parsed['title'] ? $parsed['title'] : ( $previous['title'] ?? '' ),
@@ -494,8 +495,17 @@ function ec_merge_link_page_ingested_items( array $existing, array $incoming ) {
 			}
 			$merged[] = $item;
 		} else {
-			$previous         = $merged[ $index ];
-			$item             = array_merge( $previous, array_filter( $item, static fn( $value ) => '' !== $value && null !== $value ) );
+			$previous       = $merged[ $index ];
+			$incoming_image = (string) ( $item['image'] ?? '' );
+			$item           = array_merge( $previous, array_filter( $item, static fn( $value ) => '' !== $value && null !== $value ) );
+			// Keep the redirect-resolved image while the feed still names the same source image.
+			if ( '' !== $incoming_image && isset( $previous['image_source'] ) ) {
+				if ( $incoming_image === $previous['image_source'] ) {
+					$item['image'] = $previous['image'];
+				} else {
+					unset( $item['image_source'] );
+				}
+			}
 			$merged[ $index ] = $item;
 		}
 		if ( ! empty( $item['guid'] ) ) {
@@ -535,6 +545,79 @@ function ec_resolve_link_page_feed_item_images( array $items ) {
 	return $items;
 }
 
+/**
+ * Replace each item image with its redirect target, once per source image.
+ *
+ * Hosts such as `*.files.wordpress.com` answer with a 302 that some browsers
+ * render as a broken image. The original feed URL is kept in `image_source`
+ * so later polls skip items already resolved. Disable with the
+ * `ec_link_page_feed_resolve_image_redirects` filter.
+ *
+ * @param array $items Stored items.
+ * @return array
+ */
+function ec_resolve_link_page_feed_image_redirects( array $items ) {
+	if ( ! apply_filters( 'ec_link_page_feed_resolve_image_redirects', true ) ) {
+		return $items;
+	}
+	$budget = 10;
+	foreach ( $items as &$item ) {
+		if ( empty( $item['image'] ) || isset( $item['image_source'] ) ) {
+			continue;
+		}
+		if ( $budget-- <= 0 ) {
+			break;
+		}
+		$item['image_source'] = $item['image'];
+		$item['image']        = ec_resolve_link_page_feed_image_url( $item['image'] );
+	}
+	unset( $item );
+	return $items;
+}
+
+/**
+ * Follow up to three HTTP redirects for an image URL with HEAD requests.
+ *
+ * Returns the last public HTTP(S) URL reached; on any failure the input URL
+ * is returned unchanged.
+ *
+ * @param string $url Absolute image URL.
+ * @return string
+ */
+function ec_resolve_link_page_feed_image_url( $url ) {
+	if ( ! function_exists( 'wp_safe_remote_head' ) ) {
+		return $url;
+	}
+	$current = $url;
+	for ( $hop = 0; $hop < 3; $hop++ ) {
+		$response = wp_safe_remote_head(
+			$current,
+			array(
+				'timeout'     => 5,
+				'redirection' => 0,
+			)
+		);
+		if ( is_wp_error( $response ) ) {
+			break;
+		}
+		$status = (int) wp_remote_retrieve_response_code( $response );
+		if ( ! in_array( $status, array( 301, 302, 303, 307, 308 ), true ) ) {
+			break;
+		}
+		$location = wp_remote_retrieve_header( $response, 'location' );
+		$location = is_array( $location ) ? (string) end( $location ) : (string) $location;
+		if ( '' !== $location && ! preg_match( '#^https?://#i', $location ) && class_exists( 'WP_Http' ) ) {
+			$location = WP_Http::make_absolute_url( $location, $current );
+		}
+		$next = ec_link_page_feed_url( $location );
+		if ( '' === $next || $next === $current ) {
+			break;
+		}
+		$current = $next;
+	}
+	return $current;
+}
+
 /** Extract og:image (or twitter:image) from an HTML document. */
 function ec_link_page_feed_og_image( $html ) {
 	if ( ! preg_match_all( '/<meta\b[^>]*>/i', (string) $html, $tags ) ) {
@@ -572,16 +655,13 @@ function ec_link_page_rss_feed_items( $context, $source, $limit = 10 ) {
 	return array_slice( $items, 0, max( 1, (int) $limit ) );
 }
 
-/** Display label: configured label, then channel title, then host. */
+/** Display label: configured label, then the feed host without `www.`. */
 function ec_link_page_rss_source_label( $link_page_id, $source ) {
+	unset( $link_page_id );
 	$label = trim( (string) ( $source['label'] ?? '' ) );
 	if ( '' !== $label ) {
 		return $label;
 	}
-	$feed = ec_link_page_ingested_feed( $link_page_id, $source );
-	if ( ! empty( $feed['title'] ) ) {
-		return (string) $feed['title'];
-	}
-	$host = (string) wp_parse_url( (string) ( $source['url'] ?? '' ), PHP_URL_HOST );
-	return '' !== $host ? preg_replace( '/^www\./', '', $host ) : 'RSS';
+	$host = strtolower( (string) wp_parse_url( (string) ( $source['url'] ?? '' ), PHP_URL_HOST ) );
+	return '' !== $host ? (string) preg_replace( '/^www\./', '', $host ) : 'RSS';
 }

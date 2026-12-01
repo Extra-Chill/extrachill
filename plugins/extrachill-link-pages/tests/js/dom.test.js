@@ -580,6 +580,17 @@ async function testTabNavigation() {
 	assert.equal( tracked.element_text, 'Read story' );
 	assert.equal( tracked.source_url, writing );
 
+	// A feed thumbnail that fails to load is removed, including in swapped content.
+	region.querySelector( '.extrch-link-page-tab-content' ).insertAdjacentHTML(
+		'beforeend',
+		'<a class="extrch-link-page-feed-card" href="https://example.com/post"><img class="extrch-link-page-feed-image" alt=""><img class="other" alt=""><span>Post</span></a>'
+	);
+	const feedCard = region.querySelector( '.extrch-link-page-feed-card' );
+	feedCard.querySelector( '.other' ).dispatchEvent( new window.Event( 'error' ) );
+	feedCard.querySelector( '.extrch-link-page-feed-image' ).dispatchEvent( new window.Event( 'error' ) );
+	assert.equal( feedCard.querySelector( '.extrch-link-page-feed-image' ), null );
+	assert.notEqual( feedCard.querySelector( '.other' ), null, 'Only feed thumbnails are removed' );
+
 	// History: focus inside the tabs is restored after the router re-renders.
 	current().focus();
 	globalThis.__ecElement = nav();

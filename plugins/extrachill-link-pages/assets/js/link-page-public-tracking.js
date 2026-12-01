@@ -8,6 +8,26 @@
 ( function () {
 	'use strict';
 
+	// Feed thumbnails come from remote feeds: drop any that fail to load so
+	// the card lays out like one without an image. `error` does not bubble,
+	// so listen in the capture phase; this also covers swapped tab content.
+	const FEED_IMAGE = 'img.extrch-link-page-feed-image';
+	document.addEventListener(
+		'error',
+		( event ) => {
+			const target = event.target;
+			if ( target && target.matches && target.matches( FEED_IMAGE ) ) {
+				target.remove();
+			}
+		},
+		true
+	);
+	document.querySelectorAll( FEED_IMAGE ).forEach( ( image ) => {
+		if ( image.complete && 0 === image.naturalWidth ) {
+			image.remove();
+		}
+	} );
+
 	const body = document.body;
 	const dataset = body && body.dataset ? body.dataset : null;
 
