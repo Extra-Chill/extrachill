@@ -521,7 +521,7 @@ final class FeedIngestionTest extends TestCase {
 		$this->assertSame( 'original:72x72', file_get_contents( ec_link_page_feed_thumb_location( 40 )['dir'] . '/' . $file ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local fixture.
 	}
 
-	public function test_failed_thumbnail_leaves_no_image_and_is_not_retried(): void {
+	public function test_failed_thumbnail_leaves_no_image_and_retries_after_backoff(): void {
 		$GLOBALS['ec_test']['feed_thumbs'] = true;
 		$this->configure(
 			array(
@@ -541,10 +541,27 @@ final class FeedIngestionTest extends TestCase {
 		$this->assertStringContainsString( 'Connect Your AI', $html );
 		$this->assertStringNotContainsString( '<img', $html );
 
+		$this->assertSame( 1, $item['image_attempts'] );
+		$this->assertEqualsWithDelta( time(), $item['image_failed_at'], 5 );
+		$this->assertArrayNotHasKey( 'image_checked', $item, 'A thumbnail failure does not use the og:image flag.' );
+
 		HttpClient::$calls = array();
 		ec_ingest_link_page_feeds( 40 );
-		$this->assertSame( array( self::WPCOM ), array_column( HttpClient::$calls, 0 ), 'A failed image is not retried every poll.' );
+		$this->assertSame( array( self::WPCOM ), array_column( HttpClient::$calls, 0 ), 'A failed image is not retried before its backoff.' );
 		$this->assertSame( '', $this->wpcom_item()['image'] );
+
+		// After the backoff the next poll downloads the source image again and succeeds.
+		$this->age_wpcom_failure( 3601 );
+		HttpClient::$responses[ self::HERO ] = array( self::ok( base64_decode( self::PNG ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- fixture image.
+		HttpClient::$calls                   = array();
+		ec_ingest_link_page_feeds( 40 );
+		$this->assertSame( array( self::WPCOM, self::HERO ), array_column( HttpClient::$calls, 0 ) );
+		$item = $this->wpcom_item();
+		$this->assertSame( md5( self::HERO ) . '.png', $item['image_local'] );
+		$this->assertStringEndsWith( '/' . md5( self::HERO ) . '.png', $item['image'] );
+		$this->assertArrayNotHasKey( 'image_failed_at', $item );
+		$this->assertArrayNotHasKey( 'image_attempts', $item );
+		unset( HttpClient::$responses[ self::HERO ] );
 
 		$dir                                 = ec_link_page_feed_thumb_location( 40 )['dir'];
 		HttpClient::$responses[ self::HERO ] = array( self::ok( '<html>not an image</html>' ) );
@@ -552,6 +569,92 @@ final class FeedIngestionTest extends TestCase {
 		HttpClient::$responses[ self::HERO ]      = array( self::ok( base64_decode( self::PNG ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- fixture image.
 		$GLOBALS['ec_test']['image_editor_error'] = true;
 		$this->assertSame( '', ec_create_link_page_feed_thumb( self::HERO, $dir, 'probe' ), 'Editor failures are rejected.' );
-		$this->assertSame( array(), glob( $dir . '/*' ) );
+		$this->assertSame( array(), glob( $dir . '/probe*' ) );
+	}
+
+	public function test_failed_thumbnail_retries_back_off_and_stop_at_the_cap(): void {
+		$GLOBALS['ec_test']['feed_thumbs'] = true;
+		$this->configure(
+			array(
+				array(
+					'type' => 'rss',
+					'url'  => self::WPCOM,
+				),
+			)
+		);
+		HttpClient::$responses[ self::WPCOM ] = array( self::ok( self::wpcom_rss() ) );
+		ec_ingest_link_page_feeds( 40 );
+
+		foreach ( array( 2 => 3600, 3 => 21600, 4 => 86400 ) as $attempt => $delay ) {
+			$this->age_wpcom_failure( $delay - 60 );
+			HttpClient::$calls = array();
+			ec_ingest_link_page_feeds( 40 );
+			$this->assertSame( array( self::WPCOM ), array_column( HttpClient::$calls, 0 ), "No retry before the {$delay}s backoff." );
+
+			$this->age_wpcom_failure( $delay + 1 );
+			HttpClient::$calls = array();
+			ec_ingest_link_page_feeds( 40 );
+			$this->assertSame( array( self::WPCOM, self::HERO ), array_column( HttpClient::$calls, 0 ) );
+			$this->assertSame( $attempt, $this->wpcom_item()['image_attempts'] );
+		}
+
+		$this->age_wpcom_failure( 30 * 86400 );
+		HttpClient::$calls = array();
+		ec_ingest_link_page_feeds( 40 );
+		$this->assertSame( array( self::WPCOM ), array_column( HttpClient::$calls, 0 ), 'The attempt cap stops retries.' );
+		$this->assertSame( '', $this->wpcom_item()['image'] );
+		$html = ec_render_link_page_feed( get_post_meta( 40, '_link_page_links', true )[0], 40 );
+		$this->assertStringNotContainsString( '<img', $html );
+	}
+
+	public function test_legacy_checked_failure_recovers_on_next_poll(): void {
+		$GLOBALS['ec_test']['feed_thumbs'] = true;
+		$this->configure(
+			array(
+				array(
+					'type' => 'rss',
+					'url'  => self::WPCOM,
+				),
+			)
+		);
+		$key = ec_link_page_feed_source_key( self::WPCOM );
+		update_post_meta(
+			40,
+			EC_LINK_PAGE_FEED_ITEMS_META,
+			array(
+				$key => array(
+					'url'   => self::WPCOM,
+					'title' => 'Chris Huber – WordPress.com Blog',
+					'items' => array(
+						array(
+							'title'         => 'Connect Your AI to WordPress.com: 7 Ways To Get More Done',
+							'url'           => 'https://wordpress.com/blog/2026/10/06/connect-ai/',
+							'guid'          => 'https://wordpress.com/blog/?p=99',
+							'date'          => '2026-10-06T12:00:00+00:00',
+							'image'         => '',
+							'image_checked' => true,
+							'image_source'  => self::HERO,
+						),
+					),
+				),
+			)
+		);
+		HttpClient::$responses[ self::WPCOM ] = array( self::ok( self::wpcom_rss() ) );
+		HttpClient::$responses[ self::HERO ]  = array( self::ok( base64_decode( self::PNG ) ) ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- fixture image.
+
+		ec_ingest_link_page_feeds( 40 );
+		$this->assertSame( array( self::WPCOM, self::HERO ), array_column( HttpClient::$calls, 0 ), 'Only the thumbnail is retried; no og:image lookup.' );
+		$item = $this->wpcom_item();
+		$this->assertSame( md5( self::HERO ) . '.png', $item['image_local'] );
+		$this->assertStringEndsWith( '/' . md5( self::HERO ) . '.png', $item['image'] );
+	}
+
+	/** Move the stored wpcom item's last thumbnail failure into the past. */
+	private function age_wpcom_failure( int $seconds ): void {
+		$stored = get_post_meta( 40, EC_LINK_PAGE_FEED_ITEMS_META, true );
+		$key    = ec_link_page_feed_source_key( self::WPCOM );
+
+		$stored[ $key ]['items'][0]['image_failed_at'] = time() - $seconds;
+		update_post_meta( 40, EC_LINK_PAGE_FEED_ITEMS_META, $stored );
 	}
 }
