@@ -131,12 +131,20 @@ function extrachill_shop_start_merch_checkout( $order ) {
 		'metadata'            => $metadata,
 		'payment_intent_data' => array( 'metadata' => $metadata ),
 		'success_url'         => $order->get_checkout_order_received_url(),
-		'cancel_url'          => wc_get_cart_url(),
-		'customer_email'      => $order->get_billing_email(),
+		'cancel_url'          => extrachill_shop_merch_cancel_url( $order ),
 	);
 	$expires_at = extrachill_shop_checkout_session_expires_at();
 	if ( $expires_at ) {
 		$data['expires_at'] = $expires_at;
+	}
+	$email = (string) $order->get_billing_email();
+	if ( '' !== $email ) {
+		$data['customer_email'] = $email;
+	}
+	// Buy now orders skip the Woo checkout form, so Stripe asks for the
+	// address; fulfilment copies it onto the order for labels.
+	if ( 'yes' === $order->get_meta( EXTRACHILL_SHOP_COLLECT_SHIPPING_META ) ) {
+		$data['shipping_address_collection'] = array( 'allowed_countries' => extrachill_shop_shipping_countries() );
 	}
 	// A new key per attempt: Stripe would otherwise replay a Session expired above.
 	$options = array( 'idempotency_key' => 'ec-merch-' . $order->get_id() . '-' . count( $sessions ) . '-' . hash( 'sha256', wp_json_encode( array( $account, $data ) ) ) );
@@ -163,6 +171,98 @@ function extrachill_shop_start_merch_checkout( $order ) {
 	} catch ( \Exception $e ) {
 		return new WP_Error( 'merch_checkout_failed', 'Checkout failed. Please try again.' );
 	}
+}
+
+/**
+ * Order meta: `yes` when Stripe Checkout collects the shipping address
+ * (Buy now orders, which skip the Woo checkout form).
+ */
+const EXTRACHILL_SHOP_COLLECT_SHIPPING_META = '_extrachill_collect_shipping';
+
+/**
+ * Order meta: the validated page a Buy now checkout returns to on cancel.
+ */
+const EXTRACHILL_SHOP_RETURN_URL_META = '_extrachill_return_url';
+
+/**
+ * Where a cancelled Session sends the buyer: the page that started a Buy
+ * now order, otherwise the Woo cart.
+ *
+ * @param WC_Order $order Order.
+ * @return string
+ */
+function extrachill_shop_merch_cancel_url( $order ) {
+	$return = (string) $order->get_meta( EXTRACHILL_SHOP_RETURN_URL_META );
+	return '' !== $return ? $return : wc_get_cart_url();
+}
+
+/**
+ * Countries Stripe Checkout may collect a shipping address for: the
+ * countries the shop ships to (US-only today, see checkout-shipping.php).
+ *
+ * @return string[] ISO country codes.
+ */
+function extrachill_shop_shipping_countries() {
+	$countries = array();
+	if ( function_exists( 'WC' ) && WC()->countries ) {
+		$countries = array_keys( (array) WC()->countries->get_shipping_countries() );
+	}
+	return $countries ? array_values( $countries ) : array( 'US' );
+}
+
+/**
+ * Copy the buyer and shipping address Stripe Checkout collected onto the
+ * order, so labels, notifications and receipts read it like a Woo checkout.
+ * Fields the order already has are kept.
+ *
+ * @param object   $session Checkout Session.
+ * @param WC_Order $order   Order.
+ */
+function extrachill_shop_copy_session_buyer_to_order( $session, $order ) {
+	$customer = $session->customer_details ?? null;
+	$shipping = $session->shipping_details ?? ( $session->collected_information->shipping_details ?? null );
+	$email    = (string) ( $customer->email ?? '' );
+	if ( '' !== $email && '' === (string) $order->get_billing_email() ) {
+		$order->set_billing_email( $email );
+	}
+	$phone = (string) ( $customer->phone ?? '' );
+	if ( '' !== $phone ) {
+		$order->set_billing_phone( $phone );
+	}
+	$billing_name = extrachill_shop_split_name( (string) ( $customer->name ?? ( $shipping->name ?? '' ) ) );
+	if ( '' === (string) $order->get_billing_first_name() && '' === (string) $order->get_billing_last_name() ) {
+		$order->set_billing_first_name( $billing_name[0] );
+		$order->set_billing_last_name( $billing_name[1] );
+	}
+	$address = $shipping->address ?? null;
+	if ( ! $address ) {
+		return;
+	}
+	$name   = extrachill_shop_split_name( (string) ( $shipping->name ?? ( $customer->name ?? '' ) ) );
+	$fields = array(
+		'first_name' => $name[0],
+		'last_name'  => $name[1],
+		'address_1'  => (string) ( $address->line1 ?? '' ),
+		'address_2'  => (string) ( $address->line2 ?? '' ),
+		'city'       => (string) ( $address->city ?? '' ),
+		'state'      => (string) ( $address->state ?? '' ),
+		'postcode'   => (string) ( $address->postal_code ?? '' ),
+		'country'    => (string) ( $address->country ?? '' ),
+	);
+	foreach ( $fields as $field => $value ) {
+		$order->{'set_shipping_' . $field}( $value );
+	}
+}
+
+/**
+ * Split a full name into first and last name.
+ *
+ * @param string $name Full name.
+ * @return array{0: string, 1: string}
+ */
+function extrachill_shop_split_name( string $name ) {
+	$parts = preg_split( '/\s+/', trim( $name ), 2 );
+	return array( (string) ( $parts[0] ?? '' ), (string) ( $parts[1] ?? '' ) );
 }
 
 /**
@@ -273,6 +373,9 @@ function extrachill_shop_fulfil_merch_session( $session, $account ) {
 	}
 	if ( $order->get_meta( '_extrachill_payment_intent' ) || $order->is_paid() ) {
 		return true;
+	}
+	if ( 'yes' === $order->get_meta( EXTRACHILL_SHOP_COLLECT_SHIPPING_META ) ) {
+		extrachill_shop_copy_session_buyer_to_order( $session, $order );
 	}
 	// Refunds go to the account that holds the paid charge.
 	$order->update_meta_data( '_extrachill_stripe_account', (string) $account );

@@ -197,6 +197,17 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 - **Exposure:** `show_in_rest` true. Called by the shop manager block (`src/blocks/shop-manager/api.js`) through core `/wp-abilities/v1`. No `extrachill/v1` route or CLI command was found.
 - **Side effects:** Writes the `_ec_shop_recent_seller` user meta (`EXTRACHILL_SHOP_RECENT_SELLER_META`).
 
+## Buy now
+
+### `extrachill/start-merch-checkout`
+
+- **Purpose:** Buy one merch product straight from a link page or other surface: Stripe hosted checkout, no cart.
+- **Input:** `product` (integer, required), `variation` (integer) or `size` (string, slug or name; one is required for a variable product, else `size_required`), `quantity` (integer, 1–10, default 1), `email` (string, optional, email format), `return_url` (string, optional; must be on a network host, else `invalid_return_url`).
+- **Output:** `{ checkout_url, session_id }`.
+- **Permission:** `__return_true`. Admission (Turnstile and rate limiting) is enforced by the API route, not by the ability.
+- **Exposure:** `show_in_rest` **false**. Route `POST /extrachill/v1/shop/checkout` runs it locally ([Buy now route](../../extrachill-api/docs/routes/shop/merch-checkout.md)).
+- **Side effects:** Checks the product is published, purchasable and in stock (`product_not_found`, `product_not_available`, `out_of_stock`). Creates a pending WooCommerce order (`created_via` `extrachill_buy_now`) for the one product and, for a physical product that does not ship free, a flat-rate shipping line by the same rule as the shipping method (`extrachill_shop_products_ship_free()`). Reserves stock, then calls `extrachill_shop_start_merch_checkout()`, so fees, the shipping hold and seller routing match cart orders. Physical products set `_extrachill_collect_shipping`, so the Session collects a shipping address (the shop's shipping countries, US today); fulfilment copies it and the buyer's name, email and phone onto the order before marking it paid, so labels work unchanged. `return_url` becomes the Session's `cancel_url`. If Stripe fails, the order is deleted.
+
 ## Tickets
 
 [Seller-settled tickets](tickets.md) covers ticket fees, storage, refund ordering and disputes in depth.

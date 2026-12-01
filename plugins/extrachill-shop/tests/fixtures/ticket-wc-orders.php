@@ -141,6 +141,12 @@ if ( ! function_exists( 'wc_create_order' ) ) {
 		}
 		$GLOBALS['test_order_seq']    = ( $GLOBALS['test_order_seq'] ?? 0 ) + 1;
 		$id                           = 500 + $GLOBALS['test_order_seq'];
+		// Buy now tests build product orders with their own order double.
+		if ( isset( $GLOBALS['test_wc_order_factory'] ) ) {
+			$order                         = ( $GLOBALS['test_wc_order_factory'] )( $id, $args );
+			$GLOBALS['test_orders'][ $id ] = $order;
+			return $order;
+		}
 		$order                        = new TicketTestOrder( $id, (int) ( $args['customer_id'] ?? 0 ), (string) ( $args['created_via'] ?? '' ) );
 		$order->status                = (string) ( $args['status'] ?? 'pending' );
 		$GLOBALS['test_orders'][ $id ] = $order;

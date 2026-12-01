@@ -6,7 +6,8 @@ namespace {
 	function ec_get_linked_members( $id ) { return array( get_userdata( 4 ), get_userdata( 4 ), get_userdata( 5 ) ); }
 	if ( ! function_exists( 'esc_html' ) ) { function esc_html( $text ) { return htmlspecialchars( (string) $text ); } }
 	function ec_send_email( $data ) { $GLOBALS['notification_mail'][] = $data; }
-	function wc_get_product( $id ) { return new class( $id ) {
+	// Products registered in `$GLOBALS['test_wc_products']` (Buy now tests) win.
+	function wc_get_product( $id ) { if ( isset( $GLOBALS['test_wc_products'][ $id ] ) ) { return $GLOBALS['test_wc_products'][ $id ]; } return new class( $id ) {
 		private $id;
 		public function __construct( $id ) { $this->id = $id; }
 		public function get_name() { return 'Product ' . $this->id; }

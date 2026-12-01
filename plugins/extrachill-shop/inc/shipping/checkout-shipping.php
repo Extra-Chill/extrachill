@@ -34,6 +34,55 @@ function extrachill_shop_shipping_method_init() {
 }
 
 /**
+ * Whether every product in a list ships free.
+ *
+ * The one rule behind the cart's shipping rate and Buy now orders. An empty
+ * list does not ship free.
+ *
+ * @param int[] $product_ids Product (parent) IDs.
+ * @return bool
+ */
+function extrachill_shop_products_ship_free( array $product_ids ) {
+	$product_ids = array_filter( array_map( 'absint', $product_ids ) );
+	if ( ! $product_ids ) {
+		return false;
+	}
+	foreach ( $product_ids as $product_id ) {
+		if ( '1' !== get_post_meta( $product_id, '_ships_free', true ) ) {
+			return false;
+		}
+	}
+	return true;
+}
+
+/**
+ * The order-level shipping charge for a list of products, in dollars.
+ *
+ * A cart or order holds one seller (extrachill_shop_single_seller()), so it
+ * ships as one parcel at the flat rate, or free when every item ships free.
+ *
+ * @param int[] $product_ids Product (parent) IDs.
+ * @return float
+ */
+function extrachill_shop_products_shipping_cost( array $product_ids ) {
+	return extrachill_shop_products_ship_free( $product_ids ) ? 0.0 : (float) extrachill_shop_get_flat_rate_per_artist();
+}
+
+/**
+ * Whether every product on an order ships free.
+ *
+ * @param WC_Order $order Order.
+ * @return bool
+ */
+function extrachill_shop_order_ships_free( $order ) {
+	$ids = array();
+	foreach ( $order->get_items() as $item ) {
+		$ids[] = (int) $item->get_product_id();
+	}
+	return extrachill_shop_products_ship_free( $ids );
+}
+
+/**
  * Check if cart contains only "ships free" products.
  *
  * @return bool True if all cart products have ships_free meta.
@@ -48,23 +97,7 @@ function extrachill_shop_cart_ships_free() {
 		return false;
 	}
 
-	$cart_contents = $cart->get_cart();
-	if ( empty( $cart_contents ) ) {
-		return false;
-	}
-
-	foreach ( $cart_contents as $cart_item ) {
-		$product_id = $cart_item['product_id'] ?? 0;
-		if ( ! $product_id ) {
-			continue;
-		}
-
-		if ( '1' !== get_post_meta( $product_id, '_ships_free', true ) ) {
-			return false;
-		}
-	}
-
-	return true;
+	return extrachill_shop_products_ship_free( array_column( $cart->get_cart(), 'product_id' ) );
 }
 
 /**
