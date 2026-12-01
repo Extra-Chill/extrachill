@@ -125,6 +125,26 @@ describe( 'login block two-factor step', () => {
 		act( () => root.unmount() );
 	} );
 
+	test( 'resumes the GitHub browser challenge through the shared code step', async () => {
+		const challengeUrl = `${ REST_ROOT }extrachill/v1/auth/github/challenge`;
+		fetch.mockImplementationOnce( () => jsonResponse( 200, {
+			challenge: challengeResponse(),
+			deviceId: DEVICE_ID,
+			continueUrl: CONTINUE_URL,
+		} ) );
+		act( () => root.render( <LoginRegisterApp config={ {
+			githubChallengeUrl: challengeUrl,
+			loginRedirectUrl: DESTINATION,
+			successRedirectUrl: DESTINATION,
+			turnstileHtml: '',
+		} } navigate={ assign } /> ) );
+		await flushPromises();
+
+		expect( fetch ).toHaveBeenCalledWith( challengeUrl, { method: 'POST', credentials: 'same-origin' } );
+		expect( container.querySelector( '#two_factor_code' ) ).not.toBeNull();
+		expect( assign ).not.toHaveBeenCalled();
+	} );
+
 	async function submitPassword( loginBody ) {
 		fetch.mockImplementationOnce( () => jsonResponse( 200, loginBody ) );
 		container.querySelector( 'input[name="log"]' ).value = 'chubes';

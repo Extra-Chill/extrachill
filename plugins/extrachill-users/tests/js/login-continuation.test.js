@@ -229,6 +229,30 @@ describe( 'Google authentication intent', () => {
 	} );
 } );
 
+describe( 'GitHub sign-in', () => {
+	test( 'hides GitHub without a configured URL and labels both tabs', () => {
+		const previousActEnvironment = global.IS_REACT_ACT_ENVIRONMENT;
+		global.IS_REACT_ACT_ENVIRONMENT = true;
+		const container = document.createElement( 'div' );
+		const root = createRoot( container );
+		const githubUrl = 'https://community.extrachill.com/wp-json/extrachill/v1/auth/github/start';
+
+		try {
+			act( () => root.render( <GoogleButtons githubUrl="" /> ) );
+			expect( container.textContent ).not.toContain( 'GitHub' );
+			act( () => root.render( <GoogleButtons githubUrl={ githubUrl } /> ) );
+			expect( container.querySelector( '.google-signin-button' ) ).not.toBeNull();
+			expect( container.querySelector( 'a' ).href ).toBe( githubUrl );
+			expect( container.querySelector( 'a' ).textContent ).toBe( 'Continue with GitHub' );
+			act( () => root.render( <GoogleButtons googleEnabled={ false } githubUrl={ githubUrl } registration /> ) );
+			expect( container.querySelector( 'a' ).textContent ).toBe( 'Sign up with GitHub' );
+		} finally {
+			act( () => root.unmount() );
+			global.IS_REACT_ACT_ENVIRONMENT = previousActEnvironment;
+		}
+	} );
+} );
+
 describe( 'registration newsletter consent', () => {
 	let root;
 	let container;
