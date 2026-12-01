@@ -18,18 +18,30 @@ function ec_register_link_page_feed_sources() {
 		'rss',
 		array(
 			'label'       => 'RSS / Atom',
+			'icon'        => '📡',
+			'description' => 'Posts from any blog, newsletter or podcast. Paste the site address and its feed is found for you.',
 			'feed_items'  => 'ec_link_page_rss_feed_items',
+			'connect'     => 'ec_connect_link_page_rss_source',
+			'status'      => 'ec_link_page_rss_source_status',
 			'feed_schema' => array(
-				'url'   => array(
+				'url'      => array(
 					'type'        => 'string',
 					'format'      => 'uri',
-					'description' => 'Absolute HTTP(S) RSS or Atom URL. Polled hourly in the background; never fetched while a page renders.',
+					'label'       => 'Website or feed URL',
+					'description' => 'Absolute HTTP(S) site or RSS/Atom URL. A site address is replaced by the feed it advertises when saved. Polled hourly in the background; never fetched while a page renders.',
 					'required'    => true,
 				),
-				'label' => array(
+				'label'    => array(
 					'type'        => 'string',
+					'label'       => 'Source label',
 					'description' => 'Optional source label shown when items span sources. Defaults to the feed host without www.',
 					'maxLength'   => 100,
+				),
+				'site_url' => array(
+					'type'        => 'string',
+					'format'      => 'uri',
+					'ui'          => 'hidden',
+					'description' => 'Site address the feed URL was discovered from. Set when the feed section is saved.',
 				),
 			),
 		)
@@ -53,10 +65,12 @@ function ec_sanitize_link_page_feed_config( $config ) {
 		'sources' => array(),
 	);
 	foreach ( $config['sources'] as &$source ) {
-		if ( isset( $source['url'] ) ) {
-			$source['url'] = ec_link_page_thumbnail_url( $source['url'] );
-			if ( ! $source['url'] || ! wp_parse_url( $source['url'], PHP_URL_HOST ) ) {
-				return new WP_Error( 'invalid_link_page_feed_url', 'The feed URL must be an absolute HTTP(S) URL.', array( 'status' => 400 ) );
+		foreach ( array( 'url', 'site_url' ) as $url_field ) {
+			if ( isset( $source[ $url_field ] ) ) {
+				$source[ $url_field ] = ec_link_page_thumbnail_url( $source[ $url_field ] );
+				if ( ! $source[ $url_field ] || ! wp_parse_url( $source[ $url_field ], PHP_URL_HOST ) ) {
+					return new WP_Error( 'invalid_link_page_feed_url', 'The feed URL must be an absolute HTTP(S) URL.', array( 'status' => 400 ) );
+				}
 			}
 		}
 	}

@@ -85,7 +85,7 @@ function ec_link_page_layout_editor_configuration( $configuration ) {
 	if ( ec_link_page_tabs_available() ) {
 		$configuration['pageLayout'] = array(
 			'presets' => array_map( static fn( $preset ) => $preset['label'], ec_link_page_tab_presets() ),
-			'sources' => array_map( static fn( $source ) => array_intersect_key( $source, array_flip( array( 'id', 'label', 'feed_schema' ) ) ), ec_link_page_feed_sources() ),
+			'sources' => array_map( 'ec_link_page_section_source_editor_descriptor', ec_link_page_feed_sources() ),
 		);
 	}
 	return $configuration;

@@ -291,3 +291,103 @@
 .ec-editor__first-steps {
 	margin: 0 0 16px;
 }
+
+/* In-place layout builder: tab bar pills and the section source picker. */
+.ec-lpe-layout__builder {
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+	margin: 0;
+	padding: 0;
+	border: 0;
+	min-width: 0;
+}
+
+.ec-lpe-tab-bar,
+.ec-lpe-section-list,
+.ec-lpe-source-list,
+.ec-lpe-source-grid {
+	list-style: none;
+	margin: 0;
+	padding: 0;
+}
+
+.ec-lpe-tab-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.ec-lpe-tab-bar__item {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+}
+
+.ec-lpe-tab-bar__item[draggable="true"] {
+	cursor: grab;
+}
+
+.ec-lpe-tab-pill {
+	border-radius: 999px;
+}
+
+.ec-lpe-tab-pill.is-active {
+	font-weight: 700;
+	outline: 2px solid var(--accent, #53940b);
+	outline-offset: 1px;
+}
+
+.ec-lpe-tab-builder__add,
+.ec-lpe-connect,
+.ec-lpe-more-options,
+.ec-lpe-section-list {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.ec-lpe-tab-builder__actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.ec-lpe-source-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+	gap: 12px;
+	margin-bottom: 12px;
+}
+
+.ec-lpe-source-card {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+	width: 100%;
+	height: 100%;
+	text-align: left;
+	color: inherit;
+	cursor: pointer;
+}
+
+.ec-lpe-source-card__icon {
+	font-size: 1.5em;
+}
+
+.ec-lpe-source {
+	padding: 8px 0;
+	border-bottom: 1px solid var(--border-color, #444);
+}
+
+.ec-lpe-source__status {
+	margin: 4px 0;
+	color: var(--muted-text, #aaa);
+}
+
+.ec-lpe-more-options summary {
+	cursor: pointer;
+	font-weight: 600;
+}

@@ -847,3 +847,173 @@ function ec_link_page_rss_source_label( $link_page_id, $source ) {
 	$host = strtolower( (string) wp_parse_url( (string) ( $source['url'] ?? '' ), PHP_URL_HOST ) );
 	return '' !== $host ? (string) preg_replace( '/^www\./', '', $host ) : 'RSS';
 }
+
+/**
+ * Find the feed a site advertises with `<link rel="alternate">`.
+ *
+ * Returns the first RSS or Atom alternate in document order, resolved
+ * against the page URL, or an empty string.
+ *
+ * @param string $html     HTML document.
+ * @param string $base_url URL the document was fetched from.
+ * @return string
+ */
+function ec_link_page_feed_discover_link( $html, $base_url ) {
+	if ( ! preg_match_all( '/<link\b[^>]*>/i', (string) $html, $tags ) ) {
+		return '';
+	}
+	foreach ( $tags[0] as $tag ) {
+		$attributes = array();
+		if ( preg_match_all( '/\b(rel|type|href)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))/i', $tag, $pairs, PREG_SET_ORDER ) ) {
+			foreach ( $pairs as $pair ) {
+				$attributes[ strtolower( $pair[1] ) ] = html_entity_decode( ( $pair[2] ?? '' ) . ( $pair[3] ?? '' ) . ( $pair[4] ?? '' ), ENT_QUOTES, 'UTF-8' );
+			}
+		}
+		$rels = preg_split( '/\s+/', strtolower( trim( $attributes['rel'] ?? '' ) ) );
+		$type = strtolower( trim( $attributes['type'] ?? '' ) );
+		if ( ! in_array( 'alternate', (array) $rels, true ) || ! in_array( $type, array( 'application/rss+xml', 'application/atom+xml' ), true ) || '' === trim( $attributes['href'] ?? '' ) ) {
+			continue;
+		}
+		$url = ec_link_page_feed_url( ec_link_page_feed_absolute_url( trim( $attributes['href'] ), $base_url ) );
+		if ( '' !== $url ) {
+			return $url;
+		}
+	}
+	return '';
+}
+
+/** Resolve a possibly relative href against an absolute base URL. */
+function ec_link_page_feed_absolute_url( $href, $base_url ) {
+	if ( preg_match( '#^https?://#i', $href ) ) {
+		return $href;
+	}
+	$base = wp_parse_url( (string) $base_url );
+	if ( ! is_array( $base ) || empty( $base['host'] ) ) {
+		return '';
+	}
+	$scheme = strtolower( $base['scheme'] ?? 'https' );
+	if ( 0 === strpos( $href, '//' ) ) {
+		return $scheme . ':' . $href;
+	}
+	$origin = $scheme . '://' . $base['host'] . ( isset( $base['port'] ) ? ':' . $base['port'] : '' );
+	if ( 0 === strpos( $href, '/' ) ) {
+		return $origin . $href;
+	}
+	$path = $base['path'] ?? '/';
+	$dir  = substr( $path, 0, (int) strrpos( $path, '/' ) + 1 );
+	return $origin . ( '' !== $dir ? $dir : '/' ) . $href;
+}
+
+/**
+ * Resolve any pasted URL (site homepage or feed) to a feed URL and title.
+ *
+ * Runs only while a feed section is saved, never during render. A URL that
+ * is already a feed is kept. A web page is searched for an advertised feed.
+ * A transient fetch failure keeps the URL as entered so background
+ * ingestion can retry and report the error.
+ *
+ * @param string $url Absolute HTTP(S) URL.
+ * @return array{url: string, title: string}|WP_Error
+ */
+function ec_discover_link_page_feed( $url ) {
+	$body = ec_fetch_link_page_feed_url( $url, 1048576 );
+	if ( is_wp_error( $body ) ) {
+		if ( 'link_page_feed_url_rejected' === $body->get_error_code() ) {
+			return new WP_Error( 'link_page_feed_url_rejected', $body->get_error_message(), array( 'status' => 400 ) );
+		}
+		return array(
+			'url'   => $url,
+			'title' => '',
+		);
+	}
+	$parsed = ec_parse_link_page_feed( $body );
+	if ( ! is_wp_error( $parsed ) ) {
+		return array(
+			'url'   => $url,
+			'title' => $parsed['title'],
+		);
+	}
+	$feed_url = ec_link_page_feed_discover_link( $body, $url );
+	if ( '' === $feed_url ) {
+		return new WP_Error( 'link_page_feed_not_found', 'No RSS or Atom feed was found at that address. Paste the feed URL instead.', array( 'status' => 400 ) );
+	}
+	$feed_body = ec_fetch_link_page_feed_url( $feed_url );
+	if ( is_wp_error( $feed_body ) && 'link_page_feed_url_rejected' === $feed_body->get_error_code() ) {
+		return new WP_Error( 'link_page_feed_url_rejected', $feed_body->get_error_message(), array( 'status' => 400 ) );
+	}
+	$feed = is_wp_error( $feed_body ) ? $feed_body : ec_parse_link_page_feed( $feed_body );
+	return array(
+		'url'   => $feed_url,
+		'title' => is_wp_error( $feed ) ? '' : $feed['title'],
+	);
+}
+
+/**
+ * Connect callback for the rss source: discover the feed behind a pasted URL.
+ *
+ * The discovered feed URL replaces `url`, the pasted address is kept in
+ * `site_url`. The label stays optional; rendering falls back to the feed host.
+ *
+ * @param array $source  Source configuration being saved.
+ * @param array $context Save context (unused).
+ * @return array|WP_Error
+ */
+function ec_connect_link_page_rss_source( $source, $context = array() ) {
+	unset( $context );
+	$url = trim( (string) ( $source['url'] ?? '' ) );
+	if ( '' === $url ) {
+		return $source;
+	}
+	if ( ! preg_match( '#^[a-z][a-z0-9+.-]*://#i', $url ) ) {
+		$url = 'https://' . ltrim( $url, '/' );
+	}
+	if ( ! preg_match( '#^https?://#i', $url ) || ! wp_parse_url( $url, PHP_URL_HOST ) ) {
+		return new WP_Error( 'invalid_link_page_feed_url', 'The feed URL must be an absolute HTTP(S) URL.', array( 'status' => 400 ) );
+	}
+	$discovered = ec_discover_link_page_feed( $url );
+	if ( is_wp_error( $discovered ) ) {
+		return $discovered;
+	}
+	$source['url'] = $discovered['url'];
+	if ( $discovered['url'] !== $url ) {
+		$source['site_url'] = $url;
+	} else {
+		unset( $source['site_url'] );
+	}
+	// An empty label is dropped so rendering falls back to the short feed host.
+	if ( '' === trim( (string) ( $source['label'] ?? '' ) ) ) {
+		unset( $source['label'] );
+	}
+	return $source;
+}
+
+/**
+ * Read-only ingestion status for one rss source, for the editor.
+ *
+ * @param int   $link_page_id Link page ID.
+ * @param array $source       Configured source.
+ * @return array{state: string, fetched_at: string, item_count: int, title: string, error: string}
+ */
+function ec_link_page_rss_source_status( $link_page_id, $source ) {
+	$feed     = ec_link_page_ingested_feed( (int) $link_page_id, $source );
+	$messages = array(
+		'link_page_feed_fetch_failed'     => 'The feed could not be fetched.',
+		'link_page_feed_invalid'          => 'The address did not return a readable RSS or Atom feed.',
+		'link_page_feed_url_rejected'     => 'The feed URL is not a public HTTP(S) address.',
+		'link_page_feed_http_unavailable' => 'Feeds cannot be fetched on this site right now.',
+	);
+	$error    = (string) ( $feed['error'] ?? '' );
+	$state    = 'pending';
+	if ( '' !== $error ) {
+		$state = 'error';
+	} elseif ( ! empty( $feed['fetched_at'] ) ) {
+		$state = 'ok';
+	}
+	return array(
+		'state'      => $state,
+		'fetched_at' => (string) ( $feed['fetched_at'] ?? '' ),
+		'item_count' => is_array( $feed['items'] ?? null ) ? count( $feed['items'] ) : 0,
+		'title'      => (string) ( $feed['title'] ?? '' ),
+		'error'      => '' === $error ? '' : ( $messages[ $error ] ?? 'The feed could not be updated.' ),
+	);
+}

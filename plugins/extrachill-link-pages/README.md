@@ -26,6 +26,18 @@ not who can view them. Published Link Pages render saved tabs, tab URLs, and fee
 for everyone, including logged-out visitors. Pages without saved tabs render
 without tab navigation.
 
+In the editor, flagged owners edit tabs on a tab bar (click a selected pill to
+rename it, Alt + arrow keys or drag to reorder, "+" to add) and add sections
+from a card picker built from the section-source registry. Sources registered
+with `ec_register_link_page_section_source()` can add optional, generic hints:
+`icon` and `description` for the card, and per-field `label` and `ui` in
+`feed_schema`. Fields marked `ui: auto` (resolved by the source's `auto_config`
+callback when omitted) or `ui: hidden` (managed by its `connect` callback) are
+never shown. `connect` runs only when a feed section is saved with a new or
+changed source, never while a page renders; the `rss` source uses it to
+discover the feed behind a pasted site URL. An optional `status` callback
+reports read-only state shown under each connected source.
+
 ## Backfilling legacy artist content
 
 Artist, venue, and promoter Link Pages seed their title, bio, and any available
