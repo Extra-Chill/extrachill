@@ -85,6 +85,15 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 - **Exposure:** `show_in_rest` true. The route `GET /extrachill/v1/shop/taxonomy-counts` ([taxonomy counts route](../../extrachill-api/docs/routes/shop/taxonomy-counts.md)) does **not** call this ability. It runs the same logic itself and calls `extrachill/taxonomy-post-counts` directly. No CLI command was found.
 - **Side effects:** Bulk queries read and write the `ec_shop_counts_{taxonomy}` transient (6 hours). On a cold cache the ability runs `extrachill/taxonomy-post-counts` when it is registered. Otherwise it falls back to `get_terms()`.
 
+### `extrachill-shop/link-page-products`
+
+- **Purpose:** List the products a Link Page owner sells, as feed cards for the Link Pages `products` section source. Link Pages render and are edited on sites where the shop isn't loaded, so they read through this ability.
+- **Input:** `owner_reference` (string, required; the Link Page owner reference), `limit` (integer, default 10, 1–25). No other fields are accepted: the seller is always the owner.
+- **Output:** `{ items }`. Each item has `title`, `url`, `date`, `image` (thumbnail URL), `price` and `regular_price` (formatted; `regular_price` only when on sale), and `in_stock`. Only artist profile owners sell products; other owners get an empty list.
+- **Permission:** None (`__return_true`). The ability is public and reads only published, purchasable, catalog-visible products.
+- **Exposure:** `show_in_rest` true, read-only (`GET /wp-abilities/v1/abilities/extrachill-shop/link-page-products/run`). Link Pages calls it through `ec_cross_site_rest_request( 'shop', ... )`.
+- **Side effects:** None.
+
 ## Seller orders and refunds
 
 ### `extrachill/shop-list-orders`

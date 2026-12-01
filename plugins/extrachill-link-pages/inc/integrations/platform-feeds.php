@@ -19,6 +19,18 @@ function ec_register_link_page_platform_feed_sources() {
 			'order'       => 'upcoming',
 		)
 	);
+	ec_register_link_page_section_source(
+		'products',
+		array(
+			'label'         => 'Shop products',
+			'display_label' => 'Shop',
+			'icon'          => '🛍️',
+			'description'   => 'Your merch from the Extra Chill shop.',
+			'feed_items'    => 'ec_link_page_products_feed_items',
+			// Products have no meaningful publish-date order; list the newest first.
+			'order'         => 'newest',
+		)
+	);
 	$id = array(
 		'type'    => 'integer',
 		'minimum' => 1,
@@ -138,6 +150,47 @@ function ec_link_page_shows_feed_items( $context, $config, $limit ) {
 		),
 		$result['upcoming'] ?? array()
 	) : array();
+}
+
+/**
+ * Read the owner's purchasable products through the shop's canonical adapter.
+ *
+ * The shop is loaded only on its own site, so other sites read through the
+ * `extrachill-shop/link-page-products` ability. The seller always comes from
+ * the page owner, never from the section config.
+ *
+ * @param array $context Feed context with `owner_reference`.
+ * @param array $config  Source config (unused: the seller is the owner).
+ * @param int   $limit   Maximum items.
+ * @return array<int,array>
+ */
+function ec_link_page_products_feed_items( $context, $config, $limit ) {
+	unset( $config );
+	$reference = (string) ( $context['owner_reference'] ?? '' );
+	if ( '' === $reference ) {
+		return array();
+	}
+	if ( function_exists( 'extrachill_shop_link_page_products_feed_items' ) ) {
+		$items = extrachill_shop_link_page_products_feed_items( $context, array(), $limit );
+	} elseif ( function_exists( 'ec_cross_site_rest_request' ) ) {
+		$result = ec_cross_site_rest_request(
+			'shop',
+			'GET',
+			'/wp-abilities/v1/abilities/extrachill-shop/link-page-products/run',
+			array(
+				'query' => array(
+					'input' => array(
+						'owner_reference' => $reference,
+						'limit'           => max( 1, min( 25, (int) $limit ) ),
+					),
+				),
+			)
+		);
+		$items  = is_array( $result ) ? ( $result['items'] ?? array() ) : array();
+	} else {
+		return array();
+	}
+	return is_array( $items ) ? array_values( array_filter( $items, 'is_array' ) ) : array();
 }
 
 /** Read published, non-password-protected coverage from the canonical main site. */

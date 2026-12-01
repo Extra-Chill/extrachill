@@ -11,22 +11,91 @@
 
 defined( 'ABSPATH' ) || exit;
 
-add_action( 'plugins_loaded', 'extrachill_shop_register_link_page_products_source', 40 );
+add_action( 'wp_abilities_api_init', 'extrachill_shop_register_link_page_products_ability' );
 
-/** Optional Link Pages integration, deferred until all plugins are loaded. */
-function extrachill_shop_register_link_page_products_source() {
-	if ( ! function_exists( 'ec_register_link_page_section_source' ) ) {
+/**
+ * Public read of a Link Page owner's products.
+ *
+ * Link Pages render and are edited on sites where the shop is not loaded, so
+ * the `products` section source (registered by Link Pages) reads through this
+ * ability on the shop site.
+ */
+function extrachill_shop_register_link_page_products_ability() {
+	if ( ! function_exists( 'wp_register_ability' ) ) {
 		return;
 	}
-	ec_register_link_page_section_source(
-		'products',
+	wp_register_ability(
+		'extrachill-shop/link-page-products',
 		array(
-			'label'         => 'Shop products',
-			'display_label' => 'Shop',
-			'feed_items'    => 'extrachill_shop_link_page_products_feed_items',
-			// Products have no meaningful publish-date order; list the newest first.
-			'order'         => 'newest',
+			'label'               => 'Link Page products',
+			'description'         => 'Published, purchasable products sold by a Link Page owner, as feed cards.',
+			'category'            => 'extrachill-shop',
+			'input_schema'        => array(
+				'type'                 => 'object',
+				'required'             => array( 'owner_reference' ),
+				'additionalProperties' => false,
+				'properties'           => array(
+					'owner_reference' => array(
+						'type'        => 'string',
+						'minLength'   => 1,
+						'maxLength'   => 200,
+						'description' => 'Link Page owner reference. Only artist profile owners sell products.',
+					),
+					'limit'           => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+						'maximum' => 25,
+						'default' => 10,
+					),
+				),
+			),
+			'output_schema'       => array(
+				'type'       => 'object',
+				'properties' => array(
+					'items' => array(
+						'type'  => 'array',
+						'items' => array(
+							'type'       => 'object',
+							'properties' => array(
+								'title'         => array( 'type' => 'string' ),
+								'url'           => array( 'type' => 'string' ),
+								'date'          => array( 'type' => 'string' ),
+								'image'         => array( 'type' => 'string' ),
+								'price'         => array( 'type' => 'string' ),
+								'regular_price' => array( 'type' => 'string' ),
+								'in_stock'      => array( 'type' => 'boolean' ),
+							),
+						),
+					),
+				),
+			),
+			'execute_callback'    => 'extrachill_shop_link_page_products_ability',
+			'permission_callback' => '__return_true',
+			'meta'                => array(
+				'show_in_rest' => true,
+				'annotations'  => array(
+					'readonly'   => true,
+					'idempotent' => true,
+				),
+			),
 		)
+	);
+}
+
+/**
+ * Execute `extrachill-shop/link-page-products`.
+ *
+ * @param array $input Ability input.
+ * @return array{items: array<int,array>}
+ */
+function extrachill_shop_link_page_products_ability( $input ) {
+	$input = is_array( $input ) ? $input : array();
+	return array(
+		'items' => extrachill_shop_link_page_products_feed_items(
+			array( 'owner_reference' => (string) ( $input['owner_reference'] ?? '' ) ),
+			array(),
+			(int) ( $input['limit'] ?? 10 )
+		),
 	);
 }
 

@@ -89,12 +89,23 @@ final class LinkPageProductsTest extends TestCase {
 		return $product;
 	}
 
-	public function test_registers_a_newest_first_products_source(): void {
-		extrachill_shop_register_link_page_products_source();
-		$source = $GLOBALS['test_link_page_sources']['products'];
-		$this->assertSame( 'newest', $source['order'] );
-		$this->assertSame( 'extrachill_shop_link_page_products_feed_items', $source['feed_items'] );
-		$this->assertArrayNotHasKey( 'feed_schema', $source, 'The seller is never taken from the config.' );
+	public function test_registers_a_public_readonly_ability_for_other_sites(): void {
+		unset( $GLOBALS['test_abilities']['extrachill-shop/link-page-products'] );
+		extrachill_shop_register_link_page_products_ability();
+		$args = $GLOBALS['test_abilities']['extrachill-shop/link-page-products'];
+		$this->assertSame( 'extrachill-shop', $args['category'] );
+		$this->assertSame( '__return_true', $args['permission_callback'] );
+		$this->assertTrue( $args['meta']['show_in_rest'] );
+		$this->assertTrue( $args['meta']['annotations']['readonly'] );
+		$this->assertSame( array( 'owner_reference' ), $args['input_schema']['required'] );
+		$this->assertFalse( $args['input_schema']['additionalProperties'], 'The seller is never taken from the input.' );
+		$this->assertArrayNotHasKey( 'products', $GLOBALS['test_link_page_sources'] ?? array(), 'Link Pages registers the source.' );
+	}
+
+	public function test_ability_returns_no_items_for_non_artist_owners(): void {
+		$this->product( 101, 12114 );
+		$this->assertSame( array( 'items' => array() ), extrachill_shop_link_page_products_ability( array( 'owner_reference' => 'post:13:page:5' ) ) );
+		$this->assertSame( array( 'items' => array() ), extrachill_shop_link_page_products_ability( array() ) );
 	}
 
 	public function test_returns_only_the_owners_purchasable_products(): void {
