@@ -241,7 +241,8 @@ function ec_users_notification_push_on_insert( $notification_id, $user_id, $noti
 	}
 
 	// Optional dependency: without wp-native-auth this channel does nothing.
-	if ( ! function_exists( EC_NOTIFICATIONS_PUSH_PRIMITIVE ) ) {
+	$push_primitive = EC_NOTIFICATIONS_PUSH_PRIMITIVE;
+	if ( ! is_callable( $push_primitive ) ) {
 		return null;
 	}
 
@@ -255,7 +256,7 @@ function ec_users_notification_push_on_insert( $notification_id, $user_id, $noti
 	}
 
 	try {
-		$result = call_user_func( EC_NOTIFICATIONS_PUSH_PRIMITIVE, $user_id, $message );
+		$result = call_user_func( $push_primitive, $user_id, $message );
 	} catch ( \Throwable $e ) {
 		error_log( sprintf( 'ec_notifications_push: send failed for user %d, notification %d: %s', $user_id, $notification_id, substr( $e->getMessage(), 0, 200 ) ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- canonical operational logging surface.
 		return null;

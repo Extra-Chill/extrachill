@@ -18,6 +18,12 @@
 parameters:
 	level: 5
 	treatPhpDocTypesAsCertain: false
+	# WP-CLI defines WP_CLI at runtime. The extrachill-network validation
+	# dependency is scanned for declarations, and one of its CLI probes defines
+	# WP_CLI as true, which would otherwise make the canonical
+	# `defined( 'WP_CLI' ) && WP_CLI` guard look always-true.
+	dynamicConstantNames:
+		- WP_CLI
 	# Production runs PHP 8.4. Allow PHPStan to recognise native PHP 8.0+
 	# union types (e.g. `null|WP_Error`) and matching narrowing semantics.
 	phpVersion: 80000
