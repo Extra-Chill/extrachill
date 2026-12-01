@@ -36,6 +36,9 @@ const EC_LINK_PAGE_FEED_THUMB_SIZE = 160;
 /** Largest source image downloaded for a thumbnail. */
 const EC_LINK_PAGE_FEED_THUMB_MAX_BYTES = 5242880;
 
+/** Thumbnail download attempts per source image before it is left imageless. */
+const EC_LINK_PAGE_FEED_THUMB_MAX_ATTEMPTS = 4;
+
 /** Stable key for one feed URL. */
 function ec_link_page_feed_source_key( $url ) {
 	return 'rss-' . substr( md5( strtolower( trim( (string) $url ) ) ), 0, 12 );
@@ -516,7 +519,7 @@ function ec_merge_link_page_ingested_items( array $existing, array $incoming ) {
 				if ( $incoming_image === $previous['image_source'] ) {
 					$item['image'] = $previous['image'];
 				} else {
-					unset( $item['image_source'], $item['image_local'] );
+					unset( $item['image_source'], $item['image_local'], $item['image_failed_at'], $item['image_attempts'] );
 				}
 			}
 			$merged[ $index ] = $item;
@@ -544,7 +547,8 @@ function ec_resolve_link_page_feed_item_images( array $items ) {
 	}
 	$budget = 5;
 	foreach ( $items as &$item ) {
-		if ( ! empty( $item['image'] ) || ! empty( $item['image_checked'] ) ) {
+		// Items with an `image_source` had a feed image whose thumbnail failed; that is retried, not replaced.
+		if ( ! empty( $item['image'] ) || ! empty( $item['image_checked'] ) || ! empty( $item['image_source'] ) ) {
 			continue;
 		}
 		if ( $budget-- <= 0 ) {
@@ -639,8 +643,10 @@ function ec_resolve_link_page_feed_image_url( $url ) {
  * core's image editor, and saved under the storage site's uploads as
  * `link-page-feed-thumbs/{link_page_id}/{md5(source url)}.{ext}`. An existing
  * file for the same source URL is reused without a download. On failure the
- * item keeps no image. The original feed URL stays in `image_source` so later
- * polls keep the local image. Disable with the
+ * item keeps no image and records `image_failed_at` and `image_attempts`;
+ * later polls retry with backoff (see ec_link_page_feed_thumb_retry_due()).
+ * The original feed URL stays in `image_source` so later polls keep the local
+ * image. Retries share the per-run download budget. Disable with the
  * `ec_link_page_feed_local_thumbnails` filter.
  *
  * @param int   $link_page_id Link page ID on the storage site.
@@ -656,33 +662,88 @@ function ec_localize_link_page_feed_item_images( $link_page_id, array $items, &$
 	if ( ! $location ) {
 		return $items;
 	}
+	$now = time();
 	foreach ( $items as &$item ) {
-		if ( empty( $item['image'] ) || ! empty( $item['image_local'] ) ) {
+		if ( ! empty( $item['image_local'] ) ) {
 			continue;
 		}
-		$source = (string) ( $item['image_source'] ?? $item['image'] );
-		$hash   = md5( $source );
-		$file   = ec_link_page_feed_existing_thumb( $location['dir'], $hash );
+		$retry = empty( $item['image'] );
+		if ( $retry && ! ec_link_page_feed_thumb_retry_due( $item, $now ) ) {
+			continue;
+		}
+		$attempts = $retry ? ec_link_page_feed_thumb_attempts( $item ) : 0;
+		$source   = (string) ( $retry ? $item['image_source'] : ( $item['image_source'] ?? $item['image'] ) );
+		$hash     = md5( $source );
+		$file     = ec_link_page_feed_existing_thumb( $location['dir'], $hash );
 		if ( '' === $file ) {
 			if ( $budget <= 0 ) {
 				continue;
 			}
 			--$budget;
-			$file = ec_create_link_page_feed_thumb( (string) $item['image'], $location['dir'], $hash );
+			$file = ec_create_link_page_feed_thumb( $retry ? $source : (string) $item['image'], $location['dir'], $hash );
 		}
 		$item['image_source'] = $source;
 		if ( '' === $file ) {
-			// Checked: og:image lookup must not replace the failed image with another remote one.
-			$item['image']         = '';
-			$item['image_checked'] = true;
+			// The kept `image_source` stops og:image lookup from replacing the failed image.
+			$item['image']           = '';
+			$item['image_attempts']  = $attempts + 1;
+			$item['image_failed_at'] = $now;
 			unset( $item['image_local'] );
 			continue;
 		}
 		$item['image']       = $location['url'] . '/' . $file;
 		$item['image_local'] = $file;
+		unset( $item['image_failed_at'], $item['image_attempts'] );
 	}
 	unset( $item );
 	return $items;
+}
+
+/**
+ * Failed thumbnail downloads recorded for one item.
+ *
+ * Items stored before failures were timestamped (no image, an `image_source`
+ * and no `image_failed_at`) count as one failed attempt.
+ *
+ * @param array $item Stored item.
+ * @return int
+ */
+function ec_link_page_feed_thumb_attempts( array $item ) {
+	if ( isset( $item['image_attempts'] ) ) {
+		return max( 0, (int) $item['image_attempts'] );
+	}
+	return empty( $item['image'] ) && ! empty( $item['image_source'] ) ? 1 : 0;
+}
+
+/**
+ * Whether a failed thumbnail should be downloaded again on this poll.
+ *
+ * Backoff after the 1st, 2nd and later failures is 1 hour, 6 hours and
+ * 24 hours; after EC_LINK_PAGE_FEED_THUMB_MAX_ATTEMPTS failures the item
+ * stays imageless until its feed image changes. Legacy failures without
+ * `image_failed_at` are due immediately.
+ *
+ * @param array $item Stored item.
+ * @param int   $now  Current Unix time.
+ * @return bool
+ */
+function ec_link_page_feed_thumb_retry_due( array $item, $now ) {
+	if ( ! empty( $item['image'] ) || empty( $item['image_source'] ) ) {
+		return false;
+	}
+	$attempts = ec_link_page_feed_thumb_attempts( $item );
+	if ( $attempts >= EC_LINK_PAGE_FEED_THUMB_MAX_ATTEMPTS ) {
+		return false;
+	}
+	if ( ! isset( $item['image_failed_at'] ) ) {
+		return true;
+	}
+	$backoff = array(
+		1 => 3600,
+		2 => 21600,
+	);
+	$delay   = $backoff[ $attempts ] ?? 86400;
+	return (int) $now >= (int) $item['image_failed_at'] + $delay;
 }
 
 /**
