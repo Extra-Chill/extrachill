@@ -750,7 +750,11 @@ function ec_create_link_page_feed_thumb( $url, $dir, $hash ) {
 	$file   = '';
 	$editor = wp_get_image_editor( $temp );
 	if ( ! is_wp_error( $editor ) ) {
-		$resized = $editor->resize( EC_LINK_PAGE_FEED_THUMB_SIZE, EC_LINK_PAGE_FEED_THUMB_SIZE, true );
+		$size = $editor->get_size();
+		// Core refuses to crop an image already within both bounds; keep it as is.
+		$resized = ( ! empty( $size['width'] ) && $size['width'] <= EC_LINK_PAGE_FEED_THUMB_SIZE && $size['height'] <= EC_LINK_PAGE_FEED_THUMB_SIZE )
+			? true
+			: $editor->resize( EC_LINK_PAGE_FEED_THUMB_SIZE, EC_LINK_PAGE_FEED_THUMB_SIZE, true );
 		$saved   = is_wp_error( $resized ) ? $resized : $editor->save( $dir . '/' . $hash . '.' . $extension, $info['mime'] );
 		if ( ! is_wp_error( $saved ) && ! empty( $saved['path'] ) && is_file( $saved['path'] ) ) {
 			$file = basename( $saved['path'] );
