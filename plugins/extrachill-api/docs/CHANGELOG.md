@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.69.0] - 2026-12-01
+
+### Added
+- sign in with Apple on the website
+
 ## [0.68.0] - 2026-12-01
 
 ### Added
