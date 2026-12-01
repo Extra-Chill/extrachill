@@ -344,10 +344,10 @@ function ec_seo_compute_offer_url( string $ticket_url, string $fallback_url, ?ca
  */
 function ec_seo_resolve_offer_url( string $ticket_url, string $fallback_url ): string {
 	$is_affiliate = function_exists( 'data_machine_events_is_affiliate_ticket_url' )
-		? 'data_machine_events_is_affiliate_ticket_url'
+		? static fn( string $url ): bool => data_machine_events_is_affiliate_ticket_url( $url )
 		: null;
 	$unwrap       = function_exists( 'datamachine_unwrap_affiliate_url' )
-		? 'datamachine_unwrap_affiliate_url'
+		? static fn( string $url ): string => datamachine_unwrap_affiliate_url( $url )
 		: null;
 
 	$resolved = ec_seo_compute_offer_url( $ticket_url, $fallback_url, $is_affiliate, $unwrap );

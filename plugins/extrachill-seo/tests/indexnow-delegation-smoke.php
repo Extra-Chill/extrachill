@@ -21,15 +21,7 @@ $GLOBALS['indexnow_test_blog_options'] = array(
 $GLOBALS['indexnow_test_blog_id'] = 1;
 $GLOBALS['indexnow_test_stack']   = array();
 $GLOBALS['indexnow_test_hooks']   = array();
-$GLOBALS['indexnow_test_cache_clears'] = array();
-
-eval(
-	'namespace DataMachine\Core; class PluginSettings {
-		public static function clearCache(): void {
-			$GLOBALS["indexnow_test_cache_clears"][] = $GLOBALS["indexnow_test_blog_id"];
-		}
-	}'
-);
+$GLOBALS['indexnow_test_settings_writes'] = array();
 
 function get_site_option( $name, $default_value = false ) {
 	return $GLOBALS['indexnow_test_site_options'][ $name ] ?? $default_value;
@@ -45,6 +37,10 @@ function get_option( $name, $default_value = false ) {
 }
 
 function update_option( $name, $value ) {
+	if ( 'datamachine_settings' === $name ) {
+		// Data Machine clears its PluginSettings cache from this option's update hook.
+		$GLOBALS['indexnow_test_settings_writes'][] = $GLOBALS['indexnow_test_blog_id'];
+	}
 	$GLOBALS['indexnow_test_blog_options'][ $GLOBALS['indexnow_test_blog_id'] ][ $name ] = $value;
 	return true;
 }
@@ -138,7 +134,7 @@ $assert( false !== strpos( $settings, "get_option( 'datamachine_settings'" ), 'c
 $assert( false !== strpos( $settings, "empty( \$settings['indexnow_api_key'] )" ), 'migration does not overwrite a canonical key' );
 $assert( false !== strpos( $settings, "\$settings['indexnow_api_key'] = \$legacy_key" ), 'legacy key migrates one way to the canonical key' );
 $assert( false !== strpos( $settings, 'delete_site_option( EC_SEO_OPTION_INDEXNOW_KEY )' ), 'legacy key is retired after migration' );
-$assert( false !== strpos( $settings, "class_exists( '\\DataMachine\\Core\\PluginSettings' )" ), 'cache invalidation is guarded when Data Machine is unavailable' );
+$assert( false === strpos( $settings, 'clearCache' ), 'cache invalidation is left to Data Machine\'s update_option hook' );
 
 require_once $root . '/inc/core/settings.php';
 require_once $root . '/inc/core/indexnow.php';
@@ -146,12 +142,12 @@ require_once $root . '/inc/core/indexnow.php';
 $assert( 'legacy-key' === $GLOBALS['indexnow_test_blog_options'][1]['datamachine_settings']['indexnow_api_key'], 'empty canonical key receives legacy value' );
 $assert( 'canonical-key' === $GLOBALS['indexnow_test_blog_options'][2]['datamachine_settings']['indexnow_api_key'], 'existing canonical key is preserved' );
 $assert( ! isset( $GLOBALS['indexnow_test_site_options']['extrachill_seo_indexnow_key'] ), 'legacy network key is removed after all sites migrate' );
-$assert( array( 1 ) === $GLOBALS['indexnow_test_cache_clears'], 'migration clears cache in the blog context where it writes' );
+$assert( array( 1 ) === $GLOBALS['indexnow_test_settings_writes'], 'migration writes settings through update_option in the blog context where it migrates' );
 
 ExtraChill\SEO\Core\ec_seo_set_indexnow_key( 'replacement-key' );
 $assert( 'replacement-key' === $GLOBALS['indexnow_test_blog_options'][1]['datamachine_settings']['indexnow_api_key'], 'config writes the canonical key' );
 $assert( true === $GLOBALS['indexnow_test_blog_options'][1]['datamachine_settings']['indexnow_enabled'], 'config keeps canonical enabled state in sync' );
-$assert( array( 1, 1 ) === $GLOBALS['indexnow_test_cache_clears'], 'config write clears the Data Machine settings cache' );
+$assert( array( 1, 1 ) === $GLOBALS['indexnow_test_settings_writes'], 'config write goes through update_option so Data Machine clears its cache' );
 
 $GLOBALS['indexnow_test_ability'] = new IndexNow_Test_Ability();
 $result = ExtraChill\SEO\Core\ec_seo_indexnow_submit_urls(
