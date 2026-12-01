@@ -61,6 +61,7 @@ Finish by calling events_bot_review_decision exactly once with post_id, decision
 POLICY;
 
 	private static bool $registered = false;
+	/** @var array{agent_id:int,owner_id:int}|null */
 	private static ?array $agent    = null;
 
 	/** @var callable */
@@ -197,6 +198,7 @@ POLICY;
 				'detail' => array( 'type' => 'string' ),
 			),
 		);
+		// abilities-docs: extrachill/events-bot-review-decision
 		wp_register_ability(
 			self::DECISION_ABILITY,
 			array(
