@@ -139,7 +139,7 @@ final class TabLayoutTest extends TestCase {
 				),
 			)
 		);
-		$feed = array(
+		$feed                                = array(
 			'id'            => '40-section-4',
 			'type'          => 'feed',
 			'section_title' => 'SHOWS',
@@ -248,8 +248,167 @@ final class TabLayoutTest extends TestCase {
 		$this->assertSame( array( 'Shows', 'Coverage' ), array_column( $items, 'source' ) );
 	}
 
+	public function test_upcoming_source_order_follows_registration_and_hides_past_shows(): void {
+		$this->assertSame(
+			'invalid_link_page_section_source',
+			ec_register_link_page_section_source(
+				'bad_order',
+				array(
+					'label'      => 'Bad',
+					'feed_items' => '__return_empty_array',
+					'order'      => 'oldest',
+				)
+			)->get_error_code()
+		);
+		ec_register_link_page_section_source(
+			'tour_probe',
+			array(
+				'label'      => 'Tour',
+				'order'      => 'upcoming',
+				'feed_items' => static fn() => array(
+					array(
+						'title'   => 'Far show',
+						'url'     => 'https://events.test/far',
+						'date'    => '2026-09-01T20:00:00',
+						'excerpt' => 'Far Venue',
+					),
+					array(
+						'title'   => 'Past show',
+						'url'     => 'https://events.test/past',
+						'date'    => '2026-05-30T20:00:00',
+						'excerpt' => 'Old Venue',
+					),
+					array(
+						'title'      => 'Tonight',
+						'url'        => 'https://events.test/tonight',
+						'date'       => '2026-06-01T21:00:00',
+						'excerpt'    => 'The Royal American',
+						'ticket_url' => 'https://tickets.test/tonight',
+					),
+					array(
+						'title'   => 'Next week',
+						'url'     => 'https://events.test/next',
+						'date'    => '2026-06-08T20:00:00',
+						'excerpt' => 'Pour House',
+					),
+				),
+			)
+		);
+		$this->assertSame( 'upcoming', ec_link_page_feed_source_order( 'tour_probe' ) );
+		$this->assertSame( 'newest', ec_link_page_feed_source_order( 'rss' ), 'Sources default to newest first.' );
+
+		$GLOBALS['ec_test']['now'] = strtotime( '2026-06-01T23:00:00Z' );
+		$feed                      = $this->rss_feed();
+		$feed['source_config']     = array( 'sources' => array( array( 'type' => 'tour_probe' ) ) );
+		$html                      = ec_render_link_page_feed( $feed, 40 );
+		$positions                 = array_map( static fn( $title ) => strpos( $html, '>' . $title . '<' ), array( 'Tonight', 'Next week', 'Far show' ) );
+		$this->assertNotContains( false, $positions );
+		$sorted = $positions;
+		sort( $sorted );
+		$this->assertSame( $sorted, $positions, 'The next show is first.' );
+		$this->assertStringNotContainsString( 'Past show', $html, 'Shows that have passed drop off at render.' );
+		$this->assertStringContainsString( '<time datetime="2026-06-01">Mon, Jun 1, 2026</time>', $html );
+		$this->assertStringContainsString( '<span class="extrch-link-page-feed-excerpt">The Royal American</span>', $html );
+		$this->assertStringContainsString( 'href="https://events.test/tonight"', $html );
+		$this->assertStringContainsString( 'class="extrch-link-button-wrapper extrch-link-page-feed-tickets" href="https://tickets.test/tonight"', $html );
+		$this->assertSame( 1, substr_count( $html, 'extrch-link-page-feed-tickets' ), 'Only shows with a ticket URL get a ticket link.' );
+
+		// Once every show has passed, the section renders no list at all.
+		$GLOBALS['ec_test']['now'] = strtotime( '2026-10-01T00:00:00Z' );
+		$this->assertSame( '', ec_render_link_page_feed( $feed, 40 ) );
+	}
+
+	public function test_feed_section_cannot_mix_upcoming_and_newest_sources(): void {
+		ec_register_link_page_feed_sources();
+		ec_register_link_page_platform_feed_sources();
+		$this->assertSame( 'upcoming', ec_link_page_section_source_registry()->get( 'shows' )['order'] );
+		$this->assertSame( 'newest', ec_link_page_section_source_registry()->get( 'extra_chill_coverage' )['order'] );
+
+		$mixed = array( 'sources' => array( array( 'type' => 'shows' ), array( 'type' => 'extra_chill_coverage' ) ) );
+		$this->assertSame( 'mixed_link_page_feed_order', ec_sanitize_link_page_feed_config( $mixed )->get_error_code() );
+		$this->assertIsArray( ec_sanitize_link_page_feed_config( array( 'sources' => array( array( 'type' => 'shows' ) ) ) ) );
+
+		$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
+		ec_register_link_page_operation_provider(
+			'mixed-order-test',
+			static fn() => array(
+				'authorize' => '__return_true',
+				'read'      => static fn( $target ) => ec_read_link_page_persistence( $target['link_page_id'] ),
+				'save'      => static fn( $target, $data ) => ec_save_link_page_persistence( $target['link_page_id'], $data ),
+			)
+		);
+		$added = ec_run_link_page_tab_ability(
+			'add-link-page-feed-section',
+			array(
+				'link_page_id'  => 40,
+				'source_config' => $mixed,
+			)
+		);
+		$this->assertInstanceOf( WP_Error::class, $added );
+		$this->assertSame( 'mixed_link_page_feed_order', $added->get_error_code() );
+		$this->assertSame( 400, $added->get_error_data()['status'] );
+		$this->assertSame( $this->sections, get_post_meta( 40, '_link_page_links', true ), 'A rejected save changes nothing.' );
+
+		$saved = ec_save_link_page_persistence(
+			40,
+			array(
+				'edit_feeds' => true,
+				'links'      => array_merge(
+					$this->sections,
+					array(
+						array(
+							'id'            => '40-section-9',
+							'type'          => 'feed',
+							'source_config' => $mixed,
+							'links'         => array(),
+						),
+					)
+				),
+			)
+		);
+		$this->assertInstanceOf( WP_Error::class, $saved );
+		$this->assertSame( 'mixed_link_page_feed_order', $saved->get_error_code() );
+	}
+
+	public function test_feed_preset_adds_shows_then_news_sections_in_one_tab(): void {
+		ec_register_link_page_feed_sources();
+		ec_register_link_page_platform_feed_sources();
+		$preset = ec_link_page_tab_presets()['feed'];
+		$this->assertCount( 2, $preset['sections'] );
+		$this->assertSame( array( 'Shows', 'News' ), array_column( $preset['sections'], 'section_title' ) );
+
+		$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
+		ec_register_link_page_operation_provider(
+			'preset-test',
+			static fn() => array(
+				'authorize' => '__return_true',
+				'read'      => static fn( $target ) => ec_read_link_page_persistence( $target['link_page_id'] ),
+				'save'      => static fn( $target, $data ) => ec_save_link_page_persistence( $target['link_page_id'], $data ),
+			)
+		);
+		$layout = ec_run_link_page_tab_ability(
+			'apply-link-page-tab-preset',
+			array(
+				'link_page_id' => 40,
+				'preset'       => 'feed',
+			)
+		);
+		$this->assertIsArray( $layout );
+		$tab = end( $layout['tabs'] );
+		$this->assertSame( 'Feed', $tab['label'] );
+		$this->assertCount( 2, $tab['section_ids'] );
+		$feeds = array_column( $layout['sections'], null, 'id' );
+		$this->assertSame( array( array( 'type' => 'shows' ) ), $feeds[ $tab['section_ids'][0] ]['source_config']['sources'] );
+		$this->assertSame( 'Shows', $feeds[ $tab['section_ids'][0] ]['section_title'] );
+		$this->assertSame( array( array( 'type' => 'extra_chill_coverage' ) ), $feeds[ $tab['section_ids'][1] ]['source_config']['sources'] );
+		$this->assertSame( 'News', $feeds[ $tab['section_ids'][1] ]['section_title'] );
+	}
+
 	public function test_labels_depend_on_sources_in_the_rendered_slice(): void {
-		foreach ( array( 'coverage' => 'Coverage', 'interviews' => 'Interviews' ) as $type => $label ) {
+		foreach ( array(
+			'coverage'   => 'Coverage',
+			'interviews' => 'Interviews',
+		) as $type => $label ) {
 			ec_register_link_page_section_source(
 				$type,
 				array(
@@ -264,17 +423,17 @@ final class TabLayoutTest extends TestCase {
 				)
 			);
 		}
-		$feed                              = $this->rss_feed();
+		$feed                               = $this->rss_feed();
 		$feed['source_config']['sources'][] = array( 'type' => 'coverage' );
 		$feed['source_config']['sources'][] = array( 'type' => 'interviews' );
 		$feed['source_config']['limit']     = 2;
-		$html                              = ec_render_link_page_feed( $feed, 40 );
+		$html                               = ec_render_link_page_feed( $feed, 40 );
 		$this->assertStringContainsString( '<span class="extrch-link-page-feed-source">Coverage</span>', $html );
 		$this->assertStringContainsString( '<span class="extrch-link-page-feed-source">Interviews</span>', $html );
 		$this->assertStringNotContainsString( 'pending ingestion', $html );
 
 		$feed['source_config']['limit'] = 1;
-		$html                          = ec_render_link_page_feed( $feed, 40 );
+		$html                           = ec_render_link_page_feed( $feed, 40 );
 		$this->assertStringContainsString( '>Story</span>', $html );
 		$this->assertStringNotContainsString( '<small>', $html );
 	}

@@ -785,9 +785,17 @@ function ec_link_pages_layout_component_contracts() {
 				'required' => 1,
 				'total'    => 1,
 			),
+			'ec_link_page_feed_source_order'     => array(
+				'required' => 1,
+				'total'    => 1,
+			),
+			'ec_link_page_feed_order'            => array(
+				'required' => 1,
+				'total'    => 1,
+			),
 			'ec_merge_link_page_feed_items'      => array(
 				'required' => 1,
-				'total'    => 2,
+				'total'    => 3,
 			),
 			'ec_render_link_page_feed'           => array(
 				'required' => 2,
@@ -802,6 +810,10 @@ function ec_link_pages_layout_component_contracts() {
 			'ec_link_page_tab_presets'            => array(
 				'required' => 0,
 				'total'    => 0,
+			),
+			'ec_link_page_preset_feed_section'    => array(
+				'required' => 2,
+				'total'    => 2,
 			),
 			'ec_seed_link_page_layout'            => array(
 				'required' => 2,

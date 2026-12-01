@@ -14,6 +14,7 @@ function ec_register_link_page_platform_feed_sources() {
 		array(
 			'label'      => 'Upcoming Shows',
 			'feed_items' => 'ec_link_page_shows_feed_items',
+			'order'      => 'upcoming',
 		)
 	);
 	$id = array(
@@ -69,10 +70,11 @@ function ec_link_page_shows_feed_items( $context, $config, $limit ) {
 	}
 	return is_array( $result ) ? array_map(
 		static fn( $show ) => array(
-			'title'   => $show['title'] ?? '',
-			'url'     => $show['permalink'] ?? '',
-			'date'    => $show['date_iso'] ?? '',
-			'excerpt' => $show['venue_name'] ?? '',
+			'title'      => $show['title'] ?? '',
+			'url'        => $show['permalink'] ?? '',
+			'date'       => $show['date_iso'] ?? '',
+			'excerpt'    => $show['venue_name'] ?? '',
+			'ticket_url' => $show['ticket_url'] ?? '',
 		),
 		$result['upcoming'] ?? array()
 	) : array();

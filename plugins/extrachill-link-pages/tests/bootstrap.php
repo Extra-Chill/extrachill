@@ -755,6 +755,18 @@ if ( ! function_exists( '__return_false' ) ) {
 		return false;
 	}
 }
+if ( ! function_exists( 'rest_validate_value_from_schema' ) ) {
+	/** Feed config schemas are covered by core; tests exercise the rules layered on top. */
+	function rest_validate_value_from_schema( $value, $args, $param = '' ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- stubs a WordPress core signature.
+		return is_array( $value ) ? true : new WP_Error( 'rest_invalid_type', $param . ' is not of type object.' );
+	}
+}
+if ( ! function_exists( 'rest_sanitize_value_from_schema' ) ) {
+	/** Return the value unchanged; core sanitizes against the schema. */
+	function rest_sanitize_value_from_schema( $value, $args, $param = '' ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter -- stubs a WordPress core signature.
+		return $value;
+	}
+}
 if ( ! function_exists( 'rest_url' ) ) {
 	function rest_url( $path = '' ) {
 		return 'https://storage.test/wp-json/' . ltrim( (string) $path, '/' );
