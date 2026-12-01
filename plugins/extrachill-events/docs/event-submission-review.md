@@ -2,18 +2,54 @@
 
 `EventSubmissionApproval` consumes Data Machine pending actions; it does not implement tokens or a public endpoint. It registers with `PendingEventSubmissionsAbility`.
 
-After `datamachine_events_after_event_upsert_persistence` reports success, a pending `data_machine_events` post with submitter email gets one review email. This hook runs after submitter metadata, event dates and venue terms are saved. Other pending events and trusted submissions published immediately do not trigger this email. A post-level notification marker suppresses repeat upserts. The old job-queued admin email is removed: jobs that fail before event persistence no longer email the admin; Data Machine job logs remain the failure diagnostic.
+After `datamachine_events_after_event_upsert_persistence` reports success, a pending `data_machine_events` post with submitter email is staged for review: its pending action is created and the Events Bot review is queued (see below). If the review cannot be queued, the review email is sent immediately, as before. This hook runs after submitter metadata, event dates and venue terms are saved. Other pending events and trusted submissions published immediately do not trigger this email. A post-level notification marker suppresses repeat upserts. The old job-queued admin email is removed: jobs that fail before event persistence no longer email the admin; Data Machine job logs remain the failure diagnostic.
 
 The recipient uses `extrachill_pending_event_submissions_recipient`, falling back to `admin_email`. Mail includes event details, view/edit links, the pending **events** list, and signed Approve/Reject links. Both the staged action and links have a seven-day lifetime. Links are bearer credentials: do not forward the mail to someone who should not review submissions.
 
-Data Machine owns signature verification, scanner-safe GET confirmation, POST resolution and single-use claims. Approval consumes its authorization receipt and calls `wp_update_post`, preserving the existing pending-to-publish submitter notification. Rejection uses the resolved-action observer (the substrate only calls `apply` on acceptance) and `wp_trash_post`; already-resolved events are not modified. If WordPress trash is disabled, rejection logs an error and leaves the event pending rather than permanently deleting it. Expiry changes no post state. Users resolving without a signed link need event edit and publish capabilities; no agent grant is staged.
+Data Machine owns signature verification, scanner-safe GET confirmation, POST resolution and single-use claims. Approval consumes its authorization receipt and calls `wp_update_post`, preserving the existing pending-to-publish submitter notification. Rejection uses the resolved-action observer (the substrate only calls `apply` on acceptance) and `wp_trash_post`; already-resolved events are not modified. If WordPress trash is disabled, rejection logs an error and leaves the event pending rather than permanently deleting it. Expiry changes no post state. Users resolving without a signed link need event edit and publish capabilities. The only machine resolver allowed is the Events Bot, through the staged grant below.
 
-If signing is unavailable, the review email still supplies wp-admin review links. Mail delivery failures retain the existing dispatch logging behavior; this change does not add a mail retry queue. Daily digests are unchanged.
+If signing is unavailable, the review email still supplies wp-admin review links. Mail delivery failures retain the existing dispatch logging behavior; this change does not add a mail retry queue.
+
+## Events Bot review
+
+The review is a Data Machine agent workflow, not Extra Chill infrastructure. `EventSubmissionAutoReview` only wires it up: the workflow config, the resolver grant, the kill switch, the decision tool's guard rails, and the escalation fallback.
+
+**Queueing.** After the pending action is staged, `EventSubmissionAutoReview::queue()` calls `datamachine/execute-workflow` (the same path `EventSubmissionAbilities` uses for the submission itself) with an ephemeral workflow and `initial_data` `{agent_id: <events-bot>, job_source: events_bot_review, events_bot_review: {post_id, action_id}}`, under `PermissionHelper::run_as_authenticated()` as the agent's owner. The operation key `events-bot-review:<post_id>:<action_id>` keeps repeat upserts idempotent. Data Machine creates the job and runs it through its own asynchronous queue, so the review never runs inside, blocks, or fails the submission. The job ID is stored in `_extrachill_events_bot_review_job`.
+
+**Workflow.** One `ai` step. Its `system_prompt` is `EventSubmissionAutoReview::POLICY`, the only copy of the review policy. Its `user_message` carries the submission facts: post ID, title, performers, event start, ticket/info URL, submitted venue and city, the assigned venue term (name, term ID, address, city/state), and an explicit venue-city comparison (`MISMATCH: submitted city "Baltimore" but venue term "…" is in Athens, GA.`). The submitted facts are captured from the upsert context in `_extrachill_submission_review_facts` before venue resolution can rewrite them. `enabled_tools`:
+
+- `web_fetch`: Data Machine's global tool; reads the ticket/info page.
+- `events_get_event`, `events_get_venue`, `events_get_venue_events`, `events_query_events`: the `data-machine-events/get-event`, `get-venue`, `get-venue-events` and `query-events` abilities, projected as pipeline tools through `datamachine_ability_tool_projections`. They supply venue facts and duplicate lookups.
+- `events_bot_review_decision`: the `extrachill/events-bot-review-decision` ability (below).
+
+**Policy.** Approve only when it is a real music event, the date is today or later, the ticket page corroborates artist, date and city, the venue term's city/state matches the submitted city and the source, and it is not a duplicate. Reject only clear junk: spam, non-music, abuse, or a past date. Otherwise escalate by leaving the action pending.
+
+**Decision tool.** `extrachill/events-bot-review-decision` takes `post_id`, `decision` (`approve`, `reject`, `escalate`), `rationale` and `checks` (`music_event`, `not_junk`, `future_date`, `venue_city`, `source_artist`, `source_date`, `source_city`, `not_duplicate`, each `{status: pass|fail|unknown, detail}`). Only the Events Bot agent context (or a Data Machine manager) may call it. It refuses, independently of the prompt:
+
+- any decision without a rationale and checks (`events_bot_missing_evidence`);
+- approve or reject while the kill switch is off (`events_bot_auto_decisions_off`);
+- approve unless every check is `pass` (`events_bot_checks_incomplete`), or when the venue term's city/state does not match the submitted city (`events_bot_venue_city_mismatch`);
+- reject without a failed `music_event`, `not_junk` or `future_date` check (`events_bot_reject_unjustified`).
+
+Approve and reject resolve the existing pending action through the canonical `agents/resolve-pending-action` ability with payload `{rationale, checks, decision}`, as the job's agent principal, so approval goes through `approve()` (normal publish transition, submitter email) and rejection through the trash observer. The bot's verdict (`decision`, `would_decide`, `rationale`, `checks`, `agent`, `reviewed_at`) is stored in `_extrachill_events_bot_review`; refusals are stored as an escalation with the refusal reason.
+
+**Agent.** The agent slug is the `extrachill_events_bot_agent_slug` option (default `events-bot`, filter `extrachill_events_bot_agent_slug`). It resolves to a Data Machine agent through the agents table, or the `extrachill_events_bot_agent_id` option, or the `extrachill_events_bot_agent` filter (`{agent_id, owner_id}`). Without an agent, nothing is queued and the review email is sent immediately.
+
+**Grant.** The pending action is staged with one resolver grant: `types` `system_task`/`agent`, `resolvers` `system_task:<agent_id>` and `agent:<agent_id>`, `kinds` `extrachill_event_submission`, `decisions` `accepted`/`rejected`, and `required_payload_fields` `rationale`, `checks`, `decision`. Data Machine refuses a bot resolution missing that evidence. If no agent is configured, no grant is staged (an unscoped grant would match any machine resolver).
+
+**Kill switch.** Option `extrachill_events_bot_auto_decisions` (default on; filter `extrachill_events_bot_auto_decisions_enabled`). When it is off the bot may only escalate. This is enforced twice: the decision tool refuses approve/reject (recording what the bot would have decided), and `EventSubmissionApproval::canResolve()` refuses the bot resolver on the grant path.
+
+**Escalation (fail closed).** On `datamachine_job_complete` for an `events_bot_review` job, if the submission is still pending the existing review email (signed Approve/Reject links) is sent with the bot's rationale and the checks that did not pass at the top. That covers an explicit escalation, a refused or failed resolution, a job that failed or was timed out by Data Machine's job reaper, and a job that ended without calling the decision tool. No successful bot resolution means the human gets the email.
+
+**Digest.** The daily digest lists the bot's approvals and rejections from the last day, read from Data Machine's pending-action records (`PendingActionStore::list()` filtered by this kind and the bot's resolver identities), with the stored rationale and view/edit links. A digest with only bot decisions is still sent.
+
+Post 790345 ("Ernest Aines - Live in Baltimore") is the regression fixture (`tests/Fixtures/events-bot/ernest-aines-790345.html`). The submitter typed Baltimore and the ticket page says 811 Cathedral St, Baltimore, MD, but the event was attached to a same-named venue in Athens, GA (#2044). The facts handed to the agent state the mismatch explicitly, and the decision tool refuses to approve it even if the agent claims every check passed.
 
 Verification:
 
 ```sh
 vendor/bin/phpunit -c phpunit-event-submission-approval-unit.xml.dist
+vendor/bin/phpunit -c phpunit-event-submission-auto-review-unit.xml.dist
 vendor/bin/phpunit -c phpunit-pending-event-submissions-unit.xml.dist
 vendor/bin/phpunit -c phpunit.xml.dist
 ```

@@ -1,0 +1,487 @@
+<?php
+namespace DataMachineEvents\Core {
+	class EventDatesTable {
+		public static function get( int $id ) {
+			return isset( $GLOBALS['bot_dates'][ $id ] ) ? (object) array( 'start_datetime' => $GLOBALS['bot_dates'][ $id ] ) : null;
+		}
+	}
+	class Venue_Taxonomy {
+		public static function get_venue_data( $term_id ) {
+			return $GLOBALS['bot_venues'][ $term_id ] ?? array();
+		}
+	}
+}
+
+namespace DataMachine\Abilities {
+	class PermissionHelper {
+		public static function run_as_authenticated( callable $callback, int $user_id = 0 ) {
+			$GLOBALS['bot_run_as'][] = $user_id;
+			return $callback();
+		}
+		public static function get_acting_agent_id(): ?int {
+			return $GLOBALS['bot_acting_agent'] ?? null;
+		}
+		public static function can_manage(): bool {
+			return false;
+		}
+	}
+}
+
+namespace DataMachine\Core\Database\Jobs {
+	class Jobs {
+		public function get_job( int $job_id ): ?array {
+			return $GLOBALS['bot_jobs'][ $job_id ] ?? null;
+		}
+	}
+}
+
+namespace DataMachine\Engine\AI\Actions {
+	class PendingActionStore {
+		public static function list( array $filters ): array {
+			$GLOBALS['bot_store_filters'][] = $filters;
+			return array_values(
+				array_filter(
+					$GLOBALS['bot_store_rows'] ?? array(),
+					static fn( $row ) => $row['resolver'] === $filters['resolver'] && $row['kind'] === $filters['kind']
+				)
+			);
+		}
+	}
+}
+
+namespace {
+	define( 'ABSPATH', __DIR__ );
+	class WP_Error {
+		public function __construct( public $code, public $message, public $data = null ) {}
+		public function get_error_message() {
+			return $this->message;
+		}
+		public function get_error_code() {
+			return $this->code;
+		}
+	}
+	function is_wp_error( $v ) {
+		return $v instanceof WP_Error;
+	}
+	function add_action( ...$args ) {
+		$GLOBALS['bot_hooks'][ $args[0] ] = $args[1];
+	}
+	function add_filter( ...$args ) {
+		add_action( ...$args );
+	}
+	function apply_filters( $name, $value ) {
+		return array_key_exists( $name, $GLOBALS['bot_filters'] ) ? $GLOBALS['bot_filters'][ $name ] : $value;
+	}
+	function get_option( $name, $default = false ) {
+		return $GLOBALS['bot_options'][ $name ] ?? $default;
+	}
+	function get_post( $id ) {
+		return $GLOBALS['bot_posts'][ $id ] ?? null;
+	}
+	function get_the_title( $id ) {
+		return get_post( $id )->post_title ?? '';
+	}
+	function get_post_meta( $id, $key, $single ) {
+		return $GLOBALS['bot_meta'][ $id ][ $key ] ?? '';
+	}
+	function update_post_meta( $id, $key, $value ) {
+		$GLOBALS['bot_meta'][ $id ][ $key ] = $value;
+	}
+	function wp_get_post_terms( $id, $taxonomy, $args ) {
+		return $GLOBALS['bot_terms'][ $id ] ?? array();
+	}
+	function wp_get_ability( $name ) {
+		return $GLOBALS['bot_abilities'][ $name ] ?? null;
+	}
+	function wp_register_ability( $name, $args ) {
+		$GLOBALS['bot_registered'][ $name ] = $args;
+	}
+	function is_email( $email ) {
+		$GLOBALS['bot_email_checks'][] = $email;
+		return false;
+	}
+	function __( $text ) {
+		return $text;
+	}
+	require_once dirname( __DIR__, 3 ) . '/inc/Abilities/EventSubmissionApproval.php';
+
+	use ExtraChillEvents\Abilities\EventSubmissionApproval as Approval;
+	use ExtraChillEvents\Abilities\EventSubmissionAutoReview as Bot;
+
+	final class EventSubmissionAutoReviewTest extends \PHPUnit\Framework\TestCase {
+		private array $resolutions = array();
+		private array $notified    = array();
+		private string $date;
+
+		protected function setUp(): void {
+			$this->date                            = gmdate( 'Y-m-d', strtotime( '+20 days' ) );
+			$this->resolutions                     = array();
+			$this->notified                        = array();
+			$GLOBALS['bot_filters']                = array(
+				'extrachill_events_bot_agent' => array(
+					'agent_id' => 6,
+					'owner_id' => 1,
+				),
+			);
+			$GLOBALS['bot_options']                = array();
+			$GLOBALS['bot_abilities']              = array();
+			$GLOBALS['bot_run_as']                 = array();
+			$GLOBALS['bot_jobs']                   = array();
+			$GLOBALS['bot_store_rows']             = array();
+			$GLOBALS['bot_store_filters']          = array();
+			$GLOBALS['bot_acting_agent']           = null;
+			$GLOBALS['bot_email_checks']           = array();
+			$GLOBALS['bot_options']['admin_email'] = 'admin@example.test';
+			$GLOBALS['bot_venues']                 = array(
+				10 => array(
+					'name'    => 'Cathedral Street Hall',
+					'address' => '811 Cathedral St',
+					'city'    => 'Baltimore',
+					'state'   => 'MD',
+				),
+				// The pre-existing same-named venue the motivating submission was attached to (#2044).
+				20 => array(
+					'name'  => 'Cathedral Street Hall',
+					'city'  => 'Athens',
+					'state' => 'GA',
+				),
+			);
+			$this->submission( 1, 10, $this->date );
+			Bot::resetAgent();
+		}
+
+		/** Post 790345 shape: "Ernest Aines - Live in Baltimore", typed city Baltimore. */
+		private function submission( int $id, int $venue_term, string $date ): void {
+			$GLOBALS['bot_posts'][ $id ] = (object) array(
+				'ID'          => $id,
+				'post_type'   => 'data_machine_events',
+				'post_status' => 'pending',
+				'post_title'  => 'Ernest Aines - Live in Baltimore',
+			);
+			$GLOBALS['bot_meta'][ $id ]  = array(
+				Approval::ACTION_META => 'act_' . $id,
+				Bot::FACTS_META       => array(
+					'title'     => 'Ernest Aines - Live in Baltimore',
+					'performer' => 'Ernest Aines',
+					'venue'     => 'Cathedral Street Hall',
+					'city'      => 'Baltimore',
+					'state'     => '',
+					'date'      => $date,
+					'time'      => '19:00',
+					'info_url'  => 'https://tickets.example.test/ernest-aines',
+				),
+			);
+			$GLOBALS['bot_terms'][ $id ] = array( $venue_term );
+			$GLOBALS['bot_dates'][ $id ] = $date . ' 19:00:00';
+		}
+
+		private function bot( $resolver = null ): Bot {
+			return new Bot(
+				$resolver ?? function ( $action_id, $decision, $payload ) {
+					$this->resolutions[] = compact( 'action_id', 'decision', 'payload' );
+					return array( 'success' => true );
+				},
+				function ( $id, $review ) {
+					$this->notified[] = array( $id, $review );
+				}
+			);
+		}
+
+		private function checks( string $status = 'pass', array $overrides = array() ): array {
+			$checks = array();
+			foreach ( Bot::APPROVAL_CHECKS as $name ) {
+				$checks[ $name ] = array(
+					'status' => $status,
+					'detail' => 'checked',
+				);
+			}
+			return array_merge( $checks, $overrides );
+		}
+
+		private function decide( int $id, string $decision, array $checks, string $rationale = 'Evidence gathered.' ) {
+			return $this->bot()->decide( compact( 'decision', 'checks', 'rationale' ) + array( 'post_id' => $id ) );
+		}
+
+		public function test_workflow_is_one_ai_step_with_policy_tools_and_submission_facts(): void {
+			$workflow = Bot::buildWorkflow( Bot::facts( 1 ) );
+			$this->assertCount( 1, $workflow['steps'] );
+			$step = $workflow['steps'][0];
+			$this->assertSame( 'ai', $step['step_type'] );
+			$this->assertSame( Bot::POLICY, $step['system_prompt'] );
+			$this->assertSame(
+				array( 'web_fetch', 'events_get_event', 'events_get_venue', 'events_get_venue_events', 'events_query_events', 'events_bot_review_decision' ),
+				$step['enabled_tools']
+			);
+			foreach ( array( 'APPROVE only', 'REJECT only clear junk', 'ESCALATE', 'web_fetch', 'events_bot_review_decision' ) as $policy ) {
+				$this->assertStringContainsString( $policy, $step['system_prompt'] );
+			}
+			foreach ( array( 'post_id: 1', 'Ernest Aines - Live in Baltimore', 'Performer(s): Ernest Aines', $this->date . ' 19:00:00', 'https://tickets.example.test/ernest-aines', 'Submitted city: Baltimore', 'Cathedral Street Hall (term_id 10)', 'Baltimore, MD' ) as $fact ) {
+				$this->assertStringContainsString( $fact, $step['user_message'] );
+			}
+		}
+
+		public function test_tools_project_data_machine_events_read_abilities_and_decision_ability(): void {
+			$tools = Bot::toolProjections( array( 'web_fetch_other' => array( 'ability' => 'x/y' ) ) );
+			$this->assertArrayHasKey( 'web_fetch_other', $tools );
+			foreach ( array(
+				'events_get_event'           => 'data-machine-events/get-event',
+				'events_get_venue'           => 'data-machine-events/get-venue',
+				'events_get_venue_events'    => 'data-machine-events/get-venue-events',
+				'events_query_events'        => 'data-machine-events/query-events',
+				'events_bot_review_decision' => Bot::DECISION_ABILITY,
+			) as $tool => $ability ) {
+				$this->assertSame( $ability, $tools[ $tool ]['ability'] );
+				$this->assertSame( array( 'pipeline' ), $tools[ $tool ]['modes'] );
+			}
+			Bot::registerAbility();
+			$this->assertSame( array( 'post_id', 'decision', 'rationale', 'checks' ), $GLOBALS['bot_registered'][ Bot::DECISION_ABILITY ]['input_schema']['required'] );
+		}
+
+		public function test_queue_runs_execute_workflow_owned_by_events_bot(): void {
+			$calls = array();
+			$GLOBALS['bot_abilities']['datamachine/execute-workflow'] = new class( $calls ) {
+				public function __construct( private array &$calls ) {}
+				public function execute( array $input ) {
+					$this->calls[] = $input;
+					return array(
+						'success' => true,
+						'job_id'  => 77,
+					);
+				}
+			};
+			$this->assertTrue( Bot::queue( 1 ) );
+			$this->assertCount( 1, $calls );
+			$this->assertSame( array( 1 ), $GLOBALS['bot_run_as'] );
+			$data = $calls[0]['initial_data'];
+			$this->assertSame( 6, $data['agent_id'] );
+			$this->assertSame( Bot::JOB_SOURCE, $data['job_source'] );
+			$this->assertSame(
+				array(
+					'post_id'   => 1,
+					'action_id' => 'act_1',
+				),
+				$data['events_bot_review']
+			);
+			$this->assertSame( 'events-bot-review:1:act_1', $calls[0]['operation_key'] );
+			$this->assertSame( 'ai', $calls[0]['workflow']['steps'][0]['step_type'] );
+			$this->assertSame( 77, $GLOBALS['bot_meta'][1][ Bot::JOB_META ] );
+		}
+
+		public function test_queue_fails_without_agent_or_data_machine(): void {
+			$this->assertFalse( Bot::queue( 1 ) );
+			$GLOBALS['bot_filters']['extrachill_events_bot_agent'] = array( 'agent_id' => 0 );
+			Bot::resetAgent();
+			$GLOBALS['bot_abilities']['datamachine/execute-workflow'] = new class() {
+				public function execute( array $input ) {
+					return array( 'success' => true );
+				}
+			};
+			$this->assertFalse( Bot::queue( 1 ) );
+		}
+
+		public function test_grant_shape_is_unchanged(): void {
+			$this->assertSame(
+				array(
+					array(
+						'types'                   => array( 'system_task', 'agent' ),
+						'resolvers'               => array( 'system_task:6', 'agent:6' ),
+						'kinds'                   => array( Approval::KIND ),
+						'decisions'               => array( 'accepted', 'rejected' ),
+						'required_payload_fields' => array( 'rationale', 'checks', 'decision' ),
+					),
+				),
+				Bot::resolverGrants()
+			);
+		}
+
+		public function test_approve_resolves_pending_action_with_evidence(): void {
+			$result = $this->decide( 1, 'approve', $this->checks() );
+			$this->assertTrue( $result['success'] );
+			$this->assertCount( 1, $this->resolutions );
+			$this->assertSame( 'act_1', $this->resolutions[0]['action_id'] );
+			$this->assertSame( 'accepted', $this->resolutions[0]['decision'] );
+			$this->assertSame( array( 'rationale', 'checks', 'decision' ), array_keys( $this->resolutions[0]['payload'] ) );
+			$this->assertSame( 'approve', $GLOBALS['bot_meta'][1][ Bot::REVIEW_META ]['decision'] );
+		}
+
+		public function test_resolve_tool_refuses_without_rationale_or_checks(): void {
+			$missing_rationale = $this->decide( 1, 'approve', $this->checks(), '' );
+			$missing_checks    = $this->decide( 1, 'approve', array() );
+			foreach ( array( $missing_rationale, $missing_checks ) as $result ) {
+				$this->assertInstanceOf( WP_Error::class, $result );
+				$this->assertSame( 'events_bot_missing_evidence', $result->get_error_code() );
+			}
+			$this->assertSame( array(), $this->resolutions );
+		}
+
+		public function test_kill_switch_off_blocks_bot_accept_and_reject(): void {
+			$GLOBALS['bot_options'][ Bot::ENABLED_OPTION ] = '0';
+			$approve                                       = $this->decide( 1, 'approve', $this->checks() );
+			$reject                                        = $this->decide( 1, 'reject', $this->checks( 'pass', array( 'not_junk' => array( 'status' => 'fail' ) ) ) );
+			foreach ( array( $approve, $reject ) as $result ) {
+				$this->assertInstanceOf( WP_Error::class, $result );
+				$this->assertSame( 'events_bot_auto_decisions_off', $result->get_error_code() );
+			}
+			$this->assertSame( array(), $this->resolutions );
+			$review = $GLOBALS['bot_meta'][1][ Bot::REVIEW_META ];
+			$this->assertSame( 'escalate', $review['decision'] );
+			$this->assertSame( 'reject', $review['would_decide'] );
+			$this->assertStringContainsString( 'Auto-decisions are off', $review['rationale'] );
+			$this->assertTrue( $this->decide( 1, 'escalate', $this->checks() )['success'] );
+
+			// Grant path: the pending-action handler refuses the bot resolver while the switch is off.
+			$payload = array( 'apply_input' => array( 'post_id' => 1 ) );
+			$this->assertInstanceOf( WP_Error::class, Approval::canResolve( $payload, 'accepted', 0, array( 'resolver' => 'system_task:6' ) ) );
+			$GLOBALS['bot_options'][ Bot::ENABLED_OPTION ] = '1';
+			$this->assertTrue( Approval::canResolve( $payload, 'accepted', 0, array( 'resolver' => 'system_task:6' ) ) );
+		}
+
+		public function test_reject_requires_clear_junk_or_past_date(): void {
+			$result = $this->decide( 1, 'reject', $this->checks() );
+			$this->assertSame( 'events_bot_reject_unjustified', $result->get_error_code() );
+			$result = $this->decide( 1, 'reject', $this->checks( 'pass', array( 'future_date' => array( 'status' => 'fail' ) ) ) );
+			$this->assertTrue( $result['success'] );
+			$this->assertSame( 'rejected', $this->resolutions[0]['decision'] );
+		}
+
+		public function test_post_790345_venue_mismatch_is_explicit_and_cannot_be_approved(): void {
+			$this->submission( 790345, 20, $this->date );
+			$html = (string) file_get_contents( dirname( __DIR__, 2 ) . '/Fixtures/events-bot/ernest-aines-790345.html' );
+			$this->assertStringContainsString( '811 Cathedral St, Baltimore, MD', $html );
+
+			$facts = Bot::facts( 790345 );
+			$city  = Bot::venueCity( $facts );
+			$this->assertSame( 'mismatch', $city['status'] );
+			$this->assertSame( 'MISMATCH: submitted city "Baltimore" but venue term "Cathedral Street Hall" is in Athens, GA.', $city['detail'] );
+			$message = Bot::buildWorkflow( $facts )['steps'][0]['user_message'];
+			$this->assertStringContainsString( 'Venue term city/state: Athens, GA', $message );
+			$this->assertStringContainsString( 'Venue city check: MISMATCH', $message );
+			$this->assertStringContainsString( 'https://tickets.example.test/ernest-aines', $message );
+
+			// Agent claims a venue_city failure: refused as incomplete.
+			$result = $this->decide( 790345, 'approve', $this->checks( 'pass', array( 'venue_city' => array( 'status' => 'fail' ) ) ) );
+			$this->assertSame( 'events_bot_checks_incomplete', $result->get_error_code() );
+			// Agent wrongly claims every check passed: the server-side venue fact still refuses it.
+			$result = $this->decide( 790345, 'approve', $this->checks() );
+			$this->assertSame( 'events_bot_venue_city_mismatch', $result->get_error_code() );
+			$this->assertStringContainsString( 'Athens, GA', $result->get_error_message() );
+			$this->assertSame( array(), $this->resolutions );
+			$this->assertSame( 'escalate', $GLOBALS['bot_meta'][790345][ Bot::REVIEW_META ]['decision'] );
+		}
+
+		public function test_refused_resolution_is_recorded_as_escalation(): void {
+			$bot    = $this->bot( fn() => new WP_Error( 'missing_resolver_evidence', 'Resolver grant requires checks.' ) );
+			$result = $bot->decide(
+				array(
+					'post_id'   => 1,
+					'decision'  => 'approve',
+					'rationale' => 'All good.',
+					'checks'    => $this->checks(),
+				)
+			);
+			$this->assertInstanceOf( WP_Error::class, $result );
+			$review = $GLOBALS['bot_meta'][1][ Bot::REVIEW_META ];
+			$this->assertSame( 'escalate', $review['decision'] );
+			$this->assertSame( 'fail', $review['checks']['events_bot_decision']['status'] );
+		}
+
+		public function test_escalation_sends_reviewer_email_with_agent_notes(): void {
+			$this->decide( 1, 'escalate', $this->checks( 'pass', array(
+				'source_city' => array(
+					'status' => 'fail',
+					'detail' => 'Page says Baltimore.',
+				),
+			) ), 'Venue looks wrong.' );
+			$this->assertTrue( $this->bot()->escalateIfUnresolved( 1, 'completed' ) );
+			$this->assertCount( 1, $this->notified );
+			$this->assertSame( 'Venue looks wrong.', $this->notified[0][1]['rationale'] );
+			$this->assertSame( 'fail', $this->notified[0][1]['checks']['source_city']['status'] );
+		}
+
+		public function test_failed_or_silent_job_sends_reviewer_email(): void {
+			$this->assertTrue( $this->bot()->escalateIfUnresolved( 1, 'failed' ) );
+			$this->assertStringContainsString( 'failed', $this->notified[0][1]['rationale'] );
+			$this->assertSame( 'fail', $this->notified[0][1]['checks']['events_bot_job']['status'] );
+
+			// Approved by the bot but still pending (apply failed): still escalates.
+			$GLOBALS['bot_meta'][1][ Bot::REVIEW_META ] = array(
+				'decision'  => 'approve',
+				'rationale' => 'Looked fine.',
+				'checks'    => $this->checks(),
+			);
+			$this->assertTrue( $this->bot()->escalateIfUnresolved( 1, 'completed' ) );
+			$this->assertSame( 'escalate', $this->notified[1][1]['decision'] );
+
+			// Resolved (published or trashed): no email.
+			$GLOBALS['bot_posts'][1]->post_status = 'publish';
+			$this->assertFalse( $this->bot()->escalateIfUnresolved( 1, 'completed' ) );
+			$this->assertCount( 2, $this->notified );
+		}
+
+		public function test_job_complete_hook_only_handles_review_jobs(): void {
+			$GLOBALS['bot_jobs'][5] = array(
+				'source'      => 'event_submission',
+				'engine_data' => array( 'events_bot_review' => array( 'post_id' => 1 ) ),
+			);
+			Bot::onJobComplete( 5, 'failed' );
+			$this->assertSame( array(), $GLOBALS['bot_email_checks'] );
+
+			// A failed review job reaches the reviewer email (notifyReviewer checks the recipient first).
+			$GLOBALS['bot_jobs'][6] = array(
+				'source'      => Bot::JOB_SOURCE,
+				'engine_data' => array( 'events_bot_review' => array( 'post_id' => 1 ) ),
+			);
+			Bot::onJobComplete( 6, 'failed' );
+			$this->assertSame( array( 'admin@example.test' ), $GLOBALS['bot_email_checks'] );
+		}
+
+		public function test_digest_decisions_come_from_pending_action_records(): void {
+			$GLOBALS['bot_meta'][1][ Bot::REVIEW_META ] = array( 'rationale' => 'Corroborated.' );
+			$GLOBALS['bot_store_rows']                  = array(
+				array(
+					'kind'        => Approval::KIND,
+					'resolver'    => 'system_task:6',
+					'status'      => 'accepted',
+					'resolved_at' => time() - 60,
+					'apply_input' => array( 'post_id' => 1 ),
+				),
+				array(
+					'kind'        => Approval::KIND,
+					'resolver'    => 'system_task:6',
+					'status'      => 'rejected',
+					'resolved_at' => time() - 200000,
+					'apply_input' => array( 'post_id' => 2 ),
+				),
+			);
+			$decisions                                  = Bot::recentBotDecisions( time() - 86400 );
+			$this->assertCount( 1, $decisions );
+			$this->assertSame( 1, $decisions[0]['post_id'] );
+			$this->assertSame( 'approve', $decisions[0]['decision'] );
+			$this->assertSame( 'Corroborated.', $decisions[0]['rationale'] );
+			$this->assertSame( array( 'system_task:6', 'agent:6' ), array_column( $GLOBALS['bot_store_filters'], 'resolver' ) );
+		}
+
+		public function test_decision_ability_is_limited_to_the_bot_agent(): void {
+			$this->assertFalse( Bot::canDecide() );
+			$GLOBALS['bot_acting_agent'] = 6;
+			$this->assertTrue( Bot::canDecide() );
+			$GLOBALS['bot_acting_agent'] = 7;
+			$this->assertFalse( Bot::canDecide() );
+		}
+
+		public function test_no_grant_without_configured_bot(): void {
+			$GLOBALS['bot_filters']['extrachill_events_bot_agent'] = array( 'agent_id' => 0 );
+			Bot::resetAgent();
+			$this->assertSame( array(), Bot::resolverGrants() );
+			$this->assertFalse( Bot::isBotResolver( 'system_task:0' ) );
+			$GLOBALS['bot_options'][ Bot::AGENT_OPTION ] = 'custom-bot';
+			$this->assertSame( 'custom-bot', Bot::agentSlug() );
+		}
+
+		public function test_non_pending_posts_are_left_alone(): void {
+			$GLOBALS['bot_posts'][1]->post_status = 'publish';
+			$this->assertSame( 'events_bot_not_pending', $this->decide( 1, 'approve', $this->checks() )->get_error_code() );
+			$this->assertSame( array(), $this->resolutions );
+		}
+	}
+}

@@ -9,9 +9,12 @@ use DataMachine\Engine\AI\Actions\SignPendingActionResolutionAbility;
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/EventSubmissionAutoReview.php';
+
 final class EventSubmissionApproval {
 	public const KIND               = 'extrachill_event_submission';
-	private const ACTION_META       = '_extrachill_submission_action_id';
+	public const ACTION_META        = '_extrachill_submission_action_id';
+	private const QUEUED_META       = '_extrachill_submission_review_queued';
 	private const NOTIFIED_META     = '_extrachill_submission_review_notified';
 	private const LOCK_META         = '_extrachill_submission_review_lock';
 	private const LIFETIME          = 604800;
@@ -26,6 +29,7 @@ final class EventSubmissionApproval {
 		add_action( 'datamachine_pending_action_resolved', array( self::class, 'onResolved' ), 10, 2 );
 		// Unlike rejection, expiry deliberately leaves the event pending for wp-admin review.
 		add_action( 'datamachine_events_after_event_upsert_persistence', array( self::class, 'afterUpsert' ), 10, 3 );
+		EventSubmissionAutoReview::register();
 	}
 
 	public static function handlers( $handlers ): array {
@@ -40,6 +44,11 @@ final class EventSubmissionApproval {
 	public static function canResolve( $payload, $decision, $user_id, $context = array() ) {
 		if ( 'signed_url' === ( $context['resolution_transport'] ?? '' ) ) {
 			return true;
+		}
+		// Data Machine sets `resolver` from the authenticated principal; its grant check already enforced evidence.
+		if ( is_string( $context['resolver'] ?? null ) && EventSubmissionAutoReview::isBotResolver( $context['resolver'] ) ) {
+			// Kill switch, enforced on the grant path too: off means the bot may only escalate.
+			return EventSubmissionAutoReview::autoDecisionsEnabled() ? true : new \WP_Error( 'events_bot_auto_decisions_off', 'Events Bot auto-decisions are off.', array( 'status' => 403 ) );
 		}
 		$id   = (int) ( $payload['apply_input']['post_id'] ?? 0 );
 		$type = get_post_type_object( 'data_machine_events' );
@@ -123,13 +132,51 @@ final class EventSubmissionApproval {
 		);
 	}
 
-	/** Runs after metadata, dates and venue terms are persisted, not at initial post insert. */
+	/**
+	 * Runs after metadata, dates and venue terms are persisted, not at initial post insert.
+	 *
+	 * Stages the pending action (with the Events Bot grant) and queues the
+	 * Events Bot review as a Data Machine job, which escalates to the review
+	 * email when it ends without a bot resolution. If the review cannot be
+	 * queued, the email is sent now.
+	 */
 	public static function afterUpsert( $context, $post_id, $result ): void {
 		$id   = (int) $post_id;
 		$post = get_post( $id );
 		if ( is_wp_error( $result ) || ! is_array( $result ) || empty( $result['success'] )
 			|| ! $post || 'data_machine_events' !== $post->post_type || 'pending' !== $post->post_status
 			|| ! get_post_meta( $id, '_datamachine_submitter_email', true )
+			|| get_post_meta( $id, self::NOTIFIED_META, true ) ) {
+			return;
+		}
+		try {
+			EventSubmissionAutoReview::captureFacts( $id, $context );
+			if ( get_post_meta( $id, self::QUEUED_META, true ) ) {
+				return;
+			}
+			if ( self::stageAction( $id ) && EventSubmissionAutoReview::queue( $id ) ) {
+				update_post_meta( $id, self::QUEUED_META, time() );
+				return;
+			}
+		} catch ( \Throwable $error ) {
+			// Review queueing must never turn a persisted submission into a failed job.
+			do_action(
+				'datamachine_log',
+				'warning',
+				'Events Bot review could not be queued.',
+				array(
+					'post_id' => $id,
+					'error'   => $error->getMessage(),
+				)
+			);
+		}
+		self::notifyReviewer( $id );
+	}
+
+	/** The review email with signed links; an Events Bot escalation puts its notes first. */
+	public static function notifyReviewer( int $id, ?array $review = null ): void {
+		$post = get_post( $id );
+		if ( ! $post || 'data_machine_events' !== $post->post_type || 'pending' !== $post->post_status
 			|| get_post_meta( $id, self::NOTIFIED_META, true ) ) {
 			return;
 		}
@@ -142,7 +189,8 @@ final class EventSubmissionApproval {
 			$date    = class_exists( '\DataMachineEvents\Core\EventDatesTable' ) ? \DataMachineEvents\Core\EventDatesTable::get( $id ) : null;
 			$venues  = wp_get_post_terms( $id, 'venue', array( 'fields' => 'names' ) );
 			$subject = sprintf( '[%s] Review event submission: %s', get_bloginfo( 'name' ), $post->post_title );
-			$body    = '<p>A public event submission is ready for review.</p><ul>';
+			$body    = $review ? self::reviewNotes( $review ) : '';
+			$body   .= '<p>A public event submission is ready for review.</p><ul>';
 			foreach ( array(
 				'Event'     => $post->post_title,
 				'Date'      => $date->start_datetime ?? 'Not specified',
@@ -195,9 +243,22 @@ final class EventSubmissionApproval {
 		return admin_url( 'edit.php?post_status=pending&post_type=data_machine_events' );
 	}
 
-	public static function approvalLinks( int $id ): array {
-		if ( ! class_exists( PendingActionHelper::class ) || ! class_exists( SignPendingActionResolutionAbility::class ) ) {
-			return array();
+	/** @param array $review Events Bot verdict. */
+	private static function reviewNotes( array $review ): string {
+		$html = '<p><strong>Events Bot escalated this submission.</strong> ' . esc_html( (string) ( $review['rationale'] ?? '' ) ) . '</p>';
+		$rows = '';
+		foreach ( (array) ( $review['checks'] ?? array() ) as $name => $check ) {
+			if ( 'pass' !== ( $check['status'] ?? '' ) ) {
+				$rows .= '<li>' . esc_html( $name . ' (' . ( $check['status'] ?? 'unknown' ) . '): ' . ( $check['detail'] ?? '' ) ) . '</li>';
+			}
+		}
+		return $html . ( '' !== $rows ? '<p>Checks that did not pass:</p><ul>' . $rows . '</ul>' : '' );
+	}
+
+	/** Stage the submission's pending action once; returns its ID or ''. */
+	public static function stageAction( int $id ): string {
+		if ( ! class_exists( PendingActionHelper::class ) ) {
+			return '';
 		}
 		$action_id = (string) get_post_meta( $id, self::ACTION_META, true );
 		if ( '' === $action_id ) {
@@ -209,14 +270,26 @@ final class EventSubmissionApproval {
 					'ttl'             => self::LIFETIME,
 					'user_id'         => 0,
 					'agent_id'        => 0,
-					'resolver_grants' => array(),
+					// Only the Events Bot, only this kind, only with rationale/checks evidence.
+					'resolver_grants' => EventSubmissionAutoReview::resolverGrants(),
 				)
 			);
 			if ( empty( $staged['staged'] ) || empty( $staged['action_id'] ) ) {
-				return array();
+				return '';
 			}
-			$action_id = $staged['action_id'];
+			$action_id = (string) $staged['action_id'];
 			update_post_meta( $id, self::ACTION_META, $action_id );
+		}
+		return $action_id;
+	}
+
+	public static function approvalLinks( int $id ): array {
+		if ( ! class_exists( SignPendingActionResolutionAbility::class ) ) {
+			return array();
+		}
+		$action_id = self::stageAction( $id );
+		if ( '' === $action_id ) {
+			return array();
 		}
 		// Trusted internal signing, without requiring an anonymous submission worker to have chat permission.
 		$signed = SignPendingActionResolutionAbility::execute(
