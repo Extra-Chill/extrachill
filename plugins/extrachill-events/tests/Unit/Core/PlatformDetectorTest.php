@@ -224,6 +224,6 @@ class PlatformDetectorTest extends TestCase {
 	}
 
 	private static function fixture( string $name ): string {
-		return (string) file_get_contents( dirname( __DIR__, 2 ) . '/Fixtures/patronmanager/' . $name );
+		return (string) file_get_contents( dirname( __DIR__, 2 ) . '/fixtures/patronmanager/' . $name );
 	}
 }

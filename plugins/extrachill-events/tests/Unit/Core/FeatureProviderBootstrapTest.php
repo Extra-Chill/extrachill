@@ -148,7 +148,7 @@ final class FeatureProviderBootstrapTest extends TestCase {
 
 		$this->assertIsString( $entrypoint );
 		$this->assertLessThanOrEqual( 70, substr_count( $entrypoint, "\n" ) + 1 );
-		$this->assertSame( 1, substr_count( $entrypoint, "'/inc/core/" ) );
+		$this->assertSame( 2, substr_count( $entrypoint, "'/inc/core/" ) ); // Plugin.php kernel + link-page-upcoming-shows.php.
 		$this->assertStringContainsString( "'/inc/core/Plugin.php'", $entrypoint );
 		$this->assertStringNotContainsString( "'/inc/Abilities/", $entrypoint );
 		$this->assertStringNotContainsString( "'/inc/admin/", $entrypoint );
