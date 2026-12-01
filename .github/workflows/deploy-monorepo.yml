@@ -31,6 +31,9 @@ on:
 
 permissions:
   contents: read
+  # Lets homeboy-action delete superseded rolling dependency caches after a
+  # save on main (homeboy#19762), so they cannot evict the build caches.
+  actions: write
 
 # Workflow-level lock covers the gate AND every serial component deploy.
 # deploy.yml shares the group: both rig gates require serial production deploys.

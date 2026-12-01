@@ -55,6 +55,9 @@ on:
 
 permissions:
   contents: read
+  # Lets homeboy-action delete superseded rolling dependency caches after a
+  # save on main (homeboy#19762), so they cannot evict the build caches.
+  actions: write
 
 concurrency:
   # Nightlies and manual runs must not be cancelled by main's cache-warm pushes.
