@@ -94,6 +94,11 @@ function ec_link_page_tab_presets() {
 			'label'    => 'News',
 			'sections' => array( array( 'sources' => array( array( 'type' => 'extra_chill_coverage' ) ) ) ),
 		),
+		// `products` is registered by extrachill-shop.
+		'shop'  => array(
+			'label'    => 'Shop',
+			'sections' => array( array( 'sources' => array( array( 'type' => 'products' ) ) ) ),
+		),
 	);
 }
 
