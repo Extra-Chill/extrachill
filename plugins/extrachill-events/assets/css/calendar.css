@@ -182,6 +182,11 @@
     flex: 1;
 }
 
+/* Calendar search matches the theme's pill search inputs. */
+.data-machine-events-calendar {
+    --data-machine-search-radius: var(--border-radius-pill);
+}
+
 .events-primary-market {
     display: flex;
     align-items: center;

@@ -56,4 +56,8 @@ for ( const [ file, css ] of [ [ 'style.css', style ], [ 'assets/css/filter-bar.
 
 assert.match( read( 'scripts/build-design-system.js' ), /Search input<\/h3>/, 'Design system page documents the search pill' );
 
+// The calendar block (data-machine-events) reads a host-overridable search radius.
+const calendarCss = fs.readFileSync( path.join( theme, '../../plugins/extrachill-events/assets/css/calendar.css' ), 'utf8' );
+assert.match( block( calendarCss, '.data-machine-events-calendar' ), /--data-machine-search-radius:\s*var\(--border-radius-pill\)/, 'Calendar search is a pill' );
+
 console.log( 'search-pill: ok' );
