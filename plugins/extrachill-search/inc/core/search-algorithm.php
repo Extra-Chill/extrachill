@@ -6,9 +6,8 @@
  * and relevance scoring routines that operate on the helper utilities
  * from search-functions.php.
  *
- * Uses MySQL FULLTEXT indexes (MATCH AGAINST) instead of WordPress's
- * default LIKE '%term%' pattern matching. FULLTEXT uses an inverted
- * index for sub-second searches even on 37K+ post tables.
+ * Uses FULLTEXT for indexed words and a site-scoped REGEXP path for
+ * two-character words that production InnoDB does not index.
  *
  * @package ExtraChill\Search
  * @since 0.1.0
@@ -104,20 +103,58 @@ function extrachill_compute_markup_noise_words( array $samples ) {
 }
 
 /**
- * Split text into lowercase FULLTEXT tokens (InnoDB rules, min length 3).
+ * Split text into lowercase tokens using InnoDB's word characters.
  *
- * @param string $text Text.
+ * @param string $text       Text.
+ * @param int    $min_length Minimum character count (production InnoDB defaults to 3).
  * @return string[] Tokens.
  */
-function extrachill_fulltext_tokenize( $text ) {
+function extrachill_fulltext_tokenize( $text, $min_length = 3 ) {
 	$tokens = preg_split( '/[^\p{L}\p{N}_]+/u', strtolower( (string) $text ), -1, PREG_SPLIT_NO_EMPTY );
 	$words  = array();
 	foreach ( is_array( $tokens ) ? $tokens : array() as $token ) {
-		if ( strlen( (string) $token ) >= 3 ) {
+		if ( preg_match( '/^.{' . (int) $min_length . ',}/u', $token ) ) {
 			$words[] = (string) $token;
 		}
 	}
 	return $words;
+}
+
+/**
+ * Normalize a query and split it into indexed words and two-character words.
+ *
+ * @param string $search_term Raw query.
+ * @return array{indexed:string[],short:string[]} Unique search tokens by path.
+ */
+function extrachill_split_search_tokens( $search_term ) {
+	$tokens = array( 'indexed' => array(), 'short' => array() );
+	foreach ( array_unique( extrachill_fulltext_tokenize( extrachill_normalize_search_term( $search_term ), 2 ) ) as $word ) {
+		$key             = preg_match( '/^..$/u', $word ) ? 'short' : 'indexed';
+		$tokens[ $key ][] = $word;
+	}
+	return $tokens;
+}
+
+/**
+ * Limit unindexed searches to the main blog and community forums.
+ *
+ * In particular, never scan the events site's ~329k data_machine_events rows.
+ *
+ * @return string[] Allowed post types on the current site.
+ */
+function extrachill_short_search_post_types() {
+	if ( ! function_exists( 'ec_get_blog_id' ) ) {
+		return array();
+	}
+
+	$blog_id = get_current_blog_id();
+	if ( $blog_id === ec_get_blog_id( 'main' ) ) {
+		return array( 'post' );
+	}
+	if ( $blog_id === ec_get_blog_id( 'community' ) ) {
+		return array( 'topic', 'reply' );
+	}
+	return array();
 }
 
 /**
@@ -155,69 +192,90 @@ function extrachill_strip_search_noise_words( array $words, array $noise ) {
 }
 
 /**
- * Build a FULLTEXT MATCH AGAINST clause for the current posts table.
+ * Build a BOOLEAN MODE expression from indexed tokens, excluding markup noise.
  *
- * Uses BOOLEAN MODE for precise matching: each word must appear.
- * Prefixes each word with '+' so all terms are required without expanding
- * broad terms into every indexed word that shares the same prefix.
+ * @param string[] $tokens Indexed tokens (letters, digits and underscores only).
+ * @return string Empty if there is nothing to match.
+ */
+function extrachill_build_indexed_search_match( array $tokens ) {
+	global $wpdb;
+
+	if ( empty( $tokens ) ) {
+		return '';
+	}
+
+	$words = array_diff( $tokens, extrachill_get_markup_noise_words() );
+	if ( empty( $words ) ) {
+		return '';
+	}
+
+	// Tokenization removes BOOLEAN MODE operators before prefixing required words.
+	return $wpdb->prepare(
+		"MATCH({$wpdb->posts}.post_title, {$wpdb->posts}.post_excerpt, {$wpdb->posts}.post_content) AGAINST(%s IN BOOLEAN MODE)",
+		'+' . implode( ' +', $words )
+	);
+}
+
+/**
+ * Build a word-boundary pattern for a two-character search token.
+ *
+ * ASCII initialisms also match their dotted spellings in stored text; query
+ * normalization alone would miss titles such as "A.I. in Music".
+ *
+ * @param string $token Two-character token from the tokenizer.
+ * @return string Regex body, without boundaries.
+ */
+function extrachill_short_search_pattern( $token ) {
+	if ( preg_match( '/^[a-z]{2}$/', $token ) ) {
+		return '(' . $token . '|' . $token[0] . '[.]' . $token[1] . ')';
+	}
+	return $token;
+}
+
+/**
+ * Require every searchable word using FULLTEXT and/or bounded-site REGEXP.
  *
  * @param string $search_term Raw search term.
- * @return string|false MATCH() AGAINST() clause, or false if term is empty.
+ * @return string|false SQL condition, or false for a blank query.
  */
 function extrachill_build_fulltext_clause( $search_term ) {
 	global $wpdb;
 
-	$normalized = extrachill_normalize_search_term( $search_term );
-	$words      = preg_split( '/\s+/', $normalized, -1, PREG_SPLIT_NO_EMPTY );
-
-	if ( empty( $words ) ) {
+	if ( '' === trim( $search_term ) ) {
 		return false;
 	}
 
-	/*
-	 * Words that only occur in this site's block markup match every row.
-	 * Drop them; if nothing is left, match nothing on this site rather than
-	 * ranking the whole table.
-	 */
-	$words = extrachill_strip_search_noise_words( $words, extrachill_get_markup_noise_words() );
-	if ( empty( $words ) ) {
-		return '1=0';
-	}
-
-	// Build boolean search: +word1 +word2 (all required).
-	//
-	// Strip MySQL FULLTEXT BOOLEAN MODE operators ( + - ( ) < > ~ * " @ ) from
-	// each word before wrapping it as `+word`. These characters are syntax in
-	// boolean mode, so passing raw user input through (e.g. "(various" from a
-	// term like "Blind Tiger (various artists)") produces an unbalanced
-	// expression that MariaDB rejects with
-	// "syntax error ... FTS_TERM", failing the query network-wide. _real_escape()
-	// guards against SQL injection but does not neutralize these operators.
-	$boolean_terms = array();
-	foreach ( $words as $word ) {
-		$cleaned = preg_replace( '/[+\-()<>~*"@]/', '', $word );
-		if ( '' === $cleaned ) {
-			continue;
+	$tokens     = extrachill_split_search_tokens( $search_term );
+	$post_types = array();
+	if ( ! empty( $tokens['short'] ) ) {
+		$post_types = extrachill_short_search_post_types();
+		if ( empty( $post_types ) ) {
+			return '1=0';
 		}
-		$escaped         = $wpdb->_real_escape( $cleaned );
-		$boolean_terms[] = '+' . $escaped;
 	}
 
-	// All words were pure operators / stripped away — no usable query. Returning
-	// false lets the caller fall back instead of running a malformed clause.
-	if ( empty( $boolean_terms ) ) {
-		return false;
+	$conditions = array();
+	$match       = extrachill_build_indexed_search_match( $tokens['indexed'] );
+	if ( '' !== $match ) {
+		$conditions[] = $match;
 	}
 
-	$boolean_string = implode( ' ', $boolean_terms );
+	if ( ! empty( $post_types ) ) {
+		$placeholders = implode( ', ', array_fill( 0, count( $post_types ), '%s' ) );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Only the trusted table name and generated placeholders are interpolated.
+		$conditions[] = $wpdb->prepare( "{$wpdb->posts}.post_type IN ($placeholders)", $post_types );
+		foreach ( $tokens['short'] as $token ) {
+			// MariaDB 10.x PCRE supports \b. prepare() escapes it for the SQL literal.
+			$pattern      = '(?i)\b' . extrachill_short_search_pattern( $token ) . '\b';
+			$conditions[] = $wpdb->prepare(
+				"({$wpdb->posts}.post_title REGEXP %s OR {$wpdb->posts}.post_content REGEXP %s)",
+				$pattern,
+				$pattern
+			);
+		}
+	}
 
-	return sprintf(
-		"MATCH(%s.post_title, %s.post_excerpt, %s.post_content) AGAINST('%s' IN BOOLEAN MODE)",
-		$wpdb->posts,
-		$wpdb->posts,
-		$wpdb->posts,
-		$boolean_string
-	);
+	return empty( $conditions ) ? '1=0' : implode( ' AND ', $conditions );
 }
 
 /**
@@ -231,7 +289,7 @@ function extrachill_build_fulltext_clause( $search_term ) {
  * @return string Modified SQL search clause.
  */
 function extrachill_fulltext_posts_search( $search, $query ) {
-	if ( empty( $query->get( 'extrachill_fulltext_term' ) ) ) {
+	if ( '' === (string) $query->get( 'extrachill_fulltext_term' ) ) {
 		return $search;
 	}
 
@@ -260,16 +318,17 @@ function extrachill_fulltext_posts_search( $search, $query ) {
  * @return string Modified ORDER BY clause.
  */
 function extrachill_fulltext_posts_orderby( $orderby, $query ) {
-	if ( empty( $query->get( 'extrachill_fulltext_term' ) ) ) {
+	if ( '' === (string) $query->get( 'extrachill_fulltext_term' ) ) {
 		return $orderby;
 	}
 
-	$clause = extrachill_build_fulltext_clause( $query->get( 'extrachill_fulltext_term' ) );
-	if ( ! $clause ) {
+	$tokens = extrachill_split_search_tokens( $query->get( 'extrachill_fulltext_term' ) );
+	if ( ! empty( $tokens['short'] ) && empty( extrachill_short_search_post_types() ) ) {
 		return $orderby;
 	}
 
-	return $clause . ' DESC';
+	$match = extrachill_build_indexed_search_match( $tokens['indexed'] );
+	return '' === $match ? $orderby : $match . ' DESC';
 }
 
 /**
@@ -320,25 +379,39 @@ function extrachill_short_circuit_frontend_search( $posts, $query ) {
 /**
  * Run a WP_Query with FULLTEXT search enabled.
  *
- * Missing or drifted index state fails closed rather than scanning with LIKE.
+ * Queries with indexed tokens fail closed if the FULLTEXT index is not ready.
+ * Short-only searches do not need a FULLTEXT index.
  *
  * @param array  $query_args  WP_Query arguments (without 's' param).
  * @param string $search_term Search term.
  * @return WP_Query Query result.
  */
 function extrachill_fulltext_query( $query_args, $search_term ) {
-	if ( ! empty( $search_term ) ) {
-		$status = extrachill_get_fulltext_index_status();
-		if ( ! $status['ready'] ) {
-			extrachill_report_fulltext_index_failure( $status );
-			// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-			throw new RuntimeException( sprintf( 'Search index is not ready for blog %d: %s', $status['blog_id'], $status['reason'] ) );
-		}
-
+	if ( '' !== trim( $search_term ) ) {
+		extrachill_require_search_index( extrachill_split_search_tokens( $search_term )['indexed'] );
 		$query_args['extrachill_fulltext_term'] = $search_term;
 	}
 
 	return new WP_Query( $query_args );
+}
+
+/**
+ * Fail closed when indexed words need an unavailable FULLTEXT index.
+ *
+ * @param string[] $indexed_tokens Indexed words in the query.
+ * @return void
+ */
+function extrachill_require_search_index( array $indexed_tokens ) {
+	if ( empty( $indexed_tokens ) ) {
+		return;
+	}
+
+	$status = extrachill_get_fulltext_index_status();
+	if ( ! $status['ready'] ) {
+		extrachill_report_fulltext_index_failure( $status );
+		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
+		throw new RuntimeException( sprintf( 'Search index is not ready for blog %d: %s', $status['blog_id'], $status['reason'] ) );
+	}
 }
 
 /**
@@ -386,7 +459,7 @@ function extrachill_get_candidate_cache_identity( $query_args, $search_term ) {
 		'password_scope'  => is_user_logged_in() ? 'authenticated' : 'public',
 		'orderby'         => (string) ( $query_args['orderby'] ?? 'date' ),
 		'order'           => strtoupper( (string) ( $query_args['order'] ?? 'DESC' ) ),
-		'relevance'       => 'fulltext_boolean_exact_required',
+		'relevance'       => 'fulltext_with_scoped_short_tokens',
 		'candidate_limit' => (int) $query_args['posts_per_page'],
 		'generation'      => wp_cache_get_last_changed( 'posts' ),
 	);
@@ -414,11 +487,12 @@ function extrachill_get_candidate_cache_identity( $query_args, $search_term ) {
  * @return int[] Candidate post IDs in database relevance order.
  */
 function extrachill_get_fulltext_candidate_ids( $query_args, $search_term ) {
-	$status = extrachill_get_fulltext_index_status();
-	if ( ! $status['ready'] ) {
-		extrachill_report_fulltext_index_failure( $status );
-		// phpcs:ignore WordPress.Security.EscapeOutput.ExceptionNotEscaped
-		throw new RuntimeException( sprintf( 'Search index is not ready for blog %d: %s', $status['blog_id'], $status['reason'] ) );
+	$tokens = extrachill_split_search_tokens( $search_term );
+	if ( ! empty( $tokens['short'] ) ) {
+		$query_args['post_type'] = array_values( array_intersect( (array) ( $query_args['post_type'] ?? 'post' ), extrachill_short_search_post_types() ) );
+		if ( empty( $query_args['post_type'] ) ) {
+			return array();
+		}
 	}
 
 	$identity = extrachill_get_candidate_cache_identity( $query_args, $search_term );
@@ -431,6 +505,9 @@ function extrachill_get_fulltext_candidate_ids( $query_args, $search_term ) {
 			$query->posts
 		);
 	}
+
+	// Validate the index even when serving candidates from the cache.
+	extrachill_require_search_index( $tokens['indexed'] );
 
 	$group  = 'extrachill-search-candidates';
 	$cached = wp_cache_get( $identity['key'], $group );
@@ -776,6 +853,11 @@ function extrachill_network_search( $search_term, $site_urls = array(), $args = 
 	$args = wp_parse_args( $args, $defaults );
 	$args = apply_filters( 'extrachill_search_args', $args, $search_term, $site_urls );
 
+	$tokens = extrachill_split_search_tokens( $search_term );
+	if ( '' !== trim( $search_term ) && empty( $tokens['indexed'] ) && empty( $tokens['short'] ) ) {
+		return $args['return_count'] ? array( 'results' => array(), 'total' => 0 ) : array();
+	}
+
 	if ( empty( $site_urls ) ) {
 		$network_sites = extrachill_get_network_sites();
 		$blog_ids      = wp_list_pluck( $network_sites, 'id' );
@@ -850,7 +932,8 @@ function extrachill_network_search( $search_term, $site_urls = array(), $args = 
 		}
 	}
 
-	if ( empty( $all_results ) && ! empty( $search_term ) ) {
+	// The forgiving fallback must not silently discard required short words.
+	if ( empty( $all_results ) && empty( $tokens['short'] ) && ! empty( $tokens['indexed'] ) ) {
 		$all_results = extrachill_word_level_search_fallback( $search_term, $blog_ids, $args );
 	}
 
@@ -993,7 +1076,21 @@ function extrachill_calculate_search_score( $result, $search_term ) {
 		)
 	);
 
-	if ( $term_lower === $title_lower ) {
+	$tokens = extrachill_split_search_tokens( $search_term );
+	if ( ! empty( $tokens['short'] ) ) {
+		$title_tokens  = extrachill_fulltext_tokenize( $title_lower, 2 );
+		$short_hits    = array_intersect( $tokens['short'], $title_tokens );
+		$content_count = count( array_intersect( extrachill_fulltext_tokenize( $content_lower, 2 ), $tokens['short'] ) );
+
+		if ( $term_lower === $title_lower ) {
+			$score += $weights['exact_title_match'];
+		} elseif ( ! empty( $short_hits ) ) {
+			$score += $weights['title_phrase_match'];
+			if ( ! array_diff( array_merge( $tokens['indexed'], $tokens['short'] ), $title_tokens ) ) {
+				$score += $weights['all_words_in_title'];
+			}
+		}
+	} elseif ( $term_lower === $title_lower ) {
 		$score += $weights['exact_title_match'];
 	} elseif ( false !== strpos( $title_lower, $term_lower ) ) {
 		$score += $weights['title_phrase_match'];
@@ -1023,7 +1120,7 @@ function extrachill_calculate_search_score( $result, $search_term ) {
 		$score += $weights['exact_term_tag'];
 	}
 
-	$content_count = substr_count( $content_lower, $term_lower );
+	$content_count = $content_count ?? ( '' !== $term_lower ? substr_count( $content_lower, $term_lower ) : 0 );
 	$score        += min( $content_count * $weights['content_per_match'], $weights['content_max'] );
 
 	$days_old      = ( time() - strtotime( $result['post_date'] ) ) / DAY_IN_SECONDS;

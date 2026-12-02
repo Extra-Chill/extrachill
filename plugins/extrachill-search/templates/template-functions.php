@@ -6,15 +6,17 @@
  */
 
 function extrachill_get_search_results() {
-	$search_term    = get_search_query();
+	$search_term    = get_search_query( false );
 	$search_results = array();
 	$total_results  = 0;
 	$current_page   = max( 1, get_query_var( 'paged' ) );
 	$posts_per_page = get_option( 'posts_per_page', 10 );
 	$offset         = ( $current_page - 1 ) * $posts_per_page;
 	$assist         = array();
+	$tokens         = extrachill_split_search_tokens( $search_term );
+	$too_short      = '' !== trim( $search_term ) && empty( $tokens['indexed'] ) && empty( $tokens['short'] );
 
-	if ( ! empty( $search_term ) && function_exists( 'extrachill_network_search' ) ) {
+	if ( '' !== trim( $search_term ) && ! $too_short && function_exists( 'extrachill_network_search' ) ) {
 		$site_urls = function_exists( 'extrachill_search_scope_site_urls' )
 			? extrachill_search_scope_site_urls()
 			: array();
@@ -41,6 +43,13 @@ function extrachill_get_search_results() {
 
 		$suggestions = extrachill_search_get_term_suggestions_for_query( $search_term );
 		$assist      = \ExtraChill\Search\TermMatcher::plan( $suggestions, (int) $total_results );
+
+		// A close-match retry must not replace required short words in the query.
+		if ( ! empty( $tokens['short'] ) && null !== $assist['fallback'] ) {
+			array_unshift( $assist['did_you_mean'], $assist['fallback'] );
+			$assist['did_you_mean'] = array_slice( $assist['did_you_mean'], 0, \ExtraChill\Search\TermMatcher::DID_YOU_MEAN_LIMIT );
+			$assist['fallback']     = null;
+		}
 
 		if ( null !== $assist['fallback'] ) {
 			$fallback_data = extrachill_network_search(
@@ -70,6 +79,7 @@ function extrachill_get_search_results() {
 	return array(
 		'results'      => $search_results,
 		'total'        => $total_results,
+		'too_short'    => $too_short,
 		'entity'       => $assist['entity'] ?? null,
 		'fallback'     => $assist['fallback'] ?? null,
 		'did_you_mean' => $assist['did_you_mean'] ?? array(),

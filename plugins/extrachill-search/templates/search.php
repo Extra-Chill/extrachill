@@ -80,10 +80,25 @@ $posts_per_page = get_option( 'posts_per_page', 10 );
 	<?php do_action( 'extrachill_search_header' ); ?>
 	<?php extrachill_search_render_suggestions( $search_data, $search_term ); ?>
 	<?php
-	if ( function_exists( 'extrachill_no_results' ) ) {
-		extrachill_no_results();
-	}
-	?>
+	if ( ! empty( $search_data['too_short'] ) ) :
+		?>
+		<section class="no-results not-found">
+			<div class="page-content">
+				<p>
+					<?php
+					printf(
+						/* translators: %s: The original search query. */
+						esc_html__( '"%s" is too short to search.', 'extrachill-search' ),
+						esc_html( get_search_query( false ) )
+					);
+					?>
+				</p>
+				<?php get_search_form(); ?>
+			</div>
+		</section>
+	<?php elseif ( function_exists( 'extrachill_no_results' ) ) : ?>
+		<?php extrachill_no_results(); ?>
+	<?php endif; ?>
 <?php endif; ?>
 
 <?php do_action( 'extrachill_after_body_content' ); ?>

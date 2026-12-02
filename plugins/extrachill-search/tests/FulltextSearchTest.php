@@ -40,6 +40,29 @@ class FulltextSearchTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'MATCH(', $order );
 	}
 
+	public function test_short_word_search_matches_dotted_titles_and_content_not_substrings() {
+		$this->assertSame( array( 'post' ), extrachill_short_search_post_types() );
+
+		$title = self::factory()->post->create( array( 'post_title' => 'A.I. in Music' ) );
+		$body  = self::factory()->post->create( array( 'post_title' => 'Scene notes', 'post_content' => 'Where does AI fit?' ) );
+		self::factory()->post->create( array( 'post_title' => 'Said it before', 'post_content' => 'AI_music' ) );
+		self::factory()->post->create( array( 'post_type' => 'page', 'post_title' => 'AI' ) );
+
+		$query = extrachill_fulltext_query(
+			array(
+				'fields'      => 'ids',
+				'post_type'   => array( 'post', 'page' ),
+				'post_status' => 'publish',
+			),
+			'A.I.'
+		);
+
+		$this->assertEqualsCanonicalizing( array( $title, $body ), $query->posts );
+		$this->assertStringContainsString( 'post_title REGEXP', $query->request );
+		$this->assertStringContainsString( 'post_content REGEXP', $query->request );
+		$this->assertStringNotContainsString( 'MATCH(', $query->request );
+	}
+
 	public function test_fulltext_query_selects_bounded_ids_and_core_hydrates_posts() {
 		$query = extrachill_fulltext_query(
 			array(
