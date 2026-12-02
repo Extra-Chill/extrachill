@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.49.0] - 2026-12-02
+
+### Added
+- support artist terms on Festival Wire posts
+
 ## [2.48.11] - 2026-11-30
 
 ### Fixed
