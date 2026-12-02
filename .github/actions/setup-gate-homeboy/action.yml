@@ -1,0 +1,23 @@
+name: Prepare pinned Homeboy binary for the gate
+description: Verify and extract the workflow-pinned Homeboy release without adding it to the job PATH.
+
+runs:
+  using: composite
+  steps:
+    - name: Download and verify Homeboy
+      shell: bash
+      run: |
+        set -euo pipefail
+        mkdir -p "${RUNNER_TEMP}/homeboy-${HOMEBOY_VERSION}"
+        curl --fail --silent --show-error --location \
+          "https://github.com/Extra-Chill/homeboy/releases/download/v${HOMEBOY_VERSION}/homeboy-x86_64-unknown-linux-gnu.tar.xz" \
+          --output "${RUNNER_TEMP}/homeboy-${HOMEBOY_VERSION}.tar.xz"
+        printf '%s  %s\n' \
+          "${HOMEBOY_SHA256}" \
+          "${RUNNER_TEMP}/homeboy-${HOMEBOY_VERSION}.tar.xz" | sha256sum --check --strict
+        tar --extract --xz --file "${RUNNER_TEMP}/homeboy-${HOMEBOY_VERSION}.tar.xz" \
+          --directory "${RUNNER_TEMP}/homeboy-${HOMEBOY_VERSION}" --strip-components=1
+        chmod +x "${RUNNER_TEMP}/homeboy-${HOMEBOY_VERSION}/homeboy"
+        # Do not add this to GITHUB_PATH: Deploy/Verify must use the CLI
+        # provisioned by homeboy-action, not the gate binary (#369).
+        echo "HOMEBOY_GATE_BIN_DIR=${RUNNER_TEMP}/homeboy-${HOMEBOY_VERSION}" >> "${GITHUB_ENV}"

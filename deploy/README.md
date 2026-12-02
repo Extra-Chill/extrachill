@@ -94,9 +94,9 @@ The poll cannot function yet. On Homeboy v0.378.0 only `deploy <project> <compon
 
 That is the worst failure mode for an unattended loop: it would report nothing-to-do forever while the server drifted. `DEPLOY_AUTOMATION` must stay unset until homeboy#14813 ships, and the workflow fails loudly if a poll resolves nothing (see the plan step) rather than trusting that message.
 
-## Not yet enabled
+## Pre-deploy network rig gate
 
-**Network rig gate** (#223). Nothing currently catches "component A releases, component B breaks" — each repo's own tests gate its release, and that is the whole safety story until the rig exists. The placeholder step is in the workflow, commented out.
+Both deploy workflows use the local `network-rig-gate` action to boot a disposable 11-site network with the selected packages (and release pins for the release poller). A failed gate blocks Deploy. The run summary and Discord report include site-level assertion errors when available, and `network-gate-evidence-<run_id>` retains the rig result and artifacts for 30 days. Only the release poller offers the logged `skip_network_gate` emergency bypass.
 
 ## First run
 
