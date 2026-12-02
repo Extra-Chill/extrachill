@@ -42,6 +42,7 @@
       "node tests/ui-store.mjs",
       "php tests/app-prompt.php",
       "php tests/comment-author-links.php",
+      "php tests/comment-editing-classes.php",
       "php tests/comments-section-hook.php",
       "php tests/comments-template-filters.php",
       "php tests/component-modal.php",

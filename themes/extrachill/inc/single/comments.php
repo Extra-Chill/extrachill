@@ -19,6 +19,13 @@ if ( post_password_required() ) {
 
 if ( ! function_exists( 'extrachill_comment' ) ) :
 
+	/**
+	 * Render a comment and its front-end actions.
+	 *
+	 * @param WP_Comment $comment Comment to render.
+	 * @param array      $args    Comment walker arguments.
+	 * @param int        $depth   Thread depth.
+	 */
 	function extrachill_comment( $comment, $args, $depth ) {
 		switch ( $comment->comment_type ) :
 			case 'trackback':
@@ -45,7 +52,6 @@ if ( ! function_exists( 'extrachill_comment' ) ) :
 						}
 
 						printf( '<div class="comment-date-time">%1$s</div>', sprintf( /* translators: 1: comment date, 2: comment time. */ esc_html__( '%1$s at %2$s', 'extrachill' ), esc_html( get_comment_date() ), esc_html( get_comment_time() ) ) );
-						edit_comment_link();
 						?>
 					</header>
 
@@ -54,7 +60,7 @@ if ( ! function_exists( 'extrachill_comment' ) ) :
 					<?php endif; ?>
 
 					<section class="comment-content comment">
-						<?php comment_text(); ?>
+						<div data-comment-body><?php comment_text(); ?></div>
 						<?php
 						comment_reply_link(
 							array_merge(
@@ -69,6 +75,32 @@ if ( ! function_exists( 'extrachill_comment' ) ) :
 						);
 						?>
 					</section>
+
+					<?php if ( current_user_can( 'edit_comment', $comment->comment_ID ) ) : ?>
+						<div data-comment-editing="<?php echo esc_attr( $comment->comment_ID ); ?>" hidden>
+							<div data-comment-actions>
+								<button type="button" data-comment-edit class="button-2 button-small"><?php esc_html_e( 'Edit', 'extrachill' ); ?></button>
+								<button type="button" data-comment-delete class="button-danger button-small"><?php esc_html_e( 'Delete', 'extrachill' ); ?></button>
+							</div>
+							<div data-comment-delete-confirmation role="group" aria-labelledby="comment-delete-prompt-<?php comment_ID(); ?>" hidden>
+								<p id="comment-delete-prompt-<?php comment_ID(); ?>"><?php esc_html_e( 'Move this comment to the trash?', 'extrachill' ); ?></p>
+								<div data-comment-actions>
+									<button type="button" data-comment-delete-confirm class="button-danger button-small"><?php esc_html_e( 'Confirm', 'extrachill' ); ?></button>
+									<button type="button" data-comment-delete-cancel class="button-3 button-small"><?php esc_html_e( 'Cancel', 'extrachill' ); ?></button>
+								</div>
+							</div>
+							<div data-comment-editor hidden>
+								<label for="comment-edit-<?php comment_ID(); ?>"><?php esc_html_e( 'Edit comment', 'extrachill' ); ?></label>
+								<div data-comment-block-editor hidden></div>
+								<textarea id="comment-edit-<?php comment_ID(); ?>" rows="5"><?php echo esc_textarea( $comment->comment_content ); ?></textarea>
+								<div data-comment-actions>
+									<button type="button" data-comment-save class="button-1 button-small"><?php esc_html_e( 'Save', 'extrachill' ); ?></button>
+									<button type="button" data-comment-cancel class="button-3 button-small"><?php esc_html_e( 'Cancel', 'extrachill' ); ?></button>
+								</div>
+							</div>
+							<p data-comment-notice role="status" tabindex="-1" hidden></p>
+						</div>
+					<?php endif; ?>
 
 				</article>
 				<?php
