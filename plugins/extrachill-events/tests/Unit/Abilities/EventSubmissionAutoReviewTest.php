@@ -346,7 +346,7 @@ namespace {
 
 		public function test_post_790345_venue_mismatch_is_explicit_and_cannot_be_approved(): void {
 			$this->submission( 790345, 20, $this->date );
-			$html = (string) file_get_contents( dirname( __DIR__, 2 ) . '/Fixtures/events-bot/ernest-aines-790345.html' );
+			$html = (string) file_get_contents( dirname( __DIR__, 2 ) . '/fixtures/events-bot/ernest-aines-790345.html' );
 			$this->assertStringContainsString( '811 Cathedral St, Baltimore, MD', $html );
 
 			$facts = Bot::facts( 790345 );

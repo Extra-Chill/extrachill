@@ -43,7 +43,7 @@ Approve and reject resolve the existing pending action through the canonical `ag
 
 **Digest.** The daily digest lists the bot's approvals and rejections from the last day, read from Data Machine's pending-action records (`PendingActionStore::list()` filtered by this kind and the bot's resolver identities), with the stored rationale and view/edit links. A digest with only bot decisions is still sent.
 
-Post 790345 ("Ernest Aines - Live in Baltimore") is the regression fixture (`tests/Fixtures/events-bot/ernest-aines-790345.html`). The submitter typed Baltimore and the ticket page says 811 Cathedral St, Baltimore, MD, but the event was attached to a same-named venue in Athens, GA (#2044). The facts handed to the agent state the mismatch explicitly, and the decision tool refuses to approve it even if the agent claims every check passed.
+Post 790345 ("Ernest Aines - Live in Baltimore") is the regression fixture (`tests/fixtures/events-bot/ernest-aines-790345.html`). The submitter typed Baltimore and the ticket page says 811 Cathedral St, Baltimore, MD, but the event was attached to a same-named venue in Athens, GA (#2044). The facts handed to the agent state the mismatch explicitly, and the decision tool refuses to approve it even if the agent claims every check passed.
 
 Verification:
 
