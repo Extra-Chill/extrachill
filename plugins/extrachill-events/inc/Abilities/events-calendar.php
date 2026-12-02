@@ -96,7 +96,7 @@ function extrachill_events_register_calendar_ability(): void {
 			'output_schema'       => array(
 				'type'       => 'object',
 				'properties' => array(
-					'dates'    => array(
+					'dates'         => array(
 						'type'  => 'array',
 						'items' => array(
 							'type'       => 'object',
@@ -107,9 +107,26 @@ function extrachill_events_register_calendar_ability(): void {
 							),
 						),
 					),
-					'total'    => array( 'type' => 'integer' ),
-					'page'     => array( 'type' => 'integer' ),
-					'has_more' => array( 'type' => 'boolean' ),
+					'total'         => array( 'type' => 'integer' ),
+					'page'          => array( 'type' => 'integer' ),
+					'has_more'      => array( 'type' => 'boolean' ),
+					'suggestions'   => array(
+						'type'        => 'array',
+						'description' => 'Close artist/venue/city names when a search found few or no events (ranked, from extrachill/search-term-suggestions).',
+						'items'       => array( 'type' => 'object' ),
+					),
+					'fallback'      => array(
+						'type'        => 'boolean',
+						'description' => 'True when the search as typed found nothing and these results are for fallback_term instead.',
+					),
+					'fallback_term' => array(
+						'type'        => array( 'object', 'null' ),
+						'description' => 'The close match the results are for, when fallback is true.',
+					),
+					'notice'        => array(
+						'type'        => 'string',
+						'description' => 'Plain-language notice to show with fallback results.',
+					),
 				),
 			),
 			'execute_callback'    => 'extrachill_events_ability_calendar',
@@ -223,7 +240,30 @@ function extrachill_events_ability_calendar( array $input ): array|\WP_Error {
 		);
 	}
 
-	return extrachill_events_transform_calendar_response( $result );
+	$response = extrachill_events_transform_calendar_response( $result );
+
+	if ( empty( $delegate_input['event_search'] ) || ! function_exists( 'extrachill_events_calendar_apply_search_fallback' ) ) {
+		return $response;
+	}
+
+	// data-machine-events already answered a zero-result search with its
+	// fallback filter (our callback in inc/core/search-suggestions.php):
+	// describe that fallback instead of retrying.
+	if ( ! empty( $result['fallback'] ) && function_exists( 'extrachill_events_calendar_describe_search_fallback' ) ) {
+		return extrachill_events_calendar_describe_search_fallback( $response, (string) $delegate_input['event_search'] );
+	}
+
+	// Zero results for a search: offer close names and retry once with the
+	// confident close match (shared matcher from extrachill-search).
+	return extrachill_events_calendar_apply_search_fallback(
+		$response,
+		(string) $delegate_input['event_search'],
+		static function ( string $corrected ) use ( $ability, $delegate_input ) {
+			$retry = $ability->execute( array_merge( $delegate_input, array( 'event_search' => $corrected ) ) );
+
+			return is_wp_error( $retry ) ? $retry : extrachill_events_transform_calendar_response( $retry );
+		}
+	);
 }
 
 /**

@@ -147,6 +147,7 @@ class ExtraChill_Search_Plugin {
 		require_once $includes_dir . 'core/index-health.php';
 		require_once $includes_dir . 'core/search-algorithm.php';
 		require_once $includes_dir . 'core/taxonomy-functions.php';
+		require_once $includes_dir . 'core/term-suggestions.php';
 
 		if ( version_compare( get_bloginfo( 'version' ), '6.9', '>=' ) ) {
 			require_once $includes_dir . 'core/abilities.php';

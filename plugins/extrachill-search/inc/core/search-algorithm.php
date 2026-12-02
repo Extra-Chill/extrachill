@@ -18,6 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/TermMatcher.php';
+
 /**
  * Words that appear in the block markup of nearly every post on this site.
  *
@@ -695,6 +697,9 @@ function extrachill_network_search( $search_term, $site_urls = array(), $args = 
 		'sort'         => 'relevance',
 		'return_count' => false,
 		'tax_query'    => null,
+		// A close-match retry (see extrachill_get_search_results()) is the
+		// same visitor search, so it must not fire a second performed event.
+		'fire_action'  => true,
 	);
 
 	$args = wp_parse_args( $args, $defaults );
@@ -806,7 +811,9 @@ function extrachill_network_search( $search_term, $site_urls = array(), $args = 
 	 * @param int    $total_results    Total number of results found.
 	 * @param string $search_source_url The page user was on before searching.
 	 */
-	do_action( 'extrachill_search_performed', $search_term, $total_results, $search_source_url );
+	if ( ! empty( $args['fire_action'] ) ) {
+		do_action( 'extrachill_search_performed', $search_term, $total_results, $search_source_url );
+	}
 
 	if ( $args['return_count'] ) {
 		return array(
@@ -881,7 +888,12 @@ function extrachill_order_search_results( array $results, $search_term, array $a
 /**
  * Calculate weighted relevance score prioritizing exact matches.
  *
- * Scoring weights: exact title (1000), title phrase (500), all words (400), content matches (max 200), recency (max 100).
+ * Scoring weights: exact title (1000), exact artist/venue tag (800), title
+ * phrase (500), all words (400), content matches (max 200), recency (max 100).
+ *
+ * The exact tag weight makes "Lotus" rank posts tagged with the artist Lotus
+ * above posts that only contain the word (Flying Lotus, Lotus Juice). Tags
+ * are compared by normalized name, so it works on every site's own terms.
  *
  * @param array  $result      Search result data.
  * @param string $search_term Search query.
@@ -898,6 +910,7 @@ function extrachill_calculate_search_score( $result, $search_term ) {
 		'extrachill_search_scoring_weights',
 		array(
 			'exact_title_match'  => 1000,
+			'exact_term_tag'     => 800,
 			'title_phrase_match' => 500,
 			'title_start_bonus'  => 200,
 			'all_words_in_title' => 400,
@@ -935,6 +948,10 @@ function extrachill_calculate_search_score( $result, $search_term ) {
 		}
 	}
 
+	if ( extrachill_search_result_has_exact_term_tag( $result, $search_term ) ) {
+		$score += $weights['exact_term_tag'];
+	}
+
 	$content_count = substr_count( $content_lower, $term_lower );
 	$score        += min( $content_count * $weights['content_per_match'], $weights['content_max'] );
 
@@ -943,4 +960,46 @@ function extrachill_calculate_search_score( $result, $search_term ) {
 	$score        += $recency_score;
 
 	return $score;
+}
+
+/**
+ * Taxonomies whose exact-name tags boost a search result.
+ *
+ * @return string[]
+ */
+function extrachill_search_exact_tag_taxonomies() {
+	/**
+	 * Filter the taxonomies whose exact-name tags boost search relevance.
+	 *
+	 * @param string[] $taxonomies Taxonomy names.
+	 */
+	return (array) apply_filters( 'extrachill_search_exact_tag_taxonomies', array( 'artist', 'venue' ) );
+}
+
+/**
+ * Whether a result is tagged with an artist/venue whose name is the query.
+ *
+ * @param array  $result      Hydrated search result (taxonomies: name => term_id per taxonomy).
+ * @param string $search_term Search query.
+ * @return bool
+ */
+function extrachill_search_result_has_exact_term_tag( $result, $search_term ) {
+	if ( empty( $result['taxonomies'] ) || ! is_array( $result['taxonomies'] ) ) {
+		return false;
+	}
+
+	$query = \ExtraChill\Search\TermMatcher::normalize( (string) $search_term );
+	if ( strlen( $query ) < \ExtraChill\Search\TermMatcher::MIN_QUERY_LENGTH ) {
+		return false;
+	}
+
+	foreach ( extrachill_search_exact_tag_taxonomies() as $taxonomy ) {
+		foreach ( array_keys( (array) ( $result['taxonomies'][ $taxonomy ] ?? array() ) ) as $name ) {
+			if ( \ExtraChill\Search\TermMatcher::normalize( (string) $name ) === $query ) {
+				return true;
+			}
+		}
+	}
+
+	return false;
 }

@@ -1,7 +1,10 @@
 # Rate limiting and service-assertion grants are supplied by the network foundation.
+# The shared term matcher (TermMatcher, extrachill_search_term_suggestions()) comes from extrachill-search.
 parameters:
 	scanFiles:
 		- ../extrachill-network/inc/core/rate-limit.php
 		- ../extrachill-network/inc/core/signed-token.php
 		- ../extrachill-network/inc/core/service-assertions.php
 		- ../extrachill-link-pages/inc/class-owned-link-pages.php
+		- ../extrachill-search/inc/core/TermMatcher.php
+		- ../extrachill-search/inc/core/term-suggestions.php

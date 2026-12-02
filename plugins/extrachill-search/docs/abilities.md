@@ -1,6 +1,6 @@
 # Extra Chill Search abilities
 
-Extra Chill Search registers one ability, in the `extrachill-search` category (registered by this plugin). It wraps the network-wide search primitive `extrachill_network_search()`, which also powers the frontend results page.
+Extra Chill Search registers two abilities, in the `extrachill-search` category (registered by this plugin). `extrachill/multisite-search` wraps the network-wide search primitive `extrachill_network_search()`, which also powers the frontend results page. `extrachill/search-term-suggestions` wraps the shared typo-tolerant name matcher `extrachill_search_term_suggestions()`.
 
 ### `extrachill/multisite-search`
 
@@ -26,3 +26,20 @@ Extra Chill Search registers one ability, in the `extrachill-search` category (r
 - **Side effects:**
   - Fires the `extrachill_search_performed` action. Its analytics listener ignores REST, cron, admin and WP-CLI requests, so calls through the ability do not record search analytics.
   - Uses the plugin's object-cache candidate slots and the noise-word transient.
+
+### `extrachill/search-term-suggestions`
+
+- **Purpose:** Resolves a possibly misspelled artist, venue or location name to real terms. It is the one matcher behind "Did you mean", close-match fallbacks and exact-name entity rows in network search, the events calendar and homepage "Find shows".
+- **Input:**
+  - `query` (string, required).
+  - `taxonomies` (string[], default `["artist", "venue", "location"]`).
+  - `blog_id` (integer, optional): site whose terms are matched. Defaults to the events site.
+  - `limit` (integer, default 5, 1 to 25).
+- **Output:** an array of suggestions ranked by match tier (`exact`, `normalized`, `prefix`, `fuzzy`), then edit distance, then event count. Each has `term_id`, `term_taxonomy_id`, `name`, `taxonomy`, `url` (term archive on its own host), `count`, `match` and `distance`.
+  - Terms with no published posts are never returned.
+  - Queries shorter than three normalized characters return an empty array.
+  - Errors: `missing_query` (400).
+- **Matching:** names are normalized (case, accents, a leading "the", `&` to "and", punctuation). Candidates are pre-filtered in SQL by slug anchors before any `levenshtein()` call. The edit budget is 0 up to 3 characters, 1 up to 6, and 2 from 7.
+- **Permission:** `__return_true`. Term names, counts and archive URLs are public, and the frontend consumers run for anonymous visitors.
+- **Exposure:** `show_in_rest` false (annotations: readonly, idempotent, not destructive, with agent `instructions`). The consumers are PHP callers on the network, with no `extrachill-api` route or `wp extrachill` command.
+- **Side effects:** none. Results are cached in the object cache per blog, keyed by a version that is bumped when a matched term is created, edited or deleted.

@@ -111,6 +111,35 @@ final class HomeSearchTest extends TestCase {
 		$this->assertSame( add_query_arg( 'event_search', rawurlencode( 'halloween' ), 'https://events.example/all' ), $result['url'] );
 	}
 
+	public function test_misspelled_venue_goes_to_the_close_match(): void {
+		$close  = array( 'name' => 'Charleston Pour House', 'taxonomy' => 'venue', 'url' => 'https://events.example/venue/charleston-pour-house' );
+		$result = extrachill_events_home_search_resolve( 'Pour Hose', self::cities(), array(), self::URLS, array( self::class, 'normalize' ), $close );
+
+		$this->assertSame( 'close-venue', $result['type'] );
+		$this->assertSame( 'https://events.example/venue/charleston-pour-house', $result['url'] );
+	}
+
+	public function test_misspelled_artist_goes_to_the_close_match(): void {
+		$close  = array( 'name' => 'Emancipator', 'taxonomy' => 'artist', 'url' => 'https://events.example/artist/emancipator' );
+		$result = extrachill_events_home_search_resolve( 'Emancipater', self::cities(), array(), self::URLS, array( self::class, 'normalize' ), $close );
+
+		$this->assertSame( 'close-artist', $result['type'] );
+	}
+
+	public function test_close_match_never_overrides_real_matches(): void {
+		$close = array( 'name' => 'Emancipator', 'taxonomy' => 'artist', 'url' => 'https://events.example/artist/emancipator' );
+
+		$this->assertSame( 'cities', extrachill_events_home_search_resolve( 'charleston', self::cities(), array(), self::URLS, array( self::class, 'normalize' ), $close )['type'] );
+		$terms = array_values( array_intersect_key( self::terms(), array_flip( array( 'royal' ) ) ) );
+		$this->assertSame( 'venue', extrachill_events_home_search_resolve( 'The Royal American', self::cities(), $terms, self::URLS, array( self::class, 'normalize' ), $close )['type'] );
+	}
+
+	public function test_close_match_outside_page_taxonomies_is_ignored(): void {
+		$close = array( 'name' => 'Spokane', 'taxonomy' => 'location', 'url' => 'https://events.example/location/spokane' );
+
+		$this->assertSame( 'events', extrachill_events_home_search_resolve( 'Spokan', array(), array(), self::URLS, array( self::class, 'normalize' ), $close )['type'] );
+	}
+
 	public function test_without_a_city_directory_cities_fall_back_to_calendar_search(): void {
 		$urls              = self::URLS;
 		$urls['directory'] = '';
