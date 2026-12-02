@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.81.1] - 2026-12-02
+
+### Fixed
+- distinguish team invitations from signups
+
 ## [0.81.0] - 2026-12-02
 
 ### Added
