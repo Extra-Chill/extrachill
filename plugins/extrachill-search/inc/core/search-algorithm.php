@@ -597,6 +597,74 @@ function extrachill_word_level_search_fallback( $search_term, $blog_ids, $args )
 }
 
 /**
+ * Build a reply URL when bbPress is not loaded on the requesting site.
+ *
+ * Call in the reply's blog context. Switching blogs changes the options and
+ * posts tables, but does not load the destination's plugin or rewrite state.
+ *
+ * @param WP_Post $reply Reply post.
+ * @param WP_Post $topic Parent topic.
+ * @return string Reply URL.
+ */
+function extrachill_get_search_reply_url_fallback( $reply, $topic ) {
+	global $wpdb, $wp_rewrite;
+
+	$anchor = '#post-' . $reply->ID;
+	$page   = 1;
+
+	// Community forces a flat reply loop even if the bbPress option is on.
+	// Elsewhere, bbPress renders threaded replies without pagination.
+	$threaded = (int) ec_get_blog_id( 'community' ) !== get_current_blog_id()
+		&& get_option( '_bbp_allow_threaded_replies', false )
+		&& (int) get_option( '_bbp_thread_replies_depth', 2 ) >= 2;
+
+	if ( ! $threaded ) {
+		$position = (int) $reply->menu_order;
+		if ( $position < 1 ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Only legacy replies without a stored position need this count.
+			$position = 1 + (int) $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT COUNT(*) FROM {$wpdb->posts} WHERE post_parent = %d AND post_type = 'reply' AND post_status = 'publish' AND post_date < %s",
+					$topic->ID,
+					$reply->post_date
+				)
+			);
+		}
+
+		// A separate lead topic is not part of the paginated reply loop.
+		if ( ! get_option( '_bbp_show_lead_topic', false ) ) {
+			++$position;
+		}
+		$per_page = (int) get_option( '_bbp_replies_per_page', 15 );
+		$page     = (int) ceil( $position / ( $per_page > 0 ? $per_page : 15 ) );
+	}
+
+	$structure = (string) get_option( 'permalink_structure' );
+	$has_slug  = '' !== $topic->post_name && in_array( $topic->post_status, array( 'publish', 'closed' ), true );
+	if ( '' === $structure || ! $has_slug ) {
+		$url = home_url( $has_slug ? '?topic=' . $topic->post_name : '?post_type=topic&p=' . $topic->ID );
+		return ( $page > 1 ? add_query_arg( 'paged', $page, $url ) : $url ) . $anchor;
+	}
+
+	// Without the topic CPT, get_permalink() uses the regular post base.
+	$base = trim( (string) get_option( '_bbp_topic_slug', 't' ), '/' );
+	if ( get_option( '_bbp_include_root', false ) ) {
+		$base = trim( (string) get_option( '_bbp_root_slug', 'forums' ), '/' ) . '/' . $base;
+	}
+	if ( str_starts_with( $structure, '/index.php/' ) ) {
+		$base = 'index.php/' . $base;
+	}
+	$path = $base . '/' . $topic->post_name;
+	if ( $page > 1 ) {
+		$path .= '/' . $wp_rewrite->pagination_base . '/' . $page;
+	}
+
+	// user_trailingslashit() normally uses the unswitched WP_Rewrite object.
+	$url = home_url( $path . ( str_ends_with( $structure, '/' ) ? '/' : '' ) );
+	return apply_filters( 'user_trailingslashit', $url, '' ) . $anchor;
+}
+
+/**
  * Hydrate a search result array from a WP_Post object.
  *
  * Extracts post data, taxonomies, and thumbnail information into the
@@ -615,12 +683,15 @@ function extrachill_hydrate_search_result( $post, $blog_id, $blog_details ) {
 	$content    = get_the_content( null, false, $post );
 
 	if ( 'reply' === $post->post_type && ! empty( $post->post_parent ) ) {
-		$topic_id    = $post->post_parent;
-		$topic_title = get_the_title( $topic_id );
-
-		if ( ! empty( $topic_title ) ) {
-			$post_title = 'Re: ' . $topic_title;
-			$permalink  = get_permalink( $topic_id ) . '#post-' . $post->ID;
+		$topic = get_post( $post->post_parent );
+		if ( $topic ) {
+			$topic_title = get_the_title( $topic );
+			if ( ! empty( $topic_title ) ) {
+				$post_title = 'Re: ' . $topic_title;
+			}
+			$permalink = function_exists( 'bbp_get_reply_url' )
+				? bbp_get_reply_url( $post->ID )
+				: extrachill_get_search_reply_url_fallback( $post, $topic );
 		}
 	}
 
