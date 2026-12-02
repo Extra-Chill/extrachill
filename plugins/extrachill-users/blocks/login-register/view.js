@@ -426,7 +426,7 @@ export function TwoFactorStep( {
 	);
 }
 
-export function LoginPanel( { config, notice, setNotice, setChallenge = () => {} } ) {
+export function LoginPanel( { config, googleReady, notice, setNotice, setChallenge = () => {} } ) {
 	const panelRef = useRef( null );
 
 	useEffect( () => {
@@ -557,7 +557,7 @@ export function LoginPanel( { config, notice, setNotice, setChallenge = () => {}
 					</div>
 				</form>
 				<GoogleButtons
-					googleEnabled={ Boolean( config.googleOAuthEnabled ) }
+					googleEnabled={ Boolean( config.googleOAuthEnabled && ( config.googleSignInRedirectUrl || googleReady ) ) }
 					redirectUrl={ config.googleSignInRedirectUrl }
 					githubUrl={ config.githubSignInUrl }
 					appleUrl={ config.appleSignInUrl }
@@ -570,7 +570,7 @@ export function LoginPanel( { config, notice, setNotice, setChallenge = () => {}
 	);
 }
 
-export function RegisterPanel( { config, notice, setNotice } ) {
+export function RegisterPanel( { config, googleReady, notice, setNotice } ) {
 	const panelRef = useRef( null );
 
 	useEffect( () => {
@@ -685,7 +685,7 @@ export function RegisterPanel( { config, notice, setNotice } ) {
 					<div className="login-register-turnstile" dangerouslySetInnerHTML={ { __html: config.turnstileHtml } } />
 				</form>
 				<GoogleButtons
-					googleEnabled={ Boolean( config.googleOAuthEnabled ) }
+					googleEnabled={ Boolean( config.googleOAuthEnabled && ( config.googleSignInRedirectUrl || googleReady ) ) }
 					redirectUrl={ config.googleSignInRedirectUrl }
 					githubUrl={ config.githubSignInUrl }
 					appleUrl={ config.appleSignInUrl }
@@ -705,9 +705,9 @@ function isGoogleIdentityReady() {
  *
  * The gsi/client script is enqueued in the footer alongside our view.js, and on
  * cold loads it may still be in-flight when LoginRegisterApp mounts. Without
- * waiting, ECGoogleSignIn.init() bails early and the user sees an empty button
- * slot until they hard-refresh. Resolves immediately when ready, listens for the
- * script's load event when possible, and falls back to short polling.
+ * waiting, ECGoogleSignIn.init() can bail early. Resolves immediately when
+ * ready, listens for the script's load event when possible, and falls back to
+ * short polling.
  *
  * @param {number} timeoutMs Maximum wait time before giving up.
  * @return {Promise<boolean>} Resolves true if ready, false on timeout.
@@ -759,7 +759,7 @@ export function LoginRegisterApp( { config, navigate } ) {
 	const [ registerNotice, setRegisterNotice ] = useState(
 		config.initialNotice ? { type: config.initialNotice.type, message: config.initialNotice.message } : null
 	);
-	const [ googleReady, setGoogleReady ] = useState( () => isGoogleIdentityReady() );
+	const [ googleReady, setGoogleReady ] = useState( false );
 	const [ challenge, setChallenge ] = useState( null );
 
 	// Google sign-in runs outside React (google-signin.js) and hands a 2FA
@@ -810,7 +810,7 @@ export function LoginRegisterApp( { config, navigate } ) {
 	}, [ config.oauthChallengeUrl, config.loggedIn ] );
 
 	useEffect( () => {
-		if ( ! config.googleOAuthEnabled ) {
+		if ( ! config.googleOAuthEnabled || config.googleSignInRedirectUrl ) {
 			return;
 		}
 
@@ -837,7 +837,7 @@ export function LoginRegisterApp( { config, navigate } ) {
 		return () => {
 			cancelled = true;
 		};
-	}, [ config.googleOAuthEnabled ] );
+	}, [ config.googleOAuthEnabled, config.googleSignInRedirectUrl ] );
 
 	useEffect( () => {
 		if ( ! googleReady ) {
@@ -895,9 +895,9 @@ export function LoginRegisterApp( { config, navigate } ) {
 					onChange={ setActiveTab }
 					renderPanel={ ( id ) =>
 						id === 'login' ? (
-							<LoginPanel config={ config } notice={ loginNotice } setNotice={ setLoginNotice } setChallenge={ setChallenge } />
+							<LoginPanel config={ config } googleReady={ googleReady } notice={ loginNotice } setNotice={ setLoginNotice } setChallenge={ setChallenge } />
 						) : (
-							<RegisterPanel config={ config } notice={ registerNotice } setNotice={ setRegisterNotice } />
+							<RegisterPanel config={ config } googleReady={ googleReady } notice={ registerNotice } setNotice={ setRegisterNotice } />
 						)
 					}
 					showDesktopTabs={ true }
