@@ -102,7 +102,7 @@ namespace {
 	$GLOBALS['ntc_taxonomies']    = array(
 		'topic'         => array( 'artist', 'festival', 'location' ),
 		'post'          => array( 'artist', 'festival', 'location' ),
-		'festival_wire' => array( 'festival', 'location' ),
+		'festival_wire' => array( 'artist', 'festival', 'location' ),
 	);
 	$GLOBALS['ntc_autosaves']     = array();
 	$GLOBALS['ntc_revisions']     = array();
@@ -534,6 +534,21 @@ namespace {
 	$task_undo = $task->undo( 900, array( 'effects' => $completed['effects'] ) );
 	ntc_assert_same( true, $task_undo['success'], 'Task undo reports successful conflict-safe reversal.' );
 	ntc_assert_same( array(), ntc_slugs( 2, 60, 'artist' ), 'Task undo reverses the task-owned relationship.' );
+
+	// Wire schedules the same task, with artist candidates sourced only from Main.
+	$GLOBALS['ntc_posts'][11][61] = new WP_Post( 61, 'festival_wire', 'publish', 'Phish and Noise Act at Bonnaroo', 'The new Bonnaroo lineup announcement includes both Phish and Noise Act.' );
+	$GLOBALS['ntc_terms'][11]['artist']['noise-act'] = new WP_Term( 11001, 'noise-act', 'Noise Act' );
+	switch_to_blog( 11 );
+	$scheduled = extrachill_network_schedule_term_classification( array( 'site' => 'wire', 'post_id' => 61 ) );
+	ntc_assert_same( array( 'artist', 'festival', 'location' ), $scheduled['taxonomies'], 'Wire schedules artist alongside its existing taxonomies.' );
+	$wire_job = \DataMachine\Engine\Tasks\TaskScheduler::$jobs[ $scheduled['job_id'] ];
+	\DataMachine\Engine\AI\RequestBuilder::$response = '[{"taxonomy":"artist","slug":"phish","confidence":0.97},{"taxonomy":"artist","slug":"noise-act","confidence":1}]';
+	$task->executeTask( $wire_job['job_id'], $wire_job['params'] );
+	$completed = \DataMachine\Engine\AI\System\Tasks\SystemTask::$completed[ $wire_job['job_id'] ];
+	ntc_assert_same( array( 'phish' ), ntc_slugs( 11, 61, 'artist' ), 'Wire receives the Main artist, not the unapproved local or Events artist.' );
+	ntc_assert_same( 'main', $completed['projections']['artist'][0]['source'], 'Wire artist projection records Main as the source.' );
+	ntc_assert_same( 'Jam band', get_term_by( 'slug', 'phish', 'artist' )->description, 'Wire term takes its data from the canonical Main artist.' );
+	restore_current_blog();
 
 	// Ability classes publish schemas, enforce target edit permission, and route cross-site runtime needs.
 	$abilities = new \ExtraChillNetwork\Abilities\NetworkTermAbilities();

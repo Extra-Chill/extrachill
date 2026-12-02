@@ -2,13 +2,9 @@
 /**
  * From Around the Extra Chill Network — Single Festival Wire Bridge (thin consumer)
  *
- * Wire (wire.extrachill.com) is the network's least-networked node. On a single
- * festival_wire post this bridge gives the reader a contextual path outward:
- * upcoming event coverage, blog coverage, and a community discussion entry
- * point — driven by the post's own festival/location terms (wire posts are
- * festival-driven; the `location` mapping is the only one that reaches the
- * community surface; see extrachill_get_taxonomy_site_map() in
- * extrachill-multisite).
+ * On a single festival_wire post this bridge connects readers to events,
+ * blog coverage, and community discussion using the post's artist, festival,
+ * and location terms.
  *
  * The bridge itself — terms resolution, transient caching, slot assembly, UTM
  * tagging, and render markup — lives in the shared primitive
@@ -37,7 +33,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * views; the guard stays HERE in the consumer, not in the shared primitive
  * (layer purity — the primitive knows nothing about post types).
  *
- * Renders NOTHING when the post carries no festival/location terms or when no
+ * Renders NOTHING when the post carries none of these terms or when no
  * cross-site content matches (no empty box) — that behavior lives in the
  * shared primitive.
  */
@@ -53,7 +49,7 @@ function ec_wire_network_bridge() {
 	extrachill_render_network_bridge(
 		array(
 			'post_id'           => get_the_ID(),
-			'taxonomies'        => array( 'festival', 'location' ),
+			'taxonomies'        => array( 'festival', 'location', 'artist' ),
 			'allowed_site_keys' => array( 'events', 'main', 'community' ),
 			'slot_order'        => array( 'events', 'main', 'community' ),
 			'utm_source'        => 'extrachill_wire',

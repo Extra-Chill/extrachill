@@ -15,17 +15,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Register festival and location taxonomies for festival_wire post type.
- *
- * Theme registers these taxonomies for 'post' only. Plugin adds support
- * for festival_wire via register_taxonomy_for_object_type().
+ * Attach the shared network taxonomies to the Festival Wire post type.
  */
 function ec_news_wire_register_taxonomies_for_post_type() {
-	if ( taxonomy_exists( 'festival' ) ) {
-		register_taxonomy_for_object_type( 'festival', 'festival_wire' );
-	}
-	if ( taxonomy_exists( 'location' ) ) {
-		register_taxonomy_for_object_type( 'location', 'festival_wire' );
+	foreach ( array( 'artist', 'festival', 'location' ) as $taxonomy ) {
+		if ( taxonomy_exists( $taxonomy ) ) {
+			register_taxonomy_for_object_type( $taxonomy, 'festival_wire' );
+		}
 	}
 }
 add_action( 'init', 'ec_news_wire_register_taxonomies_for_post_type', 20 );

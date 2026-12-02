@@ -38,7 +38,7 @@ function extrachill_network_get_term_policy() {
 			'targets' => array(
 				'main'      => array( 'post' => array( 'artist', 'festival', 'genre', 'location', 'venue' ) ),
 				'community' => array( 'topic' => array( 'artist', 'festival', 'genre', 'location' ) ),
-				'wire'      => array( 'festival_wire' => array( 'festival', 'location' ) ),
+				'wire'      => array( 'festival_wire' => array( 'artist', 'festival', 'location' ) ),
 				'events'    => array( 'data_machine_events' => array( 'genre' ) ),
 				'artist'    => array( 'artist_profile' => array( 'genre' ) ),
 				'studio'    => array( 'wiki' => array( 'venue', 'artist', 'location' ) ),
