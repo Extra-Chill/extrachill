@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.31.0] - 2026-12-02
+
+### Added
+- let authors edit and delete their own comments from the front end
+
 ## [2.30.0] - 2026-12-02
 
 ### Added
