@@ -15,7 +15,6 @@ declare( strict_types = 1 );
 
 use ExtraChillMcp\Abilities\NetworkAbilityCall;
 use ExtraChillMcp\Server\ImageResultText;
-use ExtraChillMcp\Tests\Support\NetworkStub;
 
 if ( ! class_exists( 'WP_UnitTestCase' ) ) {
 	return;
@@ -32,11 +31,6 @@ class ImageResultTextTest extends WP_UnitTestCase {
 	public function set_up(): void {
 		parent::set_up();
 		$this->filter = new ImageResultText();
-	}
-
-	public function tear_down(): void {
-		NetworkStub::reset();
-		parent::tear_down();
 	}
 
 	/**
@@ -99,30 +93,38 @@ class ImageResultTextTest extends WP_UnitTestCase {
 	}
 
 	public function test_ability_call_image_result_gains_a_text_block_with_the_url(): void {
-		if ( ! NetworkStub::install() ) {
-			$this->markTestSkipped( 'A real extrachill-network registry owns these globals; the stub must not shadow it.' );
-		}
-		NetworkStub::reset();
+		// Exercise NetworkAbilityCall's own result formatting without the
+		// network stub: installing it here would leak the stub's globals into
+		// NetworkAbilityAbsenceTest, which must see them genuinely absent.
+		$call   = new NetworkAbilityCall( new \ExtraChillMcp\Access() );
+		$format = new ReflectionMethod( $call, 'format_result' );
+		$format->setAccessible( true );
 
-		NetworkStub::$affinity_handler   = static fn(): string => 'main';
-		NetworkStub::$cross_site_handler = static fn(): array => array(
-			'type'         => 'image',
-			'mimeType'     => 'image/jpeg',
-			'image_base64' => 'iVBORw0KGgo=',
-			'url'          => 'https://cdn.example.test/flyer.jpg',
-			'final_url'    => 'https://cdn.example.test/flyer.jpg?x=1',
-			'width'        => 1080,
-			'height'       => 1350,
-			'slide'        => 1,
-			'slide_count'  => 2,
-			'permalink'    => 'https://www.example.test/p/abc/',
-			'caption'      => 'Doors at 7',
-			'username'     => 'somevenue',
-			'media_type'   => 'CAROUSEL_ALBUM',
+		$result = $format->invoke(
+			$call,
+			array(
+				'name'   => 'vendor/some-image',
+				'site'   => 'main',
+				'result' => array(
+					'type'         => 'image',
+					'mimeType'     => 'image/jpeg',
+					'image_base64' => 'iVBORw0KGgo=',
+					'url'          => 'https://cdn.example.test/flyer.jpg',
+					'final_url'    => 'https://cdn.example.test/flyer.jpg?x=1',
+					'width'        => 1080,
+					'height'       => 1350,
+					'slide'        => 1,
+					'slide_count'  => 2,
+					'permalink'    => 'https://www.example.test/p/abc/',
+					'caption'      => 'Doors at 7',
+					'username'     => 'somevenue',
+					'media_type'   => 'CAROUSEL_ALBUM',
+				),
+			),
+			'vendor/some-image'
 		);
-
-		$result = ( new NetworkAbilityCall( new \ExtraChillMcp\Access() ) )->execute( array( 'name' => 'vendor/some-image' ) );
 		$this->assertIsArray( $result );
+		$this->assertSame( 'image', $result['type'] );
 
 		// What the adapter's image branch emits for that result.
 		$message = $this->dispatch( $this->image_message( $result['_meta'] ) );
