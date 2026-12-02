@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.30.0] - 2026-12-02
+
+### Added
+- snippets, one card per thread, compact cards and a useful empty state
+
 ## [2.29.0] - 2026-12-02
 
 ### Added
