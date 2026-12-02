@@ -886,7 +886,10 @@ function ec_link_page_ingested_feed( $link_page_id, $source ) {
 	if ( ! $link_page_id || empty( $source['url'] ) ) {
 		return array();
 	}
-	$stored = get_post_meta( (int) $link_page_id, EC_LINK_PAGE_FEED_ITEMS_META, true );
+	// Ingested items live on the canonical storage blog; editor abilities can run elsewhere.
+	$stored = ec_with_link_page_storage_blog(
+		static fn() => get_post_meta( (int) $link_page_id, EC_LINK_PAGE_FEED_ITEMS_META, true )
+	);
 	$feed   = is_array( $stored ) ? ( $stored[ ec_link_page_feed_source_key( $source['url'] ) ] ?? null ) : null;
 	return is_array( $feed ) ? $feed : array();
 }

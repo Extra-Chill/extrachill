@@ -339,4 +339,31 @@ final class FeedSourceConnectTest extends TestCase {
 		$this->assertNull( $statuses[3] );
 		$this->assertSame( array(), HttpClient::$calls );
 	}
+
+	public function test_source_status_reads_ingested_items_from_the_storage_blog(): void {
+		update_post_meta(
+			40,
+			EC_LINK_PAGE_FEED_ITEMS_META,
+			array(
+				ec_link_page_feed_source_key( self::FEED ) => array(
+					'url'        => self::FEED,
+					'title'      => 'Chubes Writing',
+					'fetched_at' => '2026-06-01T10:00:00+00:00',
+					'items'      => array( array() ),
+				),
+			)
+		);
+		switch_to_blog( 7 );
+		$status = ec_link_page_rss_source_status(
+			40,
+			array(
+				'type' => 'rss',
+				'url'  => self::FEED,
+			)
+		);
+		restore_current_blog();
+		$this->assertSame( 'ok', $status['state'] );
+		$this->assertSame( 1, $status['item_count'] );
+		$this->assertSame( 4, get_current_blog_id() );
+	}
 }

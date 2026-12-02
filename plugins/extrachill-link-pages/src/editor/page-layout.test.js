@@ -280,7 +280,7 @@ describe( 'tab bar editing', () => {
 		expect( pills[ 0 ].classList.contains( 'button-primary' ) ).toBe(
 			true
 		);
-		expect( pills[ 1 ].classList.contains( 'button-secondary' ) ).toBe(
+		expect( pills[ 1 ].classList.contains( 'button-tertiary' ) ).toBe(
 			true
 		);
 		expect( container.textContent ).toContain( 'Music' );

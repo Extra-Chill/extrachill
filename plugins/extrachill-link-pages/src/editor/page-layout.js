@@ -209,7 +209,7 @@ function TabPill( {
 			) : (
 				<button
 					type="button"
-					className={ `button-${ selected ? 'primary' : 'secondary' } button-small ec-lpe-tab-pill` }
+					className={ `button-${ selected ? 'primary' : 'tertiary' } button-small ec-lpe-tab-pill` }
 					aria-pressed={ selected }
 					aria-describedby={ `${ tab.id }-reorder-hint` }
 					title={
