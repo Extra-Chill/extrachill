@@ -4,6 +4,9 @@
   "extensions": {
     "wordpress": {
       "settings": {
+        "validation_dependencies": [
+          { "source_type": "wp.org", "slug": "woocommerce" }
+        ],
         "local_workspace_dependencies": [
           {
             "name": "@extrachill/components",

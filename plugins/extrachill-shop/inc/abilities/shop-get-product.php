@@ -54,6 +54,14 @@ function extrachill_shop_register_get_product_ability(): void {
 						'type'        => 'string',
 						'description' => 'QR code PNG of the pay-me link, served to the product\'s seller only. Empty unless the product is sold in person.',
 					),
+					'merch_table_url'        => array(
+						'type'        => 'string',
+						'description' => 'Stable public link to the seller\'s available in-person merch.',
+					),
+					'merch_table_qr_url'     => array(
+						'type'        => 'string',
+						'description' => 'QR code PNG of the merch table link, served only to users who can manage the seller.',
+					),
 				),
 			),
 			'execute_callback'    => 'extrachill_shop_ability_get_product',
