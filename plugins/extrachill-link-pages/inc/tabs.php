@@ -12,7 +12,7 @@ if ( function_exists( 'add_filter' ) ) {
 	add_filter(
 		'ec_feature_ceilings',
 		static function ( $ceilings ) {
-			$ceilings['link_page_tabs'] = 'admin';
+			$ceilings['link_page_tabs'] = 'team';
 			return $ceilings;
 		}
 	);
