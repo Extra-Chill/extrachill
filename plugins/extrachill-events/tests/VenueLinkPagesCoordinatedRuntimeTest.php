@@ -3,7 +3,7 @@
 use PHPUnit\Framework\TestCase;
 
 final class VenueLinkPagesCoordinatedRuntimeTest extends TestCase {
-	private function fixture( string $name = 'venue-link-pages-coordinated-runtime.php' ): array {
+	private function fixture( string $name = 'venue-link-pages-coordinated-runtime.php', string ...$arguments ): array {
 		$output      = array();
 		$status      = 0;
 		$environment = '';
@@ -18,6 +18,9 @@ final class VenueLinkPagesCoordinatedRuntimeTest extends TestCase {
 			$environment = 'LINK_PAGES_WORKTREE=' . escapeshellarg( $dependency ) . ' ';
 		}
 		$command = $environment . escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/fixtures/' . $name );
+		foreach ( $arguments as $argument ) {
+			$command .= ' ' . escapeshellarg( $argument );
+		}
 		exec( $command, $output, $status );
 		$this->assertSame( 0, $status, implode( "\n", $output ) );
 		$result = json_decode( implode( "\n", $output ), true );
@@ -124,6 +127,33 @@ final class VenueLinkPagesCoordinatedRuntimeTest extends TestCase {
 		$this->assertGreaterThanOrEqual( 1, $result['deletion']['cache_delta'] );
 		$this->assertSame( array( false, false ), $result['http_functions'] );
 		$this->assertSame( $result['final_hooks'] - 1 + $result['deletion']['cache_delta'], $result['cache_hooks'] );
+	}
+
+	/** @dataProvider instagram_profile_cases */
+	public function test_venue_instagram_profile_url( string $meta, string $expected_url ): void {
+		$result = $this->fixture( 'venue-link-pages-coordinated-runtime.php', $meta );
+		$this->assertSame( 'MusicVenue', $result['projection']['schema_type'] );
+
+		if ( '' === $expected_url ) {
+			$this->assertSame( array(), $result['snapshot_socials'] );
+			$this->assertSame( array( 'https://venue.example' ), $result['projection']['same_as'] );
+			$this->assertSame( '', $result['social_html'] );
+			return;
+		}
+
+		$this->assertSame( array( array( 'type' => 'instagram', 'url' => $expected_url ) ), $result['snapshot_socials'] );
+		$this->assertSame( array( 'https://venue.example', $expected_url ), $result['projection']['same_as'] );
+		$this->assertStringContainsString( 'href="' . $expected_url . '"', $result['social_html'] );
+	}
+
+	/** Venue Instagram term meta and expected profile URL. */
+	public static function instagram_profile_cases(): array {
+		$profile_url = 'https://www.instagram.com/lofibrewing/';
+		return array(
+			'bare handle' => array( 'lofibrewing', $profile_url ),
+			'legacy URL'  => array( $profile_url, $profile_url ),
+			'empty'       => array( '', '' ),
+		);
 	}
 
 	public function test_bootstrap_abilities_and_source_layering_contracts_are_explicit(): void {

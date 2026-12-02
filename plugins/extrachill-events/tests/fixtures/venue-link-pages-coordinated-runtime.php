@@ -120,6 +120,17 @@ function data_machine_events_get_venue_profile( $term_id ) {
 	);
 }
 
+/** Stand-in for the Data Machine Events venue Instagram term-meta reader. */
+final class VenueLinkPagesFixtureInstagramHandle {
+	public static function read( int $term_id, string $taxonomy ): string {
+		$value = (string) get_term_meta( $term_id, '_' . $taxonomy . '_instagram', true );
+		return rtrim( preg_replace( '~^https://www\.instagram\.com/~', '', $value ), '/' );
+	}
+}
+if ( ! class_exists( \DataMachineEvents\Core\InstagramHandle::class ) ) {
+	class_alias( VenueLinkPagesFixtureInstagramHandle::class, \DataMachineEvents\Core\InstagramHandle::class );
+}
+
 require_once dirname( __DIR__, 2 ) . '/inc/core/VenueLinkPages.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Abilities/TeamTermLinkPageAbilities.php';
 
@@ -133,7 +144,7 @@ $GLOBALS['venue_link_page_fixture']          = array(
 		'11:31' => true,
 	),
 	'revision'    => str_repeat( 'a', 64 ),
-	'term_meta'   => array( 30 => array( '_venue_instagram' => 'https://instagram.com/venue' ) ),
+	'term_meta'   => array( 30 => array( '_venue_instagram' => $argv[1] ?? 'lofibrewing' ) ),
 );
 $GLOBALS['ec_test']['blogs'][7]['terms'][30] = (object) array(
 	'term_id'     => 30,
@@ -458,11 +469,13 @@ echo wp_json_encode(
 			'schema_image'  => $projection['seo']['schema'][0]['image'] ?? '',
 			'owner_type'    => $projection['body_attributes']['data-extrch-owner-type'],
 			'schema_type'   => $projection['seo']['schema'][0]['@type'],
+			'same_as'       => $projection['seo']['schema'][0]['sameAs'] ?? array(),
 			'has_artist_id' => isset( $projection['body_attributes']['data-extrch-artist-id'] ),
 			'components'    => $projection['components'],
 		) : array( 'error' => $projection->get_error_code() ),
 		'social_html'        => $html,
 		'snapshot_source'    => $snapshot['source'] ?? array(),
+		'snapshot_socials'   => $snapshot['social_links'] ?? null,
 		'corrupt'            => is_wp_error( $corrupt ) ? $corrupt->get_error_code() : '',
 		'deleted_owner'      => is_wp_error( $deleted_owner ) ? array( $deleted_owner->get_error_code(), $deleted_owner->get_error_data()['status'] ?? 0 ) : array(),
 		'deletion'           => array(

@@ -58,7 +58,12 @@ final class VenueLinkPages extends TeamTermLinkPages {
 		}
 		$profile['social_links'] = array();
 		foreach ( array( 'instagram', 'facebook', 'youtube', 'tiktok', 'twitter' ) as $network ) {
-			$url = esc_url_raw( (string) get_term_meta( $term_id, '_venue_' . $network, true ), array( 'http', 'https' ) );
+			if ( 'instagram' === $network ) {
+				$handle = class_exists( \DataMachineEvents\Core\InstagramHandle::class ) ? \DataMachineEvents\Core\InstagramHandle::read( $term_id, 'venue' ) : '';
+				$url    = '' !== $handle ? 'https://www.instagram.com/' . $handle . '/' : '';
+			} else {
+				$url = esc_url_raw( (string) get_term_meta( $term_id, '_venue_' . $network, true ), array( 'http', 'https' ) );
+			}
 			if ( $url ) {
 				$profile['social_links'][] = array(
 					'type' => $network,
