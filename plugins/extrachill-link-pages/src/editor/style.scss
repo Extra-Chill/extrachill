@@ -293,17 +293,29 @@
 }
 
 /* In-place layout builder: tab bar pills and the section source picker. */
-.ec-lpe-layout__builder {
-	display: flex;
-	flex-direction: column;
-	gap: 16px;
-	margin: 0;
-	padding: 0;
-	border: 0;
+.ec-lpe-layout,
+.ec-lpe-tab-builder {
 	min-width: 0;
 }
 
+.ec-lpe-layout__sections {
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.ec-lpe-layout__sections > button {
+	align-self: flex-start;
+}
+
+.ec-lpe-feed-section__controls {
+	min-width: 0;
+	border: 0;
+	margin: 0;
+}
+
 .ec-lpe-tab-bar,
+.ec-lpe-tab-bar__menu,
 .ec-lpe-section-list,
 .ec-lpe-source-list,
 .ec-lpe-source-grid {
@@ -314,13 +326,21 @@
 
 .ec-lpe-tab-bar {
 	display: flex;
-	flex-wrap: wrap;
 	align-items: center;
+	gap: 8px;
+	overflow-x: auto;
+	padding: 4px;
+}
+
+.ec-lpe-tab-bar__menu {
+	display: flex;
+	flex-wrap: wrap;
 	gap: 8px;
 }
 
 .ec-lpe-tab-bar__item {
 	display: inline-flex;
+	flex: 0 0 auto;
 	align-items: center;
 	gap: 2px;
 }
@@ -331,12 +351,6 @@
 
 .ec-lpe-tab-pill {
 	border-radius: 999px;
-}
-
-.ec-lpe-tab-pill.is-active {
-	font-weight: 700;
-	outline: 2px solid var(--accent, #53940b);
-	outline-offset: 1px;
 }
 
 .ec-lpe-tab-builder__add,

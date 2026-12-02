@@ -17,7 +17,7 @@ function ec_register_link_page_feed_sources() {
 	ec_register_link_page_section_source(
 		'rss',
 		array(
-			'label'       => 'RSS / Atom',
+			'label'       => 'Blog or podcast',
 			'icon'        => '📡',
 			'description' => 'Posts from any blog, newsletter or podcast. Paste the site address and its feed is found for you.',
 			'feed_items'  => 'ec_link_page_rss_feed_items',
@@ -27,7 +27,7 @@ function ec_register_link_page_feed_sources() {
 				'url'      => array(
 					'type'        => 'string',
 					'format'      => 'uri',
-					'label'       => 'Website or feed URL',
+					'label'       => 'Website address',
 					'description' => 'Absolute HTTP(S) site or RSS/Atom URL. A site address is replaced by the feed it advertises when saved. Polled hourly in the background; never fetched while a page renders.',
 					'required'    => true,
 				),

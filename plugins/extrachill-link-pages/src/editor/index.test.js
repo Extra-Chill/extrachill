@@ -142,6 +142,144 @@ describe( 'portable editor behavior', () => {
 		delete window.ecLinkPageEditorAdapters;
 	} );
 
+	it.each( [ false, true ] )(
+		'keeps legacy Links when layout config is %s and there are no tabs or feeds',
+		async ( configured ) => {
+			window.ecLinkPageEditorAdapters[ 'test-adapter' ] = {
+				read: async () => documentFor(),
+			};
+			const apiFetch = jest
+				.fn()
+				.mockResolvedValue( { tabs: [], sections: [] } );
+			window.wp = { apiFetch };
+			const { container, root } = await renderEditor(
+				configuration( configured ? { pageLayout: {} } : {} )
+			);
+			await act( async () =>
+				Array.from( container.querySelectorAll( '[role="tab"]' ) )
+					.find( ( tab ) => tab.textContent === 'Links' )
+					.click()
+			);
+			expect( container.querySelector( '.ec-lpe-tab-bar' ) ).toBeNull();
+			expect(
+				container.querySelector( '[aria-label="Section title"]' ).value
+			).toBe( 'Main' );
+			expect(
+				container.querySelector( '.ec-lpe-add-section' ).textContent
+			).toBe( 'Add Section' );
+			expect( apiFetch ).toHaveBeenCalledTimes( configured ? 1 : 0 );
+			await act( async () => root.unmount() );
+			delete window.wp;
+		}
+	);
+
+	it( 'edits mixed tab sections inside Links and blocks layout writes until the draft is saved', async () => {
+		const page = documentFor();
+		const tabs = [
+			{ id: 'first', label: 'Main tab', section_ids: [] },
+			{ id: 'news', label: 'News tab', section_ids: [ 'feed', 'main' ] },
+		];
+		const sections = [
+			{ id: 'main', type: 'manual' },
+			{ id: 'feed', type: 'feed', section_title: 'Feed' },
+		];
+		const mutation = deferred();
+		const apiFetch = jest.fn( ( request ) =>
+			request.method === 'POST'
+				? mutation.promise
+				: Promise.resolve( { tabs, sections } )
+		);
+		window.wp = { apiFetch };
+		const read = jest.fn( async () => page );
+		const save = jest.fn( async ( _, draft ) => {
+			page.link_page.link_sections = draft.page.links.map(
+				( { tab_id: tabId, ...section } ) => {
+					if ( ! tabId ) {
+						return section;
+					}
+					tabs[ 1 ].section_ids.push( 'new-manual' );
+					sections.push( { id: 'new-manual', type: 'manual' } );
+					return { ...section, id: 'new-manual' };
+				}
+			);
+			return page;
+		} );
+		window.ecLinkPageEditorAdapters[ 'test-adapter' ] = { read, save };
+		const { container, root } = await renderEditor(
+			configuration( { pageLayout: { sources: [] } } )
+		);
+		const find = ( selector, label ) =>
+			Array.from( container.querySelectorAll( selector ) ).find(
+				( node ) => node.textContent.trim() === label
+			);
+		const click = async ( node ) => act( async () => node.click() );
+		expect( find( '[role="tab"]', 'Layout' ) ).toBeUndefined();
+		await click( find( '[role="tab"]', 'Links' ) );
+		await click( find( '.ec-lpe-tab-pill', 'News tab' ) );
+		const list = container.querySelector( '.ec-lpe-section-list' );
+		expect(
+			list.children[ 0 ].classList.contains( 'ec-lpe-feed-section' )
+		).toBe( true );
+		expect(
+			list.children[ 1 ].querySelector( '[aria-label="Section title"]' )
+				.value
+		).toBe( 'Main' );
+		expect( container.querySelectorAll( 'form' ) ).toHaveLength( 1 );
+		await input(
+			list.querySelector( '[aria-label="Link title"]' ),
+			'Edited link'
+		);
+		const blockedRemove = find(
+			'.ec-lpe-feed-section button',
+			'Remove section'
+		);
+		expect( blockedRemove.disabled ).toBe( true );
+		await click( blockedRemove );
+		expect(
+			apiFetch.mock.calls.filter(
+				( [ request ] ) => request.method === 'POST'
+			)
+		).toHaveLength( 0 );
+		expect( container.textContent ).toContain(
+			'Save your Link Page changes before editing tabs or feeds.'
+		);
+		await click( find( 'button', 'Add section' ) );
+		await click( find( '.ec-lpe-source-card', 'Links' ) );
+		expect( list.children ).toHaveLength( 3 );
+		window.confirm.mockReturnValueOnce( false );
+		await click(
+			find( 'fieldset.ec-lpe-section button', 'Remove section' )
+		);
+		expect( list.children ).toHaveLength( 3 );
+		await click( find( 'button[type="submit"]', 'Save changes' ) );
+		expect( save.mock.calls[ 0 ][ 1 ].page.links[ 1 ].tab_id ).toBe(
+			'news'
+		);
+		expect( list.children ).toHaveLength( 3 );
+		expect( list.querySelector( '[aria-label="Link title"]' ).value ).toBe(
+			'Edited link'
+		);
+		await click( find( '.ec-lpe-feed-section button', 'Remove section' ) );
+		expect(
+			container.querySelector( '.ec-editor__controls' ).disabled
+		).toBe( true );
+		await act( async () =>
+			mutation.resolve( {
+				tabs,
+				sections: sections.filter(
+					( section ) => section.id !== 'feed'
+				),
+			} )
+		);
+		expect( read ).toHaveBeenCalledTimes( 2 );
+		expect( list.children ).toHaveLength( 2 );
+		expect( list.querySelector( '[aria-label="Link title"]' ).value ).toBe(
+			'Edited link'
+		);
+		await act( async () => root.unmount() );
+		delete window.wp;
+	} );
+
 	it( 'saves background treatment, focal point, and overlay alpha', async () => {
 		const save = jest.fn( async () => documentFor() );
 		window.ecLinkPageEditorAdapters[ 'test-adapter' ] = {
@@ -371,9 +509,13 @@ describe( 'portable editor behavior', () => {
 		expect(
 			container.querySelector( '.ec-lpe-add-section' ).className
 		).toBe( 'button-tertiary button-small ec-lpe-add-section' );
-		const addLink = container.querySelector( '.ec-lpe-links-empty__add-link' );
+		const addLink = container.querySelector(
+			'.ec-lpe-links-empty__add-link'
+		);
 		expect( addLink.classList.contains( 'button-secondary' ) ).toBe( true );
-		expect( [ ...container.querySelectorAll( '.button-primary' ) ] ).toEqual( [ submit ] );
+		expect( [
+			...container.querySelectorAll( '.button-primary' ),
+		] ).toEqual( [ submit ] );
 		await act( async () => addLink.click() );
 		expect( container.querySelector( '.ec-lpe-links-empty' ) ).toBeNull();
 		expect(

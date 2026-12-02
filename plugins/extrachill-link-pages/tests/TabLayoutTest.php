@@ -601,6 +601,31 @@ final class TabLayoutTest extends TestCase {
 		);
 	}
 
+	public function test_link_draft_assigns_new_section_to_tab_when_saved(): void {
+		$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
+		update_post_meta( 40, '_link_page_tabs', $this->page_tabs );
+		$links   = $this->sections;
+		$links[] = array(
+			'id'            => 'tmp-section-1',
+			'tab_id'        => 'b',
+			'section_title' => 'New section',
+			'links'         => array(),
+		);
+		$result = ec_save_link_page_persistence( 40, array( 'links' => $links ) );
+		$this->assertFalse( is_wp_error( $result ) );
+		$stored = get_post_meta( 40, '_link_page_links', true );
+		$new    = end( $stored );
+		$this->assertSame( 'New section', $new['section_title'] );
+		$this->assertArrayNotHasKey( 'tab_id', $new );
+		$this->assertNotSame( 'tmp-section-1', $new['id'] );
+		$this->assertSame( array( '40-section-2', $new['id'] ), ec_read_link_page_tabs( 40 )[1]['section_ids'] );
+
+		$links[3]['tab_id'] = 'deleted-tab';
+		$result             = ec_save_link_page_persistence( 40, array( 'links' => $links ) );
+		$this->assertSame( 'link_page_tab_not_found', $result->get_error_code() );
+		$this->assertSame( $stored, get_post_meta( 40, '_link_page_links', true ) );
+	}
+
 	public function test_pending_feed_survives_legacy_save_but_renders_nothing(): void {
 		ec_register_link_page_feed_sources();
 		$feed = $this->rss_feed();

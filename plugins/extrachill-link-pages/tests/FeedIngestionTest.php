@@ -398,7 +398,7 @@ final class FeedIngestionTest extends TestCase {
 		$coverage = ec_link_page_section_source_registry()->get( 'extra_chill_coverage' );
 		$this->assertSame( 'Extra Chill', $coverage['display_label'] );
 		$this->assertSame( 'Extra Chill coverage', $coverage['label'], 'The editor keeps the registry label.' );
-		$this->assertSame( 'RSS / Atom', ec_link_page_section_source_registry()->get( 'rss' )['display_label'], 'Display label defaults to the label.' );
+		$this->assertSame( 'Blog or podcast', ec_link_page_section_source_registry()->get( 'rss' )['display_label'], 'Display label defaults to the label.' );
 
 		ec_register_link_page_section_source(
 			'short_label_probe',

@@ -224,15 +224,18 @@ const Field = ( { label, children, help } ) => {
 	);
 };
 
-function LinksPanel( { draft, change, limits } ) {
+function LinksPanel( { draft, change, limits, layout } ) {
 	const updateSection = ( index, patch ) => {
 		const links = [ ...draft.page.links ];
 		links[ index ] = { ...links[ index ], ...patch };
 		change( { page: { ...draft.page, links } } );
 	};
-	const move = ( index, direction ) => {
-		const destination = index + direction;
-		if ( destination < 0 || destination >= draft.page.links.length ) {
+	const move = ( index, destination ) => {
+		if (
+			destination === undefined ||
+			destination < 0 ||
+			destination >= draft.page.links.length
+		) {
 			return;
 		}
 		const links = [ ...draft.page.links ];
@@ -279,7 +282,255 @@ function LinksPanel( { draft, change, limits } ) {
 				],
 			},
 		} );
-	return (
+	const addSection = ( tabId ) =>
+		change( {
+			page: {
+				...draft.page,
+				links: [
+					...draft.page.links,
+					{
+						id: tempId( 'section' ),
+						section_title: '',
+						links: [],
+						...( tabId ? { tab_id: tabId } : {} ),
+					},
+				],
+			},
+		} );
+	const canAdd = draft.page.links.length < limits.sections;
+	const renderSection = (
+		sectionIndex,
+		{ up, down, merged = false } = {}
+	) => {
+		const section = draft.page.links[ sectionIndex ];
+		return (
+			<fieldset
+				className="ec-lpe-section"
+				key={ section.id || sectionIndex }
+			>
+				<div className="ec-lpe-section__header">
+					<input
+						aria-label="Section title"
+						value={ section.section_title || '' }
+						maxLength={ limits.sectionTitleLength }
+						placeholder="Section title (optional)"
+						onChange={ ( event ) =>
+							updateSection( sectionIndex, {
+								section_title: event.target.value,
+							} )
+						}
+					/>
+					<button
+						type="button"
+						className="button-tertiary button-small"
+						aria-label="Move section up"
+						disabled={ merged && up === undefined }
+						onClick={ () =>
+							move( sectionIndex, merged ? up : sectionIndex - 1 )
+						}
+					>
+						Up
+					</button>
+					<button
+						type="button"
+						className="button-tertiary button-small"
+						aria-label="Move section down"
+						disabled={ merged && down === undefined }
+						onClick={ () =>
+							move(
+								sectionIndex,
+								merged ? down : sectionIndex + 1
+							)
+						}
+					>
+						Down
+					</button>
+					<button
+						type="button"
+						className="button-danger button-small"
+						aria-label="Remove section"
+						onClick={ () => {
+							if (
+								merged &&
+								// eslint-disable-next-line no-alert -- Confirm removal before changing the merged draft.
+								! window.confirm( 'Remove this section?' )
+							) {
+								return;
+							}
+							change( {
+								page: {
+									...draft.page,
+									links: draft.page.links.filter(
+										( _, index ) => index !== sectionIndex
+									),
+								},
+							} );
+						} }
+					>
+						{ merged ? 'Remove section' : 'Remove' }
+					</button>
+				</div>
+				<div className="ec-lpe-section__content">
+					{ ( section.links || [] ).map( ( link, linkIndex ) => (
+						<div
+							className="ec-link-item"
+							key={ link.id || linkIndex }
+						>
+							<div className="ec-link-item__fields">
+								<input
+									aria-label="Link title"
+									required
+									value={ link.link_text || '' }
+									maxLength={ limits.linkTextLength }
+									placeholder="Link title"
+									onChange={ ( event ) => {
+										const items = [ ...section.links ];
+										items[ linkIndex ] = {
+											...link,
+											link_text: event.target.value,
+										};
+										updateSection( sectionIndex, {
+											links: items,
+										} );
+									} }
+								/>
+								<input
+									aria-label="Link URL"
+									type="url"
+									required
+									value={ link.link_url || '' }
+									maxLength={ limits.urlLength }
+									placeholder="https://..."
+									onChange={ ( event ) => {
+										const items = [ ...section.links ];
+										items[ linkIndex ] = {
+											...link,
+											link_url: event.target.value,
+										};
+										updateSection( sectionIndex, {
+											links: items,
+										} );
+									} }
+								/>
+								<label
+									htmlFor={ `ec-lpe-featured-${ sectionIndex }-${ linkIndex }` }
+								>
+									<input
+										id={ `ec-lpe-featured-${ sectionIndex }-${ linkIndex }` }
+										type="checkbox"
+										checked={ !! link.featured }
+										onChange={ ( event ) => {
+											const items = [ ...section.links ];
+											items[ linkIndex ] = {
+												...link,
+												featured: event.target.checked,
+											};
+											updateSection( sectionIndex, {
+												links: items,
+											} );
+										} }
+									/>{ ' ' }
+									Featured (first on page wins)
+								</label>
+								<input
+									aria-label="Featured thumbnail URL"
+									type="url"
+									placeholder="Thumbnail image URL (optional)"
+									value={ link.thumbnail_url || '' }
+									onChange={ ( event ) => {
+										const items = [ ...section.links ];
+										items[ linkIndex ] = {
+											...link,
+											thumbnail_url: event.target.value,
+										};
+										updateSection( sectionIndex, {
+											links: items,
+										} );
+									} }
+								/>
+								{ draft.page.settings
+									.link_expiration_enabled && (
+									<input
+										aria-label="Expiration date"
+										type="datetime-local"
+										value={ link.expires_at || '' }
+										onChange={ ( event ) => {
+											const items = [ ...section.links ];
+											items[ linkIndex ] = {
+												...link,
+												expires_at: event.target.value,
+											};
+											updateSection( sectionIndex, {
+												links: items,
+											} );
+										} }
+									/>
+								) }
+							</div>
+							<button
+								type="button"
+								className="button-tertiary button-small"
+								disabled={ 0 === linkIndex }
+								onClick={ () =>
+									moveLink( sectionIndex, linkIndex, -1 )
+								}
+							>
+								Move Up
+							</button>
+							<button
+								type="button"
+								className="button-tertiary button-small"
+								disabled={
+									linkIndex === section.links.length - 1
+								}
+								onClick={ () =>
+									moveLink( sectionIndex, linkIndex, 1 )
+								}
+							>
+								Move Down
+							</button>
+							<button
+								type="button"
+								className="button-danger button-small"
+								aria-label="Remove link"
+								onClick={ () =>
+									updateSection( sectionIndex, {
+										links: section.links.filter(
+											( _, index ) => index !== linkIndex
+										),
+									} )
+								}
+							>
+								Remove
+							</button>
+						</div>
+					) ) }
+					<button
+						type="button"
+						className="button-secondary button-small"
+						disabled={
+							section.links.length >= limits.linksPerSection
+						}
+						onClick={ () =>
+							updateSection( sectionIndex, {
+								links: [
+									...( section.links || [] ),
+									{
+										id: tempId( 'link' ),
+										link_text: '',
+										link_url: '',
+									},
+								],
+							} )
+						}
+					>
+						Add Link
+					</button>
+				</div>
+			</fieldset>
+		);
+	};
+	const renderLegacy = () => (
 		<div className="ec-tab ec-tab--links">
 			{ draft.page.links.length === 0 && (
 				<div className="ec-lpe-links-empty">
@@ -296,248 +547,28 @@ function LinksPanel( { draft, change, limits } ) {
 					</button>
 				</div>
 			) }
-			{ draft.page.links.map( ( section, sectionIndex ) => (
-				<fieldset
-					className="ec-lpe-section"
-					key={ section.id || sectionIndex }
-				>
-					<div className="ec-lpe-section__header">
-						<input
-							aria-label="Section title"
-							value={ section.section_title || '' }
-							maxLength={ limits.sectionTitleLength }
-							placeholder="Section title (optional)"
-							onChange={ ( event ) =>
-								updateSection( sectionIndex, {
-									section_title: event.target.value,
-								} )
-							}
-						/>
-						<button
-							type="button"
-							className="button-tertiary button-small"
-							aria-label="Move section up"
-							onClick={ () => move( sectionIndex, -1 ) }
-						>
-							Up
-						</button>
-						<button
-							type="button"
-							className="button-tertiary button-small"
-							aria-label="Move section down"
-							onClick={ () => move( sectionIndex, 1 ) }
-						>
-							Down
-						</button>
-						<button
-							type="button"
-							className="button-danger button-small"
-							aria-label="Remove section"
-							onClick={ () =>
-								change( {
-									page: {
-										...draft.page,
-										links: draft.page.links.filter(
-											( _, index ) =>
-												index !== sectionIndex
-										),
-									},
-								} )
-							}
-						>
-							Remove
-						</button>
-					</div>
-					<div className="ec-lpe-section__content">
-						{ ( section.links || [] ).map( ( link, linkIndex ) => (
-							<div
-								className="ec-link-item"
-								key={ link.id || linkIndex }
-							>
-								<div className="ec-link-item__fields">
-									<input
-										aria-label="Link title"
-										required
-										value={ link.link_text || '' }
-										maxLength={ limits.linkTextLength }
-										placeholder="Link title"
-										onChange={ ( event ) => {
-											const items = [ ...section.links ];
-											items[ linkIndex ] = {
-												...link,
-												link_text: event.target.value,
-											};
-											updateSection( sectionIndex, {
-												links: items,
-											} );
-										} }
-									/>
-									<input
-										aria-label="Link URL"
-										type="url"
-										required
-										value={ link.link_url || '' }
-										maxLength={ limits.urlLength }
-										placeholder="https://..."
-										onChange={ ( event ) => {
-											const items = [ ...section.links ];
-											items[ linkIndex ] = {
-												...link,
-												link_url: event.target.value,
-											};
-											updateSection( sectionIndex, {
-												links: items,
-											} );
-										} }
-									/>
-									<label
-										htmlFor={ `ec-lpe-featured-${ sectionIndex }-${ linkIndex }` }
-									>
-										<input
-											id={ `ec-lpe-featured-${ sectionIndex }-${ linkIndex }` }
-											type="checkbox"
-											checked={ !! link.featured }
-											onChange={ ( event ) => {
-												const items = [
-													...section.links,
-												];
-												items[ linkIndex ] = {
-													...link,
-													featured:
-														event.target.checked,
-												};
-												updateSection( sectionIndex, {
-													links: items,
-												} );
-											} }
-										/>{ ' ' }
-										Featured (first on page wins)
-									</label>
-									<input
-										aria-label="Featured thumbnail URL"
-										type="url"
-										placeholder="Thumbnail image URL (optional)"
-										value={ link.thumbnail_url || '' }
-										onChange={ ( event ) => {
-											const items = [ ...section.links ];
-											items[ linkIndex ] = {
-												...link,
-												thumbnail_url:
-													event.target.value,
-											};
-											updateSection( sectionIndex, {
-												links: items,
-											} );
-										} }
-									/>
-									{ draft.page.settings
-										.link_expiration_enabled && (
-										<input
-											aria-label="Expiration date"
-											type="datetime-local"
-											value={ link.expires_at || '' }
-											onChange={ ( event ) => {
-												const items = [
-													...section.links,
-												];
-												items[ linkIndex ] = {
-													...link,
-													expires_at:
-														event.target.value,
-												};
-												updateSection( sectionIndex, {
-													links: items,
-												} );
-											} }
-										/>
-									) }
-								</div>
-								<button
-									type="button"
-									className="button-tertiary button-small"
-									disabled={ 0 === linkIndex }
-									onClick={ () =>
-										moveLink( sectionIndex, linkIndex, -1 )
-									}
-								>
-									Move Up
-								</button>
-								<button
-									type="button"
-									className="button-tertiary button-small"
-									disabled={
-										linkIndex === section.links.length - 1
-									}
-									onClick={ () =>
-										moveLink( sectionIndex, linkIndex, 1 )
-									}
-								>
-									Move Down
-								</button>
-								<button
-									type="button"
-									className="button-danger button-small"
-									aria-label="Remove link"
-									onClick={ () =>
-										updateSection( sectionIndex, {
-											links: section.links.filter(
-												( _, index ) =>
-													index !== linkIndex
-											),
-										} )
-									}
-								>
-									Remove
-								</button>
-							</div>
-						) ) }
-						<button
-							type="button"
-							className="button-secondary button-small"
-							disabled={
-								section.links.length >= limits.linksPerSection
-							}
-							onClick={ () =>
-								updateSection( sectionIndex, {
-									links: [
-										...( section.links || [] ),
-										{
-											id: tempId( 'link' ),
-											link_text: '',
-											link_url: '',
-										},
-									],
-								} )
-							}
-						>
-							Add Link
-						</button>
-					</div>
-				</fieldset>
-			) ) }
+			{ draft.page.links.map( ( _, index ) => renderSection( index ) ) }
 			<button
 				type="button"
 				className="button-tertiary button-small ec-lpe-add-section"
-				disabled={ draft.page.links.length >= limits.sections }
-				onClick={ () =>
-					change( {
-						page: {
-							...draft.page,
-							links: [
-								...draft.page.links,
-								{
-									id: tempId( 'section' ),
-									section_title: '',
-									links: [],
-								},
-							],
-						},
-					} )
-				}
+				disabled={ ! canAdd }
+				onClick={ () => addSection() }
 			>
 				Add Section
 			</button>
 		</div>
+	);
+	return layout ? (
+		<PageLayout
+			{ ...layout }
+			linkSections={ draft.page.links }
+			renderLinkSection={ renderSection }
+			addLinkSection={ addSection }
+			canAddLinkSection={ canAdd }
+			renderLegacy={ renderLegacy }
+		/>
+	) : (
+		renderLegacy()
 	);
 }
 
@@ -1529,6 +1560,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 		configuration.initialIdentity || identities[ 0 ]?.id;
 	const [ identityId, setIdentityId ] = useState( initialIdentity );
 	const [ draft, setDraft ] = useState( null );
+	const [ linksSnapshot, setLinksSnapshot ] = useState( 0 );
 	const [ phase, setPhase ] = useState(
 		configuration.status === 'not_provisioned' ? 'absent' : 'loading'
 	);
@@ -1542,6 +1574,8 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 	const requestRef = useRef( 0 );
 	const revisionRef = useRef( 0 );
 	const savingRef = useRef( false );
+	const layoutSavingRef = useRef( false );
+	const [ layoutSaving, setLayoutSaving ] = useState( false );
 	const uploadingRef = useRef( false );
 	const formRef = useRef( null );
 	const qrButtonRef = useRef( null );
@@ -1556,7 +1590,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 		subscriptions: true,
 		...configuration.capabilities,
 	};
-	const isBusy = 'saving' === phase || 'uploading' === phase;
+	const isBusy = layoutSaving || 'saving' === phase || 'uploading' === phase;
 	const configuredPanels = adapter?.panels || [];
 	const panels = configuredPanels.filter(
 		( panel ) =>
@@ -1572,7 +1606,6 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 			? [ 'info' ]
 			: [] ),
 		'links',
-		...( configuration.pageLayout ? [ 'layout' ] : [] ),
 		...( capabilities.socials ? [ 'socials' ] : [] ),
 		'customize',
 		...( capabilities.subscriptions ? [ 'newsletter' ] : [] ),
@@ -1628,7 +1661,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 	/**
 	 * Read the page document.
 	 *
-	 * A background refresh keeps the editor mounted: the layout panel calls it
+	 * A background refresh keeps the editor mounted: the Links panel calls it
 	 * after each immediate save, and a full loading state would unmount the
 	 * panel and drop its selected tab and open picker.
 	 *
@@ -1675,7 +1708,10 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 				}
 				return;
 			}
-			accept( await adapter.read( requestedIdentity ), token );
+			const result = await adapter.read( requestedIdentity );
+			if ( ! background || ! dirtyAreasRef.current.size ) {
+				accept( result, token );
+			}
 		} catch ( error ) {
 			if ( ! isCurrentRequest( token ) ) {
 				return;
@@ -1716,7 +1752,12 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 	}, [ dirty ] );
 	const change = ( patch, area = 'page' ) =>
 		setDraft( ( value ) => {
-			if ( ! value || savingRef.current || uploadingRef.current ) {
+			if (
+				! value ||
+				layoutSavingRef.current ||
+				savingRef.current ||
+				uploadingRef.current
+			) {
 				return value;
 			}
 			const next =
@@ -1737,7 +1778,12 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 		} );
 	const save = async ( event ) => {
 		event?.preventDefault();
-		if ( ! draft || savingRef.current || uploadingRef.current ) {
+		if (
+			! draft ||
+			layoutSavingRef.current ||
+			savingRef.current ||
+			uploadingRef.current
+		) {
 			return;
 		}
 		const validationError = validateDraft( draft, limits );
@@ -1761,6 +1807,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 				dirtyAreas: [ ...dirtyAreasRef.current ],
 			} );
 			if ( revision === revisionRef.current && accept( result, token ) ) {
+				setLinksSnapshot( ( previous ) => previous + 1 );
 				setMessage( 'Saved!' );
 			}
 		} catch ( error ) {
@@ -1769,6 +1816,31 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 				setSaveError( error?.message || 'Changes could not be saved.' );
 				setPhase( 'ready' );
 			}
+		}
+	};
+	const runLayoutSave = async ( mutate ) => {
+		if (
+			layoutSavingRef.current ||
+			savingRef.current ||
+			uploadingRef.current ||
+			dirtyAreasRef.current.size
+		) {
+			return null;
+		}
+		layoutSavingRef.current = true;
+		setLayoutSaving( true );
+		try {
+			const result = await mutate();
+			if (
+				identityRef.current === identityId &&
+				! dirtyAreasRef.current.size
+			) {
+				await load( identityId, { background: true } );
+			}
+			return result;
+		} finally {
+			layoutSavingRef.current = false;
+			setLayoutSaving( false );
 		}
 	};
 	const provision = async () => {
@@ -1797,7 +1869,12 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 		}
 	};
 	const runUpload = async ( type, file, applyResult, area = 'page' ) => {
-		if ( ! adapter?.upload || savingRef.current || uploadingRef.current ) {
+		if (
+			! adapter?.upload ||
+			layoutSavingRef.current ||
+			savingRef.current ||
+			uploadingRef.current
+		) {
 			return;
 		}
 		const token = beginRequest();
@@ -1825,6 +1902,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 	};
 	const switchIdentity = ( nextIdentity ) => {
 		if (
+			layoutSavingRef.current ||
 			savingRef.current ||
 			uploadingRef.current ||
 			String( nextIdentity ) === String( identityRef.current )
@@ -1897,7 +1975,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 	}
 	if ( phase === 'absent' ) {
 		return (
-			<div className="ec-lpe-empty">
+			<div className="ec-lpe-empty" data-ec-cta-scope="off">
 				<p>This identity does not have a Link Page yet.</p>
 				{ adapter.provision && (
 					<button className="button-primary" onClick={ provision }>
@@ -1916,7 +1994,11 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 	}
 	if ( phase === 'error' ) {
 		return (
-			<div className="notice notice-error" role="alert">
+			<div
+				className="notice notice-error"
+				role="alert"
+				data-ec-cta-scope="off"
+			>
 				<p>{ message }</p>
 				<button className="button-secondary" onClick={ () => load() }>
 					Retry
@@ -1946,6 +2028,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 		<form
 			ref={ formRef }
 			className="ec-editor"
+			data-ec-cta-scope="off"
 			onSubmit={ save }
 			noValidate={ false }
 		>
@@ -2161,28 +2244,21 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 										change( patch, 'links' )
 									}
 									limits={ limits }
+									key={ draft.page.id }
+									layout={
+										configuration.pageLayout &&
+										draft.page.id
+											? {
+													pageId: draft.page.id,
+													config: configuration.pageLayout,
+													dirty,
+													runLayoutSave,
+													linksSnapshot,
+												}
+											: null
+									}
 								/>
 							) }
-							{ active === 'layout' &&
-								configuration.pageLayout && (
-									<PageLayout
-										key={ draft.page.id }
-										pageId={ draft.page.id }
-										config={ configuration.pageLayout }
-										dirty={ dirty }
-										onSaved={ () => {
-											if (
-												identityRef.current ===
-													identityId &&
-												! dirtyAreasRef.current.size
-											) {
-												return load( identityId, {
-													background: true,
-												} );
-											}
-										} }
-									/>
-								) }
 							{ active === 'socials' && (
 								<div className="ec-tab">
 									<Field label="Social Icon Position">

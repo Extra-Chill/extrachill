@@ -23,6 +23,7 @@ const SOURCES = [
 	{
 		id: 'extra_chill_coverage',
 		label: 'Extra Chill coverage',
+		display_label: 'Extra Chill',
 		icon: '📰',
 		description: 'Articles from Extra Chill.',
 		feed_schema: {
@@ -32,14 +33,14 @@ const SOURCES = [
 	},
 	{
 		id: 'rss',
-		label: 'RSS / Atom',
+		label: 'Blog or podcast',
 		icon: '📡',
 		description: 'Posts from any blog.',
 		feed_schema: {
 			url: {
 				type: 'string',
 				format: 'uri',
-				label: 'Website or feed URL',
+				label: 'Website address',
 				required: true,
 			},
 			label: { type: 'string', label: 'Source label', maxLength: 100 },
@@ -117,7 +118,12 @@ const render = async () => {
 				pageId={ 10 }
 				config={ CONFIG }
 				dirty={ false }
-				onSaved={ () => Promise.resolve() }
+				runLayoutSave={ ( mutate ) => mutate() }
+				renderLegacy={ () => null }
+				linkSections={ layoutDoc().sections.filter(
+					( section ) => section.type !== 'feed'
+				) }
+				renderLinkSection={ ( index ) => [ 'Music', 'Loose' ][ index ] }
 			/>
 		);
 	} );
@@ -271,6 +277,12 @@ describe( 'tab bar editing', () => {
 		const pills = container.querySelectorAll( '.ec-lpe-tab-pill' );
 		expect( pills ).toHaveLength( 2 );
 		expect( pills[ 0 ].getAttribute( 'aria-pressed' ) ).toBe( 'true' );
+		expect( pills[ 0 ].classList.contains( 'button-primary' ) ).toBe(
+			true
+		);
+		expect( pills[ 1 ].classList.contains( 'button-tertiary' ) ).toBe(
+			true
+		);
 		expect( container.textContent ).toContain( 'Music' );
 		expect( container.textContent ).toContain( 'Loose' );
 		expect( container.querySelector( '.ec-lpe-feed-section' ) ).toBeNull();
@@ -386,11 +398,15 @@ describe( 'tab bar editing', () => {
 		const toggle = byLabel( 'Tab options for Writing' );
 		await click( toggle );
 		expect( toggle.getAttribute( 'aria-expanded' ) ).toBe( 'true' );
-		await click(
-			Array.from(
-				toggle.parentElement.querySelectorAll( '[role="menuitem"]' )
-			).find( ( item ) => 'Remove tab' === item.textContent )
-		);
+		const confirm = jest
+			.spyOn( window, 'confirm' )
+			.mockReturnValue( false );
+		await click( byText( 'button', 'Remove tab' ) );
+		expect( calls() ).toHaveLength( 0 );
+		confirm.mockReturnValue( true );
+		await click( toggle );
+		await click( byText( 'button', 'Remove tab' ) );
+		confirm.mockRestore();
 		expect( calls() ).toEqual( [
 			[ 'delete-link-page-tab', { link_page_id: 10, tab_id: 't2' } ],
 		] );
@@ -402,15 +418,16 @@ describe( 'source picker', () => {
 		await render();
 		await click( byText( 'button', 'Add section' ) );
 		const cards = container.querySelectorAll( '.ec-lpe-source-card' );
-		expect( cards ).toHaveLength( 2 );
-		expect( cards[ 0 ].textContent ).toContain( 'Extra Chill coverage' );
-		expect( cards[ 0 ].textContent ).toContain(
+		expect( cards ).toHaveLength( 3 );
+		expect( cards[ 0 ].textContent ).toBe( 'Links' );
+		expect( cards[ 1 ].textContent ).toContain( 'Extra Chill coverage' );
+		expect( cards[ 1 ].textContent ).toContain(
 			'Articles from Extra Chill.'
 		);
 		expect(
-			cards[ 1 ].querySelector( '[aria-hidden="true"]' ).textContent
+			cards[ 2 ].querySelector( '[aria-hidden="true"]' ).textContent
 		).toBe( '📡' );
-		await click( cards[ 0 ] );
+		await click( cards[ 1 ] );
 		expect( calls() ).toEqual( [
 			[
 				'add-link-page-feed-section',
@@ -431,9 +448,10 @@ describe( 'source picker', () => {
 		await render();
 		await click( container.querySelectorAll( '.ec-lpe-tab-pill' )[ 1 ] );
 		await click( byText( 'button', 'Add section' ) );
-		await click( container.querySelectorAll( '.ec-lpe-source-card' )[ 1 ] );
+		await click( container.querySelectorAll( '.ec-lpe-source-card' )[ 2 ] );
 		const form = container.querySelector( '.ec-lpe-connect' );
-		const url = inputLabelled( 'Website or feed URL', form );
+		expect( form.textContent ).toContain( 'Blog or podcast' );
+		const url = inputLabelled( 'Website address', form );
 		expect( url ).not.toBeNull();
 		expect( form.querySelectorAll( 'input' ) ).toHaveLength( 1 );
 		expect( url.type ).toBe( 'url' );
@@ -476,7 +494,7 @@ describe( 'source picker', () => {
 		expect( details.contains( label ) ).toBe( true );
 		await type( limit, '5' );
 		await type( label, 'Essays' );
-		await click( byText( 'button', 'Save changes' ) );
+		await click( byText( 'button', 'Save feed changes' ) );
 		expect( calls() ).toEqual( [
 			[
 				'update-link-page-feed-section',
@@ -500,6 +518,40 @@ describe( 'source picker', () => {
 		] );
 	} );
 
+	it( 'uses display names and confirms removal from the feed header', async () => {
+		const doc = layoutDoc();
+		const feed = doc.sections[ 1 ];
+		feed.section_title = '';
+		feed.source_config.sources = [
+			{ type: 'rss', url: 'https://www.chubes.net/feed/' },
+			{ type: 'extra_chill_coverage' },
+		];
+		apiFetch.mockResolvedValue( doc );
+		await render();
+		await click( container.querySelectorAll( '.ec-lpe-tab-pill' )[ 1 ] );
+		expect(
+			container.querySelector( '.ec-lpe-feed-section h4' ).textContent
+		).toBe( 'chubes.net, Extra Chill' );
+		const remove = byText(
+			'.ec-lpe-section__header button',
+			'Remove section'
+		);
+		const confirm = jest
+			.spyOn( window, 'confirm' )
+			.mockReturnValue( false );
+		await click( remove );
+		expect( calls() ).toHaveLength( 0 );
+		confirm.mockReturnValue( true );
+		await click( remove );
+		expect( calls() ).toEqual( [
+			[
+				'remove-link-page-feed-section',
+				{ link_page_id: 10, section_id: 's2' },
+			],
+		] );
+		confirm.mockRestore();
+	} );
+
 	it( 'reports connect errors and keeps the picker open', async () => {
 		apiFetch.mockImplementation( ( request ) =>
 			'POST' === request.method
@@ -511,14 +563,14 @@ describe( 'source picker', () => {
 		);
 		await render();
 		await click( byText( 'button', 'Add section' ) );
-		await click( container.querySelectorAll( '.ec-lpe-source-card' )[ 1 ] );
-		const url = inputLabelled( 'Website or feed URL' );
+		await click( container.querySelectorAll( '.ec-lpe-source-card' )[ 2 ] );
+		const url = inputLabelled( 'Website address' );
 		await type( url, 'https://nofeed.test' );
 		await pressEnter( url );
 		expect( container.querySelector( '[role="alert"]' ).textContent ).toBe(
 			'No RSS or Atom feed was found at that address.'
 		);
-		expect( inputLabelled( 'Website or feed URL' ).value ).toBe(
+		expect( inputLabelled( 'Website address' ).value ).toBe(
 			'https://nofeed.test'
 		);
 	} );

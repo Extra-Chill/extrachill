@@ -128,11 +128,12 @@ function ec_link_page_section_source_hints_valid( $args ) {
 /** Return a source descriptor's presentation hints for the editor, without callables. */
 function ec_link_page_section_source_editor_descriptor( $source ) {
 	return array(
-		'id'          => $source['id'],
-		'label'       => $source['label'],
-		'icon'        => (string) ( $source['icon'] ?? '' ),
-		'description' => (string) ( $source['description'] ?? '' ),
-		'feed_schema' => is_array( $source['feed_schema'] ?? null ) ? $source['feed_schema'] : array(),
+		'id'            => $source['id'],
+		'label'         => $source['label'],
+		'display_label' => $source['display_label'] ?? $source['label'],
+		'icon'          => (string) ( $source['icon'] ?? '' ),
+		'description'   => (string) ( $source['description'] ?? '' ),
+		'feed_schema'   => is_array( $source['feed_schema'] ?? null ) ? $source['feed_schema'] : array(),
 	);
 }
 

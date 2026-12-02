@@ -150,6 +150,18 @@ describe( 'cta_click', () => {
 		expect( calls ).toHaveLength( 0 );
 	} );
 
+	it( 'does not track buttons inside an opted-out editor shell', () => {
+		document.body.innerHTML = `<form data-ec-cta-scope="off">
+			<button type="button" class="button-primary"><span>Save</span></button>
+		</form><button class="button-primary">Join</button>`;
+		const calls = loadTracker( baseConfig );
+
+		document.querySelector( 'span' ).click();
+		expect( calls ).toHaveLength( 0 );
+		document.querySelector( 'body > button' ).click();
+		expect( calls.filter( ( call ) => call.endpoint === CTA_ENDPOINT ) ).toHaveLength( 1 );
+	} );
+
 	it( 'does not fire inside wp-admin', () => {
 		window.history.pushState( {}, '', '/wp-admin/post.php' );
 		document.body.innerHTML =

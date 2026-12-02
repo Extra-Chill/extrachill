@@ -233,7 +233,7 @@ final class FeedSourceConnectTest extends TestCase {
 		$rss = ec_link_page_section_source_registry()->get( 'rss' );
 		$this->assertNotSame( '', $rss['icon'] );
 		$this->assertNotSame( '', $rss['description'] );
-		$this->assertSame( 'Website or feed URL', $rss['feed_schema']['url']['label'] );
+		$this->assertSame( 'Website address', $rss['feed_schema']['url']['label'] );
 		$this->assertSame( 'hidden', $rss['feed_schema']['site_url']['ui'] );
 		$coverage = ec_link_page_section_source_registry()->get( 'extra_chill_coverage' );
 		$this->assertSame( 'auto', $coverage['feed_schema']['author_id']['ui'] );
@@ -241,14 +241,15 @@ final class FeedSourceConnectTest extends TestCase {
 		$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
 		$config = ec_link_page_layout_editor_configuration( array() );
 		$editor = array_column( $config['pageLayout']['sources'], null, 'id' );
-		$this->assertSame( array( 'id', 'label', 'icon', 'description', 'feed_schema' ), array_keys( $editor['rss'] ) );
+		$this->assertSame( array( 'id', 'label', 'display_label', 'icon', 'description', 'feed_schema' ), array_keys( $editor['rss'] ) );
+		$this->assertSame( 'Blog or podcast', $editor['rss']['display_label'] );
 		$this->assertSame( 'auto', $editor['extra_chill_coverage']['feed_schema']['author_id']['ui'] );
 
 		$variants = array();
 		foreach ( ec_link_page_feed_config_schema()['properties']['sources']['items']['oneOf'] as $variant ) {
 			$variants[ $variant['properties']['type']['enum'][0] ] = $variant;
 		}
-		$this->assertSame( 'Website or feed URL', $variants['rss']['properties']['url']['title'] );
+		$this->assertSame( 'Website address', $variants['rss']['properties']['url']['title'] );
 		$this->assertArrayNotHasKey( 'ui', $variants['rss']['properties']['site_url'] );
 		$this->assertArrayNotHasKey( 'label', $variants['rss']['properties']['url'] );
 		$this->assertSame( array( 'type', 'url' ), $variants['rss']['required'] );
@@ -337,5 +338,32 @@ final class FeedSourceConnectTest extends TestCase {
 		$this->assertSame( 'pending', $statuses[2]['state'] );
 		$this->assertNull( $statuses[3] );
 		$this->assertSame( array(), HttpClient::$calls );
+	}
+
+	public function test_source_status_reads_ingested_items_from_the_storage_blog(): void {
+		update_post_meta(
+			40,
+			EC_LINK_PAGE_FEED_ITEMS_META,
+			array(
+				ec_link_page_feed_source_key( self::FEED ) => array(
+					'url'        => self::FEED,
+					'title'      => 'Chubes Writing',
+					'fetched_at' => '2026-06-01T10:00:00+00:00',
+					'items'      => array( array() ),
+				),
+			)
+		);
+		switch_to_blog( 7 );
+		$status = ec_link_page_rss_source_status(
+			40,
+			array(
+				'type' => 'rss',
+				'url'  => self::FEED,
+			)
+		);
+		restore_current_blog();
+		$this->assertSame( 'ok', $status['state'] );
+		$this->assertSame( 1, $status['item_count'] );
+		$this->assertSame( 4, get_current_blog_id() );
 	}
 }
