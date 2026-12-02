@@ -55,7 +55,9 @@ function extrachill_events_user_can_reach_guest_list_page( int $event_id, int $u
  * Managers only; everyone else sees nothing. Rendered on every event a
  * viewer manages, guest list on or off, since the host screen is where the
  * list gets turned on. Fires first on data_machine_events_action_buttons so
- * it leads the action row for the people who work the door.
+ * it leads the action row for the people who work the door. A small
+ * "Only organizers see this" hint sits under the button so managers know
+ * visitors never see it (extrachill#2091).
  *
  * @hook data_machine_events_action_buttons
  * @param int    $post_id    Event post ID.
@@ -74,8 +76,12 @@ function extrachill_events_render_guest_check_in_button( $post_id, $ticket_url =
 	if ( $post_id <= 0 || $user_id <= 0 || ! extrachill_events_user_can_manage_event( $user_id, $post_id ) ) {
 		return;
 	}
+	// The hint tells managers this button is not public (extrachill#2091).
 	?>
-	<a class="button-danger button-medium" href="<?php echo esc_url( extrachill_events_guest_list_url( $post_id ) ); ?>"><?php esc_html_e( 'Guest Check-In', 'extrachill-events' ); ?></a>
+	<div class="ec-guest-check-in">
+		<a class="button-danger button-medium" href="<?php echo esc_url( extrachill_events_guest_list_url( $post_id ) ); ?>"><?php esc_html_e( 'Guest Check-In', 'extrachill-events' ); ?></a>
+		<span class="ec-guest-check-in__hint"><?php esc_html_e( 'Only organizers see this', 'extrachill-events' ); ?></span>
+	</div>
 	<?php
 }
 add_action( 'data_machine_events_action_buttons', 'extrachill_events_render_guest_check_in_button', 4, 3 );
