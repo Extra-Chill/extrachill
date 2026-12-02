@@ -62,6 +62,10 @@ function extrachill_users_register_create_user_ability() {
 						'type'        => 'boolean',
 						'description' => __( 'Mark the account unclaimed (ec_unclaimed=1) so it cannot be logged into until the user sets their password. Used by attribution-on-submission flows that create an account on a user\'s behalf.', 'extrachill-users' ),
 					),
+					'provisioned'         => array(
+						'type'        => 'boolean',
+						'description' => __( 'Whether the account was created on the user’s behalf rather than through signup. Suppresses the new-user registration hook and analytics event.', 'extrachill-users' ),
+					),
 					'referrer'            => array(
 						'type'        => 'string',
 						'description' => __( 'External referrer URL captured at registration (last-touch attribution). Optional.', 'extrachill-users' ),
@@ -167,9 +171,9 @@ function extrachill_users_rollback_created_user( $user_id ) {
  * Create a community user account.
  *
  * Switches to the community blog, creates the WordPress user, sets onboarding
- * meta, fires the registration hook, and tracks analytics.
+ * meta, and emits registration signals for signups only.
  *
- * @param array $input {email, password, username, from_join, registration_page, registration_source, registration_method, referrer, utm}.
+ * @param array $input Account fields and optional signup attribution or provisioning flags (see the ability schema).
  * @return int|WP_Error User ID on success, WP_Error on failure.
  */
 function extrachill_users_ability_create_user( $input ) {
@@ -182,6 +186,7 @@ function extrachill_users_ability_create_user( $input ) {
 	$registration_method = isset( $input['registration_method'] ) ? $input['registration_method'] : '';
 	$role                = isset( $input['role'] ) ? sanitize_text_field( (string) $input['role'] ) : '';
 	$unclaimed           = ! empty( $input['unclaimed'] );
+	$provisioned         = ! empty( $input['provisioned'] );
 	$referrer            = isset( $input['referrer'] ) ? esc_url_raw( (string) $input['referrer'] ) : '';
 	$utm                 = extrachill_users_sanitize_utm( isset( $input['utm'] ) ? $input['utm'] : array() );
 
@@ -283,9 +288,9 @@ function extrachill_users_ability_create_user( $input ) {
 		}
 	}
 
-	if ( ! is_wp_error( $user_id ) ) {
+	if ( ! is_wp_error( $user_id ) && ! $provisioned ) {
 		/**
-		 * Fires after a new user is registered via Extra Chill.
+		 * Fires after a new user signs up via Extra Chill, not when provisioned on their behalf.
 		 *
 		 * @param int    $user_id              User ID.
 		 * @param string $registration_page    URL where registration occurred.

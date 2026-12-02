@@ -2,12 +2,12 @@
 /**
  * Registration Email Templates
  *
- * Email template functions called by the extrachill/send-welcome-email ability
- * and admin notification hook. These are renderers only — orchestration lives
- * in the abilities.
+ * Welcome email templates and registration and invitation notification listeners.
  *
  * @package ExtraChill\Users
  */
+
+use ExtraChill\Users\Teams\TeamOnboardingAdapter;
 
 /**
  * Send a registration-flow email through the platform mail layer.
@@ -144,6 +144,44 @@ function extrachill_log_email_failure( $context, $user_id, $recipient, $subject,
 }
 
 add_action( 'extrachill_new_user_registered', 'extrachill_notify_admin_new_user', 10, 4 );
+
+/**
+ * Notify the inviting actor (or the site admin if the inviter has no usable email).
+ *
+ * @param array                 $invitation Public record for the accepted invitation.
+ * @param TeamOnboardingAdapter $adapter    Team-type adapter.
+ */
+function extrachill_notify_team_invitation_accepted( array $invitation, TeamOnboardingAdapter $adapter ): void {
+	$inviter = get_userdata( $invitation['invited_by_user_id'] );
+	$invitee = get_userdata( $invitation['user_id'] );
+	$to      = $inviter && is_email( $inviter->user_email ) ? $inviter->user_email : get_option( 'admin_email' );
+	$name    = $invitee && '' !== $invitee->display_name ? $invitee->display_name : __( 'The invitee', 'extrachill-users' );
+	$subject = __( 'Team invitation accepted', 'extrachill-users' );
+	$message = sprintf(
+		/* translators: 1: Invitee name, 2: Team type, 3: Team ID. */
+		__( '%1$s accepted the invitation to join the %2$s team (#%3$d) on Extra Chill.', 'extrachill-users' ),
+		$name,
+		$adapter->team_type(),
+		$invitation['team_id']
+	);
+
+	$result = extrachill_send_registration_email(
+		array(
+			'to'       => $to,
+			'subject'  => $subject,
+			'template' => 'extrachill/minimal',
+			'context'  => array(
+				'subject_html' => esc_html( $subject ),
+				'body_html'    => '<p>' . esc_html( $message ) . '</p>',
+			),
+		)
+	);
+	if ( ! is_array( $result ) || empty( $result['success'] ) ) {
+		extrachill_log_email_failure( 'team_invitation_accepted', $invitation['user_id'], $to, $subject, $result );
+		wp_mail( $to, $subject, $message );
+	}
+}
+add_action( 'extrachill_team_invitation_accepted', 'extrachill_notify_team_invitation_accepted', 10, 2 );
 
 /**
  * Send welcome email for users who completed onboarding.

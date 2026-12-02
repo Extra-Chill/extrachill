@@ -147,13 +147,22 @@ class TeamOnboardingService {
 			}
 			return new \WP_Error( $result->get_error_code(), $result->get_error_message(), array( 'status' => 410 ) );
 		}
-		if ( is_array( $result ) && TeamOnboardingRepository::INVITE_ACCEPTED !== $result['status'] ) {
-			$cleanup = $this->cleanup_invited_account( $result );
-			if ( is_wp_error( $cleanup ) ) {
-				return $cleanup;
-			}
+		if ( ! is_array( $result ) ) {
+			return $result;
 		}
-		return is_array( $result ) ? $this->repository->public_invitation( $result ) : $result;
+		if ( TeamOnboardingRepository::INVITE_ACCEPTED === $result['status'] ) {
+			$invitation = $this->repository->public_invitation( $result );
+			/**
+			 * Fires after a team invitation has been accepted and membership committed.
+			 *
+			 * @param array                 $invitation Public invitation record, without delivery credentials.
+			 * @param TeamOnboardingAdapter $adapter    Team-type adapter.
+			 */
+			do_action( 'extrachill_team_invitation_accepted', $invitation, $this->adapter );
+			return $invitation;
+		}
+		$cleanup = $this->cleanup_invited_account( $result );
+		return is_wp_error( $cleanup ) ? $cleanup : $this->repository->public_invitation( $result );
 	}
 
 	/** List invitations for a managed team. */
@@ -202,6 +211,7 @@ class TeamOnboardingService {
 				'username'            => $username,
 				'role'                => 'subscriber',
 				'unclaimed'           => true,
+				'provisioned'         => true,
 				'registration_source' => $this->adapter->registration_source(),
 				'registration_method' => 'standard',
 			)

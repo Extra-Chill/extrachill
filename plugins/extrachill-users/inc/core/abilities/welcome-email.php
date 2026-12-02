@@ -63,7 +63,7 @@ function extrachill_users_register_welcome_email_ability() {
 /**
  * Send welcome email based on onboarding status.
  *
- * Skips if welcome email was already sent. Marks as sent on success.
+ * Skips unclaimed accounts and already sent emails. Marks as sent on success.
  *
  * @param array $input {user_id, email_type}.
  * @return bool True if email sent successfully.
@@ -75,6 +75,11 @@ function extrachill_users_ability_send_welcome_email( $input ) {
 
 	$user_id    = absint( $input['user_id'] );
 	$email_type = $input['email_type'];
+
+	// Account handoff uses its own email, not a welcome or onboarding reminder.
+	if ( '1' === (string) get_user_meta( $user_id, 'ec_unclaimed', true ) ) {
+		return false;
+	}
 
 	$variant_meta = 'onboarding_complete' === $email_type ? 'welcome_email_complete_sent' : 'welcome_email_incomplete_sent';
 	$already_sent = get_user_meta( $user_id, $variant_meta, true );
