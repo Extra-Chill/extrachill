@@ -1,170 +1,63 @@
 # Network deploy
 
-`.github/workflows/deploy.yml` is the active release-polling workflow with SSH access to production. `.github/workflows/deploy-monorepo.yml` is its staged replacement (plan-only until the explicit cutover below). Both use the same restricted SSH secrets and `deploy-main` concurrency lock. It **polls**: every 30 minutes it asks Homeboy which components installed on the server are behind their latest GitHub Release, and deploys those from the release asset.
+[Deploy](../.github/workflows/deploy.yml) is the single workflow with SSH access to production. Every unattended run polls both Homeboy projects:
 
-```
-any component repo: merge to main
-  └─ release.yml@v2 → tag + GitHub Release + ZIP        (that is the repo's whole obligation)
+1. **External releases:** `deploy extrachill-site --outdated --dry-run` resolves which GitHub Release assets are newer than the installed components, without cloning their repositories.
+2. **Monorepo packages:** `deploy extrachill-monorepo --ref <sha> --outdated --dry-run` builds the attached plugins and themes at the selected commit, compares them with production receipts and installed trees, and exports packages for the rig. The default SHA is main's tip when the job runs, not when it was queued. Selection is read-only and does not need a last-deployed SHA.
+3. **Gate:** if either scope has changes, the local `network-rig-gate` action boots a disposable 11-site network. It receives `extrachill_release_set` (the planned external release pins) and `extrachill_monorepo_packages` (package paths and content keys, including already-current components). The rig consumes those packages without rebuilding. A failed gate blocks both deploys.
+4. **Deploy and verify:** each scope runs only if it has planned changes. The monorepo deploy reuses the selected SHA and build cache and receipt-checks its updates (`--verify`). External components ship from their release assets, followed by `--check`. The bulk external deploy re-resolves releases after the gate; it is not version-pinned to the plan. The workflow also polls for wp-coding-agents and its pinned Roadie update.
 
-extrachill-network / deploy.yml   every 30 min
-  1. homeboy deploy extrachill-site --outdated
-       one GitHub API call per component, no clones, no checkouts
-  2. [gate, once #223 lands] homeboy rig up extrachill-network
-  3. deploy each outdated component from its release asset
-  4. homeboy deploy extrachill-site --check → evidence artifact
-```
+Production never builds, packages, or polls. Polls that compare nothing because all components were skipped are errors, not healthy no-ops. Structural skips such as missing extensions also fail the run so persistent drift is visible.
 
-Production never builds, packages, or polls. The runner never clones a component — Homeboy reads each one's `homeboy.json` and release metadata from its GitHub repository (homeboy#14782, #14796).
+## Triggers and queue
 
-## Why polling
+Completion of **Release** on `main`, a registered `repository_dispatch: component-released`, and the off-peak twice-hourly schedule all run the same two-scope poll. GitHub cron is best-effort; repositories can opt into a prompt trigger with `dispatch-repo: Extra-Chill/extrachill` in their `release.yml@v2` caller (homeboy-action#476). Otherwise, a component repository only needs to cut GitHub Releases.
 
-A component repository does not have to know this workflow exists. It cuts GitHub Releases; that is all. No `dispatch-repo`, no cross-repo token, no per-repo deploy wiring — and it works identically for components whose repositories live outside this org.
+The workflow holds `deploy-main` through the gate and deploys, with `cancel-in-progress: false`. GitHub keeps only one pending run; whichever unattended run survives the queue picks up changes left behind in either scope.
 
-GitHub's cron is best-effort and drops most ticks (3 scheduled runs in two days at the time of writing), so `repository_dispatch: component-released` (set `dispatch-repo: Extra-Chill/extrachill` on a repo's `release.yml@v2` caller — homeboy-action#476) is the prompt path. Every dispatch runs a full poll tick (`deploy extrachill-site --outdated`), not a single-component deploy. The `deploy-main` concurrency group keeps only one pending run, so a burst of releases cancels all but the last queued dispatch. Because the survivor deploys everything outdated, the cancelled releases ship with it.
+Only repository dispatches are filtered. A dispatch for an unregistered component or a monorepo member logs a notice and skips deployment without notifying Discord (#1092). Monorepo members ship from Git and do not need release-asset dispatches. The `wp-coding-agents` release dispatch is explicitly routed to a full poll even though it is not registered as a Homeboy component.
 
-A multi-plugin repo dispatches every component it releases, so some dispatches name components this network does not deploy (for example `wp-native-shell`). The `route` job checks the dispatched id against `deploy/homeboy/components/`. When the id isn't registered, the run logs a notice, skips the `deploy` job and stays green with no Discord post (#1092). A dispatch that names a member of this monorepo (`plugins/*`, `themes/*`) is skipped the same way, because `deploy-monorepo.yml` deploys those from `main`. That stops a release-asset install from double-deploying or racing it. Only `repository_dispatch` is filtered. A manual `workflow_dispatch` that names an unknown component still fails in Plan.
+## Automation and manual runs
 
-## Safety: `DEPLOY_AUTOMATION`
-
-Unattended runs (schedule and `repository_dispatch`) only mutate the server when the repository variable `DEPLOY_AUTOMATION` is exactly `enabled`. Anything else — unset, empty, `paused` — and they plan and report without touching anything.
-
-This means merging this workflow is inert: the schedule starts running immediately and shows you, every 30 minutes, exactly what it *would* deploy. Review a few cycles, then set the variable.
-
-```
-gh variable set DEPLOY_AUTOMATION --body enabled  --repo Extra-Chill/extrachill   # go live
-gh variable set DEPLOY_AUTOMATION --body paused   --repo Extra-Chill/extrachill   # back to plan-only
-```
-
-A manual `workflow_dispatch` is an explicit human decision and is never gated by the variable — an operator can always deploy or verify on demand.
-
-## Checked-in config: `deploy/homeboy/`
-
-A Homeboy config root, selected with `HOMEBOY_CONFIG_ROOT` (homeboy#14783):
-
-| Path | Contents |
-|---|---|
-| `projects/extrachill-site/extrachill-site.json` | server id, base path, path roots, remote logs, and the 9 deployable attachments (`id` + `remote_path`, `local_path` empty) |
-| `servers/hetzner.json` | host, user, port; `identity_file` is `null` |
-| `components/<id>.json` | standalone registry: `remote_url` (GitHub) + `remote_path`. The GitHub `remote_url` is what makes checkout-less resolution apply. |
-
-Nothing here is secret. `database.name`/`user` are empty and `api.enabled` is false.
-
-Adding a deployable = one attachment line in the project + one registry file. `tests/deploy-workflow-smoke.php` checks they agree.
-
-**A component is only deployable here if Homeboy can resolve a GitHub Release for it.** Two site components are deliberately absent:
-
-- `chubes-gallery-lightbox` (`chubes4/chubes-gallery-lightbox`) has one tag and no GitHub Release. It joins once its repo gets a `release.yml`.
-- `intelligence` (`Automattic/intelligence`) is a **private** repository. Checkout-less resolution reads each component's release metadata with the job's `github.token`, which cannot read a private repository in another organisation, so every poll skipped it and failed the run. It is used rarely on this network and is shipped manually instead (#244).
-
-Every other attached component resolves from its own repository's latest release. Components in a multi-component monorepo (`data-machine-socials` in `Extra-Chill/data-machine`, `wp-native-auth` in `Extra-Chill/wp-native`) resolve from their newest prefixed `<id>-v*` release and the `homeboy.json` in their subdirectory. Components outside Extra-Chill (for example `Automattic/wp-codebox`) must be public for the same reason; derive `remote_url` from `git remote get-url origin`, never by guessing the org.
-
-## Secrets (org-level, repository access restricted to `extrachill`)
-
-| Name | Contents |
-|---|---|
-| `EXTRACHILL_DEPLOY_SSH_KEY` | Private key for the dedicated `deploy` user on the VPS |
-| `EXTRACHILL_DEPLOY_KNOWN_HOSTS` | `known_hosts` line(s) for the server (`ssh-keyscan -H <host>`) |
-
-Homeboy also needs a GitHub token to read `homeboy.json` and release metadata from each component repository; the runner's `GITHUB_TOKEN` covers public and org repos.
-
-## VPS side
-
-A dedicated `deploy` user, **not** `opencode`, with write access limited to `wp-content/plugins`, `wp-content/themes`, and `wp-content/mu-plugins` under `/var/www/extrachill.com`. No sudo. `servers/hetzner.json` `user` must match.
-
-## Manual runs
+Unattended runs only mutate production when the repository variable `DEPLOY_AUTOMATION` is exactly `enabled`. Any other value (including unset or `paused`) makes them read-only. Manual runs use the `dry_run` input regardless of the variable.
 
 Actions → Deploy → Run workflow:
 
-| Inputs | Effect |
+| Input | Effect |
 |---|---|
-| `component` + `version`, `dry_run: true` (default) | plan one component at one version, no server contact |
-| `component` + `version`, `dry_run: false` | deploy it |
-| `component` only | deploy its latest GitHub Release |
-| nothing | everything behind its latest release |
+| `component` | Restrict deployment to one registered external component (e.g. `data-machine`). Unknown IDs fail in Plan. Empty polls both scopes. |
+| `version` | Pin the external release when `component` is set; otherwise ignored. Empty uses the latest release. |
+| `sha` | Select a monorepo commit or ref. Empty uses main. Ignored in single-component mode, which uses main's packages for the gate but never deploys them. |
+| `dry_run` | Defaults to `true`: plan, gate and dry-run each nonempty scope without changing production. Selection can contact production to compare installed state. |
+| `skip_network_gate` | Logged emergency bypass for a known-good hotfix when the rig itself is broken. Does not bypass planning or verification. |
 
-**Rollback** = deploy the previous version: `component` + the prior `version`. There is no separate rollback mode; Homeboy's `--allow-downgrade` guard applies, so a downgrade prompts for `--allow-downgrade` — add it to the plan step if you need it routinely.
+A live single-component run verifies only that external component. To roll back a monorepo deployment, dispatch the previous SHA with `dry_run: false`; selection compares that tree with production and ships what differs. For an external rollback, target the prior version; Homeboy still requires `--allow-downgrade` for a downgrade.
 
-Every run uploads `deploy-evidence-<run_id>` with Homeboy's structured JSON for the deploy and the post-deploy `--check`.
+One Discord report covers both scopes; healthy no-ops stay quiet. `deploy-evidence-<run_id>` contains the structured plans and deploy/verify results when available. `network-gate-evidence-<run_id>` contains the rig result and artifacts when the rig ran. Evidence is kept for 30 days; the run summary and Discord surface site-level gate failures when available.
 
-## Blocked: homeboy#14813
+## Checked-in config: `deploy/homeboy/`
 
-The poll cannot function yet. On Homeboy v0.378.0 only `deploy <project> <component> --version <v>` resolves a checkout-less component. `--check` skips every one of them, and `--outdated` therefore reports **"No outdated components found"** — a silent false negative, not a clean bill of health.
+| Path | Contents |
+|---|---|
+| `projects/extrachill-site/extrachill-site.json` | External deploy attachments (`id` and `remote_path`, empty `local_path`), target server and site root |
+| `projects/extrachill-monorepo/extrachill-monorepo.json` | Monorepo attachments with repository-relative `local_path`s under `plugins/` and `themes/` |
+| `servers/hetzner.json` | Host, restricted `deploy` user, port and null `identity_file` |
+| `components/<id>.json` | External registry: GitHub `remote_url` and `remote_path` |
 
-That is the worst failure mode for an unattended loop: it would report nothing-to-do forever while the server drifted. `DEPLOY_AUTOMATION` must stay unset until homeboy#14813 ships, and the workflow fails loudly if a poll resolves nothing (see the plan step) rather than trusting that message.
+Add an external deployable to both the project and the registry. Its repository must have a usable public GitHub Release: the job token reads release metadata and `homeboy.json` without a checkout (homeboy#14782, #14796). Multi-component repositories use component-prefixed tags. `chubes-gallery-lightbox` has no release and is not attached; private `Automattic/intelligence` cannot be resolved by this workflow and is shipped manually (#244).
 
-## Pre-deploy network rig gate
+Monorepo selection and deploy share the content-keyed Homeboy build cache. Packaging fails closed (`HOMEBOY_REQUIRE_FRONTEND=1`): a failed frontend build cannot produce a source-only ZIP. Components declare required compiled files in `extensions.wordpress.settings.package_artifacts`; `tools/check-build-artifacts.mjs` checks those declarations.
 
-Both deploy workflows use the local `network-rig-gate` action to boot a disposable 11-site network with the selected packages (and release pins for the release poller). A failed gate blocks Deploy. The run summary and Discord report include site-level assertion errors when available, and `network-gate-evidence-<run_id>` retains the rig result and artifacts for 30 days. Only the release poller offers the logged `skip_network_gate` emergency bypass.
+## Production access
 
-## First run
+`EXTRACHILL_DEPLOY_SSH_KEY` and `EXTRACHILL_DEPLOY_KNOWN_HOSTS` are org secrets restricted to `extrachill`. The SSH user is `deploy`, not `opencode`, and can write only to the plugin and theme directories under `/var/www/extrachill.com`. The toolchain updater has a narrowly scoped self-upgrade grant described in [wp-coding-agents/README.md](wp-coding-agents/README.md).
 
-1. Create the two secrets and the `deploy` user. Leave `DEPLOY_AUTOMATION` unset.
-2. Let the schedule run a few cycles and read what it plans. The first batch reflects however far the server has drifted, which may be large.
-3. Run workflow: `component=extrachill-cache`, `version=<latest>`, `dry_run: true`, then `false`. Confirm `--check` in the evidence artifact and zero new fatals in `wp-content/debug.log`.
-4. Rollback drill: deploy the previous version.
-5. `gh variable set DEPLOY_AUTOMATION --body enabled` when the planned batches look right.
+## Local checks
 
-## Monorepo deploy (#390)
-
-`deploy-monorepo.yml` runs after every Release on `main` and on manual
-dispatch. Dispatch defaults to `dry_run: true`; nothing mutates the server
-unless `MONOREPO_DEPLOY_AUTOMATION=enabled`.
-
-1. Check out `sha` (dispatch; empty means `main`).
-2. **Select:** `homeboy deploy extrachill-monorepo --ref <sha> --outdated
-   --dry-run`. Homeboy builds every attached component at that sha, reusing
-   content-keyed packages from `HOMEBOY_BUILD_CACHE_DIR`. It then compares each
-   build with the server's deploy receipt and installed tree. Selection is
-   read-only and needs no record of what was last deployed.
-3. **Gate:** when anything is outdated, boot the network rig once with
-   `extrachill_monorepo_packages` in `HOMEBOY_SETTINGS_JSON`. The map carries
-   `artifact_path` and `content_key` from every Select result, including
-   `current` components. Select and the gate share the runner filesystem;
-   the gate uses those zips without rebuilding. A missing package fails by
-   component ID. The gate summary and `component-packages.json` record the
-   paths and content keys. A failed gate blocks deploy; there is no bypass.
-4. **Deploy:** `homeboy deploy extrachill-monorepo --ref <sha> --outdated
-   --verify --confirm-dangerous` deploys what is outdated, then receipt-checks
-   exactly what it deployed. Discord reporting and 30-day evidence uploads
-   follow the release workflow; healthy no-ops stay quiet.
-
-Both actions use `config-dir: deploy/homeboy`. Project attachments carry
-repo-relative `local_path`s (`plugins/<id>`, `themes/<id>`), which Homeboy
-resolves from the workspace root. A replaced, failed or cancelled run heals on
-the next run, because selection always starts from the server's state.
-
-Packaging fails closed (#2038). Both deploy workflows set
-`HOMEBOY_REQUIRE_FRONTEND=1` on every step that builds packages. Without it,
-the WordPress build reports a failed `npm run build` as a warning and zips the
-source tree without `build/`. Components with a `build` script declare the
-compiled files they need in
-`extensions.wordpress.settings.package_artifacts`, and the packager fails if a
-listed file is missing. This applies to release builds too, which run in the
-reusable homeboy-action workflow where this repo cannot set the environment.
-`tools/check-build-artifacts.mjs` requires every build-script component to make
-that declaration. Components that have not been migrated yet are listed in its
-`PENDING` set, and that list may only shrink.
-
-### Cutover / rollback
-
-- Pause polling with `DEPLOY_AUTOMATION=paused`, and never enable both models.
-- To revert the model, pause `MONOREPO_DEPLOY_AUTOMATION`, then re-enable the
-  release workflow and `DEPLOY_AUTOMATION`.
-- Source rollback: dispatch the old sha with `dry_run: false`. Selection
-  compares that tree with production, so it deploys exactly the components that
-  differ.
-
-Both workflows hold `deploy-main` for the whole job, gate included, with
-`cancel-in-progress: false`. The release poller and journeys have no Select
-result with monorepo packages, so they use a separate Homeboy dry-run against
-an empty localhost target. The release poller combines those packages with
-its existing external release pins. The Homeboy package cache is still used;
-the rig never builds from the checkout.
-
-Targeted local checks:
+From the repository root:
 
 ```sh
-python3 tests/deploy-monorepo-test.py  # PyYAML; workflow parse + config tests
-php tests/deploy-workflow-smoke.php
-homeboy deploy extrachill-monorepo --ref HEAD --outdated --dry-run
+php deploy/tests/deploy-workflow-smoke.php
+python3 deploy/tests/deploy-dispatch-route-test.py
+python3 deploy/tests/deploy-monorepo-test.py
 ```

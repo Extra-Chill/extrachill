@@ -10,8 +10,8 @@ permissions:
 # with unreleased commits since its own `<id>-vX.Y.Z` tag, serially in one job,
 # each with its own version bump, changelog and GitHub Release. Components with
 # nothing to release are skipped, and a component missed by one run is picked
-# up by the next. Deploy monorepo runs when this workflow completes (#485) and
-# ships main's tip, so each merge's release bump deploys with the merge.
+# up by the next. Deploy polls both scopes on completion (#2147), building
+# monorepo packages at main's tip so it includes each merge's release bumps.
 on:
   push:
     branches: [main]

@@ -9,7 +9,9 @@ import unittest
 import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
-WORKFLOW = ROOT / ".github/workflows/deploy-monorepo.yml"
+WORKFLOW = ROOT / ".github/workflows/deploy.yml"
+DEFINITION = yaml.safe_load(WORKFLOW.read_text())
+STEPS = {s.get("name"): s for s in DEFINITION["jobs"]["deploy"]["steps"]}
 ACTIONS = ROOT / ".github/actions"
 
 
@@ -40,57 +42,88 @@ class MonorepoDeployTest(unittest.TestCase):
         self.assertLess(ids.index("extrachill-booking"), ids.index("extrachill-events"))
 
     def test_workflow_contract(self):
-        workflow = yaml.safe_load(WORKFLOW.read_text())
-        legacy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text())
-        self.assertEqual(workflow["concurrency"], legacy["concurrency"])
-        self.assertEqual(workflow["concurrency"], {"group": "deploy-main", "cancel-in-progress": False})
-        triggers = workflow[True] if True in workflow else workflow["on"]
-        self.assertEqual(set(triggers), {"workflow_run", "schedule", "workflow_dispatch"})
-        # A pending deploy.yml run can replace a pending run of this workflow in
-        # the shared group; the poll is what runs it again (#2079). Its minutes
-        # must not collide with deploy.yml's poll.
-        legacy_triggers = legacy[True] if True in legacy else legacy["on"]
-        minutes = lambda t: set(t["schedule"][0]["cron"].split()[0].split(","))
-        self.assertFalse(minutes(triggers) & minutes(legacy_triggers))
-        steps = workflow["jobs"]["deploy"]["steps"]
-        names = {s.get("name"): s for s in steps}
-        # One Homeboy release everywhere: the gate binary and both actions.
-        actions = [s for s in steps if s.get("uses") == "Extra-Chill/homeboy-action@v2"]
-        self.assertEqual([s["name"] for s in actions], ["Select outdated components", "Deploy"])
-        for step in actions:
-            self.assertEqual(step["with"]["version"], "${{ env.HOMEBOY_VERSION }}")
-            self.assertEqual(step["with"]["config-dir"], "deploy/homeboy")
+        triggers = DEFINITION[True] if True in DEFINITION else DEFINITION["on"]
+        self.assertEqual(set(triggers), {"workflow_run", "schedule", "workflow_dispatch", "repository_dispatch"})
+        self.assertEqual(triggers["workflow_run"], {"workflows": ["Release"], "types": ["completed"], "branches": ["main"]})
+        self.assertEqual(len(triggers["schedule"]), 1)
+        self.assertEqual(triggers["workflow_dispatch"]["inputs"]["sha"]["default"], "")
+        self.assertTrue(triggers["workflow_dispatch"]["inputs"]["dry_run"]["default"])
+        for step in STEPS.values():
+            if step.get("uses") == "Extra-Chill/homeboy-action@v2":
+                self.assertEqual(step["with"]["version"], "${{ env.HOMEBOY_VERSION }}")
+                self.assertEqual(step["with"]["config-dir"], "deploy/homeboy")
         pin = yaml.safe_load((ACTIONS / "setup-gate-homeboy/action.yml").read_text())
-        self.assertEqual(pin["runs"]["using"], "composite")
         pin_script = pin["runs"]["steps"][0]["run"]
         self.assertIn('"${HOMEBOY_SHA256}"', pin_script)
         self.assertIn("sha256sum --check --strict", pin_script)
-        for definition in (workflow, legacy):
-            job_steps = definition["jobs"]["deploy"]["steps"]
-            setup = next(s for s in job_steps if s.get("name") == "Prepare pinned Homeboy binary for the gate")
-            self.assertEqual(setup["uses"], "./.github/actions/setup-gate-homeboy")
-            report = next(s for s in job_steps if s.get("name") == "Report to Discord")
-            self.assertEqual(report["env"]["GATE_OUTCOME"], "${{ steps.gate.outputs.rig-outcome }}")
-            self.assertEqual(report["env"]["GATE_SITE_ERRORS"], "${{ steps.gate.outputs.gate-site-errors }}")
-        # Selection never mutates; only an enabled, non-dry-run Deploy does.
-        self.assertTrue(names["Select outdated components"]["with"]["commands"].endswith("--outdated --dry-run"))
-        self.assertIn("steps.plan.outputs.dry_run == 'false'", names["Deploy"]["if"])
-        self.assertIn("--outdated --verify --confirm-dangerous", names["Deploy"]["with"]["commands"])
-        order = [s.get("name") for s in steps]
-        self.assertLess(order.index("Network rig gate"), order.index("Deploy"))
-        gate = names["Network rig gate"]
-        self.assertEqual(gate["id"], "gate")
-        self.assertEqual(gate["uses"], "./.github/actions/network-rig-gate")
-        self.assertEqual(gate["if"], "steps.plan.outputs.deploy_count != '0'")
-        self.assertEqual(gate["with"], {
-            "settings-json": "${{ steps.plan.outputs.gate_settings_json }}",
-            "config-root": "${{ runner.temp }}/gate-homeboy",
-            "summary-label": "Monorepo packages selected for the gate",
-        })
-        # No status override: a failed composite blocks the later Deploy via
-        # the workflow's implicit success() check.
-        self.assertNotIn("continue-on-error", gate)
-        self.assertEqual(names["Deploy"]["if"], "steps.plan.outputs.dry_run == 'false' && steps.plan.outputs.deploy_count != '0'")
+        self.assertEqual(STEPS["Prepare pinned Homeboy binary for the gate"]["uses"], "./.github/actions/setup-gate-homeboy")
+        report = STEPS["Report to Discord"]["env"]
+        self.assertEqual(report["GATE_OUTCOME"], "${{ steps.gate.outputs.rig-outcome }}")
+        self.assertEqual(report["GATE_SITE_ERRORS"], "${{ steps.gate.outputs.gate-site-errors }}")
+        prefix = "deploy extrachill-monorepo --ref ${{ steps.sha.outputs.sha }} --outdated"
+        self.assertEqual(STEPS["Resolve monorepo packages"]["with"]["commands"], prefix + " --dry-run")
+        self.assertEqual(STEPS["Deploy monorepo"]["with"]["commands"], prefix + " ${{ steps.plan.outputs.monorepo_flags }}")
+        for scope, name in [("monorepo", "Deploy monorepo"), ("external", "Deploy external releases")]:
+            self.assertLess(list(STEPS).index("Network rig gate"), list(STEPS).index(name))
+            # No status override: the default success() check blocks both deploys on a gate failure.
+            self.assertEqual(STEPS[name]["if"], f"steps.selection.outputs.{scope}_count != '0'")
+        self.assertNotIn("continue-on-error", STEPS["Network rig gate"])
+        self.assertEqual(DEFINITION["env"]["HOMEBOY_REQUIRE_FRONTEND"], "1")
+
+    def test_plan_modes(self):
+        plan = STEPS["Plan"]["run"]
+        for event, automation, dry_run, component in [
+            ("schedule", "enabled", "false", ""),
+            ("workflow_run", "enabled", "false", ""),
+            ("repository_dispatch", "paused", "true", ""),
+            ("workflow_run", "paused", "true", ""),
+            ("workflow_dispatch", "paused", "false", "data-machine"),
+            ("workflow_dispatch", "enabled", "true", ""),
+        ]:
+            with self.subTest(event=event, automation=automation, dry_run=dry_run), tempfile.TemporaryDirectory() as directory:
+                output = Path(directory) / "output"
+                subprocess.run(["bash", "-c", plan], cwd=ROOT, check=True, capture_output=True, env={
+                    **os.environ, "GITHUB_OUTPUT": str(output), "EVENT": event, "AUTOMATION": automation,
+                    "M_DRY_RUN": dry_run, "M_COMPONENT": component, "M_VERSION": "1.2.3",
+                    "D_COMPONENT": "data-machine", "D_VERSION": "1.2.3", "M_SKIP_GATE": "false",
+                })
+                outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
+                external = f"{component} --version 1.2.3" if component else "--outdated"
+                command = f"deploy extrachill-site {external}"
+                self.assertEqual(outputs["resolve_command"], command + " --dry-run")
+                self.assertEqual(outputs["command"], command + (" --dry-run" if dry_run == "true" else ""))
+                self.assertEqual(outputs["dry_run"], dry_run)
+                self.assertEqual(outputs["monorepo_flags"], "--dry-run" if dry_run == "true" else "--verify --confirm-dangerous")
+                verify_scope = f" {component}" if component else ""
+                self.assertEqual(outputs["verify_command"], f"deploy extrachill-site{verify_scope} --check")
+
+    def test_ref_defaults_to_latest_main_and_honors_manual_override(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+
+            def git(*args):
+                return subprocess.check_output(["git", *args], cwd=root, text=True, stderr=subprocess.PIPE).strip()
+
+            git("init", "--initial-branch=main")
+            git("config", "user.name", "Deploy test")
+            git("config", "user.email", "deploy-test@example.com")
+            git("commit", "--allow-empty", "-m", "older ref")
+            older = git("rev-parse", "HEAD")
+            git("commit", "--allow-empty", "-m", "latest main")
+            main = git("rev-parse", "HEAD")
+            git("remote", "add", "origin", ".")
+            git("checkout", "--detach", older)
+            git("update-ref", "refs/remotes/origin/rollback", older)
+            for ref, scope, expected in [("", "--outdated", main), (older, "--outdated", older),
+                                         ("rollback", "--outdated", older), (older, "data-machine", main)]:
+                with self.subTest(ref=ref, scope=scope):
+                    output = root / "output"
+                    output.write_text("")
+                    subprocess.run(["bash", "-c", STEPS["Resolve monorepo SHA"]["run"]], cwd=root, check=True, capture_output=True, env={
+                        **os.environ, "GITHUB_OUTPUT": str(output), "REF": ref, "SCOPE": scope,
+                    })
+                    self.assertEqual(output.read_text().strip(), f"sha={expected}")
+                    self.assertEqual(git("rev-parse", "HEAD"), older)
 
     def test_shared_gate_contract(self):
         action = yaml.safe_load((ACTIONS / "network-rig-gate/action.yml").read_text())
@@ -181,43 +214,88 @@ class MonorepoDeployTest(unittest.TestCase):
             self.assertNotIn("$site", text)
             self.assertIn(f"gate_site_errors<<GATE_SITE_ERRORS_EOF\n{error}\n", (root / "output").read_text())
 
-    def test_frontend_build_failures_fail_closed(self):
-        # #2038: the WordPress build downgrades a failed frontend build to a
-        # warning unless HOMEBOY_REQUIRE_FRONTEND=1, then ships a zip without
-        # build/. Every packaging step must run with it set.
-        workflow = yaml.safe_load(WORKFLOW.read_text())
-        self.assertEqual(workflow["env"]["HOMEBOY_REQUIRE_FRONTEND"], "1")
-        legacy = yaml.safe_load((ROOT / ".github/workflows/deploy.yml").read_text())
-        packaging = [
-            step for job in legacy["jobs"].values() for step in job.get("steps", [])
-            if "--outdated --dry-run" in str(step.get("run", ""))
-        ]
-        self.assertTrue(packaging)
-        for step in packaging:
-            self.assertEqual(step["env"]["HOMEBOY_REQUIRE_FRONTEND"], "1", step.get("name"))
+    def test_combined_plan(self):
+        for release, mono_status, scope, bypass, expected in [
+            (True, "planned", "--outdated", False, (1, 1)),
+            (True, "current", "--outdated", False, (1, 0)),
+            (False, "planned", "--outdated", False, (0, 1)),
+            (False, "current", "--outdated", False, (0, 0)),
+            (True, "planned", "data-machine", False, (1, 0)),
+            (True, None, "data-machine", True, (1, 0)),
+            (False, None, "--outdated", False, None),  # Missing result fails closed.
+        ]:
+            with self.subTest(release=release, mono_status=mono_status, scope=scope, bypass=bypass), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                external = [{"id": "data-machine", "status": "planned", "deployed_ref": "data-machine-v1.2.3"}] if release else []
+                monorepo = [
+                    {"id": "extrachill-cache", "status": "current", "artifact_path": "/runner/cache/cache.zip", "content_key": "cache-key"},
+                    {"id": "extrachill", "status": mono_status, "artifact_path": "/runner/cache/theme.zip", "content_key": "theme-key"},
+                ] if mono_status else []
+                for plan_dir, rows in [("external-plan", external), ("monorepo-plan", monorepo)]:
+                    if plan_dir == "monorepo-plan" and not monorepo:
+                        continue
+                    (root / plan_dir).mkdir()
+                    (root / plan_dir / "operations-1.json").write_text(json.dumps({"success": True, "data": {"results": rows}}))
+                output = root / "output"
+                result = subprocess.run(["bash", "-c", STEPS["Combine deploy plans"]["run"]], cwd=ROOT, capture_output=True, env={
+                    **os.environ, "HOMEBOY_OUTPUT_DIR": directory, "GITHUB_OUTPUT": str(output),
+                    "GITHUB_STEP_SUMMARY": str(root / "summary"), "SHA": "fixture", "DRY_RUN": "true",
+                    "SCOPE": scope, "GATE_BYPASSED": str(bypass).lower(),
+                })
+                if expected is None:
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse(output.exists())
+                    continue
+                self.assertEqual(result.returncode, 0, result.stderr)
+                outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
+                self.assertEqual((int(outputs["external_count"]), int(outputs["monorepo_count"])), expected)
+                self.assertEqual(outputs["has_changes"], str(any(expected)).lower())
+                self.assertEqual(json.loads(outputs["gate_settings_json"]), {
+                    "extrachill_release_set": {"data-machine": {"ref": "data-machine-v1.2.3"}} if release else {},
+                    "extrachill_monorepo_packages": {
+                        row["id"]: {key: row[key] for key in ("artifact_path", "content_key")} for row in monorepo
+                    },
+                })
 
-    def test_plan_passes_current_packages_to_the_gate(self):
-        workflow = yaml.safe_load(WORKFLOW.read_text())
-        plan = next(s for s in workflow["jobs"]["deploy"]["steps"] if s.get("id") == "plan")
-        rows = [
-            {"id": "extrachill-cache", "status": "current", "artifact_path": "/runner/cache/extrachill-cache.zip", "content_key": "cache-key"},
-            {"id": "extrachill", "status": "planned", "artifact_path": "/runner/cache/extrachill.zip", "content_key": "theme-key"},
-        ]
+    def test_discord_names_both_scopes_and_ignores_a_healthy_noop(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
-            (root / "homeboy-select").mkdir()
-            (root / "homeboy-select/operations-1.json").write_text(json.dumps({"data": {"results": rows}}))
-            output = root / "output"
-            subprocess.run(["bash", "-c", plan["run"]], check=True, env={
-                **os.environ, "RUNNER_TEMP": directory, "GITHUB_OUTPUT": str(output),
-                "GITHUB_STEP_SUMMARY": str(root / "summary"), "SHA": "fixture", "EVENT": "workflow_dispatch",
-                "AUTOMATION": "paused",
-            })
-            outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
-        self.assertEqual(json.loads(outputs["components"]), ["extrachill"])
-        self.assertEqual(json.loads(outputs["gate_settings_json"]), {"extrachill_monorepo_packages": {
-            row["id"]: {key: row[key] for key in ("artifact_path", "content_key")} for row in rows
-        }})
+            # Capture the webhook request without making a network call.
+            curl = root / "curl"
+            curl.write_text('#!/bin/sh\ncp "$RUNNER_TEMP/discord.json" "$RUNNER_TEMP/notification.json"\n')
+            curl.chmod(0o755)
+            env = {
+                **os.environ, "PATH": f"{root}:{os.environ['PATH']}", "WEBHOOK": "fixture",
+                "RUNNER_TEMP": directory, "HOMEBOY_OUTPUT_DIR": directory, "JOB_STATUS": "success",
+                "RUN_URL": "https://example.com/run", "SCOPE": "--outdated", "SHA": "fixture",
+                "EXTERNAL_OUTCOME": "skipped", "MONOREPO_OUTCOME": "skipped", "VERIFY_OUTCOME": "skipped",
+                "DRY_RUN": "true", "EXTERNAL_COUNT": "0", "MONOREPO_COUNT": "0",
+                "GATE_BYPASSED": "false", "CODING_AGENTS_REPORT": "", "CODING_AGENTS_OUTCOME": "success",
+            }
+            script = STEPS["Report to Discord"]["run"]
+            notification = root / "notification.json"
+            subprocess.run(["bash", "-c", script], env=env, check=True, capture_output=True)
+            self.assertFalse(notification.exists())
+            subprocess.run(["bash", "-c", script], env={**env, "EXTERNAL_COUNT": "1", "MONOREPO_COUNT": "2"}, check=True, capture_output=True)
+            message = json.loads(notification.read_text())["embeds"][0]
+            self.assertIn("dry run", message["title"])
+            self.assertIn("External (--outdated): 1 planned; monorepo (fixture): 2 planned", message["description"])
+            self.assertIn("3 component(s) would deploy", message["description"])
+
+    def test_poll_guard_rejects_structural_and_all_unavailable_results(self):
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / "operations-fixture.json"
+            for rows, expected in [
+                ([], 0),
+                ([{"id": "fixture", "status": "current"}], 0),
+                ([{"id": "fixture", "status": "unavailable"}], 1),
+                ([{"id": "fixture", "status": "planned"},
+                  {"id": "other", "status": "skipped", "warnings": ["missing extension wordpress"]}], 1),
+            ]:
+                with self.subTest(rows=rows):
+                    output.write_text(json.dumps({"data": {"results": rows}}))
+                    result = subprocess.run(["bash", str(ROOT / "deploy/reject-empty-poll.sh"), str(output)], capture_output=True)
+                    self.assertEqual(result.returncode, expected, result.stderr)
 
 
 if __name__ == "__main__":

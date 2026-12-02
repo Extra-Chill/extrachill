@@ -74,14 +74,14 @@ class DispatchRouteTest(unittest.TestCase):
         self.assertIn("not a registered deployable", proc.stdout)
         self.assertIn("Dispatch ignored", summary)
 
-    def test_monorepo_member_dispatch_is_left_to_deploy_monorepo(self):
+    def test_monorepo_member_dispatch_is_a_logged_noop(self):
         members = monorepo_members()
         self.assertTrue(members)
         for component in members:
             proc, out, _ = run_route("repository_dispatch", component, "1.0.0", "Extra-Chill/extrachill")
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(out.get("deploy"), "false", component)
-            self.assertIn("deployed by deploy-monorepo.yml", proc.stdout)
+            self.assertIn("deploys from Git, not a release asset", proc.stdout)
 
     def test_malformed_dispatch_reaches_plan_and_fails_there(self):
         # Missing or invalid ids are not silently dropped: Plan rejects them.
@@ -92,7 +92,7 @@ class DispatchRouteTest(unittest.TestCase):
 
     def test_other_events_always_deploy(self):
         # Manual runs naming an unknown component must still fail loudly in Plan.
-        for event in ("schedule", "workflow_dispatch"):
+        for event in ("schedule", "workflow_run", "workflow_dispatch"):
             proc, out, _ = run_route(event, "wp-native-shell", "0.4.0")
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(out.get("deploy"), "true", event)
@@ -109,15 +109,17 @@ class DispatchRouteTest(unittest.TestCase):
 
     def test_plan_turns_every_dispatch_into_poll_tick(self):
         plan = next(s for s in WORKFLOW["jobs"]["deploy"]["steps"] if s.get("id") == "plan")["run"]
-        script = plan.split('if [ -n "${component}" ]; then', 1)[0] + 'echo "component=[${component}] version=[${version}] dry_run=[${dry_run}]"\n'
         for component in ("wp-coding-agents", "data-machine"):
             with tempfile.TemporaryDirectory() as tmp:
                 env = dict(os.environ, EVENT="repository_dispatch", D_COMPONENT=component, D_VERSION="1.2.3",
                            AUTOMATION="enabled", TOOLCHAIN_COMPONENT=WORKFLOW["env"]["TOOLCHAIN_COMPONENT"],
                            GITHUB_OUTPUT=str(Path(tmp) / "o"))
-                proc = subprocess.run(["bash", "-c", script], cwd=ROOT, env=env, capture_output=True, text=True)
-            self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertIn("component=[] version=[] dry_run=[false]", proc.stdout, component)
+                proc = subprocess.run(["bash", "-c", plan], cwd=ROOT, env=env, capture_output=True, text=True)
+                self.assertEqual(proc.returncode, 0, proc.stderr)
+                outputs = dict(line.split("=", 1) for line in Path(env["GITHUB_OUTPUT"]).read_text().splitlines())
+            self.assertEqual(outputs["scope"], "--outdated", component)
+            self.assertEqual(outputs["command"], "deploy extrachill-site --outdated")
+            self.assertEqual(outputs["monorepo_flags"], "--verify --confirm-dangerous")
 
     def test_upgrade_step_runs_on_every_deploy_run(self):
         step = next(s for s in WORKFLOW["jobs"]["deploy"]["steps"] if s.get("id") == "coding_agents")

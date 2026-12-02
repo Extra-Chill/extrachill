@@ -1,6 +1,6 @@
 <?php
 /**
- * Shape checks for the push-based network deploy workflow and its checked-in
+ * Shape checks for the unified network deploy workflow and its checked-in
  * Homeboy config. Line-based on purpose: no ext-yaml dependency.
  *
  * @package ExtraChill\Network
@@ -33,7 +33,9 @@ dws_assert( (bool) preg_match( '/^\s+types:\s*\[component-released\]/m', $yaml )
 // #1092: multi-plugin repos dispatch every released component, including ones
 // this network never installs. Those are a logged no-op, not a red run.
 dws_assert( str_contains( $yaml, "if: needs.route.outputs.deploy == 'true'" ), 'the deploy job is skipped for dispatched components it does not own (#1092)' );
-dws_assert( str_contains( $yaml, 'deploy/homeboy/projects/extrachill-monorepo/extrachill-monorepo.json' ), 'dispatched monorepo members are left to deploy-monorepo.yml (#1092)' );
+dws_assert( str_contains( $yaml, 'deploy/homeboy/projects/extrachill-monorepo/extrachill-monorepo.json' ), 'member dispatches are ignored; members ship from Git (#1092)' );
+dws_assert( ! is_file( $root . '/.github/workflows/deploy-monorepo.yml' ), 'only the unified deploy workflow remains' );
+dws_assert( str_contains( $yaml, 'workflows: [Release]' ), 'Release completion also triggers deploy' );
 dws_assert( (bool) preg_match( '/^\s+workflow_dispatch:\s*$/m', $yaml ), 'workflow_dispatch trigger present' );
 dws_assert( (bool) preg_match( '/^\s+schedule:\s*$/m', $yaml ), 'schedule trigger present' );
 dws_assert( (bool) preg_match( '/^concurrency:\s*\n\s+group:\s*deploy-main\s*\n\s+cancel-in-progress:\s*false/m', $yaml ), 'deploys queue under one concurrency group' );
@@ -79,7 +81,8 @@ dws_assert( str_contains( $yaml, 'deploy extrachill-site --outdated' ), 'schedul
 dws_assert( ! preg_match( '/>>\s*"?\$\{?GITHUB_PATH/', $yaml . $gate_yaml . $pin_yaml ), 'no step adds a Homeboy binary to GITHUB_PATH for later steps (#369)' );
 dws_assert( 2 === substr_count( $gate_yaml, 'export PATH="${HOMEBOY_GATE_BIN_DIR}:${PATH}"' ), 'the pinned gate binary is scoped to the rig install and rig gate steps (#369)' );
 dws_assert( str_contains( $yaml, 'Reject a poll that resolved nothing' ), 'an all-skipped poll is rejected rather than reported as up to date' );
-dws_assert( str_contains( $yaml, 'homeboy#14813' ), 'the guard cites the upstream issue it compensates for' );
+$guard = (string) file_get_contents( $root . '/deploy/reject-empty-poll.sh' );
+dws_assert( str_contains( $guard, 'homeboy#14813' ) && str_contains( $yaml, 'bash deploy/reject-empty-poll.sh' ), 'the workflow inspects poll results for silent skips' );
 // Unattended runs must be gated behind an explicit repository variable so the
 // schedule cannot start mutating the server the moment it is merged.
 dws_assert( str_contains( $yaml, 'AUTOMATION: ${{ vars.DEPLOY_AUTOMATION }}' ), 'unattended deploys are gated on the DEPLOY_AUTOMATION repository variable' );
@@ -97,14 +100,10 @@ dws_assert( str_contains( $yaml, 'Healthy no-op; staying quiet.' ), 'a healthy n
 dws_assert( str_contains( $yaml, 'Deploy OK, workflow failed' ), 'a workflow failure after successful commands is reported distinctly' );
 
 // #402: a failure before Deploy ran (setup/provisioning) must not claim that
-// Homeboy commands succeeded. Both deploy workflows report it distinctly.
-foreach ( array( '.github/workflows/deploy.yml', '.github/workflows/deploy-monorepo.yml' ) as $dws_workflow ) {
-	$dws_text = (string) file_get_contents( dirname( __DIR__, 2 ) . '/' . $dws_workflow );
-	dws_assert( str_contains( $dws_text, 'DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}' ), "{$dws_workflow} passes the Deploy step outcome to the report" );
-	dws_assert( str_contains( $dws_text, 'Deploy did not run: setup failed' ), "{$dws_workflow} reports setup failures before Deploy distinctly" );
-	dws_assert( str_contains( $dws_text, 'Dry run failed during setup' ), "{$dws_workflow} labels failed dry runs as dry runs" );
-	dws_assert( strpos( $dws_text, 'Deploy did not run: setup failed' ) < strpos( $dws_text, 'Deploy OK, workflow failed' ), "{$dws_workflow} checks the setup-failure branch before the Deploy-OK branch" );
-}
+// Homeboy commands succeeded.
+dws_assert( str_contains( $yaml, 'EXTERNAL_OUTCOME: ${{ steps.deploy_external.outcome }}' ) && str_contains( $yaml, 'MONOREPO_OUTCOME: ${{ steps.deploy_monorepo.outcome }}' ), 'the report receives both deploy outcomes' );
+dws_assert( str_contains( $yaml, 'Dry run failed during setup' ), 'the report labels failed dry runs as dry runs' );
+dws_assert( strpos( $yaml, 'Deploy did not run: setup failed' ) < strpos( $yaml, 'Deploy OK, workflow failed' ), 'the report checks the setup-failure branch before the Deploy-OK branch' );
 // A skipped component never deployed. Leaving that out of the report is the
 // same class of defect as a poll that never runs: absence indistinguishable
 // from health (#244).
@@ -114,9 +113,9 @@ dws_assert(
 	str_contains( $yaml, '[ "${skipped}" -eq 0 ]' ),
 	'the silent no-op path requires zero skips as well as zero deploys'
 );
-dws_assert( str_contains( $yaml, 'missing extension|invalid_argument|local_path' ), 'structural skips are detected by reason' );
+dws_assert( str_contains( $guard, 'missing extension|invalid_argument|local_path' ), 'structural skips are detected by reason' );
 dws_assert(
-	str_contains( $yaml, 'Deploy configuration is incomplete for these components' ),
+	str_contains( $guard, 'Deploy configuration is incomplete for these components' ),
 	'a structural skip fails the run rather than warning inside a green one'
 );
 dws_assert( str_contains( $yaml, 'sort -u' ), 'skips reported by both invocations are deduplicated' );
@@ -161,11 +160,13 @@ dws_assert( ! preg_match( '#discord\.com/api/webhooks/[0-9]#', $yaml ), 'no webh
 preg_match( '/^      - name: Network rig gate\n((?: {8,}[^\n]+\n)+)/m', $yaml, $gate_call );
 $gate_call = $gate_call[1] ?? '';
 dws_assert( str_contains( $gate_call, 'uses: ./.github/actions/network-rig-gate' ), 'the release poller calls the shared network gate' );
-dws_assert( str_contains( $gate_call, "if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'" ), 'only nonempty, non-bypassed release sets run the gate' );
-dws_assert( str_contains( $gate_call, 'settings-json: ${{ steps.gate-settings.outputs.gate_settings_json }}' ) && ! str_contains( $gate_call, 'config-root:' ), 'the gate receives the release settings and inherits the job config root' );
-dws_assert( str_contains( $gate_call, 'summary-label: Packages and releases gated' ), 'the release poller keeps its gate summary heading' );
-preg_match( '/^      - name: Deploy\n((?: {8,}[^\n]+\n)+)/m', $yaml, $deploy_call );
-dws_assert( isset( $deploy_call[1] ) && ! str_contains( $deploy_call[1], 'if:' ) && ! str_contains( $gate_call, 'continue-on-error:' ) && strpos( $yaml, '- name: Network rig gate' ) < strpos( $yaml, '- name: Deploy' ), 'the later Deploy uses the default success check so a gate failure blocks it' );
+dws_assert( str_contains( $gate_call, "if: steps.selection.outputs.has_changes == 'true' && steps.plan.outputs.gate_bypassed != 'true'" ), 'only nonempty, non-bypassed combined plans run the gate' );
+dws_assert( str_contains( $gate_call, 'settings-json: ${{ steps.selection.outputs.gate_settings_json }}' ), 'the gate receives the combined settings' );
+dws_assert( ! str_contains( $gate_call, 'continue-on-error:' ), 'a gate failure is not ignored' );
+foreach ( array( 'monorepo' => 'monorepo', 'external releases' => 'external' ) as $name => $scope ) {
+	$deploy_position = strpos( $yaml, "- name: Deploy {$name}" );
+	dws_assert( false !== $deploy_position && strpos( $yaml, '- name: Network rig gate' ) < $deploy_position && str_contains( $yaml, "if: steps.selection.outputs.{$scope}_count != '0'" ), "{$scope} deploy runs after a successful gate or bypass and only with a nonempty plan" );
+}
 dws_assert( str_contains( $gate_yaml, 'homeboy rig up extrachill-network' ) && ! str_contains( $yaml, 'homeboy rig up extrachill-network' ), 'only the shared action boots the rig' );
 dws_assert( str_contains( $yaml, 'skip_network_gate' ), 'the gate has a logged emergency bypass input' );
 // Regression: resolution must never be able to deploy. It previously appended
@@ -174,7 +175,8 @@ dws_assert( str_contains( $yaml, 'skip_network_gate' ), 'the gate has a logged e
 dws_assert( str_contains( $yaml, 'resolve_command="${command} --dry-run"' ), 'gate resolution is unconditionally a dry run' );
 // Regression: dry-run resolve results are reported as "planned", never
 // "deployed". Counting only "deployed" made the gate skip every run (#272).
-dws_assert( str_contains( $yaml, 'select(.status == "planned" or .status == "deployed")' ), 'the gate counts planned resolve results' );
+$selection = (string) file_get_contents( $root . '/deploy/combine-plans.sh' );
+dws_assert( str_contains( $selection, 'select(.status == "planned")' ), 'the gate counts planned resolve results' );
 
 // #1501: bounded self-upgrade shares the deploy identity, never PATH binaries.
 $upgrade = (string) file_get_contents( $root . '/deploy/wp-coding-agents/upgrade.sh' );
@@ -202,8 +204,8 @@ $attachments = $p['components'] ?? null;
 $mdi = json_decode( file_get_contents( __DIR__ . '/../homeboy/components/markdown-database-integration.json' ), true );
 dws_assert( 'https://github.com/Automattic/markdown-database-integration' === ( $mdi['remote_url'] ?? '' ), 'MDI resolves from upstream releases' );
 dws_assert( in_array( 'markdown-database-integration', array_column( $attachments, 'id' ), true ) && 'wp-content/plugins/markdown-database-integration' === ( $mdi['remote_path'] ?? '' ), 'MDI is attached as a plain plugin' );
-// Monorepo members deploy through projects/extrachill-monorepo (deploy-monorepo.yml);
-// this poller owns only release-based components (deploy-monorepo-test.py checks the partition).
+// The external project contains only release-based components; the monorepo
+// deploy test checks the partition.
 dws_assert( is_array( $attachments ) && in_array( 'data-machine', array_column( $attachments, 'id' ), true ), 'project attaches the release-based component set' );
 // Only components whose repositories cut GitHub Releases can be polled.
 $not_releasing = array_filter( (array) $attachments, static fn( $c ) => in_array( $c['id'], array( 'chubes-gallery-lightbox' ), true ) );

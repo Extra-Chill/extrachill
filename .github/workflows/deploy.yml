@@ -1,35 +1,19 @@
 # Network deploy for extrachill.com.
 #
 # This is the ONLY workflow in the Extra-Chill org that holds SSH access to
-# production. It polls: every 30 minutes it asks Homeboy which components on
-# the server are behind their latest GitHub Release, and deploys those from
-# the release asset. Nothing in a component repository has to know this
-# workflow exists — a repo's only obligation is to cut GitHub Releases
-# (`release.yml@v2`), which every Extra Chill component does on merge.
-#
-# Production never builds, packages, or polls, and this runner never clones a
-# component: Homeboy resolves each one from its GitHub repository
-# (homeboy#14782, #14796) using the checked-in config under deploy/homeboy/.
-# One API call per component, no checkouts.
-#
-# Why polling rather than a dispatch from each repo: a dropped dispatch is
-# invisible and needs a cross-repo token in every repository, while a missed
-# poll self-heals on the next tick and costs nothing per repo. It also works
-# identically for components whose repositories are outside this org. The
-# repository_dispatch trigger remains for the rare case where one component
-# should ship immediately instead of within the half hour
-# (homeboy-action#476 `dispatch-repo`, off by default).
-#
-# Triggers:
-#   schedule                                 → deploy everything behind its latest release
-#   workflow_dispatch                        → manual deploy / one component / dry run
-#   repository_dispatch component-released   → optional fast path for one component;
-#                                              unregistered or monorepo-member
-#                                              components are a logged no-op (#1092)
+# production. Each unattended run polls external GitHub Releases and compares
+# monorepo packages from main's tip with production. The queue keeps only one
+# pending run, so every eligible trigger must cover both scopes (#2147).
+# External components ship from release assets without a checkout; production
+# never builds or polls.
 
 name: Deploy
 
 on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
   schedule:
     # Deliberately NOT */30, which fires at :00 and :30 — the two most
     # contended minutes on the platform. GitHub documents scheduled workflows
@@ -47,15 +31,19 @@ on:
   workflow_dispatch:
     inputs:
       component:
-        description: 'Homeboy component id (e.g. data-machine). Empty = deploy everything that is behind.'
+        description: 'External Homeboy component id (e.g. data-machine). Empty = poll both deploy scopes.'
         type: string
         default: ''
       version:
         description: 'Release version to deploy (e.g. 0.176.17). Empty = latest GitHub Release. Ignored unless component is set.'
         type: string
         default: ''
+      sha:
+        description: 'Monorepo commit/ref. Empty = current main. Ignored for single-component deploys.'
+        type: string
+        default: ''
       dry_run:
-        description: 'Plan only; do not touch the server.'
+        description: 'Plan, gate and dry-run deploys without changing production.'
         type: boolean
         default: true
       skip_network_gate:
@@ -77,7 +65,7 @@ permissions:
 # exactly a schedule tick, so a toolchain release lands within minutes instead
 # of waiting on GitHub's best-effort cron (#243, #1727).
 env:
-  # Homeboy pin for the gate binary, package builds and their cache keys.
+  # Homeboy pin shared by deploy actions, the rig gate and build cache keys.
   HOMEBOY_VERSION: '0.518.0'
   HOMEBOY_SHA256: 'ea6c3c9ee62616c1b9bbd23e90e8c863c9eb53da3a4f3aed1afbfec627e33e17'
   # Rig gate browser: the runner's preinstalled Chrome (see the Chrome check).
@@ -87,7 +75,7 @@ env:
   # instead of producing a package without built assets (#2036).
   HOMEBOY_REQUIRE_FRONTEND: '1'
 
-# Deploys queue; they never race each other on the same server.
+# Keep the gate and both deploys under the same production lock.
 concurrency:
   group: deploy-main
   cancel-in-progress: false
@@ -104,10 +92,8 @@ jobs:
   # and a manual workflow_dispatch naming an unknown component still fails
   # loudly in Plan, because there a typo is a human mistake worth surfacing.
   #
-  # Monorepo members of this repository (plugins/*, themes/*) are deployed by
-  # deploy-monorepo.yml from main, never by this release poller. A dispatch
-  # naming one is skipped here too, so it cannot double-deploy or race
-  # deploy-monorepo.yml with a release-asset install.
+  # Monorepo members (plugins/*, themes/*) deploy from Git, not release
+  # assets. Their Release completion triggers the poll, not their dispatches.
   route:
     name: Route dispatched component
     runs-on: ubuntu-latest
@@ -144,7 +130,7 @@ jobs:
             source="${D_REPOSITORY:-unknown repository}"
             if jq -e --arg id "${D_COMPONENT}" 'any(.components[]?; .id == $id)' \
               deploy/homeboy/projects/extrachill-monorepo/extrachill-monorepo.json >/dev/null; then
-              reason="is a member of this monorepo and is deployed by deploy-monorepo.yml, not this release poller"
+              reason="is a member of this monorepo and deploys from Git, not a release asset"
             else
               reason="is not a registered deployable on this network (deploy/homeboy/components/)"
             fi
@@ -163,7 +149,7 @@ jobs:
     needs: route
     if: needs.route.outputs.deploy == 'true'
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 60
     env:
       # Checked-in Homeboy config root (projects/, servers/, components/).
       # homeboy#14783: HOMEBOY_CONFIG_ROOT is the explicit, tier-1 lever.
@@ -171,19 +157,22 @@ jobs:
       # HOMEBOY_OUTPUT_DIR is set in a step below.
       HOMEBOY_CONFIG_ROOT: ${{ github.workspace }}/deploy/homeboy
     steps:
+      # Keep workflow scripts and config from this run, even for a rollback.
+      # Homeboy materializes the selected source separately when HEAD differs.
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
 
       - name: Prepare evidence directory
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "${RUNNER_TEMP}/homeboy-output"
-          echo "HOMEBOY_OUTPUT_DIR=${RUNNER_TEMP}/homeboy-output" >> "${GITHUB_ENV}"
-          # Separate from HOMEBOY_OUTPUT_DIR: the network-gate resolve step
-          # below is a dry run, not a real deploy operation, and its output
-          # must not be globbed alongside Deploy/Verify's results by the
-          # "Reject a poll that resolved nothing" / "Report to Discord" steps.
-          mkdir -p "${RUNNER_TEMP}/homeboy-resolve-output"
+          root="${RUNNER_TEMP}/homeboy-output"
+          mkdir -p "${root}"/{external-plan,monorepo-plan,external-deploy,monorepo-deploy,external-verify}
+          {
+            echo "HOMEBOY_OUTPUT_DIR=${root}"
+            echo "HOMEBOY_BUILD_CACHE_DIR=${RUNNER_TEMP}/homeboy-build-cache"
+          } >> "${GITHUB_ENV}"
 
       - name: Plan
         id: plan
@@ -196,8 +185,8 @@ jobs:
           M_VERSION: ${{ inputs.version }}
           M_DRY_RUN: ${{ inputs.dry_run }}
           M_SKIP_GATE: ${{ inputs.skip_network_gate }}
-          # Repository variable DEPLOY_AUTOMATION. Unattended events (schedule,
-          # repository_dispatch) only mutate the server when it is exactly
+          # Repository variable DEPLOY_AUTOMATION. Unattended events only
+          # mutate the server when it is exactly
           # "enabled"; otherwise they plan and report. A manual
           # workflow_dispatch is an explicit human decision and is never gated
           # by it, so an operator can always deploy or verify on demand.
@@ -207,12 +196,14 @@ jobs:
           unattended_dry_run="false"
           if [ "${AUTOMATION:-}" != "enabled" ]; then
             unattended_dry_run="true"
-            echo "::notice::DEPLOY_AUTOMATION is not 'enabled' — unattended runs plan only. Set the repository variable to enable live deploys."
+            if [ "${EVENT}" != workflow_dispatch ]; then
+              echo "::notice::DEPLOY_AUTOMATION is not 'enabled' — running without changing production."
+            fi
           fi
 
           case "${EVENT}" in
             repository_dispatch)
-              [ -n "${D_COMPONENT}" ] && [ -n "${D_VERSION}" ] || { echo "::error::dispatch payload needs component and version"; exit 1; }
+              [[ "${D_COMPONENT}" =~ ^[a-z0-9][a-z0-9-]*$ ]] && [ -n "${D_VERSION}" ] || { echo "::error::dispatch payload needs a valid component id and a version"; exit 1; }
               # Every release dispatch runs a poll tick. The released component
               # is outdated by definition, so it ships; the tick also ships the
               # releases of dispatches GitHub cancelled while they queued
@@ -224,7 +215,7 @@ jobs:
             workflow_dispatch)
               component="${M_COMPONENT}"; version="${M_VERSION}"; dry_run="${M_DRY_RUN}"
               ;;
-            schedule)
+            schedule|workflow_run)
               component=""; version=""; dry_run="${unattended_dry_run}"
               ;;
             *) echo "::error::Unsupported event ${EVENT}"; exit 1 ;;
@@ -263,11 +254,14 @@ jobs:
           # dispatch ran the resolve step as a real deploy. Resolution must
           # never be able to deploy, whatever mode the run is in.
           resolve_command="${command} --dry-run"
+          monorepo_flags="--verify --confirm-dangerous"
           if [ "${dry_run}" = "true" ]; then
             command="${command} --dry-run"
+            monorepo_flags="--dry-run"
           fi
 
           {
+            echo "monorepo_flags=${monorepo_flags}"
             echo "command=${command}"
             echo "resolve_command=${resolve_command}"
             echo "scope=${scope}"
@@ -277,186 +271,134 @@ jobs:
           } >> "${GITHUB_OUTPUT}"
           echo "Plan: homeboy ${command}"
 
-      # GATE(extrachill-network#264): boot the extrachill-network rig
-      # (rigs/extrachill-network in this repo) pinned to exactly the release
-      # set Plan resolved, on this GitHub runner — never on the production
-      # VPS. See rigs/extrachill-network/README.md for what the rig covers
-      # and its documented boundary: it catches activation fatals,
-      # class-not-found across plugins, and anonymous-page-load breakage (the
-      # class of bug that took down all 11 sites — a
-      # `Class "DataMachineEvents\Tasks\Calenda…" not found` fatal after an
-      # automated deploy). It does NOT catch data-dependent bugs, DB
-      # migrations, Redis behaviour, or logged-in/admin/REST/cron paths — the
-      # sandbox has no production content and never claims to. A gate failure
-      # blocks Deploy below; skip_network_gate is the logged emergency bypass
-      # for when the gate itself, not the release, is broken.
-      #
-      # Resolves the exact component/version set Plan's command would touch,
-      # always as a dry run so this step never mutates the server even when
-      # the real Deploy below will not be a dry run. This is what "gate the
-      # same bytes the deploy ships" means in practice: the release set fed
-      # to the rig comes from this resolution, not from each component's
-      # independently-moving `latest` tag, which could differ from what
-      # Deploy resolves a few minutes later once the gate has run. That gap
-      # narrows the race between gate and deploy; it does not close it —
-      # homeboy has no checkout-less, version-pinned *bulk* deploy primitive
-      # today (`--release-set` requires local Git checkouts, which conflicts
-      # with this workflow's checkout-less design; see
-      # homeboy_deploy::commands::deploy::apply_release_set). Fully closing
-      # the race needs that upstream, not a workaround here.
-      - name: Resolve deploy plan for the gate
+      # Resolve the release pins before gating. The live external poll resolves
+      # latest again: Homeboy cannot yet pin a checkout-less bulk deploy.
+      - name: Resolve external releases
         id: resolve
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
-          # Deliberately not HOMEBOY_OUTPUT_DIR: this is a dry-run resolution
-          # for the gate, not a real deploy operation, and must not be
-          # globbed alongside Deploy/Verify's own results by "Reject a poll
-          # that resolved nothing" or "Report to Discord" below.
-          HOMEBOY_OUTPUT_DIR: ${{ runner.temp }}/homeboy-resolve-output
+          HOMEBOY_OUTPUT_DIR: ${{ runner.temp }}/homeboy-output/external-plan
         uses: Extra-Chill/homeboy-action@v2
         with:
           # Site-level steps read the network plugin's config (homeboy.json moved
           # under plugins/ in #394). Upstream: homeboy-action project-level commands.
           component: plugins/extrachill-network
+          config-dir: deploy/homeboy
+          version: ${{ env.HOMEBOY_VERSION }}
+          extension-ref: ${{ format('v{0}', env.HOMEBOY_VERSION) }}
+          php-version: '8.4'
+          node-version: '24'
+          auto-setup: 'false'
           commands: ${{ steps.plan.outputs.resolve_command }}
           ssh-key: ${{ secrets.EXTRACHILL_DEPLOY_SSH_KEY }}
           ssh-known-hosts: ${{ secrets.EXTRACHILL_DEPLOY_KNOWN_HOSTS }}
 
-      # Only build the rig's extrachill_release_set
-      # settings, and report how many components would gate, when there is
-      # something to gate. component_count == 0 is the normal state on most
-      # of the */30-ish cron ticks (extrachill-network#264 point 2): the
-      # steps below skip a full 11-site boot rather than spending runner time
-      # proving an empty deploy is safe.
-      - name: Build network gate release set
-        id: release_set
+      - name: Resolve monorepo SHA
+        id: sha
         shell: bash
         env:
-          RESOLVE_OUTPUT_DIR: ${{ runner.temp }}/homeboy-resolve-output
+          REF: ${{ inputs.sha }}
+          SCOPE: ${{ steps.plan.outputs.scope }}
         run: |
           set -euo pipefail
-          out="$(ls -1 "${RESOLVE_OUTPUT_DIR}"/operations-*.json 2>/dev/null | head -1 || true)"
-          if [ -z "${out}" ]; then
-            # Resolve already succeeded to reach this step, so missing output
-            # means something unexpected happened. Fail closed: skipping here
-            # would let an unverified deploy through while looking gated.
-            echo "::error::No resolve output found in ${RESOLVE_OUTPUT_DIR}; refusing to deploy ungated."
-            exit 1
+          # A single-component run still needs main's packages for the gate,
+          # but must not deploy any of them or honor a monorepo override.
+          if [ "${SCOPE}" != --outdated ]; then
+            REF=''
           fi
-
-          # Resolve is always a dry run, and Homeboy reports dry-run results
-          # as "planned", never "deployed" (homeboy-deploy
-          # orchestration/modes.rs `.with_status("planned")`). Filtering on
-          # "deployed" here previously made the count always 0, so the gate
-          # skipped on every run. "deployed" is kept so this stays correct if
-          # a non-dry resolve is ever introduced.
-          count="$(jq '[.data.results[]? | select(.status == "planned" or .status == "deployed")] | length' "${out}")"
-          echo "component_count=${count}" >> "${GITHUB_OUTPUT}"
-          echo "Resolved ${count} component(s) for the gate."
-          if [ "${count}" -eq 0 ]; then
-            exit 0
+          if [ -z "${REF}" ] || [ "${REF}" = main ]; then
+            # Fetch after the run leaves the concurrency queue, rather than
+            # relying on the commit captured when the event was delivered.
+            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+            REF=origin/main
           fi
+          # Full checkout fetches branch refs under origin, not as local branches.
+          if ! sha="$(git rev-parse --verify --quiet --end-of-options "${REF}^{commit}")"; then
+            sha="$(git rev-parse --verify --end-of-options "refs/remotes/origin/${REF}^{commit}")"
+          fi
+          echo "sha=${sha}" >> "${GITHUB_OUTPUT}"
 
-          # extrachill_release_set: {"<slug>":{"ref":"<tag>"}} (rig setting,
-          # see rigs/extrachill-network/README.md), one entry per resolved
-          # component. Prefer Homeboy's own deployed_ref (the exact git tag
-          # it resolved) and fall back to the org-wide "v<semver>" tag
-          # convention (confirmed against this repo's own tags) only when
-          # deployed_ref is absent.
-          release_set_json="$(jq -c '
-            [ .data.results[]?
-              | select(.status == "planned" or .status == "deployed")
-              | select(.local_version != null)
-              | { (.id): { ref: (.deployed_ref // ("v" + .local_version)) } }
-            ] | add // {}
-          ' "${out}")"
-
-          echo "release_set_json=${release_set_json}" >> "${GITHUB_OUTPUT}"
-          echo "Gate release set: ${release_set_json}"
-
-      - name: Log network gate bypass
-        if: steps.plan.outputs.gate_bypassed == 'true'
-        shell: bash
-        run: |
-          {
-            echo "## :warning: Network gate bypassed"
-            echo
-            echo "\`skip_network_gate\` was set for this run. The extrachill-network pre-deploy rig gate (extrachill-network#264) did NOT run. Deploy proceeded without verifying the combination of released components boots cleanly."
-          } >> "${GITHUB_STEP_SUMMARY}"
-          echo "::warning::Network gate bypassed via skip_network_gate — deploy proceeded unverified."
-
-      - name: Prepare pinned Homeboy binary for the gate
-        if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
-        uses: ./.github/actions/setup-gate-homeboy
-
-      # Package frontend assets with Node 24 before handing them to the gate.
-      - name: Set up Node.js for monorepo packaging
-        if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
-        uses: actions/setup-node@v6
-        with:
-          node-version: 24
-
-      - name: Set up PHP for monorepo packaging
-        if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
-        uses: shivammathur/setup-php@v2
-        with:
-          php-version: '8.4'
-          tools: composer:v2
-          coverage: none
-
-      # The gate packages every monorepo component at main's HEAD, the same
-      # content-keyed builds Deploy monorepo caches after each Release. Without
-      # this every component deploy rebuilt all of them (~13 min).
       - name: Restore Homeboy build cache
-        if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
+        id: build-cache
         uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/homeboy-build-cache
-          key: homeboy-build-${{ env.HOMEBOY_VERSION }}-${{ github.sha }}-${{ github.run_id }}
+          key: homeboy-build-${{ env.HOMEBOY_VERSION }}-${{ steps.sha.outputs.sha }}-${{ github.run_id }}-${{ github.run_attempt }}
           restore-keys: homeboy-build-${{ env.HOMEBOY_VERSION }}-
 
-      - name: Prepare monorepo packages for the release gate
-        id: gate-settings
-        if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
+      # One dry run compares receipts and installed trees and exports the
+      # packages the gate needs, including those already current.
+      - name: Resolve monorepo packages
+        if: steps.plan.outputs.scope == '--outdated' || steps.plan.outputs.gate_bypassed != 'true'
+        uses: Extra-Chill/homeboy-action@v2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          HOMEBOY_OUTPUT_DIR: ${{ runner.temp }}/homeboy-output/monorepo-plan
+        with:
+          component: plugins/extrachill-network
+          config-dir: deploy/homeboy
+          version: ${{ env.HOMEBOY_VERSION }}
+          extension-ref: ${{ format('v{0}', env.HOMEBOY_VERSION) }}
+          php-version: '8.4'
+          node-version: '24'
+          auto-setup: 'false'
+          commands: deploy extrachill-monorepo --ref ${{ steps.sha.outputs.sha }} --outdated --dry-run
+          ssh-key: ${{ secrets.EXTRACHILL_DEPLOY_SSH_KEY }}
+          ssh-known-hosts: ${{ secrets.EXTRACHILL_DEPLOY_KNOWN_HOSTS }}
+
+      - name: Combine deploy plans
+        id: selection
         shell: bash
         env:
-          RELEASE_SET: ${{ steps.release_set.outputs.release_set_json }}
-          HOMEBOY_BUILD_CACHE_DIR: ${{ runner.temp }}/homeboy-build-cache
-          # Fail closed when a component's frontend build fails (#2038).
-          HOMEBOY_REQUIRE_FRONTEND: '1'
+          SCOPE: ${{ steps.plan.outputs.scope }}
+          GATE_BYPASSED: ${{ steps.plan.outputs.gate_bypassed }}
+          SHA: ${{ steps.sha.outputs.sha }}
+          DRY_RUN: ${{ steps.plan.outputs.dry_run }}
         run: |
           set -euo pipefail
-          root="${RUNNER_TEMP}/network-preview"
-          bash tools/prepare-local-network-preview.sh "${root}"
-          # Exact-ref deploy installs its pinned extensions into this isolated
-          # config; don't share the release poller's extension installation.
-          HOMEBOY_CONFIG_ROOT="${root}/config" HOMEBOY_WP_CODEBOX_INSTALL_DIR="${root}/wp-codebox" \
-            HOMEBOY_WP_CODEBOX_BIN='' HOMEBOY_WP_CODEBOX_CORE_MODULE='' WP_CODEBOX_SOURCE_SHA='' \
-            GITHUB_ENV=/dev/null "${HOMEBOY_GATE_BIN_DIR}/homeboy" \
-            deploy extrachill-monorepo --ref "$(git rev-parse HEAD)" --outdated --dry-run \
-            --output "${root}/output/packages.json"
-          settings="$(jq -ce --argjson release_set "${RELEASE_SET}" '
-            {extrachill_release_set: $release_set,
-             extrachill_monorepo_packages: (.data.results
-               | map({key: .id, value: {artifact_path, content_key}}) | from_entries)}' "${root}/output/packages.json")"
-          echo "gate_settings_json=${settings}" >> "${GITHUB_OUTPUT}"
+          bash deploy/combine-plans.sh
 
-      # Saved even when packaging fails, so the next run starts warm.
-      - name: Save Homeboy build cache
-        if: always() && steps.gate-settings.outcome != 'skipped' && steps.gate-settings.outcome != ''
-        uses: actions/cache/save@v5
-        with:
-          path: ${{ runner.temp }}/homeboy-build-cache
-          key: homeboy-build-${{ env.HOMEBOY_VERSION }}-${{ github.sha }}-${{ github.run_id }}
+      - name: Log network gate bypass
+        if: steps.selection.outputs.has_changes == 'true' && steps.plan.outputs.gate_bypassed == 'true'
+        shell: bash
+        run: |
+          echo "## :warning: Network gate bypassed (\`skip_network_gate\`)" >> "${GITHUB_STEP_SUMMARY}"
+          echo '::warning::Network gate bypassed via skip_network_gate — deploys proceed without the rig check.'
+
+      - name: Prepare pinned Homeboy binary for the gate
+        if: steps.selection.outputs.has_changes == 'true' && steps.plan.outputs.gate_bypassed != 'true'
+        uses: ./.github/actions/setup-gate-homeboy
 
       - name: Network rig gate
         id: gate
-        if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
+        if: steps.selection.outputs.has_changes == 'true' && steps.plan.outputs.gate_bypassed != 'true'
         uses: ./.github/actions/network-rig-gate
         with:
-          settings-json: ${{ steps.gate-settings.outputs.gate_settings_json }}
+          settings-json: ${{ steps.selection.outputs.gate_settings_json }}
+          config-root: ${{ runner.temp }}/gate-homeboy
           summary-label: Packages and releases gated
+
+      - name: Deploy monorepo
+        id: deploy_monorepo
+        if: steps.selection.outputs.monorepo_count != '0'
+        uses: Extra-Chill/homeboy-action@v2
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          HOMEBOY_OUTPUT_DIR: ${{ runner.temp }}/homeboy-output/monorepo-deploy
+        with:
+          component: plugins/extrachill-network
+          config-dir: deploy/homeboy
+          version: ${{ env.HOMEBOY_VERSION }}
+          extension-ref: ${{ format('v{0}', env.HOMEBOY_VERSION) }}
+          php-version: '8.4'
+          node-version: '24'
+          auto-setup: 'false'
+          commands: deploy extrachill-monorepo --ref ${{ steps.sha.outputs.sha }} --outdated ${{ steps.plan.outputs.monorepo_flags }}
+          ssh-key: ${{ secrets.EXTRACHILL_DEPLOY_SSH_KEY }}
+          ssh-known-hosts: ${{ secrets.EXTRACHILL_DEPLOY_KNOWN_HOSTS }}
 
       # Checkout-less resolution reads each component's homeboy.json and release
       # metadata from its own GitHub repository (homeboy#14782), so Homeboy needs
@@ -467,33 +409,56 @@ jobs:
       # is sufficient; it needs no permission beyond the contents: read declared
       # above, because it is reading public release metadata rather than this
       # repository.
-      - name: Deploy
-        id: deploy
+      - name: Deploy external releases
+        id: deploy_external
+        if: steps.selection.outputs.external_count != '0'
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
+          HOMEBOY_OUTPUT_DIR: ${{ runner.temp }}/homeboy-output/external-deploy
         uses: Extra-Chill/homeboy-action@v2
         with:
           # Site-level steps read the network plugin's config (homeboy.json moved
           # under plugins/ in #394). Upstream: homeboy-action project-level commands.
           component: plugins/extrachill-network
+          config-dir: deploy/homeboy
+          version: ${{ env.HOMEBOY_VERSION }}
+          extension-ref: ${{ format('v{0}', env.HOMEBOY_VERSION) }}
+          php-version: '8.4'
+          node-version: '24'
+          auto-setup: 'false'
           commands: ${{ steps.plan.outputs.command }}
           ssh-key: ${{ secrets.EXTRACHILL_DEPLOY_SSH_KEY }}
           ssh-known-hosts: ${{ secrets.EXTRACHILL_DEPLOY_KNOWN_HOSTS }}
 
-      - name: Verify
-        if: steps.plan.outputs.dry_run != 'true'
+      - name: Verify external releases
+        id: verify_external
+        if: steps.deploy_external.outcome == 'success' && steps.plan.outputs.dry_run != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
+          HOMEBOY_OUTPUT_DIR: ${{ runner.temp }}/homeboy-output/external-verify
         uses: Extra-Chill/homeboy-action@v2
         with:
           # Site-level steps read the network plugin's config (homeboy.json moved
           # under plugins/ in #394). Upstream: homeboy-action project-level commands.
           component: plugins/extrachill-network
+          config-dir: deploy/homeboy
+          version: ${{ env.HOMEBOY_VERSION }}
+          extension-ref: ${{ format('v{0}', env.HOMEBOY_VERSION) }}
+          php-version: '8.4'
+          node-version: '24'
+          auto-setup: 'false'
           commands: ${{ steps.plan.outputs.verify_command }}
           ssh-key: ${{ secrets.EXTRACHILL_DEPLOY_SSH_KEY }}
           ssh-known-hosts: ${{ secrets.EXTRACHILL_DEPLOY_KNOWN_HOSTS }}
+
+      - name: Save Homeboy build cache
+        if: always() && steps.build-cache.outcome == 'success'
+        uses: actions/cache/save@v5
+        with:
+          path: ${{ runner.temp }}/homeboy-build-cache
+          key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
       - name: Upgrade wp-coding-agents and pinned Roadie
         id: coding_agents
@@ -516,50 +481,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          out="$(ls -1 "${HOMEBOY_OUTPUT_DIR}"/operations-*.json 2>/dev/null | head -1 || true)"
-          [ -n "${out}" ] || { echo "::warning::no Homeboy output to inspect"; exit 0; }
-          skipped="$(jq '[.data.results[]? | select(.status == "skipped")] | length' "${out}")"
-          total="$(jq '[.data.results[]?] | length' "${out}")"
-          echo "resolved ${total} component(s), ${skipped} skipped"
-          if [ "${total}" -gt 0 ] && [ "${skipped}" -eq "${total}" ]; then
-            echo "::error::Every component was skipped — the poll resolved nothing. This is homeboy#14813, not an up-to-date network."
-            jq -r '.data.results[]?.warnings[]?' "${out}" | head -5
-            exit 1
-          fi
+          shopt -s nullglob
+          for out in "${HOMEBOY_OUTPUT_DIR}"/{external-plan,monorepo-plan,external-deploy,monorepo-deploy}/operations-*.json; do
+            bash deploy/reject-empty-poll.sh "${out}"
+          done
 
-          # A partial skip is not benign either. A component skipped for a
-          # STRUCTURAL reason — a toolchain the runner does not have, or config
-          # it cannot read — can never deploy on its own, so it drifts until a
-          # human notices. extrachill-community released 1.27.1 at 15:28 and was
-          # still serving 1.27.0 hours later because every poll skipped it and
-          # still reported success (#244).
-          #
-          # This fails the run rather than merely warning, because a warning in
-          # a green run is indistinguishable from no warning at all. Deployments
-          # that DID succeed are not rolled back; the run is marked failed so the
-          # drift is visible and someone fixes the cause.
-          structural="$(jq -r '
-            .data.results[]?
-            | select(.status == "skipped" or .status == "unavailable")
-            | select(
-                ((.warnings // []) | join(" ") | test("missing extension|invalid_argument|local_path"; "i"))
-              )
-            | "- " + .id + ": " + ((.warnings // []) | join("; "))
-          ' "${out}")"
-
-          if [ -n "${structural}" ]; then
-            echo "::error::Deploy configuration is incomplete for these components; they will drift until it is corrected (#244):"
-            printf '%s\n' "${structural}"
-            exit 1
-          fi
-
-      # Report to Discord only when the run means something. The poller fires
-      # 48 times a day and ~46 find nothing outdated; forwarding every one
-      # would train everybody to ignore the channel, which is the same
-      # signal-dilution failure tracked in homeboy#14833. Post when components
-      # actually deployed, or when the run failed. Stay silent on a healthy
-      # no-op. Reads Homeboy's own structured output rather than re-deriving
-      # state.
       - name: Report to Discord
         if: always()
         shell: bash
@@ -572,7 +498,12 @@ jobs:
           GATE_OUTCOME: ${{ steps.gate.outputs.rig-outcome }}
           GATE_BYPASSED: ${{ steps.plan.outputs.gate_bypassed }}
           GATE_SITE_ERRORS: ${{ steps.gate.outputs.gate-site-errors }}
-          DEPLOY_OUTCOME: ${{ steps.deploy.outcome }}
+          EXTERNAL_OUTCOME: ${{ steps.deploy_external.outcome }}
+          MONOREPO_OUTCOME: ${{ steps.deploy_monorepo.outcome }}
+          VERIFY_OUTCOME: ${{ steps.verify_external.outcome }}
+          EXTERNAL_COUNT: ${{ steps.selection.outputs.external_count }}
+          MONOREPO_COUNT: ${{ steps.selection.outputs.monorepo_count }}
+          SHA: ${{ steps.sha.outputs.sha }}
           CODING_AGENTS_REPORT: ${{ steps.coding_agents.outputs.report }}
           CODING_AGENTS_OUTCOME: ${{ steps.coding_agents.outcome }}
         run: |
@@ -584,12 +515,19 @@ jobs:
           lines=""
           skip_lines=""
           commands_ok=true
-          for out in "${HOMEBOY_OUTPUT_DIR}"/operations-*.json; do
-            [ -e "${out}" ] || continue
-            n="$(jq '[.data.results[]? | select(.status == "deployed")] | length' "${out}")"
-            deployed=$(( deployed + n ))
-            l="$(jq -r '.data.results[]? | select(.status == "deployed") | "- " + .id + " -> " + (.local_version // "?")' "${out}")"
-            [ -n "${l}" ] && lines="${lines}${lines:+$'\n'}${l}"
+          for outcome in "${EXTERNAL_OUTCOME}" "${MONOREPO_OUTCOME}" "${VERIFY_OUTCOME}"; do
+            [ "${outcome}" != failure ] || commands_ok=false
+          done
+          shopt -s nullglob
+          for out in "${HOMEBOY_OUTPUT_DIR:-${RUNNER_TEMP}/homeboy-output}"/*/operations-*.json; do
+            dir="$(basename "$(dirname "${out}")")"
+            scope="${dir%%-*}"
+            if [[ "${dir}" = *-deploy ]]; then
+              n="$(jq '[.data.results[]? | select(.status == "deployed")] | length' "${out}")"
+              deployed=$(( deployed + n ))
+              l="$(jq -r --arg scope "${scope}" '.data.results[]? | select(.status == "deployed") | "- [" + $scope + "] " + .id + " -> " + (.local_version // "?")' "${out}")"
+              [ -n "${l}" ] && lines="${lines}${lines:+$'\n'}${l}"
+            fi
 
             # A skipped component did not get what it was supposed to get. That
             # is far closer to a failure than to a no-op, but it was previously
@@ -600,20 +538,21 @@ jobs:
             # still reported success (#244).
             sn="$(jq '[.data.results[]? | select(.status == "skipped" or .status == "unavailable")] | length' "${out}")"
             skipped=$(( skipped + sn ))
-            sl="$(jq -r '.data.results[]? | select(.status == "skipped" or .status == "unavailable") | "- " + .id + ": " + ((.warnings // []) | join("; ") | if . == "" then "no reason given" else . end)' "${out}")"
+            sl="$(jq -r --arg scope "${scope}" '.data.results[]? | select(.status == "skipped" or .status == "unavailable") | "- [" + $scope + "] " + .id + ": " + ((.warnings // []) | join("; ") | if . == "" then "no reason given" else . end)' "${out}")"
             [ -n "${sl}" ] && skip_lines="${skip_lines}${skip_lines:+$'\n'}${sl}"
 
             jq -e '.success == true' "${out}" >/dev/null 2>&1 || commands_ok=false
           done
 
-          # Deduplicate: the deploy and verify invocations both report on the
-          # same component set, so an unfixed skip appears in both files.
+          # A skip may be reported by selection, deploy and verification.
           if [ -n "${skip_lines}" ]; then
             skip_lines="$(printf '%s\n' "${skip_lines}" | sort -u)"
             skipped="$(printf '%s\n' "${skip_lines}" | grep -c '^- ' || true)"
           fi
 
-          if [ "${JOB_STATUS}" = "success" ] && [ "${deployed}" -eq 0 ] && [ "${skipped}" -eq 0 ] && [ -z "${CODING_AGENTS_REPORT:-}" ]; then
+          planned=$(( ${EXTERNAL_COUNT:-0} + ${MONOREPO_COUNT:-0} ))
+          if [ "${JOB_STATUS}" = "success" ] && [ "${deployed}" -eq 0 ] && [ "${skipped}" -eq 0 ] && [ -z "${CODING_AGENTS_REPORT:-}" ] \
+            && { [ "${DRY_RUN}" != true ] || [ "${planned}" -eq 0 ]; }; then
             echo "Healthy no-op; staying quiet."
             exit 0
           fi
@@ -635,7 +574,8 @@ jobs:
           # provisioning or planning). With no operations output, commands_ok
           # stays true and this used to fall through to "Deploy OK, workflow
           # failed", which claims Homeboy commands succeeded when none ran.
-          elif [ "${JOB_STATUS}" != "success" ] && [ "${DEPLOY_OUTCOME:-}" != "success" ] && [ "${DEPLOY_OUTCOME:-}" != "failure" ]; then
+          elif [ "${JOB_STATUS}" != "success" ] && [ "${skipped}" -eq 0 ] && [ "${commands_ok}" = "true" ] \
+            && [ "${EXTERNAL_OUTCOME}" != "success" ] && [ "${MONOREPO_OUTCOME}" != "success" ] && [ "${CODING_AGENTS_OUTCOME}" != "failure" ]; then
             if [ "${DRY_RUN}" = "true" ]; then
               title="Dry run failed during setup - extrachill.com"
             else
@@ -673,7 +613,7 @@ jobs:
           elif [ "${DRY_RUN}" = "true" ]; then
             title="Deploy planned (dry run) - extrachill.com"
             colour=10181046
-            body="${deployed} component(s) would deploy."
+            body="${planned} component(s) would deploy."
           elif [ "${deployed}" -eq 0 ] && [ "${skipped}" -gt 0 ]; then
             title="Nothing deployed - ${skipped} component(s) misconfigured"
             colour=16098851
@@ -687,6 +627,8 @@ jobs:
             colour=3066993
             body="${deployed} component(s) updated."
           fi
+
+          body="External (${SCOPE:-unknown}): ${EXTERNAL_COUNT:-unknown} planned; monorepo (${SHA:-unknown}): ${MONOREPO_COUNT:-unknown} planned."$'\n\n'"${body}"
 
           if [ -n "${CODING_AGENTS_REPORT:-}" ]; then
             body="${body:+${body}$'\n'}${CODING_AGENTS_REPORT}"
@@ -703,7 +645,7 @@ jobs:
           # extrachill-network#264 point 6: an explicit bypass must stay
           # visible everywhere a human might look, not just the run summary.
           if [ "${GATE_BYPASSED:-false}" = "true" ]; then
-            body="${body}"$'\n\n'":warning: Network gate bypassed (skip_network_gate) — deployed without verifying the combination of released components boots cleanly."
+            body="${body}"$'\n\n'":warning: Network gate bypass requested (skip_network_gate). The rig did not verify this combination of packages and releases."
           fi
 
           jq -n --arg t "${title}" --arg d "${body}" --arg u "${RUN_URL}" --argjson c "${colour}" '{embeds:[{title:$t,description:$d,color:$c,url:$u}]}' > "${RUNNER_TEMP}/discord.json"
