@@ -123,6 +123,8 @@
 			<file>tests/Unit/Abilities/EventPerkOutputSchemaManagedTest.php</file>
 			<!-- Real-registry output validation for get/update-venue-profile (extrachill#1693). -->
 			<file>tests/Unit/Abilities/VenueProfileOutputSchemaManagedTest.php</file>
+			<!-- Real-registry input validation for events-calendar (extrachill#2097). -->
+			<file>tests/Unit/Abilities/EventsCalendarInputSchemaManagedTest.php</file>
 			<!-- Isolated bridge doubles run in phpunit-single-event-network-bridge-unit.xml.dist. -->
 			<file>tests/Unit/ConcertStatsPublicProfileRenderTest.php</file>
 		</testsuite>

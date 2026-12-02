@@ -50,6 +50,14 @@ namespace {
 	class WP_Error {
 		public function __construct( public string $code, public string $message, private array $data ) {}
 
+		public function get_error_code(): string {
+			return $this->code;
+		}
+
+		public function get_error_message(): string {
+			return $this->message;
+		}
+
 		public function get_error_data(): array {
 			return $this->data;
 		}
@@ -58,7 +66,7 @@ namespace {
 	class WP_Ability {
 		public function __construct( private Closure|string $callback ) {}
 
-		public function execute( array $input ): array {
+		public function execute( array $input ): array|WP_Error {
 			return ( $this->callback )( $input );
 		}
 
@@ -179,10 +187,23 @@ namespace {
 	expect_same( null, $events[1]['source'], 'A missing upstream source must be null.' );
 	expect_same( $occurrence['event']['ticket']['url'], $events[0]['ticket_url'], 'The source field must not replace the ticket URL.' );
 
-	foreach ( array( array(), array( 'event_type' => 'not-a-term' ) ) as $query ) {
-		$route['callback']( new WP_REST_Request( $query ) );
-		expect_same( false, array_key_exists( 'tax_filter', $GLOBALS['calendar_delegate_input'] ), 'An omitted or unknown slug must not add a filter.' );
-	}
+	$route['callback']( new WP_REST_Request( array() ) );
+	expect_same( false, array_key_exists( 'tax_filter', $GLOBALS['calendar_delegate_input'] ), 'An omitted slug must not add a filter.' );
+
+	// An unknown slug must fail loudly instead of returning the whole calendar (extrachill#2097).
+	unset( $GLOBALS['calendar_delegate_input'] );
+	$unknown = $route['callback']( new WP_REST_Request( array( 'event_type' => 'not-a-term' ) ) );
+	expect_same( true, $unknown instanceof WP_Error, 'An unknown slug must return an error.' );
+	expect_same( 'invalid_event_type', $unknown->get_error_code(), 'An unknown event_type slug must be named in the error code.' );
+	expect_same( 400, $unknown->get_error_data()['status'], 'An unknown slug is a client error.' );
+	expect_same( false, isset( $GLOBALS['calendar_delegate_input'] ), 'An unknown slug must not run an unfiltered calendar query.' );
+
+	// The date range is forwarded to the ability and on to the delegate.
+	expect_same( 'string', $route['args']['date_start']['type'], 'The route must accept date_start.' );
+	expect_same( 'string', $route['args']['date_end']['type'], 'The route must accept date_end.' );
+	$route['callback']( new WP_REST_Request( array( 'date_start' => '2026-12-10', 'date_end' => '2026-12-14' ) ) );
+	expect_same( '2026-12-10', $GLOBALS['calendar_delegate_input']['date_start'], 'The route must forward date_start.' );
+	expect_same( '2026-12-14', $GLOBALS['calendar_delegate_input']['date_end'], 'The route must forward date_end.' );
 
 	wp_register_ability(
 		EXTRACHILL_API_TICKET_REDIRECT_ABILITY,

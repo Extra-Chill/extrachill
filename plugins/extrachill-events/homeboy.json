@@ -233,6 +233,11 @@
             "name": "city-add-unit",
             "config": "phpunit-city-add-unit.xml.dist",
             "runtime": "host"
+          },
+          {
+            "name": "events-calendar-unit",
+            "config": "phpunit-events-calendar-unit.xml.dist",
+            "runtime": "host"
           }
         ],
         "wp_config_defines": {

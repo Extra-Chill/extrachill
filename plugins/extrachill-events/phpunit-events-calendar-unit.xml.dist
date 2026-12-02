@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="tests/bootstrap.php" colors="true" beStrictAboutOutputDuringTests="true" beStrictAboutTestsThatDoNotTestAnything="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<!--
+			events-calendar-unit: pure-PHP tests for the extrachill/events-calendar
+			adapter (extrachill#2097). File-level doubles for wp_register_ability
+			and get_term_by, so it runs on the host runtime with no WordPress.
+		-->
+		<testsuite name="events-calendar-unit">
+			<file>tests/Unit/Abilities/EventsCalendarAbilityTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>
