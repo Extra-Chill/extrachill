@@ -201,11 +201,13 @@ Running journeys on the Lab: the rig declares `"lifecycle": {"mode": "disposable
 ```bash
 homeboy rig up extrachill-network --placement lab \
   --setting-json extrachill_journeys='["show-ratings-fan"]' \
-  --setting extrachill_wp_codebox_bin=/abs/path/to/wp-codebox/packages/cli/dist/index.js
+  --setting extrachill_wp_codebox_bin=/abs/path/to/wp-codebox
 ```
 
-`extrachill_wp_codebox_bin` pins the WP Codebox build (match `WP_CODEBOX_REF`
-in `journeys.yml`), since Lab placement forwards settings, not env vars.
+`extrachill_wp_codebox_bin` selects the WP Codebox executable on the Lab runner,
+since Lab placement forwards settings, not env vars. To match CI, use the
+release provisioned by the Homeboy version pinned in `journeys.yml` (WP Codebox
+0.34.5 with Homeboy 0.518.0).
 
 Writing a new journey: copy the shape of `journeys/gardner-event-rsvp/`,
 grade against the oracles of a pinned persona (or document why there is no
@@ -220,10 +222,14 @@ ever silently converted into a pass.
 
 `.github/workflows/journeys.yml` runs selected journeys nightly, on rig PRs,
 and on demand (`workflow_dispatch` with a `journeys` JSON array). It boots
-the network from latest releases and uploads the browser evidence. A journey
-opts into regression semantics by pinning its known findings to issues in
-its grade (see `journeys/musician-link-page-onboarding/README.md`), so a new
-finding, or a pinned one that now passes, fails the run.
+the network from Homeboy packages for the checked-out commit and release
+artifacts for external components, then uploads the browser evidence. The
+packaging step provisions WP Codebox, and the runner uses preinstalled Google
+Chrome (`WP_CODEBOX_BROWSER_CHANNEL=chrome`). The job fails before boot if
+it cannot execute either tool. A journey opts into regression semantics by
+pinning its known findings to issues in its grade (see
+`journeys/musician-link-page-onboarding/README.md`), so a new finding, or a
+pinned one that now passes, fails the run.
 
 ### Demo Mode
 
