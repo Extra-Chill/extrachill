@@ -10,7 +10,10 @@
  * 2. The start of a city name ("nash") goes to the filtered city directory.
  * 3. Venues before artists: an exact name, or the only distinct name that
  *    matches, goes to that page. Several matching venues fall through.
- * 4. Anything else goes to the full calendar with the search applied.
+ * 4. Nothing matched at all: a confident close spelling of a venue or artist
+ *    ("Pour Hose", "Emancipater") goes to that page, using the shared
+ *    typo-tolerant matcher from extrachill-search.
+ * 5. Anything else goes to the full calendar with the search applied.
  *
  * Term matching and normalization come from data-machine-events'
  * EventSearchTerms (the same rules the calendar search uses), so "lofi",
@@ -46,9 +49,10 @@ function extrachill_events_home_search_page_taxonomies(): array {
  * @param array    $terms      Venue/artist candidates that match the query: name, taxonomy, count, url.
  * @param array    $urls       Destination bases: home, directory, all.
  * @param callable $normalize  Text normalizer (e.g. EventSearchTerms::needle).
+ * @param array    $close      Optional confident close match (name, taxonomy, url) used only when nothing else matched.
  * @return array{type:string,url:string}
  */
-function extrachill_events_home_search_resolve( string $query, array $cities, array $terms, array $urls, callable $normalize ): array {
+function extrachill_events_home_search_resolve( string $query, array $cities, array $terms, array $urls, callable $normalize, array $close = array() ): array {
 	$needle = (string) $normalize( $query );
 	if ( '' === $needle ) {
 		return array(
@@ -136,7 +140,15 @@ function extrachill_events_home_search_resolve( string $query, array $cities, ar
 		}
 	}
 
-	// 4. Everything else searches the calendar.
+	// 4. Nothing matched: a confident close venue/artist spelling.
+	if ( empty( $terms ) && isset( $order[ $close['taxonomy'] ?? '' ] ) && '' !== (string) ( $close['url'] ?? '' ) ) {
+		return array(
+			'type' => 'close-' . $close['taxonomy'],
+			'url'  => (string) $close['url'],
+		);
+	}
+
+	// 5. Everything else searches the calendar.
 	return array(
 		'type' => 'events',
 		'url'  => add_query_arg( 'event_search', rawurlencode( $query ), (string) $urls['all'] ),
@@ -188,6 +200,24 @@ function extrachill_events_home_search_term_candidates( string $query ): array {
 }
 
 /**
+ * A confident close venue/artist spelling of the query, from the shared matcher.
+ *
+ * @param string $query Raw search text.
+ * @return array Close match row (name, taxonomy, url), or empty.
+ */
+function extrachill_events_home_search_close_match( string $query ): array {
+	if ( '' === trim( $query ) || ! function_exists( 'extrachill_events_search_plan' ) ) {
+		return array();
+	}
+
+	$plan = extrachill_events_search_plan( $query, 0 );
+
+	return is_array( $plan['fallback'] ) && in_array( $plan['fallback']['taxonomy'] ?? '', extrachill_events_home_search_page_taxonomies(), true )
+		? $plan['fallback']
+		: array();
+}
+
+/**
  * Cities with upcoming events, as the city directory lists them.
  *
  * @return array
@@ -222,16 +252,18 @@ function extrachill_events_home_search_redirect(): void {
 		return (string) preg_replace( '/[^a-z0-9]+/', '', strtolower( $text ) );
 	};
 
+	$terms       = '' === $query ? array() : extrachill_events_home_search_term_candidates( $query );
 	$destination = extrachill_events_home_search_resolve(
 		$query,
 		'' === $query ? array() : extrachill_events_home_search_cities(),
-		'' === $query ? array() : extrachill_events_home_search_term_candidates( $query ),
+		$terms,
 		array(
 			'home'      => home_url( '/' ),
 			'directory' => extrachill_events_location_directory_enabled() ? home_url( '/location' ) : '',
 			'all'       => home_url( '/all' ),
 		),
-		$normalize
+		$normalize,
+		empty( $terms ) ? extrachill_events_home_search_close_match( $query ) : array()
 	);
 
 	nocache_headers();

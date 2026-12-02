@@ -17,6 +17,7 @@
 			<exclude>tests/Unit/Core/FeatureProviderBootstrapTest.php</exclude>
 			<exclude>tests/Unit/Core/DataMachineEventsAbilityCapabilitiesTest.php</exclude>
 			<exclude>tests/Unit/Core/NearMeCityRowsTest.php</exclude>
+			<exclude>tests/Unit/Core/SearchSuggestionsTest.php</exclude>
 			<!-- Pure-PHP resolver test with file-level WP doubles (wp_cache_*,
 			     is_tax, get_queried_object…); it runs in its own suite,
 			     phpunit-promoted-events-unit.xml.dist. Under real WordPress the

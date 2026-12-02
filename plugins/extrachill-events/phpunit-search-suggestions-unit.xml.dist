@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="tests/bootstrap.php" colors="true" beStrictAboutOutputDuringTests="true" beStrictAboutTestsThatDoNotTestAnything="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<!--
+			search-suggestions-unit: pure-PHP tests for the typo-tolerant
+			search wiring (extrachill#2101). The suite loads extrachill-search's
+			TermMatcher and a file-level double of
+			extrachill_search_term_suggestions(), so it must not share a
+			process with a real extrachill-search load.
+		-->
+		<testsuite name="search-suggestions-unit">
+			<file>tests/Unit/Core/SearchSuggestionsTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>
