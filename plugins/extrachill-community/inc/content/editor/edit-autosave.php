@@ -16,17 +16,15 @@
  * How it works:
  *  1. bbPress `topic` / `reply` CPTs ship with `show_in_rest = false`, so core's
  *     autosaves controller is never registered for them. We flip `show_in_rest`
- *     to true *conditionally* — only for the autosave REST request itself and
- *     for the front-end edit page render — so the collection endpoint is not
- *     broadly exposed network-wide on every page load.
- *  2. On an edit page, we inject `postEntity = { type, id }` into the Blocks
- *     Everywhere editor settings. BE's PostEntityShell then wraps the editor in
- *     core's <EditorProvider> + <AutosaveMonitor>, which fire the standard
- *     `/wp/v2/<cpt>/<id>/autosaves` path with no custom client code.
+ *     to true only for the front-end edit page and the REST requests for an
+ *     edit record or its autosaves. Collections remain off on REST requests.
+ *  2. On an authorized edit page, we preload core's post type metadata and
+ *     inject `postEntity = { type, id }` into the Blocks Everywhere settings.
+ *     This lets core-data build its normal entity config without changing
+ *     what the network's `/wp/v2/types` endpoint returns.
  *
- * Core's autosaves controller already enforces per-user isolation and the
- * `edit_post` capability (WP_REST_Autosaves_Controller::create_item_permissions_check
- * → parent update_item_permissions_check), so reads/writes stay owner-gated.
+ * Both core controllers enforce `edit_post` on the parent record. Autosave
+ * writes use core's per-user revision handling.
  *
  * @package ExtraChillCommunity
  * @subpackage ForumFeatures\Content\Editor
@@ -35,32 +33,78 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Detect whether the current request is a core autosaves REST request for a
- * bbPress topic or reply.
+ * Identify the outer REST request before WordPress parses its rewrite rules.
  *
- * CPT args (including `show_in_rest`) are decided at registration time on the
- * `init` hook, which runs before REST route matching — and before the
- * `REST_REQUEST` constant is defined (that happens on `parse_request`). So we
- * cannot rely on `REST_REQUEST` here; we inspect the raw request URI instead to
- * know whether to expose the autosaves route for this request.
- *
- * Matches both the pretty form `/wp-json/wp/v2/<cpt>/<id>/autosaves[...]` and
- * the `?rest_route=/wp/v2/<cpt>/<id>/autosaves` fallback form.
- *
- * @param string $cpt The bbPress CPT slug (topic or reply post type name).
- * @return bool
+ * @return string Route including its leading slash, or an empty string.
  */
-function extrachill_community_is_autosaves_rest_request( $cpt ) {
-	if ( empty( $cpt ) || ! isset( $_SERVER['REQUEST_URI'] ) ) {
-		return false;
+function extrachill_community_edit_rest_route() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Matched against exact routes below; core authenticates REST requests.
+	$route = $_POST['rest_route'] ?? $_GET['rest_route'] ?? null;
+	if ( null !== $route ) {
+		return is_string( $route ) ? ( untrailingslashit( wp_unslash( $route ) ) ?: '/' ) : '/';
 	}
 
-	$uri = rawurldecode( wp_unslash( $_SERVER['REQUEST_URI'] ) );
+	if ( ! isset( $_SERVER['REQUEST_URI'] ) ) {
+		return '';
+	}
 
-	// rest_base defaults to the post type name for bbPress CPTs (no custom rest_base set).
-	$pattern = '#/wp/v2/' . preg_quote( $cpt, '#' ) . '/\d+/autosaves#';
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Compare URL paths without changing their structure.
+	$path = wp_parse_url( wp_unslash( $_SERVER['REQUEST_URI'] ), PHP_URL_PATH );
+	$root = wp_parse_url( rest_url() );
+	if ( ! is_string( $path ) || empty( $root['path'] ) || isset( $root['query'] ) ) {
+		return '';
+	}
 
-	return (bool) preg_match( $pattern, $uri );
+	$prefix = trailingslashit( $root['path'] );
+	if ( untrailingslashit( $prefix ) === $path ) {
+		return '/';
+	}
+
+	return 0 === strpos( $path, $prefix ) ? ( untrailingslashit( substr( $path, strlen( $prefix ) - 1 ) ) ?: '/' ) : '';
+}
+
+/**
+ * Enable the type for a matching edit record or autosaves REST request.
+ *
+ * At CPT registration time, check the route rather than post permissions.
+ * Core checks edit_post after REST authentication and route matching.
+ *
+ * @param array  $args Registration arguments.
+ * @param string $cpt  bbPress post type name (also the default REST base).
+ * @return array
+ */
+function extrachill_community_scope_edit_rest( $args, $cpt ) {
+	$route = extrachill_community_edit_rest_route();
+	$base  = '#^/wp/v2/' . preg_quote( $cpt, '#' ) . '/[0-9]+';
+	if ( preg_match( $base . '/autosaves(?:/[0-9]+)?$#D', $route ) ) {
+		$args['show_in_rest'] = true;
+	} elseif ( preg_match( $base . '$#D', $route ) && 'GET' === ( $_SERVER['REQUEST_METHOD'] ?? '' ) ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Exact match only; core checks the REST nonce and permissions.
+		if ( 'edit' === ( $_GET['context'] ?? '' ) ) {
+			$args['show_in_rest'] = true;
+			add_filter( 'rest_request_before_callbacks', 'extrachill_community_require_edit_record_context', 10, 3 );
+		}
+	}
+
+	return $args;
+}
+
+/**
+ * Keep the extra record exposure read-only and in edit context, even if the
+ * REST request overrides the original method or parameters.
+ *
+ * @param mixed           $response Prior response.
+ * @param array           $handler  Matched route handler (unused).
+ * @param WP_REST_Request $request  Matched request.
+ * @return mixed
+ */
+function extrachill_community_require_edit_record_context( $response, $handler, $request ) {
+	if ( $request->get_route() === extrachill_community_edit_rest_route()
+		&& ( 'GET' !== $request->get_method() || 'edit' !== $request->get_param( 'context' ) ) ) {
+		return new WP_Error( 'rest_forbidden_context', __( 'This route is only available for reading an edit record.', 'extra-chill-community' ), array( 'status' => 403 ) );
+	}
+
+	return $response;
 }
 
 /**
@@ -73,7 +117,7 @@ function extrachill_community_is_autosaves_rest_request( $cpt ) {
  * `$wp_query->bbp_is_*_edit`, which is only populated during `parse_query` —
  * i.e. AFTER `init`. So those helpers return false at registration time and
  * cannot be relied on to flip `show_in_rest`. We inspect the raw request URI
- * instead, exactly like the autosaves REST detector above.
+ * instead, just as we do for the editor's REST routes.
  *
  * bbPress front-end edit URLs use the `edit` rewrite endpoint and resolve to
  * `/<rewrite-slug>/<id-or-slug>/edit` (pretty: `/reply/<id>/edit`,
@@ -86,12 +130,13 @@ function extrachill_community_is_autosaves_rest_request( $cpt ) {
  * @return bool
  */
 function extrachill_community_uri_is_frontend_edit_for( $post_type, $rewrite_slug ) {
-	if ( empty( $post_type ) || empty( $rewrite_slug ) || ! isset( $_SERVER['REQUEST_URI'] ) ) {
+	if ( empty( $post_type ) || empty( $rewrite_slug ) || ! isset( $_SERVER['REQUEST_URI'] ) || '' !== extrachill_community_edit_rest_route() ) {
 		return false;
 	}
 
-	$uri       = rawurldecode( wp_unslash( $_SERVER['REQUEST_URI'] ) );
-	$path      = (string) wp_parse_url( $uri, PHP_URL_PATH );
+	// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Parse URL structure before matching the edit path.
+	$uri       = wp_unslash( $_SERVER['REQUEST_URI'] );
+	$path      = rawurldecode( (string) wp_parse_url( $uri, PHP_URL_PATH ) );
 	$edit_slug = function_exists( 'bbp_get_edit_slug' ) ? bbp_get_edit_slug() : 'edit';
 
 	// Pretty permalink: `/<rewrite-slug>/…/<edit-slug>` (optionally trailingslashed).
@@ -169,9 +214,8 @@ function extrachill_community_is_frontend_reply_edit() {
 /**
  * Conditionally enable `show_in_rest` for the topic CPT.
  *
- * Only flips on for (a) the autosaves REST request itself, or (b) a front-end
- * topic-edit page render — keeping the collection endpoint off for normal page
- * loads so the blast radius stays minimal.
+ * Only flips on for the edit page render or the editor's record/autosaves
+ * requests.
  *
  * @param array $args register_post_type args for the topic CPT.
  * @return array
@@ -181,14 +225,12 @@ function extrachill_community_enable_topic_rest_for_autosave( $args ) {
 		return $args;
 	}
 
-	$cpt = bbp_get_topic_post_type();
-
-	if ( extrachill_community_is_autosaves_rest_request( $cpt )
-		|| extrachill_community_is_frontend_topic_edit() ) {
+	if ( extrachill_community_is_frontend_topic_edit() ) {
 		$args['show_in_rest'] = true;
+		return $args;
 	}
 
-	return $args;
+	return extrachill_community_scope_edit_rest( $args, bbp_get_topic_post_type() );
 }
 add_filter( 'bbp_register_topic_post_type', 'extrachill_community_enable_topic_rest_for_autosave', 20 );
 
@@ -203,14 +245,12 @@ function extrachill_community_enable_reply_rest_for_autosave( $args ) {
 		return $args;
 	}
 
-	$cpt = bbp_get_reply_post_type();
-
-	if ( extrachill_community_is_autosaves_rest_request( $cpt )
-		|| extrachill_community_is_frontend_reply_edit() ) {
+	if ( extrachill_community_is_frontend_reply_edit() ) {
 		$args['show_in_rest'] = true;
+		return $args;
 	}
 
-	return $args;
+	return extrachill_community_scope_edit_rest( $args, bbp_get_reply_post_type() );
 }
 add_filter( 'bbp_register_reply_post_type', 'extrachill_community_enable_reply_rest_for_autosave', 20 );
 
@@ -240,6 +280,7 @@ function extrachill_community_configure_edit_post_entity( $settings ) {
 				'type' => bbp_get_topic_post_type(),
 				'id'   => $topic_id,
 			);
+			extrachill_community_preload_edit_post_type( $settings['postEntity']['type'] );
 		}
 		return $settings;
 	}
@@ -253,9 +294,47 @@ function extrachill_community_configure_edit_post_entity( $settings ) {
 				'type' => bbp_get_reply_post_type(),
 				'id'   => $reply_id,
 			);
+			extrachill_community_preload_edit_post_type( $settings['postEntity']['type'] );
 		}
 	}
 
 	return $settings;
 }
 add_filter( 'blocks_everywhere_editor_settings', 'extrachill_community_configure_edit_post_entity', 30 );
+
+/**
+ * Preload core-data's type discovery and the edited type's feature metadata.
+ *
+ * Like the wp-admin block editor, use apiFetch's preload middleware so core-data
+ * builds its own config. Only the authorized edit page gets this response;
+ * external /types requests do not opt in. The edit-context type lookup provides
+ * supports.autosave. Serialize it after the caller's per-record edit check:
+ * bbPress participants may edit their own record without the type-wide edit
+ * capability required by the /types/{type}?context=edit controller.
+ *
+ * @param string $type Authorized record's post type.
+ */
+function extrachill_community_preload_edit_post_type( $type ) {
+	$post_type = get_post_type_object( $type );
+	if ( ! $post_type || ! $post_type->show_in_rest ) {
+		return;
+	}
+
+	$preload    = rest_preload_api_request( array(), '/wp/v2/types?context=view' );
+	$path       = '/wp/v2/types/' . $type;
+	$request    = new WP_REST_Request( 'GET', $path );
+	$request->set_query_params( array( 'context' => 'edit' ) );
+	$controller = new WP_REST_Post_Types_Controller();
+	$response   = $controller->prepare_item_for_response( $post_type, $request );
+
+	$preload[ $path . '?context=edit' ] = array(
+		'body'    => rest_get_server()->response_to_data( $response, false ),
+		'headers' => $response->get_headers(),
+	);
+
+	wp_add_inline_script(
+		'wp-api-fetch',
+		'wp.apiFetch.use( wp.apiFetch.createPreloadingMiddleware( ' . wp_json_encode( $preload, JSON_HEX_TAG | JSON_UNESCAPED_SLASHES ) . ' ) );',
+		'after'
+	);
+}

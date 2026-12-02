@@ -49,9 +49,9 @@ bbp_get_topic_content() → autoembed() → do_blocks() → wp_kses_post() → o
 ```
 
 ### Autosave Functionality
-Automatic draft saving with server-backed storage.
+New topics and replies use server-backed draft storage. Edits to existing topics and replies use the WordPress block editor’s local backup and core REST autosaves instead.
 
-**Autosave Behavior**:
+**New Topic and Reply Drafts**:
 - **Trigger Delay**: 1.5 seconds after typing stops
 - **Draft Storage**: Server-side storage with unique prefixes
 - **Retention**: 30-day draft retention period
@@ -62,6 +62,8 @@ Automatic draft saving with server-backed storage.
 - Debounced saving to prevent excessive storage operations
 - Error handling for failed save operations
 - Works with the Gutenberg block editor
+
+On an edit page, the plugin preloads WordPress’s post type responses into `wp.apiFetch`. This lets core-data build the same entity config it uses in wp-admin without adding topic or reply to the public `/wp/v2/types` response. Edit-record reads and autosaves use the core REST controllers and their `edit_post` permission checks; topic and reply collections remain unavailable on normal REST requests.
 
 ### Image Upload Integration
 Image upload functionality integrated with the block editor.
