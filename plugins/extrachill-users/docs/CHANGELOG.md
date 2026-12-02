@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.81.0] - 2026-12-02
+
+### Added
+- let authors edit and delete their own comments from the front end
+
 ## [0.80.1] - 2026-12-02
 
 ### Fixed
