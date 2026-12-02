@@ -78,6 +78,8 @@ final class VenueLinkPagesCoordinatedRuntimeTest extends TestCase {
 		$result = $this->fixture();
 		$this->assertTrue( $result['created'] );
 		$this->assertSame( array( 'term:7:venue:30' ), $result['owner'] );
+		// The real ec_read_link_page() document must satisfy the closed ability output schema.
+		$this->assertSame( array( 'provision' => true, 'read' => true ), $result['output_valid'] );
 		$this->assertSame( 'the-royal-american', $result['slug'] );
 		$this->assertTrue( $result['read'] );
 		$this->assertTrue( $result['saved'] );

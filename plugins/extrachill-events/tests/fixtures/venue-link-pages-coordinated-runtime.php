@@ -14,6 +14,7 @@ if ( ! $runtime || ! is_file( $runtime . '/tests/bootstrap.php' ) ) {
 }
 require_once $runtime . '/tests/bootstrap.php';
 require_once __DIR__ . '/venue-link-pages-authorization.php';
+require_once __DIR__ . '/link-page-schema-validator.php';
 
 final class VenueLinkPagesFixtureWpdb {
 	private $locks = array();
@@ -178,6 +179,12 @@ switch_to_blog( 7 );
 $created                  = VenueLinkPages::provision( 30 );
 $page_id                  = is_wp_error( $created ) ? 0 : (int) $created['link_page']['link_page_id'];
 $read                     = $page_id ? ec_read_link_page( VenueLinkPages::owner_reference( 30 ) ) : $created;
+( new TeamTermLinkPageAbilities( 'venue' ) )->register();
+$venue_output_schema      = wp_get_ability( 'extrachill/get-venue-link-page' )['output_schema'] ?? array();
+$output_valid             = array(
+	'provision' => ! is_wp_error( $created ) && link_page_fixture_schema_valid( $created, $venue_output_schema ),
+	'read'      => ! is_wp_error( $read ) && link_page_fixture_schema_valid( $read, $venue_output_schema ),
+);
 $saved                    = $page_id ? ec_save_link_page(
 	VenueLinkPages::owner_reference( 30 ),
 	array(
@@ -404,6 +411,7 @@ echo wp_json_encode(
 		'owner'              => $page_id ? ec_get_stored_link_page_owner_references( $page_id ) : array(),
 		'slug'               => $page_id ? get_post_field( 'post_name', $page_id ) : '',
 		'read'               => ! is_wp_error( $read ) && 30 === $read['venue']['term_id'],
+		'output_valid'       => $output_valid,
 		'saved'              => ! is_wp_error( $saved ) && 'Calendar' === $saved['link_page']['links'][0]['links'][0]['link_text'],
 		'atomic_patch'       => array(
 			'error'            => is_wp_error( $atomic_patch ) ? $atomic_patch->get_error_code() : '',

@@ -10,51 +10,7 @@ require_once $runtime . '/tests/bootstrap.php';
 require_once __DIR__ . '/venue-link-pages-authorization.php';
 require_once __DIR__ . '/promoter-link-pages-authorization.php';
 require_once __DIR__ . '/promoter-link-pages-principal.php';
-
-function promoter_link_page_fixture_schema_valid( $value, array $schema ): bool {
-	if ( isset( $schema['oneOf'] ) ) {
-		$matches = array_filter(
-			$schema['oneOf'],
-			static function ( $candidate ) use ( $value ) {
-				return promoter_link_page_fixture_schema_valid( $value, $candidate );
-			}
-		);
-		return 1 === count( $matches );
-	}
-	$type = $schema['type'] ?? null;
-	if ( 'object' === $type ) {
-		if ( ! is_array( $value ) ) {
-			return false;
-		}
-		if ( array_diff( $schema['required'] ?? array(), array_keys( $value ) ) ) {
-			return false;
-		}
-		if ( false === ( $schema['additionalProperties'] ?? true ) && array_diff( array_keys( $value ), array_keys( $schema['properties'] ?? array() ) ) ) {
-			return false;
-		}
-		foreach ( $value as $key => $child ) {
-			if ( isset( $schema['properties'][ $key ] ) && ! promoter_link_page_fixture_schema_valid( $child, $schema['properties'][ $key ] ) ) {
-				return false;
-			}
-		}
-	} elseif ( 'array' === $type ) {
-		if ( ! is_array( $value ) ) {
-			return false;
-		}
-		foreach ( $value as $child ) {
-			if ( ! promoter_link_page_fixture_schema_valid( $child, $schema['items'] ) ) {
-				return false;
-			}
-		}
-	} elseif ( 'string' === $type && ! is_string( $value ) ) {
-		return false;
-	} elseif ( 'integer' === $type && ! is_int( $value ) ) {
-		return false;
-	} elseif ( 'boolean' === $type && ! is_bool( $value ) ) {
-		return false;
-	}
-	return ! isset( $schema['enum'] ) || in_array( $value, $schema['enum'], true );
-}
+require_once __DIR__ . '/link-page-schema-validator.php';
 
 final class PromoterLinkPagesFixtureWpdb {
 	private $locks = array();
@@ -312,7 +268,7 @@ $flat_saved           = $page_id ? ec_save_link_page(
 		),
 	)
 ) : $created;
-$flat_output_valid    = ! is_wp_error( $flat_saved ) && promoter_link_page_fixture_schema_valid( $flat_saved, wp_get_ability( 'extrachill/get-promoter-link-page' )['output_schema'] );
+$flat_output_valid    = ! is_wp_error( $flat_saved ) && link_page_fixture_schema_valid( $flat_saved, wp_get_ability( 'extrachill/get-promoter-link-page' )['output_schema'] );
 $analytics            = $page_id ? PromoterLinkPages::analytics( 30 ) : $created;
 $caller_after         = get_current_blog_id();
 $discovery            = PromoterLinkPages::approved_promoters();
