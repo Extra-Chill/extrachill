@@ -196,13 +196,17 @@ function extrachill_get_site_post_types() {
 }
 
 /**
- * Normalize search term to ASCII for consistent matching
- *
- * Converts typographic quotes/apostrophes/dashes to ASCII equivalents.
+ * Normalize typographic punctuation and collapse dotted acronyms.
  */
 function extrachill_normalize_search_term( $term ) {
 	$term = str_replace( array( "\xE2\x80\x99", "\xE2\x80\x98" ), "'", $term );
 	$term = str_replace( array( "\xE2\x80\x9D", "\xE2\x80\x9C" ), '"', $term );
 	$term = str_replace( array( "\xE2\x80\x93", "\xE2\x80\x94" ), '-', $term );
-	return $term;
+	return preg_replace_callback(
+		'/(?<![\p{L}\p{N}_.])(?:[a-zA-Z]\.)+[a-zA-Z](?![\p{L}\p{N}_]|\.[\p{L}\p{N}_])\.?/u',
+		static function ( $acronym ) {
+			return strtolower( str_replace( '.', '', $acronym[0] ) );
+		},
+		$term
+	) ?? $term;
 }

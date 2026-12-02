@@ -318,7 +318,7 @@ assert_same( array( 2, 3 ), wp_list_pluck( $network_instances, 'blog_id' ), 'Net
 $content_queries = array();
 extrachill_network_search( 'music', array( 'site2.test' ) );
 extrachill_network_search( 'MUSIC', array( 'site2.test' ) );
-extrachill_network_search( 'needlefest 21', array( 'site2.test' ) );
+extrachill_network_search( 'needlefest 210', array( 'site2.test' ) );
 assert_same( 2, count( $content_queries ), 'Broad or selective search duplicated the canonical query.' );
 assert_same( false, false !== strpos( $content_queries[0], '+music*' ), 'Broad search expanded the indexed token prefix.' );
 
@@ -368,6 +368,13 @@ assert_same( array(), array_values( $remaining_locks ), 'Candidate lock was not 
 $posts_generation[2] = 'generation-2b';
 extrachill_network_search( 'music', array( 'site2.test' ) );
 assert_same( 2, count( $content_queries ), 'Content generation change served stale candidate IDs.' );
+
+// Unsupported sites must not run a short scan or fall back to indexed-only matches.
+$content_queries = array();
+assert_same( array(), extrachill_network_search( 'ai music', array( 'site2.test' ) ), 'Short words were dropped for a site outside the allowlist.' );
+assert_same( array(), $content_queries, 'Short search ran a query on a site outside the allowlist.' );
+$query_vars = array( 's' => 'x', 'paged' => 1 );
+assert_same( true, extrachill_get_search_results()['too_short'], 'A one-character query did not get the too-short state.' );
 
 // Empty canonical and fallback result sets remain empty without leaking sites.
 reset_search_state();
