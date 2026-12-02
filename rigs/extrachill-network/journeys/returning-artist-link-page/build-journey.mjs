@@ -11,7 +11,8 @@ const noErrors = check('window.__wpCodeboxBrowserErrors?.length ?? 0', 0);
 const reached = (id) => check(`fetch('/?returning_artist_reached=${id}', { credentials: 'same-origin' }).then((r) => r.status === 204)`);
 const onEditor = [
   { kind: 'waitFor', selector: '.ec-editor', timeout: '90s' },
-  check("location.hostname === 'extrachill.link' && location.pathname.replace(/\\/$/, '') === '/edit'"),
+  // Every editor entry point lands on the page's own /{slug}/edit tool URL.
+  check("location.hostname === 'extrachill.link' && location.pathname.replace(/\\/$/, '') === '/night-shift-radio/edit'"),
   { kind: 'click', selector: ".ec-lpe-tabs [role=tab]:has-text('Links')" },
   check("Array.from(document.querySelectorAll(\"input[aria-label='Link title']\")).some((i) => i.value.startsWith('Tour Dates'))"),
 ];
@@ -97,7 +98,7 @@ const steps = [
     url: PUBLIC,
     steps: [
       // An earlier editor visit establishes the Link Pages session and hint.
-      nav('http://extrachill.link/edit'),
+      nav('http://extrachill.link/night-shift-radio/edit'),
       ...onEditor,
       nav(PUBLIC),
       // The pencil recognizes the owner via the local session.
@@ -110,7 +111,7 @@ const steps = [
     ],
   }),
   step('edits-and-sees-change-live', {
-    url: 'http://extrachill.link/edit',
+    url: 'http://extrachill.link/night-shift-radio/edit',
     steps: [
       nav('http://artist.extrachill.com/manage-link-page/'),
       ...onEditor,
