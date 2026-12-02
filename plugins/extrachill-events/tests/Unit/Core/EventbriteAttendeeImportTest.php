@@ -14,7 +14,7 @@ namespace {
 	foreach ( array(
 		'extrachill_events_perk_enabled'                     => static fn( $id ) => ! empty( $GLOBALS['eb_perk'] ),
 		'extrachill_cache_purge_post'                        => static function ( $id ) { $GLOBALS['eb_purged'][] = $id; },
-		'wp_get_post_terms'                                  => static fn( $id, $taxonomy ) => array( (object) array( 'slug' => 'lofi' ) ),
+		'wp_get_post_terms'                                  => static fn( $id, $taxonomy ) => array( (object) array( 'slug' => 'lofi', 'name' => 'LO-Fi Brewing' ) ),
 		'is_email'                                           => static fn( $email ) => filter_var( $email, FILTER_VALIDATE_EMAIL ),
 		'get_user_by'                                        => static fn( $field, $email ) => 'already@example.com' === $email ? (object) array( 'ID' => 8 ) : false,
 		'extrachill_events_digest_scope'                     => static fn( $scope ) => array( 'entity' => 'venue_show_updates', 'taxonomy' => 'venue' ),
@@ -51,6 +51,7 @@ namespace {
 
 	require_once dirname( __DIR__, 3 ) . '/inc/core/RsvpPassesTable.php';
 	require_once dirname( __DIR__, 3 ) . '/inc/core/eventbrite-attendee-import.php';
+	require_once dirname( __DIR__, 2 ) . '/fixtures/eventbrite-import-panel.php';
 }
 
 namespace ExtraChillEvents\Tests\Unit\Core {
@@ -132,6 +133,86 @@ namespace ExtraChillEvents\Tests\Unit\Core {
 			$this->assertSame( array( 'imported' => 1, 'skipped_no_consent' => 2, 'skipped_unsubscribed' => 1, 'already_subscribed' => 1, 'skipped_duplicate' => 1, 'failed' => 0 ), $result );
 			$this->assertSame( array( array( 'lofi', 'ada@example.com', array( 'eventbrite_import' => true ), 'venue' ) ), $GLOBALS['eb_requests'] );
 			$this->assertSame( array(), $GLOBALS['wpdb']->rows );
+		}
+
+		public function test_panel_routes_venue_list_and_displays_all_six_counts_without_a_door_list(): void {
+			$GLOBALS['eb_perk']     = false;
+			$GLOBALS['eb_requests'] = array();
+			$csv = file_get_contents( dirname( __DIR__, 2 ) . '/fixtures/eventbrite-venue-list.csv' );
+			$csv .= "invalid,Yes,No\nother-invalid,Yes,No\n";
+
+			$query = $this->panel_import( $csv, 'venue_list' );
+
+			$this->assertSame( array( 'ec_eventbrite_imported' => '1.2.1.1.1.2' ), $query );
+			$this->assertCount( 1, $GLOBALS['eb_requests'] );
+			$this->assertSame( array(), $GLOBALS['wpdb']->rows );
+			$html = $this->render_panel( $query );
+			$this->assertStringContainsString( 'confirmation requests: 1; skipped without consent: 2; skipped as unsubscribed: 1; already subscribed: 1; skipped as duplicates: 1; failed: 2', $html );
+			$this->assertStringContainsString( 'value="venue_list"', $html );
+			$this->assertStringNotContainsString( 'value="door_list"', $html );
+		}
+
+		public function test_panel_preserves_the_door_list_summary(): void {
+			$query = $this->panel_import( self::SUMMARY, 'door_list' );
+
+			$this->assertSame( array( 'ec_eventbrite_imported' => '3.0.1' ), $query );
+			$html = $this->render_panel( $query );
+			$this->assertStringContainsString( '3 added to the door list, 0 already there, 1 skipped', $html );
+			$this->assertStringContainsString( 'value="door_list"', $html );
+			$this->assertStringContainsString( 'value="venue_list"', $html );
+		}
+
+		public function test_panel_refuses_venue_list_import_without_door_list_permission(): void {
+			$GLOBALS['eb_requests'] = array();
+			$this->expectException( \EventbritePanelDie::class );
+			$this->expectExceptionCode( 403 );
+			$this->expectExceptionMessage( 'You are not authorized to manage this event' );
+
+			try {
+				$this->panel_import( file_get_contents( dirname( __DIR__, 2 ) . '/fixtures/eventbrite-venue-list.csv' ), 'venue_list', false );
+			} finally {
+				$this->assertSame( array(), $GLOBALS['eb_requests'] );
+			}
+		}
+
+		public function test_panel_shows_the_backend_missing_consent_message(): void {
+			$this->expectException( \EventbritePanelDie::class );
+			$this->expectExceptionCode( 400 );
+			$this->expectExceptionMessage( 'Nobody imported: venue-list import requires Email, Wants Organizer Email (or Email Opt-In), and Unsubscribed columns.' );
+			$this->panel_import( self::SUMMARY, 'venue_list' );
+		}
+
+		public function test_eventbrite_template_uses_only_allowed_theme_classes(): void {
+			$html = $this->render_panel( array( 'ec_eventbrite_imported' => '1.2.3.4.5.6' ) ) . $this->render_panel( array( 'ec_eventbrite_imported' => '1.2.3' ) );
+			preg_match_all( '/\bclass="([^"]+)"/', $html, $matches );
+			$classes = preg_split( '/\s+/', implode( ' ', $matches[1] ) );
+
+			$this->assertContains( 'button-2', $classes );
+			$this->assertSame( array(), array_values( array_diff( $classes, array( 'button-2', 'notice', 'notice-info', 'notice-success' ) ) ) );
+		}
+
+		private function panel_import( string $csv, string $mode, bool $authorized = true ): array {
+			$GLOBALS['eb_panel_authorized']     = $authorized;
+			$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => new \EventbritePanelAbility( $GLOBALS['eb_panel_abilities'][ $name ] );
+			try {
+				return extrachill_events_eventbrite_import_summary( 42, $csv, $mode );
+			} finally {
+				unset( $GLOBALS['eb_panel_authorized'], $GLOBALS['ec_test_ability_resolver'] );
+			}
+		}
+
+		private function render_panel( array $query ): string {
+			$event_id = 42;
+			$previous = $_GET;
+			$_GET     = $query;
+			ob_start();
+			try {
+				include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/eventbrite-import.php';
+				return ob_get_contents();
+			} finally {
+				ob_end_clean();
+				$_GET = $previous;
+			}
 		}
 
 		public function test_import_needs_a_door_list() {

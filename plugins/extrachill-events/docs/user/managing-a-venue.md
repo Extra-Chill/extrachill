@@ -117,6 +117,10 @@ Set up paid tickets for a show under **Host tools** on its **Guest Check-In** pa
 
 Your team can run guest lists for your shows and keep a standing list of people who always get in. See [Venue and Promoter Guest Lists](venue-and-promoter-guest-lists.md) and [Working the Door](working-the-door.md).
 
+## Invite Eventbrite Buyers to Get Venue Updates
+
+If you sold tickets on Eventbrite, use the show’s **Host tools** to invite buyers who opted in to join your venue’s show-updates list. See [Importing Eventbrite Buyers to Your Venue List](importing-eventbrite-buyers-to-your-venue-list.md) for the report you’ll need and how to upload it.
+
 ## Work With Promoters
 
 If a promoter works with your venue, you'll see them under **Promoter collaborations**. To learn what promoters can do, see [Promoter Organizations](promoter-organizations.md).

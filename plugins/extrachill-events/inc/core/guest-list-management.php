@@ -411,19 +411,41 @@ function extrachill_events_import_eventbrite_attendees_from_panel(): void {
 		);
 	}
 
+	$mode = isset( $_POST['mode'] ) ? sanitize_text_field( wp_unslash( $_POST['mode'] ) ) : 'door_list';
+	$csv  = (string) file_get_contents( (string) $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading the PHP upload temp file.
+	$args = extrachill_events_eventbrite_import_summary( $event_id, $csv, $mode );
+
+	wp_safe_redirect( extrachill_events_guest_list_host_tools_url( $event_id, 'ec-eventbrite-import', $args ) );
+	exit;
+}
+add_action( 'admin_post_ec_eventbrite_import', 'extrachill_events_import_eventbrite_attendees_from_panel' );
+
+/**
+ * Run the panel import and return counts for the Host tools redirect.
+ * The ability checks permission and mode; its errors use the form's error page.
+ *
+ * @param int    $event_id Event post ID.
+ * @param string $csv      Uploaded report contents.
+ * @param string $mode     Import destination.
+ * @return array<string, string> Display-only redirect arguments, without CSV data.
+ */
+function extrachill_events_eventbrite_import_summary( int $event_id, string $csv, string $mode ): array {
 	$result = extrachill_events_run_guest_list_form_ability(
 		'extrachill/import-eventbrite-attendees',
 		array(
 			'event_id' => $event_id,
-			'csv'      => (string) file_get_contents( (string) $file['tmp_name'] ), // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading the PHP upload temp file.
+			'csv'      => $csv,
+			'mode'     => $mode,
 		)
 	);
 
-	$summary = implode( '.', array( (int) ( $result['added'] ?? 0 ), (int) ( $result['already_listed'] ?? 0 ), (int) ( $result['skipped'] ?? 0 ) ) );
-	wp_safe_redirect( extrachill_events_guest_list_host_tools_url( $event_id, 'ec-eventbrite-import', array( 'ec_eventbrite_imported' => $summary ) ) );
-	exit;
+	$keys   = 'venue_list' === $mode
+		? array( 'imported', 'skipped_no_consent', 'skipped_unsubscribed', 'already_subscribed', 'skipped_duplicate', 'failed' )
+		: array( 'added', 'already_listed', 'skipped' );
+	$counts = array_map( static fn( $key ) => (int) ( $result[ $key ] ?? 0 ), $keys );
+
+	return array( 'ec_eventbrite_imported' => implode( '.', $counts ) );
 }
-add_action( 'admin_post_ec_eventbrite_import', 'extrachill_events_import_eventbrite_attendees_from_panel' );
 
 /**
  * Door list "Remove" button, through extrachill/remove-guest-list-name.
