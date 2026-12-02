@@ -192,12 +192,6 @@ jobs:
             exit 1
           fi
 
-      # The rig's per-site browser probes need the exact Chromium build that
-      # this WP Codebox package's own Playwright dependency pins. homeboy-action
-      # provisions the CLI but not the browser, so the first real gate run
-      # failed with "Required Playwright Chromium ... is unavailable". Install
-      # it from inside the package that owns the pin (the command WP Codebox
-      # itself prints), with OS deps, so the version always matches.
       # The runner image ships Google Chrome; WP Codebox launches it through
       # WP_CODEBOX_BROWSER_CHANNEL instead of downloading Playwright's Chromium
       # and its apt dependencies on every run (up to ~4 min).

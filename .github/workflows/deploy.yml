@@ -237,9 +237,13 @@ jobs:
               command="deploy extrachill-site ${component}"
             fi
             scope="${component}"
+            # Deploy already checks this component; the site-wide check would
+            # re-download and digest every other, unchanged component (~60s).
+            verify_command="deploy extrachill-site ${component} --check"
           else
             command="deploy extrachill-site --outdated"
             scope="--outdated"
+            verify_command="deploy extrachill-site --check"
           fi
           # The network rig gate (extrachill-network#264) needs to know exactly
           # what would be deployed *before* Deploy runs, regardless of whether
@@ -262,6 +266,7 @@ jobs:
             echo "command=${command}"
             echo "resolve_command=${resolve_command}"
             echo "scope=${scope}"
+            echo "verify_command=${verify_command}"
             echo "dry_run=${dry_run}"
             echo "gate_bypassed=${M_SKIP_GATE:-false}"
           } >> "${GITHUB_OUTPUT}"
@@ -443,12 +448,6 @@ jobs:
             exit 1
           fi
 
-      # The rig's per-site browser probes need the exact Chromium build that
-      # this WP Codebox package's own Playwright dependency pins. homeboy-action
-      # provisions the CLI but not the browser, so the first real gate run
-      # failed with "Required Playwright Chromium ... is unavailable". Install
-      # it from inside the package that owns the pin (the command WP Codebox
-      # itself prints), with OS deps, so the version always matches.
       # The runner image ships Google Chrome; WP Codebox launches it through
       # WP_CODEBOX_BROWSER_CHANNEL instead of downloading Playwright's Chromium
       # and its apt dependencies on every run (up to ~4 min).
@@ -662,7 +661,7 @@ jobs:
           # Site-level steps read the network plugin's config (homeboy.json moved
           # under plugins/ in #394). Upstream: homeboy-action project-level commands.
           component: plugins/extrachill-network
-          commands: deploy extrachill-site --check
+          commands: ${{ steps.plan.outputs.verify_command }}
           ssh-key: ${{ secrets.EXTRACHILL_DEPLOY_SSH_KEY }}
           ssh-known-hosts: ${{ secrets.EXTRACHILL_DEPLOY_KNOWN_HOSTS }}
 
