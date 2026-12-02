@@ -182,6 +182,11 @@ function get_blog_details( $blog_id ) {
 	);
 }
 
+// Short words (e.g. "ai") are only searched on allowlisted blogs; none by default.
+function ec_get_blog_id( $site ) {
+	return $GLOBALS['search_test_blog_ids'][ $site ] ?? 0;
+}
+
 function extrachill_get_site_post_types() {
 	return array( 2 => array( 'post' ), 3 => array( 'post' ) );
 }
@@ -471,6 +476,7 @@ $best_reply->ID           = 52;
 $best_reply->post_content = 'AI music and more AI music.';
 WP_Query::$posts_by_blog = array( 2 => array( $reply, $best_reply, search_test_post( 61 ), search_test_post( 62 ) ) );
 $GLOBALS['search_test_existing_posts'] = array( 2 => array( 50 => $topic ) );
+$GLOBALS['search_test_blog_ids']       = array( 'main' => 2 );
 $query_vars = array( 's' => 'AI music', 'paged' => 1 );
 $first_page = extrachill_get_search_results();
 assert_same( 3, $first_page['total'], 'Two reply hits should contribute one result to the total.' );

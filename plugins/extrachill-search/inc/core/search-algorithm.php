@@ -1218,7 +1218,7 @@ function extrachill_calculate_search_score( $result, $search_term ) {
 		$score += $weights['exact_term_tag'];
 	}
 
-	$content_count = $content_count ?? ( '' !== $term_lower ? substr_count( $content_lower, $term_lower ) : 0 );
+	$content_count = $content_count ?? substr_count( $content_lower, $term_lower );
 	$score        += min( $content_count * $weights['content_per_match'], $weights['content_max'] );
 
 	$days_old      = ( time() - strtotime( $result['post_date'] ) ) / DAY_IN_SECONDS;
