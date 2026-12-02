@@ -33,6 +33,7 @@
       "node tests/allowlist-no-shared-tabs.js",
       "node tests/allowlist-no-vanilla-chrome.js",
       "node tests/app-prompt-gating.js",
+      "node tests/badge-sizes.js",
       "node tests/breakpoints.js",
       "node tests/search-pill.js",
       "node tests/share-flow.js",

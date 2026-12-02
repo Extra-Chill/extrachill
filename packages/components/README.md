@@ -16,7 +16,7 @@ This package provides reusable UI components used across multiple Extra Chill Wo
 - **ResponsiveTabs** and **ShellTabs** - Responsive and shell tab layouts
 - **Panel**, **Surface**, **Section**, and **Subsection** - Content surfaces
 - **BlockShell**, **BlockIntro**, and **BlockShellHeader** - Block layout primitives
-- **ActionRow**, **FieldGroup**, **InlineStatus**, and **Badge** - Form and status primitives
+- **ActionRow**, **FieldGroup**, **InlineStatus**, and **Badge** - Form and status primitives. `Badge` takes `size="sm" | "md" | "lg"` (`.ec-badge--sm|md|lg`), matching the theme's `.badge-small|medium|large` scale
 - **Grid**, **StatGroup**, **StatTile**, and **ProgressBar** - Data display primitives
 
 ## Installation

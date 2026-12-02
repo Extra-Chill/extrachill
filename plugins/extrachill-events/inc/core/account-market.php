@@ -318,9 +318,9 @@ function extrachill_events_render_home_market_router( array $locations ): void {
 					<span class="events-primary-market__eyebrow"><?php esc_html_e( 'Your Local Scene', 'extrachill-events' ); ?></span>
 					<?php $palette_class = function_exists( 'extrachill_taxonomy_badge_palette_class' ) ? ' ' . extrachill_taxonomy_badge_palette_class( 'location', $market['slug'] ) : ''; ?>
 					<?php if ( '' !== $market['url'] ) : ?>
-						<a href="<?php echo esc_url( $market['url'] ); ?>" class="taxonomy-badge location-badge location-<?php echo esc_attr( $market['slug'] . $palette_class ); ?>"><?php echo esc_html( '' !== $market_name ? $market_name : $market['slug'] ); ?></a>
+						<a href="<?php echo esc_url( $market['url'] ); ?>" class="taxonomy-badge badge-large location-badge location-<?php echo esc_attr( $market['slug'] . $palette_class ); ?>"><?php echo esc_html( '' !== $market_name ? $market_name : $market['slug'] ); ?></a>
 					<?php else : ?>
-						<span class="taxonomy-badge location-badge location-<?php echo esc_attr( $market['slug'] . $palette_class ); ?>"><?php echo esc_html( '' !== $market_name ? $market_name : $market['slug'] ); ?></span>
+						<span class="taxonomy-badge badge-large location-badge location-<?php echo esc_attr( $market['slug'] . $palette_class ); ?>"><?php echo esc_html( '' !== $market_name ? $market_name : $market['slug'] ); ?></span>
 					<?php endif; ?>
 					<?php if ( $market_count > 0 ) : ?>
 						<p><?php echo esc_html( sprintf( /* translators: %s: Number of upcoming events. */ _n( '%s upcoming event', '%s upcoming events', $market_count, 'extrachill-events' ), number_format_i18n( $market_count ) ) ); ?></p>

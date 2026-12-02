@@ -215,6 +215,7 @@ const html = `<!DOCTYPE html>
 <!-- Live theme tokens. Values (incl. dark mode) always reflect what's shipped. -->
 <link rel="stylesheet" href="assets/css/root.css" />
 <link rel="stylesheet" href="assets/css/components.css" />
+<link rel="stylesheet" href="assets/css/taxonomy-badges.css" />
 
 <!-- Custom fonts shipped in the theme (root.css declares the families, not the src). -->
 <style>
@@ -445,6 +446,16 @@ ${ badgeColorTokens.map( colorSwatch ).join( '\n' ) }
       </p>
       <p>Use <code>.button-primary</code> for the single main action (for example, Buy tickets), <code>.button-secondary</code> for supporting actions, and <code>.button-tertiary</code> for low-emphasis actions. Pair with <code>.button-small</code>, <code>.button-medium</code>, or <code>.button-large</code>.</p>
       <p><code>.button-1</code>, <code>.button-2</code>, and <code>.button-3</code> are deprecated aliases, in the same order. Use the semantic names in new markup.</p>
+    </div>
+
+    <div class="example">
+      <h3 class="example__title">Badge sizes</h3>
+      <p class="example__row">
+        <span class="taxonomy-badge badge-small">Small</span>
+        <span class="taxonomy-badge badge-medium">Medium</span>
+        <span class="taxonomy-badge badge-large">Large</span>
+      </p>
+      <p>Pair <code>.taxonomy-badge</code> with <code>.badge-small</code>, <code>.badge-medium</code>, or <code>.badge-large</code>, the same way buttons take a size. Medium is the default, so a badge with no size class is medium. Use large for a single hero badge, such as the Local Scene city. Sizes use tokens only and need no media query. The React <code>Badge</code> component maps to <code>.ec-badge--sm</code>, <code>--md</code>, and <code>--lg</code>.</p>
     </div>
 
     <div class="example">
@@ -739,20 +750,23 @@ ${ weightTokens.map( weightRow ).join( '\n' ) }
         clone.querySelector( 'head' ).appendChild( styleFreeze );
       }
 
-      // Freeze the shared component CSS too so the specimens survive export.
-      var componentsSelector = 'link[href="assets/css/components.css"]';
-      var componentsLink = document.querySelector( componentsSelector );
-      var clonedComponentsLink = clone.querySelector( componentsSelector );
-      try {
-        var componentsStyle = document.createElement( 'style' );
-        componentsStyle.textContent = Array.from( componentsLink.sheet.cssRules, function ( rule ) {
-          return rule.cssText;
-        } ).join( '\\n' );
-        clonedComponentsLink.replaceWith( componentsStyle );
-      } catch ( e ) {
-        // A local file preview can block CSSOM access. Still export the palette.
-        clonedComponentsLink.remove();
-      }
+      // Freeze the shared component and badge CSS too so the specimens survive export.
+      [ 'assets/css/components.css', 'assets/css/taxonomy-badges.css' ].forEach( function ( href ) {
+        var selector = 'link[href="' + href + '"]';
+        var liveLink = document.querySelector( selector );
+        var clonedLink = clone.querySelector( selector );
+        if ( ! clonedLink ) { return; }
+        try {
+          var frozenStyle = document.createElement( 'style' );
+          frozenStyle.textContent = Array.from( liveLink.sheet.cssRules, function ( rule ) {
+            return rule.cssText;
+          } ).join( '\\n' );
+          clonedLink.replaceWith( frozenStyle );
+        } catch ( e ) {
+          // A local file preview can block CSSOM access. Still export the palette.
+          clonedLink.remove();
+        }
+      } );
 
       // Strip the interactive chrome so it's a clean static document.
       var toolbar = clone.querySelector( '.toolbar' );

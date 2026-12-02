@@ -894,7 +894,7 @@ final class AccountMarketTest extends TestCase {
 		$output = (string) ob_get_clean();
 
 		$this->assertStringContainsString( 'Your Local Scene', $output );
-		$this->assertStringContainsString( 'class="taxonomy-badge location-badge location-charleston"', $output );
+		$this->assertStringContainsString( 'class="taxonomy-badge badge-large location-badge location-charleston"', $output );
 		$this->assertStringContainsString( '>Charleston</a>', $output );
 		$this->assertDoesNotMatchRegularExpression( '/<h3>\s*<a[^>]+location-charleston/s', $output );
 		$this->assertStringNotContainsString( 'Charleston, South Carolina', $output );

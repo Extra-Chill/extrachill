@@ -749,6 +749,11 @@ $ec-responsive-tabs-server: '.ec-responsive-tabs:not(.ec-responsive-tabs--mobile
 	font-size: var(--font-size-sm, 0.875rem);
 }
 
+.ec-badge--lg {
+	padding: var(--spacing-sm, 0.5rem) var(--spacing-md, 1rem);
+	font-size: var(--font-size-lg, 1.25rem);
+}
+
 .ec-badge--default.ec-badge--subtle {
 	background: var(--card-background, #f8f8f8);
 	color: var(--link-color, #1a1a1a);
