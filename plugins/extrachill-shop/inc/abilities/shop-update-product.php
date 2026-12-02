@@ -261,7 +261,7 @@ function extrachill_shop_ability_update_product( array $input ): array|WP_Error 
 
 	// In-person handoff.
 	$in_person = $input['in_person'] ?? null;
-	if ( $in_person !== null ) {
+	if ( null !== $in_person ) {
 		update_post_meta( $product_id, EXTRACHILL_SHOP_IN_PERSON_PRODUCT_META, $in_person ? '1' : '0' );
 	}
 
