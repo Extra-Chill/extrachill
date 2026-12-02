@@ -114,7 +114,7 @@ final class VenueLinkPagesCoordinatedRuntimeTest extends TestCase {
 		$this->assertSame( 'venue_action_forbidden', $result['refresh']['revoked'] );
 		$this->assertSame( str_repeat( 'd', 64 ), $result['trusted_refresh'] );
 		$this->assertSame( 'The Royal American', $result['projection']['title'] );
-		$this->assertSame( 'https://media.example/155.jpg', $result['projection']['image'] );
+		$this->assertSame( 'https://media.example/156.jpg', $result['projection']['image'] );
 		$this->assertSame( $result['projection']['image'], $result['projection']['schema_image'] );
 		$this->assertSame( 'venue', $result['projection']['owner_type'] );
 		$this->assertSame( 'MusicVenue', $result['projection']['schema_type'] );
@@ -156,6 +156,24 @@ final class VenueLinkPagesCoordinatedRuntimeTest extends TestCase {
 			'legacy URL'  => array( $profile_url, $profile_url ),
 			'empty'       => array( '', '' ),
 		);
+	}
+
+	public function test_profile_images_follow_venue_until_an_authorized_member_overrides_them(): void {
+		$images = $this->fixture( 'venue-link-pages-coordinated-runtime.php', 'profile-images' );
+		$this->assertSame( array( 155, false ), $images['seed'] );
+		$this->assertSame( array( 156, false ), $images['followed'] );
+		$this->assertSame( 156, $images['repeat'] );
+		$this->assertSame( array( 'type' => 'integer', 'minimum' => 0 ), $images['input'] );
+		$this->assertSame( array_fill( 0, 3, 'venue_link_page_invalid_profile_image' ), $images['invalid'] );
+		$this->assertSame( 'venue_action_forbidden', $images['denied'] );
+		$this->assertSame( array( 200, true ), $images['override'] );
+		$this->assertSame( array( 200, true ), $images['preserved'] );
+		$this->assertSame( 'venue_link_page_revision_conflict', $images['conflict'] );
+		$this->assertSame( 'venue_link_page_final_hook_failed', $images['failed'] );
+		$this->assertSame( array( 200, true, true ), $images['rollback'] );
+		$this->assertSame( array( 158, false ), $images['reset'] );
+		$this->assertSame( array( 0, false ), $images['cleared'] );
+		$this->assertSame( array( 155 => 55, 156 => 56, 158 => 55 ), $images['copies'] );
 	}
 
 	public function test_bootstrap_abilities_and_source_layering_contracts_are_explicit(): void {

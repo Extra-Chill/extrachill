@@ -234,7 +234,13 @@ class VenueProfileAbilities {
 	/** Return the bounded partial-change input schema owned by DME. */
 	private function changes_schema(): array {
 		$text       = array( 'type' => 'string' );
-		$properties = array_fill_keys( array( 'name', 'description', 'address', 'city', 'state', 'zip', 'country', 'phone', 'website', 'capacity' ), $text );
+		$properties = array_fill_keys( array( 'name', 'description', 'address', 'city', 'state', 'zip', 'country', 'phone', 'website', 'ticketing_url', 'capacity' ), $text );
+
+		$properties['logo_attachment_id'] = array(
+			'type'        => 'integer',
+			'minimum'     => 0,
+			'description' => __( 'Events site image attachment ID. Use 0 to clear the logo.', 'extrachill-events' ),
+		);
 		// DME normalizes handles, profile URLs, and "@handle" input itself.
 		$properties['instagram'] = array(
 			'type'        => 'string',

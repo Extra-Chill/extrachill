@@ -85,17 +85,26 @@ function get_home_url( $blog_id, $path = '/' ) {
 function add_query_arg( $key, $value, $url ) {
 	return $url . '?' . rawurlencode( $key ) . '=' . rawurlencode( (string) $value ); }
 function wp_attachment_is_image( $id ) {
-	return 7 === get_current_blog_id() && 55 === $id; }
+	return 7 === get_current_blog_id() ? in_array( $id, array( 55, 56 ), true ) : ( 4 === get_current_blog_id() && ( 200 === $id || isset( $GLOBALS['venue_link_page_fixture']['copies'][ $id ] ) ) );
+}
 function get_attached_file( $id ) {
 	return __FILE__; }
 function get_the_title( $id ) {
-	return 'Venue logo'; }
+	return (string) $id; }
 function wp_tempnam( $file ) {
 	return tempnam( sys_get_temp_dir(), 'venue-logo-' ); }
 function wp_basename( $file ) {
 	return basename( $file ); }
 function media_handle_sideload( $file, $post_id, $title ) {
-	return 4 === get_current_blog_id() && is_readable( $file['tmp_name'] ) && 'Venue logo' === $title ? 155 : new WP_Error( 'invalid_test_sideload' );
+	if ( 4 !== get_current_blog_id() || ! is_readable( $file['tmp_name'] ) || ! isset( $GLOBALS['ec_link_page_lock_scope'] ) ) {
+		return new WP_Error( 'invalid_test_sideload' );
+	}
+	$id = 154 + ++$GLOBALS['venue_link_page_fixture']['sideloads'];
+	$GLOBALS['venue_link_page_fixture']['copies'][ $id ] = (int) $title;
+	return $id;
+}
+function wp_delete_attachment( $id, $force ) {
+	unset( $GLOBALS['venue_link_page_fixture']['copies'][ $id ] );
 }
 function data_machine_events_get_venue_profile( $term_id ) {
 	$term = $GLOBALS['ec_test']['blogs'][7]['terms'][ $term_id ] ?? null;
@@ -112,10 +121,10 @@ function data_machine_events_get_venue_profile( $term_id ) {
 		'country'            => 'US',
 		'website'            => 'https://venue.example',
 		'logo_attachment_id' => 30 === $term_id ? ( $GLOBALS['venue_link_page_fixture']['logo_id'] ?? 55 ) : 0,
-		'logo'               => array(
+		'logo'               => ( $GLOBALS['venue_link_page_fixture']['logo_id'] ?? 55 ) ? array(
 			'url' => 'https://venue.example/logo.jpg',
 			'alt' => 'Venue logo',
-		),
+		) : null,
 		'revision'           => $GLOBALS['venue_link_page_fixture']['revision'],
 	);
 }
@@ -139,6 +148,7 @@ use ExtraChillEvents\Core\VenueLinkPages;
 
 $GLOBALS['venue_link_page_fixture']          = array(
 	'user_id'     => 10,
+	'sideloads'   => 0,
 	'memberships' => array(
 		'10:30' => true,
 		'11:31' => true,
@@ -384,6 +394,52 @@ $trusted_snapshot                              = ec_with_link_page_storage_blog(
 		return get_post_meta( $page_id, VenueLinkPages::SNAPSHOT_META_KEY, true );
 	}
 );
+
+if ( 'profile-images' === ( $argv[1] ?? '' ) ) {
+	$followed    = ec_read_link_page( VenueLinkPages::owner_reference( 30 ) );
+	$repeat      = VenueLinkPages::refresh_snapshot( 30 );
+	$patch       = wp_get_ability( 'extrachill/patch-venue-link-page' );
+	$patch_image = static function ( $id, $page ) use ( $patch ) {
+		return call_user_func( $patch['execute_callback'], array( 'venue_term_id' => 30, 'expected_revision' => $page['link_page']['revision'], 'profile_image_id' => $id ) );
+	};
+	$GLOBALS['ec_test']['blogs'][4]['posts'][200] = (object) array( 'ID' => 200, 'post_type' => 'attachment' );
+	$GLOBALS['ec_test']['blogs'][4]['posts'][201] = (object) array( 'ID' => 201, 'post_type' => 'attachment' );
+	$invalid_images = array_map( static fn( $id ) => $patch_image( $id, $repeat ), array( -1, 56, 201 ) ); // Negative, wrong site, and non-image.
+	$GLOBALS['venue_link_page_fixture']['user_id'] = 11;
+	$denied_image = $patch_image( 200, $repeat );
+	$GLOBALS['venue_link_page_fixture']['user_id'] = 10;
+	$override = $patch_image( 200, $repeat );
+	$stale_image = $patch_image( 0, $repeat );
+	$GLOBALS['venue_link_page_fixture']['logo_id'] = 55;
+	$preserved = VenueLinkPages::refresh_snapshot( 30 );
+	$GLOBALS['venue_link_page_fixture']['throw_final_hook'] = true;
+	$failed_reset = $patch_image( 0, $preserved );
+	$GLOBALS['venue_link_page_fixture']['throw_final_hook'] = false;
+	$rolled_back = ec_read_link_page( VenueLinkPages::owner_reference( 30 ) );
+	$failed_copy_removed = ! isset( $GLOBALS['venue_link_page_fixture']['copies'][157] );
+	$reset = $patch_image( 0, $rolled_back );
+	$GLOBALS['venue_link_page_fixture']['logo_id'] = 0;
+	$cleared = VenueLinkPages::refresh_snapshot( 30 );
+	echo wp_json_encode(
+		array(
+			'seed'      => array( $created['link_page']['profile_image_id'], $created['link_page']['profile_image_is_owned'] ),
+			'followed'  => array( $followed['link_page']['profile_image_id'], $followed['link_page']['profile_image_is_owned'] ),
+			'repeat'    => $repeat['link_page']['profile_image_id'],
+			'input'     => array_intersect_key( $patch['input_schema']['properties']['profile_image_id'], array( 'type' => true, 'minimum' => true ) ),
+			'invalid'   => array_map( static fn( $result ) => is_wp_error( $result ) ? $result->get_error_code() : '', $invalid_images ),
+			'denied'    => is_wp_error( $denied_image ) ? $denied_image->get_error_code() : '',
+			'override'  => array( $override['link_page']['profile_image_id'], $override['link_page']['profile_image_is_owned'] ),
+			'preserved' => array( $preserved['link_page']['profile_image_id'], $preserved['link_page']['profile_image_is_owned'] ),
+			'conflict'  => is_wp_error( $stale_image ) ? $stale_image->get_error_code() : '',
+			'failed'    => is_wp_error( $failed_reset ) ? $failed_reset->get_error_code() : '',
+			'rollback'  => array( $rolled_back['link_page']['profile_image_id'], $rolled_back['link_page']['profile_image_is_owned'], $failed_copy_removed ),
+			'reset'     => array( $reset['link_page']['profile_image_id'], $reset['link_page']['profile_image_is_owned'] ),
+			'cleared'   => array( $cleared['link_page']['profile_image_id'], $cleared['link_page']['profile_image_is_owned'] ),
+			'copies'    => $GLOBALS['venue_link_page_fixture']['copies'],
+		)
+	);
+	return;
+}
 
 $GLOBALS['venue_link_page_fixture']['user_id'] = 11;
 $denied                                        = $page_id ? ec_read_link_page(

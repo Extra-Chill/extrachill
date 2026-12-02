@@ -145,6 +145,11 @@ final class TeamTermLinkPageAbilities {
 							'type'    => 'integer',
 							'minimum' => 0,
 						),
+						'profile_image_id'    => array(
+							'type'        => 'integer',
+							'minimum'     => 0,
+							'description' => __( 'Image attachment ID on the Link Page storage site. Use 0 to follow the owner image.', 'extrachill-events' ),
+						),
 					),
 					'required'             => array( $this->id_key, 'expected_revision' ),
 					'minProperties'        => 3,
@@ -361,7 +366,7 @@ final class TeamTermLinkPageAbilities {
 			}
 		}
 		$data = array( 'expected_revision' => $input['expected_revision'] );
-		foreach ( array( 'links', 'css_vars', 'background_image_id', 'default_tab_id' ) as $field ) {
+		foreach ( array( 'links', 'css_vars', 'background_image_id', 'default_tab_id', 'profile_image_id' ) as $field ) {
 			if ( array_key_exists( $field, $input ) ) {
 				$data[ $field ] = $input[ $field ];
 			}
@@ -719,6 +724,7 @@ final class TeamTermLinkPageAbilities {
 						'bio'                  => array( 'type' => 'string' ),
 						'display_title'        => array( 'type' => 'string' ),
 						'display_title_is_owned' => array( 'type' => 'boolean' ),
+						'profile_image_is_owned' => array( 'type' => 'boolean' ),
 						'profile_image_id'     => array( 'type' => 'integer' ),
 						'profile_image_url'    => array( 'type' => 'string' ),
 						'social_links'         => array(

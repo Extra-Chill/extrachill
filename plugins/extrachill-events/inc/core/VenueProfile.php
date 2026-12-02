@@ -64,7 +64,7 @@ class VenueProfile {
 		$changed_fields = array_values(
 			array_intersect(
 				(array) ( $result['updated_fields'] ?? array() ),
-				array( 'name', 'description', 'address', 'city', 'state', 'zip', 'country', 'phone', 'website', 'instagram', 'capacity' )
+				array( 'name', 'description', 'address', 'city', 'state', 'zip', 'country', 'phone', 'website', 'ticketing_url', 'instagram', 'capacity', 'logo_attachment_id' )
 			)
 		);
 		if ( empty( $changed_fields ) ) {

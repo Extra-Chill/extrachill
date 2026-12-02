@@ -108,6 +108,35 @@ final class PublicRuntimeTest extends TestCase {
 		$this->assertCount( 0, array_filter( $GLOBALS['ec_test']['fired_actions'] ?? array(), static function ( $action ) { return 'ec_link_page_persistence_saved' === $action[0]; } ) );
 	}
 
+	public function test_composed_profile_image_save_rolls_back_image_and_source_tracking(): void {
+		$seeded = ec_save_link_page_persistence(
+			40,
+			array(
+				'profile_image_id'        => 155,
+				'profile_image_source_id' => 55,
+			)
+		);
+		$this->assertSame( 155, $seeded['profile_image_id'] );
+		$this->assertFalse( $seeded['profile_image_is_owned'] );
+
+		$result = ec_save_link_page_persistence_composed(
+			40,
+			array( 'profile_image_id' => 200 ),
+			function ( $id, $data ) {
+				$this->assertSame( 200, $data['profile_image_id'] );
+				$this->assertTrue( $data['profile_image_is_owned'] );
+				$this->assertSame( '', get_post_meta( $id, '_link_page_profile_image_source_id', true ) );
+				return new WP_Error( 'owner_finalization_failed', 'Failed.' );
+			}
+		);
+
+		$this->assertSame( 'owner_finalization_failed', $this->errorCode( $result ) );
+		$restored = ec_read_link_page_persistence( 40 );
+		$this->assertSame( 155, $restored['profile_image_id'] );
+		$this->assertFalse( $restored['profile_image_is_owned'] );
+		$this->assertSame( '55', get_post_meta( 40, '_link_page_profile_image_source_id', true ) );
+	}
+
 	public function test_composed_save_reports_compensation_failure_with_finalizer_cause(): void {
 		update_post_meta( 40, '_link_page_bio_text', 'Before' );
 		$GLOBALS['ec_test']['meta_write_calls']     = 0;
