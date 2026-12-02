@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.37.1] - 2026-12-02
+
+### Fixed
+- load topic/reply entity config on edit pages so edit autosave runs
+
 ## [1.37.0] - 2026-11-30
 
 ### Added
