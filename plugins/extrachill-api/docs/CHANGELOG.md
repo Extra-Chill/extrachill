@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.69.1] - 2026-12-02
+
+### Fixed
+- reject unknown calendar params and unresolvable slug filters
+
 ## [0.69.0] - 2026-12-01
 
 ### Added
