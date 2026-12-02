@@ -9,7 +9,9 @@
         ],
         "validation_dependencies": [
           "../extrachill-network"
-        ]
+        ],
+        "wp_codebox_multisite": true,
+        "wp_codebox_phpunit_bootstrap_mode": "managed"
       }
     }
   },

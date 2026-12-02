@@ -130,6 +130,11 @@ function festival_wire_include_in_archives( $query ) {
 		}
 	}
 
+	if ( $query->is_tax( 'artist' ) ) {
+		$query->set( 'post_type', 'festival_wire' );
+		return;
+	}
+
 	// Include Festival Wire on location taxonomy archives.
 	if ( $query->is_tax( 'location' ) ) {
 		$post_types = $query->get( 'post_type' );
