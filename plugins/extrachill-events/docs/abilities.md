@@ -109,12 +109,12 @@ Registration: [`RsvpPassAbilities.php`](../inc/Abilities/RsvpPassAbilities.php).
 
 ### `extrachill/import-eventbrite-attendees`
 
-- **Purpose:** Host-only: put the attendees from an Eventbrite attendee report (CSV) on the event door list by name, labeled Eventbrite. Nobody is emailed and no email addresses are stored. Re-importing a newer report only adds new tickets.
-- **Input:** `event_id` (integer, required); `csv` (string, required).
-- **Output:** `object {added: integer, already_listed: integer, skipped: integer}`.
+- **Purpose:** Host-only import from an Eventbrite CSV to a show's door list or its venue's show-updates list.
+- **Input:** `event_id` (integer, required); `csv` (string, required); `mode` (`door_list` by default, or `venue_list`). `venue_list` requires exactly one venue on the event and the CSV columns `Email`, `Wants Organizer Email` (or `Email Opt-In`), and `Unsubscribed`.
+- **Output:** Integer counts. `door_list`: `added`, `already_listed`, `skipped`. `venue_list`: `imported` (confirmation requests processed), `skipped_no_consent`, `skipped_unsubscribed`, `already_subscribed`, `skipped_duplicate`, `failed`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
-- **Exposure:** `show_in_rest: true`; API/CLI: none found.
-- **Side effects:** Fetches Eventbrite attendees and adds guest-list entries, skipping existing entries.
+- **Exposure:** `show_in_rest: true`; also used by **Bring your Eventbrite list** in the show's Host tools.
+- **Side effects:** `door_list` adds new tickets by name without storing emails or emailing attendees. `venue_list` requests confirmation for opted-in, non-unsubscribed buyers and does not subscribe anyone until they confirm. It does not add door passes.
 
 ### `extrachill/issue-guest-list-pass`
 

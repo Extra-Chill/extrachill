@@ -84,11 +84,13 @@ To take someone off, tap **Remove** next to their name on the check-in list. You
 Selling the same show on Eventbrite too? Put those buyers on your check-in list so the door checks everyone in from one list.
 
 1. In Eventbrite, open the event, go to **Reports**, then **Attendee summary**, and export it as CSV.
-2. On the check-in screen here (tap **Guest Check-In**), open **Host tools** and, under **Bring your Eventbrite list**, choose that file and tap **Import to door list**.
+2. On the check-in screen here (tap **Guest Check-In**), open **Host tools** and, under **Bring your Eventbrite list**, choose **Door list** under **Import to**, choose that file, and tap **Import CSV**.
 
 Each attending ticket shows up on the check-in list by name, marked "(Eventbrite)". Refunded, cancelled, and transferred tickets are skipped. Nobody gets emailed and no email addresses are kept. Their Eventbrite tickets don't scan here, so the door finds them by name and taps **Check in**.
 
 Upload a newer export any time, like the afternoon of the show. Only new tickets are added. Imported buyers count toward your spots, since they'll be in the room.
+
+Want to invite buyers to get emails about future shows instead? See [Importing Eventbrite Buyers to Your Venue List](importing-eventbrite-buyers-to-your-venue-list.md). That uses a different report with consent information.
 
 ## Band Spots
 
