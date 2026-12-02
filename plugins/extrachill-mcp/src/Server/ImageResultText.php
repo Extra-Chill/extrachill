@@ -46,7 +46,7 @@ final class ImageResultText {
 	 * @return mixed
 	 */
 	public function filter_response( $response, $server, $request ) {
-		if ( ! $response instanceof \WP_REST_Response || ! $request instanceof \WP_REST_Request ) {
+		if ( ! $response instanceof \WP_REST_Response ) {
 			return $response;
 		}
 
