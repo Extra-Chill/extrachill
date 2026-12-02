@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.80.1] - 2026-12-02
+
+### Fixed
+- hide Google sign-in controls when GIS is unavailable
+
 ## [0.80.0] - 2026-12-01
 
 ### Added
