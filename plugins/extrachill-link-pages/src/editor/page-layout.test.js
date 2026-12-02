@@ -90,6 +90,8 @@ const layoutDoc = () => ( {
 } );
 
 let container;
+let outerForm;
+let outerSubmits;
 let root;
 let apiFetch;
 
@@ -170,10 +172,14 @@ const key = async ( element, name, options = {} ) => {
 	await flush();
 };
 
-const submit = async ( form ) => {
+const pressEnter = async ( input ) => {
 	await act( async () => {
-		form.dispatchEvent(
-			new Event( 'submit', { bubbles: true, cancelable: true } )
+		input.dispatchEvent(
+			new KeyboardEvent( 'keydown', {
+				key: 'Enter',
+				bubbles: true,
+				cancelable: true,
+			} )
 		);
 	} );
 	await flush();
@@ -190,14 +196,29 @@ afterAll( () => {
 beforeEach( () => {
 	apiFetch = jest.fn( () => Promise.resolve( layoutDoc() ) );
 	window.wp = { apiFetch };
+	// The real editor mounts the layout panel inside its own <form>; a nested
+	// form there submits natively and reloads the page instead of saving.
+	outerForm = document.createElement( 'form' );
+	outerSubmits = 0;
+	outerForm.addEventListener( 'submit', ( event ) => {
+		event.preventDefault();
+		outerSubmits++;
+	} );
 	container = document.createElement( 'div' );
-	document.body.appendChild( container );
+	outerForm.appendChild( container );
+	document.body.appendChild( outerForm );
 	root = createRoot( container );
 } );
 
 afterEach( () => {
 	act( () => root.unmount() );
-	container.remove();
+	const nested = container.querySelector( 'form' );
+	outerForm.remove();
+	if ( nested || outerSubmits ) {
+		throw new Error(
+			'The layout panel must not nest a form or submit the editor form.'
+		);
+	}
 	delete window.wp;
 } );
 
@@ -341,8 +362,9 @@ describe( 'tab bar editing', () => {
 			)
 		).toEqual( [ 'Shows', 'News' ] );
 		const input = inputLabelled( 'New tab name' );
+		expect( input.form ).toBe( outerForm );
 		await type( input, 'Shows' );
-		await submit( input.form );
+		await pressEnter( input );
 		expect( calls() ).toEqual( [
 			[ 'create-link-page-tab', { link_page_id: 10, label: 'Shows' } ],
 		] );
@@ -420,7 +442,7 @@ describe( 'source picker', () => {
 		const connect = byText( 'button', 'Connect' );
 		expect( connect.disabled ).toBe( true );
 		await type( url, 'https://chubes.net' );
-		await submit( url.form );
+		await click( byText( 'button', 'Connect' ) );
 		expect( calls() ).toEqual( [
 			[
 				'add-link-page-feed-section',
@@ -492,7 +514,7 @@ describe( 'source picker', () => {
 		await click( container.querySelectorAll( '.ec-lpe-source-card' )[ 1 ] );
 		const url = inputLabelled( 'Website or feed URL' );
 		await type( url, 'https://nofeed.test' );
-		await submit( url.form );
+		await pressEnter( url );
 		expect( container.querySelector( '[role="alert"]' ).textContent ).toBe(
 			'No RSS or Atom feed was found at that address.'
 		);

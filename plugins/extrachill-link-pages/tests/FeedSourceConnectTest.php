@@ -72,7 +72,7 @@ final class FeedSourceConnectTest extends TestCase {
 	public function test_pasted_homepage_is_replaced_by_discovered_feed_without_a_stored_label(): void {
 		HttpClient::$responses[ self::SITE ] = array( self::ok( self::homepage() ) );
 		HttpClient::$responses[ self::FEED ] = array( self::ok( self::rss() ) );
-		$source = ec_connect_link_page_rss_source(
+		$source                              = ec_connect_link_page_rss_source(
 			array(
 				'type' => 'rss',
 				'url'  => self::SITE,
@@ -90,7 +90,7 @@ final class FeedSourceConnectTest extends TestCase {
 		// A pasted feed URL is kept, and an owner label is never overwritten.
 		HttpClient::reset();
 		HttpClient::$responses[ self::FEED ] = array( self::ok( self::rss() ) );
-		$kept = ec_connect_link_page_rss_source(
+		$kept                                = ec_connect_link_page_rss_source(
 			array(
 				'type'  => 'rss',
 				'url'   => self::FEED,
@@ -117,9 +117,30 @@ final class FeedSourceConnectTest extends TestCase {
 		);
 	}
 
+	public function test_page_that_advertises_no_feed_falls_back_to_conventional_feed_paths(): void {
+		// A static WordPress front page with feed links removed, like chubes.net.
+		HttpClient::$responses[ self::SITE ] = array( self::ok( '<html><head><link rel="alternate" type="application/json+oembed" href="https://chubes.net/wp-json/oembed/1.0/embed"></head></html>' ) );
+		HttpClient::$responses[ self::FEED ] = array( self::ok( self::rss() ) );
+		$this->assertSame(
+			array(
+				'url'   => self::FEED,
+				'title' => 'Chubes Writing',
+			),
+			ec_discover_link_page_feed( self::SITE )
+		);
+		$this->assertSame( array( self::SITE, self::FEED ), array_column( HttpClient::$calls, 0 ) );
+
+		// A non-feed answer on a conventional path is skipped, not accepted.
+		HttpClient::reset();
+		HttpClient::$responses['https://blog.test/news/']      = array( self::ok( '<html></html>' ) );
+		HttpClient::$responses['https://blog.test/news/feed/'] = array( self::ok( '<html>not a feed</html>' ) );
+		HttpClient::$responses['https://blog.test/atom.xml']   = array( self::ok( self::rss() ) );
+		$this->assertSame( 'https://blog.test/atom.xml', ec_discover_link_page_feed( 'https://blog.test/news/' )['url'] );
+	}
+
 	public function test_page_without_feed_errors_and_unreachable_url_is_kept_for_background_retry(): void {
 		HttpClient::$responses['https://nofeed.test'] = array( self::ok( '<html><head><title>x</title></head></html>' ) );
-		$error = ec_discover_link_page_feed( 'https://nofeed.test' );
+		$error                                        = ec_discover_link_page_feed( 'https://nofeed.test' );
 		$this->assertInstanceOf( WP_Error::class, $error );
 		$this->assertSame( 'link_page_feed_not_found', $error->get_error_code() );
 
@@ -137,7 +158,7 @@ final class FeedSourceConnectTest extends TestCase {
 	public function test_feed_section_save_runs_discovery_once_for_new_sources_only(): void {
 		HttpClient::$responses[ self::SITE ] = array( self::ok( self::homepage() ) );
 		HttpClient::$responses[ self::FEED ] = array( self::ok( self::rss() ) );
-		$input    = array(
+		$input                               = array(
 			'link_page_id'  => 40,
 			'section_title' => 'Writing',
 			'source_config' => array(
@@ -150,7 +171,7 @@ final class FeedSourceConnectTest extends TestCase {
 				),
 			),
 		);
-		$prepared = ec_prepare_link_page_feed_section_input( 40, 'add-link-page-feed-section', $input );
+		$prepared                            = ec_prepare_link_page_feed_section_input( 40, 'add-link-page-feed-section', $input );
 		$this->assertSame( self::FEED, $prepared['source_config']['sources'][0]['url'] );
 		$this->assertArrayNotHasKey( 'label', $prepared['source_config']['sources'][0] );
 		$this->assertCount( 2, HttpClient::$calls );
@@ -167,7 +188,7 @@ final class FeedSourceConnectTest extends TestCase {
 		$this->assertSame( array(), HttpClient::$calls );
 
 		HttpClient::$responses['https://nofeed.test'] = array( self::ok( '<html></html>' ) );
-		$failed = ec_prepare_link_page_feed_section_input(
+		$failed                                       = ec_prepare_link_page_feed_section_input(
 			40,
 			'add-link-page-feed-section',
 			array(
@@ -218,8 +239,8 @@ final class FeedSourceConnectTest extends TestCase {
 		$this->assertSame( 'auto', $coverage['feed_schema']['author_id']['ui'] );
 
 		$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
-		$config  = ec_link_page_layout_editor_configuration( array() );
-		$editor  = array_column( $config['pageLayout']['sources'], null, 'id' );
+		$config = ec_link_page_layout_editor_configuration( array() );
+		$editor = array_column( $config['pageLayout']['sources'], null, 'id' );
 		$this->assertSame( array( 'id', 'label', 'icon', 'description', 'feed_schema' ), array_keys( $editor['rss'] ) );
 		$this->assertSame( 'auto', $editor['extra_chill_coverage']['feed_schema']['author_id']['ui'] );
 
@@ -236,7 +257,15 @@ final class FeedSourceConnectTest extends TestCase {
 			'label'      => 'X',
 			'feed_items' => '__return_true',
 		);
-		$this->assertTrue( ec_can_register_link_page_section_source( 'hinted', $base + array( 'icon' => '★', 'description' => 'Ok' ) ) );
+		$this->assertTrue(
+			ec_can_register_link_page_section_source(
+				'hinted',
+				$base + array(
+					'icon'        => '★',
+					'description' => 'Ok',
+				)
+			)
+		);
 		foreach ( array(
 			array( 'icon' => array() ),
 			array( 'description' => str_repeat( 'x', 301 ) ),

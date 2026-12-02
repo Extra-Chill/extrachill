@@ -90,7 +90,15 @@ const fieldLabel = ( key, field ) => field?.label || key.replace( /_/g, ' ' );
 const castField = ( field, value ) =>
 	field?.type === 'integer' ? Number( value ) : value;
 
-function FieldInput( { id, fieldKey, field, value, onChange, label } ) {
+function FieldInput( {
+	id,
+	fieldKey,
+	field,
+	value,
+	onChange,
+	label,
+	onEnter,
+} ) {
 	return (
 		<label className="ec-lpe-field" htmlFor={ id }>
 			<span>{ label || fieldLabel( fieldKey, field ) }</span>
@@ -109,6 +117,12 @@ function FieldInput( { id, fieldKey, field, value, onChange, label } ) {
 				required={ !! field.required }
 				value={ value ?? '' }
 				onChange={ ( event ) => onChange( event.target.value ) }
+				onKeyDown={ ( event ) => {
+					if ( onEnter && 'Enter' === event.key ) {
+						event.preventDefault();
+						onEnter();
+					}
+				} }
 			/>
 		</label>
 	);
@@ -312,6 +326,13 @@ export function TabBar( {
 	const fieldId = useId();
 	const [ adding, setAdding ] = useState( false );
 	const [ label, setLabel ] = useState( '' );
+	const submitNewTab = () => {
+		if ( label.trim() ) {
+			onCreate( label.trim() );
+			setLabel( '' );
+			setAdding( false );
+		}
+	};
 	const [ dragging, setDragging ] = useState( null );
 	const used = tabs.map( ( tab ) => tab.label.toLowerCase() );
 	const suggestions = Object.entries( presets || {} ).filter(
@@ -358,16 +379,12 @@ export function TabBar( {
 				</li>
 			</ul>
 			{ adding && (
-				<form
+				// Not a <form>: this renders inside the editor's own form, and a
+				// nested form submits natively instead of reaching React.
+				<div
+					role="group"
+					aria-label="Add a tab"
 					className="ec-lpe-tab-builder__add"
-					onSubmit={ ( event ) => {
-						event.preventDefault();
-						if ( label.trim() ) {
-							onCreate( label.trim() );
-							setLabel( '' );
-							setAdding( false );
-						}
-					} }
 				>
 					<label
 						className="ec-lpe-field"
@@ -385,14 +402,19 @@ export function TabBar( {
 								if ( 'Escape' === event.key ) {
 									setAdding( false );
 								}
+								if ( 'Enter' === event.key ) {
+									event.preventDefault();
+									submitNewTab();
+								}
 							} }
 						/>
 					</label>
 					<div className="ec-lpe-tab-builder__actions">
 						<button
-							type="submit"
+							type="button"
 							className="button-primary button-small"
 							disabled={ ! label.trim() }
+							onClick={ submitNewTab }
 						>
 							Add tab
 						</button>
@@ -426,7 +448,7 @@ export function TabBar( {
 							) ) }
 						</div>
 					) }
-				</form>
+				</div>
 			) }
 		</div>
 	);
@@ -453,14 +475,17 @@ export function SourcePicker( {
 	const [ values, setValues ] = useState( {} );
 	const descriptor = sources.find( ( source ) => source.id === picked );
 	const fields = connectFields( descriptor );
+	const missing = fields.some(
+		( [ key ] ) => '' === String( values[ key ] ?? '' )
+	);
+	const connect = () => onConnect( { type: descriptor.id, ...values } );
 	if ( descriptor ) {
 		return (
-			<form
+			// Not a <form>: see the tab builder note above.
+			<div
+				role="group"
+				aria-label={ `Connect ${ descriptor.label }` }
 				className="ec-surface-card ec-lpe-connect"
-				onSubmit={ ( event ) => {
-					event.preventDefault();
-					onConnect( { type: descriptor.id, ...values } );
-				} }
 			>
 				<h4>
 					<span aria-hidden="true">{ descriptor.icon }</span> Connect{ ' ' }
@@ -473,6 +498,7 @@ export function SourcePicker( {
 						fieldKey={ key }
 						field={ field }
 						value={ values[ key ] }
+						onEnter={ () => ! missing && connect() }
 						onChange={ ( value ) => {
 							const next = { ...values };
 							if ( '' === value ) {
@@ -486,11 +512,10 @@ export function SourcePicker( {
 				) ) }
 				<div className="ec-lpe-tab-builder__actions">
 					<button
-						type="submit"
+						type="button"
 						className="button-primary button-small"
-						disabled={ fields.some(
-							( [ key ] ) => '' === String( values[ key ] ?? '' )
-						) }
+						disabled={ missing }
+						onClick={ connect }
 					>
 						Connect
 					</button>
@@ -505,7 +530,7 @@ export function SourcePicker( {
 						Back
 					</button>
 				</div>
-			</form>
+			</div>
 		);
 	}
 	return (
