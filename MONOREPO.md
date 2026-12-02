@@ -12,7 +12,7 @@ Every component, including `extrachill-network`, lives in its own directory with
 
 | Path | What it is |
 |---|---|
-| `deploy/homeboy/projects/extrachill-monorepo` | Deploy targets for every monorepo member (`deploy-monorepo.yml`) |
+| `deploy/homeboy/projects/extrachill-monorepo` | Deploy targets for every monorepo member, polled by `deploy.yml` |
 | `deploy/homeboy/projects/extrachill-site` + `components/` | Release-polled components that are *not* in this repo (Data Machine family, `wp-codebox`, …; `deploy.yml`) |
 | `deploy/tests/` | Deploy and nginx contract tests |
 | `deploy/nginx`, `docs/nginx` | Server artifacts |
