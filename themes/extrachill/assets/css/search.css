@@ -80,6 +80,52 @@
 	color: var(--link-hover-color);
 }
 
+/* A single link fills each search card, including its padding. */
+.search .article-container article.archive-card {
+	margin: 0;
+	padding: 0;
+}
+
+.search .archive-card > .card-link-target {
+	display: block;
+	height: 100%;
+	box-sizing: border-box;
+	padding: var(--spacing-md);
+	color: var(--text-color);
+	text-decoration: none;
+	overflow-wrap: anywhere;
+}
+
+.search .archive-card > .card-link-target h2 {
+	color: var(--post-title-link-color);
+	font-size: var(--font-size-lg);
+	padding-bottom: 0;
+}
+
+.search .archive-card > .card-link-target:is(:hover, :focus-visible) h2 {
+	text-decoration: underline;
+}
+
+.search .archive-card > .card-link-target p {
+	margin: var(--spacing-xs) 0;
+	font-size: var(--font-size-sm);
+}
+
+.search .archive-card > .card-link-target .below-entry-meta {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--spacing-xs) var(--spacing-sm);
+	padding: 0;
+	margin: var(--spacing-xs) 0 0;
+	color: var(--muted-text);
+}
+
+@media (max-width: 767px) {
+	.search .archive-card > .card-link-target h2 {
+		font-size: var(--font-size-body);
+	}
+}
+
 /* No Results */
 .no-results {
 	text-align: center;
