@@ -60,6 +60,24 @@
     position: relative;
 }
 
+/*
+ * Managers-only Guest Check-In: keep the button and its
+ * "Only organizers see this" hint together in the action row (extrachill#2091).
+ */
+.data-machine-event-details .event-action-buttons > .ec-guest-check-in {
+    flex: 0 1 auto;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: var(--spacing-xs, 0.25rem);
+    margin: 0;
+}
+
+.ec-guest-check-in__hint {
+    font-size: var(--font-size-sm, 0.8125rem);
+    color: var(--muted-text, #6b7280);
+}
+
 /* Keep the RSVP panel on its own line so it does not stretch the ticket CTA. */
 .data-machine-event-details .event-action-buttons > #ec-partner-rsvp {
     flex: 0 1 100%;

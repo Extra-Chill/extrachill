@@ -340,7 +340,19 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 			$this->assertStringContainsString( 'class="button-danger button-medium"', $html );
 			$this->assertStringContainsString( 'href="' . extrachill_events_guest_list_url( self::EVENT_ID ) . '"', $html );
 			$this->assertStringContainsString( 'Guest Check-In', $html );
+			$this->assertStringContainsString( '<span class="ec-guest-check-in__hint">Only organizers see this</span>', $html, 'Managers are told visitors do not see the button (extrachill#2091).' );
+			$this->assertMatchesRegularExpression( '#^<div class="ec-guest-check-in">\s*<a [^>]*>Guest Check-In</a>\s*<span class="ec-guest-check-in__hint">#', trim( $html ), 'Button and hint share one container.' );
 		}
+	}
+
+	public function test_organizer_hint_is_translatable_and_styled(): void {
+		$this->assertStringContainsString(
+			"esc_html_e( 'Only organizers see this', 'extrachill-events' )",
+			$this->source( 'inc/core/guest-list-door.php' )
+		);
+		$css = $this->source( 'assets/css/single-event.css' );
+		$this->assertStringContainsString( '.event-action-buttons > .ec-guest-check-in {', $css );
+		$this->assertStringContainsString( '.ec-guest-check-in__hint {', $css );
 	}
 
 	public function test_button_shows_with_the_guest_list_off_and_on(): void {
@@ -355,9 +367,11 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 		$this->as_user( self::GUEST_ID );
 		$this->assertSame( '', trim( $this->button_html() ), 'A logged-in non-manager sees nothing.' );
+		$this->assertStringNotContainsString( 'Only organizers see this', $this->button_html(), 'No hint for non-managers.' );
 
 		$this->as_user( 0 );
 		$this->assertSame( '', trim( $this->button_html() ), 'Logged out sees nothing.' );
+		$this->assertStringNotContainsString( 'Only organizers see this', $this->button_html(), 'No hint when logged out.' );
 
 		$this->as_user( self::HOST_ID );
 		$GLOBALS['guest_check_in_test']['events_site'] = false;
