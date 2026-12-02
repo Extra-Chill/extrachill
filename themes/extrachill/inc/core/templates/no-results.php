@@ -37,16 +37,17 @@ if ( ! function_exists( 'extrachill_no_results' ) ) :
 					<p><?php esc_html_e( 'No results found. Try another search or explore the community.', 'extrachill' ); ?></p>
 					<p>
 						<?php if ( $community_url ) : ?>
-							<a href="<?php echo esc_url( trailingslashit( $community_url ) . 'recent/' ); ?>"><?php esc_html_e( 'Browse recent topics', 'extrachill' ); ?></a><br>
-							<a href="<?php echo esc_url( trailingslashit( $community_url ) . 'forums/' ); ?>"><?php esc_html_e( 'Browse all forums', 'extrachill' ); ?></a><br>
+							<a href="<?php echo esc_url( trailingslashit( $community_url ) . 'recent' ); ?>"><?php esc_html_e( 'Browse recent topics', 'extrachill' ); ?></a><br>
+							<a href="<?php echo esc_url( trailingslashit( $community_url ) . 'forums' ); ?>"><?php esc_html_e( 'Browse all forums', 'extrachill' ); ?></a><br>
 						<?php endif; ?>
 						<?php if ( function_exists( 'extrachill_resolve_search_scope' ) && function_exists( 'extrachill_search_scope_query_var' ) ) : ?>
 							<?php
 							$use_network = 'network' !== extrachill_resolve_search_scope();
+							$scope_var   = extrachill_search_scope_query_var();
 							$scope_url   = add_query_arg(
 								array(
-									's'                                  => rawurlencode( get_search_query( false ) ),
-									extrachill_search_scope_query_var() => $use_network ? 'network' : 'site',
+									's'        => rawurlencode( get_search_query( false ) ),
+									$scope_var => $use_network ? 'network' : 'site',
 								),
 								home_url( '/' )
 							);

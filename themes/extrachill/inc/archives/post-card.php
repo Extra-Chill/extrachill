@@ -21,7 +21,7 @@ if ( isset( $args['search_snippet'] ) && isset( $post->permalink ) ) :
 				<?php if ( ! empty( $post->_site_name ) ) : ?>
 					<span><?php echo esc_html( $post->_site_name ); ?></span>
 				<?php endif; ?>
-				<time datetime="<?php echo esc_attr( get_the_date( DATE_W3C ) ); ?>"><?php echo esc_html( get_the_date() ); ?></time>
+				<time datetime="<?php echo esc_attr( (string) get_the_date( DATE_W3C ) ); ?>"><?php echo esc_html( (string) get_the_date() ); ?></time>
 				<?php if ( get_the_author() ) : ?>
 					<span><?php echo esc_html( get_the_author() ); ?></span>
 				<?php endif; ?>

@@ -88,7 +88,7 @@ foreach ( array( 'site' => 'network', 'network' => 'site' ) as $scope => $next_s
 	do_action( 'extrachill_before_footer' );
 	$html = ob_get_clean();
 
-	foreach ( array( 'https://community.example.test/recent/', 'https://community.example.test/forums/', 's=AI%20%26%20music&amp;search_scope=' . $next_scope, 'Other footer content' ) as $expected ) {
+	foreach ( array( 'https://community.example.test/recent', 'https://community.example.test/forums', 's=AI%20%26%20music&amp;search_scope=' . $next_scope, 'Other footer content' ) as $expected ) {
 		if ( ! str_contains( $html, $expected ) ) {
 			throw new RuntimeException( "Missing empty-search markup: $expected" );
 		}

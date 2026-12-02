@@ -2,7 +2,7 @@
 /**
  * Regression tests for search request-global state cleanup.
  *
- * Run with: php tests/SearchStateCleanupTest.php
+ * Run with: php tests/search-state-cleanup-smoke.php
  *
  * @package ExtraChill\Search
  */
@@ -470,6 +470,7 @@ $best_reply               = clone $reply;
 $best_reply->ID           = 52;
 $best_reply->post_content = 'AI music and more AI music.';
 WP_Query::$posts_by_blog = array( 2 => array( $reply, $best_reply, search_test_post( 61 ), search_test_post( 62 ) ) );
+$GLOBALS['search_test_existing_posts'] = array( 2 => array( 50 => $topic ) );
 $query_vars = array( 's' => 'AI music', 'paged' => 1 );
 $first_page = extrachill_get_search_results();
 assert_same( 3, $first_page['total'], 'Two reply hits should contribute one result to the total.' );
@@ -485,9 +486,16 @@ $query_vars['paged']          = 1;
 $first_page                  = extrachill_get_search_results();
 assert_same( 50, $first_page['results'][0]['ID'], 'The topic should represent a thread when it also matched.' );
 assert_same( 2, $first_page['results'][0]['matching_replies'], 'A topic hit should not count as a reply.' );
-assert_same( 'https://site2.test/50/page/2/#post-52', $first_page['results'][0]['permalink'], 'A matching topic card should also link to the best reply.' );
+assert_same( 'https://site2.test/50', $first_page['results'][0]['permalink'], 'A matching topic card should link to the topic itself.' );
 $raw = extrachill_network_search( 'AI music', array( 'site2.test' ) );
 assert_same( array( 50, 52, 51 ), array_slice( wp_list_pluck( $raw, 'ID' ), 0, 3 ), 'Dotted topic title matches should outrank replies without changing the raw result count.' );
+
+// A lone reply is its own card; it is not labelled as a group of one.
+$lone = extrachill_group_search_threads(
+	array( array_merge( $first_page['results'][0], array( 'ID' => 70, 'post_type' => 'reply', 'post_parent' => 69, 'matching_replies' => null ) ) ),
+	'AI music'
+);
+assert_same( null, $lone[0]['matching_replies'], 'A single reply should not be labelled as a matching-replies group.' );
 
 fwrite( STDOUT, "Search state cleanup and thread grouping tests passed.\n" );
 

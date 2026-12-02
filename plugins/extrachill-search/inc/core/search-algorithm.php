@@ -956,24 +956,6 @@ function extrachill_network_search( $search_term, $site_urls = array(), $args = 
 	$total_results = count( $all_results );
 	$all_results   = array_slice( $all_results, $args['offset'], $args['limit'] );
 
-	// Resolve paginated bbPress links only for the replies displayed on this page.
-	if ( ! empty( $args['group_threads'] ) && function_exists( 'bbp_get_reply_url' ) ) {
-		foreach ( $all_results as $index => $result ) {
-			if ( ! isset( $result['matching_reply_id'] ) ) {
-				continue;
-			}
-			switch_to_blog( (int) $result['site_id'] );
-			try {
-				$reply_url = bbp_get_reply_url( $result['matching_reply_id'] );
-				if ( $reply_url ) {
-					$all_results[ $index ]['permalink'] = $reply_url;
-				}
-			} finally {
-				restore_current_blog();
-			}
-		}
-	}
-
 	// Prefer JS-injected source_page over unreliable wp_get_referer().
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
 	$search_source_url = ! empty( $_GET['source_page'] ) ? esc_url_raw( wp_unslash( $_GET['source_page'] ) ) : wp_get_referer();
@@ -1061,14 +1043,20 @@ function extrachill_group_search_threads( array $results, $term ) {
 	}
 
 	foreach ( $threads as $thread ) {
-		if ( $thread['count'] > 0 ) {
-			$index                               = $thread['index'];
-			$cards[ $index ]['matching_replies']  = $thread['count'];
-			$cards[ $index ]['matching_reply_id'] = (int) $thread['reply']['ID'];
-			$cards[ $index ]['permalink']         = $thread['reply']['permalink'];
-			if ( 'topic' === $cards[ $index ]['post_type'] ) {
-				$cards[ $index ]['matching_reply_content'] = $thread['reply']['post_content'];
-			}
+		if ( $thread['count'] < 1 || ! isset( $thread['reply'] ) ) {
+			continue;
+		}
+		$index    = $thread['index'];
+		$is_topic = 'topic' === $cards[ $index ]['post_type'];
+		// A lone reply card is already the match; only label real groups.
+		if ( ! $is_topic && $thread['count'] < 2 ) {
+			continue;
+		}
+		// Topic cards link to the topic; reply cards to the best reply.
+		$cards[ $index ]['matching_replies']  = $thread['count'];
+		$cards[ $index ]['matching_reply_id'] = (int) $thread['reply']['ID'];
+		if ( $is_topic ) {
+			$cards[ $index ]['matching_reply_content'] = $thread['reply']['post_content'];
 		}
 	}
 
