@@ -2,6 +2,11 @@
 
 Maintained by Homeboy. Do not edit by hand.
 
+## [0.3.3] - 2026-12-02
+
+### Fixed
+- expose image result fields to the model as a text block
+
 ## [0.3.2] - 2026-11-29
 
 ### Fixed
