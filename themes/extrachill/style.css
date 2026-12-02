@@ -355,10 +355,12 @@ input[type="text"], input[type="email"], input[type="url"], input[type="password
 	box-sizing: border-box;
 }
 
+/* Search inputs are pills network-wide, matching badges and tags. */
 input[type="search"],
 .ec-search-box input {
 	border: 2px solid var(--interactive-active-border);
 	background-color: var(--interactive-active-bg);
+	border-radius: var(--border-radius-pill);
 }
 
 select {
@@ -719,7 +721,7 @@ a.author.url.fn, .forum-meta a {
 	padding: 0 var(--spacing-md);
 	border: 2px solid var(--interactive-active-border);
 	border-right: none;
-	border-radius: var(--border-radius-sm) 0 0 var(--border-radius-sm);
+	border-radius: var(--border-radius-pill) 0 0 var(--border-radius-pill);
 	background-color: var(--interactive-active-bg);
 	color: var(--text-color);
 	font-size: var(--font-size-base);
@@ -731,7 +733,7 @@ a.author.url.fn, .forum-meta a {
 	height: 48px;
 	border: 2px solid var(--interactive-active-border);
 	box-sizing: border-box;
-	border-radius: 0 var(--border-radius-sm) var(--border-radius-sm) 0;
+	border-radius: 0 var(--border-radius-pill) var(--border-radius-pill) 0;
 	display: inline-flex;
 	align-items: center;
 	justify-content: center;
@@ -1094,7 +1096,7 @@ body.sticky-header #masthead {
     padding: 0 var(--spacing-md);
     border: 2px solid var(--interactive-active-border);
     border-right: none;
-    border-radius: var(--border-radius-sm) 0 0 var(--border-radius-sm);
+    border-radius: var(--border-radius-pill) 0 0 var(--border-radius-pill);
     background-color: var(--interactive-active-bg);
     color: var(--text-color);
     font-size: var(--font-size-base);
@@ -1105,7 +1107,7 @@ body.sticky-header #masthead {
     height: 48px;
     border: 2px solid var(--interactive-active-border);
     box-sizing: border-box;
-    border-radius: 0 var(--border-radius-sm) var(--border-radius-sm) 0;
+    border-radius: 0 var(--border-radius-pill) var(--border-radius-pill) 0;
     display: inline-flex;
     align-items: center;
     justify-content: center;

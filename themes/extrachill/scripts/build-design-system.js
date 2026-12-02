@@ -464,6 +464,12 @@ ${ badgeColorTokens.map( colorSwatch ).join( '\n' ) }
         <button type="button" class="button-primary button-medium">Action</button>
       </div>
     </div>
+
+    <div class="example">
+      <h3 class="example__title">Search input</h3>
+      <p><input type="search" placeholder="Search shows" aria-label="Search example" /></p>
+      <p>Every <code>input[type="search"]</code> (and <code>.ec-search-box input</code>) is a pill, using <code>--border-radius-pill</code> to match badges and tags. The theme's shared rule handles it, so plugins don't restyle the radius. When a submit button is joined to the input, round the outer ends only so the pair reads as one pill.</p>
+    </div>
   </div>
 
   <h2>Breakpoints</h2>
