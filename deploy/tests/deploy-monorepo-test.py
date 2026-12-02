@@ -10,6 +10,7 @@ import yaml
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github/workflows/deploy-monorepo.yml"
+ACTIONS = ROOT / ".github/actions"
 
 
 def components(path):
@@ -59,16 +60,126 @@ class MonorepoDeployTest(unittest.TestCase):
         for step in actions:
             self.assertEqual(step["with"]["version"], "${{ env.HOMEBOY_VERSION }}")
             self.assertEqual(step["with"]["config-dir"], "deploy/homeboy")
-        gate = names["Prepare pinned Homeboy binary for the gate"]["run"]
-        self.assertIn('"${HOMEBOY_SHA256}"', gate)
-        self.assertIn("sha256sum --check --strict", gate)
+        pin = yaml.safe_load((ACTIONS / "setup-gate-homeboy/action.yml").read_text())
+        self.assertEqual(pin["runs"]["using"], "composite")
+        pin_script = pin["runs"]["steps"][0]["run"]
+        self.assertIn('"${HOMEBOY_SHA256}"', pin_script)
+        self.assertIn("sha256sum --check --strict", pin_script)
+        for definition in (workflow, legacy):
+            job_steps = definition["jobs"]["deploy"]["steps"]
+            setup = next(s for s in job_steps if s.get("name") == "Prepare pinned Homeboy binary for the gate")
+            self.assertEqual(setup["uses"], "./.github/actions/setup-gate-homeboy")
+            report = next(s for s in job_steps if s.get("name") == "Report to Discord")
+            self.assertEqual(report["env"]["GATE_OUTCOME"], "${{ steps.gate.outputs.rig-outcome }}")
+            self.assertEqual(report["env"]["GATE_SITE_ERRORS"], "${{ steps.gate.outputs.gate-site-errors }}")
         # Selection never mutates; only an enabled, non-dry-run Deploy does.
         self.assertTrue(names["Select outdated components"]["with"]["commands"].endswith("--outdated --dry-run"))
         self.assertIn("steps.plan.outputs.dry_run == 'false'", names["Deploy"]["if"])
         self.assertIn("--outdated --verify --confirm-dangerous", names["Deploy"]["with"]["commands"])
         order = [s.get("name") for s in steps]
         self.assertLess(order.index("Network rig gate"), order.index("Deploy"))
-        self.assertEqual(names["Network rig gate"]["env"]["HOMEBOY_SETTINGS_JSON"], "${{ steps.plan.outputs.gate_settings_json }}")
+        gate = names["Network rig gate"]
+        self.assertEqual(gate["id"], "gate")
+        self.assertEqual(gate["uses"], "./.github/actions/network-rig-gate")
+        self.assertEqual(gate["if"], "steps.plan.outputs.deploy_count != '0'")
+        self.assertEqual(gate["with"], {
+            "settings-json": "${{ steps.plan.outputs.gate_settings_json }}",
+            "config-root": "${{ runner.temp }}/gate-homeboy",
+            "summary-label": "Monorepo packages selected for the gate",
+        })
+        # No status override: a failed composite blocks the later Deploy via
+        # the workflow's implicit success() check.
+        self.assertNotIn("continue-on-error", gate)
+        self.assertEqual(names["Deploy"]["if"], "steps.plan.outputs.dry_run == 'false' && steps.plan.outputs.deploy_count != '0'")
+
+    def test_shared_gate_contract(self):
+        action = yaml.safe_load((ACTIONS / "network-rig-gate/action.yml").read_text())
+        self.assertEqual(action["runs"]["using"], "composite")
+        self.assertEqual(set(action["inputs"]), {"settings-json", "config-root", "summary-label"})
+        steps = {s["name"]: s for s in action["runs"]["steps"]}
+        self.assertEqual(steps["Set up Node.js for the network rig gate"]["with"]["node-version"], 24)
+        self.assertIn("google-chrome --version", steps["Check Chrome for the network rig gate"]["run"])
+        for name in ("Install extrachill-network rig", "Network rig gate"):
+            self.assertEqual(steps[name]["env"]["HOMEBOY_CONFIG_ROOT"], "${{ inputs.config-root || env.HOMEBOY_CONFIG_ROOT }}")
+            self.assertNotIn("continue-on-error", steps[name])
+        self.assertEqual(steps["Network rig gate"]["env"]["HOMEBOY_SETTINGS_JSON"], "${{ inputs.settings-json }}")
+        self.assertEqual(action["outputs"]["rig-outcome"]["value"], "${{ steps.gate.outcome }}")
+        self.assertEqual(action["outputs"]["gate-site-errors"]["value"], "${{ steps.gate_summary.outputs.gate_site_errors }}")
+        upload = steps["Upload network rig gate evidence"]
+        for step in (steps["Summarize network gate result"], upload):
+            self.assertEqual(step["if"], "always() && (steps.gate.outcome == 'success' || steps.gate.outcome == 'failure')")
+        self.assertEqual(upload["with"]["name"], "network-gate-evidence-${{ github.run_id }}")
+        self.assertEqual(upload["with"]["path"].splitlines(), [
+            "${{ runner.temp }}/extrachill-network-gate/rig-up-result.json",
+            "${{ runner.temp }}/extrachill-network-gate/artifacts",
+        ])
+
+    def test_codebox_check_runs_the_executable_launcher_and_fails_closed(self):
+        action = yaml.safe_load((ACTIONS / "network-rig-gate/action.yml").read_text())
+        check = next(s["run"] for s in action["runs"]["steps"] if s["name"] == "Verify WP Codebox from homeboy-action")
+        with tempfile.TemporaryDirectory() as directory:
+            launcher = Path(directory) / "wp-codebox"
+            env = {**os.environ, "HOMEBOY_WP_CODEBOX_BIN": str(launcher)}
+
+            def run_check():
+                return subprocess.run(["bash", "-c", check], env=env, capture_output=True).returncode
+
+            self.assertNotEqual(run_check(), 0)
+            launcher.write_text('#!/bin/sh\n[ "$1" = --version ] && printf "%s\\n" "$FIXTURE_VERSION"\n')
+            env["FIXTURE_VERSION"] = "0.28.2"
+            self.assertNotEqual(run_check(), 0)
+            launcher.chmod(0o755)
+            for version, expected_pass in [("0.28.1", False), ("0.28.2", True), ("0.34.5", True), ("", False)]:
+                with self.subTest(version=version):
+                    env["FIXTURE_VERSION"] = version
+                    self.assertEqual(run_check() == 0, expected_pass)
+
+    def test_gate_rejects_missing_package_settings_before_boot(self):
+        action = yaml.safe_load((ACTIONS / "network-rig-gate/action.yml").read_text())
+        boot = next(s["run"] for s in action["runs"]["steps"] if s.get("id") == "gate")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            cli = root / "homeboy"
+            cli.write_text('#!/bin/sh\nprintf "%s\\n" "$*" > "$RUNNER_TEMP/invocation"\n')
+            cli.chmod(0o755)
+            env = {**os.environ, "RUNNER_TEMP": directory, "HOMEBOY_GATE_BIN_DIR": directory}
+            for settings in ("", "not-json", "{}", '{"extrachill_monorepo_packages":{}}'):
+                with self.subTest(settings=settings):
+                    result = subprocess.run(["bash", "-c", boot], capture_output=True, env={
+                        **env, "HOMEBOY_SETTINGS_JSON": settings,
+                    })
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertFalse((root / "invocation").exists())
+            subprocess.run(["bash", "-c", boot], check=True, env={
+                **env, "HOMEBOY_SETTINGS_JSON": '{"extrachill_monorepo_packages":{"fixture":{}}}',
+            })
+            self.assertEqual((root / "invocation").read_text().strip(),
+                             f"rig up extrachill-network --output {root}/extrachill-network-gate/rig-up-result.json")
+
+    def test_failure_summary_extracts_site_errors_even_without_a_run_id(self):
+        action = yaml.safe_load((ACTIONS / "network-rig-gate/action.yml").read_text())
+        summary = next(s["run"] for s in action["runs"]["steps"] if s.get("id") == "gate_summary")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            gate = root / "extrachill-network-gate"
+            artifacts = gate / "artifacts"
+            artifacts.mkdir(parents=True)
+            error = "extrachill-network: docs.extrachill.com missing expected plugins"
+            (artifacts / "errors.jsonl").write_text(json.dumps({"error": error}))
+            (artifacts / "recipe.json").write_text(json.dumps({"template": "extrachill-network: $site missing expected plugins"}))
+            (gate / "rig-up-result.json").write_text(json.dumps({"data": {"payload": {"pipeline": {
+                "steps": [{"label": "Load site", "status": "fail"}],
+            }}}}))
+            subprocess.run(["bash", "-c", summary], check=True, capture_output=True, env={
+                **os.environ, "RUNNER_TEMP": directory, "GITHUB_OUTPUT": str(root / "output"),
+                "GITHUB_STEP_SUMMARY": str(root / "summary"), "GATE_OUTCOME": "failure",
+                "SUMMARY_LABEL": "Fixture packages", "GATE_SETTINGS": "{}",
+            })
+            text = (root / "summary").read_text()
+            for detail in ("FAILED — deploy blocked", "Fixture packages:", "Load site (fail)", error):
+                self.assertIn(detail, text)
+            self.assertNotIn("$site", text)
+            self.assertIn(f"gate_site_errors<<GATE_SITE_ERRORS_EOF\n{error}\n", (root / "output").read_text())
 
     def test_frontend_build_failures_fail_closed(self):
         # #2038: the WordPress build downgrades a failed frontend build to a

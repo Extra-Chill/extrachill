@@ -1,0 +1,185 @@
+name: Network rig gate
+description: Boot the disposable extrachill-network sandbox and retain evidence before deploying.
+inputs:
+  settings-json:
+    description: Homeboy settings JSON with the prepared packages and any release pins.
+    required: true
+  config-root:
+    description: Optional Homeboy config root for rig install and up; otherwise use the job environment.
+    required: false
+  summary-label:
+    description: Heading introducing the settings in the run summary.
+    required: true
+outputs:
+  rig-outcome:
+    description: Outcome of rig up, distinct from setup or evidence upload failures.
+    value: ${{ steps.gate.outcome }}
+  gate-site-errors:
+    description: Site-level failure detail for downstream notifications, when available.
+    value: ${{ steps.gate_summary.outputs.gate_site_errors }}
+runs:
+  using: composite
+  steps:
+    - name: Set up Node.js for the network rig gate
+      uses: actions/setup-node@v6
+      with:
+        node-version: 24
+
+    # Use homeboy-action's provisioned CLI. The release artifact is a shell
+    # launcher, so invoke it directly. v0.28.2+ keeps server-side HTTP to
+    # mapped production hostnames inside the sandbox (wp-codebox#2534).
+    - name: Verify WP Codebox from homeboy-action
+      shell: bash
+      run: |
+        set -euo pipefail
+        if [ -z "${HOMEBOY_WP_CODEBOX_BIN:-}" ] || [ ! -x "${HOMEBOY_WP_CODEBOX_BIN}" ]; then
+          echo "::error::HOMEBOY_WP_CODEBOX_BIN is not set or missing; homeboy-action did not provision WP Codebox. Refusing to deploy ungated."
+          exit 1
+        fi
+        version="$("${HOMEBOY_WP_CODEBOX_BIN}" --version | tr -d '[:space:]')"
+        echo "WP Codebox ${version} at ${HOMEBOY_WP_CODEBOX_BIN}"
+        if [[ ! "${version}" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] ||
+          [ "$(printf '%s\n%s\n' 0.28.2 "${version}" | sort -V | head -1)" != "0.28.2" ]; then
+          echo "::error::WP Codebox must report a release version of at least 0.28.2 (theme zips, mapped-domain redirects, production egress fence). Refusing to deploy ungated."
+          exit 1
+        fi
+
+    # The runner image ships Google Chrome; WP Codebox launches it through
+    # WP_CODEBOX_BROWSER_CHANNEL instead of downloading Playwright's Chromium
+    # and its apt dependencies on every run (up to ~4 min).
+    - name: Check Chrome for the network rig gate
+      shell: bash
+      run: |
+        set -euo pipefail
+        if ! command -v google-chrome >/dev/null; then
+          echo "::error::Google Chrome is not on this runner; the rig gate cannot launch a browser. Refusing to deploy ungated."
+          exit 1
+        fi
+        google-chrome --version
+
+    - name: Install extrachill-network rig
+      shell: bash
+      env:
+        HOMEBOY_CONFIG_ROOT: ${{ inputs.config-root || env.HOMEBOY_CONFIG_ROOT }}
+      run: |
+        set -euo pipefail
+        if [ ! -x "${HOMEBOY_GATE_BIN_DIR:?Pinned Homeboy directory is required}/homeboy" ]; then
+          echo "::error::The pinned Homeboy binary is missing or not executable. Refusing to deploy ungated."
+          exit 1
+        fi
+        export PATH="${HOMEBOY_GATE_BIN_DIR}:${PATH}"
+        homeboy rig install "${GITHUB_WORKSPACE}"
+
+    - name: Network rig gate
+      id: gate
+      shell: bash
+      env:
+        GH_TOKEN: ${{ github.token }}
+        HOMEBOY_ARTIFACT_ROOT: ${{ runner.temp }}/extrachill-network-gate/artifacts
+        HOMEBOY_CONFIG_ROOT: ${{ inputs.config-root || env.HOMEBOY_CONFIG_ROOT }}
+        HOMEBOY_SETTINGS_JSON: ${{ inputs.settings-json }}
+      run: |
+        set -euo pipefail
+        export PATH="${HOMEBOY_GATE_BIN_DIR}:${PATH}"
+        if ! jq -e '.extrachill_monorepo_packages | type == "object" and length > 0' >/dev/null <<<"${HOMEBOY_SETTINGS_JSON}"; then
+          echo "::error::Network rig settings must include the monorepo package map. Refusing to deploy ungated."
+          exit 1
+        fi
+        mkdir -p "${RUNNER_TEMP}/extrachill-network-gate"
+        homeboy rig up extrachill-network --output "${RUNNER_TEMP}/extrachill-network-gate/rig-up-result.json"
+
+    # Fail closed, loudly (extrachill-network#264 point 5): name the
+    # failing site(s) and error rather than leaving a bare red X. Grep for
+    # "extrachill-network: " because that is the literal prefix every
+    # site-naming RuntimeException in run.mjs's activation and assertion
+    # steps throws (e.g. "extrachill-network: docs.extrachill.com missing
+    # expected plugins: ..."); it is the most direct path to the failing
+    # site without re-deriving step-to-site identity from wp-codebox's own
+    # opaque per-step runtime directories. Never lets a parsing hiccup here
+    # mask the real pass/fail signal, which is already the gate step's own
+    # exit code.
+    - name: Summarize network gate result
+      id: gate_summary
+      env:
+        GATE_SETTINGS: ${{ inputs.settings-json }}
+        SUMMARY_LABEL: ${{ inputs.summary-label }}
+        GATE_OUTCOME: ${{ steps.gate.outcome }}
+      if: always() && (steps.gate.outcome == 'success' || steps.gate.outcome == 'failure')
+      shell: bash
+      run: |
+        set -euo pipefail
+        result="${RUNNER_TEMP}/extrachill-network-gate/rig-up-result.json"
+        artifacts_dir="${RUNNER_TEMP}/extrachill-network-gate/artifacts"
+
+        if [ "${GATE_OUTCOME}" = "success" ]; then
+          {
+            echo "## :white_check_mark: Network rig gate: PASSED"
+            echo
+            echo "All 11 sites in \`rigs/extrachill-network/network-topology.json\` activated the expected plugins and served an anonymous page load with no fatal marker and no console/page errors. ${SUMMARY_LABEL}:"
+            echo '```json'
+            echo "${GATE_SETTINGS}"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+          exit 0
+        fi
+
+        echo "::error::extrachill-network gate FAILED — deploy is blocked. See the run summary and uploaded evidence artifact."
+        {
+          echo "## :no_entry: Network rig gate: FAILED — deploy blocked"
+          echo
+          echo "${SUMMARY_LABEL}:"
+          echo '```json'
+          echo "${GATE_SETTINGS}"
+          echo '```'
+        } >> "${GITHUB_STEP_SUMMARY}"
+
+        if [ -s "${result}" ]; then
+          run_id="$(jq -r '.data.payload.run_id // empty' "${result}" 2>/dev/null || true)"
+          failed_steps="$(jq -r '.data.payload.pipeline.steps[]? | select(.status != "pass") | "- " + .label + " (" + .status + ")"' "${result}" 2>/dev/null || true)"
+          {
+            echo
+            echo "Failed pipeline step(s):"
+            echo "${failed_steps:-"(pipeline summary unavailable)"}"
+            if [ -n "${run_id}" ]; then
+              echo "Evidence: \`homeboy runs evidence ${run_id}\`"
+            fi
+          } >> "${GITHUB_STEP_SUMMARY}"
+        else
+          echo "(homeboy rig up produced no structured output to summarize; see the 'Network rig gate' step log directly.)" >> "${GITHUB_STEP_SUMMARY}"
+        fi
+
+        # The recipe JSON itself embeds run.mjs's PHP source (activation
+        # retry + assertion code), so a naive grep for "extrachill-network:
+        # " always matches that source's own RuntimeException templates
+        # (e.g. "... ' . $site->domain . ' missing expected plugins: ...")
+        # even on a passing run. Every one of those templates contains a
+        # literal PHP `$variable` reference; a real, thrown, interpolated
+        # message never does. Filtering out `$` keeps the signal.
+        site_errors="$(grep -rho 'extrachill-network: [^"\\]\{1,300\}' "${artifacts_dir}" 2>/dev/null | grep -v '\$' | sort -u | head -20 || true)"
+        if [ -n "${site_errors}" ]; then
+          {
+            echo
+            echo "Site-level failure detail:"
+            echo '```'
+            echo "${site_errors}"
+            echo '```'
+          } >> "${GITHUB_STEP_SUMMARY}"
+          {
+            echo "gate_site_errors<<GATE_SITE_ERRORS_EOF"
+            echo "${site_errors}"
+            echo "GATE_SITE_ERRORS_EOF"
+          } >> "${GITHUB_OUTPUT}"
+        else
+          echo "No site-naming assertion error found in the gate's own artifacts (browser console/page-load assertions fail without one — see the uploaded evidence artifact for per-site console.jsonl / errors.jsonl / screenshot.png)." >> "${GITHUB_STEP_SUMMARY}"
+        fi
+
+    - name: Upload network rig gate evidence
+      if: always() && (steps.gate.outcome == 'success' || steps.gate.outcome == 'failure')
+      uses: actions/upload-artifact@v7
+      with:
+        name: network-gate-evidence-${{ github.run_id }}
+        path: |
+          ${{ runner.temp }}/extrachill-network-gate/rig-up-result.json
+          ${{ runner.temp }}/extrachill-network-gate/artifacts
+        if-no-files-found: warn
+        retention-days: 30
