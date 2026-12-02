@@ -41,7 +41,11 @@ function extrachill_community_edit_rest_route() {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended, WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Matched against exact routes below; core authenticates REST requests.
 	$route = $_POST['rest_route'] ?? $_GET['rest_route'] ?? null;
 	if ( null !== $route ) {
-		return is_string( $route ) ? ( untrailingslashit( wp_unslash( $route ) ) ?: '/' ) : '/';
+		if ( ! is_string( $route ) ) {
+			return '/';
+		}
+		$route = untrailingslashit( wp_unslash( $route ) );
+		return '' !== $route ? $route : '/';
 	}
 
 	if ( ! isset( $_SERVER['REQUEST_URI'] ) ) {
@@ -60,7 +64,11 @@ function extrachill_community_edit_rest_route() {
 		return '/';
 	}
 
-	return 0 === strpos( $path, $prefix ) ? ( untrailingslashit( substr( $path, strlen( $prefix ) - 1 ) ) ?: '/' ) : '';
+	if ( 0 !== strpos( $path, $prefix ) ) {
+		return '';
+	}
+	$route = untrailingslashit( substr( $path, strlen( $prefix ) - 1 ) );
+	return '' !== $route ? $route : '/';
 }
 
 /**
@@ -320,10 +328,11 @@ function extrachill_community_preload_edit_post_type( $type ) {
 		return;
 	}
 
-	$preload    = rest_preload_api_request( array(), '/wp/v2/types?context=view' );
-	$path       = '/wp/v2/types/' . $type;
-	$request    = new WP_REST_Request( 'GET', $path );
+	$preload = rest_preload_api_request( array(), '/wp/v2/types?context=view' );
+	$path    = '/wp/v2/types/' . $type;
+	$request = new WP_REST_Request( 'GET', $path );
 	$request->set_query_params( array( 'context' => 'edit' ) );
+
 	$controller = new WP_REST_Post_Types_Controller();
 	$response   = $controller->prepare_item_for_response( $post_type, $request );
 
