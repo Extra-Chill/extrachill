@@ -204,7 +204,7 @@ function ec_network_link_page_edit_endpoints( $endpoints, $link_page_id = 0 ) {
 	if ( ! empty( $endpoints['configuration_url'] ) ) {
 		return $endpoints;
 	}
-	$owner = $link_page_id ? ec_get_link_page_owner( $link_page_id ) : null;
+	$owner = $link_page_id && function_exists( 'ec_get_link_page_owner' ) ? ec_get_link_page_owner( $link_page_id ) : null;
 	$base  = $link_page_id ? '' : ec_network_link_page_artist_api_base();
 	$url   = is_array( $owner )
 		? get_rest_url( (int) $owner['blog_id'], 'extrachill/v1/link-pages/editor-configuration' )
@@ -221,6 +221,9 @@ add_filter( 'ec_link_page_edit_endpoints', 'ec_network_link_page_edit_endpoints'
 
 /** Run the read ability where the Link Page's owner provider is loaded. */
 function ec_network_link_page_analytics_config( $config, $link_page_id ) {
+	if ( ! function_exists( 'ec_get_link_page_owner' ) ) {
+		return $config;
+	}
 	$owner = ec_get_link_page_owner( $link_page_id );
 	if ( is_wp_error( $owner ) || empty( $owner['blog_id'] ) || get_current_blog_id() === (int) $owner['blog_id'] ) {
 		return $config;
