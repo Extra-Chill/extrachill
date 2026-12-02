@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.28.0] - 2026-12-02
+
+### Added
+- pill-radius search inputs network-wide
+
 ## [2.27.0] - 2026-11-30
 
 ### Added
