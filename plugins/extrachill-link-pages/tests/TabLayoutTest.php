@@ -414,6 +414,59 @@ final class TabLayoutTest extends TestCase {
 		$this->assertSame( 'News', $feeds[ $tab['section_ids'][1] ]['section_title'] );
 	}
 
+	public function test_shows_feed_uses_the_same_events_ability_for_each_owner_type(): void {
+		$GLOBALS['ec_test']['cross_site_requests'] = array();
+		$GLOBALS['ec_test']['cross_site_response'] = array(
+			'upcoming' => array(
+				array(
+					'title'      => 'Local Show',
+					'permalink'  => 'https://events.test/local-show/',
+					'date_iso'   => '2030-06-14T20:00:00+00:00',
+					'venue_name' => 'Lo-Fi',
+					'ticket_url' => 'https://tickets.test/local-show/',
+				),
+			),
+		);
+		foreach ( array( 'post:4:artist_profile:12', 'term:7:venue:1524', 'term:7:promoter:220' ) as $index => $reference ) {
+			$this->assertSame(
+				array(
+					array(
+						'title'      => 'Local Show',
+						'url'        => 'https://events.test/local-show/',
+						'date'       => '2030-06-14T20:00:00+00:00',
+						'excerpt'    => 'Lo-Fi',
+						'ticket_url' => 'https://tickets.test/local-show/',
+					),
+				),
+				ec_link_page_shows_feed_items( array( 'owner_reference' => $reference ), array( 'type' => 'shows' ), 3 )
+			);
+			$this->assertSame(
+				array(
+					'events',
+					'GET',
+					'/wp-abilities/v1/abilities/extrachill-events/upcoming-shows-for-owner/run',
+					array(
+						'query' => array(
+							'input' => array(
+								'owner_reference' => $reference,
+								'limit'           => 3,
+							),
+						),
+					),
+				),
+				$GLOBALS['ec_test']['cross_site_requests'][ $index ]
+			);
+		}
+	}
+
+	public function test_shows_feed_is_empty_when_events_ability_fails_or_has_no_shows(): void {
+		$context = array( 'owner_reference' => 'term:7:venue:1524' );
+		foreach ( array( array( 'upcoming' => array() ), new WP_Error( 'rest_no_route', 'Events adapter unavailable.' ) ) as $response ) {
+			$GLOBALS['ec_test']['cross_site_response'] = $response;
+			$this->assertSame( array(), ec_link_page_shows_feed_items( $context, array(), 3 ) );
+		}
+	}
+
 	public function test_products_source_is_registered_by_link_pages_and_reads_the_shop_ability(): void {
 		ec_register_link_page_feed_sources();
 		ec_register_link_page_platform_feed_sources();

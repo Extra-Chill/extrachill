@@ -96,11 +96,6 @@ function extrachill_events_ability_events_by_artist( array $input ) {
 		return $resolved;
 	}
 
-	$ability = wp_get_ability( 'data-machine-events/events-by-term' );
-	if ( ! $ability ) {
-		return new WP_Error( 'ability_unavailable', __( 'The events-by-term ability is not available.', 'extrachill-events' ), array( 'status' => 500 ) );
-	}
-
 	$delegate_input = array(
 		'taxonomy' => 'artist',
 		'term_id'  => $resolved['term_id'],
@@ -112,6 +107,22 @@ function extrachill_events_ability_events_by_artist( array $input ) {
 		$delegate_input['limit'] = absint( $input['limit'] );
 	}
 
+	return extrachill_events_query_events_by_term( $delegate_input );
+}
+
+/**
+ * Run the canonical term query and event hydration in Events-site context.
+ *
+ * @param array $input Local taxonomy, term ID and optional scope and limit.
+ * @param bool  $with_upcoming_tickets Include ticket links on upcoming items.
+ * @return array|WP_Error
+ */
+function extrachill_events_query_events_by_term( array $input, bool $with_upcoming_tickets = false ) {
+	$ability = wp_get_ability( 'data-machine-events/events-by-term' );
+	if ( ! $ability ) {
+		return new WP_Error( 'ability_unavailable', __( 'The events-by-term ability is not available.', 'extrachill-events' ), array( 'status' => 500 ) );
+	}
+
 	$events_blog_id = (int) ec_get_blog_id( 'events' );
 	if ( $events_blog_id < 1 ) {
 		return new WP_Error( 'events_site_unresolved', __( 'Could not resolve the Events site.', 'extrachill-events' ), array( 'status' => 500 ) );
@@ -119,7 +130,23 @@ function extrachill_events_ability_events_by_artist( array $input ) {
 
 	switch_to_blog( $events_blog_id );
 	try {
-		return $ability->execute( $delegate_input );
+		$result = $ability->execute( $input );
+		if ( $with_upcoming_tickets && is_array( $result ) ) {
+			foreach ( $result['upcoming'] ?? array() as $index => $event ) {
+				$url      = (string) ( $event['ticket_url'] ?? '' );
+				$event_id = (int) ( $event['event_id'] ?? 0 );
+				if ( '' === $url && $event_id > 0 ) {
+					$url = (string) get_post_meta( $event_id, '_datamachine_ticket_url', true );
+				}
+				$url = esc_url_raw( $url, array( 'http', 'https' ) );
+				// Gated tickets must be opened from the event page, not exposed as raw links.
+				if ( function_exists( '\DataMachineEvents\Core\data_machine_events_is_gated_ticket_url' ) && \DataMachineEvents\Core\data_machine_events_is_gated_ticket_url( $url ) ) {
+					$url = '';
+				}
+				$result['upcoming'][ $index ]['ticket_url'] = '' !== $url ? $url : $event['permalink'];
+			}
+		}
+		return $result;
 	} finally {
 		restore_current_blog();
 	}

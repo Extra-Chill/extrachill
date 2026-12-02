@@ -54,3 +54,4 @@ require_once __DIR__ . '/events-get-venue.php';
 require_once __DIR__ . '/events-public-entity-projections.php';
 require_once __DIR__ . '/events-check-venue-duplicate.php';
 require_once __DIR__ . '/events-by-artist.php';
+require_once __DIR__ . '/upcoming-shows-for-owner.php';

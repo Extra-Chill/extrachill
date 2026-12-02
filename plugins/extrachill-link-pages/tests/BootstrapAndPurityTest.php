@@ -35,6 +35,22 @@ final class BootstrapAndPurityTest extends TestCase {
 		return json_decode( implode( "\n", $output ), true );
 	}
 
+	public function test_shows_feed_uses_loaded_adapter_and_handles_absent_runtime(): void {
+		$unavailable = $this->fixture( 'shows-feed-adapter.php', array( 'SHOWS_ADAPTER' => 'unavailable' ) );
+		$this->assertSame( array(), $unavailable['items'] );
+
+		$direct = $this->fixture( 'shows-feed-adapter.php', array( 'SHOWS_ADAPTER' => 'direct' ) );
+		$this->assertSame(
+			array(
+				'owner_reference' => 'term:7:venue:1524',
+				'limit'           => 3,
+			),
+			$direct['input']
+		);
+		$this->assertCount( 1, $direct['items'] );
+		$this->assertSame( 'https://events.test/local-show/', $direct['items'][0]['ticket_url'] );
+	}
+
 	public function test_activation_coexists_with_loaded_fallback_symbols(): void {
 		$result = $this->fixture( 'activation-coexistence.php' );
 		$this->assertTrue( $result['ready'] );
