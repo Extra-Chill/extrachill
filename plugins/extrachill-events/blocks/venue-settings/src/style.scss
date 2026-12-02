@@ -359,6 +359,32 @@
 	border-bottom: 0;
 }
 
+.ec-venue-settings__logo,
+.ec-venue-settings__logo-actions {
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: var(--spacing-sm);
+}
+
+.ec-venue-settings__logo {
+	margin-block-end: var(--spacing-md);
+}
+
+.ec-venue-settings__logo-preview {
+	max-width: min(100%, 8rem);
+	max-height: 8rem;
+	object-fit: contain;
+}
+
+@media screen and (max-width: bp.$bp-sm) {
+	.ec-venue-settings__logo,
+	.ec-venue-settings__logo-actions {
+		flex-direction: column;
+		align-items: flex-start;
+	}
+}
+
 .ec-venue-settings__dirty {
 	font-size: 0.9rem;
 	font-weight: 600;

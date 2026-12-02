@@ -18,7 +18,7 @@ import {
 /**
  * Internal dependencies
  */
-import { errorDetails, runAbility } from './api';
+import { errorDetails, runAbility, uploadVenueLogo } from './api';
 import { ClaimPanel, ClaimsTab } from './claims-tab';
 import {
 	ManagedIdentitySelector,
@@ -32,7 +32,7 @@ import { LoadingPanel, Status } from './status';
 import { TeamTab } from './team-tab';
 import { TicketsTab } from './tickets-tab';
 import { VenueWorkspaceHeader } from './venue-workspace-header';
-import { profileChanges, sameDocument } from './state';
+import { hasProfileChanges, profileChanges } from './state';
 
 // Extensions wrap the shell with feature-owned state. Tabs consume that state
 // through their extension id, without the shell importing feature modules.
@@ -113,10 +113,9 @@ export function VenueSettingsApp( { context } ) {
 	const venueDirty = scopedVenues.some( ( venue ) => {
 		const profile = profiles[ venue.id ];
 		const profileBaseline = profileBaselines[ venue.id ];
-		return Boolean(
-			profile &&
-			profileBaseline &&
-			! sameDocument( profile, profileBaseline )
+		return (
+			Boolean( savingProfiles[ venue.id ] ) ||
+			hasProfileChanges( profile, profileBaseline )
 		);
 	} );
 	const linkPageDirty = Object.values( linkPageDirtyByIdentity ).some(
@@ -260,29 +259,57 @@ export function VenueSettingsApp( { context } ) {
 		}
 		window.location.assign( url.toString() );
 	};
-	const saveProfile = async ( venue ) => {
-		const profile = profiles[ venue.id ];
+	// A File replaces the logo, null clears it, and undefined saves text edits.
+	const saveProfile = async ( venue, logoFile ) => {
 		const baseline = profileBaselines[ venue.id ];
+		const draft = profileChanges( profiles[ venue.id ], baseline );
+		const isLogoChange = logoFile !== undefined;
 		setVenueState( setSavingProfiles, venue.id, true );
-		setVenueState( setProfileStatuses, venue.id, null );
+		const setStatus = ( status ) =>
+			setVenueState(
+				setProfileStatuses,
+				venue.id,
+				status && { ...status, forLogo: isLogoChange }
+			);
+		setStatus(
+			logoFile ? { tone: 'info', message: 'Uploading logo...' } : null
+		);
 		try {
+			let changes = draft;
+			if ( isLogoChange ) {
+				const attachmentId = logoFile
+					? await uploadVenueLogo( venue.id, logoFile )
+					: 0;
+				changes = { logo_attachment_id: attachmentId };
+				setStatus( {
+					tone: 'info',
+					message: 'Saving logo...',
+				} );
+			}
 			const result = await runAbility(
 				'extrachill/update-venue-profile',
 				{
 					venue_term_id: venue.id,
 					expected_revision: baseline.revision,
-					profile: profileChanges( profile, baseline ),
+					profile: changes,
 				}
 			);
-			setVenueState( setProfiles, venue.id, result.profile );
+			// Logo actions save immediately without committing unrelated text edits.
+			setVenueState(
+				setProfiles,
+				venue.id,
+				isLogoChange ? { ...result.profile, ...draft } : result.profile
+			);
 			setVenueState( setProfileBaselines, venue.id, result.profile );
-			setVenueState( setProfileStatuses, venue.id, {
+			setStatus( {
 				tone: 'success',
-				message: 'Venue profile saved.',
+				message: isLogoChange
+					? 'Venue logo updated.'
+					: 'Venue profile saved.',
 			} );
 		} catch ( error ) {
 			const details = errorDetails( error );
-			setVenueState( setProfileStatuses, venue.id, {
+			setStatus( {
 				tone: details.status === 409 ? 'warning' : 'error',
 				message:
 					details.status === 409
@@ -379,6 +406,7 @@ export function VenueSettingsApp( { context } ) {
 						setVenueState( setProfiles, venue.id, value )
 					}
 					onSave={ () => saveProfile( venue ) }
+					onLogoChange={ ( file ) => saveProfile( venue, file ) }
 					saving={ Boolean( savingProfiles[ venue.id ] ) }
 					status={ profileStatuses[ venue.id ] }
 					idPrefix={ idPrefix }

@@ -40,6 +40,25 @@ export const runAbility = ( name, input = {} ) => {
 	} );
 };
 
+export const uploadVenueLogo = async ( venueId, file ) => {
+	const body = new FormData();
+	body.append( 'context', 'venue_logo' );
+	body.append( 'target_id', venueId );
+	body.append( 'file', file );
+	const result = await apiFetch( {
+		path: '/extrachill/v1/media',
+		method: 'POST',
+		body,
+	} );
+	if (
+		! Number.isInteger( result?.attachment_id ) ||
+		result.attachment_id <= 0
+	) {
+		throw new Error( 'The upload did not return a valid logo attachment.' );
+	}
+	return result.attachment_id;
+};
+
 export const errorDetails = ( error ) => ( {
 	code: error?.code || 'venue_settings_request_failed',
 	message: error?.message || 'The request could not be completed.',
