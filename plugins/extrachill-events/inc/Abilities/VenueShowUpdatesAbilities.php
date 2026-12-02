@@ -94,7 +94,7 @@ class VenueShowUpdatesAbilities {
 	}
 
 	/**
-	 * Venue team managers (and site admins, via the team policy) may export.
+	 * Venue owners, site administrators, and events staff may export under the team policy.
 	 *
 	 * @param array $input Ability input.
 	 * @return true|\WP_Error

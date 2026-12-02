@@ -1399,7 +1399,7 @@ Registration: [`VenueOnboardingAbilities.php`](../inc/Abilities/VenueOnboardingA
 - **Purpose:** Invite someone to a venue team by email.
 - **Input:** `venue_term_id` (integer), `email` (email), `is_owner` (boolean), all required.
 - **Output:** Invitation record with `delivery_queued` and `account_created`.
-- **Permission:** `ec_manage_venue_members`.
+- **Permission:** `ec_manage_venue_members`. Active owners can invite to their venue; site administrators and Extra Chill Team members with `access_events_admin` can invite to any venue, even one with no members. Execution-principal ceilings still apply.
 - **Exposure:** `show_in_rest: true`; venue-settings Team tab.
 - **Side effects:** Like `extrachill/invite-promoter-member`: may create an unclaimed account, persists the invitation and queues email delivery.
 
@@ -1446,7 +1446,7 @@ Registration: [`VenueOnboardingAbilities.php`](../inc/Abilities/VenueOnboardingA
 - `extrachill/status-venue-partner-key`
 
 All take `{venue_term_id: integer >= 1}` and execute on the events site.
-TeamAuthorization requires `manage_members` on that exact venue (or its administrator override).
+`manage_members` is available to active owners of that venue, site administrators, and Extra Chill Team members with `access_events_admin`. The staff and administrator overrides do not require venue membership and still respect the execution-principal ceiling.
 These abilities are not REST-exposed. Output includes `venue_term_id`, `active`,
 `created_at`, `issued_by`, `last_four`, and `last_used_at` (nullable when absent).
 Issue and rotate additionally return `key`, shown only in that response. Issue

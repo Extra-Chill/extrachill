@@ -5,9 +5,9 @@
  * @package ExtraChillEvents\Tests
  */
 
+use ExtraChill\Users\Teams\TeamMembershipRepository;
 use ExtraChillEvents\Core\TeamAuthorization;
 use ExtraChillEvents\Core\TeamCapabilities;
-use ExtraChillEvents\Core\VenueMembershipRepository;
 
 require_once __DIR__ . '/VenueMembershipAuthorizationTest.php';
 require_once __DIR__ . '/PromoterAuthorityTest.php';
@@ -40,28 +40,17 @@ final class TeamAuthorizationTest extends \PHPUnit\Framework\TestCase {
 				4 => new WP_User( 4 ),
 			),
 			'administrators'    => array( 1 => true ),
-			'team_access'       => array(
-				2 => true,
-				3 => true,
-				4 => true,
-			),
+			'team_access'       => array(),
 			'feature_available' => true,
 		);
 		TeamCapabilities::register();
+		$memberships = new TeamMembershipRepository();
 		foreach ( array(
 			2 => true,
 			3 => false,
 		) as $user => $owner ) {
-			$result = ( new VenueMembershipRepository() )->create(
-				array(
-					'venue_term_id'      => 55,
-					'user_id'            => $user,
-					'is_owner'           => $owner,
-					'status'             => 'active',
-					'created_by_user_id' => 1,
-				)
-			);
-			$this->assertIsArray( $result );
+			$result = $memberships->insert( 'venue', $memberships->new_row( 'venue', 55, $user, $owner, 1 ) );
+			$this->assertIsInt( $result );
 		}
 	}
 
@@ -76,9 +65,10 @@ final class TeamAuthorizationTest extends \PHPUnit\Framework\TestCase {
 			3 => true,
 			4 => false,
 		) as $user => $allowed ) {
+			$this->assertSame( 2 === $user, user_can( $user, 'ec_manage_venue_members', 55 ) );
+			$GLOBALS['venue_membership_test']['team_access'][ $user ] = true;
 			$this->assertSame( $allowed, user_can( $user, 'ec_access_venue', 55 ) );
 			$this->assertSame( 2 === $user, user_can( $user, 'ec_manage_venue_finances', 55 ) );
-			$this->assertSame( 2 === $user, user_can( $user, 'ec_manage_venue_members', 55 ) );
 			$this->assertFalse( user_can( $user, 'ec_access_promoter', 55 ) );
 			$this->assertFalse( user_can( $user, 'ec_manage_promoter_members', 55 ) );
 		}
@@ -90,10 +80,44 @@ final class TeamAuthorizationTest extends \PHPUnit\Framework\TestCase {
 		$this->assertFalse( user_can( 2, 'ec_access_venue', 55 ) );
 	}
 
+	/** The staff override is limited to member management, for both authorization paths. */
+	public function test_events_staff_without_venue_membership_can_only_manage_members(): void {
+		$authorization = new TeamAuthorization();
+		foreach ( array( false, true ) as $staff ) {
+			$GLOBALS['venue_membership_test']['team_access'][4] = $staff;
+			foreach ( TeamAuthorization::actions( 'venue' ) as $action ) {
+				foreach ( array( $authorization->authorize( 4, 'venue', 55, $action ), $authorization->authorize_locked( 4, 'venue', 55, $action, array() ) ) as $result ) {
+					if ( $staff && TeamAuthorization::ACTION_MANAGE_MEMBERS === $action ) {
+						$this->assertTrue( $result );
+					} else {
+						$this->assertInstanceOf( WP_Error::class, $result );
+						$this->assertSame( 'venue_action_forbidden', $result->get_error_code() );
+					}
+				}
+			}
+		}
+	}
+
+	/** A staff actor without membership cannot bypass a restricted principal ceiling. */
+	public function test_venue_staff_override_enforces_principal_ceiling(): void {
+		$authorization = new TeamAuthorization();
+		$action        = TeamAuthorization::ACTION_MANAGE_MEMBERS;
+		$GLOBALS['venue_membership_test']['team_access'][4]            = true;
+		$GLOBALS['promoter_link_page_fixture']['principal_user_id']      = 4;
+		$GLOBALS['promoter_link_page_fixture']['principal_capabilities'] = array( 'read' );
+		$this->assertSame( 'venue_action_forbidden', $authorization->authorize( 4, 'venue', 55, $action )->get_error_code() );
+		$this->assertSame( 'venue_action_forbidden', $authorization->authorize_locked( 4, 'venue', 55, $action, array() )->get_error_code() );
+
+		$GLOBALS['promoter_link_page_fixture']['principal_capabilities'] = array( TeamAuthorization::ACCESS_CAPABILITY );
+		$this->assertTrue( $authorization->authorize( 4, 'venue', 55, $action ) );
+		$this->assertTrue( $authorization->authorize_locked( 4, 'venue', 55, $action, array() ) );
+	}
+
 	/** Venue owner actions enforce the same ceiling for ordinary and locked reads. */
 	public function test_venue_owner_actions_enforce_principal_ceiling(): void {
 		$authorization = new TeamAuthorization();
 		$locked        = array_values( $GLOBALS['wpdb']->rows['wp_7_ec_venue_members'] );
+		$GLOBALS['venue_membership_test']['team_access'][2]        = true;
 		$GLOBALS['promoter_link_page_fixture']['principal_user_id'] = 2;
 		foreach ( array( array(), array( TeamAuthorization::ACCESS_CAPABILITY ) ) as $ceiling ) {
 			$GLOBALS['promoter_link_page_fixture']['principal_capabilities'] = $ceiling;
@@ -129,11 +153,13 @@ final class TeamAuthorizationTest extends \PHPUnit\Framework\TestCase {
 	public function test_web_venue_authority_is_unchanged(): void {
 		$authorization = new TeamAuthorization();
 		foreach ( TeamAuthorization::actions( 'venue' ) as $action ) {
+			$booking_action                                 = TeamAuthorization::ACTION_MANAGE_MEMBERS !== $action;
+			$GLOBALS['venue_membership_test']['team_access'] = $booking_action ? array( 2 => true, 3 => true ) : array();
 			$this->assertTrue( $authorization->authorize( 2, 'venue', 55, $action ) );
 			$this->assertSame( TeamAuthorization::ACTION_ACCESS_VENUE === $action, $authorization->can( 3, 'venue', 55, $action ) );
-			$this->assertSame( TeamAuthorization::ACTION_MANAGE_MEMBERS === $action, $authorization->can( 1, 'venue', 55, $action ) );
+			$this->assertSame( ! $booking_action, $authorization->can( 1, 'venue', 55, $action ) );
 		}
-		$GLOBALS['venue_membership_test']['team_access'][2]    = false;
+		$GLOBALS['venue_membership_test']['team_access']       = array( 3 => true );
 		$GLOBALS['venue_membership_test']['feature_available'] = false;
 		$this->assertTrue( $authorization->authorize( 2, 'venue', 55, TeamAuthorization::ACTION_MANAGE_MEMBERS ) );
 		$this->assertFalse( $authorization->can( 2, 'venue', 55, TeamAuthorization::ACTION_MANAGE_FINANCES ) );
@@ -142,22 +168,25 @@ final class TeamAuthorizationTest extends \PHPUnit\Framework\TestCase {
 	}
 
 	public function test_promoter_capabilities_do_not_inherit_venue_membership(): void {
+		$GLOBALS['venue_membership_test']['team_access'] = array( 2 => true, 3 => true, 4 => true );
 		$GLOBALS['wpdb'] = new PromoterAuthorityWpdb();
 		$GLOBALS['venue_membership_test']['terms'][55]->taxonomy = 'promoter';
 		$GLOBALS['promoter_test']['terms'] = $GLOBALS['venue_membership_test']['terms'];
 		$repository = new \ExtraChillEvents\Core\PromoterAuthorityRepository();
 		$this->assertIsArray( $repository->verify( 55, null, 1 ) );
+		$memberships = new TeamMembershipRepository();
 		foreach ( array(
 			2 => true,
 			3 => false,
 		) as $user => $owner ) {
-			$this->assertIsArray( $repository->create_membership( 55, $user, $owner, 1 ) );
+			$this->assertIsInt( $memberships->insert( 'promoter', $memberships->new_row( 'promoter', 55, $user, $owner, 1 ) ) );
 		}
 		$this->assertTrue( user_can( 2, 'ec_access_promoter', 55 ) );
 		$this->assertTrue( user_can( 3, 'ec_access_promoter', 55 ) );
 		$this->assertFalse( user_can( 4, 'ec_access_promoter', 55 ) );
 		$this->assertTrue( user_can( 2, 'ec_manage_promoter_members', 55 ) );
 		$this->assertFalse( user_can( 3, 'ec_manage_promoter_members', 55 ) );
+		$this->assertFalse( user_can( 4, 'ec_manage_promoter_members', 55 ) );
 		$this->assertTrue( user_can( 1, 'ec_manage_promoter_members', 55 ) );
 		$this->assertFalse( user_can( 2, 'ec_access_venue', 55 ) );
 	}

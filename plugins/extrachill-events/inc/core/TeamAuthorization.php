@@ -76,7 +76,7 @@ final class TeamAuthorization {
 		if ( true !== $valid ) {
 			return $valid;
 		}
-		if ( self::ACTION_MANAGE_MEMBERS === $action && $this->is_administrator( $user_id ) ) {
+		if ( self::ACTION_MANAGE_MEMBERS === $action && $this->can_manage_venue_members_without_membership( $user_id ) ) {
 			return true;
 		}
 		// Preserve the venue feature gate before resolving membership.
@@ -187,9 +187,14 @@ final class TeamAuthorization {
 		return $this->memberships->get_active( $venue_term_id, $user_id );
 	}
 
-	/** Administrators override venue membership without receiving synthetic rows. */
+	/** Check site-administrator authority with the configured principal policy. */
 	public function is_administrator( int $user_id ): bool {
 		return $user_id > 0 && self::is_site_admin( $user_id, $this->use_execution_principal );
+	}
+
+	/** Check the administrator or events team override, respecting the principal ceiling. */
+	public function can_manage_venue_members_without_membership( int $user_id ): bool {
+		return $this->is_administrator( $user_id ) || self::user_can( $user_id, self::ACCESS_CAPABILITY, $this->use_execution_principal );
 	}
 
 	/** Check the established booking capability and rollout primitives. */

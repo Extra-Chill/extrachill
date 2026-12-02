@@ -172,7 +172,7 @@ class VenueMembershipRepository {
 				return new \WP_Error( 'invalid_venue_membership_status', __( 'The venue membership filter is not supported.', 'extrachill-events' ) );
 			}
 		}
-		$owner_actor = $actor_user_id > 0 && ! user_can( $actor_user_id, 'manage_options' ) ? $actor_user_id : 0;
+		$owner_actor = $actor_user_id > 0 && ! ( new TeamAuthorization() )->can_manage_venue_members_without_membership( $actor_user_id ) ? $actor_user_id : 0;
 		$limit       = max( 1, min( 100, absint( $filters['limit'] ?? 50 ) ) );
 		$rows        = ( new TeamMembershipRepository() )->list_team( 'venue', $venue_term_id, $criteria, $limit, max( 0, absint( $filters['offset'] ?? 0 ) ), $owner_actor );
 		if ( '' !== (string) $wpdb->last_error ) {

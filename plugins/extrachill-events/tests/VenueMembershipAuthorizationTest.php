@@ -1080,14 +1080,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 				7 => new WP_User( 7, 'existing@example.com' ),
 			),
 			'administrators'               => array( 1 => true ),
-			'team_access'                  => array(
-				2 => true,
-				3 => true,
-				4 => true,
-				5 => true,
-				6 => true,
-				7 => true,
-			),
+			'team_access'                  => array(),
 			'feature_available'            => true,
 			'current_user_id'              => 1,
 			'current_blog_id'              => 7,
@@ -1245,10 +1238,11 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$this->create_member( 56, 5, true, TeamAuthorization::STATUS_REVOKED );
 		$this->create_member( 56, 6, true );
 
-		$this->assertTrue( $authorization->can( 2, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
 		$this->assertFalse( $authorization->can( 2, 'venue', 55, TeamAuthorization::ACTION_MANAGE_MEMBERS ) );
-		$this->assertFalse( $authorization->can( 2, 'venue', 55, TeamAuthorization::ACTION_MANAGE_FINANCES ) );
 		$this->assertTrue( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_MANAGE_MEMBERS ) );
+		$GLOBALS['venue_membership_test']['team_access'] = array( 2 => true, 3 => true, 4 => true, 5 => true, 6 => true );
+		$this->assertTrue( $authorization->can( 2, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
+		$this->assertFalse( $authorization->can( 2, 'venue', 55, TeamAuthorization::ACTION_MANAGE_FINANCES ) );
 		$this->assertTrue( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_MANAGE_FINANCES ) );
 		$this->assertFalse( $authorization->can( 6, 'venue', 55, TeamAuthorization::ACTION_MANAGE_FINANCES ) );
 		$this->assertFalse( $authorization->can( 4, 'venue', 56, TeamAuthorization::ACTION_ACCESS_VENUE ) );
@@ -1256,16 +1250,18 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$locked = array_values( $GLOBALS['wpdb']->rows['wp_7_ec_venue_members'] );
 		$this->assertSame( 'venue_action_forbidden', $authorization->authorize_locked( 4, 'venue', 56, TeamAuthorization::ACTION_ACCESS_VENUE, $locked )->get_error_code() );
 		$this->assertSame( 'venue_action_forbidden', $authorization->authorize_locked( 5, 'venue', 56, TeamAuthorization::ACTION_ACCESS_VENUE, $locked )->get_error_code() );
+		$GLOBALS['venue_membership_test']['team_access'] = array();
 		$this->assertSame( 'venue_action_forbidden', $authorization->authorize_locked( 4, 'venue', 56, TeamAuthorization::ACTION_MANAGE_MEMBERS, $locked )->get_error_code() );
 		$this->assertSame( 'venue_action_forbidden', $authorization->authorize_locked( 5, 'venue', 56, TeamAuthorization::ACTION_MANAGE_MEMBERS, $locked )->get_error_code() );
 		$this->assertTrue( $authorization->authorize_locked( 6, 'venue', 56, TeamAuthorization::ACTION_MANAGE_MEMBERS, $locked ) );
 
-		unset( $GLOBALS['venue_membership_test']['team_access'][6] );
 		$this->assertFalse( $authorization->can( 6, 'venue', 56, TeamAuthorization::ACTION_ACCESS_VENUE ) );
 		$this->assertTrue( $authorization->can( 6, 'venue', 56, TeamAuthorization::ACTION_MANAGE_MEMBERS ) );
+		$GLOBALS['venue_membership_test']['team_access'][3]    = true;
 		$GLOBALS['venue_membership_test']['feature_available'] = false;
 		$this->assertFalse( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
 		$this->assertFalse( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_MANAGE_FINANCES ) );
+		unset( $GLOBALS['venue_membership_test']['team_access'][3] );
 		$this->assertTrue( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_MANAGE_MEMBERS ) );
 	}
 
@@ -1367,6 +1363,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$revoked = $members->change_member( $adapter, 55, 3, $second['version'], null, true, 1 );
 		$this->assertSame( TeamAuthorization::STATUS_REVOKED, $revoked['status'] );
 		$this->assertNotNull( $revoked['revoked_at'] );
+		$GLOBALS['venue_membership_test']['team_access'][3] = true;
 		$this->assertFalse( ( new TeamAuthorization( $repository ) )->can( 3, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
 	}
 
@@ -1398,6 +1395,9 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$members = $service->list( 2, 55 );
 		$this->assertSame( 'User 3', $members[1]['display_name'] );
 		$this->assertSame( 'member3@example.com', $members[1]['email'] );
+
+		$GLOBALS['venue_membership_test']['team_access'][4] = true;
+		$this->assertSame( $members, $service->list( 4, 55 ) );
 
 		$GLOBALS['wpdb']->before_list = static function ( VenueMembershipWpdb $wpdb ): void {
 			foreach ( $wpdb->rows['wp_7_ec_venue_members'] as &$row ) {
@@ -1720,9 +1720,21 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$this->assertStringContainsString( 'reset-password/?action=reset', $GLOBALS['venue_membership_test']['sent_emails'][1]['context']['cta_url'] );
 	}
 
+	public function test_events_staff_can_invite_the_first_venue_owner(): void {
+		$GLOBALS['venue_membership_test']['team_access'][3] = true;
+
+		$service = new TeamOnboardingService( new VenueOnboardingAdapter() );
+		$invite  = $service->invite( 3, 55, 'existing@example.com', true );
+
+		$this->assertIsArray( $invite );
+		$this->assertTrue( $invite['delivery_queued'] );
+		$membership = ( new VenueMembershipRepository() )->get( 55, 7 );
+		$this->assertTrue( $membership['is_owner'] );
+		$this->assertSame( TeamAuthorization::STATUS_INVITED, $membership['status'] );
+	}
+
 	public function test_account_creation_requires_fresh_membership_authority_but_not_booking_access(): void {
 		$this->create_member( 55, 2, true );
-		unset( $GLOBALS['venue_membership_test']['team_access'][2] );
 		$GLOBALS['venue_membership_test']['feature_available'] = false;
 
 		$this->install_account_creator();
@@ -1924,6 +1936,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 	}
 
 	public function test_config_abilities_round_trip_revision_and_audit(): void {
+		$GLOBALS['venue_membership_test']['team_access'][3] = true;
 		$this->create_member( 55, 2, true );
 		$this->create_member( 55, 3, false );
 		$GLOBALS['venue_membership_test']['current_user_id'] = 3;
@@ -2093,6 +2106,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 	}
 
 	public function test_config_update_reauthorizes_and_rolls_back_failed_audit(): void {
+		$GLOBALS['venue_membership_test']['team_access'][2] = true;
 		$this->create_member( 55, 2, true );
 		$config   = new VenueBookingConfig();
 		$settings = $config->defaults();
@@ -2125,6 +2139,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 	}
 
 	public function test_profile_abilities_authorize_exact_active_venue_members(): void {
+		$GLOBALS['venue_membership_test']['team_access'] = array( 3 => true, 4 => true );
 		$this->create_member( 55, 2, true );
 		$this->create_member( 55, 3, false );
 		$this->create_member( 56, 4, true, TeamAuthorization::STATUS_INVITED );
@@ -2236,6 +2251,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 	}
 
 	public function test_profile_read_delegates_to_dme_after_authorization(): void {
+		$GLOBALS['venue_membership_test']['team_access'][2] = true;
 		$this->create_member( 55, 2, true );
 		$result = ( new VenueProfile() )->get( 55, 2 );
 
@@ -2244,6 +2260,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 	}
 
 	public function test_profile_propagates_dme_validation_errors_without_audit(): void {
+		$GLOBALS['venue_membership_test']['team_access'][2] = true;
 		$this->create_member( 55, 2, true );
 		$GLOBALS['venue_membership_test']['dme_update'] = static function () {
 			return new WP_Error( 'venue_meta_update_failed', 'Canonical owner rejected the mutation.' );
@@ -2256,6 +2273,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 	}
 
 	public function test_profile_authorization_denial_prevents_dme_mutation(): void {
+		$GLOBALS['venue_membership_test']['team_access'][2] = true;
 		$this->create_member( 55, 2, true, TeamAuthorization::STATUS_REVOKED );
 		$called = false;
 		$GLOBALS['venue_membership_test']['dme_update'] = static function () use ( &$called ) {
@@ -2270,6 +2288,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 	}
 
 	public function test_profile_noop_owner_result_does_not_create_audit(): void {
+		$GLOBALS['venue_membership_test']['team_access'][2] = true;
 		$this->create_member( 55, 2, true );
 		$GLOBALS['venue_membership_test']['dme_update'] = static function ( $term_id ) {
 			return array(
@@ -2288,6 +2307,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 	}
 
 	public function test_profile_composes_dme_contract_and_audits_only_member_fields_across_timezones(): void {
+		$GLOBALS['venue_membership_test']['team_access'][2] = true;
 		$this->create_member( 55, 2, true );
 		$previous_revision                              = $GLOBALS['venue_membership_test']['dme_profile']['revision'];
 		$next_revision                                  = str_repeat( 'b', 64 );
@@ -2330,6 +2350,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 	}
 
 	public function test_profile_audit_failure_reports_committed_owner_mutation(): void {
+		$GLOBALS['venue_membership_test']['team_access'][2] = true;
 		$this->create_member( 55, 2, true );
 		$GLOBALS['venue_membership_test']['fail_profile_audit'] = true;
 		$GLOBALS['venue_membership_test']['dme_update']         = static function ( $term_id ) {
