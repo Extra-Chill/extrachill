@@ -45,6 +45,8 @@ concurrency:
 
 # Keep the gate CLI and all action installs on the same release.
 env:
+  # Rig gate browser: the runner's preinstalled Chrome (see the Chrome check).
+  WP_CODEBOX_BROWSER_CHANNEL: chrome
   HOMEBOY_VERSION: '0.512.2'
   HOMEBOY_SHA256: '01b0f39c7486f11376615b8bcd15c49a2b51918ac565b11ce48e07103a02ed0a'
   # A failed frontend build or a missing block asset fails the package build
@@ -196,19 +198,19 @@ jobs:
       # failed with "Required Playwright Chromium ... is unavailable". Install
       # it from inside the package that owns the pin (the command WP Codebox
       # itself prints), with OS deps, so the version always matches.
-      - name: Install Chromium for the network rig gate
+      # The runner image ships Google Chrome; WP Codebox launches it through
+      # WP_CODEBOX_BROWSER_CHANNEL instead of downloading Playwright's Chromium
+      # and its apt dependencies on every run (up to ~4 min).
+      - name: Check Chrome for the network rig gate
         if: steps.plan.outputs.deploy_count != '0'
         shell: bash
         run: |
           set -euo pipefail
-          # HOMEBOY_WP_CODEBOX_BIN = <source>/packages/cli/dist/index.js
-          source_root="$(cd "$(dirname "${HOMEBOY_WP_CODEBOX_BIN}")/../../.." && pwd)"
-          playwright_cli="${source_root}/node_modules/playwright/cli.js"
-          if [ ! -f "${playwright_cli}" ]; then
-            echo "::error::Playwright not found at ${playwright_cli}; cannot install the browser the rig gate needs. Refusing to deploy ungated."
+          if ! command -v google-chrome >/dev/null; then
+            echo "::error::Google Chrome is not on this runner; the rig gate cannot launch a browser. Refusing to deploy ungated."
             exit 1
           fi
-          (cd "${source_root}" && node ./node_modules/playwright/cli.js install --with-deps chromium)
+          google-chrome --version
 
       - name: Install extrachill-network rig
         if: steps.plan.outputs.deploy_count != '0'
