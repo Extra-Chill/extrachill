@@ -177,7 +177,11 @@
 		}
 
 		const el = target.closest ? target.closest( CTA_SELECTOR ) : null;
-		if ( ! el || isContentEditableContext( el ) ) {
+		if (
+			! el ||
+			isContentEditableContext( el ) ||
+			target.closest( '[data-ec-cta-scope="off"]' )
+		) {
 			return;
 		}
 

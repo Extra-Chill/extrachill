@@ -11,7 +11,10 @@
 /**
  * WordPress dependencies
  */
-import { useEffect, useId, useState } from '@wordpress/element';
+import { createPortal, useEffect, useId, useState } from '@wordpress/element';
+
+// eslint-disable-next-line no-alert -- Confirm destructive layout changes.
+const confirmRemoval = ( message ) => window.confirm( message );
 
 const run = ( name, input, read = false ) => {
 	const path = `/wp-abilities/v1/abilities/extrachill/${ name }/run`;
@@ -98,6 +101,7 @@ function FieldInput( {
 	onChange,
 	label,
 	onEnter,
+	disabled,
 } ) {
 	return (
 		<label className="ec-lpe-field" htmlFor={ id }>
@@ -112,15 +116,15 @@ function FieldInput( {
 							? 'url'
 							: 'text'
 				}
+				disabled={ disabled }
 				min={ field.minimum }
 				maxLength={ field.maxLength }
-				required={ !! field.required }
 				value={ value ?? '' }
 				onChange={ ( event ) => onChange( event.target.value ) }
 				onKeyDown={ ( event ) => {
-					if ( onEnter && 'Enter' === event.key ) {
+					if ( 'Enter' === event.key ) {
 						event.preventDefault();
-						onEnter();
+						onEnter?.();
 					}
 				} }
 			/>
@@ -137,6 +141,8 @@ function TabPill( {
 	onRename,
 	onMove,
 	onRemove,
+	disabled,
+	menuHost,
 	dragging,
 	setDragging,
 } ) {
@@ -153,6 +159,9 @@ function TabPill( {
 		}
 	};
 	const startRename = () => {
+		if ( disabled ) {
+			return;
+		}
 		setMenu( false );
 		setLabel( tab.label );
 		setEditing( true );
@@ -160,7 +169,7 @@ function TabPill( {
 	return (
 		<li
 			className="ec-lpe-tab-bar__item"
-			draggable={ ! editing }
+			draggable={ ! editing && ! disabled }
 			onDragStart={ ( event ) => {
 				setDragging( index );
 				if ( event.dataTransfer ) {
@@ -170,7 +179,7 @@ function TabPill( {
 			onDragOver={ ( event ) => event.preventDefault() }
 			onDrop={ ( event ) => {
 				event.preventDefault();
-				if ( null !== dragging ) {
+				if ( ! disabled && null !== dragging ) {
 					onMove( dragging, index );
 				}
 				setDragging( null );
@@ -180,6 +189,7 @@ function TabPill( {
 			{ editing ? (
 				<input
 					aria-label="Tab name"
+					disabled={ disabled }
 					// eslint-disable-next-line jsx-a11y/no-autofocus
 					autoFocus
 					maxLength={ 100 }
@@ -199,18 +209,19 @@ function TabPill( {
 			) : (
 				<button
 					type="button"
-					className={ `button-secondary button-small ec-lpe-tab-pill${
-						selected ? ' is-active' : ''
-					}` }
+					className={ `button-${ selected ? 'primary' : 'secondary' } button-small ec-lpe-tab-pill` }
 					aria-pressed={ selected }
 					aria-describedby={ `${ tab.id }-reorder-hint` }
 					title={
-						selected
+						selected && ! disabled
 							? 'Click to rename. Alt + arrow keys reorder.'
 							: undefined
 					}
 					onClick={ () => ( selected ? startRename() : onSelect() ) }
 					onKeyDown={ ( event ) => {
+						if ( disabled ) {
+							return;
+						}
 						if ( event.altKey && 'ArrowLeft' === event.key ) {
 							event.preventDefault();
 							onMove( index, index - 1 );
@@ -238,12 +249,12 @@ function TabPill( {
 			<span id={ `${ tab.id }-reorder-hint` } hidden>
 				Press Alt with the left or right arrow key to move this tab.
 			</span>
-			<div className="ec-mini-dropdown" aria-expanded={ menu }>
+			<div>
 				<button
 					type="button"
 					className="button-tertiary button-small"
-					aria-haspopup="menu"
-					aria-expanded={ menu }
+					disabled={ disabled }
+					aria-expanded={ menu && ! disabled }
 					aria-label={ `Tab options for ${ tab.label }` }
 					onClick={ () => setMenu( ! menu ) }
 					onKeyDown={ ( event ) => {
@@ -254,59 +265,64 @@ function TabPill( {
 				>
 					⋯
 				</button>
-				<ul className="ec-mini-dropdown-menu" role="menu">
-					<li role="none">
-						<button
-							type="button"
-							role="menuitem"
-							className="button-tertiary button-small"
-							onClick={ startRename }
+				{ menu &&
+					! disabled &&
+					menuHost &&
+					createPortal(
+						<ul
+							className="ec-lpe-tab-bar__menu"
+							aria-label={ `Options for ${ tab.label }` }
 						>
-							Rename
-						</button>
-					</li>
-					<li role="none">
-						<button
-							type="button"
-							role="menuitem"
-							className="button-tertiary button-small"
-							disabled={ index === 0 }
-							onClick={ () => {
-								setMenu( false );
-								onMove( index, index - 1 );
-							} }
-						>
-							Move left
-						</button>
-					</li>
-					<li role="none">
-						<button
-							type="button"
-							role="menuitem"
-							className="button-tertiary button-small"
-							disabled={ index === count - 1 }
-							onClick={ () => {
-								setMenu( false );
-								onMove( index, index + 1 );
-							} }
-						>
-							Move right
-						</button>
-					</li>
-					<li role="none">
-						<button
-							type="button"
-							role="menuitem"
-							className="button-danger button-small"
-							onClick={ () => {
-								setMenu( false );
-								onRemove();
-							} }
-						>
-							Remove tab
-						</button>
-					</li>
-				</ul>
+							<li>
+								<button
+									type="button"
+									className="button-tertiary button-small"
+									onClick={ startRename }
+								>
+									Rename
+								</button>
+							</li>
+							<li>
+								<button
+									type="button"
+									className="button-tertiary button-small"
+									disabled={ index === 0 }
+									onClick={ () => {
+										setMenu( false );
+										onMove( index, index - 1 );
+									} }
+								>
+									Move left
+								</button>
+							</li>
+							<li>
+								<button
+									type="button"
+									className="button-tertiary button-small"
+									disabled={ index === count - 1 }
+									onClick={ () => {
+										setMenu( false );
+										onMove( index, index + 1 );
+									} }
+								>
+									Move right
+								</button>
+							</li>
+							<li>
+								<button
+									type="button"
+									className="button-danger button-small"
+									onClick={ () => {
+										setMenu( false );
+										onRemove();
+									} }
+								>
+									Remove tab
+								</button>
+							</li>
+						</ul>,
+						menuHost
+					) }
 			</div>
 		</li>
 	);
@@ -322,8 +338,10 @@ export function TabBar( {
 	onRename,
 	onReorder,
 	onRemove,
+	disabled,
 } ) {
 	const fieldId = useId();
+	const [ menuHost, setMenuHost ] = useState( null );
 	const [ adding, setAdding ] = useState( false );
 	const [ label, setLabel ] = useState( '' );
 	const submitNewTab = () => {
@@ -357,6 +375,8 @@ export function TabBar( {
 						tab={ tab }
 						index={ index }
 						count={ tabs.length }
+						disabled={ disabled }
+						menuHost={ menuHost }
 						selected={ selected === tab.id }
 						onSelect={ () => onSelect( tab.id ) }
 						onRename={ ( next ) => onRename( tab.id, next ) }
@@ -371,6 +391,7 @@ export function TabBar( {
 						type="button"
 						className="button-tertiary button-small"
 						aria-label="Add tab"
+						disabled={ disabled }
 						aria-expanded={ adding }
 						onClick={ () => setAdding( ! adding ) }
 					>
@@ -378,7 +399,8 @@ export function TabBar( {
 					</button>
 				</li>
 			</ul>
-			{ adding && (
+			<div ref={ setMenuHost } />
+			{ adding && ! disabled && (
 				// Not a <form>: this renders inside the editor's own form, and a
 				// nested form submits natively instead of reaching React.
 				<div
@@ -463,12 +485,16 @@ export function TabBar( {
  * @param {(source: Object) => void} props.onConnect Called with the new source config.
  * @param {() => void}               props.onCancel  Close the picker.
  * @param {string}                   props.heading   Accessible group label.
+ * @param {Object}                   props.extraCard Optional section choice.
+ * @param {boolean}                  props.disabled  Whether connecting is blocked.
  */
 export function SourcePicker( {
 	sources,
 	onConnect,
 	onCancel,
 	heading = 'Choose a source',
+	extraCard,
+	disabled = false,
 } ) {
 	const fieldId = useId();
 	const [ picked, setPicked ] = useState( null );
@@ -478,7 +504,8 @@ export function SourcePicker( {
 	const missing = fields.some(
 		( [ key ] ) => '' === String( values[ key ] ?? '' )
 	);
-	const connect = () => onConnect( { type: descriptor.id, ...values } );
+	const connect = () =>
+		! disabled && onConnect( { type: descriptor.id, ...values } );
 	if ( descriptor ) {
 		return (
 			// Not a <form>: see the tab builder note above.
@@ -498,6 +525,7 @@ export function SourcePicker( {
 						fieldKey={ key }
 						field={ field }
 						value={ values[ key ] }
+						disabled={ disabled }
 						onEnter={ () => ! missing && connect() }
 						onChange={ ( value ) => {
 							const next = { ...values };
@@ -514,7 +542,7 @@ export function SourcePicker( {
 					<button
 						type="button"
 						className="button-primary button-small"
-						disabled={ missing }
+						disabled={ missing || disabled }
 						onClick={ connect }
 					>
 						Connect
@@ -540,11 +568,13 @@ export function SourcePicker( {
 			aria-label={ heading }
 		>
 			<ul className="ec-lpe-source-grid">
+				{ extraCard }
 				{ sources.map( ( source ) => (
 					<li key={ source.id }>
 						<button
 							type="button"
 							className="ec-surface-card ec-lpe-source-card"
+							disabled={ disabled }
 							onClick={ () =>
 								connectFields( source ).length
 									? setPicked( source.id )
@@ -600,7 +630,7 @@ export const statusText = ( status ) => {
 		: items;
 };
 
-function FeedSection( { section, sources, save, remove } ) {
+function FeedSection( { section, sources, save, remove, disabled } ) {
 	const fieldId = useId();
 	const [ title, setTitle ] = useState( section.section_title || '' );
 	const [ limit, setLimit ] = useState( section.source_config?.limit || 10 );
@@ -613,8 +643,23 @@ function FeedSection( { section, sources, save, remove } ) {
 	const [ picking, setPicking ] = useState( false );
 	const describe = ( config ) =>
 		sources.find( ( item ) => item.id === config.type );
-	const sourceName = ( config ) =>
-		config.label || describe( config )?.label || config.type;
+	const sourceName = ( config ) => {
+		if ( 'rss' === config.type ) {
+			if ( config.label?.trim() ) {
+				return config.label.trim();
+			}
+			try {
+				return (
+					new URL( config.url ).hostname.replace( /^www\./, '' ) ||
+					'RSS'
+				);
+			} catch {
+				return 'RSS';
+			}
+		}
+		const descriptor = describe( config );
+		return descriptor?.display_label || descriptor?.label || config.type;
+	};
 	const payload = ( configs ) => ( {
 		section_id: section.id,
 		section_title: title,
@@ -643,8 +688,19 @@ function FeedSection( { section, sources, save, remove } ) {
 		<li className="ec-lpe-section ec-lpe-feed-section">
 			<div className="ec-lpe-section__header">
 				<h4>{ heading }</h4>
+				<button
+					type="button"
+					className="button-danger button-small"
+					disabled={ disabled }
+					onClick={ remove }
+				>
+					Remove section
+				</button>
 			</div>
-			<div className="ec-lpe-section__content">
+			<fieldset
+				className="ec-lpe-section__content ec-lpe-feed-section__controls"
+				disabled={ disabled }
+			>
 				<ul
 					className="ec-lpe-source-list"
 					aria-label="Connected sources"
@@ -704,6 +760,7 @@ function FeedSection( { section, sources, save, remove } ) {
 				{ picking ? (
 					<SourcePicker
 						sources={ sources }
+						disabled={ disabled }
 						heading="Add a source to this section"
 						onCancel={ () => setPicking( false ) }
 						onConnect={ ( config ) =>
@@ -781,24 +838,29 @@ function FeedSection( { section, sources, save, remove } ) {
 								)
 							}
 						>
-							Save changes
-						</button>
-						<button
-							type="button"
-							className="button-danger button-small"
-							onClick={ remove }
-						>
-							Remove section
+							Save feed changes
 						</button>
 					</div>
 				</details>
-			</div>
+			</fieldset>
 		</li>
 	);
 }
 
-export default function PageLayout( { pageId, config, dirty, onSaved } ) {
+export default function PageLayout( {
+	pageId,
+	config,
+	dirty,
+	runLayoutSave,
+	linksSnapshot,
+	linkSections,
+	renderLinkSection,
+	addLinkSection,
+	canAddLinkSection,
+	renderLegacy,
+} ) {
 	const [ layout, setLayout ] = useState( null );
+	const [ loadedSnapshot, setLoadedSnapshot ] = useState( null );
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
 	const [ selected, setSelected ] = useState( null );
@@ -810,6 +872,8 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 			( result ) => {
 				if ( active ) {
 					setLayout( result );
+					setLoadedSnapshot( linksSnapshot );
+					setError( '' );
 				}
 			},
 			( failure ) => {
@@ -823,21 +887,30 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 		return () => {
 			active = false;
 		};
-	}, [ pageId ] );
+	}, [ pageId, linksSnapshot ] );
 	const tabs = layout?.tabs || [];
-	const sections = layout?.sections || [];
+	const feeds = ( layout?.sections || [] ).filter(
+		( section ) => 'feed' === section.type
+	);
 	const sources = config.sources || [];
+	const blocked = dirty || busy || linksSnapshot !== loadedSnapshot;
 	const mutate = async ( name, input = {} ) => {
+		if ( blocked ) {
+			return null;
+		}
 		setBusy( true );
 		setError( '' );
 		try {
-			const result = await run( name, {
-				link_page_id: pageId,
-				...input,
-			} );
-			setLayout( result );
-			setGeneration( ( previous ) => previous + 1 );
-			await onSaved();
+			const result = await runLayoutSave( () =>
+				run( name, {
+					link_page_id: pageId,
+					...input,
+				} )
+			);
+			if ( result ) {
+				setLayout( result );
+				setGeneration( ( previous ) => previous + 1 );
+			}
 			return result;
 		} catch ( failure ) {
 			setError( failure.message || 'Could not save page layout.' );
@@ -860,37 +933,77 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 		tabs.length ? 0 : -1
 	);
 	const activeTab = tabs[ selectedIndex ] || null;
-	const shown = sectionIdsForTab( tabs, selectedIndex, sections )
-		.map( ( id ) => sections.find( ( section ) => section.id === id ) )
-		.filter( Boolean );
+	// The draft supplies editable links, including new and removed sections.
+	// Use stored tab order, then append the unassigned sections in page order.
+	const links = linkSections.map( ( section, index ) => ( {
+		...section,
+		id: section.id || `legacy-${ index }`,
+		linkIndex: index,
+	} ) );
+	const displayTabs = tabs.map( ( tab ) => ( {
+		...tab,
+		section_ids: [
+			...tab.section_ids,
+			...links
+				.filter( ( section ) => section.tab_id === tab.id )
+				.map( ( section ) => section.id ),
+		],
+	} ) );
+	const sections = [ ...links, ...feeds ];
+	const storedOrder = new Map(
+		( layout?.sections || [] ).map( ( section, index ) => [
+			section.id,
+			index,
+		] )
+	);
+	// Manual sections have their own draft order. Keep the feed slots in the
+	// stored order when projecting unassigned sections onto the default tab.
+	const ordered = [ ...sections ].sort(
+		( a, b ) =>
+			( storedOrder.get( a.id ) ?? Infinity ) -
+			( storedOrder.get( b.id ) ?? Infinity )
+	);
+	const manualSlots = ordered
+		.map( ( section, index ) =>
+			section.linkIndex === undefined ? -1 : index
+		)
+		.filter( ( index ) => index !== -1 );
+	manualSlots.forEach( ( slot, index ) => {
+		ordered[ slot ] = links[ index ];
+	} );
+	const byId = new Map(
+		sections.map( ( section ) => [ section.id, section ] )
+	);
+	const shown = sectionIdsForTab( displayTabs, selectedIndex, ordered ).map(
+		( id ) => byId.get( id )
+	);
+	const claimed = new Set(
+		displayTabs.flatMap( ( tab ) => tab.section_ids )
+	);
+	const movable = shown.filter(
+		( section ) =>
+			section.linkIndex !== undefined && ! claimed.has( section.id )
+	);
+	if ( ! tabs.length && ! feeds.length ) {
+		return (
+			<>
+				{ error && <p role="alert">{ error }</p> }
+				{ renderLegacy() }
+			</>
+		);
+	}
 	return (
-		<div className="ec-tab ec-lpe-layout">
-			<p>
-				Layout changes save immediately. Sections without a tab appear
-				on the first tab.
-			</p>
-			{ dirty && (
-				<p className="notice notice-info">
-					Save your other Link Page changes before editing its layout.
-				</p>
-			) }
-			{ error && (
-				<p className="notice notice-error" role="alert">
-					{ error }
-				</p>
-			) }
-			{ ! layout && ! error && <p role="status">Loading layout…</p> }
-			<fieldset
-				className="ec-lpe-layout__builder"
-				disabled={ ! layout || dirty || busy }
-				aria-busy={ busy }
-			>
-				<legend>Tabs</legend>
+		<div className="ec-tab ec-tab--links ec-lpe-layout" aria-busy={ busy }>
+			{ !! tabs.length && (
 				<TabBar
 					tabs={ tabs }
 					selected={ activeTab?.id || null }
 					presets={ config.presets }
-					onSelect={ setSelected }
+					disabled={ blocked }
+					onSelect={ ( id ) => {
+						setSelected( id );
+						setPicking( false );
+					} }
 					onCreate={ async ( label ) =>
 						selectNewTab(
 							await mutate( 'create-link-page-tab', { label } )
@@ -913,94 +1026,128 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 						mutate( 'reorder-link-page-tabs', { tab_ids: tabIds } )
 					}
 					onRemove={ ( tabId ) =>
+						! blocked &&
+						confirmRemoval(
+							'Remove this tab? Its sections will stay on the page.'
+						) &&
 						mutate( 'delete-link-page-tab', { tab_id: tabId } )
 					}
 				/>
-				<section
-					className="ec-lpe-layout__sections"
-					aria-label={
-						activeTab
-							? `Sections on ${ activeTab.label }`
-							: 'Sections'
-					}
-				>
-					<h3>
-						{ activeTab
-							? `${ activeTab.label } sections`
-							: 'Sections' }
-					</h3>
-					{ ! shown.length && <p>No sections on this tab yet.</p> }
-					<ul className="ec-lpe-section-list">
-						{ shown.map( ( section ) =>
-							'feed' === section.type ? (
-								<FeedSection
-									key={ `${ section.id }-${ generation }` }
-									section={ section }
-									sources={ sources }
-									save={ ( fields ) =>
-										mutate(
-											'update-link-page-feed-section',
-											fields
-										)
-									}
-									remove={ () =>
-										mutate(
-											'remove-link-page-feed-section',
-											{ section_id: section.id }
-										)
-									}
-								/>
-							) : (
-								<li
-									key={ section.id }
-									className="ec-lpe-section"
-								>
-									<div className="ec-lpe-section__header">
-										<h4>
-											{ section.section_title || 'Links' }
-										</h4>
-									</div>
-									<p className="ec-lpe-section__content">
-										Edit these links in the Links panel.
-									</p>
+			) }
+			{ dirty && (
+				<p className="notice notice-info" role="status">
+					Save your Link Page changes before editing tabs or feeds.
+				</p>
+			) }
+			{ ! dirty && ! error && linksSnapshot !== loadedSnapshot && (
+				<p role="status">Refreshing tabs and feeds…</p>
+			) }
+			{ error && (
+				<p className="notice notice-error" role="alert">
+					{ error }
+				</p>
+			) }
+			<section
+				className="ec-lpe-layout__sections"
+				aria-label={
+					activeTab ? `Sections on ${ activeTab.label }` : 'Sections'
+				}
+			>
+				{ ! shown.length && <p>No sections on this tab yet.</p> }
+				<ul className="ec-lpe-section-list">
+					{ shown.map( ( section ) => {
+						if ( section.linkIndex !== undefined ) {
+							const position = movable.indexOf( section );
+							return (
+								<li key={ section.id }>
+									{ renderLinkSection( section.linkIndex, {
+										merged: true,
+										up:
+											position > 0
+												? movable[ position - 1 ]
+														.linkIndex
+												: undefined,
+										down:
+											position >= 0
+												? movable[ position + 1 ]
+														?.linkIndex
+												: undefined,
+									} ) }
 								</li>
-							)
-						) }
-					</ul>
-					{ picking ? (
-						<SourcePicker
-							sources={ sources }
-							heading="Choose a section source"
-							onCancel={ () => setPicking( false ) }
-							onConnect={ async ( source ) => {
-								const result = await mutate(
-									'add-link-page-feed-section',
-									{
-										...( activeTab
-											? { tab_id: activeTab.id }
-											: {} ),
-										source_config: {
-											limit: 10,
-											sources: [ source ],
-										},
-									}
-								);
-								if ( result ) {
-									setPicking( false );
+							);
+						}
+						return (
+							<FeedSection
+								key={ `${ section.id }-${ generation }` }
+								section={ section }
+								sources={ sources }
+								disabled={ blocked }
+								save={ ( fields ) =>
+									mutate(
+										'update-link-page-feed-section',
+										fields
+									)
 								}
-							} }
-						/>
-					) : (
-						<button
-							type="button"
-							className="button-secondary"
-							onClick={ () => setPicking( true ) }
-						>
-							Add section
-						</button>
-					) }
-				</section>
-			</fieldset>
+								remove={ () =>
+									! blocked &&
+									confirmRemoval( 'Remove this section?' ) &&
+									mutate( 'remove-link-page-feed-section', {
+										section_id: section.id,
+									} )
+								}
+							/>
+						);
+					} ) }
+				</ul>
+				{ picking ? (
+					<SourcePicker
+						sources={ sources }
+						disabled={ blocked }
+						heading="Choose a section source"
+						onCancel={ () => setPicking( false ) }
+						extraCard={
+							<li>
+								<button
+									type="button"
+									className="ec-surface-card ec-lpe-source-card"
+									disabled={ ! canAddLinkSection }
+									onClick={ () => {
+										addLinkSection( activeTab?.id );
+										setPicking( false );
+									} }
+								>
+									<strong>Links</strong>
+								</button>
+							</li>
+						}
+						onConnect={ async ( source ) => {
+							const result = await mutate(
+								'add-link-page-feed-section',
+								{
+									...( activeTab
+										? { tab_id: activeTab.id }
+										: {} ),
+									source_config: {
+										limit: 10,
+										sources: [ source ],
+									},
+								}
+							);
+							if ( result ) {
+								setPicking( false );
+							}
+						} }
+					/>
+				) : (
+					<button
+						type="button"
+						className="button-secondary button-small"
+						onClick={ () => setPicking( true ) }
+					>
+						Add section
+					</button>
+				) }
+			</section>
 		</div>
 	);
 }

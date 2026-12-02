@@ -426,6 +426,11 @@ final class TeamTermLinkPageAbilities {
 						'type'      => 'string',
 						'maxLength' => self::MAX_TITLE_LENGTH,
 					),
+					'tab_id'        => array(
+						'type'        => 'string',
+						'maxLength'   => self::MAX_ID_LENGTH,
+						'description' => 'Optional tab assignment for a new section.',
+					),
 					'links'         => array(
 						'type'     => 'array',
 						'maxItems' => self::MAX_LINKS_PER_SECTION,
@@ -483,7 +488,7 @@ final class TeamTermLinkPageAbilities {
 			if ( ! is_array( $section ) || ! isset( $section['links'] ) || ! is_array( $section['links'] ) || count( $section['links'] ) > self::MAX_LINKS_PER_SECTION ) {
 				return $this->invalid_links();
 			}
-			if ( ! $this->bounded_string( $section['id'] ?? '', self::MAX_ID_LENGTH ) || ! $this->bounded_string( $section['section_title'] ?? '', self::MAX_TITLE_LENGTH ) ) {
+			if ( ! $this->bounded_string( $section['id'] ?? '', self::MAX_ID_LENGTH ) || ! $this->bounded_string( $section['section_title'] ?? '', self::MAX_TITLE_LENGTH ) || ! $this->bounded_string( $section['tab_id'] ?? '', self::MAX_ID_LENGTH ) ) {
 				return $this->invalid_links();
 			}
 			foreach ( $section['links'] as $link ) {

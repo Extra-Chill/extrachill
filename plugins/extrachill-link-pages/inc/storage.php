@@ -910,7 +910,19 @@ function ec_save_link_page_persistence_composed_locked( $link_page_id, $save_dat
 	if ( ( array_key_exists( 'tabs', $save_data ) || $edit_feeds ) && ! ec_link_page_tabs_available() ) {
 		return new WP_Error( 'link_page_tabs_unavailable', 'Link Page tabs are unavailable.', array( 'status' => 403 ) );
 	}
-	$touched = array_intersect_key( $meta_keys, $save_data );
+	$touched         = array_intersect_key( $meta_keys, $save_data );
+	$section_tab_ids = array();
+	if ( ! $edit_feeds && is_array( $save_data['links'] ?? null ) && ec_link_page_tabs_available() ) {
+		foreach ( array_values( $save_data['links'] ) as $index => $section ) {
+			// Only newly created sections can carry a draft tab assignment.
+			if ( is_array( $section ) && ! empty( $section['tab_id'] ) && is_string( $section['tab_id'] ) && ec_link_page_needs_id_assignment( $section['id'] ?? '' ) ) {
+				$section_tab_ids[ $index ] = $section['tab_id'];
+			}
+		}
+		if ( $section_tab_ids ) {
+			$touched['tabs'] = $meta_keys['tabs'];
+		}
+	}
 	if ( array_key_exists( 'links', $save_data ) ) {
 		$touched += ec_link_page_id_meta_keys() + ec_link_page_previous_links_meta_keys();
 	}
@@ -959,11 +971,18 @@ function ec_save_link_page_persistence_composed_locked( $link_page_id, $save_dat
 			'delete' => false,
 		);
 	}
-	if ( array_key_exists( 'tabs', $save_data ) ) {
+	if ( array_key_exists( 'tabs', $save_data ) || $section_tab_ids ) {
 		$sections = $writes['_link_page_links']['value'] ?? get_post_meta( $link_page_id, '_link_page_links', true );
-		$tabs     = ec_sanitize_link_page_tabs( $save_data['tabs'], ec_link_page_existing_sections( $sections ) );
+		$tabs     = ec_sanitize_link_page_tabs( array_key_exists( 'tabs', $save_data ) ? $save_data['tabs'] : ec_read_link_page_tabs( $link_page_id ), ec_link_page_existing_sections( $sections ) );
 		if ( is_wp_error( $tabs ) ) {
 			return ec_compensate_link_page_save_error( $link_page_id, $snapshots, $tabs );
+		}
+		foreach ( $section_tab_ids as $index => $tab_id ) {
+			$tab_index = array_search( $tab_id, array_column( $tabs, 'id' ), true );
+			if ( false === $tab_index ) {
+				return ec_compensate_link_page_save_error( $link_page_id, $snapshots, new WP_Error( 'link_page_tab_not_found', 'The tab for a new section no longer exists.', array( 'status' => 409 ) ) );
+			}
+			$tabs[ $tab_index ]['section_ids'][] = $sections[ $index ]['id'];
 		}
 		$writes['_link_page_tabs'] = array(
 			'value'  => $tabs,
