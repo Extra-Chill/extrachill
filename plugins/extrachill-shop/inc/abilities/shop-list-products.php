@@ -88,7 +88,8 @@ function extrachill_shop_ability_list_products( array $input ): array|WP_Error {
 	$response = array();
 
 	foreach ( $products as $product_post ) {
-		$product_response = extrachill_shop_ability_build_product_response( $product_post->ID );
+		$product_id       = is_int( $product_post ) ? $product_post : $product_post->ID;
+		$product_response = extrachill_shop_ability_build_product_response( $product_id );
 		if ( is_wp_error( $product_response ) ) {
 			return $product_response;
 		}
@@ -185,7 +186,20 @@ function extrachill_shop_ability_build_product_response( int $product_id ): arra
 		'images'         => $images,
 		'sizes'          => $sizes,
 		'ships_free'     => '1' === get_post_meta( $product_id, '_ships_free', true ),
-	) + extrachill_shop_ability_product_in_person_fields( $product_id );
+	) + extrachill_shop_ability_product_in_person_fields( $product_id ) + extrachill_shop_ability_merch_table_fields( $seller ? $seller : null );
+}
+
+/**
+ * Stable links shared by all products for a seller, regardless of stock or pagination.
+ *
+ * @param array|null $seller Typed seller reference.
+ * @return array{merch_table_url: string, merch_table_qr_url: string}
+ */
+function extrachill_shop_ability_merch_table_fields( ?array $seller ): array {
+	return array(
+		'merch_table_url'    => $seller && function_exists( 'extrachill_shop_merch_table_url' ) ? extrachill_shop_merch_table_url( $seller ) : '',
+		'merch_table_qr_url' => $seller && function_exists( 'extrachill_shop_merch_table_qr_url' ) ? extrachill_shop_merch_table_qr_url( $seller ) : '',
+	);
 }
 
 /**

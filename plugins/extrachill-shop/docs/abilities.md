@@ -20,6 +20,7 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 - **Purpose:** List one seller's products in `publish`, `pending` or `draft` status, newest ID first.
 - **Input:** `seller` (object, enforced by the permission callback), `page` (integer, default 1), `per_page` (integer, default 20, clamped to 1–100).
 - **Output:** An array of product objects: `id`, `name`, `description`, `price`, `sale_price`, `manage_stock`, `stock_quantity`, `status`, `permalink`, `seller`, `image {id,url}`, `gallery[]`, `images[]`, `sizes[] {name,stock}`, `ships_free`, `in_person` (sold in person), `in_person_checkout_url` (the product's stable pay-me link, `?ec_pay={id}` on the Shop site; empty unless `in_person`) and `in_person_qr_url` (a PNG of that link's QR, served to the product's seller only through the network `extrachill/generate-qr-code` ability; add `&download=1` to download it; empty unless `in_person`).
+- **Merch table fields:** `merch_table_url` and `merch_table_qr_url` are shared by all products with the same seller. The public page (`?ec_merch_table={type}:{id}` on the Shop site) lists the seller's published, available in-person merch across all product pages. Each item opens the existing pay-me form. The QR PNG uses `extrachill/generate-qr-code`, is served only to users who can manage that seller, and supports `&download=1`.
 - **Permission:** Seller permission.
 - **Exposure:** `show_in_rest` true. Route `GET /extrachill/v1/shop/products` ([products routes](../../extrachill-api/docs/routes/shop/products.md)).
 
@@ -220,6 +221,8 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 ## Tickets
 
 [Seller-settled tickets](tickets.md) covers ticket fees, storage, refund ordering and disputes in depth.
+
+- **In-person confirmation:** The WooCommerce order confirmation shows a handoff receipt with the purchased item, size when applicable, amount, payment time and order number once the order is recorded as paid. If the buyer returns before the Stripe webhook is processed, the screen asks them to refresh rather than showing “Paid” prematurely.
 
 ### `extrachill/start-ticket-checkout`
 

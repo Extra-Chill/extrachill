@@ -10,6 +10,8 @@
 require_once __DIR__ . '/BuyNowCheckoutTest.php';
 require_once dirname( __DIR__ ) . '/inc/stripe/account-prefill.php';
 require_once dirname( __DIR__ ) . '/inc/stripe/in-person.php';
+require_once dirname( __DIR__ ) . '/inc/core/artist-taxonomy.php';
+require_once dirname( __DIR__ ) . '/inc/core/shop-manager.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/shop-list-products.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/shop-create-shipping-label.php';
 require_once dirname( __DIR__ ) . '/inc/core/seller-order-notifications.php';
@@ -39,8 +41,23 @@ if ( ! function_exists( 'extrachill_shop_is_shippo_configured' ) ) {
 	function extrachill_shop_is_shippo_configured() { return true; }
 }
 
+if ( ! function_exists( 'get_post_field' ) ) {
+	function get_post_field( $field, $id ) { return get_post( $id )->{$field} ?? ''; }
+}
+if ( ! function_exists( 'wc_format_datetime' ) ) {
+	function wc_format_datetime( $date, $format ) { return $date->date( $format ); }
+}
+if ( ! function_exists( 'wp_kses_post' ) ) {
+	function wp_kses_post( $html ) { return strip_tags( $html, '<span><bdi>' ); }
+}
+
+if ( ! class_exists( 'WC_Order' ) ) {
+	class WC_Order {}
+}
+
 final class InPersonSalesTest extends \PHPUnit\Framework\TestCase {
-	private const SELLER = array( 'type' => 'venue', 'id' => 9911 );
+	// Public seller lookups memoize by reference for the lifetime of the test process.
+	private const SELLER = array( 'type' => 'venue', 'id' => 2132 );
 
 	protected function setUp(): void {
 		// The products, seller and Stripe account of BuyNowCheckoutTest.
@@ -54,7 +71,7 @@ final class InPersonSalesTest extends \PHPUnit\Framework\TestCase {
 		$GLOBALS['test_session_create_fail'] = false;
 		$GLOBALS['test_rate_limit_hits']     = array();
 		$GLOBALS['test_rate_limit_down']     = false;
-		$GLOBALS['test_owner_callback']      = static fn() => array( 'type' => 'venue', 'id' => 9911, 'name' => 'Venue' );
+		$GLOBALS['test_owner_callback']      = static fn() => self::SELLER + array( 'name' => 'Venue', 'slug' => 'venue' );
 		$GLOBALS['test_wc_order_factory']    = static fn( $id, $args ) => new BuyNowTestOrder( $id, $args );
 		$GLOBALS['test_wc_products']         = array(
 			10 => new BuyNowTestProduct( 10 ),
@@ -232,7 +249,12 @@ final class InPersonSalesTest extends \PHPUnit\Framework\TestCase {
 
 	public function test_pay_me_page_lists_sizes_in_stock_and_refuses_other_products(): void {
 		$GLOBALS['test_wc_products'][21]->in_stock = false;
-		$page = extrachill_shop_in_person_page( 20 );
+		$GLOBALS['test_thumbnails'][20] = 999;
+		try {
+			$page = extrachill_shop_in_person_page( 20 );
+		} finally {
+			unset( $GLOBALS['test_thumbnails'][20] );
+		}
 		$this->assertSame( array( array( 'slug' => 'l', 'name' => 'L' ) ), $page['sizes'] );
 		$this->assertSame( 'https://shop.extrachill.com/?ec_pay=20', $page['action'] );
 
@@ -242,7 +264,12 @@ final class InPersonSalesTest extends \PHPUnit\Framework\TestCase {
 
 		$simple = extrachill_shop_in_person_page( 10 );
 		$this->assertSame( array(), $simple['sizes'] );
-		$this->assertSame( '10.00', $simple['price'] );
+		$this->assertSame( '$10.00', $simple['price'] );
+		$this->assertSame( '$14.00', $page['price'] );
+		$this->assertStringContainsString( 'From Venue', $html );
+		$this->assertStringContainsString( 'src="https://shop.test/img-999-medium_large.jpg"', $html );
+		$this->assertStringContainsString( 'name="quantity"', $html );
+		$this->assertStringContainsString( 'class="button-1 button-large"', $html );
 
 		// Not offered in person, a variation, or unpublished: no page.
 		$this->assertSame( 'product_not_found', extrachill_shop_in_person_page( 30 )->get_error_code() );
@@ -251,6 +278,83 @@ final class InPersonSalesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( 'product_not_found', extrachill_shop_in_person_page( 10 )->get_error_code() );
 		// Viewing the page never creates an order.
 		$this->assertSame( array(), $GLOBALS['test_orders'] );
+	}
+
+	public function test_merch_table_lists_only_the_sellers_available_in_person_items(): void {
+		foreach ( array( 31, 32, 33 ) as $id ) {
+			$GLOBALS['test_wc_products'][ $id ] = new BuyNowTestProduct( $id );
+			update_post_meta( $id, EXTRACHILL_SHOP_IN_PERSON_PRODUCT_META, '1' );
+		}
+		extrachill_shop_set_product_seller( 31, array( 'type' => 'artist', 'id' => self::SELLER['id'] ) );
+		extrachill_shop_set_product_seller( 32, self::SELLER );
+		extrachill_shop_set_product_seller( 33, self::SELLER );
+		$GLOBALS['test_wc_products'][32]->in_stock = false;
+		$GLOBALS['test_wc_products'][33]->status   = 'draft';
+
+		$items = extrachill_shop_merch_table_products( self::SELLER );
+		$this->assertSame( array( 10, 20 ), array_column( $items, 'product_id' ) );
+		$items[0]['image_url'] = 'https://shop.example/merch.jpg';
+		$html = extrachill_shop_merch_table_html( 'Venue <name>', $items );
+		$this->assertStringContainsString( 'Venue &lt;name&gt;', $html );
+		$this->assertStringContainsString( 'src="https://shop.example/merch.jpg"', $html );
+		$this->assertStringContainsString( 'href="https://shop.extrachill.com/?ec_pay=20"', $html );
+		$this->assertStringNotContainsString( '<form', $html );
+		$this->assertSame( array(), $GLOBALS['test_orders'] );
+
+		$links = extrachill_shop_ability_merch_table_fields( self::SELLER );
+		$this->assertSame( 'https://shop.extrachill.com/?ec_merch_table=venue%3A2132', $links['merch_table_url'] );
+		$this->assertSame( 'https://shop.extrachill.com/wp-admin/admin-post.php?action=ec_shop_pay_qr&seller=venue%3A2132', $links['merch_table_qr_url'] );
+	}
+
+	public function test_only_paid_in_person_orders_show_a_handoff_receipt(): void {
+		$order = new class extends WC_Order {
+			public string $in_person = 'yes';
+			public bool $paid = false;
+			public function get_meta( $key ) { return $this->in_person; }
+			public function get_date_paid() {
+				return new class {
+					public function date( $format ) { return ( new DateTimeImmutable( '2026-11-01T21:25:13+00:00' ) )->format( $format ); }
+				};
+			}
+			public function is_paid() { return $this->paid; }
+			public function has_status( $status ) { return 'pending' === $status && ! $this->paid; }
+			public function get_order_number() { return '123'; }
+			public function get_order_key() { return 'wc_order_handoff_test'; }
+			public function get_formatted_order_total() { return '<span>$28.00</span>'; }
+			public function get_items() {
+				return array( new class {
+					public function get_name() { return 'Tour <Tee>'; }
+					public function get_quantity() { return 2; }
+					public function get_meta( $key ) { return 'pa_size' === $key ? 'l' : ''; }
+				}, new stdClass() );
+			}
+		};
+		$html = extrachill_shop_in_person_confirmation_html( $order );
+		$this->assertStringContainsString( 'Waiting for payment confirmation', $html );
+		$this->assertStringNotContainsString( '<h2>Paid</h2>', $html );
+		$order->paid = true;
+		$html        = extrachill_shop_in_person_confirmation_html( $order );
+		foreach ( array( '<h2>Paid</h2>', '2 × Tour &lt;Tee&gt;', 'Size: L', '$28.00', 'Order #123', 'Nov 1, 2026, 9:25:13 pm' ) as $text ) {
+			$this->assertStringContainsString( $text, $html );
+		}
+		$GLOBALS['test_orders'][123] = $order;
+		$query = $_GET;
+		try {
+			$_GET['key'] = 'wc_order_handoff_test';
+			ob_start();
+			extrachill_shop_render_in_person_confirmation( 456 );
+			$this->assertSame( '', ob_get_clean() );
+			foreach ( array( 'wrong-key' => '', 'wc_order_handoff_test' => $html ) as $key => $expected ) {
+				$_GET['key'] = $key;
+				ob_start();
+				extrachill_shop_render_in_person_confirmation( 123 );
+				$this->assertSame( $expected, ob_get_clean() );
+			}
+		} finally {
+			$_GET = $query;
+		}
+		$order->in_person = '';
+		$this->assertSame( '', extrachill_shop_in_person_confirmation_html( $order ) );
 	}
 
 	public function test_paying_from_the_page_starts_an_in_person_checkout(): void {
@@ -283,6 +387,32 @@ final class InPersonSalesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertFalse( $grant( false, 'extrachill/generate-qr-code' ) );
 		// No QR for a product that is not sold in person.
 		$this->assertFalse( extrachill_shop_can_get_in_person_qr( 30 ) );
+	}
+
+	public function test_pay_me_source_uses_only_allowed_classes(): void {
+		$plugin = dirname( __DIR__ );
+		$source = file_get_contents( $plugin . '/inc/stripe/in-person.php' );
+		$theme  = dirname( $plugin, 2 ) . '/themes/extrachill/style.css';
+		$plugin_css = file_get_contents( $plugin . '/assets/css/woocommerce.css' );
+		$theme_classes = array( 'button-1', 'button-large', 'notice', 'notice-error', 'notice-info', 'notice-success' );
+		$shop_classes = array( 'ec-shop-pay', 'ec-shop-pay-grid', 'ec-shop-pay-photo', 'ec-shop-handoff' );
+		preg_match_all( '/class="([^"]+)"/', $source, $matches );
+		$this->assertNotEmpty( $matches[1] );
+		foreach ( $matches[1] as $attribute ) {
+			foreach ( preg_split( '/\s+/', $attribute ) as $class ) {
+				$this->assertContains( $class, array_merge( $theme_classes, $shop_classes ) );
+			}
+		}
+		foreach ( $shop_classes as $class ) {
+			$this->assertMatchesRegularExpression( '/\.' . preg_quote( $class, '/' ) . '(?![\w-])/', $plugin_css );
+		}
+		if ( is_file( $theme ) ) {
+			$theme_css = file_get_contents( $theme );
+			foreach ( $theme_classes as $class ) {
+				$this->assertMatchesRegularExpression( '/\.' . preg_quote( $class, '/' ) . '(?![\w-])/', $theme_css );
+			}
+		}
+		$this->assertStringNotContainsString( 'style="', $source );
 	}
 
 	public function test_ability_schemas_accept_in_person(): void {

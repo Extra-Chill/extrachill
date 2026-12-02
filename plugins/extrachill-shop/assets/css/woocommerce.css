@@ -18,6 +18,50 @@
     margin: 0 auto;
 }
 
+/* In-person pay-me pages and the buyer's handoff receipt. */
+.ec-shop-pay {
+    max-width: 36rem;
+    margin: var(--spacing-xl) auto;
+}
+
+.ec-shop-pay-photo {
+    display: block;
+    width: 100%;
+    max-height: 24rem;
+    object-fit: contain;
+    border-radius: var(--border-radius-md);
+    background: var(--card-background);
+}
+
+.ec-shop-pay-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+    gap: var(--spacing-md);
+    padding: 0;
+    list-style: none;
+}
+
+.ec-shop-pay-grid a {
+    display: block;
+    padding: var(--spacing-sm);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-md);
+}
+
+.ec-shop-pay-grid .ec-shop-pay-photo {
+    aspect-ratio: 1;
+    margin-bottom: var(--spacing-sm);
+}
+
+.ec-shop-handoff {
+    font-size: var(--font-size-xl);
+    padding: var(--spacing-lg);
+}
+
+.ec-shop-handoff h2 {
+    font-size: clamp(2.5rem, 9vw, 4rem);
+}
+
 /* ==========================================================================
    2. Placeholder Image
    ========================================================================== */

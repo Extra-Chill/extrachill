@@ -110,6 +110,9 @@ const ProductsTab = ( {
 		[ products ]
 	);
 
+	const merchTable = sellerProducts.find(
+		( product ) => product.merch_table_url
+	);
 	const canReceivePayments = !! stripeStatus?.can_receive_payments;
 
 	const getProductStatusTone = ( status ) => {
@@ -504,6 +507,31 @@ const ProductsTab = ( {
 							</button>
 						) }
 					</div>
+				) }
+
+				{ ! loading && merchTable && (
+					<p className="ec-asm__muted">
+						<strong>Merch table:</strong>{ ' ' }
+						<a
+							href={ merchTable.merch_table_url }
+							target="_blank"
+							rel="noreferrer"
+						>
+							Open pay-me page
+						</a>
+						{ merchTable.merch_table_qr_url && (
+							<>
+								{ ' · ' }
+								<a
+									href={ merchTable.merch_table_qr_url }
+									target="_blank"
+									rel="noreferrer"
+								>
+									QR code
+								</a>
+							</>
+						) }
+					</p>
 				) }
 
 				<div className="ec-asm__products">
