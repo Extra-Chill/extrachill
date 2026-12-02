@@ -457,6 +457,38 @@ $query_vars['paged'] = 1;
 $search_sort = 'recent';
 assert_same( array( 43, 41 ), wp_list_pluck( extrachill_get_search_results()['results'], 'ID' ), 'Recent sort did not order results newest first.' );
 
-fwrite( STDOUT, "Search state cleanup tests passed.\n" );
+// Forum hits collapse before the total and the page slices are computed.
+reset_search_state();
+$topic                    = search_test_post( 50 );
+$topic->post_type         = 'topic';
+$topic->post_title        = 'A.I. in Music';
+$reply                    = search_test_post( 51 );
+$reply->post_type         = 'reply';
+$reply->post_parent       = 50;
+$reply->post_content      = 'AI music is worth discussing.';
+$best_reply               = clone $reply;
+$best_reply->ID           = 52;
+$best_reply->post_content = 'AI music and more AI music.';
+WP_Query::$posts_by_blog = array( 2 => array( $reply, $best_reply, search_test_post( 61 ), search_test_post( 62 ) ) );
+$query_vars = array( 's' => 'AI music', 'paged' => 1 );
+$first_page = extrachill_get_search_results();
+assert_same( 3, $first_page['total'], 'Two reply hits should contribute one result to the total.' );
+assert_same( 52, $first_page['results'][0]['ID'], 'The best reply should represent a reply-only thread.' );
+assert_same( 2, $first_page['results'][0]['matching_replies'], 'The thread should count both replies.' );
+assert_same( 'https://site2.test/50/page/2/#post-52', $first_page['results'][0]['permalink'], 'The thread should link to the best reply on the originating site.' );
+assert_same( array(), $blog_stack, 'Resolving the reply URL must restore the blog context.' );
+$query_vars['paged'] = 2;
+assert_same( array( 62 ), wp_list_pluck( extrachill_get_search_results()['results'], 'ID' ), 'Grouping must precede slicing.' );
+
+WP_Query::$posts_by_blog[2][] = $topic;
+$query_vars['paged']          = 1;
+$first_page                  = extrachill_get_search_results();
+assert_same( 50, $first_page['results'][0]['ID'], 'The topic should represent a thread when it also matched.' );
+assert_same( 2, $first_page['results'][0]['matching_replies'], 'A topic hit should not count as a reply.' );
+assert_same( 'https://site2.test/50/page/2/#post-52', $first_page['results'][0]['permalink'], 'A matching topic card should also link to the best reply.' );
+$raw = extrachill_network_search( 'AI music', array( 'site2.test' ) );
+assert_same( array( 50, 52, 51 ), array_slice( wp_list_pluck( $raw, 'ID' ), 0, 3 ), 'Dotted topic title matches should outrank replies without changing the raw result count.' );
+
+fwrite( STDOUT, "Search state cleanup and thread grouping tests passed.\n" );
 
 endif;

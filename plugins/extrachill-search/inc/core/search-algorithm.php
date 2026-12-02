@@ -661,7 +661,7 @@ function extrachill_word_level_search_fallback( $search_term, $blog_ids, $args )
 					$query->the_post();
 					global $post;
 
-					$all_results[] = extrachill_hydrate_search_result( $post, $blog_id, $blog_details );
+					$all_results[] = extrachill_hydrate_search_result( $post, $blog_id, $blog_details, ! empty( $args['group_threads'] ) );
 				}
 				wp_reset_postdata();
 			}
@@ -753,14 +753,17 @@ function extrachill_get_search_reply_url_fallback( $reply, $topic ) {
  * @param WP_Post $post         Post object.
  * @param int     $blog_id      Blog ID.
  * @param WP_Site $blog_details Blog details object.
+ * @param bool    $full_content Whether to use content past teasers and page breaks for snippets.
  * @return array Hydrated search result.
  */
-function extrachill_hydrate_search_result( $post, $blog_id, $blog_details ) {
+function extrachill_hydrate_search_result( $post, $blog_id, $blog_details, $full_content = false ) {
 	// Pass the post explicitly: callers only run setup_postdata(), which does
 	// not set the global $post these template tags fall back to.
 	$post_title = get_the_title( $post );
 	$permalink  = get_permalink( $post );
-	$content    = get_the_content( null, false, $post );
+	$content    = $full_content
+		? ( post_password_required( $post ) ? '' : $post->post_content )
+		: get_the_content( null, false, $post );
 
 	if ( 'reply' === $post->post_type && ! empty( $post->post_parent ) ) {
 		$topic = get_post( $post->post_parent );
@@ -807,6 +810,7 @@ function extrachill_hydrate_search_result( $post, $blog_id, $blog_details ) {
 		'post_date'     => $post->post_date,
 		'post_modified' => $post->post_modified,
 		'post_type'     => $post->post_type,
+		'post_parent'   => $post->post_parent,
 		'post_name'     => $post->post_name,
 		'post_author'   => $post->post_author,
 		'site_id'       => $blog_id,
@@ -828,7 +832,8 @@ function extrachill_hydrate_search_result( $post, $blog_id, $blog_details ) {
  * @param string $search_term Search query.
  * @param array  $site_urls   Optional site URL/domain list to restrict search.
  * @param array  $args        Optional overrides (limit, offset, filters, and
- *                            sort: 'relevance' (default), 'recent' or 'oldest').
+ *                            sort: 'relevance' (default), 'recent' or 'oldest';
+ *                            group_threads: collapse forum hits for result cards).
  * @return array<int, array<string, mixed>>|array{results: array<int, array<string, mixed>>, total: int} Either results array or paginated data.
  */
 function extrachill_network_search( $search_term, $site_urls = array(), $args = array() ) {
@@ -926,7 +931,7 @@ function extrachill_network_search( $search_term, $site_urls = array(), $args = 
 					}
 
 					setup_postdata( $post );
-					$all_results[] = extrachill_hydrate_search_result( $post, $blog_id, $blog_details );
+					$all_results[] = extrachill_hydrate_search_result( $post, $blog_id, $blog_details, ! empty( $args['group_threads'] ) );
 				}
 				wp_reset_postdata();
 			}
@@ -944,9 +949,30 @@ function extrachill_network_search( $search_term, $site_urls = array(), $args = 
 	}
 
 	$all_results = extrachill_order_search_results( $all_results, (string) $search_term, $args );
+	if ( ! empty( $args['group_threads'] ) ) {
+		$all_results = extrachill_group_search_threads( $all_results, (string) $search_term );
+	}
 
 	$total_results = count( $all_results );
 	$all_results   = array_slice( $all_results, $args['offset'], $args['limit'] );
+
+	// Resolve paginated bbPress links only for the replies displayed on this page.
+	if ( ! empty( $args['group_threads'] ) && function_exists( 'bbp_get_reply_url' ) ) {
+		foreach ( $all_results as $index => $result ) {
+			if ( ! isset( $result['matching_reply_id'] ) ) {
+				continue;
+			}
+			switch_to_blog( (int) $result['site_id'] );
+			try {
+				$reply_url = bbp_get_reply_url( $result['matching_reply_id'] );
+				if ( $reply_url ) {
+					$all_results[ $index ]['permalink'] = $reply_url;
+				}
+			} finally {
+				restore_current_blog();
+			}
+		}
+	}
 
 	// Prefer JS-injected source_page over unreliable wp_get_referer().
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
@@ -983,6 +1009,70 @@ function extrachill_network_search( $search_term, $site_urls = array(), $args = 
 	}
 
 	return $all_results;
+}
+
+/**
+ * Collapse ordered forum hits before counting or slicing the page.
+ *
+ * A thread keeps the position of its highest-ranked hit, but a matching
+ * topic is always its representative. The destination is selected by
+ * relevance even when the user sorts the cards by date.
+ *
+ * @param array<int, array<string, mixed>> $results Ordered search hits.
+ * @param string                           $term    Search query.
+ * @return array<int, array<string, mixed>> Grouped results.
+ */
+function extrachill_group_search_threads( array $results, $term ) {
+	$cards   = array();
+	$threads = array();
+
+	foreach ( $results as $result ) {
+		$is_reply = 'reply' === $result['post_type'];
+		$topic_id = $is_reply ? (int) ( $result['post_parent'] ?? 0 ) : (int) $result['ID'];
+		if ( ! $topic_id || ( ! $is_reply && 'topic' !== $result['post_type'] ) ) {
+			$cards[] = $result;
+			continue;
+		}
+
+		$key = $result['site_id'] . ':' . $topic_id;
+		if ( ! isset( $threads[ $key ] ) ) {
+			$threads[ $key ] = array(
+				'index' => count( $cards ),
+				'count' => 0,
+			);
+			$cards[]         = $result;
+		}
+
+		$index = $threads[ $key ]['index'];
+		if ( ! $is_reply ) {
+			$cards[ $index ] = $result;
+			continue;
+		}
+
+		++$threads[ $key ]['count'];
+		$score = $result['_search_score'] ?? extrachill_calculate_search_score( $result, $term );
+		if ( ! isset( $threads[ $key ]['score'] ) || $score > $threads[ $key ]['score'] ) {
+			$threads[ $key ]['score'] = $score;
+			$threads[ $key ]['reply'] = $result;
+			if ( 'reply' === $cards[ $index ]['post_type'] ) {
+				$cards[ $index ] = $result;
+			}
+		}
+	}
+
+	foreach ( $threads as $thread ) {
+		if ( $thread['count'] > 0 ) {
+			$index                               = $thread['index'];
+			$cards[ $index ]['matching_replies']  = $thread['count'];
+			$cards[ $index ]['matching_reply_id'] = (int) $thread['reply']['ID'];
+			$cards[ $index ]['permalink']         = $thread['reply']['permalink'];
+			if ( 'topic' === $cards[ $index ]['post_type'] ) {
+				$cards[ $index ]['matching_reply_content'] = $thread['reply']['post_content'];
+			}
+		}
+	}
+
+	return $cards;
 }
 
 /**
@@ -1063,6 +1153,9 @@ function extrachill_calculate_search_score( $result, $search_term ) {
 	$score       = 0;
 	$term_lower  = strtolower( extrachill_normalize_search_term( $search_term ) );
 	$title_lower = strtolower( extrachill_normalize_search_term( $result['post_title'] ) );
+	if ( '' === trim( $term_lower ) ) {
+		return 0;
+	}
 	// phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Preserve the established relevance input exactly.
 	$content_lower = strtolower( extrachill_normalize_search_term( strip_tags( $result['post_content'] ) ) );
 
@@ -1074,6 +1167,7 @@ function extrachill_calculate_search_score( $result, $search_term ) {
 			'title_phrase_match' => 500,
 			'title_start_bonus'  => 200,
 			'all_words_in_title' => 400,
+			'topic_title_bonus'  => 1500,
 			'per_word_in_title'  => 25,
 			'content_per_match'  => 50,
 			'content_max'        => 200,
@@ -1119,6 +1213,16 @@ function extrachill_calculate_search_score( $result, $search_term ) {
 		if ( count( $search_words ) === $words_found && 1 < count( $search_words ) ) {
 			$score += $weights['all_words_in_title'];
 			$score += $words_found * $weights['per_word_in_title'];
+		}
+	}
+
+	if ( 'topic' === ( $result['post_type'] ?? '' ) ) {
+		// Fold dotted initialisms, e.g. "A.I. in Music" for "AI music".
+		$folded_title = (string) preg_replace( '/(?<=\p{L})\.(?=\p{L})/u', '', mb_strtolower( $title_lower, 'UTF-8' ) );
+		$title_words  = preg_split( '/[^\p{L}\p{N}]+/u', $folded_title, -1, PREG_SPLIT_NO_EMPTY );
+		$query_words  = preg_split( '/[^\p{L}\p{N}]+/u', mb_strtolower( $term_lower, 'UTF-8' ), -1, PREG_SPLIT_NO_EMPTY );
+		if ( $query_words && false !== $title_words && ! array_diff( $query_words, $title_words ) ) {
+			$score += $weights['topic_title_bonus'] ?? 1500;
 		}
 	}
 

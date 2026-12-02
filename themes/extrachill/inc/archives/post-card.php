@@ -8,6 +8,41 @@
  * @since 1.0.0
  */
 
+if ( isset( $args['search_snippet'] ) && isset( $post->permalink ) ) :
+	$matching_replies = (int) ( $args['matching_replies'] ?? 0 );
+	?>
+	<article id="post-<?php the_ID(); ?>" class="archive-card">
+		<a class="card-link-target" href="<?php echo esc_url( $post->permalink ); ?>">
+			<h2><?php echo esc_html( get_the_title() ); ?></h2>
+			<?php if ( '' !== $args['search_snippet'] ) : ?>
+				<p><?php echo wp_kses( $args['search_snippet'], array( 'mark' => array() ) ); ?></p>
+			<?php endif; ?>
+			<div class="below-entry-meta">
+				<?php if ( ! empty( $post->_site_name ) ) : ?>
+					<span><?php echo esc_html( $post->_site_name ); ?></span>
+				<?php endif; ?>
+				<time datetime="<?php echo esc_attr( get_the_date( DATE_W3C ) ); ?>"><?php echo esc_html( get_the_date() ); ?></time>
+				<?php if ( get_the_author() ) : ?>
+					<span><?php echo esc_html( get_the_author() ); ?></span>
+				<?php endif; ?>
+				<?php if ( $matching_replies > 0 ) : ?>
+					<span>
+						<?php
+						printf(
+							/* translators: %s: number of matching replies in the thread. */
+							esc_html( _n( '%s matching reply', '%s matching replies', $matching_replies, 'extrachill' ) ),
+							esc_html( number_format_i18n( $matching_replies ) )
+						);
+						?>
+					</span>
+				<?php endif; ?>
+			</div>
+		</a>
+	</article>
+	<?php
+	return;
+endif;
+
 $featured_image_size = 'medium_large';
 ?>
 

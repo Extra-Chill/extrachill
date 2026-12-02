@@ -18,7 +18,7 @@ function wp_parse_url( $url, $component = -1 ) {
 	return parse_url( $url, $component );
 }
 
-function get_search_query() {
+function get_search_query( $escaped = true ) {
 	global $query_vars;
 	return $query_vars['s'] ?? '';
 }
@@ -39,7 +39,7 @@ function extrachill_search_scope_site_urls() {
 
 function get_the_title( $post_id = 0 ) {
 	global $post;
-	return $post->post_title;
+	return ( is_object( $post_id ) ? $post_id : ( $post_id ? get_post( $post_id ) : $post ) )->post_title ?? '';
 }
 
 function get_permalink( $post_id = 0 ) {
@@ -61,6 +61,14 @@ function get_post_thumbnail_id() {
 function get_the_content() {
 	global $post;
 	return $post->post_content;
+}
+
+function post_password_required( $post ) {
+	return '' !== $post->post_password;
+}
+
+function bbp_get_reply_url( $id ) {
+	return get_permalink( 50 ) . '/page/2/#post-' . $id;
 }
 
 function has_excerpt() {

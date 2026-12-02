@@ -10,13 +10,14 @@
 
 get_header(); ?>
 
-<?php do_action('extrachill_before_body_content'); ?>
+<?php do_action( 'extrachill_before_body_content' ); ?>
 
 <?php
 $search_data    = extrachill_get_search_results();
 $search_results = $search_data['results'];
 $total_results  = $search_data['total'];
-$search_term    = get_search_query();
+$search_term    = get_search_query( false );
+$snippet_term   = $search_data['fallback']['name'] ?? $search_term;
 $current_page   = max( 1, get_query_var( 'paged' ) );
 $posts_per_page = get_option( 'posts_per_page', 10 );
 ?>
@@ -54,8 +55,23 @@ $posts_per_page = get_option( 'posts_per_page', 10 );
 				$post->taxonomies      = $result['taxonomies'];
 				$post->_thumbnail      = isset( $result['thumbnail'] ) && ! empty( $result['thumbnail'] ) ? $result['thumbnail'] : array();
 				$post->post_modified   = $result['post_modified'];
+
+				$snippet = extrachill_search_snippet( $result['post_content'], $snippet_term );
+				if ( ! str_contains( $snippet, '<mark>' ) && isset( $result['matching_reply_content'] ) ) {
+					$reply_snippet = extrachill_search_snippet( $result['matching_reply_content'], $snippet_term );
+					if ( str_contains( $reply_snippet, '<mark>' ) || '' === $snippet ) {
+						$snippet = $reply_snippet;
+					}
+				}
+				get_template_part(
+					'inc/archives/post-card',
+					null,
+					array(
+						'search_snippet'   => $snippet,
+						'matching_replies' => (int) ( $result['matching_replies'] ?? 0 ),
+					)
+				);
 				?>
-				<?php get_template_part( 'inc/archives/post-card' ); ?>
 				<?php ++$post_i; ?>
 			<?php endforeach; ?>
 			<?php wp_reset_postdata(); ?>
