@@ -713,6 +713,7 @@ final class TeamTermLinkPageAbilities {
 						),
 						'bio'                  => array( 'type' => 'string' ),
 						'display_title'        => array( 'type' => 'string' ),
+						'display_title_is_owned' => array( 'type' => 'boolean' ),
 						'profile_image_id'     => array( 'type' => 'integer' ),
 						'profile_image_url'    => array( 'type' => 'string' ),
 						'social_links'         => array(
