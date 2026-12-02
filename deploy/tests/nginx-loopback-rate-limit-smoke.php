@@ -1,6 +1,7 @@
 <?php
 /**
- * Regression guard for #1120: loopback REST calls must not share a rate bucket.
+ * Regression guard for #1120 and #2095: traffic from this host (loopback and
+ * its own public IPs, reached via Cloudflare) must not share a rate bucket.
  * Run: php deploy/tests/nginx-loopback-rate-limit-smoke.php
  */
 declare( strict_types=1 );
@@ -9,8 +10,8 @@ $root = dirname( __DIR__, 2 );
 $conf = (string) file_get_contents( $root . '/deploy/nginx/conf.d/bot-blocking.conf' );
 $site = (string) file_get_contents( $root . '/deploy/nginx/sites-enabled/extrachill' );
 $checks = array(
-	'only IPv4 and IPv6 loopback are exempted by geo' =>
-		1 === preg_match( '/geo\s+\$is_loopback\s*\{\s*default\s+0;\s*127\.0\.0\.1\/32\s+1;\s*::1\/128\s+1;\s*\}/', $conf ),
+	'only loopback and this host\'s public IPv4/IPv6 are exempted by geo' =>
+		1 === preg_match( '/geo\s+\$is_loopback\s*\{\s*default\s+0;\s*127\.0\.0\.1\/32\s+1;\s*::1\/128\s+1;\s*178\.156\.238\.82\/32\s+1;[^\n]*\s*2a01:4ff:f0:f75b::1\/128\s+1;[^\n]*\s*\}/', $conf ),
 	'anonymous external traffic keeps its IP key; loopback and logged-in traffic have empty keys' =>
 		1 === preg_match( '/map\s+"\$is_loopback:\$wp_logged_in"\s+\$limit_key\s*\{\s*default\s+\$binary_remote_addr;\s*"0:1"\s+"";\s*"1:0"\s+"";\s*"1:1"\s+"";\s*\}/', $conf ),
 	'logged-in cookie exemption remains' =>
