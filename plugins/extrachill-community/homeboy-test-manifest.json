@@ -34,6 +34,9 @@
     "tests/discussion-composer-contract-smoke.php": {
       "environment": "standalone-php"
     },
+    "tests/edit-autosave-rest-smoke.php": {
+      "environment": "standalone-php"
+    },
     "tests/homepage-header-smoke.php": {
       "environment": "standalone-php"
     },
