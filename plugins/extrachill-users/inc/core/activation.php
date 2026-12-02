@@ -117,6 +117,18 @@ function extrachill_welcome_email_fallback_candidates() {
 				array(
 					'relation' => 'OR',
 					array(
+						'key'     => 'ec_unclaimed',
+						'compare' => 'NOT EXISTS',
+					),
+					array(
+						'key'     => 'ec_unclaimed',
+						'value'   => '1',
+						'compare' => '!=',
+					),
+				),
+				array(
+					'relation' => 'OR',
+					array(
 						'key'     => 'welcome_email_sent',
 						'compare' => 'NOT EXISTS',
 					),
