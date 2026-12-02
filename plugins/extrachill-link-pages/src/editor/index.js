@@ -1625,19 +1625,37 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 		);
 		return true;
 	};
-	const load = async ( requestedIdentity = identityRef.current ) => {
+	/**
+	 * Read the page document.
+	 *
+	 * A background refresh keeps the editor mounted: the layout panel calls it
+	 * after each immediate save, and a full loading state would unmount the
+	 * panel and drop its selected tab and open picker.
+	 *
+	 * @param {string|number} requestedIdentity  Identity to read.
+	 * @param {Object}        options            Options.
+	 * @param {boolean}       options.background Refresh without the loading state.
+	 */
+	const load = async (
+		requestedIdentity = identityRef.current,
+		{ background = false } = {}
+	) => {
 		if ( ! adapter?.read || ! requestedIdentity ) {
 			setPhase( 'unavailable' );
 			return;
 		}
 		const token = beginRequest( requestedIdentity );
-		setPhase( 'loading' );
+		if ( ! background ) {
+			setPhase( 'loading' );
+		}
 		setMessage( '' );
 		setSaveError( '' );
 		try {
-			const saved = window.sessionStorage.getItem(
-				storageKey( configuration.adapter, requestedIdentity )
-			);
+			const saved =
+				! background &&
+				window.sessionStorage.getItem(
+					storageKey( configuration.adapter, requestedIdentity )
+				);
 			if (
 				saved &&
 				// eslint-disable-next-line no-alert -- Native confirmation protects recovered user edits.
@@ -1662,7 +1680,11 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 			if ( ! isCurrentRequest( token ) ) {
 				return;
 			}
-			if ( error?.data?.status === 404 ) {
+			if ( background ) {
+				setMessage(
+					error?.message || 'Link Page management could not load.'
+				);
+			} else if ( error?.data?.status === 404 ) {
 				notifyDirty( false );
 				setPhase( 'absent' );
 			} else {
@@ -2154,7 +2176,9 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 													identityId &&
 												! dirtyAreasRef.current.size
 											) {
-												return load( identityId );
+												return load( identityId, {
+													background: true,
+												} );
 											}
 										} }
 									/>

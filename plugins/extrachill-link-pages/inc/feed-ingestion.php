@@ -996,6 +996,12 @@ function ec_discover_link_page_feed( $url ) {
 	}
 	$feed_url = ec_link_page_feed_discover_link( $body, $url );
 	if ( '' === $feed_url ) {
+		// Many sites (static WordPress front pages among them) serve a feed but
+		// never advertise it. Probe the conventional locations on that site.
+		$probed = ec_probe_link_page_feed_paths( $url );
+		if ( is_array( $probed ) ) {
+			return $probed;
+		}
 		return new WP_Error( 'link_page_feed_not_found', 'No RSS or Atom feed was found at that address. Paste the feed URL instead.', array( 'status' => 400 ) );
 	}
 	$feed_body = ec_fetch_link_page_feed_url( $feed_url );
@@ -1007,6 +1013,43 @@ function ec_discover_link_page_feed( $url ) {
 		'url'   => $feed_url,
 		'title' => is_wp_error( $feed ) ? '' : $feed['title'],
 	);
+}
+
+/**
+ * Try the conventional feed locations on a site that advertises none.
+ *
+ * Returns the first candidate that parses as RSS or Atom, or null.
+ *
+ * @param string $url Page address the owner pasted.
+ * @return array{url: string, title: string}|null
+ */
+function ec_probe_link_page_feed_paths( $url ) {
+	$parts = wp_parse_url( $url );
+	if ( ! is_array( $parts ) || empty( $parts['host'] ) ) {
+		return null;
+	}
+	$origin = ( $parts['scheme'] ?? 'https' ) . '://' . $parts['host'] . ( isset( $parts['port'] ) ? ':' . $parts['port'] : '' );
+	$path   = rtrim( (string) ( $parts['path'] ?? '' ), '/' );
+	$bases  = array_unique( array( $origin . $path, $origin ) );
+	/** Filters the paths tried, in order, when a page advertises no feed. */
+	$paths = (array) apply_filters( 'ec_link_page_feed_probe_paths', array( '/feed/', '/rss.xml', '/atom.xml', '/index.xml' ) );
+	foreach ( $bases as $base ) {
+		foreach ( $paths as $candidate ) {
+			$candidate_url = $base . '/' . ltrim( (string) $candidate, '/' );
+			$body          = ec_fetch_link_page_feed_url( $candidate_url );
+			if ( is_wp_error( $body ) ) {
+				continue;
+			}
+			$feed = ec_parse_link_page_feed( $body );
+			if ( ! is_wp_error( $feed ) ) {
+				return array(
+					'url'   => $candidate_url,
+					'title' => $feed['title'],
+				);
+			}
+		}
+	}
+	return null;
 }
 
 /**
