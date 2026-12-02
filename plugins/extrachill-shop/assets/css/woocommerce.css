@@ -306,8 +306,8 @@
 }
 
 .woocommerce ul.products li.product .price del {
-    opacity: 0.6;
     text-decoration: line-through;
+    text-decoration-color: var(--error-color);
     font-weight: normal;
     margin-right: var(--spacing-sm);
     color: var(--muted-text);
@@ -427,6 +427,8 @@
 
 .product-summary .price del {
     color: var(--muted-text);
+    text-decoration: line-through;
+    text-decoration-color: var(--error-color);
     font-weight: normal;
     margin-right: var(--spacing-sm);
 }
