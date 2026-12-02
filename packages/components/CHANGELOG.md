@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.12.0] - 2026-12-02
+
+### Added
+- badge size primitive (.badge-small|medium|large, .ec-badge--lg); Local Scene badge uses .badge-large
+
 ## [0.11.1] - 2026-11-30
 
 ### Fixed
