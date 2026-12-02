@@ -4,6 +4,12 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.29.0] - 2026-12-02
+
+### Added
+- pill-radius calendar search via --data-machine-search-radius
+- badge size primitive (.badge-small|medium|large, .ec-badge--lg); Local Scene badge uses .badge-large
+
 ## [2.28.0] - 2026-12-02
 
 ### Added
