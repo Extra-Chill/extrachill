@@ -16,7 +16,7 @@ import { getAnalytics } from '../../shared/api/client';
 
 const DEFAULT_SELECTION = { mode: 'preset', days: 30 };
 
-export default function useAnalytics( artistId ) {
+export default function useAnalytics( targetId, loadAnalytics = getAnalytics ) {
 	const [ selection, setSelection ] = useState( DEFAULT_SELECTION );
 	const [ analytics, setAnalytics ] = useState( null );
 	const [ isLoading, setIsLoading ] = useState( false );
@@ -36,7 +36,7 @@ export default function useAnalytics( artistId ) {
 		}
 		const currentRequest = ++requestId.current;
 
-		if ( ! artistId || ! range ) {
+		if ( ! targetId || ! range ) {
 			setAnalytics( null );
 			setIsLoading( false );
 			setError( null );
@@ -48,7 +48,7 @@ export default function useAnalytics( artistId ) {
 		setIsLoading( true );
 		setError( null );
 
-		getAnalytics( artistId, range )
+		loadAnalytics( targetId, range )
 			.then( ( data ) => {
 				if ( active && currentRequest === requestId.current ) {
 					setAnalytics( data );
@@ -68,7 +68,7 @@ export default function useAnalytics( artistId ) {
 		return () => {
 			active = false;
 		};
-	}, [ artistId, selection, refreshKey ] );
+	}, [ targetId, loadAnalytics, selection, refreshKey ] );
 
 	const selectPreset = useCallback( ( days ) => {
 		setSelection( { mode: 'preset', days } );

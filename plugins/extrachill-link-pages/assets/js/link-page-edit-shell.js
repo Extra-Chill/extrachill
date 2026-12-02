@@ -113,8 +113,7 @@
 			}
 			await fetchToken();
 			const url = new URL( settings.configurationUrl );
-			const query = new URLSearchParams( window.location.search );
-			url.searchParams.set( 'link_page_id', parseInt( query.get( 'link_page' ), 10 ) || 0 );
+			url.searchParams.set( 'link_page_id', settings.linkPageId || 0 );
 			const response = await window.fetch( url.href, {
 				headers: { Authorization: 'Bearer ' + current.token },
 				credentials: 'omit',

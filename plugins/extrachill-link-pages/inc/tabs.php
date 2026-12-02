@@ -26,7 +26,7 @@ function ec_link_page_tabs_available() {
 /** Return groups from the same post-meta store as the page's sections. */
 function ec_read_link_page_tabs( $link_page_id ) {
 	$tabs = ec_with_link_page_storage_blog( static fn() => get_post_meta( $link_page_id, '_link_page_tabs', true ) );
-	return is_array( $tabs ) ? $tabs : array();
+	return is_array( $tabs ) ? array_values( array_filter( $tabs, static fn( $tab ) => ! ec_is_link_page_tool( $tab['slug'] ?? '' ) ) ) : array();
 }
 
 /** Normalize groups against persistent section IDs, dropping stale references. */
@@ -43,7 +43,7 @@ function ec_sanitize_link_page_tabs( $tabs, array $sections ) {
 		$id    = $tab['id'] ?? '';
 		$label = sanitize_text_field( $tab['label'] ?? '' );
 		$slug  = $tab['slug'] ?? '';
-		if ( ! is_string( $id ) || '' === $id || '' === $label || ! is_string( $slug ) || '' === $slug || sanitize_title( $slug ) !== $slug || isset( $ids[ $id ] ) || isset( $slugs[ $slug ] ) || ! is_array( $tab['section_ids'] ?? null ) ) {
+		if ( ! is_string( $id ) || '' === $id || '' === $label || ! is_string( $slug ) || '' === $slug || sanitize_title( $slug ) !== $slug || ec_is_link_page_tool( $slug ) || isset( $ids[ $id ] ) || isset( $slugs[ $slug ] ) || ! is_array( $tab['section_ids'] ?? null ) ) {
 			return new WP_Error( 'invalid_link_page_tab', 'A Link Page tab is invalid.', array( 'status' => 400 ) );
 		}
 		$ids[ $id ]     = true;
@@ -71,7 +71,7 @@ function ec_link_page_tab_slug( $label, array $used ) {
 	$base   = '' === $base ? 'tab' : $base;
 	$slug   = $base;
 	$suffix = 2;
-	while ( in_array( $slug, $used, true ) ) {
+	while ( ec_is_link_page_tool( $slug ) || in_array( $slug, $used, true ) ) {
 		$slug = $base . '-' . ( $suffix++ );
 	}
 	return $slug;
@@ -105,12 +105,23 @@ function ec_link_page_tab_sections( array $sections, array $tabs, $active_id ) {
 	return $active;
 }
 
-/** Match only a two-segment path, without changing legacy route matching. */
-function ec_link_page_split_tab_path( $path ) {
+/** These second segments belong to private owner tools, not tabs. */
+function ec_is_link_page_tool( $segment ) {
+	return in_array( $segment, array( 'edit', 'analytics' ), true );
+}
+
+/** Split a two-segment Link Page path into its page and child slugs. */
+function ec_link_page_split_child_path( $path ) {
 	if ( ! preg_match( '#^([^/.]+)/([^/.]+)$#D', $path, $matches ) ) {
 		return null;
 	}
 	return array( $matches[1], sanitize_title( rawurldecode( $matches[2] ) ) );
+}
+
+/** Match a tab path, never a reserved owner tool. */
+function ec_link_page_split_tab_path( $path ) {
+	$child = ec_link_page_split_child_path( $path );
+	return $child && ! ec_is_link_page_tool( $child[1] ) ? $child : null;
 }
 
 /** A tab URL extends the slug URL, including for the page also served at /. */

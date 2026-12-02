@@ -3,7 +3,7 @@
  * URL where a user edits an artist's Link Page.
  *
  * The owner-neutral editor on the public Link Page host
- * (extrachill.link/edit?link_page=<id>, extrachill-link-pages#27) when the
+ * (extrachill.link/{slug}/edit) when the
  * runtime serves one; otherwise the legacy /manage-link-page/ screen.
  *
  * @param int $artist_id Artist profile ID.
@@ -11,10 +11,10 @@
  */
 function ec_get_artist_link_page_edit_url( $artist_id ) {
 	$link_page_id = (int) ec_get_link_page_for_artist( $artist_id );
-	if ( $link_page_id && function_exists( 'ec_link_page_public_base_url' ) && function_exists( 'ec_get_link_page_edit_endpoints' ) ) {
-		$base = ec_link_page_public_base_url();
-		if ( '' !== $base && '' !== ec_get_link_page_edit_endpoints()['configuration_url'] ) {
-			return add_query_arg( 'link_page', $link_page_id, $base . 'edit' );
+	if ( $link_page_id && function_exists( 'ec_get_link_page_tool_url' ) ) {
+		$url = ec_get_link_page_tool_url( $link_page_id, 'edit' );
+		if ( $url ) {
+			return $url;
 		}
 	}
 	$manage_page = get_page_by_path( 'manage-link-page' );
@@ -66,30 +66,9 @@ function ec_artist_link_page_is_published( $link_page_id ) {
  * @return string
  */
 function ec_get_user_link_page_manage_url( $user_id = 0 ) {
-	$user_id        = $user_id ? (int) $user_id : get_current_user_id();
-	$artist_blog_id = (int) ec_get_blog_id( 'artist' );
-	if ( $artist_blog_id && get_current_blog_id() !== $artist_blog_id ) {
-		switch_to_blog( $artist_blog_id );
-		try {
-			return ec_get_user_link_page_manage_url( $user_id );
-		} finally {
-			restore_current_blog();
-		}
-	}
-	if ( $user_id && function_exists( 'ec_get_artists_for_user' ) ) {
-		$artist_ids = array_map( 'intval', (array) ec_get_artists_for_user( $user_id ) );
-		$latest     = function_exists( 'ec_get_latest_artist_for_user' ) ? (int) ec_get_latest_artist_for_user( $user_id ) : 0;
-		if ( $latest && in_array( $latest, $artist_ids, true ) ) {
-			array_unshift( $artist_ids, $latest );
-		}
-		foreach ( array_unique( $artist_ids ) as $artist_id ) {
-			if ( ec_artist_link_page_is_published( (int) ec_get_link_page_for_artist( $artist_id ) ) ) {
-				$url = ec_get_artist_link_page_edit_url( $artist_id );
-				if ( '' !== $url ) {
-					return $url;
-				}
-			}
-		}
+	$url = function_exists( 'ec_users_get_link_page_tool_url' ) ? ec_users_get_link_page_tool_url( $user_id, 'edit' ) : '';
+	if ( $url ) {
+		return $url;
 	}
 	$site = ec_get_site_url( 'artist' );
 	return ( $site ? untrailingslashit( $site ) : untrailingslashit( home_url() ) ) . '/manage-link-page';

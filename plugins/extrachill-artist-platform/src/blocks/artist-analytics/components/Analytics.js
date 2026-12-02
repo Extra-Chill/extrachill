@@ -31,7 +31,7 @@ import useAnalytics from '../hooks/useAnalytics';
 import ArtistSwitcher from '../../shared/components/ArtistSwitcher';
 import DateRangeControl from './DateRangeControl';
 
-export default function Analytics() {
+export default function Analytics( { page, loadPageAnalytics } ) {
 	const { artistId, userArtists, switchArtist, linkPageBaseUrl } =
 		useAnalyticsContext();
 	const {
@@ -43,9 +43,15 @@ export default function Analytics() {
 		reset,
 		isLoading,
 		error,
-	} = useAnalytics( artistId );
+	} = useAnalytics( page?.linkPageId || artistId, loadPageAnalytics );
 	const currentArtist = userArtists.find( ( a ) => a.id === artistId );
 	const artistSlug = currentArtist?.slug || '';
+	const publicUrl =
+		page?.linkPageUrl ||
+		( artistSlug && linkPageBaseUrl
+			? `${ linkPageBaseUrl }/${ artistSlug }`
+			: '' );
+	const docsUrl = window.ecArtistAnalyticsConfig?.docsHelpUrl;
 	const chartRef = useRef( null );
 	const chartInstance = useRef( null );
 
@@ -133,22 +139,36 @@ export default function Analytics() {
 	return (
 		<BlockShell className="ec-aa">
 			<BlockShellInner maxWidth="wide">
-				<p><a href={ window.ecArtistAnalyticsConfig.docsHelpUrl } data-ec-track="docs-help-understanding-link-page-analytics">{ __( 'How does this work?', 'extrachill-artist-platform' ) }</a></p>
+				{ docsUrl && (
+					<p>
+						<a
+							href={ docsUrl }
+							data-ec-track="docs-help-understanding-link-page-analytics"
+						>
+							{ __(
+								'How does this work?',
+								'extrachill-artist-platform'
+							) }
+						</a>
+					</p>
+				) }
 				<BlockShellHeader
 					title={ __(
-						'Artist Analytics',
+						'Link Page Analytics',
 						'extrachill-artist-platform'
 					) }
 					actions={
 						<ActionRow align="end" className="ec-aa__toolbar">
-							<ArtistSwitcher
-								artists={ userArtists }
-								selectedId={ artistId }
-								onChange={ switchArtist }
-							/>
-							{ artistSlug && linkPageBaseUrl && (
+							{ ! page && (
+								<ArtistSwitcher
+									artists={ userArtists }
+									selectedId={ artistId }
+									onChange={ switchArtist }
+								/>
+							) }
+							{ publicUrl && (
 								<a
-									href={ `${ linkPageBaseUrl }/${ artistSlug }` }
+									href={ publicUrl }
 									className="button-tertiary button-small"
 								>
 									{ __(
@@ -217,7 +237,7 @@ export default function Analytics() {
 													analytics.summary
 														.total_views ) *
 												100
-										  ).toFixed( 1 ) }%`
+											).toFixed( 1 ) }%`
 										: '0%' }
 								</span>
 								<span className="ec-aa__stat-label">

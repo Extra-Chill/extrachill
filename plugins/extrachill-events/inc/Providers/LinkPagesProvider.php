@@ -79,8 +79,50 @@ final class LinkPagesProvider {
 			call_user_func( array( $owner[0], 'register_hooks' ) );
 			new \ExtraChillEvents\Abilities\TeamTermLinkPageAbilities( $owner[1] );
 		}
+		add_filter( 'ec_link_page_editor_configuration', array( self::class, 'editor_configuration' ), 10, 2 );
 		self::clear_logged_error();
 		return true;
+	}
+
+	/** Supply the existing team editor adapter for an exact, authorized page. */
+	public static function editor_configuration( $configuration, $attributes ) {
+		$id = (int) ( $attributes['link_page_id'] ?? 0 );
+		if ( ! $id || ! is_user_logged_in() ) {
+			return $configuration;
+		}
+		$owner = ec_get_link_page_owner( $id );
+		if ( ! is_array( $owner ) || 'term' !== $owner['kind'] || ! in_array( $owner['subtype'], array( 'venue', 'promoter' ), true ) || get_current_blog_id() !== (int) $owner['blog_id'] ) {
+			return $configuration;
+		}
+		$prepared = ec_prepare_link_page_operation( $id, 'save' );
+		$asset    = EXTRACHILL_EVENTS_PLUGIN_DIR . 'build/venue-settings/link-page-adapter.asset.php';
+		if ( is_wp_error( $prepared ) || ! is_readable( $asset ) ) {
+			return $configuration;
+		}
+		$term = get_term( $owner['object_id'], $owner['subtype'] );
+		if ( ! $term instanceof \WP_Term ) {
+			return $configuration;
+		}
+		$metadata = require $asset;
+		return array(
+			'adapter'         => 'extrachill-events-' . $owner['subtype'],
+			'initialIdentity' => $term->term_id,
+			'identities'      => array(
+				array(
+					'id'        => $term->term_id,
+					'label'     => $term->name,
+					'publicUrl' => ec_get_link_page_public_url( $id ),
+				),
+			),
+			'scripts'         => array( array( 'src' => add_query_arg( 'ver', $metadata['version'], EXTRACHILL_EVENTS_PLUGIN_URL . 'build/venue-settings/link-page-adapter.js' ) ) ),
+			'capabilities'    => array(
+				'identity'        => false,
+				'bio'             => false,
+				'socials'         => false,
+				'backgroundMedia' => false,
+				'subscriptions'   => false,
+			),
+		);
 	}
 
 	/**

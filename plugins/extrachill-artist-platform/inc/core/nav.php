@@ -48,9 +48,8 @@ function ec_artist_platform_secondary_header_items( $items ) {
 
 	// Link Page Link (priority 20) - only if user has artists
 	if ( $artist_count > 0 ) {
-		$latest_artist_id = ec_get_latest_artist_for_user( $user_id );
-		$link_page_count  = ec_get_link_page_count_for_user( $user_id );
-		$link_page_url    = $link_page_count > 0 ? ec_get_user_link_page_manage_url( $user_id ) : home_url( '/manage-link-page' );
+		$link_page_count = ec_get_link_page_count_for_user( $user_id );
+		$link_page_url   = $link_page_count > 0 ? ec_get_user_link_page_manage_url( $user_id ) : home_url( '/manage-link-page' );
 
 		if ( 0 === $link_page_count ) {
 			$link_page_label = __( 'Create Link Page', 'extrachill-artist-platform' );
@@ -67,9 +66,10 @@ function ec_artist_platform_secondary_header_items( $items ) {
 		);
 
 		// Analytics Link (priority 40) - only if user has link pages
-		if ( $link_page_count > 0 ) {
+		$analytics_url = ec_users_get_link_page_tool_url( $user_id, 'analytics' );
+		if ( $analytics_url ) {
 			$items[] = array(
-				'url'      => home_url( '/analytics' ),
+				'url'      => $analytics_url,
 				'label'    => __( 'Analytics', 'extrachill-artist-platform' ),
 				'priority' => 40,
 			);

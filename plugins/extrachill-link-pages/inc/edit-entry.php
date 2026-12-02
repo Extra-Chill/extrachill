@@ -29,8 +29,9 @@ function ec_get_link_page_edit_endpoints() {
 	 *                               and `token_url` (same-origin GET that
 	 *                               returns {token, expires_at} for the
 	 *                               signed-in user).
+	 * @param int         $link_page_id Link Page being edited, 0 when none.
 	 */
-	$endpoints = apply_filters( 'ec_link_page_edit_endpoints', array() );
+	$endpoints = apply_filters( 'ec_link_page_edit_endpoints', array(), ec_link_page_tool_id() );
 	$endpoints = is_array( $endpoints ) ? $endpoints : array();
 	$clean     = static function ( $key ) use ( $endpoints ) {
 		return esc_url_raw( (string) ( $endpoints[ $key ] ?? '' ), array( 'https', 'http' ) );
@@ -45,6 +46,32 @@ function ec_get_link_page_edit_endpoints() {
 function ec_is_link_page_edit_request() {
 	return ! empty( $GLOBALS['ec_link_page_edit_request'] );
 }
+
+/** ID selected by the private route, never by its query string. */
+function ec_link_page_tool_id() {
+	return (int) ( $GLOBALS['ec_link_page_tool_route']['link_page_id'] ?? 0 );
+}
+
+/** Sign-in URL for either shell, preserving its resolved destination. */
+function ec_link_page_tool_login_url() {
+	$id   = ec_link_page_tool_id();
+	$tool = $GLOBALS['ec_link_page_tool_route']['tool'] ?? 'edit';
+	$url  = $id ? ec_get_link_page_tool_url( $id, $tool ) : ec_link_page_public_base_url() . 'edit';
+	return apply_filters( 'ec_link_page_edit_login_url', wp_login_url( $url ), $id, $url );
+}
+
+/** Redirect to the local login when no network session adapter takes over. */
+function ec_link_page_tool_require_login() {
+	if ( ( ! ec_link_page_tool_id() && ! ec_is_link_page_edit_request() ) || is_user_logged_in() ) {
+		return;
+	}
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- The session adapter has already attempted this return.
+	if ( isset( $_GET['ec_link_sso'] ) ) {
+		return;
+	}
+	ec_link_page_public_redirect( ec_link_page_tool_login_url(), 302, true );
+}
+add_action( 'template_redirect', 'ec_link_page_tool_require_login', 7 );
 
 /**
  * Build the editor configuration for the current user.
@@ -140,6 +167,7 @@ function ec_enqueue_link_page_edit_shell() {
 				'configurationUrl' => $endpoints['configuration_url'],
 				'tokenUrl'         => $endpoints['token_url'],
 				'joinUrl'          => ec_link_page_public_base_url() . 'join/',
+				'linkPageId'       => ec_link_page_tool_id(),
 			)
 		) . ';',
 		'before'
@@ -154,6 +182,9 @@ function ec_enqueue_link_page_edit_shell() {
  * @return string
  */
 function ec_link_page_edit_document_title( $title ) {
+	if ( 'analytics' === ( $GLOBALS['ec_link_page_tool_route']['tool'] ?? '' ) ) {
+		return 'Link Page Analytics';
+	}
 	return ec_is_link_page_edit_request() ? 'Edit your link page' : $title;
 }
 
@@ -164,7 +195,7 @@ function ec_link_page_edit_document_title( $title ) {
  * @return array
  */
 function ec_link_page_edit_robots( $robots ) {
-	if ( ec_is_link_page_edit_request() ) {
+	if ( ec_is_link_page_edit_request() || ec_link_page_tool_id() ) {
 		$robots['noindex']  = true;
 		$robots['nofollow'] = true;
 	}

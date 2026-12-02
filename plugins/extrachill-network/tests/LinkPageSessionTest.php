@@ -10,10 +10,10 @@ class LinkPageSessionTest extends WP_UnitTestCase {
 	}
 
 	public function test_handoff_accepts_only_link_host_frontend_destinations(): void {
-		foreach ( array( 'https://extrachill.link/', 'https://extrachill.link/my-band', 'https://extrachill.link/my-band/writing/', 'https://extrachill.link/my-band/writing', 'https://extrachill.link/edit?ec_link_sso=1&link_page=42' ) as $url ) {
+		foreach ( array( 'https://extrachill.link/', 'https://extrachill.link/my-band', 'https://extrachill.link/my-band/writing/', 'https://extrachill.link/my-band/writing', 'https://extrachill.link/my-band/edit?ec_link_sso=1', 'https://extrachill.link/my-band/analytics?ec_link_sso=1', 'https://extrachill.link/edit?ec_link_sso=1&link_page=42' ) as $url ) {
 			$this->assertSame( $url, ec_network_link_session_return_url( $url ) );
 		}
-		foreach ( array( 'http://extrachill.link/edit', 'https://user@extrachill.link/edit', 'https://extrachill.link:444/edit', 'https://extrachill.link.example.org/edit', 'https://extrachill.link/wp-admin/admin-post.php', 'https://extrachill.link/edit?custom_logout=1', 'https://extrachill.link/a/b/c', 'https://extrachill.link/my-band/%2F', 'https://extrachill.link/my-band/writing?x=1', 'https://extrachill.link.example.org/my-band/writing/' ) as $url ) {
+		foreach ( array( 'http://extrachill.link/edit', 'https://user@extrachill.link/edit', 'https://extrachill.link:444/edit', 'https://extrachill.link.example.org/edit', 'https://extrachill.link/wp-admin/admin-post.php', 'https://extrachill.link/edit?custom_logout=1', 'https://extrachill.link/a/b/c', 'https://extrachill.link/my-band/%2F', 'https://extrachill.link/my-band/writing?x=1', 'https://extrachill.link.example.org/my-band/writing/', 'https://extrachill.link/my-band/analytics?redirect_to=elsewhere' ) as $url ) {
 			$this->assertSame( '', ec_network_link_session_return_url( $url ) );
 		}
 	}
