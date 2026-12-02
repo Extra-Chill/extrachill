@@ -5,6 +5,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 add_action( 'wp_abilities_api_categories_init', 'extrachill_search_register_category' );
 add_action( 'wp_abilities_api_init', 'extrachill_register_abilities' );
+add_action( 'wp_abilities_api_init', 'extrachill_register_term_suggestions_ability' );
 
 /**
  * Register search ability category.
@@ -194,6 +195,112 @@ function extrachill_register_abilities() {
 					'instructions' => __( 'Search across all network sites using the provided search term. Returns paginated results sorted by relevance score and date.', 'extrachill-search' ),
 				),
 			),
+		)
+	);
+}
+
+/**
+ * Register extrachill/search-term-suggestions.
+ *
+ * The shared typo-tolerant artist/venue/location matcher behind "Did you
+ * mean", close-match fallbacks and exact-name entity rows. Term names, counts
+ * and archive URLs are public data and the frontend consumers run for
+ * anonymous visitors, so the ability is public read. It stays off REST: the
+ * consumers are PHP callers on the network.
+ *
+ * @return void
+ */
+function extrachill_register_term_suggestions_ability() {
+	wp_register_ability(
+		'extrachill/search-term-suggestions',
+		array(
+			'label'               => __( 'Search Term Suggestions', 'extrachill-search' ),
+			'description'         => __( 'Typo-tolerant artist, venue and location name matching: exact, normalized, prefix and close (edit-distance) matches ranked by event count.', 'extrachill-search' ),
+			'category'            => 'extrachill-search',
+			'input_schema'        => array(
+				'type'       => 'object',
+				'properties' => array(
+					'query'      => array(
+						'type'        => 'string',
+						'description' => __( 'Name as typed, possibly misspelled.', 'extrachill-search' ),
+					),
+					'taxonomies' => array(
+						'type'        => 'array',
+						'items'       => array( 'type' => 'string' ),
+						'description' => __( 'Taxonomies to match. Defaults to artist, venue and location.', 'extrachill-search' ),
+						'default'     => array( 'artist', 'venue', 'location' ),
+					),
+					'blog_id'    => array(
+						'type'        => 'integer',
+						'description' => __( 'Site whose terms are matched. Defaults to the events site.', 'extrachill-search' ),
+						'minimum'     => 1,
+					),
+					'limit'      => array(
+						'type'        => 'integer',
+						'description' => __( 'Maximum suggestions.', 'extrachill-search' ),
+						'default'     => 5,
+						'minimum'     => 1,
+						'maximum'     => 25,
+					),
+				),
+				'required'   => array( 'query' ),
+			),
+			'output_schema'       => array(
+				'type'  => 'array',
+				'items' => array(
+					'type'       => 'object',
+					'properties' => array(
+						'term_id'          => array( 'type' => 'integer' ),
+						'term_taxonomy_id' => array( 'type' => 'integer' ),
+						'name'             => array( 'type' => 'string' ),
+						'taxonomy'         => array( 'type' => 'string' ),
+						'url'              => array( 'type' => 'string' ),
+						'count'            => array( 'type' => 'integer' ),
+						'match'            => array(
+							'type' => 'string',
+							'enum' => array( 'exact', 'normalized', 'prefix', 'fuzzy' ),
+						),
+						'distance'         => array( 'type' => 'integer' ),
+					),
+				),
+			),
+			'execute_callback'    => 'extrachill_ability_search_term_suggestions',
+			'permission_callback' => '__return_true',
+			'meta'                => array(
+				'show_in_rest' => false,
+				'annotations'  => array(
+					'readonly'     => true,
+					'idempotent'   => true,
+					'destructive'  => false,
+					'instructions' => __( 'Resolve a possibly misspelled artist, venue or city name to real terms. Exact names come first, then word matches, then close spellings; empty terms are never returned.', 'extrachill-search' ),
+				),
+			),
+		)
+	);
+}
+
+/**
+ * Execute extrachill/search-term-suggestions.
+ *
+ * @param array $input Ability input.
+ * @return array|WP_Error Ranked suggestions.
+ */
+function extrachill_ability_search_term_suggestions( $input = array() ) {
+	$query = isset( $input['query'] ) ? trim( (string) $input['query'] ) : '';
+	if ( '' === $query ) {
+		return new WP_Error(
+			'missing_query',
+			__( 'A query is required.', 'extrachill-search' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	return extrachill_search_term_suggestions(
+		$query,
+		array(
+			'taxonomies' => isset( $input['taxonomies'] ) ? (array) $input['taxonomies'] : array(),
+			'blog_id'    => isset( $input['blog_id'] ) ? (int) $input['blog_id'] : 0,
+			'limit'      => isset( $input['limit'] ) ? (int) $input['limit'] : 5,
 		)
 	);
 }

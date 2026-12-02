@@ -30,6 +30,8 @@ $posts_per_page = get_option( 'posts_per_page', 10 );
 
 	<?php do_action( 'extrachill_search_header' ); ?>
 
+	<?php extrachill_search_render_suggestions( $search_data, $search_term ); ?>
+
 	<?php
 	do_action( 'extrachill_archive_below_description' );
 	do_action( 'extrachill_archive_above_posts' );
@@ -76,6 +78,7 @@ $posts_per_page = get_option( 'posts_per_page', 10 );
 	}
 	?>
 	<?php do_action( 'extrachill_search_header' ); ?>
+	<?php extrachill_search_render_suggestions( $search_data, $search_term ); ?>
 	<?php
 	if ( function_exists( 'extrachill_no_results' ) ) {
 		extrachill_no_results();
