@@ -1,0 +1,26 @@
+[data-comment-editing] {
+	margin-block-start: var(--spacing-sm);
+	min-width: 0;
+}
+
+[data-comment-editing] [hidden] {
+	display: none;
+}
+
+[data-comment-actions]:not([hidden]) {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--spacing-xs);
+}
+
+[data-comment-editor] label {
+	display: block;
+}
+
+[data-comment-editor] textarea:not([hidden]) {
+	box-sizing: border-box;
+	width: 100%;
+	max-width: 100%;
+	margin-block: var(--spacing-xs);
+	resize: vertical;
+}

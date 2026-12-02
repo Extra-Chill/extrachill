@@ -494,6 +494,35 @@ function extrachill_hide_settings_page_title( $show ) {
 }
 add_filter( 'extrachill_show_page_title', 'extrachill_hide_settings_page_title', 10, 1 );
 
+/** Enqueue comment editing on signed-in singular views, including closed threads. */
+function extrachill_enqueue_comment_editing() {
+	if ( ! is_singular() || ! is_user_logged_in() || post_password_required() ) {
+		return;
+	}
+
+	$directory = get_template_directory();
+	$uri       = get_template_directory_uri();
+	$script    = '/assets/js/comment-editing.js';
+	$style     = '/assets/css/comment-editing.css';
+	if ( ! file_exists( $directory . $script ) || ! file_exists( $directory . $style ) ) {
+		return;
+	}
+
+	wp_enqueue_style( 'extrachill-comment-editing', $uri . $style, array( 'extrachill-style' ), (string) filemtime( $directory . $style ) );
+	wp_enqueue_script( 'extrachill-comment-editing', $uri . $script, array( 'wp-api-fetch' ), (string) filemtime( $directory . $script ), true );
+	wp_localize_script(
+		'extrachill-comment-editing',
+		'extrachillCommentEditing',
+		array(
+			'nonce'   => wp_create_nonce( 'wp_rest' ),
+			'saved'   => __( 'Comment updated.', 'extrachill' ),
+			'deleted' => __( 'Comment moved to the trash.', 'extrachill' ),
+			'error'   => __( 'The comment change could not be completed. Please try again.', 'extrachill' ),
+		)
+	);
+}
+add_action( 'wp_enqueue_scripts', 'extrachill_enqueue_comment_editing', 20 );
+
 function extrachill_enqueue_archive_styles() {
 	if ( is_archive() || is_search() || get_query_var( 'extrachill_blog_archive' ) ) {
 		$css_path = get_stylesheet_directory() . '/assets/css/archive.css';
