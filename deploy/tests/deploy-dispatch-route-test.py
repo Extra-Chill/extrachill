@@ -107,17 +107,17 @@ class DispatchRouteTest(unittest.TestCase):
         self.assertIn("running a poll tick", proc.stdout)
         self.assertNotIn("Dispatch ignored", summary)
 
-    def test_plan_turns_toolchain_dispatch_into_schedule_tick(self):
+    def test_plan_turns_every_dispatch_into_poll_tick(self):
         plan = next(s for s in WORKFLOW["jobs"]["deploy"]["steps"] if s.get("id") == "plan")["run"]
         script = plan.split('if [ -n "${component}" ]; then', 1)[0] + 'echo "component=[${component}] version=[${version}] dry_run=[${dry_run}]"\n'
-        for component, expect in (("wp-coding-agents", "component=[] version=[]"), ("data-machine", "component=[data-machine] version=[1.2.3]")):
+        for component in ("wp-coding-agents", "data-machine"):
             with tempfile.TemporaryDirectory() as tmp:
                 env = dict(os.environ, EVENT="repository_dispatch", D_COMPONENT=component, D_VERSION="1.2.3",
                            AUTOMATION="enabled", TOOLCHAIN_COMPONENT=WORKFLOW["env"]["TOOLCHAIN_COMPONENT"],
                            GITHUB_OUTPUT=str(Path(tmp) / "o"))
                 proc = subprocess.run(["bash", "-c", script], cwd=ROOT, env=env, capture_output=True, text=True)
             self.assertEqual(proc.returncode, 0, proc.stderr)
-            self.assertIn(expect, proc.stdout, component)
+            self.assertIn("component=[] version=[] dry_run=[false]", proc.stdout, component)
 
     def test_upgrade_step_runs_on_every_deploy_run(self):
         step = next(s for s in WORKFLOW["jobs"]["deploy"]["steps"] if s.get("id") == "coding_agents")
