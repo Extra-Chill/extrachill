@@ -84,6 +84,7 @@ final class McpServer {
 
 	public function register(): void {
 		add_action( 'mcp_adapter_init', array( $this, 'on_mcp_adapter_init' ) );
+		( new ImageResultText() )->register();
 	}
 
 	/**

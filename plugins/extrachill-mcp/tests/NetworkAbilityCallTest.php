@@ -138,6 +138,47 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 		);
 	}
 
+	public function test_remote_image_carries_every_non_binary_target_field_in_meta(): void {
+		NetworkStub::$affinity_handler   = static fn(): string => 'main';
+		NetworkStub::$cross_site_handler = static fn(): array => array(
+			'type'         => 'image',
+			'mimeType'     => 'image/jpeg',
+			'image_base64' => 'iVBORw0KGgo=',
+			'url'          => 'https://cdn.example.test/flyer.jpg',
+			'final_url'    => 'https://cdn.example.test/flyer.jpg?x=1',
+			'width'        => 1080,
+			'height'       => 1350,
+			'slide'        => 0,
+			'slide_count'  => 3,
+			'permalink'    => 'https://www.example.test/p/abc/',
+			'caption'      => 'Tonight at the venue',
+			'username'     => 'somevenue',
+			'name'         => 'target-name-is-shadowed',
+		);
+
+		$result = $this->call->execute( array( 'name' => 'vendor/some-image' ) );
+
+		$this->assertSame( 'image', $result['type'] );
+		$this->assertSame( 'image/jpeg', $result['mimeType'] );
+		$this->assertSame(
+			array(
+				'name'        => 'vendor/some-image',
+				'site'        => 'main',
+				'url'         => 'https://cdn.example.test/flyer.jpg',
+				'final_url'   => 'https://cdn.example.test/flyer.jpg?x=1',
+				'width'       => 1080,
+				'height'      => 1350,
+				'slide'       => 0,
+				'slide_count' => 3,
+				'permalink'   => 'https://www.example.test/p/abc/',
+				'caption'     => 'Tonight at the venue',
+				'username'    => 'somevenue',
+			),
+			$result['_meta']
+		);
+		$this->assertArrayNotHasKey( 'image_base64', $result['_meta'] );
+	}
+
 	public function test_execute_surfaces_a_remote_transport_error(): void {
 		NetworkStub::$affinity_handler = static function () {
 			return 'events';

@@ -295,6 +295,13 @@ final class NetworkAbilityCall {
 	/**
 	 * Decode images only after dispatch, where the MCP adapter can consume bytes.
 	 *
+	 * Every field of the target result except the binary payload and the
+	 * `type` marker is carried into `_meta`, so a caller still gets the
+	 * target's data (URLs, dimensions, caption, permalink, ...) alongside the
+	 * image. The transport mirrors `_meta` into a text block the model can
+	 * read (see ImageResultText). `name` and `site` identify the dispatch
+	 * and take precedence over same-named target fields.
+	 *
 	 * @param array<string,mixed> $response Wrapped target response.
 	 * @param string              $name     Dispatched ability name.
 	 * @return array<string,mixed>
@@ -311,18 +318,17 @@ final class NetworkAbilityCall {
 			return $response;
 		}
 
+		$mime_type = is_string( $result['mimeType'] ?? null ) ? $result['mimeType'] : 'image/png';
+		$fields    = array_diff_key( $result, array_flip( array( 'type', 'image_base64', 'mimeType' ) ) );
+
 		return array(
 			'type'     => 'image',
-			'mimeType' => is_string( $result['mimeType'] ?? null ) ? $result['mimeType'] : 'image/png',
+			'mimeType' => $mime_type,
 			'results'  => $bytes,
 			'_meta'    => array(
-				'name'      => $name,
-				'site'      => $response['site'],
-				'url'       => $result['url'] ?? null,
-				'final_url' => $result['final_url'] ?? null,
-				'width'     => $result['width'] ?? null,
-				'height'    => $result['height'] ?? null,
-			),
+				'name' => $name,
+				'site' => $response['site'],
+			) + $fields,
 		);
 	}
 
