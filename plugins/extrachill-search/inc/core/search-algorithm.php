@@ -127,9 +127,12 @@ function extrachill_fulltext_tokenize( $text, $min_length = 3 ) {
  * @return array{indexed:string[],short:string[]} Unique search tokens by path.
  */
 function extrachill_split_search_tokens( $search_term ) {
-	$tokens = array( 'indexed' => array(), 'short' => array() );
+	$tokens = array(
+		'indexed' => array(),
+		'short'   => array(),
+	);
 	foreach ( array_unique( extrachill_fulltext_tokenize( extrachill_normalize_search_term( $search_term ), 2 ) ) as $word ) {
-		$key             = preg_match( '/^..$/u', $word ) ? 'short' : 'indexed';
+		$key              = preg_match( '/^..$/u', $word ) ? 'short' : 'indexed';
 		$tokens[ $key ][] = $word;
 	}
 	return $tokens;
@@ -148,10 +151,10 @@ function extrachill_short_search_post_types() {
 	}
 
 	$blog_id = get_current_blog_id();
-	if ( $blog_id === ec_get_blog_id( 'main' ) ) {
+	if ( ec_get_blog_id( 'main' ) === $blog_id ) {
 		return array( 'post' );
 	}
-	if ( $blog_id === ec_get_blog_id( 'community' ) ) {
+	if ( ec_get_blog_id( 'community' ) === $blog_id ) {
 		return array( 'topic', 'reply' );
 	}
 	return array();
@@ -255,14 +258,14 @@ function extrachill_build_fulltext_clause( $search_term ) {
 	}
 
 	$conditions = array();
-	$match       = extrachill_build_indexed_search_match( $tokens['indexed'] );
+	$match      = extrachill_build_indexed_search_match( $tokens['indexed'] );
 	if ( '' !== $match ) {
 		$conditions[] = $match;
 	}
 
 	if ( ! empty( $post_types ) ) {
 		$placeholders = implode( ', ', array_fill( 0, count( $post_types ), '%s' ) );
-		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Only the trusted table name and generated placeholders are interpolated.
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Only the trusted table name and generated %s placeholders are interpolated.
 		$conditions[] = $wpdb->prepare( "{$wpdb->posts}.post_type IN ($placeholders)", $post_types );
 		foreach ( $tokens['short'] as $token ) {
 			// MariaDB 10.x PCRE supports \b. prepare() escapes it for the SQL literal.
@@ -855,7 +858,10 @@ function extrachill_network_search( $search_term, $site_urls = array(), $args = 
 
 	$tokens = extrachill_split_search_tokens( $search_term );
 	if ( '' !== trim( $search_term ) && empty( $tokens['indexed'] ) && empty( $tokens['short'] ) ) {
-		return $args['return_count'] ? array( 'results' => array(), 'total' => 0 ) : array();
+		return $args['return_count'] ? array(
+			'results' => array(),
+			'total'   => 0,
+		) : array();
 	}
 
 	if ( empty( $site_urls ) ) {

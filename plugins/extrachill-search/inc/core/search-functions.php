@@ -204,8 +204,8 @@ function extrachill_normalize_search_term( $term ) {
 	$term = str_replace( array( "\xE2\x80\x93", "\xE2\x80\x94" ), '-', $term );
 	return preg_replace_callback(
 		'/(?<![\p{L}\p{N}_.])(?:[a-zA-Z]\.)+[a-zA-Z](?![\p{L}\p{N}_]|\.[\p{L}\p{N}_])\.?/u',
-		static function ( $match ) {
-			return strtolower( str_replace( '.', '', $match[0] ) );
+		static function ( $acronym ) {
+			return strtolower( str_replace( '.', '', $acronym[0] ) );
 		},
 		$term
 	) ?? $term;
