@@ -212,11 +212,14 @@ jobs:
 
           case "${EVENT}" in
             repository_dispatch)
-              component="${D_COMPONENT}"; version="${D_VERSION}"; dry_run="${unattended_dry_run}"
-              [ -n "${component}" ] && [ -n "${version}" ] || { echo "::error::dispatch payload needs component and version"; exit 1; }
-              # A toolchain release is a schedule tick: poll outdated
-              # components, then the upgrade step applies the toolchain.
-              if [ "${component}" = "${TOOLCHAIN_COMPONENT}" ]; then component=""; version=""; fi
+              [ -n "${D_COMPONENT}" ] && [ -n "${D_VERSION}" ] || { echo "::error::dispatch payload needs component and version"; exit 1; }
+              # Every release dispatch runs a poll tick. The released component
+              # is outdated by definition, so it ships; the tick also ships the
+              # releases of dispatches GitHub cancelled while they queued
+              # (deploy-main keeps one pending run) and that GitHub's
+              # best-effort cron never caught up on.
+              component=""; version=""; dry_run="${unattended_dry_run}"
+              echo "::notice::Release ${D_COMPONENT} ${D_VERSION}: deploying every outdated component."
               ;;
             workflow_dispatch)
               component="${M_COMPONENT}"; version="${M_VERSION}"; dry_run="${M_DRY_RUN}"
