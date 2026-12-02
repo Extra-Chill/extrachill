@@ -437,11 +437,11 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          if [ -z "${HOMEBOY_WP_CODEBOX_BIN:-}" ] || [ ! -f "${HOMEBOY_WP_CODEBOX_BIN}" ]; then
+          if [ -z "${HOMEBOY_WP_CODEBOX_BIN:-}" ] || [ ! -x "${HOMEBOY_WP_CODEBOX_BIN}" ]; then
             echo "::error::HOMEBOY_WP_CODEBOX_BIN is not set or missing; homeboy-action did not provision WP Codebox. Refusing to deploy ungated."
             exit 1
           fi
-          version="$(node "${HOMEBOY_WP_CODEBOX_BIN}" --version | tr -d '[:space:]')"
+          version="$("${HOMEBOY_WP_CODEBOX_BIN}" --version | tr -d '[:space:]')"
           echo "WP Codebox ${version} at ${HOMEBOY_WP_CODEBOX_BIN}"
           if [ "$(printf '%s\n%s\n' 0.28.2 "${version}" | sort -V | head -1)" != "0.28.2" ]; then
             echo "::error::WP Codebox ${version} is older than 0.28.2, which the rig needs (theme zips, mapped-domain redirects, production egress fence). Refusing to deploy ungated."
