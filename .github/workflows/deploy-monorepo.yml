@@ -47,8 +47,8 @@ concurrency:
 env:
   # Rig gate browser: the runner's preinstalled Chrome (see the Chrome check).
   WP_CODEBOX_BROWSER_CHANNEL: chrome
-  HOMEBOY_VERSION: '0.517.5'
-  HOMEBOY_SHA256: 'cd4eeb8e3e2b7038c58aa9903b4e777c76fb5c406897cc6256bb823bbeee0e5a'
+  HOMEBOY_VERSION: '0.518.0'
+  HOMEBOY_SHA256: 'ea6c3c9ee62616c1b9bbd23e90e8c863c9eb53da3a4f3aed1afbfec627e33e17'
   # A failed frontend build or a missing block asset fails the package build
   # instead of producing a package without built assets (#2036).
   HOMEBOY_REQUIRE_FRONTEND: '1'
