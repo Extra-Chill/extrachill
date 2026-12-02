@@ -51,7 +51,7 @@
 	padding: var(--spacing-sm) var(--spacing-md);
 	height: 38px;
 	border: 2px solid var(--interactive-active-border);
-	border-radius: var(--border-radius-md);
+	border-radius: var(--border-radius-pill);
 	background-color: var(--interactive-active-bg);
 	font-size: var(--font-size-sm);
 	color: var(--text-color);
@@ -72,7 +72,7 @@
 	width: 38px;
 	padding: 0;
 	border: 1px solid var(--border-color);
-	border-radius: var(--border-radius-md);
+	border-radius: var(--border-radius-pill);
 	background-color: var(--card-background);
 	cursor: pointer;
 	transition: border-color 0.2s ease, background-color 0.2s ease;
