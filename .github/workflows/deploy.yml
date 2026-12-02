@@ -77,6 +77,9 @@ permissions:
 # exactly a schedule tick, so a toolchain release lands within minutes instead
 # of waiting on GitHub's best-effort cron (#243, #1727).
 env:
+  # Homeboy pin for the gate binary, package builds and their cache keys.
+  HOMEBOY_VERSION: '0.517.5'
+  HOMEBOY_SHA256: 'cd4eeb8e3e2b7038c58aa9903b4e777c76fb5c406897cc6256bb823bbeee0e5a'
   # Rig gate browser: the runner's preinstalled Chrome (see the Chrome check).
   WP_CODEBOX_BROWSER_CHANNEL: chrome
   TOOLCHAIN_COMPONENT: wp-coding-agents
@@ -397,23 +400,23 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mkdir -p "${RUNNER_TEMP}/homeboy-0.512.2"
+          mkdir -p "${RUNNER_TEMP}/homeboy-${HOMEBOY_VERSION}"
           curl --fail --silent --show-error --location \
-            'https://github.com/Extra-Chill/homeboy/releases/download/v0.512.2/homeboy-x86_64-unknown-linux-gnu.tar.xz' \
-            --output "${RUNNER_TEMP}/homeboy-0.512.2.tar.xz"
+            "https://github.com/Extra-Chill/homeboy/releases/download/v${HOMEBOY_VERSION}/homeboy-x86_64-unknown-linux-gnu.tar.xz" \
+            --output "${RUNNER_TEMP}/homeboy-${HOMEBOY_VERSION}.tar.xz"
           printf '%s  %s\n' \
-            '01b0f39c7486f11376615b8bcd15c49a2b51918ac565b11ce48e07103a02ed0a' \
-            "${RUNNER_TEMP}/homeboy-0.512.2.tar.xz" | sha256sum --check --strict
-          tar --extract --xz --file "${RUNNER_TEMP}/homeboy-0.512.2.tar.xz" \
-            --directory "${RUNNER_TEMP}/homeboy-0.512.2" --strip-components=1
-          chmod +x "${RUNNER_TEMP}/homeboy-0.512.2/homeboy"
+            "${HOMEBOY_SHA256}" \
+            "${RUNNER_TEMP}/homeboy-${HOMEBOY_VERSION}.tar.xz" | sha256sum --check --strict
+          tar --extract --xz --file "${RUNNER_TEMP}/homeboy-${HOMEBOY_VERSION}.tar.xz" \
+            --directory "${RUNNER_TEMP}/homeboy-${HOMEBOY_VERSION}" --strip-components=1
+          chmod +x "${RUNNER_TEMP}/homeboy-${HOMEBOY_VERSION}/homeboy"
           # Scope the pinned gate binary to the gate steps. Appending it to
           # GITHUB_PATH leaked it into every later step: the Deploy and Verify
           # homeboy-action steps then ran 0.383.15 instead of their own
           # resolved release. 0.383.15 predates `post:deploy:project`
           # (homeboy v0.385.0), so the page-cache purge hook from #319 was
           # silently skipped on every gated deploy (#369).
-          echo "HOMEBOY_GATE_BIN_DIR=${RUNNER_TEMP}/homeboy-0.512.2" >> "${GITHUB_ENV}"
+          echo "HOMEBOY_GATE_BIN_DIR=${RUNNER_TEMP}/homeboy-${HOMEBOY_VERSION}" >> "${GITHUB_ENV}"
 
       - name: Set up Node.js for the network rig gate
         if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
@@ -478,8 +481,8 @@ jobs:
         uses: actions/cache/restore@v5
         with:
           path: ${{ runner.temp }}/homeboy-build-cache
-          key: homeboy-build-0.512.2-${{ github.sha }}-${{ github.run_id }}
-          restore-keys: homeboy-build-0.512.2-
+          key: homeboy-build-${{ env.HOMEBOY_VERSION }}-${{ github.sha }}-${{ github.run_id }}
+          restore-keys: homeboy-build-${{ env.HOMEBOY_VERSION }}-
 
       - name: Prepare monorepo packages for the release gate
         id: gate-settings
@@ -513,7 +516,7 @@ jobs:
         uses: actions/cache/save@v5
         with:
           path: ${{ runner.temp }}/homeboy-build-cache
-          key: homeboy-build-0.512.2-${{ github.sha }}-${{ github.run_id }}
+          key: homeboy-build-${{ env.HOMEBOY_VERSION }}-${{ github.sha }}-${{ github.run_id }}
 
       - name: Install extrachill-network rig
         if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'
