@@ -220,6 +220,7 @@ const OrdersTab = ( {
 	const canMarkShipped =
 		selectedOrder &&
 		! disputed &&
+		! selectedOrder.in_person &&
 		( selectedOrder.status === 'processing' ||
 			selectedOrder.status === 'on-hold' );
 	const canRefund =
@@ -397,14 +398,24 @@ const OrdersTab = ( {
 							</p>
 						</div>
 
-						<div className="ec-asm__order-section">
-							<h5>Shipping Address</h5>
-							<p style={ { whiteSpace: 'pre-line' } }>
-								{ formatAddress(
-									selectedOrder.customer?.address
-								) }
-							</p>
-						</div>
+						{ selectedOrder.in_person ? (
+							<div className="ec-asm__order-section">
+								<h5>Sold In Person</h5>
+								<p className="ec-asm__muted">
+									Paid in person and handed over. Nothing to
+									ship.
+								</p>
+							</div>
+						) : (
+							<div className="ec-asm__order-section">
+								<h5>Shipping Address</h5>
+								<p style={ { whiteSpace: 'pre-line' } }>
+									{ formatAddress(
+										selectedOrder.customer?.address
+									) }
+								</p>
+							</div>
+						) }
 
 						<div className="ec-asm__order-section">
 							<h5>Items</h5>

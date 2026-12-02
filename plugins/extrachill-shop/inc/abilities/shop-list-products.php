@@ -185,6 +185,24 @@ function extrachill_shop_ability_build_product_response( int $product_id ): arra
 		'images'         => $images,
 		'sizes'          => $sizes,
 		'ships_free'     => '1' === get_post_meta( $product_id, '_ships_free', true ),
+	) + extrachill_shop_ability_product_in_person_fields( $product_id );
+}
+
+/**
+ * A product's in-person fields: whether the seller hands it over in person,
+ * and while it does, the stable pay-me link that starts an in-person
+ * checkout and the seller-only QR image for that link ('' otherwise).
+ *
+ * @param int $product_id Product ID.
+ * @return array{in_person: bool, in_person_checkout_url: string, in_person_qr_url: string}
+ */
+function extrachill_shop_ability_product_in_person_fields( int $product_id ): array {
+	$in_person = function_exists( 'extrachill_shop_product_allows_in_person' ) && extrachill_shop_product_allows_in_person( $product_id );
+	$links     = $in_person && function_exists( 'extrachill_shop_in_person_checkout_url' );
+	return array(
+		'in_person'              => $in_person,
+		'in_person_checkout_url' => $links ? extrachill_shop_in_person_checkout_url( $product_id ) : '',
+		'in_person_qr_url'       => $links ? extrachill_shop_in_person_qr_url( $product_id ) : '',
 	);
 }
 

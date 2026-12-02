@@ -104,6 +104,8 @@ final class BuyNowTestOrder {
 	public function has_status( $statuses ) { return in_array( $this->status, (array) $statuses, true ); }
 	public function get_status() { return $this->status; }
 	public function add_order_note( $note ) { $this->notes[] = $note; }
+	public function update_status( $status, $note = '' ) { $this->status = $status; if ( '' !== $note ) { $this->notes[] = $note; } return true; }
+	public function get_address( $type = 'billing' ) { return $this->address[ $type ] ?? array(); }
 	public function __call( $name, $arguments ) {
 		if ( preg_match( '/^(set|get)_(billing|shipping)_(\w+)$/', $name, $match ) ) {
 			if ( 'set' === $match[1] ) {

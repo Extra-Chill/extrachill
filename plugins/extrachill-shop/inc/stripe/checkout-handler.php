@@ -142,8 +142,11 @@ function extrachill_shop_start_merch_checkout( $order ) {
 		$data['customer_email'] = $email;
 	}
 	// Buy now orders skip the Woo checkout form, so Stripe asks for the
-	// address; fulfilment copies it onto the order for labels.
-	if ( 'yes' === $order->get_meta( EXTRACHILL_SHOP_COLLECT_SHIPPING_META ) ) {
+	// address; fulfilment copies it onto the order for labels. An in-person
+	// handoff ships nothing: Stripe asks only for email and phone.
+	if ( extrachill_shop_order_is_in_person( $order ) ) {
+		$data['phone_number_collection'] = array( 'enabled' => true );
+	} elseif ( 'yes' === $order->get_meta( EXTRACHILL_SHOP_COLLECT_SHIPPING_META ) ) {
 		$data['shipping_address_collection'] = array( 'allowed_countries' => extrachill_shop_shipping_countries() );
 	}
 	// A new key per attempt: Stripe would otherwise replay a Session expired above.
@@ -178,6 +181,39 @@ function extrachill_shop_start_merch_checkout( $order ) {
  * (Buy now orders, which skip the Woo checkout form).
  */
 const EXTRACHILL_SHOP_COLLECT_SHIPPING_META = '_extrachill_collect_shipping';
+
+/**
+ * Order meta: `yes` for an in-person (local handoff) order. It charges no
+ * shipping, collects no address, needs no label, and is completed as
+ * handed over once paid.
+ */
+const EXTRACHILL_SHOP_IN_PERSON_ORDER_META = '_extrachill_in_person';
+
+/**
+ * Product meta: `1` when the seller hands this product over in person, so
+ * its pay-me link and QR start an in-person checkout.
+ */
+const EXTRACHILL_SHOP_IN_PERSON_PRODUCT_META = '_extrachill_in_person';
+
+/**
+ * Whether an order is an in-person handoff.
+ *
+ * @param WC_Order $order Order.
+ * @return bool
+ */
+function extrachill_shop_order_is_in_person( $order ): bool {
+	return 'yes' === $order->get_meta( EXTRACHILL_SHOP_IN_PERSON_ORDER_META );
+}
+
+/**
+ * Whether the seller offers a product for in-person handoff.
+ *
+ * @param int $product_id Product ID (the parent of a variation).
+ * @return bool
+ */
+function extrachill_shop_product_allows_in_person( int $product_id ): bool {
+	return $product_id > 0 && '1' === (string) get_post_meta( $product_id, EXTRACHILL_SHOP_IN_PERSON_PRODUCT_META, true );
+}
 
 /**
  * Order meta: the validated page a Buy now checkout returns to on cancel.
@@ -374,13 +410,19 @@ function extrachill_shop_fulfil_merch_session( $session, $account ) {
 	if ( $order->get_meta( '_extrachill_payment_intent' ) || $order->is_paid() ) {
 		return true;
 	}
-	if ( 'yes' === $order->get_meta( EXTRACHILL_SHOP_COLLECT_SHIPPING_META ) ) {
+	$in_person = extrachill_shop_order_is_in_person( $order );
+	if ( $in_person || 'yes' === $order->get_meta( EXTRACHILL_SHOP_COLLECT_SHIPPING_META ) ) {
 		extrachill_shop_copy_session_buyer_to_order( $session, $order );
 	}
 	// Refunds go to the account that holds the paid charge.
 	$order->update_meta_data( '_extrachill_stripe_account', (string) $account );
 	$order->update_meta_data( '_extrachill_payment_intent', $session->payment_intent );
+	// Processing first, so the seller is notified as for any paid order.
 	$order->payment_complete( $session->payment_intent );
+	if ( $in_person ) {
+		// Nothing to ship or label: the seller hands it over at the sale.
+		$order->update_status( 'completed', 'Paid in person; handed over by the seller. No shipping or label.' );
+	}
 	$order->save();
 	return true;
 }

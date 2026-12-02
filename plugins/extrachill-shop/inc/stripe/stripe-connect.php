@@ -112,6 +112,8 @@ function extrachill_shop_create_seller_stripe_account( $seller ) {
 			'platform'         => 'extrachill',
 		);
 	}
+	// What we already know, so Stripe onboarding can skip those screens.
+	$params = array_merge( $params, extrachill_shop_stripe_account_prefill( $is_artist, $canonical, extrachill_shop_stripe_account_acting_user() ) );
 
 	try {
 		$account = \Stripe\Account::create( $params );

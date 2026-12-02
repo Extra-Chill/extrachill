@@ -16,7 +16,11 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Start a Buy now checkout for one product.
  *
- * @param array $input {product, variation?, size?, quantity?, email?, return_url?}.
+ * An in-person checkout (`in_person` true) is for a seller handing the item
+ * over at a show: the product must be offered in person, the order charges
+ * no shipping, and Stripe collects only email and phone.
+ *
+ * @param array $input {product, variation?, size?, quantity?, email?, return_url?, in_person?}.
  * @return array{checkout_url: string, session_id: string}|WP_Error
  */
 function extrachill_shop_start_buy_now_checkout( array $input ) {
@@ -41,6 +45,11 @@ function extrachill_shop_start_buy_now_checkout( array $input ) {
 		return $item;
 	}
 	list( $parent, $purchasable ) = $item;
+
+	$in_person = ! empty( $input['in_person'] );
+	if ( $in_person && ! extrachill_shop_product_allows_in_person( $parent->get_id() ) ) {
+		return new WP_Error( 'in_person_unavailable', 'This product is not sold in person.', array( 'status' => 409 ) );
+	}
 	if ( ! $purchasable->is_in_stock() || ! $purchasable->has_enough_stock( $quantity ) ) {
 		return new WP_Error( 'out_of_stock', 'Not enough of this item is in stock.', array( 'status' => 409 ) );
 	}
@@ -59,8 +68,10 @@ function extrachill_shop_start_buy_now_checkout( array $input ) {
 	if ( '' !== $email ) {
 		$order->set_billing_email( $email );
 	}
-	$needs_shipping = $purchasable->needs_shipping();
-	if ( $needs_shipping ) {
+	if ( $in_person ) {
+		// Handed over at the sale: no shipping line and no address to collect.
+		$order->update_meta_data( EXTRACHILL_SHOP_IN_PERSON_ORDER_META, 'yes' );
+	} elseif ( $purchasable->needs_shipping() ) {
 		$order->update_meta_data( EXTRACHILL_SHOP_COLLECT_SHIPPING_META, 'yes' );
 		$cost = extrachill_shop_products_shipping_cost( array( $parent->get_id() ) );
 		if ( $cost > 0 ) {
