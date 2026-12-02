@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/core/presale-fulfillment.php';
+
 add_action( 'wp_abilities_api_init', 'extrachill_shop_register_list_orders_ability' );
 
 /**
@@ -29,19 +31,23 @@ function extrachill_shop_register_list_orders_ability(): void {
 			'input_schema'        => array(
 				'type'                 => 'object',
 				'properties'           => array(
-					'seller'   => extrachill_shop_seller_input_schema(),
-					'status'   => array(
+					'seller'                 => extrachill_shop_seller_input_schema(),
+					'status'                 => array(
 						'type'        => 'string',
 						'enum'        => array( 'all', 'needs_fulfillment', 'completed' ),
 						'default'     => 'all',
 						'description' => 'Filter by fulfilment status.',
 					),
-					'page'     => array(
+					'page'                   => array(
 						'type'        => 'integer',
 						'default'     => 1,
 						'description' => 'Page number.',
 					),
-					'per_page' => array(
+					'include_presale_totals' => array(
+						'type'        => 'boolean',
+						'description' => 'Include paid presale size totals across all pages.',
+					),
+					'per_page'               => array(
 						'type'        => 'integer',
 						'default'     => 20,
 						'description' => 'Items per page.',
@@ -61,6 +67,10 @@ function extrachill_shop_register_list_orders_ability(): void {
 					'page'                    => array( 'type' => 'integer' ),
 					'per_page'                => array( 'type' => 'integer' ),
 					'needs_fulfillment_count' => array( 'type' => 'integer' ),
+					'presale_totals'          => array(
+						'type'  => 'array',
+						'items' => array( 'type' => 'object' ),
+					),
 				),
 			),
 			'execute_callback'    => 'extrachill_shop_ability_list_orders',
@@ -139,6 +149,7 @@ function extrachill_shop_ability_list_orders( array $input ): array|WP_Error {
 		'page'                    => $page,
 		'per_page'                => $per_page,
 		'needs_fulfillment_count' => $needs_fulfillment_count,
+		'presale_totals'          => ! empty( $input['include_presale_totals'] ) ? extrachill_shop_seller_presale_totals( $seller ) : array(),
 	);
 }
 
@@ -206,6 +217,7 @@ function extrachill_shop_ability_build_order_response( $order ): array {
 			),
 		),
 		'items'           => $items,
+		'presales'        => extrachill_shop_presale_size_breakdown( $order ),
 		'seller_payout'   => (float) ( $record['seller_payout'] ?? 0 ),
 		'order_total'     => (float) ( $record['total'] ?? 0 ),
 		// On hold for a bank dispute: the seller must not ship, label or refund it.

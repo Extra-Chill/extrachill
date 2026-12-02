@@ -28,7 +28,7 @@ function extrachill_shop_register_update_product_ability(): void {
 			'category'            => 'extrachill-shop',
 			'input_schema'        => array(
 				'type'                 => 'object',
-				'properties'           => array(
+				'properties'           => extrachill_shop_presale_properties() + array(
 					'id'             => array(
 						'type'        => 'integer',
 						'description' => 'Product ID.',
@@ -102,7 +102,7 @@ function extrachill_shop_register_update_product_ability(): void {
 			),
 			'output_schema'       => array(
 				'type'       => 'object',
-				'properties' => array(
+				'properties' => extrachill_shop_presale_properties() + array(
 					'id'     => array( 'type' => 'integer' ),
 					'name'   => array( 'type' => 'string' ),
 					'price'  => array( 'type' => 'string' ),
@@ -137,6 +137,14 @@ function extrachill_shop_ability_update_product( array $input ): array|WP_Error 
 	$product_post = get_post( $product_id );
 	if ( ! $product_post || 'product' !== $product_post->post_type ) {
 		return new WP_Error( 'product_not_found', 'Product not found.', array( 'status' => 404 ) );
+	}
+
+	$presale = extrachill_shop_prepare_presale( $input, $product_id );
+	if ( is_wp_error( $presale ) ) {
+		return $presale;
+	}
+	if ( ! $presale['presale'] && $presale['changed'] && ! isset( $input['manage_stock'] ) ) {
+		return new WP_Error( 'presale_stock_required', __( 'Set regular stock when turning off a presale.', 'extrachill-shop' ), array( 'status' => 400 ) );
 	}
 
 	// Name.
@@ -188,7 +196,7 @@ function extrachill_shop_ability_update_product( array $input ): array|WP_Error 
 
 	// Stock management.
 	$manage_stock = $input['manage_stock'] ?? null;
-	if ( $manage_stock !== null ) {
+	if ( ! $presale['presale'] && $manage_stock !== null ) {
 		update_post_meta( $product_id, '_manage_stock', $manage_stock ? 'yes' : 'no' );
 		if ( $manage_stock ) {
 			$stock_quantity = $input['stock_quantity'] ?? null;
@@ -238,11 +246,13 @@ function extrachill_shop_ability_update_product( array $input ): array|WP_Error 
 	if ( $sizes !== null ) {
 		$current_price      = get_post_meta( $product_id, '_regular_price', true );
 		$current_sale_price = get_post_meta( $product_id, '_sale_price', true );
-		$variation_result   = extrachill_shop_setup_product_variations( $product_id, (array) $sizes, $current_price, $current_sale_price );
+		$variation_result   = extrachill_shop_setup_product_variations( $product_id, (array) $sizes, $current_price, $current_sale_price, $presale['presale'] );
 		if ( is_wp_error( $variation_result ) ) {
 			return $variation_result;
 		}
 	}
+
+	extrachill_shop_save_presale( $product_id, $presale );
 
 	// Status.
 	$status = $input['status'] ?? null;

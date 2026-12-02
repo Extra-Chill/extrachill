@@ -60,6 +60,7 @@ if ( empty( $product ) || ! $product->is_visible() ) {
 		<span class="price"><?php echo wp_kses_post( $price_html ); ?></span>
 		<?php endif; ?>
 
+		<?php extrachill_shop_render_presale( (int) $product->get_id() ); ?>
 		<?php woocommerce_template_loop_add_to_cart(); ?>
 	</div>
 </li>

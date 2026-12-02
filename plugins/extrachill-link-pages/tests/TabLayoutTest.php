@@ -642,12 +642,14 @@ final class TabLayoutTest extends TestCase {
 				'order'      => 'newest',
 				'feed_items' => static fn() => array(
 					array(
-						'title'    => 'Tour shirt',
-						'url'      => 'https://shop.test/shirt',
-						'date'     => '2026-05-01T00:00:00Z',
-						'image'    => 'https://shop.test/shirt.jpg',
-						'price'    => '$25.00',
-						'in_stock' => true,
+						'title'             => 'Tour shirt',
+						'url'               => 'https://shop.test/shirt',
+						'date'              => '2026-05-01T00:00:00Z',
+						'image'             => 'https://shop.test/shirt.jpg',
+						'price'             => '$25.00',
+						'in_stock'          => true,
+						'presale_ships_by'  => '2026-06-01',
+						'presale_remaining' => 3,
 					),
 					array(
 						'title'         => 'Poster',
@@ -667,6 +669,8 @@ final class TabLayoutTest extends TestCase {
 		$this->assertMatchesRegularExpression( '#<span class="extrch-link-page-feed-price">\s*\$25\.00\s*</span>#', $html );
 		$this->assertMatchesRegularExpression( '#<del>\$15\.00</del>\s*<ins>\$10\.00</ins>#', $html );
 		$this->assertSame( 1, substr_count( $html, '<span class="extrch-link-page-feed-stock">Sold out</span>' ) );
+		$this->assertStringContainsString( '<strong class="taxonomy-badge">Presale</strong>', $html );
+		$this->assertStringContainsString( 'Ships by 2026-06-01 · 3 remaining', $html );
 		$this->assertStringNotContainsString( '<time', $html, 'The price replaces the date.' );
 		$this->assertLessThan( strpos( $html, 'Poster' ), strpos( $html, 'Tour shirt' ), 'Newest first.' );
 	}

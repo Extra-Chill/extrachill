@@ -43,6 +43,7 @@ const ORDER_FILTERS = [
 const OrdersTab = ( {
 	seller,
 	orders,
+	presaleTotals = [],
 	loading,
 	error,
 	filter,
@@ -164,7 +165,10 @@ const OrdersTab = ( {
 			const result = await purchaseShippingLabel(
 				selectedOrder.id,
 				seller,
-				{ parcel, confirmOverage }
+				{
+					parcel,
+					confirmOverage,
+				}
 			);
 			setLabelSuccess( result );
 			setTrackingInput( result.tracking_number || '' );
@@ -297,6 +301,19 @@ const OrdersTab = ( {
 				<p>No orders found.</p>
 			) }
 
+			{ ! selectedOrder && ! loading && ! error && presaleTotals.length > 0 && (
+				<div className="ec-asm__order-section">
+					<h5>Paid presale size totals</h5>
+					{ presaleTotals.map( ( run ) => (
+						<p key={ `${ run.product_id }:${ run.run || run.ships_by }` }>
+							<strong>{ run.name }</strong>
+							{ ` — ships by ${ run.ships_by } — ` }
+							{ Object.entries( run.sizes ).map( ( [ size, quantity ] ) => `${ size }×${ quantity }` ).join( ', ' ) }
+						</p>
+					) ) }
+				</div>
+			) }
+
 			{ ! selectedOrder && orders.length > 0 && (
 				<div className="ec-asm__order-list">
 					{ orders.map( ( order ) => (
@@ -419,6 +436,22 @@ const OrdersTab = ( {
 
 						<div className="ec-asm__order-section">
 							<h5>Items</h5>
+							{ ( selectedOrder.presales || [] ).map(
+								( presale ) => (
+									<p key={ presale.product_id }>
+										<strong>
+											Presale: { presale.name }
+										</strong>
+										{ ` — ships by ${ presale.ships_by } — ` }
+										{ Object.entries( presale.sizes )
+											.map(
+												( [ size, quantity ] ) =>
+													`${ size }×${ quantity }`
+											)
+											.join( ', ' ) }
+									</p>
+								)
+							) }
 							<table className="ec-asm__order-items">
 								<thead>
 									<tr>
@@ -690,9 +723,7 @@ const OrdersTab = ( {
 																>
 																	{ labelPurchasing
 																		? 'Purchasing Label...'
-																		: `Buy Label (${ money(
-																				labelQuote.cost
-																			) })` }
+																		: `Buy Label (${ money( labelQuote.cost ) })` }
 																</button>
 															) }
 														</div>

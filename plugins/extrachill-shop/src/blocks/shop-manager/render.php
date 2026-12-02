@@ -50,6 +50,7 @@ $ec_shop_config = array(
 	'selected'           => $ec_shop_state['selected'],
 	'restUrl'            => esc_url_raw( rest_url() ),
 	'nonce'              => wp_create_nonce( 'wp_rest' ),
+	'canConfigurePresale' => extrachill_shop_can_configure_presale(),
 	'pageUrl'            => esc_url_raw( (string) get_permalink() ),
 	// Shown beside "Connect payouts"; one source of truth in inc/core/legal-documents.php.
 	'sellerAgreementUrl' => esc_url_raw( extrachill_shop_legal_document( 'seller_agreement', 'url' ) ),
