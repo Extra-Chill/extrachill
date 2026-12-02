@@ -42,6 +42,28 @@ const baseStyles = `/*
   transform: translateY(-1px);
   text-decoration: none;
 }
+
+/*
+ * Badge sizes - pair with .taxonomy-badge, like .button-small|medium|large.
+ * Medium is the default .taxonomy-badge size, so markup without a size class
+ * renders exactly as before. Tokens only; large is big at phone width with no
+ * media query.
+ */
+.taxonomy-badge.badge-small {
+  font-size: var(--font-size-xs);
+  padding: var(--spacing-xs) var(--spacing-sm);
+}
+
+.taxonomy-badge.badge-medium {
+  font-size: var(--font-size-sm);
+  padding: var(--spacing-sm);
+}
+
+.taxonomy-badge.badge-large {
+  font-size: var(--font-size-lg);
+  padding: var(--spacing-sm) var(--spacing-md);
+  font-weight: 600;
+}
 `;
 
 const tokensCSS = fs.readFileSync(

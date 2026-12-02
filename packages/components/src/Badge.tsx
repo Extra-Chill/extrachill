@@ -4,7 +4,7 @@ export interface BadgeProps {
 	children: ReactNode;
 	tone?: 'default' | 'muted' | 'success' | 'error' | 'warning' | 'info';
 	variant?: 'solid' | 'outline' | 'subtle';
-	size?: 'sm' | 'md';
+	size?: 'sm' | 'md' | 'lg';
 	className?: string;
 	classPrefix?: string;
 }
