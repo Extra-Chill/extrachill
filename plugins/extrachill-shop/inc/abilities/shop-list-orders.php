@@ -217,6 +217,8 @@ function extrachill_shop_ability_build_order_response( $order ): array {
 		'label_url'       => $shipment['label_url'],
 		'label_cost'      => $shipment['cost'],
 		'ships_free_only' => extrachill_shop_items_ship_free_only( $record['items'] ?? array() ),
+		// Handed over in person: completed once paid, no shipping or label.
+		'in_person'       => function_exists( 'extrachill_shop_order_is_in_person' ) && extrachill_shop_order_is_in_person( $order ),
 		// Shipping the buyer paid that an Extra Chill label can spend.
 		'shipping_held'   => (float) ( extrachill_shop_order_shipping_hold( $order ) / 100 ),
 		// Prefill for the label form: product weights and dimensions, else the default box.

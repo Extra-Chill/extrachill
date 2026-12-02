@@ -97,16 +97,7 @@ function extrachill_shop_ability_create_shipping_label( array $input ): array|WP
 	if ( is_wp_error( $seller ) ) {
 		return $seller;
 	}
-	$user_id      = get_current_user_id();
-	$from_address = extrachill_shop_get_seller_shipping_address( $seller );
-
-	if ( empty( $from_address['name'] ) || empty( $from_address['street1'] ) ) {
-		return new WP_Error(
-			'no_shipping_address',
-			'Please set up your shipping address in the Shipping tab before printing labels.',
-			array( 'status' => 400 )
-		);
-	}
+	$user_id = get_current_user_id();
 
 	if ( ! function_exists( 'extrachill_shop_is_shippo_configured' ) || ! extrachill_shop_is_shippo_configured() ) {
 		return new WP_Error( 'shippo_not_configured', 'Shipping service is not configured. Please contact support.', array( 'status' => 500 ) );
@@ -137,6 +128,25 @@ function extrachill_shop_ability_create_shipping_label( array $input ): array|WP
 		return new WP_Error(
 			'ships_free_order',
 			'This order contains only "Ships Free" items. No shipping label is needed—ship these items yourself.',
+			array( 'status' => 400 )
+		);
+	}
+
+	// Handed over in person: nothing ships, so no label and no ship-from address.
+	if ( function_exists( 'extrachill_shop_order_is_in_person' ) && extrachill_shop_order_is_in_person( $order ) ) {
+		return new WP_Error(
+			'in_person_order',
+			'This order was handed over in person. No shipping label is needed.',
+			array( 'status' => 400 )
+		);
+	}
+
+	// The ship-from address is only needed for labels.
+	$from_address = extrachill_shop_get_seller_shipping_address( $seller );
+	if ( empty( $from_address['name'] ) || empty( $from_address['street1'] ) ) {
+		return new WP_Error(
+			'no_shipping_address',
+			'Please set up your shipping address in the Shipping tab before printing labels.',
 			array( 'status' => 400 )
 		);
 	}

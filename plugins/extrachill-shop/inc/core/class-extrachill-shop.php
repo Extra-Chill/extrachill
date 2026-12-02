@@ -78,9 +78,11 @@ class ExtraChillShop {
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/ticket-reconciliation.php';
 
 		// Stripe Connect integration
+		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/stripe/account-prefill.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/stripe/stripe-connect.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/stripe/checkout-handler.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/stripe/buy-now.php';
+		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/stripe/in-person.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/stripe/webhooks.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/stripe/refunds.php';
 

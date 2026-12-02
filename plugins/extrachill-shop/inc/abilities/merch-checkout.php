@@ -55,6 +55,11 @@ function extrachill_shop_register_merch_checkout_ability() {
 						'maxLength'   => 2000,
 						'description' => 'Network page to return to when the buyer cancels. Defaults to the cart.',
 					),
+					'in_person'  => array(
+						'type'        => 'boolean',
+						'default'     => false,
+						'description' => 'In-person handoff: no shipping charged or address collected; Stripe asks only for email and phone. The product must be offered in person.',
+					),
 				),
 				'additionalProperties' => false,
 			),

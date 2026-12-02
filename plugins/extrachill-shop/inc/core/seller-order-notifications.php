@@ -277,6 +277,15 @@ function extrachill_shop_build_order_notification_body( $order, $seller_name, $p
 		);
 	}
 
+	// An in-person sale ships nothing: name the buyer to hand it to.
+	if ( function_exists( 'extrachill_shop_order_is_in_person' ) && extrachill_shop_order_is_in_person( $order ) ) {
+		$contact = array_filter( array( $customer_name, (string) $order->get_billing_email(), (string) $order->get_billing_phone() ) );
+		$html   .= '<h3 style="margin-top: 30px; margin-bottom: 10px;">Sold In Person</h3>';
+		$html   .= '<p style="margin: 0;">Paid in person: hand the item over to the buyer. Nothing to ship and no label needed.</p>';
+		$html   .= sprintf( '<p style="margin: 10px 0 0;"><strong>Buyer:</strong> %s</p>', implode( ' &middot; ', array_map( 'esc_html', $contact ) ) );
+		return $html;
+	}
+
 	$html .= '<h3 style="margin-top: 30px; margin-bottom: 10px;">Ship To</h3>';
 	$html .= sprintf(
 		'<p style="margin: 0;"><strong>%s</strong><br>%s</p>',

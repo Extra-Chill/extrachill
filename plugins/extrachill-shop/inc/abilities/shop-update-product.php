@@ -92,6 +92,10 @@ function extrachill_shop_register_update_product_ability(): void {
 						'type'        => 'boolean',
 						'description' => 'Whether the product ships free.',
 					),
+					'in_person'      => array(
+						'type'        => 'boolean',
+						'description' => 'Whether the seller also hands the product over in person. Gives it a pay-me link and QR whose checkout charges no shipping.',
+					),
 				),
 				'required'             => array( 'id' ),
 				'additionalProperties' => false,
@@ -253,6 +257,12 @@ function extrachill_shop_ability_update_product( array $input ): array|WP_Error 
 	$ships_free = $input['ships_free'] ?? null;
 	if ( $ships_free !== null ) {
 		update_post_meta( $product_id, '_ships_free', $ships_free ? '1' : '0' );
+	}
+
+	// In-person handoff.
+	$in_person = $input['in_person'] ?? null;
+	if ( null !== $in_person ) {
+		update_post_meta( $product_id, EXTRACHILL_SHOP_IN_PERSON_PRODUCT_META, $in_person ? '1' : '0' );
 	}
 
 	return extrachill_shop_ability_build_product_response( $product_id );

@@ -58,6 +58,7 @@ const emptyDraft = () => ( {
 	has_sizes: false,
 	sizes: STANDARD_SIZES.map( ( name ) => ( { name, stock: 0 } ) ),
 	ships_free: false,
+	in_person: false,
 } );
 
 const ProductsTab = ( {
@@ -154,6 +155,7 @@ const ProductsTab = ( {
 			has_sizes: hasSizes,
 			sizes,
 			ships_free: product.ships_free || false,
+			in_person: product.in_person || false,
 		} );
 	};
 
@@ -235,6 +237,7 @@ const ProductsTab = ( {
 					: 0,
 				description: draft.description,
 				ships_free: draft.ships_free,
+				in_person: draft.in_person,
 			};
 
 			// A product pending review keeps its status until an admin acts.
@@ -540,6 +543,35 @@ const ProductsTab = ( {
 													{ size.name }
 												</span>
 											) ) }
+										</div>
+									) }
+								{ product.in_person &&
+									product.status === 'publish' &&
+									product.in_person_checkout_url && (
+										<div className="ec-asm__muted ec-asm__pay-links">
+											<a
+												href={
+													product.in_person_checkout_url
+												}
+												target="_blank"
+												rel="noreferrer"
+											>
+												Pay-me link
+											</a>
+											{ product.in_person_qr_url && (
+												<>
+													{ ' · ' }
+													<a
+														href={
+															product.in_person_qr_url
+														}
+														target="_blank"
+														rel="noreferrer"
+													>
+														QR code
+													</a>
+												</>
+											) }
 										</div>
 									) }
 							</div>
@@ -974,6 +1006,28 @@ const ProductsTab = ( {
 								<p className="ec-asm__muted">
 									For small items you&apos;ll ship yourself
 									without a label (stickers, patches, etc.)
+								</p>
+								<label
+									className="ec-asm__ships-free-toggle"
+									htmlFor="ec-asm-in-person"
+								>
+									<input
+										id="ec-asm-in-person"
+										type="checkbox"
+										checked={ !! draft.in_person }
+										onChange={ ( e ) =>
+											setDraft( ( prev ) => ( {
+												...prev,
+												in_person: e.target.checked,
+											} ) )
+										}
+									/>
+									Sell in person
+								</label>
+								<p className="ec-asm__muted">
+									Get a pay-me link and QR code to show at
+									gigs. Buyers pay on their phone, pay no
+									shipping, and you hand the item over.
 								</p>
 							</div>
 
