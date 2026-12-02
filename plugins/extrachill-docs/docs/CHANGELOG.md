@@ -1,5 +1,10 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.16.3] - 2026-12-02
+
+### Fixed
+- tell the users Docs Agent Google sign-in is always available
+
 ## [0.16.2] - 2026-11-29
 
 ### Fixed
