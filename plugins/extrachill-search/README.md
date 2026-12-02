@@ -130,6 +130,12 @@ array(
 )
 ```
 
+### Short-word searches
+
+Two-character words such as `AI`, `DJ`, and `EP` are below production InnoDB's FULLTEXT minimum of 3. Search normalizes dotted acronyms (`A.I.` → `ai`) and matches short words, including dotted spellings, at word boundaries in titles and content. Mixed queries still require their indexed words via FULLTEXT.
+
+The unindexed match is limited to main-site posts and community topics and replies. Queries containing short words skip all other sites, including the events site's roughly 329,000 `data_machine_events` rows. This is a query-side fix: lowering the server minimum and rebuilding the indexes is a separate infrastructure follow-up.
+
 ### Performance Optimizations
 - **Static Caching** - Network sites cached in memory
 - **WordPress Blog-ID-Cache** - Automatic blog ID caching for optimal performance

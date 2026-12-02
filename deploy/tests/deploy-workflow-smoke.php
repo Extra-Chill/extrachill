@@ -23,8 +23,10 @@ function dws_assert( bool $ok, string $label ): void {
 }
 
 dws_assert( is_file( $workflow ), 'deploy.yml exists' );
-$yaml  = (string) file_get_contents( $workflow );
-$lines = preg_split( '/\R/', $yaml ) ?: array();
+$yaml      = (string) file_get_contents( $workflow );
+$gate_yaml = (string) file_get_contents( $root . '/.github/actions/network-rig-gate/action.yml' );
+$pin_yaml  = (string) file_get_contents( $root . '/.github/actions/setup-gate-homeboy/action.yml' );
+$lines     = preg_split( '/\R/', $yaml ) ?: array();
 
 dws_assert( (bool) preg_match( '/^\s+repository_dispatch:\s*$/m', $yaml ), 'repository_dispatch trigger present' );
 dws_assert( (bool) preg_match( '/^\s+types:\s*\[component-released\]/m', $yaml ), 'repository_dispatch listens for component-released' );
@@ -74,8 +76,8 @@ dws_assert( str_contains( $yaml, 'deploy extrachill-site --outdated' ), 'schedul
 // #369: a pinned gate binary on GITHUB_PATH leaked into the Deploy/Verify
 // homeboy-action steps, so they ran a Homeboy that predates
 // post:deploy:project and the page-cache purge never fired.
-dws_assert( ! preg_match( '/>>\s*"?\$\{?GITHUB_PATH/', $yaml ), 'no step adds a Homeboy binary to GITHUB_PATH for later steps (#369)' );
-dws_assert( 2 === substr_count( $yaml, 'export PATH="${HOMEBOY_GATE_BIN_DIR}:${PATH}"' ), 'the pinned gate binary is scoped to the rig install and rig gate steps (#369)' );
+dws_assert( ! preg_match( '/>>\s*"?\$\{?GITHUB_PATH/', $yaml . $gate_yaml . $pin_yaml ), 'no step adds a Homeboy binary to GITHUB_PATH for later steps (#369)' );
+dws_assert( 2 === substr_count( $gate_yaml, 'export PATH="${HOMEBOY_GATE_BIN_DIR}:${PATH}"' ), 'the pinned gate binary is scoped to the rig install and rig gate steps (#369)' );
 dws_assert( str_contains( $yaml, 'Reject a poll that resolved nothing' ), 'an all-skipped poll is rejected rather than reported as up to date' );
 dws_assert( str_contains( $yaml, 'homeboy#14813' ), 'the guard cites the upstream issue it compensates for' );
 // Unattended runs must be gated behind an explicit repository variable so the
@@ -154,11 +156,17 @@ dws_assert(
 dws_assert( str_contains( $yaml, 'commands_ok=false' ), 'the notification reads Homeboy own per-command success, not just job status' );
 dws_assert( str_contains( $yaml, 'secrets.DISCORD_DEPLOY_WEBHOOK' ), 'the webhook comes from a secret, never a literal' );
 dws_assert( ! preg_match( '#discord\.com/api/webhooks/[0-9]#', $yaml ), 'no webhook URL is hardcoded in the workflow' );
-// Network rig pre-deploy gate (#264). Assert the real gate, not a comment
-// marker: the placeholder this used to check was replaced by a working step,
-// and the marker number moved with it (#288).
-dws_assert( str_contains( $yaml, '- name: Network rig gate' ), 'the network rig gate step exists' );
-dws_assert( str_contains( $yaml, 'homeboy rig up extrachill-network' ), 'the gate boots the extrachill-network rig' );
+// Network rig pre-deploy gate (#264). The workflow selects the settings;
+// the composite action owns the runtime and failure reporting.
+preg_match( '/^      - name: Network rig gate\n((?: {8,}[^\n]+\n)+)/m', $yaml, $gate_call );
+$gate_call = $gate_call[1] ?? '';
+dws_assert( str_contains( $gate_call, 'uses: ./.github/actions/network-rig-gate' ), 'the release poller calls the shared network gate' );
+dws_assert( str_contains( $gate_call, "if: steps.release_set.outputs.component_count != '0' && steps.plan.outputs.gate_bypassed != 'true'" ), 'only nonempty, non-bypassed release sets run the gate' );
+dws_assert( str_contains( $gate_call, 'settings-json: ${{ steps.gate-settings.outputs.gate_settings_json }}' ) && ! str_contains( $gate_call, 'config-root:' ), 'the gate receives the release settings and inherits the job config root' );
+dws_assert( str_contains( $gate_call, 'summary-label: Packages and releases gated' ), 'the release poller keeps its gate summary heading' );
+preg_match( '/^      - name: Deploy\n((?: {8,}[^\n]+\n)+)/m', $yaml, $deploy_call );
+dws_assert( isset( $deploy_call[1] ) && ! str_contains( $deploy_call[1], 'if:' ) && ! str_contains( $gate_call, 'continue-on-error:' ) && strpos( $yaml, '- name: Network rig gate' ) < strpos( $yaml, '- name: Deploy' ), 'the later Deploy uses the default success check so a gate failure blocks it' );
+dws_assert( str_contains( $gate_yaml, 'homeboy rig up extrachill-network' ) && ! str_contains( $yaml, 'homeboy rig up extrachill-network' ), 'only the shared action boots the rig' );
 dws_assert( str_contains( $yaml, 'skip_network_gate' ), 'the gate has a logged emergency bypass input' );
 // Regression: resolution must never be able to deploy. It previously appended
 // --dry-run only when dry_run != "true", so a manual dry-run dispatch resolved

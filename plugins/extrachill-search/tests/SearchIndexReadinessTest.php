@@ -12,6 +12,7 @@ declare( strict_types=1 );
 if ( ! function_exists( 'get_current_blog_id' ) ) :
 
 define( 'ABSPATH', __DIR__ . '/' );
+define( 'HOUR_IN_SECONDS', 3600 );
 
 $current_blog_id = 1;
 $blog_stack      = array();
@@ -25,10 +26,14 @@ class Search_Index_Test_WPDB {
 	public $queries = array();
 
 	public function prepare( $query, ...$args ) {
-		foreach ( $args as $arg ) {
-			$query = preg_replace( '/%[is]/', (string) $arg, $query, 1 );
-		}
-		return $query;
+		return preg_replace_callback(
+			'/%[is]/',
+			static function ( $match ) use ( &$args ) {
+				$value = array_shift( $args );
+				return '%s' === $match[0] ? "'" . addslashes( $value ) . "'" : (string) $value;
+			},
+			$query
+		);
 	}
 
 	public function get_results( $query ) {
@@ -128,6 +133,18 @@ function is_admin() {
 
 function is_user_logged_in() {
 	return false;
+}
+
+function wp_cache_get( $key, $group ) {
+	return array();
+}
+
+function wp_cache_set( $key, $value, $group, $ttl ) {
+	return true;
+}
+
+function apply_filters( $hook, $value ) {
+	return $value;
 }
 
 function __( $text ) {

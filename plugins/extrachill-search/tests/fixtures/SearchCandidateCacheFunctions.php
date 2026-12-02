@@ -53,7 +53,8 @@ function get_post( $post_id ) {
 			return $post;
 		}
 	}
-	return null;
+	// Posts that exist on the blog but are not search hits (e.g. a reply's parent topic).
+	return $GLOBALS['search_test_existing_posts'][ $current_blog_id ][ (int) $post_id ] ?? null;
 }
 
 function _prime_post_caches() {}

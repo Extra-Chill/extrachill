@@ -51,6 +51,7 @@
       "php tests/header-search-icon-color.php",
       "php tests/mini-dropdown-styles.php",
       "php tests/related-posts-renderer.php",
+      "php tests/search-empty-state.php",
       "php tests/share-template.php",
       "php tests/share-urls.php",
       "php tests/single-post-template.php",

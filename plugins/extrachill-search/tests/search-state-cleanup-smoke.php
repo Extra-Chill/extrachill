@@ -2,7 +2,7 @@
 /**
  * Regression tests for search request-global state cleanup.
  *
- * Run with: php tests/SearchStateCleanupTest.php
+ * Run with: php tests/search-state-cleanup-smoke.php
  *
  * @package ExtraChill\Search
  */
@@ -182,6 +182,11 @@ function get_blog_details( $blog_id ) {
 	);
 }
 
+// Short words (e.g. "ai") are only searched on allowlisted blogs; none by default.
+function ec_get_blog_id( $site ) {
+	return $GLOBALS['search_test_blog_ids'][ $site ] ?? 0;
+}
+
 function extrachill_get_site_post_types() {
 	return array( 2 => array( 'post' ), 3 => array( 'post' ) );
 }
@@ -318,7 +323,7 @@ assert_same( array( 2, 3 ), wp_list_pluck( $network_instances, 'blog_id' ), 'Net
 $content_queries = array();
 extrachill_network_search( 'music', array( 'site2.test' ) );
 extrachill_network_search( 'MUSIC', array( 'site2.test' ) );
-extrachill_network_search( 'needlefest 21', array( 'site2.test' ) );
+extrachill_network_search( 'needlefest 210', array( 'site2.test' ) );
 assert_same( 2, count( $content_queries ), 'Broad or selective search duplicated the canonical query.' );
 assert_same( false, false !== strpos( $content_queries[0], '+music*' ), 'Broad search expanded the indexed token prefix.' );
 
@@ -368,6 +373,13 @@ assert_same( array(), array_values( $remaining_locks ), 'Candidate lock was not 
 $posts_generation[2] = 'generation-2b';
 extrachill_network_search( 'music', array( 'site2.test' ) );
 assert_same( 2, count( $content_queries ), 'Content generation change served stale candidate IDs.' );
+
+// Unsupported sites must not run a short scan or fall back to indexed-only matches.
+$content_queries = array();
+assert_same( array(), extrachill_network_search( 'ai music', array( 'site2.test' ) ), 'Short words were dropped for a site outside the allowlist.' );
+assert_same( array(), $content_queries, 'Short search ran a query on a site outside the allowlist.' );
+$query_vars = array( 's' => 'x', 'paged' => 1 );
+assert_same( true, extrachill_get_search_results()['too_short'], 'A one-character query did not get the too-short state.' );
 
 // Empty canonical and fallback result sets remain empty without leaking sites.
 reset_search_state();
@@ -450,6 +462,47 @@ $query_vars['paged'] = 1;
 $search_sort = 'recent';
 assert_same( array( 43, 41 ), wp_list_pluck( extrachill_get_search_results()['results'], 'ID' ), 'Recent sort did not order results newest first.' );
 
-fwrite( STDOUT, "Search state cleanup tests passed.\n" );
+// Forum hits collapse before the total and the page slices are computed.
+reset_search_state();
+$topic                    = search_test_post( 50 );
+$topic->post_type         = 'topic';
+$topic->post_title        = 'A.I. in Music';
+$reply                    = search_test_post( 51 );
+$reply->post_type         = 'reply';
+$reply->post_parent       = 50;
+$reply->post_content      = 'AI music is worth discussing.';
+$best_reply               = clone $reply;
+$best_reply->ID           = 52;
+$best_reply->post_content = 'AI music and more AI music.';
+WP_Query::$posts_by_blog = array( 2 => array( $reply, $best_reply, search_test_post( 61 ), search_test_post( 62 ) ) );
+$GLOBALS['search_test_existing_posts'] = array( 2 => array( 50 => $topic ) );
+$GLOBALS['search_test_blog_ids']       = array( 'main' => 2 );
+$query_vars = array( 's' => 'AI music', 'paged' => 1 );
+$first_page = extrachill_get_search_results();
+assert_same( 3, $first_page['total'], 'Two reply hits should contribute one result to the total.' );
+assert_same( 52, $first_page['results'][0]['ID'], 'The best reply should represent a reply-only thread.' );
+assert_same( 2, $first_page['results'][0]['matching_replies'], 'The thread should count both replies.' );
+assert_same( 'https://site2.test/50/page/2/#post-52', $first_page['results'][0]['permalink'], 'The thread should link to the best reply on the originating site.' );
+assert_same( array(), $blog_stack, 'Resolving the reply URL must restore the blog context.' );
+$query_vars['paged'] = 2;
+assert_same( array( 62 ), wp_list_pluck( extrachill_get_search_results()['results'], 'ID' ), 'Grouping must precede slicing.' );
+
+WP_Query::$posts_by_blog[2][] = $topic;
+$query_vars['paged']          = 1;
+$first_page                  = extrachill_get_search_results();
+assert_same( 50, $first_page['results'][0]['ID'], 'The topic should represent a thread when it also matched.' );
+assert_same( 2, $first_page['results'][0]['matching_replies'], 'A topic hit should not count as a reply.' );
+assert_same( 'https://site2.test/50', $first_page['results'][0]['permalink'], 'A matching topic card should link to the topic itself.' );
+$raw = extrachill_network_search( 'AI music', array( 'site2.test' ) );
+assert_same( array( 50, 52, 51 ), array_slice( wp_list_pluck( $raw, 'ID' ), 0, 3 ), 'Dotted topic title matches should outrank replies without changing the raw result count.' );
+
+// A lone reply is its own card; it is not labelled as a group of one.
+$lone = extrachill_group_search_threads(
+	array( array_merge( $first_page['results'][0], array( 'ID' => 70, 'post_type' => 'reply', 'post_parent' => 69, 'matching_replies' => null ) ) ),
+	'AI music'
+);
+assert_same( null, $lone[0]['matching_replies'], 'A single reply should not be labelled as a matching-replies group.' );
+
+fwrite( STDOUT, "Search state cleanup and thread grouping tests passed.\n" );
 
 endif;
