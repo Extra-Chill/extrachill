@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.50.0] - 2026-12-02
+
+### Added
+- add per-page /{slug}/edit and /{slug}/analytics owner tools
+
 ## [2.49.0] - 2026-12-02
 
 ### Added
