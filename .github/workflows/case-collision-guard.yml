@@ -1,0 +1,33 @@
+name: Case collision guard
+
+# Rejects tracked paths, files or directories, that differ only by case
+# (`tests/Fixtures/` next to `tests/fixtures/`). On a case-insensitive
+# checkout (macOS) they merge into one path, so the tree a contributor or a
+# Homeboy Cook controller sees differs from Linux CI and Lab gates (#2063).
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    name: Case collision guard
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - name: Reject case-colliding paths
+        shell: bash
+        run: |
+          set -euo pipefail
+          collisions="$(git ls-files | awk -F/ '{ p = $1; print p; for (i = 2; i <= NF; i++) { p = p "/" $i; print p } }' \
+            | sort -u | awk '{ k = tolower($0); if (k in seen) { print seen[k]; print } else seen[k] = $0 }' | sort -u)"
+          if [ -n "${collisions}" ]; then
+            echo "::error::Tracked paths differ only by case; rename them to one spelling:"
+            printf '%s\n' "${collisions}"
+            exit 1
+          fi
