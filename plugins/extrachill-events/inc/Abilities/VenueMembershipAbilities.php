@@ -17,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-/** Registers owner/admin-managed venue membership operations. */
+/** Registers venue membership operations for venue owners, administrators, and events staff. */
 class VenueMembershipAbilities {
 
 	private static bool $registered = false;
