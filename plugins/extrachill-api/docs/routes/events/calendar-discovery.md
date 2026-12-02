@@ -6,7 +6,9 @@ All paths below are relative to `/wp-json/extrachill/v1`. These GET routes have 
 
 **Source:** `inc/routes/events/calendar.php`.
 
-**Parameters:** optional `page` (integer, minimum 1, default 1); `venue`, `promoter`, `location`, `event_type` (slug strings); `scope` (`today`, `tonight`, `this-weekend`, `this-week`); `lat`, `lng` (numbers); `radius` (integer miles, default 25); `search` (string); `past` (boolean, default false). Only non-null values are forwarded.
+**Parameters:** optional `page` (integer, minimum 1, default 1); `month` (`YYYY-MM`); `date_start`, `date_end` (inclusive `YYYY-MM-DD` dates, intersected with `month` and `scope`); `venue`, `promoter`, `location`, `event_type` (slug strings); `scope` (`today`, `tonight`, `this-weekend`, `this-week`); `lat`, `lng` (numbers); `radius` (integer miles, default 25); `search` (string); `past` (boolean, default false). Only non-null values are forwarded.
+
+**Errors:** a slug that matches no term returns `invalid_venue`, `invalid_promoter`, `invalid_location` or `invalid_event_type` (400) instead of an unfiltered calendar. Malformed or inverted date ranges return 400 (`rest_invalid_param`, `invalid_date_start`, `invalid_date_end` or `invalid_date_range`).
 
 **Ability:** `extrachill/events-calendar`.
 

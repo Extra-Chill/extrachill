@@ -35,6 +35,24 @@ function extrachill_api_register_events_calendar_route() {
 					'sanitize_callback' => 'absint',
 					'description'       => 'Page number',
 				),
+				'month'      => array(
+					'required'    => false,
+					'type'        => 'string',
+					'pattern'     => '^\\d{4}-(0[1-9]|1[0-2])$',
+					'description' => 'Visible month (YYYY-MM)',
+				),
+				'date_start' => array(
+					'required'    => false,
+					'type'        => 'string',
+					'pattern'     => '^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$',
+					'description' => 'Inclusive start date (YYYY-MM-DD)',
+				),
+				'date_end'   => array(
+					'required'    => false,
+					'type'        => 'string',
+					'pattern'     => '^\\d{4}-(0[1-9]|1[0-2])-(0[1-9]|[12]\\d|3[01])$',
+					'description' => 'Inclusive end date (YYYY-MM-DD)',
+				),
 				'venue'      => array(
 					'required'          => false,
 					'type'              => 'string',
@@ -137,7 +155,7 @@ function extrachill_api_events_calendar_handler( WP_REST_Request $request ) {
 
 	$input = array();
 
-	$params = array( 'page', 'venue', 'promoter', 'location', 'event_type', 'scope', 'lat', 'lng', 'radius', 'search', 'past' );
+	$params = array( 'page', 'month', 'date_start', 'date_end', 'venue', 'promoter', 'location', 'event_type', 'scope', 'lat', 'lng', 'radius', 'search', 'past' );
 	foreach ( $params as $key ) {
 		$value = $request->get_param( $key );
 		if ( null !== $value ) {
