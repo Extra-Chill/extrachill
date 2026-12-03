@@ -107,7 +107,6 @@ const steps = [
       ...openLayout,
       ...addSuggested('Shows'),
       ...addSuggested('Shop'),
-      ...addSuggested('News'),
       shot('layout-four-tabs'),
       reached('build_tabs_from_suggestions'),
     ],
