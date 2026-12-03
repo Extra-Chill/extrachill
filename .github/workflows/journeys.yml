@@ -67,6 +67,9 @@ concurrency:
 env:
   # Use the runner's Chrome with the WP Codebox release provisioned by Homeboy.
   WP_CODEBOX_BROWSER_CHANNEL: chrome
+  # Same Homeboy pair as deploy.yml.
+  HOMEBOY_VERSION: '0.519.6'
+  HOMEBOY_EXTENSION_REF: wordpress-v3.58.14
   # A failed frontend build or a missing block asset fails the package build
   # instead of producing a package without built assets (#2036).
   HOMEBOY_REQUIRE_FRONTEND: '1'
@@ -126,8 +129,8 @@ jobs:
         uses: actions/cache/restore@v6
         with:
           path: ${{ runner.temp }}/homeboy-build-cache
-          key: journey-packages-0.518.0-${{ matrix.journey }}-${{ github.sha }}
-          restore-keys: journey-packages-0.518.0-
+          key: journey-packages-${{ env.HOMEBOY_VERSION }}-${{ matrix.journey }}-${{ github.sha }}
+          restore-keys: journey-packages-${{ env.HOMEBOY_VERSION }}-
 
       - name: Prepare local package preview
         id: package-preview
@@ -145,8 +148,8 @@ jobs:
         with:
           component: plugins/extrachill-network
           config-dir: ${{ runner.temp }}/network-preview/config
-          version: '0.518.0'
-          extension-ref: v0.518.0
+          version: ${{ env.HOMEBOY_VERSION }}
+          extension-ref: ${{ env.HOMEBOY_EXTENSION_REF }}
           php-version: '8.4'
           commands: deploy extrachill-monorepo --ref ${{ steps.package-preview.outputs.sha }} --outdated --dry-run
           auto-setup: 'false'
@@ -197,7 +200,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/homeboy-build-cache
-          key: journey-packages-0.518.0-${{ matrix.journey }}-${{ github.sha }}
+          key: journey-packages-${{ env.HOMEBOY_VERSION }}-${{ matrix.journey }}-${{ github.sha }}
 
       - name: Summarize journey results
         if: always()
