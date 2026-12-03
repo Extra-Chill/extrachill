@@ -10,7 +10,7 @@ Find conversations about music and local scenes, or start one of your own. You c
 4. Add an image if it helps explain your post.
 5. Choose **Submit**. If the post goes through, it appears in that forum.
 
-When you start from a forum, your topic belongs there. If you start elsewhere, choose the right forum from the **Forum** list when it appears. Some choices may only be available when editing a topic.
+When you start from a forum, your topic belongs there. If you start elsewhere, choose the right forum from the **Forum** list when it appears. Some choices may only be available when editing a topic. **Music Discussion** is for general music talk and recommendations, **Live Shows & Scenes** is for live music and local scenes, **Artist Corner** is for artists to introduce themselves and share releases or talk about their work, and **The Lab** is for conversations about making music and sharing work online, and practical help for artists who build their own sites.
 
 ## Reply to a topic
 
