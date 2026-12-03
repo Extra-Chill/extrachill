@@ -2,6 +2,11 @@
 
 Maintained by Homeboy. Do not edit by hand.
 
+## [0.4.0] - 2026-12-03
+
+### Added
+- require human confirmation for Seller Agreement acceptance
+
 ## [0.3.3] - 2026-12-02
 
 ### Fixed
