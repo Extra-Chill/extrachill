@@ -1,6 +1,6 @@
 # Share music
 
-Share a song, release, or recommendation and invite other fans into the conversation. **Music Discussion** is a good place for music posts. Choose **Live Shows & Scenes** when your post is about shows or artists in your area.
+Share a song, release, or recommendation and invite other fans into the conversation. **Music Discussion** is a good place for music posts. Choose **Live Shows & Scenes** when your post is about shows or artists in your area. Artists can also introduce themselves, share releases, and talk about their work in **Artist Corner**.
 
 ## Start a music post
 
@@ -9,6 +9,8 @@ Share a song, release, or recommendation and invite other fans into the conversa
 3. Add a listening link and a little context, such as the style of music or the kind of feedback you would like.
 4. Add an image if it helps show the release or artist.
 5. Submit your topic. If it goes through, it appears in the forum you chose.
+
+Shortly after you post, your topic may be tagged with artists, festivals, or places it mentions. Those tags can help people find it on the related community pages. You can correct these tags later by editing your topic and opening **Correct classifications (optional)**. Search **Location**, **Festival**, or **Artist** and choose or remove existing entries, then save. This option is available when editing a topic; new topics are tagged shortly after posting.
 
 You can also open a discussion and reply when you have something to add. Upvote songs and replies you enjoy to show appreciation without writing a comment.
 

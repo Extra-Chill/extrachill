@@ -1,6 +1,6 @@
 # Read and manage notifications
 
-Notifications help you return to conversations that involve you. The bell shows your unread count, and the **Notifications** page brings recent activity together.
+Notifications help you return to conversations that involve you. The bell shows your unread count, and the **Notifications** page brings recent activity together. Simply viewing the list does not mark notifications as read.
 
 ## Check your notifications
 

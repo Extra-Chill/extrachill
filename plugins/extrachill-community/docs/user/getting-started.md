@@ -5,7 +5,7 @@ Join music fans and artists for conversations, recommendations, and local music 
 ## Find your way around
 
 1. Visit [Extra Chill Community](https://community.extrachill.com) and sign in or create an account.
-2. Browse the forum list and choose a subject that interests you. **Music Discussion** is for music talk and recommendations. **Live Shows & Scenes** is for live music, local scenes, and shows in your city.
+2. Browse the forum list and choose a subject that interests you. **Music Discussion** is for music talk and recommendations. **Live Shows & Scenes** is for live music and local scenes. **Artist Corner** is for artists to introduce themselves, share releases, and talk about their work. **The Lab** is for conversations about making music and sharing work online, and practical help for artists who build their own sites.
 3. Open a topic to read the conversation. Reply if you have something useful to add, or start a new topic for a new conversation.
 4. Upvote a topic or reply you appreciate.
 
