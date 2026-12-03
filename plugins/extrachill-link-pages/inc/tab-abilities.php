@@ -308,7 +308,7 @@ function ec_link_page_layout_document( $link_page_id ) {
 	return array(
 		'tabs'           => $tabs,
 		'default_tab_id' => $data['default_tab_id'],
-		'sections'      => array_map(
+		'sections'       => array_map(
 			static function ( $section ) use ( $link_page_id ) {
 				$document = array_intersect_key( $section, array_flip( array( 'id', 'section_title', 'type', 'source_config' ) ) );
 				if ( 'feed' === ( $section['type'] ?? '' ) ) {

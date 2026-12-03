@@ -801,6 +801,7 @@ function FeedSection( { section, sources, save, remove } ) {
 }
 
 export default function PageLayout( { pageId, config, dirty, onSaved } ) {
+	const defaultTabFieldId = useId();
 	const [ layout, setLayout ] = useState( null );
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
@@ -891,9 +892,10 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 			>
 				<legend>Tabs</legend>
 				{ tabs.length > 0 && (
-					<label>
+					<label htmlFor={ defaultTabFieldId }>
 						Default tab
 						<select
+							id={ defaultTabFieldId }
 							value={ defaultTabId }
 							onChange={ ( event ) =>
 								mutate( 'set-link-page-default-tab', {

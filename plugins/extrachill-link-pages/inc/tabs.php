@@ -23,26 +23,6 @@ function ec_link_page_tabs_available() {
 	return function_exists( 'ec_feature_available' ) && ec_feature_available( 'link_page_tabs' );
 }
 
-/** Return groups from the same post-meta store as the page's sections. */
-function ec_read_link_page_tabs( $link_page_id ) {
-	$tabs = ec_with_link_page_storage_blog( static fn() => get_post_meta( $link_page_id, '_link_page_tabs', true ) );
-	return is_array( $tabs ) ? array_values( array_filter( $tabs, static fn( $tab ) => ! ec_is_link_page_tool( $tab['slug'] ?? '' ) ) ) : array();
-}
-
-/** Resolve the landing tab without changing navigation order or section ownership. */
-function ec_link_page_default_tab( $link_page_id, array $tabs ) {
-	if ( ! $tabs ) {
-		return null;
-	}
-	$id = ec_with_link_page_storage_blog( static fn() => get_post_meta( $link_page_id, '_link_page_default_tab_id', true ) );
-	foreach ( $tabs as $tab ) {
-		if ( ( $tab['id'] ?? null ) === $id ) {
-			return $tab;
-		}
-	}
-	return $tabs[0];
-}
-
 /** Normalize groups against persistent section IDs, dropping stale references. */
 function ec_sanitize_link_page_tabs( $tabs, array $sections ) {
 	if ( ! is_array( $tabs ) || count( $tabs ) > 20 ) {
@@ -119,11 +99,6 @@ function ec_link_page_tab_sections( array $sections, array $tabs, $active_id ) {
 	return $active;
 }
 
-/** These second segments belong to private owner tools, not tabs. */
-function ec_is_link_page_tool( $segment ) {
-	return in_array( $segment, array( 'edit', 'analytics' ), true );
-}
-
 /** Split a two-segment Link Page path into its page and child slugs. */
 function ec_link_page_split_child_path( $path ) {
 	if ( ! preg_match( '#^([^/.]+)/([^/.]+)$#D', $path, $matches ) ) {
@@ -142,7 +117,7 @@ function ec_link_page_split_tab_path( $path ) {
 function ec_get_link_page_tab_url( $link_page_id, array $tab, ?array $tabs = null ) {
 	$base    = ec_get_link_page_public_url( $link_page_id );
 	$default = ec_link_page_default_tab( $link_page_id, $tabs ?? ec_read_link_page_tabs( $link_page_id ) );
-	if ( $tab['id'] === ( $default['id'] ?? null ) ) {
+	if ( ( $default['id'] ?? null ) === $tab['id'] ) {
 		$root_slug = ec_link_page_root_slug();
 		$root_url  = ec_link_page_public_base_url();
 		return $root_slug && $base === $root_url . rawurlencode( $root_slug ) . '/' ? $root_url : $base;

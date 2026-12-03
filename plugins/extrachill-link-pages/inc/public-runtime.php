@@ -389,7 +389,7 @@ function ec_resolve_link_page_public_query() {
 			return;
 		}
 		$default = ec_link_page_default_tab( $resolved->ID, $tabs );
-		if ( $tab['id'] === ( $default['id'] ?? null ) ) {
+		if ( ( $default['id'] ?? null ) === $tab['id'] ) {
 			// This alias is canonical today, but the owner can pick another default.
 			nocache_headers();
 			$redirected = ec_link_page_public_redirect( ec_get_link_page_tab_url( $resolved->ID, $tab, $tabs ), 301 );

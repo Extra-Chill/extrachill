@@ -606,7 +606,16 @@ final class TabLayoutTest extends TestCase {
 			'label'        => 'Shows',
 		);
 		$this->assertInstanceOf( WP_Error::class, ec_run_link_page_tab_ability( 'create-link-page-tab', $input ) );
-		$this->assertInstanceOf( WP_Error::class, ec_run_link_page_tab_ability( 'set-link-page-default-tab', array( 'link_page_id' => 40, 'tab_id' => 'b' ) ) );
+		$this->assertInstanceOf(
+			WP_Error::class,
+			ec_run_link_page_tab_ability(
+				'set-link-page-default-tab',
+				array(
+					'link_page_id' => 40,
+					'tab_id'       => 'b',
+				)
+			)
+		);
 		ec_register_link_page_operation_provider(
 			'tabs-test',
 			static fn() => array(
@@ -623,7 +632,10 @@ final class TabLayoutTest extends TestCase {
 		$this->assertSame( array( '40-section-1' ), $second['tabs'][1]['section_ids'] );
 		$ids = array_column( $second['tabs'], 'id' );
 		$this->assertSame( $ids[0], $second['default_tab_id'] );
-		$default = array( 'link_page_id' => 40, 'tab_id' => $ids[1] );
+		$default = array(
+			'link_page_id' => 40,
+			'tab_id'       => $ids[1],
+		);
 		$updated = ec_run_link_page_tab_ability( 'set-link-page-default-tab', $default );
 		$this->assertSame( $ids[1], $updated['default_tab_id'] );
 		$this->assertSame( $second['tabs'], $updated['tabs'] );
@@ -647,7 +659,13 @@ final class TabLayoutTest extends TestCase {
 			)
 		);
 		$this->assertSame( array_reverse( $ids ), array_column( $reordered['tabs'], 'id' ) );
-		ec_run_link_page_tab_ability( 'reorder-link-page-tabs', array( 'link_page_id' => 40, 'tab_ids' => $ids ) );
+		ec_run_link_page_tab_ability(
+			'reorder-link-page-tabs',
+			array(
+				'link_page_id' => 40,
+				'tab_ids'      => $ids,
+			)
+		);
 		$this->assertSame( $ids[1], ec_run_link_page_tab_ability( 'list-link-page-tabs', $input )['default_tab_id'] );
 		$deleted = ec_run_link_page_tab_ability(
 			'delete-link-page-tab',
