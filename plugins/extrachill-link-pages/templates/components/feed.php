@@ -22,11 +22,10 @@ defined( 'ABSPATH' ) || exit;
 		<?php foreach ( $items as $item ) : ?>
 			<?php
 			$upcoming = 'upcoming' === ( $item['order'] ?? 'newest' );
-			$tickets  = $upcoming && ! empty( $item['ticket_url'] ) ? $item['ticket_url'] : '';
 			$price    = (string) ( $item['price'] ?? '' );
 			$sold_out = false === ( $item['in_stock'] ?? true );
 			?>
-			<li<?php echo $tickets ? ' class="has-tickets"' : ''; ?>>
+			<li>
 				<a class="extrch-link-button-wrapper extrch-link-page-feed-card" href="<?php echo esc_url( $item['url'] ); ?>">
 					<?php if ( $item['image'] ) : ?>
 						<img class="extrch-link-page-feed-image" src="<?php echo esc_url( $item['image'] ); ?>" alt="" width="60" height="60" loading="lazy" decoding="async">
@@ -64,9 +63,6 @@ defined( 'ABSPATH' ) || exit;
 						<?php endif; ?>
 					</span>
 				</a>
-				<?php if ( $tickets ) : ?>
-					<a class="extrch-link-button-wrapper extrch-link-page-feed-tickets" href="<?php echo esc_url( $tickets ); ?>" rel="noopener" aria-label="<?php echo esc_attr( 'Tickets: ' . $item['title'] ); ?>">Tickets</a>
-				<?php endif; ?>
 			</li>
 		<?php endforeach; ?>
 	</ol>

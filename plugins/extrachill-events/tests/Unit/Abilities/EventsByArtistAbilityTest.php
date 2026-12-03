@@ -221,6 +221,13 @@ if ( ! function_exists( 'get_post_meta' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_get_object_terms' ) ) {
+	function wp_get_object_terms( $object_id, $taxonomy, $args = array() ) {
+		$GLOBALS['ec_artist_test']['object_terms_reads'][] = array( get_current_blog_id(), $object_id, $taxonomy, $args );
+		return $GLOBALS['ec_artist_test']['object_terms'][ get_current_blog_id() ][ $object_id ][ $taxonomy ] ?? array();
+	}
+}
+
 require_once dirname( __DIR__, 4 ) . '/extrachill-link-pages/inc/owner-reference.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-by-artist.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/upcoming-shows-for-owner.php';
@@ -360,8 +367,8 @@ final class EventsByArtistAbilityTest extends TestCase {
 			'date_iso'   => '2030-06-14T20:00:00+00:00',
 			'venue_name' => 'Lo-Fi',
 		);
-		$ticket_url = 'https://tickets.test/local-show/';
-		$GLOBALS['ec_artist_test']['post_meta'][7][44]['_datamachine_ticket_url'] = $ticket_url;
+		// Lineups are read in Events-site context and decoded for plain-text rendering.
+		$GLOBALS['ec_artist_test']['object_terms'][7][44]['artist'] = array( 'The Drin', 'Steadman&#039;s Quest', '' );
 		$GLOBALS['ec_artist_test']['ability'] = new class( $show ) {
 			private array $show;
 
@@ -382,20 +389,30 @@ final class EventsByArtistAbilityTest extends TestCase {
 		};
 
 		$legacy = extrachill_events_ability_events_by_artist( array( 'artist_term_id' => 101, 'scope' => 'upcoming', 'limit' => 1, 'allow_mapping' => false ) );
-		$this->assertSame( array( $show ), $legacy['upcoming'] );
+		$this->assertSame( array( $show ), $legacy['upcoming'], 'Events By Artist output is unchanged.' );
 		foreach ( array( 'post:4:artist_profile:10' => array( 'artist', 501 ), 'term:7:venue:502' => array( 'venue', 502 ), 'term:7:promoter:503' => array( 'promoter', 503 ) ) as $reference => list( $taxonomy, $term_id ) ) {
+			$GLOBALS['ec_artist_test']['object_terms_reads'] = array();
 			$result = extrachill_events_ability_upcoming_shows_for_owner( array( 'owner_reference' => $reference, 'limit' => 1 ) );
-			$this->assertSame( array( 'upcoming' => array( $legacy['upcoming'][0] + array( 'ticket_url' => $ticket_url ) ) ), $result, $reference );
+			$this->assertSame(
+				array(
+					'owner_type' => $taxonomy,
+					'upcoming'   => array( $legacy['upcoming'][0] + array( 'artist_names' => array( 'The Drin', "Steadman's Quest" ) ) ),
+				),
+				$result,
+				$reference
+			);
+			$this->assertArrayNotHasKey( 'ticket_url', $result['upcoming'][0], 'Ticket links live on the event page.' );
 			$this->assertSame( array( 'taxonomy' => $taxonomy, 'term_id' => $term_id, 'scope' => 'upcoming', 'limit' => 1 ), $GLOBALS['ec_artist_test']['delegated'] );
+			$this->assertSame( array( array( 7, 44, 'artist', array( 'fields' => 'names', 'orderby' => 'term_order' ) ) ), $GLOBALS['ec_artist_test']['object_terms_reads'] );
 			$this->assertSame( $this->starting_blog_id, get_current_blog_id() );
 		}
 
-		unset( $GLOBALS['ec_artist_test']['post_meta'][7][44] );
+		unset( $GLOBALS['ec_artist_test']['object_terms'][7][44] );
 		$result = extrachill_events_ability_upcoming_shows_for_owner( array( 'owner_reference' => 'term:7:venue:502', 'limit' => 1 ) );
-		$this->assertSame( $show['permalink'], $result['upcoming'][0]['ticket_url'] );
+		$this->assertSame( array(), $result['upcoming'][0]['artist_names'], 'Shows without tagged artists have an empty lineup.' );
 
 		$result = extrachill_events_ability_upcoming_shows_for_owner( array( 'owner_reference' => 'term:7:venue:999', 'limit' => 1 ) );
-		$this->assertSame( array( 'upcoming' => array() ), $result );
+		$this->assertSame( array( 'owner_type' => '', 'upcoming' => array() ), $result );
 		$this->assertSame( $this->starting_blog_id, get_current_blog_id() );
 	}
 
@@ -410,7 +427,7 @@ final class EventsByArtistAbilityTest extends TestCase {
 
 		$GLOBALS['ec_artist_test']['identities'][12] = array( 'binding_valid' => true, 'status' => 'publish', 'term_id' => 101 );
 		foreach ( array( 'term:7:location:503', 'term:4:venue:502', 'post:7:artist_profile:12', 'post:4:artist_profile:10', 'post:4:artist_profile:11', 'malformed' ) as $reference ) {
-			$this->assertSame( array( 'upcoming' => array() ), extrachill_events_ability_upcoming_shows_for_owner( array( 'owner_reference' => $reference ) ), $reference );
+			$this->assertSame( array( 'owner_type' => '', 'upcoming' => array() ), extrachill_events_ability_upcoming_shows_for_owner( array( 'owner_reference' => $reference ) ), $reference );
 		}
 		$this->assertArrayNotHasKey( 'delegated', $GLOBALS['ec_artist_test'] );
 	}

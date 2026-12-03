@@ -307,24 +307,6 @@ body {
 .extrch-link-page-feed-meta time {
   flex-shrink: 0;
 }
-.extrch-link-page-feed-list li.has-tickets {
-  display: flex;
-  gap: .5em;
-  align-items: stretch;
-}
-.extrch-link-page-feed-list li.has-tickets .extrch-link-page-feed-card {
-  flex: 1 1 auto;
-  min-width: 0;
-}
-.extrch-link-page-feed-tickets {
-  display: flex;
-  align-items: center;
-  flex: 0 0 auto;
-}
-.extrch-link-page-feed-tickets:focus-visible {
-  outline: 2px solid currentColor;
-  outline-offset: -4px;
-}
 .extrch-link-thumbnail {
   width: 64px;
   height: 64px;
