@@ -170,7 +170,7 @@ function ec_link_page_show_subtitle( array $show, $owner_type ) {
 		// A title that is just the artist name says it already.
 		static fn( $name ) => '' !== trim( $name ) && strtolower( trim( $name ) ) !== $title
 	);
-	$parts = array_filter( array( trim( (string) ( $show['time_display'] ?? '' ) ), implode( ', ', $artists ) ), 'strlen' );
+	$parts = array_filter( array( trim( (string) ( $show['time_display'] ?? '' ) ), implode( ', ', $artists ) ), static fn( $part ) => '' !== $part );
 	return implode( ' · ', $parts );
 }
 
