@@ -99,12 +99,12 @@ const steps = [
     viewport: '390x844',
     steps: [...openLayout, shot('layout-mobile'), reached('layout_mobile_first_look')],
   }),
-  // Build the page from the suggestions, one tab at a time.
+  // Build the page from the suggestions, one tab at a time. A new artist page
+  // already starts with Links (and News when the artist has a term binding).
   step('build-tabs-from-suggestions', {
     url: EDIT,
     steps: [
       ...openLayout,
-      ...addSuggested('Links'),
       ...addSuggested('Shows'),
       ...addSuggested('Shop'),
       ...addSuggested('News'),
