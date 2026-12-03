@@ -68,8 +68,8 @@ env:
   # Use the runner's Chrome with the WP Codebox release provisioned by Homeboy.
   WP_CODEBOX_BROWSER_CHANNEL: chrome
   # Same Homeboy pair as deploy.yml.
-  HOMEBOY_VERSION: '0.519.8'
-  HOMEBOY_EXTENSION_REF: wordpress-v3.58.15
+  HOMEBOY_VERSION: '0.519.10'
+  HOMEBOY_EXTENSION_REF: wordpress-v3.58.17
   # A failed frontend build or a missing block asset fails the package build
   # instead of producing a package without built assets (#2036).
   HOMEBOY_REQUIRE_FRONTEND: '1'
