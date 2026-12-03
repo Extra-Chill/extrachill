@@ -23,6 +23,7 @@ defined( 'ABSPATH' ) || exit;
  *     @type int    $background_image_id Background image attachment ID.
  *     @type int    $profile_image_id    Profile image attachment ID.
  *     @type string $bio      Short bio for the link page.
+ *     @type string $default_tab_id Existing tab ID for the bare page URL.
  * }
  * @return array|WP_Error Fresh link page data on success.
  */
@@ -78,7 +79,7 @@ function extrachill_artist_platform_ability_artist_update_links( array $input ) 
 	}
 
 	// Save settings.
-	$has_settings = isset( $input['settings'] ) || isset( $input['background_image_id'] ) || isset( $input['profile_image_id'] ) || isset( $input['bio'] );
+	$has_settings = isset( $input['settings'] ) || isset( $input['background_image_id'] ) || isset( $input['profile_image_id'] ) || isset( $input['bio'] ) || isset( $input['default_tab_id'] );
 	if ( $has_settings ) {
 		$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/save-link-page-settings' ) : null;
 		if ( $ability ) {
@@ -94,6 +95,9 @@ function extrachill_artist_platform_ability_artist_update_links( array $input ) 
 			}
 			if ( isset( $input['bio'] ) ) {
 				$settings_input['bio'] = $input['bio'];
+			}
+			if ( isset( $input['default_tab_id'] ) ) {
+				$settings_input['default_tab_id'] = $input['default_tab_id'];
 			}
 
 			$result = $ability->execute( $settings_input );

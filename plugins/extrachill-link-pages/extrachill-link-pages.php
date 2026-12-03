@@ -743,6 +743,10 @@ function ec_link_pages_layout_component_contracts() {
 				'required' => 1,
 				'total'    => 1,
 			),
+			'ec_link_page_default_tab'      => array(
+				'required' => 2,
+				'total'    => 2,
+			),
 			'ec_sanitize_link_page_tabs'    => array(
 				'required' => 2,
 				'total'    => 2,
@@ -761,7 +765,7 @@ function ec_link_pages_layout_component_contracts() {
 			),
 			'ec_get_link_page_tab_url'      => array(
 				'required' => 2,
-				'total'    => 2,
+				'total'    => 3,
 			),
 			'ec_link_page_active_route_tab' => array(
 				'required' => 1,
@@ -842,6 +846,10 @@ function ec_link_pages_layout_component_contracts() {
 			'ec_mutate_link_page_layout_locked'   => array(
 				'required' => 3,
 				'total'    => 3,
+			),
+			'ec_save_link_page_layout_locked'    => array(
+				'required' => 2,
+				'total'    => 2,
 			),
 		),
 	);

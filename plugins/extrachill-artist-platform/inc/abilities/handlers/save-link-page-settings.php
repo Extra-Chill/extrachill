@@ -11,7 +11,7 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Save advanced settings for a link page. Merges with existing settings.
  *
- * @param array $input { artist_id: int, settings?: array, bio?: string, display_title?: string, background_image_id?: int, profile_image_id?: int }.
+ * @param array $input { artist_id: int, settings?: array, bio?: string, display_title?: string, background_image_id?: int, profile_image_id?: int, default_tab_id?: string }.
  * @return array|WP_Error
  */
 function extrachill_artist_platform_ability_save_link_page_settings( $input ) {
@@ -52,6 +52,10 @@ function extrachill_artist_platform_ability_save_link_page_settings( $input ) {
 
 	if ( isset( $input['profile_image_id'] ) ) {
 		$save_data['profile_image_id'] = absint( $input['profile_image_id'] );
+	}
+
+	if ( array_key_exists( 'default_tab_id', $input ) ) {
+		$save_data['default_tab_id'] = $input['default_tab_id'];
 	}
 
 	if ( empty( $save_data ) ) {

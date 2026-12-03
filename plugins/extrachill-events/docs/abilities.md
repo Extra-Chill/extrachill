@@ -867,14 +867,14 @@ Venue and promoter Link Pages share one management family per owner kind. Each n
 ### `extrachill/patch-venue-link-page`
 
 - **Purpose:** Atomically save only the changed areas of the venue Link Page.
-- **Input:** `venue_term_id`, `expected_revision` (required), plus at least one of `links`, `css_vars`, `settings`, `background_image_id` (integer ≥0).
+- **Input:** `venue_term_id`, `expected_revision` (required), plus at least one of `links`, `css_vars`, `settings`, `background_image_id` (integer ≥0), or `default_tab_id` (an existing tab ID, subject to the Link Pages tabs rollout).
 - **Output:** Document output.
 - **Side effects:** One save under one canonical lock; links are bound-checked first. Not idempotent.
 
 ### `extrachill/patch-promoter-link-page`
 
 - **Purpose:** Promoter counterpart of `extrachill/patch-venue-link-page`.
-- **Input:** `promoter_term_id`, `expected_revision` (required), plus at least one area.
+- **Input:** `promoter_term_id`, `expected_revision` (required), plus at least one area as for venues, including `default_tab_id`.
 - **Output:** Document output.
 - **Side effects:** As for venues.
 

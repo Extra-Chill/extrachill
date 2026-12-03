@@ -29,6 +29,20 @@ function ec_read_link_page_tabs( $link_page_id ) {
 	return is_array( $tabs ) ? array_values( array_filter( $tabs, static fn( $tab ) => ! ec_is_link_page_tool( $tab['slug'] ?? '' ) ) ) : array();
 }
 
+/** Resolve the landing tab without changing navigation order or section ownership. */
+function ec_link_page_default_tab( $link_page_id, array $tabs ) {
+	if ( ! $tabs ) {
+		return null;
+	}
+	$id = ec_with_link_page_storage_blog( static fn() => get_post_meta( $link_page_id, '_link_page_default_tab_id', true ) );
+	foreach ( $tabs as $tab ) {
+		if ( ( $tab['id'] ?? null ) === $id ) {
+			return $tab;
+		}
+	}
+	return $tabs[0];
+}
+
 /** Normalize groups against persistent section IDs, dropping stale references. */
 function ec_sanitize_link_page_tabs( $tabs, array $sections ) {
 	if ( ! is_array( $tabs ) || count( $tabs ) > 20 ) {
@@ -124,9 +138,15 @@ function ec_link_page_split_tab_path( $path ) {
 	return $child && ! ec_is_link_page_tool( $child[1] ) ? $child : null;
 }
 
-/** A tab URL extends the slug URL, including for the page also served at /. */
-function ec_get_link_page_tab_url( $link_page_id, array $tab ) {
-	$base = ec_get_link_page_public_url( $link_page_id );
+/** Only non-default tabs extend the page's slug URL. */
+function ec_get_link_page_tab_url( $link_page_id, array $tab, ?array $tabs = null ) {
+	$base    = ec_get_link_page_public_url( $link_page_id );
+	$default = ec_link_page_default_tab( $link_page_id, $tabs ?? ec_read_link_page_tabs( $link_page_id ) );
+	if ( $tab['id'] === ( $default['id'] ?? null ) ) {
+		$root_slug = ec_link_page_root_slug();
+		$root_url  = ec_link_page_public_base_url();
+		return $root_slug && $base === $root_url . rawurlencode( $root_slug ) . '/' ? $root_url : $base;
+	}
 	return $base ? $base . $tab['slug'] . '/' : '';
 }
 
@@ -150,7 +170,7 @@ function ec_render_link_page_tabs( $link_page_id, array $tabs, $active_id ) {
 	}
 	echo '<nav class="extrch-link-page-tabs" aria-label="' . esc_attr__( 'Link Page sections', 'extrachill-link-pages' ) . '" data-wp-watch="callbacks.syncTabPage" data-wp-on-window--popstate="actions.rememberTabFocus">';
 	foreach ( $tabs as $tab ) {
-		echo '<a href="' . esc_url( ec_get_link_page_tab_url( $link_page_id, $tab ) ) . '" data-wp-on--click="actions.navigateTab"' . ( $tab['id'] === $active_id ? ' aria-current="page"' : '' ) . '>' . esc_html( $tab['label'] ) . '</a>';
+		echo '<a href="' . esc_url( ec_get_link_page_tab_url( $link_page_id, $tab, $tabs ) ) . '" data-wp-on--click="actions.navigateTab"' . ( $tab['id'] === $active_id ? ' aria-current="page"' : '' ) . '>' . esc_html( $tab['label'] ) . '</a>';
 	}
 	echo '</nav>';
 }

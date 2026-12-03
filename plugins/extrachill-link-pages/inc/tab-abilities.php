@@ -189,12 +189,13 @@ function ec_link_page_tab_ability_specs() {
 			),
 			array( 'tab_id' ),
 		),
+		'set-link-page-default-tab'     => array( 'Set the tab shown at the bare page URL', array( 'tab_id' => $tab ), array( 'tab_id' ) ),
 		'reorder-link-page-tabs'        => array(
 			'Reorder tabs',
 			array(
 				'tab_ids' => array(
 					'type'        => 'array',
-					'description' => 'All tab IDs, in the desired order. The first is the default tab.',
+					'description' => 'All tab IDs in display order. The first collects unassigned sections and is the fallback when no default tab is set.',
 					'maxItems'    => 20,
 					'uniqueItems' => true,
 					'items'       => $tab,
@@ -256,7 +257,7 @@ function ec_register_link_page_tab_abilities() {
 	// abilities-docs: extrachill/update-link-page-tab, extrachill/reorder-link-page-tabs.
 	// abilities-docs: extrachill/delete-link-page-tab, extrachill/apply-link-page-tab-preset.
 	// abilities-docs: extrachill/add-link-page-feed-section, extrachill/update-link-page-feed-section.
-	// abilities-docs: extrachill/remove-link-page-feed-section.
+	// abilities-docs: extrachill/remove-link-page-feed-section, extrachill/set-link-page-default-tab.
 	foreach ( ec_link_page_tab_ability_specs() as $name => list( $label, $properties, $required ) ) {
 		$read = 'list-link-page-tabs' === $name;
 		wp_register_ability(
@@ -305,8 +306,9 @@ function ec_link_page_layout_document( $link_page_id ) {
 		return $tabs;
 	}
 	return array(
-		'tabs'     => $tabs,
-		'sections' => array_map(
+		'tabs'           => $tabs,
+		'default_tab_id' => $data['default_tab_id'],
+		'sections'      => array_map(
 			static function ( $section ) use ( $link_page_id ) {
 				$document = array_intersect_key( $section, array_flip( array( 'id', 'section_title', 'type', 'source_config' ) ) );
 				if ( 'feed' === ( $section['type'] ?? '' ) ) {
@@ -492,6 +494,9 @@ function ec_mutate_link_page_layout_locked( $id, $name, $input ) {
 	if ( is_wp_error( $allowed ) ) {
 		return $allowed;
 	}
+	if ( 'set-link-page-default-tab' === $name ) {
+		return ec_save_link_page_layout_locked( $id, array( 'default_tab_id' => $input['tab_id'] ?? null ) );
+	}
 	$layout = ec_link_page_layout_document( $id );
 	$data   = ec_read_link_page_persistence( $id );
 	if ( is_wp_error( $layout ) || is_wp_error( $data ) ) {
@@ -613,7 +618,11 @@ function ec_mutate_link_page_layout_locked( $id, $name, $input ) {
 		$save['links']      = array_values( $sections );
 		$save['edit_feeds'] = true;
 	}
-	// Layout fields are owned by Link Pages, not by legacy owner save adapters.
+	return ec_save_link_page_layout_locked( $id, $save );
+}
+
+/** Commit changes to core layout fields and return the updated layout. */
+function ec_save_link_page_layout_locked( $id, array $save ) {
 	$result = ec_save_link_page_persistence_locked( $id, $save );
 	if ( is_wp_error( $result ) ) {
 		return $result;

@@ -74,6 +74,7 @@ final class PromoterLinkPagesCoordinatedRuntimeTest extends TestCase {
 		$this->assertTrue( $result['saved'] );
 		$this->assertSame( '', $result['atomic_patch']['error'] );
 		$this->assertSame( 'Promoter Atomic', $result['atomic_patch']['section_title'] );
+		$this->assertSame( 'events', $result['atomic_patch']['default_tab_id'] );
 		$this->assertSame( '#111111', $result['atomic_patch']['background_color'] );
 		$this->assertTrue( $result['atomic_patch']['revision_changed'] );
 		$this->assertSame( 'promoter_link_page_revision_conflict', $result['stale_save']['error'] );

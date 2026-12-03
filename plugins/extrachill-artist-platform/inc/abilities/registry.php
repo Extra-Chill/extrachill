@@ -635,6 +635,11 @@ function extrachill_artist_platform_register_abilities() {
 			'input_schema'        => array(
 				'type'       => 'object',
 				'properties' => array(
+					'default_tab_id'      => array(
+						'type'        => 'string',
+						'minLength'   => 1,
+						'description' => __( 'Existing Link Page tab ID to show at the bare page URL.', 'extrachill-artist-platform' ),
+					),
 					'artist_id'           => array(
 						'type'        => 'integer',
 						'description' => __( 'Artist profile post ID.', 'extrachill-artist-platform' ),
@@ -1185,6 +1190,11 @@ function extrachill_artist_platform_register_abilities() {
 					'bio'                 => array(
 						'type'        => 'string',
 						'description' => __( 'Short bio for the link page.', 'extrachill-artist-platform' ),
+					),
+					'default_tab_id'      => array(
+						'type'        => 'string',
+						'minLength'   => 1,
+						'description' => __( 'Existing Link Page tab ID to show at the bare page URL.', 'extrachill-artist-platform' ),
 					),
 				),
 				'additionalProperties' => false,

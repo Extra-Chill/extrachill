@@ -85,6 +85,8 @@ final class VenueLinkPagesCoordinatedRuntimeTest extends TestCase {
 		$this->assertTrue( $result['saved'] );
 		$this->assertSame( '', $result['atomic_patch']['error'] );
 		$this->assertSame( 'Atomic', $result['atomic_patch']['section_title'] );
+		$this->assertSame( 'events', $result['atomic_patch']['default_tab_id'] );
+		$this->assertTrue( $result['atomic_patch']['input_valid'] );
 		$this->assertSame( '#000000', $result['atomic_patch']['background_color'] );
 		$this->assertTrue( $result['atomic_patch']['revision_changed'] );
 		$this->assertSame( 1, $result['atomic_patch']['save_hook_delta'] );

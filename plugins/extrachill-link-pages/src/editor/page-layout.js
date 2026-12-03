@@ -130,6 +130,7 @@ function FieldInput( {
 
 function TabPill( {
 	tab,
+	isDefault,
 	index,
 	count,
 	selected,
@@ -227,7 +228,7 @@ function TabPill( {
 					} }
 				>
 					{ tab.label }
-					{ index === 0 && (
+					{ isDefault && (
 						<span className="ec-lpe-tab-pill__default">
 							{ ' ' }
 							(default)
@@ -314,6 +315,7 @@ function TabPill( {
 
 export function TabBar( {
 	tabs,
+	defaultTabId,
 	selected,
 	presets,
 	onSelect,
@@ -355,6 +357,7 @@ export function TabBar( {
 					<TabPill
 						key={ tab.id }
 						tab={ tab }
+						isDefault={ defaultTabId === tab.id }
 						index={ index }
 						count={ tabs.length }
 						selected={ selected === tab.id }
@@ -825,6 +828,7 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 		};
 	}, [ pageId ] );
 	const tabs = layout?.tabs || [];
+	const defaultTabId = layout?.default_tab_id ?? tabs[ 0 ]?.id;
 	const sections = layout?.sections || [];
 	const sources = config.sources || [];
 	const mutate = async ( name, input = {} ) => {
@@ -886,8 +890,28 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 				aria-busy={ busy }
 			>
 				<legend>Tabs</legend>
+				{ tabs.length > 0 && (
+					<label>
+						Default tab
+						<select
+							value={ defaultTabId }
+							onChange={ ( event ) =>
+								mutate( 'set-link-page-default-tab', {
+									tab_id: event.target.value,
+								} )
+							}
+						>
+							{ tabs.map( ( tab ) => (
+								<option key={ tab.id } value={ tab.id }>
+									{ tab.label }
+								</option>
+							) ) }
+						</select>
+					</label>
+				) }
 				<TabBar
 					tabs={ tabs }
+					defaultTabId={ defaultTabId }
 					selected={ activeTab?.id || null }
 					presets={ config.presets }
 					onSelect={ setSelected }

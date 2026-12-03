@@ -220,6 +220,62 @@ final class TabLayoutTest extends TestCase {
 		$this->assertSame( array( ec_get_link_page_public_url( 40 ), 302, false ), $GLOBALS['ec_test']['redirect'] );
 	}
 
+	public function test_default_tab_uses_bare_url_while_first_tab_keeps_unassigned_sections(): void {
+		update_post_meta( 40, '_link_page_tabs', $this->page_tabs );
+		update_post_meta( 40, '_link_page_default_tab_id', 'b' );
+		$base = ec_get_link_page_public_url( 40 );
+		$this->assertSame( array( $base, $base . 'links/', $base . 'shows/' ), ec_link_page_public_urls( 40 ) );
+		ec_resolve_link_page_public_query();
+		$html = $this->render_page();
+		$this->assertStringContainsString( 'href="' . $base . 'links/" data-wp-on--click="actions.navigateTab">Links</a><a href="' . $base . '" data-wp-on--click="actions.navigateTab" aria-current="page">Shows', $html );
+		$this->assertStringContainsString( 'rel="canonical" href="' . $base . '"', $html );
+		$this->assertStringContainsString( 'Tickets', $html );
+		$this->assertStringNotContainsString( 'Unassigned', $html );
+		$state = $GLOBALS['ec_test']['interactivity_state']['extrachill-link-pages'];
+		$this->assertSame( $base, $state['canonicalUrl'] );
+		$this->assertSame( untrailingslashit( $base ), $state['pageShareUrl'] );
+
+		$_SERVER['REQUEST_URI'] = '/band/links/';
+		ec_resolve_link_page_public_query();
+		$html = $this->render_page();
+		$this->assertStringContainsString( 'aria-current="page">Links', $html );
+		$this->assertStringContainsString( 'rel="canonical" href="' . $base . 'links/"', $html );
+		$this->assertStringContainsString( 'Unassigned', $html );
+		$this->assertStringNotContainsString( 'Tickets', $html );
+
+		$_SERVER['REQUEST_URI'] = '/band/shows/';
+		ec_resolve_link_page_public_query();
+		$this->assertSame( array( $base, 301, false ), $GLOBALS['ec_test']['redirect'] );
+	}
+
+	public function test_default_tab_storage_validates_against_the_layout_and_falls_back_on_stale_meta(): void {
+		$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
+		$this->assertNull( ec_link_page_default_tab( 40, array() ) );
+		$saved = ec_save_link_page_persistence(
+			40,
+			array(
+				'tabs'           => $this->page_tabs,
+				'default_tab_id' => 'b',
+			)
+		);
+		$this->assertSame( 'b', $saved['default_tab_id'] );
+		$this->assertSame( 'b', get_post_meta( 40, '_link_page_default_tab_id', true ) );
+		$invalid = ec_save_link_page_persistence( 40, array( 'default_tab_id' => 'unknown' ) );
+		$this->assertSame( 'invalid_link_page_default_tab', $invalid->get_error_code() );
+		$this->assertSame( 'b', ec_link_page_layout_document( 40 )['default_tab_id'] );
+
+		$failed = ec_save_link_page_persistence_composed(
+			40,
+			array( 'default_tab_id' => 'a' ),
+			static fn() => new WP_Error( 'test_finalizer_failed', 'Test finalizer failed.' )
+		);
+		$this->assertSame( 'test_finalizer_failed', $failed->get_error_code() );
+		$this->assertSame( 'b', get_post_meta( 40, '_link_page_default_tab_id', true ) );
+
+		update_post_meta( 40, '_link_page_default_tab_id', 'stale' );
+		$this->assertSame( 'a', ec_link_page_layout_document( 40 )['default_tab_id'] );
+	}
+
 	public function test_feed_merges_by_date_across_sources_and_caps_items(): void {
 		$groups = array(
 			array(
@@ -521,7 +577,7 @@ final class TabLayoutTest extends TestCase {
 		ec_register_link_page_platform_feed_sources();
 		ec_register_link_page_tab_abilities();
 		$abilities = $GLOBALS['ec_test']['abilities'];
-		$this->assertCount( 9, $abilities );
+		$this->assertCount( 10, $abilities );
 		foreach ( $abilities as $ability ) {
 			$schema = $ability['input_schema'];
 			$this->assertContains( 'link_page_id', $schema['required'] );
@@ -550,6 +606,7 @@ final class TabLayoutTest extends TestCase {
 			'label'        => 'Shows',
 		);
 		$this->assertInstanceOf( WP_Error::class, ec_run_link_page_tab_ability( 'create-link-page-tab', $input ) );
+		$this->assertInstanceOf( WP_Error::class, ec_run_link_page_tab_ability( 'set-link-page-default-tab', array( 'link_page_id' => 40, 'tab_id' => 'b' ) ) );
 		ec_register_link_page_operation_provider(
 			'tabs-test',
 			static fn() => array(
@@ -565,6 +622,12 @@ final class TabLayoutTest extends TestCase {
 		$this->assertSame( array(), $second['tabs'][0]['section_ids'] );
 		$this->assertSame( array( '40-section-1' ), $second['tabs'][1]['section_ids'] );
 		$ids = array_column( $second['tabs'], 'id' );
+		$this->assertSame( $ids[0], $second['default_tab_id'] );
+		$default = array( 'link_page_id' => 40, 'tab_id' => $ids[1] );
+		$updated = ec_run_link_page_tab_ability( 'set-link-page-default-tab', $default );
+		$this->assertSame( $ids[1], $updated['default_tab_id'] );
+		$this->assertSame( $second['tabs'], $updated['tabs'] );
+		$this->assertSame( $ids[1], ec_run_link_page_tab_ability( 'list-link-page-tabs', $input )['default_tab_id'] );
 		foreach ( array( 'Edit', 'Analytics' ) as $reserved ) {
 			$this->assertInstanceOf( WP_Error::class, ec_run_link_page_tab_ability( 'create-link-page-tab', array(
 				'link_page_id' => 40,
@@ -584,6 +647,8 @@ final class TabLayoutTest extends TestCase {
 			)
 		);
 		$this->assertSame( array_reverse( $ids ), array_column( $reordered['tabs'], 'id' ) );
+		ec_run_link_page_tab_ability( 'reorder-link-page-tabs', array( 'link_page_id' => 40, 'tab_ids' => $ids ) );
+		$this->assertSame( $ids[1], ec_run_link_page_tab_ability( 'list-link-page-tabs', $input )['default_tab_id'] );
 		$deleted = ec_run_link_page_tab_ability(
 			'delete-link-page-tab',
 			array(
@@ -592,6 +657,8 @@ final class TabLayoutTest extends TestCase {
 			)
 		);
 		$this->assertSame( array( $ids[0] ), array_column( $deleted['tabs'], 'id' ) );
+		$this->assertSame( $ids[0], $deleted['default_tab_id'] );
+		$this->assertFalse( metadata_exists( 'post', 40, '_link_page_default_tab_id' ) );
 		$this->assertSame( $this->sections, get_post_meta( 40, '_link_page_links', true ) );
 	}
 
