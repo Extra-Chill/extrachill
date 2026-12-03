@@ -103,6 +103,21 @@ final class McpServer {
 		 */
 		/** @var mixed $tools */
 		$tools = apply_filters( 'extrachill_mcp_tools', self::TOOLS );
+		$tools = is_array( $tools ) ? array_values( $tools ) : self::TOOLS;
+		foreach ( $tools as $index => $tool ) {
+			if ( AbilityCallTool::ABILITY === $tool ) {
+				$ability = wp_has_ability( AbilityCallTool::ABILITY ) ? wp_get_ability( AbilityCallTool::ABILITY ) : null;
+				if ( $ability && class_exists( \WP\MCP\Domain\Tools\McpToolCallContext::class ) ) {
+					$direct_tool = AbilityCallTool::create( $ability, AbilityCallTool::name( $ability ) );
+					if ( ! is_wp_error( $direct_tool ) ) {
+						$tools[ $index ] = $direct_tool;
+						continue;
+					}
+				}
+				// Never fall back to an ability-backed call without the transport gate.
+				unset( $tools[ $index ] );
+			}
+		}
 
 		$adapter->create_server(
 			'extrachill-mcp',
@@ -114,11 +129,7 @@ final class McpServer {
 			array( \WP\MCP\Transport\HttpTransport::class ),
 			\WP\MCP\Infrastructure\ErrorHandling\ErrorLogMcpErrorHandler::class,
 			\ExtraChillMcp\Usage\AnalyticsObservabilityHandler::class,
-			// The docblock above documents the contract a well-behaved filter
-			// should honor; it is not a guarantee. array_values() throws a
-			// TypeError on a non-array, so fall back to the canonical tool list
-			// rather than letting an arbitrary filter fatal a public endpoint.
-			is_array( $tools ) ? array_values( $tools ) : self::TOOLS,
+			array_values( $tools ),
 			array(), // resources
 			array(), // prompts
 			array( $this, 'transport_permission' )

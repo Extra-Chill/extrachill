@@ -3,7 +3,6 @@
 /** Direct-charge merch regression tests using the shared Stripe doubles. */
 require_once __DIR__ . '/fixtures/woo-refunds.php';
 
-function wp_json_encode( $value ) { return json_encode( $value ); }
 function wc_get_cart_url() { return 'https://shop.example/cart'; }
 require_once dirname( __DIR__ ) . '/inc/stripe/checkout-handler.php';
 

@@ -9,11 +9,6 @@ if ( ! function_exists( 'get_post_meta' ) ) {
 	}
 }
 
-function add_option( $key, $value, $deprecated = '', $autoload = false ) {
-	if ( false !== get_option( $key, false ) ) {
-		return false; }
-	return update_option( $key, $value );
-}
 if ( ! function_exists( 'extrachill_shop_is_shippo_configured' ) ) {
 	function extrachill_shop_is_shippo_configured() { return true; }
 }
