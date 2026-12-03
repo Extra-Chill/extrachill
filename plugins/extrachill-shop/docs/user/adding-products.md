@@ -8,7 +8,7 @@ Your payout account has to be ready before a product can go on sale. You can sti
 
 ## Add a Product
 
-1. Open the [shop manager](https://shop.extrachill.com/manage/) and go to the **Products** tab.
+1. Open the [shop manager](https://shop.extrachill.com/manage/) and go to the **Products** tab. If you manage more than one shop, select the right one from **Select shop** first.
 2. Select **Add Product**, or **Create your first product** if your shop is empty.
 3. Enter a **Name**.
 4. Select **Choose Images** and add up to 5 photos. The first one is the main photo buyers see. Drag them to change the order.
@@ -38,7 +38,7 @@ Most products ship with a flat $5 shipping charge per order, which covers a ship
 - To take a product off sale without losing it, edit it and switch it to **Draft**.
 - Select the trash icon to delete a product.
 
-Each product shows its price and a label with its status, like **publish** or **draft**.
+Each product shows its price and a label with its status, like **Published** or **Draft**.
 
 ## Product Review
 
