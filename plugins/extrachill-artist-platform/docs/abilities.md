@@ -137,7 +137,7 @@ Shared [actor helpers](../inc/abilities/helpers.php) resolve an Agents API princ
 ### `extrachill/save-link-page-settings`
 
 - **Purpose:** Save advanced settings for a link page. Merges with existing settings. See [existing documentation](profile-image-storage.md).
-- **Input:** `artist_id` (integer, required); `settings` (object, optional); `bio` (string, optional); `background_image_id` (integer, optional); `profile_image_id` (integer, optional)
+- **Input:** `artist_id` (integer, required); `settings` (object, optional); `bio` (string, optional); `background_image_id` (integer, optional); `profile_image_id` (integer, optional); `default_tab_id` (existing tab ID, optional, subject to the Link Pages tabs rollout)
 - **Output:** Object returned by the Link Pages runtime: complete page data including `link_page_id`, `links`, `css_vars`, `settings`, and social data; registration intentionally leaves the object fields unconstrained.
 - **Permission:** Artist-management check: nonzero `artist_id`/`id` and `ec_user_can('manage_artist', {artist_id, user_id: acting user})`. Trusted system execution accepts a nonzero artist ID. See the actor rules above.
 - **Exposure:** `show_in_rest: true`. API route: `PUT /artists/{id}/links; POST /media (Link Page images)`. CLI command: `wp extrachill artists save-settings`.
@@ -146,7 +146,7 @@ Shared [actor helpers](../inc/abilities/helpers.php) resolve an Agents API princ
 ### `extrachill/artist-update-links`
 
 - **Purpose:** Updates link page data (links, styles, settings, socials). See [existing documentation](link-pages/link-page-system.md).
-- **Input:** `id` (integer, required) [minimum=1]; `links` (array of any, optional); `css_vars` (object, optional); `settings` (object, optional); `socials` (array of any, optional); `background_image_id` (integer, optional); `profile_image_id` (integer, optional); `bio` (string, optional). Additional properties are rejected.
+- **Input:** `id` (integer, required) [minimum=1]; `links` (array of any, optional); `css_vars` (object, optional); `settings` (object, optional); `socials` (array of any, optional); `background_image_id` (integer, optional); `profile_image_id` (integer, optional); `bio` (string, optional); `default_tab_id` (existing tab ID, optional, subject to the Link Pages tabs rollout). Additional properties are rejected.
 - **Output:** Object returned by the Link Pages runtime: complete page data including `link_page_id`, `links`, `css_vars`, `settings`, and social data; registration intentionally leaves the object fields unconstrained.
 - **Permission:** Artist-management check: nonzero `artist_id`/`id` and `ec_user_can('manage_artist', {artist_id, user_id: acting user})`. Trusted system execution accepts a nonzero artist ID. See the actor rules above.
 - **Exposure:** `show_in_rest: true`. API route: none found. CLI command: none found.

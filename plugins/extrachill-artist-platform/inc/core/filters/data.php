@@ -233,6 +233,7 @@ function ec_get_external_artist_link_page_data( $artist_id, $link_page_id, $over
 		'settings'                          => $settings,
 		'links'                             => $persistence['links'],
 		'raw_font_values'                   => $raw_fonts,
+		'default_tab_id'                    => $persistence['default_tab_id'] ?? null,
 		'background_image_id'               => $persistence['background_image_id'],
 		'background_image_url'              => $persistence['background_image_url'],
 	);

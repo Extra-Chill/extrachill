@@ -40,7 +40,7 @@ For feed abilities, `source_config` accepts `limit` (integer 1–25, default 10)
 
 ### `extrachill/list-link-page-tabs`
 
-- **Purpose:** Lists the page's ordered tabs and editable sections. The first tab is the default.
+- **Purpose:** Lists ordered tabs, editable sections, and the effective `default_tab_id`. A missing or stale selection falls back to the first tab, or `null` if there are no tabs.
 - **Input:** No additional fields.
 - **Permission:** Owner-provider `read`, subject to the shared gate.
 
@@ -52,19 +52,25 @@ For feed abilities, `source_config` accepts `limit` (integer 1–25, default 10)
 
 ### `extrachill/update-link-page-tab`
 
-- **Purpose:** Renames a tab and/or replaces its section assignments. Renaming regenerates the slug. Assigned sections move from their previous tabs; unassigned sections appear on the default tab.
+- **Purpose:** Renames a tab and/or replaces its section assignments. Renaming regenerates the slug. Assigned sections move from their previous tabs; unassigned sections appear on the first tab.
 - **Input:** `tab_id` (required); `label` and `section_ids` (optional, same constraints as for creation). Omit a field to leave it unchanged.
+- **Permission:** Owner-provider `save`, subject to the shared gate.
+
+### `extrachill/set-link-page-default-tab`
+
+- **Purpose:** Changes which tab opens at the bare page URL without moving tabs or sections. The default tab's slug URL permanently redirects to the bare URL.
+- **Input:** `tab_id` (required, an existing tab ID from `list-link-page-tabs`).
 - **Permission:** Owner-provider `save`, subject to the shared gate.
 
 ### `extrachill/reorder-link-page-tabs`
 
-- **Purpose:** Changes tab order. The first tab becomes the default.
+- **Purpose:** Changes display order without changing an explicit default. Unassigned sections appear on the first tab.
 - **Input:** `tab_ids` (required ordered list of all current tab IDs, each exactly once, up to 20).
 - **Permission:** Owner-provider `save`, subject to the shared gate.
 
 ### `extrachill/delete-link-page-tab`
 
-- **Purpose:** Removes a tab without deleting its sections.
+- **Purpose:** Removes a tab without deleting its sections. Removing the default clears the selection and falls back to the first remaining tab.
 - **Input:** `tab_id` (required).
 - **Permission:** Owner-provider `save`, subject to the shared gate.
 
@@ -76,7 +82,7 @@ For feed abilities, `source_config` accepts `limit` (integer 1–25, default 10)
 
 ### `extrachill/add-link-page-feed-section`
 
-- **Purpose:** Adds a feed section and optionally assigns it to a tab. Without an assignment, it appears on the default tab if the page has tabs.
+- **Purpose:** Adds a feed section and optionally assigns it to a tab. Without an assignment, it appears on the first tab if the page has tabs.
 - **Input:** `tab_id` (optional); `section_title` (optional string, up to 200 characters, default empty); `source_config` (optional, defaults as described above).
 - **Permission:** Owner-provider `save`, subject to the shared gate.
 

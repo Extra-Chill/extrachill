@@ -223,11 +223,33 @@ $winner               = PromoterLinkPages::provision( 30 );
 $winner_hooks         = $hook_delta( $hooks_before_winner, $success_hook_counts() );
 $read                 = $page_id ? ec_read_link_page( PromoterLinkPages::owner_reference( 30 ) ) : $created;
 $saved                = $page_id ? ec_save_link_page( PromoterLinkPages::owner_reference( 30 ), array( 'bio' => 'Promoter managed bio.' ) ) : $created;
+$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
+$tab_seed = $page_id ? ec_save_link_page_persistence(
+	$page_id,
+	array(
+		'tabs' => array(
+			array(
+				'id'          => 'links',
+				'label'       => 'Links',
+				'slug'        => 'links',
+				'section_ids' => array(),
+			),
+			array(
+				'id'          => 'events',
+				'label'       => 'Events',
+				'slug'        => 'events',
+				'section_ids' => array(),
+			),
+		),
+	)
+) : $created;
+$before_patch = is_wp_error( $tab_seed ) ? $tab_seed : ec_read_link_page( PromoterLinkPages::owner_reference( 30 ) );
 $hooks_before_saved   = $success_hook_counts();
 $atomic_patch         = $page_id ? $ability_registrar->patch(
 	array(
 		'promoter_term_id'  => 30,
-		'expected_revision' => $saved['link_page']['revision'] ?? '',
+		'expected_revision' => $before_patch['link_page']['revision'] ?? '',
+		'default_tab_id'    => 'events',
 		'links'             => array(
 			array(
 				'id'            => 'new',
@@ -473,7 +495,8 @@ echo wp_json_encode(
 			'error'            => is_wp_error( $atomic_patch ) ? $atomic_patch->get_error_code() : '',
 			'section_title'    => is_wp_error( $atomic_patch ) ? '' : $atomic_patch['link_page']['links'][0]['section_title'],
 			'background_color' => is_wp_error( $atomic_patch ) ? '' : $atomic_patch['link_page']['css_vars']['--link-page-background-color'],
-			'revision_changed' => ! is_wp_error( $atomic_patch ) && $atomic_patch['link_page']['revision'] !== $saved['link_page']['revision'],
+			'revision_changed' => ! is_wp_error( $atomic_patch ) && $atomic_patch['link_page']['revision'] !== $before_patch['link_page']['revision'],
+			'default_tab_id'   => $atomic_patch['link_page']['default_tab_id'] ?? null,
 		),
 		'stale_save'                 => array(
 			'error' => is_wp_error( $stale_save ) ? $stale_save->get_error_code() : '',

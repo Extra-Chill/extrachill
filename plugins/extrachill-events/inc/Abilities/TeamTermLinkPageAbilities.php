@@ -133,6 +133,11 @@ final class TeamTermLinkPageAbilities {
 							'minimum' => 1,
 						),
 						'expected_revision'   => $this->revision_schema(),
+						'default_tab_id'      => array(
+							'type'        => 'string',
+							'minLength'   => 1,
+							'description' => 'Existing Link Page tab ID to show at the bare page URL.',
+						),
 						'links'               => $this->links_input_schema(),
 						'css_vars'            => $this->styles_schema(),
 						'settings'            => $this->settings_schema(),
@@ -356,7 +361,7 @@ final class TeamTermLinkPageAbilities {
 			}
 		}
 		$data = array( 'expected_revision' => $input['expected_revision'] );
-		foreach ( array( 'links', 'css_vars', 'background_image_id' ) as $field ) {
+		foreach ( array( 'links', 'css_vars', 'background_image_id', 'default_tab_id' ) as $field ) {
 			if ( array_key_exists( $field, $input ) ) {
 				$data[ $field ] = $input[ $field ];
 			}
@@ -742,6 +747,7 @@ final class TeamTermLinkPageAbilities {
 						'background_image_id'  => array( 'type' => 'integer' ),
 						'background_image_url' => array( 'type' => 'string' ),
 						'public_url'           => array( 'type' => 'string' ),
+						'default_tab_id'         => array( 'type' => array( 'string', 'null' ) ),
 						'revision'             => $this->revision_schema(),
 					),
 					'required'             => array( 'link_page_id', 'css_vars', 'links', 'link_sections', 'bio', 'settings', 'background_image_id', 'background_image_url', 'public_url', 'revision' ),

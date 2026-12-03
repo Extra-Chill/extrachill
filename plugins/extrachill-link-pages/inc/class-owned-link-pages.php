@@ -319,7 +319,7 @@ abstract class Owned_Link_Pages {
 	 * @param mixed $data     Generic save payload.
 	 */
 	private static function operation_save_locked( array $resolved, $data ) {
-		$allowed_keys = array( 'links', 'css_vars', 'bio', 'link_expiration_enabled', 'redirect_enabled', 'redirect_target_url', 'youtube_embed_enabled', 'meta_pixel_id', 'google_tag_id', 'google_tag_manager_id', 'social_icons_position', 'profile_image_shape', 'background_image_id', 'expected_revision' );
+		$allowed_keys = array( 'links', 'css_vars', 'bio', 'default_tab_id', 'link_expiration_enabled', 'redirect_enabled', 'redirect_target_url', 'youtube_embed_enabled', 'meta_pixel_id', 'google_tag_id', 'google_tag_manager_id', 'social_icons_position', 'profile_image_shape', 'background_image_id', 'expected_revision' );
 		if ( ! is_array( $data ) || array_diff( array_keys( $data ), $allowed_keys ) ) {
 			return new \WP_Error( 'invalid_' . static::KIND . '_link_page_save', __( 'The Link Page save contains unsupported fields.', 'extrachill-link-pages' ), array( 'status' => 400 ) );
 		}
@@ -967,7 +967,7 @@ abstract class Owned_Link_Pages {
 	 * @param array $data Generic persistence.
 	 */
 	private static function persistence_revision( array $data ): string {
-		$encoded = wp_json_encode( array_intersect_key( $data, array_flip( array( 'links', 'css_vars', 'bio', 'settings', 'background_image_id' ) ) ) );
+		$encoded = wp_json_encode( array_intersect_key( $data, array_flip( array( 'links', 'css_vars', 'bio', 'settings', 'background_image_id', 'default_tab_id' ) ) ) );
 		return hash( 'sha256', false === $encoded ? '{}' : $encoded );
 	}
 

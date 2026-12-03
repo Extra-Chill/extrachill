@@ -675,6 +675,33 @@ function ec_get_link_page_previous_links( $link_page_id ) {
 	);
 }
 
+/** These second segments belong to private owner tools, not tabs. */
+function ec_is_link_page_tool( $segment ) {
+	return in_array( $segment, array( 'edit', 'analytics' ), true );
+}
+
+/** Return groups from the same post-meta store as the page's sections. */
+function ec_read_link_page_tabs( $link_page_id ) {
+	$read = static fn() => get_post_meta( $link_page_id, '_link_page_tabs', true );
+	$tabs = get_current_blog_id() === ec_get_link_page_storage_blog_id() ? $read() : ec_with_link_page_storage_blog( $read );
+	return is_array( $tabs ) ? array_values( array_filter( $tabs, static fn( $tab ) => ! ec_is_link_page_tool( $tab['slug'] ?? '' ) ) ) : array();
+}
+
+/** Resolve the landing tab without changing navigation order or section ownership. */
+function ec_link_page_default_tab( $link_page_id, array $tabs ) {
+	if ( ! $tabs ) {
+		return null;
+	}
+	$read = static fn() => get_post_meta( $link_page_id, '_link_page_default_tab_id', true );
+	$id   = get_current_blog_id() === ec_get_link_page_storage_blog_id() ? $read() : ec_with_link_page_storage_blog( $read );
+	foreach ( $tabs as $tab ) {
+		if ( ( $tab['id'] ?? null ) === $id ) {
+			return $tab;
+		}
+	}
+	return $tabs[0];
+}
+
 /** Read owner-neutral persisted data without writing defaults. */
 function ec_read_link_page_persistence( $link_page_id, $overrides = array() ) {
 	$storage_blog_id = ec_get_link_page_storage_blog_id();
@@ -767,6 +794,7 @@ function ec_read_link_page_persistence( $link_page_id, $overrides = array() ) {
 		),
 		'settings'               => $settings,
 		'previous_links'         => ec_get_link_page_previous_links( $link_page_id ),
+		'default_tab_id'         => ec_link_page_default_tab( $link_page_id, ec_read_link_page_tabs( $link_page_id ) )['id'] ?? null,
 		'background_image_id'    => absint( $settings['background_image_id'] ),
 		'background_image_url'   => $styles['--link-page-background-image-url'],
 	);
@@ -885,9 +913,10 @@ function ec_save_link_page_persistence_locked( $link_page_id, $save_data ) {
 
 /** Persist and finalize a composed save while the exact page lock is held. */
 function ec_save_link_page_persistence_composed_locked( $link_page_id, $save_data, $finalizer ) {
-	$meta_keys  = array(
+	$meta_keys    = array(
 		'links'                   => '_link_page_links',
 		'tabs'                    => '_link_page_tabs',
+		'default_tab_id'          => '_link_page_default_tab_id',
 		'css_vars'                => '_link_page_custom_css_vars',
 		'bio'                     => '_link_page_bio_text',
 		'display_title'           => '_link_page_display_title',
@@ -906,11 +935,16 @@ function ec_save_link_page_persistence_composed_locked( $link_page_id, $save_dat
 		'schema_entity_type'      => '_link_page_schema_entity_type',
 		'schema_entity_url'       => '_link_page_schema_entity_url',
 	);
-	$edit_feeds = ! empty( $save_data['edit_feeds'] );
-	if ( ( array_key_exists( 'tabs', $save_data ) || $edit_feeds ) && ! ec_link_page_tabs_available() ) {
+	$edit_feeds   = ! empty( $save_data['edit_feeds'] );
+	$save_tabs    = array_key_exists( 'tabs', $save_data );
+	$save_default = array_key_exists( 'default_tab_id', $save_data );
+	if ( ( $save_tabs || $save_default || $edit_feeds ) && ! ec_link_page_tabs_available() ) {
 		return new WP_Error( 'link_page_tabs_unavailable', 'Link Page tabs are unavailable.', array( 'status' => 403 ) );
 	}
 	$touched = array_intersect_key( $meta_keys, $save_data );
+	if ( $save_tabs ) {
+		$touched['default_tab_id'] = $meta_keys['default_tab_id'];
+	}
 	if ( array_key_exists( 'links', $save_data ) ) {
 		$touched += ec_link_page_id_meta_keys() + ec_link_page_previous_links_meta_keys();
 	}
@@ -959,7 +993,7 @@ function ec_save_link_page_persistence_composed_locked( $link_page_id, $save_dat
 			'delete' => false,
 		);
 	}
-	if ( array_key_exists( 'tabs', $save_data ) ) {
+	if ( $save_tabs ) {
 		$sections = $writes['_link_page_links']['value'] ?? get_post_meta( $link_page_id, '_link_page_links', true );
 		$tabs     = ec_sanitize_link_page_tabs( $save_data['tabs'], ec_link_page_existing_sections( $sections ) );
 		if ( is_wp_error( $tabs ) ) {
@@ -969,6 +1003,22 @@ function ec_save_link_page_persistence_composed_locked( $link_page_id, $save_dat
 			'value'  => $tabs,
 			'delete' => ! $tabs,
 		);
+	}
+	if ( $save_tabs || $save_default ) {
+		$meta_key   = $meta_keys['default_tab_id'];
+		$tab_ids    = array_column( $tabs ?? ec_read_link_page_tabs( $link_page_id ), 'id' );
+		$default_id = $save_default ? $save_data['default_tab_id'] : $snapshots[ $meta_key ]['value'];
+		$valid      = is_string( $default_id ) && '' !== $default_id && in_array( $default_id, $tab_ids, true );
+		if ( $save_default && ! $valid ) {
+			$error = new WP_Error( 'invalid_link_page_default_tab', 'The default must be an existing Link Page tab.', array( 'status' => 400 ) );
+			return ec_compensate_link_page_save_error( $link_page_id, $snapshots, $error );
+		}
+		if ( $save_default || ( ! $valid && $snapshots[ $meta_key ]['exists'] ) ) {
+			$writes[ $meta_key ] = array(
+				'value'  => $default_id,
+				'delete' => ! $valid,
+			);
+		}
 	}
 	if ( array_key_exists( 'css_vars', $save_data ) ) {
 		$existing_vars = $snapshots['_link_page_custom_css_vars']['exists'] && is_array( $snapshots['_link_page_custom_css_vars']['value'] ) ? $snapshots['_link_page_custom_css_vars']['value'] : array();

@@ -19,7 +19,9 @@ $active_route_tab = ec_link_page_active_route_tab( $link_page_id );
 $shape            = in_array( $data['settings']['profile_image_shape'], array( 'circle', 'rectangle', 'square' ), true ) ? $data['settings']['profile_image_shape'] : 'square';
 $wrapper_class    = 'extrch-link-page-content-wrapper' . ( empty( $data['settings']['overlay_enabled'] ) ? ' no-overlay' : '' );
 $image_style      = ! empty( $data['background_image_url'] ) ? '--link-page-background-image-url:url("' . esc_url( $data['background_image_url'] ) . '");' : '';
-$share_page_url   = $active_route_tab ? ec_get_link_page_tab_url( $link_page_id, $active_route_tab ) : ec_get_link_page_public_url( $link_page_id );
+$page_tabs        = ec_read_link_page_tabs( $link_page_id );
+$active_tab       = $active_route_tab ?? ec_link_page_default_tab( $link_page_id, $page_tabs );
+$share_page_url   = $active_tab ? ec_get_link_page_tab_url( $link_page_id, $active_tab, $page_tabs ) : ec_get_link_page_public_url( $link_page_id );
 // The page URL changes with the tab, so it is store state (re-read from each
 // tab document the router loads), not part of the trigger payload. `tabView`
 // names the tab this document's URL routes to (null at the page URL); the
@@ -61,9 +63,7 @@ $ec_page_share_trigger = ec_link_page_modal_trigger_attributes(
 		<?php echo $projection['_rendered_components']['after_header']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Validated provider output. ?>
 		<?php
 		echo $projection['_rendered_social_above']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Validated provider output.
-		$page_tabs  = ec_read_link_page_tabs( $link_page_id );
-		$active_tab = $active_route_tab ?? ( $page_tabs[0] ?? null );
-		$active_id  = $active_tab['id'] ?? null;
+		$active_id = $active_tab['id'] ?? null;
 		if ( $page_tabs ) {
 			// Router region: tab navigation swaps it through the Interactivity
 			// router, which hydrates the new markup (share triggers included).

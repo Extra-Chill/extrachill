@@ -266,6 +266,29 @@ describe( 'layout helpers', () => {
 } );
 
 describe( 'tab bar editing', () => {
+	it( 'saves the default tab without reordering or selecting it in the editor', async () => {
+		apiFetch.mockImplementation( ( request ) =>
+			Promise.resolve( {
+				...layoutDoc(),
+				default_tab_id: 'POST' === request.method ? 't2' : 't1',
+			} )
+		);
+		await render();
+		const select = container.querySelector( 'select' );
+		expect( select.value ).toBe( 't1' );
+		await act( async () => {
+			select.value = 't2';
+			select.dispatchEvent( new Event( 'change', { bubbles: true } ) );
+		} );
+		expect( calls() ).toEqual( [
+			[ 'set-link-page-default-tab', { link_page_id: 10, tab_id: 't2' } ],
+		] );
+		expect( select.value ).toBe( 't2' );
+		const first = container.querySelector( '.ec-lpe-tab-pill' );
+		expect( first.textContent ).toBe( 'Links' );
+		expect( first.getAttribute( 'aria-pressed' ) ).toBe( 'true' );
+	} );
+
 	it( 'selects a pill to show its sections and renames on a second click', async () => {
 		await render();
 		const pills = container.querySelectorAll( '.ec-lpe-tab-pill' );

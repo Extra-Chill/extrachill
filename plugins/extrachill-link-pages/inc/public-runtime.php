@@ -172,7 +172,11 @@ function ec_link_page_public_urls( $link_page_id ) {
 	if ( ! $url ) {
 		return array();
 	}
-	$urls      = array( $url );
+	$urls = array( $url );
+	foreach ( ec_read_link_page_tabs( $link_page_id ) as $tab ) {
+		// Purge the slug URL even if it just became a redirect to the bare URL.
+		$urls[] = $url . $tab['slug'] . '/';
+	}
 	$root_slug = ec_link_page_root_slug();
 	if ( '' !== $root_slug && get_post_field( 'post_name', $link_page_id ) === $root_slug ) {
 		$urls[] = ec_link_page_public_base_url();
@@ -377,15 +381,26 @@ function ec_resolve_link_page_public_query() {
 		return;
 	}
 	if ( $tab_path ) {
-		$tabs = array_column( ec_read_link_page_tabs( $resolved->ID ), null, 'slug' );
-		if ( ! isset( $tabs[ $tab_path[1] ] ) ) {
+		$tabs = ec_read_link_page_tabs( $resolved->ID );
+		$tab  = array_column( $tabs, null, 'slug' )[ $tab_path[1] ] ?? null;
+		if ( ! $tab ) {
 			$base = $slug === $root_slug ? ec_link_page_public_base_url() : ec_get_link_page_public_url( $resolved->ID );
 			ec_link_page_public_redirect( $base, 302 );
 			return;
 		}
+		$default = ec_link_page_default_tab( $resolved->ID, $tabs );
+		if ( ( $default['id'] ?? null ) === $tab['id'] ) {
+			// This alias is canonical today, but the owner can pick another default.
+			nocache_headers();
+			$redirected = ec_link_page_public_redirect( ec_get_link_page_tab_url( $resolved->ID, $tab, $tabs ), 301 );
+			if ( is_wp_error( $redirected ) ) {
+				status_header( 500 );
+			}
+			return;
+		}
 		$GLOBALS['ec_link_page_tab_route'] = array(
 			'link_page_id' => (int) $resolved->ID,
-			'tab'          => $tabs[ $tab_path[1] ],
+			'tab'          => $tab,
 		);
 	}
 	$post                    = $resolved;
@@ -749,8 +764,12 @@ function ec_render_link_page_public_head( $link_page_id, $data, $projection ) {
 		$projection['seo']
 	);
 	if ( $tab ) {
-		$seo['title']     = $title;
-		$seo['canonical'] = ec_get_link_page_tab_url( $link_page_id, $tab );
+		$seo['title'] = $title;
+	}
+	$tabs   = ec_read_link_page_tabs( $link_page_id );
+	$active = $tab ?? ec_link_page_default_tab( $link_page_id, $tabs );
+	if ( $active ) {
+		$seo['canonical'] = ec_get_link_page_tab_url( $link_page_id, $active, $tabs );
 	}
 	// Tab navigation swaps the body only; the store copies this per-document
 	// value onto the canonical link after each swap.

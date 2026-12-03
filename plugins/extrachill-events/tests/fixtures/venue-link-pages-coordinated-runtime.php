@@ -203,6 +203,27 @@ $saved                    = $page_id ? ec_save_link_page(
 		),
 	)
 ) : $created;
+$GLOBALS['ec_test']['features']['link_page_tabs'] = true;
+$tab_seed = $page_id ? ec_save_link_page_persistence(
+	$page_id,
+	array(
+		'tabs' => array(
+			array(
+				'id'          => 'beer',
+				'label'       => 'Beer',
+				'slug'        => 'beer',
+				'section_ids' => array(),
+			),
+			array(
+				'id'          => 'events',
+				'label'       => 'Events',
+				'slug'        => 'events',
+				'section_ids' => array(),
+			),
+		),
+	)
+) : $created;
+$before_patch = is_wp_error( $tab_seed ) ? $tab_seed : ec_read_link_page( VenueLinkPages::owner_reference( 30 ) );
 $atomic_save_hooks_before = count(
 	array_filter(
 		$GLOBALS['ec_test']['fired_actions'],
@@ -211,20 +232,21 @@ $atomic_save_hooks_before = count(
 		}
 	)
 );
-$atomic_patch             = $page_id ? ( new TeamTermLinkPageAbilities( 'venue' ) )->patch(
-	array(
-		'venue_term_id'     => 30,
-		'expected_revision' => $saved['link_page']['revision'] ?? '',
-		'links'             => array(
-			array(
-				'id'            => $saved['link_page']['links'][0]['id'],
-				'section_title' => 'Atomic',
-				'links'         => $saved['link_page']['links'][0]['links'],
-			),
+$patch_input              = array(
+	'venue_term_id'     => 30,
+	'expected_revision' => $before_patch['link_page']['revision'] ?? '',
+	'default_tab_id'    => 'events',
+	'links'             => array(
+		array(
+			'id'            => $saved['link_page']['links'][0]['id'],
+			'section_title' => 'Atomic',
+			'links'         => $saved['link_page']['links'][0]['links'],
 		),
-		'css_vars'          => array( '--link-page-background-color' => '#000000' ),
-	)
-) : $created;
+	),
+	'css_vars'          => array( '--link-page-background-color' => '#000000' ),
+);
+$patch_ability            = wp_get_ability( 'extrachill/patch-venue-link-page' );
+$atomic_patch             = $page_id ? call_user_func( $patch_ability['execute_callback'], $patch_input ) : $created;
 $atomic_save_hooks_after  = count(
 	array_filter(
 		$GLOBALS['ec_test']['fired_actions'],
@@ -417,7 +439,9 @@ echo wp_json_encode(
 			'error'            => is_wp_error( $atomic_patch ) ? $atomic_patch->get_error_code() : '',
 			'section_title'    => is_wp_error( $atomic_patch ) ? '' : $atomic_patch['link_page']['links'][0]['section_title'],
 			'background_color' => is_wp_error( $atomic_patch ) ? '' : $atomic_patch['link_page']['css_vars']['--link-page-background-color'],
-			'revision_changed' => ! is_wp_error( $atomic_patch ) && $atomic_patch['link_page']['revision'] !== $saved['link_page']['revision'],
+			'revision_changed' => ! is_wp_error( $atomic_patch ) && $atomic_patch['link_page']['revision'] !== $before_patch['link_page']['revision'],
+			'default_tab_id'   => $atomic_patch['link_page']['default_tab_id'] ?? null,
+			'input_valid'      => link_page_fixture_schema_valid( $patch_input, $patch_ability['input_schema'] ),
 			'save_hook_delta'  => $atomic_save_hooks_after - $atomic_save_hooks_before,
 		),
 		'interleaved'        => array(
