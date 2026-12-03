@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.70.0] - 2026-12-03
+
+### Added
+- add venue logo controls to venue settings
+
 ## [0.69.1] - 2026-12-02
 
 ### Fixed
