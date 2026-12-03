@@ -1,0 +1,272 @@
+{
+  "schema": "extrachill-network/journey/v1",
+  "id": "musician-builds-tabbed-page",
+  "title": "Self-serve: an ordinary musician builds a Links / Shows / Shop / News page",
+  "description": "With link_page_tabs opened to everyone, a brand-new musician with no shows, products, or coverage tries to build a tabbed Link Page from the editor alone. Exploratory: captures what they see at each step and what persisted.",
+  "sites": [
+    "extrachill.com",
+    "extrachill.link",
+    "artist.extrachill.com",
+    "community.extrachill.com",
+    "events.extrachill.com",
+    "shop.extrachill.com"
+  ],
+  "runtimeEnv": {
+    "WP_AGENT_RUNTIME": "1"
+  },
+  "fixtureMuPlugins": [
+    "self-serve-fixture.php"
+  ],
+  "seed": {
+    "codeFile": "seed.php",
+    "timeoutMs": 120000
+  },
+  "grade": {
+    "codeFile": "grade.php",
+    "timeoutMs": 120000
+  },
+  "steps": [
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "create-artist-and-page"
+      },
+      "args": [
+        "url=http://artist.extrachill.com/create-artist/",
+        "route-host=artist.extrachill.com",
+        "network-policy=block",
+        "allow-host=extrachill.com,extrachill.link,artist.extrachill.com,community.extrachill.com,events.extrachill.com,shop.extrachill.com",
+        "viewport=1280x900",
+        "auth=wordpress-admin",
+        "auth-user-id=801",
+        "step-timeout=90s",
+        "timeout=300s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://artist.extrachill.com/create-artist/\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\"#ec-artist-name\",\"timeout\":\"60s\"},{\"kind\":\"fill\",\"selector\":\"#ec-artist-name\",\"value\":\"Hollow Pines\"},{\"kind\":\"click\",\"selector\":\"button[type='submit']:has-text('Create Artist Profile')\"},{\"kind\":\"waitFor\",\"selector\":\"[data-link-page-setup-state=\\\"create\\\"]\",\"timeout\":\"90s\"},{\"kind\":\"screenshot\",\"name\":\"artist-created-link-page-cta\"},{\"kind\":\"click\",\"selector\":\"[data-link-page-setup-state=\\\"create\\\"] button[type=\\\"submit\\\"]\"},{\"kind\":\"waitFor\",\"selector\":\".ec-editor\",\"timeout\":\"90s\"},{\"kind\":\"screenshot\",\"name\":\"editor-first-open\"},{\"kind\":\"evaluate\",\"expression\":\"fetch('/?tabbed_artist_reached=create_artist_and_page', { credentials: 'same-origin' }).then((r) => r.status === 204)\",\"assert\":true}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "layout-first-look"
+      },
+      "args": [
+        "url=http://extrachill.link/hollow-pines/edit",
+        "route-host=extrachill.link",
+        "network-policy=block",
+        "allow-host=extrachill.com,extrachill.link,artist.extrachill.com,community.extrachill.com,events.extrachill.com,shop.extrachill.com",
+        "viewport=1280x900",
+        "auth=wordpress-admin",
+        "auth-user-id=801",
+        "step-timeout=90s",
+        "timeout=300s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://extrachill.link/hollow-pines/edit\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\".ec-editor\",\"timeout\":\"90s\"},{\"kind\":\"click\",\"selector\":\".ec-lpe-tabs [role=tab]:has-text('Layout')\"},{\"kind\":\"waitFor\",\"selector\":\".ec-lpe-layout__builder:not([disabled])\",\"timeout\":\"60s\"},{\"kind\":\"screenshot\",\"name\":\"layout-empty\"},{\"kind\":\"click\",\"selector\":\"button[aria-label='Add tab']\"},{\"kind\":\"waitFor\",\"selector\":\"[aria-label='Add a tab']\",\"timeout\":\"30s\"},{\"kind\":\"screenshot\",\"name\":\"add-tab-open\"},{\"kind\":\"evaluate\",\"expression\":\"fetch('/?tabbed_artist_reached=layout_first_look', { credentials: 'same-origin' }).then((r) => r.status === 204)\",\"assert\":true}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "layout-mobile-first-look"
+      },
+      "args": [
+        "url=http://extrachill.link/hollow-pines/edit",
+        "route-host=extrachill.link",
+        "network-policy=block",
+        "allow-host=extrachill.com,extrachill.link,artist.extrachill.com,community.extrachill.com,events.extrachill.com,shop.extrachill.com",
+        "viewport=390x844",
+        "auth=wordpress-admin",
+        "auth-user-id=801",
+        "step-timeout=90s",
+        "timeout=300s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://extrachill.link/hollow-pines/edit\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\".ec-editor\",\"timeout\":\"90s\"},{\"kind\":\"click\",\"selector\":\".ec-lpe-tabs [role=tab]:has-text('Layout')\"},{\"kind\":\"waitFor\",\"selector\":\".ec-lpe-layout__builder:not([disabled])\",\"timeout\":\"60s\"},{\"kind\":\"screenshot\",\"name\":\"layout-mobile\"},{\"kind\":\"evaluate\",\"expression\":\"fetch('/?tabbed_artist_reached=layout_mobile_first_look', { credentials: 'same-origin' }).then((r) => r.status === 204)\",\"assert\":true}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "build-tabs-from-suggestions"
+      },
+      "args": [
+        "url=http://extrachill.link/hollow-pines/edit",
+        "route-host=extrachill.link",
+        "network-policy=block",
+        "allow-host=extrachill.com,extrachill.link,artist.extrachill.com,community.extrachill.com,events.extrachill.com,shop.extrachill.com",
+        "viewport=1280x900",
+        "auth=wordpress-admin",
+        "auth-user-id=801",
+        "step-timeout=90s",
+        "timeout=300s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://extrachill.link/hollow-pines/edit\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\".ec-editor\",\"timeout\":\"90s\"},{\"kind\":\"click\",\"selector\":\".ec-lpe-tabs [role=tab]:has-text('Layout')\"},{\"kind\":\"waitFor\",\"selector\":\".ec-lpe-layout__builder:not([disabled])\",\"timeout\":\"60s\"},{\"kind\":\"click\",\"selector\":\"button[aria-label='Add tab']\"},{\"kind\":\"waitFor\",\"selector\":\"[aria-label='Suggested tabs']\",\"timeout\":\"30s\"},{\"kind\":\"screenshot\",\"name\":\"suggestions-before-shows\"},{\"kind\":\"click\",\"selector\":\"[aria-label='Suggested tabs'] button:has-text('Shows')\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 2500))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"layout-after-shows\"},{\"kind\":\"click\",\"selector\":\"button[aria-label='Add tab']\"},{\"kind\":\"waitFor\",\"selector\":\"[aria-label='Suggested tabs']\",\"timeout\":\"30s\"},{\"kind\":\"screenshot\",\"name\":\"suggestions-before-shop\"},{\"kind\":\"click\",\"selector\":\"[aria-label='Suggested tabs'] button:has-text('Shop')\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 2500))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"layout-after-shop\"},{\"kind\":\"screenshot\",\"name\":\"layout-four-tabs\"},{\"kind\":\"evaluate\",\"expression\":\"fetch('/?tabbed_artist_reached=build_tabs_from_suggestions', { credentials: 'same-origin' }).then((r) => r.status === 204)\",\"assert\":true}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "inspect-tabs-and-sources"
+      },
+      "args": [
+        "url=http://extrachill.link/hollow-pines/edit",
+        "route-host=extrachill.link",
+        "network-policy=block",
+        "allow-host=extrachill.com,extrachill.link,artist.extrachill.com,community.extrachill.com,events.extrachill.com,shop.extrachill.com",
+        "viewport=1280x900",
+        "auth=wordpress-admin",
+        "auth-user-id=801",
+        "step-timeout=90s",
+        "timeout=300s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://extrachill.link/hollow-pines/edit\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\".ec-editor\",\"timeout\":\"90s\"},{\"kind\":\"click\",\"selector\":\".ec-lpe-tabs [role=tab]:has-text('Layout')\"},{\"kind\":\"waitFor\",\"selector\":\".ec-lpe-layout__builder:not([disabled])\",\"timeout\":\"60s\"},{\"kind\":\"click\",\"selector\":\".ec-lpe-tab-bar button:has-text('Shows')\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 1000))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"editor-tab-shows\"},{\"kind\":\"click\",\"selector\":\".ec-lpe-tab-bar button:has-text('Shop')\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 1000))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"editor-tab-shop\"},{\"kind\":\"click\",\"selector\":\".ec-lpe-tab-bar button:has-text('News')\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 1000))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"editor-tab-news\"},{\"kind\":\"click\",\"selector\":\"button:has-text('Add section')\"},{\"kind\":\"waitFor\",\"selector\":\".ec-lpe-source-picker\",\"timeout\":\"30s\"},{\"kind\":\"screenshot\",\"name\":\"source-picker\"},{\"kind\":\"click\",\"selector\":\".ec-lpe-source-card:has-text('RSS')\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 800))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"rss-connect-form\"},{\"kind\":\"evaluate\",\"expression\":\"fetch('/?tabbed_artist_reached=inspect_tabs_and_sources', { credentials: 'same-origin' }).then((r) => r.status === 204)\",\"assert\":true}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "connect-blog-without-feed-url"
+      },
+      "args": [
+        "url=http://extrachill.link/hollow-pines/edit",
+        "route-host=extrachill.link",
+        "network-policy=block",
+        "allow-host=extrachill.com,extrachill.link,artist.extrachill.com,community.extrachill.com,events.extrachill.com,shop.extrachill.com",
+        "viewport=1280x900",
+        "auth=wordpress-admin",
+        "auth-user-id=801",
+        "step-timeout=90s",
+        "timeout=300s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://extrachill.link/hollow-pines/edit\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\".ec-editor\",\"timeout\":\"90s\"},{\"kind\":\"click\",\"selector\":\".ec-lpe-tabs [role=tab]:has-text('Layout')\"},{\"kind\":\"waitFor\",\"selector\":\".ec-lpe-layout__builder:not([disabled])\",\"timeout\":\"60s\"},{\"kind\":\"click\",\"selector\":\"button:has-text('Add section')\"},{\"kind\":\"waitFor\",\"selector\":\".ec-lpe-source-picker\",\"timeout\":\"30s\"},{\"kind\":\"click\",\"selector\":\".ec-lpe-source-card:has-text('RSS')\"},{\"kind\":\"waitFor\",\"selector\":\"form[aria-label^='Connect'], [aria-label^='Connect'] input\",\"timeout\":\"30s\"},{\"kind\":\"fill\",\"selector\":\"[aria-label^='Connect'] input >> nth=0\",\"value\":\"https://hollowpines.bandcamp.com\"},{\"kind\":\"screenshot\",\"name\":\"rss-bandcamp-filled\"},{\"kind\":\"click\",\"selector\":\"[aria-label^='Connect'] button.button-primary\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 4000))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"rss-bandcamp-result\"},{\"kind\":\"evaluate\",\"expression\":\"fetch('/?tabbed_artist_reached=connect_blog_without_feed_url', { credentials: 'same-origin' }).then((r) => r.status === 204)\",\"assert\":true}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "find-how-to-sell"
+      },
+      "args": [
+        "url=http://extrachill.link/hollow-pines/edit",
+        "route-host=extrachill.link",
+        "network-policy=block",
+        "allow-host=extrachill.com,extrachill.link,artist.extrachill.com,community.extrachill.com,events.extrachill.com,shop.extrachill.com",
+        "viewport=1280x900",
+        "auth=wordpress-admin",
+        "auth-user-id=801",
+        "step-timeout=90s",
+        "timeout=300s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://extrachill.link/hollow-pines/edit\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\".ec-editor\",\"timeout\":\"90s\"},{\"kind\":\"click\",\"selector\":\".ec-lpe-tabs [role=tab]:has-text('Layout')\"},{\"kind\":\"waitFor\",\"selector\":\".ec-lpe-layout__builder:not([disabled])\",\"timeout\":\"60s\"},{\"kind\":\"click\",\"selector\":\".ec-lpe-tab-bar button:has-text('Shop')\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 1000))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"shop-tab-editor\"},{\"kind\":\"navigate\",\"url\":\"http://artist.extrachill.com/manage-artist/\",\"waitFor\":\"load\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 2000))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"manage-artist\"},{\"kind\":\"navigate\",\"url\":\"http://shop.extrachill.com/\",\"waitFor\":\"load\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 2000))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"shop-home-as-artist\"},{\"kind\":\"evaluate\",\"expression\":\"fetch('/?tabbed_artist_reached=find_how_to_sell', { credentials: 'same-origin' }).then((r) => r.status === 204)\",\"assert\":true}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "public-root-desktop"
+      },
+      "args": [
+        "url=http://extrachill.link/hollow-pines/",
+        "route-host=extrachill.link",
+        "network-policy=block",
+        "allow-host=extrachill.com,extrachill.link,artist.extrachill.com,community.extrachill.com,events.extrachill.com,shop.extrachill.com",
+        "viewport=1280x900",
+        "step-timeout=90s",
+        "timeout=300s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://extrachill.link/hollow-pines/\",\"waitFor\":\"load\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 1500))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"public-root-desktop\"},{\"kind\":\"evaluate\",\"expression\":\"fetch('/?tabbed_artist_reached=public_root_desktop', { credentials: 'same-origin' }).then((r) => r.status === 204)\",\"assert\":true}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "public-root-mobile"
+      },
+      "args": [
+        "url=http://extrachill.link/hollow-pines/",
+        "route-host=extrachill.link",
+        "network-policy=block",
+        "allow-host=extrachill.com,extrachill.link,artist.extrachill.com,community.extrachill.com,events.extrachill.com,shop.extrachill.com",
+        "viewport=390x844",
+        "step-timeout=90s",
+        "timeout=300s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://extrachill.link/hollow-pines/\",\"waitFor\":\"load\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 1500))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"public-root-mobile\"},{\"kind\":\"evaluate\",\"expression\":\"fetch('/?tabbed_artist_reached=public_root_mobile', { credentials: 'same-origin' }).then((r) => r.status === 204)\",\"assert\":true}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "public-shows-mobile"
+      },
+      "args": [
+        "url=http://extrachill.link/hollow-pines/shows",
+        "route-host=extrachill.link",
+        "network-policy=block",
+        "allow-host=extrachill.com,extrachill.link,artist.extrachill.com,community.extrachill.com,events.extrachill.com,shop.extrachill.com",
+        "viewport=390x844",
+        "step-timeout=90s",
+        "timeout=300s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://extrachill.link/hollow-pines/shows\",\"waitFor\":\"load\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 1500))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"public-shows-mobile\"},{\"kind\":\"evaluate\",\"expression\":\"fetch('/?tabbed_artist_reached=public_shows_mobile', { credentials: 'same-origin' }).then((r) => r.status === 204)\",\"assert\":true}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "public-shop-mobile"
+      },
+      "args": [
+        "url=http://extrachill.link/hollow-pines/shop",
+        "route-host=extrachill.link",
+        "network-policy=block",
+        "allow-host=extrachill.com,extrachill.link,artist.extrachill.com,community.extrachill.com,events.extrachill.com,shop.extrachill.com",
+        "viewport=390x844",
+        "step-timeout=90s",
+        "timeout=300s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://extrachill.link/hollow-pines/shop\",\"waitFor\":\"load\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 1500))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"public-shop-mobile\"},{\"kind\":\"evaluate\",\"expression\":\"fetch('/?tabbed_artist_reached=public_shop_mobile', { credentials: 'same-origin' }).then((r) => r.status === 204)\",\"assert\":true}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "public-news-mobile"
+      },
+      "args": [
+        "url=http://extrachill.link/hollow-pines/news",
+        "route-host=extrachill.link",
+        "network-policy=block",
+        "allow-host=extrachill.com,extrachill.link,artist.extrachill.com,community.extrachill.com,events.extrachill.com,shop.extrachill.com",
+        "viewport=390x844",
+        "step-timeout=90s",
+        "timeout=300s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://extrachill.link/hollow-pines/news\",\"waitFor\":\"load\"},{\"kind\":\"evaluate\",\"expression\":\"new Promise((r) => setTimeout(() => r(true), 1500))\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"public-news-mobile\"},{\"kind\":\"evaluate\",\"expression\":\"fetch('/?tabbed_artist_reached=public_news_mobile', { credentials: 'same-origin' }).then((r) => r.status === 204)\",\"assert\":true}]"
+      ]
+    }
+  ]
+}
