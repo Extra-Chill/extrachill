@@ -66,8 +66,11 @@ permissions:
 # of waiting on GitHub's best-effort cron (#243, #1727).
 env:
   # Homeboy pin shared by deploy actions, the rig gate and build cache keys.
-  HOMEBOY_VERSION: '0.518.0'
-  HOMEBOY_SHA256: 'ea6c3c9ee62616c1b9bbd23e90e8c863c9eb53da3a4f3aed1afbfec627e33e17'
+  HOMEBOY_VERSION: '0.519.6'
+  HOMEBOY_SHA256: 'd2ec9d418d572b4315e29de79338a9a7d5854993bed737c46642741e5b2c0a5b'
+  # WordPress extension release paired with HOMEBOY_VERSION: v0.519.6 plus
+  # setup that skips npm/composer reinstalls on an unchanged lockfile.
+  HOMEBOY_EXTENSION_REF: wordpress-v3.58.14
   # Rig gate browser: the runner's preinstalled Chrome (see the Chrome check).
   WP_CODEBOX_BROWSER_CHANNEL: chrome
   TOOLCHAIN_COMPONENT: wp-coding-agents
@@ -286,7 +289,7 @@ jobs:
           component: plugins/extrachill-network
           config-dir: deploy/homeboy
           version: ${{ env.HOMEBOY_VERSION }}
-          extension-ref: ${{ format('v{0}', env.HOMEBOY_VERSION) }}
+          extension-ref: ${{ env.HOMEBOY_EXTENSION_REF }}
           php-version: '8.4'
           node-version: '24'
           auto-setup: 'false'
@@ -340,7 +343,7 @@ jobs:
           component: plugins/extrachill-network
           config-dir: deploy/homeboy
           version: ${{ env.HOMEBOY_VERSION }}
-          extension-ref: ${{ format('v{0}', env.HOMEBOY_VERSION) }}
+          extension-ref: ${{ env.HOMEBOY_EXTENSION_REF }}
           php-version: '8.4'
           node-version: '24'
           auto-setup: 'false'
@@ -392,7 +395,7 @@ jobs:
           component: plugins/extrachill-network
           config-dir: deploy/homeboy
           version: ${{ env.HOMEBOY_VERSION }}
-          extension-ref: ${{ format('v{0}', env.HOMEBOY_VERSION) }}
+          extension-ref: ${{ env.HOMEBOY_EXTENSION_REF }}
           php-version: '8.4'
           node-version: '24'
           auto-setup: 'false'
@@ -423,7 +426,7 @@ jobs:
           component: plugins/extrachill-network
           config-dir: deploy/homeboy
           version: ${{ env.HOMEBOY_VERSION }}
-          extension-ref: ${{ format('v{0}', env.HOMEBOY_VERSION) }}
+          extension-ref: ${{ env.HOMEBOY_EXTENSION_REF }}
           php-version: '8.4'
           node-version: '24'
           auto-setup: 'false'
@@ -445,7 +448,7 @@ jobs:
           component: plugins/extrachill-network
           config-dir: deploy/homeboy
           version: ${{ env.HOMEBOY_VERSION }}
-          extension-ref: ${{ format('v{0}', env.HOMEBOY_VERSION) }}
+          extension-ref: ${{ env.HOMEBOY_EXTENSION_REF }}
           php-version: '8.4'
           node-version: '24'
           auto-setup: 'false'
