@@ -65,8 +65,8 @@ concurrency:
   cancel-in-progress: true
 
 env:
-  # Pinned: floating refs make journey failures unattributable.
-  WP_CODEBOX_REF: v0.33.2
+  # Use the runner's Chrome with the WP Codebox release provisioned by Homeboy.
+  WP_CODEBOX_BROWSER_CHANNEL: chrome
   # A failed frontend build or a missing block asset fails the package build
   # instead of producing a package without built assets (#2036).
   HOMEBOY_REQUIRE_FRONTEND: '1'
@@ -102,19 +102,13 @@ jobs:
       fail-fast: false
       matrix:
         journey: ${{ fromJSON(needs.plan.outputs.journeys) }}
-    # Setup (component packaging, WP Codebox build, Chromium) + the rig's 50m
-    # recipe-run --timeout + summary/upload headroom.
+    # Component packaging and runtime checks + the rig's 50m recipe-run
+    # --timeout + summary/upload headroom.
     timeout-minutes: 75
     steps:
       - uses: actions/checkout@v6
 
-      - name: Checkout WP Codebox
-        uses: actions/checkout@v6
-        with:
-          repository: Automattic/wp-codebox
-          ref: ${{ env.WP_CODEBOX_REF }}
-          path: .ci/wp-codebox
-
+      # The rig runner and its contract tests run directly under Node.js.
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -124,42 +118,6 @@ jobs:
       - name: Install ffmpeg for demo rendering
         if: ${{ inputs.demo == true }}
         run: sudo apt-get update -qq && sudo apt-get install -y -qq ffmpeg >/dev/null && ffmpeg -version | head -1
-
-      # The pinned WP Codebox build and its Chromium are identical for every
-      # job at a given WP_CODEBOX_REF, so build them once and restore after.
-      # No `--with-deps`: the runner image ships Google Chrome, so Chromium's
-      # system libraries are already installed (apt install-deps cost ~55s).
-      # Only main saves it: at a few hundred MB per entry, per-PR copies (which
-      # no other PR can restore) pushed the repo past GitHub's 10GB cache limit
-      # and evicted main's copy, so every job rebuilt it.
-      - name: Restore WP Codebox build and Chromium
-        id: wp-codebox-cache
-        uses: actions/cache/restore@v6
-        with:
-          path: |
-            .ci/wp-codebox
-            !.ci/wp-codebox/.git
-            ~/.cache/ms-playwright
-          key: wp-codebox-build-v1-${{ runner.os }}-${{ env.WP_CODEBOX_REF }}
-
-      - name: Build WP Codebox and its pinned Chromium
-        if: steps.wp-codebox-cache.outputs.cache-hit != 'true'
-        working-directory: .ci/wp-codebox
-        run: |
-          set -euo pipefail
-          npm install
-          npm run build
-          npx playwright install chromium
-
-      - name: Save WP Codebox build and Chromium
-        if: github.event_name != 'pull_request' && steps.wp-codebox-cache.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v6
-        with:
-          path: |
-            .ci/wp-codebox
-            !.ci/wp-codebox/.git
-            ~/.cache/ms-playwright
-          key: wp-codebox-build-v1-${{ runner.os }}-${{ env.WP_CODEBOX_REF }}
 
       - name: Validate rig contracts
         run: node rigs/extrachill-network/tests/contract.test.mjs
@@ -193,11 +151,24 @@ jobs:
           commands: deploy extrachill-monorepo --ref ${{ steps.package-preview.outputs.sha }} --outdated --dry-run
           auto-setup: 'false'
 
+      # Like the deploy network rig gate, require the provisioned launcher
+      # and runner Chrome before booting. Do not fall back to another CLI.
+      - name: Verify WP Codebox and Chrome for journeys
+        run: |
+          set -euo pipefail
+          if [ -z "${HOMEBOY_WP_CODEBOX_BIN:-}" ] || [ ! -x "${HOMEBOY_WP_CODEBOX_BIN}" ]; then
+            echo "::error::HOMEBOY_WP_CODEBOX_BIN is not set or missing; homeboy-action did not provision WP Codebox."
+            exit 1
+          fi
+          "${HOMEBOY_WP_CODEBOX_BIN}" --version
+          if ! command -v google-chrome >/dev/null; then
+            echo "::error::Google Chrome is not on this runner; journeys cannot launch a browser."
+            exit 1
+          fi
+          google-chrome --version
+
       - name: Boot the network and run journeys
         env:
-          HOMEBOY_WP_CODEBOX_BIN: ${{ github.workspace }}/.ci/wp-codebox/packages/cli/dist/index.js
-          # Packaging can provision another WP Codebox; keep this CLI's provenance.
-          WP_CODEBOX_SOURCE_SHA: ''
           HOMEBOY_ARTIFACT_ROOT: ${{ runner.temp }}/journeys/artifacts
           HOMEBOY_NETWORK_RESULT_FILE: ${{ runner.temp }}/journeys/result.json
           JOURNEY: ${{ matrix.journey }}

@@ -1,6 +1,6 @@
 <?php
 /**
- * Shape checks for the unified network deploy workflow and its checked-in
+ * Shape checks for network deployment, the journeys runtime, and checked-in
  * Homeboy config. Line-based on purpose: no ext-yaml dependency.
  *
  * @package ExtraChill\Network
@@ -191,6 +191,33 @@ dws_assert( str_contains( $upgrade, '::notice::Self-upgrade sudo grant unavailab
 dws_assert( str_contains( $upgrade, 'GITHUB_STEP_SUMMARY' ) && str_contains( $yaml, 'CODING_AGENTS_REPORT: ${{ steps.coding_agents.outputs.report }}' ), 'upgrade reports to summary and Discord' );
 dws_assert( str_contains( $yaml, '[ -z "${CODING_AGENTS_REPORT:-}" ]' ), 'upgrade-only ticks notify while no-op ticks stay silent' );
 dws_assert( ! str_contains( $upgrade, 'GITHUB_PATH' ), 'self-upgrade never adds an unreviewed binary to GITHUB_PATH (#369)' );
+
+// Journeys share deploy's provisioned runtime rather than building their own (#2155).
+$journeys_yaml = (string) file_get_contents( $root . '/.github/workflows/journeys.yml' );
+dws_assert( (bool) preg_match( '/^  WP_CODEBOX_BROWSER_CHANNEL: chrome$/m', $journeys_yaml ), 'journeys select runner Chrome' );
+dws_assert(
+	! preg_match( '/WP_CODEBOX_REF|Automattic\/wp-codebox|\.ci\/wp-codebox|ms-playwright|playwright install|wp-codebox-build-v1/i', $journeys_yaml ),
+	'journeys do not check out, build, install Chromium for, or cache a second WP Codebox'
+);
+dws_assert(
+	! preg_match( '/^\s*(HOMEBOY_WP_CODEBOX_BIN|WP_CODEBOX_SOURCE_SHA):/m', $journeys_yaml ),
+	'journeys inherit the Homeboy-provisioned launcher and provenance'
+);
+$package_position = strpos( $journeys_yaml, '- name: Package monorepo components with Homeboy' );
+$runtime_position = strpos( $journeys_yaml, '- name: Verify WP Codebox and Chrome for journeys' );
+$boot_position    = strpos( $journeys_yaml, '- name: Boot the network and run journeys' );
+dws_assert(
+	false !== $package_position && false !== $runtime_position && false !== $boot_position && $package_position < $runtime_position && $runtime_position < $boot_position,
+	'journeys verify their runtime after Homeboy packaging and before rig boot'
+);
+preg_match( '/^      - name: Verify WP Codebox and Chrome for journeys\n((?: {8,}[^\n]+\n)+)/m', $journeys_yaml, $runtime_check );
+$runtime_check = $runtime_check[1] ?? '';
+dws_assert(
+	str_contains( $runtime_check, '! -x "${HOMEBOY_WP_CODEBOX_BIN}"' ) && str_contains( $runtime_check, '"${HOMEBOY_WP_CODEBOX_BIN}" --version' )
+	&& str_contains( $runtime_check, 'command -v google-chrome' ) && str_contains( $runtime_check, 'google-chrome --version' )
+	&& str_contains( $runtime_check, 'set -euo pipefail' ) && ! str_contains( $runtime_check, 'continue-on-error:' ) && ! str_contains( $runtime_check, 'if:' ),
+	'journeys require an executable Homeboy launcher and runnable Chrome'
+);
 
 // Checked-in Homeboy config.
 dws_assert( is_file( $project ), 'project config exists' );
