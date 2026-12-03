@@ -201,6 +201,7 @@ function ec_cross_site_rest_request_in_process( string $site_key, string $method
 	// still need the user record loaded.
 	$desired_user_id  = isset( $args['user_id'] ) ? (int) $args['user_id'] : (int) get_current_user_id();
 	$original_user_id = (int) get_current_user_id();
+	$confirmation     = function_exists( 'ec_human_confirmation_forward_handle' ) ? ec_human_confirmation_forward_handle() : null;
 
 	$method = strtoupper( $method );
 
@@ -248,7 +249,12 @@ function ec_cross_site_rest_request_in_process( string $site_key, string $method
 			}
 		}
 
-		$response = rest_do_request( $request );
+		if ( null !== $confirmation ) {
+			$request->set_header( 'X-EC-Human-Confirmation', $confirmation );
+			$response = ec_human_confirmation_with_context( ec_human_confirmation_rehydrate( $confirmation ), static fn () => rest_do_request( $request ) );
+		} else {
+			$response = rest_do_request( $request );
+		}
 
 		if ( $response->is_error() ) {
 			$error         = $response->as_error();
@@ -260,7 +266,7 @@ function ec_cross_site_rest_request_in_process( string $site_key, string $method
 			$result = new WP_Error(
 				$error_code ? $error_code : 'ec_cross_site_error',
 				$error_message ? $error_message : 'Cross-site request failed',
-				array( 'status' => $status )
+				array( 'status' => $status ) + ec_cross_site_confirmation_error_data( (string) $error_code, $data )
 			);
 		} else {
 			$data = $response->get_data();
@@ -375,6 +381,11 @@ function ec_cross_site_rest_request_http( string $site_key, string $method, stri
 		$headers = array_merge( $headers, $service_headers );
 	}
 
+	$confirmation = function_exists( 'ec_human_confirmation_forward_handle' ) ? ec_human_confirmation_forward_handle() : null;
+	if ( null !== $confirmation ) {
+		$headers['X-EC-Human-Confirmation'] = $confirmation;
+	}
+
 	$is_read = 'GET' === $method;
 	$route   = ec_cross_site_rest_resolve_route( $path );
 	if ( ! $is_read && function_exists( 'wp_get_ability' ) && function_exists( 'wp_has_ability' )
@@ -398,6 +409,10 @@ function ec_cross_site_rest_request_http( string $site_key, string $method, stri
 		'timeout'   => $timeout,
 		'sslverify' => false, // Localhost — skip certificate verification.
 	);
+
+	if ( null !== $confirmation ) {
+		$request_args['redirection'] = 0;
+	}
 
 	// Attach body for POST/PUT/PATCH/DELETE.
 	if ( in_array( $method, array( 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) && isset( $args['body'] ) ) {
@@ -447,6 +462,7 @@ function ec_cross_site_rest_request_http( string $site_key, string $method, stri
 			}
 
 			$target_data = $decoded['data'] ?? null;
+			$error_data += ec_cross_site_confirmation_error_data( $error_code, $target_data );
 			if ( is_array( $target_data ) ) {
 				foreach ( array( 'retryable', 'transient' ) as $field ) {
 					if ( isset( $target_data[ $field ] ) && is_bool( $target_data[ $field ] ) ) {
@@ -518,6 +534,13 @@ function ec_cross_site_safe_upstream_message( string $message ): string {
 		return '';
 	}
 	return $message;
+}
+
+/** Preserve only the structured confirmation challenge across the transport. */
+function ec_cross_site_confirmation_error_data( string $code, $data ): array {
+	return 'human_confirmation_required' === $code && is_array( $data['confirmation'] ?? null )
+		? array( 'confirmation' => $data['confirmation'] )
+		: array();
 }
 
 /**

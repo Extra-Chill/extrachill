@@ -2,7 +2,24 @@
   "auto_cleanup": false,
   "changelog_target": "docs/CHANGELOG.md",
   "extensions": {
-    "wordpress": {}
+    "wordpress": {
+      "settings": {
+        "wp_codebox_extra_plugins": [
+          {
+            "source": "../extrachill-network",
+            "slug": "extrachill-network",
+            "pluginFile": "extrachill-network/inc/core/human-confirmation.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-shop",
+            "slug": "extrachill-shop",
+            "pluginFile": "extrachill-shop/inc/core/commerce-state.php",
+            "activate": false
+          }
+        ]
+      }
+    }
   },
   "id": "extrachill-mcp",
   "remote_path": "wp-content/plugins/extrachill-mcp",

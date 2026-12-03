@@ -173,6 +173,25 @@ function update_option( $key, $value ) {
 	$GLOBALS['test_options'][ $key ] = $value;
 	return true;
 }
+function add_option( $key, $value, $deprecated = '', $autoload = false ) {
+	return false === get_option( $key ) && update_option( $key, $value );
+}
+function delete_option( $key ) {
+	if ( ! isset( $GLOBALS['test_options'][ $key ] ) ) {
+		return false;
+	}
+	unset( $GLOBALS['test_options'][ $key ] );
+	return true;
+}
+function wp_json_encode( $value, $flags = 0 ) {
+	return json_encode( $value, $flags );
+}
+function is_multisite() {
+	return false;
+}
+function wp_schedule_single_event( $timestamp, $hook, $args = array() ) {
+	return true;
+}
 function get_blog_option( $blog_id, $key, $default_value = false ) {
 	return $GLOBALS['test_blog_options'][ $blog_id ][ $key ] ?? $default_value;
 }

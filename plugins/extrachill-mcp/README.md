@@ -94,9 +94,11 @@ The flow is correct on both ends; the two halves are just on different hosts. Br
 - Agents API plugin — provides `agents/ability-search` and `agents/ability-call`
 - `wp-native-auth` — OAuth 2.1 authorization server and the RFC 9728 challenge
 - PHP 8.1+
-- `wordpress/mcp-adapter` ^0.6.1 (Composer)
+- `wordpress/mcp-adapter` ^0.7.2 (Composer; bundled in the release build from the lockfile)
 
 ## Notes
+
+The endpoint supports both MCP `2026-07-28` (`server/discover`) and the session-based `2025-11-25` lifecycle (`initialize`). The direct `extrachill-ability-call` tool can request a human confirmation form from `2026-07-28` clients with form elicitation and an authenticated OAuth client identity. For the Seller Agreement, it never treats `accept_seller_agreement: true` as consent. Clients without elicitation must direct the seller to the [Shop Manager](https://shop.extrachill.com/manage/) Payments tab. The server validates and consumes continuation state; the client is responsible for presenting the form to the human and returning their answer.
 
 The adapter ships a default server at `/wp-json/mcp/mcp-adapter-default-server` carrying generic `discover-abilities` / `get-ability-info` / `execute-ability` tools, exposed by a static `meta.mcp.public` flag rather than by caller identity. This plugin suppresses it — Extra Chill's surface is mediated through one endpoint with one access policy.
 

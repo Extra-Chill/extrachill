@@ -4,8 +4,8 @@
  *
  * Generate a Stripe Connect onboarding link for a seller. Creates
  * the Stripe account if it doesn't exist yet. The acting user must have
- * accepted the current Seller Agreement for the seller first; pass
- * `accept_seller_agreement: true` to record that acceptance in the same call.
+ * accepted the current Seller Agreement for the seller first. Agent transports
+ * require a human confirmation; the web Payments tab submits a checkbox.
  * Access is decided by `extrachill_shop_can_manage_seller()` through
  * `extrachill_shop_authorize_seller_input()`.
  * Canonical implementation — the REST route in extrachill-api refactors
@@ -30,7 +30,7 @@ function extrachill_shop_register_stripe_onboarding_link_ability(): void {
 		'extrachill/shop-stripe-onboarding-link',
 		array(
 			'label'               => __( 'Stripe Onboarding Link', 'extrachill-shop' ),
-			'description'         => __( 'Generate a Stripe Connect onboarding link for a seller (artist, venue, or promoter). Creates the account if needed. Requires the acting user to accept the current Seller Agreement for the seller.', 'extrachill-shop' ),
+			'description'         => __( 'Generate a Stripe Connect onboarding link for a seller (artist, venue, or promoter). Creates the account if needed. Requires the acting user to accept the current Seller Agreement for the seller through a human confirmation form or the web Payments tab.', 'extrachill-shop' ),
 			'category'            => 'extrachill-shop',
 			'input_schema'        => array(
 				'type'                 => 'object',
@@ -38,7 +38,7 @@ function extrachill_shop_register_stripe_onboarding_link_ability(): void {
 					'seller'                  => extrachill_shop_seller_input_schema(),
 					'accept_seller_agreement' => array(
 						'type'        => 'boolean',
-						'description' => 'Record that the acting user accepts the current Seller Agreement for this seller. Required once per Seller Agreement version before onboarding.',
+						'description' => 'Web Payments tab checkbox only. Ignored by agent transports: use the human confirmation form, or accept in the web Payments tab.',
 					),
 				),
 				'additionalProperties' => false,
@@ -65,7 +65,16 @@ function extrachill_shop_register_stripe_onboarding_link_ability(): void {
 	);
 }
 
-// ─── Execute callback ──────────────────────────────────────────────────────────
+/** Keep direct calls and the browser Payments shim, not generic REST executors. */
+function extrachill_shop_can_submit_web_seller_acceptance(): bool {
+	$request = function_exists( 'ec_cross_site_current_rest_request' ) ? ec_cross_site_current_rest_request() : null;
+	if ( ! $request ) {
+		return ! ( defined( 'REST_REQUEST' ) && REST_REQUEST );
+	}
+	return '/extrachill/v1/shop/stripe-connect/onboarding-link' === untrailingslashit( $request->get_route() )
+		&& '' !== wp_get_session_token()
+		&& (bool) wp_verify_nonce( $request->get_header( 'X-WP-Nonce' ), 'wp_rest' );
+}
 
 /**
  * Generate a Stripe onboarding link for the seller.
@@ -84,7 +93,45 @@ function extrachill_shop_ability_stripe_onboarding_link( array $input ): array|W
 	}
 
 	$user_id = get_current_user_id();
-	if ( ! empty( $input['accept_seller_agreement'] ) ) {
+	$context = function_exists( 'ec_human_confirmation_context' ) ? ec_human_confirmation_context() : array();
+	if ( $context ) {
+		if ( ! function_exists( 'ec_human_confirmation_consume' )
+			|| ! function_exists( 'ec_human_confirmation_digest' )
+			|| ! function_exists( 'ec_human_confirmation_available' )
+			|| ! function_exists( 'ec_human_confirmation_required' ) ) {
+			return extrachill_shop_seller_agreement_required_error();
+		}
+		$version = extrachill_shop_legal_document( 'seller_agreement', 'version' );
+		$grant   = ec_human_confirmation_consume(
+			'seller_agreement',
+			array(
+				'ability' => 'extrachill/shop-stripe-onboarding-link',
+				'input'   => ec_human_confirmation_digest( $input ),
+				'version' => $version,
+				'blog'    => (int) get_current_blog_id(),
+			)
+		);
+		if ( $grant ) {
+			$accepted = extrachill_shop_record_seller_agreement_acceptance( $seller, $user_id, $grant['channel'], $grant['reference'] );
+			if ( is_wp_error( $accepted ) ) {
+				return $accepted;
+			}
+		} elseif ( ! extrachill_shop_has_accepted_seller_agreement( $seller, $user_id ) && ec_human_confirmation_available() ) {
+			return ec_human_confirmation_required(
+				'seller_agreement',
+				array(
+					'title'   => __( 'Seller Agreement', 'extrachill-shop' ),
+					'message' => __( 'Do you accept the current Seller Agreement for this seller?', 'extrachill-shop' ),
+					'url'     => extrachill_shop_legal_document( 'seller_agreement', 'url' ),
+					'version' => $version,
+					'subject' => $seller,
+				)
+			);
+		} elseif ( isset( $context['grant'] ) || ! empty( $context['invalid_handle'] ) ) {
+			// A continuation with a stale or mismatched grant cannot run onboarding.
+			return extrachill_shop_seller_agreement_required_error();
+		}
+	} elseif ( true === ( $input['accept_seller_agreement'] ?? false ) && extrachill_shop_can_submit_web_seller_acceptance() ) {
 		$accepted = extrachill_shop_record_seller_agreement_acceptance( $seller, $user_id );
 		if ( is_wp_error( $accepted ) ) {
 			return $accepted;

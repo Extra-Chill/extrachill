@@ -87,7 +87,7 @@ function extrachill_shop_seller_agreement_option_name( array $seller ): string {
  *
  * @param mixed $seller  Seller reference.
  * @param int   $user_id User ID.
- * @return array|false { user_id, seller, version, accepted_at } or false.
+ * @return array|false Acceptance record or false.
  */
 function extrachill_shop_get_seller_agreement_acceptance( $seller, int $user_id ) {
 	$seller = extrachill_shop_validate_seller_ref( $seller );
@@ -114,11 +114,13 @@ function extrachill_shop_has_accepted_seller_agreement( $seller, int $user_id ):
 /**
  * Record a user's acceptance of the current Seller Agreement for a seller.
  *
- * @param mixed $seller  Seller reference.
- * @param int   $user_id Accepting user ID.
+ * @param mixed  $seller    Seller reference.
+ * @param int    $user_id   Accepting user ID.
+ * @param string $channel   Acceptance channel.
+ * @param string $reference Confirmation audit reference, if present.
  * @return array|WP_Error Stored acceptance record.
  */
-function extrachill_shop_record_seller_agreement_acceptance( $seller, int $user_id ) {
+function extrachill_shop_record_seller_agreement_acceptance( $seller, int $user_id, string $channel = 'web', string $reference = '' ) {
 	$seller = extrachill_shop_validate_seller_ref( $seller );
 	if ( is_wp_error( $seller ) ) {
 		return $seller;
@@ -131,12 +133,16 @@ function extrachill_shop_record_seller_agreement_acceptance( $seller, int $user_
 	$records = get_option( $option, array() );
 	$records = is_array( $records ) ? $records : array();
 
-	$record              = array(
+	$record = array(
 		'user_id'     => $user_id,
 		'seller'      => $seller,
 		'version'     => extrachill_shop_legal_document( 'seller_agreement', 'version' ),
 		'accepted_at' => gmdate( 'c' ),
+		'channel'     => $channel,
 	);
+	if ( '' !== $reference ) {
+		$record['confirmation_reference'] = $reference;
+	}
 	$records[ $user_id ] = $record;
 
 	if ( ! update_option( $option, $records, false ) && get_option( $option, array() ) !== $records ) {
@@ -151,19 +157,22 @@ function extrachill_shop_record_seller_agreement_acceptance( $seller, int $user_
  * @return WP_Error
  */
 function extrachill_shop_seller_agreement_required_error(): WP_Error {
-	$url     = extrachill_shop_legal_document( 'seller_agreement', 'url' );
-	$version = extrachill_shop_legal_document( 'seller_agreement', 'version' );
+	$url        = extrachill_shop_legal_document( 'seller_agreement', 'url' );
+	$version    = extrachill_shop_legal_document( 'seller_agreement', 'version' );
+	$manage_url = 'https://shop.extrachill.com/manage/';
 	return new WP_Error(
 		'seller_agreement_required',
 		sprintf(
-			/* translators: %s: Seller Agreement URL. */
-			__( 'Please accept the Seller Agreement (%s) before connecting payouts.', 'extrachill-shop' ),
-			$url
+			/* translators: 1: Seller Agreement URL, 2: Shop Manager URL. */
+			__( 'Please accept the Seller Agreement (%1$s) in the Payments tab at %2$s before connecting payouts.', 'extrachill-shop' ),
+			$url,
+			$manage_url
 		),
 		array(
 			'status'                   => 403,
 			'seller_agreement_url'     => $url,
 			'seller_agreement_version' => $version,
+			'payments_url'             => $manage_url,
 		)
 	);
 }

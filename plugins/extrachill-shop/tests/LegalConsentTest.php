@@ -36,6 +36,7 @@ if ( ! function_exists( 'extrachill_shop_create_account_link' ) ) {
 	}
 }
 
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/human-confirmation.php';
 require_once dirname( __DIR__ ) . '/inc/core/legal-documents.php';
 require_once dirname( __DIR__ ) . '/inc/core/checkout-terms.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/shop-stripe-onboarding-link.php';
@@ -106,12 +107,49 @@ final class LegalConsentTest extends TestCase {
 
 		$record = $GLOBALS['test_options']['extrachill_shop_seller_agreement_venue:1524'][42];
 		$this->assertSame( 42, $record['user_id'] );
+		$this->assertSame( 'web', $record['channel'] );
+		$this->assertArrayNotHasKey( 'confirmation_reference', $record );
 		$this->assertSame( self::VENUE, $record['seller'] );
 		$this->assertSame( '2026-11-14', $record['version'] );
 		$this->assertNotFalse( strtotime( $record['accepted_at'] ) );
 
 		// Acceptance persists: later links don't need the flag again.
 		$this->assertTrue( $this->onboard()['success'] );
+	}
+
+	public function test_agent_requires_confirmed_grant_and_records_its_provenance(): void {
+		$input = array( 'seller' => self::VENUE, 'accept_seller_agreement' => true );
+		$call  = static fn () => extrachill_shop_ability_stripe_onboarding_link( $input );
+		$error = ec_human_confirmation_with_context( array( 'can_confirm' => false ), $call );
+		$this->assertSame( 'seller_agreement_required', $error->get_error_code() );
+		$this->assertStringContainsString( 'Payments tab', $error->get_error_message() );
+		$challenge = ec_human_confirmation_with_context( array( 'can_confirm' => true ), $call );
+		$this->assertSame( 'human_confirmation_required', $challenge->get_error_code() );
+		$this->assertSame( array(), $GLOBALS['test_options'] );
+		$this->assertSame( array(), $GLOBALS['test_stripe_calls'] );
+
+		$handle = ec_human_confirmation_store(
+			'grant',
+			array(
+				'key'     => 'seller_agreement',
+				'channel' => 'mcp_elicitation',
+				'binding' => array(
+					'ability' => 'extrachill/shop-stripe-onboarding-link',
+					'input'   => ec_human_confirmation_digest( $input ),
+					'version' => $challenge->get_error_data()['confirmation']['version'],
+					'blog'    => (int) get_current_blog_id(),
+				),
+			)
+		);
+		$context = ec_human_confirmation_rehydrate( $handle );
+		$this->assertTrue( ec_human_confirmation_with_context( $context, $call )['success'] );
+		$record = extrachill_shop_get_seller_agreement_acceptance( self::VENUE, 42 );
+		$this->assertSame( 42, $record['user_id'] );
+		$this->assertSame( '2026-11-14', $record['version'] );
+		$this->assertEqualsWithDelta( time(), strtotime( $record['accepted_at'] ), 5 );
+		$this->assertSame( 'mcp_elicitation', $record['channel'] );
+		$this->assertSame( hash( 'sha256', $handle ), $record['confirmation_reference'] );
+		$this->assertSame( 'seller_agreement_required', ec_human_confirmation_with_context( $context, $call )->get_error_code() );
 	}
 
 	public function test_acceptance_is_per_user_per_seller_and_per_version(): void {

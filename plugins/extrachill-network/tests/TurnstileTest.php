@@ -310,31 +310,42 @@ class TurnstileTest extends WP_UnitTestCase {
 			11
 		);
 
-		rest_get_server();
 		$permission_calls = 0;
 		$permission       = ec_turnstile_permission_callback();
-		register_rest_route(
-			'turnstile-test/v1',
-			'/submit',
-			array(
-				'methods'             => 'POST',
-				'callback'            => static function () {
-					return new WP_REST_Response( array( 'ok' => true ), 200 );
-				},
-				'permission_callback' => static function ( $request ) use ( $permission, &$permission_calls ) {
-					++$permission_calls;
-					return $permission( $request );
-				},
-				'args'               => array( 'turnstile_response' => array( 'type' => 'string' ) ),
-			)
-		);
+		$register_route   = static function () use ( $permission, &$permission_calls ) {
+			register_rest_route(
+				'turnstile-test/v1',
+				'/submit',
+				array(
+					'methods'             => 'POST',
+					'callback'            => static function () {
+						return new WP_REST_Response( array( 'ok' => true ), 200 );
+					},
+					'permission_callback' => static function ( $request ) use ( $permission, &$permission_calls ) {
+						++$permission_calls;
+						return $permission( $request );
+					},
+					'args'                => array( 'turnstile_response' => array( 'type' => 'string' ) ),
+				)
+			);
+		};
 
-		$request = new WP_REST_Request( 'POST', '/turnstile-test/v1/submit' );
-		$request->set_param( 'turnstile_response', 'single-use-token' );
-		$response = rest_do_request( $request );
-		// Internal dispatch does not send headers; run the same filter as serve_request().
-		$this->assertNotFalse( has_filter( 'rest_post_dispatch', 'rest_send_allow_header' ) );
-		$response = apply_filters( 'rest_post_dispatch', $response, rest_get_server(), $request );
+		$previous_server = $GLOBALS['wp_rest_server'] ?? null;
+		add_action( 'rest_api_init', $register_route );
+		try {
+			$GLOBALS['wp_rest_server'] = null;
+			rest_get_server();
+
+			$request = new WP_REST_Request( 'POST', '/turnstile-test/v1/submit' );
+			$request->set_param( 'turnstile_response', 'single-use-token' );
+			$response = rest_do_request( $request );
+			// Internal dispatch does not send headers; run the same filter as serve_request().
+			$this->assertNotFalse( has_filter( 'rest_post_dispatch', 'rest_send_allow_header' ) );
+			$response = apply_filters( 'rest_post_dispatch', $response, rest_get_server(), $request );
+		} finally {
+			remove_action( 'rest_api_init', $register_route );
+			$GLOBALS['wp_rest_server'] = $previous_server;
+		}
 
 		$this->assertSame( 200, $response->get_status() );
 		$this->assertSame( 'POST', $response->get_headers()['Allow'] );
