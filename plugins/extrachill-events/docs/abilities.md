@@ -528,6 +528,17 @@ Registration: [`events-by-artist.php`](../inc/Abilities/events-by-artist.php).
 - **Permission:** Always allowed by the callback (no authentication check).
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 
+## Upcoming Shows for Owner
+
+Registration: [`upcoming-shows-for-owner.php`](../inc/Abilities/upcoming-shows-for-owner.php).
+
+### `extrachill-events/upcoming-shows-for-owner`
+
+- **Purpose:** Return public upcoming shows for a published, bound artist profile or an existing Events-site venue or promoter term. Invalid or unsupported references return an empty list.
+- **Input:** `owner_reference` (string, required); `limit` (integer, 1–25, default 10).
+- **Output:** `object {upcoming: array<object>}`. Items use the Events By Artist shape and include `ticket_url`, falling back to the event permalink when a direct ticket link is unavailable.
+- **Exposure:** Public read-only REST ability (`GET` on its `/run` route).
+
 ## Filters
 
 Registration: [`events-filters.php`](../inc/Abilities/events-filters.php).

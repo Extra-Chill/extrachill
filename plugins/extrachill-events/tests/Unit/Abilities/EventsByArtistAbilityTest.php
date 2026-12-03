@@ -69,7 +69,7 @@ if ( ! function_exists( 'is_wp_error' ) ) {
 }
 if ( ! function_exists( 'ec_get_blog_id' ) ) {
 	function ec_get_blog_id( $site ) {
-		return array( 'main' => 1, 'events' => 7 )[ $site ] ?? 0;
+		return array( 'main' => 1, 'artist' => 4, 'events' => 7 )[ $site ] ?? 0;
 	}
 }
 if ( ! function_exists( 'get_current_blog_id' ) ) {
@@ -209,7 +209,21 @@ final class EventsByArtistWpdb {
 	}
 }
 
+if ( ! function_exists( 'ec_get_artist_identity' ) ) {
+	function ec_get_artist_identity( array $by ) {
+		return $GLOBALS['ec_artist_test']['identities'][ $by['profile_id'] ] ?? null;
+	}
+}
+
+if ( ! function_exists( 'get_post_meta' ) ) {
+	function get_post_meta( $post_id, $key, $single ) {
+		return $GLOBALS['ec_artist_test']['post_meta'][ get_current_blog_id() ][ $post_id ][ $key ] ?? '';
+	}
+}
+
+require_once dirname( __DIR__, 4 ) . '/extrachill-link-pages/inc/owner-reference.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-by-artist.php';
+require_once dirname( __DIR__, 3 ) . '/inc/Abilities/upcoming-shows-for-owner.php';
 
 final class EventsByArtistAbilityTest extends TestCase {
 	private int $starting_blog_id = 4;
@@ -329,6 +343,84 @@ final class EventsByArtistAbilityTest extends TestCase {
 		}
 		unset( $GLOBALS['ec_artist_test'] );
 		parent::tearDown();
+	}
+
+	public function test_owner_ability_uses_the_existing_upcoming_query_for_all_owner_types(): void {
+		$this->addTerm( 1, 101, 'band' );
+		$this->addTerm( 7, 501, 'band' );
+		$this->addTerm( 7, 502, 'lo-fi', 'venue' );
+		$this->addTerm( 7, 503, 'local-shows', 'promoter' );
+		$this->setMeta( 101, EXTRACHILL_EVENTS_ARTIST_TERM_META, 501 );
+		$GLOBALS['ec_artist_test']['identities'][10] = array( 'binding_valid' => true, 'status' => 'publish', 'term_id' => 101 );
+
+		$show = array(
+			'event_id'   => 44,
+			'title'      => 'Local Show',
+			'permalink'  => 'https://events.test/local-show/',
+			'date_iso'   => '2030-06-14T20:00:00+00:00',
+			'venue_name' => 'Lo-Fi',
+		);
+		$ticket_url = 'https://tickets.test/local-show/';
+		$GLOBALS['ec_artist_test']['post_meta'][7][44]['_datamachine_ticket_url'] = $ticket_url;
+		$GLOBALS['ec_artist_test']['ability'] = new class( $show ) {
+			private array $show;
+
+			public function __construct( array $show ) {
+				$this->show = $show;
+			}
+
+			public function execute( array $input ): array|WP_Error {
+				$GLOBALS['ec_artist_test']['delegated'] = $input;
+				if ( ! get_term( $input['term_id'], $input['taxonomy'] ) ) {
+					return new WP_Error( 'invalid_term_id' );
+				}
+				return array(
+					'upcoming' => array_slice( array( $this->show, array( 'title' => 'Later Show' ) ), 0, $input['limit'] ),
+					'past'     => array( array( 'title' => 'Past Show' ) ),
+				);
+			}
+		};
+
+		$legacy = extrachill_events_ability_events_by_artist( array( 'artist_term_id' => 101, 'scope' => 'upcoming', 'limit' => 1, 'allow_mapping' => false ) );
+		$this->assertSame( array( $show ), $legacy['upcoming'] );
+		foreach ( array( 'post:4:artist_profile:10' => array( 'artist', 501 ), 'term:7:venue:502' => array( 'venue', 502 ), 'term:7:promoter:503' => array( 'promoter', 503 ) ) as $reference => list( $taxonomy, $term_id ) ) {
+			$result = extrachill_events_ability_upcoming_shows_for_owner( array( 'owner_reference' => $reference, 'limit' => 1 ) );
+			$this->assertSame( array( 'upcoming' => array( $legacy['upcoming'][0] + array( 'ticket_url' => $ticket_url ) ) ), $result, $reference );
+			$this->assertSame( array( 'taxonomy' => $taxonomy, 'term_id' => $term_id, 'scope' => 'upcoming', 'limit' => 1 ), $GLOBALS['ec_artist_test']['delegated'] );
+			$this->assertSame( $this->starting_blog_id, get_current_blog_id() );
+		}
+
+		unset( $GLOBALS['ec_artist_test']['post_meta'][7][44] );
+		$result = extrachill_events_ability_upcoming_shows_for_owner( array( 'owner_reference' => 'term:7:venue:502', 'limit' => 1 ) );
+		$this->assertSame( $show['permalink'], $result['upcoming'][0]['ticket_url'] );
+
+		$result = extrachill_events_ability_upcoming_shows_for_owner( array( 'owner_reference' => 'term:7:venue:999', 'limit' => 1 ) );
+		$this->assertSame( array( 'upcoming' => array() ), $result );
+		$this->assertSame( $this->starting_blog_id, get_current_blog_id() );
+	}
+
+	public function test_owner_ability_rejects_invalid_references_without_querying(): void {
+		$this->addTerm( 1, 101, 'band' );
+		$this->addTerm( 7, 501, 'band' );
+		$this->addTerm( 7, 502, 'lo-fi', 'venue' );
+		$this->addTerm( 7, 503, 'charleston', 'location' );
+		$this->setMeta( 101, EXTRACHILL_EVENTS_ARTIST_TERM_META, 501 );
+		$GLOBALS['ec_artist_test']['identities'][10] = array( 'binding_valid' => false, 'status' => 'publish', 'term_id' => 101 );
+		$GLOBALS['ec_artist_test']['identities'][11] = array( 'binding_valid' => true, 'status' => 'draft', 'term_id' => 101 );
+
+		$GLOBALS['ec_artist_test']['identities'][12] = array( 'binding_valid' => true, 'status' => 'publish', 'term_id' => 101 );
+		foreach ( array( 'term:7:location:503', 'term:4:venue:502', 'post:7:artist_profile:12', 'post:4:artist_profile:10', 'post:4:artist_profile:11', 'malformed' ) as $reference ) {
+			$this->assertSame( array( 'upcoming' => array() ), extrachill_events_ability_upcoming_shows_for_owner( array( 'owner_reference' => $reference ) ), $reference );
+		}
+		$this->assertArrayNotHasKey( 'delegated', $GLOBALS['ec_artist_test'] );
+	}
+
+	public function test_owner_ability_is_rest_visible_and_read_only(): void {
+		extrachill_events_register_upcoming_shows_for_owner_ability();
+		$spec = $GLOBALS['ec_artist_test']['registered']['extrachill-events/upcoming-shows-for-owner'];
+		$this->assertTrue( $spec['meta']['show_in_rest'] );
+		$this->assertTrue( $spec['meta']['annotations']['readonly'] );
+		$this->assertSame( 'extrachill_events_ability_upcoming_shows_for_owner', $spec['execute_callback'] );
 	}
 
 	private function resetManagedFixture(): void {
