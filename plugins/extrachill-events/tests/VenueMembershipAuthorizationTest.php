@@ -2184,6 +2184,51 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$this->assertSame( 'venue_action_forbidden', call_user_func( $get['execute_callback'], array( 'venue_term_id' => 55 ) )->get_error_code() );
 	}
 
+	public function test_update_venue_profile_ability_passes_logo_and_ticketing_url_to_dme(): void {
+		$GLOBALS['venue_membership_test']['team_access'][2] = true;
+		$this->create_member( 55, 2, true );
+		$GLOBALS['venue_membership_test']['current_user_id'] = 2;
+		$this->set_current_user( 2 );
+		( new VenueProfileAbilities() )->register();
+		$ability = $GLOBALS['venue_membership_test']['abilities']['extrachill/update-venue-profile'];
+		$schema  = $ability['input_schema']['properties']['profile']['properties'];
+		$this->assertSame( 'integer', $schema['logo_attachment_id']['type'] );
+		$this->assertSame( 0, $schema['logo_attachment_id']['minimum'] );
+		$this->assertSame( 'string', $schema['ticketing_url']['type'] );
+		$this->assertTrue( call_user_func( $ability['permission_callback'], array( 'venue_term_id' => 55 ) ) );
+
+		$GLOBALS['venue_membership_test']['dme_update'] = static function ( $term_id, $changes, $expected_revision ) {
+			$GLOBALS['venue_membership_test']['dme_call'] = compact( 'term_id', 'changes', 'expected_revision' );
+			$profile = array_replace( $GLOBALS['venue_membership_test']['dme_profile'], $changes );
+			return array(
+				'updated_fields' => array_keys( $changes ),
+				'profile'        => $profile,
+				'revision'       => str_repeat( 'b', 64 ),
+			);
+		};
+		$revision = $GLOBALS['venue_membership_test']['dme_profile']['revision'];
+		foreach ( array( 81, 0 ) as $image_id ) {
+			$changes = array( 'logo_attachment_id' => $image_id );
+			if ( $image_id ) {
+				$changes['ticketing_url'] = 'https://tickets.example/venue';
+			}
+			$result = call_user_func(
+				$ability['execute_callback'],
+				array(
+					'venue_term_id'     => 55,
+					'profile'           => $changes,
+					'expected_revision' => $revision,
+				)
+			);
+			$this->assertSame( $image_id, $result['profile']['logo_attachment_id'] );
+			$this->assertSame( array( 'term_id' => 55, 'changes' => $changes, 'expected_revision' => $revision ), $GLOBALS['venue_membership_test']['dme_call'] );
+		}
+		$updates = $GLOBALS['venue_membership_test']['fired_actions']['extrachill_events_venue_profile_updated'];
+		$this->assertCount( 2, $updates );
+		$this->assertSame( array( 'logo_attachment_id', 'ticketing_url' ), $updates[0][3]['changed_fields'] );
+		$this->assertSame( array( 'logo_attachment_id' ), $updates[1][3]['changed_fields'] );
+	}
+
 	public function test_managed_venue_voices_are_self_scoped_public_and_rest_exposed(): void {
 		$this->create_member( 55, 2, true );
 		$this->create_member( 56, 3, true );

@@ -785,6 +785,7 @@ function ec_read_link_page_persistence( $link_page_id, $overrides = array() ) {
 		'bio'                    => (string) get_post_meta( $link_page_id, '_link_page_bio_text', true ),
 		'display_title'          => $display_title,
 		'display_title_is_owned' => '' !== trim( $display_title ),
+		'profile_image_is_owned' => (bool) get_post_meta( $link_page_id, '_link_page_profile_image_is_owned', true ),
 		'profile_image_id'       => $profile_image_id,
 		'profile_image_url'      => $profile_image_id ? (string) wp_get_attachment_url( $profile_image_id ) : '',
 		'social_links'           => is_array( $social_links_raw ) ? $social_links_raw : array(),
@@ -945,6 +946,10 @@ function ec_save_link_page_persistence_composed_locked( $link_page_id, $save_dat
 	if ( $save_tabs ) {
 		$touched['default_tab_id'] = $meta_keys['default_tab_id'];
 	}
+	if ( array_key_exists( 'profile_image_id', $save_data ) ) {
+		$touched['profile_image_is_owned']  = '_link_page_profile_image_is_owned';
+		$touched['profile_image_source_id'] = '_link_page_profile_image_source_id';
+	}
 	if ( array_key_exists( 'links', $save_data ) ) {
 		$touched += ec_link_page_id_meta_keys() + ec_link_page_previous_links_meta_keys();
 	}
@@ -1046,10 +1051,22 @@ function ec_save_link_page_persistence_composed_locked( $link_page_id, $save_dat
 		);
 	}
 	if ( array_key_exists( 'profile_image_id', $save_data ) ) {
-		$profile_image_id                      = absint( $save_data['profile_image_id'] );
-		$writes['_link_page_profile_image_id'] = array(
+		// A source ID is supplied only by the owner image sync; a direct save is an override.
+		$profile_image_id = absint( $save_data['profile_image_id'] );
+		$source_id        = $profile_image_id ? absint( $save_data['profile_image_source_id'] ?? 0 ) : 0;
+		$is_owned         = $profile_image_id && ! $source_id;
+
+		$writes['_link_page_profile_image_id']        = array(
 			'value'  => $profile_image_id,
 			'delete' => ! $profile_image_id,
+		);
+		$writes['_link_page_profile_image_is_owned']  = array(
+			'value'  => 1,
+			'delete' => ! $is_owned,
+		);
+		$writes['_link_page_profile_image_source_id'] = array(
+			'value'  => $source_id,
+			'delete' => ! $source_id,
 		);
 	}
 	if ( array_key_exists( 'schema_entity_type', $save_data ) ) {

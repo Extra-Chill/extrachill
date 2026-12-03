@@ -149,7 +149,7 @@ final class PromoterLinkPagesCoordinatedRuntimeTest extends TestCase {
 		$this->assertFileDoesNotExist( $root . '/inc/Providers/PromoterLinkPagesProvider.php' );
 		$this->assertStringContainsString( "'events-promoters' => array( '\\\\ExtraChillEvents\\\\Core\\\\PromoterLinkPages', 'promoter' )", $runtime_provider );
 		$this->assertStringContainsString( "add_action( 'plugins_loaded', array( self::class, 'initialize' ), 30 )", $files );
-		$this->assertStringContainsString( 'ec_save_link_page_persistence_composed(', $files );
+		$this->assertStringContainsString( 'ec_save_link_page_persistence_composed_locked(', $files );
 		$this->assertStringContainsString( 'ec_provision_owned_link_page_composed(', $files );
 		$this->assertStringNotContainsString( 'ec_save_link_page_persistence_locked(', $files );
 		$this->assertStringNotContainsString( 'ec_provision_owned_link_page(', $files );

@@ -305,7 +305,12 @@ abstract class Owned_Link_Pages {
 			static function () use ( $resolved, $data ) {
 				return ec_with_link_page_storage_blog(
 					static function () use ( $resolved, $data ) {
-						return self::operation_save_locked( $resolved, $data );
+						return ec_with_link_page_lock_scope(
+							(int) $resolved['link_page_id'],
+							static function () use ( $resolved, $data ) {
+								return self::operation_save_locked( $resolved, $data );
+							}
+						);
 					}
 				);
 			}
@@ -319,7 +324,7 @@ abstract class Owned_Link_Pages {
 	 * @param mixed $data     Generic save payload.
 	 */
 	private static function operation_save_locked( array $resolved, $data ) {
-		$allowed_keys = array( 'links', 'css_vars', 'bio', 'default_tab_id', 'link_expiration_enabled', 'redirect_enabled', 'redirect_target_url', 'youtube_embed_enabled', 'meta_pixel_id', 'google_tag_id', 'google_tag_manager_id', 'social_icons_position', 'profile_image_shape', 'background_image_id', 'expected_revision' );
+		$allowed_keys = array( 'links', 'css_vars', 'bio', 'default_tab_id', 'link_expiration_enabled', 'redirect_enabled', 'redirect_target_url', 'youtube_embed_enabled', 'meta_pixel_id', 'google_tag_id', 'google_tag_manager_id', 'social_icons_position', 'profile_image_shape', 'profile_image_id', 'background_image_id', 'expected_revision' );
 		if ( ! is_array( $data ) || array_diff( array_keys( $data ), $allowed_keys ) ) {
 			return new \WP_Error( 'invalid_' . static::KIND . '_link_page_save', __( 'The Link Page save contains unsupported fields.', 'extrachill-link-pages' ), array( 'status' => 400 ) );
 		}
@@ -329,23 +334,15 @@ abstract class Owned_Link_Pages {
 			return $current;
 		}
 		$expected_revision = isset( $data['expected_revision'] ) ? (string) $data['expected_revision'] : '';
-		$lock_revision     = self::persistence_revision( $current );
+		if ( '' !== $expected_revision && ! hash_equals( self::persistence_revision( $current ), $expected_revision ) ) {
+			return static::error( 'revision_conflict', __( 'The Link Page changed before this save could be applied.', 'extrachill-link-pages' ), array( 'status' => 409 ) );
+		}
 		unset( $data['expected_revision'] );
-		$snapshot = self::build_snapshot( (int) $resolved['owner']['object_id'], (string) $resolved['owner_reference'] );
+		$snapshot = self::build_snapshot( (int) $resolved['owner']['object_id'], (string) $resolved['owner_reference'], $source_id );
 		if ( is_wp_error( $snapshot ) ) {
 			return $snapshot;
 		}
-		$saved = ec_save_link_page_persistence_composed(
-			$link_page_id,
-			$data,
-			static function ( $finalized_link_page_id, $persistence ) use ( $snapshot, $resolved, $expected_revision, $lock_revision ) {
-				unset( $persistence );
-				if ( $expected_revision && ! hash_equals( $lock_revision, $expected_revision ) ) {
-					return static::error( 'revision_conflict', __( 'The Link Page changed before this save could be applied.', 'extrachill-link-pages' ), array( 'status' => 409 ) );
-				}
-				return self::finalize_owner_state( (int) $finalized_link_page_id, (string) $resolved['owner_reference'], $snapshot, 'save' );
-			}
-		);
+		$saved = self::save_owner_state_locked( $link_page_id, $snapshot, $source_id, 'save', $data );
 		return is_wp_error( $saved ) ? $saved : self::compose_response( $saved, $snapshot );
 	}
 
@@ -392,28 +389,16 @@ abstract class Owned_Link_Pages {
 						$source['name'],
 						$slug,
 						static function ( $link_page_id, $owner_reference, $created ) use ( $snapshot, $source ) {
+							unset( $owner_reference );
+							$fields = array();
 							if ( $created ) {
-								$fields = array( 'display_title' => wp_slash( $snapshot['title'] ) );
+								$fields['display_title'] = wp_slash( $snapshot['title'] );
 								if ( '' !== $snapshot['description'] && '' === (string) get_post_meta( $link_page_id, '_link_page_bio_text', true ) ) {
 									$fields['bio'] = wp_slash( $snapshot['description'] );
 								}
-								if ( ! empty( $source['image_id'] ) ) {
-									$image = self::materialize_seed_image( (int) $source['image_id'] );
-									if ( is_wp_error( $image ) ) {
-										return $image;
-									}
-									$fields['profile_image_id'] = $image;
-								}
-								$saved = ec_save_link_page_persistence_composed_locked(
-									$link_page_id,
-									$fields,
-									static function ( $finalized_id ) use ( $owner_reference, $snapshot ) {
-										return self::finalize_owner_state( (int) $finalized_id, (string) $owner_reference, $snapshot, 'provision' );
-									}
-								);
-								return is_wp_error( $saved ) ? $saved : true;
 							}
-							return self::finalize_owner_state( (int) $link_page_id, (string) $owner_reference, $snapshot, 'provision' );
+							$saved = self::save_owner_state_locked( (int) $link_page_id, $snapshot, $source['image_id'] ?? null, 'provision', $fields );
+							return is_wp_error( $saved ) ? $saved : true;
 						},
 						false,
 						static function () use ( $owner_id ) {
@@ -433,6 +418,60 @@ abstract class Owned_Link_Pages {
 				return $response;
 			}
 		);
+	}
+
+	/**
+	 * Persist image ownership and the public snapshot under the exact page lock.
+	 *
+	 * @param int      $link_page_id Canonical Link Page ID.
+	 * @param array    $snapshot     Fresh snapshot.
+	 * @param int|null $source_id    Owner image ID, or null if the provider does not supply images.
+	 * @param string   $operation    save, provision, or refresh.
+	 * @param array    $fields       Generic save fields.
+	 */
+	private static function save_owner_state_locked( int $link_page_id, array $snapshot, ?int $source_id, string $operation, array $fields = array() ) {
+		$explicit = array_key_exists( 'profile_image_id', $fields );
+		$current  = absint( get_post_meta( $link_page_id, '_link_page_profile_image_id', true ) );
+		$owned    = (bool) get_post_meta( $link_page_id, '_link_page_profile_image_is_owned', true );
+		$previous = absint( get_post_meta( $link_page_id, '_link_page_profile_image_source_id', true ) );
+		$copied   = 0;
+		if ( $explicit ) {
+			$image_id = $fields['profile_image_id'];
+			if ( ! is_int( $image_id ) || $image_id < 0 || ( $image_id && ( 'attachment' !== get_post_type( $image_id ) || ! wp_attachment_is_image( $image_id ) ) ) ) {
+				return self::error( 'invalid_profile_image', __( 'Use an image attachment ID from the Link Page storage site, or 0 to follow the owner.', 'extrachill-link-pages' ), array( 'status' => 400 ) );
+			}
+			$owned = $image_id > 0;
+		}
+		if ( ! $owned && ( $explicit || null !== $source_id ) ) {
+			$source_id = $source_id ?? 0;
+			$image_id  = 0;
+			if ( $source_id && $source_id === $previous && $current && wp_attachment_is_image( $current ) ) {
+				$image_id = $current;
+			} elseif ( $source_id ) {
+				$image_id = self::materialize_seed_image( $source_id );
+				if ( is_wp_error( $image_id ) ) {
+					return $image_id;
+				}
+				$copied = get_current_blog_id() !== static::owner_blog_id() ? $image_id : 0;
+			}
+			if ( $explicit || $current !== $image_id || $previous !== $source_id ) {
+				$fields['profile_image_id']        = $image_id;
+				$fields['profile_image_source_id'] = $source_id;
+			}
+		}
+		$finalizer = static function ( $id ) use ( $snapshot, $operation ) {
+			return self::finalize_owner_state( (int) $id, (string) $snapshot['owner_reference'], $snapshot, $operation );
+		};
+		if ( ! $fields && 'save' !== $operation ) {
+			$finalized = $finalizer( $link_page_id );
+			return is_wp_error( $finalized ) ? $finalized : ec_read_link_page_persistence( $link_page_id );
+		}
+		$saved           = ec_save_link_page_persistence_composed_locked( $link_page_id, $fields, $finalizer );
+		$rollback_errors = array( 'link_page_save_compensation_failed', static::KIND . '_link_page_' . $operation . '_compensation_failed' );
+		if ( is_wp_error( $saved ) && $copied && ! in_array( $saved->get_error_code(), $rollback_errors, true ) ) {
+			wp_delete_attachment( $copied, true );
+		}
+		return $saved;
 	}
 
 	/**
@@ -561,23 +600,24 @@ abstract class Owned_Link_Pages {
 		if ( is_wp_error( $link_page_id ) || ! $link_page_id ) {
 			return is_wp_error( $link_page_id ) ? $link_page_id : self::not_found();
 		}
-		$snapshot = self::build_snapshot( $owner_id, $reference );
+		$source_id = null;
+		$snapshot  = self::build_snapshot( $owner_id, $reference, $source_id );
 		if ( is_wp_error( $snapshot ) ) {
 			return $snapshot;
 		}
 		return ec_with_link_page_storage_blog(
-			static function () use ( $link_page_id, $snapshot, $trusted, $owner_id ) {
+			static function () use ( $link_page_id, $snapshot, $source_id, $trusted, $owner_id ) {
 				return ec_with_link_page_lock_scope(
 					(int) $link_page_id,
-					static function () use ( $link_page_id, $snapshot, $trusted, $owner_id ) {
+					static function () use ( $link_page_id, $snapshot, $source_id, $trusted, $owner_id ) {
 						if ( ! $trusted ) {
 							$allowed = static::authorize( $owner_id );
 							if ( true !== $allowed ) {
 								return $allowed;
 							}
 						}
-						$finalized = self::finalize_owner_state( (int) $link_page_id, (string) $snapshot['owner_reference'], $snapshot, 'refresh' );
-						return true === $finalized ? self::compose_response( ec_read_link_page_persistence( (int) $link_page_id ), $snapshot ) : $finalized;
+						$saved = self::save_owner_state_locked( (int) $link_page_id, $snapshot, $source_id, 'refresh' );
+						return self::compose_response( $saved, $snapshot );
 					}
 				);
 			}
@@ -858,12 +898,17 @@ abstract class Owned_Link_Pages {
 	/**
 	 * Build a fresh snapshot from canonical owner data without HTTP.
 	 *
-	 * @param int    $owner_id   Canonical owner object ID.
-	 * @param string $reference Owner reference.
+	 * @param int      $owner_id  Canonical owner object ID.
+	 * @param string   $reference Owner reference.
+	 * @param int|null $source_id Output: owner attachment ID when supplied.
 	 */
-	private static function build_snapshot( int $owner_id, string $reference ) {
+	private static function build_snapshot( int $owner_id, string $reference, ?int &$source_id = null ) {
 		$source = self::read_live_source( $owner_id );
-		return is_wp_error( $source ) ? $source : self::snapshot_from_source( $source, $reference );
+		if ( is_wp_error( $source ) ) {
+			return $source;
+		}
+		$source_id = $source['image_id'] ?? null;
+		return self::snapshot_from_source( $source, $reference );
 	}
 
 	/**
@@ -967,7 +1012,7 @@ abstract class Owned_Link_Pages {
 	 * @param array $data Generic persistence.
 	 */
 	private static function persistence_revision( array $data ): string {
-		$encoded = wp_json_encode( array_intersect_key( $data, array_flip( array( 'links', 'css_vars', 'bio', 'settings', 'background_image_id', 'default_tab_id' ) ) ) );
+		$encoded = wp_json_encode( array_intersect_key( $data, array_flip( array( 'links', 'css_vars', 'bio', 'settings', 'background_image_id', 'default_tab_id', 'profile_image_id', 'profile_image_is_owned' ) ) ) );
 		return hash( 'sha256', false === $encoded ? '{}' : $encoded );
 	}
 
