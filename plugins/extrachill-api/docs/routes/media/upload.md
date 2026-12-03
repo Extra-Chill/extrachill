@@ -19,6 +19,7 @@ Centralized image upload and management for all platform contexts. Handles uploa
 | `artist_header` | artist_id | `_artist_profile_header_image_id` meta | Must manage artist |
 | `link_page_background` | artist_id | `_link_page_background_image_id` meta | Must manage artist |
 | `content_embed` | post_id (optional) | Attachment only | Any logged-in user |
+| `venue_logo` | venue term ID | Events site attachment only | Authorized active member of that venue; `upload_files` is not required |
 
 ## POST Request (Upload)
 
@@ -33,7 +34,7 @@ curl -X POST "http://site.local/wp-json/extrachill/v1/media" \
 | Parameter | Type | Required | Notes |
 | --- | --- | --- | --- |
 | `context` | string | Yes | Upload context (see supported contexts table) |
-| `target_id` | integer | Required for most contexts | Entity ID (user ID, artist ID, or post ID depending on context) |
+| `target_id` | integer | Required for most contexts | Entity ID (user, artist, post, or venue term depending on context) |
 | `file` | file | Yes | Image file (JPG, PNG, GIF, WebP; max 5MB) |
 
 ### POST Response
@@ -45,6 +46,10 @@ curl -X POST "http://site.local/wp-json/extrachill/v1/media" \
   "target_id": 1
 }
 ```
+
+### Venue logo assignment
+
+Send `venue_logo` uploads to the Events site's media route. POST creates the attachment but does not change the venue profile. To set or replace the logo, pass the returned `attachment_id` as `profile.logo_attachment_id` to `extrachill/update-venue-profile` with the loaded profile's `expected_revision`. To remove it, pass `0` to the same ability; DELETE does not support `venue_logo`. Replacing or clearing a logo does not delete the old attachment. An upload also remains in the library if the profile update fails.
 
 ## DELETE Request (Delete)
 

@@ -280,6 +280,31 @@ if ( ! function_exists( 'get_current_user_id' ) ) {
 	function get_current_user_id() {
 		return $GLOBALS['venue_membership_test']['current_user_id']; }
 }
+if ( ! function_exists( 'is_user_logged_in' ) ) {
+	function is_user_logged_in() {
+		return get_current_user_id() > 0;
+	}
+}
+if ( ! class_exists( 'WP_REST_Request' ) ) {
+	class WP_REST_Request {
+		private array $params = array();
+
+		public function set_param( $key, $value ) {
+			$this->params[ $key ] = $value;
+		}
+
+		public function get_param( $key ) {
+			return $this->params[ $key ] ?? null;
+		}
+
+		// Shared double: other suite tests (LocationVenueBadgesTemplateTest) call this.
+		public function set_query_params( array $params ): void {
+			foreach ( $params as $key => $value ) {
+				$this->params[ $key ] = $value;
+			}
+		}
+	}
+}
 if ( ! function_exists( 'add_action' ) ) {
 	function add_action( $hook, $callback ) {
 		$GLOBALS['venue_membership_test']['actions'][ $hook ][] = $callback; }
@@ -2182,6 +2207,38 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$GLOBALS['venue_membership_test']['current_user_id'] = 1;
 		$this->set_current_user( 1 );
 		$this->assertSame( 'venue_action_forbidden', call_user_func( $get['execute_callback'], array( 'venue_term_id' => 55 ) )->get_error_code() );
+	}
+
+	public function test_venue_logo_upload_requires_membership_on_events_site(): void {
+		require_once __DIR__ . '/../../extrachill-api/inc/routes/media/upload.php';
+
+		$GLOBALS['venue_membership_test']['team_access'] = array( 3 => true, 4 => true );
+		$this->create_member( 55, 2, true );
+		$this->create_member( 55, 3, false );
+		$this->create_member( 56, 4, true );
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/media' );
+		$request->set_param( 'context', 'venue_logo' );
+		$request->set_param( 'target_id', 55 );
+
+		foreach ( array( 3 => true, 4 => 403, 0 => 401 ) as $user_id => $expected ) {
+			$GLOBALS['venue_membership_test']['current_user_id'] = $user_id;
+			$this->set_current_user( $user_id );
+			$result = extrachill_api_media_permission_check( $request );
+			if ( true === $expected ) {
+				$this->assertFalse( user_can( $user_id, 'upload_files' ) );
+				$this->assertTrue( $result );
+			} else {
+				$this->assertInstanceOf( WP_Error::class, $result );
+				$this->assertSame( $expected, $result->get_error_data()['status'] );
+			}
+		}
+
+		$GLOBALS['venue_membership_test']['current_user_id'] = 3;
+		$this->set_current_user( 3 );
+		$GLOBALS['venue_membership_test']['current_blog_id'] = 1;
+		$result = extrachill_api_media_permission_check( $request );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'canonical_events_site_required', $result->get_error_code() );
 	}
 
 	public function test_update_venue_profile_ability_passes_logo_and_ticketing_url_to_dme(): void {

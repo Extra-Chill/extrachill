@@ -10,15 +10,21 @@ export const editableConfig = ( config ) => {
 	return editable;
 };
 
-export const sameDocument = ( left, right ) =>
-	JSON.stringify( left ) === JSON.stringify( right );
-
 export const profileChanges = ( current, baseline ) =>
 	Object.fromEntries(
 		Object.keys( baseline )
-			.filter( ( key ) => ! [ 'term_id', 'revision' ].includes( key ) )
+			.filter(
+				( key ) => ! [ 'term_id', 'revision', 'logo' ].includes( key )
+			)
 			.filter( ( key ) => current[ key ] !== baseline[ key ] )
 			.map( ( key ) => [ key, current[ key ] ] )
+	);
+
+export const hasProfileChanges = ( current, baseline ) =>
+	Boolean(
+		current &&
+		baseline &&
+		Object.keys( profileChanges( current, baseline ) ).length
 	);
 
 export const normalizeKey = ( value ) =>

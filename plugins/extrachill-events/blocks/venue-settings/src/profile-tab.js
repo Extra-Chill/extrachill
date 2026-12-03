@@ -1,4 +1,9 @@
 /**
+ * WordPress dependencies
+ */
+import { useRef } from '@wordpress/element';
+
+/**
  * External dependencies
  */
 import {
@@ -12,7 +17,7 @@ import {
  * Internal dependencies
  */
 import { Status } from './status';
-import { sameDocument } from './state';
+import { hasProfileChanges } from './state';
 
 const PROFILE_FIELDS = [
 	[ 'name', 'Venue name', true ],
@@ -54,17 +59,72 @@ export function ProfileTab( {
 	baseline,
 	setProfile,
 	onSave,
+	onLogoChange,
 	saving,
 	status,
 	idPrefix = '',
 } ) {
-	const dirty = profile && baseline && ! sameDocument( profile, baseline );
+	const logoInput = useRef( null );
+	const dirty = hasProfileChanges( profile, baseline );
+	const hasLogo = profile.logo_attachment_id > 0;
 	return (
 		<Panel>
 			<PanelHeader
 				title="Public venue profile"
 				description="These fields update the canonical Events venue profile."
 			/>
+			<h3>Venue logo</h3>
+			<div className="ec-venue-settings__logo">
+				{ profile.logo?.url ? (
+					<img
+						className="ec-venue-settings__logo-preview"
+						src={ profile.logo.url }
+						alt={ profile.logo.alt || 'Current venue logo' }
+					/>
+				) : (
+					<span>
+						{ hasLogo
+							? 'Logo preview unavailable.'
+							: 'No logo set.' }
+					</span>
+				) }
+				<div className="ec-venue-settings__logo-actions">
+					<input
+						ref={ logoInput }
+						type="file"
+						accept="image/jpeg,image/png,image/gif,image/webp"
+						aria-label="Venue logo file"
+						hidden
+						disabled={ saving }
+						onChange={ ( event ) => {
+							const file = event.target.files[ 0 ];
+							event.target.value = '';
+							if ( file ) {
+								onLogoChange( file );
+							}
+						} }
+					/>
+					<button
+						type="button"
+						className="button-2 button-small"
+						disabled={ saving }
+						onClick={ () => logoInput.current.click() }
+					>
+						{ hasLogo ? 'Replace logo' : 'Upload logo' }
+					</button>
+					{ hasLogo && (
+						<button
+							type="button"
+							className="button-danger button-small"
+							disabled={ saving }
+							onClick={ () => onLogoChange( null ) }
+						>
+							Remove logo
+						</button>
+					) }
+				</div>
+			</div>
+			{ status?.forLogo && <Status state={ status } /> }
 			{ visibleProfileFields( profile ).map(
 				( [ key, label, required ] ) => (
 					<FieldGroup
@@ -77,6 +137,7 @@ export function ProfileTab( {
 							<textarea
 								id={ `${ idPrefix }venue-profile-${ key }` }
 								rows="5"
+								disabled={ saving }
 								value={ profile[ key ] }
 								onChange={ ( event ) =>
 									setProfile( {
@@ -89,6 +150,7 @@ export function ProfileTab( {
 							<input
 								id={ `${ idPrefix }venue-profile-${ key }` }
 								type={ profileInputType( key ) }
+								disabled={ saving }
 								value={ profile[ key ] }
 								required={ required }
 								onChange={ ( event ) =>
@@ -102,7 +164,7 @@ export function ProfileTab( {
 					</FieldGroup>
 				)
 			) }
-			<Status state={ status } />
+			{ ! status?.forLogo && <Status state={ status } /> }
 			<ActionRow>
 				<button
 					type="button"

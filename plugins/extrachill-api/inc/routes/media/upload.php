@@ -12,6 +12,7 @@
  * - link_page_profile: Link page profile image (target_id = artist_id)
  * - link_page_background: Link page background (target_id = artist_id)
  * - content_embed: Content image embed (target_id = optional post_id)
+ * - venue_logo: Upload only on Events (target_id = venue term ID); assign via update-venue-profile
  *
  * Product images are owned by the Shop: POST/DELETE /shop/products/{id}/images.
  */
@@ -42,6 +43,7 @@ function extrachill_api_register_media_routes() {
 							'link_page_profile',
 							'link_page_background',
 							'content_embed',
+							'venue_logo',
 						),
 						'validate_callback' => 'rest_validate_request_arg',
 					),
@@ -120,6 +122,14 @@ function extrachill_api_media_permission_check( WP_REST_Request $request ) {
 			);
 		}
 		return true;
+	}
+
+	if ( 'venue_logo' === $context ) {
+		if ( ! class_exists( \ExtraChillEvents\Core\VenueProfile::class ) ) {
+			return new WP_Error( 'dependency_missing', 'Events venue profiles are unavailable.', array( 'status' => 503 ) );
+		}
+
+		return ( new \ExtraChillEvents\Core\VenueProfile() )->authorize( (int) $target_id, $user_id );
 	}
 
 	// Artist contexts: check ec_can_manage_artist
@@ -313,6 +323,10 @@ function extrachill_api_media_assign( $context, $target_id, $attachment_id ) {
 			);
 			/* Retain previous media: it may still be referenced by other content. */
 			return is_wp_error( $result ) ? $result : null;
+
+		case 'venue_logo':
+			// Only the revision-checked profile ability assigns or clears the logo.
+			return null;
 
 		case 'content_embed':
 			// No assignment needed, attachment is already created
