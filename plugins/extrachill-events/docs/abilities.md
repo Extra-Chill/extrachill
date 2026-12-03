@@ -536,7 +536,7 @@ Registration: [`upcoming-shows-for-owner.php`](../inc/Abilities/upcoming-shows-f
 
 - **Purpose:** Return public upcoming shows for a published, bound artist profile or an existing Events-site venue or promoter term. Invalid or unsupported references return an empty list.
 - **Input:** `owner_reference` (string, required); `limit` (integer, 1–25, default 10).
-- **Output:** `object {upcoming: array<object>}`. Items use the Events By Artist shape and include `ticket_url`, falling back to the event permalink when a direct ticket link is unavailable.
+- **Output:** `object {owner_type: string, upcoming: array<object>}`. `owner_type` is `artist`, `venue` or `promoter` (empty when the reference is unsupported). Items use the Events By Artist shape (`event_id`, `title`, `permalink`, `venue_name`, `date_iso`, `date_display`, `time_display`, empty when the start time is unknown) plus `artist_names` (array of strings, lineup order). Link Pages render these rows; ticket links live on the event page.
 - **Exposure:** Public read-only REST ability (`GET` on its `/run` route).
 
 ## Filters

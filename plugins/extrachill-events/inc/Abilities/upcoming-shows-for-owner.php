@@ -35,9 +35,28 @@ function extrachill_events_register_upcoming_shows_for_owner_ability(): void {
 			'output_schema'       => array(
 				'type'       => 'object',
 				'properties' => array(
-					'upcoming' => array(
+					'owner_type' => array(
+						'type' => 'string',
+						'enum' => array( '', 'artist', 'venue', 'promoter' ),
+					),
+					'upcoming'   => array(
 						'type'  => 'array',
-						'items' => array( 'type' => 'object' ),
+						'items' => array(
+							'type'       => 'object',
+							'properties' => array(
+								'event_id'     => array( 'type' => 'integer' ),
+								'title'        => array( 'type' => 'string' ),
+								'permalink'    => array( 'type' => 'string' ),
+								'venue_name'   => array( 'type' => 'string' ),
+								'date_iso'     => array( 'type' => 'string' ),
+								'date_display' => array( 'type' => 'string' ),
+								'time_display' => array( 'type' => 'string' ),
+								'artist_names' => array(
+									'type'  => 'array',
+									'items' => array( 'type' => 'string' ),
+								),
+							),
+						),
 					),
 				),
 			),
@@ -57,11 +76,19 @@ function extrachill_events_register_upcoming_shows_for_owner_ability(): void {
 /**
  * Resolve an owner to its Events-site term and return its upcoming shows.
  *
+ * Each show carries the Events By Artist fields (including `time_display`,
+ * empty when the start time is unknown) plus `artist_names` in lineup order.
+ * `owner_type` (`artist`, `venue` or `promoter`) lets renderers pick a
+ * subtitle that does not repeat the owner.
+ *
  * @param array $input Owner reference and optional limit.
- * @return array{upcoming:array}
+ * @return array{owner_type:string,upcoming:array}
  */
 function extrachill_events_ability_upcoming_shows_for_owner( array $input ): array {
-	$empty = array( 'upcoming' => array() );
+	$empty = array(
+		'owner_type' => '',
+		'upcoming'   => array(),
+	);
 	if ( ! function_exists( 'ec_parse_link_page_owner_reference' ) || ! function_exists( 'ec_get_blog_id' ) ) {
 		return $empty;
 	}
@@ -101,5 +128,8 @@ function extrachill_events_ability_upcoming_shows_for_owner( array $input ): arr
 		true
 	);
 
-	return is_wp_error( $result ) ? $empty : array( 'upcoming' => $result['upcoming'] ?? array() );
+	return is_wp_error( $result ) ? $empty : array(
+		'owner_type' => $taxonomy,
+		'upcoming'   => $result['upcoming'] ?? array(),
+	);
 }

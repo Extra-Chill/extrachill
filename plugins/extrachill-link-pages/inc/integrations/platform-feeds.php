@@ -135,16 +135,43 @@ function ec_link_page_shows_feed_items( $context, $config, $limit ) {
 	} else {
 		return array();
 	}
-	return is_array( $result ) ? array_map(
+	if ( ! is_array( $result ) ) {
+		return array();
+	}
+	$owner_type = (string) ( $result['owner_type'] ?? '' );
+	return array_map(
 		static fn( $show ) => array(
-			'title'      => $show['title'] ?? '',
-			'url'        => $show['permalink'] ?? '',
-			'date'       => $show['date_iso'] ?? '',
-			'excerpt'    => ! empty( $show['venue_name'] ) ? $show['venue_name'] : ( $show['date_display'] ?? '' ),
-			'ticket_url' => $show['ticket_url'] ?? '',
+			'title'   => $show['title'] ?? '',
+			'url'     => $show['permalink'] ?? '',
+			'date'    => $show['date_iso'] ?? '',
+			'excerpt' => ec_link_page_show_subtitle( is_array( $show ) ? $show : array(), $owner_type ),
 		),
 		$result['upcoming'] ?? array()
-	) : array();
+	);
+}
+
+/**
+ * Subtitle for one show row; the date is already shown beside it.
+ *
+ * Venue pages would repeat the owner as the venue name, so they show the
+ * start time and lineup instead. Artist and promoter pages show the venue.
+ *
+ * @param array  $show       Show from `extrachill-events/upcoming-shows-for-owner`.
+ * @param string $owner_type `artist`, `venue` or `promoter`.
+ * @return string
+ */
+function ec_link_page_show_subtitle( array $show, $owner_type ) {
+	if ( 'venue' !== $owner_type ) {
+		return ! empty( $show['venue_name'] ) ? (string) $show['venue_name'] : (string) ( $show['date_display'] ?? '' );
+	}
+	$title   = strtolower( trim( (string) ( $show['title'] ?? '' ) ) );
+	$artists = array_filter(
+		array_map( 'strval', is_array( $show['artist_names'] ?? null ) ? $show['artist_names'] : array() ),
+		// A title that is just the artist name says it already.
+		static fn( $name ) => '' !== trim( $name ) && strtolower( trim( $name ) ) !== $title
+	);
+	$parts = array_filter( array( trim( (string) ( $show['time_display'] ?? '' ) ), implode( ', ', $artists ) ), 'strlen' );
+	return implode( ' · ', $parts );
 }
 
 /**

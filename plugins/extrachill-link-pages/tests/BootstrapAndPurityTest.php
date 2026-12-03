@@ -48,7 +48,8 @@ final class BootstrapAndPurityTest extends TestCase {
 			$direct['input']
 		);
 		$this->assertCount( 1, $direct['items'] );
-		$this->assertSame( 'https://events.test/local-show/', $direct['items'][0]['ticket_url'] );
+		$this->assertSame( '8:00 pm · The Drin', $direct['items'][0]['excerpt'] );
+		$this->assertArrayNotHasKey( 'ticket_url', $direct['items'][0] );
 	}
 
 	public function test_activation_coexists_with_loaded_fallback_symbols(): void {

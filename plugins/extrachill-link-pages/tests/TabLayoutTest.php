@@ -376,8 +376,10 @@ final class TabLayoutTest extends TestCase {
 		$this->assertStringContainsString( '<time datetime="2026-06-01">Mon, Jun 1, 2026</time>', $html );
 		$this->assertStringContainsString( '<span class="extrch-link-page-feed-excerpt">The Royal American</span>', $html );
 		$this->assertStringContainsString( 'href="https://events.test/tonight"', $html );
-		$this->assertStringContainsString( 'class="extrch-link-button-wrapper extrch-link-page-feed-tickets" href="https://tickets.test/tonight"', $html );
-		$this->assertSame( 1, substr_count( $html, 'extrch-link-page-feed-tickets' ), 'Only shows with a ticket URL get a ticket link.' );
+		$this->assertStringNotContainsString( 'https://tickets.test/tonight', $html, 'Ticket links live on the event page, not the card.' );
+		$this->assertStringNotContainsString( 'feed-tickets', $html );
+		$this->assertStringNotContainsString( 'has-tickets', $html );
+		$this->assertSame( substr_count( $html, '<li>' ), substr_count( $html, '<a ' ), 'Each show is one tap target.' );
 
 		// Once every show has passed, the section renders no list at all.
 		$GLOBALS['ec_test']['now'] = strtotime( '2026-10-01T00:00:00Z' );
@@ -472,29 +474,37 @@ final class TabLayoutTest extends TestCase {
 
 	public function test_shows_feed_uses_the_same_events_ability_for_each_owner_type(): void {
 		$GLOBALS['ec_test']['cross_site_requests'] = array();
-		$GLOBALS['ec_test']['cross_site_response'] = array(
-			'upcoming' => array(
-				array(
-					'title'      => 'Local Show',
-					'permalink'  => 'https://events.test/local-show/',
-					'date_iso'   => '2030-06-14T20:00:00+00:00',
-					'venue_name' => 'Lo-Fi',
-					'ticket_url' => 'https://tickets.test/local-show/',
-				),
-			),
+		$show = array(
+			'title'        => 'Local Show',
+			'permalink'    => 'https://events.test/local-show/',
+			'date_iso'     => '2030-06-14T20:00:00+00:00',
+			'venue_name'   => 'Lo-Fi',
+			'time_display' => '8:00 pm',
+			'artist_names' => array( 'The Drin', 'Blimps' ),
+			'ticket_url'   => 'https://tickets.test/local-show/',
 		);
-		foreach ( array( 'post:4:artist_profile:12', 'term:7:venue:1524', 'term:7:promoter:220' ) as $index => $reference ) {
+		$cases = array(
+			'post:4:artist_profile:12' => array( 'artist', 'Lo-Fi' ),
+			'term:7:venue:1524'        => array( 'venue', '8:00 pm · The Drin, Blimps' ),
+			'term:7:promoter:220'      => array( 'promoter', 'Lo-Fi' ),
+		);
+		$index = 0;
+		foreach ( $cases as $reference => list( $owner_type, $excerpt ) ) {
+			$GLOBALS['ec_test']['cross_site_response'] = array(
+				'owner_type' => $owner_type,
+				'upcoming'   => array( $show ),
+			);
 			$this->assertSame(
 				array(
 					array(
-						'title'      => 'Local Show',
-						'url'        => 'https://events.test/local-show/',
-						'date'       => '2030-06-14T20:00:00+00:00',
-						'excerpt'    => 'Lo-Fi',
-						'ticket_url' => 'https://tickets.test/local-show/',
+						'title'   => 'Local Show',
+						'url'     => 'https://events.test/local-show/',
+						'date'    => '2030-06-14T20:00:00+00:00',
+						'excerpt' => $excerpt,
 					),
 				),
-				ec_link_page_shows_feed_items( array( 'owner_reference' => $reference ), array( 'type' => 'shows' ), 3 )
+				ec_link_page_shows_feed_items( array( 'owner_reference' => $reference ), array( 'type' => 'shows' ), 3 ),
+				$reference
 			);
 			$this->assertSame(
 				array(
@@ -510,8 +520,78 @@ final class TabLayoutTest extends TestCase {
 						),
 					),
 				),
-				$GLOBALS['ec_test']['cross_site_requests'][ $index ]
+				$GLOBALS['ec_test']['cross_site_requests'][ $index++ ]
 			);
+		}
+	}
+
+	public function test_venue_show_subtitle_uses_time_and_lineup_without_repeating_the_title(): void {
+		$base = array(
+			'title'      => 'Grady Spencer & The Vegabonds',
+			'venue_name' => 'Lo-Fi Brewing',
+		);
+		$this->assertSame( '8:00 pm', ec_link_page_show_subtitle( $base + array( 'time_display' => '8:00 pm', 'artist_names' => array( 'Grady Spencer & The Vegabonds' ) ), 'venue' ), 'A lineup that is just the title adds nothing.' );
+		$this->assertSame( 'Bill Wilson', ec_link_page_show_subtitle( array( 'title' => 'Soul of Christmas', 'time_display' => '', 'artist_names' => array( 'Bill Wilson' ) ), 'venue' ) );
+		$this->assertSame( '', ec_link_page_show_subtitle( $base, 'venue' ), 'Venue pages never fall back to the venue name.' );
+		$this->assertSame( 'Lo-Fi Brewing', ec_link_page_show_subtitle( $base + array( 'time_display' => '8:00 pm' ), 'artist' ) );
+		$this->assertSame( 'Lo-Fi Brewing', ec_link_page_show_subtitle( $base, 'promoter' ) );
+		$this->assertSame( 'Jun 14', ec_link_page_show_subtitle( array( 'date_display' => 'Jun 14' ), '' ), 'Older Events responses keep the artist behavior.' );
+	}
+
+	public function test_shows_feed_renders_one_link_per_show_with_owner_subtitle(): void {
+		ec_register_link_page_feed_sources();
+		$GLOBALS['ec_test']['now'] = strtotime( '2030-06-01T12:00:00Z' );
+		$shows = array(
+			array(
+				'title'        => 'The Drin w/ Blimps',
+				'permalink'    => 'https://events.test/the-drin/',
+				'date_iso'     => '2030-06-14T20:00:00+00:00',
+				'venue_name'   => 'Lo-Fi Brewing',
+				'time_display' => '8:00 pm',
+				'artist_names' => array( 'The Drin', 'Blimps' ),
+				'ticket_url'   => 'https://tickets.test/the-drin/',
+			),
+			array(
+				'title'        => 'Funk Jam',
+				'permalink'    => 'https://events.test/funk-jam/',
+				'date_iso'     => '2030-06-15T19:00:00+00:00',
+				'venue_name'   => 'Lo-Fi Brewing',
+				'time_display' => '7:00 pm',
+				'artist_names' => array(),
+			),
+		);
+		$cases = array(
+			'artist'   => array( 'post:4:artist_profile:12', array( 'Lo-Fi Brewing', 'Lo-Fi Brewing' ) ),
+			'venue'    => array( 'term:7:venue:1524', array( '8:00 pm · The Drin, Blimps', '7:00 pm' ) ),
+			'promoter' => array( 'term:7:promoter:220', array( 'Lo-Fi Brewing', 'Lo-Fi Brewing' ) ),
+		);
+		foreach ( $cases as $owner_type => list( $reference, $subtitles ) ) {
+			ec_register_link_page_section_source(
+				'shows_' . $owner_type,
+				array(
+					'label'      => 'Shows',
+					'order'      => 'upcoming',
+					'feed_items' => static fn( $context, $config, $limit ) => ec_link_page_shows_feed_items( array( 'owner_reference' => $reference ), $config, $limit ),
+				)
+			);
+			$GLOBALS['ec_test']['cross_site_response'] = array(
+				'owner_type' => $owner_type,
+				'upcoming'   => $shows,
+			);
+			$feed                  = $this->rss_feed();
+			$feed['section_title'] = 'Shows';
+			$feed['source_config'] = array( 'sources' => array( array( 'type' => 'shows_' . $owner_type ) ) );
+			$html                  = ec_render_link_page_feed( $feed, 40 );
+
+			$this->assertSame( 2, substr_count( $html, '<li>' ), $owner_type );
+			$this->assertSame( 2, substr_count( $html, '<a ' ), $owner_type . ': one tap target per show.' );
+			$this->assertStringContainsString( 'class="extrch-link-button-wrapper extrch-link-page-feed-card" href="https://events.test/the-drin/"', $html );
+			$this->assertStringNotContainsString( 'tickets.test', $html, $owner_type );
+			$this->assertStringNotContainsString( 'Tickets', $html, $owner_type );
+			foreach ( $subtitles as $subtitle ) {
+				$this->assertStringContainsString( '<span class="extrch-link-page-feed-excerpt">' . esc_html( $subtitle ) . '</span>', $html, $owner_type );
+			}
+			$this->assertSame( count( array_unique( $subtitles ) ) > 1 ? 1 : 2, substr_count( $html, '<span class="extrch-link-page-feed-excerpt">' . esc_html( $subtitles[0] ) . '</span>' ), $owner_type );
 		}
 	}
 

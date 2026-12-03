@@ -16,13 +16,15 @@ if ( 'direct' === getenv( 'SHOWS_ADAPTER' ) ) {
 	function extrachill_events_ability_upcoming_shows_for_owner( $input ) {
 		$GLOBALS['ec_test']['direct_shows_input'] = $input;
 		return array(
-			'upcoming' => array(
+			'owner_type' => 'venue',
+			'upcoming'   => array(
 				array(
-					'title'      => 'Local Show',
-					'permalink'  => 'https://events.test/local-show/',
-					'date_iso'   => '2030-06-14T20:00:00+00:00',
-					'venue_name' => 'Lo-Fi',
-					'ticket_url' => 'https://events.test/local-show/',
+					'title'        => 'Local Show',
+					'permalink'    => 'https://events.test/local-show/',
+					'date_iso'     => '2030-06-14T20:00:00+00:00',
+					'venue_name'   => 'Lo-Fi',
+					'time_display' => '8:00 pm',
+					'artist_names' => array( 'The Drin' ),
 				),
 			),
 		);

@@ -114,10 +114,10 @@ function extrachill_events_ability_events_by_artist( array $input ) {
  * Run the canonical term query and event hydration in Events-site context.
  *
  * @param array $input Local taxonomy, term ID and optional scope and limit.
- * @param bool  $with_upcoming_tickets Include ticket links on upcoming items.
+ * @param bool  $with_lineups Add each upcoming event's `artist_names`, in lineup order.
  * @return array|WP_Error
  */
-function extrachill_events_query_events_by_term( array $input, bool $with_upcoming_tickets = false ) {
+function extrachill_events_query_events_by_term( array $input, bool $with_lineups = false ) {
 	$ability = wp_get_ability( 'data-machine-events/events-by-term' );
 	if ( ! $ability ) {
 		return new WP_Error( 'ability_unavailable', __( 'The events-by-term ability is not available.', 'extrachill-events' ), array( 'status' => 500 ) );
@@ -131,25 +131,40 @@ function extrachill_events_query_events_by_term( array $input, bool $with_upcomi
 	switch_to_blog( $events_blog_id );
 	try {
 		$result = $ability->execute( $input );
-		if ( $with_upcoming_tickets && is_array( $result ) ) {
+		if ( $with_lineups && is_array( $result ) ) {
 			foreach ( $result['upcoming'] ?? array() as $index => $event ) {
-				$url      = (string) ( $event['ticket_url'] ?? '' );
-				$event_id = (int) ( $event['event_id'] ?? 0 );
-				if ( '' === $url && $event_id > 0 ) {
-					$url = (string) get_post_meta( $event_id, '_datamachine_ticket_url', true );
-				}
-				$url = esc_url_raw( $url, array( 'http', 'https' ) );
-				// Gated tickets must be opened from the event page, not exposed as raw links.
-				if ( function_exists( '\DataMachineEvents\Core\data_machine_events_is_gated_ticket_url' ) && \DataMachineEvents\Core\data_machine_events_is_gated_ticket_url( $url ) ) {
-					$url = '';
-				}
-				$result['upcoming'][ $index ]['ticket_url'] = '' !== $url ? $url : $event['permalink'];
+				$result['upcoming'][ $index ]['artist_names'] = extrachill_events_event_artist_names( (int) ( $event['event_id'] ?? 0 ) );
 			}
 		}
 		return $result;
 	} finally {
 		restore_current_blog();
 	}
+}
+
+/**
+ * Read an event's artist names in lineup order, on the current (Events) blog.
+ *
+ * @param int $event_id Event post ID.
+ * @return string[]
+ */
+function extrachill_events_event_artist_names( int $event_id ): array {
+	if ( $event_id < 1 ) {
+		return array();
+	}
+	$names = wp_get_object_terms(
+		$event_id,
+		'artist',
+		array(
+			'fields'  => 'names',
+			'orderby' => 'term_order',
+		)
+	);
+	if ( ! is_array( $names ) ) {
+		return array();
+	}
+	$names = array_map( static fn( $name ) => html_entity_decode( (string) $name, ENT_QUOTES, 'UTF-8' ), $names );
+	return array_values( array_filter( $names, static fn( $name ) => '' !== trim( $name ) ) );
 }
 
 /**
