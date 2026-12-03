@@ -600,20 +600,21 @@ abstract class Owned_Link_Pages {
 		if ( is_wp_error( $link_page_id ) || ! $link_page_id ) {
 			return is_wp_error( $link_page_id ) ? $link_page_id : self::not_found();
 		}
+		$source_id = null;
+		$snapshot  = self::build_snapshot( $owner_id, $reference, $source_id );
+		if ( is_wp_error( $snapshot ) ) {
+			return $snapshot;
+		}
 		return ec_with_link_page_storage_blog(
-			static function () use ( $link_page_id, $reference, $trusted, $owner_id ) {
+			static function () use ( $link_page_id, $snapshot, $source_id, $trusted, $owner_id ) {
 				return ec_with_link_page_lock_scope(
 					(int) $link_page_id,
-					static function () use ( $link_page_id, $reference, $trusted, $owner_id ) {
+					static function () use ( $link_page_id, $snapshot, $source_id, $trusted, $owner_id ) {
 						if ( ! $trusted ) {
 							$allowed = static::authorize( $owner_id );
 							if ( true !== $allowed ) {
 								return $allowed;
 							}
-						}
-						$snapshot = self::build_snapshot( $owner_id, $reference, $source_id );
-						if ( is_wp_error( $snapshot ) ) {
-							return $snapshot;
 						}
 						$saved = self::save_owner_state_locked( (int) $link_page_id, $snapshot, $source_id, 'refresh' );
 						return self::compose_response( $saved, $snapshot );
