@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.51.0] - 2026-12-03
+
+### Added
+- require human confirmation for Seller Agreement acceptance
+
 ## [2.50.0] - 2026-12-02
 
 ### Added
