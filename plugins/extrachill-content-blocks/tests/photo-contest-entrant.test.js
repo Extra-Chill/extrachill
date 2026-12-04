@@ -373,7 +373,7 @@ for ( const duplicate of [ false, true ] ) {
 				node.children.includes(
 					duplicate
 						? "You already entered, here's your entry"
-						: "You're in, Entrant! 🎉"
+						: "You're in, Entrant!"
 				)
 			)
 		);

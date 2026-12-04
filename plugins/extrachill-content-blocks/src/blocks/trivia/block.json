@@ -43,10 +43,10 @@
     "resultMessages": {
       "type": "object",
       "default": {
-        "excellent": "🏆 Trivia Master!",
-        "good": "🎉 Great Job!",
-        "okay": "👍 Not Bad!",
-        "poor": "🤔 Keep Trying!"
+        "excellent": "Trivia Master!",
+        "good": "Great Job!",
+        "okay": "Not Bad!",
+        "poor": "Keep Trying!"
       }
     },
     "scoreRanges": {

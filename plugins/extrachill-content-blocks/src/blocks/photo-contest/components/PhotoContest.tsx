@@ -351,7 +351,7 @@ export function PhotoContest( config: ContestConfig ) {
 				<div className="card extrachill-blocks-photo-contest-submitted">
 					<h4>
 						{ justEntered
-							? `You're in, ${ myEntry.display_name }! 🎉`
+							? `You're in, ${ myEntry.display_name }!`
 							: `Your entry: ${ myEntry.display_name }` }
 					</h4>
 					<div className="extrachill-blocks-photo-contest-entry-image-wrap">
@@ -409,7 +409,7 @@ export function PhotoContest( config: ContestConfig ) {
 			{ showFinalists && entries !== null && (
 				<>
 					<h3 className="extrachill-blocks-photo-contest-finalists-heading">
-						🏆 Finalists
+						Finalists
 					</h3>
 					<div className="extrachill-blocks-photo-contest-grid extrachill-blocks-photo-contest-finalists">
 						{ finalists.map( ( entry, index ) => (

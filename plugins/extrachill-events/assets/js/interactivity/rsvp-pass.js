@@ -417,7 +417,7 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 		},
 
 		/**
-		 * Door list Check in: a ✅ before the name and a disabled green
+		 * Door list Check in: a check mark before the name and a disabled green
 		 * "Checked in" in place of the button (extrachill#1246).
 		 *
 		 * @return {Promise<void>} Settles when the request finishes.

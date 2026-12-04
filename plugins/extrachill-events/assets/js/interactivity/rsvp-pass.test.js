@@ -325,7 +325,7 @@ describe( 'RSVP door list check-in', () => {
 
 	beforeEach( () => seedState() );
 
-	it( 'swaps Check in for a ✅ and the green Checked in state on success', async () => {
+	it( 'swaps Check in for a check mark and the green Checked in state on success', async () => {
 		mockFetch( () =>
 			Promise.resolve(
 				respond( {

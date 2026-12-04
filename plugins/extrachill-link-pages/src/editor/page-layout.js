@@ -111,6 +111,27 @@ export const HIDDEN_TAB_TEXT = 'Hidden until it has something to show';
 
 const fieldLabel = ( key, field ) => field?.label || key.replace( /_/g, ' ' );
 
+/**
+ * Decorative source icon. `icon` is a Font Awesome class list from the source
+ * descriptor (Font Awesome is enqueued with the editor).
+ *
+ * @param {Object} props           Props.
+ * @param {string} props.icon      Font Awesome classes, e.g. `fas fa-rss`.
+ * @param {string} props.className Extra classes.
+ * @return {Element|null} Icon or nothing.
+ */
+function SourceIcon( { icon, className = '' } ) {
+	if ( ! icon ) {
+		return null;
+	}
+	return (
+		<i
+			className={ `${ icon }${ className ? ' ' + className : '' }` }
+			aria-hidden="true"
+		/>
+	);
+}
+
 const castField = ( field, value ) =>
 	field?.type === 'integer' ? Number( value ) : value;
 
@@ -550,7 +571,7 @@ export function SourcePicker( {
 				className="ec-surface-card ec-lpe-connect"
 			>
 				<h4>
-					<span aria-hidden="true">{ descriptor.icon }</span> Connect{ ' ' }
+					<SourceIcon icon={ descriptor.icon } /> Connect{ ' ' }
 					{ descriptor.label }
 				</h4>
 				{ fields.map( ( [ key, field ] ) => (
@@ -619,12 +640,10 @@ export function SourcePicker( {
 									: onConnect( { type: source.id } )
 							}
 						>
-							<span
+							<SourceIcon
+								icon={ source.icon }
 								className="ec-lpe-source-card__icon"
-								aria-hidden="true"
-							>
-								{ source.icon }
-							</span>
+							/>
 							<strong>{ source.label }</strong>
 							{ source.description && (
 								<span>{ source.description }</span>
@@ -726,9 +745,7 @@ function FeedSection( { section, sources, save, remove, connectError } ) {
 								key={ `${ item.config.type }-${ i }` }
 								className="ec-lpe-source"
 							>
-								<span aria-hidden="true">
-									{ descriptor?.icon }
-								</span>{ ' ' }
+								<SourceIcon icon={ descriptor?.icon } />{ ' ' }
 								<strong>{ sourceName( item.config ) }</strong>
 								{ primary && item.config[ primary[ 0 ] ] && (
 									<small>

@@ -22,10 +22,10 @@ $correct_answer       = isset( $attributes['correctAnswer'] ) ? (int) $attribute
 $answer_justification = isset( $attributes['answerJustification'] ) ? $attributes['answerJustification'] : '';
 $block_id             = isset( $attributes['blockId'] ) && $attributes['blockId'] ? $attributes['blockId'] : uniqid( 'trivia_', false );
 $result_messages      = isset( $attributes['resultMessages'] ) ? $attributes['resultMessages'] : array(
-	'excellent' => '🏆 Trivia Master!',
-	'good'      => '🎉 Great Job!',
-	'okay'      => '👍 Not Bad!',
-	'poor'      => '🤔 Keep Trying!',
+	'excellent' => 'Trivia Master!',
+	'good'      => 'Great Job!',
+	'okay'      => 'Not Bad!',
+	'poor'      => 'Keep Trying!',
 );
 $score_ranges         = isset( $attributes['scoreRanges'] ) ? $attributes['scoreRanges'] : array(
 	'excellent' => 90,

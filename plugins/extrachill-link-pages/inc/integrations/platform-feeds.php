@@ -13,7 +13,7 @@ function ec_register_link_page_platform_feed_sources() {
 		'shows',
 		array(
 			'label'       => 'Upcoming Shows',
-			'icon'        => '🎟️',
+			'icon'        => 'fas fa-ticket',
 			'description' => 'Your upcoming shows from the Extra Chill calendar.',
 			'feed_items'  => 'ec_link_page_shows_feed_items',
 			'order'       => 'upcoming',
@@ -24,7 +24,7 @@ function ec_register_link_page_platform_feed_sources() {
 		array(
 			'label'         => 'Shop products',
 			'display_label' => 'Shop',
-			'icon'          => '🛍️',
+			'icon'          => 'fas fa-bag-shopping',
 			'description'   => 'Your merch from the Extra Chill shop.',
 			'feed_items'    => 'ec_link_page_products_feed_items',
 			// Products have no meaningful publish-date order; list the newest first.
@@ -40,7 +40,7 @@ function ec_register_link_page_platform_feed_sources() {
 		array(
 			'label'         => 'Extra Chill coverage',
 			'display_label' => 'Extra Chill',
-			'icon'          => '📰',
+			'icon'          => 'fas fa-newspaper',
 			'description'   => 'Articles from Extra Chill about you or written by you.',
 			'feed_items'    => 'ec_link_page_coverage_feed_items',
 			'auto_config'   => 'ec_link_page_coverage_auto_config',

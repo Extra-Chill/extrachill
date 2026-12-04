@@ -26,7 +26,7 @@ const SOURCES = [
 	{
 		id: 'extra_chill_coverage',
 		label: 'Extra Chill coverage',
-		icon: '📰',
+		icon: 'fas fa-newspaper',
 		description: 'Articles from Extra Chill.',
 		feed_schema: {
 			author_id: { type: 'integer', label: 'Author', ui: 'auto' },
@@ -36,7 +36,7 @@ const SOURCES = [
 	{
 		id: 'rss',
 		label: 'RSS / Atom',
-		icon: '📡',
+		icon: 'fas fa-rss',
 		description: 'Posts from any blog.',
 		feed_schema: {
 			url: {
@@ -434,8 +434,8 @@ describe( 'source picker', () => {
 			'Articles from Extra Chill.'
 		);
 		expect(
-			cards[ 1 ].querySelector( '[aria-hidden="true"]' ).textContent
-		).toBe( '📡' );
+			cards[ 1 ].querySelector( '[aria-hidden="true"]' ).className
+		).toBe( 'fas fa-rss ec-lpe-source-card__icon' );
 		await click( cards[ 0 ] );
 		expect( calls() ).toEqual( [
 			[
