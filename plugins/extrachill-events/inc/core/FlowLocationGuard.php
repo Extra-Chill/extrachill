@@ -8,12 +8,9 @@
  * because `location` is a derived taxonomy — the market is determined by
  * the venue's city/state/zip, never by the AI.
  *
- * See Extra-Chill/extrachill-events#98 for full context. This guard is
- * defensive code in extrachill-events because data-machine does not (yet)
- * expose a `datamachine_flow_config_pre_save` filter. A follow-up issue
- * tracks adding that hook upstream; until then, every EC writer that
- * touches flow_config on an `upsert_event` flow must route through this
- * guard.
+ * See Extra-Chill/extrachill-events#98 for full context. Data Machine has
+ * no flow-config pre-save hook, so every EC writer that touches flow_config
+ * on an `upsert_event` flow routes through this guard.
  *
  * @package ExtraChillEvents\Core
  */
