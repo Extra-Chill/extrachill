@@ -747,36 +747,48 @@ function ec_link_pages_runtime_function_contract() {
 function ec_link_pages_layout_component_contracts() {
 	return array(
 		'inc/tabs.php'          => array(
-			'ec_link_page_tabs_available'   => array(
+			'ec_link_page_tabs_available'      => array(
 				'required' => 0,
 				'total'    => 0,
 			),
-			'ec_sanitize_link_page_tabs'    => array(
+			'ec_sanitize_link_page_tabs'       => array(
 				'required' => 2,
 				'total'    => 2,
 			),
-			'ec_link_page_tab_slug'         => array(
+			'ec_link_page_tab_slug'            => array(
 				'required' => 2,
 				'total'    => 2,
 			),
-			'ec_link_page_tab_sections'     => array(
+			'ec_link_page_tab_sections'        => array(
 				'required' => 3,
 				'total'    => 3,
 			),
-			'ec_link_page_split_tab_path'   => array(
+			'ec_link_page_split_tab_path'      => array(
 				'required' => 1,
 				'total'    => 1,
 			),
-			'ec_get_link_page_tab_url'      => array(
+			'ec_get_link_page_tab_url'         => array(
 				'required' => 2,
 				'total'    => 3,
 			),
-			'ec_link_page_active_route_tab' => array(
+			'ec_link_page_active_route_tab'    => array(
 				'required' => 1,
 				'total'    => 1,
 			),
-			'ec_render_link_page_tabs'      => array(
+			'ec_render_link_page_tabs'         => array(
 				'required' => 3,
+				'total'    => 3,
+			),
+			'ec_link_page_section_has_content' => array(
+				'required' => 3,
+				'total'    => 3,
+			),
+			'ec_link_page_hidden_tab_ids'      => array(
+				'required' => 3,
+				'total'    => 3,
+			),
+			'ec_link_page_visible_tabs'        => array(
+				'required' => 2,
 				'total'    => 3,
 			),
 		),
@@ -826,6 +838,18 @@ function ec_link_pages_layout_component_contracts() {
 			'ec_seed_link_page_layout'            => array(
 				'required' => 2,
 				'total'    => 2,
+			),
+			'ec_link_page_preset_candidates'      => array(
+				'required' => 1,
+				'total'    => 2,
+			),
+			'ec_link_page_layout_plan'            => array(
+				'required' => 2,
+				'total'    => 2,
+			),
+			'ec_build_link_page_layout'           => array(
+				'required' => 1,
+				'total'    => 1,
 			),
 			'ec_link_page_tab_ability_specs'      => array(
 				'required' => 0,

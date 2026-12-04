@@ -1002,7 +1002,7 @@ function ec_discover_link_page_feed( $url ) {
 		if ( is_array( $probed ) ) {
 			return $probed;
 		}
-		return new WP_Error( 'link_page_feed_not_found', 'No RSS or Atom feed was found at that address. Paste the feed URL instead.', array( 'status' => 400 ) );
+		return new WP_Error( 'link_page_feed_not_found', 'We couldn\'t find a feed at that address. ' . ec_link_page_feed_services_hint(), array( 'status' => 400 ) );
 	}
 	$feed_body = ec_fetch_link_page_feed_url( $feed_url );
 	if ( is_wp_error( $feed_body ) && 'link_page_feed_url_rejected' === $feed_body->get_error_code() ) {
@@ -1052,6 +1052,34 @@ function ec_probe_link_page_feed_paths( $url ) {
 	return null;
 }
 
+/** Plain-words list of services whose addresses connect. */
+function ec_link_page_feed_services_hint() {
+	return 'Blogs, newsletters and channels on Substack, WordPress, Medium, Ghost and YouTube work: paste the address you share.';
+}
+
+/**
+ * Name of a known service without feeds that owns this URL's host, or ''.
+ *
+ * @param string $url Absolute URL.
+ * @return string
+ */
+function ec_link_page_feedless_host( $url ) {
+	$host = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+	/**
+	 * Filters hosts known to publish no RSS or Atom feed, as domain => name.
+	 * Subdomains match their domain.
+	 *
+	 * @param array<string, string> $hosts Feedless hosts.
+	 */
+	foreach ( (array) apply_filters( 'ec_link_page_feedless_hosts', array( 'bandcamp.com' => 'Bandcamp' ) ) as $domain => $name ) {
+		$domain = strtolower( (string) $domain );
+		if ( '' !== $domain && ( $host === $domain || str_ends_with( $host, '.' . $domain ) ) ) {
+			return (string) $name;
+		}
+	}
+	return '';
+}
+
 /**
  * Connect callback for the rss source: discover the feed behind a pasted URL.
  *
@@ -1073,6 +1101,10 @@ function ec_connect_link_page_rss_source( $source, $context = array() ) {
 	}
 	if ( ! preg_match( '#^https?://#i', $url ) || ! wp_parse_url( $url, PHP_URL_HOST ) ) {
 		return new WP_Error( 'invalid_link_page_feed_url', 'The feed URL must be an absolute HTTP(S) URL.', array( 'status' => 400 ) );
+	}
+	$feedless = ec_link_page_feedless_host( $url );
+	if ( '' !== $feedless ) {
+		return new WP_Error( 'link_page_feed_host_unsupported', sprintf( '%1$s pages don\'t have a feed, so they can\'t be added here. Add your %1$s link on the Links tab instead. ', $feedless ) . ec_link_page_feed_services_hint(), array( 'status' => 400 ) );
 	}
 	$discovered = ec_discover_link_page_feed( $url );
 	if ( is_wp_error( $discovered ) ) {

@@ -13,9 +13,12 @@ import { act } from 'react';
  * Internal dependencies
  */
 import PageLayout, {
+	canSetUp,
+	HIDDEN_TAB_TEXT,
 	moveItem,
 	sectionIdsForTab,
 	statusText,
+	suggestionLabel,
 	visibleFields,
 } from './page-layout';
 
@@ -538,11 +541,121 @@ describe( 'source picker', () => {
 		const url = inputLabelled( 'Website or feed URL' );
 		await type( url, 'https://nofeed.test' );
 		await pressEnter( url );
-		expect( container.querySelector( '[role="alert"]' ).textContent ).toBe(
+		const alerts = container.querySelectorAll( '[role="alert"]' );
+		expect( alerts ).toHaveLength( 1 );
+		expect( alerts[ 0 ].textContent ).toBe(
 			'No RSS or Atom feed was found at that address.'
 		);
+		expect(
+			container.querySelector( '.ec-lpe-connect' ).contains( alerts[ 0 ] )
+		).toBe( true );
 		expect( inputLabelled( 'Website or feed URL' ).value ).toBe(
 			'https://nofeed.test'
 		);
+	} );
+} );
+
+describe( 'set up my page', () => {
+	const STATUS = {
+		shows: { count: 3, summary: '3 upcoming', addable: true },
+		news: {
+			count: 0,
+			summary: 'no articles yet',
+			addable: false,
+		},
+		shop: {
+			count: 0,
+			summary: 'no products yet',
+			addable: false,
+			action: {
+				url: 'https://shop.example.test/manage/',
+				label: 'List your first item',
+			},
+		},
+	};
+
+	it( 'labels suggestions with their current state', () => {
+		expect( suggestionLabel( 'Shows', STATUS.shows ) ).toBe(
+			'Shows · 3 upcoming'
+		);
+		expect( suggestionLabel( 'Shop', STATUS.shop ) ).toBe(
+			'Shop · no products yet'
+		);
+		expect( suggestionLabel( 'Links', undefined ) ).toBe( 'Links' );
+		expect( canSetUp( [ { id: 't1' } ], {} ) ).toBe( true );
+		expect( canSetUp( [ { id: 't1' }, { id: 't2' } ], {} ) ).toBe( false );
+		expect(
+			canSetUp( [ { id: 't1' }, { id: 't2' } ], { shows: STATUS.shows } )
+		).toBe( true );
+	} );
+
+	it( 'shows suggestion state, links an empty shop to its manager and marks hidden tabs', async () => {
+		apiFetch.mockImplementation( () =>
+			Promise.resolve( {
+				...layoutDoc(),
+				hidden_tab_ids: [ 't2' ],
+				presets: STATUS,
+			} )
+		);
+		await act( async () => {
+			root.render(
+				<PageLayout
+					pageId={ 10 }
+					config={ {
+						...CONFIG,
+						presets: { ...CONFIG.presets, shop: 'Shop' },
+					} }
+					dirty={ false }
+					onSaved={ () => Promise.resolve() }
+				/>
+			);
+		} );
+		await flush();
+		const pills = container.querySelectorAll( '.ec-lpe-tab-pill' );
+		expect( pills[ 0 ].textContent ).toBe( 'Links (default)' );
+		expect( pills[ 1 ].textContent ).toBe( 'Writing (hidden)' );
+		expect(
+			pills[ 1 ]
+				.querySelector( '.ec-lpe-tab-pill__hidden' )
+				.getAttribute( 'title' )
+		).toBe( HIDDEN_TAB_TEXT );
+		await click( pills[ 1 ] );
+		expect( container.textContent ).toContain( HIDDEN_TAB_TEXT );
+
+		await click( byLabel( 'Add tab' ) );
+		const suggestions = byLabel( 'Suggested tabs' );
+		expect(
+			Array.from( suggestions.querySelectorAll( 'button' ) ).map(
+				( button ) => button.textContent
+			)
+		).toEqual( [
+			'Shows · 3 upcoming',
+			'News · no articles yet',
+			'Shop · no products yet',
+		] );
+		const links = suggestions.querySelectorAll( 'a' );
+		expect( links ).toHaveLength( 1 );
+		expect( links[ 0 ].textContent ).toBe( 'List your first item' );
+		expect( links[ 0 ].getAttribute( 'href' ) ).toBe(
+			'https://shop.example.test/manage/'
+		);
+	} );
+
+	it( 'runs the setup ability and says when there is nothing to add', async () => {
+		const single = () => ( {
+			...layoutDoc(),
+			tabs: [ layoutDoc().tabs[ 0 ] ],
+			hidden_tab_ids: [],
+			presets: {},
+		} );
+		apiFetch.mockImplementation( () => Promise.resolve( single() ) );
+		await render();
+		await click( byText( 'button', 'Set up my page' ) );
+		expect( calls() ).toEqual( [
+			[ 'setup-link-page-layout', { link_page_id: 10 } ],
+		] );
+		expect(
+			container.querySelector( '[role="status"]' ).textContent
+		).toContain( 'Nothing new to add yet.' );
 	} );
 } );

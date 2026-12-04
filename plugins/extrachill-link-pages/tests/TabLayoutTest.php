@@ -710,7 +710,7 @@ final class TabLayoutTest extends TestCase {
 		ec_register_link_page_platform_feed_sources();
 		ec_register_link_page_tab_abilities();
 		$abilities = $GLOBALS['ec_test']['abilities'];
-		$this->assertCount( 10, $abilities );
+		$this->assertCount( 11, $abilities );
 		foreach ( $abilities as $ability ) {
 			$schema = $ability['input_schema'];
 			$this->assertContains( 'link_page_id', $schema['required'] );

@@ -186,3 +186,41 @@ function ec_render_link_page_feed( $section, $link_page_id ) {
 	require EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'templates/components/feed.php';
 	return ob_get_clean();
 }
+
+/**
+ * Count the items one configured source would show, capped at `$limit`.
+ *
+ * Calls the source's `feed_items` callback (RSS reads stored items only;
+ * nothing is fetched). Results are remembered for the request, so the tab
+ * bar, route and editor checks share one read per source.
+ *
+ * @param int    $link_page_id    Link Page ID.
+ * @param string $owner_reference Page owner reference.
+ * @param mixed  $source          Configured source.
+ * @param int    $limit           Maximum items to ask for.
+ * @return int
+ */
+function ec_link_page_feed_source_item_count( $link_page_id, $owner_reference, $source, $limit = 1 ) {
+	$descriptor = is_array( $source ) ? ec_link_page_section_source_registry()->get( (string) ( $source['type'] ?? '' ) ) : null;
+	if ( ! is_callable( $descriptor['feed_items'] ?? null ) ) {
+		return 0;
+	}
+	$limit = max( 1, min( 25, (int) $limit ) );
+	$key   = (int) $link_page_id . '|' . $owner_reference . '|' . wp_json_encode( $source );
+	$memo  = $GLOBALS['ec_link_page_feed_item_counts'][ $key ] ?? null;
+	// A smaller earlier read still answers when it was not full.
+	if ( is_array( $memo ) && ( $memo['limit'] >= $limit || $memo['count'] < $memo['limit'] ) ) {
+		return min( $memo['count'], $limit );
+	}
+	$context = array(
+		'owner_reference' => (string) $owner_reference,
+		'link_page_id'    => (int) $link_page_id,
+	);
+	$items   = ec_invoke_link_page_section_source_callback( $descriptor['feed_items'], array( $context, $source, $limit ) );
+	$count   = is_array( $items ) ? min( $limit, count( array_filter( $items, 'is_array' ) ) ) : 0;
+	$GLOBALS['ec_link_page_feed_item_counts'][ $key ] = array(
+		'count' => $count,
+		'limit' => $limit,
+	);
+	return $count;
+}
