@@ -415,7 +415,7 @@ try {
   assert.ok(!calendarRegressionBrowser.args.some((arg) => arg.startsWith('browser-environment-json=')));
   assert.equal(calendarRegressionBrowser.args.find((arg) => arg.startsWith('steps-json=')), demoJourney.steps[0].args.find((arg) => arg.startsWith('steps-json=')), 'regression steps remain unpaced');
   await assert.rejects(buildRecipe({ extrachill_journeys: ['gardner-event-rsvp'], extrachill_demo: true }, packageRoot), /has no demo contract/);
-  const allowedRecipeStepKeys = new Set(['command', 'args', 'metadata', 'allowFailure', 'timeoutMs', 'env', 'code', 'codeFile']);
+  const allowedRecipeStepKeys = new Set(['command', 'args', 'metadata', 'allowFailure', 'timeoutMs', 'env', 'code', 'codeFile', 'parallelGroup']);
   for (const step of demoRecipe.workflow.steps) {
     for (const key of Object.keys(step)) assert.ok(allowedRecipeStepKeys.has(key), `recipe step key '${key}' would fail the WP Codebox recipe schema`);
   }
