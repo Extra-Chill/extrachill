@@ -347,6 +347,9 @@ jobs:
           php-version: '8.4'
           node-version: '24'
           auto-setup: 'false'
+          # Provisions WP Codebox for the network rig gate that follows; the
+          # deploy-only steps skip extension setup (Extra-Chill/homeboy#20180).
+          extension-setup: always
           commands: deploy extrachill-monorepo --ref ${{ steps.sha.outputs.sha }} --outdated --dry-run
           ssh-key: ${{ secrets.EXTRACHILL_DEPLOY_SSH_KEY }}
           ssh-known-hosts: ${{ secrets.EXTRACHILL_DEPLOY_KNOWN_HOSTS }}
