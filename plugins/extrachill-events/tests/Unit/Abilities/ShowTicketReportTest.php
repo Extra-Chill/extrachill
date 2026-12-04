@@ -1,6 +1,7 @@
 <?php
 /**
- * Show sales report, door list CSV export and Buy tickets QR tests (extrachill#1746).
+ * Show sales report, door list downloads (spreadsheet and printable) and
+ * Buy tickets QR tests (extrachill#1746, #2185).
  *
  * @package ExtraChillEvents\Tests
  */
@@ -19,6 +20,11 @@ namespace {
 		'extrachill_events_user_can_manage_event' => static fn( $user_id, $event_id ) => in_array( $user_id, $GLOBALS['str_managers'] ?? array(), true ),
 		'extrachill_events_get_door_list_rows'   => static fn( $event_id ) => array( 'door_rows' => $GLOBALS['str_door_rows'] ?? array() ),
 		'get_userdata'                           => static fn( $id ) => 12 === $id ? (object) array( 'user_email' => 'rsvp@example.com' ) : false,
+		'get_the_title'                          => static fn( $post = 0 ) => 'Night Show',
+		'esc_html'                               => static fn( $text ) => htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' ),
+		'esc_html__'                             => static fn( $text, $domain = null ) => htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' ),
+		'esc_html_e'                             => static function ( $text, $domain = null ) { echo htmlspecialchars( (string) $text, ENT_QUOTES, 'UTF-8' ); },
+		'_n'                                     => static fn( $single, $plural, $number, $domain = null ) => 1 === (int) $number ? $single : $plural,
 		'get_date_from_gmt'                      => static fn( $gmt, $format = 'Y-m-d H:i:s' ) => gmdate( $format, strtotime( $gmt . ' UTC' ) - 5 * 3600 ),
 	) as $name => $impl ) {
 		if ( ! function_exists( $name ) ) {
@@ -262,6 +268,28 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$this->assertSame( 'Ada,ada@example.com,Ticket,VIP,BAND,cs_vip,2026-11-07 22:15', $lines[1] );
 			$this->assertSame( '"Ed, Jr.",rsvp@example.com,Guest list,,,,', $lines[6], 'Accounts get their account email.' );
 			$this->assertCount( 7, $lines );
+		}
+
+		public function test_printable_door_list_opens_offline_with_a_box_per_name() {
+			$GLOBALS['str_door_rows'] = $this->door_rows();
+
+			$print = extrachill_events_door_list_print( 9, 7 );
+
+			$this->assertSame( 'door-list-9.html', $print['filename'] );
+			$html = $print['html'];
+			$this->assertStringContainsString( '<h1>Night Show</h1>', $html );
+			$this->assertStringContainsString( '6 names on the door list.', $html, 'Revoked names are not on the door.' );
+			$this->assertStringContainsString( '<td>Checked in</td>', $html, 'Ada is already in.' );
+			$this->assertSame( 5, substr_count( $html, '[&nbsp;&nbsp;]' ), 'A box to tick for everyone not in yet.' );
+			$this->assertStringContainsString( '=HYPERLINK(&quot;x&quot;)', $html, 'Names are escaped.' );
+			$this->assertDoesNotMatchRegularExpression( '#<(link|script|style|img)\b#i', $html, 'Standalone: nothing to fetch, so it opens with no signal.' );
+			$this->assertStringNotContainsString( 'CSV', $html );
+		}
+
+		public function test_printable_door_list_is_denied_to_people_who_do_not_run_the_show() {
+			$this->assertSame( 'cannot_export_door_list', extrachill_events_door_list_print( 9, 8 )->get_error_code() );
+			$this->assertSame( 'cannot_export_door_list', extrachill_events_door_list_print( 9, 0 )->get_error_code() );
+			$this->assertSame( 'cannot_export_door_list', extrachill_events_door_list_print( 10, 7 )->get_error_code() );
 		}
 
 		public function test_buy_tickets_qr_only_while_the_sale_is_open() {

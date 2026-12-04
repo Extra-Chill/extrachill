@@ -83,7 +83,7 @@ function extrachill_events_parse_eventbrite_attendees( string $csv ) {
 
 	if ( null === $first && null === $full ) {
 		fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- In-memory CSV parse.
-		return new WP_Error( 'eventbrite_import_unrecognized', __( 'That doesn\'t look like an Eventbrite attendee report. In Eventbrite, open the event, go to Reports → Attendee summary, and export it as CSV.', 'extrachill-events' ), array( 'status' => 400 ) );
+		return new WP_Error( 'eventbrite_import_unrecognized', __( 'That doesn\'t look like an Eventbrite attendee report. In Eventbrite, open the event, go to Reports → Attendee summary, and export the spreadsheet file.', 'extrachill-events' ), array( 'status' => 400 ) );
 	}
 
 	$tickets = array();

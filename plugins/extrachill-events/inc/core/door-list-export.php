@@ -1,6 +1,10 @@
 <?php
 /**
- * Door list CSV export and the "Buy tickets" door QR (extrachill#1746).
+ * Door list downloads and the "Buy tickets" door QR (extrachill#1746, #2185).
+ *
+ * Hosts get two downloads, never labelled "CSV": a printable door list (a
+ * self-contained page that opens with no signal, on paper or a phone, with
+ * a box to tick per name) and a spreadsheet of the same names.
  *
  * The export is a host-only download of everyone on the door list with
  * their email, source, ticket type, code, order reference and check-in
@@ -23,6 +27,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 require_once dirname( __DIR__ ) . '/Abilities/ShowTicketReportAbilities.php';
+require_once __DIR__ . '/guest-list-sort.php';
 
 /**
  * Nonced download link for the door list CSV.
@@ -110,6 +115,78 @@ function extrachill_events_serve_door_list_csv(): void {
 	exit;
 }
 add_action( 'admin_post_ec_door_list_csv', 'extrachill_events_serve_door_list_csv' );
+
+/**
+ * Nonced download link for the printable door list (extrachill#2185).
+ *
+ * @param int $event_id Event post ID.
+ * @return string
+ */
+function extrachill_events_door_list_print_url( int $event_id ): string {
+	return wp_nonce_url(
+		add_query_arg(
+			array(
+				'action'   => 'ec_door_list_print',
+				'event_id' => $event_id,
+			),
+			admin_url( 'admin-post.php' )
+		),
+		'ec_door_list_print_' . $event_id
+	);
+}
+
+/**
+ * Build the printable door list for a user who manages the event: one A to
+ * Z table per list (the same sections as the host screen), a box to tick
+ * per name, and "Checked in" for names already in. A standalone page with
+ * no stylesheets, scripts or remote files, so it opens offline.
+ *
+ * @param int $event_id Event post ID.
+ * @param int $user_id  Requesting user.
+ * @return array{filename: string, html: string}|\WP_Error
+ */
+function extrachill_events_door_list_print( int $event_id, int $user_id ) {
+	if ( $user_id < 1 || 'data_machine_events' !== get_post_type( $event_id ) || ! extrachill_events_user_can_manage_event( $user_id, $event_id ) ) {
+		return new \WP_Error( 'cannot_export_door_list', __( 'Only people who run this show can download its door list.', 'extrachill-events' ), array( 'status' => 403 ) );
+	}
+
+	$door_list     = extrachill_events_get_door_list_rows( $event_id );
+	$door_sections = extrachill_events_door_list_sections( extrachill_events_guest_list_door_rows( $door_list['door_rows'] ) );
+	$print_title   = (string) get_the_title( $event_id );
+	$print_when    = function_exists( 'extrachill_events_get_pass_card_time' ) ? extrachill_events_get_pass_card_time( $event_id ) : '';
+
+	ob_start();
+	include dirname( __DIR__, 2 ) . '/templates/door-list-print.php';
+
+	return array(
+		'filename' => 'door-list-' . $event_id . '.html',
+		'html'     => (string) ob_get_clean(),
+	);
+}
+
+/**
+ * Serve the printable door list as a download.
+ *
+ * @hook admin_post_ec_door_list_print
+ */
+function extrachill_events_serve_door_list_print(): void {
+	$event_id = isset( $_GET['event_id'] ) ? absint( $_GET['event_id'] ) : 0;
+	check_admin_referer( 'ec_door_list_print_' . $event_id );
+
+	$print = ec_is_events_site()
+		? extrachill_events_door_list_print( $event_id, (int) get_current_user_id() )
+		: new \WP_Error( 'cannot_export_door_list', __( 'Only people who run this show can download its door list.', 'extrachill-events' ) );
+	if ( is_wp_error( $print ) ) {
+		wp_die( esc_html( $print->get_error_message() ), '', array( 'response' => 403 ) );
+	}
+
+	nocache_headers();
+	header( 'Content-Type: text/html; charset=utf-8' );
+	header( 'Content-Disposition: attachment; filename="' . $print['filename'] . '"' );
+	echo $print['html']; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by templates/door-list-print.php.
+	exit;
+}
+add_action( 'admin_post_ec_door_list_print', 'extrachill_events_serve_door_list_print' );
 
 /**
  * Where the Buy tickets QR points: the event's ticket page while the sale

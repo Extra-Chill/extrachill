@@ -466,7 +466,7 @@ function extrachill_events_import_eventbrite_attendees_from_panel(): void {
 	$file = $_FILES['eventbrite_csv'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Upload metadata; contents are parsed as CSV, never stored as a file.
 	if ( ! is_array( $file ) || UPLOAD_ERR_OK !== (int) ( $file['error'] ?? UPLOAD_ERR_NO_FILE ) || ! is_uploaded_file( (string) $file['tmp_name'] ) ) {
 		wp_die(
-			esc_html__( 'Choose the Eventbrite attendee CSV to upload.', 'extrachill-events' ),
+			esc_html__( 'Choose the Eventbrite attendee spreadsheet file to upload.', 'extrachill-events' ),
 			'',
 			array(
 				'response'  => 400,

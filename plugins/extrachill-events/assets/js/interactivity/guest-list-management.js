@@ -159,6 +159,23 @@ export const { state, actions } = store( 'extrachill/events', {
 		},
 
 		/**
+		 * Action row link (Import list, Manage staffing): open the
+		 * collapsible it points at, then let the jump happen. Without
+		 * JavaScript the link still jumps to the closed section.
+		 */
+		openHostSection() {
+			const { ref } = getElement();
+			const href = ref ? ref.getAttribute( 'href' ) || '' : '';
+			if ( ! href.startsWith( '#' ) ) {
+				return;
+			}
+			const section = document.getElementById( href.slice( 1 ) );
+			if ( section && 'DETAILS' === section.tagName ) {
+				section.open = true;
+			}
+		},
+
+		/**
 		 * Find a name: filter the rows the input controls.
 		 *
 		 * @param {InputEvent} event Input event.

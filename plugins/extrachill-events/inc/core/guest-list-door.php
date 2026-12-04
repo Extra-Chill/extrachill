@@ -4,16 +4,19 @@
  *
  * Decides who may open /guest-list and which view they get (the host
  * screen for anyone who manages the event, otherwise the guest view for
- * the access mode), renders the host screen, and puts the one "Guest
- * Check-In" button on the event page for managers.
+ * the access mode), renders the host screen, and puts the one "Guest /
+ * Attendee Check-In" button on the event page for managers.
  *
- * The host screen is the single home for door and host tools: the
- * check-in lists first (the guest list, then each named list, tickets,
- * imports and standing lists, each A to Z in its own collapsible section,
- * extrachill#1143), then paste/upload names, then the host tools
- * (guest list settings, counts, share link and QR, band invites and
- * requests, owner's lists) in a collapsible section below. The event page
- * itself stays the public listing.
+ * The host screen is the single home for door and host tools: Back to
+ * event, the date and time, title and flyer, the action row (guest list
+ * switch, Import list, Manage staffing; extrachill#2185), then the
+ * check-in lists (the guest list, then each named list, tickets, imports
+ * and standing lists, each A to Z in its own collapsible section,
+ * extrachill#1143), then closed collapsibles: Import list, Manage
+ * staffing, Buy tickets, Going no pass, the sales report with the door
+ * list downloads, and the host tools (guest list settings, share link and
+ * QR, band invites and requests, owner's lists). The event page itself
+ * stays the public listing.
  *
  * @package ExtraChillEvents
  */
@@ -24,6 +27,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once __DIR__ . '/interactivity-rsvp-pass.php';
 require_once __DIR__ . '/guest-list-sort.php';
+require_once __DIR__ . '/guest-list-host-screen.php';
 
 /**
  * Whether a viewer may open an event's /guest-list page (extrachill#1702).
@@ -53,7 +57,9 @@ function extrachill_events_user_can_reach_guest_list_page( int $event_id, int $u
 
 /**
  * The one manager entry point on the event page (extrachill#1702): a red
- * "Guest Check-In" button that opens the host screen on /guest-list.
+ * "Guest / Attendee Check-In" button that opens the host screen on
+ * /guest-list. Same red medium button as the host screen's Back to event,
+ * so the two read as one round trip (extrachill#2185).
  *
  * Managers only; everyone else sees nothing. Rendered on every event a
  * viewer manages, guest list on or off, since the host screen is where the
@@ -82,7 +88,7 @@ function extrachill_events_render_guest_check_in_button( $post_id, $ticket_url =
 	// The hint tells managers this button is not public (extrachill#2091).
 	?>
 	<div class="ec-guest-check-in">
-		<a class="button-danger button-medium" href="<?php echo esc_url( extrachill_events_guest_list_url( $post_id ) ); ?>"><?php esc_html_e( 'Guest Check-In', 'extrachill-events' ); ?></a>
+		<a class="button-danger button-medium" href="<?php echo esc_url( extrachill_events_guest_list_url( $post_id ) ); ?>"><?php esc_html_e( 'Guest / Attendee Check-In', 'extrachill-events' ); ?></a>
 		<span class="ec-guest-check-in__hint"><?php esc_html_e( 'Only organizers see this', 'extrachill-events' ); ?></span>
 	</div>
 	<?php
@@ -259,21 +265,27 @@ function extrachill_events_guest_list_host_tools_html( int $event_id ): string {
 }
 
 /**
- * Whether the host tools section starts open: when the guest list is off
- * (the host came to turn it on), or after a host-tools form redirect
- * (`ec_host_tools`, set by extrachill_events_guest_list_host_tools_url()).
+ * Whether the host tools section starts open: only after a host-tools form
+ * redirect (`ec_host_tools`, set by
+ * extrachill_events_guest_list_host_tools_url()). Every section but the
+ * check-in list starts closed (extrachill#2185); the guest list switch sits
+ * at the top of the screen, so a host with the list off no longer needs
+ * the host tools open to turn it on.
  *
  * @param int $event_id Event post ID.
  * @return bool
  */
 function extrachill_events_guest_list_host_tools_open( int $event_id ): bool {
+	unset( $event_id );
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only flag set by our own redirects.
-	return ! extrachill_events_has_guest_list_page( $event_id ) || isset( $_GET['ec_host_tools'] );
+	return isset( $_GET['ec_host_tools'] );
 }
 
 /**
- * Render the host screen on /guest-list (extrachill#1246, #1702): the show
- * title, the check-in lists with big Check in buttons and one find-a-name
+ * Render the host screen on /guest-list (extrachill#1246, #1702, #2185):
+ * Back to event, the date and time, the show title and flyer, the action
+ * row (guest list switch, Import list, Manage staffing), the check-in
+ * lists with big Check in buttons and one find-a-name
  * box across all of them, an add-names form (paste or CSV/TXT upload, onto
  * the guest list or a named list), then the host tools in a
  * collapsible section. Check-in posts to the extrachill/redeem-event-pass
@@ -308,15 +320,21 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 	$going_rows      = extrachill_events_guest_list_going_rows( $door_list['door_rows'] );
 	$has_guest_list  = extrachill_events_has_guest_list_page( $event_id );
 	$event_title     = (string) get_the_title( $event_id );
-	$pass_image_url  = extrachill_events_get_pass_image_url( $event_id );
-	$pass_image_alt  = '' !== $pass_image_url ? extrachill_events_get_pass_image_alt( $event_id ) : '';
 	$host_tools_html = extrachill_events_guest_list_host_tools_html( $event_id );
 	$host_tools_open = extrachill_events_guest_list_host_tools_open( $event_id );
-	// Sales report, door list CSV and the Buy tickets QR (extrachill#1746).
-	$buy_tickets_url   = function_exists( 'extrachill_events_door_buy_tickets_url' ) ? extrachill_events_door_buy_tickets_url( $event_id ) : '';
-	$buy_tickets_qr    = '' !== $buy_tickets_url ? extrachill_events_buy_tickets_qr_url( $event_id ) : '';
-	$ticket_report     = function_exists( 'extrachill_events_door_ticket_report' ) ? extrachill_events_door_ticket_report( $event_id ) : null;
-	$door_list_csv_url = function_exists( 'extrachill_events_door_list_csv_url' ) ? extrachill_events_door_list_csv_url( $event_id ) : '';
+	// Top of the screen and the action row (extrachill#2185).
+	$heading         = extrachill_events_host_screen_heading( $event_id );
+	$guest_list_on   = extrachill_events_perk_enabled( $event_id );
+	$team            = extrachill_events_host_screen_team( $event_id );
+	$open_section    = extrachill_events_host_screen_open_section();
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only confirmation after our own redirect.
+	$staff_notice = isset( $_GET['ec_staff'] ) ? sanitize_key( wp_unslash( $_GET['ec_staff'] ) ) : '';
+	// Sales report, door list downloads and the Buy tickets QR (extrachill#1746).
+	$buy_tickets_url     = function_exists( 'extrachill_events_door_buy_tickets_url' ) ? extrachill_events_door_buy_tickets_url( $event_id ) : '';
+	$buy_tickets_qr      = '' !== $buy_tickets_url ? extrachill_events_buy_tickets_qr_url( $event_id ) : '';
+	$ticket_report       = function_exists( 'extrachill_events_door_ticket_report' ) ? extrachill_events_door_ticket_report( $event_id ) : null;
+	$door_list_csv_url   = function_exists( 'extrachill_events_door_list_csv_url' ) ? extrachill_events_door_list_csv_url( $event_id ) : '';
+	$door_list_print_url = function_exists( 'extrachill_events_door_list_print_url' ) ? extrachill_events_door_list_print_url( $event_id ) : '';
 
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only counts after the add redirect.
 	$added_summary = isset( $_GET['ec_names_added'] ) ? sanitize_text_field( wp_unslash( $_GET['ec_names_added'] ) ) : '';

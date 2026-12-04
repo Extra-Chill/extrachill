@@ -51,7 +51,7 @@ $eventbrite_summary = isset( $_GET['ec_eventbrite_imported'] ) ? sanitize_text_f
 		</div>
 	<?php endif; ?>
 	<?php if ( $eventbrite_door ) : ?>
-		<p><?php esc_html_e( 'Door list: In Eventbrite, open the event, go to Reports, then Attendee summary, and export as CSV. This adds names for check-in only. Nobody gets emailed and no email addresses are kept.', 'extrachill-events' ); ?></p>
+		<p><?php esc_html_e( 'Door list: In Eventbrite, open the event, go to Reports, then Attendee summary, and export the spreadsheet file. This adds names for check-in only. Nobody gets emailed and no email addresses are kept.', 'extrachill-events' ); ?></p>
 	<?php endif; ?>
 	<?php if ( $eventbrite_venue ) : ?>
 		<p>
@@ -82,10 +82,10 @@ $eventbrite_summary = isset( $_GET['ec_eventbrite_imported'] ) ? sanitize_text_f
 					<?php endif; ?>
 				</select>
 			</label></p>
-			<p><label><?php esc_html_e( 'Eventbrite attendee CSV', 'extrachill-events' ); ?>
+			<p><label><?php esc_html_e( 'Eventbrite attendee spreadsheet file', 'extrachill-events' ); ?>
 				<input type="file" name="eventbrite_csv" accept=".csv,text/csv" required>
 			</label></p>
-			<button type="submit" class="button-2"><?php esc_html_e( 'Import CSV', 'extrachill-events' ); ?></button>
+			<button type="submit" class="button-2"><?php esc_html_e( 'Import list', 'extrachill-events' ); ?></button>
 		</form>
 	<?php endif; ?>
 </div>

@@ -1,15 +1,19 @@
 <?php
 /**
- * One Guest Check-In button on the event page; host tools on /guest-list
- * (extrachill#1702).
+ * One Guest / Attendee Check-In button on the event page; host tools on
+ * /guest-list (extrachill#1702) and the top of the host screen from
+ * Gardner's phone review (extrachill#2185).
  *
  * Covers: the event page carries none of the three manager panels (host
  * guest list panel, owner's lists, door list), pinned or not; managers get
- * exactly one red "Guest Check-In" button in the action row and everyone
+ * exactly one red "Guest / Attendee Check-In" button in the action row and everyone
  * else gets nothing; managers can open /guest-list with the guest list
  * perk off and no tickets while guests keep the existing rule; and the
- * host screen leads with the check-in list, then holds the settings and
- * owner's lists in the collapsible host tools.
+ * host screen opens with Back to event, the date and time, the title and
+ * flyer and the action row (guest list switch, Import list, Manage
+ * staffing), then the check-in list, then closed collapsibles: Import
+ * list, Manage staffing, Buy tickets, Going no pass, the sales report and
+ * the host tools with the settings and owner's lists.
  *
  * Shims share global keys with sibling files in the rsvp-perks-unit suite
  * (`event_management_test` posts/caps, `event_perk_test` meta, and the
@@ -220,6 +224,26 @@ if ( ! function_exists( 'extrachill_events_render_owner_guest_lists' ) ) {
 	}
 }
 
+if ( ! function_exists( 'get_permalink' ) ) {
+	function get_permalink( $post ) {
+		return 'https://events.extrachill.com/events/' . ( is_object( $post ) ? (int) $post->ID : (int) $post );
+	}
+}
+
+if ( ! function_exists( 'add_query_arg' ) ) {
+	function add_query_arg( ...$args ): string {
+		$params = is_array( $args[0] ) ? $args[0] : array( $args[0] => $args[1] );
+		$url    = (string) ( is_array( $args[0] ) ? ( $args[1] ?? '' ) : ( $args[2] ?? '' ) );
+		return $url . ( false === strpos( $url, '?' ) ? '?' : '&' ) . http_build_query( $params );
+	}
+}
+
+if ( ! function_exists( 'sanitize_key' ) ) {
+	function sanitize_key( $key ) {
+		return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $key ) );
+	}
+}
+
 require_once dirname( __DIR__, 3 ) . '/inc/admin/event-perks.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/event-management-authority.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/guest-list-door.php';
@@ -262,7 +286,9 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 			$GLOBALS['event_management_test']['editable_posts'][ self::HOST_ID ],
 			$GLOBALS['event_management_test']['caps'][ self::ADMIN_ID ],
 			$GLOBALS['event_perk_test']['meta'][ self::EVENT_ID ],
-			$GLOBALS['guest_check_in_test']
+			$GLOBALS['event_management_test']['terms'][ self::EVENT_ID ],
+			$GLOBALS['guest_check_in_test'],
+			$GLOBALS['ec_test_ability_resolver']
 		);
 		foreach ( $this->saved_current_user as $key => $value ) {
 			if ( null === $value ) {
@@ -271,7 +297,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 				$GLOBALS[ $key ] = $value;
 			}
 		}
-		unset( $_GET['ec_host_tools'] );
+		unset( $_GET['ec_host_tools'], $_GET['ec_open'], $_GET['ec_staff'] );
 		parent::tearDown();
 	}
 
@@ -339,9 +365,9 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 			$this->assertSame( 1, substr_count( $html, '<a ' ), 'Exactly one control.' );
 			$this->assertStringContainsString( 'class="button-danger button-medium"', $html );
 			$this->assertStringContainsString( 'href="' . extrachill_events_guest_list_url( self::EVENT_ID ) . '"', $html );
-			$this->assertStringContainsString( 'Guest Check-In', $html );
+			$this->assertStringContainsString( 'Guest / Attendee Check-In', $html, 'Renamed (extrachill#2185).' );
 			$this->assertStringContainsString( '<span class="ec-guest-check-in__hint">Only organizers see this</span>', $html, 'Managers are told visitors do not see the button (extrachill#2091).' );
-			$this->assertMatchesRegularExpression( '#^<div class="ec-guest-check-in">\s*<a [^>]*>Guest Check-In</a>\s*<span class="ec-guest-check-in__hint">#', trim( $html ), 'Button and hint share one container.' );
+			$this->assertMatchesRegularExpression( '#^<div class="ec-guest-check-in">\s*<a [^>]*>Guest / Attendee Check-In</a>\s*<span class="ec-guest-check-in__hint">#', trim( $html ), 'Button and hint share one container.' );
 		}
 	}
 
@@ -466,8 +492,11 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( 'data-pass-code="TICKETCODE"', $html );
 		$this->assertStringContainsString( 'data-door-list-filter', $html, 'Find a name.' );
 		$this->assertStringContainsString( 'ec_guest_list_bulk_add', $html );
-		$this->assertStringContainsString( 'Going Only', substr( $html, $details ), 'Going without a pass is listed in the host tools, not the check-in list.' );
-		$this->assertStringNotContainsString( 'Going Only', substr( $html, 0, $details ) );
+		$going = strpos( $html, '<details id="ec-going-no-pass"' );
+		$this->assertNotFalse( $going, 'Going without a pass has its own collapsible.' );
+		$this->assertLessThan( $going, $check_in );
+		$this->assertStringContainsString( 'Going Only', substr( $html, $going ), 'Going without a pass is listed below the check-in list, not on it.' );
+		$this->assertStringNotContainsString( 'Going Only', substr( $html, 0, $going ) );
 		$this->assertDoesNotMatchRegularExpression( '/<details id="ec-host-tools"[^>]*\bopen\b/', $html, 'Host tools start closed once the list is on.' );
 	}
 
@@ -671,15 +700,255 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( "'extrachill/rename-guest-list-passes'", $this->source( 'inc/Abilities/RsvpPassAbilities.php' ) );
 	}
 
-	public function test_host_screen_with_the_perk_off_opens_host_tools(): void {
+	public function test_host_screen_with_the_perk_off_shows_the_switch_not_a_notice(): void {
 		$this->as_user( self::HOST_ID );
 
 		$html = $this->host_screen_html();
 
-		$this->assertMatchesRegularExpression( '/<details id="ec-host-tools"[^>]*\bopen\b/', $html, 'The host came to turn the list on.' );
-		$this->assertStringContainsString( 'The guest list is off for this show.', $html );
+		$this->assertStringNotContainsString( 'The guest list is off for this show.', $html, 'The switch replaces the notice (extrachill#2185).' );
+		$this->assertStringContainsString( '<input type="hidden" name="action" value="ec_guest_list_toggle">', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="enabled" value="1">', $html, 'Tapping turns it on.' );
+		$this->assertMatchesRegularExpression( '#<button type="submit" class="button-secondary button-medium" role="switch" aria-checked="false"[^>]*>Guest list: Off</button>#', $html );
+		$this->assertDoesNotMatchRegularExpression( '/<details id="ec-host-tools"[^>]*\bopen\b/', $html, 'Host tools start closed even with the list off.' );
 		$this->assertStringContainsString( 'settings:' . self::EVENT_ID . ':form', $html );
 		$this->assertStringNotContainsString( 'ec_guest_list_bulk_add', $html, 'Adding names waits until the list is on.' );
+		$this->assertStringContainsString( 'Turn the guest list on with the switch above to add names.', $html );
+	}
+
+	/**
+	 * Stub abilities: each name maps to a callable( $input ) result; calls
+	 * are recorded in guest_check_in_test.ability_calls.
+	 *
+	 * @param array<string, callable> $results Ability name => result maker.
+	 */
+	private function stub_abilities( array $results ): void {
+		$GLOBALS['ec_test_ability_resolver'] = static function ( $name ) use ( $results ) {
+			if ( ! isset( $results[ $name ] ) ) {
+				return null;
+			}
+			$result = $results[ $name ];
+			return new class( $name, $result ) {
+				private string $name;
+				/** @var callable */
+				private $result;
+				public function __construct( string $name, callable $result ) {
+					$this->name   = $name;
+					$this->result = $result;
+				}
+				public function execute( $input ) {
+					$GLOBALS['guest_check_in_test']['ability_calls'][] = array( $this->name, $input );
+					return ( $this->result )( $input );
+				}
+			};
+		};
+	}
+
+	/** The show plays one venue whose team the host manages. */
+	private function seed_venue_team(): void {
+		$GLOBALS['event_management_test']['terms'][ self::EVENT_ID ]['venue'] = array(
+			(object) array(
+				'term_id' => 88,
+				'name'    => 'The Royal American',
+			),
+		);
+		$this->stub_abilities(
+			array(
+				'extrachill/list-venue-memberships'       => static function () {
+					return array(
+						array( 'user_id' => self::HOST_ID, 'display_name' => 'Host Person', 'email' => 'host@example.com', 'status' => 'active', 'is_owner' => true, 'version' => 1 ),
+						array( 'user_id' => 501, 'display_name' => 'zed Door', 'email' => 'zed@example.com', 'status' => 'active', 'version' => 4 ),
+						array( 'user_id' => 502, 'display_name' => 'Amy Paused', 'email' => 'amy@example.com', 'status' => 'paused', 'version' => 7 ),
+						array( 'user_id' => 503, 'display_name' => 'Gone Revoked', 'email' => 'gone@example.com', 'status' => 'revoked', 'version' => 2 ),
+						array( 'user_id' => 504, 'display_name' => 'Ivy Invited', 'email' => 'ivy@example.com', 'status' => 'invited', 'version' => 1 ),
+					);
+				},
+				'extrachill/set-venue-membership-access'  => static function ( $input ) {
+					return array( 'ok' => true, 'input' => $input );
+				},
+				'extrachill/grant-door-access'            => static function ( $input ) {
+					return array( 'ok' => true, 'input' => $input );
+				},
+				'extrachill/set-event-perk'               => static function ( $input ) {
+					return array( 'ok' => true, 'input' => $input );
+				},
+			)
+		);
+	}
+
+	public function test_host_screen_top_is_back_to_event_when_title_then_the_action_row(): void {
+		$this->as_user( self::HOST_ID );
+		$this->enable_guest_list();
+		$GLOBALS['guest_check_in_test']['door_rows'] = array(
+			array(
+				'kind'         => 'attendee',
+				'user_id'      => 7,
+				'display_name' => 'Amy',
+				'pass_status'  => 'active',
+			),
+		);
+
+		$html = $this->host_screen_html();
+
+		$back    = strpos( $html, '<a class="button-danger button-medium" href="https://events.extrachill.com/events/' . self::EVENT_ID . '">Back to event</a>' );
+		$title   = strpos( $html, '<h1 class="ec-guest-list__heading">' );
+		$actions = strpos( $html, 'data-host-screen-actions' );
+		$list    = strpos( $html, 'id="ec-guest-list-door-rows"' );
+		$this->assertNotFalse( $back, 'A red Back to event button, the size of Guest / Attendee Check-In.' );
+		$this->assertNotFalse( $title );
+		$this->assertNotFalse( $actions );
+		$this->assertLessThan( $title, $back );
+		$this->assertLessThan( $actions, $title );
+		$this->assertNotFalse( $list );
+		$this->assertLessThan( $list, $actions, 'The action row sits above the check-in list.' );
+		$this->assertMatchesRegularExpression( '#<button type="submit" class="button-success button-medium" role="switch" aria-checked="true"[^>]*>Guest list: On</button>#', $html );
+		$this->assertStringContainsString( '<input type="hidden" name="enabled" value="0">', $html, 'Tapping turns it off.' );
+		$this->assertStringContainsString( 'href="#ec-import-list"', $html );
+		$this->assertStringNotContainsString( 'Manage staffing', $html, 'No team, no Manage staffing.' );
+		$this->assertStringContainsString( 'ec-fields-success', $html, 'Entry fields get the green outline.' );
+	}
+
+	public function test_every_section_but_the_check_in_list_starts_closed(): void {
+		$this->as_user( self::HOST_ID );
+		$this->enable_guest_list();
+		$this->seed_venue_team();
+
+		$html = $this->host_screen_html();
+
+		$this->assertSame( 3, preg_match_all( '/<details id="ec-(import-list|manage-staffing|host-tools)"/', $html ), 'Import list, Manage staffing and Host tools are collapsibles.' );
+		$this->assertDoesNotMatchRegularExpression( '/<details id="ec-(import-list|manage-staffing|host-tools|door-buy-tickets|going-no-pass|show-ticket-report)"[^>]*\bopen\b/', $html );
+
+		$_GET['ec_open'] = 'manage-staffing';
+		$html            = $this->host_screen_html();
+		$this->assertMatchesRegularExpression( '/<details id="ec-manage-staffing"[^>]*\bopen\b/', $html, 'A staffing form returns with its section open.' );
+		$this->assertDoesNotMatchRegularExpression( '/<details id="ec-import-list"[^>]*\bopen\b/', $html );
+	}
+
+	public function test_import_list_holds_both_ways_in_and_add_to_list(): void {
+		$this->as_user( self::HOST_ID );
+		$this->enable_guest_list();
+
+		$html   = $this->host_screen_html();
+		$import = strpos( $html, '<details id="ec-import-list"' );
+		$this->assertNotFalse( $import );
+		$section = substr( $html, $import, strpos( $html, '</details>', $import ) - $import );
+
+		$this->assertStringContainsString( 'name="names"', $section, 'Type or paste.' );
+		$this->assertStringContainsString( 'name="names_image"', $section, 'Photo or screenshot, through the existing #2204 field.' );
+		$this->assertStringContainsString( 'name="list"', $section, 'Add to list stays.' );
+		$this->assertSame( 1, substr_count( $html, 'name="names_image"' ), 'One upload path.' );
+		$this->assertStringContainsString( 'value="ec_guest_list_bulk_add"', $section );
+		$this->assertStringNotContainsString( 'CSV', $html, 'Hosts never see "CSV".' );
+	}
+
+	public function test_manage_staffing_lists_the_team_with_access_switches(): void {
+		$this->as_user( self::HOST_ID );
+		$this->enable_guest_list();
+		$this->seed_venue_team();
+
+		$html = $this->host_screen_html();
+
+		$this->assertStringContainsString( 'href="#ec-manage-staffing"', $html );
+		$staffing = substr( $html, (int) strpos( $html, '<details id="ec-manage-staffing"' ) );
+		$staffing = substr( $staffing, 0, (int) strpos( $staffing, '</details>' ) );
+		$this->assertStringContainsString( 'The Royal American', $staffing );
+		$this->assertStringNotContainsString( 'Gone Revoked', $staffing );
+		$this->assertLessThan( strpos( $staffing, 'zed Door' ), strpos( $staffing, 'Amy Paused' ), 'A to Z.' );
+		$this->assertMatchesRegularExpression( '#data-team-member="501".*?aria-checked="true"[^>]*>Access: On</button>#s', $staffing );
+		$this->assertMatchesRegularExpression( '#data-team-member="502".*?aria-checked="false"[^>]*>Access: Off</button>#s', $staffing );
+		$this->assertDoesNotMatchRegularExpression( '#data-team-member="' . self::HOST_ID . '"[^<]*<span[^>]*>Host Person</span>\s*<span[^>]*>Owner</span>\s*<form#', $staffing, 'Owners have no switch.' );
+		$this->assertStringContainsString( 'value="ec_team_member_access"', $staffing );
+		$this->assertStringContainsString( 'value="ec_team_member_add"', $staffing );
+		$this->assertStringContainsString( 'Add team member', $staffing );
+	}
+
+	public function test_member_access_goes_through_the_venue_access_ability(): void {
+		$this->as_user( self::HOST_ID );
+		$this->seed_venue_team();
+
+		$result = extrachill_events_host_screen_set_member_access( self::EVENT_ID, 502, true, 7 );
+
+		$this->assertSame( true, $result['ok'] );
+		$last = end( $GLOBALS['guest_check_in_test']['ability_calls'] );
+		$this->assertSame( 'extrachill/set-venue-membership-access', $last[0] );
+		$this->assertSame(
+			array(
+				'user_id'          => 502,
+				'enabled'          => true,
+				'expected_version' => 7,
+				'venue_term_id'    => 88,
+			),
+			$last[1]
+		);
+
+		foreach ( array( self::HOST_ID, 503, 504, 999 ) as $locked ) {
+			$error = extrachill_events_host_screen_set_member_access( self::EVENT_ID, $locked, false, 1 );
+			$this->assertInstanceOf( WP_Error::class, $error, "User {$locked} can't be switched here." );
+		}
+	}
+
+	public function test_add_team_member_goes_through_grant_door_access(): void {
+		$this->as_user( self::HOST_ID );
+		$this->seed_venue_team();
+
+		extrachill_events_host_screen_add_member( self::EVENT_ID, ' new@example.com ' );
+
+		$last = end( $GLOBALS['guest_check_in_test']['ability_calls'] );
+		$this->assertSame( 'extrachill/grant-door-access', $last[0] );
+		$this->assertSame(
+			array(
+				'email'         => 'new@example.com',
+				'team_type'     => 'venue',
+				'venue_term_id' => 88,
+			),
+			$last[1]
+		);
+		$this->assertInstanceOf( WP_Error::class, extrachill_events_host_screen_add_member( self::EVENT_ID, '' ) );
+	}
+
+	public function test_no_team_or_a_refused_list_means_no_manage_staffing(): void {
+		$this->as_user( self::HOST_ID );
+		$this->assertNull( extrachill_events_host_screen_team( self::EVENT_ID ), 'No venue or promoter.' );
+
+		$GLOBALS['event_management_test']['terms'][ self::EVENT_ID ]['promoter'] = array(
+			(object) array(
+				'term_id' => 12,
+				'name'    => 'Night Shift',
+			),
+		);
+		$this->stub_abilities(
+			array(
+				'extrachill/list-promoter-memberships' => static function () {
+					return new WP_Error( 'forbidden', 'No.' );
+				},
+			)
+		);
+		$this->assertNull( extrachill_events_host_screen_team( self::EVENT_ID ), 'The list ability refuses non-managers.' );
+		$this->assertInstanceOf( WP_Error::class, extrachill_events_host_screen_add_member( self::EVENT_ID, 'a@example.com' ) );
+	}
+
+	public function test_guest_list_switch_sends_only_enabled(): void {
+		$this->seed_venue_team();
+
+		extrachill_events_host_screen_set_guest_list( self::EVENT_ID, true );
+
+		$last = end( $GLOBALS['guest_check_in_test']['ability_calls'] );
+		$this->assertSame( array( 'extrachill/set-event-perk', array( 'event' => (string) self::EVENT_ID, 'enabled' => true ) ), $last );
+	}
+
+	public function test_host_screen_url_reopens_a_section(): void {
+		$url = extrachill_events_host_screen_url( self::EVENT_ID, 'manage-staffing', array( 'ec_staff' => 'added' ) );
+		$this->assertStringContainsString( 'ec_open=manage-staffing', $url );
+		$this->assertStringContainsString( 'ec_staff=added', $url );
+		$this->assertStringEndsWith( '#ec-manage-staffing', $url );
+		$this->assertStringEndsWith( '#ec-guest-list-door', extrachill_events_host_screen_url( self::EVENT_ID, 'not-a-section' ) );
+	}
+
+	public function test_the_handlers_are_nonced_and_registered(): void {
+		$source = $this->source( 'inc/core/guest-list-host-screen.php' );
+		foreach ( array( 'ec_guest_list_toggle', 'ec_team_member_access', 'ec_team_member_add' ) as $action ) {
+			$this->assertStringContainsString( "add_action( 'admin_post_{$action}'", $source );
+			$this->assertStringContainsString( "check_admin_referer( '{$action}_' . \$event_id )", $source );
+		}
 	}
 
 	public function test_host_tools_reopen_after_a_host_tools_form(): void {

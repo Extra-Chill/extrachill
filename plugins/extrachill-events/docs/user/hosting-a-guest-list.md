@@ -8,7 +8,7 @@ Anyone on the venue's team or the promoter's team for a show can run its guest l
 
 Venue teams: log in, open [Venue settings](https://events.extrachill.com/venue-settings), and tap **Check in** on the show in the **Door** tab. The Door tab lists your venue's shows from today through the next two weeks, guest list on or off. Bookmark `https://events.extrachill.com/venue-settings?venue_id=<your venue's number>#tab-door` to open it in one tap.
 
-You can also open the show's page on the [Events Calendar](https://events.extrachill.com/) and tap the red **Guest Check-In** button. Promoter teams use this button. Your host tools, including **Manage guest list**, are under the check-in list in **Host tools**. If you don't see the Door tab or the button, your account isn't on the team for that show's venue or promoter.
+You can also open the show's page on the [Events Calendar](https://events.extrachill.com/) and tap the red **Guest / Attendee Check-In** button. Promoter teams use this button. Your host tools, including **Manage guest list**, are under the check-in list in **Host tools**. If you don't see the Door tab or the button, your account isn't on the team for that show's venue or promoter.
 
 Bands and managers who aren't on the team can still put names on the list. You can invite them, or they can ask from the guest list page. See [Inviting Bands to the Guest List](inviting-bands-to-the-guest-list.md).
 
@@ -24,7 +24,7 @@ You can add names yourself in all three. Shows that had a guest list before this
 
 ## Turn It On
 
-1. Tap **Check in** on the show in the **Door** tab of Venue settings, or open the show's page and tap the red **Guest Check-In** button. Only your team sees them. On the check-in screen, open **Host tools** and find **Manage guest list**. Host tools start open while the guest list is off.
+1. Tap **Check in** on the show in the **Door** tab of Venue settings, or open the show's page and tap the red **Guest / Attendee Check-In** button. Only your team sees them. At the top of the check-in screen, tap the **Guest list: Off** switch to turn the guest list on. To change who gets on, the password, or the spots, open **Host tools** and find **Manage guest list**.
 2. Pick **Who gets on the guest list**.
 3. For **Password**, type a **Guest list password**. The other two don't need one.
 4. Set **Guest list spots**. Enter 0 for unlimited spots.
@@ -71,10 +71,10 @@ You'll see "(name) is on the list" with their pass link. Tap **Copy pass link** 
 
 ## Add Many Names at Once
 
-Tap **Guest Check-In** on the show's page. Under the check-in list, in **Add names**:
+Tap **Guest / Attendee Check-In** on the show's page, then tap **Import list** at the top. There are two ways in:
 
-- **Paste names, one per line**, or
-- **Upload a CSV or TXT file**, one name per line. In a CSV, the first column is the name, and a "Name" header row is skipped.
+- **Type or paste names, one per line**, or
+- **Upload a spreadsheet, file, or photo of a list**. In a spreadsheet or text file, put one name per line; the first column is the name, and a "Name" header row is skipped. For a photo, see below.
 
 To keep these names apart from your guest list, type a list name under **Add to list**, such as "WholyTickets" for buyers from another ticketing app, or "Paper list" for a cash list. Leave it blank for the guest list. Lists you already made are suggested as you type. On the check-in screen, each list gets its own section, A to Z, after the guest list.
 
@@ -86,7 +86,7 @@ To take someone off, tap **Remove** next to their name on the check-in list. You
 
 ### From a Photo or Screenshot
 
-Got the list on paper, or a band texted you a screenshot? In the same **Add names** form, choose the photo under **Or a photo or screenshot of a list**. JPG, PNG, HEIC (iPhone photos), and WebP files up to 10 MB work. Tap **Add names**.
+Got the list on paper, or a band texted you a screenshot? In the same **Import list** section, choose the photo under **Or upload a photo or screenshot of a list**. JPG, PNG, HEIC (iPhone photos), and WebP files up to 10 MB work. Tap **Add names**.
 
 Nothing goes on the list yet. The check-in screen comes back with the names it read in the box, one per line, after anything you'd already typed. Check them against the photo, fix spelling, delete anything that isn't a guest, then tap **Add names** again to put them on the list.
 
@@ -99,8 +99,8 @@ Nothing goes on the list yet. The check-in screen comes back with the names it r
 
 Selling the same show on Eventbrite too? Put those buyers on your check-in list so the door checks everyone in from one list.
 
-1. In Eventbrite, open the event, go to **Reports**, then **Attendee summary**, and export it as CSV.
-2. On the check-in screen here (tap **Guest Check-In**), open **Host tools** and, under **Bring your Eventbrite list**, choose **Door list** under **Import to**, choose that file, and tap **Import CSV**.
+1. In Eventbrite, open the event, go to **Reports**, then **Attendee summary**, and export the spreadsheet file.
+2. On the check-in screen here (tap **Guest / Attendee Check-In**), open **Host tools** and, under **Bring your Eventbrite list**, choose **Door list** under **Import to**, choose that file, and tap **Import list**.
 
 Each attending ticket shows up on the check-in list by name, marked "(Eventbrite)". Refunded, cancelled, and transferred tickets are skipped. Nobody gets emailed and no email addresses are kept. Their Eventbrite tickets don't scan here, so the door finds them by name and taps **Check in**.
 
@@ -119,7 +119,7 @@ See [Inviting Bands to the Guest List](inviting-bands-to-the-guest-list.md) for 
 
 ## On Show Day
 
-Tap **Guest Check-In** on the show's page. The check-in list is the first thing on the screen. See [Working the Door](working-the-door.md).
+Tap **Guest / Attendee Check-In** on the show's page. The check-in list is the first thing on the screen. See [Working the Door](working-the-door.md).
 
 ## After the Show
 

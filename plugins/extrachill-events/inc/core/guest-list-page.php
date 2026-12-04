@@ -7,7 +7,7 @@
  * permalink (add_rewrite_endpoint), so every event gets one with no slug
  * to keep in sync. The page asks only for the password, shows the QR pass
  * on screen, and offers an optional email copy. The event page itself stays
- * the public listing; its one manager control is the "Guest Check-In"
+ * the public listing; its one manager control is the "Guest / Attendee Check-In"
  * button that opens the host screen here (extrachill#1702).
  *
  * For guests, every event with an enabled perk (any access mode) or tickets
