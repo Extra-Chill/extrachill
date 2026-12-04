@@ -19,6 +19,16 @@ $owner_root = dirname( __DIR__, 2 );
 require_once $owner_root . '/data-machine-socials/inc/Operations/DelegatedCrossPostAction.php';
 require_once $owner_root . '/extrachill-newsletter/inc/core/delegated-campaign.php';
 
+if ( ! function_exists( 'datamachine_resolve_system_agent_context' ) ) {
+	/** Stable Socials execution owner that DelegatedCrossPostAction::prepare() resolves. */
+	function datamachine_resolve_system_agent_context(): array {
+		return array(
+			'user_id'  => 7,
+			'agent_id' => 9,
+		);
+	}
+}
+
 final class BookingMarketingPendingStoreFake {
 	public static $rows = array();
 	public static function get( string $action_id, bool $include_resolved = false ) {
@@ -596,14 +606,10 @@ final class BookingMarketingTest extends BookingTestCase {
 		$this->assertFalse( is_wp_error( $first ) );
 		$this->assertSame( $first, $second );
 		$this->assertSame( array( array( 'attachment_id' => 301, 'role' => 'image' ) ), $first['asset_refs'] );
-		$owner = static fn() => array(
-			'user_id'  => 7,
-			'agent_id' => 9,
-		);
-		add_filter( 'datamachine_socials_delegated_cross_post_execution_owner', $owner, 10, 3 );
 		$first_prepared  = DelegatedCrossPostAction::prepare( $first, array( 'operation_ref' => 'dop_' . str_repeat( 'a', 64 ), 'actor' => array( 'user_id' => 12 ) ) );
 		$second_prepared = DelegatedCrossPostAction::prepare( $second, array( 'operation_ref' => 'dop_' . str_repeat( 'a', 64 ), 'actor' => array( 'user_id' => 13 ) ) );
-		remove_filter( 'datamachine_socials_delegated_cross_post_execution_owner', $owner, 10 );
+		$this->assertFalse( is_wp_error( $first_prepared ) );
+		$this->assertSame( 9, $first_prepared['agent_id'] );
 		$this->assertSame( $first_prepared, $second_prepared );
 		$this->assertStringNotContainsString( 'delegated_actor', wp_json_encode( $first_prepared ) );
 
