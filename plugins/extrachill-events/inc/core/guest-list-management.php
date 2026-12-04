@@ -482,8 +482,10 @@ function extrachill_events_invite_guest_list_party_from_panel(): void {
 		'name'     => isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : '',
 		'email'    => isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '',
 	);
-	if ( isset( $_POST['allotment'] ) && '' !== $_POST['allotment'] ) {
-		$input['allotment'] = absint( $_POST['allotment'] );
+	foreach ( array( 'allotment', 'member_count', 'spots_per_member' ) as $key ) {
+		if ( isset( $_POST[ $key ] ) && '' !== $_POST[ $key ] ) {
+			$input[ $key ] = absint( $_POST[ $key ] );
+		}
 	}
 
 	$result = extrachill_events_run_guest_list_form_ability( 'extrachill/create-guest-list-party', $input );
@@ -520,14 +522,18 @@ function extrachill_events_set_guest_list_party_allotment_from_panel(): void {
 	$event_id = isset( $_POST['event_id'] ) ? absint( $_POST['event_id'] ) : 0;
 	check_admin_referer( 'ec_guest_party_manage_' . $event_id );
 
-	extrachill_events_run_guest_list_form_ability(
-		'extrachill/set-guest-list-party-allotment',
-		array(
-			'event_id'  => $event_id,
-			'party_id'  => isset( $_POST['party_id'] ) ? absint( $_POST['party_id'] ) : 0,
-			'allotment' => isset( $_POST['allotment'] ) ? absint( $_POST['allotment'] ) : 0,
-		)
+	$input = array(
+		'event_id' => $event_id,
+		'party_id' => isset( $_POST['party_id'] ) ? absint( $_POST['party_id'] ) : 0,
 	);
+	// A blank field clears it: blank spots means members x spots per member (extrachill#2177).
+	foreach ( array( 'allotment', 'member_count', 'spots_per_member' ) as $key ) {
+		if ( isset( $_POST[ $key ] ) ) {
+			$input[ $key ] = '' === $_POST[ $key ] ? null : absint( $_POST[ $key ] );
+		}
+	}
+
+	extrachill_events_run_guest_list_form_ability( 'extrachill/set-guest-list-party-allotment', $input );
 
 	wp_safe_redirect( extrachill_events_guest_list_host_tools_url( $event_id, 'ec-guest-list-parties' ) );
 	exit;

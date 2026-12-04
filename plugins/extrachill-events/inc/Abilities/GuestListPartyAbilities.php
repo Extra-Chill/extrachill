@@ -75,18 +75,41 @@ class GuestListPartyAbilities {
 		return array(
 			'type'       => 'object',
 			'properties' => array(
-				'party_id'        => array( 'type' => 'integer' ),
-				'name'            => array( 'type' => 'string' ),
-				'email'           => array( 'type' => 'string' ),
-				'status'          => array( 'type' => 'string' ),
-				'allotment'       => array( 'type' => array( 'integer', 'null' ) ),
-				'used'            => array( 'type' => 'integer' ),
-				'spots_left'      => array( 'type' => array( 'integer', 'null' ) ),
-				'created_at'      => array( 'type' => 'string' ),
-				'origin'          => array( 'type' => 'string' ),
-				'requested_spots' => array( 'type' => array( 'integer', 'null' ) ),
-				'request_note'    => array( 'type' => 'string' ),
-				'pending_names'   => array( 'type' => 'integer' ),
+				'party_id'         => array( 'type' => 'integer' ),
+				'name'             => array( 'type' => 'string' ),
+				'email'            => array( 'type' => 'string' ),
+				'status'           => array( 'type' => 'string' ),
+				'allotment'        => array( 'type' => array( 'integer', 'null' ) ),
+				'set_allotment'    => array( 'type' => array( 'integer', 'null' ) ),
+				'member_count'     => array( 'type' => array( 'integer', 'null' ) ),
+				'spots_per_member' => array( 'type' => array( 'integer', 'null' ) ),
+				'used'             => array( 'type' => 'integer' ),
+				'spots_left'       => array( 'type' => array( 'integer', 'null' ) ),
+				'created_at'       => array( 'type' => 'string' ),
+				'origin'           => array( 'type' => 'string' ),
+				'requested_spots'  => array( 'type' => array( 'integer', 'null' ) ),
+				'request_note'     => array( 'type' => 'string' ),
+				'pending_names'    => array( 'type' => 'integer' ),
+			),
+		);
+	}
+
+	/**
+	 * Shared input properties: per-member spot limits (extrachill#2177).
+	 *
+	 * @return array
+	 */
+	private static function per_member_properties(): array {
+		return array(
+			'member_count'     => array(
+				'type'        => array( 'integer', 'null' ),
+				'minimum'     => 0,
+				'description' => __( 'Optional number of band members. With spots_per_member, the band gets members x spots per member, unless an explicit allotment is set. Null clears it.', 'extrachill-events' ),
+			),
+			'spots_per_member' => array(
+				'type'        => array( 'integer', 'null' ),
+				'minimum'     => 0,
+				'description' => __( 'Optional spots each band member gets, e.g. 2. Null clears it.', 'extrachill-events' ),
 			),
 		);
 	}
@@ -132,20 +155,22 @@ class GuestListPartyAbilities {
 						'allotment' => array(
 							'type'        => 'integer',
 							'minimum'     => 0,
-							'description' => __( 'Spots for this party. Required when the event has allotments on; stored but unused while they are off.', 'extrachill-events' ),
+							'description' => __( 'Spots for this party; overrides members x spots per member. Required when the event has allotments on (unless member_count and spots_per_member are given); stored but unused while they are off.', 'extrachill-events' ),
 						),
-					),
+					) + self::per_member_properties(),
 					'required'   => array( 'event_id', 'name', 'email' ),
 				),
 				'output_schema'       => array(
 					'type'       => 'object',
 					'properties' => array(
-						'party_id'   => array( 'type' => 'integer' ),
-						'name'       => array( 'type' => 'string' ),
-						'email'      => array( 'type' => 'string' ),
-						'allotment'  => array( 'type' => array( 'integer', 'null' ) ),
-						'invite_url' => array( 'type' => 'string' ),
-						'emailed'    => array( 'type' => 'boolean' ),
+						'party_id'         => array( 'type' => 'integer' ),
+						'name'             => array( 'type' => 'string' ),
+						'email'            => array( 'type' => 'string' ),
+						'allotment'        => array( 'type' => array( 'integer', 'null' ) ),
+						'member_count'     => array( 'type' => array( 'integer', 'null' ) ),
+						'spots_per_member' => array( 'type' => array( 'integer', 'null' ) ),
+						'invite_url'       => array( 'type' => 'string' ),
+						'emailed'          => array( 'type' => 'boolean' ),
 					),
 				),
 				'execute_callback'    => array( $this, 'create_party' ),
@@ -236,7 +261,7 @@ class GuestListPartyAbilities {
 			'extrachill/set-guest-list-party-allotment',
 			array(
 				'label'               => __( 'Set Guest List Party Allotment', 'extrachill-events' ),
-				'description'         => __( 'Host-only: set how many guest list spots an invited band or management gets. Applies while the event has allotments on.', 'extrachill-events' ),
+				'description'         => __( 'Host-only: set how many guest list spots an invited band or management gets: a flat allotment, or members x spots per member. Applies while the event has allotments on.', 'extrachill-events' ),
 				'category'            => 'extrachill-events',
 				'input_schema'        => array(
 					'type'       => 'object',
@@ -244,12 +269,12 @@ class GuestListPartyAbilities {
 						'event_id'  => self::event_id_property(),
 						'party_id'  => self::party_id_property(),
 						'allotment' => array(
-							'type'        => 'integer',
+							'type'        => array( 'integer', 'null' ),
 							'minimum'     => 0,
-							'description' => __( 'Spots for this party.', 'extrachill-events' ),
+							'description' => __( 'Spots for this party; overrides members x spots per member. Null clears it so the per-member math applies. Omit to leave it unchanged.', 'extrachill-events' ),
 						),
-					),
-					'required'   => array( 'event_id', 'party_id', 'allotment' ),
+					) + self::per_member_properties(),
+					'required'   => array( 'event_id', 'party_id' ),
 				),
 				'output_schema'       => self::party_schema(),
 				'execute_callback'    => array( $this, 'set_allotment' ),
@@ -260,7 +285,7 @@ class GuestListPartyAbilities {
 						'readonly'     => false,
 						'idempotent'   => true,
 						'destructive'  => false,
-						'instructions' => __( 'Lowering an allotment below the names already added stops new adds; it never removes anyone.', 'extrachill-events' ),
+						'instructions' => __( 'Only the fields given change. Lowering an allotment below the names already added stops new adds; it never removes anyone.', 'extrachill-events' ),
 					),
 				),
 			)
@@ -651,8 +676,25 @@ class GuestListPartyAbilities {
 			(string) ( $input['name'] ?? '' ),
 			(string) ( $input['email'] ?? '' ),
 			isset( $input['allotment'] ) ? (int) $input['allotment'] : null,
-			get_current_user_id()
+			get_current_user_id(),
+			self::per_member_input( $input )
 		);
+	}
+
+	/**
+	 * The per-member keys present in an ability input (extrachill#2177).
+	 *
+	 * @param array $input Validated ability input.
+	 * @return array Keys given, each int or null.
+	 */
+	private static function per_member_input( array $input ): array {
+		$limits = array();
+		foreach ( array( 'member_count', 'spots_per_member' ) as $key ) {
+			if ( array_key_exists( $key, $input ) ) {
+				$limits[ $key ] = null === $input[ $key ] ? null : (int) $input[ $key ];
+			}
+		}
+		return $limits;
 	}
 
 	/**
@@ -682,10 +724,15 @@ class GuestListPartyAbilities {
 	 * @return array|\WP_Error
 	 */
 	public function set_allotment( array $input ) {
-		return extrachill_events_set_guest_list_party_allotment(
+		$limits = self::per_member_input( $input );
+		if ( array_key_exists( 'allotment', $input ) ) {
+			$limits['allotment'] = null === $input['allotment'] ? null : (int) $input['allotment'];
+		}
+
+		return extrachill_events_set_guest_list_party_limits(
 			(int) ( $input['event_id'] ?? 0 ),
 			(int) ( $input['party_id'] ?? 0 ),
-			(int) ( $input['allotment'] ?? 0 )
+			$limits
 		);
 	}
 

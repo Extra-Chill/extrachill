@@ -22,6 +22,10 @@
  * more spots; the open ask lives on its row (`requested_spots`,
  * `request_note`, `requested_at`) until the venue approves or denies it.
  *
+ * Spots per member (extrachill#2177): a party can carry a member count and
+ * a spots-per-member value. Its effective allotment is members x spots per
+ * member, unless an explicit `allotment` is set, which always wins.
+ *
  * Installed alongside the passes table, under RsvpPassesTable's schema
  * version, so one option tracks both.
  *
@@ -72,6 +76,8 @@ final class GuestListPartiesTable {
 			email varchar(200) NOT NULL DEFAULT '',
 			token_hash char(64) NOT NULL,
 			allotment int(10) unsigned NULL DEFAULT NULL,
+			member_count int(10) unsigned NULL DEFAULT NULL,
+			spots_per_member int(10) unsigned NULL DEFAULT NULL,
 			status varchar(16) NOT NULL DEFAULT 'active',
 			origin varchar(16) NOT NULL DEFAULT 'invite',
 			requested_spots int(10) unsigned NULL DEFAULT NULL,
@@ -117,9 +123,10 @@ final class GuestListPartiesTable {
 	 * @param int|null $allotment          Per-party spot cap; null = none set.
 	 * @param int      $created_by_user_id Host who invited them.
 	 * @param array    $request            Uninvited request (extrachill#1129): `requested_spots`, `request_note`. Non-empty makes the party pending.
+	 * @param array    $per_member         Spots per member (extrachill#2177): `member_count`, `spots_per_member`; either may be omitted.
 	 * @return array{party: array, token: string}|null Null on write failure.
 	 */
-	public static function create( int $event_id, string $name, string $email, ?int $allotment, int $created_by_user_id, array $request = array() ): ?array {
+	public static function create( int $event_id, string $name, string $email, ?int $allotment, int $created_by_user_id, array $request = array(), array $per_member = array() ): ?array {
 		global $wpdb;
 
 		$token = self::generate_token();
@@ -143,6 +150,7 @@ final class GuestListPartiesTable {
 				'requested_at'    => $now,
 			) : array() )
 			+ ( null !== $allotment ? array( 'allotment' => max( 0, $allotment ) ) : array() )
+			+ self::per_member_columns( $per_member )
 			+ ( $created_by_user_id > 0 ? array( 'created_by_user_id' => $created_by_user_id ) : array() )
 		);
 
@@ -155,6 +163,43 @@ final class GuestListPartiesTable {
 			'party' => $party,
 			'token' => $token,
 		) : null;
+	}
+
+	/**
+	 * Column values for the per-member fields present in $per_member.
+	 * Null clears a field; absent keys are left out.
+	 *
+	 * @param array $per_member `member_count`, `spots_per_member`.
+	 * @return array<string, int|null>
+	 */
+	private static function per_member_columns( array $per_member ): array {
+		$columns = array();
+		foreach ( array( 'member_count', 'spots_per_member' ) as $key ) {
+			if ( array_key_exists( $key, $per_member ) ) {
+				$columns[ $key ] = null === $per_member[ $key ] ? null : max( 0, (int) $per_member[ $key ] );
+			}
+		}
+		return $columns;
+	}
+
+	/**
+	 * A party's effective allotment (extrachill#2177): the explicit
+	 * allotment when set, otherwise members x spots per member when both
+	 * are set, otherwise none.
+	 *
+	 * @param array $party Party row.
+	 * @return int|null Null when the party has no allotment of any kind.
+	 */
+	public static function effective_allotment( array $party ): ?int {
+		if ( isset( $party['allotment'] ) && '' !== $party['allotment'] ) {
+			return max( 0, (int) $party['allotment'] );
+		}
+
+		if ( isset( $party['member_count'], $party['spots_per_member'] ) && '' !== $party['member_count'] && '' !== $party['spots_per_member'] ) {
+			return max( 0, (int) $party['member_count'] ) * max( 0, (int) $party['spots_per_member'] );
+		}
+
+		return null;
 	}
 
 	/**
@@ -271,23 +316,40 @@ final class GuestListPartiesTable {
 	 * @return bool Whether the party exists on the event.
 	 */
 	public static function set_allotment( int $event_id, int $party_id, ?int $allotment ): bool {
+		return self::set_limits( $event_id, $party_id, array( 'allotment' => $allotment ) );
+	}
+
+	/**
+	 * Update a party's spot limits (extrachill#2177). Only the keys present
+	 * are written; null clears a field.
+	 *
+	 * @param int   $event_id Event the party must belong to.
+	 * @param int   $party_id Party ID.
+	 * @param array $limits   Any of `allotment`, `member_count`, `spots_per_member`.
+	 * @return bool Whether the party exists on the event.
+	 */
+	public static function set_limits( int $event_id, int $party_id, array $limits ): bool {
 		$party = self::find( $party_id );
 		if ( ! $party || (int) $party['event_id'] !== $event_id ) {
 			return false;
 		}
 
+		$data = self::per_member_columns( $limits );
+		if ( array_key_exists( 'allotment', $limits ) ) {
+			$data['allotment'] = null === $limits['allotment'] ? null : max( 0, (int) $limits['allotment'] );
+		}
+		$data['updated_at'] = current_time( 'mysql', true );
+
 		global $wpdb;
 		$updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table write.
 			self::table_name(),
-			array(
-				'allotment'  => null === $allotment ? null : max( 0, $allotment ),
-				'updated_at' => current_time( 'mysql', true ),
-			),
+			$data,
 			array( 'id' => $party_id )
 		);
 
 		return false !== $updated;
 	}
+
 	/**
 	 * Open (or replace) an active party's ask for more spots.
 	 *
@@ -346,7 +408,8 @@ final class GuestListPartiesTable {
 			'updated_at'         => $now,
 		);
 		if ( $added_spots > 0 ) {
-			$data['allotment'] = max( 0, (int) ( $party['allotment'] ?? 0 ) ) + $added_spots;
+			// Grows from the effective allotment, so a per-member band keeps its spots (extrachill#2177).
+			$data['allotment'] = (int) self::effective_allotment( $party ) + $added_spots;
 		}
 
 		$updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table write.
