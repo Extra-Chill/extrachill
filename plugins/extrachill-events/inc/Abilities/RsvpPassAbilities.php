@@ -443,6 +443,67 @@ class RsvpPassAbilities {
 			)
 		);
 		wp_register_ability(
+			'extrachill/import-ticket-spreadsheet',
+			array(
+				'label'               => __( 'Import Ticket Spreadsheet', 'extrachill-events' ),
+				'description'         => __( 'Host-only CSV import of another ticket vendor\'s buyer spreadsheet (Eventbrite, Wholly Ticket, or any export with a name column). Default door_list adds one account-less pass per ticket, labeled with the vendor; quantities above 1 become grouped "+N" companion passes. Re-imports only add new tickets. No email is sent and no email or phone number is stored. If the name column is not detected, the error lists the columns; pass name_column to choose one. venue_list sends venue double opt-in confirmations only to organizer-consenting, non-unsubscribed rows.', 'extrachill-events' ),
+				'category'            => 'extrachill-events',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'event_id'    => array(
+							'type'        => 'integer',
+							'description' => __( 'Event post ID.', 'extrachill-events' ),
+						),
+						'csv'         => array(
+							'type'        => 'string',
+							'description' => __( 'Contents of the buyer spreadsheet, saved as CSV.', 'extrachill-events' ),
+						),
+						'vendor'      => array(
+							'type'        => 'string',
+							'enum'        => array( 'eventbrite', 'wholly_ticket', 'spreadsheet' ),
+							'default'     => 'spreadsheet',
+							'description' => __( 'Where the spreadsheet came from; sets the door list source label.', 'extrachill-events' ),
+						),
+						'name_column' => array(
+							'type'        => 'string',
+							'description' => __( 'Header of the column holding buyer names, when it is not detected automatically.', 'extrachill-events' ),
+						),
+						'mode'        => array(
+							'type'    => 'string',
+							'enum'    => array( 'door_list', 'venue_list' ),
+							'default' => 'door_list',
+						),
+					),
+					'required'   => array( 'event_id', 'csv' ),
+				),
+				'output_schema'       => array(
+					'type'       => 'object',
+					'properties' => array(
+						'added'                => array( 'type' => 'integer' ),
+						'already_listed'       => array( 'type' => 'integer' ),
+						'skipped'              => array( 'type' => 'integer' ),
+						'imported'             => array( 'type' => 'integer' ),
+						'skipped_no_consent'   => array( 'type' => 'integer' ),
+						'skipped_unsubscribed' => array( 'type' => 'integer' ),
+						'already_subscribed'   => array( 'type' => 'integer' ),
+						'skipped_duplicate'    => array( 'type' => 'integer' ),
+						'failed'               => array( 'type' => 'integer' ),
+					),
+				),
+				'execute_callback'    => array( $this, 'import_ticket_spreadsheet' ),
+				'permission_callback' => array( $this, 'can_manage_door_list' ),
+				'meta'                => array(
+					'show_in_rest' => true,
+					'annotations'  => array(
+						'readonly'    => false,
+						'idempotent'  => true,
+						'destructive' => false,
+					),
+				),
+			)
+		);
+		wp_register_ability(
 			'extrachill/add-guest-list-name',
 			array(
 				'label'               => __( 'Add Guest List Name', 'extrachill-events' ),
@@ -672,6 +733,24 @@ class RsvpPassAbilities {
 			(string) ( $input['csv'] ?? '' ),
 			get_current_user_id(),
 			(string) ( $input['mode'] ?? 'door_list' )
+		);
+	}
+
+	/**
+	 * Host imports a ticket vendor's buyer spreadsheet onto the door list.
+	 *
+	 * @param array $input Validated ability input.
+	 * @return array|\WP_Error
+	 */
+	public function import_ticket_spreadsheet( array $input ) {
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/eventbrite-attendee-import.php';
+		return extrachill_events_import_ticket_spreadsheet(
+			(int) ( $input['event_id'] ?? 0 ),
+			(string) ( $input['csv'] ?? '' ),
+			get_current_user_id(),
+			(string) ( $input['vendor'] ?? 'spreadsheet' ),
+			(string) ( $input['mode'] ?? 'door_list' ),
+			(string) ( $input['name_column'] ?? '' )
 		);
 	}
 

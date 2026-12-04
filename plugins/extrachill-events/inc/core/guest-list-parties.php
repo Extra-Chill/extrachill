@@ -464,12 +464,10 @@ function extrachill_events_guest_list_pass_party_name( array $pass ): string {
  * Source label for a pass imported from another ticketing service.
  *
  * @param array $pass Pass row.
- * @return string 'Eventbrite' for Eventbrite imports, otherwise ''.
+ * @return string The vendor label ("Eventbrite", "Wholly Ticket") for imports, otherwise ''.
  */
 function extrachill_events_door_list_import_source( array $pass ): string {
-	return function_exists( 'extrachill_events_pass_is_eventbrite_import' ) && extrachill_events_pass_is_eventbrite_import( $pass )
-		? __( 'Eventbrite', 'extrachill-events' )
-		: '';
+	return function_exists( 'extrachill_events_pass_import_source_label' ) ? extrachill_events_pass_import_source_label( $pass ) : '';
 }
 
 /**
@@ -572,8 +570,9 @@ function extrachill_events_door_list_guest_rows( int $event_id, bool $event_gues
 }
 
 /**
- * Which kind of door source a guest pass is: a paid `ticket`, an
- * `eventbrite` import, a `band` guest, or a host's `guest_list` name.
+ * Which kind of door source a guest pass is: a paid `ticket`, a vendor
+ * import (`eventbrite`, `wholly_ticket`, `spreadsheet`), a `band` guest, or a
+ * host's `guest_list` name.
  *
  * @param array $pass      Pass row.
  * @param bool  $has_party Whether an invited band or management added it.
@@ -583,8 +582,9 @@ function extrachill_events_door_list_source_kind( array $pass, bool $has_party )
 	if ( ! empty( $pass['order_reference'] ) ) {
 		return 'ticket';
 	}
-	if ( function_exists( 'extrachill_events_pass_is_eventbrite_import' ) && extrachill_events_pass_is_eventbrite_import( $pass ) ) {
-		return 'eventbrite';
+	$vendor = function_exists( 'extrachill_events_pass_import_vendor' ) ? extrachill_events_pass_import_vendor( $pass ) : '';
+	if ( '' !== $vendor ) {
+		return $vendor;
 	}
 	return $has_party ? 'band' : 'guest_list';
 }

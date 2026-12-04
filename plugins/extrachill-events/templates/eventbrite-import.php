@@ -1,6 +1,7 @@
 <?php
 /**
- * Eventbrite import controls in the show's Host tools.
+ * "Import a ticket list" controls in the show's Host tools: a buyer
+ * spreadsheet from Eventbrite, Wholly Ticket, or any other ticket vendor.
  *
  * @package ExtraChillEvents
  * @var int $event_id Event post ID (already authorized by the panel renderer).
@@ -17,7 +18,7 @@ $eventbrite_door   = extrachill_events_has_guest_list_page( $event_id );
 $eventbrite_summary = isset( $_GET['ec_eventbrite_imported'] ) ? sanitize_text_field( wp_unslash( $_GET['ec_eventbrite_imported'] ) ) : '';
 ?>
 <div id="ec-eventbrite-import">
-	<h4><?php esc_html_e( 'Bring your Eventbrite list', 'extrachill-events' ); ?></h4>
+	<h4><?php esc_html_e( 'Import a ticket list', 'extrachill-events' ); ?></h4>
 	<?php if ( preg_match( '/^(\d+)\.(\d+)\.(\d+)\.(\d+)\.(\d+)\.(\d+)$/D', $eventbrite_summary, $eventbrite_counts ) ) : ?>
 		<div class="notice notice-info" role="status">
 			<p>
@@ -41,7 +42,7 @@ $eventbrite_summary = isset( $_GET['ec_eventbrite_imported'] ) ? sanitize_text_f
 			<?php
 			printf(
 				/* translators: 1: names added, 2: names already on the list, 3: rows skipped. */
-				esc_html__( 'Eventbrite import: %1$d added to the door list, %2$d already there, %3$d skipped (refunded, cancelled, or no name).', 'extrachill-events' ),
+				esc_html__( 'Ticket list import: %1$d added to the door list, %2$d already there, %3$d skipped (refunded, cancelled, or no name).', 'extrachill-events' ),
 				(int) $eventbrite_counts[1],
 				(int) $eventbrite_counts[2],
 				(int) $eventbrite_counts[3]
@@ -51,14 +52,14 @@ $eventbrite_summary = isset( $_GET['ec_eventbrite_imported'] ) ? sanitize_text_f
 		</div>
 	<?php endif; ?>
 	<?php if ( $eventbrite_door ) : ?>
-		<p><?php esc_html_e( 'Door list: In Eventbrite, open the event, go to Reports, then Attendee summary, and export as CSV. This adds names for check-in only. Nobody gets emailed and no email addresses are kept.', 'extrachill-events' ); ?></p>
+		<p><?php esc_html_e( 'Door list: Upload the buyer spreadsheet from your ticket vendor, saved as CSV. In Eventbrite, open the event, go to Reports, then Attendee summary, and export as CSV. From Wholly Ticket, export the show\'s buyer list. Buyers with more than one ticket get grouped "+1" passes, and uploading a newer file only adds new buyers. This adds names for check-in only. Nobody gets emailed and no email addresses or phone numbers are kept.', 'extrachill-events' ); ?></p>
 	<?php endif; ?>
 	<?php if ( $eventbrite_venue ) : ?>
 		<p>
 		<?php
 		printf(
 			/* translators: %s: venue name. */
-			esc_html__( 'Venue show-updates list for %s: Use an Eventbrite report with Email, Wants Organizer Email (or Email Opt-In), and Unsubscribed columns. Only buyers who opted in and haven’t unsubscribed get a confirmation email. Nobody joins the list until they confirm.', 'extrachill-events' ),
+			esc_html__( 'Venue show-updates list for %s: Use a report with Email, Wants Organizer Email (or Email Opt-In), and Unsubscribed columns. Only buyers who opted in and haven’t unsubscribed get a confirmation email. Nobody joins the list until they confirm.', 'extrachill-events' ),
 			esc_html( $eventbrite_venue->name )
 		);
 		?>
@@ -82,9 +83,21 @@ $eventbrite_summary = isset( $_GET['ec_eventbrite_imported'] ) ? sanitize_text_f
 					<?php endif; ?>
 				</select>
 			</label></p>
-			<p><label><?php esc_html_e( 'Eventbrite attendee CSV', 'extrachill-events' ); ?>
+			<p><label><?php esc_html_e( 'Ticket vendor', 'extrachill-events' ); ?>
+				<select name="vendor">
+					<option value="eventbrite"><?php esc_html_e( 'Eventbrite', 'extrachill-events' ); ?></option>
+					<option value="wholly_ticket"><?php esc_html_e( 'Wholly Ticket', 'extrachill-events' ); ?></option>
+					<option value="spreadsheet"><?php esc_html_e( 'Other spreadsheet', 'extrachill-events' ); ?></option>
+				</select>
+			</label></p>
+			<p><label><?php esc_html_e( 'Spreadsheet (CSV)', 'extrachill-events' ); ?>
 				<input type="file" name="eventbrite_csv" accept=".csv,text/csv" required>
 			</label></p>
+			<?php if ( $eventbrite_door ) : ?>
+				<p><label><?php esc_html_e( 'Name column (optional, only if the names aren\'t found)', 'extrachill-events' ); ?>
+					<input type="text" name="name_column" maxlength="100">
+				</label></p>
+			<?php endif; ?>
 			<button type="submit" class="button-2"><?php esc_html_e( 'Import CSV', 'extrachill-events' ); ?></button>
 		</form>
 	<?php endif; ?>

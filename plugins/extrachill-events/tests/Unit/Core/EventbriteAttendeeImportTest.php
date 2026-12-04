@@ -65,6 +65,12 @@ namespace ExtraChillEvents\Tests\Unit\Core {
 			. "333,2026-11-03,\"Smith, Jr.\",Bo,bo@example.com,1,GA,9004,Checked In\r\n"
 			. ",,,,,,,,\r\n";
 
+		const WHOLLY = "Order ID,Buyer Name,Buyer Email,Buyer Phone,Quantity,Status\n"
+			. "WT-1,Jo March,jo@example.com,843-555-0101,2,Paid\n"
+			. "WT-2,Beth March,beth@example.com,843-555-0102,1,Paid\n"
+			. "WT-3,Laurie,laurie@example.com,843-555-0103,1,Refunded\n"
+			. "WT-4,Amy Lawrence,amy@example.com,843-555-0104,3,Paid\n";
+
 		protected function setUp(): void {
 			$GLOBALS['wpdb']      = new \EventbriteImportWpdb();
 			$GLOBALS['eb_perk']   = true;
@@ -85,16 +91,98 @@ namespace ExtraChillEvents\Tests\Unit\Core {
 			$this->assertSame( 1, $parsed['skipped'] );
 		}
 
-		public function test_order_report_without_attendee_ids_expands_quantity() {
+		public function test_order_report_without_attendee_ids_expands_quantity_into_plus_n_companions() {
 			$parsed = extrachill_events_parse_eventbrite_attendees( "Order #,Buyer Name,Quantity\n555,Dee Dee,3\n" );
 
 			$this->assertSame( array( 'order:555:1', 'order:555:2', 'order:555:3' ), array_column( $parsed['tickets'], 'key' ) );
-			$this->assertSame( array( 'Dee Dee' ), array_values( array_unique( array_column( $parsed['tickets'], 'name' ) ) ) );
+			$this->assertSame( array( 'Dee Dee', 'Dee Dee +1', 'Dee Dee +2' ), array_column( $parsed['tickets'], 'name' ) );
 		}
 
 		public function test_unrecognized_or_empty_files_are_refused() {
-			$this->assertSame( 'eventbrite_import_unrecognized', extrachill_events_parse_eventbrite_attendees( "foo,bar\n1,2\n" )->get_error_code() );
-			$this->assertSame( 'eventbrite_import_empty', extrachill_events_parse_eventbrite_attendees( "  \n" )->get_error_code() );
+			$error = extrachill_events_parse_eventbrite_attendees( "foo,bar\n1,2\n" );
+			$this->assertSame( 'ticket_import_name_column_required', $error->get_error_code() );
+			$this->assertSame( array( 'foo', 'bar' ), $error->get_error_data()['columns'] );
+			$this->assertStringContainsString( 'Columns in this file: foo, bar', $error->get_error_message() );
+			$this->assertSame( 'ticket_import_empty', extrachill_events_parse_eventbrite_attendees( "  \n" )->get_error_code() );
+		}
+
+		/** @dataProvider header_variants */
+		public function test_header_detection_finds_name_and_quantity( string $csv, array $names ) {
+			$parsed = extrachill_events_parse_ticket_spreadsheet( $csv );
+			$this->assertSame( $names, array_column( $parsed['tickets'], 'name' ) );
+		}
+
+		public static function header_variants(): array {
+			return array(
+				'wholly ticket buyers' => array( self::WHOLLY, array( 'Jo March', 'Jo March +1', 'Beth March', 'Amy Lawrence', 'Amy Lawrence +1', 'Amy Lawrence +2' ) ),
+				'buyer + tickets'      => array( "Buyer,Tickets\nMike,2\n", array( 'Mike', 'Mike +1' ) ),
+				'purchaser + qty'      => array( "Purchaser Name,Qty,Phone\nSam Cooke,1,555-1234\n", array( 'Sam Cooke' ) ),
+				'first + last, semicolon' => array( "First Name;Last Name;Number of Tickets\nNina;Simone;2\n", array( 'Nina Simone', 'Nina Simone +1' ) ),
+				'customer, tab'        => array( "Customer\t# of Tickets\nEtta James\t1\n", array( 'Etta James' ) ),
+			);
+		}
+
+		public function test_host_picks_the_name_column_when_detection_fails() {
+			$csv = "Patron,Seats\nOtis Redding,2\n";
+			$this->assertSame( 'ticket_import_name_column_required', extrachill_events_parse_ticket_spreadsheet( $csv )->get_error_code() );
+
+			$parsed = extrachill_events_parse_ticket_spreadsheet( $csv, 'patron' );
+			$this->assertSame( array( 'Otis Redding' ), array_column( $parsed['tickets'], 'name' ) );
+
+			$missing = extrachill_events_parse_ticket_spreadsheet( $csv, 'Holder' );
+			$this->assertSame( 'ticket_import_name_column_required', $missing->get_error_code() );
+			$this->assertStringContainsString( 'There is no "Holder" column', $missing->get_error_message() );
+		}
+
+		public function test_wholly_ticket_import_labels_source_groups_quantity_and_reimport_adds_only_new_buyers() {
+			$first = extrachill_events_import_ticket_spreadsheet( 42, self::WHOLLY, 7, 'wholly_ticket' );
+
+			$this->assertSame( array( 'added' => 6, 'already_listed' => 0, 'skipped' => 1 ), $first );
+			$rows = $GLOBALS['wpdb']->rows;
+			$this->assertSame( array( 'Jo March', 'Jo March +1', 'Beth March', 'Amy Lawrence', 'Amy Lawrence +1', 'Amy Lawrence +2' ), array_column( $rows, 'guest_name' ) );
+			$this->assertSame( 'wholly_ticket:42:order:WT-1:1', $rows[0]['idempotency_key'] );
+			$this->assertSame( 'wholly_ticket:42:order:WT-1:2', $rows[1]['idempotency_key'] );
+			$this->assertSame( 'wholly_ticket', extrachill_events_pass_import_vendor( $rows[0] ) );
+			$this->assertSame( 'Wholly Ticket', extrachill_events_pass_import_source_label( $rows[0] ) );
+			$this->assertFalse( extrachill_events_pass_is_eventbrite_import( $rows[0] ) );
+			$encoded = wp_json_encode( $rows );
+			$this->assertStringNotContainsString( '@', $encoded, 'No emails stored.' );
+			$this->assertStringNotContainsString( '843', $encoded, 'No phone numbers stored.' );
+			$this->assertArrayNotHasKey( 'order_reference', $rows[0] );
+
+			// A newer export with a buyer inserted mid-file adds only the new buyer.
+			$newer  = str_replace( "WT-2,", "WT-9,Meg March,meg@example.com,843-555-0199,1,Paid\nWT-2,", self::WHOLLY );
+			$second = extrachill_events_import_ticket_spreadsheet( 42, $newer, 7, 'wholly_ticket' );
+			$this->assertSame( array( 'added' => 1, 'already_listed' => 6, 'skipped' => 1 ), $second );
+			$this->assertSame( 'Meg March', end( $GLOBALS['wpdb']->rows )['guest_name'] );
+		}
+
+		public function test_orderless_rows_reimport_idempotently_when_rows_shift() {
+			$csv = "Name,Qty\nMike,2\nAnn,1\n";
+			$this->assertSame( 3, extrachill_events_import_ticket_spreadsheet( 42, $csv, 7, 'spreadsheet' )['added'] );
+			$again = extrachill_events_import_ticket_spreadsheet( 42, "Name,Qty\nZed,1\nMike,2\nAnn,1\n", 7, 'spreadsheet' );
+			$this->assertSame( array( 'added' => 1, 'already_listed' => 3, 'skipped' => 0 ), $again );
+			$this->assertSame( 'Imported', extrachill_events_pass_import_source_label( $GLOBALS['wpdb']->rows[0] ) );
+		}
+
+		public function test_unknown_vendor_is_refused() {
+			$this->assertSame( 'invalid_import_vendor', extrachill_events_import_ticket_spreadsheet( 42, self::WHOLLY, 7, 'ticketmaster' )->get_error_code() );
+			$this->assertSame( array(), $GLOBALS['wpdb']->rows );
+		}
+
+		public function test_panel_imports_a_wholly_ticket_spreadsheet(): void {
+			$GLOBALS['eb_panel_authorized']      = true;
+			$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => new \EventbritePanelAbility( $GLOBALS['eb_panel_abilities'][ $name ] );
+			try {
+				$query = extrachill_events_eventbrite_import_summary( 42, self::WHOLLY, 'door_list', 'wholly_ticket' );
+			} finally {
+				unset( $GLOBALS['eb_panel_authorized'], $GLOBALS['ec_test_ability_resolver'] );
+			}
+			$this->assertSame( array( 'ec_eventbrite_imported' => '6.0.1' ), $query );
+			$this->assertStringStartsWith( 'wholly_ticket:42:', $GLOBALS['wpdb']->rows[0]['idempotency_key'] );
+			$html = $this->render_panel( $query );
+			$this->assertStringContainsString( 'value="wholly_ticket"', $html );
+			$this->assertStringContainsString( 'name="name_column"', $html );
 		}
 
 		public function test_import_adds_passes_without_emails_and_reimport_only_adds_new() {
