@@ -117,6 +117,23 @@ final class FeedSourceConnectTest extends TestCase {
 		);
 	}
 
+	public function test_feedless_hosts_are_named_without_fetching(): void {
+		foreach ( array( 'https://hollowpines.bandcamp.com', 'bandcamp.com/hollowpines' ) as $url ) {
+			$error = ec_connect_link_page_rss_source(
+				array(
+					'type' => 'rss',
+					'url'  => $url,
+				)
+			);
+			$this->assertInstanceOf( WP_Error::class, $error );
+			$this->assertSame( 'link_page_feed_host_unsupported', $error->get_error_code() );
+			$this->assertStringStartsWith( 'Bandcamp pages don\'t have a feed', $error->get_error_message() );
+			$this->assertStringContainsString( 'Substack', $error->get_error_message() );
+		}
+		$this->assertSame( array(), HttpClient::$calls );
+		$this->assertSame( '', ec_link_page_feedless_host( 'https://notbandcamp.com/feed' ) );
+	}
+
 	public function test_page_that_advertises_no_feed_falls_back_to_conventional_feed_paths(): void {
 		// A static WordPress front page with feed links removed, like chubes.net.
 		HttpClient::$responses[ self::SITE ] = array( self::ok( '<html><head><link rel="alternate" type="application/json+oembed" href="https://chubes.net/wp-json/oembed/1.0/embed"></head></html>' ) );
@@ -143,6 +160,10 @@ final class FeedSourceConnectTest extends TestCase {
 		$error                                        = ec_discover_link_page_feed( 'https://nofeed.test' );
 		$this->assertInstanceOf( WP_Error::class, $error );
 		$this->assertSame( 'link_page_feed_not_found', $error->get_error_code() );
+		foreach ( array( 'Substack', 'WordPress', 'Medium', 'Ghost', 'YouTube' ) as $service ) {
+			$this->assertStringContainsString( $service, $error->get_error_message() );
+		}
+		$this->assertStringNotContainsString( 'RSS', $error->get_error_message() );
 
 		$down = ec_discover_link_page_feed( 'https://down.test/feed' );
 		$this->assertSame(
