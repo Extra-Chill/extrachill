@@ -124,19 +124,21 @@ function ec_merge_link_page_feed_items( array $groups, $limit = 10, $today = nul
 				continue;
 			}
 			$items[] = array(
-				'title'         => $item['title'],
-				'url'           => $url,
-				'date'          => $date,
-				'day'           => $day,
-				'image'         => ec_link_page_thumbnail_url( $item['image'] ?? '' ),
-				'excerpt'       => $item['excerpt'] ?? '',
+				'title'             => $item['title'],
+				'url'               => $url,
+				'date'              => $date,
+				'day'               => $day,
+				'image'             => ec_link_page_thumbnail_url( $item['image'] ?? '' ),
+				'excerpt'           => $item['excerpt'] ?? '',
 				// Optional formatted price (shown in place of the date) and stock flag.
-				'price'         => is_scalar( $item['price'] ?? null ) ? (string) $item['price'] : '',
-				'regular_price' => is_scalar( $item['regular_price'] ?? null ) ? (string) $item['regular_price'] : '',
-				'in_stock'      => ! isset( $item['in_stock'] ) || (bool) $item['in_stock'],
-				'order'         => $order,
-				'source'        => $group['label'],
-				'source_index'  => $source_index,
+				'price'             => is_scalar( $item['price'] ?? null ) ? (string) $item['price'] : '',
+				'regular_price'     => is_scalar( $item['regular_price'] ?? null ) ? (string) $item['regular_price'] : '',
+				'in_stock'          => ! isset( $item['in_stock'] ) || (bool) $item['in_stock'],
+				'presale_ships_by'  => is_string( $item['presale_ships_by'] ?? null ) ? $item['presale_ships_by'] : '',
+				'presale_remaining' => max( 0, (int) ( $item['presale_remaining'] ?? 0 ) ),
+				'order'             => $order,
+				'source'            => $group['label'],
+				'source_index'      => $source_index,
 			);
 		}
 	}

@@ -25,6 +25,8 @@ declare(strict_types=1);
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/core/presale.php';
+
 // ─── Status / publish validation ─────────────────────────────────────────────
 
 /**
@@ -176,9 +178,10 @@ function extrachill_shop_product_set_image_order( $product_id, $image_ids ) {
  * @param array      $sizes      Array of size data: [ ['name' => 'S', 'stock' => 10], ... ].
  * @param float|null $price      Regular price to apply to variations.
  * @param float|null $sale_price Sale price to apply to variations (optional).
+ * @param bool       $shared_stock Whether sizes inherit the parent presale pool.
  * @return true|WP_Error
  */
-function extrachill_shop_setup_product_variations( $product_id, $sizes, $price = null, $sale_price = null ) {
+function extrachill_shop_setup_product_variations( $product_id, $sizes, $price = null, $sale_price = null, bool $shared_stock = false ) {
 	if ( empty( $sizes ) ) {
 		extrachill_shop_convert_to_simple_product( $product_id );
 		return true;
@@ -244,7 +247,7 @@ function extrachill_shop_setup_product_variations( $product_id, $sizes, $price =
 
 	foreach ( $sizes as $size_data ) {
 		$size_name  = $size_data['name'];
-		$size_stock = absint( $size_data['stock'] );
+		$size_stock = absint( $size_data['stock'] ?? 0 );
 		$term       = get_term_by( 'name', $size_name, 'pa_size' );
 		if ( ! $term ) {
 			continue;
@@ -297,9 +300,14 @@ function extrachill_shop_setup_product_variations( $product_id, $sizes, $price =
 			update_post_meta( $variation_id, '_price', (string) $effective_price );
 		}
 
-		update_post_meta( $variation_id, '_manage_stock', 'yes' );
-		update_post_meta( $variation_id, '_stock', (string) $size_stock );
-		update_post_meta( $variation_id, '_stock_status', $size_stock > 0 ? 'instock' : 'outofstock' );
+		if ( $shared_stock ) {
+			$status = (int) get_post_meta( $product_id, '_stock', true ) > 0 ? 'instock' : 'outofstock';
+			extrachill_shop_presale_variation_stock( $variation_id, $status );
+		} else {
+			update_post_meta( $variation_id, '_manage_stock', 'yes' );
+			update_post_meta( $variation_id, '_stock', (string) $size_stock );
+			update_post_meta( $variation_id, '_stock_status', $size_stock > 0 ? 'instock' : 'outofstock' );
+		}
 
 		++$menu_order;
 	}

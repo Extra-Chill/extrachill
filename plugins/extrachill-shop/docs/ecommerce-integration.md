@@ -31,6 +31,14 @@ The platform uses Stripe Connect Express. Every seller (artist, venue, or promot
 - Buy now (`extrachill/start-merch-checkout`, `POST /extrachill/v1/shop/checkout`) skips the cart for one product: it builds the pending order and its shipping line itself, then uses the same Session builder. Stripe collects the shipping address and fulfilment writes it onto the order.
 - Event tickets use the same direct charge without a cart. Each ticket sale is still a WooCommerce order, kind `extrachill_ticket` (`_extrachill_order_kind`): a product-less `Event tickets: <show>` line and a `Service fee` line. Ticket orders share the merch seller index, Checkout Session lookup, expiry path and refund records, but send no WooCommerce emails, change no stock, and stay out of the seller's Orders tab and shipping labels. See [tickets.md](tickets.md#storage-woocommerce-orders).
 
+### Limited presales
+
+Shop Manager enables presale configuration for the `shop_presale` rollout tier (`team`). The create/update abilities accept `presale`, `presale_cap`, `presale_ships_by` (`YYYY-MM-DD`), and optional `presale_acknowledgment` (with `{cap}` and `{date}` placeholders). The cap is fixed for the run. WooCommerce keeps one stock count on the parent, shared by every size, with backorders off. Leave global WooCommerce stock management and checkout stock holds enabled.
+
+Presales use the Checkout block's Additional Information field, not Buy Now. Headless clients should read `extensions.extrachill-shop.has_presale` and `extensions.extrachill-shop.presale_terms` from `/wc/store/v1/cart`. Show those terms and, only after the buyer checks the acknowledgment, send `additional_fields: { "extrachill-shop/presale-acknowledgment": true }` in the Store API checkout POST. The server rejects missing consent and records the resolved terms and timestamp on the order.
+
+The seller's new-order email and order detail show sizes for that order. Shop Manager's Orders tab also totals sizes across paid, non-disputed orders by run. Marking a presale order shipped sends the same WooCommerce Completed order email as other merch orders.
+
 ### 3. API Endpoints
 - `GET /shop/stripe-connect/status`: Checks account status and capabilities
 - `POST /shop/stripe-connect/onboarding-link`: Generates URL for Stripe Express setup

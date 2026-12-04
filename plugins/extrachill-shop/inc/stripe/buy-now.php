@@ -13,6 +13,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/core/presale.php';
+
 /**
  * Start a Buy now checkout for one product.
  *
@@ -49,6 +51,9 @@ function extrachill_shop_start_buy_now_checkout( array $input ) {
 	$in_person = ! empty( $input['in_person'] );
 	if ( $in_person && ! extrachill_shop_product_allows_in_person( $parent->get_id() ) ) {
 		return new WP_Error( 'in_person_unavailable', 'This product is not sold in person.', array( 'status' => 409 ) );
+	}
+	if ( extrachill_shop_presale_settings( (int) $parent->get_id() )['presale'] ) {
+		return new WP_Error( 'presale_requires_cart', __( 'Add this presale product to your cart to review and accept its shipping terms.', 'extrachill-shop' ), array( 'status' => 400 ) );
 	}
 	if ( ! $purchasable->is_in_stock() || ! $purchasable->has_enough_stock( $quantity ) ) {
 		return new WP_Error( 'out_of_stock', 'Not enough of this item is in stock.', array( 'status' => 409 ) );

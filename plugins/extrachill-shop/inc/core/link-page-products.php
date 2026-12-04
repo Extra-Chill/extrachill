@@ -11,6 +11,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/presale.php';
+
 add_action( 'wp_abilities_api_init', 'extrachill_shop_register_link_page_products_ability' );
 
 /**
@@ -57,13 +59,15 @@ function extrachill_shop_register_link_page_products_ability() {
 						'items' => array(
 							'type'       => 'object',
 							'properties' => array(
-								'title'         => array( 'type' => 'string' ),
-								'url'           => array( 'type' => 'string' ),
-								'date'          => array( 'type' => 'string' ),
-								'image'         => array( 'type' => 'string' ),
-								'price'         => array( 'type' => 'string' ),
-								'regular_price' => array( 'type' => 'string' ),
-								'in_stock'      => array( 'type' => 'boolean' ),
+								'title'             => array( 'type' => 'string' ),
+								'url'               => array( 'type' => 'string' ),
+								'date'              => array( 'type' => 'string' ),
+								'image'             => array( 'type' => 'string' ),
+								'price'             => array( 'type' => 'string' ),
+								'regular_price'     => array( 'type' => 'string' ),
+								'in_stock'          => array( 'type' => 'boolean' ),
+								'presale_ships_by'  => array( 'type' => 'string' ),
+								'presale_remaining' => array( 'type' => 'integer' ),
 							),
 						),
 					),
@@ -180,7 +184,7 @@ function extrachill_shop_link_page_products_query( array $seller, int $limit, ?c
 		if ( ! $product || 'publish' !== $product->get_status() || ! $product->is_visible() || ! $product->is_purchasable() ) {
 			continue;
 		}
-		$items[] = extrachill_shop_link_page_product_item( $product );
+		$items[] = extrachill_shop_link_page_product_item( $product, (int) $id );
 		if ( count( $items ) >= $limit ) {
 			break;
 		}
@@ -194,13 +198,13 @@ function extrachill_shop_link_page_products_query( array $seller, int $limit, ?c
  * @param WC_Product $product Product.
  * @return array
  */
-function extrachill_shop_link_page_product_item( $product ): array {
+function extrachill_shop_link_page_product_item( $product, int $id ): array {
 	$image_id = (int) $product->get_image_id();
 	$price    = (string) $product->get_price();
 	$regular  = (string) $product->get_regular_price();
 	$on_sale  = $product->is_on_sale() && '' !== $regular && (float) $regular > (float) $price;
 	$date     = $product->get_date_created();
-	return array(
+	return extrachill_shop_presale_display_data( $id ) + array(
 		'title'         => $product->get_name(),
 		'url'           => (string) $product->get_permalink(),
 		'date'          => $date ? $date->format( DATE_ATOM ) : '',
