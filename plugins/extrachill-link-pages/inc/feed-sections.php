@@ -18,7 +18,7 @@ function ec_register_link_page_feed_sources() {
 		'rss',
 		array(
 			'label'       => 'RSS / Atom',
-			'icon'        => '📡',
+			'icon'        => 'fas fa-rss',
 			'description' => 'Posts from any blog, newsletter or podcast. Paste the site address and its feed is found for you.',
 			'feed_items'  => 'ec_link_page_rss_feed_items',
 			'connect'     => 'ec_connect_link_page_rss_source',

@@ -182,10 +182,10 @@ function extrachill_content_blocks_trivia_create_permission( array $input = arra
  */
 function extrachill_content_blocks_trivia_default_result_messages(): array {
 	return array(
-		'excellent' => '🏆 Trivia Master!',
-		'good'      => '🎉 Great Job!',
-		'okay'      => '👍 Not Bad!',
-		'poor'      => '🤔 Keep Trying!',
+		'excellent' => 'Trivia Master!',
+		'good'      => 'Great Job!',
+		'okay'      => 'Not Bad!',
+		'poor'      => 'Keep Trying!',
 	);
 }
 

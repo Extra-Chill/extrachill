@@ -49,6 +49,11 @@ function extrachill_events_register_calendar_ability(): void {
 						'description' => 'Visible month in YYYY-MM format.',
 						'pattern'     => '^\\d{4}-(0[1-9]|1[0-2])$',
 					),
+					'date'       => array(
+						'type'        => 'string',
+						'description' => 'Single day in YYYY-MM-DD format: returns only events on that date, in calendar order (priority events first). Equivalent to date_start = date_end = date; cannot be combined with date_start or date_end.',
+						'pattern'     => EXTRACHILL_EVENTS_CALENDAR_DATE_PATTERN,
+					),
 					'date_start' => array(
 						'type'        => 'string',
 						'description' => 'Inclusive start date in YYYY-MM-DD format. Intersected with month and scope.',
@@ -65,7 +70,7 @@ function extrachill_events_register_calendar_ability(): void {
 					),
 					'venue_id'   => array(
 						'type'        => 'integer',
-						'description' => 'Filter by an exact authorized venue term ID.',
+						'description' => 'Filter by an exact venue term ID. Narrows the public listing like the venue slug filter.',
 						'minimum'     => 1,
 					),
 					'promoter'   => array(
@@ -146,7 +151,9 @@ function extrachill_events_register_calendar_ability(): void {
 				),
 			),
 			'execute_callback'    => 'extrachill_events_ability_calendar',
-			'permission_callback' => 'extrachill_events_can_run_calendar',
+			// Public read: every filter (including venue_id) only narrows the
+			// published listing, so no venue authorization applies (extrachill#2189).
+			'permission_callback' => '__return_true',
 			'meta'                => array(
 				'show_in_rest' => true,
 				'annotations'  => array(
@@ -156,20 +163,6 @@ function extrachill_events_register_calendar_ability(): void {
 			),
 		)
 	);
-}
-
-/**
- * Require venue workspace access when an exact management venue is requested.
- *
- * @param array $input Ability input.
- * @return bool|WP_Error
- */
-function extrachill_events_can_run_calendar( array $input ): bool|\WP_Error {
-	if ( empty( $input['venue_id'] ) ) {
-		return true;
-	}
-
-	return \ExtraChillEvents\Core\TeamCapabilities::authorize( 'ec_access_venue', absint( $input['venue_id'] ) );
 }
 
 /**
@@ -255,7 +248,15 @@ function extrachill_events_build_calendar_delegate_input( array $input ): array|
 		$delegate_input['month'] = sanitize_text_field( $input['month'] );
 	}
 
-	foreach ( array( 'date_start', 'date_end' ) as $date_key ) {
+	if ( ! empty( $input['date'] ) && ( ! empty( $input['date_start'] ) || ! empty( $input['date_end'] ) ) ) {
+		return new \WP_Error(
+			'invalid_date_combination',
+			__( 'date cannot be combined with date_start or date_end.', 'extrachill-events' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	foreach ( array( 'date', 'date_start', 'date_end' ) as $date_key ) {
 		if ( empty( $input[ $date_key ] ) ) {
 			continue;
 		}
@@ -269,6 +270,15 @@ function extrachill_events_build_calendar_delegate_input( array $input ): array|
 				sprintf( __( '%1$s must be a valid YYYY-MM-DD date; got "%2$s".', 'extrachill-events' ), $date_key, $date ),
 				array( 'status' => 400 )
 			);
+		}
+
+		// A single day is the one-day range date_start = date_end = date
+		// (extrachill#2189); get-calendar-page keeps its normal day ordering,
+		// so priority events still lead the day.
+		if ( 'date' === $date_key ) {
+			$delegate_input['date_start'] = $date;
+			$delegate_input['date_end']   = $date;
+			continue;
 		}
 
 		$delegate_input[ $date_key ] = $date;

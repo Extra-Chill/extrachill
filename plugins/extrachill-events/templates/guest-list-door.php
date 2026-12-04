@@ -7,7 +7,7 @@
  * title, then one find-a-name box over every list, then the lists, each a
  * collapsible A to Z section (extrachill#1143): the guest list first, then
  * the host's named lists, Extra Chill tickets, Eventbrite imports and the
- * venue's or promoter's standing lists. Big green Check in buttons. Checked-in names show a ✅ and a green "Checked in" state.
+ * venue's or promoter's standing lists. Big green Check in buttons. Checked-in names show a green check mark and a green "Checked in" state.
  * Below the list: paste/upload names, the pass image, and the host tools
  * (guest list settings, counts, share link and QR, band invites and
  * requests, owner's lists) in a collapsible section. No directions, map,
@@ -114,7 +114,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 								?>
 								<li class="ec-door-list__row" data-door-group="<?php echo esc_attr( $door_group_ctx['doorGroup'] ); ?>" <?php echo extrachill_events_interactivity_context( $door_group_ctx ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?> data-wp-style--display="state.doorRowDisplay">
 									<span class="ec-door-list__name">
-										<span class="ec-door-list__check" aria-hidden="true"<?php echo $door_all_in ? '' : ' style="display:none"'; ?> data-wp-style--display="context.checkedDisplay">✅</span>
+										<span class="ec-door-list__check" aria-hidden="true"<?php echo $door_all_in ? '' : ' style="display:none"'; ?> data-wp-style--display="context.checkedDisplay"><svg class="ec-door-list__check-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="color:var(--success-color);vertical-align:-0.125em" aria-hidden="true" focusable="false"><path d="M4 12.5l5 5L20 6.5"/></svg></span>
 										<?php echo esc_html( $door_name ); ?>
 									</span>
 									<span class="ec-door-list__count" role="status" aria-live="polite" data-wp-text="context.groupStatus"><?php echo esc_html( (string) $door_group_ctx['groupStatus'] ); ?></span>
@@ -154,9 +154,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 							<li class="ec-door-list__row" data-door-group="<?php echo esc_attr( $door_row_ctx['doorGroup'] ); ?>" <?php echo extrachill_events_interactivity_context( $door_row_ctx ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?> data-wp-style--display="state.doorRowDisplay">
 								<span class="ec-door-list__name">
 									<?php if ( $door_row['checked_in'] ) : ?>
-										<span class="ec-door-list__check" aria-hidden="true">✅</span>
+										<span class="ec-door-list__check" aria-hidden="true"><svg class="ec-door-list__check-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="color:var(--success-color);vertical-align:-0.125em" aria-hidden="true" focusable="false"><path d="M4 12.5l5 5L20 6.5"/></svg></span>
 									<?php else : ?>
-										<span class="ec-door-list__check" aria-hidden="true" style="display:none" data-wp-style--display="context.checkedDisplay">✅</span>
+										<span class="ec-door-list__check" aria-hidden="true" style="display:none" data-wp-style--display="context.checkedDisplay"><svg class="ec-door-list__check-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="color:var(--success-color);vertical-align:-0.125em" aria-hidden="true" focusable="false"><path d="M4 12.5l5 5L20 6.5"/></svg></span>
 									<?php endif; ?>
 									<?php echo esc_html( (string) $door_row['name'] ); ?>
 								</span>

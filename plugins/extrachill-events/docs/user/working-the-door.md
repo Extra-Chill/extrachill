@@ -4,11 +4,17 @@ Check guests in fast from your phone. Scan a pass, or find the name on the check
 
 ## Before Doors
 
-1. Log in on your phone with an account on the venue's team or the promoter's team for the show.
-2. Open the show's page on the [Events Calendar](https://events.extrachill.com/).
-3. Tap the red **Guest Check-In** button.
+1. Log in on your phone with an account on the venue's team.
+2. Open [Venue settings](https://events.extrachill.com/venue-settings). The **Door** tab opens first.
+3. Tap **Check in** on tonight's show.
 
-**Guest Check-In** opens the show's guest list page (the show's page address with "guest-list" on the end). Only your team sees the button, and only your team gets the check-in screen there. Guests and the public never do.
+The **Door** tab lists your venue's shows from today through the next two weeks. Tonight's show is on top with a **Tonight** label. Each show has its date and time, a count like "3 of 40 checked in", and one big **Check in** button. Shows with the guest list off are there too. Their button opens the screen where you turn the guest list on.
+
+Bookmark the Door tab on your phone's home screen to get there in one tap. The link is `https://events.extrachill.com/venue-settings?venue_id=<your venue's number>#tab-door`. Open the Door tab once and copy the address from your browser to get yours.
+
+On a promoter's team? Open the show's page on the [Events Calendar](https://events.extrachill.com/) and tap the red **Guest Check-In** button. Venue teams can use that button too.
+
+**Check in** and **Guest Check-In** both open the show's guest list page (the show's page address with "guest-list" on the end). Only your team sees the Door tab and the button, and only your team gets the check-in screen there. Guests and the public never do.
 
 ## The Check-In Screen
 

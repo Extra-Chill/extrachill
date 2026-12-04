@@ -21,7 +21,7 @@ export function HotStrip( { entries }: { entries: Entry[] } ) {
 		>
 			<div className="extrachill-blocks-photo-contest-hot-header">
 				<span className="extrachill-blocks-photo-contest-hot-badge">
-					🔥 HOT
+					HOT
 				</span>
 				<span className="extrachill-blocks-photo-contest-hot-sub">
 					Leading right now

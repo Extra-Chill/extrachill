@@ -26,11 +26,13 @@ import {
 	SharedLinkPageEditor,
 } from './managed-workspace';
 import { CalendarFeedTab } from './calendar-feed-tab';
+import { DoorTab } from './door-tab';
 import { GraphicsTab } from './graphics-tab';
 import { ProfileTab } from './profile-tab';
 import { LoadingPanel, Status } from './status';
 import { TeamTab } from './team-tab';
 import { TicketsTab } from './tickets-tab';
+import { defaultVenueTabs } from './tabs';
 import { VenueWorkspaceHeader } from './venue-workspace-header';
 import { hasProfileChanges, profileChanges } from './state';
 
@@ -74,7 +76,7 @@ export function VenueSettingsApp( { context } ) {
 		selection: { reference: '', state: 'empty' },
 	};
 	const promoterMode = workspace.selection?.type === 'promoter';
-	const [ activeTab, setActiveTab ] = useState( 'calendar' );
+	const [ activeTab, setActiveTab ] = useState( 'door' );
 	const [ loadErrors, setLoadErrors ] = useState( {} );
 	const [ profiles, setProfiles ] = useState( {} );
 	const [ profileBaselines, setProfileBaselines ] = useState( {} );
@@ -324,20 +326,10 @@ export function VenueSettingsApp( { context } ) {
 	const tabContext = { context, accessibleVenues, manageableVenues };
 	const tabs = applyFilters(
 		'extrachill.venueSettings.tabs',
-		[
-			...( accessibleVenues.length
-				? [
-						{ id: 'venue', label: 'Venue' },
-						{ id: 'calendar-feed', label: 'Calendar Feed' },
-						{ id: 'graphics', label: 'Graphics' },
-						{ id: 'link-page', label: 'Link Page' },
-						{ id: 'tickets', label: 'Tickets' },
-					]
-				: [] ),
-			...( manageableVenues.length
-				? [ { id: 'team', label: 'Team' } ]
-				: [] ),
-		],
+		defaultVenueTabs(
+			accessibleVenues.length > 0,
+			manageableVenues.length > 0
+		),
 		tabContext
 	).filter( ( tab ) => ! tab.isVisible || tab.isVisible( tabContext ) );
 	const resolvedActiveTab = tabs.some( ( tab ) => tab.id === activeTab )
@@ -371,6 +363,9 @@ export function VenueSettingsApp( { context } ) {
 					}
 				/>
 			);
+		}
+		if ( tab === 'door' ) {
+			return <DoorTab venue={ venue } />;
 		}
 		if ( tab === 'calendar-feed' ) {
 			return <CalendarFeedTab venue={ venue } />;

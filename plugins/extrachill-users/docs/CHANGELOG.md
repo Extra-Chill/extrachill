@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.83.0] - 2026-12-04
+
+### Added
+- per-member on/off access switch for venue and promoter teams
+
 ## [0.82.0] - 2026-12-02
 
 ### Added

@@ -128,7 +128,7 @@ describe( 'find a name', () => {
 			<ul id="rows">
 				<li class="ec-door-list__row" data-door-group="party-1"><span class="ec-door-list__name">José Ramírez</span></li>
 				<li class="ec-door-list__row" data-door-group="party-1"><span class="ec-door-list__name">José Ramírez +1</span></li>
-				<li class="ec-door-list__row" data-door-group="ec-door-row-2"><span class="ec-door-list__name"><span aria-hidden="true">✅</span> Pat   Smith</span></li>
+				<li class="ec-door-list__row" data-door-group="ec-door-row-2"><span class="ec-door-list__name"><span aria-hidden="true"><svg aria-hidden="true"><path d="M4 12.5l5 5L20 6.5"></path></svg></span> Pat   Smith</span></li>
 			</ul>`;
 		input = document.querySelector( 'input' );
 	} );
