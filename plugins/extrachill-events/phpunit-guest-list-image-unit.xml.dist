@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="tests/bootstrap.php" colors="true" beStrictAboutOutputDuringTests="true" beStrictAboutTestsThatDoNotTestAnything="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<!--
+			guest-list-image-unit: pure-PHP test for reading guest list names
+			from a photo or screenshot (extrachill#2175). It doubles
+			extrachill_events_add_guest_list_names() and
+			extrachill_events_user_can_manage_event(), which other suites load
+			for real, so it runs in its own host process.
+		-->
+		<testsuite name="guest-list-image-unit">
+			<file>tests/Unit/Abilities/GuestListImageAbilitiesTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>

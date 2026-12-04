@@ -86,6 +86,7 @@ final class AbilitiesProvider {
 				'ManagedEventAbilities',
 				'RsvpPassAbilities',
 				'GuestListPartyAbilities',
+				'GuestListImageAbilities',
 				'OwnerGuestListAbilities',
 				'LocalSceneDigestGuestAbilities',
 				'VenueShowUpdatesAbilities',
