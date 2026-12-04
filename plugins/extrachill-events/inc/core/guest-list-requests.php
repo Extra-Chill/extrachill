@@ -354,7 +354,7 @@ function extrachill_events_list_guest_list_requests( int $event_id ) {
 				'requested_spots' => 'list' === $kind || null === ( $party['requested_spots'] ?? null ) ? null : (int) $party['requested_spots'],
 				'note'            => 'list' === $kind ? '' : (string) ( $party['request_note'] ?? '' ),
 				'names'           => 'spots' === $kind ? array() : $pending_names,
-				'allotment'       => isset( $party['allotment'] ) ? (int) $party['allotment'] : null,
+				'allotment'       => GuestListPartiesTable::effective_allotment( $party ),
 				'used'            => RsvpPassesTable::count_for_party( $event_id, (int) $party['id'] ),
 				'requested_at'    => (string) ( $party['requested_at'] ?? $party['created_at'] ?? '' ),
 			);
@@ -430,7 +430,7 @@ function extrachill_events_activate_guest_list_party_names( int $event_id, int $
 	if ( $activated > 0 && extrachill_events_guest_list_allotments_enabled( $event_id ) ) {
 		$party = GuestListPartiesTable::find( $party_id );
 		$used  = RsvpPassesTable::count_for_party( $event_id, $party_id );
-		if ( $party && $used > (int) ( $party['allotment'] ?? 0 ) ) {
+		if ( $party && $used > (int) GuestListPartiesTable::effective_allotment( $party ) ) {
 			GuestListPartiesTable::set_allotment( $event_id, $party_id, $used );
 		}
 	}

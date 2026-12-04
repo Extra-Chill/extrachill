@@ -212,7 +212,7 @@ Registration: [`GuestListPartyAbilities.php`](../inc/Abilities/GuestListPartyAbi
 
 - **Purpose:** Host-only: approve a waiting request. spots: the band's allotment grows. list: the submitted names go live. party: the uninvited band becomes a normal invited party and is emailed its private link.
 - **Input:** `event_id` (integer, required); `party_id` (integer, required); `kind` (string, optional); `spots` (integer, optional).
-- **Output:** `object {approved: boolean, kind: string, activated: integer, invite_url: string, emailed: boolean, names_waiting: integer, party: object {party_id: integer, name: string, email: string, status: string, allotment: integer | null, used: integer, spots_left: integer | null, created_at: string, origin: string, requested_spots: integer | null, request_note: string, pending_names: integer}}`.
+- **Output:** `object {approved: boolean, kind: string, activated: integer, invite_url: string, emailed: boolean, names_waiting: integer, party: object {party_id: integer, name: string, email: string, status: string, allotment: integer | null, set_allotment: integer | null, member_count: integer | null, spots_per_member: integer | null, used: integer, spots_left: integer | null, created_at: string, origin: string, requested_spots: integer | null, request_note: string, pending_names: integer}}`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; `wp extrachill events guest-list` adapter.
 - **Side effects:** Approves the request, activates waiting names and can send an invitation/approval email.
@@ -220,8 +220,8 @@ Registration: [`GuestListPartyAbilities.php`](../inc/Abilities/GuestListPartyAbi
 ### `extrachill/create-guest-list-party`
 
 - **Purpose:** Host-only: invite a band or artist management to fill guest list spots for an event. Emails them a private link where they add guest names with no password or account.
-- **Input:** `event_id` (integer, required); `name` (string, required); `email` (string, required); `allotment` (integer, optional).
-- **Output:** `object {party_id: integer, name: string, email: string, allotment: integer | null, invite_url: string, emailed: boolean}`.
+- **Input:** `event_id` (integer, required); `name` (string, required); `email` (string, required); `allotment` (integer, optional); `member_count` (integer | null, optional); `spots_per_member` (integer | null, optional). Without `allotment`, the band gets `member_count` × `spots_per_member`.
+- **Output:** `object {party_id: integer, name: string, email: string, allotment: integer | null, member_count: integer | null, spots_per_member: integer | null, invite_url: string, emailed: boolean}`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; `wp extrachill events guest-list` adapter.
 - **Side effects:** Creates a party/allotment and invitation token; can email its invitation.
@@ -239,7 +239,7 @@ Registration: [`GuestListPartyAbilities.php`](../inc/Abilities/GuestListPartyAbi
 
 - **Purpose:** Host-only: list the bands and management invited to an event's guest list, with spots used and allotted.
 - **Input:** `event_id` (integer, required).
-- **Output:** `object {allotments_enabled: boolean, parties: array<object {party_id: integer, name: string, email: string, status: string, allotment: integer | null, used: integer, spots_left: integer | null, created_at: string, origin: string, requested_spots: integer | null, request_note: string, pending_names: integer}>}`.
+- **Output:** `object {allotments_enabled: boolean, parties: array<object {party_id: integer, name: string, email: string, status: string, allotment: integer | null, set_allotment: integer | null, member_count: integer | null, spots_per_member: integer | null, used: integer, spots_left: integer | null, created_at: string, origin: string, requested_spots: integer | null, request_note: string, pending_names: integer}>}`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; `wp extrachill events guest-list` adapter.
 
@@ -307,9 +307,9 @@ Registration: [`GuestListPartyAbilities.php`](../inc/Abilities/GuestListPartyAbi
 
 ### `extrachill/set-guest-list-party-allotment`
 
-- **Purpose:** Host-only: set how many guest list spots an invited band or management gets. Applies while the event has allotments on.
-- **Input:** `event_id` (integer, required); `party_id` (integer, required); `allotment` (integer, required).
-- **Output:** `object {party_id: integer, name: string, email: string, status: string, allotment: integer | null, used: integer, spots_left: integer | null, created_at: string, origin: string, requested_spots: integer | null, request_note: string, pending_names: integer}`.
+- **Purpose:** Host-only: set how many guest list spots an invited band or management gets: a flat allotment, or members x spots per member. Applies while the event has allotments on.
+- **Input:** `event_id` (integer, required); `party_id` (integer, required); `allotment` (integer | null, optional; overrides the per-member math, null clears it); `member_count` (integer | null, optional); `spots_per_member` (integer | null, optional). Only the fields given change.
+- **Output:** `object {party_id: integer, name: string, email: string, status: string, allotment: integer | null, set_allotment: integer | null, member_count: integer | null, spots_per_member: integer | null, used: integer, spots_left: integer | null, created_at: string, origin: string, requested_spots: integer | null, request_note: string, pending_names: integer}`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; `wp extrachill events guest-list` adapter.
 - **Side effects:** Updates the party allotment.

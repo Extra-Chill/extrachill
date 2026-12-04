@@ -326,8 +326,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 					<input type="email" name="email" required maxlength="200" autocomplete="off">
 				</label>
 				<?php if ( $allotments_enabled ) : ?>
-					<label><?php esc_html_e( 'Spots for this band', 'extrachill-events' ); ?>
-						<input type="number" name="allotment" required min="0" max="100000" value="2">
+					<?php // Spots per member (extrachill#2177): a flat number wins over members x spots per member. ?>
+					<label><?php esc_html_e( 'Spots for this band (leave blank to use spots per member)', 'extrachill-events' ); ?>
+						<input type="number" name="allotment" min="0" max="100000" value="2">
+					</label>
+					<label><?php esc_html_e( 'Band members', 'extrachill-events' ); ?>
+						<input type="number" name="member_count" min="0" max="100000">
+					</label>
+					<label><?php esc_html_e( 'Spots per member', 'extrachill-events' ); ?>
+						<input type="number" name="spots_per_member" min="0" max="100000">
 					</label>
 				<?php endif; ?>
 				<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Send invite', 'extrachill-events' ); ?></button>
@@ -353,6 +360,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 									(int) $party['used'],
 									(int) $party['allotment']
 								);
+								if ( null === $party['set_allotment'] && null !== $party['member_count'] && null !== $party['spots_per_member'] ) {
+									echo ' (';
+									printf(
+										/* translators: 1: band members, 2: spots per member. */
+										esc_html__( '%1$d members × %2$d each', 'extrachill-events' ),
+										(int) $party['member_count'],
+										(int) $party['spots_per_member']
+									);
+									echo ')';
+								}
 							} else {
 								printf(
 									/* translators: %d: names added. */
@@ -370,8 +387,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 									<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
 									<input type="hidden" name="party_id" value="<?php echo esc_attr( (string) $party['party_id'] ); ?>">
 									<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( 'ec_guest_party_manage_' . $event_id ) ); ?>">
-									<label><?php esc_html_e( 'Spots', 'extrachill-events' ); ?>
-										<input type="number" name="allotment" min="0" max="100000" value="<?php echo esc_attr( (string) (int) $party['allotment'] ); ?>">
+									<label><?php esc_html_e( 'Spots (blank: members × spots per member)', 'extrachill-events' ); ?>
+										<input type="number" name="allotment" min="0" max="100000" value="<?php echo esc_attr( null === $party['set_allotment'] ? '' : (string) (int) $party['set_allotment'] ); ?>">
+									</label>
+									<label><?php esc_html_e( 'Band members', 'extrachill-events' ); ?>
+										<input type="number" name="member_count" min="0" max="100000" value="<?php echo esc_attr( null === $party['member_count'] ? '' : (string) (int) $party['member_count'] ); ?>">
+									</label>
+									<label><?php esc_html_e( 'Spots per member', 'extrachill-events' ); ?>
+										<input type="number" name="spots_per_member" min="0" max="100000" value="<?php echo esc_attr( null === $party['spots_per_member'] ? '' : (string) (int) $party['spots_per_member'] ); ?>">
 									</label>
 									<button type="submit" class="button-secondary button-small"><?php esc_html_e( 'Save spots', 'extrachill-events' ); ?></button>
 								</form>
