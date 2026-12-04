@@ -32,8 +32,11 @@ case "$cmd" in
   *status*)
     if [ "$CASE" = denied ]; then echo 'sudo: a password is required' >&2; exit 1; fi
     if [ "$CASE" = ssh_fail ]; then exit 255; fi
-    if [ ! -f "$TEST_DIR/started" ] || [ "$CASE" = stale ]; then
+    if [ ! -f "$TEST_DIR/started" ] && [ "$CASE" = previous_failed ]; then
+      printf 'idle\\nlast: old exit=1 commit=aaa\\n'
+    elif [ ! -f "$TEST_DIR/started" ] || [ "$CASE" = stale ]; then
       printf 'idle\\nlast: old exit=0 commit=aaa\\n'
+    elif [ "$CASE" = slow ]; then printf 'running\\nlast: old exit=0 commit=aaa\\n'
     elif [ "$CASE" = failed ]; then printf 'idle\\nlast: new exit=1 commit=bbb\\n'
     else printf 'idle\\nlast: new exit=0 commit=bbb\\n'; fi ;;
   *start*)
@@ -102,6 +105,15 @@ esac
             self.assertEqual(result.returncode, 0, result.stderr)
             self.assertIn('deferred', output)
             self.assertIn('::notice::', result.stdout)
+
+    def test_slow_upgrade_passes_and_previous_failure_warns(self):
+        result, output, _ = self.run_case('slow')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('still running after the poll window', output)
+        result, output, _ = self.run_case('previous_failed')
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn('::warning::The previous wp-coding-agents upgrade did not succeed', result.stdout)
+        self.assertIn('(Roadie', output)
 
     def test_failures_and_stale_result(self):
         for case in ('failed', 'stale', 'ssh_fail'):
