@@ -14,6 +14,8 @@ final class TeamAuthorization {
 	public const STATUS_ACTIVE  = \ExtraChill\Users\Teams\TeamMembershipRepository::STATUS_ACTIVE;
 	public const STATUS_INVITED = \ExtraChill\Users\Teams\TeamMembershipRepository::STATUS_INVITED;
 	public const STATUS_REVOKED = \ExtraChill\Users\Teams\TeamMembershipRepository::STATUS_REVOKED;
+	/** Rostered member with access switched off; every authorization check denies it. */
+	public const STATUS_PAUSED = \ExtraChill\Users\Teams\TeamMembershipRepository::STATUS_PAUSED;
 
 	public const ACTION_ACCESS_VENUE    = 'access_venue';
 	public const ACTION_MANAGE_MEMBERS  = 'manage_members';
@@ -40,7 +42,7 @@ final class TeamAuthorization {
 	}
 
 	public static function statuses(): array {
-		return array( self::STATUS_ACTIVE, self::STATUS_INVITED, self::STATUS_REVOKED );
+		return array( self::STATUS_ACTIVE, self::STATUS_INVITED, self::STATUS_REVOKED, self::STATUS_PAUSED );
 	}
 
 	public static function actions( string $team_type ): array {
