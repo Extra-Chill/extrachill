@@ -13,6 +13,12 @@
  * its own spelling would sort to ("Jake+1" would otherwise land after
  * "Jake Adams"). A "+N" row with no matching primary sorts by its base name.
  *
+ * One ticket order bought under one name is one party too (extrachill#2178):
+ * every pass of an order_reference that carries the same name follows the
+ * order's first pass, so the door sees "Mike" once with "X of N in". A pass
+ * renamed at the door ("Name the rest") no longer shares the name, so it
+ * becomes its own row.
+ *
  * Pure: no WordPress calls beyond the optional remove_accents() (intl's
  * Normalizer otherwise) for locale-tolerant comparison.
  *
@@ -92,6 +98,7 @@ function extrachill_events_sort_guest_rows( array $rows ): array {
 			'name'    => $name,
 			'plus'    => $plus,
 			'pass_id' => (int) ( $row['pass_id'] ?? 0 ),
+			'order'   => trim( (string) ( $row['order_reference'] ?? '' ) ),
 		);
 	}
 
@@ -131,10 +138,29 @@ function extrachill_events_sort_guest_rows( array $rows ): array {
 		}
 	);
 
+	// Passes of one ticket order under one name follow the order's first pass.
+	$order_leads     = array();
+	$order_followers = array();
+	$leads           = array();
+	foreach ( $primaries as $position => $primary ) {
+		if ( null === $primary['plus'] && '' !== $primary['order'] ) {
+			$order_key = $primary['order'] . "\0" . $primary['name'];
+			if ( isset( $order_leads[ $order_key ] ) ) {
+				$order_followers[ $order_leads[ $order_key ] ][] = $primary;
+				continue;
+			}
+			$order_leads[ $order_key ] = $position;
+		}
+		$leads[ $position ] = $primary;
+	}
+
 	$sorted = array();
-	foreach ( $primaries as $primary ) {
+	foreach ( $leads as $position => $primary ) {
 		$group    = count( $sorted );
 		$sorted[] = array_merge( $primary['row'], array( 'door_group' => $group ) );
+		foreach ( $order_followers[ $position ] ?? array() as $order_follower ) {
+			$sorted[] = array_merge( $order_follower['row'], array( 'door_group' => $group ) );
+		}
 
 		// Plus-ones follow the first primary with their name, lowest N first.
 		if ( null !== $primary['plus'] || empty( $followers[ $primary['name'] ] ) ) {

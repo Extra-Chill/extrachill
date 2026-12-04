@@ -158,6 +158,75 @@ final class GuestListSortTest extends TestCase {
 		$this->assertSame( array( 'X', 'Y', 'A', 'B', 'C' ), array_column( $sorted, 'code' ) );
 	}
 
+	public function test_one_ticket_order_under_one_name_is_one_party(): void {
+		$rows = array(
+			array(
+				'guest_name'      => 'Mike',
+				'code'            => 'M3',
+				'pass_id'         => 13,
+				'order_reference' => 'ord_1',
+			),
+			array(
+				'guest_name' => 'Mike',
+				'code'       => 'GUEST',
+				'pass_id'    => 12,
+			),
+			array(
+				'guest_name'      => 'Mike',
+				'code'            => 'M1',
+				'pass_id'         => 11,
+				'order_reference' => 'ord_1',
+			),
+			array(
+				'guest_name'      => 'Mike',
+				'code'            => 'M2',
+				'pass_id'         => 14,
+				'order_reference' => 'ord_1',
+			),
+			array(
+				'guest_name' => 'Mike +1',
+				'code'       => 'PLUS',
+				'pass_id'    => 20,
+			),
+			array(
+				'guest_name' => 'Abe',
+				'code'       => 'A',
+				'pass_id'    => 1,
+			),
+		);
+
+		$sorted = extrachill_events_sort_guest_rows( $rows );
+		$this->assertSame( array( 'A', 'M1', 'M3', 'M2', 'PLUS', 'GUEST' ), array_column( $sorted, 'code' ), 'The order\'s passes follow its first pass, then the "+N" rows; another "Mike" is its own row.' );
+		$this->assertSame( array( 0, 1, 1, 1, 1, 5 ), array_column( $sorted, 'door_group' ) );
+	}
+
+	public function test_a_ticket_renamed_at_the_door_leaves_the_order_party(): void {
+		$rows = array(
+			array(
+				'guest_name'      => 'Mike',
+				'code'            => 'M1',
+				'pass_id'         => 1,
+				'order_reference' => 'ord_1',
+			),
+			array(
+				'guest_name'      => 'Sarah Jones',
+				'code'            => 'M2',
+				'pass_id'         => 2,
+				'order_reference' => 'ord_1',
+			),
+			array(
+				'guest_name'      => 'Mike',
+				'code'            => 'M3',
+				'pass_id'         => 3,
+				'order_reference' => 'ord_1',
+			),
+		);
+
+		$sorted = extrachill_events_sort_guest_rows( $rows );
+		$this->assertSame( array( 'M1', 'M3', 'M2' ), array_column( $sorted, 'code' ) );
+		$this->assertSame( array( 0, 0, 2 ), array_column( $sorted, 'door_group' ) );
+	}
+
 	public function test_empty_list(): void {
 		$this->assertSame( array(), extrachill_events_sort_guest_rows( array() ) );
 	}

@@ -160,6 +160,15 @@ Registration: [`RsvpPassAbilities.php`](../inc/Abilities/RsvpPassAbilities.php).
 - **Exposure:** `show_in_rest: true`; `wp extrachill events guest-list` adapter.
 - **Side effects:** Removes the specified guest pass and releases its capacity.
 
+### `extrachill/rename-guest-list-passes`
+
+- **Purpose:** Host-only: name the rest of a multi-ticket name ("Mike +1" and so on, or one ticket order) so each person can check in on their own later (extrachill#2178).
+- **Input:** `event_id` (integer, required); `names` (array of `{code: string, name: string}`, required).
+- **Output:** `object {renamed: integer, skipped: integer, names: object<code, name>}`.
+- **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
+- **Exposure:** `show_in_rest: true`; the door list "Name the rest" form (`admin_post_ec_guest_list_name_rest`).
+- **Side effects:** Changes `guest_name` on active, account-less passes of this event. Code, spot, and ticket order stay the same. Checked-in, removed, account, owner-list, and unknown codes, and blank names, are skipped and counted. A renamed pass leaves its group on the door list and checks in as its own row.
+
 ## Owner Guest List
 
 Registration: [`OwnerGuestListAbilities.php`](../inc/Abilities/OwnerGuestListAbilities.php).

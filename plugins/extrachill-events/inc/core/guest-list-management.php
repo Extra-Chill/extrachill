@@ -469,6 +469,37 @@ function extrachill_events_remove_guest_list_name_from_door_list(): void {
 add_action( 'admin_post_ec_guest_list_remove', 'extrachill_events_remove_guest_list_name_from_door_list' );
 
 /**
+ * Door list "Name the rest" form (extrachill#2178), through
+ * extrachill/rename-guest-list-passes. Posts `names[CODE] = name` for the
+ * group's passes that have not checked in; blank fields stay as they were.
+ */
+function extrachill_events_name_rest_of_group_from_door_list(): void {
+	$event_id = isset( $_POST['event_id'] ) ? absint( $_POST['event_id'] ) : 0;
+	check_admin_referer( 'ec_guest_list_name_rest_' . $event_id );
+
+	$posted = isset( $_POST['names'] ) && is_array( $_POST['names'] ) ? wp_unslash( $_POST['names'] ) : array(); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each code and name is sanitized below.
+	$names  = array();
+	foreach ( $posted as $code => $name ) {
+		$names[] = array(
+			'code' => sanitize_text_field( (string) $code ),
+			'name' => sanitize_text_field( (string) $name ),
+		);
+	}
+
+	extrachill_events_run_guest_list_form_ability(
+		'extrachill/rename-guest-list-passes',
+		array(
+			'event_id' => $event_id,
+			'names'    => $names,
+		)
+	);
+
+	wp_safe_redirect( extrachill_events_guest_list_url( $event_id ) . '#ec-guest-list-door' );
+	exit;
+}
+add_action( 'admin_post_ec_guest_list_name_rest', 'extrachill_events_name_rest_of_group_from_door_list' );
+
+/**
  * Host panel "Invite a band" form, through extrachill/create-guest-list-party.
  *
  * Returns to the panel with the new link so the host can also text it; the

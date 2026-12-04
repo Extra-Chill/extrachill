@@ -947,4 +947,88 @@ final class RsvpGuestListTest extends PHPUnit\Framework\TestCase {
 		$this->assertSame( 'guest_not_removable', extrachill_events_remove_guest_list_name( self::EVENT_ID, 'SEED-7' )->get_error_code(), 'Account passes are revoked by un-RSVPing, not here.' );
 		$this->assertSame( 'guest_not_removable', extrachill_events_remove_guest_list_name( self::EVENT_ID, '' )->get_error_code() );
 	}
+	public function test_naming_the_rest_renames_passes_still_out_and_keeps_their_codes(): void {
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 0 );
+		$mike  = extrachill_events_add_guest_list_name( self::EVENT_ID, 'Mike', '', 38 );
+		$plus1 = extrachill_events_add_guest_list_name( self::EVENT_ID, 'Mike +1', '', 38 );
+		$plus2 = extrachill_events_add_guest_list_name( self::EVENT_ID, 'Mike +2', '', 38 );
+		RsvpPassesTable::redeem_by_code( self::EVENT_ID, $mike['code'], 38 );
+
+		$result = extrachill_events_rename_guest_list_passes(
+			self::EVENT_ID,
+			array(
+				array(
+					'code' => strtolower( $plus1['code'] ),
+					'name' => '  Sarah   Jones ',
+				),
+				array(
+					'code' => $plus2['code'],
+					'name' => '',
+				),
+			)
+		);
+
+		$this->assertSame( 1, $result['renamed'] );
+		$this->assertSame( 1, $result['skipped'], 'A blank name leaves the pass as it was.' );
+		$this->assertSame( array( $plus1['code'] => 'Sarah Jones' ), $result['names'] );
+		$this->assertSame( 'Sarah Jones', $this->db->rows[1]['guest_name'] );
+		$this->assertSame( 'Mike +2', $this->db->rows[2]['guest_name'] );
+		$this->assertSame( 'active', $this->db->rows[1]['status'], 'Renaming never checks anyone in.' );
+		$this->assertSame( 3, extrachill_events_get_guest_list_counts( self::EVENT_ID )['claimed'], 'Same spots held.' );
+
+		$door = RsvpPassesTable::redeem_by_code( self::EVENT_ID, $plus1['code'], 38 );
+		$this->assertFalse( $door['already_redeemed'], 'The named guest checks in on their own with the same code.' );
+	}
+
+	public function test_naming_the_rest_skips_checked_in_account_and_other_event_passes(): void {
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 0 );
+		$mike = extrachill_events_add_guest_list_name( self::EVENT_ID, 'Mike', '', 38 );
+		RsvpPassesTable::redeem_by_code( self::EVENT_ID, $mike['code'], 38 );
+		$this->db->seed( self::EVENT_ID, 7, 'active' );
+
+		$result = extrachill_events_rename_guest_list_passes(
+			999,
+			array()
+		);
+		$this->assertSame( 0, $result['renamed'] );
+
+		$result = extrachill_events_rename_guest_list_passes(
+			self::EVENT_ID,
+			array(
+				array(
+					'code' => $mike['code'],
+					'name' => 'Someone Else',
+				),
+				array(
+					'code' => 'SEED-7',
+					'name' => 'Someone Else',
+				),
+				array(
+					'code' => 'NOPE',
+					'name' => 'Someone Else',
+				),
+			)
+		);
+
+		$this->assertSame( 0, $result['renamed'] );
+		$this->assertSame( 3, $result['skipped'] );
+		$this->assertSame( 'Mike', $this->db->rows[0]['guest_name'], 'A checked-in name stays as it was.' );
+		$this->assertArrayNotHasKey( 'guest_name', $this->db->rows[1], 'Account passes are never renamed.' );
+
+		$other = extrachill_events_add_guest_list_name( self::EVENT_ID, 'Amy', '', 38 );
+		$this->assertSame(
+			0,
+			extrachill_events_rename_guest_list_passes(
+				999,
+				array(
+					array(
+						'code' => $other['code'],
+						'name' => 'Hijack',
+					),
+				)
+			)['renamed'],
+			'A code from another event is not renamed.'
+		);
+		$this->assertSame( 'Amy', $this->db->rows[2]['guest_name'] );
+	}
 }
