@@ -1,14 +1,20 @@
 <?php
 /**
- * Eventbrite attendee import: bring a show's Eventbrite buyers onto the door list.
+ * Ticket spreadsheet import: bring another ticket vendor's buyers onto the door list.
  *
- * A venue moving to Extra Chill may still have a show on sale at Eventbrite.
- * The host downloads Eventbrite's attendee report (CSV) and uploads it here;
- * each attending ticket becomes an account-less pass on the door list labeled
- * "(Eventbrite)", so the door checks everyone in from one list by name.
+ * A venue moving to Extra Chill may still have a show on sale at another
+ * ticketing service (Eventbrite, Wholly Ticket, ...). The host downloads that
+ * vendor's buyer spreadsheet (CSV) and uploads it here; each ticket becomes
+ * an account-less pass on the door list labeled with its source, e.g.
+ * "(Wholly Ticket)", so the door checks everyone in from one list by name.
  *
- * Nothing is emailed and no email address is stored: the buyers already hold
- * their Eventbrite tickets. Re-importing a newer report only adds new tickets.
+ * Name and quantity columns are detected from common headers, so any vendor
+ * export works; the vendor choice only sets the door label. A buyer holding
+ * more than one ticket gets grouped "+N" companion passes ("Mike", "Mike +1").
+ *
+ * Nothing is emailed and no email address or phone number is stored: the
+ * buyers already hold their tickets. Re-importing a newer spreadsheet only
+ * adds new tickets.
  *
  * @package ExtraChillEvents
  */
@@ -25,6 +31,61 @@ const EXTRACHILL_EVENTS_EVENTBRITE_KEY_PREFIX = 'eventbrite:';
 /** Largest attendee report accepted, in bytes. */
 const EXTRACHILL_EVENTS_EVENTBRITE_MAX_BYTES = 2097152;
 
+/** Most tickets one spreadsheet row can expand into. */
+const EXTRACHILL_EVENTS_TICKET_IMPORT_MAX_QUANTITY = 50;
+
+/**
+ * Ticket vendors a spreadsheet can be imported from.
+ *
+ * Each vendor's key prefix marks its passes, so the door list can show the
+ * source label and re-imports stay idempotent per vendor.
+ *
+ * @return array<string, array{label: string, prefix: string}>
+ */
+function extrachill_events_ticket_import_vendors(): array {
+	return array(
+		'eventbrite'    => array(
+			'label'  => __( 'Eventbrite', 'extrachill-events' ),
+			'prefix' => EXTRACHILL_EVENTS_EVENTBRITE_KEY_PREFIX,
+		),
+		'wholly_ticket' => array(
+			'label'  => __( 'Wholly Ticket', 'extrachill-events' ),
+			'prefix' => 'wholly_ticket:',
+		),
+		'spreadsheet'   => array(
+			'label'  => __( 'Imported', 'extrachill-events' ),
+			'prefix' => 'spreadsheet:',
+		),
+	);
+}
+
+/**
+ * Which vendor a pass row was imported from.
+ *
+ * @param array $pass Pass row.
+ * @return string Vendor key, or '' when the pass was not imported.
+ */
+function extrachill_events_pass_import_vendor( array $pass ): string {
+	$key = (string) ( $pass['idempotency_key'] ?? '' );
+	foreach ( extrachill_events_ticket_import_vendors() as $vendor => $definition ) {
+		if ( 0 === strpos( $key, $definition['prefix'] ) ) {
+			return $vendor;
+		}
+	}
+	return '';
+}
+
+/**
+ * Door list source label for an imported pass ("Wholly Ticket").
+ *
+ * @param array $pass Pass row.
+ * @return string '' when the pass was not imported.
+ */
+function extrachill_events_pass_import_source_label( array $pass ): string {
+	$vendor = extrachill_events_pass_import_vendor( $pass );
+	return '' === $vendor ? '' : extrachill_events_ticket_import_vendors()[ $vendor ]['label'];
+}
+
 /**
  * Whether a pass row came from an Eventbrite import.
  *
@@ -32,38 +93,52 @@ const EXTRACHILL_EVENTS_EVENTBRITE_MAX_BYTES = 2097152;
  * @return bool
  */
 function extrachill_events_pass_is_eventbrite_import( array $pass ): bool {
-	return 0 === strpos( (string) ( $pass['idempotency_key'] ?? '' ), EXTRACHILL_EVENTS_EVENTBRITE_KEY_PREFIX );
+	return 'eventbrite' === extrachill_events_pass_import_vendor( $pass );
 }
 
 /**
- * Parse an Eventbrite attendee report into one entry per attending ticket.
+ * Parse a ticket vendor's buyer spreadsheet into one entry per ticket.
  *
- * Header names are matched case-insensitively, so the Attendee Summary and
- * Order reports both work. A name comes from "First Name" + "Last Name" or a
- * single "Name"-style column. Rows whose "Attendee Status" says they are not
- * attending (refunded, cancelled, transferred) are skipped. With an
- * "Attendee #" column each row is one ticket; otherwise "Quantity" tickets.
+ * Header names are matched case-insensitively. A name comes from
+ * "First Name" + "Last Name" or a single "Name"/"Buyer"-style column; when
+ * neither is found the host names the column ($name_column). Rows whose
+ * status says they are not attending (refunded, cancelled, transferred) are
+ * skipped. With a per-ticket ID column ("Attendee #") each row is one
+ * ticket; otherwise a row is "Qty"/"Tickets" tickets, the extra ones named
+ * "<name> +1", "<name> +2", ... so the door groups them under the buyer.
  *
- * @param string $csv Report contents.
+ * Comma, semicolon, and tab separated files are accepted.
+ *
+ * @param string $csv         Spreadsheet contents.
+ * @param string $name_column Optional header of the column holding buyer names.
  * @return array|WP_Error { tickets: array{key: string, name: string}[], skipped: int }
  */
-function extrachill_events_parse_eventbrite_attendees( string $csv ) {
-	$csv = preg_replace( '/^\xEF\xBB\xBF/', '', $csv );
-	$csv = str_replace( array( "\r\n", "\r" ), "\n", (string) $csv );
+function extrachill_events_parse_ticket_spreadsheet( string $csv, string $name_column = '' ) {
+	$csv = (string) preg_replace( '/^\xEF\xBB\xBF/', '', $csv );
+	$csv = str_replace( array( "\r\n", "\r" ), "\n", $csv );
 	if ( '' === trim( $csv ) ) {
-		return new WP_Error( 'eventbrite_import_empty', __( 'That file is empty.', 'extrachill-events' ), array( 'status' => 400 ) );
+		return new WP_Error( 'ticket_import_empty', __( 'That file is empty.', 'extrachill-events' ), array( 'status' => 400 ) );
+	}
+
+	$first_line = (string) strtok( ltrim( $csv, "\n" ), "\n" );
+	$delimiter  = ',';
+	foreach ( array( ';', "\t" ) as $candidate ) {
+		if ( substr_count( $first_line, $candidate ) > substr_count( $first_line, $delimiter ) ) {
+			$delimiter = $candidate;
+		}
 	}
 
 	$handle = fopen( 'php://temp', 'r+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- In-memory CSV parse.
 	if ( false === $handle ) {
-		return new WP_Error( 'eventbrite_import_failed', __( 'The file could not be read.', 'extrachill-events' ), array( 'status' => 500 ) );
+		return new WP_Error( 'ticket_import_failed', __( 'The file could not be read.', 'extrachill-events' ), array( 'status' => 500 ) );
 	}
-	fwrite( $handle, $csv ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- In-memory CSV parse.
+	fwrite( $handle, ltrim( $csv, "\n" ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fwrite -- In-memory CSV parse.
 	rewind( $handle );
 
-	$header = fgetcsv( $handle, 0, ',', '"', '' );
-	$header = is_array( $header ) ? array_map( static fn( $h ) => strtolower( trim( (string) $h ) ), $header ) : array();
-	$column = static function ( array $names ) use ( $header ) {
+	$raw_header = fgetcsv( $handle, 0, $delimiter, '"', '' );
+	$raw_header = is_array( $raw_header ) ? array_map( static fn( $h ) => trim( (string) $h ), $raw_header ) : array();
+	$header     = array_map( static fn( $h ) => strtolower( (string) preg_replace( '/\s+/', ' ', $h ) ), $raw_header );
+	$column     = static function ( array $names ) use ( $header ) {
 		foreach ( $names as $name ) {
 			$index = array_search( $name, $header, true );
 			if ( false !== $index ) {
@@ -73,24 +148,36 @@ function extrachill_events_parse_eventbrite_attendees( string $csv ) {
 		return null;
 	};
 
-	$first    = $column( array( 'first name', 'attendee first name' ) );
-	$last     = $column( array( 'last name', 'attendee last name' ) );
-	$full     = $column( array( 'name', 'attendee name', 'full name', 'buyer name' ) );
-	$order    = $column( array( 'order #', 'order number', 'order id' ) );
-	$attendee = $column( array( 'attendee #', 'attendee id', 'ticket #', 'barcode #', 'barcode' ) );
-	$quantity = $column( array( 'quantity', 'qty' ) );
-	$status   = $column( array( 'attendee status', 'status' ) );
+	$first = null;
+	$last  = null;
+	$full  = null;
+	if ( '' !== trim( $name_column ) ) {
+		$full = $column( array( strtolower( (string) preg_replace( '/\s+/', ' ', trim( $name_column ) ) ) ) );
+		if ( null === $full ) {
+			fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- In-memory CSV parse.
+			return extrachill_events_ticket_import_name_column_error( $raw_header, $name_column );
+		}
+	} else {
+		$first = $column( array( 'first name', 'attendee first name', 'buyer first name', 'purchaser first name', 'customer first name', 'ticket holder first name', 'billing first name', 'firstname', 'first' ) );
+		$last  = $column( array( 'last name', 'attendee last name', 'buyer last name', 'purchaser last name', 'customer last name', 'ticket holder last name', 'billing last name', 'lastname', 'last' ) );
+		$full  = $column( array( 'name', 'attendee name', 'full name', 'buyer name', 'buyer', 'purchaser name', 'purchaser', 'customer name', 'customer', 'ticket holder name', 'ticket holder', 'holder name', 'guest name', 'billing name', 'attendee' ) );
+	}
+	$order    = $column( array( 'order #', 'order number', 'order no', 'order no.', 'order id', 'order', 'confirmation #', 'confirmation number', 'confirmation code', 'confirmation' ) );
+	$attendee = $column( array( 'attendee #', 'attendee id', 'ticket #', 'ticket id', 'ticket number', 'barcode #', 'barcode' ) );
+	$quantity = $column( array( 'quantity', 'qty', 'tickets', 'ticket quantity', 'ticket qty', 'number of tickets', '# of tickets', '# tickets', 'ticket count', 'total tickets' ) );
+	$status   = $column( array( 'attendee status', 'order status', 'ticket status', 'status' ) );
 
 	if ( null === $first && null === $full ) {
 		fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- In-memory CSV parse.
-		return new WP_Error( 'eventbrite_import_unrecognized', __( 'That doesn\'t look like an Eventbrite attendee report. In Eventbrite, open the event, go to Reports → Attendee summary, and export it as CSV.', 'extrachill-events' ), array( 'status' => 400 ) );
+		return extrachill_events_ticket_import_name_column_error( $raw_header );
 	}
 
-	$tickets = array();
-	$skipped = 0;
-	$line    = 1;
-	while ( false !== ( $row = fgetcsv( $handle, 0, ',', '"', '' ) ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- Standard CSV read loop.
-		++$line;
+	$tickets     = array();
+	$skipped     = 0;
+	$order_seen  = array();
+	$name_seen   = array();
+	$name_length = static fn( string $value ): string => function_exists( 'mb_substr' ) ? mb_substr( $value, 0, 100 ) : substr( $value, 0, 100 );
+	while ( false !== ( $row = fgetcsv( $handle, 0, $delimiter, '"', '' ) ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- Standard CSV read loop.
 		if ( array( null ) === $row || '' === trim( implode( '', $row ) ) ) {
 			continue;
 		}
@@ -98,14 +185,13 @@ function extrachill_events_parse_eventbrite_attendees( string $csv ) {
 
 		$name  = null !== $first ? trim( $cell( $first ) . ' ' . $cell( $last ) ) : $cell( $full );
 		$name  = trim( sanitize_text_field( $name ) );
-		$name  = function_exists( 'mb_substr' ) ? mb_substr( $name, 0, 100 ) : substr( $name, 0, 100 );
+		$name  = $name_length( $name );
 		$state = strtolower( $cell( $status ) );
 		if ( '' === $name || ( '' !== $state && 1 === preg_match( '/not attending|refund|cancel|transfer|delet|void/', $state ) ) ) {
 			++$skipped;
 			continue;
 		}
 
-		$order_ref = $cell( $order );
 		if ( '' !== $cell( $attendee ) ) {
 			$tickets[] = array(
 				'key'  => 'attendee:' . $cell( $attendee ),
@@ -113,13 +199,31 @@ function extrachill_events_parse_eventbrite_attendees( string $csv ) {
 			);
 			continue;
 		}
-		$count = max( 1, min( 50, (int) $cell( $quantity ) ) );
-		$base  = '' !== $order_ref ? 'order:' . $order_ref : 'row:' . md5( strtolower( $name ) . '|' . $line );
+
+		$count = (int) preg_replace( '/[^0-9]/', '', $cell( $quantity ) );
+		$count = max( 1, min( EXTRACHILL_EVENTS_TICKET_IMPORT_MAX_QUANTITY, $count ) );
+
+		// Keys stay stable across re-uploads of a growing spreadsheet: an
+		// order's tickets number on from earlier rows of the same order, and
+		// order-less rows are keyed by the buyer's name and occurrence.
+		$order_ref = $cell( $order );
+		if ( '' !== $order_ref ) {
+			$base  = 'order:' . $order_ref;
+			$start = $order_seen[ $order_ref ] ?? 0;
+		} else {
+			$name_key               = md5( strtolower( $name ) );
+			$name_seen[ $name_key ] = ( $name_seen[ $name_key ] ?? 0 ) + 1;
+			$base                   = 'row:' . $name_key . ( $name_seen[ $name_key ] > 1 ? '.' . $name_seen[ $name_key ] : '' );
+			$start                  = 0;
+		}
 		for ( $i = 1; $i <= $count; $i++ ) {
 			$tickets[] = array(
-				'key'  => $base . ':' . $i,
-				'name' => $name,
+				'key'  => $base . ':' . ( $start + $i ),
+				'name' => 1 === $i ? $name : $name_length( $name ) . ' +' . ( $i - 1 ),
 			);
+		}
+		if ( '' !== $order_ref ) {
+			$order_seen[ $order_ref ] = $start + $count;
 		}
 	}
 	fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- In-memory CSV parse.
@@ -128,6 +232,44 @@ function extrachill_events_parse_eventbrite_attendees( string $csv ) {
 		'tickets' => $tickets,
 		'skipped' => $skipped,
 	);
+}
+
+/**
+ * Error asking the host to pick the column that holds buyer names.
+ *
+ * @param string[] $columns     Headers found in the file.
+ * @param string   $name_column Column the host asked for, when it was not found.
+ * @return WP_Error
+ */
+function extrachill_events_ticket_import_name_column_error( array $columns, string $name_column = '' ): WP_Error {
+	$columns = array_values( array_filter( $columns, static fn( $c ) => '' !== $c ) );
+	$listed  = array() === $columns ? __( 'none', 'extrachill-events' ) : implode( ', ', array_slice( $columns, 0, 30 ) );
+	if ( '' === $name_column ) {
+		/* translators: %s: comma-separated column headers found in the file. */
+		$message = sprintf( __( 'We couldn\'t tell which column has the buyer names. Columns in this file: %s. Type the one with names in "Name column" and upload again.', 'extrachill-events' ), $listed );
+	} else {
+		/* translators: 1: requested column, 2: comma-separated column headers found in the file. */
+		$message = sprintf( __( 'There is no "%1$s" column in this file. Columns in this file: %2$s.', 'extrachill-events' ), sanitize_text_field( $name_column ), $listed );
+	}
+
+	return new WP_Error(
+		'ticket_import_name_column_required',
+		$message,
+		array(
+			'status'  => 400,
+			'columns' => $columns,
+		)
+	);
+}
+
+/**
+ * Parse an Eventbrite attendee report (Eventbrite preset of the spreadsheet parser).
+ *
+ * @param string $csv Report contents.
+ * @return array|WP_Error
+ */
+function extrachill_events_parse_eventbrite_attendees( string $csv ) {
+	return extrachill_events_parse_ticket_spreadsheet( $csv );
 }
 
 /**
@@ -208,14 +350,21 @@ function extrachill_events_import_eventbrite_venue_list( int $event_id, string $
 }
 
 /**
- * Import an Eventbrite attendee report onto an event's door list.
+ * Import a ticket vendor's buyer spreadsheet onto an event's door list.
  *
  * @param int    $event_id     Event post ID.
- * @param string $csv          Report contents.
+ * @param string $csv          Spreadsheet contents.
  * @param int    $host_user_id Host running the import.
- * @return array|WP_Error { added: int, already_listed: int, skipped: int }
+ * @param string $vendor       Vendor key from extrachill_events_ticket_import_vendors().
+ * @param string $mode         door_list, or venue_list for consent-filtered venue confirmations.
+ * @param string $name_column  Optional header of the column holding buyer names.
+ * @return array|WP_Error Door list: { added: int, already_listed: int, skipped: int }.
  */
-function extrachill_events_import_eventbrite_attendees( int $event_id, string $csv, int $host_user_id, string $mode = 'door_list' ) {
+function extrachill_events_import_ticket_spreadsheet( int $event_id, string $csv, int $host_user_id, string $vendor = 'eventbrite', string $mode = 'door_list', string $name_column = '' ) {
+	$vendors = extrachill_events_ticket_import_vendors();
+	if ( ! isset( $vendors[ $vendor ] ) ) {
+		return new WP_Error( 'invalid_import_vendor', __( 'Choose where the spreadsheet came from.', 'extrachill-events' ), array( 'status' => 400 ) );
+	}
 	if ( 'venue_list' === $mode ) {
 		return extrachill_events_import_eventbrite_venue_list( $event_id, $csv );
 	}
@@ -226,10 +375,10 @@ function extrachill_events_import_eventbrite_attendees( int $event_id, string $c
 		return new WP_Error( 'guest_list_unavailable', __( 'Turn on the guest list and save before importing, so there is a door list to add them to.', 'extrachill-events' ), array( 'status' => 409 ) );
 	}
 	if ( strlen( $csv ) > EXTRACHILL_EVENTS_EVENTBRITE_MAX_BYTES ) {
-		return new WP_Error( 'eventbrite_import_too_large', __( 'That file is too large. Export only this show\'s attendees.', 'extrachill-events' ), array( 'status' => 413 ) );
+		return new WP_Error( 'ticket_import_too_large', __( 'That file is too large. Export only this show\'s buyers.', 'extrachill-events' ), array( 'status' => 413 ) );
 	}
 
-	$parsed = extrachill_events_parse_eventbrite_attendees( $csv );
+	$parsed = extrachill_events_parse_ticket_spreadsheet( $csv, $name_column );
 	if ( is_wp_error( $parsed ) ) {
 		return $parsed;
 	}
@@ -240,7 +389,7 @@ function extrachill_events_import_eventbrite_attendees( int $event_id, string $c
 		'skipped'        => (int) $parsed['skipped'],
 	);
 	foreach ( $parsed['tickets'] as $ticket ) {
-		$key    = substr( EXTRACHILL_EVENTS_EVENTBRITE_KEY_PREFIX . $event_id . ':' . $ticket['key'], 0, 191 );
+		$key    = substr( $vendors[ $vendor ]['prefix'] . $event_id . ':' . $ticket['key'], 0, 191 );
 		$status = RsvpPassesTable::import_external_pass( $event_id, $ticket['name'], $key, $host_user_id );
 		if ( 'added' === $status ) {
 			++$result['added'];
@@ -256,4 +405,17 @@ function extrachill_events_import_eventbrite_attendees( int $event_id, string $c
 	}
 
 	return $result;
+}
+
+/**
+ * Import an Eventbrite attendee report onto an event's door list.
+ *
+ * @param int    $event_id     Event post ID.
+ * @param string $csv          Report contents.
+ * @param int    $host_user_id Host running the import.
+ * @param string $mode         door_list or venue_list.
+ * @return array|WP_Error { added: int, already_listed: int, skipped: int }
+ */
+function extrachill_events_import_eventbrite_attendees( int $event_id, string $csv, int $host_user_id, string $mode = 'door_list' ) {
+	return extrachill_events_import_ticket_spreadsheet( $event_id, $csv, $host_user_id, 'eventbrite', $mode );
 }
