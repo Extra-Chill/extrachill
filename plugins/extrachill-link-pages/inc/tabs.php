@@ -163,7 +163,7 @@ function ec_render_link_page_tabs( $link_page_id, array $tabs, $active_id ) {
  * @return bool
  */
 function ec_link_page_section_has_content( $section, $link_page_id, $owner_reference ) {
-	$type = is_array( $section ) && ! empty( $section['type'] ) ? (string) $section['type'] : 'manual';
+	$type = ! empty( $section['type'] ) ? (string) $section['type'] : 'manual';
 	if ( 'manual' === $type ) {
 		return true;
 	}

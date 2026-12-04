@@ -227,6 +227,7 @@ function ec_link_page_layout_plan( $id, array $candidates ) {
 	if ( is_wp_error( $tabs ) ) {
 		return $tabs;
 	}
+	$tabs            = is_array( $tabs ) ? $tabs : array();
 	$next            = 1 + (int) get_post_meta( $id, ec_link_page_id_meta_keys()['section'], true );
 	$change_tabs     = false;
 	$change_sections = false;
