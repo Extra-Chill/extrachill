@@ -195,12 +195,20 @@ if ( ! function_exists( 'add_query_arg' ) ) {
 	}
 }
 
+if ( ! function_exists( 'get_current_user_id' ) ) {
+	// Same key as OwnerGuestListTest's shim.
+	function get_current_user_id() {
+		return (int) ( $GLOBALS['owner_list_test']['current_user'] ?? 0 );
+	}
+}
+
 require_once dirname( __DIR__, 3 ) . '/inc/admin/event-perks.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/RsvpPassesTable.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-pass-service.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-guest-service.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/guest-list-sort.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/guest-list-bulk-add.php';
+require_once dirname( __DIR__, 3 ) . '/inc/Abilities/RsvpPassAbilities.php';
 
 /** Stateful $wpdb matching RsvpPassesTable's query shapes, plus GET_LOCK and the count query. */
 final class RsvpGuestListFakeWpdb {
@@ -211,6 +219,9 @@ final class RsvpGuestListFakeWpdb {
 
 	/** @var array<int, array<string, mixed>> */
 	public $rows = array();
+
+	/** @var int|null GET_LOCK calls that may still succeed; null = unlimited. */
+	public $lock_budget = null;
 
 	/** @var bool Whether GET_LOCK succeeds. */
 	public $lock_available = true;
@@ -238,6 +249,12 @@ final class RsvpGuestListFakeWpdb {
 	public function get_var( $query ) {
 		if ( str_starts_with( $query, 'SELECT GET_LOCK' ) ) {
 			$this->lock_calls[] = 'get';
+			if ( null !== $this->lock_budget ) {
+				if ( $this->lock_budget <= 0 ) {
+					return '0';
+				}
+				--$this->lock_budget;
+			}
 			return $this->lock_available ? '1' : '0';
 		}
 		if ( str_starts_with( $query, 'SELECT RELEASE_LOCK' ) ) {
@@ -700,6 +717,116 @@ final class RsvpGuestListTest extends PHPUnit\Framework\TestCase {
 			'password'                => array( 'password', true ),
 			'going, no password'      => array( 'going', false ),
 		);
+	}
+
+	public function test_plus_ones_add_the_primary_and_companion_passes_the_typed_form_would(): void {
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 10 );
+
+		$pass = extrachill_events_add_guest_list_name_with_plus_ones( self::EVENT_ID, '  Jake ', 3, '', 38 );
+
+		$this->assertSame( 'Jake', $pass['name'] );
+		$this->assertSame( array( 'Jake +1', 'Jake +2', 'Jake +3' ), array_column( $pass['plus_ones'], 'name' ) );
+		$this->assertSame( array( 'Jake', 'Jake +1', 'Jake +2', 'Jake +3' ), array_column( $this->db->rows, 'guest_name' ) );
+		$this->assertSame( array( 38, 38, 38, 38 ), array_map( 'intval', array_column( $this->db->rows, 'issued_by_user_id' ) ) );
+		$this->assertSame( 6, $pass['spots_left'], 'Each plus-one uses a spot.' );
+		$this->assertSame( 6, extrachill_events_get_guest_list_counts( self::EVENT_ID )['spots_left'] );
+		foreach ( $pass['plus_ones'] as $companion ) {
+			$this->assertStringContainsString( 'pass=' . rawurlencode( $companion['code'] ), $companion['pass_url'] );
+		}
+
+		// The door groups the companions under the primary, same as typed names.
+		$sorted = extrachill_events_sort_guest_rows(
+			array_merge(
+				$this->db->rows,
+				array(
+					array(
+						'guest_name' => 'Jake Adams',
+						'pass_id'    => 99,
+					),
+				)
+			)
+		);
+		$this->assertSame( array( 'Jake', 'Jake +1', 'Jake +2', 'Jake +3', 'Jake Adams' ), array_column( $sorted, 'guest_name' ) );
+		$this->assertSame( array( 0, 0, 0, 0, 4 ), array_column( $sorted, 'door_group' ) );
+	}
+
+	public function test_no_plus_ones_is_a_plain_add(): void {
+		$pass = extrachill_events_add_guest_list_name_with_plus_ones( self::EVENT_ID, 'Jake', 0, '', 38 );
+
+		$this->assertSame( 'Jake', $pass['name'] );
+		$this->assertSame( array(), $pass['plus_ones'] );
+		$this->assertCount( 1, $this->db->rows );
+	}
+
+	public function test_a_party_the_list_cannot_hold_is_refused_whole(): void {
+		$error = extrachill_events_add_guest_list_name_with_plus_ones( self::EVENT_ID, 'Jake', 2, '', 38 );
+
+		$this->assertInstanceOf( WP_Error::class, $error );
+		$this->assertSame( 'guest_list_full', $error->get_error_code() );
+		$this->assertSame( array(), $this->db->rows, 'Nothing is issued when the party does not fit.' );
+	}
+
+	public function test_a_companion_lost_to_a_race_revokes_the_whole_party(): void {
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 10 );
+		$this->db->lock_budget = 2;
+
+		$error = extrachill_events_add_guest_list_name_with_plus_ones( self::EVENT_ID, 'Jake', 3, '', 38 );
+
+		$this->assertSame( 'guest_list_full', $error->get_error_code() );
+		$this->assertSame( array( 'revoked', 'revoked' ), array_column( $this->db->rows, 'status' ) );
+		$this->assertSame( 10, extrachill_events_get_guest_list_counts( self::EVENT_ID )['spots_left'] );
+	}
+
+	public function test_plus_ones_are_capped_at_ten_by_default(): void {
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 0 );
+
+		$this->assertSame( 10, extrachill_events_guest_list_max_plus_ones( self::EVENT_ID ) );
+		$this->assertSame( 'too_many_plus_ones', extrachill_events_add_guest_list_name_with_plus_ones( self::EVENT_ID, 'Jake', 11, '', 38 )->get_error_code() );
+		$this->assertSame( 'invalid_plus_ones', extrachill_events_add_guest_list_name_with_plus_ones( self::EVENT_ID, 'Jake', -1, '', 38 )->get_error_code() );
+		$this->assertCount( 10, extrachill_events_add_guest_list_name_with_plus_ones( self::EVENT_ID, 'Jake', 10, '', 38 )['plus_ones'] );
+		$this->assertCount( 11, $this->db->rows );
+	}
+
+	public function test_a_venue_cap_is_read_as_a_clamped_number(): void {
+		$this->assertSame( 10, extrachill_events_normalize_max_plus_ones( '' ), 'No venue setting means the default.' );
+		$this->assertSame( 10, extrachill_events_normalize_max_plus_ones( false ) );
+		$this->assertSame( 10, extrachill_events_normalize_max_plus_ones( 'lots' ) );
+		$this->assertSame( 4, extrachill_events_normalize_max_plus_ones( '4' ) );
+		$this->assertSame( 0, extrachill_events_normalize_max_plus_ones( '0' ), 'A venue can turn plus-ones off.' );
+		$this->assertSame( 0, extrachill_events_normalize_max_plus_ones( -3 ) );
+		$this->assertSame( EXTRACHILL_EVENTS_PLUS_ONES_CEILING, extrachill_events_normalize_max_plus_ones( '500' ) );
+	}
+
+	public function test_plus_ones_and_a_typed_plus_one_are_not_combined(): void {
+		$error = extrachill_events_add_guest_list_name_with_plus_ones( self::EVENT_ID, 'Jake +1', 1, '', 38 );
+
+		$this->assertSame( 'plus_one_in_name', $error->get_error_code() );
+		$this->assertSame( array(), $this->db->rows );
+	}
+
+	public function test_add_guest_list_name_ability_takes_plus_ones(): void {
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 5 );
+
+		$result = ( new \ExtraChillEvents\Abilities\RsvpPassAbilities() )->add_guest_list_name(
+			array(
+				'event_id'  => self::EVENT_ID,
+				'name'      => 'Jake',
+				'plus_ones' => 2,
+			)
+		);
+
+		$this->assertSame( 'Jake', $result['name'] );
+		$this->assertSame( array( 'Jake +1', 'Jake +2' ), array_column( $result['plus_ones'], 'name' ) );
+		$this->assertSame( 2, $result['spots_left'] );
+
+		$plain = ( new \ExtraChillEvents\Abilities\RsvpPassAbilities() )->add_guest_list_name(
+			array(
+				'event_id' => self::EVENT_ID,
+				'name'     => 'Sam',
+			)
+		);
+		$this->assertSame( array(), $plain['plus_ones'], 'Without plus_ones the ability adds one name, as before.' );
+		$this->assertCount( 4, $this->db->rows );
 	}
 
 	public function test_bulk_add_dedupes_against_the_batch_and_the_list(): void {

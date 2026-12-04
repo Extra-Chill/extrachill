@@ -223,6 +223,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<label><?php esc_html_e( 'Guest name', 'extrachill-events' ); ?>
 				<input type="text" name="name" required maxlength="100" autocomplete="off">
 			</label>
+			<?php $max_plus_ones = function_exists( 'extrachill_events_guest_list_max_plus_ones' ) ? extrachill_events_guest_list_max_plus_ones( $event_id ) : 0; ?>
+			<?php if ( $max_plus_ones > 0 ) : ?>
+				<label><?php esc_html_e( 'Plus-ones', 'extrachill-events' ); ?>
+					<select name="plus_ones">
+						<option value="0"><?php esc_html_e( 'None', 'extrachill-events' ); ?></option>
+						<?php for ( $plus = 1; $plus <= $max_plus_ones; $plus++ ) : ?>
+							<option value="<?php echo esc_attr( (string) $plus ); ?>"><?php echo esc_html( '+' . $plus ); ?></option>
+						<?php endfor; ?>
+					</select>
+				</label>
+			<?php endif; ?>
 			<label><?php esc_html_e( 'Email (optional, sends them the pass)', 'extrachill-events' ); ?>
 				<input type="email" name="email" maxlength="200" autocomplete="off">
 			</label>

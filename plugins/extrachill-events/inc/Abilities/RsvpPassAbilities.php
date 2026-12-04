@@ -394,17 +394,24 @@ class RsvpPassAbilities {
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
-						'event_id' => array(
+						'event_id'  => array(
 							'type'        => 'integer',
 							'description' => __( 'Event post ID.', 'extrachill-events' ),
 						),
-						'name'     => array(
+						'name'      => array(
 							'type'        => 'string',
-							'description' => __( 'Guest name, shown to the door at check-in. Include a plus-one in the name if you like ("Jake +1"); each name is one spot.', 'extrachill-events' ),
+							'description' => __( 'Guest name, shown to the door at check-in. Either pass plus_ones, or include a plus-one in the name ("Jake +1"); each name is one spot.', 'extrachill-events' ),
 						),
-						'email'    => array(
+						'email'     => array(
 							'type'        => 'string',
 							'description' => __( 'Optional address to email the pass to.', 'extrachill-events' ),
+						),
+						'plus_ones' => array(
+							'type'        => 'integer',
+							'minimum'     => 0,
+							'maximum'     => defined( 'EXTRACHILL_EVENTS_PLUS_ONES_CEILING' ) ? EXTRACHILL_EVENTS_PLUS_ONES_CEILING : 25,
+							'default'     => 0,
+							'description' => __( 'Plus-ones coming with this guest. Each adds a companion pass named "<name> +1", "<name> +2", ... grouped under the guest at the door, and uses a spot. Capped by the venue (default 10).', 'extrachill-events' ),
 						),
 					),
 					'required'   => array( 'event_id', 'name' ),
@@ -418,6 +425,17 @@ class RsvpPassAbilities {
 						'qr_url'     => array( 'type' => 'string' ),
 						'emailed'    => array( 'type' => 'boolean' ),
 						'spots_left' => array( 'type' => array( 'integer', 'null' ) ),
+						'plus_ones'  => array(
+							'type'  => 'array',
+							'items' => array(
+								'type'       => 'object',
+								'properties' => array(
+									'code'     => array( 'type' => 'string' ),
+									'name'     => array( 'type' => 'string' ),
+									'pass_url' => array( 'type' => 'string' ),
+								),
+							),
+						),
 					),
 				),
 				'execute_callback'    => array( $this, 'add_guest_list_name' ),
@@ -428,7 +446,7 @@ class RsvpPassAbilities {
 						'readonly'     => false,
 						'idempotent'   => false,
 						'destructive'  => false,
-						'instructions' => __( 'Each call adds a new guest and uses a spot. Works in every guest list mode (host_list, password, going); needs the perk turned on, otherwise returns guest_list_unavailable. A full list returns guest_list_full.', 'extrachill-events' ),
+						'instructions' => __( 'Each call adds a new guest and uses a spot, plus one spot per plus-one; a party the list cannot hold is refused whole. Works in every guest list mode (host_list, password, going); needs the perk turned on, otherwise returns guest_list_unavailable. A full list returns guest_list_full.', 'extrachill-events' ),
 					),
 				),
 			)
@@ -550,9 +568,10 @@ class RsvpPassAbilities {
 	 * @return array|\WP_Error
 	 */
 	public function add_guest_list_name( array $input ) {
-		return extrachill_events_add_guest_list_name(
+		return extrachill_events_add_guest_list_name_with_plus_ones(
 			(int) ( $input['event_id'] ?? 0 ),
 			(string) ( $input['name'] ?? '' ),
+			(int) ( $input['plus_ones'] ?? 0 ),
 			(string) ( $input['email'] ?? '' ),
 			get_current_user_id()
 		);
