@@ -149,3 +149,81 @@ function ec_render_link_page_tabs( $link_page_id, array $tabs, $active_id ) {
 	}
 	echo '</nav>';
 }
+
+/**
+ * Whether a section has something to show.
+ *
+ * Manual sections always count (they are the owner's own). Managed sections
+ * with stored links count when they have links; feed sections count when any
+ * source has an item (see ec_link_page_feed_source_item_count()).
+ *
+ * @param array  $section         Stored section.
+ * @param int    $link_page_id    Link Page ID.
+ * @param string $owner_reference Page owner reference.
+ * @return bool
+ */
+function ec_link_page_section_has_content( $section, $link_page_id, $owner_reference ) {
+	$type = is_array( $section ) && ! empty( $section['type'] ) ? (string) $section['type'] : 'manual';
+	if ( 'manual' === $type ) {
+		return true;
+	}
+	if ( 'feed' !== $type ) {
+		return ! empty( $section['links'] );
+	}
+	foreach ( (array) ( $section['source_config']['sources'] ?? array() ) as $source ) {
+		if ( ec_link_page_feed_source_item_count( $link_page_id, $owner_reference, $source, 1 ) > 0 ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * IDs of tabs left out of the public tab bar: every section on them is
+ * managed and empty. A tab with no sections stays visible.
+ *
+ * @param int   $link_page_id Link Page ID.
+ * @param array $tabs         Stored tabs.
+ * @param array $sections     Stored sections.
+ * @return string[]
+ */
+function ec_link_page_hidden_tab_ids( $link_page_id, array $tabs, array $sections ) {
+	$owner     = ec_get_link_page_owner( $link_page_id );
+	$reference = is_array( $owner ) ? (string) $owner['reference'] : '';
+	$hidden    = array();
+	foreach ( $tabs as $tab ) {
+		$members = ec_link_page_tab_sections( $sections, $tabs, $tab['id'] );
+		if ( ! $members ) {
+			continue;
+		}
+		foreach ( $members as $section ) {
+			if ( ec_link_page_section_has_content( $section, $link_page_id, $reference ) ) {
+				continue 2;
+			}
+		}
+		$hidden[] = $tab['id'];
+	}
+	return $hidden;
+}
+
+/**
+ * Tabs shown publicly. When every tab is empty the stored default stays, so
+ * the page still has one tab to render.
+ *
+ * @param int        $link_page_id Link Page ID.
+ * @param array      $tabs         Stored tabs.
+ * @param array|null $sections     Stored sections; read when omitted.
+ * @return array
+ */
+function ec_link_page_visible_tabs( $link_page_id, array $tabs, $sections = null ) {
+	if ( ! $tabs ) {
+		return array();
+	}
+	if ( ! is_array( $sections ) ) {
+		$data     = ec_read_link_page_persistence( $link_page_id );
+		$sections = is_wp_error( $data ) ? array() : $data['link_sections'];
+	}
+	$hidden  = ec_link_page_hidden_tab_ids( $link_page_id, $tabs, $sections );
+	$visible = array_values( array_filter( $tabs, static fn( $tab ) => ! in_array( $tab['id'], $hidden, true ) ) );
+	return $visible ? $visible : array( ec_link_page_default_tab( $link_page_id, $tabs ) );
+}
