@@ -648,8 +648,10 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 		$html = $this->host_screen_html();
 
-		$this->assertSame( 2, substr_count( $html, '<li class="ec-door-list__row"' ), 'Mike\'s three passes are one row; Pat has her own.' );
-		$this->assertStringContainsString( '1 of 3 in', $html );
+		// The venue's standing list is its own section (extrachill#1143), so
+		// Mike +2 from that list is a row there, apart from Mike's party.
+		$this->assertSame( 3, substr_count( $html, '<li class="ec-door-list__row"' ), 'Mike and Mike +1 are one row; the venue list pass and Pat have their own.' );
+		$this->assertStringContainsString( '1 of 2 in', $html );
 		$this->assertStringContainsString( 'data-wp-on--click="actions.redeemDoorGroupNext"', $html );
 		$this->assertStringContainsString( 'Check in one more', $html );
 		$this->assertStringContainsString( 'data-pass-code="PAT"', $html, 'A single name keeps its own Check in.' );
