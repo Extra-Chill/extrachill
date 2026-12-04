@@ -116,7 +116,7 @@ const steps = [
     url: EDIT,
     steps: [
       ...openLayout,
-      ...['Shows', 'Shop', 'News'].flatMap((name) => [
+      ...['Shows', 'Shop'].flatMap((name) => [
         click(`.ec-lpe-tab-bar button:has-text('${name}')`),
         pause(1000),
         shot(`editor-tab-${name.toLowerCase()}`),
