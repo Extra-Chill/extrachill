@@ -39,7 +39,7 @@ defined( 'ABSPATH' ) || exit;
 final class RsvpPassesTable {
 
 	/** Schema version. Bump when the CREATE TABLE definition changes. */
-	const SCHEMA_VERSION = '11';
+	const SCHEMA_VERSION = '12';
 
 	/** Site option key that stores the installed schema version. */
 	const VERSION_OPTION = 'extrachill_events_rsvp_passes_db_version';
@@ -163,10 +163,14 @@ final class RsvpPassesTable {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( $sql );
 
-		// Schema 11 (extrachill#1143) adds door_list: the host's named list
+		// Schema 12 (extrachill#1143) adds door_list: the host's named list
 		// a hand-added name belongs to ("WholyTickets", "Paper list"), so the
 		// door screen can show it in its own section. NULL is the event's
 		// guest list. dbDelta adds the column itself.
+		//
+		// Schema 11 (extrachill#2177) adds member_count and spots_per_member
+		// to the party table: a band's allotment can be members x spots per
+		// member. Plain dbDelta work on the party table below.
 		//
 		// Schema 10 (extrachill#1716) adds ticket_type: which of the show's
 		// ticket types a paid pass was sold as. Rows without one count as

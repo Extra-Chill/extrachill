@@ -20,8 +20,11 @@ $shape            = in_array( $data['settings']['profile_image_shape'], array( '
 $wrapper_class    = 'extrch-link-page-content-wrapper' . ( empty( $data['settings']['overlay_enabled'] ) ? ' no-overlay' : '' );
 $image_style      = ! empty( $data['background_image_url'] ) ? '--link-page-background-image-url:url("' . esc_url( $data['background_image_url'] ) . '");' : '';
 $page_tabs        = ec_read_link_page_tabs( $link_page_id );
-$active_tab       = $active_route_tab ?? ec_link_page_default_tab( $link_page_id, $page_tabs );
-$share_page_url   = $active_tab ? ec_get_link_page_tab_url( $link_page_id, $active_tab, $page_tabs ) : ec_get_link_page_public_url( $link_page_id );
+// Tabs with only empty managed sections stay out of the bar; the first tab
+// still collects unassigned sections, so section projection uses all tabs.
+$visible_tabs   = ec_link_page_visible_tabs( $link_page_id, $page_tabs, $data['link_sections'] );
+$active_tab     = $active_route_tab ?? ec_link_page_default_tab( $link_page_id, $visible_tabs );
+$share_page_url = $active_tab ? ec_get_link_page_tab_url( $link_page_id, $active_tab, $visible_tabs ) : ec_get_link_page_public_url( $link_page_id );
 // The page URL changes with the tab, so it is store state (re-read from each
 // tab document the router loads), not part of the trigger payload. `tabView`
 // names the tab this document's URL routes to (null at the page URL); the
@@ -69,7 +72,7 @@ $ec_page_share_trigger = ec_link_page_modal_trigger_attributes(
 			// router, which hydrates the new markup (share triggers included).
 			echo '<div class="extrch-link-page-tabs-region" data-wp-interactive="extrachill-link-pages" data-wp-router-region="extrch-link-page-tabs">';
 		}
-		ec_render_link_page_tabs( $link_page_id, $page_tabs, $active_id );
+		ec_render_link_page_tabs( $link_page_id, $visible_tabs, $active_id );
 		$featured_seen   = false;
 		$active_sections = ec_link_page_tab_sections( $data['link_sections'], $page_tabs, $active_id );
 		if ( $page_tabs ) {

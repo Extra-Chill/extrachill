@@ -65,7 +65,8 @@ function ec_link_page_feed_config_schema() {
  * Presets are editable bundles, not special tab types.
  *
  * `sections` lists the feed sections a preset adds to its tab, in order; null
- * means the preset collects unclaimed manual sections instead.
+ * means the preset collects unclaimed manual sections instead. `summary`
+ * phrases the editor suggestion state (`none`, `one`, `some` with `%s`).
  */
 function ec_link_page_tab_presets() {
 	return array(
@@ -76,6 +77,11 @@ function ec_link_page_tab_presets() {
 		'shows' => array(
 			'label'    => 'Shows',
 			'sections' => array( array( 'sources' => array( array( 'type' => 'shows' ) ) ) ),
+			'summary'  => array(
+				'none' => 'no upcoming shows',
+				'one'  => '1 upcoming',
+				'some' => '%s upcoming',
+			),
 		),
 		'feed'  => array(
 			'label'    => 'Feed',
@@ -89,15 +95,30 @@ function ec_link_page_tab_presets() {
 					'sources'       => array( array( 'type' => 'extra_chill_coverage' ) ),
 				),
 			),
+			'summary'  => array(
+				'none' => 'nothing to show yet',
+				'one'  => '1 item',
+				'some' => '%s items',
+			),
 		),
 		'news'  => array(
 			'label'    => 'News',
 			'sections' => array( array( 'sources' => array( array( 'type' => 'extra_chill_coverage' ) ) ) ),
+			'summary'  => array(
+				'none' => 'no articles yet',
+				'one'  => '1 article',
+				'some' => '%s articles',
+			),
 		),
 		// `products` is registered by extrachill-shop.
 		'shop'  => array(
 			'label'    => 'Shop',
 			'sections' => array( array( 'sources' => array( array( 'type' => 'products' ) ) ) ),
+			'summary'  => array(
+				'none' => 'no products yet',
+				'one'  => '1 product',
+				'some' => '%s products',
+			),
 		),
 	);
 }
@@ -113,36 +134,183 @@ function ec_link_page_preset_feed_section( $section_id, $preset_section ) {
 	);
 }
 
-/** Seed ordinary, editable tabs on eligible first claims only. */
-function ec_seed_link_page_layout( $id, $owner_reference ) {
-	$tabs   = array(
-		array(
-			'id'          => wp_generate_uuid4(),
-			'label'       => 'Links',
-			'slug'        => 'links',
-			'section_ids' => array(),
-		),
-	);
-	$save   = array();
-	$choice = apply_filters( 'ec_link_page_initial_feed_preset', '', $owner_reference );
-	$preset = ec_link_page_tab_presets()[ $choice ] ?? null;
-	if ( ! empty( $preset['sections'] ) ) {
-		$sections = array();
-		foreach ( array_values( $preset['sections'] ) as $index => $preset_section ) {
-			$sections[] = ec_link_page_preset_feed_section( $id . '-section-' . ( $index + 1 ), $preset_section );
+/**
+ * Source types already read by a page's feed sections.
+ *
+ * @param array $sections Stored or layout-document sections.
+ * @return string[]
+ */
+function ec_link_page_covered_source_types( array $sections ) {
+	$types = array();
+	foreach ( $sections as $section ) {
+		if ( ! is_array( $section ) || 'feed' !== ( $section['type'] ?? '' ) ) {
+			continue;
 		}
-		$tabs[] = array(
-			'id'          => wp_generate_uuid4(),
-			'label'       => $preset['label'],
-			'slug'        => ec_link_page_tab_slug( $preset['label'], array( 'links' ) ),
-			'section_ids' => array_column( $sections, 'id' ),
-		);
-		$save   = array(
-			'edit_feeds' => true,
-			'links'      => $sections,
+		foreach ( (array) ( $section['source_config']['sources'] ?? array() ) as $source ) {
+			if ( is_array( $source ) && isset( $source['type'] ) ) {
+				$types[] = (string) $source['type'];
+			}
+		}
+	}
+	return array_values( array_unique( $types ) );
+}
+
+/**
+ * Ask each feed preset's sources how many items they hold for the page owner.
+ *
+ * Uses each source's `feed_items` callback with a small limit (RSS reads
+ * stored items only). Omitted `ui: auto` fields are resolved from the owner
+ * first, so the counted sources are the ones a new section would store.
+ *
+ * @param int $link_page_id Link Page ID.
+ * @param int $limit        Items to ask each source for.
+ * `complete` is true when every section of the preset would show items; the
+ * builder only adds complete presets, so a composite tab never lands with an
+ * empty half.
+ *
+ * @return array<string, array{label: string, sections: array, types: string[], count: int, complete: bool}>
+ */
+function ec_link_page_preset_candidates( $link_page_id, $limit = 3 ) {
+	$owner      = ec_get_link_page_owner( $link_page_id );
+	$reference  = is_array( $owner ) ? (string) $owner['reference'] : '';
+	$candidates = array();
+	foreach ( ec_link_page_tab_presets() as $key => $preset ) {
+		if ( empty( $preset['sections'] ) ) {
+			continue;
+		}
+		$sections = array();
+		$types    = array();
+		$count    = 0;
+		$complete = true;
+		foreach ( $preset['sections'] as $preset_section ) {
+			$before   = $count;
+			$sources  = (array) $preset_section['sources'];
+			$prepared = ec_connect_link_page_feed_sources( $link_page_id, $sources );
+			$sources  = is_array( $prepared ) ? array_values( $prepared ) : $sources;
+			foreach ( $sources as $source ) {
+				$types[] = (string) ( $source['type'] ?? '' );
+				$count  += ec_link_page_feed_source_item_count( $link_page_id, $reference, $source, $limit );
+			}
+			$sections[] = array( 'sources' => $sources ) + $preset_section;
+			$complete   = $complete && $count > $before;
+		}
+		$candidates[ $key ] = array(
+			'label'    => $preset['label'],
+			'sections' => $sections,
+			'types'    => array_values( array_unique( $types ) ),
+			'count'    => $count,
+			'complete' => $complete,
 		);
 	}
-	return ec_save_link_page_persistence( $id, $save + array( 'tabs' => $tabs ) );
+	return $candidates;
+}
+
+/**
+ * Plan the canonical layout: ensure a Links tab, add non-empty preset tabs.
+ *
+ * Idempotent. A preset is skipped when any of its source types is already
+ * read by an existing feed section, so reruns never duplicate a tab and
+ * never touch, rename or remove tabs the owner made. Call with the page
+ * lock held.
+ *
+ * @param int   $id         Link Page ID.
+ * @param array $candidates Output of ec_link_page_preset_candidates().
+ * @return array|null|WP_Error Save data, or null when nothing changes.
+ */
+function ec_link_page_layout_plan( $id, array $candidates ) {
+	$data = ec_read_link_page_persistence( $id );
+	if ( is_wp_error( $data ) ) {
+		return $data;
+	}
+	$sections = (array) ec_link_page_existing_sections( $data['links'] );
+	$tabs     = ec_sanitize_link_page_tabs( ec_read_link_page_tabs( $id ), $sections );
+	if ( is_wp_error( $tabs ) ) {
+		return $tabs;
+	}
+	$tabs            = is_array( $tabs ) ? $tabs : array();
+	$next            = 1 + (int) get_post_meta( $id, ec_link_page_id_meta_keys()['section'], true );
+	$change_tabs     = false;
+	$change_sections = false;
+	if ( ! $sections && ! empty( $data['links'] ) ) {
+		$sections[]      = array(
+			'id'            => $id . '-section-' . ( $next++ ),
+			'section_title' => '',
+			'links'         => $data['links'],
+		);
+		$change_sections = true;
+	}
+	if ( ! $tabs ) {
+		$tabs[]      = array(
+			'id'          => wp_generate_uuid4(),
+			'label'       => 'Links',
+			'slug'        => ec_link_page_tab_slug( 'Links', array() ),
+			'section_ids' => array(),
+		);
+		$change_tabs = true;
+	}
+	$covered      = ec_link_page_covered_source_types( $sections );
+	$existing_ids = array_column( $sections, 'id' );
+	foreach ( $candidates as $candidate ) {
+		if ( count( $tabs ) >= 20 || empty( $candidate['complete'] ) || array_intersect( $candidate['types'], $covered ) ) {
+			continue;
+		}
+		$member_ids = array();
+		foreach ( $candidate['sections'] as $preset_section ) {
+			do {
+				$section_id = $id . '-section-' . ( $next++ );
+			} while ( in_array( $section_id, $existing_ids, true ) );
+			$existing_ids[] = $section_id;
+			$member_ids[]   = $section_id;
+			$sections[]     = ec_link_page_preset_feed_section( $section_id, $preset_section );
+		}
+		$tabs[]          = array(
+			'id'          => wp_generate_uuid4(),
+			'label'       => $candidate['label'],
+			'slug'        => ec_link_page_tab_slug( $candidate['label'], array_column( $tabs, 'slug' ) ),
+			'section_ids' => $member_ids,
+		);
+		$covered         = array_merge( $covered, $candidate['types'] );
+		$change_tabs     = true;
+		$change_sections = true;
+	}
+	if ( ! $change_tabs && ! $change_sections ) {
+		return null;
+	}
+	$save = array( 'tabs' => array_values( $tabs ) );
+	if ( $change_sections ) {
+		$save['links']      = array_values( $sections );
+		$save['edit_feeds'] = true;
+	}
+	return $save;
+}
+
+/**
+ * Build the canonical layout for a page: the shared first-claim and
+ * "Set up my page" path.
+ *
+ * @param int $id Link Page ID.
+ * @return array|true|WP_Error Saved persistence, true when nothing changed.
+ */
+function ec_build_link_page_layout( $id ) {
+	$candidates = ec_link_page_preset_candidates( $id );
+	return ec_with_link_page_storage_blog(
+		static fn() => ec_with_link_page_lock_scope(
+			$id,
+			static function () use ( $id, $candidates ) {
+				$save = ec_link_page_layout_plan( $id, $candidates );
+				if ( null === $save || is_wp_error( $save ) ) {
+					return $save ?? true;
+				}
+				return ec_save_link_page_persistence( $id, $save );
+			}
+		)
+	);
+}
+
+/** Seed ordinary, editable tabs on eligible first claims only. */
+function ec_seed_link_page_layout( $id, $owner_reference ) {
+	unset( $owner_reference );
+	return ec_build_link_page_layout( $id );
 }
 
 /** Define complete schemas for both REST clients and MCP agents. */
@@ -239,6 +407,7 @@ function ec_link_page_tab_ability_specs() {
 			array( 'section_id' ),
 		),
 		'remove-link-page-feed-section' => array( 'Remove a feed section and its configured sources', array( 'section_id' => $section ), array( 'section_id' ) ),
+		'setup-link-page-layout'        => array( 'Set up tabs from what the platform already knows', array(), array() ),
 	);
 }
 
@@ -258,6 +427,7 @@ function ec_register_link_page_tab_abilities() {
 	// abilities-docs: extrachill/delete-link-page-tab, extrachill/apply-link-page-tab-preset.
 	// abilities-docs: extrachill/add-link-page-feed-section, extrachill/update-link-page-feed-section.
 	// abilities-docs: extrachill/remove-link-page-feed-section, extrachill/set-link-page-default-tab.
+	// abilities-docs: extrachill/setup-link-page-layout.
 	foreach ( ec_link_page_tab_ability_specs() as $name => list( $label, $properties, $required ) ) {
 		$read = 'list-link-page-tabs' === $name;
 		wp_register_ability(
@@ -476,16 +646,124 @@ function ec_run_link_page_tab_ability( $name, $input ) {
 	}
 	$id = (int) $input['link_page_id'];
 	if ( $read ) {
-		return ec_link_page_layout_document( $id );
+		return ec_link_page_editor_layout_document( $id, ec_link_page_layout_document( $id ) );
+	}
+	if ( 'setup-link-page-layout' === $name ) {
+		// Source reads run before the page lock is taken.
+		$candidates = ec_link_page_preset_candidates( $id );
+		$result     = ec_with_link_page_storage_blog(
+			static fn() => ec_with_link_page_lock_scope( $id, static fn() => ec_setup_link_page_layout_locked( $id, $input, $candidates ) )
+		);
+		return ec_link_page_editor_layout_document( $id, $result );
 	}
 	// Network discovery runs before the page lock is taken, never during render.
 	$input = ec_prepare_link_page_feed_section_input( $id, $name, $input );
 	if ( is_wp_error( $input ) ) {
 		return $input;
 	}
-	return ec_with_link_page_storage_blog(
+	$result = ec_with_link_page_storage_blog(
 		static fn() => ec_with_link_page_lock_scope( $id, static fn() => ec_mutate_link_page_layout_locked( $id, $name, $input ) )
 	);
+	return ec_link_page_editor_layout_document( $id, $result, false );
+}
+
+/** Apply the canonical layout builder under the page lock. */
+function ec_setup_link_page_layout_locked( $id, $input, array $candidates ) {
+	$allowed = ec_can_manage_link_page_tabs( $input, 'save' );
+	if ( is_wp_error( $allowed ) ) {
+		return $allowed;
+	}
+	$save = ec_link_page_layout_plan( $id, $candidates );
+	if ( is_wp_error( $save ) ) {
+		return $save;
+	}
+	return null === $save ? ec_link_page_layout_document( $id ) : ec_save_link_page_layout_locked( $id, $save );
+}
+
+/**
+ * Add editor-only state to a layout document.
+ *
+ * - `hidden_tab_ids`: tabs the public page leaves out until they have
+ *   something to show.
+ * - `presets`: per-preset suggestion state from ec_link_page_preset_statuses().
+ *   It asks every preset source, so only the list and set-up abilities add it.
+ *
+ * @param int            $id           Link Page ID.
+ * @param array|WP_Error $layout       Layout document.
+ * @param bool           $with_presets Whether to add `presets`.
+ * @return array|WP_Error
+ */
+function ec_link_page_editor_layout_document( $id, $layout, $with_presets = true ) {
+	if ( ! is_array( $layout ) || ! isset( $layout['tabs'] ) ) {
+		return $layout;
+	}
+	$data                     = ec_read_link_page_persistence( $id );
+	$sections                 = is_wp_error( $data ) ? array() : (array) ec_link_page_existing_sections( $data['links'] );
+	$layout['hidden_tab_ids'] = ec_link_page_hidden_tab_ids( $id, $layout['tabs'], $sections );
+	if ( $with_presets ) {
+		$layout['presets'] = ec_link_page_preset_statuses( $id, $sections );
+	}
+	return $layout;
+}
+
+/**
+ * Suggestion state per feed preset for the editor.
+ *
+ * Each entry has `count` (capped at `$limit`), a plain `summary` such as
+ * "3 upcoming" or "no products yet", `addable` (every section has items and no existing
+ * feed section reads its sources, so "Set up my page" would add it) and, when
+ * empty, an optional `action` `{ url, label }` from `ec_link_page_preset_action`.
+ *
+ * @param int   $id       Link Page ID.
+ * @param array $sections Stored sections.
+ * @param int   $limit    Items to ask each source for.
+ * @return array<string, array>
+ */
+function ec_link_page_preset_statuses( $id, array $sections, $limit = 10 ) {
+	$owner     = ec_get_link_page_owner( $id );
+	$reference = is_array( $owner ) ? (string) $owner['reference'] : '';
+	$presets   = ec_link_page_tab_presets();
+	$covered   = ec_link_page_covered_source_types( $sections );
+	$statuses  = array();
+	foreach ( ec_link_page_preset_candidates( $id, $limit ) as $key => $candidate ) {
+		$count   = (int) $candidate['count'];
+		$phrases = (array) ( $presets[ $key ]['summary'] ?? array() ) + array(
+			'none' => 'nothing yet',
+			'one'  => '1 item',
+			'some' => '%s items',
+		);
+		if ( 0 === $count ) {
+			$summary = $phrases['none'];
+		} elseif ( 1 === $count ) {
+			$summary = $phrases['one'];
+		} else {
+			$summary = sprintf( $phrases['some'], $count >= $limit ? $limit . '+' : (string) $count );
+		}
+		$status = array(
+			'count'   => $count,
+			'summary' => $summary,
+			'addable' => ! empty( $candidate['complete'] ) && ! array_intersect( $candidate['types'], $covered ),
+		);
+		if ( 0 === $count ) {
+			/**
+			 * Filter the action offered beside an empty preset suggestion.
+			 *
+			 * @param array|null $action    `{ url, label }`, or null for none.
+			 * @param string     $preset    Preset key.
+			 * @param string     $reference Page owner reference.
+			 */
+			$action = apply_filters( 'ec_link_page_preset_action', null, $key, $reference );
+			$url    = is_array( $action ) ? esc_url_raw( (string) ( $action['url'] ?? '' ), array( 'http', 'https' ) ) : '';
+			if ( '' !== $url && '' !== (string) ( $action['label'] ?? '' ) ) {
+				$status['action'] = array(
+					'url'   => $url,
+					'label' => sanitize_text_field( (string) $action['label'] ),
+				);
+			}
+		}
+		$statuses[ $key ] = $status;
+	}
+	return $statuses;
 }
 
 /** Translate ability input into the existing composed persistence save. */

@@ -28,7 +28,7 @@ function extrachill_shop_register_create_product_ability(): void {
 			'category'            => 'extrachill-shop',
 			'input_schema'        => array(
 				'type'                 => 'object',
-				'properties'           => array(
+				'properties'           => extrachill_shop_presale_properties() + array(
 					'seller'         => extrachill_shop_seller_input_schema(),
 					'name'           => array(
 						'type'        => 'string',
@@ -93,7 +93,7 @@ function extrachill_shop_register_create_product_ability(): void {
 			),
 			'output_schema'       => array(
 				'type'       => 'object',
-				'properties' => array(
+				'properties' => extrachill_shop_presale_properties() + array(
 					'id'     => array( 'type' => 'integer' ),
 					'name'   => array( 'type' => 'string' ),
 					'price'  => array( 'type' => 'string' ),
@@ -123,6 +123,11 @@ function extrachill_shop_register_create_product_ability(): void {
  * @return array|WP_Error
  */
 function extrachill_shop_ability_create_product( array $input ): array|WP_Error {
+	$presale = extrachill_shop_prepare_presale( $input );
+	if ( is_wp_error( $presale ) ) {
+		return $presale;
+	}
+
 	$name           = (string) ( $input['name'] ?? '' );
 	$price          = (float) ( $input['price'] ?? 0 );
 	$sale_price     = isset( $input['sale_price'] ) ? (float) $input['sale_price'] : null;
@@ -180,13 +185,15 @@ function extrachill_shop_ability_create_product( array $input ): array|WP_Error 
 	}
 
 	if ( ! empty( $sizes ) ) {
-		$variation_result = extrachill_shop_setup_product_variations( $product_id, $sizes, $price, $sale_price );
+		$variation_result = extrachill_shop_setup_product_variations( $product_id, $sizes, $price, $sale_price, $presale['presale'] );
 		if ( is_wp_error( $variation_result ) ) {
 			return $variation_result;
 		}
 	}
 	update_post_meta( $product_id, '_ships_free', $ships_free ? '1' : '0' );
 	update_post_meta( $product_id, EXTRACHILL_SHOP_IN_PERSON_PRODUCT_META, empty( $input['in_person'] ) ? '0' : '1' );
+
+	extrachill_shop_save_presale( $product_id, $presale );
 
 	return extrachill_shop_ability_build_product_response( $product_id );
 }

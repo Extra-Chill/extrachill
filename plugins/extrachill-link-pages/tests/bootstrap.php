@@ -198,7 +198,7 @@ function ec_test_reset() {
 		$base_actions = $GLOBALS['ec_test']['actions'] ?? array(); }
 	if ( null === $base_filters ) {
 		$base_filters = $GLOBALS['ec_test']['filters'] ?? array(); }
-	unset( $GLOBALS['ec_link_pages_runtime_error'], $GLOBALS['ec_link_pages_queued_site_flushes'], $GLOBALS['ec_link_pages_owns_post_type'] );
+	unset( $GLOBALS['ec_link_pages_runtime_error'], $GLOBALS['ec_link_pages_queued_site_flushes'], $GLOBALS['ec_link_pages_owns_post_type'], $GLOBALS['ec_link_page_feed_item_counts'] );
 	$GLOBALS['_wp_switched_stack'] = array();
 	$GLOBALS['switched']           = false;
 	$GLOBALS['ec_test']            = array(

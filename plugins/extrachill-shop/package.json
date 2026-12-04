@@ -5,10 +5,15 @@
   "license": "GPL-2.0-or-later",
   "scripts": {
     "build": "wp-scripts build",
-    "start": "wp-scripts start"
+    "start": "wp-scripts start",
+    "test:js": "wp-scripts test-unit-jest"
   },
   "devDependencies": {
-    "@wordpress/scripts": "^37.0.0"
+    "@wordpress/jest-preset-default": "^14.2.0",
+    "@wordpress/scripts": "^37.0.0",
+    "babel-jest": "^30.5.2",
+    "jest": "^30.5.2",
+    "jest-environment-jsdom": "^30.5.2"
   },
   "dependencies": {
     "@dnd-kit/core": "^6.1.0",

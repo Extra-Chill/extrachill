@@ -23,6 +23,7 @@ import {
 	useMemo,
 	useCallback,
 	useRef,
+	useId,
 } from '@wordpress/element';
 
 /**
@@ -53,12 +54,17 @@ const emptyDraft = () => ( {
 	name: '',
 	price: '',
 	sale_price: '',
+	showReducedPrice: false,
 	stock_quantity: '',
 	description: '',
 	has_sizes: false,
 	sizes: STANDARD_SIZES.map( ( name ) => ( { name, stock: 0 } ) ),
 	ships_free: false,
 	in_person: false,
+	presale: false,
+	presale_cap: '',
+	presale_ships_by: '',
+	presale_acknowledgment: '',
 } );
 
 const ProductsTab = ( {
@@ -67,6 +73,7 @@ const ProductsTab = ( {
 	loading,
 	error,
 	stripeStatus,
+	canConfigurePresale,
 	fees,
 	onOpenPayments,
 	onRefresh,
@@ -79,6 +86,8 @@ const ProductsTab = ( {
 	const [ savedNotice, setSavedNotice ] = useState( '' );
 	const [ showForm, setShowForm ] = useState( false );
 	const panelRef = useRef( null );
+	const priceId = useId();
+	const reducedPriceId = useId();
 	const [ imagesDraft, setImagesDraft ] = useState( [] );
 	const [ pendingImageFiles, setPendingImageFiles ] = useState( [] );
 	const [ previewUrls, setPreviewUrls ] = useState( {} );
@@ -113,6 +122,9 @@ const ProductsTab = ( {
 	const merchTable = sellerProducts.find(
 		( product ) => product.merch_table_url
 	);
+	const initialPresale = !! sellerProducts.find(
+		( product ) => product.id === editingId
+	)?.presale;
 	const canReceivePayments = !! stripeStatus?.can_receive_payments;
 
 	const getProductStatusTone = ( status ) => {
@@ -153,12 +165,17 @@ const ProductsTab = ( {
 			name: product.name || '',
 			price: product.price || '',
 			sale_price: product.sale_price || '',
+			showReducedPrice: !! product.sale_price,
 			stock_quantity: stockValue,
 			description: product.description || '',
 			has_sizes: hasSizes,
 			sizes,
 			ships_free: product.ships_free || false,
 			in_person: product.in_person || false,
+			presale: !! product.presale,
+			presale_cap: product.presale_cap || '',
+			presale_ships_by: product.presale_ships_by || '',
+			presale_acknowledgment: product.presale_acknowledgment || '',
 		} );
 	};
 
@@ -198,6 +215,20 @@ const ProductsTab = ( {
 		const priceNumber = parseFloat( draft.price );
 		if ( ! Number.isFinite( priceNumber ) || priceNumber <= 0 ) {
 			setLocalError( 'Price must be greater than zero.' );
+			return;
+		}
+
+		const cap = Number( draft.presale_cap );
+		if (
+			canConfigurePresale &&
+			draft.presale &&
+			( ! Number.isSafeInteger( cap ) ||
+				cap < 1 ||
+				! draft.presale_ships_by )
+		) {
+			setLocalError(
+				'Enter a positive presale cap and a ships-by date.'
+			);
 			return;
 		}
 
@@ -242,6 +273,16 @@ const ProductsTab = ( {
 				ships_free: draft.ships_free,
 				in_person: draft.in_person,
 			};
+
+			if ( canConfigurePresale && ( initialPresale || draft.presale ) ) {
+				payload.presale = draft.presale;
+				if ( draft.presale ) {
+					payload.presale_cap = cap;
+					payload.presale_ships_by = draft.presale_ships_by;
+					payload.presale_acknowledgment =
+						draft.presale_acknowledgment;
+				}
+			}
 
 			// A product pending review keeps its status until an admin acts.
 			if ( draft.status !== 'pending' ) {
@@ -560,7 +601,15 @@ const ProductsTab = ( {
 											product.status }
 									</Badge>
 								</div>
-								{ Array.isArray( product.sizes ) &&
+								{ product.presale && (
+									<p>
+										Presale · Ships by{ ' ' }
+										{ product.presale_ships_by } ·{ ' ' }
+										{ product.stock_quantity } remaining
+									</p>
+								) }
+								{ ! product.presale &&
+									Array.isArray( product.sizes ) &&
 									product.sizes.length > 0 && (
 										<div className="ec-asm__product-sizes">
 											{ product.sizes.map( ( size ) => (
@@ -827,9 +876,10 @@ const ProductsTab = ( {
 								) }
 							</div>
 
-							<div className="ec-asm__row">
+							<div className="ec-asm__pricing">
 								<FieldGroup
 									label="Price"
+									htmlFor={ priceId }
 									required
 									help={
 										fees?.merch_summary ? (
@@ -842,6 +892,7 @@ const ProductsTab = ( {
 									<input
 										type="number"
 										step="0.01"
+										id={ priceId }
 										value={ draft.price }
 										onChange={ ( e ) =>
 											setDraft( ( prev ) => ( {
@@ -851,19 +902,49 @@ const ProductsTab = ( {
 										}
 									/>
 								</FieldGroup>
-								<FieldGroup label="Sale Price">
-									<input
-										type="number"
-										step="0.01"
-										value={ draft.sale_price }
-										onChange={ ( e ) =>
-											setDraft( ( prev ) => ( {
-												...prev,
-												sale_price: e.target.value,
-											} ) )
+								{ draft.showReducedPrice && (
+									<FieldGroup
+										label="Reduced price"
+										htmlFor={ reducedPriceId }
+										help={
+											<span id={ `${ reducedPriceId }-help` }>
+												Buyers see the regular price crossed out.
+											</span>
 										}
-									/>
-								</FieldGroup>
+									>
+										<input
+											id={ reducedPriceId }
+											aria-describedby={ `${ reducedPriceId }-help` }
+											type="number"
+											step="0.01"
+											value={ draft.sale_price }
+											onChange={ ( e ) =>
+												setDraft( ( prev ) => ( {
+													...prev,
+													sale_price: e.target.value,
+												} ) )
+											}
+										/>
+									</FieldGroup>
+								) }
+								<button
+									type="button"
+									className="button-small"
+									aria-expanded={ draft.showReducedPrice }
+									aria-controls={ draft.showReducedPrice ? reducedPriceId : undefined }
+									disabled={ saving }
+									onClick={ () =>
+										setDraft( ( prev ) => ( {
+											...prev,
+											showReducedPrice: ! prev.showReducedPrice,
+											sale_price: '',
+										} ) )
+									}
+								>
+									{ draft.showReducedPrice
+										? 'Remove reduced price'
+										: 'Reduce price' }
+								</button>
 							</div>
 
 							<FieldGroup label="Description">
@@ -882,7 +963,82 @@ const ProductsTab = ( {
 							<div className="ec-asm__stock-section">
 								<h4>Stock</h4>
 
-								{ ! draft.has_sizes && (
+								{ canConfigurePresale && (
+									<label
+										className="ec-asm__sizes-toggle"
+										htmlFor="ec-asm-presale"
+									>
+										<input
+											id="ec-asm-presale"
+											type="checkbox"
+											checked={ draft.presale }
+											onChange={ ( e ) =>
+												setDraft( {
+													...draft,
+													presale: e.target.checked,
+												} )
+											}
+										/>
+										Presale
+									</label>
+								) }
+								{ canConfigurePresale && draft.presale && (
+									<>
+										<FieldGroup
+											label="Presale cap"
+											help="Total units shared across all sizes. The cap is fixed once saved."
+										>
+											<input
+												type="number"
+												min="1"
+												required
+												readOnly={ initialPresale }
+												value={ draft.presale_cap }
+												onChange={ ( e ) =>
+													setDraft( {
+														...draft,
+														presale_cap:
+															e.target.value,
+													} )
+												}
+											/>
+										</FieldGroup>
+										<FieldGroup label="Ships by">
+											<input
+												type="date"
+												required
+												value={ draft.presale_ships_by }
+												onChange={ ( e ) =>
+													setDraft( {
+														...draft,
+														presale_ships_by:
+															e.target.value,
+													} )
+												}
+											/>
+										</FieldGroup>
+										<FieldGroup
+											label="Acknowledgment text (optional)"
+											help="Use {cap} and {date} to insert the cap and ships-by date."
+										>
+											<textarea
+												value={
+													draft.presale_acknowledgment
+												}
+												onChange={ ( e ) =>
+													setDraft( {
+														...draft,
+														presale_acknowledgment:
+															e.target.value,
+													} )
+												}
+												placeholder="I understand this is a limited presale run of {cap}. It ships by {date}, and I'll be emailed when my order ships."
+											/>
+										</FieldGroup>
+									</>
+								) }
+
+								{ ! draft.presale && ! draft.has_sizes && (
 									<FieldGroup label="Stock Quantity">
 										<input
 											type="number"
@@ -944,7 +1100,15 @@ const ProductsTab = ( {
 									This product has sizes
 								</label>
 
-								{ draft.has_sizes && (
+								{ draft.has_sizes && draft.presale && (
+									<p>
+										{ draft.sizes
+											.map( ( size ) => size.name )
+											.join( ', ' ) }{ ' ' }
+										share the presale cap.
+									</p>
+								) }
+								{ draft.has_sizes && ! draft.presale && (
 									<>
 										<div className="ec-asm__size-grid">
 											{ draft.sizes.map(

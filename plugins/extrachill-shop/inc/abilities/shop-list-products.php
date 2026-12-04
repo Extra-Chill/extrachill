@@ -13,6 +13,8 @@ declare(strict_types=1);
 
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/core/presale.php';
+
 add_action( 'wp_abilities_api_init', 'extrachill_shop_register_list_products_ability' );
 
 /**
@@ -151,10 +153,11 @@ function extrachill_shop_ability_build_product_response( int $product_id ): arra
 	$manage_stock  = 'yes' === get_post_meta( $product_id, '_manage_stock', true );
 	$stock         = get_post_meta( $product_id, '_stock', true );
 
-	$sizes = extrachill_shop_ability_get_product_sizes( $product_id );
+	$sizes   = extrachill_shop_ability_get_product_sizes( $product_id );
+	$presale = extrachill_shop_presale_settings( $product_id );
 
 	$stock_quantity = null;
-	if ( ! empty( $sizes ) ) {
+	if ( ! $presale['presale'] && ! empty( $sizes ) ) {
 		$stock_quantity = array_reduce(
 			$sizes,
 			static function ( int $sum, array $size ): int {
@@ -167,7 +170,7 @@ function extrachill_shop_ability_build_product_response( int $product_id ): arra
 		$stock_quantity = '' !== $stock ? (int) $stock : 0;
 	}
 
-	return array(
+	return $presale + array(
 		'id'             => $product_id,
 		'name'           => $product_post->post_title,
 		'description'    => $product_post->post_content,

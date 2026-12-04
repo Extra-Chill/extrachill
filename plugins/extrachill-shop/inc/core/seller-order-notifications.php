@@ -22,6 +22,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/presale-fulfillment.php';
+
 add_action( 'woocommerce_order_status_processing', 'extrachill_shop_notify_sellers_of_order', 10, 1 );
 
 /**
@@ -263,6 +265,9 @@ function extrachill_shop_build_order_notification_body( $order, $seller_name, $p
 	$html .= '<thead><tr style="background: #f5f5f5;"><th style="padding: 8px; text-align: left;">Product</th><th style="padding: 8px; text-align: center;">Qty</th><th style="padding: 8px; text-align: right;">Total</th></tr></thead>';
 	$html .= '<tbody>' . $items_html . '</tbody>';
 	$html .= '</table>';
+	foreach ( extrachill_shop_presale_size_breakdown( $order ) as $presale ) {
+		$html .= '<p>' . esc_html( extrachill_shop_presale_breakdown_text( $presale ) ) . '</p>';
+	}
 
 	$html .= sprintf(
 		'<p style="margin-top: 15px; font-size: 16px;"><strong>Your Payout:</strong> $%s</p>',
