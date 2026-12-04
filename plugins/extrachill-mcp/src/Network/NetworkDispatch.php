@@ -357,6 +357,54 @@ final class NetworkDispatch {
 	}
 
 	/**
+	 * The input schema a remote site's REST ability listing reports for one
+	 * ability, or null when the listing is unavailable or does not include
+	 * the ability.
+	 *
+	 * Reads through list_abilities() (and so its cache). The schema is only
+	 * as complete as the listing's `_fields` selection: a schema without
+	 * `properties` is returned as-is and callers must treat it as "unknown
+	 * shape", not "accepts nothing".
+	 *
+	 * @return array<string,mixed>|null
+	 */
+	public static function remote_input_schema( string $site_key, string $ability_name ): ?array {
+		$abilities = self::list_abilities( $site_key );
+
+		if ( is_wp_error( $abilities ) ) {
+			return null;
+		}
+
+		foreach ( $abilities as $record ) {
+			$record_name = isset( $record['name'] ) ? (string) $record['name'] : '';
+			if ( $record_name === $ability_name ) {
+				return isset( $record['input_schema'] ) && is_array( $record['input_schema'] ) ? $record['input_schema'] : null;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * The input schema of a locally-registered ability, or null when it is
+	 * not registered here.
+	 *
+	 * @return array<string,mixed>|null
+	 */
+	public static function local_input_schema( string $ability_name ): ?array {
+		if ( ! function_exists( 'wp_has_ability' ) || ! function_exists( 'wp_get_ability' ) || ! wp_has_ability( $ability_name ) ) {
+			return null;
+		}
+
+		$ability = wp_get_ability( $ability_name );
+		if ( ! $ability instanceof \WP_Ability ) {
+			return null;
+		}
+
+		return $ability->get_input_schema();
+	}
+
+	/**
 	 * Execute a locally-registered ability by name.
 	 *
 	 * Calls `WP_Ability::execute()` directly — the same core call agents-api's

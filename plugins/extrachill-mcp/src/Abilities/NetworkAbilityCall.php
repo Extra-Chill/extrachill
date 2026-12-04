@@ -112,6 +112,11 @@ final class NetworkAbilityCall {
 		InvocationContext::record( $name, $site_key ?? NetworkDispatch::local_site_key() );
 
 		if ( null !== $site_key ) {
+			$unknown = $this->reject_unknown_parameters( $name, $parameters, NetworkDispatch::remote_input_schema( $site_key, $name ) );
+			if ( null !== $unknown ) {
+				return $unknown;
+			}
+
 			return $this->call_remote( $site_key, $name, $parameters );
 		}
 
@@ -210,6 +215,11 @@ final class NetworkAbilityCall {
 
 		InvocationContext::record( $name, $site_key );
 
+		$unknown = $this->reject_unknown_parameters( $name, $parameters, NetworkDispatch::remote_input_schema( $site_key, $name ) );
+		if ( null !== $unknown ) {
+			return $unknown;
+		}
+
 		// An explicitly-sited call asks for THAT site's real behavior, so
 		// force the HTTP-loopback transport: the ability may also exist in
 		// this process's registry (that is exactly the multi-owner case this
@@ -234,6 +244,11 @@ final class NetworkAbilityCall {
 				),
 				array( 'status' => 403 )
 			);
+		}
+
+		$unknown = $this->reject_unknown_parameters( $name, $parameters, NetworkDispatch::local_input_schema( $name ) );
+		if ( null !== $unknown ) {
+			return $unknown;
 		}
 
 		$result = NetworkDispatch::run_local_ability(
@@ -290,6 +305,127 @@ final class NetworkAbilityCall {
 			),
 			$name
 		);
+	}
+
+	/**
+	 * Reject parameter keys the target ability's input schema does not declare.
+	 *
+	 * WordPress core's schema validation ignores undeclared properties unless
+	 * `additionalProperties: false` is set, so a misspelled key (e.g.
+	 * `parent_id` for `parent`) is silently dropped and the call "succeeds"
+	 * with the wrong effect (Extra-Chill/extrachill#2202). This gate only
+	 * acts when the schema declares `properties` and does not opt into
+	 * `additionalProperties` (true or a sub-schema); an absent schema, or one
+	 * without `properties` (e.g. a remote listing that did not include them),
+	 * passes through unchanged.
+	 *
+	 * @param array<string,mixed>      $parameters Caller parameters.
+	 * @param array<string,mixed>|null $schema     Target input schema, if known.
+	 */
+	private function reject_unknown_parameters( string $name, array $parameters, ?array $schema ): ?\WP_Error {
+		if ( array() === $parameters || null === $schema ) {
+			return null;
+		}
+
+		$properties = $schema['properties'] ?? null;
+		if ( ! is_array( $properties ) || array() === $properties ) {
+			return null;
+		}
+
+		$additional = $schema['additionalProperties'] ?? null;
+		if ( true === $additional || is_array( $additional ) ) {
+			return null;
+		}
+
+		$valid   = array_map( 'strval', array_keys( $properties ) );
+		$unknown = array();
+
+		foreach ( array_keys( $parameters ) as $key ) {
+			$key = (string) $key;
+			if ( ! in_array( $key, $valid, true ) ) {
+				$unknown[ $key ] = self::suggest_property( $key, $valid );
+			}
+		}
+
+		if ( array() === $unknown ) {
+			return null;
+		}
+
+		$descriptions = array();
+		foreach ( $unknown as $key => $suggestion ) {
+			if ( null === $suggestion ) {
+				$descriptions[] = sprintf( '"%s"', $key );
+				continue;
+			}
+
+			$descriptions[] = sprintf(
+				/* translators: 1: unknown parameter key, 2: suggested property name. */
+				__( '"%1$s" (did you mean "%2$s"?)', 'extrachill-mcp' ),
+				$key,
+				$suggestion
+			);
+		}
+
+		return new \WP_Error(
+			'extrachill_mcp_ability_call_unknown_parameters',
+			sprintf(
+				/* translators: 1: ability name, 2: unknown parameter descriptions, 3: comma-separated valid parameter names. */
+				__( 'Ability "%1$s" does not accept parameter(s) %2$s. Valid parameters: %3$s.', 'extrachill-mcp' ),
+				$name,
+				implode( ', ', $descriptions ),
+				implode( ', ', $valid )
+			),
+			array(
+				'status'             => 400,
+				'ability_name'       => $name,
+				'unknown_parameters' => array_keys( $unknown ),
+				'suggestions'        => array_filter( $unknown ),
+				'valid_parameters'   => $valid,
+			)
+		);
+	}
+
+	/**
+	 * Closest valid property name to an unknown key, or null when none is
+	 * close enough to be a plausible typo.
+	 *
+	 * Compares a normalized form (lowercased, `-` as `_`, `_id`/`_ids`/`id_`
+	 * affixes stripped) first, then falls back to edit distance.
+	 *
+	 * @param string[] $valid Valid property names.
+	 */
+	private static function suggest_property( string $key, array $valid ): ?string {
+		$normalize = static function ( string $value ): string {
+			$value = str_replace( '-', '_', strtolower( $value ) );
+			$value = (string) preg_replace( '/(_ids?|ids?)$/', '', $value );
+			$value = (string) preg_replace( '/^ids?_/', '', $value );
+
+			return trim( $value, '_' );
+		};
+
+		$needle = $normalize( $key );
+
+		foreach ( $valid as $candidate ) {
+			if ( '' !== $needle && $normalize( $candidate ) === $needle ) {
+				return $candidate;
+			}
+		}
+
+		$best          = null;
+		$best_distance = PHP_INT_MAX;
+
+		foreach ( $valid as $candidate ) {
+			$distance = levenshtein( strtolower( $key ), strtolower( $candidate ) );
+			$length   = max( strlen( $key ), strlen( $candidate ) );
+			$limit    = max( $length >= 5 ? 2 : 1, (int) floor( $length / 3 ) );
+
+			if ( $distance <= $limit && $distance < $best_distance ) {
+				$best          = $candidate;
+				$best_distance = $distance;
+			}
+		}
+
+		return $best;
 	}
 
 	/**
