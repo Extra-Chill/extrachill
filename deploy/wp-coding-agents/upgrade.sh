@@ -84,6 +84,11 @@ bounded() {
 result=''
 bounded status || fail "status failed: $result"
 before="$result"
+# A slow upgrade that outlived an earlier poll ends unobserved; surface its
+# failure here, then retry.
+if [[ "$before" == idle$'\n'last:* && ! "$before" =~ exit=0[[:space:]] && "$before" != *'last: none'* ]]; then
+  echo "::warning::The previous wp-coding-agents upgrade did not succeed (${before//$'\n'/; }); retrying."
+fi
 rc=0
 bounded start || rc=$?
 if [ "$rc" -eq 3 ]; then
@@ -111,4 +116,11 @@ for ((attempt=0; attempt<60; attempt++)); do
     exit 0
   fi
 done
-fail 'timed out waiting for a fresh idle result (upgrade may still be running)'
+# The host still reports the upgrade running: the deploy itself succeeded, and
+# the next tick defers while it runs, then verifies VERSION or warns above.
+if [[ "$result" == running* ]]; then
+  echo '::notice::Self-upgrade still running after the poll window; the next tick verifies it.'
+  report 'still running after the poll window (next tick verifies)'
+  exit 0
+fi
+fail 'timed out waiting for a fresh idle result'
