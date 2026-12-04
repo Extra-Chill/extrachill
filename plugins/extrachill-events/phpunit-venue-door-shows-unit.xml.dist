@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	Venue Settings Door tab (extrachill#2174): the list-venue-door-shows
+	ability (authorization, venue-time window, counts) and the tab's design
+	system vocabulary. Pure PHP with file-level WP doubles, isolated in its
+	own host process so the doubles never meet real WordPress or another
+	suite's doubles.
+-->
+<phpunit bootstrap="tests/bootstrap.php" colors="true" beStrictAboutOutputDuringTests="true" beStrictAboutTestsThatDoNotTestAnything="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<testsuite name="venue-door-shows-unit">
+			<file>tests/Unit/Abilities/VenueDoorShowsAbilityTest.php</file>
+			<file>tests/Unit/Blocks/VenueDoorTabDesignSystemTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>

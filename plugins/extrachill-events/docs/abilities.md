@@ -142,6 +142,16 @@ Registration: [`RsvpPassAbilities.php`](../inc/Abilities/RsvpPassAbilities.php).
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 
+### `extrachill/list-venue-door-shows`
+
+- **Purpose:** Power the **Door** tab in Venue Settings: one tap from a venue's upcoming shows to a show's check-in list.
+- **Input:** `venue_id` (integer, required; venue term ID).
+- **Output:** `object {venue_id: integer, timezone: string, today: string, shows: array<object>}`. Each show has `event_id`, `title`, `start` (wall-clock `Y-m-d H:i:s`), `start_date`, `start_time` (`HH:MM`), `door_time` (empty unless a `extrachill_events_venue_door_show_door_time` filter supplies one; events store no door time today), `is_today`, `guest_list_enabled`, `on_list`, `checked_in` and `door_url` (the show's `/events/<slug>/guest-list/` host screen). Tonight's shows come first, then the rest soonest first.
+- **Window:** Published shows tagged with the venue from the start of today through the end of today + 14 days. "Today" is the venue's day: the venue timezone, falling back to the site timezone. A show that started before midnight stays listed until its stored end, or for 6 hours after its start when no end is stored, and counts as today. The query shares `extrachill_events_owner_event_ids_in_window()` with the owner's-list door lookup.
+- **Counts:** `on_list` and `checked_in` are the same rows and count as `extrachill/get-event-door-list` (`extrachill_events_get_door_list_rows()` filtered by `extrachill_events_guest_list_door_rows()`). A show with the guest list off is still listed; its `door_url` is where the guest list gets turned on.
+- **Permission:** Valid venue term and the venue's active team or an admin, through `extrachill_events_user_can_manage_owner_list()` (`VenueMembershipRepository::get_active()`); otherwise 404/403. A deactivated member is denied once the per-member switch (extrachill#2173) lands in that membership check.
+- **Exposure:** `show_in_rest: true`; readonly, idempotent, non-destructive. Called with GET through `/wp-abilities/v1` by the Venue Settings block (`blocks/venue-settings/src/door-tab.js`).
+
 ### `extrachill/redeem-event-pass`
 
 - **Purpose:** Atomically redeem an attendee's RSVP perk pass at the door. Safe against a double-tap or two hosts redeeming at once.

@@ -17,6 +17,7 @@ const METHODS = {
 	'extrachill/get-promoter-link-page': 'GET',
 	'extrachill/get-venue-link-page': 'GET',
 	'extrachill/list-seller-ticket-sales': 'GET',
+	'extrachill/list-venue-door-shows': 'GET',
 	'extrachill/review-venue-claim': 'DELETE',
 	'extrachill/cancel-venue-invitation': 'DELETE',
 	'extrachill/cancel-venue-claim': 'DELETE',

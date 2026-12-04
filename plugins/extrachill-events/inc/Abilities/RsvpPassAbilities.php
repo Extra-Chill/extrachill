@@ -129,6 +129,63 @@ class RsvpPassAbilities {
 		);
 
 		wp_register_ability(
+			'extrachill/list-venue-door-shows',
+			array(
+				'label'               => __( 'List Venue Door Shows', 'extrachill-events' ),
+				'description'         => __( 'Venue team only: the venue\'s published shows from the start of today (venue time) through today + 14 days, tonight first, each with check-in counts and the /guest-list host screen link. Powers the Door tab in Venue Settings.', 'extrachill-events' ),
+				'category'            => 'extrachill-events',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'venue_id' => array(
+							'type'        => 'integer',
+							'description' => __( 'Venue term ID.', 'extrachill-events' ),
+						),
+					),
+					'required'   => array( 'venue_id' ),
+				),
+				'output_schema'       => array(
+					'type'       => 'object',
+					'properties' => array(
+						'venue_id' => array( 'type' => 'integer' ),
+						'timezone' => array( 'type' => 'string' ),
+						'today'    => array( 'type' => 'string' ),
+						'shows'    => array(
+							'type'  => 'array',
+							'items' => array(
+								'type'       => 'object',
+								'properties' => array(
+									'event_id'           => array( 'type' => 'integer' ),
+									'title'              => array( 'type' => 'string' ),
+									'start'              => array( 'type' => 'string' ),
+									'start_date'         => array( 'type' => 'string' ),
+									'start_time'         => array( 'type' => 'string' ),
+									'door_time'          => array( 'type' => 'string' ),
+									'is_today'           => array( 'type' => 'boolean' ),
+									'guest_list_enabled' => array( 'type' => 'boolean' ),
+									'on_list'            => array( 'type' => 'integer' ),
+									'checked_in'         => array( 'type' => 'integer' ),
+									'door_url'           => array( 'type' => 'string' ),
+								),
+							),
+						),
+					),
+					'required'   => array( 'venue_id', 'shows' ),
+				),
+				'execute_callback'    => array( $this, 'list_venue_door_shows' ),
+				'permission_callback' => array( $this, 'can_work_venue_door' ),
+				'meta'                => array(
+					'show_in_rest' => true,
+					'annotations'  => array(
+						'readonly'    => true,
+						'idempotent'  => true,
+						'destructive' => false,
+					),
+				),
+			)
+		);
+
+		wp_register_ability(
 			'extrachill/list-event-door-attendees',
 			array(
 				'label'               => __( 'List Event Door Attendees', 'extrachill-events' ),
@@ -721,6 +778,48 @@ class RsvpPassAbilities {
 		return extrachill_events_user_can_manage_event( get_current_user_id(), $event_id )
 			? true
 			: new \WP_Error( 'event_door_list_forbidden', __( 'You are not authorized to manage this event\'s door list.', 'extrachill-events' ), array( 'status' => 403 ) );
+	}
+
+	/**
+	 * Authorize the venue Door tab: the venue's active team, or an admin.
+	 *
+	 * Routed through the existing venue membership check
+	 * (extrachill_events_user_can_manage_owner_list() ->
+	 * VenueMembershipRepository::get_active()), the same one that lets a
+	 * venue team run a show's door, so a deactivated member is denied here
+	 * once the per-member on/off switch (extrachill#2173) lands there.
+	 *
+	 * @param array $input Ability input.
+	 * @return bool|\WP_Error
+	 */
+	public function can_work_venue_door( array $input ) {
+		$venue_id = (int) ( $input['venue_id'] ?? 0 );
+		$term     = $venue_id > 0 ? get_term( $venue_id, 'venue' ) : null;
+		if ( ! $term || is_wp_error( $term ) ) {
+			return new \WP_Error( 'venue_not_found', __( 'That venue could not be found.', 'extrachill-events' ), array( 'status' => 404 ) );
+		}
+
+		if ( ! function_exists( 'extrachill_events_user_can_manage_owner_list' ) ) {
+			require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/owner-guest-list.php';
+		}
+
+		return extrachill_events_user_can_manage_owner_list( get_current_user_id(), RsvpPassesTable::OWNER_VENUE, $venue_id )
+			? true
+			: new \WP_Error( 'venue_door_forbidden', __( 'Only this venue\'s team can see its door list.', 'extrachill-events' ), array( 'status' => 403 ) );
+	}
+
+	/**
+	 * The venue's shows for the Door tab (extrachill#2174).
+	 *
+	 * @param array $input Validated ability input.
+	 * @return array
+	 */
+	public function list_venue_door_shows( array $input ): array {
+		if ( ! function_exists( 'extrachill_events_list_venue_door_shows' ) ) {
+			require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/venue-door-shows.php';
+		}
+
+		return extrachill_events_list_venue_door_shows( (int) $input['venue_id'] );
 	}
 
 	/**
