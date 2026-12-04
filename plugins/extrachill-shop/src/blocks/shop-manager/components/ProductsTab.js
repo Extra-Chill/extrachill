@@ -23,6 +23,7 @@ import {
 	useMemo,
 	useCallback,
 	useRef,
+	useId,
 } from '@wordpress/element';
 
 /**
@@ -53,6 +54,7 @@ const emptyDraft = () => ( {
 	name: '',
 	price: '',
 	sale_price: '',
+	showReducedPrice: false,
 	stock_quantity: '',
 	description: '',
 	has_sizes: false,
@@ -79,6 +81,8 @@ const ProductsTab = ( {
 	const [ savedNotice, setSavedNotice ] = useState( '' );
 	const [ showForm, setShowForm ] = useState( false );
 	const panelRef = useRef( null );
+	const priceId = useId();
+	const reducedPriceId = useId();
 	const [ imagesDraft, setImagesDraft ] = useState( [] );
 	const [ pendingImageFiles, setPendingImageFiles ] = useState( [] );
 	const [ previewUrls, setPreviewUrls ] = useState( {} );
@@ -153,6 +157,7 @@ const ProductsTab = ( {
 			name: product.name || '',
 			price: product.price || '',
 			sale_price: product.sale_price || '',
+			showReducedPrice: !! product.sale_price,
 			stock_quantity: stockValue,
 			description: product.description || '',
 			has_sizes: hasSizes,
@@ -827,9 +832,10 @@ const ProductsTab = ( {
 								) }
 							</div>
 
-							<div className="ec-asm__row">
+							<div className="ec-asm__pricing">
 								<FieldGroup
 									label="Price"
+									htmlFor={ priceId }
 									required
 									help={
 										fees?.merch_summary ? (
@@ -842,6 +848,7 @@ const ProductsTab = ( {
 									<input
 										type="number"
 										step="0.01"
+										id={ priceId }
 										value={ draft.price }
 										onChange={ ( e ) =>
 											setDraft( ( prev ) => ( {
@@ -851,19 +858,49 @@ const ProductsTab = ( {
 										}
 									/>
 								</FieldGroup>
-								<FieldGroup label="Sale Price">
-									<input
-										type="number"
-										step="0.01"
-										value={ draft.sale_price }
-										onChange={ ( e ) =>
-											setDraft( ( prev ) => ( {
-												...prev,
-												sale_price: e.target.value,
-											} ) )
+								{ draft.showReducedPrice && (
+									<FieldGroup
+										label="Reduced price"
+										htmlFor={ reducedPriceId }
+										help={
+											<span id={ `${ reducedPriceId }-help` }>
+												Buyers see the regular price crossed out.
+											</span>
 										}
-									/>
-								</FieldGroup>
+									>
+										<input
+											id={ reducedPriceId }
+											aria-describedby={ `${ reducedPriceId }-help` }
+											type="number"
+											step="0.01"
+											value={ draft.sale_price }
+											onChange={ ( e ) =>
+												setDraft( ( prev ) => ( {
+													...prev,
+													sale_price: e.target.value,
+												} ) )
+											}
+										/>
+									</FieldGroup>
+								) }
+								<button
+									type="button"
+									className="button-small"
+									aria-expanded={ draft.showReducedPrice }
+									aria-controls={ draft.showReducedPrice ? reducedPriceId : undefined }
+									disabled={ saving }
+									onClick={ () =>
+										setDraft( ( prev ) => ( {
+											...prev,
+											showReducedPrice: ! prev.showReducedPrice,
+											sale_price: '',
+										} ) )
+									}
+								>
+									{ draft.showReducedPrice
+										? 'Remove reduced price'
+										: 'Reduce price' }
+								</button>
 							</div>
 
 							<FieldGroup label="Description">

@@ -299,6 +299,27 @@
 	gap: var(--spacing-md);
 }
 
+.ec-asm__pricing {
+	display: grid;
+	grid-template-columns: minmax( 0, 1fr ) auto;
+	gap: var(--spacing-sm);
+	align-items: center;
+
+	> :first-child {
+		grid-column: 1 / -1;
+	}
+
+	> button.button-small {
+		justify-self: start;
+		padding-inline: 0;
+		border: 0;
+		background: transparent;
+		color: var(--link-color);
+		text-decoration: underline;
+		cursor: pointer;
+	}
+}
+
 .ec-asm__stock-section {
 	display: grid;
 	gap: var(--spacing-sm);
@@ -592,7 +613,8 @@
 }
 
 @media (max-width: 767px) {
-	.ec-asm__row {
+	.ec-asm__row,
+	.ec-asm__pricing {
 		grid-template-columns: 1fr;
 	}
 

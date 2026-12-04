@@ -143,3 +143,22 @@ function extrachill_shop_get_template_part( $template, $slug, $name ) {
 	return $template;
 }
 add_filter( 'wc_get_template_part', 'extrachill_shop_get_template_part', 10, 3 );
+
+/**
+ * Add a visible label to WooCommerce's reduced price, keeping its existing
+ * formatting and screen-reader text. Regular prices and ranges have no <ins>.
+ *
+ * @param string $price_html WooCommerce product price HTML.
+ * @return string Labeled price HTML.
+ */
+function extrachill_shop_label_reduced_price( $price_html ) {
+	return preg_replace_callback(
+		'/<ins\b[^>]*>/i',
+		static function ( $matches ) {
+			return $matches[0] . '<span aria-hidden="true">' . esc_html__( 'Sale price:', 'extrachill-shop' ) . '</span> ';
+		},
+		$price_html,
+		1
+	);
+}
+add_filter( 'woocommerce_get_price_html', 'extrachill_shop_label_reduced_price' );
