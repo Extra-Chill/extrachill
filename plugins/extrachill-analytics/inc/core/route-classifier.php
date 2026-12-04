@@ -125,6 +125,28 @@ function extrachill_analytics_normalize_cta_dest( $dest ) {
 }
 
 /**
+ * Resolve the post ID of the current singular main query.
+ *
+ * The post ID follows the main query, not the route family: a singular object
+ * served at `/` (for example a Link Page rendered as a custom host's root)
+ * still classifies as `home`, but its views belong to that post.
+ *
+ * @return int Post ID, or zero when the main query is not singular.
+ */
+function extrachill_analytics_current_singular_post_id(): int {
+	if ( ! function_exists( 'is_singular' ) || ! is_singular() ) {
+		return 0;
+	}
+
+	$post_id = get_the_ID();
+	if ( ! $post_id ) {
+		$post_id = get_queried_object_id();
+	}
+
+	return max( 0, (int) $post_id );
+}
+
+/**
  * Classify the current frontend template into a bounded route family.
  *
  * @param string $path Normalized current path.

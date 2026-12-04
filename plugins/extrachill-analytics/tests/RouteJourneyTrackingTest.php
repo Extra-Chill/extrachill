@@ -96,7 +96,7 @@ final class RouteJourneyTrackingTest extends Extrachill_Analytics_TestCase {
 		$this->assertStringContainsString( 'Number.parseInt( config.postId, 10 )', $script );
 		$this->assertStringContainsString( 'wp_add_inline_script(', $assets );
 		$this->assertStringContainsString( 'window.ecViewTracking = ', $assets );
-		$this->assertStringContainsString( "'singular' === \$route_family && is_singular()", $assets );
+		$this->assertStringContainsString( '$post_id      = extrachill_analytics_current_singular_post_id();', $assets );
 		$this->assertStringNotContainsString( "wp_localize_script(\n\t\t'extrachill-view-tracking'", $assets );
 		$this->assertStringNotContainsString( "rest_url( 'extrachill/v1/analytics/view' )", $assets );
 		$this->assertStringContainsString( "'required'   => array( 'source_path', 'route_family', 'proof' )", $ability );

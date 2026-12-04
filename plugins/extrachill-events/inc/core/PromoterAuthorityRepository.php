@@ -195,6 +195,27 @@ class PromoterAuthorityRepository {
 	}
 
 	/**
+	 * Switch one non-owner member's access on or off at an expected version.
+	 *
+	 * @param int  $promoter_term_id Exact promoter term ID.
+	 * @param int  $user_id          Member whose access changes.
+	 * @param bool $enabled          True switches access on; false switches it off.
+	 * @param int  $expected_version Version the caller last read.
+	 * @param int  $actor_user_id    Owner or administrator flipping the switch.
+	 */
+	public function set_membership_access( int $promoter_term_id, int $user_id, bool $enabled, int $expected_version, int $actor_user_id ) {
+		$valid = $this->validate_principals( $promoter_term_id, array( $user_id, $actor_user_id ) );
+		if ( is_wp_error( $valid ) ) {
+			return $valid;
+		}
+		$result = ( new TeamMembershipRepository() )->set_member_access( \ExtraChill\Users\Teams\TeamOnboardingAdapters::get( 'promoter' ), $promoter_term_id, $user_id, $expected_version, $enabled, $actor_user_id );
+		if ( ! is_wp_error( $result ) ) {
+			$this->domain_changed( $promoter_term_id, 'membership_access_updated' );
+		}
+		return $result;
+	}
+
+	/**
 	 * Read one organization by its exact promoter term.
 	 *
 	 * @param int $promoter_term_id Exact promoter term ID.

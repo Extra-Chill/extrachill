@@ -22,7 +22,14 @@ The check-in lists come first. Each list is its own section, sorted A to Z, with
 
 A list with nobody on it doesn't show.
 
-Plus-ones, like "Jake +1", sit right under the person they came with. Each name has a big green **Check in** button. Tap it and the name gets a ✅ and a green **Checked in**. People who are checked in already show the same.
+Each name has a big green **Check in** button. Tap it and the name gets a ✅ and a green **Checked in**. People who are checked in already show the same.
+
+## One Name, Several Tickets
+
+When one name holds more than one pass, like "Mike" with "Mike +1" through "Mike +9", or several tickets bought in one order, the list shows that name once with a count, like "2 of 10 in".
+
+- Tap **Check in one more** for each person who walks in with that name. The count goes up by one each tap. When everyone is in, you'll see **All checked in**.
+- If someone from the group will come in later on their own, tap **Name the rest**. Type their name next to one of the passes still out, then tap **Save names**. Leave a line blank to keep it under the group. Each named person gets their own row on the list and checks in on their own. Their spot doesn't change.
 
 Under the list:
 

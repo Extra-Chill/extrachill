@@ -394,17 +394,24 @@ class RsvpPassAbilities {
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
-						'event_id' => array(
+						'event_id'  => array(
 							'type'        => 'integer',
 							'description' => __( 'Event post ID.', 'extrachill-events' ),
 						),
-						'name'     => array(
+						'name'      => array(
 							'type'        => 'string',
-							'description' => __( 'Guest name, shown to the door at check-in. Include a plus-one in the name if you like ("Jake +1"); each name is one spot.', 'extrachill-events' ),
+							'description' => __( 'Guest name, shown to the door at check-in. Either pass plus_ones, or include a plus-one in the name ("Jake +1"); each name is one spot.', 'extrachill-events' ),
 						),
-						'email'    => array(
+						'email'     => array(
 							'type'        => 'string',
 							'description' => __( 'Optional address to email the pass to.', 'extrachill-events' ),
+						),
+						'plus_ones' => array(
+							'type'        => 'integer',
+							'minimum'     => 0,
+							'maximum'     => defined( 'EXTRACHILL_EVENTS_PLUS_ONES_CEILING' ) ? EXTRACHILL_EVENTS_PLUS_ONES_CEILING : 25,
+							'default'     => 0,
+							'description' => __( 'Plus-ones coming with this guest. Each adds a companion pass named "<name> +1", "<name> +2", ... grouped under the guest at the door, and uses a spot. Capped by the venue (default 10).', 'extrachill-events' ),
 						),
 					),
 					'required'   => array( 'event_id', 'name' ),
@@ -418,6 +425,17 @@ class RsvpPassAbilities {
 						'qr_url'     => array( 'type' => 'string' ),
 						'emailed'    => array( 'type' => 'boolean' ),
 						'spots_left' => array( 'type' => array( 'integer', 'null' ) ),
+						'plus_ones'  => array(
+							'type'  => 'array',
+							'items' => array(
+								'type'       => 'object',
+								'properties' => array(
+									'code'     => array( 'type' => 'string' ),
+									'name'     => array( 'type' => 'string' ),
+									'pass_url' => array( 'type' => 'string' ),
+								),
+							),
+						),
 					),
 				),
 				'execute_callback'    => array( $this, 'add_guest_list_name' ),
@@ -428,7 +446,7 @@ class RsvpPassAbilities {
 						'readonly'     => false,
 						'idempotent'   => false,
 						'destructive'  => false,
-						'instructions' => __( 'Each call adds a new guest and uses a spot. Works in every guest list mode (host_list, password, going); needs the perk turned on, otherwise returns guest_list_unavailable. A full list returns guest_list_full.', 'extrachill-events' ),
+						'instructions' => __( 'Each call adds a new guest and uses a spot, plus one spot per plus-one; a party the list cannot hold is refused whole. Works in every guest list mode (host_list, password, going); needs the perk turned on, otherwise returns guest_list_unavailable. A full list returns guest_list_full.', 'extrachill-events' ),
 					),
 				),
 			)
@@ -532,6 +550,56 @@ class RsvpPassAbilities {
 				),
 			)
 		);
+
+		wp_register_ability(
+			'extrachill/rename-guest-list-passes',
+			array(
+				'label'               => __( 'Rename Guest List Passes', 'extrachill-events' ),
+				'description'         => __( 'Host-only: name the rest of a multi-ticket name ("Mike +1", or one ticket order) so each person can check in on their own. Renames passes that have not checked in yet, by code.', 'extrachill-events' ),
+				'category'            => 'extrachill-events',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'event_id' => array(
+							'type'        => 'integer',
+							'description' => __( 'Event post ID.', 'extrachill-events' ),
+						),
+						'names'    => array(
+							'type'        => 'array',
+							'description' => __( 'Passes to rename: each a pass code and the new name.', 'extrachill-events' ),
+							'items'       => array(
+								'type'       => 'object',
+								'properties' => array(
+									'code' => array( 'type' => 'string' ),
+									'name' => array( 'type' => 'string' ),
+								),
+								'required'   => array( 'code', 'name' ),
+							),
+						),
+					),
+					'required'   => array( 'event_id', 'names' ),
+				),
+				'output_schema'       => array(
+					'type'       => 'object',
+					'properties' => array(
+						'renamed' => array( 'type' => 'integer' ),
+						'skipped' => array( 'type' => 'integer' ),
+						'names'   => array( 'type' => 'object' ),
+					),
+				),
+				'execute_callback'    => array( $this, 'rename_guest_list_passes' ),
+				'permission_callback' => array( $this, 'can_manage_door_list' ),
+				'meta'                => array(
+					'show_in_rest' => true,
+					'annotations'  => array(
+						'readonly'     => false,
+						'idempotent'   => true,
+						'destructive'  => false,
+						'instructions' => __( 'Only active, account-less passes on this event are renamed. Checked-in, removed, account, or unknown codes and blank names are counted in skipped. The pass code and its spot stay the same.', 'extrachill-events' ),
+					),
+				),
+			)
+		);
 	}
 
 	/**
@@ -557,9 +625,10 @@ class RsvpPassAbilities {
 	 * @return array|\WP_Error
 	 */
 	public function add_guest_list_name( array $input ) {
-		return extrachill_events_add_guest_list_name(
+		return extrachill_events_add_guest_list_name_with_plus_ones(
 			(int) ( $input['event_id'] ?? 0 ),
 			(string) ( $input['name'] ?? '' ),
+			(int) ( $input['plus_ones'] ?? 0 ),
 			(string) ( $input['email'] ?? '' ),
 			get_current_user_id()
 		);
@@ -592,6 +661,19 @@ class RsvpPassAbilities {
 		return extrachill_events_remove_guest_list_name(
 			(int) ( $input['event_id'] ?? 0 ),
 			(string) ( $input['code'] ?? '' )
+		);
+	}
+
+	/**
+	 * Name the rest of a multi-ticket name (extrachill#2178).
+	 *
+	 * @param array $input Validated ability input.
+	 * @return array|\WP_Error
+	 */
+	public function rename_guest_list_passes( array $input ) {
+		return extrachill_events_rename_guest_list_passes(
+			(int) ( $input['event_id'] ?? 0 ),
+			is_array( $input['names'] ?? null ) ? $input['names'] : array()
 		);
 	}
 

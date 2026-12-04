@@ -61,8 +61,9 @@ Every pass shows artwork above the guest's QR code. The emailed copy of the pass
 Comps don't need the password. Add a name and that person is on the list.
 
 1. Under **Add a guest**, type the **Guest name**.
-2. Add their email if you have it. They'll get their pass by email.
-3. Tap **Add to guest list**.
+2. Bringing friends? Pick **Plus-ones** (+1 up to +10). Picking +3 adds "Jake +1", "Jake +2" and "Jake +3" under "Jake", the same as typing them. Each plus-one uses a spot. If the list doesn't have room for the whole party, nobody is added and you'll see how many spots are left.
+3. Add their email if you have it. They'll get their pass by email.
+4. Tap **Add to guest list**.
 
 You'll see "(name) is on the list" with their pass link. Tap **Copy pass link** and text it to them so they have their pass at the door. On the check-in list, your comps show "Added by" with your name.
 

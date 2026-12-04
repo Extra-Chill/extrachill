@@ -417,6 +417,152 @@ describe( 'RSVP door list check-in', () => {
 	} );
 } );
 
+describe( 'RSVP door list group row: X of N in (extrachill#2178)', () => {
+	function groupContext( overrides = {} ) {
+		return {
+			eventId: 42,
+			doorGroup: '3',
+			busy: false,
+			groupTotal: 3,
+			groupCheckedIn: 0,
+			groupQueue: [
+				{ userId: 0, passCode: 'MIKE' },
+				{ userId: 0, passCode: 'MIKE1' },
+				{ userId: 0, passCode: 'MIKE2' },
+			],
+			groupStatus: '0 of 3 in',
+			checkedIn: false,
+			redeemDisplay: null,
+			checkedDisplay: 'none',
+			...overrides,
+		};
+	}
+
+	function groupRow() {
+		const row = document.createElement( 'li' );
+		row.innerHTML =
+			'<button type="button">Check in one more</button>' +
+			'<form><label>Mike +1 <input name="names[MIKE1]" data-pass-code="MIKE1"></label>' +
+			'<label>Mike +2 <input name="names[MIKE2]" data-pass-code="MIKE2"></label></form>';
+		document.body.appendChild( row );
+		return row;
+	}
+
+	beforeEach( () => {
+		seedState();
+		state.rsvpPass.text.groupCount = '%1$d of %2$d in';
+	} );
+
+	afterEach( () => {
+		document.body.innerHTML = '';
+		global.__ecElement = undefined;
+	} );
+
+	it( 'checks in one pass per tap, primary first, and counts it', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { already_redeemed: false } ) )
+		);
+		const row = groupRow();
+		global.__ecElement = row.querySelector( 'button' );
+		const context = groupContext();
+		global.__ecContext = context;
+
+		await actions.redeemDoorGroupNext();
+
+		expect( fetch ).toHaveBeenCalledTimes( 1 );
+		expect( fetch.mock.calls[ 0 ][ 0 ] ).toBe( REDEEM_URL );
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			input: { event_id: 42, code: 'MIKE' },
+		} );
+		expect( context.groupStatus ).toBe( '1 of 3 in' );
+		expect( context.groupQueue ).toHaveLength( 2 );
+		expect( context.busy ).toBe( false );
+		expect( context.checkedIn ).toBe( false );
+		expect( context.redeemDisplay ).toBeNull();
+
+		await actions.redeemDoorGroupNext();
+
+		expect( body( fetch.mock.calls[ 1 ] ) ).toEqual( {
+			input: { event_id: 42, code: 'MIKE1' },
+		} );
+		expect( context.groupStatus ).toBe( '2 of 3 in' );
+		const field = row.querySelector( '[data-pass-code="MIKE1"]' );
+		expect( field.disabled ).toBe( true );
+		expect( field.closest( 'label' ).hidden ).toBe( true );
+		expect(
+			row.querySelector( '[data-pass-code="MIKE2"]' ).disabled
+		).toBe( false );
+	} );
+
+	it( 'shows All checked in once the last pass is in', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { already_redeemed: false } ) )
+		);
+		const context = groupContext( {
+			groupCheckedIn: 2,
+			groupQueue: [ { userId: 7, passCode: '' } ],
+			groupStatus: '2 of 3 in',
+		} );
+		global.__ecContext = context;
+
+		await actions.redeemDoorGroupNext();
+
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			input: { event_id: 42, user_id: 7 },
+		} );
+		expect( context.groupStatus ).toBe( '3 of 3 in' );
+		expect( context.checkedIn ).toBe( true );
+		expect( context.redeemDisplay ).toBe( 'none' );
+		expect( context.checkedDisplay ).toBeNull();
+	} );
+
+	it( 'counts a pass another device already checked in and lets the next one in', async () => {
+		const answers = [
+			{ already_redeemed: true },
+			{ already_redeemed: false },
+		];
+		mockFetch( () => Promise.resolve( respond( answers.shift() ) ) );
+		const context = groupContext();
+		global.__ecContext = context;
+
+		await actions.redeemDoorGroupNext();
+
+		expect( fetch ).toHaveBeenCalledTimes( 2 );
+		expect( body( fetch.mock.calls[ 1 ] ) ).toEqual( {
+			input: { event_id: 42, code: 'MIKE1' },
+		} );
+		expect( context.groupStatus ).toBe( '2 of 3 in' );
+		expect( context.groupQueue ).toEqual( [
+			{ userId: 0, passCode: 'MIKE2' },
+		] );
+	} );
+
+	it( 'keeps the pass in the queue when the request fails', async () => {
+		mockFetch( () => Promise.reject( new Error( 'network error' ) ) );
+		const context = groupContext();
+		global.__ecContext = context;
+
+		await actions.redeemDoorGroupNext();
+
+		expect( context.busy ).toBe( false );
+		expect( context.groupQueue ).toHaveLength( 3 );
+		expect( context.groupStatus ).toBe( '0 of 3 in' );
+	} );
+
+	it( 'does nothing with an empty queue, no event, or a request in flight', async () => {
+		mockFetch( () => Promise.resolve( respond( {} ) ) );
+
+		global.__ecContext = groupContext( { groupQueue: [] } );
+		await actions.redeemDoorGroupNext();
+		global.__ecContext = groupContext( { eventId: 0 } );
+		await actions.redeemDoorGroupNext();
+		global.__ecContext = groupContext( { busy: true } );
+		await actions.redeemDoorGroupNext();
+
+		expect( fetch ).not.toHaveBeenCalled();
+	} );
+} );
+
 describe( 'RSVP verify page redeem (slice 2, QR scan-to-redeem)', () => {
 	function resultContext( overrides = {} ) {
 		return {

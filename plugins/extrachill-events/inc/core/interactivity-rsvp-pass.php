@@ -72,6 +72,8 @@ function extrachill_events_rsvp_pass_default_state(): array {
 			/* translators: %s: redemption time. */
 			'redeemedAt'  => __( 'Redeemed %s', 'extrachill-events' ),
 			'redeemed'    => __( 'Redeemed', 'extrachill-events' ),
+			/* translators: 1: passes checked in, 2: passes in the group. */
+			'groupCount'  => __( '%1$d of %2$d in', 'extrachill-events' ),
 		),
 	);
 }
@@ -112,6 +114,84 @@ function extrachill_events_door_row_context( array $door_row, int $index ): arra
 		'redeemDisplay'  => $checked_in ? 'none' : null,
 		'checkedDisplay' => $checked_in ? null : 'none',
 		'checkedTitle'   => null,
+	);
+}
+
+/**
+ * Door list group row context (extrachill#2178): one row for a name that
+ * holds several passes ("Mike" with "Mike +1" and so on, or one ticket
+ * order), with an "X of N in" counter and Check in one more.
+ *
+ * `groupQueue` lists the passes still to check in, in list order (the
+ * primary first), each `{ userId, passCode }` as Check in sends it to
+ * extrachill/redeem-event-pass. Check in one more redeems the head.
+ *
+ * @param array[] $rows  The group's door rows (extrachill_events_guest_list_door_rows() rows), primary first.
+ * @param int     $index Group position, keys a group without a party.
+ * @return array<string, mixed>
+ */
+function extrachill_events_door_group_context( array $rows, int $index ): array {
+	$rows    = array_values( $rows );
+	$total   = count( $rows );
+	$checked = 0;
+	$queue   = array();
+	foreach ( $rows as $row ) {
+		if ( ! empty( $row['checked_in'] ) ) {
+			++$checked;
+			continue;
+		}
+		$is_attendee = 'attendee' === ( $row['kind'] ?? '' );
+		$queue[]     = array(
+			'userId'   => $is_attendee ? (int) ( $row['user_id'] ?? 0 ) : 0,
+			'passCode' => $is_attendee ? '' : (string) ( $row['code'] ?? '' ),
+		);
+	}
+	$all_in = array() === $queue;
+
+	return array(
+		'doorGroup'      => extrachill_events_door_row_group( $rows[0] ?? array(), $index ),
+		'busy'           => false,
+		'groupTotal'     => $total,
+		'groupCheckedIn' => $checked,
+		'groupQueue'     => $queue,
+		'groupStatus'    => extrachill_events_door_group_status( $checked, $total ),
+		'checkedIn'      => $all_in,
+		'redeemDisplay'  => $all_in ? 'none' : null,
+		'checkedDisplay' => $all_in ? null : 'none',
+	);
+}
+
+/**
+ * "X of N in" for a door list group row.
+ *
+ * @param int $checked Passes checked in.
+ * @param int $total   Passes in the group.
+ * @return string
+ */
+function extrachill_events_door_group_status( int $checked, int $total ): string {
+	/* translators: 1: passes checked in, 2: passes in the group. */
+	return sprintf( __( '%1$d of %2$d in', 'extrachill-events' ), $checked, $total );
+}
+
+/**
+ * The rest of a group the host may name (extrachill#2178): companion
+ * passes (every row after the primary) that belong to no account, are not
+ * on a standing owner's list, and have not checked in.
+ *
+ * @param array[] $rows The group's door rows, primary first.
+ * @return array[] Rows, in list order.
+ */
+function extrachill_events_door_group_renamable_rows( array $rows ): array {
+	return array_values(
+		array_filter(
+			array_slice( array_values( $rows ), 1 ),
+			static function ( $row ) {
+				return 'guest' === ( $row['kind'] ?? '' )
+					&& empty( $row['owner_list'] )
+					&& empty( $row['checked_in'] )
+					&& '' !== (string) ( $row['code'] ?? '' );
+			}
+		)
 	);
 }
 

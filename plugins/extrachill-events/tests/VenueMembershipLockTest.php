@@ -37,7 +37,7 @@ final class VenueMembershipLockTest extends TestCase {
 				$this->assertSame( 'Venue memberships could not be locked.', $error->get_error_message() );
 				$this->assertSame( array( 'database_error' => 'lock timeout' ), $error->get_error_data() );
 			}
-			$columns = 'id, team_id AS venue_term_id, user_id, is_owner, status, version, created_by_user_id, created_at, updated_at, revoked_at, revoked_by_user_id';
+			$columns = 'id, team_id AS venue_term_id, user_id, is_owner, status, version, created_by_user_id, created_at, updated_at, revoked_at, revoked_by_user_id, access_changed_by_user_id, access_changed_at';
 			$this->assertSame(
 				array(
 					"SELECT {$columns} FROM wp_ec_team_members WHERE team_type = venue AND team_id = 55 ORDER BY id ASC FOR UPDATE",

@@ -1936,6 +1936,16 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 		) ||
 		!! draft.page.bio ||
 		draft.socials.length > 0;
+	// The profile photo is uploaded from the adapter's Info panel, so the
+	// nudge only appears where that panel and the identity capability exist.
+	const needsPhoto =
+		!! capabilities.identity &&
+		typeof adapter?.infoPanel === 'function' &&
+		tabs.includes( 'info' ) &&
+		! draft.identity.imageUrl;
+	const hasLinks = draft.page.links.some(
+		( section ) => ( section.links || [] ).length > 0
+	);
 	let saveLabel = 'Saved';
 	if ( 'saving' === phase ) {
 		saveLabel = 'Saving…';
@@ -2033,9 +2043,27 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 			{ ! hasContent && ! dirty && (
 				<div className="notice notice-info ec-editor__first-steps">
 					<p>
-						<strong>Your Link Page is live but empty.</strong> Add
-						your first link on the Links tab and a short bio on the
-						Info tab, then press Save changes.
+						<strong>Your Link Page is live but empty.</strong>{ ' ' }
+						{ needsPhoto
+							? 'Add a photo and short bio on the Info tab and your first link on the Links tab, then press Save changes.'
+							: 'Add your first link on the Links tab and a short bio on the Info tab, then press Save changes.' }
+						{ configuration.pageLayout &&
+							' Or use Set up my page on the Layout tab.' }
+					</p>
+				</div>
+			) }
+			{ hasLinks && needsPhoto && (
+				<div className="notice notice-info ec-editor__photo-nudge">
+					<p>
+						Add a profile photo on the Info tab — pages with a photo
+						look finished.{ ' ' }
+						<button
+							type="button"
+							className="button-secondary button-small"
+							onClick={ () => setActive( 'info' ) }
+						>
+							Go to Info
+						</button>
 					</p>
 				</div>
 			) }
@@ -2170,6 +2198,7 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 										pageId={ draft.page.id }
 										config={ configuration.pageLayout }
 										dirty={ dirty }
+										needsPhoto={ needsPhoto }
 										onSaved={ () => {
 											if (
 												identityRef.current ===

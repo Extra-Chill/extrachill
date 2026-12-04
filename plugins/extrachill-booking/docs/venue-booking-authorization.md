@@ -32,8 +32,9 @@ capability and rollout gate. Administrators receive no finance bypass. Paid and
 void writes also revalidate the booking version under lock; payment is limited
 to completed bookings.
 
-Only `active` memberships authorize access. `invited` and `revoked` rows
-authorize nothing. Invitation acceptance and first-owner claim verification
+Only `active` memberships authorize access. `invited`, `paused` (access
+switched off from the Team tab) and `revoked` rows authorize nothing and
+receive no booking notifications. Invitation acceptance and first-owner claim verification
 remain separate work; an administrator may bootstrap an unowned venue.
 
 The final active owner cannot be demoted or revoked. Owner-removing mutations

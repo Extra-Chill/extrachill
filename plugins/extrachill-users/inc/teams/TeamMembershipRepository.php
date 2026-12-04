@@ -18,6 +18,11 @@ class TeamMembershipRepository {
 	public const STATUS_ACTIVE  = 'active';
 	public const STATUS_INVITED = 'invited';
 	public const STATUS_REVOKED = 'revoked';
+	/** A rostered member whose access is switched off; restoring it needs no new invitation. */
+	public const STATUS_PAUSED = 'paused';
+
+	/** Every persisted membership status. */
+	public const STATUSES = array( self::STATUS_ACTIVE, self::STATUS_INVITED, self::STATUS_REVOKED, self::STATUS_PAUSED );
 
 	/** Supported team types. */
 	public const TYPES = array( 'venue', 'promoter', 'artist' );
@@ -96,10 +101,99 @@ class TeamMembershipRepository {
 			$result = $this->change_error( $adapter, 'version_conflict', 409, array( 'current_version' => $current['version'] ) );
 		} elseif ( self::STATUS_REVOKED === $current['status'] ) {
 			$result = $this->change_error( $adapter, 'revoked', 409 );
+		} elseif ( ! $revoke && true === $is_owner && self::STATUS_PAUSED === $current['status'] ) {
+			$result = $this->change_error( $adapter, 'paused_owner', 409 );
 		} elseif ( $enforce_owner_floor && $current['is_owner'] && self::STATUS_ACTIVE === $current['status'] && ( $revoke || false === $is_owner ) && $owners < 2 ) {
 			$result = $this->change_error( $adapter, 'last_owner', 409 );
 		} else {
 			$result = $this->mutate( $adapter->team_type(), $team_id, $user_id, $expected_version, $is_owner, $revoke, $actor_user_id );
+			if ( false === $result ) {
+				$result = $this->change_error( $adapter, 'update_failed', 500 );
+			} elseif ( 0 === $result ) {
+				$result = $this->change_error( $adapter, 'version_conflict', 409, array( 'current_version' => $current['version'] ) );
+			}
+		}
+		if ( is_wp_error( $result ) ) {
+			$wpdb->query( 'ROLLBACK' ); // phpcs:ignore WordPress.DB -- Failed guarded change.
+			return $result;
+		}
+		if ( false === $wpdb->query( 'COMMIT' ) ) { // phpcs:ignore WordPress.DB -- A failed commit has an uncertain outcome; never roll back.
+			return $this->change_error( $adapter, 'commit_uncertain', 500 );
+		}
+		return $this->get( $adapter->team_type(), $team_id, $user_id );
+	}
+
+	/**
+	 * Serialize an adapter-authorized access switch for one non-owner member.
+	 *
+	 * Switching access off moves an active member to `paused`; switching it on
+	 * restores `active` without a new invitation. Owners cannot be switched off,
+	 * and nobody can flip their own switch. Each change bumps the optimistic
+	 * version and records who flipped it and when.
+	 *
+	 * @param TeamOnboardingAdapter $adapter          Type-owned authorization adapter.
+	 * @param int                   $team_id          Team term or post ID.
+	 * @param int                   $user_id          Member whose access changes.
+	 * @param int                   $expected_version Version the caller last read.
+	 * @param bool                  $enabled          True to switch access on, false to switch it off.
+	 * @param int                   $actor_user_id    Owner, manager or administrator flipping the switch.
+	 */
+	public function set_member_access( TeamOnboardingAdapter $adapter, int $team_id, int $user_id, int $expected_version, bool $enabled, int $actor_user_id ) {
+		global $wpdb;
+		if ( $team_id < 1 || $user_id < 1 || $expected_version < 1 || $actor_user_id < 1 ) {
+			return $this->change_error( $adapter, 'invalid_id', 400 );
+		}
+		if ( $user_id === $actor_user_id ) {
+			return $this->change_error( $adapter, 'self_access', 403 );
+		}
+		if ( false === $wpdb->query( 'START TRANSACTION' ) ) { // phpcs:ignore WordPress.DB -- Guarded membership transaction.
+			return $this->change_error( $adapter, 'transaction_failed', 500 );
+		}
+		$result = $adapter->check_team( $team_id, true );
+		if ( ! is_wp_error( $result ) ) {
+			$rows   = $this->lock_team( $adapter->team_type(), $team_id );
+			$result = '' !== (string) $wpdb->last_error ? $this->change_error( $adapter, 'read_failed', 500 ) : $this->hydrate_rows( $adapter->team_type(), $rows );
+		}
+		if ( ! is_wp_error( $result ) ) {
+			$members = $result;
+			$result  = $adapter->authorize_locked( $actor_user_id, $team_id, $members );
+		}
+		if ( is_wp_error( $result ) ) {
+			$wpdb->query( 'ROLLBACK' ); // phpcs:ignore WordPress.DB -- No write has committed.
+			return $result;
+		}
+		$current = null;
+		foreach ( $members ?? array() as $member ) {
+			if ( $user_id === $member['user_id'] ) {
+				$current = $member;
+			}
+		}
+		$target = $enabled ? self::STATUS_ACTIVE : self::STATUS_PAUSED;
+		if ( null === $current ) {
+			$result = $this->change_error( $adapter, 'not_found', 404 );
+		} elseif ( $expected_version !== $current['version'] ) {
+			$result = $this->change_error( $adapter, 'version_conflict', 409, array( 'current_version' => $current['version'] ) );
+		} elseif ( ! in_array( $current['status'], array( self::STATUS_ACTIVE, self::STATUS_PAUSED ), true ) ) {
+			$result = $this->change_error( $adapter, 'access_unavailable', 409 );
+		} elseif ( $current['is_owner'] ) {
+			$result = $this->change_error( $adapter, 'owner_access', 409 );
+		} elseif ( $target === $current['status'] ) {
+			$result = true;
+		} else {
+			$now    = gmdate( 'Y-m-d H:i:s' );
+			$result = $this->update(
+				$adapter->team_type(),
+				$team_id,
+				$user_id,
+				$expected_version,
+				array(
+					'status'                    => $target,
+					'version'                   => $expected_version + 1,
+					'updated_at'                => $now,
+					'access_changed_by_user_id' => $actor_user_id,
+					'access_changed_at'         => $now,
+				)
+			);
 			if ( false === $result ) {
 				$result = $this->change_error( $adapter, 'update_failed', 500 );
 			} elseif ( 0 === $result ) {
@@ -191,6 +285,14 @@ class TeamMembershipRepository {
 			'version_conflict'   => __( 'The %s membership changed since it was read.', 'extrachill-users' ),
 			/* translators: %s: team type, such as venue, promoter or artist. */
 			'revoked'            => __( 'A revoked %s membership cannot be changed.', 'extrachill-users' ),
+			/* translators: %s: team type, such as venue, promoter or artist. */
+			'paused_owner'       => __( 'A %s member whose access is off cannot become an owner.', 'extrachill-users' ),
+			/* translators: %s: team type, such as venue, promoter or artist. */
+			'self_access'        => __( 'You cannot switch your own %s access.', 'extrachill-users' ),
+			/* translators: %s: team type, such as venue, promoter or artist. */
+			'owner_access'       => __( 'A %s owner cannot be switched off.', 'extrachill-users' ),
+			/* translators: %s: team type, such as venue, promoter or artist. */
+			'access_unavailable' => __( 'Only active or switched-off %s members can have their access switched.', 'extrachill-users' ),
 			/* translators: %s: team type, such as venue, promoter or artist. */
 			'last_owner'         => __( 'The final active %s owner cannot be removed.', 'extrachill-users' ),
 			/* translators: %s: team type, such as venue, promoter or artist. */
@@ -324,8 +426,7 @@ class TeamMembershipRepository {
 
 	/** Normalize authority scalars while preserving each typed facade's keys. */
 	public function hydrate( string $team_type, array $row ) {
-		$statuses = array( 'active', 'invited', 'revoked' );
-		if ( ! in_array( $row['status'] ?? '', $statuses, true ) ) {
+		if ( ! in_array( $row['status'] ?? '', self::STATUSES, true ) ) {
 			return new \WP_Error( $team_type . '_membership_corrupt_status', sprintf( /* translators: %s: team type, such as venue, promoter or artist. */ __( 'The stored %s membership status is invalid.', 'extrachill-users' ), $team_type ) );
 		}
 		if ( ! in_array( $row['is_owner'] ?? null, array( 0, 1, '0', '1', true, false ), true ) ) {
@@ -337,6 +438,11 @@ class TeamMembershipRepository {
 		$row['is_owner']           = (bool) (int) $row['is_owner'];
 		$row['revoked_at']         = empty( $row['revoked_at'] ) ? null : (string) $row['revoked_at'];
 		$row['revoked_by_user_id'] = empty( $row['revoked_by_user_id'] ) ? null : (int) $row['revoked_by_user_id'];
+		foreach ( array( 'access_changed_by_user_id', 'access_changed_at' ) as $field ) {
+			if ( array_key_exists( $field, $row ) ) {
+				$row[ $field ] = empty( $row[ $field ] ) ? null : ( 'access_changed_at' === $field ? (string) $row[ $field ] : (int) $row[ $field ] );
+			}
+		}
 		return $row;
 	}
 
@@ -409,6 +515,8 @@ class TeamMembershipRepository {
 		$key       = $this->id_key( $team_type );
 		$columns   = array( 'id', "team_id AS {$key}", 'user_id', 'is_owner', 'status', 'version', 'created_by_user_id', 'created_at', 'updated_at', 'revoked_at' );
 		$columns[] = 'revoked_by_user_id';
+		$columns[] = 'access_changed_by_user_id';
+		$columns[] = 'access_changed_at';
 		return $alias . implode( ', ' . $alias, $columns );
 	}
 

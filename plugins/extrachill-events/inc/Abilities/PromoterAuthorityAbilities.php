@@ -155,6 +155,24 @@ final class PromoterAuthorityAbilities {
 			$this->membership_schema()
 		);
 		$this->register_ability(
+			'extrachill/set-promoter-membership-access',
+			__( 'Set Promoter Membership Access', 'extrachill-events' ),
+			__( 'Switch a non-owner promoter member\'s access on or off at an expected version. Off keeps the member on the roster but denies promoter access; on restores it without a new invitation.', 'extrachill-events' ),
+			array(
+				'promoter_term_id' => $term,
+				'user_id'          => $user,
+				'enabled'          => array( 'type' => 'boolean' ),
+				'expected_version' => $version,
+			),
+			array( 'promoter_term_id', 'user_id', 'enabled', 'expected_version' ),
+			array( $this, 'set_membership_access' ),
+			array( $this, 'can_manage_members' ),
+			false,
+			true,
+			false,
+			$this->membership_schema()
+		);
+		$this->register_ability(
 			'extrachill/list-promoter-memberships',
 			__( 'List Promoter Memberships', 'extrachill-events' ),
 			__( 'List preserved membership records for one authorized promoter.', 'extrachill-events' ),
@@ -357,6 +375,19 @@ final class PromoterAuthorityAbilities {
 	}
 
 	/**
+	 * Execute a membership access switch.
+	 *
+	 * @param array $input Ability input.
+	 */
+	public function set_membership_access( array $input ) {
+		return $this->reauthorized(
+			'ec_manage_promoter_members',
+			$input,
+			fn( int $actor, int $term_id ) => $this->repository->set_membership_access( $term_id, absint( $input['user_id'] ?? 0 ), (bool) ( $input['enabled'] ?? false ), absint( $input['expected_version'] ?? 0 ), $actor )
+		);
+	}
+
+	/**
 	 * Execute bounded membership listing.
 	 *
 	 * @param array $input Ability input.
@@ -402,6 +433,7 @@ final class PromoterAuthorityAbilities {
 	private function register_ability( string $name, string $label, string $description, array $properties, array $required, callable $execute, callable $permission, bool $is_readonly, bool $idempotent, bool $destructive, array $output_schema ): void {
 		// abilities-docs: extrachill/verify-promoter-organization, extrachill/revoke-promoter-organization, extrachill/create-promoter-membership.
 		// abilities-docs: extrachill/update-promoter-membership, extrachill/revoke-promoter-membership, extrachill/list-promoter-memberships.
+		// abilities-docs: extrachill/set-promoter-membership-access.
 		// abilities-docs: extrachill/invite-promoter-member, extrachill/resend-promoter-invitation, extrachill/cancel-promoter-invitation.
 		// abilities-docs: extrachill/list-promoter-invitations, extrachill/respond-promoter-invitation.
 		wp_register_ability(
@@ -474,20 +506,22 @@ final class PromoterAuthorityAbilities {
 		return array(
 			'type'                 => 'object',
 			'properties'           => array(
-				'id'                 => array( 'type' => 'integer' ),
-				'promoter_term_id'   => array( 'type' => 'integer' ),
-				'user_id'            => array( 'type' => 'integer' ),
-				'is_owner'           => array( 'type' => 'boolean' ),
-				'status'             => array(
+				'id'                        => array( 'type' => 'integer' ),
+				'promoter_term_id'          => array( 'type' => 'integer' ),
+				'user_id'                   => array( 'type' => 'integer' ),
+				'is_owner'                  => array( 'type' => 'boolean' ),
+				'status'                    => array(
 					'type' => 'string',
-					'enum' => PromoterAuthorityRepository::statuses(),
+					'enum' => TeamAuthorization::statuses(),
 				),
-				'version'            => array( 'type' => 'integer' ),
-				'created_by_user_id' => array( 'type' => 'integer' ),
-				'created_at'         => array( 'type' => 'string' ),
-				'updated_at'         => array( 'type' => 'string' ),
-				'revoked_by_user_id' => array( 'type' => array( 'integer', 'null' ) ),
-				'revoked_at'         => array( 'type' => array( 'string', 'null' ) ),
+				'version'                   => array( 'type' => 'integer' ),
+				'created_by_user_id'        => array( 'type' => 'integer' ),
+				'created_at'                => array( 'type' => 'string' ),
+				'updated_at'                => array( 'type' => 'string' ),
+				'revoked_by_user_id'        => array( 'type' => array( 'integer', 'null' ) ),
+				'revoked_at'                => array( 'type' => array( 'string', 'null' ) ),
+				'access_changed_by_user_id' => array( 'type' => array( 'integer', 'null' ) ),
+				'access_changed_at'         => array( 'type' => array( 'string', 'null' ) ),
 			),
 			'required'             => array( 'id', 'promoter_term_id', 'user_id', 'is_owner', 'status', 'version', 'created_by_user_id', 'created_at', 'updated_at', 'revoked_by_user_id', 'revoked_at' ),
 			'additionalProperties' => false,

@@ -191,6 +191,34 @@ function extrachill_events_door_named_lists( array $sections ): array {
 }
 
 /**
+ * Door rows collapsed into one entry per party (extrachill#2178).
+ *
+ * Rows that share a `door_group` (a primary with its "+N" rows, or one
+ * ticket order under one name; see extrachill_events_sort_guest_rows())
+ * become one group, primary first, so the door shows "Mike" once with
+ * "X of N in" and Check in one more. Every other row is a group of one.
+ * Group order follows the list.
+ *
+ * @param array[] $door_rows extrachill_events_guest_list_door_rows() result.
+ * @return array[][] Groups of rows.
+ */
+function extrachill_events_guest_list_door_groups( array $door_rows ): array {
+	$groups = array();
+	$keys   = array();
+	foreach ( array_values( $door_rows ) as $index => $row ) {
+		$group = (string) ( $row['door_group'] ?? '' );
+		$key   = '' !== $group ? 'group-' . $group : 'row-' . $index;
+		if ( ! isset( $keys[ $key ] ) ) {
+			$keys[ $key ] = count( $groups );
+			$groups[]     = array();
+		}
+		$groups[ $keys[ $key ] ][] = $row;
+	}
+
+	return $groups;
+}
+
+/**
  * Accounts marked Going with no pass to check in (extrachill-events#879):
  * every RSVP on an event without a perk, or a Going without a pass. They
  * are not on the check-in list, so the host tools list them for planning.

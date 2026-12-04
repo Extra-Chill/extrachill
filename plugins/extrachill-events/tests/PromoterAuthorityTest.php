@@ -209,6 +209,19 @@ final class PromoterAuthorityActor {
 		);
 	}
 
+	public function set_membership_access( int $actor_user_id, int $promoter_term_id, int $user_id, bool $enabled, int $expected_version ) {
+		return $this->run(
+			$actor_user_id,
+			'set_membership_access',
+			array(
+				'promoter_term_id' => $promoter_term_id,
+				'user_id'          => $user_id,
+				'enabled'          => $enabled,
+				'expected_version' => $expected_version,
+			)
+		);
+	}
+
 	public function list_memberships( int $actor_user_id, int $promoter_term_id ) {
 		return $this->run( $actor_user_id, 'list_memberships', array( 'promoter_term_id' => $promoter_term_id ) );
 	}
@@ -397,6 +410,18 @@ final class PromoterAuthorityWpdb {
 		$row['id']              = ++$this->insert_id;
 		$this->rows[ $table ][] = $row;
 		return 1;
+	}
+
+	public function update( $table, $data, $where ) {
+		list( $table, $data, $where ) = ec_team_fake_write( $table, $data, $where );
+		$this->last_error             = '';
+		foreach ( $this->rows[ $table ] ?? array() as $id => $row ) {
+			if ( (int) $row['promoter_term_id'] === (int) $where['promoter_term_id'] && (int) $row['user_id'] === (int) $where['user_id'] && (int) $row['version'] === (int) $where['version'] ) {
+				$this->rows[ $table ][ $id ] = array_merge( $row, $data );
+				return 1;
+			}
+		}
+		return 0;
 	}
 
 	public function query( $query ) {
@@ -840,6 +865,29 @@ final class PromoterAuthorityTest extends TestCase {
 		$this->assertSame( 'promoter_authority_forbidden', TeamCapabilities::authorize( 'ec_access_promoter', 100, 3 )->get_error_code() );
 	}
 
+	/** Promoter teams share the venue access switch through the same membership primitive. */
+	public function test_promoter_access_switch_matches_venue_parity(): void {
+		$service = new PromoterAuthorityActor();
+		$service->verify( 1, 100, 2 );
+		$member = $service->create_membership( 2, 100, 3, false );
+		$this->assertTrue( TeamCapabilities::authorize( 'ec_access_promoter', 100, 3 ) );
+
+		$this->assertSame( 'promoter_authority_forbidden', $service->set_membership_access( 3, 100, 2, false, 1 )->get_error_code() );
+		$paused = $service->set_membership_access( 2, 100, 3, false, $member['version'] );
+		$this->assertSame( TeamAuthorization::STATUS_PAUSED, $paused['status'] );
+		$this->assertSame( 2, $paused['access_changed_by_user_id'] );
+		$this->assertSame( 'promoter_authority_forbidden', TeamCapabilities::authorize( 'ec_access_promoter', 100, 3 )->get_error_code() );
+		$this->assertCount( 2, $service->list_memberships( 2, 100 ) );
+
+		$this->assertSame( 'promoter_authority_forbidden', $service->set_membership_access( 3, 100, 3, true, $paused['version'] )->get_error_code() );
+		$this->assertSame( 'promoter_membership_self_access', ( new PromoterAuthorityRepository() )->set_membership_access( 100, 3, true, $paused['version'], 3 )->get_error_code() );
+		$this->assertSame( 'promoter_membership_owner_access', $service->set_membership_access( 1, 100, 2, false, 1 )->get_error_code() );
+
+		$restored = $service->set_membership_access( 2, 100, 3, true, $paused['version'] );
+		$this->assertSame( TeamAuthorization::STATUS_ACTIVE, $restored['status'] );
+		$this->assertTrue( TeamCapabilities::authorize( 'ec_access_promoter', 100, 3 ) );
+	}
+
 	public function test_normal_owner_membership_management_survives_feature_rollout_loss(): void {
 		$service = new PromoterAuthorityActor();
 		$service->verify( 1, 100, 2 );
@@ -1203,7 +1251,7 @@ final class PromoterAuthorityTest extends TestCase {
 		$abilities = new PromoterAuthorityAbilities();
 		$abilities->register();
 		$registered = $this->registered_abilities();
-		$this->assertCount( 11, $registered );
+		$this->assertCount( 12, $registered );
 		foreach ( $registered as $definition ) {
 			$this->assertFalse( $definition['input_schema']['additionalProperties'] );
 			$this->assertClosedSchema( $definition['output_schema'] );

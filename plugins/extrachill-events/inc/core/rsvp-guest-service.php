@@ -532,6 +532,165 @@ function extrachill_events_add_guest_list_name( int $event_id, string $name, str
 }
 
 /**
+ * Venue term meta key capping the host "Plus-ones" dropdown (extrachill#2176).
+ */
+const EXTRACHILL_EVENTS_MAX_PLUS_ONES_META = '_extrachill_events_max_plus_ones';
+
+/**
+ * Default cap on plus-ones a host can add with one name.
+ */
+const EXTRACHILL_EVENTS_DEFAULT_MAX_PLUS_ONES = 10;
+
+/**
+ * Hard ceiling on a venue's plus-one cap, whatever its term meta says.
+ */
+const EXTRACHILL_EVENTS_PLUS_ONES_CEILING = 25;
+
+/**
+ * Most plus-ones a host can add with one name on this event (extrachill#2176).
+ *
+ * The event's venue can set its own cap in the venue term meta
+ * `_extrachill_events_max_plus_ones` (0 turns the dropdown off); otherwise
+ * the cap is 10. Filterable through `extrachill_events_guest_list_max_plus_ones`.
+ *
+ * @param int $event_id Event post ID.
+ * @return int 0..EXTRACHILL_EVENTS_PLUS_ONES_CEILING.
+ */
+function extrachill_events_guest_list_max_plus_ones( int $event_id ): int {
+	$value = '';
+
+	if ( $event_id > 0 && function_exists( 'get_the_terms' ) && function_exists( 'get_term_meta' ) ) {
+		$venues = get_the_terms( $event_id, 'venue' );
+		if ( is_array( $venues ) && 1 === count( $venues ) ) {
+			$venue = reset( $venues );
+			$value = get_term_meta( (int) $venue->term_id, EXTRACHILL_EVENTS_MAX_PLUS_ONES_META, true );
+		}
+	}
+
+	$max = extrachill_events_normalize_max_plus_ones( $value );
+	if ( function_exists( 'apply_filters' ) ) {
+		$max = extrachill_events_normalize_max_plus_ones( apply_filters( 'extrachill_events_guest_list_max_plus_ones', $max, $event_id ) );
+	}
+
+	return $max;
+}
+
+/**
+ * A stored plus-one cap as a usable number: blank or non-numeric means the
+ * default (10); anything else is clamped to 0..EXTRACHILL_EVENTS_PLUS_ONES_CEILING.
+ *
+ * @param mixed $value Venue term meta value (or filtered cap).
+ * @return int
+ */
+function extrachill_events_normalize_max_plus_ones( $value ): int {
+	if ( ! is_int( $value ) && ! ( is_string( $value ) && is_numeric( trim( $value ) ) ) ) {
+		return EXTRACHILL_EVENTS_DEFAULT_MAX_PLUS_ONES;
+	}
+
+	return max( 0, min( EXTRACHILL_EVENTS_PLUS_ONES_CEILING, (int) $value ) );
+}
+
+/**
+ * A host adds a guest by name with N plus-ones picked from the dropdown
+ * (extrachill#2176).
+ *
+ * Creates the same passes as typing the names by hand: the primary "Jake"
+ * plus companions "Jake +1" … "Jake +N", so the door list groups them under
+ * the primary (see inc/core/guest-list-sort.php) and each plus-one uses a
+ * spot. The whole party goes on or none of it does: a list without room for
+ * 1 + N is refused before anything is issued, and if a companion still can't
+ * be issued (a race for the last spots) the passes already issued are revoked.
+ * Only the primary's pass is emailed.
+ *
+ * @param int    $event_id     Event post ID.
+ * @param string $name         Primary guest name.
+ * @param int    $plus_ones    Plus-ones to add, 0..extrachill_events_guest_list_max_plus_ones().
+ * @param string $email        Optional address to send the primary's pass to.
+ * @param int    $host_user_id Host adding the guest.
+ * @return array|WP_Error extrachill_events_add_guest_list_name() result plus
+ *                        `plus_ones` (list of `{ code, name, pass_url }`), or an error.
+ */
+function extrachill_events_add_guest_list_name_with_plus_ones( int $event_id, string $name, int $plus_ones = 0, string $email = '', int $host_user_id = 0 ) {
+	if ( $plus_ones < 0 ) {
+		return new WP_Error( 'invalid_plus_ones', __( 'Pick how many plus-ones to add.', 'extrachill-events' ), array( 'status' => 400 ) );
+	}
+
+	if ( 0 === $plus_ones ) {
+		$result = extrachill_events_add_guest_list_name( $event_id, $name, $email, $host_user_id );
+		if ( is_array( $result ) ) {
+			$result['plus_ones'] = array();
+		}
+		return $result;
+	}
+
+	$max = extrachill_events_guest_list_max_plus_ones( $event_id );
+	if ( $plus_ones > $max ) {
+		return new WP_Error(
+			'too_many_plus_ones',
+			/* translators: %d: most plus-ones allowed. */
+			sprintf( __( 'A guest can bring at most %d plus-ones here.', 'extrachill-events' ), $max ),
+			array( 'status' => 400 )
+		);
+	}
+
+	// Leave room for the " +N" suffix inside the 100-character name limit.
+	$name = trim( sanitize_text_field( $name ) );
+	$name = function_exists( 'mb_substr' ) ? mb_substr( $name, 0, 95 ) : substr( $name, 0, 95 );
+	$name = trim( $name );
+
+	if ( '' !== $name && null !== extrachill_events_split_plus_one_name( $name ) ) {
+		return new WP_Error( 'plus_one_in_name', __( 'Type just the guest\'s name and pick plus-ones from the list, or type "Jake +1" with no plus-ones picked.', 'extrachill-events' ), array( 'status' => 400 ) );
+	}
+
+	// Refuse a party the list can't hold before issuing anything.
+	$post = get_post( $event_id );
+	if ( '' !== $name && $post && 'data_machine_events' === $post->post_type && extrachill_events_perk_enabled( $event_id ) ) {
+		$counts = extrachill_events_get_guest_list_counts( $event_id );
+		if ( null !== ( $counts['spots_left'] ?? null ) && (int) $counts['spots_left'] < 1 + $plus_ones ) {
+			return new WP_Error(
+				'guest_list_full',
+				/* translators: 1: spots needed, 2: spots left. */
+				sprintf( __( 'This guest and their plus-ones need %1$d spots, and the list has %2$d left.', 'extrachill-events' ), 1 + $plus_ones, (int) $counts['spots_left'] ),
+				array( 'status' => 409 )
+			);
+		}
+	}
+
+	$primary = extrachill_events_add_guest_list_name( $event_id, $name, $email, $host_user_id );
+	if ( ! is_array( $primary ) ) {
+		return $primary;
+	}
+
+	$issued    = array( (string) $primary['code'] );
+	$companion = array();
+	$last      = $primary;
+	for ( $n = 1; $n <= $plus_ones; $n++ ) {
+		$pass = extrachill_events_add_guest_list_name( $event_id, $primary['name'] . ' +' . $n, '', $host_user_id );
+		if ( ! is_array( $pass ) ) {
+			foreach ( $issued as $code ) {
+				\ExtraChillEvents\Core\RsvpPassesTable::revoke_by_code( $event_id, $code );
+			}
+			if ( function_exists( 'extrachill_cache_purge_post' ) ) {
+				extrachill_cache_purge_post( $event_id );
+			}
+			return $pass;
+		}
+		$issued[]    = (string) $pass['code'];
+		$companion[] = array(
+			'code'     => (string) $pass['code'],
+			'name'     => (string) $pass['name'],
+			'pass_url' => (string) $pass['pass_url'],
+		);
+		$last        = $pass;
+	}
+
+	$primary['plus_ones']  = $companion;
+	$primary['spots_left'] = $last['spots_left'];
+
+	return $primary;
+}
+
+/**
  * A host takes a guest off the list by pass code. Frees the spot. A guest
  * who already checked in stays checked in.
  *
@@ -557,6 +716,56 @@ function extrachill_events_remove_guest_list_name( int $event_id, string $code )
 	return array(
 		'removed'    => true,
 		'spots_left' => isset( $counts['spots_left'] ) ? (int) $counts['spots_left'] : null,
+	);
+}
+
+/**
+ * A host names the rest of a multi-ticket name at the door (extrachill#2178).
+ *
+ * One buyer can hold several passes under one name ("Mike" with "Mike +1"
+ * and so on, or one ticket order). When only part of the group walks in,
+ * the host types the other people's names so each of them can check in on
+ * their own later. Each entry renames one pass by code. Only active,
+ * account-less passes on this event are renamed: a pass that already
+ * checked in, an account pass, a removed pass, or another event's code is
+ * skipped, never an error, so one stale row does not lose the others.
+ * Blank names are skipped too (left as they were).
+ *
+ * @param int     $event_id Event post ID.
+ * @param array[] $names    Entries of `{ code, name }`.
+ * @return array|WP_Error `{ renamed, skipped, names: { code: name } }` or an error.
+ */
+function extrachill_events_rename_guest_list_passes( int $event_id, array $names ) {
+	if ( ! class_exists( '\\ExtraChillEvents\\Core\\RsvpPassesTable' ) ) {
+		return new WP_Error( 'guest_list_unavailable', __( 'The guest list is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
+	}
+
+	$renamed = array();
+	$skipped = 0;
+	foreach ( $names as $entry ) {
+		$entry = (array) $entry;
+		$code  = strtoupper( trim( (string) ( $entry['code'] ?? '' ) ) );
+		$name  = trim( (string) preg_replace( '/\s+/u', ' ', sanitize_text_field( (string) ( $entry['name'] ?? '' ) ) ) );
+		$name  = function_exists( 'mb_substr' ) ? mb_substr( $name, 0, 100 ) : substr( $name, 0, 100 );
+		if ( '' === $code || '' === $name ) {
+			++$skipped;
+			continue;
+		}
+		if ( isset( $renamed[ $code ] ) || ! \ExtraChillEvents\Core\RsvpPassesTable::rename_by_code( $event_id, $code, $name ) ) {
+			++$skipped;
+			continue;
+		}
+		$renamed[ $code ] = $name;
+	}
+
+	if ( $renamed && function_exists( 'extrachill_cache_purge_post' ) ) {
+		extrachill_cache_purge_post( $event_id );
+	}
+
+	return array(
+		'renamed' => count( $renamed ),
+		'skipped' => $skipped,
+		'names'   => $renamed,
 	);
 }
 
