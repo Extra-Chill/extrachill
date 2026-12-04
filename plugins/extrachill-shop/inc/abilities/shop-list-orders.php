@@ -125,6 +125,7 @@ function extrachill_shop_ability_list_orders( array $input ): array|WP_Error {
 	} elseif ( 'completed' === $status ) {
 		$args['status'] = array( 'wc-completed', 'wc-refunded' );
 	}
+	/** @var \stdClass $result Paginated result: orders, total, max_num_pages. */
 	$result                  = wc_get_orders( $args );
 	$count_args              = array_merge( extrachill_shop_exclude_disputed_orders( $args ), array(
 		'limit'  => 1,
@@ -132,7 +133,9 @@ function extrachill_shop_ability_list_orders( array $input ): array|WP_Error {
 		'return' => 'ids',
 		'status' => array( 'wc-processing', 'wc-on-hold' ),
 	) );
-	$needs_fulfillment_count = (int) wc_get_orders( $count_args )->total;
+	/** @var \stdClass $count_result */
+	$count_result            = wc_get_orders( $count_args );
+	$needs_fulfillment_count = (int) $count_result->total;
 	$total                   = (int) $result->total;
 	$total_pages             = (int) $result->max_num_pages;
 	$paged_orders            = $result->orders;

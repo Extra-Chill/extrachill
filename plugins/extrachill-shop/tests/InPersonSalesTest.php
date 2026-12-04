@@ -64,6 +64,8 @@ final class InPersonSalesTest extends \PHPUnit\Framework\TestCase {
 	protected function setUp(): void {
 		// The products, seller and Stripe account of BuyNowCheckoutTest.
 		$GLOBALS['test_options']             = array();
+		// CommerceFeeTest leaves a network fee override behind; use default rates.
+		unset( $GLOBALS['test_site_options']['extrachill_commerce_fees'] );
 		$GLOBALS['test_post_meta']           = array();
 		$GLOBALS['test_orders']              = array();
 		$GLOBALS['stripe_session_ids']       = array();

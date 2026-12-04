@@ -115,6 +115,9 @@ function extrachill_shop_save_presale( int $product_id, array $settings ): void 
 			extrachill_shop_presale_variation_stock( (int) $variation_id, 'instock' );
 		}
 	}
+	if ( ! $parent ) {
+		return;
+	}
 	$parent->set_manage_stock( true );
 	$parent->set_backorders( 'no' );
 	$parent->set_stock_quantity( $settings['presale_cap'] );
@@ -125,6 +128,9 @@ function extrachill_shop_save_presale( int $product_id, array $settings ): void 
 /** Leave size variations to inherit the shared pool. */
 function extrachill_shop_presale_variation_stock( int $variation_id, string $status ): void {
 	$variation = wc_get_product( $variation_id );
+	if ( ! $variation ) {
+		return;
+	}
 	$variation->set_manage_stock( false );
 	$variation->set_backorders( 'no' );
 	$variation->set_stock_quantity( null );

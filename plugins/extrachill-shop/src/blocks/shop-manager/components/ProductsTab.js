@@ -927,8 +927,12 @@ const ProductsTab = ( {
 								<h4>Stock</h4>
 
 								{ canConfigurePresale && (
-									<label className="ec-asm__sizes-toggle">
+									<label
+										className="ec-asm__sizes-toggle"
+										htmlFor="ec-asm-presale"
+									>
 										<input
+											id="ec-asm-presale"
 											type="checkbox"
 											checked={ draft.presale }
 											onChange={ ( e ) =>

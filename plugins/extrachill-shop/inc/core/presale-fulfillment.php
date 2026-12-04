@@ -32,7 +32,7 @@ function extrachill_shop_presale_size_breakdown( $order ): array {
 		$size     = (string) $item->get_meta( '_extrachill_presale_size' );
 		$size     = '' === $size ? __( 'One size', 'extrachill-shop' ) : $size;
 		$quantity = (int) $item->get_quantity();
-		if ( method_exists( $order, 'get_qty_refunded_for_item' ) ) {
+		if ( is_object( $order ) && method_exists( $order, 'get_qty_refunded_for_item' ) ) {
 			$quantity += (int) $order->get_qty_refunded_for_item( $item->get_id() );
 		}
 		if ( $quantity > 0 ) {
@@ -62,6 +62,7 @@ function extrachill_shop_seller_presale_totals( array $seller ): array {
 	) );
 	$runs = array();
 	do {
+		/** @var \stdClass $page Paginated result: orders, total, max_num_pages. */
 		$page = wc_get_orders( $args );
 		foreach ( $page->orders as $order ) {
 			foreach ( extrachill_shop_presale_size_breakdown( $order ) as $product ) {

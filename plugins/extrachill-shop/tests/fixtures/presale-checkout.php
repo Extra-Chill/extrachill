@@ -65,6 +65,10 @@ namespace {
 	if ( ! class_exists( 'WC_Order' ) ) {
 		class WC_Order {}
 	}
+	if ( ! class_exists( 'WC_Cart' ) ) {
+		class WC_Cart {}
+	}
+
 
 	// Subclass, so it coexists with other tests' WC_Order stand-ins.
 	class PresaleTestOrder extends WC_Order {

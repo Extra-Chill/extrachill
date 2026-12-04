@@ -12,6 +12,7 @@ use PHPUnit\Framework\TestCase;
 require_once __DIR__ . '/ProductApprovalTest.php';
 require_once __DIR__ . '/ShopManagerTest.php';
 require_once __DIR__ . '/SellerListingTest.php';
+require_once __DIR__ . '/fixtures/ticket-wc-orders.php';
 require_once __DIR__ . '/fixtures/presale-checkout.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/shop-create-product.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/shop-update-product.php';
@@ -47,12 +48,12 @@ class WC_Product_Variable extends PresaleProductDouble {
 	public function get_children() { return array( 502, 503 ); }
 }
 
-class PresaleOrderItem {
-	private array $meta;
-	public function __construct( private int $product, private int $quantity, string $size = '' ) {
-		$this->meta = array( 'pa_size' => $size );
+class PresaleOrderItem extends WC_Order_Item_Product {
+	public function __construct( private int $presale_product, int $quantity, string $size = '' ) {
+		$this->quantity = $quantity;
+		$this->meta     = array( 'pa_size' => $size );
 	}
-	public function get_product_id() { return $this->product; }
+	public function get_product_id() { return $this->presale_product; }
 	public function get_quantity() { return $this->quantity; }
 	public function get_meta( $key ) { return $this->meta[ $key ] ?? ''; }
 	public function update_meta_data( $key, $value ) { $this->meta[ $key ] = $value; }
@@ -154,7 +155,7 @@ final class PresaleTest extends TestCase {
 
 	private function presale_cart(): void {
 		extrachill_shop_save_presale( self::PRODUCT, extrachill_shop_prepare_presale( self::SETTINGS ) );
-		$GLOBALS['test_presale_cart'] = new class() {
+		$GLOBALS['test_presale_cart'] = new class() extends WC_Cart {
 			public function get_cart() {
 				return array( array( 'product_id' => 501, 'variation_id' => 502 ), array( 'product_id' => 501, 'variation_id' => 503 ) );
 			}

@@ -46,16 +46,16 @@ if ( null === $ec_shop_state['selected'] ) {
 }
 
 $ec_shop_config = array(
-	'sellers'            => $ec_shop_state['sellers'],
-	'selected'           => $ec_shop_state['selected'],
-	'restUrl'            => esc_url_raw( rest_url() ),
-	'nonce'              => wp_create_nonce( 'wp_rest' ),
+	'sellers'             => $ec_shop_state['sellers'],
+	'selected'            => $ec_shop_state['selected'],
+	'restUrl'             => esc_url_raw( rest_url() ),
+	'nonce'               => wp_create_nonce( 'wp_rest' ),
 	'canConfigurePresale' => extrachill_shop_can_configure_presale(),
-	'pageUrl'            => esc_url_raw( (string) get_permalink() ),
+	'pageUrl'             => esc_url_raw( (string) get_permalink() ),
 	// Shown beside "Connect payouts"; one source of truth in inc/core/legal-documents.php.
-	'sellerAgreementUrl' => esc_url_raw( extrachill_shop_legal_document( 'seller_agreement', 'url' ) ),
+	'sellerAgreementUrl'  => esc_url_raw( extrachill_shop_legal_document( 'seller_agreement', 'url' ) ),
 	// Fee rates the Seller Agreement promises sellers see before listing: this seller's, overrides included.
-	'fees'               => extrachill_shop_seller_fee_rates(
+	'fees'                => extrachill_shop_seller_fee_rates(
 		array(
 			'type' => $ec_shop_state['selected']['type'],
 			'id'   => (int) $ec_shop_state['selected']['id'],

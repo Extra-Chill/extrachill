@@ -89,7 +89,8 @@ function extrachill_shop_register_presale_cart_data(): void {
 /** Resolve one acknowledgment per parent product, regardless of size. */
 function extrachill_shop_presale_cart_data(): array {
 	$terms = array();
-	foreach ( WC()->cart ? WC()->cart->get_cart() : array() as $item ) {
+	$cart = WC()->cart;
+	foreach ( $cart instanceof WC_Cart ? $cart->get_cart() : array() as $item ) {
 		$id = (int) $item['product_id'];
 		if ( ! isset( $terms[ $id ] ) ) {
 			$text = extrachill_shop_presale_terms( $id, (string) get_the_title( $id ) );
@@ -155,6 +156,9 @@ function extrachill_shop_record_presale_acceptance( WC_Order $order ): void {
 		return;
 	}
 	foreach ( $order->get_items() as $item ) {
+		if ( ! $item instanceof WC_Order_Item_Product ) {
+			continue;
+		}
 		$settings = extrachill_shop_presale_settings( $item->get_product_id() );
 		if ( $settings['presale'] ) {
 			$item->update_meta_data( '_extrachill_presale_ships_by', $settings['presale_ships_by'] );
