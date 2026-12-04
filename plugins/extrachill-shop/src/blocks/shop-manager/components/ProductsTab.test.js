@@ -1,5 +1,18 @@
+/* global afterEach, beforeEach, expect, jest, test */
+
+/**
+ * External dependencies
+ */
 import { act } from 'react';
+
+/**
+ * WordPress dependencies
+ */
 import { createRoot } from '@wordpress/element';
+
+/**
+ * Internal dependencies
+ */
 import ProductsTab from './ProductsTab';
 import { updateShopProduct } from '../api';
 

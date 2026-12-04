@@ -154,8 +154,8 @@ add_filter( 'wc_get_template_part', 'extrachill_shop_get_template_part', 10, 3 )
 function extrachill_shop_label_reduced_price( $price_html ) {
 	return preg_replace_callback(
 		'/<ins\b[^>]*>/i',
-		static function ( $match ) {
-			return $match[0] . '<span aria-hidden="true">' . esc_html__( 'Sale price:', 'extrachill-shop' ) . '</span> ';
+		static function ( $matches ) {
+			return $matches[0] . '<span aria-hidden="true">' . esc_html__( 'Sale price:', 'extrachill-shop' ) . '</span> ';
 		},
 		$price_html,
 		1
