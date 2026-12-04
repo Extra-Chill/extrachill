@@ -246,6 +246,12 @@ jobs:
               if (Array.isArray(result.results)) {
                 out.push('| Case | Outcome | Pinned issue |', '| --- | --- | --- |');
                 for (const r of result.results) out.push(`| ${r.id} | ${r.outcome} | ${r.pinned_issue ?? ''} |`);
+                // A grade with no pass or finding (every check skipped) judged
+                // nothing, the same as a journey that could not be judged at all.
+                if (!result.results.some((r) => r.outcome === 'pass' || r.outcome === 'finding')) {
+                  failed = true;
+                  out.push('', '**Unjudged:** every check was skipped, so this journey judged nothing.');
+                }
               } else if (typeof result.passed === 'number') {
                 out.push(`${result.passed} of ${result.assertions ?? '?'} assertions passed (legacy result format, informational).`);
               }
