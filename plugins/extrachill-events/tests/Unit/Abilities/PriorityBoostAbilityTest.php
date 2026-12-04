@@ -87,6 +87,59 @@ final class PriorityBoostAbilityTest extends TestCase {
 		$this->assertSame( 409, $result->get_error_data()['status'] );
 	}
 
+	/** An integer event ID grants the same boost as its string form (extrachill#2187). */
+	public function test_integer_event_id_grants_priority(): void {
+		$input          = $this->input();
+		$input['event'] = 42;
+
+		$result = $this->ability->grant_priority_boost( $input );
+
+		$this->assertTrue( $result['success'] );
+		$this->assertSame( 42, $result['event']['post_id'] );
+		$this->assertTrue( $this->ability->priority[42] );
+	}
+
+	/** set-priority-event accepts an integer or string ID and can clear priority (extrachill#2187). */
+	public function test_set_priority_event_accepts_integer_and_string_ids(): void {
+		$set = $this->ability->setPriorityEvent( array( 'event' => 42 ) );
+
+		$this->assertTrue( $set['success'] );
+		$this->assertSame( 42, $set['event']['post_id'] );
+		$this->assertTrue( $set['event']['priority'] );
+		$this->assertTrue( $this->ability->priority[42] );
+
+		$cleared = $this->ability->setPriorityEvent(
+			array(
+				'event'    => ' 42 ',
+				'priority' => false,
+			)
+		);
+
+		$this->assertFalse( $cleared['event']['priority'] );
+		$this->assertArrayNotHasKey( 42, $this->ability->priority );
+		$this->assertCount( 2, $this->ability->cache_deletes );
+	}
+
+	/** Unusable references fail as missing instead of resolving the global post. */
+	public function test_set_priority_event_rejects_unusable_references(): void {
+		foreach ( array( 0, '0', -3, '', '  ', null, 4.2, array( 42 ) ) as $event ) {
+			$result = $this->ability->setPriorityEvent( array( 'event' => $event ) );
+
+			$this->assertInstanceOf( WP_Error::class, $result );
+			$this->assertSame( 'missing_event', $result->get_error_code() );
+		}
+		$this->assertSame( array(), $this->ability->priority );
+	}
+
+	/** Event references normalize to the string the resolver expects. */
+	public function test_normalize_event_reference(): void {
+		$this->assertSame( '42', PriorityBoostAbilityDouble::normalize_event_reference( 42 ) );
+		$this->assertSame( '42', PriorityBoostAbilityDouble::normalize_event_reference( ' 42 ' ) );
+		$this->assertSame( 'test-event', PriorityBoostAbilityDouble::normalize_event_reference( 'test-event' ) );
+		$this->assertSame( '', PriorityBoostAbilityDouble::normalize_event_reference( 0 ) );
+		$this->assertSame( '', PriorityBoostAbilityDouble::normalize_event_reference( true ) );
+	}
+
 	/** Missing canonical events return a stable not-found error. */
 	public function test_missing_event_returns_stable_error(): void {
 		$input          = $this->input();

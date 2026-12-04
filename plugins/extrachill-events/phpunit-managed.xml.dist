@@ -125,6 +125,8 @@
 			<file>tests/Unit/Abilities/VenueProfileOutputSchemaManagedTest.php</file>
 			<!-- Real-registry input validation for events-calendar (extrachill#2097). -->
 			<file>tests/Unit/Abilities/EventsCalendarInputSchemaManagedTest.php</file>
+			<!-- Real-registry input validation for priority event abilities (extrachill#2187). -->
+			<file>tests/Unit/Abilities/PriorityEventInputSchemaManagedTest.php</file>
 			<!-- Isolated bridge doubles run in phpunit-single-event-network-bridge-unit.xml.dist. -->
 			<file>tests/Unit/ConcertStatsPublicProfileRenderTest.php</file>
 		</testsuite>
