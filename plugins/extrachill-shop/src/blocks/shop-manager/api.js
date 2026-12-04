@@ -131,6 +131,7 @@ export const listShopOrders = ( seller, status = 'all', page = 1 ) =>
 		seller: sellerRef( seller ),
 		status,
 		page,
+		include_presale_totals: true,
 	} );
 
 export const updateShopOrderStatus = (

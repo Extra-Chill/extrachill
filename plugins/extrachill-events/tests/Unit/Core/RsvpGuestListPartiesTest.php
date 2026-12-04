@@ -491,6 +491,82 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 		$this->assertSame( 1, extrachill_events_list_guest_list_parties( self::EVENT_ID )['parties'][0]['spots_left'] );
 	}
 
+	public function test_effective_allotment_math(): void {
+		$this->assertNull( GuestListPartiesTable::effective_allotment( array() ), 'No allotment of any kind.' );
+		$this->assertSame( 8, GuestListPartiesTable::effective_allotment( array( 'member_count' => 4, 'spots_per_member' => 2 ) ), '4 members x 2 spots.' );
+		$this->assertSame( 8, GuestListPartiesTable::effective_allotment( array( 'member_count' => '4', 'spots_per_member' => '2' ) ), 'Database strings count the same.' );
+		$this->assertSame( 3, GuestListPartiesTable::effective_allotment( array( 'allotment' => 3, 'member_count' => 4, 'spots_per_member' => 2 ) ), 'An explicit allotment overrides the per-member math.' );
+		$this->assertSame( 0, GuestListPartiesTable::effective_allotment( array( 'allotment' => 0, 'member_count' => 4, 'spots_per_member' => 2 ) ), 'An explicit 0 still overrides.' );
+		$this->assertNull( GuestListPartiesTable::effective_allotment( array( 'member_count' => 4 ) ), 'Members alone give no allotment.' );
+		$this->assertNull( GuestListPartiesTable::effective_allotment( array( 'member_count' => 4, 'spots_per_member' => null ) ) );
+		$this->assertSame( 0, GuestListPartiesTable::effective_allotment( array( 'member_count' => 0, 'spots_per_member' => 2 ) ) );
+	}
+
+	public function test_spots_per_member_caps_the_band(): void {
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 0 );
+		extrachill_events_set_guest_list_allotments( self::EVENT_ID, true );
+
+		// Members x spots per member stands in for the required allotment.
+		$this->assertSame( 'allotment_required', extrachill_events_create_guest_list_party( self::EVENT_ID, 'Band', 'a@example.com', null, self::HOST_ID, array( 'member_count' => 3 ) )->get_error_code() );
+		$this->assertSame( 'invalid_per_member', extrachill_events_create_guest_list_party( self::EVENT_ID, 'Band', 'a@example.com', null, self::HOST_ID, array( 'member_count' => -1, 'spots_per_member' => 2 ) )->get_error_code() );
+		$this->assertSame( array(), $this->db->parties );
+
+		$created = extrachill_events_create_guest_list_party( self::EVENT_ID, 'SUSTO', 'band@example.com', null, self::HOST_ID, array( 'member_count' => 2, 'spots_per_member' => 2 ) );
+		$this->assertSame( 4, $created['allotment'] );
+		$this->assertSame( 2, $created['member_count'] );
+		$this->assertSame( 2, $created['spots_per_member'] );
+		$this->assertArrayNotHasKey( 'allotment', $this->db->parties[0], 'No explicit allotment is stored.' );
+		$this->assertStringContainsString( 'You have 4 spots.', $GLOBALS['rsvp_pass_mail_test']['sent'][0]['context']['body_html'] );
+		$this->assertSame( 1, preg_match( '#/guest-invite/([a-f0-9]{64})/$#', $created['invite_url'], $m ) );
+		$token = $m[1];
+
+		foreach ( array( 3, 2, 1, 0 ) as $left ) {
+			$this->assertSame( $left, extrachill_events_party_add_guest_list_name( $token, 'Guest ' . $left )['party_spots_left'] );
+		}
+		$this->assertSame( 'party_allotment_full', extrachill_events_party_add_guest_list_name( $token, 'Fifth' )->get_error_code() );
+		$this->assertCount( 4, $this->db->passes );
+
+		$party_id = (int) $this->db->parties[0]['id'];
+		$summary  = extrachill_events_list_guest_list_parties( self::EVENT_ID )['parties'][0];
+		$this->assertSame( array( 4, null, 2, 2, 0 ), array( $summary['allotment'], $summary['set_allotment'], $summary['member_count'], $summary['spots_per_member'], $summary['spots_left'] ) );
+
+		// One more member opens two spots.
+		$summary = extrachill_events_set_guest_list_party_limits( self::EVENT_ID, $party_id, array( 'member_count' => 3 ) );
+		$this->assertSame( array( 6, 2 ), array( $summary['allotment'], $summary['spots_left'] ) );
+
+		// An explicit allotment overrides; clearing it falls back to the per-member math.
+		$summary = extrachill_events_set_guest_list_party_limits( self::EVENT_ID, $party_id, array( 'allotment' => 5 ) );
+		$this->assertSame( array( 5, 5, 3, 1 ), array( $summary['allotment'], $summary['set_allotment'], $summary['member_count'], $summary['spots_left'] ) );
+		$this->assertIsArray( extrachill_events_party_add_guest_list_name( $token, 'Fifth' ) );
+		$this->assertSame( 'party_allotment_full', extrachill_events_party_add_guest_list_name( $token, 'Sixth' )->get_error_code() );
+
+		$summary = extrachill_events_set_guest_list_party_limits( self::EVENT_ID, $party_id, array( 'allotment' => null ) );
+		$this->assertSame( array( 6, null, 1 ), array( $summary['allotment'], $summary['set_allotment'], $summary['spots_left'] ) );
+		$this->assertIsArray( extrachill_events_party_add_guest_list_name( $token, 'Sixth' ) );
+
+		// Clearing spots per member with no allotment fails closed.
+		extrachill_events_set_guest_list_party_limits( self::EVENT_ID, $party_id, array( 'spots_per_member' => null ) );
+		$this->assertSame( 'party_allotment_full', extrachill_events_party_add_guest_list_name( $token, 'Seventh' )->get_error_code() );
+		$this->assertSame( 'invalid_per_member', extrachill_events_set_guest_list_party_limits( self::EVENT_ID, $party_id, array( 'spots_per_member' => -2 ) )->get_error_code() );
+	}
+
+	public function test_per_member_allotment_is_enforced_under_the_lock_and_grows_on_approval(): void {
+		extrachill_events_set_guest_list_allotments( self::EVENT_ID, true );
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 0 );
+		extrachill_events_create_guest_list_party( self::EVENT_ID, 'Little Stranger', 'band@example.com', null, self::HOST_ID, array( 'member_count' => 1, 'spots_per_member' => 1 ) );
+		$party_id = (int) $this->db->parties[0]['id'];
+		$cap      = extrachill_events_guest_list_party_cap( self::EVENT_ID, $this->db->parties[0] );
+		$this->assertSame( 1, $cap );
+
+		$this->assertNotNull( RsvpPassesTable::issue_anonymous( self::EVENT_ID, 0, 'Jake', 0, $party_id, $cap ) );
+		$this->assertNull( RsvpPassesTable::issue_anonymous( self::EVENT_ID, 0, 'Amy', 0, $party_id, $cap ), 'The per-member cap holds under the lock.' );
+
+		// Granting more spots grows from the per-member allotment, not from zero.
+		$this->assertTrue( GuestListPartiesTable::set_spot_request( self::EVENT_ID, $party_id, 2, '' ) );
+		$this->assertTrue( GuestListPartiesTable::close_spot_request( self::EVENT_ID, $party_id, 2, self::HOST_ID ) );
+		$this->assertSame( 3, (int) $this->db->parties[0]['allotment'] );
+	}
+
 	public function test_allotment_is_enforced_by_the_table_under_the_lock(): void {
 		extrachill_events_set_guest_list_allotments( self::EVENT_ID, true );
 		$this->invite( 'Slim S.O.U.L.', 1 );

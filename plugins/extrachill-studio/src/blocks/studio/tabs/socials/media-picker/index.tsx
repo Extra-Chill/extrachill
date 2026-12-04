@@ -326,7 +326,20 @@ const MediaPicker = ({
 												alt: item.alt || item.title || '',
 												loading: 'lazy',
 										  })
-										: '▶',
+										: createElement(
+												'svg',
+												{
+													width: 24,
+													height: 24,
+													viewBox: '0 0 24 24',
+													'aria-hidden': 'true',
+													focusable: 'false',
+												},
+												createElement('path', {
+													d: 'M8 5v14l11-7z',
+													fill: 'currentColor',
+												})
+										  ),
 									''
 							  )
 							: createElement('img', {

@@ -111,6 +111,7 @@ if ( function_exists( 'extrachill_breadcrumbs' ) ) {
 
 		<p class="price"><?php echo $product->get_price_html(); ?></p>
 
+		<?php extrachill_shop_render_presale( (int) $product_id ); ?>
 		<?php woocommerce_template_single_rating(); ?>
 
 		<?php if ( $product->get_short_description() ) : ?>

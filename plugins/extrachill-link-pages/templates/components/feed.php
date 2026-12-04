@@ -32,6 +32,12 @@ defined( 'ABSPATH' ) || exit;
 					<?php endif; ?>
 					<span class="extrch-link-page-feed-copy">
 						<span class="extrch-link-page-link-text"><?php echo esc_html( $item['title'] ); ?></span>
+						<?php if ( ! empty( $item['presale_ships_by'] ) ) : ?>
+							<span class="taxonomy-badges">
+								<strong class="taxonomy-badge"><?php esc_html_e( 'Presale', 'extrachill-link-pages' ); ?></strong>
+								<small><?php echo esc_html( sprintf( /* translators: 1: promised ship date, 2: remaining units. */ __( 'Ships by %1$s · %2$d remaining', 'extrachill-link-pages' ), $item['presale_ships_by'], $item['presale_remaining'] ) ); ?></small>
+							</span>
+						<?php endif; ?>
 						<?php if ( $upcoming ) : ?>
 							<small class="extrch-link-page-feed-meta">
 								<time datetime="<?php echo esc_attr( $item['day'] ); ?>"><?php echo esc_html( gmdate( 'D, M j, Y', (int) strtotime( $item['day'] . ' 00:00:00 UTC' ) ) ); ?></time>

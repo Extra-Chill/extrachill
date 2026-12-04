@@ -243,6 +243,11 @@
             "name": "events-calendar-unit",
             "config": "phpunit-events-calendar-unit.xml.dist",
             "runtime": "host"
+          },
+          {
+            "name": "venue-door-shows-unit",
+            "config": "phpunit-venue-door-shows-unit.xml.dist",
+            "runtime": "host"
           }
         ],
         "wp_config_defines": {

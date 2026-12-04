@@ -61,6 +61,7 @@ const App = ( { config } ) => {
 		useState( false );
 
 	const [ orders, setOrders ] = useState( [] );
+	const [ presaleTotals, setPresaleTotals ] = useState( [] );
 	const [ ordersLoading, setOrdersLoading ] = useState( false );
 	const [ ordersError, setOrdersError ] = useState( '' );
 	const [ ordersFilter, setOrdersFilter ] = useState( 'all' );
@@ -93,6 +94,7 @@ const App = ( { config } ) => {
 	const loadOrders = useCallback( async () => {
 		if ( ! seller ) {
 			setOrders( [] );
+			setPresaleTotals( [] );
 			setNeedsFulfillmentCount( 0 );
 			return;
 		}
@@ -101,6 +103,7 @@ const App = ( { config } ) => {
 		try {
 			const data = await listShopOrders( seller, ordersFilter );
 			setOrders( Array.isArray( data?.orders ) ? data.orders : [] );
+			setPresaleTotals( data?.presale_totals || [] );
 			setNeedsFulfillmentCount( data?.needs_fulfillment_count || 0 );
 		} catch ( err ) {
 			setOrdersError( err?.message || 'Could not load orders.' );
@@ -267,6 +270,7 @@ const App = ( { config } ) => {
 			case 'products':
 				return (
 					<ProductsTab
+						canConfigurePresale={ !! config.canConfigurePresale }
 						seller={ seller }
 						products={ products }
 						loading={ loading }
@@ -282,6 +286,7 @@ const App = ( { config } ) => {
 					<OrdersTab
 						seller={ seller }
 						orders={ orders }
+						presaleTotals={ presaleTotals }
 						loading={ ordersLoading }
 						error={ ordersError }
 						filter={ ordersFilter }

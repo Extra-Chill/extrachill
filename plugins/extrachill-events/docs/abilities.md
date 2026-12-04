@@ -75,8 +75,8 @@ Registration: [`RsvpPassAbilities.php`](../inc/Abilities/RsvpPassAbilities.php).
 ### `extrachill/add-guest-list-name`
 
 - **Purpose:** Host-only: put a guest on the event guest list by name, with no password. Issues an account-less pass that counts against the guest list spots and shows on the door list. Optionally emails the pass.
-- **Input:** `event_id` (integer, required); `name` (string, required); `email` (string, optional).
-- **Output:** `object {code: string, name: string, pass_url: string, qr_url: string, emailed: boolean, spots_left: integer | null}`.
+- **Input:** `event_id` (integer, required); `name` (string, required); `email` (string, optional); `plus_ones` (integer 0..venue cap, optional, default 0). Each plus-one adds a companion pass named `<name> +N`, grouped under the guest on the door list, and uses a spot. The cap is the venue term meta `_extrachill_events_max_plus_ones` (default 10, 0 turns plus-ones off, hard ceiling 25; filter `extrachill_events_guest_list_max_plus_ones`). A party the list can't hold is refused whole (`guest_list_full`); over the cap returns `too_many_plus_ones`; a `+N` in the name together with `plus_ones` returns `plus_one_in_name`.
+- **Output:** `object {code: string, name: string, pass_url: string, qr_url: string, emailed: boolean, spots_left: integer | null, plus_ones: [{code, name, pass_url}]}`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; `wp extrachill events guest-list` adapter.
 - **Side effects:** Issues a host-added guest pass and optionally emails it.
@@ -142,6 +142,16 @@ Registration: [`RsvpPassAbilities.php`](../inc/Abilities/RsvpPassAbilities.php).
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 
+### `extrachill/list-venue-door-shows`
+
+- **Purpose:** Power the **Door** tab in Venue Settings: one tap from a venue's upcoming shows to a show's check-in list.
+- **Input:** `venue_id` (integer, required; venue term ID).
+- **Output:** `object {venue_id: integer, timezone: string, today: string, shows: array<object>}`. Each show has `event_id`, `title`, `start` (wall-clock `Y-m-d H:i:s`), `start_date`, `start_time` (`HH:MM`), `door_time` (empty unless a `extrachill_events_venue_door_show_door_time` filter supplies one; events store no door time today), `is_today`, `guest_list_enabled`, `on_list`, `checked_in` and `door_url` (the show's `/events/<slug>/guest-list/` host screen). Tonight's shows come first, then the rest soonest first.
+- **Window:** Published shows tagged with the venue from the start of today through the end of today + 14 days. "Today" is the venue's day: the venue timezone, falling back to the site timezone. A show that started before midnight stays listed until its stored end, or for 6 hours after its start when no end is stored, and counts as today. The query shares `extrachill_events_owner_event_ids_in_window()` with the owner's-list door lookup.
+- **Counts:** `on_list` and `checked_in` are the same rows and count as `extrachill/get-event-door-list` (`extrachill_events_get_door_list_rows()` filtered by `extrachill_events_guest_list_door_rows()`). A show with the guest list off is still listed; its `door_url` is where the guest list gets turned on.
+- **Permission:** Valid venue term and the venue's active team or an admin, through `extrachill_events_user_can_manage_owner_list()` (`VenueMembershipRepository::get_active()`); otherwise 404/403. A deactivated member is denied once the per-member switch (extrachill#2173) lands in that membership check.
+- **Exposure:** `show_in_rest: true`; readonly, idempotent, non-destructive. Called with GET through `/wp-abilities/v1` by the Venue Settings block (`blocks/venue-settings/src/door-tab.js`).
+
 ### `extrachill/redeem-event-pass`
 
 - **Purpose:** Atomically redeem an attendee's RSVP perk pass at the door. Safe against a double-tap or two hosts redeeming at once.
@@ -159,6 +169,15 @@ Registration: [`RsvpPassAbilities.php`](../inc/Abilities/RsvpPassAbilities.php).
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; `wp extrachill events guest-list` adapter.
 - **Side effects:** Removes the specified guest pass and releases its capacity.
+
+### `extrachill/rename-guest-list-passes`
+
+- **Purpose:** Host-only: name the rest of a multi-ticket name ("Mike +1" and so on, or one ticket order) so each person can check in on their own later (extrachill#2178).
+- **Input:** `event_id` (integer, required); `names` (array of `{code: string, name: string}`, required).
+- **Output:** `object {renamed: integer, skipped: integer, names: object<code, name>}`.
+- **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
+- **Exposure:** `show_in_rest: true`; the door list "Name the rest" form (`admin_post_ec_guest_list_name_rest`).
+- **Side effects:** Changes `guest_name` on active, account-less passes of this event. Code, spot, and ticket order stay the same. Checked-in, removed, account, owner-list, and unknown codes, and blank names, are skipped and counted. A renamed pass leaves its group on the door list and checks in as its own row.
 
 ## Guest List Image
 
@@ -225,7 +244,7 @@ Registration: [`GuestListPartyAbilities.php`](../inc/Abilities/GuestListPartyAbi
 
 - **Purpose:** Host-only: approve a waiting request. spots: the band's allotment grows. list: the submitted names go live. party: the uninvited band becomes a normal invited party and is emailed its private link.
 - **Input:** `event_id` (integer, required); `party_id` (integer, required); `kind` (string, optional); `spots` (integer, optional).
-- **Output:** `object {approved: boolean, kind: string, activated: integer, invite_url: string, emailed: boolean, names_waiting: integer, party: object {party_id: integer, name: string, email: string, status: string, allotment: integer | null, used: integer, spots_left: integer | null, created_at: string, origin: string, requested_spots: integer | null, request_note: string, pending_names: integer}}`.
+- **Output:** `object {approved: boolean, kind: string, activated: integer, invite_url: string, emailed: boolean, names_waiting: integer, party: object {party_id: integer, name: string, email: string, status: string, allotment: integer | null, set_allotment: integer | null, member_count: integer | null, spots_per_member: integer | null, used: integer, spots_left: integer | null, created_at: string, origin: string, requested_spots: integer | null, request_note: string, pending_names: integer}}`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; `wp extrachill events guest-list` adapter.
 - **Side effects:** Approves the request, activates waiting names and can send an invitation/approval email.
@@ -233,8 +252,8 @@ Registration: [`GuestListPartyAbilities.php`](../inc/Abilities/GuestListPartyAbi
 ### `extrachill/create-guest-list-party`
 
 - **Purpose:** Host-only: invite a band or artist management to fill guest list spots for an event. Emails them a private link where they add guest names with no password or account.
-- **Input:** `event_id` (integer, required); `name` (string, required); `email` (string, required); `allotment` (integer, optional).
-- **Output:** `object {party_id: integer, name: string, email: string, allotment: integer | null, invite_url: string, emailed: boolean}`.
+- **Input:** `event_id` (integer, required); `name` (string, required); `email` (string, required); `allotment` (integer, optional); `member_count` (integer | null, optional); `spots_per_member` (integer | null, optional). Without `allotment`, the band gets `member_count` × `spots_per_member`.
+- **Output:** `object {party_id: integer, name: string, email: string, allotment: integer | null, member_count: integer | null, spots_per_member: integer | null, invite_url: string, emailed: boolean}`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; `wp extrachill events guest-list` adapter.
 - **Side effects:** Creates a party/allotment and invitation token; can email its invitation.
@@ -252,7 +271,7 @@ Registration: [`GuestListPartyAbilities.php`](../inc/Abilities/GuestListPartyAbi
 
 - **Purpose:** Host-only: list the bands and management invited to an event's guest list, with spots used and allotted.
 - **Input:** `event_id` (integer, required).
-- **Output:** `object {allotments_enabled: boolean, parties: array<object {party_id: integer, name: string, email: string, status: string, allotment: integer | null, used: integer, spots_left: integer | null, created_at: string, origin: string, requested_spots: integer | null, request_note: string, pending_names: integer}>}`.
+- **Output:** `object {allotments_enabled: boolean, parties: array<object {party_id: integer, name: string, email: string, status: string, allotment: integer | null, set_allotment: integer | null, member_count: integer | null, spots_per_member: integer | null, used: integer, spots_left: integer | null, created_at: string, origin: string, requested_spots: integer | null, request_note: string, pending_names: integer}>}`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; `wp extrachill events guest-list` adapter.
 
@@ -320,9 +339,9 @@ Registration: [`GuestListPartyAbilities.php`](../inc/Abilities/GuestListPartyAbi
 
 ### `extrachill/set-guest-list-party-allotment`
 
-- **Purpose:** Host-only: set how many guest list spots an invited band or management gets. Applies while the event has allotments on.
-- **Input:** `event_id` (integer, required); `party_id` (integer, required); `allotment` (integer, required).
-- **Output:** `object {party_id: integer, name: string, email: string, status: string, allotment: integer | null, used: integer, spots_left: integer | null, created_at: string, origin: string, requested_spots: integer | null, request_note: string, pending_names: integer}`.
+- **Purpose:** Host-only: set how many guest list spots an invited band or management gets: a flat allotment, or members x spots per member. Applies while the event has allotments on.
+- **Input:** `event_id` (integer, required); `party_id` (integer, required); `allotment` (integer | null, optional; overrides the per-member math, null clears it); `member_count` (integer | null, optional); `spots_per_member` (integer | null, optional). Only the fields given change.
+- **Output:** `object {party_id: integer, name: string, email: string, status: string, allotment: integer | null, set_allotment: integer | null, member_count: integer | null, spots_per_member: integer | null, used: integer, spots_left: integer | null, created_at: string, origin: string, requested_spots: integer | null, request_note: string, pending_names: integer}`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; `wp extrachill events guest-list` adapter.
 - **Side effects:** Updates the party allotment.
@@ -510,11 +529,11 @@ Registration: [`events-calendar.php`](../inc/Abilities/events-calendar.php).
 ### `extrachill/events-calendar`
 
 - **Purpose:** Returns paginated date-grouped calendar events with optional taxonomy, geo, scope, and search filtering.
-- **Input:** `page` (integer, optional, default 1); `month` (string `YYYY-MM`, optional); `date_start` (string `YYYY-MM-DD`, optional); `date_end` (string `YYYY-MM-DD`, optional); `venue` (string slug, optional); `venue_id` (integer, optional); `promoter` (string slug, optional); `location` (string slug, optional); `event_type` (string slug, optional); `scope` (`today`, `tonight`, `this-weekend`, `this-week`, optional); `lat` (number, optional); `lng` (number, optional); `radius` (integer, optional, default 25); `search` (string, optional); `past` (boolean, optional, default false).
-- **Strict input:** the schema sets `additionalProperties: false`, so unknown keys fail validation with a `WP_Error` instead of being ignored. `date_start` / `date_end` are inclusive, passed straight to `data-machine-events/get-calendar-page`, and intersected with `month` and `scope`. An impossible date returns `invalid_date_start` / `invalid_date_end` and `date_start` after `date_end` returns `invalid_date_range` (status 400).
+- **Input:** `page` (integer, optional, default 1); `month` (string `YYYY-MM`, optional); `date` (string `YYYY-MM-DD`, optional); `date_start` (string `YYYY-MM-DD`, optional); `date_end` (string `YYYY-MM-DD`, optional); `venue` (string slug, optional); `venue_id` (integer, optional); `promoter` (string slug, optional); `location` (string slug, optional); `event_type` (string slug, optional); `scope` (`today`, `tonight`, `this-weekend`, `this-week`, optional); `lat` (number, optional); `lng` (number, optional); `radius` (integer, optional, default 25); `search` (string, optional); `past` (boolean, optional, default false).
+- **Strict input:** the schema sets `additionalProperties: false`, so unknown keys fail validation with a `WP_Error` instead of being ignored. `date_start` / `date_end` are inclusive, passed straight to `data-machine-events/get-calendar-page`, and intersected with `month` and `scope`. An impossible date returns `invalid_date_start` / `invalid_date_end` and `date_start` after `date_end` returns `invalid_date_range` (status 400). `date` is a single-day filter equivalent to `date_start = date_end = date`; events keep calendar day ordering (priority events first). An impossible `date` returns `invalid_date`, and `date` combined with `date_start` or `date_end` returns `invalid_date_combination` (status 400).
 - **Slug filters:** `venue`, `promoter`, `location` and `event_type` must resolve to an existing term. An unknown slug returns `invalid_venue`, `invalid_promoter`, `invalid_location` or `invalid_event_type` (status 400, data includes `param` and `slug`) rather than dropping the filter and returning the whole calendar.
 - **Output:** `object {dates: array<object {date: string, label: string, events: array<any>}>, total: integer, page: integer, has_more: boolean}`.
-- **Permission:** Public unless `venue_id` is supplied; then `TeamCapabilities::authorize('ec_access_venue', venue_id)`.
+- **Permission:** Public. `venue_id` only narrows the published listing (like the `venue` slug), so it needs no venue authorization.
 - **Exposure:** `show_in_rest: true`; [API: calendar-discovery](../../extrachill-api/docs/routes/events/calendar-discovery.md).
 
 ## Check Venue Duplicate
@@ -763,7 +782,7 @@ Registration: [`PriorityEventAbilities.php`](../inc/Abilities/PriorityEventAbili
 ### `extrachill/grant-event-priority-boost`
 
 - **Purpose:** Idempotently grant paid priority to a canonical event.
-- **Input:** `event` (string, required); `external_reference` (string, required); `idempotency_key` (string, required).
+- **Input:** `event` (integer ID or string ID/slug, required); `external_reference` (string, required); `idempotency_key` (string, required).
 - **Output:** `object {success: boolean, replayed: boolean, existing_priority_preserved: boolean, event: object {post_id: integer, title: string, slug: string, priority: boolean}, receipt: object {operation_id: string, actor_id: integer, granted_at: string}}`.
 - **Permission:** Trusted commerce request, or authenticated execution actor with administrator authority.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
@@ -780,7 +799,7 @@ Registration: [`PriorityEventAbilities.php`](../inc/Abilities/PriorityEventAbili
 ### `extrachill/set-priority-event`
 
 - **Purpose:** Mark or unmark an event as priority for calendar sorting.
-- **Input:** `event` (string, required); `priority` (boolean, optional, default true).
+- **Input:** `event` (integer ID or string ID/slug, required); `priority` (boolean, optional, default true).
 - **Output:** `object {success: boolean, event: object {post_id: integer, title: string, priority: boolean}, message: string}`.
 - **Permission:** `current_user_can('edit_posts')`.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
@@ -1279,6 +1298,15 @@ Registration: [`PromoterAuthorityAbilities.php`](../inc/Abilities/PromoterAuthor
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 - **Side effects:** Versioned revocation; the row is preserved. The same final-owner rule applies.
 
+### `extrachill/set-promoter-membership-access`
+
+- **Purpose:** Switch a non-owner promoter member's access on or off; the promoter counterpart of `extrachill/set-venue-membership-access` on the same `ec_team_members` primitive.
+- **Input:** `promoter_term_id`, `user_id`, `enabled` (boolean), `expected_version` (all required).
+- **Output:** Membership object (includes `access_changed_by_user_id`, `access_changed_at`).
+- **Permission:** `ec_manage_promoter_members`.
+- **Exposure:** `show_in_rest: true`; API/CLI: none found.
+- **Side effects:** Versioned status change between `active` and `paused`; the same owner and self-switch rules apply. Emits `extrachill_events_promoter_authority_changed` with `membership_access_updated`.
+
 ### `extrachill/list-promoter-memberships`
 
 - **Purpose:** List the preserved membership records of one promoter.
@@ -1333,7 +1361,7 @@ Registration: [`PromoterAuthorityAbilities.php`](../inc/Abilities/PromoterAuthor
 
 ## Venue Membership
 
-Registration: [`VenueMembershipAbilities.php`](../inc/Abilities/VenueMembershipAbilities.php). Every operation is permitted by `TeamCapabilities::authorize('ec_manage_venue_members', venue_term_id)` and reauthorized inside execution. Every operation returns the membership object `{id, venue_term_id, user_id, display_name, email, is_owner, status: active|invited|revoked, version, created_by_user_id, created_at, updated_at, revoked_at}` and is `show_in_rest: true`.
+Registration: [`VenueMembershipAbilities.php`](../inc/Abilities/VenueMembershipAbilities.php). Every operation is permitted by `TeamCapabilities::authorize('ec_manage_venue_members', venue_term_id)` and reauthorized inside execution. Every operation returns the membership object `{id, venue_term_id, user_id, display_name, email, is_owner, status: active|invited|revoked|paused, version, created_by_user_id, created_at, updated_at, revoked_at, access_changed_by_user_id, access_changed_at}` and is `show_in_rest: true`.
 
 ### `extrachill/create-venue-membership`
 
@@ -1361,6 +1389,15 @@ Registration: [`VenueMembershipAbilities.php`](../inc/Abilities/VenueMembershipA
 - **Permission:** `ec_manage_venue_members`.
 - **Exposure:** `show_in_rest: true`; venue-settings Team tab.
 - **Side effects:** Versioned revocation through `TeamMembershipRepository::change_member()`; the row is preserved.
+
+### `extrachill/set-venue-membership-access`
+
+- **Purpose:** Switch a non-owner member's venue access on or off. Off (`paused`) keeps the member on the roster but every venue authorization check, booking surface, door list, guest list, ticket report and venue notification denies them. On restores `active` access without a new invitation.
+- **Input:** `venue_term_id`, `user_id`, `enabled` (boolean), `expected_version` (all required).
+- **Output:** Membership object.
+- **Permission:** `ec_manage_venue_members` (venue owners, events staff, administrators).
+- **Exposure:** `show_in_rest: true`; venue-settings Team tab switch. Idempotent, not destructive.
+- **Side effects:** Versioned change through `TeamMembershipRepository::set_member_access()`, which records `access_changed_by_user_id` and `access_changed_at`. Owners cannot be switched off (`venue_membership_owner_access`), nobody can flip their own switch (`venue_membership_self_access`), and only `active` or `paused` rows can change (`venue_membership_access_unavailable`). A paused member cannot be made an owner until switched back on.
 
 ### `extrachill/list-venue-memberships`
 

@@ -364,16 +364,42 @@ function extrachill_events_owner_list_door_event_ids( string $owner_type, int $t
 		return array_values( array_map( 'intval', $pre ) );
 	}
 
-	if ( ! class_exists( '\\DataMachineEvents\\Core\\EventDatesTable' ) ) {
+	$now = (int) current_time( 'timestamp' ); // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- Event dates are site-local wall clock.
+
+	return extrachill_events_owner_event_ids_in_window(
+		$owner_type,
+		$term_id,
+		gmdate( 'Y-m-d H:i:s', $now - 14 * HOUR_IN_SECONDS ),
+		gmdate( 'Y-m-d H:i:s', $now + 6 * HOUR_IN_SECONDS ),
+		gmdate( 'Y-m-d H:i:s', $now ),
+		10
+	);
+}
+
+/**
+ * Published events tagged with one venue or promoter whose start falls in
+ * a wall-clock window, plus shows that started earlier and are still
+ * running. Shared by the owner's-list door lookup above and the Venue
+ * Settings Door tab (extrachill#2174), which differ only in the window.
+ *
+ * All times are wall-clock `Y-m-d H:i:s` strings compared directly with
+ * EventDatesTable start/end datetimes.
+ *
+ * @param string $owner_type   Taxonomy: venue|promoter.
+ * @param int    $term_id      Owner term ID.
+ * @param string $from         Earliest start to include.
+ * @param string $until        Latest start to include.
+ * @param string $running_from A show that started before $from stays listed while its end is at or after this.
+ * @param int    $limit        Maximum rows.
+ * @return int[] Event post IDs, soonest first.
+ */
+function extrachill_events_owner_event_ids_in_window( string $owner_type, int $term_id, string $from, string $until, string $running_from, int $limit ): array {
+	if ( $term_id < 1 || ! class_exists( '\\DataMachineEvents\\Core\\EventDatesTable' ) ) {
 		return array();
 	}
 
 	global $wpdb;
 	$dates = \DataMachineEvents\Core\EventDatesTable::table_name();
-	$now   = (int) current_time( 'timestamp' ); // phpcs:ignore WordPress.DateTime.CurrentTimeTimestamp.Requested -- Event dates are site-local wall clock.
-	$from  = gmdate( 'Y-m-d H:i:s', $now - 14 * HOUR_IN_SECONDS );
-	$until = gmdate( 'Y-m-d H:i:s', $now + 6 * HOUR_IN_SECONDS );
-	$right = gmdate( 'Y-m-d H:i:s', $now );
 
 	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Bounded door lookup; live data.
 	$ids = $wpdb->get_col(
@@ -384,8 +410,8 @@ function extrachill_events_owner_list_door_event_ids( string $owner_type, int $t
 			$term_id,
 			$until,
 			$from,
-			$right,
-			10
+			$running_from,
+			max( 1, $limit )
 		)
 	);
 

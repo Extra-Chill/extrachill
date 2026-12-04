@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.15.4] - 2026-12-04
+
+### Fixed
+- remove emojis from frontend UI
+
 ## [1.15.3] - 2026-11-30
 
 ### Fixed

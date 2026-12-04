@@ -13,7 +13,7 @@ function ec_register_link_page_platform_feed_sources() {
 		'shows',
 		array(
 			'label'       => 'Upcoming Shows',
-			'icon'        => '🎟️',
+			'icon'        => 'fas fa-ticket',
 			'description' => 'Your upcoming shows from the Extra Chill calendar.',
 			'feed_items'  => 'ec_link_page_shows_feed_items',
 			'order'       => 'upcoming',
@@ -24,7 +24,7 @@ function ec_register_link_page_platform_feed_sources() {
 		array(
 			'label'         => 'Shop products',
 			'display_label' => 'Shop',
-			'icon'          => '🛍️',
+			'icon'          => 'fas fa-bag-shopping',
 			'description'   => 'Your merch from the Extra Chill shop.',
 			'feed_items'    => 'ec_link_page_products_feed_items',
 			// Products have no meaningful publish-date order; list the newest first.
@@ -40,7 +40,7 @@ function ec_register_link_page_platform_feed_sources() {
 		array(
 			'label'         => 'Extra Chill coverage',
 			'display_label' => 'Extra Chill',
-			'icon'          => '📰',
+			'icon'          => 'fas fa-newspaper',
 			'description'   => 'Articles from Extra Chill about you or written by you.',
 			'feed_items'    => 'ec_link_page_coverage_feed_items',
 			'auto_config'   => 'ec_link_page_coverage_auto_config',
@@ -61,8 +61,52 @@ function ec_register_link_page_platform_feed_sources() {
 }
 add_action( 'plugins_loaded', 'ec_register_link_page_platform_feed_sources', 30 );
 if ( function_exists( 'add_filter' ) ) {
-	// Only the default News tab depends on artist coverage. Shows presets are owner-agnostic.
-	add_filter( 'ec_link_page_initial_feed_preset', static fn( $preset, $reference ) => '' === $preset && ec_link_page_feed_artist_term( $reference ) ? 'news' : $preset, 10, 2 );
+	add_filter( 'ec_link_page_preset_action', 'ec_link_page_platform_preset_action', 10, 3 );
+}
+
+/**
+ * Point an empty Shows or Shop suggestion at the place that fills it.
+ *
+ * Artist pages only: Shop opens the seller's shop manager (listing and
+ * payouts), Shows opens Manage Artist. URL helpers come from Users, which
+ * extrachill_shop_get_shop_manager_url() also delegates to.
+ *
+ * @param array|null $action    Current action.
+ * @param string     $preset    Preset key.
+ * @param string     $reference Page owner reference.
+ * @return array|null
+ */
+function ec_link_page_platform_preset_action( $action, $preset, $reference ) {
+	if ( null !== $action ) {
+		return $action;
+	}
+	$owner = ec_parse_link_page_owner_reference( $reference );
+	// Same seller rule as extrachill_shop_link_page_owner_seller(); the shop
+	// plugin is not loaded on the sites where the editor runs.
+	if ( ! is_array( $owner ) || 'post' !== $owner['kind'] || 'artist_profile' !== $owner['subtype']
+		|| ( function_exists( 'ec_get_blog_id' ) && (int) ec_get_blog_id( 'artist' ) !== $owner['blog_id'] ) ) {
+		return null;
+	}
+	if ( 'shop' === $preset && function_exists( 'ec_get_shop_manager_url' ) ) {
+		$url = (string) ec_get_shop_manager_url(
+			array(
+				'type' => 'artist',
+				'id'   => (int) $owner['object_id'],
+			)
+		);
+		return '' === $url ? null : array(
+			'url'   => $url,
+			'label' => 'List your first item',
+		);
+	}
+	if ( 'shows' === $preset && function_exists( 'ec_get_artist_manage_url' ) ) {
+		$url = (string) ec_get_artist_manage_url();
+		return '' === $url ? null : array(
+			'url'   => $url,
+			'label' => 'Add a show',
+		);
+	}
+	return null;
 }
 
 /** Use the canonical artist binding, not a mutable display name or slug. */

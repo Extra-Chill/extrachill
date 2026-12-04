@@ -129,6 +129,63 @@ class RsvpPassAbilities {
 		);
 
 		wp_register_ability(
+			'extrachill/list-venue-door-shows',
+			array(
+				'label'               => __( 'List Venue Door Shows', 'extrachill-events' ),
+				'description'         => __( 'Venue team only: the venue\'s published shows from the start of today (venue time) through today + 14 days, tonight first, each with check-in counts and the /guest-list host screen link. Powers the Door tab in Venue Settings.', 'extrachill-events' ),
+				'category'            => 'extrachill-events',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'venue_id' => array(
+							'type'        => 'integer',
+							'description' => __( 'Venue term ID.', 'extrachill-events' ),
+						),
+					),
+					'required'   => array( 'venue_id' ),
+				),
+				'output_schema'       => array(
+					'type'       => 'object',
+					'properties' => array(
+						'venue_id' => array( 'type' => 'integer' ),
+						'timezone' => array( 'type' => 'string' ),
+						'today'    => array( 'type' => 'string' ),
+						'shows'    => array(
+							'type'  => 'array',
+							'items' => array(
+								'type'       => 'object',
+								'properties' => array(
+									'event_id'           => array( 'type' => 'integer' ),
+									'title'              => array( 'type' => 'string' ),
+									'start'              => array( 'type' => 'string' ),
+									'start_date'         => array( 'type' => 'string' ),
+									'start_time'         => array( 'type' => 'string' ),
+									'door_time'          => array( 'type' => 'string' ),
+									'is_today'           => array( 'type' => 'boolean' ),
+									'guest_list_enabled' => array( 'type' => 'boolean' ),
+									'on_list'            => array( 'type' => 'integer' ),
+									'checked_in'         => array( 'type' => 'integer' ),
+									'door_url'           => array( 'type' => 'string' ),
+								),
+							),
+						),
+					),
+					'required'   => array( 'venue_id', 'shows' ),
+				),
+				'execute_callback'    => array( $this, 'list_venue_door_shows' ),
+				'permission_callback' => array( $this, 'can_work_venue_door' ),
+				'meta'                => array(
+					'show_in_rest' => true,
+					'annotations'  => array(
+						'readonly'    => true,
+						'idempotent'  => true,
+						'destructive' => false,
+					),
+				),
+			)
+		);
+
+		wp_register_ability(
 			'extrachill/list-event-door-attendees',
 			array(
 				'label'               => __( 'List Event Door Attendees', 'extrachill-events' ),
@@ -394,17 +451,24 @@ class RsvpPassAbilities {
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
-						'event_id' => array(
+						'event_id'  => array(
 							'type'        => 'integer',
 							'description' => __( 'Event post ID.', 'extrachill-events' ),
 						),
-						'name'     => array(
+						'name'      => array(
 							'type'        => 'string',
-							'description' => __( 'Guest name, shown to the door at check-in. Include a plus-one in the name if you like ("Jake +1"); each name is one spot.', 'extrachill-events' ),
+							'description' => __( 'Guest name, shown to the door at check-in. Either pass plus_ones, or include a plus-one in the name ("Jake +1"); each name is one spot.', 'extrachill-events' ),
 						),
-						'email'    => array(
+						'email'     => array(
 							'type'        => 'string',
 							'description' => __( 'Optional address to email the pass to.', 'extrachill-events' ),
+						),
+						'plus_ones' => array(
+							'type'        => 'integer',
+							'minimum'     => 0,
+							'maximum'     => defined( 'EXTRACHILL_EVENTS_PLUS_ONES_CEILING' ) ? EXTRACHILL_EVENTS_PLUS_ONES_CEILING : 25,
+							'default'     => 0,
+							'description' => __( 'Plus-ones coming with this guest. Each adds a companion pass named "<name> +1", "<name> +2", ... grouped under the guest at the door, and uses a spot. Capped by the venue (default 10).', 'extrachill-events' ),
 						),
 					),
 					'required'   => array( 'event_id', 'name' ),
@@ -418,6 +482,17 @@ class RsvpPassAbilities {
 						'qr_url'     => array( 'type' => 'string' ),
 						'emailed'    => array( 'type' => 'boolean' ),
 						'spots_left' => array( 'type' => array( 'integer', 'null' ) ),
+						'plus_ones'  => array(
+							'type'  => 'array',
+							'items' => array(
+								'type'       => 'object',
+								'properties' => array(
+									'code'     => array( 'type' => 'string' ),
+									'name'     => array( 'type' => 'string' ),
+									'pass_url' => array( 'type' => 'string' ),
+								),
+							),
+						),
 					),
 				),
 				'execute_callback'    => array( $this, 'add_guest_list_name' ),
@@ -428,7 +503,7 @@ class RsvpPassAbilities {
 						'readonly'     => false,
 						'idempotent'   => false,
 						'destructive'  => false,
-						'instructions' => __( 'Each call adds a new guest and uses a spot. Works in every guest list mode (host_list, password, going); needs the perk turned on, otherwise returns guest_list_unavailable. A full list returns guest_list_full.', 'extrachill-events' ),
+						'instructions' => __( 'Each call adds a new guest and uses a spot, plus one spot per plus-one; a party the list cannot hold is refused whole. Works in every guest list mode (host_list, password, going); needs the perk turned on, otherwise returns guest_list_unavailable. A full list returns guest_list_full.', 'extrachill-events' ),
 					),
 				),
 			)
@@ -525,6 +600,56 @@ class RsvpPassAbilities {
 				),
 			)
 		);
+
+		wp_register_ability(
+			'extrachill/rename-guest-list-passes',
+			array(
+				'label'               => __( 'Rename Guest List Passes', 'extrachill-events' ),
+				'description'         => __( 'Host-only: name the rest of a multi-ticket name ("Mike +1", or one ticket order) so each person can check in on their own. Renames passes that have not checked in yet, by code.', 'extrachill-events' ),
+				'category'            => 'extrachill-events',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'event_id' => array(
+							'type'        => 'integer',
+							'description' => __( 'Event post ID.', 'extrachill-events' ),
+						),
+						'names'    => array(
+							'type'        => 'array',
+							'description' => __( 'Passes to rename: each a pass code and the new name.', 'extrachill-events' ),
+							'items'       => array(
+								'type'       => 'object',
+								'properties' => array(
+									'code' => array( 'type' => 'string' ),
+									'name' => array( 'type' => 'string' ),
+								),
+								'required'   => array( 'code', 'name' ),
+							),
+						),
+					),
+					'required'   => array( 'event_id', 'names' ),
+				),
+				'output_schema'       => array(
+					'type'       => 'object',
+					'properties' => array(
+						'renamed' => array( 'type' => 'integer' ),
+						'skipped' => array( 'type' => 'integer' ),
+						'names'   => array( 'type' => 'object' ),
+					),
+				),
+				'execute_callback'    => array( $this, 'rename_guest_list_passes' ),
+				'permission_callback' => array( $this, 'can_manage_door_list' ),
+				'meta'                => array(
+					'show_in_rest' => true,
+					'annotations'  => array(
+						'readonly'     => false,
+						'idempotent'   => true,
+						'destructive'  => false,
+						'instructions' => __( 'Only active, account-less passes on this event are renamed. Checked-in, removed, account, or unknown codes and blank names are counted in skipped. The pass code and its spot stay the same.', 'extrachill-events' ),
+					),
+				),
+			)
+		);
 	}
 
 	/**
@@ -550,9 +675,10 @@ class RsvpPassAbilities {
 	 * @return array|\WP_Error
 	 */
 	public function add_guest_list_name( array $input ) {
-		return extrachill_events_add_guest_list_name(
+		return extrachill_events_add_guest_list_name_with_plus_ones(
 			(int) ( $input['event_id'] ?? 0 ),
 			(string) ( $input['name'] ?? '' ),
+			(int) ( $input['plus_ones'] ?? 0 ),
 			(string) ( $input['email'] ?? '' ),
 			get_current_user_id()
 		);
@@ -584,6 +710,19 @@ class RsvpPassAbilities {
 		return extrachill_events_remove_guest_list_name(
 			(int) ( $input['event_id'] ?? 0 ),
 			(string) ( $input['code'] ?? '' )
+		);
+	}
+
+	/**
+	 * Name the rest of a multi-ticket name (extrachill#2178).
+	 *
+	 * @param array $input Validated ability input.
+	 * @return array|\WP_Error
+	 */
+	public function rename_guest_list_passes( array $input ) {
+		return extrachill_events_rename_guest_list_passes(
+			(int) ( $input['event_id'] ?? 0 ),
+			is_array( $input['names'] ?? null ) ? $input['names'] : array()
 		);
 	}
 
@@ -639,6 +778,48 @@ class RsvpPassAbilities {
 		return extrachill_events_user_can_manage_event( get_current_user_id(), $event_id )
 			? true
 			: new \WP_Error( 'event_door_list_forbidden', __( 'You are not authorized to manage this event\'s door list.', 'extrachill-events' ), array( 'status' => 403 ) );
+	}
+
+	/**
+	 * Authorize the venue Door tab: the venue's active team, or an admin.
+	 *
+	 * Routed through the existing venue membership check
+	 * (extrachill_events_user_can_manage_owner_list() ->
+	 * VenueMembershipRepository::get_active()), the same one that lets a
+	 * venue team run a show's door, so a deactivated member is denied here
+	 * once the per-member on/off switch (extrachill#2173) lands there.
+	 *
+	 * @param array $input Ability input.
+	 * @return bool|\WP_Error
+	 */
+	public function can_work_venue_door( array $input ) {
+		$venue_id = (int) ( $input['venue_id'] ?? 0 );
+		$term     = $venue_id > 0 ? get_term( $venue_id, 'venue' ) : null;
+		if ( ! $term || is_wp_error( $term ) ) {
+			return new \WP_Error( 'venue_not_found', __( 'That venue could not be found.', 'extrachill-events' ), array( 'status' => 404 ) );
+		}
+
+		if ( ! function_exists( 'extrachill_events_user_can_manage_owner_list' ) ) {
+			require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/owner-guest-list.php';
+		}
+
+		return extrachill_events_user_can_manage_owner_list( get_current_user_id(), RsvpPassesTable::OWNER_VENUE, $venue_id )
+			? true
+			: new \WP_Error( 'venue_door_forbidden', __( 'Only this venue\'s team can see its door list.', 'extrachill-events' ), array( 'status' => 403 ) );
+	}
+
+	/**
+	 * The venue's shows for the Door tab (extrachill#2174).
+	 *
+	 * @param array $input Validated ability input.
+	 * @return array
+	 */
+	public function list_venue_door_shows( array $input ): array {
+		if ( ! function_exists( 'extrachill_events_list_venue_door_shows' ) ) {
+			require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/venue-door-shows.php';
+		}
+
+		return extrachill_events_list_venue_door_shows( (int) $input['venue_id'] );
 	}
 
 	/**

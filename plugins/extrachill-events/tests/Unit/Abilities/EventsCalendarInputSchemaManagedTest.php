@@ -43,6 +43,32 @@ final class EventsCalendarInputSchemaManagedTest extends WP_UnitTestCase {
 		$this->assertWPError( $this->validate( array( 'date_end' => '2026-07' ) ) );
 	}
 
+	/** The single-day filter validates as YYYY-MM-DD (extrachill#2189). */
+	public function test_single_date_validates(): void {
+		$this->assertTrue( $this->validate( array( 'date' => '2026-12-04' ) ) );
+		$this->assertWPError( $this->validate( array( 'date' => '12/4/2026' ) ) );
+	}
+
+	/** A non-manager may filter the public listing by venue_id (extrachill#2189). */
+	public function test_venue_id_is_permitted_for_non_manager(): void {
+		wp_set_current_user( self::factory()->user->create( array( 'role' => 'editor' ) ) );
+
+		$this->assertTrue( $this->ability()->check_permissions( array( 'venue_id' => 2 ) ) );
+	}
+
+	/** date combined with date_start errors instead of guessing a range. */
+	public function test_single_date_with_range_returns_error(): void {
+		$result = $this->ability()->execute(
+			array(
+				'date'       => '2026-12-04',
+				'date_start' => '2026-12-01',
+			)
+		);
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'invalid_date_combination', $result->get_error_code() );
+	}
+
 	/** An unresolvable venue slug errors instead of returning the whole calendar. */
 	public function test_unknown_venue_slug_returns_error(): void {
 		$result = $this->ability()->execute( array( 'venue' => 'no-such-venue-2097' ) );

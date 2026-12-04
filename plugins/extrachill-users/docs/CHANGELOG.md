@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.83.1] - 2026-12-04
+
+### Fixed
+- remove emojis from frontend UI
+
+## [0.83.0] - 2026-12-04
+
+### Added
+- per-member on/off access switch for venue and promoter teams
+
 ## [0.82.0] - 2026-12-02
 
 ### Added

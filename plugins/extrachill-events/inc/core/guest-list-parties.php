@@ -15,6 +15,11 @@
  * own allotment; a party with no allotment set can add no one until the
  * host sets one (fail closed, so turning allotments on always means control).
  *
+ * Spots per member (extrachill#2177): instead of a flat number, a host can
+ * give a band a member count and spots per member ("2 spots per member").
+ * The band's allotment is then members x spots per member; an explicit
+ * allotment always overrides it.
+ *
  * Revoking a party kills its link. Names it already added stay on the list;
  * the host takes them off one by one from the door list.
  *
@@ -87,7 +92,32 @@ function extrachill_events_guest_list_party_cap( int $event_id, array $party ): 
 		return null;
 	}
 
-	return isset( $party['allotment'] ) ? max( 0, (int) $party['allotment'] ) : 0;
+	return (int) GuestListPartiesTable::effective_allotment( $party );
+}
+
+/**
+ * Validate optional per-member limits from host input (extrachill#2177).
+ *
+ * @param array $limits Any of `member_count`, `spots_per_member` (int or null).
+ * @return array|WP_Error The cleaned limits (only keys given), or invalid_per_member.
+ */
+function extrachill_events_guest_list_clean_per_member( array $limits ) {
+	$clean = array();
+	foreach ( array( 'member_count', 'spots_per_member' ) as $key ) {
+		if ( ! array_key_exists( $key, $limits ) ) {
+			continue;
+		}
+		if ( null === $limits[ $key ] ) {
+			$clean[ $key ] = null;
+			continue;
+		}
+		$value = (int) $limits[ $key ];
+		if ( $value < 0 || $value > 100000 ) {
+			return new WP_Error( 'invalid_per_member', __( 'Members and spots per member must be between 0 and 100000.', 'extrachill-events' ), array( 'status' => 400 ) );
+		}
+		$clean[ $key ] = $value;
+	}
+	return $clean;
 }
 
 /**
@@ -102,19 +132,23 @@ function extrachill_events_guest_list_party_summary( int $event_id, array $party
 	$used = RsvpPassesTable::count_for_party( $event_id, (int) $party['id'] );
 
 	return array(
-		'party_id'        => (int) $party['id'],
-		'name'            => (string) $party['name'],
-		'email'           => (string) $party['email'],
-		'status'          => (string) $party['status'],
-		'allotment'       => isset( $party['allotment'] ) ? (int) $party['allotment'] : null,
-		'used'            => $used,
-		'spots_left'      => null === $cap ? null : max( 0, $cap - $used ),
-		'created_at'      => (string) ( $party['created_at'] ?? '' ),
+		'party_id'         => (int) $party['id'],
+		'name'             => (string) $party['name'],
+		'email'            => (string) $party['email'],
+		'status'           => (string) $party['status'],
+		// Effective allotment: explicit, else members x spots per member (extrachill#2177).
+		'allotment'        => GuestListPartiesTable::effective_allotment( $party ),
+		'set_allotment'    => isset( $party['allotment'] ) ? (int) $party['allotment'] : null,
+		'member_count'     => isset( $party['member_count'] ) ? (int) $party['member_count'] : null,
+		'spots_per_member' => isset( $party['spots_per_member'] ) ? (int) $party['spots_per_member'] : null,
+		'used'             => $used,
+		'spots_left'       => null === $cap ? null : max( 0, $cap - $used ),
+		'created_at'       => (string) ( $party['created_at'] ?? '' ),
 		// Requests and submitted lists (extrachill#1129).
-		'origin'          => (string) ( $party['origin'] ?? GuestListPartiesTable::ORIGIN_INVITE ),
-		'requested_spots' => isset( $party['requested_spots'] ) ? (int) $party['requested_spots'] : null,
-		'request_note'    => (string) ( $party['request_note'] ?? '' ),
-		'pending_names'   => RsvpPassesTable::count_pending_for_party( $event_id, (int) $party['id'] ),
+		'origin'           => (string) ( $party['origin'] ?? GuestListPartiesTable::ORIGIN_INVITE ),
+		'requested_spots'  => isset( $party['requested_spots'] ) ? (int) $party['requested_spots'] : null,
+		'request_note'     => (string) ( $party['request_note'] ?? '' ),
+		'pending_names'    => RsvpPassesTable::count_pending_for_party( $event_id, (int) $party['id'] ),
 	);
 }
 
@@ -126,9 +160,10 @@ function extrachill_events_guest_list_party_summary( int $event_id, array $party
  * @param string   $email        Where to send the private link.
  * @param int|null $allotment    Spots for this party. Required when allotments are on.
  * @param int      $host_user_id Inviting host.
- * @return array|WP_Error `{ party_id, name, email, allotment, invite_url, emailed }` or an error.
+ * @param array    $per_member   Optional `member_count`, `spots_per_member` (extrachill#2177). Both set stand in for the allotment.
+ * @return array|WP_Error `{ party_id, name, email, allotment, member_count, spots_per_member, invite_url, emailed }` or an error.
  */
-function extrachill_events_create_guest_list_party( int $event_id, string $name, string $email, ?int $allotment = null, int $host_user_id = 0 ) {
+function extrachill_events_create_guest_list_party( int $event_id, string $name, string $email, ?int $allotment = null, int $host_user_id = 0, array $per_member = array() ) {
 	$post = get_post( $event_id );
 	if ( ! $post || 'data_machine_events' !== $post->post_type ) {
 		return new WP_Error( 'event_not_found', __( 'The event could not be found.', 'extrachill-events' ), array( 'status' => 404 ) );
@@ -151,15 +186,20 @@ function extrachill_events_create_guest_list_party( int $event_id, string $name,
 	if ( null !== $allotment && $allotment < 0 ) {
 		return new WP_Error( 'invalid_allotment', __( 'Spots must be 0 or more.', 'extrachill-events' ), array( 'status' => 400 ) );
 	}
-	if ( null === $allotment && extrachill_events_guest_list_allotments_enabled( $event_id ) ) {
-		return new WP_Error( 'allotment_required', __( 'Allotments are on: give this band a number of spots.', 'extrachill-events' ), array( 'status' => 400 ) );
+	$per_member = extrachill_events_guest_list_clean_per_member( $per_member );
+	if ( is_wp_error( $per_member ) ) {
+		return $per_member;
+	}
+	$effective = GuestListPartiesTable::effective_allotment( $per_member + array( 'allotment' => $allotment ) );
+	if ( null === $effective && extrachill_events_guest_list_allotments_enabled( $event_id ) ) {
+		return new WP_Error( 'allotment_required', __( 'Allotments are on: give this band a number of spots, or members and spots per member.', 'extrachill-events' ), array( 'status' => 400 ) );
 	}
 
 	if ( ! extrachill_events_guest_list_parties_available() ) {
 		return extrachill_events_guest_list_parties_unavailable_error();
 	}
 
-	$created = GuestListPartiesTable::create( $event_id, $name, $email, $allotment, $host_user_id );
+	$created = GuestListPartiesTable::create( $event_id, $name, $email, $allotment, $host_user_id, array(), $per_member );
 	if ( ! $created ) {
 		return new WP_Error( 'party_invite_failed', __( 'The invite could not be saved. Try again.', 'extrachill-events' ), array( 'status' => 500 ) );
 	}
@@ -169,12 +209,14 @@ function extrachill_events_create_guest_list_party( int $event_id, string $name,
 	$emailed    = extrachill_events_send_guest_list_party_invite_email( $event_id, $party, $invite_url );
 
 	return array(
-		'party_id'   => (int) $party['id'],
-		'name'       => $name,
-		'email'      => $email,
-		'allotment'  => $allotment,
-		'invite_url' => $invite_url,
-		'emailed'    => $emailed,
+		'party_id'         => (int) $party['id'],
+		'name'             => $name,
+		'email'            => $email,
+		'allotment'        => $effective,
+		'member_count'     => $per_member['member_count'] ?? null,
+		'spots_per_member' => $per_member['spots_per_member'] ?? null,
+		'invite_url'       => $invite_url,
+		'emailed'          => $emailed,
 	);
 }
 
@@ -212,15 +254,38 @@ function extrachill_events_revoke_guest_list_party( int $event_id, int $party_id
  * @return array|WP_Error Party summary or an error.
  */
 function extrachill_events_set_guest_list_party_allotment( int $event_id, int $party_id, ?int $allotment ) {
-	if ( null !== $allotment && $allotment < 0 ) {
+	return extrachill_events_set_guest_list_party_limits( $event_id, $party_id, array( 'allotment' => $allotment ) );
+}
+
+/**
+ * Host sets a party's spot limits (extrachill#2177). Only the keys given
+ * change; null clears one. The effective allotment is the explicit
+ * allotment, else members x spots per member.
+ *
+ * @param int   $event_id Event post ID.
+ * @param int   $party_id Party ID.
+ * @param array $limits   Any of `allotment`, `member_count`, `spots_per_member` (int or null).
+ * @return array|WP_Error Party summary or an error.
+ */
+function extrachill_events_set_guest_list_party_limits( int $event_id, int $party_id, array $limits ) {
+	$allotment = array_key_exists( 'allotment', $limits ) ? $limits['allotment'] : null;
+	if ( null !== $allotment && (int) $allotment < 0 ) {
 		return new WP_Error( 'invalid_allotment', __( 'Spots must be 0 or more.', 'extrachill-events' ), array( 'status' => 400 ) );
+	}
+
+	$clean = extrachill_events_guest_list_clean_per_member( $limits );
+	if ( is_wp_error( $clean ) ) {
+		return $clean;
+	}
+	if ( array_key_exists( 'allotment', $limits ) ) {
+		$clean['allotment'] = null === $allotment ? null : (int) $allotment;
 	}
 
 	if ( ! extrachill_events_guest_list_parties_available() ) {
 		return extrachill_events_guest_list_parties_unavailable_error();
 	}
 
-	if ( ! GuestListPartiesTable::set_allotment( $event_id, $party_id, $allotment ) ) {
+	if ( ! GuestListPartiesTable::set_limits( $event_id, $party_id, $clean ) ) {
 		return new WP_Error( 'party_not_found', __( 'That invite is not on this event.', 'extrachill-events' ), array( 'status' => 404 ) );
 	}
 

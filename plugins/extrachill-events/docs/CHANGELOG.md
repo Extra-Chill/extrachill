@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [0.157.2] - 2026-12-04
+
+### Fixed
+- public venue_id calendar filter, single-day date filter, integer priority event IDs
+
+## [0.157.1] - 2026-12-04
+
+### Fixed
+- remove emojis from frontend UI
+
+## [0.157.0] - 2026-12-04
+
+### Added
+- Door tab in Venue Settings for one-tap check-in
+- check in part of a multi-ticket name, or name the rest
+- per-member on/off access switch for venue and promoter teams
+
+## [0.156.0] - 2026-12-04
+
+### Added
+- plus-ones dropdown when a host adds a guest by name
+- guest list spots per band member
+
 ## [0.155.0] - 2026-12-04
 
 ### Added

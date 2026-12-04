@@ -121,7 +121,8 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		'ec-door-list__name'       => 'plain text; inherits theme typography',
 		'ec-door-list__redeem'     => 'styled via button-success button-small|button-large; hook for JS only',
 		'ec-door-list__checked-in' => 'styled via button-success (disabled); checked-in state hook (extrachill#1246)',
-		'ec-door-list__check'      => 'the ✅ before a checked-in name; plain emoji text',
+		'ec-door-list__check'      => 'check mark before a checked-in name; self-sized inline SVG, no emoji',
+		'ec-door-list__check-icon' => 'inline SVG sized by width/height attributes; colored via inline --success-color',
 		'ec-guest-list-door'       => 'host door view hook on /guest-list; surface from ec-surface-card, rows from ec-door-list (extrachill#1246)',
 		'ec-rsvp-verify-page'      => 'page-level hook only; layout comes from extrachill-content',
 		'ec-rsvp-verify'           => 'JS/test hook; surface styling from ec-surface-card',
@@ -256,7 +257,8 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 	public function test_door_views_mark_checked_in_names(): void {
 		foreach ( array( 'templates/guest-list-door.php' ) as $template ) {
 			$source = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . $template ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template read; local plugin file.
-			$this->assertStringContainsString( '✅', $source, "{$template} shows a ✅ for checked-in names" );
+			$this->assertStringContainsString( 'ec-door-list__check-icon', $source, "{$template} shows a check mark for checked-in names" );
+			$this->assertDoesNotMatchRegularExpression( '/[\\x{1F300}-\\x{1FAFF}\\x{2600}-\\x{27BF}]/u', $source, "{$template} renders no emoji" );
 			$this->assertStringContainsString( 'button-success', $source, "{$template} uses the green button" );
 			$this->assertStringContainsString( 'ec-door-list__checked-in', $source, "{$template} renders a Checked in state" );
 			$this->assertStringContainsString( 'ec-door-list__redeem', $source, "{$template} wires Check in to the redeem script" );

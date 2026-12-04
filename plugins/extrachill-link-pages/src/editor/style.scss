@@ -52,10 +52,13 @@
 	padding: 24px 0;
 }
 
+/* Wrap rather than scroll: the sidebar beside the preview is too narrow at
+   1280px for every section tab on one line, and a scrolled-off "Customize"
+   looked missing. */
 .ec-lpe-tabs {
 	display: flex;
+	flex-wrap: wrap;
 	gap: 4px;
-	overflow-x: auto;
 	padding-bottom: 16px;
 }
 
@@ -64,8 +67,9 @@
 	border-bottom: 2px solid transparent;
 	background: transparent;
 	color: inherit;
-	padding: 10px 12px;
+	padding: 10px;
 	cursor: pointer;
+	white-space: nowrap;
 }
 
 .ec-lpe-tabs button.is-active {
@@ -331,6 +335,18 @@
 
 .ec-lpe-tab-pill {
 	border-radius: 999px;
+}
+
+.ec-lpe-tab-pill__hidden {
+	font-weight: 400;
+	opacity: 0.7;
+}
+
+.ec-lpe-suggestion {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 4px;
 }
 
 .ec-lpe-tab-pill.is-active {

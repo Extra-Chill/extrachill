@@ -386,7 +386,7 @@ function extrachill_analytics_enqueue_view_tracking() {
 		return;
 	}
 	$route_family = extrachill_analytics_classify_current_route( $source_path );
-	$post_id      = 'singular' === $route_family && is_singular() ? (int) get_the_ID() : 0;
+	$post_id      = extrachill_analytics_current_singular_post_id();
 	// Existing custom-domain singular views remain anonymous and post-backed;
 	// route-level collection is first-party only.
 	if ( $post_id <= 0 && ! extrachill_analytics_request_host_is_first_party() ) {
@@ -571,7 +571,7 @@ function extrachill_analytics_enqueue_outbound_tracking() {
 	// In-article link clicks (#1436) are attributed to the post being read. The
 	// source post rides on the same per-page (not per-visitor) pageview proof,
 	// so cached pages stay cacheable and the server can verify attribution.
-	$post_id      = 'singular' === $route && is_singular() ? (int) get_the_ID() : 0;
+	$post_id      = extrachill_analytics_current_singular_post_id();
 	$request_host = isset( $_SERVER['HTTP_HOST'] )
 		? wp_parse_url( 'https://' . sanitize_text_field( wp_unslash( $_SERVER['HTTP_HOST'] ) ), PHP_URL_HOST )
 		: '';

@@ -33,7 +33,7 @@ function Edit( { attributes, setAttributes } ) {
 		createElement(
 			'h3',
 			{ className: 'extrachill-blocks-photo-contest-editor-heading' },
-			'📸 Photo Contest'
+			'Photo Contest'
 		),
 		createElement(
 			Notice,

@@ -484,6 +484,134 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( 'data-wp-on--input="actions.filterDoorList"', $template );
 	}
 
+	// One name, several passes (extrachill#2178).
+
+	/** Mike holds three passes; one is in. Pat is on her own. */
+	private function seed_party_rows(): void {
+		$GLOBALS['guest_check_in_test']['door_rows'] = array(
+			array(
+				'kind'       => 'guest',
+				'label'      => 'Mike',
+				'guest_name' => 'Mike',
+				'code'       => 'MIKE',
+				'status'     => 'redeemed',
+				'door_group' => 0,
+			),
+			array(
+				'kind'       => 'guest',
+				'label'      => 'Mike +1',
+				'guest_name' => 'Mike +1',
+				'code'       => 'MIKE1',
+				'status'     => 'active',
+				'door_group' => 0,
+			),
+			array(
+				'kind'       => 'guest',
+				'label'      => 'Mike +2 (Venue list)',
+				'guest_name' => 'Mike +2',
+				'code'       => 'MIKE2',
+				'status'     => 'active',
+				'owner_list' => true,
+				'door_group' => 0,
+			),
+			array(
+				'kind'       => 'guest',
+				'label'      => 'Pat',
+				'guest_name' => 'Pat',
+				'code'       => 'PAT',
+				'status'     => 'active',
+				'door_group' => 3,
+			),
+		);
+	}
+
+	public function test_door_groups_collapse_a_party_into_one_entry(): void {
+		$this->seed_party_rows();
+		$rows   = extrachill_events_guest_list_door_rows( $GLOBALS['guest_check_in_test']['door_rows'] );
+		$groups = extrachill_events_guest_list_door_groups( $rows );
+
+		$this->assertCount( 2, $groups );
+		$this->assertSame( array( 'MIKE', 'MIKE1', 'MIKE2' ), array_column( $groups[0], 'code' ) );
+		$this->assertSame( array( 'PAT' ), array_column( $groups[1], 'code' ) );
+		$this->assertCount( 2, extrachill_events_guest_list_door_groups( array( array( 'code' => 'A' ), array( 'code' => 'B' ) ) ), 'Rows without a party stay apart.' );
+
+		$context = extrachill_events_door_group_context( $groups[0], 0 );
+		$this->assertSame( '0', $context['doorGroup'] );
+		$this->assertSame( 3, $context['groupTotal'] );
+		$this->assertSame( 1, $context['groupCheckedIn'] );
+		$this->assertSame( '1 of 3 in', $context['groupStatus'] );
+		$this->assertSame(
+			array(
+				array(
+					'userId'   => 0,
+					'passCode' => 'MIKE1',
+				),
+				array(
+					'userId'   => 0,
+					'passCode' => 'MIKE2',
+				),
+			),
+			$context['groupQueue'],
+			'Check in one more takes the passes still out, in list order.'
+		);
+		$this->assertFalse( $context['checkedIn'] );
+
+		$this->assertSame( array( 'MIKE1' ), array_column( extrachill_events_door_group_renamable_rows( $groups[0] ), 'code' ), 'Only account-less, unchecked companions can be named; a standing owner\'s list pass cannot.' );
+	}
+
+	public function test_a_party_whose_passes_are_all_in_shows_all_checked_in(): void {
+		$rows    = array(
+			array(
+				'kind'       => 'attendee',
+				'user_id'    => 7,
+				'checked_in' => true,
+				'door_group' => 2,
+			),
+			array(
+				'kind'       => 'guest',
+				'code'       => 'X',
+				'checked_in' => true,
+				'door_group' => 2,
+			),
+		);
+		$context = extrachill_events_door_group_context( $rows, 5 );
+
+		$this->assertSame( array(), $context['groupQueue'] );
+		$this->assertTrue( $context['checkedIn'] );
+		$this->assertSame( 'none', $context['redeemDisplay'] );
+		$this->assertNull( $context['checkedDisplay'] );
+		$this->assertSame( '2 of 2 in', $context['groupStatus'] );
+		$this->assertSame( array(), extrachill_events_door_group_renamable_rows( $rows ) );
+	}
+
+	public function test_host_screen_shows_a_party_as_one_row_with_check_in_one_more_and_name_the_rest(): void {
+		$this->enable_guest_list();
+		$this->as_user( self::HOST_ID );
+		$this->seed_party_rows();
+
+		$html = $this->host_screen_html();
+
+		$this->assertSame( 2, substr_count( $html, '<li class="ec-door-list__row"' ), 'Mike\'s three passes are one row; Pat has her own.' );
+		$this->assertStringContainsString( '1 of 3 in', $html );
+		$this->assertStringContainsString( 'data-wp-on--click="actions.redeemDoorGroupNext"', $html );
+		$this->assertStringContainsString( 'Check in one more', $html );
+		$this->assertStringContainsString( 'data-pass-code="PAT"', $html, 'A single name keeps its own Check in.' );
+		$this->assertStringContainsString( 'Name the rest', $html );
+		$this->assertStringContainsString( 'name="action" value="ec_guest_list_name_rest"', $html );
+		$this->assertStringContainsString( 'name="names[MIKE1]"', $html );
+		$this->assertStringNotContainsString( 'name="names[MIKE2]"', $html, 'A standing owner\'s list pass is not renamed here.' );
+		$this->assertStringNotContainsString( 'name="names[MIKE]"', $html, 'The primary keeps the name.' );
+		$this->assertStringContainsString( "wp_create_nonce( 'ec_guest_list_name_rest_' . \$event_id )", $this->source( 'templates/guest-list-door.php' ) );
+	}
+
+	public function test_name_the_rest_posts_through_the_rename_ability(): void {
+		$management = $this->source( 'inc/core/guest-list-management.php' );
+		$this->assertStringContainsString( "add_action( 'admin_post_ec_guest_list_name_rest', 'extrachill_events_name_rest_of_group_from_door_list' );", $management );
+		$this->assertStringContainsString( "check_admin_referer( 'ec_guest_list_name_rest_' . \$event_id );", $management );
+		$this->assertStringContainsString( "'extrachill/rename-guest-list-passes'", $management );
+		$this->assertStringContainsString( "'extrachill/rename-guest-list-passes'", $this->source( 'inc/Abilities/RsvpPassAbilities.php' ) );
+	}
+
 	public function test_host_screen_with_the_perk_off_opens_host_tools(): void {
 		$this->as_user( self::HOST_ID );
 

@@ -92,7 +92,7 @@ Connect your venue's own calendar so your shows come to Extra Chill on their own
 
 The calendar must be public. Shows marked private, confidential, tentative, or cancelled are never brought in. Everything else is added for review first, so nothing goes public until someone approves it.
 
-Select **Import now** to check for new shows right away, or **Disconnect** to stop.
+Select **Import now** to check for new shows right away, or **Disconnect** to stop. Disconnecting keeps shows already imported; it only stops future imports.
 
 ### Graphics
 

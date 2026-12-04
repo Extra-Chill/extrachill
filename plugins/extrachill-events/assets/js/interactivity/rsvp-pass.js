@@ -417,7 +417,7 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 		},
 
 		/**
-		 * Door list Check in: a ✅ before the name and a disabled green
+		 * Door list Check in: a check mark before the name and a disabled green
 		 * "Checked in" in place of the button (extrachill#1246).
 		 *
 		 * @return {Promise<void>} Settles when the request finishes.
@@ -446,6 +446,81 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 							: null;
 				} )
 				.catch( () => {
+					context.busy = false;
+				} );
+		},
+
+		/**
+		 * Door list group row Check in one more (extrachill#2178): redeem the
+		 * next pass in `groupQueue` and count it in "X of N in". A pass
+		 * another device already checked in is counted and the next one is
+		 * tried, so one tap always lets one more person in. The Name the rest
+		 * field of a pass that just checked in is disabled and hidden, so it
+		 * is never posted.
+		 *
+		 * @return {Promise<void>} Settles when the request finishes.
+		 */
+		redeemDoorGroupNext() {
+			const context = getContext();
+			const { ref } = getElement();
+			const row = ref && ref.closest ? ref.closest( 'li' ) : null;
+			const eventId = parseInt( context.eventId, 10 );
+			if ( ! eventId || context.busy ) {
+				return Promise.resolve();
+			}
+
+			const total = parseInt( context.groupTotal, 10 ) || 0;
+			const settle = () => {
+				const queue = context.groupQueue || [];
+				context.groupStatus = text( 'groupCount', '%1$d of %2$d in' )
+					.replace( '%1$d', String( context.groupCheckedIn ) )
+					.replace( '%2$d', String( total ) );
+				if ( ! queue.length ) {
+					context.checkedIn = true;
+					context.redeemDisplay = 'none';
+					context.checkedDisplay = null;
+				}
+			};
+			const next = () => {
+				const queue = context.groupQueue || [];
+				if ( ! queue.length ) {
+					return Promise.resolve();
+				}
+				const pass = queue[ 0 ];
+				const userId = parseInt( pass.userId, 10 ) || 0;
+				const passCode = pass.passCode || '';
+				return redeemPass( eventId, userId, passCode ).then(
+					( response ) => {
+						context.groupQueue = queue.slice( 1 );
+						context.groupCheckedIn =
+							( parseInt( context.groupCheckedIn, 10 ) || 0 ) + 1;
+						if ( passCode && row ) {
+							const field = row.querySelector(
+								'input[data-pass-code="' + passCode + '"]'
+							);
+							if ( field ) {
+								field.disabled = true;
+								const label = field.closest( 'label' );
+								if ( label ) {
+									label.hidden = true;
+								}
+							}
+						}
+						settle();
+						return response && response.already_redeemed
+							? next()
+							: undefined;
+					}
+				);
+			};
+
+			if ( ! ( context.groupQueue || [] ).length ) {
+				return Promise.resolve();
+			}
+			context.busy = true;
+			return next()
+				.catch( () => {} )
+				.then( () => {
 					context.busy = false;
 				} );
 		},

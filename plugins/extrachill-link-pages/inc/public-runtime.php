@@ -383,11 +383,14 @@ function ec_resolve_link_page_public_query() {
 	if ( $tab_path ) {
 		$tabs = ec_read_link_page_tabs( $resolved->ID );
 		$tab  = array_column( $tabs, null, 'slug' )[ $tab_path[1] ] ?? null;
-		if ( ! $tab ) {
+		// A tab with nothing to show is left out of the bar; its URL falls back to the page.
+		$visible = $tab ? ec_link_page_visible_tabs( $resolved->ID, $tabs ) : array();
+		if ( ! $tab || ! in_array( $tab['id'], array_column( $visible, 'id' ), true ) ) {
 			$base = $slug === $root_slug ? ec_link_page_public_base_url() : ec_get_link_page_public_url( $resolved->ID );
 			ec_link_page_public_redirect( $base, 302 );
 			return;
 		}
+		$tabs    = $visible;
 		$default = ec_link_page_default_tab( $resolved->ID, $tabs );
 		if ( ( $default['id'] ?? null ) === $tab['id'] ) {
 			// This alias is canonical today, but the owner can pick another default.
@@ -766,7 +769,7 @@ function ec_render_link_page_public_head( $link_page_id, $data, $projection ) {
 	if ( $tab ) {
 		$seo['title'] = $title;
 	}
-	$tabs   = ec_read_link_page_tabs( $link_page_id );
+	$tabs   = ec_link_page_visible_tabs( $link_page_id, ec_read_link_page_tabs( $link_page_id ) );
 	$active = $tab ?? ec_link_page_default_tab( $link_page_id, $tabs );
 	if ( $active ) {
 		$seo['canonical'] = ec_get_link_page_tab_url( $link_page_id, $active, $tabs );

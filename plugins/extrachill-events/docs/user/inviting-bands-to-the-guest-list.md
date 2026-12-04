@@ -8,12 +8,12 @@ The show's guest list has to be on before you can invite anyone. See [Hosting a 
 
 1. On the show's page, tap **Guest Check-In**, open **Host tools**, and find **Invite a band** under **Manage guest list**.
 2. Enter the **Band or management name** and the **Email for the invite link**.
-3. If each band gets a set number of spots, fill in **Spots for this band**.
+3. If each band gets a set number of spots, fill in **Spots for this band**. To give spots per member instead (say, 2 per member), clear that box and fill in **Band members** and **Spots per member**. A number in **Spots for this band** always wins.
 4. Tap **Send invite**.
 
 The band gets an email called "Add your guest list for" the show, with an **Add guest names** button. You'll also see their invite link right away. Tap **Copy invite link** if you want to text it too. This is the only time the link is shown, so copy it now if you need it.
 
-Each invite in your list shows how many names the band has added. If bands get a set number of spots, you can change a band's number and tap **Save spots**.
+Each invite in your list shows how many names the band has added. If bands get a set number of spots, you can change a band's number and tap **Save spots**. Leave **Spots** blank to use **Band members** × **Spots per member**, so adding a member gives the band more spots.
 
 ## If a Band Loses Their Link
 

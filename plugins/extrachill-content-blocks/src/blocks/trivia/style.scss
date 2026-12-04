@@ -213,14 +213,6 @@
 	margin-bottom: 0;
 }
 
-/* Add a subtle icon before justification */
-.trivia-block__justification::before {
-	content: "💡";
-	display: inline-block;
-	margin-right: 8px;
-	font-size: var(--font-size-base);
-}
-
 /* Score display component */
 .trivia-score {
 	margin: 20px 0;

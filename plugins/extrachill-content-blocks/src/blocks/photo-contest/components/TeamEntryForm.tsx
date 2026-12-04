@@ -159,7 +159,7 @@ export function TeamEntryForm( {
 			>
 				{ added ? (
 					<div className="extrachill-blocks-photo-contest-form-step">
-						<h3>Added { added.display_name } 🎉</h3>
+						<h3>Added { added.display_name }</h3>
 						<img
 							className="extrachill-blocks-photo-contest-preview"
 							src={ added.image_url }
@@ -206,7 +206,7 @@ export function TeamEntryForm( {
 							<div ref={ statusRef } aria-live="polite">
 								{ isSubmitting && (
 									<div className="notice notice-info extrachill-blocks-photo-contest-notice">
-										⏳ Uploading the photo… keep this screen
+										Uploading the photo… keep this screen
 										open. On cell data this can take up to
 										30 seconds.
 									</div>

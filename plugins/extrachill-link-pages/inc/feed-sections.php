@@ -18,7 +18,7 @@ function ec_register_link_page_feed_sources() {
 		'rss',
 		array(
 			'label'       => 'RSS / Atom',
-			'icon'        => '📡',
+			'icon'        => 'fas fa-rss',
 			'description' => 'Posts from any blog, newsletter or podcast. Paste the site address and its feed is found for you.',
 			'feed_items'  => 'ec_link_page_rss_feed_items',
 			'connect'     => 'ec_connect_link_page_rss_source',
@@ -124,19 +124,21 @@ function ec_merge_link_page_feed_items( array $groups, $limit = 10, $today = nul
 				continue;
 			}
 			$items[] = array(
-				'title'         => $item['title'],
-				'url'           => $url,
-				'date'          => $date,
-				'day'           => $day,
-				'image'         => ec_link_page_thumbnail_url( $item['image'] ?? '' ),
-				'excerpt'       => $item['excerpt'] ?? '',
+				'title'             => $item['title'],
+				'url'               => $url,
+				'date'              => $date,
+				'day'               => $day,
+				'image'             => ec_link_page_thumbnail_url( $item['image'] ?? '' ),
+				'excerpt'           => $item['excerpt'] ?? '',
 				// Optional formatted price (shown in place of the date) and stock flag.
-				'price'         => is_scalar( $item['price'] ?? null ) ? (string) $item['price'] : '',
-				'regular_price' => is_scalar( $item['regular_price'] ?? null ) ? (string) $item['regular_price'] : '',
-				'in_stock'      => ! isset( $item['in_stock'] ) || (bool) $item['in_stock'],
-				'order'         => $order,
-				'source'        => $group['label'],
-				'source_index'  => $source_index,
+				'price'             => is_scalar( $item['price'] ?? null ) ? (string) $item['price'] : '',
+				'regular_price'     => is_scalar( $item['regular_price'] ?? null ) ? (string) $item['regular_price'] : '',
+				'in_stock'          => ! isset( $item['in_stock'] ) || (bool) $item['in_stock'],
+				'presale_ships_by'  => is_string( $item['presale_ships_by'] ?? null ) ? $item['presale_ships_by'] : '',
+				'presale_remaining' => max( 0, (int) ( $item['presale_remaining'] ?? 0 ) ),
+				'order'             => $order,
+				'source'            => $group['label'],
+				'source_index'      => $source_index,
 			);
 		}
 	}
@@ -185,4 +187,42 @@ function ec_render_link_page_feed( $section, $link_page_id ) {
 	ob_start();
 	require EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'templates/components/feed.php';
 	return ob_get_clean();
+}
+
+/**
+ * Count the items one configured source would show, capped at `$limit`.
+ *
+ * Calls the source's `feed_items` callback (RSS reads stored items only;
+ * nothing is fetched). Results are remembered for the request, so the tab
+ * bar, route and editor checks share one read per source.
+ *
+ * @param int    $link_page_id    Link Page ID.
+ * @param string $owner_reference Page owner reference.
+ * @param mixed  $source          Configured source.
+ * @param int    $limit           Maximum items to ask for.
+ * @return int
+ */
+function ec_link_page_feed_source_item_count( $link_page_id, $owner_reference, $source, $limit = 1 ) {
+	$descriptor = is_array( $source ) ? ec_link_page_section_source_registry()->get( (string) ( $source['type'] ?? '' ) ) : null;
+	if ( ! is_callable( $descriptor['feed_items'] ?? null ) ) {
+		return 0;
+	}
+	$limit = max( 1, min( 25, (int) $limit ) );
+	$key   = (int) $link_page_id . '|' . $owner_reference . '|' . wp_json_encode( $source );
+	$memo  = $GLOBALS['ec_link_page_feed_item_counts'][ $key ] ?? null;
+	// A smaller earlier read still answers when it was not full.
+	if ( is_array( $memo ) && ( $memo['limit'] >= $limit || $memo['count'] < $memo['limit'] ) ) {
+		return min( $memo['count'], $limit );
+	}
+	$context = array(
+		'owner_reference' => (string) $owner_reference,
+		'link_page_id'    => (int) $link_page_id,
+	);
+	$items   = ec_invoke_link_page_section_source_callback( $descriptor['feed_items'], array( $context, $source, $limit ) );
+	$count   = is_array( $items ) ? min( $limit, count( array_filter( $items, 'is_array' ) ) ) : 0;
+	$GLOBALS['ec_link_page_feed_item_counts'][ $key ] = array(
+		'count' => $count,
+		'limit' => $limit,
+	);
+	return $count;
 }

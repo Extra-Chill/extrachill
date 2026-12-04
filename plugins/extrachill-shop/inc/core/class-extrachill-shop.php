@@ -47,6 +47,8 @@ class ExtraChillShop {
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/seller-permissions.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/legal-documents.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/checkout-terms.php';
+		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/presale.php';
+		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/presale-checkout.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/order-seller-index.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/ticket-orders.php';
 		require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/shop-manager.php';

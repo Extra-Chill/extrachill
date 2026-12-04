@@ -25,7 +25,9 @@ if ( ! function_exists( 'esc_attr' ) ) {
 	function esc_attr( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES ); }
 }
 if ( ! function_exists( 'get_term_by' ) ) {
-	function get_term_by( $field, $value, $taxonomy = '' ) { return false; }
+	function get_term_by( $field, $value, $taxonomy = '' ) {
+		return isset( $GLOBALS['test_term_by'] ) ? ( $GLOBALS['test_term_by'] )( $field, $value, $taxonomy ) : false;
+	}
 }
 if ( ! function_exists( 'extrachill_rate_limit_admit' ) ) {
 	// Mirrors extrachill-network's fixed-window limiter: true, retry seconds or WP_Error.
@@ -62,6 +64,8 @@ final class InPersonSalesTest extends \PHPUnit\Framework\TestCase {
 	protected function setUp(): void {
 		// The products, seller and Stripe account of BuyNowCheckoutTest.
 		$GLOBALS['test_options']             = array();
+		// CommerceFeeTest leaves a network fee override behind; use default rates.
+		unset( $GLOBALS['test_site_options']['extrachill_commerce_fees'] );
 		$GLOBALS['test_post_meta']           = array();
 		$GLOBALS['test_orders']              = array();
 		$GLOBALS['stripe_session_ids']       = array();

@@ -85,7 +85,52 @@ export const sectionIdsForTab = ( tabs, index, sections ) => {
 	return [ ...own, ...all.filter( ( id ) => ! claimed.includes( id ) ) ];
 };
 
+/**
+ * Suggestion text for a preset: its name plus what it would hold now.
+ *
+ * @param {string}      name   Preset label.
+ * @param {Object|null} status Preset state from the layout document.
+ * @return {string} Label such as "Shows · 3 upcoming".
+ */
+export const suggestionLabel = ( name, status ) =>
+	status?.summary ? `${ name } · ${ status.summary }` : String( name );
+
+/**
+ * Whether "Set up my page" has something to do: the page still has only the
+ * default layout, or a preset with items is not on the page yet.
+ *
+ * @param {Array}  tabs    Tabs.
+ * @param {Object} presets Preset state from the layout document.
+ * @return {boolean} Whether to offer the button.
+ */
+export const canSetUp = ( tabs, presets ) =>
+	tabs.length <= 1 ||
+	Object.values( presets || {} ).some( ( status ) => status?.addable );
+
+export const HIDDEN_TAB_TEXT = 'Hidden until it has something to show';
+
 const fieldLabel = ( key, field ) => field?.label || key.replace( /_/g, ' ' );
+
+/**
+ * Decorative source icon. `icon` is a Font Awesome class list from the source
+ * descriptor (Font Awesome is enqueued with the editor).
+ *
+ * @param {Object} props           Props.
+ * @param {string} props.icon      Font Awesome classes, e.g. `fas fa-rss`.
+ * @param {string} props.className Extra classes.
+ * @return {Element|null} Icon or nothing.
+ */
+function SourceIcon( { icon, className = '' } ) {
+	if ( ! icon ) {
+		return null;
+	}
+	return (
+		<i
+			className={ `${ icon }${ className ? ' ' + className : '' }` }
+			aria-hidden="true"
+		/>
+	);
+}
 
 const castField = ( field, value ) =>
 	field?.type === 'integer' ? Number( value ) : value;
@@ -131,6 +176,7 @@ function FieldInput( {
 function TabPill( {
 	tab,
 	isDefault,
+	hidden,
 	index,
 	count,
 	selected,
@@ -234,6 +280,15 @@ function TabPill( {
 							(default)
 						</span>
 					) }
+					{ hidden && (
+						<span
+							className="ec-lpe-tab-pill__hidden"
+							title={ HIDDEN_TAB_TEXT }
+						>
+							{ ' ' }
+							(hidden)
+						</span>
+					) }
 				</button>
 			) }
 			<span id={ `${ tab.id }-reorder-hint` } hidden>
@@ -316,8 +371,10 @@ function TabPill( {
 export function TabBar( {
 	tabs,
 	defaultTabId,
+	hiddenTabIds = [],
 	selected,
 	presets,
+	presetStatus = {},
 	onSelect,
 	onCreate,
 	onApplyPreset,
@@ -358,6 +415,7 @@ export function TabBar( {
 						key={ tab.id }
 						tab={ tab }
 						isDefault={ defaultTabId === tab.id }
+						hidden={ hiddenTabIds.includes( tab.id ) }
 						index={ index }
 						count={ tabs.length }
 						selected={ selected === tab.id }
@@ -436,19 +494,37 @@ export function TabBar( {
 							aria-label="Suggested tabs"
 						>
 							<span>Suggestions:</span>
-							{ suggestions.map( ( [ key, name ] ) => (
-								<button
-									type="button"
-									key={ key }
-									className="button-secondary button-small"
-									onClick={ () => {
-										onApplyPreset( key );
-										setAdding( false );
-									} }
-								>
-									{ name }
-								</button>
-							) ) }
+							{ suggestions.map( ( [ key, name ] ) => {
+								const status = presetStatus[ key ];
+								return (
+									<span
+										key={ key }
+										className="ec-lpe-suggestion"
+									>
+										<button
+											type="button"
+											className="button-secondary button-small"
+											onClick={ () => {
+												onApplyPreset( key );
+												setAdding( false );
+											} }
+										>
+											{ suggestionLabel( name, status ) }
+										</button>
+										{ 0 === status?.count &&
+											status?.action?.url && (
+												<a
+													className="button-tertiary button-small"
+													href={ status.action.url }
+													target="_blank"
+													rel="noopener noreferrer"
+												>
+													{ status.action.label }
+												</a>
+											) }
+									</span>
+								);
+							} ) }
 						</div>
 					) }
 				</div>
@@ -465,12 +541,16 @@ export function TabBar( {
  * @param {Array}                    props.sources   Source descriptors.
  * @param {(source: Object) => void} props.onConnect Called with the new source config.
  * @param {() => void}               props.onCancel  Close the picker.
+ * @param {() => void}               props.onBack    Called when the connect form goes back.
+ * @param {string}                   props.error     Connect error, shown in the form.
  * @param {string}                   props.heading   Accessible group label.
  */
 export function SourcePicker( {
 	sources,
 	onConnect,
 	onCancel,
+	onBack,
+	error = '',
 	heading = 'Choose a source',
 } ) {
 	const fieldId = useId();
@@ -491,7 +571,7 @@ export function SourcePicker( {
 				className="ec-surface-card ec-lpe-connect"
 			>
 				<h4>
-					<span aria-hidden="true">{ descriptor.icon }</span> Connect{ ' ' }
+					<SourceIcon icon={ descriptor.icon } /> Connect{ ' ' }
 					{ descriptor.label }
 				</h4>
 				{ fields.map( ( [ key, field ] ) => (
@@ -513,6 +593,11 @@ export function SourcePicker( {
 						} }
 					/>
 				) ) }
+				{ error && (
+					<p className="notice notice-error" role="alert">
+						{ error }
+					</p>
+				) }
 				<div className="ec-lpe-tab-builder__actions">
 					<button
 						type="button"
@@ -528,6 +613,7 @@ export function SourcePicker( {
 						onClick={ () => {
 							setPicked( null );
 							setValues( {} );
+							onBack?.();
 						} }
 					>
 						Back
@@ -554,12 +640,10 @@ export function SourcePicker( {
 									: onConnect( { type: source.id } )
 							}
 						>
-							<span
+							<SourceIcon
+								icon={ source.icon }
 								className="ec-lpe-source-card__icon"
-								aria-hidden="true"
-							>
-								{ source.icon }
-							</span>
+							/>
 							<strong>{ source.label }</strong>
 							{ source.description && (
 								<span>{ source.description }</span>
@@ -603,7 +687,7 @@ export const statusText = ( status ) => {
 		: items;
 };
 
-function FeedSection( { section, sources, save, remove } ) {
+function FeedSection( { section, sources, save, remove, connectError } ) {
 	const fieldId = useId();
 	const [ title, setTitle ] = useState( section.section_title || '' );
 	const [ limit, setLimit ] = useState( section.source_config?.limit || 10 );
@@ -661,9 +745,7 @@ function FeedSection( { section, sources, save, remove } ) {
 								key={ `${ item.config.type }-${ i }` }
 								className="ec-lpe-source"
 							>
-								<span aria-hidden="true">
-									{ descriptor?.icon }
-								</span>{ ' ' }
+								<SourceIcon icon={ descriptor?.icon } />{ ' ' }
 								<strong>{ sourceName( item.config ) }</strong>
 								{ primary && item.config[ primary[ 0 ] ] && (
 									<small>
@@ -708,6 +790,7 @@ function FeedSection( { section, sources, save, remove } ) {
 					<SourcePicker
 						sources={ sources }
 						heading="Add a source to this section"
+						error={ connectError }
 						onCancel={ () => setPicking( false ) }
 						onConnect={ ( config ) =>
 							// A successful save remounts this section; a failed
@@ -716,7 +799,8 @@ function FeedSection( { section, sources, save, remove } ) {
 								payload( [
 									...list.map( ( item ) => item.config ),
 									config,
-								] )
+								] ),
+								{ inline: true }
 							)
 						}
 					/>
@@ -800,11 +884,19 @@ function FeedSection( { section, sources, save, remove } ) {
 	);
 }
 
-export default function PageLayout( { pageId, config, dirty, onSaved } ) {
+export default function PageLayout( {
+	pageId,
+	config,
+	dirty,
+	onSaved,
+	needsPhoto = false,
+} ) {
 	const defaultTabFieldId = useId();
 	const [ layout, setLayout ] = useState( null );
 	const [ busy, setBusy ] = useState( false );
 	const [ error, setError ] = useState( '' );
+	const [ connectError, setConnectError ] = useState( '' );
+	const [ notice, setNotice ] = useState( '' );
 	const [ selected, setSelected ] = useState( null );
 	const [ picking, setPicking ] = useState( false );
 	const [ generation, setGeneration ] = useState( 0 );
@@ -832,20 +924,33 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 	const defaultTabId = layout?.default_tab_id ?? tabs[ 0 ]?.id;
 	const sections = layout?.sections || [];
 	const sources = config.sources || [];
-	const mutate = async ( name, input = {} ) => {
+	const hiddenTabIds = layout?.hidden_tab_ids || [];
+	const presetStatus = layout?.presets || {};
+	// `inline` failures belong to the connect form, not the panel.
+	const mutate = async ( name, input = {}, { inline = false } = {} ) => {
 		setBusy( true );
 		setError( '' );
+		setConnectError( '' );
+		setNotice( '' );
 		try {
 			const result = await run( name, {
 				link_page_id: pageId,
 				...input,
 			} );
-			setLayout( result );
+			// Edits return tabs without preset state (it reads every
+			// source); keep the last state the list or set-up call returned.
+			setLayout( ( previous ) =>
+				result && ! result.presets && previous?.presets
+					? { ...result, presets: previous.presets }
+					: result
+			);
 			setGeneration( ( previous ) => previous + 1 );
 			await onSaved();
 			return result;
 		} catch ( failure ) {
-			setError( failure.message || 'Could not save page layout.' );
+			( inline ? setConnectError : setError )(
+				failure.message || 'Could not save page layout.'
+			);
 			return null;
 		} finally {
 			setBusy( false );
@@ -865,6 +970,28 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 		tabs.length ? 0 : -1
 	);
 	const activeTab = tabs[ selectedIndex ] || null;
+	const setUp = async () => {
+		const before = tabs.length;
+		const result = await mutate( 'setup-link-page-layout' );
+		if ( ! result ) {
+			return;
+		}
+		const photoStep = needsPhoto
+			? 'Next: add a profile photo on the Info tab.'
+			: '';
+		if ( ( result.tabs || [] ).length === before ) {
+			setNotice(
+				[
+					'Nothing new to add yet. Tabs for shows, merch and Extra Chill coverage appear once you have some.',
+					photoStep,
+				]
+					.filter( Boolean )
+					.join( ' ' )
+			);
+		} else if ( photoStep ) {
+			setNotice( `Your page is set up. ${ photoStep }` );
+		}
+	};
 	const shown = sectionIdsForTab( tabs, selectedIndex, sections )
 		.map( ( id ) => sections.find( ( section ) => section.id === id ) )
 		.filter( Boolean );
@@ -884,6 +1011,11 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 					{ error }
 				</p>
 			) }
+			{ notice && (
+				<p className="notice notice-info" role="status">
+					{ notice }
+				</p>
+			) }
 			{ ! layout && ! error && <p role="status">Loading layout…</p> }
 			<fieldset
 				className="ec-lpe-layout__builder"
@@ -891,6 +1023,21 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 				aria-busy={ busy }
 			>
 				<legend>Tabs</legend>
+				{ layout && canSetUp( tabs, presetStatus ) && (
+					<div className="ec-lpe-tab-builder__actions">
+						<button
+							type="button"
+							className="button-primary button-small"
+							onClick={ setUp }
+						>
+							Set up my page
+						</button>
+						<span>
+							Adds a tab for each thing Extra Chill already has
+							for you, like shows, merch or coverage.
+						</span>
+					</div>
+				) }
 				{ tabs.length > 0 && (
 					<label htmlFor={ defaultTabFieldId }>
 						Default tab
@@ -914,8 +1061,10 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 				<TabBar
 					tabs={ tabs }
 					defaultTabId={ defaultTabId }
+					hiddenTabIds={ hiddenTabIds }
 					selected={ activeTab?.id || null }
 					presets={ config.presets }
+					presetStatus={ presetStatus }
 					onSelect={ setSelected }
 					onCreate={ async ( label ) =>
 						selectNewTab(
@@ -955,6 +1104,11 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 							? `${ activeTab.label } sections`
 							: 'Sections' }
 					</h3>
+					{ activeTab && hiddenTabIds.includes( activeTab.id ) && (
+						<p className="notice notice-info">
+							{ HIDDEN_TAB_TEXT } on your public page.
+						</p>
+					) }
 					{ ! shown.length && <p>No sections on this tab yet.</p> }
 					<ul className="ec-lpe-section-list">
 						{ shown.map( ( section ) =>
@@ -963,10 +1117,12 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 									key={ `${ section.id }-${ generation }` }
 									section={ section }
 									sources={ sources }
-									save={ ( fields ) =>
+									connectError={ connectError }
+									save={ ( fields, options ) =>
 										mutate(
 											'update-link-page-feed-section',
-											fields
+											fields,
+											options
 										)
 									}
 									remove={ () =>
@@ -997,7 +1153,12 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 						<SourcePicker
 							sources={ sources }
 							heading="Choose a section source"
-							onCancel={ () => setPicking( false ) }
+							error={ connectError }
+							onBack={ () => setConnectError( '' ) }
+							onCancel={ () => {
+								setPicking( false );
+								setConnectError( '' );
+							} }
 							onConnect={ async ( source ) => {
 								const result = await mutate(
 									'add-link-page-feed-section',
@@ -1009,7 +1170,8 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 											limit: 10,
 											sources: [ source ],
 										},
-									}
+									},
+									{ inline: true }
 								);
 								if ( result ) {
 									setPicking( false );

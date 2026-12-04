@@ -192,7 +192,7 @@ export function SubmissionForm( {
 						className="button-primary button-large extrachill-blocks-photo-contest-upload"
 						onClick={ () => pageFileRef.current?.click() }
 					>
-						📸 Upload your costume photo
+						Upload your costume photo
 					</button>
 					<input
 						ref={ pageFileRef }
@@ -212,7 +212,7 @@ export function SubmissionForm( {
 						<h3>
 							{ alreadyEntered
 								? "You already entered, here's your entry"
-								: `You're in, ${ submitted.display_name }! 🎉` }
+								: `You're in, ${ submitted.display_name }!` }
 						</h3>
 						<img
 							className="extrachill-blocks-photo-contest-preview"
@@ -244,7 +244,7 @@ export function SubmissionForm( {
 							<div ref={ statusRef } aria-live="polite">
 								{ isSubmitting && (
 									<div className="notice notice-info extrachill-blocks-photo-contest-notice">
-										⏳ Uploading the photo… keep this screen
+										Uploading the photo… keep this screen
 										open. On cell data this can take up to
 										30 seconds.
 									</div>

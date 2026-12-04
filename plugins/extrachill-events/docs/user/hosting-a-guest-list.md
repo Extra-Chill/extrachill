@@ -6,7 +6,9 @@ A guest list lets you put friends, press, and the band's people on the list for 
 
 Anyone on the venue's team or the promoter's team for a show can run its guest list. Management companies and booking agencies set up as a promoter on Extra Chill count as promoters.
 
-Log in, open the show's page on the [Events Calendar](https://events.extrachill.com/), and tap the red **Guest Check-In** button. Your host tools, including **Manage guest list**, are under the check-in list in **Host tools**. If you don't see the button, your account isn't on the team for that show's venue or promoter.
+Venue teams: log in, open [Venue settings](https://events.extrachill.com/venue-settings), and tap **Check in** on the show in the **Door** tab. The Door tab lists your venue's shows from today through the next two weeks, guest list on or off. Bookmark `https://events.extrachill.com/venue-settings?venue_id=<your venue's number>#tab-door` to open it in one tap.
+
+You can also open the show's page on the [Events Calendar](https://events.extrachill.com/) and tap the red **Guest Check-In** button. Promoter teams use this button. Your host tools, including **Manage guest list**, are under the check-in list in **Host tools**. If you don't see the Door tab or the button, your account isn't on the team for that show's venue or promoter.
 
 Bands and managers who aren't on the team can still put names on the list. You can invite them, or they can ask from the guest list page. See [Inviting Bands to the Guest List](inviting-bands-to-the-guest-list.md).
 
@@ -22,7 +24,7 @@ You can add names yourself in all three. Shows that had a guest list before this
 
 ## Turn It On
 
-1. Open the show's page and tap the red **Guest Check-In** button. Only your team sees it. On the check-in screen, open **Host tools** and find **Manage guest list**. Host tools start open while the guest list is off.
+1. Tap **Check in** on the show in the **Door** tab of Venue settings, or open the show's page and tap the red **Guest Check-In** button. Only your team sees them. On the check-in screen, open **Host tools** and find **Manage guest list**. Host tools start open while the guest list is off.
 2. Pick **Who gets on the guest list**.
 3. For **Password**, type a **Guest list password**. The other two don't need one.
 4. Set **Guest list spots**. Enter 0 for unlimited spots.
@@ -61,8 +63,9 @@ Every pass shows artwork above the guest's QR code. The emailed copy of the pass
 Comps don't need the password. Add a name and that person is on the list.
 
 1. Under **Add a guest**, type the **Guest name**.
-2. Add their email if you have it. They'll get their pass by email.
-3. Tap **Add to guest list**.
+2. Bringing friends? Pick **Plus-ones** (+1 up to +10). Picking +3 adds "Jake +1", "Jake +2" and "Jake +3" under "Jake", the same as typing them. Each plus-one uses a spot. If the list doesn't have room for the whole party, nobody is added and you'll see how many spots are left.
+3. Add their email if you have it. They'll get their pass by email.
+4. Tap **Add to guest list**.
 
 You'll see "(name) is on the list" with their pass link. Tap **Copy pass link** and text it to them so they have their pass at the door. On the check-in list, your comps show "Added by" with your name.
 

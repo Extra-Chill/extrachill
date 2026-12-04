@@ -42,10 +42,10 @@ interface TriviaQuestion {
 }
 
 const DEFAULT_RESULT_MESSAGES: ResultMessages = {
-	excellent: '🏆 Trivia Master!',
-	good: '🎉 Great Job!',
-	okay: '👍 Not Bad!',
-	poor: '🤔 Keep Trying!',
+	excellent: 'Trivia Master!',
+	good: 'Great Job!',
+	okay: 'Not Bad!',
+	poor: 'Keep Trying!',
 };
 
 const DEFAULT_SCORE_RANGES: ScoreRanges = {

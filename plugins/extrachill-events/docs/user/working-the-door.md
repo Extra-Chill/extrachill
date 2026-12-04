@@ -4,11 +4,17 @@ Check guests in fast from your phone. Scan a pass, or find the name on the check
 
 ## Before Doors
 
-1. Log in on your phone with an account on the venue's team or the promoter's team for the show.
-2. Open the show's page on the [Events Calendar](https://events.extrachill.com/).
-3. Tap the red **Guest Check-In** button.
+1. Log in on your phone with an account on the venue's team.
+2. Open [Venue settings](https://events.extrachill.com/venue-settings). The **Door** tab opens first.
+3. Tap **Check in** on tonight's show.
 
-**Guest Check-In** opens the show's guest list page (the show's page address with "guest-list" on the end). Only your team sees the button, and only your team gets the check-in screen there. Guests and the public never do.
+The **Door** tab lists your venue's shows from today through the next two weeks. Tonight's show is on top with a **Tonight** label. Each show has its date and time, a count like "3 of 40 checked in", and one big **Check in** button. Shows with the guest list off are there too. Their button opens the screen where you turn the guest list on.
+
+Bookmark the Door tab on your phone's home screen to get there in one tap. The link is `https://events.extrachill.com/venue-settings?venue_id=<your venue's number>#tab-door`. Open the Door tab once and copy the address from your browser to get yours.
+
+On a promoter's team? Open the show's page on the [Events Calendar](https://events.extrachill.com/) and tap the red **Guest Check-In** button. Venue teams can use that button too.
+
+**Check in** and **Guest Check-In** both open the show's guest list page (the show's page address with "guest-list" on the end). Only your team sees the Door tab and the button, and only your team gets the check-in screen there. Guests and the public never do.
 
 ## The Check-In Screen
 
@@ -20,7 +26,14 @@ The check-in list comes first. Everyone with a pass for the show is in one list,
 - Ticket buyers, marked "Ticket ·" before their name.
 - People who marked themselves Going with their Extra Chill account and got a pass.
 
-Plus-ones, like "Jake +1", sit right under the person they came with. Each name has a big green **Check in** button. Tap it and the name gets a ✅ and a green **Checked in**. People who are checked in already show the same.
+Each name has a big green **Check in** button. Tap it and the name gets a ✅ and a green **Checked in**. People who are checked in already show the same.
+
+## One Name, Several Tickets
+
+When one name holds more than one pass, like "Mike" with "Mike +1" through "Mike +9", or several tickets bought in one order, the list shows that name once with a count, like "2 of 10 in".
+
+- Tap **Check in one more** for each person who walks in with that name. The count goes up by one each tap. When everyone is in, you'll see **All checked in**.
+- If someone from the group will come in later on their own, tap **Name the rest**. Type their name next to one of the passes still out, then tap **Save names**. Leave a line blank to keep it under the group. Each named person gets their own row on the list and checks in on their own. Their spot doesn't change.
 
 Under the list:
 

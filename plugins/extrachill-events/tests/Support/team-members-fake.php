@@ -34,7 +34,7 @@ if ( ! function_exists( 'ec_team_fake_partition' ) ) {
 			return str_replace( array( 'ec_team_members', 'team_type ASC, ', 'team_term_id' ), array( 'ec_venue_members', '', 'venue_term_id' ), $query );
 		}
 		$type  = $type[1];
-		$query = preg_replace( '/((?:\w+\.)?)id, \1team_term_id AS ' . $type . '_term_id, .*?\1revoked_at(?:, \1revoked_by_user_id)?(?= FROM)/', '$1*', $query );
+		$query = preg_replace( '/((?:\w+\.)?)id, \1team_term_id AS ' . $type . '_term_id, .*?\1revoked_at(?:, \1revoked_by_user_id)?(?:, \1access_changed_by_user_id, \1access_changed_at)?(?= FROM)/', '$1*', $query );
 		$query = preg_replace( "/(?:\\w+\\.)?team_type = (?:'(?:venue|promoter)'|\\w+\\.team_type) AND /", '', $query );
 		$query = str_replace( array( 'ec_team_members', 'team_term_id' ), array( 'ec_' . $type . '_members', $type . '_term_id' ), $query );
 		return $query;
