@@ -113,7 +113,7 @@ const flush = async () => {
 	} );
 };
 
-const render = async () => {
+const render = async ( props = {} ) => {
 	await act( async () => {
 		root.render(
 			<PageLayout
@@ -121,6 +121,7 @@ const render = async () => {
 				config={ CONFIG }
 				dirty={ false }
 				onSaved={ () => Promise.resolve() }
+				{ ...props }
 			/>
 		);
 	} );
@@ -657,5 +658,42 @@ describe( 'set up my page', () => {
 		expect(
 			container.querySelector( '[role="status"]' ).textContent
 		).toContain( 'Nothing new to add yet.' );
+		expect( container.textContent ).not.toContain( 'add a profile photo' );
+	} );
+
+	it( 'points to the profile photo after set-up when the page has none', async () => {
+		const single = () => ( {
+			...layoutDoc(),
+			tabs: [ layoutDoc().tabs[ 0 ] ],
+			hidden_tab_ids: [],
+			presets: {},
+		} );
+		apiFetch.mockImplementation( () => Promise.resolve( single() ) );
+		await render( { needsPhoto: true } );
+		await click( byText( 'button', 'Set up my page' ) );
+		const status = container.querySelector( '[role="status"]' );
+		expect( status.textContent ).toContain( 'Nothing new to add yet.' );
+		expect( status.textContent ).toContain(
+			'Next: add a profile photo on the Info tab.'
+		);
+	} );
+
+	it( 'adds the photo step when set-up adds tabs', async () => {
+		const single = {
+			...layoutDoc(),
+			tabs: [ layoutDoc().tabs[ 0 ] ],
+			hidden_tab_ids: [],
+			presets: {},
+		};
+		apiFetch.mockImplementation( ( { path } ) =>
+			Promise.resolve(
+				path.includes( 'setup-link-page-layout' ) ? layoutDoc() : single
+			)
+		);
+		await render( { needsPhoto: true } );
+		await click( byText( 'button', 'Set up my page' ) );
+		expect( container.querySelector( '[role="status"]' ).textContent ).toBe(
+			'Your page is set up. Next: add a profile photo on the Info tab.'
+		);
 	} );
 } );

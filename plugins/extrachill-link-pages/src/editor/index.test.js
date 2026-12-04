@@ -387,6 +387,89 @@ describe( 'portable editor behavior', () => {
 		await act( async () => root.unmount() );
 	} );
 
+	it( 'asks for a photo in the empty-page banner when there is no image', async () => {
+		window.ecLinkPageEditorAdapters[ 'test-adapter' ] = {
+			read: jest.fn( async () =>
+				documentFor( 'a', { link_sections: [] } )
+			),
+			save: jest.fn(),
+			infoPanel: () => null,
+		};
+		const { container, root } = await renderEditor(
+			configuration( { pageLayout: { presets: {}, sources: [] } } )
+		);
+		const banner = container.querySelector( '.ec-editor__first-steps' );
+		expect( banner.textContent ).toContain(
+			'Add a photo and short bio on the Info tab'
+		);
+		expect( banner.textContent ).toContain(
+			'Set up my page on the Layout tab'
+		);
+		expect(
+			container.querySelector( '.ec-editor__photo-nudge' )
+		).toBeNull();
+		await act( async () => root.unmount() );
+	} );
+
+	it( 'nudges a page with links but no photo toward the Info tab', async () => {
+		window.ecLinkPageEditorAdapters[ 'test-adapter' ] = {
+			read: jest.fn( async () => documentFor() ),
+			save: jest.fn(),
+			infoPanel: () => <p className="test-info-panel">Info</p>,
+		};
+		const { container, root } = await renderEditor();
+		await act( async () =>
+			container.querySelector( '[role="tab"][id$="-links"]' ).click()
+		);
+		const nudge = container.querySelector( '.ec-editor__photo-nudge' );
+		expect( nudge.className ).toBe(
+			'notice notice-info ec-editor__photo-nudge'
+		);
+		expect( nudge.textContent ).toContain(
+			'Add a profile photo on the Info tab'
+		);
+		await act( async () => nudge.querySelector( 'button' ).click() );
+		expect(
+			container
+				.querySelector( '[role="tab"][id$="-info"]' )
+				.getAttribute( 'aria-selected' )
+		).toBe( 'true' );
+		expect( container.querySelector( '.test-info-panel' ) ).not.toBeNull();
+		await act( async () => root.unmount() );
+	} );
+
+	it( 'hides the photo nudge once the page has an image', async () => {
+		window.ecLinkPageEditorAdapters[ 'test-adapter' ] = {
+			read: jest.fn( async () => ( {
+				...documentFor(),
+				identity: {
+					id: 'a',
+					name: 'Identity a',
+					image_url: 'https://example.com/photo.jpg',
+				},
+			} ) ),
+			save: jest.fn(),
+			infoPanel: () => null,
+		};
+		const { container, root } = await renderEditor();
+		expect(
+			container.querySelector( '.ec-editor__photo-nudge' )
+		).toBeNull();
+		await act( async () => root.unmount() );
+	} );
+
+	it( 'skips the photo nudge without an info panel', async () => {
+		window.ecLinkPageEditorAdapters[ 'test-adapter' ] = {
+			read: jest.fn( async () => documentFor() ),
+			save: jest.fn(),
+		};
+		const { container, root } = await renderEditor();
+		expect(
+			container.querySelector( '.ec-editor__photo-nudge' )
+		).toBeNull();
+		await act( async () => root.unmount() );
+	} );
+
 	it( 'shows Saved for an unchanged page with content', async () => {
 		window.ecLinkPageEditorAdapters[ 'test-adapter' ] = {
 			read: jest.fn( async () => documentFor() ),

@@ -867,7 +867,13 @@ function FeedSection( { section, sources, save, remove, connectError } ) {
 	);
 }
 
-export default function PageLayout( { pageId, config, dirty, onSaved } ) {
+export default function PageLayout( {
+	pageId,
+	config,
+	dirty,
+	onSaved,
+	needsPhoto = false,
+} ) {
 	const defaultTabFieldId = useId();
 	const [ layout, setLayout ] = useState( null );
 	const [ busy, setBusy ] = useState( false );
@@ -950,10 +956,23 @@ export default function PageLayout( { pageId, config, dirty, onSaved } ) {
 	const setUp = async () => {
 		const before = tabs.length;
 		const result = await mutate( 'setup-link-page-layout' );
-		if ( result && ( result.tabs || [] ).length === before ) {
+		if ( ! result ) {
+			return;
+		}
+		const photoStep = needsPhoto
+			? 'Next: add a profile photo on the Info tab.'
+			: '';
+		if ( ( result.tabs || [] ).length === before ) {
 			setNotice(
-				'Nothing new to add yet. Tabs for shows, merch and Extra Chill coverage appear once you have some.'
+				[
+					'Nothing new to add yet. Tabs for shows, merch and Extra Chill coverage appear once you have some.',
+					photoStep,
+				]
+					.filter( Boolean )
+					.join( ' ' )
 			);
+		} else if ( photoStep ) {
+			setNotice( `Your page is set up. ${ photoStep }` );
 		}
 	};
 	const shown = sectionIdsForTab( tabs, selectedIndex, sections )
