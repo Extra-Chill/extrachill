@@ -42,6 +42,7 @@
  * @var string     $host_tools_html extrachill_events_guest_list_host_tools_html() result.
  * @var bool       $host_tools_open Whether the host tools section starts open.
  * @var int[]|null $added_counts    [ added, already listed, not added ] after an add, else null.
+ * @var array|null $image_review    `{ names, count }` read from a photo, awaiting the host's check, else null.
  * @var string     $buy_tickets_url   Event ticket page while the sale is open, else ''.
  * @var string     $buy_tickets_qr    Buy tickets QR image URL, '' while the sale is closed.
  * @var array|null $ticket_report     Sales report (extrachill/get-show-ticket-report), or null.
@@ -213,10 +214,27 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<input type="hidden" name="action" value="ec_guest_list_bulk_add">
 			<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
 			<?php wp_nonce_field( 'ec_guest_list_bulk_add_' . $event_id, '_wpnonce', false ); ?>
+			<?php if ( null !== $image_review ) : ?>
+				<?php if ( $image_review['count'] > 0 ) : ?>
+					<p class="notice notice-info" role="status">
+						<?php
+						printf(
+							/* translators: %d: number of names read from the photo. */
+							esc_html( _n( 'We read %d name from your photo. Nothing is added yet: check the list below, fix any mistakes, then tap Add names.', 'We read %d names from your photo. Nothing is added yet: check the list below, fix any mistakes, then tap Add names.', (int) $image_review['count'], 'extrachill-events' ) ),
+							(int) $image_review['count']
+						);
+						?>
+					</p>
+				<?php else : ?>
+					<p class="notice notice-error" role="status"><?php esc_html_e( 'We couldn\'t read any names from that photo. Try a clearer photo, or type the names.', 'extrachill-events' ); ?></p>
+				<?php endif; ?>
+			<?php endif; ?>
 			<label for="ec-guest-list-door-names"><?php esc_html_e( 'Paste names, one per line', 'extrachill-events' ); ?></label>
-			<textarea id="ec-guest-list-door-names" name="names" rows="5" autocomplete="off"></textarea>
+			<textarea id="ec-guest-list-door-names" name="names" rows="<?php echo esc_attr( (string) ( null !== $image_review && $image_review['count'] > 0 ? min( 20, max( 5, $image_review['count'] + 1 ) ) : 5 ) ); ?>" autocomplete="off"><?php echo null !== $image_review ? esc_textarea( $image_review['names'] ) : ''; ?></textarea>
 			<label for="ec-guest-list-door-file"><?php esc_html_e( 'Or upload a CSV or TXT file, one name per line', 'extrachill-events' ); ?></label>
 			<input type="file" id="ec-guest-list-door-file" name="names_file" accept=".csv,.txt,text/csv,text/plain">
+			<label for="ec-guest-list-door-image"><?php esc_html_e( 'Or a photo or screenshot of a list (JPG, PNG, HEIC, or WebP, up to 10 MB). We\'ll show you the names to check before anything is added.', 'extrachill-events' ); ?></label>
+			<input type="file" id="ec-guest-list-door-image" name="names_image" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif">
 			<label for="ec-guest-list-door-list"><?php esc_html_e( 'Add to list (leave blank for the guest list, or type a list name like WholyTickets)', 'extrachill-events' ); ?></label>
 			<input type="text" id="ec-guest-list-door-list" name="list" maxlength="<?php echo esc_attr( (string) EXTRACHILL_EVENTS_DOOR_LIST_NAME_MAX ); ?>" autocomplete="off" placeholder="<?php esc_attr_e( 'Guest list', 'extrachill-events' ); ?>" list="ec-guest-list-door-lists">
 			<datalist id="ec-guest-list-door-lists">

@@ -179,6 +179,19 @@ Registration: [`RsvpPassAbilities.php`](../inc/Abilities/RsvpPassAbilities.php).
 - **Exposure:** `show_in_rest: true`; the door list "Name the rest" form (`admin_post_ec_guest_list_name_rest`).
 - **Side effects:** Changes `guest_name` on active, account-less passes of this event. Code, spot, and ticket order stay the same. Checked-in, removed, account, owner-list, and unknown codes, and blank names, are skipped and counted. A renamed pass leaves its group on the door list and checks in as its own row.
 
+## Guest List Image
+
+Registration: [`GuestListImageAbilities.php`](../inc/Abilities/GuestListImageAbilities.php).
+
+### `extrachill/add-guest-list-names-from-image`
+
+- **Purpose:** Host-only: read guest names from a photo or screenshot of a list (JPG, PNG, HEIC or WebP, up to 10 MB) for review, or add them with `add: true`.
+- **Input:** `event_id` (integer, required); `image` (object, required, `$_FILES` upload data); `add` (boolean, optional, default false).
+- **Output:** `object {names: string, count: integer}`; with `add: true` also `added`, `already_listed`, `not_added` from `extrachill/add-guest-list-names`.
+- **Permission:** Same as `extrachill/add-guest-list-names` (`RsvpPassAbilities::can_manage_door_list()`); otherwise 404/403.
+- **Exposure:** `show_in_rest: false`; the Guest Check-In **Add names** form (`admin_post_ec_guest_list_bulk_add`, `names_image` field) reads for review only.
+- **Side effects:** One synchronous Data Machine AI request with the image as a file message. Phone numbers, emails, links and non-name lines are dropped; "Name +N" becomes the name plus N plus-one names. The uploaded image is deleted after the read. The door form keeps the cleaned names in a 15-minute per-host transient until the review screen shows them once. With `add: true`, names go through `extrachill_events_add_guest_list_names()`.
+
 ## Owner Guest List
 
 Registration: [`OwnerGuestListAbilities.php`](../inc/Abilities/OwnerGuestListAbilities.php).

@@ -321,6 +321,9 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only counts after the add redirect.
 	$added_summary = isset( $_GET['ec_names_added'] ) ? sanitize_text_field( wp_unslash( $_GET['ec_names_added'] ) ) : '';
 	$added_counts  = preg_match( '/^(\d+)\.(\d+)\.(\d+)$/', $added_summary, $added_match ) ? array_map( 'intval', array_slice( $added_match, 1 ) ) : null;
+	// Names read from a photo, shown once in the Add names box for review (extrachill#2175).
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only flag; the names are keyed to the current host.
+	$image_review = isset( $_GET['ec_image_names'] ) && function_exists( 'extrachill_events_take_guest_list_image_review' ) ? extrachill_events_take_guest_list_image_review( $event_id ) : null;
 
 	ob_start();
 	include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-door.php';

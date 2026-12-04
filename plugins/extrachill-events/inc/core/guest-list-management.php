@@ -322,6 +322,14 @@ function extrachill_events_bulk_add_guest_list_names_from_door(): void {
 	$list = isset( $_POST['list'] ) ? sanitize_text_field( wp_unslash( $_POST['list'] ) ) : '';
 
 	$pasted = isset( $_POST['names'] ) ? sanitize_textarea_field( wp_unslash( $_POST['names'] ) ) : '';
+
+	// A photo or screenshot is read for review first (extrachill#2175):
+	// nothing is added until the host checks the names and taps Add names.
+	$image = $_FILES['names_image'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Upload metadata; validated by the ability, read once, then deleted.
+	if ( is_array( $image ) && UPLOAD_ERR_NO_FILE !== (int) ( $image['error'] ?? UPLOAD_ERR_NO_FILE ) ) {
+		extrachill_events_review_guest_list_image_names( $event_id, $image, $pasted );
+	}
+
 	if ( '' !== trim( $pasted ) ) {
 		$batches[] = array( $pasted, 'text' );
 	}
@@ -385,6 +393,67 @@ function extrachill_events_bulk_add_guest_list_names_from_door(): void {
 	exit;
 }
 add_action( 'admin_post_ec_guest_list_bulk_add', 'extrachill_events_bulk_add_guest_list_names_from_door' );
+
+/**
+ * Read names from a door-form photo and send the host back to check them.
+ *
+ * The cleaned names (never phone numbers or other text, and never the
+ * image) are held for the host for a few minutes and shown once in the
+ * Add names box, after any names already pasted.
+ *
+ * @param int    $event_id Event post ID.
+ * @param array  $image    Upload data from $_FILES.
+ * @param string $pasted   Names already typed in the box.
+ */
+function extrachill_events_review_guest_list_image_names( int $event_id, array $image, string $pasted ): void {
+	$result = extrachill_events_run_guest_list_form_ability(
+		'extrachill/add-guest-list-names-from-image',
+		array(
+			'event_id' => $event_id,
+			'image'    => $image,
+		)
+	);
+
+	$names = trim( trim( $pasted ) . "\n" . (string) ( $result['names'] ?? '' ) );
+	set_transient(
+		extrachill_events_guest_list_image_review_key( $event_id ),
+		array(
+			'names' => $names,
+			'count' => (int) ( $result['count'] ?? 0 ),
+		),
+		15 * MINUTE_IN_SECONDS
+	);
+
+	wp_safe_redirect( add_query_arg( 'ec_image_names', '1', extrachill_events_guest_list_url( $event_id ) ) . '#ec-guest-list-door-names' );
+	exit;
+}
+
+/**
+ * Per-host, per-show key for names read from a photo awaiting review.
+ *
+ * @param int $event_id Event post ID.
+ * @return string
+ */
+function extrachill_events_guest_list_image_review_key( int $event_id ): string {
+	return 'ec_gl_image_names_' . get_current_user_id() . '_' . $event_id;
+}
+
+/**
+ * Take the names read from a photo for review, once.
+ *
+ * @param int $event_id Event post ID.
+ * @return array{names: string, count: int}|null
+ */
+function extrachill_events_take_guest_list_image_review( int $event_id ): ?array {
+	$key    = extrachill_events_guest_list_image_review_key( $event_id );
+	$review = get_transient( $key );
+	delete_transient( $key );
+
+	return is_array( $review ) ? array(
+		'names' => (string) ( $review['names'] ?? '' ),
+		'count' => (int) ( $review['count'] ?? 0 ),
+	) : null;
+}
 
 /**
  * Host panel "Bring your Eventbrite list" upload, through

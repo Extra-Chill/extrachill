@@ -84,6 +84,17 @@ Tap **Add names**. Blank lines are skipped. A name already on any of the show's 
 
 To take someone off, tap **Remove** next to their name on the check-in list. You can only do this before they check in. Their pass stops working right away.
 
+### From a Photo or Screenshot
+
+Got the list on paper, or a band texted you a screenshot? In the same **Add names** form, choose the photo under **Or a photo or screenshot of a list**. JPG, PNG, HEIC (iPhone photos), and WebP files up to 10 MB work. Tap **Add names**.
+
+Nothing goes on the list yet. The check-in screen comes back with the names it read in the box, one per line, after anything you'd already typed. Check them against the photo, fix spelling, delete anything that isn't a guest, then tap **Add names** again to put them on the list.
+
+- Phone numbers, emails, links, and other notes are left out and never saved.
+- When a line shows more than one ticket ("Jake x3"), you'll see "Jake", "Jake +1", and "Jake +2", one spot each.
+- The photo is deleted as soon as it's read. Only the names are kept, and only until you see them.
+- If no names could be read, you'll see a message. Try a clearer, closer photo, or type the names.
+
 ## Bring Your Eventbrite List
 
 Selling the same show on Eventbrite too? Put those buyers on your check-in list so the door checks everyone in from one list.
