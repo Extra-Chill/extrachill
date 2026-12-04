@@ -75,8 +75,8 @@ Registration: [`RsvpPassAbilities.php`](../inc/Abilities/RsvpPassAbilities.php).
 ### `extrachill/add-guest-list-name`
 
 - **Purpose:** Host-only: put a guest on the event guest list by name, with no password. Issues an account-less pass that counts against the guest list spots and shows on the door list. Optionally emails the pass.
-- **Input:** `event_id` (integer, required); `name` (string, required); `email` (string, optional).
-- **Output:** `object {code: string, name: string, pass_url: string, qr_url: string, emailed: boolean, spots_left: integer | null}`.
+- **Input:** `event_id` (integer, required); `name` (string, required); `email` (string, optional); `plus_ones` (integer 0..venue cap, optional, default 0). Each plus-one adds a companion pass named `<name> +N`, grouped under the guest on the door list, and uses a spot. The cap is the venue term meta `_extrachill_events_max_plus_ones` (default 10, 0 turns plus-ones off, hard ceiling 25; filter `extrachill_events_guest_list_max_plus_ones`). A party the list can't hold is refused whole (`guest_list_full`); over the cap returns `too_many_plus_ones`; a `+N` in the name together with `plus_ones` returns `plus_one_in_name`.
+- **Output:** `object {code: string, name: string, pass_url: string, qr_url: string, emailed: boolean, spots_left: integer | null, plus_ones: [{code, name, pass_url}]}`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; `wp extrachill events guest-list` adapter.
 - **Side effects:** Issues a host-added guest pass and optionally emails it.

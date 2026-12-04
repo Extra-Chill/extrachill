@@ -290,9 +290,10 @@ function extrachill_events_add_guest_list_name_from_panel(): void {
 	$result = extrachill_events_run_guest_list_form_ability(
 		'extrachill/add-guest-list-name',
 		array(
-			'event_id' => $event_id,
-			'name'     => isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : '',
-			'email'    => isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '',
+			'event_id'  => $event_id,
+			'name'      => isset( $_POST['name'] ) ? sanitize_text_field( wp_unslash( $_POST['name'] ) ) : '',
+			'email'     => isset( $_POST['email'] ) ? sanitize_email( wp_unslash( $_POST['email'] ) ) : '',
+			'plus_ones' => isset( $_POST['plus_ones'] ) ? absint( $_POST['plus_ones'] ) : 0,
 		)
 	);
 
