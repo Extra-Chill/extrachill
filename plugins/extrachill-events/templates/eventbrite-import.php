@@ -52,7 +52,7 @@ $eventbrite_summary = isset( $_GET['ec_eventbrite_imported'] ) ? sanitize_text_f
 		</div>
 	<?php endif; ?>
 	<?php if ( $eventbrite_door ) : ?>
-		<p><?php esc_html_e( 'Door list: Upload the buyer spreadsheet from your ticket vendor, saved as CSV. In Eventbrite, open the event, go to Reports, then Attendee summary, and export as CSV. From Wholly Ticket, export the show\'s buyer list. Buyers with more than one ticket get grouped "+1" passes, and uploading a newer file only adds new buyers. This adds names for check-in only. Nobody gets emailed and no email addresses or phone numbers are kept.', 'extrachill-events' ); ?></p>
+		<p><?php esc_html_e( 'Door list: Upload the buyer spreadsheet from your ticket vendor. In Eventbrite, open the event, go to Reports, then Attendee summary, and export it. From Wholly Ticket, export the show\'s buyer list. Buyers with more than one ticket get grouped "+1" passes, and uploading a newer file only adds new buyers. This adds names for check-in only. Nobody gets emailed and no email addresses or phone numbers are kept.', 'extrachill-events' ); ?></p>
 	<?php endif; ?>
 	<?php if ( $eventbrite_venue ) : ?>
 		<p>
@@ -90,7 +90,7 @@ $eventbrite_summary = isset( $_GET['ec_eventbrite_imported'] ) ? sanitize_text_f
 					<option value="spreadsheet"><?php esc_html_e( 'Other spreadsheet', 'extrachill-events' ); ?></option>
 				</select>
 			</label></p>
-			<p><label><?php esc_html_e( 'Spreadsheet (CSV)', 'extrachill-events' ); ?>
+			<p><label><?php esc_html_e( 'Buyer spreadsheet', 'extrachill-events' ); ?>
 				<input type="file" name="eventbrite_csv" accept=".csv,text/csv" required>
 			</label></p>
 			<?php if ( $eventbrite_door ) : ?>
@@ -98,7 +98,7 @@ $eventbrite_summary = isset( $_GET['ec_eventbrite_imported'] ) ? sanitize_text_f
 					<input type="text" name="name_column" maxlength="100">
 				</label></p>
 			<?php endif; ?>
-			<button type="submit" class="button-2"><?php esc_html_e( 'Import CSV', 'extrachill-events' ); ?></button>
+			<button type="submit" class="button-2"><?php esc_html_e( 'Import list', 'extrachill-events' ); ?></button>
 		</form>
 	<?php endif; ?>
 </div>
