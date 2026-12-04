@@ -29,7 +29,7 @@ class VenueMembershipAbilities {
 		}
 	}
 
-	/** Register the four venue membership contracts. */
+	/** Register the venue membership contracts. */
 	public function register(): void {
 		$base_properties = array(
 			'venue_term_id' => array(
@@ -92,6 +92,27 @@ class VenueMembershipAbilities {
 			false,
 			false,
 			true
+		);
+
+		$this->register_ability(
+			'extrachill/set-venue-membership-access',
+			__( 'Set Venue Membership Access', 'extrachill-events' ),
+			__( 'Switch a non-owner venue member\'s access on or off at an expected version. Off keeps the member on the roster but denies every venue surface and notification; on restores access without a new invitation.', 'extrachill-events' ),
+			array_merge(
+				$base_properties,
+				array(
+					'enabled'          => array(
+						'type'        => 'boolean',
+						'description' => __( 'True switches access on; false switches it off.', 'extrachill-events' ),
+					),
+					'expected_version' => $version_schema,
+				)
+			),
+			array( 'venue_term_id', 'user_id', 'enabled', 'expected_version' ),
+			array( $this, 'set_membership_access' ),
+			false,
+			true,
+			false
 		);
 
 		$this->register_ability(
@@ -163,6 +184,24 @@ class VenueMembershipAbilities {
 		return self::change_membership( $input, null, true );
 	}
 
+	/** Switch one non-owner member's access on or off without leaving the roster. */
+	public function set_membership_access( array $input ) {
+		$actor_user_id = get_current_user_id();
+		$venue_term_id = absint( $input['venue_term_id'] ?? 0 );
+		$allowed       = TeamCapabilities::authorize( 'ec_manage_venue_members', $venue_term_id, $actor_user_id );
+		if ( true !== $allowed ) {
+			return $allowed;
+		}
+		return ( new TeamMembershipRepository() )->set_member_access(
+			TeamOnboardingAdapters::get( 'venue' ),
+			$venue_term_id,
+			absint( $input['user_id'] ?? 0 ),
+			absint( $input['expected_version'] ?? 0 ),
+			(bool) ( $input['enabled'] ?? false ),
+			$actor_user_id
+		);
+	}
+
 	/** List memberships for one authorized venue. */
 	public function list_memberships( array $input ) {
 		$actor_user_id = get_current_user_id();
@@ -208,7 +247,7 @@ class VenueMembershipAbilities {
 	/** Register one operation with shared authorization and metadata. */
 	private function register_ability( string $name, string $label, string $description, array $properties, array $required, callable $execute, bool $is_readonly, bool $idempotent, bool $destructive, ?array $output_schema = null ): void {
 		// abilities-docs: extrachill/create-venue-membership, extrachill/update-venue-membership, extrachill/revoke-venue-membership.
-		// abilities-docs: extrachill/list-venue-memberships.
+		// abilities-docs: extrachill/list-venue-memberships, extrachill/set-venue-membership-access.
 		wp_register_ability(
 			$name,
 			array(
@@ -241,21 +280,27 @@ class VenueMembershipAbilities {
 		return array(
 			'type'       => 'object',
 			'properties' => array(
-				'id'                 => array( 'type' => 'integer' ),
-				'venue_term_id'      => array( 'type' => 'integer' ),
-				'user_id'            => array( 'type' => 'integer' ),
-				'display_name'       => array( 'type' => 'string' ),
-				'email'              => array( 'type' => 'string' ),
-				'is_owner'           => array( 'type' => 'boolean' ),
-				'status'             => array(
+				'id'                        => array( 'type' => 'integer' ),
+				'venue_term_id'             => array( 'type' => 'integer' ),
+				'user_id'                   => array( 'type' => 'integer' ),
+				'display_name'              => array( 'type' => 'string' ),
+				'email'                     => array( 'type' => 'string' ),
+				'is_owner'                  => array( 'type' => 'boolean' ),
+				'status'                    => array(
 					'type' => 'string',
 					'enum' => TeamAuthorization::statuses(),
 				),
-				'version'            => array( 'type' => 'integer' ),
-				'created_by_user_id' => array( 'type' => 'integer' ),
-				'created_at'         => array( 'type' => 'string' ),
-				'updated_at'         => array( 'type' => 'string' ),
-				'revoked_at'         => array(
+				'version'                   => array( 'type' => 'integer' ),
+				'created_by_user_id'        => array( 'type' => 'integer' ),
+				'created_at'                => array( 'type' => 'string' ),
+				'updated_at'                => array( 'type' => 'string' ),
+				'revoked_at'                => array(
+					'type' => array( 'string', 'null' ),
+				),
+				'access_changed_by_user_id' => array(
+					'type' => array( 'integer', 'null' ),
+				),
+				'access_changed_at'         => array(
 					'type' => array( 'string', 'null' ),
 				),
 			),

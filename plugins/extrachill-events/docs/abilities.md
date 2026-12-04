@@ -1266,6 +1266,15 @@ Registration: [`PromoterAuthorityAbilities.php`](../inc/Abilities/PromoterAuthor
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 - **Side effects:** Versioned revocation; the row is preserved. The same final-owner rule applies.
 
+### `extrachill/set-promoter-membership-access`
+
+- **Purpose:** Switch a non-owner promoter member's access on or off; the promoter counterpart of `extrachill/set-venue-membership-access` on the same `ec_team_members` primitive.
+- **Input:** `promoter_term_id`, `user_id`, `enabled` (boolean), `expected_version` (all required).
+- **Output:** Membership object (includes `access_changed_by_user_id`, `access_changed_at`).
+- **Permission:** `ec_manage_promoter_members`.
+- **Exposure:** `show_in_rest: true`; API/CLI: none found.
+- **Side effects:** Versioned status change between `active` and `paused`; the same owner and self-switch rules apply. Emits `extrachill_events_promoter_authority_changed` with `membership_access_updated`.
+
 ### `extrachill/list-promoter-memberships`
 
 - **Purpose:** List the preserved membership records of one promoter.
@@ -1320,7 +1329,7 @@ Registration: [`PromoterAuthorityAbilities.php`](../inc/Abilities/PromoterAuthor
 
 ## Venue Membership
 
-Registration: [`VenueMembershipAbilities.php`](../inc/Abilities/VenueMembershipAbilities.php). Every operation is permitted by `TeamCapabilities::authorize('ec_manage_venue_members', venue_term_id)` and reauthorized inside execution. Every operation returns the membership object `{id, venue_term_id, user_id, display_name, email, is_owner, status: active|invited|revoked, version, created_by_user_id, created_at, updated_at, revoked_at}` and is `show_in_rest: true`.
+Registration: [`VenueMembershipAbilities.php`](../inc/Abilities/VenueMembershipAbilities.php). Every operation is permitted by `TeamCapabilities::authorize('ec_manage_venue_members', venue_term_id)` and reauthorized inside execution. Every operation returns the membership object `{id, venue_term_id, user_id, display_name, email, is_owner, status: active|invited|revoked|paused, version, created_by_user_id, created_at, updated_at, revoked_at, access_changed_by_user_id, access_changed_at}` and is `show_in_rest: true`.
 
 ### `extrachill/create-venue-membership`
 
@@ -1348,6 +1357,15 @@ Registration: [`VenueMembershipAbilities.php`](../inc/Abilities/VenueMembershipA
 - **Permission:** `ec_manage_venue_members`.
 - **Exposure:** `show_in_rest: true`; venue-settings Team tab.
 - **Side effects:** Versioned revocation through `TeamMembershipRepository::change_member()`; the row is preserved.
+
+### `extrachill/set-venue-membership-access`
+
+- **Purpose:** Switch a non-owner member's venue access on or off. Off (`paused`) keeps the member on the roster but every venue authorization check, booking surface, door list, guest list, ticket report and venue notification denies them. On restores `active` access without a new invitation.
+- **Input:** `venue_term_id`, `user_id`, `enabled` (boolean), `expected_version` (all required).
+- **Output:** Membership object.
+- **Permission:** `ec_manage_venue_members` (venue owners, events staff, administrators).
+- **Exposure:** `show_in_rest: true`; venue-settings Team tab switch. Idempotent, not destructive.
+- **Side effects:** Versioned change through `TeamMembershipRepository::set_member_access()`, which records `access_changed_by_user_id` and `access_changed_at`. Owners cannot be switched off (`venue_membership_owner_access`), nobody can flip their own switch (`venue_membership_self_access`), and only `active` or `paused` rows can change (`venue_membership_access_unavailable`). A paused member cannot be made an owner until switched back on.
 
 ### `extrachill/list-venue-memberships`
 

@@ -432,6 +432,7 @@ export function VenueSettingsApp( { context } ) {
 						invitations={ invitations[ venue.id ] || [] }
 						onRefresh={ () => loadTeam( venue ) }
 						idPrefix={ idPrefix }
+						currentUserId={ context.user?.id || 0 }
 					/>
 				</>
 			);

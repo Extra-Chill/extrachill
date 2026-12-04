@@ -469,6 +469,9 @@ final class DoorAccessService {
 		if ( TeamAuthorization::STATUS_INVITED === $membership['status'] ) {
 			return new \WP_Error( 'door_access_invitation_pending', __( 'This person already has a pending team invitation. Accept or cancel it first.', 'extrachill-events' ), array( 'status' => 409 ) );
 		}
+		if ( TeamAuthorization::STATUS_PAUSED === $membership['status'] ) {
+			return new \WP_Error( 'door_access_membership_paused', __( 'This person\'s team access is switched off. A team owner can switch it back on from the Team tab.', 'extrachill-events' ), array( 'status' => 409 ) );
+		}
 
 		return new \WP_Error( 'door_access_membership_revoked', __( 'This person was removed from the team. A team owner has to restore them.', 'extrachill-events' ), array( 'status' => 409 ) );
 	}

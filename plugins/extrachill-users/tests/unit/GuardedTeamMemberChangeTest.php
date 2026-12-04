@@ -179,4 +179,18 @@ final class GuardedTeamMemberChangeTest extends TestCase {
 		$this->assertSame( 'custom_membership_version_conflict', $error->get_error_code() );
 		$this->assertSame( array( 'START TRANSACTION', 'ROLLBACK' ), $GLOBALS['wpdb']->queries );
 	}
+
+	public function test_access_switch_never_pauses_an_owner(): void {
+		$error = $this->repository->set_member_access( $this->adapter, 55, 2, 1, false, 9 );
+		$this->assertSame( 'custom_membership_owner_access', $error->get_error_code() );
+		$this->assertSame( 409, $error->get_error_data()['status'] );
+		$this->assertSame( array( 'START TRANSACTION', 'ROLLBACK' ), $GLOBALS['wpdb']->queries );
+	}
+
+	public function test_paused_member_cannot_be_promoted_to_owner(): void {
+		$this->repository->status = 'paused';
+		$error = $this->repository->change_member( $this->adapter, 55, 2, 1, true, false, 9 );
+		$this->assertSame( 'custom_membership_paused_owner', $error->get_error_code() );
+		$this->assertFalse( $this->repository->written );
+	}
 }

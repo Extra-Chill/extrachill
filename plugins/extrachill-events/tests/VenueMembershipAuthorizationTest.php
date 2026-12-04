@@ -1392,6 +1392,72 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$this->assertFalse( ( new TeamAuthorization( $repository ) )->can( 3, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
 	}
 
+	/** The access switch pauses a rostered member everywhere and restores them without an invitation. */
+	public function test_access_switch_pauses_and_restores_members_without_invitation(): void {
+		$repository    = new VenueMembershipRepository();
+		$members       = new TeamMembershipRepository();
+		$adapter       = TeamOnboardingAdapters::get( 'venue' );
+		$authorization = new TeamAuthorization( $repository );
+		$owner         = $this->create_member( 55, 2, true );
+		$staff         = $this->create_member( 55, 3, false );
+		$GLOBALS['venue_membership_test']['team_access'] = array( 2 => true, 3 => true );
+		$this->assertTrue( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
+
+		$paused = $members->set_member_access( $adapter, 55, 3, $staff['version'], false, 2 );
+		$this->assertSame( TeamAuthorization::STATUS_PAUSED, $paused['status'] );
+		$this->assertSame( $staff['version'] + 1, $paused['version'] );
+		$this->assertSame( 2, $paused['access_changed_by_user_id'] );
+		$this->assertNotNull( $paused['access_changed_at'] );
+		$this->assertCount( 2, $repository->list_for_venue( 55 ), 'A paused member stays on the roster.' );
+
+		// Every venue surface resolves through these active-only predicates.
+		$this->assertFalse( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
+		$this->assertSame( 'venue_action_forbidden', $authorization->authorize_locked( 3, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE, array_values( $GLOBALS['wpdb']->rows['wp_7_ec_venue_members'] ) )->get_error_code() );
+		$this->assertNull( $repository->get_active( 55, 3 ) );
+		$this->assertSame( array(), $repository->list_active_venue_ids_for_user( 3 ) );
+		$this->assertFalse( $repository->has_active_venue_for_user( 3 ) );
+		$this->assertCount( 1, $repository->list_for_venue( 55, array( 'status' => TeamAuthorization::STATUS_ACTIVE ) ) );
+
+		$this->assertSame( 'venue_membership_self_access', $members->set_member_access( $adapter, 55, 3, $paused['version'], true, 3 )->get_error_code() );
+		$this->assertSame( 'venue_membership_owner_access', $members->set_member_access( $adapter, 55, 2, $owner['version'], false, 1 )->get_error_code() );
+		$this->assertSame( 'venue_membership_self_access', $members->set_member_access( $adapter, 55, 2, $owner['version'], false, 2 )->get_error_code() );
+		$this->assertSame( 'venue_membership_version_conflict', $members->set_member_access( $adapter, 55, 3, $staff['version'], true, 2 )->get_error_code() );
+		$this->assertSame( 'venue_membership_paused_owner', $members->change_member( $adapter, 55, 3, $paused['version'], true, false, 2 )->get_error_code() );
+
+		$restored = $members->set_member_access( $adapter, 55, 3, $paused['version'], true, 2 );
+		$this->assertSame( TeamAuthorization::STATUS_ACTIVE, $restored['status'] );
+		$this->assertSame( $paused['version'] + 1, $restored['version'] );
+		$this->assertTrue( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
+		$this->assertSame( $restored, $members->set_member_access( $adapter, 55, 3, $restored['version'], true, 2 ), 'Repeating the current state is a no-op.' );
+
+		$this->create_member( 55, 4, false, TeamAuthorization::STATUS_INVITED );
+		$this->assertSame( 'venue_membership_access_unavailable', $members->set_member_access( $adapter, 55, 4, 1, false, 2 )->get_error_code() );
+		$GLOBALS['venue_membership_test']['team_access'] = array();
+		$this->assertSame( 'venue_action_forbidden', $members->set_member_access( $adapter, 55, 2, $owner['version'], false, 3 )->get_error_code(), 'Non-owner members cannot flip switches.' );
+	}
+
+	/** The access switch ability reauthorizes the actor and is idempotent, not destructive. */
+	public function test_access_switch_ability_reauthorizes_managers(): void {
+		$this->create_member( 55, 2, true );
+		$staff = $this->create_member( 55, 3, false );
+		$this->set_current_user( 2 );
+		$abilities = new VenueMembershipAbilities();
+		$abilities->register();
+		$definition = $GLOBALS['venue_membership_test']['abilities']['extrachill/set-venue-membership-access'];
+		$this->assertSame( array( 'venue_term_id', 'user_id', 'enabled', 'expected_version' ), $definition['input_schema']['required'] );
+		$this->assertTrue( $definition['meta']['annotations']['idempotent'] );
+		$this->assertFalse( $definition['meta']['annotations']['destructive'] );
+		$this->assertContains( TeamAuthorization::STATUS_PAUSED, $definition['output_schema']['properties']['status']['enum'] );
+
+		$GLOBALS['venue_membership_test']['current_user_id'] = 3;
+		$denied = $abilities->set_membership_access( array( 'venue_term_id' => 55, 'user_id' => 3, 'enabled' => false, 'expected_version' => $staff['version'] ) );
+		$this->assertSame( 'venue_action_forbidden', $denied->get_error_code() );
+
+		$GLOBALS['venue_membership_test']['current_user_id'] = 2;
+		$paused = $abilities->set_membership_access( array( 'venue_term_id' => 55, 'user_id' => 3, 'enabled' => false, 'expected_version' => $staff['version'] ) );
+		$this->assertSame( TeamAuthorization::STATUS_PAUSED, $paused['status'] );
+	}
+
 	public function test_actor_authority_is_rechecked_under_the_venue_lock(): void {
 		$service = new VenueMembershipActor();
 		$owner   = $service->create( 1, 55, 2, true );
@@ -1452,7 +1518,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$row['is_owner'] = 2;
 		$this->assertSame( 'venue_membership_corrupt_owner', $repository->hydrate( $row )->get_error_code() );
 		$row['is_owner'] = 1;
-		$row['status']   = 'paused';
+		$row['status']   = 'suspended';
 		$this->assertSame( 'venue_membership_corrupt_status', $repository->hydrate( $row )->get_error_code() );
 	}
 
@@ -1468,6 +1534,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 				'extrachill/create-venue-membership',
 				'extrachill/update-venue-membership',
 				'extrachill/revoke-venue-membership',
+				'extrachill/set-venue-membership-access',
 				'extrachill/list-venue-memberships',
 			),
 			array_keys( $GLOBALS['venue_membership_test']['abilities'] )
