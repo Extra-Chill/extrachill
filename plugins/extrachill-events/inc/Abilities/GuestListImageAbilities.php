@@ -87,6 +87,7 @@ PROMPT;
 	}
 
 	public function register(): void {
+		// abilities-docs: extrachill/add-guest-list-names-from-image.
 		wp_register_ability(
 			self::ABILITY,
 			array(
