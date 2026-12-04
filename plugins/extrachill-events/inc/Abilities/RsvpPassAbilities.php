@@ -525,6 +525,56 @@ class RsvpPassAbilities {
 				),
 			)
 		);
+
+		wp_register_ability(
+			'extrachill/rename-guest-list-passes',
+			array(
+				'label'               => __( 'Rename Guest List Passes', 'extrachill-events' ),
+				'description'         => __( 'Host-only: name the rest of a multi-ticket name ("Mike +1", or one ticket order) so each person can check in on their own. Renames passes that have not checked in yet, by code.', 'extrachill-events' ),
+				'category'            => 'extrachill-events',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(
+						'event_id' => array(
+							'type'        => 'integer',
+							'description' => __( 'Event post ID.', 'extrachill-events' ),
+						),
+						'names'    => array(
+							'type'        => 'array',
+							'description' => __( 'Passes to rename: each a pass code and the new name.', 'extrachill-events' ),
+							'items'       => array(
+								'type'       => 'object',
+								'properties' => array(
+									'code' => array( 'type' => 'string' ),
+									'name' => array( 'type' => 'string' ),
+								),
+								'required'   => array( 'code', 'name' ),
+							),
+						),
+					),
+					'required'   => array( 'event_id', 'names' ),
+				),
+				'output_schema'       => array(
+					'type'       => 'object',
+					'properties' => array(
+						'renamed' => array( 'type' => 'integer' ),
+						'skipped' => array( 'type' => 'integer' ),
+						'names'   => array( 'type' => 'object' ),
+					),
+				),
+				'execute_callback'    => array( $this, 'rename_guest_list_passes' ),
+				'permission_callback' => array( $this, 'can_manage_door_list' ),
+				'meta'                => array(
+					'show_in_rest' => true,
+					'annotations'  => array(
+						'readonly'     => false,
+						'idempotent'   => true,
+						'destructive'  => false,
+						'instructions' => __( 'Only active, account-less passes on this event are renamed. Checked-in, removed, account, or unknown codes and blank names are counted in skipped. The pass code and its spot stay the same.', 'extrachill-events' ),
+					),
+				),
+			)
+		);
 	}
 
 	/**
@@ -584,6 +634,19 @@ class RsvpPassAbilities {
 		return extrachill_events_remove_guest_list_name(
 			(int) ( $input['event_id'] ?? 0 ),
 			(string) ( $input['code'] ?? '' )
+		);
+	}
+
+	/**
+	 * Name the rest of a multi-ticket name (extrachill#2178).
+	 *
+	 * @param array $input Validated ability input.
+	 * @return array|\WP_Error
+	 */
+	public function rename_guest_list_passes( array $input ) {
+		return extrachill_events_rename_guest_list_passes(
+			(int) ( $input['event_id'] ?? 0 ),
+			is_array( $input['names'] ?? null ) ? $input['names'] : array()
 		);
 	}
 

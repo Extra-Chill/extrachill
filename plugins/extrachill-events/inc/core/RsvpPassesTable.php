@@ -1299,6 +1299,40 @@ final class RsvpPassesTable {
 	}
 
 	/**
+	 * Put a new name on an account-less pass that has not checked in yet
+	 * (extrachill#2178): the rest of a multi-ticket name, typed at the door
+	 * so each person can check in on their own later. The code, its spot,
+	 * and any ticket order stay as they were; only the door name changes.
+	 *
+	 * @param int    $event_id Event post ID the code must belong to.
+	 * @param string $code     Exact pass code.
+	 * @param string $name     New guest name (already sanitized, at most 100 characters).
+	 * @return bool Whether a pass was renamed.
+	 */
+	public static function rename_by_code( int $event_id, string $code, string $name ): bool {
+		if ( '' === $code || '' === $name ) {
+			return false;
+		}
+
+		global $wpdb;
+		$updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table write; cache is purged by the caller.
+			self::table_name(),
+			array(
+				'guest_name' => $name,
+				'updated_at' => current_time( 'mysql', true ),
+			),
+			array(
+				'event_id' => $event_id,
+				'code'     => $code,
+				'user_id'  => null,
+				'status'   => self::STATUS_ACTIVE,
+			)
+		);
+
+		return false !== $updated && $updated > 0;
+	}
+
+	/**
 	 * Hold a submitted name for the venue's approval (extrachill#1129).
 	 *
 	 * The row is an account-less pass in `pending`: it holds no spot (only

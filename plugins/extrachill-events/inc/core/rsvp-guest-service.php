@@ -559,6 +559,56 @@ function extrachill_events_remove_guest_list_name( int $event_id, string $code )
 }
 
 /**
+ * A host names the rest of a multi-ticket name at the door (extrachill#2178).
+ *
+ * One buyer can hold several passes under one name ("Mike" with "Mike +1"
+ * and so on, or one ticket order). When only part of the group walks in,
+ * the host types the other people's names so each of them can check in on
+ * their own later. Each entry renames one pass by code. Only active,
+ * account-less passes on this event are renamed: a pass that already
+ * checked in, an account pass, a removed pass, or another event's code is
+ * skipped, never an error, so one stale row does not lose the others.
+ * Blank names are skipped too (left as they were).
+ *
+ * @param int     $event_id Event post ID.
+ * @param array[] $names    Entries of `{ code, name }`.
+ * @return array|WP_Error `{ renamed, skipped, names: { code: name } }` or an error.
+ */
+function extrachill_events_rename_guest_list_passes( int $event_id, array $names ) {
+	if ( ! class_exists( '\\ExtraChillEvents\\Core\\RsvpPassesTable' ) ) {
+		return new WP_Error( 'guest_list_unavailable', __( 'The guest list is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
+	}
+
+	$renamed = array();
+	$skipped = 0;
+	foreach ( $names as $entry ) {
+		$entry = (array) $entry;
+		$code  = strtoupper( trim( (string) ( $entry['code'] ?? '' ) ) );
+		$name  = trim( (string) preg_replace( '/\s+/u', ' ', sanitize_text_field( (string) ( $entry['name'] ?? '' ) ) ) );
+		$name  = function_exists( 'mb_substr' ) ? mb_substr( $name, 0, 100 ) : substr( $name, 0, 100 );
+		if ( '' === $code || '' === $name ) {
+			++$skipped;
+			continue;
+		}
+		if ( isset( $renamed[ $code ] ) || ! \ExtraChillEvents\Core\RsvpPassesTable::rename_by_code( $event_id, $code, $name ) ) {
+			++$skipped;
+			continue;
+		}
+		$renamed[ $code ] = $name;
+	}
+
+	if ( $renamed && function_exists( 'extrachill_cache_purge_post' ) ) {
+		extrachill_cache_purge_post( $event_id );
+	}
+
+	return array(
+		'renamed' => count( $renamed ),
+		'skipped' => $skipped,
+		'names'   => $renamed,
+	);
+}
+
+/**
  * Email a copy of an account-less guest list pass.
  *
  * Same branded template and body as the RSVP pass email, addressed to the
