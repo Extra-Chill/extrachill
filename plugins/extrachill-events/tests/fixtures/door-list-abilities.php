@@ -131,7 +131,9 @@ namespace {
 	$result = $ability->get_event_door_list( array( 'event_id' => 100 ) );
 	$web    = extrachill_events_guest_list_door_rows( extrachill_events_get_door_list_rows( 100 )['door_rows'] );
 	verify( $web === $result['rows'] && 7 === $result['total'] && 0 === $result['checked_in'], 'Web parity and counts' );
-	verify( array( 'attendee', 'guest', 'owner_list' ) === array_values( array_unique( array_column( $web, 'kind' ) ) ), 'All row kinds' );
+	$kinds = array_values( array_unique( array_column( $web, 'kind' ) ) );
+	sort( $kinds );
+	verify( array( 'attendee', 'guest', 'owner_list' ) === $kinds, 'All row kinds' );
 	foreach ( $result['rows'] as $row ) {
 		foreach ( array( 'pass_id', 'kind', 'label', 'source', 'source_kind', 'ticket_type', 'status', 'checked_in', 'checked_in_at', 'code' ) as $key ) {
 			verify( array_key_exists( $key, $row ), 'Missing field ' . $key );

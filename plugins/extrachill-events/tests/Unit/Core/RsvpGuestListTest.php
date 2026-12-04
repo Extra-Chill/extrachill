@@ -847,6 +847,22 @@ final class RsvpGuestListTest extends PHPUnit\Framework\TestCase {
 		$this->assertSame( 0, $again['added'], 'Re-sending the same list adds nothing.' );
 	}
 
+	public function test_bulk_add_puts_names_on_a_named_door_list(): void {
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 0 );
+		extrachill_events_add_guest_list_name( self::EVENT_ID, 'Jake', '', 38 );
+
+		$result = extrachill_events_add_guest_list_names( self::EVENT_ID, "Amy\nJake\nZed", 'text', 38, '  WholyTickets ' );
+
+		$this->assertSame( 'WholyTickets', $result['list'] );
+		$this->assertSame( 2, $result['added'] );
+		$this->assertSame( 1, $result['already_listed'], 'A name on the guest list is not put on the door twice.' );
+		$this->assertArrayNotHasKey( 'door_list', $this->db->rows[0], 'A plain add stays on the guest list.' );
+		$this->assertSame( array( 'WholyTickets', 'WholyTickets' ), array( $this->db->rows[1]['door_list'], $this->db->rows[2]['door_list'] ) );
+
+		extrachill_events_add_guest_list_names( self::EVENT_ID, 'Sam', 'text', 38, 'Guest list' );
+		$this->assertArrayNotHasKey( 'door_list', $this->db->rows[3], '"Guest list" is the guest list, not a new list.' );
+	}
+
 	public function test_bulk_add_reads_a_csv_upload(): void {
 		extrachill_events_set_perk_capacity( self::EVENT_ID, 0 );
 

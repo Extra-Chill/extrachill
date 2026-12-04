@@ -18,13 +18,15 @@ On a promoter's team? Open the show's page on the [Events Calendar](https://even
 
 ## The Check-In Screen
 
-The check-in list comes first. Everyone with a pass for the show is in one list, sorted A to Z:
+The check-in lists come first. Each list is its own section, sorted A to Z, with the number of names next to its title. Tap a title to fold a list away or open it again. The lists come in this order:
 
-- People on the guest list, including comps and password claims. Comps show "Added by" and the name of the person who added them.
-- Guests a band added, with the band's name next to theirs, like "Jake (Slim S.O.U.L.)".
-- People on the venue's or promoter's standing list, marked "(Venue list)" or "(Promoter list)". See [Venue and Promoter Guest Lists](venue-and-promoter-guest-lists.md).
-- Ticket buyers, marked "Ticket ·" before their name.
-- People who marked themselves Going with their Extra Chill account and got a pass.
+- **Guest list**: people on the guest list, including comps and password claims, guests a band added, and people who marked themselves Going with their Extra Chill account and got a pass. Comps show "Added by" and the name of the person who added them. Band guests show the band's name next to theirs, like "Jake (Slim S.O.U.L.)".
+- **Your own lists**, such as "WholyTickets" or "Paper list", one section each. See [Add Many Names at Once](hosting-a-guest-list.md#add-many-names-at-once).
+- **Extra Chill tickets**: ticket buyers, marked "Ticket ·" before their name.
+- **Eventbrite**: buyers you brought over from Eventbrite.
+- **Venue list** and **Promoter list**: people on the venue's or promoter's standing list. See [Venue and Promoter Guest Lists](venue-and-promoter-guest-lists.md).
+
+A list with nobody on it doesn't show.
 
 Each name has a big green **Check in** button. Tap it and the name gets a ✅ and a green **Checked in**. People who are checked in already show the same.
 
@@ -38,12 +40,12 @@ When one name holds more than one pass, like "Mike" with "Mike +1" through "Mike
 Under the list:
 
 - **Buy tickets**, when the show sells tickets. See [Sell Tickets at the Door](#sell-tickets-at-the-door).
-- **Add names**: paste names or upload a CSV or TXT file, one name per line.
+- **Add names**: paste names or upload a CSV or TXT file, one name per line, onto the guest list or a list of your own.
 - **Host tools**, folded up so they stay out of the way at the door. Tap to open them: the sales report and door list download, guest list settings, the counts (such as "12 of 60 checked in. 37 spots left."), the share link and QR code, band invites and requests, and your venue or promoter list. See [Hosting a Guest List](hosting-a-guest-list.md).
 
 ## Find a Name
 
-Type part of a name into **Find a name**. Only matching names stay on screen, and a plus-one stays with the person they came with. Capital letters and accents don't matter, so "jose" finds "José". If nothing matches, you'll see "No names match."
+Type part of a name into **Find a name**. It searches every list at once. Only matching names stay on screen, lists with no match are hidden, and a folded list with a match opens, and a plus-one stays with the person they came with. Capital letters and accents don't matter, so "jose" finds "José". If nothing matches, you'll see "No names match."
 
 ## Scan a Pass
 
