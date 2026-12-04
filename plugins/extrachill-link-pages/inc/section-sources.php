@@ -82,7 +82,8 @@ function ec_link_page_section_source_registry() {
 /**
  * Validate optional, source-agnostic presentation hints and save-time hooks.
  *
- * - `icon`: short decorative glyph shown on the editor's source card.
+ * - `icon`: Font Awesome class list (e.g. `fas fa-rss`) for the decorative
+ *   icon on the editor's source card. No emoji glyphs in front-end UI.
  * - `description`: one-line explanation shown on the source card.
  * - `feed_schema[field].label`: human label for the field's input.
  * - `feed_schema[field].ui`: `auto` (resolved server-side by `auto_config`
@@ -99,7 +100,7 @@ function ec_link_page_section_source_registry() {
  */
 function ec_link_page_section_source_hints_valid( $args ) {
 	$limits = array(
-		'icon'        => 16,
+		'icon'        => 64,
 		'description' => 300,
 	);
 	foreach ( $limits as $key => $max ) {

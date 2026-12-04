@@ -40,12 +40,12 @@ function extrachill_users_display_notification_bell() {
 	<div class="notification-bell-icon header-right-icon">
 		<a href="<?php echo esc_url( $notifications_url ); ?>" title="Notifications">
 			<?php
-			// ec_icon() is a theme helper (network-wide). Fall back to a simple
-			// span if it is unavailable so the bell never fatals.
+			// ec_icon() is a theme helper (network-wide). Fall back to an inline
+			// SVG bell if it is unavailable so the bell never fatals.
 			if ( function_exists( 'ec_icon' ) ) {
 				echo ec_icon( 'bell', 'notification-bell-svg' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- ec_icon() returns trusted, self-contained SVG markup for a fixed internal icon id
 			} else {
-				echo '<span class="notification-bell-svg" aria-hidden="true">&#128276;</span>';
+				echo '<svg class="notification-bell-svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg>';
 			}
 			?>
 			<?php if ( $unread_count > 0 ) : ?>

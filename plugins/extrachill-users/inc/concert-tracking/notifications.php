@@ -405,18 +405,18 @@ function ec_users_is_milestone_count( int $count ): bool {
 }
 
 /**
- * Build a celebratory milestone title, e.g. "Your 50th show! 🎉".
+ * Build a celebratory milestone title, e.g. "Your 50th show!".
  *
  * @param int $count Milestone value.
  * @return string
  */
 function ec_users_build_milestone_title( int $count ): string {
 	if ( 1 === $count ) {
-		return __( 'Your first tracked show! 🎉', 'extrachill-users' );
+		return __( 'Your first tracked show!', 'extrachill-users' );
 	}
 
 	/* translators: %s: ordinal number (e.g. 10th, 50th) */
-	return sprintf( __( 'Your %s show! 🎉', 'extrachill-users' ), ec_users_ordinal( $count ) );
+	return sprintf( __( 'Your %s show!', 'extrachill-users' ), ec_users_ordinal( $count ) );
 }
 
 /**

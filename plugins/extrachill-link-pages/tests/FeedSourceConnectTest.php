@@ -282,7 +282,7 @@ final class FeedSourceConnectTest extends TestCase {
 			ec_can_register_link_page_section_source(
 				'hinted',
 				$base + array(
-					'icon'        => '★',
+					'icon'        => 'fas fa-star',
 					'description' => 'Ok',
 				)
 			)

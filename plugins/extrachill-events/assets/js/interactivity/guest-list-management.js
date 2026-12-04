@@ -67,8 +67,8 @@ function readDoorRows( list ) {
 			const nameEl = row.querySelector( '.ec-door-list__name' );
 			return {
 				group: row.dataset.doorGroup || 'ec-door-row-' + index,
-				// The check mark is decoration, not part of the name.
-				name: nameEl ? nameEl.textContent.replace( '✅', '' ) : '',
+				// The check mark is a text-free SVG, so textContent is the name.
+				name: nameEl ? nameEl.textContent : '',
 			};
 		}
 	);
