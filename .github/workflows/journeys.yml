@@ -153,6 +153,9 @@ jobs:
           php-version: '8.4'
           commands: deploy extrachill-monorepo --ref ${{ steps.package-preview.outputs.sha }} --outdated --dry-run
           auto-setup: 'false'
+          # Provisions WP Codebox for the journey rig run; deploy-only
+          # invocations otherwise skip extension setup (Extra-Chill/homeboy#20180).
+          extension-setup: always
 
       # Like the deploy network rig gate, require the provisioned launcher
       # and runner Chrome before booting. Do not fall back to another CLI.
