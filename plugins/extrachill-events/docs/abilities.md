@@ -516,11 +516,11 @@ Registration: [`events-calendar.php`](../inc/Abilities/events-calendar.php).
 ### `extrachill/events-calendar`
 
 - **Purpose:** Returns paginated date-grouped calendar events with optional taxonomy, geo, scope, and search filtering.
-- **Input:** `page` (integer, optional, default 1); `month` (string `YYYY-MM`, optional); `date_start` (string `YYYY-MM-DD`, optional); `date_end` (string `YYYY-MM-DD`, optional); `venue` (string slug, optional); `venue_id` (integer, optional); `promoter` (string slug, optional); `location` (string slug, optional); `event_type` (string slug, optional); `scope` (`today`, `tonight`, `this-weekend`, `this-week`, optional); `lat` (number, optional); `lng` (number, optional); `radius` (integer, optional, default 25); `search` (string, optional); `past` (boolean, optional, default false).
-- **Strict input:** the schema sets `additionalProperties: false`, so unknown keys fail validation with a `WP_Error` instead of being ignored. `date_start` / `date_end` are inclusive, passed straight to `data-machine-events/get-calendar-page`, and intersected with `month` and `scope`. An impossible date returns `invalid_date_start` / `invalid_date_end` and `date_start` after `date_end` returns `invalid_date_range` (status 400).
+- **Input:** `page` (integer, optional, default 1); `month` (string `YYYY-MM`, optional); `date` (string `YYYY-MM-DD`, optional); `date_start` (string `YYYY-MM-DD`, optional); `date_end` (string `YYYY-MM-DD`, optional); `venue` (string slug, optional); `venue_id` (integer, optional); `promoter` (string slug, optional); `location` (string slug, optional); `event_type` (string slug, optional); `scope` (`today`, `tonight`, `this-weekend`, `this-week`, optional); `lat` (number, optional); `lng` (number, optional); `radius` (integer, optional, default 25); `search` (string, optional); `past` (boolean, optional, default false).
+- **Strict input:** the schema sets `additionalProperties: false`, so unknown keys fail validation with a `WP_Error` instead of being ignored. `date_start` / `date_end` are inclusive, passed straight to `data-machine-events/get-calendar-page`, and intersected with `month` and `scope`. An impossible date returns `invalid_date_start` / `invalid_date_end` and `date_start` after `date_end` returns `invalid_date_range` (status 400). `date` is a single-day filter equivalent to `date_start = date_end = date`; events keep calendar day ordering (priority events first). An impossible `date` returns `invalid_date`, and `date` combined with `date_start` or `date_end` returns `invalid_date_combination` (status 400).
 - **Slug filters:** `venue`, `promoter`, `location` and `event_type` must resolve to an existing term. An unknown slug returns `invalid_venue`, `invalid_promoter`, `invalid_location` or `invalid_event_type` (status 400, data includes `param` and `slug`) rather than dropping the filter and returning the whole calendar.
 - **Output:** `object {dates: array<object {date: string, label: string, events: array<any>}>, total: integer, page: integer, has_more: boolean}`.
-- **Permission:** Public unless `venue_id` is supplied; then `TeamCapabilities::authorize('ec_access_venue', venue_id)`.
+- **Permission:** Public. `venue_id` only narrows the published listing (like the `venue` slug), so it needs no venue authorization.
 - **Exposure:** `show_in_rest: true`; [API: calendar-discovery](../../extrachill-api/docs/routes/events/calendar-discovery.md).
 
 ## Check Venue Duplicate
@@ -769,7 +769,7 @@ Registration: [`PriorityEventAbilities.php`](../inc/Abilities/PriorityEventAbili
 ### `extrachill/grant-event-priority-boost`
 
 - **Purpose:** Idempotently grant paid priority to a canonical event.
-- **Input:** `event` (string, required); `external_reference` (string, required); `idempotency_key` (string, required).
+- **Input:** `event` (integer ID or string ID/slug, required); `external_reference` (string, required); `idempotency_key` (string, required).
 - **Output:** `object {success: boolean, replayed: boolean, existing_priority_preserved: boolean, event: object {post_id: integer, title: string, slug: string, priority: boolean}, receipt: object {operation_id: string, actor_id: integer, granted_at: string}}`.
 - **Permission:** Trusted commerce request, or authenticated execution actor with administrator authority.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
@@ -786,7 +786,7 @@ Registration: [`PriorityEventAbilities.php`](../inc/Abilities/PriorityEventAbili
 ### `extrachill/set-priority-event`
 
 - **Purpose:** Mark or unmark an event as priority for calendar sorting.
-- **Input:** `event` (string, required); `priority` (boolean, optional, default true).
+- **Input:** `event` (integer ID or string ID/slug, required); `priority` (boolean, optional, default true).
 - **Output:** `object {success: boolean, event: object {post_id: integer, title: string, priority: boolean}, message: string}`.
 - **Permission:** `current_user_can('edit_posts')`.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.

@@ -164,6 +164,83 @@ final class EventsCalendarAbilityTest extends TestCase {
 		$this->assertSame( array(), $this->delegate->calls );
 	}
 
+	public function test_input_schema_declares_single_date_filter(): void {
+		$property = $this->input_schema()['properties']['date'];
+
+		$this->assertSame( 'string', $property['type'] );
+		$pattern = '/' . $property['pattern'] . '/';
+		$this->assertSame( 1, preg_match( $pattern, '2026-12-04' ) );
+		$this->assertSame( 0, preg_match( $pattern, '2026-12' ) );
+	}
+
+	public function test_single_date_maps_to_one_day_range(): void {
+		$result = extrachill_events_ability_calendar(
+			array(
+				'date'     => '2026-12-04',
+				'location' => 'charleston',
+			)
+		);
+
+		$this->assertIsArray( $result );
+		$call = $this->delegate->calls[0];
+		$this->assertSame( '2026-12-04', $call['date_start'] );
+		$this->assertSame( '2026-12-04', $call['date_end'] );
+		$this->assertArrayNotHasKey( 'date', $call );
+		$this->assertSame( array( 'location' => array( 303 ) ), $call['tax_filter'] );
+	}
+
+	public function test_invalid_single_date_is_rejected(): void {
+		$result = extrachill_events_ability_calendar( array( 'date' => '2026-02-30' ) );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'invalid_date', $result->get_error_code() );
+		$this->assertSame( 400, $result->get_error_data()['status'] );
+		$this->assertSame( array(), $this->delegate->calls );
+	}
+
+	/**
+	 * @dataProvider range_keys
+	 */
+	public function test_single_date_combined_with_range_is_rejected( string $range_key ): void {
+		$result = extrachill_events_ability_calendar(
+			array(
+				'date'     => '2026-12-04',
+				$range_key => '2026-12-04',
+			)
+		);
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'invalid_date_combination', $result->get_error_code() );
+		$this->assertSame( 400, $result->get_error_data()['status'] );
+		$this->assertSame( array(), $this->delegate->calls );
+	}
+
+	public function range_keys(): array {
+		return array(
+			'date_start' => array( 'date_start' ),
+			'date_end'   => array( 'date_end' ),
+		);
+	}
+
+	public function test_venue_id_needs_no_venue_manager_authorization(): void {
+		extrachill_events_register_calendar_ability();
+		$definition = $GLOBALS['ec_calendar_test']['registered']['extrachill/events-calendar'];
+
+		// Public read: the permission callback must not consult venue access (extrachill#2189).
+		$this->assertSame( '__return_true', $definition['permission_callback'] );
+		$this->assertFalse( function_exists( 'extrachill_events_can_run_calendar' ) );
+
+		$result = extrachill_events_ability_calendar(
+			array(
+				'search'   => 'Susto',
+				'venue_id' => 2,
+			)
+		);
+
+		$this->assertIsArray( $result );
+		$this->assertSame( array( 'venue' => array( 2 ) ), $this->delegate->calls[0]['tax_filter'] );
+	}
+
 	/**
 	 * @dataProvider slug_params
 	 */

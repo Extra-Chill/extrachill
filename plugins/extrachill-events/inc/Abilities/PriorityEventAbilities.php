@@ -99,8 +99,8 @@ class PriorityEventAbilities {
 					'type'       => 'object',
 					'properties' => array(
 						'event'    => array(
-							'type'        => 'string',
-							'description' => __( 'Event post slug or numeric ID.', 'extrachill-events' ),
+							'type'        => array( 'integer', 'string' ),
+							'description' => __( 'Event post ID (integer or numeric string) or slug.', 'extrachill-events' ),
 						),
 						'priority' => array(
 							'type'        => 'boolean',
@@ -167,10 +167,10 @@ class PriorityEventAbilities {
 					'type'       => 'object',
 					'properties' => array(
 						'event'              => array(
-							'type'        => 'string',
+							'type'        => array( 'integer', 'string' ),
 							'minLength'   => 1,
 							'maxLength'   => 191,
-							'description' => __( 'Canonical event post slug or numeric ID.', 'extrachill-events' ),
+							'description' => __( 'Canonical event post ID (integer or numeric string) or slug.', 'extrachill-events' ),
 						),
 						'external_reference' => array(
 							'type'        => 'string',
@@ -255,7 +255,7 @@ class PriorityEventAbilities {
 	 * @return array|\WP_Error
 	 */
 	public function grant_priority_boost( array $input ) {
-		$event_reference    = trim( (string) ( $input['event'] ?? '' ) );
+		$event_reference    = self::normalize_event_reference( $input['event'] ?? '' );
 		$external_reference = trim( (string) ( $input['external_reference'] ?? '' ) );
 		$idempotency_key    = trim( (string) ( $input['idempotency_key'] ?? '' ) );
 
@@ -387,6 +387,27 @@ class PriorityEventAbilities {
 	}
 
 	/**
+	 * Normalize an event reference supplied as an integer ID, numeric string, or slug.
+	 *
+	 * The schema accepts integer or string (extrachill#2187); both resolve
+	 * through the same string lookup. Non-positive IDs and non-scalar
+	 * values normalize to ''.
+	 *
+	 * @param mixed $event Raw event input.
+	 * @return string Trimmed reference, or '' when unusable.
+	 */
+	public static function normalize_event_reference( $event ): string {
+		if ( is_int( $event ) ) {
+			$event = (string) $event;
+		}
+
+		$event = is_string( $event ) ? trim( $event ) : '';
+
+		// Non-positive IDs would resolve to the global post, not an event.
+		return is_numeric( $event ) && (int) $event < 1 ? '' : $event;
+	}
+
+	/**
 	 * Resolve a canonical event reference.
 	 *
 	 * @param string $event_reference Event ID or slug.
@@ -488,6 +509,15 @@ class PriorityEventAbilities {
 		update_post_meta( $post_id, '_extrachill_priority_event', true );
 	}
 
+	/**
+	 * Remove the manual priority state.
+	 *
+	 * @param int $post_id Event post ID.
+	 */
+	protected function clear_priority_boosted_event( int $post_id ): void {
+		delete_post_meta( $post_id, '_extrachill_priority_event' );
+	}
+
 	/** Invalidate the Events-owned priority cache. */
 	protected function delete_priority_boost_cache(): void {
 		wp_cache_delete( 'extrachill_priority_event_ids', 'extrachill-events' );
@@ -543,9 +573,9 @@ class PriorityEventAbilities {
 	 * @return array|\WP_Error
 	 */
 	public function setPriorityEvent( array $input ) {
-		$event = $input['event'] ?? '';
+		$event = self::normalize_event_reference( $input['event'] ?? '' );
 
-		if ( empty( $event ) ) {
+		if ( '' === $event ) {
 			return new \WP_Error(
 				'missing_event',
 				__( 'Event identifier is required.', 'extrachill-events' ),
@@ -553,11 +583,9 @@ class PriorityEventAbilities {
 			);
 		}
 
-		$priority = $input['priority'] ?? true;
+		$priority = (bool) ( $input['priority'] ?? true );
 
-		$post = is_numeric( $event )
-			? get_post( (int) $event )
-			: get_page_by_path( $event, OBJECT, 'data_machine_events' );
+		$post = $this->resolve_priority_boost_event( $event );
 
 		if ( ! $post || 'data_machine_events' !== $post->post_type ) {
 			return new \WP_Error(
@@ -572,12 +600,12 @@ class PriorityEventAbilities {
 		}
 
 		if ( $priority ) {
-			update_post_meta( $post->ID, '_extrachill_priority_event', true );
+			$this->set_priority_boosted_event( (int) $post->ID );
 		} else {
-			delete_post_meta( $post->ID, '_extrachill_priority_event' );
+			$this->clear_priority_boosted_event( (int) $post->ID );
 		}
 
-		wp_cache_delete( 'extrachill_priority_event_ids', 'extrachill-events' );
+		$this->delete_priority_boost_cache();
 
 		return array(
 			'success' => true,

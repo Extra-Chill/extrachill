@@ -180,6 +180,15 @@ final class PriorityBoostAbilityDouble extends PriorityEventAbilities {
 		++$this->priority_writes;
 	}
 
+	/**
+	 * Clear fixture priority.
+	 *
+	 * @param int $post_id Event post ID.
+	 */
+	protected function clear_priority_boosted_event( int $post_id ): void {
+		unset( $this->priority[ $post_id ] );
+	}
+
 	/** Record cache invalidation. */
 	protected function delete_priority_boost_cache(): void {
 		$this->cache_deletes[] = array( 'extrachill_priority_event_ids', 'extrachill-events' );
