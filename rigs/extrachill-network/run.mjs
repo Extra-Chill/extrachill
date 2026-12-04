@@ -1372,6 +1372,9 @@ function browserProbeStep(site) {
       'capture=console,errors,html,network,screenshot',
     ],
     metadata: { kind: 'extrachill-network-baseline-page-load', domain: site.domain },
+    // Homepage probes are independent reads, so WP Codebox runs them
+    // concurrently (bounded by runtime workers) in one shared browser.
+    parallelGroup: 'baseline-page-loads',
   };
 }
 
