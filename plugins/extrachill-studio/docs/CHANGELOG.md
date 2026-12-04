@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.30.2] - 2026-12-04
+
+### Fixed
+- remove emojis from frontend UI
+
 ## [0.30.1] - 2026-11-30
 
 ### Fixed
