@@ -318,6 +318,9 @@ function extrachill_events_bulk_add_guest_list_names_from_door(): void {
 	);
 	$batches = array();
 
+	// Named door list (extrachill#1143); blank is the guest list.
+	$list = isset( $_POST['list'] ) ? sanitize_text_field( wp_unslash( $_POST['list'] ) ) : '';
+
 	$pasted = isset( $_POST['names'] ) ? sanitize_textarea_field( wp_unslash( $_POST['names'] ) ) : '';
 	if ( '' !== trim( $pasted ) ) {
 		$batches[] = array( $pasted, 'text' );
@@ -370,6 +373,7 @@ function extrachill_events_bulk_add_guest_list_names_from_door(): void {
 				'event_id' => $event_id,
 				'names'    => $batch[0],
 				'format'   => $batch[1],
+				'list'     => $list,
 			)
 		);
 		foreach ( array_keys( $totals ) as $key ) {

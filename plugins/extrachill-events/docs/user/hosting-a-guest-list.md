@@ -76,7 +76,9 @@ Tap **Guest Check-In** on the show's page. Under the check-in list, in **Add nam
 - **Paste names, one per line**, or
 - **Upload a CSV or TXT file**, one name per line. In a CSV, the first column is the name, and a "Name" header row is skipped.
 
-Tap **Add names**. Blank lines are skipped. A name already on the list, or listed twice, is added once. You'll see how many were added, how many were already on the list, and how many didn't fit because the list is full.
+To keep these names apart from your guest list, type a list name under **Add to list**, such as "WholyTickets" for buyers from another ticketing app, or "Paper list" for a cash list. Leave it blank for the guest list. Lists you already made are suggested as you type. On the check-in screen, each list gets its own section, A to Z, after the guest list.
+
+Tap **Add names**. Blank lines are skipped. A name already on any of the show's lists, or listed twice, is added once. You'll see how many were added, how many were already on the list, and how many didn't fit because the list is full.
 
 **Plus-ones:** add a second name, such as "Jake +1". Each name is its own pass and uses one spot. On the check-in list, "Jake +1" sits right under "Jake".
 

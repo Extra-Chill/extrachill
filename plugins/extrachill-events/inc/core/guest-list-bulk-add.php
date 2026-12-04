@@ -16,6 +16,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Name folding and door list names.
+require_once __DIR__ . '/guest-list-sort.php';
+
 /** Most names one paste or upload may add. */
 const EXTRACHILL_EVENTS_GUEST_LIST_BULK_MAX = 500;
 
@@ -85,14 +88,21 @@ function extrachill_events_guest_list_name_key( string $name ): string {
  * accent-insensitively), are skipped. Once the list fills, the rest are
  * reported as not added.
  *
+ * A host can put the batch on a named door list (extrachill#1143), such as
+ * "WholyTickets" for another ticketing app's buyers. The door screen shows
+ * each named list in its own section. A name already on any of the event's
+ * lists still counts as already listed, so nobody is on the door twice.
+ *
  * @param int    $event_id     Event post ID.
  * @param string $text         Pasted or uploaded text.
  * @param string $format       'csv' or 'text'.
  * @param int    $host_user_id Host adding the names.
- * @return array|WP_Error `{ added, already_listed, not_added, names }` or an error before any add.
+ * @param string $door_list    Named door list; '' (or "Guest list") for the guest list.
+ * @return array|WP_Error `{ added, already_listed, not_added, names, list }` or an error before any add.
  */
-function extrachill_events_add_guest_list_names( int $event_id, string $text, string $format, int $host_user_id ) {
-	$names = extrachill_events_parse_guest_list_names( $text, 'csv' === $format ? 'csv' : 'text' );
+function extrachill_events_add_guest_list_names( int $event_id, string $text, string $format, int $host_user_id, string $door_list = '' ) {
+	$door_list = extrachill_events_normalize_door_list_name( $door_list );
+	$names     = extrachill_events_parse_guest_list_names( $text, 'csv' === $format ? 'csv' : 'text' );
 	if ( ! $names ) {
 		return new WP_Error( 'guest_names_required', __( 'Add at least one name, one per line.', 'extrachill-events' ), array( 'status' => 400 ) );
 	}
@@ -120,7 +130,7 @@ function extrachill_events_add_guest_list_names( int $event_id, string $text, st
 			continue;
 		}
 
-		$pass = extrachill_events_add_guest_list_name( $event_id, $name, '', $host_user_id );
+		$pass = extrachill_events_add_guest_list_name( $event_id, $name, '', $host_user_id, 0, 0, $door_list );
 		if ( is_wp_error( $pass ) ) {
 			// The first add surfaces a setup problem (perk off, past show)
 			// instead of a silent zero.
@@ -140,5 +150,6 @@ function extrachill_events_add_guest_list_names( int $event_id, string $text, st
 		'already_listed' => $already_listed,
 		'not_added'      => $not_added,
 		'names'          => $added,
+		'list'           => $door_list,
 	);
 }

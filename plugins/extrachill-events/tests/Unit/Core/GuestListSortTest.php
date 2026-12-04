@@ -230,4 +230,83 @@ final class GuestListSortTest extends TestCase {
 	public function test_empty_list(): void {
 		$this->assertSame( array(), extrachill_events_sort_guest_rows( array() ) );
 	}
+
+	public function test_door_list_name_is_cleaned_and_guest_list_means_none(): void {
+		$this->assertSame( 'WholyTickets 11/05', extrachill_events_normalize_door_list_name( "  WholyTickets \n 11/05 " ) );
+		$this->assertSame( 'Paper list', extrachill_events_normalize_door_list_name( '<b>Paper</b> list' ) );
+		$this->assertSame( '', extrachill_events_normalize_door_list_name( ' GUEST  list ' ) );
+		$this->assertSame( '', extrachill_events_normalize_door_list_name( '' ) );
+		$this->assertSame( 60, mb_strlen( extrachill_events_normalize_door_list_name( str_repeat( 'x', 80 ) ) ) );
+	}
+
+	public function test_sections_put_the_guest_list_first_then_named_lists_tickets_imports_and_standing_lists(): void {
+		$rows = array(
+			array(
+				'kind'        => 'owner_list',
+				'owner_list'  => true,
+				'guest_name'  => 'Vic',
+				'source'      => 'Venue list',
+				'source_kind' => 'owner_list',
+			),
+			array(
+				'kind'        => 'guest',
+				'guest_name'  => 'Zed',
+				'source_kind' => 'guest_list',
+				'door_list'   => 'WholyTickets',
+			),
+			array(
+				'kind'        => 'guest',
+				'guest_name'  => 'Pat',
+				'source_kind' => 'ticket',
+			),
+			array(
+				'kind'        => 'guest',
+				'guest_name'  => 'Eve',
+				'source_kind' => 'eventbrite',
+			),
+			array(
+				'kind'        => 'guest',
+				'guest_name'  => 'Bea',
+				'source_kind' => 'guest_list',
+				'door_list'   => 'Paper list',
+			),
+			array(
+				'kind'         => 'attendee',
+				'display_name' => 'Carla',
+			),
+			array(
+				'kind'        => 'guest',
+				'guest_name'  => 'amy',
+				'source_kind' => 'guest_list',
+				'door_list'   => 'wholytickets',
+			),
+			array(
+				'kind'        => 'guest',
+				'guest_name'  => 'Ben',
+				'source_kind' => 'band',
+			),
+		);
+
+		$sections = extrachill_events_door_list_sections( $rows );
+
+		$this->assertSame( array( 'guest_list', 'list', 'list', 'tickets', 'eventbrite', 'owner' ), array_column( $sections, 'kind' ) );
+		$this->assertSame( array( '', 'Paper list', 'WholyTickets', '', '', 'Venue list' ), array_column( $sections, 'name' ) );
+		$this->assertSame( array( 'Ben', 'Carla' ), array_map( 'extrachill_events_guest_row_name', $sections[0]['rows'] ), 'Comps, band adds and RSVPs are the guest list, A to Z.' );
+		$this->assertSame( array( 'amy', 'Zed' ), array_map( 'extrachill_events_guest_row_name', $sections[2]['rows'] ), 'One section per list name, whatever its case; A to Z inside it.' );
+		$this->assertSame( array( 'ec-door-section-2-0', 'ec-door-section-2-1' ), array_column( $sections[2]['rows'], 'door_group' ), 'Find-a-name groups are scoped to their section.' );
+	}
+
+	public function test_sections_scope_plus_one_groups_and_skip_empty_lists(): void {
+		$sections = extrachill_events_door_list_sections(
+			array(
+				array( 'guest_name' => 'Jake +1' ),
+				array( 'guest_name' => 'Jake' ),
+			)
+		);
+
+		$this->assertCount( 1, $sections );
+		$this->assertSame( array( 'Jake', 'Jake +1' ), array_column( $sections[0]['rows'], 'guest_name' ) );
+		$this->assertSame( array( 'ec-door-section-0-0', 'ec-door-section-0-0' ), array_column( $sections[0]['rows'], 'door_group' ) );
+		$this->assertSame( array(), extrachill_events_door_list_sections( array() ) );
+	}
 }
