@@ -52,6 +52,18 @@ final class NetworkDispatch {
 	private const LIST_CACHE_TTL = 600;
 
 	/**
+	 * Fields requested from a remote site's ability collection.
+	 *
+	 * The full `input_schema` is requested (not just `required`) so remote
+	 * abilities carry their optional properties — type, description, enum,
+	 * default — exactly like local ones. ability-search compacts it for
+	 * display and ability-call relies on it to validate argument keys. The
+	 * value is part of the list cache key so a field change invalidates
+	 * lists cached under the old shape.
+	 */
+	public const LIST_FIELDS = 'name,label,description,category,input_schema';
+
+	/**
 	 * Whether extrachill-network's site-key registry and dispatcher are
 	 * available in this process.
 	 */
@@ -287,7 +299,7 @@ final class NetworkDispatch {
 		}
 
 		$ttl       = (int) apply_filters( 'extrachill_mcp_ability_list_ttl', self::LIST_CACHE_TTL, $site_key );
-		$cache_key = 'extrachill_mcp_abilities_' . md5( $site_key . '|' . $category );
+		$cache_key = 'extrachill_mcp_abilities_' . md5( self::LIST_FIELDS . '|' . $site_key . '|' . $category );
 		if ( $ttl > 0 ) {
 			$cached = get_site_transient( $cache_key );
 			if ( is_array( $cached ) ) {
@@ -307,7 +319,7 @@ final class NetworkDispatch {
 				$query = array(
 					'per_page' => 100,
 					'page'     => $page,
-					'_fields'  => 'name,label,description,category,input_schema.required',
+					'_fields'  => self::LIST_FIELDS,
 				);
 				if ( '' !== $category ) {
 					$query['category'] = $category;
