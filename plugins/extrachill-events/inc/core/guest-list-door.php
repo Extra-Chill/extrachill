@@ -7,8 +7,10 @@
  * the access mode), renders the host screen, and puts the one "Guest
  * Check-In" button on the event page for managers.
  *
- * The host screen is the single home for door and host tools: the A to Z
- * check-in list first, then paste/upload names, then the host tools
+ * The host screen is the single home for door and host tools: the
+ * check-in lists first (the guest list, then each named list, tickets,
+ * imports and standing lists, each A to Z in its own collapsible section,
+ * extrachill#1143), then paste/upload names, then the host tools
  * (guest list settings, counts, share link and QR, band invites and
  * requests, owner's lists) in a collapsible section below. The event page
  * itself stays the public listing.
@@ -21,6 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 require_once __DIR__ . '/interactivity-rsvp-pass.php';
+require_once __DIR__ . '/guest-list-sort.php';
 
 /**
  * Whether a viewer may open an event's /guest-list page (extrachill#1702).
@@ -150,6 +153,44 @@ function extrachill_events_guest_list_door_rows( array $door_rows ): array {
 }
 
 /**
+ * Heading for one host screen section (extrachill#1143).
+ *
+ * @param array $section extrachill_events_door_list_sections() item.
+ * @return string
+ */
+function extrachill_events_door_section_title( array $section ): string {
+	switch ( (string) ( $section['kind'] ?? '' ) ) {
+		case 'list':
+		case 'owner':
+			return (string) ( $section['name'] ?? '' );
+		case 'tickets':
+			return __( 'Extra Chill tickets', 'extrachill-events' );
+		case 'eventbrite':
+			return __( 'Eventbrite', 'extrachill-events' );
+		default:
+			return __( 'Guest list', 'extrachill-events' );
+	}
+}
+
+/**
+ * The host's named door lists on an event (extrachill#1143), for the
+ * "Add to list" suggestions.
+ *
+ * @param array[] $sections extrachill_events_door_list_sections() result.
+ * @return string[]
+ */
+function extrachill_events_door_named_lists( array $sections ): array {
+	$names = array();
+	foreach ( $sections as $section ) {
+		if ( 'list' === ( $section['kind'] ?? '' ) ) {
+			$names[] = (string) $section['name'];
+		}
+	}
+
+	return $names;
+}
+
+/**
  * Accounts marked Going with no pass to check in (extrachill-events#879):
  * every RSVP on an event without a perk, or a Going without a pass. They
  * are not on the check-in list, so the host tools list them for planning.
@@ -204,8 +245,9 @@ function extrachill_events_guest_list_host_tools_open( int $event_id ): bool {
 
 /**
  * Render the host screen on /guest-list (extrachill#1246, #1702): the show
- * title, the A to Z list with big Check in buttons and a find-a-name box,
- * an add-names form (paste or CSV/TXT upload), then the host tools in a
+ * title, the check-in lists with big Check in buttons and one find-a-name
+ * box across all of them, an add-names form (paste or CSV/TXT upload, onto
+ * the guest list or a named list), then the host tools in a
  * collapsible section. Check-in posts to the extrachill/redeem-event-pass
  * ability (and its manager permission check and REST nonce) through the
  * `extrachill/events` rsvp-pass piece; copy, confirm, and filter come from
@@ -233,6 +275,8 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 
 	$door_list       = extrachill_events_get_door_list_rows( $event_id );
 	$door_rows       = extrachill_events_guest_list_door_rows( $door_list['door_rows'] );
+	$door_sections   = extrachill_events_door_list_sections( $door_rows );
+	$door_lists      = extrachill_events_door_named_lists( $door_sections );
 	$going_rows      = extrachill_events_guest_list_going_rows( $door_list['door_rows'] );
 	$has_guest_list  = extrachill_events_has_guest_list_page( $event_id );
 	$event_title     = (string) get_the_title( $event_id );

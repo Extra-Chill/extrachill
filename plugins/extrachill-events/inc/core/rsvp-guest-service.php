@@ -473,9 +473,10 @@ function extrachill_events_guest_list_pass_link( int $event_id, string $code, st
  * @param int    $host_user_id Host adding the guest (0 when an invited party adds it).
  * @param int    $party_id     Invited party adding the guest; 0 for a host add.
  * @param int    $party_cap    The party's allotment, enforced under the capacity lock. 0 = no party cap.
+ * @param string $door_list    Host's named door list (extrachill#1143), e.g. "WholyTickets"; '' for the guest list.
  * @return array|WP_Error `{ code, name, pass_url, qr_url, emailed, spots_left }` or an error.
  */
-function extrachill_events_add_guest_list_name( int $event_id, string $name, string $email = '', int $host_user_id = 0, int $party_id = 0, int $party_cap = 0 ) {
+function extrachill_events_add_guest_list_name( int $event_id, string $name, string $email = '', int $host_user_id = 0, int $party_id = 0, int $party_cap = 0, string $door_list = '' ) {
 	$post = get_post( $event_id );
 	if ( ! $post || 'data_machine_events' !== $post->post_type ) {
 		return new WP_Error( 'event_not_found', __( 'The event could not be found.', 'extrachill-events' ), array( 'status' => 404 ) );
@@ -505,8 +506,9 @@ function extrachill_events_add_guest_list_name( int $event_id, string $name, str
 		return new WP_Error( 'guest_list_unavailable', __( 'The guest list is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
 	}
 
-	$capacity = extrachill_events_get_perk_capacity( $event_id );
-	$pass     = \ExtraChillEvents\Core\RsvpPassesTable::issue_anonymous( $event_id, $capacity, $name, $host_user_id, $party_id, $party_cap );
+	$capacity  = extrachill_events_get_perk_capacity( $event_id );
+	$door_list = function_exists( 'extrachill_events_normalize_door_list_name' ) ? extrachill_events_normalize_door_list_name( $door_list ) : '';
+	$pass      = \ExtraChillEvents\Core\RsvpPassesTable::issue_anonymous( $event_id, $capacity, $name, $host_user_id, $party_id, $party_cap, $door_list );
 	if ( ! $pass ) {
 		return extrachill_events_guest_list_full_error();
 	}

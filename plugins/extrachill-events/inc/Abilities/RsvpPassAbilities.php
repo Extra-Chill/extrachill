@@ -456,6 +456,12 @@ class RsvpPassAbilities {
 							'default'     => 'text',
 							'description' => __( 'text: each whole line is a name. csv: the first cell of each line is the name, and a "Name" header row is skipped.', 'extrachill-events' ),
 						),
+						'list'     => array(
+							'type'        => 'string',
+							'default'     => '',
+							'maxLength'   => 60,
+							'description' => __( 'Named door list to put the names on, e.g. "WholyTickets" for another ticketing app\'s buyers. The host screen shows each named list in its own section. Leave empty (or "Guest list") for the event guest list.', 'extrachill-events' ),
+						),
 					),
 					'required'   => array( 'event_id', 'names' ),
 				),
@@ -469,6 +475,7 @@ class RsvpPassAbilities {
 							'type'  => 'array',
 							'items' => array( 'type' => 'string' ),
 						),
+						'list'           => array( 'type' => 'string' ),
 					),
 				),
 				'execute_callback'    => array( $this, 'add_guest_list_names' ),
@@ -570,7 +577,8 @@ class RsvpPassAbilities {
 			(int) ( $input['event_id'] ?? 0 ),
 			(string) ( $input['names'] ?? '' ),
 			(string) ( $input['format'] ?? 'text' ),
-			get_current_user_id()
+			get_current_user_id(),
+			(string) ( $input['list'] ?? '' )
 		);
 	}
 

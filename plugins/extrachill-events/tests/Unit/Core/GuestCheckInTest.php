@@ -471,6 +471,63 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertDoesNotMatchRegularExpression( '/<details id="ec-host-tools"[^>]*\bopen\b/', $html, 'Host tools start closed once the list is on.' );
 	}
 
+	public function test_host_screen_shows_each_list_as_its_own_a_to_z_section(): void {
+		$this->enable_guest_list();
+		$this->as_user( self::HOST_ID );
+		$GLOBALS['guest_check_in_test']['door_rows'] = array(
+			array(
+				'kind'        => 'guest',
+				'label'       => 'Zed',
+				'guest_name'  => 'Zed',
+				'code'        => 'ZED',
+				'status'      => 'active',
+				'source_kind' => 'guest_list',
+				'door_list'   => 'WholyTickets',
+			),
+			array(
+				'kind'        => 'guest',
+				'label'       => 'Ticket · Pat',
+				'guest_name'  => 'Pat',
+				'code'        => 'PAT',
+				'status'      => 'active',
+				'source_kind' => 'ticket',
+			),
+			array(
+				'kind'        => 'guest',
+				'label'       => 'Amy',
+				'guest_name'  => 'Amy',
+				'code'        => 'AMY',
+				'status'      => 'active',
+				'source_kind' => 'guest_list',
+				'door_list'   => 'WholyTickets',
+			),
+			array(
+				'kind'        => 'guest',
+				'label'       => 'Bo',
+				'guest_name'  => 'Bo',
+				'code'        => 'BO',
+				'status'      => 'redeemed',
+				'source_kind' => 'guest_list',
+			),
+		);
+
+		$html = $this->host_screen_html();
+
+		$guest_list = strpos( $html, 'Guest list (1)' );
+		$wholy      = strpos( $html, 'WholyTickets (2)' );
+		$tickets    = strpos( $html, 'Extra Chill tickets (1)' );
+		$this->assertNotFalse( $guest_list, 'The guest list has its own section.' );
+		$this->assertNotFalse( $wholy, 'A named list has its own section.' );
+		$this->assertNotFalse( $tickets, 'Ticket buyers have their own section.' );
+		$this->assertLessThan( $wholy, $guest_list, 'The guest list comes first.' );
+		$this->assertLessThan( $tickets, $wholy );
+		$this->assertLessThan( strpos( $html, 'data-pass-code="ZED"' ), strpos( $html, 'data-pass-code="AMY"' ), 'A to Z inside a list.' );
+		$this->assertSame( 3, substr_count( $html, '<details open data-door-section=' ), 'Each list is a collapsible section, open to start.' );
+		$this->assertSame( 1, substr_count( $html, 'data-door-list-filter ' ), 'One find-a-name box searches every list.' );
+		$this->assertStringContainsString( 'name="list"', $html, 'Names can go on a chosen list.' );
+		$this->assertStringContainsString( '<option value="WholyTickets">', $html, 'Existing lists are suggested.' );
+	}
+
 	public function test_host_screen_enqueues_check_in_copy_qr_and_filter_scripts(): void {
 		// Interactivity pieces on the `extrachill/events` store (extrachill#2030).
 		$door = $this->source( 'inc/core/guest-list-door.php' );

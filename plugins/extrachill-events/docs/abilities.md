@@ -84,8 +84,8 @@ Registration: [`RsvpPassAbilities.php`](../inc/Abilities/RsvpPassAbilities.php).
 ### `extrachill/add-guest-list-names`
 
 - **Purpose:** Host-only: put many guests on the event guest list at once from pasted text or a CSV/TXT file, one name per line. Blank lines are skipped, and names already on the list or repeated in the batch are added once. Each name gets an account-less pass, the same as a single add.
-- **Input:** `event_id` (integer, required); `names` (string, required); `format` (string, optional, default "text").
-- **Output:** `object {added: integer, already_listed: integer, not_added: integer, names: array<string>}`.
+- **Input:** `event_id` (integer, required); `names` (string, required); `format` (string, optional, default "text"); `list` (string, optional, max 60 characters): a named door list such as "WholyTickets". Empty or "Guest list" means the event guest list. The host screen shows each named list in its own section (extrachill#1143).
+- **Output:** `object {added: integer, already_listed: integer, not_added: integer, names: array<string>, list: string}`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 - **Side effects:** Bulk adds named guest passes, preserving already-listed entries.

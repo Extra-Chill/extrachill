@@ -415,7 +415,7 @@ function extrachill_events_door_list_import_source( array $pass ): string {
  *
  * @param int  $event_id      Event post ID.
  * @param bool $event_guests  Include the event's own guest list passes (false when the event has no guest list page). Paid ticket passes are included either way.
- * @return array[] Each: pass_id, label, guest_name, source (party name or ''), added_by (host display name or ''), code, status, redeemed_at (formatted).
+ * @return array[] Each: pass_id, label, guest_name, source (party name or ''), added_by (host display name or ''), code, status, redeemed_at (formatted), door_list (named list or '').
  */
 function extrachill_events_door_list_guest_rows( int $event_id, bool $event_guests = true ): array {
 	// A standing list works at every published show its owner is tagged on,
@@ -498,6 +498,8 @@ function extrachill_events_door_list_guest_rows( int $event_id, bool $event_gues
 			'order_reference' => (string) ( $pass['order_reference'] ?? '' ),
 			'ticket_type'     => (string) ( $pass['ticket_type'] ?? '' ),
 			'checked_in_at'   => (string) ( $pass['redeemed_at'] ?? '' ),
+			// The host's named list (extrachill#1143); '' is the guest list.
+			'door_list'       => (string) ( $pass['door_list'] ?? '' ),
 		);
 	}
 

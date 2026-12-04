@@ -39,7 +39,7 @@ defined( 'ABSPATH' ) || exit;
 final class RsvpPassesTable {
 
 	/** Schema version. Bump when the CREATE TABLE definition changes. */
-	const SCHEMA_VERSION = '10';
+	const SCHEMA_VERSION = '11';
 
 	/** Site option key that stores the installed schema version. */
 	const VERSION_OPTION = 'extrachill_events_rsvp_passes_db_version';
@@ -146,6 +146,7 @@ final class RsvpPassesTable {
 			payment_reference varchar(191) NULL DEFAULT NULL,
 			idempotency_key varchar(191) NULL DEFAULT NULL,
 			ticket_type varchar(40) NULL DEFAULT NULL,
+			door_list varchar(60) NULL DEFAULT NULL,
 			updated_at datetime NOT NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY event_user (event_id, user_id),
@@ -162,6 +163,11 @@ final class RsvpPassesTable {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( $sql );
 
+		// Schema 11 (extrachill#1143) adds door_list: the host's named list
+		// a hand-added name belongs to ("WholyTickets", "Paper list"), so the
+		// door screen can show it in its own section. NULL is the event's
+		// guest list. dbDelta adds the column itself.
+		//
 		// Schema 10 (extrachill#1716) adds ticket_type: which of the show's
 		// ticket types a paid pass was sold as. Rows without one count as
 		// DEFAULT_TICKET_TYPE. dbDelta adds the column itself.
@@ -608,9 +614,10 @@ final class RsvpPassesTable {
 	 * @param int    $issued_by_user_id Host who added the guest by name (extrachill#1119); 0 when the guest claimed it with the password.
 	 * @param int    $party_id          Invited party that added the guest (extrachill#1128); 0 for none.
 	 * @param int    $party_cap         The party's allotment, enforced under the same lock. 0 = no party cap.
+	 * @param string $door_list         Host's named door list (extrachill#1143); '' for the guest list.
 	 * @return array|null The new active pass row, or null when full or the lock can't be taken.
 	 */
-	public static function issue_anonymous( int $event_id, int $capacity = 0, string $guest_name = '', int $issued_by_user_id = 0, int $party_id = 0, int $party_cap = 0 ): ?array {
+	public static function issue_anonymous( int $event_id, int $capacity = 0, string $guest_name = '', int $issued_by_user_id = 0, int $party_id = 0, int $party_cap = 0, string $door_list = '' ): ?array {
 		$party_cap = $party_id > 0 ? $party_cap : 0;
 		$locked    = $capacity > 0 || $party_cap > 0;
 		if ( $locked && ! self::acquire_capacity_lock( $event_id ) ) {
@@ -641,6 +648,7 @@ final class RsvpPassesTable {
 				)
 				+ ( $issued_by_user_id > 0 ? array( 'issued_by_user_id' => $issued_by_user_id ) : array() )
 				+ ( $party_id > 0 ? array( 'party_id' => $party_id ) : array() )
+				+ ( '' !== $door_list ? array( 'door_list' => $door_list ) : array() )
 			);
 
 			return false === $inserted ? null : self::find_by_code( $code );

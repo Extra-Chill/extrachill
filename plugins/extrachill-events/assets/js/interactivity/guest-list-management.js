@@ -11,7 +11,9 @@
  * - Door list type-to-filter (extrachill#1142): the door list root carries
  *   `{ doorQuery, doorVisible, doorFilterStatus }`, each row
  *   `{ doorGroup }`. A party (a primary and its "+N" rows share a group)
- *   stays visible together when any of its names match.
+ *   stays visible together when any of its names match. The rows sit in
+ *   one collapsible section per list (extrachill#1143); while a query is
+ *   typed, a section with a match opens and a section without one hides.
  *
  * Server half: inc/core/interactivity-rsvp-pass.php
  * (extrachill_events_guest_list_management_interactivity()).
@@ -72,6 +74,30 @@ function readDoorRows( list ) {
 			};
 		}
 	);
+}
+
+/**
+ * Show only the list sections with a match while a query is typed, opening
+ * each one that has a match. An empty query shows every section and leaves
+ * open/closed as the host set it.
+ *
+ * @param {Element}  list    Rows container.
+ * @param {string}   query   Folded query.
+ * @param {string[]} visible Matching group keys.
+ */
+export function syncDoorSections( list, query, visible ) {
+	list.querySelectorAll( '[data-door-section]' ).forEach( ( section ) => {
+		const rows = Array.from(
+			section.querySelectorAll( '.ec-door-list__row' )
+		);
+		const hasMatch = rows.some( ( row ) =>
+			visible.includes( row.dataset.doorGroup )
+		);
+		section.hidden = '' !== query && ! hasMatch;
+		if ( '' !== query && hasMatch ) {
+			section.open = true;
+		}
+	} );
 }
 
 export const { state, actions } = store( 'extrachill/events', {
@@ -153,6 +179,8 @@ export const { state, actions } = store( 'extrachill/events', {
 			const shown = rows.filter( ( row ) =>
 				visible.includes( row.group )
 			).length;
+
+			syncDoorSections( list, query, visible );
 
 			context.doorQuery = query;
 			context.doorVisible = visible;

@@ -156,3 +156,111 @@ function extrachill_events_sort_guest_rows( array $rows ): array {
 
 	return $sorted;
 }
+
+/** Longest name a host's door list may have, in characters (extrachill#1143). */
+const EXTRACHILL_EVENTS_DOOR_LIST_NAME_MAX = 60;
+
+/**
+ * Clean a host's door list name (extrachill#1143): tags and control
+ * characters dropped, whitespace collapsed, cut to 60 characters. Blank, or
+ * "Guest list" in any case, means the event's own guest list and returns ''.
+ *
+ * @param string $name Raw list name.
+ * @return string
+ */
+function extrachill_events_normalize_door_list_name( string $name ): string {
+	$name = (string) preg_replace( '/<[^>]*>|[\x00-\x1F\x7F]/u', ' ', $name );
+	$name = trim( (string) preg_replace( '/\s+/u', ' ', $name ) );
+	$name = function_exists( 'mb_substr' ) ? mb_substr( $name, 0, EXTRACHILL_EVENTS_DOOR_LIST_NAME_MAX, 'UTF-8' ) : substr( $name, 0, EXTRACHILL_EVENTS_DOOR_LIST_NAME_MAX );
+	$name = trim( $name );
+
+	return 'guest list' === extrachill_events_normalize_guest_name( $name ) ? '' : $name;
+}
+
+/**
+ * Split door rows into the host screen's sections (extrachill#1143), each
+ * A to Z on its own with its "+N" rows kept by their primary:
+ *
+ * 1. `guest_list`: the event's guest list (comps, band and management
+ *    adds, password claims, account RSVPs).
+ * 2. `list`: each host-named list ("WholyTickets", "Paper list"), A to Z
+ *    by list name. Names differing only in case or accents share a section.
+ * 3. `tickets`: Extra Chill ticket buyers.
+ * 4. `eventbrite`: Eventbrite imports.
+ * 5. `owner`: each venue or promoter standing list, by its label.
+ *
+ * Empty sections are left out. Each row's `door_group` is rewritten to a
+ * key scoped to its section, so find-a-name keeps a party together without
+ * mixing sections.
+ *
+ * @param array[] $rows Door rows (kind, source_kind, door_list, source, names).
+ * @return array[] Each: key, kind, name (list or owner label, '' otherwise), rows.
+ */
+function extrachill_events_door_list_sections( array $rows ): array {
+	$buckets = array(
+		'guest_list' => array(),
+		'list'       => array(),
+		'tickets'    => array(),
+		'eventbrite' => array(),
+		'owner'      => array(),
+	);
+	foreach ( $rows as $row ) {
+		$row  = (array) $row;
+		$kind = (string) ( $row['source_kind'] ?? '' );
+		if ( ! empty( $row['owner_list'] ) || 'owner_list' === ( $row['kind'] ?? '' ) || 'owner_list' === $kind ) {
+			$name = (string) ( $row['source'] ?? '' );
+			$key  = extrachill_events_normalize_guest_name( $name );
+
+			$buckets['owner'][ $key ]['name']   = $buckets['owner'][ $key ]['name'] ?? $name;
+			$buckets['owner'][ $key ]['rows'][] = $row;
+		} elseif ( 'ticket' === $kind ) {
+			$buckets['tickets'][] = $row;
+		} elseif ( 'eventbrite' === $kind ) {
+			$buckets['eventbrite'][] = $row;
+		} elseif ( '' !== extrachill_events_normalize_door_list_name( (string) ( $row['door_list'] ?? '' ) ) && 'attendee' !== ( $row['kind'] ?? '' ) ) {
+			$name = extrachill_events_normalize_door_list_name( (string) $row['door_list'] );
+			$key  = extrachill_events_normalize_guest_name( $name );
+
+			$buckets['list'][ $key ]['name']   = $buckets['list'][ $key ]['name'] ?? $name;
+			$buckets['list'][ $key ]['rows'][] = $row;
+		} else {
+			$buckets['guest_list'][] = $row;
+		}
+	}
+
+	$named = static function ( array $groups ): array {
+		uksort( $groups, 'strnatcasecmp' );
+		return array_values( $groups );
+	};
+
+	$plan = array( array( 'guest_list', '', $buckets['guest_list'] ) );
+	foreach ( $named( $buckets['list'] ) as $group ) {
+		$plan[] = array( 'list', $group['name'], $group['rows'] );
+	}
+	$plan[] = array( 'tickets', '', $buckets['tickets'] );
+	$plan[] = array( 'eventbrite', '', $buckets['eventbrite'] );
+	foreach ( $named( $buckets['owner'] ) as $group ) {
+		$plan[] = array( 'owner', $group['name'], $group['rows'] );
+	}
+
+	$sections = array();
+	foreach ( $plan as $part ) {
+		if ( empty( $part[2] ) ) {
+			continue;
+		}
+		$key  = 'ec-door-section-' . count( $sections );
+		$rows = array();
+		foreach ( extrachill_events_sort_guest_rows( $part[2] ) as $row ) {
+			$row['door_group'] = $key . '-' . $row['door_group'];
+			$rows[]            = $row;
+		}
+		$sections[] = array(
+			'key'  => $key,
+			'kind' => $part[0],
+			'name' => $part[1],
+			'rows' => $rows,
+		);
+	}
+
+	return $sections;
+}

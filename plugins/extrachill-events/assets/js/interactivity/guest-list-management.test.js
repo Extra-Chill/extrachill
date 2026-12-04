@@ -201,3 +201,49 @@ describe( 'find a name', () => {
 		expect( context ).toEqual( { doorQuery: 'keep', doorVisible: [ 'x' ] } );
 	} );
 } );
+
+describe( 'find a name across list sections', () => {
+	let input;
+	let guests;
+	let wholy;
+
+	function filter( value ) {
+		input.value = value;
+		global.__ecContext = { doorQuery: '', doorVisible: [] };
+		actions.filterDoorList( { target: input } );
+	}
+
+	beforeEach( () => {
+		document.body.innerHTML = `
+			<input type="search" data-door-list-filter data-no-match="No names match." aria-controls="rows">
+			<div id="rows">
+				<details open data-door-section="s0">
+					<summary>Guest list (1)</summary>
+					<ul><li class="ec-door-list__row" data-door-group="s0-0"><span class="ec-door-list__name">Amy</span></li></ul>
+				</details>
+				<details data-door-section="s1">
+					<summary>WholyTickets (1)</summary>
+					<ul><li class="ec-door-list__row" data-door-group="s1-0"><span class="ec-door-list__name">Zed</span></li></ul>
+				</details>
+			</div>`;
+		input = document.querySelector( 'input' );
+		[ guests, wholy ] = document.querySelectorAll( 'details' );
+	} );
+
+	it( 'searches every list, opening matches and hiding the rest', () => {
+		filter( 'zed' );
+
+		expect( global.__ecContext.doorVisible ).toEqual( [ 's1-0' ] );
+		expect( wholy.open ).toBe( true );
+		expect( wholy.hidden ).toBe( false );
+		expect( guests.hidden ).toBe( true );
+	} );
+
+	it( 'shows every section again once the query is cleared', () => {
+		filter( 'zed' );
+		filter( '' );
+
+		expect( guests.hidden ).toBe( false );
+		expect( wholy.hidden ).toBe( false );
+	} );
+} );
