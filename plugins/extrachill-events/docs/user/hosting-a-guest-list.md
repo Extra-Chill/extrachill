@@ -8,7 +8,7 @@ Anyone on the venue's team or the promoter's team for a show can run its guest l
 
 Venue teams: log in, open [Venue settings](https://events.extrachill.com/venue-settings), and tap **Check in** on the show in the **Door** tab. The Door tab lists your venue's shows from today through the next two weeks, guest list on or off. Open the Door tab once and bookmark that page to get back in one tap.
 
-You can also open the show's page on the [Events Calendar](https://events.extrachill.com/) and tap the red **Guest / Attendee Check-In** button. Promoter teams use this button. Guest list settings, invites, requests, and standing lists are in the **Manage staffing** section below the check-in list. The ticket buyer import is in **Import list**. If you don't see the Door tab or the button, your account isn't on the team for that show's venue or promoter.
+You can also open the show's page on the [Events Calendar](https://events.extrachill.com/) and tap the red **Guest / Attendee Check-In** button. Promoter teams use this button. Guest list settings, invites, requests, and standing lists are in the **Manage staffing** section below the check-in list. To bring in buyers from another ticket seller, use **Import list**. If you don't see the Door tab or the button, your account isn't on the team for that show's venue or promoter.
 
 Bands and managers who aren't on the team can still put names on the list. You can invite them, or they can ask from the guest list page. See [Inviting Bands to the Guest List](inviting-bands-to-the-guest-list.md).
 
@@ -95,31 +95,23 @@ Nothing goes on the list yet. The check-in screen comes back with the names it r
 - The photo is deleted as soon as it's read. Only the names are kept, and only until you see them.
 - If no names could be read, you'll see a message. Try a clearer, closer photo, or type the names.
 
-## Import Eventbrite Buyers to the Door List
-
-Selling the same show on Eventbrite too? Put those buyers on your check-in list so the door checks everyone in from one list.
-
-1. In Eventbrite, open the event, go to **Reports**, then **Attendee summary**, and export the spreadsheet file.
-2. On the check-in screen here (tap **Guest / Attendee Check-In**), open **Import list**. Under **Import to**, choose **Door list**, choose **Eventbrite** under **Ticket vendor**, choose that file, and tap **Import buyers**.
-
-Each attending ticket shows up on the check-in list by name, marked "(Eventbrite)". Refunded, cancelled, and transferred tickets are skipped. Nobody gets emailed and no email addresses are kept. Their Eventbrite tickets don't scan here, so the door finds them by name and taps **Check in**.
-
-Upload a newer export any time, like the afternoon of the show. Only new tickets are added.
-
-Want to invite buyers to get emails about future shows instead? See [Importing Eventbrite Buyers to Your Venue List](importing-eventbrite-buyers-to-your-venue-list.md). That uses a different report with consent information.
-
 ## Bring In Ticket Buyers
 
-You can add buyers from Eventbrite, Wholly Ticket, or another seller's spreadsheet to a named section on the door list. This brings names in for check-in only. It does not email buyers, and their email addresses and phone numbers are not kept.
+Selling the same show on Eventbrite, Wholly Ticket, or somewhere else too? Put those buyers on your check-in list so the door checks everyone in from one list. The guest list has to be on first.
 
-1. On the show's check-in screen, open **Import list** and find the ticket buyer import.
-2. Under **Import to**, choose **Door list**. Choose the seller under **Ticket vendor**, then upload the buyer spreadsheet.
-3. If the names aren't found automatically, type the name-column heading in **Name column**.
-4. Tap **Import buyers**.
+1. Export the buyer spreadsheet from the other seller. In Eventbrite, open the event, go to **Reports**, then **Attendee summary**, and export it. From Wholly Ticket, export the show's buyer list.
+2. On the check-in screen here (tap **Guest / Attendee Check-In**), open **Import list** and find **Eventbrite or Wholly Ticket buyers**.
+3. Under **Import to**, choose **Door list**.
+4. Under **Ticket vendor**, choose **Eventbrite**, **Wholly Ticket**, or **Other spreadsheet**, then choose the file under **Buyer spreadsheet**.
+5. Tap **Import buyers**.
 
-Eventbrite buyers can be exported from the show's **Reports** under **Attendee summary**. For Wholly Ticket, export the show's buyer list. For another seller, use its buyer spreadsheet with a name column; name and quantity headings are recognized when available. Buyers with multiple tickets are grouped as one name with plus-one passes. Refunded, cancelled, transferred, and nameless entries are skipped. Each seller's buyers appear in their own section. Uploading a newer spreadsheet adds only buyers not already there.
+If the names can't be found, you'll see the column headings in your file. Type the one that holds the names in **Name column** and upload again.
 
-This is different from inviting opted-in buyers to receive venue updates. See [Importing Eventbrite Buyers to Your Venue List](importing-eventbrite-buyers-to-your-venue-list.md).
+Each seller's buyers get their own section on the check-in list, such as "Eventbrite" or "Wholly Ticket". Buyers from **Other spreadsheet** show under "Imported". A buyer with more than one ticket shows as one name with "+1" passes. Refunded, cancelled, and transferred tickets, and rows with no name, are skipped. Nobody gets emailed, and no email addresses or phone numbers are kept. Their tickets from the other seller don't scan here, so the door finds them by name and taps **Check in**.
+
+Upload a newer spreadsheet any time, like the afternoon of the show. Only new buyers are added.
+
+Want to invite Eventbrite buyers to get emails about future shows instead? See [Importing Eventbrite Buyers to Your Venue List](importing-eventbrite-buyers-to-your-venue-list.md). That uses a different report with consent information.
 
 ## Band Spots
 

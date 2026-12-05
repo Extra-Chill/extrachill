@@ -41,14 +41,14 @@ At the top of the screen, above the list:
 
 - **Back to event** takes you back to the show's page. Under it are the date, door and show times, the title, and the flyer.
 - The **Guest list: On / Off** switch turns the guest list on or off with one tap.
-- **Import list** opens the place to add names: type or paste them, or upload a spreadsheet, text file, or photo of a list. Pick **Add to list** to keep them on a list of your own. To read names from a photo, review the names returned in the box, make any corrections, and tap **Add names** again. Photos can be JPG, PNG, HEIC, or WebP, up to 10 MB. Extra notes such as phone numbers and emails are left out; the photo is deleted after it is read.
-- **Manage staffing**, for people who manage the venue or promoter team. See [Manage Your Door Team](#manage-your-door-team).
+- **Import list** opens the place to add names: type or paste them, or upload a spreadsheet, text file, or photo of a list. Pick **Add to list** to keep them on a list of your own. You can also bring in buyers from another ticket seller there. See [Add Many Names at Once](hosting-a-guest-list.md#add-many-names-at-once).
+- **Manage staffing** opens your door team and guest list settings. See [Manage Your Door Team](#manage-your-door-team).
 
 Under the list, each section is folded up so it stays out of the way at the door. Tap one to open it:
 
 - **Buy tickets**, when the show sells tickets. See [Sell Tickets at the Door](#sell-tickets-at-the-door).
 - **Sales report and door list download**. See [Download the Door List](#download-the-door-list).
-- **Manage staffing**, for team access, guest list settings, the counts (such as "12 of 60 checked in. 37 spots left."), the share link and QR code, band invites and requests, and your venue or promoter list. See [Hosting a Guest List](hosting-a-guest-list.md).
+- **Manage staffing**: your door team (if you manage the venue or promoter team), guest list settings, the counts (such as "12 of 60 checked in. 37 spots left."), the share link and QR code, band invites and requests, and your venue or promoter list. See [Hosting a Guest List](hosting-a-guest-list.md).
 - **Import list**, for adding names, including ticket buyers. See [Add Many Names at Once](hosting-a-guest-list.md#add-many-names-at-once) and [Bring In Ticket Buyers](hosting-a-guest-list.md#bring-in-ticket-buyers).
 
 ## Manage Your Door Team
