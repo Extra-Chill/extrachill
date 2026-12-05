@@ -71,11 +71,11 @@ multisite topology, release-zip mounting, and the theme-remote-sourcing gap).
   URL and downgrades network URLs in redirects, escaped links and REST
   responses to http. (2) SQLite has no MySQL advisory locks, so it answers
   `GET_LOCK`/`RELEASE_LOCK`/`IS_FREE_LOCK` with `1` (requests are serialized).
-  (3) Redis is excluded, so the network's atomic abuse limiters (Extra Chill
-  Users registration, extrachill-api public writes) would fail closed with a
-  503; the file answers their store seams
-  (`extrachill_users_registration_admitter`, `extrachill_api_rate_limit_store`)
-  with a site-option counter (#299). These are infrastructure substitutes, not
+  (3) Redis is excluded, so the network's shared fixed-window limiter (Extra
+  Chill Users registration, every extrachill-api public-write and public-read
+  route, including photo-contest submit and vote) would fail closed with a
+  503; the file answers its one store seam (`extrachill_rate_limit_store`,
+  increment/get/reset) with a site-option counter (#299). These are infrastructure substitutes, not
   product behaviour. Redirects between the mapped domains and the fence that
   stops server-side HTTP from reaching the real production hostnames come
   from WP Codebox itself (v0.28.2+: Automattic/wp-codebox#2533, #2534), which
