@@ -712,9 +712,10 @@ final class RsvpPassesTable {
 	 * @param string $guest_name        Name shown at the door.
 	 * @param string $source_key        Stable source key, stored as the idempotency key.
 	 * @param int    $issued_by_user_id Host who ran the import.
+	 * @param string $door_list         Named door list the pass goes on (extrachill#1143, #2221), e.g. "Wholly Ticket"; '' for the guest list.
 	 * @return string 'added', 'exists', or 'failed'.
 	 */
-	public static function import_external_pass( int $event_id, string $guest_name, string $source_key, int $issued_by_user_id ): string {
+	public static function import_external_pass( int $event_id, string $guest_name, string $source_key, int $issued_by_user_id, string $door_list = '' ): string {
 		global $wpdb;
 		$table = self::table_name();
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -741,7 +742,7 @@ final class RsvpPassesTable {
 				'updated_at'        => $now,
 				'issued_by_user_id' => $issued_by_user_id > 0 ? $issued_by_user_id : null,
 				'idempotency_key'   => $source_key,
-			)
+			) + ( '' !== $door_list ? array( 'door_list' => $door_list ) : array() )
 		);
 
 		return false === $inserted ? 'failed' : 'added';

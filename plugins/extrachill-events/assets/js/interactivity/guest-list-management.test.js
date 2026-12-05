@@ -113,7 +113,21 @@ describe( 'open a host screen section', () => {
 		document.body.innerHTML =
 			'<a href="#ec-import-list">Import list</a>' +
 			'<details id="ec-import-list"><summary>Import list</summary></details>' +
+			'<a href="#ec-guest-list-parties">Bands</a>' +
+			'<details id="ec-manage-staffing"><summary>Manage staffing</summary><div id="ec-guest-list-parties"></div></details>' +
 			'<a href="https://example.com/">Elsewhere</a>';
+	} );
+
+	it( 'opens the section around a link target inside it', () => {
+		global.__ecElement = document.querySelector(
+			'a[href="#ec-guest-list-parties"]'
+		);
+
+		actions.openHostSection();
+
+		expect( document.getElementById( 'ec-manage-staffing' ).open ).toBe(
+			true
+		);
 	} );
 
 	it( 'opens the collapsible the action row link points at', () => {

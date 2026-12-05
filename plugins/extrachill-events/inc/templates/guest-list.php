@@ -35,6 +35,8 @@ $view     = extrachill_events_guest_list_page_view( $event_id, (int) get_current
 
 // Hosts get the host screen (extrachill#1246, #1702) and nothing else.
 if ( 'door' === $view ) {
+	// No community widget or Back to Events Calendar under the host screen (extrachill#2221).
+	extrachill_events_host_screen_drop_site_chrome();
 	get_header();
 	?>
 	<main class="extrachill-content ec-guest-list-page">

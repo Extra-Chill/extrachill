@@ -314,17 +314,72 @@
 
 .ec-door-list .ec-door-list__row {
     display: flex;
+    flex-wrap: wrap;
     align-items: center;
     justify-content: space-between;
-    gap: var(--spacing-sm, 0.5rem);
+    gap: var(--spacing-xs, 0.25rem) var(--spacing-sm, 0.5rem);
     margin: 0;
     padding: var(--spacing-sm, 0.5rem) 0;
     border-top: 1px solid var(--border-color);
 }
 
+/*
+ * Phone-width rows (extrachill#2221): the name owns the whole first line,
+ * the source and "Added by" sit on a small second line, and the compact
+ * buttons share that line on the right.
+ */
+.ec-door-list .ec-door-list__name {
+    flex: 1 0 100%;
+    min-width: 0;
+    font-weight: 600;
+    overflow-wrap: anywhere;
+}
+
 .ec-door-list .ec-door-list__status {
+    flex: 1 1 8rem;
+    min-width: 0;
     font-size: var(--font-size-sm, 0.8125rem);
     color: var(--muted-text, #6b7280);
+}
+
+.ec-door-list .ec-door-list__actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: var(--spacing-sm, 0.5rem);
+    margin-left: auto;
+}
+
+.ec-door-list .ec-door-list__row > form {
+    margin-left: auto;
+}
+
+/* Remove lives in a small "More" menu so it never competes with Check in. */
+.ec-door-list .ec-door-list__menu {
+    position: relative;
+}
+
+.ec-door-list .ec-door-list__menu > summary {
+    cursor: pointer;
+    padding: var(--spacing-xs, 0.25rem) var(--spacing-sm, 0.5rem);
+    font-size: var(--font-size-sm, 0.8125rem);
+    color: var(--muted-text, #6b7280);
+}
+
+.ec-door-list .ec-door-list__menu[open] > form {
+    position: absolute;
+    right: 0;
+    z-index: 2;
+    margin-top: var(--spacing-xs, 0.25rem);
+    padding: var(--spacing-sm, 0.5rem);
+    background-color: var(--card-background);
+    border: 1px solid var(--border-color);
+    border-radius: var(--border-radius-sm, 4px);
+}
+
+.ec-door-list .ec-door-list__rest {
+    flex: 1 0 100%;
 }
 
 /* Farm Friends Promo Badge */

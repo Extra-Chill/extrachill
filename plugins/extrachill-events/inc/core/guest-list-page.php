@@ -58,9 +58,11 @@ function extrachill_events_guest_list_url( int $event_id ): string {
 }
 
 /**
- * Host screen URL for a host-tools form redirect (extrachill#1702): the
- * guest list page with `ec_host_tools` set, so the host tools section
- * opens on the panel the form came from.
+ * Host screen URL for a guest list settings, band, or import form redirect
+ * (extrachill#1702, #2221): the guest list page with `ec_open` set to the
+ * section that holds the form (the ticket vendor import is in Import list;
+ * settings, share link, bands and owner's lists are in Manage staffing), so
+ * it reopens on the panel the form came from.
  *
  * @param int    $event_id Event post ID.
  * @param string $anchor   Element ID to land on, without '#'.
@@ -68,7 +70,9 @@ function extrachill_events_guest_list_url( int $event_id ): string {
  * @return string
  */
 function extrachill_events_guest_list_host_tools_url( int $event_id, string $anchor, array $args = array() ): string {
-	return add_query_arg( array( 'ec_host_tools' => '1' ) + $args, extrachill_events_guest_list_url( $event_id ) ) . '#' . $anchor;
+	$section = 'ec-eventbrite-import' === $anchor ? 'import-list' : 'manage-staffing';
+
+	return add_query_arg( array( 'ec_open' => $section ) + $args, extrachill_events_guest_list_url( $event_id ) ) . '#' . $anchor;
 }
 
 /**

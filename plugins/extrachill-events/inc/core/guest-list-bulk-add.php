@@ -88,8 +88,17 @@ function extrachill_events_guest_list_name_key( string $name ): string {
  * accent-insensitively), are skipped. Once the list fills, the rest are
  * reported as not added.
  *
+ * A "Name +N" line (extrachill#2221) is one guest bringing N people: it
+ * adds "Name" with N plus-ones ("Name +1" … "Name +N"), N + 1 tickets
+ * grouped under Name for partial check-in, the same as picking N in the
+ * plus-ones dropdown (extrachill_events_add_guest_list_name_with_plus_ones(),
+ * extrachill#2191). The party goes on whole or not at all. A "+N" line whose
+ * primary is already on the list or elsewhere in the batch ("Jake" then
+ * "Jake +1", typed by hand) stays that one companion pass, as before. Lines
+ * without a trailing "+N" are untouched.
+ *
  * A host can put the batch on a named door list (extrachill#1143), such as
- * "WholyTickets" for another ticketing app's buyers. The door screen shows
+ * "Wholly Ticket" for another ticketing app's buyers. The door screen shows
  * each named list in its own section. A name already on any of the event's
  * lists still counts as already listed, so nobody is on the door twice.
  *
@@ -120,6 +129,16 @@ function extrachill_events_add_guest_list_names( int $event_id, string $text, st
 		}
 	}
 
+	// Primaries typed on their own lines, so "Jake +1" next to "Jake" stays
+	// Jake's companion instead of becoming a second party.
+	$batch_primaries = array();
+	foreach ( $names as $name ) {
+		if ( null === extrachill_events_split_plus_one_name( $name ) ) {
+			$batch_primaries[ extrachill_events_guest_list_name_key( $name ) ] = true;
+		}
+	}
+	$max_plus_ones = null;
+
 	$added          = array();
 	$already_listed = 0;
 	$not_added      = 0;
@@ -130,7 +149,17 @@ function extrachill_events_add_guest_list_names( int $event_id, string $text, st
 			continue;
 		}
 
-		$pass = extrachill_events_add_guest_list_name( $event_id, $name, '', $host_user_id, 0, 0, $door_list );
+		$party = extrachill_events_bulk_plus_one_party( $name, $seen, $batch_primaries );
+		if ( null !== $party ) {
+			$max_plus_ones = $max_plus_ones ?? extrachill_events_guest_list_max_plus_ones( $event_id );
+			if ( $party[1] > $max_plus_ones ) {
+				++$not_added;
+				continue;
+			}
+			$pass = extrachill_events_add_guest_list_name_with_plus_ones( $event_id, $party[0], $party[1], '', $host_user_id, $door_list );
+		} else {
+			$pass = extrachill_events_add_guest_list_name( $event_id, $name, '', $host_user_id, 0, 0, $door_list );
+		}
 		if ( is_wp_error( $pass ) ) {
 			// The first add surfaces a setup problem (perk off, past show)
 			// instead of a silent zero.
@@ -143,6 +172,13 @@ function extrachill_events_add_guest_list_names( int $event_id, string $text, st
 
 		$seen[ $key ] = true;
 		$added[]      = (string) $pass['name'];
+		if ( null !== $party ) {
+			$seen[ extrachill_events_guest_list_name_key( (string) $pass['name'] ) ] = true;
+			foreach ( (array) ( $pass['plus_ones'] ?? array() ) as $companion ) {
+				$seen[ extrachill_events_guest_list_name_key( (string) $companion['name'] ) ] = true;
+				$added[] = (string) $companion['name'];
+			}
+		}
 	}
 
 	return array(
@@ -152,4 +188,30 @@ function extrachill_events_add_guest_list_names( int $event_id, string $text, st
 		'names'          => $added,
 		'list'           => $door_list,
 	);
+}
+
+/**
+ * Whether a bulk-add line is one guest bringing N people (extrachill#2221).
+ *
+ * "Aaron Blake +2" is Aaron Blake with 2 plus-ones, unless Aaron Blake is
+ * already on the list or on another line of the batch: then the line is
+ * that one companion pass, typed by hand. A primary that itself ends in
+ * "+N" is left as typed.
+ *
+ * @param string              $name            One parsed line.
+ * @param array<string, bool> $listed          Name keys already on the event's lists.
+ * @param array<string, bool> $batch_primaries Name keys of the batch's lines without "+N".
+ * @return array{0: string, 1: int}|null [ primary name, plus-ones ], or null to add the line as typed.
+ */
+function extrachill_events_bulk_plus_one_party( string $name, array $listed, array $batch_primaries ): ?array {
+	$split = extrachill_events_split_plus_one_name( $name );
+	if ( null === $split || $split[1] < 1 || null !== extrachill_events_split_plus_one_name( $split[0] ) ) {
+		return null;
+	}
+	$primary_key = extrachill_events_guest_list_name_key( $split[0] );
+	if ( isset( $listed[ $primary_key ] ) || isset( $batch_primaries[ $primary_key ] ) ) {
+		return null;
+	}
+
+	return $split;
 }

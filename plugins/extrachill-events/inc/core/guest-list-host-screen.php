@@ -52,6 +52,48 @@ function extrachill_events_host_screen_url( int $event_id, string $section = '',
 }
 
 /**
+ * The bands invited to fill guest list spots, for the small Bands line in
+ * Import list (extrachill#2221): "Door Test Band — 0 of 8 spots" (or "2
+ * names added" with allotments off). Shows a band before it adds anyone.
+ * Pending requests and revoked invites are left out.
+ *
+ * @param int $event_id Event post ID.
+ * @return string[] One line per active band, in invite order.
+ */
+function extrachill_events_host_screen_bands( int $event_id ): array {
+	$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/list-guest-list-parties' ) : null;
+	if ( ! $ability ) {
+		return array();
+	}
+	// The ability's permission check keeps the line to people who run the door.
+	$listing = $ability->execute( array( 'event_id' => $event_id ) );
+	if ( ! is_array( $listing ) ) {
+		return array();
+	}
+
+	$lines = array();
+	foreach ( (array) ( $listing['parties'] ?? array() ) as $party ) {
+		if ( 'active' !== ( $party['status'] ?? '' ) ) {
+			continue;
+		}
+		$used  = (int) ( $party['used'] ?? 0 );
+		$spots = ! empty( $listing['allotments_enabled'] ) && null !== ( $party['allotment'] ?? null )
+			/* translators: 1: names added, 2: spots the band was given. */
+			? sprintf( _n( '%1$d of %2$d spot', '%1$d of %2$d spots', (int) $party['allotment'], 'extrachill-events' ), $used, (int) $party['allotment'] )
+			/* translators: %d: names the band added. */
+			: sprintf( _n( '%d name added', '%d names added', $used, 'extrachill-events' ), $used );
+		$lines[] = sprintf(
+			/* translators: 1: band or management name, 2: spots used, e.g. "0 of 8 spots". */
+			__( '%1$s — %2$s', 'extrachill-events' ),
+			(string) ( $party['name'] ?? '' ),
+			$spots
+		);
+	}
+
+	return $lines;
+}
+
+/**
  * The collapsible section a redirect asked to reopen, or ''.
  *
  * @return string

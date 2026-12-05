@@ -109,7 +109,11 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		'ec-door-list__note'            => 'muted small note',
 		'ec-door-list__rows'            => 'bullet-free list',
 		'ec-door-list__row'             => 'name/action row',
-		'ec-door-list__status'          => 'muted status',
+		'ec-door-list__status'          => 'muted status; the small second line of a row (extrachill#2221)',
+		'ec-door-list__name'            => 'name owns the first line of a row (extrachill#2221)',
+		'ec-door-list__actions'         => 'compact Check in and More, right of the second line (extrachill#2221)',
+		'ec-door-list__menu'            => 'small More menu holding Remove (extrachill#2221)',
+		'ec-door-list__rest'            => 'Name the rest takes its own line under the row',
 	);
 
 	/**
@@ -121,8 +125,7 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 	private const CSS_FREE_CLASSES = array(
 		// Container hook; visual treatment comes entirely from ec-surface-card.
 		'ec-door-list__perk'       => 'plain text; inherits theme typography',
-		'ec-door-list__name'       => 'plain text; inherits theme typography',
-		'ec-door-list__redeem'     => 'styled via button-success button-small|button-large; hook for JS only',
+		'ec-door-list__redeem'     => 'styled via button-success button-medium; hook for JS only',
 		'ec-door-list__checked-in' => 'styled via button-success (disabled); checked-in state hook (extrachill#1246)',
 		'ec-door-list__check'      => 'check mark before a checked-in name; self-sized inline SVG, no emoji',
 		'ec-door-list__check-icon' => 'inline SVG sized by width/height attributes; colored via inline --success-color',
@@ -267,7 +270,10 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 			$this->assertStringContainsString( 'ec-door-list__redeem', $source, "{$template} wires Check in to the redeem script" );
 		}
 		$door = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-door.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template read; local plugin file.
-		$this->assertStringContainsString( 'button-large', $door );
+		$this->assertStringContainsString( 'button-success button-medium ec-door-list__redeem', $door, 'Compact Check in buttons at phone width (extrachill#2221).' );
+		$this->assertStringContainsString( '<details class="ec-door-list__menu">', $door, 'Remove sits in a small row menu, less prominent than Check in.' );
+		$this->assertStringNotContainsString( 'ec-host-tools', $door, 'No separate Host tools disclosure.' );
+		$this->assertStringNotContainsString( 'WholyTickets', $door );
 		$this->assertStringContainsString( 'name="names_file"', $door );
 		$this->assertStringContainsString( 'name="names"', $door );
 		$this->assertStringContainsString( 'ec_guest_list_bulk_add', $door );

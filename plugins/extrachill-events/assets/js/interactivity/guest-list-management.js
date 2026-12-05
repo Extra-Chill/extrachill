@@ -169,8 +169,14 @@ export const { state, actions } = store( 'extrachill/events', {
 			if ( ! href.startsWith( '#' ) ) {
 				return;
 			}
-			const section = document.getElementById( href.slice( 1 ) );
-			if ( section && 'DETAILS' === section.tagName ) {
+			const target = document.getElementById( href.slice( 1 ) );
+			// A link may point inside a section (the Bands line jumps to the
+			// band invites in Manage staffing): open the section around it.
+			const section =
+				target && 'DETAILS' !== target.tagName
+					? target.closest( 'details' )
+					: target;
+			if ( section ) {
 				section.open = true;
 			}
 		},

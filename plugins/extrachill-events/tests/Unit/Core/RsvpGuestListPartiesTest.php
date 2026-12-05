@@ -697,12 +697,26 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 		$source = (string) file_get_contents( dirname( __DIR__, 3 ) . '/templates/guest-list-door.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template read.
 		$rows   = (string) file_get_contents( dirname( __DIR__, 3 ) . '/inc/core/guest-list-door.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level read.
 
-		// The host screen shows each guest's labelled name, source included.
 		// Guest rows always carry `label`; attendee rows fall back to their
 		// account display name (extrachill#1757 normalized the door row shape).
 		$this->assertStringContainsString( "\$row['label']         = (string) ( \$row['label'] ?? \$row['display_name'] ?? '' );", $rows );
-		$this->assertStringContainsString( "(string) ( \$row['display_name'] ?? '' ) : \$row['label'];", $rows );
+		// The host screen row's first line is the name alone; the source
+		// (band or vendor) and Added by move to a small second line (extrachill#2221).
+		$this->assertStringContainsString( "(string) ( \$row['door_name'] ?? \$row['label'] );", $rows );
 		$this->assertStringContainsString( "esc_html( (string) \$door_row['name'] )", $source );
-		$this->assertStringContainsString( 'Added by %s', $source );
+		$this->assertStringContainsString( 'extrachill_events_door_row_meta( $door_row )', $source );
+		$this->assertStringContainsString( 'Added by %s', $rows );
+
+		$this->assertSame(
+			'Slim S.O.U.L. · Added by Gardner',
+			extrachill_events_door_row_meta(
+				array(
+					'source'   => 'Slim S.O.U.L.',
+					'added_by' => 'Gardner',
+				)
+			)
+		);
+		$this->assertSame( '', extrachill_events_door_row_meta( array( 'source' => 'Venue list', 'owner_list' => true ) ), 'Standing-list names already carry their list.' );
+		$this->assertSame( '', extrachill_events_door_row_meta( array( 'source' => 'Wholly Ticket', 'door_list' => 'Wholly Ticket' ) ), 'A vendor\'s buyers sit under its list heading.' );
 	}
 }
