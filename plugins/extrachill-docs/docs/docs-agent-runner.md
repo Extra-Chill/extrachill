@@ -19,7 +19,12 @@ gh workflow run docs-agent.yml -R Extra-Chill/extrachill -f component=extrachill
 gh workflow run docs-agent.yml -R Extra-Chill/extrachill -f component=extrachill-shop -f dry_run=false
 ```
 
-Only components with a `runner` block appear in the `component` choice. To add one, add the block and the choice together; the config test fails if they disagree. A manual dispatch always runs the chosen component, whether or not its source changed.
+Only components with a `runner` block appear in the `component` choice. To add one, add the block and the choice together; the config test fails if they disagree.
+
+When a new plugin ships user-facing features, pick one:
+
+- **Its features belong in an existing component's help** (link pages under Artist Platform, booking under Events): add the plugin's source folders to that component's `source_delta` and name the plugin in its brief's read scope. Its changes then trigger that component's nightly run.
+- **It needs its own help section:** add a `runner` block with `run_kind: bootstrap` and a `bootstrap_contract` (for example `required_globs` with a minimum page count), dispatch it once, review and merge the PR, then switch the block to `maintenance`. A manual dispatch always runs the chosen component, whether or not its source changed.
 
 ## Nightly schedule
 
@@ -44,7 +49,7 @@ python3 plugins/extrachill-docs/scripts/docs-agent-config.py --event schedule --
 | Setting | Meaning |
 | --- | --- |
 | `run_kind` | `bootstrap` writes a first docs surface and must publish a PR. It needs `bootstrap_contract`, for example `required_globs` with a minimum page count. `maintenance` updates existing docs and may finish with no changes. |
-| `source_delta` | Required for maintenance. Each item names the source the run must check (`source_refs`, all under `plugins/<component>/`). With `requires_documentation_change: true`, the run fails unless docs change. |
+| `source_delta` | Required for maintenance. Each item names the source the run must check (`source_refs`, each under a `plugins/<plugin>/` directory; a component may watch another plugin that powers its product, as artist-platform does for link pages). With `requires_documentation_change: true`, the run fails unless docs change. |
 | `max_turns` | Agent turn budget, 1–120, default 40. Raise it only with run evidence and note the run ID beside the value (see the shop entry). |
 | `docs_branch` | Stable PR branch, used exactly as written, for example `docs-agent/extrachill-shop-user-docs`. A later run adds to the open PR on that branch. If the branch exists but has no open PR, the run publishes to `<docs_branch>-<base-sha-12>` instead. |
 | `writable_paths` | Must equal `plugins/<component>/docs/user/**`. The config script rejects anything else. |

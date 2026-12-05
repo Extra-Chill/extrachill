@@ -137,9 +137,13 @@ class DocsAgentConfigTest(unittest.TestCase):
         self.assertFalse(config.source_changed("extrachill-blog", ["plugins/extrachill-blogger/inc/a.php"]))
         self.assertFalse(config.source_changed("extrachill-blog", []))
 
-    def test_link_page_changes_trigger_artist_platform_docs(self):
-        matrix = config.build_matrix("schedule", MAP, changed_paths=["plugins/extrachill-link-pages/src/editor/TabsPanel.js"])
-        self.assertEqual([item["component"] for item in matrix["include"]], ["extrachill-artist-platform"])
+    def test_powering_plugin_changes_trigger_the_documenting_component(self):
+        for changed, component in (
+            ("plugins/extrachill-link-pages/src/editor/TabsPanel.js", "extrachill-artist-platform"),
+            ("plugins/extrachill-booking/inc/inquiry.php", "extrachill-events"),
+        ):
+            matrix = config.build_matrix("schedule", MAP, changed_paths=[changed])
+            self.assertEqual([item["component"] for item in matrix["include"]], [component])
 
     def test_schedule_with_no_changes_yields_empty_matrix(self):
         import contextlib
