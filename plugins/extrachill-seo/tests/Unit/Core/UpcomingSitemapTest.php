@@ -17,6 +17,19 @@ namespace {
 			}
 		}
 	}
+	// In-memory transient and cron doubles for the cached index snapshot.
+	if ( ! function_exists( 'get_transient' ) ) {
+		function get_transient( $key ) { return $GLOBALS['ec_seo_test_transients'][ $key ] ?? false; }
+	}
+	if ( ! function_exists( 'set_transient' ) ) {
+		function set_transient( $key, $value, $ttl = 0 ) { $GLOBALS['ec_seo_test_transients'][ $key ] = $value; return true; }
+	}
+	if ( ! function_exists( 'wp_next_scheduled' ) ) {
+		function wp_next_scheduled( $hook, $args = array() ) { return $GLOBALS['ec_seo_test_cron'][ $hook ][ serialize( $args ) ] ?? false; }
+	}
+	if ( ! function_exists( 'wp_schedule_single_event' ) ) {
+		function wp_schedule_single_event( $timestamp, $hook, $args = array() ) { $GLOBALS['ec_seo_test_cron'][ $hook ][ serialize( $args ) ] = $timestamp; return true; }
+	}
 	// Only the WP_Query SQL-building boundary is stubbed. All event predicates
 	// and the index aggregate execute as SQL, rather than matching canned strings.
 	if ( ! class_exists( 'WP_Query' ) ) {
@@ -38,6 +51,7 @@ namespace {
 				if ( null !== $pre ) { $this->posts = $pre; return $pre; }
 				$this->posts = array_map( static fn( $row ) => new WP_Post( $row + array( 'permalink' => 'https://example.com/?p=' . $row['ID'] ) ), $GLOBALS['wpdb']->db->query( $this->request )->fetchAll( \PDO::FETCH_ASSOC ) );
 				if ( ! $args['no_found_rows'] ) {
+					$GLOBALS['ec_seo_test_found_rows_queries'] = ( $GLOBALS['ec_seo_test_found_rows_queries'] ?? 0 ) + 1;
 					$this->max_num_pages = (int) ceil( $GLOBALS['wpdb']->db->query( 'SELECT COUNT(*) FROM wp_posts ' . $where )->fetchColumn() / $limit );
 				}
 				return $this->posts;
@@ -56,6 +70,9 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 		private $previous;
 		protected function setUp(): void {
 			$this->previous = $GLOBALS['wpdb'] ?? null;
+			$GLOBALS['ec_seo_test_transients']        = array();
+			$GLOBALS['ec_seo_test_cron']              = array();
+			$GLOBALS['ec_seo_test_found_rows_queries'] = 0;
 			add_filter( 'posts_where', 'ExtraChill\\SEO\\Core\\ec_seo_recurring_event_sitemap_where', 10, 2 );
 			$GLOBALS['wpdb'] = new class {
 				public $posts = 'wp_posts';
@@ -86,7 +103,7 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 		protected function tearDown(): void {
 			remove_filter( 'posts_where', 'ExtraChill\\SEO\\Core\\ec_seo_recurring_event_sitemap_where', 10 );
 			$GLOBALS['wpdb'] = $this->previous;
-			unset( $GLOBALS['ec_seo_test_current_time'] );
+			unset( $GLOBALS['ec_seo_test_current_time'], $GLOBALS['ec_seo_test_transients'], $GLOBALS['ec_seo_test_cron'], $GLOBALS['ec_seo_test_found_rows_queries'] );
 		}
 		private function event( $id, $start, $end, $modified, $status = 'publish' ): void {
 			$db = $GLOBALS['wpdb']->db;
@@ -120,6 +137,54 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 			$this->assertSame( $entry, apply_filters( 'wp_sitemaps_index_entry', $entry, 'posts', 'post', 1 ) );
 			$this->assertCount( 4, $GLOBALS['wpdb']->aggregates );
 			$this->assertSame( $entry, apply_filters( 'wp_sitemaps_index_entry', $entry, 'upcoming-events', '', 9 ) );
+		}
+			public function test_index_page_count_and_lastmods_serve_from_cached_snapshot(): void {
+			$provider = new EC_Sitemaps_Upcoming_Provider();
+			// Cold: one found-rows count builds the snapshot, with page lastmods.
+			$this->assertSame( 3, $provider->get_max_num_pages() );
+			$this->assertSame( 1, $GLOBALS['ec_seo_test_found_rows_queries'] );
+			$aggregates = count( $GLOBALS['wpdb']->aggregates );
+			// Warm index hit: no full-membership count, no per-page aggregates.
+			$this->assertSame( 3, $provider->get_max_num_pages() );
+			$this->assertSame( '2026-11-10T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', array(), 'upcoming-events', '', 1 )['lastmod'] );
+			$this->assertSame( '2026-11-03T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', array(), 'upcoming-events', '', 2 )['lastmod'] );
+			$this->assertSame( 1, $GLOBALS['ec_seo_test_found_rows_queries'] );
+			$this->assertCount( $aggregates, $GLOBALS['wpdb']->aggregates );
+			$this->assertSame( array(), $GLOBALS['ec_seo_test_cron'] );
+		}
+		public function test_event_change_invalidates_snapshot_without_synchronous_recount(): void {
+			$provider = new EC_Sitemaps_Upcoming_Provider();
+			$this->assertSame( 3, $provider->get_max_num_pages() );
+			// Two more upcoming events with their own artist/venue: membership 5 -> 7.
+			foreach ( array( 12 => 3, 13 => 5 ) as $id => $term ) {
+				$this->event( $id, '2027-02-01 20:00:00', null, '2026-11-15 12:00:00' );
+				$GLOBALS['wpdb']->db->exec( "INSERT INTO wp_term_taxonomy VALUES ({$term}, {$term}, 'artist'), (" . ( $term + 1 ) . ', ' . ( $term + 1 ) . ", 'venue')" );
+				$GLOBALS['wpdb']->db->exec( "INSERT INTO wp_term_relationships VALUES ({$id}, {$term}), ({$id}, " . ( $term + 1 ) . ')' );
+			}
+			// Non-event and non-publish transitions do not invalidate.
+			\ExtraChill\SEO\Core\ec_seo_upcoming_sitemap_on_status_transition( 'publish', 'draft', new \WP_Post( array( 'ID' => 99, 'post_type' => 'post' ) ) );
+			\ExtraChill\SEO\Core\ec_seo_upcoming_sitemap_on_status_transition( 'draft', 'auto-draft', new \WP_Post( array( 'ID' => 12, 'post_type' => 'data_machine_events' ) ) );
+			$this->assertSame( array(), $GLOBALS['ec_seo_test_cron'] );
+			\ExtraChill\SEO\Core\ec_seo_upcoming_sitemap_on_status_transition( 'publish', 'draft', new \WP_Post( array( 'ID' => 12, 'post_type' => 'data_machine_events' ) ) );
+			$this->assertNotFalse( wp_next_scheduled( EC_Sitemaps_Upcoming_Provider::REFRESH_HOOK, EC_Sitemaps_Upcoming_Provider::REFRESH_SOON_ARGS ) );
+			// Stale snapshot is still served; the recount stays off the request path.
+			$this->assertSame( 3, $provider->get_max_num_pages() );
+			$this->assertSame( 1, $GLOBALS['ec_seo_test_found_rows_queries'] );
+			// The cron refresh recomputes with the same membership as get_url_list().
+			\ExtraChill\SEO\Core\ec_seo_refresh_upcoming_sitemap_index();
+			$this->assertSame( 4, $provider->get_max_num_pages() );
+			$this->assertSame( 2, $GLOBALS['ec_seo_test_found_rows_queries'] );
+			$this->assertCount( 1, $provider->get_url_list( 4 ) );
+			$this->assertSame( array(), $provider->get_url_list( 5 ) );
+			$this->assertSame( '2026-11-15T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', array(), 'upcoming-events', '', 1 )['lastmod'] );
+		}
+		public function test_expired_snapshot_freshness_queues_refresh_but_serves_cached_count(): void {
+			$provider = new EC_Sitemaps_Upcoming_Provider();
+			$provider->get_max_num_pages();
+			$GLOBALS['ec_seo_test_transients'][ EC_Sitemaps_Upcoming_Provider::SNAPSHOT_KEY ]['fresh_until'] = time() - 1;
+			$this->assertSame( 3, $provider->get_max_num_pages() );
+			$this->assertSame( 1, $GLOBALS['ec_seo_test_found_rows_queries'] );
+			$this->assertNotFalse( wp_next_scheduled( EC_Sitemaps_Upcoming_Provider::REFRESH_HOOK, EC_Sitemaps_Upcoming_Provider::REFRESH_SOON_ARGS ) );
 		}
 	}
 }

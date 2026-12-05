@@ -18,6 +18,19 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Reuse core's query defaults and all event sitemap exclusions.
  */
 class EC_Sitemaps_Upcoming_Provider extends \WP_Sitemaps_Posts {
+	/** Transient holding the index snapshot (page count + per-page lastmod). */
+	const SNAPSHOT_KEY = 'ec_seo_upcoming_sitemap_index';
+	/** Cron hook that recomputes the snapshot. */
+	const REFRESH_HOOK = 'ec_seo_refresh_upcoming_sitemap_index';
+	/** Args distinguishing a queued (debounced) refresh from the hourly one. */
+	const REFRESH_SOON_ARGS = array( 'soon' );
+	/** Seconds a snapshot is fresh; the hourly refresh keeps it current. */
+	const FRESH_FOR = 3600;
+	/** Safety expiry so a dead cron cannot pin an old count forever. */
+	const SNAPSHOT_TTL = 86400;
+	/** Debounce window for event-change refreshes. */
+	const REFRESH_DELAY = 60;
+
 	/** Constructor. */
 	public function __construct() {
 		$this->name        = 'upcoming-events';
@@ -64,16 +77,80 @@ class EC_Sitemaps_Upcoming_Provider extends \WP_Sitemaps_Posts {
 		return $urls;
 	}
 
-	/** @return int Page count using exactly the URL query's membership. */
+	/**
+	 * Page count for the index, served from a cached snapshot.
+	 *
+	 * The exact count needs the recurring-window ROW_NUMBER() over every upcoming
+	 * date (tens of seconds at production volume), so the index never runs it
+	 * while a snapshot exists. Stale snapshots are still served and refreshed by
+	 * cron; only a missing snapshot (first hit / cache flush) computes inline.
+	 *
+	 * @return int Page count using exactly the URL query's membership.
+	 */
 	public function get_max_num_pages( $object_subtype = '' ) {
 		if ( ! $this->is_available() ) {
 			return 0;
 		}
+		$snapshot = self::get_snapshot();
+		if ( null === $snapshot ) {
+			return (int) $this->refresh_snapshot()['pages'];
+		}
+		if ( (int) $snapshot['fresh_until'] < time() ) {
+			self::schedule_refresh();
+		}
+		return (int) $snapshot['pages'];
+	}
+
+	/** @return int Exact page count; runs the full-membership found-rows query. */
+	public function count_max_num_pages() {
 		$args                  = $this->event_query_args( 1 );
 		$args['fields']        = 'ids';
 		$args['no_found_rows'] = false;
 		$query                 = new \WP_Query( $args );
 		return (int) $query->max_num_pages;
+	}
+
+	/**
+	 * Recompute and store the page count and each page's index lastmod.
+	 *
+	 * @return array{pages:int,lastmods:array<int,string|null>,fresh_until:int}
+	 */
+	public function refresh_snapshot() {
+		$pages    = $this->count_max_num_pages();
+		$lastmods = array();
+		for ( $page = 1; $page <= $pages; $page++ ) {
+			$lastmods[ $page ] = ec_seo_event_sitemap_page_lastmod( $page, true );
+		}
+		$snapshot = array(
+			'pages'       => $pages,
+			'lastmods'    => $lastmods,
+			'fresh_until' => time() + self::FRESH_FOR,
+		);
+		set_transient( self::SNAPSHOT_KEY, $snapshot, self::SNAPSHOT_TTL );
+		return $snapshot;
+	}
+
+	/** @return array|null Cached snapshot, or null when none is stored. */
+	public static function get_snapshot() {
+		$snapshot = get_transient( self::SNAPSHOT_KEY );
+		return is_array( $snapshot ) && isset( $snapshot['pages'], $snapshot['fresh_until'] ) ? $snapshot : null;
+	}
+
+	/** Mark the snapshot stale (still served) and queue an async refresh. */
+	public static function invalidate() {
+		$snapshot = self::get_snapshot();
+		if ( null !== $snapshot ) {
+			$snapshot['fresh_until'] = 0;
+			set_transient( self::SNAPSHOT_KEY, $snapshot, self::SNAPSHOT_TTL );
+		}
+		self::schedule_refresh();
+	}
+
+	/** Queue one debounced refresh; bursts of event saves share it. */
+	public static function schedule_refresh() {
+		if ( ! wp_next_scheduled( self::REFRESH_HOOK, self::REFRESH_SOON_ARGS ) ) {
+			wp_schedule_single_event( time() + self::REFRESH_DELAY, self::REFRESH_HOOK, self::REFRESH_SOON_ARGS );
+		}
 	}
 
 	/** @return array No subtypes: this provider contains only upcoming events. */
