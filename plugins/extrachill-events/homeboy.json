@@ -155,6 +155,11 @@
             "runtime": "host"
           },
           {
+            "name": "artist-claim-cta-unit",
+            "config": "phpunit-artist-claim-cta-unit.xml.dist",
+            "runtime": "host"
+          },
+          {
             "name": "event-comments-unit",
             "config": "phpunit-event-comments-unit.xml.dist",
             "runtime": "host"

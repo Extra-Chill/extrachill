@@ -315,6 +315,22 @@ const EC_ANALYTICS_EVENT_ARTIST_PROFILE_FIRST_PUBLISH = 'artist_profile_first_pu
  */
 const EC_ANALYTICS_EVENT_ARTIST_LINK_PAGE_SAVED = 'artist_link_page_saved';
 
+/**
+ * Claim-this-artist path (extrachill#2232): an unclaimed Events artist page
+ * converts a visitor into a reviewed artist member.
+ *
+ *   artist_claim_cta_clicked — the "Claim this artist" CTA was followed,
+ *     logged in or not (anonymous visitor_id stitches the later steps).
+ *   artist_claim_submitted   — a signed-in member filed a pending claim.
+ *   artist_claim_approved    — an operator approved it and the term is bound.
+ *
+ * Payloads carry only server-owned integers: `user_id`, `artist_term_id`,
+ * `claim_id`, and on approval `artist_id`. No names, emails or URLs.
+ */
+const EC_ANALYTICS_EVENT_ARTIST_CLAIM_CTA_CLICKED = 'artist_claim_cta_clicked';
+const EC_ANALYTICS_EVENT_ARTIST_CLAIM_SUBMITTED   = 'artist_claim_submitted';
+const EC_ANALYTICS_EVENT_ARTIST_CLAIM_APPROVED    = 'artist_claim_approved';
+
 const EC_ANALYTICS_ARTIST_ACCESS_GRANTED_SOURCE_ONBOARDING = 'onboarding';
 const EC_ANALYTICS_ARTIST_ACCESS_GRANTED_METHODS           = array(
 	'artist',
@@ -442,6 +458,21 @@ const EC_ANALYTICS_ARTIST_ACCESS_EVENTS = array(
 	EC_ANALYTICS_EVENT_ARTIST_ACCESS_REQUESTED,
 	EC_ANALYTICS_EVENT_ARTIST_ACCESS_APPROVED,
 	EC_ANALYTICS_EVENT_ARTIST_ACCESS_GRANTED,
+	EC_ANALYTICS_EVENT_ARTIST_CLAIM_CTA_CLICKED,
+	EC_ANALYTICS_EVENT_ARTIST_CLAIM_SUBMITTED,
+	EC_ANALYTICS_EVENT_ARTIST_CLAIM_APPROVED,
+);
+
+/**
+ * The claim-this-artist path, in lifecycle order. A subset of the access
+ * events so the activation reader reports it next to request/approve/grant.
+ *
+ * @var string[]
+ */
+const EC_ANALYTICS_ARTIST_CLAIM_EVENTS = array(
+	EC_ANALYTICS_EVENT_ARTIST_CLAIM_CTA_CLICKED,
+	EC_ANALYTICS_EVENT_ARTIST_CLAIM_SUBMITTED,
+	EC_ANALYTICS_EVENT_ARTIST_CLAIM_APPROVED,
 );
 
 /**

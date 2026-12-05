@@ -102,6 +102,9 @@ extrachill_breadcrumbs();
 		?>
 		<header class="taxonomy-archive-header artist-archive-header">
 			<h1 class="page-title"><?php single_term_title(); ?> Tour Dates</h1>
+			<?php
+			do_action( 'extrachill_events_artist_archive_actions', $queried_term );
+			?>
 			<?php if ( term_description() ) : ?>
 				<div class="taxonomy-description"><?php echo wp_kses_post( wpautop( term_description() ) ); ?></div>
 			<?php endif; ?>

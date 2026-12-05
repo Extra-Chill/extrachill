@@ -316,6 +316,46 @@ Shared [actor helpers](../inc/abilities/helpers.php) resolve an Agents API princ
 - **Exposure:** `show_in_rest: false`. API route: none found. CLI command: none found.
 - **Side effects:** May provision a claimable account and send account-claim email through Users contracts, persist claim-delivery state, create a consented artist profile/membership and canonical binding, record source provenance, and optionally create a consented Link Page. Uses advisory locks and attempts rollback on provisioning failures.
 
+## Artist claims
+
+Claims on Events artist terms (`events.extrachill.com/artist/<slug>`) run on the network team claim lifecycle in extrachill-users (`TeamOnboardingService`), the same one venue claims use. `ArtistClaimAdapter` anchors claims on the Events artist term (`team_type` `events_artist`) and implements `TeamClaimResolver`, so approval verifies a binding rather than writing an `events_artist` membership row. Submitting grants nothing; only an operator approval binds the artist and adds the claimant as a member.
+
+### `extrachill/submit-artist-claim`
+
+- **Purpose:** File a pending claim on an Events artist for operator review.
+- **Input:** `artist_term_id` (integer, required, Events artist term ID); `evidence_url` (string, optional, an official site or social URL, maxLength 500).
+- **Output:** Public claim: `id`, `public_id`, `artist_term_id`, `claimant_user_id`, `status`, `version`, `reviewed_by_user_id`, `created_at`, `resolved_at`. A claimant's repeat submission returns the existing pending claim.
+- **Permission:** Any logged-in user.
+- **Exposure:** `show_in_rest: true`. Called by the Events artist page claim CTA through `/wp-abilities/v1`.
+- **Side effects:** Inserts a pending claim row. Rejects with `artist_claim_already_bound` (409) when the artist is bound to a profile the claimant is not a member of, and `artist_claim_membership_exists` when they already are one. Stores the evidence URL on the claimant's user meta (`ec_artist_claim_evidence`) and emits `artist_claim_submitted` with the visitor ID.
+
+### `extrachill/review-artist-claim`
+
+- **Purpose:** Approve or reject a pending artist claim.
+- **Input:** `claim_id` (integer, required); `decision` (`approved` or `rejected`, required); `expected_version` (integer, required); `artist_id` (integer, optional, an existing profile the claimant manages to bind instead of creating one).
+- **Output:** Public claim, plus `binding` (`artist_id`, `artist_term_id`, `events_term_id`, `created`) on approval.
+- **Permission:** `manage_options`.
+- **Exposure:** `show_in_rest: true`.
+- **Side effects:** Approval first binds, idempotently: it resolves the canonical main-site artist term (Events mapping, else exact slug), reuses a profile the term is already bound to when the claimant is a member, else the given `artist_id`, else creates one through `extrachill/create-artist` for the claimant. It binds through `ec_bind_artist_profile_to_term()`, records the Events mapping, and adds the claimant with `ec_add_artist_membership()`. A term bound to someone else's profile fails with `artist_claim_already_bound` and writes nothing. The review transaction then verifies the binding and records the decision. If it fails, the claim stays pending and re-approving is safe. Emits `artist_claim_approved` without a visitor ID. Rejection writes nothing else.
+
+### `extrachill/cancel-artist-claim`
+
+- **Purpose:** Cancel a pending artist claim.
+- **Input:** `claim_id` (integer, required); `expected_version` (integer, required).
+- **Output:** Public claim.
+- **Permission:** Any logged-in user; the lifecycle allows only the claimant or an operator.
+- **Exposure:** `show_in_rest: true`.
+- **Side effects:** Marks the claim cancelled.
+
+### `extrachill/list-artist-claims`
+
+- **Purpose:** List artist claims for operator review.
+- **Input:** `status` (claim status, optional).
+- **Output:** Array of public claims, each with `artist_name`, `artist_url`, `bound_artist_id`, `evidence_url` and `evidence_signals` (`email_domain_matches_url`, `url_matches_known_link`, `slug_in_url`). Signals are advisory only and never approve anything.
+- **Permission:** `manage_options`.
+- **Exposure:** `show_in_rest: true`.
+- **Side effects:** None.
+
 ## Relationship administration
 
 ### `extrachill/admin-list-artist-relationships`
