@@ -1,6 +1,6 @@
 # What the Festival Wire Is
 
-The Festival Wire keeps you up to date on music festivals without checking a dozen sites. Lineup drops, schedule announcements, ticket news, and what fans are saying about each festival land in one place.
+The Festival Wire keeps you up to date on music festivals without checking a dozen sites. Lineup drops, date and schedule announcements, ticket news, policy and logistics changes, and incidents for each festival land in one place. Fan chatter that has no real news in it is left out.
 
 Find it on the [Extra Chill News Wire](https://wire.extrachill.com/), or go straight to the [full Festival Wire](https://wire.extrachill.com/festival-wire/).
 
