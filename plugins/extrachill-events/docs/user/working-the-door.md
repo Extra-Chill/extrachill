@@ -23,7 +23,7 @@ The check-in lists come first. Each list is its own section, sorted A to Z, with
 - **Guest list**: people on the guest list, including comps and password claims, guests a band added, and people who marked themselves Going with their Extra Chill account and got a pass. Comps show "Added by" and the name of the person who added them. Band guests show the band's name next to theirs, like "Jake (Slim S.O.U.L.)".
 - **Your own lists**, such as "WholyTickets" or "Paper list", one section each. See [Add Many Names at Once](hosting-a-guest-list.md#add-many-names-at-once).
 - **Extra Chill tickets**: ticket buyers, marked "Ticket ·" before their name.
-- **Eventbrite**: buyers you brought over from Eventbrite.
+- **Ticket seller lists**, such as Eventbrite or Wholly Ticket: buyers you brought over from those sellers, each in their seller's own section. See [Bring In Ticket Buyers](hosting-a-guest-list.md#bring-in-ticket-buyers).
 - **Venue list** and **Promoter list**: people on the venue's or promoter's standing list. See [Venue and Promoter Guest Lists](venue-and-promoter-guest-lists.md).
 
 A list with nobody on it doesn't show.
@@ -41,14 +41,15 @@ At the top of the screen, above the list:
 
 - **Back to event** takes you back to the show's page. Under it are the date, door and show times, the title, and the flyer.
 - The **Guest list: On / Off** switch turns the guest list on or off with one tap.
-- **Import list** opens the place to add names: type or paste them, or upload a spreadsheet, file, or photo of a list. Pick **Add to list** to keep them on a list of your own.
-- **Manage staffing**, for people who manage the venue or promoter team. See [Manage Your Door Team](#manage-your-door-team).
+- **Import list** opens the place to add names: type or paste them, or upload a spreadsheet, text file, or photo of a list. Pick **Add to list** to keep them on a list of your own. You can also bring in buyers from another ticket seller there. See [Add Many Names at Once](hosting-a-guest-list.md#add-many-names-at-once).
+- **Manage staffing** opens your door team and guest list settings. See [Manage Your Door Team](#manage-your-door-team).
 
 Under the list, each section is folded up so it stays out of the way at the door. Tap one to open it:
 
 - **Buy tickets**, when the show sells tickets. See [Sell Tickets at the Door](#sell-tickets-at-the-door).
 - **Sales report and door list download**. See [Download the Door List](#download-the-door-list).
-- **Host tools**: guest list settings, the counts (such as "12 of 60 checked in. 37 spots left."), the share link and QR code, band invites and requests, and your venue or promoter list. See [Hosting a Guest List](hosting-a-guest-list.md).
+- **Manage staffing**: your door team (if you manage the venue or promoter team), guest list settings, the counts (such as "12 of 60 checked in. 37 spots left."), the share link and QR code, band invites and requests, and your venue or promoter list. See [Hosting a Guest List](hosting-a-guest-list.md).
+- **Import list**, for adding names, including ticket buyers. See [Add Many Names at Once](hosting-a-guest-list.md#add-many-names-at-once) and [Bring In Ticket Buyers](hosting-a-guest-list.md#bring-in-ticket-buyers).
 
 ## Manage Your Door Team
 
@@ -113,4 +114,4 @@ A scanned pass might show one of these:
 
 If someone has no pass, search for their first name, their last name, and other spellings. Check the band names next to guests too.
 
-Still not there? That's the host's call. If the show has a guest list, anyone on the team can add them on the spot under **Add names**, or **Add a guest** in **Host tools**, then check them in. See [Hosting a Guest List](hosting-a-guest-list.md).
+Still not there? That's the host's call. If the show has a guest list, anyone on the team can add them on the spot under **Import list**, or **Add a guest** in **Manage staffing**, then check them in. See [Hosting a Guest List](hosting-a-guest-list.md).
