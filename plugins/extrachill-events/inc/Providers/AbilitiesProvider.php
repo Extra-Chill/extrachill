@@ -98,6 +98,7 @@ final class AbilitiesProvider {
 				'EventSubmissionAbilities',
 				'PendingEventSubmissionsAbility',
 				'MarketReportAbilities',
+				'WhereToPlayAbilities',
 				'EventSourceRampAbilities',
 				'EventTimeAuditAbilities',
 				'QualifyDigestAbilities',

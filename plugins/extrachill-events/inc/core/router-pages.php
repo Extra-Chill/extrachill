@@ -12,6 +12,7 @@
  *                when they have events. This lives at the taxonomy's own base
  *                slug rather than an invented route.
  *   /venue-settings/ — authenticated venue onboarding and settings app.
+ *   /where-to-play/ — free "Where should my band play?" lookup (#2251).
  *
  * Implemented with rewrite rules + the extrachill_template_archive override,
  * mirroring the discovery-pages pattern. No physical WP pages required.
@@ -34,10 +35,11 @@ function extrachill_events_router_rewrite_rules() {
 		return;
 	}
 
-	add_rewrite_tag( '%ec_events_router%', '(all|venue-settings)' );
+	add_rewrite_tag( '%ec_events_router%', '(all|venue-settings|where-to-play)' );
 	add_rewrite_rule( '^all/?$', 'index.php?ec_events_router=all', 'top' );
 	add_rewrite_rule( '^all/page/([0-9]{1,})/?$', 'index.php?ec_events_router=all&paged=$matches[1]', 'top' );
 	add_rewrite_rule( '^venue-settings/?$', 'index.php?ec_events_router=venue-settings', 'top' );
+	add_rewrite_rule( '^where-to-play/?$', 'index.php?ec_events_router=where-to-play', 'top' );
 
 	if ( extrachill_events_location_directory_enabled() ) {
 		add_rewrite_tag( '%ec_events_location_index%', '(1)' );
@@ -60,6 +62,11 @@ function extrachill_events_is_venue_settings_page(): bool {
 	return ec_is_events_site() && 'venue-settings' === get_query_var( 'ec_events_router', '' );
 }
 
+/** Whether the current request is the "Where should my band play?" page. */
+function extrachill_events_is_where_to_play_page(): bool {
+	return ec_is_events_site() && 'where-to-play' === get_query_var( 'ec_events_router', '' );
+}
+
 /**
  * Whether the /location directory page is enabled.
  *
@@ -79,7 +86,7 @@ function extrachill_events_location_directory_enabled(): bool {
  * flush-once mechanism, not one per route.
  */
 function extrachill_events_maybe_flush_router_rewrites(): void {
-	$rewrite_version = '11';
+	$rewrite_version = '12';
 	if ( get_option( 'extrachill_events_router_rewrite_version' ) === $rewrite_version ) {
 		return;
 	}
@@ -162,7 +169,7 @@ function extrachill_events_is_location_index(): bool {
  * @return bool
  */
 function extrachill_events_is_router_page(): bool {
-	return extrachill_events_is_all_events_page() || extrachill_events_is_location_index() || extrachill_events_is_venue_settings_page();
+	return extrachill_events_is_all_events_page() || extrachill_events_is_location_index() || extrachill_events_is_venue_settings_page() || extrachill_events_is_where_to_play_page();
 }
 
 /**
@@ -176,7 +183,7 @@ function extrachill_events_query_is_router_page( $query ): bool {
 		return false;
 	}
 
-	if ( in_array( $query->get( 'ec_events_router', '' ), array( 'all', 'venue-settings' ), true ) ) {
+	if ( in_array( $query->get( 'ec_events_router', '' ), array( 'all', 'venue-settings', 'where-to-play' ), true ) ) {
 		return true;
 	}
 
@@ -205,6 +212,10 @@ function extrachill_events_router_template( string $template ): string {
 
 	if ( extrachill_events_is_venue_settings_page() ) {
 		return EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/templates/venue-settings.php';
+	}
+
+	if ( extrachill_events_is_where_to_play_page() ) {
+		return EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/templates/where-to-play.php';
 	}
 
 	return $template;
@@ -266,6 +277,8 @@ function extrachill_events_router_title( array $parts ): array {
 		$parts['title'] = __( 'Live Music by Location', 'extrachill-events' );
 	} elseif ( extrachill_events_is_venue_settings_page() ) {
 		$parts['title'] = __( 'Venue Settings', 'extrachill-events' );
+	} elseif ( extrachill_events_is_where_to_play_page() ) {
+		$parts['title'] = __( 'Where Should My Band Play?', 'extrachill-events' );
 	}
 
 	return $parts;

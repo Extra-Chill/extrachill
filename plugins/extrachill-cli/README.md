@@ -73,6 +73,7 @@ PHP after startup.
 
 ```bash
 wp --url=https://events.extrachill.com extrachill events market-report
+wp --url=https://events.extrachill.com extrachill events where-to-play some-band austin --venues=5
 wp --url=https://artist.extrachill.com extrachill artists count
 ```
 

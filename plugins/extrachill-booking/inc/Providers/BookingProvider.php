@@ -81,6 +81,7 @@ final class BookingProvider {
 		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/VenueBookingEmbed.php';
 		\ExtraChillEvents\Core\VenueBookingEmbed::register();
 		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/booking-ui.php';
+		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/where-to-play-handoff.php';
 		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/booking-console.php';
 		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/TicketReconciliationService.php';
 		require_once EXTRACHILL_BOOKING_PLUGIN_DIR . 'inc/Core/TicketSettlementService.php';

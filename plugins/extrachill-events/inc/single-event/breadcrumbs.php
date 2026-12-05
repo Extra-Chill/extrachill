@@ -113,6 +113,9 @@ function ec_events_breadcrumb_trail_archives( $custom_trail ) {
 	if ( extrachill_events_is_all_events_page() ) {
 		return '<span>' . esc_html__( 'All Live Music Events', 'extrachill-events' ) . '</span>';
 	}
+	if ( function_exists( 'extrachill_events_is_where_to_play_page' ) && extrachill_events_is_where_to_play_page() ) {
+		return '<span>' . esc_html__( 'Where Should My Band Play?', 'extrachill-events' ) . '</span>';
+	}
 	if ( is_tax() ) {
 		$term = get_queried_object();
 		// Non-music formats use the same format-aware title as the H1 (#1816).

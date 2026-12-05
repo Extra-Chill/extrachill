@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="tests/bootstrap.php" colors="true" beStrictAboutOutputDuringTests="true" beStrictAboutTestsThatDoNotTestAnything="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<!--
+			where-to-play-handoff: pure-PHP inquiry handoff from the
+			"Where should my band play?" lookup (extrachill#2251).
+		-->
+		<testsuite name="where-to-play-handoff">
+			<file>tests/WhereToPlayHandoffTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>
