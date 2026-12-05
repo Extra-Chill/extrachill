@@ -1,6 +1,9 @@
 {
   "schema": "homeboy/test-manifest/v1",
   "tests": {
+    "tests/smoke-calendar-card.php": {
+      "environment": "standalone-php"
+    },
     "tests/smoke-classification.php": {
       "environment": "standalone-php"
     },
