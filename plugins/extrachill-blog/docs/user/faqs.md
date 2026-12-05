@@ -12,6 +12,10 @@ No. Blog articles are written and edited by the Extra Chill team. If you are a m
 
 Not automatically. The Extra Chill team decides what to cover, but the Community is a good place for the team and other fans to find out what you are working on.
 
+## What is the Community section on the homepage?
+
+It can show recent forum topics and replies, along with comments on articles and events. Select an item to open that conversation or comment. Choose **Recent Activity** to browse more Community activity, or **Join the Conversation** to visit the Community.
+
 ## What if I cannot comment?
 
 Check the article for a comment form and follow its on-screen instructions. If no form is shown, comments are not available on that article right now.
