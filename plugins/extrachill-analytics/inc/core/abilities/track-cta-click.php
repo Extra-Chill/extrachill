@@ -51,7 +51,7 @@ function extrachill_analytics_register_track_cta_click_ability(): void {
 					),
 					'label'        => array(
 						'type'        => 'string',
-						'description' => __( 'The clicked element\'s visible text, trimmed.', 'extrachill-analytics' ),
+						'description' => __( 'The clicked control\'s short name: data-ec-track-label, then aria-label, then a heading inside it, then its own text (live-region status copy excluded; never a container\'s full text).', 'extrachill-analytics' ),
 						'maxLength'   => 80,
 					),
 					'dest'         => array(
