@@ -80,6 +80,26 @@ function main_site_upload_path( string $relative_path ): ?string {
 }
 
 /**
+ * Main-site uploads path of the canonical dark-ink Extra Chill wordmark.
+ */
+const BRAND_LOGO_RELATIVE_PATH = '2023/04/extra-chill-logo-no-bg.png';
+
+/**
+ * Absolute path to the network's canonical dark-ink brand logo, or null.
+ *
+ * Single source of truth for the Extra Chill wordmark: the BrandTokens
+ * `logo_path` token and the QR code ability's default center logo both
+ * resolve through here. The file lives in the main site's media library
+ * (see main_site_upload_path()); null means it is missing in this
+ * environment and callers should omit the logo.
+ *
+ * @return string|null
+ */
+function brand_logo_path(): ?string {
+	return main_site_upload_path( BRAND_LOGO_RELATIVE_PATH );
+}
+
+/**
  * Absolute path to the plugin-shipped light-ink logo, or null if missing.
  *
  * @return string|null
@@ -173,7 +193,7 @@ function provide_tokens( array $tokens, string $template_id = '', $context = nul
 
 	// Logo token — dark ink, for use on light card backgrounds. Verified
 	// transparent PNG, ink averaging rgb(0,0,30), works on white.
-	$logo_path = main_site_upload_path( '2023/04/extra-chill-logo-no-bg.png' );
+	$logo_path = brand_logo_path();
 	if ( null !== $logo_path ) {
 		$tokens['logo_path'] = $logo_path;
 	}

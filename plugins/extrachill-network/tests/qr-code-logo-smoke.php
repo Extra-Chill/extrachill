@@ -3,7 +3,10 @@
  * Standalone center-logo contract for extrachill/generate-qr-code (#2199):
  * php tests/qr-code-logo-smoke.php
  *
- * Covers: unchanged no-logo bytes, logo output decodes back to the URL,
+ * Covers: unchanged no-logo bytes, the default logo resolves through the
+ * BrandTokens brand_logo_path() helper (main-site media fixture) and its
+ * output decodes back to the URL, a missing brand logo falls back to the
+ * plain QR (#2227), logo output decodes back to the URL,
  * logo backing stays within 20% of the code width and out of the quiet
  * zone, unresolvable logos fall back to the plain QR, allow-listed uploads
  * URLs resolve locally, and the 4-arg poster filter forwards the logo.
@@ -16,13 +19,25 @@ define( 'WP_CLI', true ); // Trusted operator context: skip rate limiting.
 $content_dir = sys_get_temp_dir() . '/ec-qr-logo-smoke-' . getmypid();
 define( 'WP_CONTENT_DIR', $content_dir );
 mkdir( $content_dir . '/uploads/2026/12', 0777, true );
+mkdir( $content_dir . '/uploads/2023/04', 0777, true );
 mkdir( $content_dir . '/private', 0777, true );
-copy( dirname( __DIR__ ) . '/assets/images/extra-chill-logo.png', $content_dir . '/uploads/2026/12/partner.png' );
-copy( dirname( __DIR__ ) . '/assets/images/extra-chill-logo.png', $content_dir . '/private/secret.png' );
+// Dark-ink fixture: the shipped inverse wordmark with its colors negated
+// (alpha preserved), standing in for the main-site media brand logo that
+// does not exist in CI.
+$fixture = imagecreatefrompng( dirname( __DIR__ ) . '/assets/images/extra-chill-logo-inverse.png' );
+imagepalettetotruecolor( $fixture );
+imagealphablending( $fixture, false );
+imagesavealpha( $fixture, true );
+imagefilter( $fixture, IMG_FILTER_NEGATE );
+$brand_logo = $content_dir . '/uploads/2023/04/extra-chill-logo-no-bg.png';
+imagepng( $fixture, $brand_logo );
+imagedestroy( $fixture );
+copy( $brand_logo, $content_dir . '/uploads/2026/12/partner.png' );
+copy( $brand_logo, $content_dir . '/private/secret.png' );
 file_put_contents( $content_dir . '/uploads/2026/12/not-an-image.png', 'plain text' );
 register_shutdown_function(
 	static function () use ( $content_dir ) {
-		foreach ( array( 'uploads/2026/12/partner.png', 'uploads/2026/12/not-an-image.png', 'private/secret.png' ) as $file ) {
+		foreach ( array( 'uploads/2023/04/extra-chill-logo-no-bg.png', 'uploads/2026/12/partner.png', 'uploads/2026/12/not-an-image.png', 'private/secret.png' ) as $file ) {
 			@unlink( $content_dir . '/' . $file );
 		}
 		foreach ( glob( $content_dir . '/poster-qr*' ) ?: array() as $file ) {
@@ -30,6 +45,8 @@ register_shutdown_function(
 		}
 		@rmdir( $content_dir . '/uploads/2026/12' );
 		@rmdir( $content_dir . '/uploads/2026' );
+		@rmdir( $content_dir . '/uploads/2023/04' );
+		@rmdir( $content_dir . '/uploads/2023' );
 		@rmdir( $content_dir . '/uploads' );
 		@rmdir( $content_dir . '/private' );
 		@rmdir( $content_dir );
@@ -48,15 +65,21 @@ function wp_parse_url( $url, $component = -1 ) { return parse_url( $url, $compon
 function absint( $value ) { return abs( (int) $value ); }
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
 function untrailingslashit( $value ) { return rtrim( $value, '/\\' ); }
+function trailingslashit( $value ) { return untrailingslashit( $value ) . '/'; }
+function is_multisite() { return false; }
+function get_current_blog_id() { return 1; }
+function get_template_directory() { return WP_CONTENT_DIR . '/themes/missing'; }
 function home_url() { return 'https://extrachill.com/'; }
 function content_url( $path = '' ) { return 'https://extrachill.com/wp-content' . ( $path ? '/' . $path : '' ); }
 function wp_upload_dir( $time = null, $create = true ) {
 	return array(
 		'baseurl' => 'https://extrachill.com/wp-content/uploads',
 		'basedir' => WP_CONTENT_DIR . '/uploads',
+		'error'   => false,
 	);
 }
 function wp_tempnam( $name ) { return tempnam( WP_CONTENT_DIR, $name ); }
+function get_temp_dir() { return WP_CONTENT_DIR . '/'; }
 function check( $condition, $message ) {
 	echo ( $condition ? 'PASS' : 'FAIL' ) . ': ' . $message . PHP_EOL;
 	if ( ! $condition ) { exit( 1 ); }
@@ -88,7 +111,11 @@ foreach ( array( null, false, '', '   ' ) as $empty ) {
 }
 check( $url === $decode( $png( $plain ) ), 'plain QR decodes back to the URL' );
 
-// 2. Default brand mark.
+// 2. Default brand mark resolves through the BrandTokens helper.
+check( ExtraChillNetwork\Abilities\QRCodeAbility::default_logo_path() === $brand_logo, 'default logo path comes from the brand helper' );
+check( function_exists( 'ExtraChillNetwork\\OgCards\\brand_logo_path' ) && ExtraChillNetwork\OgCards\brand_logo_path() === $brand_logo, 'brand_logo_path() resolves the main-site media logo' );
+check( $ability->resolve_logo_path( true ) === $brand_logo, 'default logo resolves to the brand logo file' );
+check( ExtraChillNetwork\OgCards\provide_tokens( array() )['logo_path'] === $brand_logo, 'BrandTokens logo_path token shares the same source' );
 foreach ( array( true, 'default' ) as $default ) {
 	$logo = $ability->execute( array( 'url' => $url, 'size' => 600, 'logo' => $default ) );
 	check( true === $logo['logo_applied'], 'default logo applied: ' . var_export( $default, true ) );
@@ -154,7 +181,18 @@ foreach ( $invalid as $bad ) {
 	check( is_array( $result ) && false === $result['logo_applied'] && $result['image'] === $plain['image'], 'invalid logo falls back to plain QR: ' . json_encode( $bad ) );
 }
 
-// 6. Poster filter: registered with 4 args, 3-arg call unchanged, 4th arg forwarded.
+// 6. Missing brand logo: default falls back to the plain QR, which still decodes.
+$saved_brand_logo = $brand_logo . '.bak';
+rename( $brand_logo, $saved_brand_logo );
+check( null === ExtraChillNetwork\Abilities\QRCodeAbility::default_logo_path(), 'missing brand logo resolves to null' );
+foreach ( array( true, 'default' ) as $default ) {
+	$result = $ability->execute( array( 'url' => $url, 'size' => 600, 'logo' => $default ) );
+	check( false === $result['logo_applied'] && $result['image'] === $plain['image'], 'missing brand logo falls back to plain QR: ' . var_export( $default, true ) );
+	check( $url === $decode( $png( $result ) ), 'missing brand logo fallback decodes back to the URL' );
+}
+rename( $saved_brand_logo, $brand_logo );
+
+// 7. Poster filter: registered with 4 args, 3-arg call unchanged, 4th arg forwarded.
 check( 4 === ( $GLOBALS['qr_filters']['datamachine/image_generation/qr_image_path'][3] ?? null ), 'poster filter accepts 4 args' );
 $three = $ability->provide_poster_qr_image( null, $url, 190 );
 check( is_string( $three ) && file_get_contents( $three ) === $png( $plain ), '3-arg poster call renders the plain QR' );
