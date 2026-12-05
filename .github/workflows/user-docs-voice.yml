@@ -1,0 +1,39 @@
+name: User docs voice
+
+# Runs the user-docs voice check on every plugin docs/user directory a pull
+# request changes. Docs Agent runs the same check after each nightly run over
+# the whole directory, so a violation merged by hand fails that component's
+# docs run every night until it is fixed.
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'plugins/*/docs/user/**'
+      - 'plugins/extrachill-docs/scripts/check-user-docs-voice.php'
+
+permissions:
+  contents: read
+
+jobs:
+  voice:
+    name: User docs voice
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+      - name: Check changed user docs
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          set -euo pipefail
+          dirs="$(git diff --name-only "${BASE_SHA}...HEAD" -- 'plugins/*/docs/user/**' \
+            | sed -E 's#^(plugins/[^/]+/docs/user)/.*#\1#' | sort -u)"
+          status=0
+          for dir in ${dirs}; do
+            [ -d "${dir}" ] || continue
+            php plugins/extrachill-docs/scripts/check-user-docs-voice.php "${dir}" || status=1
+          done
+          exit "${status}"
