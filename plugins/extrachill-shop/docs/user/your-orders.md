@@ -38,7 +38,7 @@ When your seller adds tracking, you can see the carrier and tracking number in y
 
 Sellers ship within the time they list, usually in the product description, or within 7 days if they don't list one. The order changes to **Completed** when it ships.
 
-If you'd like the tracking number, ask the seller. They have it once they've shipped.
+If you can't find the tracking number, ask the seller. They have it once they've shipped.
 
 ## Returns and Refunds
 

@@ -48,7 +48,7 @@ Select **Back** to return to the list.
 
 Open the order, then buy a label with **Check Label Price** and **Buy Label**, or ship it yourself and select **Mark as Shipped**. Either way, the order moves to **completed** and the buyer gets an email saying their order is complete. See [Shipping Your Orders](shipping-your-orders.md).
 
-The buyer's email doesn't include tracking, so if they ask, send them the tracking number from the order.
+The buyer's shipped email includes the carrier and tracking number, so they can follow the package themselves.
 
 ## Refund an Order
 
