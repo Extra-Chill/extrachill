@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.84.0] - 2026-12-05
+
+### Added
+- Claim this artist CTA on events artist pages, on the team claim flow
+
 ## [0.83.1] - 2026-12-04
 
 ### Fixed
