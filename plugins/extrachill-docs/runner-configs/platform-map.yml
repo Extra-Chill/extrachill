@@ -50,6 +50,9 @@ plugins:
       run_kind: "maintenance"
       base_ref: "main"
       docs_branch: "docs-agent/extrachill-community-user-docs"
+      # Runs 46282096794 and 46501984332 reached the 40-turn cap with edits to
+      # 4-6 articles still in progress, so both nights' edits were discarded.
+      max_turns: 80
       writable_paths: "plugins/extrachill-community/docs/user/**"
       context_repositories: []
       source_delta: [{"id": "community-product-surface", "source_refs": ["plugins/extrachill-community/inc/**", "plugins/extrachill-community/src/**", "plugins/extrachill-community/bbpress/**", "plugins/extrachill-community/page-templates/**"], "requires_documentation_change": false}]
