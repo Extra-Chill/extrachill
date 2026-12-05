@@ -542,3 +542,31 @@
     margin-top: -1rem; /* Adjust spacing relative to header */
     margin-bottom: 2rem;
 }
+
+/* "On the calendar" card (single wire posts) */
+.festival-wire-calendar-events {
+    list-style: none;
+    margin: 0;
+    padding: 0;
+    display: flex;
+    flex-direction: column;
+    gap: var(--spacing-sm);
+}
+
+.festival-wire-calendar-event {
+    display: flex;
+    flex-direction: column;
+    padding: var(--spacing-sm) var(--spacing-md);
+    background-color: var(--card-background);
+    border-radius: var(--border-radius-md, 8px);
+    box-shadow: var(--card-shadow);
+}
+
+.festival-wire-calendar-event-link {
+    font-weight: 600;
+}
+
+.festival-wire-calendar-event-meta {
+    font-size: var(--font-size-sm, 0.875rem);
+    color: var(--muted-text);
+}
