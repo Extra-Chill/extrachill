@@ -1,5 +1,13 @@
 # Changelog
 
+## [2.52.0] - 2026-12-05
+
+### Added
+- optional center logo on extrachill/generate-qr-code
+
+### Fixed
+- avoid undefined wp_tempnam() in QR poster provider outside wp-admin
+
 ## [2.51.0] - 2026-12-03
 
 ### Added
