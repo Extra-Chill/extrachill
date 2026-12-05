@@ -18,7 +18,7 @@ Tickets work alongside the show's guest list, and every ticket is a guest list p
 ## Put Tickets on Sale
 
 1. Log in and open the show's page on the Events Calendar.
-2. Select **Guest Check-In**, then open **Host tools**.
+2. Select **Guest Check-In**, then open **Manage staffing**.
 3. Under **Paid tickets**, check **Enable tickets**.
 4. Under **Ticket types**, enter a **Name** and **Price** for each kind of ticket you sell, like "General admission." The price is the full price buyers pay, with any tax included. One type is all most shows need.
 5. Enter **Total tickets for the show**. Enter 0 to use the guest list's spots as your limit.
@@ -66,7 +66,7 @@ Ticket payments and payouts also show in your payout dashboard.
 
 ### Sales Report for One Show
 
-For the numbers on one show, open the show's page, select **Guest Check-In**, then open **Host tools**. The **Sales report** shows:
+For the numbers on one show, open the show's page, select **Guest Check-In**, then open **Sales report and door list download**. It shows:
 
 - **Tickets sold** and **Refunded**.
 - **Checked in**: how many ticket holders came through the door, out of the tickets sold, like "Checked in: 45 of 60 tickets (75%)."
