@@ -22,7 +22,7 @@ If you checked out without an account, keep these emails. They're your order rec
 
 Orders placed while you were logged out don't show up here. Ticket orders you placed while logged in are under the **Tickets** tab in My account. Your pass emails are your record for the rest.
 
-When your seller adds tracking, you can see the carrier and tracking number on your order confirmation, shipping email, and order details in My account. Use the tracking link there to follow the package. If your seller shipped it without tracking, contact them for an update.
+When your seller adds tracking, you can see the carrier and tracking number in your shipping email and, if you were logged in, your order details in My account. Use the tracking link there to follow the package. If your seller shipped it without tracking, contact them for an update.
 
 ## Order Status
 

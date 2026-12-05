@@ -16,7 +16,7 @@ Your payout account has to be ready before a product can go on sale. You can sti
 6. Write a **Description**: what it is, what it's made of, and how it fits.
 7. Set your stock and sizes (see below).
 8. Check **Ships free** if you'll mail it yourself without a label, like a sticker or a patch.
-9. Check **Sell in person** if you also hand this product to buyers at shows. The shop manager gives you a pay-me link and scannable code to show at gigs. Buyers pay on their phone, pay no shipping, and you hand the item over. Turn it on for each product you want to sell this way, or use the seller's merch-table link and QR code to show all available in-person merch together.
+9. Check **Sell in person** if you also hand this product to buyers at shows. The shop manager gives you a pay-me link and scannable code to show at gigs. Buyers pay on their phone, pay no shipping, and you hand the item over. The **Merch table** link in the **Products** tab shows all your products with Sell in person turned on, on one page with one QR code. Presale products can't be sold in person.
 10. Choose **Published** to put it on sale, or **Draft** to keep working on it.
 11. Select **Create Product**.
 
@@ -53,9 +53,9 @@ Some things can't be sold at all, including anything illegal, counterfeit, stole
 
 ## In-Person Sales at Shows
 
-For each product you're bringing to a show, check **Sell in person** when you add or edit it. Once published, its product card includes a **Pay-me link** and **QR code** you can share so buyers pay on their phones and collect the item from you. In the **Products** tab, **Merch table** opens one pay-me page and QR code for all your available in-person products. These sales have no shipping charge and are marked complete when paid; hand the item to the buyer. See [Shipping Your Orders](shipping-your-orders.md).
+For each product you're bringing to a show, check **Sell in person** when you add or edit it. Once published, its product card includes a **Pay-me link** and **QR code** you can share so buyers pay on their phones and collect the item from you. In the **Products** tab, **Merch table** opens one pay-me page and QR code for all your published products with Sell in person turned on. Presale products can't be sold in person. These sales have no shipping charge and are marked complete when paid; hand the item to the buyer. See [Shipping Your Orders](shipping-your-orders.md).
 
-To see your in-person orders, open **Orders** and look for **Sold In Person**. No shipping label or shipment is needed.
+In **Orders**, in-person sales show as completed. Open one to see **Sold In Person**. No shipping label or shipment is needed.
 
 ## You're Responsible for Your Products
 

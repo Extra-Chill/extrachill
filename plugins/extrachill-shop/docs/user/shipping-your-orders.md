@@ -51,7 +51,9 @@ If an order only has **Ships free** items, there's no label button. You'll see *
 
 ## Orders for In-Person Handoff
 
-If a buyer paid through your in-person payment link or scannable code, the order is already marked **Completed**. Nothing needs shipping and there is no label to buy. Hand the item to the buyer at the show. You can find the order in the **Orders** tab, where it is labeled **Sold In Person**.
+If a buyer paid through your in-person payment link or scannable code, the order is already marked **Completed**. Nothing needs shipping and there is no label to buy. Hand the item to the buyer at the show. In **Orders**, in-person sales show as completed. Open one to see **Sold In Person**.
+
+To sell a product this way, turn on **Sell in person** in the product editor. Each product gets its own pay-me link and QR code, and the **Merch table** link in the **Products** tab shows all your products with Sell in person turned on, on one page with one QR code. Presale products can't be sold in person.
 
 ## Shipping Times and Returns
 
@@ -63,9 +65,7 @@ Tell buyers how soon you ship and what you accept back:
 
 It shows on your storefront under **Shipping & returns** and on each of your product pages in a **Shipping & Returns** tab. Leave it empty to hide it. You can save it before or after your ship-from address.
 
-Ship within the time you tell buyers, or within 7 days if you haven't said. Add tracking where you can. The buyer's order becomes **Completed** when you mark it shipped. They can see the carrier and tracking number on their order confirmation, shipping email, or order details in My account, with a link to track the package when available.
-
-Some products can also be sold for pickup at a show. To offer a product this way, turn on **Sell in person** in the product editor. In the **Products** tab, open the **Merch table** pay-me page or QR code to show buyers; each product also has its own pay-me link and QR code. Buyers pay on their phones, with no shipping charge. Once paid, the order is marked complete. Find it under **Orders** as **Sold In Person**, then hand the item to the buyer. Nothing needs shipping and no label is needed.
+Ship within the time you tell buyers, or within 7 days if you haven't said. Add tracking where you can. The buyer's order becomes **Completed** when you buy a label or mark it shipped. Buyers can see the carrier and tracking number in their shipping email and, if they were logged in, their order details in My account, with a link to track the package when available.
 
 ## Disputed Orders
 

@@ -39,7 +39,7 @@ A fan buys a $25 shirt and pays $5 shipping. **The buyer pays $30.**
 
 If you print the label through Extra Chill, you keep $21.33 and the label is paid for. If you ship it yourself and mark it shipped, the $5 comes back to you and you get **$26.33**.
 
-These figures use the default rates: a 10% merch fee on item prices after discounts (not shipping), plus estimated card processing of about 2.9% + 30¢ on the whole payment. Processing is charged to merch sellers. Fee settings are managed for Extra Chill as a whole, with seller or event rates able to differ; the Payments tab shows the rate that applies to your seller or show. The examples below keep the default rates.
+These figures use the default rates: a 10% merch fee on item prices after discounts (not shipping), plus estimated card processing of about 2.9% + 30¢ on the whole payment. Processing is charged to merch sellers. The **Payments** tab shows your shop's current rates. A single show can have its own ticket rate, which isn't shown there. The examples below keep the default rates.
 
 A few more orders:
 
