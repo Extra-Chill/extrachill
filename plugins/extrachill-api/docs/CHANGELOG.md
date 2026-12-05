@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.70.1] - 2026-12-05
+
+### Changed
+- Show plain reader-facing messages for single newsletter signups
+
 ## [0.70.0] - 2026-12-03
 
 ### Added
