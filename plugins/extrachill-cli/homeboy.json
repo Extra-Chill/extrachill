@@ -32,6 +32,7 @@
           "tests/EventsOperatorCommandsTest.php",
           "tests/EventRoundupCommandTest.php",
           "tests/PhotoContestCommandTest.php",
+          "tests/AdventureCommandTest.php",
           "tests/NewsletterSendCampaignCommandTest.php",
           "tests/ShopCommandTest.php",
           "tests/FeaturesCommandTest.php"
@@ -71,6 +72,7 @@
       "php tests/EventsOperatorCommandsTest.php",
       "php tests/EventRoundupCommandTest.php",
       "php tests/PhotoContestCommandTest.php",
+      "php tests/AdventureCommandTest.php",
       "php tests/NewsletterSendCampaignCommandTest.php",
       "php tests/ShopCommandTest.php",
       "php tests/FeaturesCommandTest.php"
