@@ -8,6 +8,9 @@
  *
  * Resolution order (FIRST match wins — order matters):
  *  1. ticketmaster_precheck.disqualified                → COVERED_ELSEWHERE
+ *  1b. a non-vision extractor already returned ≥ MIN events — e.g. the
+ *      scraper's tiered fetcher got past a homepage block — wins over the
+ *      homepage HTTP signals below          → QUALIFIED_STRUCTURED
  *  2. http_status == 0 OR timeout                       → UNREACHABLE
  *  3. http_status in {403, 429} OR cloudflare_challenge → BOT_BLOCKED
  *  4. http_status >= 500                                → UNREACHABLE
@@ -92,6 +95,12 @@ class QualifyVerdictResolver {
 
 		$http_status = (int) ( $fingerprint['http_status'] ?? 0 );
 
+		// ---- 1b. Real extracted events beat homepage fetch signals. ----
+		$qualified = self::structured_qualification( $fingerprint );
+		if ( null !== $qualified ) {
+			return $qualified;
+		}
+
 		// ---- 2. Unreachable: no response at all. ----
 		if ( 0 === $http_status || ! empty( $fingerprint['timeout'] ) ) {
 			return self::bundle(
@@ -128,31 +137,7 @@ class QualifyVerdictResolver {
 			? $fingerprint['extractor_attempts']
 			: array();
 
-		// ---- 5. Structured qualification — non-vision extractor returned enough events. ----
-		// Pick the per-shape threshold: detail pages legitimately serve 1
-		// Event by design; listing pages need ≥2 to guard against
-		// stray-snippet false positives (issue #77).
-		$shape      = (string) ( $fingerprint['structured_data']['event_page_shape'] ?? QualifyVerdict::EVENT_PAGE_SHAPE_UNKNOWN );
-		$min_events = ( QualifyVerdict::EVENT_PAGE_SHAPE_DETAIL === $shape )
-			? QualifyVerdict::MIN_EVENTS_FOR_DETAIL_PAGE
-			: QualifyVerdict::MIN_EVENTS_FOR_STRUCTURED_QUALIFICATION;
-
-		$best_structured = self::best_structured_attempt( $attempts, $min_events );
-		if ( null !== $best_structured ) {
-			$events = (int) ( $best_structured['events'] ?? 0 );
-			$url    = (string) ( $best_structured['events_url'] ?? ( $fingerprint['final_url'] ?? '' ) );
-			return self::bundle(
-				QualifyVerdict::QUALIFIED_STRUCTURED,
-				$url,
-				sprintf(
-					'%s extracted %d events at %s. Safe to wire as a universal_web_scraper flow.',
-					(string) ( $best_structured['name'] ?? 'Extractor' ),
-					$events,
-					$url
-				),
-				$events
-			);
-		}
+		// ---- 5. Structured qualification — covered by step 1b above. ----
 
 		// ---- 6. Vision fallback only — operator review required. ----
 		$vision                  = self::vision_attempt( $attempts );
@@ -225,6 +210,46 @@ class QualifyVerdictResolver {
 			'',
 			'Reachable source contains no structured event data or detected platform requiring a missing extractor.',
 			0
+		);
+	}
+
+	/**
+	 * Structured qualification bundle when a non-vision extractor returned
+	 * enough events for the page shape, else null.
+	 *
+	 * Detail pages legitimately serve 1 Event by design; listing pages need
+	 * ≥2 to guard against stray-snippet false positives (issue #77).
+	 *
+	 * @param array $fingerprint Fingerprint payload.
+	 * @return array|null Verdict bundle or null.
+	 */
+	private static function structured_qualification( array $fingerprint ): ?array {
+		$attempts = isset( $fingerprint['extractor_attempts'] ) && is_array( $fingerprint['extractor_attempts'] )
+			? $fingerprint['extractor_attempts']
+			: array();
+
+		$shape      = (string) ( $fingerprint['structured_data']['event_page_shape'] ?? QualifyVerdict::EVENT_PAGE_SHAPE_UNKNOWN );
+		$min_events = ( QualifyVerdict::EVENT_PAGE_SHAPE_DETAIL === $shape )
+			? QualifyVerdict::MIN_EVENTS_FOR_DETAIL_PAGE
+			: QualifyVerdict::MIN_EVENTS_FOR_STRUCTURED_QUALIFICATION;
+
+		$best_structured = self::best_structured_attempt( $attempts, $min_events );
+		if ( null === $best_structured ) {
+			return null;
+		}
+
+		$events = (int) ( $best_structured['events'] ?? 0 );
+		$url    = (string) ( $best_structured['events_url'] ?? ( $fingerprint['final_url'] ?? '' ) );
+		return self::bundle(
+			QualifyVerdict::QUALIFIED_STRUCTURED,
+			$url,
+			sprintf(
+				'%s extracted %d events at %s. Safe to wire as a universal_web_scraper flow.',
+				(string) ( $best_structured['name'] ?? 'Extractor' ),
+				$events,
+				$url
+			),
+			$events
 		);
 	}
 

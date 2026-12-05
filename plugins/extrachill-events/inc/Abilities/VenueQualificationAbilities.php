@@ -297,6 +297,7 @@ class VenueQualificationAbilities {
 		$fingerprint['redirects']            = $home['redirects'];
 		$fingerprint['timeout']              = $home['timeout'];
 		$fingerprint['cloudflare_challenge'] = $home['cloudflare_challenge'];
+		$fingerprint['fetch_profile']        = (string) ( $home['fetch_profile'] ?? QualifyFingerprinter::FETCH_PROFILE_BOT );
 
 		// ---- Platform + structured data detection (off the homepage HTML). ----
 		$html = $home['html'];
@@ -332,10 +333,29 @@ class VenueQualificationAbilities {
 		$short_circuit_method = '';
 		$scrapes              = array();
 		if ( 0 === $fingerprint['http_status'] || $fingerprint['timeout']
-			|| 403 === $fingerprint['http_status'] || 429 === $fingerprint['http_status']
-			|| $fingerprint['cloudflare_challenge']
 			|| $fingerprint['http_status'] >= 500 ) {
 			$short_circuit_method = 'fingerprint_short_circuit';
+		}
+
+		// Still blocked after the browser-profile retry: give the scraper's
+		// own tiered fetcher (browser headers → proxy → headless Chromium,
+		// whichever this install has enabled) one shot at the submitted URL
+		// before the resolver calls it bot_blocked. Path probes are skipped
+		// so a blocked origin is not hammered.
+		if ( '' === $short_circuit_method && self::homepage_is_blocked( $fingerprint ) ) {
+			$attempt = QualifyFingerprinter::run_extractor_attempt(
+				$url,
+				null !== $flow_context ? $flow_context['handler_config'] : null
+			);
+			if ( isset( $attempt['_scrape'] ) ) {
+				$scrapes[ $url ] = $attempt['_scrape'];
+			}
+			unset( $attempt['_diagnostic_identifiers'], $attempt['_scrape'] );
+			$attempt['method']                   = 'tiered_fetch_bypass';
+			$attempt['link_text']                = '';
+			$fingerprint['extractor_attempts'][] = $attempt;
+			$fingerprint['urls_tested']          = array( $url );
+			$short_circuit_method                = 'tiered_fetch_bypass';
 		}
 
 		if ( '' === $short_circuit_method ) {
@@ -406,8 +426,21 @@ class VenueQualificationAbilities {
 
 		$fingerprint['elapsed_ms'] = (int) round( ( microtime( true ) - $started_at ) * 1000 );
 
-		$method = '' !== $short_circuit_method ? $short_circuit_method : $this->resolve_method_from_attempts( $fingerprint['extractor_attempts'] );
+		$method = ( '' !== $short_circuit_method && 'tiered_fetch_bypass' !== $short_circuit_method )
+			? $short_circuit_method
+			: $this->resolve_method_from_attempts( $fingerprint['extractor_attempts'] );
 		return $this->with_page( $this->finalize_and_persist( $url, $name, $method, $fingerprint, $persist_verdict ), $url, $home, $scrapes );
+	}
+
+	/**
+	 * Whether the homepage fetch (after the browser-profile retry) was
+	 * refused by bot protection.
+	 *
+	 * @param array $fingerprint Fingerprint with http_status / cloudflare_challenge.
+	 */
+	public static function homepage_is_blocked( array $fingerprint ): bool {
+		$status = (int) ( $fingerprint['http_status'] ?? 0 );
+		return 403 === $status || 429 === $status || ! empty( $fingerprint['cloudflare_challenge'] );
 	}
 
 	/**
