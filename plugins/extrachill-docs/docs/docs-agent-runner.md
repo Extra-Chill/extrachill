@@ -38,6 +38,12 @@ The workflow also runs every night at 07:00 UTC (`cron: '0 7 * * *'`, US night).
 
 A source change that lands just before a run is picked up that night. If a scheduled run fails or is missed, the change leaves the 24-hour window, so dispatch that component by hand.
 
+Each maintenance run gets a list of the source commits since its docs last changed, so the agent checks what shipped. Any docs edit resets that window. To catch features that shipped before a recent docs fix, dispatch the component with `since` set to a date (`2026-11-01`) or a day count (`30d`):
+
+```sh
+gh workflow run docs-agent.yml -R Extra-Chill/extrachill -f component=extrachill-events -f dry_run=false -f since=30d
+```
+
 To preview tonight's matrix locally:
 
 ```sh
