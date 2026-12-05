@@ -16,6 +16,6 @@ You can also open a discussion and reply when you have something to add. Upvote 
 
 ## What to expect
 
-You need to be signed in to post. A closed forum or topic may not accept new posts or replies; check the message shown on the page. Only share music, images, and links you have permission to share. Posting does not promise plays or feedback, but joining other conversations can help you meet fans with similar interests.
+You need to be signed in to post. A closed forum or topic may still let members with permission post; check the message shown on the page. Only share music, images, and links you have permission to share. Posting does not promise plays or feedback, but joining other conversations can help you meet fans with similar interests.
 
 If the writing area or submit option is missing, sign in and check whether the forum is open for posts. For help with replies and topics, see [Use the forums](using-the-forums.md).
