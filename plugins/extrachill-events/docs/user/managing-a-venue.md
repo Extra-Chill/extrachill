@@ -111,7 +111,7 @@ Edit your venue's Link Page: one simple page with all your links that you can sh
 
 ### Tickets
 
-Set up paid tickets for a show under **Host tools** on its **Guest / Attendee Check-In** page. Choose **Enable tickets**, set the total number of tickets (enter 0 to use the guest list limit), add one or more ticket types with prices and quantities, and choose a seller. Ticket prices include tax, and the seller is responsible for tax. Only people who can manage the seller's money can choose that seller or view ticket sales and buyer details. The seller must finish payment setup before tickets can go on sale. Ticket sales are available to eligible venue teams; the Tickets tab shows sales for your shows. See [Working the Door](working-the-door.md) for the door ticket code and sales report, and [Hosting a Guest List](hosting-a-guest-list.md) for guest list settings.
+Set up paid tickets for a show on its **Ticket setup** page: tap **Guest / Attendee Check-In**, then **Setup**, open **Guest list settings**, and tap **Ticket setup**, or use **Ticket settings** next to the show in the Tickets tab. Choose **Enable tickets**, set the total number of tickets (enter 0 to use the guest list limit), add one or more ticket types with prices and quantities, and choose a seller. Ticket prices include tax, and the seller is responsible for tax. Only people who can manage the seller's money can choose that seller or view ticket sales and buyer details. The seller must finish payment setup before tickets can go on sale. Ticket sales are available to eligible venue teams; the Tickets tab shows sales for your shows. See [Working the Door](working-the-door.md) for the door ticket code and sales report, and [Hosting a Guest List](hosting-a-guest-list.md) for guest list settings.
 
 ## Guest Lists for Your Venue
 
@@ -119,7 +119,7 @@ Your team can run guest lists for your shows and keep a standing list of people 
 
 ## Invite Eventbrite Buyers to Get Venue Updates
 
-If you sold tickets on Eventbrite, use the show’s **Host tools** to invite buyers who opted in to join your venue’s show-updates list. See [Importing Eventbrite Buyers to Your Venue List](importing-eventbrite-buyers-to-your-venue-list.md) for the report you’ll need and how to upload it.
+If you sold tickets on Eventbrite, use the show’s **Setup** screen (under **Import list**) to invite buyers who opted in to join your venue’s show-updates list. See [Importing Eventbrite Buyers to Your Venue List](importing-eventbrite-buyers-to-your-venue-list.md) for the report you’ll need and how to upload it.
 
 ## Work With Promoters
 

@@ -1,13 +1,14 @@
 <?php
 /**
- * Top of the /guest-list host screen (extrachill#2185, Gardner's phone review).
+ * Shared helpers for the /guest-list door view and its /guest-list/setup/
+ * sibling (extrachill#2185, #2231).
  *
- * The host screen opens with a red Back to event button, the show's date
- * and time, the title and the flyer, then one action row: the guest list
- * on/off switch, Import list, and Manage staffing (only for people who may
- * manage the venue's or promoter's team). Each control is a plain form or
- * link that works without JavaScript; the interactivity piece only opens
- * the collapsible a top-row link points at.
+ * The door view's sticky header shows the show's name and time; the setup
+ * screen holds the guest list on/off switch (in Guest list settings) and
+ * the Team section (only for people who may manage the venue's or
+ * promoter's team). Each control is a plain form or link that works
+ * without JavaScript; the interactivity piece only opens the collapsible a
+ * link points at.
  *
  * Every write goes through an ability, which checks the viewer again:
  * - the switch:            extrachill/set-event-perk (only `enabled`).
@@ -17,7 +18,7 @@
  * - Add team member:       extrachill/grant-door-access (non-owner member).
  * The team listing reads extrachill/list-venue-memberships or
  * extrachill/list-promoter-memberships; a viewer those refuse sees no
- * Manage staffing at all.
+ * Team section at all.
  *
  * @package ExtraChillEvents
  */
@@ -26,11 +27,66 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-/** Collapsible sections on the host screen a redirect may reopen (`ec_open`). */
-const EXTRACHILL_EVENTS_HOST_SCREEN_SECTIONS = array( 'import-list', 'manage-staffing', 'show-ticket-report' );
+/**
+ * Collapsible sections on the setup screen a redirect may reopen (`ec_open`,
+ * extrachill#2231): Import list, Team, Bands, Guest list settings, Share
+ * link & QR, Owner's list, and the sales report.
+ */
+const EXTRACHILL_EVENTS_HOST_SCREEN_SECTIONS = array( 'import-list', 'team', 'bands', 'guest-list-settings', 'share-link', 'owners-list', 'show-ticket-report' );
+
+/** Setup sub-view of the guest list endpoint: /guest-list/setup/ (extrachill#2231). */
+const EXTRACHILL_EVENTS_GUEST_LIST_SETUP = 'setup';
+
+/** Ticket setup sub-view of the guest list endpoint: /guest-list/tickets/ (extrachill#2231). */
+const EXTRACHILL_EVENTS_GUEST_LIST_TICKETS = 'tickets';
 
 /**
- * Host screen URL that reopens one collapsible section after a form.
+ * Setup screen URL (extrachill#2231): the sibling of the door view in the
+ * same endpoint, `/events/{slug}/guest-list/setup/`. add_rewrite_endpoint()
+ * already captures anything after the endpoint as its value, so no new
+ * rewrite rule is needed.
+ *
+ * @param int    $event_id Event post ID.
+ * @param string $section  Setup section to reopen (EXTRACHILL_EVENTS_HOST_SCREEN_SECTIONS), or ''.
+ * @param array  $args     Extra query args (confirmations after a save).
+ * @param string $anchor   Element ID to land on, without '#'; defaults to the section.
+ * @return string
+ */
+function extrachill_events_guest_list_setup_url( int $event_id, string $section = '', array $args = array(), string $anchor = '' ): string {
+	if ( '' !== $section ) {
+		$args = array( 'ec_open' => $section ) + $args;
+	}
+	$url = rtrim( extrachill_events_guest_list_url( $event_id ), '/' ) . '/' . EXTRACHILL_EVENTS_GUEST_LIST_SETUP . '/';
+	if ( $args ) {
+		$url = add_query_arg( $args, $url );
+	}
+	if ( '' === $anchor && '' !== $section ) {
+		$anchor = 'ec-' . $section;
+	}
+
+	return '' !== $anchor ? $url . '#' . $anchor : $url;
+}
+
+/**
+ * Ticket setup URL (extrachill#2231): ticket pricing, types, discount codes
+ * and the seller, on their own page off both guest list screens. The Venue
+ * Settings Tickets tab links here.
+ *
+ * @param int   $event_id Event post ID.
+ * @param array $args     Extra query args.
+ * @return string
+ */
+function extrachill_events_ticket_setup_url( int $event_id, array $args = array() ): string {
+	$url = rtrim( extrachill_events_guest_list_url( $event_id ), '/' ) . '/' . EXTRACHILL_EVENTS_GUEST_LIST_TICKETS . '/';
+
+	return ( $args ? add_query_arg( $args, $url ) : $url ) . '#ec-ticket-setup';
+}
+
+
+/**
+ * URL a host screen form returns to (extrachill#2231): the door view for
+ * the check-in list, or the setup screen with one section reopened.
+ * "manage-staffing" (before #2231) now means the Team section.
  *
  * @param int    $event_id Event post ID.
  * @param string $section  One of EXTRACHILL_EVENTS_HOST_SCREEN_SECTIONS, or '' for the check-in list.
@@ -38,17 +94,18 @@ const EXTRACHILL_EVENTS_HOST_SCREEN_SECTIONS = array( 'import-list', 'manage-sta
  * @return string
  */
 function extrachill_events_host_screen_url( int $event_id, string $section = '', array $args = array() ): string {
+	if ( 'manage-staffing' === $section ) {
+		$section = 'team';
+	}
 	if ( in_array( $section, EXTRACHILL_EVENTS_HOST_SCREEN_SECTIONS, true ) ) {
-		$args = array( 'ec_open' => $section ) + $args;
-	} else {
-		$section = '';
+		return extrachill_events_guest_list_setup_url( $event_id, $section, $args );
 	}
 	$url = extrachill_events_guest_list_url( $event_id );
 	if ( $args ) {
 		$url = add_query_arg( $args, $url );
 	}
 
-	return $url . '#' . ( '' !== $section ? 'ec-' . $section : 'ec-guest-list-door' );
+	return $url . '#ec-guest-list-door';
 }
 
 /**
@@ -101,6 +158,7 @@ function extrachill_events_host_screen_bands( int $event_id ): array {
 function extrachill_events_host_screen_open_section(): string {
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only flag set by our own redirects.
 	$section = isset( $_GET['ec_open'] ) ? sanitize_key( wp_unslash( $_GET['ec_open'] ) ) : '';
+	$section = 'manage-staffing' === $section ? 'team' : $section;
 
 	return in_array( $section, EXTRACHILL_EVENTS_HOST_SCREEN_SECTIONS, true ) ? $section : '';
 }
@@ -204,7 +262,7 @@ function extrachill_events_host_screen_team( int $event_id ): ?array {
 }
 
 /**
- * Team rows for Manage staffing, A to Z: active, switched off (paused) and
+ * Team rows for the Team section, A to Z: active, switched off (paused) and
  * invited members. Revoked members are gone. Owners and the viewer have no
  * switch: owners can't be switched off, and nobody locks themselves out.
  *
@@ -346,13 +404,14 @@ function extrachill_events_toggle_guest_list_from_host_screen(): void {
 		extrachill_events_host_screen_die( $result );
 	}
 
-	wp_safe_redirect( extrachill_events_host_screen_url( $event_id ) );
+	// The switch lives in Guest list settings on the setup screen (extrachill#2231).
+	wp_safe_redirect( extrachill_events_host_screen_url( $event_id, 'guest-list-settings' ) );
 	exit;
 }
 add_action( 'admin_post_ec_guest_list_toggle', 'extrachill_events_toggle_guest_list_from_host_screen' );
 
 /**
- * One team member's access switch in Manage staffing.
+ * One team member's access switch in the setup screen's Team section.
  *
  * @hook admin_post_ec_team_member_access
  */
@@ -370,13 +429,13 @@ function extrachill_events_set_team_member_access_from_host_screen(): void {
 		extrachill_events_host_screen_die( $result );
 	}
 
-	wp_safe_redirect( extrachill_events_host_screen_url( $event_id, 'manage-staffing', array( 'ec_staff' => 'access' ) ) );
+	wp_safe_redirect( extrachill_events_host_screen_url( $event_id, 'team', array( 'ec_staff' => 'access' ) ) );
 	exit;
 }
 add_action( 'admin_post_ec_team_member_access', 'extrachill_events_set_team_member_access_from_host_screen' );
 
 /**
- * Add team member in Manage staffing.
+ * Add team member in the setup screen's Team section.
  *
  * @hook admin_post_ec_team_member_add
  */
@@ -389,7 +448,7 @@ function extrachill_events_add_team_member_from_host_screen(): void {
 		extrachill_events_host_screen_die( $result );
 	}
 
-	wp_safe_redirect( extrachill_events_host_screen_url( $event_id, 'manage-staffing', array( 'ec_staff' => 'added' ) ) );
+	wp_safe_redirect( extrachill_events_host_screen_url( $event_id, 'team', array( 'ec_staff' => 'added' ) ) );
 	exit;
 }
 add_action( 'admin_post_ec_team_member_add', 'extrachill_events_add_team_member_from_host_screen' );

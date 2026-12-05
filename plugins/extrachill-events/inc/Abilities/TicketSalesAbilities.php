@@ -292,8 +292,8 @@ class TicketSalesAbilities {
 					'event_id'   => $event_id,
 					'title'      => html_entity_decode( (string) get_the_title( $event_id ), ENT_QUOTES ),
 					'url'        => $url,
-					// Guest list settings live in Manage staffing on the /guest-list host screen (extrachill#1702, #2221).
-					'manage_url' => '' === $url ? '' : ( function_exists( 'extrachill_events_guest_list_host_tools_url' ) ? extrachill_events_guest_list_host_tools_url( $event_id, 'ec-guest-list-management' ) : $url . '#ec-guest-list-management' ),
+					// Ticket prices, types and codes have their own page off the guest list screens (extrachill#2231).
+					'manage_url' => '' === $url ? '' : ( function_exists( 'extrachill_events_ticket_setup_url' ) ? extrachill_events_ticket_setup_url( $event_id ) : $url . '#ec-ticket-setup' ),
 					'start'      => $dates && ! empty( $dates->start_datetime ) ? (string) $dates->start_datetime : '',
 					'timing'     => function_exists( 'datamachine_get_event_timing' ) ? datamachine_get_event_timing( $event_id ) : 'past',
 				),

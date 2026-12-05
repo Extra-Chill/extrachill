@@ -28,6 +28,7 @@ const {
 	actions,
 	callbacks,
 	restUrl,
+	countDoorCheckIn,
 	GUEST_LIST_STORAGE_PREFIX,
 } = require( './rsvp-pass' );
 
@@ -560,6 +561,129 @@ describe( 'RSVP door list group row: X of N in (extrachill#2178)', () => {
 		await actions.redeemDoorGroupNext();
 
 		expect( fetch ).not.toHaveBeenCalled();
+	} );
+} );
+
+describe( 'Door view headcount (extrachill#2231)', () => {
+	function doorMarkup() {
+		document.body.innerHTML =
+			'<div id="ec-guest-list-door">' +
+			'<strong data-door-count="all" data-in="1" data-total="7">1 of 7 in</strong>' +
+			'<details open data-door-section="guest_list">' +
+			'<summary><span data-door-count="section" data-in="0" data-total="3">0 of 3 in</span></summary>' +
+			'<ul><li class="ec-door-list__row" id="jake"><button type="button" id="jake-button">Check in one more</button></li>' +
+			'<li class="ec-door-list__row" id="amy"><button type="button" id="amy-button">Check in</button></li></ul>' +
+			'</details>' +
+			'<details open data-door-section="tickets">' +
+			'<summary><span data-door-count="section" data-in="1" data-total="4">1 of 4 in</span></summary>' +
+			'</details>' +
+			'</div>';
+	}
+
+	function counts() {
+		return Array.from(
+			document.querySelectorAll( '[data-door-count]' )
+		).map( ( el ) => el.textContent );
+	}
+
+	beforeEach( () => {
+		seedState();
+		doorMarkup();
+	} );
+
+	afterEach( () => {
+		document.body.innerHTML = '';
+		global.__ecElement = undefined;
+	} );
+
+	it( 'counts one person in on the header and in the row section only', () => {
+		countDoorCheckIn( document.getElementById( 'jake' ), false );
+
+		expect( counts() ).toEqual( [ '2 of 7 in', '1 of 3 in', '1 of 4 in' ] );
+		expect(
+			document.getElementById( 'jake' ).hasAttribute( 'data-door-in' )
+		).toBe( false );
+
+		countDoorCheckIn( document.getElementById( 'jake' ), true );
+		expect( counts() ).toEqual( [ '3 of 7 in', '2 of 3 in', '1 of 4 in' ] );
+		expect(
+			document.getElementById( 'jake' ).hasAttribute( 'data-door-in' )
+		).toBe( true );
+		expect(
+			document
+				.querySelector( '[data-door-count="all"]' )
+				.getAttribute( 'data-in' )
+		).toBe( '3' );
+	} );
+
+	it( 'never counts past the total and ignores a missing row', () => {
+		const section = document.querySelector(
+			'[data-door-section="guest_list"] [data-door-count="section"]'
+		);
+		section.setAttribute( 'data-in', '3' );
+		countDoorCheckIn( document.getElementById( 'amy' ), true );
+		expect( section.textContent ).toBe( '3 of 3 in' );
+
+		countDoorCheckIn( null, true );
+		expect(
+			document.querySelector( '[data-door-count="all"]' ).textContent
+		).toBe( '2 of 7 in' );
+	} );
+
+	it( 'Check in counts the row once, not again for a row already in', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { already_redeemed: false } ) )
+		);
+		global.__ecElement = document.getElementById( 'amy-button' );
+		const context = {
+			eventId: 42,
+			userId: 0,
+			passCode: 'AMY',
+			busy: false,
+			checkedIn: false,
+		};
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+		expect( counts() ).toEqual( [ '2 of 7 in', '1 of 3 in', '1 of 4 in' ] );
+		expect(
+			document.getElementById( 'amy' ).hasAttribute( 'data-door-in' )
+		).toBe( true );
+
+		context.busy = false;
+		await actions.redeemDoorRow();
+		expect( counts() ).toEqual( [ '2 of 7 in', '1 of 3 in', '1 of 4 in' ] );
+	} );
+
+	it( 'Check in one more counts each pass and dims the row when all are in', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { already_redeemed: false } ) )
+		);
+		global.__ecElement = document.getElementById( 'jake-button' );
+		const context = {
+			eventId: 42,
+			busy: false,
+			groupTotal: 2,
+			groupCheckedIn: 0,
+			groupQueue: [
+				{ userId: 0, passCode: 'JAKE' },
+				{ userId: 0, passCode: 'JAKE1' },
+			],
+		};
+		global.__ecContext = context;
+
+		await actions.redeemDoorGroupNext();
+		expect( counts() ).toEqual( [ '2 of 7 in', '1 of 3 in', '1 of 4 in' ] );
+		expect(
+			document.getElementById( 'jake' ).hasAttribute( 'data-door-in' )
+		).toBe( false );
+
+		context.busy = false;
+		await actions.redeemDoorGroupNext();
+		expect( counts() ).toEqual( [ '3 of 7 in', '2 of 3 in', '1 of 4 in' ] );
+		expect(
+			document.getElementById( 'jake' ).hasAttribute( 'data-door-in' )
+		).toBe( true );
 	} );
 } );
 

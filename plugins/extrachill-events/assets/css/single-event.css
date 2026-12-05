@@ -382,6 +382,90 @@
     flex: 1 0 100%;
 }
 
+.ec-door-list .ec-door-list__check-icon {
+    color: var(--success-color);
+    vertical-align: -0.125em;
+}
+
+/*
+ * Door view (extrachill#2231): checked-in names stay listed and findable
+ * but fade back, at the end of their section.
+ */
+.ec-door-list .ec-door-list__row[data-door-in] {
+    opacity: 0.55;
+}
+
+.ec-door-list .ec-door-list__back {
+    margin: 0 0 var(--spacing-sm, 0.5rem);
+}
+
+/* Sticky header: show, time, headcount, guest list status, Find a name. */
+.ec-door-list .ec-door-header {
+    position: sticky;
+    top: 0;
+    z-index: 3;
+    margin: 0 calc(-1 * var(--spacing-md, 1rem)) var(--spacing-sm, 0.5rem);
+    padding: var(--spacing-sm, 0.5rem) var(--spacing-md, 1rem);
+    background-color: var(--background-color, #fff);
+    border-bottom: 1px solid var(--border-color);
+}
+
+.ec-door-list .ec-door-header__title {
+    margin: 0;
+    font-size: var(--font-size-lg, 1.25rem);
+    line-height: 1.2;
+    overflow-wrap: anywhere;
+}
+
+.ec-door-list .ec-door-header__meta,
+.ec-door-list .ec-door-header__count {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: var(--spacing-xs, 0.25rem) var(--spacing-sm, 0.5rem);
+    margin: var(--spacing-xs, 0.25rem) 0 0;
+}
+
+.ec-door-list .ec-door-header__meta,
+.ec-door-list .ec-door-header__status {
+    font-size: var(--font-size-sm, 0.8125rem);
+    color: var(--muted-text, #6b7280);
+}
+
+.ec-door-list .ec-door-header__search {
+    width: 100%;
+    margin-top: var(--spacing-sm, 0.5rem);
+}
+
+.ec-door-list .ec-door-section {
+    margin-top: var(--spacing-sm, 0.5rem);
+}
+
+.ec-door-list .ec-door-section__heading {
+    display: flex;
+    justify-content: space-between;
+    gap: var(--spacing-sm, 0.5rem);
+    cursor: pointer;
+    font-weight: 600;
+}
+
+.ec-door-list .ec-door-section__count {
+    font-weight: 400;
+    font-size: var(--font-size-sm, 0.8125rem);
+    color: var(--muted-text, #6b7280);
+}
+
+/* Setup screen (extrachill#2231): one collapsible per job, all closed. */
+.ec-guest-list-setup > details {
+    margin-top: var(--spacing-sm, 0.5rem);
+}
+
+.ec-guest-list-setup > details > summary {
+    cursor: pointer;
+    font-weight: 600;
+}
+
 /* Farm Friends Promo Badge */
 .data-machine-event-details .event-info-grid .farm-friends-promo .promo-badge {
     background-color: var(--accent);
