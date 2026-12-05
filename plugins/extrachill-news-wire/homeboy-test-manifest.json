@@ -13,6 +13,9 @@
     "tests/smoke-festival-wire-filters.php": {
       "environment": "standalone-php"
     },
+    "tests/smoke-festival-resolver.php": {
+      "environment": "standalone-php"
+    },
     "tests/smoke-festival-wire-notifications.php": {
       "environment": "standalone-php"
     },
