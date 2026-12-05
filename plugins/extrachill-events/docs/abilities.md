@@ -424,12 +424,14 @@ Registration: [`VenueDiscoveryAbilities.php`](../inc/Abilities/VenueDiscoveryAbi
 ### `extrachill/discover-venues`
 
 - **Purpose:** Discover music venues in a city using Google Places API. Returns venues not already in the calendar, with website URLs for qualification.
-- **Input:** `city` (string, required); `query` (string, optional); `include_known` (boolean, optional); `max_requests` (integer, optional, default 12, max 30).
-- **Output:** `object {city: string, query: string, queries: array<string>, requests: integer, total_found: integer, new_venues: integer, known_venues: integer, venues: array<any>}`.
+- **Input:** `city` (string, required); `query` (string, optional); `preset` (string, optional, `small-room`); `location` (string, optional, location text used inside generated queries, defaults to `city`); `include_known` (boolean, optional); `max_requests` (integer, optional, default 12, or three pages per query with a preset; max 30).
+- **Output:** `object {city: string, query: string, queries: array<string>, preset: string, requests: integer, total_found: integer, new_venues: integer, known_venues: integer, venues: array<any>}`.
 - **Permission:** `current_user_can('manage_options')`.
 - **Exposure:** `show_in_rest: true`; `wp extrachill venues` adapter.
 - **Side effects:** Calls Google Places using a Google access token.
 - **Search budget:** With no `query`, runs several small-venue query variants ("music venues", "live music venue", "live music bar", "jazz club", "concert venue"); a custom `query` runs alone. Each query follows `nextPageToken` for up to three pages, and every Places request counts against `max_requests`. Results are deduplicated by place ID.
+- **Small-room preset:** `preset: small-room` runs the base query set (the custom `query`, or the default variants) PLUS "live music bar", "dive bar live music", "small concert venue", and "listening room" in the city, then merges and deduplicates by place ID. It is purely additive: everything the base queries return is kept, arenas and amphitheaters included. Preset runs go breadth-first, so every query gets its first page before any query pages deeper.
+- **Room size:** each venue carries an informational `room_size` (`small`, `large`, or `unknown`) derived from Places types and name tokens. It never filters results or affects qualification.
 - **Location matching:** The city part of `city` may match the result's locality, postal town (UK), or sublocality (Brooklyn and Queens report locality "New York"). Each comma-separated qualifier after the city must match the state/region (short or long) or country (code, name, or alias such as `UK`/`USA`). So `London, United Kingdom` accepts results whose region is "England", and `Brooklyn, NY` rejects Manhattan results.
 
 ## Event Source Ramp
@@ -672,11 +674,12 @@ Registration: [`VenueExpansionAbilities.php`](../inc/Abilities/VenueExpansionAbi
 ### `extrachill/expand-venues`
 
 - **Purpose:** Plan or schedule bounded, resumable venue expansion for one or more cities.
-- **Input:** `city` (string, optional); `cities` (array<string>, optional); `country` (string, optional); `max_cities` (integer, optional); `max_venues_per_city` (integer, optional); `discovery_budget` (integer, optional); `qualification_budget` (integer, optional); `skip_existing` (boolean, optional); `radius` (integer, optional); `interval` (string, optional); `request_delay_ms` (integer, optional); `max_verdict_age_days` (integer, optional); `city_delay_seconds` (integer, optional); `agent_id` (integer, optional); `agent_slug` (string, optional); `apply` (boolean, optional, default false).
+- **Input:** `city` (string, optional); `cities` (array<string>, optional); `country` (string, optional); `query` (string, optional); `preset` (string, optional, `small-room`); `max_cities` (integer, optional); `max_venues_per_city` (integer, optional); `discovery_budget` (integer, optional, discovery operations = cities); `qualification_budget` (integer, optional); `skip_existing` (boolean, optional); `radius` (integer, optional); `interval` (string, optional); `request_delay_ms` (integer, optional); `max_verdict_age_days` (integer, optional); `city_delay_seconds` (integer, optional); `agent_id` (integer, optional); `agent_slug` (string, optional); `apply` (boolean, optional, default false).
 - **Output:** `object {mode: string, plan: object, batch?: object}; batch is returned only in apply mode`.
 - **Permission:** `current_user_can('manage_options')`.
 - **Exposure:** `show_in_rest: true`; `wp extrachill venues expand` adapter.
 - **Side effects:** Apply queues a Data Machine expansion batch; plan-only does not write.
+- **Discovery budgeting:** each city is one discovery operation. Its Places queries (`plan.cities[].discovery_queries`) and Places request ceiling (`discovery_requests`, three pages per query, max 30) are reported per city and in `rate_budget.discovery_requests`. Per-city reports record `rate.discovery_requests` actually spent and an informational `room_size` per venue.
 
 ### `extrachill/venue-expansion-report`
 
