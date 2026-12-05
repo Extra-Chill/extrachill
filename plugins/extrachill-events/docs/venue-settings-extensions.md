@@ -28,3 +28,8 @@ venue header and `extrachill_events_venue_archive_after_calendar($term)` after
 the calendar. Booking registers its CTA and inquiry block renderer on these
 hooks from `inc/Core/booking-ui.php`, which also owns inquiry block registration.
 No persisted identifiers or public booking contracts are renamed.
+
+Artist archives expose `extrachill_events_artist_archive_actions($term)` in
+the artist header. The "Claim this artist" CTA (`inc/core/artist-claim-cta.php`)
+renders there for unclaimed artists; see
+`extrachill-artist-platform/docs/artist-claims.md`.

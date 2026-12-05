@@ -68,7 +68,9 @@ class TeamOnboardingRepository {
 			return $started;
 		}
 
-		$members = $this->lock_memberships( $team_term_id );
+		$members = $this->authorization instanceof TeamClaimResolver
+			? $this->authorization->claim_members( $team_term_id )
+			: $this->lock_memberships( $team_term_id );
 		if ( is_wp_error( $members ) ) {
 			$this->rollback();
 			return $members;
@@ -188,7 +190,13 @@ class TeamOnboardingRepository {
 		}
 
 		global $wpdb;
-		if ( self::CLAIM_APPROVED === $decision ) {
+		if ( self::CLAIM_APPROVED === $decision && $this->authorization instanceof TeamClaimResolver ) {
+			$approved = $this->authorization->approve_claim( $claim, $actor_user_id );
+			if ( true !== $approved ) {
+				$this->rollback();
+				return is_wp_error( $approved ) ? $approved : $this->forbidden();
+			}
+		} elseif ( self::CLAIM_APPROVED === $decision ) {
 			$members = $this->lock_memberships( $claim['team_term_id'] );
 			if ( is_wp_error( $members ) ) {
 				$this->rollback();
@@ -212,6 +220,23 @@ class TeamOnboardingRepository {
 			return $this->commit_error();
 		}
 		return $updated;
+	}
+
+	/**
+	 * Read one claim as its claimant or a claim reviewer.
+	 *
+	 * @param int $actor_user_id Actor user ID.
+	 * @param int $claim_id      Claim row ID.
+	 */
+	public function get_claim( int $actor_user_id, int $claim_id ) {
+		$claim = $this->get_claim_by_id( $claim_id );
+		if ( ! is_array( $claim ) ) {
+			return $this->not_found( $this->authorization->error_code( 'team_claim_not_found' ) );
+		}
+		if ( $claim['claimant_user_id'] !== $actor_user_id && ! $this->can_review_claims( $actor_user_id ) ) {
+			return $this->forbidden();
+		}
+		return $claim;
 	}
 
 	/**

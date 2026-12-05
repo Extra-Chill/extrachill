@@ -48,6 +48,11 @@ class TeamOnboardingService {
 		return $this->repository->review_claim( $actor_user_id, $claim_id, $decision, $expected_version );
 	}
 
+	/** Read one claim as its claimant or a reviewer. */
+	public function get_claim( int $actor_user_id, int $claim_id ) {
+		return $this->repository->get_claim( $actor_user_id, $claim_id );
+	}
+
 	/** Cancel a pending team claim. */
 	public function cancel_claim( int $actor_user_id, int $claim_id, int $expected_version ) {
 		return $this->repository->cancel_claim( $actor_user_id, $claim_id, $expected_version );

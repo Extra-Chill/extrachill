@@ -28,8 +28,9 @@
  * --------------------------
  * The `access_paths` section reports explicit request, explicit approval, and
  * onboarding grant as separate upstream events so the auto-grant branch never
- * changes the meaning of manual approval. Alongside the happy-path steps it
- * also surfaces an `anomalies` section that
+ * changes the meaning of manual approval. The claim-this-artist path (CTA
+ * click, claim submitted, claim approved) is reported there too. Alongside
+ * the happy-path steps it also surfaces an `anomalies` section that
  * counts the activation FRICTION events (`EC_ANALYTICS_ARTIST_ACTIVATION_
  * FRICTION_EVENTS` — duplicate profile creation and re-registration attempts)
  * by DISTINCT person over the SAME window and dedup key. These make funnel
@@ -219,7 +220,7 @@ function extrachill_analytics_ability_get_activation_funnel( $input ) {
 		: array( 'artist_profile_duplicate_created', 'user_reregistration_attempt' );
 	$access_events   = defined( 'EC_ANALYTICS_ARTIST_ACCESS_EVENTS' )
 		? EC_ANALYTICS_ARTIST_ACCESS_EVENTS
-		: array( 'artist_access_requested', 'artist_access_approved', 'artist_access_granted' );
+		: array( 'artist_access_requested', 'artist_access_approved', 'artist_access_granted', 'artist_claim_cta_clicked', 'artist_claim_submitted', 'artist_claim_approved' );
 	$event_types     = array_merge( $steps, $friction_events, $access_events );
 
 	// First pass: observe real visitor-to-user bridges. A visitor shared by more
