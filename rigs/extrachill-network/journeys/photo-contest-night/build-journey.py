@@ -114,7 +114,7 @@ voter = [
     observe("voter-repeat-attempt", VOTE_STATE),
     {"kind": "evaluate", "expression": "(()=>{const a=document.querySelector('.extrachill-blocks-photo-contest-see-all a')||document.querySelector('.extrachill-blocks-photo-contest-see-all');if(a){a.click();return true}return false})()"},
     wait(2000),
-    {"kind": "waitFor", "selector": ".extrachill-blocks-photo-contest-grid .extrachill-blocks-photo-contest-vote-button"},
+    {"kind": "waitFor", "selector": ".extrachill-blocks-photo-contest-grid .extrachill-blocks-photo-contest-vote-button >> nth=0"},
     wait(1000),
     observe("voter-gallery", LAYOUT),
     observe("voter-gallery-state", VOTE_STATE),
