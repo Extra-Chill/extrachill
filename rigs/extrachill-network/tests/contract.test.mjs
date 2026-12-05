@@ -550,3 +550,58 @@ try {
   assert.equal(env.HOMEBOY_WP_CODEBOX_BIN, '/lab/wp-codebox/index.js', 'setting pins the binary for the run');
   assert.throws(() => applyCodeboxBinSetting({ extrachill_wp_codebox_bin: 'relative/index.js' }, {}), /absolute path/);
 }
+
+// The journeys workflow's "Summarize journey results" step: a journey whose
+// grade records no pass or finding (every check skipped) judged nothing and
+// fails the run, like a journey that could not be judged at all.
+{
+  const { spawnSync } = await import('node:child_process');
+  const repoRoot = path.dirname(path.dirname(packageRoot));
+  const workflow = (await readFile(path.join(repoRoot, '.github/workflows/journeys.yml'), 'utf8')).split('\n');
+  const start = workflow.findIndex((line) => line.includes("<<'NODE'"));
+  const end = workflow.findIndex((line, index) => index > start && line.trim() === 'NODE');
+  assert.ok(start > 0 && end > start, 'journeys.yml keeps the summary script in a NODE heredoc');
+  const body = workflow.slice(start + 1, end);
+  const indent = body.find((line) => line.trim())?.match(/^\s*/)[0].length ?? 0;
+  const script = body.map((line) => line.slice(indent)).join('\n');
+  const dir = await mkdtemp(path.join(os.tmpdir(), 'extrachill-journey-summary-'));
+  const summarize = async (results) => {
+    const file = path.join(dir, 'result.json');
+    const stdout = `EXTRACHILL_JOURNEY_RESULT:${Buffer.from(JSON.stringify({ schema: 'extrachill-network/journey-result/fixture/v1', results })).toString('base64')}\n`;
+    await writeFile(file, JSON.stringify({ executions: [{ stdout }] }));
+    return spawnSync(process.execPath, ['-', file], { input: script, encoding: 'utf8' });
+  };
+  try {
+    const allSkip = await summarize([{ id: 'a', outcome: 'skip' }, { id: 'b', outcome: 'skip' }]);
+    assert.equal(allSkip.status, 1, `an all-skip grade fails the summary: ${allSkip.stderr}`);
+    assert.match(allSkip.stdout, /Unjudged/);
+    const empty = await summarize([]);
+    assert.equal(empty.status, 1, 'a grade with no checks fails the summary');
+    const judged = await summarize([{ id: 'a', outcome: 'skip' }, { id: 'b', outcome: 'pass' }]);
+    assert.equal(judged.status, 0, `a grade with a pass is judged: ${judged.stderr}${judged.stdout}`);
+    assert.doesNotMatch(judged.stdout, /Unjudged/);
+    const finding = await summarize([{ id: 'a', outcome: 'finding' }]);
+    assert.equal(finding.status, 0, 'a finding without a regressions list is judged and does not fail the summary');
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
+}
+
+// photo-contest-night walks the photo-first entry flow: the page upload
+// button opens the entry modal, and email is only asked inside it.
+{
+  const journey = JSON.parse(await readFile(path.join(packageRoot, 'journeys/photo-contest-night/journey.json'), 'utf8'));
+  const personas = Object.fromEntries(journey.steps.map((step) => [step.metadata.step, JSON.parse(step.args.find((arg) => arg.startsWith('steps-json=')).slice('steps-json='.length))]));
+  assert.deepEqual(Object.keys(personas), ['entrant-at-venue', 'friend-voter', 'entrant-checks-in-later']);
+  for (const [persona, steps] of Object.entries(personas)) {
+    for (const step of steps.filter((s) => s.selector)) {
+      assert.ok(!/photo-contest-form input|vote-form|placeholder="Display name"/.test(step.selector), `${persona} uses a pre-photo-first selector: ${step.selector}`);
+    }
+  }
+  for (const persona of ['entrant-at-venue', 'entrant-checks-in-later']) {
+    const steps = personas[persona];
+    const tap = steps.findIndex((s) => s.kind === 'click' && /photo-contest-upload/.test(s.selector));
+    const email = steps.findIndex((s) => s.kind === 'fill' && /^dialog\[open\] input\[type="email"\]$/.test(s.selector));
+    assert.ok(tap >= 0 && email > tap, `${persona} taps Upload your costume photo before filling email in the modal`);
+  }
+}
