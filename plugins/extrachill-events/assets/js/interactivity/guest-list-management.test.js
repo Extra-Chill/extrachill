@@ -1,7 +1,7 @@
 /**
  * `extrachill/events` guest-list-management piece (extrachill#2030): copy a
- * share link, confirm before a removal submits, and find a name on the
- * door list.
+ * share link, confirm before a removal submits, open a host screen section
+ * from the action row (extrachill#2185), and find a name on the door list.
  */
 /* global beforeEach, describe, expect, it, jest */
 
@@ -105,6 +105,33 @@ describe( 'confirm before submit', () => {
 		actions.confirmSubmit( event );
 
 		expect( event.preventDefault ).toHaveBeenCalled();
+	} );
+} );
+
+describe( 'open a host screen section', () => {
+	beforeEach( () => {
+		document.body.innerHTML =
+			'<a href="#ec-import-list">Import list</a>' +
+			'<details id="ec-import-list"><summary>Import list</summary></details>' +
+			'<a href="https://example.com/">Elsewhere</a>';
+	} );
+
+	it( 'opens the collapsible the action row link points at', () => {
+		global.__ecElement = document.querySelector( 'a[href="#ec-import-list"]' );
+
+		actions.openHostSection();
+
+		expect( document.getElementById( 'ec-import-list' ).open ).toBe( true );
+	} );
+
+	it( 'ignores links that are not in-page', () => {
+		global.__ecElement = document.querySelector(
+			'a[href="https://example.com/"]'
+		);
+
+		actions.openHostSection();
+
+		expect( document.getElementById( 'ec-import-list' ).open ).toBe( false );
 	} );
 } );
 

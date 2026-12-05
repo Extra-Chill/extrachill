@@ -37,6 +37,7 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		'inc/templates/guest-list-invite.php',
 		'templates/owner-guest-list.php',
 		'templates/show-ticket-report.php',
+		'templates/door-list-print.php',
 	);
 
 	/**
@@ -51,6 +52,8 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		'ec-card-padding',
 		'ec-narrow-column',
 		'ec-form-stack',
+		'ec-fields-success',
+		'ec-button-row',
 		'content-column',
 		'breadcrumbs',
 		'extrachill-content',
@@ -268,11 +271,36 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( 'name="names_file"', $door );
 		$this->assertStringContainsString( 'name="names"', $door );
 		$this->assertStringContainsString( 'ec_guest_list_bulk_add', $door );
+		$this->assertStringContainsString( 'name="names_image"', $door, 'Import list reuses the photo field (extrachill#2185).' );
+		$this->assertStringContainsString( '<details id="ec-import-list"', $door );
+		$this->assertStringContainsString( '<details id="ec-manage-staffing"', $door );
+		$this->assertStringContainsString( 'ec-fields-success', $door, 'Entry fields carry the green outline.' );
+		$this->assertStringContainsString( 'Back to event', $door );
+	}
+
+	/**
+	 * Hosts never see the word "CSV" (extrachill#2185); the sales report reads
+	 * in plain words and offers a printable door list.
+	 */
+	public function test_host_facing_copy_never_says_csv(): void {
+		$source = '';
+		foreach ( array( 'templates/guest-list-door.php', 'templates/show-ticket-report.php', 'templates/door-list-print.php', 'templates/eventbrite-import.php', 'templates/guest-list-management.php' ) as $template ) {
+			$source = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . $template ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template read; local plugin file.
+			$source = (string) preg_replace( '#^<\?php\s*/\*\*.*?\*/#s', '', $source );
+			preg_match_all( "#(?:esc_html_e|esc_html__|esc_attr_e|esc_attr__|_n|__)\(\s*'((?:[^'\\\\]|\\\\.)*)'#", $source, $strings );
+			foreach ( $strings[1] as $string ) {
+				$this->assertStringNotContainsString( 'CSV', $string, "{$template}: hosts never see \"CSV\"" );
+			}
+		}
+		$report = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/show-ticket-report.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template read; local plugin file.
+		foreach ( array( "'Sold'", "'Checked in'", "'Money'", 'Download printable door list', 'Download spreadsheet' ) as $required ) {
+			$this->assertStringContainsString( $required, $report );
+		}
 	}
 
 	public function test_management_controls_cover_host_workflow(): void {
 		$source = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-management.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Test reads a local source fixture.
-		foreach ( array( 'extrachill_events_render_perk_mode_select', 'name="password"', 'name="capacity"', 'data-copy-guest-list', 'Download share QR', "\$counts['claimed']", "\$counts['checked_in']", "\$counts['spots_left']", '#ec-guest-list-door', 'Guest Check-In', '/rsvp-verify/' ) as $required ) {
+		foreach ( array( 'extrachill_events_render_perk_mode_select', 'name="password"', 'name="capacity"', 'data-copy-guest-list', 'Download share QR', "\$counts['claimed']", "\$counts['checked_in']", "\$counts['spots_left']", '#ec-guest-list-door', 'Guest / Attendee Check-In', '/rsvp-verify/' ) as $required ) {
 			$this->assertStringContainsString( $required, $source );
 		}
 		$this->assertStringNotContainsString( 'style=', $source );

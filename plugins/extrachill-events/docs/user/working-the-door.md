@@ -12,9 +12,9 @@ The **Door** tab lists your venue's shows from today through the next two weeks.
 
 Bookmark the Door tab on your phone's home screen to get there in one tap. The link is `https://events.extrachill.com/venue-settings?venue_id=<your venue's number>#tab-door`. Open the Door tab once and copy the address from your browser to get yours.
 
-On a promoter's team? Open the show's page on the [Events Calendar](https://events.extrachill.com/) and tap the red **Guest Check-In** button. Venue teams can use that button too.
+On a promoter's team? Open the show's page on the [Events Calendar](https://events.extrachill.com/) and tap the red **Guest / Attendee Check-In** button. Venue teams can use that button too.
 
-**Check in** and **Guest Check-In** both open the show's guest list page (the show's page address with "guest-list" on the end). Only your team sees the Door tab and the button, and only your team gets the check-in screen there. Guests and the public never do.
+**Check in** and **Guest / Attendee Check-In** both open the show's guest list page (the show's page address with "guest-list" on the end). Only your team sees the Door tab and the button, and only your team gets the check-in screen there. Guests and the public never do.
 
 ## The Check-In Screen
 
@@ -37,11 +37,24 @@ When one name holds more than one pass, like "Mike" with "Mike +1" through "Mike
 - Tap **Check in one more** for each person who walks in with that name. The count goes up by one each tap. When everyone is in, you'll see **All checked in**.
 - If someone from the group will come in later on their own, tap **Name the rest**. Type their name next to one of the passes still out, then tap **Save names**. Leave a line blank to keep it under the group. Each named person gets their own row on the list and checks in on their own. Their spot doesn't change.
 
-Under the list:
+At the top of the screen, above the list:
+
+- **Back to event** takes you back to the show's page. Under it are the date, door and show times, the title, and the flyer.
+- The **Guest list: On / Off** switch turns the guest list on or off with one tap.
+- **Import list** opens the place to add names: type or paste them, or upload a spreadsheet, file, or photo of a list. Pick **Add to list** to keep them on a list of your own.
+- **Manage staffing**, for people who manage the venue or promoter team. See [Manage Your Door Team](#manage-your-door-team).
+
+Under the list, each section is folded up so it stays out of the way at the door. Tap one to open it:
 
 - **Buy tickets**, when the show sells tickets. See [Sell Tickets at the Door](#sell-tickets-at-the-door).
-- **Add names**: paste names or upload a CSV or TXT file, one name per line, onto the guest list or a list of your own.
-- **Host tools**, folded up so they stay out of the way at the door. Tap to open them: the sales report and door list download, guest list settings, the counts (such as "12 of 60 checked in. 37 spots left."), the share link and QR code, band invites and requests, and your venue or promoter list. See [Hosting a Guest List](hosting-a-guest-list.md).
+- **Sales report and door list download**. See [Download the Door List](#download-the-door-list).
+- **Host tools**: guest list settings, the counts (such as "12 of 60 checked in. 37 spots left."), the share link and QR code, band invites and requests, and your venue or promoter list. See [Hosting a Guest List](hosting-a-guest-list.md).
+
+## Manage Your Door Team
+
+Tap **Manage staffing** to see everyone on the show's venue or promoter team, A to Z. Each person has an **Access: On / Off** switch. Switch someone off to take away their access for now, and switch them back on any time without a new invite. Owners and you yourself have no switch.
+
+To add someone, type their email under **Add team member** and tap **Add team member**. They can check people in once they log in with that email.
 
 ## Find a Name
 
@@ -67,16 +80,26 @@ When the show sells tickets, the check-in screen shows a **Buy tickets** QR code
 
 The code shows only while tickets are on sale. Online sales stay open through the show, so it disappears when the show sells out or ends. Tap **Download Buy tickets QR** to print it for the door.
 
+## Sales Report
+
+Open **Sales report and door list download** to see, in plain words:
+
+- **Sold**: how many tickets sold, and how many were refunded.
+- **Checked in**: how many ticket holders are in so far.
+- **Money**: what buyers paid, refunds, fees, and what you keep. Money and codes show for people who can manage the seller's payouts.
+
 ## Download the Door List
 
-Open **Host tools** and select **Download door list (CSV)** to save everyone on the door list as a spreadsheet. Each name has:
+Save the door list before doors in case the signal drops. In **Sales report and door list download**:
 
-- **Name** and **Email**
-- **Source**: Ticket, Guest list, Eventbrite, the band that added them, or your venue or promoter list
-- **Ticket type**, **Code**, and **Order reference** for ticket buyers
-- **Checked in**: when they checked in, blank if they haven't yet
+- **Download printable door list** saves a page that opens on your phone with no signal, or prints on paper. Each list is A to Z with a box to tick as people come in.
+- **Download spreadsheet** saves everyone on the door list as a spreadsheet. Each name has:
+  - **Name** and **Email**
+  - **Source**: Ticket, Guest list, Eventbrite, the band that added them, or your venue or promoter list
+  - **Ticket type**, **Code**, and **Order reference** for ticket buyers
+  - **Checked in**: when they checked in, blank if they haven't yet
 
-Only your team can download it. Emails and codes for ticket buyers fill in for people who can manage the seller's payouts.
+Only your team can download them. Emails and codes for ticket buyers fill in for people who can manage the seller's payouts.
 
 ## When Someone Isn't on the List
 

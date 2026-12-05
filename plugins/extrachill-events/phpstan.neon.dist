@@ -8,3 +8,4 @@ parameters:
 		- ../extrachill-link-pages/inc/class-owned-link-pages.php
 		- ../extrachill-search/inc/core/TermMatcher.php
 		- ../extrachill-search/inc/core/term-suggestions.php
+		- ../extrachill-users/inc/entity-subscriptions/service.php

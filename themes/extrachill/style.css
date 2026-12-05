@@ -891,6 +891,54 @@ body {
 	margin-top: var(--spacing-md);
 }
 
+/*
+ * .ec-fields-success: outline every entry field inside the container in the
+ * success (green) token, so hosts on a phone see at a glance where to type
+ * (extrachill#2185). Focus keeps the green and adds the shared focus ring.
+ */
+.ec-fields-success input[type="text"],
+.ec-fields-success input[type="email"],
+.ec-fields-success input[type="url"],
+.ec-fields-success input[type="number"],
+.ec-fields-success input[type="search"],
+.ec-fields-success input[type="password"],
+.ec-fields-success input[type="file"],
+.ec-fields-success select,
+.ec-fields-success textarea {
+	border: 2px solid var(--success-color);
+}
+
+.ec-fields-success input[type="text"]:focus,
+.ec-fields-success input[type="email"]:focus,
+.ec-fields-success input[type="url"]:focus,
+.ec-fields-success input[type="number"]:focus,
+.ec-fields-success input[type="search"]:focus,
+.ec-fields-success input[type="password"]:focus,
+.ec-fields-success input[type="file"]:focus,
+.ec-fields-success select:focus,
+.ec-fields-success textarea:focus {
+	border: 2px solid var(--success-color);
+	box-shadow: var(--focus-box-shadow);
+}
+
+.ec-fields-success input[type="file"] {
+	border-radius: var(--border-radius-sm);
+	padding: var(--spacing-xs);
+	max-width: 100%;
+}
+
+/* .ec-button-row: a wrapping row of buttons (and one-button forms) with an even gap. */
+.ec-button-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: var(--spacing-sm);
+}
+
+.ec-button-row > form {
+	margin: 0;
+}
+
 /* Readable single-column width for focused task pages (forms, passes, check-in). */
 .ec-narrow-column {
 	max-width: 36rem;

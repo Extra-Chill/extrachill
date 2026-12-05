@@ -427,7 +427,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	<?php endif; ?>
 	<?php if ( ! $settings ) : ?>
 		<?php // The wp-admin perk meta box: the host screen is where the door works. ?>
-		<p><a class="button-danger button-small" href="<?php echo esc_url( extrachill_events_guest_list_url( $event_id ) . '#ec-guest-list-door' ); ?>"><?php esc_html_e( 'Guest Check-In', 'extrachill-events' ); ?></a> <?php esc_html_e( 'Check people in, add names, and manage the guest list.', 'extrachill-events' ); ?></p>
+		<p><a class="button-danger button-medium" href="<?php echo esc_url( extrachill_events_guest_list_url( $event_id ) . '#ec-guest-list-door' ); ?>"><?php esc_html_e( 'Guest / Attendee Check-In', 'extrachill-events' ); ?></a> <?php esc_html_e( 'Check people in, add names, and manage the guest list.', 'extrachill-events' ); ?></p>
 	<?php endif; ?>
-	<p><?php esc_html_e( 'Door staff: log in on your phone before doors. Scan the attendee’s pass to open /rsvp-verify/, then tap Check in. You can also check people in by name on the Guest Check-In list.', 'extrachill-events' ); ?></p>
+	<p><?php esc_html_e( 'Door staff: log in on your phone before doors. Scan the attendee’s pass to open /rsvp-verify/, then tap Check in. You can also check people in by name on the Guest / Attendee Check-In list.', 'extrachill-events' ); ?></p>
 </section>

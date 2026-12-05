@@ -1,17 +1,30 @@
 <?php
 /**
- * Host screen on /guest-list (extrachill#1246, #1702).
+ * Host screen on /guest-list (extrachill#1246, #1702, #2185).
  *
  * Rendered by extrachill_events_render_guest_list_door() for people who
- * manage the event, and nothing else. Check-in comes first: the show
- * title, then one find-a-name box over every list, then the lists, each a
- * collapsible A to Z section (extrachill#1143): the guest list first, then
- * the host's named lists, Extra Chill tickets, Eventbrite imports and the
- * venue's or promoter's standing lists. Big green Check in buttons. Checked-in names show a green check mark and a green "Checked in" state.
- * Below the list: paste/upload names, the pass image, and the host tools
- * (guest list settings, counts, share link and QR, band invites and
- * requests, owner's lists) in a collapsible section. No directions, map,
- * related events, or other listing chrome.
+ * manage the event, and nothing else. Mobile first, top to bottom
+ * (Gardner's phone review, extrachill#2185):
+ *
+ * 1. A red Back to event button (same size as the show page's Guest /
+ *    Attendee Check-In button), the date and time, the title, the flyer.
+ * 2. The action row: the guest list on/off switch (posts to
+ *    admin_post_ec_guest_list_toggle, extrachill/set-event-perk), Import
+ *    list, and Manage staffing for people who may manage the team. The
+ *    two links open their collapsible (`actions.openHostSection`) and
+ *    still jump to it without JavaScript.
+ * 3. The check-in lists, the only sections that start open: one
+ *    find-a-name box over every list, then each list as a collapsible A
+ *    to Z section (extrachill#1143). Big green Check in buttons;
+ *    checked-in names show a green check mark and a "Checked in" state.
+ * 4. Closed collapsibles: Import list (type/paste names, a photo or
+ *    screenshot read for review first (extrachill#2175), a spreadsheet or
+ *    text file, and Add to list), Manage staffing (each member's access
+ *    switch and Add team member), Buy tickets, Going no pass, the sales
+ *    report with the door list downloads, and the host tools.
+ *
+ * Entry fields carry the theme's green outline (.ec-fields-success).
+ * Hosts never see the word "CSV".
  *
  * A name holding several passes (a primary with its "+N" rows, or one
  * ticket order) is one row (extrachill#2178): "X of N in", a Check in one
@@ -22,10 +35,10 @@
  *
  * Interactive through the `extrachill/events` store (extrachill#2030):
  * Check in (`actions.redeemDoorRow`, assets/js/interactivity/rsvp-pass.js)
- * posts to extrachill/redeem-event-pass; find a name, Remove confirms, and
- * copy buttons come from assets/js/interactivity/guest-list-management.js.
- * The root carries the door context, each row its own
- * (extrachill_events_door_row_context()).
+ * posts to extrachill/redeem-event-pass; find a name, Remove confirms,
+ * opening a section, and copy buttons come from
+ * assets/js/interactivity/guest-list-management.js. The root carries the
+ * door context, each row its own (extrachill_events_door_row_context()).
  *
  * Ships no CSS of its own: theme classes, allow-listed in
  * RsvpPassDesignSystemTest.php.
@@ -34,8 +47,11 @@
  *
  * @var int        $event_id        Event post ID.
  * @var string     $event_title     Show title.
- * @var string     $pass_image_url  The host's pass image, or ''.
- * @var string     $pass_image_alt  Its alt text.
+ * @var array      $heading         extrachill_events_host_screen_heading(): back_url, when, doors, flyer_url, flyer_alt.
+ * @var bool       $guest_list_on   Whether the guest list perk is on (the switch).
+ * @var array|null $team            extrachill_events_host_screen_team(), or null when the viewer can't manage the team.
+ * @var string     $open_section    Section a redirect reopened, or ''.
+ * @var string     $staff_notice    "added" or "access" after a Manage staffing form, else ''.
  * @var array[]    $door_rows       extrachill_events_guest_list_door_rows() result.
  * @var array[]    $going_rows      extrachill_events_guest_list_going_rows() result.
  * @var bool       $has_guest_list  Whether the event has a guest list page for guests (perk on or tickets).
@@ -46,7 +62,8 @@
  * @var string     $buy_tickets_url   Event ticket page while the sale is open, else ''.
  * @var string     $buy_tickets_qr    Buy tickets QR image URL, '' while the sale is closed.
  * @var array|null $ticket_report     Sales report (extrachill/get-show-ticket-report), or null.
- * @var string     $door_list_csv_url Nonced door list CSV download, or ''.
+ * @var string     $door_list_csv_url   Nonced door list spreadsheet download, or ''.
+ * @var string     $door_list_print_url Nonced printable door list download, or ''.
  * @var array      $door_context    Door list root context (event, find-a-name state).
  * @var array[]    $door_sections   extrachill_events_door_list_sections() result: one collapsible, A to Z section per list (extrachill#1143).
  * @var string[]   $door_lists      The host's named lists, suggested in "Add to list".
@@ -56,8 +73,47 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 ?>
-<div id="ec-guest-list-door" class="ec-guest-list-door ec-door-list ec-surface-card ec-card-padding ec-narrow-column" data-event-id="<?php echo esc_attr( (string) $event_id ); ?>"<?php echo extrachill_events_rsvp_pass_root_attributes( $door_context ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
+<div id="ec-guest-list-door" class="ec-guest-list-door ec-door-list ec-fields-success ec-surface-card ec-card-padding ec-narrow-column" data-event-id="<?php echo esc_attr( (string) $event_id ); ?>"<?php echo extrachill_events_rsvp_pass_root_attributes( $door_context ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
+	<?php if ( '' !== $heading['back_url'] ) : ?>
+		<p><a class="button-danger button-medium" href="<?php echo esc_url( $heading['back_url'] ); ?>"><?php esc_html_e( 'Back to event', 'extrachill-events' ); ?></a></p>
+	<?php endif; ?>
+	<?php if ( '' !== $heading['when'] || '' !== $heading['doors'] ) : ?>
+		<p data-host-screen-when>
+			<?php if ( '' !== $heading['doors'] ) : ?>
+				<strong>
+				<?php
+				/* translators: %s: door time, e.g. "7:00 pm". */
+				printf( esc_html__( 'Doors %s', 'extrachill-events' ), esc_html( $heading['doors'] ) );
+				?>
+				</strong>
+			<?php endif; ?>
+			<?php if ( '' !== $heading['when'] ) : ?>
+				<strong><?php echo esc_html( $heading['when'] ); ?></strong>
+			<?php endif; ?>
+		</p>
+	<?php endif; ?>
 	<h1 class="ec-guest-list__heading"><?php echo esc_html( $event_title ); ?></h1>
+	<?php if ( '' !== $heading['flyer_url'] ) : ?>
+		<img class="ec-rsvp-pass__art" src="<?php echo esc_url( $heading['flyer_url'] ); ?>" alt="<?php echo esc_attr( $heading['flyer_alt'] ); ?>" decoding="async">
+	<?php endif; ?>
+
+	<div class="ec-button-row" data-host-screen-actions>
+		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+			<input type="hidden" name="action" value="ec_guest_list_toggle">
+			<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
+			<input type="hidden" name="enabled" value="<?php echo $guest_list_on ? '0' : '1'; ?>">
+			<?php wp_nonce_field( 'ec_guest_list_toggle_' . $event_id, '_wpnonce', false ); ?>
+			<?php if ( $guest_list_on ) : ?>
+				<button type="submit" class="button-success button-medium" role="switch" aria-checked="true" aria-label="<?php esc_attr_e( 'Guest list is on. Tap to turn it off.', 'extrachill-events' ); ?>"><?php esc_html_e( 'Guest list: On', 'extrachill-events' ); ?></button>
+			<?php else : ?>
+				<button type="submit" class="button-secondary button-medium" role="switch" aria-checked="false" aria-label="<?php esc_attr_e( 'Guest list is off. Tap to turn it on.', 'extrachill-events' ); ?>"><?php esc_html_e( 'Guest list: Off', 'extrachill-events' ); ?></button>
+			<?php endif; ?>
+		</form>
+		<a class="button-primary button-medium" href="#ec-import-list" data-wp-on--click="actions.openHostSection"><?php esc_html_e( 'Import list', 'extrachill-events' ); ?></a>
+		<?php if ( null !== $team ) : ?>
+			<a class="button-secondary button-medium" href="#ec-manage-staffing" data-wp-on--click="actions.openHostSection"><?php esc_html_e( 'Manage staffing', 'extrachill-events' ); ?></a>
+		<?php endif; ?>
+	</div>
 
 	<?php if ( null !== $added_counts ) : ?>
 		<p class="notice notice-success" role="status">
@@ -74,15 +130,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	<?php endif; ?>
 
 	<?php if ( empty( $door_rows ) ) : ?>
-		<p class="notice notice-info">
-			<?php
-			if ( $has_guest_list ) {
-				esc_html_e( 'No one is on the list yet.', 'extrachill-events' );
-			} else {
-				esc_html_e( 'The guest list is off for this show. Turn it on under Host tools below.', 'extrachill-events' );
-			}
-			?>
-		</p>
+		<?php if ( $has_guest_list ) : ?>
+			<p class="notice notice-info"><?php esc_html_e( 'No one is on the list yet. Tap Import list to add names.', 'extrachill-events' ); ?></p>
+		<?php endif; ?>
 	<?php else : ?>
 		<?php if ( count( $door_rows ) > 1 ) : ?>
 			<label><?php esc_html_e( 'Find a name', 'extrachill-events' ); ?>
@@ -199,63 +249,117 @@ if ( ! defined( 'ABSPATH' ) ) {
 		</div>
 	<?php endif; ?>
 
+	<details id="ec-import-list" class="ec-surface-card ec-card-padding" <?php echo 'import-list' === $open_section || null !== $image_review ? 'open' : ''; ?>>
+		<summary><?php esc_html_e( 'Import list', 'extrachill-events' ); ?></summary>
+		<?php if ( $has_guest_list ) : ?>
+			<form class="ec-form-stack" method="post" enctype="multipart/form-data" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="ec_guest_list_bulk_add">
+				<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
+				<?php wp_nonce_field( 'ec_guest_list_bulk_add_' . $event_id, '_wpnonce', false ); ?>
+				<p><?php esc_html_e( 'Two ways in: type or paste names, or upload a spreadsheet, file, or photo of a list.', 'extrachill-events' ); ?></p>
+				<?php if ( null !== $image_review ) : ?>
+					<?php if ( $image_review['count'] > 0 ) : ?>
+						<p class="notice notice-info" role="status">
+							<?php
+							printf(
+								/* translators: %d: number of names read from the photo. */
+								esc_html( _n( 'We read %d name from your photo. Nothing is added yet: check the list below, fix any mistakes, then tap Add names.', 'We read %d names from your photo. Nothing is added yet: check the list below, fix any mistakes, then tap Add names.', (int) $image_review['count'], 'extrachill-events' ) ),
+								(int) $image_review['count']
+							);
+							?>
+						</p>
+					<?php else : ?>
+						<p class="notice notice-error" role="status"><?php esc_html_e( 'We couldn\'t read any names from that photo. Try a clearer photo, or type the names.', 'extrachill-events' ); ?></p>
+					<?php endif; ?>
+				<?php endif; ?>
+				<label for="ec-guest-list-door-names"><?php esc_html_e( 'Type or paste names, one per line', 'extrachill-events' ); ?></label>
+				<textarea id="ec-guest-list-door-names" name="names" rows="<?php echo esc_attr( (string) ( null !== $image_review && $image_review['count'] > 0 ? min( 20, max( 5, $image_review['count'] + 1 ) ) : 5 ) ); ?>" autocomplete="off"><?php echo null !== $image_review ? esc_textarea( $image_review['names'] ) : ''; ?></textarea>
+				<label for="ec-guest-list-door-image"><?php esc_html_e( 'Or upload a photo or screenshot of a list (JPG, PNG, HEIC, or WebP, up to 10 MB). We\'ll show you the names to check before anything is added.', 'extrachill-events' ); ?></label>
+				<input type="file" id="ec-guest-list-door-image" name="names_image" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif">
+				<label for="ec-guest-list-door-file"><?php esc_html_e( 'Or upload a spreadsheet or text file, one name per line', 'extrachill-events' ); ?></label>
+				<input type="file" id="ec-guest-list-door-file" name="names_file" accept=".csv,.txt,text/csv,text/plain">
+				<label for="ec-guest-list-door-list"><?php esc_html_e( 'Add to list (leave blank for the guest list, or type a list name like WholyTickets)', 'extrachill-events' ); ?></label>
+				<input type="text" id="ec-guest-list-door-list" name="list" maxlength="<?php echo esc_attr( (string) EXTRACHILL_EVENTS_DOOR_LIST_NAME_MAX ); ?>" autocomplete="off" placeholder="<?php esc_attr_e( 'Guest list', 'extrachill-events' ); ?>" list="ec-guest-list-door-lists">
+				<datalist id="ec-guest-list-door-lists">
+					<?php foreach ( $door_lists as $door_list_name ) : ?>
+						<option value="<?php echo esc_attr( $door_list_name ); ?>"></option>
+					<?php endforeach; ?>
+				</datalist>
+				<button type="submit" class="button-primary button-medium"><?php esc_html_e( 'Add names', 'extrachill-events' ); ?></button>
+			</form>
+			<p><?php esc_html_e( 'Eventbrite buyers: open Host tools below and find Bring your Eventbrite list.', 'extrachill-events' ); ?></p>
+		<?php else : ?>
+			<p><?php esc_html_e( 'Turn the guest list on with the switch above to add names.', 'extrachill-events' ); ?></p>
+		<?php endif; ?>
+	</details>
+
+	<?php if ( null !== $team ) : ?>
+		<details id="ec-manage-staffing" class="ec-surface-card ec-card-padding" <?php echo 'manage-staffing' === $open_section ? 'open' : ''; ?>>
+			<summary><?php esc_html_e( 'Manage staffing', 'extrachill-events' ); ?></summary>
+			<?php if ( 'added' === $staff_notice ) : ?>
+				<p class="notice notice-success" role="status"><?php esc_html_e( 'Added to your team. They can check people in once they log in with that email.', 'extrachill-events' ); ?></p>
+			<?php elseif ( 'access' === $staff_notice ) : ?>
+				<p class="notice notice-success" role="status"><?php esc_html_e( 'Access saved.', 'extrachill-events' ); ?></p>
+			<?php endif; ?>
+			<p>
+				<?php
+				/* translators: %s: venue or promoter name. */
+				printf( esc_html__( 'Your team at %s. Switch someone off to take away their access for now; switch them back on any time, no new invite needed.', 'extrachill-events' ), esc_html( $team['name'] ) );
+				?>
+			</p>
+			<?php if ( $team['members'] ) : ?>
+				<ul class="ec-door-list__rows">
+					<?php foreach ( $team['members'] as $member ) : ?>
+						<li class="ec-door-list__row" data-team-member="<?php echo esc_attr( (string) $member['user_id'] ); ?>">
+							<span class="ec-door-list__name"><?php echo esc_html( $member['name'] ); ?></span>
+							<?php if ( $member['is_owner'] ) : ?>
+								<span class="ec-door-list__status"><?php esc_html_e( 'Owner', 'extrachill-events' ); ?></span>
+							<?php elseif ( 'invited' === $member['status'] ) : ?>
+								<span class="ec-door-list__status"><?php esc_html_e( 'Invited', 'extrachill-events' ); ?></span>
+							<?php endif; ?>
+							<?php if ( $member['can_switch'] ) : ?>
+								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+									<input type="hidden" name="action" value="ec_team_member_access">
+									<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
+									<input type="hidden" name="user_id" value="<?php echo esc_attr( (string) $member['user_id'] ); ?>">
+									<input type="hidden" name="enabled" value="<?php echo $member['on'] ? '0' : '1'; ?>">
+									<input type="hidden" name="expected_version" value="<?php echo esc_attr( (string) $member['version'] ); ?>">
+									<?php wp_nonce_field( 'ec_team_member_access_' . $event_id, '_wpnonce', false ); ?>
+									<?php if ( $member['on'] ) : ?>
+										<button type="submit" class="button-success button-small" role="switch" aria-checked="true" aria-label="<?php /* translators: %s: team member name. */ echo esc_attr( sprintf( __( 'Access for %s', 'extrachill-events' ), $member['name'] ) ); ?>"><?php esc_html_e( 'Access: On', 'extrachill-events' ); ?></button>
+									<?php else : ?>
+										<button type="submit" class="button-secondary button-small" role="switch" aria-checked="false" aria-label="<?php /* translators: %s: team member name. */ echo esc_attr( sprintf( __( 'Access for %s', 'extrachill-events' ), $member['name'] ) ); ?>"><?php esc_html_e( 'Access: Off', 'extrachill-events' ); ?></button>
+									<?php endif; ?>
+								</form>
+							<?php endif; ?>
+						</li>
+					<?php endforeach; ?>
+				</ul>
+			<?php endif; ?>
+			<form class="ec-form-stack" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+				<input type="hidden" name="action" value="ec_team_member_add">
+				<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
+				<?php wp_nonce_field( 'ec_team_member_add_' . $event_id, '_wpnonce', false ); ?>
+				<label for="ec-team-member-email"><?php esc_html_e( 'Add team member: their email', 'extrachill-events' ); ?></label>
+				<input type="email" id="ec-team-member-email" name="email" required autocomplete="off">
+				<button type="submit" class="button-primary button-medium"><?php esc_html_e( 'Add team member', 'extrachill-events' ); ?></button>
+			</form>
+		</details>
+	<?php endif; ?>
+
 	<?php if ( '' !== $buy_tickets_qr ) : ?>
-		<section id="ec-door-buy-tickets" class="ec-surface-card ec-card-padding">
-			<h2><?php esc_html_e( 'Buy tickets', 'extrachill-events' ); ?></h2>
+		<details id="ec-door-buy-tickets" class="ec-surface-card ec-card-padding">
+			<summary><?php esc_html_e( 'Buy tickets', 'extrachill-events' ); ?></summary>
 			<p><?php esc_html_e( 'Walk-ups can scan this to buy on their phone. Sales stay open through the show.', 'extrachill-events' ); ?></p>
 			<img src="<?php echo esc_url( $buy_tickets_qr ); ?>" width="250" height="250" alt="<?php esc_attr_e( 'Buy tickets QR code', 'extrachill-events' ); ?>">
 			<p><a href="<?php echo esc_url( $buy_tickets_url ); ?>"><?php esc_html_e( 'Open the ticket page', 'extrachill-events' ); ?></a></p>
 			<p><a class="button-secondary button-small" href="<?php echo esc_url( add_query_arg( 'download', '1', $buy_tickets_qr ) ); ?>"><?php esc_html_e( 'Download Buy tickets QR', 'extrachill-events' ); ?></a></p>
-		</section>
+		</details>
 	<?php endif; ?>
 
-	<?php if ( $has_guest_list ) : ?>
-		<form class="ec-form-stack" method="post" enctype="multipart/form-data" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-			<input type="hidden" name="action" value="ec_guest_list_bulk_add">
-			<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
-			<?php wp_nonce_field( 'ec_guest_list_bulk_add_' . $event_id, '_wpnonce', false ); ?>
-			<?php if ( null !== $image_review ) : ?>
-				<?php if ( $image_review['count'] > 0 ) : ?>
-					<p class="notice notice-info" role="status">
-						<?php
-						printf(
-							/* translators: %d: number of names read from the photo. */
-							esc_html( _n( 'We read %d name from your photo. Nothing is added yet: check the list below, fix any mistakes, then tap Add names.', 'We read %d names from your photo. Nothing is added yet: check the list below, fix any mistakes, then tap Add names.', (int) $image_review['count'], 'extrachill-events' ) ),
-							(int) $image_review['count']
-						);
-						?>
-					</p>
-				<?php else : ?>
-					<p class="notice notice-error" role="status"><?php esc_html_e( 'We couldn\'t read any names from that photo. Try a clearer photo, or type the names.', 'extrachill-events' ); ?></p>
-				<?php endif; ?>
-			<?php endif; ?>
-			<label for="ec-guest-list-door-names"><?php esc_html_e( 'Paste names, one per line', 'extrachill-events' ); ?></label>
-			<textarea id="ec-guest-list-door-names" name="names" rows="<?php echo esc_attr( (string) ( null !== $image_review && $image_review['count'] > 0 ? min( 20, max( 5, $image_review['count'] + 1 ) ) : 5 ) ); ?>" autocomplete="off"><?php echo null !== $image_review ? esc_textarea( $image_review['names'] ) : ''; ?></textarea>
-			<label for="ec-guest-list-door-file"><?php esc_html_e( 'Or upload a CSV or TXT file, one name per line', 'extrachill-events' ); ?></label>
-			<input type="file" id="ec-guest-list-door-file" name="names_file" accept=".csv,.txt,text/csv,text/plain">
-			<label for="ec-guest-list-door-image"><?php esc_html_e( 'Or a photo or screenshot of a list (JPG, PNG, HEIC, or WebP, up to 10 MB). We\'ll show you the names to check before anything is added.', 'extrachill-events' ); ?></label>
-			<input type="file" id="ec-guest-list-door-image" name="names_image" accept="image/jpeg,image/png,image/webp,image/heic,image/heif,.jpg,.jpeg,.png,.webp,.heic,.heif">
-			<label for="ec-guest-list-door-list"><?php esc_html_e( 'Add to list (leave blank for the guest list, or type a list name like WholyTickets)', 'extrachill-events' ); ?></label>
-			<input type="text" id="ec-guest-list-door-list" name="list" maxlength="<?php echo esc_attr( (string) EXTRACHILL_EVENTS_DOOR_LIST_NAME_MAX ); ?>" autocomplete="off" placeholder="<?php esc_attr_e( 'Guest list', 'extrachill-events' ); ?>" list="ec-guest-list-door-lists">
-			<datalist id="ec-guest-list-door-lists">
-				<?php foreach ( $door_lists as $door_list_name ) : ?>
-					<option value="<?php echo esc_attr( $door_list_name ); ?>"></option>
-				<?php endforeach; ?>
-			</datalist>
-			<button type="submit" class="button-primary button-medium"><?php esc_html_e( 'Add names', 'extrachill-events' ); ?></button>
-		</form>
-	<?php endif; ?>
-
-	<?php if ( '' !== $pass_image_url ) : ?>
-		<img class="ec-rsvp-pass__art" src="<?php echo esc_url( $pass_image_url ); ?>" alt="<?php echo esc_attr( $pass_image_alt ); ?>" decoding="async">
-	<?php endif; ?>
-</div>
-
-<details id="ec-host-tools" class="ec-narrow-column" <?php echo $host_tools_open ? 'open' : ''; ?>>
-	<summary><?php esc_html_e( 'Host tools: sales report, door list download, guest list settings, share link and QR, owner\'s lists', 'extrachill-events' ); ?></summary>
 	<?php if ( $going_rows ) : ?>
-		<section class="ec-surface-card ec-card-padding">
-			<h3><?php esc_html_e( 'Going, no pass', 'extrachill-events' ); ?></h3>
+		<details id="ec-going-no-pass" class="ec-surface-card ec-card-padding">
+			<summary><?php esc_html_e( 'Going, no pass', 'extrachill-events' ); ?></summary>
 			<p><?php esc_html_e( 'Marked Going on the event page. They have no pass to check in.', 'extrachill-events' ); ?></p>
 			<ul>
 				<?php foreach ( $going_rows as $going_row ) : ?>
@@ -267,12 +371,17 @@ if ( ! defined( 'ABSPATH' ) ) {
 					</li>
 				<?php endforeach; ?>
 			</ul>
-		</section>
+		</details>
 	<?php endif; ?>
+
 	<?php
 	if ( '' !== $door_list_csv_url ) {
 		include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/show-ticket-report.php';
 	}
 	?>
+</div>
+
+<details id="ec-host-tools" class="ec-narrow-column ec-fields-success" <?php echo $host_tools_open ? 'open' : ''; ?>>
+	<summary><?php esc_html_e( 'Host tools: guest list settings, share link and QR, band invites, Eventbrite, owner\'s lists', 'extrachill-events' ); ?></summary>
 	<?php echo $host_tools_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the guest list and owner's list templates. ?>
 </details>
