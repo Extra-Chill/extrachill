@@ -5,6 +5,11 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [0.163.0] - 2026-12-05
+
+### Added
+- Claim this artist CTA on events artist pages, on the team claim flow
+
 ## [0.162.1] - 2026-12-05
 
 ### Fixed
