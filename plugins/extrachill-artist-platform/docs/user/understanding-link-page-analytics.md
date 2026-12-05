@@ -4,8 +4,8 @@ See which links fans choose and when they visit your page. Use these numbers to 
 
 ## Open your results
 
-1. Sign in at [artist.extrachill.com](https://artist.extrachill.com).
-2. Open **Analytics** from your artist dashboard.
+1. Sign in to your account and open the public link page you manage.
+2. Add **/analytics** to the end of its web address, or choose **Analytics** in the link page editor.
 3. Choose the artist and date range you want to review.
 
 ## Read the numbers

@@ -4,7 +4,7 @@ Your link page gives people one address for your music, tickets, shop, and socia
 
 ## Add and arrange destinations
 
-1. Sign in at [your artist dashboard](https://artist.extrachill.com) and open the link page editor.
+1. Sign in at [your artist dashboard](https://artist.extrachill.com) and open the link page editor. You can also choose **Edit link page** on your public link page.
 2. Choose the artist you want to update.
 3. Open **Links**, then choose **Add Section** if you want a heading to group destinations.
 4. Choose **Add Link**. Enter a short title and the full web address.
