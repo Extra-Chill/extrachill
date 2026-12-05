@@ -37,6 +37,7 @@ final class RobotsTxtTest extends TestCase {
 			. "Disallow: /wp-json/\n"
 			. "Disallow: /wp-login.php\n"
 			. "Disallow: /login\n"
+			. "Disallow: /*?ec_events_intent_request=\n"
 			. "\n# Allow assets\n"
 			. "Allow: /wp-content/uploads/\n"
 			. "Allow: /wp-content/themes/\n"
@@ -71,7 +72,7 @@ final class RobotsTxtTest extends TestCase {
 		);
 
 		$this->assertStringContainsString(
-			"# Block junk query parameter URLs\nUser-agent: *\nDisallow: /*?replytocom=\nDisallow: /*?s=\nDisallow: /wp-json/\nDisallow: /wp-login.php\nDisallow: /login\nDisallow: /example-private/\nDisallow: /*?example=\n\n# Allow assets\n",
+			"# Block junk query parameter URLs\nUser-agent: *\nDisallow: /*?replytocom=\nDisallow: /*?s=\nDisallow: /wp-json/\nDisallow: /wp-login.php\nDisallow: /login\nDisallow: /*?ec_events_intent_request=\nDisallow: /example-private/\nDisallow: /*?example=\n\n# Allow assets\n",
 			apply_filters( 'robots_txt', self::PUBLIC_ROBOTS, '1' )
 		);
 	}

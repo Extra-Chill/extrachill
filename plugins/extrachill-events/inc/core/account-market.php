@@ -435,20 +435,6 @@ function extrachill_events_archive_intent_continuation_url( WP_Term $term, strin
 }
 
 /**
- * Build the login URL that carries a freshly signed archive intent.
- *
- * @param WP_Term $term       Location term.
- * @param string  $intent     Either save_scene or subscribe_digest.
- * @param string  $return_url Optional same-site page to return to. Defaults to the term archive.
- * @return string Login URL.
- */
-function extrachill_events_archive_intent_login_url( WP_Term $term, string $intent, string $return_url = '' ): string {
-	$continuation = extrachill_events_archive_intent_continuation_url( $term, $intent, $return_url );
-
-	return wp_login_url( null === $continuation ? home_url( '/' ) : $continuation );
-}
-
-/**
  * Build the stable, crawl-safe link for an archive intent.
  *
  * Rendered pages never carry a signed token: every render of the same page

@@ -1180,7 +1180,7 @@ final class AccountMarketTest extends TestCase {
 		$GLOBALS['test_term_link']         = 'https://events.example/location/charleston/';
 		$this->use_archive_query( $GLOBALS['test_queried_term'] );
 
-		$url = extrachill_events_archive_intent_login_url( $GLOBALS['test_queried_term'], 'subscribe_digest' );
+		$url = wp_login_url( extrachill_events_archive_intent_continuation_url( $GLOBALS['test_queried_term'], 'subscribe_digest' ) );
 		parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $login_query );
 		parse_str( (string) parse_url( rawurldecode( $login_query['redirect_to'] ), PHP_URL_QUERY ), $_GET );
 
@@ -1227,8 +1227,8 @@ final class AccountMarketTest extends TestCase {
 	/** Signed continuations preserve distinct save and subscription actions. */
 	public function test_archive_auth_intents_are_distinct_and_signed(): void {
 		$term       = $this->term( 1618, 'Charleston', 'charleston' );
-		$save_url   = extrachill_events_archive_intent_login_url( $term, 'save_scene' );
-		$digest_url = extrachill_events_archive_intent_login_url( $term, 'subscribe_digest' );
+		$save_url   = wp_login_url( extrachill_events_archive_intent_continuation_url( $term, 'save_scene' ) );
+		$digest_url = wp_login_url( extrachill_events_archive_intent_continuation_url( $term, 'subscribe_digest' ) );
 
 		foreach ( array( 'save_scene' => $save_url, 'subscribe_digest' => $digest_url ) as $intent => $url ) {
 			parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $login_query );
@@ -1241,7 +1241,7 @@ final class AccountMarketTest extends TestCase {
 	/** Tampered and expired archive continuations fail closed. */
 	public function test_archive_auth_intent_fails_closed_when_tampered_or_expired(): void {
 		$term = $this->term( 1618, 'Charleston', 'charleston' );
-		$url  = extrachill_events_archive_intent_login_url( $term, 'save_scene' );
+		$url  = wp_login_url( extrachill_events_archive_intent_continuation_url( $term, 'save_scene' ) );
 		parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $login_query );
 		parse_str( (string) parse_url( rawurldecode( $login_query['redirect_to'] ), PHP_URL_QUERY ), $_GET );
 		$this->assertSame( 'save_scene', extrachill_events_get_archive_auth_intent( $term ) );
@@ -1263,7 +1263,7 @@ final class AccountMarketTest extends TestCase {
 		$GLOBALS['test_term_link']         = 'https://events.example/location/charleston/';
 		$this->use_archive_query( $GLOBALS['test_queried_term'] );
 
-		$url = extrachill_events_archive_intent_login_url( $GLOBALS['test_queried_term'], 'save_scene' );
+		$url = wp_login_url( extrachill_events_archive_intent_continuation_url( $GLOBALS['test_queried_term'], 'save_scene' ) );
 		parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $login_query );
 		parse_str( (string) parse_url( rawurldecode( $login_query['redirect_to'] ), PHP_URL_QUERY ), $_GET );
 
