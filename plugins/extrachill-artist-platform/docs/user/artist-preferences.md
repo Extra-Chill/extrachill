@@ -16,6 +16,8 @@ If you do not see a **Subscribe** form, that artist has chosen to hide it.
 
 Your email goes to that artist's subscriber list, and the artist's team can see and download the list to send you updates. Subscribing to one artist does not sign you up for other artists or for the Extra Chill newsletter. The Extra Chill [newsletter](https://docs.extrachill.com/newsletter) is a separate signup.
 
+When an artist publishes an eligible upcoming show, people already on that artist's list may receive an email about it. Joining the list after the show has been announced does not send that announcement again.
+
 ## Stop getting an artist's emails
 
 Extra Chill does not send these emails; the artist does. You can leave an artist's list in either of these ways:
