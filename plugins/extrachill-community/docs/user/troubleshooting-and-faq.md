@@ -16,7 +16,7 @@ Upvote changes are reflected directly in the total. Points from a new topic or r
 
 ## Why did I not get a notification?
 
-Notifications cover replies to topics you are subscribed to and mentions in forum posts. They are not alerts for every post. Check the **Notifications** page and make sure you chose to hear about the discussion when that option was offered.
+Notifications can cover replies to topics you are subscribed to, mentions in forum posts, replies to your comments on articles or events, and comments on a show you are going to. They are not alerts for every post. Check the **Notifications** page and make sure you chose to hear about the discussion when that option was offered. Open **Settings** → **Notifications** to check whether email or push notifications are turned on.
 
 ## Can I remove an upvote?
 

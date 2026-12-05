@@ -1,6 +1,6 @@
 # Community ranks and points
 
-Your rank is a quick way to see how much you have contributed around Extra Chill. You earn points by joining conversations, writing, and going to shows, and your rank grows with your total. You can find your rank and points on your profile and on the [community leaderboard](https://community.extrachill.com/all-users). Special role badges, when shown, are separate from your rank.
+Your rank is a quick way to see how much you have contributed around Extra Chill. You earn points by joining conversations, writing, and going to shows, and your rank grows with your total. Comments you leave on Extra Chill articles and events now appear in your recent activity, too. You can find your rank and points on your profile and on the [community leaderboard](https://community.extrachill.com/all-users). Special role badges, when shown, are separate from your rank.
 
 ## How points add up
 
