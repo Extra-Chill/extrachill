@@ -61,7 +61,7 @@ class DocsAgentConfigTest(unittest.TestCase):
     def test_max_turns_defaults_and_bounds(self):
         import tempfile
 
-        self.assertEqual(config.resolve("extrachill-events", MAP)["max_turns"], 40)
+        self.assertEqual(config.resolve("extrachill-newsletter", MAP)["max_turns"], 40)
         self.assertEqual(config.resolve("extrachill-shop", MAP)["max_turns"], 80)
         workflow = (ROOT / ".github/workflows/docs-agent.yml").read_text()
         self.assertIn("max_turns: ${{ matrix.config.max_turns }}", workflow)
