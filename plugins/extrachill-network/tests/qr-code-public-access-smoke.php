@@ -20,6 +20,7 @@ function wp_parse_url( $url, $component ) { return parse_url( $url, $component )
 function absint( $value ) { return abs( (int) $value ); }
 function did_action( $hook ) { return 0; }
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
+function get_temp_dir() { return rtrim( sys_get_temp_dir(), '/' ) . '/'; }
 function get_transient( $key ) {
 	$entry = $GLOBALS['qr_transients'][ $key ] ?? null;
 	return $entry && $entry['until'] > time() ? $entry['value'] : false;
@@ -73,4 +74,11 @@ for ( $i = 0; $i < 35; ++$i ) {
 	$result = $ability->execute( array( 'url' => 'https://example.com', 'size' => 100 ) );
 }
 check( is_array( $result ), 'WP-CLI is not rate limited' );
+// Poster QR filter runs in REST/ability context where wp-admin/includes/file.php is absent.
+check( ! function_exists( 'wp_tempnam' ), 'wp_tempnam not preloaded' );
+$path = $ability->provide_poster_qr_image( null, 'https://example.com', 190 );
+check( is_string( $path ) && is_readable( $path ), 'poster QR filter returns readable temp path without wp_tempnam' );
+$info = getimagesize( $path );
+check( is_array( $info ) && 'image/png' === $info['mime'] && $info[0] >= 600, 'poster QR temp file is a PNG of at least 600px' );
+unlink( $path );
 echo "PASS: public QR access smoke complete\n";
