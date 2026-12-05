@@ -145,7 +145,7 @@ add_action(
  * @param \WP_Post $post       Post.
  */
 function ec_seo_upcoming_sitemap_on_status_transition( $new_status, $old_status, $post ) {
-	if ( $post instanceof \WP_Post && 'data_machine_events' === $post->post_type
+	if ( 'data_machine_events' === $post->post_type
 		&& ( 'publish' === $new_status || 'publish' === $old_status ) ) {
 		EC_Sitemaps_Upcoming_Provider::invalidate();
 	}
