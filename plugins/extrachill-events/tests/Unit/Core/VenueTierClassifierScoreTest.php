@@ -138,6 +138,101 @@ class VenueTierClassifierScoreTest extends TestCase {
 		$this->assertSame( 'concert_hall', $result['tier'] );
 	}
 
+	/**
+	 * Rabbit Hole (Charlotte, term 11048) dry-run signals: a small club
+	 * selling every show through a generic platform at low weekly volume.
+	 *
+	 * @return array<string,mixed>
+	 */
+	private function rabbit_hole_signals(): array {
+		return array_merge(
+			$this->neutral_signals(),
+			array(
+				'total_events'            => 39,
+				'events_per_week'         => 0.75,
+				'priced_ratio'            => 1.0,
+				'ticketed_ratio'          => 1.0,
+				'platform_ratio'          => 1.0,
+				'big_room_platform_ratio' => 0.0,
+				'name_hall_tokens'        => 0,
+				'capacity'                => 0,
+			)
+		);
+	}
+
+	public function test_rabbit_hole_premium_lowvol_generic_platform_is_club(): void {
+		$result = VenueTierClassifier::score( $this->rabbit_hole_signals() );
+
+		$this->assertSame( 'club', $result['tier'] );
+	}
+
+	public function test_premium_lowvol_without_big_room_signal_key_is_club(): void {
+		// Callers predating big_room_platform_ratio: missing key = 0.
+		$signals = $this->rabbit_hole_signals();
+		unset( $signals['big_room_platform_ratio'] );
+
+		$result = VenueTierClassifier::score( $signals );
+
+		$this->assertSame( 'club', $result['tier'] );
+	}
+
+	public function test_high_big_room_platform_share_is_concert_hall(): void {
+		$signals                            = $this->rabbit_hole_signals();
+		$signals['big_room_platform_ratio'] = 0.9;
+		$signals['own_scraper_ratio']       = 1.0;
+
+		$result = VenueTierClassifier::score( $signals );
+
+		$this->assertSame( 'concert_hall', $result['tier'] );
+		$this->assertGreaterThanOrEqual( 0.7, $result['confidence'] );
+	}
+
+	public function test_aggregator_only_big_room_platform_is_discounted_to_club(): void {
+		// A Ticketmaster-import-only venue gets ratio ~1 by construction;
+		// with no own-scraper events the evidence counts half (< 0.5 bar
+		// at 0.8), so it falls through to club.
+		$signals                            = $this->rabbit_hole_signals();
+		$signals['big_room_platform_ratio'] = 0.8;
+		$signals['own_scraper_ratio']       = 0.0;
+
+		$result = VenueTierClassifier::score( $signals );
+
+		$this->assertSame( 'club', $result['tier'] );
+	}
+
+	public function test_real_hall_with_platform_evidence_is_concert_hall(): void {
+		// Toulouse Theatre-style: hall token plus ticketing evidence.
+		$signals                     = $this->rabbit_hole_signals();
+		$signals['name_hall_tokens'] = 1;
+
+		$result = VenueTierClassifier::score( $signals );
+
+		$this->assertSame( 'concert_hall', $result['tier'] );
+	}
+
+	public function test_real_arena_capacity_is_concert_hall_even_aggregator_only(): void {
+		$signals                      = $this->rabbit_hole_signals();
+		$signals['capacity']          = 2000;
+		$signals['own_scraper_ratio'] = 0.0;
+
+		$result = VenueTierClassifier::score( $signals );
+
+		$this->assertSame( 'concert_hall', $result['tier'] );
+	}
+
+	public function test_is_big_room_platform_url(): void {
+		$this->assertTrue( VenueTierClassifier::is_big_room_platform_url( 'https://www.ticketmaster.com/event/1' ) );
+		$this->assertTrue( VenueTierClassifier::is_big_room_platform_url( 'https://concerts.livenation.com/event/2' ) );
+		$this->assertTrue( VenueTierClassifier::is_big_room_platform_url( 'https://www.axs.com/events/3' ) );
+		$this->assertFalse( VenueTierClassifier::is_big_room_platform_url( 'https://www.etix.com/ticket/e/4' ) );
+		$this->assertFalse( VenueTierClassifier::is_big_room_platform_url( 'https://www.eventbrite.com/e/5' ) );
+		$this->assertFalse( VenueTierClassifier::is_big_room_platform_url( 'https://dice.fm/event/6' ) );
+		$this->assertFalse( VenueTierClassifier::is_big_room_platform_url( 'https://www.prekindle.com/7' ) );
+		$this->assertFalse( VenueTierClassifier::is_big_room_platform_url( 'https://www.ticketweb.com/event/8' ) );
+		$this->assertFalse( VenueTierClassifier::is_big_room_platform_url( 'https://www.freshtix.com/events/9' ) );
+		$this->assertFalse( VenueTierClassifier::is_big_room_platform_url( '' ) );
+	}
+
 	public function test_dinghy_profile_is_bar_gig(): void {
 		// The #91 profile: ~2 sets/day, same rotating acts, titles like
 		// "Derek Cribb 6-9pm", afternoon starts, no ticketing evidence.
