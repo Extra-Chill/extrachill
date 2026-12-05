@@ -18,6 +18,12 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Reuse core's query defaults and all event sitemap exclusions.
  */
 class EC_Sitemaps_Upcoming_Provider extends \WP_Sitemaps_Posts {
+	/**
+	 * Provider name and object type. Letters only: core's rewrite
+	 * (^wp-sitemap-([a-z]+?)-...) captures the provider as [a-z]+, so a
+	 * hyphenated name would be split and every child sitemap would 404.
+	 */
+	const PROVIDER_NAME = 'upcoming';
 	/** Transient holding the index snapshot (page count + per-page lastmod). */
 	const SNAPSHOT_KEY = 'ec_seo_upcoming_sitemap_index';
 	/** Cron hook that recomputes the snapshot. */
@@ -33,8 +39,8 @@ class EC_Sitemaps_Upcoming_Provider extends \WP_Sitemaps_Posts {
 
 	/** Constructor. */
 	public function __construct() {
-		$this->name        = 'upcoming-events';
-		$this->object_type = 'upcoming-events';
+		$this->name        = self::PROVIDER_NAME;
+		$this->object_type = self::PROVIDER_NAME;
 	}
 
 	/** @return bool Whether the owning event date API is available. */
