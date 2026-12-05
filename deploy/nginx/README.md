@@ -29,6 +29,7 @@ login routing guard:
 ```sh
 php deploy/tests/nginx-loopback-rate-limit-smoke.php
 php deploy/tests/nginx-login-no-redirect-smoke.php
+php deploy/tests/nginx-page-cache-smoke.php
 ```
 
 For an isolated syntax check of the HTTP-scope bot configuration (requires Docker):

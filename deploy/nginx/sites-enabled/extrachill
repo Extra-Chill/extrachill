@@ -43,6 +43,12 @@ server {
     # 404 cleanup rules
     include snippets/extrachill-404-fixes.conf;
 
+    # Data Machine private storage: agent memory, user profiles, network/shared context, email
+    # attachments and job data packets. Pipeline and job media stay public for publish handlers.
+    location ~ ^/wp-content/uploads/(sites/[0-9]+/)?datamachine-files/(private-[^/]+|agents|users|network|shared|email-attachments|data-packets)(/|$) {
+        return 404;
+    }
+
     client_max_body_size 256M;
 
     # ---- Abuse mitigation (added 2026-05-10) ----
@@ -113,8 +119,22 @@ server {
         try_files $uri $uri/ /index.php?$args;
     }
 
-    # PHP handling
+    # PHP handling. Pretty permalinks reach here through the try_files
+    # fallback to /index.php, so this is where pages are cached and AI
+    # crawlers are throttled (maps and zones in bot-blocking.conf).
     location ~ \.php$ {
+        limit_req zone=ai_crawlers burst=10 nodelay;
+
+        fastcgi_cache ec_pages;
+        fastcgi_cache_key "$scheme$host$request_uri";
+        fastcgi_cache_valid 200 301 10m;
+        fastcgi_cache_bypass $page_cache_skip;
+        fastcgi_no_cache $page_cache_skip;
+        fastcgi_cache_lock on;
+        fastcgi_cache_use_stale error timeout updating http_500 http_503;
+        fastcgi_cache_background_update on;
+        add_header X-EC-Cache $upstream_cache_status always;
+
         include snippets/fastcgi-php.conf;
         fastcgi_pass unix:/var/run/php/php8.4-fpm.sock;
         fastcgi_read_timeout 120s;
