@@ -59,8 +59,10 @@ class QRCodeAbility {
 		}
 
 		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- this class's own base64 PNG response contract.
-		$png  = base64_decode( (string) $result['image'], true );
-		$file = wp_tempnam( 'poster-qr' );
+		$png = base64_decode( (string) $result['image'], true );
+		// wp_tempnam() lives in wp-admin/includes/file.php, which REST, ability,
+		// and front-end requests do not load; tempnam() needs no admin include.
+		$file = tempnam( get_temp_dir(), 'poster-qr' );
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- temp file handed to the GD renderer.
 		if ( false === $png || ! $file || false === file_put_contents( $file, $png ) ) {
 			return $path;
