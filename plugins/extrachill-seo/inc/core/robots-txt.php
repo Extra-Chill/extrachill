@@ -74,6 +74,10 @@ add_filter(
 		$extra_rules .= "Disallow: /login\n";
 		$extra_rules .= "Disallow: /*?ec_events_intent_request=\n";
 
+		// Shortlinks and per-post comment feeds duplicate every post URL.
+		$extra_rules .= "Disallow: /*?p=\n";
+		$extra_rules .= "Disallow: /events/*/feed\n";
+
 		foreach ( $extra_disallow_paths as $path ) {
 			$extra_rules .= "Disallow: {$path}\n";
 		}
