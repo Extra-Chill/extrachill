@@ -6,7 +6,7 @@ A guest list lets you put friends, press, and the band's people on the list for 
 
 Anyone on the venue's team or the promoter's team for a show can run its guest list. Management companies and booking agencies set up as a promoter on Extra Chill count as promoters.
 
-Venue teams: log in, open [Venue settings](https://events.extrachill.com/venue-settings), and tap **Check in** on the show in the **Door** tab. The Door tab lists your venue's shows from today through the next two weeks, guest list on or off. Bookmark `https://events.extrachill.com/venue-settings?venue_id=<your venue's number>#tab-door` to open it in one tap.
+Venue teams: log in, open [Venue settings](https://events.extrachill.com/venue-settings), and tap **Check in** on the show in the **Door** tab. The Door tab lists your venue's shows from today through the next two weeks, guest list on or off. Open the Door tab once and bookmark that page to get back in one tap.
 
 You can also open the show's page on the [Events Calendar](https://events.extrachill.com/) and tap the red **Guest / Attendee Check-In** button. Promoter teams use this button. Your host tools, including **Manage guest list**, are under the check-in list in **Host tools**. If you don't see the Door tab or the button, your account isn't on the team for that show's venue or promoter.
 
