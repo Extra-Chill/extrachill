@@ -631,6 +631,148 @@ class VenueExpansionRunnerTest extends TestCase {
 		);
 	}
 
+	public function test_time_budget_returns_resumable_partial_report(): void {
+		$calls  = array();
+		$runner = $this->budgetRunner( $calls, 50 );
+		$report = $runner->runCity(
+			array(
+				'city'                => 'Philadelphia, PA',
+				'max_venues'          => 3,
+				'time_budget_seconds' => 60,
+			)
+		);
+
+		$this->assertSame( 'partial', $report['status'] );
+		$this->assertArrayNotHasKey( 'retryable_failure', $report );
+		$this->assertSame( 1, $calls['add_city'] );
+		$this->assertSame( 1, $calls['discover'] );
+		$this->assertSame( 2, $calls['qualify'] );
+		$this->assertSame( 2, $report['counts']['added'] );
+		$this->assertSame( 1, $report['remaining_venues'] );
+		$this->assertSame( 60, $report['time_budget']['seconds'] );
+		$this->assertSame( 2, $report['resume']['next_index'] );
+		$this->assertCount( 3, $report['resume']['candidates'] );
+		$this->assertCount( 2, $report['resume']['venues'] );
+		$this->assertSame( 2, $report['resume']['rate']['qualification_used'] );
+		$this->assertSame( 9, $report['resume']['pipeline']['id'] );
+	}
+
+	public function test_continuation_resumes_without_rediscovery_and_merges_counts(): void {
+		$calls   = array();
+		$partial = $this->budgetRunner( $calls, 50 )->runCity(
+			array(
+				'city'                => 'Philadelphia, PA',
+				'max_venues'          => 3,
+				'time_budget_seconds' => 60,
+			)
+		);
+
+		$resume_calls = array();
+		$report       = $this->budgetRunner( $resume_calls, 1 )->runCity(
+			array(
+				'city'                 => 'Philadelphia, PA',
+				'max_venues'           => 3,
+				'time_budget_seconds'  => 60,
+				'resume'               => $partial['resume'],
+				'continuation_attempt' => 1,
+			)
+		);
+
+		$this->assertSame( 'completed', $report['status'] );
+		$this->assertSame( 0, $resume_calls['add_city'] );
+		$this->assertSame( 0, $resume_calls['discover'] );
+		$this->assertSame( 1, $resume_calls['qualify'] );
+		$this->assertSame( 3, $report['counts']['discovered'] );
+		$this->assertSame( 3, $report['counts']['qualified'] );
+		$this->assertSame( 3, $report['counts']['added'] );
+		$this->assertSame( 3, $report['rate']['qualification_used'] );
+		$this->assertSame( 1, $report['rate']['discovery_used'] );
+		$this->assertSame( 'existing', $report['pipeline']['status'] );
+		$this->assertSame( 1, $report['continuation_attempt'] );
+		$this->assertSame( array( 'V0', 'V1', 'V2' ), array_column( $report['venues'], 'name' ) );
+		$this->assertArrayNotHasKey( 'resume', $report );
+	}
+
+	public function test_time_budget_is_clamped(): void {
+		$this->assertSame( VenueExpansionRunner::DEFAULT_TIME_BUDGET_SECONDS, VenueExpansionRunner::normalizeTimeBudget( null ) );
+		$this->assertSame( VenueExpansionRunner::MIN_TIME_BUDGET_SECONDS, VenueExpansionRunner::normalizeTimeBudget( 1 ) );
+		$this->assertSame( VenueExpansionRunner::MAX_TIME_BUDGET_SECONDS, VenueExpansionRunner::normalizeTimeBudget( 9999 ) );
+	}
+
+	/** Runner over three distinct venues whose clock advances $step seconds per read. */
+	private function budgetRunner( array &$calls, int $step ): VenueExpansionRunner {
+		$calls     = array(
+			'add_city' => 0,
+			'discover' => 0,
+			'qualify'  => 0,
+			'add'      => 0,
+		);
+		$abilities = array(
+			'extrachill/add-city'        => new VenueExpansionFakeAbility(
+				static function () use ( &$calls ) {
+					++$calls['add_city'];
+					return new \WP_Error( 'city_exists', 'Exists.', array( 'pipeline_id' => 9 ) );
+				}
+			),
+			'extrachill/discover-venues' => new VenueExpansionFakeAbility(
+				static function () use ( &$calls ) {
+					++$calls['discover'];
+					return array(
+						'venues' => array(
+							array(
+								'name'    => 'V0',
+								'website' => 'https://v0.test',
+							),
+							array(
+								'name'    => 'V1',
+								'website' => 'https://v1.test',
+							),
+							array(
+								'name'    => 'V2',
+								'website' => 'https://v2.test',
+							),
+						),
+					);
+				}
+			),
+			'extrachill/qualify-venue'   => new VenueExpansionFakeAbility(
+				static function ( array $input ) use ( &$calls ) {
+					++$calls['qualify'];
+					return array(
+						'verdict'    => QualifyVerdict::QUALIFIED_STRUCTURED,
+						'events_url' => $input['url'] . '/events',
+					);
+				}
+			),
+			'extrachill/add-venue'       => new VenueExpansionFakeAbility(
+				static function () use ( &$calls ) {
+					++$calls['add'];
+					return array( 'flow_id' => 100 + $calls['add'] );
+				}
+			),
+		);
+		$now       = 0;
+		return new VenueExpansionRunner(
+			static function ( string $name ) use ( $abilities ) {
+				return $abilities[ $name ];
+			},
+			static function () {
+				return null;
+			},
+			static function () {
+				return null;
+			},
+			static function () {
+				return array( 'updated_fields' => array() );
+			},
+			static function () use ( &$now, $step ): float {
+				$current = $now;
+				$now    += $step;
+				return (float) $current;
+			}
+		);
+	}
+
 	private function abilities( array &$calls, array $venues ): array {
 		$calls = array(
 			'qualify' => 0,
