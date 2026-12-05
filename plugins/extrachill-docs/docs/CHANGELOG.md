@@ -1,5 +1,10 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.16.4] - 2026-12-05
+
+### Fixed
+- give the community maintenance run an 80-turn budget
+
 ## [0.16.3] - 2026-12-02
 
 ### Fixed
