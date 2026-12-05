@@ -748,6 +748,49 @@ final class RsvpPassesTable {
 		return false === $inserted ? 'failed' : 'added';
 	}
 
+	/** Idempotency-key prefix marking a pass added from a photo of a list (extrachill#2231). */
+	const PHOTO_IMPORT_PREFIX = 'photo:';
+
+	/**
+	 * Whether a pass was added from a photo or screenshot of a list
+	 * (extrachill#2231), so the door's source line reads "Photo import".
+	 *
+	 * @param array $pass Pass row.
+	 * @return bool
+	 */
+	public static function is_photo_import( array $pass ): bool {
+		return 0 === strpos( (string) ( $pass['idempotency_key'] ?? '' ), self::PHOTO_IMPORT_PREFIX );
+	}
+
+	/**
+	 * Mark freshly added account-less passes as read from a photo
+	 * (extrachill#2231). Only passes with no idempotency key yet are touched,
+	 * so a ticket or vendor import never changes source.
+	 *
+	 * @param int      $event_id Event post ID.
+	 * @param string[] $codes    Pass codes the photo review just added.
+	 * @return int Passes marked.
+	 */
+	public static function mark_photo_import( int $event_id, array $codes ): int {
+		global $wpdb;
+		$marked = 0;
+		foreach ( array_unique( array_filter( array_map( 'strval', $codes ) ) ) as $code ) {
+			$updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table write; cache is purged by the caller.
+				self::table_name(),
+				array( 'idempotency_key' => substr( self::PHOTO_IMPORT_PREFIX . $event_id . ':' . $code, 0, 191 ) ),
+				array(
+					'event_id'        => $event_id,
+					'code'            => $code,
+					'user_id'         => null,
+					'idempotency_key' => null,
+				)
+			);
+			$marked += false === $updated ? 0 : (int) $updated;
+		}
+
+		return $marked;
+	}
+
 	/** Count live paid passes for an event (active or checked in). */
 	public static function paid_ticket_count( int $event_id ): int {
 		global $wpdb;

@@ -707,16 +707,19 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( 'extrachill_events_door_row_meta( $door_row )', $source );
 		$this->assertStringContainsString( 'Added by %s', $rows );
 
+		// One source only (extrachill#2231): the band or vendor wins over Added by.
 		$this->assertSame(
-			'Slim S.O.U.L. · Added by Gardner',
+			'Slim S.O.U.L.',
 			extrachill_events_door_row_meta(
 				array(
 					'source'   => 'Slim S.O.U.L.',
 					'added_by' => 'Gardner',
 				)
-			)
+			),
+			'A band\'s guest shows the band, not who added them.'
 		);
+		$this->assertSame( 'Added by Gardner', extrachill_events_door_row_meta( array( 'added_by' => 'Gardner' ) ), 'Only hand-added names say who added them.' );
 		$this->assertSame( '', extrachill_events_door_row_meta( array( 'source' => 'Venue list', 'owner_list' => true ) ), 'Standing-list names already carry their list.' );
-		$this->assertSame( '', extrachill_events_door_row_meta( array( 'source' => 'Wholly Ticket', 'door_list' => 'Wholly Ticket' ) ), 'A vendor\'s buyers sit under its list heading.' );
+		$this->assertSame( 'Wholly Ticket', extrachill_events_door_row_meta( array( 'source' => 'Wholly Ticket', 'door_list' => 'Wholly Ticket', 'added_by' => 'Gardner' ) ), 'An imported buyer shows the vendor.' );
 	}
 }

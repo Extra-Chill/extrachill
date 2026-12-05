@@ -34,6 +34,8 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		'inc/templates/rsvp-verify.php',
 		'inc/templates/guest-list.php',
 		'templates/guest-list-door.php',
+		'templates/guest-list-setup.php',
+		'templates/ticket-setup.php',
 		'inc/templates/guest-list-invite.php',
 		'templates/owner-guest-list.php',
 		'templates/show-ticket-report.php',
@@ -114,6 +116,17 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		'ec-door-list__actions'         => 'compact Check in and More, right of the second line (extrachill#2221)',
 		'ec-door-list__menu'            => 'small More menu holding Remove (extrachill#2221)',
 		'ec-door-list__rest'            => 'Name the rest takes its own line under the row',
+		'ec-door-list__back'            => 'compact Back to event above the door header (extrachill#2231)',
+		'ec-door-header'                => 'sticky door header: name, time, headcount, Find a name (extrachill#2231)',
+		'ec-door-header__title'         => 'show name sized for a phone header',
+		'ec-door-header__meta'          => 'small time and guest list status line',
+		'ec-door-header__status'        => 'guest list on/off as small status text, not a button',
+		'ec-door-header__count'         => '"N of M in" headcount with the Setup link',
+		'ec-door-header__search'        => 'full-width Find a name box',
+		'ec-door-section'               => 'one named door section (guest list, list, tickets, vendor)',
+		'ec-door-section__heading'      => 'section name and its "X of Y in" on one line',
+		'ec-door-section__count'        => 'muted per-section headcount',
+		'ec-guest-list-setup'           => 'setup screen collapsibles spacing (extrachill#2231)',
 	);
 
 	/**
@@ -129,6 +142,7 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		'ec-door-list__checked-in' => 'styled via button-success (disabled); checked-in state hook (extrachill#1246)',
 		'ec-door-list__check'      => 'check mark before a checked-in name; self-sized inline SVG, no emoji',
 		'ec-door-list__check-icon' => 'inline SVG sized by width/height attributes; colored via inline --success-color',
+		'ec-door-section__name'    => 'plain section name; inherits the summary typography',
 		'ec-guest-list-door'       => 'host door view hook on /guest-list; surface from ec-surface-card, rows from ec-door-list (extrachill#1246)',
 		'ec-rsvp-verify-page'      => 'page-level hook only; layout comes from extrachill-content',
 		'ec-rsvp-verify'           => 'JS/test hook; surface styling from ec-surface-card',
@@ -274,14 +288,53 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<details class="ec-door-list__menu">', $door, 'Remove sits in a small row menu, less prominent than Check in.' );
 		$this->assertStringNotContainsString( 'ec-host-tools', $door, 'No separate Host tools disclosure.' );
 		$this->assertStringNotContainsString( 'WholyTickets', $door );
-		$this->assertStringContainsString( 'name="names_file"', $door );
-		$this->assertStringContainsString( 'name="names"', $door );
-		$this->assertStringContainsString( 'ec_guest_list_bulk_add', $door );
-		$this->assertStringContainsString( 'name="names_image"', $door, 'Import list reuses the photo field (extrachill#2185).' );
-		$this->assertStringContainsString( '<details id="ec-import-list"', $door );
-		$this->assertStringContainsString( '<details id="ec-manage-staffing"', $door );
 		$this->assertStringContainsString( 'ec-fields-success', $door, 'Entry fields carry the green outline.' );
+		$this->assertStringContainsString( 'placeholder="<?php esc_attr_e( \'Find a name\', \'extrachill-events\' ); ?>"', $door );
+		$this->assertStringContainsString( 'data-door-setup-link', $door, 'One Setup link (only when $setup_url is set).' );
+		$this->assertStringContainsString( "if ( '' !== \$setup_url ) :", $door );
+		$this->assertStringNotContainsString( 'button-danger button-medium', $door, 'Back to event is navigation, not a red button (extrachill#2231).' );
+		$this->assertSame( 1, substr_count( $door, 'button-danger' ), 'Red is only for Remove.' );
+		$this->assertMatchesRegularExpression( '#<button type="submit" class="button-danger button-small"><\?php esc_html_e\( \'Remove\'#', $door );
 		$this->assertStringContainsString( 'Back to event', $door );
+	}
+
+	/**
+	 * The door view renders no setup forms (extrachill#2231): no ticket,
+	 * price, discount, import or team inputs, no setup sections.
+	 */
+	public function test_door_view_renders_no_setup_forms(): void {
+		$door = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-door.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template read; local plugin file.
+		$door = (string) preg_replace( '#^<\?php\s*/\*\*.*?\*/#s', '', $door );
+		foreach ( array( 'ticket_price', 'ticket_types', 'ticket_codes', 'discount', 'name="names"', 'names_file', 'names_image', 'ec_guest_list_bulk_add', 'ec_eventbrite_import', 'ec_team_member', 'ec_guest_list_toggle', 'ec_guest_list_settings', 'type="file"', '<textarea', 'ec-import-list', 'ec-manage-staffing', 'ec-team', 'show-ticket-report' ) as $setup_only ) {
+			$this->assertStringNotContainsString( $setup_only, $door, "The door view has no {$setup_only}." );
+		}
+
+		$setup = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-setup.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template read; local plugin file.
+		foreach ( array( 'import-list', 'team', 'bands', 'guest-list-settings', 'share-link', 'owners-list' ) as $section ) {
+			$this->assertStringContainsString( '<details id="ec-' . $section . '"', $setup, "Setup has its own {$section} collapsible." );
+		}
+		$this->assertStringContainsString( 'name="names_file"', $setup, 'One Add a file input.' );
+		$this->assertStringNotContainsString( 'names_image', $setup );
+		$this->assertStringContainsString( 'ec_guest_list_bulk_add', $setup );
+		$this->assertStringContainsString( '<details id="ec-eventbrite-options"', $setup, 'Eventbrite sits behind one line.' );
+		$this->assertStringContainsString( 'ec-fields-success', $setup );
+	}
+
+	/**
+	 * Ticket pricing, types and discount codes render on neither guest list
+	 * screen (extrachill#2231); they have their own ticket setup page.
+	 */
+	public function test_ticket_fields_render_on_neither_guest_list_screen(): void {
+		$management = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-management.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template read; local plugin file.
+		$tickets    = strpos( $management, "<?php if ( \$settings && 'tickets' === \$part ) : ?>" );
+		$this->assertNotFalse( $tickets, 'Ticket fields are their own part of the panel.' );
+		foreach ( array( 'templates/guest-list-door.php', 'templates/guest-list-setup.php' ) as $template ) {
+			$source = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . $template ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template read; local plugin file.
+			$this->assertStringNotContainsString( "'tickets'", $source, "{$template} never renders the tickets part." );
+			$this->assertStringNotContainsString( 'ticket_price', $source );
+			$this->assertStringNotContainsString( 'ticket_types', $source );
+		}
+		$this->assertStringContainsString( "extrachill_events_render_guest_list_management( \$event_id, true, 'tickets' )", (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/ticket-setup.php' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template read; local plugin file.
 	}
 
 	/**
@@ -290,7 +343,7 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 	 */
 	public function test_host_facing_copy_never_says_csv(): void {
 		$source = '';
-		foreach ( array( 'templates/guest-list-door.php', 'templates/show-ticket-report.php', 'templates/door-list-print.php', 'templates/eventbrite-import.php', 'templates/guest-list-management.php' ) as $template ) {
+		foreach ( array( 'templates/guest-list-door.php', 'templates/guest-list-setup.php', 'templates/ticket-setup.php', 'templates/show-ticket-report.php', 'templates/door-list-print.php', 'templates/eventbrite-import.php', 'templates/guest-list-management.php' ) as $template ) {
 			$source = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . $template ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template read; local plugin file.
 			$source = (string) preg_replace( '#^<\?php\s*/\*\*.*?\*/#s', '', $source );
 			preg_match_all( "#(?:esc_html_e|esc_html__|esc_attr_e|esc_attr__|_n|__)\(\s*'((?:[^'\\\\]|\\\\.)*)'#", $source, $strings );

@@ -418,7 +418,8 @@ final class GuestListModeTest extends PHPUnit\Framework\TestCase {
 		$this->assertNotFalse( $going );
 		$this->assertGreaterThan( $going, $password, 'The password field only renders in the claim (password mode) branch.' );
 		$this->assertStringContainsString( 'managed by the host', $source );
-		$this->assertStringContainsString( 'extrachill_events_render_guest_list_door', $source );
+		$this->assertStringContainsString( 'extrachill_events_render_door_document', $source, 'The door view is its own minimal document (extrachill#2231).' );
+		$this->assertStringContainsString( 'extrachill_events_render_guest_list_door', (string) file_get_contents( dirname( __DIR__, 3 ) . '/inc/core/guest-list-door.php' ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level read.
 	}
 
 	public function test_door_view_lists_checked_in_and_active_passes_only(): void {

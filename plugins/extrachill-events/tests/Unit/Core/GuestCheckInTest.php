@@ -214,8 +214,8 @@ if ( ! function_exists( 'extrachill_events_get_door_list_rows' ) ) {
 }
 
 if ( ! function_exists( 'extrachill_events_render_guest_list_management' ) ) {
-	function extrachill_events_render_guest_list_management( int $event_id, bool $settings = false ): void {
-		echo '<section id="ec-guest-list-management">settings:' . (int) $event_id . ':' . ( $settings ? 'form' : 'summary' ) . '</section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Test fixture.
+	function extrachill_events_render_guest_list_management( int $event_id, bool $settings = false, string $part = '' ): void {
+		echo '<section id="ec-guest-list-management-' . htmlspecialchars( $part, ENT_QUOTES ) . '">settings:' . (int) $event_id . ':' . ( $settings ? 'form' : 'summary' ) . ':' . htmlspecialchars( $part, ENT_QUOTES ) . '</section>'; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Test fixture.
 	}
 }
 
@@ -298,7 +298,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 				$GLOBALS[ $key ] = $value;
 			}
 		}
-		unset( $_GET['ec_host_tools'], $_GET['ec_open'], $_GET['ec_staff'] );
+		unset( $_GET['ec_host_tools'], $_GET['ec_open'], $_GET['ec_staff'], $_GET['ec_tickets_saved'] );
 		parent::tearDown();
 	}
 
@@ -322,6 +322,35 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		ob_start();
 		extrachill_events_render_guest_list_door( self::EVENT_ID );
 		return (string) ob_get_clean();
+	}
+
+	private function setup_screen_html(): string {
+		ob_start();
+		extrachill_events_render_guest_list_setup( self::EVENT_ID );
+		return (string) ob_get_clean();
+	}
+
+	private function ticket_setup_html(): string {
+		ob_start();
+		extrachill_events_render_ticket_setup( self::EVENT_ID );
+		return (string) ob_get_clean();
+	}
+
+	/** The markup of one setup collapsible, `<details id="ec-{$id}"` to its close. */
+	private function setup_section( string $html, string $id ): string {
+		$start = strpos( $html, '<details id="ec-' . $id . '"' );
+		$this->assertNotFalse( $start, "Setup has a {$id} section." );
+		$depth = 0;
+		$pos   = (int) $start;
+		// Walk nested <details> so an inner one does not end the section.
+		while ( preg_match( '#<details\b|</details>#', $html, $match, PREG_OFFSET_CAPTURE, $pos ) ) {
+			$depth += '</details>' === $match[0][0] ? -1 : 1;
+			$pos    = $match[0][1] + strlen( $match[0][0] );
+			if ( 0 === $depth ) {
+				break;
+			}
+		}
+		return substr( $html, (int) $start, $pos - (int) $start );
 	}
 
 	private function enable_guest_list(): void {
@@ -449,7 +478,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 	// The host screen.
 
-	public function test_host_screen_has_check_in_first_then_settings_and_owner_lists(): void {
+	public function test_door_view_is_check_in_only_and_setup_holds_settings_and_owner_lists(): void {
 		$this->enable_guest_list();
 		$this->as_user( self::HOST_ID );
 		$GLOBALS['guest_check_in_test']['door_rows'] = array(
@@ -475,33 +504,25 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 			),
 		);
 
-		$html = $this->host_screen_html();
+		$door = $this->host_screen_html();
+		$this->assertStringContainsString( 'ec-door-list__redeem', $door, 'Check-in list.' );
+		$this->assertStringContainsString( 'Ticket · Pat', $door, 'Ticket buyers are on the check-in list.' );
+		$this->assertStringContainsString( 'data-pass-code="TICKETCODE"', $door );
+		$this->assertStringContainsString( 'data-door-list-filter', $door, 'Find a name.' );
+		$this->assertStringContainsString( 'placeholder="Find a name"', $door );
+		foreach ( array( 'ec_guest_list_bulk_add', 'settings:', 'owner-lists:', 'ec-going-no-pass', 'Going Only', 'ec-manage-staffing', 'ec-host-tools', 'Host tools' ) as $setup_only ) {
+			$this->assertStringNotContainsString( $setup_only, $door, "The door view has no {$setup_only} (extrachill#2231)." );
+		}
 
-		$check_in = strpos( $html, 'ec-door-list__redeem' );
-		$details  = strpos( $html, '<details id="ec-manage-staffing"' );
-		$settings = strpos( $html, 'settings:' . self::EVENT_ID . ':form' );
-		$owners   = strpos( $html, 'owner-lists:' . self::EVENT_ID );
-		$this->assertNotFalse( $check_in, 'Check-in list.' );
-		$this->assertNotFalse( $details, 'Manage staffing holds the guest list settings (extrachill#2221).' );
-		$this->assertNotFalse( $settings, 'Guest list settings form.' );
-		$this->assertNotFalse( $owners, 'Owner\'s lists.' );
-		$this->assertLessThan( $details, $check_in, 'Check-in comes first.' );
-		$this->assertLessThan( $settings, $details );
-		$this->assertLessThan( $owners, $settings );
-		$this->assertLessThan( strpos( $html, '</details>', $details ), $owners, 'Settings and owner\'s lists sit inside Manage staffing.' );
-		$this->assertStringNotContainsString( 'ec-host-tools', $html, 'No separate Host tools disclosure.' );
-		$this->assertStringNotContainsString( 'Host tools', $html );
-
-		$this->assertStringContainsString( 'Ticket · Pat', $html, 'Ticket buyers are on the check-in list.' );
-		$this->assertStringContainsString( 'data-pass-code="TICKETCODE"', $html );
-		$this->assertStringContainsString( 'data-door-list-filter', $html, 'Find a name.' );
-		$this->assertStringContainsString( 'ec_guest_list_bulk_add', $html );
-		$going = strpos( $html, '<details id="ec-going-no-pass"' );
+		$setup = $this->setup_screen_html();
+		$this->assertStringContainsString( 'settings:' . self::EVENT_ID . ':form:settings', $this->setup_section( $setup, 'guest-list-settings' ), 'Guest list settings form.' );
+		$this->assertStringContainsString( 'owner-lists:' . self::EVENT_ID, $this->setup_section( $setup, 'owners-list' ), 'Owner\'s list has its own section.' );
+		$this->assertStringContainsString( 'ec_guest_list_bulk_add', $this->setup_section( $setup, 'import-list' ) );
+		$going = strpos( $setup, '<details id="ec-going-no-pass"' );
 		$this->assertNotFalse( $going, 'Going without a pass has its own collapsible.' );
-		$this->assertLessThan( $going, $check_in );
-		$this->assertStringContainsString( 'Going Only', substr( $html, $going ), 'Going without a pass is listed below the check-in list, not on it.' );
-		$this->assertStringNotContainsString( 'Going Only', substr( $html, 0, $going ) );
-		$this->assertDoesNotMatchRegularExpression( '/<details id="ec-manage-staffing"[^>]*\bopen\b/', $html, 'Manage staffing starts closed.' );
+		$this->assertStringContainsString( 'Going Only', substr( $setup, $going ) );
+		$this->assertStringNotContainsString( 'ec-door-list__redeem', $setup, 'Checking in is the door view\'s job.' );
+		$this->assertDoesNotMatchRegularExpression( '/<details id="ec-[a-z-]+"[^>]*\bopen\b/', $setup, 'Every setup section starts closed.' );
 	}
 
 	public function test_host_screen_shows_each_list_as_its_own_a_to_z_section(): void {
@@ -546,19 +567,25 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 		$html = $this->host_screen_html();
 
-		$guest_list = strpos( $html, 'Guest list (1)' );
-		$wholy      = strpos( $html, 'WholyTickets (2)' );
-		$tickets    = strpos( $html, 'Extra Chill tickets (1)' );
+		$guest_list = strpos( $html, '<span class="ec-door-section__name">Guest list</span>' );
+		$wholy      = strpos( $html, '<span class="ec-door-section__name">WholyTickets</span>' );
+		$tickets    = strpos( $html, '<span class="ec-door-section__name">Extra Chill tickets</span>' );
 		$this->assertNotFalse( $guest_list, 'The guest list has its own section.' );
 		$this->assertNotFalse( $wholy, 'A named list has its own section.' );
 		$this->assertNotFalse( $tickets, 'Ticket buyers have their own section.' );
 		$this->assertLessThan( $wholy, $guest_list, 'The guest list comes first.' );
 		$this->assertLessThan( $tickets, $wholy );
+		$this->assertMatchesRegularExpression( '#Guest list</span>\s*<span class="ec-door-section__count" data-door-count="section" data-in="1" data-total="1">1 of 1 in</span>#', $html, 'Each section counts its people in.' );
+		$this->assertMatchesRegularExpression( '#WholyTickets</span>\s*<span class="ec-door-section__count" data-door-count="section" data-in="0" data-total="2">0 of 2 in</span>#', $html );
+		$this->assertStringContainsString( 'data-door-count="all" data-in="1" data-total="4">1 of 4 in</strong>', $html, 'The header counts everyone.' );
 		$this->assertLessThan( strpos( $html, 'data-pass-code="ZED"' ), strpos( $html, 'data-pass-code="AMY"' ), 'A to Z inside a list.' );
-		$this->assertSame( 3, substr_count( $html, '<details open data-door-section=' ), 'Each list is a collapsible section, open to start.' );
+		$this->assertSame( 3, substr_count( $html, '<details open class="ec-door-section" data-door-section=' ), 'Each list is a collapsible section, open to start.' );
 		$this->assertSame( 1, substr_count( $html, 'data-door-list-filter ' ), 'One find-a-name box searches every list.' );
-		$this->assertStringContainsString( 'name="list"', $html, 'Names can go on a chosen list.' );
-		$this->assertStringContainsString( '<option value="WholyTickets">', $html, 'Existing lists are suggested.' );
+		$this->assertStringContainsString( '<li class="ec-door-list__row" data-door-in', $html, 'Checked-in rows are dimmed.' );
+
+		$import = $this->setup_section( $this->setup_screen_html(), 'import-list' );
+		$this->assertStringContainsString( 'name="list"', $import, 'Names can go on a chosen list.' );
+		$this->assertStringContainsString( '<option value="WholyTickets">', $import, 'Existing lists are suggested.' );
 	}
 
 	public function test_host_screen_enqueues_check_in_copy_qr_and_filter_scripts(): void {
@@ -704,19 +731,21 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( "'extrachill/rename-guest-list-passes'", $this->source( 'inc/Abilities/RsvpPassAbilities.php' ) );
 	}
 
-	public function test_host_screen_with_the_perk_off_shows_the_switch_not_a_notice(): void {
+	public function test_host_screen_with_the_perk_off_shows_status_and_setup_has_the_switch(): void {
 		$this->as_user( self::HOST_ID );
 
-		$html = $this->host_screen_html();
+		$door = $this->host_screen_html();
+		$this->assertStringContainsString( '<span class="ec-door-header__status" data-guest-list-status>Guest list off</span>', $door, 'On/off is small status text on the door (extrachill#2231).' );
+		$this->assertStringNotContainsString( 'ec_guest_list_toggle', $door, 'The switch lives in Setup.' );
 
-		$this->assertStringNotContainsString( 'The guest list is off for this show.', $html, 'The switch replaces the notice (extrachill#2185).' );
-		$this->assertStringContainsString( '<input type="hidden" name="action" value="ec_guest_list_toggle">', $html );
-		$this->assertStringContainsString( '<input type="hidden" name="enabled" value="1">', $html, 'Tapping turns it on.' );
-		$this->assertMatchesRegularExpression( '#<button type="submit" class="button-secondary button-medium" role="switch" aria-checked="false"[^>]*>Guest list: Off</button>#', $html );
-		$this->assertDoesNotMatchRegularExpression( '/<details id="ec-manage-staffing"[^>]*\bopen\b/', $html, 'Manage staffing starts closed even with the list off.' );
-		$this->assertStringContainsString( 'settings:' . self::EVENT_ID . ':form', $html );
-		$this->assertStringNotContainsString( 'ec_guest_list_bulk_add', $html, 'Adding names waits until the list is on.' );
-		$this->assertStringContainsString( 'Turn the guest list on with the switch above to add names.', $html );
+		$setup    = $this->setup_screen_html();
+		$settings = $this->setup_section( $setup, 'guest-list-settings' );
+		$this->assertStringContainsString( '<input type="hidden" name="action" value="ec_guest_list_toggle">', $settings );
+		$this->assertStringContainsString( '<input type="hidden" name="enabled" value="1">', $settings, 'Tapping turns it on.' );
+		$this->assertMatchesRegularExpression( '#<button type="submit" class="button-primary button-small" role="switch" aria-checked="false">Turn on</button>#', $settings );
+		$this->assertStringContainsString( 'settings:' . self::EVENT_ID . ':form:settings', $settings );
+		$this->assertStringNotContainsString( 'ec_guest_list_bulk_add', $setup, 'Adding names waits until the list is on.' );
+		$this->assertStringContainsString( 'Turn the guest list on in Guest list settings to add names.', $setup );
 	}
 
 	/**
@@ -779,7 +808,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		);
 	}
 
-	public function test_host_screen_top_is_back_to_event_when_title_then_the_action_row(): void {
+	public function test_door_view_top_is_back_to_event_then_a_sticky_header(): void {
 		$this->as_user( self::HOST_ID );
 		$this->enable_guest_list();
 		$GLOBALS['guest_check_in_test']['door_rows'] = array(
@@ -789,68 +818,91 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 				'display_name' => 'Amy',
 				'pass_status'  => 'active',
 			),
+			array(
+				'kind'         => 'attendee',
+				'user_id'      => 9,
+				'display_name' => 'Bea',
+				'pass_status'  => 'active',
+			),
 		);
 
 		$html = $this->host_screen_html();
 
-		$this->assertStringContainsString( '<a class="button-danger button-medium" href="https://events.extrachill.com/events/' . self::EVENT_ID . '/guest-list">Guest / Attendee Check-In</a>', $this->button_html(), 'Back to event matches the event page\'s Guest / Attendee Check-In (extrachill#2221).' );
-		$back    = strpos( $html, '<a class="button-danger button-medium" href="https://events.extrachill.com/events/' . self::EVENT_ID . '">Back to event</a>' );
-		$title   = strpos( $html, '<h1 class="ec-guest-list__heading">' );
-		$actions = strpos( $html, 'data-host-screen-actions' );
-		$list    = strpos( $html, 'id="ec-guest-list-door-rows"' );
-		$this->assertNotFalse( $back, 'A red Back to event button, the size of Guest / Attendee Check-In.' );
-		$this->assertNotFalse( $title );
-		$this->assertNotFalse( $actions );
-		$this->assertLessThan( $title, $back );
-		$this->assertLessThan( $actions, $title );
-		$this->assertNotFalse( $list );
-		$this->assertLessThan( $list, $actions, 'The action row sits above the check-in list.' );
-		$this->assertMatchesRegularExpression( '#<button type="submit" class="button-success button-medium" role="switch" aria-checked="true"[^>]*>Guest list: On</button>#', $html );
-		$this->assertStringContainsString( '<input type="hidden" name="enabled" value="0">', $html, 'Tapping turns it off.' );
-		$this->assertStringContainsString( 'href="#ec-import-list"', $html );
-		$this->assertStringNotContainsString( 'Add team member', $html, 'No team, no team controls.' );
-		$this->assertStringContainsString( 'href="#ec-manage-staffing"', $html, 'Manage staffing still holds the guest list settings.' );
+		$back   = strpos( $html, '<a class="button-secondary button-small" href="https://events.extrachill.com/events/' . self::EVENT_ID . '">Back to event</a>' );
+		$header = strpos( $html, '<header class="ec-door-header" data-door-header>' );
+		$title  = strpos( $html, '<h1 class="ec-door-header__title">Event ' . self::EVENT_ID . '</h1>' );
+		$search = strpos( $html, 'data-door-list-filter ' );
+		$list   = strpos( $html, 'id="ec-guest-list-door-rows"' );
+		$this->assertNotFalse( $back, 'One compact, secondary Back to event (extrachill#2231).' );
+		$this->assertSame( 1, substr_count( $html, 'Back to event' ) );
+		$this->assertNotFalse( $header );
+		$this->assertNotFalse( $title, 'The header shows the show\'s name.' );
+		$this->assertNotFalse( $search );
+		$this->assertLessThan( $header, $back );
+		$this->assertLessThan( $title, $header );
+		$this->assertLessThan( $search, $title );
+		$this->assertLessThan( $list, $search, 'Find a name sits above the check-in list.' );
+		$this->assertStringContainsString( 'data-door-count="all" data-in="0" data-total="2">0 of 2 in</strong>', $html );
+		$this->assertStringContainsString( 'data-guest-list-status>Guest list on</span>', $html );
+		$this->assertStringNotContainsString( 'Add team member', $html );
+		$this->assertStringNotContainsString( 'button-danger button-medium', $html, 'No red buttons for navigation.' );
 		$this->assertStringContainsString( 'ec-fields-success', $html, 'Entry fields get the green outline.' );
+		$this->assertStringContainsString( '.ec-door-header {', $this->source( 'assets/css/single-event.css' ) );
+		$this->assertMatchesRegularExpression( '/\.ec-door-header \{[^}]*position: sticky;/', $this->source( 'assets/css/single-event.css' ), 'The header stays put while scrolling.' );
 	}
 
-	public function test_every_section_but_the_check_in_list_starts_closed(): void {
+	public function test_every_setup_section_starts_closed_until_a_form_returns_to_it(): void {
 		$this->as_user( self::HOST_ID );
 		$this->enable_guest_list();
 		$this->seed_venue_team();
 
-		$html = $this->host_screen_html();
+		$html = $this->setup_screen_html();
 
-		$this->assertSame( 2, preg_match_all( '/<details id="ec-(import-list|manage-staffing|host-tools)"/', $html ), 'Import list and Manage staffing are collapsibles; no Host tools.' );
-		$this->assertDoesNotMatchRegularExpression( '/<details id="ec-(import-list|manage-staffing|door-buy-tickets|going-no-pass|show-ticket-report)"[^>]*\bopen\b/', $html );
+		foreach ( array( 'import-list', 'team', 'bands', 'guest-list-settings', 'share-link', 'owners-list' ) as $section ) {
+			$this->assertStringContainsString( '<details id="ec-' . $section . '"', $html, "Setup has {$section}." );
+		}
+		$this->assertLessThan( strpos( $html, '<details id="ec-team"' ), strpos( $html, '<details id="ec-import-list"' ), 'Import list · Team · Bands · Guest list settings · Share · Owner\'s list.' );
+		$this->assertLessThan( strpos( $html, '<details id="ec-bands"' ), strpos( $html, '<details id="ec-team"' ) );
+		$this->assertLessThan( strpos( $html, '<details id="ec-guest-list-settings"' ), strpos( $html, '<details id="ec-bands"' ) );
+		$this->assertLessThan( strpos( $html, '<details id="ec-share-link"' ), strpos( $html, '<details id="ec-guest-list-settings"' ) );
+		$this->assertLessThan( strpos( $html, '<details id="ec-owners-list"' ), strpos( $html, '<details id="ec-share-link"' ) );
+		$this->assertDoesNotMatchRegularExpression( '/<details id="ec-[a-z-]+"[^>]*\bopen\b/', $html );
+		$this->assertStringNotContainsString( 'ec-manage-staffing', $html, 'No Manage staffing catch-all.' );
+
+		$_GET['ec_open'] = 'team';
+		$html            = $this->setup_screen_html();
+		$this->assertMatchesRegularExpression( '/<details id="ec-team"[^>]*\bopen\b/', $html, 'A Team form returns with its section open.' );
+		$this->assertDoesNotMatchRegularExpression( '/<details id="ec-import-list"[^>]*\bopen\b/', $html );
 
 		$_GET['ec_open'] = 'manage-staffing';
-		$html            = $this->host_screen_html();
-		$this->assertMatchesRegularExpression( '/<details id="ec-manage-staffing"[^>]*\bopen\b/', $html, 'A staffing form returns with its section open.' );
-		$this->assertDoesNotMatchRegularExpression( '/<details id="ec-import-list"[^>]*\bopen\b/', $html );
+		$this->assertMatchesRegularExpression( '/<details id="ec-team"[^>]*\bopen\b/', $this->setup_screen_html(), 'Old manage-staffing links open Team.' );
 	}
 
-	public function test_import_list_holds_both_ways_in_and_add_to_list(): void {
+	public function test_import_list_has_one_box_one_file_input_and_the_vendor_options_behind_a_line(): void {
 		$this->as_user( self::HOST_ID );
 		$this->enable_guest_list();
 
-		$html   = $this->host_screen_html();
-		$import = strpos( $html, '<details id="ec-import-list"' );
-		$this->assertNotFalse( $import );
-		$section = substr( $html, $import, strpos( $html, '</details>', $import ) - $import );
+		$html    = $this->setup_screen_html();
+		$section = $this->setup_section( $html, 'import-list' );
 
-		$this->assertStringContainsString( 'name="names"', $section, 'Type or paste.' );
-		$this->assertStringContainsString( 'name="names_image"', $section, 'Photo or screenshot, through the existing #2204 field.' );
+		$this->assertSame( 1, substr_count( $section, '<textarea' ), 'One box to type or paste.' );
+		$this->assertStringContainsString( 'name="names"', $section );
+		$this->assertSame( 1, substr_count( $section, 'type="file"' ) - substr_count( $this->setup_section( $html, 'eventbrite-options' ), 'type="file"' ), 'One Add a file input outside the vendor options.' );
+		$this->assertStringContainsString( 'name="names_file"', $section, 'Photos and spreadsheets share one input.' );
+		$this->assertStringContainsString( 'Add a file', $section );
+		$this->assertStringContainsString( 'image/jpeg', $section, 'Photos go to the photo flow (extrachill#2204).' );
+		$this->assertStringContainsString( 'text/csv', $section, 'Spreadsheets go to the ticket list import (extrachill#2207).' );
+		$this->assertStringNotContainsString( 'name="names_image"', $html, 'No second upload field.' );
 		$this->assertStringContainsString( 'name="list"', $section, 'Add to list stays.' );
-		$this->assertSame( 1, substr_count( $html, 'name="names_image"' ), 'One upload path.' );
 		$this->assertStringContainsString( 'value="ec_guest_list_bulk_add"', $section );
 		$this->assertStringNotContainsString( 'CSV', $html, 'Hosts never see "CSV".' );
-		$this->assertStringContainsString( 'name="vendor"', $section, 'The Eventbrite / Wholly Ticket import lives inside Import list (extrachill#2221).' );
-		$this->assertStringContainsString( 'Wholly Ticket', $section );
+		$options = $this->setup_section( $html, 'eventbrite-options' );
+		$this->assertStringContainsString( 'name="vendor"', $options, 'The Eventbrite options sit behind one line.' );
+		$this->assertStringContainsString( 'Wholly Ticket', $options );
 		$this->assertStringNotContainsString( 'WholyTickets', $html );
-		$this->assertStringNotContainsString( 'open Host tools', $html );
 	}
 
-	public function test_import_list_shows_a_small_bands_line(): void {
+	public function test_bands_section_shows_a_small_bands_line(): void {
 		$this->as_user( self::HOST_ID );
 		$this->enable_guest_list();
 		$this->stub_abilities(
@@ -877,13 +929,13 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 			)
 		);
 
-		$html    = $this->host_screen_html();
-		$import  = (int) strpos( $html, '<details id="ec-import-list"' );
-		$section = substr( $html, $import, strpos( $html, '</details>', $import ) - $import );
+		$section = $this->setup_section( $this->setup_screen_html(), 'bands' );
 
 		$this->assertStringContainsString( 'data-host-screen-bands', $section );
 		$this->assertStringContainsString( 'Door Test Band — 0 of 8 spots', $section );
 		$this->assertStringNotContainsString( 'Asked Only', $section, 'Pending requests are not bands yet.' );
+		$this->assertStringContainsString( 'settings:' . self::EVENT_ID . ':form:bands', $section, 'Pending requests and Invite a band.' );
+		$this->assertStringNotContainsString( 'data-host-screen-bands', $this->host_screen_html(), 'Not on the door.' );
 	}
 
 	public function test_host_screen_drops_the_community_widget_and_back_to_calendar(): void {
@@ -896,16 +948,12 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertLessThan( strpos( $door_view, 'get_footer();' ), strpos( $door_view, 'extrachill_events_host_screen_drop_site_chrome();' ), 'Only the host screen view drops them, before the footer runs.' );
 	}
 
-	public function test_manage_staffing_lists_the_team_with_access_switches(): void {
+	public function test_team_section_lists_the_team_with_access_switches(): void {
 		$this->as_user( self::HOST_ID );
 		$this->enable_guest_list();
 		$this->seed_venue_team();
 
-		$html = $this->host_screen_html();
-
-		$this->assertStringContainsString( 'href="#ec-manage-staffing"', $html );
-		$staffing = substr( $html, (int) strpos( $html, '<details id="ec-manage-staffing"' ) );
-		$staffing = substr( $staffing, 0, (int) strpos( $staffing, '</details>' ) );
+		$staffing = $this->setup_section( $this->setup_screen_html(), 'team' );
 		$this->assertStringContainsString( 'The Royal American', $staffing );
 		$this->assertStringNotContainsString( 'Gone Revoked', $staffing );
 		$this->assertLessThan( strpos( $staffing, 'zed Door' ), strpos( $staffing, 'Amy Paused' ), 'A to Z.' );
@@ -915,6 +963,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( 'value="ec_team_member_access"', $staffing );
 		$this->assertStringContainsString( 'value="ec_team_member_add"', $staffing );
 		$this->assertStringContainsString( 'Add team member', $staffing );
+		$this->assertStringNotContainsString( 'ec_team_member', $this->host_screen_html(), 'No team controls at the door.' );
 	}
 
 	public function test_member_access_goes_through_the_venue_access_ability(): void {
@@ -991,12 +1040,15 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertSame( array( 'extrachill/set-event-perk', array( 'event' => (string) self::EVENT_ID, 'enabled' => true ) ), $last );
 	}
 
-	public function test_host_screen_url_reopens_a_section(): void {
-		$url = extrachill_events_host_screen_url( self::EVENT_ID, 'manage-staffing', array( 'ec_staff' => 'added' ) );
-		$this->assertStringContainsString( 'ec_open=manage-staffing', $url );
+	public function test_host_screen_url_reopens_a_setup_section(): void {
+		$url = extrachill_events_host_screen_url( self::EVENT_ID, 'team', array( 'ec_staff' => 'added' ) );
+		$this->assertStringStartsWith( 'https://events.extrachill.com/events/' . self::EVENT_ID . '/guest-list/setup/?', $url );
+		$this->assertStringContainsString( 'ec_open=team', $url );
 		$this->assertStringContainsString( 'ec_staff=added', $url );
-		$this->assertStringEndsWith( '#ec-manage-staffing', $url );
-		$this->assertStringEndsWith( '#ec-guest-list-door', extrachill_events_host_screen_url( self::EVENT_ID, 'not-a-section' ) );
+		$this->assertStringEndsWith( '#ec-team', $url );
+		$this->assertSame( $url, extrachill_events_host_screen_url( self::EVENT_ID, 'manage-staffing', array( 'ec_staff' => 'added' ) ), 'manage-staffing is an alias of team.' );
+		$this->assertSame( 'https://events.extrachill.com/events/' . self::EVENT_ID . '/guest-list#ec-guest-list-door', extrachill_events_host_screen_url( self::EVENT_ID, 'not-a-section' ), 'Anything else goes to the door view.' );
+		$this->assertSame( 'https://events.extrachill.com/events/' . self::EVENT_ID . '/guest-list/tickets/#ec-ticket-setup', extrachill_events_ticket_setup_url( self::EVENT_ID ) );
 	}
 
 	public function test_the_handlers_are_nonced_and_registered(): void {
@@ -1013,11 +1065,262 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 		// guest-list-page.php isn't loaded here (see the shims above), so pin its source.
 		$page = $this->source( 'inc/core/guest-list-page.php' );
-		$this->assertStringContainsString( "\$section = 'ec-eventbrite-import' === \$anchor ? 'import-list' : 'manage-staffing';", $page, 'The vendor import reopens Import list; everything else reopens Manage staffing.' );
-		$this->assertStringContainsString( "array( 'ec_open' => \$section ) + \$args", $page );
+		foreach ( array( "'ec-eventbrite-import'   => 'import-list'", "'ec-guest-list-add'      => 'import-list'", "'ec-guest-list-parties'  => 'bands'", "'ec-owner-guest-list'    => 'owners-list'", "'ec-guest-list-share'    => 'share-link'", "\$sections[ \$anchor ] ?? 'guest-list-settings'" ) as $map ) {
+			$this->assertStringContainsString( $map, $page, 'Each form reopens its own setup section.' );
+		}
+		$this->assertStringContainsString( 'extrachill_events_guest_list_setup_url( $event_id, $section, $args, $anchor )', $page );
 
-		$_GET['ec_open'] = 'manage-staffing';
-		$this->assertMatchesRegularExpression( '/<details id="ec-manage-staffing"[^>]*\bopen\b/', $this->host_screen_html() );
+		$_GET['ec_open'] = 'guest-list-settings';
+		$this->assertMatchesRegularExpression( '/<details id="ec-guest-list-settings"[^>]*\bopen\b/', $this->setup_screen_html() );
+		$_GET['ec_open'] = 'import-list';
+		$this->assertMatchesRegularExpression( '/<details id="ec-import-list"[^>]*\bopen\b/', $this->setup_screen_html() );
+	}
+
+	// Door view and setup split (extrachill#2231).
+
+	private const DOOR_STAFF_ID = 44;
+	private const OWNER_ID      = 45;
+
+	/** @var mixed $wpdb before seed_promoter_team(). */
+	private $saved_wpdb = null;
+
+	/**
+	 * The show's promoter team: a door-staff member and the team owner.
+	 *
+	 * Whichever user_can() shim loaded first answers `ec_access_promoter`:
+	 * this file's reads the caps list; EventManagementAuthorityTest's reads
+	 * promoter memberships through its fake $wpdb, so seed both.
+	 */
+	private function seed_promoter_team(): void {
+		$GLOBALS['event_management_test']['terms'][ self::EVENT_ID ]['promoter'] = array(
+			(object) array(
+				'term_id' => 12,
+				'name'    => 'Night Shift',
+			),
+		);
+		$GLOBALS['event_management_test']['caps'][ self::DOOR_STAFF_ID ] = array( 'ec_access_promoter' );
+		$GLOBALS['event_management_test']['caps'][ self::OWNER_ID ]      = array( 'ec_access_promoter', 'ec_manage_promoter_members' );
+
+		$this->saved_wpdb = $GLOBALS['wpdb'] ?? null;
+		if ( class_exists( 'EventManagementTestWpdb' ) && function_exists( 'ec_team_fake_partition' ) ) {
+			$GLOBALS['event_management_test']['options'][ \ExtraChillEvents\Core\BookingSchema::VERSION_OPTION ] = \ExtraChillEvents\Core\BookingSchema::SCHEMA_VERSION;
+			$GLOBALS['wpdb'] = new EventManagementTestWpdb();
+			foreach ( array( self::DOOR_STAFF_ID, self::OWNER_ID ) as $i => $user_id ) {
+				$GLOBALS['wpdb']->rows[ ec_team_fake_partition( 'promoter', 'wp_' ) ][] = array(
+					'id'                 => $i + 1,
+					'promoter_term_id'   => 12,
+					'user_id'            => $user_id,
+					'is_owner'           => (int) ( self::OWNER_ID === $user_id ),
+					'status'             => 'active',
+					'version'            => 1,
+					'created_by_user_id' => 1,
+					'created_at'         => '2026-01-01 00:00:00',
+					'updated_at'         => '2026-01-01 00:00:00',
+					'revoked_by_user_id' => null,
+					'revoked_at'         => null,
+				);
+			}
+		}
+	}
+
+	private function forget_promoter_team(): void {
+		unset( $GLOBALS['event_management_test']['caps'][ self::DOOR_STAFF_ID ], $GLOBALS['event_management_test']['caps'][ self::OWNER_ID ] );
+		$GLOBALS['wpdb'] = $this->saved_wpdb;
+	}
+
+	public function test_only_people_who_may_set_the_show_up_get_setup(): void {
+		$this->enable_guest_list();
+		$this->seed_promoter_team();
+
+		try {
+			$this->assertTrue( extrachill_events_user_can_manage_event( self::DOOR_STAFF_ID, self::EVENT_ID ), 'Door staff work the door.' );
+			$this->assertFalse( extrachill_events_user_can_set_up_event( self::DOOR_STAFF_ID, self::EVENT_ID ), 'Door staff do not set the show up.' );
+			foreach ( array( self::HOST_ID, self::ADMIN_ID, self::OWNER_ID ) as $manager ) {
+				$this->assertTrue( extrachill_events_user_can_set_up_event( $manager, self::EVENT_ID ), "User {$manager} may set the show up." );
+			}
+			$this->assertFalse( extrachill_events_user_can_set_up_event( self::GUEST_ID, self::EVENT_ID ) );
+			$this->assertFalse( extrachill_events_user_can_set_up_event( 0, self::EVENT_ID ) );
+
+			$this->assertSame( 'setup', extrachill_events_guest_list_page_view( self::EVENT_ID, self::OWNER_ID, 'setup' ) );
+			$this->assertSame( 'tickets', extrachill_events_guest_list_page_view( self::EVENT_ID, self::HOST_ID, 'tickets' ) );
+			$this->assertSame( 'door', extrachill_events_guest_list_page_view( self::EVENT_ID, self::DOOR_STAFF_ID, 'setup' ), 'Door staff asking for setup get the door.' );
+			$this->assertSame( 'door', extrachill_events_guest_list_page_view( self::EVENT_ID, self::DOOR_STAFF_ID, 'tickets' ) );
+			$this->assertSame( 'going', extrachill_events_guest_list_page_view( self::EVENT_ID, self::GUEST_ID, 'setup' ), 'Guests never get setup.' );
+
+			$this->as_user( self::DOOR_STAFF_ID );
+			$this->assertSame( '', $this->setup_screen_html(), 'Setup renders nothing for door staff.' );
+			$this->assertSame( '', $this->ticket_setup_html(), 'Ticket setup renders nothing for door staff.' );
+		} finally {
+			$this->forget_promoter_team();
+		}
+	}
+
+	public function test_door_staff_see_no_setup_link_and_a_manager_does(): void {
+		$this->enable_guest_list();
+		$this->seed_promoter_team();
+
+		try {
+			$this->as_user( self::DOOR_STAFF_ID );
+			$door = $this->host_screen_html();
+			$this->assertStringContainsString( 'data-door-header', $door, 'Door staff get the door view.' );
+			$this->assertStringNotContainsString( 'data-door-setup-link', $door, 'Door staff never see Setup.' );
+			$this->assertStringNotContainsString( '/guest-list/setup/', $door );
+
+			foreach ( array( self::OWNER_ID, self::HOST_ID ) as $manager ) {
+				$this->as_user( $manager );
+				$door = $this->host_screen_html();
+				$this->assertSame( 1, substr_count( $door, 'data-door-setup-link' ), "User {$manager} sees one Setup link." );
+				$this->assertStringContainsString( '<a class="button-secondary button-small" href="https://events.extrachill.com/events/' . self::EVENT_ID . '/guest-list/setup/" data-door-setup-link>Setup</a>', $door );
+			}
+		} finally {
+			$this->forget_promoter_team();
+		}
+	}
+
+	/** One buyer with four tickets (one in) and a guest +2. */
+	private function seed_headcount_rows(): void {
+		$rows = array();
+		foreach ( array( 'BUY1', 'BUY2', 'BUY3', 'BUY4' ) as $i => $code ) {
+			$rows[] = array(
+				'kind'        => 'guest',
+				'label'       => 'Ticket · Dana' . ( $i ? ' +' . $i : '' ),
+				'guest_name'  => 'Dana',
+				'code'        => $code,
+				'status'      => 0 === $i ? 'redeemed' : 'active',
+				'source_kind' => 'ticket',
+				'door_group'  => 1,
+			);
+		}
+		foreach ( array( 'JAKE', 'JAKE1', 'JAKE2' ) as $i => $code ) {
+			$rows[] = array(
+				'kind'        => 'guest',
+				'label'       => 'Jake' . ( $i ? ' +' . $i : '' ),
+				'guest_name'  => 'Jake' . ( $i ? ' +' . $i : '' ),
+				'code'        => $code,
+				'status'      => 'active',
+				'source_kind' => 'guest_list',
+				'added_by'    => 'Gardner',
+				'door_group'  => 2,
+			);
+		}
+		$GLOBALS['guest_check_in_test']['door_rows'] = $rows;
+	}
+
+	public function test_headcount_counts_every_ticket_and_plus_one_as_a_person(): void {
+		$this->seed_headcount_rows();
+		$rows = extrachill_events_guest_list_door_rows( $GLOBALS['guest_check_in_test']['door_rows'] );
+
+		$this->assertSame(
+			array(
+				'in'    => 1,
+				'total' => 7,
+			),
+			extrachill_events_door_headcount( $rows ),
+			'Four tickets plus a guest +2 is seven people; one is in.'
+		);
+		$this->assertSame( '1 of 7 in', extrachill_events_door_headcount_text( extrachill_events_door_headcount( $rows ) ) );
+		$this->assertSame(
+			array(
+				'in'    => 0,
+				'total' => 0,
+			),
+			extrachill_events_door_headcount( array() )
+		);
+
+		$this->enable_guest_list();
+		$this->as_user( self::HOST_ID );
+		$html = $this->host_screen_html();
+		$this->assertStringContainsString( 'data-door-count="all" data-in="1" data-total="7">1 of 7 in</strong>', $html, 'The sticky header counts people.' );
+		$this->assertMatchesRegularExpression( '#Guest list</span>\s*<span class="ec-door-section__count" data-door-count="section" data-in="0" data-total="3">0 of 3 in</span>#', $html );
+		$this->assertMatchesRegularExpression( '#Extra Chill tickets</span>\s*<span class="ec-door-section__count" data-door-count="section" data-in="1" data-total="4">1 of 4 in</span>#', $html );
+		$this->assertStringContainsString( '1 of 4 in', $html, 'The buyer\'s row shows their own count.' );
+	}
+
+	public function test_checked_in_names_sort_to_the_end_of_their_section(): void {
+		// Rows arrive A to Z (extrachill_events_door_list_sections()).
+		$rows   = extrachill_events_guest_list_door_rows(
+			array(
+				array( 'kind' => 'guest', 'label' => 'Amy', 'code' => 'AMY', 'status' => 'redeemed' ),
+				array( 'kind' => 'guest', 'label' => 'Bo', 'code' => 'BO', 'status' => 'active' ),
+				array( 'kind' => 'guest', 'label' => 'Zed', 'code' => 'ZED', 'status' => 'active' ),
+			)
+		);
+		$groups = extrachill_events_door_section_groups( $rows );
+
+		$this->assertSame( array( 'BO', 'ZED', 'AMY' ), array_map( static fn( $group ) => $group[0]['code'], $groups ), 'A to Z, then whoever is in.' );
+		$this->assertTrue( extrachill_events_door_group_is_in( end( $groups ) ) );
+		$this->assertFalse( extrachill_events_door_group_is_in( $groups[0] ) );
+	}
+
+	public function test_source_line_shows_one_source(): void {
+		$this->assertSame( 'Eventbrite', extrachill_events_door_row_meta( array( 'kind' => 'guest', 'source' => 'Eventbrite', 'door_list' => 'Eventbrite', 'source_kind' => 'eventbrite', 'added_by' => 'Gardner' ) ), 'Imported rows show the vendor.' );
+		$this->assertSame( 'Slim S.O.U.L.', extrachill_events_door_row_meta( array( 'kind' => 'guest', 'source' => 'Slim S.O.U.L.', 'added_by' => 'Gardner' ) ), 'Band rows show the band.' );
+		$this->assertSame( 'Photo import', extrachill_events_door_row_meta( array( 'kind' => 'guest', 'photo_import' => true, 'added_by' => 'Gardner' ) ), 'Names read from a photo say so.' );
+		$this->assertSame( 'Added by Gardner', extrachill_events_door_row_meta( array( 'kind' => 'guest', 'added_by' => 'Gardner' ) ), 'Only hand-added names say who added them.' );
+		$this->assertSame( '', extrachill_events_door_row_meta( array( 'kind' => 'guest', 'source_kind' => 'ticket', 'added_by' => 'Gardner' ) ), 'Ticket buyers sit under Extra Chill tickets.' );
+		$this->assertSame( '', extrachill_events_door_row_meta( array( 'kind' => 'attendee', 'added_by' => 'Gardner' ) ) );
+		$this->assertSame( '', extrachill_events_door_row_meta( array( 'kind' => 'guest', 'owner_list' => true, 'source' => 'Venue list' ) ) );
+		foreach ( array( 'Eventbrite', 'Slim S.O.U.L.', 'Photo import', 'Added by Gardner' ) as $line ) {
+			$this->assertStringNotContainsString( ' · ', $line );
+		}
+	}
+
+	public function test_door_view_renders_no_setup_or_ticket_inputs(): void {
+		$this->enable_guest_list();
+		$this->as_user( self::HOST_ID );
+		$this->seed_headcount_rows();
+		$this->seed_venue_team();
+
+		$door = $this->host_screen_html();
+		foreach ( array( 'name="ticket', 'name="price', 'ticket_types', 'name="codes', 'discount', 'name="names"', 'names_file', 'names_image', 'type="file"', '<textarea', 'name="email"', 'name="capacity"', 'name="password"', 'name="vendor"', 'ec_team_member', 'ec_guest_list_toggle', 'ec_guest_list_bulk_add', 'ec_guest_list_settings', 'settings:' ) as $setup_only ) {
+			$this->assertStringNotContainsString( $setup_only, $door, "The door view has no {$setup_only}." );
+		}
+		$this->assertStringContainsString( 'Check in one more', $door, 'Door actions stay.' );
+		$this->assertStringContainsString( 'Name the rest', $door );
+		$this->assertStringContainsString( 'value="ec_guest_list_remove"', $door, 'Remove stays, inside More.' );
+	}
+
+	public function test_ticket_fields_render_on_neither_guest_list_screen(): void {
+		$this->enable_guest_list();
+		$this->as_user( self::HOST_ID );
+
+		$this->assertStringNotContainsString( ':tickets', $this->host_screen_html() );
+		$setup = $this->setup_screen_html();
+		$this->assertStringNotContainsString( ':tickets', $setup, 'Setup never renders the ticket part.' );
+		foreach ( array( 'settings', 'share', 'bands', 'add' ) as $part ) {
+			$this->assertStringContainsString( 'settings:' . self::EVENT_ID . ':form:' . $part, $setup );
+		}
+		$this->assertStringContainsString( 'href="https://events.extrachill.com/events/' . self::EVENT_ID . '/guest-list/tickets/#ec-ticket-setup" data-ticket-setup-link', $setup, 'One link to ticket setup.' );
+
+		$_GET['ec_tickets_saved'] = '1';
+		$tickets                  = $this->ticket_setup_html();
+		$this->assertStringContainsString( 'settings:' . self::EVENT_ID . ':form:tickets', $tickets, 'Ticket setup has its own page.' );
+		$this->assertStringContainsString( 'Tickets saved.', $tickets );
+		$this->assertStringContainsString( 'href="https://events.extrachill.com/events/' . self::EVENT_ID . '/guest-list/setup/">Back to setup</a>', $tickets );
+	}
+
+	public function test_import_file_kind_routes_photos_and_spreadsheets(): void {
+		$management = $this->source( 'inc/core/guest-list-management.php' );
+		$this->assertStringContainsString( "function extrachill_events_guest_list_import_file_kind( string \$filename ): string", $management );
+		$this->assertStringContainsString( "extrachill_events_detect_ticket_import_vendor(", $management, 'Spreadsheets detect their vendor (extrachill#2207).' );
+		$this->assertStringContainsString( "'photo' === sanitize_key( wp_unslash( \$_POST['names_source'] ) ) ? 'photo' : ''", $management, 'Names checked after a photo are marked as a photo import.' );
+		$this->assertStringContainsString( "\$_FILES['names_file']", $management, 'One Add a file input.' );
+	}
+
+	public function test_minimal_door_document_keeps_wp_head_and_footer_without_theme_chrome(): void {
+		$door = $this->source( 'inc/core/guest-list-door.php' );
+		$fn   = substr( $door, (int) strpos( $door, 'function extrachill_events_render_door_document(' ) );
+		$fn   = substr( $fn, 0, (int) strpos( $fn, "\n}\n" ) );
+		foreach ( array( 'wp_head();', 'wp_footer();', 'wp_body_open();', 'extrachill_events_door_view_hide_admin_bar();' ) as $required ) {
+			$this->assertStringContainsString( $required, $fn, "The door document keeps {$required}" );
+		}
+		$this->assertStringContainsString( 'show_admin_bar( false );', $door, 'No admin bar over the sticky header.' );
+		$this->assertStringNotContainsString( 'get_header(', $fn, 'No theme header on the door.' );
+		$this->assertStringNotContainsString( 'get_footer(', $fn );
+
+		$template = $this->source( 'inc/templates/guest-list.php' );
+		$this->assertStringContainsString( 'extrachill_events_guest_list_subview()', $template );
+		$this->assertStringContainsString( 'extrachill_events_render_guest_list_setup( $event_id );', $template );
 	}
 
 	public function test_non_managers_never_get_the_host_screen(): void {
@@ -1035,8 +1338,8 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 		$this->assertStringNotContainsString( 'get_permalink(', $management, 'No handler sends the host back to the event page.' );
 		$this->assertStringNotContainsString( 'get_permalink(', $owner );
-		$this->assertGreaterThanOrEqual( 7, substr_count( $management, 'extrachill_events_guest_list_host_tools_url(' ) );
+		$this->assertGreaterThanOrEqual( 6, substr_count( $management, 'extrachill_events_guest_list_host_tools_url(' ) );
+		$this->assertStringContainsString( "extrachill_events_guest_list_setup_url( \$event_id, 'import-list'", $management, 'Import list forms return to Import list.' );
 		$this->assertStringContainsString( "extrachill_events_guest_list_host_tools_url( \$event_id, 'ec-owner-guest-list', \$args )", $owner );
-		$this->assertStringContainsString( "array( 'ec_open' => \$section ) + \$args", $this->source( 'inc/core/guest-list-page.php' ) );
 	}
 }

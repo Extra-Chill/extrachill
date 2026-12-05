@@ -110,6 +110,50 @@ function extrachill_events_ticket_import_door_list( string $vendor ): string {
 }
 
 /**
+ * Which ticket vendor a spreadsheet came from, read from its headers
+ * (extrachill#2231), so Import list can send a buyer spreadsheet to the
+ * ticket list import with no vendor to pick.
+ *
+ * - Eventbrite: its own fee columns, or "Attendee #" with "Attendee Status".
+ * - Wholly Ticket: "wholly" in the headers.
+ * - Any other buyer spreadsheet (an order, ticket, quantity or status
+ *   column next to a name column): 'spreadsheet', labeled "Imported".
+ * - A plain list of names: '' (Import list adds it as names).
+ *
+ * @param string $csv Spreadsheet contents.
+ * @return string Vendor key from extrachill_events_ticket_import_vendors(), or ''.
+ */
+function extrachill_events_detect_ticket_import_vendor( string $csv ): string {
+	$csv        = (string) preg_replace( '/^\xEF\xBB\xBF/', '', $csv );
+	$first_line = strtolower( (string) strtok( ltrim( str_replace( array( "\r\n", "\r" ), "\n", $csv ), "\n" ), "\n" ) );
+	if ( '' === trim( $first_line ) ) {
+		return '';
+	}
+	$delimiter = ',';
+	foreach ( array( ';', "\t" ) as $candidate ) {
+		if ( substr_count( $first_line, $candidate ) > substr_count( $first_line, $delimiter ) ) {
+			$delimiter = $candidate;
+		}
+	}
+	$header = array_map( static fn( $cell ) => trim( (string) preg_replace( '/\s+/', ' ', (string) $cell ) ), str_getcsv( $first_line, $delimiter, '"', '' ) );
+
+	if ( false !== strpos( $first_line, 'eventbrite' ) || ( in_array( 'attendee #', $header, true ) && in_array( 'attendee status', $header, true ) ) ) {
+		return 'eventbrite';
+	}
+	if ( false !== strpos( $first_line, 'wholly' ) ) {
+		return 'wholly_ticket';
+	}
+
+	$has_name   = (bool) array_intersect( $header, array( 'name', 'first name', 'last name', 'full name', 'buyer', 'buyer name', 'purchaser', 'purchaser name', 'customer', 'customer name', 'attendee', 'attendee name', 'ticket holder', 'ticket holder name' ) );
+	$has_ticket = (bool) array_filter(
+		$header,
+		static fn( $cell ) => 1 === preg_match( '/\b(order|ticket|tickets|qty|quantity|confirmation|barcode|status)\b/', $cell )
+	);
+
+	return $has_name && $has_ticket ? 'spreadsheet' : '';
+}
+
+/**
  * Whether a pass row came from an Eventbrite import.
  *
  * @param array $pass Pass row.

@@ -1,14 +1,25 @@
 <?php
 /**
- * Guest-list management, shared by Manage staffing on the /guest-list host
- * screen (extrachill#1702, #2221) and the wp-admin perk meta box. The
- * ticket vendor import lives in the host screen's Import list instead
- * (templates/eventbrite-import.php, extrachill#2221).
+ * Guest-list management parts (extrachill#1702, #2221, #2231).
+ *
+ * One template, rendered in parts:
+ * - ''         The wp-admin RSVP Perk meta box: counts, share link and the
+ *              Guest / Attendee Check-In button. No forms (the meta box sits
+ *              inside the post form).
+ * - 'settings' Guest list settings on /guest-list/setup/: mode, password,
+ *              spots, allotments, pass image, and the counts.
+ * - 'share'    Share link & QR on the setup screen.
+ * - 'add'      Add a guest (with plus-ones), in Import list.
+ * - 'bands'    Pending requests and Invite a band, in Bands.
+ * - 'tickets'  The ticket setup page (/guest-list/tickets/): paid tickets,
+ *              ticket types, codes and the seller. Never on the door view
+ *              or the setup screen.
  *
  * @package ExtraChillEvents
  *
  * @var int        $event_id           Event post ID.
- * @var array|null $settings           Guest list settings.
+ * @var bool       $settings           Whether forms may render (false inside the wp-admin post form).
+ * @var string     $part               Part to render; see above.
  * @var array      $counts             Claimed and checked-in counts.
  * @var bool       $allotments_enabled Whether party allotments are on.
  */
@@ -17,13 +28,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 ?>
+<?php if ( '' === $part ) : ?>
 <section id="ec-guest-list-management" class="ec-surface-card ec-card-padding">
 	<h3><?php esc_html_e( 'Manage guest list', 'extrachill-events' ); ?></h3>
-	<?php if ( $settings ) : ?>
+<?php endif; ?>
+	<?php if ( $settings && 'settings' === $part ) : ?>
 	<form class="ec-form-stack" method="post" enctype="multipart/form-data" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 		<input type="hidden" name="action" value="ec_guest_list_settings">
 		<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
 		<?php wp_nonce_field( 'ec_guest_list_settings_' . $event_id ); ?>
+		<input type="hidden" name="ec_settings_form" value="guest_list">
 		<?php extrachill_events_render_perk_mode_select( $event_id, 'mode', 'ec-guest-list-mode-' . $event_id ); ?>
 		<label><?php esc_html_e( 'Guest list password (password mode; leave blank to keep)', 'extrachill-events' ); ?>
 			<input type="password" name="password" autocomplete="new-password" maxlength="128">
@@ -65,6 +79,15 @@ if ( ! defined( 'ABSPATH' ) ) {
 				</label>
 			<?php endif; ?>
 		</fieldset>
+		<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Save and enable guest list', 'extrachill-events' ); ?></button>
+	</form>
+	<?php endif; ?>
+	<?php if ( $settings && 'tickets' === $part ) : ?>
+	<form id="ec-ticket-setup" class="ec-form-stack" method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+		<input type="hidden" name="action" value="ec_guest_list_settings">
+		<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
+		<?php wp_nonce_field( 'ec_guest_list_settings_' . $event_id ); ?>
+		<input type="hidden" name="ec_settings_form" value="tickets">
 		<?php
 		$ticket_settings = \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id );
 		$seller_resolver = new \ExtraChillEvents\Abilities\CommerceSellerAbilities( null, false );
@@ -150,45 +173,49 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<?php endforeach; ?>
 			</select></label>
 		</fieldset>
-		<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Save and enable guest list', 'extrachill-events' ); ?></button>
+		<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Save tickets', 'extrachill-events' ); ?></button>
 	</form>
 	<?php endif; ?>
-	<p>
-	<?php
-	printf(
-		/* translators: 1: claimed passes, 2: checked-in passes, 3: spots left or Unlimited. */
-		esc_html__( 'Claimed: %1$d. Checked in: %2$d. Spots left: %3$s.', 'extrachill-events' ),
-		(int) $counts['claimed'],
-		(int) $counts['checked_in'],
-		esc_html( null === $counts['spots_left'] ? __( 'Unlimited', 'extrachill-events' ) : (string) $counts['spots_left'] )
-	);
-	?>
-	</p>
-	<?php
-	if ( extrachill_events_has_guest_list_page( $event_id ) ) :
-		$share_url = extrachill_events_guest_list_url( $event_id );
-		$qr_url    = add_query_arg(
-			array(
-				'action'   => 'ec_guest_list_qr',
-				'event_id' => $event_id,
-			),
-			admin_url( 'admin-post.php' )
+	<?php if ( in_array( $part, array( '', 'settings' ), true ) ) : ?>
+		<p>
+		<?php
+		printf(
+			/* translators: 1: claimed passes, 2: checked-in passes, 3: spots left or Unlimited. */
+			esc_html__( 'Claimed: %1$d. Checked in: %2$d. Spots left: %3$s.', 'extrachill-events' ),
+			(int) $counts['claimed'],
+			(int) $counts['checked_in'],
+			esc_html( null === $counts['spots_left'] ? __( 'Unlimited', 'extrachill-events' ) : (string) $counts['spots_left'] )
 		);
 		?>
-		<div<?php echo extrachill_events_guest_list_share_attributes(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
-			<label><?php esc_html_e( 'Share link', 'extrachill-events' ); ?>
-				<input type="url" readonly value="<?php echo esc_attr( $share_url ); ?>">
-			</label>
-			<button type="button" class="button-secondary button-small" data-copy-guest-list data-wp-on--click="actions.copyShareLink"><?php esc_html_e( 'Copy share link', 'extrachill-events' ); ?></button>
-			<p role="status" aria-live="polite" data-copy-status data-wp-text="context.copyStatus"></p>
-			<p><a href="<?php echo esc_url( $share_url ); ?>"><?php esc_html_e( 'Open guest list share page', 'extrachill-events' ); ?></a></p>
-			<img src="<?php echo esc_url( $qr_url ); ?>" width="250" height="250" alt="<?php esc_attr_e( 'Guest list share QR code', 'extrachill-events' ); ?>">
-			<p><a class="button-secondary button-small" href="<?php echo esc_url( add_query_arg( 'download', '1', $qr_url ) ); ?>"><?php esc_html_e( 'Download share QR', 'extrachill-events' ); ?></a></p>
-		</div>
-	<?php else : ?>
-		<p><?php esc_html_e( 'Enable the perk and save to activate the share page and QR.', 'extrachill-events' ); ?></p>
+		</p>
 	<?php endif; ?>
-	<?php if ( $settings && extrachill_events_has_guest_list_page( $event_id ) ) : ?>
+	<?php if ( in_array( $part, array( '', 'share' ), true ) ) : ?>
+		<?php
+		if ( extrachill_events_has_guest_list_page( $event_id ) ) :
+			$share_url = extrachill_events_guest_list_url( $event_id );
+			$qr_url    = add_query_arg(
+				array(
+					'action'   => 'ec_guest_list_qr',
+					'event_id' => $event_id,
+				),
+				admin_url( 'admin-post.php' )
+			);
+			?>
+			<div<?php echo extrachill_events_guest_list_share_attributes(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
+				<label><?php esc_html_e( 'Share link', 'extrachill-events' ); ?>
+					<input type="url" readonly value="<?php echo esc_attr( $share_url ); ?>">
+				</label>
+				<button type="button" class="button-secondary button-small" data-copy-guest-list data-wp-on--click="actions.copyShareLink"><?php esc_html_e( 'Copy share link', 'extrachill-events' ); ?></button>
+				<p role="status" aria-live="polite" data-copy-status data-wp-text="context.copyStatus"></p>
+				<p><a href="<?php echo esc_url( $share_url ); ?>"><?php esc_html_e( 'Open guest list share page', 'extrachill-events' ); ?></a></p>
+				<img src="<?php echo esc_url( $qr_url ); ?>" width="250" height="250" alt="<?php esc_attr_e( 'Guest list share QR code', 'extrachill-events' ); ?>">
+				<p><a class="button-secondary button-small" href="<?php echo esc_url( add_query_arg( 'download', '1', $qr_url ) ); ?>"><?php esc_html_e( 'Download share QR', 'extrachill-events' ); ?></a></p>
+			</div>
+		<?php else : ?>
+			<p><?php esc_html_e( 'Enable the perk and save to activate the share page and QR.', 'extrachill-events' ); ?></p>
+		<?php endif; ?>
+	<?php endif; ?>
+	<?php if ( $settings && 'add' === $part && extrachill_events_has_guest_list_page( $event_id ) ) : ?>
 		<?php
 		// Front end only: the wp-admin meta box renders this panel inside the post form, where a nested form would break saving.
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only confirmation after the add redirect; the code is checked against this event below.
@@ -236,69 +263,74 @@ if ( ! defined( 'ABSPATH' ) ) {
 			</label>
 			<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Add to guest list', 'extrachill-events' ); ?></button>
 		</form>
-		<?php if ( ! empty( $requests ) ) : ?>
-			<div id="ec-guest-list-requests">
-				<h4><?php esc_html_e( 'Pending requests', 'extrachill-events' ); ?></h4>
-				<p><?php esc_html_e( 'Nothing here works at the door until you accept it.', 'extrachill-events' ); ?></p>
-				<ul>
-					<?php foreach ( $requests as $request ) : ?>
-						<?php
-						$request_kind  = (string) $request['kind'];
-						$request_names = (array) $request['names'];
-						$request_spots = null !== $request['requested_spots'] ? (int) $request['requested_spots'] : count( $request_names );
-						?>
-						<li>
-							<strong><?php echo esc_html( (string) $request['name'] ); ?></strong>
-							(<?php echo esc_html( (string) $request['email'] ); ?>):
+	<?php endif; ?>
+	<?php if ( $settings && 'bands' === $part ) : ?>
+		<?php if ( ! extrachill_events_has_guest_list_page( $event_id ) ) : ?>
+			<p><?php esc_html_e( 'Turn the guest list on in Guest list settings to invite bands.', 'extrachill-events' ); ?></p>
+		<?php else : ?>
+			<?php if ( ! empty( $requests ) ) : ?>
+				<div id="ec-guest-list-requests">
+					<h4><?php esc_html_e( 'Pending requests', 'extrachill-events' ); ?></h4>
+					<p><?php esc_html_e( 'Nothing here works at the door until you accept it.', 'extrachill-events' ); ?></p>
+					<ul>
+						<?php foreach ( $requests as $request ) : ?>
 							<?php
-							if ( 'party' === $request_kind ) {
-								/* translators: %d: spots asked for. */
-								printf( esc_html( _n( 'not invited, asks for %d spot', 'not invited, asks for %d spots', $request_spots, 'extrachill-events' ) ), (int) $request_spots );
-							} elseif ( 'spots' === $request_kind ) {
-								printf(
-									/* translators: 1: extra spots asked for, 2: spots used, 3: spots allotted. */
-									esc_html( _n( 'asks for %1$d more spot (%2$d of %3$d used)', 'asks for %1$d more spots (%2$d of %3$d used)', $request_spots, 'extrachill-events' ) ),
-									(int) $request_spots,
-									(int) $request['used'],
-									(int) $request['allotment']
-								);
-							} else {
-								/* translators: %d: names submitted. */
-								printf( esc_html( _n( 'sent %d name for approval', 'sent %d names for approval', count( $request_names ), 'extrachill-events' ) ), count( $request_names ) );
-							}
+							$request_kind  = (string) $request['kind'];
+							$request_names = (array) $request['names'];
+							$request_spots = null !== $request['requested_spots'] ? (int) $request['requested_spots'] : count( $request_names );
 							?>
-							<?php if ( '' !== (string) $request['note'] ) : ?>
-								<br><em><?php echo esc_html( (string) $request['note'] ); ?></em>
-							<?php endif; ?>
-							<?php if ( $request_names ) : ?>
-								<br><?php echo esc_html( implode( ', ', $request_names ) ); ?>
-							<?php endif; ?>
-							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
-								<input type="hidden" name="action" value="ec_guest_request_approve">
-								<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
-								<input type="hidden" name="party_id" value="<?php echo esc_attr( (string) $request['party_id'] ); ?>">
-								<input type="hidden" name="kind" value="<?php echo esc_attr( $request_kind ); ?>">
-								<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( 'ec_guest_party_manage_' . $event_id ) ); ?>">
-								<?php if ( 'spots' === $request_kind || ( 'party' === $request_kind && $allotments_enabled ) ) : ?>
-									<label><?php echo esc_html( 'spots' === $request_kind ? __( 'Extra spots', 'extrachill-events' ) : __( 'Spots for this band', 'extrachill-events' ) ); ?>
-										<input type="number" name="spots" min="<?php echo 'spots' === $request_kind ? '1' : '0'; ?>" max="100000" value="<?php echo esc_attr( (string) $request_spots ); ?>">
-									</label>
+							<li>
+								<strong><?php echo esc_html( (string) $request['name'] ); ?></strong>
+								(<?php echo esc_html( (string) $request['email'] ); ?>):
+								<?php
+								if ( 'party' === $request_kind ) {
+									/* translators: %d: spots asked for. */
+									printf( esc_html( _n( 'not invited, asks for %d spot', 'not invited, asks for %d spots', $request_spots, 'extrachill-events' ) ), (int) $request_spots );
+								} elseif ( 'spots' === $request_kind ) {
+									printf(
+										/* translators: 1: extra spots asked for, 2: spots used, 3: spots allotted. */
+										esc_html( _n( 'asks for %1$d more spot (%2$d of %3$d used)', 'asks for %1$d more spots (%2$d of %3$d used)', $request_spots, 'extrachill-events' ) ),
+										(int) $request_spots,
+										(int) $request['used'],
+										(int) $request['allotment']
+									);
+								} else {
+									/* translators: %d: names submitted. */
+									printf( esc_html( _n( 'sent %d name for approval', 'sent %d names for approval', count( $request_names ), 'extrachill-events' ) ), count( $request_names ) );
+								}
+								?>
+								<?php if ( '' !== (string) $request['note'] ) : ?>
+									<br><em><?php echo esc_html( (string) $request['note'] ); ?></em>
 								<?php endif; ?>
-								<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Accept', 'extrachill-events' ); ?></button>
-							</form>
-							<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" <?php echo extrachill_events_confirm_form_attributes( sprintf( /* translators: %s: band or management name. */ __( 'Deny this request from %s? They will be emailed.', 'extrachill-events' ), (string) $request['name'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
-								<input type="hidden" name="action" value="ec_guest_request_deny">
-								<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
-								<input type="hidden" name="party_id" value="<?php echo esc_attr( (string) $request['party_id'] ); ?>">
-								<input type="hidden" name="kind" value="<?php echo esc_attr( $request_kind ); ?>">
-								<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( 'ec_guest_party_manage_' . $event_id ) ); ?>">
-								<button type="submit" class="button-danger button-small"><?php esc_html_e( 'Deny', 'extrachill-events' ); ?></button>
-							</form>
-						</li>
-					<?php endforeach; ?>
-				</ul>
-			</div>
-		<?php endif; ?>
+								<?php if ( $request_names ) : ?>
+									<br><?php echo esc_html( implode( ', ', $request_names ) ); ?>
+								<?php endif; ?>
+								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
+									<input type="hidden" name="action" value="ec_guest_request_approve">
+									<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
+									<input type="hidden" name="party_id" value="<?php echo esc_attr( (string) $request['party_id'] ); ?>">
+									<input type="hidden" name="kind" value="<?php echo esc_attr( $request_kind ); ?>">
+									<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( 'ec_guest_party_manage_' . $event_id ) ); ?>">
+									<?php if ( 'spots' === $request_kind || ( 'party' === $request_kind && $allotments_enabled ) ) : ?>
+										<label><?php echo esc_html( 'spots' === $request_kind ? __( 'Extra spots', 'extrachill-events' ) : __( 'Spots for this band', 'extrachill-events' ) ); ?>
+											<input type="number" name="spots" min="<?php echo 'spots' === $request_kind ? '1' : '0'; ?>" max="100000" value="<?php echo esc_attr( (string) $request_spots ); ?>">
+										</label>
+									<?php endif; ?>
+									<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Accept', 'extrachill-events' ); ?></button>
+								</form>
+								<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" <?php echo extrachill_events_confirm_form_attributes( sprintf( /* translators: %s: band or management name. */ __( 'Deny this request from %s? They will be emailed.', 'extrachill-events' ), (string) $request['name'] ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?>>
+									<input type="hidden" name="action" value="ec_guest_request_deny">
+									<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
+									<input type="hidden" name="party_id" value="<?php echo esc_attr( (string) $request['party_id'] ); ?>">
+									<input type="hidden" name="kind" value="<?php echo esc_attr( $request_kind ); ?>">
+									<input type="hidden" name="_wpnonce" value="<?php echo esc_attr( wp_create_nonce( 'ec_guest_party_manage_' . $event_id ) ); ?>">
+									<button type="submit" class="button-danger button-small"><?php esc_html_e( 'Deny', 'extrachill-events' ); ?></button>
+								</form>
+							</li>
+						<?php endforeach; ?>
+					</ul>
+				</div>
+			<?php endif; ?>
 		<div id="ec-guest-list-parties">
 			<h4><?php esc_html_e( 'Invite a band', 'extrachill-events' ); ?></h4>
 			<p><?php esc_html_e( 'Send a band or their management a private link. They add their own guest names, no account or password, and the door list shows who added each guest.', 'extrachill-events' ); ?></p>
@@ -421,10 +453,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 				</ul>
 			<?php endif; ?>
 		</div>
+		<?php endif; ?>
 	<?php endif; ?>
+<?php if ( '' === $part ) : ?>
 	<?php if ( ! $settings ) : ?>
 		<?php // The wp-admin perk meta box: the host screen is where the door works. ?>
-		<p><a class="button-danger button-medium" href="<?php echo esc_url( extrachill_events_guest_list_url( $event_id ) . '#ec-guest-list-door' ); ?>"><?php esc_html_e( 'Guest / Attendee Check-In', 'extrachill-events' ); ?></a> <?php esc_html_e( 'Check people in, add names, and manage the guest list.', 'extrachill-events' ); ?></p>
+		<p><a class="button-secondary button-medium" href="<?php echo esc_url( extrachill_events_guest_list_url( $event_id ) . '#ec-guest-list-door' ); ?>"><?php esc_html_e( 'Guest / Attendee Check-In', 'extrachill-events' ); ?></a> <?php esc_html_e( 'Check people in, add names, and manage the guest list.', 'extrachill-events' ); ?></p>
 	<?php endif; ?>
 	<p><?php esc_html_e( 'Door staff: log in on your phone before doors. Scan the attendee’s pass to open /rsvp-verify/, then tap Check in. You can also check people in by name on the Guest / Attendee Check-In list.', 'extrachill-events' ); ?></p>
 </section>
+<?php endif; ?>

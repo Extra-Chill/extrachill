@@ -123,7 +123,7 @@ Registration: [`RsvpPassAbilities.php`](../inc/Abilities/RsvpPassAbilities.php).
 - **Detection:** Names come from `First Name` + `Last Name` or a single `Name` / `Buyer` / `Purchaser` / `Customer` / `Ticket Holder` column. Quantity comes from `Quantity` / `Qty` / `Tickets` / `Number of Tickets`; a per-ticket `Attendee #` / `Ticket ID` column makes each row one ticket. Refunded, cancelled, transferred or voided rows are skipped. When no name column is found the error (`ticket_import_name_column_required`, status 400) lists the file's columns in its message and `columns` data.
 - **Output:** Same counts as `extrachill/import-eventbrite-attendees`.
 - **Permission:** Same as `extrachill/import-eventbrite-attendees`.
-- **Exposure:** `show_in_rest: true`; also used by **Import a ticket list** in the show's Host tools.
+- **Exposure:** `show_in_rest: true`; also used by **Import list** (Add a file, vendor detected) on the show's `/guest-list/setup/` screen (extrachill#2231).
 - **Side effects:** `door_list` adds one account-less pass per ticket labeled with the vendor ("Mike (Wholly Ticket)"). A quantity above 1 adds grouped companion passes ("Mike +1", "Mike +2") that sort under the buyer. Re-importing only adds new tickets. No email is sent and no email address or phone number is stored.
 
 ### `extrachill/issue-guest-list-pass`
@@ -199,7 +199,7 @@ Registration: [`GuestListImageAbilities.php`](../inc/Abilities/GuestListImageAbi
 - **Input:** `event_id` (integer, required); `image` (object, required, `$_FILES` upload data); `add` (boolean, optional, default false).
 - **Output:** `object {names: string, count: integer}`; with `add: true` also `added`, `already_listed`, `not_added` from `extrachill/add-guest-list-names`.
 - **Permission:** Same as `extrachill/add-guest-list-names` (`RsvpPassAbilities::can_manage_door_list()`); otherwise 404/403.
-- **Exposure:** `show_in_rest: false`; the host screen's **Import list** form (`admin_post_ec_guest_list_bulk_add`, `names_image` field) reads for review only.
+- **Exposure:** `show_in_rest: false`; the setup screen's **Import list** form (`admin_post_ec_guest_list_bulk_add`, `names_file` field; `names_image` still accepted) reads for review only.
 - **Side effects:** One synchronous Data Machine AI request with the image as a file message. Phone numbers, emails, links and non-name lines are dropped; "Name +N" becomes the name plus N plus-one names. The uploaded image is deleted after the read. The door form keeps the cleaned names in a 15-minute per-host transient until the review screen shows them once. With `add: true`, names go through `extrachill_events_add_guest_list_names()`.
 
 ## Owner Guest List
@@ -404,7 +404,7 @@ Registration: [`ShowTicketReportAbilities.php`](../inc/Abilities/ShowTicketRepor
 
 ### `extrachill/get-show-ticket-report`
 
-- **Purpose:** Sales report for one show (extrachill#1746): tickets sold, gross, fees, refunds and net, a breakdown by ticket type and by code, and the check-in rate. Shown in **Host tools** on the host's `/guest-list` screen.
+- **Purpose:** Sales report for one show (extrachill#1746): tickets sold, gross, fees, refunds and net, a breakdown by ticket type and by code, and the check-in rate. Shown in **Sales report and door list download** on the host's `/guest-list/setup/` screen.
 - **Input:** `event_id` (integer, required, minimum 1). No other properties.
 - **Output:** `object {event_id: integer, tickets_enabled: boolean, currency: string, sold: integer, refunded: integer, checked_in: integer, check_in_rate: integer, money_available: boolean, gross_minor: integer, fees_minor: integer, refunds_minor: integer, net_minor: integer, ticket_types: array<object {id: string, name: string, sold: integer, quantity: integer, revenue_minor: integer}>, codes: array<object {code: string, uses: integer, max_uses: integer, discount_minor: integer}>}`.
   - `sold` counts live paid passes (active or checked in) via `RsvpPassesTable::paid_ticket_counts_by_type()`, the same count capacity uses; `refunded` counts revoked paid passes; `check_in_rate` is checked-in paid passes over `sold`, as a whole percent.

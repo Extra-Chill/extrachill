@@ -283,4 +283,11 @@ final class RsvpPassesTableTest extends PHPUnit\Framework\TestCase {
 		$this->assertArrayHasKey( 7, $list );
 		$this->assertArrayHasKey( 9, $list );
 	}
+
+	public function test_photo_import_marker(): void {
+		$this->assertTrue( RsvpPassesTable::is_photo_import( array( 'idempotency_key' => 'photo:42:ABCD' ) ) );
+		$this->assertFalse( RsvpPassesTable::is_photo_import( array( 'idempotency_key' => 'eventbrite:42:9001' ) ) );
+		$this->assertFalse( RsvpPassesTable::is_photo_import( array( 'idempotency_key' => null ) ) );
+		$this->assertFalse( RsvpPassesTable::is_photo_import( array() ) );
+	}
 }

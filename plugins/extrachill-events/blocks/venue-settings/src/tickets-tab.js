@@ -201,7 +201,7 @@ function ShowSales( { event, onRefund, refunding, onCancel, cancelling } ) {
 						className="button-tertiary button-small"
 						href={ event.manage_url }
 					>
-						Guest list and ticket settings
+						Ticket settings
 					</a>
 				) }{ ' ' }
 				{ ( event.tickets_enabled || hasRefundable ) && (
