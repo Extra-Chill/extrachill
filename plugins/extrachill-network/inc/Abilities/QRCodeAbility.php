@@ -32,6 +32,72 @@ class QRCodeAbility {
 	private const LOGO_MAX_DIMENSION = 4096;
 
 	/**
+	 * Default art data-dot diameter as a share of the module.
+	 */
+	private const ART_DEFAULT_DOT = 0.33;
+
+	/**
+	 * Default art lean of each data module toward its bit color.
+	 */
+	private const ART_DEFAULT_STRENGTH = 0.2;
+
+	/**
+	 * Stronger (dot, strength) settings tried when an art render fails to decode.
+	 */
+	private const ART_RETRY_LADDER = array( array( 0.4, 0.35 ), array( 0.5, 0.55 ) );
+
+	/**
+	 * Quiet zone width in modules for art renders.
+	 */
+	private const ART_QUIET_MODULES = 4;
+
+	/**
+	 * Alignment pattern center coordinates by QR version (ISO/IEC 18004 Annex E, v1-40).
+	 */
+	private const ALIGNMENT_POSITIONS = array(
+		1  => array(),
+		2  => array( 6, 18 ),
+		3  => array( 6, 22 ),
+		4  => array( 6, 26 ),
+		5  => array( 6, 30 ),
+		6  => array( 6, 34 ),
+		7  => array( 6, 22, 38 ),
+		8  => array( 6, 24, 42 ),
+		9  => array( 6, 26, 46 ),
+		10 => array( 6, 28, 50 ),
+		11 => array( 6, 30, 54 ),
+		12 => array( 6, 32, 58 ),
+		13 => array( 6, 34, 62 ),
+		14 => array( 6, 26, 46, 66 ),
+		15 => array( 6, 26, 48, 70 ),
+		16 => array( 6, 26, 50, 74 ),
+		17 => array( 6, 30, 54, 78 ),
+		18 => array( 6, 30, 56, 82 ),
+		19 => array( 6, 30, 58, 86 ),
+		20 => array( 6, 34, 62, 90 ),
+		21 => array( 6, 28, 50, 72, 94 ),
+		22 => array( 6, 26, 50, 74, 98 ),
+		23 => array( 6, 30, 54, 78, 102 ),
+		24 => array( 6, 28, 54, 80, 106 ),
+		25 => array( 6, 32, 58, 84, 110 ),
+		26 => array( 6, 30, 58, 86, 114 ),
+		27 => array( 6, 34, 62, 90, 118 ),
+		28 => array( 6, 26, 50, 74, 98, 122 ),
+		29 => array( 6, 30, 54, 78, 102, 126 ),
+		30 => array( 6, 26, 52, 78, 104, 130 ),
+		31 => array( 6, 30, 56, 82, 108, 134 ),
+		32 => array( 6, 34, 60, 86, 112, 138 ),
+		33 => array( 6, 30, 58, 86, 114, 142 ),
+		34 => array( 6, 34, 62, 90, 118, 146 ),
+		35 => array( 6, 30, 54, 78, 102, 126, 150 ),
+		36 => array( 6, 24, 50, 76, 102, 128, 154 ),
+		37 => array( 6, 28, 54, 80, 106, 132, 158 ),
+		38 => array( 6, 32, 58, 84, 110, 136, 162 ),
+		39 => array( 6, 26, 54, 82, 110, 138, 166 ),
+		40 => array( 6, 30, 58, 86, 114, 142, 170 ),
+	);
+
+	/**
 	 * Stage registration after the retiring Admin Tools owner.
 	 */
 	public function __construct() {
@@ -102,24 +168,41 @@ class QRCodeAbility {
 			'extrachill/generate-qr-code',
 			array(
 				'label'               => __( 'Generate QR Code', 'extrachill-network' ),
-				'description'         => __( 'Generate a print-ready QR code PNG for a URL.', 'extrachill-network' ),
+				'description'         => __( 'Generate a print-ready QR code PNG for a URL. Optional center logo, or style "art" to render a halftone QR over a photo (verified to decode, else plain fallback). Long URLs give dense codes; managed extrachill.link short links make much better art QRs.', 'extrachill-network' ),
 				'category'            => 'extrachill-network',
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
-						'url'  => array(
+						'url'      => array(
 							'type'        => 'string',
 							'format'      => 'uri',
 							'maxLength'   => self::MAX_URL_LENGTH,
 							'description' => __( 'URL to encode in the QR code.', 'extrachill-network' ),
 						),
-						'size' => array(
+						'size'     => array(
 							'type'        => 'integer',
 							'description' => __( 'QR code size in pixels (default: 1000, clamped to 100-2000).', 'extrachill-network' ),
 						),
-						'logo' => array(
+						'logo'     => array(
 							'type'        => array( 'integer', 'string', 'boolean', 'null' ),
-							'description' => __( 'Optional center logo: a media attachment ID, an uploads URL on a network host, or true/"default" for the Extra Chill mark. Unresolvable logos fall back to the plain QR code.', 'extrachill-network' ),
+							'description' => __( 'Optional center logo: a media attachment ID, an uploads URL on a network host, or true/"default" for the Extra Chill mark. Unresolvable logos fall back to the plain QR code. Ignored when an art image is supplied.', 'extrachill-network' ),
+						),
+						'style'    => array(
+							'type'        => 'string',
+							'enum'        => array( 'plain', 'art' ),
+							'description' => __( 'Rendering style: "plain" (default) or "art" (halftone QR over the `image` photo). Art wins over `logo`.', 'extrachill-network' ),
+						),
+						'image'    => array(
+							'type'        => array( 'integer', 'string', 'null' ),
+							'description' => __( 'Photo for style "art": a media attachment ID or an uploads URL on a network host (same resolution as `logo`). Without it the plain/logo output is unchanged.', 'extrachill-network' ),
+						),
+						'dot'      => array(
+							'type'        => 'number',
+							'description' => __( 'Art data-dot size as a share of the module (default 0.33, clamped to 0.2-0.6).', 'extrachill-network' ),
+						),
+						'strength' => array(
+							'type'        => 'number',
+							'description' => __( 'Art lean of each module toward its bit color (default 0.2, clamped to 0-0.8).', 'extrachill-network' ),
 						),
 					),
 					'required'   => array( 'url' ),
@@ -213,6 +296,15 @@ class QRCodeAbility {
 			return new \WP_Error( 'invalid_url', 'Please provide a valid HTTP or HTTPS URL.', array( 'status' => 400 ) );
 		}
 
+		$style = $input['style'] ?? 'plain';
+		if ( '' === $style ) {
+			$style = 'plain';
+		}
+		if ( ! is_string( $style ) || ! in_array( strtolower( trim( $style ) ), array( 'plain', 'art' ), true ) ) {
+			return new \WP_Error( 'invalid_style', 'Style must be "plain" or "art".', array( 'status' => 400 ) );
+		}
+		$art_requested = 'art' === strtolower( trim( $style ) );
+
 		$allowed = $this->check_rate_limit();
 		if ( is_wp_error( $allowed ) ) {
 			return $allowed;
@@ -233,11 +325,41 @@ class QRCodeAbility {
 			margin: 40
 		);
 
+		// Art needs a photo; without one the request is today's plain/logo request.
+		// Art and logo are mutually exclusive: a supplied art image wins and the logo is ignored.
+		$art_image = $art_requested && array_key_exists( 'image', $input ) && ! self::logo_is_empty( $input['image'] ) && true !== $input['image'];
+		$art_png   = null;
+		if ( $art_image ) {
+			$image_path = $this->resolve_logo_path( $input['image'] );
+			$art_png    = null !== $image_path ? $this->render_art(
+				$input['url'],
+				$image_path,
+				$size,
+				self::clamp_number( $input['dot'] ?? null, self::ART_DEFAULT_DOT, 0.2, 0.6 ),
+				self::clamp_number( $input['strength'] ?? null, self::ART_DEFAULT_STRENGTH, 0.0, 0.8 )
+			) : null;
+		}
+
 		// Error correction is always High above, which a <=20% center logo requires.
 		$logo_requested = array_key_exists( 'logo', $input ) && ! self::logo_is_empty( $input['logo'] );
-		$logo_path      = $logo_requested ? $this->resolve_logo_path( $input['logo'] ) : null;
+		$logo_path      = $logo_requested && ! $art_image ? $this->resolve_logo_path( $input['logo'] ) : null;
 		$logo_applied   = false;
 		$writer         = new \Endroid\QrCode\Writer\PngWriter();
+
+		if ( null !== $art_png ) {
+			$response = array(
+				// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- preserved binary image response contract.
+				'image'       => base64_encode( $art_png ),
+				'mime_type'   => 'image/png',
+				'url'         => $input['url'],
+				'size'        => $size,
+				'art_applied' => true,
+			);
+			if ( $logo_requested ) {
+				$response['logo_applied'] = false;
+			}
+			return $response;
+		}
 
 		if ( null !== $logo_path ) {
 			// Logo codes stay truecolor so the mark and its white backing are not
@@ -261,8 +383,247 @@ class QRCodeAbility {
 		if ( $logo_requested ) {
 			$response['logo_applied'] = $logo_applied;
 		}
+		if ( $art_requested ) {
+			$response['art_applied'] = false;
+		}
 
 		return $response;
+	}
+
+	/**
+	 * Clamp an optional numeric input, falling back to its default.
+	 *
+	 * @param mixed $value    Raw input.
+	 * @param float $fallback Default when absent or non-numeric.
+	 * @param float $min      Lower bound.
+	 * @param float $max      Upper bound.
+	 */
+	private static function clamp_number( $value, float $fallback, float $min, float $max ): float {
+		if ( ! is_int( $value ) && ! is_float( $value ) && ! ( is_string( $value ) && is_numeric( $value ) ) ) {
+			return $fallback;
+		}
+		return max( $min, min( $max, (float) $value ) );
+	}
+
+	/**
+	 * Render a halftone art QR over a photo, verified to decode back to the URL.
+	 *
+	 * Tries the requested (dot, strength) first, then the stronger retry
+	 * ladder. Returns null when the photo cannot load or no attempt decodes
+	 * to the exact URL, so the caller renders the plain QR instead.
+	 *
+	 * @param string $url        URL to encode.
+	 * @param string $image_path Validated local photo path.
+	 * @param int    $size       Target canvas size in pixels.
+	 * @param float  $dot        Data-dot size as a share of the module.
+	 * @param float  $strength   Module lean toward its bit color.
+	 * @return string|null PNG bytes, or null on failure.
+	 */
+	private function render_art( string $url, string $image_path, int $size, float $dot, float $strength ): ?string {
+		$photo = $this->load_logo_image( $image_path );
+		if ( null === $photo ) {
+			return null;
+		}
+		$qr_code = new \Endroid\QrCode\QrCode(
+			data: $url,
+			encoding: new \Endroid\QrCode\Encoding\Encoding( 'UTF-8' ),
+			errorCorrectionLevel: \Endroid\QrCode\ErrorCorrectionLevel::High,
+			size: 100,
+			margin: 0
+		);
+
+		$matrix = ( new \Endroid\QrCode\Bacon\MatrixFactory() )->create( $qr_code );
+
+		$attempts = array( array( $dot, $strength ) );
+		foreach ( self::ART_RETRY_LADDER as $step ) {
+			if ( ! in_array( $step, $attempts, true ) ) {
+				$attempts[] = $step;
+			}
+		}
+		foreach ( $attempts as $attempt ) {
+			$png = $this->render_art_png( $matrix, $photo, $size, (float) $attempt[0], (float) $attempt[1] );
+			if ( null !== $png && $this->decode_png( $png ) === $url ) {
+				return $png;
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Decode PNG bytes to their QR text (null when unreadable or no decoder).
+	 *
+	 * @param string $png PNG bytes.
+	 */
+	protected function decode_png( string $png ): ?string {
+		if ( ! class_exists( '\\Zxing\\QrReader' ) ) {
+			return null;
+		}
+		try {
+			$text = ( new \Zxing\QrReader( $png, \Zxing\QrReader::SOURCE_TYPE_BLOB, false ) )->text();
+		} catch ( \Throwable $e ) {
+			return null;
+		}
+		return is_string( $text ) ? $text : null;
+	}
+
+	/**
+	 * Mark finder (with separators), timing, and alignment modules.
+	 *
+	 * @param int $n Module count per side.
+	 * @return bool[] Row-major function-pattern mask.
+	 */
+	public static function function_pattern_mask( int $n ): array {
+		$mask    = array_fill( 0, $n * $n, false );
+		$version = intdiv( $n - 17, 4 );
+		$centers = array();
+		foreach ( self::ALIGNMENT_POSITIONS[ $version ] ?? array() as $ar ) {
+			foreach ( self::ALIGNMENT_POSITIONS[ $version ] as $ac ) {
+				if ( ( $ar < 8 && $ac < 8 ) || ( $ar < 8 && $ac > $n - 9 ) || ( $ar > $n - 9 && $ac < 8 ) ) {
+					continue;
+				}
+				$centers[] = array( $ar, $ac );
+			}
+		}
+		for ( $r = 0; $r < $n; $r++ ) {
+			for ( $c = 0; $c < $n; $c++ ) {
+				$func = ( $r < 8 && $c < 8 ) || ( $r < 8 && $c >= $n - 8 ) || ( $r >= $n - 8 && $c < 8 ) || 6 === $r || 6 === $c;
+				if ( ! $func ) {
+					foreach ( $centers as $center ) {
+						if ( abs( $r - $center[0] ) <= 2 && abs( $c - $center[1] ) <= 2 ) {
+							$func = true;
+							break;
+						}
+					}
+				}
+				$mask[ $r * $n + $c ] = $func;
+			}
+		}
+		return $mask;
+	}
+
+	/**
+	 * Push a color toward dark (bit 1) or light (bit 0) while keeping its hue.
+	 *
+	 * @param int   $r   Red.
+	 * @param int   $g   Green.
+	 * @param int   $b   Blue.
+	 * @param int   $bit Module bit.
+	 * @param float $k   Lean amount (0-1).
+	 * @return int[] RGB.
+	 */
+	private static function art_tone( int $r, int $g, int $b, int $bit, float $k ): array {
+		$lum    = max( 1, 0.299 * $r + 0.587 * $g + 0.114 * $b );
+		$target = $bit ? min( $lum, 60 ) : max( $lum, 205 );
+		$t      = $lum + ( $target - $lum ) * $k;
+		$f      = $t / $lum;
+		if ( ! $bit && $f > 1 ) {
+			// Lighten by blending toward white instead of scaling (avoids clipping hue).
+			$a = ( $t - $lum ) / max( 1, 255 - $lum );
+			return array( (int) ( $r + ( 255 - $r ) * $a ), (int) ( $g + ( 255 - $g ) * $a ), (int) ( $b + ( 255 - $b ) * $a ) );
+		}
+		return array( (int) min( 255, $r * $f ), (int) min( 255, $g * $f ), (int) min( 255, $b * $f ) );
+	}
+
+	/**
+	 * Re-tone one pixel span of the canvas in place.
+	 *
+	 * @param \GdImage $canvas Canvas.
+	 * @param int      $x0     First x.
+	 * @param int      $x1     Last x (exclusive).
+	 * @param int      $y      Row.
+	 * @param int      $bit    Module bit.
+	 * @param float    $k      Lean amount.
+	 */
+	private static function art_tone_span( \GdImage $canvas, int $x0, int $x1, int $y, int $bit, float $k ): void {
+		for ( $x = $x0; $x < $x1; $x++ ) {
+			$p   = imagecolorat( $canvas, $x, $y );
+			$col = self::art_tone( ( $p >> 16 ) & 255, ( $p >> 8 ) & 255, $p & 255, $bit, $k );
+			imagesetpixel( $canvas, $x, $y, ( $col[0] << 16 ) | ( $col[1] << 8 ) | $col[2] );
+		}
+	}
+
+	/**
+	 * Render one halftone art attempt (port of the #2233 prototype).
+	 *
+	 * @param \Endroid\QrCode\Matrix\MatrixInterface $matrix   Margin-free QR matrix.
+	 * @param \GdImage                                $photo    Source photo.
+	 * @param int                                     $size     Target canvas size.
+	 * @param float                                   $dot      Data-dot size share.
+	 * @param float                                   $strength Module lean.
+	 * @return string|null PNG bytes.
+	 */
+	private function render_art_png( \Endroid\QrCode\Matrix\MatrixInterface $matrix, \GdImage $photo, int $size, float $dot, float $strength ): ?string {
+		$n     = $matrix->getBlockCount();
+		$quiet = self::ART_QUIET_MODULES;
+		$m     = (int) ceil( $size / ( $n + 2 * $quiet ) );
+		$w     = $m * ( $n + 2 * $quiet );
+
+		// Background photo, center-cropped square (white under any transparency).
+		$sw     = imagesx( $photo );
+		$sh     = imagesy( $photo );
+		$s      = min( $sw, $sh );
+		$canvas = imagecreatetruecolor( max( 1, $w ), max( 1, $w ) );
+		imagefilledrectangle( $canvas, 0, 0, $w - 1, $w - 1, 0xFFFFFF );
+		imagecopyresampled( $canvas, $photo, 0, 0, (int) ( ( $sw - $s ) / 2 ), (int) ( ( $sh - $s ) / 2 ), $w, $w, $s, $s );
+		imagealphablending( $canvas, false );
+
+		// Quiet zone: lighten the border heavily so scanners find the edges.
+		$inner_lo = $quiet * $m;
+		$inner_hi = $w - $quiet * $m;
+		for ( $y = 0; $y < $w; $y++ ) {
+			if ( $y >= $inner_lo && $y < $inner_hi ) {
+				self::art_tone_span( $canvas, 0, $inner_lo, $y, 0, 0.9 );
+				self::art_tone_span( $canvas, $inner_hi, $w, $y, 0, 0.9 );
+			} else {
+				self::art_tone_span( $canvas, 0, $w, $y, 0, 0.9 );
+			}
+		}
+
+		$mask     = self::function_pattern_mask( $n );
+		$diameter = max( 2, (int) round( $m * $dot ) );
+		$half     = (int) ( $m / 2 );
+		for ( $r = 0; $r < $n; $r++ ) {
+			for ( $c = 0; $c < $n; $c++ ) {
+				$bit = $matrix->getBlockValue( $r, $c ) ? 1 : 0;
+				$x0  = ( $c + $quiet ) * $m;
+				$y0  = ( $r + $quiet ) * $m;
+
+				// Module average color, sampled every other pixel.
+				$tr    = 0;
+				$tg    = 0;
+				$tb    = 0;
+				$count = 0;
+				for ( $y = $y0; $y < $y0 + $m; $y += 2 ) {
+					for ( $x = $x0; $x < $x0 + $m; $x += 2 ) {
+						$p   = imagecolorat( $canvas, $x, $y );
+						$tr += ( $p >> 16 ) & 255;
+						$tg += ( $p >> 8 ) & 255;
+						$tb += $p & 255;
+						++$count;
+					}
+				}
+				$base = self::art_tone( intdiv( $tr, $count ), intdiv( $tg, $count ), intdiv( $tb, $count ), $bit, 1.0 );
+
+				if ( $mask[ $r * $n + $c ] ) {
+					// Solid, high-contrast module in the image's own hue.
+					$col = $bit ? array( (int) ( $base[0] * 0.55 ), (int) ( $base[1] * 0.55 ), (int) ( $base[2] * 0.55 ) ) : $base;
+					imagefilledrectangle( $canvas, $x0, $y0, $x0 + $m - 1, $y0 + $m - 1, ( $col[0] << 16 ) | ( $col[1] << 8 ) | $col[2] );
+					continue;
+				}
+
+				// Lean the whole module gently toward its bit, then stamp a strong center dot.
+				for ( $y = $y0; $y < $y0 + $m; $y++ ) {
+					self::art_tone_span( $canvas, $x0, $x0 + $m, $y, $bit, $strength );
+				}
+				$col = $bit ? array( (int) ( $base[0] * 0.5 ), (int) ( $base[1] * 0.5 ), (int) ( $base[2] * 0.5 ) ) : $base;
+				imagefilledellipse( $canvas, $x0 + $half, $y0 + $half, $diameter, $diameter, ( $col[0] << 16 ) | ( $col[1] << 8 ) | $col[2] );
+			}
+		}
+
+		ob_start();
+		$ok  = imagepng( $canvas );
+		$png = (string) ob_get_clean();
+		return $ok && '' !== $png ? $png : null;
 	}
 
 	/**

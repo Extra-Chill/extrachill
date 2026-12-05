@@ -151,6 +151,73 @@ function ec_managed_qr_logo_value( string $stored ) {
 }
 
 /**
+ * Normalize an optional art photo for extrachill/generate-qr-code's "art" style.
+ *
+ * Same forms as the logo (attachment ID or HTTP(S) image URL), minus the
+ * brand-mark shortcut: the art style needs a real photo.
+ *
+ * @param mixed $image Raw input.
+ * @return string|null Stored value ('' clears), or null when invalid.
+ */
+function ec_managed_qr_sanitize_art_image( $image ): ?string {
+	if ( true === $image || ( is_string( $image ) && 'default' === strtolower( trim( $image ) ) ) ) {
+		return null;
+	}
+	return ec_managed_qr_sanitize_logo( $image );
+}
+
+/**
+ * Normalize an optional art tuning number (`dot` or `strength`).
+ *
+ * The generator clamps the value; storage only checks it is numeric.
+ *
+ * @param mixed $value Raw input.
+ * @return string|null Stored value ('' clears), or null when invalid.
+ */
+function ec_managed_qr_sanitize_art_number( $value ): ?string {
+	if ( null === $value || ( is_string( $value ) && '' === trim( $value ) ) ) {
+		return '';
+	}
+	if ( is_int( $value ) || is_float( $value ) || ( is_string( $value ) && is_numeric( trim( $value ) ) ) ) {
+		$number = (float) $value;
+		return is_finite( $number ) ? (string) $number : null;
+	}
+	return null;
+}
+
+/**
+ * Build the ready-made extrachill/generate-qr-code input for a code.
+ *
+ * An art photo selects the generator's "art" style (with optional dot and
+ * strength) and replaces the logo, since the generator lets art win.
+ *
+ * @param string          $short_url Immutable short URL.
+ * @param int|string|null $logo      Center logo, or null.
+ * @param int|string|null $art_image Art photo, or null.
+ * @param string          $dot       Stored art dot ('' for the generator default).
+ * @param string          $strength  Stored art strength ('' for the generator default).
+ * @return array<string, mixed>
+ */
+function ec_managed_qr_input( string $short_url, $logo, $art_image, string $dot = '', string $strength = '' ): array {
+	$input = array( 'url' => $short_url );
+	if ( null !== $art_image ) {
+		$input['style'] = 'art';
+		$input['image'] = $art_image;
+		if ( '' !== $dot ) {
+			$input['dot'] = (float) $dot;
+		}
+		if ( '' !== $strength ) {
+			$input['strength'] = (float) $strength;
+		}
+		return $input;
+	}
+	if ( null !== $logo ) {
+		$input['logo'] = $logo;
+	}
+	return $input;
+}
+
+/**
  * Query one team's published codes, on storage only.
  *
  * @param string $type Team type.
@@ -208,6 +275,9 @@ function ec_managed_qr_present( WP_Post $post ): array {
 	}
 	$short_url = ec_managed_qr_short_url( $post->post_name );
 	$logo      = ec_managed_qr_logo_value( (string) get_post_meta( $post->ID, 'logo', true ) );
+	$art_image = ec_managed_qr_logo_value( (string) get_post_meta( $post->ID, 'art_image', true ) );
+	$dot       = (string) get_post_meta( $post->ID, 'art_dot', true );
+	$strength  = (string) get_post_meta( $post->ID, 'art_strength', true );
 	return array(
 		'id'          => $post->ID,
 		'label'       => $post->post_title,
@@ -215,11 +285,13 @@ function ec_managed_qr_present( WP_Post $post ): array {
 		'short_url'   => $short_url,
 		'destination' => (string) get_post_meta( $post->ID, 'destination', true ),
 		'logo'        => $logo,
-		// Ready-made input for extrachill/generate-qr-code, including the optional center logo.
-		'qr_input'    => null === $logo ? array( 'url' => $short_url ) : array(
-			'url'  => $short_url,
-			'logo' => $logo,
+		'art'         => null === $art_image ? null : array(
+			'image'    => $art_image,
+			'dot'      => '' === $dot ? null : (float) $dot,
+			'strength' => '' === $strength ? null : (float) $strength,
 		),
+		// Ready-made input for extrachill/generate-qr-code: optional center logo or art style.
+		'qr_input'    => ec_managed_qr_input( $short_url, $logo, $art_image, $dot, $strength ),
 		'team_type'   => (string) get_post_meta( $post->ID, 'team_type', true ),
 		'team_id'     => (int) get_post_meta( $post->ID, 'team_id', true ),
 		'scans'       => $scans,
@@ -316,11 +388,20 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 	if ( null === $logo ) {
 		return new WP_Error( 'qr_invalid_logo', 'Use a media attachment ID, an image URL, or "default" for the logo.', array( 'status' => 400 ) );
 	}
+	$writes = in_array( $operation, array( 'create', 'update' ), true );
+	$art    = array(
+		'art_image'    => $writes && array_key_exists( 'art_image', $input ) ? ec_managed_qr_sanitize_art_image( $input['art_image'] ) : '',
+		'art_dot'      => $writes && array_key_exists( 'art_dot', $input ) ? ec_managed_qr_sanitize_art_number( $input['art_dot'] ) : '',
+		'art_strength' => $writes && array_key_exists( 'art_strength', $input ) ? ec_managed_qr_sanitize_art_number( $input['art_strength'] ) : '',
+	);
+	if ( in_array( null, $art, true ) ) {
+		return new WP_Error( 'qr_invalid_art', 'Use a media attachment ID or image URL for the art photo, and numbers for art_dot and art_strength.', array( 'status' => 400 ) );
+	}
 	if ( 'create' === $operation ) {
 		// Reuse the runtime's advisory lock so parallel creates cannot exceed quota.
 		return ec_with_link_page_lock_scope(
 			$team,
-			static function () use ( $input, $type, $team, $logo ) {
+			static function () use ( $input, $type, $team, $logo, $art ) {
 				$usage = ec_managed_qr_team_usage( $type, $team );
 				if ( ! $usage['unlimited'] && $usage['used'] >= $usage['quota'] ) {
 					return new WP_Error(
@@ -337,11 +418,14 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 						'post_author' => get_current_user_id(),
 						'post_title'  => sanitize_text_field( (string) ( $input['label'] ?? '' ) ),
 						'post_name'   => $code,
-						'meta_input'  => array(
-							'team_type'   => $type,
-							'team_id'     => $team,
-							'destination' => esc_url_raw( (string) $input['destination'] ),
-							'logo'        => $logo,
+						'meta_input'  => array_merge(
+							array(
+								'team_type'   => $type,
+								'team_id'     => $team,
+								'destination' => esc_url_raw( (string) $input['destination'] ),
+								'logo'        => $logo,
+							),
+							$art
 						),
 					),
 					true
@@ -378,6 +462,11 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 		}
 		if ( array_key_exists( 'logo', $input ) && false === update_post_meta( $post->ID, 'logo', $logo ) && get_post_meta( $post->ID, 'logo', true ) !== $logo ) {
 			return new WP_Error( 'qr_update_failed', 'Could not update logo.' );
+		}
+		foreach ( $art as $key => $value ) {
+			if ( array_key_exists( $key, $input ) && false === update_post_meta( $post->ID, $key, $value ) && get_post_meta( $post->ID, $key, true ) !== $value ) {
+				return new WP_Error( 'qr_update_failed', 'Could not update art settings.' );
+			}
 		}
 	}
 	$current = $post instanceof WP_Post ? get_post( $post->ID ) : null;
@@ -437,34 +526,46 @@ function ec_register_managed_qr_abilities(): void {
 			'extrachill/' . $operation . '-managed-qr-code',
 			array(
 				'label'               => ucfirst( $operation ) . ' managed QR code',
-				'description'         => 'Manage team-owned QR codes. Scan counts represent fan reach over the analytics retention window (90 days). Pass the returned qr_input (short_url plus the optional center logo) to extrachill/generate-qr-code for a PNG.',
+				'description'         => 'Manage team-owned QR codes. Scan counts represent fan reach over the analytics retention window (90 days). Pass the returned qr_input (short_url plus the optional center logo, or style "art" with image/dot/strength when an art photo is set) to extrachill/generate-qr-code for a PNG. Short extrachill.link URLs make clean, low-density art QRs.',
 				'category'            => 'site',
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
-						'id'          => array(
+						'id'           => array(
 							'type'    => 'integer',
 							'minimum' => 1,
 						),
-						'team_type'   => array(
+						'team_type'    => array(
 							'type' => 'string',
 							'enum' => array( 'artist', 'venue', 'promoter' ),
 						),
-						'team_id'     => array(
+						'team_id'      => array(
 							'type'    => 'integer',
 							'minimum' => 1,
 						),
-						'label'       => array(
+						'label'        => array(
 							'type'      => 'string',
 							'maxLength' => 200,
 						),
-						'destination' => array(
+						'destination'  => array(
 							'type'      => 'string',
 							'maxLength' => 2000,
 						),
-						'logo'        => array(
+						'logo'         => array(
 							'type'        => array( 'integer', 'string', 'boolean', 'null' ),
-							'description' => 'Optional center logo for the generated PNG (e.g. a partner logo): media attachment ID, image URL, or "default" for the Extra Chill mark; empty clears it.',
+							'description' => 'Optional center logo for the generated PNG (e.g. a partner logo): media attachment ID, image URL, or "default" for the Extra Chill mark; empty clears it. Replaced by the art style when art_image is set.',
+						),
+						'art_image'    => array(
+							'type'        => array( 'integer', 'string', 'null' ),
+							'description' => 'Optional photo for a halftone "art" QR: media attachment ID or image URL; empty clears it. Forwarded as qr_input style/image.',
+						),
+						'art_dot'      => array(
+							'type'        => array( 'number', 'string', 'null' ),
+							'description' => 'Optional art data-dot size share (generator default 0.33, clamped 0.2-0.6); empty clears it.',
+						),
+						'art_strength' => array(
+							'type'        => array( 'number', 'string', 'null' ),
+							'description' => 'Optional art module lean toward its bit color (generator default 0.2, clamped 0-0.8); empty clears it.',
 						),
 					),
 				),

@@ -4,7 +4,7 @@ Network-activated WordPress plugin providing the network administration foundati
 
 ## Documentation
 
-- [Abilities reference](docs/abilities.md) — inputs, outputs, permissions, transports, and side effects.
+- [Abilities reference](docs/abilities.md) — inputs, outputs, permissions, transports, and side effects. Includes `extrachill/generate-qr-code`, which supports a center logo and a halftone `style: "art"` over a photo (decode-verified, plain fallback; short extrachill.link URLs make the best art QRs).
 
 ## Overview
 

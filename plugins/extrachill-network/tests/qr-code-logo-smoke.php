@@ -57,6 +57,7 @@ function wp_upload_dir( $time = null, $create = true ) {
 	);
 }
 function wp_tempnam( $name ) { return tempnam( WP_CONTENT_DIR, $name ); }
+function get_temp_dir() { return WP_CONTENT_DIR . '/'; }
 function check( $condition, $message ) {
 	echo ( $condition ? 'PASS' : 'FAIL' ) . ': ' . $message . PHP_EOL;
 	if ( ! $condition ) { exit( 1 ); }
