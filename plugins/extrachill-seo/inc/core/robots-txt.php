@@ -69,6 +69,11 @@ add_filter(
 		// Block WP REST API from indexing (content is served via HTML pages).
 		$extra_rules .= "Disallow: /wp-json/\n";
 
+		// Login endpoints are never crawl targets; every hit is a full PHP request.
+		$extra_rules .= "Disallow: /wp-login.php\n";
+		$extra_rules .= "Disallow: /login\n";
+		$extra_rules .= "Disallow: /*?ec_events_intent_request=\n";
+
 		foreach ( $extra_disallow_paths as $path ) {
 			$extra_rules .= "Disallow: {$path}\n";
 		}

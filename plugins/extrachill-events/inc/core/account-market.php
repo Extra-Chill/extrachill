@@ -393,11 +393,13 @@ function extrachill_events_update_archive_scene( WP_Term $term, string $nonce ):
 }
 
 /**
- * Build the safe login continuation for an explicit archive intent.
+ * Build the signed continuation URL for an explicit archive intent.
  *
  * The signed envelope is carried by the existing auth continuation rather than
  * stored by Events. It is deliberately short-lived and scoped to one term and
- * one action.
+ * one action. It is minted server-side only, when a visitor follows the stable
+ * intent link (extrachill_events_archive_intent_request_url()); rendered pages
+ * never carry it, so crawlers cannot multiply unique login URLs.
  *
  * The same envelope also serves single event pages (extrachill-events#962):
  * pass the event permalink as `$return_url` and the continuation lands back
@@ -407,15 +409,15 @@ function extrachill_events_update_archive_scene( WP_Term $term, string $nonce ):
  * @param WP_Term $term       Location term.
  * @param string  $intent     Either save_scene or subscribe_digest.
  * @param string  $return_url Optional same-site page to return to. Defaults to the term archive.
- * @return string Login URL.
+ * @return string|null Signed continuation URL, or null for an invalid intent or term link.
  */
-function extrachill_events_archive_intent_login_url( WP_Term $term, string $intent, string $return_url = '' ): string {
+function extrachill_events_archive_intent_continuation_url( WP_Term $term, string $intent, string $return_url = '' ): ?string {
 	$archive_url = '' !== $return_url ? $return_url : get_term_link( $term );
 	if ( is_wp_error( $archive_url ) || ! in_array( $intent, array( 'save_scene', 'subscribe_digest' ), true ) ) {
-		return wp_login_url( home_url( '/' ) );
+		return null;
 	}
 
-	$token  = extrachill_sign(
+	$token = extrachill_sign(
 		'events.archive_intent',
 		array(
 			'intent' => $intent,
@@ -423,15 +425,97 @@ function extrachill_events_archive_intent_login_url( WP_Term $term, string $inte
 		),
 		15 * 60
 	);
-	$return = add_query_arg(
+
+	return add_query_arg(
 		array(
 			'ec_events_intent' => $token,
 		),
 		$archive_url
 	);
-
-	return wp_login_url( $return );
 }
+
+/**
+ * Build the stable, crawl-safe link for an archive intent.
+ *
+ * Rendered pages never carry a signed token: every render of the same page
+ * yields the same href, one per (term, intent, return page), so crawlers can
+ * deduplicate it. The short-lived signed envelope is minted only when the
+ * link is followed (see extrachill_events_resolve_archive_intent_request()).
+ *
+ * @param WP_Term $term       Location term.
+ * @param string  $intent     Either save_scene or subscribe_digest.
+ * @param string  $return_url Optional same-site page to return to. Defaults to the term archive.
+ * @return string Stable intent request URL.
+ */
+function extrachill_events_archive_intent_request_url( WP_Term $term, string $intent, string $return_url = '' ): string {
+	$page_url = '' !== $return_url ? $return_url : get_term_link( $term );
+	if ( is_wp_error( $page_url ) || ! in_array( $intent, array( 'save_scene', 'subscribe_digest' ), true ) ) {
+		return wp_login_url( home_url( '/' ) );
+	}
+
+	return add_query_arg( 'ec_events_intent_request', $intent, $page_url );
+}
+
+/**
+ * Resolve a followed stable intent link into its signed continuation.
+ *
+ * Logged-out visitors are sent to login carrying a freshly signed intent.
+ * Logged-in visitors skip login and land straight on the signed continuation,
+ * which renders the same explicit confirmation as after login.
+ *
+ * Applies on selectable city archives and on single event pages whose
+ * location is a city.
+ *
+ * @return string|null Redirect target, or null when the request is not an intent request.
+ */
+function extrachill_events_resolve_archive_intent_request(): ?string {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only request; it only mints a signed continuation, never mutates state.
+	$intent = isset( $_GET['ec_events_intent_request'] ) && is_scalar( $_GET['ec_events_intent_request'] ) ? sanitize_key( (string) wp_unslash( $_GET['ec_events_intent_request'] ) ) : '';
+	if ( '' === $intent ) {
+		return null;
+	}
+
+	$term       = extrachill_events_get_archive_scene_term();
+	$return_url = '';
+	if ( null === $term && is_singular( 'data_machine_events' ) && function_exists( 'extrachill_events_get_event_scene_term' ) ) {
+		$post_id    = (int) get_queried_object_id();
+		$term       = extrachill_events_get_event_scene_term( $post_id );
+		$return_url = (string) get_permalink( $post_id );
+	}
+	if ( null === $term ) {
+		return null;
+	}
+
+	$page_url = '' !== $return_url ? $return_url : get_term_link( $term );
+	if ( is_wp_error( $page_url ) ) {
+		return null;
+	}
+
+	$continuation = extrachill_events_archive_intent_continuation_url( $term, $intent, $page_url );
+	if ( null === $continuation ) {
+		// Unknown intent: drop the parameter and land on the plain page.
+		return $page_url;
+	}
+
+	return is_user_logged_in() ? $continuation : wp_login_url( $continuation );
+}
+
+/**
+ * Redirect a followed stable intent link to its signed continuation.
+ *
+ * @hook template_redirect
+ */
+function extrachill_events_handle_archive_intent_request(): void {
+	$target = extrachill_events_resolve_archive_intent_request();
+	if ( null === $target ) {
+		return;
+	}
+
+	nocache_headers();
+	wp_safe_redirect( $target );
+	exit;
+}
+add_action( 'template_redirect', 'extrachill_events_handle_archive_intent_request', 4 );
 
 /**
  * Read and validate the current archive auth intent.
@@ -459,7 +543,7 @@ function extrachill_events_get_archive_auth_intent( WP_Term $term ): ?string {
  */
 function extrachill_events_archive_intent_clean_url( WP_Term $term, string $url = '' ): string {
 	$url = '' !== $url ? $url : get_term_link( $term );
-	return is_wp_error( $url ) ? home_url( '/' ) : remove_query_arg( array( 'ec_events_intent', 'ec_events_intent_expires', 'ec_events_intent_signature' ), $url );
+	return is_wp_error( $url ) ? home_url( '/' ) : remove_query_arg( array( 'ec_events_intent', 'ec_events_intent_expires', 'ec_events_intent_signature', 'ec_events_intent_request' ), $url );
 }
 
 /**
@@ -525,7 +609,7 @@ add_action( 'template_redirect', 'extrachill_events_handle_archive_scene_update'
  *   - subscribed / scene_saved / saved   → outcome + live digest toggle.
  *   - current scene                      → live digest toggle.
  *   - otherwise (logged in)              → save form.
- *   - logged out                         → one panel, two signed intents:
+ *   - logged out                         → one panel, two stable intent links:
  *                                          subscribe (primary) / save (secondary).
  *
  * The live digest toggle is the `extrachill/events` subscription-toggle
@@ -609,8 +693,8 @@ function extrachill_events_render_archive_scene_cta(): void {
 		<div class="events-market-context__actions">
 			<?php if ( ! $is_logged_in ) : ?>
 				<?php do_action( 'extrachill_events_render_guest_digest_form', $term, 'archive_scene' ); ?>
-				<a href="<?php echo esc_url( extrachill_events_archive_intent_login_url( $term, 'subscribe_digest' ) ); ?>"><?php esc_html_e( 'Sign in for the weekly email', 'extrachill-events' ); ?></a>
-				<a href="<?php echo esc_url( extrachill_events_archive_intent_login_url( $term, 'save_scene' ) ); ?>"><?php esc_html_e( 'Save this city', 'extrachill-events' ); ?></a>
+				<a rel="nofollow" href="<?php echo esc_url( extrachill_events_archive_intent_request_url( $term, 'subscribe_digest' ) ); ?>"><?php esc_html_e( 'Sign in for the weekly email', 'extrachill-events' ); ?></a>
+				<a rel="nofollow" href="<?php echo esc_url( extrachill_events_archive_intent_request_url( $term, 'save_scene' ) ); ?>"><?php esc_html_e( 'Save this city', 'extrachill-events' ); ?></a>
 			<?php elseif ( 'subscribe_digest' === $intent ) : ?>
 				<form method="post" action="<?php echo esc_url( extrachill_events_archive_intent_clean_url( $term ) ); ?>">
 					<input type="hidden" name="extrachill_events_scene_action" value="subscribe_digest">

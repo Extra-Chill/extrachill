@@ -156,6 +156,18 @@ if ( ! function_exists( 'is_tax' ) ) {
 	}
 }
 
+if ( ! function_exists( 'is_singular' ) ) {
+	function is_singular( $post_types = '' ) {
+		return 'data_machine_events' === $post_types && ! empty( $GLOBALS['digest_test']['queried_id'] );
+	}
+}
+
+if ( ! function_exists( 'get_queried_object_id' ) ) {
+	function get_queried_object_id() {
+		return (int) ( $GLOBALS['digest_test']['queried_id'] ?? 0 );
+	}
+}
+
 if ( ! function_exists( 'add_query_arg' ) ) {
 	function add_query_arg( $key, $value = null, $url = '' ) {
 		if ( is_array( $key ) ) {
@@ -315,11 +327,41 @@ final class EventDigestOfferTest extends TestCase {
 		return (string) ob_get_clean();
 	}
 
+	/** The raw, stable href of the anonymous sign-in link. */
+	private function signin_href( string $html ): string {
+		$this->assertSame( 1, preg_match( '/data-ec-track="event-digest-signin" rel="nofollow" href="([^"]+)"/', $html, $m ) );
+		return html_entity_decode( $m[1] );
+	}
+
+	/** Follow the stable sign-in link like a browser: request it, then land after login. */
 	private function follow_login_redirect( string $html ): void {
-		$this->assertSame( 1, preg_match( '/redirect_to=([^"&]+)/', $html, $m ) );
-		$return = rawurldecode( html_entity_decode( $m[1] ) );
+		$href = $this->signin_href( $html );
+		parse_str( (string) parse_url( $href, PHP_URL_QUERY ), $_GET );
+		$GLOBALS['digest_test']['queried_id'] = self::EVENT_ID;
+		$login_url                            = (string) extrachill_events_resolve_archive_intent_request();
+		unset( $GLOBALS['digest_test']['queried_id'] );
+
+		$this->assertStringStartsWith( 'https://events.example/login/?redirect_to=', $login_url );
+		parse_str( (string) parse_url( $login_url, PHP_URL_QUERY ), $login_query );
+		$return = rawurldecode( $login_query['redirect_to'] );
 		$this->assertStringStartsWith( 'https://events.example/events/show-' . self::EVENT_ID . '/', $return );
 		parse_str( (string) parse_url( $return, PHP_URL_QUERY ), $_GET );
+	}
+
+	public function test_signin_href_is_stable_then_signed_on_follow(): void {
+		$first = $this->render();
+		sleep( 1 );
+		$second = $this->render();
+
+		$href = $this->signin_href( $first );
+		$this->assertSame( $href, $this->signin_href( $second ), 'Two renders must produce byte-identical intent hrefs.' );
+		$this->assertSame( 'https://events.example/events/show-' . self::EVENT_ID . '/?ec_events_intent_request=subscribe_digest', $href );
+		$this->assertStringNotContainsString( 'ec_events_intent=', $first );
+
+		$this->follow_login_redirect( $first );
+		$claims = extrachill_verify( 'events.archive_intent', (string) $_GET['ec_events_intent'] );
+		$this->assertSame( 'subscribe_digest', $claims['intent'] );
+		$this->assertSame( 'charleston', $claims['term'] );
 	}
 
 	public function test_hook_is_registered_in_action_composition(): void {
