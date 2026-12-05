@@ -7,6 +7,7 @@ except its docs/ directory) changed on main within CHANGE_WINDOW_HOURS.
 """
 
 import argparse
+from fnmatch import fnmatch
 import json
 from pathlib import Path
 import subprocess
@@ -44,22 +45,32 @@ def resolve(component, map_path):
     if isinstance(turns, bool) or not isinstance(turns, int) or not 1 <= turns <= MAX_TURNS_CEILING:
         raise ValueError(f"max_turns must be an integer from 1 to {MAX_TURNS_CEILING}")
     # The agent and the completion validator read these repository-relative
-    # paths; an unscoped ref (e.g. "inc/**") points outside the component.
+    # paths; an unscoped ref (e.g. "inc/**") points at nothing. A component may
+    # also watch another plugin that powers its product, such as link pages.
     for item in config["source_delta"]:
         for ref in item.get("source_refs", []):
-            if not ref.startswith(f"{key}/"):
-                raise ValueError(f"source_delta refs must stay under {key}/: {ref}")
+            if not ref.startswith("plugins/") or ref.count("/") < 2:
+                raise ValueError(f"source_delta refs must be under a plugins/<plugin>/ directory: {ref}")
     for glob in config["bootstrap_contract"].get("required_globs", []):
         if not glob["pattern"].startswith(f"{key}/"):
             raise ValueError(f"bootstrap_contract globs must stay under {key}/: {glob['pattern']}")
     return config
 
 
-def source_changed(component, changed_paths):
-    """True when a changed path is under plugins/<component>/ but outside its docs/."""
+def source_changed(component, changed_paths, source_refs=()):
+    """True when a changed path is under plugins/<component>/ outside its docs/,
+    or matches one of the component's source_delta refs in another plugin."""
     prefix = f"plugins/{component}/"
     docs = f"{prefix}docs/"
-    return any(path.startswith(prefix) and not path.startswith(docs) for path in changed_paths)
+    return any(
+        (path.startswith(prefix) and not path.startswith(docs)) or any(fnmatch(path, ref) for ref in source_refs)
+        for path in changed_paths
+    )
+
+
+def source_refs(component, map_path):
+    config = resolve(component, map_path)
+    return [ref for item in config["source_delta"] for ref in item.get("source_refs", [])]
 
 
 def git_changed_paths(ref="HEAD", hours=CHANGE_WINDOW_HOURS):
@@ -82,7 +93,7 @@ def build_matrix(event, map_path, component=None, changed_paths=None):
     elif event == "schedule":
         if changed_paths is None:
             changed_paths = git_changed_paths()
-        components = [name for name in configured_components(map_path) if source_changed(name, changed_paths)]
+        components = [name for name in configured_components(map_path) if source_changed(name, changed_paths, source_refs(name, map_path))]
     else:
         raise ValueError(f"Unsupported event: {event}")
     return {"include": [{"component": name, "config": resolve(name, map_path)} for name in components]}
