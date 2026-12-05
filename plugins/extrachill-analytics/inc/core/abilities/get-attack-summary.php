@@ -37,7 +37,7 @@ function extrachill_analytics_register_attack_summary_ability() {
 				'properties' => array(
 					'days'     => array(
 						'type'        => 'integer',
-						'description' => __( 'Number of days to look back. 0 for all time.', 'extrachill-analytics' ),
+						'description' => __( 'Number of days to look back. 0 for all retained history (these events are deleted after 90 days).', 'extrachill-analytics' ),
 						'default'     => 28,
 					),
 					'group_by' => array(
