@@ -16,6 +16,22 @@ query with the shared retention/recurring filters; a scoped `posts_pre_query`
 callback substitutes one aggregate SELECT over that limited query. It avoids
 loading posts or caching empty query results. Empty pages have no fabricated date.
 
+### Cached index snapshot (#2219)
+
+The exact page count needs the recurring-window `ROW_NUMBER()` over every
+upcoming date, and so does each page's lastmod aggregate; at ~38k upcoming dates
+the index took ~40 s. `get_max_num_pages()` and the upcoming `lastmod` entries
+now read one transient snapshot (`ec_seo_upcoming_sitemap_index`: page count plus
+per-page lastmod), built by `refresh_snapshot()` with the same WP_Query
+membership as `get_url_list()`.
+
+- An hourly cron (`ec_seo_refresh_upcoming_sitemap_index`) keeps it fresh.
+- Publishing, editing, or unpublishing an event marks it stale and queues one
+  debounced refresh (60 s). Stale snapshots are still served, so the index never
+  recounts while a snapshot exists. Only a missing snapshot (first hit or cache
+  flush) computes inline. The transient expires after a day as a safety net.
+- Core ID-ordered event pages keep their live per-page aggregate.
+
 ### Decisions
 
 - Keep upcoming URLs in the existing ID-ordered sitemap pages too. Cross-sitemap

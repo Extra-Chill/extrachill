@@ -49,22 +49,16 @@ function ec_seo_sitemap_gmt_lastmod( $datetime ) {
 }
 
 /**
- * Compute MAX over precisely the ordered, limited page, not the entire subtype.
- * WP_Query builds the SQL (including retention and recurring exclusions), but
- * posts_pre_query prevents its normal SELECT and any object/cache hydration.
- * One aggregate SELECT per page; no event IDs are materialized in PHP.
+ * Newest post_modified_gmt over precisely the ordered, limited page, not the
+ * entire subtype. WP_Query builds the SQL (including retention and recurring
+ * exclusions), but posts_pre_query prevents its normal SELECT and any
+ * object/cache hydration. One aggregate SELECT; no event IDs in PHP.
  *
- * @param array  $entry Index entry.
- * @param string $type Provider object type.
- * @param string $subtype Subtype.
- * @param int    $page Page number.
- * @return array
+ * @param int  $page     Page number.
+ * @param bool $upcoming Upcoming lane (true) or core ID-ordered event pages.
+ * @return string|null MySQL GMT datetime, or null for an empty page.
  */
-function ec_seo_event_sitemap_index_entry( $entry, $type, $subtype, $page ) {
-	$upcoming = 'upcoming-events' === $type;
-	if ( ! $upcoming && ( 'posts' !== $type || 'data_machine_events' !== $subtype ) ) {
-		return $entry;
-	}
+function ec_seo_event_sitemap_page_lastmod( $page, $upcoming ) {
 	$provider = new EC_Sitemaps_Upcoming_Provider();
 	$args     = $provider->event_query_args( $page, $upcoming );
 	// Core posts pages use the posts limit, which may differ from this provider.
@@ -91,9 +85,69 @@ function ec_seo_event_sitemap_index_entry( $entry, $type, $subtype, $page ) {
 	} finally {
 		remove_filter( 'posts_pre_query', $aggregate, 10 );
 	}
-	if ( $lastmod && '0000-00-00 00:00:00' !== $lastmod ) {
+	return ( $lastmod && '0000-00-00 00:00:00' !== $lastmod ) ? $lastmod : null;
+}
+
+/**
+ * Page-specific index lastmod. Upcoming pages read the cached index snapshot
+ * (each live aggregate re-runs the recurring window); core event pages and
+ * uncached upcoming pages aggregate live.
+ *
+ * @param array  $entry Index entry.
+ * @param string $type Provider object type.
+ * @param string $subtype Subtype.
+ * @param int    $page Page number.
+ * @return array
+ */
+function ec_seo_event_sitemap_index_entry( $entry, $type, $subtype, $page ) {
+	$upcoming = 'upcoming-events' === $type;
+	if ( ! $upcoming && ( 'posts' !== $type || 'data_machine_events' !== $subtype ) ) {
+		return $entry;
+	}
+	$snapshot = $upcoming ? EC_Sitemaps_Upcoming_Provider::get_snapshot() : null;
+	if ( null !== $snapshot && isset( $snapshot['lastmods'] ) && array_key_exists( (int) $page, $snapshot['lastmods'] ) ) {
+		$lastmod = $snapshot['lastmods'][ (int) $page ];
+	} else {
+		$lastmod = ec_seo_event_sitemap_page_lastmod( $page, $upcoming );
+	}
+	if ( $lastmod ) {
 		$entry['lastmod'] = ec_seo_sitemap_gmt_lastmod( $lastmod );
 	}
 	return $entry;
 }
 add_filter( 'wp_sitemaps_index_entry', __NAMESPACE__ . '\\ec_seo_event_sitemap_index_entry', 10, 4 );
+
+/** Recompute the cached upcoming index snapshot (hourly and after event changes). */
+function ec_seo_refresh_upcoming_sitemap_index() {
+	$provider = new EC_Sitemaps_Upcoming_Provider();
+	if ( $provider->is_available() ) {
+		$provider->refresh_snapshot();
+	}
+}
+add_action( EC_Sitemaps_Upcoming_Provider::REFRESH_HOOK, __NAMESPACE__ . '\\ec_seo_refresh_upcoming_sitemap_index' );
+
+/** Keep the snapshot warm on sites that own event dates. */
+add_action(
+	'init',
+	function () {
+		$provider = new EC_Sitemaps_Upcoming_Provider();
+		if ( $provider->is_available() && ! wp_next_scheduled( EC_Sitemaps_Upcoming_Provider::REFRESH_HOOK ) ) {
+			wp_schedule_event( time(), 'hourly', EC_Sitemaps_Upcoming_Provider::REFRESH_HOOK );
+		}
+	}
+);
+
+/**
+ * Publishing, editing, or unpublishing an event can change membership.
+ *
+ * @param string   $new_status New status.
+ * @param string   $old_status Old status.
+ * @param \WP_Post $post       Post.
+ */
+function ec_seo_upcoming_sitemap_on_status_transition( $new_status, $old_status, $post ) {
+	if ( 'data_machine_events' === $post->post_type
+		&& ( 'publish' === $new_status || 'publish' === $old_status ) ) {
+		EC_Sitemaps_Upcoming_Provider::invalidate();
+	}
+}
+add_action( 'transition_post_status', __NAMESPACE__ . '\\ec_seo_upcoming_sitemap_on_status_transition', 10, 3 );
