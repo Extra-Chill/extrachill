@@ -783,7 +783,9 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
     ...(theme.activateStep ? [theme.activateStep] : []),
     activationAssertionStep(topology, activationMatrix, components.excludedComponents, includeExcluded),
     ...additionalPrepareSteps,
-    ...topology.sites.map((site) => browserProbeStep(site)),
+    // Anonymous homepage probes are the deploy gate's check. A journey run
+    // judges its own pages, so it skips them (about 25 s per boot).
+    ...(journeys.length > 0 ? [] : topology.sites.map((site) => browserProbeStep(site))),
     ...journeySteps,
     ...additionalPostSteps,
   ];

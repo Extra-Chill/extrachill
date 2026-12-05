@@ -277,7 +277,8 @@ try {
   const firstJourneyIndex = kinds.indexOf('journey-seed');
   assert.ok(firstJourneyIndex > 0, 'journey seed step exists');
   assert.equal(kinds[kinds.indexOf('extrachill-network-assertion')], 'extrachill-network-assertion');
-  assert.ok(firstJourneyIndex > kinds.lastIndexOf('extrachill-network-baseline-page-load'), 'journeys run after the full baseline');
+  assert.ok(firstJourneyIndex > kinds.indexOf('extrachill-network-assertion'), 'journeys run after activation and the per-site assertion');
+  assert.ok(!kinds.includes('extrachill-network-baseline-page-load'), 'journey runs skip the gate-only homepage probes');
   const gradeIndex = kinds.lastIndexOf('journey-grade');
   assert.ok(gradeIndex > firstJourneyIndex, 'grade runs after the journey steps');
   for (let i = firstJourneyIndex + 1; i < gradeIndex; ++i) {
