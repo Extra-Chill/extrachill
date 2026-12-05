@@ -10,6 +10,9 @@
     "tests/qr-code-logo-smoke.php": {
       "environment": "standalone-php"
     },
+    "tests/qr-code-art-smoke.php": {
+      "environment": "standalone-php"
+    },
     "tests/rate-limit-smoke.php": {
       "environment": "standalone-php"
     },

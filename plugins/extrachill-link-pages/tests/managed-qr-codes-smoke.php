@@ -106,6 +106,20 @@ namespace {
 	$logo_code = ec_managed_qr_execute( 'create', array_merge( $input, array( 'logo' => 'default' ) ) );
 	check( 'default' === $logo_code['qr_input']['logo'], 'create stores logo' );
 	ec_managed_qr_execute( 'delete', array( 'id' => $logo_code['id'] ) );
+	check( null === ec_managed_qr_execute( 'update', array( 'id' => $id ) )['art'], 'no art by default' );
+	$art = ec_managed_qr_execute( 'update', array( 'id' => $id, 'art_image' => 'https://extrachill.com/wp-content/uploads/photo.jpg' ) );
+	check( array( 'url' => $created['short_url'], 'style' => 'art', 'image' => 'https://extrachill.com/wp-content/uploads/photo.jpg' ) === $art['qr_input'], 'art photo forwarded as style/image in qr_input' );
+	$tuned = ec_managed_qr_execute( 'update', array( 'id' => $id, 'art_image' => 77, 'art_dot' => 0.4, 'art_strength' => '0.35', 'logo' => 'default' ) );
+	check( array( 'url' => $created['short_url'], 'style' => 'art', 'image' => 77, 'dot' => 0.4, 'strength' => 0.35 ) === $tuned['qr_input'], 'art dot/strength forwarded; art replaces logo in qr_input' );
+	check( 'default' === $tuned['logo'] && array( 'image' => 77, 'dot' => 0.4, 'strength' => 0.35 ) === $tuned['art'], 'art and logo both stored' );
+	check( 'qr_invalid_art' === ec_managed_qr_execute( 'update', array( 'id' => $id, 'art_image' => 'default' ) )->code, 'brand mark is not an art photo' );
+	check( 'qr_invalid_art' === ec_managed_qr_execute( 'update', array( 'id' => $id, 'art_dot' => 'big' ) )->code, 'non-numeric art_dot rejected' );
+	$cleared = ec_managed_qr_execute( 'update', array( 'id' => $id, 'art_image' => '', 'art_dot' => null, 'art_strength' => '' ) );
+	check( null === $cleared['art'] && array( 'url' => $created['short_url'], 'logo' => 'default' ) === $cleared['qr_input'], 'clearing art restores the logo qr_input' );
+	ec_managed_qr_execute( 'update', array( 'id' => $id, 'logo' => '' ) );
+	$art_code = ec_managed_qr_execute( 'create', array_merge( $input, array( 'art_image' => 12 ) ) );
+	check( 'art' === $art_code['qr_input']['style'] && 12 === $art_code['qr_input']['image'], 'create stores art photo' );
+	ec_managed_qr_execute( 'delete', array( 'id' => $art_code['id'] ) );
 	foreach ( array( 3, 2, 0 ) as $user ) {
 		$GLOBALS['user'] = $user;
 		$GLOBALS['members']['artist:7:2']['status'] = 'revoked';

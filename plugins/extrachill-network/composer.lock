@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "1d68b36e655157515878aff7f4c30254",
+    "content-hash": "a56e661abb58dec1a906d2c88aebd2f1",
     "packages": [
         {
             "name": "bacon/bacon-qr-code",
@@ -182,9 +182,7 @@
                 }
             ],
             "time": "2025-07-13T19:59:45+00:00"
-        }
-    ],
-    "packages-dev": [
+        },
         {
             "name": "khanamiryan/qrcode-detector-decoder",
             "version": "2.0.3",
@@ -244,6 +242,7 @@
             "time": "2025-06-10T08:44:02+00:00"
         }
     ],
+    "packages-dev": [],
     "aliases": [],
     "minimum-stability": "stable",
     "stability-flags": {},

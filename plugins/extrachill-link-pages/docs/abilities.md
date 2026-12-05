@@ -127,12 +127,13 @@ The output schema is free-form. Rules that apply to all five:
 
 - **Permission:** `is_user_logged_in`. Each execute callback then switches to the Link Pages storage blog. Every operation except `list` requires an active membership on the owning team (`TeamMembershipRepository`) or a super admin. Failure returns `qr_forbidden` (403).
 - **Exposure:** `show_in_rest` true, so the abilities can be run at `/wp-abilities/v1/abilities/<name>/run`. The QR Code Generator block's "My QR codes" panel calls them (`plugins/extrachill-content-blocks/src/blocks/qr-code-generator/managed.tsx`). No `extrachill-api` route or `wp extrachill` command found.
-- **Record shape:** returned records are `{ id, label, code, short_url, destination, logo, qr_input, team_type, team_id, scans }`. `short_url` is `<link_pages site>/q/<code>`. `logo` is the stored center logo or null. `qr_input` is ready-made input for `extrachill/generate-qr-code` (`{ url: short_url }`, plus `logo` when set); the generator resolves the logo safely and falls back to the plain QR if it cannot. `scans` is the sum of retained daily rows in the Analytics link-page clicks table, which covers about 90 days.
+- **Record shape:** returned records are `{ id, label, code, short_url, destination, logo, art, qr_input, team_type, team_id, scans }`. `short_url` is `<link_pages site>/q/<code>`. `logo` is the stored center logo or null. `art` is `{ image, dot, strength }` (dot/strength null when unset) when an art photo is stored, else null; create/update accept `art_image` (attachment ID or image URL; empty clears), `art_dot`, and `art_strength` (numbers; empty clears). `qr_input` is ready-made input for `extrachill/generate-qr-code`: `{ url: short_url }`, plus `logo` when set, or, when an art photo is set, `style: "art"`, `image`, and any stored `dot`/`strength` instead of the logo (the generator lets art win over logo). The generator resolves the logo/photo safely and falls back to the plain QR if it cannot, or if the art render does not decode. Short extrachill.link URLs give low-density codes, which make much cleaner art QRs than long URLs. `scans` is the sum of retained daily rows in the Analytics link-page clicks table, which covers about 90 days.
 - **Common errors:**
   - `qr_storage_unavailable`: no Link Pages storage blog.
   - `qr_not_found` (404): the code is missing, not a published QR post, or not readable.
   - `qr_invalid_url` (400): the destination is not a full http(s) URL.
   - `qr_invalid_logo` (400): `logo` is not an attachment ID, http(s) URL, or `"default"`.
+  - `qr_invalid_art` (400): `art_image` is not an attachment ID or http(s) URL, or `art_dot`/`art_strength` is not numeric.
 
 The full design is in [managed-qr-codes.md](managed-qr-codes.md).
 
