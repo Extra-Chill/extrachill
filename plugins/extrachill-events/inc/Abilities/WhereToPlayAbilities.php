@@ -170,7 +170,7 @@ class WhereToPlayAbilities {
 	 * @return array|\WP_Error
 	 */
 	public static function run( array $input, string $surface = '' ) {
-		$trusted = defined( 'WP_CLI' ) && WP_CLI;
+		$trusted = defined( 'WP_CLI' ) ? wp_validate_boolean( constant( 'WP_CLI' ) ) : false;
 		$surface = sanitize_key( $surface );
 		$context = array(
 			'user_id' => get_current_user_id(),

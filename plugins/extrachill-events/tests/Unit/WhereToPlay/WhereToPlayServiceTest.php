@@ -22,7 +22,7 @@ require_once dirname( __DIR__, 3 ) . '/inc/core/WhereToPlay/WhereToPlayGraph.php
 require_once dirname( __DIR__, 3 ) . '/inc/core/WhereToPlay/WhereToPlayService.php';
 
 /** In-memory events graph for one artist + city fixture. */
-final class WhereToPlayFakeGraph {
+final class WhereToPlayFakeGraph implements WhereToPlayGraphInterface {
 
 	/** @var array<string,int> Call counts by method. */
 	public array $calls = array();

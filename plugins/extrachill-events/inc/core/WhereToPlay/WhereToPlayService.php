@@ -76,7 +76,7 @@ class WhereToPlayService {
 	/**
 	 * Graph reader (see WhereToPlayGraph).
 	 *
-	 * @var object
+	 * @var WhereToPlayGraphInterface
 	 */
 	private $graph;
 
@@ -116,9 +116,9 @@ class WhereToPlayService {
 	private $local_support;
 
 	/**
-	 * Venue action resolver.
+	 * Venue action resolver; filter output is untrusted.
 	 *
-	 * @var callable(int,array):array
+	 * @var callable(int,array):mixed
 	 */
 	private $venue_action;
 

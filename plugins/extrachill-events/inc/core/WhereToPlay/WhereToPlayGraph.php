@@ -21,8 +21,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/WhereToPlayGraphInterface.php';
+
 /** Reads the artist, venue, location, genre and promoter graph. */
-class WhereToPlayGraph {
+class WhereToPlayGraph implements WhereToPlayGraphInterface {
 
 	/** Event post type owned by data-machine-events. */
 	public const POST_TYPE = 'data_machine_events';
@@ -363,7 +365,7 @@ class WhereToPlayGraph {
 			return null;
 		}
 		$term = get_term_by( 'slug', $slug, $taxonomy );
-		if ( ! $term || is_wp_error( $term ) ) {
+		if ( ! $term ) {
 			return null;
 		}
 		return array(
