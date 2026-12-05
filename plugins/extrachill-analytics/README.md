@@ -22,6 +22,17 @@ The ExtraChill Analytics plugin provides comprehensive view tracking and analyti
 - **Asset Versioning**: Automatic cache busting using `filemtime()` on all enqueued assets
 - **Conditional Loading**: Frontend tracking loads on eligible public routes, while the admin dashboard loads only on the analytics page
 
+## Event retention
+
+Diagnostic event types are deleted once they are older than 90 days: `404_error`, `search`, `search_attack`, `redirect_fire` and `bridge_impression`. Every other type is kept, including `pageview`, `cta_click`, `share_click`, `experiment_*`, `form_submit`, `calendar_query` and `outbound_click` (which has a documented all-time report). Reports on the pruned types that accept `days=0` now cover the retained 90 days.
+
+The pass runs daily as the `analytics_event_retention` Data Machine system task on the network main site, deleting in batches by id with a per-run cap (200,000 rows by default) so a backlog drains over several runs. Disable it with `wp datamachine settings set analytics_event_retention_enabled false`. Run it by hand with:
+
+```
+wp extrachill-analytics prune-events --dry-run   # eligible rows per type, nothing deleted
+wp extrachill-analytics prune-events --max-rows=500000
+```
+
 ## Beacon authentication
 
 The shared PHP beacon URL builder adds a `wp_rest` nonce as `_wpnonce` only

@@ -34,6 +34,7 @@ register_activation_hook( __FILE__, 'extrachill_analytics_activate' );
 // Core functionality (network-wide).
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/event-types.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/events.php';
+require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/event-retention.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/report-result-cache.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/network-density.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/date-range.php';

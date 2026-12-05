@@ -27,7 +27,7 @@ function extrachill_analytics_register_bridge_ctr_ability() {
 				'properties' => array(
 					'days'       => array(
 						'type'        => 'integer',
-						'description' => __( 'Number of days to look back. 0 for all available history within max_events.', 'extrachill-analytics' ),
+						'description' => __( 'Number of days to look back. 0 for all retained history (impressions are deleted after 90 days) within max_events.', 'extrachill-analytics' ),
 						'default'     => 28,
 					),
 					'blog_id'    => array(
