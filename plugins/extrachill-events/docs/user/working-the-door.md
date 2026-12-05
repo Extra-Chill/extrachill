@@ -32,7 +32,7 @@ Then the check-in lists. Each list is its own section, sorted A to Z, with its o
 - **Guest list**: people on the guest list, including comps and password claims, guests a band added, and people who marked themselves Going with their Extra Chill account and got a pass.
 - **Your own lists**, such as "WholyTickets" or "Paper list", one section each. See [Add Many Names at Once](hosting-a-guest-list.md#add-many-names-at-once).
 - **Extra Chill tickets**: ticket buyers, marked "Ticket ·" before their name.
-- **Eventbrite**: buyers you brought over from Eventbrite.
+- **Ticket seller lists**, such as Eventbrite or Wholly Ticket: buyers you brought over from those sellers, each in their seller's own section. See [Bring In Ticket Buyers](hosting-a-guest-list.md#bring-in-ticket-buyers).
 - **Venue list** and **Promoter list**: people on the venue's or promoter's standing list. See [Venue and Promoter Guest Lists](venue-and-promoter-guest-lists.md).
 
 A list with nobody on it doesn't show.

@@ -80,7 +80,7 @@ Take show requests from artists, set up the form they fill out, and choose how d
 
 ### Venue
 
-Update your **Public venue profile**: your venue name, description, address, phone, website, and capacity. Only the venue name is required. These details show on your venue page.
+Update your **Public venue profile**: your venue name, description, address, phone, website, and capacity. Only the venue name is required. These details show on your venue page. Under **Venue logo**, tap **Upload logo** to add one, **Replace logo** to change it, or **Remove logo** to take it off. Your logo also shows on your venue's Link Page.
 
 ### Calendar Feed
 

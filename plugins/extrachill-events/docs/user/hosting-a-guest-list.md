@@ -82,7 +82,7 @@ Tap **Guest / Attendee Check-In** on the show's page, tap **Setup**, then open *
 - **Type or paste names, one per line.** "Jake +2" adds Jake with 2 guests.
 - **Add a file.** Pick a photo or screenshot of a list, a ticket buyer spreadsheet, or a text file of names. A photo is read for you to check first (see below). A buyer spreadsheet from Eventbrite or Wholly Ticket is recognized by its columns and goes on the list under that app's name. Any other spreadsheet or text file is one name per line; the first column is the name, and a "Name" header row is skipped.
 
-To keep these names apart from your guest list, type a list name under **Add to list**, such as "WholyTickets" for buyers from another ticketing app, or "Paper list" for a cash list. Leave it blank for the guest list. Lists you already made are suggested as you type. On the check-in screen, each list gets its own section, A to Z, after the guest list.
+To keep these names apart from your guest list, type a list name under **Add to list**, such as "WholyTickets" for buyers from another ticketing app, or "Paper list" for a cash list. Leave it blank for the guest list. Lists you already made are suggested as you type. On the check-in screen, each list gets its own section, A to Z, after the guest list. Ticket buyers from a seller's spreadsheet also get their own named section. See [Bring In Ticket Buyers](#bring-in-ticket-buyers).
 
 Tap **Add names**. Blank lines are skipped. A name already on any of the show's lists, or listed twice, is added once. You'll see how many were added, how many were already on the list, and how many didn't fit because the list is full.
 
@@ -102,18 +102,18 @@ Nothing goes on the list yet. **Import list** comes back with the names it read 
 - If no names could be read, you'll see a message. Try a clearer, closer photo, or type the names.
 - On the check-in list, these names show "Photo import".
 
-## Bring Your Eventbrite List
+## Bring In Ticket Buyers
 
-Selling the same show on Eventbrite too? Put those buyers on your check-in list so the door checks everyone in from one list.
+Selling the same show on Eventbrite, Wholly Ticket, or somewhere else too? Put those buyers on your check-in list so the door checks everyone in from one list. The guest list has to be on first.
 
-1. In Eventbrite, open the event, go to **Reports**, then **Attendee summary**, and export the spreadsheet file.
-2. In **Setup**, open **Import list**, tap **Add a file**, choose that file, and tap **Add names**. The Eventbrite columns are recognized for you. For more choices, such as your venue's show-updates list, tap **Eventbrite and venue show-updates options**.
+1. Export the buyer spreadsheet from the other seller. In Eventbrite, open the event, go to **Reports**, then **Attendee summary**, and export it. From Wholly Ticket, export the show's buyer list.
+2. In **Setup**, open **Import list**, tap **Add a file**, choose that file, and tap **Add names**. Eventbrite and Wholly Ticket columns are recognized for you. For more choices, such as picking the seller yourself, a name column, or your venue's show-updates list, tap **Eventbrite and venue show-updates options**.
 
-Each attending ticket shows up on the check-in list by name, in the **Eventbrite** section with "Eventbrite" under the name. Refunded, cancelled, and transferred tickets are skipped. Nobody gets emailed and no email addresses are kept. Their Eventbrite tickets don't scan here, so the door finds them by name and taps **Check in**.
+Each seller's buyers get their own section on the check-in list, such as "Eventbrite" or "Wholly Ticket". Buyers from **Other spreadsheet** show under "Imported". A buyer with more than one ticket shows as one name with "+1" passes. Refunded, cancelled, and transferred tickets, and rows with no name, are skipped. Nobody gets emailed, and no email addresses or phone numbers are kept. Their tickets from the other seller don't scan here, so the door finds them by name and taps **Check in**.
 
-Upload a newer export any time, like the afternoon of the show. Only new tickets are added. Imported buyers count toward your spots, since they'll be in the room.
+Upload a newer spreadsheet any time, like the afternoon of the show. Only new buyers are added.
 
-Want to invite buyers to get emails about future shows instead? See [Importing Eventbrite Buyers to Your Venue List](importing-eventbrite-buyers-to-your-venue-list.md). That uses a different report with consent information.
+Want to invite Eventbrite buyers to get emails about future shows instead? See [Importing Eventbrite Buyers to Your Venue List](importing-eventbrite-buyers-to-your-venue-list.md). That uses a different report with consent information.
 
 ## Band Spots
 
