@@ -56,6 +56,9 @@ class WhereToPlayRouteTest extends WP_UnitTestCase {
 			)
 		);
 
+		// Keep dispatch local: affinity forwarding to the events site needs HTTP.
+		remove_filter( 'rest_pre_dispatch', 'extrachill_api_route_affinity_dispatch', 10 );
+
 		$GLOBALS['wp_rest_server'] = null;
 	}
 
@@ -66,6 +69,7 @@ class WhereToPlayRouteTest extends WP_UnitTestCase {
 		}
 		$GLOBALS['wp_rest_server'] = null;
 		unset( $_SERVER['REMOTE_ADDR'] );
+		add_filter( 'rest_pre_dispatch', 'extrachill_api_route_affinity_dispatch', 10, 3 );
 		parent::tear_down();
 	}
 
