@@ -112,7 +112,7 @@ final class NetworkAbilityCall {
 		InvocationContext::record( $name, $site_key ?? NetworkDispatch::local_site_key() );
 
 		if ( null !== $site_key ) {
-			$unknown = $this->reject_unknown_parameters( $name, $parameters, NetworkDispatch::remote_input_schema( $site_key, $name ) );
+			$unknown = $this->reject_unknown_parameters( $name, $parameters, static fn() => NetworkDispatch::remote_input_schema( $site_key, $name ) );
 			if ( null !== $unknown ) {
 				return $unknown;
 			}
@@ -215,7 +215,7 @@ final class NetworkAbilityCall {
 
 		InvocationContext::record( $name, $site_key );
 
-		$unknown = $this->reject_unknown_parameters( $name, $parameters, NetworkDispatch::remote_input_schema( $site_key, $name ) );
+		$unknown = $this->reject_unknown_parameters( $name, $parameters, static fn() => NetworkDispatch::remote_input_schema( $site_key, $name ) );
 		if ( null !== $unknown ) {
 			return $unknown;
 		}
@@ -246,7 +246,7 @@ final class NetworkAbilityCall {
 			);
 		}
 
-		$unknown = $this->reject_unknown_parameters( $name, $parameters, NetworkDispatch::local_input_schema( $name ) );
+		$unknown = $this->reject_unknown_parameters( $name, $parameters, static fn() => NetworkDispatch::local_input_schema( $name ) );
 		if ( null !== $unknown ) {
 			return $unknown;
 		}
@@ -319,11 +319,19 @@ final class NetworkAbilityCall {
 	 * without `properties` (e.g. a remote listing that did not include them),
 	 * passes through unchanged.
 	 *
-	 * @param array<string,mixed>      $parameters Caller parameters.
-	 * @param array<string,mixed>|null $schema     Target input schema, if known.
+	 * The schema is resolved lazily so a call without parameters never
+	 * triggers a remote ability listing request.
+	 *
+	 * @param array<string,mixed>                  $parameters      Caller parameters.
+	 * @param callable():(array<string,mixed>|null) $schema_resolver Returns the target input schema, if known.
 	 */
-	private function reject_unknown_parameters( string $name, array $parameters, ?array $schema ): ?\WP_Error {
-		if ( array() === $parameters || null === $schema ) {
+	private function reject_unknown_parameters( string $name, array $parameters, callable $schema_resolver ): ?\WP_Error {
+		if ( array() === $parameters ) {
+			return null;
+		}
+
+		$schema = $schema_resolver();
+		if ( ! is_array( $schema ) ) {
 			return null;
 		}
 
