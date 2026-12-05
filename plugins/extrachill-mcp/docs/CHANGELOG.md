@@ -2,6 +2,16 @@
 
 Maintained by Homeboy. Do not edit by hand.
 
+## [0.4.2] - 2026-12-05
+
+### Fixed
+- reject unknown parameter keys in ability-call
+
+## [0.4.1] - 2026-12-04
+
+### Fixed
+- list remote abilities with their full input schema
+
 ## [0.4.0] - 2026-12-03
 
 ### Added

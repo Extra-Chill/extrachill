@@ -52,6 +52,18 @@ final class NetworkDispatch {
 	private const LIST_CACHE_TTL = 600;
 
 	/**
+	 * Fields requested from a remote site's ability collection.
+	 *
+	 * The full `input_schema` is requested (not just `required`) so remote
+	 * abilities carry their optional properties — type, description, enum,
+	 * default — exactly like local ones. ability-search compacts it for
+	 * display and ability-call relies on it to validate argument keys. The
+	 * value is part of the list cache key so a field change invalidates
+	 * lists cached under the old shape.
+	 */
+	public const LIST_FIELDS = 'name,label,description,category,input_schema';
+
+	/**
 	 * Whether extrachill-network's site-key registry and dispatcher are
 	 * available in this process.
 	 */
@@ -287,7 +299,7 @@ final class NetworkDispatch {
 		}
 
 		$ttl       = (int) apply_filters( 'extrachill_mcp_ability_list_ttl', self::LIST_CACHE_TTL, $site_key );
-		$cache_key = 'extrachill_mcp_abilities_' . md5( $site_key . '|' . $category );
+		$cache_key = 'extrachill_mcp_abilities_' . md5( self::LIST_FIELDS . '|' . $site_key . '|' . $category );
 		if ( $ttl > 0 ) {
 			$cached = get_site_transient( $cache_key );
 			if ( is_array( $cached ) ) {
@@ -307,7 +319,7 @@ final class NetworkDispatch {
 				$query = array(
 					'per_page' => 100,
 					'page'     => $page,
-					'_fields'  => 'name,label,description,category,input_schema.required',
+					'_fields'  => self::LIST_FIELDS,
 				);
 				if ( '' !== $category ) {
 					$query['category'] = $category;
@@ -342,6 +354,54 @@ final class NetworkDispatch {
 		}
 
 		return $abilities;
+	}
+
+	/**
+	 * The input schema a remote site's REST ability listing reports for one
+	 * ability, or null when the listing is unavailable or does not include
+	 * the ability.
+	 *
+	 * Reads through list_abilities() (and so its cache). The schema is only
+	 * as complete as the listing's `_fields` selection: a schema without
+	 * `properties` is returned as-is and callers must treat it as "unknown
+	 * shape", not "accepts nothing".
+	 *
+	 * @return array<string,mixed>|null
+	 */
+	public static function remote_input_schema( string $site_key, string $ability_name ): ?array {
+		$abilities = self::list_abilities( $site_key );
+
+		if ( is_wp_error( $abilities ) ) {
+			return null;
+		}
+
+		foreach ( $abilities as $record ) {
+			$record_name = isset( $record['name'] ) ? (string) $record['name'] : '';
+			if ( $record_name === $ability_name ) {
+				return isset( $record['input_schema'] ) && is_array( $record['input_schema'] ) ? $record['input_schema'] : null;
+			}
+		}
+
+		return null;
+	}
+
+	/**
+	 * The input schema of a locally-registered ability, or null when it is
+	 * not registered here.
+	 *
+	 * @return array<string,mixed>|null
+	 */
+	public static function local_input_schema( string $ability_name ): ?array {
+		if ( ! function_exists( 'wp_has_ability' ) || ! function_exists( 'wp_get_ability' ) || ! wp_has_ability( $ability_name ) ) {
+			return null;
+		}
+
+		$ability = wp_get_ability( $ability_name );
+		if ( ! $ability instanceof \WP_Ability ) {
+			return null;
+		}
+
+		return $ability->get_input_schema();
 	}
 
 	/**

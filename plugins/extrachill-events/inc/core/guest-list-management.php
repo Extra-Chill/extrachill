@@ -456,8 +456,8 @@ function extrachill_events_take_guest_list_image_review( int $event_id ): ?array
 }
 
 /**
- * Host panel "Bring your Eventbrite list" upload, through
- * extrachill/import-eventbrite-attendees.
+ * Host panel "Import a ticket list" upload (Eventbrite, Wholly Ticket, or any
+ * buyer spreadsheet), through extrachill/import-ticket-spreadsheet.
  */
 function extrachill_events_import_eventbrite_attendees_from_panel(): void {
 	$event_id = isset( $_POST['event_id'] ) ? absint( $_POST['event_id'] ) : 0;
@@ -466,7 +466,7 @@ function extrachill_events_import_eventbrite_attendees_from_panel(): void {
 	$file = $_FILES['eventbrite_csv'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Upload metadata; contents are parsed as CSV, never stored as a file.
 	if ( ! is_array( $file ) || UPLOAD_ERR_OK !== (int) ( $file['error'] ?? UPLOAD_ERR_NO_FILE ) || ! is_uploaded_file( (string) $file['tmp_name'] ) ) {
 		wp_die(
-			esc_html__( 'Choose the Eventbrite attendee spreadsheet file to upload.', 'extrachill-events' ),
+			esc_html__( 'Choose the buyer spreadsheet to upload.', 'extrachill-events' ),
 			'',
 			array(
 				'response'  => 400,
@@ -485,9 +485,11 @@ function extrachill_events_import_eventbrite_attendees_from_panel(): void {
 		);
 	}
 
-	$mode = isset( $_POST['mode'] ) ? sanitize_text_field( wp_unslash( $_POST['mode'] ) ) : 'door_list';
-	$csv  = (string) file_get_contents( (string) $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading the PHP upload temp file.
-	$args = extrachill_events_eventbrite_import_summary( $event_id, $csv, $mode );
+	$mode        = isset( $_POST['mode'] ) ? sanitize_text_field( wp_unslash( $_POST['mode'] ) ) : 'door_list';
+	$vendor      = isset( $_POST['vendor'] ) ? sanitize_key( wp_unslash( $_POST['vendor'] ) ) : 'eventbrite';
+	$name_column = isset( $_POST['name_column'] ) ? sanitize_text_field( wp_unslash( $_POST['name_column'] ) ) : '';
+	$csv         = (string) file_get_contents( (string) $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading the PHP upload temp file.
+	$args        = extrachill_events_eventbrite_import_summary( $event_id, $csv, $mode, $vendor, $name_column );
 
 	wp_safe_redirect( extrachill_events_guest_list_host_tools_url( $event_id, 'ec-eventbrite-import', $args ) );
 	exit;
@@ -498,18 +500,22 @@ add_action( 'admin_post_ec_eventbrite_import', 'extrachill_events_import_eventbr
  * Run the panel import and return counts for the Host tools redirect.
  * The ability checks permission and mode; its errors use the form's error page.
  *
- * @param int    $event_id Event post ID.
- * @param string $csv      Uploaded report contents.
- * @param string $mode     Import destination.
+ * @param int    $event_id    Event post ID.
+ * @param string $csv         Uploaded spreadsheet contents.
+ * @param string $mode        Import destination.
+ * @param string $vendor      Ticket vendor the spreadsheet came from.
+ * @param string $name_column Optional header of the buyer-name column.
  * @return array<string, string> Display-only redirect arguments, without CSV data.
  */
-function extrachill_events_eventbrite_import_summary( int $event_id, string $csv, string $mode ): array {
+function extrachill_events_eventbrite_import_summary( int $event_id, string $csv, string $mode, string $vendor = 'eventbrite', string $name_column = '' ): array {
 	$result = extrachill_events_run_guest_list_form_ability(
-		'extrachill/import-eventbrite-attendees',
+		'extrachill/import-ticket-spreadsheet',
 		array(
-			'event_id' => $event_id,
-			'csv'      => $csv,
-			'mode'     => $mode,
+			'event_id'    => $event_id,
+			'csv'         => $csv,
+			'mode'        => $mode,
+			'vendor'      => $vendor,
+			'name_column' => $name_column,
 		)
 	);
 

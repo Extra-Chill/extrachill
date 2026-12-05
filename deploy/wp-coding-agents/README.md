@@ -20,7 +20,10 @@ status, the poller verifies VERSION reached at least the observed release and
 reports the actual bundled Roadie version. Already-running upgrades defer to
 the next tick. Polling is bounded (60 ten-second sleeps, SSH calls limited to
 30 seconds, workflow step limited to 45 minutes). A timeout does not cancel
-the independent systemd upgrade unit; inspect status before retrying.
+the independent systemd upgrade unit. If the host still reports `running`
+when polling ends, the step passes with a notice; the next tick defers while it
+runs, then verifies VERSION, and warns if that unobserved upgrade failed before
+retrying. A timeout without a `running` status still fails.
 
 ## Active sessions / restart trade-off
 

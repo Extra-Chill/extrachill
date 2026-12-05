@@ -42,7 +42,10 @@ $seed_errors = array_values( array_filter( (array) $fixture['seeded'], static fn
 $record( 'seed-gallery', 'Three earlier entrants exist before the personas arrive.', empty( $seed_errors ) ? 'pass' : 'skip', array( 'seeded' => $fixture['seeded'] ) );
 
 $submits = array_values( array_filter( $rest, static fn( $r ) => '/extrachill/v1/content-blocks/photo-contest/submit' === $r['route'] ) );
-$submit  = $submits ? end( $submits ) : null;
+// The entrant's own submit; the other-phone persona submits again later and
+// gets already_entered, which must not mask the first entrant's result.
+$accepted = array_values( array_filter( $submits, static fn( $r ) => 200 === (int) $r['status'] ) );
+$submit   = $accepted ? $accepted[0] : ( $submits ? $submits[0] : null );
 $after   = $observed['entrant-after-submit'] ?? null;
 $record(
 	'entrant-submits-from-phone',
@@ -93,7 +96,13 @@ $record(
 	'entrant-returns-other-phone',
 	'On another phone, typing only their email brings the entrant back to their entry without re-uploading a photo.',
 	is_array( $other ) ? ( ( ! empty( $other['myPanel'] ) && empty( $other['detailsStep'] ) ) ? 'pass' : 'finding' ) : 'skip',
-	array( 'saw' => $other, 'issue' => 'Extra-Chill/extrachill-content-blocks#48' )
+	array(
+		'saw'          => $other,
+		'landing'      => $observed['entrant-other-phone-landing'] ?? null,
+		'after_submit' => $observed['entrant-other-phone-after-submit'] ?? null,
+		'after_email'  => $observed['entrant-other-phone-after-email'] ?? null,
+		'issue'        => 'Extra-Chill/extrachill-content-blocks#48',
+	)
 );
 
 $focused = $observed['voter-focused-state'] ?? null;

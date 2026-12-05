@@ -113,8 +113,18 @@ Registration: [`RsvpPassAbilities.php`](../inc/Abilities/RsvpPassAbilities.php).
 - **Input:** `event_id` (integer, required); `csv` (string, required); `mode` (`door_list` by default, or `venue_list`). `venue_list` requires exactly one venue on the event and the CSV columns `Email`, `Wants Organizer Email` (or `Email Opt-In`), and `Unsubscribed`.
 - **Output:** Integer counts. `door_list`: `added`, `already_listed`, `skipped`. `venue_list`: `imported` (confirmation requests processed), `skipped_no_consent`, `skipped_unsubscribed`, `already_subscribed`, `skipped_duplicate`, `failed`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
-- **Exposure:** `show_in_rest: true`; also used by **Bring your Eventbrite list** in the show's Host tools.
+- **Exposure:** `show_in_rest: true`. Eventbrite preset of `extrachill/import-ticket-spreadsheet` (same keys, so earlier imports stay idempotent).
 - **Side effects:** `door_list` adds new tickets by name without storing emails or emailing attendees. `venue_list` requests confirmation for opted-in, non-unsubscribed buyers and does not subscribe anyone until they confirm. It does not add door passes.
+
+### `extrachill/import-ticket-spreadsheet`
+
+- **Purpose:** Host-only import of another ticket vendor's buyer spreadsheet (Eventbrite, Wholly Ticket, or any CSV with a name column) onto a show's door list, or its venue's show-updates list.
+- **Input:** `event_id` (integer, required); `csv` (string, required; comma, semicolon or tab separated); `vendor` (`eventbrite`, `wholly_ticket`, or `spreadsheet` by default) sets the door source label; `name_column` (string, optional) names the buyer-name column when it is not detected; `mode` (`door_list` by default, or `venue_list` as above).
+- **Detection:** Names come from `First Name` + `Last Name` or a single `Name` / `Buyer` / `Purchaser` / `Customer` / `Ticket Holder` column. Quantity comes from `Quantity` / `Qty` / `Tickets` / `Number of Tickets`; a per-ticket `Attendee #` / `Ticket ID` column makes each row one ticket. Refunded, cancelled, transferred or voided rows are skipped. When no name column is found the error (`ticket_import_name_column_required`, status 400) lists the file's columns in its message and `columns` data.
+- **Output:** Same counts as `extrachill/import-eventbrite-attendees`.
+- **Permission:** Same as `extrachill/import-eventbrite-attendees`.
+- **Exposure:** `show_in_rest: true`; also used by **Import a ticket list** in the show's Host tools.
+- **Side effects:** `door_list` adds one account-less pass per ticket labeled with the vendor ("Mike (Wholly Ticket)"). A quantity above 1 adds grouped companion passes ("Mike +1", "Mike +2") that sort under the buyer. Re-importing only adds new tickets. No email is sent and no email address or phone number is stored.
 
 ### `extrachill/issue-guest-list-pass`
 
@@ -127,7 +137,7 @@ Registration: [`RsvpPassAbilities.php`](../inc/Abilities/RsvpPassAbilities.php).
 
 ### `extrachill/get-event-door-list`
 
-- **Purpose:** Read the same sorted, check-in-ready rows as the web door screen. Includes RSVP passes, paid tickets, host names, band names, Eventbrite imports and venue/promoter standing lists. Accounts marked Going without a pass are excluded, just as on the web check-in list.
+- **Purpose:** Read the same sorted, check-in-ready rows as the web door screen. Includes RSVP passes, paid tickets, host names, band names, ticket spreadsheet imports (Eventbrite, Wholly Ticket) and venue/promoter standing lists. Accounts marked Going without a pass are excluded, just as on the web check-in list.
 - **Input:** `event_id` (integer, required).
 - **Output:** `object {rows: array<object>, total: integer, checked_in: integer}`. Rows contain `pass_id`, `kind` (`attendee`, `guest`, `owner_list`), `label`, `display_name` or `guest_name`, `source`, `source_kind`, `ticket_type`, `status`, `checked_in`, `checked_in_at` (raw timestamp, empty before check-in), and `code`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`, including venue/promoter door staff granted team access via `extrachill/grant-door-access`; otherwise 404/403. Same gate as the web door screen.

@@ -203,7 +203,7 @@ class NetworkDispatchTest extends WP_UnitTestCase {
 				array(
 					'per_page' => 100,
 					'page'     => 1,
-					'_fields'  => 'name,label,description,category,input_schema.required',
+					'_fields'  => 'name,label,description,category,input_schema',
 					'category' => 'venues',
 				),
 				true,

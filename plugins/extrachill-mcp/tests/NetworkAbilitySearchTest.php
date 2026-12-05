@@ -301,6 +301,87 @@ class NetworkAbilitySearchTest extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_select_of_a_remote_ability_includes_its_optional_properties(): void {
+		NetworkStub::$blog_ids = array(
+			'main'   => 1,
+			'studio' => 12,
+		);
+
+		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path, array $args ) {
+			if ( 'studio' !== $site_key ) {
+				return array();
+			}
+
+			$record = array(
+				'name'         => 'intelligence/wiki-create',
+				'label'        => 'Create wiki article',
+				'description'  => 'Create a wiki article.',
+				'category'     => 'intelligence',
+				'input_schema' => array(
+					'type'       => 'object',
+					'required'   => array( 'title' ),
+					'properties' => array(
+						'title'  => array( 'type' => 'string', 'description' => 'Article title.' ),
+						'parent' => array( 'type' => 'integer', 'description' => 'Parent article ID.' ),
+						'status' => array( 'type' => 'string', 'enum' => array( 'draft', 'publish' ), 'default' => 'draft' ),
+					),
+				),
+			);
+
+			return array( self::apply_rest_fields( $record, (string) ( $args['query']['_fields'] ?? '' ) ) );
+		};
+
+		$result = $this->search->execute( array( 'query' => 'select:intelligence/wiki-create' ) );
+
+		$this->assertCount( 1, $result['abilities'] );
+		$schema = $result['abilities'][0]['input_schema'];
+		$this->assertSame( array( 'title' ), $schema['required'] );
+		$this->assertArrayHasKey( 'properties', $schema );
+		$this->assertSame( array( 'type' => 'integer', 'description' => 'Parent article ID.' ), $schema['properties']['parent'] );
+		$this->assertSame( array( 'draft', 'publish' ), $schema['properties']['status']['enum'] );
+		$this->assertSame( 'draft', $schema['properties']['status']['default'] );
+	}
+
+	/**
+	 * Mimic core REST `_fields` filtering (top-level keys and dotted nested paths).
+	 *
+	 * @param array<string,mixed> $record
+	 * @return array<string,mixed>
+	 */
+	private static function apply_rest_fields( array $record, string $fields ): array {
+		if ( '' === $fields ) {
+			return $record;
+		}
+
+		$out = array();
+		foreach ( explode( ',', $fields ) as $field ) {
+			$parts = explode( '.', trim( $field ) );
+			$src   = $record;
+			$found = true;
+			foreach ( $parts as $part ) {
+				if ( ! is_array( $src ) || ! array_key_exists( $part, $src ) ) {
+					$found = false;
+					break;
+				}
+				$src = $src[ $part ];
+			}
+			if ( ! $found ) {
+				continue;
+			}
+			$ref = &$out;
+			foreach ( $parts as $part ) {
+				if ( ! isset( $ref[ $part ] ) || ! is_array( $ref[ $part ] ) ) {
+					$ref[ $part ] = array();
+				}
+				$ref = &$ref[ $part ];
+			}
+			$ref = $src;
+			unset( $ref );
+		}
+
+		return $out;
+	}
+
 	public function test_compact_schema_trims_long_descriptions(): void {
 		$compact = NetworkAbilitySearch::compact_schema(
 			array(

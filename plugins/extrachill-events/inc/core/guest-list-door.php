@@ -323,10 +323,10 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 	$host_tools_html = extrachill_events_guest_list_host_tools_html( $event_id );
 	$host_tools_open = extrachill_events_guest_list_host_tools_open( $event_id );
 	// Top of the screen and the action row (extrachill#2185).
-	$heading         = extrachill_events_host_screen_heading( $event_id );
-	$guest_list_on   = extrachill_events_perk_enabled( $event_id );
-	$team            = extrachill_events_host_screen_team( $event_id );
-	$open_section    = extrachill_events_host_screen_open_section();
+	$heading       = extrachill_events_host_screen_heading( $event_id );
+	$guest_list_on = extrachill_events_perk_enabled( $event_id );
+	$team          = extrachill_events_host_screen_team( $event_id );
+	$open_section  = extrachill_events_host_screen_open_section();
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only confirmation after our own redirect.
 	$staff_notice = isset( $_GET['ec_staff'] ) ? sanitize_key( wp_unslash( $_GET['ec_staff'] ) ) : '';
 	// Sales report, door list downloads and the Buy tickets QR (extrachill#1746).
