@@ -113,6 +113,10 @@
             }
 
             if (!response.ok || !data || data.success !== true) {
+                if (data && data.code === 'rest_invalid_param') {
+                    throw new Error('Please enter a valid email address.');
+                }
+
                 const message = data && typeof data.message === 'string' && data.message.trim()
                     ? data.message
                     : 'An error occurred. Please try again.';
