@@ -306,7 +306,7 @@ function extrachill_events_render_event_digest_offer( $post_id, $ticket_url = ''
 			<p><?php echo esc_html( sprintf( /* translators: %s: City name. */ __( 'One email a week with upcoming shows in %s. Just your email, unsubscribe any time.', 'extrachill-events' ), $term->name ) ); ?></p>
 			<?php do_action( 'extrachill_events_render_guest_digest_form', $term, 'event_digest_offer' ); ?>
 			<p class="event-digest-offer__actions">
-				<a data-ec-track="event-digest-signin" href="<?php echo esc_url( extrachill_events_archive_intent_login_url( $term, 'subscribe_digest', $event_url ) ); ?>"><?php esc_html_e( 'Have an account? Sign in', 'extrachill-events' ); ?></a>
+				<a data-ec-track="event-digest-signin" rel="nofollow" href="<?php echo esc_url( extrachill_events_archive_intent_request_url( $term, 'subscribe_digest', $event_url ) ); ?>"><?php esc_html_e( 'Have an account? Sign in', 'extrachill-events' ); ?></a>
 			</p>
 		<?php elseif ( 'subscribed' === $mode ) : ?>
 			<p><?php esc_html_e( 'Your first weekly email is on its way. You can turn it off from any email.', 'extrachill-events' ); ?></p>

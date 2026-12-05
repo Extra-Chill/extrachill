@@ -948,7 +948,7 @@ final class AccountMarketTest extends TestCase {
 		extrachill_events_render_archive_scene_cta();
 		$output = (string) ob_get_clean();
 		$this->assertStringContainsString( 'Get Charleston shows in your inbox', $output );
-		$this->assertStringContainsString( rawurlencode( 'https://events.example/location/charleston/' ), $output );
+		$this->assertStringContainsString( 'https://events.example/location/charleston/?ec_events_intent_request=', $output );
 	}
 
 	/**
@@ -980,16 +980,72 @@ final class AccountMarketTest extends TestCase {
 		}
 	}
 
-	/** Extract and decode the signed redirect carried by one prompt action. */
-	private function intent_redirect_from_output( string $output, string $anchor ): string {
-		$this->assertStringContainsString( $anchor, $output );
+	/** Rendered intent links are stable and nofollow; following one mints the signed continuation. */
+	public function test_archive_intent_links_are_stable_then_signed_on_follow(): void {
+		$GLOBALS['test_is_tax']         = true;
+		$GLOBALS['test_queried_term']   = $this->term( 1618, 'Charleston', 'charleston' );
+		$GLOBALS['test_term_ancestors'] = array( 22, 1 );
+		$GLOBALS['test_term_link']      = 'https://events.example/location/charleston/';
+		$this->use_archive_query( $GLOBALS['test_queried_term'] );
+
+		ob_start();
+		extrachill_events_render_archive_scene_cta();
+		$first = (string) ob_get_clean();
+		sleep( 1 );
+		ob_start();
+		extrachill_events_render_archive_scene_cta();
+		$second = (string) ob_get_clean();
+
+		foreach ( array( 'subscribe_digest' => 'Sign in for the weekly email', 'save_scene' => 'Save this city' ) as $intent => $anchor ) {
+			$href = $this->intent_href_from_output( $first, $anchor );
+			$this->assertSame( $href, $this->intent_href_from_output( $second, $anchor ), 'Two renders must produce byte-identical intent hrefs.' );
+			$this->assertSame( 'https://events.example/location/charleston/?ec_events_intent_request=' . $intent, $href );
+			$this->assertStringNotContainsString( 'ec_events_intent=', $href );
+			$this->assertStringNotContainsString( 'wp-login.php', $href );
+			$this->assertMatchesRegularExpression( '/<a rel="nofollow" href="[^"]+">' . preg_quote( $anchor, '/' ) . '/', $first );
+		}
+
+		// Logged out: following the stable link ends at login with a valid signed intent.
+		$_GET   = array( 'ec_events_intent_request' => 'save_scene' );
+		$target = (string) extrachill_events_resolve_archive_intent_request();
+		parse_str( (string) parse_url( $target, PHP_URL_QUERY ), $login_query );
+		$this->assertArrayHasKey( 'redirect_to', $login_query );
+		parse_str( (string) parse_url( rawurldecode( $login_query['redirect_to'] ), PHP_URL_QUERY ), $_GET );
+		$this->assertSame( 'save_scene', extrachill_events_get_archive_auth_intent( $GLOBALS['test_queried_term'] ) );
+
+		// Logged in: skip login and land straight on the signed continuation.
+		$this->use_logged_in_user();
+		$GLOBALS['test_is_user_logged_in'] = true;
+		$_GET                              = array( 'ec_events_intent_request' => 'subscribe_digest' );
+		$target                            = (string) extrachill_events_resolve_archive_intent_request();
+		$this->assertStringStartsWith( 'https://events.example/location/charleston/', $target );
+		parse_str( (string) parse_url( $target, PHP_URL_QUERY ), $_GET );
+		$this->assertSame( 'subscribe_digest', extrachill_events_get_archive_auth_intent( $GLOBALS['test_queried_term'] ) );
+
+		// Not an intent request: nothing to do.
+		$_GET = array();
+		$this->assertNull( extrachill_events_resolve_archive_intent_request() );
+	}
+
+	/** Extract the raw href of one prompt action. */
+	private function intent_href_from_output( string $output, string $anchor ): string {
 		$this->assertSame(
 			1,
 			preg_match( '/href="([^"]+)">[^<]*' . preg_quote( $anchor, '/' ) . '/', $output, $matches ),
 			"No anchor link found for: $anchor"
 		);
-		parse_str( (string) parse_url( $matches[1], PHP_URL_QUERY ), $login_query );
-		return (string) ( $login_query['redirect_to'] ?? '' );
+		return html_entity_decode( $matches[1] );
+	}
+
+	/** Follow one prompt action's stable link and decode the signed redirect it mints. */
+	private function intent_redirect_from_output( string $output, string $anchor ): string {
+		$this->assertStringContainsString( $anchor, $output );
+		$saved_get = $_GET;
+		parse_str( (string) parse_url( $this->intent_href_from_output( $output, $anchor ), PHP_URL_QUERY ), $_GET );
+		$login_url = (string) extrachill_events_resolve_archive_intent_request();
+		$_GET      = $saved_get;
+		parse_str( (string) parse_url( $login_url, PHP_URL_QUERY ), $login_query );
+		return rawurldecode( (string) ( $login_query['redirect_to'] ?? '' ) );
 	}
 
 	/**
