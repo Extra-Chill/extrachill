@@ -31,7 +31,9 @@ class DocsAgentConfigTest(unittest.TestCase):
             self.assertIn(f"Read source only under plugins/{component}/", settings["prompt"])
             for item in settings["source_delta"]:
                 for ref in item["source_refs"]:
-                    self.assertTrue(ref.startswith(f"plugins/{component}/"), ref)
+                    # Every watched plugin is one the brief lets the agent read.
+                    plugin_dir = "/".join(ref.split("/")[:2]) + "/"
+                    self.assertIn(plugin_dir, settings["prompt"].split("(plus")[0], ref)
             self.assertIn("writing-rules.md", settings["prompt"])
             self.assertEqual(len(settings["drift_checks"]), 1)
             self.assertIsInstance(settings["max_turns"], int)
@@ -134,6 +136,10 @@ class DocsAgentConfigTest(unittest.TestCase):
         self.assertFalse(config.source_changed("extrachill-blog", ["plugins/extrachill-blog/docs/user/faqs.md"]))
         self.assertFalse(config.source_changed("extrachill-blog", ["plugins/extrachill-blogger/inc/a.php"]))
         self.assertFalse(config.source_changed("extrachill-blog", []))
+
+    def test_link_page_changes_trigger_artist_platform_docs(self):
+        matrix = config.build_matrix("schedule", MAP, changed_paths=["plugins/extrachill-link-pages/src/editor/TabsPanel.js"])
+        self.assertEqual([item["component"] for item in matrix["include"]], ["extrachill-artist-platform"])
 
     def test_schedule_with_no_changes_yields_empty_matrix(self):
         import contextlib
