@@ -176,6 +176,8 @@ class VenueTierClassifier {
 		'coliseum',
 		'auditorium',
 		'concert',
+		'center',
+		'centre',
 	);
 
 	/** Confidence histogram buckets, label => [inclusive_min, exclusive_max]. */
@@ -519,17 +521,20 @@ class VenueTierClassifier {
 	 *   R2 concert_hall: requires real big-room evidence, one of:
 	 *       a hall/theatre/arena-style name PLUS business evidence
 	 *       (platform >= 0.2 or capacity >= 800); capacity >= 1200; or a
-	 *       big-room platform share (ticketmaster/livenation/axs, after the
-	 *       own-scraper discount) >= 0.5. Generic small-club platforms (Etix,
+	 *       big-room platform share (ticketmaster/livenation/axs) among the
+	 *       venue's own-scraper events >= 0.5 (big_room_platform_ratio *
+	 *       own_scraper_ratio; aggregator imports contribute nothing here
+	 *       because the Ticketmaster feed lists small clubs too). Generic small-club platforms (Etix,
 	 *       Eventbrite, Dice, Prekindle, Ticketweb, Freshtix...) never qualify
 	 *       on their own, and the old premium low-volume profile (platform
 	 *       >= 0.4, priced >= 0.25, <= 2/week) is only a confidence
 	 *       corroboration: low weekly volume in our data usually means
 	 *       partial coverage, so such venues fall through to the club rule.
 	 *       Own-scraper discount: venues fed only by aggregator imports get
-	 *       a platform share near 1 by construction, so platform evidence
-	 *       used in R2 is multiplied by (0.5 + 0.5 * own_scraper_ratio); an
-	 *       import-only venue's platform evidence counts half.
+	 *       a platform share near 1 by construction, so the generic platform
+	 *       evidence used in R2 is multiplied by (0.5 + 0.5 *
+	 *       own_scraper_ratio); an import-only venue's platform evidence
+	 *       counts half.
 	 *   R3 bar_gig: high weekly volume (>= 4/week) AND at least one
 	 *       repetition signal (repeat-performer rate >= 0.5 with performer
 	 *       coverage >= 0.5, time-range titles >= 0.25, or early starts
@@ -612,7 +617,11 @@ class VenueTierClassifier {
 		// discount their platform evidence for the big-room decision.
 		$platform_weight = 0.5 + 0.5 * $own_scraper;
 		$hall_platform   = $platform * $platform_weight;
-		$big_platform    = $big_room_pf * $platform_weight;
+		// Big-room platform evidence only counts from the venue's own
+		// scraper: aggregator feeds (Ticketmaster Discovery etc.) list
+		// small clubs too, so an import-only venue's Ticketmaster share
+		// says nothing about room size.
+		$big_platform    = $big_room_pf * $own_scraper;
 
 		$hall_named     = $hall_tokens >= 1;
 		$hall_supported = $hall_platform >= 0.2 || $capacity >= 800;

@@ -200,6 +200,30 @@ class VenueTierClassifierScoreTest extends TestCase {
 		$this->assertSame( 'club', $result['tier'] );
 	}
 
+	public function test_ticketmaster_import_only_club_is_club(): void {
+		// Ticketmaster's feed lists small clubs too: a venue fed 100% by
+		// Ticketmaster imports (no own-scraper events) is not a big room.
+		$signals                            = $this->rabbit_hole_signals();
+		$signals['big_room_platform_ratio'] = 1.0;
+		$signals['own_scraper_ratio']       = 0.0;
+
+		$result = VenueTierClassifier::score( $signals );
+
+		$this->assertSame( 'club', $result['tier'] );
+	}
+
+	public function test_center_named_venue_with_platform_evidence_is_concert_hall(): void {
+		$signals = array_merge(
+			$this->rabbit_hole_signals(),
+			VenueTierClassifier::extract_name_tokens( 'Gaillard Center' )
+		);
+		$signals['own_scraper_ratio'] = 0.0;
+
+		$result = VenueTierClassifier::score( $signals );
+
+		$this->assertSame( 'concert_hall', $result['tier'] );
+	}
+
 	public function test_real_hall_with_platform_evidence_is_concert_hall(): void {
 		// Toulouse Theatre-style: hall token plus ticketing evidence.
 		$signals                     = $this->rabbit_hole_signals();
