@@ -24,11 +24,94 @@ class QRCodeAbilityTest extends WP_UnitTestCase {
 	private QRCodeAbility $ability;
 
 	/**
+	 * Seeded main-site brand logo, removed in tear_down().
+	 *
+	 * @var string|null
+	 */
+	private ?string $seeded_brand_logo = null;
+
+	/**
 	 * Create a fresh ability handler for each test.
 	 */
 	public function set_up() {
 		parent::set_up();
 		$this->ability = new QRCodeAbility();
+	}
+
+	/**
+	 * Remove any seeded brand logo.
+	 */
+	public function tear_down() {
+		if ( null !== $this->seeded_brand_logo ) {
+			wp_delete_file( $this->seeded_brand_logo );
+			$this->seeded_brand_logo = null;
+		}
+		parent::tear_down();
+	}
+
+	/**
+	 * Dark-ink logo fixture bytes (the shipped inverse wordmark, negated).
+	 */
+	private function logo_fixture_bytes(): string {
+		$image = imagecreatefrompng( dirname( __DIR__ ) . '/assets/images/extra-chill-logo-inverse.png' );
+		imagepalettetotruecolor( $image );
+		imagealphablending( $image, false );
+		imagesavealpha( $image, true );
+		imagefilter( $image, IMG_FILTER_NEGATE );
+		ob_start();
+		imagepng( $image );
+		imagedestroy( $image );
+		return (string) ob_get_clean();
+	}
+
+	/**
+	 * Seed the canonical brand logo in the main site's uploads (absent in CI).
+	 */
+	private function seed_brand_logo(): string {
+		$main_site_id = is_multisite() ? get_main_site_id() : get_current_blog_id();
+		$switched     = is_multisite() && get_current_blog_id() !== $main_site_id;
+		if ( $switched ) {
+			switch_to_blog( $main_site_id );
+		}
+		$upload_dir = wp_upload_dir();
+		$absolute   = trailingslashit( $upload_dir['basedir'] ) . '2023/04/extra-chill-logo-no-bg.png';
+		if ( $switched ) {
+			restore_current_blog();
+		}
+		wp_mkdir_p( dirname( $absolute ) );
+		file_put_contents( $absolute, $this->logo_fixture_bytes() ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_file_put_contents -- test fixture.
+		$this->seeded_brand_logo = $absolute;
+		return $absolute;
+	}
+
+	/**
+	 * The default logo resolves through the BrandTokens brand logo helper.
+	 */
+	public function test_default_logo_resolves_via_brand_logo_helper(): void {
+		$path = $this->seed_brand_logo();
+
+		$this->assertSame( $path, QRCodeAbility::default_logo_path() );
+		$this->assertSame( \ExtraChillNetwork\OgCards\brand_logo_path(), QRCodeAbility::default_logo_path() );
+		$this->assertSame( $path, $this->ability->resolve_logo_path( true ) );
+	}
+
+	/**
+	 * A missing brand logo yields the plain QR code.
+	 */
+	public function test_missing_brand_logo_falls_back_to_plain_qr(): void {
+		$path = $this->seed_brand_logo();
+		wp_delete_file( $path );
+
+		$input = array(
+			'url'  => 'https://extrachill.com/no-brand-logo',
+			'size' => 400,
+		);
+		$plain  = $this->ability->execute( $input );
+		$result = $this->ability->execute( array_merge( $input, array( 'logo' => true ) ) );
+
+		$this->assertNull( QRCodeAbility::default_logo_path() );
+		$this->assertFalse( $result['logo_applied'] );
+		$this->assertSame( $plain['image'], $result['image'] );
 	}
 
 	/**
@@ -162,7 +245,7 @@ class QRCodeAbilityTest extends WP_UnitTestCase {
 	 * A media attachment logo yields a valid PNG that still decodes.
 	 */
 	public function test_attachment_logo_decodes_back_to_url(): void {
-		$upload = wp_upload_bits( 'qr-partner-logo.png', null, (string) file_get_contents( QRCodeAbility::default_logo_path() ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local fixture.
+		$upload = wp_upload_bits( 'qr-partner-logo.png', null, $this->logo_fixture_bytes() );
 		$this->assertEmpty( $upload['error'] );
 		$attachment_id = self::factory()->attachment->create_object(
 			$upload['file'],
@@ -210,6 +293,7 @@ class QRCodeAbilityTest extends WP_UnitTestCase {
 	 * The 4-arg poster filter forwards the logo; the 3-arg call stays plain.
 	 */
 	public function test_poster_qr_filter_forwards_logo(): void {
+		$this->seed_brand_logo();
 		$url   = 'https://events.extrachill.com/near-me/';
 		$plain = apply_filters( 'datamachine/image_generation/qr_image_path', null, $url, 190 );
 		$logo  = apply_filters( 'datamachine/image_generation/qr_image_path', null, $url, 190, 'default' );
