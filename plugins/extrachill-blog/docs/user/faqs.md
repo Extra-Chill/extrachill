@@ -14,7 +14,7 @@ Not automatically. The Extra Chill team decides what to cover, but the Community
 
 ## What is the Community section on the homepage?
 
-It can show recent forum topics and replies, along with comments on articles and events. Select an item to open that conversation or comment. Choose **Recent Activity** to browse more Community activity, or **Join the Conversation** to visit the Community.
+It can show recent forum topics and replies, along with comments on articles and events. Select an item to open that conversation or comment. Choose **Recent Activity** to browse more Community activity. If you're signed out, choose **Join the Conversation** to visit the Community; if you're signed in, **Your Profile** opens your Community profile.
 
 ## What if I cannot comment?
 
