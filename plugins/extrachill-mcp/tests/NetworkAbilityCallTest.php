@@ -28,6 +28,8 @@ if ( ! class_exists( 'WP_UnitTestCase' ) ) {
  */
 class NetworkAbilityCallTest extends WP_UnitTestCase {
 
+	private const LOCAL_SCHEMA_ABILITY = 'extrachill-mcp-test/wiki-create';
+
 	private NetworkAbilityCall $call;
 
 	public function set_up(): void {
@@ -39,10 +41,17 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 
 		NetworkStub::reset();
 
+		// Remote schemas come from the cached REST ability listing; never let
+		// one test's listing leak into another.
+		add_filter( 'extrachill_mcp_ability_list_ttl', '__return_zero' );
+
 		$this->call = new NetworkAbilityCall( new \ExtraChillMcp\Access() );
 	}
 
 	public function tear_down(): void {
+		if ( function_exists( 'wp_has_ability' ) && wp_has_ability( self::LOCAL_SCHEMA_ABILITY ) ) {
+			wp_unregister_ability( self::LOCAL_SCHEMA_ABILITY );
+		}
 		NetworkStub::reset();
 		parent::tear_down();
 	}
@@ -104,8 +113,14 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 			),
 			$result
 		);
-		$this->assertCount( 1, $captured, 'The remote hop must reach the cross-site transport exactly once.' );
-		$this->assertSame( 'events', $captured[0][0] );
+		$runs = array_values(
+			array_filter(
+				$captured,
+				static fn( array $request ): bool => str_ends_with( $request[2], '/run' )
+			)
+		);
+		$this->assertCount( 1, $runs, 'The remote hop must reach the run route exactly once.' );
+		$this->assertSame( 'events', $runs[0][0] );
 	}
 
 	public function test_remote_base64_image_is_returned_as_adapter_content(): void {
@@ -420,5 +435,275 @@ class NetworkAbilityCallTest extends WP_UnitTestCase {
 		$this->assertSame( 'extrachill_mcp_ability_call_unknown_site', $result->get_error_code() );
 		$this->assertStringContainsString( 'events', $result->get_error_message() );
 		$this->assertStringContainsString( 'main', $result->get_error_message() );
+	}
+
+	/**
+	 * Register a local, REST-exposed test ability with the given input schema.
+	 *
+	 * @param array<string,mixed> $input_schema
+	 */
+	private function register_local_ability( array $input_schema ): void {
+		if ( ! function_exists( 'wp_register_ability' ) ) {
+			$this->markTestSkipped( 'Abilities API unavailable.' );
+		}
+
+		if ( ! wp_has_ability_category( 'extrachill-mcp-test' ) ) {
+			remove_all_actions( 'wp_abilities_api_categories_init' );
+			add_action(
+				'wp_abilities_api_categories_init',
+				static function (): void {
+					wp_register_ability_category(
+						'extrachill-mcp-test',
+						array(
+							'label'       => 'Test',
+							'description' => 'Test category.',
+						)
+					);
+				}
+			);
+			do_action( 'wp_abilities_api_categories_init' );
+		}
+
+		// Touch the registry first so its own one-time init does not run
+		// our callback a second time.
+		wp_has_ability( self::LOCAL_SCHEMA_ABILITY );
+
+		remove_all_actions( 'wp_abilities_api_init' );
+		add_action(
+			'wp_abilities_api_init',
+			static function () use ( $input_schema ): void {
+				if ( wp_has_ability( self::LOCAL_SCHEMA_ABILITY ) ) {
+					return;
+				}
+
+				wp_register_ability(
+					self::LOCAL_SCHEMA_ABILITY,
+					array(
+						'label'               => 'Test wiki create',
+						'description'         => 'Test ability.',
+						'category'            => 'extrachill-mcp-test',
+						'input_schema'        => $input_schema,
+						'output_schema'       => array( 'type' => 'object' ),
+						'permission_callback' => '__return_true',
+						'execute_callback'    => static fn(): array => array( 'ran' => true ),
+						'meta'                => array( 'show_in_rest' => true ),
+					)
+				);
+			}
+		);
+		do_action( 'wp_abilities_api_init' );
+
+		$this->assertTrue( wp_has_ability( self::LOCAL_SCHEMA_ABILITY ) );
+	}
+
+	/**
+	 * @return array<string,mixed>
+	 */
+	private function wiki_schema(): array {
+		return array(
+			'type'       => 'object',
+			'required'   => array( 'title' ),
+			'properties' => array(
+				'title'   => array( 'type' => 'string' ),
+				'content' => array( 'type' => 'string' ),
+				'parent'  => array( 'type' => 'integer' ),
+			),
+		);
+	}
+
+	public function test_local_ability_rejects_an_unknown_parameter_with_a_suggestion(): void {
+		$this->register_local_ability( $this->wiki_schema() );
+
+		$result = $this->call->execute(
+			array(
+				'name'       => self::LOCAL_SCHEMA_ABILITY,
+				'parameters' => array(
+					'title'     => 'Test',
+					'parent_id' => 199,
+				),
+			)
+		);
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'extrachill_mcp_ability_call_unknown_parameters', $result->get_error_code() );
+		$this->assertStringContainsString( '"parent_id"', $result->get_error_message() );
+		$this->assertStringContainsString( 'did you mean "parent"', $result->get_error_message() );
+		$this->assertStringContainsString( 'title, content, parent', $result->get_error_message() );
+
+		$data = $result->get_error_data();
+		$this->assertSame( array( 'parent_id' ), $data['unknown_parameters'] );
+		$this->assertSame( array( 'parent_id' => 'parent' ), $data['suggestions'] );
+		$this->assertSame( array( 'title', 'content', 'parent' ), $data['valid_parameters'] );
+	}
+
+	public function test_local_ability_with_only_valid_parameters_passes_the_gate(): void {
+		$this->register_local_ability( $this->wiki_schema() );
+
+		$result = $this->call->execute(
+			array(
+				'name'       => self::LOCAL_SCHEMA_ABILITY,
+				'parameters' => array(
+					'title'  => 'Test',
+					'parent' => 199,
+				),
+			)
+		);
+
+		// Past the gate, the local hop reaches agents/ability-call, which is
+		// not registered in this isolated environment.
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'ability_not_found', $result->get_error_code() );
+	}
+
+	public function test_local_schema_allowing_additional_properties_passes_unknown_keys(): void {
+		$this->register_local_ability( $this->wiki_schema() + array( 'additionalProperties' => true ) );
+
+		$result = $this->call->execute(
+			array(
+				'name'       => self::LOCAL_SCHEMA_ABILITY,
+				'parameters' => array(
+					'title'     => 'Test',
+					'parent_id' => 199,
+				),
+			)
+		);
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'ability_not_found', $result->get_error_code() );
+	}
+
+	public function test_local_schema_without_properties_passes_unknown_keys(): void {
+		$this->register_local_ability( array( 'type' => 'object' ) );
+
+		$result = $this->call->execute(
+			array(
+				'name'       => self::LOCAL_SCHEMA_ABILITY,
+				'parameters' => array( 'anything' => 1 ),
+			)
+		);
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'ability_not_found', $result->get_error_code() );
+	}
+
+	/**
+	 * Route `intelligence/wiki-create` to `studio` and answer the listing with
+	 * the given input schema; records whether the run route was reached.
+	 *
+	 * @param array<string,mixed> $input_schema
+	 */
+	private function stub_remote_wiki_create( array $input_schema, bool &$ran ): void {
+		NetworkStub::$blog_ids = array(
+			'main'   => 1,
+			'studio' => 12,
+		);
+
+		NetworkStub::$affinity_handler = static fn( string $ability_name ): ?string => 'intelligence/wiki-create' === $ability_name ? 'studio' : null;
+
+		NetworkStub::$cross_site_handler = static function ( string $site_key, string $method, string $path ) use ( $input_schema, &$ran ) {
+			if ( 'GET' === $method && '/wp-abilities/v1/abilities' === $path ) {
+				return array(
+					array(
+						'name'         => 'intelligence/wiki-create',
+						'label'        => 'Create wiki article',
+						'input_schema' => $input_schema,
+					),
+				);
+			}
+
+			$ran = true;
+
+			return array( 'post_id' => 5 );
+		};
+	}
+
+	public function test_remote_ability_rejects_an_unknown_parameter_before_dispatch(): void {
+		$ran = false;
+		$this->stub_remote_wiki_create( $this->wiki_schema(), $ran );
+
+		$result = $this->call->execute(
+			array(
+				'name'       => 'intelligence/wiki-create',
+				'parameters' => array(
+					'title'     => 'Test',
+					'parent_id' => 199,
+				),
+			)
+		);
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'extrachill_mcp_ability_call_unknown_parameters', $result->get_error_code() );
+		$this->assertStringContainsString( 'did you mean "parent"', $result->get_error_message() );
+		$this->assertFalse( $ran, 'An unknown key must be rejected before the run route is reached.' );
+	}
+
+	public function test_explicitly_sited_remote_ability_rejects_an_unknown_parameter(): void {
+		$ran = false;
+		$this->stub_remote_wiki_create( $this->wiki_schema(), $ran );
+
+		$result = $this->call->execute(
+			array(
+				'name'       => 'intelligence/wiki-create',
+				'site'       => 'studio',
+				'parameters' => array( 'parent_id' => 199 ),
+			)
+		);
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'extrachill_mcp_ability_call_unknown_parameters', $result->get_error_code() );
+		$this->assertFalse( $ran );
+	}
+
+	public function test_remote_ability_with_only_valid_parameters_dispatches(): void {
+		$ran = false;
+		$this->stub_remote_wiki_create( $this->wiki_schema(), $ran );
+
+		$result = $this->call->execute(
+			array(
+				'name'       => 'intelligence/wiki-create',
+				'parameters' => array(
+					'title'  => 'Test',
+					'parent' => 199,
+				),
+			)
+		);
+
+		$this->assertIsArray( $result );
+		$this->assertSame( array( 'post_id' => 5 ), $result['result'] );
+		$this->assertTrue( $ran );
+	}
+
+	public function test_remote_schema_allowing_additional_properties_dispatches(): void {
+		$ran = false;
+		$this->stub_remote_wiki_create( $this->wiki_schema() + array( 'additionalProperties' => array( 'type' => 'string' ) ), $ran );
+
+		$result = $this->call->execute(
+			array(
+				'name'       => 'intelligence/wiki-create',
+				'parameters' => array( 'parent_id' => '199' ),
+			)
+		);
+
+		$this->assertIsArray( $result );
+		$this->assertTrue( $ran );
+	}
+
+	public function test_remote_schema_without_properties_dispatches(): void {
+		$ran = false;
+		// What today's listing returns: only `input_schema.required`.
+		$this->stub_remote_wiki_create( array( 'required' => array( 'title' ) ), $ran );
+
+		$result = $this->call->execute(
+			array(
+				'name'       => 'intelligence/wiki-create',
+				'parameters' => array(
+					'title'     => 'Test',
+					'parent_id' => 199,
+				),
+			)
+		);
+
+		$this->assertIsArray( $result );
+		$this->assertTrue( $ran );
 	}
 }
