@@ -49,6 +49,10 @@ Because you paid the postage, the buyer's $5 shipping charge is paid out to you 
 
 If an order only has **Ships free** items, there's no label button. You'll see **Ships Free Order** instead. Mail it yourself, then select **Mark as Shipped**.
 
+## Orders for In-Person Handoff
+
+If a buyer paid through your in-person payment link or scannable code, the order is already marked **Completed**. Nothing needs shipping and there is no label to buy. Hand the item to the buyer at the show. You can find the order in the **Orders** tab, where it is labeled **Sold In Person**.
+
 ## Shipping Times and Returns
 
 Tell buyers how soon you ship and what you accept back:

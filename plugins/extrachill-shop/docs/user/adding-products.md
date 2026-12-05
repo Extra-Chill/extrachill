@@ -16,8 +16,9 @@ Your payout account has to be ready before a product can go on sale. You can sti
 6. Write a **Description**: what it is, what it's made of, and how it fits.
 7. Set your stock and sizes (see below).
 8. Check **Ships free** if you'll mail it yourself without a label, like a sticker or a patch.
-9. Choose **Published** to put it on sale, or **Draft** to keep working on it.
-10. Select **Create Product**.
+9. Check **Sell in person** if you also hand this product to buyers at shows. The shop manager gives you a pay-me link and scannable code to show at gigs. Buyers pay on their phone, pay no shipping, and you hand the item over.
+10. Choose **Published** to put it on sale, or **Draft** to keep working on it.
+11. Select **Create Product**.
 
 To publish, a product needs a name, a price above zero, at least one photo, and a payout account that can receive payments.
 
