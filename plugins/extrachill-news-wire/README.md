@@ -115,6 +115,21 @@ wp extrachill-news-wire classifications audit
 
 After reviewing the proposed detach and merge actions, pass `--apply` to perform them.
 
+### Story Festival Resolution
+
+A Wire post's `festival` term names the festival the story is about, not the subreddit it came from. When automated publishing (cron, Action Scheduler, CLI) assigns a single festival term, `includes/festival-resolver.php` treats it as a hint and checks the story against existing festival terms only. It never creates new terms.
+
+1. If the title names the hint, the hint stays. If the title names other festivals, the first one named wins.
+2. If the body names exactly one festival and never names the hint, that festival wins.
+3. Otherwise the hint stays.
+
+Assignments made in the editor (classic admin or REST) are left alone. Use the `ec_news_wire_resolve_festival_on_assign` filter to override this. Audit archive posts whose festival disagrees with their story (dry-run by default):
+
+```bash
+wp extrachill-news-wire classifications festivals
+wp extrachill-news-wire classifications festivals --apply
+```
+
 ## Development
 
 ### Build Process
