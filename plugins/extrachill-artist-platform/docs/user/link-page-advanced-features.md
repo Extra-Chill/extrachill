@@ -42,6 +42,12 @@ Email signups have their own **Newsletter** tab. Under **How fans sign up**, cho
 
 Signups belong to your artist's mailing list. They don't subscribe fans to Extra Chill newsletters.
 
+## Set up tabs from your artist activity
+
+On the **Layout** tab, choose **Set up my page** to add tabs for available artist activity, such as shows, merch, or coverage. Only tabs with content are shown on your public page, so an empty section does not leave a blank tab for visitors. The setup does not add tabs that have nothing to show yet. You can arrange tabs in the order you want and choose a separate **Default tab**; the default changes which tab visitors see first, not the tab order.
+
+If your page has links but no profile photo, the editor reminds you to add one on the **Info** tab. A profile photo helps your page look finished.
+
 ## Make your page easy to share
 
 Use **Customize** for fonts, colors, buttons, and backgrounds. Use **Socials** for your social profile links. The editor's **QR Code** button lets you download a scannable square for posters or merchandise. Test a printed copy with your phone before printing a large batch.
