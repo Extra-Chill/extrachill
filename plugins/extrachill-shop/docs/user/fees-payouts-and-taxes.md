@@ -15,7 +15,7 @@ The fee is taken automatically when the buyer pays. You never get a bill. The cu
 Every card payment has a processing fee of about 2.9% plus 30¢, worked out on the whole amount the buyer pays.
 
 - **Merch:** you pay it, on the whole payment, shipping included. It's taken when the buyer pays, at the same time as Extra Chill's fee, so you never get a bill. Depending on how your payout account is set up, your payout dashboard shows it either as part of Extra Chill's fee or as its own processing fee. Either way, you get the same amount. A refund does not return the processing fee on the original payment.
-- **Tickets:** the buyer's service fee is set high enough to cover the estimated processing cost, so you end up with the full ticket price in the standard example below.
+- **Tickets:** buyers pay a service fee of $1 per ticket, grossed up to cover estimated processing on the whole payment. For one $20 ticket, the buyer pays a $1.94 service fee: $1 goes to Extra Chill and $0.94 covers estimated processing, leaving the venue with the full $20 ticket price. The four-ticket example below shows how the amounts round for a larger order.
 
 Processing is estimated at the usual card rate. A few cards, like ones from outside the US, cost more to process. Depending on how your payout account is set up, that extra cost can come out of your sale, so you may get a few cents less on merch or end up a few cents short of the full ticket price.
 
@@ -38,6 +38,8 @@ A fan buys a $25 shirt and pays $5 shipping. **The buyer pays $30.**
 - **You get $21.33.**
 
 If you print the label through Extra Chill, you keep $21.33 and the label is paid for. If you ship it yourself and mark it shipped, the $5 comes back to you and you get **$26.33**.
+
+These figures use the default rates: a 10% merch fee on item prices after discounts (not shipping), plus estimated card processing of about 2.9% + 30¢ on the whole payment. Processing is charged to merch sellers. Fee settings are managed for Extra Chill as a whole, with seller or event rates able to differ; the Payments tab shows the rate that applies to your seller or show. The examples below keep the default rates.
 
 A few more orders:
 

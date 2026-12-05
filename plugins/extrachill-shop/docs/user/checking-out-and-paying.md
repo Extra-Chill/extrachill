@@ -26,7 +26,7 @@ When your payment goes through, you come back to an order confirmation page and 
 ## If Something Goes Wrong
 
 - **You changed your mind on the payment page.** Go back, and you'll land on your cart. Nothing is charged.
-- **You waited too long.** The payment page stays open for about an hour. After that, your unpaid order is cancelled. Start again from your cart.
+- **You waited too long.** The payment page stays open for about an hour. After that, your unpaid order is cancelled and any held stock is released. Start again from your cart.
 - **You see "Seller cannot receive payments."** The seller's payout account isn't ready, so they can't take orders right now. Try again later.
 - **You see "This order has already been paid."** Your payment already went through. Check your email for the receipt instead of paying again.
 - **Your payment failed later.** Some payment methods, like bank payments, take a few days to clear. If one fails, your order is marked **Failed** and won't ship.

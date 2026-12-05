@@ -19,7 +19,7 @@ The **Orders** tab also shows a number for orders waiting to ship.
 Open the [shop manager](https://shop.extrachill.com/manage/) and go to the **Orders** tab. Pick a view:
 
 - **All:** every paid order.
-- **Needs Fulfillment:** paid orders you haven't shipped yet. Disputed orders are left out, because they mustn't ship.
+- **Needs Fulfillment:** paid orders you haven't shipped yet. Disputed orders and in-person handoff orders are left out; in-person sales are already marked complete because you hand over the item at the show.
 - **Completed:** shipped and refunded orders.
 
 Each order card shows the order number, its status, the buyer's name, the date, the number of items, and your payout. Select a card to open it.

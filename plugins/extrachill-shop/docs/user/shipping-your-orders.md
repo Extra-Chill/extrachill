@@ -63,7 +63,9 @@ Tell buyers how soon you ship and what you accept back:
 
 It shows on your storefront under **Shipping & returns** and on each of your product pages in a **Shipping & Returns** tab. Leave it empty to hide it. You can save it before or after your ship-from address.
 
-Ship within the time you tell buyers, or within 7 days if you haven't said. Add tracking where you can. Buyers can see that their order is **Completed** once you've shipped it.
+Ship within the time you tell buyers, or within 7 days if you haven't said. Add tracking where you can. The buyer's order becomes **Completed** when you mark it shipped. They can see the carrier and tracking number on their order confirmation, shipping email, or order details in My account, with a link to track the package when available.
+
+Some products can also be sold for pickup at a show. To offer a product this way, turn on **Sell in person** in the product editor. In the **Products** tab, open the **Merch table** pay-me page or QR code to show buyers; each product also has its own pay-me link and QR code. Buyers pay on their phones, with no shipping charge. Once paid, the order is marked complete. Find it under **Orders** as **Sold In Person**, then hand the item to the buyer. Nothing needs shipping and no label is needed.
 
 ## Disputed Orders
 
