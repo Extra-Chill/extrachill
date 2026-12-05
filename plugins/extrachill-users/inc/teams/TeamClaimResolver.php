@@ -15,7 +15,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * Lets a claim adapter own what "approved" means.
  *
  * By default an approved claim makes the claimant the owner of the claimed
- * team in `ec_team_members`, keyed by the same team type. That only works when
+ * team in the team membership store, keyed by the same team type. That only works when
  * the claimed entity IS a membership team (a venue term). Some claims anchor on
  * an entity that resolves to a different team on approval: an Events artist
  * term resolves to an `artist_profile` team, which may not exist yet. An

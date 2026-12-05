@@ -46,7 +46,12 @@ function ec_artist_claim_submit( int $user_id, int $events_term_id, string $evid
 	}
 	$evidence_url = trim( $evidence_url );
 	if ( '' !== $evidence_url ) {
-		$clean = esc_url_raw( $evidence_url, array( 'http', 'https' ) );
+		// esc_url_raw() prepends http:// to bare text, so require an explicit
+		// scheme and a dotted host before sanitizing.
+		$host  = (string) wp_parse_url( $evidence_url, PHP_URL_HOST );
+		$clean = preg_match( '#^https?://#i', $evidence_url ) && false !== filter_var( $evidence_url, FILTER_VALIDATE_URL ) && str_contains( $host, '.' )
+			? esc_url_raw( $evidence_url, array( 'http', 'https' ) )
+			: '';
 		if ( '' === $clean || ! wp_parse_url( $clean, PHP_URL_HOST ) ) {
 			return new WP_Error( 'invalid_artist_claim_evidence', __( 'Enter a full link to an official site or social profile.', 'extrachill-artist-platform' ), array( 'status' => 400 ) );
 		}
