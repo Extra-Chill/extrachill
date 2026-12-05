@@ -10,7 +10,7 @@ Find conversations about music and local scenes, or start one of your own. You c
 4. Add an image if it helps explain your post.
 5. Choose **Submit**. If the post goes through, it appears in that forum.
 
-When you start from a forum, your topic belongs there. If you start elsewhere, choose the right forum from the **Forum** list when it appears. Some choices may only be available when editing a topic. **Music Discussion** is for general music talk and recommendations, **Live Shows & Scenes** is for live music and local scenes, **Artist Corner** is for artists to introduce themselves and share releases or talk about their work, and **The Lab** is for conversations about making music and sharing work online, and practical help for artists who build their own sites.
+When you start from a forum, your topic belongs there. If you start elsewhere, choose the right forum from the **Forum** list when it appears. **Music Discussion** is for general music talk and recommendations, **Live Shows & Scenes** is for live music and local scenes, **Artist Corner** is for artists to introduce themselves and share releases or talk about their work, and **The Lab** is for practical help with sharing work online and building sites for artists. **The Back Bar** is a place for off-topic conversations.
 
 ## Reply to a topic
 
@@ -36,6 +36,8 @@ You can edit your own topics and replies for 30 minutes after posting.
 
 ## What to expect
 
-You need to be signed in to post or reply. A closed forum or topic may not accept new content; read the message shown on the page. If the writing area or **Submit** option is missing, sign in and check whether the discussion is open. Share only content you have permission to post and that fits the community.
+You need to be signed in to post or reply. A closed forum or topic may still let you post if your account has permission; read the message shown on the page. If the writing area or **Submit** option is missing, check the notice shown. Share only content you have permission to post and that fits the community.
 
 For recommendations and releases, see [Share music](sharing-music.md). You can also [upvote a post](upvoting-system.md) to show appreciation without replying.
+
+If you have a question about using the community or need practical help with a site, start a conversation in [The Lab](https://community.extrachill.com/r/the-lab). For off-topic conversations, choose **The Back Bar**.

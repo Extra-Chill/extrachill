@@ -4,7 +4,7 @@ Use these quick checks when something does not work as expected in the community
 
 ## I cannot post, reply, or vote. What should I check?
 
-Sign in first. Posting, replying, and voting require an account session. If you are signed in but the writing area or **Submit** option is missing, the forum or topic may be closed to new content. Check the notice on the page and try an open discussion.
+Sign in first. Posting, replying, and voting require an account session. If you are signed in but the writing area or **Submit** option is missing, check the notice on the page. A closed forum or topic may still let you post if your account has permission.
 
 ## I cannot find my profile changes
 
