@@ -27,4 +27,6 @@ These forms sign you up for the same Extra Chill newsletter. You only need to si
 
 Check your spam or promotions folder. Also check that you signed up with the same email address you use for your inbox.
 
+If the form says your email address is invalid, check it for typing errors and try again. If the form asks you to try again, wait a moment and submit it again.
+
 If a signup form says your address is already subscribed, it is already on the list. To stop future issues, see [Unsubscribing from the Newsletter](unsubscribing.md).
