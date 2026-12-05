@@ -10,12 +10,13 @@
  * The host screen is the single home for door and host tools: Back to
  * event, the date and time, title and flyer, the action row (guest list
  * switch, Import list, Manage staffing; extrachill#2185), then the
- * check-in lists (the guest list, then each named list, tickets, imports
- * and standing lists, each A to Z in its own collapsible section,
- * extrachill#1143), then closed collapsibles: Import list, Manage
- * staffing, Buy tickets, Going no pass, the sales report with the door
- * list downloads, and the host tools (guest list settings, share link and
- * QR, band invites and requests, owner's lists). The event page itself
+ * check-in lists (the guest list, then each named list such as a ticket
+ * vendor's buyers, tickets, Eventbrite and standing lists, each A to Z in
+ * its own collapsible section, extrachill#1143, #2221), then closed
+ * collapsibles: Import list (with the ticket vendor import and a Bands
+ * line), Manage staffing (with guest list settings, share link and QR,
+ * band invites and requests, owner's lists), Buy tickets, Going no pass,
+ * and the sales report with the door list downloads. The event page itself
  * stays the public listing.
  *
  * @package ExtraChillEvents
@@ -151,11 +152,40 @@ function extrachill_events_guest_list_door_rows( array $door_rows ): array {
 		$row['ticket_type']   = (string) ( $row['ticket_type'] ?? '' );
 		$row['checked_in_at'] = (string) ( $row['checked_in_at'] ?? '' );
 		$row['checked_in']    = 'redeemed' === $status;
-		$row['name']          = 'attendee' === ( $row['kind'] ?? '' ) ? (string) ( $row['display_name'] ?? '' ) : $row['label'];
-		$rows[]               = $row;
+		// The row's first line is the name alone; the source (band, vendor)
+		// moves to its small second line (extrachill#2221).
+		$row['name'] = 'attendee' === ( $row['kind'] ?? '' ) ? (string) ( $row['display_name'] ?? '' ) : (string) ( $row['door_name'] ?? $row['label'] );
+
+		$rows[] = $row;
 	}
 
 	return $rows;
+}
+
+/**
+ * The small second line of a host screen row (extrachill#2221): where the
+ * name came from (the band, or the ticket vendor) and who added it, e.g.
+ * "Slim S.O.U.L. · Added by Gardner". Standing-list rows already read
+ * "Name (Venue list)", and a vendor's buyers sit under that vendor's list
+ * heading, so they skip the source.
+ *
+ * @param array $row extrachill_events_guest_list_door_rows() row.
+ * @return string '' when there is nothing to say.
+ */
+function extrachill_events_door_row_meta( array $row ): string {
+	$parts  = array();
+	$source = empty( $row['owner_list'] ) ? trim( (string) ( $row['source'] ?? '' ) ) : '';
+	// A vendor's buyers already sit under that vendor's list heading.
+	if ( '' !== $source && (string) ( $row['door_list'] ?? '' ) !== $source ) {
+		$parts[] = $source;
+	}
+	$added_by = trim( (string) ( $row['added_by'] ?? '' ) );
+	if ( '' !== $added_by ) {
+		/* translators: %s: name of the host who added the guest. */
+		$parts[] = sprintf( __( 'Added by %s', 'extrachill-events' ), $added_by );
+	}
+
+	return implode( ' · ', $parts );
 }
 
 /**
@@ -245,10 +275,11 @@ function extrachill_events_guest_list_going_rows( array $door_rows ): array {
 }
 
 /**
- * Host tools markup for the host screen (extrachill#1702): the guest list
- * panel (settings, counts, share link and QR, add a guest, Eventbrite
- * import, band invites and requests) and the owner's-list panels. Each
- * renderer checks the viewer's authority itself.
+ * Guest list settings markup for Manage staffing (extrachill#1702, #2221):
+ * the guest list panel (settings, counts, share link and QR, add a guest,
+ * band invites and requests) and the owner's-list panels, which used to
+ * sit in a separate Host tools disclosure. Each renderer checks the
+ * viewer's authority itself.
  *
  * @param int $event_id Event post ID.
  * @return string
@@ -265,30 +296,41 @@ function extrachill_events_guest_list_host_tools_html( int $event_id ): string {
 }
 
 /**
- * Whether the host tools section starts open: only after a host-tools form
- * redirect (`ec_host_tools`, set by
- * extrachill_events_guest_list_host_tools_url()). Every section but the
- * check-in list starts closed (extrachill#2185); the guest list switch sits
- * at the top of the screen, so a host with the list off no longer needs
- * the host tools open to turn it on.
+ * Ticket vendor import markup for Import list (extrachill#2221): the
+ * Eventbrite / Wholly Ticket buyer spreadsheet upload, so every way onto
+ * the door is in one Import list.
  *
  * @param int $event_id Event post ID.
- * @return bool
+ * @return string
  */
-function extrachill_events_guest_list_host_tools_open( int $event_id ): bool {
-	unset( $event_id );
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only flag set by our own redirects.
-	return isset( $_GET['ec_host_tools'] );
+function extrachill_events_guest_list_ticket_import_html( int $event_id ): string {
+	if ( ! extrachill_events_user_can_manage_event( get_current_user_id(), $event_id ) ) {
+		return '';
+	}
+	ob_start();
+	include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/eventbrite-import.php';
+	return (string) ob_get_clean();
 }
 
 /**
- * Render the host screen on /guest-list (extrachill#1246, #1702, #2185):
- * Back to event, the date and time, the show title and flyer, the action
- * row (guest list switch, Import list, Manage staffing), the check-in
- * lists with big Check in buttons and one find-a-name
- * box across all of them, an add-names form (paste or CSV/TXT upload, onto
- * the guest list or a named list), then the host tools in a
- * collapsible section. Check-in posts to the extrachill/redeem-event-pass
+ * Drop the site-wide footer extras from the host screen (extrachill#2221):
+ * the community "online now / members" widget and "Back to Events
+ * Calendar". The host screen has its own Back to event button. Other pages
+ * keep both.
+ */
+function extrachill_events_host_screen_drop_site_chrome(): void {
+	remove_action( 'extrachill_before_footer', 'extrachill_users_display_online_stats' );
+	remove_action( 'extrachill_above_footer', 'extrachill_display_back_to_home_link', 20 );
+}
+
+/**
+ * Render the host screen on /guest-list (extrachill#1246, #1702, #2185,
+ * #2221): Back to event, the date and time, the show title and flyer, the
+ * action row (guest list switch, Import list, Manage staffing), the
+ * check-in lists with Check in buttons and one find-a-name box across all
+ * of them, then Import list (names, photo, file, the ticket vendor import
+ * and the Bands line) and Manage staffing (team, guest list settings,
+ * share link, bands, owner's lists). Check-in posts to the extrachill/redeem-event-pass
  * ability (and its manager permission check and REST nonce) through the
  * `extrachill/events` rsvp-pass piece; copy, confirm, and filter come from
  * its guest-list-management piece (extrachill#2030).
@@ -321,11 +363,13 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 	$has_guest_list  = extrachill_events_has_guest_list_page( $event_id );
 	$event_title     = (string) get_the_title( $event_id );
 	$host_tools_html = extrachill_events_guest_list_host_tools_html( $event_id );
-	$host_tools_open = extrachill_events_guest_list_host_tools_open( $event_id );
+	$import_html     = extrachill_events_guest_list_ticket_import_html( $event_id );
+	$door_bands      = extrachill_events_host_screen_bands( $event_id );
 	// Top of the screen and the action row (extrachill#2185).
 	$heading       = extrachill_events_host_screen_heading( $event_id );
 	$guest_list_on = extrachill_events_perk_enabled( $event_id );
 	$team          = extrachill_events_host_screen_team( $event_id );
+	$show_staffing = null !== $team || '' !== trim( $host_tools_html );
 	$open_section  = extrachill_events_host_screen_open_section();
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only confirmation after our own redirect.
 	$staff_notice = isset( $_GET['ec_staff'] ) ? sanitize_key( wp_unslash( $_GET['ec_staff'] ) ) : '';

@@ -497,7 +497,7 @@ function extrachill_events_import_eventbrite_attendees_from_panel(): void {
 add_action( 'admin_post_ec_eventbrite_import', 'extrachill_events_import_eventbrite_attendees_from_panel' );
 
 /**
- * Run the panel import and return counts for the Host tools redirect.
+ * Run the panel import and return counts for the Import list redirect.
  * The ability checks permission and mode; its errors use the form's error page.
  *
  * @param int    $event_id    Event post ID.

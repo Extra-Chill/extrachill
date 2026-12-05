@@ -562,7 +562,12 @@ function extrachill_events_door_list_guest_rows( int $event_id, bool $event_gues
 			'ticket_type'     => (string) ( $pass['ticket_type'] ?? '' ),
 			'checked_in_at'   => (string) ( $pass['redeemed_at'] ?? '' ),
 			// The host's named list (extrachill#1143); '' is the guest list.
-			'door_list'       => (string) ( $pass['door_list'] ?? '' ),
+			// Vendor imports from before #2221 carry no list: they still get
+			// their vendor's own section, never the guest list.
+			'door_list'       => '' !== (string) ( $pass['door_list'] ?? '' ) ? (string) $pass['door_list'] : ( function_exists( 'extrachill_events_ticket_import_door_list' ) && function_exists( 'extrachill_events_pass_import_vendor' ) ? extrachill_events_ticket_import_door_list( extrachill_events_pass_import_vendor( $pass ) ) : '' ),
+			// Name alone for the host screen row; the source sits on its own
+			// small line under it (extrachill#2221).
+			'door_name'       => extrachill_events_door_ticket_prefix( $pass, $type_names ) . extrachill_events_guest_list_pass_label( $guest_name ),
 		);
 	}
 

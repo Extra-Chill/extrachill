@@ -607,16 +607,17 @@ function extrachill_events_normalize_max_plus_ones( $value ): int {
  * @param int    $plus_ones    Plus-ones to add, 0..extrachill_events_guest_list_max_plus_ones().
  * @param string $email        Optional address to send the primary's pass to.
  * @param int    $host_user_id Host adding the guest.
+ * @param string $door_list    Host's named door list (extrachill#1143); '' for the guest list.
  * @return array|WP_Error extrachill_events_add_guest_list_name() result plus
  *                        `plus_ones` (list of `{ code, name, pass_url }`), or an error.
  */
-function extrachill_events_add_guest_list_name_with_plus_ones( int $event_id, string $name, int $plus_ones = 0, string $email = '', int $host_user_id = 0 ) {
+function extrachill_events_add_guest_list_name_with_plus_ones( int $event_id, string $name, int $plus_ones = 0, string $email = '', int $host_user_id = 0, string $door_list = '' ) {
 	if ( $plus_ones < 0 ) {
 		return new WP_Error( 'invalid_plus_ones', __( 'Pick how many plus-ones to add.', 'extrachill-events' ), array( 'status' => 400 ) );
 	}
 
 	if ( 0 === $plus_ones ) {
-		$result = extrachill_events_add_guest_list_name( $event_id, $name, $email, $host_user_id );
+		$result = extrachill_events_add_guest_list_name( $event_id, $name, $email, $host_user_id, 0, 0, $door_list );
 		if ( is_array( $result ) ) {
 			$result['plus_ones'] = array();
 		}
@@ -656,7 +657,7 @@ function extrachill_events_add_guest_list_name_with_plus_ones( int $event_id, st
 		}
 	}
 
-	$primary = extrachill_events_add_guest_list_name( $event_id, $name, $email, $host_user_id );
+	$primary = extrachill_events_add_guest_list_name( $event_id, $name, $email, $host_user_id, 0, 0, $door_list );
 	if ( ! is_array( $primary ) ) {
 		return $primary;
 	}
@@ -665,7 +666,7 @@ function extrachill_events_add_guest_list_name_with_plus_ones( int $event_id, st
 	$companion = array();
 	$last      = $primary;
 	for ( $n = 1; $n <= $plus_ones; $n++ ) {
-		$pass = extrachill_events_add_guest_list_name( $event_id, $primary['name'] . ' +' . $n, '', $host_user_id );
+		$pass = extrachill_events_add_guest_list_name( $event_id, $primary['name'] . ' +' . $n, '', $host_user_id, 0, 0, $door_list );
 		if ( ! is_array( $pass ) ) {
 			foreach ( $issued as $code ) {
 				\ExtraChillEvents\Core\RsvpPassesTable::revoke_by_code( $event_id, $code );

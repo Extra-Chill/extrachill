@@ -50,6 +50,7 @@ namespace {
 	}
 
 	require_once dirname( __DIR__, 3 ) . '/inc/core/RsvpPassesTable.php';
+	require_once dirname( __DIR__, 3 ) . '/inc/core/guest-list-sort.php';
 	require_once dirname( __DIR__, 3 ) . '/inc/core/eventbrite-attendee-import.php';
 	require_once dirname( __DIR__, 2 ) . '/fixtures/eventbrite-import-panel.php';
 }
@@ -155,6 +156,47 @@ namespace ExtraChillEvents\Tests\Unit\Core {
 			$second = extrachill_events_import_ticket_spreadsheet( 42, $newer, 7, 'wholly_ticket' );
 			$this->assertSame( array( 'added' => 1, 'already_listed' => 6, 'skipped' => 1 ), $second );
 			$this->assertSame( 'Meg March', end( $GLOBALS['wpdb']->rows )['guest_name'] );
+		}
+
+		/**
+		 * Vendor buyers go on their own named list, like add-guest-list-names
+		 * with `list`, so the host screen shows "Wholly Ticket" as its own
+		 * section after the guest list (extrachill#2221).
+		 */
+		public function test_vendor_import_puts_buyers_on_the_vendors_named_list() {
+			extrachill_events_import_ticket_spreadsheet( 42, self::WHOLLY, 7, 'wholly_ticket' );
+
+			$rows = $GLOBALS['wpdb']->rows;
+			$this->assertSame( array_fill( 0, 6, 'Wholly Ticket' ), array_column( $rows, 'door_list' ) );
+			$this->assertSame( 'Wholly Ticket', extrachill_events_ticket_import_door_list( 'wholly_ticket' ) );
+			$this->assertSame( 'Imported', extrachill_events_ticket_import_door_list( 'spreadsheet' ) );
+			$this->assertSame( '', extrachill_events_ticket_import_door_list( 'ticketmaster' ) );
+
+			// The host screen: the guest list first, then the vendor's own A to Z section.
+			$door_rows   = array_map(
+				static fn( array $row, int $i ) => array(
+					'kind'        => 'guest',
+					'pass_id'     => $i + 1,
+					'guest_name'  => $row['guest_name'],
+					'label'       => $row['guest_name'],
+					'source_kind' => 'wholly_ticket',
+					'door_list'   => $row['door_list'],
+				),
+				$rows,
+				array_keys( $rows )
+			);
+			$door_rows[] = array( 'kind' => 'guest', 'pass_id' => 99, 'guest_name' => 'Zoe Comp', 'label' => 'Zoe Comp', 'source_kind' => 'guest_list', 'door_list' => '' );
+			$sections    = extrachill_events_door_list_sections( $door_rows );
+
+			$this->assertSame( array( 'guest_list', 'list' ), array_column( $sections, 'kind' ) );
+			$this->assertSame( 'Wholly Ticket', $sections[1]['name'] );
+			$this->assertSame( array( 'Zoe Comp' ), array_column( $sections[0]['rows'], 'guest_name' ) );
+			$this->assertSame( array( 'Amy Lawrence', 'Amy Lawrence +1', 'Amy Lawrence +2', 'Beth March', 'Jo March', 'Jo March +1' ), array_column( $sections[1]['rows'], 'guest_name' ) );
+
+			// Eventbrite imports keep their own Eventbrite section.
+			$GLOBALS['wpdb']->rows = array();
+			extrachill_events_import_eventbrite_attendees( 42, self::SUMMARY, 7 );
+			$this->assertSame( 'Eventbrite', $GLOBALS['wpdb']->rows[0]['door_list'] );
 		}
 
 		public function test_orderless_rows_reimport_idempotently_when_rows_shift() {
@@ -275,8 +317,9 @@ namespace ExtraChillEvents\Tests\Unit\Core {
 			preg_match_all( '/\bclass="([^"]+)"/', $html, $matches );
 			$classes = preg_split( '/\s+/', implode( ' ', $matches[1] ) );
 
-			$this->assertContains( 'button-2', $classes );
-			$this->assertSame( array(), array_values( array_diff( $classes, array( 'button-2', 'notice', 'notice-info', 'notice-success' ) ) ) );
+			// The submit matches the host screen's other primary buttons (extrachill#2221).
+			$this->assertContains( 'button-primary', $classes );
+			$this->assertSame( array(), array_values( array_diff( $classes, array( 'button-primary', 'button-medium', 'notice', 'notice-info', 'notice-success' ) ) ) );
 		}
 
 		private function panel_import( string $csv, string $mode, bool $authorized = true ): array {

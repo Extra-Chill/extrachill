@@ -1,7 +1,9 @@
 <?php
 /**
- * Guest-list management, shared by the host tools on the /guest-list host
- * screen (extrachill#1702) and the wp-admin perk meta box.
+ * Guest-list management, shared by Manage staffing on the /guest-list host
+ * screen (extrachill#1702, #2221) and the wp-admin perk meta box. The
+ * ticket vendor import lives in the host screen's Import list instead
+ * (templates/eventbrite-import.php, extrachill#2221).
  *
  * @package ExtraChillEvents
  *
@@ -186,11 +188,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 	<?php else : ?>
 		<p><?php esc_html_e( 'Enable the perk and save to activate the share page and QR.', 'extrachill-events' ); ?></p>
 	<?php endif; ?>
-	<?php
-	if ( $settings ) {
-		include __DIR__ . '/eventbrite-import.php';
-	}
-	?>
 	<?php if ( $settings && extrachill_events_has_guest_list_page( $event_id ) ) : ?>
 		<?php
 		// Front end only: the wp-admin meta box renders this panel inside the post form, where a nested form would break saving.

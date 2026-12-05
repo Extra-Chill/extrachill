@@ -1,7 +1,8 @@
 <?php
 /**
- * "Import a ticket list" controls in the show's Host tools: a buyer
- * spreadsheet from Eventbrite, Wholly Ticket, or any other ticket vendor.
+ * "Import a ticket list" controls inside the host screen's Import list
+ * (extrachill#2221): a buyer spreadsheet from Eventbrite, Wholly Ticket, or
+ * any other ticket vendor. Each vendor's buyers land on their own list.
  *
  * @package ExtraChillEvents
  * @var int $event_id Event post ID (already authorized by the panel renderer).
@@ -18,7 +19,7 @@ $eventbrite_door   = extrachill_events_has_guest_list_page( $event_id );
 $eventbrite_summary = isset( $_GET['ec_eventbrite_imported'] ) ? sanitize_text_field( wp_unslash( $_GET['ec_eventbrite_imported'] ) ) : '';
 ?>
 <div id="ec-eventbrite-import">
-	<h4><?php esc_html_e( 'Import a ticket list', 'extrachill-events' ); ?></h4>
+	<h4><?php esc_html_e( 'Eventbrite or Wholly Ticket buyers', 'extrachill-events' ); ?></h4>
 	<?php if ( preg_match( '/^(\d+)\.(\d+)\.(\d+)\.(\d+)\.(\d+)\.(\d+)$/D', $eventbrite_summary, $eventbrite_counts ) ) : ?>
 		<div class="notice notice-info" role="status">
 			<p>
@@ -52,7 +53,7 @@ $eventbrite_summary = isset( $_GET['ec_eventbrite_imported'] ) ? sanitize_text_f
 		</div>
 	<?php endif; ?>
 	<?php if ( $eventbrite_door ) : ?>
-		<p><?php esc_html_e( 'Door list: Upload the buyer spreadsheet from your ticket vendor. In Eventbrite, open the event, go to Reports, then Attendee summary, and export it. From Wholly Ticket, export the show\'s buyer list. Buyers with more than one ticket get grouped "+1" passes, and uploading a newer file only adds new buyers. This adds names for check-in only. Nobody gets emailed and no email addresses or phone numbers are kept.', 'extrachill-events' ); ?></p>
+		<p><?php esc_html_e( 'Door list: Upload the buyer spreadsheet from your ticket vendor. In Eventbrite, open the event, go to Reports, then Attendee summary, and export it. From Wholly Ticket, export the show\'s buyer list. Each vendor\'s buyers get their own list on the check-in screen. Buyers with more than one ticket get grouped "+1" passes, and uploading a newer file only adds new buyers. This adds names for check-in only. Nobody gets emailed and no email addresses or phone numbers are kept.', 'extrachill-events' ); ?></p>
 	<?php endif; ?>
 	<?php if ( $eventbrite_venue ) : ?>
 		<p>
@@ -98,7 +99,7 @@ $eventbrite_summary = isset( $_GET['ec_eventbrite_imported'] ) ? sanitize_text_f
 					<input type="text" name="name_column" maxlength="100">
 				</label></p>
 			<?php endif; ?>
-			<button type="submit" class="button-2"><?php esc_html_e( 'Import list', 'extrachill-events' ); ?></button>
+			<button type="submit" class="button-primary button-medium"><?php esc_html_e( 'Import buyers', 'extrachill-events' ); ?></button>
 		</form>
 	<?php endif; ?>
 </div>

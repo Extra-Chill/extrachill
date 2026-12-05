@@ -6,7 +6,7 @@
  * ticketing service (Eventbrite, Wholly Ticket, ...). The host downloads that
  * vendor's buyer spreadsheet (CSV) and uploads it here; each ticket becomes
  * an account-less pass on the door list labeled with its source, e.g.
- * "(Wholly Ticket)", so the door checks everyone in from one list by name.
+ * "Wholly Ticket", so the door checks everyone in by name.
  *
  * Name and quantity columns are detected from common headers, so any vendor
  * export works; the vendor choice only sets the door label. A buyer holding
@@ -15,6 +15,11 @@
  * Nothing is emailed and no email address or phone number is stored: the
  * buyers already hold their tickets. Re-importing a newer spreadsheet only
  * adds new tickets.
+ *
+ * Each vendor's buyers go on their own named door list (extrachill#2221),
+ * the vendor label ("Wholly Ticket"), the same way add-guest-list-names
+ * puts a batch on `list`, so the host screen shows each source as its own
+ * collapsible A to Z section after the guest list.
  *
  * @package ExtraChillEvents
  */
@@ -84,6 +89,24 @@ function extrachill_events_pass_import_vendor( array $pass ): string {
 function extrachill_events_pass_import_source_label( array $pass ): string {
 	$vendor = extrachill_events_pass_import_vendor( $pass );
 	return '' === $vendor ? '' : extrachill_events_ticket_import_vendors()[ $vendor ]['label'];
+}
+
+/**
+ * Named door list a vendor's imported buyers go on (extrachill#2221): the
+ * vendor label, e.g. "Wholly Ticket", so each source is its own host screen
+ * section instead of joining the guest list.
+ *
+ * @param string $vendor Vendor key from extrachill_events_ticket_import_vendors().
+ * @return string '' for an unknown vendor.
+ */
+function extrachill_events_ticket_import_door_list( string $vendor ): string {
+	$vendors = extrachill_events_ticket_import_vendors();
+	if ( ! isset( $vendors[ $vendor ] ) ) {
+		return '';
+	}
+	$label = (string) $vendors[ $vendor ]['label'];
+
+	return function_exists( 'extrachill_events_normalize_door_list_name' ) ? extrachill_events_normalize_door_list_name( $label ) : $label;
 }
 
 /**
@@ -359,6 +382,7 @@ function extrachill_events_import_eventbrite_venue_list( int $event_id, string $
  * @param string $mode         door_list, or venue_list for consent-filtered venue confirmations.
  * @param string $name_column  Optional header of the column holding buyer names.
  * @return array|WP_Error Door list: { added: int, already_listed: int, skipped: int }.
+ *                        Passes go on the vendor's named door list (extrachill_events_ticket_import_door_list()).
  */
 function extrachill_events_import_ticket_spreadsheet( int $event_id, string $csv, int $host_user_id, string $vendor = 'eventbrite', string $mode = 'door_list', string $name_column = '' ) {
 	$vendors = extrachill_events_ticket_import_vendors();
@@ -383,14 +407,15 @@ function extrachill_events_import_ticket_spreadsheet( int $event_id, string $csv
 		return $parsed;
 	}
 
-	$result = array(
+	$result    = array(
 		'added'          => 0,
 		'already_listed' => 0,
 		'skipped'        => (int) $parsed['skipped'],
 	);
+	$door_list = extrachill_events_ticket_import_door_list( $vendor );
 	foreach ( $parsed['tickets'] as $ticket ) {
 		$key    = substr( $vendors[ $vendor ]['prefix'] . $event_id . ':' . $ticket['key'], 0, 191 );
-		$status = RsvpPassesTable::import_external_pass( $event_id, $ticket['name'], $key, $host_user_id );
+		$status = RsvpPassesTable::import_external_pass( $event_id, $ticket['name'], $key, $host_user_id, $door_list );
 		if ( 'added' === $status ) {
 			++$result['added'];
 		} elseif ( 'exists' === $status ) {

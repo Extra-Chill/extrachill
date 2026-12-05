@@ -863,6 +863,57 @@ final class RsvpGuestListTest extends PHPUnit\Framework\TestCase {
 		$this->assertArrayNotHasKey( 'door_list', $this->db->rows[3], '"Guest list" is the guest list, not a new list.' );
 	}
 
+	/**
+	 * A typed or pasted "Name +N" is Name with N + 1 tickets, the same as
+	 * the plus-ones dropdown, so partial check-in applies (extrachill#2221).
+	 */
+	public function test_bulk_add_reads_name_plus_n_as_a_party(): void {
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 0 );
+
+		$result = extrachill_events_add_guest_list_names( self::EVENT_ID, "Aaron Blake +2\nSam\nJo + 1", 'text', 38, 'Wholly Ticket' );
+
+		$this->assertSame( 0, $result['not_added'] );
+		$this->assertSame( 0, $result['already_listed'] );
+		$this->assertSame( 6, $result['added'], 'Aaron Blake and 2 plus-ones, Sam, Jo and 1 plus-one.' );
+		$this->assertSame( array( 'Aaron Blake', 'Aaron Blake +1', 'Aaron Blake +2', 'Sam', 'Jo', 'Jo +1' ), array_column( $this->db->rows, 'guest_name' ) );
+		$this->assertSame( array_fill( 0, 6, 'Wholly Ticket' ), array_column( $this->db->rows, 'door_list' ), 'The party stays on the chosen list.' );
+
+		// One party at the door: the plus-ones group under the primary.
+		$sorted = extrachill_events_sort_guest_rows( array_slice( $this->db->rows, 0, 3 ) );
+		$this->assertSame( array( 0, 0, 0 ), array_column( $sorted, 'door_group' ) );
+
+		// Pasting the same list again adds nothing.
+		$again = extrachill_events_add_guest_list_names( self::EVENT_ID, "Aaron Blake +2\nSam", 'text', 38 );
+		$this->assertSame( 0, $again['added'] );
+		$this->assertSame( 2, $again['already_listed'] );
+		$this->assertCount( 6, $this->db->rows );
+	}
+
+	public function test_bulk_add_keeps_a_hand_typed_companion_and_plain_names_as_typed(): void {
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 0 );
+		extrachill_events_add_guest_list_name( self::EVENT_ID, 'Mike', '', 38 );
+
+		// "Jake" and "Jake +1" typed by hand, and "Mike +1" for Mike already
+		// on the list, stay single companion passes; plain names are untouched.
+		$result = extrachill_events_add_guest_list_names( self::EVENT_ID, "Jake +1\nJake\nMike +1\nBlink 182\nTom+Jerry", 'text', 38 );
+
+		$this->assertSame( 5, $result['added'] );
+		$this->assertSame( array( 'Mike', 'Jake +1', 'Jake', 'Mike +1', 'Blink 182', 'Tom+Jerry' ), array_column( $this->db->rows, 'guest_name' ) );
+	}
+
+	public function test_bulk_add_party_over_the_plus_one_cap_or_the_list_is_not_added(): void {
+		// Capacity 2 by default: "Aaron +2" needs 3 spots.
+		$result = extrachill_events_add_guest_list_names( self::EVENT_ID, "Sam\nAaron +2\nZed", 'text', 38 );
+		$this->assertSame( array( 'Sam', 'Zed' ), $result['names'] );
+		$this->assertSame( 1, $result['not_added'] );
+		$this->assertSame( array( 'Sam', 'Zed' ), array_column( array_filter( $this->db->rows, static fn( $row ) => 'active' === $row['status'] ), 'guest_name' ) );
+
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 0 );
+		$over = extrachill_events_add_guest_list_names( self::EVENT_ID, "Lee +11\nKim", 'text', 38 );
+		$this->assertSame( array( 'Kim' ), $over['names'], 'More plus-ones than the venue allows is not added.' );
+		$this->assertSame( 1, $over['not_added'] );
+	}
+
 	public function test_bulk_add_reads_a_csv_upload(): void {
 		extrachill_events_set_perk_capacity( self::EVENT_ID, 0 );
 
