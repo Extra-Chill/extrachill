@@ -631,6 +631,156 @@ class VenueExpansionRunnerTest extends TestCase {
 		);
 	}
 
+	/** A qualify run that reports a timeout gets a timeout row; the next venue still runs. */
+	public function test_timed_out_venue_is_recorded_and_the_city_continues(): void {
+		$calls                                 = array();
+		$abilities                             = $this->abilities(
+			$calls,
+			array(
+				array(
+					'name'    => 'Rio Theatre',
+					'website' => 'https://riotheatre.test',
+				),
+				array(
+					'name'    => 'Next Room',
+					'website' => 'https://next-room.test',
+				),
+			)
+		);
+		$abilities['extrachill/qualify-venue'] = new VenueExpansionFakeAbility(
+			static function ( array $input ) use ( &$calls ) {
+				++$calls['qualify'];
+				if ( 'https://riotheatre.test' === $input['url'] ) {
+					return array(
+						'verdict'   => QualifyVerdict::TIMEOUT,
+						'timed_out' => true,
+						'qualified' => false,
+					);
+				}
+				return array(
+					'verdict'    => QualifyVerdict::QUALIFIED_STRUCTURED,
+					'events_url' => 'https://next-room.test/events',
+				);
+			}
+		);
+		$report                                = ( new VenueExpansionRunner(
+			static function ( string $name ) use ( $abilities ) {
+				return $abilities[ $name ];
+			},
+			static function () {
+				return null;
+			},
+			static function () {
+				return null;
+			}
+		) )->runCity(
+			array(
+				'city'                 => 'Santa Cruz, CA',
+				'max_venues'           => 2,
+				'qualification_budget' => 2,
+			)
+		);
+
+		$this->assertSame( 'completed', $report['status'] );
+		$this->assertArrayNotHasKey( 'retryable_failure', $report );
+		$this->assertSame( 2, $calls['qualify'] );
+		$this->assertSame( 'timeout', $report['venues'][0]['status'] );
+		$this->assertSame( QualifyVerdict::TIMEOUT, $report['venues'][0]['verdict'] );
+		$this->assertSame( 1, $report['rejection_reasons']['timeout'] );
+		$this->assertSame( 1, $report['counts']['rejected'] );
+		$this->assertSame( 'added', $report['venues'][1]['status'] );
+		$this->assertSame( 1, $report['counts']['added'] );
+	}
+
+	/** The bounded per-venue cap reaches qualify-venue as an absolute deadline. */
+	public function test_per_venue_deadline_is_propagated_into_qualify_input(): void {
+		$calls                                 = array();
+		$inputs                                = array();
+		$abilities                             = $this->abilities(
+			$calls,
+			array(
+				array(
+					'name'    => 'One',
+					'website' => 'https://one.test',
+				),
+			)
+		);
+		$abilities['extrachill/qualify-venue'] = new VenueExpansionFakeAbility(
+			static function ( array $input ) use ( &$inputs ) {
+				$inputs[] = $input;
+				return array( 'verdict' => QualifyVerdict::UNSUPPORTED_SOURCE );
+			}
+		);
+		$runner                                = static function ( array $params ) use ( $abilities ) {
+			return ( new VenueExpansionRunner(
+				static function ( string $name ) use ( $abilities ) {
+					return $abilities[ $name ];
+				},
+				static function () {
+					return null;
+				},
+				static function () {
+					return null;
+				},
+				null,
+				static function (): float {
+					return 5000.0;
+				}
+			) )->runCity( $params );
+		};
+
+		$base = array(
+			'city'                 => 'A',
+			'qualification_budget' => 1,
+		);
+		$runner( array_merge( $base, array( 'per_venue_timeout_seconds' => 45 ) ) );
+		$runner( $base );
+		$runner( array_merge( $base, array( 'per_venue_timeout_seconds' => 9999 ) ) );
+
+		$this->assertSame( 5045.0, $inputs[0]['deadline'] );
+		$this->assertSame( 45, $inputs[0]['timeout_seconds'] );
+		$this->assertSame( 5000.0 + VenueExpansionRunner::DEFAULT_PER_VENUE_TIMEOUT_SECONDS, $inputs[1]['deadline'] );
+		$this->assertSame( VenueExpansionRunner::MAX_PER_VENUE_TIMEOUT_SECONDS, $inputs[2]['timeout_seconds'] );
+		$this->assertTrue( $inputs[0]['persist_verdict'] );
+	}
+
+	/** A timeout row is never a resumable checkpoint. */
+	public function test_persisted_timeout_verdict_is_never_reused_as_a_checkpoint(): void {
+		$calls     = array();
+		$abilities = $this->abilities(
+			$calls,
+			array(
+				array(
+					'name'    => 'Slow',
+					'website' => 'https://slow.test',
+				),
+			)
+		);
+		$report    = ( new VenueExpansionRunner(
+			static function ( string $name ) use ( $abilities ) {
+				return $abilities[ $name ];
+			},
+			static function () {
+				return array(
+					'verdict'           => QualifyVerdict::TIMEOUT,
+					'qualified_at'      => gmdate( 'Y-m-d H:i:s' ),
+					'qualifier_version' => self::qualifierVersion(),
+				);
+			},
+			static function () {
+				return null;
+			}
+		) )->runCity(
+			array(
+				'city'                 => 'A',
+				'qualification_budget' => 1,
+			)
+		);
+
+		$this->assertSame( 1, $calls['qualify'] );
+		$this->assertSame( 'added', $report['venues'][0]['status'] );
+	}
+
 	private function abilities( array &$calls, array $venues ): array {
 		$calls = array(
 			'qualify' => 0,

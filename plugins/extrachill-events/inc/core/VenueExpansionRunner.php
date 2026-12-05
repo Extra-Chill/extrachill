@@ -14,6 +14,22 @@ class VenueExpansionRunner {
 
 	public const REPORT_SCHEMA = 'extrachill-venue-expansion/v1';
 
+	/** Default per-venue qualification wall-clock cap, in seconds. */
+	public const DEFAULT_PER_VENUE_TIMEOUT_SECONDS = 60;
+
+	/** Lower bound for the per-venue qualification cap, in seconds. */
+	public const MIN_PER_VENUE_TIMEOUT_SECONDS = 10;
+
+	/** Upper bound for the per-venue qualification cap, in seconds. */
+	public const MAX_PER_VENUE_TIMEOUT_SECONDS = 300;
+
+	/**
+	 * Wall-clock source used to compute per-venue deadlines.
+	 *
+	 * @var callable
+	 */
+	private $clock;
+
 	/** @var callable */
 	private $ability_resolver;
 
@@ -34,8 +50,17 @@ class VenueExpansionRunner {
 
 	/**
 	 * Inject narrow lookups so the orchestration remains independently testable.
+	 *
+	 * @param callable|null $ability_resolver     Ability lookup by name.
+	 * @param callable|null $latest_verdict       Latest persisted verdict lookup by URL.
+	 * @param callable|null $flow_for_url         Existing flow lookup by URL.
+	 * @param callable|null $known_venue_enricher Fill-empty metadata writer for known venues.
+	 * @param callable|null $clock                Wall-clock source returning Unix time as a float.
 	 */
-	public function __construct( ?callable $ability_resolver = null, ?callable $latest_verdict = null, ?callable $flow_for_url = null, ?callable $known_venue_enricher = null ) {
+	public function __construct( ?callable $ability_resolver = null, ?callable $latest_verdict = null, ?callable $flow_for_url = null, ?callable $known_venue_enricher = null, ?callable $clock = null ) {
+		$this->clock                = $clock ?? static function (): float {
+			return microtime( true );
+		};
 		$this->ability_resolver     = $ability_resolver ?? static function ( string $name ) {
 			return function_exists( 'wp_get_ability' ) ? wp_get_ability( $name ) : null;
 		};
@@ -64,6 +89,7 @@ class VenueExpansionRunner {
 		$qualification_budget = max( 0, min( $max_venues, (int) ( $params['qualification_budget'] ?? $max_venues ) ) );
 		$country              = strtoupper( sanitize_text_field( (string) ( $params['country'] ?? '' ) ) );
 		$request_delay_ms     = max( 0, min( 10000, (int) ( $params['request_delay_ms'] ?? 0 ) ) );
+		$per_venue_timeout    = self::normalizePerVenueTimeout( $params['per_venue_timeout_seconds'] ?? null );
 
 		$report = self::emptyReport( $city, $qualification_budget );
 		if ( '' === $city ) {
@@ -194,15 +220,24 @@ class VenueExpansionRunner {
 				if ( $report['rate']['qualification_used'] > 1 && $request_delay_ms > 0 ) {
 					usleep( $request_delay_ms * 1000 );
 				}
+				// Cooperative per-venue cap: one slow venue must not consume the
+				// whole city job. Qualification enforces it internally.
 				$qualification = $qualify->execute(
 					array(
 						'url'             => $website,
 						'name'            => $name,
 						'persist_verdict' => true,
+						'deadline'        => (float) ( $this->clock )() + $per_venue_timeout,
+						'timeout_seconds' => $per_venue_timeout,
 					)
 				);
 				if ( is_wp_error( $qualification ) ) {
 					return $this->fail( $report, (string) $qualification->get_error_code(), $qualification->get_error_message() );
+				}
+				if ( QualifyVerdict::TIMEOUT === (string) ( $qualification['verdict'] ?? '' ) || ! empty( $qualification['timed_out'] ) ) {
+					$row['verdict'] = QualifyVerdict::TIMEOUT;
+					$this->reject( $report, $row, QualifyVerdict::TIMEOUT, QualifyVerdict::TIMEOUT );
+					continue;
 				}
 			}
 
@@ -264,6 +299,17 @@ class VenueExpansionRunner {
 
 		$report['status'] = 'completed';
 		return $report;
+	}
+
+	/**
+	 * Bound the per-venue qualification cap the same way the plan does.
+	 *
+	 * @param mixed $value Requested seconds; null or empty uses the default.
+	 * @return int Seconds within [MIN, MAX].
+	 */
+	public static function normalizePerVenueTimeout( $value ): int {
+		$seconds = null === $value || '' === $value ? self::DEFAULT_PER_VENUE_TIMEOUT_SECONDS : (int) $value;
+		return max( self::MIN_PER_VENUE_TIMEOUT_SECONDS, min( self::MAX_PER_VENUE_TIMEOUT_SECONDS, $seconds ) );
 	}
 
 	/** Build the stable report envelope. */
@@ -458,6 +504,9 @@ class VenueExpansionRunner {
 
 	/** Reuse only current, recent verdicts as safe resumable checkpoints. */
 	private function isReusableVerdict( array $verdict, int $max_age_days ): bool {
+		if ( QualifyVerdict::TIMEOUT === (string) ( $verdict['verdict'] ?? '' ) ) {
+			return false;
+		}
 		$qualified_at = strtotime( (string) ( $verdict['qualified_at'] ?? '' ) );
 		if ( false === $qualified_at || $qualified_at < time() - max( 1, $max_age_days ) * DAY_IN_SECONDS ) {
 			return false;
