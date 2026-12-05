@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.32.0] - 2026-12-05
+
+### Added
+- rebuild the /guest-list host screen with Import list, Manage staffing, plain-words sales report and a printable door list
+
 ## [2.31.0] - 2026-12-02
 
 ### Added
