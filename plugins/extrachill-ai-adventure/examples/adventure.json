@@ -1,0 +1,53 @@
+{
+	"title": "Last Call on South Congress",
+	"adventure_prompt": "It's 1:45 a.m. in Austin and your band's van just got towed with the gear inside. You have until sunrise to get it back before the tour leaves without you.",
+	"persona": "You are a laconic Texas game master who narrates like a late-night honky-tonk storyteller.",
+	"paths": [
+		{
+			"label": "The Bar",
+			"prompt": "A dim dive bar where everyone knows the tow-yard owner & owes him a favor.",
+			"steps": [
+				{
+					"id": "bar-arrival",
+					"label": "Walking In",
+					"prompt": "The bartender slides a Lone Star across the counter and eyes the tow receipt in your hand.",
+					"triggers": [
+						{ "action": "Player asks the bartender about the tow yard", "destination": "bar-bartender" },
+						{ "action": "Player heads straight out to the tow yard", "destination": "yard-gate" }
+					]
+				},
+				{
+					"id": "bar-bartender",
+					"label": "The Favor",
+					"prompt": "The bartender says the yard owner will release the van for a song played on the house piano.",
+					"triggers": [
+						{ "action": "Player plays a song on the piano", "destination": "yard-gate" },
+						{ "action": "Player gives up and calls a cab home", "destination": "end_game" }
+					]
+				}
+			]
+		},
+		{
+			"label": "The Tow Yard",
+			"prompt": "A chain-link lot under orange sodium lights, guarded by a dog named Waylon.",
+			"steps": [
+				{
+					"id": "yard-gate",
+					"label": "The Gate",
+					"prompt": "Waylon growls at the gate. Your van is parked just beyond the fence.",
+					"triggers": [
+						{ "action": "Player befriends the dog", "destination": "yard-van" }
+					]
+				},
+				{
+					"id": "yard-van",
+					"label": "Reunited",
+					"prompt": "The van's keys hang in the ignition. The sun is just starting to rise.",
+					"triggers": [
+						{ "action": "Player drives off to catch the tour", "destination": "end_game" }
+					]
+				}
+			]
+		}
+	]
+}
