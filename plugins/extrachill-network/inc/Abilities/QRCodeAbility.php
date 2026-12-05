@@ -286,7 +286,8 @@ class QRCodeAbility {
 	 */
 	public function resolve_logo_path( $logo ): ?string {
 		if ( true === $logo || ( is_string( $logo ) && 'default' === strtolower( trim( $logo ) ) ) ) {
-			return $this->validated_image_path( self::default_logo_path() );
+			$default = self::default_logo_path();
+			return null === $default ? null : $this->validated_image_path( $default );
 		}
 		if ( is_int( $logo ) || ( is_string( $logo ) && ctype_digit( trim( $logo ) ) ) ) {
 			return $this->attachment_logo_path( (int) $logo );
@@ -298,10 +299,16 @@ class QRCodeAbility {
 	}
 
 	/**
-	 * Absolute path of the plugin-shipped Extra Chill brand mark (dark ink).
+	 * Absolute path of the network's canonical brand logo (dark ink), or null.
+	 *
+	 * Resolves through the BrandTokens `logo_path` source so the wordmark is
+	 * declared in one place. Null (asset missing) yields the plain QR code.
 	 */
-	public static function default_logo_path(): string {
-		return dirname( __DIR__, 2 ) . '/assets/images/extra-chill-logo.png';
+	public static function default_logo_path(): ?string {
+		if ( ! function_exists( 'ExtraChillNetwork\\OgCards\\brand_logo_path' ) ) {
+			require_once dirname( __DIR__ ) . '/og-cards/brand-tokens.php';
+		}
+		return \ExtraChillNetwork\OgCards\brand_logo_path();
 	}
 
 	/**
