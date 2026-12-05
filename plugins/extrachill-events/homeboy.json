@@ -253,6 +253,11 @@
             "name": "venue-door-shows-unit",
             "config": "phpunit-venue-door-shows-unit.xml.dist",
             "runtime": "host"
+          },
+          {
+            "name": "sweatpants-renderer-unit",
+            "config": "phpunit-sweatpants-renderer-unit.xml.dist",
+            "runtime": "host"
           }
         ],
         "wp_config_defines": {

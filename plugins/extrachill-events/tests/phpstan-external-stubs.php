@@ -1,0 +1,42 @@
+<?php
+/**
+ * Dev-only PHPStan stubs for runtime dependencies outside this component.
+ *
+ * wp-native-auth and data-machine-events are not part of this component's
+ * source tree, so PHPStan needs their public symbols declared somewhere.
+ * This file is scanned (never loaded at runtime).
+ */
+
+// phpcs:disable
+
+namespace DataMachineEvents\Core\Fetch {
+
+	interface HeadlessRenderer {
+
+		public function isAvailable(): bool;
+
+		/**
+		 * @param array<string, mixed> $options Render options.
+		 * @return array{success: bool, data?: string, error?: string}
+		 */
+		public function render( string $url, array $options = array() ): array;
+	}
+
+	class ChallengeDetector {
+
+		public static function isChallenge( string $body ): bool {
+			return false;
+		}
+	}
+}
+
+namespace {
+
+	/**
+	 * @param array<string, mixed> $payload Token claims.
+	 * @return mixed Signed token string on success.
+	 */
+	function wp_native_auth_sign_external_token( array $payload, string $secret ) {}
+}
+
+// phpcs:enable
