@@ -96,6 +96,16 @@ namespace {
 	check( ! is_wp_error( $updated ) && $code === $updated['code'] && 'Stage screen' === $updated['label'], 'same-team member edits, immutable code' );
 	check( 'https://band.example/presave' === ec_managed_qr_public_route( null, 'q/' . $code )['url'], 'redirect changes after edit' );
 	check( 1 === count( ec_managed_qr_execute( 'list', array() )['items'] ), 'list owning team' );
+	check( null === $updated['logo'] && array( 'url' => $created['short_url'] ) === $updated['qr_input'], 'no logo by default; qr_input is the plain generator input' );
+	$with_logo = ec_managed_qr_execute( 'update', array( 'id' => $id, 'logo' => 'https://extrachill.com/wp-content/uploads/partner.png' ) );
+	check( array( 'url' => $created['short_url'], 'logo' => 'https://extrachill.com/wp-content/uploads/partner.png' ) === $with_logo['qr_input'], 'partner logo forwarded in qr_input' );
+	check( 55 === ec_managed_qr_execute( 'update', array( 'id' => $id, 'logo' => 55 ) )['logo'], 'attachment ID logo stored' );
+	check( 'default' === ec_managed_qr_execute( 'update', array( 'id' => $id, 'logo' => true ) )['logo'], 'default brand mark logo stored' );
+	check( 'qr_invalid_logo' === ec_managed_qr_execute( 'update', array( 'id' => $id, 'logo' => 'javascript:alert(1)' ) )->code, 'invalid logo rejected' );
+	check( null === ec_managed_qr_execute( 'update', array( 'id' => $id, 'logo' => '' ) )['logo'], 'empty logo clears' );
+	$logo_code = ec_managed_qr_execute( 'create', array_merge( $input, array( 'logo' => 'default' ) ) );
+	check( 'default' === $logo_code['qr_input']['logo'], 'create stores logo' );
+	ec_managed_qr_execute( 'delete', array( 'id' => $logo_code['id'] ) );
 	foreach ( array( 3, 2, 0 ) as $user ) {
 		$GLOBALS['user'] = $user;
 		$GLOBALS['members']['artist:7:2']['status'] = 'revoked';

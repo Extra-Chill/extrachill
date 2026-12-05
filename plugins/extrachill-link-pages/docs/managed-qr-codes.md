@@ -18,7 +18,7 @@ Authenticated core abilities, deliberately `show_in_rest: true`:
 - `extrachill/delete-managed-qr-code`: `id`; trashes the post.
 - `extrachill/get-stats-managed-qr-code`: `id`; returns the authorized record including `scans`.
 
-Use core `/wp-abilities/v1/abilities/<name>/run` with the normal authenticated REST nonce. No feature-owned REST namespace or main-site storage is introduced. Returned records include `short_url`; pass it to existing `extrachill/generate-qr-code` to obtain a PNG.
+Use core `/wp-abilities/v1/abilities/<name>/run` with the normal authenticated REST nonce. No feature-owned REST namespace or main-site storage is introduced. Returned records include `short_url` and `qr_input`; pass `qr_input` to existing `extrachill/generate-qr-code` to obtain a PNG. An optional `logo` (attachment ID, image URL, or `"default"`) is stored as post meta and forwarded in `qr_input`, so partner logos render centered on managed codes.
 
 ## Resolution and analytics
 

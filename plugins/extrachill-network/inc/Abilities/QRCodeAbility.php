@@ -17,13 +17,28 @@ class QRCodeAbility {
 	private const MAX_URL_LENGTH = 2048;
 
 	/**
+	 * Maximum logo backing width as a share of the QR code area (quiet zone excluded).
+	 */
+	private const LOGO_BOX_RATIO = 0.2;
+
+	/**
+	 * Logo source files larger than this are ignored (plain QR fallback).
+	 */
+	private const LOGO_MAX_BYTES = 5242880;
+
+	/**
+	 * Logo source dimensions larger than this are ignored (plain QR fallback).
+	 */
+	private const LOGO_MAX_DIMENSION = 4096;
+
+	/**
 	 * Stage registration after the retiring Admin Tools owner.
 	 */
 	public function __construct() {
 		// Admin Tools registers at the default priority during the rollout overlap.
 		add_action( 'wp_abilities_api_init', array( $this, 'register' ), 20 );
 		// phpcs:ignore WordPress.NamingConventions.ValidHookName -- Data Machine's slash-separated hook namespace.
-		add_filter( 'datamachine/image_generation/qr_image_path', array( $this, 'provide_poster_qr_image' ), 10, 3 );
+		add_filter( 'datamachine/image_generation/qr_image_path', array( $this, 'provide_poster_qr_image' ), 10, 4 );
 	}
 
 	/**
@@ -38,9 +53,10 @@ class QRCodeAbility {
 	 * @param string|null $path Path from an earlier provider, if any.
 	 * @param mixed       $url  Unvalidated filter input for the URL to encode.
 	 * @param int         $size Drawn size in pixels.
+	 * @param mixed       $logo Optional center logo, forwarded as the ability's `logo` input.
 	 * @return string|null Temp PNG path, or the incoming value when unable.
 	 */
-	public function provide_poster_qr_image( $path, $url, $size = 0 ) {
+	public function provide_poster_qr_image( $path, $url, $size = 0, $logo = null ) {
 		if ( is_string( $path ) && '' !== $path ) {
 			return $path;
 		}
@@ -48,12 +64,15 @@ class QRCodeAbility {
 			return $path;
 		}
 
-		$result = $this->execute(
-			array(
-				'url'  => $url,
-				'size' => max( 600, (int) $size ),
-			)
+		$input = array(
+			'url'  => $url,
+			'size' => max( 600, (int) $size ),
 		);
+		if ( ! self::logo_is_empty( $logo ) ) {
+			$input['logo'] = $logo;
+		}
+
+		$result = $this->execute( $input );
 		if ( ! is_array( $result ) || empty( $result['image'] ) ) {
 			return $path;
 		}
@@ -95,6 +114,10 @@ class QRCodeAbility {
 						'size' => array(
 							'type'        => 'integer',
 							'description' => __( 'QR code size in pixels (default: 1000, clamped to 100-2000).', 'extrachill-network' ),
+						),
+						'logo' => array(
+							'type'        => array( 'integer', 'string', 'boolean', 'null' ),
+							'description' => __( 'Optional center logo: a media attachment ID, an uploads URL on a network host, or true/"default" for the Extra Chill mark. Unresolvable logos fall back to the plain QR code.', 'extrachill-network' ),
 						),
 					),
 					'required'   => array( 'url' ),
@@ -208,14 +231,298 @@ class QRCodeAbility {
 			margin: 40
 		);
 
-		$result = ( new \Endroid\QrCode\Writer\PngWriter() )->write( $qr_code );
+		// Error correction is always High above, which a <=20% center logo requires.
+		$logo_requested = array_key_exists( 'logo', $input ) && ! self::logo_is_empty( $input['logo'] );
+		$logo_path      = $logo_requested ? $this->resolve_logo_path( $input['logo'] ) : null;
+		$logo_applied   = false;
+		$writer         = new \Endroid\QrCode\Writer\PngWriter();
 
-		return array(
+		if ( null !== $logo_path ) {
+			// Logo codes stay truecolor so the mark and its white backing are not
+			// quantized to the writer's default 16-color palette.
+			$result       = $writer->write( $qr_code, null, null, array( \Endroid\QrCode\Writer\PngWriter::WRITER_OPTION_NUMBER_OF_COLORS => null ) );
+			$logo_applied = $result instanceof \Endroid\QrCode\Writer\Result\GdResult
+				&& $this->composite_logo( $result->getImage(), $result->getMatrix(), $logo_path );
+		}
+		if ( ! $logo_applied ) {
+			// Plain output (and any logo fallback) keeps today's exact bytes.
+			$result = $writer->write( $qr_code );
+		}
+
+		$response = array(
 			// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_encode -- preserved binary image response contract.
 			'image'     => base64_encode( $result->getString() ),
 			'mime_type' => $result->getMimeType(),
 			'url'       => $input['url'],
 			'size'      => $size,
 		);
+		if ( $logo_requested ) {
+			$response['logo_applied'] = $logo_applied;
+		}
+
+		return $response;
+	}
+
+	/**
+	 * Whether a logo input means "no logo" (absent, null, false, or blank).
+	 *
+	 * @param mixed $logo Logo input.
+	 */
+	private static function logo_is_empty( $logo ): bool {
+		return null === $logo || false === $logo || 0 === $logo || ( is_string( $logo ) && '' === trim( $logo ) );
+	}
+
+	/**
+	 * Resolve a logo input to a validated local image path.
+	 *
+	 * Never fetches remote content: attachment IDs resolve through the media
+	 * library, URLs only when they point at a local uploads file on an
+	 * allow-listed network host.
+	 *
+	 * @param mixed $logo Attachment ID, URL, or true/"default".
+	 * @return string|null Readable local image path, or null when unresolvable.
+	 */
+	public function resolve_logo_path( $logo ): ?string {
+		if ( true === $logo || ( is_string( $logo ) && 'default' === strtolower( trim( $logo ) ) ) ) {
+			return $this->validated_image_path( self::default_logo_path() );
+		}
+		if ( is_int( $logo ) || ( is_string( $logo ) && ctype_digit( trim( $logo ) ) ) ) {
+			return $this->attachment_logo_path( (int) $logo );
+		}
+		if ( is_string( $logo ) ) {
+			return $this->url_logo_path( trim( $logo ) );
+		}
+		return null;
+	}
+
+	/**
+	 * Absolute path of the plugin-shipped Extra Chill brand mark (dark ink).
+	 */
+	public static function default_logo_path(): string {
+		return dirname( __DIR__, 2 ) . '/assets/images/extra-chill-logo.png';
+	}
+
+	/**
+	 * Resolve a media attachment ID on the current site.
+	 *
+	 * @param int $attachment_id Attachment ID.
+	 */
+	private function attachment_logo_path( int $attachment_id ): ?string {
+		if ( $attachment_id <= 0 || ! function_exists( 'get_attached_file' ) || ! function_exists( 'wp_attachment_is_image' ) ) {
+			return null;
+		}
+		if ( ! wp_attachment_is_image( $attachment_id ) ) {
+			return null;
+		}
+		$file = get_attached_file( $attachment_id );
+		return is_string( $file ) ? $this->validated_image_path( $file ) : null;
+	}
+
+	/**
+	 * Resolve a URL to a local uploads file when its host is allow-listed.
+	 *
+	 * @param string $url Logo URL.
+	 */
+	private function url_logo_path( string $url ): ?string {
+		if ( strlen( $url ) > self::MAX_URL_LENGTH || ! filter_var( $url, FILTER_VALIDATE_URL ) ) {
+			return null;
+		}
+		$scheme = strtolower( (string) wp_parse_url( $url, PHP_URL_SCHEME ) );
+		$host   = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		if ( ! in_array( $scheme, array( 'http', 'https' ), true ) || ! in_array( $host, $this->logo_allowed_hosts(), true ) ) {
+			return null;
+		}
+
+		if ( function_exists( 'attachment_url_to_postid' ) ) {
+			$attachment_id = (int) attachment_url_to_postid( $url );
+			if ( $attachment_id > 0 ) {
+				$path = $this->attachment_logo_path( $attachment_id );
+				if ( null !== $path ) {
+					return $path;
+				}
+			}
+		}
+
+		$path = rawurldecode( (string) wp_parse_url( $url, PHP_URL_PATH ) );
+		foreach ( $this->uploads_roots() as $url_prefix => $directory ) {
+			if ( '' === $url_prefix || ! str_starts_with( $path, $url_prefix . '/' ) ) {
+				continue;
+			}
+			$root      = realpath( $directory );
+			$candidate = realpath( $directory . substr( $path, strlen( $url_prefix ) ) );
+			if ( false !== $root && false !== $candidate && str_starts_with( $candidate, $root . DIRECTORY_SEPARATOR ) ) {
+				return $this->validated_image_path( $candidate );
+			}
+		}
+		return null;
+	}
+
+	/**
+	 * Hosts whose uploads URLs may name a logo: this site and every network site.
+	 *
+	 * @return string[]
+	 */
+	private function logo_allowed_hosts(): array {
+		$urls = array( home_url(), content_url() );
+		if ( function_exists( 'wp_upload_dir' ) ) {
+			$uploads = wp_upload_dir( null, false );
+			$urls[]  = $uploads['baseurl'];
+		}
+
+		$hosts = array();
+		foreach ( $urls as $url ) {
+			$hosts[] = strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) );
+		}
+		if ( function_exists( 'is_multisite' ) && is_multisite() && function_exists( 'get_sites' ) ) {
+			foreach ( get_sites(
+				array(
+					'number'  => 500,
+					'deleted' => 0,
+				)
+			) as $site ) {
+				$hosts[] = strtolower( (string) $site->domain );
+			}
+		}
+
+		if ( function_exists( 'apply_filters' ) ) {
+			/**
+			 * Filter hosts whose local uploads URLs may be used as a QR center logo.
+			 *
+			 * @param string[] $hosts Lower-case host names.
+			 */
+			$hosts = (array) apply_filters( 'extrachill_network_qr_logo_hosts', $hosts );
+		}
+
+		return array_values( array_filter( array_unique( array_map( 'strval', $hosts ) ) ) );
+	}
+
+	/**
+	 * Map uploads URL path prefixes to local directories (network sites share one filesystem).
+	 *
+	 * @return array<string, string> URL path prefix => directory.
+	 */
+	private function uploads_roots(): array {
+		$roots = array();
+		if ( function_exists( 'wp_upload_dir' ) ) {
+			$uploads = wp_upload_dir( null, false );
+			if ( ! empty( $uploads['baseurl'] ) && ! empty( $uploads['basedir'] ) ) {
+				$roots[ untrailingslashit( (string) wp_parse_url( (string) $uploads['baseurl'], PHP_URL_PATH ) ) ] = untrailingslashit( (string) $uploads['basedir'] );
+			}
+		}
+		if ( function_exists( 'content_url' ) && defined( 'WP_CONTENT_DIR' ) ) {
+			$roots[ untrailingslashit( (string) wp_parse_url( content_url( 'uploads' ), PHP_URL_PATH ) ) ] = untrailingslashit( WP_CONTENT_DIR ) . '/uploads';
+		}
+		return $roots;
+	}
+
+	/**
+	 * Accept only small, readable raster images GD can decode.
+	 *
+	 * @param string $path Candidate file path.
+	 */
+	private function validated_image_path( string $path ): ?string {
+		if ( '' === $path || ! is_file( $path ) || ! is_readable( $path ) ) {
+			return null;
+		}
+		$bytes = filesize( $path );
+		if ( false === $bytes || 0 === $bytes || $bytes > self::LOGO_MAX_BYTES ) {
+			return null;
+		}
+		$allowed = array( 'image/png', 'image/jpeg', 'image/gif', 'image/webp' );
+		// Sniff first so getimagesize() never warns on truncated or non-image files.
+		if ( function_exists( 'mime_content_type' ) && ! in_array( mime_content_type( $path ), $allowed, true ) ) {
+			return null;
+		}
+		$info = function_exists( 'wp_getimagesize' ) ? wp_getimagesize( $path ) : getimagesize( $path );
+		if ( false === $info || $info[0] < 1 || $info[1] < 1 || $info[0] > self::LOGO_MAX_DIMENSION || $info[1] > self::LOGO_MAX_DIMENSION ) {
+			return null;
+		}
+		return in_array( $info['mime'] ?? '', $allowed, true ) ? $path : null;
+	}
+
+	/**
+	 * Load a validated logo file into GD.
+	 *
+	 * @param string $path Validated image path.
+	 */
+	private function load_logo_image( string $path ): ?\GdImage {
+		$info  = getimagesize( $path );
+		$image = false;
+		switch ( $info['mime'] ?? '' ) {
+			case 'image/png':
+				$image = imagecreatefrompng( $path );
+				break;
+			case 'image/jpeg':
+				$image = imagecreatefromjpeg( $path );
+				break;
+			case 'image/gif':
+				$image = imagecreatefromgif( $path );
+				break;
+			case 'image/webp':
+				$image = function_exists( 'imagecreatefromwebp' ) ? imagecreatefromwebp( $path ) : false;
+				break;
+		}
+		return $image instanceof \GdImage ? $image : null;
+	}
+
+	/**
+	 * Composite the logo centered on a white rounded square inside the code area.
+	 *
+	 * The backing square is at most LOGO_BOX_RATIO of the code width, so the
+	 * quiet zone and finder patterns stay intact.
+	 *
+	 * @param \GdImage                                $qr        Rendered QR image (modified in place).
+	 * @param \Endroid\QrCode\Matrix\MatrixInterface $matrix    QR matrix geometry.
+	 * @param string                                  $logo_path Validated logo path.
+	 * @return bool Whether the logo was applied.
+	 */
+	private function composite_logo( \GdImage $qr, \Endroid\QrCode\Matrix\MatrixInterface $matrix, string $logo_path ): bool {
+		$inner = $matrix->getInnerSize();
+		$box   = (int) floor( $inner * self::LOGO_BOX_RATIO );
+		if ( $box < 10 ) {
+			return false;
+		}
+		$logo = $this->load_logo_image( $logo_path );
+		if ( null === $logo ) {
+			return false;
+		}
+
+		$left   = $matrix->getMarginLeft() + intdiv( $inner - $box, 2 );
+		$top    = $left;
+		$radius = max( 2, (int) round( $box * 0.18 ) );
+		$white  = (int) imagecolorallocatealpha( $qr, 255, 255, 255, 0 );
+
+		imagealphablending( $qr, true );
+		$right  = $left + $box - 1;
+		$bottom = $top + $box - 1;
+		imagefilledrectangle( $qr, $left + $radius, $top, $right - $radius, $bottom, $white );
+		imagefilledrectangle( $qr, $left, $top + $radius, $right, $bottom - $radius, $white );
+		foreach ( array( array( $left + $radius, $top + $radius ), array( $right - $radius, $top + $radius ), array( $left + $radius, $bottom - $radius ), array( $right - $radius, $bottom - $radius ) ) as $corner ) {
+			imagefilledellipse( $qr, $corner[0], $corner[1], $radius * 2, $radius * 2, $white );
+		}
+
+		// Fit the logo inside the backing with ~12% padding, preserving aspect ratio.
+		$padding  = max( 1, (int) round( $box * 0.12 ) );
+		$space    = $box - 2 * $padding;
+		$source_w = imagesx( $logo );
+		$source_h = imagesy( $logo );
+		$scale    = min( $space / $source_w, $space / $source_h );
+		$target_w = max( 1, (int) round( $source_w * $scale ) );
+		$target_h = max( 1, (int) round( $source_h * $scale ) );
+
+		imagecopyresampled(
+			$qr,
+			$logo,
+			$left + intdiv( $box - $target_w, 2 ),
+			$top + intdiv( $box - $target_h, 2 ),
+			0,
+			0,
+			$target_w,
+			$target_h,
+			$source_w,
+			$source_h
+		);
+
+		return true;
 	}
 }
