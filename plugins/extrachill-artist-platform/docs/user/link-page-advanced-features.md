@@ -46,13 +46,13 @@ Signups belong to your artist's mailing list. They don't subscribe fans to Extra
 
 On the **Layout** tab, choose **Set up my page** to add tabs for available artist activity, such as shows, merch, or coverage. Only tabs with content are shown on your public page, so an empty section does not leave a blank tab for visitors. The setup does not add tabs that have nothing to show yet. If nothing is ready to add, you'll see a message saying there's nothing new to add yet. You can arrange tabs in the order you want and choose a separate **Default tab**; the default changes which tab visitors see first, not the tab order.
 
-If your page has links but no profile photo, the editor reminds you to add one on the **Info** tab. A profile photo helps your page look finished. If you don't see **Layout**, tab editing isn't available in your page editor.
+If your page has links but no profile photo, the editor reminds you to add one on the **Info** tab. A profile photo helps your page look finished.
 
 ## Add your own tabs and updates
 
-Extra sections help visitors find updates without cluttering one long list. In **Layout**, add tabs for different parts of your work, give them names, and move them into the order you want. Add sections to a tab to show upcoming shows, shop products, or Extra Chill coverage. Visitors can open each tab from your public page.
+Extra sections help visitors find updates without cluttering one long list. In **Layout**, add tabs for different parts of your work, give them names, and move them into the order you want. Add sections to a tab to show upcoming shows, shop products, or Extra Chill coverage. Visitors can open each tab from your public page. Changes in **Layout** save right away.
 
-To show posts from a blog, newsletter, or podcast, add a section and choose **RSS / Atom**. Enter the website address or feed address. The page looks for the site's feed when you save. New posts are checked about once an hour, so they may not appear right away. You can give the source a label and choose how many items to show. Keep posts in their own section, separate from upcoming shows.
+To show posts from a blog, newsletter, or podcast, add a section and choose **RSS / Atom**. Enter the website address or feed address. The page looks for the site's feed when you choose **Connect**. New posts are checked about once an hour, so they may not appear right away. You can give the source a label and choose how many items to show. Keep posts in their own section, separate from upcoming shows.
 
 Tabs with nothing to show are hidden from visitors. A show tab lists upcoming shows soonest first; a post tab lists newer posts first. The public page opens on your selected **Default tab**, which is separate from the order of tabs.
 

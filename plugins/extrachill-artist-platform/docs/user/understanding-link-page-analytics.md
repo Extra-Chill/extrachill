@@ -5,7 +5,7 @@ See which links fans choose and when they visit your page. Use these numbers to 
 ## Open your results
 
 1. Sign in to your account and open the public link page you manage.
-2. Choose **Analytics** in the link page editor or from your artist dashboard. You can also open your page address and add **/analytics** to the end. Sign in to see results for a page you manage.
+2. Choose **Analytics** in the link page editor or from the **Analytics** link in the artist site menu. You can also open your page address and add **/analytics** to the end.
 3. Choose the artist and date range you want to review.
 
 ## Read the numbers
