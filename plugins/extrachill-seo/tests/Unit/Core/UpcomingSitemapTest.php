@@ -114,10 +114,25 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 			$GLOBALS['ec_test_registry'] = new \WP_Sitemaps_Registry();
 			try {
 				$GLOBALS['ec_test_registry']->add_provider( 'posts', new \WP_Sitemaps_Posts() );
-				$this->assertSame( array( 'upcoming-events', 'posts' ), array_keys( $GLOBALS['ec_test_registry']->get_providers() ) );
+				$this->assertSame( array( 'upcoming', 'posts' ), array_keys( $GLOBALS['ec_test_registry']->get_providers() ) );
 			} finally {
 				unset( $GLOBALS['ec_test_registry'] );
 			}
+		}
+		public function test_provider_name_matches_core_rewrite_provider_segment(): void {
+			$provider = new EC_Sitemaps_Upcoming_Provider();
+			$name     = EC_Sitemaps_Upcoming_Provider::PROVIDER_NAME;
+			foreach ( array( 'name', 'object_type' ) as $property ) {
+				$reflection = new \ReflectionProperty( $provider, $property );
+				$reflection->setAccessible( true );
+				$this->assertSame( $name, $reflection->getValue( $provider ) );
+			}
+			// Core's provider segment in ^wp-sitemap-([a-z]+?)-([a-z\d_-]+?)-(\d+?)\.xml$.
+			$this->assertMatchesRegularExpression( '/^[a-z]+$/', $name );
+			// Core's subtype-less rewrite must route page N back to this provider.
+			$this->assertSame( 1, preg_match( '/^wp-sitemap-([a-z]+?)-(\d+?)\.xml$/', "wp-sitemap-{$name}-18.xml", $m ) );
+			$this->assertSame( array( $name, '18' ), array( $m[1], $m[2] ) );
+			$this->assertSame( 0, preg_match( '/^wp-sitemap-([a-z]+?)-([a-z\d_-]+?)-(\d+?)\.xml$/', "wp-sitemap-{$name}-18.xml" ) );
 		}
 		public function test_upcoming_membership_order_pagination_and_recurring_window(): void {
 			$provider = new EC_Sitemaps_Upcoming_Provider();
@@ -129,14 +144,14 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 		}
 		public function test_index_lastmod_is_page_specific_and_one_aggregate_per_page(): void {
 			$entry = array( 'loc' => 'example' );
-			$this->assertSame( '2026-11-10T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', $entry, 'upcoming-events', '', 1 )['lastmod'] );
-			$this->assertSame( '2026-11-03T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', $entry, 'upcoming-events', '', 2 )['lastmod'] );
+			$this->assertSame( '2026-11-10T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', $entry, 'upcoming', '', 1 )['lastmod'] );
+			$this->assertSame( '2026-11-03T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', $entry, 'upcoming', '', 2 )['lastmod'] );
 			$this->assertSame( '2026-11-02T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', $entry, 'posts', 'data_machine_events', 1 )['lastmod'] );
 			$this->assertSame( '2026-11-13T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', $entry, 'posts', 'data_machine_events', 4 )['lastmod'] );
 			$this->assertCount( 4, $GLOBALS['wpdb']->aggregates );
 			$this->assertSame( $entry, apply_filters( 'wp_sitemaps_index_entry', $entry, 'posts', 'post', 1 ) );
 			$this->assertCount( 4, $GLOBALS['wpdb']->aggregates );
-			$this->assertSame( $entry, apply_filters( 'wp_sitemaps_index_entry', $entry, 'upcoming-events', '', 9 ) );
+			$this->assertSame( $entry, apply_filters( 'wp_sitemaps_index_entry', $entry, 'upcoming', '', 9 ) );
 		}
 			public function test_index_page_count_and_lastmods_serve_from_cached_snapshot(): void {
 			$provider = new EC_Sitemaps_Upcoming_Provider();
@@ -146,8 +161,8 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 			$aggregates = count( $GLOBALS['wpdb']->aggregates );
 			// Warm index hit: no full-membership count, no per-page aggregates.
 			$this->assertSame( 3, $provider->get_max_num_pages() );
-			$this->assertSame( '2026-11-10T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', array(), 'upcoming-events', '', 1 )['lastmod'] );
-			$this->assertSame( '2026-11-03T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', array(), 'upcoming-events', '', 2 )['lastmod'] );
+			$this->assertSame( '2026-11-10T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', array(), 'upcoming', '', 1 )['lastmod'] );
+			$this->assertSame( '2026-11-03T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', array(), 'upcoming', '', 2 )['lastmod'] );
 			$this->assertSame( 1, $GLOBALS['ec_seo_test_found_rows_queries'] );
 			$this->assertCount( $aggregates, $GLOBALS['wpdb']->aggregates );
 			$this->assertSame( array(), $GLOBALS['ec_seo_test_cron'] );
@@ -176,7 +191,7 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 			$this->assertSame( 2, $GLOBALS['ec_seo_test_found_rows_queries'] );
 			$this->assertCount( 1, $provider->get_url_list( 4 ) );
 			$this->assertSame( array(), $provider->get_url_list( 5 ) );
-			$this->assertSame( '2026-11-15T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', array(), 'upcoming-events', '', 1 )['lastmod'] );
+			$this->assertSame( '2026-11-15T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', array(), 'upcoming', '', 1 )['lastmod'] );
 		}
 		public function test_expired_snapshot_freshness_queues_refresh_but_serves_cached_count(): void {
 			$provider = new EC_Sitemaps_Upcoming_Provider();

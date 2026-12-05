@@ -21,7 +21,7 @@ add_filter(
 	'wp_sitemaps_add_provider',
 	function ( $provider, $name ) {
 		if ( 'posts' === $name ) {
-			wp_register_sitemap_provider( 'upcoming-events', new EC_Sitemaps_Upcoming_Provider() );
+			wp_register_sitemap_provider( EC_Sitemaps_Upcoming_Provider::PROVIDER_NAME, new EC_Sitemaps_Upcoming_Provider() );
 		}
 		return $provider;
 	},
@@ -100,7 +100,7 @@ function ec_seo_event_sitemap_page_lastmod( $page, $upcoming ) {
  * @return array
  */
 function ec_seo_event_sitemap_index_entry( $entry, $type, $subtype, $page ) {
-	$upcoming = 'upcoming-events' === $type;
+	$upcoming = EC_Sitemaps_Upcoming_Provider::PROVIDER_NAME === $type;
 	if ( ! $upcoming && ( 'posts' !== $type || 'data_machine_events' !== $subtype ) ) {
 		return $entry;
 	}

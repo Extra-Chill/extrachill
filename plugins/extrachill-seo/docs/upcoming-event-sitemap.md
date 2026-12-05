@@ -2,7 +2,7 @@
 
 ## Summary / proposed PR body
 
-Adds `wp-sitemap-upcoming-events-1.xml` (paginated at WordPress's configured
+Adds `wp-sitemap-upcoming-1.xml` (paginated at WordPress's configured
 limit) before the core providers in the sitemap index. Only published events
 matching Data Machine Events' `UpcomingFilter` enter this lane, including ongoing
 events. Missing dates do not enter it. Newest-modified events lead, with descending
@@ -15,6 +15,15 @@ that exact ordered page, not the subtype-wide maximum. WordPress builds the
 query with the shared retention/recurring filters; a scoped `posts_pre_query`
 callback substitutes one aggregate SELECT over that limited query. It avoids
 loading posts or caching empty query results. Empty pages have no fabricated date.
+
+### Provider name must be letters only (#2226)
+
+The provider is registered as `upcoming`. Core's sitemap rewrite is
+`^wp-sitemap-([a-z]+?)-([a-z\d_-]+?)-(\d+?)\.xml$`, so the provider segment
+only matches `[a-z]+`. The original `upcoming-events` name produced URLs like
+`wp-sitemap-upcoming-events-1.xml`, which core parsed as provider `upcoming`,
+subtype `events`, and every child page returned 404. A unit test pins the name
+to core's provider segment so a hyphenated name cannot regress.
 
 ### Cached index snapshot (#2219)
 
