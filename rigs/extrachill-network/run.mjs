@@ -195,19 +195,30 @@ add_filter(
 
 /*
  * 3. No persistent object cache. Redis is an excluded component on this rig,
- *    and the network's two atomic abuse limiters fail closed without one:
- *    Extra Chill Users registration (registration_limiter_unavailable, 503;
- *    every browser sign-up) and extrachill-api public writes (register,
- *    login, refresh). Both expose a store seam; answer them with a
- *    site-option counter. Requests are serialized, so this is not a claim
+ *    and the network's shared fixed-window limiter
+ *    (extrachill-network inc/core/rate-limit.php) fails closed without one:
+ *    every caller of extrachill_rate_limit_admit() answers 503. That covers
+ *    Extra Chill Users registration (every browser sign-up) and every
+ *    extrachill-api public-write and public-read route (register, login,
+ *    refresh, photo-contest submit and vote, ...). Answer the one shared
+ *    store seam with a site-option counter that speaks its increment, get
+ *    and reset operations. Requests are serialized, so this is not a claim
  *    of atomicity under real concurrency (extrachill-network#299).
  */
-function ec_rig_sandbox_counter( $key, $ttl ) {
+function ec_rig_sandbox_counter( $key, $ttl, $operation = 'increment' ) {
 	$state = get_site_option( 'ec_rig_sandbox_counters', array() );
 	$now   = time();
 	$entry = $state[ $key ] ?? array( 'count' => 0, 'expires' => $now + max( 1, (int) $ttl ) );
 	if ( $entry['expires'] <= $now ) {
 		$entry = array( 'count' => 0, 'expires' => $now + max( 1, (int) $ttl ) );
+	}
+	if ( 'get' === $operation ) {
+		return (int) $entry['count'];
+	}
+	if ( 'reset' === $operation ) {
+		unset( $state[ $key ] );
+		update_site_option( 'ec_rig_sandbox_counters', $state );
+		return true;
 	}
 	++$entry['count'];
 	$state[ $key ] = $entry;
@@ -215,29 +226,9 @@ function ec_rig_sandbox_counter( $key, $ttl ) {
 	return (int) $entry['count'];
 }
 add_filter(
-	'extrachill_api_rate_limit_store',
+	'extrachill_rate_limit_store',
 	static function () {
 		return 'ec_rig_sandbox_counter';
-	}
-);
-add_filter(
-	'extrachill_users_registration_admitter',
-	static function ( $admitter ) {
-		if ( ! function_exists( 'extrachill_users_registration_attempt_key' ) || ! defined( 'EXTRACHILL_USERS_REGISTRATION_RATE_WINDOW' ) || ! defined( 'EXTRACHILL_USERS_REGISTRATION_RATE_LIMIT' ) ) {
-			return $admitter;
-		}
-		return static function () {
-			$key = extrachill_users_registration_attempt_key();
-			if ( '' === $key ) {
-				return new WP_Error( 'registration_limiter_unavailable', 'Registration is temporarily unavailable.', array( 'status' => 503 ) );
-			}
-			$window     = EXTRACHILL_USERS_REGISTRATION_RATE_WINDOW;
-			$expires_at = ( intdiv( time(), $window ) + 1 ) * $window;
-			$count      = ec_rig_sandbox_counter( 'registration_' . $key, 2 * $window );
-			return $count > EXTRACHILL_USERS_REGISTRATION_RATE_LIMIT && function_exists( 'extrachill_users_registration_rate_limit_error' )
-				? extrachill_users_registration_rate_limit_error( $expires_at )
-				: true;
-		};
 	}
 );
 

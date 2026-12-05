@@ -13,8 +13,12 @@ UPLOAD_BUTTON = F + " .extrachill-blocks-photo-contest-upload"
 # camera roll; choosing a file opens the entry modal with the email, name and
 # Instagram fields. A file chooser cannot be driven from steps-json, so the
 # persona taps the button and the camera-roll pick is set on the file input it
-# opens, which fires the same change event the phone does.
-UPLOAD = """(async()=>{const c=document.createElement('canvas');c.width=900;c.height=1200;const x=c.getContext('2d');x.fillStyle='#F25B30';x.fillRect(0,0,900,1200);x.fillStyle='#17304D';x.font='bold 90px sans-serif';x.fillText('PHONE COSTUME '+Date.now(),40,600);const b=await new Promise(r=>c.toBlob(r,'image/jpeg',0.85));const f=new File([b],'IMG_4821.jpg',{type:'image/jpeg'});const i=document.querySelector('dialog[open] .extrachill-blocks-photo-contest-file')||document.querySelector('.extrachill-blocks-photo-contest-form .extrachill-blocks-photo-contest-file');if(!i)return {fileInput:false};const d=new DataTransfer();d.items.add(f);i.files=d.files;i.dispatchEvent(new Event('change',{bubbles:true}));for(let n=0;n<40&&!document.querySelector('dialog[open] input[type=email]');n++)await new Promise(r=>setTimeout(r,100));return {fileInput:true,files:i.files.length,modalOpen:!!document.querySelector('dialog[open] form'),emailField:!!document.querySelector('dialog[open] input[type=email]'),preview:!!document.querySelector('dialog[open] .extrachill-blocks-photo-contest-preview')}})()"""
+# opens, which fires the same change event the phone does. The form keeps the
+# picked File in its own state and clears the input right after the change
+# (so the same photo can be re-picked), so `files` reads 0 afterwards by
+# design: `picked` is the count on the input when the change fired, and the
+# step waits for the modal preview, which only renders from the stored File.
+UPLOAD = """(async()=>{const c=document.createElement('canvas');c.width=900;c.height=1200;const x=c.getContext('2d');x.fillStyle='#F25B30';x.fillRect(0,0,900,1200);x.fillStyle='#17304D';x.font='bold 90px sans-serif';x.fillText('PHONE COSTUME '+Date.now(),40,600);const b=await new Promise(r=>c.toBlob(r,'image/jpeg',0.85));const f=new File([b],'IMG_4821.jpg',{type:'image/jpeg'});const i=document.querySelector('dialog[open] .extrachill-blocks-photo-contest-file')||document.querySelector('.extrachill-blocks-photo-contest-form .extrachill-blocks-photo-contest-file');if(!i)return {fileInput:false};const d=new DataTransfer();d.items.add(f);i.files=d.files;const picked=i.files.length;i.dispatchEvent(new Event('change',{bubbles:true}));for(let n=0;n<50&&!document.querySelector('dialog[open] .extrachill-blocks-photo-contest-preview');n++)await new Promise(r=>setTimeout(r,100));return {fileInput:true,picked,files:i.files.length,modalOpen:!!document.querySelector('dialog[open] form'),emailField:!!document.querySelector('dialog[open] input[type=email]'),preview:!!document.querySelector('dialog[open] .extrachill-blocks-photo-contest-preview')}})()"""
 TOKEN = """(()=>{const f=document.querySelector('dialog[open] form')||document.querySelector('.extrachill-blocks-photo-contest-form');if(!f)return {form:false};let i=f.querySelector('input[name="cf-turnstile-response"]');const had=!!i;if(!i){i=document.createElement('input');i.type='hidden';i.name='cf-turnstile-response';f.appendChild(i)}i.value='rig-solved-widget-token';return {form:true,widgetContainer:!!f.querySelector('.cf-turnstile'),hadTokenInput:had}})()"""
 # Waits (inside the page, not a step timeout) for the submit to resolve: the
 # page entry card or an error, then the QR image.
@@ -87,7 +91,7 @@ GO = "(()=>{const u=sessionStorage.getItem('rigShare');if(u)location.assign(u.re
 VOTE_STATE = """(()=>{const cards=[...document.querySelectorAll('.extrachill-blocks-photo-contest-entry')];return {focused:!!document.querySelector('.extrachill-blocks-photo-contest-focused'),cards:cards.map(c=>({name:(c.querySelector('.extrachill-blocks-photo-contest-entry-name')||{}).textContent,votes:(c.querySelector('.vote-number')||{}).textContent,button:(c.querySelector('.extrachill-blocks-photo-contest-vote-button')||{}).textContent,disabled:(c.querySelector('.extrachill-blocks-photo-contest-vote-button')||{}).disabled,emailPrompt:!!c.querySelector('dialog[open] input[type="email"]')})),notices:[...document.querySelectorAll('.extrachill-blocks-photo-contest-container .notice')].map(n=>n.textContent.trim()),entryForm:!!document.querySelector('.extrachill-blocks-photo-contest-form')}})()"""
 voter = [
     {"kind": "navigate", "url": PAGE, "waitFor": "load"},
-    {"kind": "waitFor", "selector": ".extrachill-blocks-photo-contest-config", "state": "attached"},
+    {"kind": "waitFor", "selector": C},
     observe("voter-pick-share", PICK),
     {"kind": "evaluate", "expression": GO},
     wait(2000),
@@ -110,7 +114,7 @@ voter = [
     observe("voter-repeat-attempt", VOTE_STATE),
     {"kind": "evaluate", "expression": "(()=>{const a=document.querySelector('.extrachill-blocks-photo-contest-see-all a')||document.querySelector('.extrachill-blocks-photo-contest-see-all');if(a){a.click();return true}return false})()"},
     wait(2000),
-    {"kind": "waitFor", "selector": ".extrachill-blocks-photo-contest-grid .extrachill-blocks-photo-contest-vote-button"},
+    {"kind": "waitFor", "selector": ".extrachill-blocks-photo-contest-grid .extrachill-blocks-photo-contest-vote-button >> nth=0"},
     wait(1000),
     observe("voter-gallery", LAYOUT),
     observe("voter-gallery-state", VOTE_STATE),

@@ -9,6 +9,8 @@ Two phone-sized (390×844) personas walk a live `extrachill/photo-contest` page 
 ## Seed decisions
 - The contest page is recreated by domain. Entries and voting are open now, with a backstop close three days out and finalists display on.
 - Three earlier entrants are submitted through `extrachill_content_blocks_photo_contest_submit_entry()`. Only the photo store seam is substituted, with a sideload, because a run-php process has no HTTP upload. The browser entrant uses the real upload path.
+- Submit and vote pass request admission through the rig's sandbox-compat store for the shared limiter (`extrachill_rate_limit_store`), the way Redis admits them in production.
+- The camera-roll pick is observed as `picked` (files on the input when the change fired). The form keeps the File in state and clears the input, so `files` reads 0 afterwards; the step waits for the modal preview instead.
 - Turnstile uses Cloudflare's always-pass test keys, plus the product's `extrachill_bypass_turnstile_verification` seam, because an automated browser cannot solve a challenge.
 
 `build-journey.py` generates `journey.json`. Edit the script, not the JSON.

@@ -192,8 +192,11 @@ try {
   assert.doesNotMatch(compatSource, /'allowed_redirect_hosts'|'pre_http_request'/);
   assert.match(compatSource, /'clean_url', 'ec_rig_downgrade_network_urls'/);
   assert.match(compatSource, /GET_LOCK\|RELEASE_LOCK\|IS_FREE_LOCK/);
-  assert.match(compatSource, /'extrachill_api_rate_limit_store'/);
-  assert.match(compatSource, /'extrachill_users_registration_admitter'/);
+  // One shared limiter store covers registration and every public REST route.
+  assert.match(compatSource, /'extrachill_rate_limit_store'/);
+  assert.match(compatSource, /'get' === \$operation/);
+  assert.match(compatSource, /'reset' === \$operation/);
+  assert.doesNotMatch(compatSource, /'extrachill_api_rate_limit_store'|'extrachill_users_registration_admitter'/);
 
   // 1c. domainIdsMuPluginSource refuses a topology that dropped a mapped domain.
   assert.throws(
