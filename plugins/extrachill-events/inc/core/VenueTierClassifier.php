@@ -19,6 +19,12 @@
  *   - share of events with a non-empty `_datamachine_ticket_url`
  *   - share of events whose ticket URL points at a recognized ticketing
  *     platform ({@see VenueTierClassifier::TICKET_PLATFORMS})
+ *   - share of events whose ticket URL points at a big-room-only platform
+ *     ({@see VenueTierClassifier::BIG_ROOM_PLATFORMS}: Ticketmaster, Live
+ *     Nation, AXS)
+ *   - share of events imported by the venue's own scraper
+ *     (`_datamachine_event_source` = `universal_web_scraper`) rather than
+ *     an aggregator import (Ticketmaster/Dice/etc. feeds)
  *   - repeat-performer rate: 1 - (distinct block `performer` values /
  *     events with a performer), i.e. how much the calendar cycles the
  *     same acts
@@ -64,6 +70,26 @@ class VenueTierClassifier {
 
 	/** Post meta holding the extracted ticket URL. */
 	private const TICKET_META_KEY = '_datamachine_ticket_url';
+
+	/** Post meta recording which Data Machine source imported the event. */
+	private const EVENT_SOURCE_META_KEY = '_datamachine_event_source';
+
+	/** `_datamachine_event_source` value for the venue's own website scraper. */
+	private const OWN_SCRAPER_SOURCE = 'universal_web_scraper';
+
+	/** Big-room platform share (after own-scraper discount) that alone qualifies R2. */
+	private const BIG_ROOM_PLATFORM_THRESHOLD = 0.5;
+
+	/**
+	 * Platform slugs (values of TICKET_PLATFORMS) that only large rooms use.
+	 *
+	 * Etix, Eventbrite, Dice, Prekindle, Ticketweb, Freshtix and friends are
+	 * everyday small-club ticketing and are deliberately NOT here: they are
+	 * club evidence, never concert-hall evidence.
+	 *
+	 * @var string[]
+	 */
+	private const BIG_ROOM_PLATFORMS = array( 'ticketmaster', 'livenation', 'axs' );
 
 	/** Term meta holding venue capacity (mostly empty in practice). */
 	private const CAPACITY_META_KEY = '_venue_capacity';
@@ -150,6 +176,8 @@ class VenueTierClassifier {
 		'coliseum',
 		'auditorium',
 		'concert',
+		'center',
+		'centre',
 	);
 
 	/** Confidence histogram buckets, label => [inclusive_min, exclusive_max]. */
@@ -468,6 +496,11 @@ class VenueTierClassifier {
 	 *   - priced_ratio           float 0-1, events with a non-empty block price
 	 *   - ticketed_ratio         float 0-1, events with a non-empty ticket URL
 	 *   - platform_ratio         float 0-1, events on a recognized ticketing platform
+	 *   - big_room_platform_ratio float 0-1, events on a big-room-only platform
+	 *                            (ticketmaster/livenation/axs); missing = 0
+	 *   - own_scraper_ratio      float 0-1, events imported by the venue's own
+	 *                            scraper (`universal_web_scraper`); missing =
+	 *                            no discount (treated as 1)
 	 *   - repeat_performer_rate  float 0-1, 1 - distinct performers / events with performer
 	 *   - performer_coverage     float 0-1, events with a performer attribute / total
 	 *   - time_range_title_ratio float 0-1, titles with an embedded time range
@@ -485,10 +518,23 @@ class VenueTierClassifier {
 	 *       confidence 0) — signals are too thin to be meaningful.
 	 *   R1 amphitheater: "amphitheath*" in name, or capacity >= 3000.
 	 *       A physical large-outdoor fact outranks behavioral noise.
-	 *   R2 concert_hall: hall/theatre/arena-style name PLUS business
-	 *       evidence (platform >= 0.2 or capacity >= 800); or capacity
-	 *       >= 1200; or platform >= 0.4 with priced >= 0.25 at low weekly
-	 *       volume (<= 2/week).
+	 *   R2 concert_hall: requires real big-room evidence, one of:
+	 *       a hall/theatre/arena-style name PLUS business evidence
+	 *       (platform >= 0.2 or capacity >= 800); capacity >= 1200; or a
+	 *       big-room platform share (ticketmaster/livenation/axs) among the
+	 *       venue's own-scraper events >= 0.5 (big_room_platform_ratio *
+	 *       own_scraper_ratio; aggregator imports contribute nothing here
+	 *       because the Ticketmaster feed lists small clubs too). Generic small-club platforms (Etix,
+	 *       Eventbrite, Dice, Prekindle, Ticketweb, Freshtix...) never qualify
+	 *       on their own, and the old premium low-volume profile (platform
+	 *       >= 0.4, priced >= 0.25, <= 2/week) is only a confidence
+	 *       corroboration: low weekly volume in our data usually means
+	 *       partial coverage, so such venues fall through to the club rule.
+	 *       Own-scraper discount: venues fed only by aggregator imports get
+	 *       a platform share near 1 by construction, so the generic platform
+	 *       evidence used in R2 is multiplied by (0.5 + 0.5 *
+	 *       own_scraper_ratio); an import-only venue's platform evidence
+	 *       counts half.
 	 *   R3 bar_gig: high weekly volume (>= 4/week) AND at least one
 	 *       repetition signal (repeat-performer rate >= 0.5 with performer
 	 *       coverage >= 0.5, time-range titles >= 0.25, or early starts
@@ -540,6 +586,10 @@ class VenueTierClassifier {
 		$amphi       = ! empty( $signals['name_amphitheater'] );
 		$listening   = ! empty( $signals['name_listening'] );
 		$capacity    = (int) ( $signals['capacity'] ?? 0 );
+		$big_room_pf = self::clamp01( (float) ( $signals['big_room_platform_ratio'] ?? 0 ) );
+		$own_scraper = array_key_exists( 'own_scraper_ratio', $signals )
+			? self::clamp01( (float) $signals['own_scraper_ratio'] )
+			: 1.0;
 
 		// R1 — amphitheater.
 		if ( $amphi || $capacity >= 3000 ) {
@@ -563,12 +613,24 @@ class VenueTierClassifier {
 		}
 
 		// R2 — concert_hall.
+		// Aggregator-only venues get platform ratios near 1 by construction;
+		// discount their platform evidence for the big-room decision.
+		$platform_weight = 0.5 + 0.5 * $own_scraper;
+		$hall_platform   = $platform * $platform_weight;
+		// Big-room platform evidence only counts from the venue's own
+		// scraper: aggregator feeds (Ticketmaster Discovery etc.) list
+		// small clubs too, so an import-only venue's Ticketmaster share
+		// says nothing about room size.
+		$big_platform    = $big_room_pf * $own_scraper;
+
 		$hall_named     = $hall_tokens >= 1;
-		$hall_supported = $platform >= 0.2 || $capacity >= 800;
+		$hall_supported = $hall_platform >= 0.2 || $capacity >= 800;
 		$big_room       = $capacity >= 1200;
+		$big_room_tix   = $big_platform >= self::BIG_ROOM_PLATFORM_THRESHOLD;
+		// Corroboration only: never sufficient for concert_hall on its own.
 		$premium_lowvol = $platform >= 0.4 && $priced >= 0.25 && $per_week <= 2.0;
 
-		if ( ( $hall_named && $hall_supported ) || $big_room || $premium_lowvol ) {
+		if ( ( $hall_named && $hall_supported ) || $big_room || $big_room_tix ) {
 			$conf    = 0.65;
 			$reasons = array();
 			if ( $hall_named ) {
@@ -579,11 +641,15 @@ class VenueTierClassifier {
 				$conf     += 0.05;
 				$reasons[] = sprintf( 'capacity %d indicates a large ticketed room', $capacity );
 			}
+			if ( $big_room_tix ) {
+				$conf     += 0.05;
+				$reasons[] = sprintf( '%.0f%% of events sell through a big-room platform (Ticketmaster/Live Nation/AXS)', $big_room_pf * 100 );
+			}
 			if ( $premium_lowvol ) {
 				$conf     += 0.05;
 				$reasons[] = 'high ticketing-platform and priced share at low weekly volume';
 			}
-			if ( $platform >= 0.5 ) {
+			if ( $hall_platform >= 0.5 ) {
 				$conf     += 0.05;
 				$reasons[] = sprintf( '%.0f%% of events link a recognized ticketing platform', $platform * 100 );
 			}
@@ -719,6 +785,19 @@ class VenueTierClassifier {
 	}
 
 	/**
+	 * Whether a ticket URL points at a big-room-only platform.
+	 *
+	 * Pure static method; shares {@see VenueTierClassifier::BIG_ROOM_PLATFORMS}
+	 * with the SQL-side REGEXP.
+	 *
+	 * @param string $url Ticket URL.
+	 * @return bool
+	 */
+	public static function is_big_room_platform_url( string $url ): bool {
+		return in_array( self::detect_ticket_platform( $url ), self::BIG_ROOM_PLATFORMS, true );
+	}
+
+	/**
 	 * Extract classification tokens from a venue name.
 	 *
 	 * Pure static method. Returns the weak bar/restaurant and
@@ -790,7 +869,7 @@ class VenueTierClassifier {
 	/**
 	 * Compute aggregate signals for every venue with set-based SQL.
 	 *
-	 * Two GROUP BY queries over the whole catalog (plus two small term-meta
+	 * Two GROUP BY queries over the whole catalog (plus three small term-meta
 	 * IN() lookups), keyed by venue term ID — deliberately NOT one query
 	 * per venue. The issue's premise is that per-venue aggregates over the
 	 * full catalog are the usable signals; the catalog is ~123k events and
@@ -843,6 +922,7 @@ class VenueTierClassifier {
 		$priorities     = $this->fetch_term_meta_map( $venue_ids, self::PRIORITY_META_KEY );
 
 		$platform_regex = $this->platform_sql_regex();
+		$big_room_regex = $this->platform_sql_regex( self::BIG_ROOM_PLATFORMS );
 
 		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Two one-shot bulk reads over the whole catalog (per-venue WP_Query would be orders of magnitude slower and the classifier runs once). Interpolated values are trusted $wpdb table properties, fixed table names, and compile-time constant patterns; no user input is interpolated.
 
@@ -856,6 +936,8 @@ class VenueTierClassifier {
 				SUM(CASE WHEN p.post_content REGEXP '\"price\":\"[^\"]' THEN 1 ELSE 0 END) AS priced_events,
 				SUM(CASE WHEN tm.ticket_url <> '' THEN 1 ELSE 0 END) AS ticketed_events,
 				SUM(CASE WHEN tm.ticket_url REGEXP '{$platform_regex}' THEN 1 ELSE 0 END) AS platform_events,
+				SUM(CASE WHEN tm.ticket_url REGEXP '{$big_room_regex}' THEN 1 ELSE 0 END) AS big_room_platform_events,
+				SUM(CASE WHEN sm.event_source = '" . self::OWN_SCRAPER_SOURCE . "' THEN 1 ELSE 0 END) AS own_scraper_events,
 				SUM(CASE WHEN p.post_title REGEXP '" . self::TIME_RANGE_TITLE_PATTERN . "' THEN 1 ELSE 0 END) AS time_range_events,
 				SUM(CASE WHEN p.post_content LIKE '%\"performer\":\"%' THEN 1 ELSE 0 END) AS performer_events,
 				COUNT(DISTINCT CASE WHEN p.post_content LIKE '%\"performer\":\"%'
@@ -869,6 +951,12 @@ class VenueTierClassifier {
 				WHERE meta_key = '" . self::TICKET_META_KEY . "'
 				GROUP BY post_id
 			) tm ON tm.post_id = p.ID
+			LEFT JOIN (
+				SELECT post_id, MAX(meta_value) AS event_source
+				FROM {$postmeta}
+				WHERE meta_key = '" . self::EVENT_SOURCE_META_KEY . "'
+				GROUP BY post_id
+			) sm ON sm.post_id = p.ID
 			WHERE p.post_type = '" . self::POST_TYPE . "' AND p.post_status = 'publish'
 			GROUP BY tt.term_id",
 			ARRAY_A
@@ -920,21 +1008,23 @@ class VenueTierClassifier {
 
 			$signals[ $venue_id ] = array_merge(
 				array(
-					'venue_name'             => $names[ $venue_id ],
-					'total_events'           => $total_events,
-					'recent_events'          => $recent_events,
-					'events_per_week'        => $recent_events / 52.0,
-					'priced_ratio'           => $total_events > 0 ? (int) $content['priced_events'] / $total_events : 0.0,
-					'ticketed_ratio'         => $total_events > 0 ? (int) $content['ticketed_events'] / $total_events : 0.0,
-					'platform_ratio'         => $total_events > 0 ? (int) $content['platform_events'] / $total_events : 0.0,
-					'repeat_performer_rate'  => $performer_events > 0 ? max( 0.0, 1.0 - $distinct / $performer_events ) : 0.0,
-					'performer_coverage'     => $total_events > 0 ? $performer_events / $total_events : 0.0,
-					'time_range_title_ratio' => $total_events > 0 ? (int) $content['time_range_events'] / $total_events : 0.0,
-					'early_start_ratio'      => $dates_total > 0 ? (int) $dates['early_starts'] / $dates_total : 0.0,
-					'existing_tier'          => (string) ( $existing_tiers[ $venue_id ] ?? '' ),
-					'is_priority'            => ! empty( $priorities[ $venue_id ] ),
-					'capacity'               => (int) ( $capacities[ $venue_id ] ?? 0 ),
-					'min_events'             => $min_events,
+					'venue_name'              => $names[ $venue_id ],
+					'total_events'            => $total_events,
+					'recent_events'           => $recent_events,
+					'events_per_week'         => $recent_events / 52.0,
+					'priced_ratio'            => $total_events > 0 ? (int) $content['priced_events'] / $total_events : 0.0,
+					'ticketed_ratio'          => $total_events > 0 ? (int) $content['ticketed_events'] / $total_events : 0.0,
+					'platform_ratio'          => $total_events > 0 ? (int) $content['platform_events'] / $total_events : 0.0,
+					'big_room_platform_ratio' => $total_events > 0 ? (int) $content['big_room_platform_events'] / $total_events : 0.0,
+					'own_scraper_ratio'       => $total_events > 0 ? (int) $content['own_scraper_events'] / $total_events : 0.0,
+					'repeat_performer_rate'   => $performer_events > 0 ? max( 0.0, 1.0 - $distinct / $performer_events ) : 0.0,
+					'performer_coverage'      => $total_events > 0 ? $performer_events / $total_events : 0.0,
+					'time_range_title_ratio'  => $total_events > 0 ? (int) $content['time_range_events'] / $total_events : 0.0,
+					'early_start_ratio'       => $dates_total > 0 ? (int) $dates['early_starts'] / $dates_total : 0.0,
+					'existing_tier'           => (string) ( $existing_tiers[ $venue_id ] ?? '' ),
+					'is_priority'             => ! empty( $priorities[ $venue_id ] ),
+					'capacity'                => (int) ( $capacities[ $venue_id ] ?? 0 ),
+					'min_events'              => $min_events,
 				),
 				self::extract_name_tokens( (string) $names[ $venue_id ] )
 			);
@@ -1016,12 +1106,16 @@ class VenueTierClassifier {
 	/**
 	 * Build the SQL REGEXP alternation from the shared platform list.
 	 *
+	 * @param string[]|null $slugs Restrict to these platform slugs (null = all).
 	 * @return string Regex fragment safe to interpolate into MariaDB REGEXP.
 	 */
-	private function platform_sql_regex(): string {
+	private function platform_sql_regex( ?array $slugs = null ): string {
 		$patterns = array();
 
-		foreach ( array_keys( self::TICKET_PLATFORMS ) as $pattern ) {
+		foreach ( self::TICKET_PLATFORMS as $pattern => $slug ) {
+			if ( null !== $slugs && ! in_array( $slug, $slugs, true ) ) {
+				continue;
+			}
 			$patterns[] = str_replace( '.', '\\.', $pattern );
 		}
 
