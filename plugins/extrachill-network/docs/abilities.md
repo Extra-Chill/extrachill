@@ -83,8 +83,9 @@ Source: [`CommentEditorAbilities.php`](../inc/Abilities/CommentEditorAbilities.p
 ### `extrachill/generate-qr-code`
 
 - **Purpose:** Generate a print-ready base64 PNG for an HTTP(S) URL. Source: [`QRCodeAbility.php`](../inc/Abilities/QRCodeAbility.php); existing [QR route documentation](../../extrachill-api/docs/routes/tools/qr-code.md). Registration yields to an already-registered retiring owner during rollout; this ability itself is not retired.
-- **Input:** Required `url` (string, URI, maximum 2048 characters). Optional `size` (integer; default 1000, execution clamps absolute value to 100–2000).
-- **Output:** Object with `image` (base64 string), `mime_type`, `url` (strings), `size` (integer).
+- **Input:** Required `url` (string, URI, maximum 2048 characters). Optional `size` (integer; default 1000, execution clamps absolute value to 100–2000). Optional `logo` (integer, string, boolean, or null): a media attachment ID on the current site, an uploads URL on an allow-listed network host (resolved to the local file; never fetched remotely; extend hosts with the `extrachill_network_qr_logo_hosts` filter), or `true`/`"default"` for the Extra Chill brand mark (`assets/images/extra-chill-logo.png`). A logo is composited centered on a white rounded square at most 20% of the code width (quiet zone untouched; error correction is always High). Unresolvable logos fall back to the plain QR code.
+- **Output:** Object with `image` (base64 string), `mime_type`, `url` (strings), `size` (integer). When a non-empty `logo` is supplied, also `logo_applied` (boolean; false means the plain-QR fallback). Without `logo`, output is byte-identical to the logo-free contract.
+- **Poster filter:** answers Data Machine's `datamachine/image_generation/qr_image_path` filter as `( $path, $url, $size = 0, $logo = null )`; the optional 4th argument is forwarded as `logo`.
 - **Permission:** Callback always returns true. Execution validates URL and limits both source IP and signed-in user to 30 requests/hour; defined `WP_CLI` or an Action Scheduler execution bypasses throttling.
 - **Exposure:** `show_in_rest: true`; extrachill-api POST `/extrachill/v1/tools/qr-code`; `wp extrachill tools qr generate`.
 - **Side effects:** Updates hashed-IP/user rate-limit transients. Generation itself does not persist an image or fetch the encoded URL.

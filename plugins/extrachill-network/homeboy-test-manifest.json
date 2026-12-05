@@ -7,6 +7,9 @@
     "tests/qr-code-public-access-smoke.php": {
       "environment": "standalone-php"
     },
+    "tests/qr-code-logo-smoke.php": {
+      "environment": "standalone-php"
+    },
     "tests/rate-limit-smoke.php": {
       "environment": "standalone-php"
     },

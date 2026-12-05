@@ -121,16 +121,18 @@ The five abilities share one input schema. Every field is optional at the schema
 - `team_id` (integer ≥ 1)
 - `label` (string ≤ 200)
 - `destination` (string ≤ 2000)
+- `logo` (integer | string | boolean | null): optional center logo for the generated PNG, e.g. a partner logo. A media attachment ID, an http(s) image URL, or `true`/`"default"` for the Extra Chill mark; empty/null clears it. Used by `create` and `update` only.
 
 The output schema is free-form. Rules that apply to all five:
 
 - **Permission:** `is_user_logged_in`. Each execute callback then switches to the Link Pages storage blog. Every operation except `list` requires an active membership on the owning team (`TeamMembershipRepository`) or a super admin. Failure returns `qr_forbidden` (403).
 - **Exposure:** `show_in_rest` true, so the abilities can be run at `/wp-abilities/v1/abilities/<name>/run`. The QR Code Generator block's "My QR codes" panel calls them (`plugins/extrachill-content-blocks/src/blocks/qr-code-generator/managed.tsx`). No `extrachill-api` route or `wp extrachill` command found.
-- **Record shape:** returned records are `{ id, label, code, short_url, destination, team_type, team_id, scans }`. `short_url` is `<link_pages site>/q/<code>`. `scans` is the sum of retained daily rows in the Analytics link-page clicks table, which covers about 90 days.
+- **Record shape:** returned records are `{ id, label, code, short_url, destination, logo, qr_input, team_type, team_id, scans }`. `short_url` is `<link_pages site>/q/<code>`. `logo` is the stored center logo or null. `qr_input` is ready-made input for `extrachill/generate-qr-code` (`{ url: short_url }`, plus `logo` when set); the generator resolves the logo safely and falls back to the plain QR if it cannot. `scans` is the sum of retained daily rows in the Analytics link-page clicks table, which covers about 90 days.
 - **Common errors:**
   - `qr_storage_unavailable`: no Link Pages storage blog.
   - `qr_not_found` (404): the code is missing, not a published QR post, or not readable.
   - `qr_invalid_url` (400): the destination is not a full http(s) URL.
+  - `qr_invalid_logo` (400): `logo` is not an attachment ID, http(s) URL, or `"default"`.
 
 The full design is in [managed-qr-codes.md](managed-qr-codes.md).
 
@@ -141,6 +143,7 @@ The full design is in [managed-qr-codes.md](managed-qr-codes.md).
   - `team_type` and `team_id` (required in practice).
   - `destination` (required, must be a full http(s) URL).
   - `label` (optional).
+  - `logo` (optional).
 - **Output:** the new record.
   - `qr_quota` (409) when the team has reached its quota. The error data includes `quota`, `used` and `unlimited`.
   - `qr_create_failed` when the new post cannot be read back.
@@ -166,6 +169,7 @@ The full design is in [managed-qr-codes.md](managed-qr-codes.md).
   - `id` (required in practice).
   - `label` (optional).
   - `destination` (optional, must be a full http(s) URL when present).
+  - `logo` (optional; empty clears it).
 - **Output:** the updated record. Returns the `wp_update_post` error, or `qr_update_failed` when the destination meta cannot be saved.
 - **Permission/Exposure:** see the shared rules above.
 - **Side effects:** updates the post title and/or the `destination` meta. `/q/<code>` redirects use the new destination right away, because redirects are never cached.

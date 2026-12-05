@@ -130,4 +130,100 @@ class QRCodeAbilityTest extends WP_UnitTestCase {
 		$this->assertSame( '/tmp/existing.png', $this->ability->provide_poster_qr_image( '/tmp/existing.png', 'https://extrachill.com', 190 ) );
 		$this->assertNull( $this->ability->provide_poster_qr_image( null, '', 190 ) );
 	}
+
+	/**
+	 * Decode a base64 PNG response image back to its encoded text.
+	 *
+	 * @param string $bytes PNG bytes.
+	 */
+	private function decode_qr( string $bytes ): string {
+		if ( ! class_exists( \Zxing\QrReader::class ) ) {
+			$this->markTestSkipped( 'khanamiryan/qrcode-detector-decoder dev dependency not installed.' );
+		}
+		return (string) ( new \Zxing\QrReader( $bytes, \Zxing\QrReader::SOURCE_TYPE_BLOB ) )->text();
+	}
+
+	/**
+	 * No logo input keeps the exact pre-logo bytes and response keys.
+	 */
+	public function test_no_logo_output_is_unchanged(): void {
+		$input = array(
+			'url'  => 'https://extrachill.com/logo-free',
+			'size' => 400,
+		);
+		$plain = $this->ability->execute( $input );
+
+		$this->assertSame( array( 'image', 'mime_type', 'url', 'size' ), array_keys( $plain ) );
+		$this->assertSame( $plain, $this->ability->execute( array_merge( $input, array( 'logo' => null ) ) ) );
+		$this->assertSame( $plain, $this->ability->execute( array_merge( $input, array( 'logo' => '' ) ) ) );
+	}
+
+	/**
+	 * A media attachment logo yields a valid PNG that still decodes.
+	 */
+	public function test_attachment_logo_decodes_back_to_url(): void {
+		$upload = wp_upload_bits( 'qr-partner-logo.png', null, (string) file_get_contents( QRCodeAbility::default_logo_path() ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local fixture.
+		$this->assertEmpty( $upload['error'] );
+		$attachment_id = self::factory()->attachment->create_object(
+			$upload['file'],
+			0,
+			array( 'post_mime_type' => 'image/png' )
+		);
+
+		$url    = 'https://extrachill.com/partner';
+		$result = $this->ability->execute(
+			array(
+				'url'  => $url,
+				'size' => 600,
+				'logo' => $attachment_id,
+			)
+		);
+
+		$this->assertTrue( $result['logo_applied'] );
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- verifies the binary response contract.
+		$png  = (string) base64_decode( $result['image'], true );
+		$info = getimagesizefromstring( $png );
+		$this->assertSame( 'image/png', $info['mime'] );
+		$this->assertSame( $url, $this->decode_qr( $png ) );
+
+		wp_delete_attachment( $attachment_id, true );
+	}
+
+	/**
+	 * Unresolvable logos fall back to the plain QR instead of failing.
+	 */
+	public function test_invalid_logo_falls_back_to_plain_qr(): void {
+		$input = array(
+			'url'  => 'https://extrachill.com/fallback',
+			'size' => 400,
+		);
+		$plain = $this->ability->execute( $input );
+
+		foreach ( array( 'https://evil.example/logo.png', 99999999, '/etc/passwd' ) as $logo ) {
+			$result = $this->ability->execute( array_merge( $input, array( 'logo' => $logo ) ) );
+			$this->assertFalse( $result['logo_applied'] );
+			$this->assertSame( $plain['image'], $result['image'] );
+		}
+	}
+
+	/**
+	 * The 4-arg poster filter forwards the logo; the 3-arg call stays plain.
+	 */
+	public function test_poster_qr_filter_forwards_logo(): void {
+		$url   = 'https://events.extrachill.com/near-me/';
+		$plain = apply_filters( 'datamachine/image_generation/qr_image_path', null, $url, 190 );
+		$logo  = apply_filters( 'datamachine/image_generation/qr_image_path', null, $url, 190, 'default' );
+
+		$this->assertIsString( $plain );
+		$this->assertIsString( $logo );
+		// phpcs:disable WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local temp files.
+		$plain_bytes = (string) file_get_contents( $plain );
+		$logo_bytes  = (string) file_get_contents( $logo );
+		// phpcs:enable
+		$this->assertNotSame( $plain_bytes, $logo_bytes );
+		$this->assertSame( $url, $this->decode_qr( $logo_bytes ) );
+
+		wp_delete_file( $plain );
+		wp_delete_file( $logo );
+	}
 }

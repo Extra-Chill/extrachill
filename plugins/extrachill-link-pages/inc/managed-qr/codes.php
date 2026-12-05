@@ -112,6 +112,45 @@ function ec_managed_qr_valid_url( string $url ): bool {
 }
 
 /**
+ * Normalize an optional center logo for extrachill/generate-qr-code.
+ *
+ * Accepts the generator's `logo` forms: a media attachment ID, an HTTP(S)
+ * URL, or true/"default" for the Extra Chill mark. The generator resolves
+ * (and safely falls back from) the stored value at render time.
+ *
+ * @param mixed $logo Raw input.
+ * @return string|null Stored value ('' clears), or null when invalid.
+ */
+function ec_managed_qr_sanitize_logo( $logo ): ?string {
+	if ( null === $logo || false === $logo || ( is_string( $logo ) && '' === trim( $logo ) ) ) {
+		return '';
+	}
+	if ( true === $logo || ( is_string( $logo ) && 'default' === strtolower( trim( $logo ) ) ) ) {
+		return 'default';
+	}
+	if ( ( is_int( $logo ) && $logo > 0 ) || ( is_string( $logo ) && ctype_digit( trim( $logo ) ) && (int) $logo > 0 ) ) {
+		return (string) (int) $logo;
+	}
+	if ( is_string( $logo ) && strlen( $logo ) <= 2000 && ec_managed_qr_valid_url( trim( $logo ) ) ) {
+		return esc_url_raw( trim( $logo ) );
+	}
+	return null;
+}
+
+/**
+ * Present a stored logo in generate-qr-code input form.
+ *
+ * @param string $stored Stored meta value.
+ * @return int|string|null
+ */
+function ec_managed_qr_logo_value( string $stored ) {
+	if ( '' === $stored ) {
+		return null;
+	}
+	return ctype_digit( $stored ) ? (int) $stored : $stored;
+}
+
+/**
  * Query one team's published codes, on storage only.
  *
  * @param string $type Team type.
@@ -167,12 +206,20 @@ function ec_managed_qr_present( WP_Post $post ): array {
 		$table = extrachill_analytics_link_page_storage_clicks_table();
 		$scans = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COALESCE(SUM(click_count), 0) FROM %i WHERE link_page_id = %d', $table, $post->ID ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Analytics aggregate, deliberately fresh.
 	}
+	$short_url = ec_managed_qr_short_url( $post->post_name );
+	$logo      = ec_managed_qr_logo_value( (string) get_post_meta( $post->ID, 'logo', true ) );
 	return array(
 		'id'          => $post->ID,
 		'label'       => $post->post_title,
 		'code'        => $post->post_name,
-		'short_url'   => ec_managed_qr_short_url( $post->post_name ),
+		'short_url'   => $short_url,
 		'destination' => (string) get_post_meta( $post->ID, 'destination', true ),
+		'logo'        => $logo,
+		// Ready-made input for extrachill/generate-qr-code, including the optional center logo.
+		'qr_input'    => null === $logo ? array( 'url' => $short_url ) : array(
+			'url'  => $short_url,
+			'logo' => $logo,
+		),
 		'team_type'   => (string) get_post_meta( $post->ID, 'team_type', true ),
 		'team_id'     => (int) get_post_meta( $post->ID, 'team_id', true ),
 		'scans'       => $scans,
@@ -265,11 +312,15 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 			return new WP_Error( 'qr_invalid_url', 'Use a complete HTTP or HTTPS URL.', array( 'status' => 400 ) );
 		}
 	}
+	$logo = in_array( $operation, array( 'create', 'update' ), true ) && array_key_exists( 'logo', $input ) ? ec_managed_qr_sanitize_logo( $input['logo'] ) : '';
+	if ( null === $logo ) {
+		return new WP_Error( 'qr_invalid_logo', 'Use a media attachment ID, an image URL, or "default" for the logo.', array( 'status' => 400 ) );
+	}
 	if ( 'create' === $operation ) {
 		// Reuse the runtime's advisory lock so parallel creates cannot exceed quota.
 		return ec_with_link_page_lock_scope(
 			$team,
-			static function () use ( $input, $type, $team ) {
+			static function () use ( $input, $type, $team, $logo ) {
 				$usage = ec_managed_qr_team_usage( $type, $team );
 				if ( ! $usage['unlimited'] && $usage['used'] >= $usage['quota'] ) {
 					return new WP_Error(
@@ -290,6 +341,7 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 							'team_type'   => $type,
 							'team_id'     => $team,
 							'destination' => esc_url_raw( (string) $input['destination'] ),
+							'logo'        => $logo,
 						),
 					),
 					true
@@ -323,6 +375,9 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 			if ( false === update_post_meta( $post->ID, 'destination', $destination ) && get_post_meta( $post->ID, 'destination', true ) !== $destination ) {
 				return new WP_Error( 'qr_update_failed', 'Could not update destination.' );
 			}
+		}
+		if ( array_key_exists( 'logo', $input ) && false === update_post_meta( $post->ID, 'logo', $logo ) && get_post_meta( $post->ID, 'logo', true ) !== $logo ) {
+			return new WP_Error( 'qr_update_failed', 'Could not update logo.' );
 		}
 	}
 	$current = $post instanceof WP_Post ? get_post( $post->ID ) : null;
@@ -382,7 +437,7 @@ function ec_register_managed_qr_abilities(): void {
 			'extrachill/' . $operation . '-managed-qr-code',
 			array(
 				'label'               => ucfirst( $operation ) . ' managed QR code',
-				'description'         => 'Manage team-owned QR codes. Scan counts represent fan reach over the analytics retention window (90 days). Pass the returned short_url to extrachill/generate-qr-code for a PNG.',
+				'description'         => 'Manage team-owned QR codes. Scan counts represent fan reach over the analytics retention window (90 days). Pass the returned qr_input (short_url plus the optional center logo) to extrachill/generate-qr-code for a PNG.',
 				'category'            => 'site',
 				'input_schema'        => array(
 					'type'       => 'object',
@@ -406,6 +461,10 @@ function ec_register_managed_qr_abilities(): void {
 						'destination' => array(
 							'type'      => 'string',
 							'maxLength' => 2000,
+						),
+						'logo'        => array(
+							'type'        => array( 'integer', 'string', 'boolean', 'null' ),
+							'description' => 'Optional center logo for the generated PNG (e.g. a partner logo): media attachment ID, image URL, or "default" for the Extra Chill mark; empty clears it.',
 						),
 					),
 				),
