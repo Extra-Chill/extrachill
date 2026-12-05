@@ -1,5 +1,11 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.16.5] - 2026-12-05
+
+### Fixed
+- cover booking in the events docs run; document adding a plugin
+- cover link pages in the artist-platform docs run
+
 ## [0.16.4] - 2026-12-05
 
 ### Fixed
