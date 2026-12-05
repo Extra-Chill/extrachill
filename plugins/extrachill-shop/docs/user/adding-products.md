@@ -12,7 +12,7 @@ Your payout account has to be ready before a product can go on sale. You can sti
 2. Select **Add Product**, or **Create your first product** if your shop is empty.
 3. Enter a **Name**.
 4. Select **Choose Images** and add up to 5 photos. The first one is the main photo buyers see. Drag them to change the order.
-5. Enter a **Price**. Add a **Sale Price** if you want to mark it down.
+5. Enter a **Price**. Add a **Reduced price** if you want to mark it down.
 6. Write a **Description**: what it is, what it's made of, and how it fits.
 7. Set your stock and sizes (see below).
 8. Check **Ships free** if you'll mail it yourself without a label, like a sticker or a patch.
