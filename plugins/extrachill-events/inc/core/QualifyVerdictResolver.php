@@ -221,7 +221,7 @@ class QualifyVerdictResolver {
 	 * ≥2 to guard against stray-snippet false positives (issue #77).
 	 *
 	 * @param array $fingerprint Fingerprint payload.
-	 * @return array|null Verdict bundle or null.
+	 * @return array{verdict: string, events_url: string, improvement_hint: string, agent_guidance: string, event_count: int}|null Verdict bundle or null.
 	 */
 	private static function structured_qualification( array $fingerprint ): ?array {
 		$attempts = isset( $fingerprint['extractor_attempts'] ) && is_array( $fingerprint['extractor_attempts'] )
