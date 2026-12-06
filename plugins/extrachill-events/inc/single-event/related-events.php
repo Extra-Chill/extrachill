@@ -18,6 +18,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once dirname( __DIR__ ) . '/core/event-date-only.php';
+
 /**
  * Enqueue assets for related events
  *
@@ -152,10 +154,11 @@ function ec_events_related_item( $related_post ) {
 	$date_str = '';
 	$time_str = '';
 	if ( ! empty( $event_data['startDate'] ) ) {
-		$start_time = ! empty( $event_data['startTime'] ) ? $event_data['startTime'] : '00:00:00';
-		$date_obj   = new DateTime( $event_data['startDate'] . ' ' . $start_time, wp_timezone() );
-		$date_str   = $date_obj->format( 'D, M j, Y' );
-		$time_str   = $date_obj->format( 'g:i A' );
+		// Date-only events (no known start time) print the date alone; a real
+		// midnight show keeps its explicit 12:00 AM.
+		$date_obj = new DateTime( $event_data['startDate'], wp_timezone() );
+		$date_str = $date_obj->format( 'D, M j, Y' );
+		$time_str = extrachill_events_format_start_time( $event_data, (int) $related_post->ID );
 	}
 
 	$thumb_html = $image_url ? '<img src="' . esc_url( $image_url ) . '" alt="' . esc_attr( $title ) . '" loading="lazy">' : '';

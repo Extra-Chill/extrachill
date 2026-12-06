@@ -13,6 +13,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once dirname( __DIR__ ) . '/core/event-date-only.php';
+
 class LocationEventAbilities {
 
 	private static bool $registered = false;
@@ -184,14 +186,8 @@ class LocationEventAbilities {
 		foreach ( $result['posts'] ?? array() as $post ) {
 			$event_data = data_machine_events_parse_event_data( $post ) ?? array();
 
-			$start_time     = $event_data['startTime'] ?? '';
-			$formatted_time = '';
-			if ( $start_time ) {
-				$time_obj = \DateTime::createFromFormat( 'H:i:s', $start_time );
-				if ( $time_obj ) {
-					$formatted_time = $time_obj->format( 'g:i A' );
-				}
-			}
+			// Empty for date-only events so no fabricated 12:00 AM is shown.
+			$formatted_time = \extrachill_events_format_start_time( $event_data, (int) $post->ID );
 
 			$events[] = array(
 				'id'         => $post->ID,

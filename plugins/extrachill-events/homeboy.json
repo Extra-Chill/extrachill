@@ -65,6 +65,11 @@
             "runtime": "host"
           },
           {
+            "name": "related-events",
+            "config": "phpunit-related-events.xml.dist",
+            "runtime": "host"
+          },
+          {
             "name": "near-me-unit",
             "config": "phpunit-near-me-unit.xml.dist",
             "runtime": "host"

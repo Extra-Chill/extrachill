@@ -82,6 +82,7 @@
 			<file>tests/Unit/Abilities/EventRoundupPartnerLogoPathTest.php</file>
 			<file>tests/Unit/Core/VenueTierVocabularyTest.php</file>
 			<file>tests/Unit/Templates/EventRoundupSlidePlanTest.php</file>
+			<file>tests/Unit/Core/EventDateOnlyTest.php</file>
 			<file>tests/Unit/Templates/EventRoundupCoBrandTest.php</file>
 			<file>tests/Unit/Templates/EventPosterTemplateTest.php</file>
 			<file>tests/Unit/Core/VenueExpansionPlanTest.php</file>

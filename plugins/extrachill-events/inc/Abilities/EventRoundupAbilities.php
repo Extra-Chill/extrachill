@@ -26,6 +26,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once dirname( __DIR__ ) . '/core/event-date-only.php';
+
 class EventRoundupAbilities {
 
 	/**
@@ -818,17 +820,10 @@ class EventRoundupAbilities {
 				$post       = $event_item['post'] ?? null;
 				$event_data = $event_item['event_data'] ?? array();
 
-				$title      = html_entity_decode( $post ? (string) $post->post_title : 'Untitled', ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-				$venue      = html_entity_decode( (string) ( $event_data['venue'] ?? '' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-				$start_time = $event_data['startTime'] ?? '';
-
-				$formatted_time = '';
-				if ( $start_time ) {
-					$time_obj = \DateTime::createFromFormat( 'H:i:s', $start_time );
-					if ( $time_obj ) {
-						$formatted_time = $time_obj->format( 'g:i A' );
-					}
-				}
+				$title = html_entity_decode( $post ? (string) $post->post_title : 'Untitled', ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+				$venue = html_entity_decode( (string) ( $event_data['venue'] ?? '' ), ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+				// Empty for date-only events so no fabricated 12:00 AM is shown.
+				$formatted_time = \extrachill_events_format_start_time( (array) $event_data, is_object( $post ) && isset( $post->ID ) ? (int) $post->ID : 0 );
 
 				$event_line = "- {$title}";
 				if ( $venue ) {
