@@ -60,11 +60,13 @@ function extrachill_analytics_ability_track_calendar_query( array $input ) {
  * @return true|WP_Error
  */
 function extrachill_analytics_validate_calendar_query( array $data ) {
-	$valid = ! array_diff( array_keys( $data ), array( 'trigger', 'scope', 'has_date_range', 'search_term', 'taxonomies', 'archive_taxonomy', 'archive_term', 'result_count', 'route', 'is_bot' ) )
+	$valid = ! array_diff( array_keys( $data ), array( 'trigger', 'scope', 'has_date_range', 'search_term', 'taxonomies', 'archive_taxonomy', 'archive_term', 'result_count', 'route', 'is_bot', 'fallback_shown', 'fallback_count' ) )
 		&& in_array( $data['trigger'] ?? null, EC_ANALYTICS_CALENDAR_TRIGGERS, true )
 		&& in_array( $data['route'] ?? null, extrachill_analytics_route_families(), true )
 		&& is_bool( $data['has_date_range'] ?? null )
-		&& is_int( $data['result_count'] ?? null ) && $data['result_count'] >= 0;
+		&& is_int( $data['result_count'] ?? null ) && $data['result_count'] >= 0
+		&& ( ! array_key_exists( 'fallback_shown', $data ) || is_bool( $data['fallback_shown'] ) )
+		&& ( ! array_key_exists( 'fallback_count', $data ) || ( is_int( $data['fallback_count'] ) && $data['fallback_count'] >= 0 ) );
 
 	foreach ( array(
 		'scope'            => 32,

@@ -263,6 +263,11 @@
             "name": "venue-door-shows-unit",
             "config": "phpunit-venue-door-shows-unit.xml.dist",
             "runtime": "host"
+          },
+          {
+            "name": "calendar-empty-fallback-unit",
+            "config": "phpunit-calendar-empty-fallback-unit.xml.dist",
+            "runtime": "host"
           }
         ],
         "wp_config_defines": {

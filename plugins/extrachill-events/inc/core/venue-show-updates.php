@@ -77,7 +77,7 @@ function extrachill_events_render_venue_show_updates_control( WP_Term $venue, st
 	/* translators: %s: Venue name. */
 	$heading = sprintf( __( 'Get show updates from %s', 'extrachill-events' ), $venue->name );
 	?>
-	<aside class="notice notice-info venue-show-updates" data-venue-show-updates data-ec-track-placement="<?php echo esc_attr( $placement ); ?>">
+	<aside<?php echo 'venue_updates_archive' === $placement ? ' id="ec-venue-show-updates"' : ''; ?> class="notice notice-info venue-show-updates" data-venue-show-updates data-ec-track-placement="<?php echo esc_attr( $placement ); ?>">
 		<p class="venue-show-updates__heading"><strong><?php echo esc_html( $heading ); ?></strong></p>
 		<?php if ( is_user_logged_in() ) : ?>
 			<?php echo extrachill_events_render_venue_show_updates_toggle( $venue, $placement ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the toggle helpers. ?>
