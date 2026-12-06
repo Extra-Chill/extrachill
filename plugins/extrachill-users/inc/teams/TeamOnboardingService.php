@@ -38,14 +38,28 @@ class TeamOnboardingService {
 		return $this->adapter->error_code( $code );
 	}
 
-	/** Submit a team claim. */
-	public function submit_claim( int $actor_user_id, int $team_id ) {
-		return $this->repository->submit_claim( $actor_user_id, $team_id );
+	/**
+	 * Submit a team claim. A newly pending claim notifies the review queue.
+	 *
+	 * @param int   $actor_user_id Claimant.
+	 * @param int   $team_id       Team ID.
+	 * @param array $context       Optional notification context (e.g. `evidence_url`).
+	 */
+	public function submit_claim( int $actor_user_id, int $team_id, array $context = array() ) {
+		return $this->repository->submit_claim( $actor_user_id, $team_id, $context );
 	}
 
-	/** Review a pending team claim. */
-	public function review_claim( int $actor_user_id, int $claim_id, string $decision, int $expected_version ) {
-		return $this->repository->review_claim( $actor_user_id, $claim_id, $decision, $expected_version );
+	/**
+	 * Review a pending team claim. A decision emails the claimant once.
+	 *
+	 * @param int    $actor_user_id    Reviewer.
+	 * @param int    $claim_id         Claim ID.
+	 * @param string $decision         `approved` or `rejected`.
+	 * @param int    $expected_version Expected claim version.
+	 * @param string $reason           Optional note shared with the claimant.
+	 */
+	public function review_claim( int $actor_user_id, int $claim_id, string $decision, int $expected_version, string $reason = '' ) {
+		return $this->repository->review_claim( $actor_user_id, $claim_id, $decision, $expected_version, $reason );
 	}
 
 	/** Read one claim as its claimant or a reviewer. */

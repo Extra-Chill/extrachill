@@ -147,6 +147,56 @@ class VenueOnboardingAdapter implements TeamOnboardingAdapter {
 		);
 	}
 
+	/**
+	 * Review-queue copy (TeamClaimEmailCopy contract, duck-typed so this
+	 * plugin does not fatal against an older Users release).
+	 *
+	 * @param array $claim Hydrated claim.
+	 */
+	public function claim_review_email( array $claim ): array {
+		$team_id = (int) ( $claim['team_id'] ?? 0 );
+		$term    = get_term( $team_id, $this->type );
+		$url     = $term && ! is_wp_error( $term ) ? get_term_link( $term ) : '';
+		return array(
+			'team_name'  => $term && ! is_wp_error( $term ) ? (string) $term->name : '',
+			'team_url'   => is_string( $url ) ? $url : '',
+			'review_url' => function_exists( 'ec_events_get_venue_claim_review_url' ) ? ec_events_get_venue_claim_review_url( $team_id ) : '',
+			'from_name'  => 'Extra Chill Events',
+		);
+	}
+
+	/**
+	 * Claimant decision copy. Approval links to the venue workspace.
+	 *
+	 * @param array  $claim    Hydrated claim.
+	 * @param string $decision `approved` or `rejected`.
+	 */
+	public function claim_decision_email( array $claim, string $decision ): array {
+		$copy    = $this->claim_review_email( $claim );
+		$team_id = (int) ( $claim['team_id'] ?? 0 );
+		$name    = '' !== $copy['team_name'] ? $copy['team_name'] : __( 'this venue', 'extrachill-events' );
+		if ( 'approved' === $decision ) {
+			return array(
+				/* translators: %s: Venue name. */
+				'subject'   => sprintf( __( 'You now manage %s on Extra Chill', 'extrachill-events' ), $name ),
+				/* translators: %s: Venue name. */
+				'intro'     => sprintf( __( 'Your claim on %s was approved. You can now manage the venue on Extra Chill Events.', 'extrachill-events' ), $name ),
+				'cta_label' => __( 'Open venue settings', 'extrachill-events' ),
+				'cta_url'   => function_exists( 'ec_events_get_venue_settings_url' ) ? ec_events_get_venue_settings_url( $team_id ) : $copy['team_url'],
+				'from_name' => $copy['from_name'],
+			);
+		}
+		return array(
+			/* translators: %s: Venue name. */
+			'subject'   => sprintf( __( 'Your claim on %s was not approved', 'extrachill-events' ), $name ),
+			/* translators: %s: Venue name. */
+			'intro'     => sprintf( __( 'We reviewed your claim on %s and could not approve it.', 'extrachill-events' ), $name ),
+			'cta_label' => __( 'View the venue page', 'extrachill-events' ),
+			'cta_url'   => $copy['team_url'],
+			'from_name' => $copy['from_name'],
+		);
+	}
+
 	public function accepted_url( int $team_id, bool $accepted ): string {
 		$term   = get_term( $team_id, $this->type );
 		$target = $term && ! is_wp_error( $term ) ? get_term_link( $term ) : home_url( '/' );
