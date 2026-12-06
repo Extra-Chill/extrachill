@@ -39,15 +39,16 @@ namespace {
 			}
 		}
 
-		$health_command_current_blog  = 1;
-		$health_command_blog_stack    = array();
-		$health_command_jobs_ability  = new HealthCommandTestAbility();
-		$health_command_error_ability = new HealthCommandTestAbility();
-		$health_command_ga_ability    = null;
-		$health_command_rest_ability  = null;
+		$health_command_current_blog   = 1;
+		$health_command_blog_stack     = array();
+		$health_command_jobs_ability   = new HealthCommandTestAbility();
+		$health_command_error_ability  = new HealthCommandTestAbility();
+		$health_command_ga_ability     = null;
+		$health_command_rest_ability   = null;
+		$health_command_digest_ability = null;
 
 		function wp_get_ability( $name ) {
-			global $health_command_error_ability, $health_command_jobs_ability, $health_command_ga_ability, $health_command_rest_ability;
+			global $health_command_error_ability, $health_command_jobs_ability, $health_command_ga_ability, $health_command_rest_ability, $health_command_digest_ability;
 			if ( 'datamachine/google-analytics' === $name ) {
 				return $health_command_ga_ability;
 			}
@@ -60,7 +61,14 @@ namespace {
 			if ( 'extrachill/get-rest-5xx-summary' === $name ) {
 				return $health_command_rest_ability;
 			}
+			if ( 'extrachill/local-scene-digest-subscriber-summary' === $name ) {
+				return $health_command_digest_ability;
+			}
 			return null;
+		}
+
+		function ec_get_blog_id( $site_key ) {
+			return 'events' === $site_key ? 7 : 0;
 		}
 
 		function get_current_blog_id() {
@@ -381,6 +389,50 @@ namespace {
 			health_command_assert_same( true, in_array( $field, $health_command_formats[0]['fields'], true ), "CSV must include {$field}." );
 			health_command_assert_same( '', $health_command_formats[0]['items'][0][ $field ], "The CSV network row must leave {$field} empty." );
 		}
+
+		// #2264: the digest subscriber total is a network-wide count shown on the events row only.
+		global $health_command_digest_ability;
+		$health_command_current_blog = 1;
+		WP_CLI::$printed             = array();
+		$command->health( array(), array( 'format' => 'json' ) );
+		$absent_sites = WP_CLI::$printed[0]['value']['sites'];
+		health_command_assert_same( HealthCommand::GAP, $absent_sites[1]['digest_subscribers'], 'An absent digest ability must leave the events row uninstrumented.' );
+		health_command_assert_same( HealthCommand::GAP, $absent_sites[0]['digest_subscribers'], 'Non-events rows never carry the digest total.' );
+
+		$health_command_digest_ability         = new HealthCommandTestAbility();
+		$health_command_digest_ability->result = array(
+			'total_subscribers'      => 16,
+			'cities'                 => 14,
+			'pending_guest_requests' => 13,
+		);
+		$command->health( array(), array( 'format' => 'json' ) );
+		$digest_sites = WP_CLI::$printed[1]['value']['sites'];
+		health_command_assert_same( 16, $digest_sites[1]['digest_subscribers'], 'The events row must carry the network-wide digest subscriber total.' );
+		health_command_assert_same( HealthCommand::GAP, $digest_sites[0]['digest_subscribers'], 'The main-site row must not inherit the digest total.' );
+		health_command_assert_same( array(), $health_command_digest_ability->inputs[0], 'The digest summary ability takes no input.' );
+		health_command_assert_same( false, array_key_exists( 'digest_subscribers', WP_CLI::$printed[1]['value']['network'] ), 'The digest total is reported on the events row, not the network scope.' );
+
+		$health_command_formats = array();
+		$command->health( array(), array( 'format' => 'csv' ) );
+		$digest_csv = $health_command_formats[0];
+		health_command_assert_same( true, in_array( 'digest_subscribers', $digest_csv['fields'], true ), 'CSV must include the digest_subscribers column.' );
+		health_command_assert_same( '', $digest_csv['items'][0]['digest_subscribers'], 'The CSV network row leaves digest_subscribers empty.' );
+		health_command_assert_same( HealthCommand::GAP, $digest_csv['items'][1]['digest_subscribers'], 'The CSV main-site row shows the gap sentinel.' );
+		health_command_assert_same( 16, $digest_csv['items'][2]['digest_subscribers'], 'The CSV events row carries the digest total.' );
+
+		WP_CLI::$messages = array();
+		$command->health( array(), array( 'format' => 'table' ) );
+		$digest_table = implode( "\n", WP_CLI::$messages );
+		health_command_assert_contains( 'Digest subs: 16 (network-wide Local Scene digest)', $digest_table, 'Table output must print the digest total on the events block.' );
+		health_command_assert_same( 1, substr_count( $digest_table, 'Digest subs: ' ), 'Only the events block prints the digest total.' );
+
+		$health_command_digest_ability->result = new WP_Error();
+		$command->health( array(), array( 'format' => 'json' ) );
+		health_command_assert_same( HealthCommand::GAP, WP_CLI::$printed[ count( WP_CLI::$printed ) - 1 ]['value']['sites'][1]['digest_subscribers'], 'An owner error must not become a healthy zero.' );
+		$health_command_digest_ability->result = array( 'total_subscribers' => '16' );
+		$command->health( array(), array( 'format' => 'json' ) );
+		health_command_assert_same( HealthCommand::GAP, WP_CLI::$printed[ count( WP_CLI::$printed ) - 1 ]['value']['sites'][1]['digest_subscribers'], 'A malformed payload must stay uninstrumented.' );
+		$health_command_digest_ability = null;
 
 		echo "HealthCommandTest passed\n";
 	}

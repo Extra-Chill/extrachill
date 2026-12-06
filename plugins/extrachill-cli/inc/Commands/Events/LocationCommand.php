@@ -176,8 +176,17 @@ class LocationCommand {
 	 * Generate a market overview report for event calendar locations.
 	 *
 	 * Combines event/venue counts, flow breakdown (venue scrapers / TM / Dice),
-	 * GA4 traffic, and GSC search data into a single view. Use --sort=opportunity
-	 * to find cities where adding venue scrapers would have the biggest impact.
+	 * GA4 traffic, GSC search data, and Local Scene digest demand (confirmed
+	 * subscribers, pending guest requests, new subscribers in the --days window,
+	 * and venue show-update subscribers) into a single view. Use
+	 * --sort=opportunity to find cities where adding venue scrapers would have
+	 * the biggest impact, or --sort=subscribers to rank by digest demand.
+	 *
+	 * Calendar demand (from extrachill-analytics calendar queries) adds archive
+	 * landings, zero-result landings, and empty near-term scope queries per
+	 * city; --sort=demand ranks by zero-result landings. Table output follows
+	 * with the uncovered-demand list: location/venue archives where visitors
+	 * found no events.
 	 *
 	 * ## OPTIONS
 	 *
@@ -197,7 +206,7 @@ class LocationCommand {
 	 * ---
 	 *
 	 * [--sort=<field>]
-	 * : Sort by: opportunity, events, venues, sessions, impressions, scrapers.
+	 * : Sort by: opportunity, events, venues, sessions, impressions, scrapers, subscribers, demand.
 	 * ---
 	 * default: opportunity
 	 * ---
@@ -218,6 +227,7 @@ class LocationCommand {
 	 *     wp extrachill events market-report --location=nashville
 	 *     wp extrachill events market-report --sort=sessions --days=14
 	 *     wp extrachill events market-report --sort=scrapers
+	 *     wp extrachill events market-report --sort=subscribers --days=30
 	 *     wp extrachill events market-report --format=json
 	 *
 	 * @subcommand market-report
@@ -271,6 +281,13 @@ class LocationCommand {
 				'gsc_clicks'   => $loc['gsc']['clicks'],
 				'event_impr'   => $loc['gsc']['events']['impressions'] ?? 0,
 				'event_clicks' => $loc['gsc']['events']['clicks'] ?? 0,
+				'digest_subs'  => $loc['subscriptions']['digest_subscribers'] ?? 0,
+				'pending'      => $loc['subscriptions']['pending_guest_requests'] ?? 0,
+				'new_subs'     => $loc['subscriptions']['new_digest_subscribers'] ?? 0,
+				'venue_subs'   => $loc['subscriptions']['venue_update_subscribers'] ?? 0,
+				'landings'     => $loc['calendar_demand']['archive_landings'] ?? 0,
+				'zero_land'    => $loc['calendar_demand']['zero_result_landings'] ?? 0,
+				'zero_scope'   => $loc['calendar_demand']['zero_result_scope_queries'] ?? 0,
 				'opportunity'  => $loc['opportunity_score'],
 			);
 		}
@@ -287,6 +304,23 @@ class LocationCommand {
 					$input['days']
 				)
 			);
+			WP_CLI::log(
+				sprintf(
+					'Local Scene digest — %s subscribers, %s pending guest requests, %s new in window, %s venue-update subscribers',
+					number_format( (int) ( $summary['total_digest_subscribers'] ?? 0 ) ),
+					number_format( (int) ( $summary['total_pending_guest_requests'] ?? 0 ) ),
+					number_format( (int) ( $summary['total_new_digest_subscribers'] ?? 0 ) ),
+					number_format( (int) ( $summary['total_venue_update_subscribers'] ?? 0 ) )
+				)
+			);
+			WP_CLI::log(
+				sprintf(
+					'Calendar demand — %s archive landings, %s zero-result landings, %s zero-result scope queries',
+					number_format( (int) ( $summary['total_archive_landings'] ?? 0 ) ),
+					number_format( (int) ( $summary['total_zero_result_landings'] ?? 0 ) ),
+					number_format( (int) ( $summary['total_zero_result_scope_queries'] ?? 0 ) )
+				)
+			);
 			WP_CLI::log( sprintf( 'Sorted by: %s', $input['sort'] ) );
 			WP_CLI::log( str_repeat( '─', 110 ) );
 		}
@@ -294,13 +328,31 @@ class LocationCommand {
 		Utils\format_items(
 			$format,
 			$rows,
-			array( 'location', 'events', 'upcoming', 'venues', 'scrapers', 'tm', 'dice', 'ga_sessions', 'gsc_impr', 'gsc_clicks', 'event_impr', 'event_clicks', 'opportunity' )
+			array( 'location', 'events', 'upcoming', 'venues', 'scrapers', 'tm', 'dice', 'ga_sessions', 'gsc_impr', 'gsc_clicks', 'event_impr', 'event_clicks', 'digest_subs', 'pending', 'new_subs', 'venue_subs', 'landings', 'zero_land', 'zero_scope', 'opportunity' )
 		);
 
 		if ( 'table' === $format && ! empty( $result['locations'] ) ) {
 			WP_CLI::log( '' );
 			WP_CLI::log( 'Legend: scrapers=venue website scrapers | tm=Ticketmaster | dice=Dice.fm' );
+			WP_CLI::log( 'Digest: digest_subs=confirmed Local Scene digest subscribers | pending=unconfirmed guest requests | new_subs=new in window | venue_subs=venue show-update subscribers for venues in the city' );
+			WP_CLI::log( 'Calendar: landings=archive landings | zero_land=landings with no events | zero_scope=empty today/tonight/this-week/this-weekend picks' );
 			WP_CLI::log( 'Opportunity = (sessions×5 + impressions×0.5 + events×0.1) × (10 / (scrapers+1))' );
+		}
+
+		if ( 'table' === $format && ! empty( $result['uncovered_demand'] ) ) {
+			WP_CLI::log( '' );
+			WP_CLI::log( 'Uncovered demand — location/venue archives where visitors found no events' );
+			$uncovered = array();
+			foreach ( $result['uncovered_demand'] as $entry ) {
+				$uncovered[] = array(
+					'taxonomy'             => $entry['taxonomy'],
+					'slug'                 => $entry['slug'],
+					'location'             => $entry['location'] ?? '—',
+					'zero_result_events'   => $entry['zero_result_events'],
+					'zero_result_landings' => $entry['zero_result_landings'],
+				);
+			}
+			Utils\format_items( 'table', $uncovered, array( 'taxonomy', 'slug', 'location', 'zero_result_events', 'zero_result_landings' ) );
 		}
 	}
 

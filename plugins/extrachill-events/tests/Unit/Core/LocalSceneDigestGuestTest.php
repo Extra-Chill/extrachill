@@ -95,6 +95,29 @@ if ( ! function_exists( 'delete_user_meta' ) ) {
 		return $existed;
 	}
 }
+if ( ! function_exists( 'get_users' ) ) {
+	/** Returns the IDs of accounts carrying the queried meta key. */
+	function get_users( $args ) {
+		$GLOBALS['guest_digest_test']['user_queries'][] = $args;
+		$ids = array();
+		foreach ( $GLOBALS['guest_digest_test']['user_meta'] ?? array() as $user_id => $meta ) {
+			if ( isset( $meta[ $args['meta_key'] ?? '' ] ) ) {
+				$ids[] = (string) $user_id;
+			}
+		}
+		return $ids;
+	}
+}
+if ( ! function_exists( 'extrachill_users_entity_subscription_counts' ) ) {
+	/** Scripted counts-only aggregate reader. */
+	function extrachill_users_entity_subscription_counts( $producer, $entity_type, $taxonomy, $since = null ) {
+		$GLOBALS['guest_digest_test']['count_calls'][] = compact( 'producer', 'entity_type', 'taxonomy', 'since' );
+		return $GLOBALS['guest_digest_test']['counts'][ $entity_type ] ?? array(
+			'total' => array(),
+			'new'   => array(),
+		);
+	}
+}
 if ( ! function_exists( 'get_user_by' ) ) {
 	function get_user_by( $field, $value ) {
 		unset( $field );
@@ -601,6 +624,133 @@ final class LocalSceneDigestGuestTest extends PHPUnit\Framework\TestCase {
 		$this->assertTrue( $erase['items_removed'] );
 		$this->assertSame( array(), extrachill_events_get_guest_digest_requests( 42 ) );
 		$this->assertSame( array(), extrachill_events_export_guest_digest_requests( 'nobody@example.com' )['data'] );
+	}
+
+	public function test_pending_requests_are_counted_per_city_across_accounts(): void {
+		$GLOBALS['guest_digest_test']['user_meta'] = array(
+			42 => array(
+				EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META => array(
+					'charleston' => array(
+						'requested_at' => 100,
+						'confirmed_at' => null,
+					),
+					'austin'     => array(
+						'requested_at' => 100,
+						'confirmed_at' => 200,
+					),
+					'Denver'     => array( 'requested_at' => 150 ),
+				),
+			),
+			43 => array(
+				EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META => array(
+					'charleston' => array( 'requested_at' => 300 ),
+					'boise'      => array( 'confirmed_at' => 400 ),
+				),
+			),
+			44 => array( 'unrelated_meta' => 'x' ),
+			45 => array( EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META => 'corrupt' ),
+		);
+
+		$this->assertSame(
+			array(
+				'charleston' => 2,
+				'denver'     => 1,
+			),
+			extrachill_events_count_pending_guest_digest_requests()
+		);
+		$query = $GLOBALS['guest_digest_test']['user_queries'][0];
+		$this->assertSame( EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META, $query['meta_key'] );
+		$this->assertSame( 'ID', $query['fields'] );
+		$this->assertSame( array(), extrachill_events_tally_pending_guest_digest_requests( array() ) );
+	}
+
+	public function test_digest_subscriber_counts_use_scope_producer_and_window(): void {
+		$GLOBALS['guest_digest_test']['counts'] = array(
+			EXTRACHILL_EVENTS_LOCAL_SCENE_DIGEST_ENTITY => array(
+				'total' => array(
+					'charleston' => 3,
+					'austin'     => '2',
+					''           => 5,
+					'empty'      => 0,
+				),
+				'new'   => array( 'charleston' => 1 ),
+			),
+			EXTRACHILL_EVENTS_VENUE_UPDATES_ENTITY      => new WP_Error( 'entity_subscription_producer_forbidden', 'nope' ),
+		);
+
+		$city = extrachill_events_digest_subscriber_counts( 'location', '2026-12-01 00:00:00' );
+		$this->assertSame(
+			array(
+				'total' => array(
+					'austin'     => 2,
+					'charleston' => 3,
+				),
+				'new'   => array( 'charleston' => 1 ),
+			),
+			$city
+		);
+		$this->assertSame(
+			array(
+				'producer'    => EXTRACHILL_EVENTS_LOCAL_SCENE_DIGEST_PRODUCER,
+				'entity_type' => EXTRACHILL_EVENTS_LOCAL_SCENE_DIGEST_ENTITY,
+				'taxonomy'    => EXTRACHILL_EVENTS_LOCAL_SCENE_DIGEST_TAXONOMY,
+				'since'       => '2026-12-01 00:00:00',
+			),
+			$GLOBALS['guest_digest_test']['count_calls'][0]
+		);
+
+		// A reader error degrades to empty maps instead of failing the report.
+		$this->assertSame(
+			array(
+				'total' => array(),
+				'new'   => array(),
+			),
+			extrachill_events_digest_subscriber_counts( 'venue' )
+		);
+		$this->assertSame( EXTRACHILL_EVENTS_VENUE_UPDATES_PRODUCER, $GLOBALS['guest_digest_test']['count_calls'][1]['producer'] );
+
+		// The producer filter authorizes the counts read (notification delivery, slugless entity).
+		$this->assertTrue(
+			extrachill_events_authorize_local_scene_digest_producer(
+				false,
+				EXTRACHILL_EVENTS_LOCAL_SCENE_DIGEST_PRODUCER,
+				array(
+					'entity_type' => EXTRACHILL_EVENTS_LOCAL_SCENE_DIGEST_ENTITY,
+					'taxonomy'    => EXTRACHILL_EVENTS_LOCAL_SCENE_DIGEST_TAXONOMY,
+					'slug'        => '',
+				),
+				'notification'
+			)
+		);
+	}
+
+	public function test_subscriber_summary_totals_confirmed_cities_and_pending(): void {
+		$GLOBALS['guest_digest_test']['counts']    = array(
+			EXTRACHILL_EVENTS_LOCAL_SCENE_DIGEST_ENTITY => array(
+				'total' => array(
+					'austin'     => 2,
+					'charleston' => 3,
+				),
+				'new'   => array(),
+			),
+		);
+		$GLOBALS['guest_digest_test']['user_meta'] = array(
+			42 => array(
+				EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META => array(
+					'charleston' => array( 'requested_at' => 100 ),
+					'boise'      => array( 'requested_at' => 100 ),
+				),
+			),
+		);
+
+		$this->assertSame(
+			array(
+				'total_subscribers'      => 5,
+				'cities'                 => 2,
+				'pending_guest_requests' => 2,
+			),
+			extrachill_events_local_scene_digest_subscriber_summary()
+		);
 	}
 
 	public function test_get_confirm_page_loads_visitor_cookie_mint_without_subscribing(): void {
