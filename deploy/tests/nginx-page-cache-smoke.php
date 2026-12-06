@@ -29,7 +29,7 @@ $checks = array(
 	'shop and auth hosts are never cached' => str_contains( $conf, 'shop.extrachill.com 1;' ) && str_contains( $conf, 'auth.extrachill.com 1;' ),
 	'cache is bypassed and not stored on skip' => str_contains( $site, 'fastcgi_cache_bypass $page_cache_skip;' ) && str_contains( $site, 'fastcgi_no_cache $page_cache_skip;' ),
 	'only 200 and 301 responses are cached, for 10 minutes' => str_contains( $site, 'fastcgi_cache_valid 200 301 10m;' ),
-	'AI throttle keys by crawler name with an empty default' => 1 === preg_match( '/map \$http_user_agent \$ai_crawler \{\s*default\s+"";/', $conf ) && str_contains( $conf, 'limit_req_zone $ai_crawler zone=ai_crawlers:1m rate=2r/s;' ),
+	'AI throttle keys by crawler name with an empty default' => 1 === preg_match( '/map \$http_user_agent \$ai_crawler \{\s*default\s+"";/', $conf ) && str_contains( $conf, 'limit_req_zone $ai_crawler zone=ai_crawlers:1m rate=30r/m;' ),
 	'user-triggered AI fetchers are not throttled' => 1 !== preg_match( '/ChatGPT-User|Claude-User|Perplexity-User"/', (string) preg_replace( '/#.*$/m', '', $conf ) ),
 	'AI throttle applies to PHP requests' => str_contains( $site, 'limit_req zone=ai_crawlers burst=10 nodelay;' ),
 );
