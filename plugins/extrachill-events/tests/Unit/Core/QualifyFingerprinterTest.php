@@ -244,4 +244,42 @@ class QualifyFingerprinterTest extends TestCase {
 		$this->assertSame( 'PatronManagerExtractor', $attempts[0]['name'] ?? null );
 		$this->assertTrue( $attempts[0]['exists'] );
 	}
+	// ---- Browser fetch profile ----
+
+	public function test_browser_profile_retry_triggers_on_block_signals(): void {
+		$this->assertTrue( QualifyFingerprinter::should_retry_with_browser_profile( 403, false ) );
+		$this->assertTrue( QualifyFingerprinter::should_retry_with_browser_profile( 429, false ) );
+		$this->assertTrue( QualifyFingerprinter::should_retry_with_browser_profile( 200, true ) );
+		$this->assertFalse( QualifyFingerprinter::should_retry_with_browser_profile( 200, false ) );
+		$this->assertFalse( QualifyFingerprinter::should_retry_with_browser_profile( 404, false ) );
+		$this->assertFalse( QualifyFingerprinter::should_retry_with_browser_profile( 0, false ) );
+		$this->assertFalse( QualifyFingerprinter::should_retry_with_browser_profile( 503, false ) );
+	}
+
+	public function test_browser_profile_args_look_like_a_real_browser(): void {
+		$args = QualifyFingerprinter::browser_profile_args();
+		$this->assertStringContainsString( 'Chrome/', $args['user-agent'] );
+		$this->assertStringNotContainsString( 'bot', strtolower( $args['user-agent'] ) );
+		$this->assertStringContainsString( 'text/html', $args['headers']['Accept'] );
+		$this->assertArrayHasKey( 'Accept-Language', $args['headers'] );
+		$this->assertSame( 'navigate', $args['headers']['Sec-Fetch-Mode'] );
+	}
+
+	public function test_browser_response_only_wins_when_unblocked(): void {
+		$bot = array(
+			'http_status'          => 403,
+			'cloudflare_challenge' => true,
+		);
+		$this->assertTrue( QualifyFingerprinter::is_better_response( array( 'http_status' => 200, 'cloudflare_challenge' => false ), $bot ) );
+		$this->assertFalse( QualifyFingerprinter::is_better_response( array( 'http_status' => 403, 'cloudflare_challenge' => false ), $bot ) );
+		$this->assertFalse( QualifyFingerprinter::is_better_response( array( 'http_status' => 200, 'cloudflare_challenge' => true ), $bot ) );
+		$this->assertFalse( QualifyFingerprinter::is_better_response( array( 'http_status' => 0 ), $bot ) );
+	}
+
+	public function test_cloudflare_challenge_detection(): void {
+		$this->assertTrue( QualifyFingerprinter::is_cloudflare_challenge( 403, '<title>Attention Required! | Cloudflare</title>', '' ) );
+		$this->assertTrue( QualifyFingerprinter::is_cloudflare_challenge( 200, '<script>window._cf_chl_opt={}</script>', '' ) );
+		$this->assertTrue( QualifyFingerprinter::is_cloudflare_challenge( 403, '', '8a1b2c3d-SJC' ) );
+		$this->assertFalse( QualifyFingerprinter::is_cloudflare_challenge( 200, '<html>shows</html>', '8a1b2c3d-SJC' ) );
+	}
 }

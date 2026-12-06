@@ -111,6 +111,10 @@ class QualifyFingerprinter {
 	 * fingerprint, the Ticketmaster ownership precheck, and event-source
 	 * page metadata all read the same response shape.
 	 *
+	 * When the honest bot user agent is refused (403/429/Cloudflare) the
+	 * fetch is retried once with a realistic browser profile; `fetch_profile`
+	 * reports which profile produced the returned response.
+	 *
 	 * @param string $url  Page URL.
 	 * @param array  $args Optional request-argument overrides (timeout,
 	 *                     redirection, user-agent, reject_unsafe_urls).
@@ -120,10 +124,91 @@ class QualifyFingerprinter {
 	 *     redirects:array,
 	 *     timeout:bool,
 	 *     cloudflare_challenge:bool,
-	 *     html:string
+	 *     html:string,
+	 *     fetch_profile:string
 	 * }
 	 */
 	public static function fetch_homepage( string $url, array $args = array() ): array {
+		$result = self::fetch_with_profile( $url, $args );
+
+		// The honest bot UA is frequently refused (403/429/Cloudflare) by
+		// origins that serve a normal browser fine. Retry once with a
+		// realistic browser profile before letting the resolver call it
+		// bot_blocked. Callers that pin their own user-agent opt out.
+		if ( ! array_key_exists( 'user-agent', $args )
+			&& self::should_retry_with_browser_profile( $result['http_status'], $result['cloudflare_challenge'] ) ) {
+			$browser = self::fetch_with_profile( $url, array_merge( $args, self::browser_profile_args() ) );
+			if ( self::is_better_response( $browser, $result ) ) {
+				$browser['fetch_profile']      = self::FETCH_PROFILE_BROWSER;
+				$browser['bot_profile_status'] = $result['http_status'];
+				return $browser;
+			}
+			$result['browser_profile_status'] = $browser['http_status'];
+		}
+
+		return $result;
+	}
+
+	/** Fetch profile label for the honest ExtraChillBot user agent. */
+	public const FETCH_PROFILE_BOT = 'bot';
+
+	/** Fetch profile label for the realistic desktop-browser profile. */
+	public const FETCH_PROFILE_BROWSER = 'browser';
+
+	/** Desktop Chrome UA used for the browser fetch profile. */
+	public const BROWSER_USER_AGENT = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+
+	/**
+	 * Whether a homepage response looks like a bot block worth retrying
+	 * with the browser profile.
+	 */
+	public static function should_retry_with_browser_profile( int $http_status, bool $cloudflare_challenge ): bool {
+		return $cloudflare_challenge || 403 === $http_status || 429 === $http_status || 401 === $http_status || 406 === $http_status;
+	}
+
+	/**
+	 * Request args for a realistic desktop-browser fetch.
+	 *
+	 * @return array<string,mixed>
+	 */
+	public static function browser_profile_args(): array {
+		return array(
+			'user-agent' => self::BROWSER_USER_AGENT,
+			'headers'    => array(
+				'Accept'                    => 'text/html,application/xhtml+xml,application/xml;q=0.9,image/avif,image/webp,*/*;q=0.8',
+				'Accept-Language'           => 'en-US,en;q=0.9',
+				'Cache-Control'             => 'no-cache',
+				'Pragma'                    => 'no-cache',
+				'Upgrade-Insecure-Requests' => '1',
+				'Sec-Fetch-Dest'            => 'document',
+				'Sec-Fetch-Mode'            => 'navigate',
+				'Sec-Fetch-Site'            => 'none',
+				'Sec-Fetch-User'            => '?1',
+			),
+		);
+	}
+
+	/**
+	 * Whether the browser-profile response beats the bot-profile one: it
+	 * must be a non-blocked 2xx/3xx without a challenge page.
+	 *
+	 * @param array $candidate Browser-profile response.
+	 * @param array $baseline  Bot-profile response.
+	 */
+	public static function is_better_response( array $candidate, array $baseline ): bool {
+		unset( $baseline );
+		$status = (int) ( $candidate['http_status'] ?? 0 );
+		return $status >= 200 && $status < 400 && empty( $candidate['cloudflare_challenge'] );
+	}
+
+	/**
+	 * Single HTTP fetch with the given request args.
+	 *
+	 * @param string $url  Page URL.
+	 * @param array  $args Request-argument overrides.
+	 * @return array{http_status:int, final_url:string, redirects:array, timeout:bool, cloudflare_challenge:bool, html:string, fetch_profile:string}
+	 */
+	private static function fetch_with_profile( string $url, array $args ): array {
 		$result = array(
 			'http_status'          => 0,
 			'final_url'            => $url,
@@ -131,6 +216,7 @@ class QualifyFingerprinter {
 			'timeout'              => false,
 			'cloudflare_challenge' => false,
 			'html'                 => '',
+			'fetch_profile'        => self::FETCH_PROFILE_BOT,
 		);
 
 		$response = wp_remote_get(
@@ -168,26 +254,24 @@ class QualifyFingerprinter {
 
 		$body           = (string) wp_remote_retrieve_body( $response );
 		$result['html'] = $body;
-		$server         = implode( ', ', (array) wp_remote_retrieve_header( $response, 'server' ) );
 		$cf_ray         = implode( ', ', (array) wp_remote_retrieve_header( $response, 'cf-ray' ) );
-		$lc_body        = strtolower( $body );
 
-		// Cloudflare challenge detection. Multiple signals — any one is
-		// enough to mark bot_blocked downstream.
-		if (
-			( $result['http_status'] >= 400 && $result['http_status'] < 500
+		$result['cloudflare_challenge'] = self::is_cloudflare_challenge( $result['http_status'], $body, $cf_ray );
+
+		return $result;
+	}
+
+	/**
+	 * Cloudflare challenge detection. Multiple signals — any one is enough
+	 * to mark bot_blocked downstream.
+	 */
+	public static function is_cloudflare_challenge( int $http_status, string $body, string $cf_ray ): bool {
+		$lc_body = strtolower( $body );
+		return ( $http_status >= 400 && $http_status < 500
 				&& ( false !== strpos( $lc_body, 'cf-browser-verification' )
 					|| false !== strpos( $lc_body, 'attention required! | cloudflare' ) ) )
 			|| false !== strpos( $lc_body, 'cf_chl_opt' )
-			|| ( '' !== $cf_ray && 403 === $result['http_status'] )
-		) {
-			$result['cloudflare_challenge'] = true;
-		}
-
-		// Server header hint — not authoritative, just helpful for tests.
-		unset( $server );
-
-		return $result;
+			|| ( '' !== $cf_ray && 403 === $http_status );
 	}
 
 	/**
