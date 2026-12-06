@@ -21,7 +21,7 @@ function extrachill_get_search_results() {
 	$tokens         = extrachill_split_search_tokens( $search_term );
 	$too_short      = '' !== trim( $search_term ) && empty( $tokens['indexed'] ) && empty( $tokens['short'] );
 
-	if ( '' !== trim( $search_term ) && ! $too_short && function_exists( 'extrachill_network_search' ) ) {
+	if ( '' !== trim( $search_term ) && ! $too_short && function_exists( 'extrachill_network_search_corrected' ) ) {
 		$site_urls = function_exists( 'extrachill_search_scope_site_urls' )
 			? extrachill_search_scope_site_urls()
 			: array();
@@ -30,66 +30,32 @@ function extrachill_get_search_results() {
 			? extrachill_resolve_search_sort()
 			: 'relevance';
 
-		$search_data = extrachill_network_search(
+		$search_data = extrachill_network_search_corrected(
 			$search_term,
 			$site_urls,
 			array(
 				'limit'         => $posts_per_page,
 				'offset'        => $offset,
 				'sort'          => $sort,
-				'return_count'  => true,
 				'group_threads' => true,
+				'correct'       => ! extrachill_search_exact_requested(),
 			)
 		);
 
-		if ( ! empty( $search_data ) ) {
-			$search_results = isset( $search_data['results'] ) ? $search_data['results'] : array();
-			$total_results  = isset( $search_data['total'] ) ? $search_data['total'] : 0;
-		}
-
-		$suggestions = extrachill_search_get_term_suggestions_for_query( $search_term );
-		$assist      = \ExtraChill\Search\TermMatcher::plan( $suggestions, (int) $total_results );
-
-		// A close-match retry must not replace required short words in the query.
-		if ( ! empty( $tokens['short'] ) && null !== $assist['fallback'] ) {
-			array_unshift( $assist['did_you_mean'], $assist['fallback'] );
-			$assist['did_you_mean'] = array_slice( $assist['did_you_mean'], 0, \ExtraChill\Search\TermMatcher::DID_YOU_MEAN_LIMIT );
-			$assist['fallback']     = null;
-		}
-
-		if ( null !== $assist['fallback'] ) {
-			$fallback_data = extrachill_network_search(
-				$assist['fallback']['name'],
-				$site_urls,
-				array(
-					'limit'         => $posts_per_page,
-					'offset'        => $offset,
-					'sort'          => $sort,
-					'return_count'  => true,
-					'group_threads' => true,
-					'fire_action'   => false,
-				)
-			);
-
-			if ( ! empty( $fallback_data['results'] ) ) {
-				$search_results = $fallback_data['results'];
-				$total_results  = isset( $fallback_data['total'] ) ? (int) $fallback_data['total'] : ( is_array( $search_results ) ? count( $search_results ) : 0 );
-			} else {
-				// Nothing under the close match either: offer it as a suggestion.
-				array_unshift( $assist['did_you_mean'], $assist['fallback'] );
-				$assist['did_you_mean'] = array_slice( $assist['did_you_mean'], 0, \ExtraChill\Search\TermMatcher::DID_YOU_MEAN_LIMIT );
-				$assist['fallback']     = null;
-			}
-		}
+		$search_results = $search_data['results'];
+		$total_results  = (int) $search_data['total'];
+		$assist         = $search_data;
 	}
 
 	return array(
-		'results'      => $search_results,
-		'total'        => $total_results,
-		'too_short'    => $too_short,
-		'entity'       => $assist['entity'] ?? null,
-		'fallback'     => $assist['fallback'] ?? null,
-		'did_you_mean' => $assist['did_you_mean'] ?? array(),
+		'results'        => $search_results,
+		'total'          => $total_results,
+		'too_short'      => $too_short,
+		'entity'         => $assist['entity'] ?? null,
+		'fallback'       => $assist['fallback'] ?? null,
+		'did_you_mean'   => $assist['did_you_mean'] ?? array(),
+		'corrected_from' => $assist['corrected_from'] ?? null,
+		'corrected_to'   => $assist['corrected_to'] ?? null,
 	);
 }
 
@@ -140,27 +106,17 @@ function extrachill_search_snippet( $content, $term ) {
 }
 
 /**
- * Term suggestions for a network search query, when the matcher is loaded.
- *
- * @param string $search_term Search query.
- * @return array Ranked suggestions.
- */
-function extrachill_search_get_term_suggestions_for_query( $search_term ) {
-	if ( '' === trim( (string) $search_term ) || ! function_exists( 'extrachill_search_term_suggestions' ) ) {
-		return array();
-	}
-
-	return extrachill_search_term_suggestions( (string) $search_term, array( 'limit' => 6 ) );
-}
-
-/**
  * Network search URL for a corrected name, keeping the current scope.
  *
- * @param string $name Search text.
+ * @param string $name  Search text.
+ * @param bool   $exact Search the text as typed, without zero-result correction.
  * @return string
  */
-function extrachill_search_rerun_url( $name ) {
+function extrachill_search_rerun_url( $name, $exact = false ) {
 	$args = array( 's' => rawurlencode( (string) $name ) );
+	if ( $exact && defined( 'EXTRACHILL_SEARCH_EXACT_QUERY_VAR' ) ) {
+		$args[ EXTRACHILL_SEARCH_EXACT_QUERY_VAR ] = '1';
+	}
 	if ( function_exists( 'extrachill_search_scope_query_var' ) ) {
 		$scope_var = extrachill_search_scope_query_var();
 		// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public read-only search.
@@ -184,6 +140,11 @@ function extrachill_search_render_suggestions( array $search_data, $search_term 
 	$entity       = $search_data['entity'] ?? null;
 	$fallback     = $search_data['fallback'] ?? null;
 	$did_you_mean = $search_data['did_you_mean'] ?? array();
+
+	// The correction notice already names a corrected entity.
+	if ( null !== $entity && null !== $fallback && (int) ( $entity['term_id'] ?? 0 ) === (int) ( $fallback['term_id'] ?? -1 ) ) {
+		$entity = null;
+	}
 
 	if ( null === $entity && null === $fallback && empty( $did_you_mean ) ) {
 		return;

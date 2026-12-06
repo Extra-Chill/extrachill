@@ -81,6 +81,11 @@ function extrachill_register_abilities() {
 						'description' => __( 'If true, returns array with results and total count keys. If false, returns results array only.', 'extrachill-search' ),
 						'default'     => false,
 					),
+					'correct'      => array(
+						'type'        => 'boolean',
+						'description' => __( 'With return_count, re-run a zero-result query with a confident artist, venue or city name match and report it in corrected_from / corrected_to.', 'extrachill-search' ),
+						'default'     => true,
+					),
 				),
 				'required'   => array( 'search_term' ),
 			),
@@ -170,13 +175,21 @@ function extrachill_register_abilities() {
 						'type'        => 'object',
 						'description' => __( 'Paginated results with total count when return_count is true.', 'extrachill-search' ),
 						'properties'  => array(
-							'results' => array(
+							'results'        => array(
 								'type'        => 'array',
 								'description' => 'Array of search results',
 							),
-							'total'   => array(
+							'total'          => array(
 								'type'        => 'integer',
 								'description' => 'Total number of matching results',
+							),
+							'corrected_from' => array(
+								'type'        => array( 'string', 'null' ),
+								'description' => 'The query as typed when results come from a corrected query, else null',
+							),
+							'corrected_to'   => array(
+								'type'        => array( 'string', 'null' ),
+								'description' => 'The corrected query the results come from, else null',
 							),
 						),
 					),
@@ -326,7 +339,28 @@ function extrachill_ability_multisite_search( $input = array() ) {
 		);
 	}
 
-	return extrachill_network_search( $search_term, $site_urls, $args );
+	if ( empty( $args['return_count'] ) || ! function_exists( 'extrachill_network_search_corrected' ) ) {
+		return extrachill_network_search( $search_term, $site_urls, $args );
+	}
+
+	$args['correct'] = ! isset( $input['correct'] ) || (bool) $input['correct'];
+
+	return extrachill_multisite_search_ability_output( extrachill_network_search_corrected( $search_term, $site_urls, $args ) );
+}
+
+/**
+ * Paginated multisite-search ability output from a corrected search payload.
+ *
+ * @param array $payload Output of extrachill_network_search_corrected().
+ * @return array{results: array, total: int, corrected_from: string|null, corrected_to: string|null}
+ */
+function extrachill_multisite_search_ability_output( array $payload ) {
+	return array(
+		'results'        => isset( $payload['results'] ) ? (array) $payload['results'] : array(),
+		'total'          => isset( $payload['total'] ) ? (int) $payload['total'] : 0,
+		'corrected_from' => $payload['corrected_from'] ?? null,
+		'corrected_to'   => $payload['corrected_to'] ?? null,
+	);
 }
 
 /**

@@ -119,6 +119,25 @@ class TermSuggestionsTest extends WP_UnitTestCase {
 		$this->assertNotContains( $ids['other'], $order );
 	}
 
+	public function test_collapsed_space_queries_reach_hed_hi_studio() {
+		$hed_hi   = $this->term( 'Hed Hi Studio', 'venue', 3 );
+		$headhigh = $this->term( 'HEADHIGH', 'artist', 1 );
+
+		$hedhi = $this->suggest( 'hedhi' );
+		$this->assertSame( $hed_hi, $hedhi[0]['term_id'] );
+		$this->assertSame( 'collapsed', $hedhi[0]['match'] );
+
+		$headhi = $this->suggest( 'headhi' );
+		$this->assertSame( $hed_hi, $headhi[0]['term_id'], 'One edit from the space-collapsed name beats a two-letter-short prefix.' );
+		$this->assertSame( 'fuzzy', $headhi[0]['match'] );
+		$this->assertContains( $headhigh, wp_list_pluck( $headhi, 'term_id' ) );
+		$this->assertSame( $hed_hi, TermMatcher::plan( $headhi, 0 )['fallback']['term_id'] );
+
+		$spaced = $this->suggest( 'hed hi' );
+		$this->assertSame( $hed_hi, $spaced[0]['term_id'] );
+		$this->assertSame( 'prefix', $spaced[0]['match'] );
+	}
+
 	public function test_short_and_nonsense_queries_suggest_nothing() {
 		$this->seed();
 
@@ -201,8 +220,11 @@ class TermSuggestionsTest extends WP_UnitTestCase {
 		extrachill_search_render_suggestions( $plan, 'Emancipater' );
 		$html = (string) ob_get_clean();
 
-		$this->assertStringContainsString( 'No exact matches, showing close results for &quot;<a href=', $html );
-		$this->assertStringContainsString( '>Emancipator</a>', $html );
+		$this->assertStringContainsString( 'Showing results for <a href=', $html );
+		$this->assertStringContainsString( '<strong>Emancipator</strong></a>', $html );
+		$this->assertStringContainsString( 'Search instead for <a href=', $html );
+		$this->assertStringContainsString( 'exact_search=1', $html );
+		$this->assertStringContainsString( '>Emancipater</a>', $html );
 		$this->assertDoesNotMatchRegularExpression( '/[\x{1F300}-\x{1FAFF}\x{2600}-\x{27BF}]/u', $html, 'No emojis in UI.' );
 	}
 }
