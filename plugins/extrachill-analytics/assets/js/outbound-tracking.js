@@ -88,6 +88,27 @@
 		}
 	);
 
+	// The logged-out attendance UI (extrachill-users) announces that it showed
+	// its login/signup gate. Only the closed attendance_login_prompted fields
+	// are forwarded; the server rejects anything else.
+	document.addEventListener(
+		'extrachill:attendance-login-prompted',
+		( event ) => {
+			const detail = event.detail || {};
+			const input = {
+				event_id: detail.event_id,
+				blog_id: detail.blog_id,
+				timing: detail.timing,
+				action: detail.action,
+				source_url: window.location.origin + window.location.pathname,
+			};
+			if ( typeof detail.context === 'string' && detail.context ) {
+				input.context = detail.context;
+			}
+			sendAbility( config.attendancePromptEndpoint, input );
+		}
+	);
+
 	// Any design-system button class, an explicitly-tracked element, or a
 	// submit control — the last covers forms whose "button" has no design-
 	// system class at all (still a real call to action). See RULES.md for the

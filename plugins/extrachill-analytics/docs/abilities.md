@@ -42,6 +42,15 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Exposure:** `show_in_rest`: true. Read the breakdown with `wp extrachill analytics calendar-queries`.
 - **Side effects:** Resolves term IDs to slugs and stores only a sanitized, length-capped search term. Probe-shaped terms use the shared `search_attack` classification instead.
 
+### `extrachill/track-attendance-login-prompted`
+
+- **Purpose:** Record `attendance_login_prompted`, the attendance funnel step where the logged-out attendance UI (extrachill-users `#ec-attendance-root`) shows its login/signup gate. The browser emits it once per page load per event, via the `extrachill:attendance-login-prompted` DOM event that `outbound-tracking.js` forwards here. Never carries a user identity.
+- **Input:** `event_id` (integer, required, >= 1); `blog_id` (integer, required, must be the current site); `timing` (string, required) [one of upcoming, ongoing, past]; `action` (string, required) [one of going, i_was_there, check_in]; `context` (string, optional) [one of partner_rsvp, past_hero]; `source_url` (string, required) [maxLength 2048].
+- **Output:** `integer`: Event ID on success, 0 on failure. May return WP_Error on admission/validation failure.
+- **Permission:** `__return_true` (no authentication/capability check); execute-time public event admission still applies, and the closed payload rejects any other key (including `user_id`).
+- **Exposure:** `show_in_rest`: true. API: none found. CLI: none found.
+- **Side effects:** Writes an admitted `attendance_login_prompted` event to the network-wide analytics events table.
+
 ### `extrachill/track-event-submission-step`
 
 - **Purpose:** Record a manual event submission funnel step from the browser: `form_start` (no reason) or `submit_blocked` (with a reason). Never carries field values.

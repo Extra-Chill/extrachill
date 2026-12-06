@@ -118,6 +118,9 @@ const EC_ANALYTICS_EVENT_SUBMIT_BLOCKED    = 'submit_blocked';
 const EC_ANALYTICS_EVENT_CALENDAR_QUERY    = 'calendar_query';
 const EC_ANALYTICS_CALENDAR_TRIGGERS       = array( 'search', 'date_range', 'scope', 'taxonomy_filter', 'clear', 'pagination', 'geo', 'initial' );
 
+/** Logged-out attendance login gate shown; contract documented with the attendance funnel below. */
+const EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED = 'attendance_login_prompted';
+
 /**
  * First-consumer experiment contract.
  *
@@ -149,6 +152,7 @@ const EC_ANALYTICS_PUBLIC_BROWSER_EVENTS = array(
 	EC_ANALYTICS_EVENT_FORM_START,
 	EC_ANALYTICS_EVENT_SUBMIT_BLOCKED,
 	EC_ANALYTICS_EVENT_CALENDAR_QUERY,
+	EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED,
 );
 
 /**
@@ -282,10 +286,24 @@ const EC_ANALYTICS_EVENT_LOCAL_SCENE_PROMPT_COMPLETED = 'local_scene_prompt_comp
  * `blog_id`, `timing` (upcoming|ongoing|past), boolean `first_mark`, and
  * `source` (button|intent), and optional `context` (partner_rsvp). The generic
  * `cta_click` adapter records clicks through the button's `data-ec-track` id.
+ *
+ * `attendance_login_prompted` is the one browser-originated step: the
+ * logged-out attendance UI emits it once per page load per event when it
+ * actually shows the login/signup gate, through the
+ * `extrachill/track-attendance-login-prompted` ability. Its payload is closed:
+ * `event_id`, `blog_id`, `timing` (upcoming|ongoing|past), `action`
+ * (going|i_was_there|check_in) and optional `context` (partner_rsvp|past_hero).
+ * The visitor is logged out, so it never carries a `user_id`. The constant is
+ * declared beside the other browser events so the public adapter list can
+ * reference it.
  */
 const EC_ANALYTICS_EVENT_ATTENDANCE_MARKED         = 'attendance_marked';
 const EC_ANALYTICS_EVENT_ATTENDANCE_UNMARKED       = 'attendance_unmarked';
 const EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED = 'attendance_intent_resumed';
+
+const EC_ANALYTICS_ATTENDANCE_TIMINGS         = array( 'upcoming', 'ongoing', 'past' );
+const EC_ANALYTICS_ATTENDANCE_PROMPT_ACTIONS  = array( 'going', 'i_was_there', 'check_in' );
+const EC_ANALYTICS_ATTENDANCE_PROMPT_CONTEXTS = array( 'partner_rsvp', 'past_hero' );
 
 /**
  * Local Scene digest subscription events (Extra-Chill/extrachill-events#962).
@@ -444,6 +462,7 @@ const EC_ANALYTICS_LOCAL_SCENE_PROMPT_EVENTS = array(
  * @var string[]
  */
 const EC_ANALYTICS_ATTENDANCE_FUNNEL_EVENTS = array(
+	EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED,
 	EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED,
 	EC_ANALYTICS_EVENT_ATTENDANCE_MARKED,
 	EC_ANALYTICS_EVENT_ATTENDANCE_UNMARKED,

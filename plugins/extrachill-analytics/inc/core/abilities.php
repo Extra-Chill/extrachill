@@ -29,6 +29,7 @@ add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_track_networ
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_track_content_link_click_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_track_form_submit_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_track_event_submission_step_ability' );
+add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_track_attendance_login_prompted_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_cta_funnel_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_get_link_page_analytics_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_get_event_stats_ability' );

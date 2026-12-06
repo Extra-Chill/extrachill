@@ -25,6 +25,7 @@ import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
  */
 import useMarkAttendance from './useMarkAttendance';
 import dispatchAttendanceChanged from './dispatchAttendanceChanged';
+import dispatchLoginPrompted from './dispatchLoginPrompted';
 
 /**
  * @param {Object}  props                  Component properties.
@@ -42,6 +43,8 @@ import dispatchAttendanceChanged from './dispatchAttendanceChanged';
  * @param {boolean} props.primary          Use primary styling when unmarked.
  * @param {boolean} props.focusOnMount     Focus the attendance button on arrival.
  * @param {string}  props.analyticsContext Optional path attribution.
+ * @param {string}  props.timing           Event timing: upcoming|ongoing|past.
+ * @param {string}  props.variant          Presentation variant (e.g. past-hero).
  */
 const AttendanceButton = ( {
 	eventId,
@@ -58,6 +61,8 @@ const AttendanceButton = ( {
 	primary,
 	focusOnMount,
 	analyticsContext,
+	timing,
+	variant,
 } ) => {
 	const [ marked, setMarked ] = useState( !! initialMarked );
 	const [ countLabel, setCountLabel ] = useState(
@@ -136,24 +141,36 @@ const AttendanceButton = ( {
 		pendingIntent,
 	] );
 
+	// The single place the logged-out login/signup gate is shown. Announces
+	// attendance_login_prompted (once per page load per event) as the gate
+	// appears, then hands the visitor to it.
+	const showLoginGate = () => {
+		dispatchLoginPrompted( {
+			eventId,
+			blogId,
+			timing,
+			context:
+				analyticsContext ||
+				( variant === 'past-hero' ? 'past_hero' : '' ),
+		} );
+		// Composition can pass an explicit redirectTo (e.g. deep-link into the
+		// archive/import flow); otherwise fall back to the current request URL.
+		const target = loginUrl || '/login';
+		// Keep the landing URL (including its RSVP marker) on the round trip.
+		const returnTo = redirectTo || window.location.href;
+		const continuation = new URL( returnTo, window.location.href );
+		if ( intentToken ) {
+			continuation.searchParams.set( 'ec_attendance_intent', intentToken );
+		}
+		const login = new URL( target, window.location.href );
+		login.searchParams.set( 'redirect_to', continuation.toString() );
+		window.location.href = login.toString();
+	};
+
 	const handleClick = () => {
-		// Logged-out: send to login, preserving return URL. Composition can
-		// pass an explicit redirectTo (e.g. deep-link into the archive/import
-		// flow); otherwise fall back to the current request URL.
+		// Logged-out: show the login gate, preserving the return URL.
 		if ( ! isLoggedIn ) {
-			const target = loginUrl || '/login';
-			// Keep the landing URL (including its RSVP marker) on the round trip.
-			const returnTo = redirectTo || window.location.href;
-			const continuation = new URL( returnTo, window.location.href );
-			if ( intentToken ) {
-				continuation.searchParams.set(
-					'ec_attendance_intent',
-					intentToken
-				);
-			}
-			const login = new URL( target, window.location.href );
-			login.searchParams.set( 'redirect_to', continuation.toString() );
-			window.location.href = login.toString();
+			showLoginGate();
 			return;
 		}
 

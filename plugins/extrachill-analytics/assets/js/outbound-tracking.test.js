@@ -103,6 +103,39 @@ it( 'tracks the manual submit CTA and explicit client steps, not clicks inside t
 	} );
 } );
 
+it( 'forwards only the closed attendance login prompt fields to its ability', () => {
+	const attendancePromptEndpoint = '/wp-json/wp-abilities/v1/abilities/extrachill/track-attendance-login-prompted/run';
+	window.history.pushState( {}, '', '/events/show/?ec_rsvp=1' );
+	const calls = loadTracker( { ...baseConfig, attendancePromptEndpoint } );
+	document.dispatchEvent(
+		new CustomEvent( 'extrachill:attendance-login-prompted', {
+			detail: { event_id: 12, blog_id: 7, timing: 'upcoming', action: 'going', context: 'partner_rsvp', user_id: 9 },
+		} )
+	);
+	document.dispatchEvent(
+		new CustomEvent( 'extrachill:attendance-login-prompted', {
+			detail: { event_id: 13, blog_id: 7, timing: 'past', action: 'i_was_there' },
+		} )
+	);
+
+	expect( calls.map( ( call ) => call.endpoint ) ).toEqual( [ attendancePromptEndpoint, attendancePromptEndpoint ] );
+	expect( calls[ 0 ].input.input ).toEqual( {
+		event_id: 12,
+		blog_id: 7,
+		timing: 'upcoming',
+		action: 'going',
+		context: 'partner_rsvp',
+		source_url: 'http://localhost/events/show/',
+	} );
+	expect( calls[ 1 ].input.input ).toEqual( {
+		event_id: 13,
+		blog_id: 7,
+		timing: 'past',
+		action: 'i_was_there',
+		source_url: 'http://localhost/events/show/',
+	} );
+} );
+
 describe( 'cta_click', () => {
 	beforeEach( () => {
 		document.body.innerHTML = '';

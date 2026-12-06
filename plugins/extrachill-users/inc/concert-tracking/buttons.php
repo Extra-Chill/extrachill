@@ -312,6 +312,9 @@ function ec_users_render_attendance_mount(
 		<?php if ( ! empty( $args['focus'] ) ) : ?>
 		data-focus="1"
 		<?php endif; ?>
+		<?php if ( 'past-hero' === ( $args['variant'] ?? '' ) ) : ?>
+		data-variant="past-hero"
+		<?php endif; ?>
 		<?php if ( 'partner_rsvp' === ( $args['analytics_context'] ?? '' ) ) : ?>
 		data-analytics-context="partner_rsvp"
 		<?php endif; ?>
