@@ -504,10 +504,11 @@ class WhereToPlayGraph implements WhereToPlayGraphInterface {
 	 * @return array
 	 */
 	private static function term_row( $term ): array {
+		$vars = get_object_vars( $term );
 		return array(
-			'term_id' => (int) $term->term_id,
-			'name'    => html_entity_decode( (string) $term->name, ENT_QUOTES, 'UTF-8' ),
-			'slug'    => (string) $term->slug,
+			'term_id' => (int) ( $vars['term_id'] ?? 0 ),
+			'name'    => html_entity_decode( (string) ( $vars['name'] ?? '' ), ENT_QUOTES, 'UTF-8' ),
+			'slug'    => (string) ( $vars['slug'] ?? '' ),
 		);
 	}
 }
