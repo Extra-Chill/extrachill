@@ -1,5 +1,13 @@
 # Changelog
 
+## [0.85.0] - 2026-12-06
+
+### Added
+- count Local Scene digest subscribers and calendar demand per city
+
+### Fixed
+- scan network blog-id helpers for PHPStan
+
 ## [0.84.0] - 2026-12-05
 
 ### Added
