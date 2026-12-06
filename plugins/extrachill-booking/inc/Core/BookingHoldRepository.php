@@ -20,9 +20,21 @@ class BookingHoldRepository {
 	/** Upper bound on pages read before failing closed. */
 	private const CANONICAL_OVERLAP_MAX_PAGES = 10;
 
-	public const STATUSES        = array( 'active', 'released', 'expired', 'converted' );
+	public const STATUSES        = array( 'active', 'backup', 'released', 'expired', 'converted' );
 	public const EXPIRY_HOOK     = 'extrachill_events_expire_booking_hold';
 	public const SCHEDULER_GROUP = 'extrachill-events-booking-holds';
+
+	/** Shortest per-hold length, matching the venue default hold_ttl_minutes floor. */
+	public const MIN_DURATION_MINUTES = 5;
+
+	/** Hold statuses that still have a live expiration clock. */
+	public const LIVE_STATUSES = array( 'active', 'backup' );
+
+	/** Booking statuses whose backups can be promoted to the first hold. */
+	private const PROMOTABLE_BOOKING_STATUSES = array( 'negotiating', 'held' );
+
+	/** Bounded backup rows evaluated per freed interval. */
+	private const BACKUP_BATCH = 100;
 
 	/** @var BookingRepository */
 	private $bookings;
@@ -34,6 +46,8 @@ class BookingHoldRepository {
 	private $config;
 	/** @var bool */
 	private $transaction_active = false;
+	/** @var array<int, array{hold_id:int, expires_at:string, activity_id:int}> Promotions awaiting post-commit side effects. */
+	private $pending_promotions = array();
 
 	public function __construct( ?BookingRepository $bookings = null, ?BookingActivityRepository $activity = null, ?callable $authorization = null, ?VenueBookingConfig $config = null ) {
 		$this->bookings      = $bookings ? $bookings : new BookingRepository();
@@ -97,6 +111,10 @@ class BookingHoldRepository {
 		$venue_id = absint( $venue_id );
 		if ( $venue_id < 1 ) {
 			return new \WP_Error( 'invalid_booking_hold_venue', __( 'A venue is required.', 'extrachill-booking' ) );
+		}
+		$promoted = $this->expire_elapsed_holds_with_backups( $venue_id );
+		if ( is_wp_error( $promoted ) ) {
+			return $promoted;
 		}
 		$bookings  = BookingSchema::bookings_table();
 		$holds     = BookingSchema::holds_table();
@@ -237,6 +255,33 @@ class BookingHoldRepository {
 		return is_wp_error( $committed ) ? $committed : $result;
 	}
 
+	/** Expire elapsed first holds with live backups so their queues advance without the scheduler. */
+	private function expire_elapsed_holds_with_backups( int $venue_id ) {
+		$backups = $this->live_backups( array( 'venue_term_id' => $venue_id ) );
+		if ( is_wp_error( $backups ) ) {
+			return $backups;
+		}
+		$seen = array();
+		foreach ( $backups as $backup ) {
+			$key = $backup['space_key'] . '|' . $backup['start_at'] . '|' . $backup['end_at'];
+			if ( isset( $seen[ $key ] ) ) {
+				continue;
+			}
+			$seen[ $key ] = true;
+			$elapsed      = $this->elapsed_active_holds_overlapping( $venue_id, (string) $backup['space_key'], (string) $backup['start_at'], (string) $backup['end_at'] );
+			if ( is_wp_error( $elapsed ) ) {
+				return $elapsed;
+			}
+			foreach ( $elapsed as $hold ) {
+				$expired = $this->expire( (int) $hold['id'] );
+				if ( is_wp_error( $expired ) ) {
+					return $expired;
+				}
+			}
+		}
+		return true;
+	}
+
 	/** Check whether stale exact held state remains after the operational cap. */
 	private function venue_has_stale_booking( int $venue_id ) {
 		global $wpdb;
@@ -358,8 +403,20 @@ class BookingHoldRepository {
 		);
 	}
 
-	/** Create a hold entirely from persisted booking selection fields. */
-	public function create( int $booking_id, int $expected_booking_version, int $actor_id ) {
+	/**
+	 * Create a hold entirely from persisted booking selection fields.
+	 *
+	 * @param int      $booking_id               Booking ID.
+	 * @param int      $expected_booking_version Expected booking version.
+	 * @param int      $actor_id                 Acting user ID.
+	 * @param int|null $duration_minutes         Optional per-hold length; null uses the venue default.
+	 * @param bool     $allow_backup             Queue behind another booking's active hold instead of failing.
+	 */
+	public function create( int $booking_id, int $expected_booking_version, int $actor_id, ?int $duration_minutes = null, bool $allow_backup = false ) {
+		$duration = $this->validate_duration( $duration_minutes );
+		if ( is_wp_error( $duration ) ) {
+			return $duration;
+		}
 		$booking = $this->bookings->get( $booking_id );
 		if ( is_wp_error( $booking ) || ! is_array( $booking ) ) {
 			return is_wp_error( $booking ) ? $booking : new \WP_Error( 'booking_not_found', __( 'The booking was not found.', 'extrachill-booking' ) );
@@ -379,7 +436,7 @@ class BookingHoldRepository {
 		$result   = $this->with_booking_locks(
 			$venue_id,
 			(string) $booking['space_key'],
-			function () use ( $booking_id, $expected_booking_version, $actor_id, $venue_id ) {
+			function () use ( $booking_id, $expected_booking_version, $actor_id, $venue_id, $duration_minutes, $allow_backup ) {
 				$started = $this->begin_authorized( $venue_id, $actor_id );
 				if ( is_wp_error( $started ) ) {
 					return $started;
@@ -421,18 +478,39 @@ class BookingHoldRepository {
 				if ( $existing ) {
 					return $this->rollback( new \WP_Error( 'booking_hold_already_active', __( 'An exact active hold already exists for this booking selection.', 'extrachill-booking' ), array( 'status' => 409 ) ) );
 				}
+				$queued = $this->has_matching_backup_hold( $booking );
+				if ( is_wp_error( $queued ) ) {
+					return $this->rollback( $queued );
+				}
+				if ( $queued ) {
+					return $this->rollback( new \WP_Error( 'booking_hold_already_queued', __( 'This booking is already queued as a backup for this date and space.', 'extrachill-booking' ), array( 'status' => 409 ) ) );
+				}
+				$status   = 'active';
 				$conflict = $this->find_conflict( $booking, 0 );
 				if ( is_wp_error( $conflict ) ) {
 					return $this->rollback( $conflict );
+				}
+				if ( $conflict && $allow_backup && 'hold' === ( $conflict['conflict_type'] ?? '' ) ) {
+					// Only another booking's active first hold may be queued behind; a filled date never accepts backups.
+					$filled = $this->find_conflict( $booking, 0, false );
+					if ( is_wp_error( $filled ) ) {
+						return $this->rollback( $filled );
+					}
+					if ( $filled ) {
+						return $this->rollback( $this->conflict_error( $filled ) );
+					}
+					$status   = 'backup';
+					$conflict = null;
 				}
 				if ( $conflict ) {
 					return $this->rollback( $this->conflict_error( $conflict ) );
 				}
 
 				global $wpdb;
-				$clock = $wpdb->get_row( $wpdb->prepare( 'SELECT UTC_TIMESTAMP() AS current_at, DATE_ADD(UTC_TIMESTAMP(), INTERVAL %d MINUTE) AS expires_at', (int) $config['hold_ttl_minutes'] ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- MySQL time defines the complete hold lifetime.
-				if ( '' !== (string) $wpdb->last_error || ! is_array( $clock ) || empty( $clock['current_at'] ) || empty( $clock['expires_at'] ) ) {
-					return $this->rollback( new \WP_Error( 'booking_hold_clock_read_failed', __( 'The booking hold expiration could not be calculated.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) ) );
+				$minutes = null === $duration_minutes ? (int) $config['hold_ttl_minutes'] : $duration_minutes;
+				$clock   = $this->hold_clock( $minutes );
+				if ( is_wp_error( $clock ) ) {
+					return $this->rollback( $clock );
 				}
 				$now       = $clock['current_at'];
 				$expires   = $clock['expires_at'];
@@ -451,8 +529,10 @@ class BookingHoldRepository {
 					'start_at'             => $booking['performance_start_at'],
 					'end_at'               => $booking['performance_end_at'],
 					'expires_at'           => $expires,
-					'status'               => 'active',
+					'status'               => $status,
 					'version'              => 1,
+					'duration_minutes'     => $minutes,
+					'promoted_at'          => null,
 					'created_by_user_id'   => $actor_id,
 					'created_at'           => $now,
 					'updated_at'           => $now,
@@ -466,17 +546,27 @@ class BookingHoldRepository {
 				if ( false === $wpdb->insert( BookingSchema::holds_table(), $row ) ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Private hold insert.
 					return $this->rollback( new \WP_Error( 'booking_hold_create_failed', __( 'The booking hold could not be created.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) ) );
 				}
-				$hold_id = (int) $wpdb->insert_id;
-				$event   = $this->activity->append(
+				$hold_id  = (int) $wpdb->insert_id;
+				$position = null;
+				if ( 'backup' === $status ) {
+					$position = $this->queue_position( array_merge( $row, array( 'id' => $hold_id ) ) );
+					if ( is_wp_error( $position ) ) {
+						return $this->rollback( $position );
+					}
+				}
+				$event = $this->activity->append(
 					array(
 						'booking_id' => $booking_id,
 						'kind'       => 'hold_created',
 						'actor_type' => 'user',
 						'actor_id'   => $actor_id,
 						'payload'    => array(
-							'hold_id'    => $hold_id,
-							'expires_at' => $expires,
-							'version'    => $expected_booking_version + 1,
+							'hold_id'          => $hold_id,
+							'expires_at'       => $expires,
+							'status'           => $status,
+							'duration_minutes' => $minutes,
+							'queue_position'   => $position,
+							'version'          => $expected_booking_version + 1,
 						),
 					)
 				);
@@ -487,8 +577,9 @@ class BookingHoldRepository {
 					array_merge(
 						$row,
 						array(
-							'id'           => $hold_id,
-							'database_now' => $now,
+							'id'             => $hold_id,
+							'database_now'   => $now,
+							'queue_position' => $position,
 						)
 					)
 				);
@@ -520,11 +611,11 @@ class BookingHoldRepository {
 		if ( is_wp_error( $hold ) || ! is_array( $hold ) ) {
 			return is_wp_error( $hold ) ? $hold : new \WP_Error( 'booking_hold_not_found', __( 'The booking hold was not found.', 'extrachill-booking' ) );
 		}
-		$elapsed = $this->hold_is_elapsed( $hold_id );
+		$elapsed = $this->hold_is_elapsed( $hold_id, (string) $hold['status'] );
 		if ( is_wp_error( $elapsed ) ) {
 			return $elapsed;
 		}
-		if ( 'active' === $hold['status'] && $elapsed ) {
+		if ( in_array( $hold['status'], self::LIVE_STATUSES, true ) && $elapsed ) {
 			$reconciled = $this->reconcile_hold_booking( $hold );
 			return is_wp_error( $reconciled ) ? $reconciled : $this->hold_not_active_error();
 		}
@@ -541,11 +632,11 @@ class BookingHoldRepository {
 				if ( is_wp_error( $hold ) || ! is_array( $hold ) ) {
 					return $this->rollback( is_wp_error( $hold ) ? $hold : new \WP_Error( 'booking_hold_not_found', __( 'The booking hold was not found.', 'extrachill-booking' ) ) );
 				}
-				$elapsed = $this->hold_is_elapsed( $hold_id );
+				$elapsed = $this->hold_is_elapsed( $hold_id, (string) $hold['status'] );
 				if ( is_wp_error( $elapsed ) ) {
 					return $this->rollback( $elapsed );
 				}
-				if ( 'active' !== $hold['status'] || $elapsed ) {
+				if ( ! in_array( $hold['status'], self::LIVE_STATUSES, true ) || $elapsed ) {
 					return $this->rollback( new \WP_Error( 'booking_hold_reconcile_after_release_lock', 'internal' ) );
 				}
 				if ( (int) $hold['version'] !== $expected_version ) {
@@ -567,7 +658,7 @@ class BookingHoldRepository {
 				if ( 'held' === $booking['status'] && $this->hold_matches_booking( $hold, $booking ) ) {
 					return $this->rollback( new \WP_Error( 'booking_held_hold_release_forbidden', __( 'Transition the held booking before releasing its selected hold.', 'extrachill-booking' ), array( 'status' => 409 ) ) );
 				}
-				$released = $this->release_hold( $hold_id, $expected_version, $actor_id, $reason );
+				$released = $this->release_hold( $hold_id, $expected_version, $actor_id, $reason, (string) $hold['status'] );
 				if ( is_wp_error( $released ) ) {
 					return $this->rollback( $released );
 				}
@@ -588,11 +679,11 @@ class BookingHoldRepository {
 							)
 						);
 					}
-					$elapsed = $this->hold_is_elapsed( $hold_id );
+					$elapsed = $this->hold_is_elapsed( $hold_id, (string) $latest['status'] );
 					if ( is_wp_error( $elapsed ) ) {
 						return $this->rollback( $elapsed );
 					}
-					if ( 'active' !== $latest['status'] || $elapsed ) {
+					if ( ! in_array( $latest['status'], self::LIVE_STATUSES, true ) || $elapsed ) {
 						return $this->rollback( new \WP_Error( 'booking_hold_reconcile_after_release_lock', 'internal' ) );
 					}
 					return $this->rollback( new \WP_Error( 'booking_hold_update_failed', __( 'The booking hold could not be released.', 'extrachill-booking' ) ) );
@@ -604,13 +695,20 @@ class BookingHoldRepository {
 						'actor_type' => 'user',
 						'actor_id'   => $actor_id,
 						'payload'    => array(
-							'hold_id' => $hold_id,
-							'reason'  => $reason,
+							'hold_id'     => $hold_id,
+							'reason'      => $reason,
+							'hold_status' => $hold['status'],
 						),
 					)
 				);
 				if ( is_wp_error( $event ) ) {
 					return $this->rollback( $event );
+				}
+				if ( 'active' === $hold['status'] ) {
+					$promoted = $this->promote_backups( $hold, 'first_hold_released' );
+					if ( is_wp_error( $promoted ) ) {
+						return $this->rollback( $promoted );
+					}
 				}
 				$output    = $this->hydrate(
 					array_merge(
@@ -671,6 +769,11 @@ class BookingHoldRepository {
 		if ( $venue_id < 1 ) {
 			return new \WP_Error( 'invalid_booking_hold_venue', __( 'A venue is required.', 'extrachill-booking' ) );
 		}
+		// Advance backup queues whose first hold elapsed before the scheduler ran; system maintenance stays outside the membership transaction.
+		$advanced = $this->expire_elapsed_holds_with_backups( $venue_id );
+		if ( is_wp_error( $advanced ) ) {
+			return $advanced;
+		}
 		$where  = array( 'venue_term_id = %d' );
 		$values = array( $venue_id );
 		if ( ! empty( $filters['booking_id'] ) ) {
@@ -703,8 +806,10 @@ class BookingHoldRepository {
 		}
 		if ( 'active' === $status ) {
 			$where[] = "status = 'active' AND expires_at > UTC_TIMESTAMP()";
+		} elseif ( 'backup' === $status ) {
+			$where[] = "status = 'backup' AND expires_at > UTC_TIMESTAMP()";
 		} elseif ( 'expired' === $status ) {
-			$where[] = "(status = 'expired' OR (status = 'active' AND expires_at <= UTC_TIMESTAMP()))";
+			$where[] = "(status = 'expired' OR (status IN ('active', 'backup') AND expires_at <= UTC_TIMESTAMP()))";
 		} elseif ( ! empty( $status ) ) {
 			$where[]  = 'status = %s';
 			$values[] = $status;
@@ -717,18 +822,29 @@ class BookingHoldRepository {
 		if ( '' !== (string) $wpdb->last_error ) {
 			return $this->rollback( new \WP_Error( 'booking_hold_list_failed', __( 'Booking holds could not be listed.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) ) );
 		}
-		$output    = array_map( array( $this, 'hydrate' ), (array) $rows );
+		$output = array();
+		foreach ( (array) $rows as $row ) {
+			$hold = $this->hydrate( $row );
+			if ( 'backup' === $hold['status'] ) {
+				$position = $this->queue_position( $hold );
+				if ( is_wp_error( $position ) ) {
+					return $this->rollback( $position );
+				}
+				$hold['queue_position'] = $position;
+			}
+			$output[] = $hold;
+		}
 		$committed = $this->commit();
 		return is_wp_error( $committed ) ? $committed : $output;
 	}
 
-	/** Expire an elapsed active hold idempotently under its venue-space lock. */
+	/** Expire an elapsed active or backup hold idempotently under its venue-space lock. */
 	public function expire( int $hold_id ) {
 		$hold = $this->raw_get( $hold_id );
-		if ( ! is_array( $hold ) || 'active' !== $hold['status'] ) {
+		if ( ! is_array( $hold ) || ! in_array( $hold['status'], self::LIVE_STATUSES, true ) ) {
 			return is_array( $hold ) ? $this->hydrate( $hold ) : $hold;
 		}
-		$elapsed = $this->hold_is_elapsed( $hold_id );
+		$elapsed = $this->hold_is_elapsed( $hold_id, (string) $hold['status'] );
 		if ( is_wp_error( $elapsed ) || ! $elapsed ) {
 			return is_wp_error( $elapsed ) ? $elapsed : $this->hydrate( $hold );
 		}
@@ -737,10 +853,10 @@ class BookingHoldRepository {
 			(string) $hold['space_key'],
 			function () use ( $hold_id ) {
 				$hold = $this->raw_get( $hold_id );
-				if ( ! is_array( $hold ) || 'active' !== $hold['status'] ) {
+				if ( ! is_array( $hold ) || ! in_array( $hold['status'], self::LIVE_STATUSES, true ) ) {
 					return is_array( $hold ) ? $this->hydrate( $hold ) : $hold;
 				}
-				$elapsed = $this->hold_is_elapsed( $hold_id );
+				$elapsed = $this->hold_is_elapsed( $hold_id, (string) $hold['status'] );
 				if ( is_wp_error( $elapsed ) || ! $elapsed ) {
 					return is_wp_error( $elapsed ) ? $elapsed : $this->hydrate( $hold );
 				}
@@ -750,11 +866,11 @@ class BookingHoldRepository {
 					return $started;
 				}
 				$hold = $this->raw_get( $hold_id );
-				if ( ! is_array( $hold ) || 'active' !== $hold['status'] ) {
+				if ( ! is_array( $hold ) || ! in_array( $hold['status'], self::LIVE_STATUSES, true ) ) {
 					$committed = $this->commit();
 					return is_wp_error( $committed ) ? $committed : ( is_array( $hold ) ? $this->hydrate( $hold ) : $hold );
 				}
-				$elapsed = $this->hold_is_elapsed( $hold_id );
+				$elapsed = $this->hold_is_elapsed( $hold_id, (string) $hold['status'] );
 				if ( is_wp_error( $elapsed ) ) {
 					return $this->rollback( $elapsed );
 				}
@@ -775,20 +891,23 @@ class BookingHoldRepository {
 					array(
 						'booking_id' => $hold['booking_id'],
 						'kind'       => 'hold_expired',
-						'payload'    => array( 'hold_id' => $hold_id ),
+						'payload'    => 'backup' === $hold['status'] ? array(
+							'hold_id'     => $hold_id,
+							'hold_status' => 'backup',
+						) : array( 'hold_id' => $hold_id ),
 					)
 				);
 				if ( is_wp_error( $event ) ) {
 					return $this->rollback( $event );
 				}
 				$other_hold = false;
-				if ( 'held' === $booking['status'] && $this->hold_matches_booking( $hold, $booking ) ) {
+				if ( 'active' === $hold['status'] && 'held' === $booking['status'] && $this->hold_matches_booking( $hold, $booking ) ) {
 					$other_hold = $this->has_other_matching_active_hold( $booking, $hold_id );
 					if ( is_wp_error( $other_hold ) ) {
 						return $this->rollback( $other_hold );
 					}
 				}
-				if ( 'held' === $booking['status'] && $this->hold_matches_booking( $hold, $booking ) && ! $other_hold ) {
+				if ( 'active' === $hold['status'] && 'held' === $booking['status'] && $this->hold_matches_booking( $hold, $booking ) && ! $other_hold ) {
 					$table   = BookingSchema::bookings_table();
 					$changed = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'negotiating', version = version + 1, updated_at = %s WHERE id = %d AND version = %d AND status = 'held'", $now, $booking['id'], $booking['version'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Expiry preserves the held-state invariant optimistically.
 					if ( 1 !== $changed ) {
@@ -810,6 +929,12 @@ class BookingHoldRepository {
 					);
 					if ( is_wp_error( $status_event ) ) {
 						return $this->rollback( $status_event );
+					}
+				}
+				if ( 'active' === $hold['status'] ) {
+					$promoted = $this->promote_backups( $hold, 'first_hold_expired' );
+					if ( is_wp_error( $promoted ) ) {
+						return $this->rollback( $promoted );
 					}
 				}
 				$output    = $this->hydrate(
@@ -899,9 +1024,32 @@ class BookingHoldRepository {
 					if ( is_wp_error( $converted ) ) {
 						return $this->rollback( $converted );
 					}
-					$released = $this->release_booking_holds( $current['id'], $hold['id'], $actor_id, 'alternative_released_on_confirmation' );
-				} elseif ( 'held' === $current['status'] && in_array( $to_status, array( 'negotiating', 'declined', 'withdrawn', 'cancelled' ), true ) ) {
-					$released = $this->release_booking_holds( $current['id'], 0, $actor_id, 'released_on_status_change' );
+					$alternatives = $this->live_active_holds_for_booking( (int) $current['id'] );
+					$alternatives = is_wp_error( $alternatives ) ? $alternatives : array_values(
+						array_filter(
+							$alternatives,
+							static function ( $alternative ) use ( $hold ) {
+								return (int) $alternative['id'] !== (int) $hold['id'];
+							}
+						)
+					);
+					$released     = is_wp_error( $alternatives ) ? $alternatives : $this->release_booking_holds( $current['id'], $hold['id'], $actor_id, 'alternative_released_on_confirmation' );
+					if ( ! is_wp_error( $released ) ) {
+						$released = $this->promote_freed_holds( $alternatives, (string) $current['space_key'], 'alternative_released_on_confirmation' );
+					}
+					if ( ! is_wp_error( $released ) ) {
+						$closed_backups = $this->close_backups_for_confirmation( $current, $actor_id );
+						$released       = is_wp_error( $closed_backups ) ? $closed_backups : true;
+					}
+				} elseif ( ( 'held' === $current['status'] && in_array( $to_status, array( 'negotiating', 'declined', 'withdrawn', 'cancelled' ), true ) ) || ( 'negotiating' === $current['status'] && in_array( $to_status, array( 'declined', 'withdrawn', 'cancelled' ), true ) ) ) {
+					$freed    = $this->live_active_holds_for_booking( (int) $current['id'] );
+					$released = is_wp_error( $freed ) ? $freed : $this->release_booking_holds( $current['id'], 0, $actor_id, 'released_on_status_change' );
+					if ( ! is_wp_error( $released ) && 'negotiating' !== $to_status ) {
+						$released = $this->release_backups_for_booking( (int) $current['id'], $actor_id, 'released_on_status_change' );
+					}
+					if ( ! is_wp_error( $released ) ) {
+						$released = $this->promote_freed_holds( $freed, (string) $current['space_key'], 'booking_' . $to_status );
+					}
 				} else {
 					$released = true;
 				}
@@ -921,7 +1069,7 @@ class BookingHoldRepository {
 							'hold_id'        => is_array( $hold ) ? $hold['id'] : null,
 							'confirmed_deal' => 'confirmed' === $to_status ? $current['deal'] : null,
 							'version'        => $expected_version + 1,
-						),
+						) + ( 'confirmed' === $to_status ? array( 'closed_backups' => $closed_backups ?? array() ) : array() ),
 					)
 				);
 				if ( is_wp_error( $event ) ) {
@@ -948,6 +1096,21 @@ class BookingHoldRepository {
 		);
 	}
 
+	/**
+	 * Whether one booking owns any live active or backup hold.
+	 *
+	 * @return bool|\WP_Error
+	 */
+	public function booking_has_live_holds( int $booking_id ) {
+		global $wpdb;
+		$table = BookingSchema::holds_table();
+		$found = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE booking_id = %d AND status IN ('active', 'backup') AND expires_at > UTC_TIMESTAMP() LIMIT 1", $booking_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Database-time routing probe.
+		if ( '' !== (string) $wpdb->last_error ) {
+			return new \WP_Error( 'booking_hold_read_failed', __( 'The booking holds could not be read.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) );
+		}
+		return null !== $found;
+	}
+
 	/** Re-read artist withdrawal state under venue -> current-space lock order. */
 	public function with_artist_withdrawal_lock( array $booking, int $expected_version, callable $callback ) {
 		return $this->with_lock(
@@ -960,22 +1123,66 @@ class BookingHoldRepository {
 				if ( (int) $current['version'] !== $expected_version ) {
 					return $this->booking_version_conflict( $current );
 				}
-				if ( 'held' !== $current['status'] ) {
+				if ( ! in_array( $current['status'], self::PROMOTABLE_BOOKING_STATUSES, true ) ) {
 					return $callback( $current );
 				}
 				$selection = $this->selection( $current );
+				if ( is_wp_error( $selection ) && 'negotiating' === $current['status'] ) {
+					// Holds require a persisted selection, so an unselected negotiating booking has nothing to release or promote.
+					return $callback( $current );
+				}
 				return is_wp_error( $selection ) ? $selection : $this->with_lock( self::venue_space_lock_name( (int) $current['venue_term_id'], (string) $current['space_key'] ), static fn() => $callback( $current ) );
 			}
 		);
 	}
 
-	/** Release only live holds inside the artist-withdrawal transaction. */
-	public function release_for_artist_withdrawal( int $booking_id ) {
+	/**
+	 * Release only live holds inside the artist-withdrawal transaction, then promote freed backups.
+	 *
+	 * The caller owns the venue -> venue-space locks and the booking transaction, so promotion
+	 * commits or rolls back atomically with the withdrawal. Call flush_promotions() after commit.
+	 *
+	 * @param int    $booking_id Booking ID.
+	 * @param string $space_key  Locked venue space; freed holds elsewhere are not promoted here.
+	 */
+	public function release_for_artist_withdrawal( int $booking_id, string $space_key = '' ) {
 		global $wpdb;
+		$freed = $this->live_active_holds_for_booking( $booking_id );
+		if ( is_wp_error( $freed ) ) {
+			return $freed;
+		}
 		$now    = gmdate( 'Y-m-d H:i:s' );
 		$table  = BookingSchema::holds_table();
 		$result = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'released', version = version + 1, updated_at = %s, released_at = %s, released_by_user_id = NULL, release_reason = 'artist_withdrawn' WHERE booking_id = %d AND status = 'active' AND expires_at > UTC_TIMESTAMP()", $now, $now, $booking_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Caller owns the venue-space lock and booking transaction; database time preserves elapsed holds.
-		return false === $result ? new \WP_Error( 'booking_hold_release_failed', __( 'Booking holds could not be released.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) ) : true;
+		if ( false === $result ) {
+			return new \WP_Error( 'booking_hold_release_failed', __( 'Booking holds could not be released.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) );
+		}
+		$backups = $this->release_backups_for_booking( $booking_id, 0, 'artist_withdrawn' );
+		if ( is_wp_error( $backups ) ) {
+			return $backups;
+		}
+		return '' === $space_key ? true : $this->promote_freed_holds( $freed, $space_key, 'booking_withdrawn' );
+	}
+
+	/**
+	 * Run post-commit side effects for promotions made inside a caller-owned transaction.
+	 *
+	 * Reschedules each promoted hold's expiry and requests venue and artist notifications.
+	 * Rolled-back transactions must call discard_promotions() instead.
+	 */
+	public function flush_promotions(): void {
+		$pending                  = $this->pending_promotions;
+		$this->pending_promotions = array();
+		foreach ( $pending as $promotion ) {
+			$this->reschedule( $promotion['hold_id'], $promotion['expires_at'] );
+			BookingNotificationService::emit( BookingNotificationService::TYPE_HOLD_PROMOTED, $promotion['activity_id'] );
+			BookingCorrespondenceAutomationService::emit( $promotion['activity_id'] );
+		}
+	}
+
+	/** Forget promotions whose transaction rolled back. */
+	public function discard_promotions(): void {
+		$this->pending_promotions = array();
 	}
 
 	/** Return an exact active hold; elapsed rows are opportunistically expired and never block. */
@@ -1339,6 +1546,497 @@ class BookingHoldRepository {
 		return false === $result ? new \WP_Error( 'booking_hold_release_failed', __( 'Alternative booking holds could not be released.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) ) : true;
 	}
 
+	/**
+	 * Push back one active or backup hold's expiration at its optimistic version.
+	 *
+	 * @param int $hold_id          Hold ID.
+	 * @param int $expected_version Expected hold version.
+	 * @param int $minutes          Minutes added to the current expiration.
+	 * @param int $actor_id         Acting user ID.
+	 */
+	public function extend( int $hold_id, int $expected_version, int $minutes, int $actor_id ) {
+		if ( $minutes < self::MIN_DURATION_MINUTES || $minutes > VenueBookingConfig::HOLD_TTL_MAX_MINUTES ) {
+			return $this->duration_error( 'booking_hold_extension_invalid' );
+		}
+		$hold = $this->raw_get( $hold_id );
+		if ( is_wp_error( $hold ) || ! is_array( $hold ) ) {
+			return is_wp_error( $hold ) ? $hold : new \WP_Error( 'booking_hold_not_found', __( 'The booking hold was not found.', 'extrachill-booking' ), array( 'status' => 404 ) );
+		}
+		if ( ! in_array( $hold['status'], self::LIVE_STATUSES, true ) ) {
+			return $this->hold_not_extendable_error();
+		}
+		$elapsed = $this->hold_is_elapsed( $hold_id, (string) $hold['status'] );
+		if ( is_wp_error( $elapsed ) ) {
+			return $elapsed;
+		}
+		if ( $elapsed ) {
+			$reconciled = $this->reconcile_hold_booking( $hold );
+			return is_wp_error( $reconciled ) ? $reconciled : $this->hold_not_extendable_error();
+		}
+		$venue_id = (int) $hold['venue_term_id'];
+		$result   = $this->with_booking_locks(
+			$venue_id,
+			(string) $hold['space_key'],
+			function () use ( $hold_id, $expected_version, $minutes, $actor_id, $venue_id ) {
+				$started = $this->begin_authorized( $venue_id, $actor_id );
+				if ( is_wp_error( $started ) ) {
+					return $started;
+				}
+				$hold = $this->raw_get( $hold_id );
+				if ( is_wp_error( $hold ) || ! is_array( $hold ) ) {
+					return $this->rollback( is_wp_error( $hold ) ? $hold : new \WP_Error( 'booking_hold_not_found', __( 'The booking hold was not found.', 'extrachill-booking' ), array( 'status' => 404 ) ) );
+				}
+				if ( (int) $hold['venue_term_id'] !== $venue_id ) {
+					return $this->rollback( new \WP_Error( 'venue_action_forbidden', __( 'You are not authorized to perform this venue action.', 'extrachill-booking' ), array( 'status' => 403 ) ) );
+				}
+				if ( (int) $hold['version'] !== $expected_version ) {
+					return $this->rollback( $this->hold_version_conflict( (int) $hold['version'] ) );
+				}
+				$elapsed = $this->hold_is_elapsed( $hold_id, (string) $hold['status'] );
+				if ( is_wp_error( $elapsed ) ) {
+					return $this->rollback( $elapsed );
+				}
+				if ( ! in_array( $hold['status'], self::LIVE_STATUSES, true ) || $elapsed ) {
+					return $this->rollback( new \WP_Error( 'booking_hold_reconcile_after_extend_lock', 'internal' ) );
+				}
+				$clock = $this->hold_clock( VenueBookingConfig::HOLD_TTL_MAX_MINUTES );
+				if ( is_wp_error( $clock ) ) {
+					return $this->rollback( $clock );
+				}
+				$utc     = new \DateTimeZone( 'UTC' );
+				$current = \DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', (string) $hold['expires_at'], $utc );
+				$cap     = \DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', (string) $clock['expires_at'], $utc );
+				if ( false === $current || false === $cap ) {
+					return $this->rollback( new \WP_Error( 'booking_hold_clock_read_failed', __( 'The booking hold expiration could not be calculated.', 'extrachill-booking' ) ) );
+				}
+				$extended = $current->modify( '+' . $minutes . ' minutes' );
+				if ( $extended > $cap ) {
+					return $this->rollback(
+						new \WP_Error(
+							'booking_hold_extension_exceeds_cap',
+							__( 'Holds cannot run more than 14 days from now. Choose a shorter extension.', 'extrachill-booking' ),
+							array(
+								'status'                => 400,
+								'max_extension_minutes' => max( 0, intdiv( $cap->getTimestamp() - $current->getTimestamp(), MINUTE_IN_SECONDS ) ),
+							)
+						)
+					);
+				}
+				global $wpdb;
+				$expires = $extended->format( 'Y-m-d H:i:s' );
+				$now     = (string) $clock['current_at'];
+				$table   = BookingSchema::holds_table();
+				$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET version = version + 1, updated_at = %s, expires_at = %s WHERE id = %d AND version = %d AND status = %s AND expires_at > UTC_TIMESTAMP()", $now, $expires, $hold_id, $expected_version, $hold['status'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Database time closes the extend-at-expiry race.
+				if ( false === $updated ) {
+					return $this->rollback( new \WP_Error( 'booking_hold_update_failed', __( 'The booking hold could not be extended.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) ) );
+				}
+				if ( 1 !== $updated ) {
+					return $this->rollback( new \WP_Error( 'booking_hold_reconcile_after_extend_lock', 'internal' ) );
+				}
+				$event = $this->activity->append(
+					array(
+						'booking_id' => $hold['booking_id'],
+						'kind'       => 'hold_extended',
+						'actor_type' => 'user',
+						'actor_id'   => $actor_id,
+						'payload'    => array(
+							'hold_id'             => $hold_id,
+							'hold_status'         => $hold['status'],
+							'minutes'             => $minutes,
+							'previous_expires_at' => $hold['expires_at'],
+							'expires_at'          => $expires,
+						),
+					)
+				);
+				if ( is_wp_error( $event ) ) {
+					return $this->rollback( $event );
+				}
+				$position = null;
+				if ( 'backup' === $hold['status'] ) {
+					$position = $this->queue_position( $hold );
+					if ( is_wp_error( $position ) ) {
+						return $this->rollback( $position );
+					}
+				}
+				$output    = $this->hydrate(
+					array_merge(
+						$hold,
+						array(
+							'expires_at'     => $expires,
+							'version'        => $expected_version + 1,
+							'updated_at'     => $now,
+							'database_now'   => $now,
+							'queue_position' => $position,
+						)
+					)
+				);
+				$committed = $this->commit();
+				return is_wp_error( $committed ) ? $committed : $output;
+			}
+		);
+		if ( is_wp_error( $result ) && 'booking_hold_reconcile_after_extend_lock' === $result->get_error_code() ) {
+			$reconciled = $this->reconcile_hold_booking( $hold );
+			return is_wp_error( $reconciled ) ? $reconciled : $this->hold_not_extendable_error();
+		}
+		if ( is_array( $result ) ) {
+			$this->reschedule( $hold_id, (string) $result['expires_at'] );
+		}
+		return $result;
+	}
+
+	/** Validate an optional per-hold duration against the venue TTL bounds. */
+	private function validate_duration( ?int $minutes ) {
+		if ( null === $minutes ) {
+			return true;
+		}
+		return $minutes >= self::MIN_DURATION_MINUTES && $minutes <= VenueBookingConfig::HOLD_TTL_MAX_MINUTES ? true : $this->duration_error( 'booking_hold_duration_invalid' );
+	}
+
+	private function duration_error( string $code ): \WP_Error {
+		return new \WP_Error(
+			$code,
+			/* translators: 1: minimum minutes, 2: maximum minutes. */
+			sprintf( __( 'Hold length must be between %1$d and %2$d minutes.', 'extrachill-booking' ), self::MIN_DURATION_MINUTES, VenueBookingConfig::HOLD_TTL_MAX_MINUTES ),
+			array(
+				'status' => 400,
+				'min'    => self::MIN_DURATION_MINUTES,
+				'max'    => VenueBookingConfig::HOLD_TTL_MAX_MINUTES,
+			)
+		);
+	}
+
+	private function hold_not_extendable_error(): \WP_Error {
+		return new \WP_Error( 'booking_hold_not_extendable', __( 'Only an active or backup hold that has not expired can be extended.', 'extrachill-booking' ), array( 'status' => 409 ) );
+	}
+
+	private function hold_version_conflict( int $current_version ): \WP_Error {
+		return new \WP_Error(
+			'booking_hold_version_conflict',
+			__( 'The booking hold changed since it was read.', 'extrachill-booking' ),
+			array(
+				'status'          => 409,
+				'current_version' => $current_version,
+			)
+		);
+	}
+
+	/**
+	 * Read MySQL time and the expiration for a hold of the given length.
+	 *
+	 * @return array{current_at:string, expires_at:string}|\WP_Error
+	 */
+	private function hold_clock( int $minutes ) {
+		global $wpdb;
+		$clock = $wpdb->get_row( $wpdb->prepare( 'SELECT UTC_TIMESTAMP() AS current_at, DATE_ADD(UTC_TIMESTAMP(), INTERVAL %d MINUTE) AS expires_at', $minutes ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- MySQL time defines the complete hold lifetime.
+		if ( '' !== (string) $wpdb->last_error || ! is_array( $clock ) || empty( $clock['current_at'] ) || empty( $clock['expires_at'] ) ) {
+			return new \WP_Error( 'booking_hold_clock_read_failed', __( 'The booking hold expiration could not be calculated.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) );
+		}
+		return $clock;
+	}
+
+	/**
+	 * Read live (unexpired) backup holds in queue order.
+	 *
+	 * @param array $filters venue_term_id (required), optional booking_id, space_key, start_at/end_at overlap bounds.
+	 * @return array|\WP_Error
+	 */
+	private function live_backups( array $filters ) {
+		global $wpdb;
+		$where  = array( 'venue_term_id = %d' );
+		$values = array( (int) ( $filters['venue_term_id'] ?? 0 ) );
+		if ( ! empty( $filters['booking_id'] ) ) {
+			$where  = array( 'booking_id = %d' );
+			$values = array( (int) $filters['booking_id'] );
+		}
+		if ( isset( $filters['space_key'] ) ) {
+			$where[]  = 'space_key = %s';
+			$values[] = (string) $filters['space_key'];
+		}
+		$where[] = "status = 'backup' AND expires_at > UTC_TIMESTAMP()";
+		if ( isset( $filters['start_at'], $filters['end_at'] ) ) {
+			$where[]  = 'start_at < %s AND end_at > %s';
+			$values[] = (string) $filters['end_at'];
+			$values[] = (string) $filters['start_at'];
+		}
+		$values[] = self::BACKUP_BATCH;
+		$table    = BookingSchema::holds_table();
+		$sql      = "SELECT *, UTC_TIMESTAMP() AS database_now FROM {$table} WHERE " . implode( ' AND ', $where ) . ' ORDER BY id ASC LIMIT %d'; // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Clauses are internal.
+		$rows     = $wpdb->get_results( $wpdb->prepare( $sql, $values ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.NotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Values prepared; bounded queue read by database time.
+		if ( '' !== (string) $wpdb->last_error ) {
+			return new \WP_Error( 'booking_hold_backup_read_failed', __( 'Backup holds could not be read.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) );
+		}
+		return array_map(
+			function ( $row ) {
+				return $this->hydrate( $row, false );
+			},
+			(array) $rows
+		);
+	}
+
+	/** Read elapsed-but-unreconciled first holds overlapping one interval. */
+	private function elapsed_active_holds_overlapping( int $venue_id, string $space_key, string $start_at, string $end_at ) {
+		global $wpdb;
+		$table = BookingSchema::holds_table();
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE venue_term_id = %d AND space_key = %s AND status = 'active' AND expires_at <= UTC_TIMESTAMP() AND start_at < %s AND end_at > %s ORDER BY id ASC LIMIT %d", $venue_id, $space_key, $end_at, $start_at, self::BACKUP_BATCH ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Bounded database-time scan.
+		if ( '' !== (string) $wpdb->last_error ) {
+			return new \WP_Error( 'booking_hold_venue_reconciliation_failed', __( 'Elapsed holds with backups could not be reconciled.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) );
+		}
+		return (array) $rows;
+	}
+
+	/** Read one booking's live first holds before they are released. */
+	private function live_active_holds_for_booking( int $booking_id ) {
+		global $wpdb;
+		$table = BookingSchema::holds_table();
+		$rows  = $wpdb->get_results( $wpdb->prepare( "SELECT * FROM {$table} WHERE booking_id = %d AND status = 'active' AND expires_at > UTC_TIMESTAMP() ORDER BY id ASC LIMIT %d", $booking_id, self::BACKUP_BATCH ), ARRAY_A ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Bounded database-time read under the caller's lock.
+		if ( '' !== (string) $wpdb->last_error ) {
+			return new \WP_Error( 'booking_hold_read_failed', __( 'The booking holds could not be read.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) );
+		}
+		return array_map(
+			function ( $row ) {
+				return $this->hydrate( $row, false );
+			},
+			(array) $rows
+		);
+	}
+
+	/** Whether this booking already queues a live backup for its exact selection. */
+	private function has_matching_backup_hold( array $booking ) {
+		$rows = $this->live_backups( array( 'booking_id' => (int) $booking['id'] ) );
+		if ( is_wp_error( $rows ) ) {
+			return $rows;
+		}
+		foreach ( $rows as $row ) {
+			if ( $this->hold_matches_booking( $row, $booking ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Return a backup's place in line: 2 means next after the active first hold.
+	 *
+	 * @param array $hold Backup hold row.
+	 * @return int|\WP_Error
+	 */
+	private function queue_position( array $hold ) {
+		$queue = $this->live_backups(
+			array(
+				'venue_term_id' => (int) $hold['venue_term_id'],
+				'space_key'     => (string) $hold['space_key'],
+				'start_at'      => (string) $hold['start_at'],
+				'end_at'        => (string) $hold['end_at'],
+			)
+		);
+		if ( is_wp_error( $queue ) ) {
+			return $queue;
+		}
+		$ahead = 0;
+		foreach ( $queue as $row ) {
+			if ( (int) $row['id'] < (int) $hold['id'] ) {
+				++$ahead;
+			}
+		}
+		return $ahead + 2;
+	}
+
+	/** Release one booking's live backups, for example when the booking closes. */
+	private function release_backups_for_booking( int $booking_id, int $actor_id, string $reason ) {
+		$backups = $this->live_backups( array( 'booking_id' => $booking_id ) );
+		if ( is_wp_error( $backups ) ) {
+			return $backups;
+		}
+		foreach ( $backups as $backup ) {
+			$closed = $this->close_backup( $backup, $actor_id, $reason );
+			if ( is_wp_error( $closed ) ) {
+				return $closed;
+			}
+		}
+		return true;
+	}
+
+	/** Mark one backup released and record why. */
+	private function close_backup( array $backup, int $actor_id, string $reason ) {
+		$now    = gmdate( 'Y-m-d H:i:s' );
+		$closed = $this->update_hold(
+			(int) $backup['id'],
+			(int) $backup['version'],
+			'released',
+			array(
+				'released_at'         => $now,
+				'released_by_user_id' => $actor_id > 0 ? $actor_id : null,
+				'release_reason'      => $reason,
+			)
+		);
+		if ( is_wp_error( $closed ) ) {
+			return $closed;
+		}
+		$event = $this->activity->append(
+			array(
+				'booking_id' => $backup['booking_id'],
+				'kind'       => 'hold_released',
+				'actor_type' => $actor_id > 0 ? 'user' : 'system',
+				'actor_id'   => $actor_id > 0 ? $actor_id : null,
+				'payload'    => array(
+					'hold_id'     => (int) $backup['id'],
+					'reason'      => $reason,
+					'hold_status' => 'backup',
+				),
+			)
+		);
+		return is_wp_error( $event ) ? $event : true;
+	}
+
+	/**
+	 * Close every other booking's backup queued on a confirmed interval.
+	 *
+	 * @return array<int, array{hold_id:int, booking_id:int}>|\WP_Error Closed backups for the date_filled email.
+	 */
+	private function close_backups_for_confirmation( array $booking, int $actor_id ) {
+		$own = $this->release_backups_for_booking( (int) $booking['id'], $actor_id, 'alternative_released_on_confirmation' );
+		if ( is_wp_error( $own ) ) {
+			return $own;
+		}
+		$backups = $this->live_backups(
+			array(
+				'venue_term_id' => (int) $booking['venue_term_id'],
+				'space_key'     => (string) $booking['space_key'],
+				'start_at'      => (string) $booking['performance_start_at'],
+				'end_at'        => (string) $booking['performance_end_at'],
+			)
+		);
+		if ( is_wp_error( $backups ) ) {
+			return $backups;
+		}
+		$closed = array();
+		foreach ( $backups as $backup ) {
+			$result = $this->close_backup( $backup, $actor_id, 'date_filled' );
+			if ( is_wp_error( $result ) ) {
+				return $result;
+			}
+			$closed[] = array(
+				'hold_id'    => (int) $backup['id'],
+				'booking_id' => (int) $backup['booking_id'],
+			);
+		}
+		return $closed;
+	}
+
+	/** Promote backups behind each freed first hold in the currently locked space. */
+	private function promote_freed_holds( $freed, string $locked_space, string $cause ) {
+		if ( is_wp_error( $freed ) ) {
+			return $freed;
+		}
+		foreach ( (array) $freed as $hold ) {
+			if ( empty( $hold['venue_term_id'] ) || empty( $hold['start_at'] ) || empty( $hold['end_at'] ) || (string) ( $hold['space_key'] ?? '' ) !== $locked_space ) {
+				continue;
+			}
+			$promoted = $this->promote_backups( $hold, $cause );
+			if ( is_wp_error( $promoted ) ) {
+				return $promoted;
+			}
+		}
+		return true;
+	}
+
+	/**
+	 * Promote queued backups that no longer conflict after a first hold left the active state.
+	 *
+	 * Runs inside the caller's venue -> venue-space locked transaction, so each freed hold
+	 * promotes its backups exactly once. Backups are evaluated in queue order; a promoted
+	 * backup becomes an active hold and therefore blocks later overlapping backups.
+	 *
+	 * @param array  $freed Hold that just stopped being active.
+	 * @param string $cause Machine-readable promotion cause.
+	 */
+	private function promote_backups( array $freed, string $cause ) {
+		global $wpdb;
+		$queue = $this->live_backups(
+			array(
+				'venue_term_id' => (int) $freed['venue_term_id'],
+				'space_key'     => (string) $freed['space_key'],
+				'start_at'      => (string) $freed['start_at'],
+				'end_at'        => (string) $freed['end_at'],
+			)
+		);
+		if ( is_wp_error( $queue ) || empty( $queue ) ) {
+			return is_wp_error( $queue ) ? $queue : true;
+		}
+		$config = $this->config->get( (int) $freed['venue_term_id'] );
+		if ( is_wp_error( $config ) ) {
+			return $config;
+		}
+		$table = BookingSchema::holds_table();
+		foreach ( $queue as $backup ) {
+			$booking = $this->bookings->get( (int) $backup['booking_id'] );
+			if ( is_wp_error( $booking ) ) {
+				return $booking;
+			}
+			if ( ! is_array( $booking ) || ! in_array( $booking['status'], self::PROMOTABLE_BOOKING_STATUSES, true ) || ! $this->hold_matches_booking( $backup, $booking ) ) {
+				$closed = $this->close_backup( $backup, 0, 'booking_no_longer_eligible' );
+				if ( is_wp_error( $closed ) ) {
+					return $closed;
+				}
+				continue;
+			}
+			$conflict = $this->find_conflict( $booking, (int) $backup['id'] );
+			if ( is_wp_error( $conflict ) ) {
+				return $conflict;
+			}
+			if ( $conflict ) {
+				continue;
+			}
+			$minutes = (int) ( $backup['duration_minutes'] ?? 0 );
+			$clock   = $this->hold_clock( $minutes >= self::MIN_DURATION_MINUTES ? $minutes : (int) $config['hold_ttl_minutes'] );
+			if ( is_wp_error( $clock ) ) {
+				return $clock;
+			}
+			$now     = (string) $clock['current_at'];
+			$expires = (string) $clock['expires_at'];
+			$updated = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'active', version = version + 1, updated_at = %s, expires_at = %s, promoted_at = %s WHERE id = %d AND version = %d AND status = 'backup'", $now, $expires, $now, $backup['id'], $backup['version'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Optimistic promotion under the venue-space lock.
+			if ( 1 !== $updated ) {
+				return false === $updated ? new \WP_Error( 'booking_hold_promotion_failed', __( 'The backup hold could not be promoted.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) ) : $this->hold_version_conflict( (int) $backup['version'] );
+			}
+			$event = $this->activity->append(
+				array(
+					'booking_id' => $backup['booking_id'],
+					'kind'       => 'hold_promoted',
+					'actor_type' => 'system',
+					'payload'    => array(
+						'hold_id'          => (int) $backup['id'],
+						'previous_hold_id' => (int) $freed['id'],
+						'cause'            => $cause,
+						'expires_at'       => $expires,
+					),
+				)
+			);
+			if ( is_wp_error( $event ) ) {
+				return $event;
+			}
+			$this->pending_promotions[] = array(
+				'hold_id'     => (int) $backup['id'],
+				'expires_at'  => $expires,
+				'activity_id' => (int) $event['id'],
+			);
+		}
+		return true;
+	}
+
+	/** Replace a hold's pending expiry action with one at its new expiration. */
+	private function reschedule( int $hold_id, string $expires_at ): void {
+		try {
+			if ( function_exists( 'as_unschedule_all_actions' ) ) {
+				as_unschedule_all_actions( self::EXPIRY_HOOK, array( $hold_id, 0 ), self::SCHEDULER_GROUP );
+			}
+		} catch ( \Throwable $throwable ) {
+			if ( function_exists( 'do_action' ) ) {
+				do_action( 'extrachill_events_booking_hold_schedule_failed', $hold_id, $expires_at, $throwable );
+			}
+		}
+		$this->schedule( $hold_id, $expires_at );
+	}
+
 	private function update_hold( int $hold_id, int $expected_version, string $status, array $fields ) {
 		global $wpdb;
 		$set    = array( 'status = %s', 'version = version + 1', 'updated_at = %s' );
@@ -1388,12 +2086,13 @@ class BookingHoldRepository {
 		return new \WP_Error( 'booking_hold_version_conflict', __( 'The booking hold changed since it was read.', 'extrachill-booking' ), array( 'status' => 409 ) );
 	}
 
-	/** Conditionally release only a still-active, still-unexpired hold. */
-	private function release_hold( int $hold_id, int $expected_version, int $actor_id, string $reason ) {
+	/** Conditionally release only a still-live, still-unexpired active or backup hold. */
+	private function release_hold( int $hold_id, int $expected_version, int $actor_id, string $reason, string $status = 'active' ) {
 		global $wpdb;
 		$table  = BookingSchema::holds_table();
 		$now    = gmdate( 'Y-m-d H:i:s' );
-		$result = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'released', version = version + 1, updated_at = %s, released_at = %s, released_by_user_id = %d, release_reason = %s WHERE id = %d AND version = %d AND status = 'active' AND expires_at > UTC_TIMESTAMP()", $now, $now, $actor_id, $reason, $hold_id, $expected_version ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- DB-side time closes the release-at-expiry race.
+		$status = 'backup' === $status ? 'backup' : 'active';
+		$result = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = 'released', version = version + 1, updated_at = %s, released_at = %s, released_by_user_id = %d, release_reason = %s WHERE id = %d AND version = %d AND status = %s AND expires_at > UTC_TIMESTAMP()", $now, $now, $actor_id, $reason, $hold_id, $expected_version, $status ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- DB-side time closes the release-at-expiry race.
 		if ( false === $result ) {
 			return new \WP_Error( 'booking_hold_update_failed', __( 'The booking hold could not be released.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) );
 		}
@@ -1519,10 +2218,14 @@ class BookingHoldRepository {
 		if ( $effective ) {
 			unset( $row['database_now'] );
 		}
-		foreach ( array( 'id', 'booking_id', 'venue_term_id', 'version', 'created_by_user_id', 'released_by_user_id', 'converted_by_user_id' ) as $field ) {
+		foreach ( array( 'id', 'booking_id', 'venue_term_id', 'version', 'created_by_user_id', 'released_by_user_id', 'converted_by_user_id', 'duration_minutes' ) as $field ) {
 			$row[ $field ] = isset( $row[ $field ] ) ? (int) $row[ $field ] : null;
 		}
-		if ( $effective && null !== $database_now && 'active' === $row['status'] && $row['expires_at'] <= $database_now ) {
+		$row['promoted_at'] = $row['promoted_at'] ?? null;
+		if ( array_key_exists( 'queue_position', $row ) ) {
+			$row['queue_position'] = null === $row['queue_position'] ? null : (int) $row['queue_position'];
+		}
+		if ( $effective && null !== $database_now && in_array( $row['status'], self::LIVE_STATUSES, true ) && $row['expires_at'] <= $database_now ) {
 			$row['status']     = 'expired';
 			$row['expired_at'] = null === $row['expired_at'] ? $row['expires_at'] : $row['expired_at'];
 		}
@@ -1563,11 +2266,12 @@ class BookingHoldRepository {
 		return null !== $row;
 	}
 
-	/** Ask MySQL whether one active hold has reached its expiration boundary. */
-	private function hold_is_elapsed( int $hold_id ) {
+	/** Ask MySQL whether one active or backup hold has reached its expiration boundary. */
+	private function hold_is_elapsed( int $hold_id, string $status = 'active' ) {
 		global $wpdb;
-		$table = BookingSchema::holds_table();
-		$row   = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE id = %d AND status = 'active' AND expires_at <= UTC_TIMESTAMP()", $hold_id ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Database time is authoritative for expiration.
+		$table  = BookingSchema::holds_table();
+		$status = 'backup' === $status ? 'backup' : 'active';
+		$row    = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE id = %d AND status = %s AND expires_at <= UTC_TIMESTAMP()", $hold_id, $status ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Database time is authoritative for expiration.
 		if ( '' !== (string) $wpdb->last_error ) {
 			return new \WP_Error( 'booking_hold_expiration_check_failed', __( 'The booking hold expiration could not be checked.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) );
 		}
@@ -1603,11 +2307,17 @@ class BookingHoldRepository {
 		global $wpdb;
 		$result                   = $wpdb->query( 'COMMIT' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Aggregate transaction.
 		$this->transaction_active = false;
-		return false === $result ? new \WP_Error( 'booking_hold_transaction_commit_uncertain', __( 'The booking hold transaction outcome could not be confirmed.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) ) : true;
+		if ( false === $result ) {
+			$this->discard_promotions();
+			return new \WP_Error( 'booking_hold_transaction_commit_uncertain', __( 'The booking hold transaction outcome could not be confirmed.', 'extrachill-booking' ), array( 'database_error' => $wpdb->last_error ) );
+		}
+		$this->flush_promotions();
+		return true;
 	}
 
 	private function rollback( \WP_Error $cause ) {
 		global $wpdb;
+		$this->discard_promotions();
 		if ( ! $this->transaction_active ) {
 			return $cause;
 		}

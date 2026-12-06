@@ -19,6 +19,10 @@ import {
 	bookingMessageIdentity,
 	bookingMessageKey,
 	filterBookings,
+	HOLD_DURATION_OPTIONS,
+	holdCreateInput,
+	holdQueueLabel,
+	liveHolds,
 	monthKey,
 	monthRange,
 	moveMonth,
@@ -248,6 +252,7 @@ describe( 'venue booking console state helpers', () => {
 			newSubmissions: 1,
 			needsInfo: 1,
 			activeHolds: 2,
+			backupHolds: 0,
 			expiringHolds: 1,
 		} );
 	} );
@@ -342,5 +347,61 @@ describe( 'bookingContention', () => {
 			taproomNight( 2, 'declined' ),
 		] );
 		expect( contention.size ).toBe( 0 );
+	} );
+} );
+
+describe( 'backup holds and hold lengths', () => {
+	it( 'labels the first hold and each backup by queue position', () => {
+		expect( holdQueueLabel( { status: 'active' } ) ).toBe( 'First hold' );
+		expect(
+			holdQueueLabel( { status: 'backup', queue_position: 2 } )
+		).toBe( 'Backup · 2nd in line' );
+		expect(
+			holdQueueLabel( { status: 'backup', queue_position: 3 } )
+		).toBe( 'Backup · 3rd in line' );
+		expect(
+			holdQueueLabel( { status: 'backup', queue_position: 11 } )
+		).toBe( 'Backup · 11th in line' );
+		expect( holdQueueLabel( { status: 'backup' } ) ).toBe( 'Backup hold' );
+	} );
+
+	it( 'keeps only active and backup holds live', () => {
+		expect(
+			liveHolds( [
+				{ id: 1, status: 'active' },
+				{ id: 2, status: 'backup' },
+				{ id: 3, status: 'released' },
+				{ id: 4, status: 'expired' },
+			] ).map( ( hold ) => hold.id )
+		).toEqual( [ 1, 2 ] );
+	} );
+
+	it( 'sends duration and backup intent only when chosen', () => {
+		const booking = { id: 9, version: 4 };
+		expect( holdCreateInput( booking, '', false ) ).toEqual( {
+			booking_id: 9,
+			expected_booking_version: 4,
+		} );
+		expect( holdCreateInput( booking, '2880', true ) ).toEqual( {
+			booking_id: 9,
+			expected_booking_version: 4,
+			duration_minutes: 2880,
+			allow_backup: true,
+		} );
+	} );
+
+	it( 'offers hold lengths inside the 5 minute to 14 day server range', () => {
+		const minutes = HOLD_DURATION_OPTIONS.filter(
+			( option ) => option.value
+		).map( ( option ) => Number( option.value ) );
+		expect( Math.min( ...minutes ) ).toBeGreaterThanOrEqual( 5 );
+		expect( Math.max( ...minutes ) ).toBe( 20160 );
+		expect( HOLD_DURATION_OPTIONS[ 0 ].value ).toBe( '' );
+	} );
+
+	it( 'counts queued backups separately from active holds', () => {
+		expect(
+			bookingSummary( [], [ { status: 'active' }, { status: 'backup' } ] )
+		).toMatchObject( { activeHolds: 1, backupHolds: 1 } );
 	} );
 } );

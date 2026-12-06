@@ -104,6 +104,87 @@ final class InternalBookingHoldConcurrencyMySQLProof extends BookingMySQLIntegra
 		rmdir( $directory );
 	}
 
+	/** Race scheduled expiry against venue reconciliation and prove one backup promotion. */
+	public function test_racing_expiry_and_reconciliation_promote_backup_exactly_once(): void {
+		global $wpdb;
+		if ( ! function_exists( 'pcntl_fork' ) ) {
+			$this->markTestSkipped( 'This proof requires pcntl_fork(); it executes against real MySQL in .github/workflows/booking-hold-concurrency-host-proof.yml.' );
+		}
+		$this->register_booking_abilities();
+		wp_set_current_user( $this->actor_id );
+		$this->assertNotFalse( update_term_meta( $this->venue_id, '_venue_timezone', 'America/New_York' ) );
+		$this->configure_booking_venue();
+		$first  = $this->prepare_booking( 'Native First Hold' );
+		$second = $this->prepare_booking( 'Native Backup Hold' );
+		$active = wp_get_ability( 'extrachill/create-booking-hold' )->execute(
+			array(
+				'booking_id'               => $first['id'],
+				'expected_booking_version' => $first['version'],
+			)
+		);
+		$this->assertIsArray( $active, is_wp_error( $active ) ? $active->get_error_code() : 'First hold was not created.' );
+		$backup = wp_get_ability( 'extrachill/create-booking-hold' )->execute(
+			array(
+				'booking_id'               => $second['id'],
+				'expected_booking_version' => $second['version'],
+				'allow_backup'             => true,
+			)
+		);
+		$this->assertIsArray( $backup, is_wp_error( $backup ) ? $backup->get_error_code() : 'Backup hold was not created.' );
+		$this->assertSame( 'backup', $backup['hold']['status'] );
+		$holds_table = ExtraChillEvents\Core\BookingSchema::holds_table();
+		$this->assertSame( 1, $wpdb->query( $wpdb->prepare( "UPDATE {$holds_table} SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) WHERE id = %d", $active['hold']['id'] ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Test fixture elapses the first hold.
+
+		$blocker = $this->connect_lock_session();
+		$lock    = BookingHoldRepository::venue_lock_name( $this->venue_id );
+		$escaped = $blocker->real_escape_string( $lock );
+		$this->assertSame( 1, (int) $blocker->query( "SELECT GET_LOCK('{$escaped}', 5)" )->fetch_row()[0] );
+
+		$directory = sys_get_temp_dir() . '/ec-hold-promotion-' . wp_generate_uuid4();
+		$this->assertTrue( mkdir( $directory, 0700 ) );
+		$pids = array();
+		foreach ( array( 'expire', 'reconcile' ) as $index => $contender ) {
+			$pid = pcntl_fork();
+			$this->assertGreaterThanOrEqual( 0, $pid, 'A native promotion contender could not be created.' );
+			if ( 0 === $pid ) {
+				$this->reconnect_wordpress_database();
+				wp_set_current_user( $this->actor_id );
+				file_put_contents( $directory . '/ready-' . $index, '1', LOCK_EX );
+				$result = 'expire' === $contender
+					? ( new BookingHoldRepository() )->expire( (int) $active['hold']['id'] )
+					: wp_get_ability( 'extrachill/list-booking-holds' )->execute( array( 'venue_term_id' => $this->venue_id ) );
+				file_put_contents( $directory . '/result-' . $index, is_wp_error( $result ) ? $result->get_error_code() : 'ok', LOCK_EX );
+				exit( 0 );
+			}
+			$pids[] = $pid;
+		}
+		$deadline = microtime( true ) + 5;
+		while ( ( ! file_exists( $directory . '/ready-0' ) || ! file_exists( $directory . '/ready-1' ) ) && microtime( true ) < $deadline ) {
+			usleep( 10000 );
+		}
+		$this->assertSame( 1, (int) $blocker->query( "SELECT RELEASE_LOCK('{$escaped}')" )->fetch_row()[0] );
+		$blocker->close();
+		foreach ( $pids as $pid ) {
+			$status = 0;
+			pcntl_waitpid( $pid, $status );
+			$this->assertTrue( pcntl_wifexited( $status ) && 0 === pcntl_wexitstatus( $status ), 'A native promotion contender did not exit cleanly.' );
+		}
+		$this->assertSame( 'ok', file_get_contents( $directory . '/result-0' ) );
+		$this->assertSame( 'ok', file_get_contents( $directory . '/result-1' ) );
+
+		$activity = ExtraChillEvents\Core\BookingSchema::activity_table();
+		$promoted = (int) $wpdb->get_var( $wpdb->prepare( "SELECT COUNT(*) FROM {$activity} WHERE booking_id = %d AND kind = 'hold_promoted'", $second['id'] ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Test assertion.
+		$this->assertSame( 1, $promoted, 'Concurrent expiry paths must promote the backup exactly once.' );
+		$statuses = $wpdb->get_results( $wpdb->prepare( "SELECT id, status FROM {$holds_table} WHERE id IN (%d, %d)", $active['hold']['id'], $backup['hold']['id'] ), OBJECT_K ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Test assertion.
+		$this->assertSame( 'expired', $statuses[ $active['hold']['id'] ]->status );
+		$this->assertSame( 'active', $statuses[ $backup['hold']['id'] ]->status );
+
+		foreach ( glob( $directory . '/*' ) as $file ) {
+			unlink( $file );
+		}
+		rmdir( $directory );
+	}
+
 	/** Prove the public hold path consumes DME's real indexed overlap contract. */
 	public function test_canonical_event_overlap_blocks_public_hold(): void {
 		global $wpdb;

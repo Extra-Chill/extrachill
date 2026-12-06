@@ -26,6 +26,7 @@ class BookingNotificationService {
 	public const TYPE_ARTIST_CORRECTION_REQUESTED   = 'booking_artist_correction_requested';
 	public const TYPE_ARTIST_CANCELLATION_REQUESTED = 'booking_artist_cancellation_requested';
 	public const TYPE_ARTIST_WITHDREW               = 'booking_artist_withdrew';
+	public const TYPE_HOLD_PROMOTED                 = 'booking_hold_promoted';
 
 	// Future producer seams. No source activity is synthesized here.
 	public const TYPE_ARTIST_REPLIED          = 'booking_artist_replied';
@@ -427,6 +428,12 @@ class BookingNotificationService {
 			self::TYPE_ARTIST_WITHDREW               => array(
 				'kind'       => 'artist_withdrawn',
 				'title'      => __( 'Artist withdrew a booking inquiry', 'extrachill-booking' ),
+				'recipients' => 'owners',
+				'landed'     => true,
+			),
+			self::TYPE_HOLD_PROMOTED                 => array(
+				'kind'       => 'hold_promoted',
+				'title'      => __( 'Backup hold promoted to first hold', 'extrachill-booking' ),
 				'recipients' => 'owners',
 				'landed'     => true,
 			),

@@ -148,7 +148,7 @@ final class BookingHoldTest extends BookingTestCase {
 	}
 
 	public function test_combined_schema_installs_site_scoped_holds_contract(): void {
-		$this->assertSame( '16', BookingSchema::SCHEMA_VERSION );
+		$this->assertSame( '17', BookingSchema::SCHEMA_VERSION );
 		$this->assertTrue( BookingSchema::install() );
 		$table = BookingSchema::holds_table();
 		$this->assertSame( 'wp_7_ec_booking_holds', $table );
@@ -1217,13 +1217,325 @@ final class BookingHoldTest extends BookingTestCase {
 		$abilities     = new VenueBookingHoldAbilities( null, new BookingRepository(), $authorization );
 		$abilities->register();
 		$registered = $GLOBALS['ec_artist_test']['abilities'];
-		$this->assertSame( array( 'extrachill/create-booking-hold', 'extrachill/release-booking-hold', 'extrachill/list-booking-holds' ), array_keys( $registered ) );
+		$this->assertSame( array( 'extrachill/create-booking-hold', 'extrachill/release-booking-hold', 'extrachill/extend-booking-hold', 'extrachill/list-booking-holds' ), array_keys( $registered ) );
 		foreach ( $registered as $definition ) {
 			$this->assertTrue( $definition['meta']['show_in_rest'] );
 			$this->assertFalse( $definition['input_schema']['additionalProperties'] );
 		}
-		$this->assertSame( BookingHoldRepository::STATUSES, array_slice( $registered['extrachill/list-booking-holds']['input_schema']['properties']['status']['enum'], 0, 4 ) );
+		$this->assertSame( BookingHoldRepository::STATUSES, array_slice( $registered['extrachill/list-booking-holds']['input_schema']['properties']['status']['enum'], 0, count( BookingHoldRepository::STATUSES ) ) );
 		$this->assertSame( 'venue_action_forbidden', $abilities->can_access_hold( array( 'hold_id' => 999 ) )->get_error_code() );
 		$this->assertSame( array(), $authorization->calls );
+	}
+
+	/** Read every activity of one kind for a booking. */
+	private function activities( int $booking_id, string $kind ): array {
+		return array_values(
+			array_filter(
+				$GLOBALS['wpdb']->rows[ BookingSchema::activity_table() ] ?? array(),
+				static fn( array $row ): bool => (int) $row['booking_id'] === $booking_id && $kind === $row['kind']
+			)
+		);
+	}
+
+	private function activity_data( array $row ): array {
+		$payload = is_array( $row['payload'] ) ? $row['payload'] : json_decode( (string) $row['payload'], true );
+		return $payload['data'] ?? $payload;
+	}
+
+	/** Create one active first hold and two queued backups on the same slot. */
+	private function queued_slot( BookingHoldRepository $holds ): array {
+		$first   = $this->booking();
+		$second  = $this->booking();
+		$third   = $this->booking( '2030-08-01 21:00:00', '2030-08-01 22:00:00' );
+		$active  = $holds->create( $first['id'], 1, 12 );
+		$backup  = $holds->create( $second['id'], 1, 12, 240, true );
+		$backup2 = $holds->create( $third['id'], 1, 12, null, true );
+		return array( $first, $second, $third, $active['hold'], $backup['hold'], $backup2['hold'] );
+	}
+
+	public function test_backup_hold_queues_behind_active_hold_but_second_active_hold_is_rejected(): void {
+		$holds = $this->holds();
+		list( $first, $second, $third, $active, $backup, $backup2 ) = $this->queued_slot( $holds );
+
+		$this->assertSame( 'active', $active['status'] );
+		$this->assertSame( 'backup', $backup['status'] );
+		$this->assertSame( 2, $backup['queue_position'] );
+		$this->assertSame( 240, $backup['duration_minutes'] );
+		$this->assertSame( 'backup', $backup2['status'] );
+		$this->assertSame( 3, $backup2['queue_position'] );
+		$this->assertSame( 30, $backup2['duration_minutes'], 'Backups default to the venue hold length.' );
+
+		$competing = $this->booking();
+		$rejected  = $holds->create( $competing['id'], 1, 12 );
+		$this->assertSame( 'booking_time_conflict', $rejected->get_error_code(), 'Without allow_backup a held slot still rejects a second hold.' );
+		$this->assertSame( 'hold', $rejected->get_error_data()['conflict']['conflict_type'] );
+		$this->assertSame( $active['id'], $rejected->get_error_data()['conflict']['hold_id'] ?? $active['id'], 'Only the active first hold is reported as the conflict.' );
+		$this->assertSame( 'booking_hold_already_queued', $holds->create( $second['id'], 2, 12, null, true )->get_error_code() );
+
+		$this->assertSame( 'booking_matching_hold_required', ( new BookingLifecycle( null, null, null, null, $holds ) )->transition( $second['id'], 'held', 2, 12 )->get_error_code(), 'A backup never satisfies the active-hold requirement.' );
+
+		$listed = $holds->list(
+			array(
+				'venue_term_id' => 55,
+				'status'        => 'backup',
+			),
+			12
+		);
+		$positions = array_column( $listed, 'queue_position', 'id' );
+		ksort( $positions );
+		$this->assertSame( array( $backup['id'] => 2, $backup2['id'] => 3 ), $positions );
+
+		$free = $this->booking( '2030-08-03 20:00:00', '2030-08-03 23:00:00' );
+		$this->assertSame( 'active', $holds->create( $free['id'], 1, 12, null, true )['hold']['status'], 'allow_backup on a free slot creates an ordinary active hold.' );
+	}
+
+	public function test_backups_are_rejected_for_filled_dates(): void {
+		$holds     = $this->holds();
+		$confirmed = $this->booking();
+		$GLOBALS['wpdb']->rows[ BookingSchema::bookings_table() ][ $confirmed['id'] ]['status'] = 'confirmed';
+		$other  = $this->booking();
+		$result = $holds->create( $other['id'], 1, 12, null, true );
+		$this->assertSame( 'booking_time_conflict', $result->get_error_code() );
+		$this->assertSame( 'confirmed_booking', $result->get_error_data()['conflict']['conflict_type'] );
+
+		$event_booking = $this->booking( '2030-09-01 20:00:00', '2030-09-01 23:00:00' );
+		$holder        = $this->booking( '2030-09-01 20:00:00', '2030-09-01 23:00:00' );
+		$holds->create( $holder['id'], 1, 12 );
+		$this->single_space_venue();
+		$this->canonical_event( 900, '2030-09-01 17:00:00', '2030-09-01 18:00:00' );
+		$this->assertSame( 'booking_time_conflict', $holds->create( $event_booking['id'], 1, 12, null, true )->get_error_code(), 'A held slot that is also filled by a published event never accepts backups.' );
+	}
+
+	public function test_release_promotes_next_backup_exactly_once_with_fresh_expiry(): void {
+		$GLOBALS['wpdb']->database_now = '2030-01-01 00:00:00';
+		$holds = $this->holds();
+		list( $first, $second, $third, $active, $backup, $backup2 ) = $this->queued_slot( $holds );
+		$GLOBALS['ec_artist_test']['scheduled'] = array();
+		$GLOBALS['wpdb']->database_now          = '2030-01-01 00:10:00';
+
+		$released = $holds->release( $active['id'], 1, 12, 'artist passed' );
+		$this->assertSame( 'released', $released['status'] );
+
+		$promoted = $holds->get( $backup['id'] );
+		$this->assertSame( 'active', $promoted['status'] );
+		$this->assertSame( 2, $promoted['version'] );
+		$this->assertSame( '2030-01-01 04:10:00', $promoted['expires_at'], 'Promotion restarts the hold at its own 240-minute length.' );
+		$this->assertSame( '2030-01-01 00:10:00', $promoted['promoted_at'] );
+		$this->assertSame( 'backup', $holds->get( $backup2['id'] )['status'] );
+		$this->assertSame( 2, $holds->list( array( 'venue_term_id' => 55, 'status' => 'backup' ), 12 )[0]['queue_position'], 'The third hold moves up to second.' );
+
+		$events = $this->activities( (int) $second['id'], 'hold_promoted' );
+		$this->assertCount( 1, $events );
+		$this->assertSame( $active['id'], $this->activity_data( $events[0] )['previous_hold_id'] );
+		$this->assertSame( 'first_hold_released', $this->activity_data( $events[0] )['cause'] );
+		$this->assertSame( array( $backup['id'], 0 ), end( $GLOBALS['ec_artist_test']['scheduled'] )['args'] );
+		$this->assertSame( strtotime( '2030-01-01 04:10:00 UTC' ), end( $GLOBALS['ec_artist_test']['scheduled'] )['timestamp'] );
+
+		$this->assertSame( 'booking_hold_not_active', $holds->release( $active['id'], 1, 12, 'again' )->get_error_code() );
+		$this->assertSame( 'released', $holds->expire( $active['id'] )['status'] );
+		$this->assertCount( 1, $this->activities( (int) $second['id'], 'hold_promoted' ), 'Replays never promote twice.' );
+		$this->assertCount( 0, $this->activities( (int) $third['id'], 'hold_promoted' ) );
+	}
+
+	public function test_expiry_promotes_once_and_reconcile_advances_queue_without_scheduler(): void {
+		$holds = $this->holds();
+		list( $first, $second, $third, $active, $backup, $backup2 ) = $this->queued_slot( $holds );
+		$GLOBALS['wpdb']->rows[ BookingSchema::holds_table() ][ $active['id'] ]['expires_at'] = gmdate( 'Y-m-d H:i:s' );
+
+		BookingHoldRepository::expire_scheduled( $active['id'] );
+		BookingHoldRepository::expire_scheduled( $active['id'] );
+		$this->assertSame( 'expired', $holds->get( $active['id'] )['status'] );
+		$this->assertSame( 'active', $holds->get( $backup['id'] )['status'] );
+		$this->assertCount( 1, $this->activities( (int) $second['id'], 'hold_promoted' ) );
+		$this->assertSame( 'first_hold_expired', $this->activity_data( $this->activities( (int) $second['id'], 'hold_promoted' )[0] )['cause'] );
+
+		// The promoted hold now elapses too; listing the venue advances the queue without the scheduler.
+		$GLOBALS['wpdb']->rows[ BookingSchema::holds_table() ][ $backup['id'] ]['expires_at'] = gmdate( 'Y-m-d H:i:s' );
+		$listed = $holds->list( array( 'venue_term_id' => 55 ), 12 );
+		$statuses = array_column( $listed, 'status', 'id' );
+		$this->assertSame( 'expired', $statuses[ $backup['id'] ] );
+		$this->assertSame( 'active', $statuses[ $backup2['id'] ] );
+		$this->assertCount( 1, $this->activities( (int) $third['id'], 'hold_promoted' ) );
+	}
+
+	public function test_elapsed_backup_expires_without_promoting_anyone(): void {
+		$holds = $this->holds();
+		list( $first, $second, $third, $active, $backup, $backup2 ) = $this->queued_slot( $holds );
+		$GLOBALS['wpdb']->rows[ BookingSchema::holds_table() ][ $backup['id'] ]['expires_at'] = gmdate( 'Y-m-d H:i:s' );
+		$this->assertSame( 'expired', $holds->expire( $backup['id'] )['status'] );
+		$this->assertSame( 'active', $holds->get( $active['id'] )['status'] );
+		$this->assertSame( 'backup', $holds->get( $backup2['id'] )['status'] );
+		$this->assertSame( 2, $holds->list( array( 'venue_term_id' => 55, 'status' => 'backup' ), 12 )[0]['queue_position'] );
+	}
+
+	public function test_declining_or_withdrawing_first_booking_promotes_backup_in_same_transaction(): void {
+		$holds     = $this->holds();
+		$lifecycle = new BookingLifecycle( null, null, null, null, $holds );
+		list( $first, $second, $third, $active, $backup, $backup2 ) = $this->queued_slot( $holds );
+		$lifecycle->transition( $first['id'], 'held', 2, 12 );
+
+		$declined = $lifecycle->transition( $first['id'], 'declined', 3, 12 );
+		$this->assertSame( 'declined', $declined['status'] );
+		$this->assertSame( 'released', $holds->get( $active['id'] )['status'] );
+		$this->assertSame( 'active', $holds->get( $backup['id'] )['status'] );
+		$this->assertSame( 'booking_declined', $this->activity_data( $this->activities( (int) $second['id'], 'hold_promoted' )[0] )['cause'] );
+
+		// A negotiating booking that owns the first hold also frees it when withdrawn by the venue.
+		$withdrawn = $lifecycle->transition( $second['id'], 'withdrawn', 2, 12 );
+		$this->assertSame( 'withdrawn', $withdrawn['status'] );
+		$this->assertSame( 'released', $holds->get( $backup['id'] )['status'] );
+		$this->assertSame( 'active', $holds->get( $backup2['id'] )['status'] );
+		$this->assertCount( 1, $this->activities( (int) $third['id'], 'hold_promoted' ) );
+
+		// Declining a booking whose backup is queued closes the backup instead of promoting it.
+		$fourth = $this->booking();
+		$queued = $holds->create( $fourth['id'], 1, 12, null, true )['hold'];
+		$this->assertSame( 'backup', $queued['status'] );
+		$this->assertSame( 'declined', $lifecycle->transition( $fourth['id'], 'declined', 2, 12 )['status'] );
+		$this->assertSame( 'released', $holds->get( $queued['id'] )['status'] );
+		$this->assertSame( 'active', $holds->get( $backup2['id'] )['status'] );
+	}
+
+	public function test_failed_promotion_rolls_back_the_release_and_emits_nothing(): void {
+		$holds = $this->holds();
+		list( $first, $second, $third, $active, $backup ) = $this->queued_slot( $holds );
+		$GLOBALS['ec_artist_test']['scheduled'] = array();
+		$GLOBALS['wpdb']->fail_clock_reads      = true;
+		$this->assertSame( 'booking_hold_clock_read_failed', $holds->release( $active['id'], 1, 12, 'artist passed' )->get_error_code() );
+		$GLOBALS['wpdb']->fail_clock_reads = false;
+		$this->assertSame( 'active', $holds->get( $active['id'] )['status'], 'Release and promotion commit or roll back together.' );
+		$this->assertSame( 'backup', $holds->get( $backup['id'] )['status'] );
+		$this->assertSame( array(), $GLOBALS['ec_artist_test']['scheduled'] );
+		$this->assertCount( 0, $this->activities( (int) $second['id'], 'hold_promoted' ) );
+	}
+
+	public function test_artist_withdrawal_promotes_backup_inside_withdrawal_lock(): void {
+		$holds     = $this->holds();
+		$keys      = array(
+			'inquiry_idempotency_key' => 'inquiry-' . wp_generate_uuid4(),
+			'inquiry_request_hash'    => hash( 'sha256', 'withdrawal' ),
+		);
+		$first     = $this->booking( '2030-08-01 20:00:00', '2030-08-01 23:00:00', 'main-room', $keys );
+		$second    = $this->booking();
+		$active    = $holds->create( $first['id'], 1, 12 )['hold'];
+		$backup    = $holds->create( $second['id'], 1, 12, null, true )['hold'];
+		$current   = ( new BookingRepository() )->get( $first['id'] );
+		$service   = new \ExtraChillEvents\Core\ArtistBookingInquiryService( null, null, null, $holds );
+		$result    = $service->withdraw( $current['public_id'], 55, \ExtraChillEvents\Core\ArtistBookingInquiryService::capability_for( $current ), 0, $current['version'], 'withdraw-backup' );
+		$this->assertSame( 'withdrawn', $result['status'] );
+		$this->assertSame( 'released', $holds->get( $active['id'] )['status'] );
+		$this->assertSame( 'active', $holds->get( $backup['id'] )['status'] );
+		$this->assertSame( 'booking_withdrawn', $this->activity_data( $this->activities( (int) $second['id'], 'hold_promoted' )[0] )['cause'] );
+		$acquired = array_values( array_filter( $GLOBALS['wpdb']->lock_names, static fn( array $lock ): bool => 'get' === $lock[0] ) );
+		$this->assertContains( BookingHoldRepository::venue_space_lock_name( 55, 'main-room' ), array_column( $acquired, 1 ), 'Promotion runs under the venue-space lock.' );
+
+		$service->withdraw( $current['public_id'], 55, \ExtraChillEvents\Core\ArtistBookingInquiryService::capability_for( $current ), 0, $current['version'], 'withdraw-backup' );
+		$this->assertCount( 1, $this->activities( (int) $second['id'], 'hold_promoted' ), 'An idempotent withdrawal replay never promotes twice.' );
+	}
+
+	public function test_confirmation_closes_remaining_backups_and_records_them_for_date_filled(): void {
+		$holds     = $this->holds();
+		$lifecycle = new BookingLifecycle( null, null, null, null, $holds );
+		list( $first, $second, $third, $active, $backup, $backup2 ) = $this->queued_slot( $holds );
+		$lifecycle->transition( $first['id'], 'held', 2, 12 );
+		$confirmed = $lifecycle->transition( $first['id'], 'confirmed', 3, 12 );
+		$this->assertSame( 'confirmed', $confirmed['status'] );
+		foreach ( array( $backup, $backup2 ) as $closed ) {
+			$row = $GLOBALS['wpdb']->rows[ BookingSchema::holds_table() ][ $closed['id'] ];
+			$this->assertSame( 'released', $row['status'] );
+			$this->assertSame( 'date_filled', $row['release_reason'] );
+		}
+		$deal = $this->activities( (int) $first['id'], 'deal_confirmed' );
+		$this->assertSame(
+			array(
+				array(
+					'hold_id'    => $backup['id'],
+					'booking_id' => (int) $second['id'],
+				),
+				array(
+					'hold_id'    => $backup2['id'],
+					'booking_id' => (int) $third['id'],
+				),
+			),
+			$this->activity_data( $deal[0] )['closed_backups']
+		);
+		$this->assertCount( 0, $this->activities( (int) $second['id'], 'hold_promoted' ) );
+		$this->assertSame( 'booking_time_conflict', $holds->create( $this->booking()['id'], 1, 12, null, true )->get_error_code(), 'A confirmed date accepts no new backups.' );
+	}
+
+	public function test_hold_duration_is_honored_and_validated(): void {
+		$GLOBALS['wpdb']->database_now = '2030-01-01 00:00:00';
+		$holds  = $this->holds();
+		$custom = $holds->create( $this->booking()['id'], 1, 12, 120 );
+		$this->assertSame( '2030-01-01 02:00:00', $custom['hold']['expires_at'] );
+		$this->assertSame( 120, $custom['hold']['duration_minutes'] );
+		$this->assertSame( strtotime( '2030-01-01 02:00:00 UTC' ), $GLOBALS['ec_artist_test']['scheduled'][0]['timestamp'] );
+
+		$default = $holds->create( $this->booking( '2030-08-02 20:00:00', '2030-08-02 23:00:00' )['id'], 1, 12 );
+		$this->assertSame( '2030-01-01 00:30:00', $default['hold']['expires_at'], 'The venue hold_ttl_minutes stays the default.' );
+
+		$max = $holds->create( $this->booking( '2030-08-03 20:00:00', '2030-08-03 23:00:00' )['id'], 1, 12, VenueBookingConfig::HOLD_TTL_MAX_MINUTES );
+		$this->assertSame( '2030-01-15 00:00:00', $max['hold']['expires_at'] );
+
+		$invalid = $this->booking( '2030-08-04 20:00:00', '2030-08-04 23:00:00' );
+		foreach ( array( 4, 0, -5, VenueBookingConfig::HOLD_TTL_MAX_MINUTES + 1 ) as $minutes ) {
+			$result = $holds->create( $invalid['id'], 1, 12, $minutes );
+			$this->assertSame( 'booking_hold_duration_invalid', $result->get_error_code(), (string) $minutes );
+			$this->assertSame( 400, $result->get_error_data()['status'] );
+		}
+		$this->assertSame( 1, ( new BookingRepository() )->get( $invalid['id'] )['version'], 'Invalid durations fail before any write.' );
+
+		$abilities = new VenueBookingHoldAbilities( $holds, new BookingRepository(), new BookingTestAuthorization() );
+		$abilities->register();
+		$schema = $GLOBALS['ec_artist_test']['abilities']['extrachill/create-booking-hold']['input_schema']['properties'];
+		$this->assertSame( BookingHoldRepository::MIN_DURATION_MINUTES, $schema['duration_minutes']['minimum'] );
+		$this->assertSame( VenueBookingConfig::HOLD_TTL_MAX_MINUTES, $schema['duration_minutes']['maximum'] );
+		$this->assertSame( 'boolean', $schema['allow_backup']['type'] );
+	}
+
+	public function test_extend_reschedules_expiry_and_rejects_stale_expired_or_capped_holds(): void {
+		$GLOBALS['wpdb']->database_now = '2030-01-01 00:00:00';
+		$holds   = $this->holds();
+		list( $first, $second, $third, $active, $backup ) = $this->queued_slot( $holds );
+		$GLOBALS['ec_artist_test']['scheduled'] = array();
+
+		$extended = $holds->extend( $active['id'], 1, 90, 12 );
+		$this->assertSame( '2030-01-01 02:00:00', $extended['expires_at'], 'Extension pushes back the current expiry.' );
+		$this->assertSame( 2, $extended['version'] );
+		$this->assertSame( array( BookingHoldRepository::EXPIRY_HOOK, array( $active['id'], 0 ), BookingHoldRepository::SCHEDULER_GROUP ), array_values( end( $GLOBALS['ec_artist_test']['unscheduled'] ) ) );
+		$this->assertSame( array( $active['id'], 0 ), $GLOBALS['ec_artist_test']['scheduled'][0]['args'] );
+		$this->assertSame( strtotime( '2030-01-01 02:00:00 UTC' ), $GLOBALS['ec_artist_test']['scheduled'][0]['timestamp'] );
+		$this->assertSame( 90, $this->activity_data( $this->activities( (int) $first['id'], 'hold_extended' )[0] )['minutes'] );
+
+		$stale = $holds->extend( $active['id'], 1, 30, 12 );
+		$this->assertSame( 'booking_hold_version_conflict', $stale->get_error_code() );
+		$this->assertSame( 2, $stale->get_error_data()['current_version'] );
+
+		$backup_extended = $holds->extend( $backup['id'], 1, 60, 12 );
+		$this->assertSame( 'backup', $backup_extended['status'] );
+		$this->assertSame( '2030-01-01 05:00:00', $backup_extended['expires_at'] );
+		$this->assertSame( 2, $backup_extended['queue_position'] );
+
+		$capped = $holds->extend( $active['id'], 2, VenueBookingConfig::HOLD_TTL_MAX_MINUTES, 12 );
+		$this->assertSame( 'booking_hold_extension_exceeds_cap', $capped->get_error_code() );
+		$this->assertSame( VenueBookingConfig::HOLD_TTL_MAX_MINUTES - 120, $capped->get_error_data()['max_extension_minutes'] );
+		$this->assertSame( 'booking_hold_extension_invalid', $holds->extend( $active['id'], 2, 4, 12 )->get_error_code() );
+
+		$GLOBALS['wpdb']->database_now = '2030-01-01 02:00:00';
+		$this->assertSame( 'booking_hold_not_extendable', $holds->extend( $active['id'], 2, 30, 12 )->get_error_code(), 'An elapsed hold cannot be revived.' );
+		$this->assertSame( 'expired', $holds->get( $active['id'] )['status'] );
+		$this->assertSame( 'active', $holds->get( $backup['id'] )['status'], 'Reconciling the elapsed first hold promotes the backup.' );
+		$this->assertSame( 'booking_hold_not_extendable', $holds->extend( $active['id'], 3, 30, 12 )->get_error_code() );
+	}
+
+	public function test_extend_ability_is_registered_with_hold_access_and_bounds(): void {
+		$abilities = new VenueBookingHoldAbilities( $this->holds(), new BookingRepository(), new BookingTestAuthorization() );
+		$abilities->register();
+		$definition = $GLOBALS['ec_artist_test']['abilities']['extrachill/extend-booking-hold'];
+		$this->assertSame( array( 'hold_id', 'expected_version', 'minutes' ), $definition['input_schema']['required'] );
+		$this->assertSame( VenueBookingConfig::HOLD_TTL_MAX_MINUTES, $definition['input_schema']['properties']['minutes']['maximum'] );
+		$this->assertSame( array( $abilities, 'can_access_hold' ), $definition['permission_callback'] );
+		$this->assertFalse( $definition['meta']['annotations']['readonly'] );
+		$this->assertContains( 'queue_position', array_keys( $definition['output_schema']['properties'] ) );
 	}
 }

@@ -10,7 +10,7 @@ Inputs below are objects; fields marked **required** must be present, and all ot
 
 **Booking object** means the strict `VenueBookingAbilities::booking_schema()` projection: integer `id`, `venue_term_id`, `version`; UUID `public_id`; nullable integer `artist_term_id`, `artist_profile_id`, `submitter_user_id`, `event_id`; string `artist_name`, `status`, `created_at`, `updated_at`; nullable strings `contact_name`, `contact_email`, `contact_phone`, `requested_space_key`, `space_key`; nullable datetimes `requested_start_at`, `requested_end_at`, `performance_start_at`, `performance_end_at`; versioned `{version, data}` envelopes `intake`, `production`, `deal`, `confirmed_deal` (the last three nullable). All fields are required in output. Storage-only inquiry idempotency, request-hash, and admission-owner material is removed.
 
-**Hold object** means the strict hold projection: integer `id`, `booking_id`, `venue_term_id`, `version`, `created_by_user_id`; string `space_key`, `start_at`, `end_at`, `expires_at`, `status`, `created_at`, `updated_at`; nullable strings `released_at`, `release_reason`, `expired_at`, `converted_at`; nullable integers `released_by_user_id`, `converted_by_user_id`. All are required; status is `active`, `released`, `expired`, or `converted`.
+**Hold object** means the strict hold projection: integer `id`, `booking_id`, `venue_term_id`, `version`, `created_by_user_id`; string `space_key`, `start_at`, `end_at`, `expires_at`, `status`, `created_at`, `updated_at`; nullable strings `released_at`, `release_reason`, `expired_at`, `converted_at`; nullable integers `released_by_user_id`, `converted_by_user_id`. All are required; status is `active`, `released`, `expired`, `converted`, or `backup`. Optional fields: `duration_minutes` (integer|null, the hold length used when the hold was created and when a backup is promoted), `promoted_at` (string|null, when a backup became the first hold), and `queue_position` (integer|null, backups only: `2` is next in line after the active first hold).
 
 API paths below are relative to `/wp-json/extrachill/v1`. No `wp extrachill` caller was found in `extrachill-cli/inc/CommandRegistry.php` for these abilities. “None found” refers to explicit API routes and CLI commands, not core ability execution when `show_in_rest` is true.
 
@@ -119,25 +119,37 @@ All four share one contract:
 
 ### `extrachill/create-booking-hold`
 
-- **Purpose:** Create a venue-space hold from the booking's persisted performance selection.
-- **Input:** **Required:** `booking_id`, `expected_booking_version` (integers).
+- **Purpose:** Create a venue-space hold from the booking's persisted performance selection, or queue a backup hold behind another booking's active hold.
+- **Input:** **Required:** `booking_id`, `expected_booking_version` (integers). Optional: `duration_minutes` (integer|null, 5 through `VenueBookingConfig::HOLD_TTL_MAX_MINUTES` = 20160; defaults to the venue `hold_ttl_minutes`), `allow_backup` (boolean, default false).
 - **Output:** Strict object requiring `hold` (hold object), `booking_version` (integer).
 - **Permission:** Booking authorization.
 - **Exposure:** `show_in_rest: true`; API/CLI none found.
 - **Side effects:** Serializes venue-space conflict checks, persists hold and held booking/version/activity, and schedules expiration through Action Scheduler.
+- **Backups:** When the only conflict is another booking's active hold and `allow_backup` is true, the hold is created with status `backup` and a `queue_position`. Backups never count as conflicts, never satisfy the active-hold requirement for `held`/`confirmed`, and are rejected outright when the date is filled by a confirmed booking or a published event (`booking_time_conflict`). A booking can queue only one backup per exact selection (`booking_hold_already_queued`). Without `allow_backup` a held slot still returns `booking_time_conflict`.
+- **Promotion:** When a first hold is released, expires, or its booking is declined, withdrawn (by the venue or the artist), or cancelled, the oldest still-eligible overlapping backup is promoted inside the same venue -> venue-space locked transaction: status becomes `active`, `expires_at` restarts at its `duration_minutes`, `promoted_at` is set, and a `hold_promoted` activity is recorded. After commit the expiry is rescheduled and the venue team (`booking_hold_promoted` notification) and the artist (`hold_promoted` correspondence template) are notified. Venue hold reads (`list-booking-holds`, `list-venue-bookings`) also expire elapsed first holds that have backups, so queues advance even if the scheduler is late. Confirming a booking releases every live backup on its interval (`release_reason` `date_filled`) and lists them as `closed_backups` on the `deal_confirmed` activity so each receives the `date_filled` email.
 
 ### `extrachill/release-booking-hold`
 
-- **Purpose:** Release an active hold at its expected hold version.
+- **Purpose:** Release an active or backup hold at its expected hold version. Releasing an active first hold promotes the next backup (see above).
 - **Input:** **Required:** `hold_id`, `expected_version` (integers), `reason` (string, 1–255).
 - **Output:** Hold object.
 - **Permission:** Loads the hold internally, then checks venue authorization against its stored venue; missing holds are forbidden.
 - **Exposure:** `show_in_rest: true`; API/CLI none found.
 - **Side effects:** Persists release attribution/reason, version and activity, and updates the selected booking's held state when applicable.
 
+### `extrachill/extend-booking-hold`
+
+- **Purpose:** Push back the expiration of an active or backup hold.
+- **Input:** **Required:** `hold_id`, `expected_version` (integers), `minutes` (integer, 5–20160, added to the current `expires_at`).
+- **Output:** Hold object (backups include `queue_position`).
+- **Permission:** Loads the hold internally, then checks venue authorization against its stored venue; missing holds are forbidden.
+- **Exposure:** `show_in_rest: true`; API/CLI none found.
+- **Errors:** `booking_hold_version_conflict` (409, includes `current_version`), `booking_hold_not_extendable` (409, released/expired/converted or already elapsed at database time; elapsed holds are reconciled and may promote a backup), `booking_hold_extension_exceeds_cap` (400, the new expiry would be more than 14 days from now; includes `max_extension_minutes`), `booking_hold_extension_invalid` (400).
+- **Side effects:** Increments the hold version, records a `hold_extended` activity, and replaces the pending `extrachill_events_expire_booking_hold` action (group `extrachill-events-booking-holds`) with one at the new expiry.
+
 ### `extrachill/list-booking-holds`
 
-- **Purpose:** List a bounded page of holds for one venue.
+- **Purpose:** List a bounded page of holds for one venue. `status: backup` lists live queued backups with their `queue_position`; `status: expired` includes elapsed active and backup holds.
 - **Input:** **Required:** `venue_term_id` (integer). Optional: `booking_id` (integer|null), `status` (hold-status string|null), `range_start`, `range_end` (datetime|null), `limit` (integer, 1–100), `offset` (integer, 0–10000).
 - **Output:** Array of hold objects, at most 100.
 - **Permission:** Venue authorization on the supplied venue.
