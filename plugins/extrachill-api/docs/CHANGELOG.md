@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.71.0] - 2026-12-06
+
+### Added
+- add "Where should my band play?" booking-intel lookup
+
 ## [0.70.1] - 2026-12-05
 
 ### Changed
