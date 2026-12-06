@@ -16,6 +16,15 @@
   ]);
   const searchTimers = new WeakMap();
 
+  // Mirrors extrachill_analytics_normalize_calendar_search_term(); the server
+  // re-normalizes authoritatively, this only keeps payloads small.
+  function normalizeSearchTerm(term) {
+    return Array.from(term.replace(/\s+/gu, " ").trim().toLowerCase())
+      .slice(0, 100)
+      .join("")
+      .trim();
+  }
+
   function send(eventData) {
     const data = JSON.stringify({
       input: {
@@ -60,8 +69,11 @@
       route: config.route || "other",
     };
     const term = query.search_term ?? query.event_search;
-    if (query.has_search !== false && typeof term === "string" && term) {
-      data.search_term = Array.from(term).slice(0, 1024).join("");
+    if (query.has_search !== false && typeof term === "string") {
+      const normalized = normalizeSearchTerm(term);
+      if (normalized) {
+        data.search_term = normalized;
+      }
     }
     if (query.tax_filter && typeof query.tax_filter === "object") {
       data.taxonomies = Object.fromEntries(
