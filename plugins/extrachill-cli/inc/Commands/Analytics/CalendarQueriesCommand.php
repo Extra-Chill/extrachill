@@ -80,11 +80,12 @@ class CalendarQueriesCommand {
 		}
 		Utils\format_items( 'table', $result['triggers'], array( 'trigger', 'queries', 'unique_human_visitors' ) );
 		foreach ( array(
-			'scopes'       => 'Scopes',
-			'taxonomies'   => 'Taxonomy terms',
-			'search_terms' => 'Search terms',
+			'scopes'                   => 'Scopes',
+			'taxonomies'               => 'Taxonomy terms',
+			'search_terms'             => 'Search terms',
+			'zero_result_search_terms' => 'Zero-result search terms',
 		) as $key => $label ) {
-			if ( $result[ $key ] ) {
+			if ( ! empty( $result[ $key ] ) ) {
 				WP_CLI::log( $label );
 				Utils\format_items( 'table', $result[ $key ], array( 'value', 'queries' ) );
 			}
