@@ -19,6 +19,7 @@ import '@extrachill/components/styles/components.scss';
  */
 import { mountComponent } from './app/mount';
 import { getStudioTabs } from './app/tabs';
+import GuidelinesGate from './app/guidelines-gate';
 import type { StudioContext, StudioPaneProps } from './types/studio';
 import ComposePane from './tabs/compose';
 import NetworkPane from './tabs/network';
@@ -41,6 +42,9 @@ const STUDIO_PANES: Record< string, ComponentType< StudioPaneProps > > = {
 const StudioApp = ( { context }: { context: StudioContext } ): ReactElement => {
 	const tabs = getStudioTabs( { canBrandSocials: context.canBrandSocials, canReviewSubmissions: context.canReviewSubmissions } );
 	const [ activeTab, setActiveTab ] = useState( tabs[ 0 ]?.id || 'compose' );
+	const [ acknowledged, setAcknowledged ] = useState(
+		context.guidelinesAcknowledged !== false
+	);
 	const renderPanel = ( id: string ): ReactElement => {
 		const ActivePane = STUDIO_PANES[ id ] || ComposePane;
 		return createElement( ActivePane, { context } );
@@ -55,7 +59,7 @@ const StudioApp = ( { context }: { context: StudioContext } ): ReactElement => {
 					title: context.headline || 'Studio',
 					description: context.description,
 				} ),
-				createElement( ResponsiveTabs, {
+				acknowledged ? createElement( ResponsiveTabs, {
 					key: 'tabs',
 					tabs,
 					active: activeTab,
@@ -69,6 +73,10 @@ const StudioApp = ( { context }: { context: StudioContext } ): ReactElement => {
 					// surface. The Compose pane layers its richer
 					// draft-specific context on top at higher priority.
 					contextSurface: 'studio',
+				} ) : createElement( GuidelinesGate, {
+					key: 'guidelines',
+					guidelinesUrl: context.guidelinesUrl,
+					onAcknowledged: () => setAcknowledged( true ),
 				} ),
 			],
 		} ),
@@ -106,6 +114,8 @@ const initRoot = ( root: HTMLElement ): void => {
 		socialPlatforms,
 		canBrandSocials: root.dataset.canBrandSocials === 'true',
 		canReviewSubmissions: root.dataset.canReviewSubmissions === 'true',
+		guidelinesAcknowledged: root.dataset.guidelinesAcknowledged !== 'false',
+		guidelinesUrl: root.dataset.guidelinesUrl || '',
 		networkSites,
 	};
 

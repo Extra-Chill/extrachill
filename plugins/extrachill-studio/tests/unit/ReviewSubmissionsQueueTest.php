@@ -94,5 +94,18 @@ class Test_Review_Submissions_Queue extends WP_UnitTestCase {
 		$this->assertSame( '', $row['submitted_at'] );
 		$this->assertNotEmpty( $row['edit_url'], 'Main-site editors still receive the edit link.' );
 		$this->assertArrayNotHasKey( 'preview_url', $row );
+		$this->assertFalse( $row['guidelines_acknowledged'], 'Authors who have not agreed are flagged for reviewers.' );
+
+		update_user_meta(
+			$author_id,
+			EC_STUDIO_CONTRIBUTOR_GUIDELINES_META,
+			array(
+				'acknowledged_at' => time(),
+				'version'         => EC_STUDIO_CONTRIBUTOR_GUIDELINES_VERSION,
+			)
+		);
+		$rows  = ec_studio_list_review_submissions();
+		$by_id = array_column( $rows, null, 'id' );
+		$this->assertTrue( $by_id[ $team_post ]['guidelines_acknowledged'] );
 	}
 }

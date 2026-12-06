@@ -1,13 +1,14 @@
 # Extra Chill Studio abilities
 
-Extra Chill Studio registers seven abilities, all in the shared `extrachill` category:
+Extra Chill Studio registers eight abilities, all in the shared `extrachill` category:
 
 - a read-only view of the main-site editorial review queue;
+- the contributor guidelines acknowledgement;
 - Instagram giveaway tooling;
 - a token minter for the Sweatpants transcription worker;
 - state and retry operations for a social draft's cross-post delivery.
 
-All seven set `show_in_rest: true`. The Studio React tabs call the first five through core `/wp-abilities/v1/abilities/<name>/run`.
+All eight set `show_in_rest: true`. The Studio React tabs call the first six through core `/wp-abilities/v1/abilities/<name>/run`.
 
 ## Editorial review queue
 
@@ -23,7 +24,7 @@ Rules that apply to both:
 
 - **Purpose:** Lists the pending team articles on the main site, so reviewers can see them without editor access.
 - **Input:** none (empty object).
-- **Output:** an array of rows `{ id, author_id, title, author, submitted_at, modified_gmt, edit_url }`. `preview_url` is always removed, and `edit_url` is removed unless the user can edit on the main site. Returns `review_forbidden` (403) when the permission check fails.
+- **Output:** an array of rows `{ id, author_id, title, author, submitted_at, modified_gmt, edit_url, guidelines_acknowledged }`. `guidelines_acknowledged` is true when the author agreed to the current contributor guidelines version; the Review tab shows it on each row. `preview_url` is always removed, and `edit_url` is removed unless the user can edit on the main site. Returns `review_forbidden` (403) when the permission check fails.
 - **Permission/Exposure:** see the shared rules above.
 
 ### `extrachill/read-review-submissions`
@@ -32,6 +33,17 @@ Rules that apply to both:
 - **Input:** `id` (integer ≥ 1, required).
 - **Output:** the queue row plus `content` (rendered and filtered with `wp_kses_post`), `featured_image` (the `large` size URL), `categories` (names) and `tags` (names). Returns `review_forbidden` (403), or `submission_not_found` (404) when the post is not in the pending team queue.
 - **Permission/Exposure:** see the shared rules above.
+
+## Contributor guidelines
+
+### `extrachill/acknowledge-contributor-guidelines`
+
+- **Purpose:** Records that the current user agreed to the contributor guidelines. Studio shows a one-click "I agree" gate before any tab until the user has agreed to the current version.
+- **Input:** none (empty object).
+- **Output:** `{ acknowledged, acknowledged_at, version }`. Returns `guidelines_forbidden` (403) for users without Studio access.
+- **Storage:** user meta `ec_contributor_guidelines_ack` = `{ acknowledged_at, version }`. User meta is network-wide, so agreeing once covers every site. Re-agreeing the same version keeps the first timestamp. Bumping `EC_STUDIO_CONTRIBUTOR_GUIDELINES_VERSION` (`inc/abilities/contributor-guidelines.php`) makes everyone agree again.
+- **Permission:** logged in and an administrator, team member, or submission reviewer (the same users Studio renders for).
+- **Exposure:** `show_in_rest` true (annotations: not readonly, idempotent, not destructive). Called with POST by `src/blocks/studio/app/guidelines-gate.tsx`. No `extrachill-api` route or `wp extrachill` command.
 
 ## Giveaways
 

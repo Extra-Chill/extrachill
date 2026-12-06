@@ -26,7 +26,13 @@ interface Submission {
 	featured_image?: string;
 	categories?: string[];
 	tags?: string[];
+	guidelines_acknowledged?: boolean;
 }
+
+export const guidelinesLabel = ( row: Pick< Submission, 'guidelines_acknowledged' > ): string =>
+	row.guidelines_acknowledged
+		? __( 'Guidelines agreed', 'extrachill-studio' )
+		: __( 'Guidelines not agreed', 'extrachill-studio' );
 
 const run = < T, >( action: string, input: Record< string, unknown > = {} ): Promise< T > =>
 	apiFetch( {
@@ -85,7 +91,7 @@ export default function ReviewPane( { context }: StudioPaneProps ): ReactElement
 			<button type="button" className="button-secondary button-small" onClick={ () => setArticle( null ) }>{ __( 'Back to submissions', 'extrachill-studio' ) }</button>
 			<article className="ec-surface-card ec-card-padding">
 				<h2>{ article.title }</h2>
-				<p>{ article.author } · { article.submitted_at || article.modified_gmt }</p>
+				<p>{ article.author } · { article.submitted_at || article.modified_gmt } · { guidelinesLabel( article ) }</p>
 				{ article.featured_image && <img src={ article.featured_image } alt="" /> }
 				<p>{ [ ...( article.categories || [] ), ...( article.tags || [] ) ].join( ', ' ) }</p>
 				<div className="entry-content" dangerouslySetInnerHTML={ { __html: article.content || '' } } />
@@ -95,7 +101,7 @@ export default function ReviewPane( { context }: StudioPaneProps ): ReactElement
 	} else if ( rows.length ) {
 		body = <ul>{ rows.map( ( row ) => <li key={ row.id }>
 			<button type="button" className="button-tertiary button-small" onClick={ () => void open( row.id ) }>{ row.title }</button>
-			<p>{ row.author } · { row.submitted_at || row.modified_gmt }</p>
+			<p>{ row.author } · { row.submitted_at || row.modified_gmt } · { guidelinesLabel( row ) }</p>
 		</li> ) }</ul>;
 	} else {
 		body = <p>{ __( 'No pending submissions.', 'extrachill-studio' ) }</p>;
