@@ -267,6 +267,9 @@ if ( ! function_exists( 'user_can' ) ) {
 		if ( 'manage_options' === $capability ) {
 			return ! empty( $GLOBALS['venue_membership_test']['administrators'][ $user_id ] );
 		}
+		if ( 'review_team_claims' === $capability ) {
+			return ! empty( $GLOBALS['venue_membership_test']['claim_reviewers'][ $user_id ] );
+		}
 		return TeamAuthorization::ACCESS_CAPABILITY === $capability && ! empty( $GLOBALS['venue_membership_test']['team_access'][ $user_id ] );
 	}
 }
@@ -1105,6 +1108,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 				7 => new WP_User( 7, 'existing@example.com' ),
 			),
 			'administrators'               => array( 1 => true ),
+			'claim_reviewers'              => array( 1 => true ),
 			'team_access'                  => array(),
 			'feature_available'            => true,
 			'current_user_id'              => 1,
@@ -1598,6 +1602,56 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$resubmitted = $onboarding->submit_claim( 7, 55 );
 		$this->assertSame( 3, $resubmitted['version'] );
 		$this->assertSame( 'venue_claim_version_conflict', $onboarding->review_claim( 1, $claim['id'], TeamOnboardingRepository::CLAIM_REJECTED, 1 )->get_error_code() );
+	}
+
+	/** Claim review keys on review_team_claims, not manage_options, and stores the reason. */
+	public function test_claim_review_requires_the_team_claims_capability_and_stores_the_reason(): void {
+		$onboarding = new TeamOnboardingRepository( new VenueOnboardingAdapter() );
+		$claim      = $onboarding->submit_claim( 7, 55 );
+		$GLOBALS['venue_membership_test']['claim_reviewers'] = array( 3 => true );
+
+		$this->assertSame( 'venue_action_forbidden', $onboarding->review_claim( 1, $claim['id'], TeamOnboardingRepository::CLAIM_REJECTED, $claim['version'], 'No.' )->get_error_code(), 'manage_options alone no longer reviews claims.' );
+		$this->assertSame( 'venue_action_forbidden', $onboarding->list_claims( 1 )->get_error_code() );
+
+		$rejected = $onboarding->review_claim( 3, $claim['id'], TeamOnboardingRepository::CLAIM_REJECTED, $claim['version'], "  Not the venue's owner.  " );
+		$this->assertSame( TeamOnboardingRepository::CLAIM_REJECTED, $rejected['status'] );
+		$this->assertSame( "Not the venue's owner.", $rejected['review_reason'] );
+		$this->assertSame( "Not the venue's owner.", $onboarding->list_claims( 3 )[0]['review_reason'] );
+
+		$resubmitted = $onboarding->submit_claim( 7, 55 );
+		$this->assertSame( '', $resubmitted['review_reason'], 'A resubmitted claim starts without the old reason.' );
+	}
+
+	/** The list and review abilities use the shared permission and accept a reason. */
+	public function test_claim_review_abilities_use_the_shared_permission_and_accept_a_reason(): void {
+		require_once dirname( __DIR__ ) . '/inc/Abilities/VenueOnboardingAbilities.php';
+		( new \ExtraChillEvents\Abilities\VenueOnboardingAbilities( new TeamOnboardingService( new VenueOnboardingAdapter() ) ) )->register();
+		$review = $GLOBALS['venue_membership_test']['abilities']['extrachill/review-venue-claim'];
+		$list   = $GLOBALS['venue_membership_test']['abilities']['extrachill/list-venue-claims'];
+
+		$this->assertArrayHasKey( 'reason', $review['input_schema']['properties'] );
+		$this->assertNotContains( 'reason', $review['input_schema']['required'] );
+		$GLOBALS['venue_membership_test']['claim_reviewers'] = array( 3 => true );
+		$GLOBALS['venue_membership_test']['current_user_id'] = 1;
+		$this->set_current_user( 1 );
+		$this->assertSame( 'venue_action_forbidden', call_user_func( $review['permission_callback'] )->get_error_code() );
+		$this->assertSame( 'venue_action_forbidden', call_user_func( $list['permission_callback'] )->get_error_code() );
+
+		$claim = ( new TeamOnboardingRepository( new VenueOnboardingAdapter() ) )->submit_claim( 7, 55 );
+		$GLOBALS['venue_membership_test']['current_user_id'] = 3;
+		$this->set_current_user( 3 );
+		$this->assertTrue( call_user_func( $review['permission_callback'] ) );
+		$this->assertTrue( call_user_func( $list['permission_callback'] ) );
+		$result = call_user_func(
+			$review['execute_callback'],
+			array(
+				'claim_id'         => $claim['id'],
+				'decision'         => TeamOnboardingRepository::CLAIM_REJECTED,
+				'expected_version' => $claim['version'],
+				'reason'           => 'Evidence did not match.',
+			)
+		);
+		$this->assertSame( 'Evidence did not match.', $result['review_reason'] );
 	}
 
 	public function test_claims_and_invitations_are_reciprocally_exclusive_under_the_venue_lock(): void {

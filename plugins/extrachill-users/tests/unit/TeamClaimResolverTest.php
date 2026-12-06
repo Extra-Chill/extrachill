@@ -74,6 +74,8 @@ class Test_Team_Claim_Resolver extends WP_UnitTestCase {
 		};
 		$this->repository = new TeamOnboardingRepository( $this->adapter );
 		$this->admin      = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		// Claim review keys on review_team_claims, not manage_options (extrachill#2291).
+		get_userdata( $this->admin )->add_cap( 'review_team_claims' );
 	}
 
 	protected function tearDown(): void {

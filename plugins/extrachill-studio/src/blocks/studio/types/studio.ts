@@ -15,6 +15,10 @@ export interface StudioContext {
 	/** Whether the user may access the shared brand social accounts. */
 	canBrandSocials: boolean;
 	canReviewSubmissions?: boolean;
+	/** Whether the user holds review_team_claims (artist/venue claims queue). */
+	canReviewClaims?: boolean;
+	/** Claim ID from a `?claim=` deep link, highlighted in the claims queue. */
+	focusClaimId?: number;
 	networkSites: StudioSite[];
 }
 

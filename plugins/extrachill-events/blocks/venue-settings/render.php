@@ -172,9 +172,11 @@ $shop_manager_url = $shop_seller ? ( new CommerceSellerAbilities( null, false ) 
 $context = array(
 	'shop_manager_url' => $shop_manager_url,
 	'user'             => array(
-		'id'       => $user_id,
-		'name'     => wp_get_current_user()->display_name,
-		'is_admin' => $is_admin,
+		'id'                => $user_id,
+		'name'              => wp_get_current_user()->display_name,
+		'is_admin'          => $is_admin,
+		// The venue claims queue keys on review_team_claims (extrachill#2291).
+		'can_review_claims' => $user_id > 0 && function_exists( 'ec_users_can_review_team_claims' ) && ec_users_can_review_team_claims( $user_id ),
 	),
 	'route_url'        => home_url( '/venue-settings' ),
 	'workspace'        => $workspace,

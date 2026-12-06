@@ -316,6 +316,9 @@ require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamMembershipReposito
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamInvitationToken.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamOnboardingAdapter.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamOnboardingAdapters.php';
+require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamClaimMessages.php';
+require_once __DIR__ . '/../../extrachill-users/inc/teams/claim-review.php';
+require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamClaimNotifier.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamOnboardingRepository.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamOnboardingService.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamInvitationDeliveryWorker.php';

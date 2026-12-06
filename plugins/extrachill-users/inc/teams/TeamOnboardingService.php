@@ -38,14 +38,41 @@ class TeamOnboardingService {
 		return $this->adapter->error_code( $code );
 	}
 
-	/** Submit a team claim. */
-	public function submit_claim( int $actor_user_id, int $team_id ) {
-		return $this->repository->submit_claim( $actor_user_id, $team_id );
+	/** Claim notification sender for this team type. */
+	public function notifier(): TeamClaimNotifier {
+		return new TeamClaimNotifier( $this->adapter );
 	}
 
-	/** Review a pending team claim. */
-	public function review_claim( int $actor_user_id, int $claim_id, string $decision, int $expected_version ) {
-		return $this->repository->review_claim( $actor_user_id, $claim_id, $decision, $expected_version );
+	/**
+	 * Submit a team claim, telling the team review address about a new one.
+	 *
+	 * @param int   $actor_user_id Claimant.
+	 * @param int   $team_id       Team ID.
+	 * @param array $context       Optional notification context (`evidence_url`).
+	 */
+	public function submit_claim( int $actor_user_id, int $team_id, array $context = array() ) {
+		$claim = $this->repository->submit_claim( $actor_user_id, $team_id );
+		if ( is_array( $claim ) && $this->repository->last_claim_changed() && TeamOnboardingRepository::CLAIM_PENDING === $claim['status'] ) {
+			$this->notifier()->submitted( $claim, $context );
+		}
+		return $claim;
+	}
+
+	/**
+	 * Review a pending team claim and email the claimant the decision.
+	 *
+	 * @param int    $actor_user_id    Reviewer.
+	 * @param int    $claim_id         Claim ID.
+	 * @param string $decision         `approved` or `rejected`.
+	 * @param int    $expected_version Claim version the reviewer saw.
+	 * @param string $reason           Optional reason, stored and sent on rejection.
+	 */
+	public function review_claim( int $actor_user_id, int $claim_id, string $decision, int $expected_version, string $reason = '' ) {
+		$claim = $this->repository->review_claim( $actor_user_id, $claim_id, $decision, $expected_version, $reason );
+		if ( is_array( $claim ) && $this->repository->last_claim_changed() ) {
+			$this->notifier()->decided( $claim, (string) ( $claim['review_reason'] ?? '' ) );
+		}
+		return $claim;
 	}
 
 	/** Read one claim as its claimant or a reviewer. */
@@ -58,9 +85,44 @@ class TeamOnboardingService {
 		return $this->repository->cancel_claim( $actor_user_id, $claim_id, $expected_version );
 	}
 
-	/** List operator-visible claims. */
+	/**
+	 * List reviewer-visible claims with the claimant and claimed entity attached.
+	 *
+	 * @param int    $actor_user_id Reviewer.
+	 * @param string $status        Optional status filter.
+	 */
 	public function list_claims( int $actor_user_id, string $status = '' ) {
-		return $this->repository->list_claims( $actor_user_id, $status );
+		$claims = $this->repository->list_claims( $actor_user_id, $status );
+		if ( ! is_array( $claims ) ) {
+			return $claims;
+		}
+		$notifier = $this->notifier();
+		return array_map(
+			static function ( array $claim ) use ( $notifier ): array {
+				return self::describe_claim( $claim, $notifier );
+			},
+			$claims
+		);
+	}
+
+	/**
+	 * Attach the display fields a reviewer needs to one claim.
+	 *
+	 * @param array             $claim    Hydrated claim.
+	 * @param TeamClaimNotifier $notifier Notifier carrying the type's copy.
+	 */
+	public static function describe_claim( array $claim, TeamClaimNotifier $notifier ): array {
+		$user    = get_userdata( (int) $claim['claimant_user_id'] );
+		$subject = $notifier->subject( $claim );
+
+		$claim['claim_type']     = $notifier->label();
+		$claim['claimant_name']  = $user instanceof \WP_User ? (string) $user->display_name : '';
+		$claim['claimant_email'] = $user instanceof \WP_User ? (string) $user->user_email : '';
+		$claim['team_name']      = $subject['name'];
+		$claim['team_url']       = $subject['url'];
+		$claim['review_url']     = function_exists( 'ec_users_team_claim_review_url' ) ? ec_users_team_claim_review_url( (int) $claim['id'] ) : '';
+		$claim['review_reason']  = (string) ( $claim['review_reason'] ?? '' );
+		return $claim;
 	}
 
 	/**

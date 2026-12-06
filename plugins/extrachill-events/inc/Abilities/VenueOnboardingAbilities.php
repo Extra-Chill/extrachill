@@ -51,10 +51,14 @@ class VenueOnboardingAbilities {
 					'enum' => array( TeamOnboardingRepository::CLAIM_APPROVED, TeamOnboardingRepository::CLAIM_REJECTED ),
 				),
 				'expected_version' => $id,
+				'reason'           => array(
+					'type'      => 'string',
+					'maxLength' => TeamOnboardingRepository::REASON_MAX_LENGTH,
+				),
 			),
 			array( 'claim_id', 'decision', 'expected_version' ),
 			array( $this, 'review_claim' ),
-			array( $this, 'is_administrator' ),
+			array( $this, 'can_review_claims' ),
 			true,
 			true
 		);
@@ -82,7 +86,7 @@ class VenueOnboardingAbilities {
 			),
 			array(),
 			array( $this, 'list_claims' ),
-			array( $this, 'is_administrator' ),
+			array( $this, 'can_review_claims' ),
 			false,
 			false,
 			true
@@ -160,9 +164,12 @@ class VenueOnboardingAbilities {
 		return get_current_user_id() > 0 ? true : new \WP_Error( 'venue_action_forbidden', __( 'Authentication is required.', 'extrachill-events' ), array( 'status' => 401 ) );
 	}
 
-	/** Require a network administrator. */
-	public function is_administrator() {
-		return user_can( get_current_user_id(), 'manage_options' ) ? true : new \WP_Error( 'venue_action_forbidden', __( 'Administrator access is required.', 'extrachill-events' ), array( 'status' => 403 ) );
+	/** Require team claim review access (`review_team_claims`). */
+	public function can_review_claims() {
+		if ( function_exists( 'ec_users_team_claims_permission' ) && true === ec_users_team_claims_permission() ) {
+			return true;
+		}
+		return new \WP_Error( 'venue_action_forbidden', __( 'Team claim review access is required.', 'extrachill-events' ), array( 'status' => get_current_user_id() > 0 ? 403 : 401 ) );
 	}
 
 	/** Authorize current venue membership management. */
@@ -177,7 +184,7 @@ class VenueOnboardingAbilities {
 
 	/** Execute operator claim review. */
 	public function review_claim( array $input ) {
-		return $this->service->review_claim( get_current_user_id(), absint( $input['claim_id'] ?? 0 ), sanitize_key( $input['decision'] ?? '' ), absint( $input['expected_version'] ?? 0 ) );
+		return $this->service->review_claim( get_current_user_id(), absint( $input['claim_id'] ?? 0 ), sanitize_key( $input['decision'] ?? '' ), absint( $input['expected_version'] ?? 0 ), (string) ( $input['reason'] ?? '' ) );
 	}
 
 	/** Execute claim cancellation. */

@@ -7,7 +7,9 @@
 
 namespace ExtraChillEvents\Core;
 
+use ExtraChill\Users\Teams\TeamClaimMessages;
 use ExtraChill\Users\Teams\TeamOnboardingAdapter;
+use ExtraChill\Users\Teams\TeamOnboardingRepository;
 use ExtraChill\Users\Teams\TeamMembershipRepository;
 
 if ( ! defined( 'ABSPATH' ) ) {
@@ -15,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /** Taxonomy anchor, Events authorization and invitation copy for team onboarding. */
-class VenueOnboardingAdapter implements TeamOnboardingAdapter {
+class VenueOnboardingAdapter implements TeamOnboardingAdapter, TeamClaimMessages {
 
 	/** @var array<string, mixed>|\WP_Error|null Organization read under the anchor lock. */
 	private $locked_organization;
@@ -154,6 +156,80 @@ class VenueOnboardingAdapter implements TeamOnboardingAdapter {
 			$target = home_url( '/' );
 		}
 		return add_query_arg( 'venue_invitation', $accepted ? 'accepted' : 'failed', $target );
+	}
+
+	/** Claim type label shown to reviewers and in email. */
+	public function claim_label(): string {
+		return 'promoter' === $this->type ? __( 'promoter', 'extrachill-events' ) : __( 'venue', 'extrachill-events' );
+	}
+
+	/**
+	 * The claimed venue's name and public page.
+	 *
+	 * @param array $claim Hydrated claim.
+	 * @return array{name: string, url: string}
+	 */
+	public function claim_subject( array $claim ): array {
+		$team_id = (int) ( $claim['team_id'] ?? $claim['team_term_id'] ?? 0 );
+		return $this->on_events_blog(
+			function () use ( $team_id ): array {
+				$term = $team_id > 0 ? get_term( $team_id, $this->type ) : null;
+				if ( ! $term || is_wp_error( $term ) ) {
+					return array(
+						'name' => '',
+						'url'  => '',
+					);
+				}
+				$link = get_term_link( $term );
+				return array(
+					'name' => (string) $term->name,
+					'url'  => is_wp_error( $link ) ? '' : (string) $link,
+				);
+			}
+		);
+	}
+
+	/**
+	 * Claimant decision email. Approval links the venue workspace.
+	 *
+	 * @param array  $claim  Reviewed claim.
+	 * @param string $reason Reviewer reason (rendered by the notifier).
+	 * @return array {subject, intro, cta_url, cta_label, from_name}
+	 */
+	public function claim_decision_email( array $claim, string $reason ) {
+		unset( $reason );
+		$subject = $this->claim_subject( $claim );
+		$name    = '' !== $subject['name'] ? $subject['name'] : __( 'your venue', 'extrachill-events' );
+		if ( TeamOnboardingRepository::CLAIM_APPROVED !== ( $claim['status'] ?? '' ) ) {
+			return array(
+				/* translators: %s: Venue name. */
+				'subject'   => sprintf( __( 'Your claim on %s was not approved', 'extrachill-events' ), $name ),
+				/* translators: %s: Venue name. */
+				'intro'     => sprintf( __( 'We reviewed your claim on %s and could not approve it.', 'extrachill-events' ), $name ),
+				'cta_url'   => '',
+				'cta_label' => '',
+				'from_name' => 'Extra Chill Events',
+			);
+		}
+		$team_id = (int) ( $claim['team_id'] ?? $claim['team_term_id'] ?? 0 );
+		return array(
+			/* translators: %s: Venue name. */
+			'subject'   => sprintf( __( 'Your claim on %s was approved', 'extrachill-events' ), $name ),
+			/* translators: %s: Venue name. */
+			'intro'     => sprintf( __( 'Good news: you now manage %s on Extra Chill. Update its calendar, profile and team from Venue Settings.', 'extrachill-events' ), $name ),
+			'cta_url'   => function_exists( 'ec_events_get_venue_settings_url' ) ? ec_events_get_venue_settings_url( $team_id ) : $subject['url'],
+			'cta_label' => __( 'Manage your venue', 'extrachill-events' ),
+			'from_name' => 'Extra Chill Events',
+		);
+	}
+
+	/** Run a term read on the Events blog, where venue terms live. */
+	private function on_events_blog( callable $read ) { // phpcs:ignore Squiz.Commenting.FunctionComment.MissingParamTag -- Private read helper.
+		$blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'events' ) : 0;
+		if ( $blog_id < 1 || ! function_exists( 'ec_with_blog' ) ) {
+			return $read();
+		}
+		return ec_with_blog( $blog_id, $read );
 	}
 
 	/** Build the signed accept-route URL for one invitation. */

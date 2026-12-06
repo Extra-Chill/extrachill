@@ -1,0 +1,320 @@
+<?php
+/**
+ * Team claim review permission, reason, and notifications (extrachill#2291).
+ *
+ * @package ExtraChill\Users
+ */
+
+use ExtraChill\Users\Teams\TeamClaimMessages;
+use ExtraChill\Users\Teams\TeamClaimNotifier;
+use ExtraChill\Users\Teams\TeamMembershipRepository;
+use ExtraChill\Users\Teams\TeamOnboardingAdapter;
+use ExtraChill\Users\Teams\TeamOnboardingRepository;
+use ExtraChill\Users\Teams\TeamOnboardingService;
+
+require_once dirname( __DIR__ ) . '/support/fixtures.php';
+
+/** Review authority keys on review_team_claims; transitions notify once. */
+class Test_Team_Claim_Review extends WP_UnitTestCase {
+	// phpcs:disable Squiz.Commenting.FunctionComment.Missing
+
+	private const TEAM_ID = 919191;
+
+	/** A stored team type, so default approval writes a membership row. */
+	private const TYPE = 'artist';
+
+	private $service;
+	private $reviewer;
+	private $mail = array();
+	private $displaced_mail;
+
+	protected function setUp(): void {
+		parent::setUp();
+		extrachill_users_install_teams_table();
+		$this->service  = new TeamOnboardingService( self::adapter( true ) );
+		$this->reviewer = self::factory()->user->create();
+		get_userdata( $this->reviewer )->add_cap( EC_USERS_REVIEW_TEAM_CLAIMS_CAP );
+		$this->mail = array();
+
+		if ( ! function_exists( 'ec_send_email_queued' ) ) {
+			// extrachill-network owns the real wrapper; mirror its ability call.
+			eval( 'function ec_send_email_queued( array $args ) { $a = wp_get_ability( "datamachine/send-email-queued" ); return $a ? $a->execute( $args ) : array( "success" => false ); }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- Test fallback for the network mail wrapper.
+		}
+		$this->displaced_mail = ec_users_tests_swap_ability(
+			'datamachine/send-email-queued',
+			array(
+				'label'               => 'Test queued mail',
+				'description'         => 'Captures queued claim emails.',
+				'category'            => 'extrachill-users',
+				'input_schema'        => array( 'type' => 'object' ),
+				'output_schema'       => array( 'type' => 'object' ),
+				'permission_callback' => '__return_true',
+				'execute_callback'    => function ( $input ) {
+					$this->mail[] = $input;
+					return array( 'success' => true );
+				},
+			)
+		);
+		add_filter( 'extrachill_team_claims_review_email', array( $this, 'review_address' ) );
+	}
+
+	protected function tearDown(): void {
+		global $wpdb;
+		// The repository commits its transitions, so the test rollback cannot remove these rows.
+		foreach ( array( TeamMembershipRepository::claims_table(), TeamMembershipRepository::table() ) as $table ) {
+			$wpdb->delete( $table, array( 'team_type' => self::TYPE, 'team_id' => self::TEAM_ID ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Remove committed fixture rows.
+		}
+		remove_filter( 'extrachill_team_claims_review_email', array( $this, 'review_address' ) );
+		ec_users_tests_restore_ability( 'datamachine/send-email-queued', $this->displaced_mail );
+		parent::tearDown();
+	}
+
+	public function review_address(): string {
+		return 'review-team@example.org';
+	}
+
+	/** A fake adapter, with or without the optional per-type claim copy. */
+	private static function adapter( bool $with_messages ): TeamOnboardingAdapter {
+		$base = new class( self::TYPE ) implements TeamOnboardingAdapter {
+			private $type;
+			public function __construct( string $type ) {
+				$this->type = $type;
+			}
+			public function team_type(): string {
+				return $this->type;
+			}
+			public function operations(): array {
+				return array( 'claims' );
+			}
+			public function check_team( int $team_id, bool $lock ) {
+				return $team_id > 0 ? true : new WP_Error( 'fake_team_missing', 'Missing.' );
+			}
+			public function authorize( int $actor_user_id, int $team_id ) {
+				return new WP_Error( 'fake_forbidden', 'Forbidden.' );
+			}
+			public function authorize_locked( int $actor_user_id, int $team_id, array $members ) {
+				return new WP_Error( 'fake_forbidden', 'Forbidden.' );
+			}
+			public function error_code( string $code ): string {
+				return str_replace( 'team', 'fake', $code );
+			}
+			public function public_record( array $record ): array {
+				return $record;
+			}
+			public function accepted_url( int $team_id, bool $accepted ): string {
+				return 'https://example.test/team/' . $team_id;
+			}
+			public function registration_source(): string {
+				return 'fake_claim';
+			}
+			public function invitation_email( array $invitation, string $token ) {
+				return new WP_Error( 'fake_no_invitations', 'No invitations.' );
+			}
+		};
+		if ( ! $with_messages ) {
+			return $base;
+		}
+		return new class( $base ) implements TeamOnboardingAdapter, TeamClaimMessages {
+			private $base;
+			public function __construct( TeamOnboardingAdapter $base ) {
+				$this->base = $base;
+			}
+			public function team_type(): string {
+				return $this->base->team_type();
+			}
+			public function operations(): array {
+				return $this->base->operations();
+			}
+			public function check_team( int $team_id, bool $lock ) {
+				return $this->base->check_team( $team_id, $lock );
+			}
+			public function authorize( int $actor_user_id, int $team_id ) {
+				return $this->base->authorize( $actor_user_id, $team_id );
+			}
+			public function authorize_locked( int $actor_user_id, int $team_id, array $members ) {
+				return $this->base->authorize_locked( $actor_user_id, $team_id, $members );
+			}
+			public function error_code( string $code ): string {
+				return $this->base->error_code( $code );
+			}
+			public function public_record( array $record ): array {
+				return $record;
+			}
+			public function accepted_url( int $team_id, bool $accepted ): string {
+				return $this->base->accepted_url( $team_id, $accepted );
+			}
+			public function registration_source(): string {
+				return 'fake_claim';
+			}
+			public function invitation_email( array $invitation, string $token ) {
+				return $this->base->invitation_email( $invitation, $token );
+			}
+			public function claim_label(): string {
+				return 'band';
+			}
+			public function claim_subject( array $claim ): array {
+				return array(
+					'name' => 'The Fakes',
+					'url'  => 'https://example.test/the-fakes',
+				);
+			}
+			public function claim_decision_email( array $claim, string $reason ) {
+				$approved = TeamOnboardingRepository::CLAIM_APPROVED === $claim['status'];
+				return array(
+					'subject'   => $approved ? 'Approved: The Fakes' : 'Not approved: The Fakes',
+					'intro'     => $approved ? 'You manage The Fakes now.' : 'We could not approve The Fakes.',
+					'cta_url'   => $approved ? 'https://example.test/manage/the-fakes' : '',
+					'cta_label' => 'Manage The Fakes',
+					'from_name' => 'Fake Team Sender',
+				);
+			}
+		};
+	}
+
+	/** One listed claim by ID; the claims table is shared with other suites. */
+	private function listed( TeamOnboardingService $service, int $claim_id, string $status = '' ): array {
+		foreach ( $service->list_claims( $this->reviewer, $status ) as $row ) {
+			if ( $row['id'] === $claim_id ) {
+				return $row;
+			}
+		}
+		$this->fail( 'Claim ' . $claim_id . ' is not listed.' );
+	}
+
+	public function test_team_role_cap_grants_review_and_site_admins_need_it(): void {
+		$admin    = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$member   = self::factory()->user->create();
+		$stranger = self::factory()->user->create();
+		ec_users_register_team_role();
+		get_userdata( $member )->add_role( EC_USERS_TEAM_ROLE );
+
+		$this->assertTrue( ec_users_can_review_team_claims( $this->reviewer ) );
+		$this->assertTrue( ec_users_can_review_team_claims( $member ), 'The team role carries review_team_claims.' );
+		$this->assertFalse( ec_users_can_review_team_claims( $stranger ) );
+		$this->assertFalse( ec_users_can_review_team_claims( 0 ) );
+		if ( is_multisite() ) {
+			$this->assertFalse( ec_users_can_review_team_claims( $admin ), 'manage_options alone does not review claims.' );
+			grant_super_admin( $admin );
+			$this->assertTrue( ec_users_can_review_team_claims( $admin ) );
+			revoke_super_admin( $admin );
+		}
+
+		wp_set_current_user( $stranger );
+		$denied = ec_users_team_claims_permission();
+		$this->assertSame( 'team_claims_review_forbidden', $denied->get_error_code() );
+		$this->assertSame( 403, $denied->get_error_data()['status'] );
+		wp_set_current_user( $this->reviewer );
+		$this->assertTrue( ec_users_team_claims_permission() );
+		wp_set_current_user( 0 );
+
+		$this->assertSame( 'fake_action_forbidden', $this->service->list_claims( $stranger )->get_error_code() );
+		$this->assertIsArray( $this->service->list_claims( $this->reviewer ) );
+	}
+
+	public function test_deep_link_opens_the_claim_in_the_studio_review_tab(): void {
+		$url   = ec_users_team_claim_review_url( 42 );
+		$query = array();
+		wp_parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
+
+		$this->assertSame(
+			array(
+				'tab'   => 'review',
+				'claim' => '42',
+			),
+			$query
+		);
+		if ( function_exists( 'ec_get_site_url' ) && ec_get_site_url( 'studio' ) ) {
+			$this->assertStringStartsWith( trailingslashit( ec_get_site_url( 'studio' ) ), $url );
+		}
+	}
+
+	public function test_submit_notifies_the_review_address_once_per_claim(): void {
+		$claimant = self::factory()->user->create(
+			array(
+				'display_name' => 'Casey Claimant',
+				'user_email'   => 'casey@example.org',
+			)
+		);
+
+		$claim = $this->service->submit_claim( $claimant, self::TEAM_ID, array( 'evidence_url' => 'https://thefakes.example/press' ) );
+		$this->assertIsArray( $claim, is_wp_error( $claim ) ? $claim->get_error_code() : '' );
+		$this->service->submit_claim( $claimant, self::TEAM_ID );
+
+		$this->assertCount( 1, $this->mail, 'A repeat submit of a pending claim does not notify again.' );
+		$email = $this->mail[0];
+		$this->assertSame( 'review-team@example.org', $email['to'] );
+		$this->assertSame( 'New band claim: The Fakes', $email['subject'] );
+		$this->assertSame( 'extrachill/branded', $email['template'] );
+		$body = $email['context']['body_html'];
+		$this->assertStringContainsString( 'Casey Claimant', $body );
+		$this->assertStringContainsString( 'casey@example.org', $body );
+		$this->assertStringContainsString( 'href="https://example.test/the-fakes"', $body );
+		$this->assertStringContainsString( 'https://thefakes.example/press', $body );
+		$this->assertSame( ec_users_team_claim_review_url( $claim['id'] ), $email['context']['cta_url'] );
+	}
+
+	public function test_rejection_stores_the_reason_and_emails_the_claimant_once(): void {
+		$claimant = self::factory()->user->create( array( 'user_email' => 'rejected@example.org' ) );
+		$claim    = $this->service->submit_claim( $claimant, self::TEAM_ID );
+		$this->mail = array();
+
+		$rejected = $this->service->review_claim( $this->reviewer, $claim['id'], TeamOnboardingRepository::CLAIM_REJECTED, $claim['version'], "  No proof <b>of</b> ownership.\n" );
+		$this->assertIsArray( $rejected, is_wp_error( $rejected ) ? $rejected->get_error_code() : '' );
+		$this->assertSame( 'No proof of ownership.', $rejected['review_reason'] );
+		$this->assertSame( 'No proof of ownership.', $this->service->get_claim( $this->reviewer, $claim['id'] )['review_reason'] );
+		$this->assertSame( 'No proof of ownership.', $this->listed( $this->service, $claim['id'], 'rejected' )['review_reason'] );
+
+		$this->service->review_claim( $this->reviewer, $claim['id'], TeamOnboardingRepository::CLAIM_REJECTED, $claim['version'] );
+		$this->assertCount( 1, $this->mail, 'An idempotent repeat decision does not email again.' );
+		$email = $this->mail[0];
+		$this->assertSame( 'rejected@example.org', $email['to'] );
+		$this->assertSame( 'Not approved: The Fakes', $email['subject'] );
+		$this->assertSame( 'Fake Team Sender', $email['from_name'] );
+		$this->assertStringContainsString( 'No proof of ownership.', $email['context']['body_html'] );
+		$this->assertArrayNotHasKey( 'cta_url', $email['context'] );
+
+		$resubmitted = $this->service->submit_claim( $claimant, self::TEAM_ID );
+		$this->assertSame( '', $resubmitted['review_reason'] );
+	}
+
+	public function test_approval_emails_the_manage_link(): void {
+		$claimant = self::factory()->user->create( array( 'user_email' => 'approved@example.org' ) );
+		$claim    = $this->service->submit_claim( $claimant, self::TEAM_ID );
+		$this->mail = array();
+
+		$approved = $this->service->review_claim( $this->reviewer, $claim['id'], TeamOnboardingRepository::CLAIM_APPROVED, $claim['version'] );
+
+		$this->assertSame( TeamOnboardingRepository::CLAIM_APPROVED, $approved['status'] );
+		$this->assertCount( 1, $this->mail );
+		$this->assertSame( 'approved@example.org', $this->mail[0]['to'] );
+		$this->assertSame( 'Approved: The Fakes', $this->mail[0]['subject'] );
+		$this->assertSame( 'https://example.test/manage/the-fakes', $this->mail[0]['context']['cta_url'] );
+	}
+
+	public function test_failed_review_sends_nothing_and_non_reviewers_are_refused(): void {
+		$claimant = self::factory()->user->create();
+		$claim    = $this->service->submit_claim( $claimant, self::TEAM_ID );
+		$this->mail = array();
+
+		$this->assertSame( 'fake_action_forbidden', $this->service->review_claim( $claimant, $claim['id'], TeamOnboardingRepository::CLAIM_APPROVED, $claim['version'] )->get_error_code() );
+		$this->assertSame( 'fake_claim_version_conflict', $this->service->review_claim( $this->reviewer, $claim['id'], TeamOnboardingRepository::CLAIM_REJECTED, $claim['version'] + 5 )->get_error_code() );
+		$this->assertSame( array(), $this->mail );
+	}
+
+	public function test_adapters_without_claim_copy_get_generic_messages(): void {
+		$service  = new TeamOnboardingService( self::adapter( false ) );
+		$claimant = self::factory()->user->create( array( 'user_email' => 'generic@example.org' ) );
+		$claim    = $service->submit_claim( $claimant, self::TEAM_ID );
+		$this->assertStringContainsString( (string) self::TEAM_ID, $this->mail[0]['subject'] );
+
+		$service->review_claim( $this->reviewer, $claim['id'], TeamOnboardingRepository::CLAIM_APPROVED, $claim['version'] );
+		$decision = end( $this->mail );
+		$this->assertSame( 'generic@example.org', $decision['to'] );
+		$this->assertSame( TeamClaimNotifier::DEFAULT_FROM_NAME, $decision['from_name'] );
+		$this->assertSame( 'https://example.test/team/' . self::TEAM_ID, $decision['context']['cta_url'] );
+
+		$listed = $this->listed( $service, $claim['id'] );
+		$this->assertSame( self::TYPE, $listed['claim_type'] );
+		$this->assertSame( 'generic@example.org', $listed['claimant_email'] );
+	}
+}

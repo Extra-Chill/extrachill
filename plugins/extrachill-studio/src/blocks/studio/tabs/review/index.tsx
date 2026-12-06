@@ -9,11 +9,13 @@ import type { ReactElement } from 'react';
 import apiFetch from '@wordpress/api-fetch';
 import { useEffect, useState } from '@wordpress/element';
 import { __ } from '@wordpress/i18n';
+import { Tabs } from '@extrachill/components';
 
 /**
  * Internal dependencies
  */
 import type { StudioPaneProps } from '../../types/studio';
+import ClaimsQueue from './claims';
 
 interface Submission {
 	id: number;
@@ -34,16 +36,48 @@ const run = < T, >( action: string, input: Record< string, unknown > = {} ): Pro
 		method: 'GET',
 	} );
 
+type ReviewQueue = 'submissions' | 'claims';
+
+/**
+ * Review tab: article submissions and team claims, each shown only to users
+ * who may review it, with a Submissions | Claims switch when both are open.
+ */
 export default function ReviewPane( { context }: StudioPaneProps ): ReactElement | null {
+	const queues: { id: ReviewQueue; label: string }[] = [];
+	if ( context.canReviewSubmissions ) {
+		queues.push( { id: 'submissions', label: __( 'Submissions', 'extrachill-studio' ) } );
+	}
+	if ( context.canReviewClaims ) {
+		queues.push( { id: 'claims', label: __( 'Claims', 'extrachill-studio' ) } );
+	}
+	const [ queue, setQueue ] = useState< ReviewQueue >(
+		context.canReviewClaims && ( context.focusClaimId || ! context.canReviewSubmissions ) ? 'claims' : 'submissions'
+	);
+
+	if ( ! queues.length ) {
+		return null;
+	}
+	const active = queues.some( ( item ) => item.id === queue ) ? queue : queues[ 0 ].id;
+
+	return <>
+		{ queues.length > 1 && <Tabs
+			tabs={ queues }
+			active={ active }
+			onChange={ ( id: string ) => setQueue( id as ReviewQueue ) }
+		/> }
+		{ 'claims' === active
+			? <ClaimsQueue focusClaimId={ context.focusClaimId } />
+			: <SubmissionsQueue /> }
+	</>;
+}
+
+function SubmissionsQueue(): ReactElement {
 	const [ rows, setRows ] = useState< Submission[] >( [] );
 	const [ article, setArticle ] = useState< Submission | null >( null );
 	const [ loading, setLoading ] = useState( true );
 	const [ error, setError ] = useState( '' );
 
 	useEffect( () => {
-		if ( ! context.canReviewSubmissions ) {
-			return;
-		}
 		let active = true;
 		run< Submission[] >( 'list' ).then( ( result ) => {
 			if ( active ) {
@@ -59,11 +93,7 @@ export default function ReviewPane( { context }: StudioPaneProps ): ReactElement
 			}
 		} );
 		return () => { active = false; };
-	}, [ context.canReviewSubmissions ] );
-
-	if ( ! context.canReviewSubmissions ) {
-		return null;
-	}
+	}, [] );
 
 	const open = async ( id: number ): Promise< void > => {
 		setLoading( true );
@@ -102,7 +132,7 @@ export default function ReviewPane( { context }: StudioPaneProps ): ReactElement
 	}
 
 	return <section aria-label={ __( 'Review submissions', 'extrachill-studio' ) }>
-		{ error && <p role="alert">{ error }</p> }
+		{ error && <div className="notice notice-error" role="alert"><p>{ error }</p></div> }
 		{ body }
 	</section>;
 }
