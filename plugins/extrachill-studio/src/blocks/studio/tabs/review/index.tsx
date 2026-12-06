@@ -47,6 +47,9 @@ type ReviewQueue = 'submissions' | 'claims';
 /**
  * Review tab: article submissions and team claims, each shown only to users
  * who may review it, with a Submissions | Claims switch when both are open.
+ *
+ * @param root0         Pane props.
+ * @param root0.context Studio block context.
  */
 export default function ReviewPane( { context }: StudioPaneProps ): ReactElement | null {
 	const queues: { id: ReviewQueue; label: string }[] = [];

@@ -131,7 +131,7 @@ class TeamClaimsCommand {
 	 * @when after_wp_load
 	 * @subcommand approve
 	 */
-	public function approve( $args, $assoc_args ) {
+	public function approve( $args, $assoc_args ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- WP-CLI passes both arguments.
 		$this->decide( (int) ( $args[0] ?? 0 ), 'approved', '' );
 	}
 
@@ -181,7 +181,7 @@ class TeamClaimsCommand {
 			WP_CLI::error( sprintf( 'Claim %d is not pending (or does not exist). Check: wp extrachill users claims list', $claim_id ) );
 		}
 
-		$input = array(
+		$input  = array(
 			'claim_id'         => $claim_id,
 			'decision'         => $decision,
 			'expected_version' => (int) $claim['version'],
