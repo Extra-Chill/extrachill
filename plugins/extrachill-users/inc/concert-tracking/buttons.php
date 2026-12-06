@@ -323,7 +323,7 @@ function ec_users_render_attendance_mount(
 		data-redirect-to="<?php echo esc_attr( $redirect_to ); ?>"
 		<?php endif; ?>
 		<?php foreach ( $guest as $guest_attr => $guest_value ) : ?>
-		<?php echo esc_attr( $guest_attr ); ?>="<?php echo esc_attr( $guest_value ); ?>"
+			<?php echo esc_attr( $guest_attr ); ?>="<?php echo esc_attr( $guest_value ); ?>"
 		<?php endforeach; ?>
 		data-label-default="<?php echo esc_attr( $label_set['default'] ); ?>"
 		data-label-active="<?php echo esc_attr( $label_set['active'] ); ?>">

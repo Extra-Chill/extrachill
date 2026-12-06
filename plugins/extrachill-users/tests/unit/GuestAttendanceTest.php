@@ -8,6 +8,7 @@
 use DataMachineEvents\Core\EventDatesTable;
 
 require_once dirname( __DIR__ ) . '/support/fixtures.php';
+require_once dirname( __DIR__ ) . '/support/email-queue-double.php';
 
 // Canonical names live in extrachill-analytics. Mirror them so this suite
 // also runs against an analytics checkout that predates them.
@@ -96,14 +97,6 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 				return array( 'status' => 'check_inbox' );
 			}
 		);
-
-		if ( ! function_exists( 'ec_send_email_queued' ) ) {
-			eval(
-				'function ec_send_email_queued( array $args ) {' .
-				'    return wp_get_ability( "datamachine/send-email-queued" )->execute( $args );' .
-				'}'
-			);
-		}
 	}
 
 	protected function tearDown(): void {
