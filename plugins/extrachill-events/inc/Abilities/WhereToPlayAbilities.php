@@ -72,7 +72,7 @@ class WhereToPlayAbilities {
 					'type'        => 'string',
 					'minLength'   => 1,
 					'maxLength'   => 200,
-					'description' => __( 'City location slug.', 'extrachill-events' ),
+					'description' => __( 'City: a location slug (charleston) or a label such as "Charleston, SC" or "Portland, Oregon". The state picks between same-name cities.', 'extrachill-events' ),
 				),
 				'venue_limit' => array(
 					'type'        => 'integer',

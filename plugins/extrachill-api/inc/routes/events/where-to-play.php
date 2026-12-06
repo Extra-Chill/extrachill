@@ -2,7 +2,7 @@
 /**
  * "Where should my band play?" lookup: thin REST adapter.
  *
- * GET /extrachill/v1/where-to-play?artist=<slug>&city=<slug>
+ * GET /extrachill/v1/where-to-play?artist=<slug>&city=<slug or "City, ST">
  *
  * Public and read-only. Maps request params onto the extrachill-events
  * `extrachill/booking-intel-query` ability, which owns ranking, server caps,
@@ -11,6 +11,10 @@
  * is forwarded there, the verified client IP from the affinity hop is handed
  * to the ability so anonymous lookups are limited per caller, not per
  * loopback address.
+ *
+ * The city is passed through as a label (`sanitize_text_field`, not
+ * `sanitize_title`) so `Charleston, SC` keeps its state; the ability
+ * resolves slugs, bare names, `City, ST` and `City, State`.
  *
  * @package ExtraChillAPI
  */
@@ -59,7 +63,7 @@ function extrachill_api_register_where_to_play_route() {
 					'type'              => 'string',
 					'minLength'         => 1,
 					'maxLength'         => 200,
-					'sanitize_callback' => 'sanitize_title',
+					'sanitize_callback' => 'sanitize_text_field',
 				),
 				'venue_limit' => array(
 					'required' => false,
