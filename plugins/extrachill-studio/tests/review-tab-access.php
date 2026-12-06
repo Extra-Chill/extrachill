@@ -40,7 +40,7 @@ function get_the_post_thumbnail_url( ...$args ) { return 'https://main/image.jpg
 function wp_get_post_categories( ...$args ) { return array( 'Music' ); }
 function wp_get_post_tags( ...$args ) { return array( 'Live' ); }
 require __DIR__ . '/../../extrachill-users/inc/review-submissions-permissions.php';
-require __DIR__ . '/../inc/review-queue.php';
+require __DIR__ . '/../inc/review-submissions/queue.php';
 require __DIR__ . '/../inc/abilities/review-submissions.php';
 $failed = 0;
 function check( $condition, $label ) { global $failed; echo ( $condition ? 'PASS' : 'FAIL' ) . ': ' . $label . PHP_EOL; $failed += $condition ? 0 : 1; }
