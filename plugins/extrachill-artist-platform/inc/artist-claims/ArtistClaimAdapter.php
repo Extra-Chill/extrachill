@@ -164,6 +164,54 @@ class ArtistClaimAdapter implements TeamOnboardingAdapter, TeamClaimResolver {
 		return new \WP_Error( 'artist_claim_invitations_unsupported', __( 'Artist claims do not send invitations.', 'extrachill-artist-platform' ) );
 	}
 
+	/**
+	 * Review-queue copy (TeamClaimEmailCopy contract, duck-typed so this
+	 * plugin does not fatal against an older Users release).
+	 *
+	 * @param array $claim Hydrated claim.
+	 */
+	public function claim_review_email( array $claim ): array {
+		$team_id = (int) ( $claim['team_id'] ?? 0 );
+		$term    = ec_artist_claim_read_events_term( $team_id );
+		return array(
+			'team_name' => (string) ( $term['name'] ?? '' ),
+			'team_url'  => ec_artist_claim_term_url( $team_id ),
+			'from_name' => 'Extra Chill Community',
+		);
+	}
+
+	/**
+	 * Claimant decision copy. Approval links to the artist manager.
+	 *
+	 * @param array  $claim    Hydrated claim.
+	 * @param string $decision `approved` or `rejected`.
+	 */
+	public function claim_decision_email( array $claim, string $decision ): array {
+		$copy = $this->claim_review_email( $claim );
+		$name = '' !== $copy['team_name'] ? $copy['team_name'] : __( 'this artist', 'extrachill-artist-platform' );
+		if ( 'approved' === $decision ) {
+			$blog_id = (int) ec_get_blog_id( 'artist' );
+			return array(
+				/* translators: %s: Artist name. */
+				'subject'   => sprintf( __( 'You now manage %s on Extra Chill', 'extrachill-artist-platform' ), $name ),
+				/* translators: %s: Artist name. */
+				'intro'     => sprintf( __( 'Your claim on %s was approved. The artist profile is now yours to manage.', 'extrachill-artist-platform' ), $name ),
+				'cta_label' => __( 'Manage your artist profile', 'extrachill-artist-platform' ),
+				'cta_url'   => $blog_id > 0 ? get_home_url( $blog_id, '/manage-artist/' ) : home_url( '/manage-artist/' ),
+				'from_name' => $copy['from_name'],
+			);
+		}
+		return array(
+			/* translators: %s: Artist name. */
+			'subject'   => sprintf( __( 'Your claim on %s was not approved', 'extrachill-artist-platform' ), $name ),
+			/* translators: %s: Artist name. */
+			'intro'     => sprintf( __( 'We reviewed your claim on %s and could not approve it.', 'extrachill-artist-platform' ), $name ),
+			'cta_label' => __( 'View the artist page', 'extrachill-artist-platform' ),
+			'cta_url'   => $copy['team_url'],
+			'from_name' => $copy['from_name'],
+		);
+	}
+
 	/** The forbidden error for member management. */
 	private function denied(): \WP_Error {
 		return new \WP_Error( 'artist_action_forbidden', __( 'You are not authorized to perform this artist action.', 'extrachill-artist-platform' ), array( 'status' => 403 ) );

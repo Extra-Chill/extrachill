@@ -51,10 +51,14 @@ class TeamOnboardingRepository {
 	/**
 	 * Submit or idempotently return one user's claim for a team.
 	 *
-	 * @param int $actor_user_id Actor user ID.
-	 * @param int $team_term_id Team term ID.
+	 * Fires `extrachill_team_claim_submitted` after a new or resubmitted claim
+	 * commits; an idempotent return of an existing claim fires nothing.
+	 *
+	 * @param int   $actor_user_id Actor user ID.
+	 * @param int   $team_term_id  Team term ID.
+	 * @param array $context       Optional submission context (e.g. `evidence_url`) for notifications.
 	 */
-	public function submit_claim( int $actor_user_id, int $team_term_id ) {
+	public function submit_claim( int $actor_user_id, int $team_term_id, array $context = array() ) {
 		if ( ! in_array( 'claims', $this->authorization->operations(), true ) ) {
 			return new \WP_Error( 'team_claims_unsupported', __( 'This team type does not support claims.', 'extrachill-users' ) );
 		}
@@ -141,6 +145,14 @@ class TeamOnboardingRepository {
 		if ( ! $this->commit() ) {
 			return $this->commit_error();
 		}
+		/**
+		 * Fires once after a team claim enters the pending review queue.
+		 *
+		 * @param array                 $claim   Hydrated pending claim.
+		 * @param TeamOnboardingAdapter $adapter Team-type adapter.
+		 * @param array                 $context Submission context (e.g. `evidence_url`).
+		 */
+		do_action( 'extrachill_team_claim_submitted', $claim, $this->authorization, $context );
 		return $claim;
 	}
 
@@ -151,8 +163,9 @@ class TeamOnboardingRepository {
 	 * @param int    $claim_id        Claim row ID.
 	 * @param string $decision        Approved or rejected status.
 	 * @param int    $expected_version Expected claim version.
+	 * @param string $reason          Optional reviewer note shared with the claimant (rejections).
 	 */
-	public function review_claim( int $actor_user_id, int $claim_id, string $decision, int $expected_version ) {
+	public function review_claim( int $actor_user_id, int $claim_id, string $decision, int $expected_version, string $reason = '' ) {
 		if ( ! in_array( $decision, array( self::CLAIM_APPROVED, self::CLAIM_REJECTED ), true ) ) {
 			return new \WP_Error( $this->authorization->error_code( 'invalid_team_claim_decision' ), __( 'The team claim decision is invalid.', 'extrachill-users' ), array( 'status' => 400 ) );
 		}
@@ -218,6 +231,28 @@ class TeamOnboardingRepository {
 		$updated = $this->get_claim_by_id( $claim_id, true );
 		if ( ! $this->commit() ) {
 			return $this->commit_error();
+		}
+		if ( is_array( $updated ) ) {
+			/**
+			 * Fires once after a pending team claim is approved or rejected.
+			 *
+			 * Idempotent replays of an already-decided claim do not fire it.
+			 *
+			 * @param array                 $claim    Hydrated decided claim.
+			 * @param string                $decision `approved` or `rejected`.
+			 * @param TeamOnboardingAdapter $adapter  Team-type adapter.
+			 * @param array                 $context  Review context: `reason`, `actor_user_id`.
+			 */
+			do_action(
+				'extrachill_team_claim_reviewed',
+				$updated,
+				$decision,
+				$this->authorization,
+				array(
+					'reason'        => sanitize_textarea_field( $reason ),
+					'actor_user_id' => $actor_user_id,
+				)
+			);
 		}
 		return $updated;
 	}

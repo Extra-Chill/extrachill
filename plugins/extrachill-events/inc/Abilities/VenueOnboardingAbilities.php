@@ -51,6 +51,10 @@ class VenueOnboardingAbilities {
 					'enum' => array( TeamOnboardingRepository::CLAIM_APPROVED, TeamOnboardingRepository::CLAIM_REJECTED ),
 				),
 				'expected_version' => $id,
+				'reason'           => array(
+					'type'      => 'string',
+					'maxLength' => 1000,
+				),
 			),
 			array( 'claim_id', 'decision', 'expected_version' ),
 			array( $this, 'review_claim' ),
@@ -177,7 +181,7 @@ class VenueOnboardingAbilities {
 
 	/** Execute operator claim review. */
 	public function review_claim( array $input ) {
-		return $this->service->review_claim( get_current_user_id(), absint( $input['claim_id'] ?? 0 ), sanitize_key( $input['decision'] ?? '' ), absint( $input['expected_version'] ?? 0 ) );
+		return $this->service->review_claim( get_current_user_id(), absint( $input['claim_id'] ?? 0 ), sanitize_key( $input['decision'] ?? '' ), absint( $input['expected_version'] ?? 0 ), sanitize_textarea_field( (string) ( $input['reason'] ?? '' ) ) );
 	}
 
 	/** Execute claim cancellation. */

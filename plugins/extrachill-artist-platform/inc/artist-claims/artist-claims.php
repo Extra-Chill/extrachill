@@ -66,7 +66,7 @@ function ec_artist_claim_submit( int $user_id, int $events_term_id, string $evid
 	if ( is_wp_error( $service ) ) {
 		return $service;
 	}
-	$claim = $service->submit_claim( $user_id, $events_term_id );
+	$claim = $service->submit_claim( $user_id, $events_term_id, array( 'evidence_url' => $evidence_url ) );
 	if ( is_wp_error( $claim ) ) {
 		return $claim;
 	}
@@ -114,9 +114,10 @@ function ec_artist_claim_submit( int $user_id, int $events_term_id, string $evid
  * @param string $decision         `approved` or `rejected`.
  * @param int    $expected_version Claim version the operator reviewed.
  * @param int    $artist_id        Optional existing profile of the claimant to bind.
+ * @param string $reason           Optional note emailed to the claimant (rejections).
  * @return array|WP_Error Public claim, with `binding` on approval.
  */
-function ec_artist_claim_review( int $actor_user_id, int $claim_id, string $decision, int $expected_version, int $artist_id = 0 ) {
+function ec_artist_claim_review( int $actor_user_id, int $claim_id, string $decision, int $expected_version, int $artist_id = 0, string $reason = '' ) {
 	if ( $actor_user_id < 1 || ! user_can( $actor_user_id, 'manage_options' ) ) {
 		return new WP_Error( 'artist_action_forbidden', __( 'You are not authorized to perform this artist action.', 'extrachill-artist-platform' ), array( 'status' => 403 ) );
 	}
@@ -145,7 +146,7 @@ function ec_artist_claim_review( int $actor_user_id, int $claim_id, string $deci
 		}
 	}
 
-	$result = $service->review_claim( $actor_user_id, $claim_id, $decision, $expected_version );
+	$result = $service->review_claim( $actor_user_id, $claim_id, $decision, $expected_version, $reason );
 	if ( is_wp_error( $result ) ) {
 		return $result;
 	}
@@ -287,6 +288,25 @@ function ec_artist_claim_track( string $event_type, array $event_data, bool $wit
 	);
 }
 
+add_filter( 'extrachill_users_team_claim_reviewer', 'ec_artist_claim_reviewer', 10, 2 );
+
+/**
+ * Route signed-link claim reviews for Events artists through the artist policy,
+ * so approval binds the artist before the lifecycle records the decision.
+ *
+ * @param callable|null $reviewer  Reviewer resolved so far.
+ * @param string        $team_type Claim team type.
+ * @return callable|null
+ */
+function ec_artist_claim_reviewer( $reviewer, $team_type ) {
+	if ( EC_ARTIST_CLAIM_TEAM_TYPE !== $team_type ) {
+		return $reviewer;
+	}
+	return static function ( int $actor_user_id, int $claim_id, string $decision, int $expected_version, string $reason = '' ) {
+		return ec_artist_claim_review( $actor_user_id, $claim_id, $decision, $expected_version, 0, $reason );
+	};
+}
+
 add_action( 'wp_abilities_api_init', 'ec_artist_claim_register_abilities' );
 
 /**
@@ -336,10 +356,14 @@ function ec_artist_claim_register_abilities(): void {
 				),
 				'expected_version' => $id,
 				'artist_id'        => $id,
+				'reason'           => array(
+					'type'      => 'string',
+					'maxLength' => 1000,
+				),
 			),
 			array( 'claim_id', 'decision', 'expected_version' ),
 			static function ( array $input ) {
-				return ec_artist_claim_review( get_current_user_id(), absint( $input['claim_id'] ?? 0 ), sanitize_key( $input['decision'] ?? '' ), absint( $input['expected_version'] ?? 0 ), absint( $input['artist_id'] ?? 0 ) );
+				return ec_artist_claim_review( get_current_user_id(), absint( $input['claim_id'] ?? 0 ), sanitize_key( $input['decision'] ?? '' ), absint( $input['expected_version'] ?? 0 ), absint( $input['artist_id'] ?? 0 ), sanitize_textarea_field( (string) ( $input['reason'] ?? '' ) ) );
 			},
 			'ec_artist_claim_permission_administrator',
 			array( true, true, false )
