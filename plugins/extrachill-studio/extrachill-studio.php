@@ -40,6 +40,7 @@ require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/compose/strand-detector.php';
 require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/review-submissions/queue.php';
 require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/abilities/review-submissions.php';
 require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/abilities/contributor-guidelines.php';
+require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/abilities/team-claims.php';
 require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/abilities/resolve-instagram-media.php';
 require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/abilities/run-giveaway.php';
 require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/abilities/sweatpants-token.php';

@@ -16,11 +16,15 @@ clicking or submitting grants nothing.
 2. **Submit** — on that return, `assets/js/artist-claim.js` opens the claim
    form, fetches a REST nonce, and runs `extrachill/submit-artist-claim` via
    `/wp-abilities/v1`. The claimant may supply a URL as evidence. Emits
-   `artist_claim_submitted`.
-3. **Review** — an administrator runs `extrachill/list-artist-claims` and
-   `extrachill/review-artist-claim`. The list carries advisory evidence
+   `artist_claim_submitted`. The team review address is emailed a Studio
+   deep link (`?tab=review&claim=<id>`).
+3. **Review** — a reviewer holding `review_team_claims` (the team role carries
+   it; super admins pass) approves or rejects in the Studio Review tab or with
+   `wp extrachill users claims`, both running `extrachill/list-artist-claims`
+   and `extrachill/review-artist-claim`. The list carries advisory evidence
    signals (`email_domain_matches_url`, `url_matches_known_link`,
-   `slug_in_url`); they never approve anything.
+   `slug_in_url`); they never approve anything. A rejection may carry a
+   `reason`, stored on the claim. The claimant is emailed the decision.
 4. **Binding on approval** — before the review transaction,
    `ec_artist_claim_bind()` binds the Events term to an `artist_profile`: the
    one named by `artist_id` (it must be managed by the claimant), the profile

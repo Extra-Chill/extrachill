@@ -519,6 +519,9 @@ if ( ! function_exists( 'user_can' ) ) {
 			if ( 'manage_options' === $capability ) {
 				return ! empty( $GLOBALS['venue_membership_test']['administrators'][ $user_id ] );
 			}
+			if ( 'review_team_claims' === $capability ) {
+				return ! empty( $GLOBALS['venue_membership_test']['claim_reviewers'][ $user_id ] );
+			}
 			return TeamAuthorization::ACCESS_CAPABILITY === $capability && ! empty( $GLOBALS['venue_membership_test']['team_access'][ $user_id ] );
 		}
 		if ( isset( $GLOBALS['ec_artist_test']['user_caps'][ (int) $user_id ] ) && array_key_exists( $capability, $GLOBALS['ec_artist_test']['user_caps'][ (int) $user_id ] ) ) {
