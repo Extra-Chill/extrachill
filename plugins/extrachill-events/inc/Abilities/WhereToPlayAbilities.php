@@ -97,6 +97,7 @@ class WhereToPlayAbilities {
 	 * Register the ability.
 	 */
 	public function register(): void {
+		// abilities-docs: extrachill/booking-intel-query.
 		wp_register_ability(
 			self::ABILITY,
 			array(
