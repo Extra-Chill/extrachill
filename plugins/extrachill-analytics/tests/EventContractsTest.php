@@ -51,8 +51,10 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( 'attendance_marked', EC_ANALYTICS_EVENT_ATTENDANCE_MARKED );
 		$this->assertSame( 'attendance_unmarked', EC_ANALYTICS_EVENT_ATTENDANCE_UNMARKED );
 		$this->assertSame( 'attendance_intent_resumed', EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED );
+		$this->assertSame( 'attendance_login_prompted', EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED );
 		$this->assertSame(
 			array(
+				EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED,
 				EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED,
 				EC_ANALYTICS_EVENT_ATTENDANCE_MARKED,
 				EC_ANALYTICS_EVENT_ATTENDANCE_UNMARKED,
@@ -63,7 +65,10 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( array( EC_ANALYTICS_EVENT_LOCAL_SCENE_DIGEST_SUBSCRIBED ), EC_ANALYTICS_LOCAL_SCENE_DIGEST_EVENTS );
 		$this->assertContains( EC_ANALYTICS_EVENT_ATTENDANCE_MARKED, extrachill_analytics_experiment_outcome_types() );
 		$this->assertContains( EC_ANALYTICS_EVENT_LOCAL_SCENE_DIGEST_SUBSCRIBED, extrachill_analytics_experiment_outcome_types() );
-		foreach ( array_merge( EC_ANALYTICS_ATTENDANCE_FUNNEL_EVENTS, EC_ANALYTICS_LOCAL_SCENE_DIGEST_EVENTS ) as $server_only ) {
+		// The login gate is the one browser-originated attendance step.
+		$this->assertContains( EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED, EC_ANALYTICS_PUBLIC_BROWSER_EVENTS );
+		$server_only_attendance = array_diff( EC_ANALYTICS_ATTENDANCE_FUNNEL_EVENTS, array( EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED ) );
+		foreach ( array_merge( $server_only_attendance, EC_ANALYTICS_LOCAL_SCENE_DIGEST_EVENTS ) as $server_only ) {
 			$this->assertNotContains( $server_only, EC_ANALYTICS_PUBLIC_BROWSER_EVENTS );
 		}
 		$this->assertSame( 'mcp_session_started', EC_ANALYTICS_EVENT_MCP_SESSION_STARTED );

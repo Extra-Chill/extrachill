@@ -56,6 +56,8 @@ domReady( () => {
 			primary={ mount.dataset.primary === '1' }
 			focusOnMount={ mount.dataset.focus === '1' }
 			analyticsContext={ mount.dataset.analyticsContext || '' }
+			timing={ mount.dataset.timing || '' }
+			variant={ mount.dataset.variant || '' }
 		/>
 	);
 } );

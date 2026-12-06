@@ -34,6 +34,7 @@ function extrachill_analytics_beacon_nonce_fallback( $result ) {
 		'/wp-abilities/v1/abilities/extrachill/track-form-submit/run',
 		'/wp-abilities/v1/abilities/extrachill/track-calendar-query/run',
 		'/wp-abilities/v1/abilities/extrachill/track-content-link-click/run',
+		'/wp-abilities/v1/abilities/extrachill/track-attendance-login-prompted/run',
 	);
 	if ( ! in_array( untrailingslashit( $route ), $routes, true ) ) {
 		return $result;
@@ -436,6 +437,8 @@ function extrachill_analytics_validate_public_event_data( $event_type, $event_da
 				return new WP_Error( 'invalid_event_field', __( 'Invalid event submission step.', 'extrachill-analytics' ), array( 'status' => 400 ) );
 			}
 			return true;
+		case EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED:
+			return extrachill_analytics_validate_attendance_login_prompted( $event_data );
 		case EC_ANALYTICS_EVENT_FORM_SUBMIT:
 			$fields = array(
 				'form'      => array( 'string', 80 ),
@@ -464,6 +467,45 @@ function extrachill_analytics_validate_public_event_data( $event_type, $event_da
 		if ( is_wp_error( $valid ) ) {
 			return $valid;
 		}
+	}
+
+	return true;
+}
+
+/**
+ * Validate the closed attendance_login_prompted payload.
+ *
+ * Requires positive integer `event_id` and `blog_id` (the current site),
+ * `timing` and `action` from their closed sets, and allows only an optional
+ * `context` from its closed set. Any other key, including `user_id`, is
+ * rejected: the visitor is logged out by definition.
+ *
+ * @param array $event_data Event dimensions.
+ * @return true|WP_Error
+ */
+function extrachill_analytics_validate_attendance_login_prompted( $event_data ) {
+	$error = new WP_Error( 'invalid_event_field', __( 'Invalid attendance login prompt.', 'extrachill-analytics' ), array( 'status' => 400 ) );
+
+	$required = array( 'event_id', 'blog_id', 'timing', 'action' );
+	$allowed  = array_merge( $required, array( 'context', 'is_bot' ) );
+	if ( array_diff( $required, array_keys( $event_data ) ) || array_diff( array_keys( $event_data ), $allowed ) ) {
+		return $error;
+	}
+
+	foreach ( array( 'event_id', 'blog_id' ) as $id_field ) {
+		$value = $event_data[ $id_field ];
+		if ( ! is_int( $value ) || $value < 1 ) {
+			return $error;
+		}
+	}
+	if ( (int) get_current_blog_id() !== $event_data['blog_id'] ) {
+		return $error;
+	}
+
+	if ( ! in_array( $event_data['timing'], EC_ANALYTICS_ATTENDANCE_TIMINGS, true )
+		|| ! in_array( $event_data['action'], EC_ANALYTICS_ATTENDANCE_PROMPT_ACTIONS, true )
+		|| ( array_key_exists( 'context', $event_data ) && ! in_array( $event_data['context'], EC_ANALYTICS_ATTENDANCE_PROMPT_CONTEXTS, true ) ) ) {
+		return $error;
 	}
 
 	return true;
