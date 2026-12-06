@@ -44,25 +44,25 @@ function check( $condition, $message ) {
 }
 require dirname( __DIR__ ) . '/inc/core/cross-site-abilities.php';
 foreach ( array(
-	array( 'events', 'data-machine-events/events-by-term', array( 'term_slug' => 'first' ) ),
-	array( 'community', 'extrachill/community-recent-public-activity', array( 'artist_slug' => 'first' ) ),
 	array( 'wire', 'extrachill-news-wire/get-recent-activity', array( 'limit' => 4 ) ),
+	array( 'wire', 'extrachill-news-wire/get-recent-activity', array( 'limit' => 6 ) ),
+	array( 'wire', 'extrachill-news-wire/get-recent-activity', array( 'limit' => 8 ) ),
 ) as $request ) {
 	$before = $GLOBALS['calls'];
 	$first = extrachill_blog_request_cross_site_ability( ...$request );
 	check( $first === extrachill_blog_request_cross_site_ability( ...$request ), 'Cached owner response preserved.' );
-	check( $before + 1 === $GLOBALS['calls'], 'Cached pillar/homepage call skips transport.' );
+	check( $before + 1 === $GLOBALS['calls'], 'Cached homepage call skips transport.' );
 }
-extrachill_blog_request_cross_site_ability( 'events', 'data-machine-events/events-by-term', array( 'term_slug' => 'second' ) );
+extrachill_blog_request_cross_site_ability( 'wire', 'extrachill-news-wire/get-recent-activity', array( 'limit' => 10 ) );
 check( 4 === $GLOBALS['calls'], 'Different inputs fetch separately.' );
-$args = array( 'query' => array( 'slug' => 'first' ) );
-extrachill_blog_cached_cross_site_request( 'artist', 'GET', '/wp/v2/artist_profile', $args );
-extrachill_blog_cached_cross_site_request( 'artist', 'GET', '/wp/v2/artist_profile', $args );
-check( 5 === $GLOBALS['calls'], 'Profile request is cached too.' );
+$args = array( 'query' => array( 'per_page' => 1 ) );
+extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/festival_wire', $args );
+extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/festival_wire', $args );
+check( 5 === $GLOBALS['calls'], 'Direct REST reads are cached too.' );
 check( 3 === $GLOBALS['last_args']['timeout'], 'Public reads pass a short default timeout.' );
 check( array( 600 ) === array_values( array_unique( $GLOBALS['ttls'] ) ), 'Successful public reads use ten-minute TTL.' );
-$custom = array( 'query' => array( 'slug' => 'custom' ), 'timeout' => 9 );
-extrachill_blog_cached_cross_site_request( 'artist', 'GET', '/wp/v2/artist_profile', $custom );
+$custom = array( 'query' => array( 'per_page' => 2 ), 'timeout' => 9 );
+extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/festival_wire', $custom );
 check( 9 === $GLOBALS['last_args']['timeout'], 'Explicit caller timeout is preserved.' );
 check( 6 === $GLOBALS['calls'], 'Custom-timeout request fetched once.' );
 $GLOBALS['error'] = true;

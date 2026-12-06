@@ -101,9 +101,10 @@ add_action( 'extrachill_archive_below_description', 'extrachill_blog_render_arti
  * Build the artist archive's small, source-owned activity timeline.
  *
  * This is deliberately local to the editorial artist router. Events and
- * Community supply owner-projected rows through public read abilities. The
- * Artist Platform contributes only its public profile update timestamp, never
- * profile content.
+ * Community supply owner-published projections, read in-process from their
+ * blog caches. The Artist Platform contributes only its public profile update
+ * timestamp, never profile content. Rendering never makes a cross-site HTTP
+ * request; a cold owner cache leaves that source out of the timeline.
  *
  * @param mixed $term Artist term.
  * @return array[] Renderable activity items.
@@ -164,29 +165,51 @@ function extrachill_blog_get_artist_coverage_activity( $term ) {
 }
 
 /**
- * Gather Events-owned rows through its date-aware read ability.
+ * Read an owner-published activity projection in-process.
+ *
+ * Owners build these projections in their own runtime and store them in their
+ * own blog cache. A cold miss returns null (the panel renders nothing) and
+ * schedules an owner-side refresh; nothing here makes an HTTP request.
+ *
+ * @param string $projection Projection name.
+ * @param array  $input      Projection input.
+ * @return array|null Version-one envelope, or null on a miss.
+ */
+function extrachill_blog_read_owner_projection( $projection, $input ) {
+	if ( ! function_exists( 'ec_get_owner_projection' ) ) {
+		return null;
+	}
+
+	$result = ec_get_owner_projection( (string) $projection, (array) $input );
+	return extrachill_blog_is_activity_projection( $result ) ? $result : null;
+}
+
+/**
+ * Gather Events-owned rows from the Events artist projection.
  *
  * @param WP_Term $term Artist term.
  * @return array[] Activity items.
  */
 function extrachill_blog_get_artist_events_activity( $term ) {
-	$result = extrachill_blog_request_cross_site_ability(
-		'events',
-		'data-machine-events/events-by-term',
+	$result = extrachill_blog_read_owner_projection(
+		'events-artist-activity',
 		array(
 			'taxonomy'  => 'artist',
-			'term_slug' => $term->slug,
+			'term_slug' => (string) $term->slug,
 			'scope'     => 'all',
 			'limit'     => 4,
 		)
 	);
-
-	if ( is_wp_error( $result ) ) {
+	if ( null === $result ) {
 		return array();
 	}
 
 	$items = array();
-	foreach ( array_merge( $result['upcoming'] ?? array(), $result['past'] ?? array() ) as $event ) {
+	foreach ( $result['items'] as $event ) {
+		if ( ! is_array( $event ) ) {
+			continue;
+		}
+
 		$event_context = array_filter(
 			array(
 				isset( $event['venue_name'] ) ? $event['venue_name'] : '',
@@ -211,24 +234,22 @@ function extrachill_blog_get_artist_events_activity( $term ) {
 /**
  * Gather Community-owned recent artist activity.
  *
- * Reads the one community activity feed scoped to the artist, every item
- * type: discussions tagged with the artist, and comments on articles and
- * events tagged with the artist.
+ * Reads the Community projection of the activity feed scoped to the artist,
+ * every item type: discussions tagged with the artist, and comments on
+ * articles and events tagged with the artist.
  *
  * @param WP_Term $term Artist term.
  * @return array[] Activity items.
  */
 function extrachill_blog_get_artist_community_activity( $term ) {
-	$result = extrachill_blog_request_cross_site_ability(
-		'community',
-		'extrachill/community-recent-public-activity',
+	$result = extrachill_blog_read_owner_projection(
+		'community-recent-activity',
 		array(
 			'artist_slug' => (string) $term->slug,
 			'limit'       => 4,
 		)
 	);
-
-	if ( ! extrachill_blog_is_activity_projection( $result ) ) {
+	if ( null === $result ) {
 		return array();
 	}
 
@@ -348,46 +369,28 @@ function extrachill_blog_is_community_term_projection( $term ) {
 /**
  * Gather the canonical Artist Platform profile's public update timestamp.
  *
+ * Read in-process from the network artist identity; never profile content
+ * and never an HTTP request.
+ *
  * @param WP_Term $term Artist term.
  * @return array[] Activity items.
  */
 function extrachill_blog_get_artist_platform_activity( $term ) {
-	if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
+	if ( ! function_exists( 'ec_get_artist_profile_activity' ) ) {
 		return array();
 	}
 
-	$force_loopback = static function () {
-		return true;
-	};
-	add_filter( 'ec_cross_site_use_http_loopback', $force_loopback, 10 );
-	try {
-		$profiles = extrachill_blog_cached_cross_site_request(
-			'artist',
-			'GET',
-			'/wp/v2/artist_profile',
-			array(
-				'query' => array(
-					'slug'     => $term->slug,
-					'per_page' => 1,
-					'_fields'  => 'link,modified_gmt,modified',
-				),
-			)
-		);
-	} finally {
-		remove_filter( 'ec_cross_site_use_http_loopback', $force_loopback, 10 );
-	}
-
-	if ( is_wp_error( $profiles ) || empty( $profiles[0] ) || ! is_array( $profiles[0] ) ) {
+	$profile = ec_get_artist_profile_activity( (string) $term->slug );
+	if ( ! is_array( $profile ) ) {
 		return array();
 	}
 
-	$profile = $profiles[0];
 	return array_filter(
 		array(
 			extrachill_blog_build_artist_activity_item(
 				__( 'Artist profile updated', 'extrachill-blog' ),
-				isset( $profile['link'] ) ? $profile['link'] : '',
-				isset( $profile['modified_gmt'] ) ? $profile['modified_gmt'] : ( $profile['modified'] ?? '' ),
+				isset( $profile['link'] ) ? (string) $profile['link'] : '',
+				isset( $profile['modified_gmt'] ) ? (string) $profile['modified_gmt'] : '',
 				__( 'Artist Platform', 'extrachill-blog' )
 			),
 		)

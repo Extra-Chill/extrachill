@@ -31,6 +31,7 @@ This plugin maintains focused responsibility for network administration infrastr
 - **Cross-Site Data Access** - Uses `switch_to_blog()` / `restore_current_blog()` for cross-site operations
 - **Performance Optimized** - Central blog ID + domain map helpers for fast cross-site resolution
 - **Cross-Site Routing** - Route and ability ownership resolution, plus the in-process/HTTP-loopback dispatcher — see [`docs/cross-site-routing.md`](docs/cross-site-routing.md) for the full model
+- **Owner Activity Projections** - Page renders never make cross-site HTTP for activity panels; owners publish projections into their own blog cache and consumers read them in-process — see [`docs/owner-projections.md`](docs/owner-projections.md)
 - **Centralized Configuration** - Network-wide settings stored via `get_site_option()` accessible from all sites
 - **Modular Organization** - Core functionality in `inc/core/`, site-specific features in dedicated directories, admin interface in `admin/`
 - **Security First** - Comprehensive admin access control, Cloudflare Turnstile integration, and capability checks

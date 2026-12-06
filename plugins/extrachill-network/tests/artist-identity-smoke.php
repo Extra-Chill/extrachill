@@ -129,6 +129,10 @@ function wp_get_attachment_image_url( int $attachment_id, string $size ) {
 	return 'https://artist.test/uploads/' . $attachment_id . '-' . $size . '.webp';
 }
 
+function get_post_field( string $field, int $post_id ) {
+	return ec_test_blog_data()['post_fields'][ $post_id ][ $field ] ?? '';
+}
+
 function get_posts( array $args ): array {
 	$ids = array();
 	foreach ( ec_test_blog_data()['posts'] ?? array() as $post ) {
@@ -369,6 +373,21 @@ ec_artist_identity_term_changed( 9, 9, 'genre' );
 ec_assert( 'The Band' === ec_get_artist_identity( array( 'profile_id' => 40 ) )['term_name'], 'edits to other taxonomies do not forget' );
 ec_artist_identity_term_changed( 9, 9, 'artist' );
 ec_assert( 'The Band (Renamed)' === ec_get_artist_identity( array( 'profile_id' => 40 ) )['term_name'], 'an artist term edit on main forgets dependent records' );
+
+// Public profile update stamp for page renders, read in-process (#1835).
+ec_test_reset( 1 );
+$GLOBALS['ec_test']['blogs'][4]['post_fields'][40]['post_modified_gmt'] = '2026-08-10 09:00:00';
+ec_assert(
+	array(
+		'link'         => 'https://artist.test/artists/the-band',
+		'modified_gmt' => '2026-08-10T09:00:00+00:00',
+	) === ec_get_artist_profile_activity( 'the-band' ),
+	'the profile stamp carries the public link and GMT modified date'
+);
+ec_assert( 1 === get_current_blog_id() && array() === $GLOBALS['ec_test']['stack'], 'the profile stamp read restores the caller blog' );
+ec_assert( null === ec_get_artist_profile_activity( 'draft-act' ), 'unpublished profiles have no stamp' );
+ec_assert( null === ec_get_artist_profile_activity( 'no-such-artist' ), 'unknown slugs have no stamp' );
+ec_assert( null === ec_get_artist_profile_activity( 'one-sided' ), 'profiles without a modified date have no stamp' );
 
 if ( $failures > 0 ) {
 	fwrite( STDERR, "{$failures} artist identity check(s) failed.\n" );
