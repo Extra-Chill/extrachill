@@ -127,7 +127,7 @@ if ( ! class_exists( 'WP_Post' ) ) {
 	}
 }
 
-$GLOBALS['ec_related_fixture_terms']         = array(
+$GLOBALS['ec_related_fixture_terms']      = array(
 	'venue'    => array(
 		(object) array(
 			'term_id' => 77,
@@ -141,15 +141,25 @@ $GLOBALS['ec_related_fixture_terms']         = array(
 		),
 	),
 );
-$GLOBALS['ec_related_fixture_thumbs']        = array(
+$GLOBALS['ec_related_fixture_thumbs']     = array(
 	601 => 'https://events.example.test/img/601.jpg',
 );
-$GLOBALS['ec_related_fixture_event_data']    = array(
+$GLOBALS['ec_related_fixture_event_data'] = array(
 	601 => array(
 		'startDate' => '2026-10-02',
 		'startTime' => '19:30:00',
 	),
 	602 => array(),
+	// Date-only (no known start time): upstream omits startTime and flags it.
+	603 => array(
+		'startDate' => '2026-10-03',
+		'dateOnly'  => true,
+	),
+	// Real midnight show: explicit 00:00, flag not set.
+	604 => array(
+		'startDate' => '2026-10-04',
+		'startTime' => '00:00:00',
+	),
 );
 $GLOBALS['ec_related_fixture_query']         = array();
 $GLOBALS['ec_related_fixture_post_venues']   = array(
@@ -264,6 +274,22 @@ final class RelatedEventsRenderTest extends BookingTestCase {
 		$this->assertSame( 3, $args['per_page'] );
 		$this->assertSame( array( 500 ), $args['exclude'] );
 		$this->assertSame( array( 'venue' => array( 77 ) ), $args['tax_filters'] );
+	}
+
+	public function test_date_only_event_shows_date_without_time(): void {
+		$item = ec_events_related_item( new WP_Post( 603 ) );
+
+		$this->assertStringContainsString( '<span>Sat, Oct 3, 2026</span>', $item['meta_html'] );
+		$this->assertStringNotContainsString( '12:00 AM', $item['meta_html'] );
+		$this->assertStringNotContainsString( 'data-icon="clock"', $item['meta_html'] );
+		$this->assertSame( 1, substr_count( $item['meta_html'], 'ec-related-meta-item' ), 'Date-only events render only the date row.' );
+	}
+
+	public function test_real_midnight_event_keeps_twelve_am(): void {
+		$item = ec_events_related_item( new WP_Post( 604 ) );
+
+		$this->assertStringContainsString( '<span>Sun, Oct 4, 2026</span>', $item['meta_html'] );
+		$this->assertStringContainsString( '<span>12:00 AM</span>', $item['meta_html'] );
 	}
 
 	public function test_meta_html_composes_rows_and_more_info(): void {
