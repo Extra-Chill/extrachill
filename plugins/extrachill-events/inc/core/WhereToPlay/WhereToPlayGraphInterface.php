@@ -29,10 +29,13 @@ interface WhereToPlayGraphInterface {
 	/**
 	 * Resolve a city and its descendant location terms.
 	 *
-	 * @param string $slug Location slug.
+	 * Accepts a location slug (`charleston`), a bare name, `City, ST` or
+	 * `City, State`; the state disambiguates same-name cities.
+	 *
+	 * @param string $input Location slug or city label.
 	 * @return array|null { term_id, name, slug, term_ids }
 	 */
-	public function resolve_city( string $slug ): ?array;
+	public function resolve_city( string $input ): ?array;
 
 	/**
 	 * The reference artist's events in a date window, newest first.

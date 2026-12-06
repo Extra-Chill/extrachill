@@ -28,7 +28,7 @@ if ( '' !== $ec_wtp_artist && '' !== $ec_wtp_city ) {
 	$ec_wtp_result = \ExtraChillEvents\Abilities\WhereToPlayAbilities::run(
 		array(
 			'artist' => sanitize_title( $ec_wtp_artist ),
-			'city'   => sanitize_title( $ec_wtp_city ),
+			'city'   => $ec_wtp_city,
 		),
 		'page'
 	);

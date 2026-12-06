@@ -127,6 +127,31 @@ class WhereToPlayRouteTest extends WP_UnitTestCase {
 		$this->assertFalse( has_filter( 'extrachill_events_where_to_play_client' ), 'The client override is request-scoped.' );
 	}
 
+	/** The city label keeps its state: it is text-sanitized, not slugified. */
+	public function test_city_label_is_passed_through_with_its_state() {
+		$request = new WP_REST_Request( 'GET', self::ROUTE );
+		$request->set_param( 'artist', 'susto' );
+		$request->set_param( 'city', '  Charleston, SC <b>' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( 'Charleston, SC', $this->ability_inputs[0]['city'] );
+		$this->assertSame( 'sanitize_text_field', rest_get_server()->get_routes()[ self::ROUTE ][0]['args']['city']['sanitize_callback'] );
+	}
+
+	/** An unknown city surfaces the ability's 404 message. */
+	public function test_unknown_city_returns_the_ability_error() {
+		$this->ability_result = new WP_Error( 'where_to_play_unknown_city', 'We could not find that city on the calendar.', array( 'status' => 404 ) );
+
+		$request = new WP_REST_Request( 'GET', self::ROUTE );
+		$request->set_param( 'artist', 'susto' );
+		$request->set_param( 'city', 'Nowhere, ZZ' );
+		$response = rest_get_server()->dispatch( $request );
+
+		$this->assertSame( 404, $response->get_status() );
+		$this->assertSame( 'where_to_play_unknown_city', $response->get_data()['code'] );
+	}
+
 	/** Over-cap limits are rejected by the route schema. */
 	public function test_over_cap_limits_are_rejected() {
 		$request = new WP_REST_Request( 'GET', self::ROUTE );

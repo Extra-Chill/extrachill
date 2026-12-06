@@ -315,7 +315,7 @@ final class WhereToPlayServiceTest extends \BookingTestCase {
 
 	public function test_cached_rows_are_recapped(): void {
 		$full = $this->lookup( array( 'venue_limit' => 2 ) );
-		$key  = WhereToPlayService::cache_key( 'ref-band', 'austin', 2, 8 );
+		$key  = WhereToPlayService::cache_key( 1, 100, 2, 8 );
 
 		$this->assertArrayHasKey( $key, $this->cache );
 		$this->cache[ $key ]['venues'] = array_merge( $full['venues'], $full['venues'], $full['venues'] );
@@ -336,7 +336,7 @@ final class WhereToPlayServiceTest extends \BookingTestCase {
 
 		$other = $this->lookup( array( 'city' => 'dallas' ) );
 		$this->assertFalse( $other['cached'] );
-		$this->assertNotSame( WhereToPlayService::cache_key( 'ref-band', 'austin', 8, 8 ), WhereToPlayService::cache_key( 'ref-band', 'dallas', 8, 8 ) );
+		$this->assertNotSame( WhereToPlayService::cache_key( 1, 100, 8, 8 ), WhereToPlayService::cache_key( 1, 200, 8, 8 ) );
 	}
 
 	public function test_errors_are_not_cached(): void {

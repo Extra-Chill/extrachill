@@ -14,7 +14,8 @@
  * Guardrails (Extra-Chill/extrachill#2251):
  * - Bounded output: the server caps venue and act counts regardless of input.
  * - Rate limited: anonymous lookups per client IP, signed-in lookups per user.
- * - Cached: graph results are cached per (artist, city, caps) pair; venue
+ * - Cached: graph results are cached per resolved (artist term, city term,
+ *   caps) tuple, so `charleston` and `Charleston, SC` share one entry; venue
  *   actions are resolved after the cache so a venue turning booking on or
  *   off takes effect immediately.
  * - No popularity numbers: output carries bill counts and reasons, never
@@ -50,7 +51,7 @@ class WhereToPlayService {
 	public const CACHE_TTL   = 43200;
 
 	/** Bump to invalidate every cached result after a ranking change. */
-	public const CACHE_VERSION = 1;
+	public const CACHE_VERSION = 2;
 
 	/** Query bounds. */
 	public const REFERENCE_EVENT_CAP = 200;
@@ -164,14 +165,15 @@ class WhereToPlayService {
 	/**
 	 * Run one lookup.
 	 *
-	 * @param array $input   artist (slug), city (slug), venue_limit, act_limit.
+	 * @param array $input   artist (slug), city (slug or label such as
+	 *                       "Charleston, SC"), venue_limit, act_limit.
 	 * @param array $context user_id (int), client (IP string), trusted (bool, CLI),
 	 *                       surface (string).
 	 * @return array|\WP_Error
 	 */
 	public function query( array $input, array $context = array() ) {
 		$artist = sanitize_title( (string) ( $input['artist'] ?? '' ) );
-		$city   = sanitize_title( (string) ( $input['city'] ?? '' ) );
+		$city   = trim( sanitize_text_field( (string) ( $input['city'] ?? '' ) ) );
 		if ( '' === $artist || '' === $city ) {
 			return new \WP_Error( 'where_to_play_missing_input', __( 'Pick an artist and a city.', 'extrachill-events' ), array( 'status' => 400 ) );
 		}
@@ -184,16 +186,19 @@ class WhereToPlayService {
 			return $admitted;
 		}
 
-		$key    = self::cache_key( $artist, $city, $venue_limit, $act_limit );
+		$resolved = $this->resolve( $artist, $city );
+		if ( is_wp_error( $resolved ) ) {
+			return $resolved;
+		}
+		list( $artist_term, $city_term ) = $resolved;
+
+		$key    = self::cache_key( (int) $artist_term['term_id'], (int) $city_term['term_id'], $venue_limit, $act_limit );
 		$cached = ( $this->cache_get )( $key );
 		$hit    = is_array( $cached ) && isset( $cached['venues'], $cached['acts'] );
 		if ( $hit ) {
 			$result = $cached;
 		} else {
-			$result = $this->compute( $artist, $city, $venue_limit, $act_limit );
-			if ( is_wp_error( $result ) ) {
-				return $result;
-			}
+			$result = $this->compute_resolved( $artist_term, $city_term, $venue_limit, $act_limit );
 			( $this->cache_set )( $key, $result, self::CACHE_TTL );
 		}
 
@@ -223,16 +228,38 @@ class WhereToPlayService {
 	}
 
 	/**
-	 * Cache key for one (reference, city, caps) pair.
+	 * Cache key for one resolved (reference, city, caps) tuple.
 	 *
-	 * @param string $artist      Artist slug.
-	 * @param string $city        City slug.
-	 * @param int    $venue_limit Venue cap.
-	 * @param int    $act_limit   Act cap.
+	 * Keyed on term IDs, not raw input, so every spelling of a city
+	 * (`charleston`, `Charleston`, `Charleston, SC`) shares one entry.
+	 *
+	 * @param int $artist_id   Artist term ID.
+	 * @param int $city_id     City location term ID.
+	 * @param int $venue_limit Venue cap.
+	 * @param int $act_limit   Act cap.
 	 * @return string
 	 */
-	public static function cache_key( string $artist, string $city, int $venue_limit, int $act_limit ): string {
-		return 'ec_wtp_' . md5( implode( '|', array( self::CACHE_VERSION, 'artist', $artist, $city, $venue_limit, $act_limit ) ) );
+	public static function cache_key( int $artist_id, int $city_id, int $venue_limit, int $act_limit ): string {
+		return 'ec_wtp_' . md5( implode( '|', array( self::CACHE_VERSION, 'artist', $artist_id, $city_id, $venue_limit, $act_limit ) ) );
+	}
+
+	/**
+	 * Resolve the reference artist and the city terms.
+	 *
+	 * @param string $artist_slug Artist slug.
+	 * @param string $city        City slug or label.
+	 * @return array|\WP_Error array{0:array,1:array} artist and city rows.
+	 */
+	public function resolve( string $artist_slug, string $city ) {
+		$artist = $this->graph->resolve_artist( $artist_slug );
+		if ( null === $artist ) {
+			return new \WP_Error( 'where_to_play_unknown_artist', __( 'We could not find that artist on the calendar.', 'extrachill-events' ), array( 'status' => 404 ) );
+		}
+		$city_term = $this->graph->resolve_city( $city );
+		if ( null === $city_term ) {
+			return new \WP_Error( 'where_to_play_unknown_city', __( 'We could not find that city on the calendar.', 'extrachill-events' ), array( 'status' => 404 ) );
+		}
+		return array( $artist, $city_term );
 	}
 
 	/**
@@ -274,21 +301,29 @@ class WhereToPlayService {
 	 * Compute the uncached result from bounded graph reads.
 	 *
 	 * @param string $artist_slug Artist slug.
-	 * @param string $city_slug   City slug.
+	 * @param string $city        City slug or label.
 	 * @param int    $venue_limit Venue cap.
 	 * @param int    $act_limit   Act cap.
 	 * @return array|\WP_Error
 	 */
-	public function compute( string $artist_slug, string $city_slug, int $venue_limit, int $act_limit ) {
-		$artist = $this->graph->resolve_artist( $artist_slug );
-		if ( null === $artist ) {
-			return new \WP_Error( 'where_to_play_unknown_artist', __( 'We could not find that artist on the calendar.', 'extrachill-events' ), array( 'status' => 404 ) );
+	public function compute( string $artist_slug, string $city, int $venue_limit, int $act_limit ) {
+		$resolved = $this->resolve( $artist_slug, $city );
+		if ( is_wp_error( $resolved ) ) {
+			return $resolved;
 		}
-		$city = $this->graph->resolve_city( $city_slug );
-		if ( null === $city ) {
-			return new \WP_Error( 'where_to_play_unknown_city', __( 'We could not find that city on the calendar.', 'extrachill-events' ), array( 'status' => 404 ) );
-		}
+		return $this->compute_resolved( $resolved[0], $resolved[1], $venue_limit, $act_limit );
+	}
 
+	/**
+	 * Compute the uncached result for already-resolved terms.
+	 *
+	 * @param array $artist      Artist row { term_id, name, slug }.
+	 * @param array $city        City row { term_id, name, slug, term_ids }.
+	 * @param int   $venue_limit Venue cap.
+	 * @param int   $act_limit   Act cap.
+	 * @return array
+	 */
+	private function compute_resolved( array $artist, array $city, int $venue_limit, int $act_limit ): array {
 		$now        = ( $this->now )();
 		$ref_since  = gmdate( 'Y-m-d H:i:s', $now - 730 * 86400 );
 		$ref_until  = gmdate( 'Y-m-d H:i:s', $now + 180 * 86400 );
