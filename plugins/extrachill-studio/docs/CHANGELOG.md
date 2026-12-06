@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.30.3] - 2026-12-06
+
+### Changed
+- remove wp-admin review queue page
+
 ## [0.30.2] - 2026-12-04
 
 ### Fixed
