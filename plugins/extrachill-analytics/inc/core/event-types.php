@@ -95,7 +95,10 @@ const EC_ANALYTICS_EVENT_REDIRECT_FIRE     = 'redirect_fire';
  *   same_site|network). Fires for links inside the post body only, so it is
  *   the crosslink-density measurement (#1436).
  * - calendar_query: trigger, scope, has_date_range, search_term, taxonomies
- *   (taxonomy to term slugs), archive_taxonomy, archive_term, result_count, route.
+ *   (taxonomy to term slugs), archive_taxonomy, archive_term, result_count, route,
+ *   and optional fallback_shown (bool) / fallback_count (int >= 0). result_count
+ *   is always the requested query's count (0 when an empty-archive fallback
+ *   rendered); fallback_count is the number of fallback events/items shown.
  *   search_term is normalized server-side before storage (trim, collapse
  *   internal whitespace, mb_strtolower, cap 100 characters); a term that is
  *   empty after normalization (e.g. a search-box clear) is dropped, so a

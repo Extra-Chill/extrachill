@@ -16,15 +16,17 @@ defined( 'ABSPATH' ) || exit;
  * @return array Report buckets.
  */
 function extrachill_analytics_calendar_query_report( int $days, int $blog_id, int $limit ): array {
-	$triggers = array();
-	$visitors = array();
-	$top      = array(
+	$triggers  = array();
+	$visitors  = array();
+	$top       = array(
 		'scopes'                   => array(),
 		'taxonomies'               => array(),
 		'search_terms'             => array(),
 		'zero_result_search_terms' => array(),
 	);
-	$zeros    = 0;
+	$zeros     = 0;
+	$total     = 0;
+	$fallbacks = 0;
 
 	foreach ( extrachill_analytics_calendar_query_human_rows( $days, $blog_id ) as $row ) {
 		$data    = $row['data'];
@@ -34,8 +36,12 @@ function extrachill_analytics_calendar_query_report( int $days, int $blog_id, in
 		if ( '' !== $row['visitor_id'] ) {
 			$visitors[ $trigger ][ $row['visitor_id'] ] = true;
 		}
+		++$total;
 		if ( 0 === ( $data['result_count'] ?? null ) ) {
 			++$zeros;
+		}
+		if ( true === ( $data['fallback_shown'] ?? null ) ) {
+			++$fallbacks;
 		}
 
 		// Search terms are re-normalized here so pre-normalization rows group too.
@@ -58,8 +64,11 @@ function extrachill_analytics_calendar_query_report( int $days, int $blog_id, in
 	}
 
 	$result = array(
-		'triggers'     => array(),
-		'zero_results' => $zeros,
+		'triggers'                      => array(),
+		'zero_results'                  => $zeros,
+		'fallback_shown'                => $fallbacks,
+		'fallback_rate'                 => $total > 0 ? round( $fallbacks / $total, 4 ) : 0.0,
+		'fallback_rate_of_zero_results' => $zeros > 0 ? round( $fallbacks / $zeros, 4 ) : 0.0,
 	);
 	foreach ( $triggers as $trigger => $count ) {
 		$result['triggers'][] = array(

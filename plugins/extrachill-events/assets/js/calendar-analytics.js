@@ -49,7 +49,14 @@
   }
 
   function trackQuery(event) {
-    const { trigger, query, archive, result_count: count } = event.detail || {};
+    const {
+      trigger,
+      query,
+      archive,
+      result_count: count,
+      fallback_shown: fallbackShown,
+      fallback_count: fallbackCount,
+    } = event.detail || {};
     if (
       !triggers.has(trigger) ||
       !query ||
@@ -68,6 +75,14 @@
       result_count: count,
       route: config.route || "other",
     };
+    // Optional empty-archive fallback fields (data-machine-events). result_count
+    // stays the requested query's count; fallback_count is what was shown instead.
+    if (typeof fallbackShown === "boolean") {
+      data.fallback_shown = fallbackShown;
+    }
+    if (Number.isSafeInteger(fallbackCount) && fallbackCount >= 0) {
+      data.fallback_count = fallbackCount;
+    }
     const term = query.search_term ?? query.event_search;
     if (query.has_search !== false && typeof term === "string") {
       const normalized = normalizeSearchTerm(term);
