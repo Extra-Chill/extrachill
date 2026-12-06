@@ -985,6 +985,16 @@ Opportunity formula (unchanged except for combined demand): `(5 * ga.sessions + 
 
 Targeted tests: `vendor/bin/phpunit -c phpunit-market-report-unit.xml.dist`.
 
+Each location also carries `subscriptions` (`digest_subscribers`, `pending_guest_requests`, `new_digest_subscribers` in the `days` window, and `venue_update_subscribers` summed over the location's venues) and `calendar_demand` (`archive_landings`, `zero_result_landings`, and `zero_result_scope_queries` from human `calendar_query` events; venue archives roll up to their locations). The top-level `uncovered_demand` lists location and venue archives with zero-result human traffic, ranked by count and capped at 50. Sort by `subscribers` or `demand`. Subscriber counts come from the counts-only `extrachill_users_entity_subscription_counts()` reader; calendar demand comes from `extrachill_analytics_calendar_archive_demand()`. Both degrade to zero when their owning plugin is absent.
+
+### `extrachill/local-scene-digest-subscriber-summary`
+
+- **Purpose:** Network-wide Local Scene digest demand: confirmed subscribers summed across cities, the number of cities with at least one subscriber, and pending guest requests. Counts only; never returns an audience.
+- **Input:** none.
+- **Output:** `object {total_subscribers: integer, cities: integer, pending_guest_requests: integer}`.
+- **Permission:** `current_user_can('manage_options')`.
+- **Exposure:** `show_in_rest: false`; read by `wp extrachill platform health` for the events site `digest_subscribers` cell.
+
 ## Where To Play
 
 Registration: [`WhereToPlayAbilities.php`](../inc/Abilities/WhereToPlayAbilities.php). Logic: [`inc/core/WhereToPlay/`](../inc/core/WhereToPlay/).

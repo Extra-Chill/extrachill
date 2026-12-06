@@ -150,7 +150,7 @@ function extrachill_analytics_calendar_archive_demand( int $days, int $blog_id )
  *   this week, this weekend), attributed to the archive term, or to each
  *   filtered location/venue slug when not on a location/venue archive.
  *
- * @param array<int, array<string, mixed>> $rows Calendar query event_data arrays.
+ * @param array<int, mixed> $rows Calendar query event_data arrays; non-array rows are skipped.
  * @return array<string, array{taxonomy:string,slug:string,landings:int,zero_result_landings:int,zero_result_events:int,zero_result_scope_queries:int}> Keyed "{taxonomy}:{slug}", key-sorted.
  */
 function extrachill_analytics_aggregate_calendar_archive_demand( array $rows ): array {
@@ -173,7 +173,7 @@ function extrachill_analytics_aggregate_calendar_archive_demand( array $rows ): 
 	};
 
 	foreach ( $rows as $data ) {
-		if ( ! extrachill_analytics_is_human_calendar_query( $data ) ) {
+		if ( ! is_array( $data ) || ! extrachill_analytics_is_human_calendar_query( $data ) ) {
 			continue;
 		}
 
