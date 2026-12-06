@@ -100,6 +100,17 @@ wp --url=https://events.extrachill.com --user=1 extrachill venues expand-report 
 run small-room queries (live music bar, dive bar live music, small concert venue,
 listening room) on top of the default query; results merge by place ID.
 
+### Guest digest requests
+
+Thin adapter over the admin-only `extrachill/list-guest-digest-requests` Events
+ability. Lists every email-only weekly digest request with its confirm-email
+delivery record (`queued`, `sent` or `failed`, sends, reminder). Emails are masked.
+
+```bash
+wp --url=https://events.extrachill.com --user=1 extrachill events digest-requests --status=pending
+wp --url=https://events.extrachill.com --user=1 extrachill events digest-requests --format=json
+```
+
 ### Shop
 
 Operator commands for the Shop site. Each one is a thin adapter over an

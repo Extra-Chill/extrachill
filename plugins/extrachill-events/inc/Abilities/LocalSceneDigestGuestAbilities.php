@@ -10,8 +10,12 @@
  *   unsubscribe page. Domain behavior lives in inc/core/local-scene-digest.php;
  *   extrachill-api serves it at extrachill/v1/local-scene-digest/unsubscribe.
  *
- * Both are hidden from the generic REST runner: the signature, not the
- * WordPress session, is the authorization.
+ * - extrachill/list-guest-digest-requests: admin-only operator read of every
+ *   guest digest request row with its confirm-email delivery fields (#2268).
+ *   Emails are masked. Surfaced by `wp extrachill events digest-requests`.
+ *
+ * All are hidden from the generic REST runner: for the first two the
+ * signature, not the WordPress session, is the authorization.
  *
  * @package ExtraChillEvents\Abilities
  */
@@ -153,6 +157,88 @@ class LocalSceneDigestGuestAbilities {
 					),
 				),
 			)
+		);
+
+		$nullable_int = array( 'type' => array( 'integer', 'null' ) );
+		wp_register_ability(
+			'extrachill/list-guest-digest-requests',
+			array(
+				'label'               => __( 'List Guest Digest Requests', 'extrachill-events' ),
+				'description'         => __( 'List every email-only Local Scene digest request with its confirm-email delivery record (queued, sent or failed), confirmation time and one-time reminder. Emails are masked.', 'extrachill-events' ),
+				'category'            => 'extrachill-events',
+				'input_schema'        => array(
+					'type'                 => 'object',
+					'properties'           => array(
+						'status' => array(
+							'type'        => 'string',
+							'enum'        => array( 'pending', 'confirmed', 'all' ),
+							'default'     => 'all',
+							'description' => __( 'Filter rows: pending (unconfirmed), confirmed, or all.', 'extrachill-events' ),
+						),
+					),
+					'additionalProperties' => false,
+				),
+				'output_schema'       => array(
+					'type'       => 'object',
+					'properties' => array(
+						'status'   => array( 'type' => 'string' ),
+						'total'    => array( 'type' => 'integer' ),
+						'requests' => array(
+							'type'  => 'array',
+							'items' => array(
+								'type'       => 'object',
+								'properties' => array(
+									'user_id'         => array( 'type' => 'integer' ),
+									'email'           => array( 'type' => 'string' ),
+									'slug'            => array( 'type' => 'string' ),
+									'status'          => array( 'type' => 'string' ),
+									'requested_at'    => $nullable_int,
+									'confirmed_at'    => $nullable_int,
+									'email_status'    => array( 'type' => array( 'string', 'null' ) ),
+									'email_queued_at' => $nullable_int,
+									'email_action_id' => $nullable_int,
+									'email_error'     => array( 'type' => array( 'string', 'null' ) ),
+									'email_sent_at'   => $nullable_int,
+									'sends'           => $nullable_int,
+									'reminded_at'     => $nullable_int,
+								),
+							),
+						),
+					),
+					'required'   => array( 'status', 'total', 'requests' ),
+				),
+				'execute_callback'    => array( $this, 'list_requests' ),
+				'permission_callback' => static fn(): bool => current_user_can( 'manage_options' ),
+				'meta'                => array(
+					'show_in_rest' => false,
+					'annotations'  => array(
+						'readonly'    => true,
+						'idempotent'  => true,
+						'destructive' => false,
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * List guest digest request rows for operators.
+	 *
+	 * @param array<string, mixed> $input Validated ability input.
+	 * @return array<string, mixed>|\WP_Error
+	 */
+	public function list_requests( array $input = array() ) {
+		if ( ! function_exists( 'extrachill_events_list_guest_digest_requests' ) ) {
+			return new \WP_Error( 'guest_digest_unavailable', __( 'Guest digest requests are unavailable on this site.', 'extrachill-events' ), array( 'status' => 503 ) );
+		}
+
+		$status = in_array( $input['status'] ?? 'all', array( 'pending', 'confirmed', 'all' ), true ) ? (string) ( $input['status'] ?? 'all' ) : 'all';
+		$rows   = extrachill_events_list_guest_digest_requests( $status );
+
+		return array(
+			'status'   => $status,
+			'total'    => count( $rows ),
+			'requests' => $rows,
 		);
 	}
 
