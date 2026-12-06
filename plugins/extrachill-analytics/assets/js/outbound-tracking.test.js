@@ -68,7 +68,8 @@ afterEach( () => {
 } );
 
 it( 'tracks the manual submit CTA and explicit client steps, not clicks inside the form', () => {
-	const submissionStepEndpoint = '/wp-json/wp-abilities/v1/abilities/extrachill/track-event-submission-step/run';
+	const submissionStepEndpoint =
+		'/wp-json/wp-abilities/v1/abilities/extrachill/track-event-submission-step/run';
 	window.history.pushState( {}, '', '/submit/?private=1' );
 	document.body.innerHTML = `<form id="manual" data-ec-track="off">
 		<input name="contact_email" value="private@example.test">
@@ -80,13 +81,26 @@ it( 'tracks the manual submit CTA and explicit client steps, not clicks inside t
 	form.querySelector( 'input' ).click();
 	form.querySelector( 'button' ).click();
 	for ( const detail of [ {}, { reason: 'turnstile_missing' } ] ) {
-		document.dispatchEvent( new CustomEvent( 'extrachill:event-submission-step', { detail } ) );
+		document.dispatchEvent(
+			new CustomEvent( 'extrachill:event-submission-step', { detail } )
+		);
 	}
 
-	expect( calls.map( ( call ) => call.endpoint ) ).toEqual( [ CTA_ENDPOINT, submissionStepEndpoint, submissionStepEndpoint ] );
-	expect( calls[ 0 ].input.input.cta_override ).toBe( 'events_submission_form' );
-	expect( calls[ 1 ].input.input ).toEqual( { source_url: 'http://localhost/submit/' } );
-	expect( calls[ 2 ].input.input ).toEqual( { source_url: 'http://localhost/submit/', reason: 'turnstile_missing' } );
+	expect( calls.map( ( call ) => call.endpoint ) ).toEqual( [
+		CTA_ENDPOINT,
+		submissionStepEndpoint,
+		submissionStepEndpoint,
+	] );
+	expect( calls[ 0 ].input.input.cta_override ).toBe(
+		'events_submission_form'
+	);
+	expect( calls[ 1 ].input.input ).toEqual( {
+		source_url: 'http://localhost/submit/',
+	} );
+	expect( calls[ 2 ].input.input ).toEqual( {
+		source_url: 'http://localhost/submit/',
+		reason: 'turnstile_missing',
+	} );
 } );
 
 describe( 'cta_click', () => {
@@ -200,6 +214,152 @@ describe( 'cta_click', () => {
 		expect( ctaCall.input.input.dest ).toBe(
 			'open.spotify.com/artist/123'
 		);
+	} );
+
+	function clickCta( selector ) {
+		document
+			.querySelector( selector )
+			.dispatchEvent( new MouseEvent( 'click', { bubbles: true } ) );
+	}
+
+	function ctaInputs( calls ) {
+		return calls
+			.filter( ( c ) => c.endpoint === CTA_ENDPOINT )
+			.map( ( c ) => c.input.input );
+	}
+
+	it( 'labels a tracked form from its submit button, never the form text', () => {
+		document.body.innerHTML = `<main><form data-ec-track="events_submission_form">
+			<label>Your Name * <input name="name" value="Jane"></label>
+			<p>Submitting as authenticsoundmanagement Have a flyer?</p>
+			<button type="submit"><span>Send Submission</span></button>
+		</form></main>`;
+		const calls = loadTracker( baseConfig );
+		document
+			.querySelector( 'form' )
+			.addEventListener( 'submit', ( e ) => e.preventDefault() );
+
+		clickCta( 'button span' );
+		clickCta( 'p' );
+		clickCta( 'input' );
+
+		const inputs = ctaInputs( calls );
+		// Only the button click is attributable; text/field clicks inside an
+		// unnamed container are skipped instead of leaking its text.
+		expect( inputs ).toHaveLength( 1 );
+		expect( inputs[ 0 ].label ).toBe( 'Send Submission' );
+		expect( inputs[ 0 ].cta_override ).toBe( 'events_submission_form' );
+	} );
+
+	it( 'resolves a plain inner control inside a tracked container', () => {
+		document.body.innerHTML = `<main><div data-ec-track="promo-box">
+			<p>Long promo copy that must never be a label.</p>
+			<a href="/join/">Join now</a>
+		</div></main>`;
+		const calls = loadTracker( baseConfig );
+
+		clickCta( 'a' );
+
+		const inputs = ctaInputs( calls );
+		expect( inputs ).toHaveLength( 1 );
+		expect( inputs[ 0 ].label ).toBe( 'Join now' );
+		expect( inputs[ 0 ].dest ).toBe( 'localhost/join/' );
+		expect( inputs[ 0 ].cta_override ).toBe( 'promo-box' );
+	} );
+
+	it( 'falls back to a container heading or explicit label, not its text', () => {
+		document.body.innerHTML = `<main>
+			<section data-ec-track="with-heading"><h2>Get updates</h2><p id="a">Body copy here.</p></section>
+			<section data-ec-track="with-label" data-ec-track-label="Promo"><h2>Ignored</h2><p id="b">Body.</p></section>
+		</main>`;
+		const calls = loadTracker( baseConfig );
+
+		clickCta( '#a' );
+		clickCta( '#b' );
+
+		expect( ctaInputs( calls ).map( ( i ) => i.label ) ).toEqual( [
+			'Get updates',
+			'Promo',
+		] );
+	} );
+
+	it( 'labels a card link from its heading, not the whole card', () => {
+		document.body.innerHTML = `<main><a class="power-network-card" href="/artists/" data-ec-track="power-artist">
+			<h3>Artist Platform</h3>
+			<p>115 artist profiles</p>
+			<p>A free link page and profile for every artist.</p>
+			<span>Explore</span>
+		</a></main>`;
+		const calls = loadTracker( baseConfig );
+
+		clickCta( 'a p' );
+
+		const inputs = ctaInputs( calls );
+		expect( inputs ).toHaveLength( 1 );
+		expect( inputs[ 0 ].label ).toBe( 'Artist Platform' );
+		expect( inputs[ 0 ].cta_override ).toBe( 'power-artist' );
+	} );
+
+	it( 'prefers data-ec-track-label, then aria-label, on a control', () => {
+		document.body.innerHTML = `
+			<button id="x" data-ec-track="a" data-ec-track-label="Explicit" aria-label="Aria">Text</button>
+			<button id="y" data-ec-track="b" aria-label="Close dialog">×</button>`;
+		const calls = loadTracker( baseConfig );
+
+		clickCta( '#x' );
+		clickCta( '#y' );
+
+		expect( ctaInputs( calls ).map( ( i ) => i.label ) ).toEqual( [
+			'Explicit',
+			'Close dialog',
+		] );
+	} );
+
+	it( 'never leaks newsletter aria-live status copy into the label', () => {
+		document.body.innerHTML = `<main><form data-newsletter-form data-ec-track="newsletter-navigation">
+			<input type="email" name="email" value="reader@example.test" aria-label="Email address">
+			<button type="submit" class="button-secondary">Subscribe<span aria-live="polite">Subscribing...</span></button>
+			<p data-newsletter-feedback class="notice" aria-live="polite">Processed 1 emails: 1 subscribed, 0 failed</p>
+		</form></main>`;
+		const calls = loadTracker( baseConfig );
+		document
+			.querySelector( 'form' )
+			.addEventListener( 'submit', ( e ) => e.preventDefault() );
+
+		clickCta( 'button' );
+		clickCta( '[data-newsletter-feedback]' );
+		clickCta( 'input' );
+
+		const inputs = ctaInputs( calls );
+		expect( inputs ).toHaveLength( 1 );
+		expect( inputs[ 0 ].label ).toBe( 'Subscribe' );
+		expect( inputs[ 0 ].cta_override ).toBe( 'newsletter-navigation' );
+		expect( JSON.stringify( calls ) ).not.toContain( 'reader@example' );
+		expect( JSON.stringify( calls ) ).not.toContain( 'Subscribing' );
+	} );
+
+	it( 'does not inherit an "off" container id onto a control', () => {
+		document.body.innerHTML =
+			'<div data-ec-track="off"><a class="button-primary" href="/x/">Go</a></div>';
+		const calls = loadTracker( baseConfig );
+
+		clickCta( 'a' );
+
+		const inputs = ctaInputs( calls );
+		expect( inputs ).toHaveLength( 1 );
+		expect( inputs[ 0 ].label ).toBe( 'Go' );
+		expect( inputs[ 0 ].cta_override ).toBeUndefined();
+	} );
+
+	it( 'caps labels at 80 characters', () => {
+		document.body.innerHTML = `<button data-ec-track="long">${ 'x'.repeat(
+			200
+		) }</button>`;
+		const calls = loadTracker( baseConfig );
+
+		clickCta( 'button' );
+
+		expect( ctaInputs( calls )[ 0 ].label ).toHaveLength( 80 );
 	} );
 
 	it( 'can fire both outbound_click and cta_click for one off-network button click', () => {
