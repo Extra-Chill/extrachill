@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.71.1] - 2026-12-06
+
+### Fixed
+- resolve 'City, ST' input in where-to-play lookup
+
 ## [0.71.0] - 2026-12-06
 
 ### Added
