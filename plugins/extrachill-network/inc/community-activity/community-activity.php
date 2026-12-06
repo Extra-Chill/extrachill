@@ -8,23 +8,19 @@
  * The feed itself (forum topics and replies merged with network comments and
  * any other `ec_activity_feed_sources` source) is built by
  * extrachill_build_activity_feed() in extrachill-community. That plugin is
- * only active on the community site and switch_to_blog() does not load it, so
- * this adapter reads the feed through its portable cross-site door, the
- * `extrachill/community-recent-public-activity` ability, via
- * ec_cross_site_rest_request() (in-process on the community site, HTTP
- * loopback elsewhere). Nothing here queries or merges activity.
- *
- * Results are read as an anonymous viewer and cached network-wide.
+ * only active on the community site and switch_to_blog() does not load it.
+ * The community site therefore publishes the
+ * `extrachill/community-recent-public-activity` result into its own blog
+ * cache as the `community-recent-activity` owner projection (see
+ * inc/owner-projections/owner-projections.php), and this adapter reads it
+ * in-process. Page renders never make an HTTP request: a cold miss renders
+ * the empty state and schedules a refresh on the community site.
  *
  * @package ExtraChill\Network
  */
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
-}
-
-if ( ! defined( 'EXTRACHILL_COMMUNITY_ACTIVITY_CACHE_TTL' ) ) {
-	define( 'EXTRACHILL_COMMUNITY_ACTIVITY_CACHE_TTL', 10 * MINUTE_IN_SECONDS );
 }
 
 if ( ! function_exists( 'extrachill_get_community_activity_items' ) ) {
@@ -39,7 +35,7 @@ if ( ! function_exists( 'extrachill_get_community_activity_items' ) ) {
 	 *                                    (discussion, reply, comment).
 	 *                                    Default every type.
 	 * }
-	 * @return array[] Activity items, newest first.
+	 * @return array[] Activity items, newest first. Empty on a cold miss.
 	 */
 	function extrachill_get_community_activity_items( $limit = 5, $args = array() ) {
 		$input = array( 'limit' => max( 1, min( 20, absint( $limit ) ) ) );
@@ -47,40 +43,20 @@ if ( ! function_exists( 'extrachill_get_community_activity_items' ) ) {
 			$input['activity_types'] = array_values( array_map( 'strval', (array) $args['activity_types'] ) );
 		}
 
-		$cache_key = 'ec_community_activity_' . md5( (string) wp_json_encode( $input ) );
-		$cached    = get_site_transient( $cache_key );
-		if ( is_array( $cached ) ) {
-			return $cached;
+		$projection = function_exists( 'ec_get_owner_projection' )
+			? ec_get_owner_projection( 'community-recent-activity', $input )
+			: null;
+		if ( null === $projection ) {
+			return array();
 		}
 
 		$items = array();
-		$ttl   = MINUTE_IN_SECONDS;
-		if ( function_exists( 'ec_cross_site_rest_request' ) ) {
-			$response = ec_cross_site_rest_request(
-				'community',
-				'GET',
-				'/wp-abilities/v1/abilities/extrachill/community-recent-public-activity/run',
-				array(
-					'query'   => array( 'input' => $input ),
-					'user_id' => 0,
-					'timeout' => 5,
-				)
-			);
-
-			if ( is_array( $response ) && isset( $response['items'] ) && is_array( $response['items'] ) ) {
-				foreach ( $response['items'] as $activity ) {
-					$item = extrachill_map_community_activity_item( $activity );
-					if ( $item ) {
-						$items[] = $item;
-					}
-				}
-				$ttl = EXTRACHILL_COMMUNITY_ACTIVITY_CACHE_TTL;
+		foreach ( $projection['items'] as $activity ) {
+			$item = extrachill_map_community_activity_item( $activity );
+			if ( $item ) {
+				$items[] = $item;
 			}
 		}
-
-		// A failed read is cached briefly so an unreachable community site does
-		// not cost a loopback on every page view.
-		set_site_transient( $cache_key, $items, $ttl );
 
 		return $items;
 	}

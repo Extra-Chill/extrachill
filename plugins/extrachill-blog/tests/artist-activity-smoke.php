@@ -82,7 +82,7 @@ assert_same( array(), extrachill_blog_get_artist_activity_badges( array( 'venue'
 assert_same( array(), extrachill_blog_build_artist_activity_item( 'Coverage', 'https://example.test/coverage', '2026-07-14', 'Editorial coverage' )['relationships'], 'Non-event activity rows must not gain relationship badges.' );
 
 $artist_pillar_source = file_get_contents( dirname( __DIR__ ) . '/inc/archive/artist-pillar.php' );
-assert_true( false !== strpos( $artist_pillar_source, 'extrachill/community-recent-public-activity' ), 'Community activity must use the owner projection.' );
+assert_true( false !== strpos( $artist_pillar_source, "'community-recent-activity'" ), 'Community activity must use the owner projection.' );
 assert_true( false !== strpos( $artist_pillar_source, 'class="entity-pillar-activity-title"' ), 'Activity titles must emit the dedicated title class.' );
 $entity_pillar_css = file_get_contents( dirname( __DIR__ ) . '/assets/css/entity-pillar.css' );
 assert_true( false === strpos( $entity_pillar_css, '.entity-pillar-activity-item a' ), 'Activity styles must not target every item link, including taxonomy badges.' );
