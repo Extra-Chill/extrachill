@@ -119,7 +119,7 @@ function ec_owner_projection_definitions() {
  */
 function ec_owner_projection_definition( $name ) {
 	$definitions = ec_owner_projection_definitions();
-	return isset( $definitions[ $name ] ) && is_array( $definitions[ $name ] ) ? $definitions[ $name ] : null;
+	return $definitions[ $name ] ?? null;
 }
 
 /**
@@ -311,10 +311,10 @@ function ec_schedule_owner_projection_event( $site_key, $hook, array $args, $del
 	return ec_owner_projection_on_blog(
 		$site_key,
 		static function () use ( $hook, $args, $delay ) {
-			if ( false !== wp_next_scheduled( $hook, $args ) ) {
+			if ( false !== wp_next_scheduled( $hook, array_values( $args ) ) ) {
 				return true;
 			}
-			return true === wp_schedule_single_event( time() + max( 0, (int) $delay ), $hook, $args );
+			return true === wp_schedule_single_event( time() + max( 0, (int) $delay ), $hook, array_values( $args ) );
 		}
 	);
 }
@@ -351,6 +351,7 @@ function ec_owner_projection_on_blog( $site_key, callable $callback, $fallback =
 /**
  * The current blog's pending set.
  *
+ * @phpstan-impure
  * @return array<string,array{name:string,input:array}> Pending entries keyed by projection key.
  */
 function ec_owner_projection_pending() {
@@ -446,7 +447,7 @@ function ec_drain_owner_projections() {
 
 	$built = 0;
 	foreach ( $batch as $entry ) {
-		if ( is_array( $entry ) && isset( $entry['name'], $entry['input'] ) && null !== ec_build_owner_projection( (string) $entry['name'], $entry['input'] ) ) {
+		if ( null !== ec_build_owner_projection( $entry['name'], $entry['input'] ) ) {
 			++$built;
 		}
 	}
@@ -498,7 +499,7 @@ function ec_owner_projection_is_owner_blog( array $definition ) {
  */
 function ec_build_owner_projection( $name, $input ) {
 	$definition = ec_owner_projection_definition( (string) $name );
-	if ( null === $definition || ! is_array( $input ) || ! ec_owner_projection_is_owner_blog( $definition ) ) {
+	if ( null === $definition || ! ec_owner_projection_is_owner_blog( $definition ) ) {
 		return null;
 	}
 
@@ -620,7 +621,7 @@ function ec_rebuild_owner_projection( $name ) {
 function ec_owner_projection_backstop() {
 	$built = 0;
 	foreach ( ec_owner_projection_definitions() as $name => $definition ) {
-		if ( is_array( $definition ) && ec_owner_projection_is_owner_blog( $definition ) ) {
+		if ( ec_owner_projection_is_owner_blog( $definition ) ) {
 			$built += ec_rebuild_owner_projection( (string) $name );
 		}
 	}
@@ -635,7 +636,7 @@ function ec_owner_projection_backstop() {
  */
 function ec_owner_projection_register_backstop() {
 	foreach ( ec_owner_projection_definitions() as $definition ) {
-		if ( is_array( $definition ) && ec_owner_projection_is_owner_blog( $definition ) ) {
+		if ( ec_owner_projection_is_owner_blog( $definition ) ) {
 			if ( ! wp_next_scheduled( EC_OWNER_PROJECTION_BACKSTOP_HOOK ) ) {
 				wp_schedule_event( time(), 'hourly', EC_OWNER_PROJECTION_BACKSTOP_HOOK );
 			}

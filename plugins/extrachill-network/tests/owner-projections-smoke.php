@@ -120,13 +120,22 @@ function wp_get_object_terms( $post_id ) {
 function get_post_type( $post_id ) {
 	return $GLOBALS['op_post_types'][ $post_id ] ?? false;
 }
+final class WP_Term {
+	public $slug = '';
+}
+
 function get_term_by( $field, $value ) {
 	$slugs = array(
 		31 => 'old-artist',
 		32 => 'kept-artist',
 		33 => 'new-artist',
 	);
-	return isset( $slugs[ $value ] ) ? (object) array( 'slug' => $slugs[ $value ] ) : false;
+	if ( ! isset( $slugs[ $value ] ) ) {
+		return false;
+	}
+	$term       = new WP_Term();
+	$term->slug = $slugs[ $value ];
+	return $term;
 }
 function get_comment( $comment_id ) {
 	return $GLOBALS['op_comments'][ $comment_id ] ?? null;

@@ -71,7 +71,7 @@ function ec_owner_projection_event_artist_slugs( $post_id ) {
  * @return void
  */
 function ec_owner_projection_event_saved( $post_id, $post ) {
-	if ( ! ec_owner_projection_on_site( 'events' ) || ! is_object( $post ) || EC_OWNER_PROJECTION_EVENT_POST_TYPE !== ( $post->post_type ?? '' ) ) {
+	if ( ! ec_owner_projection_on_site( 'events' ) || EC_OWNER_PROJECTION_EVENT_POST_TYPE !== $post->post_type ) {
 		return;
 	}
 
@@ -117,8 +117,8 @@ function ec_owner_projection_event_terms_set( $object_id, $terms, $tt_ids, $taxo
 	$slugs = array();
 	foreach ( $changed as $tt_id ) {
 		$term = get_term_by( 'term_taxonomy_id', (int) $tt_id, 'artist' );
-		if ( is_object( $term ) && isset( $term->slug ) ) {
-			$slugs[] = (string) $term->slug;
+		if ( $term instanceof WP_Term ) {
+			$slugs[] = $term->slug;
 		}
 	}
 
@@ -134,7 +134,7 @@ function ec_owner_projection_event_terms_set( $object_id, $terms, $tt_ids, $taxo
  * @return void
  */
 function ec_owner_projection_forum_post_transition( $new_status, $old_status, $post ) {
-	if ( ! ec_owner_projection_on_site( 'community' ) || ! is_object( $post ) ) {
+	if ( ! ec_owner_projection_on_site( 'community' ) ) {
 		return;
 	}
 
@@ -142,7 +142,7 @@ function ec_owner_projection_forum_post_transition( $new_status, $old_status, $p
 		function_exists( 'bbp_get_topic_post_type' ) ? bbp_get_topic_post_type() : 'topic',
 		function_exists( 'bbp_get_reply_post_type' ) ? bbp_get_reply_post_type() : 'reply',
 	);
-	if ( ! in_array( $post->post_type ?? '', $forum_types, true ) ) {
+	if ( ! in_array( $post->post_type, $forum_types, true ) ) {
 		return;
 	}
 
@@ -160,7 +160,7 @@ function ec_owner_projection_forum_post_transition( $new_status, $old_status, $p
  */
 function ec_owner_projection_comment_inserted( $comment_id, $comment ) {
 	unset( $comment_id );
-	if ( is_object( $comment ) && '1' === (string) ( $comment->comment_approved ?? '' ) ) {
+	if ( '1' === $comment->comment_approved ) {
 		ec_schedule_owner_projection_rebuild( 'community-recent-activity' );
 	}
 }
@@ -186,7 +186,7 @@ function ec_owner_projection_comment_transition( $new_status, $old_status ) {
  */
 function ec_owner_projection_comment_changed( $comment_id ) {
 	$comment = get_comment( (int) $comment_id );
-	if ( is_object( $comment ) && '1' === (string) ( $comment->comment_approved ?? '' ) ) {
+	if ( $comment instanceof WP_Comment && '1' === $comment->comment_approved ) {
 		ec_schedule_owner_projection_rebuild( 'community-recent-activity' );
 	}
 }
