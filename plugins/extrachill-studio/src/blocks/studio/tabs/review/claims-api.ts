@@ -99,7 +99,7 @@ export const reviewClaim = (
 /**
  * Normalize an apiFetch rejection.
  *
- * @param error   The thrown value.
+ * @param error    The thrown value.
  * @param fallback Message when the error carries none.
  */
 export const claimError = ( error: unknown, fallback: string ): ClaimError => {

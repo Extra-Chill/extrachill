@@ -40,6 +40,20 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 				'permission_callback' => '__return_true',
 			)
 		);
+		// Claim submit and review queue notifications through the network mailer.
+		$this->ec_register_test_ability(
+			'datamachine/send-email-queued',
+			array(
+				'label'               => 'Test queued email',
+				'description'         => 'Accepts claim notifications without sending mail.',
+				'category'            => 'extrachill-artist-platform',
+				'input_schema'        => array( 'type' => 'object' ),
+				'execute_callback'    => static function () {
+					return array( 'success' => true );
+				},
+				'permission_callback' => '__return_true',
+			)
+		);
 	}
 
 	/**
@@ -72,6 +86,10 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 		$registry           = WP_Abilities_Registry::get_instance();
 		if ( $registry->is_registered( 'extrachill/track-analytics-event' ) ) {
 			$registry->unregister( 'extrachill/track-analytics-event' );
+		}
+		$registry = WP_Abilities_Registry::get_instance();
+		if ( $registry->is_registered( 'datamachine/send-email-queued' ) ) {
+			$registry->unregister( 'datamachine/send-email-queued' );
 		}
 		parent::tearDown();
 	}

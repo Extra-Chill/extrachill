@@ -65,10 +65,10 @@ class TeamClaimNotifier {
 			esc_html( $label ),
 			$entity
 		) . '</p>';
-		$body  .= '' !== $evidence
+		$body .= '' !== $evidence
 			? '<p>' . esc_html__( 'Evidence:', 'extrachill-users' ) . ' <a href="' . esc_url( $evidence ) . '">' . esc_html( $evidence ) . '</a></p>'
 			: '<p>' . esc_html__( 'No evidence link was provided.', 'extrachill-users' ) . '</p>';
-		$body  .= '<p>' . esc_html__( 'Approve or reject it in the Studio Review tab.', 'extrachill-users' ) . '</p>';
+		$body .= '<p>' . esc_html__( 'Approve or reject it in the Studio Review tab.', 'extrachill-users' ) . '</p>';
 
 		/* translators: 1: claim type (artist or venue), 2: entity name. */
 		$title = sprintf( __( 'New %1$s claim: %2$s', 'extrachill-users' ), $label, $subject['name'] );
@@ -186,9 +186,9 @@ class TeamClaimNotifier {
 			error_log( 'extrachill-users team claim email failed: ' . $exception->getMessage() ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Canonical operational logging surface.
 			return false;
 		}
-		$sent = is_array( $result ) && ! empty( $result['success'] );
+		$sent = ! empty( $result['success'] );
 		if ( ! $sent ) {
-			error_log( 'extrachill-users team claim email was not queued: ' . (string) ( is_array( $result ) ? ( $result['error'] ?? '' ) : '' ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Canonical operational logging surface.
+			error_log( 'extrachill-users team claim email was not queued: ' . (string) ( $result['error'] ?? '' ) ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Canonical operational logging surface.
 		}
 		return $sent;
 	}
