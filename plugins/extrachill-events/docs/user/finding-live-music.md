@@ -22,6 +22,10 @@ Use site search to look for an artist, venue, festival, or event title. Choose *
 
 Artist pages show known upcoming appearances. Venue pages provide a calendar for that room. Select artist, venue, festival, or location links on an event to keep exploring related listings.
 
+On some artist pages, artists can select **Are you [artist name]? Claim this artist**. Sign in or create an account, then provide an optional link to an official site or social profile and select **Submit claim for review**. The team reviews each claim; it does not take effect right away.
+
+Bands planning a show can use [Where should my band play?](where-should-my-band-play.md) to look for rooms that book similar acts and local artists to share a bill with.
+
 ## Save What Matters
 
 When you find the right event, mark it Going. It will appear in [My Shows](https://events.extrachill.com/my-shows/) with your other plans and can trigger an in-app reminder before showtime.
