@@ -131,6 +131,64 @@ function extrachill_events_authorize_local_scene_digest_producer( $authorized, $
 }
 
 /**
+ * Count confirmed subscribers per term for one digest scope.
+ *
+ * Reads the extrachill-users counts-only aggregate as the scope's own
+ * producer, so no audience is ever resolved. Degrades to empty maps when
+ * extrachill-users is absent or the read fails.
+ *
+ * @param string          $scope location|venue.
+ * @param string|int|null $since Optional UTC datetime or timestamp; `new` counts rows created since.
+ * @return array{total:array<string,int>,new:array<string,int>}
+ */
+function extrachill_events_digest_subscriber_counts( string $scope, $since = null ): array {
+	$empty = array(
+		'total' => array(),
+		'new'   => array(),
+	);
+	if ( ! function_exists( 'extrachill_users_entity_subscription_counts' ) ) {
+		return $empty;
+	}
+
+	$definition = extrachill_events_digest_scope( $scope );
+	$counts     = extrachill_users_entity_subscription_counts( $definition['producer'], $definition['entity'], $definition['taxonomy'], $since );
+	if ( is_wp_error( $counts ) ) {
+		return $empty;
+	}
+
+	// Cross-plugin result: normalization fails closed on any unexpected shape.
+	return array(
+		'total' => extrachill_events_normalize_slug_counts( $counts['total'] ),
+		'new'   => extrachill_events_normalize_slug_counts( $counts['new'] ),
+	);
+}
+
+/**
+ * Normalize a slug => count map, dropping empty slugs and non-positive counts.
+ *
+ * @param mixed $counts Candidate map.
+ * @return array<string,int> Slug-sorted counts.
+ */
+function extrachill_events_normalize_slug_counts( $counts ): array {
+	if ( ! is_array( $counts ) ) {
+		return array();
+	}
+
+	$normalized = array();
+	foreach ( $counts as $slug => $count ) {
+		$slug  = sanitize_title( (string) $slug );
+		$count = is_numeric( $count ) ? (int) $count : 0;
+		if ( '' === $slug || $count <= 0 ) {
+			continue;
+		}
+		$normalized[ $slug ] = ( $normalized[ $slug ] ?? 0 ) + $count;
+	}
+	ksort( $normalized, SORT_STRING );
+
+	return $normalized;
+}
+
+/**
  * Run all canonical location digests and return privacy-safe task evidence.
  *
  * @param array $params Task parameters.

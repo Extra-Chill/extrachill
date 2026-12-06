@@ -16,15 +16,6 @@ defined( 'ABSPATH' ) || exit;
  * @return array Report buckets.
  */
 function extrachill_analytics_calendar_query_report( int $days, int $blog_id, int $limit ): array {
-	$days = max( 1, min( 90, $days ) );
-	$args = array(
-		'event_type' => EC_ANALYTICS_EVENT_CALENDAR_QUERY,
-		'blog_id'    => $blog_id,
-		'date_from'  => gmdate( 'Y-m-d', time() - ( $days - 1 ) * DAY_IN_SECONDS ),
-		'orderby'    => 'id',
-		'limit'      => 1000,
-	);
-
 	$triggers = array();
 	$visitors = array();
 	$top      = array(
@@ -34,39 +25,31 @@ function extrachill_analytics_calendar_query_report( int $days, int $blog_id, in
 	);
 	$zeros    = 0;
 
-	do {
-		$rows = extrachill_get_analytics_events( $args );
-		foreach ( $rows as $row ) {
-			$args['before_id'] = (int) $row->id;
-			$data              = $row->event_data;
-			$trigger           = $data['trigger'] ?? '';
-			if ( ! in_array( $trigger, EC_ANALYTICS_CALENDAR_TRIGGERS, true ) || ! empty( $data['is_bot'] ) ) {
-				continue;
-			}
+	foreach ( extrachill_analytics_calendar_query_human_rows( $days, $blog_id ) as $row ) {
+		$data    = $row['data'];
+		$trigger = $data['trigger'];
 
-			$triggers[ $trigger ] = ( $triggers[ $trigger ] ?? 0 ) + 1;
-			if ( ! empty( $row->visitor_id ) ) {
-				$visitors[ $trigger ][ $row->visitor_id ] = true;
-			}
-			if ( 0 === ( $data['result_count'] ?? null ) ) {
-				++$zeros;
-			}
+		$triggers[ $trigger ] = ( $triggers[ $trigger ] ?? 0 ) + 1;
+		if ( '' !== $row['visitor_id'] ) {
+			$visitors[ $trigger ][ $row['visitor_id'] ] = true;
+		}
+		if ( 0 === ( $data['result_count'] ?? null ) ) {
+			++$zeros;
+		}
 
-			$scope                   = empty( $data['scope'] ) ? 'all' : $data['scope'];
-			$top['scopes'][ $scope ] = ( $top['scopes'][ $scope ] ?? 0 ) + 1;
-			$search                  = $data['search_term'] ?? '';
-			if ( '' !== $search ) {
-				$top['search_terms'][ $search ] = ( $top['search_terms'][ $search ] ?? 0 ) + 1;
-			}
-			foreach ( $data['taxonomies'] ?? array() as $taxonomy => $terms ) {
-				foreach ( array_unique( $terms ) as $term ) {
-					$key                       = $taxonomy . ':' . $term;
-					$top['taxonomies'][ $key ] = ( $top['taxonomies'][ $key ] ?? 0 ) + 1;
-				}
+		$scope                   = empty( $data['scope'] ) ? 'all' : $data['scope'];
+		$top['scopes'][ $scope ] = ( $top['scopes'][ $scope ] ?? 0 ) + 1;
+		$search                  = $data['search_term'] ?? '';
+		if ( '' !== $search ) {
+			$top['search_terms'][ $search ] = ( $top['search_terms'][ $search ] ?? 0 ) + 1;
+		}
+		foreach ( $data['taxonomies'] ?? array() as $taxonomy => $terms ) {
+			foreach ( array_unique( $terms ) as $term ) {
+				$key                       = $taxonomy . ':' . $term;
+				$top['taxonomies'][ $key ] = ( $top['taxonomies'][ $key ] ?? 0 ) + 1;
 			}
 		}
-		$page_count = count( $rows );
-	} while ( $page_count === $args['limit'] );
+	}
 
 	$result = array(
 		'triggers'     => array(),
@@ -91,4 +74,145 @@ function extrachill_analytics_calendar_query_report( int $days, int $blog_id, in
 		}
 	}
 	return $result;
+}
+
+/**
+ * Yield human calendar query rows in a bounded date window, paging by ID.
+ *
+ * Rows with unknown triggers or a bot verdict are skipped. Shared by every
+ * calendar_query report so the paging contract lives in one place.
+ *
+ * @param int $days    Days to look back (1–90, including today, UTC).
+ * @param int $blog_id Site ID, or zero for the network.
+ * @return Generator<int, array{data: array<string, mixed>, visitor_id: string}> Human rows: decoded event_data and visitor ID.
+ */
+function extrachill_analytics_calendar_query_human_rows( int $days, int $blog_id ): Generator {
+	$days = max( 1, min( 90, $days ) );
+	$args = array(
+		'event_type' => EC_ANALYTICS_EVENT_CALENDAR_QUERY,
+		'blog_id'    => $blog_id,
+		'date_from'  => gmdate( 'Y-m-d', time() - ( $days - 1 ) * DAY_IN_SECONDS ),
+		'orderby'    => 'id',
+		'limit'      => 1000,
+	);
+
+	do {
+		$rows = extrachill_get_analytics_events( $args );
+		foreach ( $rows as $row ) {
+			$args['before_id'] = (int) $row->id;
+			$data              = is_array( $row->event_data ) ? $row->event_data : array();
+			if ( ! extrachill_analytics_is_human_calendar_query( $data ) ) {
+				continue;
+			}
+			yield array(
+				'data'       => $data,
+				'visitor_id' => (string) ( $row->visitor_id ?? '' ),
+			);
+		}
+		$page_count = count( $rows );
+	} while ( $page_count === $args['limit'] );
+}
+
+/**
+ * Whether calendar query event data is a known trigger from a human visitor.
+ *
+ * @param array $data Calendar query event_data.
+ * @return bool
+ */
+function extrachill_analytics_is_human_calendar_query( array $data ): bool {
+	return in_array( $data['trigger'] ?? '', EC_ANALYTICS_CALENDAR_TRIGGERS, true ) && empty( $data['is_bot'] );
+}
+
+/**
+ * Aggregate human calendar demand per location/venue archive term.
+ *
+ * @param int $days    Days to look back (1–90, including today, UTC).
+ * @param int $blog_id Events site ID.
+ * @return array<string, array{taxonomy:string,slug:string,landings:int,zero_result_landings:int,zero_result_events:int,zero_result_scope_queries:int}> Keyed "{taxonomy}:{slug}".
+ */
+function extrachill_analytics_calendar_archive_demand( int $days, int $blog_id ): array {
+	$data = array();
+	foreach ( extrachill_analytics_calendar_query_human_rows( $days, $blog_id ) as $row ) {
+		$data[] = $row['data'];
+	}
+
+	return extrachill_analytics_aggregate_calendar_archive_demand( $data );
+}
+
+/**
+ * Reduce calendar query event_data rows to per-archive demand buckets.
+ *
+ * Pure: rows in, buckets out. Bot and unknown-trigger rows are ignored.
+ * - landings: initial archive-route loads of the archive.
+ * - zero_result_landings: those landings that returned no events.
+ * - zero_result_events: every row on the archive (any trigger) with no results.
+ * - zero_result_scope_queries: empty near-term scope picks (today, tonight,
+ *   this week, this weekend), attributed to the archive term, or to each
+ *   filtered location/venue slug when not on a location/venue archive.
+ *
+ * @param array<int, array<string, mixed>> $rows Calendar query event_data arrays.
+ * @return array<string, array{taxonomy:string,slug:string,landings:int,zero_result_landings:int,zero_result_events:int,zero_result_scope_queries:int}> Keyed "{taxonomy}:{slug}", key-sorted.
+ */
+function extrachill_analytics_aggregate_calendar_archive_demand( array $rows ): array {
+	$taxonomies  = array( 'location', 'venue' );
+	$near_scopes = array( 'tonight', 'today', 'this-week', 'this-weekend' );
+	$buckets     = array();
+	$bump        = static function ( string $taxonomy, string $slug, string $field ) use ( &$buckets ): void {
+		$key = $taxonomy . ':' . $slug;
+		if ( ! isset( $buckets[ $key ] ) ) {
+			$buckets[ $key ] = array(
+				'taxonomy'                  => $taxonomy,
+				'slug'                      => $slug,
+				'landings'                  => 0,
+				'zero_result_landings'      => 0,
+				'zero_result_events'        => 0,
+				'zero_result_scope_queries' => 0,
+			);
+		}
+		++$buckets[ $key ][ $field ];
+	};
+
+	foreach ( $rows as $data ) {
+		if ( ! extrachill_analytics_is_human_calendar_query( $data ) ) {
+			continue;
+		}
+
+		$taxonomy   = (string) ( $data['archive_taxonomy'] ?? '' );
+		$slug       = is_string( $data['archive_term'] ?? null ) ? $data['archive_term'] : '';
+		$on_archive = '' !== $slug && in_array( $taxonomy, $taxonomies, true );
+		$zero       = 0 === ( $data['result_count'] ?? null );
+
+		if ( $on_archive ) {
+			if ( 'initial' === $data['trigger'] && 'archive' === ( $data['route'] ?? '' ) ) {
+				$bump( $taxonomy, $slug, 'landings' );
+				if ( $zero ) {
+					$bump( $taxonomy, $slug, 'zero_result_landings' );
+				}
+			}
+			if ( $zero ) {
+				$bump( $taxonomy, $slug, 'zero_result_events' );
+			}
+		}
+
+		if ( ! $zero || 'scope' !== $data['trigger'] || ! in_array( $data['scope'] ?? '', $near_scopes, true ) ) {
+			continue;
+		}
+		if ( $on_archive ) {
+			$bump( $taxonomy, $slug, 'zero_result_scope_queries' );
+			continue;
+		}
+		$filters = is_array( $data['taxonomies'] ?? null ) || is_object( $data['taxonomies'] ?? null ) ? (array) $data['taxonomies'] : array();
+		foreach ( $taxonomies as $filter_taxonomy ) {
+			$slugs = is_array( $filters[ $filter_taxonomy ] ?? null ) ? $filters[ $filter_taxonomy ] : array();
+			foreach ( array_unique( array_filter( $slugs, 'is_string' ) ) as $filter_slug ) {
+				if ( '' !== $filter_slug ) {
+					$bump( $filter_taxonomy, $filter_slug, 'zero_result_scope_queries' );
+				}
+			}
+		}
+	}
+	ksort( $buckets, SORT_STRING );
+
+	/** @var array<string, array{taxonomy:string,slug:string,landings:int,zero_result_landings:int,zero_result_events:int,zero_result_scope_queries:int}> $buckets Counters are only ever incremented ints. */
+	return $buckets;
 }
