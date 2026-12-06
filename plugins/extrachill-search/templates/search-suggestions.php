@@ -2,7 +2,8 @@
 /**
  * Search suggestions above network search results.
  *
- * Renders, in order: the close-match fallback notice, the exact-name entity
+ * Renders, in order: the "Showing results for X. Search instead for Y"
+ * correction notice, the exact-name entity
  * row ("Artist: Lotus"), and the "Did you mean" list. Included by
  * extrachill_search_render_suggestions(), which supplies $entity, $fallback,
  * $did_you_mean and $search_term.
@@ -17,6 +18,8 @@
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+
+$extrachill_search_typed_term = isset( $search_term ) ? (string) $search_term : '';
 
 $extrachill_search_events_label = static function ( array $suggestion ) {
 	return sprintf(
@@ -33,8 +36,14 @@ $extrachill_search_events_label = static function ( array $suggestion ) {
 			<?php
 			printf(
 				/* translators: %s: corrected artist, venue or city name. */
-				esc_html__( 'No exact matches, showing close results for "%s".', 'extrachill-search' ),
-				'<a href="' . esc_url( $fallback['url'] ) . '">' . esc_html( $fallback['name'] ) . '</a>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
+				esc_html__( 'Showing results for %s.', 'extrachill-search' ),
+				'<a href="' . esc_url( $fallback['url'] ) . '"><strong>' . esc_html( $fallback['name'] ) . '</strong></a>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
+			);
+			echo ' ';
+			printf(
+				/* translators: %s: the search as typed. */
+				esc_html__( 'Search instead for %s.', 'extrachill-search' ),
+				'<a href="' . esc_url( extrachill_search_rerun_url( $extrachill_search_typed_term, true ) ) . '">' . esc_html( $extrachill_search_typed_term ) . '</a>' // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above.
 			);
 			?>
 		</p>

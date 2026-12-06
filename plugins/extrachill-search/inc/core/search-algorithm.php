@@ -823,6 +823,20 @@ function extrachill_hydrate_search_result( $post, $blog_id, $blog_details, $full
 }
 
 /**
+ * The page the visitor searched from.
+ *
+ * Prefers the JS-injected source_page field over unreliable wp_get_referer().
+ *
+ * @return string
+ */
+function extrachill_search_source_url() {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public read-only search.
+	$source = ! empty( $_GET['source_page'] ) ? esc_url_raw( wp_unslash( $_GET['source_page'] ) ) : wp_get_referer();
+
+	return false === $source ? '' : (string) $source;
+}
+
+/**
  * Search across multisite network with relevance scoring.
  *
  * Uses FULLTEXT indexes (MATCH AGAINST) when available for sub-second
@@ -956,12 +970,7 @@ function extrachill_network_search( $search_term, $site_urls = array(), $args = 
 	$total_results = count( $all_results );
 	$all_results   = array_slice( $all_results, $args['offset'], $args['limit'] );
 
-	// Prefer JS-injected source_page over unreliable wp_get_referer().
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
-	$search_source_url = ! empty( $_GET['source_page'] ) ? esc_url_raw( wp_unslash( $_GET['source_page'] ) ) : wp_get_referer();
-	if ( false === $search_source_url ) {
-		$search_source_url = '';
-	}
+	$search_source_url = extrachill_search_source_url();
 
 	/**
 	 * Fires after a search is performed.
@@ -978,6 +987,10 @@ function extrachill_network_search( $search_term, $site_urls = array(), $args = 
 	 * @param string $search_term      The search query.
 	 * @param int    $total_results    Total number of results found.
 	 * @param string $search_source_url The page user was on before searching.
+	 * @param array  $context           Correction context when fired by
+	 *                                  extrachill_network_search_corrected():
+	 *                                  corrected (bool), corrected_to,
+	 *                                  corrected_from, total (results shown).
 	 */
 	if ( ! empty( $args['fire_action'] ) ) {
 		do_action( 'extrachill_search_performed', $search_term, $total_results, $search_source_url );

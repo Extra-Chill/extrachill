@@ -52,7 +52,7 @@ class ExtraChill_Search_Plugin {
 		add_filter( 'extrachill_template_search', array( $this, 'override_search_template' ), 10 );
 		add_action( 'template_redirect', array( $this, 'fix_search_404' ), 1 );
 		add_action( 'wp_footer', array( $this, 'inject_search_source_tracking' ) );
-		add_action( 'extrachill_search_performed', array( $this, 'track_search_analytics' ), 10, 3 );
+		add_action( 'extrachill_search_performed', array( $this, 'track_search_analytics' ), 10, 4 );
 		add_action( 'pre_get_posts', 'extrachill_route_frontend_search', 20 );
 		add_filter( 'posts_pre_query', 'extrachill_short_circuit_frontend_search', 10, 2 );
 		add_action( 'wp_initialize_site', array( $this, 'initialize_site_search_index' ), 10, 1 );
@@ -79,9 +79,10 @@ class ExtraChill_Search_Plugin {
 	 * @param string $search_term       The search query.
 	 * @param int    $total_results     Total number of results found.
 	 * @param string $search_source_url The page the user was on before searching.
+	 * @param array  $context           Correction context (corrected, corrected_to).
 	 * @return void
 	 */
-	public function track_search_analytics( $search_term, $total_results, $search_source_url ) {
+	public function track_search_analytics( $search_term, $total_results, $search_source_url, $context = array() ) {
 		if ( is_admin() || wp_doing_cron() ) {
 			return;
 		}
@@ -106,10 +107,7 @@ class ExtraChill_Search_Plugin {
 		$ability->execute(
 			array(
 				'event_type' => 'search',
-				'event_data' => array(
-					'search_term'  => $search_term,
-					'result_count' => (int) $total_results,
-				),
+				'event_data' => extrachill_search_analytics_event_data( $search_term, $total_results, $context ),
 				'source_url' => $search_source_url ? $search_source_url : '',
 			)
 		);
@@ -148,6 +146,7 @@ class ExtraChill_Search_Plugin {
 		require_once $includes_dir . 'core/search-algorithm.php';
 		require_once $includes_dir . 'core/taxonomy-functions.php';
 		require_once $includes_dir . 'core/term-suggestions.php';
+		require_once $includes_dir . 'core/search-correction.php';
 
 		if ( version_compare( get_bloginfo( 'version' ), '6.9', '>=' ) ) {
 			require_once $includes_dir . 'core/abilities.php';
