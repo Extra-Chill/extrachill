@@ -17,7 +17,7 @@ Rules that apply to both:
 
 - **Permission:** `ec_studio_can_review_submissions()`, which wraps Extra Chill Users' `ec_can_review_submissions()`. That function switches to the main site and checks `current_user_can( 'review_submissions' )` or `edit_others_posts`.
 - **Exposure:** `show_in_rest` true (annotations: readonly, idempotent, not destructive). The Studio Review tab calls them (`src/blocks/studio/tabs/review/index.tsx`). No `extrachill-api` route or `wp extrachill` command found.
-- **Queue rules:** the queue is every `pending` `post` on the main site whose author has the `extra_chill_team` or `administrator` role, newest modified first (`inc/review-queue.php`).
+- **Queue rules:** the queue is every `pending` `post` on the main site whose author has the `extra_chill_team` or `administrator` role, newest modified first (`inc/review-submissions/queue.php`).
 
 ### `extrachill/list-review-submissions`
 
