@@ -109,12 +109,77 @@ final class CalendarQueryWriteTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( 0, $this->event_count() );
 	}
 
+	/** Optional fallback dimensions are admitted and stored as typed values. */
+	public function test_admits_optional_fallback_dimensions(): void {
+		$id = extrachill_analytics_ability_track_calendar_query(
+			$this->input(
+				array(
+					'fallback_shown' => true,
+					'fallback_count' => 4,
+				)
+			)
+		);
+		$this->assertGreaterThan( 0, $id );
+		$data = $this->event_data( $this->event_rows( EC_ANALYTICS_EVENT_CALENDAR_QUERY )[0] );
+		$this->assertTrue( $data['fallback_shown'] );
+		$this->assertSame( 4, $data['fallback_count'] );
+		$this->assertSame( 0, $data['result_count'] );
+
+		$id = extrachill_analytics_ability_track_calendar_query(
+			$this->input(
+				array(
+					'fallback_shown' => false,
+					'fallback_count' => 0,
+				)
+			)
+		);
+		$this->assertGreaterThan( 0, $id );
+		$this->assertSame( 2, $this->event_count( EC_ANALYTICS_EVENT_CALENDAR_QUERY ) );
+	}
+
+	/** Malformed fallback dimensions fail closed. */
+	public function test_rejects_invalid_fallback_dimensions(): void {
+		foreach ( array(
+			array( 'fallback_shown' => 'yes' ),
+			array( 'fallback_shown' => 1 ),
+			array( 'fallback_count' => -1 ),
+			array( 'fallback_count' => '3' ),
+			array( 'fallback_count' => 1.5 ),
+		) as $overrides ) {
+			$error = extrachill_analytics_ability_track_calendar_query( $this->input( $overrides ) );
+			$this->assertWPError( $error, wp_json_encode( $overrides ) );
+			$this->assertSame( 'invalid_calendar_query', $error->get_error_code() );
+		}
+		$this->assertSame( 0, $this->event_count() );
+	}
+
 	/** Encoded probes are classified before text sanitization. */
 	public function test_calendar_search_payload_is_routed_to_search_attack(): void {
 		$id = extrachill_analytics_ability_track_calendar_query( $this->input( array( 'search_term' => '%252Fetc%252Fshells' ) ) );
 		$this->assertGreaterThan( 0, $id );
 		$this->assertSame( 0, $this->event_count( EC_ANALYTICS_EVENT_CALENDAR_QUERY ) );
 		$this->assertSame( 1, $this->event_count( EC_ANALYTICS_EVENT_SEARCH_ATTACK ) );
+	}
+
+	/** Fallback renders keep result_count zero and surface a fallback rate. */
+	public function test_report_fallback_rate(): void {
+		extrachill_analytics_ability_track_calendar_query(
+			$this->input(
+				array(
+					'fallback_shown' => true,
+					'fallback_count' => 3,
+				)
+			)
+		);
+		extrachill_analytics_ability_track_calendar_query( $this->input() );
+		extrachill_analytics_ability_track_calendar_query( $this->input( array( 'result_count' => 5 ) ) );
+		extrachill_analytics_ability_track_calendar_query( $this->input( array( 'result_count' => 2 ) ) );
+
+		$report = extrachill_analytics_calendar_query_report( 30, get_current_blog_id(), 15 );
+		$this->assertSame( 2, $report['zero_results'] );
+		$this->assertSame( 1, $report['fallback_shown'] );
+		$this->assertSame( 0.25, $report['fallback_rate'] );
+		$this->assertSame( 0.5, $report['fallback_rate_of_zero_results'] );
 	}
 
 	/** The report counts distinct visitors and excludes bot queries. */
@@ -133,6 +198,8 @@ final class CalendarQueryWriteTest extends Extrachill_Analytics_TestCase {
 			),
 		), $report['triggers'] );
 		$this->assertSame( 1, $report['zero_results'] );
+		$this->assertSame( 0, $report['fallback_shown'] );
+		$this->assertSame( 0.0, $report['fallback_rate'] );
 		$this->assertSame( array(
 			array(
 				'value'   => 'tonight',

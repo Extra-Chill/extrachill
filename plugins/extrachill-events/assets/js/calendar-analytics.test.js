@@ -134,6 +134,65 @@ test("accepts query detail on a non-bubbling content-updated event", () => {
   });
 });
 
+test("forwards fallback fields from query-changed detail", () => {
+  dispatch({
+    trigger: "scope",
+    query: { scope: "upcoming" },
+    archive: { taxonomy: "venue", term_id: 5 },
+    result_count: 0,
+    fallback_shown: true,
+    fallback_count: 4,
+  });
+  expect(input().event_data).toMatchObject({
+    trigger: "scope",
+    result_count: 0,
+    fallback_shown: true,
+    fallback_count: 4,
+  });
+});
+
+test("forwards fallback fields from the initial render payload", () => {
+  calendar.dispatchEvent(
+    new frame.CustomEvent("data-machine-calendar-content-updated", {
+      detail: {
+        trigger: "initial",
+        query: {},
+        result_count: 0,
+        fallback_shown: false,
+        fallback_count: 0,
+      },
+    }),
+  );
+  expect(input().event_data).toMatchObject({
+    trigger: "initial",
+    result_count: 0,
+    fallback_shown: false,
+    fallback_count: 0,
+  });
+});
+
+test("omits absent or malformed fallback fields", () => {
+  dispatch({ trigger: "scope", query: {}, result_count: 2 });
+  dispatch({
+    trigger: "scope",
+    query: {},
+    result_count: 0,
+    fallback_shown: "yes",
+    fallback_count: -1,
+  });
+  dispatch({
+    trigger: "scope",
+    query: {},
+    result_count: 0,
+    fallback_shown: 1,
+    fallback_count: 1.5,
+  });
+  for (const index of [0, 1, 2]) {
+    expect(input(index).event_data).not.toHaveProperty("fallback_shown");
+    expect(input(index).event_data).not.toHaveProperty("fallback_count");
+  }
+});
+
 test("ignores absent events, absent detail, and incomplete events from legacy calendars", () => {
   jest.runOnlyPendingTimers();
   expect(fetchMock).not.toHaveBeenCalled();

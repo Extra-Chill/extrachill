@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	Empty archive calendar fallbacks (extrachill#2296): venue, artist and
+	location answers to data_machine_events_calendar_empty_fallback. Pure PHP
+	with file-level WP doubles, isolated in its own host process.
+-->
+<phpunit bootstrap="tests/bootstrap.php" colors="true" beStrictAboutOutputDuringTests="true" beStrictAboutTestsThatDoNotTestAnything="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<testsuite name="calendar-empty-fallback-unit">
+			<file>tests/Unit/Templates/CalendarEmptyFallbackTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>

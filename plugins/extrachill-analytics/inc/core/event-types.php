@@ -95,7 +95,10 @@ const EC_ANALYTICS_EVENT_REDIRECT_FIRE     = 'redirect_fire';
  *   same_site|network). Fires for links inside the post body only, so it is
  *   the crosslink-density measurement (#1436).
  * - calendar_query: trigger, scope, has_date_range, search_term, taxonomies
- *   (taxonomy to term slugs), archive_taxonomy, archive_term, result_count, route.
+ *   (taxonomy to term slugs), archive_taxonomy, archive_term, result_count, route,
+ *   and optional fallback_shown (bool) / fallback_count (int >= 0). result_count
+ *   is always the requested query's count (0 when an empty-archive fallback
+ *   rendered); fallback_count is the number of fallback events/items shown.
  * - form_submit: form, placement, route. NEVER field values — the write gate
  *   admits no input-value dimension for this event type (see
  *   extrachill/track-form-submit). The event submission block opts out;
