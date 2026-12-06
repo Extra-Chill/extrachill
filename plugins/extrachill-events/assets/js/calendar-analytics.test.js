@@ -82,7 +82,7 @@ test.each([
       trigger,
       scope: "tonight",
       has_date_range: true,
-      search_term: "Jazz",
+      search_term: "jazz",
       taxonomies: { location: [7, 9] },
       archive_taxonomy: "location",
       archive_term: 3,
@@ -119,6 +119,30 @@ test("debounces search per calendar without delaying other triggers", () => {
   jest.advanceTimersByTime(300);
   expect(input(2).event_data.search_term).toBe("jazz");
   expect(fetchMock).toHaveBeenCalledTimes(3);
+});
+
+test.each([
+  ["HED HI", "hed hi"],
+  ["  hed   \t hi ", "hed hi"],
+  ["É".repeat(150), "é".repeat(100)],
+])("normalizes search term %j", (raw, expected) => {
+  dispatch({
+    trigger: "search",
+    query: { search_term: raw },
+    result_count: 0,
+  });
+  jest.runOnlyPendingTimers();
+  expect(input().event_data.search_term).toBe(expected);
+});
+
+test("drops an empty normalized search term", () => {
+  dispatch({
+    trigger: "search",
+    query: { search_term: "   " },
+    result_count: 4,
+  });
+  jest.runOnlyPendingTimers();
+  expect(input().event_data).not.toHaveProperty("search_term");
 });
 
 test("accepts query detail on a non-bubbling content-updated event", () => {

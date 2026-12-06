@@ -58,7 +58,7 @@ add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_delivery_cov
 /**
  * Register analytics ability category.
  */
-function extrachill_analytics_register_category() {
+function extrachill_analytics_register_category(): void {
 	if ( ! function_exists( 'wp_register_ability_category' ) ) {
 		return;
 	}
@@ -79,7 +79,7 @@ function extrachill_analytics_register_category() {
 /**
  * Register analytics abilities.
  */
-function extrachill_analytics_register_abilities() {
+function extrachill_analytics_register_abilities(): void {
 	wp_register_ability(
 		'extrachill/track-analytics-event',
 		array(
@@ -198,6 +198,13 @@ function extrachill_analytics_ability_track_event( $input ) {
 	) {
 		$classification            = extrachill_analytics_classify_search_payload( $event_data['search_term'] );
 		$event_data['search_term'] = mb_substr( sanitize_text_field( $event_data['search_term'] ), 0, 200, 'UTF-8' );
+		// Normalize benign calendar terms only; attack rows keep the sanitized original.
+		if ( null === $classification && EC_ANALYTICS_EVENT_CALENDAR_QUERY === $event_type ) {
+			$event_data['search_term'] = extrachill_analytics_normalize_calendar_search_term( $event_data['search_term'] );
+			if ( '' === $event_data['search_term'] ) {
+				unset( $event_data['search_term'] );
+			}
+		}
 		if ( null !== $classification ) {
 			$event_type = EC_ANALYTICS_EVENT_SEARCH_ATTACK;
 			$event_data = array_merge(
