@@ -54,9 +54,9 @@ final class CalendarQueryWriteTest extends Extrachill_Analytics_TestCase {
 		$this->assertFalse( $ability->get_input_schema()['additionalProperties'] );
 		$request = new WP_REST_Request( 'POST', '/wp-abilities/v1/abilities/extrachill/track-calendar-query/run' );
 		$request->set_header( 'Content-Type', 'application/json' );
-		$request->set_body( wp_json_encode( array( 'input' => $this->input() ) ) );
+		$request->set_body( (string) wp_json_encode( array( 'input' => $this->input() ) ) );
 		$response = rest_do_request( $request );
-		$this->assertSame( 200, $response->get_status(), wp_json_encode( $response->get_data() ) );
+		$this->assertSame( 200, $response->get_status(), (string) wp_json_encode( $response->get_data() ) );
 		$this->assertSame( 1, $this->event_count( EC_ANALYTICS_EVENT_CALENDAR_QUERY ) );
 	}
 
@@ -82,11 +82,11 @@ final class CalendarQueryWriteTest extends Extrachill_Analytics_TestCase {
 			$this->assertGreaterThan( 0, $id );
 			$row  = $this->event_rows( EC_ANALYTICS_EVENT_CALENDAR_QUERY )[0];
 			$data = $this->event_data( $row );
-			$this->assertSame( 'Jazz ' . str_repeat( 'x', 195 ), $data['search_term'] );
+			$this->assertSame( 'jazz ' . str_repeat( 'x', 95 ), $data['search_term'] );
 			$this->assertSame( array( 'calendar_test_location' => array( 'charleston' ) ), $data['taxonomies'] );
 			$this->assertSame( 'charleston', $data['archive_term'] );
 			$this->assertFalse( $data['is_bot'] );
-			$this->assertSame( $_COOKIE['ec_vid'], $row->visitor_id );
+			$this->assertSame( $_COOKIE['ec_vid'], get_object_vars( $row )['visitor_id'] ?? null );
 		} finally {
 			unregister_taxonomy( 'calendar_test_location' );
 		}
@@ -141,9 +141,89 @@ final class CalendarQueryWriteTest extends Extrachill_Analytics_TestCase {
 		), $report['scopes'] );
 		$this->assertSame( array(
 			array(
-				'value'   => 'Jazz',
+				'value'   => 'jazz',
 				'queries' => 2,
 			),
 		), $report['search_terms'] );
+		$this->assertSame( array(
+			array(
+				'value'   => 'jazz',
+				'queries' => 1,
+			),
+		), $report['zero_result_search_terms'] );
+	}
+
+	/**
+	 * Normalization trims, collapses whitespace, lowercases, and caps multibyte-safely.
+	 *
+	 * @dataProvider search_term_cases
+	 *
+	 * @param string $raw      Raw term.
+	 * @param string $expected Normalized term.
+	 */
+	public function test_normalizes_search_term( string $raw, string $expected ): void {
+		$this->assertSame( $expected, extrachill_analytics_normalize_calendar_search_term( $raw ) );
+	}
+
+	/**
+	 * Normalization cases.
+	 *
+	 * @return array<string, array{0: string, 1: string}>
+	 */
+	public static function search_term_cases(): array {
+		return array(
+			'casing'          => array( 'HED HI', 'hed hi' ),
+			'trailing space'  => array( 'hed hi ', 'hed hi' ),
+			'internal spaces' => array( "  Hed \t\n  Hi  ", 'hed hi' ),
+			'unicode space'   => array( "Hed\u{00A0}Hi", 'hed hi' ),
+			'multibyte case'  => array( 'ÉLAN Ünder', 'élan ünder' ),
+			'multibyte cap'   => array( str_repeat( 'é', 150 ), str_repeat( 'é', 100 ) ),
+			'cap then trim'   => array( str_repeat( 'a', 99 ) . ' b', str_repeat( 'a', 99 ) ),
+			'empty'           => array( "   \t ", '' ),
+		);
+	}
+
+	/** Variants are stored under one key; empty terms drop the key entirely. */
+	public function test_stores_normalized_term_and_drops_empty(): void {
+		extrachill_analytics_ability_track_calendar_query( $this->input( array( 'search_term' => '  Hed   HI ' ) ) );
+		extrachill_analytics_ability_track_calendar_query( $this->input( array( 'search_term' => '   ' ) ) );
+		$rows = $this->event_rows( EC_ANALYTICS_EVENT_CALENDAR_QUERY );
+		$this->assertCount( 2, $rows );
+		$terms = array_map(
+			function ( $row ) {
+				return $this->event_data( $row )['search_term'] ?? null;
+			},
+			$rows
+		);
+		sort( $terms );
+		$this->assertSame( array( null, 'hed hi' ), $terms );
+	}
+
+	/** Report groups variant spellings and lists zero-result terms separately. */
+	public function test_report_groups_normalized_and_zero_result_terms(): void {
+		extrachill_analytics_ability_track_calendar_query( $this->input( array( 'search_term' => 'Hed Hi' ) ) );
+		extrachill_analytics_ability_track_calendar_query( $this->input( array( 'search_term' => 'hed hi ' ) ) );
+		extrachill_analytics_ability_track_calendar_query( $this->input( array( 'search_term' => 'HED HI', 'result_count' => 4 ) ) );
+		extrachill_analytics_ability_track_calendar_query( $this->input( array( 'search_term' => 'Molchat', 'result_count' => 2 ) ) );
+		extrachill_analytics_ability_track_calendar_query( $this->input( array( 'search_term' => '' ) ) );
+
+		$report = extrachill_analytics_calendar_query_report( 30, get_current_blog_id(), 15 );
+		$this->assertSame( 3, $report['zero_results'] );
+		$this->assertSame( array(
+			array(
+				'value'   => 'hed hi',
+				'queries' => 3,
+			),
+			array(
+				'value'   => 'molchat',
+				'queries' => 1,
+			),
+		), $report['search_terms'] );
+		$this->assertSame( array(
+			array(
+				'value'   => 'hed hi',
+				'queries' => 2,
+			),
+		), $report['zero_result_search_terms'] );
 	}
 }
