@@ -95,7 +95,10 @@ wp --url=https://events.extrachill.com --user=1 extrachill venues expand --citie
 wp --url=https://events.extrachill.com --user=1 extrachill venues expand-report --batch-job-id=123
 ```
 
-`venues expand` only prints the plan unless `--apply` is passed.
+`venues expand` only prints the plan unless `--apply` is passed. Pass
+`--query=<text>` for a custom discovery query, or `--preset=small-room` to also
+run small-room queries (live music bar, dive bar live music, small concert venue,
+listening room) on top of the default query; results merge by place ID.
 
 ### Shop
 

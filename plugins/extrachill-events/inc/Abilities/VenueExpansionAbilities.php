@@ -71,6 +71,11 @@ class VenueExpansionAbilities {
 	}
 
 	public function executeExpand( array $input ): array|\WP_Error {
+		self::loadDiscovery();
+		$preset = sanitize_text_field( (string) ( $input['preset'] ?? '' ) );
+		if ( '' !== $preset && ! VenueDiscoveryAbilities::isValidPreset( $preset ) ) {
+			return new \WP_Error( 'invalid_preset', sprintf( 'Unknown discovery preset "%s".', $preset ), array( 'status' => 400 ) );
+		}
 		$plan = self::buildPlan( $input );
 		if ( empty( $plan['cities'] ) ) {
 			return new \WP_Error( 'missing_cities', 'At least one city is required.', array( 'status' => 400 ) );
@@ -125,9 +130,33 @@ class VenueExpansionAbilities {
 		return class_exists( VenueExpansionSystemTask::class );
 	}
 
-	/** Normalize bounds and allocate a global qualification-operation budget. */
+	/** Discovery owns preset definitions; load it for plan-time query counting. */
+	private static function loadDiscovery(): void {
+		if ( ! class_exists( VenueDiscoveryAbilities::class ) ) {
+			require_once __DIR__ . '/VenueDiscoveryAbilities.php';
+		}
+	}
+
+	/**
+	 * Normalize bounds and allocate a global qualification-operation budget.
+	 *
+	 * `discovery_budget` caps discovery operations (one per city). A city may
+	 * run several Places queries (custom query and/or preset); its Places
+	 * request ceiling is reported as `discovery_requests` and forwarded to
+	 * discovery as `max_discovery_requests`.
+	 *
+	 * @param array $input Expand-venues ability input.
+	 * @return array Plan.
+	 */
 	public static function buildPlan( array $input ): array {
-		$cities = array();
+		self::loadDiscovery();
+		$query  = sanitize_text_field( (string) ( $input['query'] ?? '' ) );
+		$preset = sanitize_text_field( (string) ( $input['preset'] ?? '' ) );
+		if ( ! VenueDiscoveryAbilities::isValidPreset( $preset ) ) {
+			$preset = '';
+		}
+		$country_hint = strtoupper( sanitize_text_field( (string) ( $input['country'] ?? '' ) ) );
+		$cities       = array();
 		foreach ( (array) ( $input['cities'] ?? array( $input['city'] ?? '' ) ) as $city ) {
 			$city = sanitize_text_field( (string) $city );
 			if ( '' !== $city && ! in_array( $city, $cities, true ) ) {
@@ -144,25 +173,32 @@ class VenueExpansionAbilities {
 		$items           = array();
 		$city_plans      = array();
 		foreach ( $cities as $index => $city ) {
+			$location     = '' !== $country_hint && 1 !== preg_match( '/(?:^|,\s*)' . preg_quote( $country_hint, '/' ) . '$/i', $city ) ? $city . ', ' . $country_hint : $city;
+			$queries      = VenueDiscoveryAbilities::discoveryQueries( $location, '' !== $query ? $query : 'music venues in ' . $location, $preset );
+			$requests     = VenueDiscoveryAbilities::requestBudgetForQueries( count( $queries ) );
 			$allocated    = min( $max_venues, $remaining );
 			$remaining   -= $allocated;
 			$scheduled_at = $start_time + $index * $city_delay;
 			$item         = array(
-				'city'                 => $city,
-				'country'              => strtoupper( sanitize_text_field( (string) ( $input['country'] ?? '' ) ) ),
-				'max_venues'           => $max_venues,
-				'qualification_budget' => $allocated,
-				'skip_existing'        => ! array_key_exists( 'skip_existing', $input ) || (bool) $input['skip_existing'],
-				'radius'               => max( 1, (int) ( $input['radius'] ?? 50 ) ),
-				'interval'             => sanitize_text_field( (string) ( $input['interval'] ?? 'daily' ) ),
-				'request_delay_ms'     => max( 0, min( 10000, (int) ( $input['request_delay_ms'] ?? 1000 ) ) ),
-				'max_verdict_age_days' => max( 1, min( 365, (int) ( $input['max_verdict_age_days'] ?? 30 ) ) ),
-				'scheduled_at'         => $scheduled_at,
+				'city'                   => $city,
+				'country'                => $country_hint,
+				'query'                  => $query,
+				'preset'                 => $preset,
+				'max_discovery_requests' => $requests,
+				'max_venues'             => $max_venues,
+				'qualification_budget'   => $allocated,
+				'skip_existing'          => ! array_key_exists( 'skip_existing', $input ) || (bool) $input['skip_existing'],
+				'radius'                 => max( 1, (int) ( $input['radius'] ?? 50 ) ),
+				'interval'               => sanitize_text_field( (string) ( $input['interval'] ?? 'daily' ) ),
+				'request_delay_ms'       => max( 0, min( 10000, (int) ( $input['request_delay_ms'] ?? 1000 ) ) ),
+				'max_verdict_age_days'   => max( 1, min( 365, (int) ( $input['max_verdict_age_days'] ?? 30 ) ) ),
+				'scheduled_at'           => $scheduled_at,
 			);
 			$items[]      = $item;
 			$city_plans[] = array(
 				'city'                     => $city,
-				'discovery_requests'       => 1,
+				'discovery_queries'        => $queries,
+				'discovery_requests'       => $requests,
 				'qualification_operations' => $allocated,
 				'max_venues'               => $max_venues,
 				'scheduled_at'             => $scheduled_at,
@@ -177,6 +213,7 @@ class VenueExpansionAbilities {
 			),
 			'rate_budget' => array(
 				'discovery_operations'     => count( $cities ),
+				'discovery_requests'       => array_sum( array_column( $city_plans, 'discovery_requests' ) ),
 				'qualification_operations' => array_sum( array_column( $city_plans, 'qualification_operations' ) ),
 				'city_start_interval'      => $city_delay,
 			),
@@ -293,6 +330,7 @@ class VenueExpansionAbilities {
 	}
 
 	private static function inputSchema(): array {
+		self::loadDiscovery();
 		return array(
 			'type'       => 'object',
 			'properties' => array(
@@ -302,6 +340,15 @@ class VenueExpansionAbilities {
 					'items' => array( 'type' => 'string' ),
 				),
 				'country'              => array( 'type' => 'string' ),
+				'query'                => array(
+					'type'        => 'string',
+					'description' => 'Custom discovery query, e.g. "jazz clubs". Defaults to "music venues in {city}".',
+				),
+				'preset'               => array(
+					'type'        => 'string',
+					'enum'        => VenueDiscoveryAbilities::presetNames(),
+					'description' => 'Discovery preset. "small-room" adds small-room queries on top of the base query; results merge by place ID.',
+				),
 				'max_cities'           => array(
 					'type'    => 'integer',
 					'minimum' => 1,

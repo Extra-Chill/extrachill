@@ -31,6 +31,64 @@ class VenueExpansionPlanTest extends TestCase {
 		$this->assertNotSame( $plan['items'][0]['scheduled_at'], $plan['items'][1]['scheduled_at'] );
 	}
 
+	public function test_default_plan_runs_one_discovery_query_per_city(): void {
+		$plan = VenueExpansionAbilities::buildPlan( array( 'cities' => array( 'Austin, TX' ) ) );
+
+		$this->assertSame( array( 'music venues in Austin, TX' ), $plan['cities'][0]['discovery_queries'] );
+		$this->assertSame( 3, $plan['cities'][0]['discovery_requests'] );
+		$this->assertSame( '', $plan['items'][0]['query'] );
+		$this->assertSame( '', $plan['items'][0]['preset'] );
+		$this->assertSame( 3, $plan['items'][0]['max_discovery_requests'] );
+	}
+
+	public function test_small_room_preset_budgets_every_query_per_city(): void {
+		$plan = VenueExpansionAbilities::buildPlan(
+			array(
+				'cities'           => array( 'Austin, TX', 'Denver, CO', 'Boise, ID' ),
+				'discovery_budget' => 2,
+				'preset'           => 'small-room',
+			)
+		);
+
+		$this->assertCount( 2, $plan['cities'], 'discovery_budget still caps cities.' );
+		$this->assertSame(
+			array(
+				'music venues in Austin, TX',
+				'live music bar in Austin, TX',
+				'dive bar live music in Austin, TX',
+				'small concert venue in Austin, TX',
+				'listening room in Austin, TX',
+			),
+			$plan['cities'][0]['discovery_queries']
+		);
+		$this->assertSame( 15, $plan['cities'][0]['discovery_requests'] );
+		$this->assertSame( 2, $plan['rate_budget']['discovery_operations'] );
+		$this->assertSame( 30, $plan['rate_budget']['discovery_requests'] );
+		$this->assertSame( 'small-room', $plan['items'][1]['preset'] );
+		$this->assertSame( 15, $plan['items'][1]['max_discovery_requests'] );
+	}
+
+	public function test_custom_query_and_country_flow_into_the_plan(): void {
+		$plan = VenueExpansionAbilities::buildPlan(
+			array(
+				'city'    => 'Leeds',
+				'country' => 'gb',
+				'query'   => 'jazz clubs',
+			)
+		);
+
+		$this->assertSame( array( 'jazz clubs in Leeds, GB' ), $plan['cities'][0]['discovery_queries'] );
+		$this->assertSame( 'jazz clubs', $plan['items'][0]['query'] );
+	}
+
+	public function test_unknown_preset_is_rejected_before_planning(): void {
+		$ability = new VenueExpansionAbilities( static function () { return false; } );
+		$result  = $ability->executeExpand( array( 'city' => 'Austin, TX', 'preset' => 'arena-only' ) );
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'invalid_preset', $result->get_error_code() );
+	}
+
 	public function test_dry_run_is_default_and_never_schedules(): void {
 		$calls   = 0;
 		$ability = new VenueExpansionAbilities(

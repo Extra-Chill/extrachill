@@ -539,6 +539,98 @@ class VenueExpansionRunnerTest extends TestCase {
 		$this->assertSame( '75', $city_input['radius'] );
 	}
 
+	public function test_query_preset_and_budget_reach_discovery_and_room_size_is_reported(): void {
+		$calls     = array();
+		$discovery = array();
+		$abilities = $this->abilities( $calls, array() );
+		$abilities['extrachill/discover-venues'] = new VenueExpansionFakeAbility(
+			static function ( array $input ) use ( &$discovery ) {
+				$discovery = $input;
+				return array(
+					'requests' => 7,
+					'queries'  => array( 'jazz clubs in Leeds, GB', 'live music bar in Leeds, GB' ),
+					'venues'   => array(
+						array(
+							'name'      => 'First Direct Arena',
+							'website'   => '',
+							'room_size' => 'large',
+						),
+						array(
+							'name'      => 'Hyde Park Book Club',
+							'website'   => '',
+							'room_size' => 'small',
+						),
+						array(
+							'name'    => 'Brudenell Social Club',
+							'website' => '',
+						),
+					),
+				);
+			}
+		);
+		$report = ( new VenueExpansionRunner(
+			static function ( string $name ) use ( $abilities ) {
+				return $abilities[ $name ];
+			},
+			static function () {
+				return null;
+			},
+			static function () {
+				return null;
+			}
+		) )->runCity(
+			array(
+				'city'                   => 'Leeds',
+				'country'                => 'GB',
+				'query'                  => 'jazz clubs',
+				'preset'                 => 'small-room',
+				'max_discovery_requests' => 15,
+			)
+		);
+
+		$this->assertSame( 'Leeds', $discovery['city'] );
+		$this->assertSame( 'jazz clubs', $discovery['query'] );
+		$this->assertSame( 'small-room', $discovery['preset'] );
+		$this->assertSame( 'Leeds, GB', $discovery['location'] );
+		$this->assertSame( 15, $discovery['max_requests'] );
+		$this->assertSame( 7, $report['rate']['discovery_requests'] );
+		$this->assertSame( 3, $report['counts']['discovered'], 'Room size never filters candidates.' );
+		$this->assertSame( array( 'large', 'small', 'unknown' ), array_column( $report['venues'], 'room_size' ) );
+		$this->assertSame( array( 'no_website', 'no_website', 'no_website' ), array_column( $report['venues'], 'verdict' ), 'Room size never changes verdicts.' );
+	}
+
+	public function test_default_discovery_input_is_unchanged_without_query_or_preset(): void {
+		$calls     = array();
+		$discovery = array();
+		$abilities = $this->abilities( $calls, array() );
+		$abilities['extrachill/discover-venues'] = new VenueExpansionFakeAbility(
+			static function ( array $input ) use ( &$discovery ) {
+				$discovery = $input;
+				return array( 'venues' => array() );
+			}
+		);
+		( new VenueExpansionRunner(
+			static function ( string $name ) use ( $abilities ) {
+				return $abilities[ $name ];
+			},
+			static function () {
+				return null;
+			},
+			static function () {
+				return null;
+			}
+		) )->runCity( array( 'city' => 'Austin, TX' ) );
+
+		$this->assertSame(
+			array(
+				'city'          => 'Austin, TX',
+				'query'         => 'music venues in Austin, TX',
+				'include_known' => true,
+			),
+			$discovery
+		);
+	}
+
 	private function abilities( array &$calls, array $venues ): array {
 		$calls = array(
 			'qualify' => 0,

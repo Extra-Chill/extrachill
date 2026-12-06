@@ -33,6 +33,14 @@ class VenueExpandCommand {
 	 * [--country=<country>]
 	 * : Country hint for discovery.
 	 *
+	 * [--query=<text>]
+	 * : Custom discovery query, e.g. "jazz clubs". Default: "music venues in {city}".
+	 *
+	 * [--preset=<preset>]
+	 * : Discovery preset. `small-room` also runs small-room queries (live music
+	 * bar, dive bar live music, small concert venue, listening room) and merges
+	 * the results by place ID. Purely additive.
+	 *
 	 * [--max-cities=<n>]
 	 * : Maximum cities in the batch.
 	 * ---
@@ -46,7 +54,8 @@ class VenueExpandCommand {
 	 * ---
 	 *
 	 * [--discovery-budget=<n>]
-	 * : Discovery operations. Default: one per city.
+	 * : Discovery operations (cities). Default: one per city. Each operation may
+	 * run several Places queries; the plan reports per-city `discovery_requests`.
 	 *
 	 * [--qualification-budget=<n>]
 	 * : Qualification operations. Default: cities × max venues per city.
@@ -82,6 +91,7 @@ class VenueExpandCommand {
 	 *
 	 *     wp extrachill venues expand --city="Charleston, SC" --url=events.extrachill.com
 	 *     wp extrachill venues expand --cities-file=cities.txt --apply --url=events.extrachill.com
+	 *     wp extrachill venues expand --city="Austin, TX" --preset=small-room --url=events.extrachill.com
 	 *
 	 * @when after_wp_load
 	 *
@@ -107,11 +117,12 @@ class VenueExpandCommand {
 		$input   = self::build_expand_input( $cities, $assoc_args );
 
 		if ( $apply ) {
-			$resolver = 'DataMachine\\Cli\\AgentResolver';
-			if ( ! class_exists( $resolver ) ) {
+			$resolve = array( 'DataMachine\\Cli\\AgentResolver', 'resolveEffectiveContext' );
+			if ( ! is_callable( $resolve ) ) {
 				WP_CLI::error( 'Data Machine agent resolver is unavailable.' );
+				return;
 			}
-			$agent_context = (array) call_user_func( array( $resolver, 'resolveEffectiveContext' ), $assoc_args );
+			$agent_context = (array) call_user_func( $resolve, $assoc_args );
 			if ( ! empty( $agent_context['agent_slug'] ) ) {
 				$input['agent_slug'] = (string) $agent_context['agent_slug'];
 			}
@@ -138,7 +149,7 @@ class VenueExpandCommand {
 	public static function build_expand_input( array $cities, array $assoc_args ) {
 		$max_venues = (int) ( $assoc_args['max-venues-per-city'] ?? 10 );
 
-		return array(
+		$input = array(
 			'cities'               => $cities,
 			'country'              => (string) ( $assoc_args['country'] ?? '' ),
 			'max_cities'           => (int) ( $assoc_args['max-cities'] ?? 10 ),
@@ -151,6 +162,15 @@ class VenueExpandCommand {
 			'max_verdict_age_days' => (int) ( $assoc_args['max-verdict-age-days'] ?? 30 ),
 			'city_delay_seconds'   => (int) ( $assoc_args['city-delay-seconds'] ?? 60 ),
 		);
+
+		foreach ( array( 'query', 'preset' ) as $key ) {
+			$value = trim( (string) ( $assoc_args[ $key ] ?? '' ) );
+			if ( '' !== $value ) {
+				$input[ $key ] = $value;
+			}
+		}
+
+		return $input;
 	}
 
 	/**

@@ -103,24 +103,32 @@ class VenueExpansionRunner {
 			return $this->fail( $report, 'missing_pipeline', 'City primitive did not return a pipeline ID.' );
 		}
 
-		$query = 'music venues in ' . $city;
-		if ( '' !== $country ) {
-			$query .= ', ' . $country;
-		}
-		$discovery = $discover->execute(
-			array(
-				'city'          => $city,
-				'query'         => $query,
-				'include_known' => true,
-			)
+		$custom_query    = sanitize_text_field( (string) ( $params['query'] ?? '' ) );
+		$preset          = sanitize_text_field( (string) ( $params['preset'] ?? '' ) );
+		$discovery_input = array(
+			'city'          => $city,
+			'query'         => '' !== $custom_query ? $custom_query : 'music venues in ' . $city_input,
+			'include_known' => true,
 		);
+		if ( '' !== $preset ) {
+			$discovery_input['preset'] = $preset;
+		}
+		if ( '' !== $custom_query || '' !== $preset ) {
+			$discovery_input['location'] = $city_input;
+		}
+		if ( ! empty( $params['max_discovery_requests'] ) ) {
+			$discovery_input['max_requests'] = (int) $params['max_discovery_requests'];
+		}
+		$discovery = $discover->execute( $discovery_input );
 		if ( is_wp_error( $discovery ) ) {
 			return $this->fail( $report, (string) $discovery->get_error_code(), $discovery->get_error_message() );
 		}
 
-		$venues                           = array_slice( (array) ( $discovery['venues'] ?? array() ), 0, $max_venues );
-		$report['counts']['discovered']   = count( $venues );
-		$report['rate']['discovery_used'] = 1;
+		$venues                               = array_slice( (array) ( $discovery['venues'] ?? array() ), 0, $max_venues );
+		$report['counts']['discovered']       = count( $venues );
+		$report['rate']['discovery_used']     = 1;
+		$report['rate']['discovery_requests'] = (int) ( $discovery['requests'] ?? 0 );
+		$report['discovery_queries']          = array_values( (array) ( $discovery['queries'] ?? array() ) );
 
 		foreach ( $venues as $venue ) {
 			$name                    = sanitize_text_field( (string) ( $venue['name'] ?? '' ) );
@@ -136,6 +144,7 @@ class VenueExpansionRunner {
 				'events_url'      => '',
 				'known_term_id'   => $term_id,
 				'enriched_fields' => array(),
+				'room_size'       => self::roomSize( $venue ),
 			);
 			$qualification_performed = false;
 
@@ -278,11 +287,23 @@ class VenueExpansionRunner {
 			'rejection_reasons' => array(),
 			'rate'              => array(
 				'discovery_used'       => 0,
+				'discovery_requests'   => 0,
 				'qualification_budget' => $qualification_budget,
 				'qualification_used'   => 0,
 			),
 			'venues'            => array(),
 		);
+	}
+
+	/**
+	 * Informational room-size signal from discovery; never filters, skips, or affects verdicts.
+	 *
+	 * @param array $venue Discovery venue.
+	 * @return string "small", "large", or "unknown".
+	 */
+	private static function roomSize( array $venue ): string {
+		$size = (string) ( $venue['room_size'] ?? '' );
+		return in_array( $size, array( 'small', 'large' ), true ) ? $size : 'unknown';
 	}
 
 	/** Resolve an existing ability. */

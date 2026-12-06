@@ -311,6 +311,134 @@ class VenueDiscoveryPlacesTest extends TestCase {
 		$this->assertSame( 3, $result['total_found'] );
 	}
 
+	public function test_small_room_preset_expands_to_default_plus_small_room_queries(): void {
+		$queries = VenueDiscoveryAbilities::discoveryQueries( 'Austin, TX', 'music venues in Austin, TX', VenueDiscoveryAbilities::PRESET_SMALL_ROOM );
+
+		$this->assertSame(
+			array(
+				'music venues in Austin, TX',
+				'live music bar in Austin, TX',
+				'dive bar live music in Austin, TX',
+				'small concert venue in Austin, TX',
+				'listening room in Austin, TX',
+			),
+			$queries
+		);
+		$this->assertSame( array( 'music venues in Austin, TX' ), VenueDiscoveryAbilities::discoveryQueries( 'Austin, TX', 'music venues in Austin, TX' ), 'No preset keeps the single query.' );
+		$this->assertSame( 15, VenueDiscoveryAbilities::requestBudgetForQueries( count( $queries ) ) );
+		$this->assertSame( 30, VenueDiscoveryAbilities::requestBudgetForQueries( 50 ), 'Budget is capped at the hard ceiling.' );
+	}
+
+	public function test_small_room_preset_without_query_keeps_every_default_variant(): void {
+		$default = VenueDiscoveryAbilities::discoveryQueries( 'Austin, TX' );
+		$preset  = VenueDiscoveryAbilities::discoveryQueries( 'Austin, TX', '', VenueDiscoveryAbilities::PRESET_SMALL_ROOM );
+
+		$this->assertSame( $default, array_slice( $preset, 0, count( $default ) ), 'Preset is purely additive.' );
+		$this->assertContains( 'listening room in Austin, TX', $preset );
+		$this->assertSame( count( $preset ), count( array_unique( $preset ) ), 'Overlapping terms collapse ("live music bar").' );
+	}
+
+	public function test_small_room_preset_merges_and_dedupes_results_by_place_id(): void {
+		$ability            = new VenueDiscoveryPlacesDouble();
+		$ability->responses = array(
+			// Pass one: first page of each query.
+			$this->ok( array( $this->london( 'arena', 'The O2 Arena' ), $this->london( 'big', 'Roundhouse' ) ), 'more' ),
+			$this->ok( array( $this->london( 'big', 'Roundhouse' ), $this->london( 'pub', 'The Old Blue Last' ) ) ),
+			$this->ok( array( $this->london( 'pub', 'The Old Blue Last' ), $this->london( 'dive', 'The Windmill' ) ) ),
+			$this->ok( array( $this->london( 'small', 'The Lexington' ) ) ),
+			$this->ok( array( $this->london( 'listen', 'Cafe OTO' ), $this->london( 'arena', 'The O2 Arena' ) ) ),
+			// Pass two: only the first query still has a page.
+			$this->ok( array( $this->london( 'deep', 'Electric Ballroom' ) ) ),
+		);
+
+		$result = $ability->executeDiscoverVenues(
+			array(
+				'city'          => 'London',
+				'query'         => 'music venues in London, United Kingdom',
+				'location'      => 'London, United Kingdom',
+				'preset'        => 'small-room',
+				'include_known' => true,
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'music venues in London, United Kingdom',
+				'live music bar in London, United Kingdom',
+				'dive bar live music in London, United Kingdom',
+				'small concert venue in London, United Kingdom',
+				'listening room in London, United Kingdom',
+				'music venues in London, United Kingdom',
+			),
+			array_column( $ability->requests, 'textQuery' ),
+			'Every preset query gets a first page before deeper pages.'
+		);
+		$this->assertSame( 'more', $ability->requests[5]['pageToken'] );
+		$this->assertSame( 6, $result['requests'] );
+		$this->assertSame( 'small-room', $result['preset'] );
+		$this->assertSame(
+			array( 'The O2 Arena', 'Roundhouse', 'The Old Blue Last', 'The Windmill', 'The Lexington', 'Cafe OTO', 'Electric Ballroom' ),
+			$this->names( $result ),
+			'Default results are kept (arenas included) and duplicates collapse by place ID.'
+		);
+		$this->assertSame( 7, $result['total_found'] );
+	}
+
+	public function test_preset_budget_still_gives_each_query_a_first_page(): void {
+		$ability            = new VenueDiscoveryPlacesDouble();
+		$ability->responses = array( $this->ok( array( $this->london( 'p1', 'One' ) ), 'next' ) );
+
+		$result = $ability->executeDiscoverVenues(
+			array(
+				'city'         => 'London',
+				'query'        => 'music venues in London',
+				'preset'       => 'small-room',
+				'max_requests' => 5,
+			)
+		);
+
+		$this->assertCount( 5, array_unique( array_column( $ability->requests, 'textQuery' ) ) );
+		$this->assertSame( 5, $result['requests'] );
+	}
+
+	public function test_unknown_preset_is_rejected(): void {
+		$ability            = new VenueDiscoveryPlacesDouble();
+		$ability->responses = array( $this->ok( array() ) );
+
+		$result = $ability->executeDiscoverVenues(
+			array(
+				'city'   => 'London',
+				'preset' => 'arena-only',
+			)
+		);
+
+		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( 'invalid_preset', $result->get_error_code() );
+		$this->assertSame( array(), $ability->requests );
+	}
+
+	public function test_room_size_signal_is_informational_and_never_filters(): void {
+		$this->assertSame( 'large', VenueDiscoveryAbilities::roomSizeSignal( 'Bridgestone Arena', array() ) );
+		$this->assertSame( 'large', VenueDiscoveryAbilities::roomSizeSignal( 'Ascend', array( 'amphitheatre', 'point_of_interest' ) ) );
+		$this->assertSame( 'small', VenueDiscoveryAbilities::roomSizeSignal( 'The Basement East', array() ) );
+		$this->assertSame( 'small', VenueDiscoveryAbilities::roomSizeSignal( 'Exit/In', array( 'night_club' ) ) );
+		$this->assertSame( 'large', VenueDiscoveryAbilities::roomSizeSignal( 'Ryman Auditorium', array() ) );
+		$this->assertSame( 'small', VenueDiscoveryAbilities::roomSizeSignal( 'Mercy Lounge', array() ) );
+		$this->assertSame( 'unknown', VenueDiscoveryAbilities::roomSizeSignal( 'Brooklyn Steel', array( 'event_venue' ) ) );
+
+		$ability            = new VenueDiscoveryPlacesDouble();
+		$arena              = $this->london( 'a', 'The O2 Arena' );
+		$arena['types']     = array( 'stadium' );
+		$pub                = $this->london( 'b', 'The Old Blue Last' );
+		$pub['types']       = array( 'bar' );
+		$ability->responses = array( $this->ok( array( $arena, $pub, $this->london( 'c', 'Roundhouse' ) ) ) );
+
+		$result = $ability->executeDiscoverVenues( $this->input( 'London' ) );
+
+		$this->assertSame( array( 'large', 'small', 'unknown' ), array_column( $result['venues'], 'room_size' ) );
+		$this->assertSame( 3, $result['total_found'] );
+	}
+
 	public function test_first_request_failure_is_returned_as_error(): void {
 		$ability            = new VenueDiscoveryPlacesDouble();
 		$ability->responses = array(
