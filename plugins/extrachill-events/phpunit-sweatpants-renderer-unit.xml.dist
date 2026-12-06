@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!--
+	SweatpantsRenderer (extrachill#2272): the Data Machine Events headless
+	fetch tier delegated to the Sweatpants web-render module. Pure PHP with
+	file-level WP doubles and HTTP faked via pre_http_request, isolated in its
+	own host process so the doubles never meet real WordPress or another
+	suite's doubles.
+-->
+<phpunit bootstrap="tests/bootstrap.php" colors="true" beStrictAboutOutputDuringTests="true" beStrictAboutTestsThatDoNotTestAnything="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<testsuite name="sweatpants-renderer-unit">
+			<file>tests/Unit/Core/SweatpantsRendererTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>
