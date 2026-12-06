@@ -26,6 +26,8 @@ import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 import useMarkAttendance from './useMarkAttendance';
 import dispatchAttendanceChanged from './dispatchAttendanceChanged';
 import dispatchLoginPrompted from './dispatchLoginPrompted';
+import GuestAttendanceForm from './GuestAttendanceForm';
+import recordGuestPrompt from './recordGuestPrompt';
 
 /**
  * @param {Object}  props                  Component properties.
@@ -45,6 +47,7 @@ import dispatchLoginPrompted from './dispatchLoginPrompted';
  * @param {string}  props.analyticsContext Optional path attribution.
  * @param {string}  props.timing           Event timing: upcoming|ongoing|past.
  * @param {string}  props.variant          Presentation variant (e.g. past-hero).
+ * @param {Object}  props.guest            Logged-out email step config: endpoint, promptEndpoint, turnstileHtml, digestCity.
  */
 const AttendanceButton = ( {
 	eventId,
@@ -63,6 +66,7 @@ const AttendanceButton = ( {
 	analyticsContext,
 	timing,
 	variant,
+	guest,
 } ) => {
 	const [ marked, setMarked ] = useState( !! initialMarked );
 	const [ countLabel, setCountLabel ] = useState(
@@ -72,6 +76,8 @@ const AttendanceButton = ( {
 	const buttonRef = useRef( null );
 	const attemptedIntent = useRef( false );
 	const [ status, setStatus ] = useState( '' );
+	const [ guestOpen, setGuestOpen ] = useState( false );
+	const promptRecorded = useRef( false );
 
 	useEffect( () => {
 		if ( focusOnMount ) {
@@ -168,7 +174,20 @@ const AttendanceButton = ( {
 	};
 
 	const handleClick = () => {
-		// Logged-out: show the login gate, preserving the return URL.
+		// Logged-out with the email step available: open it inline instead
+		// of the login wall, and record the prompt once.
+		if ( ! isLoggedIn && guest && guest.endpoint ) {
+			setGuestOpen( ( open ) => ! open );
+			if ( ! promptRecorded.current ) {
+				promptRecorded.current = true;
+				recordGuestPrompt( guest.promptEndpoint, {
+					blogId,
+					analyticsContext,
+				} );
+			}
+			return;
+		}
+
 		if ( ! isLoggedIn ) {
 			showLoginGate();
 			return;
@@ -236,6 +255,9 @@ const AttendanceButton = ( {
 				disabled={ isMarking }
 				aria-pressed={ marked }
 				aria-busy={ isMarking }
+				{ ...( ! isLoggedIn &&
+					guest &&
+					guest.endpoint && { 'aria-expanded': guestOpen } ) }
 			>
 				{ marked && (
 					<span className="ec-attendance__check" aria-hidden="true">
@@ -251,6 +273,17 @@ const AttendanceButton = ( {
 				<span className="ec-attendance__error" role="alert">
 					{ error }
 				</span>
+			) }
+			{ guestOpen && (
+				<GuestAttendanceForm
+					eventId={ eventId }
+					blogId={ blogId }
+					endpoint={ guest.endpoint }
+					turnstileHtml={ guest.turnstileHtml || '' }
+					digestCity={ guest.digestCity || '' }
+					analyticsContext={ analyticsContext }
+					onLogin={ showLoginGate }
+				/>
 			) }
 			<span
 				className="ec-attendance__status"
