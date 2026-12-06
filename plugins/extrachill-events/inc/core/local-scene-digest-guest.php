@@ -41,16 +41,64 @@ const EXTRACHILL_EVENTS_GUEST_DIGEST_QUERY_VAR   = 'ec_digest_confirm';
 /*
  * Pending/confirmed guest digest city requests, one meta row per account:
  *
- *   array<string slug, array{requested_at:int|null, confirmed_at:int|null}>
+ *   array<string slug, array{
+ *     requested_at:int|null, confirmed_at:int|null,
+ *     email_status:string|null, email_queued_at:int|null,
+ *     email_action_id:int|null, email_error:string|null,
+ *     email_sent_at:int|null, sends:int|null, reminded_at:int|null
+ *   }>
  *
  * Unix timestamps. `requested_at` is the first request (repeats never move
- * it); `confirmed_at` is null until the signed link is confirmed. Bounded to
+ * it); `confirmed_at` is null until the signed link is confirmed.
+ *
+ * Delivery fields (#2268) record what happened to the confirm email:
+ * `email_status` is `queued` or `failed` when the send is queued, then
+ * `sent` or `failed` once Data Machine reports the terminal result through
+ * `datamachine_queued_email_result` (data-machine#4297). `sends` counts
+ * queued confirm emails; `reminded_at` marks the city the account's one
+ * reminder was about (the cap itself lives in
+ * EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDED_META). Entries
+ * written before these fields existed read them back as null. Bounded to
  * EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_MAX cities; the oldest entry drops
  * first. Core deletes it with the rest of the user's meta on account
  * deletion; the privacy exporter/eraser below cover export/erasure requests.
  */
 const EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META = '_ec_local_scene_digest_requests';
 const EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_MAX  = 20;
+
+/*
+ * Account-level stamp (unix timestamp) of the one guest digest reminder this
+ * person will ever get (#2268). Once set, no sweep reminds the account again,
+ * whatever cities it asks for later. Covered by the privacy exporter/eraser.
+ */
+const EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDED_META = '_ec_local_scene_digest_reminded_at';
+
+/** Correlation purpose tagging guest digest confirm sends (data-machine#4297). */
+const EXTRACHILL_EVENTS_GUEST_DIGEST_CORRELATION_PURPOSE = 'guest_digest_confirm';
+
+/** Daily reminder sweep (Action Scheduler); one reminder per account, ever. */
+const EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_HOOK     = 'extrachill_events_guest_digest_reminder_sweep';
+const EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_GROUP    = 'extrachill-events';
+const EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_INTERVAL = 86400; // Daily; a literal so loading never depends on WP time constants.
+const EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_MIN_AGE  = 86400; // Remind only requests older than 24h.
+const EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_BATCH    = 50;
+
+/**
+ * Obvious email-domain typos, whole-domain first. Mapped to the intended domain.
+ */
+const EXTRACHILL_EVENTS_GUEST_DIGEST_DOMAIN_TYPOS = array(
+	'gmial.com'   => 'gmail.com',
+	'gmal.com'    => 'gmail.com',
+	'gamil.com'   => 'gmail.com',
+	'yaho.com'    => 'yahoo.com',
+	'yahooo.com'  => 'yahoo.com',
+	'hotmial.com' => 'hotmail.com',
+	'outlok.com'  => 'outlook.com',
+	'icloud.co'   => 'icloud.com',
+);
+
+/** Mistyped `.com` endings. */
+const EXTRACHILL_EVENTS_GUEST_DIGEST_TLD_TYPOS = array( 'con', 'cmo', 'comm', 'cm' );
 
 /**
  * Resolve a digest-eligible city (city-depth location term) by slug.
@@ -148,6 +196,21 @@ function extrachill_events_guest_subscribe_local_scene_digest( string $slug, str
 		return new WP_Error( 'invalid_email', __( 'Enter a valid email address.', 'extrachill-events' ), array( 'status' => 400 ) );
 	}
 
+	// Catch obvious domain typos before an account exists for an undeliverable
+	// inbox. Judged from the address alone, so it leaks nothing about accounts.
+	$suggestion = extrachill_events_guest_digest_email_suggestion( $email );
+	if ( null !== $suggestion ) {
+		return new WP_Error(
+			'invalid_email',
+			/* translators: %s: Suggested email address. */
+			sprintf( __( 'Did you mean %s?', 'extrachill-events' ), $suggestion ),
+			array(
+				'status'     => 400,
+				'suggestion' => $suggestion,
+			)
+		);
+	}
+
 	$resolve = function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/resolve-account-by-email' ) : null;
 	if ( ! $resolve || ! function_exists( 'ec_send_email_queued' ) ) {
 		return new WP_Error( 'guest_digest_unavailable', __( 'Email signup is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
@@ -199,10 +262,59 @@ function extrachill_events_guest_subscribe_local_scene_digest( string $slug, str
 }
 
 /**
+ * Suggest the intended address when the domain is an obvious typo.
+ *
+ * @param string $email Email address.
+ * @return string|null Corrected address, or null when the domain looks fine.
+ */
+function extrachill_events_guest_digest_email_suggestion( string $email ): ?string {
+	$at = strrpos( $email, '@' );
+	if ( false === $at ) {
+		return null;
+	}
+
+	$local  = substr( $email, 0, $at );
+	$domain = strtolower( substr( $email, $at + 1 ) );
+	$fixed  = EXTRACHILL_EVENTS_GUEST_DIGEST_DOMAIN_TYPOS[ $domain ] ?? $domain;
+
+	$dot = strrpos( $fixed, '.' );
+	if ( false !== $dot && in_array( substr( $fixed, $dot + 1 ), EXTRACHILL_EVENTS_GUEST_DIGEST_TLD_TYPOS, true ) ) {
+		$fixed = substr( $fixed, 0, $dot ) . '.com';
+		$fixed = EXTRACHILL_EVENTS_GUEST_DIGEST_DOMAIN_TYPOS[ $fixed ] ?? $fixed;
+	}
+
+	return $fixed === $domain || '' === $local ? null : $local . '@' . $fixed;
+}
+
+/**
+ * Normalize one stored request entry. Fields missing from entries written
+ * before they existed read back as null.
+ *
+ * @param array<string, mixed> $entry Stored entry.
+ * @return array<string, mixed>
+ */
+function extrachill_events_normalize_guest_digest_request( array $entry ): array {
+	$int    = static fn( string $key ): ?int => isset( $entry[ $key ] ) && is_numeric( $entry[ $key ] ) ? (int) $entry[ $key ] : null;
+	$status = isset( $entry['email_status'] ) && in_array( $entry['email_status'], array( 'queued', 'failed', 'sent' ), true ) ? $entry['email_status'] : null;
+
+	return array(
+		'requested_at'    => $int( 'requested_at' ),
+		'confirmed_at'    => $int( 'confirmed_at' ),
+		'email_status'    => $status,
+		'email_queued_at' => $int( 'email_queued_at' ),
+		'email_action_id' => $int( 'email_action_id' ),
+		'email_error'     => isset( $entry['email_error'] ) && is_scalar( $entry['email_error'] ) && '' !== (string) $entry['email_error'] ? (string) $entry['email_error'] : null,
+		'email_sent_at'   => $int( 'email_sent_at' ),
+		'sends'           => $int( 'sends' ),
+		'reminded_at'     => $int( 'reminded_at' ),
+	);
+}
+
+/**
  * Read an account's guest digest city requests.
  *
  * @param int $user_id User ID.
- * @return array<string, array{requested_at:int|null, confirmed_at:int|null}>
+ * @return array<string, array<string, mixed>> Slug-keyed normalized entries.
  */
 function extrachill_events_get_guest_digest_requests( int $user_id ): array {
 	if ( $user_id <= 0 ) {
@@ -220,10 +332,7 @@ function extrachill_events_get_guest_digest_requests( int $user_id ): array {
 		if ( '' === $slug || ! is_array( $entry ) ) {
 			continue;
 		}
-		$requests[ $slug ] = array(
-			'requested_at' => isset( $entry['requested_at'] ) ? (int) $entry['requested_at'] : null,
-			'confirmed_at' => isset( $entry['confirmed_at'] ) ? (int) $entry['confirmed_at'] : null,
-		);
+		$requests[ $slug ] = extrachill_events_normalize_guest_digest_request( $entry );
 	}
 
 	return $requests;
@@ -265,7 +374,7 @@ function extrachill_events_count_pending_guest_digest_requests(): array {
  *
  * A request is pending when `requested_at` is set and `confirmed_at` is null.
  *
- * @param array<int, array<string, array{requested_at:int|null, confirmed_at:int|null}>> $ledgers Normalized per-account ledgers.
+ * @param array<int, array<string, array<string, mixed>>> $ledgers Normalized per-account ledgers (see extrachill_events_get_guest_digest_requests()).
  * @return array<string,int> City slug => pending count, slug-sorted.
  */
 function extrachill_events_tally_pending_guest_digest_requests( array $ledgers ): array {
@@ -340,10 +449,7 @@ function extrachill_events_record_guest_digest_request( int $user_id, string $sl
 		return;
 	}
 
-	$requests[ $slug ] = array(
-		'requested_at' => time(),
-		'confirmed_at' => null,
-	);
+	$requests[ $slug ] = extrachill_events_normalize_guest_digest_request( array( 'requested_at' => time() ) );
 	extrachill_events_save_guest_digest_requests( $user_id, $requests );
 }
 
@@ -363,12 +469,426 @@ function extrachill_events_mark_guest_digest_request_confirmed( int $user_id, st
 		return;
 	}
 
-	$requests[ $slug ] = array(
-		'requested_at' => $requests[ $slug ]['requested_at'] ?? null,
-		'confirmed_at' => time(),
-	);
+	$requests[ $slug ]                 = $requests[ $slug ] ?? extrachill_events_normalize_guest_digest_request( array() );
+	$requests[ $slug ]['confirmed_at'] = time();
 	extrachill_events_save_guest_digest_requests( $user_id, $requests );
 }
+
+/**
+ * Record a confirm email's queue result on its request entry.
+ *
+ * Only updates an entry already on record; a send never creates one.
+ *
+ * @param int                  $user_id User ID.
+ * @param string               $slug    City slug.
+ * @param array<string, mixed> $result  `ec_send_email_queued()` result.
+ */
+function extrachill_events_record_guest_digest_queue_result( int $user_id, string $slug, array $result ): void {
+	$slug     = sanitize_title( $slug );
+	$requests = extrachill_events_get_guest_digest_requests( $user_id );
+	if ( ! isset( $requests[ $slug ] ) ) {
+		return;
+	}
+
+	$entry = $requests[ $slug ];
+	if ( true === ( $result['success'] ?? false ) ) {
+		$action_id                = (int) ( $result['action_id'] ?? 0 );
+		$entry['email_status']    = 'queued';
+		$entry['email_queued_at'] = time();
+		$entry['email_action_id'] = $action_id > 0 ? $action_id : null;
+		$entry['email_error']     = null;
+		$entry['email_sent_at']   = null;
+		$entry['sends']           = (int) $entry['sends'] + 1;
+	} else {
+		$error                    = (string) ( $result['error_code'] ?? '' );
+		$entry['email_status']    = 'failed';
+		$entry['email_action_id'] = null;
+		$entry['email_error']     = '' !== $error ? $error : ( '' !== (string) ( $result['error'] ?? '' ) ? (string) $result['error'] : 'not_queued' );
+	}
+
+	$requests[ $slug ] = $entry;
+	extrachill_events_save_guest_digest_requests( $user_id, $requests );
+}
+
+/**
+ * Flip a request entry to its terminal send result.
+ *
+ * Data Machine fires `datamachine_queued_email_result` once a queued send
+ * succeeds or permanently fails, only for sends that carried a non-empty
+ * `correlation` (data-machine#4297). Until Data Machine ships that action,
+ * this listener never runs. Correlations from other senders are ignored, and
+ * a result for an older send (different action ID) never overwrites a newer
+ * queue result.
+ *
+ * @hook datamachine_queued_email_result
+ * @param string $status      `sent` or `failed`.
+ * @param mixed  $correlation Correlation passed at queue time.
+ * @param mixed  $meta        Result details (`action_id`, `error`, ...).
+ */
+function extrachill_events_handle_guest_digest_email_result( $status, $correlation = array(), $meta = array() ): void {
+	if ( ! is_array( $correlation ) || EXTRACHILL_EVENTS_GUEST_DIGEST_CORRELATION_PURPOSE !== ( $correlation['purpose'] ?? null ) || ! in_array( $status, array( 'sent', 'failed' ), true ) ) {
+		return;
+	}
+
+	$user_id  = (int) ( $correlation['user_id'] ?? 0 );
+	$slug     = sanitize_title( (string) ( $correlation['slug'] ?? '' ) );
+	$requests = extrachill_events_get_guest_digest_requests( $user_id );
+	if ( '' === $slug || ! isset( $requests[ $slug ] ) ) {
+		return;
+	}
+
+	$meta      = is_array( $meta ) ? $meta : array();
+	$entry     = $requests[ $slug ];
+	$action_id = (int) ( $meta['action_id'] ?? 0 );
+	if ( $action_id > 0 && null !== $entry['email_action_id'] && $action_id !== $entry['email_action_id'] ) {
+		return;
+	}
+
+	if ( 'sent' === $status ) {
+		$entry['email_status']  = 'sent';
+		$entry['email_sent_at'] = time();
+		$entry['email_error']   = null;
+	} else {
+		$error                 = (string) ( $meta['error_code'] ?? $meta['error'] ?? '' );
+		$entry['email_status'] = 'failed';
+		$entry['email_error']  = '' !== $error ? $error : 'send_failed';
+	}
+
+	$requests[ $slug ] = $entry;
+	extrachill_events_save_guest_digest_requests( $user_id, $requests );
+}
+add_action( 'datamachine_queued_email_result', 'extrachill_events_handle_guest_digest_email_result', 10, 3 );
+
+/**
+ * Mask an address for operator output: first character and domain only.
+ *
+ * @param string $email Email address.
+ * @return string
+ */
+function extrachill_events_mask_guest_digest_email( string $email ): string {
+	$at = strrpos( $email, '@' );
+	if ( false === $at || 0 === $at ) {
+		return '' === $email ? '' : '***';
+	}
+
+	return substr( $email, 0, 1 ) . '***' . substr( $email, $at );
+}
+
+/**
+ * List every guest digest request row for operators, emails masked.
+ *
+ * @param string $status pending|confirmed|all.
+ * @return array<int, array<string, mixed>> Rows ordered newest request first.
+ */
+function extrachill_events_list_guest_digest_requests( string $status = 'all' ): array {
+	$rows = array();
+	foreach ( extrachill_events_guest_digest_request_user_ids() as $user_id ) {
+		$user  = get_userdata( $user_id );
+		$email = $user && isset( $user->user_email ) ? (string) $user->user_email : '';
+		foreach ( extrachill_events_get_guest_digest_requests( $user_id ) as $slug => $entry ) {
+			$row_status = null === $entry['confirmed_at'] ? 'pending' : 'confirmed';
+			if ( 'all' !== $status && $status !== $row_status ) {
+				continue;
+			}
+			$rows[] = array_merge(
+				array(
+					'user_id' => $user_id,
+					'email'   => extrachill_events_mask_guest_digest_email( $email ),
+					'slug'    => (string) $slug,
+					'status'  => $row_status,
+				),
+				$entry
+			);
+		}
+	}
+
+	usort(
+		$rows,
+		static function ( array $a, array $b ): int {
+			return ( $b['requested_at'] ?? 0 ) <=> ( $a['requested_at'] ?? 0 );
+		}
+	);
+
+	return $rows;
+}
+
+/**
+ * Accounts carrying a guest digest request record, network-wide.
+ *
+ * @return int[]
+ */
+function extrachill_events_guest_digest_request_user_ids(): array {
+	$ids = get_users(
+		array(
+			'blog_id'      => 0,
+			'meta_key'     => EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Operator read and daily sweep only.
+			'meta_compare' => 'EXISTS',
+			'fields'       => 'ID',
+			'number'       => 5000,
+		)
+	);
+
+	return array_map( 'intval', $ids );
+}
+
+/**
+ * Oldest request (seconds) still worth a reminder.
+ *
+ * @return int
+ */
+function extrachill_events_guest_digest_reminder_max_age(): int {
+	/**
+	 * Filters how old an unconfirmed request may be and still get the reminder.
+	 *
+	 * @param int $max_age Default 30 days.
+	 */
+	return max( 0, (int) apply_filters( 'extrachill_events_guest_digest_reminder_max_age', 30 * 86400 ) );
+}
+
+/**
+ * Whether a request entry falls inside the reminder window.
+ *
+ * Unconfirmed and requested more than 24h but less than the max age ago.
+ * Whether the account may be reminded at all is decided separately
+ * (extrachill_events_guest_digest_reminder_blocked()).
+ *
+ * @param array<string, mixed> $entry Normalized entry.
+ * @param int                  $now   Current timestamp.
+ * @return bool
+ */
+function extrachill_events_guest_digest_reminder_due( array $entry, int $now ): bool {
+	if ( null !== $entry['confirmed_at'] || null !== $entry['reminded_at'] || null === $entry['requested_at'] ) {
+		return false;
+	}
+
+	$age = $now - $entry['requested_at'];
+	return $age > EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_MIN_AGE && $age < extrachill_events_guest_digest_reminder_max_age();
+}
+
+/**
+ * When the account got its one reminder, or null if it never did.
+ *
+ * @param int $user_id User ID.
+ * @return int|null
+ */
+function extrachill_events_guest_digest_account_reminded_at( int $user_id ): ?int {
+	if ( $user_id <= 0 ) {
+		return null;
+	}
+
+	$stored = get_user_meta( $user_id, EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDED_META, true );
+	return is_numeric( $stored ) && (int) $stored > 0 ? (int) $stored : null;
+}
+
+/**
+ * Whether the account already receives any Local Scene city digest.
+ *
+ * Reads the account's entity subscriptions from extrachill-users when that
+ * listing is available; otherwise (or when it errors) checks every requested
+ * city one by one.
+ *
+ * @param int                                 $user_id  User ID.
+ * @param array<string, array<string, mixed>> $requests Slug-keyed request map.
+ * @return bool
+ */
+function extrachill_events_guest_digest_subscribed_to_any_city( int $user_id, array $requests ): bool {
+	if ( ! function_exists( 'extrachill_events_digest_scope' ) ) {
+		return false;
+	}
+
+	$definition = extrachill_events_digest_scope( 'location' );
+
+	if ( function_exists( 'extrachill_users_list_entity_subscriptions' ) ) {
+		$page = 1;
+		do {
+			$listing = extrachill_users_list_entity_subscriptions( $user_id, $page, 100 );
+			if ( ! is_array( $listing ) ) {
+				break;
+			}
+			foreach ( (array) ( $listing['subscriptions'] ?? array() ) as $subscription ) {
+				if ( is_array( $subscription ) && ( $subscription['entity_type'] ?? null ) === $definition['entity'] && ( $subscription['taxonomy'] ?? null ) === $definition['taxonomy'] ) {
+					return true;
+				}
+			}
+			++$page;
+		} while ( $page <= (int) ( $listing['total_pages'] ?? 0 ) );
+
+		if ( is_array( $listing ) ) {
+			return false;
+		}
+	}
+
+	if ( ! function_exists( 'extrachill_users_entity_subscription_status' ) ) {
+		return false;
+	}
+
+	foreach ( array_keys( $requests ) as $slug ) {
+		$status = extrachill_users_entity_subscription_status( $user_id, $definition['entity'], $definition['taxonomy'], (string) $slug );
+		if ( is_array( $status ) && ! empty( $status['subscribed'] ) ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
+ * Why an account may never get the reminder, or null when it may.
+ *
+ * The reminder is capped at one per person, ever (#2268). An account is out
+ * once it has been reminded (account meta, or a legacy per-city stamp), has
+ * confirmed any city, already gets any Local Scene digest, had any confirm
+ * send fail, or has an unusable or typo-domain address. extrachill-users has
+ * no bounce or suppression flag today; a failed send is the bounce signal.
+ *
+ * @param int                                 $user_id  User ID.
+ * @param string                              $email    Account email.
+ * @param array<string, array<string, mixed>> $requests Slug-keyed request map.
+ * @return string|null `reminded`, `confirmed`, `failed`, `email` or `subscribed`.
+ */
+function extrachill_events_guest_digest_reminder_blocked( int $user_id, string $email, array $requests ): ?string {
+	if ( null !== extrachill_events_guest_digest_account_reminded_at( $user_id ) ) {
+		return 'reminded';
+	}
+
+	foreach ( $requests as $entry ) {
+		if ( null !== $entry['reminded_at'] ) {
+			return 'reminded';
+		}
+		if ( null !== $entry['confirmed_at'] ) {
+			return 'confirmed';
+		}
+		if ( 'failed' === $entry['email_status'] ) {
+			return 'failed';
+		}
+	}
+
+	if ( '' === $email || ! is_email( $email ) || null !== extrachill_events_guest_digest_email_suggestion( $email ) ) {
+		return 'email';
+	}
+
+	return extrachill_events_guest_digest_subscribed_to_any_city( $user_id, $requests ) ? 'subscribed' : null;
+}
+
+/**
+ * The one city request a reminder would be about: the most recent
+ * unconfirmed request inside the reminder window.
+ *
+ * @param array<string, array<string, mixed>> $requests Slug-keyed request map.
+ * @param int                                 $now      Current timestamp.
+ * @return string|null City slug.
+ */
+function extrachill_events_guest_digest_reminder_pick( array $requests, int $now ): ?string {
+	$pick   = null;
+	$newest = 0;
+	foreach ( $requests as $slug => $entry ) {
+		if ( extrachill_events_guest_digest_reminder_due( $entry, $now ) && (int) $entry['requested_at'] > $newest ) {
+			$pick   = (string) $slug;
+			$newest = (int) $entry['requested_at'];
+		}
+	}
+
+	return $pick;
+}
+
+/**
+ * Send the one-time reminder: at most one per account, ever.
+ *
+ * Per account, the sweep picks the most recent unconfirmed city request
+ * requested more than 24h and less than the filterable max age ago, and
+ * sends one reminder for it, however many cities were asked for. Accounts
+ * blocked by extrachill_events_guest_digest_reminder_blocked() get nothing.
+ * The account-level `_ec_local_scene_digest_reminded_at` is stamped before
+ * the send, so no later sweep or later request ever reminds again; the
+ * reminded city's entry also records `reminded_at` for operators.
+ *
+ * @param int|null $now   Current timestamp.
+ * @param int|null $batch Maximum reminders per run.
+ * @return array{reminded:int,skipped:int} Skipped counts accounts with a due
+ *                                         request that a guard blocked; accounts
+ *                                         already reminded are not counted.
+ */
+function extrachill_events_run_guest_digest_reminder_sweep( ?int $now = null, ?int $batch = null ): array {
+	$now      = $now ?? time();
+	$batch    = max( 0, $batch ?? (int) apply_filters( 'extrachill_events_guest_digest_reminder_batch', EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_BATCH ) );
+	$reminded = 0;
+	$skipped  = 0;
+
+	if ( ! function_exists( 'ec_send_email_queued' ) ) {
+		return compact( 'reminded', 'skipped' );
+	}
+
+	foreach ( extrachill_events_guest_digest_request_user_ids() as $user_id ) {
+		if ( $reminded >= $batch ) {
+			break;
+		}
+
+		$requests = extrachill_events_get_guest_digest_requests( $user_id );
+		$slug     = extrachill_events_guest_digest_reminder_pick( $requests, $now );
+		if ( null === $slug ) {
+			continue;
+		}
+
+		$user    = get_userdata( $user_id );
+		$email   = $user && isset( $user->user_email ) ? (string) $user->user_email : '';
+		$blocked = extrachill_events_guest_digest_reminder_blocked( $user_id, $email, $requests );
+		if ( 'reminded' === $blocked ) {
+			continue;
+		}
+
+		$term = extrachill_events_guest_digest_city( $slug );
+		if ( null !== $blocked || null === $term ) {
+			++$skipped;
+			continue;
+		}
+
+		// Stamp first: a crash after this point can never cause a second reminder.
+		update_user_meta( $user_id, EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDED_META, $now );
+		$requests[ $slug ]['reminded_at'] = $now;
+		extrachill_events_save_guest_digest_requests( $user_id, $requests );
+
+		extrachill_events_send_guest_digest_confirm_email( $user_id, $email, $term, '', 'location', false, true );
+		++$reminded;
+	}
+
+	return compact( 'reminded', 'skipped' );
+}
+
+/**
+ * Action Scheduler entry point for the daily reminder sweep.
+ *
+ * @hook extrachill_events_guest_digest_reminder_sweep
+ */
+function extrachill_events_guest_digest_reminder_sweep_action(): void {
+	extrachill_events_run_guest_digest_reminder_sweep();
+}
+add_action( EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_HOOK, 'extrachill_events_guest_digest_reminder_sweep_action' );
+
+/**
+ * Ensure the daily reminder sweep is scheduled, through the shared gate.
+ *
+ * @hook init
+ */
+function extrachill_events_guest_digest_ensure_reminder_schedule(): void {
+	if ( ! class_exists( '\\ExtraChillEvents\\Core\\RecurringScheduleGate' ) || ! function_exists( 'as_schedule_recurring_action' ) ) {
+		return;
+	}
+
+	\ExtraChillEvents\Core\RecurringScheduleGate::ensure(
+		EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_HOOK,
+		EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_GROUP,
+		static function (): int {
+			return (int) as_schedule_recurring_action(
+				time() + EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_INTERVAL,
+				EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_INTERVAL,
+				EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_HOOK,
+				array(),
+				EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_GROUP
+			);
+		}
+	);
+}
+add_action( 'init', 'extrachill_events_guest_digest_ensure_reminder_schedule' );
 
 /**
  * Register the guest digest request privacy exporter.
@@ -414,6 +934,20 @@ function extrachill_events_export_guest_digest_requests( string $email_address, 
 	$user = get_user_by( 'email', $email_address );
 	$data = array();
 	if ( $user ) {
+		$reminded_at = extrachill_events_guest_digest_account_reminded_at( (int) $user->ID );
+		if ( null !== $reminded_at ) {
+			$data[] = array(
+				'group_id'    => 'extrachill-events-guest-digest-requests',
+				'group_label' => __( 'Weekly email requests', 'extrachill-events' ),
+				'item_id'     => 'guest-digest-reminder',
+				'data'        => array(
+					array(
+						'name'  => __( 'Confirmation reminder sent', 'extrachill-events' ),
+						'value' => gmdate( 'c', $reminded_at ),
+					),
+				),
+			);
+		}
 		foreach ( extrachill_events_get_guest_digest_requests( (int) $user->ID ) as $slug => $entry ) {
 			$data[] = array(
 				'group_id'    => 'extrachill-events-guest-digest-requests',
@@ -431,6 +965,34 @@ function extrachill_events_export_guest_digest_requests( string $email_address, 
 					array(
 						'name'  => __( 'Confirmed', 'extrachill-events' ),
 						'value' => null === $entry['confirmed_at'] ? '' : gmdate( 'c', $entry['confirmed_at'] ),
+					),
+					array(
+						'name'  => __( 'Confirmation email status', 'extrachill-events' ),
+						'value' => (string) $entry['email_status'],
+					),
+					array(
+						'name'  => __( 'Confirmation email queued', 'extrachill-events' ),
+						'value' => null === $entry['email_queued_at'] ? '' : gmdate( 'c', $entry['email_queued_at'] ),
+					),
+					array(
+						'name'  => __( 'Confirmation email reference', 'extrachill-events' ),
+						'value' => null === $entry['email_action_id'] ? '' : (string) $entry['email_action_id'],
+					),
+					array(
+						'name'  => __( 'Confirmation email error', 'extrachill-events' ),
+						'value' => (string) $entry['email_error'],
+					),
+					array(
+						'name'  => __( 'Confirmation email sent', 'extrachill-events' ),
+						'value' => null === $entry['email_sent_at'] ? '' : gmdate( 'c', $entry['email_sent_at'] ),
+					),
+					array(
+						'name'  => __( 'Confirmation emails queued', 'extrachill-events' ),
+						'value' => null === $entry['sends'] ? '' : (string) $entry['sends'],
+					),
+					array(
+						'name'  => __( 'Reminder sent', 'extrachill-events' ),
+						'value' => null === $entry['reminded_at'] ? '' : gmdate( 'c', $entry['reminded_at'] ),
 					),
 				),
 			);
@@ -456,6 +1018,9 @@ function extrachill_events_erase_guest_digest_requests( string $email_address, i
 	$removed = false;
 	if ( $user && array() !== extrachill_events_get_guest_digest_requests( (int) $user->ID ) ) {
 		$removed = (bool) delete_user_meta( (int) $user->ID, EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META );
+	}
+	if ( $user && null !== extrachill_events_guest_digest_account_reminded_at( (int) $user->ID ) ) {
+		$removed = (bool) delete_user_meta( (int) $user->ID, EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDED_META ) || $removed;
 	}
 
 	return array(
@@ -629,9 +1194,11 @@ function extrachill_events_confirm_guest_digest( array $params ) {
  * @param string  $confirm_url Signed confirm link.
  * @param string  $claim_url   Optional set-password link for an unclaimed account.
  * @param string  $scope       location|venue.
+ * @param bool    $eventbrite_import Whether the request came from an Eventbrite import.
+ * @param bool    $reminder    Whether this is the one-time reminder.
  * @return string
  */
-function extrachill_events_render_guest_digest_email_body( WP_Term $term, string $confirm_url, string $claim_url = '', string $scope = 'location', bool $eventbrite_import = false ): string {
+function extrachill_events_render_guest_digest_email_body( WP_Term $term, string $confirm_url, string $claim_url = '', string $scope = 'location', bool $eventbrite_import = false, bool $reminder = false ): string {
 	$intro = 'venue' === extrachill_events_normalize_digest_scope( $scope )
 		/* translators: %s: Venue name. */
 		? esc_html__( "Confirm and we'll email you once a week when %s has shows coming up.", 'extrachill-events' )
@@ -643,7 +1210,9 @@ function extrachill_events_render_guest_digest_email_body( WP_Term $term, string
 	}
 	$html  = '<p>' . sprintf( $intro, esc_html( $term->name ) ) . '</p>';
 	$html .= '<p><a href="' . esc_url( $confirm_url ) . '">' . esc_html__( 'Confirm the weekly email', 'extrachill-events' ) . '</a></p>';
-	$html .= '<p>' . esc_html__( "Didn't ask for this? Ignore this email and nothing happens.", 'extrachill-events' ) . '</p>';
+	$html .= $reminder
+		? '<p>' . esc_html__( "Ignore this and we won't email you again.", 'extrachill-events' ) . '</p>'
+		: '<p>' . esc_html__( "Didn't ask for this? Ignore this email and nothing happens.", 'extrachill-events' ) . '</p>';
 
 	if ( '' !== $claim_url ) {
 		$html .= '<hr><p>' . esc_html__( 'We made you an Extra Chill account with this email. Set a password any time to save shows and RSVP faster:', 'extrachill-events' ) . '</p>';
@@ -661,29 +1230,59 @@ function extrachill_events_render_guest_digest_email_body( WP_Term $term, string
  * @param WP_Term $term      City.
  * @param string  $claim_url Optional set-password link.
  * @param string  $scope     location|venue.
+ * @param bool    $eventbrite_import Whether the request came from an Eventbrite import.
+ * @param bool    $reminder  Whether this is the one-time reminder (distinct subject).
  * @return bool Whether the send was queued.
  */
-function extrachill_events_send_guest_digest_confirm_email( int $user_id, string $email, WP_Term $term, string $claim_url = '', string $scope = 'location', bool $eventbrite_import = false ): bool {
+function extrachill_events_send_guest_digest_confirm_email( int $user_id, string $email, WP_Term $term, string $claim_url = '', string $scope = 'location', bool $eventbrite_import = false, bool $reminder = false ): bool {
 	$scope       = extrachill_events_normalize_digest_scope( $scope );
+	$is_venue    = 'venue' === $scope;
 	$confirm_url = extrachill_events_guest_digest_confirm_url( $user_id, $term, null, $scope );
-	$subject     = 'venue' === $scope
+	if ( $is_venue ) {
 		/* translators: %s: Venue name. */
-		? sprintf( __( 'Confirm to get %s show updates', 'extrachill-events' ), $term->name )
+		$subject = sprintf( __( 'Confirm to get %s show updates', 'extrachill-events' ), $term->name );
+		/* translators: %s: Venue name. */
+		$preheader = sprintf( __( 'Tap Confirm to get show updates from %s.', 'extrachill-events' ), $term->name );
+	} else {
+		$subject = $reminder
+			/* translators: %s: City name. */
+			? sprintf( __( "Still want this week's shows in %s?", 'extrachill-events' ), $term->name )
+			/* translators: %s: City name. */
+			: sprintf( __( "Confirm to get this week's shows in %s", 'extrachill-events' ), $term->name );
 		/* translators: %s: City name. */
-		: sprintf( __( "Confirm to get this week's shows in %s", 'extrachill-events' ), $term->name );
-	$result = ec_send_email_queued(
-		array(
-			'to'        => $email,
-			'subject'   => $subject,
-			'from_name' => 'Extra Chill Events',
-			'template'  => 'extrachill/branded',
-			'context'   => array(
-				'body_html' => extrachill_events_render_guest_digest_email_body( $term, $confirm_url, $claim_url, $scope, $eventbrite_import ),
-				'cta_url'   => $confirm_url,
-				'cta_label' => __( 'Confirm', 'extrachill-events' ),
-			),
-		)
+		$preheader = sprintf( __( "Tap Confirm to start getting this week's shows in %s.", 'extrachill-events' ), $term->name );
+	}
+
+	$args = array(
+		'to'        => $email,
+		'subject'   => $subject,
+		'from_name' => 'Extra Chill Events',
+		// A double opt-in confirm is transactional mail.
+		'template'  => 'extrachill/minimal',
+		'context'   => array(
+			'preheader' => $preheader,
+			'body_html' => extrachill_events_render_guest_digest_email_body( $term, $confirm_url, $claim_url, $scope, $eventbrite_import, $reminder && ! $is_venue ),
+			'cta_url'   => $confirm_url,
+			'cta_label' => __( 'Confirm', 'extrachill-events' ),
+		),
 	);
+	if ( ! $is_venue ) {
+		// Core ability validation (rest_validate_value_from_schema) only rejects
+		// undeclared properties when the schema sets additionalProperties:false,
+		// which datamachine/send-email-queued does not, so this is safe before
+		// Data Machine declares `correlation` (data-machine#4297).
+		$args['correlation'] = array(
+			'purpose' => EXTRACHILL_EVENTS_GUEST_DIGEST_CORRELATION_PURPOSE,
+			'user_id' => $user_id,
+			'slug'    => $term->slug,
+		);
+	}
+
+	$result = ec_send_email_queued( $args );
+
+	if ( ! $is_venue ) {
+		extrachill_events_record_guest_digest_queue_result( $user_id, $term->slug, $result );
+	}
 
 	$queued = true === ( $result['success'] ?? false );
 	if ( ! $queued ) {
@@ -855,7 +1454,7 @@ function extrachill_events_guest_digest_form_html( WP_Term $term, string $placem
 		'error'    => false,
 		'messages' => array(
 			'sending' => __( 'Sending...', 'extrachill-events' ),
-			'success' => __( 'Check your inbox and tap Confirm. That\'s it.', 'extrachill-events' ),
+			'success' => __( 'Check your inbox for an email from Extra Chill and tap Confirm. Not there? Check spam or Promotions.', 'extrachill-events' ),
 			'error'   => __( 'Something went wrong. Check your email address and try again.', 'extrachill-events' ),
 		),
 	);
