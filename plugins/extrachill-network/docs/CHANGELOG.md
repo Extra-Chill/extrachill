@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.52.1] - 2026-12-06
+
+### Fixed
+- read owner activity projections from owner caches instead of cross-site HTTP
+
 ## [2.52.0] - 2026-12-05
 
 ### Added
