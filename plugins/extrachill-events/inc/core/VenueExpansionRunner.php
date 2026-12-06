@@ -14,6 +14,13 @@ class VenueExpansionRunner {
 
 	public const REPORT_SCHEMA = 'extrachill-venue-expansion/v1';
 
+	/** Default per-run wall-clock budget; well below Data Machine runner deadlines. */
+	public const DEFAULT_TIME_BUDGET_SECONDS = 90;
+
+	public const MIN_TIME_BUDGET_SECONDS = 10;
+
+	public const MAX_TIME_BUDGET_SECONDS = 180;
+
 	/** @var callable */
 	private $ability_resolver;
 
@@ -26,6 +33,9 @@ class VenueExpansionRunner {
 	/** @var callable */
 	private $known_venue_enricher;
 
+	/** @var callable Returns the current time in seconds. */
+	private $clock;
+
 	/** @var array<string,array>|null */
 	private $flows_by_url = null;
 
@@ -35,7 +45,10 @@ class VenueExpansionRunner {
 	/**
 	 * Inject narrow lookups so the orchestration remains independently testable.
 	 */
-	public function __construct( ?callable $ability_resolver = null, ?callable $latest_verdict = null, ?callable $flow_for_url = null, ?callable $known_venue_enricher = null ) {
+	public function __construct( ?callable $ability_resolver = null, ?callable $latest_verdict = null, ?callable $flow_for_url = null, ?callable $known_venue_enricher = null, ?callable $clock = null ) {
+		$this->clock                = $clock ?? static function (): float {
+			return microtime( true );
+		};
 		$this->ability_resolver     = $ability_resolver ?? static function ( string $name ) {
 			return function_exists( 'wp_get_ability' ) ? wp_get_ability( $name ) : null;
 		};
@@ -57,6 +70,12 @@ class VenueExpansionRunner {
 
 	/**
 	 * Expand one city. A retry safely resumes from persisted verdicts and flows.
+	 *
+	 * Each run is bounded by `time_budget_seconds`. When the budget runs out
+	 * with venues remaining, the report status is `partial` and `resume`
+	 * carries the discovered candidates, processed rows, counts, and rate
+	 * usage so a continuation run (`params['resume']`) can finish the city
+	 * without repeating `add-city` or discovery.
 	 */
 	public function runCity( array $params ): array {
 		$city                 = sanitize_text_field( (string) ( $params['city'] ?? '' ) );
@@ -64,73 +83,101 @@ class VenueExpansionRunner {
 		$qualification_budget = max( 0, min( $max_venues, (int) ( $params['qualification_budget'] ?? $max_venues ) ) );
 		$country              = strtoupper( sanitize_text_field( (string) ( $params['country'] ?? '' ) ) );
 		$request_delay_ms     = max( 0, min( 10000, (int) ( $params['request_delay_ms'] ?? 0 ) ) );
+		$time_budget          = self::normalizeTimeBudget( $params['time_budget_seconds'] ?? null );
+		$started_at           = (float) ( $this->clock )();
+		$resume               = is_array( $params['resume'] ?? null ) ? $params['resume'] : null;
 
 		$report = self::emptyReport( $city, $qualification_budget );
+		if ( (int) ( $params['continuation_attempt'] ?? 0 ) > 0 ) {
+			$report['continuation_attempt'] = (int) $params['continuation_attempt'];
+		}
 		if ( '' === $city ) {
 			return $this->fail( $report, 'missing_city', 'City is required.' );
 		}
 
-		$add_city = $this->ability( 'extrachill/add-city' );
-		$discover = $this->ability( 'extrachill/discover-venues' );
-		$qualify  = $this->ability( 'extrachill/qualify-venue' );
-		$add      = $this->ability( 'extrachill/add-venue' );
-		if ( ! $add_city || ! $discover || ! $qualify || ! $add ) {
-			return $this->fail( $report, 'missing_ability', 'A venue expansion primitive is unavailable.' );
-		}
+		$qualify = $this->ability( 'extrachill/qualify-venue' );
+		$add     = $this->ability( 'extrachill/add-venue' );
 
-		$has_country_suffix = '' !== $country && 1 === preg_match( '/(?:^|,\s*)' . preg_quote( $country, '/' ) . '$/i', $city );
-		$city_input         = '' !== $country && ! $has_country_suffix ? $city . ', ' . $country : $city;
-		$city_result        = $add_city->execute(
-			array(
-				'city'     => $city_input,
-				'radius'   => (string) ( $params['radius'] ?? '50' ),
-				'interval' => (string) ( $params['interval'] ?? 'daily' ),
-			)
-		);
-		if ( is_wp_error( $city_result ) ) {
-			if ( 'city_exists' !== $city_result->get_error_code() ) {
-				return $this->fail( $report, (string) $city_result->get_error_code(), $city_result->get_error_message() );
+		if ( null !== $resume ) {
+			if ( ! $qualify || ! $add ) {
+				return $this->fail( $report, 'missing_ability', 'A venue expansion primitive is unavailable.' );
 			}
-			$error_data                   = (array) $city_result->get_error_data();
-			$report['pipeline']['status'] = 'existing';
-			$report['pipeline']['id']     = (int) ( $error_data['pipeline_id'] ?? 0 );
+			$venues      = array_values( array_filter( array_slice( (array) ( $resume['candidates'] ?? array() ), 0, $max_venues ), 'is_array' ) );
+			$start_index = max( 0, min( count( $venues ), (int) ( $resume['next_index'] ?? 0 ) ) );
+			$report      = self::applyResumeState( $report, $resume, count( $venues ) );
+			if ( $report['pipeline']['id'] <= 0 ) {
+				return $this->fail( $report, 'missing_pipeline', 'Continuation state did not carry a pipeline ID.' );
+			}
 		} else {
-			$report['pipeline']['status'] = 'created';
-			$report['pipeline']['id']     = (int) ( $city_result['pipeline_id'] ?? 0 );
+			$add_city = $this->ability( 'extrachill/add-city' );
+			$discover = $this->ability( 'extrachill/discover-venues' );
+			if ( ! $add_city || ! $discover || ! $qualify || ! $add ) {
+				return $this->fail( $report, 'missing_ability', 'A venue expansion primitive is unavailable.' );
+			}
+
+			$has_country_suffix = '' !== $country && 1 === preg_match( '/(?:^|,\s*)' . preg_quote( $country, '/' ) . '$/i', $city );
+			$city_input         = '' !== $country && ! $has_country_suffix ? $city . ', ' . $country : $city;
+			$city_result        = $add_city->execute(
+				array(
+					'city'     => $city_input,
+					'radius'   => (string) ( $params['radius'] ?? '50' ),
+					'interval' => (string) ( $params['interval'] ?? 'daily' ),
+				)
+			);
+			if ( is_wp_error( $city_result ) ) {
+				if ( 'city_exists' !== $city_result->get_error_code() ) {
+					return $this->fail( $report, (string) $city_result->get_error_code(), $city_result->get_error_message() );
+				}
+				$error_data                   = (array) $city_result->get_error_data();
+				$report['pipeline']['status'] = 'existing';
+				$report['pipeline']['id']     = (int) ( $error_data['pipeline_id'] ?? 0 );
+			} else {
+				$report['pipeline']['status'] = 'created';
+				$report['pipeline']['id']     = (int) ( $city_result['pipeline_id'] ?? 0 );
+			}
+
+			if ( $report['pipeline']['id'] <= 0 ) {
+				return $this->fail( $report, 'missing_pipeline', 'City primitive did not return a pipeline ID.' );
+			}
+
+			$custom_query    = sanitize_text_field( (string) ( $params['query'] ?? '' ) );
+			$preset          = sanitize_text_field( (string) ( $params['preset'] ?? '' ) );
+			$discovery_input = array(
+				'city'          => $city,
+				'query'         => '' !== $custom_query ? $custom_query : 'music venues in ' . $city_input,
+				'include_known' => true,
+			);
+			if ( '' !== $preset ) {
+				$discovery_input['preset'] = $preset;
+			}
+			if ( '' !== $custom_query || '' !== $preset ) {
+				$discovery_input['location'] = $city_input;
+			}
+			if ( ! empty( $params['max_discovery_requests'] ) ) {
+				$discovery_input['max_requests'] = (int) $params['max_discovery_requests'];
+			}
+			$discovery = $discover->execute( $discovery_input );
+			if ( is_wp_error( $discovery ) ) {
+				return $this->fail( $report, (string) $discovery->get_error_code(), $discovery->get_error_message() );
+			}
+
+			$venues                               = array_values( array_slice( (array) ( $discovery['venues'] ?? array() ), 0, $max_venues ) );
+			$start_index                          = 0;
+			$report['counts']['discovered']       = count( $venues );
+			$report['rate']['discovery_used']     = 1;
+			$report['rate']['discovery_requests'] = (int) ( $discovery['requests'] ?? 0 );
+			$report['discovery_queries']          = array_values( (array) ( $discovery['queries'] ?? array() ) );
 		}
 
-		if ( $report['pipeline']['id'] <= 0 ) {
-			return $this->fail( $report, 'missing_pipeline', 'City primitive did not return a pipeline ID.' );
-		}
+		$venue_count = count( $venues );
+		for ( $index = $start_index; $index < $venue_count; $index++ ) {
+			// Bound wall-clock time so a long city never outlives its runner.
+			// Always make progress on at least one venue per run.
+			if ( $index > $start_index && ( (float) ( $this->clock )() - $started_at ) >= $time_budget ) {
+				return $this->partial( $report, $venues, $index, $time_budget );
+			}
+			$venue = (array) $venues[ $index ];
 
-		$custom_query    = sanitize_text_field( (string) ( $params['query'] ?? '' ) );
-		$preset          = sanitize_text_field( (string) ( $params['preset'] ?? '' ) );
-		$discovery_input = array(
-			'city'          => $city,
-			'query'         => '' !== $custom_query ? $custom_query : 'music venues in ' . $city_input,
-			'include_known' => true,
-		);
-		if ( '' !== $preset ) {
-			$discovery_input['preset'] = $preset;
-		}
-		if ( '' !== $custom_query || '' !== $preset ) {
-			$discovery_input['location'] = $city_input;
-		}
-		if ( ! empty( $params['max_discovery_requests'] ) ) {
-			$discovery_input['max_requests'] = (int) $params['max_discovery_requests'];
-		}
-		$discovery = $discover->execute( $discovery_input );
-		if ( is_wp_error( $discovery ) ) {
-			return $this->fail( $report, (string) $discovery->get_error_code(), $discovery->get_error_message() );
-		}
-
-		$venues                               = array_slice( (array) ( $discovery['venues'] ?? array() ), 0, $max_venues );
-		$report['counts']['discovered']       = count( $venues );
-		$report['rate']['discovery_used']     = 1;
-		$report['rate']['discovery_requests'] = (int) ( $discovery['requests'] ?? 0 );
-		$report['discovery_queries']          = array_values( (array) ( $discovery['queries'] ?? array() ) );
-
-		foreach ( $venues as $venue ) {
 			$name                    = sanitize_text_field( (string) ( $venue['name'] ?? '' ) );
 			$website                 = esc_url_raw( (string) ( $venue['website'] ?? '' ) );
 			$is_known                = ! empty( $venue['is_known'] );
@@ -263,6 +310,59 @@ class VenueExpansionRunner {
 		}
 
 		$report['status'] = 'completed';
+		return $report;
+	}
+
+	/** Clamp the per-run wall-clock budget, in seconds. */
+	public static function normalizeTimeBudget( $value ): int {
+		if ( null === $value || '' === $value ) {
+			return self::DEFAULT_TIME_BUDGET_SECONDS;
+		}
+		return max( self::MIN_TIME_BUDGET_SECONDS, min( self::MAX_TIME_BUDGET_SECONDS, (int) $value ) );
+	}
+
+	/** Stop with a resumable partial report carrying the full continuation state. */
+	private function partial( array $report, array $venues, int $next_index, int $time_budget ): array {
+		$report['status']           = 'partial';
+		$report['time_budget']      = array(
+			'seconds'   => $time_budget,
+			'exhausted' => true,
+		);
+		$report['remaining_venues'] = count( $venues ) - $next_index;
+		$report['resume']           = array(
+			'pipeline'          => $report['pipeline'],
+			'candidates'        => array_values( $venues ),
+			'next_index'        => $next_index,
+			'counts'            => $report['counts'],
+			'rejection_reasons' => $report['rejection_reasons'],
+			'rate'              => $report['rate'],
+			'venues'            => $report['venues'],
+			'discovery_queries' => array_values( (array) ( $report['discovery_queries'] ?? array() ) ),
+		);
+		return $report;
+	}
+
+	/** Seed a continuation report from carried state so counts merge across runs. */
+	private static function applyResumeState( array $report, array $resume, int $candidate_count ): array {
+		$pipeline                     = (array) ( $resume['pipeline'] ?? array() );
+		$report['pipeline']['id']     = (int) ( $pipeline['id'] ?? 0 );
+		$report['pipeline']['status'] = sanitize_text_field( (string) ( $pipeline['status'] ?? 'existing' ) );
+		foreach ( array_keys( $report['counts'] ) as $key ) {
+			$report['counts'][ $key ] = max( 0, (int) ( $resume['counts'][ $key ] ?? 0 ) );
+		}
+		if ( $report['counts']['discovered'] <= 0 ) {
+			$report['counts']['discovered'] = $candidate_count;
+		}
+		foreach ( (array) ( $resume['rejection_reasons'] ?? array() ) as $reason => $count ) {
+			$report['rejection_reasons'][ sanitize_text_field( (string) $reason ) ] = max( 0, (int) $count );
+		}
+		$report['rate']['discovery_used']     = max( 0, (int) ( $resume['rate']['discovery_used'] ?? 1 ) );
+		$report['rate']['qualification_used'] = max( 0, (int) ( $resume['rate']['qualification_used'] ?? 0 ) );
+		$report['rate']['discovery_requests'] = max( 0, (int) ( $resume['rate']['discovery_requests'] ?? 0 ) );
+		$report['venues']                     = array_values( array_filter( (array) ( $resume['venues'] ?? array() ), 'is_array' ) );
+		if ( ! empty( $resume['discovery_queries'] ) ) {
+			$report['discovery_queries'] = array_map( 'sanitize_text_field', array_values( array_filter( (array) $resume['discovery_queries'], 'is_string' ) ) );
+		}
 		return $report;
 	}
 
