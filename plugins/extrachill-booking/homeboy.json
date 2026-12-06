@@ -54,6 +54,11 @@
             "name": "artist-booking-inquiry",
             "config": "phpunit-artist-booking-inquiry.xml.dist",
             "runtime": "host"
+          },
+          {
+            "name": "where-to-play-handoff",
+            "config": "phpunit-where-to-play-handoff.xml.dist",
+            "runtime": "host"
           }
         ],
         "validation_dependencies": [

@@ -985,6 +985,28 @@ Opportunity formula (unchanged except for combined demand): `(5 * ga.sessions + 
 
 Targeted tests: `vendor/bin/phpunit -c phpunit-market-report-unit.xml.dist`.
 
+## Where To Play
+
+Registration: [`WhereToPlayAbilities.php`](../inc/Abilities/WhereToPlayAbilities.php). Logic: [`inc/core/WhereToPlay/`](../inc/core/WhereToPlay/).
+
+### `extrachill/booking-intel-query`
+
+- **Purpose:** The free "Where should my band play?" lookup (extrachill#2251). For a reference artist and a city, it returns the rooms in that city that book comparable bills, ranked by fit and never by fame, plus local acts to share a bill with.
+- **Input:** `artist` (artist term slug, required); `city` (location term slug, required); `venue_limit` (integer 1–10, default 8); `act_limit` (integer 1–10, default 8). No additional properties.
+- **Output:** `object {reference, city, window_months, venues: array<object {venue_id, name, slug, url, tier, comparable_bills, shows_in_window, recent_bills, promoters, action: object {type: inquiry|claim, label, url, claim_url}}>, acts: array<object {name, slug, url, shared_bills, shared_rooms, local_support}>, cached}`. Output never includes follower counts or other popularity fields.
+- **Permission:** Public (`__return_true`); no account needed. Anonymous callers are limited to 20 lookups/hour per IP and signed-in users to 120/hour, both through `extrachill_rate_limit_admit`. A limiter outage fails closed (503). WP-CLI skips the limiter.
+- **Exposure:** `show_in_rest: true`. `GET /extrachill/v1/where-to-play` (extrachill-api) returns 429 with `Retry-After`. `wp extrachill events where-to-play <artist> <city>` (extrachill-cli). Page at `/where-to-play/` on the events site.
+
+Ranking ([`WhereToPlayRanker`](../inc/core/WhereToPlay/WhereToPlayRanker.php)): a city bill scores at its strongest signal, in this order: co-bill with an act the reference shared a bill with (3), the reference itself (2), an act from the reference's out-of-town rooms (1.5), a genre match (0.5). A venue's score is its bill points × tier weight × (0.5 + 0.5 × the share of its shows that fit). Small tiers weigh more (`listening_room`, `bar_gig`, `club`) and `concert_hall`/`amphitheater` weigh less. At most two big rooms are listed. Ties go to the smaller room. Acts rank by 3·co-bills + shared rooms + 0.5·genre bills. Local Support candidates (`extrachill/artist-query-local-support-candidates`, producer `booking_intel`) get a 1.5× boost.
+
+Bounds ([`WhereToPlayGraph`](../inc/core/WhereToPlay/WhereToPlayGraph.php)): every read joins `datamachine_event_dates` with a date window. The reference uses −24/+6 months and the city uses −12/+3 months. City reads are scoped to the city term and its children, and capped at 1,500 events. Grouped counts run only over explicit venue/artist ID lists. Results are cached for 12 hours per (reference, city, limits). Venue actions are resolved after the cache, so turning booking on shows up immediately.
+
+Actions: each venue's fallback action is `claim` ("Tell this venue about Extra Chill", plus the managing-a-venue docs link). extrachill-booking swaps in `inquiry` ("Send booking inquiry") through `extrachill_events_where_to_play_venue_action` when booking is enabled. The link carries `ec_from=where-to-play` and points at the venue's `#booking-inquiry` form. Events never reads booking state.
+
+Analytics: `booking_intel_lookup` (server, one per answered lookup) and `booking_intel_inquiry_sent` (server, from extrachill-booking, once per inquiry receipt that came from the lookup). Venue views are browser `cta_click` events with `cta=booking_intel_venue_view`.
+
+Targeted tests: `vendor/bin/phpunit -c phpunit-where-to-play-unit.xml.dist`.
+
 ## Pending Event Submissions
 
 Registration: [`PendingEventSubmissionsAbility.php`](../inc/Abilities/PendingEventSubmissionsAbility.php).

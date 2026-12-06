@@ -156,6 +156,18 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 	}
 
 	/**
+	 * Booking-intel lookup names stay exact and server-only (extrachill#2251).
+	 */
+	public function test_booking_intel_events_are_exact_and_server_only(): void {
+		$this->assertSame( 'booking_intel_lookup', EC_ANALYTICS_EVENT_BOOKING_INTEL_LOOKUP );
+		$this->assertSame( 'booking_intel_inquiry_sent', EC_ANALYTICS_EVENT_BOOKING_INTEL_INQUIRY_SENT );
+		$this->assertSame( 'booking_intel_venue_view', EC_ANALYTICS_CTA_BOOKING_INTEL_VENUE_VIEW );
+		foreach ( EC_ANALYTICS_BOOKING_INTEL_EVENTS as $server_only ) {
+			$this->assertNotContains( $server_only, EC_ANALYTICS_PUBLIC_BROWSER_EVENTS );
+		}
+	}
+
+	/**
 	 * The flexible event ability remains internal and absent from public REST.
 	 */
 	public function test_flexible_event_ability_remains_private(): void {

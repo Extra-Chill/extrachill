@@ -220,6 +220,11 @@
             "runtime": "host"
           },
           {
+            "name": "where-to-play-unit",
+            "config": "phpunit-where-to-play-unit.xml.dist",
+            "runtime": "host"
+          },
+          {
             "name": "events-upcoming-counts-unit",
             "config": "phpunit-events-upcoming-counts-unit.xml.dist",
             "runtime": "host"

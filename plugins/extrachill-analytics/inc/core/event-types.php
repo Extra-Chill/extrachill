@@ -162,6 +162,30 @@ const EC_ANALYTICS_PUBLIC_BROWSER_EVENTS = array(
  */
 const EC_ANALYTICS_EVENT_SUBMISSION_RESULT = 'event_submission_result';
 
+/**
+ * "Where should my band play?" booking-intel lookup (Extra-Chill/extrachill#2251).
+ *
+ * - booking_intel_lookup (server-only, extrachill-events): reference_type
+ *   (`artist`), artist_term_id, city_term_id, venue_count, act_count,
+ *   inquiry_ready (venues offering an inquiry), cached (bool), surface
+ *   (`page`, `rest`, `cli`, `ability`). No IPs, names or free text.
+ * - booking_intel_inquiry_sent (server-only, extrachill-booking):
+ *   venue_term_id, surface (`where_to_play`). Recorded once per inquiry
+ *   receipt when the inquiry came from a lookup inquiry link.
+ * - Venue views from the results page are browser cta_click rows with
+ *   cta = EC_ANALYTICS_CTA_BOOKING_INTEL_VENUE_VIEW (the `data-ec-track`
+ *   override), so they pass the same write gate and is_bot stamp.
+ *
+ * Readers combine these with extrachill_analytics_human_events_sql().
+ */
+const EC_ANALYTICS_EVENT_BOOKING_INTEL_LOOKUP       = 'booking_intel_lookup';
+const EC_ANALYTICS_EVENT_BOOKING_INTEL_INQUIRY_SENT = 'booking_intel_inquiry_sent';
+const EC_ANALYTICS_CTA_BOOKING_INTEL_VENUE_VIEW     = 'booking_intel_venue_view';
+const EC_ANALYTICS_BOOKING_INTEL_EVENTS             = array(
+	EC_ANALYTICS_EVENT_BOOKING_INTEL_LOOKUP,
+	EC_ANALYTICS_EVENT_BOOKING_INTEL_INQUIRY_SENT,
+);
+
 const EC_ANALYTICS_EVENT_SUBMISSION_FORM     = 'events_submission_form';
 const EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS = array(
 	'turnstile_missing',
