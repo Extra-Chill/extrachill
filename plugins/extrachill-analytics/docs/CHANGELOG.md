@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.59.0] - 2026-12-06
+
+### Added
+- count Local Scene digest subscribers and calendar demand per city
+
+### Fixed
+- scan network blog-id helpers for PHPStan
+- resolve cta_click labels from the clicked control, not container text
+
 ## [0.58.0] - 2026-12-06
 
 ### Added
