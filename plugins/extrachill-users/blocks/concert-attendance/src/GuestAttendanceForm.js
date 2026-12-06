@@ -1,0 +1,180 @@
+/**
+ * GuestAttendanceForm — logged-out inline email step (extrachill#2293).
+ *
+ * Opens under the attendance button when a logged-out visitor taps Going /
+ * I Was There / Check in. Posts to the extrachill-api guest attendance
+ * adapter, which records the mark as pending until the confirm email is
+ * opened. Turnstile markup is server-rendered by ec_render_turnstile_widget()
+ * and rendered client-side through the network's explicit-render boot.
+ *
+ * The weekly digest checkbox is unchecked by default and only shown when the
+ * event has a digest city.
+ *
+ * Uses theme classes only: button-1, button-3, notice, notice-success,
+ * notice-error, card.
+ *
+ * @package
+ */
+
+/**
+ * WordPress dependencies
+ */
+import { useEffect, useRef, useState } from '@wordpress/element';
+import apiFetch from '@wordpress/api-fetch';
+import { __, sprintf } from '@wordpress/i18n';
+
+/**
+ * @param {Object}     props                  Component properties.
+ * @param {number}     props.eventId          Event post ID.
+ * @param {number}     props.blogId           Events blog ID.
+ * @param {string}     props.endpoint         Guest attendance REST URL.
+ * @param {string}     props.turnstileHtml    Server-rendered Turnstile widget.
+ * @param {string}     props.digestCity       City name for the digest opt-in, or ''.
+ * @param {string}     props.analyticsContext Optional path attribution.
+ * @param {() => void} props.onLogin          Fallback to the login continuation.
+ */
+const GuestAttendanceForm = ( {
+	eventId,
+	blogId,
+	endpoint,
+	turnstileHtml,
+	digestCity,
+	analyticsContext,
+	onLogin,
+} ) => {
+	const formRef = useRef( null );
+	const emailRef = useRef( null );
+	const [ email, setEmail ] = useState( '' );
+	const [ digest, setDigest ] = useState( false );
+	const [ sending, setSending ] = useState( false );
+	const [ done, setDone ] = useState( false );
+	const [ error, setError ] = useState( '' );
+
+	useEffect( () => {
+		emailRef.current?.focus();
+		if ( turnstileHtml && typeof window.ecTurnstileBoot === 'function' ) {
+			window.ecTurnstileBoot();
+		}
+	}, [ turnstileHtml ] );
+
+	const handleSubmit = ( event ) => {
+		event.preventDefault();
+		if ( sending || done ) {
+			return;
+		}
+
+		const tokenField = formRef.current?.querySelector(
+			'[name="cf-turnstile-response"]'
+		);
+		const data = {
+			email,
+			digest_opt_in: digest,
+			turnstile_response: tokenField ? tokenField.value : '',
+		};
+		if ( blogId ) {
+			data.blog_id = blogId;
+		}
+		if ( analyticsContext ) {
+			data.analytics_context = analyticsContext;
+		}
+
+		setSending( true );
+		setError( '' );
+		apiFetch( { url: endpoint, method: 'POST', data } )
+			.then( () => {
+				setSending( false );
+				setDone( true );
+			} )
+			.catch( ( err ) => {
+				setSending( false );
+				setError(
+					( err && err.message ) ||
+						__(
+							'Something went wrong. Check your email address and try again.',
+							'extrachill-users'
+						)
+				);
+				if ( window.turnstile && tokenField ) {
+					window.turnstile.reset?.();
+				}
+			} );
+	};
+
+	if ( done ) {
+		return (
+			<div className="notice notice-success" role="status">
+				{ __(
+					'Check your inbox and tap Confirm to lock in your spot.',
+					'extrachill-users'
+				) }
+			</div>
+		);
+	}
+
+	const emailId = `ec-attendance-guest-email-${ eventId }`;
+	const digestId = `ec-attendance-guest-digest-${ eventId }`;
+
+	return (
+		<form
+			ref={ formRef }
+			className="card"
+			onSubmit={ handleSubmit }
+			noValidate
+		>
+			<label htmlFor={ emailId }>
+				{ __(
+					'Enter your email to save your spot.',
+					'extrachill-users'
+				) }
+			</label>
+			<input
+				ref={ emailRef }
+				id={ emailId }
+				type="email"
+				name="email"
+				autoComplete="email"
+				placeholder={ __( 'you@example.com', 'extrachill-users' ) }
+				required
+				value={ email }
+				onChange={ ( e ) => setEmail( e.target.value ) }
+			/>
+			{ digestCity && (
+				<label htmlFor={ digestId }>
+					<input
+						id={ digestId }
+						type="checkbox"
+						name="digest_opt_in"
+						checked={ digest }
+						onChange={ ( e ) => setDigest( e.target.checked ) }
+					/>{ ' ' }
+					{ sprintf(
+						/* translators: %s: City name. */
+						__(
+							'Also email me upcoming shows in %s once a week',
+							'extrachill-users'
+						),
+						digestCity
+					) }
+				</label>
+			) }
+			{ turnstileHtml && (
+				<div dangerouslySetInnerHTML={ { __html: turnstileHtml } } />
+			) }
+			<button type="submit" className="button-1" disabled={ sending }>
+				{ sending
+					? __( 'Sending…', 'extrachill-users' )
+					: __( 'Save my spot', 'extrachill-users' ) }
+			</button>{ ' ' }
+			<button type="button" className="button-3" onClick={ onLogin }>
+				{ __( 'Log in instead', 'extrachill-users' ) }
+			</button>
+			{ error && (
+				<div className="notice notice-error" role="alert">
+					{ error }
+				</div>
+			) }
+		</form>
+	);
+};
+
+export default GuestAttendanceForm;

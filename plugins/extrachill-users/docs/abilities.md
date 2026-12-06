@@ -385,6 +385,24 @@ These abilities use the plugin's `extrachill-users` category. Writes go through 
 - **Exposure:** `show_in_rest: true`; CLI `wp extrachill shows mark`, `wp extrachill shows unmark`, `wp extrachill shows import`.
 - **Side effects:** Idempotently writes/removes attendance; records changed transitions and first-mark analytics/hooks.
 
+### `extrachill/guest-mark-event`
+
+- **Purpose:** Mark attendance with only an email (logged-out Going / I Was There / Check in). Reuses or creates an email-only account, records the mark as pending confirmation, and emails a signed confirm link that confirms the mark and claims the account. Optionally asks for the event city's weekly Local Scene digest through `extrachill/guest-subscribe-local-scene-digest`.
+- **Input:** `event_id` (integer, **required**); `email` (string, **required**); `blog_id` (integer; default 0, optional); `digest_opt_in` (boolean; default false, optional); `referrer` (string, optional); `utm` (object, optional); `analytics_context` (string; enum ["partner_rsvp"], optional).
+- **Output:** `object {status: string}`; always `check_inbox` on success.
+- **Permission:** Always allows (`__return_true`). The public write boundary (Turnstile + rate limit) is the extrachill-api adapter.
+- **Exposure:** `show_in_rest: false`; REST `POST /extrachill/v1/events/{id}/guest-attendance`.
+- **Side effects:** May create an unclaimed account; stores a pending mark in `_ec_pending_attendance_marks` user meta (never in the concert tracking table, so it is excluded from counts, attendee lists, rank points, artist/venue proof and RSVP passes until confirmed); queues one throttled confirm email; emits `attendance_guest_submitted`. Confirming (signed `ec_attendance_confirm` link, scanner-safe POST) writes the real mark via `ec_users_mark_event()`, emits `attendance_guest_confirmed`, and offers a fresh claim link while the account is unclaimed.
+
+### `extrachill/record-guest-attendance-prompt`
+
+- **Purpose:** Record that a logged-out visitor opened the inline email step on an attendance button.
+- **Input:** `event_id` (integer, **required**); `blog_id` (integer; default 0, optional); `analytics_context` (string; enum ["partner_rsvp"], optional).
+- **Output:** `object {status: string}`.
+- **Permission:** Always allows (`__return_true`). The public write boundary (rate limit) is the extrachill-api adapter.
+- **Exposure:** `show_in_rest: false`; REST `POST /extrachill/v1/events/{id}/guest-attendance/prompt`.
+- **Side effects:** Emits the anonymous `attendance_guest_prompted` analytics event (event, blog, timing only).
+
 ### `extrachill/toggle-event-mark`
 
 - **Purpose:** Mark or unmark an event for the current user. Returns new state and attendee count. See [API reference](../../extrachill-api/docs/routes/concert-tracking/tracking.md).

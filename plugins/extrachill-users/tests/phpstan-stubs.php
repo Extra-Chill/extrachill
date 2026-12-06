@@ -37,7 +37,8 @@ namespace {
 	function ec_get_blog_id( string $site ): int {}
 	function extrachill_get_user_community_profile_edit_url( int $user_id, string $user_email = '' ): string {}
 	function extrachill_set_notice( string $message, string $type = 'info', array $args = array() ): void {}
-	function ec_render_turnstile_widget(): string {}
+	/** @param array<string,mixed> $args */
+	function ec_render_turnstile_widget( array $args = array() ): string {}
 	function ec_verify_turnstile_response( string $token ): bool {}
 	function ec_icon( string $name, string $class = '' ): string {}
 	/**

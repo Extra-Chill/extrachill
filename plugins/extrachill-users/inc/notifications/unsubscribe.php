@@ -222,11 +222,15 @@ function ec_notifications_handle_unsubscribe( WP_REST_Request $request ) {
  * Standalone (not themed) so it works even when hit before the template layer
  * and regardless of which network site the link resolves through.
  *
- * @param string $title   Page heading.
- * @param string $message Body message.
+ * Also serves the guest attendance confirm landing, which passes its own
+ * actions (a POST form, or claim/back links) in place of the default link.
+ *
+ * @param string $title       Page heading.
+ * @param string $message     Body message.
+ * @param string $action_html Optional action markup replacing the default back link.
  * @return void Exits.
  */
-function ec_notifications_render_unsubscribe_page( $title, $message ) {
+function ec_notifications_render_unsubscribe_page( $title, $message, $action_html = '' ) {
 	if ( ! headers_sent() ) {
 		status_header( 200 );
 		nocache_headers();
@@ -240,11 +244,36 @@ function ec_notifications_render_unsubscribe_page( $title, $message ) {
 	echo '<style>body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;background:#f6f6f6;color:#222;margin:0;padding:0}'
 		. '.wrap{max-width:520px;margin:10vh auto;padding:2rem;background:#fff;border-radius:8px;box-shadow:0 1px 4px rgba(0,0,0,.08);text-align:center}'
 		. 'h1{font-size:1.4rem;margin:0 0 1rem}p{line-height:1.5;margin:0 0 1.5rem}'
-		. 'a{display:inline-block;color:#fff;background:#222;text-decoration:none;padding:.65rem 1.25rem;border-radius:6px}</style>';
+		. 'a,button{display:inline-block;color:#fff;background:#222;border:0;font:inherit;cursor:pointer;text-decoration:none;padding:.65rem 1.25rem;border-radius:6px;margin:.25rem}</style>';
 	echo '</head><body><div class="wrap">';
 	echo '<h1>' . esc_html( $title ) . '</h1>';
 	echo '<p>' . esc_html( $message ) . '</p>';
-	echo '<a href="' . esc_url( home_url( '/' ) ) . '">' . esc_html__( 'Back to Extra Chill', 'extrachill-users' ) . '</a>';
+	if ( '' !== (string) $action_html ) {
+		echo wp_kses(
+			(string) $action_html,
+			array(
+				'form'   => array(
+					'method' => true,
+					'action' => true,
+				),
+				'input'  => array(
+					'type'  => true,
+					'name'  => true,
+					'value' => true,
+				),
+				'button' => array(
+					'type'  => true,
+					'class' => true,
+				),
+				'a'      => array(
+					'href'  => true,
+					'class' => true,
+				),
+			)
+		);
+	} else {
+		echo '<a href="' . esc_url( home_url( '/' ) ) . '">' . esc_html__( 'Back to Extra Chill', 'extrachill-users' ) . '</a>';
+	}
 	echo '</div></body></html>';
 
 	exit;

@@ -52,9 +52,15 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( 'attendance_unmarked', EC_ANALYTICS_EVENT_ATTENDANCE_UNMARKED );
 		$this->assertSame( 'attendance_intent_resumed', EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED );
 		$this->assertSame( 'attendance_login_prompted', EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED );
+		$this->assertSame( 'attendance_guest_prompted', EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED );
+		$this->assertSame( 'attendance_guest_submitted', EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED );
+		$this->assertSame( 'attendance_guest_confirmed', EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED );
 		$this->assertSame(
 			array(
 				EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED,
+				EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED,
+				EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED,
+				EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED,
 				EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED,
 				EC_ANALYTICS_EVENT_ATTENDANCE_MARKED,
 				EC_ANALYTICS_EVENT_ATTENDANCE_UNMARKED,
@@ -64,6 +70,7 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( 'local_scene_digest_subscribed', EC_ANALYTICS_EVENT_LOCAL_SCENE_DIGEST_SUBSCRIBED );
 		$this->assertSame( array( EC_ANALYTICS_EVENT_LOCAL_SCENE_DIGEST_SUBSCRIBED ), EC_ANALYTICS_LOCAL_SCENE_DIGEST_EVENTS );
 		$this->assertContains( EC_ANALYTICS_EVENT_ATTENDANCE_MARKED, extrachill_analytics_experiment_outcome_types() );
+		$this->assertContains( EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED, extrachill_analytics_experiment_outcome_types() );
 		$this->assertContains( EC_ANALYTICS_EVENT_LOCAL_SCENE_DIGEST_SUBSCRIBED, extrachill_analytics_experiment_outcome_types() );
 		// The login gate is the one browser-originated attendance step.
 		$this->assertContains( EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED, EC_ANALYTICS_PUBLIC_BROWSER_EVENTS );

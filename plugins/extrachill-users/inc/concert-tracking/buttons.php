@@ -287,6 +287,7 @@ function ec_users_render_attendance_mount(
 		: '';
 	$intent_token = ! $is_logged_in ? ec_users_create_attendance_intent( $event_id, $blog_id ) : '';
 	$pending      = $is_logged_in ? ec_users_get_attendance_intent( $event_id, $blog_id ) : null;
+	$guest        = ! $is_logged_in ? ec_users_guest_attendance_mount_data( $event_id, $blog_id ) : array();
 
 	// Server-render the first-paint markup so the button is visible (and
 	// SEO/no-JS friendly) before the React mount hydrates. The mount root
@@ -321,6 +322,9 @@ function ec_users_render_attendance_mount(
 		<?php if ( '' !== $redirect_to ) : ?>
 		data-redirect-to="<?php echo esc_attr( $redirect_to ); ?>"
 		<?php endif; ?>
+		<?php foreach ( $guest as $guest_attr => $guest_value ) : ?>
+		<?php echo esc_attr( $guest_attr ); ?>="<?php echo esc_attr( $guest_value ); ?>"
+		<?php endforeach; ?>
 		data-label-default="<?php echo esc_attr( $label_set['default'] ); ?>"
 		data-label-active="<?php echo esc_attr( $label_set['active'] ); ?>">
 		<button class="ec-attendance__button <?php echo esc_attr( $button_class ); ?> button-medium"
@@ -336,6 +340,37 @@ function ec_users_render_attendance_mount(
 		<?php endif; ?>
 	</div>
 	<?php
+}
+
+/**
+ * Data attributes for the logged-out inline email step (extrachill#2293).
+ *
+ * The React mount reads them to open the email step instead of the login
+ * wall. Turnstile markup comes from ec_render_turnstile_widget() and is
+ * injected by the component; the digest checkbox is offered only when the
+ * event has a digest city.
+ *
+ * @param int $event_id Event post ID.
+ * @param int $blog_id  Events blog ID.
+ * @return array<string, string> Attribute name => raw value.
+ */
+function ec_users_guest_attendance_mount_data( int $event_id, int $blog_id ): array {
+	$data = array(
+		'data-guest-endpoint' => rest_url( 'extrachill/v1/events/' . $event_id . '/guest-attendance' ),
+		'data-guest-prompt'   => rest_url( 'extrachill/v1/events/' . $event_id . '/guest-attendance/prompt' ),
+	);
+
+	$turnstile = function_exists( 'ec_render_turnstile_widget' ) ? (string) ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) : '';
+	if ( '' !== $turnstile ) {
+		$data['data-guest-turnstile'] = $turnstile;
+	}
+
+	$city = ec_users_guest_attendance_digest_city( $event_id, $blog_id );
+	if ( null !== $city ) {
+		$data['data-guest-digest-city'] = $city['name'];
+	}
+
+	return $data;
 }
 
 /**
@@ -578,6 +613,11 @@ function ec_users_enqueue_concert_tracking_assets() {
 			'extrachill-users-concert-attendance',
 			'extrachill-users'
 		);
+	}
+
+	// The logged-out inline email step renders a Turnstile widget.
+	if ( ! is_user_logged_in() && function_exists( 'ec_enqueue_turnstile_script' ) ) {
+		ec_enqueue_turnstile_script();
 	}
 }
 add_action( 'wp_enqueue_scripts', 'ec_users_enqueue_concert_tracking_assets' );

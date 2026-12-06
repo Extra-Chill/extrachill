@@ -306,6 +306,24 @@ const EC_ANALYTICS_ATTENDANCE_PROMPT_ACTIONS  = array( 'going', 'i_was_there', '
 const EC_ANALYTICS_ATTENDANCE_PROMPT_CONTEXTS = array( 'partner_rsvp', 'past_hero' );
 
 /**
+ * Guest (logged-out) attendance funnel events (Extra-Chill/extrachill#2293).
+ *
+ * Emitted server-side by extrachill-users' guest attendance abilities, never
+ * from the browser. Never record the email address or the city.
+ * - `attendance_guest_prompted`: the inline email step opened. Anonymous:
+ *   `event_id`, `blog_id`, `timing`, optional `context` (partner_rsvp).
+ * - `attendance_guest_submitted`: the email step was submitted and the mark
+ *   recorded as pending confirmation. `user_id`, `event_id`, `blog_id`,
+ *   `timing`, boolean `digest_opt_in`, optional `context`.
+ * - `attendance_guest_confirmed`: the signed confirm link turned the pending
+ *   mark into a counted one. `user_id`, `event_id`, `blog_id`, `timing`,
+ *   boolean `first_mark`.
+ */
+const EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED  = 'attendance_guest_prompted';
+const EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED = 'attendance_guest_submitted';
+const EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED = 'attendance_guest_confirmed';
+
+/**
  * Local Scene digest subscription events (Extra-Chill/extrachill-events#962).
  *
  * Emitted server-side when a subscription to the weekly Local Scene digest
@@ -463,6 +481,9 @@ const EC_ANALYTICS_LOCAL_SCENE_PROMPT_EVENTS = array(
  */
 const EC_ANALYTICS_ATTENDANCE_FUNNEL_EVENTS = array(
 	EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED,
+	EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED,
+	EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED,
+	EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED,
 	EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED,
 	EC_ANALYTICS_EVENT_ATTENDANCE_MARKED,
 	EC_ANALYTICS_EVENT_ATTENDANCE_UNMARKED,
