@@ -21,6 +21,9 @@ class TeamOnboardingRepository {
 	public const CLAIM_REJECTED  = 'rejected';
 	public const CLAIM_CANCELLED = 'cancelled';
 
+	/** Longest stored reviewer reason, in characters. */
+	public const REASON_MAX_LENGTH = 1000;
+
 	public const INVITE_PENDING   = 'pending';
 	public const INVITE_ACCEPTED  = 'accepted';
 	public const INVITE_REJECTED  = 'rejected';
@@ -37,6 +40,9 @@ class TeamOnboardingRepository {
 
 	/** Team authorization service. */
 	private $authorization;
+
+	/** Whether the last claim submit or review wrote a transition. */
+	private $claim_changed = false;
 
 	/** Build the transactional onboarding repository. */
 	public function __construct( TeamOnboardingAdapter $adapter, ?TeamInvitationToken $tokens = null ) {
@@ -55,6 +61,7 @@ class TeamOnboardingRepository {
 	 * @param int $team_term_id Team term ID.
 	 */
 	public function submit_claim( int $actor_user_id, int $team_term_id ) {
+		$this->claim_changed = false;
 		if ( ! in_array( 'claims', $this->authorization->operations(), true ) ) {
 			return new \WP_Error( 'team_claims_unsupported', __( 'This team type does not support claims.', 'extrachill-users' ) );
 		}
@@ -107,7 +114,7 @@ class TeamOnboardingRepository {
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Locked private claim update.
 			$result = $wpdb->query(
 				$wpdb->prepare(
-					"UPDATE {$table} SET status = %s, version = version + 1, reviewed_by_user_id = NULL, updated_at = %s, resolved_at = NULL WHERE id = %d AND version = %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Trusted private table name.
+					"UPDATE {$table} SET status = %s, version = version + 1, reviewed_by_user_id = NULL, review_reason = NULL, updated_at = %s, resolved_at = NULL WHERE id = %d AND version = %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Trusted private table name.
 					self::CLAIM_PENDING,
 					$now,
 					(int) $row['id'],
@@ -141,7 +148,18 @@ class TeamOnboardingRepository {
 		if ( ! $this->commit() ) {
 			return $this->commit_error();
 		}
+		$this->claim_changed = true;
 		return $claim;
+	}
+
+	/**
+	 * Whether the last submit_claim() or review_claim() call wrote a transition.
+	 *
+	 * False when the call idempotently returned an existing pending, approved
+	 * or matching-decision claim, so notifications fire once per transition.
+	 */
+	public function last_claim_changed(): bool {
+		return $this->claim_changed;
 	}
 
 	/**
@@ -151,8 +169,11 @@ class TeamOnboardingRepository {
 	 * @param int    $claim_id        Claim row ID.
 	 * @param string $decision        Approved or rejected status.
 	 * @param int    $expected_version Expected claim version.
+	 * @param string $reason          Optional reviewer reason, stored on the claim.
 	 */
-	public function review_claim( int $actor_user_id, int $claim_id, string $decision, int $expected_version ) {
+	public function review_claim( int $actor_user_id, int $claim_id, string $decision, int $expected_version, string $reason = '' ) {
+		$this->claim_changed = false;
+		$reason              = self::sanitize_reason( $reason );
 		if ( ! in_array( $decision, array( self::CLAIM_APPROVED, self::CLAIM_REJECTED ), true ) ) {
 			return new \WP_Error( $this->authorization->error_code( 'invalid_team_claim_decision' ), __( 'The team claim decision is invalid.', 'extrachill-users' ), array( 'status' => 400 ) );
 		}
@@ -211,7 +232,7 @@ class TeamOnboardingRepository {
 
 		$now    = gmdate( 'Y-m-d H:i:s' );
 		$table  = \ExtraChill\Users\Teams\TeamMembershipRepository::claims_table();
-		$result = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = %s, version = version + 1, reviewed_by_user_id = %d, updated_at = %s, resolved_at = %s WHERE id = %d AND version = %d", $decision, $actor_user_id, $now, $now, $claim_id, $expected_version ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Locked optimistic claim review.
+		$result = $wpdb->query( $wpdb->prepare( "UPDATE {$table} SET status = %s, version = version + 1, reviewed_by_user_id = %d, review_reason = %s, updated_at = %s, resolved_at = %s WHERE id = %d AND version = %d", $decision, $actor_user_id, $reason, $now, $now, $claim_id, $expected_version ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Locked optimistic claim review.
 		if ( 1 !== $result ) {
 			return $this->rollback_error( $this->authorization->error_code( 'team_claim_review_failed' ), __( 'The team claim decision could not be saved.', 'extrachill-users' ) );
 		}
@@ -219,6 +240,7 @@ class TeamOnboardingRepository {
 		if ( ! $this->commit() ) {
 			return $this->commit_error();
 		}
+		$this->claim_changed = true;
 		return $updated;
 	}
 
@@ -696,6 +718,16 @@ class TeamOnboardingRepository {
 		return $result;
 	}
 
+	/**
+	 * Normalize a reviewer reason to bounded plain text.
+	 *
+	 * @param string $reason Raw reason.
+	 */
+	public static function sanitize_reason( string $reason ): string {
+		$reason = trim( sanitize_textarea_field( $reason ) );
+		return function_exists( 'mb_substr' ) ? mb_substr( $reason, 0, self::REASON_MAX_LENGTH ) : substr( $reason, 0, self::REASON_MAX_LENGTH );
+	}
+
 	/** Return bounded claim statuses. */
 	public static function claim_statuses(): array {
 		return array( self::CLAIM_PENDING, self::CLAIM_APPROVED, self::CLAIM_REJECTED, self::CLAIM_CANCELLED );
@@ -720,6 +752,7 @@ class TeamOnboardingRepository {
 		}
 		$row['reviewed_by_user_id'] = empty( $row['reviewed_by_user_id'] ) ? null : (int) $row['reviewed_by_user_id'];
 		$row['resolved_at']         = empty( $row['resolved_at'] ) ? null : (string) $row['resolved_at'];
+		$row['review_reason']       = isset( $row['review_reason'] ) ? (string) $row['review_reason'] : '';
 		return $row;
 	}
 
@@ -1097,7 +1130,7 @@ class TeamOnboardingRepository {
 	 * @phpstan-impure
 	 */
 	private function can_review_claims( int $actor_user_id ): bool {
-		return user_can( $actor_user_id, 'manage_options' );
+		return $actor_user_id > 0 && function_exists( 'ec_users_can_review_team_claims' ) && ec_users_can_review_team_claims( $actor_user_id );
 	}
 
 	/**

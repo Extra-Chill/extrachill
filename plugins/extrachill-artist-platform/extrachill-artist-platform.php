@@ -25,7 +25,7 @@ add_action( 'plugins_loaded', static function () {
 	if ( interface_exists( '\ExtraChill\Users\Teams\TeamOnboardingAdapter' ) ) {
 		require_once EXTRACHILL_ARTIST_PLATFORM_PLUGIN_DIR . 'inc/artist-profiles/roster/ArtistOnboardingAdapter.php';
 	}
-	if ( interface_exists( '\ExtraChill\Users\Teams\TeamClaimResolver' ) ) {
+	if ( interface_exists( '\ExtraChill\Users\Teams\TeamClaimResolver' ) && interface_exists( '\ExtraChill\Users\Teams\TeamClaimMessages' ) ) {
 		require_once EXTRACHILL_ARTIST_PLATFORM_PLUGIN_DIR . 'inc/artist-claims/ArtistClaimAdapter.php';
 	}
 }, 5 );

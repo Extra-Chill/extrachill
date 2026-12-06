@@ -18,7 +18,7 @@ import '@extrachill/components/styles/components.scss';
  * Internal dependencies
  */
 import { mountComponent } from './app/mount';
-import { getStudioTabs } from './app/tabs';
+import { getFocusClaimId, getInitialStudioTab, getStudioTabs } from './app/tabs';
 import type { StudioContext, StudioPaneProps } from './types/studio';
 import ComposePane from './tabs/compose';
 import NetworkPane from './tabs/network';
@@ -39,8 +39,16 @@ const STUDIO_PANES: Record< string, ComponentType< StudioPaneProps > > = {
 };
 
 const StudioApp = ( { context }: { context: StudioContext } ): ReactElement => {
-	const tabs = getStudioTabs( { canBrandSocials: context.canBrandSocials, canReviewSubmissions: context.canReviewSubmissions } );
-	const [ activeTab, setActiveTab ] = useState( tabs[ 0 ]?.id || 'compose' );
+	const tabs = getStudioTabs( {
+		canBrandSocials: context.canBrandSocials,
+		canReviewSubmissions: context.canReviewSubmissions,
+		canReviewClaims: context.canReviewClaims,
+	} );
+	// `?tab=review&claim=<id>` deep links (claim notification emails) open
+	// the requested tab when the user can see it.
+	const [ activeTab, setActiveTab ] = useState( () =>
+		getInitialStudioTab( tabs, window.location.search )
+	);
 	const renderPanel = ( id: string ): ReactElement => {
 		const ActivePane = STUDIO_PANES[ id ] || ComposePane;
 		return createElement( ActivePane, { context } );
@@ -106,6 +114,8 @@ const initRoot = ( root: HTMLElement ): void => {
 		socialPlatforms,
 		canBrandSocials: root.dataset.canBrandSocials === 'true',
 		canReviewSubmissions: root.dataset.canReviewSubmissions === 'true',
+		canReviewClaims: root.dataset.canReviewClaims === 'true',
+		focusClaimId: getFocusClaimId( window.location.search ),
 		networkSites,
 	};
 

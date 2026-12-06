@@ -40,6 +40,20 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 				'permission_callback' => '__return_true',
 			)
 		);
+		// Claim submit and review queue notifications through the network mailer.
+		$this->ec_register_test_ability(
+			'datamachine/send-email-queued',
+			array(
+				'label'               => 'Test queued email',
+				'description'         => 'Accepts claim notifications without sending mail.',
+				'category'            => 'extrachill-artist-platform',
+				'input_schema'        => array( 'type' => 'object' ),
+				'execute_callback'    => static function () {
+					return array( 'success' => true );
+				},
+				'permission_callback' => '__return_true',
+			)
+		);
 	}
 
 	/**
@@ -72,6 +86,10 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 		$registry           = WP_Abilities_Registry::get_instance();
 		if ( $registry->is_registered( 'extrachill/track-analytics-event' ) ) {
 			$registry->unregister( 'extrachill/track-analytics-event' );
+		}
+		$registry = WP_Abilities_Registry::get_instance();
+		if ( $registry->is_registered( 'datamachine/send-email-queued' ) ) {
+			$registry->unregister( 'datamachine/send-email-queued' );
 		}
 		parent::tearDown();
 	}
@@ -186,7 +204,79 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 		$this->assertSame( array(), $this->event_types() );
 	}
 
-	public function test_review_and_list_require_an_administrator(): void {
+	/** A user holding only the team claim review capability. */
+	private function create_claim_reviewer(): int {
+		$user_id = (int) self::factory()->user->create();
+		get_userdata( $user_id )->add_cap( 'review_team_claims' );
+		return $user_id;
+	}
+
+	public function test_review_and_list_key_on_the_team_claims_capability(): void {
+		$admin    = $this->create_admin_user();
+		$reviewer = $this->create_claim_reviewer();
+		$claimant = (int) self::factory()->user->create();
+		$term     = $this->events_term( 'Capability Artist' );
+		$claim    = ec_artist_claim_submit( $claimant, $term );
+
+		$this->assertSame( 'artist_action_forbidden', ec_artist_claim_review( $admin, $claim['id'], 'rejected', $claim['version'] )->get_error_code(), 'manage_options alone no longer reviews claims.' );
+		wp_set_current_user( $admin );
+		$this->assertNotTrue( wp_get_ability( 'extrachill/list-artist-claims' )->check_permissions( array() ) );
+		wp_set_current_user( $reviewer );
+		$this->assertTrue( wp_get_ability( 'extrachill/list-artist-claims' )->check_permissions( array() ) );
+		$this->assertTrue(
+			wp_get_ability( 'extrachill/review-artist-claim' )->check_permissions(
+				array(
+					'claim_id'         => $claim['id'],
+					'decision'         => 'rejected',
+					'expected_version' => $claim['version'],
+					'reason'           => 'Not enough evidence.',
+				)
+			)
+		);
+		wp_set_current_user( 0 );
+
+		$rows = ec_artist_claim_list( $reviewer, 'pending' );
+		$row  = array_values(
+			array_filter(
+				$rows,
+				static function ( $row ) use ( $claim ) {
+					return $row['id'] === $claim['id'];
+				}
+			)
+		)[0];
+		$this->assertSame( 'Capability Artist', $row['team_name'] );
+		$this->assertSame( get_userdata( $claimant )->user_email, $row['claimant_email'] );
+		$this->assertStringContainsString( 'claim=' . $claim['id'], $row['review_url'] );
+
+		$rejected = ec_artist_claim_review( $reviewer, $claim['id'], 'rejected', $claim['version'], 0, 'Not enough evidence.' );
+		$this->assertSame( 'rejected', $rejected['status'] );
+		$this->assertSame( 'Not enough evidence.', $rejected['review_reason'] );
+	}
+
+	public function test_adapter_supplies_artist_claim_copy(): void {
+		$adapter  = new \ExtraChillArtistPlatform\ArtistClaimAdapter();
+		$term     = $this->events_term( 'Copy Artist' );
+		$claim    = array(
+			'id'               => 1,
+			'team_id'          => $term,
+			'claimant_user_id' => 1,
+			'status'           => 'rejected',
+		);
+		$subject  = $adapter->claim_subject( $claim );
+		$rejected = $adapter->claim_decision_email( $claim, 'Reason.' );
+		$approved = $adapter->claim_decision_email( array_merge( $claim, array( 'status' => 'approved' ) ), '' );
+
+		$this->assertInstanceOf( \ExtraChill\Users\Teams\TeamClaimMessages::class, $adapter );
+		$this->assertSame( 'Copy Artist', $subject['name'] );
+		$this->assertSame( ec_artist_claim_term_url( $term ), $subject['url'] );
+		$this->assertStringContainsString( 'not approved', $rejected['subject'] );
+		$this->assertSame( '', $rejected['cta_url'] );
+		$this->assertStringContainsString( 'Copy Artist', $approved['subject'] );
+		$this->assertStringContainsString( 'manage-artist', $approved['cta_url'] );
+		$this->assertSame( 'Extra Chill Community', $approved['from_name'] );
+	}
+
+	public function test_review_and_list_refuse_claimants(): void {
 		$claimant = (int) self::factory()->user->create();
 		$other    = (int) self::factory()->user->create();
 		$term     = $this->events_term( 'Review Artist' );
@@ -216,7 +306,7 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 	}
 
 	public function test_rejection_binds_nothing(): void {
-		$admin    = $this->create_admin_user();
+		$admin    = $this->create_claim_reviewer();
 		$claimant = (int) self::factory()->user->create();
 		$term     = $this->events_term( 'Rejected Artist' );
 		$claim    = ec_artist_claim_submit( $claimant, $term );
@@ -233,7 +323,7 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 	}
 
 	public function test_approval_binds_claimant_profile_and_is_idempotent(): void {
-		$admin            = $this->create_admin_user();
+		$admin            = $this->create_claim_reviewer();
 		$claimant         = (int) self::factory()->user->create();
 		$profile          = $this->create_artist_profile( 'Approved Artist Project', array( 'post_name' => 'approved-artist-project' ) );
 		$this->profiles[] = $profile;
@@ -271,7 +361,7 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 	}
 
 	public function test_approval_rejects_profile_the_claimant_does_not_manage(): void {
-		$admin            = $this->create_admin_user();
+		$admin            = $this->create_claim_reviewer();
 		$claimant         = (int) self::factory()->user->create();
 		$profile          = $this->create_artist_profile( 'Someone Elses Project' );
 		$this->profiles[] = $profile;
@@ -284,7 +374,7 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 	}
 
 	public function test_resolver_refuses_approval_without_binding(): void {
-		$admin    = $this->create_admin_user();
+		$admin    = $this->create_claim_reviewer();
 		$claimant = (int) self::factory()->user->create();
 		$term     = $this->events_term( 'Unbound Artist' );
 		$claim    = ec_artist_claim_submit( $claimant, $term );
@@ -296,7 +386,7 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 	}
 
 	public function test_evidence_signals_are_advisory(): void {
-		$admin    = $this->create_admin_user();
+		$admin    = $this->create_claim_reviewer();
 		$claimant = (int) self::factory()->user->create( array( 'user_email' => 'manager@signalartist.example' ) );
 		$term     = $this->events_term( 'Signal Artist' );
 		$claim    = ec_artist_claim_submit( $claimant, $term, 'https://www.signalartist.example/press' );

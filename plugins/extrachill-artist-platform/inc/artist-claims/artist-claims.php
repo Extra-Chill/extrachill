@@ -66,7 +66,7 @@ function ec_artist_claim_submit( int $user_id, int $events_term_id, string $evid
 	if ( is_wp_error( $service ) ) {
 		return $service;
 	}
-	$claim = $service->submit_claim( $user_id, $events_term_id );
+	$claim = $service->submit_claim( $user_id, $events_term_id, array( 'evidence_url' => $evidence_url ) );
 	if ( is_wp_error( $claim ) ) {
 		return $claim;
 	}
@@ -114,10 +114,11 @@ function ec_artist_claim_submit( int $user_id, int $events_term_id, string $evid
  * @param string $decision         `approved` or `rejected`.
  * @param int    $expected_version Claim version the operator reviewed.
  * @param int    $artist_id        Optional existing profile of the claimant to bind.
+ * @param string $reason           Optional reviewer reason, stored on the claim and emailed on rejection.
  * @return array|WP_Error Public claim, with `binding` on approval.
  */
-function ec_artist_claim_review( int $actor_user_id, int $claim_id, string $decision, int $expected_version, int $artist_id = 0 ) {
-	if ( $actor_user_id < 1 || ! user_can( $actor_user_id, 'manage_options' ) ) {
+function ec_artist_claim_review( int $actor_user_id, int $claim_id, string $decision, int $expected_version, int $artist_id = 0, string $reason = '' ) {
+	if ( $actor_user_id < 1 || ! function_exists( 'ec_users_can_review_team_claims' ) || ! ec_users_can_review_team_claims( $actor_user_id ) ) {
 		return new WP_Error( 'artist_action_forbidden', __( 'You are not authorized to perform this artist action.', 'extrachill-artist-platform' ), array( 'status' => 403 ) );
 	}
 	$service = ec_artist_claim_service();
@@ -145,7 +146,7 @@ function ec_artist_claim_review( int $actor_user_id, int $claim_id, string $deci
 		}
 	}
 
-	$result = $service->review_claim( $actor_user_id, $claim_id, $decision, $expected_version );
+	$result = $service->review_claim( $actor_user_id, $claim_id, $decision, $expected_version, $reason );
 	if ( is_wp_error( $result ) ) {
 		return $result;
 	}
@@ -205,7 +206,10 @@ function ec_artist_claim_list( int $actor_user_id, string $status = '' ) {
 	}
 	$rows = array();
 	foreach ( $claims as $claim ) {
-		$row      = ec_artist_claim_public( $claim );
+		$row      = array_merge(
+			ec_artist_claim_public( $claim ),
+			array_intersect_key( $claim, array_flip( array( 'claim_type', 'claimant_name', 'claimant_email', 'team_name', 'team_url', 'review_url' ) ) )
+		);
 		$events   = ec_artist_claim_read_events_term( (int) $claim['team_id'] );
 		$state    = ec_artist_claim_term_state( (int) $claim['team_id'] );
 		$evidence = ec_artist_claim_evidence( $claim );
@@ -236,6 +240,7 @@ function ec_artist_claim_public( array $claim ): array {
 		'reviewed_by_user_id' => $claim['reviewed_by_user_id'] ?? null,
 		'created_at'          => (string) ( $claim['created_at'] ?? '' ),
 		'resolved_at'         => $claim['resolved_at'] ?? null,
+		'review_reason'       => (string) ( $claim['review_reason'] ?? '' ),
 	);
 }
 
@@ -336,12 +341,16 @@ function ec_artist_claim_register_abilities(): void {
 				),
 				'expected_version' => $id,
 				'artist_id'        => $id,
+				'reason'           => array(
+					'type'      => 'string',
+					'maxLength' => 1000,
+				),
 			),
 			array( 'claim_id', 'decision', 'expected_version' ),
 			static function ( array $input ) {
-				return ec_artist_claim_review( get_current_user_id(), absint( $input['claim_id'] ?? 0 ), sanitize_key( $input['decision'] ?? '' ), absint( $input['expected_version'] ?? 0 ), absint( $input['artist_id'] ?? 0 ) );
+				return ec_artist_claim_review( get_current_user_id(), absint( $input['claim_id'] ?? 0 ), sanitize_key( $input['decision'] ?? '' ), absint( $input['expected_version'] ?? 0 ), absint( $input['artist_id'] ?? 0 ), (string) ( $input['reason'] ?? '' ) );
 			},
-			'ec_artist_claim_permission_administrator',
+			'ec_artist_claim_permission_reviewer',
 			array( true, true, false )
 		)
 	);
@@ -377,7 +386,7 @@ function ec_artist_claim_register_abilities(): void {
 			static function ( array $input ) {
 				return ec_artist_claim_list( get_current_user_id(), sanitize_key( $input['status'] ?? '' ) );
 			},
-			'ec_artist_claim_permission_administrator',
+			'ec_artist_claim_permission_reviewer',
 			array( false, true, true )
 		)
 	);
@@ -424,7 +433,10 @@ function ec_artist_claim_permission_authenticated() {
 	return get_current_user_id() > 0 ? true : new WP_Error( 'artist_action_forbidden', __( 'Authentication is required.', 'extrachill-artist-platform' ), array( 'status' => 401 ) );
 }
 
-/** Only operators review and list claims. */
-function ec_artist_claim_permission_administrator() {
-	return user_can( get_current_user_id(), 'manage_options' ) ? true : new WP_Error( 'artist_action_forbidden', __( 'Administrator access is required.', 'extrachill-artist-platform' ), array( 'status' => 403 ) );
+/** Only team claim reviewers (`review_team_claims`) review and list claims. */
+function ec_artist_claim_permission_reviewer() {
+	if ( function_exists( 'ec_users_team_claims_permission' ) && true === ec_users_team_claims_permission() ) {
+		return true;
+	}
+	return new WP_Error( 'artist_action_forbidden', __( 'Team claim review access is required.', 'extrachill-artist-platform' ), array( 'status' => get_current_user_id() > 0 ? 403 : 401 ) );
 }

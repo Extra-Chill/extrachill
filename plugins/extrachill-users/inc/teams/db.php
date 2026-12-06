@@ -2,7 +2,7 @@
 /** Network team storage schema. @package ExtraChill\Users */
 defined( 'ABSPATH' ) || exit;
 
-const EXTRACHILL_USERS_TEAMS_SCHEMA_VERSION = '3';
+const EXTRACHILL_USERS_TEAMS_SCHEMA_VERSION = '4';
 
 /** Install the network team stores. */
 function extrachill_users_install_teams_table(): void {
@@ -42,6 +42,7 @@ function extrachill_users_install_teams_table(): void {
 			status VARCHAR(20) NOT NULL DEFAULT 'pending',
 			version BIGINT UNSIGNED NOT NULL DEFAULT '1',
 			reviewed_by_user_id BIGINT UNSIGNED NULL,
+			review_reason TEXT NULL,
 			created_at DATETIME NOT NULL,
 			updated_at DATETIME NOT NULL,
 			resolved_at DATETIME NULL,

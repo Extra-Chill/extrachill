@@ -7,6 +7,7 @@
 
 namespace ExtraChillArtistPlatform;
 
+use ExtraChill\Users\Teams\TeamClaimMessages;
 use ExtraChill\Users\Teams\TeamClaimResolver;
 use ExtraChill\Users\Teams\TeamOnboardingAdapter;
 
@@ -26,7 +27,7 @@ defined( 'ABSPATH' ) || exit;
  * membership team types, and `events_artist` is not one. This keeps the
  * #1258 Phase B move of artists to a full team type a separate change.
  */
-class ArtistClaimAdapter implements TeamOnboardingAdapter, TeamClaimResolver {
+class ArtistClaimAdapter implements TeamOnboardingAdapter, TeamClaimResolver, TeamClaimMessages {
 
 	/** Claim anchor type stored on the claim row. */
 	public function team_type(): string {
@@ -162,6 +163,61 @@ class ArtistClaimAdapter implements TeamOnboardingAdapter, TeamClaimResolver {
 	 */
 	public function invitation_email( array $invitation, string $token ) {
 		return new \WP_Error( 'artist_claim_invitations_unsupported', __( 'Artist claims do not send invitations.', 'extrachill-artist-platform' ) );
+	}
+
+	/** Claim type label shown to reviewers and in email. */
+	public function claim_label(): string {
+		return __( 'artist', 'extrachill-artist-platform' );
+	}
+
+	/**
+	 * The claimed Events artist's name and public page.
+	 *
+	 * @param array $claim Hydrated claim.
+	 * @return array{name: string, url: string}
+	 */
+	public function claim_subject( array $claim ): array {
+		$term_id = (int) ( $claim['team_id'] ?? 0 );
+		$events  = ec_artist_claim_read_events_term( $term_id );
+		return array(
+			'name' => (string) ( $events['name'] ?? '' ),
+			'url'  => empty( $events ) ? '' : ec_artist_claim_term_url( $term_id ),
+		);
+	}
+
+	/**
+	 * Claimant decision email. Approval links the artist manager.
+	 *
+	 * @param array  $claim  Reviewed claim.
+	 * @param string $reason Reviewer reason.
+	 * @return array {subject, intro, cta_url, cta_label, from_name}
+	 */
+	public function claim_decision_email( array $claim, string $reason ) {
+		unset( $reason );
+		$subject = $this->claim_subject( $claim );
+		$name    = '' !== $subject['name'] ? $subject['name'] : __( 'your artist', 'extrachill-artist-platform' );
+		if ( \ExtraChill\Users\Teams\TeamOnboardingRepository::CLAIM_APPROVED !== ( $claim['status'] ?? '' ) ) {
+			return array(
+				/* translators: %s: artist name. */
+				'subject'   => sprintf( __( 'Your claim on %s was not approved', 'extrachill-artist-platform' ), $name ),
+				/* translators: %s: artist name. */
+				'intro'     => sprintf( __( 'We reviewed your claim on %s and could not approve it.', 'extrachill-artist-platform' ), $name ),
+				'cta_url'   => '',
+				'cta_label' => '',
+				'from_name' => 'Extra Chill Community',
+			);
+		}
+		$artist_url = (string) ec_get_site_url( 'artist' );
+		$manage_url = '' !== $artist_url ? trailingslashit( $artist_url ) . 'manage-artist/' : '';
+		return array(
+			/* translators: %s: artist name. */
+			'subject'   => sprintf( __( 'Your claim on %s was approved', 'extrachill-artist-platform' ), $name ),
+			/* translators: %s: artist name. */
+			'intro'     => sprintf( __( 'Good news: you now manage %s on Extra Chill. Update the profile, link page and shows from your artist manager.', 'extrachill-artist-platform' ), $name ),
+			'cta_url'   => '' !== $manage_url ? $manage_url : $subject['url'],
+			'cta_label' => __( 'Manage your artist profile', 'extrachill-artist-platform' ),
+			'from_name' => 'Extra Chill Community',
+		);
 	}
 
 	/** The forbidden error for member management. */

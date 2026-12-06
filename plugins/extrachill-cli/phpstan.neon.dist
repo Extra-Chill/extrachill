@@ -2,6 +2,7 @@
 # and the extrachill-network genre resolver, which load on the owner site.
 # The users wp-admin adapter calls the extrachill-users grant API.
 # The calendar queries command uses the guarded analytics report API.
+# Claim review calls owner-site abilities through the network cross-site REST helper.
 # Artist resolution applies confirmed suggestions through the Artist Platform helper.
 parameters:
 	scanFiles:
@@ -20,5 +21,6 @@ parameters:
 		- ../extrachill-events/inc/core/RootLocationReconciler.php
 		- ../extrachill-events/inc/core/VenueRequalifier.php
 		- ../extrachill-events/inc/core/VenueTierClassifier.php
+		- ../extrachill-network/inc/core/cross-site-rest.php
 		- ../extrachill-network/inc/taxonomy/genre.php
 		- ../extrachill-users/inc/wp-admin-permissions.php

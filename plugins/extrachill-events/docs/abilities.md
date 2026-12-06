@@ -1464,11 +1464,11 @@ Registration: [`VenueOnboardingAbilities.php`](../inc/Abilities/VenueOnboardingA
 ### `extrachill/review-venue-claim`
 
 - **Purpose:** Approve or reject a pending claim.
-- **Input:** `claim_id`, `expected_version` (integers), `decision` (`approved` or `rejected`), all required.
-- **Output:** Claim record.
-- **Permission:** `manage_options`.
-- **Exposure:** `show_in_rest: true`; venue-settings Claims tab.
-- **Side effects:** Versioned decision. Approval grants the claimant an owner membership under the membership lock.
+- **Input:** `claim_id`, `expected_version` (integers), `decision` (`approved` or `rejected`), all required; `reason` (string, optional, up to 1000 characters).
+- **Output:** Claim record, including `review_reason`.
+- **Permission:** `review_team_claims` (`ec_users_team_claims_permission()`; super admins pass).
+- **Exposure:** `show_in_rest: true`; venue-settings Claims tab; Studio Review tab; `wp extrachill users claims`.
+- **Side effects:** Versioned decision. Approval grants the claimant an owner membership under the membership lock. The reason is stored on the claim. The claimant is emailed the decision (approval links to venue settings; rejection includes the reason).
 
 ### `extrachill/cancel-venue-claim`
 
@@ -1483,9 +1483,9 @@ Registration: [`VenueOnboardingAbilities.php`](../inc/Abilities/VenueOnboardingA
 
 - **Purpose:** List claims for review.
 - **Input:** `status` (`pending`, `approved`, `rejected`, `cancelled`; optional).
-- **Output:** Array of claim records.
-- **Permission:** `manage_options`.
-- **Exposure:** `show_in_rest: true`; venue-settings block.
+- **Output:** Array of claim records with `claim_type`, `team_name`, `team_url`, `claimant_name`, `claimant_email`, `review_url` and `review_reason`.
+- **Permission:** `review_team_claims` (`ec_users_team_claims_permission()`; super admins pass).
+- **Exposure:** `show_in_rest: true`; venue-settings block; Studio Review tab; `wp extrachill users claims list`.
 
 ### `extrachill/create-venue-invitation`
 

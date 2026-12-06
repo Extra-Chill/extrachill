@@ -102,7 +102,7 @@ namespace {
 	// extrachill-users is a required plugin (Requires Plugins header) and loads
 	// first in production; venue providers and abilities compose its team
 	// primitives, so the isolated runtime loads the same class files.
-	foreach ( array( 'TeamMembershipRepository', 'TeamInvitationToken', 'TeamOnboardingAdapter', 'TeamOnboardingAdapters', 'TeamOnboardingRepository', 'TeamOnboardingService' ) as $users_team_class ) {
+	foreach ( array( 'TeamMembershipRepository', 'TeamInvitationToken', 'TeamOnboardingAdapter', 'TeamClaimMessages', 'TeamOnboardingAdapters', 'TeamOnboardingRepository', 'TeamOnboardingService' ) as $users_team_class ) {
 		require_once dirname( __DIR__, 3 ) . '/extrachill-users/inc/teams/' . $users_team_class . '.php';
 	}
 
@@ -120,7 +120,7 @@ namespace {
 	// extrachill-users is a required plugin (Requires Plugins header); its team
 	// onboarding classes are constructed by VenueOnboardingAbilities. Load the
 	// class declarations only, no extrachill-users runtime functions.
-	foreach ( array( 'TeamMembershipRepository', 'TeamInvitationToken', 'TeamOnboardingAdapter', 'TeamOnboardingAdapters', 'TeamOnboardingRepository', 'TeamOnboardingService' ) as $users_team_class ) {
+	foreach ( array( 'TeamMembershipRepository', 'TeamInvitationToken', 'TeamOnboardingAdapter', 'TeamClaimMessages', 'TeamOnboardingAdapters', 'TeamOnboardingRepository', 'TeamOnboardingService' ) as $users_team_class ) {
 		require_once dirname( __DIR__, 3 ) . '/extrachill-users/inc/teams/' . $users_team_class . '.php';
 	}
 
