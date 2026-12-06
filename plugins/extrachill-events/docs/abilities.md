@@ -674,7 +674,7 @@ Registration: [`VenueExpansionAbilities.php`](../inc/Abilities/VenueExpansionAbi
 ### `extrachill/expand-venues`
 
 - **Purpose:** Plan or schedule bounded, resumable venue expansion for one or more cities.
-- **Input:** `city` (string, optional); `cities` (array<string>, optional); `country` (string, optional); `query` (string, optional); `preset` (string, optional, `small-room`); `max_cities` (integer, optional); `max_venues_per_city` (integer, optional); `discovery_budget` (integer, optional, discovery operations = cities); `qualification_budget` (integer, optional); `skip_existing` (boolean, optional); `radius` (integer, optional); `interval` (string, optional); `request_delay_ms` (integer, optional); `max_verdict_age_days` (integer, optional); `city_delay_seconds` (integer, optional); `agent_id` (integer, optional); `agent_slug` (string, optional); `apply` (boolean, optional, default false).
+- **Input:** `city` (string, optional); `cities` (array<string>, optional); `country` (string, optional); `query` (string, optional); `preset` (string, optional, `small-room`); `max_cities` (integer, optional); `max_venues_per_city` (integer, optional); `discovery_budget` (integer, optional, discovery operations = cities); `qualification_budget` (integer, optional); `skip_existing` (boolean, optional); `radius` (integer, optional); `interval` (string, optional); `request_delay_ms` (integer, optional); `max_verdict_age_days` (integer, optional); `city_delay_seconds` (integer, optional); `per_venue_timeout_seconds` (integer, optional, 10–300, default 60: hard wall-clock cap per venue qualification; a venue that hits it is reported with status/verdict `timeout`, counted in `rejection_reasons.timeout`, and the city continues); `agent_id` (integer, optional); `agent_slug` (string, optional); `apply` (boolean, optional, default false).
 - **Output:** `object {mode: string, plan: object, batch?: object}; batch is returned only in apply mode`.
 - **Permission:** `current_user_can('manage_options')`.
 - **Exposure:** `show_in_rest: true`; `wp extrachill venues expand` adapter.
@@ -1063,7 +1063,7 @@ Registration: [`VenueQualificationAbilities.php`](../inc/Abilities/VenueQualific
 ### `extrachill/qualify-venue`
 
 - **Purpose:** Test if a venue website has scrapable events by running the actual universal web scraper against it.
-- **Input:** `url` (string, optional); `name` (string, optional); `flow_id` (integer, optional); `persist_verdict` (boolean, optional, default true).
+- **Input:** `url` (string, optional); `name` (string, optional); `flow_id` (integer, optional); `persist_verdict` (boolean, optional, default true); `deadline` (number, optional, absolute Unix timestamp); `timeout_seconds` (number, optional, ignored when `deadline` is set). With a deadline, qualification checks it before the homepage fetch and each candidate URL, clamps every HTTP request timeout to the time left, and returns a non-persisted `timeout` verdict (`timed_out: true`) when it is hit.
 - **Output:** `object {qualified: boolean, verdict: string, events_url: string, method: string, event_count: integer, fingerprint: object, improvement_hint: string, agent_guidance: string, warnings: array<any>, production_context: object, repair_proposal: object | null}`.
 - **Permission:** `current_user_can('manage_options')`.
 - **Exposure:** `show_in_rest: true`; `wp extrachill venues` adapter; `wp extrachill venues requalify-pending` adapter; `wp extrachill venues requalify-flow` adapter.
