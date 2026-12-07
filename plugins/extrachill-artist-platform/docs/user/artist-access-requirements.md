@@ -15,6 +15,10 @@ Start at [Join Extra Chill](https://extrachill.link/join) and follow the prompts
 
 The Extra Chill team reviews these requests. An approval email explains how to get started. Do not create extra accounts while waiting. If you need help with a request, use [The Lab](https://community.extrachill.com/r/the-lab), the community help forum.
 
+## Claim an artist from an event page
+
+If you see **Claim this artist** on an artist's Events page, sign in and submit a claim to request access to that artist. You can include a full link to the artist's official website or social profile. Sending a claim does not give you access right away; the Extra Chill team must approve it first. If the artist is already claimed by another artist profile, ask one of its members to invite you instead.
+
 ## What access includes
 
 You can update your artist's name, bio, pictures, and location; build a link page; view page visits and link clicks; invite profile managers; and collect and export direct artist email signups.
