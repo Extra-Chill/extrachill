@@ -1,5 +1,10 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.16.6] - 2026-12-07
+
+### Fixed
+- make Studio docs public and propagate platform-map status changes
+
 ## [0.16.5] - 2026-12-05
 
 ### Fixed
