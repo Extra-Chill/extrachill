@@ -23,7 +23,7 @@ These are tips, not rules.
 - **Length:** one real paragraph is the minimum, not the target. Write as much as you want. If you loved the show or the band, go long. Nobody has to write a long piece unless they feel passionately about it.
 - **Photos in a longer piece:** if you write a lot, spread your photos through the piece, next to the parts of the night they show.
 - **Photo sets:** for a set of photos at the end, or a recap that is mostly photos, put them in one **Gallery** block instead of stacking single Image blocks. You can find Gallery in the Studio block inserter, and you can upload several photos at once.
-- **Featured image:** in Studio, the editor picks the featured image from your photos during review. It already shows at the top of the article, so you don't need to repeat your best cover shot in the body. Keep it out of the body and the editor can use it up top.
+- **Featured image:** put all your photos in the body, including your best shot. During review, the editor picks one of them as the featured image, which shows at the top of the article, and removes that copy from the body so it doesn't appear twice. You don't need to do anything extra.
 
 ## Submit Through Studio
 
