@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.53.1] - 2026-12-07
+
+### Fixed
+- resolve artist claim state in-process via shared network resolver
+
 ## [2.53.0] - 2026-12-07
 
 ### Added
