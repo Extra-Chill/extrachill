@@ -107,8 +107,8 @@ final class InternalBookingHoldConcurrencyMySQLProof extends BookingMySQLIntegra
 	/** Race scheduled expiry against venue reconciliation and prove one backup promotion. */
 	public function test_racing_expiry_and_reconciliation_promote_backup_exactly_once(): void {
 		global $wpdb;
-		if ( ! function_exists( 'pcntl_fork' ) ) {
-			$this->markTestSkipped( 'This proof requires pcntl_fork(); it executes against real MySQL in .github/workflows/booking-hold-concurrency-host-proof.yml.' );
+		if ( ! function_exists( 'pcntl_fork' ) || ! function_exists( 'posix_kill' ) ) {
+			$this->markTestSkipped( 'This proof requires pcntl_fork() and posix_kill(); it executes against real MySQL in .github/workflows/extrachill-events-booking-hold-concurrency-host-proof.yml.' );
 		}
 		$this->register_booking_abilities();
 		wp_set_current_user( $this->actor_id );
@@ -134,8 +134,11 @@ final class InternalBookingHoldConcurrencyMySQLProof extends BookingMySQLIntegra
 		$this->assertSame( 'backup', $backup['hold']['status'] );
 		$holds_table = ExtraChillEvents\Core\BookingSchema::holds_table();
 		$this->assertSame( 1, $wpdb->query( $wpdb->prepare( "UPDATE {$holds_table} SET expires_at = DATE_SUB(UTC_TIMESTAMP(), INTERVAL 1 MINUTE) WHERE id = %d", $active['hold']['id'] ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Test fixture elapses the first hold.
+		// WP_UnitTestCase runs with autocommit = 0, so the fixture must be committed or the forked sessions never see an elapsed hold and never contend.
+		$this->assertNotFalse( $wpdb->query( 'COMMIT' ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Publishes the fixture to independent sessions.
 
 		$blocker = $this->connect_lock_session();
+		$this->assertSame( 1, (int) $blocker->query( sprintf( 'SELECT COUNT(*) FROM %s WHERE id = %d AND status = \'active\' AND expires_at <= UTC_TIMESTAMP()', $holds_table, (int) $active['hold']['id'] ) )->fetch_row()[0], 'Independent sessions must observe the elapsed first hold.' );
 		$lock    = BookingHoldRepository::venue_lock_name( $this->venue_id );
 		$escaped = $blocker->real_escape_string( $lock );
 		$this->assertSame( 1, (int) $blocker->query( "SELECT GET_LOCK('{$escaped}', 5)" )->fetch_row()[0] );
@@ -147,14 +150,14 @@ final class InternalBookingHoldConcurrencyMySQLProof extends BookingMySQLIntegra
 			$pid = pcntl_fork();
 			$this->assertGreaterThanOrEqual( 0, $pid, 'A native promotion contender could not be created.' );
 			if ( 0 === $pid ) {
-				$this->reconnect_wordpress_database();
+				$this->open_child_wordpress_database();
 				wp_set_current_user( $this->actor_id );
 				file_put_contents( $directory . '/ready-' . $index, '1', LOCK_EX );
 				$result = 'expire' === $contender
 					? ( new BookingHoldRepository() )->expire( (int) $active['hold']['id'] )
 					: wp_get_ability( 'extrachill/list-booking-holds' )->execute( array( 'venue_term_id' => $this->venue_id ) );
 				file_put_contents( $directory . '/result-' . $index, is_wp_error( $result ) ? $result->get_error_code() : 'ok', LOCK_EX );
-				exit( 0 );
+				$this->terminate_child();
 			}
 			$pids[] = $pid;
 		}
@@ -162,12 +165,18 @@ final class InternalBookingHoldConcurrencyMySQLProof extends BookingMySQLIntegra
 		while ( ( ! file_exists( $directory . '/ready-0' ) || ! file_exists( $directory . '/ready-1' ) ) && microtime( true ) < $deadline ) {
 			usleep( 10000 );
 		}
+		$this->assertFileExists( $directory . '/ready-0' );
+		$this->assertFileExists( $directory . '/ready-1' );
+		// Both promotion paths must be parked on the venue lock, not finished, while the blocker holds it.
+		usleep( 500000 );
+		$this->assertFileDoesNotExist( $directory . '/result-0', 'Scheduled expiry did not wait on the venue lock.' );
+		$this->assertFileDoesNotExist( $directory . '/result-1', 'Venue reconciliation did not wait on the venue lock.' );
 		$this->assertSame( 1, (int) $blocker->query( "SELECT RELEASE_LOCK('{$escaped}')" )->fetch_row()[0] );
 		$blocker->close();
 		foreach ( $pids as $pid ) {
 			$status = 0;
 			pcntl_waitpid( $pid, $status );
-			$this->assertTrue( pcntl_wifexited( $status ) && 0 === pcntl_wexitstatus( $status ), 'A native promotion contender did not exit cleanly.' );
+			$this->assertTrue( pcntl_wifsignaled( $status ) && SIGKILL === pcntl_wtermsig( $status ), 'A native promotion contender did not finish through its teardown-free termination.' );
 		}
 		$this->assertSame( 'ok', file_get_contents( $directory . '/result-0' ) );
 		$this->assertSame( 'ok', file_get_contents( $directory . '/result-1' ) );
@@ -293,6 +302,26 @@ final class InternalBookingHoldConcurrencyMySQLProof extends BookingMySQLIntegra
 		foreach ( array( 'extrachill/get-venue-booking-config', 'extrachill/update-venue-booking-config', 'extrachill/transition-venue-booking', 'extrachill/select-venue-booking-performance', 'extrachill/create-booking-hold', 'extrachill/list-booking-holds' ) as $name ) {
 			$this->assertInstanceOf( WP_Ability::class, wp_get_ability( $name ), $name . ' is unavailable.' );
 		}
+	}
+
+	/**
+	 * Give a forked contender its own WordPress session without touching inherited sockets.
+	 *
+	 * Closing or freeing the inherited parent mysqli handles in the child sends COM_QUIT over the
+	 * shared socket and kills the parent's sessions (including the venue-lock blocker), so the
+	 * inherited handle is retained and the child later ends without PHP teardown.
+	 */
+	private function open_child_wordpress_database(): void {
+		global $wpdb, $table_prefix;
+		$GLOBALS['ec_hold_proof_inherited_wpdb'] = $wpdb;
+		$wpdb                                    = new wpdb( DB_USER, DB_PASSWORD, DB_NAME, DB_HOST );
+		$wpdb->set_prefix( $table_prefix );
+	}
+
+	/** End a forked contender without destructors or shutdown handlers closing inherited parent connections. */
+	private function terminate_child(): void {
+		posix_kill( getmypid(), SIGKILL );
+		exit( 1 );
 	}
 
 	/** Open an independent MySQL session that controls the venue lock. */

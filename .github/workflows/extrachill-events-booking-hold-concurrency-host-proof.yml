@@ -128,11 +128,11 @@ jobs:
           ref: ${{ env.DME_REF }}
           path: .ci/data-machine-events
 
-      - name: Set up PHP 8.4 with pcntl and mysqli
+      - name: Set up PHP 8.4 with pcntl, posix and mysqli
         uses: shivammathur/setup-php@v2
         with:
           php-version: '8.4'
-          extensions: mysqli, pcntl, mbstring
+          extensions: mysqli, pcntl, posix, mbstring
           coverage: none
 
       - name: Confirm the host PHP CLI can actually fork
