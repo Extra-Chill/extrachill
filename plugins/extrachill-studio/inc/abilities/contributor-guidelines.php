@@ -105,7 +105,6 @@ function ec_studio_acknowledge_guidelines() {
 
 /** Register the acknowledgement ability on core's REST transport. */
 function ec_studio_register_guidelines_ability(): void {
-	// abilities-docs: extrachill/acknowledge-contributor-guidelines.
 	wp_register_ability(
 		'extrachill/acknowledge-contributor-guidelines',
 		array(
