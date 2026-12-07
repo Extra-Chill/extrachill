@@ -178,9 +178,8 @@ plugins:
     platform_name: "Studio"
     parent_slug: "studio"
     description: "Work with the Extra Chill team to write, review, and publish stories."
-    audience: "Extra Chill team contributors and editors drafting, reviewing, and publishing editorial work"
+    audience: "Extra Chill contributors, prospective contributors, and editors learning how to draft, review, and publish editorial work"
     docs_subpath: "docs/user"
-    post_status: "private"
 
   plugins/extrachill-search:
     platform_name: "Search"
