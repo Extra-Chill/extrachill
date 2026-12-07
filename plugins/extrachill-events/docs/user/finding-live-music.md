@@ -22,7 +22,13 @@ Use site search to look for an artist, venue, festival, or event title. Choose *
 
 Artist pages show known upcoming appearances. Venue pages provide a calendar for that room. Select artist, venue, festival, or location links on an event to keep exploring related listings.
 
-On some artist pages, artists can select **Are you [artist name]? Claim this artist**. Sign in or create an account, then provide an optional link to an official site or social profile and select **Submit claim for review**. The team reviews each claim; it does not take effect right away.
+On some artist pages, artists can select **Are you [artist name]? Claim this artist**. Sign in or create an account, then provide an optional link to an official site or social profile and select **Submit claim for review**. The team reviews each claim; it does not take effect right away. Once a claim is approved, **Manage your profile** appears so you can open your artist tools.
+
+## When a Calendar Has No Upcoming Shows
+
+An empty calendar can still help you find a show. On an artist page, you may see past shows and similar upcoming shows in the city of the artist's most recent show. On a venue page, look for nearby upcoming shows, past shows at that venue, and **Get show updates from [venue name]**. On a city or region page, look for nearby cities with upcoming shows and a weekly show email offer.
+
+These suggestions appear when the full archive has no upcoming shows. If a search or date range has no matches, adjust or clear those choices to see other listings.
 
 Bands planning a show can use [Where should my band play?](where-should-my-band-play.md) to look for rooms that book similar acts and local artists to share a bill with.
 
