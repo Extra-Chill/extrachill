@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.87.0] - 2026-12-07
+
+### Added
+- guest attendance with email-only confirm, digest opt-in, and funnel events
+
 ## [0.86.0] - 2026-12-07
 
 ### Added
