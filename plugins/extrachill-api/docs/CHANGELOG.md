@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.72.0] - 2026-12-07
+
+### Added
+- team claims queue in the Studio Review tab, review_team_claims capability, claim notifications and CLI
+
 ## [0.71.1] - 2026-12-06
 
 ### Fixed
