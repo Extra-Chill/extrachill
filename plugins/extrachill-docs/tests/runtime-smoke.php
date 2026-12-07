@@ -127,7 +127,7 @@ namespace {
 
 	$platform_map = extrachill_docs_load_platform_map();
 	$studio_entry = array_values( array_filter( $platform_map, static fn( array $item ): bool => 'plugins/extrachill-studio' === $item['repo'] ) );
-	$assert( 'private' === ( $studio_entry[0]['post_status'] ?? '' ), 'Studio platform map entry is private' );
+	$assert( 'publish' === ( $studio_entry[0]['post_status'] ?? '' ), 'Studio platform map entry is public' );
 	$mcp_entry = array_values( array_filter( $platform_map, static fn( array $item ): bool => 'plugins/extrachill-docs' === $item['repo'] ) );
 	$assert( 'mcp' === ( $mcp_entry[0]['parent_slug'] ?? '' ), 'network-level MCP guide has a docs destination' );
 	$assert( 'docs/user' === $mcp_entry[0]['docs_subpath'], 'MCP uses canonical user docs' );
