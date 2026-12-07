@@ -68,6 +68,7 @@ class CommandRegistry {
 			'extrachill events door-access'               => Commands\Events\DoorAccessCommand::class,
 			'extrachill events add-city'                  => Commands\Events\AddCityCommand::class,
 			'extrachill events where-to-play'             => Commands\Events\WhereToPlayCommand::class,
+			'extrachill events digest-requests'           => Commands\Events\DigestRequestsCommand::class,
 			'extrachill venues'                           => Commands\Events\VenueDiscoveryCommand::class,
 			'extrachill venues expand'                    => Commands\Events\VenueExpandCommand::class,
 			'extrachill venues partner-key'               => Commands\Events\VenuePartnerKeyCommand::class,

@@ -72,7 +72,14 @@ if ( ! function_exists( 'is_email' ) ) {
 }
 if ( ! function_exists( 'get_userdata' ) ) {
 	function get_userdata( $user_id ) {
-		return isset( $GLOBALS['guest_digest_test']['users'][ $user_id ] ) ? (object) array( 'ID' => $user_id ) : false;
+		if ( ! isset( $GLOBALS['guest_digest_test']['users'][ $user_id ] ) ) {
+			return false;
+		}
+		$email = array_search( $user_id, $GLOBALS['guest_digest_test']['emails'] ?? array(), true );
+		return (object) array(
+			'ID'         => $user_id,
+			'user_email' => false === $email ? '' : $email,
+		);
 	}
 }
 if ( ! function_exists( 'get_user_meta' ) ) {
@@ -97,8 +104,9 @@ if ( ! function_exists( 'delete_user_meta' ) ) {
 }
 if ( ! function_exists( 'get_users' ) ) {
 	/** Returns the IDs of accounts carrying the queried meta key. */
-	function get_users( $args ) {
+	function get_users( $args = array() ) {
 		$GLOBALS['guest_digest_test']['user_queries'][] = $args;
+		$GLOBALS['guest_digest_test']['get_users_args'] = $args;
 		$ids = array();
 		foreach ( $GLOBALS['guest_digest_test']['user_meta'] ?? array() as $user_id => $meta ) {
 			if ( isset( $meta[ $args['meta_key'] ?? '' ] ) ) {
@@ -115,6 +123,44 @@ if ( ! function_exists( 'extrachill_users_entity_subscription_counts' ) ) {
 		return $GLOBALS['guest_digest_test']['counts'][ $entity_type ] ?? array(
 			'total' => array(),
 			'new'   => array(),
+		);
+	}
+}
+if ( ! function_exists( 'extrachill_users_entity_subscription_status' ) ) {
+	function extrachill_users_entity_subscription_status( $user_id, $entity_type, $taxonomy, $slug ) {
+		return array( 'subscribed' => ! empty( $GLOBALS['guest_digest_test']['subscriptions'][ $user_id . '|' . $entity_type . '|' . $taxonomy . '|' . $slug ] ) );
+	}
+}
+if ( ! function_exists( 'extrachill_users_list_entity_subscriptions' ) ) {
+	/**
+	 * Lists the test subscriptions as extrachill-users does; `listing_error` forces the per-city fallback.
+	 *
+	 * @param int $user_id  User ID.
+	 * @param int $page     Page number.
+	 * @param int $per_page Results per page.
+	 */
+	function extrachill_users_list_entity_subscriptions( $user_id, $page = 1, $per_page = 50 ) {
+		if ( ! empty( $GLOBALS['guest_digest_test']['listing_error'] ) ) {
+			return new WP_Error( 'entity_subscriptions_read_failed', 'unavailable' );
+		}
+		$rows = array();
+		foreach ( array_keys( array_filter( $GLOBALS['guest_digest_test']['subscriptions'] ?? array() ) ) as $key ) {
+			$parts = explode( '|', (string) $key );
+			if ( (int) $parts[0] === (int) $user_id ) {
+				$rows[] = array(
+					'entity_type' => $parts[1],
+					'taxonomy'    => $parts[2],
+					'slug'        => $parts[3],
+				);
+			}
+		}
+		$total = count( $rows );
+		return array(
+			'subscriptions' => array_slice( $rows, ( $page - 1 ) * $per_page, $per_page ),
+			'page'          => $page,
+			'per_page'      => $per_page,
+			'total'         => $total,
+			'total_pages'   => (int) ceil( $total / $per_page ),
 		);
 	}
 }
@@ -170,7 +216,10 @@ if ( ! function_exists( 'wp_print_scripts' ) ) {
 if ( ! function_exists( 'ec_send_email_queued' ) ) {
 	function ec_send_email_queued( array $args ) {
 		$GLOBALS['guest_digest_test']['mail'][] = $args;
-		return array( 'success' => true );
+		return $GLOBALS['guest_digest_test']['mail_result'] ?? array(
+			'success'   => true,
+			'action_id' => 86618159,
+		);
 	}
 }
 if ( ! function_exists( 'extrachill_users_subscribe_to_entity' ) ) {
@@ -274,7 +323,22 @@ final class LocalSceneDigestGuestTest extends PHPUnit\Framework\TestCase {
 	}
 
 	protected function tearDown(): void {
-		unset( $GLOBALS['ec_test_ability_resolver'], $GLOBALS['ec_test_filters']['extrachill_events_standalone_page_assets'] );
+		unset( $GLOBALS['ec_test_ability_resolver'], $GLOBALS['ec_test_filters']['extrachill_events_standalone_page_assets'], $GLOBALS['ec_test_filters']['extrachill_events_guest_digest_reminder_max_age'] );
+	}
+
+	/** A normalized entry with no delivery record, as legacy rows read back. */
+	private function legacy_entry( ?int $requested_at, ?int $confirmed_at = null ): array {
+		return array(
+			'requested_at'    => $requested_at,
+			'confirmed_at'    => $confirmed_at,
+			'email_status'    => null,
+			'email_queued_at' => null,
+			'email_action_id' => null,
+			'email_error'     => null,
+			'email_sent_at'   => null,
+			'sends'           => null,
+			'reminded_at'     => null,
+		);
 	}
 
 	/** Stand in for Extra Chill Analytics: its listener enqueues the visitor-minting tracker. */
@@ -546,12 +610,7 @@ final class LocalSceneDigestGuestTest extends PHPUnit\Framework\TestCase {
 		$this->assertSame( array(), $GLOBALS['guest_digest_test']['mail'] );
 		$this->assertSame( 0, $GLOBALS['guest_digest_test']['meta_writes'] );
 		$this->assertSame(
-			array(
-				'charleston' => array(
-					'requested_at' => 1000,
-					'confirmed_at' => null,
-				),
-			),
+			array( 'charleston' => $this->legacy_entry( 1000 ) ),
 			extrachill_events_get_guest_digest_requests( 42 )
 		);
 	}
@@ -805,5 +864,518 @@ final class LocalSceneDigestGuestTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringNotContainsString( '<script', $html );
 		$this->assertStringEndsWith( '</div></body></html>', $html );
 		$this->assertSame( array(), $GLOBALS['guest_digest_test']['script_queue'] );
+	}
+	public function test_queue_success_is_recorded_on_the_request_entry(): void {
+		$before = time();
+		extrachill_events_guest_subscribe_local_scene_digest( 'charleston', 'new@example.com' );
+
+		$entry = extrachill_events_get_guest_digest_requests( 42 )['charleston'];
+		$this->assertSame( 'queued', $entry['email_status'] );
+		$this->assertSame( 86618159, $entry['email_action_id'] );
+		$this->assertGreaterThanOrEqual( $before, $entry['email_queued_at'] );
+		$this->assertNull( $entry['email_error'] );
+		$this->assertNull( $entry['email_sent_at'] );
+		$this->assertSame( 1, $entry['sends'] );
+		$this->assertNull( $entry['reminded_at'] );
+
+		$this->assertSame(
+			array(
+				'purpose' => 'guest_digest_confirm',
+				'user_id' => 42,
+				'slug'    => 'charleston',
+			),
+			$GLOBALS['guest_digest_test']['mail'][0]['correlation']
+		);
+	}
+
+	public function test_queue_failure_is_recorded_with_its_error_code(): void {
+		$GLOBALS['guest_digest_test']['mail_result'] = array(
+			'success'    => false,
+			'error'      => 'Ability datamachine/send-email-queued is not registered.',
+			'error_code' => 'ability_invalid_input',
+		);
+
+		$result = extrachill_events_guest_subscribe_local_scene_digest( 'charleston', 'new@example.com' );
+
+		$this->assertSame( array( 'status' => 'check_inbox' ), $result, 'A failed queue still answers opaquely.' );
+		$entry = extrachill_events_get_guest_digest_requests( 42 )['charleston'];
+		$this->assertSame( 'failed', $entry['email_status'] );
+		$this->assertSame( 'ability_invalid_input', $entry['email_error'] );
+		$this->assertNull( $entry['email_action_id'] );
+		$this->assertNull( $entry['sends'] );
+		$this->assertArrayNotHasKey( extrachill_events_guest_digest_resend_key( 42, 'charleston' ), $GLOBALS['guest_digest_test']['transients'], 'A failed send is not throttled.' );
+	}
+
+	public function test_result_listener_flips_the_entry_to_sent(): void {
+		extrachill_events_guest_subscribe_local_scene_digest( 'charleston', 'new@example.com' );
+		$before = time();
+
+		do_action(
+			'datamachine_queued_email_result',
+			'sent',
+			array(
+				'purpose' => 'guest_digest_confirm',
+				'user_id' => 42,
+				'slug'    => 'charleston',
+			),
+			array( 'action_id' => 86618159 )
+		);
+
+		$entry = extrachill_events_get_guest_digest_requests( 42 )['charleston'];
+		$this->assertSame( 'sent', $entry['email_status'] );
+		$this->assertGreaterThanOrEqual( $before, $entry['email_sent_at'] );
+		$this->assertSame( 86618159, $entry['email_action_id'] );
+		$this->assertSame( 1, $entry['sends'] );
+	}
+
+	public function test_result_listener_flips_the_entry_to_failed(): void {
+		extrachill_events_guest_subscribe_local_scene_digest( 'charleston', 'new@example.com' );
+
+		do_action(
+			'datamachine_queued_email_result',
+			'failed',
+			array(
+				'purpose' => 'guest_digest_confirm',
+				'user_id' => 42,
+				'slug'    => 'charleston',
+			),
+			array( 'error' => 'smtp_rejected' )
+		);
+
+		$entry = extrachill_events_get_guest_digest_requests( 42 )['charleston'];
+		$this->assertSame( 'failed', $entry['email_status'] );
+		$this->assertSame( 'smtp_rejected', $entry['email_error'] );
+		$this->assertNull( $entry['email_sent_at'] );
+	}
+
+	public function test_result_listener_ignores_foreign_unknown_and_stale_results(): void {
+		extrachill_events_guest_subscribe_local_scene_digest( 'charleston', 'new@example.com' );
+		$writes = $GLOBALS['guest_digest_test']['meta_writes'];
+
+		$ours = array(
+			'purpose' => 'guest_digest_confirm',
+			'user_id' => 42,
+			'slug'    => 'charleston',
+		);
+		do_action( 'datamachine_queued_email_result', 'sent', array_merge( $ours, array( 'purpose' => 'rsvp_pass' ) ), array() );
+		do_action( 'datamachine_queued_email_result', 'sent', array(), array() );
+		do_action( 'datamachine_queued_email_result', 'retrying', $ours, array() );
+		do_action( 'datamachine_queued_email_result', 'sent', array_merge( $ours, array( 'slug' => 'austin' ) ), array() );
+		do_action( 'datamachine_queued_email_result', 'sent', array_merge( $ours, array( 'user_id' => 99 ) ), array() );
+		do_action( 'datamachine_queued_email_result', 'failed', $ours, array( 'action_id' => 1 ) );
+
+		$this->assertSame( $writes, $GLOBALS['guest_digest_test']['meta_writes'] );
+		$this->assertSame( 'queued', extrachill_events_get_guest_digest_requests( 42 )['charleston']['email_status'] );
+	}
+
+	public function test_confirm_email_uses_the_minimal_template_with_a_preheader(): void {
+		extrachill_events_guest_subscribe_local_scene_digest( 'charleston', 'new@example.com' );
+
+		$mail = $GLOBALS['guest_digest_test']['mail'][0];
+		$this->assertSame( 'extrachill/minimal', $mail['template'] );
+		$this->assertSame( "Tap Confirm to start getting this week's shows in Charleston.", $mail['context']['preheader'] );
+		$this->assertSame( "Confirm to get this week's shows in Charleston", $mail['subject'] );
+	}
+
+	public function test_venue_confirm_email_is_minimal_and_uncorrelated(): void {
+		$this->add_venue();
+
+		extrachill_events_guest_subscribe_local_scene_digest( 'lofi-brewing', 'new@example.com', array(), 'venue' );
+
+		$mail = $GLOBALS['guest_digest_test']['mail'][0];
+		$this->assertSame( 'extrachill/minimal', $mail['template'] );
+		$this->assertNotSame( '', $mail['context']['preheader'] );
+		$this->assertArrayNotHasKey( 'correlation', $mail );
+	}
+
+	public function test_typo_domains_get_a_suggestion(): void {
+		$this->assertSame( 'name@yahoo.com', extrachill_events_guest_digest_email_suggestion( 'name@yahoo.con' ) );
+		$this->assertSame( 'name@gmail.com', extrachill_events_guest_digest_email_suggestion( 'name@gmial.com' ) );
+		$this->assertSame( 'name@gmail.com', extrachill_events_guest_digest_email_suggestion( 'name@gamil.con' ) );
+		$this->assertSame( 'name@gmail.com', extrachill_events_guest_digest_email_suggestion( 'name@GMAL.COM' ) );
+		$this->assertSame( 'name@hotmail.com', extrachill_events_guest_digest_email_suggestion( 'name@hotmial.com' ) );
+		$this->assertSame( 'name@outlook.com', extrachill_events_guest_digest_email_suggestion( 'name@outlok.com' ) );
+		$this->assertSame( 'name@yahoo.com', extrachill_events_guest_digest_email_suggestion( 'name@yahooo.com' ) );
+		$this->assertSame( 'name@yahoo.com', extrachill_events_guest_digest_email_suggestion( 'name@yaho.com' ) );
+		$this->assertSame( 'name@icloud.com', extrachill_events_guest_digest_email_suggestion( 'name@icloud.co' ) );
+		$this->assertSame( 'name@att.com', extrachill_events_guest_digest_email_suggestion( 'name@att.cmo' ) );
+		$this->assertSame( 'name@msn.com', extrachill_events_guest_digest_email_suggestion( 'name@msn.comm' ) );
+		$this->assertSame( 'name@aol.com', extrachill_events_guest_digest_email_suggestion( 'name@aol.cm' ) );
+
+		foreach ( array( 'name@yahoo.com', 'name@att.net', 'name@icloud.com', 'name@example.co.uk', 'name@company.co' ) as $clean ) {
+			$this->assertNull( extrachill_events_guest_digest_email_suggestion( $clean ), $clean );
+		}
+	}
+
+	public function test_typo_domain_signup_is_rejected_with_a_suggestion_before_any_account(): void {
+		$result = extrachill_events_guest_subscribe_local_scene_digest( 'charleston', 'name@yahoo.con' );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'invalid_email', $result->get_error_code() );
+		$this->assertSame( 'Did you mean name@yahoo.com?', $result->get_error_message() );
+		$this->assertSame( 400, $result->get_error_data()['status'] );
+		$this->assertSame( 'name@yahoo.com', $result->get_error_data()['suggestion'] );
+		$this->assertSame( array(), $this->resolve->calls );
+		$this->assertSame( array(), $GLOBALS['guest_digest_test']['mail'] );
+		$this->assertSame( array(), $GLOBALS['guest_digest_test']['user_meta'] );
+	}
+
+	public function test_legacy_entries_without_delivery_fields_still_normalize(): void {
+		$GLOBALS['guest_digest_test']['user_meta'][42]['_ec_local_scene_digest_requests'] = array(
+			'charleston' => array(
+				'requested_at' => '1000',
+				'confirmed_at' => null,
+			),
+			'austin'     => array(
+				'requested_at' => 2000,
+				'confirmed_at' => 2070,
+				'email_status' => 'bogus',
+			),
+		);
+
+		$requests = extrachill_events_get_guest_digest_requests( 42 );
+
+		$this->assertSame( $this->legacy_entry( 1000 ), $requests['charleston'] );
+		$this->assertSame( $this->legacy_entry( 2000, 2070 ), $requests['austin'] );
+
+		// Confirming a legacy row keeps its shape and adds only confirmed_at.
+		$this->add_city( 'austin', 2000 );
+		extrachill_events_mark_guest_digest_request_confirmed( 42, 'charleston' );
+		$entry = extrachill_events_get_guest_digest_requests( 42 )['charleston'];
+		$this->assertSame( 1000, $entry['requested_at'] );
+		$this->assertIsInt( $entry['confirmed_at'] );
+		$this->assertNull( $entry['email_status'] );
+	}
+
+	/** Seed one account's ledger relative to $now. */
+	private function seed_requests( int $user_id, array $entries ): void {
+		$GLOBALS['guest_digest_test']['user_meta'][ $user_id ]['_ec_local_scene_digest_requests'] = $entries;
+	}
+
+	/**
+	 * Add a second guest account with its own address.
+	 *
+	 * @param int    $user_id User ID.
+	 * @param string $email   Account email.
+	 */
+	private function add_user( int $user_id, string $email ): void {
+		$GLOBALS['guest_digest_test']['users'][ $user_id ]  = true;
+		$GLOBALS['guest_digest_test']['emails'][ $email ] = $user_id;
+	}
+
+	/**
+	 * Raw account-level reminder stamp.
+	 *
+	 * @param int $user_id User ID.
+	 * @return mixed
+	 */
+	private function account_reminded_at( int $user_id ) {
+		return $GLOBALS['guest_digest_test']['user_meta'][ $user_id ]['_ec_local_scene_digest_reminded_at'] ?? null;
+	}
+
+	public function test_reminder_sweep_picks_the_most_recent_due_request_and_stamps_the_account(): void {
+		$now = 1800000000;
+		foreach ( array( 'austin' => 2000, 'denver' => 2001, 'boston' => 2002, 'toronto' => 2004 ) as $slug => $id ) {
+			$this->add_city( $slug, $id );
+		}
+		$this->seed_requests(
+			42,
+			array(
+				'boston'     => array( 'requested_at' => $now - 5 * DAY_IN_SECONDS ),
+				'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ),
+				'austin'     => array( 'requested_at' => $now - HOUR_IN_SECONDS ),
+				'denver'     => array( 'requested_at' => $now - 40 * DAY_IN_SECONDS ),
+				'toronto'    => array( 'requested_at' => null ),
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'reminded' => 1,
+				'skipped'  => 0,
+			),
+			extrachill_events_run_guest_digest_reminder_sweep( $now )
+		);
+
+		$this->assertCount( 1, $GLOBALS['guest_digest_test']['mail'] );
+		$mail = $GLOBALS['guest_digest_test']['mail'][0];
+		$this->assertSame( 'new@example.com', $mail['to'] );
+		$this->assertSame( "Still want this week's shows in Charleston?", $mail['subject'] );
+		$this->assertSame( 'extrachill/minimal', $mail['template'] );
+		$this->assertStringStartsWith( 'https://events.example/location/charleston/?ec_digest_confirm=1', $mail['context']['cta_url'] );
+		$this->assertSame( 'charleston', $mail['correlation']['slug'] );
+
+		$this->assertSame( $now, $this->account_reminded_at( 42 ) );
+		$requests = extrachill_events_get_guest_digest_requests( 42 );
+		$this->assertSame( $now, $requests['charleston']['reminded_at'] );
+		$this->assertSame( 'queued', $requests['charleston']['email_status'] );
+		$this->assertSame( 1, $requests['charleston']['sends'] );
+		foreach ( array( 'boston', 'austin', 'denver', 'toronto' ) as $slug ) {
+			$this->assertNull( $requests[ $slug ]['reminded_at'], $slug );
+		}
+
+		// The reminded link confirms like the original.
+		$this->assertTrue( extrachill_events_confirm_guest_digest( $this->confirm_params() )['subscribed'] );
+	}
+
+	public function test_multi_city_user_gets_exactly_one_reminder_across_sweeps(): void {
+		$now = 1800000000;
+		$this->add_city( 'austin', 2000 );
+		$this->add_city( 'denver', 2001 );
+		$this->seed_requests(
+			42,
+			array(
+				'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ),
+				'austin'     => array( 'requested_at' => $now - 3 * DAY_IN_SECONDS ),
+				'denver'     => array( 'requested_at' => $now - 4 * DAY_IN_SECONDS ),
+			)
+		);
+
+		$this->assertSame( 1, extrachill_events_run_guest_digest_reminder_sweep( $now )['reminded'] );
+		foreach ( array( 1, 2, 7 ) as $days_later ) {
+			$this->assertSame(
+				array(
+					'reminded' => 0,
+					'skipped'  => 0,
+				),
+				extrachill_events_run_guest_digest_reminder_sweep( $now + $days_later * DAY_IN_SECONDS )
+			);
+		}
+
+		$this->assertCount( 1, $GLOBALS['guest_digest_test']['mail'] );
+		$requests = extrachill_events_get_guest_digest_requests( 42 );
+		$this->assertNull( $requests['austin']['reminded_at'] );
+		$this->assertNull( $requests['denver']['reminded_at'] );
+	}
+
+	public function test_account_reminded_at_blocks_reminders_even_after_a_new_request(): void {
+		$GLOBALS['guest_digest_test']['user_meta'][42]['_ec_local_scene_digest_reminded_at'] = 1700000000;
+		$this->seed_requests( 42, array( 'charleston' => array( 'requested_at' => time() - 2 * DAY_IN_SECONDS ) ) );
+
+		$this->assertSame( 0, extrachill_events_run_guest_digest_reminder_sweep()['reminded'] );
+		$this->assertSame( array(), $GLOBALS['guest_digest_test']['mail'] );
+
+		// A later request for another city gets its normal confirm email, never a reminder.
+		$this->add_city( 'austin', 2000 );
+		extrachill_events_guest_subscribe_local_scene_digest( 'austin', 'new@example.com' );
+		$this->assertCount( 1, $GLOBALS['guest_digest_test']['mail'] );
+		$this->assertSame( "Confirm to get this week's shows in Austin", $GLOBALS['guest_digest_test']['mail'][0]['subject'] );
+
+		$this->assertSame( 0, extrachill_events_run_guest_digest_reminder_sweep( time() + 2 * DAY_IN_SECONDS )['reminded'] );
+		$this->assertCount( 1, $GLOBALS['guest_digest_test']['mail'] );
+		$this->assertSame( 1700000000, $this->account_reminded_at( 42 ) );
+	}
+
+	public function test_legacy_per_city_reminder_stamp_also_blocks_the_account(): void {
+		$now = 1800000000;
+		$this->add_city( 'athens', 2003 );
+		$this->seed_requests(
+			42,
+			array(
+				'athens'     => array(
+					'requested_at' => $now - 3 * DAY_IN_SECONDS,
+					'reminded_at'  => $now - DAY_IN_SECONDS,
+				),
+				'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ),
+			)
+		);
+
+		$this->assertSame( 0, extrachill_events_run_guest_digest_reminder_sweep( $now )['reminded'] );
+		$this->assertSame( array(), $GLOBALS['guest_digest_test']['mail'] );
+	}
+
+	public function test_user_confirmed_in_one_city_gets_no_reminder_for_the_others(): void {
+		$now = 1800000000;
+		$this->add_city( 'dallas', 2002 );
+		$this->seed_requests(
+			42,
+			array(
+				'dallas'     => array(
+					'requested_at' => $now - 3 * DAY_IN_SECONDS,
+					'confirmed_at' => $now - 3 * DAY_IN_SECONDS + 30,
+				),
+				'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ),
+			)
+		);
+		// Unsubscribed since, so only the confirmation itself blocks.
+		$GLOBALS['guest_digest_test']['subscriptions'] = array();
+
+		$this->assertSame(
+			array(
+				'reminded' => 0,
+				'skipped'  => 1,
+			),
+			extrachill_events_run_guest_digest_reminder_sweep( $now )
+		);
+		$this->assertSame( array(), $GLOBALS['guest_digest_test']['mail'] );
+		$this->assertNull( $this->account_reminded_at( 42 ) );
+	}
+
+	public function test_failed_send_blocks_the_reminder(): void {
+		$now = 1800000000;
+		$this->add_city( 'austin', 2000 );
+		$this->seed_requests(
+			42,
+			array(
+				'austin'     => array(
+					'requested_at' => $now - 3 * DAY_IN_SECONDS,
+					'email_status' => 'failed',
+					'email_error'  => 'smtp_rejected',
+				),
+				'charleston' => array(
+					'requested_at' => $now - 2 * DAY_IN_SECONDS,
+					'email_status' => 'sent',
+				),
+			)
+		);
+
+		$this->assertSame(
+			array(
+				'reminded' => 0,
+				'skipped'  => 1,
+			),
+			extrachill_events_run_guest_digest_reminder_sweep( $now )
+		);
+		$this->assertSame( array(), $GLOBALS['guest_digest_test']['mail'] );
+		$this->assertNull( $this->account_reminded_at( 42 ) );
+	}
+
+	public function test_reminder_body_carries_the_ignore_line(): void {
+		$now = 1800000000;
+		$this->seed_requests( 42, array( 'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ) ) );
+
+		extrachill_events_run_guest_digest_reminder_sweep( $now );
+
+		$body = $GLOBALS['guest_digest_test']['mail'][0]['context']['body_html'];
+		$this->assertStringContainsString( esc_html( "Ignore this and we won't email you again." ), $body );
+
+		// The first confirm email keeps its own copy.
+		$first = extrachill_events_render_guest_digest_email_body( $GLOBALS['guest_digest_test']['terms']['charleston'], 'https://events.example/confirm' );
+		$this->assertStringNotContainsString( esc_html( "we won't email you again" ), $first );
+	}
+
+	public function test_reminder_sweep_respects_the_filterable_max_age(): void {
+		$now = 1800000000;
+		$this->add_city( 'denver', 2001 );
+		$this->seed_requests( 42, array( 'denver' => array( 'requested_at' => $now - 40 * DAY_IN_SECONDS ) ) );
+
+		extrachill_events_run_guest_digest_reminder_sweep( $now );
+		$this->assertSame( array(), $GLOBALS['guest_digest_test']['mail'], 'Default max age is 30 days.' );
+
+		add_filter( 'extrachill_events_guest_digest_reminder_max_age', static fn() => 50 * DAY_IN_SECONDS );
+		extrachill_events_run_guest_digest_reminder_sweep( $now );
+		$this->assertCount( 1, $GLOBALS['guest_digest_test']['mail'] );
+		$this->assertSame( "Still want this week's shows in Denver?", $GLOBALS['guest_digest_test']['mail'][0]['subject'] );
+	}
+
+	public function test_reminder_sweep_skips_typo_domains_and_accounts_subscribed_to_any_city(): void {
+		$now = 1800000000;
+		$this->add_user( 43, 'x@yahoo.con' );
+		$this->seed_requests( 43, array( 'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ) ) );
+		$this->seed_requests( 42, array( 'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ) ) );
+		// Subscribed to a city it never requested as a guest.
+		$GLOBALS['guest_digest_test']['subscriptions']['42|local_scene_digest|location|austin'] = true;
+
+		$this->assertSame(
+			array(
+				'reminded' => 0,
+				'skipped'  => 2,
+			),
+			extrachill_events_run_guest_digest_reminder_sweep( $now )
+		);
+		$this->assertSame( array(), $GLOBALS['guest_digest_test']['mail'] );
+		$this->assertNull( extrachill_events_get_guest_digest_requests( 43 )['charleston']['reminded_at'] );
+		$this->assertNull( extrachill_events_get_guest_digest_requests( 42 )['charleston']['reminded_at'] );
+		$this->assertNull( $this->account_reminded_at( 42 ) );
+		$this->assertNull( $this->account_reminded_at( 43 ) );
+	}
+
+	public function test_subscription_check_falls_back_to_every_requested_city(): void {
+		$now = 1800000000;
+		$this->add_city( 'austin', 2000 );
+		$GLOBALS['guest_digest_test']['listing_error'] = true;
+		$this->seed_requests(
+			42,
+			array(
+				'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ),
+				'austin'     => array( 'requested_at' => $now - 40 * DAY_IN_SECONDS ),
+			)
+		);
+		$GLOBALS['guest_digest_test']['subscriptions']['42|local_scene_digest|location|austin'] = true;
+
+		$this->assertSame( 1, extrachill_events_run_guest_digest_reminder_sweep( $now )['skipped'] );
+		$this->assertSame( array(), $GLOBALS['guest_digest_test']['mail'] );
+
+		unset( $GLOBALS['guest_digest_test']['subscriptions']['42|local_scene_digest|location|austin'] );
+		$this->assertSame( 1, extrachill_events_run_guest_digest_reminder_sweep( $now )['reminded'] );
+	}
+
+	public function test_reminder_sweep_is_bounded_per_run(): void {
+		$now = 1800000000;
+		$this->add_user( 43, 'other@example.com' );
+		$this->seed_requests( 42, array( 'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ) ) );
+		$this->seed_requests( 43, array( 'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ) ) );
+
+		$this->assertSame( 1, extrachill_events_run_guest_digest_reminder_sweep( $now, 1 )['reminded'] );
+		$this->assertCount( 1, $GLOBALS['guest_digest_test']['mail'] );
+		$this->assertSame( 1, extrachill_events_run_guest_digest_reminder_sweep( $now, 1 )['reminded'] );
+		$this->assertCount( 2, $GLOBALS['guest_digest_test']['mail'] );
+		$this->assertSame( 0, extrachill_events_run_guest_digest_reminder_sweep( $now, 1 )['reminded'] );
+		$this->assertSame( array( 'new@example.com', 'other@example.com' ), array_column( $GLOBALS['guest_digest_test']['mail'], 'to' ) );
+	}
+
+	public function test_privacy_exporter_and_eraser_cover_the_account_reminder_stamp(): void {
+		$now = 1800000000;
+		$this->seed_requests( 42, array( 'charleston' => array( 'requested_at' => $now - 2 * DAY_IN_SECONDS ) ) );
+		extrachill_events_run_guest_digest_reminder_sweep( $now );
+
+		$items = array_column( extrachill_events_export_guest_digest_requests( 'new@example.com' )['data'], 'data', 'item_id' );
+		$this->assertSame( gmdate( 'c', $now ), $items['guest-digest-reminder'][0]['value'] );
+
+		$this->assertTrue( extrachill_events_erase_guest_digest_requests( 'new@example.com' )['items_removed'] );
+		$this->assertNull( $this->account_reminded_at( 42 ) );
+		$this->assertSame( array(), extrachill_events_export_guest_digest_requests( 'new@example.com' )['data'] );
+	}
+
+	public function test_operator_listing_masks_emails_and_filters_by_status(): void {
+		$this->seed_requests(
+			42,
+			array(
+				'charleston' => array(
+					'requested_at' => 1000,
+					'email_status' => 'sent',
+				),
+				'austin'     => array(
+					'requested_at' => 2000,
+					'confirmed_at' => 2030,
+				),
+			)
+		);
+
+		$rows = extrachill_events_list_guest_digest_requests();
+		$this->assertSame( array( 'austin', 'charleston' ), array_column( $rows, 'slug' ) );
+		$this->assertSame( 'n***@example.com', $rows[0]['email'] );
+		$this->assertStringNotContainsString( 'new@example.com', (string) wp_json_encode( $rows ) );
+		$this->assertSame( 'confirmed', $rows[0]['status'] );
+		$this->assertSame( 'sent', $rows[1]['email_status'] );
+		$this->assertArrayHasKey( 'reminded_at', $rows[1] );
+
+		$this->assertSame( array( 'charleston' ), array_column( extrachill_events_list_guest_digest_requests( 'pending' ), 'slug' ) );
+		$this->assertSame( array( 'austin' ), array_column( extrachill_events_list_guest_digest_requests( 'confirmed' ), 'slug' ) );
+		$this->assertSame( 0, $GLOBALS['guest_digest_test']['get_users_args']['blog_id'] );
+	}
+
+	public function test_privacy_exporter_includes_delivery_fields(): void {
+		extrachill_events_guest_subscribe_local_scene_digest( 'charleston', 'new@example.com' );
+
+		$fields = array_column( extrachill_events_export_guest_digest_requests( 'new@example.com' )['data'][0]['data'], 'value', 'name' );
+
+		$this->assertSame( 'queued', $fields['Confirmation email status'] );
+		$this->assertSame( '86618159', $fields['Confirmation email reference'] );
+		$this->assertSame( '1', $fields['Confirmation emails queued'] );
+		$this->assertSame( '', $fields['Reminder sent'] );
+		$this->assertSame( '', $fields['Confirmation email sent'] );
+		$this->assertArrayHasKey( 'Confirmation email queued', $fields );
+		$this->assertArrayHasKey( 'Confirmation email error', $fields );
 	}
 }

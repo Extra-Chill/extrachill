@@ -100,7 +100,7 @@ check( '' === ( $context['status'] ?? null ) && false === ( $context['success'] 
 check(
 	array(
 		'sending' => 'Sending...',
-		'success' => "Check your inbox and tap Confirm. That's it.",
+		'success' => "Check your inbox for an email from Extra Chill and tap Confirm. Not there? Check spam or Promotions.",
 		'error'   => 'Something went wrong. Check your email address and try again.',
 	) === ( $context['messages'] ?? null ),
 	'Status copy is translatable server copy'

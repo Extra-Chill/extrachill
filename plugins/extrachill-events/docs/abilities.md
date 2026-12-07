@@ -841,6 +841,15 @@ Registration: [`LocalSceneDigestGuestAbilities.php`](../inc/Abilities/LocalScene
 - **Exposure:** `show_in_rest: false`; [API: local-scene-digest-unsubscribe](../../extrachill-api/docs/routes/events/local-scene-digest-unsubscribe.md).
 - **Side effects:** Verifies the signed token; confirmation updates subscription state.
 
+### `extrachill/list-guest-digest-requests`
+
+- **Purpose:** List every guest (email-only) Local Scene digest request row with its confirm-email delivery record. Emails are masked (first character and domain).
+- **Input:** `status` (string, optional: `pending`, `confirmed`, `all`; default `all`).
+- **Output:** `object {status: string, total: integer, requests: array}`. Each row: `user_id`, `email` (masked), `slug`, `status` (`pending`/`confirmed`), `requested_at`, `confirmed_at`, `email_status` (`queued`/`failed`/`sent`/null), `email_queued_at`, `email_action_id`, `email_error`, `email_sent_at`, `sends`, `reminded_at`. Legacy rows read missing delivery fields as null.
+- **Permission:** `manage_options`.
+- **Exposure:** `show_in_rest: false`; CLI: `wp extrachill events digest-requests [--status=pending|confirmed|all] [--format=table|json] --url=events.extrachill.com`.
+- **Side effects:** None (read-only).
+
 ## Team Term Link Page
 
 Registration: [`TeamTermLinkPageAbilities.php`](../inc/Abilities/TeamTermLinkPageAbilities.php).
