@@ -53,6 +53,30 @@ function extrachill_analytics_ability_track_calendar_query( array $input ) {
 	return extrachill_analytics_ability_track_event( $input );
 }
 
+/** Maximum stored calendar search term length, in characters. */
+const EC_ANALYTICS_CALENDAR_SEARCH_TERM_MAX = 100;
+
+/**
+ * Normalize a calendar search term into its reporting key.
+ *
+ * Trims, collapses internal whitespace (including Unicode spaces), lowercases
+ * multibyte-safely, and caps at EC_ANALYTICS_CALENDAR_SEARCH_TERM_MAX
+ * characters. The server is authoritative: the browser sends the same shape,
+ * but stored rows are always normalized here.
+ *
+ * @param string $term Raw (text-sanitized) search term.
+ * @return string Normalized term; empty when nothing meaningful remains.
+ */
+function extrachill_analytics_normalize_calendar_search_term( string $term ): string {
+	$term = preg_replace( '/[\s\p{Z}]+/u', ' ', $term );
+	if ( ! is_string( $term ) ) {
+		return '';
+	}
+	$term   = mb_strtolower( trim( $term ), 'UTF-8' );
+	$capped = mb_substr( $term, 0, EC_ANALYTICS_CALENDAR_SEARCH_TERM_MAX, 'UTF-8' );
+	return is_string( $capped ) ? trim( $capped ) : '';
+}
+
 /**
  * Validate the closed calendar query payload before resolving term IDs.
  *

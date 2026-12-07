@@ -96,6 +96,10 @@ const EC_ANALYTICS_EVENT_REDIRECT_FIRE     = 'redirect_fire';
  *   the crosslink-density measurement (#1436).
  * - calendar_query: trigger, scope, has_date_range, search_term, taxonomies
  *   (taxonomy to term slugs), archive_taxonomy, archive_term, result_count, route.
+ *   search_term is normalized server-side before storage (trim, collapse
+ *   internal whitespace, mb_strtolower, cap 100 characters); a term that is
+ *   empty after normalization (e.g. a search-box clear) is dropped, so a
+ *   missing key means "no term". The report groups on this normalized value.
  * - form_submit: form, placement, route. NEVER field values — the write gate
  *   admits no input-value dimension for this event type (see
  *   extrachill/track-form-submit). The event submission block opts out;

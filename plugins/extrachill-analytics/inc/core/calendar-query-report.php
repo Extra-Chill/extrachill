@@ -19,9 +19,10 @@ function extrachill_analytics_calendar_query_report( int $days, int $blog_id, in
 	$triggers = array();
 	$visitors = array();
 	$top      = array(
-		'scopes'       => array(),
-		'taxonomies'   => array(),
-		'search_terms' => array(),
+		'scopes'                   => array(),
+		'taxonomies'               => array(),
+		'search_terms'             => array(),
+		'zero_result_search_terms' => array(),
 	);
 	$zeros    = 0;
 
@@ -37,11 +38,16 @@ function extrachill_analytics_calendar_query_report( int $days, int $blog_id, in
 			++$zeros;
 		}
 
+		// Search terms are re-normalized here so pre-normalization rows group too.
 		$scope                   = empty( $data['scope'] ) ? 'all' : $data['scope'];
 		$top['scopes'][ $scope ] = ( $top['scopes'][ $scope ] ?? 0 ) + 1;
-		$search                  = $data['search_term'] ?? '';
+		$raw_search              = $data['search_term'] ?? null;
+		$search                  = is_string( $raw_search ) ? extrachill_analytics_normalize_calendar_search_term( $raw_search ) : '';
 		if ( '' !== $search ) {
 			$top['search_terms'][ $search ] = ( $top['search_terms'][ $search ] ?? 0 ) + 1;
+			if ( 0 === ( $data['result_count'] ?? null ) ) {
+				$top['zero_result_search_terms'][ $search ] = ( $top['zero_result_search_terms'][ $search ] ?? 0 ) + 1;
+			}
 		}
 		foreach ( $data['taxonomies'] ?? array() as $taxonomy => $terms ) {
 			foreach ( array_unique( $terms ) as $term ) {
