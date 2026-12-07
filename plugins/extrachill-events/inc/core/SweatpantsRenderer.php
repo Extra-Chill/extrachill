@@ -11,7 +11,14 @@
  *
  * Authentication is a short-lived HMAC-signed bearer token minted server-side
  * per request with scope `run:web-render` only. The token never leaves PHP
- * and is never logged.
+ * and is never logged. Sweatpants rejects signed tokens whose `sub` is not a
+ * positive user ID, so the subject is the acting user or, for cron and CLI
+ * runs with no user, the network's primary admin (filterable).
+ *
+ * User agent: this is an escalation tier. Callers reach it only after the
+ * honest ExtraChillBot fetch was blocked or returned a page with no readable
+ * events, matching the tiered fetcher's browser-profile tiers; web-render
+ * presents a current Chrome profile.
  *
  * @package ExtraChillEvents\Core
  */
@@ -31,6 +38,7 @@ final class SweatpantsRenderer implements HeadlessRenderer {
 	public const TOKEN_SCOPE      = 'run:web-render';
 	public const TOKEN_ISSUER     = 'extrachill-events';
 	public const TOKEN_TTL        = 300;
+	public const DEFAULT_SUBJECT  = 1;
 	public const SECRET_OPTION    = 'sweatpants_signed_token_secret';
 	public const HEALTH_TRANSIENT = 'extrachill_events_sweatpants_render_health';
 	public const HEALTH_OK_TTL    = 60;
@@ -85,8 +93,12 @@ final class SweatpantsRenderer implements HeadlessRenderer {
 	 * Render a URL: plain fetch from the Sweatpants IP first, then a real
 	 * browser render when the fetch is blocked or challenged.
 	 *
+	 * Callers that need the page's JavaScript to run (not just a different
+	 * egress IP) pass `render_js => true`, which skips the plain fetch mode:
+	 * a fetch would return the same unrendered shell the host already saw.
+	 *
 	 * @param string $url     Absolute URL.
-	 * @param array<string, mixed> $options proxy_url (ignored), profile_key, timeout, budget_ms.
+	 * @param array<string, mixed> $options proxy_url (ignored), profile_key, timeout, budget_ms, render_js.
 	 * @return array{success: bool, data?: string, error?: string}
 	 */
 	public function render( string $url, array $options = array() ): array {
@@ -99,8 +111,9 @@ final class SweatpantsRenderer implements HeadlessRenderer {
 		}
 		$profile_key = strtolower( $profile_key );
 
+		$modes  = empty( $options['render_js'] ) ? array( 'fetch', 'browser' ) : array( 'browser' );
 		$errors = array();
-		foreach ( array( 'fetch', 'browser' ) as $mode ) {
+		foreach ( $modes as $mode ) {
 			$attempt = $this->run_mode( $url, $mode, $timeout, $profile_key );
 			if ( $attempt['success'] ) {
 				return array(
@@ -290,7 +303,7 @@ final class SweatpantsRenderer implements HeadlessRenderer {
 
 		$payload = array(
 			'iss'   => self::TOKEN_ISSUER,
-			'sub'   => 0,
+			'sub'   => self::token_subject(),
 			'scope' => self::TOKEN_SCOPE,
 			'exp'   => time() + self::TOKEN_TTL,
 			'jti'   => bin2hex( random_bytes( 16 ) ),
@@ -303,6 +316,22 @@ final class SweatpantsRenderer implements HeadlessRenderer {
 		}
 
 		return is_string( $token ) ? $token : '';
+	}
+
+	/**
+	 * Positive user ID for the token `sub` claim (Sweatpants rejects 0).
+	 */
+	private static function token_subject(): int {
+		$user_id = function_exists( 'get_current_user_id' ) ? (int) get_current_user_id() : 0;
+
+		/**
+		 * Filter the user ID the Sweatpants render token represents.
+		 *
+		 * @param int $subject Acting user, or the primary admin for system runs.
+		 */
+		$subject = (int) apply_filters( 'extrachill_events_sweatpants_token_subject', $user_id > 0 ? $user_id : self::DEFAULT_SUBJECT );
+
+		return $subject > 0 ? $subject : self::DEFAULT_SUBJECT;
 	}
 
 	/** Network signing secret shared with Sweatpants. */

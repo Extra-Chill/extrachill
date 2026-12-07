@@ -28,6 +28,23 @@ namespace DataMachineEvents\Core\Fetch {
 			return false;
 		}
 	}
+
+	class FetchTierSettings {
+
+		/**
+		 * @return array<string, mixed>
+		 */
+		public static function get(): array {
+			return array();
+		}
+	}
+}
+
+namespace DataMachineEvents\Core {
+
+	function is_bot_blocked_host( string $url ): bool {
+		return false;
+	}
 }
 
 namespace {

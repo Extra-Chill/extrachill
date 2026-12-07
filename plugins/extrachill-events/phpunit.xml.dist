@@ -28,6 +28,7 @@
 			     phpunit-managed.xml.dist. -->
 			<exclude>tests/Unit/Core/LocationTermCreationTest.php</exclude>
 			<exclude>tests/Unit/Core/VenueSeoTest.php</exclude>
+			<exclude>tests/Unit/Core/SweatpantsRendererTest.php</exclude>
 			<exclude>tests/Unit/Core/VenueLinkPagesProviderManagedTest.php</exclude>
 			<!-- Pure-PHP tests with file-level WP doubles that collide when
 			     loaded in one process; each runs in its own host suite
@@ -69,6 +70,7 @@
 			<exclude>tests/Unit/Core/VenueCalendarFeedTest.php</exclude>
 			<file>tests/Unit/Abilities/VenueQualificationTicketmasterPrecheckTest.php</file>
 			<file>tests/Unit/Abilities/VenueQualificationDeadlineTest.php</file>
+			<file>tests/Unit/Abilities/VenueQualificationHeadlessRetryTest.php</file>
 			<file>tests/Unit/Abilities/ArtistUrlImportNotificationTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionExecuteDirectAuthContextTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionWorkflowStepShapeTest.php</file>

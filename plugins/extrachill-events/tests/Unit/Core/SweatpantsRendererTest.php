@@ -297,13 +297,44 @@ namespace {
 			$this->assertSame( 'test-secret', $signed['secret'] );
 			$this->assertSame( 'run:web-render', $payload['scope'] );
 			$this->assertSame( 'extrachill-events', $payload['iss'] );
-			$this->assertSame( 0, $payload['sub'] );
+			// Sweatpants rejects a signed token whose sub is not a positive int.
+			$this->assertSame( SweatpantsRenderer::DEFAULT_SUBJECT, $payload['sub'] );
 			$this->assertGreaterThan( time(), $payload['exp'] );
 			$this->assertLessThanOrEqual( time() + 600, $payload['exp'] );
 			$this->assertMatchesRegularExpression( '/^[0-9a-f]{16,}$/', $payload['jti'] );
 
 			$headers = $GLOBALS['sweatpants_test']['requests'][0]['args']['headers'];
 			$this->assertSame( 'Bearer signed-token-1', $headers['Authorization'] );
+		}
+
+		public function test_token_subject_filter_is_honored_and_kept_positive(): void {
+			$this->responses['fetch'] = self::completed( 200, '<html>ok</html>', 'fetch' );
+
+			add_filter( 'extrachill_events_sweatpants_token_subject', static fn() => 32 );
+			( new SweatpantsRenderer() )->render( self::URL );
+			$this->assertSame( 32, $GLOBALS['sweatpants_test']['signed'][0]['payload']['sub'] );
+
+			add_filter( 'extrachill_events_sweatpants_token_subject', static fn() => 0, 20 );
+			( new SweatpantsRenderer() )->render( self::URL );
+			$this->assertSame( SweatpantsRenderer::DEFAULT_SUBJECT, $GLOBALS['sweatpants_test']['signed'][1]['payload']['sub'] );
+		}
+
+		public function test_render_js_goes_straight_to_browser_mode(): void {
+			$this->responses['fetch']   = self::completed( 200, '<html><div id="root"></div></html>', 'fetch' );
+			$this->responses['browser'] = self::completed( 200, '<html><a href="/shows">Shows</a></html>', 'browser' );
+
+			$result = ( new SweatpantsRenderer() )->render(
+				self::URL,
+				array(
+					'render_js' => true,
+					'timeout'   => 12,
+				)
+			);
+
+			$this->assertTrue( $result['success'] );
+			$this->assertSame( '<html><a href="/shows">Shows</a></html>', $result['data'] );
+			$this->assertSame( array( 'browser' ), self::modes() );
+			$this->assertSame( 12, $GLOBALS['sweatpants_test']['requests'][0]['body']['inputs']['timeout'] );
 		}
 
 		public function test_is_available_is_cached(): void {
