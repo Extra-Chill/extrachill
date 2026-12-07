@@ -108,9 +108,34 @@ class VenueQualificationAbilities {
 		'tickets',
 	);
 
+	/**
+	 * Default per-request HTTP timeout for the homepage fetch, in seconds.
+	 */
+	private const HOMEPAGE_TIMEOUT_SECONDS = 12;
+
+	/**
+	 * Floor for a clamped per-request HTTP timeout, in seconds.
+	 */
+	private const MIN_REQUEST_TIMEOUT_SECONDS = 1.0;
+
 	private static bool $registered = false;
 
-	public function __construct() {
+	/**
+	 * Wall-clock source (seconds, float). Injectable for deterministic tests.
+	 *
+	 * @var callable
+	 */
+	private $clock;
+
+	/**
+	 * Register abilities once and capture the wall-clock source.
+	 *
+	 * @param callable|null $clock Optional clock returning the current Unix time as a float.
+	 */
+	public function __construct( ?callable $clock = null ) {
+		$this->clock = $clock ?? static function (): float {
+			return microtime( true );
+		};
 		if ( ! self::$registered ) {
 			$this->registerAbilities();
 			self::$registered = true;
@@ -144,6 +169,15 @@ class VenueQualificationAbilities {
 								'type'        => 'boolean',
 								'description' => 'Whether to persist the qualification verdict. Defaults to true; dry-run callers pass false.',
 								'default'     => true,
+							),
+							'deadline'        => array(
+								'type'        => 'number',
+								'description' => 'Absolute Unix timestamp (seconds) after which qualification stops and returns a non-persisted timeout verdict.',
+							),
+							'timeout_seconds' => array(
+								'type'        => 'number',
+								'description' => 'Remaining wall-clock seconds for qualification. Ignored when deadline is supplied.',
+								'minimum'     => 0,
 							),
 						),
 					),
@@ -211,10 +245,40 @@ class VenueQualificationAbilities {
 	 *
 	 * The public ability strips both keys; see {@see self::executeQualifyVenue()}.
 	 *
+	 * An optional `deadline` (absolute Unix timestamp) or `timeout_seconds`
+	 * caps the wall-clock time qualification may spend. The deadline is
+	 * checked cooperatively before the homepage fetch and before each
+	 * candidate URL, and every outbound HTTP request made meanwhile has its
+	 * timeout clamped to the time left (and is refused once it has passed).
+	 * A run that hits the deadline returns a `timeout` verdict that is never
+	 * persisted, so reruns qualify the source again.
+	 *
 	 * @param array $input Qualification parameters.
 	 * @return array|\WP_Error Ability payload plus `page` and `scrape`, or an error.
 	 */
 	public function qualifyWithPage( array $input ): array|\WP_Error {
+		$deadline = $this->resolveDeadline( $input );
+		if ( null === $deadline ) {
+			return $this->qualifyWithinDeadline( $input, null );
+		}
+
+		$guards = $this->installHttpDeadlineGuards( $deadline );
+		try {
+			return $this->qualifyWithinDeadline( $input, $deadline );
+		} finally {
+			remove_filter( 'pre_http_request', $guards['pre_http_request'], 10 );
+			remove_filter( 'http_request_args', $guards['http_request_args'], PHP_INT_MAX );
+		}
+	}
+
+	/**
+	 * Run qualification, honoring an optional absolute deadline.
+	 *
+	 * @param array      $input    Qualification parameters.
+	 * @param float|null $deadline Absolute Unix timestamp, or null for no cap.
+	 * @return array|\WP_Error Ability payload plus `page` and `scrape`, or an error.
+	 */
+	private function qualifyWithinDeadline( array $input, ?float $deadline ): array|\WP_Error {
 		$url             = esc_url_raw( $input['url'] ?? '' );
 		$name            = sanitize_text_field( $input['name'] ?? '' );
 		$flow_context    = null;
@@ -277,9 +341,21 @@ class VenueQualificationAbilities {
 		$home     = null;
 		$tm_check = self::analyzeForTicketmasterMarkers( $url, '' );
 		if ( ! $tm_check['disqualified'] ) {
+			if ( $this->deadlinePassed( $deadline ) ) {
+				return $this->timeout_result( $url, $name, $fingerprint, $started_at, 'before_homepage', null, array() );
+			}
 			// Ownership is judged on the FINAL (post-redirect) URL and
 			// structural markers only; see analyzeForTicketmasterMarkers().
-			$home     = QualifyFingerprinter::fetch_homepage( $url );
+			$home_args = array();
+			if ( null !== $deadline ) {
+				$home_args['timeout'] = $this->clampTimeout( self::HOMEPAGE_TIMEOUT_SECONDS, $deadline );
+			}
+			$home = $this->fetchHomepage( $url, $home_args );
+			if ( $this->deadlinePassed( $deadline ) ) {
+				// A fetch cut short by the deadline is not evidence of an
+				// unreachable source; report the timeout instead.
+				return $this->timeout_result( $url, $name, $fingerprint, $started_at, 'homepage', $home, array() );
+			}
 			$tm_check = self::analyzeForTicketmasterMarkers( $home['final_url'], $home['html'] );
 		}
 		if ( $tm_check['disqualified'] ) {
@@ -379,13 +455,18 @@ class VenueQualificationAbilities {
 				);
 			}
 
+			$timed_out = false;
 			foreach ( $urls_to_try as $candidate ) {
 				if ( in_array( $candidate['url'], $urls_tested, true ) ) {
 					continue;
 				}
+				if ( $this->deadlinePassed( $deadline ) ) {
+					$timed_out = true;
+					break;
+				}
 				$urls_tested[] = $candidate['url'];
 
-				$attempt = QualifyFingerprinter::run_extractor_attempt(
+				$attempt = $this->runExtractorAttempt(
 					$candidate['url'],
 					null !== $flow_context ? $flow_context['handler_config'] : null
 				);
@@ -414,6 +495,10 @@ class VenueQualificationAbilities {
 
 			$fingerprint['urls_tested'] = $urls_tested;
 			unset( $ran_any );
+
+			if ( $timed_out ) {
+				return $this->timeout_result( $url, $name, $fingerprint, $started_at, 'candidate_walk', $home, $scrapes );
+			}
 		}
 
 		// ---- Synthesize platform-existence attempts so the resolver can flag
@@ -441,6 +526,150 @@ class VenueQualificationAbilities {
 	public static function homepage_is_blocked( array $fingerprint ): bool {
 		$status = (int) ( $fingerprint['http_status'] ?? 0 );
 		return 403 === $status || 429 === $status || ! empty( $fingerprint['cloudflare_challenge'] );
+	}
+
+	/**
+	 * Fetch the homepage. Seam for tests; production uses the fingerprinter.
+	 *
+	 * @param string $url  Page URL.
+	 * @param array  $args Request-argument overrides.
+	 * @return array Homepage response shape from QualifyFingerprinter::fetch_homepage().
+	 */
+	protected function fetchHomepage( string $url, array $args ): array {
+		return QualifyFingerprinter::fetch_homepage( $url, $args );
+	}
+
+	/**
+	 * Run one candidate URL through the scraper. Seam for tests.
+	 *
+	 * @param string     $url            Candidate URL.
+	 * @param array|null $handler_config Persisted handler configuration, when available.
+	 * @return array Attempt record.
+	 */
+	protected function runExtractorAttempt( string $url, ?array $handler_config ): array {
+		return QualifyFingerprinter::run_extractor_attempt( $url, $handler_config );
+	}
+
+	/**
+	 * Current wall-clock time in seconds.
+	 *
+	 * @phpstan-impure
+	 * @return float
+	 */
+	private function now(): float {
+		return (float) ( $this->clock )();
+	}
+
+	/**
+	 * Resolve an absolute deadline from `deadline` or `timeout_seconds` input.
+	 *
+	 * @param array $input Qualification parameters.
+	 * @return float|null Absolute Unix timestamp, or null when uncapped.
+	 */
+	private function resolveDeadline( array $input ): ?float {
+		if ( isset( $input['deadline'] ) && is_numeric( $input['deadline'] ) && (float) $input['deadline'] > 0 ) {
+			return (float) $input['deadline'];
+		}
+		if ( isset( $input['timeout_seconds'] ) && is_numeric( $input['timeout_seconds'] ) && (float) $input['timeout_seconds'] > 0 ) {
+			return $this->now() + (float) $input['timeout_seconds'];
+		}
+		return null;
+	}
+
+	/**
+	 * Whether the (optional) deadline has passed.
+	 *
+	 * @phpstan-impure
+	 * @param float|null $deadline Absolute Unix timestamp, or null when uncapped.
+	 * @return bool
+	 */
+	private function deadlinePassed( ?float $deadline ): bool {
+		return null !== $deadline && $this->now() >= $deadline;
+	}
+
+	/**
+	 * Clamp a per-request timeout to the time left before the deadline.
+	 *
+	 * @param float $timeout  Requested timeout in seconds.
+	 * @param float $deadline Absolute Unix timestamp.
+	 * @return float Clamped timeout, never below the request floor.
+	 */
+	private function clampTimeout( float $timeout, float $deadline ): float {
+		return max( self::MIN_REQUEST_TIMEOUT_SECONDS, min( $timeout, $deadline - $this->now() ) );
+	}
+
+	/**
+	 * Bound every HTTP request made during qualification by the deadline.
+	 *
+	 * Covers the scraper's own requests (detail-page enrichment, retries),
+	 * which qualification cannot reach directly: timeouts are clamped to the
+	 * time left, and requests attempted after the deadline fail immediately.
+	 * Signals are deliberately not used; the worker owns SIGALRM.
+	 *
+	 * @param float $deadline Absolute Unix timestamp.
+	 * @return array{pre_http_request:callable,http_request_args:callable} Installed callbacks.
+	 */
+	private function installHttpDeadlineGuards( float $deadline ): array {
+		$guards = array(
+			'pre_http_request'  => function ( $pre ) use ( $deadline ) {
+				if ( false !== $pre || ! $this->deadlinePassed( $deadline ) ) {
+					return $pre;
+				}
+				return new \WP_Error( 'qualification_deadline_exceeded', 'Venue qualification deadline exceeded.' );
+			},
+			'http_request_args' => function ( $args ) use ( $deadline ) {
+				if ( ! is_array( $args ) ) {
+					return $args;
+				}
+				$timeout         = isset( $args['timeout'] ) && is_numeric( $args['timeout'] ) ? (float) $args['timeout'] : 5.0;
+				$args['timeout'] = $this->clampTimeout( $timeout, $deadline );
+				return $args;
+			},
+		);
+		add_filter( 'pre_http_request', $guards['pre_http_request'], 10, 1 );
+		add_filter( 'http_request_args', $guards['http_request_args'], PHP_INT_MAX, 1 );
+		return $guards;
+	}
+
+	/**
+	 * Build the non-persisted payload for a run that hit its deadline.
+	 *
+	 * @param string     $url         Requested URL.
+	 * @param string     $name        Venue name.
+	 * @param array      $fingerprint Partial fingerprint gathered so far.
+	 * @param float      $started_at  Start time (microtime).
+	 * @param string     $stage       Where the deadline was hit.
+	 * @param array|null $home        Homepage response, when fetched.
+	 * @param array      $scrapes     Raw scrapes keyed by candidate URL.
+	 * @return array Payload with `page` and `scrape` keys.
+	 */
+	private function timeout_result( string $url, string $name, array $fingerprint, float $started_at, string $stage, ?array $home, array $scrapes ): array {
+		$fingerprint['deadline_exceeded'] = true;
+		$fingerprint['deadline_stage']    = $stage;
+		$fingerprint['elapsed_ms']        = (int) round( ( microtime( true ) - $started_at ) * 1000 );
+		$hint                             = 'Qualification hit its time limit before a verdict was resolved; re-qualify later.';
+
+		return $this->with_page(
+			array(
+				'qualified'          => false,
+				'verdict'            => QualifyVerdict::TIMEOUT,
+				'timed_out'          => true,
+				'events_url'         => '',
+				'method'             => 'deadline_exceeded',
+				'name'               => $name,
+				'event_count'        => 0,
+				'fingerprint'        => $fingerprint,
+				'improvement_hint'   => $hint,
+				'agent_guidance'     => $hint,
+				'warnings'           => array( $hint ),
+				'urls_tested'        => $fingerprint['urls_tested'] ?? array(),
+				'production_context' => $fingerprint['production_context'] ?? array(),
+				'repair_proposal'    => null,
+			),
+			$url,
+			$home,
+			$scrapes
+		);
 	}
 
 	/**

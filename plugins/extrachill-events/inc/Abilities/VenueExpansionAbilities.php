@@ -180,19 +180,20 @@ class VenueExpansionAbilities {
 			$remaining   -= $allocated;
 			$scheduled_at = $start_time + $index * $city_delay;
 			$item         = array(
-				'city'                   => $city,
-				'country'                => $country_hint,
-				'query'                  => $query,
-				'preset'                 => $preset,
-				'max_discovery_requests' => $requests,
-				'max_venues'             => $max_venues,
-				'qualification_budget'   => $allocated,
-				'skip_existing'          => ! array_key_exists( 'skip_existing', $input ) || (bool) $input['skip_existing'],
-				'radius'                 => max( 1, (int) ( $input['radius'] ?? 50 ) ),
-				'interval'               => sanitize_text_field( (string) ( $input['interval'] ?? 'daily' ) ),
-				'request_delay_ms'       => max( 0, min( 10000, (int) ( $input['request_delay_ms'] ?? 1000 ) ) ),
-				'max_verdict_age_days'   => max( 1, min( 365, (int) ( $input['max_verdict_age_days'] ?? 30 ) ) ),
-				'scheduled_at'           => $scheduled_at,
+				'city'                      => $city,
+				'country'                   => $country_hint,
+				'query'                     => $query,
+				'preset'                    => $preset,
+				'max_discovery_requests'    => $requests,
+				'max_venues'                => $max_venues,
+				'qualification_budget'      => $allocated,
+				'skip_existing'             => ! array_key_exists( 'skip_existing', $input ) || (bool) $input['skip_existing'],
+				'radius'                    => max( 1, (int) ( $input['radius'] ?? 50 ) ),
+				'interval'                  => sanitize_text_field( (string) ( $input['interval'] ?? 'daily' ) ),
+				'request_delay_ms'          => max( 0, min( 10000, (int) ( $input['request_delay_ms'] ?? 1000 ) ) ),
+				'max_verdict_age_days'      => max( 1, min( 365, (int) ( $input['max_verdict_age_days'] ?? 30 ) ) ),
+				'per_venue_timeout_seconds' => VenueExpansionRunner::normalizePerVenueTimeout( $input['per_venue_timeout_seconds'] ?? null ),
+				'scheduled_at'              => $scheduled_at,
 			);
 			$items[]      = $item;
 			$city_plans[] = array(
@@ -334,68 +335,75 @@ class VenueExpansionAbilities {
 		return array(
 			'type'       => 'object',
 			'properties' => array(
-				'city'                 => array( 'type' => 'string' ),
-				'cities'               => array(
+				'city'                      => array( 'type' => 'string' ),
+				'cities'                    => array(
 					'type'  => 'array',
 					'items' => array( 'type' => 'string' ),
 				),
-				'country'              => array( 'type' => 'string' ),
-				'query'                => array(
+				'country'                   => array( 'type' => 'string' ),
+				'query'                     => array(
 					'type'        => 'string',
 					'description' => 'Custom discovery query, e.g. "jazz clubs". Defaults to "music venues in {city}".',
 				),
-				'preset'               => array(
+				'preset'                    => array(
 					'type'        => 'string',
 					'enum'        => VenueDiscoveryAbilities::presetNames(),
 					'description' => 'Discovery preset. "small-room" adds small-room queries on top of the base query; results merge by place ID.',
 				),
-				'max_cities'           => array(
+				'max_cities'                => array(
 					'type'    => 'integer',
 					'minimum' => 1,
 					'maximum' => 100,
 				),
-				'max_venues_per_city'  => array(
+				'max_venues_per_city'       => array(
 					'type'    => 'integer',
 					'minimum' => 1,
 					'maximum' => 20,
 				),
-				'discovery_budget'     => array(
+				'discovery_budget'          => array(
 					'type'    => 'integer',
 					'minimum' => 1,
 					'maximum' => 100,
 				),
-				'qualification_budget' => array(
+				'qualification_budget'      => array(
 					'type'    => 'integer',
 					'minimum' => 0,
 					'maximum' => 2000,
 				),
-				'skip_existing'        => array( 'type' => 'boolean' ),
-				'radius'               => array(
+				'skip_existing'             => array( 'type' => 'boolean' ),
+				'radius'                    => array(
 					'type'    => 'integer',
 					'minimum' => 1,
 				),
-				'interval'             => array( 'type' => 'string' ),
-				'request_delay_ms'     => array(
+				'interval'                  => array( 'type' => 'string' ),
+				'request_delay_ms'          => array(
 					'type'    => 'integer',
 					'minimum' => 0,
 					'maximum' => 10000,
 				),
-				'max_verdict_age_days' => array(
+				'max_verdict_age_days'      => array(
 					'type'    => 'integer',
 					'minimum' => 1,
 					'maximum' => 365,
 				),
-				'city_delay_seconds'   => array(
+				'city_delay_seconds'        => array(
 					'type'    => 'integer',
 					'minimum' => 1,
 					'maximum' => 3600,
 				),
-				'agent_id'             => array(
+				'per_venue_timeout_seconds' => array(
+					'type'        => 'integer',
+					'minimum'     => VenueExpansionRunner::MIN_PER_VENUE_TIMEOUT_SECONDS,
+					'maximum'     => VenueExpansionRunner::MAX_PER_VENUE_TIMEOUT_SECONDS,
+					'default'     => VenueExpansionRunner::DEFAULT_PER_VENUE_TIMEOUT_SECONDS,
+					'description' => 'Hard wall-clock cap for qualifying one venue; a venue that hits it is reported as a timeout and the city continues.',
+				),
+				'agent_id'                  => array(
 					'type'    => 'integer',
 					'minimum' => 1,
 				),
-				'agent_slug'           => array( 'type' => 'string' ),
-				'apply'                => array(
+				'agent_slug'                => array( 'type' => 'string' ),
+				'apply'                     => array(
 					'type'    => 'boolean',
 					'default' => false,
 				),

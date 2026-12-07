@@ -178,4 +178,32 @@ class VenueExpansionPlanTest extends TestCase {
 		$this->assertSame( 1, $report['city_statuses']['processing'] );
 		$this->assertSame( 1, $report['cities_reported'] );
 	}
+	/** The per-venue cap defaults, clamps, and casts like the other plan bounds. */
+	public function test_plan_normalizes_per_venue_timeout(): void {
+		$default = VenueExpansionAbilities::buildPlan( array( 'city' => 'A' ) );
+		$low     = VenueExpansionAbilities::buildPlan(
+			array(
+				'city'                      => 'A',
+				'per_venue_timeout_seconds' => 1,
+			)
+		);
+		$high    = VenueExpansionAbilities::buildPlan(
+			array(
+				'city'                      => 'A',
+				'per_venue_timeout_seconds' => 9999,
+			)
+		);
+		$custom  = VenueExpansionAbilities::buildPlan(
+			array(
+				'city'                      => 'A',
+				'per_venue_timeout_seconds' => '45',
+			)
+		);
+
+		$this->assertSame( VenueExpansionRunner::DEFAULT_PER_VENUE_TIMEOUT_SECONDS, $default['items'][0]['per_venue_timeout_seconds'] );
+		$this->assertSame( VenueExpansionRunner::MIN_PER_VENUE_TIMEOUT_SECONDS, $low['items'][0]['per_venue_timeout_seconds'] );
+		$this->assertSame( VenueExpansionRunner::MAX_PER_VENUE_TIMEOUT_SECONDS, $high['items'][0]['per_venue_timeout_seconds'] );
+		$this->assertSame( 45, $custom['items'][0]['per_venue_timeout_seconds'] );
+	}
+
 }

@@ -57,6 +57,13 @@ final class QualifyVerdict {
 	public const COVERED_ELSEWHERE = 'covered_elsewhere';
 
 	/**
+	 * Qualification hit its caller-supplied wall-clock deadline before a
+	 * verdict could be resolved. Transient and never persisted, so a rerun
+	 * qualifies the source again instead of reusing it as a checkpoint.
+	 */
+	public const TIMEOUT = 'timeout';
+
+	/**
 	 * Minimum number of events a non-vision extractor must return before
 	 * qualify v2 will issue a QUALIFIED_STRUCTURED verdict for a LISTING
 	 * page (or a page whose shape is unknown). Single-event pages sneak
