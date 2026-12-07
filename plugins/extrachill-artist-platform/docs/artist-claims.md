@@ -8,14 +8,24 @@ clicking or submitting grants nothing.
 
 1. **CTA** — `extrachill-events/inc/core/artist-claim-cta.php` renders on
    `extrachill_events_artist_archive_actions($term)` only while the term is not
-   bound to an artist profile. The markup is identical for every visitor
+   bound to an artist profile. This plugin is active only on the artist site,
+   so the Events site reads the term state through the public readonly
+   `extrachill/get-artist-claim-term-state` ability (`{artist_term_id}` →
+   `{canonical_term_id, artist_id}`) with `ec_cross_site_rest_request()`
+   (`extrachill-events/inc/core/artist-claim-term-state.php`). The state is
+   cached per term on the Events site (hours; failures a few minutes, and
+   then no CTA renders); approval deletes that cache. The markup is identical for every visitor
    (logged-out pages are page-cached) and carries no nonce. The button posts to
    `admin-post.php?action=extrachill_artist_claim`, which records
    `artist_claim_cta_clicked` and sends logged-out visitors through login or
    registration and back to `?artist_claim=1#artist-claim`.
 2. **Submit** — on that return, `assets/js/artist-claim.js` opens the claim
-   form, fetches a REST nonce, and runs `extrachill/submit-artist-claim` via
-   `/wp-abilities/v1`. The claimant may supply a URL as evidence. Emits
+   form, fetches a REST nonce, and posts `{artist_term_id, evidence_url}` to
+   `POST /extrachill/v1/artist-claims` on the Events host. That extrachill-api
+   route (logged-in users only) forwards the input to
+   `extrachill/submit-artist-claim` on the artist site as the current user and
+   preserves its error status; the ability stays authoritative for
+   validation and permissions. The claimant may supply a URL as evidence. Emits
    `artist_claim_submitted`. The team review address is emailed a Studio
    deep link (`?tab=review&claim=<id>`).
 3. **Review** — a reviewer holding `review_team_claims` (the team role carries

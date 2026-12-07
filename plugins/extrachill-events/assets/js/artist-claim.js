@@ -4,7 +4,8 @@
  * The CTA itself is a plain POST form handled on the server, which decides
  * login vs claim. This script only runs the second step: when the visitor
  * returns with ?artist_claim=1 it reveals the claim form, then submits it to
- * extrachill/submit-artist-claim through /wp-abilities/v1. The REST nonce is
+ * POST /extrachill/v1/artist-claims, which forwards it to the artist site's
+ * extrachill/submit-artist-claim ability (extrachill#2334). The REST nonce is
  * fetched at submit time so the cached page carries none. After a submitted
  * claim it reveals the hidden "find rooms" next-step link.
  */
@@ -57,14 +58,14 @@
 					error.code = 'login';
 					throw error;
 				}
-				return fetch( root.getAttribute( 'data-abilities-url' ), {
+				return fetch( root.getAttribute( 'data-submit-url' ), {
 					method: 'POST',
 					credentials: 'same-origin',
 					headers: {
 						'Content-Type': 'application/json',
 						'X-WP-Nonce': nonce,
 					},
-					body: JSON.stringify( { input: payload } ),
+					body: JSON.stringify( payload ),
 				} );
 			} )
 			.then( function ( response ) {

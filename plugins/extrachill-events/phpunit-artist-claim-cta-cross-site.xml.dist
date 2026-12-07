@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="tests/bootstrap.php" colors="true" beStrictAboutOutputDuringTests="true" beStrictAboutTestsThatDoNotTestAnything="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<!--
+			artist-claim-cta-cross-site: the "Claim this artist" CTA on the
+			Events site with extrachill-artist-platform NOT loaded, as in
+			production (extrachill#2334). The claim state comes from the
+			artist site through the real extrachill-network cross-site REST
+			helper with only the HTTP layer faked. Its own suite, so no other
+			test's ec_artist_claim_term_state() stub can leak in.
+		-->
+		<testsuite name="artist-claim-cta-cross-site">
+			<file>tests/Integration/ArtistClaimCtaCrossSiteTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>

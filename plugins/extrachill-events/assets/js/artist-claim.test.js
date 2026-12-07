@@ -10,7 +10,7 @@ const script = fs.readFileSync(path.join(__dirname, "artist-claim.js"), "utf8");
 
 const MARKUP = `
 <div id="artist-claim" data-artist-claim data-artist-term-id="314"
-  data-abilities-url="/wp-json/wp-abilities/v1/abilities/extrachill/submit-artist-claim/run"
+  data-submit-url="/wp-json/extrachill/v1/artist-claims"
   data-nonce-url="/wp-admin/admin-ajax.php?action=rest-nonce">
   <form data-artist-claim-start method="post"><button class="button-secondary button-small" type="submit">Claim this artist</button></form>
   <form hidden data-artist-claim-form>
@@ -90,12 +90,11 @@ test("a logged-in return opens the form and submits the claim with a fresh nonce
     "/wp-admin/admin-ajax.php?action=rest-nonce",
   );
   const [url, request] = fetchMock.mock.calls[1];
-  expect(url).toBe(
-    "/wp-json/wp-abilities/v1/abilities/extrachill/submit-artist-claim/run",
-  );
+  expect(url).toBe("/wp-json/extrachill/v1/artist-claims");
   expect(request.headers["X-WP-Nonce"]).toBe("abcdef1234");
   expect(JSON.parse(request.body)).toEqual({
-    input: { artist_term_id: 314, evidence_url: "https://jabbawockeez.com" },
+    artist_term_id: 314,
+    evidence_url: "https://jabbawockeez.com",
   });
   expect(form().hidden).toBe(true);
   expect(status().textContent).toBe("Claim submitted.");

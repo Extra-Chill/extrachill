@@ -12,12 +12,15 @@
  *    logged-in visitor straight back to it, both with `?artist_claim=1`.
  * 3. On that return (never page-cached: logged in, query string) the claim
  *    script reveals the claim form and submits it to
- *    `extrachill/submit-artist-claim` through /wp-abilities/v1. A REST nonce
- *    is fetched at submit time, so no nonce is ever in cached markup.
+ *    `POST /extrachill/v1/artist-claims` (extrachill-api), which forwards it
+ *    to the artist site's `extrachill/submit-artist-claim` ability. A REST
+ *    nonce is fetched at submit time, so no nonce is ever in cached markup.
  *
  * Claiming grants nothing until an operator approves. Claim operations,
  * binding and verification signals live in extrachill-artist-platform
- * (inc/artist-claims/); this file only renders the entry point.
+ * (inc/artist-claims/), active only on the artist site; the claim state is
+ * read across sites (artist-claim-term-state.php, extrachill#2334). This
+ * file only renders the entry point.
  *
  * Only extrachill theme design-system classes are used; layout comes from
  * the theme's global form styles. See ArtistClaimCtaTest.
@@ -26,6 +29,8 @@
  */
 
 defined( 'ABSPATH' ) || exit;
+
+require_once __DIR__ . '/artist-claim-term-state.php';
 
 /** The admin-post action that receives a CTA click. */
 const EXTRACHILL_EVENTS_ARTIST_CLAIM_ACTION = 'extrachill_artist_claim';
@@ -38,15 +43,16 @@ const EXTRACHILL_EVENTS_ARTIST_CLAIM_FLAG = 'artist_claim';
  *
  * Depends only on the artist, never on the visitor, so cached pages stay
  * correct for everyone. A term already bound to an artist profile is
- * claimed, and is not offered again.
+ * claimed, and is not offered again. When the state cannot be read (no
+ * cross-site transport, artist site down) no CTA is shown.
  *
  * @param WP_Term $term Events artist term.
  */
 function extrachill_events_artist_claim_available( WP_Term $term ): bool {
-	if ( 'artist' !== $term->taxonomy || ! function_exists( 'ec_artist_claim_term_state' ) ) {
+	if ( 'artist' !== $term->taxonomy ) {
 		return false;
 	}
-	$state = ec_artist_claim_term_state( (int) $term->term_id );
+	$state = extrachill_events_artist_claim_term_state( (int) $term->term_id );
 	return ! is_wp_error( $state ) && 0 === (int) $state['artist_id'];
 }
 
@@ -63,7 +69,7 @@ function extrachill_events_artist_claim_cta_markup( WP_Term $term ): string {
 
 	ob_start();
 	?>
-	<div id="artist-claim" data-artist-claim data-artist-term-id="<?php echo esc_attr( (string) $term_id ); ?>" data-abilities-url="<?php echo esc_url( rest_url( 'wp-abilities/v1/abilities/extrachill/submit-artist-claim/run' ) ); ?>" data-nonce-url="<?php echo esc_url( admin_url( 'admin-ajax.php?action=rest-nonce' ) ); ?>">
+	<div id="artist-claim" data-artist-claim data-artist-term-id="<?php echo esc_attr( (string) $term_id ); ?>" data-submit-url="<?php echo esc_url( rest_url( 'extrachill/v1/artist-claims' ) ); ?>" data-nonce-url="<?php echo esc_url( admin_url( 'admin-ajax.php?action=rest-nonce' ) ); ?>">
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-artist-claim-start>
 			<input type="hidden" name="action" value="<?php echo esc_attr( EXTRACHILL_EVENTS_ARTIST_CLAIM_ACTION ); ?>">
 			<input type="hidden" name="artist_term_id" value="<?php echo esc_attr( (string) $term_id ); ?>">

@@ -204,6 +204,39 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 		$this->assertSame( array(), $this->event_types() );
 	}
 
+	/** The Events site reads claim state through this public readonly ability (extrachill#2334). */
+	public function test_term_state_ability_is_public_readonly_and_reports_binding(): void {
+		$ability = wp_get_ability( 'extrachill/get-artist-claim-term-state' );
+		$this->assertInstanceOf( WP_Ability::class, $ability );
+		$meta = $ability->get_meta();
+		$this->assertTrue( $meta['show_in_rest'] );
+		$this->assertTrue( $meta['annotations']['readonly'], 'Readonly abilities run over GET across sites.' );
+		$this->assertFalse( $meta['annotations']['destructive'] );
+		$this->assertSame( array( 'artist_term_id' ), $ability->get_input_schema()['required'] );
+		$this->assertSame( array( 'canonical_term_id', 'artist_id' ), array_keys( $ability->get_output_schema()['properties'] ) );
+
+		$unclaimed = $this->events_term( 'Open Artist' );
+		wp_set_current_user( 0 );
+		$this->assertTrue( $ability->check_permissions( array( 'artist_term_id' => $unclaimed ) ), 'Anonymous page renders read the state.' );
+		$this->assertSame(
+			array(
+				'canonical_term_id' => 0,
+				'artist_id'         => 0,
+			),
+			$ability->execute( array( 'artist_term_id' => $unclaimed ) )
+		);
+
+		$bound = $this->bound_profile( 'state-artist', (int) self::factory()->user->create() );
+		$term  = $this->events_term( 'State Artist' );
+		$this->assertSame(
+			array(
+				'canonical_term_id' => $bound['term'],
+				'artist_id'         => $bound['profile'],
+			),
+			$ability->execute( array( 'artist_term_id' => $term ) )
+		);
+	}
+
 	/** A user holding only the team claim review capability. */
 	private function create_claim_reviewer(): int {
 		$user_id = (int) self::factory()->user->create();
@@ -332,6 +365,18 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 		$claim = ec_artist_claim_submit( $claimant, $term );
 		$this->assertSame( 'pending', $claim['status'] );
 
+		// The Events site cached the term as unclaimed; approval must drop that.
+		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
+		set_transient(
+			EC_ARTIST_CLAIM_EVENTS_STATE_CACHE_PREFIX . $term,
+			array(
+				'canonical_term_id' => 0,
+				'artist_id'         => 0,
+			),
+			HOUR_IN_SECONDS
+		);
+		restore_current_blog();
+
 		wp_set_current_user( $admin );
 		$result = ec_artist_claim_review( $admin, $claim['id'], 'approved', $claim['version'], $profile );
 		$this->assertIsArray( $result, is_wp_error( $result ) ? $result->get_error_code() : '' );
@@ -344,6 +389,10 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 		$this->assertSame( $profile, $state['artist_id'] );
 		$this->assertSame( $result['binding']['artist_term_id'], $state['canonical_term_id'] );
 		$this->assertTrue( ec_can_manage_artist( $claimant, $profile ) );
+		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
+		$cached = get_transient( EC_ARTIST_CLAIM_EVENTS_STATE_CACHE_PREFIX . $term );
+		restore_current_blog();
+		$this->assertFalse( $cached, 'Approval drops the Events site cached claim state.' );
 
 		$again = ec_artist_claim_review( $admin, $claim['id'], 'approved', $claim['version'], $profile );
 		$this->assertSame( 'approved', $again['status'] );
