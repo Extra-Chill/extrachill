@@ -47,6 +47,7 @@ class Test_Team_Role extends WP_UnitTestCase {
 				'access_transcribe',
 				'access_events_admin',
 				'submit_for_review',
+				'review_team_claims',
 			) as $cap
 		) {
 			$this->assertArrayHasKey( $cap, $caps, sprintf( 'Missing custom team cap: %s', $cap ) );

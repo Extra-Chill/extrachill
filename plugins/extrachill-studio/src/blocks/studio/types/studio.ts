@@ -19,6 +19,10 @@ export interface StudioContext {
 	guidelinesAcknowledged?: boolean;
 	/** Public docs URL for the contributor guidelines. */
 	guidelinesUrl?: string;
+	/** Whether the user holds review_team_claims (artist/venue claims queue). */
+	canReviewClaims?: boolean;
+	/** Claim ID from a `?claim=` deep link, highlighted in the claims queue. */
+	focusClaimId?: number;
 	networkSites: StudioSite[];
 }
 

@@ -18,7 +18,7 @@ import '@extrachill/components/styles/components.scss';
  * Internal dependencies
  */
 import { mountComponent } from './app/mount';
-import { getStudioTabs } from './app/tabs';
+import { getFocusClaimId, getInitialStudioTab, getStudioTabs } from './app/tabs';
 import GuidelinesGate from './app/guidelines-gate';
 import type { StudioContext, StudioPaneProps } from './types/studio';
 import ComposePane from './tabs/compose';
@@ -40,8 +40,16 @@ const STUDIO_PANES: Record< string, ComponentType< StudioPaneProps > > = {
 };
 
 const StudioApp = ( { context }: { context: StudioContext } ): ReactElement => {
-	const tabs = getStudioTabs( { canBrandSocials: context.canBrandSocials, canReviewSubmissions: context.canReviewSubmissions } );
-	const [ activeTab, setActiveTab ] = useState( tabs[ 0 ]?.id || 'compose' );
+	const tabs = getStudioTabs( {
+		canBrandSocials: context.canBrandSocials,
+		canReviewSubmissions: context.canReviewSubmissions,
+		canReviewClaims: context.canReviewClaims,
+	} );
+	// `?tab=review&claim=<id>` deep links (claim notification emails) open
+	// the requested tab when the user can see it.
+	const [ activeTab, setActiveTab ] = useState( () =>
+		getInitialStudioTab( tabs, window.location.search )
+	);
 	const [ acknowledged, setAcknowledged ] = useState(
 		context.guidelinesAcknowledged !== false
 	);
@@ -116,6 +124,8 @@ const initRoot = ( root: HTMLElement ): void => {
 		canReviewSubmissions: root.dataset.canReviewSubmissions === 'true',
 		guidelinesAcknowledged: root.dataset.guidelinesAcknowledged !== 'false',
 		guidelinesUrl: root.dataset.guidelinesUrl || '',
+		canReviewClaims: root.dataset.canReviewClaims === 'true',
+		focusClaimId: getFocusClaimId( window.location.search ),
 		networkSites,
 	};
 

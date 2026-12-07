@@ -81,6 +81,11 @@ function ec_users_get_team_role_caps() {
 		'access_events_admin'       => true,
 		'submit_for_review'         => true,
 
+		// Review artist and venue team claims in Studio's Review tab and
+		// through the claim abilities (extrachill#2291). Super admins pass
+		// ec_users_can_review_team_claims() without it.
+		'review_team_claims'        => true,
+
 		// Image-template rendering for content work (posters, quote
 		// cards) via Data Machine's render_images permission action.
 		// Data Machine owns the capability; flow/agent/settings admin

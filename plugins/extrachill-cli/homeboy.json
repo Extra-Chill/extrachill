@@ -36,7 +36,8 @@
           "tests/AdventureCommandTest.php",
           "tests/NewsletterSendCampaignCommandTest.php",
           "tests/ShopCommandTest.php",
-          "tests/FeaturesCommandTest.php"
+          "tests/FeaturesCommandTest.php",
+          "tests/TeamClaimsCommandTest.php"
         ]
       }
     }
@@ -77,7 +78,8 @@
       "php tests/AdventureCommandTest.php",
       "php tests/NewsletterSendCampaignCommandTest.php",
       "php tests/ShopCommandTest.php",
-      "php tests/FeaturesCommandTest.php"
+      "php tests/FeaturesCommandTest.php",
+      "php tests/TeamClaimsCommandTest.php"
     ]
   },
   "version_targets": [

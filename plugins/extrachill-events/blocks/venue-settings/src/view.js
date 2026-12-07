@@ -166,7 +166,7 @@ export function VenueSettingsApp( { context } ) {
 		);
 	};
 	const loadClaims = async () => {
-		if ( promoterMode || ! context.user.is_admin ) {
+		if ( promoterMode || ! context.user.can_review_claims ) {
 			return;
 		}
 		try {
