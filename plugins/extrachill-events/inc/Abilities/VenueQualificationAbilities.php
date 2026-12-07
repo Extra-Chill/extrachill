@@ -118,6 +118,17 @@ class VenueQualificationAbilities {
 	 */
 	private const MIN_REQUEST_TIMEOUT_SECONDS = 1.0;
 
+	/**
+	 * Wall-clock cap for the one headless render a qualification may make,
+	 * in seconds. Clamped further to the per-venue deadline.
+	 */
+	private const HEADLESS_RENDER_TIMEOUT_SECONDS = 45;
+
+	/**
+	 * Most rendered-DOM event links walked after a headless render.
+	 */
+	private const MAX_RENDERED_CANDIDATES = 4;
+
 	private static bool $registered = false;
 
 	/**
@@ -419,7 +430,7 @@ class VenueQualificationAbilities {
 		// before the resolver calls it bot_blocked. Path probes are skipped
 		// so a blocked origin is not hammered.
 		if ( '' === $short_circuit_method && self::homepage_is_blocked( $fingerprint ) ) {
-			$attempt = QualifyFingerprinter::run_extractor_attempt(
+			$attempt = $this->runExtractorAttempt(
 				$url,
 				null !== $flow_context ? $flow_context['handler_config'] : null
 			);
@@ -501,6 +512,20 @@ class VenueQualificationAbilities {
 			}
 		}
 
+		/*
+		 * ---- Headless render retry for unsupported_source / bot_blocked. ----
+		 * The plain walk read the server HTML. JS-built sites ship an empty
+		 * shell, and blocked sites shipped nothing, so their calendar links
+		 * never reached findEventLinks(). One rendered DOM, walked for links
+		 * the plain pass could not see, gives those sources a second shot.
+		 */
+		if ( 'fingerprint_short_circuit' !== $short_circuit_method ) {
+			$rendered = $this->retryThroughHeadlessRender( $url, $origin, $fingerprint, $scrapes, $deadline, $flow_context );
+			if ( 'timeout' === $rendered ) {
+				return $this->timeout_result( $url, $name, $fingerprint, $started_at, 'headless_render', $home, $scrapes );
+			}
+		}
+
 		// ---- Synthesize platform-existence attempts so the resolver can flag
 		// missing-extractor verdicts via the same code path that handles
 		// real extractor attempts.
@@ -515,6 +540,151 @@ class VenueQualificationAbilities {
 			? $short_circuit_method
 			: $this->resolve_method_from_attempts( $fingerprint['extractor_attempts'] );
 		return $this->with_page( $this->finalize_and_persist( $url, $name, $method, $fingerprint, $persist_verdict ), $url, $home, $scrapes );
+	}
+
+	/**
+	 * Retry a would-be unsupported_source or bot_blocked verdict through
+	 * one headless render of the submitted URL.
+	 *
+	 * Runs only when the operator has enabled the Data Machine Events
+	 * headless tier and its renderer reports itself available, so it fails
+	 * closed everywhere else. Bounded: one render (timeout clamped to the
+	 * per-venue deadline) and at most MAX_RENDERED_CANDIDATES scraper
+	 * attempts on same-origin event links found only in the rendered DOM.
+	 * Nothing is retried.
+	 *
+	 * @param string     $url          Submitted URL.
+	 * @param string     $origin       Scheme + host.
+	 * @param array      $fingerprint  Fingerprint, updated in place.
+	 * @param array      $scrapes      Raw scrapes keyed by URL, updated in place.
+	 * @param float|null $deadline     Absolute deadline, or null.
+	 * @param array|null $flow_context Persisted flow context, when supplied.
+	 * @return string skipped|unavailable|failed|walked|timeout
+	 */
+	private function retryThroughHeadlessRender( string $url, string $origin, array &$fingerprint, array &$scrapes, ?float $deadline, ?array $flow_context ): string {
+		$probe                       = $fingerprint;
+		$probe['extractor_attempts'] = QualifyFingerprinter::add_platform_existence_attempts(
+			$fingerprint['platforms_detected'],
+			$fingerprint['extractor_attempts']
+		);
+		$trigger                     = QualifyVerdictResolver::resolve( $probe )['verdict'];
+		if ( QualifyVerdict::UNSUPPORTED_SOURCE !== $trigger && QualifyVerdict::BOT_BLOCKED !== $trigger ) {
+			return 'skipped';
+		}
+
+		if ( $this->deadlinePassed( $deadline ) ) {
+			return 'timeout';
+		}
+		$timeout = (float) self::HEADLESS_RENDER_TIMEOUT_SECONDS;
+		if ( null !== $deadline ) {
+			$timeout = $this->clampTimeout( $timeout, $deadline );
+		}
+
+		$rendered = $this->renderHeadless(
+			$url,
+			array(
+				'profile_key' => strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) ),
+				'timeout'     => max( 1, (int) floor( $timeout ) ),
+				'render_js'   => true,
+			)
+		);
+		if ( null === $rendered ) {
+			return 'unavailable';
+		}
+
+		$record = array(
+			'trigger'    => $trigger,
+			'success'    => ! empty( $rendered['success'] ),
+			'candidates' => array(),
+		);
+		if ( empty( $rendered['success'] ) ) {
+			$record['error']                = (string) ( $rendered['error'] ?? 'render failed' );
+			$fingerprint['headless_render'] = $record;
+			return $this->deadlinePassed( $deadline ) ? 'timeout' : 'failed';
+		}
+
+		$html = (string) ( $rendered['data'] ?? '' );
+
+		// Platforms that only appear once scripts run; HTML detection only.
+		$platforms = array_values( array_diff( PlatformDetector::detect_platforms( $html ), (array) $fingerprint['platforms_detected'] ) );
+		if ( ! empty( $platforms ) ) {
+			$fingerprint['platforms_detected'] = array_values( array_merge( (array) $fingerprint['platforms_detected'], $platforms ) );
+			$record['platforms']               = $platforms;
+		}
+
+		$tested = (array) ( $fingerprint['urls_tested'] ?? array() );
+		$walk   = array();
+		foreach ( $this->findEventLinks( $html, $origin ) as $link ) {
+			if ( ! in_array( $link['url'], $tested, true ) && count( $walk ) < self::MAX_RENDERED_CANDIDATES ) {
+				$walk[] = $link;
+			}
+		}
+
+		$outcome = 'walked';
+		foreach ( $walk as $link ) {
+			if ( $this->deadlinePassed( $deadline ) ) {
+				$outcome = 'timeout';
+				break;
+			}
+			$tested[]               = $link['url'];
+			$record['candidates'][] = $link['url'];
+
+			$attempt = $this->runExtractorAttempt(
+				$link['url'],
+				null !== $flow_context ? $flow_context['handler_config'] : null
+			);
+			if ( isset( $attempt['_scrape'] ) ) {
+				$scrapes[ $link['url'] ] = $attempt['_scrape'];
+			}
+			unset( $attempt['_diagnostic_identifiers'], $attempt['_scrape'] );
+			$attempt['method']                   = 'headless_nav_link';
+			$attempt['link_text']                = (string) ( $link['text'] ?? '' );
+			$fingerprint['extractor_attempts'][] = $attempt;
+
+			if ( ( $attempt['events'] ?? 0 ) >= QualifyVerdict::MIN_EVENTS_FOR_STRUCTURED_QUALIFICATION
+				&& ! $this->looks_like_vision_attempt( $attempt ) ) {
+				break;
+			}
+		}
+
+		$fingerprint['urls_tested']     = $tested;
+		$fingerprint['headless_render'] = $record;
+
+		return $outcome;
+	}
+
+	/**
+	 * Render a URL through the Data Machine Events headless renderer.
+	 *
+	 * Seam for tests. Returns null (fail closed) unless the operator enabled
+	 * the headless tier, the URL's host may escalate, and the renderer
+	 * resolved through `data_machine_events_headless_renderer` (the same
+	 * resolution the tiered fetcher uses) reports itself available.
+	 *
+	 * @param string $url     Absolute URL.
+	 * @param array  $options Renderer options.
+	 * @return array{success: bool, data?: string, error?: string}|null
+	 */
+	protected function renderHeadless( string $url, array $options ): ?array {
+		if ( ! class_exists( '\\DataMachineEvents\\Core\\Fetch\\FetchTierSettings' )
+			|| ! interface_exists( '\\DataMachineEvents\\Core\\Fetch\\HeadlessRenderer' ) ) {
+			return null;
+		}
+
+		$settings = \DataMachineEvents\Core\Fetch\FetchTierSettings::get();
+		if ( empty( $settings['headless_enabled'] ) ) {
+			return null;
+		}
+		if ( function_exists( 'DataMachineEvents\\Core\\is_bot_blocked_host' ) && \DataMachineEvents\Core\is_bot_blocked_host( $url ) ) {
+			return null;
+		}
+
+		$renderer = apply_filters( 'data_machine_events_headless_renderer', null, $settings );
+		if ( ! $renderer instanceof \DataMachineEvents\Core\Fetch\HeadlessRenderer || ! $renderer->isAvailable() ) {
+			return null;
+		}
+
+		return $renderer->render( $url, $options );
 	}
 
 	/**

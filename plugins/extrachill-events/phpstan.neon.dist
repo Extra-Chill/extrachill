@@ -9,3 +9,4 @@ parameters:
 		- ../extrachill-search/inc/core/TermMatcher.php
 		- ../extrachill-search/inc/core/term-suggestions.php
 		- ../extrachill-users/inc/entity-subscriptions/service.php
+		- tests/phpstan-external-stubs.php
