@@ -29,6 +29,9 @@ const EC_ARTIST_CLAIM_EVENTS_MAPPING_META = '_extrachill_events_artist_term_id';
 /** User meta: claim ID => { url: claimant-supplied evidence URL, version: claim version last counted }. */
 const EC_ARTIST_CLAIM_EVIDENCE_META = 'ec_artist_claim_evidence';
 
+/** Events-site transient prefix caching a term's claim state (owned by extrachill-events, extrachill#2334). */
+const EC_ARTIST_CLAIM_EVENTS_STATE_CACHE_PREFIX = 'extrachill_events_artist_claim_state_';
+
 /**
  * Read an Events artist term.
  *
@@ -274,17 +277,20 @@ function ec_artist_claim_bind( array $claim, int $artist_id = 0 ) {
 		return $failure ? $failure : new WP_Error( 'artist_claim_membership_failed', __( 'The claimant could not be added to the artist.', 'extrachill-artist-platform' ), array( 'status' => 503 ) );
 	}
 
-	// The cached Events artist page still offers the claim; drop it.
-	if ( function_exists( 'extrachill_cache_delete_url' ) && function_exists( 'ec_artist_claim_term_url' ) ) {
-		$events_blog_id = (int) ec_get_blog_id( 'events' );
-		if ( $events_blog_id > 0 ) {
-			$events_url = ec_artist_claim_term_url( $events_term_id );
-			switch_to_blog( $events_blog_id );
-			try {
+	// The cached Events artist page and the Events site's cached claim state
+	// (extrachill-events artist-claim-term-state.php) still offer the claim; drop them.
+	$events_blog_id = (int) ec_get_blog_id( 'events' );
+	if ( $events_blog_id > 0 ) {
+		$purge_page = function_exists( 'extrachill_cache_delete_url' ) && function_exists( 'ec_artist_claim_term_url' );
+		$events_url = $purge_page ? ec_artist_claim_term_url( $events_term_id ) : '';
+		switch_to_blog( $events_blog_id );
+		try {
+			delete_transient( EC_ARTIST_CLAIM_EVENTS_STATE_CACHE_PREFIX . $events_term_id );
+			if ( $purge_page ) {
 				extrachill_cache_delete_url( $events_url ); // Defaults to the current (Events) blog.
-			} finally {
-				restore_current_blog();
 			}
+		} finally {
+			restore_current_blog();
 		}
 	}
 

@@ -29,6 +29,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/artist-claim-term-state.php';
+
 /** CTA id for where-to-play link clicks (EC_ANALYTICS_CTA_WHERE_TO_PLAY_LINK). */
 const EXTRACHILL_EVENTS_WHERE_TO_PLAY_LINK_CTA = 'where_to_play_link';
 
@@ -225,11 +227,11 @@ function extrachill_events_location_city_label( int $term_id ): string {
  * @return string
  */
 function extrachill_events_artist_profile_city( WP_Term $term ): string {
-	if ( ! function_exists( 'ec_artist_claim_term_state' ) || ! function_exists( 'ec_get_blog_id' ) ) {
+	if ( ! function_exists( 'ec_get_blog_id' ) ) {
 		return '';
 	}
-	$state      = ec_artist_claim_term_state( (int) $term->term_id );
-	$profile_id = is_array( $state ) ? (int) ( $state['artist_id'] ?? 0 ) : 0;
+	$state      = extrachill_events_artist_claim_term_state( (int) $term->term_id );
+	$profile_id = is_array( $state ) ? (int) $state['artist_id'] : 0;
 	$blog_id    = (int) ec_get_blog_id( 'artist' );
 	if ( $profile_id < 1 || $blog_id < 1 ) {
 		return '';

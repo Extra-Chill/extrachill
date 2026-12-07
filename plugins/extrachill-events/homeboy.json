@@ -165,6 +165,11 @@
             "runtime": "host"
           },
           {
+            "name": "artist-claim-cta-cross-site",
+            "config": "phpunit-artist-claim-cta-cross-site.xml.dist",
+            "runtime": "host"
+          },
+          {
             "name": "artist-where-to-play-link-unit",
             "config": "phpunit-artist-where-to-play-link-unit.xml.dist",
             "runtime": "host"

@@ -295,8 +295,14 @@ function ec_artist_claim_track( string $event_type, array $event_data, bool $wit
 add_action( 'wp_abilities_api_init', 'ec_artist_claim_register_abilities' );
 
 /**
- * Register the claim-this-artist abilities on every site, so the Events
- * site's /wp-abilities/v1 route serves them.
+ * Register the claim-this-artist abilities.
+ *
+ * They exist only where this plugin is active: the artist site. The Events
+ * site reaches them across sites (extrachill#2334): the CTA reads
+ * `extrachill/get-artist-claim-term-state` through
+ * ec_cross_site_rest_request(), and the claim form posts to
+ * `POST /extrachill/v1/artist-claims` (extrachill-api), which forwards to
+ * `extrachill/submit-artist-claim` here as the current user.
  */
 function ec_artist_claim_register_abilities(): void {
 	if ( ! function_exists( 'wp_register_ability' ) ) {
@@ -328,6 +334,24 @@ function ec_artist_claim_register_abilities(): void {
 			array( false, true, false )
 		)
 	);
+	$state_args                  = ec_artist_claim_ability_args(
+		__( 'Get Artist Claim Term State', 'extrachill-artist-platform' ),
+		__( 'Reports whether an Events artist is claimed: its canonical artist term and the bound artist profile (0 when unclaimed). Public; reveals nothing about claimants.', 'extrachill-artist-platform' ),
+		array( 'artist_term_id' => $id ),
+		array( 'artist_term_id' ),
+		'ec_artist_claim_ability_term_state',
+		'__return_true',
+		array( false, true, true )
+	);
+	$state_args['output_schema'] = array(
+		'type'       => 'object',
+		'properties' => array(
+			'canonical_term_id' => array( 'type' => 'integer' ),
+			'artist_id'         => array( 'type' => 'integer' ),
+		),
+		'required'   => array( 'canonical_term_id', 'artist_id' ),
+	);
+	wp_register_ability( 'extrachill/get-artist-claim-term-state', $state_args );
 	wp_register_ability(
 		'extrachill/review-artist-claim',
 		ec_artist_claim_ability_args(
@@ -390,6 +414,16 @@ function ec_artist_claim_register_abilities(): void {
 			array( false, true, true )
 		)
 	);
+}
+
+/**
+ * Execute `extrachill/get-artist-claim-term-state`.
+ *
+ * @param array $input Ability input.
+ * @return array{canonical_term_id:int,artist_id:int}|WP_Error
+ */
+function ec_artist_claim_ability_term_state( array $input ) {
+	return ec_artist_claim_term_state( absint( $input['artist_term_id'] ?? 0 ) );
 }
 
 /**

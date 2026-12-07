@@ -150,7 +150,7 @@ final class ArtistClaimCtaTest extends TestCase {
 		$this->assertStringContainsString( 'Claim this artist', $anonymous );
 		$this->assertStringContainsString( 'name="action" value="extrachill_artist_claim"', $anonymous );
 		$this->assertStringContainsString( 'name="artist_term_id" value="314"', $anonymous );
-		$this->assertStringContainsString( 'wp-abilities/v1/abilities/extrachill/submit-artist-claim/run', $anonymous );
+		$this->assertStringContainsString( 'data-submit-url="https://events.example/wp-json/extrachill/v1/artist-claims"', $anonymous );
 		$this->assertMatchesRegularExpression( '/<form hidden data-artist-claim-form>/', $anonymous, 'The claim form stays hidden until a logged-in return opens it.' );
 		$this->assertSame( array( 'extrachill-events-artist-claim', 'extrachill-events-artist-claim' ), $GLOBALS['artist_claim_cta_scripts'] );
 		$this->assertSame( 'artist_claim', $GLOBALS['artist_claim_cta_localized']['ecArtistClaim']['flag'] );
