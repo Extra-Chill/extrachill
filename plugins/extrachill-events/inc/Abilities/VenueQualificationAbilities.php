@@ -567,7 +567,7 @@ class VenueQualificationAbilities {
 			$fingerprint['platforms_detected'],
 			$fingerprint['extractor_attempts']
 		);
-		$trigger = (string) ( QualifyVerdictResolver::resolve( $probe )['verdict'] ?? '' );
+		$trigger                     = QualifyVerdictResolver::resolve( $probe )['verdict'];
 		if ( QualifyVerdict::UNSUPPORTED_SOURCE !== $trigger && QualifyVerdict::BOT_BLOCKED !== $trigger ) {
 			return 'skipped';
 		}
@@ -626,7 +626,7 @@ class VenueQualificationAbilities {
 				$outcome = 'timeout';
 				break;
 			}
-			$tested[]                = $link['url'];
+			$tested[]               = $link['url'];
 			$record['candidates'][] = $link['url'];
 
 			$attempt = $this->runExtractorAttempt(
