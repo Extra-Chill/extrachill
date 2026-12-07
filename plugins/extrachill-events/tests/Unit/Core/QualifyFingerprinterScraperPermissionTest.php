@@ -28,6 +28,9 @@ final class PermissionGatedScraperAbility {
 	public function get_name(): string {
 		return 'data-machine-events/test-event-scraper';
 	}
+	public function get_input_schema(): array {
+		return array();
+	}
 
 	public function check_permissions( $input = null ) {
 		return apply_filters( 'wp_ability_permission_result', false, $this->get_name(), $input, $this );
@@ -170,6 +173,9 @@ class QualifyFingerprinterScraperPermissionTest extends TestCase {
 				public function get_name(): string {
 					return 'data-machine-events/test-event-scraper';
 				}
+				public function get_input_schema(): array {
+					return array();
+				}
 				public function execute( $input = null ) {
 					return array(
 						'success'         => true,
@@ -208,6 +214,9 @@ class QualifyFingerprinterScraperPermissionTest extends TestCase {
 			return 'data-machine-events/test-event-scraper' === $name ? new class() {
 				public function get_name(): string {
 					return 'data-machine-events/test-event-scraper';
+				}
+				public function get_input_schema(): array {
+					return array();
 				}
 				public function execute( $input = null ) {
 					apply_filters( 'wp_ability_permission_result', false, 'some/other-ability', $input, $this );
