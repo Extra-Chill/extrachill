@@ -190,6 +190,30 @@ const EC_ANALYTICS_BOOKING_INTEL_EVENTS             = array(
 	EC_ANALYTICS_EVENT_BOOKING_INTEL_INQUIRY_SENT,
 );
 
+/**
+ * "Where should you play next?" links into the booking-intel lookup from
+ * artist surfaces (Extra-Chill/extrachill#2332).
+ *
+ * Clicks are browser cta_click rows through the existing delegated CTA
+ * listener: cta = EC_ANALYTICS_CTA_WHERE_TO_PLAY_LINK (the `data-ec-track`
+ * override) and placement = one surface from
+ * EC_ANALYTICS_WHERE_TO_PLAY_LINK_SURFACES (the `data-ec-track-placement`
+ * override):
+ *
+ * - events_artist_archive     — the link on an Events artist page.
+ * - artist_claim_confirmation — the next step shown after a claim is filed.
+ * - artist_platform_manage    — the link on the owner's artist dashboard.
+ *
+ * The landing lookup itself is booking_intel_lookup (surface `page`). No
+ * names, emails or prefilled values are recorded: dest is host+path only.
+ */
+const EC_ANALYTICS_CTA_WHERE_TO_PLAY_LINK      = 'where_to_play_link';
+const EC_ANALYTICS_WHERE_TO_PLAY_LINK_SURFACES = array(
+	'events_artist_archive',
+	'artist_claim_confirmation',
+	'artist_platform_manage',
+);
+
 const EC_ANALYTICS_EVENT_SUBMISSION_FORM     = 'events_submission_form';
 const EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS = array(
 	'turnstile_missing',

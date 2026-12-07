@@ -5,7 +5,8 @@
  * login vs claim. This script only runs the second step: when the visitor
  * returns with ?artist_claim=1 it reveals the claim form, then submits it to
  * extrachill/submit-artist-claim through /wp-abilities/v1. The REST nonce is
- * fetched at submit time so the cached page carries none.
+ * fetched at submit time so the cached page carries none. After a submitted
+ * claim it reveals the hidden "find rooms" next-step link.
  */
 ( function () {
 	'use strict';
@@ -37,7 +38,12 @@
 	function submitClaim( root, form, status ) {
 		const input = form.querySelector( '[name="evidence_url"]' );
 		const button = form.querySelector( 'button[type="submit"]' );
-		const payload = { artist_term_id: parseInt( root.getAttribute( 'data-artist-term-id' ), 10 ) };
+		const payload = {
+			artist_term_id: parseInt(
+				root.getAttribute( 'data-artist-term-id' ),
+				10
+			),
+		};
 		if ( input && input.value.trim() ) {
 			payload.evidence_url = input.value.trim();
 		}
@@ -54,14 +60,19 @@
 				return fetch( root.getAttribute( 'data-abilities-url' ), {
 					method: 'POST',
 					credentials: 'same-origin',
-					headers: { 'Content-Type': 'application/json', 'X-WP-Nonce': nonce },
+					headers: {
+						'Content-Type': 'application/json',
+						'X-WP-Nonce': nonce,
+					},
 					body: JSON.stringify( { input: payload } ),
 				} );
 			} )
 			.then( function ( response ) {
 				return response.json().then( function ( body ) {
 					if ( ! response.ok ) {
-						const error = new Error( ( body && body.message ) || messages.failed || '' );
+						const error = new Error(
+							( body && body.message ) || messages.failed || ''
+						);
 						error.code = body && body.code;
 						throw error;
 					}
@@ -71,10 +82,19 @@
 			.then( function () {
 				form.hidden = true;
 				setStatus( status, messages.submitted || '', 'success' );
+				// Next step: the server-rendered where-to-play link (extrachill#2332).
+				const next = root.querySelector( '[data-artist-claim-next]' );
+				if ( next ) {
+					next.hidden = false;
+				}
 			} )
 			.catch( function ( error ) {
 				button.disabled = false;
-				setStatus( status, ( error && error.message ) || messages.failed || '', 'error' );
+				setStatus(
+					status,
+					( error && error.message ) || messages.failed || '',
+					'error'
+				);
 			} );
 	}
 
@@ -85,7 +105,10 @@
 		}
 		const params = new URLSearchParams( window.location.search );
 		// Only a logged-in return opens the form; a logged-out page keeps the CTA.
-		if ( '1' !== params.get( config.flag || 'artist_claim' ) || ! document.body.classList.contains( 'logged-in' ) ) {
+		if (
+			'1' !== params.get( config.flag || 'artist_claim' ) ||
+			! document.body.classList.contains( 'logged-in' )
+		) {
 			return;
 		}
 		const form = root.querySelector( '[data-artist-claim-form]' );
@@ -113,4 +136,4 @@
 	} else {
 		init();
 	}
-}() );
+} )();
