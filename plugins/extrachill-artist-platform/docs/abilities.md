@@ -326,8 +326,17 @@ Claims on Events artist terms (`events.extrachill.com/artist/<slug>`) run on the
 - **Input:** `artist_term_id` (integer, required, Events artist term ID); `evidence_url` (string, optional, an official site or social URL, maxLength 500).
 - **Output:** Public claim: `id`, `public_id`, `artist_term_id`, `claimant_user_id`, `status`, `version`, `reviewed_by_user_id`, `created_at`, `resolved_at`. A claimant's repeat submission returns the existing pending claim.
 - **Permission:** Any logged-in user.
-- **Exposure:** `show_in_rest: true`. Called by the Events artist page claim CTA through `/wp-abilities/v1`.
+- **Exposure:** `show_in_rest: true`. Registered only on the artist site; the Events artist page claim form reaches it through `POST /extrachill/v1/artist-claims` (extrachill-api), which forwards across sites as the current user.
 - **Side effects:** Inserts a pending claim row. Rejects with `artist_claim_already_bound` (409) when the artist is bound to a profile the claimant is not a member of, and `artist_claim_membership_exists` when they already are one. Stores the evidence URL on the claimant's user meta (`ec_artist_claim_evidence`) and emits `artist_claim_submitted` with the visitor ID.
+
+### `extrachill/get-artist-claim-term-state`
+
+- **Purpose:** Report whether an Events artist is claimed, so the Events artist page knows whether to offer the claim CTA.
+- **Input:** `artist_term_id` (integer, required, Events artist term ID).
+- **Output:** `canonical_term_id` (integer, main-site artist term, 0 when none exists yet); `artist_id` (integer, bound artist profile, 0 when unclaimed).
+- **Permission:** Public. Reveals nothing about claimants.
+- **Exposure:** `show_in_rest: true`, readonly. Registered only on the artist site; the Events site reads it through `ec_cross_site_rest_request()` and caches the result per term (`extrachill_events_artist_claim_term_state()`).
+- **Side effects:** None.
 
 ### `extrachill/review-artist-claim`
 
