@@ -1,14 +1,14 @@
 <?php
 /**
- * "Claim this artist" CTA on the Events site, through the cross-site path (extrachill#2334).
+ * "Claim this artist" CTA on the Events site, resolved in-process (extrachill#2346).
  *
  * In production extrachill-artist-platform is active only on the artist
- * site, so `ec_artist_claim_term_state()` never exists where the CTA renders.
- * This test reproduces that: it defines NO `ec_artist_claim_term_state()`
- * and asserts the function is absent. It loads the real extrachill-network
- * cross-site REST helper and fakes only the HTTP layer
- * (`wp_remote_request()`), standing in for the artist host that serves
- * `extrachill/get-artist-claim-term-state`.
+ * site. The claim state resolver `ec_artist_claim_term_state()` lives in
+ * extrachill-network (inc/core/artist-claim-state.php), which is loaded on
+ * every site. This test loads that real resolver and NOT artist-platform,
+ * fakes only the multisite storage (`switch_to_blog()` plus term/post reads
+ * per blog), and fails on any HTTP request: the Events site must never loop
+ * back to the artist host to render the CTA (extrachill#2334 regression).
  *
  * Runs in its own suite (phpunit-artist-claim-cta-cross-site.xml.dist) so no
  * other test's `ec_artist_claim_term_state()` stub leaks into the process.
@@ -65,83 +65,147 @@ if ( ! function_exists( 'wp_localize_script' ) ) {
 if ( ! function_exists( 'wp_has_ability' ) ) {
 	function wp_has_ability( $name ) { return false; }
 }
-if ( ! function_exists( 'get_transient' ) ) {
-	function get_transient( $key ) { return $GLOBALS['claim_xsite_transients'][ $key ]['value'] ?? false; }
-}
-if ( ! function_exists( 'set_transient' ) ) {
-	function set_transient( $key, $value, $ttl = 0 ) {
-		$GLOBALS['claim_xsite_transients'][ $key ] = array(
-			'value' => $value,
-			'ttl'   => $ttl,
-		);
-		return true;
-	}
+if ( ! function_exists( 'absint' ) ) {
+	function absint( $value ) { return abs( (int) $value ); }
 }
 if ( ! function_exists( 'ec_get_site_url' ) ) {
 	function ec_get_site_url( $key ) { return 'artist' === $key ? 'https://artist.extrachill.com' : ''; }
 }
-// The HTTP layer: the artist host answering the loopback.
-if ( ! function_exists( 'wp_remote_request' ) ) {
-	function wp_remote_request( $url, $args = array() ) {
-		$GLOBALS['claim_xsite_requests'][] = array(
-			'url'  => $url,
-			'args' => $args,
+if ( ! function_exists( 'ec_get_blog_id' ) ) {
+	function ec_get_blog_id( $key ) {
+		$ids = array(
+			'main'   => 1,
+			'artist' => 4,
+			'events' => 7,
 		);
-		$reply = $GLOBALS['claim_xsite_reply'];
-		return is_callable( $reply ) ? $reply( $url, $args ) : $reply;
+		return $ids[ $key ] ?? 0;
 	}
 }
-if ( ! function_exists( 'wp_remote_retrieve_response_code' ) ) {
-	function wp_remote_retrieve_response_code( $response ) { return (int) ( $response['response']['code'] ?? 0 ); }
+// Multisite storage: one in-memory store per blog.
+if ( ! function_exists( 'get_current_blog_id' ) ) {
+	function get_current_blog_id() { return (int) $GLOBALS['claim_xsite']['blog']; }
 }
-if ( ! function_exists( 'wp_remote_retrieve_body' ) ) {
-	function wp_remote_retrieve_body( $response ) { return (string) ( $response['body'] ?? '' ); }
+if ( ! function_exists( 'switch_to_blog' ) ) {
+	function switch_to_blog( $blog_id ) {
+		$GLOBALS['claim_xsite']['stack'][] = $GLOBALS['claim_xsite']['blog'];
+		$GLOBALS['claim_xsite']['blog']    = (int) $blog_id;
+		return true;
+	}
 }
-if ( ! function_exists( 'wp_remote_retrieve_header' ) ) {
-	function wp_remote_retrieve_header( $response, $header ) { return ''; }
+if ( ! function_exists( 'restore_current_blog' ) ) {
+	function restore_current_blog() {
+		$GLOBALS['claim_xsite']['blog'] = (int) array_pop( $GLOBALS['claim_xsite']['stack'] );
+		return true;
+	}
+}
+if ( ! function_exists( 'get_term' ) ) {
+	function get_term( $term_id, $taxonomy = '' ) {
+		$term = $GLOBALS['claim_xsite']['blogs'][ get_current_blog_id() ]['terms'][ (int) $term_id ] ?? null;
+		return $term && $taxonomy === $term->taxonomy ? $term : null;
+	}
+}
+if ( ! function_exists( 'get_term_by' ) ) {
+	function get_term_by( $field, $value, $taxonomy ) {
+		foreach ( $GLOBALS['claim_xsite']['blogs'][ get_current_blog_id() ]['terms'] ?? array() as $term ) {
+			if ( $taxonomy === $term->taxonomy && (string) $value === (string) $term->$field ) {
+				return $term;
+			}
+		}
+		return false;
+	}
+}
+if ( ! function_exists( 'get_term_meta' ) ) {
+	function get_term_meta( $term_id, $key, $single = false ) {
+		return $GLOBALS['claim_xsite']['blogs'][ get_current_blog_id() ]['term_meta'][ (int) $term_id ][ $key ] ?? '';
+	}
+}
+if ( ! function_exists( 'get_terms' ) ) {
+	function get_terms( $args ) {
+		$ids = array();
+		foreach ( $GLOBALS['claim_xsite']['blogs'][ get_current_blog_id() ]['terms'] ?? array() as $id => $term ) {
+			if ( $args['taxonomy'] === $term->taxonomy && (string) get_term_meta( $id, $args['meta_key'], true ) === (string) $args['meta_value'] ) {
+				$ids[] = (int) $id;
+			}
+		}
+		return array_slice( $ids, 0, (int) $args['number'] );
+	}
+}
+if ( ! function_exists( 'get_post' ) ) {
+	function get_post( $post_id ) {
+		return $GLOBALS['claim_xsite']['blogs'][ get_current_blog_id() ]['posts'][ (int) $post_id ] ?? null;
+	}
+}
+if ( ! function_exists( 'get_post_meta' ) ) {
+	function get_post_meta( $post_id, $key, $single = false ) {
+		return $GLOBALS['claim_xsite']['blogs'][ get_current_blog_id() ]['post_meta'][ (int) $post_id ][ $key ] ?? '';
+	}
+}
+// No HTTP on a page render: any request is recorded and fails.
+if ( ! function_exists( 'wp_remote_request' ) ) {
+	function wp_remote_request( $url, $args = array() ) {
+		$GLOBALS['claim_xsite']['http'][] = $url;
+		return new WP_Error( 'http_forbidden', 'The claim CTA must not make HTTP requests.' );
+	}
 }
 
-require_once dirname( __DIR__, 3 ) . '/extrachill-network/inc/core/cross-site-rest.php';
+$ec_network_root = getenv( 'EXTRACHILL_NETWORK_PATH' ) ? getenv( 'EXTRACHILL_NETWORK_PATH' ) : dirname( __DIR__, 3 ) . '/extrachill-network';
+require_once $ec_network_root . '/inc/core/artist-claim-state.php';
 require_once dirname( __DIR__, 2 ) . '/inc/core/artist-claim-cta.php';
 
 /**
  * @covers ::extrachill_events_artist_claim_term_state
  * @covers ::extrachill_events_render_artist_claim_cta
+ * @covers ::ec_artist_claim_term_state
  */
 final class ArtistClaimCtaCrossSiteTest extends TestCase {
 
-	private const UNCLAIMED = array(
-		'canonical_term_id' => 0,
-		'artist_id'         => 0,
-	);
-
-	private const CLAIMED = array(
-		'canonical_term_id' => 12,
-		'artist_id'         => 77,
-	);
+	private const MAIN   = 1;
+	private const ARTIST = 4;
+	private const EVENTS = 7;
 
 	protected function setUp(): void {
-		$GLOBALS['claim_xsite_transients'] = array();
-		$GLOBALS['claim_xsite_requests']   = array();
-		$GLOBALS['claim_xsite_reply']      = self::reply( 200, self::UNCLAIMED );
-	}
-
-	private static function reply( int $code, $body ): array {
-		return array(
-			'response' => array( 'code' => $code ),
-			'body'     => (string) wp_json_encode( $body ),
+		$GLOBALS['claim_xsite'] = array(
+			'blog'  => self::EVENTS,
+			'stack' => array(),
+			'http'  => array(),
+			'blogs' => array(
+				self::MAIN   => array(),
+				self::ARTIST => array(),
+				self::EVENTS => array(),
+			),
 		);
 	}
 
-	private function term( int $id = 314, string $name = 'Jabbawockeez' ): WP_Term {
-		return new WP_Term(
+	protected function tearDown(): void {
+		$this->assertSame( array(), $GLOBALS['claim_xsite']['http'], 'The CTA never makes an HTTP request.' );
+		$this->assertSame( array(), $GLOBALS['claim_xsite']['stack'], 'Every switch_to_blog() is restored.' );
+		$this->assertSame( self::EVENTS, $GLOBALS['claim_xsite']['blog'] );
+	}
+
+	private static function add_term( int $blog, int $id, string $name, string $slug = '' ): WP_Term {
+		$term = new WP_Term(
 			(object) array(
 				'term_id'  => $id,
 				'name'     => $name,
-				'slug'     => strtolower( $name ),
+				'slug'     => '' === $slug ? strtolower( str_replace( ' ', '-', $name ) ) : $slug,
 				'taxonomy' => 'artist',
+				'count'    => 1,
 			)
 		);
+		$GLOBALS['claim_xsite']['blogs'][ $blog ]['terms'][ $id ] = $term;
+		return $term;
+	}
+
+	private static function bind( int $main_term, int $profile, string $status = 'publish' ): void {
+		$GLOBALS['claim_xsite']['blogs'][ self::MAIN ]['term_meta'][ $main_term ]['_artist_profile_id'] = $profile;
+		$GLOBALS['claim_xsite']['blogs'][ self::ARTIST ]['posts'][ $profile ]                           = (object) array(
+			'ID'          => $profile,
+			'post_type'   => 'artist_profile',
+			'post_name'   => 'profile-' . $profile,
+			'post_title'  => 'Profile ' . $profile,
+			'post_status' => $status,
+		);
+		$GLOBALS['claim_xsite']['blogs'][ self::ARTIST ]['post_meta'][ $profile ]['_artist_term_id']    = $main_term;
 	}
 
 	private function render( WP_Term $term ): string {
@@ -150,69 +214,83 @@ final class ArtistClaimCtaCrossSiteTest extends TestCase {
 		return (string) ob_get_clean();
 	}
 
-	public function test_artist_platform_binding_is_not_loaded_on_the_events_site(): void {
-		$this->assertFalse( function_exists( 'ec_artist_claim_term_state' ), 'This suite must reproduce production: no artist-platform on Events.' );
-		$this->assertTrue( function_exists( 'ec_cross_site_rest_request' ) );
+	public function test_artist_platform_is_not_loaded_but_the_shared_resolver_is(): void {
+		$this->assertFalse( function_exists( 'ec_artist_claim_bind' ), 'This suite must reproduce production: no artist-platform on Events.' );
+		$this->assertFalse( function_exists( 'ec_acquire_artist_binding_lock' ) );
+		$this->assertFalse( function_exists( 'ec_cross_site_rest_request' ), 'The loopback helper is not needed to render the CTA.' );
+		$this->assertTrue( function_exists( 'ec_artist_claim_term_state' ) );
 	}
 
-	public function test_unclaimed_artist_renders_the_cta_through_the_artist_site(): void {
-		$html = $this->render( $this->term() );
+	public function test_unclaimed_artist_renders_the_cta_in_process(): void {
+		$term = self::add_term( self::EVENTS, 314, 'Susto' );
+
+		$html = $this->render( $term );
 
 		$this->assertStringContainsString( 'Claim this artist', $html );
+		$this->assertStringContainsString( 'Are you Susto?', $html );
 		$this->assertStringContainsString( 'data-submit-url="https://events.example/wp-json/extrachill/v1/artist-claims"', $html );
 		$this->assertStringContainsString( '<p hidden data-artist-claim-manage><a class="button-2 button-small" href="https://artist.extrachill.com/manage-artist/">', $html, 'The manager step renders without the artist platform loaded.' );
-
-		$this->assertCount( 1, $GLOBALS['claim_xsite_requests'] );
-		$request = $GLOBALS['claim_xsite_requests'][0];
 		$this->assertSame(
-			'https://127.0.0.1/wp-json/wp-abilities/v1/abilities/extrachill/get-artist-claim-term-state/run?' . http_build_query( array( 'input' => array( 'artist_term_id' => 314 ) ) ),
-			$request['url']
+			array(
+				'canonical_term_id' => 0,
+				'artist_id'         => 0,
+			),
+			extrachill_events_artist_claim_term_state( 314 )
 		);
-		$this->assertSame( 'GET', $request['args']['method'] );
-		$this->assertSame( 'artist.extrachill.com', $request['args']['headers']['Host'] );
-		$this->assertLessThanOrEqual( 5, $request['args']['timeout'], 'A page render must not wait on a slow loopback.' );
+	}
+
+	public function test_canonical_term_without_a_bound_profile_still_offers_the_claim(): void {
+		$term = self::add_term( self::EVENTS, 314, 'Alexandra Kay' );
+		self::add_term( self::MAIN, 12, 'Alexandra Kay' );
+
+		$this->assertStringContainsString( 'Claim this artist', $this->render( $term ) );
+		$this->assertSame(
+			array(
+				'canonical_term_id' => 12,
+				'artist_id'         => 0,
+			),
+			extrachill_events_artist_claim_term_state( 314 )
+		);
 	}
 
 	public function test_claimed_artist_renders_nothing(): void {
-		$GLOBALS['claim_xsite_reply'] = self::reply( 200, self::CLAIMED );
+		$term = self::add_term( self::EVENTS, 314, 'Susto' );
+		self::add_term( self::MAIN, 12, 'Susto Main', 'susto-main' );
+		$GLOBALS['claim_xsite']['blogs'][ self::MAIN ]['term_meta'][12][ EC_ARTIST_CLAIM_EVENTS_MAPPING_META ] = 314;
+		self::bind( 12, 77 );
 
-		$this->assertSame( '', $this->render( $this->term() ) );
-		$this->assertSame( self::CLAIMED, extrachill_events_artist_claim_term_state( 314 ) );
-	}
-
-	public function test_state_is_cached_per_term_for_hours(): void {
-		$this->render( $this->term() );
-		$this->render( $this->term() );
-		$this->render( $this->term( 315, 'Other' ) );
-
-		$this->assertCount( 2, $GLOBALS['claim_xsite_requests'], 'One loopback per term, then the cache.' );
-		$cached = $GLOBALS['claim_xsite_transients'][ EXTRACHILL_EVENTS_ARTIST_CLAIM_STATE_CACHE_PREFIX . '314' ];
-		$this->assertSame( self::UNCLAIMED, $cached['value'] );
-		$this->assertGreaterThanOrEqual( 3600, $cached['ttl'] );
-	}
-
-	public function test_failures_hide_the_cta_and_are_cached_briefly(): void {
-		$GLOBALS['claim_xsite_reply'] = self::reply(
-			500,
+		$this->assertSame( '', $this->render( $term ) );
+		$this->assertSame(
 			array(
-				'code'    => 'internal_server_error',
-				'message' => 'Boom',
-			)
+				'canonical_term_id' => 12,
+				'artist_id'         => 77,
+			),
+			extrachill_events_artist_claim_term_state( 314 )
 		);
-
-		$this->assertSame( '', $this->render( $this->term() ) );
-		$this->assertSame( '', $this->render( $this->term() ) );
-		$this->assertCount( 1, $GLOBALS['claim_xsite_requests'], 'A failure is cached so crawls do not stampede the artist host.' );
-		$cached = $GLOBALS['claim_xsite_transients'][ EXTRACHILL_EVENTS_ARTIST_CLAIM_STATE_CACHE_PREFIX . '314' ];
-		$this->assertLessThanOrEqual( 600, $cached['ttl'] );
-		$this->assertInstanceOf( WP_Error::class, extrachill_events_artist_claim_term_state( 314 ) );
 	}
 
-	public function test_transport_errors_and_malformed_replies_hide_the_cta(): void {
-		$GLOBALS['claim_xsite_reply'] = new WP_Error( 'http_request_failed', 'cURL error 7: connection refused' );
-		$this->assertSame( '', $this->render( $this->term( 400, 'Down' ) ) );
+	public function test_trashed_or_one_sided_profiles_do_not_count_as_claimed(): void {
+		self::add_term( self::EVENTS, 314, 'Susto' );
+		self::add_term( self::MAIN, 12, 'Susto' );
+		self::bind( 12, 77, 'trash' );
+		$this->assertSame( 0, extrachill_events_artist_claim_term_state( 314 )['artist_id'] );
 
-		$GLOBALS['claim_xsite_reply'] = self::reply( 200, array( 'unexpected' => true ) );
-		$this->assertSame( '', $this->render( $this->term( 401, 'Odd' ) ) );
+		self::bind( 12, 78 );
+		$GLOBALS['claim_xsite']['blogs'][ self::ARTIST ]['post_meta'][78]['_artist_term_id'] = 99;
+		$this->assertSame( 0, extrachill_events_artist_claim_term_state( 314 )['artist_id'] );
+	}
+
+	public function test_mapping_conflicts_and_unknown_terms_hide_the_cta(): void {
+		$term = self::add_term( self::EVENTS, 314, 'Susto' );
+		self::add_term( self::MAIN, 12, 'Susto' );
+		$GLOBALS['claim_xsite']['blogs'][ self::MAIN ]['term_meta'][12][ EC_ARTIST_CLAIM_EVENTS_MAPPING_META ] = 999;
+
+		$this->assertSame( '', $this->render( $term ) );
+		$state = extrachill_events_artist_claim_term_state( 314 );
+		$this->assertInstanceOf( WP_Error::class, $state );
+		$this->assertSame( 'artist_claim_mapping_conflict', $state->get_error_code() );
+
+		$this->assertInstanceOf( WP_Error::class, extrachill_events_artist_claim_term_state( 4040 ) );
+		$this->assertInstanceOf( WP_Error::class, extrachill_events_artist_claim_term_state( 0 ) );
 	}
 }

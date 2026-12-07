@@ -29,6 +29,13 @@ $binding_source = getenv( 'ARTIST_BINDING_SOURCE' );
 if ( ! is_string( $binding_source ) || ! file_exists( $binding_source ) ) {
 	throw new RuntimeException( 'ARTIST_BINDING_SOURCE must reference the production binding file.' );
 }
+// The binding read helpers live in extrachill-network (network-active in
+// production) since extrachill#2346; load them before the binding file.
+$network_claim_state = dirname( $binding_source, 4 ) . '/extrachill-network/inc/core/artist-claim-state.php';
+if ( ! file_exists( $network_claim_state ) ) {
+	throw new RuntimeException( 'extrachill-network artist-claim-state.php must sit beside extrachill-artist-platform.' );
+}
+require_once $network_claim_state;
 require_once $binding_source;
 // Binding mirrors saved genres onto the bound term (v1.30.x); load that collaborator.
 require_once dirname( $binding_source ) . '/artist-genres.php';

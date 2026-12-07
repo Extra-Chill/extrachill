@@ -4,6 +4,7 @@ on:
   pull_request:
     paths:
       - 'plugins/extrachill-artist-platform/inc/core/artist-term-binding.php'
+      - 'plugins/extrachill-network/inc/core/artist-claim-state.php'
       - 'plugins/extrachill-artist-platform/tests/MySQLIntegration/**'
       - 'plugins/extrachill-artist-platform/phpunit-binding-mysql.xml.dist'
       - '.github/workflows/extrachill-artist-platform-artist-binding-mysql.yml'

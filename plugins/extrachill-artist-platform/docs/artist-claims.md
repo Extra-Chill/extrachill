@@ -9,12 +9,14 @@ clicking or submitting grants nothing.
 1. **CTA** — `extrachill-events/inc/core/artist-claim-cta.php` renders on
    `extrachill_events_artist_archive_actions($term)` only while the term is not
    bound to an artist profile. This plugin is active only on the artist site,
-   so the Events site reads the term state through the public readonly
-   `extrachill/get-artist-claim-term-state` ability (`{artist_term_id}` →
-   `{canonical_term_id, artist_id}`) with `ec_cross_site_rest_request()`
-   (`extrachill-events/inc/core/artist-claim-term-state.php`). The state is
-   cached per term on the Events site (hours; failures a few minutes, and
-   then no CTA renders); approval deletes that cache. The markup is identical for every visitor
+   so the read-only state chain (`ec_artist_claim_term_state()`: Events term →
+   canonical main term → bound `artist_profile`) lives in extrachill-network
+   (`inc/core/artist-claim-state.php`), loaded on every site. The Events site
+   calls it in-process (`extrachill-events/inc/core/artist-claim-term-state.php`),
+   a few `switch_to_blog()` reads with no HTTP loopback to the artist host
+   (extrachill#2346). This plugin keeps the mutating side (binding lock, bind,
+   claims, abilities) and calls the same functions. If the resolver errors
+   (for example a mapping conflict), no CTA renders. The markup is identical for every visitor
    (logged-out pages are page-cached) and carries no nonce. The button posts to
    `admin-post.php?action=extrachill_artist_claim`, which records
    `artist_claim_cta_clicked` and sends logged-out visitors through login or

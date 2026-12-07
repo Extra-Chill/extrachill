@@ -50,6 +50,7 @@ if ( is_multisite() && ! defined( 'COOKIE_DOMAIN' ) && ec_network_link_page_cook
 	define( 'COOKIE_DOMAIN', '' );
 }
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/artist-identity.php';
+require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/artist-claim-state.php';
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/stories.php';
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/rate-limit.php';
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/signed-token.php';
