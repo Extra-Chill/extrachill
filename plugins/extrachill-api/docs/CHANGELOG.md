@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.73.0] - 2026-12-07
+
+### Added
+- guest attendance with email-only confirm, digest opt-in, and funnel events
+
 ## [0.72.0] - 2026-12-07
 
 ### Added
