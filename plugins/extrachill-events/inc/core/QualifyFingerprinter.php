@@ -409,7 +409,7 @@ class QualifyFingerprinter {
 			'target_url'  => $url,
 			'output_mode' => 'raw',
 		);
-		$input_schema  = (array) $ability->get_input_schema();
+		$input_schema  = method_exists( $ability, 'get_input_schema' ) ? (array) $ability->get_input_schema() : array();
 		$properties    = is_array( $input_schema['properties'] ?? null ) ? $input_schema['properties'] : array();
 		if ( null !== $handler_config ) {
 			$config_properties               = (array) ( $properties['handler_config']['properties'] ?? array() );
