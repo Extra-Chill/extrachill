@@ -12,6 +12,7 @@ tests_add_filter(
 		require __DIR__ . '/../../../extrachill-users/inc/teams/TeamMembershipRepository.php';
 		require __DIR__ . '/../../../extrachill-users/inc/teams/TeamInvitationToken.php';
 		require __DIR__ . '/../../../extrachill-users/inc/teams/TeamOnboardingAdapter.php';
+		require __DIR__ . '/../../../extrachill-users/inc/teams/TeamClaimMessages.php';
 		require __DIR__ . '/../../../extrachill-users/inc/teams/TeamOnboardingAdapters.php';
 		require __DIR__ . '/../../../extrachill-users/inc/teams/TeamOnboardingRepository.php';
 		require __DIR__ . '/../../../extrachill-users/inc/teams/TeamOnboardingService.php';

@@ -361,3 +361,130 @@ function extrachill_users_entity_subscription_slugs( $producer, $entity_type, $t
 
 	return array_values( array_unique( array_filter( array_map( 'sanitize_title', $slugs ) ) ) );
 }
+
+/**
+ * Count subscribers per entity slug without exposing an audience.
+ *
+ * Aggregate demand reader for an authorized producer: returns only
+ * slug => subscriber counts (distinct users), never user IDs. Validation and
+ * producer authorization mirror extrachill_users_entity_subscription_slugs();
+ * the authorization sees the entity identity without a slug and the
+ * `notification` delivery channel.
+ *
+ * When `$since` is given (a UTC MySQL datetime string or a Unix timestamp),
+ * `new` holds the per-slug count of subscription rows created at or after it.
+ * Without `$since`, `new` is an empty map.
+ *
+ * @param string          $producer    Producer identifier.
+ * @param string          $entity_type Entity type.
+ * @param string          $taxonomy    Taxonomy.
+ * @param string|int|null $since       Optional UTC lower bound for new subscriptions.
+ * @return array{total:array<string,int>,new:array<string,int>}|WP_Error Slug-sorted counts.
+ */
+function extrachill_users_entity_subscription_counts( $producer, $entity_type, $taxonomy, $since = null ) {
+	global $wpdb;
+
+	$producer    = sanitize_key( $producer );
+	$entity_type = sanitize_key( $entity_type );
+	$taxonomy    = sanitize_key( $taxonomy );
+	$entities    = apply_filters( 'extrachill_users_entity_subscription_entities', array() );
+	$definition  = $entities[ $entity_type ] ?? null;
+	$expected    = is_array( $definition ) ? sanitize_key( $definition['taxonomy'] ?? '' ) : sanitize_key( $definition );
+	if ( '' === $entity_type || '' === $taxonomy || '' === $expected || $taxonomy !== $expected ) {
+		return new WP_Error( 'invalid_entity_subscription', __( 'A supported entity type and taxonomy are required.', 'extrachill-users' ), array( 'status' => 400 ) );
+	}
+
+	$entity = array(
+		'entity_type' => $entity_type,
+		'taxonomy'    => $taxonomy,
+		'slug'        => '',
+	);
+	if ( '' === $producer || ! apply_filters( 'extrachill_users_entity_subscription_producer_authorized', false, $producer, $entity, 'notification' ) ) {
+		return new WP_Error( 'entity_subscription_producer_forbidden', __( 'This producer is not authorized to read entity subscription counts.', 'extrachill-users' ), array( 'status' => 403 ) );
+	}
+
+	$since_mysql = null;
+	if ( null !== $since && '' !== $since ) {
+		$since_mysql = extrachill_users_entity_subscription_normalize_since( $since );
+		if ( null === $since_mysql ) {
+			return new WP_Error( 'invalid_entity_subscription_since', __( 'The since value must be a UTC datetime or timestamp.', 'extrachill-users' ), array( 'status' => 400 ) );
+		}
+	}
+
+	$table = extrachill_users_entity_subscriptions_table_name();
+	$rows  = $wpdb->get_results(
+		$wpdb->prepare(
+			"SELECT entity_slug, COUNT(DISTINCT user_id) AS subscribers FROM {$table} WHERE entity_type = %s AND taxonomy = %s GROUP BY entity_slug ORDER BY entity_slug ASC", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- trusted table helper.
+			$entity_type,
+			$taxonomy
+		),
+		ARRAY_A
+	);
+	if ( ! is_array( $rows ) ) {
+		return new WP_Error( 'entity_subscriptions_read_failed', __( 'The subscriptions could not be loaded.', 'extrachill-users' ), array( 'status' => 500 ) );
+	}
+
+	$new_rows = array();
+	if ( null !== $since_mysql ) {
+		$new_rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT entity_slug, COUNT(DISTINCT user_id) AS subscribers FROM {$table} WHERE entity_type = %s AND taxonomy = %s AND created_at >= %s GROUP BY entity_slug ORDER BY entity_slug ASC", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- trusted table helper.
+				$entity_type,
+				$taxonomy,
+				$since_mysql
+			),
+			ARRAY_A
+		);
+		if ( ! is_array( $new_rows ) ) {
+			return new WP_Error( 'entity_subscriptions_read_failed', __( 'The subscriptions could not be loaded.', 'extrachill-users' ), array( 'status' => 500 ) );
+		}
+	}
+
+	return array(
+		'total' => extrachill_users_entity_subscription_count_map( $rows ),
+		'new'   => extrachill_users_entity_subscription_count_map( $new_rows ),
+	);
+}
+
+/**
+ * Normalize a `since` bound to a UTC MySQL datetime.
+ *
+ * @param mixed $since UTC MySQL datetime string or Unix timestamp; any other type is rejected.
+ * @return string|null Null when the value cannot be parsed.
+ */
+function extrachill_users_entity_subscription_normalize_since( $since ): ?string {
+	if ( is_int( $since ) || ( is_string( $since ) && ctype_digit( $since ) ) ) {
+		return gmdate( 'Y-m-d H:i:s', (int) $since );
+	}
+	if ( ! is_string( $since ) ) {
+		return null;
+	}
+
+	try {
+		$date = new DateTimeImmutable( $since, new DateTimeZone( 'UTC' ) );
+	} catch ( Exception $e ) {
+		return null;
+	}
+
+	return $date->setTimezone( new DateTimeZone( 'UTC' ) )->format( 'Y-m-d H:i:s' );
+}
+
+/**
+ * Reduce grouped count rows to a slug-sorted slug => count map.
+ *
+ * @param array<int, array<string, mixed>> $rows Rows with entity_slug and subscribers.
+ * @return array<string, int>
+ */
+function extrachill_users_entity_subscription_count_map( array $rows ): array {
+	$counts = array();
+	foreach ( $rows as $row ) {
+		$slug = sanitize_title( (string) ( $row['entity_slug'] ?? '' ) );
+		if ( '' === $slug ) {
+			continue;
+		}
+		$counts[ $slug ] = ( $counts[ $slug ] ?? 0 ) + (int) ( $row['subscribers'] ?? 0 );
+	}
+	ksort( $counts, SORT_STRING );
+
+	return $counts;
+}

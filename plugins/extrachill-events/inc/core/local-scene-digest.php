@@ -8,6 +8,7 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/interactivity-subscription-toggle.php';
+require_once __DIR__ . '/event-date-only.php';
 
 const EXTRACHILL_EVENTS_LOCAL_SCENE_DIGEST_PRODUCER = 'extrachill-events-local-scene-digest';
 const EXTRACHILL_EVENTS_LOCAL_SCENE_DIGEST_TYPE     = 'local_scene_weekly_digest';
@@ -128,6 +129,64 @@ function extrachill_events_authorize_local_scene_digest_producer( $authorized, $
 	}
 
 	return (bool) $authorized;
+}
+
+/**
+ * Count confirmed subscribers per term for one digest scope.
+ *
+ * Reads the extrachill-users counts-only aggregate as the scope's own
+ * producer, so no audience is ever resolved. Degrades to empty maps when
+ * extrachill-users is absent or the read fails.
+ *
+ * @param string          $scope location|venue.
+ * @param string|int|null $since Optional UTC datetime or timestamp; `new` counts rows created since.
+ * @return array{total:array<string,int>,new:array<string,int>}
+ */
+function extrachill_events_digest_subscriber_counts( string $scope, $since = null ): array {
+	$empty = array(
+		'total' => array(),
+		'new'   => array(),
+	);
+	if ( ! function_exists( 'extrachill_users_entity_subscription_counts' ) ) {
+		return $empty;
+	}
+
+	$definition = extrachill_events_digest_scope( $scope );
+	$counts     = extrachill_users_entity_subscription_counts( $definition['producer'], $definition['entity'], $definition['taxonomy'], $since );
+	if ( is_wp_error( $counts ) ) {
+		return $empty;
+	}
+
+	// Cross-plugin result: normalization fails closed on any unexpected shape.
+	return array(
+		'total' => extrachill_events_normalize_slug_counts( $counts['total'] ),
+		'new'   => extrachill_events_normalize_slug_counts( $counts['new'] ),
+	);
+}
+
+/**
+ * Normalize a slug => count map, dropping empty slugs and non-positive counts.
+ *
+ * @param mixed $counts Candidate map.
+ * @return array<string,int> Slug-sorted counts.
+ */
+function extrachill_events_normalize_slug_counts( $counts ): array {
+	if ( ! is_array( $counts ) ) {
+		return array();
+	}
+
+	$normalized = array();
+	foreach ( $counts as $slug => $count ) {
+		$slug  = sanitize_title( (string) $slug );
+		$count = is_numeric( $count ) ? (int) $count : 0;
+		if ( '' === $slug || $count <= 0 ) {
+			continue;
+		}
+		$normalized[ $slug ] = ( $normalized[ $slug ] ?? 0 ) + $count;
+	}
+	ksort( $normalized, SORT_STRING );
+
+	return $normalized;
 }
 
 /**
@@ -410,20 +469,25 @@ function extrachill_events_local_scene_digest_candidates( WP_Term $location, int
 		if ( ! in_array( $timezone_name, DateTimeZone::listIdentifiers( DateTimeZone::ALL_WITH_BC ), true ) ) {
 			continue;
 		}
-		$timezone   = new DateTimeZone( $timezone_name );
-		$start      = ( new DateTimeImmutable( '@' . $now_timestamp ) )->setTimezone( $timezone );
-		$end        = $start->modify( '+' . $days . ' days' );
-		$start_time = (string) ( $data['startTime'] ?? '' );
+		$timezone = new DateTimeZone( $timezone_name );
+		$start    = ( new DateTimeImmutable( '@' . $now_timestamp ) )->setTimezone( $timezone );
+		$end      = $start->modify( '+' . $days . ' days' );
+		// Date-only events (data-machine-events date-only flag) have no known
+		// start time: anchor them at the start of their day and render the date
+		// alone. An explicit 00:00 without the flag is a real midnight show.
+		$date_only  = extrachill_events_is_date_only( $data, (int) $post->ID );
+		$start_time = $date_only ? '00:00:00' : (string) ( $data['startTime'] ?? '' );
 		if ( preg_match( '/^\d{2}:\d{2}$/', $start_time ) ) {
 			$start_time .= ':00';
-		}
-		if ( in_array( $start_time, array( '00:00', '00:00:00' ), true ) ) {
-			continue;
 		}
 		$source_datetime = (string) ( $data['startDate'] ?? '' ) . ' ' . $start_time;
 		$date            = DateTimeImmutable::createFromFormat( '!Y-m-d H:i:s', $source_datetime, $timezone );
 		$errors          = DateTimeImmutable::getLastErrors();
-		if ( ! $date || ( false !== $errors && ( $errors['warning_count'] || $errors['error_count'] ) ) || $date->format( 'Y-m-d H:i:s' ) !== $source_datetime || $date < $start || $date >= $end ) {
+		if ( ! $date || ( false !== $errors && ( $errors['warning_count'] || $errors['error_count'] ) ) || $date->format( 'Y-m-d H:i:s' ) !== $source_datetime || $date >= $end ) {
+			continue;
+		}
+		// A date-only event stays in the window for its whole day.
+		if ( $date_only ? $date->format( 'Y-m-d' ) < $start->format( 'Y-m-d' ) : $date < $start ) {
 			continue;
 		}
 
@@ -469,6 +533,7 @@ function extrachill_events_local_scene_digest_candidates( WP_Term $location, int
 			'url'            => $url,
 			'datetime'       => $date,
 			'end_datetime'   => $end_datetime,
+			'date_only'      => $date_only,
 			'venue_id'       => (int) $venue->term_id,
 			'venue_name'     => $venue->name,
 			'performer_keys' => array_values( array_unique( $performers ) ),
@@ -819,9 +884,14 @@ function extrachill_events_render_local_scene_digest_section( string $heading, a
 		if ( $event['has_price'] ) {
 			$price = in_array( strtolower( $event['price'] ), array( '0', '0.00', '$0', '$0.00', 'free' ), true ) ? __( 'Free', 'extrachill-events' ) : $event['price'];
 		}
-		$details   = $event['datetime']->format( 'D, M j \a\t g:i A' );
+		$date_only = ! empty( $event['date_only'] );
+		$details   = $event['datetime']->format( $date_only ? 'D, M j' : 'D, M j \a\t g:i A' );
 		$event_end = $event['end_datetime'] ?? null;
-		if ( $event_end instanceof DateTimeImmutable ) {
+		if ( $date_only ) {
+			if ( $event_end instanceof DateTimeImmutable && $event['datetime']->format( 'Y-m-d' ) !== $event_end->format( 'Y-m-d' ) ) {
+				$details .= ' - ' . $event_end->format( 'D, M j' );
+			}
+		} elseif ( $event_end instanceof DateTimeImmutable ) {
 			$details .= $event['datetime']->format( 'Y-m-d' ) === $event_end->format( 'Y-m-d' )
 				? ' - ' . $event_end->format( 'g:i A' )
 				: ' - ' . $event_end->format( 'D, M j \a\t g:i A' );

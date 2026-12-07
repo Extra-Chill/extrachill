@@ -3,7 +3,7 @@
  * Plugin Name: Extra Chill AI Adventure
  * Plugin URI: https://extrachill.com
  * Description: AI-powered interactive text adventure block for WordPress. Create branching narratives with a game master agent built on the Agents API substrate and WordPress core's AI Client.
- * Version: 1.3.7
+ * Version: 1.3.8
  * Requires at least: 7.0
  * Requires PHP: 8.1
  * Author: Chris Huber
@@ -21,7 +21,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_AI_ADVENTURE_VERSION', '1.3.7' );
+define( 'EXTRACHILL_AI_ADVENTURE_VERSION', '1.3.8' );
 define( 'EXTRACHILL_AI_ADVENTURE_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_AI_ADVENTURE_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
@@ -32,6 +32,10 @@ define( 'EXTRACHILL_AI_ADVENTURE_AGENT_SLUG', 'game-master' );
 
 // Load ability registration (hooks into wp_abilities_api_init).
 require_once EXTRACHILL_AI_ADVENTURE_PLUGIN_DIR . 'inc/abilities/progress-story.php';
+
+// Structured adventure authoring (create/get/update/validate without the block editor).
+require_once EXTRACHILL_AI_ADVENTURE_PLUGIN_DIR . 'inc/authoring/adventure-shape.php';
+require_once EXTRACHILL_AI_ADVENTURE_PLUGIN_DIR . 'inc/abilities/adventure-authoring.php';
 
 // Register the game-master agent declaratively (hooks into wp_agents_api_init).
 require_once EXTRACHILL_AI_ADVENTURE_PLUGIN_DIR . 'inc/agent/register-agent.php';

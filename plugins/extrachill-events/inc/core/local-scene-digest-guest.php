@@ -230,6 +230,82 @@ function extrachill_events_get_guest_digest_requests( int $user_id ): array {
 }
 
 /**
+ * Count pending (requested, not yet confirmed) guest digest requests per city.
+ *
+ * Walks only the accounts carrying the request ledger meta, network-wide,
+ * and normalizes each through extrachill_events_get_guest_digest_requests().
+ * Returns counts only.
+ *
+ * @return array<string,int> City slug => pending request count, slug-sorted.
+ */
+function extrachill_events_count_pending_guest_digest_requests(): array {
+	if ( ! function_exists( 'get_users' ) ) {
+		return array();
+	}
+
+	$user_ids = get_users(
+		array(
+			'blog_id'  => 0,
+			'meta_key' => EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_META, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_key -- Bounded operator report over the request ledger.
+			'fields'   => 'ID',
+			'number'   => -1,
+		)
+	);
+
+	$ledgers = array();
+	foreach ( $user_ids as $user_id ) {
+		$ledgers[] = extrachill_events_get_guest_digest_requests( (int) $user_id );
+	}
+
+	return extrachill_events_tally_pending_guest_digest_requests( $ledgers );
+}
+
+/**
+ * Tally pending requests across normalized request ledgers.
+ *
+ * A request is pending when `requested_at` is set and `confirmed_at` is null.
+ *
+ * @param array<int, array<string, array{requested_at:int|null, confirmed_at:int|null}>> $ledgers Normalized per-account ledgers.
+ * @return array<string,int> City slug => pending count, slug-sorted.
+ */
+function extrachill_events_tally_pending_guest_digest_requests( array $ledgers ): array {
+	$pending = array();
+	foreach ( $ledgers as $ledger ) {
+		foreach ( $ledger as $slug => $entry ) {
+			if ( null === ( $entry['requested_at'] ?? null ) || null !== ( $entry['confirmed_at'] ?? null ) ) {
+				continue;
+			}
+			$slug             = (string) $slug;
+			$pending[ $slug ] = ( $pending[ $slug ] ?? 0 ) + 1;
+		}
+	}
+	ksort( $pending, SORT_STRING );
+
+	return $pending;
+}
+
+/**
+ * Network-wide Local Scene digest demand summary (counts only).
+ *
+ * Backs the extrachill/local-scene-digest-subscriber-summary ability (read by
+ * `platform health`) and uses the same readers as extrachill/market-report.
+ * `total_subscribers` sums each city's confirmed subscribers, so one account
+ * subscribed to two cities counts once per city.
+ *
+ * @return array{total_subscribers:int,cities:int,pending_guest_requests:int}
+ */
+function extrachill_events_local_scene_digest_subscriber_summary(): array {
+	$counts  = extrachill_events_digest_subscriber_counts( 'location' );
+	$pending = extrachill_events_count_pending_guest_digest_requests();
+
+	return array(
+		'total_subscribers'      => (int) array_sum( $counts['total'] ),
+		'cities'                 => count( $counts['total'] ),
+		'pending_guest_requests' => (int) array_sum( $pending ),
+	);
+}
+
+/**
  * Persist requests, keeping the newest EXTRACHILL_EVENTS_GUEST_DIGEST_REQUESTS_MAX.
  *
  * @param int   $user_id  User ID.

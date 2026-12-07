@@ -279,6 +279,7 @@ require_once __DIR__ . '/fixtures/SearchRequestFunctions.php';
 require_once __DIR__ . '/fixtures/SearchCandidateCacheFunctions.php';
 require_once dirname( __DIR__ ) . '/inc/core/index-health.php';
 require_once dirname( __DIR__ ) . '/inc/core/search-algorithm.php';
+require_once dirname( __DIR__ ) . '/inc/core/search-correction.php';
 require_once dirname( __DIR__ ) . '/templates/template-functions.php';
 
 // A frontend request executes no discarded main SQL and one query per target.

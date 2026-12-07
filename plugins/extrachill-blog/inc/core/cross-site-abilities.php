@@ -16,6 +16,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * its normal plugin bootstrap. The temporary transport override must never
  * escape this request.
  *
+ * Only the homepage Wire card still uses this path. The artist timeline reads
+ * owner-published projections in-process instead (see artist-pillar.php).
+ *
  * @param string $site_key     Network site key.
  * @param string $ability_name Registered Ability name.
  * @param array  $input        Ability input.

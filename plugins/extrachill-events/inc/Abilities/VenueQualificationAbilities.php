@@ -108,9 +108,45 @@ class VenueQualificationAbilities {
 		'tickets',
 	);
 
+	/**
+	 * Default per-request HTTP timeout for the homepage fetch, in seconds.
+	 */
+	private const HOMEPAGE_TIMEOUT_SECONDS = 12;
+
+	/**
+	 * Floor for a clamped per-request HTTP timeout, in seconds.
+	 */
+	private const MIN_REQUEST_TIMEOUT_SECONDS = 1.0;
+
+	/**
+	 * Wall-clock cap for the one headless render a qualification may make,
+	 * in seconds. Clamped further to the per-venue deadline.
+	 */
+	private const HEADLESS_RENDER_TIMEOUT_SECONDS = 45;
+
+	/**
+	 * Most rendered-DOM event links walked after a headless render.
+	 */
+	private const MAX_RENDERED_CANDIDATES = 4;
+
 	private static bool $registered = false;
 
-	public function __construct() {
+	/**
+	 * Wall-clock source (seconds, float). Injectable for deterministic tests.
+	 *
+	 * @var callable
+	 */
+	private $clock;
+
+	/**
+	 * Register abilities once and capture the wall-clock source.
+	 *
+	 * @param callable|null $clock Optional clock returning the current Unix time as a float.
+	 */
+	public function __construct( ?callable $clock = null ) {
+		$this->clock = $clock ?? static function (): float {
+			return microtime( true );
+		};
 		if ( ! self::$registered ) {
 			$this->registerAbilities();
 			self::$registered = true;
@@ -144,6 +180,15 @@ class VenueQualificationAbilities {
 								'type'        => 'boolean',
 								'description' => 'Whether to persist the qualification verdict. Defaults to true; dry-run callers pass false.',
 								'default'     => true,
+							),
+							'deadline'        => array(
+								'type'        => 'number',
+								'description' => 'Absolute Unix timestamp (seconds) after which qualification stops and returns a non-persisted timeout verdict.',
+							),
+							'timeout_seconds' => array(
+								'type'        => 'number',
+								'description' => 'Remaining wall-clock seconds for qualification. Ignored when deadline is supplied.',
+								'minimum'     => 0,
 							),
 						),
 					),
@@ -211,10 +256,40 @@ class VenueQualificationAbilities {
 	 *
 	 * The public ability strips both keys; see {@see self::executeQualifyVenue()}.
 	 *
+	 * An optional `deadline` (absolute Unix timestamp) or `timeout_seconds`
+	 * caps the wall-clock time qualification may spend. The deadline is
+	 * checked cooperatively before the homepage fetch and before each
+	 * candidate URL, and every outbound HTTP request made meanwhile has its
+	 * timeout clamped to the time left (and is refused once it has passed).
+	 * A run that hits the deadline returns a `timeout` verdict that is never
+	 * persisted, so reruns qualify the source again.
+	 *
 	 * @param array $input Qualification parameters.
 	 * @return array|\WP_Error Ability payload plus `page` and `scrape`, or an error.
 	 */
 	public function qualifyWithPage( array $input ): array|\WP_Error {
+		$deadline = $this->resolveDeadline( $input );
+		if ( null === $deadline ) {
+			return $this->qualifyWithinDeadline( $input, null );
+		}
+
+		$guards = $this->installHttpDeadlineGuards( $deadline );
+		try {
+			return $this->qualifyWithinDeadline( $input, $deadline );
+		} finally {
+			remove_filter( 'pre_http_request', $guards['pre_http_request'], 10 );
+			remove_filter( 'http_request_args', $guards['http_request_args'], PHP_INT_MAX );
+		}
+	}
+
+	/**
+	 * Run qualification, honoring an optional absolute deadline.
+	 *
+	 * @param array      $input    Qualification parameters.
+	 * @param float|null $deadline Absolute Unix timestamp, or null for no cap.
+	 * @return array|\WP_Error Ability payload plus `page` and `scrape`, or an error.
+	 */
+	private function qualifyWithinDeadline( array $input, ?float $deadline ): array|\WP_Error {
 		$url             = esc_url_raw( $input['url'] ?? '' );
 		$name            = sanitize_text_field( $input['name'] ?? '' );
 		$flow_context    = null;
@@ -277,9 +352,21 @@ class VenueQualificationAbilities {
 		$home     = null;
 		$tm_check = self::analyzeForTicketmasterMarkers( $url, '' );
 		if ( ! $tm_check['disqualified'] ) {
+			if ( $this->deadlinePassed( $deadline ) ) {
+				return $this->timeout_result( $url, $name, $fingerprint, $started_at, 'before_homepage', null, array() );
+			}
 			// Ownership is judged on the FINAL (post-redirect) URL and
 			// structural markers only; see analyzeForTicketmasterMarkers().
-			$home     = QualifyFingerprinter::fetch_homepage( $url );
+			$home_args = array();
+			if ( null !== $deadline ) {
+				$home_args['timeout'] = $this->clampTimeout( self::HOMEPAGE_TIMEOUT_SECONDS, $deadline );
+			}
+			$home = $this->fetchHomepage( $url, $home_args );
+			if ( $this->deadlinePassed( $deadline ) ) {
+				// A fetch cut short by the deadline is not evidence of an
+				// unreachable source; report the timeout instead.
+				return $this->timeout_result( $url, $name, $fingerprint, $started_at, 'homepage', $home, array() );
+			}
 			$tm_check = self::analyzeForTicketmasterMarkers( $home['final_url'], $home['html'] );
 		}
 		if ( $tm_check['disqualified'] ) {
@@ -297,6 +384,7 @@ class VenueQualificationAbilities {
 		$fingerprint['redirects']            = $home['redirects'];
 		$fingerprint['timeout']              = $home['timeout'];
 		$fingerprint['cloudflare_challenge'] = $home['cloudflare_challenge'];
+		$fingerprint['fetch_profile']        = (string) ( $home['fetch_profile'] ?? QualifyFingerprinter::FETCH_PROFILE_BOT );
 
 		// ---- Platform + structured data detection (off the homepage HTML). ----
 		$html = $home['html'];
@@ -332,10 +420,29 @@ class VenueQualificationAbilities {
 		$short_circuit_method = '';
 		$scrapes              = array();
 		if ( 0 === $fingerprint['http_status'] || $fingerprint['timeout']
-			|| 403 === $fingerprint['http_status'] || 429 === $fingerprint['http_status']
-			|| $fingerprint['cloudflare_challenge']
 			|| $fingerprint['http_status'] >= 500 ) {
 			$short_circuit_method = 'fingerprint_short_circuit';
+		}
+
+		// Still blocked after the browser-profile retry: give the scraper's
+		// own tiered fetcher (browser headers → proxy → headless Chromium,
+		// whichever this install has enabled) one shot at the submitted URL
+		// before the resolver calls it bot_blocked. Path probes are skipped
+		// so a blocked origin is not hammered.
+		if ( '' === $short_circuit_method && self::homepage_is_blocked( $fingerprint ) ) {
+			$attempt = $this->runExtractorAttempt(
+				$url,
+				null !== $flow_context ? $flow_context['handler_config'] : null
+			);
+			if ( isset( $attempt['_scrape'] ) ) {
+				$scrapes[ $url ] = $attempt['_scrape'];
+			}
+			unset( $attempt['_diagnostic_identifiers'], $attempt['_scrape'] );
+			$attempt['method']                   = 'tiered_fetch_bypass';
+			$attempt['link_text']                = '';
+			$fingerprint['extractor_attempts'][] = $attempt;
+			$fingerprint['urls_tested']          = array( $url );
+			$short_circuit_method                = 'tiered_fetch_bypass';
 		}
 
 		if ( '' === $short_circuit_method ) {
@@ -359,13 +466,18 @@ class VenueQualificationAbilities {
 				);
 			}
 
+			$timed_out = false;
 			foreach ( $urls_to_try as $candidate ) {
 				if ( in_array( $candidate['url'], $urls_tested, true ) ) {
 					continue;
 				}
+				if ( $this->deadlinePassed( $deadline ) ) {
+					$timed_out = true;
+					break;
+				}
 				$urls_tested[] = $candidate['url'];
 
-				$attempt = QualifyFingerprinter::run_extractor_attempt(
+				$attempt = $this->runExtractorAttempt(
 					$candidate['url'],
 					null !== $flow_context ? $flow_context['handler_config'] : null
 				);
@@ -394,6 +506,24 @@ class VenueQualificationAbilities {
 
 			$fingerprint['urls_tested'] = $urls_tested;
 			unset( $ran_any );
+
+			if ( $timed_out ) {
+				return $this->timeout_result( $url, $name, $fingerprint, $started_at, 'candidate_walk', $home, $scrapes );
+			}
+		}
+
+		/*
+		 * ---- Headless render retry for unsupported_source / bot_blocked. ----
+		 * The plain walk read the server HTML. JS-built sites ship an empty
+		 * shell, and blocked sites shipped nothing, so their calendar links
+		 * never reached findEventLinks(). One rendered DOM, walked for links
+		 * the plain pass could not see, gives those sources a second shot.
+		 */
+		if ( 'fingerprint_short_circuit' !== $short_circuit_method ) {
+			$rendered = $this->retryThroughHeadlessRender( $url, $origin, $fingerprint, $scrapes, $deadline, $flow_context );
+			if ( 'timeout' === $rendered ) {
+				return $this->timeout_result( $url, $name, $fingerprint, $started_at, 'headless_render', $home, $scrapes );
+			}
 		}
 
 		// ---- Synthesize platform-existence attempts so the resolver can flag
@@ -406,8 +536,310 @@ class VenueQualificationAbilities {
 
 		$fingerprint['elapsed_ms'] = (int) round( ( microtime( true ) - $started_at ) * 1000 );
 
-		$method = '' !== $short_circuit_method ? $short_circuit_method : $this->resolve_method_from_attempts( $fingerprint['extractor_attempts'] );
+		$method = ( '' !== $short_circuit_method && 'tiered_fetch_bypass' !== $short_circuit_method )
+			? $short_circuit_method
+			: $this->resolve_method_from_attempts( $fingerprint['extractor_attempts'] );
 		return $this->with_page( $this->finalize_and_persist( $url, $name, $method, $fingerprint, $persist_verdict ), $url, $home, $scrapes );
+	}
+
+	/**
+	 * Retry a would-be unsupported_source or bot_blocked verdict through
+	 * one headless render of the submitted URL.
+	 *
+	 * Runs only when the operator has enabled the Data Machine Events
+	 * headless tier and its renderer reports itself available, so it fails
+	 * closed everywhere else. Bounded: one render (timeout clamped to the
+	 * per-venue deadline) and at most MAX_RENDERED_CANDIDATES scraper
+	 * attempts on same-origin event links found only in the rendered DOM.
+	 * Nothing is retried.
+	 *
+	 * @param string     $url          Submitted URL.
+	 * @param string     $origin       Scheme + host.
+	 * @param array      $fingerprint  Fingerprint, updated in place.
+	 * @param array      $scrapes      Raw scrapes keyed by URL, updated in place.
+	 * @param float|null $deadline     Absolute deadline, or null.
+	 * @param array|null $flow_context Persisted flow context, when supplied.
+	 * @return string skipped|unavailable|failed|walked|timeout
+	 */
+	private function retryThroughHeadlessRender( string $url, string $origin, array &$fingerprint, array &$scrapes, ?float $deadline, ?array $flow_context ): string {
+		$probe                       = $fingerprint;
+		$probe['extractor_attempts'] = QualifyFingerprinter::add_platform_existence_attempts(
+			$fingerprint['platforms_detected'],
+			$fingerprint['extractor_attempts']
+		);
+		$trigger                     = QualifyVerdictResolver::resolve( $probe )['verdict'];
+		if ( QualifyVerdict::UNSUPPORTED_SOURCE !== $trigger && QualifyVerdict::BOT_BLOCKED !== $trigger ) {
+			return 'skipped';
+		}
+
+		if ( $this->deadlinePassed( $deadline ) ) {
+			return 'timeout';
+		}
+		$timeout = (float) self::HEADLESS_RENDER_TIMEOUT_SECONDS;
+		if ( null !== $deadline ) {
+			$timeout = $this->clampTimeout( $timeout, $deadline );
+		}
+
+		$rendered = $this->renderHeadless(
+			$url,
+			array(
+				'profile_key' => strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) ),
+				'timeout'     => max( 1, (int) floor( $timeout ) ),
+				'render_js'   => true,
+			)
+		);
+		if ( null === $rendered ) {
+			return 'unavailable';
+		}
+
+		$record = array(
+			'trigger'    => $trigger,
+			'success'    => ! empty( $rendered['success'] ),
+			'candidates' => array(),
+		);
+		if ( empty( $rendered['success'] ) ) {
+			$record['error']                = (string) ( $rendered['error'] ?? 'render failed' );
+			$fingerprint['headless_render'] = $record;
+			return $this->deadlinePassed( $deadline ) ? 'timeout' : 'failed';
+		}
+
+		$html = (string) ( $rendered['data'] ?? '' );
+
+		// Platforms that only appear once scripts run; HTML detection only.
+		$platforms = array_values( array_diff( PlatformDetector::detect_platforms( $html ), (array) $fingerprint['platforms_detected'] ) );
+		if ( ! empty( $platforms ) ) {
+			$fingerprint['platforms_detected'] = array_values( array_merge( (array) $fingerprint['platforms_detected'], $platforms ) );
+			$record['platforms']               = $platforms;
+		}
+
+		$tested = (array) ( $fingerprint['urls_tested'] ?? array() );
+		$walk   = array();
+		foreach ( $this->findEventLinks( $html, $origin ) as $link ) {
+			if ( ! in_array( $link['url'], $tested, true ) && count( $walk ) < self::MAX_RENDERED_CANDIDATES ) {
+				$walk[] = $link;
+			}
+		}
+
+		$outcome = 'walked';
+		foreach ( $walk as $link ) {
+			if ( $this->deadlinePassed( $deadline ) ) {
+				$outcome = 'timeout';
+				break;
+			}
+			$tested[]               = $link['url'];
+			$record['candidates'][] = $link['url'];
+
+			$attempt = $this->runExtractorAttempt(
+				$link['url'],
+				null !== $flow_context ? $flow_context['handler_config'] : null
+			);
+			if ( isset( $attempt['_scrape'] ) ) {
+				$scrapes[ $link['url'] ] = $attempt['_scrape'];
+			}
+			unset( $attempt['_diagnostic_identifiers'], $attempt['_scrape'] );
+			$attempt['method']                   = 'headless_nav_link';
+			$attempt['link_text']                = (string) ( $link['text'] ?? '' );
+			$fingerprint['extractor_attempts'][] = $attempt;
+
+			if ( ( $attempt['events'] ?? 0 ) >= QualifyVerdict::MIN_EVENTS_FOR_STRUCTURED_QUALIFICATION
+				&& ! $this->looks_like_vision_attempt( $attempt ) ) {
+				break;
+			}
+		}
+
+		$fingerprint['urls_tested']     = $tested;
+		$fingerprint['headless_render'] = $record;
+
+		return $outcome;
+	}
+
+	/**
+	 * Render a URL through the Data Machine Events headless renderer.
+	 *
+	 * Seam for tests. Returns null (fail closed) unless the operator enabled
+	 * the headless tier, the URL's host may escalate, and the renderer
+	 * resolved through `data_machine_events_headless_renderer` (the same
+	 * resolution the tiered fetcher uses) reports itself available.
+	 *
+	 * @param string $url     Absolute URL.
+	 * @param array  $options Renderer options.
+	 * @return array{success: bool, data?: string, error?: string}|null
+	 */
+	protected function renderHeadless( string $url, array $options ): ?array {
+		if ( ! class_exists( '\\DataMachineEvents\\Core\\Fetch\\FetchTierSettings' )
+			|| ! interface_exists( '\\DataMachineEvents\\Core\\Fetch\\HeadlessRenderer' ) ) {
+			return null;
+		}
+
+		$settings = \DataMachineEvents\Core\Fetch\FetchTierSettings::get();
+		if ( empty( $settings['headless_enabled'] ) ) {
+			return null;
+		}
+		if ( function_exists( 'DataMachineEvents\\Core\\is_bot_blocked_host' ) && \DataMachineEvents\Core\is_bot_blocked_host( $url ) ) {
+			return null;
+		}
+
+		$renderer = apply_filters( 'data_machine_events_headless_renderer', null, $settings );
+		if ( ! $renderer instanceof \DataMachineEvents\Core\Fetch\HeadlessRenderer || ! $renderer->isAvailable() ) {
+			return null;
+		}
+
+		return $renderer->render( $url, $options );
+	}
+
+	/**
+	 * Whether the homepage fetch (after the browser-profile retry) was
+	 * refused by bot protection.
+	 *
+	 * @param array $fingerprint Fingerprint with http_status / cloudflare_challenge.
+	 */
+	public static function homepage_is_blocked( array $fingerprint ): bool {
+		$status = (int) ( $fingerprint['http_status'] ?? 0 );
+		return 403 === $status || 429 === $status || ! empty( $fingerprint['cloudflare_challenge'] );
+	}
+
+	/**
+	 * Fetch the homepage. Seam for tests; production uses the fingerprinter.
+	 *
+	 * @param string $url  Page URL.
+	 * @param array  $args Request-argument overrides.
+	 * @return array Homepage response shape from QualifyFingerprinter::fetch_homepage().
+	 */
+	protected function fetchHomepage( string $url, array $args ): array {
+		return QualifyFingerprinter::fetch_homepage( $url, $args );
+	}
+
+	/**
+	 * Run one candidate URL through the scraper. Seam for tests.
+	 *
+	 * @param string     $url            Candidate URL.
+	 * @param array|null $handler_config Persisted handler configuration, when available.
+	 * @return array Attempt record.
+	 */
+	protected function runExtractorAttempt( string $url, ?array $handler_config ): array {
+		return QualifyFingerprinter::run_extractor_attempt( $url, $handler_config );
+	}
+
+	/**
+	 * Current wall-clock time in seconds.
+	 *
+	 * @phpstan-impure
+	 * @return float
+	 */
+	private function now(): float {
+		return (float) ( $this->clock )();
+	}
+
+	/**
+	 * Resolve an absolute deadline from `deadline` or `timeout_seconds` input.
+	 *
+	 * @param array $input Qualification parameters.
+	 * @return float|null Absolute Unix timestamp, or null when uncapped.
+	 */
+	private function resolveDeadline( array $input ): ?float {
+		if ( isset( $input['deadline'] ) && is_numeric( $input['deadline'] ) && (float) $input['deadline'] > 0 ) {
+			return (float) $input['deadline'];
+		}
+		if ( isset( $input['timeout_seconds'] ) && is_numeric( $input['timeout_seconds'] ) && (float) $input['timeout_seconds'] > 0 ) {
+			return $this->now() + (float) $input['timeout_seconds'];
+		}
+		return null;
+	}
+
+	/**
+	 * Whether the (optional) deadline has passed.
+	 *
+	 * @phpstan-impure
+	 * @param float|null $deadline Absolute Unix timestamp, or null when uncapped.
+	 * @return bool
+	 */
+	private function deadlinePassed( ?float $deadline ): bool {
+		return null !== $deadline && $this->now() >= $deadline;
+	}
+
+	/**
+	 * Clamp a per-request timeout to the time left before the deadline.
+	 *
+	 * @param float $timeout  Requested timeout in seconds.
+	 * @param float $deadline Absolute Unix timestamp.
+	 * @return float Clamped timeout, never below the request floor.
+	 */
+	private function clampTimeout( float $timeout, float $deadline ): float {
+		return max( self::MIN_REQUEST_TIMEOUT_SECONDS, min( $timeout, $deadline - $this->now() ) );
+	}
+
+	/**
+	 * Bound every HTTP request made during qualification by the deadline.
+	 *
+	 * Covers the scraper's own requests (detail-page enrichment, retries),
+	 * which qualification cannot reach directly: timeouts are clamped to the
+	 * time left, and requests attempted after the deadline fail immediately.
+	 * Signals are deliberately not used; the worker owns SIGALRM.
+	 *
+	 * @param float $deadline Absolute Unix timestamp.
+	 * @return array{pre_http_request:callable,http_request_args:callable} Installed callbacks.
+	 */
+	private function installHttpDeadlineGuards( float $deadline ): array {
+		$guards = array(
+			'pre_http_request'  => function ( $pre ) use ( $deadline ) {
+				if ( false !== $pre || ! $this->deadlinePassed( $deadline ) ) {
+					return $pre;
+				}
+				return new \WP_Error( 'qualification_deadline_exceeded', 'Venue qualification deadline exceeded.' );
+			},
+			'http_request_args' => function ( $args ) use ( $deadline ) {
+				if ( ! is_array( $args ) ) {
+					return $args;
+				}
+				$timeout         = isset( $args['timeout'] ) && is_numeric( $args['timeout'] ) ? (float) $args['timeout'] : 5.0;
+				$args['timeout'] = $this->clampTimeout( $timeout, $deadline );
+				return $args;
+			},
+		);
+		add_filter( 'pre_http_request', $guards['pre_http_request'], 10, 1 );
+		add_filter( 'http_request_args', $guards['http_request_args'], PHP_INT_MAX, 1 );
+		return $guards;
+	}
+
+	/**
+	 * Build the non-persisted payload for a run that hit its deadline.
+	 *
+	 * @param string     $url         Requested URL.
+	 * @param string     $name        Venue name.
+	 * @param array      $fingerprint Partial fingerprint gathered so far.
+	 * @param float      $started_at  Start time (microtime).
+	 * @param string     $stage       Where the deadline was hit.
+	 * @param array|null $home        Homepage response, when fetched.
+	 * @param array      $scrapes     Raw scrapes keyed by candidate URL.
+	 * @return array Payload with `page` and `scrape` keys.
+	 */
+	private function timeout_result( string $url, string $name, array $fingerprint, float $started_at, string $stage, ?array $home, array $scrapes ): array {
+		$fingerprint['deadline_exceeded'] = true;
+		$fingerprint['deadline_stage']    = $stage;
+		$fingerprint['elapsed_ms']        = (int) round( ( microtime( true ) - $started_at ) * 1000 );
+		$hint                             = 'Qualification hit its time limit before a verdict was resolved; re-qualify later.';
+
+		return $this->with_page(
+			array(
+				'qualified'          => false,
+				'verdict'            => QualifyVerdict::TIMEOUT,
+				'timed_out'          => true,
+				'events_url'         => '',
+				'method'             => 'deadline_exceeded',
+				'name'               => $name,
+				'event_count'        => 0,
+				'fingerprint'        => $fingerprint,
+				'improvement_hint'   => $hint,
+				'agent_guidance'     => $hint,
+				'warnings'           => array( $hint ),
+				'urls_tested'        => $fingerprint['urls_tested'] ?? array(),
+				'production_context' => $fingerprint['production_context'] ?? array(),
+				'repair_proposal'    => null,
+			),
+			$url,
+			$home,
+			$scrapes
+		);
 	}
 
 	/**

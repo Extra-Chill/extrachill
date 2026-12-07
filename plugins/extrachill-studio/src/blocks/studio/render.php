@@ -43,8 +43,9 @@ if ( ! is_user_logged_in() ) {
 }
 
 $can_review_submissions = function_exists( 'ec_studio_can_review_submissions' ) && ec_studio_can_review_submissions();
+$can_review_claims      = function_exists( 'ec_users_can_review_team_claims' ) && ec_users_can_review_team_claims();
 
-if ( ! current_user_can( 'manage_options' ) && ! ec_is_team_member() && ! $can_review_submissions ) :
+if ( ! current_user_can( 'manage_options' ) && ! ec_is_team_member() && ! $can_review_submissions && ! $can_review_claims ) :
 	?>
 	<div <?php echo $wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes() returns escaped HTML attributes. ?> >
 		<div class="ec-studio-card ec-studio-card--denied notice notice-info">
@@ -121,6 +122,11 @@ if ( false === $network_sites_json ) {
 $can_brand_socials = current_user_can( 'manage_brand_socials' )
 	|| ( function_exists( 'ec_feature_available' ) && ec_feature_available( 'brand_socials' ) );
 
+$guidelines_acknowledged = function_exists( 'ec_studio_has_acknowledged_guidelines' )
+	? ec_studio_has_acknowledged_guidelines( (int) $studio_user->ID )
+	: true;
+$guidelines_url          = defined( 'EC_STUDIO_CONTRIBUTOR_GUIDELINES_URL' ) ? EC_STUDIO_CONTRIBUTOR_GUIDELINES_URL : '';
+
 ?>
 
 <div
@@ -135,7 +141,10 @@ $can_brand_socials = current_user_can( 'manage_brand_socials' )
 	data-description="<?php echo esc_attr( $description ); ?>"
 	data-social-platforms="<?php echo esc_attr( $allowed_platforms_json ); ?>"
 	data-can-review-submissions="<?php echo $can_review_submissions ? 'true' : 'false'; ?>"
+	data-can-review-claims="<?php echo $can_review_claims ? 'true' : 'false'; ?>"
 	data-can-brand-socials="<?php echo $can_brand_socials ? 'true' : 'false'; ?>"
+	data-guidelines-acknowledged="<?php echo $guidelines_acknowledged ? 'true' : 'false'; ?>"
+	data-guidelines-url="<?php echo esc_url( $guidelines_url ); ?>"
 	data-network-sites="<?php echo esc_attr( $network_sites_json ); ?>"
 >
 	<div class="ec-studio-app__mount" data-ec-studio-app></div>

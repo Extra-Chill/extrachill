@@ -118,6 +118,9 @@ const EC_ANALYTICS_EVENT_SUBMIT_BLOCKED    = 'submit_blocked';
 const EC_ANALYTICS_EVENT_CALENDAR_QUERY    = 'calendar_query';
 const EC_ANALYTICS_CALENDAR_TRIGGERS       = array( 'search', 'date_range', 'scope', 'taxonomy_filter', 'clear', 'pagination', 'geo', 'initial' );
 
+/** Logged-out attendance login gate shown; contract documented with the attendance funnel below. */
+const EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED = 'attendance_login_prompted';
+
 /**
  * First-consumer experiment contract.
  *
@@ -149,6 +152,7 @@ const EC_ANALYTICS_PUBLIC_BROWSER_EVENTS = array(
 	EC_ANALYTICS_EVENT_FORM_START,
 	EC_ANALYTICS_EVENT_SUBMIT_BLOCKED,
 	EC_ANALYTICS_EVENT_CALENDAR_QUERY,
+	EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED,
 );
 
 /**
@@ -161,6 +165,54 @@ const EC_ANALYTICS_PUBLIC_BROWSER_EVENTS = array(
  * No contact details, flyer metadata, error messages, or other form values.
  */
 const EC_ANALYTICS_EVENT_SUBMISSION_RESULT = 'event_submission_result';
+
+/**
+ * "Where should my band play?" booking-intel lookup (Extra-Chill/extrachill#2251).
+ *
+ * - booking_intel_lookup (server-only, extrachill-events): reference_type
+ *   (`artist`), artist_term_id, city_term_id, venue_count, act_count,
+ *   inquiry_ready (venues offering an inquiry), cached (bool), surface
+ *   (`page`, `rest`, `cli`, `ability`). No IPs, names or free text.
+ * - booking_intel_inquiry_sent (server-only, extrachill-booking):
+ *   venue_term_id, surface (`where_to_play`). Recorded once per inquiry
+ *   receipt when the inquiry came from a lookup inquiry link.
+ * - Venue views from the results page are browser cta_click rows with
+ *   cta = EC_ANALYTICS_CTA_BOOKING_INTEL_VENUE_VIEW (the `data-ec-track`
+ *   override), so they pass the same write gate and is_bot stamp.
+ *
+ * Readers combine these with extrachill_analytics_human_events_sql().
+ */
+const EC_ANALYTICS_EVENT_BOOKING_INTEL_LOOKUP       = 'booking_intel_lookup';
+const EC_ANALYTICS_EVENT_BOOKING_INTEL_INQUIRY_SENT = 'booking_intel_inquiry_sent';
+const EC_ANALYTICS_CTA_BOOKING_INTEL_VENUE_VIEW     = 'booking_intel_venue_view';
+const EC_ANALYTICS_BOOKING_INTEL_EVENTS             = array(
+	EC_ANALYTICS_EVENT_BOOKING_INTEL_LOOKUP,
+	EC_ANALYTICS_EVENT_BOOKING_INTEL_INQUIRY_SENT,
+);
+
+/**
+ * "Where should you play next?" links into the booking-intel lookup from
+ * artist surfaces (Extra-Chill/extrachill#2332).
+ *
+ * Clicks are browser cta_click rows through the existing delegated CTA
+ * listener: cta = EC_ANALYTICS_CTA_WHERE_TO_PLAY_LINK (the `data-ec-track`
+ * override) and placement = one surface from
+ * EC_ANALYTICS_WHERE_TO_PLAY_LINK_SURFACES (the `data-ec-track-placement`
+ * override):
+ *
+ * - events_artist_archive     — the link on an Events artist page.
+ * - artist_claim_confirmation — the next step shown after a claim is filed.
+ * - artist_platform_manage    — the link on the owner's artist dashboard.
+ *
+ * The landing lookup itself is booking_intel_lookup (surface `page`). No
+ * names, emails or prefilled values are recorded: dest is host+path only.
+ */
+const EC_ANALYTICS_CTA_WHERE_TO_PLAY_LINK      = 'where_to_play_link';
+const EC_ANALYTICS_WHERE_TO_PLAY_LINK_SURFACES = array(
+	'events_artist_archive',
+	'artist_claim_confirmation',
+	'artist_platform_manage',
+);
 
 const EC_ANALYTICS_EVENT_SUBMISSION_FORM     = 'events_submission_form';
 const EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS = array(
@@ -258,10 +310,24 @@ const EC_ANALYTICS_EVENT_LOCAL_SCENE_PROMPT_COMPLETED = 'local_scene_prompt_comp
  * `blog_id`, `timing` (upcoming|ongoing|past), boolean `first_mark`, and
  * `source` (button|intent), and optional `context` (partner_rsvp). The generic
  * `cta_click` adapter records clicks through the button's `data-ec-track` id.
+ *
+ * `attendance_login_prompted` is the one browser-originated step: the
+ * logged-out attendance UI emits it once per page load per event when it
+ * actually shows the login/signup gate, through the
+ * `extrachill/track-attendance-login-prompted` ability. Its payload is closed:
+ * `event_id`, `blog_id`, `timing` (upcoming|ongoing|past), `action`
+ * (going|i_was_there|check_in) and optional `context` (partner_rsvp|past_hero).
+ * The visitor is logged out, so it never carries a `user_id`. The constant is
+ * declared beside the other browser events so the public adapter list can
+ * reference it.
  */
 const EC_ANALYTICS_EVENT_ATTENDANCE_MARKED         = 'attendance_marked';
 const EC_ANALYTICS_EVENT_ATTENDANCE_UNMARKED       = 'attendance_unmarked';
 const EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED = 'attendance_intent_resumed';
+
+const EC_ANALYTICS_ATTENDANCE_TIMINGS         = array( 'upcoming', 'ongoing', 'past' );
+const EC_ANALYTICS_ATTENDANCE_PROMPT_ACTIONS  = array( 'going', 'i_was_there', 'check_in' );
+const EC_ANALYTICS_ATTENDANCE_PROMPT_CONTEXTS = array( 'partner_rsvp', 'past_hero' );
 
 /**
  * Local Scene digest subscription events (Extra-Chill/extrachill-events#962).
@@ -314,6 +380,22 @@ const EC_ANALYTICS_EVENT_ARTIST_PROFILE_FIRST_PUBLISH = 'artist_profile_first_pu
  * save shows up as editor pageviews with no matching saves.
  */
 const EC_ANALYTICS_EVENT_ARTIST_LINK_PAGE_SAVED = 'artist_link_page_saved';
+
+/**
+ * Claim-this-artist path (extrachill#2232): an unclaimed Events artist page
+ * converts a visitor into a reviewed artist member.
+ *
+ *   artist_claim_cta_clicked — the "Claim this artist" CTA was followed,
+ *     logged in or not (anonymous visitor_id stitches the later steps).
+ *   artist_claim_submitted   — a signed-in member filed a pending claim.
+ *   artist_claim_approved    — an operator approved it and the term is bound.
+ *
+ * Payloads carry only server-owned integers: `user_id`, `artist_term_id`,
+ * `claim_id`, and on approval `artist_id`. No names, emails or URLs.
+ */
+const EC_ANALYTICS_EVENT_ARTIST_CLAIM_CTA_CLICKED = 'artist_claim_cta_clicked';
+const EC_ANALYTICS_EVENT_ARTIST_CLAIM_SUBMITTED   = 'artist_claim_submitted';
+const EC_ANALYTICS_EVENT_ARTIST_CLAIM_APPROVED    = 'artist_claim_approved';
 
 const EC_ANALYTICS_ARTIST_ACCESS_GRANTED_SOURCE_ONBOARDING = 'onboarding';
 const EC_ANALYTICS_ARTIST_ACCESS_GRANTED_METHODS           = array(
@@ -404,6 +486,7 @@ const EC_ANALYTICS_LOCAL_SCENE_PROMPT_EVENTS = array(
  * @var string[]
  */
 const EC_ANALYTICS_ATTENDANCE_FUNNEL_EVENTS = array(
+	EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED,
 	EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED,
 	EC_ANALYTICS_EVENT_ATTENDANCE_MARKED,
 	EC_ANALYTICS_EVENT_ATTENDANCE_UNMARKED,
@@ -442,6 +525,21 @@ const EC_ANALYTICS_ARTIST_ACCESS_EVENTS = array(
 	EC_ANALYTICS_EVENT_ARTIST_ACCESS_REQUESTED,
 	EC_ANALYTICS_EVENT_ARTIST_ACCESS_APPROVED,
 	EC_ANALYTICS_EVENT_ARTIST_ACCESS_GRANTED,
+	EC_ANALYTICS_EVENT_ARTIST_CLAIM_CTA_CLICKED,
+	EC_ANALYTICS_EVENT_ARTIST_CLAIM_SUBMITTED,
+	EC_ANALYTICS_EVENT_ARTIST_CLAIM_APPROVED,
+);
+
+/**
+ * The claim-this-artist path, in lifecycle order. A subset of the access
+ * events so the activation reader reports it next to request/approve/grant.
+ *
+ * @var string[]
+ */
+const EC_ANALYTICS_ARTIST_CLAIM_EVENTS = array(
+	EC_ANALYTICS_EVENT_ARTIST_CLAIM_CTA_CLICKED,
+	EC_ANALYTICS_EVENT_ARTIST_CLAIM_SUBMITTED,
+	EC_ANALYTICS_EVENT_ARTIST_CLAIM_APPROVED,
 );
 
 /**

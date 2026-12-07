@@ -36,6 +36,8 @@
 			<exclude>tests/Unit/Core/DataMachineSettingsTest.php</exclude>
 			<exclude>tests/Unit/Core/EventPublicationEmailProviderTest.php</exclude>
 			<exclude>tests/Unit/Core/SubmitCtasTest.php</exclude>
+			<exclude>tests/Unit/Core/ArtistClaimCtaTest.php</exclude>
+			<exclude>tests/Unit/Core/ArtistWhereToPlayLinkTest.php</exclude>
 			<exclude>tests/Unit/Core/SubmitLandingTest.php</exclude>
 			<exclude>tests/Unit/Abilities/SubmissionTrustPolicyTest.php</exclude>
 			<exclude>tests/Unit/Abilities/PendingEventSubmissionsAbilityTest.php</exclude>
@@ -48,6 +50,7 @@
 			<exclude>tests/Unit/Core/DataMachineEventsAbilityCapabilitiesTest.php</exclude>
 			<exclude>tests/Unit/Core/NearMeCityRowsTest.php</exclude>
 			<exclude>tests/Unit/Core/SearchSuggestionsTest.php</exclude>
+			<exclude>tests/Unit/Core/SweatpantsRendererTest.php</exclude>
 			<exclude>tests/Unit/Core/PriorityPromoterTest.php</exclude>
 			<!-- Pure-PHP Eventbrite import test with file-level doubles; runs in
 			     phpunit-eventbrite-import-unit.xml.dist. -->
@@ -67,6 +70,8 @@
 			<exclude>tests/Unit/Core/VenueCalendarFeedSyncTest.php</exclude>
 			<exclude>tests/Unit/Core/VenueCalendarFeedTest.php</exclude>
 			<file>tests/Unit/Abilities/VenueQualificationTicketmasterPrecheckTest.php</file>
+			<file>tests/Unit/Abilities/VenueQualificationDeadlineTest.php</file>
+			<file>tests/Unit/Abilities/VenueQualificationHeadlessRetryTest.php</file>
 			<file>tests/Unit/Abilities/ArtistUrlImportNotificationTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionExecuteDirectAuthContextTest.php</file>
 			<file>tests/Unit/Abilities/EventSubmissionWorkflowStepShapeTest.php</file>
@@ -81,6 +86,7 @@
 			<file>tests/Unit/Abilities/EventRoundupPartnerLogoPathTest.php</file>
 			<file>tests/Unit/Core/VenueTierVocabularyTest.php</file>
 			<file>tests/Unit/Templates/EventRoundupSlidePlanTest.php</file>
+			<file>tests/Unit/Core/EventDateOnlyTest.php</file>
 			<file>tests/Unit/Templates/EventRoundupCoBrandTest.php</file>
 			<file>tests/Unit/Templates/EventPosterTemplateTest.php</file>
 			<file>tests/Unit/Core/VenueExpansionPlanTest.php</file>

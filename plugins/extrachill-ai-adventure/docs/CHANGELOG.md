@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.8] - 2026-12-05
+
+### Fixed
+- pass string error code to authoring validation error collector
+
 ## [1.3.7] - 2026-11-30
 
 ### Fixed

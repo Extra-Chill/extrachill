@@ -530,3 +530,36 @@ function ec_artist_identity_term_changed( $term_id, $tt_id, $taxonomy ) {
 add_action( 'created_term', 'ec_artist_identity_term_changed', 10, 3 );
 add_action( 'edited_term', 'ec_artist_identity_term_changed', 10, 3 );
 add_action( 'delete_term', 'ec_artist_identity_term_changed', 10, 3 );
+
+/**
+ * Read the public update stamp of the published artist profile with a slug.
+ *
+ * In-process read of the artist blog for page renders, which must not make
+ * cross-site HTTP requests. Uses the cached identity for the permalink and
+ * reads only the profile's modified date, never its content.
+ *
+ * @param string $slug Artist slug (the profile's post_name).
+ * @return array{link:string,modified_gmt:string}|null Profile stamp, or null when there is no published profile.
+ */
+function ec_get_artist_profile_activity( $slug ) {
+	$identity = ec_get_artist_identity( array( 'slug' => (string) $slug ) );
+	if ( null === $identity || 'publish' !== $identity['status'] || '' === $identity['permalink'] || 0 >= $identity['profile_id'] ) {
+		return null;
+	}
+
+	$profile_id   = (int) $identity['profile_id'];
+	$modified_gmt = (string) ec_with_blog(
+		(int) ec_get_blog_id( 'artist' ),
+		static function () use ( $profile_id ) {
+			return get_post_field( 'post_modified_gmt', $profile_id );
+		}
+	);
+	if ( '' === $modified_gmt || '0000-00-00 00:00:00' === $modified_gmt ) {
+		return null;
+	}
+
+	return array(
+		'link'         => $identity['permalink'],
+		'modified_gmt' => str_replace( ' ', 'T', $modified_gmt ) . '+00:00',
+	);
+}

@@ -2,9 +2,11 @@
 /**
  * Guest list page — /events/{slug}/guest-list (extrachill#433).
  *
- * Hosts (anyone who manages the event) get the host screen instead
- * (templates/guest-list-door.php, extrachill#1246, #1702), even when the
- * guest list is off and there are no tickets. Guests get the view for
+ * Hosts and door staff (anyone who manages the event) get the door view
+ * instead (templates/guest-list-door.php, extrachill#1246, #1702, #2231),
+ * even when the guest list is off and there are no tickets. People who may
+ * set the show up also get /guest-list/setup/ (templates/guest-list-setup.php)
+ * and /guest-list/tickets/ (templates/ticket-setup.php). Guests get the view for
  * the event's access mode: password mode asks for a name and password,
  * host_list mode says the host manages the list, going mode points to the
  * Going button. A pass link (?pass=) opens the pass in every mode with no
@@ -31,17 +33,30 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 $event_id = (int) get_queried_object_id();
-$view     = extrachill_events_guest_list_page_view( $event_id, (int) get_current_user_id() );
+$view     = extrachill_events_guest_list_page_view( $event_id, (int) get_current_user_id(), extrachill_events_guest_list_subview() );
 
-// Hosts get the host screen (extrachill#1246, #1702) and nothing else.
+// Hosts and door staff get the door view (extrachill#1246, #1702, #2231)
+// and nothing else: a minimal document with no theme header or footer.
 if ( 'door' === $view ) {
-	// No community widget or Back to Events Calendar under the host screen (extrachill#2221).
+	extrachill_events_render_door_document( $event_id );
+	return;
+}
+
+// People who may set the show up get the setup screen or the ticket setup
+// page (extrachill#2231) with the site header, minus the footer extras.
+if ( 'setup' === $view || 'tickets' === $view ) {
 	extrachill_events_host_screen_drop_site_chrome();
 	get_header();
 	?>
 	<main class="extrachill-content ec-guest-list-page">
 		<div class="content-column">
-			<?php extrachill_events_render_guest_list_door( $event_id ); ?>
+			<?php
+			if ( 'setup' === $view ) {
+				extrachill_events_render_guest_list_setup( $event_id );
+			} else {
+				extrachill_events_render_ticket_setup( $event_id );
+			}
+			?>
 		</div>
 	</main>
 	<?php

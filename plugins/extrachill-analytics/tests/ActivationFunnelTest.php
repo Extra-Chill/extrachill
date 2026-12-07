@@ -97,11 +97,11 @@ final class ActivationFunnelTest extends Extrachill_Analytics_TestCase {
 		$response = extrachill_analytics_ability_get_activation_funnel( array( 'days' => 28 ) );
 
 		$this->assertSame(
-			array( 'artist_access_requested', 'artist_access_approved', 'artist_access_granted' ),
+			array( 'artist_access_requested', 'artist_access_approved', 'artist_access_granted', 'artist_claim_cta_clicked', 'artist_claim_submitted', 'artist_claim_approved' ),
 			array_column( $response['access_paths'], 'event_type' )
 		);
-		$this->assertSame( array( 1, 1, 1 ), array_column( $response['access_paths'], 'people' ) );
-		$this->assertSame( array( 1, 1, 2 ), array_column( $response['access_paths'], 'events' ) );
+		$this->assertSame( array( 1, 1, 1, 0, 0, 0 ), array_column( $response['access_paths'], 'people' ) );
+		$this->assertSame( array( 1, 1, 2, 0, 0, 0 ), array_column( $response['access_paths'], 'events' ) );
 		$this->assertSame( array( 1, 0, 0 ), array_column( $response['steps'], 'people' ) );
 	}
 

@@ -12,17 +12,20 @@ if ( ! defined( 'ABSPATH' ) ) {
 require_once __DIR__ . '/interactivity-rsvp-pass.php';
 
 /**
- * Render the host guest-list panel (settings, counts, share link, QR, band
- * invites and requests). It lives in the host tools section of the host
- * screen on /guest-list (extrachill#1702) and in the wp-admin perk meta box;
- * the event page no longer shows it.
+ * Render one part of the host guest-list panel (extrachill#1702, #2231).
+ *
+ * The /guest-list/setup/ screen renders each part in its own collapsible
+ * (settings, share, add, bands), the ticket setup page renders 'tickets',
+ * and the wp-admin perk meta box renders the formless '' part. The event
+ * page no longer shows it.
  *
  * Renders nothing unless the current user can manage the event.
  *
- * @param int  $event_id Event post ID.
- * @param bool $settings Whether to include the password/capacity form (read by the template).
+ * @param int    $event_id Event post ID.
+ * @param bool   $settings Whether forms may render (read by the template).
+ * @param string $part     '' (meta box), 'settings', 'share', 'add', 'bands' or 'tickets' (read by the template).
  */
-function extrachill_events_render_guest_list_management( int $event_id, bool $settings = false ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- $settings is read by the included template.
+function extrachill_events_render_guest_list_management( int $event_id, bool $settings = false, string $part = '' ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- $settings and $part are read by the included template.
 	if ( 'data_machine_events' !== get_post_type( $event_id ) || ! extrachill_events_user_can_manage_event( get_current_user_id(), $event_id ) ) {
 		return;
 	}
@@ -54,28 +57,24 @@ function extrachill_events_save_guest_list_management(): void {
 		wp_die( esc_html__( 'Guest list settings are unavailable.', 'extrachill-events' ), '', array( 'response' => 503 ) );
 	}
 
-	$input                    = array(
-		'event'              => (string) $event_id,
-		'enabled'            => true,
-		'capacity'           => isset( $_POST['capacity'] ) ? absint( $_POST['capacity'] ) : 0,
-		// Unchecked box = off: the checkbox always renders with this form.
-		'allotments_enabled' => ! empty( $_POST['allotments_enabled'] ),
-	);
-	$input['tickets_enabled'] = ! empty( $_POST['tickets_enabled'] );
-	$input['ticket_quantity'] = isset( $_POST['ticket_quantity'] ) ? (int) $_POST['ticket_quantity'] : 0;
-	$input['ticket_types']    = extrachill_events_guest_list_posted_ticket_types( isset( $_POST['ticket_types'] ) ? wp_unslash( $_POST['ticket_types'] ) : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
-	$input['ticket_codes']    = extrachill_events_guest_list_posted_ticket_codes( isset( $_POST['ticket_codes'] ) ? wp_unslash( $_POST['ticket_codes'] ) : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
-	if ( ! $input['ticket_types'] ) {
-		// No types left: there is nothing to sell.
-		$input['ticket_price_minor'] = 0;
+	// Which form posted (extrachill#2231): Guest list settings on the setup
+	// screen ('guest_list') or the ticket setup page ('tickets'). Each sends
+	// only its own fields, so saving one never resets the other; the
+	// ability keeps every omitted field as it is.
+	$form = isset( $_POST['ec_settings_form'] ) ? sanitize_key( wp_unslash( $_POST['ec_settings_form'] ) ) : '';
+	$form = in_array( $form, array( 'guest_list', 'tickets' ), true ) ? $form : 'guest_list';
+
+	$input = array( 'event' => (string) $event_id );
+	if ( 'tickets' === $form ) {
+		extrachill_events_save_ticket_setup( $ability, $input );
+		return;
 	}
-	if ( ! empty( $_POST['ticket_seller'] ) && is_string( $_POST['ticket_seller'] ) ) {
-		$seller_parts           = explode( ':', sanitize_text_field( wp_unslash( $_POST['ticket_seller'] ) ), 2 );
-		$input['ticket_seller'] = array(
-			'type' => $seller_parts[0],
-			'id'   => (int) ( $seller_parts[1] ?? 0 ),
-		);
-	}
+
+	$input['enabled']  = true;
+	$input['capacity'] = isset( $_POST['capacity'] ) ? absint( $_POST['capacity'] ) : 0;
+	// Unchecked box = off: the checkbox always renders with this form.
+	$input['allotments_enabled'] = ! empty( $_POST['allotments_enabled'] );
+
 	$password = isset( $_POST['password'] ) ? (string) wp_unslash( $_POST['password'] ) : ''; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Passwords are hashed, not sanitized.
 	if ( '' !== $password ) {
 		$input['password'] = $password;
@@ -106,6 +105,43 @@ function extrachill_events_save_guest_list_management(): void {
 	exit;
 }
 add_action( 'admin_post_ec_guest_list_settings', 'extrachill_events_save_guest_list_management' );
+
+/**
+ * Save the ticket setup page (extrachill#2231): ticket on/off, total,
+ * types, codes and the seller, through extrachill/set-event-perk. The
+ * guest list's own settings are not sent, so they stay as they are.
+ *
+ * @param \WP_Ability $ability The extrachill/set-event-perk ability.
+ * @param array       $input   Ability input with `event` set.
+ */
+function extrachill_events_save_ticket_setup( \WP_Ability $ability, array $input ): void {
+	// phpcs:disable WordPress.Security.NonceVerification.Missing -- Verified by extrachill_events_save_guest_list_management().
+	$event_id                 = (int) $input['event'];
+	$input['tickets_enabled'] = ! empty( $_POST['tickets_enabled'] );
+	$input['ticket_quantity'] = isset( $_POST['ticket_quantity'] ) ? (int) $_POST['ticket_quantity'] : 0;
+	$input['ticket_types']    = extrachill_events_guest_list_posted_ticket_types( isset( $_POST['ticket_types'] ) ? wp_unslash( $_POST['ticket_types'] ) : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
+	$input['ticket_codes']    = extrachill_events_guest_list_posted_ticket_codes( isset( $_POST['ticket_codes'] ) ? wp_unslash( $_POST['ticket_codes'] ) : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
+	if ( ! $input['ticket_types'] ) {
+		// No types left: there is nothing to sell.
+		$input['ticket_price_minor'] = 0;
+	}
+	if ( ! empty( $_POST['ticket_seller'] ) && is_string( $_POST['ticket_seller'] ) ) {
+		$seller_parts           = explode( ':', sanitize_text_field( wp_unslash( $_POST['ticket_seller'] ) ), 2 );
+		$input['ticket_seller'] = array(
+			'type' => $seller_parts[0],
+			'id'   => (int) ( $seller_parts[1] ?? 0 ),
+		);
+	}
+	// phpcs:enable WordPress.Security.NonceVerification.Missing
+
+	$result = $ability->execute( $input );
+	if ( is_wp_error( $result ) ) {
+		wp_die( esc_html( $result->get_error_message() ), '', array( 'response' => 400 ) );
+	}
+
+	wp_safe_redirect( extrachill_events_ticket_setup_url( $event_id, array( 'ec_tickets_saved' => '1' ) ) );
+	exit;
+}
 
 /**
  * Dollars typed into the host form, in cents. Blank is null.
@@ -297,15 +333,25 @@ function extrachill_events_add_guest_list_name_from_panel(): void {
 		)
 	);
 
-	wp_safe_redirect( extrachill_events_guest_list_host_tools_url( $event_id, 'ec-guest-list-management', array( 'ec_guest_added' => rawurlencode( (string) ( $result['code'] ?? '' ) ) ) ) );
+	wp_safe_redirect( extrachill_events_guest_list_host_tools_url( $event_id, 'ec-guest-list-add', array( 'ec_guest_added' => rawurlencode( (string) ( $result['code'] ?? '' ) ) ) ) );
 	exit;
 }
 add_action( 'admin_post_ec_guest_list_add', 'extrachill_events_add_guest_list_name_from_panel' );
 
 /**
- * Door view "Add names" form (extrachill#1246): a pasted list and/or a
- * CSV/TXT upload, one name per line, through extrachill/add-guest-list-names.
- * The upload is read as text and parsed server-side; it is never stored.
+ * Setup screen Import list form (extrachill#1246, #2231): one box to type
+ * or paste names and one Add a file, through the handlers that already
+ * existed. The file goes where its kind belongs:
+ *
+ * - a photo or screenshot (JPG, PNG, WebP, HEIC) is read for review first
+ *   (extrachill#2175, #2204): nothing is added until the host checks the
+ *   names and taps Add names, and those names are marked "Photo import";
+ * - a ticket vendor's buyer spreadsheet (extrachill#2207) goes to the
+ *   ticket list import, with the vendor detected from its headers
+ *   (extrachill_events_detect_ticket_import_vendor());
+ * - any other .csv or .txt is a list of names, one per line.
+ *
+ * Uploads are read once and never stored.
  */
 function extrachill_events_bulk_add_guest_list_names_from_door(): void {
 	$event_id = isset( $_POST['event_id'] ) ? absint( $_POST['event_id'] ) : 0;
@@ -317,29 +363,41 @@ function extrachill_events_bulk_add_guest_list_names_from_door(): void {
 		'not_added'      => 0,
 	);
 	$batches = array();
+	$args    = array();
 
 	// Named door list (extrachill#1143); blank is the guest list.
 	$list = isset( $_POST['list'] ) ? sanitize_text_field( wp_unslash( $_POST['list'] ) ) : '';
 
 	$pasted = isset( $_POST['names'] ) ? sanitize_textarea_field( wp_unslash( $_POST['names'] ) ) : '';
+	// Names the host checked after a photo was read (extrachill#2231).
+	$source = isset( $_POST['names_source'] ) && 'photo' === sanitize_key( wp_unslash( $_POST['names_source'] ) ) ? 'photo' : '';
 
-	// A photo or screenshot is read for review first (extrachill#2175):
-	// nothing is added until the host checks the names and taps Add names.
+	$file = $_FILES['names_file'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Upload metadata; validated below, read once, never stored.
+	$file = is_array( $file ) && UPLOAD_ERR_NO_FILE !== (int) ( $file['error'] ?? UPLOAD_ERR_NO_FILE ) ? $file : null;
+	// The photo field from before #2231 still works.
 	$image = $_FILES['names_image'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Upload metadata; validated by the ability, read once, then deleted.
-	if ( is_array( $image ) && UPLOAD_ERR_NO_FILE !== (int) ( $image['error'] ?? UPLOAD_ERR_NO_FILE ) ) {
+	$image = is_array( $image ) && UPLOAD_ERR_NO_FILE !== (int) ( $image['error'] ?? UPLOAD_ERR_NO_FILE ) ? $image : null;
+	$kind  = null !== $file ? extrachill_events_guest_list_import_file_kind( (string) ( $file['name'] ?? '' ) ) : '';
+	if ( 'image' === $kind ) {
+		$image = $file;
+		$file  = null;
+	}
+
+	// A photo or screenshot is read for review first (extrachill#2175).
+	if ( null !== $image ) {
 		extrachill_events_review_guest_list_image_names( $event_id, $image, $pasted );
 	}
 
 	if ( '' !== trim( $pasted ) ) {
-		$batches[] = array( $pasted, 'text' );
+		$batches[] = array( $pasted, 'text', $source );
 	}
 
-	$file = $_FILES['names_file'] ?? null; // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Upload metadata; contents are parsed as text, never stored as a file.
-	if ( is_array( $file ) && UPLOAD_ERR_NO_FILE !== (int) ( $file['error'] ?? UPLOAD_ERR_NO_FILE ) ) {
-		$extension = strtolower( (string) pathinfo( (string) ( $file['name'] ?? '' ), PATHINFO_EXTENSION ) );
-		if ( UPLOAD_ERR_OK !== (int) $file['error'] || ! is_uploaded_file( (string) $file['tmp_name'] ) || ! in_array( $extension, array( 'csv', 'txt' ), true ) ) {
+	$vendor_csv = '';
+	$vendor     = '';
+	if ( null !== $file ) {
+		if ( '' === $kind || UPLOAD_ERR_OK !== (int) $file['error'] || ! is_uploaded_file( (string) $file['tmp_name'] ) ) {
 			wp_die(
-				esc_html__( 'Upload a .csv or .txt file with one name per line.', 'extrachill-events' ),
+				esc_html__( 'Add a photo of a list, a spreadsheet, or a text file with one name per line.', 'extrachill-events' ),
 				'',
 				array(
 					'response'  => 400,
@@ -347,7 +405,21 @@ function extrachill_events_bulk_add_guest_list_names_from_door(): void {
 				)
 			);
 		}
-		if ( (int) $file['size'] > EXTRACHILL_EVENTS_GUEST_LIST_BULK_MAX_BYTES ) {
+		if ( (int) $file['size'] > ( defined( 'EXTRACHILL_EVENTS_EVENTBRITE_MAX_BYTES' ) ? EXTRACHILL_EVENTS_EVENTBRITE_MAX_BYTES : 2097152 ) ) {
+			wp_die(
+				esc_html__( 'That file is too large. Export only this show\'s list.', 'extrachill-events' ),
+				'',
+				array(
+					'response'  => 413,
+					'back_link' => true,
+				)
+			);
+		}
+		$contents = (string) file_get_contents( (string) $file['tmp_name'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading the PHP upload temp file.
+		$vendor   = 'csv' === $kind && function_exists( 'extrachill_events_detect_ticket_import_vendor' ) ? extrachill_events_detect_ticket_import_vendor( $contents ) : '';
+		if ( '' !== $vendor ) {
+			$vendor_csv = $contents;
+		} elseif ( (int) $file['size'] > EXTRACHILL_EVENTS_GUEST_LIST_BULK_MAX_BYTES ) {
 			wp_die(
 				esc_html__( 'That file is too large. Upload a list of names only.', 'extrachill-events' ),
 				'',
@@ -356,16 +428,14 @@ function extrachill_events_bulk_add_guest_list_names_from_door(): void {
 					'back_link' => true,
 				)
 			);
+		} else {
+			$batches[] = array( $contents, 'csv' === $kind ? 'csv' : 'text', '' );
 		}
-		$batches[] = array(
-			(string) file_get_contents( (string) $file['tmp_name'] ), // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Reading the PHP upload temp file.
-			'csv' === $extension ? 'csv' : 'text',
-		);
 	}
 
-	if ( ! $batches ) {
+	if ( ! $batches && '' === $vendor_csv ) {
 		wp_die(
-			esc_html__( 'Paste names or choose a file, one name per line.', 'extrachill-events' ),
+			esc_html__( 'Type names or add a file.', 'extrachill-events' ),
 			'',
 			array(
 				'response'  => 400,
@@ -382,15 +452,43 @@ function extrachill_events_bulk_add_guest_list_names_from_door(): void {
 				'names'    => $batch[0],
 				'format'   => $batch[1],
 				'list'     => $list,
+				'source'   => $batch[2],
 			)
 		);
 		foreach ( array_keys( $totals ) as $key ) {
 			$totals[ $key ] += (int) ( $result[ $key ] ?? 0 );
 		}
 	}
+	if ( $batches ) {
+		$args['ec_names_added'] = implode( '.', $totals );
+	}
+	// A buyer spreadsheet: the ticket list import, on the detected vendor's list.
+	if ( '' !== $vendor_csv ) {
+		$args += extrachill_events_eventbrite_import_summary( $event_id, $vendor_csv, 'door_list', $vendor );
 
-	wp_safe_redirect( add_query_arg( 'ec_names_added', implode( '.', $totals ), extrachill_events_guest_list_url( $event_id ) ) . '#ec-guest-list-door' );
+		$args['ec_import_vendor'] = $vendor;
+	}
+
+	wp_safe_redirect( extrachill_events_guest_list_setup_url( $event_id, 'import-list', $args ) );
 	exit;
+}
+
+/**
+ * What an Import list file is, from its name (extrachill#2231).
+ *
+ * @param string $filename Uploaded file name.
+ * @return string 'image', 'csv', 'text', or '' when it is none of these.
+ */
+function extrachill_events_guest_list_import_file_kind( string $filename ): string {
+	$extension = strtolower( (string) pathinfo( $filename, PATHINFO_EXTENSION ) );
+	if ( in_array( $extension, array( 'jpg', 'jpeg', 'png', 'webp', 'heic', 'heif' ), true ) ) {
+		return 'image';
+	}
+	if ( 'csv' === $extension ) {
+		return 'csv';
+	}
+
+	return 'txt' === $extension ? 'text' : '';
 }
 add_action( 'admin_post_ec_guest_list_bulk_add', 'extrachill_events_bulk_add_guest_list_names_from_door' );
 
@@ -424,7 +522,7 @@ function extrachill_events_review_guest_list_image_names( int $event_id, array $
 		15 * MINUTE_IN_SECONDS
 	);
 
-	wp_safe_redirect( add_query_arg( 'ec_image_names', '1', extrachill_events_guest_list_url( $event_id ) ) . '#ec-guest-list-door-names' );
+	wp_safe_redirect( extrachill_events_guest_list_setup_url( $event_id, 'import-list', array( 'ec_image_names' => '1' ), 'ec-import-names' ) );
 	exit;
 }
 

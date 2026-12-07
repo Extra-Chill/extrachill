@@ -16,7 +16,7 @@ Upvote changes are reflected directly in the total. Points from a new topic or r
 
 ## Why did I not get a notification?
 
-Notifications cover replies to topics you are subscribed to and mentions in forum posts. They are not alerts for every post. Check the **Notifications** page and make sure you chose to hear about the discussion when that option was offered.
+Notifications can cover replies to topics you started, replies to topics you are subscribed to, mentions in forum posts, replies to your comments on articles or events, and comments on a show you are going to. They are not alerts for every post. Check the **Notifications** page. **Auto-subscribe to replies** is on by default and subscribes you automatically to topics you reply to. If you turned it off, you only hear about replies to topics you started or subscribed to yourself. Open **Settings** → **Notifications** to check this setting and whether email notifications or push notifications through the Extra Chill app are turned on.
 
 ## Can I remove an upvote?
 

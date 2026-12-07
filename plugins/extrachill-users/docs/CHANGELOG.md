@@ -1,5 +1,23 @@
 # Changelog
 
+## [0.86.0] - 2026-12-07
+
+### Added
+- team claims queue in the Studio Review tab, review_team_claims capability, claim notifications and CLI
+
+## [0.85.0] - 2026-12-06
+
+### Added
+- count Local Scene digest subscribers and calendar demand per city
+
+### Fixed
+- scan network blog-id helpers for PHPStan
+
+## [0.84.0] - 2026-12-05
+
+### Added
+- Claim this artist CTA on events artist pages, on the team claim flow
+
 ## [0.83.1] - 2026-12-04
 
 ### Fixed

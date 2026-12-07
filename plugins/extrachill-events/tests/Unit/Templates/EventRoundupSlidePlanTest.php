@@ -285,6 +285,38 @@ final class EventRoundupSlidePlanTest extends BookingTestCase {
 		$this->assertSame( '7:00 PM', EventRoundupTemplate::format_times( $events[1] ) );
 	}
 
+	public function test_date_only_events_show_no_time_but_real_midnight_does(): void {
+		$date_only = array(
+			'post'       => (object) array( 'post_title' => 'Nicky Jam' ),
+			'event_data' => array(
+				'venue'    => 'SeaWorld Orlando',
+				'dateOnly' => true,
+			),
+		);
+		// Legacy hydration that still carries the stored midnight alongside the flag.
+		$flagged_midnight                            = $date_only;
+		$flagged_midnight['event_data']['startTime'] = '00:00:00';
+		$real_midnight                               = $this->show( 'Late Set', 'Pour House', '00:00:00' );
+
+		$this->assertSame( '', EventRoundupTemplate::format_times( $date_only ) );
+		$this->assertSame( '', EventRoundupTemplate::format_times( $flagged_midnight ) );
+		$this->assertSame( '12:00 AM', EventRoundupTemplate::format_times( $real_midnight ) );
+
+		$groups = EventRoundupTemplate::merge_repeat_sets(
+			array(
+				'2026-11-06' => array(
+					'date_obj' => new DateTime( '2026-11-06' ),
+					'events'   => array( $flagged_midnight, $real_midnight, $this->show( 'Opener', 'Pour House', '19:00:00' ) ),
+				),
+			)
+		);
+		$events = $groups['2026-11-06']['events'];
+		$this->assertSame( array( 'Late Set', 'Opener', 'Nicky Jam' ), array_map( static fn( $e ) => $e['post']->post_title, $events ), 'Date-only events sort last, a real midnight show first.' );
+		$this->assertSame( array(), $events[2]['times'] );
+		$this->assertSame( '', EventRoundupTemplate::format_times( $events[2] ) );
+		$this->assertSame( '12:00 AM', EventRoundupTemplate::format_times( $events[0] ) );
+	}
+
 	public function test_format_times_spells_out_both_halves_across_noon(): void {
 		$this->assertSame( '11:00 AM & 2:00 PM', EventRoundupTemplate::format_times( array( 'times' => array( '11:00:00', '14:00:00' ) ) ) );
 		$this->assertSame( '', EventRoundupTemplate::format_times( array( 'event_data' => array() ) ) );

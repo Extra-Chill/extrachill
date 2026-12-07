@@ -17,7 +17,7 @@ $search_data    = extrachill_get_search_results();
 $search_results = $search_data['results'];
 $total_results  = $search_data['total'];
 $search_term    = get_search_query( false );
-$snippet_term   = $search_data['fallback']['name'] ?? $search_term;
+$snippet_term   = $search_data['corrected_to'] ?? $search_term;
 $current_page   = max( 1, get_query_var( 'paged' ) );
 $posts_per_page = get_option( 'posts_per_page', 10 );
 ?>

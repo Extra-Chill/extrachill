@@ -47,6 +47,7 @@
   "inc/Core/booking-ui.php",
   "inc/Core/booking-venue-settings.php",
   "inc/Core/booking-console.php",
+  "inc/Core/where-to-play-handoff.php",
   "inc/templates/booking-embed.php",
   "blocks/venue-booking-inquiry/"
 ]

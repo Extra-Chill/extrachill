@@ -51,8 +51,10 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( 'attendance_marked', EC_ANALYTICS_EVENT_ATTENDANCE_MARKED );
 		$this->assertSame( 'attendance_unmarked', EC_ANALYTICS_EVENT_ATTENDANCE_UNMARKED );
 		$this->assertSame( 'attendance_intent_resumed', EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED );
+		$this->assertSame( 'attendance_login_prompted', EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED );
 		$this->assertSame(
 			array(
+				EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED,
 				EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED,
 				EC_ANALYTICS_EVENT_ATTENDANCE_MARKED,
 				EC_ANALYTICS_EVENT_ATTENDANCE_UNMARKED,
@@ -63,7 +65,10 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( array( EC_ANALYTICS_EVENT_LOCAL_SCENE_DIGEST_SUBSCRIBED ), EC_ANALYTICS_LOCAL_SCENE_DIGEST_EVENTS );
 		$this->assertContains( EC_ANALYTICS_EVENT_ATTENDANCE_MARKED, extrachill_analytics_experiment_outcome_types() );
 		$this->assertContains( EC_ANALYTICS_EVENT_LOCAL_SCENE_DIGEST_SUBSCRIBED, extrachill_analytics_experiment_outcome_types() );
-		foreach ( array_merge( EC_ANALYTICS_ATTENDANCE_FUNNEL_EVENTS, EC_ANALYTICS_LOCAL_SCENE_DIGEST_EVENTS ) as $server_only ) {
+		// The login gate is the one browser-originated attendance step.
+		$this->assertContains( EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED, EC_ANALYTICS_PUBLIC_BROWSER_EVENTS );
+		$server_only_attendance = array_diff( EC_ANALYTICS_ATTENDANCE_FUNNEL_EVENTS, array( EC_ANALYTICS_EVENT_ATTENDANCE_LOGIN_PROMPTED ) );
+		foreach ( array_merge( $server_only_attendance, EC_ANALYTICS_LOCAL_SCENE_DIGEST_EVENTS ) as $server_only ) {
 			$this->assertNotContains( $server_only, EC_ANALYTICS_PUBLIC_BROWSER_EVENTS );
 		}
 		$this->assertSame( 'mcp_session_started', EC_ANALYTICS_EVENT_MCP_SESSION_STARTED );
@@ -80,9 +85,27 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 				EC_ANALYTICS_EVENT_ARTIST_ACCESS_REQUESTED,
 				EC_ANALYTICS_EVENT_ARTIST_ACCESS_APPROVED,
 				EC_ANALYTICS_EVENT_ARTIST_ACCESS_GRANTED,
+				EC_ANALYTICS_EVENT_ARTIST_CLAIM_CTA_CLICKED,
+				EC_ANALYTICS_EVENT_ARTIST_CLAIM_SUBMITTED,
+				EC_ANALYTICS_EVENT_ARTIST_CLAIM_APPROVED,
 			),
 			EC_ANALYTICS_ARTIST_ACCESS_EVENTS
 		);
+		$this->assertSame( 'artist_claim_cta_clicked', EC_ANALYTICS_EVENT_ARTIST_CLAIM_CTA_CLICKED );
+		$this->assertSame( 'artist_claim_submitted', EC_ANALYTICS_EVENT_ARTIST_CLAIM_SUBMITTED );
+		$this->assertSame( 'artist_claim_approved', EC_ANALYTICS_EVENT_ARTIST_CLAIM_APPROVED );
+		$this->assertSame(
+			array(
+				EC_ANALYTICS_EVENT_ARTIST_CLAIM_CTA_CLICKED,
+				EC_ANALYTICS_EVENT_ARTIST_CLAIM_SUBMITTED,
+				EC_ANALYTICS_EVENT_ARTIST_CLAIM_APPROVED,
+			),
+			EC_ANALYTICS_ARTIST_CLAIM_EVENTS
+		);
+		foreach ( EC_ANALYTICS_ARTIST_CLAIM_EVENTS as $claim_event ) {
+			$this->assertContains( $claim_event, EC_ANALYTICS_ARTIST_ACCESS_EVENTS );
+			$this->assertNotContains( $claim_event, EC_ANALYTICS_PUBLIC_BROWSER_EVENTS );
+		}
 	}
 
 	/**
@@ -135,6 +158,35 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'protected_event_type', $result->get_error_code() );
 		$this->assertSame( 0, $this->event_count() );
+	}
+
+	/**
+	 * Booking-intel lookup names stay exact and server-only (extrachill#2251).
+	 */
+	public function test_booking_intel_events_are_exact_and_server_only(): void {
+		$this->assertSame( 'booking_intel_lookup', EC_ANALYTICS_EVENT_BOOKING_INTEL_LOOKUP );
+		$this->assertSame( 'booking_intel_inquiry_sent', EC_ANALYTICS_EVENT_BOOKING_INTEL_INQUIRY_SENT );
+		$this->assertSame( 'booking_intel_venue_view', EC_ANALYTICS_CTA_BOOKING_INTEL_VENUE_VIEW );
+		foreach ( EC_ANALYTICS_BOOKING_INTEL_EVENTS as $server_only ) {
+			$this->assertNotContains( $server_only, EC_ANALYTICS_PUBLIC_BROWSER_EVENTS );
+		}
+	}
+
+	/**
+	 * Where-to-play links from artist surfaces are cta_click rows with a fixed
+	 * CTA id and a surface enum carried as placement (extrachill#2332).
+	 */
+	public function test_where_to_play_link_cta_and_surfaces_are_exact(): void {
+		$this->assertSame( 'where_to_play_link', EC_ANALYTICS_CTA_WHERE_TO_PLAY_LINK );
+		$this->assertSame(
+			array( 'events_artist_archive', 'artist_claim_confirmation', 'artist_platform_manage' ),
+			EC_ANALYTICS_WHERE_TO_PLAY_LINK_SURFACES
+		);
+		$this->assertContains( EC_ANALYTICS_EVENT_CTA_CLICK, EC_ANALYTICS_PUBLIC_BROWSER_EVENTS );
+		$this->assertLessThanOrEqual( 80, strlen( EC_ANALYTICS_CTA_WHERE_TO_PLAY_LINK ), 'cta_override is capped at 80 characters.' );
+		foreach ( EC_ANALYTICS_WHERE_TO_PLAY_LINK_SURFACES as $surface ) {
+			$this->assertMatchesRegularExpression( '/^[a-z_]{1,40}$/', $surface, 'Placement is capped at 40 characters.' );
+		}
 	}
 
 	/**

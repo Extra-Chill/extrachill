@@ -12,7 +12,7 @@ Sold tickets on Eventbrite? If buyers said yes to organizer emails, you can invi
 ## Upload on Extra Chill
 
 1. Log in with the account you use to manage the show. Open the same show on the [Events Calendar](https://events.extrachill.com/). The show has to be listed at exactly one venue.
-2. Tap **Guest / Attendee Check-In**, open **Host tools**, and find **Bring your Eventbrite list**. You don’t need to turn on a guest list to use the venue option.
+2. Tap **Guest / Attendee Check-In**, tap **Setup**, open **Import list**, and tap **Eventbrite and venue show-updates options**. You don’t need to turn on a guest list to use the venue option.
 3. Under **Import to**, choose **Venue show-updates list**. Check the venue name, choose your file, and tap **Import list**.
 4. Check the results. You’ll see how many confirmation requests were processed, how many rows were skipped (no consent, unsubscribed, already subscribed, or duplicates), and how many failed. If you see a message about missing columns, go back to Eventbrite and export a report that includes them.
 

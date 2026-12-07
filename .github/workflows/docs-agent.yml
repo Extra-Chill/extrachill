@@ -24,6 +24,10 @@ on:
         description: Validate the run without starting a live agent run
         type: boolean
         default: true
+      since:
+        description: Backfill the recent source changes brief from this date (2026-11-01) or day count (30d); empty means since the docs last changed
+        type: string
+        default: ''
 
 permissions:
   contents: write
@@ -97,7 +101,7 @@ jobs:
     # #2640, #2641, #2642, #2643).
     # Runner guide: plugins/extrachill-docs/docs/docs-agent-runner.md
     # This is the sole Docs Agent pin; update here after reviewing upstream changes.
-    uses: Automattic/docs-agent/.github/workflows/maintain-docs.yml@96a607f0ea7934c893ce1a1b6bb917973d61ca63
+    uses: Automattic/docs-agent/.github/workflows/maintain-docs.yml@35a947d5afe3214700059574ab93eb469dfd2eb1
     with:
       audience: ${{ matrix.config.audience }}
       run_kind: ${{ matrix.config.run_kind }}
@@ -114,6 +118,7 @@ jobs:
       max_turns: ${{ matrix.config.max_turns }}
       # Scheduled runs are live; manual dispatch honors dry_run (default true).
       dry_run: ${{ github.event_name != 'schedule' && inputs.dry_run }}
+      recent_changes_since: ${{ inputs.since || '' }}
     secrets:
       OPENAI_API_KEY: ${{ secrets.OPENAI_API_KEY }}
       EXTERNAL_PACKAGE_SOURCE_POLICY: ${{ secrets.DOCS_AGENT_EXTERNAL_PACKAGE_SOURCE_POLICY }}

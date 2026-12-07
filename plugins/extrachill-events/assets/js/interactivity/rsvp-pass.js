@@ -146,6 +146,46 @@ export function redeemPass( eventId, userId, passCode ) {
 }
 
 /**
+ * Count one more person in on the door view (extrachill#2231): the
+ * section's "X of Y in" and the sticky header's "N of M in" go up by one,
+ * and a row whose passes are all in is dimmed. Rows are not moved while
+ * the door is working; a reload sorts checked-in names to the end.
+ *
+ * @param {Element|null} row  The door row (`li`) that just checked someone in.
+ * @param {boolean}      done Whether every pass on the row is now in.
+ */
+export function countDoorCheckIn( row, done ) {
+	if ( ! row || ! row.closest ) {
+		return;
+	}
+	const counters = [];
+	const section = row.closest( '[data-door-section]' );
+	if ( section ) {
+		counters.push(
+			...section.querySelectorAll( '[data-door-count="section"]' )
+		);
+	}
+	const root = row.closest( '#ec-guest-list-door' );
+	if ( root ) {
+		counters.push( ...root.querySelectorAll( '[data-door-count="all"]' ) );
+	}
+	counters.forEach( ( counter ) => {
+		const total = parseInt( counter.getAttribute( 'data-total' ), 10 ) || 0;
+		const checked = Math.min(
+			total,
+			( parseInt( counter.getAttribute( 'data-in' ), 10 ) || 0 ) + 1
+		);
+		counter.setAttribute( 'data-in', String( checked ) );
+		counter.textContent = text( 'groupCount', '%1$d of %2$d in' )
+			.replace( '%1$d', String( checked ) )
+			.replace( '%2$d', String( total ) );
+	} );
+	if ( done && row.setAttribute ) {
+		row.setAttribute( 'data-door-in', '' );
+	}
+}
+
+/**
  * Reflect a get-my-event-pass response in `state.rsvpPass`.
  *
  * The teaser and the pass card bind to `issued`, so they are never shown
@@ -424,6 +464,8 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 		 */
 		redeemDoorRow() {
 			const context = getContext();
+			const { ref } = getElement();
+			const row = ref && ref.closest ? ref.closest( 'li' ) : null;
 			const eventId = parseInt( context.eventId, 10 );
 			const userId = parseInt( context.userId, 10 ) || 0;
 			const passCode = context.passCode || '';
@@ -434,6 +476,9 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 			context.busy = true;
 			return redeemPass( eventId, userId, passCode )
 				.then( ( response ) => {
+					if ( ! context.checkedIn ) {
+						countDoorCheckIn( row, true );
+					}
 					context.checkedIn = true;
 					context.redeemDisplay = 'none';
 					context.checkedDisplay = null;
@@ -494,6 +539,10 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 						context.groupQueue = queue.slice( 1 );
 						context.groupCheckedIn =
 							( parseInt( context.groupCheckedIn, 10 ) || 0 ) + 1;
+						countDoorCheckIn(
+							row,
+							! ( context.groupQueue || [] ).length
+						);
 						if ( passCode && row ) {
 							const field = row.querySelector(
 								'input[data-pass-code="' + passCode + '"]'

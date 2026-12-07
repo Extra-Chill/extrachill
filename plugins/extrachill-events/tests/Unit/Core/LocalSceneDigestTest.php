@@ -512,7 +512,7 @@ class LocalSceneDigestTest extends TestCase {
 		$GLOBALS['local_scene_terms'][3]['location']       = array( 55 );
 		$GLOBALS['local_scene_event_data'][4]['eventStatus'] = 'EventCancelled';
 		$GLOBALS['local_scene_event_data'][5]['eventStatus'] = 'EventPostponed';
-		$GLOBALS['local_scene_event_data'][6]['startTime'] = '00:00:00';
+		unset( $GLOBALS['local_scene_event_data'][6]['startTime'] ); // No time and no date-only flag: unparseable.
 		$GLOBALS['local_scene_terms'][7]['venue'][]        = $this->term( 11, 'other', 'Other' );
 		$GLOBALS['local_scene_event_data'][8]['venueTimezone'] = 'Not/A_Timezone';
 		$GLOBALS['local_scene_event_data'][9]['endTime']       = 'not-a-time';
@@ -530,6 +530,57 @@ class LocalSceneDigestTest extends TestCase {
 		$this->assertSame( 'America/Chicago', $result[0]['datetime']->getTimezone()->getName() );
 		$this->assertSame( '22:00', $result[0]['end_datetime']->format( 'H:i' ) );
 		$this->assertLessThan( $today->format( 'Y-m-d' ), $GLOBALS['local_scene_query_params'][0]['date_start'] );
+	}
+
+	public function test_date_only_events_are_kept_for_their_whole_day_and_real_midnight_is_timed(): void {
+		$timezone                       = new DateTimeZone( 'America/Chicago' );
+		$now                            = new DateTimeImmutable( '2030-07-15 12:00:00', $timezone );
+		$GLOBALS['local_scene_filters'] = array( 'extrachill_local_scene_digest_now' => $now->getTimestamp() );
+		add_filter( 'extrachill_local_scene_digest_now', static fn() => $now->getTimestamp() );
+		$rows = array(
+			// Date-only today: anchored at midnight but still in the window.
+			1 => array(
+				'startDate' => '2030-07-15',
+				'dateOnly'  => true,
+			),
+			// Real midnight show tomorrow (explicit 00:00, flag not set).
+			2 => array(
+				'startDate' => '2030-07-16',
+				'startTime' => '00:00:00',
+			),
+			// Date-only yesterday: out of the window.
+			3 => array(
+				'startDate' => '2030-07-14',
+				'dateOnly'  => true,
+			),
+		);
+		foreach ( $rows as $id => $data ) {
+			$GLOBALS['local_scene_posts'][]           = new WP_Post(
+				array(
+					'ID'          => $id,
+					'post_status' => 'publish',
+					'post_title'  => 'Dated ' . $id,
+				)
+			);
+			$GLOBALS['local_scene_terms'][ $id ]      = array(
+				'location' => array( 44 ),
+				'venue'    => array( $this->term( 20 + $id, 'hall-' . $id, 'Hall ' . $id ) ),
+				'artist'   => array( $id ),
+			);
+			$GLOBALS['local_scene_event_data'][ $id ] = $data + array( 'venueTimezone' => 'America/Chicago' );
+		}
+
+		$result = extrachill_events_local_scene_digest_candidates( $this->location, 7 );
+		$by_id  = array_column( $result, null, 'post_id' );
+
+		$this->assertSame( array( 1, 2 ), array_keys( $by_id ) );
+		$this->assertTrue( $by_id[1]['date_only'] );
+		$this->assertFalse( $by_id[2]['date_only'] );
+
+		$html = extrachill_events_render_local_scene_digest_section( 'Austin', array( $by_id[1], $by_id[2] ) );
+		$this->assertStringContainsString( 'Mon, Jul 15 · Hall 1', $html, 'Date-only events print the date with no time.' );
+		$this->assertStringNotContainsString( 'Mon, Jul 15 at', $html );
+		$this->assertStringContainsString( 'Tue, Jul 16 at 12:00 AM · Hall 2', $html, 'A real midnight show keeps 12:00 AM.' );
 	}
 
 	public function test_candidates_use_venue_local_rolling_boundaries_and_bounded_query(): void {
@@ -1025,6 +1076,19 @@ class LocalSceneDigestTest extends TestCase {
 		$event['end_datetime'] = $start->modify( '+2 hours' );
 		$html = extrachill_events_render_local_scene_digest_section( 'Austin', array( $event ) );
 		$this->assertStringContainsString( 'Mon, Jul 15 at 8:00 PM - 10:00 PM', $html );
+	}
+
+	public function test_date_only_event_renders_date_without_time(): void {
+		$start              = new DateTimeImmutable( '2030-07-15 00:00:00', new DateTimeZone( 'America/Chicago' ) );
+		$event              = $this->event( 1, $start );
+		$event['date_only'] = true;
+		$html               = extrachill_events_render_local_scene_digest_section( 'Austin', array( $event ) );
+		$this->assertStringContainsString( 'Mon, Jul 15 · Venue 1', $html );
+		$this->assertStringNotContainsString( '12:00 AM', $html );
+
+		$midnight = $this->event( 2, $start );
+		$html     = extrachill_events_render_local_scene_digest_section( 'Austin', array( $midnight ) );
+		$this->assertStringContainsString( 'Mon, Jul 15 at 12:00 AM', $html );
 	}
 
 	public function test_empty_scene_does_nothing_and_evidence_stays_privacy_safe(): void {

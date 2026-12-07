@@ -93,6 +93,64 @@ class QualifyVerdictResolverTest extends TestCase {
 		$this->assertStringContainsString( 'Cloudflare', $verdict['improvement_hint'] );
 	}
 
+	public function test_tiered_fetch_bypass_events_beat_homepage_block(): void {
+		// Homepage refused the bot (403) but the scraper's tiered fetcher got
+		// through and extracted real events: qualify, don't park as blocked.
+		$fingerprint = array(
+			'http_status'          => 403,
+			'cloudflare_challenge' => true,
+			'final_url'            => 'https://venue.example/',
+			'extractor_attempts'   => array(
+				array(
+					'name'       => 'TicketWebPluginExtractor',
+					'events'     => 12,
+					'events_url' => 'https://venue.example/',
+					'ran'        => true,
+					'method'     => 'tiered_fetch_bypass',
+				),
+			),
+		);
+
+		$verdict = QualifyVerdictResolver::resolve( $fingerprint );
+
+		$this->assertSame( QualifyVerdict::QUALIFIED_STRUCTURED, $verdict['verdict'] );
+		$this->assertSame( 12, $verdict['event_count'] );
+		$this->assertSame( 'https://venue.example/', $verdict['events_url'] );
+	}
+
+	public function test_blocked_homepage_with_too_few_events_stays_bot_blocked(): void {
+		$fingerprint = array(
+			'http_status'        => 403,
+			'extractor_attempts' => array(
+				array(
+					'name'   => 'TestEventScraper',
+					'events' => 1,
+					'ran'    => true,
+				),
+			),
+		);
+
+		$this->assertSame( QualifyVerdict::BOT_BLOCKED, QualifyVerdictResolver::resolve( $fingerprint )['verdict'] );
+	}
+
+	public function test_ticketmaster_precheck_still_beats_extracted_events(): void {
+		$fingerprint = array(
+			'ticketmaster_precheck' => array(
+				'disqualified' => true,
+				'matched'      => 'final URL host: livenation.com',
+			),
+			'extractor_attempts'    => array(
+				array(
+					'name'   => 'JsonLdExtractor',
+					'events' => 30,
+					'ran'    => true,
+				),
+			),
+		);
+
+		$this->assertSame( QualifyVerdict::COVERED_ELSEWHERE, QualifyVerdictResolver::resolve( $fingerprint )['verdict'] );
+	}
+
 	public function test_5xx_resolves_unreachable(): void {
 		$verdict = QualifyVerdictResolver::resolve( array( 'http_status' => 502 ) );
 		$this->assertSame( QualifyVerdict::UNREACHABLE, $verdict['verdict'] );

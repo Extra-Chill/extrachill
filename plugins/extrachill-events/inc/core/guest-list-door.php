@@ -1,23 +1,24 @@
 <?php
 /**
- * Host screen on /guest-list (extrachill#1246, #1702).
+ * Door view on /guest-list and its setup sibling (extrachill#1246, #1702,
+ * #2231).
  *
- * Decides who may open /guest-list and which view they get (the host
- * screen for anyone who manages the event, otherwise the guest view for
- * the access mode), renders the host screen, and puts the one "Guest /
- * Attendee Check-In" button on the event page for managers.
+ * Decides who may open /guest-list and which view they get, renders the
+ * door view, and puts the one "Guest / Attendee Check-In" button on the
+ * event page for managers.
  *
- * The host screen is the single home for door and host tools: Back to
- * event, the date and time, title and flyer, the action row (guest list
- * switch, Import list, Manage staffing; extrachill#2185), then the
- * check-in lists (the guest list, then each named list such as a ticket
- * vendor's buyers, tickets, Eventbrite and standing lists, each A to Z in
- * its own collapsible section, extrachill#1143, #2221), then closed
- * collapsibles: Import list (with the ticket vendor import and a Bands
- * line), Manage staffing (with guest list settings, share link and QR,
- * band invites and requests, owner's lists), Buy tickets, Going no pass,
- * and the sales report with the door list downloads. The event page itself
- * stays the public listing.
+ * The door view (`/guest-list`, for hosts and door staff) is check-in
+ * only: a compact Back to event link, a sticky header with the show's name
+ * and time, "N of M in" counted in people, and the guest list's on/off
+ * status, then one Find a name box over named A to Z sections (the guest
+ * list first), each with its own "X of Y in". Checked-in names are dimmed
+ * and sorted to the end of their section. One Setup link, only for people
+ * who may set the show up (extrachill_events_user_can_set_up_event()).
+ *
+ * Everything else (Import list, Team, Bands, Guest list settings, Share
+ * link & QR, Owner's list, Sales report & download) lives on
+ * `/guest-list/setup/` (inc/core/guest-list-setup.php). Ticket pricing,
+ * types and codes are on neither: they have their own ticket setup page.
  *
  * @package ExtraChillEvents
  */
@@ -29,6 +30,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 require_once __DIR__ . '/interactivity-rsvp-pass.php';
 require_once __DIR__ . '/guest-list-sort.php';
 require_once __DIR__ . '/guest-list-host-screen.php';
+require_once __DIR__ . '/guest-list-setup.php';
 
 /**
  * Whether a viewer may open an event's /guest-list page (extrachill#1702).
@@ -97,21 +99,77 @@ function extrachill_events_render_guest_check_in_button( $post_id, $ticket_url =
 add_action( 'data_machine_events_action_buttons', 'extrachill_events_render_guest_check_in_button', 4, 3 );
 
 /**
- * Which /guest-list view a viewer gets (extrachill#1246).
+ * Whether a viewer may set the show up (extrachill#2231): open
+ * /guest-list/setup/ and see the door view's Setup link.
  *
- * - door:         someone who manages the event: the host door view.
+ * Narrower than extrachill_events_user_can_manage_event(), which also lets
+ * door staff (non-owner team members added through Add team member) work
+ * the door. Setting up needs one of: site admin, edit rights on the event,
+ * or the right to manage the members of the show's venue or promoter team
+ * (team owners). Door-staff-only users never see Setup.
+ *
+ * @param int $user_id  Viewer user ID.
+ * @param int $event_id Event post ID.
+ * @return bool
+ */
+function extrachill_events_user_can_set_up_event( int $user_id, int $event_id ): bool {
+	if ( $user_id < 1 || ! extrachill_events_user_can_manage_event( $user_id, $event_id ) ) {
+		return false;
+	}
+
+	$allowed = user_can( $user_id, 'manage_options' ) || user_can( $user_id, 'manage_network_options' ) || user_can( $user_id, 'edit_post', $event_id );
+	if ( ! $allowed ) {
+		$term_capabilities = array(
+			'venue'    => 'ec_manage_venue_members',
+			'promoter' => 'ec_manage_promoter_members',
+		);
+		foreach ( $term_capabilities as $taxonomy => $capability ) {
+			$terms = wp_get_post_terms( $event_id, $taxonomy );
+			foreach ( is_wp_error( $terms ) ? array() : (array) $terms as $term ) {
+				if ( user_can( $user_id, $capability, (int) $term->term_id ) ) { // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Term-scoped meta-capability mapped by TeamCapabilities.
+					$allowed = true;
+					break 2;
+				}
+			}
+		}
+	}
+
+	/**
+	 * Filter whether a user may open the guest list setup screen.
+	 *
+	 * @param bool $allowed  Whether the user may set the show up.
+	 * @param int  $user_id  Viewer user ID.
+	 * @param int  $event_id Event post ID.
+	 */
+	return (bool) apply_filters( 'extrachill_events_user_can_set_up_event', $allowed, $user_id, $event_id );
+}
+
+/**
+ * Which /guest-list view a viewer gets (extrachill#1246, #2231).
+ *
+ * - door:         someone who manages the event (hosts and door staff): the
+ *                 check-in view.
+ * - setup:        /guest-list/setup/ for someone who may set the show up.
+ * - tickets:      /guest-list/tickets/ (ticket pricing, types and codes)
+ *                 for someone who may set the show up.
  * - claim:        password mode: name and password in, pass out.
  * - host_managed: host_list mode: a "the host manages this list" notice.
  *                 No password prompt; pass links still open their pass.
  * - going:        going mode: mark Going on the event page for a pass.
  * - pass_only:    no guest list (a ticket-only event): pass links only.
  *
- * @param int $event_id Event post ID.
- * @param int $user_id  Viewer user ID (0 when logged out).
+ * Door staff asking for setup or tickets get the door view.
+ *
+ * @param int    $event_id Event post ID.
+ * @param int    $user_id  Viewer user ID (0 when logged out).
+ * @param string $subview  extrachill_events_guest_list_subview(): '', 'setup' or 'tickets'.
  * @return string
  */
-function extrachill_events_guest_list_page_view( int $event_id, int $user_id ): string {
+function extrachill_events_guest_list_page_view( int $event_id, int $user_id, string $subview = '' ): string {
 	if ( $user_id > 0 && function_exists( 'extrachill_events_user_can_manage_event' ) && extrachill_events_user_can_manage_event( $user_id, $event_id ) ) {
+		if ( in_array( $subview, array( 'setup', 'tickets' ), true ) && extrachill_events_user_can_set_up_event( $user_id, $event_id ) ) {
+			return $subview;
+		}
 		return 'door';
 	}
 
@@ -131,7 +189,7 @@ function extrachill_events_guest_list_page_view( int $event_id, int $user_id ): 
 }
 
 /**
- * Rows the host door view lists: everyone holding a pass that checks in at
+ * Rows the door view lists: everyone holding a pass that checks in at
  * this event (active or already checked in), A to Z. Going without a pass
  * (host_list and password modes) is not on the door.
  *
@@ -163,33 +221,70 @@ function extrachill_events_guest_list_door_rows( array $door_rows ): array {
 }
 
 /**
- * The small second line of a host screen row (extrachill#2221): where the
- * name came from (the band, or the ticket vendor) and who added it, e.g.
- * "Slim S.O.U.L. · Added by Gardner". Standing-list rows already read
- * "Name (Venue list)", and a vendor's buyers sit under that vendor's list
- * heading, so they skip the source.
+ * The source line of a door row (extrachill#2221, #2231): exactly one of
+ * the vendor name (an imported buyer), the band name (a band's guest),
+ * "Photo import" (read from a photo of a list), or "Added by X" (a name a
+ * host typed in). Standing-list rows already read "Name (Venue list)",
+ * and accounts, tickets, and rows with nothing to say get no line.
  *
  * @param array $row extrachill_events_guest_list_door_rows() row.
  * @return string '' when there is nothing to say.
  */
 function extrachill_events_door_row_meta( array $row ): string {
-	$parts  = array();
-	$source = empty( $row['owner_list'] ) ? trim( (string) ( $row['source'] ?? '' ) ) : '';
-	// A vendor's buyers already sit under that vendor's list heading.
-	if ( '' !== $source && (string) ( $row['door_list'] ?? '' ) !== $source ) {
-		$parts[] = $source;
+	if ( ! empty( $row['owner_list'] ) || 'attendee' === ( $row['kind'] ?? '' ) || 'ticket' === ( $row['source_kind'] ?? '' ) ) {
+		return '';
+	}
+	if ( ! empty( $row['photo_import'] ) ) {
+		return __( 'Photo import', 'extrachill-events' );
+	}
+	// A vendor's name or a band's name.
+	$source = trim( (string) ( $row['source'] ?? '' ) );
+	if ( '' !== $source ) {
+		return $source;
 	}
 	$added_by = trim( (string) ( $row['added_by'] ?? '' ) );
 	if ( '' !== $added_by ) {
 		/* translators: %s: name of the host who added the guest. */
-		$parts[] = sprintf( __( 'Added by %s', 'extrachill-events' ), $added_by );
+		return sprintf( __( 'Added by %s', 'extrachill-events' ), $added_by );
 	}
 
-	return implode( ' · ', $parts );
+	return '';
 }
 
 /**
- * Heading for one host screen section (extrachill#1143).
+ * People in and on the list (extrachill#2231). Every pass is one person:
+ * each ticket of a multi-ticket order and each plus-one counts on its own.
+ *
+ * @param array[] $rows extrachill_events_guest_list_door_rows() rows.
+ * @return array{in: int, total: int}
+ */
+function extrachill_events_door_headcount( array $rows ): array {
+	$in = 0;
+	foreach ( $rows as $row ) {
+		if ( ! empty( $row['checked_in'] ) ) {
+			++$in;
+		}
+	}
+
+	return array(
+		'in'    => $in,
+		'total' => count( $rows ),
+	);
+}
+
+/**
+ * "N of M in" for a headcount (extrachill#2231).
+ *
+ * @param array{in: int, total: int} $count extrachill_events_door_headcount() result.
+ * @return string
+ */
+function extrachill_events_door_headcount_text( array $count ): string {
+	/* translators: 1: people checked in, 2: people on the list. */
+	return sprintf( __( '%1$d of %2$d in', 'extrachill-events' ), (int) $count['in'], (int) $count['total'] );
+}
+
+/**
+ * Heading for one door section (extrachill#1143).
  *
  * @param array $section extrachill_events_door_list_sections() item.
  * @return string
@@ -255,10 +350,48 @@ function extrachill_events_guest_list_door_groups( array $door_rows ): array {
 }
 
 /**
+ * A section's groups with the ones fully checked in moved to the end
+ * (extrachill#2231), each half keeping its A to Z order. They stay on the
+ * page, dimmed, so Find a name still finds them.
+ *
+ * @param array[] $rows One section's rows.
+ * @return array[][] Groups of rows.
+ */
+function extrachill_events_door_section_groups( array $rows ): array {
+	$waiting = array();
+	$in      = array();
+	foreach ( extrachill_events_guest_list_door_groups( $rows ) as $group ) {
+		if ( extrachill_events_door_group_is_in( $group ) ) {
+			$in[] = $group;
+		} else {
+			$waiting[] = $group;
+		}
+	}
+
+	return array_merge( $waiting, $in );
+}
+
+/**
+ * Whether every pass in a group has checked in.
+ *
+ * @param array[] $group Rows of one group.
+ * @return bool
+ */
+function extrachill_events_door_group_is_in( array $group ): bool {
+	foreach ( $group as $row ) {
+		if ( empty( $row['checked_in'] ) ) {
+			return false;
+		}
+	}
+
+	return array() !== $group;
+}
+
+/**
  * Accounts marked Going with no pass to check in (extrachill-events#879):
  * every RSVP on an event without a perk, or a Going without a pass. They
- * are not on the check-in list, so the host tools list them for planning.
- * Cancelled RSVPs (revoked passes) are left out.
+ * are not on the check-in list, so the setup screen lists them for
+ * planning. Cancelled RSVPs (revoked passes) are left out.
  *
  * @param array[] $door_rows extrachill_events_get_door_list_rows()['door_rows'].
  * @return array[] Each attendee row as given: display_name, marked_at, user_id.
@@ -275,48 +408,10 @@ function extrachill_events_guest_list_going_rows( array $door_rows ): array {
 }
 
 /**
- * Guest list settings markup for Manage staffing (extrachill#1702, #2221):
- * the guest list panel (settings, counts, share link and QR, add a guest,
- * band invites and requests) and the owner's-list panels, which used to
- * sit in a separate Host tools disclosure. Each renderer checks the
- * viewer's authority itself.
- *
- * @param int $event_id Event post ID.
- * @return string
- */
-function extrachill_events_guest_list_host_tools_html( int $event_id ): string {
-	ob_start();
-	if ( function_exists( 'extrachill_events_render_guest_list_management' ) ) {
-		extrachill_events_render_guest_list_management( $event_id, true );
-	}
-	if ( function_exists( 'extrachill_events_render_owner_guest_lists' ) ) {
-		extrachill_events_render_owner_guest_lists( $event_id );
-	}
-	return (string) ob_get_clean();
-}
-
-/**
- * Ticket vendor import markup for Import list (extrachill#2221): the
- * Eventbrite / Wholly Ticket buyer spreadsheet upload, so every way onto
- * the door is in one Import list.
- *
- * @param int $event_id Event post ID.
- * @return string
- */
-function extrachill_events_guest_list_ticket_import_html( int $event_id ): string {
-	if ( ! extrachill_events_user_can_manage_event( get_current_user_id(), $event_id ) ) {
-		return '';
-	}
-	ob_start();
-	include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/eventbrite-import.php';
-	return (string) ob_get_clean();
-}
-
-/**
- * Drop the site-wide footer extras from the host screen (extrachill#2221):
- * the community "online now / members" widget and "Back to Events
- * Calendar". The host screen has its own Back to event button. Other pages
- * keep both.
+ * Drop the site-wide footer extras from the setup and ticket screens
+ * (extrachill#2221): the community "online now / members" widget and "Back
+ * to Events Calendar". The door view has no theme header or footer at all
+ * (extrachill#2231). Other pages keep both.
  */
 function extrachill_events_host_screen_drop_site_chrome(): void {
 	remove_action( 'extrachill_before_footer', 'extrachill_users_display_online_stats' );
@@ -324,28 +419,75 @@ function extrachill_events_host_screen_drop_site_chrome(): void {
 }
 
 /**
- * Render the host screen on /guest-list (extrachill#1246, #1702, #2185,
- * #2221): Back to event, the date and time, the show title and flyer, the
- * action row (guest list switch, Import list, Manage staffing), the
- * check-in lists with Check in buttons and one find-a-name box across all
- * of them, then Import list (names, photo, file, the ticket vendor import
- * and the Bands line) and Manage staffing (team, guest list settings,
- * share link, bands, owner's lists). Check-in posts to the extrachill/redeem-event-pass
- * ability (and its manager permission check and REST nonce) through the
- * `extrachill/events` rsvp-pass piece; copy, confirm, and filter come from
- * its guest-list-management piece (extrachill#2030).
+ * Hide the admin bar on the door view (extrachill#2231): the door is a
+ * phone screen, and the bar would sit over the sticky header.
+ */
+function extrachill_events_door_view_hide_admin_bar(): void {
+	show_admin_bar( false );
+	remove_action( 'wp_head', '_admin_bar_bump_cb' );
+	remove_action( 'wp_enqueue_scripts', 'wp_enqueue_admin_bar_bump_styles' );
+	remove_action( 'wp_enqueue_scripts', 'wp_enqueue_admin_bar_header_styles' );
+	remove_action( 'wp_body_open', 'wp_admin_bar_render', 0 );
+	remove_action( 'wp_footer', 'wp_admin_bar_render', 1000 );
+}
+
+/**
+ * Print the door view as its own minimal document (extrachill#2231): no
+ * theme header, footer, breadcrumbs or community widgets, but wp_head()
+ * and wp_footer() so the stylesheets and interactivity modules load. The
+ * door markup is rendered first, so everything it enqueues lands in
+ * <head>.
+ *
+ * @param int $event_id Event post ID.
+ */
+function extrachill_events_render_door_document( int $event_id ): void {
+	extrachill_events_door_view_hide_admin_bar();
+	ob_start();
+	extrachill_events_render_guest_list_door( $event_id );
+	$door_html = (string) ob_get_clean();
+	?>
+<!DOCTYPE html>
+<html <?php language_attributes(); ?>>
+<head>
+	<meta charset="<?php bloginfo( 'charset' ); ?>">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<?php wp_head(); ?>
+</head>
+<body <?php body_class( 'ec-door-page' ); ?>>
+	<?php wp_body_open(); ?>
+	<main class="ec-guest-list-page">
+		<?php echo $door_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by templates/guest-list-door.php. ?>
+	</main>
+	<?php wp_footer(); ?>
+</body>
+</html>
+	<?php
+}
+
+/**
+ * Render the door view on /guest-list (extrachill#1246, #1702, #2231): a
+ * compact Back to event link, the sticky header (show name and time,
+ * "N of M in", guest list on/off), Find a name, and the named A to Z
+ * sections with Check in, Check in one more, Name the rest, and Remove in
+ * More. One Setup link for people who may set the show up. No setup forms.
+ *
+ * Check-in posts to the extrachill/redeem-event-pass ability (and its
+ * manager permission check and REST nonce) through the `extrachill/events`
+ * rsvp-pass piece; Find a name, Remove confirms and the live counts come
+ * from its guest-list-management piece (extrachill#2030).
  *
  * Renders nothing unless the current user manages the event.
  *
  * @param int $event_id Event post ID.
  */
 function extrachill_events_render_guest_list_door( int $event_id ): void {
-	if ( ! extrachill_events_user_can_manage_event( get_current_user_id(), $event_id ) ) {
+	$user_id = (int) get_current_user_id();
+	if ( ! extrachill_events_user_can_manage_event( $user_id, $event_id ) ) {
 		return;
 	}
 
-	// Check in (rsvp-pass piece); find a name, Remove confirms, and the host
-	// tools' copy buttons (guest-list-management piece).
+	// Check in (rsvp-pass piece); find a name and Remove confirms
+	// (guest-list-management piece).
 	extrachill_events_rsvp_pass_interactivity();
 	extrachill_events_guest_list_management_interactivity( __( 'Share link copied.', 'extrachill-events' ) );
 	$door_context = array(
@@ -355,37 +497,15 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 		'doorFilterStatus' => '',
 	);
 
-	$door_list       = extrachill_events_get_door_list_rows( $event_id );
-	$door_rows       = extrachill_events_guest_list_door_rows( $door_list['door_rows'] );
-	$door_sections   = extrachill_events_door_list_sections( $door_rows );
-	$door_lists      = extrachill_events_door_named_lists( $door_sections );
-	$going_rows      = extrachill_events_guest_list_going_rows( $door_list['door_rows'] );
-	$has_guest_list  = extrachill_events_has_guest_list_page( $event_id );
-	$event_title     = (string) get_the_title( $event_id );
-	$host_tools_html = extrachill_events_guest_list_host_tools_html( $event_id );
-	$import_html     = extrachill_events_guest_list_ticket_import_html( $event_id );
-	$door_bands      = extrachill_events_host_screen_bands( $event_id );
-	// Top of the screen and the action row (extrachill#2185).
-	$heading       = extrachill_events_host_screen_heading( $event_id );
-	$guest_list_on = extrachill_events_perk_enabled( $event_id );
-	$team          = extrachill_events_host_screen_team( $event_id );
-	$show_staffing = null !== $team || '' !== trim( $host_tools_html );
-	$open_section  = extrachill_events_host_screen_open_section();
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only confirmation after our own redirect.
-	$staff_notice = isset( $_GET['ec_staff'] ) ? sanitize_key( wp_unslash( $_GET['ec_staff'] ) ) : '';
-	// Sales report, door list downloads and the Buy tickets QR (extrachill#1746).
-	$buy_tickets_url     = function_exists( 'extrachill_events_door_buy_tickets_url' ) ? extrachill_events_door_buy_tickets_url( $event_id ) : '';
-	$buy_tickets_qr      = '' !== $buy_tickets_url ? extrachill_events_buy_tickets_qr_url( $event_id ) : '';
-	$ticket_report       = function_exists( 'extrachill_events_door_ticket_report' ) ? extrachill_events_door_ticket_report( $event_id ) : null;
-	$door_list_csv_url   = function_exists( 'extrachill_events_door_list_csv_url' ) ? extrachill_events_door_list_csv_url( $event_id ) : '';
-	$door_list_print_url = function_exists( 'extrachill_events_door_list_print_url' ) ? extrachill_events_door_list_print_url( $event_id ) : '';
-
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only counts after the add redirect.
-	$added_summary = isset( $_GET['ec_names_added'] ) ? sanitize_text_field( wp_unslash( $_GET['ec_names_added'] ) ) : '';
-	$added_counts  = preg_match( '/^(\d+)\.(\d+)\.(\d+)$/', $added_summary, $added_match ) ? array_map( 'intval', array_slice( $added_match, 1 ) ) : null;
-	// Names read from a photo, shown once in the Add names box for review (extrachill#2175).
-	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only flag; the names are keyed to the current host.
-	$image_review = isset( $_GET['ec_image_names'] ) && function_exists( 'extrachill_events_take_guest_list_image_review' ) ? extrachill_events_take_guest_list_image_review( $event_id ) : null;
+	$door_list      = extrachill_events_get_door_list_rows( $event_id );
+	$door_rows      = extrachill_events_guest_list_door_rows( $door_list['door_rows'] );
+	$door_sections  = extrachill_events_door_list_sections( $door_rows );
+	$door_count     = extrachill_events_door_headcount( $door_rows );
+	$has_guest_list = extrachill_events_has_guest_list_page( $event_id );
+	$event_title    = (string) get_the_title( $event_id );
+	$heading        = extrachill_events_host_screen_heading( $event_id );
+	$guest_list_on  = extrachill_events_perk_enabled( $event_id );
+	$setup_url      = extrachill_events_user_can_set_up_event( $user_id, $event_id ) ? extrachill_events_guest_list_setup_url( $event_id ) : '';
 
 	ob_start();
 	include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-door.php';

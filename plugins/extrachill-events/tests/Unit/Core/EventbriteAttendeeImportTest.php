@@ -78,6 +78,17 @@ namespace ExtraChillEvents\Tests\Unit\Core {
 			$GLOBALS['eb_purged'] = array();
 		}
 
+		/** Add a file on the setup screen detects the vendor (extrachill#2231). */
+		public function test_add_a_file_detects_the_ticket_vendor() {
+			$this->assertSame( 'eventbrite', extrachill_events_detect_ticket_import_vendor( self::SUMMARY ), 'Eventbrite attendee summary columns.' );
+			$this->assertSame( 'wholly_ticket', extrachill_events_detect_ticket_import_vendor( "Wholly Ticket Order,Buyer Name,Quantity\nWT-1,Jo,2\n" ) );
+			$this->assertSame( 'spreadsheet', extrachill_events_detect_ticket_import_vendor( self::WHOLLY ), 'Any buyer spreadsheet with a name and an order column.' );
+			$this->assertSame( 'spreadsheet', extrachill_events_detect_ticket_import_vendor( "Name;Tickets\nJo;2\n" ), 'Semicolon separated.' );
+			$this->assertSame( '', extrachill_events_detect_ticket_import_vendor( "Name\nJo March\nBeth March\n" ), 'A plain list of names stays a list of names.' );
+			$this->assertSame( '', extrachill_events_detect_ticket_import_vendor( "Jo March\nBeth March\n" ) );
+			$this->assertSame( '', extrachill_events_detect_ticket_import_vendor( '' ) );
+		}
+
 		public function test_attendee_summary_yields_one_ticket_per_attending_row() {
 			$parsed = extrachill_events_parse_eventbrite_attendees( self::SUMMARY );
 

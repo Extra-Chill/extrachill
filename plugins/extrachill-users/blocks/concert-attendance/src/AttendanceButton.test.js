@@ -11,6 +11,7 @@ import { createRoot } from 'react-dom/client';
  */
 import AttendanceButton from './AttendanceButton';
 import useMarkAttendance from './useMarkAttendance';
+import { resetLoginPrompted } from './dispatchLoginPrompted';
 
 jest.mock( './useMarkAttendance', () => ( {
 	__esModule: true,
@@ -398,5 +399,143 @@ describe( 'AttendanceButton click', () => {
 		expect(
 			container.querySelector( 'button' ).getAttribute( 'data-ec-track' )
 		).toBe( 'attendance-anonymous' );
+	} );
+} );
+
+describe( 'AttendanceButton logged-out login gate', () => {
+	let container;
+	let root;
+	let listener;
+
+	beforeEach( () => {
+		global.IS_REACT_ACT_ENVIRONMENT = true;
+		resetLoginPrompted();
+		window.history.replaceState( {}, '', '/events/test/' );
+		container = document.createElement( 'div' );
+		document.body.appendChild( container );
+		root = createRoot( container );
+		listener = jest.fn();
+		document.addEventListener(
+			'extrachill:attendance-login-prompted',
+			listener
+		);
+		useMarkAttendance.mockReturnValue( {
+			mark: jest.fn(),
+			isMarking: false,
+			error: null,
+		} );
+	} );
+
+	afterEach( () => {
+		document.removeEventListener(
+			'extrachill:attendance-login-prompted',
+			listener
+		);
+		act( () => root.unmount() );
+		container.remove();
+		jest.resetAllMocks();
+	} );
+
+	const gateProps = {
+		...props,
+		isLoggedIn: false,
+		pendingIntent: false,
+		loginUrl: '/login',
+		timing: 'upcoming',
+	};
+
+	// Handing the visitor to the login page is a real navigation, which jsdom
+	// reports through console.error ("Not implemented: navigation").
+	const expectGateNavigation = () => expect( console ).toHaveErrored();
+
+	test( 'does not emit on render, only when the gate is shown', async () => {
+		await act( async () => {
+			root.render( <AttendanceButton { ...gateProps } /> );
+		} );
+
+		expect( listener ).not.toHaveBeenCalled();
+	} );
+
+	test( 'emits attendance_login_prompted exactly once per page load per event', async () => {
+		await act( async () => {
+			root.render( <AttendanceButton { ...gateProps } /> );
+		} );
+
+		const button = container.querySelector( 'button' );
+		await act( async () => button.click() );
+		await act( async () => button.click() );
+
+		expect( listener ).toHaveBeenCalledTimes( 1 );
+		expect( listener.mock.calls[ 0 ][ 0 ].detail ).toEqual( {
+			event_id: 123,
+			blog_id: 7,
+			timing: 'upcoming',
+			action: 'going',
+		} );
+		expect( listener.mock.calls[ 0 ][ 0 ].detail ).not.toHaveProperty(
+			'user_id'
+		);
+		expectGateNavigation();
+	} );
+
+	test( 'maps timing to the action and carries the past-hero context', async () => {
+		await act( async () => {
+			root.render(
+				<AttendanceButton
+					{ ...gateProps }
+					timing="past"
+					variant="past-hero"
+				/>
+			);
+		} );
+
+		await act( async () => container.querySelector( 'button' ).click() );
+
+		expect( listener.mock.calls[ 0 ][ 0 ].detail ).toEqual( {
+			event_id: 123,
+			blog_id: 7,
+			timing: 'past',
+			action: 'i_was_there',
+			context: 'past_hero',
+		} );
+		expectGateNavigation();
+	} );
+
+	test( 'carries partner RSVP attribution for check-in', async () => {
+		await act( async () => {
+			root.render(
+				<AttendanceButton
+					{ ...gateProps }
+					timing="ongoing"
+					analyticsContext="partner_rsvp"
+				/>
+			);
+		} );
+
+		await act( async () => container.querySelector( 'button' ).click() );
+
+		expect( listener.mock.calls[ 0 ][ 0 ].detail ).toEqual( {
+			event_id: 123,
+			blog_id: 7,
+			timing: 'ongoing',
+			action: 'check_in',
+			context: 'partner_rsvp',
+		} );
+		expectGateNavigation();
+	} );
+
+	test( 'never emits for a logged-in member', async () => {
+		useMarkAttendance.mockReturnValue( {
+			mark: jest.fn().mockResolvedValue( { marked: true, count: 1 } ),
+			isMarking: false,
+			error: null,
+		} );
+		await act( async () => {
+			root.render( <AttendanceButton { ...gateProps } isLoggedIn /> );
+		} );
+
+		await act( async () => container.querySelector( 'button' ).click() );
+
+		expect( listener ).not.toHaveBeenCalled();
 	} );
 } );

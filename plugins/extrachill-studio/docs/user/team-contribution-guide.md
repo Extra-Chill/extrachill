@@ -2,6 +2,8 @@
 
 Studio is the Extra Chill team workspace for drafting blog posts and handing them to an editor. Your writing is saved directly to the main Extra Chill site from the first draft, even though you work at Studio.
 
+Read the [contributor guidelines](contributor-guidelines.md) first. They cover what Extra Chill expects when you write or shoot under its name.
+
 ## Before You Start
 
 You need an Extra Chill account with team access. Sign in at [studio.extrachill.com](https://studio.extrachill.com/) and open the **Blog** tab.
@@ -16,7 +18,7 @@ Studio Compose is intentionally focused on the story itself. You write the title
 4. Write the story in the block editor. Use the block inserter to add paragraphs, headings, images, galleries, lists, quotes, separators, or embeds.
 5. Select **Save Draft** when you want to save explicitly. After the first save, the button reads **Update Draft**.
 
-Studio also autosaves after you make changes. The first meaningful autosave creates your draft on `extrachill.com`; an empty editor does not create a post. Only your own draft posts appear in the Studio picker.
+Studio also autosaves after you make changes. The first meaningful autosave creates your draft on the main Extra Chill site; an empty editor does not create a post. Only your own draft posts appear in the Studio picker.
 
 ## Preview Your Post
 
@@ -36,9 +38,9 @@ Studio does not currently provide a submitted-post list, withdrawal button, or r
 
 ## What Editors Do Next
 
-Editors can find pending posts at **Studio wp-admin → Posts → Studio Submissions**. Contributors without editorial permissions do not see this queue.
+Editors can find pending posts in the **Studio dashboard → Posts → Studio Submissions**. Contributors without editorial permissions do not see this queue.
 
-From the queue, an editor can preview the submission or open it in the main Extra Chill editor. The editor reviews the writing, adds the required editorial metadata and featured image, and then publishes or schedules the post through the normal WordPress publishing flow.
+From the queue, an editor can preview the submission or open it in the main Extra Chill editor. The editor reviews the writing, adds the required editorial metadata and featured image, and then publishes or schedules the post through the normal publishing flow.
 
 ## When Your Post Goes Live
 

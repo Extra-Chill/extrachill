@@ -18,6 +18,7 @@
 			<exclude>tests/Unit/Core/DataMachineEventsAbilityCapabilitiesTest.php</exclude>
 			<exclude>tests/Unit/Core/NearMeCityRowsTest.php</exclude>
 			<exclude>tests/Unit/Core/SearchSuggestionsTest.php</exclude>
+			<exclude>tests/Unit/Core/SweatpantsRendererTest.php</exclude>
 			<!-- Pure-PHP resolver test with file-level WP doubles (wp_cache_*,
 			     is_tax, get_queried_object…); it runs in its own suite,
 			     phpunit-promoted-events-unit.xml.dist. Under real WordPress the
@@ -35,6 +36,12 @@
 			     phpunit-event-publication-email-unit.xml.dist. -->
 			<exclude>tests/Unit/Core/EventPublicationEmailProviderTest.php</exclude>
 			<exclude>tests/Unit/Core/SubmitCtasTest.php</exclude>
+			<!-- Pure-PHP CTA test with file-level WP doubles; runs in
+			     phpunit-artist-claim-cta-unit.xml.dist (extrachill#2232). -->
+			<exclude>tests/Unit/Core/ArtistClaimCtaTest.php</exclude>
+			<!-- Pure-PHP link test with file-level WP doubles; runs in
+			     phpunit-artist-where-to-play-link-unit.xml.dist (extrachill#2332). -->
+			<exclude>tests/Unit/Core/ArtistWhereToPlayLinkTest.php</exclude>
 			<exclude>tests/Unit/Core/SubmitLandingTest.php</exclude>
 			<exclude>tests/Unit/Abilities/SubmissionTrustPolicyTest.php</exclude>
 			<exclude>tests/Unit/Abilities/PendingEventSubmissionsAbilityTest.php</exclude>
@@ -111,6 +118,8 @@
 			<exclude>tests/Unit/Core/GuestListModeTest.php</exclude>
 			<exclude>tests/Unit/Core/FlowOpsResumeTest.php</exclude>
 			<file>tests/Unit/Abilities/VenueQualificationTicketmasterPrecheckTest.php</file>
+			<file>tests/Unit/Abilities/VenueQualificationDeadlineTest.php</file>
+			<file>tests/Unit/Abilities/VenueQualificationHeadlessRetryTest.php</file>
 			<file>tests/Unit/Abilities/CanonicalLocationsAbilityTest.php</file>
 			<file>tests/Unit/Abilities/PublicEntityProjectionsAbilityTest.php</file>
 			<file>tests/Unit/Abilities/EventsByTermTaxonomyContextTest.php</file>

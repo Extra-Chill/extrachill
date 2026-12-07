@@ -62,6 +62,47 @@ class VenueDiscoveryAbilities {
 	);
 
 	/**
+	 * Small-room discovery preset key.
+	 */
+	public const PRESET_SMALL_ROOM = 'small-room';
+
+	/**
+	 * Extra query terms each preset adds on top of the base query set.
+	 *
+	 * Presets only widen discovery: the base queries always run first and
+	 * results are merged by place ID, so nothing returned without a preset is
+	 * lost (Extra-Chill/extrachill#2273).
+	 */
+	private const PRESET_QUERY_TERMS = array(
+		self::PRESET_SMALL_ROOM => array(
+			'live music bar',
+			'dive bar live music',
+			'small concert venue',
+			'listening room',
+		),
+	);
+
+	/**
+	 * Places types that suggest a large room (informational only).
+	 */
+	private const LARGE_ROOM_TYPES = array( 'stadium', 'arena', 'amphitheatre', 'amphitheater', 'convention_center', 'sports_complex' );
+
+	/**
+	 * Places types that suggest a small room (informational only).
+	 */
+	private const SMALL_ROOM_TYPES = array( 'bar', 'night_club', 'pub', 'wine_bar', 'cocktail_bar', 'cafe', 'coffee_shop', 'brewery', 'bar_and_grill', 'karaoke' );
+
+	/**
+	 * Name tokens that suggest a large room (informational only).
+	 */
+	private const LARGE_ROOM_TOKENS = array( 'arena', 'amphitheater', 'amphitheatre', 'stadium', 'coliseum', 'colosseum', 'pavilion', 'auditorium' );
+
+	/**
+	 * Name tokens that suggest a small room (informational only).
+	 */
+	private const SMALL_ROOM_TOKENS = array( 'bar', 'pub', 'tavern', 'lounge', 'saloon', 'cafe', 'dive', 'taproom', 'brewery', 'listening', 'cellar', 'basement', 'speakeasy', 'inn' );
+
+	/**
 	 * Country aliases callers commonly type, keyed by normalized alias.
 	 */
 	private const COUNTRY_ALIASES = array(
@@ -108,13 +149,22 @@ class VenueDiscoveryAbilities {
 								'type'        => 'string',
 								'description' => 'Custom search query. Defaults to "music venues in {city}". Override for specific searches like "jazz clubs in {city}" or "dive bars with live music in {city}".',
 							),
+							'preset'        => array(
+								'type'        => 'string',
+								'enum'        => self::presetNames(),
+								'description' => 'Discovery preset. "small-room" runs the base query set PLUS small-room queries (live music bar, dive bar live music, small concert venue, listening room), merged and deduplicated by place ID.',
+							),
+							'location'      => array(
+								'type'        => 'string',
+								'description' => 'Location text used inside generated queries. Defaults to city. Result filtering always uses city.',
+							),
 							'include_known' => array(
 								'type'        => 'boolean',
 								'description' => 'Include venues that already exist in our taxonomy. Default: false.',
 							),
 							'max_requests'  => array(
 								'type'        => 'integer',
-								'description' => 'Places request budget across query variants and result pages. Default: 12, max: 30.',
+								'description' => 'Places request budget across query variants and result pages. Default: 12 (with a preset: three pages per query), max: 30.',
 							),
 						),
 					),
@@ -124,6 +174,7 @@ class VenueDiscoveryAbilities {
 							'city'         => array( 'type' => 'string' ),
 							'query'        => array( 'type' => 'string' ),
 							'queries'      => array( 'type' => 'array' ),
+							'preset'       => array( 'type' => 'string' ),
 							'requests'     => array( 'type' => 'integer' ),
 							'total_found'  => array( 'type' => 'integer' ),
 							'new_venues'   => array( 'type' => 'integer' ),
@@ -153,13 +204,18 @@ class VenueDiscoveryAbilities {
 		$city          = sanitize_text_field( $input['city'] ?? '' );
 		$custom_query  = sanitize_text_field( $input['query'] ?? '' );
 		$include_known = ! empty( $input['include_known'] );
+		$preset        = sanitize_text_field( (string) ( $input['preset'] ?? '' ) );
+		$location      = sanitize_text_field( (string) ( $input['location'] ?? '' ) );
 
 		if ( empty( $city ) ) {
 			return new \WP_Error( 'missing_city', 'City is required.', array( 'status' => 400 ) );
 		}
+		if ( '' !== $preset && ! self::isValidPreset( $preset ) ) {
+			return new \WP_Error( 'invalid_preset', sprintf( 'Unknown discovery preset "%s".', $preset ), array( 'status' => 400 ) );
+		}
 
-		$queries      = $this->buildSearchQueries( $city, $custom_query );
-		$max_requests = isset( $input['max_requests'] ) ? (int) $input['max_requests'] : self::DEFAULT_MAX_REQUESTS;
+		$queries      = self::discoveryQueries( '' !== $location ? $location : $city, $custom_query, $preset );
+		$max_requests = isset( $input['max_requests'] ) ? (int) $input['max_requests'] : ( '' === $preset ? self::DEFAULT_MAX_REQUESTS : self::requestBudgetForQueries( count( $queries ) ) );
 		$max_requests = max( 1, min( self::MAX_REQUESTS_CEILING, $max_requests ) );
 
 		// Get access token.
@@ -169,7 +225,9 @@ class VenueDiscoveryAbilities {
 		}
 
 		// Query Google Places across query variants and pages within the budget.
-		$search = $this->collectPlaces( $token, $queries, $max_requests );
+		// Presets go breadth-first so every preset query gets a first page
+		// before any query spends budget on deeper pages.
+		$search = $this->collectPlaces( $token, $queries, $max_requests, '' !== $preset );
 		if ( is_wp_error( $search ) ) {
 			return $search;
 		}
@@ -229,6 +287,7 @@ class VenueDiscoveryAbilities {
 				'longitude'     => $lng,
 				'types'         => $types,
 				'maps_url'      => $maps,
+				'room_size'     => self::roomSizeSignal( $name, (array) $types ),
 				'is_known'      => $is_known,
 				'known_term_id' => $known_term_id,
 			);
@@ -238,6 +297,7 @@ class VenueDiscoveryAbilities {
 			'city'         => $city,
 			'query'        => $queries[0],
 			'queries'      => $search['queries'],
+			'preset'       => $preset,
 			'requests'     => $search['requests'],
 			'total_found'  => $total_found,
 			'new_venues'   => $new_count,
@@ -253,7 +313,7 @@ class VenueDiscoveryAbilities {
 	 * @param string $custom_query Optional caller-provided search terms.
 	 * @return string Location-aware Places query.
 	 */
-	private function buildSearchQuery( string $city, string $custom_query ): string {
+	private static function buildSearchQuery( string $city, string $custom_query ): string {
 		if ( '' === $custom_query ) {
 			return "music venues in {$city}";
 		}
@@ -276,17 +336,91 @@ class VenueDiscoveryAbilities {
 	 * @param string $custom_query Optional caller-provided search terms.
 	 * @return string[] Unique location-aware Places queries.
 	 */
-	private function buildSearchQueries( string $city, string $custom_query ): array {
+	private static function buildSearchQueries( string $city, string $custom_query ): array {
 		if ( '' !== $custom_query ) {
-			return array( $this->buildSearchQuery( $city, $custom_query ) );
+			return array( self::buildSearchQuery( $city, $custom_query ) );
 		}
 
-		$queries = array( $this->buildSearchQuery( $city, '' ) );
+		$queries = array( self::buildSearchQuery( $city, '' ) );
 		foreach ( self::DEFAULT_QUERY_TERMS as $term ) {
-			$queries[] = $this->buildSearchQuery( $city, $term );
+			$queries[] = self::buildSearchQuery( $city, $term );
 		}
 
 		return array_values( array_unique( $queries ) );
+	}
+
+	/**
+	 * Known discovery preset keys.
+	 *
+	 * @return string[]
+	 */
+	public static function presetNames(): array {
+		return array_keys( self::PRESET_QUERY_TERMS );
+	}
+
+	/**
+	 * Whether a preset key is defined.
+	 *
+	 * @param string $preset Preset key.
+	 * @return bool
+	 */
+	public static function isValidPreset( string $preset ): bool {
+		return isset( self::PRESET_QUERY_TERMS[ $preset ] );
+	}
+
+	/**
+	 * Build the full, ordered query list for one discovery run.
+	 *
+	 * The base set (the custom query, or the default variants) always comes
+	 * first; a preset appends its terms. Duplicates collapse, so a preset can
+	 * only add queries, never remove them.
+	 *
+	 * @param string $location     Location text used inside the queries.
+	 * @param string $custom_query Optional caller-provided search terms.
+	 * @param string $preset       Optional preset key.
+	 * @return string[] Unique location-aware Places queries.
+	 */
+	public static function discoveryQueries( string $location, string $custom_query = '', string $preset = '' ): array {
+		$queries = self::buildSearchQueries( $location, $custom_query );
+		foreach ( self::PRESET_QUERY_TERMS[ $preset ] ?? array() as $term ) {
+			$queries[] = self::buildSearchQuery( $location, $term );
+		}
+
+		return array_values( array_unique( $queries ) );
+	}
+
+	/**
+	 * Places request ceiling that lets every query page fully.
+	 *
+	 * @param int $query_count Queries in the run.
+	 * @return int Requests, clamped to the hard ceiling.
+	 */
+	public static function requestBudgetForQueries( int $query_count ): int {
+		return max( 1, min( self::MAX_REQUESTS_CEILING, $query_count * self::MAX_PAGES_PER_QUERY ) );
+	}
+
+	/**
+	 * Informational room-size signal from Places types and name tokens.
+	 *
+	 * Never used to filter or skip: every room is wanted coverage.
+	 *
+	 * @param string   $name  Venue name.
+	 * @param string[] $types Places types.
+	 * @return string "large", "small", or "unknown".
+	 */
+	public static function roomSizeSignal( string $name, array $types ): string {
+		$types  = array_map( 'strtolower', array_map( 'strval', $types ) );
+		$split  = preg_split( '/[^a-z0-9]+/', strtolower( $name ) );
+		$tokens = array_values( array_filter( false === $split ? array() : $split ) );
+
+		if ( array_intersect( self::LARGE_ROOM_TYPES, $types ) || array_intersect( self::LARGE_ROOM_TOKENS, $tokens ) ) {
+			return 'large';
+		}
+		if ( array_intersect( self::SMALL_ROOM_TYPES, $types ) || array_intersect( self::SMALL_ROOM_TOKENS, $tokens ) ) {
+			return 'small';
+		}
+
+		return 'unknown';
 	}
 
 	/**
@@ -295,9 +429,14 @@ class VenueDiscoveryAbilities {
 	 * @param string   $token        Access token.
 	 * @param string[] $queries      Places queries in priority order.
 	 * @param int      $max_requests Places request budget.
+	 * @param bool     $breadth_first Give every query its first page before deeper pages.
 	 * @return array|\WP_Error {places, queries, requests} or the first-request failure.
 	 */
-	private function collectPlaces( string $token, array $queries, int $max_requests ) {
+	private function collectPlaces( string $token, array $queries, int $max_requests, bool $breadth_first = false ) {
+		if ( $breadth_first ) {
+			return $this->collectPlacesBreadthFirst( $token, $queries, $max_requests );
+		}
+
 		$places   = array();
 		$requests = 0;
 		$ran      = array();
@@ -340,6 +479,68 @@ class VenueDiscoveryAbilities {
 		return array(
 			'places'   => array_values( $places ),
 			'queries'  => array_keys( $ran ),
+			'requests' => $requests,
+		);
+	}
+
+	/**
+	 * Run query variants page-by-page across all queries, deduplicating by place ID.
+	 *
+	 * Pass one requests the first page of every query (in order); later passes
+	 * follow nextPageToken for queries that still have pages, until the budget
+	 * runs out.
+	 *
+	 * @param string   $token        Access token.
+	 * @param string[] $queries      Places queries in priority order.
+	 * @param int      $max_requests Places request budget.
+	 * @return array|\WP_Error {places, queries, requests} or the first-request failure.
+	 */
+	private function collectPlacesBreadthFirst( string $token, array $queries, int $max_requests ) {
+		$places   = array();
+		$requests = 0;
+		$ran      = array();
+		$pending  = array_fill_keys( $queries, '' );
+
+		for ( $page = 0; $page < self::MAX_PAGES_PER_QUERY && ! empty( $pending ) && $requests < $max_requests; $page++ ) {
+			foreach ( $pending as $query => $page_token ) {
+				if ( $requests >= $max_requests ) {
+					break;
+				}
+				$query  = (string) $query;
+				$result = $this->searchPlaces( $token, $query, $page_token );
+				++$requests;
+
+				if ( is_wp_error( $result ) ) {
+					if ( 1 === $requests ) {
+						return $result;
+					}
+					unset( $pending[ $query ] );
+					continue;
+				}
+
+				$ran[ $query ] = true;
+				foreach ( (array) ( $result['places'] ?? array() ) as $place ) {
+					if ( ! is_array( $place ) ) {
+						continue;
+					}
+					$key = $this->placeKey( $place );
+					if ( '' !== $key && ! isset( $places[ $key ] ) ) {
+						$places[ $key ] = $place;
+					}
+				}
+
+				$next = (string) ( $result['nextPageToken'] ?? '' );
+				if ( '' === $next ) {
+					unset( $pending[ $query ] );
+				} else {
+					$pending[ $query ] = $next;
+				}
+			}
+		}
+
+		return array(
+			'places'   => array_values( $places ),
+			'queries'  => array_values( array_intersect( $queries, array_keys( $ran ) ) ),
 			'requests' => $requests,
 		);
 	}

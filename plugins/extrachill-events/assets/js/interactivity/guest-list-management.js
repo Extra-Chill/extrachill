@@ -159,7 +159,7 @@ export const { state, actions } = store( 'extrachill/events', {
 		},
 
 		/**
-		 * Action row link (Import list, Manage staffing): open the
+		 * Section link (e.g. Setup: Ticket setup): open the
 		 * collapsible it points at, then let the jump happen. Without
 		 * JavaScript the link still jumps to the closed section.
 		 */
@@ -171,7 +171,7 @@ export const { state, actions } = store( 'extrachill/events', {
 			}
 			const target = document.getElementById( href.slice( 1 ) );
 			// A link may point inside a section (the Bands line jumps to the
-			// band invites in Manage staffing): open the section around it.
+			// band invites in Bands): open the section around it.
 			const section =
 				target && 'DETAILS' !== target.tagName
 					? target.closest( 'details' )

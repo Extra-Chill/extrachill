@@ -107,9 +107,10 @@ function extrachill_events_guest_list_name_key( string $name ): string {
  * @param string $format       'csv' or 'text'.
  * @param int    $host_user_id Host adding the names.
  * @param string $door_list    Named door list; '' (or "Guest list") for the guest list.
+ * @param string $source       'photo' when the names were read from a photo and checked by the host (extrachill#2231): the door's source line then reads "Photo import". '' for typed or uploaded names.
  * @return array|WP_Error `{ added, already_listed, not_added, names, list }` or an error before any add.
  */
-function extrachill_events_add_guest_list_names( int $event_id, string $text, string $format, int $host_user_id, string $door_list = '' ) {
+function extrachill_events_add_guest_list_names( int $event_id, string $text, string $format, int $host_user_id, string $door_list = '', string $source = '' ) {
 	$door_list = extrachill_events_normalize_door_list_name( $door_list );
 	$names     = extrachill_events_parse_guest_list_names( $text, 'csv' === $format ? 'csv' : 'text' );
 	if ( ! $names ) {
@@ -140,6 +141,7 @@ function extrachill_events_add_guest_list_names( int $event_id, string $text, st
 	$max_plus_ones = null;
 
 	$added          = array();
+	$codes          = array();
 	$already_listed = 0;
 	$not_added      = 0;
 	foreach ( $names as $name ) {
@@ -172,13 +174,19 @@ function extrachill_events_add_guest_list_names( int $event_id, string $text, st
 
 		$seen[ $key ] = true;
 		$added[]      = (string) $pass['name'];
+		$codes[]      = (string) ( $pass['code'] ?? '' );
 		if ( null !== $party ) {
 			$seen[ extrachill_events_guest_list_name_key( (string) $pass['name'] ) ] = true;
 			foreach ( (array) ( $pass['plus_ones'] ?? array() ) as $companion ) {
 				$seen[ extrachill_events_guest_list_name_key( (string) $companion['name'] ) ] = true;
 				$added[] = (string) $companion['name'];
+				$codes[] = (string) ( $companion['code'] ?? '' );
 			}
 		}
+	}
+
+	if ( 'photo' === $source && $codes && class_exists( '\\ExtraChillEvents\\Core\\RsvpPassesTable' ) ) {
+		\ExtraChillEvents\Core\RsvpPassesTable::mark_photo_import( $event_id, $codes );
 	}
 
 	return array(

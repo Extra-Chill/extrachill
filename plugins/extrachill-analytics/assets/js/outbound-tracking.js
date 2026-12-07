@@ -75,15 +75,39 @@
 		}
 	}
 
-	document.addEventListener( 'extrachill:event-submission-step', ( event ) => {
-		const input = {
-			source_url: window.location.origin + window.location.pathname,
-		};
-		if ( typeof event.detail?.reason === 'string' ) {
-			input.reason = event.detail.reason;
+	document.addEventListener(
+		'extrachill:event-submission-step',
+		( event ) => {
+			const input = {
+				source_url: window.location.origin + window.location.pathname,
+			};
+			if ( typeof event.detail?.reason === 'string' ) {
+				input.reason = event.detail.reason;
+			}
+			sendAbility( config.submissionStepEndpoint, input );
 		}
-		sendAbility( config.submissionStepEndpoint, input );
-	} );
+	);
+
+	// The logged-out attendance UI (extrachill-users) announces that it showed
+	// its login/signup gate. Only the closed attendance_login_prompted fields
+	// are forwarded; the server rejects anything else.
+	document.addEventListener(
+		'extrachill:attendance-login-prompted',
+		( event ) => {
+			const detail = event.detail || {};
+			const input = {
+				event_id: detail.event_id,
+				blog_id: detail.blog_id,
+				timing: detail.timing,
+				action: detail.action,
+				source_url: window.location.origin + window.location.pathname,
+			};
+			if ( typeof detail.context === 'string' && detail.context ) {
+				input.context = detail.context;
+			}
+			sendAbility( config.attendancePromptEndpoint, input );
+		}
+	);
 
 	// Any design-system button class, an explicitly-tracked element, or a
 	// submit control — the last covers forms whose "button" has no design-
@@ -141,13 +165,77 @@
 		return 'other';
 	}
 
-	function resolveLabel( el ) {
-		const label =
-			el.tagName === 'INPUT'
-				? el.value || el.getAttribute( 'value' ) || ''
-				: el.textContent || '';
+	// Controls whose own text is a meaningful CTA label. Text-entry inputs are
+	// deliberately absent: their value is user-typed (an email address, a
+	// name) and must never become a label.
+	const CONTROL_SELECTOR =
+		'a[href], button, input[type="submit"], input[type="button"], input[type="reset"], input[type="image"], [role="button"]';
 
-		return label.replace( /\s+/g, ' ' ).trim().slice( 0, 80 );
+	// Live-region / status copy ("Subscribing...", validation errors) is UI
+	// feedback, not part of a control's name.
+	const STATUS_SELECTOR = '[aria-live], [role="status"], [role="alert"]';
+
+	const HEADING_SELECTOR = 'h1, h2, h3, h4, h5, h6';
+
+	function normalizeLabel( text ) {
+		return String( text || '' )
+			.replace( /\s+/g, ' ' )
+			.trim()
+			.slice( 0, 80 );
+	}
+
+	function isControl( el ) {
+		return !! ( el && el.matches && el.matches( CONTROL_SELECTOR ) );
+	}
+
+	// Text content with live-region/status descendants removed.
+	function visibleText( el ) {
+		if ( ! el.querySelector || ! el.querySelector( STATUS_SELECTOR ) ) {
+			return el.textContent || '';
+		}
+		const clone = el.cloneNode( true );
+		clone.querySelectorAll( STATUS_SELECTOR ).forEach( ( node ) => {
+			node.remove();
+		} );
+		return clone.textContent || '';
+	}
+
+	// Explicit naming attributes: data-ec-track-label, then aria-label.
+	function explicitLabel( el ) {
+		if ( ! el.getAttribute ) {
+			return '';
+		}
+		return normalizeLabel(
+			el.getAttribute( 'data-ec-track-label' ) ||
+				el.getAttribute( 'aria-label' ) ||
+				''
+		);
+	}
+
+	function headingLabel( el ) {
+		const heading =
+			el.querySelector && el.querySelector( HEADING_SELECTOR );
+		return heading ? normalizeLabel( visibleText( heading ) ) : '';
+	}
+
+	// The label of a single control: explicit attributes, then a heading
+	// inside it (card links wrap a title plus description copy), then its own
+	// text minus any status copy.
+	function resolveLabel( el ) {
+		const explicit = explicitLabel( el );
+		if ( explicit ) {
+			return explicit;
+		}
+		if ( el.tagName === 'INPUT' ) {
+			return normalizeLabel( el.value || el.getAttribute( 'value' ) );
+		}
+		return headingLabel( el ) || normalizeLabel( visibleText( el ) );
+	}
+
+	// A non-control container (form, card wrapper, aside) never contributes
+	// its full text: only an explicit label or a heading inside it.
+	function resolveContainerLabel( el ) {
+		return explicitLabel( el ) || headingLabel( el );
 	}
 
 	// host+path only — query string and fragment stripped. Falls back to the
@@ -181,14 +269,47 @@
 			return;
 		}
 
-		const trackAttr = el.getAttribute && el.getAttribute( 'data-ec-track' );
+		let trackAttr = el.getAttribute && el.getAttribute( 'data-ec-track' );
 		if ( 'off' === trackAttr ) {
 			return;
 		}
 
+		// The element the label and destination come from. When the match is
+		// a container (data-ec-track on a form/card/wrapper), use the nearest
+		// control between the click target and that container.
+		let control = el;
+		let label = '';
+		if ( isControl( el ) ) {
+			label = resolveLabel( el );
+			// A control without its own id inherits a tracked container's id,
+			// so clicks on a form's submit button keep the form's CTA id.
+			if ( ! trackAttr && el.parentElement ) {
+				const container = el.parentElement.closest( '[data-ec-track]' );
+				const containerAttr =
+					container && container.getAttribute( 'data-ec-track' );
+				if ( containerAttr && 'off' !== containerAttr ) {
+					trackAttr = containerAttr;
+				}
+			}
+		} else {
+			const inner = target.closest( CONTROL_SELECTOR );
+			if ( inner && inner !== el && el.contains( inner ) ) {
+				control = inner;
+				label = resolveLabel( inner );
+			} else {
+				label = resolveContainerLabel( el );
+			}
+		}
+
+		// No short, attributable label (e.g. a click on a form's email field
+		// with no named container) — skip rather than leak container text.
+		if ( ! label ) {
+			return;
+		}
+
 		const input = {
-			label: resolveLabel( el ),
-			dest: resolveDest( el ),
+			label,
+			dest: resolveDest( control ),
 			placement: resolvePlacement( el ),
 			route: config.route || 'other',
 			source_url: window.location.origin + window.location.pathname,

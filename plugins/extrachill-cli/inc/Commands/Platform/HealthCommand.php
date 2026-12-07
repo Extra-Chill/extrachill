@@ -14,6 +14,8 @@
  *   - Error rate            extrachill/get-php-error-summary
  *   - REST 5xx rate         extrachill/get-rest-5xx-summary
  *   - Queue health          datamachine/get-jobs-summary
+ *   - Digest subscribers    extrachill/local-scene-digest-subscriber-summary
+ *                           (network-wide total, shown on the events site row)
  *   - Content inventory     wp_count_posts (core read, per registered type)
  *
  * Where an ability is not present on the install, the corresponding cell is
@@ -129,6 +131,7 @@ class HealthCommand {
 			'errors'     => function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/get-php-error-summary' ) : null,
 			'rest_5xx'   => function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/get-rest-5xx-summary' ) : null,
 			'jobs'       => function_exists( 'wp_get_ability' ) ? wp_get_ability( 'datamachine/get-jobs-summary' ) : null,
+			'digest'     => function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/local-scene-digest-subscriber-summary' ) : null,
 		);
 
 		// The error log is host-wide. Queue storage is site-owned, and the jobs
@@ -144,12 +147,18 @@ class HealthCommand {
 			'stuck'   => $this->compose_queue( $abilities['jobs'], 'stuck' ),
 		);
 
+		// Local Scene digest subscriptions are a network-wide count owned by
+		// extrachill-events; the scorecard shows it on the events site row only.
+		$events_blog_id     = $this->get_events_blog_id();
+		$digest_subscribers = $this->compose_digest_subscribers( $abilities['digest'] );
+
 		$records = array();
 		foreach ( $this->get_network_sites() as $blog_id => $hostname ) {
-			$record                 = $this->compose_site( $blog_id, $hostname, $days, $abilities );
-			$record['queue_failed'] = $queue['blog_id'] === $blog_id ? $queue['failed'] : self::GAP;
-			$record['queue_stuck']  = $queue['blog_id'] === $blog_id ? $queue['stuck'] : self::GAP;
-			$records[]              = $record;
+			$record                       = $this->compose_site( $blog_id, $hostname, $days, $abilities );
+			$record['queue_failed']       = $queue['blog_id'] === $blog_id ? $queue['failed'] : self::GAP;
+			$record['queue_stuck']        = $queue['blog_id'] === $blog_id ? $queue['stuck'] : self::GAP;
+			$record['digest_subscribers'] = $events_blog_id === $blog_id ? $digest_subscribers : self::GAP;
+			$records[]                    = $record;
 		}
 
 		if ( 'json' === $format ) {
@@ -167,12 +176,12 @@ class HealthCommand {
 			Utils\format_items(
 				$format,
 				$this->csv_rows( $records, $network ),
-				array_merge( array( 'scope', 'site', 'blog_id' ), self::TRAFFIC_FIELDS, array( 'return_rate', 'search_gaps', 'content', 'network_errors_per_day', 'network_rest_5xx_per_day', 'queue_failed', 'queue_stuck' ) )
+				array_merge( array( 'scope', 'site', 'blog_id' ), self::TRAFFIC_FIELDS, array( 'return_rate', 'search_gaps', 'content', 'network_errors_per_day', 'network_rest_5xx_per_day', 'queue_failed', 'queue_stuck', 'digest_subscribers' ) )
 			);
 			return;
 		}
 
-		$this->render_table( $records, $network, $days, $abilities );
+		$this->render_table( $records, $network, $days, $abilities, $events_blog_id );
 	}
 
 	/**
@@ -190,11 +199,12 @@ class HealthCommand {
 			),
 			array_fill_keys( self::TRAFFIC_FIELDS, '' ),
 			array(
-				'return_rate'  => '',
-				'search_gaps'  => '',
-				'content'      => '',
-				'queue_failed' => '',
-				'queue_stuck'  => '',
+				'return_rate'        => '',
+				'search_gaps'        => '',
+				'content'            => '',
+				'queue_failed'       => '',
+				'queue_stuck'        => '',
+				'digest_subscribers' => '',
 			)
 		);
 		$rows       = array(
@@ -552,6 +562,44 @@ class HealthCommand {
 	}
 
 	/**
+	 * Compose the network-wide confirmed Local Scene digest subscriber total.
+	 *
+	 * Reads extrachill/local-scene-digest-subscriber-summary, which counts
+	 * through the extrachill-users aggregate reader (no audience, no SQL here).
+	 *
+	 * @param \WP_Ability|null $ability Digest summary ability (or null if absent).
+	 * @return mixed Integer subscriber total, or the GAP sentinel.
+	 */
+	private function compose_digest_subscribers( $ability ) {
+		if ( ! $ability ) {
+			return self::GAP;
+		}
+
+		$result = $ability->execute( array() );
+		if ( is_wp_error( $result ) || ! is_array( $result ) || ! isset( $result['total_subscribers'] ) || ! is_int( $result['total_subscribers'] ) ) {
+			return self::GAP;
+		}
+
+		return $result['total_subscribers'];
+	}
+
+	/**
+	 * Resolve the events site blog ID.
+	 *
+	 * Falls back to the bootstrap site when the network site map is absent;
+	 * the digest ability is only registered where extrachill-events runs.
+	 *
+	 * @return int
+	 */
+	private function get_events_blog_id() {
+		if ( function_exists( 'ec_get_blog_id' ) ) {
+			return (int) ec_get_blog_id( 'events' );
+		}
+
+		return (int) get_current_blog_id();
+	}
+
+	/**
 	 * Compose a content-inventory summary using core's wp_count_posts.
 	 *
 	 * Reads published counts for each public, non-built-in post type plus
@@ -592,13 +640,14 @@ class HealthCommand {
 	/**
 	 * Render the composed records as a skimmable per-site block report.
 	 *
-	 * @param array<int, array<string, mixed>> $records   Per-site composed records.
-	 * @param array<string, mixed>             $network   Network-global signals.
-	 * @param int                              $days      Look-back window in days.
-	 * @param array                            $abilities Resolved ability map.
+	 * @param array<int, array<string, mixed>> $records        Per-site composed records.
+	 * @param array<string, mixed>             $network        Network-global signals.
+	 * @param int                              $days           Look-back window in days.
+	 * @param array                            $abilities      Resolved ability map.
+	 * @param int                              $events_blog_id Events site blog ID.
 	 * @return void
 	 */
-	private function render_table( array $records, array $network, $days, array $abilities ) {
+	private function render_table( array $records, array $network, $days, array $abilities, $events_blog_id ) {
 		WP_CLI::log( sprintf( 'Platform Health Scorecard — last %d days — %s', $days, gmdate( 'Y-m-d H:i' ) . ' UTC' ) );
 		WP_CLI::log( str_repeat( '═', 72 ) );
 
@@ -610,6 +659,7 @@ class HealthCommand {
 			'Error rate'   => (bool) $abilities['errors'],
 			'REST 5xx'     => (bool) $abilities['rest_5xx'],
 			'Queue health' => (bool) $abilities['jobs'],
+			'Digest subs'  => (bool) $abilities['digest'],
 		);
 		$present  = array();
 		$missing  = array();
@@ -646,6 +696,9 @@ class HealthCommand {
 			WP_CLI::log( sprintf( '    Search gaps: %s', $this->fmt( $r['search_gaps'] ) ) );
 			WP_CLI::log( sprintf( '    Content:     %s', $r['content'] ) );
 			WP_CLI::log( sprintf( '    Queue:       %s failed   %s stuck', $this->fmt( $r['queue_failed'] ), $this->fmt( $r['queue_stuck'] ) ) );
+			if ( $events_blog_id === $r['blog_id'] ) {
+				WP_CLI::log( sprintf( '    Digest subs: %s (network-wide Local Scene digest)', $this->fmt( $r['digest_subscribers'] ) ) );
+			}
 			WP_CLI::log( '' );
 		}
 

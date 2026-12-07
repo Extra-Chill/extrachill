@@ -58,11 +58,23 @@ function extrachill_events_guest_list_url( int $event_id ): string {
 }
 
 /**
- * Host screen URL for a guest list settings, band, or import form redirect
- * (extrachill#1702, #2221): the guest list page with `ec_open` set to the
- * section that holds the form (the ticket vendor import is in Import list;
- * settings, share link, bands and owner's lists are in Manage staffing), so
- * it reopens on the panel the form came from.
+ * Which guest list sub-view the request asks for: '' (the door), 'setup'
+ * or 'tickets' (extrachill#2231). Anything else is the door.
+ *
+ * @return string
+ */
+function extrachill_events_guest_list_subview(): string {
+	$value = trim( (string) get_query_var( EXTRACHILL_EVENTS_GUEST_LIST_ENDPOINT ), '/' );
+
+	return in_array( $value, array( EXTRACHILL_EVENTS_GUEST_LIST_SETUP, EXTRACHILL_EVENTS_GUEST_LIST_TICKETS ), true ) ? $value : '';
+}
+
+/**
+ * Setup screen URL for a guest list settings, band, or import form redirect
+ * (extrachill#1702, #2221, #2231): the setup screen with `ec_open` set to
+ * the section that holds the form, so it reopens on the panel the form
+ * came from. The anchor is kept, so links that land on
+ * #ec-guest-list-management still do.
  *
  * @param int    $event_id Event post ID.
  * @param string $anchor   Element ID to land on, without '#'.
@@ -70,9 +82,17 @@ function extrachill_events_guest_list_url( int $event_id ): string {
  * @return string
  */
 function extrachill_events_guest_list_host_tools_url( int $event_id, string $anchor, array $args = array() ): string {
-	$section = 'ec-eventbrite-import' === $anchor ? 'import-list' : 'manage-staffing';
+	$sections = array(
+		'ec-eventbrite-import'   => 'import-list',
+		'ec-guest-list-add'      => 'import-list',
+		'ec-guest-list-parties'  => 'bands',
+		'ec-guest-list-requests' => 'bands',
+		'ec-owner-guest-list'    => 'owners-list',
+		'ec-guest-list-share'    => 'share-link',
+	);
+	$section  = $sections[ $anchor ] ?? 'guest-list-settings';
 
-	return add_query_arg( array( 'ec_open' => $section ) + $args, extrachill_events_guest_list_url( $event_id ) ) . '#' . $anchor;
+	return extrachill_events_guest_list_setup_url( $event_id, $section, $args, $anchor );
 }
 
 /**

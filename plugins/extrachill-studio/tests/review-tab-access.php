@@ -40,7 +40,7 @@ function get_the_post_thumbnail_url( ...$args ) { return 'https://main/image.jpg
 function wp_get_post_categories( ...$args ) { return array( 'Music' ); }
 function wp_get_post_tags( ...$args ) { return array( 'Live' ); }
 require __DIR__ . '/../../extrachill-users/inc/review-submissions-permissions.php';
-require __DIR__ . '/../inc/review-queue.php';
+require __DIR__ . '/../inc/review-submissions/queue.php';
 require __DIR__ . '/../inc/abilities/review-submissions.php';
 $failed = 0;
 function check( $condition, $label ) { global $failed; echo ( $condition ? 'PASS' : 'FAIL' ) . ': ' . $label . PHP_EOL; $failed += $condition ? 0 : 1; }
@@ -79,7 +79,18 @@ require __DIR__ . '/../src/blocks/studio/render.php';
 $output = ob_get_clean();
 check( str_contains( $output, 'data-can-review-submissions="false"' ) && ! str_contains( $output, 'data-can-review-submissions="true"' ), 'tab hidden without capability: render emits false' );
 $tabs = file_get_contents( __DIR__ . '/../src/blocks/studio/app/tabs.ts' );
-check( str_contains( $tabs, 'canReviewSubmissions = false' ) && str_contains( $tabs, 'if ( canReviewSubmissions )' ), 'tab registration defaults closed and is conditional' );
+check( str_contains( $tabs, 'canReviewSubmissions = false' ) && str_contains( $tabs, 'canReviewClaims = false' ) && str_contains( $tabs, 'if ( canReviewSubmissions || canReviewClaims )' ), 'tab registration defaults closed and is conditional' );
+check( str_contains( $output, 'data-can-review-claims="false"' ), 'claims queue hidden without the claim review helper' );
+
+// Claims queue flag: keyed on the shared review_team_claims authority.
+$claim_reviewer = false;
+function ec_users_can_review_team_claims() { global $claim_reviewer; return $claim_reviewer; }
+$claim_reviewer = true;
+ob_start();
+require __DIR__ . '/../src/blocks/studio/render.php';
+$output = ob_get_clean();
+check( str_contains( $output, 'data-can-review-claims="true"' ), 'claims queue shown to review_team_claims holders' );
+check( ! file_exists( __DIR__ . '/../inc/abilities/team-claims.php' ), 'claims REST bridge lives in extrachill-api, not Studio' );
 // Exercise the explicit, network-wide grant/revoke helpers too.
 function ec_users_get_network_site_ids() { return array( 1, 12 ); }
 function is_super_admin( $id ) { return false; }

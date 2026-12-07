@@ -78,6 +78,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once dirname( __DIR__ ) . '/core/event-date-only.php';
+
 require_once __DIR__ . '/RoundupPhotos.php';
 
 class EventRoundupTemplate implements TemplateInterface {
@@ -961,8 +963,10 @@ class EventRoundupTemplate implements TemplateInterface {
 		usort(
 			$events,
 			static function ( $a, $b ) {
-				$time_a = $a['event_data']['startTime'] ?? '23:59:59';
-				$time_b = $b['event_data']['startTime'] ?? '23:59:59';
+				$time_a = self::start_time( $a );
+				$time_b = self::start_time( $b );
+				$time_a = '' !== $time_a ? $time_a : '23:59:59';
+				$time_b = '' !== $time_b ? $time_b : '23:59:59';
 				return strcmp( (string) $time_a, (string) $time_b );
 			}
 		);
@@ -1211,6 +1215,24 @@ class EventRoundupTemplate implements TemplateInterface {
 	}
 
 	/**
+	 * Raw start time (H:i:s) for an event item, or '' when the event is
+	 * date-only (data-machine-events date-only flag) or has no start time.
+	 * A real midnight show keeps its explicit "00:00:00".
+	 *
+	 * @param array $event_item Event item { post, event_data }.
+	 * @return string
+	 */
+	public static function start_time( array $event_item ): string {
+		$event_data = (array) ( $event_item['event_data'] ?? array() );
+		$post       = $event_item['post'] ?? null;
+		$post_id    = is_object( $post ) && isset( $post->ID ) ? (int) $post->ID : 0;
+		if ( \extrachill_events_is_date_only( $event_data, $post_id ) ) {
+			return '';
+		}
+		return (string) ( $event_data['startTime'] ?? '' );
+	}
+
+	/**
 	 * Collapse repeat sets: the same show at the same venue more than once
 	 * on one day becomes a single row carrying every start time.
 	 *
@@ -1224,7 +1246,7 @@ class EventRoundupTemplate implements TemplateInterface {
 				$post  = $event_item['post'] ?? null;
 				$title = strtolower( trim( self::decode_text( $post ? (string) $post->post_title : '' ) ) );
 				$venue = strtolower( trim( self::decode_text( (string) ( $event_item['event_data']['venue'] ?? '' ) ) ) );
-				$time  = (string) ( $event_item['event_data']['startTime'] ?? '' );
+				$time  = self::start_time( $event_item );
 				$id    = '' !== $title ? $title . '|' . $venue : 'untitled:' . $index;
 
 				if ( isset( $merged[ $id ] ) ) {
@@ -1249,7 +1271,7 @@ class EventRoundupTemplate implements TemplateInterface {
 	 * @return string
 	 */
 	public static function format_times( array $event_item ): string {
-		$raw = isset( $event_item['times'] ) ? (array) $event_item['times'] : array( (string) ( $event_item['event_data']['startTime'] ?? '' ) );
+		$raw = isset( $event_item['times'] ) ? (array) $event_item['times'] : array( self::start_time( $event_item ) );
 
 		$times = array();
 		foreach ( $raw as $value ) {

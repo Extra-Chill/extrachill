@@ -7,6 +7,8 @@
  * - Flow breakdown (venue scrapers / Ticketmaster / Dice.fm)
  * - GA4 traffic data (sessions, pageviews)
  * - GSC search data (impressions, clicks, position)
+ * - Local Scene digest demand (confirmed, pending, new, venue-update subscribers)
+ * - Calendar demand (archive landings and zero-result queries from extrachill-analytics)
  *
  * @package ExtraChillEvents\Abilities
  */
@@ -52,16 +54,16 @@ class MarketReportAbilities {
 						),
 						'sort'     => array(
 							'type'        => 'string',
-							'description' => __( 'Sort field: events, venues, sessions, impressions, scrapers, opportunity. Default: opportunity.', 'extrachill-events' ),
+							'description' => __( 'Sort field: events, venues, sessions, impressions, scrapers, subscribers, demand, opportunity. Default: opportunity.', 'extrachill-events' ),
 						),
 					),
 				),
 				'output_schema'       => array(
 					'type'       => 'object',
 					'properties' => array(
-						'success'   => array( 'type' => 'boolean' ),
-						'coverage'  => array( 'type' => 'object' ),
-						'locations' => array(
+						'success'          => array( 'type' => 'boolean' ),
+						'coverage'         => array( 'type' => 'object' ),
+						'locations'        => array(
 							'type'  => 'array',
 							'items' => array(
 								'type'       => 'object',
@@ -100,17 +102,54 @@ class MarketReportAbilities {
 											'events'      => $this->demandSchema( true ),
 										),
 									),
+									'subscriptions'     => array(
+										'type'       => 'object',
+										'properties' => array(
+											'digest_subscribers'     => array( 'type' => 'integer' ),
+											'pending_guest_requests' => array( 'type' => 'integer' ),
+											'new_digest_subscribers' => array( 'type' => 'integer' ),
+											'venue_update_subscribers' => array( 'type' => 'integer' ),
+										),
+									),
+									'calendar_demand'   => array(
+										'type'       => 'object',
+										'properties' => array(
+											'archive_landings'          => array( 'type' => 'integer' ),
+											'zero_result_landings'      => array( 'type' => 'integer' ),
+											'zero_result_scope_queries' => array( 'type' => 'integer' ),
+										),
+									),
 									'opportunity_score' => array( 'type' => 'number' ),
 								),
 							),
 						),
-						'summary'   => array(
+						'summary'          => array(
 							'type'       => 'object',
 							'properties' => array(
-								'total_locations' => array( 'type' => 'integer' ),
-								'total_events'    => array( 'type' => 'integer' ),
-								'total_venues'    => array( 'type' => 'integer' ),
-								'total_flows'     => array( 'type' => 'integer' ),
+								'total_locations'          => array( 'type' => 'integer' ),
+								'total_events'             => array( 'type' => 'integer' ),
+								'total_venues'             => array( 'type' => 'integer' ),
+								'total_flows'              => array( 'type' => 'integer' ),
+								'total_digest_subscribers' => array( 'type' => 'integer' ),
+								'total_pending_guest_requests' => array( 'type' => 'integer' ),
+								'total_new_digest_subscribers' => array( 'type' => 'integer' ),
+								'total_venue_update_subscribers' => array( 'type' => 'integer' ),
+								'total_archive_landings'   => array( 'type' => 'integer' ),
+								'total_zero_result_landings' => array( 'type' => 'integer' ),
+								'total_zero_result_scope_queries' => array( 'type' => 'integer' ),
+							),
+						),
+						'uncovered_demand' => array(
+							'type'  => 'array',
+							'items' => array(
+								'type'       => 'object',
+								'properties' => array(
+									'taxonomy'             => array( 'type' => 'string' ),
+									'slug'                 => array( 'type' => 'string' ),
+									'location'             => array( 'type' => array( 'string', 'null' ) ),
+									'zero_result_events'   => array( 'type' => 'integer' ),
+									'zero_result_landings' => array( 'type' => 'integer' ),
+								),
 							),
 						),
 					),
@@ -124,6 +163,60 @@ class MarketReportAbilities {
 				),
 			)
 		);
+
+		wp_register_ability(
+			'extrachill/local-scene-digest-subscriber-summary',
+			array(
+				'label'               => __( 'Local Scene Digest Subscriber Summary', 'extrachill-events' ),
+				'description'         => __( 'Network-wide Local Scene digest demand: confirmed subscribers summed across cities, the number of cities with a subscriber, and pending guest requests. Counts only; never returns an audience.', 'extrachill-events' ),
+				'category'            => 'extrachill-events',
+				'input_schema'        => array(
+					'type'       => 'object',
+					'properties' => array(),
+					'default'    => array(),
+				),
+				'output_schema'       => array(
+					'type'       => 'object',
+					'properties' => array(
+						'total_subscribers'      => array( 'type' => 'integer' ),
+						'cities'                 => array( 'type' => 'integer' ),
+						'pending_guest_requests' => array( 'type' => 'integer' ),
+					),
+					'required'   => array( 'total_subscribers', 'cities', 'pending_guest_requests' ),
+				),
+				'execute_callback'    => array( $this, 'executeSubscriberSummary' ),
+				'permission_callback' => function () {
+					return current_user_can( 'manage_options' );
+				},
+				'meta'                => array(
+					'show_in_rest' => false,
+					'annotations'  => array(
+						'readonly'    => true,
+						'idempotent'  => true,
+						'destructive' => false,
+					),
+				),
+			)
+		);
+	}
+
+	/**
+	 * Execute the Local Scene digest subscriber summary.
+	 *
+	 * Degrades to zeroes when the events-owned helper is not loaded.
+	 *
+	 * @return array{total_subscribers:int,cities:int,pending_guest_requests:int}
+	 */
+	public function executeSubscriberSummary(): array {
+		if ( ! function_exists( 'extrachill_events_local_scene_digest_subscriber_summary' ) ) {
+			return array(
+				'total_subscribers'      => 0,
+				'cities'                 => 0,
+				'pending_guest_requests' => 0,
+			);
+		}
+
+		return extrachill_events_local_scene_digest_subscriber_summary();
 	}
 
 	/**
@@ -143,14 +236,19 @@ class MarketReportAbilities {
 
 		if ( empty( $locations ) ) {
 			return array(
-				'success'   => true,
-				'locations' => array(),
-				'summary'   => array(
-					'total_locations' => 0,
-					'total_events'    => 0,
-					'total_venues'    => 0,
-					'total_flows'     => 0,
+				'success'          => true,
+				'locations'        => array(),
+				'summary'          => array_merge(
+					array(
+						'total_locations' => 0,
+						'total_events'    => 0,
+						'total_venues'    => 0,
+						'total_flows'     => 0,
+					),
+					self::subscriptionTotals( array() ),
+					self::calendarDemandTotals( array() )
 				),
+				'uncovered_demand' => array(),
 			);
 		}
 
@@ -169,6 +267,16 @@ class MarketReportAbilities {
 		$markets  = $this->getEventMarkets( array_merge( $ga_rows['events'], $gsc_rows['events'] ), $locations );
 		$ga_data  = $this->aggregateDemand( $ga_rows, $markets, false );
 		$gsc_data = $this->aggregateDemand( $gsc_rows, $markets, true );
+
+		// 6. Local Scene digest and calendar demand per location (counts only).
+		// One venue -> location map serves venue subscribers and venue archives.
+		$demand_buckets  = $this->getCalendarDemandBuckets( max( 1, $days ) );
+		$venue_subs      = $this->getVenueSubscriberCounts();
+		$venue_slugs     = array_values( array_unique( array_merge( array_keys( $venue_subs ), self::venueSlugsFromDemand( $demand_buckets ) ) ) );
+		$venue_locations = empty( $venue_slugs ) ? array() : $this->getVenueLocationSlugs( $locations, $venue_slugs );
+		$subscriptions   = $this->getSubscriptionsByLocation( $locations, max( 1, $days ), $venue_subs, $venue_locations );
+		$calendar_demand = self::buildCalendarDemandByLocation( $demand_buckets, $venue_locations );
+		$uncovered       = self::buildUncoveredDemand( $demand_buckets, $venue_locations, $location_filter ? (string) $location_filter : null );
 
 		// 7. Build results.
 		$results      = array();
@@ -207,6 +315,8 @@ class MarketReportAbilities {
 				'flows'             => $flows,
 				'ga'                => $ga,
 				'gsc'               => $gsc,
+				'subscriptions'     => $subscriptions[ $slug ] ?? self::emptySubscriptions(),
+				'calendar_demand'   => $calendar_demand[ $slug ] ?? self::emptyCalendarDemand(),
 				'opportunity_score' => round( $opportunity, 1 ),
 			);
 
@@ -222,29 +332,304 @@ class MarketReportAbilities {
 			'sessions'    => fn( $a, $b ) => $b['ga']['sessions'] <=> $a['ga']['sessions'],
 			'impressions' => fn( $a, $b ) => $b['gsc']['impressions'] <=> $a['gsc']['impressions'],
 			'scrapers'    => fn( $a, $b ) => $b['flows']['venue_scrapers'] <=> $a['flows']['venue_scrapers'],
+			'subscribers' => fn( $a, $b ) => array( $b['subscriptions']['digest_subscribers'], $b['subscriptions']['pending_guest_requests'] ) <=> array( $a['subscriptions']['digest_subscribers'], $a['subscriptions']['pending_guest_requests'] ),
+			'demand'      => fn( $a, $b ) => $b['calendar_demand']['zero_result_landings'] <=> $a['calendar_demand']['zero_result_landings'],
 			'opportunity' => fn( $a, $b ) => $b['opportunity_score'] <=> $a['opportunity_score'],
 		);
 
 		$sort_fn = $sort_map[ $sort ] ?? $sort_map['opportunity'];
 		usort( $results, $sort_fn );
 
+		// Totals cover every location, not just the returned page.
+		$subscription_totals = self::subscriptionTotals( array_column( $results, 'subscriptions' ) );
+		$demand_totals       = self::calendarDemandTotals( array_column( $results, 'calendar_demand' ) );
+
 		// Limit.
 		$results = array_slice( $results, 0, $limit );
 
 		return array(
-			'success'   => true,
-			'locations' => $results,
-			'coverage'  => array(
+			'success'          => true,
+			'locations'        => $results,
+			'coverage'         => array(
 				'ga'  => $ga_rows['coverage'],
 				'gsc' => $gsc_rows['coverage'],
 			),
-			'summary'   => array(
-				'total_locations' => count( $locations ),
-				'total_events'    => $total_events,
-				'total_venues'    => $total_venues,
-				'total_flows'     => $total_flows,
+			'summary'          => array_merge(
+				array(
+					'total_locations' => count( $locations ),
+					'total_events'    => $total_events,
+					'total_venues'    => $total_venues,
+					'total_flows'     => $total_flows,
+				),
+				$subscription_totals,
+				$demand_totals
 			),
+			'uncovered_demand' => $uncovered,
 		);
+	}
+
+	/**
+	 * Zero-valued per-location subscription counts.
+	 *
+	 * @return array{digest_subscribers:int,pending_guest_requests:int,new_digest_subscribers:int,venue_update_subscribers:int}
+	 */
+	public static function emptySubscriptions(): array {
+		return array(
+			'digest_subscribers'       => 0,
+			'pending_guest_requests'   => 0,
+			'new_digest_subscribers'   => 0,
+			'venue_update_subscribers' => 0,
+		);
+	}
+
+	/**
+	 * Read Local Scene digest demand for each reported location.
+	 *
+	 * Confirmed and windowed counts come from the extrachill-users aggregate
+	 * through the events-owned digest reader; pending guest requests come from
+	 * the events-owned request ledger; venue show-update subscribers are
+	 * summed onto every location their venue hosts events in. Each reader
+	 * degrades to zero when its owner is absent or fails.
+	 *
+	 * @param array                       $locations       Location terms.
+	 * @param int                         $days            Window for new subscriptions.
+	 * @param array<string,int>|null      $venues          Venue slug => subscribers; read when null.
+	 * @param array<string,string[]>|null $venue_locations Venue slug => location slugs; resolved when null.
+	 * @return array<string, array<string,int>> Location slug => subscription counts.
+	 */
+	private function getSubscriptionsByLocation( array $locations, int $days, ?array $venues = null, ?array $venue_locations = null ): array {
+		$since  = gmdate( 'Y-m-d H:i:s', time() - $days * DAY_IN_SECONDS );
+		$digest = function_exists( 'extrachill_events_digest_subscriber_counts' )
+			? extrachill_events_digest_subscriber_counts( 'location', $since )
+			: array(
+				'total' => array(),
+				'new'   => array(),
+			);
+		$venues = $venues ?? $this->getVenueSubscriberCounts();
+
+		$pending = function_exists( 'extrachill_events_count_pending_guest_digest_requests' )
+			? extrachill_events_count_pending_guest_digest_requests()
+			: array();
+
+		$venue_locations   = $venue_locations ?? ( empty( $venues ) ? array() : $this->getVenueLocationSlugs( $locations, array_keys( $venues ) ) );
+		$venue_by_location = self::sumVenueSubscribersByLocation( $venues, $venue_locations );
+
+		$subscriptions = array();
+		foreach ( $locations as $term ) {
+			$subscriptions[ $term->slug ] = self::buildLocationSubscriptions( (string) $term->slug, $digest, $pending, $venue_by_location );
+		}
+
+		return $subscriptions;
+	}
+
+	/**
+	 * Compose one location's subscription counts from slug-keyed reader maps.
+	 *
+	 * @param string            $slug              Location slug.
+	 * @param array             $digest            `total`/`new` slug => count maps.
+	 * @param array<string,int> $pending           Slug => pending guest requests.
+	 * @param array<string,int> $venue_by_location Slug => venue update subscribers.
+	 * @return array{digest_subscribers:int,pending_guest_requests:int,new_digest_subscribers:int,venue_update_subscribers:int}
+	 */
+	public static function buildLocationSubscriptions( string $slug, array $digest, array $pending, array $venue_by_location ): array {
+		return array(
+			'digest_subscribers'       => (int) ( $digest['total'][ $slug ] ?? 0 ),
+			'pending_guest_requests'   => (int) ( $pending[ $slug ] ?? 0 ),
+			'new_digest_subscribers'   => (int) ( $digest['new'][ $slug ] ?? 0 ),
+			'venue_update_subscribers' => (int) ( $venue_by_location[ $slug ] ?? 0 ),
+		);
+	}
+
+	/**
+	 * Sum venue show-update subscribers onto the locations each venue serves.
+	 *
+	 * A venue co-assigned with several locations counts toward each.
+	 *
+	 * @param array<string,int>      $venue_counts    Venue slug => subscribers.
+	 * @param array<string,string[]> $venue_locations Venue slug => location slugs.
+	 * @return array<string,int> Location slug => venue update subscribers.
+	 */
+	public static function sumVenueSubscribersByLocation( array $venue_counts, array $venue_locations ): array {
+		$totals = array();
+		foreach ( $venue_counts as $venue => $count ) {
+			foreach ( array_unique( $venue_locations[ $venue ] ?? array() ) as $location ) {
+				$totals[ $location ] = ( $totals[ $location ] ?? 0 ) + (int) $count;
+			}
+		}
+		ksort( $totals, SORT_STRING );
+
+		return $totals;
+	}
+
+	/**
+	 * Sum per-location subscription counts into report summary totals.
+	 *
+	 * @param array<int, array<string,int>> $subscriptions Per-location counts.
+	 * @return array{total_digest_subscribers:int,total_pending_guest_requests:int,total_new_digest_subscribers:int,total_venue_update_subscribers:int}
+	 */
+	public static function subscriptionTotals( array $subscriptions ): array {
+		return array(
+			'total_digest_subscribers'       => (int) array_sum( array_column( $subscriptions, 'digest_subscribers' ) ),
+			'total_pending_guest_requests'   => (int) array_sum( array_column( $subscriptions, 'pending_guest_requests' ) ),
+			'total_new_digest_subscribers'   => (int) array_sum( array_column( $subscriptions, 'new_digest_subscribers' ) ),
+			'total_venue_update_subscribers' => (int) array_sum( array_column( $subscriptions, 'venue_update_subscribers' ) ),
+		);
+	}
+
+	/**
+	 * Read venue show-update subscriber counts (zero map when the reader is absent).
+	 *
+	 * @return array<string,int> Venue slug => subscribers.
+	 */
+	private function getVenueSubscriberCounts(): array {
+		return function_exists( 'extrachill_events_digest_subscriber_counts' )
+			? extrachill_events_digest_subscriber_counts( 'venue' )['total']
+			: array();
+	}
+
+	/**
+	 * Read per-archive calendar demand from extrachill-analytics for this site.
+	 *
+	 * @param int $days Report window.
+	 * @return array<string, array<string,mixed>> "{taxonomy}:{slug}" => demand bucket; empty when analytics is absent.
+	 */
+	private function getCalendarDemandBuckets( int $days ): array {
+		if ( ! function_exists( 'extrachill_analytics_calendar_archive_demand' ) ) {
+			return array();
+		}
+
+		return extrachill_analytics_calendar_archive_demand( $days, (int) get_current_blog_id() );
+	}
+
+	/**
+	 * Zero-valued per-location calendar demand.
+	 *
+	 * @return array{archive_landings:int,zero_result_landings:int,zero_result_scope_queries:int}
+	 */
+	public static function emptyCalendarDemand(): array {
+		return array(
+			'archive_landings'          => 0,
+			'zero_result_landings'      => 0,
+			'zero_result_scope_queries' => 0,
+		);
+	}
+
+	/**
+	 * Venue slugs present in calendar demand buckets.
+	 *
+	 * @param array<string, array<string,mixed>> $buckets Demand buckets.
+	 * @return string[]
+	 */
+	public static function venueSlugsFromDemand( array $buckets ): array {
+		$slugs = array();
+		foreach ( $buckets as $bucket ) {
+			if ( 'venue' === ( $bucket['taxonomy'] ?? '' ) && '' !== (string) ( $bucket['slug'] ?? '' ) ) {
+				$slugs[] = (string) $bucket['slug'];
+			}
+		}
+
+		return array_values( array_unique( $slugs ) );
+	}
+
+	/**
+	 * Roll per-archive calendar demand up to location slugs.
+	 *
+	 * Location archives count directly; venue archives count toward every
+	 * location the venue hosts events in.
+	 *
+	 * @param array<string, array<string,mixed>> $buckets         Demand buckets.
+	 * @param array<string,string[]>             $venue_locations Venue slug => location slugs.
+	 * @return array<string, array{archive_landings:int,zero_result_landings:int,zero_result_scope_queries:int}> Slug-sorted.
+	 */
+	public static function buildCalendarDemandByLocation( array $buckets, array $venue_locations ): array {
+		$demand = array();
+		foreach ( $buckets as $bucket ) {
+			$taxonomy = (string) ( $bucket['taxonomy'] ?? '' );
+			$slug     = (string) ( $bucket['slug'] ?? '' );
+			if ( 'location' === $taxonomy ) {
+				$targets = array( $slug );
+			} elseif ( 'venue' === $taxonomy ) {
+				$targets = array_unique( $venue_locations[ $slug ] ?? array() );
+			} else {
+				continue;
+			}
+
+			foreach ( $targets as $location ) {
+				if ( '' === $location ) {
+					continue;
+				}
+				$demand[ $location ]                               = $demand[ $location ] ?? self::emptyCalendarDemand();
+				$demand[ $location ]['archive_landings']          += (int) ( $bucket['landings'] ?? 0 );
+				$demand[ $location ]['zero_result_landings']      += (int) ( $bucket['zero_result_landings'] ?? 0 );
+				$demand[ $location ]['zero_result_scope_queries'] += (int) ( $bucket['zero_result_scope_queries'] ?? 0 );
+			}
+		}
+		ksort( $demand, SORT_STRING );
+
+		return $demand;
+	}
+
+	/**
+	 * Sum per-location calendar demand into report summary totals.
+	 *
+	 * @param array<int, array<string,int>> $demand Per-location demand.
+	 * @return array{total_archive_landings:int,total_zero_result_landings:int,total_zero_result_scope_queries:int}
+	 */
+	public static function calendarDemandTotals( array $demand ): array {
+		return array(
+			'total_archive_landings'          => (int) array_sum( array_column( $demand, 'archive_landings' ) ),
+			'total_zero_result_landings'      => (int) array_sum( array_column( $demand, 'zero_result_landings' ) ),
+			'total_zero_result_scope_queries' => (int) array_sum( array_column( $demand, 'zero_result_scope_queries' ) ),
+		);
+	}
+
+	/**
+	 * List location/venue archives where visitors found no events.
+	 *
+	 * Sorted by zero-result events (desc) then slug, capped. A location filter
+	 * keeps that location's archive and venues mapped to it.
+	 *
+	 * @param array<string, array<string,mixed>> $buckets         Demand buckets.
+	 * @param array<string,string[]>             $venue_locations Venue slug => location slugs.
+	 * @param string|null                        $location_filter Optional location slug.
+	 * @param int                                $cap             Maximum entries.
+	 * @return array<int, array{taxonomy:string,slug:string,location:string|null,zero_result_events:int,zero_result_landings:int}>
+	 */
+	public static function buildUncoveredDemand( array $buckets, array $venue_locations, ?string $location_filter = null, int $cap = 50 ): array {
+		$entries = array();
+		foreach ( $buckets as $bucket ) {
+			$taxonomy = (string) ( $bucket['taxonomy'] ?? '' );
+			$slug     = (string) ( $bucket['slug'] ?? '' );
+			$zero     = (int) ( $bucket['zero_result_events'] ?? 0 );
+			if ( $zero <= 0 || '' === $slug || ! in_array( $taxonomy, array( 'location', 'venue' ), true ) ) {
+				continue;
+			}
+
+			if ( 'location' === $taxonomy ) {
+				$locations = array( $slug );
+			} else {
+				$locations = array_values( array_unique( $venue_locations[ $slug ] ?? array() ) );
+				sort( $locations, SORT_STRING );
+			}
+			if ( null !== $location_filter && '' !== $location_filter && ! in_array( $location_filter, $locations, true ) ) {
+				continue;
+			}
+
+			$entries[] = array(
+				'taxonomy'             => $taxonomy,
+				'slug'                 => $slug,
+				'location'             => null !== $location_filter && '' !== $location_filter ? $location_filter : ( $locations[0] ?? null ),
+				'zero_result_events'   => $zero,
+				'zero_result_landings' => (int) ( $bucket['zero_result_landings'] ?? 0 ),
+			);
+		}
+
+		usort(
+			$entries,
+			fn( $a, $b ) => array( $b['zero_result_events'], $a['slug'], $a['taxonomy'] ) <=> array( $a['zero_result_events'], $b['slug'], $b['taxonomy'] )
+		);
+
+		return array_slice( $entries, 0, max( 0, $cap ) );
 	}
 
 	/**
@@ -319,6 +704,55 @@ class MarketReportAbilities {
 		}
 
 		return $counts;
+	}
+
+	/**
+	 * Map subscribed venues to the reported locations they host events in.
+	 *
+	 * Uses the same relationship as getVenueCountsByLocation(): venue and
+	 * location terms co-assigned on an event.
+	 *
+	 * @param array    $locations   Location terms.
+	 * @param string[] $venue_slugs Venue slugs to resolve.
+	 * @return array<string,string[]> Venue slug => location slugs.
+	 */
+	private function getVenueLocationSlugs( array $locations, array $venue_slugs ): array {
+		global $wpdb;
+
+		$term_ids = wp_list_pluck( $locations, 'term_id' );
+		if ( empty( $term_ids ) || empty( $venue_slugs ) ) {
+			return array();
+		}
+
+		$location_placeholders = implode( ',', array_fill( 0, count( $term_ids ), '%d' ) );
+		$venue_placeholders    = implode( ',', array_fill( 0, count( $venue_slugs ), '%s' ) );
+
+		// Core table names come from $wpdb; placeholders are generated lists bound via spread.
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				"SELECT DISTINCT loc_t.slug AS location_slug, venue_t.slug AS venue_slug
+				FROM {$wpdb->term_relationships} loc_tr
+				JOIN {$wpdb->term_taxonomy} loc_tt ON loc_tr.term_taxonomy_id = loc_tt.term_taxonomy_id
+				JOIN {$wpdb->terms} loc_t ON loc_tt.term_id = loc_t.term_id
+				JOIN {$wpdb->term_relationships} venue_tr ON loc_tr.object_id = venue_tr.object_id
+				JOIN {$wpdb->term_taxonomy} venue_tt ON venue_tr.term_taxonomy_id = venue_tt.term_taxonomy_id
+				JOIN {$wpdb->terms} venue_t ON venue_tt.term_id = venue_t.term_id
+				WHERE loc_tt.taxonomy = 'location'
+				AND loc_tt.term_id IN ($location_placeholders)
+				AND venue_tt.taxonomy = 'venue'
+				AND venue_t.slug IN ($venue_placeholders)",
+				...array_merge( array_map( 'intval', $term_ids ), array_values( $venue_slugs ) )
+			)
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+
+		$map = array();
+		foreach ( is_array( $rows ) ? $rows : array() as $row ) {
+			$map[ (string) $row->venue_slug ][] = (string) $row->location_slug;
+		}
+
+		return $map;
 	}
 
 	/**

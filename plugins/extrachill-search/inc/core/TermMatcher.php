@@ -18,9 +18,13 @@
  * - normalized: the normalized name equals the normalized query.
  * - prefix:     the query starts a word of the name ("lotus" in "Flying Lotus",
  *               "pour hou" in "Charleston Pour House").
+ * - collapsed:  with all spaces removed, the query starts a run of the name's
+ *               words ("hedhi" in "Hed Hi Studio").
  * - fuzzy:      the full name, or a run of the name's words as long as the
  *               query, is within the edit budget ("pour hose" vs the
- *               "pour house" run of "Charleston Pour House").
+ *               "pour house" run of "Charleston Pour House"), or the
+ *               space-collapsed query is within the budget of a collapsed
+ *               run of name words ("headhi" vs "hedhi" from "Hed Hi Studio").
  *
  * Ranking: tier, then distance, then event count (desc), then shorter names
  * (see sort_key() for part-word prefixes).
@@ -70,8 +74,12 @@ final class TermMatcher {
 		'exact'      => 0,
 		'normalized' => 1,
 		'prefix'     => 2,
-		'fuzzy'      => 3,
+		'collapsed'  => 3,
+		'fuzzy'      => 4,
 	);
+
+	/** Most name words joined into one collapsed run. */
+	private const MAX_COLLAPSED_RUN_WORDS = 4;
 
 	/**
 	 * Edit-distance computations since the last reset (test instrumentation).
@@ -142,7 +150,7 @@ final class TermMatcher {
 	 */
 	public static function sort_key( array $row ): array {
 		$tier = (string) ( $row['match'] ?? '' );
-		$rank = 'prefix' === $tier && (int) ( $row['distance'] ?? 0 ) > 0 ? self::TIER_ORDER['fuzzy'] : self::tier_rank( $tier );
+		$rank = in_array( $tier, array( 'prefix', 'collapsed' ), true ) && (int) ( $row['distance'] ?? 0 ) > 0 ? self::TIER_ORDER['fuzzy'] : self::tier_rank( $tier );
 
 		return array( $rank, (int) ( $row['distance'] ?? 0 ) );
 	}
@@ -213,6 +221,18 @@ final class TermMatcher {
 			$anchors['prefix'][] = substr( $token, 0, 3 );
 			if ( strlen( $token ) >= 4 ) {
 				$anchors['suffix'][] = substr( $token, -3 );
+			}
+		}
+
+		// One-word queries may be names typed without their spaces ("hedhi"
+		// for "Hed Hi Studio"): also anchor on the end letters split by a
+		// hyphen, so the slug "hed-hi-studio" is still reached by "headhi".
+		if ( 1 === count( self::tokens( $normalized ) ) && strlen( $normalized ) >= self::FUZZY_MIN_LENGTH ) {
+			$head = substr( $normalized, 0, 3 );
+			$tail = substr( $normalized, -3 );
+			for ( $split = 1; $split < 3; $split++ ) {
+				$anchors['prefix'][] = substr( $head, 0, $split ) . '-' . substr( $head, $split );
+				$anchors['suffix'][] = substr( $tail, 0, $split ) . '-' . substr( $tail, $split );
 			}
 		}
 
@@ -317,6 +337,35 @@ final class TermMatcher {
 			);
 		}
 
+		// Collapsed: ignoring spaces, the query starts at a word of the name
+		// and ends inside or at the end of a later word. Distance counts the
+		// letters still missing from that word, as for prefix.
+		$q_collapsed = str_replace( ' ', '', $q );
+		$c_length    = strlen( $q_collapsed );
+		$best_joined = null;
+		for ( $i = 0; $i < $m; $i++ ) {
+			$joined = '';
+			for ( $j = $i; $j < $m; $j++ ) {
+				$joined .= $n_tokens[ $j ];
+				if ( strlen( $joined ) < $c_length ) {
+					continue;
+				}
+				if ( str_starts_with( $joined, $q_collapsed ) ) {
+					$remaining = strlen( $joined ) - $c_length;
+					if ( null === $best_joined || $remaining < $best_joined ) {
+						$best_joined = $remaining;
+					}
+				}
+				break;
+			}
+		}
+		if ( null !== $best_joined ) {
+			return array(
+				'match'    => 'collapsed',
+				'distance' => $best_joined,
+			);
+		}
+
 		$budget = self::edit_budget( strlen( $q ) );
 		if ( $budget < 1 ) {
 			return null;
@@ -330,19 +379,40 @@ final class TermMatcher {
 			}
 		}
 
-		$q_length = strlen( $q );
-		$best     = null;
+		// Space-insensitive fuzzy: the collapsed query against collapsed runs
+		// of two or more name words ("headhi" vs "hedhi" from "Hed Hi Studio").
+		$pairs = array();
 		foreach ( $windows as $window ) {
+			$pairs[] = array( $q, $window );
+		}
+		for ( $i = 0; $i < $m; $i++ ) {
+			$joined = $n_tokens[ $i ];
+			for ( $j = $i + 1; $j < $m && $j - $i < self::MAX_COLLAPSED_RUN_WORDS; $j++ ) {
+				$joined .= $n_tokens[ $j ];
+				if ( strlen( $joined ) - $c_length > $budget ) {
+					break;
+				}
+				// Like the candidate anchors, one edge of the run must be
+				// intact; this skips most runs without computing distance.
+				if ( substr( $joined, 0, 2 ) !== substr( $q_collapsed, 0, 2 ) && substr( $joined, -2 ) !== substr( $q_collapsed, -2 ) ) {
+					continue;
+				}
+				$pairs[] = array( $q_collapsed, $joined );
+			}
+		}
+
+		$best = null;
+		foreach ( $pairs as list( $needle, $window ) ) {
 			// Edit distance is at least the length difference: most windows
 			// are rejected here without computing levenshtein().
-			if ( abs( strlen( $window ) - $q_length ) > $budget ) {
+			if ( abs( strlen( $window ) - strlen( $needle ) ) > $budget ) {
 				continue;
 			}
 			if ( self::$distance_calls >= self::MAX_DISTANCE_CALLS ) {
 				break;
 			}
 			++self::$distance_calls;
-			$distance = levenshtein( $q, $window );
+			$distance = levenshtein( $needle, $window );
 			if ( $distance >= 1 && $distance <= $budget && ( null === $best || $distance < $best ) ) {
 				$best = $distance;
 				if ( 1 === $best ) {
@@ -475,13 +545,38 @@ final class TermMatcher {
 	}
 
 	/**
+	 * The first name that equals the query only after normalization.
+	 *
+	 * "hedhi" for "Hed Hi" or "pour house" for "The Pour House" found nothing
+	 * as typed, but the term's own spelling may: such a name is safe to search
+	 * instead. An "exact" name is the query itself, so re-running it is
+	 * pointless.
+	 *
+	 * @param array $suggestions Ranked suggestions.
+	 * @return array|null
+	 */
+	public static function normalized_correction( array $suggestions ): ?array {
+		foreach ( $suggestions as $suggestion ) {
+			if ( 'exact' === ( $suggestion['match'] ?? '' ) ) {
+				return null;
+			}
+			if ( 'normalized' === ( $suggestion['match'] ?? '' ) ) {
+				return $suggestion;
+			}
+		}
+
+		return null;
+	}
+
+	/**
 	 * Decide what a search surface shows around its results.
 	 *
 	 * Shared by network search and the events calendar so both behave alike:
 	 *
 	 * - entity: an artist/venue whose name is the query ("Artist: Lotus").
-	 * - fallback: when the exact search found nothing and no entity has the
-	 *   typed name, the one close match safe to search instead.
+	 * - fallback: when the exact search found nothing, a name equal to the
+	 *   query after normalization, or (when no entity has the typed name)
+	 *   the one close match safe to search instead.
 	 * - did_you_mean: up to DID_YOU_MEAN_LIMIT (3) other close names when results are thin.
 	 *
 	 * @param array $suggestions Ranked suggestions.
@@ -498,7 +593,13 @@ final class TermMatcher {
 		}
 
 		$close    = self::close( $suggestions );
-		$fallback = 0 === $exact_total && null === $entity ? self::confident( $close ) : null;
+		$fallback = null;
+		if ( 0 === $exact_total ) {
+			$fallback = self::normalized_correction( $suggestions );
+			if ( null === $fallback && null === $entity ) {
+				$fallback = self::confident( $close );
+			}
+		}
 
 		$did_you_mean = array();
 		if ( $exact_total < self::DID_YOU_MEAN_THRESHOLD ) {

@@ -64,6 +64,11 @@ if ( empty( $user_artist_ids ) ) {
 							<?php esc_html_e( 'Manage Link Page', 'extrachill-artist-platform' ); ?>
 						</a>
 					<?php endif; ?>
+					<?php
+					if ( function_exists( 'extrachill_artist_platform_where_to_play_link' ) ) {
+						echo extrachill_artist_platform_where_to_play_link( (int) $artist_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped while built.
+					}
+					?>
 				</div>
 			</div>
 			<?php

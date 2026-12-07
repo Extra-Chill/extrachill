@@ -71,6 +71,26 @@ tm_check( 'Lotus: no fallback when results exist', null === $plan['fallback'] );
 tm_check( 'Lotus: no did-you-mean when results are plentiful', array() === $plan['did_you_mean'] );
 tm_check( 'Lotus: an exact entity never triggers fallback', null === TermMatcher::plan( $lotus, 0 )['fallback'] );
 
+// Space-insensitive matching (extrachill#2300): "hedhi"/"headhi" -> Hed Hi Studio.
+$hedhi = TermMatcher::score( 'hedhi', $rows, 5 );
+tm_check( 'hedhi: top is the venue Hed Hi Studio', 'Hed Hi Studio/venue' === ( tm_names( $hedhi )[0] ?? '' ) );
+tm_check( 'hedhi: collapsed match, no missing letters', 'collapsed' === $hedhi[0]['match'] && 0 === $hedhi[0]['distance'] );
+tm_check( 'hedhi: plan falls back to Hed Hi Studio', 1495 === ( TermMatcher::plan( $hedhi, 0 )['fallback']['term_id'] ?? 0 ) );
+$headhi = TermMatcher::score( 'headhi', $rows, 5 );
+tm_check( 'headhi: Hed Hi Studio (one edit) beats HEADHIGH (two letters short)', 'Hed Hi Studio/venue' === ( tm_names( $headhi )[0] ?? '' ) && 'HEADHIGH/artist' === ( tm_names( $headhi )[1] ?? '' ) );
+tm_check( 'headhi: fuzzy, one edit', 'fuzzy' === $headhi[0]['match'] && 1 === $headhi[0]['distance'] );
+tm_check( 'headhi: plan falls back to Hed Hi Studio', 1495 === ( TermMatcher::plan( $headhi, 0 )['fallback']['term_id'] ?? 0 ) );
+$hed_hi = TermMatcher::score( 'hed hi', $rows, 5 );
+tm_check( 'hed hi: unchanged word prefix of Hed Hi Studio', 'Hed Hi Studio/venue' === ( tm_names( $hed_hi )[0] ?? '' ) && 'prefix' === $hed_hi[0]['match'] && 0 === $hed_hi[0]['distance'] );
+tm_check( 'collapsed: query must start at a word ("dhist" is not a match)', null === TermMatcher::match_name( 'dhist', 'Hed Hi Studio' ) );
+tm_check( 'collapsed tier ranks between prefix and fuzzy', TermMatcher::tier_rank( 'prefix' ) < TermMatcher::tier_rank( 'collapsed' ) && TermMatcher::tier_rank( 'collapsed' ) < TermMatcher::tier_rank( 'fuzzy' ) );
+tm_check( 'anchors: hedhi reaches hed-hi-studio', TermMatcher::slug_has_anchor( 'hed-hi-studio', TermMatcher::anchors( 'hedhi' ) ) );
+tm_check( 'anchors: headhi reaches hed-hi-studio', TermMatcher::slug_has_anchor( 'hed-hi-studio', TermMatcher::anchors( 'headhi' ) ) );
+$headhigh_space = TermMatcher::score( 'head high', $rows, 5 );
+tm_check( 'head high: normalized match for HEADHIGH', 'HEADHIGH/artist' === ( tm_names( $headhigh_space )[0] ?? '' ) && 'normalized' === $headhigh_space[0]['match'] );
+tm_check( 'head high: zero results re-run with the term spelling', 90008 === ( TermMatcher::plan( $headhigh_space, 0 )['fallback']['term_id'] ?? 0 ) );
+tm_check( 'head high: no correction when results exist', null === TermMatcher::plan( $headhigh_space, 4 )['fallback'] );
+
 // Short and nonsense queries.
 tm_check( 'ab: no suggestions', array() === TermMatcher::score( 'ab', $rows ) );
 tm_check( 'ab: no anchors (no candidate query)', array() === TermMatcher::anchors( 'ab' )['prefix'] );

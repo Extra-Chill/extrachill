@@ -145,6 +145,11 @@ function extrachill_docs_markdown_sha( string $markdown ): string {
  * Fingerprint every planned file per repo, so a deploy that changes docs is
  * detectable without relying on plugin version headers.
  *
+ * The platform's post status and parent are part of the fingerprint: a
+ * visibility change in the platform map (e.g. private -> publish) must trigger
+ * a republish so existing parent and child pages pick up the new status even
+ * when no Markdown changed.
+ *
  * @param array $plan Output of extrachill_docs_plan_plugin_docs().
  * @return array<string,string> repo => fingerprint.
  */
@@ -154,7 +159,10 @@ function extrachill_docs_plugin_docs_fingerprints( array $plan ): array {
 		if ( 'publish' !== $row['action'] ) {
 			continue;
 		}
-		$content                 = (string) file_get_contents( $row['file'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local installed plugin file.
+		$content = (string) file_get_contents( $row['file'] ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local installed plugin file.
+		if ( ! isset( $parts[ $row['repo'] ] ) ) {
+			$parts[ $row['repo'] ][] = 'post_status:' . ( $row['post_status'] ?? 'publish' ) . ';parent:' . ( $row['parent_slug'] ?? '' );
+		}
 		$parts[ $row['repo'] ][] = $row['path'] . ':' . extrachill_docs_markdown_sha( $content );
 	}
 

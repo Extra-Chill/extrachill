@@ -67,6 +67,7 @@ class CommandRegistry {
 			'extrachill events guest-list'                => Commands\Events\GuestListCommand::class,
 			'extrachill events door-access'               => Commands\Events\DoorAccessCommand::class,
 			'extrachill events add-city'                  => Commands\Events\AddCityCommand::class,
+			'extrachill events where-to-play'             => Commands\Events\WhereToPlayCommand::class,
 			'extrachill venues'                           => Commands\Events\VenueDiscoveryCommand::class,
 			'extrachill venues expand'                    => Commands\Events\VenueExpandCommand::class,
 			'extrachill venues partner-key'               => Commands\Events\VenuePartnerKeyCommand::class,
@@ -92,6 +93,7 @@ class CommandRegistry {
 			// Content commands.
 			'extrachill content'                          => Commands\Content\TriviaCommand::class,
 			'extrachill content photo-contest'            => Commands\Content\PhotoContestCommand::class,
+			'extrachill content adventure'                => Commands\Content\AdventureCommand::class,
 
 			// Tools commands.
 			'extrachill tools qr'                         => Commands\Tools\QRCodeCommand::class,
@@ -105,6 +107,7 @@ class CommandRegistry {
 			'extrachill users'                            => Commands\Users\BanCommand::class,
 			'extrachill users access'                     => Commands\Users\ArtistAccessCommand::class,
 			'extrachill users team'                       => Commands\Users\TeamCommand::class,
+			'extrachill users claims'                     => Commands\Users\TeamClaimsCommand::class,
 			'extrachill users wp-admin'                   => Commands\Users\WpAdminCommand::class,
 			'extrachill users settings'                   => Commands\Users\SettingsCommand::class,
 			'extrachill users profile'                    => Commands\Users\ProfileCommand::class,

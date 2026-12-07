@@ -74,6 +74,9 @@ plugins:
       run_kind: "maintenance"
       base_ref: "main"
       docs_branch: "docs-agent/extrachill-events-user-docs"
+      # Events (with booking) is the largest surface; a 30-day backfill used all
+      # 40 default turns on an 80-commit brief (run 47555133106).
+      max_turns: 120
       writable_paths: "plugins/extrachill-events/docs/user/**"
       context_repositories: []
       source_delta: [{"id": "events-product-surface", "source_refs": ["plugins/extrachill-events/inc/**", "plugins/extrachill-events/templates/**", "plugins/extrachill-events/blocks/**", "plugins/extrachill-booking/inc/**", "plugins/extrachill-booking/blocks/**"], "requires_documentation_change": false}]
@@ -175,9 +178,8 @@ plugins:
     platform_name: "Studio"
     parent_slug: "studio"
     description: "Work with the Extra Chill team to write, review, and publish stories."
-    audience: "Extra Chill team contributors and editors drafting, reviewing, and publishing editorial work"
+    audience: "Extra Chill contributors, prospective contributors, and editors learning how to draft, review, and publish editorial work"
     docs_subpath: "docs/user"
-    post_status: "private"
 
   plugins/extrachill-search:
     platform_name: "Search"

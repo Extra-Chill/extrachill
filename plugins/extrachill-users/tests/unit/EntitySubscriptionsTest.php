@@ -179,6 +179,90 @@ class Test_Entity_Subscriptions extends WP_UnitTestCase {
 		$this->assertSame( 'entity_subscription_producer_forbidden', $denied->get_error_code() );
 	}
 
+	public function test_counts_are_distinct_per_slug_sorted_and_scoped_to_identity(): void {
+		$first  = self::factory()->user->create();
+		$second = self::factory()->user->create();
+		extrachill_users_subscribe_to_entity( $first, 'topic', 'topic', 'roadmap' );
+		extrachill_users_subscribe_to_entity( $first, 'topic', 'topic', 'release-notes' );
+		extrachill_users_subscribe_to_entity( $second, 'topic', 'topic', 'release-notes' );
+		extrachill_users_subscribe_to_entity( $second, 'topic', 'topic', 'Release Notes' );
+		extrachill_users_subscribe_to_entity( $second, 'topic-announcements', 'topic', 'release-notes' );
+
+		$counts = extrachill_users_entity_subscription_counts( 'test-producer', 'topic', 'topic' );
+
+		$this->assertSame(
+			array(
+				'total' => array(
+					'release-notes' => 2,
+					'roadmap'       => 1,
+				),
+				'new'   => array(),
+			),
+			$counts
+		);
+		$this->assertSame( array( 'release-notes' ), array_keys( extrachill_users_entity_subscription_counts( 'test-producer', 'topic-announcements', 'topic' )['total'] ) );
+	}
+
+	public function test_counts_since_window_reports_new_rows_only(): void {
+		global $wpdb;
+
+		$old_user = self::factory()->user->create();
+		$new_user = self::factory()->user->create();
+		extrachill_users_subscribe_to_entity( $old_user, 'topic', 'topic', 'release-notes' );
+		extrachill_users_subscribe_to_entity( $new_user, 'topic', 'topic', 'release-notes' );
+		extrachill_users_subscribe_to_entity( $old_user, 'topic', 'topic', 'roadmap' );
+		$wpdb->update(
+			extrachill_users_entity_subscriptions_table_name(),
+			array( 'created_at' => '2020-01-01 00:00:00' ),
+			array( 'user_id' => $old_user )
+		);
+
+		$since     = gmdate( 'Y-m-d H:i:s', time() - DAY_IN_SECONDS );
+		$by_string = extrachill_users_entity_subscription_counts( 'test-producer', 'topic', 'topic', $since );
+		$by_stamp  = extrachill_users_entity_subscription_counts( 'test-producer', 'topic', 'topic', time() - DAY_IN_SECONDS );
+
+		$this->assertSame(
+			array(
+				'release-notes' => 2,
+				'roadmap'       => 1,
+			),
+			$by_string['total']
+		);
+		$this->assertSame( array( 'release-notes' => 1 ), $by_string['new'] );
+		$this->assertSame( $by_string, $by_stamp );
+
+		$invalid = extrachill_users_entity_subscription_counts( 'test-producer', 'topic', 'topic', 'not a date' );
+		$this->assertWPError( $invalid );
+		$this->assertSame( 'invalid_entity_subscription_since', $invalid->get_error_code() );
+	}
+
+	public function test_counts_require_registered_identity_and_producer_authorization(): void {
+		$user_id = self::factory()->user->create();
+		extrachill_users_subscribe_to_entity( $user_id, 'topic', 'topic', 'release-notes' );
+		$deliveries = array();
+		$capture    = static function ( $authorized, $producer, $entity, $delivery ) use ( &$deliveries ) {
+			$deliveries[] = $delivery;
+			return $authorized;
+		};
+		add_filter( 'extrachill_users_entity_subscription_producer_authorized', $capture, 20, 4 );
+
+		$denied  = extrachill_users_entity_subscription_counts( 'untrusted', 'topic', 'topic' );
+		$invalid = extrachill_users_entity_subscription_counts( 'test-producer', 'topic', 'category' );
+		$unknown = extrachill_users_entity_subscription_counts( 'test-producer', 'unregistered', 'unregistered' );
+		$allowed = extrachill_users_entity_subscription_counts( 'test-producer', 'topic', 'topic' );
+		remove_filter( 'extrachill_users_entity_subscription_producer_authorized', $capture, 20 );
+
+		$this->assertWPError( $denied );
+		$this->assertSame( 'entity_subscription_producer_forbidden', $denied->get_error_code() );
+		$this->assertWPError( $invalid );
+		$this->assertSame( 'invalid_entity_subscription', $invalid->get_error_code() );
+		$this->assertWPError( $unknown );
+		$this->assertSame( 'invalid_entity_subscription', $unknown->get_error_code() );
+		$this->assertSame( array( 'release-notes' => 1 ), $allowed['total'] );
+		$this->assertSame( array( 'notification', 'notification' ), $deliveries, 'Authorization must see the notification delivery channel.' );
+		$this->assertSame( array( 'total', 'new' ), array_keys( $allowed ), 'Counts must carry only aggregate maps, never an audience.' );
+	}
+
 	public function test_direct_email_recipient_resolution_respects_digest_preference(): void {
 		$enabled_user  = self::factory()->user->create();
 		$disabled_user = self::factory()->user->create();

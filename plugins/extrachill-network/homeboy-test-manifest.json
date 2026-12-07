@@ -144,6 +144,9 @@
     },
     "tests/community-activity-feed-smoke.php": {
       "environment": "standalone-php"
+    },
+    "tests/owner-projections-smoke.php": {
+      "environment": "standalone-php"
     }
   }
 }

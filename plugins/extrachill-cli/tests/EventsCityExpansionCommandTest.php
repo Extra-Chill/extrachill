@@ -160,6 +160,15 @@ namespace {
 		// expand: --no-skip-existing reaches the ability as false.
 		$assert( false === \ExtraChill\CLI\Commands\Events\VenueExpandCommand::build_expand_input( array( 'A' ), array( 'skip-existing' => false ) )['skip_existing'], 'no-skip-existing is forwarded' );
 
+		// expand: --query and --preset map onto the ability input; absent flags stay absent.
+		$assert( ! isset( $input['query'] ) && ! isset( $input['preset'] ), 'expand omits query and preset by default' );
+		$mapped = \ExtraChill\CLI\Commands\Events\VenueExpandCommand::build_expand_input( array( 'Austin, TX' ), array( 'query' => ' jazz clubs ', 'preset' => 'small-room' ) );
+		$assert( 'jazz clubs' === ( $mapped['query'] ?? null ), 'expand forwards --query' );
+		$assert( 'small-room' === ( $mapped['preset'] ?? null ), 'expand forwards --preset' );
+		$assert( 1 === $mapped['discovery_budget'], 'preset does not change the CLI discovery budget default' );
+		( new \ExtraChill\CLI\Commands\Events\VenueExpandCommand() )( array(), array( 'city' => 'Austin, TX', 'preset' => 'small-room' ) );
+		$assert( 'small-room' === ( end( $expand->inputs )['preset'] ?? null ), 'expand passes --preset through to the ability' );
+
 		// expand --apply: the Data Machine agent context is forwarded.
 		( new \ExtraChill\CLI\Commands\Events\VenueExpandCommand() )( array(), array( 'city' => 'Austin, TX', 'apply' => true, 'agent' => 'scout' ) );
 		$applied = end( $expand->inputs );

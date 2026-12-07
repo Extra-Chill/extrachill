@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.32.0] - 2026-12-07
+
+### Added
+- team claims queue in the Studio Review tab, review_team_claims capability, claim notifications and CLI
+
+## [0.31.0] - 2026-12-07
+
+### Added
+- one-click contributor guidelines acknowledgement on first Studio use
+
+## [0.30.3] - 2026-12-06
+
+### Changed
+- remove wp-admin review queue page
+
 ## [0.30.2] - 2026-12-04
 
 ### Fixed

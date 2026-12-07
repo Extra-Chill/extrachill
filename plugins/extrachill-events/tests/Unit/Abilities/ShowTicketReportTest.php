@@ -300,8 +300,8 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$this->assertSame( '', extrachill_events_buy_tickets_qr_target( new \WP_Error( 'event_not_found', 'Missing' ) ) );
 			$this->assertSame( '', extrachill_events_buy_tickets_qr_target( null ) );
 
-			$door = (string) file_get_contents( dirname( __DIR__, 3 ) . '/templates/guest-list-door.php' );
-			$this->assertMatchesRegularExpression( "/if \\( '' !== \\\$buy_tickets_qr \\) :.*ec-door-buy-tickets/s", $door, 'The door renders the QR only when there is one.' );
+			$door = (string) file_get_contents( dirname( __DIR__, 3 ) . '/templates/guest-list-setup.php' );
+			$this->assertMatchesRegularExpression( "/if \\( '' !== \\\$buy_tickets_qr \\) :.*ec-door-buy-tickets/s", $door, 'Setup (Share link & QR) renders the QR only when there is one (extrachill#2231).' );
 		}
 	}
 }

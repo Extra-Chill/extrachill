@@ -111,6 +111,8 @@ function extrachill_network_boot_presentation_provider() {
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/filter-bar.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/footer-links.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/social-links.php';
+	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/owner-projections/owner-projections.php';
+	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/owner-projections/change-hooks.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/community-activity/community-activity.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/community-activity/sidebar-widget.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/assets.php';

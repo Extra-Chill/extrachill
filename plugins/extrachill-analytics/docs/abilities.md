@@ -27,7 +27,7 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 ### `extrachill/track-cta-click`
 
 - **Purpose:** Record a cta_click event for a design-system button or explicitly-tracked element, with no per-button emit code required.
-- **Input:** `cta_override` (string, optional): Explicit CTA id from the clicked element's data-ec-track attribute. Overrides the automatic hash when present. [default ""; maxLength 80]; `label` (string, required): The clicked element's visible text, trimmed. [maxLength 80]; `dest` (string, required): Destination host+path (query string and fragment stripped), or the current page when the element has no href. [maxLength 512]; `placement` (string, required): The closest HTML5 landmark (header, main, footer, nav, aside), or the nearest ancestor data-ec-track-placement override. [maxLength 40]; `route` (string, required): Route family of the page the click occurred on, classified server-side at enqueue time. [one of singular, home, archive, search, auth, directory, other]; `source_url` (string, required): URL of the page where the click occurred. [maxLength 2048].
+- **Input:** `cta_override` (string, optional): Explicit CTA id from the clicked element's data-ec-track attribute. Overrides the automatic hash when present. [default ""; maxLength 80]; `label` (string, required): The clicked control's short name: data-ec-track-label, then aria-label, then a heading inside it, then its own text (live-region status copy excluded; never a container's full text). [maxLength 80]; `dest` (string, required): Destination host+path (query string and fragment stripped), or the current page when the element has no href. [maxLength 512]; `placement` (string, required): The closest HTML5 landmark (header, main, footer, nav, aside), or the nearest ancestor data-ec-track-placement override. [maxLength 40]; `route` (string, required): Route family of the page the click occurred on, classified server-side at enqueue time. [one of singular, home, archive, search, auth, directory, other]; `source_url` (string, required): URL of the page where the click occurred. [maxLength 2048].
 - **Output:** `integer`: Event ID on success, 0 on failure. May return WP_Error on admission/validation failure.
 - **Permission:** `__return_true` (no authentication/capability check); execute-time public event admission still applies.
 - **Exposure:** `show_in_rest`: true. API: none found. CLI: none found.
@@ -41,6 +41,15 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Permission:** Public browser admission checks apply. Visitor identity and bot status are server-owned.
 - **Exposure:** `show_in_rest`: true. Read the breakdown with `wp extrachill analytics calendar-queries`.
 - **Side effects:** Resolves term IDs to slugs and stores only a sanitized, length-capped search term. Probe-shaped terms use the shared `search_attack` classification instead.
+
+### `extrachill/track-attendance-login-prompted`
+
+- **Purpose:** Record `attendance_login_prompted`, the attendance funnel step where the logged-out attendance UI (extrachill-users `#ec-attendance-root`) shows its login/signup gate. The browser emits it once per page load per event, via the `extrachill:attendance-login-prompted` DOM event that `outbound-tracking.js` forwards here. Never carries a user identity.
+- **Input:** `event_id` (integer, required, >= 1); `blog_id` (integer, required, must be the current site); `timing` (string, required) [one of upcoming, ongoing, past]; `action` (string, required) [one of going, i_was_there, check_in]; `context` (string, optional) [one of partner_rsvp, past_hero]; `source_url` (string, required) [maxLength 2048].
+- **Output:** `integer`: Event ID on success, 0 on failure. May return WP_Error on admission/validation failure.
+- **Permission:** `__return_true` (no authentication/capability check); execute-time public event admission still applies, and the closed payload rejects any other key (including `user_id`).
+- **Exposure:** `show_in_rest`: true. API: none found. CLI: none found.
+- **Side effects:** Writes an admitted `attendance_login_prompted` event to the network-wide analytics events table.
 
 ### `extrachill/track-event-submission-step`
 
@@ -167,7 +176,7 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 ### `extrachill/get-search-gaps`
 
 - **Purpose:** Returns bot-filtered zero-result and low-result on-site search terms over a window — a content-demand report computed from existing search analytics.
-- **Input:** `days` (integer, optional): Number of days to look back. 0 for all time. [default 28]; `limit` (integer, optional): Maximum terms to return per bucket. 0 for unlimited. [default 25]; `max_results` (integer, optional): Result-count ceiling that defines a "gap" term. 0 returns only zero-result searches; higher values include low-result near-misses (e.g. 3 = result_count between 1 and 3). [default 0]; `blog_id` (integer, optional): Filter to a specific blog ID. 0 for all sites. [default 0].
+- **Input:** `days` (integer, optional): Number of days to look back. 0 for all retained history (these events are deleted after 90 days). [default 28]; `limit` (integer, optional): Maximum terms to return per bucket. 0 for unlimited. [default 25]; `max_results` (integer, optional): Result-count ceiling that defines a "gap" term. 0 returns only zero-result searches; higher values include low-result near-misses (e.g. 3 = result_count between 1 and 3). [default 0]; `blog_id` (integer, optional): Filter to a specific blog ID. 0 for all sites. [default 0].
 - **Output:** `object`: Report with zero_result and low_result term arrays, volume/health totals, and period metadata.
 - **Permission:** `manage_options` capability or an active `WP_CLI` context.
 - **Exposure:** `show_in_rest`: false. API: none found. CLI: `wp extrachill analytics search-gaps`.
@@ -201,7 +210,7 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 ### `extrachill/get-bridge-ctr`
 
 - **Purpose:** Returns independently stored, bot-filtered bridge click and impression event counts and their potentially unbounded ratio.
-- **Input:** `days` (integer, optional): Number of days to look back. 0 for all available history within max_events. [default 28]; `blog_id` (integer, optional): Filter to a specific blog ID. 0 for all sites. [default 0]; `max_events` (integer, optional): Maximum stored bridge rows to inspect. [default 50000].
+- **Input:** `days` (integer, optional): Number of days to look back. 0 for all retained history (impressions are deleted after 90 days) within max_events. [default 28]; `blog_id` (integer, optional): Filter to a specific blog ID. 0 for all sites. [default 0]; `max_events` (integer, optional): Maximum stored bridge rows to inspect. [default 50000].
 - **Output:** `object`: Stored bridge click and impression counts, their ratio, destination aggregates, and coverage diagnostics.
 - **Permission:** `manage_options` capability or an active `WP_CLI` context.
 - **Exposure:** `show_in_rest`: false. API: none found. CLI: none found.
@@ -398,7 +407,7 @@ Revenue storage belongs to the Data Machine Business revenue ledger. Every reven
 ### `extrachill/get-attack-summary`
 
 - **Purpose:** Summarizes search_attack events by pattern, day, IP, or URL.
-- **Input:** `days` (integer, optional): Number of days to look back. 0 for all time. [default 28]; `group_by` (string, optional): Grouping dimension: pattern, day, ip, or url. [default "pattern"; one of pattern, day, ip, url]; `limit` (integer, optional): Maximum rows to return. 0 for unlimited. [default 25]; `blog_id` (integer, optional): Filter to a specific blog ID. 0 for all sites. [default 0].
+- **Input:** `days` (integer, optional): Number of days to look back. 0 for all retained history (these events are deleted after 90 days). [default 28]; `group_by` (string, optional): Grouping dimension: pattern, day, ip, or url. [default "pattern"; one of pattern, day, ip, url]; `limit` (integer, optional): Maximum rows to return. 0 for unlimited. [default 25]; `blog_id` (integer, optional): Filter to a specific blog ID. 0 for all sites. [default 0].
 - **Output:** `object`: Summary with rows array, totals, and period metadata.
 - **Permission:** `manage_options` capability or an active `WP_CLI` context.
 - **Exposure:** `show_in_rest`: false. API: none found. CLI: `wp extrachill analytics attacks`.
@@ -406,7 +415,7 @@ Revenue storage belongs to the Data Machine Business revenue ledger. Every reven
 ### `extrachill/get-scanner-404-summary`
 
 - **Purpose:** Summarizes scanner/attack-shaped 404 events (secret/config probes, plugin/wp-includes probing, user enumeration, SQLi-in-URL) by category, day, IP, or URL. Companion to get-attack-summary, which covers on-site search injection.
-- **Input:** `days` (integer, optional): Number of days to look back. 0 for all time. [default 28]; `group_by` (string, optional): Grouping dimension: category, day, ip, or url. [default "category"; one of category, day, ip, url]; `limit` (integer, optional): Maximum rows to return. 0 for unlimited. [default 25]; `blog_id` (integer, optional): Filter to a specific blog ID. 0 for all sites. [default 0].
+- **Input:** `days` (integer, optional): Number of days to look back. 0 for all retained history (these events are deleted after 90 days). [default 28]; `group_by` (string, optional): Grouping dimension: category, day, ip, or url. [default "category"; one of category, day, ip, url]; `limit` (integer, optional): Maximum rows to return. 0 for unlimited. [default 25]; `blog_id` (integer, optional): Filter to a specific blog ID. 0 for all sites. [default 0].
 - **Output:** `object`: Summary with rows array, scanner total, benign total, and period metadata.
 - **Permission:** `manage_options` capability or an active `WP_CLI` context.
 - **Exposure:** `show_in_rest`: false. API: none found. CLI: none found.

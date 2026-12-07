@@ -3,7 +3,7 @@
  * Plugin Name: Extra Chill Users
  * Plugin URI: https://extrachill.com
  * Description: Single source of truth for user management across the ExtraChill Platform network. Handles authentication, user creation, team members, profile URL resolution, custom avatars, avatar menu, online user tracking, and lifetime memberships.
- * Version: 0.83.1
+ * Version: 0.86.0
  * Author: Chris Huber
  * Author URI: https://chubes.net
  * Network: true
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_USERS_VERSION', '0.83.1' );
+define( 'EXTRACHILL_USERS_VERSION', '0.86.0' );
 define( 'EXTRACHILL_USERS_PLUGIN_FILE', __FILE__ );
 define( 'EXTRACHILL_USERS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_USERS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -31,8 +31,12 @@ register_deactivation_hook( __FILE__, 'extrachill_users_deactivate' );
 require_once __DIR__ . '/inc/teams/TeamMembershipRepository.php';
 require_once __DIR__ . '/inc/teams/TeamInvitationToken.php';
 require_once __DIR__ . '/inc/teams/TeamOnboardingAdapter.php';
+require_once __DIR__ . '/inc/teams/TeamClaimResolver.php';
+require_once __DIR__ . '/inc/teams/TeamClaimMessages.php';
+require_once __DIR__ . '/inc/teams/claim-review.php';
 require_once __DIR__ . '/inc/teams/TeamOnboardingAdapters.php';
 require_once __DIR__ . '/inc/teams/TeamOnboardingRepository.php';
+require_once __DIR__ . '/inc/teams/TeamClaimNotifier.php';
 require_once __DIR__ . '/inc/teams/TeamOnboardingService.php';
 require_once __DIR__ . '/inc/teams/TeamInvitationDeliveryWorker.php';
 require_once __DIR__ . '/inc/teams/accept-invitation.php';

@@ -598,6 +598,12 @@ class RsvpPassAbilities {
 							'maxLength'   => 60,
 							'description' => __( 'Named door list to put the names on, e.g. "WholyTickets" for another ticketing app\'s buyers. The host screen shows each named list in its own section. Leave empty (or "Guest list") for the event guest list.', 'extrachill-events' ),
 						),
+						'source'   => array(
+							'type'        => 'string',
+							'enum'        => array( '', 'photo' ),
+							'default'     => '',
+							'description' => __( 'photo: the names were read from a photo of a list and checked by the host, so the door shows "Photo import" as their source. Empty for typed or uploaded names.', 'extrachill-events' ),
+						),
 					),
 					'required'   => array( 'event_id', 'names' ),
 				),
@@ -783,7 +789,8 @@ class RsvpPassAbilities {
 			(string) ( $input['names'] ?? '' ),
 			(string) ( $input['format'] ?? 'text' ),
 			get_current_user_id(),
-			(string) ( $input['list'] ?? '' )
+			(string) ( $input['list'] ?? '' ),
+			'photo' === ( $input['source'] ?? '' ) ? 'photo' : ''
 		);
 	}
 

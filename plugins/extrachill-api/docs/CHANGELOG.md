@@ -2,6 +2,26 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.72.0] - 2026-12-07
+
+### Added
+- team claims queue in the Studio Review tab, review_team_claims capability, claim notifications and CLI
+
+## [0.71.1] - 2026-12-06
+
+### Fixed
+- resolve 'City, ST' input in where-to-play lookup
+
+## [0.71.0] - 2026-12-06
+
+### Added
+- add "Where should my band play?" booking-intel lookup
+
+## [0.70.1] - 2026-12-05
+
+### Changed
+- Show plain reader-facing messages for single newsletter signups
+
 ## [0.70.0] - 2026-12-03
 
 ### Added

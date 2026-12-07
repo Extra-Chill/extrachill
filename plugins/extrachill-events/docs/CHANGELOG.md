@@ -5,6 +5,70 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [0.168.0] - 2026-12-07
+
+### Added
+- link where-to-play from artist surfaces
+
+## [0.167.0] - 2026-12-07
+
+### Added
+- SweatpantsRenderer + headless-render retry for unsupported_source/bot_blocked qualification
+
+## [0.166.0] - 2026-12-07
+
+### Added
+- team claims queue in the Studio Review tab, review_team_claims capability, claim notifications and CLI
+
+## [0.165.2] - 2026-12-07
+
+### Fixed
+- bound venue expansion city runs with continuation jobs and surface failure causes in expand-report
+
+## [0.165.1] - 2026-12-07
+
+### Fixed
+- cap per-venue qualification time in venue expansion
+
+## [0.165.0] - 2026-12-06
+
+### Added
+- count Local Scene digest subscribers and calendar demand per city
+- small-room discovery preset and --query passthrough for venues expand
+
+### Fixed
+- qualifier retries blocked homepages with a browser profile + tiered fetch
+
+## [0.164.2] - 2026-12-06
+
+### Fixed
+- hide fabricated 12:00 AM for date-only events
+
+## [0.164.1] - 2026-12-06
+
+### Fixed
+- resolve 'City, ST' input in where-to-play lookup
+
+## [0.164.0] - 2026-12-06
+
+### Added
+- add "Where should my band play?" booking-intel lookup
+
+## [0.163.0] - 2026-12-05
+
+### Added
+- Claim this artist CTA on events artist pages, on the team claim flow
+
+## [0.162.1] - 2026-12-05
+
+### Fixed
+- require big-room evidence for concert_hall venue tier
+
+## [0.162.0] - 2026-12-05
+
+### Added
+- split guest list into minimal Door view and Setup view
+
 ## [0.161.2] - 2026-12-05
 
 ### Fixed

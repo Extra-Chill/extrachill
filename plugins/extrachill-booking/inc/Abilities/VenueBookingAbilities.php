@@ -331,7 +331,13 @@ class VenueBookingAbilities {
 			$this->inquiry_admission = new BookingInquiryAdmissionService( $this->lifecycle );
 		}
 		$user_id = get_current_user_id();
-		return $this->inquiry_admission->admit( $input, $user_id > 0 ? $user_id : null );
+		$receipt = $this->inquiry_admission->admit( $input, $user_id > 0 ? $user_id : null );
+		if ( function_exists( 'extrachill_booking_track_where_to_play_inquiry' ) ) {
+			// phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Only parsed for one query arg compared to a constant.
+			$referer = isset( $_SERVER['HTTP_REFERER'] ) ? esc_url_raw( wp_unslash( (string) $_SERVER['HTTP_REFERER'] ) ) : '';
+			extrachill_booking_track_where_to_play_inquiry( $receipt, $referer );
+		}
+		return $receipt;
 	}
 
 	/**

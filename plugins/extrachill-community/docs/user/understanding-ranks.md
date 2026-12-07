@@ -1,12 +1,13 @@
 # Community ranks and points
 
-Your rank is a quick way to see how much you have contributed around Extra Chill. You earn points by joining conversations, writing, and going to shows, and your rank grows with your total. You can find your rank and points on your profile and on the [community leaderboard](https://community.extrachill.com/all-users). Special role badges, when shown, are separate from your rank.
+Your rank is a quick way to see how much you have contributed around Extra Chill. You earn points by joining conversations, writing, and going to shows, and your rank grows with your total. Approved comments you leave on Extra Chill articles and events earn 1 point each and count in your **My Contribution Activity** calendar. You can find your rank and points on your profile and on the [community leaderboard](https://community.extrachill.com/all-users). Special role badges, when shown, are separate from your rank.
 
 ## How points add up
 
 - Creating a forum topic earns 2 points.
 - Replying earns 2 points.
 - Each upvote you receive earns half a point.
+- Each approved comment on an article or event earns 1 point.
 - Each published article on the main Extra Chill site earns 10 points.
 - Each show in [My Shows](https://events.extrachill.com/my-shows) earns 3 points once the show date has passed. Upcoming shows and ratings do not earn points.
 - Each tour page or venue calendar page you submit that our team approves earns 10 points. It is 10 points per approved page, no matter how many shows it adds. See [Add your tour](https://docs.extrachill.com/events-calendar/add-your-tour).

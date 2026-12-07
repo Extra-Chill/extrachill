@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="tests/bootstrap.php" colors="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<testsuite name="where-to-play-unit">
+			<file>tests/Unit/WhereToPlay/WhereToPlayRankerTest.php</file>
+			<file>tests/Unit/WhereToPlay/WhereToPlayServiceTest.php</file>
+			<file>tests/Unit/WhereToPlay/WhereToPlayGraphTest.php</file>
+			<file>tests/Unit/WhereToPlay/WhereToPlayCityResolverTest.php</file>
+			<file>tests/Unit/WhereToPlay/WhereToPlayDesignSystemTest.php</file>
+			<file>tests/Unit/WhereToPlay/WhereToPlayAbilitiesTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>

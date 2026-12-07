@@ -185,6 +185,210 @@ final class MarketReportAbilitiesTest extends \BookingTestCase {
 		$this->assertSame( 0, $data['events']['sessions'] );
 	}
 
+	/** A venue's subscribers count toward every location it hosts events in. */
+	public function test_venue_subscribers_sum_onto_each_hosting_location(): void {
+		$totals = MarketReportAbilities::sumVenueSubscribersByLocation(
+			array(
+				'basement-east' => 3,
+				'the-earl'      => 2,
+				'unmapped'      => 9,
+			),
+			array(
+				'basement-east' => array( 'nashville', 'east-nashville', 'nashville' ),
+				'the-earl'      => array( 'atlanta', 'nashville' ),
+			)
+		);
+		$this->assertSame(
+			array(
+				'atlanta'        => 2,
+				'east-nashville' => 3,
+				'nashville'      => 5,
+			),
+			$totals
+		);
+		$this->assertSame( array(), MarketReportAbilities::sumVenueSubscribersByLocation( array(), array( 'x' => array( 'nashville' ) ) ) );
+	}
+
+	/** Each location reads confirmed, pending, windowed, and venue counts by slug. */
+	public function test_location_subscriptions_and_summary_totals(): void {
+		$digest  = array(
+			'total' => array(
+				'austin'    => 4,
+				'nashville' => 2,
+			),
+			'new'   => array( 'austin' => 1 ),
+		);
+		$pending = array(
+			'austin'  => 3,
+			'chicago' => 1,
+		);
+		$austin  = MarketReportAbilities::buildLocationSubscriptions( 'austin', $digest, $pending, array( 'austin' => 6 ) );
+		$chicago = MarketReportAbilities::buildLocationSubscriptions( 'chicago', $digest, $pending, array() );
+		$this->assertSame(
+			array(
+				'digest_subscribers'       => 4,
+				'pending_guest_requests'   => 3,
+				'new_digest_subscribers'   => 1,
+				'venue_update_subscribers' => 6,
+			),
+			$austin
+		);
+		$this->assertSame(
+			array(
+				'digest_subscribers'       => 0,
+				'pending_guest_requests'   => 1,
+				'new_digest_subscribers'   => 0,
+				'venue_update_subscribers' => 0,
+			),
+			$chicago
+		);
+		$this->assertSame(
+			array(
+				'total_digest_subscribers'       => 4,
+				'total_pending_guest_requests'   => 4,
+				'total_new_digest_subscribers'   => 1,
+				'total_venue_update_subscribers' => 6,
+			),
+			MarketReportAbilities::subscriptionTotals( array( $austin, $chicago ) )
+		);
+		$this->assertSame( array_fill_keys( array( 'total_digest_subscribers', 'total_pending_guest_requests', 'total_new_digest_subscribers', 'total_venue_update_subscribers' ), 0 ), MarketReportAbilities::subscriptionTotals( array() ) );
+	}
+
+	/** Without the digest and users readers every location reads zero. */
+	public function test_subscriptions_degrade_to_zero_without_readers(): void {
+		$this->assertFalse( function_exists( 'extrachill_events_digest_subscriber_counts' ) );
+		$this->assertFalse( function_exists( 'extrachill_events_count_pending_guest_digest_requests' ) );
+		$locations = array(
+			(object) array(
+				'term_id' => 4,
+				'slug'    => 'austin',
+			),
+		);
+		$this->assertSame( array( 'austin' => MarketReportAbilities::emptySubscriptions() ), $this->invoke( 'getSubscriptionsByLocation', $locations, 7 ) );
+		$this->assertSame(
+			array(
+				'total_subscribers'      => 0,
+				'cities'                 => 0,
+				'pending_guest_requests' => 0,
+			),
+			$this->invoke( 'executeSubscriberSummary' )
+		);
+	}
+
+	/**
+	 * Build an analytics demand bucket.
+	 *
+	 * @param string $taxonomy Archive taxonomy.
+	 * @param string $slug     Archive slug.
+	 * @param int    $landings Landings.
+	 * @param int    $zero_landings Zero-result landings.
+	 * @param int    $zero_events   Zero-result events.
+	 * @param int    $zero_scope    Zero-result scope queries.
+	 */
+	private function bucket( string $taxonomy, string $slug, int $landings, int $zero_landings, int $zero_events, int $zero_scope = 0 ): array {
+		return array(
+			'taxonomy'                  => $taxonomy,
+			'slug'                      => $slug,
+			'landings'                  => $landings,
+			'zero_result_landings'      => $zero_landings,
+			'zero_result_events'        => $zero_events,
+			'zero_result_scope_queries' => $zero_scope,
+		);
+	}
+
+	/** Venue archive demand rolls onto every location the venue serves. */
+	public function test_calendar_demand_maps_venue_archives_to_locations(): void {
+		$buckets         = array(
+			'location:nashville'  => $this->bucket( 'location', 'nashville', 10, 2, 3, 1 ),
+			'venue:basement-east' => $this->bucket( 'venue', 'basement-east', 4, 1, 5, 2 ),
+			'venue:unmapped'      => $this->bucket( 'venue', 'unmapped', 7, 7, 7, 7 ),
+			'artist:someone'      => $this->bucket( 'artist', 'someone', 9, 9, 9, 9 ),
+		);
+		$venue_locations = array(
+			'basement-east' => array( 'nashville', 'east-nashville', 'nashville' ),
+		);
+
+		$this->assertSame( array( 'basement-east', 'unmapped' ), MarketReportAbilities::venueSlugsFromDemand( $buckets ) );
+		$demand = MarketReportAbilities::buildCalendarDemandByLocation( $buckets, $venue_locations );
+		$this->assertSame(
+			array(
+				'east-nashville' => array(
+					'archive_landings'          => 4,
+					'zero_result_landings'      => 1,
+					'zero_result_scope_queries' => 2,
+				),
+				'nashville'      => array(
+					'archive_landings'          => 14,
+					'zero_result_landings'      => 3,
+					'zero_result_scope_queries' => 3,
+				),
+			),
+			$demand
+		);
+		$this->assertSame(
+			array(
+				'total_archive_landings'          => 18,
+				'total_zero_result_landings'      => 4,
+				'total_zero_result_scope_queries' => 5,
+			),
+			MarketReportAbilities::calendarDemandTotals( array_values( $demand ) )
+		);
+		$this->assertSame( array(), MarketReportAbilities::buildCalendarDemandByLocation( array(), $venue_locations ) );
+	}
+
+	/** Uncovered demand sorts by zero-result events then slug, caps, and filters by location. */
+	public function test_uncovered_demand_sort_cap_and_location_filter(): void {
+		$buckets         = array(
+			'location:cedar-rapids' => $this->bucket( 'location', 'cedar-rapids', 3, 3, 4 ),
+			'location:covered'      => $this->bucket( 'location', 'covered', 9, 0, 0 ),
+			'venue:art-bar'         => $this->bucket( 'venue', 'art-bar', 2, 2, 6 ),
+			'venue:bar-harmony'     => $this->bucket( 'venue', 'bar-harmony', 1, 1, 8 ),
+			'venue:elbo-room'       => $this->bucket( 'venue', 'elbo-room', 5, 5, 8 ),
+			'artist:someone'        => $this->bucket( 'artist', 'someone', 50, 50, 50 ),
+		);
+		$venue_locations = array(
+			'elbo-room' => array( 'san-francisco' ),
+			'art-bar'   => array( 'san-francisco', 'oakland' ),
+		);
+
+		$all = MarketReportAbilities::buildUncoveredDemand( $buckets, $venue_locations );
+		$this->assertSame( array( 'bar-harmony', 'elbo-room', 'art-bar', 'cedar-rapids' ), array_column( $all, 'slug' ) );
+		$this->assertSame(
+			array(
+				'taxonomy'             => 'venue',
+				'slug'                 => 'bar-harmony',
+				'location'             => null,
+				'zero_result_events'   => 8,
+				'zero_result_landings' => 1,
+			),
+			$all[0]
+		);
+		$this->assertSame( 'oakland', $all[2]['location'] );
+		$this->assertSame( 'cedar-rapids', $all[3]['location'] );
+
+		$filtered = MarketReportAbilities::buildUncoveredDemand( $buckets, $venue_locations, 'san-francisco' );
+		$this->assertSame( array( 'elbo-room', 'art-bar' ), array_column( $filtered, 'slug' ) );
+		$this->assertSame( array( 'san-francisco', 'san-francisco' ), array_column( $filtered, 'location' ) );
+
+		$many = array();
+		for ( $i = 0; $i < 60; $i++ ) {
+			$slug                        = sprintf( 'city-%02d', $i );
+			$many[ 'location:' . $slug ] = $this->bucket( 'location', $slug, 1, 1, 1 + ( $i % 3 ) );
+		}
+		$capped = MarketReportAbilities::buildUncoveredDemand( $many, array() );
+		$this->assertCount( 50, $capped );
+		$this->assertSame( 'city-02', $capped[0]['slug'] );
+		$this->assertSame( 3, $capped[0]['zero_result_events'] );
+		$this->assertCount( 2, MarketReportAbilities::buildUncoveredDemand( $buckets, $venue_locations, null, 2 ) );
+	}
+
+	/** Without analytics the calendar demand reader degrades to nothing. */
+	public function test_calendar_demand_degrades_without_analytics(): void {
+		$this->assertFalse( function_exists( 'extrachill_analytics_calendar_archive_demand' ) );
+		$this->assertSame( array(), $this->invoke( 'getCalendarDemandBuckets', 7 ) );
+		$this->assertSame( array(), MarketReportAbilities::buildUncoveredDemand( array(), array() ) );
+	}
+
 	/** Queries request both sources at the declared limit. */
 	public function test_fetches_archive_and_event_pages(): void {
 		$calls                               = array();

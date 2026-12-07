@@ -123,7 +123,7 @@ Registration: [`RsvpPassAbilities.php`](../inc/Abilities/RsvpPassAbilities.php).
 - **Detection:** Names come from `First Name` + `Last Name` or a single `Name` / `Buyer` / `Purchaser` / `Customer` / `Ticket Holder` column. Quantity comes from `Quantity` / `Qty` / `Tickets` / `Number of Tickets`; a per-ticket `Attendee #` / `Ticket ID` column makes each row one ticket. Refunded, cancelled, transferred or voided rows are skipped. When no name column is found the error (`ticket_import_name_column_required`, status 400) lists the file's columns in its message and `columns` data.
 - **Output:** Same counts as `extrachill/import-eventbrite-attendees`.
 - **Permission:** Same as `extrachill/import-eventbrite-attendees`.
-- **Exposure:** `show_in_rest: true`; also used by **Import a ticket list** in the show's Host tools.
+- **Exposure:** `show_in_rest: true`; also used by **Import list** (Add a file, vendor detected) on the show's `/guest-list/setup/` screen (extrachill#2231).
 - **Side effects:** `door_list` adds one account-less pass per ticket labeled with the vendor ("Mike (Wholly Ticket)"). A quantity above 1 adds grouped companion passes ("Mike +1", "Mike +2") that sort under the buyer. Re-importing only adds new tickets. No email is sent and no email address or phone number is stored.
 
 ### `extrachill/issue-guest-list-pass`
@@ -199,7 +199,7 @@ Registration: [`GuestListImageAbilities.php`](../inc/Abilities/GuestListImageAbi
 - **Input:** `event_id` (integer, required); `image` (object, required, `$_FILES` upload data); `add` (boolean, optional, default false).
 - **Output:** `object {names: string, count: integer}`; with `add: true` also `added`, `already_listed`, `not_added` from `extrachill/add-guest-list-names`.
 - **Permission:** Same as `extrachill/add-guest-list-names` (`RsvpPassAbilities::can_manage_door_list()`); otherwise 404/403.
-- **Exposure:** `show_in_rest: false`; the host screen's **Import list** form (`admin_post_ec_guest_list_bulk_add`, `names_image` field) reads for review only.
+- **Exposure:** `show_in_rest: false`; the setup screen's **Import list** form (`admin_post_ec_guest_list_bulk_add`, `names_file` field; `names_image` still accepted) reads for review only.
 - **Side effects:** One synchronous Data Machine AI request with the image as a file message. Phone numbers, emails, links and non-name lines are dropped; "Name +N" becomes the name plus N plus-one names. The uploaded image is deleted after the read. The door form keeps the cleaned names in a 15-minute per-host transient until the review screen shows them once. With `add: true`, names go through `extrachill_events_add_guest_list_names()`.
 
 ## Owner Guest List
@@ -404,7 +404,7 @@ Registration: [`ShowTicketReportAbilities.php`](../inc/Abilities/ShowTicketRepor
 
 ### `extrachill/get-show-ticket-report`
 
-- **Purpose:** Sales report for one show (extrachill#1746): tickets sold, gross, fees, refunds and net, a breakdown by ticket type and by code, and the check-in rate. Shown in **Host tools** on the host's `/guest-list` screen.
+- **Purpose:** Sales report for one show (extrachill#1746): tickets sold, gross, fees, refunds and net, a breakdown by ticket type and by code, and the check-in rate. Shown in **Sales report and door list download** on the host's `/guest-list/setup/` screen.
 - **Input:** `event_id` (integer, required, minimum 1). No other properties.
 - **Output:** `object {event_id: integer, tickets_enabled: boolean, currency: string, sold: integer, refunded: integer, checked_in: integer, check_in_rate: integer, money_available: boolean, gross_minor: integer, fees_minor: integer, refunds_minor: integer, net_minor: integer, ticket_types: array<object {id: string, name: string, sold: integer, quantity: integer, revenue_minor: integer}>, codes: array<object {code: string, uses: integer, max_uses: integer, discount_minor: integer}>}`.
   - `sold` counts live paid passes (active or checked in) via `RsvpPassesTable::paid_ticket_counts_by_type()`, the same count capacity uses; `refunded` counts revoked paid passes; `check_in_rate` is checked-in paid passes over `sold`, as a whole percent.
@@ -424,12 +424,14 @@ Registration: [`VenueDiscoveryAbilities.php`](../inc/Abilities/VenueDiscoveryAbi
 ### `extrachill/discover-venues`
 
 - **Purpose:** Discover music venues in a city using Google Places API. Returns venues not already in the calendar, with website URLs for qualification.
-- **Input:** `city` (string, required); `query` (string, optional); `include_known` (boolean, optional); `max_requests` (integer, optional, default 12, max 30).
-- **Output:** `object {city: string, query: string, queries: array<string>, requests: integer, total_found: integer, new_venues: integer, known_venues: integer, venues: array<any>}`.
+- **Input:** `city` (string, required); `query` (string, optional); `preset` (string, optional, `small-room`); `location` (string, optional, location text used inside generated queries, defaults to `city`); `include_known` (boolean, optional); `max_requests` (integer, optional, default 12, or three pages per query with a preset; max 30).
+- **Output:** `object {city: string, query: string, queries: array<string>, preset: string, requests: integer, total_found: integer, new_venues: integer, known_venues: integer, venues: array<any>}`.
 - **Permission:** `current_user_can('manage_options')`.
 - **Exposure:** `show_in_rest: true`; `wp extrachill venues` adapter.
 - **Side effects:** Calls Google Places using a Google access token.
 - **Search budget:** With no `query`, runs several small-venue query variants ("music venues", "live music venue", "live music bar", "jazz club", "concert venue"); a custom `query` runs alone. Each query follows `nextPageToken` for up to three pages, and every Places request counts against `max_requests`. Results are deduplicated by place ID.
+- **Small-room preset:** `preset: small-room` runs the base query set (the custom `query`, or the default variants) PLUS "live music bar", "dive bar live music", "small concert venue", and "listening room" in the city, then merges and deduplicates by place ID. It is purely additive: everything the base queries return is kept, arenas and amphitheaters included. Preset runs go breadth-first, so every query gets its first page before any query pages deeper.
+- **Room size:** each venue carries an informational `room_size` (`small`, `large`, or `unknown`) derived from Places types and name tokens. It never filters results or affects qualification.
 - **Location matching:** The city part of `city` may match the result's locality, postal town (UK), or sublocality (Brooklyn and Queens report locality "New York"). Each comma-separated qualifier after the city must match the state/region (short or long) or country (code, name, or alias such as `UK`/`USA`). So `London, United Kingdom` accepts results whose region is "England", and `Brooklyn, NY` rejects Manhattan results.
 
 ## Event Source Ramp
@@ -672,17 +674,19 @@ Registration: [`VenueExpansionAbilities.php`](../inc/Abilities/VenueExpansionAbi
 ### `extrachill/expand-venues`
 
 - **Purpose:** Plan or schedule bounded, resumable venue expansion for one or more cities.
-- **Input:** `city` (string, optional); `cities` (array<string>, optional); `country` (string, optional); `max_cities` (integer, optional); `max_venues_per_city` (integer, optional); `discovery_budget` (integer, optional); `qualification_budget` (integer, optional); `skip_existing` (boolean, optional); `radius` (integer, optional); `interval` (string, optional); `request_delay_ms` (integer, optional); `max_verdict_age_days` (integer, optional); `city_delay_seconds` (integer, optional); `agent_id` (integer, optional); `agent_slug` (string, optional); `apply` (boolean, optional, default false).
+- **Input:** `city` (string, optional); `cities` (array<string>, optional); `country` (string, optional); `query` (string, optional); `preset` (string, optional, `small-room`); `max_cities` (integer, optional); `max_venues_per_city` (integer, optional); `discovery_budget` (integer, optional, discovery operations = cities); `qualification_budget` (integer, optional); `skip_existing` (boolean, optional); `radius` (integer, optional); `interval` (string, optional); `request_delay_ms` (integer, optional); `max_verdict_age_days` (integer, optional); `city_delay_seconds` (integer, optional); `city_time_budget_seconds` (integer, optional, 10–180, default 90: per-run wall-clock budget for each city job); `per_venue_timeout_seconds` (integer, optional, 10–300, default 60, clamped to `city_time_budget_seconds`: hard wall-clock cap per venue qualification; a venue that hits it is reported with status/verdict `timeout`, counted in `rejection_reasons.timeout`, and the city continues); `agent_id` (integer, optional); `agent_slug` (string, optional); `apply` (boolean, optional, default false).
+- **Time limits:** the run budget is checked before each venue, and the per-venue cap bounds each qualification. A venue that starts just inside the budget can still run its full cap, so the worst-case run length is budget + cap (150s with defaults). One slow venue can therefore push a run past its budget and trigger a continuation.
 - **Output:** `object {mode: string, plan: object, batch?: object}; batch is returned only in apply mode`.
 - **Permission:** `current_user_can('manage_options')`.
 - **Exposure:** `show_in_rest: true`; `wp extrachill venues expand` adapter.
-- **Side effects:** Apply queues a Data Machine expansion batch; plan-only does not write.
+- **Side effects:** Apply queues a Data Machine expansion batch; plan-only does not write. A city job that uses up its time budget with venues remaining completes with status `continued` and `continuation_job_id`. It also queues a follow-up job of the same task type and agent context, which resumes from the carried candidates, rows, counts, and rate usage without repeating discovery. A chain is capped at 10 continuations; past the cap the job fails with an explicit message.
+- **Discovery budgeting:** each city is one discovery operation. Its Places queries (`plan.cities[].discovery_queries`) and Places request ceiling (`discovery_requests`, three pages per query, max 30) are reported per city and in `rate_budget.discovery_requests`. Per-city reports record `rate.discovery_requests` actually spent and an informational `room_size` per venue. A continuation reuses the carried discovery results, so it does not repeat discovery or spend more Places requests.
 
 ### `extrachill/venue-expansion-report`
 
 - **Purpose:** Read per-city and aggregate results for venue expansion jobs.
 - **Input:** `batch_job_id` (integer, optional); `job_ids` (array<integer>, optional).
-- **Output:** `object {schema: string, status: string, cities_scheduled: integer, cities_reported: integer, city_statuses: object, counts: object, rejection_reasons: object, cities: array<object>}`; batch reports may also include `batch_status` and `unstarted_cities`.
+- **Output:** `object {schema: string, status: string, cities_scheduled: integer, cities_reported: integer, city_statuses: object, counts: object, rejection_reasons: object, cities: array<object>}`; batch reports may also include `batch_status` and `unstarted_cities`. Continued cities are followed through `continuation_job_id` to the final merged report (`continuation_chain` lists the hops); a city stays `processing` while a continuation is pending. Failed cities carry `error` with the job status reason (`failed - <reason>`), engine error detail, and the step child job's id, status, and error. The code is `child_orphaned` when the child is still processing under a failed parent.
 - **Permission:** `current_user_can('manage_options')`.
 - **Exposure:** `show_in_rest: true`; `wp extrachill venues expand-report` adapter.
 
@@ -985,6 +989,38 @@ Opportunity formula (unchanged except for combined demand): `(5 * ga.sessions + 
 
 Targeted tests: `vendor/bin/phpunit -c phpunit-market-report-unit.xml.dist`.
 
+Each location also carries `subscriptions` (`digest_subscribers`, `pending_guest_requests`, `new_digest_subscribers` in the `days` window, and `venue_update_subscribers` summed over the location's venues) and `calendar_demand` (`archive_landings`, `zero_result_landings`, and `zero_result_scope_queries` from human `calendar_query` events; venue archives roll up to their locations). The top-level `uncovered_demand` lists location and venue archives with zero-result human traffic, ranked by count and capped at 50. Sort by `subscribers` or `demand`. Subscriber counts come from the counts-only `extrachill_users_entity_subscription_counts()` reader; calendar demand comes from `extrachill_analytics_calendar_archive_demand()`. Both degrade to zero when their owning plugin is absent.
+
+### `extrachill/local-scene-digest-subscriber-summary`
+
+- **Purpose:** Network-wide Local Scene digest demand: confirmed subscribers summed across cities, the number of cities with at least one subscriber, and pending guest requests. Counts only; never returns an audience.
+- **Input:** none.
+- **Output:** `object {total_subscribers: integer, cities: integer, pending_guest_requests: integer}`.
+- **Permission:** `current_user_can('manage_options')`.
+- **Exposure:** `show_in_rest: false`; read by `wp extrachill platform health` for the events site `digest_subscribers` cell.
+
+## Where To Play
+
+Registration: [`WhereToPlayAbilities.php`](../inc/Abilities/WhereToPlayAbilities.php). Logic: [`inc/core/WhereToPlay/`](../inc/core/WhereToPlay/).
+
+### `extrachill/booking-intel-query`
+
+- **Purpose:** The free "Where should my band play?" lookup (extrachill#2251). For a reference artist and a city, it returns the rooms in that city that book comparable bills, ranked by fit and never by fame, plus local acts to share a bill with.
+- **Input:** `artist` (artist term slug, required); `city` (location term slug, required); `venue_limit` (integer 1–10, default 8); `act_limit` (integer 1–10, default 8). No additional properties.
+- **Output:** `object {reference, city, window_months, venues: array<object {venue_id, name, slug, url, tier, comparable_bills, shows_in_window, recent_bills, promoters, action: object {type: inquiry|claim, label, url, claim_url}}>, acts: array<object {name, slug, url, shared_bills, shared_rooms, local_support}>, cached}`. Output never includes follower counts or other popularity fields.
+- **Permission:** Public (`__return_true`); no account needed. Anonymous callers are limited to 20 lookups/hour per IP and signed-in users to 120/hour, both through `extrachill_rate_limit_admit`. A limiter outage fails closed (503). WP-CLI skips the limiter.
+- **Exposure:** `show_in_rest: true`. `GET /extrachill/v1/where-to-play` (extrachill-api) returns 429 with `Retry-After`. `wp extrachill events where-to-play <artist> <city>` (extrachill-cli). Page at `/where-to-play/` on the events site.
+
+Ranking ([`WhereToPlayRanker`](../inc/core/WhereToPlay/WhereToPlayRanker.php)): a city bill scores at its strongest signal, in this order: co-bill with an act the reference shared a bill with (3), the reference itself (2), an act from the reference's out-of-town rooms (1.5), a genre match (0.5). A venue's score is its bill points × tier weight × (0.5 + 0.5 × the share of its shows that fit). Small tiers weigh more (`listening_room`, `bar_gig`, `club`) and `concert_hall`/`amphitheater` weigh less. At most two big rooms are listed. Ties go to the smaller room. Acts rank by 3·co-bills + shared rooms + 0.5·genre bills. Local Support candidates (`extrachill/artist-query-local-support-candidates`, producer `booking_intel`) get a 1.5× boost.
+
+Bounds ([`WhereToPlayGraph`](../inc/core/WhereToPlay/WhereToPlayGraph.php)): every read joins `datamachine_event_dates` with a date window. The reference uses −24/+6 months and the city uses −12/+3 months. City reads are scoped to the city term and its children, and capped at 1,500 events. Grouped counts run only over explicit venue/artist ID lists. Results are cached for 12 hours per (reference, city, limits). Venue actions are resolved after the cache, so turning booking on shows up immediately.
+
+Actions: each venue's fallback action is `claim` ("Tell this venue about Extra Chill", plus the managing-a-venue docs link). extrachill-booking swaps in `inquiry` ("Send booking inquiry") through `extrachill_events_where_to_play_venue_action` when booking is enabled. The link carries `ec_from=where-to-play` and points at the venue's `#booking-inquiry` form. Events never reads booking state.
+
+Analytics: `booking_intel_lookup` (server, one per answered lookup) and `booking_intel_inquiry_sent` (server, from extrachill-booking, once per inquiry receipt that came from the lookup). Venue views are browser `cta_click` events with `cta=booking_intel_venue_view`.
+
+Targeted tests: `vendor/bin/phpunit -c phpunit-where-to-play-unit.xml.dist`.
+
 ## Pending Event Submissions
 
 Registration: [`PendingEventSubmissionsAbility.php`](../inc/Abilities/PendingEventSubmissionsAbility.php).
@@ -1028,7 +1064,7 @@ Registration: [`VenueQualificationAbilities.php`](../inc/Abilities/VenueQualific
 ### `extrachill/qualify-venue`
 
 - **Purpose:** Test if a venue website has scrapable events by running the actual universal web scraper against it.
-- **Input:** `url` (string, optional); `name` (string, optional); `flow_id` (integer, optional); `persist_verdict` (boolean, optional, default true).
+- **Input:** `url` (string, optional); `name` (string, optional); `flow_id` (integer, optional); `persist_verdict` (boolean, optional, default true); `deadline` (number, optional, absolute Unix timestamp); `timeout_seconds` (number, optional, ignored when `deadline` is set). With a deadline, qualification checks it before the homepage fetch and each candidate URL, clamps every HTTP request timeout to the time left, and returns a non-persisted `timeout` verdict (`timed_out: true`) when it is hit.
 - **Output:** `object {qualified: boolean, verdict: string, events_url: string, method: string, event_count: integer, fingerprint: object, improvement_hint: string, agent_guidance: string, warnings: array<any>, production_context: object, repair_proposal: object | null}`.
 - **Permission:** `current_user_can('manage_options')`.
 - **Exposure:** `show_in_rest: true`; `wp extrachill venues` adapter; `wp extrachill venues requalify-pending` adapter; `wp extrachill venues requalify-flow` adapter.
@@ -1442,11 +1478,11 @@ Registration: [`VenueOnboardingAbilities.php`](../inc/Abilities/VenueOnboardingA
 ### `extrachill/review-venue-claim`
 
 - **Purpose:** Approve or reject a pending claim.
-- **Input:** `claim_id`, `expected_version` (integers), `decision` (`approved` or `rejected`), all required.
-- **Output:** Claim record.
-- **Permission:** `manage_options`.
-- **Exposure:** `show_in_rest: true`; venue-settings Claims tab.
-- **Side effects:** Versioned decision. Approval grants the claimant an owner membership under the membership lock.
+- **Input:** `claim_id`, `expected_version` (integers), `decision` (`approved` or `rejected`), all required; `reason` (string, optional, up to 1000 characters).
+- **Output:** Claim record, including `review_reason`.
+- **Permission:** `review_team_claims` (`ec_users_team_claims_permission()`; super admins pass).
+- **Exposure:** `show_in_rest: true`; venue-settings Claims tab; Studio Review tab; `wp extrachill users claims`.
+- **Side effects:** Versioned decision. Approval grants the claimant an owner membership under the membership lock. The reason is stored on the claim. The claimant is emailed the decision (approval links to venue settings; rejection includes the reason).
 
 ### `extrachill/cancel-venue-claim`
 
@@ -1461,9 +1497,9 @@ Registration: [`VenueOnboardingAbilities.php`](../inc/Abilities/VenueOnboardingA
 
 - **Purpose:** List claims for review.
 - **Input:** `status` (`pending`, `approved`, `rejected`, `cancelled`; optional).
-- **Output:** Array of claim records.
-- **Permission:** `manage_options`.
-- **Exposure:** `show_in_rest: true`; venue-settings block.
+- **Output:** Array of claim records with `claim_type`, `team_name`, `team_url`, `claimant_name`, `claimant_email`, `review_url` and `review_reason`.
+- **Permission:** `review_team_claims` (`ec_users_team_claims_permission()`; super admins pass).
+- **Exposure:** `show_in_rest: true`; venue-settings block; Studio Review tab; `wp extrachill users claims list`.
 
 ### `extrachill/create-venue-invitation`
 

@@ -140,7 +140,7 @@ Key server modules:
 
 ```text
 inc/compose/             Cross-site editorial REST and lifecycle support
-inc/review-queue.php     Editor-facing blog review queue
+inc/review-submissions/  Main-site blog review queue behind the Review tab
 inc/social-drafts.php    Legacy Socials approval path pending migration
 inc/transcription/       Completion callback and email handoff
 inc/abilities/           Studio-owned WordPress abilities

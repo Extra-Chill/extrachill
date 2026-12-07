@@ -74,6 +74,20 @@ try {
 		check( str_contains( $text, '/other/#part)' ) && str_starts_with( $text, '# Start' ), 'rewrite before conversion; H1 owned by MDI' );
 		unset( $GLOBALS['extrachill_docs_mdi_importing'] );
 	}
+	// Existing child pages: the import filter forces the mapped status on updates too.
+	$GLOBALS['extrachill_docs_mdi_importing'] = true;
+	$update = extrachill_docs_mdi_post_data( array( 'ID' => 81, 'post_status' => 'private' ), array( 'source_path' => 'plugins/public/docs/user/start.md', 'operation' => 'update' ), new stdClass() );
+	check( 'publish' === $update['post_status'] && 81 === $update['ID'], 'existing private child flips to publish on update' );
+	unset( $GLOBALS['extrachill_docs_mdi_importing'] );
+
+	// A visibility change in the platform map alone must change the fingerprint so the hourly publish runs.
+	$team_plan   = extrachill_docs_plan_plugin_docs( extrachill_docs_load_platform_map(), WP_PLUGIN_DIR, 'plugins/team' );
+	$before      = extrachill_docs_plugin_docs_fingerprints( $team_plan );
+	$public_plan = array_map( static fn( $row ) => array_merge( $row, array( 'post_status' => 'publish' ) ), $team_plan );
+	$after       = extrachill_docs_plugin_docs_fingerprints( $public_plan );
+	check( isset( $before['plugins/team'], $after['plugins/team'] ) && $before['plugins/team'] !== $after['plugins/team'], 'status change alters fingerprint' );
+	check( $after === extrachill_docs_plugin_docs_fingerprints( $public_plan ), 'fingerprint stable without changes' );
+
 	check( extrachill_docs_execute_publish_plugin_docs( array( 'repo' => 'plugins/team', 'dry_run' => true ) )['success'], 'wrapper' );
 	check( ! isset( $GLOBALS['extrachill_docs_mdi_importing'] ), 'import scope cleaned' );
 	check( extrachill_docs_mdi_source( 'plugins/team/docs/user/../evil.md' ) === null, 'reject traversal' );

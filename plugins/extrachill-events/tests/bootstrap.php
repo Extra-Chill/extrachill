@@ -189,6 +189,17 @@ if ( ! function_exists( 'wp_get_ability' ) ) {
 	}
 }
 
+if ( ! function_exists( 'wp_strip_all_tags' ) ) {
+	function wp_strip_all_tags( $text, $remove_breaks = false ) {
+		$text = preg_replace( '@<(script|style)[^>]*?>.*?</\\1>@si', '', (string) $text );
+		$text = strip_tags( (string) $text );
+		if ( $remove_breaks ) {
+			$text = preg_replace( '/[\r\n\t ]+/', ' ', $text );
+		}
+		return trim( $text );
+	}
+}
+
 if ( ! function_exists( 'esc_url_raw' ) ) {
 	function esc_url_raw( $url ) {
 		return is_string( $url ) ? trim( $url ) : '';
@@ -316,6 +327,9 @@ require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamMembershipReposito
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamInvitationToken.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamOnboardingAdapter.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamOnboardingAdapters.php';
+require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamClaimMessages.php';
+require_once __DIR__ . '/../../extrachill-users/inc/teams/claim-review.php';
+require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamClaimNotifier.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamOnboardingRepository.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamOnboardingService.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamInvitationDeliveryWorker.php';

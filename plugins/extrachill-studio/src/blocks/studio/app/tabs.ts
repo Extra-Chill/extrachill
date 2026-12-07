@@ -18,12 +18,43 @@ export interface StudioTabOptions {
 	 */
 	canBrandSocials?: boolean;
 	canReviewSubmissions?: boolean;
+	canReviewClaims?: boolean;
 }
+
+/**
+ * Resolve the tab to open first from a `?tab=` query value, falling back to
+ * the first available tab when the value is missing or not accessible.
+ *
+ * @param tabs   Tabs available to the current user.
+ * @param search The location query string.
+ */
+export const getInitialStudioTab = (
+	tabs: StudioTab[],
+	search: string
+): string => {
+	const requested = new URLSearchParams( search ).get( 'tab' );
+	const match = tabs.find( ( tab ) => tab.id === requested );
+	return match?.id || tabs[ 0 ]?.id || 'compose';
+};
+
+/**
+ * Read a positive `?claim=` deep-link ID, or 0.
+ *
+ * @param search The location query string.
+ */
+export const getFocusClaimId = ( search: string ): number => {
+	const id = Number.parseInt( new URLSearchParams( search ).get( 'claim' ) || '', 10 );
+	return Number.isInteger( id ) && id > 0 ? id : 0;
+};
 
 export const getStudioTabs = (
 	options: StudioTabOptions = {}
 ): StudioTab[] => {
-	const { canBrandSocials = true, canReviewSubmissions = false } = options;
+	const {
+		canBrandSocials = true,
+		canReviewSubmissions = false,
+		canReviewClaims = false,
+	} = options;
 
 	const tabs: StudioTab[] = [
 		{
@@ -76,12 +107,15 @@ export const getStudioTabs = (
 		},
 	];
 
-	if ( canReviewSubmissions ) {
+	if ( canReviewSubmissions || canReviewClaims ) {
 		tabs.push( {
 			id: 'review',
 			pane: 'review',
 			label: __( 'Review', 'extrachill-studio' ),
-			preview: __( 'Read pending article submissions.', 'extrachill-studio' ),
+			preview: __(
+				'Read pending article submissions and review artist and venue claims.',
+				'extrachill-studio'
+			),
 		} );
 	}
 

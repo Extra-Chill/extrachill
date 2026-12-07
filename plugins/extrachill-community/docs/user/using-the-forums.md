@@ -12,6 +12,8 @@ Find conversations about music and local scenes, or start one of your own. You c
 
 When you start from a forum, your topic belongs there. If you start elsewhere, choose the right forum from the **Forum** list when it appears. **Music Discussion** is for general music talk and recommendations, **Live Shows & Scenes** is for live music and local scenes, **Artist Corner** is for artists to introduce themselves and share releases or talk about their work, and **The Lab** is for practical help with sharing work online and building sites for artists. **The Back Bar** is a place for off-topic conversations.
 
+You can also sort forum topics with **Sort by Recent**, **Sort by Upvotes**, or **Sort by Popular**, and look for topics with the **Search topics...** box. Use these choices to find fresh conversations or posts members have responded to. The **Recent Activity** page (choose **View all activity**) brings recent discussions and replies together with comments on articles and events.
+
 ## Reply to a topic
 
 Open a discussion and use its reply area. Write your response and choose **Submit**. To mention someone, type **@** and their name where mentions are offered. They may receive a notification.
@@ -32,7 +34,7 @@ Shortly after you post, Extra Chill may tag your topic with the artists, festiva
 
 To fix a tag, edit your topic and open **Correct classifications (optional)**. Search in **Location**, **Festival**, or **Artist**, pick from the list, or remove a tag you do not want. Then save your topic. You can only pick places, festivals, and artists that already exist on Extra Chill.
 
-You can edit your own topics and replies for 30 minutes after posting.
+You can edit your own topics and replies for 30 minutes after posting. When you edit an existing topic or reply, a backup of your changes is kept as you work, so you can restore them if you leave the page. Changes appear on the topic once you save. New topics and replies also save as drafts while you write, as described above.
 
 ## What to expect
 

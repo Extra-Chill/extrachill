@@ -144,6 +144,7 @@ function extrachill_api_newsletter_subscribe_handler( $request ) {
 	$already_subscribed = 0;
 	$failed             = 0;
 	$errors             = array();
+	$last_status        = '';
 
 	foreach ( $emails as $entry ) {
 		$email = sanitize_email( $entry['email'] );
@@ -165,10 +166,13 @@ function extrachill_api_newsletter_subscribe_handler( $request ) {
 		$result = $ability->execute( $input );
 
 		if ( is_wp_error( $result ) ) {
+			$last_status = 'error';
 			++$failed;
 			$errors[] = $email . ': ' . $result->get_error_message();
 			continue;
 		}
+
+		$last_status = isset( $result['status'] ) ? (string) $result['status'] : '';
 
 		if ( ! empty( $result['success'] ) ) {
 			++$subscribed;
@@ -176,12 +180,27 @@ function extrachill_api_newsletter_subscribe_handler( $request ) {
 			++$already_subscribed;
 		} else {
 			++$failed;
-			$errors[] = $email . ': ' . $result['message'];
+			$errors[] = $email . ': ' . ( $result['message'] ?? '' );
 		}
 	}
 
 	$total   = count( $emails );
 	$success = 0 === $failed;
+
+	if ( ! $is_admin_mode && 1 === $total ) {
+		if ( $subscribed ) {
+			$last_status = 'subscribed';
+		}
+		$message = extrachill_api_newsletter_single_signup_message( $last_status );
+	} else {
+		$message = sprintf(
+			'Processed %d emails: %d subscribed, %d already subscribed, %d failed',
+			$total,
+			$subscribed,
+			$already_subscribed,
+			$failed
+		);
+	}
 
 	return rest_ensure_response(
 		array(
@@ -190,13 +209,27 @@ function extrachill_api_newsletter_subscribe_handler( $request ) {
 			'already_subscribed' => $already_subscribed,
 			'failed'             => $failed,
 			'errors'             => $errors,
-			'message'            => sprintf(
-				'Processed %d emails: %d subscribed, %d already subscribed, %d failed',
-				$total,
-				$subscribed,
-				$already_subscribed,
-				$failed
-			),
+			'message'            => $message,
 		)
 	);
+}
+
+/**
+ * Reader-facing message for a single public signup, keyed by the subscribe
+ * ability's result status. Bulk/admin submissions keep the count message.
+ *
+ * @param string $status Subscribe ability result status ('error' for WP_Error).
+ * @return string
+ */
+function extrachill_api_newsletter_single_signup_message( $status ) {
+	switch ( $status ) {
+		case 'subscribed':
+			return "You're subscribed. Thanks for signing up!";
+		case 'already_subscribed':
+			return "You're already subscribed. Thanks for reading!";
+		case 'invalid':
+			return 'Please enter a valid email address.';
+		default:
+			return "We couldn't sign you up right now. Please try again in a moment.";
+	}
 }

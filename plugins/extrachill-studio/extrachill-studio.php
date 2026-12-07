@@ -3,7 +3,7 @@
  * Plugin Name: Extra Chill Studio
  * Plugin URI: https://extrachill.com
  * Description: Internal studio workspace for the Extra Chill team with a team-gated block shell for publishing and AI-assisted workflows.
- * Version: 0.30.2
+ * Version: 0.32.0
  * Author: Chris Huber
  * Author URI: https://chubes.net
  * Requires Plugins: extrachill-users
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_STUDIO_VERSION', '0.30.2' );
+define( 'EXTRACHILL_STUDIO_VERSION', '0.32.0' );
 define( 'EXTRACHILL_STUDIO_PLUGIN_FILE', __FILE__ );
 define( 'EXTRACHILL_STUDIO_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_STUDIO_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -37,8 +37,9 @@ require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/compose-editor.php';
 require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/compose/rest.php';
 require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/compose/notify-on-publish.php';
 require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/compose/strand-detector.php';
-require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/review-queue.php';
+require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/review-submissions/queue.php';
 require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/abilities/review-submissions.php';
+require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/abilities/contributor-guidelines.php';
 require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/abilities/resolve-instagram-media.php';
 require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/abilities/run-giveaway.php';
 require_once EXTRACHILL_STUDIO_PLUGIN_DIR . 'inc/abilities/sweatpants-token.php';

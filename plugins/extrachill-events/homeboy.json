@@ -65,6 +65,11 @@
             "runtime": "host"
           },
           {
+            "name": "related-events",
+            "config": "phpunit-related-events.xml.dist",
+            "runtime": "host"
+          },
+          {
             "name": "near-me-unit",
             "config": "phpunit-near-me-unit.xml.dist",
             "runtime": "host"
@@ -155,6 +160,16 @@
             "runtime": "host"
           },
           {
+            "name": "artist-claim-cta-unit",
+            "config": "phpunit-artist-claim-cta-unit.xml.dist",
+            "runtime": "host"
+          },
+          {
+            "name": "artist-where-to-play-link-unit",
+            "config": "phpunit-artist-where-to-play-link-unit.xml.dist",
+            "runtime": "host"
+          },
+          {
             "name": "event-comments-unit",
             "config": "phpunit-event-comments-unit.xml.dist",
             "runtime": "host"
@@ -215,6 +230,11 @@
             "runtime": "host"
           },
           {
+            "name": "where-to-play-unit",
+            "config": "phpunit-where-to-play-unit.xml.dist",
+            "runtime": "host"
+          },
+          {
             "name": "events-upcoming-counts-unit",
             "config": "phpunit-events-upcoming-counts-unit.xml.dist",
             "runtime": "host"
@@ -247,6 +267,11 @@
           {
             "name": "venue-door-shows-unit",
             "config": "phpunit-venue-door-shows-unit.xml.dist",
+            "runtime": "host"
+          },
+          {
+            "name": "sweatpants-renderer-unit",
+            "config": "phpunit-sweatpants-renderer-unit.xml.dist",
             "runtime": "host"
           }
         ],

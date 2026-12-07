@@ -149,3 +149,18 @@ test('renders the server message for a non-2xx response', async () => {
     assert.equal(state.emailInput.value, 'listener@example.com');
     assert.equal(state.stored.size, 0);
 });
+
+test('renders a plain message for an invalid email parameter', async () => {
+    const state = await submitWith({
+        ok: false,
+        json: async () => ({
+            code: 'rest_invalid_param',
+            message: 'Invalid parameter(s): emails'
+        })
+    });
+
+    assert.equal(state.feedback.className, 'notice notice-error');
+    assert.equal(state.feedback.textContent, 'Please enter a valid email address.');
+    assert.equal(state.emailInput.value, 'listener@example.com');
+    assert.equal(state.stored.size, 0);
+});
