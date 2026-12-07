@@ -138,7 +138,7 @@ class QRCodeAbilityTest extends WP_UnitTestCase {
 	 */
 	private function decode_qr( string $bytes ): string {
 		if ( ! class_exists( \Zxing\QrReader::class ) ) {
-			$this->markTestSkipped( 'khanamiryan/qrcode-detector-decoder dev dependency not installed.' );
+			$this->markTestSkipped( 'khanamiryan/qrcode-detector-decoder dependency not installed.' );
 		}
 		return (string) ( new \Zxing\QrReader( $bytes, \Zxing\QrReader::SOURCE_TYPE_BLOB ) )->text();
 	}
@@ -225,5 +225,58 @@ class QRCodeAbilityTest extends WP_UnitTestCase {
 
 		wp_delete_file( $plain );
 		wp_delete_file( $logo );
+	}
+
+	/**
+	 * Art without an image keeps the plain bytes and reports art_applied false.
+	 */
+	public function test_art_style_without_image_keeps_plain_bytes(): void {
+		$input = array(
+			'url'  => 'https://extrachill.link/q/abc123',
+			'size' => 400,
+		);
+		$plain = $this->ability->execute( $input );
+		$art   = $this->ability->execute( array_merge( $input, array( 'style' => 'art' ) ) );
+
+		$this->assertSame( $plain, $this->ability->execute( array_merge( $input, array( 'style' => 'plain' ) ) ) );
+		$this->assertFalse( $art['art_applied'] );
+		$this->assertSame( $plain['image'], $art['image'] );
+	}
+
+	/**
+	 * An attachment photo yields a verified art QR that decodes back to the URL.
+	 */
+	public function test_art_style_with_attachment_photo_decodes(): void {
+		$photo = imagecreatetruecolor( 300, 300 );
+		for ( $y = 0; $y < 300; $y++ ) {
+			for ( $x = 0; $x < 300; $x++ ) {
+				imagesetpixel( $photo, $x, $y, ( ( 60 + intdiv( $x * 160, 300 ) ) << 16 ) | ( ( 40 + intdiv( $y * 120, 300 ) ) << 8 ) | 120 );
+			}
+		}
+		ob_start();
+		imagejpeg( $photo );
+		$upload = wp_upload_bits( 'qr-art-photo.jpg', null, (string) ob_get_clean() );
+		$this->assertEmpty( $upload['error'] );
+		$attachment_id = self::factory()->attachment->create_object(
+			$upload['file'],
+			0,
+			array( 'post_mime_type' => 'image/jpeg' )
+		);
+
+		$url    = 'https://extrachill.link/q/abc123';
+		$result = $this->ability->execute(
+			array(
+				'url'   => $url,
+				'size'  => 800,
+				'style' => 'art',
+				'image' => $attachment_id,
+			)
+		);
+
+		$this->assertTrue( $result['art_applied'] );
+		// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.obfuscation_base64_decode -- verifies the binary response contract.
+		$this->assertSame( $url, $this->decode_qr( (string) base64_decode( $result['image'], true ) ) );
+
+		wp_delete_attachment( $attachment_id, true );
 	}
 }
