@@ -18,13 +18,18 @@ if ( ! class_exists( '\ExtraChillEvents\Abilities\WhereToPlayAbilities', false )
 	require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Abilities/WhereToPlayAbilities.php';
 }
 
-// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Public read-only lookup form.
-$ec_wtp_artist = isset( $_GET['artist'] ) && is_scalar( $_GET['artist'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['artist'] ) ) : '';
-$ec_wtp_city   = isset( $_GET['city'] ) && is_scalar( $_GET['city'] ) ? sanitize_text_field( wp_unslash( (string) $_GET['city'] ) ) : '';
-// phpcs:enable WordPress.Security.NonceVerification.Recommended
+if ( ! function_exists( 'extrachill_events_where_to_play_params' ) ) {
+	require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/artist-where-to-play-link.php';
+}
+
+// Both params run the lookup (artist links pass a term slug); one only prefills.
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public read-only lookup form.
+$ec_wtp_params = extrachill_events_where_to_play_params( $_GET );
+$ec_wtp_artist = $ec_wtp_params['artist'];
+$ec_wtp_city   = $ec_wtp_params['city'];
 
 $ec_wtp_result = null;
-if ( '' !== $ec_wtp_artist && '' !== $ec_wtp_city ) {
+if ( $ec_wtp_params['run'] ) {
 	$ec_wtp_result = \ExtraChillEvents\Abilities\WhereToPlayAbilities::run(
 		array(
 			'artist' => sanitize_title( $ec_wtp_artist ),
@@ -35,6 +40,8 @@ if ( '' !== $ec_wtp_artist && '' !== $ec_wtp_city ) {
 	if ( is_wp_error( $ec_wtp_result ) ) {
 		nocache_headers();
 	}
+	// Show the reference's display name rather than a raw slug.
+	$ec_wtp_artist = extrachill_events_where_to_play_artist_field( $ec_wtp_artist, $ec_wtp_result );
 }
 
 $ec_wtp_tiers = array(

@@ -165,6 +165,11 @@
             "runtime": "host"
           },
           {
+            "name": "artist-where-to-play-link-unit",
+            "config": "phpunit-artist-where-to-play-link-unit.xml.dist",
+            "runtime": "host"
+          },
+          {
             "name": "event-comments-unit",
             "config": "phpunit-event-comments-unit.xml.dist",
             "runtime": "host"

@@ -82,6 +82,11 @@ function extrachill_events_artist_claim_cta_markup( WP_Term $term ): string {
 			<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Submit claim for review', 'extrachill-events' ); ?></button>
 		</form>
 		<p class="notice notice-info" role="status" hidden data-artist-claim-status></p>
+		<?php
+		if ( function_exists( 'extrachill_events_artist_claim_next_step_markup' ) ) {
+			echo extrachill_events_artist_claim_next_step_markup( $term ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped while built.
+		}
+		?>
 	</div>
 	<?php
 	return (string) ob_get_clean();

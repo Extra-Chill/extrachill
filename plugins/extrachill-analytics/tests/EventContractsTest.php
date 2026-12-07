@@ -173,6 +173,23 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 	}
 
 	/**
+	 * Where-to-play links from artist surfaces are cta_click rows with a fixed
+	 * CTA id and a surface enum carried as placement (extrachill#2332).
+	 */
+	public function test_where_to_play_link_cta_and_surfaces_are_exact(): void {
+		$this->assertSame( 'where_to_play_link', EC_ANALYTICS_CTA_WHERE_TO_PLAY_LINK );
+		$this->assertSame(
+			array( 'events_artist_archive', 'artist_claim_confirmation', 'artist_platform_manage' ),
+			EC_ANALYTICS_WHERE_TO_PLAY_LINK_SURFACES
+		);
+		$this->assertContains( EC_ANALYTICS_EVENT_CTA_CLICK, EC_ANALYTICS_PUBLIC_BROWSER_EVENTS );
+		$this->assertLessThanOrEqual( 80, strlen( EC_ANALYTICS_CTA_WHERE_TO_PLAY_LINK ), 'cta_override is capped at 80 characters.' );
+		foreach ( EC_ANALYTICS_WHERE_TO_PLAY_LINK_SURFACES as $surface ) {
+			$this->assertMatchesRegularExpression( '/^[a-z_]{1,40}$/', $surface, 'Placement is capped at 40 characters.' );
+		}
+	}
+
+	/**
 	 * The flexible event ability remains internal and absent from public REST.
 	 */
 	public function test_flexible_event_ability_remains_private(): void {

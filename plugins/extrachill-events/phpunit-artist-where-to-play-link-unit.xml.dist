@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="tests/bootstrap.php" colors="true" beStrictAboutOutputDuringTests="true" beStrictAboutTestsThatDoNotTestAnything="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<!--
+			artist-where-to-play-link-unit: pure-PHP unit tests for the
+			"Where should you play next?" links on artist surfaces
+			(extrachill#2332): URL builder, lookup params, home-city resolution
+			and cache, identical markup for every visitor, the claim
+			confirmation next step, and the theme design-system class
+			allow-list. Uses file-level WP doubles, so it runs on the host
+			runtime with no WordPress loaded.
+		-->
+		<testsuite name="artist-where-to-play-link-unit">
+			<file>tests/Unit/Core/ArtistWhereToPlayLinkTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>
