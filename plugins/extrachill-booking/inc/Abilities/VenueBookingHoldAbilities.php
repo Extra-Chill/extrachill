@@ -10,6 +10,7 @@ namespace ExtraChillEvents\Abilities;
 use ExtraChillEvents\Core\BookingHoldRepository;
 use ExtraChillEvents\Core\BookingRepository;
 use ExtraChillEvents\Core\TeamCapabilities;
+use ExtraChillEvents\Core\VenueBookingConfig;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
@@ -41,7 +42,7 @@ class VenueBookingHoldAbilities {
 			'extrachill/create-booking-hold',
 			array(
 				'label'               => __( 'Create Booking Hold', 'extrachill-booking' ),
-				'description'         => __( 'Create a venue-space hold from a booking persisted selection.', 'extrachill-booking' ),
+				'description'         => __( 'Create a venue-space hold from a booking persisted selection, optionally queued as a backup behind another booking\'s active hold.', 'extrachill-booking' ),
 				'category'            => 'extrachill-events',
 				'input_schema'        => $this->create_schema(),
 				'output_schema'       => array(
@@ -65,11 +66,24 @@ class VenueBookingHoldAbilities {
 			'extrachill/release-booking-hold',
 			array(
 				'label'               => __( 'Release Booking Hold', 'extrachill-booking' ),
-				'description'         => __( 'Release an active booking hold at an expected hold version.', 'extrachill-booking' ),
+				'description'         => __( 'Release an active or backup booking hold at an expected hold version. Releasing an active hold promotes the next backup.', 'extrachill-booking' ),
 				'category'            => 'extrachill-events',
 				'input_schema'        => $this->release_schema(),
 				'output_schema'       => $this->hold_schema(),
 				'execute_callback'    => array( $this, 'release' ),
+				'permission_callback' => array( $this, 'can_access_hold' ),
+				'meta'                => $this->meta( false ),
+			)
+		);
+		wp_register_ability(
+			'extrachill/extend-booking-hold',
+			array(
+				'label'               => __( 'Extend Booking Hold', 'extrachill-booking' ),
+				'description'         => __( 'Push back an active or backup hold expiration at an expected hold version, capped at 14 days from now.', 'extrachill-booking' ),
+				'category'            => 'extrachill-events',
+				'input_schema'        => $this->extend_schema(),
+				'output_schema'       => $this->hold_schema(),
+				'execute_callback'    => array( $this, 'extend' ),
 				'permission_callback' => array( $this, 'can_access_hold' ),
 				'meta'                => $this->meta( false ),
 			)
@@ -94,7 +108,17 @@ class VenueBookingHoldAbilities {
 	}
 
 	public function create( array $input ) {
-		return $this->holds->create( (int) $input['booking_id'], (int) $input['expected_booking_version'], get_current_user_id() );
+		return $this->holds->create(
+			(int) $input['booking_id'],
+			(int) $input['expected_booking_version'],
+			get_current_user_id(),
+			isset( $input['duration_minutes'] ) ? (int) $input['duration_minutes'] : null,
+			! empty( $input['allow_backup'] )
+		);
+	}
+
+	public function extend( array $input ) {
+		return $this->holds->extend( (int) $input['hold_id'], (int) $input['expected_version'], (int) $input['minutes'], get_current_user_id() );
 	}
 
 	public function release( array $input ) {
@@ -135,6 +159,16 @@ class VenueBookingHoldAbilities {
 					'type'    => 'integer',
 					'minimum' => 1,
 				),
+				'duration_minutes'         => array(
+					'type'        => array( 'integer', 'null' ),
+					'minimum'     => BookingHoldRepository::MIN_DURATION_MINUTES,
+					'maximum'     => VenueBookingConfig::HOLD_TTL_MAX_MINUTES,
+					'description' => __( 'Hold length in minutes. Defaults to the venue hold_ttl_minutes.', 'extrachill-booking' ),
+				),
+				'allow_backup'             => array(
+					'type'        => 'boolean',
+					'description' => __( 'Queue a backup hold when another booking holds the slot. Filled dates are still rejected.', 'extrachill-booking' ),
+				),
 			),
 			'required'             => array( 'booking_id', 'expected_booking_version' ),
 			'additionalProperties' => false,
@@ -160,6 +194,30 @@ class VenueBookingHoldAbilities {
 				),
 			),
 			'required'             => array( 'hold_id', 'expected_version', 'reason' ),
+			'additionalProperties' => false,
+		);
+	}
+
+	private function extend_schema(): array {
+		return array(
+			'type'                 => 'object',
+			'properties'           => array(
+				'hold_id'          => array(
+					'type'    => 'integer',
+					'minimum' => 1,
+				),
+				'expected_version' => array(
+					'type'    => 'integer',
+					'minimum' => 1,
+				),
+				'minutes'          => array(
+					'type'        => 'integer',
+					'minimum'     => BookingHoldRepository::MIN_DURATION_MINUTES,
+					'maximum'     => VenueBookingConfig::HOLD_TTL_MAX_MINUTES,
+					'description' => __( 'Minutes added to the current expiration. The result may not exceed 14 days from now.', 'extrachill-booking' ),
+				),
+			),
+			'required'             => array( 'hold_id', 'expected_version', 'minutes' ),
 			'additionalProperties' => false,
 		);
 	}
@@ -247,6 +305,16 @@ class VenueBookingHoldAbilities {
 				'expired_at'           => $nullable_string,
 				'converted_at'         => $nullable_string,
 				'converted_by_user_id' => $nullable_id,
+				'duration_minutes'     => array(
+					'type'    => array( 'integer', 'null' ),
+					'minimum' => 1,
+				),
+				'promoted_at'          => $nullable_string,
+				'queue_position'       => array(
+					'type'        => array( 'integer', 'null' ),
+					'minimum'     => 2,
+					'description' => __( 'Place in line for backup holds; 2 is next after the active hold.', 'extrachill-booking' ),
+				),
 			),
 			'required'             => array( 'id', 'booking_id', 'venue_term_id', 'space_key', 'start_at', 'end_at', 'expires_at', 'status', 'version', 'created_by_user_id', 'created_at', 'updated_at', 'released_at', 'released_by_user_id', 'release_reason', 'expired_at', 'converted_at', 'converted_by_user_id' ),
 			'additionalProperties' => false,

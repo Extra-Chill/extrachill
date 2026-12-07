@@ -468,6 +468,7 @@ final class BookingNotificationTest extends BookingTestCase {
 			),
 			array( BookingNotificationService::TYPE_HOLD_EXPIRED, 'hold_expired', array() ),
 			array( BookingNotificationService::TYPE_EVENT_HANDOFF_FAILED, 'event_conversion_failed', array() ),
+			array( BookingNotificationService::TYPE_HOLD_PROMOTED, 'hold_promoted', array( 'hold_id' => 3 ) ),
 		);
 		$service = new BookingNotificationService();
 		foreach ( $events as $event ) {

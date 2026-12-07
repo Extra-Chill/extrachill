@@ -18,7 +18,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** Owns and verifies the site-scoped private booking schema. */
 class BookingSchema {
 
-	public const SCHEMA_VERSION = '16';
+	public const SCHEMA_VERSION = '17';
 	public const VERSION_OPTION = 'extrachill_events_booking_schema_version';
 	public const FAILURE_OPTION = 'extrachill_events_booking_schema_error';
 
@@ -301,6 +301,8 @@ class BookingSchema {
 			expired_at DATETIME NULL,
 			converted_at DATETIME NULL,
 			converted_by_user_id BIGINT UNSIGNED NULL,
+			duration_minutes INT UNSIGNED NULL,
+			promoted_at DATETIME NULL,
 			PRIMARY KEY (id),
 			KEY venue_space_overlap (venue_term_id, space_key, status, start_at, end_at),
 			KEY booking_status (booking_id, status),
@@ -1171,6 +1173,8 @@ class BookingSchema {
 					'expired_at'           => $required( 'datetime', true ),
 					'converted_at'         => $required( 'datetime', true ),
 					'converted_by_user_id' => $required( 'bigint unsigned', true ),
+					'duration_minutes'     => $required( 'int unsigned', true ),
+					'promoted_at'          => $required( 'datetime', true ),
 				),
 				'indexes' => array(
 					'PRIMARY'             => array(

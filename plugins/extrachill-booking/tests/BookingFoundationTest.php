@@ -267,7 +267,7 @@ final class BookingFoundationTest extends BookingTestCase {
 		$GLOBALS['ec_artist_test']['options'][ BookingSchema::VERSION_OPTION ] = '14';
 
 		$this->assertTrue( BookingSchema::maybe_install() );
-		$this->assertSame( '16', get_option( BookingSchema::VERSION_OPTION ) );
+		$this->assertSame( '17', get_option( BookingSchema::VERSION_OPTION ) );
 		$this->assertArrayHasKey( $show_settlements, $wpdb->schemas );
 		$this->assertArrayHasKey( $show_actions, $wpdb->schemas );
 		$this->assertSame( 'INNODB', strtoupper( $wpdb->engines[ $show_settlements ] ) );

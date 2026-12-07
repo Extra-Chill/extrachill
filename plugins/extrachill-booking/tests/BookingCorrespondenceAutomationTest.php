@@ -424,4 +424,104 @@ final class BookingCorrespondenceAutomationTest extends BookingTestCase {
 		$activities = array_values( $GLOBALS['wpdb']->rows[ BookingSchema::activity_table() ] );
 		$this->assertCount( 2, array_filter( $activities, static function ( array $row ): bool { return 'booking_message_requested' === $row['kind']; } ) );
 	}
+
+	public function test_confirmation_sends_date_filled_to_closed_backups_outside_requested_window(): void {
+		$selected = $this->booking(
+			array(
+				'contact_email'        => 'selected@example.com',
+				'space_key'            => 'main-room',
+				'performance_start_at' => '2030-09-01 00:00:00',
+				'performance_end_at'   => '2030-09-01 03:00:00',
+			)
+		);
+		$GLOBALS['wpdb']->rows[ BookingSchema::bookings_table() ][ $selected['id'] ]['status'] = 'confirmed';
+		// The backup's original request was another night; it only competed through its queued hold.
+		$backup = $this->booking(
+			array(
+				'artist_name'          => 'Backup Band',
+				'contact_email'        => 'backup@example.com',
+				'requested_start_at'   => '2030-10-01 20:00:00',
+				'requested_end_at'     => '2030-10-01 23:00:00',
+				'space_key'            => 'main-room',
+				'performance_start_at' => '2030-09-01 00:00:00',
+				'performance_end_at'   => '2030-09-01 03:00:00',
+			)
+		);
+		$GLOBALS['wpdb']->rows[ BookingSchema::bookings_table() ][ $backup['id'] ]['status'] = 'negotiating';
+		$source = ( new BookingActivityRepository() )->append(
+			array(
+				'booking_id'      => $selected['id'],
+				'kind'            => 'deal_confirmed',
+				'actor_type'      => 'system',
+				'idempotency_key' => 'deal_confirmed:' . $selected['id'],
+				'payload'         => array(
+					'to_status'      => 'confirmed',
+					'closed_backups' => array(
+						array(
+							'hold_id'    => 7,
+							'booking_id' => (int) $backup['id'],
+						),
+					),
+				),
+			)
+		);
+		$queued = array();
+
+		$this->assertSame( array( 'completed' => true ), $this->service( $queued )->reconcile_source( $source['id'] ) );
+		$this->assertCount( 1, $queued );
+		$this->assertSame( 'backup@example.com', $queued[0]['to'] );
+		$this->assertStringContainsString( 'holding as a backup', $queued[0]['body'] );
+		$this->assertStringContainsString( 'has been filled', $queued[0]['body'] );
+		$this->assertSame( array( 'completed' => true ), $this->service( $queued )->reconcile_source( $source['id'] ) );
+		$this->assertCount( 1, $queued, 'Replays never resend the date_filled email.' );
+	}
+
+	public function test_promoted_backup_artist_is_emailed_once(): void {
+		$booking = $this->booking(
+			array(
+				'artist_name'          => 'Backup Band',
+				'contact_email'        => 'backup@example.com',
+				'space_key'            => 'main-room',
+				'performance_start_at' => '2030-09-01 00:00:00',
+				'performance_end_at'   => '2030-09-01 03:00:00',
+			)
+		);
+		$GLOBALS['wpdb']->rows[ BookingSchema::bookings_table() ][ $booking['id'] ]['status'] = 'negotiating';
+		$source = ( new BookingActivityRepository() )->append(
+			array(
+				'booking_id'      => $booking['id'],
+				'kind'            => 'hold_promoted',
+				'actor_type'      => 'system',
+				'idempotency_key' => 'hold_promoted:' . $booking['id'],
+				'payload'         => array(
+					'hold_id'    => 3,
+					'cause'      => 'first_hold_released',
+					'expires_at' => '2030-08-02 12:00:00',
+				),
+			)
+		);
+		$queued = array();
+
+		$this->assertSame( array( 'completed' => true ), $this->service( $queued )->reconcile_source( $source['id'] ) );
+		$this->assertCount( 1, $queued );
+		$this->assertSame( 'backup@example.com', $queued[0]['to'] );
+		$this->assertSame( 'Your date is now on first hold: Backup Band at Lo-Fi Brewing', $queued[0]['subject'] );
+		$this->assertStringContainsString( 'is now on first hold for you', $queued[0]['body'] );
+		$this->assertStringContainsString( 'August 2, 2030, 12:00 PM UTC', $queued[0]['body'] );
+		$this->assertSame( array( 'completed' => 0 ), $this->service( $queued )->reconcile_pending() );
+		$this->assertCount( 1, $queued );
+
+		$GLOBALS['wpdb']->rows[ BookingSchema::bookings_table() ][ $booking['id'] ]['status'] = 'withdrawn';
+		$late   = ( new BookingActivityRepository() )->append(
+			array(
+				'booking_id'      => $booking['id'],
+				'kind'            => 'hold_promoted',
+				'actor_type'      => 'system',
+				'idempotency_key' => 'hold_promoted-late:' . $booking['id'],
+				'payload'         => array( 'hold_id' => 4 ),
+			)
+		);
+		$this->assertSame( array( 'completed' => true ), $this->service( $queued )->reconcile_source( $late['id'] ) );
+		$this->assertCount( 1, $queued, 'A promotion for a closed booking is completed without email.' );
+	}
 }
