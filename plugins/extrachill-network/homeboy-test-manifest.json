@@ -46,6 +46,9 @@
     "tests/artist-identity-consumers-smoke.php": {
       "environment": "standalone-php"
     },
+    "tests/artist-claim-state-smoke.php": {
+      "environment": "standalone-php"
+    },
     "tests/artist-identity-smoke.php": {
       "environment": "standalone-php"
     },

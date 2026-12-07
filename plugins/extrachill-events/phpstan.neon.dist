@@ -2,6 +2,7 @@
 # The shared term matcher (TermMatcher, extrachill_search_term_suggestions()) comes from extrachill-search.
 parameters:
 	scanFiles:
+		- ../extrachill-network/inc/core/artist-claim-state.php
 		- ../extrachill-network/inc/core/rate-limit.php
 		- ../extrachill-network/inc/core/signed-token.php
 		- ../extrachill-network/inc/core/service-assertions.php

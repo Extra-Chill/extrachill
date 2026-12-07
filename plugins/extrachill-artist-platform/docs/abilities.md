@@ -335,7 +335,7 @@ Claims on Events artist terms (`events.extrachill.com/artist/<slug>`) run on the
 - **Input:** `artist_term_id` (integer, required, Events artist term ID).
 - **Output:** `canonical_term_id` (integer, main-site artist term, 0 when none exists yet); `artist_id` (integer, bound artist profile, 0 when unclaimed).
 - **Permission:** Public. Reveals nothing about claimants.
-- **Exposure:** `show_in_rest: true`, readonly. Registered only on the artist site; the Events site reads it through `ec_cross_site_rest_request()` and caches the result per term (`extrachill_events_artist_claim_term_state()`).
+- **Exposure:** `show_in_rest: true`, readonly. Registered only on the artist site, for external clients. The Events site does not call it: it resolves the same state in-process through the shared `ec_artist_claim_term_state()` in extrachill-network (`extrachill_events_artist_claim_term_state()`, extrachill#2346).
 - **Side effects:** None.
 
 ### `extrachill/review-artist-claim`

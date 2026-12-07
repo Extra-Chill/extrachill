@@ -2,6 +2,12 @@
 /**
  * Artist Profile <-> Artist Term Binding ("the hub join").
  *
+ * The lock-free read helpers ec_artist_binding_blog_ids(),
+ * ec_artist_binding_read_term() and ec_artist_binding_read_profile() live in
+ * extrachill-network (inc/core/artist-claim-state.php), shared with the
+ * Events site (extrachill#2346). They call the cache invalidation helpers
+ * below when this plugin holds the binding lock.
+ *
  * @package ExtraChillArtistPlatform
  */
 
@@ -300,24 +306,6 @@ function ec_finish_artist_binding_lock( $lock_token ) {
 }
 
 /**
- * Resolve the blogs that own each side of the binding.
- *
- * @return array{artist:int,main:int}|array{}
- */
-function ec_artist_binding_blog_ids() {
-	$artist_blog_id = (int) ec_get_blog_id( 'artist' );
-	$main_blog_id   = (int) ec_get_blog_id( 'main' );
-	if ( $artist_blog_id <= 0 || $main_blog_id <= 0 ) {
-		return array();
-	}
-
-	return array(
-		'artist' => $artist_blog_id,
-		'main'   => $main_blog_id,
-	);
-}
-
-/**
  * Record that a binding mutation may have changed an artist identity.
  *
  * Forgets the network identity cache right away and again when the binding
@@ -409,67 +397,6 @@ function ec_artist_binding_invalidate_slug_caches() {
 	} finally {
 		restore_current_blog();
 	}
-}
-
-/**
- * Read and validate an artist profile from its owning blog.
- *
- * @param int $profile_id    Artist profile post ID.
- * @param int $artist_blog_id Artist blog ID.
- * @return array{id:int,term_id:int,slug:string,title:string,status:string}|array{}
- *
- * @phpstan-impure Reads live metadata that binding mutations change between calls.
- */
-function ec_artist_binding_read_profile( $profile_id, $artist_blog_id ) {
-	$profile = array();
-	ec_artist_binding_invalidate_profile_cache( $profile_id, $artist_blog_id );
-	switch_to_blog( $artist_blog_id );
-	try {
-		$post = get_post( $profile_id );
-		if ( $post && 'artist_profile' === $post->post_type ) {
-			$profile = array(
-				'id'      => (int) $post->ID,
-				'term_id' => (int) get_post_meta( $profile_id, '_artist_term_id', true ),
-				'slug'    => (string) $post->post_name,
-				'title'   => (string) $post->post_title,
-				'status'  => (string) $post->post_status,
-			);
-		}
-	} finally {
-		restore_current_blog();
-	}
-
-	return $profile;
-}
-
-/**
- * Read and validate an artist term from the main blog.
- *
- * @param int $term_id      Artist term ID.
- * @param int $main_blog_id Main blog ID.
- * @return array{id:int,profile_id:int,slug:string,count:int}|array{}
- *
- * @phpstan-impure Reads live metadata that binding mutations change between calls.
- */
-function ec_artist_binding_read_term( $term_id, $main_blog_id ) {
-	$artist_term = array();
-	ec_artist_binding_invalidate_term_cache( $term_id, $main_blog_id );
-	switch_to_blog( $main_blog_id );
-	try {
-		$term = get_term( $term_id, 'artist' );
-		if ( $term && ! is_wp_error( $term ) && 'artist' === $term->taxonomy ) {
-			$artist_term = array(
-				'id'         => (int) $term->term_id,
-				'profile_id' => (int) get_term_meta( $term_id, '_artist_profile_id', true ),
-				'slug'       => (string) $term->slug,
-				'count'      => ec_artist_binding_term_count( $term ),
-			);
-		}
-	} finally {
-		restore_current_blog();
-	}
-
-	return $artist_term;
 }
 
 /**

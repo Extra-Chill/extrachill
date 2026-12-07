@@ -7,9 +7,9 @@
  * site, so neither `ec_artist_claim_term_state()` nor
  * `extrachill_artist_platform_manager_url*()` exist where Events artist pages
  * render. This test reproduces that: it defines none of them and asserts
- * they are absent. It loads the real extrachill-network cross-site REST
- * helper and fakes only the HTTP layer (`wp_remote_request()`), standing in
- * for the artist host that serves `extrachill/get-artist-claim-term-state`.
+ * they are absent. The bound profile comes from the real extrachill-network
+ * shared resolver (inc/core/artist-claim-state.php), in-process, with only
+ * multisite storage faked and HTTP forbidden (extrachill#2346).
  *
  * Guards:
  * - the "Manage your profile" owner link renders for a bound term with the
@@ -99,38 +99,89 @@ if ( ! function_exists( 'ec_get_site_url' ) ) {
 	function ec_get_site_url( $key ) {
 		return 'artist' === $key ? 'https://artist.extrachill.com' : 'https://events.extrachill.com'; }
 }
-// The HTTP layer: the artist host answering the claim-state loopback.
-if ( ! function_exists( 'wp_remote_request' ) ) {
-	function wp_remote_request( $url, $args = array() ) {
-		$GLOBALS['manage_xsite_requests'][] = $url;
-		$query                              = array();
-		parse_str( (string) wp_parse_url( $url, PHP_URL_QUERY ), $query );
-		$term_id = (int) ( $query['input']['artist_term_id'] ?? 0 );
-		return array(
-			'response' => array( 'code' => 200 ),
-			'body'     => (string) wp_json_encode(
-				array(
-					'canonical_term_id' => 0,
-					'artist_id'         => (int) ( $GLOBALS['manage_xsite_bound'][ $term_id ] ?? 0 ),
-				)
-			),
+if ( ! function_exists( 'absint' ) ) {
+	function absint( $value ) {
+		return abs( (int) $value ); }
+}
+if ( ! function_exists( 'ec_get_blog_id' ) ) {
+	function ec_get_blog_id( $key ) {
+		$ids = array(
+			'main'   => 1,
+			'artist' => 4,
+			'events' => 7,
 		);
+		return $ids[ $key ] ?? 0;
 	}
 }
-if ( ! function_exists( 'wp_remote_retrieve_response_code' ) ) {
-	function wp_remote_retrieve_response_code( $response ) {
-		return (int) ( $response['response']['code'] ?? 0 ); }
+// Multisite storage: one in-memory store per blog.
+if ( ! function_exists( 'get_current_blog_id' ) ) {
+	function get_current_blog_id() { return (int) $GLOBALS['manage_xsite_store']['blog']; }
 }
-if ( ! function_exists( 'wp_remote_retrieve_body' ) ) {
-	function wp_remote_retrieve_body( $response ) {
-		return (string) ( $response['body'] ?? '' ); }
+if ( ! function_exists( 'switch_to_blog' ) ) {
+	function switch_to_blog( $blog_id ) {
+		$GLOBALS['manage_xsite_store']['stack'][] = $GLOBALS['manage_xsite_store']['blog'];
+		$GLOBALS['manage_xsite_store']['blog']    = (int) $blog_id;
+		return true;
+	}
 }
-if ( ! function_exists( 'wp_remote_retrieve_header' ) ) {
-	function wp_remote_retrieve_header( $response, $header ) {
-		return ''; }
+if ( ! function_exists( 'restore_current_blog' ) ) {
+	function restore_current_blog() {
+		$GLOBALS['manage_xsite_store']['blog'] = (int) array_pop( $GLOBALS['manage_xsite_store']['stack'] );
+		return true;
+	}
+}
+if ( ! function_exists( 'get_term' ) ) {
+	function get_term( $term_id, $taxonomy = '' ) {
+		$term = $GLOBALS['manage_xsite_store']['blogs'][ get_current_blog_id() ]['terms'][ (int) $term_id ] ?? null;
+		return $term && $taxonomy === $term->taxonomy ? $term : null;
+	}
+}
+if ( ! function_exists( 'get_term_by' ) ) {
+	function get_term_by( $field, $value, $taxonomy ) {
+		foreach ( $GLOBALS['manage_xsite_store']['blogs'][ get_current_blog_id() ]['terms'] ?? array() as $term ) {
+			if ( $taxonomy === $term->taxonomy && (string) $value === (string) $term->$field ) {
+				return $term;
+			}
+		}
+		return false;
+	}
+}
+if ( ! function_exists( 'get_term_meta' ) ) {
+	function get_term_meta( $term_id, $key, $single = false ) {
+		return $GLOBALS['manage_xsite_store']['blogs'][ get_current_blog_id() ]['term_meta'][ (int) $term_id ][ $key ] ?? '';
+	}
+}
+if ( ! function_exists( 'get_terms' ) ) {
+	function get_terms( $args ) {
+		$ids = array();
+		foreach ( $GLOBALS['manage_xsite_store']['blogs'][ get_current_blog_id() ]['terms'] ?? array() as $id => $term ) {
+			if ( $args['taxonomy'] === $term->taxonomy && (string) get_term_meta( $id, $args['meta_key'], true ) === (string) $args['meta_value'] ) {
+				$ids[] = (int) $id;
+			}
+		}
+		return array_slice( $ids, 0, (int) $args['number'] );
+	}
+}
+if ( ! function_exists( 'get_post' ) ) {
+	function get_post( $post_id ) {
+		return $GLOBALS['manage_xsite_store']['blogs'][ get_current_blog_id() ]['posts'][ (int) $post_id ] ?? null;
+	}
+}
+if ( ! function_exists( 'get_post_meta' ) ) {
+	function get_post_meta( $post_id, $key, $single = false ) {
+		return $GLOBALS['manage_xsite_store']['blogs'][ get_current_blog_id() ]['post_meta'][ (int) $post_id ][ $key ] ?? '';
+	}
+}
+// No HTTP on a page render: any request is recorded and fails.
+if ( ! function_exists( 'wp_remote_request' ) ) {
+	function wp_remote_request( $url, $args = array() ) {
+		$GLOBALS['manage_xsite_store']['http'][] = $url;
+		return new WP_Error( 'http_forbidden', 'The owner link must not make HTTP requests.' );
+	}
 }
 
-require_once dirname( __DIR__, 3 ) . '/extrachill-network/inc/core/cross-site-rest.php';
+$ec_network_root = getenv( 'EXTRACHILL_NETWORK_PATH' ) ? getenv( 'EXTRACHILL_NETWORK_PATH' ) : dirname( __DIR__, 3 ) . '/extrachill-network';
+require_once $ec_network_root . '/inc/core/artist-claim-state.php';
 require_once dirname( __DIR__, 2 ) . '/inc/core/artist-claim-cta.php';
 require_once dirname( __DIR__, 2 ) . '/inc/core/artist-manage-link.php';
 
@@ -144,12 +195,63 @@ final class ArtistManageLinkCrossSiteTest extends TestCase {
 	protected function setUp(): void {
 		$GLOBALS['manage_xsite_user']       = 0;
 		$GLOBALS['manage_xsite_transients'] = array();
-		$GLOBALS['manage_xsite_requests']   = array();
 		$GLOBALS['manage_xsite_scripts']    = array();
-		$GLOBALS['manage_xsite_bound']      = array(
-			400 => 12,
-			401 => 13,
+		$GLOBALS['manage_xsite_store']      = array(
+			'blog'  => 7,
+			'stack' => array(),
+			'http'  => array(),
+			'blogs' => array(
+				1 => array(),
+				4 => array(),
+				7 => array(),
+			),
 		);
+		self::add_events_term( 400, 'Claimed' );
+		self::add_events_term( 401, 'Bound' );
+		self::add_events_term( 314, 'Unclaimed' );
+		self::bind( 900, 400, 12 );
+		self::bind( 901, 401, 13 );
+	}
+
+	protected function tearDown(): void {
+		$this->assertSame( array(), $GLOBALS['manage_xsite_store']['http'], 'Owner links never make an HTTP request.' );
+		$this->assertSame( array(), $GLOBALS['manage_xsite_store']['stack'], 'Every switch_to_blog() is restored.' );
+		$this->assertSame( 7, $GLOBALS['manage_xsite_store']['blog'] );
+	}
+
+	private static function add_events_term( int $id, string $name ): void {
+		$GLOBALS['manage_xsite_store']['blogs'][7]['terms'][ $id ] = new WP_Term(
+			(object) array(
+				'term_id'  => $id,
+				'name'     => $name,
+				'slug'     => strtolower( $name ),
+				'taxonomy' => 'artist',
+				'count'    => 1,
+			)
+		);
+	}
+
+	/** Map a main-site artist term to an Events term and bind it to a profile. */
+	private static function bind( int $main_term, int $events_term, int $profile ): void {
+		$GLOBALS['manage_xsite_store']['blogs'][1]['terms'][ $main_term ]                                        = new WP_Term(
+			(object) array(
+				'term_id'  => $main_term,
+				'name'     => 'Main ' . $main_term,
+				'slug'     => 'main-' . $main_term,
+				'taxonomy' => 'artist',
+				'count'    => 1,
+			)
+		);
+		$GLOBALS['manage_xsite_store']['blogs'][1]['term_meta'][ $main_term ]['_extrachill_events_artist_term_id'] = $events_term;
+		$GLOBALS['manage_xsite_store']['blogs'][1]['term_meta'][ $main_term ]['_artist_profile_id']                = $profile;
+		$GLOBALS['manage_xsite_store']['blogs'][4]['posts'][ $profile ]                                            = (object) array(
+			'ID'          => $profile,
+			'post_type'   => 'artist_profile',
+			'post_name'   => 'profile-' . $profile,
+			'post_title'  => 'Profile ' . $profile,
+			'post_status' => 'publish',
+		);
+		$GLOBALS['manage_xsite_store']['blogs'][4]['post_meta'][ $profile ]['_artist_term_id']                     = $main_term;
 	}
 
 	private function term( int $id, string $name = 'Claimed' ): WP_Term {
@@ -164,10 +266,10 @@ final class ArtistManageLinkCrossSiteTest extends TestCase {
 	}
 
 	public function test_artist_platform_is_not_loaded_on_the_events_site(): void {
-		foreach ( array( 'ec_artist_claim_term_state', 'extrachill_artist_platform_manager_url', 'extrachill_artist_platform_manager_url_for_events_term' ) as $function ) {
+		foreach ( array( 'ec_artist_claim_bind', 'extrachill_artist_platform_manager_url', 'extrachill_artist_platform_manager_url_for_events_term' ) as $function ) {
 			$this->assertFalse( function_exists( $function ), $function . ' must be absent: this suite reproduces production Events.' );
 		}
-		$this->assertTrue( function_exists( 'ec_cross_site_rest_request' ) );
+		$this->assertTrue( function_exists( 'ec_artist_claim_term_state' ), 'The shared extrachill-network resolver is loaded.' );
 	}
 
 	public function test_manager_url_is_built_on_events_with_the_manager_contract(): void {
@@ -191,8 +293,6 @@ final class ArtistManageLinkCrossSiteTest extends TestCase {
 			'<p hidden data-artist-manage data-permissions-url="https://events.example/wp-json/extrachill/v1/artists/12/permissions" data-nonce-url="https://events.example/wp-admin/admin-ajax.php?action=rest-nonce"><a class="button-2 button-small" href="https://artist.extrachill.com/manage-artist/?artist_id=12">Manage your profile</a></p>',
 			extrachill_events_artist_manage_link_markup( $this->term( 400 ) )
 		);
-		$this->assertCount( 1, $GLOBALS['manage_xsite_requests'], 'The binding came from the artist site.' );
-		$this->assertStringContainsString( 'extrachill/get-artist-claim-term-state/run', $GLOBALS['manage_xsite_requests'][0] );
 	}
 
 	public function test_owner_link_renders_nothing_for_an_unbound_term(): void {
@@ -218,7 +318,6 @@ final class ArtistManageLinkCrossSiteTest extends TestCase {
 		$this->assertSame( $anonymous, $manager );
 		$this->assertStringNotContainsString( 'nonce=', $anonymous );
 		$this->assertContains( 'extrachill-events-artist-manage-link', $GLOBALS['manage_xsite_scripts'] );
-		$this->assertCount( 1, $GLOBALS['manage_xsite_requests'], 'The claim state is cached per term.' );
 	}
 
 	public function test_claim_manage_step_deep_links_the_bound_profile(): void {

@@ -19,8 +19,9 @@
  * Claiming grants nothing until an operator approves. Claim operations,
  * binding and verification signals live in extrachill-artist-platform
  * (inc/artist-claims/), active only on the artist site; the claim state is
- * read across sites (artist-claim-term-state.php, extrachill#2334). This
- * file only renders the entry point.
+ * resolved in-process through the shared extrachill-network resolver
+ * (artist-claim-term-state.php, extrachill#2346). This file only renders
+ * the entry point.
  *
  * Only extrachill theme design-system classes are used; layout comes from
  * the theme's global form styles. See ArtistClaimCtaTest.
