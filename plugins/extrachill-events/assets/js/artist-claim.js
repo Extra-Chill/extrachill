@@ -7,7 +7,9 @@
  * POST /extrachill/v1/artist-claims, which forwards it to the artist site's
  * extrachill/submit-artist-claim ability (extrachill#2334). The REST nonce is
  * fetched at submit time so the cached page carries none. After a submitted
- * claim it reveals the hidden "find rooms" next-step link.
+ * claim it reveals the hidden "find rooms" next-step link; for an approved
+ * claim, or a viewer who already manages the profile, it reveals the hidden
+ * "Manage your profile" link to the artist manager instead.
  */
 ( function () {
 	'use strict';
@@ -34,6 +36,14 @@
 				nonce = String( nonce || '' ).trim();
 				return /^[a-f0-9]{10}$/.test( nonce ) ? nonce : '';
 			} );
+	}
+
+	function revealManage( root, status ) {
+		setStatus( status, messages.approved || '', 'success' );
+		const manage = root.querySelector( '[data-artist-claim-manage]' );
+		if ( manage ) {
+			manage.hidden = false;
+		}
 	}
 
 	function submitClaim( root, form, status ) {
@@ -80,8 +90,13 @@
 					return body;
 				} );
 			} )
-			.then( function () {
+			.then( function ( body ) {
 				form.hidden = true;
+				// An approved claim (extrachill#2336): next step is the artist manager.
+				if ( body && 'approved' === body.status ) {
+					revealManage( root, status );
+					return;
+				}
 				setStatus( status, messages.submitted || '', 'success' );
 				// Next step: the server-rendered where-to-play link (extrachill#2332).
 				const next = root.querySelector( '[data-artist-claim-next]' );
@@ -90,6 +105,12 @@
 				}
 			} )
 			.catch( function ( error ) {
+				// Already a manager of the bound profile: send them to the manager.
+				if ( error && 'artist_claim_membership_exists' === error.code ) {
+					form.hidden = true;
+					revealManage( root, status );
+					return;
+				}
 				button.disabled = false;
 				setStatus(
 					status,

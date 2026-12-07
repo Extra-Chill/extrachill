@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="tests/bootstrap.php" colors="true" beStrictAboutOutputDuringTests="true" beStrictAboutTestsThatDoNotTestAnything="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<!--
+			artist-manage-link-cross-site: the "Manage your profile" owner link
+			and the claim-confirmation manager step on the Events site with
+			extrachill-artist-platform NOT loaded, as in production
+			(extrachill#2336). The bound profile comes from the artist site
+			through the real extrachill-network cross-site REST helper with
+			only the HTTP layer faked; the manager URL is built on Events. Its
+			own suite, so no other test's artist-platform stubs can leak in.
+		-->
+		<testsuite name="artist-manage-link-cross-site">
+			<file>tests/Integration/ArtistManageLinkCrossSiteTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>

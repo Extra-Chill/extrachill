@@ -186,7 +186,8 @@ class ArtistClaimAdapter implements TeamOnboardingAdapter, TeamClaimResolver, Te
 	}
 
 	/**
-	 * Claimant decision email. Approval links the artist manager.
+	 * Claimant decision email. Approval links the artist manager with the
+	 * profile bound to the claimed term selected, else the bare manager.
 	 *
 	 * @param array  $claim  Reviewed claim.
 	 * @param string $reason Reviewer reason.
@@ -207,8 +208,14 @@ class ArtistClaimAdapter implements TeamOnboardingAdapter, TeamClaimResolver, Te
 				'from_name' => 'Extra Chill Community',
 			);
 		}
-		$artist_url = (string) ec_get_site_url( 'artist' );
-		$manage_url = '' !== $artist_url ? trailingslashit( $artist_url ) . 'manage-artist/' : '';
+		// Deep-link the manager with the claimed profile selected (extrachill#2336).
+		$manage_url = function_exists( 'extrachill_artist_platform_manager_url_for_events_term' )
+			? extrachill_artist_platform_manager_url_for_events_term( (int) ( $claim['team_id'] ?? 0 ) )
+			: '';
+		if ( '' === $manage_url ) {
+			$artist_url = (string) ec_get_site_url( 'artist' );
+			$manage_url = '' !== $artist_url ? trailingslashit( $artist_url ) . 'manage-artist/' : '';
+		}
 		return array(
 			/* translators: %s: artist name. */
 			'subject'   => sprintf( __( 'Your claim on %s was approved', 'extrachill-artist-platform' ), $name ),

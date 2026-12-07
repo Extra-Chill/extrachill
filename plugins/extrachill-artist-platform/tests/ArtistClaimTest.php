@@ -306,7 +306,29 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 		$this->assertSame( '', $rejected['cta_url'] );
 		$this->assertStringContainsString( 'Copy Artist', $approved['subject'] );
 		$this->assertStringContainsString( 'manage-artist', $approved['cta_url'] );
+		$this->assertStringEndsWith( 'manage-artist/', $approved['cta_url'], 'No profile is bound yet: the bare manager.' );
 		$this->assertSame( 'Extra Chill Community', $approved['from_name'] );
+	}
+
+	public function test_approval_email_deep_links_the_manager_for_the_claimed_profile(): void {
+		$owner = (int) self::factory()->user->create();
+		$bound = $this->bound_profile( 'deep-link-artist', $owner );
+		$term  = $this->events_term( 'Deep Link Artist' );
+		$this->assertSame( $bound['profile'], ec_artist_claim_term_state( $term )['artist_id'] );
+
+		$email = ( new \ExtraChillArtistPlatform\ArtistClaimAdapter() )->claim_decision_email(
+			array(
+				'id'               => 1,
+				'team_id'          => $term,
+				'claimant_user_id' => $owner,
+				'status'           => 'approved',
+			),
+			''
+		);
+
+		$this->assertSame( extrachill_artist_platform_manager_url( $bound['profile'] ), $email['cta_url'] );
+		$this->assertStringContainsString( 'manage-artist/?artist_id=' . $bound['profile'], $email['cta_url'] );
+		$this->assertSame( $email['cta_url'], extrachill_artist_platform_manager_url_for_events_term( $term ) );
 	}
 
 	public function test_review_and_list_refuse_claimants(): void {

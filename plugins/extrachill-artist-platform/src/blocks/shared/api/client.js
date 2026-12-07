@@ -137,6 +137,28 @@ export const getSubscribers = ( artistId, page = 1, perPage = 20 ) =>
 export const exportSubscribers = ( artistId, includeExported = false ) =>
 	client.artists.exportSubscribers( artistId, includeExported );
 
+// ─── Where to play (booking intel) ─────────────────────────────────────────
+
+/**
+ * Ranked rooms and acts for an artist in a city.
+ *
+ * Public extrachill-api adapter over `extrachill/booking-intel-query`
+ * (events-site affinity). The ability owns ranking, caps and rate limits.
+ *
+ * @param {string} artist Events artist slug.
+ * @param {string} city   City slug or "City, ST".
+ * @return {Promise<Object>} { reference, city, window_months, venues, acts, cached }
+ */
+export const getWhereToPlay = ( artist, city ) => {
+	const query = new URLSearchParams();
+	query.set( 'artist', artist );
+	query.set( 'city', city );
+	return apiFetch( {
+		path: `/extrachill/v1/where-to-play?${ query.toString() }`,
+		method: 'GET',
+	} );
+};
+
 // ─── Permissions ────────────────────────────────────────────────────────────
 
 export const getArtistPermissions = ( artistId ) =>
@@ -171,6 +193,7 @@ export default {
 	searchArtistCapableUsers,
 	getSubscribers,
 	exportSubscribers,
+	getWhereToPlay,
 	getArtistPermissions,
 	generateQRCode,
 };

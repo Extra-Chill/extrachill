@@ -32,12 +32,11 @@ if ( empty( $user_artist_ids ) ) {
 				continue;
 			}
 
-			$artist_url         = (string) get_permalink( $artist_id );
-			$profile_image_id   = get_post_thumbnail_id( $artist_id );
-			$profile_image_url  = $profile_image_id ? wp_get_attachment_image_url( $profile_image_id, 'thumbnail' ) : '';
-			$manage_artist_page = get_page_by_path( 'manage-artist' );
-			$manage_artist_url  = $manage_artist_page ? get_permalink( $manage_artist_page ) : '';
-			$manage_link_url    = ec_get_artist_link_page_edit_url( $artist_id );
+			$artist_url        = (string) get_permalink( $artist_id );
+			$profile_image_id  = get_post_thumbnail_id( $artist_id );
+			$profile_image_url = $profile_image_id ? wp_get_attachment_image_url( $profile_image_id, 'thumbnail' ) : '';
+			$manage_artist_url = function_exists( 'extrachill_artist_platform_manager_url' ) ? extrachill_artist_platform_manager_url( (int) $artist_id ) : '';
+			$manage_link_url   = ec_get_artist_link_page_edit_url( $artist_id );
 			?>
 			<div class="artist-card-minimal">
 				<div class="artist-card-minimal-info">
@@ -65,6 +64,7 @@ if ( empty( $user_artist_ids ) ) {
 						</a>
 					<?php endif; ?>
 					<?php
+					// Opens the manager's "Where to play" tab for this profile (extrachill#2336).
 					if ( function_exists( 'extrachill_artist_platform_where_to_play_link' ) ) {
 						echo extrachill_artist_platform_where_to_play_link( (int) $artist_id ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped while built.
 					}

@@ -159,8 +159,32 @@ if ( ! function_exists( 'ec_artist_claim_term_state' ) ) {
 	}
 }
 
+if ( ! function_exists( 'esc_html__' ) ) {
+	function esc_html__( $text, $domain = 'default' ) {
+		return htmlspecialchars( (string) $text, ENT_QUOTES ); }
+}
+// Artist platform manager URLs (inc/artist-manager/manager-links.php), loaded network-wide.
+if ( ! function_exists( 'extrachill_artist_platform_manager_url' ) ) {
+	function extrachill_artist_platform_manager_url( $artist_id = 0, $tab = '' ) {
+		$args = array_filter(
+			array(
+				'artist_id' => $artist_id > 0 ? (int) $artist_id : null,
+				'tab'       => '' !== $tab ? $tab : null,
+			)
+		);
+		return 'https://artist.extrachill.com/manage-artist/' . ( $args ? '?' . http_build_query( $args ) : '' );
+	}
+}
+if ( ! function_exists( 'extrachill_artist_platform_manager_url_for_events_term' ) ) {
+	function extrachill_artist_platform_manager_url_for_events_term( $term_id, $tab = '' ) {
+		$profile = (int) ( $GLOBALS['wtp_link_bound'][ $term_id ] ?? 0 );
+		return $profile > 0 ? extrachill_artist_platform_manager_url( $profile, $tab ) : '';
+	}
+}
+
 require_once dirname( __DIR__, 3 ) . '/inc/core/artist-claim-cta.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/artist-where-to-play-link.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/artist-manage-link.php';
 
 /** @covers ::extrachill_events_where_to_play_url */
 final class ArtistWhereToPlayLinkTest extends TestCase {
@@ -507,6 +531,96 @@ final class ArtistWhereToPlayLinkTest extends TestCase {
 		$css = (string) file_get_contents( $stylesheet );
 		foreach ( self::THEME_CLASSES as $class ) {
 			$this->assertMatchesRegularExpression( '/\.' . preg_quote( $class, '/' ) . '(?![\w-])/', $css, $class . ' is not defined in themes/extrachill/style.css.' );
+		}
+	}
+
+	/**
+	 * Theme classes the owner and claim manager links may use.
+	 *
+	 * @var string[]
+	 */
+	private const MANAGE_THEME_CLASSES = array( 'button-2', 'button-small' );
+
+	public function test_owner_link_is_hidden_and_points_at_the_manager_for_the_bound_profile(): void {
+		$GLOBALS['wtp_link_bound'][400] = 12;
+		$markup                         = extrachill_events_artist_manage_link_markup( $this->term( 400, 'Claimed', 'claimed' ) );
+
+		$this->assertSame(
+			'<p hidden data-artist-manage data-permissions-url="https://events.example/wp-json/extrachill/v1/artists/12/permissions" data-nonce-url="https://events.example/wp-admin/admin-ajax.php?action=rest-nonce"><a class="button-2 button-small" href="https://artist.extrachill.com/manage-artist/?artist_id=12">Manage your profile</a></p>',
+			$markup
+		);
+		$this->assertSame( '', extrachill_events_artist_manage_link_markup( $this->term() ), 'An unclaimed artist has no manager.' );
+
+		$venue           = $this->term( 5, 'Some Venue', 'some-venue' );
+		$venue->taxonomy = 'venue';
+		$this->assertSame( '', extrachill_events_artist_manage_link_markup( $venue ) );
+	}
+
+	public function test_owner_link_markup_is_identical_for_every_visitor(): void {
+		$GLOBALS['wtp_link_bound'][400] = 12;
+		$term                           = $this->term( 400, 'Claimed', 'claimed' );
+		$render                         = static function ( int $user_id ) use ( $term ): string {
+			$GLOBALS['wtp_link_user'] = $user_id;
+			ob_start();
+			extrachill_events_render_artist_manage_link( $term );
+			return (string) ob_get_clean();
+		};
+		$anonymous                      = $render( 0 );
+		$manager                        = $render( 42 );
+
+		$this->assertNotSame( '', $anonymous );
+		$this->assertSame( $anonymous, $manager, 'Cached artist pages must not vary by visitor.' );
+		$this->assertStringNotContainsString( '_wpnonce', $anonymous );
+		$this->assertStringNotContainsString( 'nonce=', $anonymous );
+		$this->assertContains( 'extrachill-events-artist-manage-link', $GLOBALS['wtp_link_scripts'] );
+	}
+
+	public function test_owner_link_is_decided_client_side_for_logged_in_managers_only(): void {
+		$js = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'assets/js/artist-manage-link.js' );
+		$this->assertStringContainsString( "document.body.classList.contains( 'logged-in' )", $js );
+		$this->assertStringContainsString( "'X-WP-Nonce': nonce", $js );
+		$this->assertStringContainsString( 'true === body.can_edit', $js );
+		$this->assertStringContainsString( 'a[data-ec-track="where_to_play_link"][data-ec-track-placement="events_artist_archive"]', $js, 'Managers swap the public lookup link for the manager link.' );
+
+		$source = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/artist-manage-link.php' );
+		$this->assertStringContainsString( "add_action( 'extrachill_events_artist_archive_actions', 'extrachill_events_render_artist_manage_link', 15 );", $source );
+		$code = (string) preg_replace( '#/\*\*.*?\*/#s', '', $source );
+		$this->assertDoesNotMatchRegularExpression( '/get_current_user_id|is_user_logged_in|wp_create_nonce/', $code, 'The server never reads the visitor.' );
+		$provider = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Providers/PublicExperienceProvider.php' );
+		$this->assertStringContainsString( "inc/core/artist-manage-link.php'", $provider );
+	}
+
+	public function test_claim_confirmation_offers_the_manager_for_approved_claims(): void {
+		$markup = extrachill_events_artist_claim_cta_markup( $this->term() );
+		$this->assertStringContainsString( '<p hidden data-artist-claim-manage><a class="button-2 button-small" href="https://artist.extrachill.com/manage-artist/">Manage your profile</a></p>', $markup, 'Unbound term: the bare manager.' );
+
+		$GLOBALS['wtp_link_bound'][401] = 13;
+		$this->assertStringContainsString( 'href="https://artist.extrachill.com/manage-artist/?artist_id=13"', extrachill_events_artist_claim_manage_step_markup( $this->term( 401, 'Bound', 'bound' ) ) );
+
+		$js = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'assets/js/artist-claim.js' );
+		$this->assertMatchesRegularExpression( "/'approved' === body\\.status \\) \\{\\s*revealManage\\( root, status \\);/", $js );
+		$this->assertStringContainsString( "root.querySelector( '[data-artist-claim-manage]' )", $js );
+	}
+
+	public function test_manager_links_use_only_pinned_theme_classes(): void {
+		$GLOBALS['wtp_link_bound'][400] = 12;
+		$html                           = extrachill_events_artist_manage_link_markup( $this->term( 400, 'Claimed', 'claimed' ) )
+			. extrachill_events_artist_claim_manage_step_markup( $this->term() );
+		preg_match_all( '/\bclass="([^"]*)"/', $html, $matches );
+		$classes = array();
+		foreach ( $matches[1] as $value ) {
+			$classes = array_merge( $classes, preg_split( '/\s+/', trim( $value ) ) );
+		}
+		$classes = array_values( array_unique( array_filter( $classes ) ) );
+
+		$this->assertSame( self::MANAGE_THEME_CLASSES, $classes );
+		$this->assertNotContains( 'btn', $classes );
+		$stylesheet = dirname( EXTRACHILL_EVENTS_PLUGIN_DIR, 2 ) . '/themes/extrachill/style.css';
+		if ( is_readable( $stylesheet ) ) {
+			$css = (string) file_get_contents( $stylesheet );
+			foreach ( self::MANAGE_THEME_CLASSES as $class ) {
+				$this->assertMatchesRegularExpression( '/\.' . preg_quote( $class, '/' ) . '(?![\w-])/', $css );
+			}
 		}
 	}
 }

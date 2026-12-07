@@ -40,6 +40,7 @@ import {
 import ArtistSwitcher from '../shared/components/ArtistSwitcher';
 import LocalSupportTab from './components/LocalSupportTab';
 import ShowsTab from './components/ShowsTab';
+import WhereToPlayTab from './components/WhereToPlayTab';
 import ScenePicker from './components/ScenePicker';
 import { downloadSubscribersCsv } from './subscribers-csv';
 
@@ -72,6 +73,7 @@ const useConfig = () => {
 				nonce: config.nonce,
 				userArtists: Array.isArray(config.userArtists) ? config.userArtists : [],
 				selectedId: config.selectedId || 0,
+				initialTab: config.initialTab || '',
 				artistSiteUrl: config.artistSiteUrl || '',
 				eventsSubmitUrl: config.eventsSubmitUrl || '',
 				qrCodesUrl: config.qrCodesUrl || '',
@@ -564,7 +566,18 @@ const App = () => {
 	)
 		? Number( config.selectedId )
 		: 0;
-	const [activeTab, setActiveTab] = useState('info');
+	const tabs = [
+		{ id: 'info', label: 'Info' },
+		{ id: 'shows', label: 'Shows' },
+		{ id: 'where-to-play', label: 'Where to play' },
+		{ id: 'managers', label: 'Profile Managers' },
+		{ id: 'subscribers', label: 'Subscribers' },
+		{ id: 'local-support', label: 'Local Support' },
+	];
+	// Deep link: ?tab=<id> (validated server-side against the same list).
+	const [activeTab, setActiveTab] = useState(
+		tabs.some( ( tab ) => tab.id === config.initialTab ) ? config.initialTab : 'info'
+	);
 	const [selectedId, setSelectedId] = useState(initialSelectedId);
 	const [artist, setArtist] = useState(null);
 	const [loading, setLoading] = useState(false);
@@ -572,14 +585,6 @@ const App = () => {
 	const [saveSuccess, setSaveSuccess] = useState(false);
 	const [error, setError] = useState('');
 	const [formState, setFormState] = useState(() => getInitialFormState(null));
-
-	const tabs = [
-		{ id: 'info', label: 'Info' },
-		{ id: 'shows', label: 'Shows' },
-		{ id: 'managers', label: 'Profile Managers' },
-		{ id: 'subscribers', label: 'Subscribers' },
-		{ id: 'local-support', label: 'Local Support' },
-	];
 
 	const loadArtist = async (id) => {
 		if (!id || id <= 0) {
@@ -682,6 +687,13 @@ const App = () => {
 						submitUrl={ config.eventsSubmitUrl }
 					/>
 				) : null;
+			case 'where-to-play': {
+				const selected = config.userArtists.find( ( item ) => Number( item.id ) === selectedId );
+				// Prefill is only present for profiles the user manages.
+				return selected?.whereToPlay ? (
+					<WhereToPlayTab key={ selectedId } prefill={ selected.whereToPlay } />
+				) : null;
+			}
 			case 'managers':
 				return selectedId ? <ManagersTab artistId={ selectedId } /> : null;
 			case 'subscribers':
