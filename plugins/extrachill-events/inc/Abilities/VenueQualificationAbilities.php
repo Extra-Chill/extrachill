@@ -129,6 +129,38 @@ class VenueQualificationAbilities {
 	 */
 	private const MAX_RENDERED_CANDIDATES = 4;
 
+	/**
+	 * Most scraper attempts one qualification may make, across the candidate
+	 * walk (including the tiered-fetch bypass) and the rendered-candidate
+	 * walk. MAX_RENDERED_CANDIDATES of these are reserved for the headless
+	 * pass, so the plain walk stops at the difference (extrachill#2353).
+	 */
+	public const MAX_SCRAPER_ATTEMPTS = 20;
+
+	/**
+	 * Each scraper attempt may use at most 1/N of the remaining per-venue
+	 * budget, so one slow candidate cannot consume the whole deadline.
+	 */
+	public const ATTEMPT_SHARE_SLOTS = 3;
+
+	/**
+	 * Floor for one scraper attempt's time share, in seconds (never more than
+	 * the time actually left).
+	 */
+	public const MIN_ATTEMPT_SECONDS = 3.0;
+
+	/**
+	 * Seconds of the per-venue budget kept back from the headless render so
+	 * the rendered candidates can still be walked.
+	 */
+	public const HEADLESS_WALK_RESERVE_SECONDS = 8.0;
+
+	/**
+	 * Smallest render budget worth spending, in seconds. Below this the
+	 * render is skipped and the skip is recorded in the fingerprint.
+	 */
+	public const MIN_HEADLESS_RENDER_SECONDS = 10.0;
+
 	private static bool $registered = false;
 
 	/**
@@ -261,8 +293,12 @@ class VenueQualificationAbilities {
 	 * checked cooperatively before the homepage fetch and before each
 	 * candidate URL, and every outbound HTTP request made meanwhile has its
 	 * timeout clamped to the time left (and is refused once it has passed).
-	 * A run that hits the deadline returns a `timeout` verdict that is never
-	 * persisted, so reruns qualify the source again.
+	 * Each scraper attempt runs as a bounded probe with its own share of the
+	 * remaining budget, and at most MAX_SCRAPER_ATTEMPTS attempts are made.
+	 * A run that hits the deadline resolves from the attempts collected so
+	 * far: a qualifying attempt yields (and persists) the qualified verdict;
+	 * otherwise it returns a `timeout` verdict that is never persisted, so
+	 * reruns qualify the source again.
 	 *
 	 * @param array $input Qualification parameters.
 	 * @return array|\WP_Error Ability payload plus `page` and `scrape`, or an error.
@@ -432,7 +468,8 @@ class VenueQualificationAbilities {
 		if ( '' === $short_circuit_method && self::homepage_is_blocked( $fingerprint ) ) {
 			$attempt = $this->runExtractorAttempt(
 				$url,
-				null !== $flow_context ? $flow_context['handler_config'] : null
+				null !== $flow_context ? $flow_context['handler_config'] : null,
+				$this->attemptDeadline( $deadline, 1 )
 			);
 			if ( isset( $attempt['_scrape'] ) ) {
 				$scrapes[ $url ] = $attempt['_scrape'];
@@ -467,6 +504,7 @@ class VenueQualificationAbilities {
 			}
 
 			$timed_out = false;
+			$walk_cap  = self::MAX_SCRAPER_ATTEMPTS - self::MAX_RENDERED_CANDIDATES;
 			foreach ( $urls_to_try as $candidate ) {
 				if ( in_array( $candidate['url'], $urls_tested, true ) ) {
 					continue;
@@ -475,11 +513,17 @@ class VenueQualificationAbilities {
 					$timed_out = true;
 					break;
 				}
+				$attempts_made = count( $fingerprint['extractor_attempts'] );
+				if ( $attempts_made >= $walk_cap ) {
+					$fingerprint['attempt_cap_reached'] = true;
+					break;
+				}
 				$urls_tested[] = $candidate['url'];
 
 				$attempt = $this->runExtractorAttempt(
 					$candidate['url'],
-					null !== $flow_context ? $flow_context['handler_config'] : null
+					null !== $flow_context ? $flow_context['handler_config'] : null,
+					$this->attemptDeadline( $deadline, $walk_cap - $attempts_made )
 				);
 				if ( null !== $flow_context && $candidate['url'] === $url ) {
 					$attempt                           = QualifyFingerprinter::add_production_eligibility( $attempt, $flow_context );
@@ -508,7 +552,7 @@ class VenueQualificationAbilities {
 			unset( $ran_any );
 
 			if ( $timed_out ) {
-				return $this->timeout_result( $url, $name, $fingerprint, $started_at, 'candidate_walk', $home, $scrapes );
+				return $this->deadline_result( $url, $name, $fingerprint, $started_at, 'candidate_walk', $home, $scrapes, $persist_verdict );
 			}
 		}
 
@@ -522,7 +566,7 @@ class VenueQualificationAbilities {
 		if ( 'fingerprint_short_circuit' !== $short_circuit_method ) {
 			$rendered = $this->retryThroughHeadlessRender( $url, $origin, $fingerprint, $scrapes, $deadline, $flow_context );
 			if ( 'timeout' === $rendered ) {
-				return $this->timeout_result( $url, $name, $fingerprint, $started_at, 'headless_render', $home, $scrapes );
+				return $this->deadline_result( $url, $name, $fingerprint, $started_at, 'headless_render', $home, $scrapes, $persist_verdict );
 			}
 		}
 
@@ -548,10 +592,14 @@ class VenueQualificationAbilities {
 	 *
 	 * Runs only when the operator has enabled the Data Machine Events
 	 * headless tier and its renderer reports itself available, so it fails
-	 * closed everywhere else. Bounded: one render (timeout clamped to the
-	 * per-venue deadline) and at most MAX_RENDERED_CANDIDATES scraper
-	 * attempts on same-origin event links found only in the rendered DOM.
-	 * Nothing is retried.
+	 * closed everywhere else. Bounded: one render and at most
+	 * MAX_RENDERED_CANDIDATES scraper attempts (within MAX_SCRAPER_ATTEMPTS)
+	 * on same-origin event links found only in the rendered DOM. Nothing is
+	 * retried. Under a deadline the render budget is carved from the time
+	 * left: min(HEADLESS_RENDER_TIMEOUT_SECONDS, remaining minus
+	 * HEADLESS_WALK_RESERVE_SECONDS); when that is below
+	 * MIN_HEADLESS_RENDER_SECONDS the render is skipped and the skip is
+	 * recorded in fingerprint['headless_render'].
 	 *
 	 * @param string     $url          Submitted URL.
 	 * @param string     $origin       Scheme + host.
@@ -559,7 +607,7 @@ class VenueQualificationAbilities {
 	 * @param array      $scrapes      Raw scrapes keyed by URL, updated in place.
 	 * @param float|null $deadline     Absolute deadline, or null.
 	 * @param array|null $flow_context Persisted flow context, when supplied.
-	 * @return string skipped|unavailable|failed|walked|timeout
+	 * @return string skipped|budget_skipped|unavailable|failed|walked|timeout
 	 */
 	private function retryThroughHeadlessRender( string $url, string $origin, array &$fingerprint, array &$scrapes, ?float $deadline, ?array $flow_context ): string {
 		$probe                       = $fingerprint;
@@ -575,9 +623,32 @@ class VenueQualificationAbilities {
 		if ( $this->deadlinePassed( $deadline ) ) {
 			return 'timeout';
 		}
-		$timeout = (float) self::HEADLESS_RENDER_TIMEOUT_SECONDS;
-		if ( null !== $deadline ) {
-			$timeout = $this->clampTimeout( $timeout, $deadline );
+
+		$attempt_slots = min( self::MAX_RENDERED_CANDIDATES, self::MAX_SCRAPER_ATTEMPTS - count( (array) $fingerprint['extractor_attempts'] ) );
+		$skip_reason   = '';
+		$timeout       = (float) self::HEADLESS_RENDER_TIMEOUT_SECONDS;
+		$remaining     = null;
+		if ( $attempt_slots <= 0 ) {
+			$skip_reason = 'attempt_cap_reached';
+		} elseif ( null !== $deadline ) {
+			$remaining = $deadline - $this->now();
+			$timeout   = min( $timeout, $remaining - self::HEADLESS_WALK_RESERVE_SECONDS );
+			if ( $timeout < self::MIN_HEADLESS_RENDER_SECONDS ) {
+				$skip_reason = 'insufficient_budget';
+			}
+		}
+		if ( '' !== $skip_reason ) {
+			$fingerprint['headless_render'] = array(
+				'trigger'     => $trigger,
+				'success'     => false,
+				'skipped'     => true,
+				'skip_reason' => $skip_reason,
+				'candidates'  => array(),
+			);
+			if ( null !== $remaining ) {
+				$fingerprint['headless_render']['remaining_seconds'] = round( max( 0.0, $remaining ), 3 );
+			}
+			return 'budget_skipped';
 		}
 
 		$rendered = $this->renderHeadless(
@@ -593,9 +664,10 @@ class VenueQualificationAbilities {
 		}
 
 		$record = array(
-			'trigger'    => $trigger,
-			'success'    => ! empty( $rendered['success'] ),
-			'candidates' => array(),
+			'trigger'         => $trigger,
+			'success'         => ! empty( $rendered['success'] ),
+			'timeout_seconds' => max( 1, (int) floor( $timeout ) ),
+			'candidates'      => array(),
 		);
 		if ( empty( $rendered['success'] ) ) {
 			$record['error']                = (string) ( $rendered['error'] ?? 'render failed' );
@@ -615,13 +687,14 @@ class VenueQualificationAbilities {
 		$tested = (array) ( $fingerprint['urls_tested'] ?? array() );
 		$walk   = array();
 		foreach ( $this->findEventLinks( $html, $origin ) as $link ) {
-			if ( ! in_array( $link['url'], $tested, true ) && count( $walk ) < self::MAX_RENDERED_CANDIDATES ) {
+			if ( ! in_array( $link['url'], $tested, true ) && count( $walk ) < $attempt_slots ) {
 				$walk[] = $link;
 			}
 		}
 
 		$outcome = 'walked';
-		foreach ( $walk as $link ) {
+		$total   = count( $walk );
+		foreach ( $walk as $index => $link ) {
 			if ( $this->deadlinePassed( $deadline ) ) {
 				$outcome = 'timeout';
 				break;
@@ -631,7 +704,8 @@ class VenueQualificationAbilities {
 
 			$attempt = $this->runExtractorAttempt(
 				$link['url'],
-				null !== $flow_context ? $flow_context['handler_config'] : null
+				null !== $flow_context ? $flow_context['handler_config'] : null,
+				$this->attemptDeadline( $deadline, $total - $index )
 			);
 			if ( isset( $attempt['_scrape'] ) ) {
 				$scrapes[ $link['url'] ] = $attempt['_scrape'];
@@ -714,10 +788,91 @@ class VenueQualificationAbilities {
 	 *
 	 * @param string     $url            Candidate URL.
 	 * @param array|null $handler_config Persisted handler configuration, when available.
+	 * @param float|null $deadline       Absolute deadline for this attempt (its share of
+	 *                                   the per-venue budget), or null when uncapped.
 	 * @return array Attempt record.
 	 */
-	protected function runExtractorAttempt( string $url, ?array $handler_config ): array {
-		return QualifyFingerprinter::run_extractor_attempt( $url, $handler_config );
+	protected function runExtractorAttempt( string $url, ?array $handler_config, ?float $deadline = null ): array {
+		return QualifyFingerprinter::run_extractor_attempt( $url, $handler_config, $deadline );
+	}
+
+	/**
+	 * Absolute deadline for the next scraper attempt.
+	 *
+	 * Each attempt gets 1/min(slots_left, ATTEMPT_SHARE_SLOTS) of the time
+	 * left (never less than MIN_ATTEMPT_SECONDS, never past the per-venue
+	 * deadline), so a slow candidate leaves room for the ones after it.
+	 *
+	 * @param float|null $deadline   Per-venue absolute deadline, or null.
+	 * @param int        $slots_left Attempts still allowed in this stage.
+	 * @return float|null Attempt deadline, or null when uncapped.
+	 */
+	private function attemptDeadline( ?float $deadline, int $slots_left ): ?float {
+		if ( null === $deadline ) {
+			return null;
+		}
+		$now       = $this->now();
+		$remaining = $deadline - $now;
+		if ( $remaining <= 0 ) {
+			return $deadline;
+		}
+		$share = $remaining / max( 1, min( $slots_left, self::ATTEMPT_SHARE_SLOTS ) );
+		$share = max( min( self::MIN_ATTEMPT_SECONDS, $remaining ), $share );
+		return min( $deadline, $now + $share );
+	}
+
+	/**
+	 * Whether any collected attempt alone is enough for a structured verdict.
+	 *
+	 * @param array $attempts Extractor attempts.
+	 */
+	private function has_qualifying_attempt( array $attempts ): bool {
+		foreach ( $attempts as $attempt ) {
+			if ( is_array( $attempt )
+				&& ( $attempt['events'] ?? 0 ) >= QualifyVerdict::MIN_EVENTS_FOR_STRUCTURED_QUALIFICATION
+				&& ! $this->looks_like_vision_attempt( $attempt ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/**
+	 * Resolve a run that hit its deadline from the evidence collected so far.
+	 *
+	 * A qualifying attempt is conclusive: its verdict is returned (and
+	 * persisted when allowed). Inconclusive partial evidence falls back to
+	 * the non-persisted timeout verdict so the source is qualified again.
+	 *
+	 * @param string     $url             Requested URL.
+	 * @param string     $name            Venue name.
+	 * @param array      $fingerprint     Partial fingerprint gathered so far.
+	 * @param float      $started_at      Start time (microtime).
+	 * @param string     $stage           Where the deadline was hit.
+	 * @param array|null $home            Homepage response, when fetched.
+	 * @param array      $scrapes         Raw scrapes keyed by candidate URL.
+	 * @param bool       $persist_verdict Whether a qualified verdict may be persisted.
+	 * @return array Payload with `page` and `scrape` keys.
+	 */
+	private function deadline_result( string $url, string $name, array $fingerprint, float $started_at, string $stage, ?array $home, array $scrapes, bool $persist_verdict ): array {
+		if ( $this->has_qualifying_attempt( (array) ( $fingerprint['extractor_attempts'] ?? array() ) ) ) {
+			$resolved_fingerprint                       = $fingerprint;
+			$resolved_fingerprint['extractor_attempts'] = QualifyFingerprinter::add_platform_existence_attempts(
+				(array) ( $fingerprint['platforms_detected'] ?? array() ),
+				(array) $fingerprint['extractor_attempts']
+			);
+			$resolved_fingerprint['deadline_exceeded']  = true;
+			$resolved_fingerprint['deadline_stage']     = $stage;
+			$resolved_fingerprint['deadline_resolved']  = 'partial_evidence';
+			$resolved_fingerprint['elapsed_ms']         = (int) round( ( microtime( true ) - $started_at ) * 1000 );
+
+			if ( QualifyVerdict::is_qualified( QualifyVerdictResolver::resolve( $resolved_fingerprint )['verdict'] ) ) {
+				$method = $this->resolve_method_from_attempts( $resolved_fingerprint['extractor_attempts'] );
+				return $this->with_page( $this->finalize_and_persist( $url, $name, $method, $resolved_fingerprint, $persist_verdict ), $url, $home, $scrapes );
+			}
+		}
+
+		return $this->timeout_result( $url, $name, $fingerprint, $started_at, $stage, $home, $scrapes );
 	}
 
 	/**

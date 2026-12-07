@@ -237,10 +237,12 @@ class VenueQualificationHeadlessRetryTest extends TestCase {
 			)
 		);
 
-		/* The plain walk spent 1 s per candidate; the render got only what was left of the 40 s budget. */
+		/* The plain walk spent 1 s per candidate; the render got what was left of the 40 s budget minus the rendered-walk reserve. */
 		$plain_walk = count( $qualifier->attempted_urls );
+		$expected   = (int) floor( 40 - $plain_walk - VenueQualificationAbilities::HEADLESS_WALK_RESERVE_SECONDS );
 		$this->assertCount( 1, $qualifier->render_calls );
-		$this->assertSame( 40 - $plain_walk, $qualifier->render_calls[0]['options']['timeout'] );
+		$this->assertSame( $expected, $qualifier->render_calls[0]['options']['timeout'] );
+		$this->assertSame( $expected, $result['fingerprint']['headless_render']['timeout_seconds'] );
 		$this->assertLessThan( 45, $qualifier->render_calls[0]['options']['timeout'] );
 		// The render overran the deadline: timeout verdict, nothing walked.
 		$this->assertSame( QualifyVerdict::TIMEOUT, $result['verdict'] );
@@ -308,8 +310,8 @@ class HeadlessRetryTestQualifier extends VenueQualificationAbilities {
 		);
 	}
 
-	protected function runExtractorAttempt( string $url, ?array $handler_config ): array {
-		unset( $handler_config );
+	protected function runExtractorAttempt( string $url, ?array $handler_config, ?float $deadline = null ): array {
+		unset( $handler_config, $deadline );
 		$this->attempted_urls[] = $url;
 		if ( null !== $this->test_clock ) {
 			$this->test_clock->now += $this->seconds_per_scan;

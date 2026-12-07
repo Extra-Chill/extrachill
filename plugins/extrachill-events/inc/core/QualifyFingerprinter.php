@@ -152,6 +152,12 @@ class QualifyFingerprinter {
 	/** Fetch profile label for the honest ExtraChillBot user agent. */
 	public const FETCH_PROFILE_BOT = 'bot';
 
+	/** Listing pages a qualification probe may fetch per candidate. */
+	public const PROBE_MAX_PAGES = 1;
+
+	/** Detail-page follows a qualification probe may make per candidate. */
+	public const PROBE_MAX_DETAIL_FOLLOWS = 0;
+
 	/** Fetch profile label for the realistic desktop-browser profile. */
 	public const FETCH_PROFILE_BROWSER = 'browser';
 
@@ -361,11 +367,18 @@ class QualifyFingerprinter {
 	 * it before persisting or returning the attempt, like
 	 * `_diagnostic_identifiers`.
 	 *
+	 * When the scraper ability advertises bounded-probe inputs in its
+	 * input_schema (data-machine#4345), the attempt runs as a probe: one
+	 * listing page, no detail-page follows, and the caller's deadline. Each
+	 * input is feature-detected independently; without them the scraper
+	 * runs its full fetch cycle as before.
+	 *
 	 * @param string     $url            URL to test.
 	 * @param array|null $handler_config Persisted handler configuration, when available.
+	 * @param float|null $deadline       Absolute Unix deadline for this attempt, or null.
 	 * @return array Attempt record.
 	 */
-	public static function run_extractor_attempt( string $url, ?array $handler_config = null ): array {
+	public static function run_extractor_attempt( string $url, ?array $handler_config = null, ?float $deadline = null ): array {
 		$attempt = array(
 			'url'                     => $url,
 			'events_url'              => $url,
@@ -396,11 +409,13 @@ class QualifyFingerprinter {
 			'target_url'  => $url,
 			'output_mode' => 'raw',
 		);
+		$input_schema  = (array) $ability->get_input_schema();
+		$properties    = is_array( $input_schema['properties'] ?? null ) ? $input_schema['properties'] : array();
 		if ( null !== $handler_config ) {
-			$input_schema                    = (array) $ability->get_input_schema();
-			$config_properties               = (array) ( $input_schema['properties']['handler_config']['properties'] ?? array() );
+			$config_properties               = (array) ( $properties['handler_config']['properties'] ?? array() );
 			$ability_input['handler_config'] = array_intersect_key( $handler_config, $config_properties );
 		}
+		$ability_input = array_merge( $ability_input, self::probe_inputs( $properties, $deadline ) );
 
 		$result = self::execute_scraper_ability( $ability, $ability_input );
 
@@ -444,6 +459,27 @@ class QualifyFingerprinter {
 		}
 
 		return $attempt;
+	}
+
+	/**
+	 * Bounded-probe inputs the scraper ability advertises (data-machine#4345).
+	 *
+	 * @param array      $properties Scraper ability input_schema properties.
+	 * @param float|null $deadline   Absolute Unix deadline, or null.
+	 * @return array<string, int|float> Probe inputs to merge into the ability input.
+	 */
+	public static function probe_inputs( array $properties, ?float $deadline ): array {
+		$inputs = array();
+		if ( isset( $properties['max_pages'] ) ) {
+			$inputs['max_pages'] = self::PROBE_MAX_PAGES;
+		}
+		if ( isset( $properties['max_detail_follows'] ) ) {
+			$inputs['max_detail_follows'] = self::PROBE_MAX_DETAIL_FOLLOWS;
+		}
+		if ( null !== $deadline && isset( $properties['deadline'] ) ) {
+			$inputs['deadline'] = $deadline;
+		}
+		return $inputs;
 	}
 
 	/**
