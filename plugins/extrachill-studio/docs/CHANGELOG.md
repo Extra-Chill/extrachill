@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.31.0] - 2026-12-07
+
+### Added
+- one-click contributor guidelines acknowledgement on first Studio use
+
 ## [0.30.3] - 2026-12-06
 
 ### Changed
