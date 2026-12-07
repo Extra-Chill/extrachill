@@ -52,6 +52,9 @@ Studio does not currently send a separate notification while a post is waiting, 
 
 - Write a clear title and complete story.
 - Use headings and blocks to make the post easy to read.
+- Write at least one real paragraph. Go as long as you like if you loved the show.
+- In a longer piece, place photos next to the parts of the night they show. Put a photo set or a mostly-photo recap in one **Gallery** block instead of stacking single Image blocks.
+- Leave your best cover shot out of the body. The editor picks the featured image from your photos, and it already shows at the top of the article.
 - Preview the post before submitting.
 - Select **Submit for Review** only when the draft is ready for an editor.
 - Contact an editor directly if you need to revise a submitted post.
