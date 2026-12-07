@@ -21,44 +21,26 @@ if ( ! is_user_logged_in() ) {
 $current_user_id = get_current_user_id();
 
 // Ensure required functions exist
-if ( ! function_exists( 'ec_get_artists_for_user' ) || ! function_exists( 'ec_can_create_artist_profiles' ) ) {
+if ( ! function_exists( 'ec_get_artists_for_user' ) || ! function_exists( 'ec_can_create_artist_profiles' ) || ! function_exists( 'extrachill_artist_platform_manager_state' ) ) {
 	echo '<div class="notice notice-error">';
 	echo '<p>' . esc_html__( 'Artist platform is not properly configured.', 'extrachill-artist-platform' ) . '</p>';
 	echo '</div>';
 	return;
 }
 
-// Fetch artists for user (include pending so join-flow prefills can proceed)
-$user_artists = ec_get_artists_for_user( $current_user_id, true );
-
-$selected_artist_id = 0;
-
-if ( ! empty( $user_artists ) ) {
-	// Prefer latest managed artist helper when available
-	$selected_artist_id = function_exists( 'ec_get_latest_artist_for_user' )
-		? ec_get_latest_artist_for_user( $current_user_id )
-		: (int) reset( $user_artists );
-}
-
-// Build artist list for switcher (published only)
-$user_artists_data = array();
-foreach ( $user_artists as $artist_id ) {
-	$artist_post = get_post( $artist_id );
-	if ( $artist_post && 'publish' === $artist_post->post_status ) {
-		$user_artists_data[] = array(
-			'id'   => (int) $artist_id,
-			'name' => $artist_post->post_title,
-			'slug' => $artist_post->post_name,
-		);
-	}
-}
+// Selection, deep link (?artist_id=&tab=) and per-profile "Where to play"
+// prefill, all gated on managing the profile. See inc/artist-manager/manager-links.php.
+// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Read-only selection; every value is checked against the user's managed profiles.
+$manager_state      = extrachill_artist_platform_manager_state( $current_user_id, $_GET );
+$selected_artist_id = (int) $manager_state['selectedId'];
 
 // Build config payload for frontend (management-only, no creation)
 $config = array(
 	'restUrl'         => rest_url( 'extrachill/v1/' ),
 	'nonce'           => wp_create_nonce( 'wp_rest' ),
-	'userArtists'     => $user_artists_data,
-	'selectedId'      => (int) $selected_artist_id,
+	'userArtists'     => $manager_state['userArtists'],
+	'selectedId'      => $selected_artist_id,
+	'initialTab'      => $manager_state['initialTab'],
 	'artistSiteUrl'   => home_url(),
 	'eventsSubmitUrl' => ec_artist_shows_submit_url(),
 	'qrCodesUrl'      => function_exists( 'extrachill_artist_platform_managed_qr_url' ) ? extrachill_artist_platform_managed_qr_url() : '',

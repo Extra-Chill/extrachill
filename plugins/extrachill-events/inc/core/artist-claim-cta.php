@@ -31,6 +31,7 @@
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/artist-claim-term-state.php';
+require_once __DIR__ . '/artist-manager-url.php';
 
 /** The admin-post action that receives a CTA click. */
 const EXTRACHILL_EVENTS_ARTIST_CLAIM_ACTION = 'extrachill_artist_claim';
@@ -89,6 +90,7 @@ function extrachill_events_artist_claim_cta_markup( WP_Term $term ): string {
 		</form>
 		<p class="notice notice-info" role="status" hidden data-artist-claim-status></p>
 		<?php
+		echo extrachill_events_artist_claim_manage_step_markup( $term ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped while built.
 		if ( function_exists( 'extrachill_events_artist_claim_next_step_markup' ) ) {
 			echo extrachill_events_artist_claim_next_step_markup( $term ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped while built.
 		}
@@ -96,6 +98,27 @@ function extrachill_events_artist_claim_cta_markup( WP_Term $term ): string {
 	</div>
 	<?php
 	return (string) ob_get_clean();
+}
+
+/**
+ * The claim-confirmation manager step, hidden until the claim script reports
+ * an approved claim (extrachill#2336).
+ *
+ * Points at the artist manager with the bound profile selected, else the
+ * manager itself (the term is not bound yet when the CTA renders).
+ * The binding is read across sites and the URL is built on Events, so this
+ * works without extrachill-artist-platform loaded. Identical for every
+ * visitor.
+ *
+ * @param WP_Term $term Events artist term.
+ * @return string '' when the artist site URL cannot be resolved.
+ */
+function extrachill_events_artist_claim_manage_step_markup( WP_Term $term ): string {
+	$url = extrachill_events_artist_manager_url( extrachill_events_artist_bound_profile_id_for_term( (int) $term->term_id ) );
+	if ( '' === $url ) {
+		return '';
+	}
+	return '<p hidden data-artist-claim-manage><a class="button-2 button-small" href="' . esc_url( $url ) . '">' . esc_html__( 'Manage your profile', 'extrachill-events' ) . '</a></p>';
 }
 
 /**
@@ -128,6 +151,7 @@ function extrachill_events_enqueue_artist_claim_script(): void {
 			'messages' => array(
 				'sending'   => __( 'Sending your claim…', 'extrachill-events' ),
 				'submitted' => __( 'Thanks! Your claim is pending review by the Extra Chill team.', 'extrachill-events' ),
+				'approved'  => __( 'You manage this artist. Head to your artist manager for your tools.', 'extrachill-events' ),
 				'login'     => __( 'Your session expired. Log in again to claim this artist.', 'extrachill-events' ),
 				'failed'    => __( 'Your claim could not be sent. Please try again.', 'extrachill-events' ),
 			),

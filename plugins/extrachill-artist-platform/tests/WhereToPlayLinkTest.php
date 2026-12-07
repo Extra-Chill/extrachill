@@ -1,6 +1,7 @@
 <?php
 /**
- * "Where should you play next?" link on the owner's artist dashboard (extrachill#2332).
+ * "Where should you play next?" link on the owner's artist dashboard (extrachill#2332),
+ * which opens the artist manager's Where to play tab (extrachill#2336).
  *
  * Covers the Events term slug resolution through the claim binding, the
  * profile-slug fallback, city prefill and omission, the events-site URL
@@ -113,6 +114,7 @@ final class WhereToPlayLinkTest extends EC_Artist_Platform_TestCase {
 		$this->assertStringContainsString( 'data-ec-track="where_to_play_link"', $html );
 		$this->assertStringContainsString( 'data-ec-track-placement="artist_platform_manage"', $html );
 		$this->assertStringContainsString( '>Where should you play next?</a>', $html );
+		$this->assertStringContainsString( 'href="' . esc_url( extrachill_artist_platform_manager_url( $profile, 'where-to-play' ) ) . '"', $html, 'Opens the artist manager tab (extrachill#2336).' );
 		$this->assertDoesNotMatchRegularExpression( '/follower|popularity/i', $html );
 
 		preg_match_all( '/\bclass="([^"]*)"/', $html, $matches );

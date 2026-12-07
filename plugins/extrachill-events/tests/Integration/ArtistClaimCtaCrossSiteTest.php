@@ -43,6 +43,9 @@ if ( ! function_exists( 'admin_url' ) ) {
 if ( ! function_exists( 'esc_html' ) ) {
 	function esc_html( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES ); }
 }
+if ( ! function_exists( 'esc_html__' ) ) {
+	function esc_html__( $text, $domain = 'default' ) { return htmlspecialchars( (string) $text, ENT_QUOTES ); }
+}
 if ( ! function_exists( 'esc_attr' ) ) {
 	function esc_attr( $text ) { return htmlspecialchars( (string) $text, ENT_QUOTES ); }
 }
@@ -157,6 +160,7 @@ final class ArtistClaimCtaCrossSiteTest extends TestCase {
 
 		$this->assertStringContainsString( 'Claim this artist', $html );
 		$this->assertStringContainsString( 'data-submit-url="https://events.example/wp-json/extrachill/v1/artist-claims"', $html );
+		$this->assertStringContainsString( '<p hidden data-artist-claim-manage><a class="button-2 button-small" href="https://artist.extrachill.com/manage-artist/">', $html, 'The manager step renders without the artist platform loaded.' );
 
 		$this->assertCount( 1, $GLOBALS['claim_xsite_requests'] );
 		$request = $GLOBALS['claim_xsite_requests'][0];

@@ -170,6 +170,11 @@
             "runtime": "host"
           },
           {
+            "name": "artist-manage-link-cross-site",
+            "config": "phpunit-artist-manage-link-cross-site.xml.dist",
+            "runtime": "host"
+          },
+          {
             "name": "artist-where-to-play-link-unit",
             "config": "phpunit-artist-where-to-play-link-unit.xml.dist",
             "runtime": "host"

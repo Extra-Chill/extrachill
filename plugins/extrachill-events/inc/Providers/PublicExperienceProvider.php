@@ -35,6 +35,7 @@ final class PublicExperienceProvider {
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/seller-shop-link.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/artist-claim-cta.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/artist-where-to-play-link.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/artist-manage-link.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/submit-landing.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/priority-venue-ordering.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/priority-event-ordering.php';
