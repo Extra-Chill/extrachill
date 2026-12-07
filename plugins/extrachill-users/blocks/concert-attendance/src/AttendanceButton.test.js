@@ -20,6 +20,16 @@ jest.mock( './useMarkAttendance', () => ( {
 
 jest.mock( '@wordpress/element', () => require( 'react' ) );
 
+// api-fetch is a WordPress script external, not an installed package.
+jest.mock(
+	'@wordpress/api-fetch',
+	() => ( {
+		__esModule: true,
+		default: jest.fn( () => Promise.resolve() ),
+	} ),
+	{ virtual: true }
+);
+
 const props = {
 	eventId: 123,
 	blogId: 7,

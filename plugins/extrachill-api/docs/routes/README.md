@@ -14,6 +14,7 @@ Paths in this reference use the `/wp-json/extrachill/v1` namespace. Route-level 
 - [Event source moderation](events/event-source.md)
 - [Event submissions](events/event-submissions.md)
 - [Guest RSVP](events/guest-rsvp.md)
+- [Guest attendance](events/guest-attendance.md)
 - [Guest list pass](events/guest-list-pass.md)
 - [Digest unsubscribe](events/local-scene-digest-unsubscribe.md)
 - [Ticket checkout](events/ticket-checkout.md)

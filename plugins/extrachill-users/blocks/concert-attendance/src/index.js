@@ -58,6 +58,16 @@ domReady( () => {
 			analyticsContext={ mount.dataset.analyticsContext || '' }
 			timing={ mount.dataset.timing || '' }
 			variant={ mount.dataset.variant || '' }
+			guest={
+				mount.dataset.guestEndpoint
+					? {
+							endpoint: mount.dataset.guestEndpoint,
+							promptEndpoint: mount.dataset.guestPrompt || '',
+							turnstileHtml: mount.dataset.guestTurnstile || '',
+							digestCity: mount.dataset.guestDigestCity || '',
+						}
+					: null
+			}
 		/>
 	);
 } );

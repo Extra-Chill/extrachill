@@ -66,6 +66,7 @@ function extrachill_users_privacy_meta_keys() {
 		'_extrachill_event_attendance_visibility',
 		'_extrachill_onboarding_artist_grant',
 		'_ec_account_claim_minted_at',
+		'_ec_pending_attendance_marks',
 		'google_user_id',
 		'apple_user_id',
 		'github_user_id',

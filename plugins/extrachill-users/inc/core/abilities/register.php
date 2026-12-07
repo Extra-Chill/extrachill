@@ -77,6 +77,7 @@ require_once __DIR__ . '/user-event-locations.php';
 require_once __DIR__ . '/user-profile.php';
 require_once __DIR__ . '/entity-subscriptions.php';
 require_once __DIR__ . '/concert-tracking.php';
+require_once __DIR__ . '/guest-attendance.php';
 require_once __DIR__ . '/concert-import.php';
 require_once __DIR__ . '/notifications.php';
 require_once __DIR__ . '/users-leaderboard.php';
