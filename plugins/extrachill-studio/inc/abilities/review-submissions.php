@@ -30,6 +30,8 @@ function ec_studio_list_review_submissions() {
 	$edit = ec_studio_review_queue_user_can_review_main( $main );
 	foreach ( $rows as &$row ) {
 		unset( $row['preview_url'] );
+		$row['guidelines_acknowledged'] = function_exists( 'ec_studio_has_acknowledged_guidelines' )
+			&& ec_studio_has_acknowledged_guidelines( (int) $row['author_id'] );
 		if ( ! $edit ) {
 			unset( $row['edit_url'] );
 		}

@@ -121,6 +121,11 @@ if ( false === $network_sites_json ) {
 $can_brand_socials = current_user_can( 'manage_brand_socials' )
 	|| ( function_exists( 'ec_feature_available' ) && ec_feature_available( 'brand_socials' ) );
 
+$guidelines_acknowledged = function_exists( 'ec_studio_has_acknowledged_guidelines' )
+	? ec_studio_has_acknowledged_guidelines( (int) $studio_user->ID )
+	: true;
+$guidelines_url          = defined( 'EC_STUDIO_CONTRIBUTOR_GUIDELINES_URL' ) ? EC_STUDIO_CONTRIBUTOR_GUIDELINES_URL : '';
+
 ?>
 
 <div
@@ -136,6 +141,8 @@ $can_brand_socials = current_user_can( 'manage_brand_socials' )
 	data-social-platforms="<?php echo esc_attr( $allowed_platforms_json ); ?>"
 	data-can-review-submissions="<?php echo $can_review_submissions ? 'true' : 'false'; ?>"
 	data-can-brand-socials="<?php echo $can_brand_socials ? 'true' : 'false'; ?>"
+	data-guidelines-acknowledged="<?php echo $guidelines_acknowledged ? 'true' : 'false'; ?>"
+	data-guidelines-url="<?php echo esc_url( $guidelines_url ); ?>"
 	data-network-sites="<?php echo esc_attr( $network_sites_json ); ?>"
 >
 	<div class="ec-studio-app__mount" data-ec-studio-app></div>

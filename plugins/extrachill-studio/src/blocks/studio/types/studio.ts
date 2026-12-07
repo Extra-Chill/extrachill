@@ -15,6 +15,10 @@ export interface StudioContext {
 	/** Whether the user may access the shared brand social accounts. */
 	canBrandSocials: boolean;
 	canReviewSubmissions?: boolean;
+	/** Whether the user acknowledged the current contributor guidelines. */
+	guidelinesAcknowledged?: boolean;
+	/** Public docs URL for the contributor guidelines. */
+	guidelinesUrl?: string;
 	networkSites: StudioSite[];
 }
 
