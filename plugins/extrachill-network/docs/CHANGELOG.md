@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.53.0] - 2026-12-07
+
+### Added
+- halftone art style for generate-qr-code
+
 ## [2.52.1] - 2026-12-06
 
 ### Fixed
