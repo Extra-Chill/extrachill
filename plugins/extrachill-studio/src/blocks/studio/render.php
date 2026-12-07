@@ -43,7 +43,7 @@ if ( ! is_user_logged_in() ) {
 }
 
 $can_review_submissions = function_exists( 'ec_studio_can_review_submissions' ) && ec_studio_can_review_submissions();
-$can_review_claims      = function_exists( 'ec_studio_can_review_claims' ) && ec_studio_can_review_claims();
+$can_review_claims      = function_exists( 'ec_users_can_review_team_claims' ) && ec_users_can_review_team_claims();
 
 if ( ! current_user_can( 'manage_options' ) && ! ec_is_team_member() && ! $can_review_submissions && ! $can_review_claims ) :
 	?>

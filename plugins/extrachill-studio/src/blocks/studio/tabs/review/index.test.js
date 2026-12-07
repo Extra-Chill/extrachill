@@ -49,7 +49,7 @@ jest.mock( '@extrachill/components', () => {
  */
 import ReviewPane from './index';
 
-const CLAIMS_ROUTE = '/extrachill/v1/studio/claims/run';
+const CLAIMS_ROUTE = '/extrachill/v1/team-claims/run';
 
 const artistClaim = {
 	id: 7,

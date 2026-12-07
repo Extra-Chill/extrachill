@@ -82,26 +82,15 @@ $tabs = file_get_contents( __DIR__ . '/../src/blocks/studio/app/tabs.ts' );
 check( str_contains( $tabs, 'canReviewSubmissions = false' ) && str_contains( $tabs, 'canReviewClaims = false' ) && str_contains( $tabs, 'if ( canReviewSubmissions || canReviewClaims )' ), 'tab registration defaults closed and is conditional' );
 check( str_contains( $output, 'data-can-review-claims="false"' ), 'claims queue hidden without the claim review helper' );
 
-// Claims bridge: forwards only the four claim abilities to their owner sites.
-$forwarded = array();
+// Claims queue flag: keyed on the shared review_team_claims authority.
 $claim_reviewer = false;
 function ec_users_can_review_team_claims() { global $claim_reviewer; return $claim_reviewer; }
-function ec_users_team_claims_permission() { global $claim_reviewer; return $claim_reviewer ? true : new WP_Error( 'team_claims_review_forbidden' ); }
-function ec_cross_site_rest_request( $site, $method, $path, $args = array() ) { global $forwarded; $forwarded[] = array( $site, $method, $path, $args ); return array(); }
-require __DIR__ . '/../inc/abilities/team-claims.php';
-check( ! ec_studio_can_review_claims() && is_wp_error( ec_studio_claims_permission() ), 'claims bridge denies users without review_team_claims' );
 $claim_reviewer = true;
-check( ec_studio_can_review_claims() && true === ec_studio_claims_permission(), 'claims bridge admits claim reviewers' );
-ec_studio_run_claim_ability( 'artist', 'list', array( 'status' => 'pending' ) );
-ec_studio_run_claim_ability( 'venue', 'review', array( 'claim_id' => 9, 'decision' => 'rejected', 'expected_version' => 2, 'reason' => 'No proof.' ) );
-check(
-	$forwarded === array(
-		array( 'artist', 'GET', '/wp-abilities/v1/abilities/extrachill/list-artist-claims/run', array( 'query' => array( 'input' => array( 'status' => 'pending' ) ) ) ),
-		array( 'events', 'DELETE', '/wp-abilities/v1/abilities/extrachill/review-venue-claim/run', array( 'query' => array( 'input' => array( 'claim_id' => 9, 'decision' => 'rejected', 'expected_version' => 2, 'reason' => 'No proof.' ) ) ) ),
-	),
-	'claims bridge forwards list and review to the owner-site abilities'
-);
-check( is_wp_error( ec_studio_run_claim_ability( 'artist', 'cancel' ) ) && is_wp_error( ec_studio_run_claim_ability( 'shop', 'list' ) ) && 2 === count( $forwarded ), 'claims bridge refuses other abilities' );
+ob_start();
+require __DIR__ . '/../src/blocks/studio/render.php';
+$output = ob_get_clean();
+check( str_contains( $output, 'data-can-review-claims="true"' ), 'claims queue shown to review_team_claims holders' );
+check( ! file_exists( __DIR__ . '/../inc/abilities/team-claims.php' ), 'claims REST bridge lives in extrachill-api, not Studio' );
 // Exercise the explicit, network-wide grant/revoke helpers too.
 function ec_users_get_network_site_ids() { return array( 1, 12 ); }
 function is_super_admin( $id ) { return false; }

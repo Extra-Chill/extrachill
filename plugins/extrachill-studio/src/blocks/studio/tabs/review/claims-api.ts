@@ -2,7 +2,7 @@
  * Team claim ability calls for the Studio Review pane.
  *
  * Claims are owned by the artist and events sites. Studio posts every call to
- * its local `extrachill/v1/studio/claims/run` bridge, which forwards to the
+ * the `extrachill/v1/team-claims/run` bridge in extrachill-api, which forwards to the
  * owner site's `/wp-abilities/v1` run endpoint for the matching
  * `list-*-claims` / `review-*-claim` ability under the current user.
  */
@@ -47,7 +47,7 @@ const runClaimAbility = < T, >(
 	input: Record< string, unknown >
 ): Promise< T > =>
 	apiFetch( {
-		path: '/extrachill/v1/studio/claims/run',
+		path: '/extrachill/v1/team-claims/run',
 		method: 'POST',
 		data: { type, action, input },
 	} );
