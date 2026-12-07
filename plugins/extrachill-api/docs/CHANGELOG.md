@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.73.1] - 2026-12-07
+
+### Fixed
+- render artist claim CTA on events via cross-site claim abilities
+
 ## [0.73.0] - 2026-12-07
 
 ### Added
