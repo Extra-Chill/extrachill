@@ -514,10 +514,13 @@ function extrachill_events_door_list_guest_rows( int $event_id, bool $event_gues
 	);
 
 	$party_names = array();
+	$party_spots = array();
 	foreach ( $passes as $pass ) {
 		if ( ! empty( $pass['party_id'] ) && class_exists( GuestListPartiesTable::class ) ) {
 			foreach ( GuestListPartiesTable::list_for_event( $event_id ) as $party ) {
 				$party_names[ (int) $party['id'] ] = (string) $party['name'];
+				// The band's spots, for "Door Test Band · N of M in" (extrachill#2389).
+				$party_spots[ (int) $party['id'] ] = extrachill_events_guest_list_party_cap( $event_id, (array) $party );
 			}
 			break;
 		}
@@ -549,6 +552,8 @@ function extrachill_events_door_list_guest_rows( int $event_id, bool $event_gues
 			'label'           => extrachill_events_door_ticket_prefix( $pass, $type_names ) . extrachill_events_guest_list_pass_label( $guest_name, $source ),
 			'guest_name'      => $guest_name,
 			'source'          => $source,
+			// The band's cap, or null with allotments off (extrachill#2389).
+			'party_spots'     => null !== $party_name ? ( $party_spots[ (int) $pass['party_id'] ] ?? null ) : null,
 			'added_by'        => $added_by ? (string) $added_by->display_name : '',
 			// Read from a photo of a list (extrachill#2231): "Photo import" on the door.
 			'photo_import'    => RsvpPassesTable::is_photo_import( $pass ),

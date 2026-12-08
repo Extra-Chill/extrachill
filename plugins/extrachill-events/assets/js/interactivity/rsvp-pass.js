@@ -151,6 +151,8 @@ export function redeemPass( eventId, userId, passCode ) {
 /**
  * Count one more person in on the door view (extrachill#2231): the
  * section's "X of Y in" and the sticky header's "N of M in" go up by one,
+ * a band guest's band counters ("Door Test Band · N of M in",
+ * extrachill#2389) go up by one on every row of that band,
  * and a row whose passes are all in is dimmed. Rows are not moved while
  * the door is working; a reload sorts checked-in names to the end.
  *
@@ -171,6 +173,18 @@ export function countDoorCheckIn( row, done ) {
 	const root = row.closest( '#ec-guest-list-door' );
 	if ( root ) {
 		counters.push( ...root.querySelectorAll( '[data-door-count="all"]' ) );
+		const band = row.getAttribute
+			? row.getAttribute( 'data-door-band' )
+			: '';
+		if ( band ) {
+			root.querySelectorAll( '[data-door-count="band"]' ).forEach(
+				( counter ) => {
+					if ( band === counter.getAttribute( 'data-door-band' ) ) {
+						counters.push( counter );
+					}
+				}
+			);
+		}
 	}
 	counters.forEach( ( counter ) => {
 		const total = parseInt( counter.getAttribute( 'data-total' ), 10 ) || 0;

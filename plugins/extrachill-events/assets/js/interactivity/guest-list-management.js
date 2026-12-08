@@ -14,6 +14,8 @@
  *   stays visible together when any of its names match. The rows sit in
  *   one collapsible section per list (extrachill#1143); while a query is
  *   typed, a section with a match opens and a section without one hides.
+ *   A band guest's row also matches its band's name (`data-door-band`,
+ *   extrachill#2389), so "Door Test Band" finds all of the band's guests.
  *
  * Server half: inc/core/interactivity-rsvp-pass.php
  * (extrachill_events_guest_list_management_interactivity()).
@@ -40,17 +42,21 @@ export function foldName( value ) {
 }
 
 /**
- * Groups with at least one name matching the query. An empty query matches
- * everything.
+ * Groups with at least one name, or the band that added it
+ * (extrachill#2389), matching the query. An empty query matches everything.
  *
- * @param {Array<{group: string, name: string}>} rows  Door rows.
- * @param {string}                               query Folded query.
+ * @param {Array<{group: string, name: string, band?: string}>} rows  Door rows.
+ * @param {string}                                              query Folded query.
  * @return {string[]} Matching group keys.
  */
 export function matchingDoorGroups( rows, query ) {
 	const groups = new Set();
 	rows.forEach( ( row ) => {
-		if ( '' === query || foldName( row.name ).includes( query ) ) {
+		if (
+			'' === query ||
+			foldName( row.name ).includes( query ) ||
+			( row.band && foldName( row.band ).includes( query ) )
+		) {
 			groups.add( row.group );
 		}
 	} );
@@ -58,12 +64,12 @@ export function matchingDoorGroups( rows, query ) {
 }
 
 /**
- * Read the door rows (group key + visible name) from a list element.
+ * Read the door rows (group key, visible name, band) from a list element.
  *
  * @param {Element} list Rows container.
- * @return {Array<{group: string, name: string}>} Rows.
+ * @return {Array<{group: string, name: string, band: string}>} Rows.
  */
-function readDoorRows( list ) {
+export function readDoorRows( list ) {
 	return Array.from( list.querySelectorAll( '.ec-door-list__row' ) ).map(
 		( row, index ) => {
 			const nameEl = row.querySelector( '.ec-door-list__name' );
@@ -71,6 +77,7 @@ function readDoorRows( list ) {
 				group: row.dataset.doorGroup || 'ec-door-row-' + index,
 				// The check mark is a text-free SVG, so textContent is the name.
 				name: nameEl ? nameEl.textContent : '',
+				band: row.dataset.doorBand || '',
 			};
 		}
 	);
