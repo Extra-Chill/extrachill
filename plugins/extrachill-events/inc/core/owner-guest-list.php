@@ -342,6 +342,8 @@ function extrachill_events_owner_list_door_row( array $pass, array $owner, ?arra
 		'source_kind'   => 'owner_list',
 		'email'         => (string) ( $pass['email'] ?? '' ),
 		'checked_in_at' => $checkin ? (string) $checkin['checked_in_at'] : '',
+		// Who checked them in: lets that staffer undo it (extrachill#2391).
+		'checked_in_by' => $checkin ? (int) ( $checkin['checked_in_by_user_id'] ?? 0 ) : 0,
 	);
 }
 

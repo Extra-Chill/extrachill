@@ -1446,6 +1446,63 @@ final class RsvpPassesTable {
 	}
 
 	/**
+	 * Undo an owner pass's check-in at one event (extrachill#2391): the
+	 * check-in record is deleted, so the pass checks in fresh at the next tap.
+	 * Authorization is the caller's job.
+	 *
+	 * @param int $pass_id  Owner pass ID.
+	 * @param int $event_id Event post ID.
+	 * @return bool Whether a check-in was removed.
+	 */
+	public static function undo_check_in( int $pass_id, int $event_id ): bool {
+		global $wpdb;
+
+		$deleted = $wpdb->delete( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table write; door state is live.
+			self::checkins_table_name(),
+			array(
+				'pass_id'  => $pass_id,
+				'event_id' => $event_id,
+			)
+		);
+
+		return false !== $deleted && $deleted > 0;
+	}
+
+	/**
+	 * Undo a per-event pass's check-in (extrachill#2391): a redeemed pass goes
+	 * back to active with no redemption, so the door counts it as not in and
+	 * Check in works again. Atomic: the WHERE status='redeemed' clause is the
+	 * compare-and-set, so two undo taps restore it once. Authorization is the
+	 * caller's job.
+	 *
+	 * @param array $pass Pass row.
+	 * @return bool Whether this call undid the check-in.
+	 */
+	public static function undo_redeem( array $pass ): bool {
+		global $wpdb;
+
+		if ( self::STATUS_REDEEMED !== (string) ( $pass['status'] ?? '' ) || empty( $pass['id'] ) ) {
+			return false;
+		}
+
+		$updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic CAS on status; door state is live.
+			self::table_name(),
+			array(
+				'status'              => self::STATUS_ACTIVE,
+				'redeemed_at'         => null,
+				'redeemed_by_user_id' => null,
+				'updated_at'          => current_time( 'mysql', true ),
+			),
+			array(
+				'id'     => (int) $pass['id'],
+				'status' => self::STATUS_REDEEMED,
+			)
+		);
+
+		return false !== $updated && $updated > 0;
+	}
+
+	/**
 	 * Redeem a pass by its code, for passes that belong to no account.
 	 *
 	 * @param int    $event_id            Event post ID the code must belong to.

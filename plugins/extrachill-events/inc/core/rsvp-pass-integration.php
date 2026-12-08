@@ -145,6 +145,8 @@ function extrachill_events_get_door_list_rows( int $event_id ): array {
 				? mysql2date( get_option( 'time_format' ) . ' ' . get_option( 'date_format' ), (string) $pass['redeemed_at'] )
 				: '',
 			'checked_in_at' => $pass ? (string) ( $pass['redeemed_at'] ?? '' ) : '',
+			// Who checked them in: lets that staffer undo it (extrachill#2391).
+			'checked_in_by' => $pass ? (int) ( $pass['redeemed_by_user_id'] ?? 0 ) : 0,
 		);
 	}
 

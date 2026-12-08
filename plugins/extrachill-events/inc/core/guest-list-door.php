@@ -145,6 +145,52 @@ function extrachill_events_user_can_set_up_event( int $user_id, int $event_id ):
 }
 
 /**
+ * Seconds after a check-in when anyone working the door may undo it
+ * (extrachill#2391).
+ */
+const EXTRACHILL_EVENTS_UNDO_CHECK_IN_WINDOW = 120;
+
+/**
+ * Whether a user may undo one check-in at the door (extrachill#2391).
+ *
+ * A mis-tap gets fixed from the phone: whoever made the check-in may undo
+ * it, anyone working this door may undo it for a short window after it
+ * happened (EXTRACHILL_EVENTS_UNDO_CHECK_IN_WINDOW), and people who may set
+ * the show up (owners and managers) may undo any check-in. Never more than
+ * extrachill_events_user_can_manage_event(), the redeem-event-pass gate.
+ *
+ * @param int    $user_id       Door user ID.
+ * @param int    $event_id      Event post ID.
+ * @param string $checked_in_at Check-in time, MySQL UTC datetime.
+ * @param int    $checked_in_by User who made the check-in, 0 when unknown.
+ * @return bool
+ */
+function extrachill_events_user_can_undo_check_in( int $user_id, int $event_id, string $checked_in_at, int $checked_in_by ): bool {
+	if ( $user_id < 1 || ! extrachill_events_user_can_manage_event( $user_id, $event_id ) ) {
+		return false;
+	}
+
+	if ( $checked_in_by === $user_id || extrachill_events_user_can_set_up_event( $user_id, $event_id ) ) {
+		return true;
+	}
+
+	$at = '' !== $checked_in_at ? strtotime( $checked_in_at . ' UTC' ) : false;
+	if ( false === $at ) {
+		return false;
+	}
+
+	/**
+	 * Filter the seconds after a check-in when any door staff may undo it.
+	 *
+	 * @param int $window   Seconds.
+	 * @param int $event_id Event post ID.
+	 */
+	$window = (int) apply_filters( 'extrachill_events_undo_check_in_window', EXTRACHILL_EVENTS_UNDO_CHECK_IN_WINDOW, $event_id );
+
+	return time() - $at <= $window;
+}
+
+/**
  * Which /guest-list view a viewer gets (extrachill#1246, #2231).
  *
  * - door:         someone who manages the event (hosts and door staff): the
@@ -209,6 +255,7 @@ function extrachill_events_guest_list_door_rows( array $door_rows ): array {
 		$row['source_kind']   = (string) ( $row['source_kind'] ?? 'attendee' );
 		$row['ticket_type']   = (string) ( $row['ticket_type'] ?? '' );
 		$row['checked_in_at'] = (string) ( $row['checked_in_at'] ?? '' );
+		$row['checked_in_by'] = (int) ( $row['checked_in_by'] ?? 0 );
 		$row['checked_in']    = 'redeemed' === $status;
 		// The row's first line is the name alone; the source (band, vendor)
 		// moves to its small second line (extrachill#2221).
@@ -217,6 +264,24 @@ function extrachill_events_guest_list_door_rows( array $door_rows ): array {
 		$rows[] = $row;
 	}
 
+	return $rows;
+}
+
+/**
+ * Mark the checked-in door rows this viewer may undo (extrachill#2391):
+ * each row gains `can_undo` (extrachill_events_user_can_undo_check_in()).
+ * Rows not checked in never can.
+ *
+ * @param array[] $rows     extrachill_events_guest_list_door_rows() rows.
+ * @param int     $user_id  Door user ID.
+ * @param int     $event_id Event post ID.
+ * @return array[]
+ */
+function extrachill_events_door_rows_with_undo( array $rows, int $user_id, int $event_id ): array {
+	foreach ( $rows as $index => $row ) {
+		$rows[ $index ]['can_undo'] = ! empty( $row['checked_in'] )
+			&& extrachill_events_user_can_undo_check_in( $user_id, $event_id, (string) ( $row['checked_in_at'] ?? '' ), (int) ( $row['checked_in_by'] ?? 0 ) );
+	}
 	return $rows;
 }
 
@@ -500,7 +565,7 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 	);
 
 	$door_list      = extrachill_events_get_door_list_rows( $event_id );
-	$door_rows      = extrachill_events_guest_list_door_rows( $door_list['door_rows'] );
+	$door_rows      = extrachill_events_door_rows_with_undo( extrachill_events_guest_list_door_rows( $door_list['door_rows'] ), $user_id, $event_id );
 	$door_sections  = extrachill_events_door_list_sections( $door_rows );
 	$door_count     = extrachill_events_door_headcount( $door_rows );
 	$has_guest_list = extrachill_events_has_guest_list_page( $event_id );
