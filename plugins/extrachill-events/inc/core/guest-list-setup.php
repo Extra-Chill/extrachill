@@ -46,6 +46,20 @@ function extrachill_events_guest_list_management_part_html( int $event_id, strin
 }
 
 /**
+ * Label of the Guest list settings save button (extrachill#2393). Saving
+ * always leaves the list on, so "Save and enable" only while it is off;
+ * once it is on, the button just saves.
+ *
+ * @param bool $guest_list_on Whether the guest list is on.
+ * @return string
+ */
+function extrachill_events_guest_list_settings_save_label( bool $guest_list_on ): string {
+	return $guest_list_on
+		? __( 'Save guest list settings', 'extrachill-events' )
+		: __( 'Save and enable guest list', 'extrachill-events' );
+}
+
+/**
  * Owner's list markup for the setup screen.
  *
  * @param int $event_id Event post ID.
@@ -114,6 +128,8 @@ function extrachill_events_render_guest_list_setup( int $event_id ): void {
 	$staff_notice = isset( $_GET['ec_staff'] ) ? sanitize_key( wp_unslash( $_GET['ec_staff'] ) ) : '';
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only flag after the import redirect.
 	$vendor_imported = isset( $_GET['ec_eventbrite_imported'] );
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only confirmation after the settings save redirect (extrachill#2393).
+	$settings_saved = isset( $_GET['ec_guest_list_saved'] );
 
 	// Sales report, door list downloads and the Buy tickets QR (extrachill#1746).
 	$buy_tickets_url     = function_exists( 'extrachill_events_door_buy_tickets_url' ) ? extrachill_events_door_buy_tickets_url( $event_id ) : '';
