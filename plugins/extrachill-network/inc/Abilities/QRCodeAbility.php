@@ -19,7 +19,7 @@ class QRCodeAbility {
 	/**
 	 * Maximum logo backing width as a share of the QR code area (quiet zone excluded).
 	 */
-	private const LOGO_BOX_RATIO = 0.2;
+	private const LOGO_BOX_RATIO = 0.24;
 
 	/**
 	 * Logo source files larger than this are ignored (plain QR fallback).
@@ -340,7 +340,7 @@ class QRCodeAbility {
 			) : null;
 		}
 
-		// Error correction is always High above, which a <=20% center logo requires.
+		// Error correction is always High above, which a <=24% center logo requires.
 		$logo_requested = array_key_exists( 'logo', $input ) && ! self::logo_is_empty( $input['logo'] );
 		$logo_path      = $logo_requested && ! $art_image ? $this->resolve_logo_path( $input['logo'] ) : null;
 		$logo_applied   = false;

@@ -7,7 +7,7 @@
  * BrandTokens brand_logo_path() helper (main-site media fixture) and its
  * output decodes back to the URL, a missing brand logo falls back to the
  * plain QR (#2227), logo output decodes back to the URL,
- * logo backing stays within 20% of the code width and out of the quiet
+ * logo backing stays within 24% of the code width and out of the quiet
  * zone, unresolvable logos fall back to the plain QR, allow-listed uploads
  * URLs resolve locally, and the 4-arg poster filter forwards the logo.
  */
@@ -125,7 +125,7 @@ foreach ( array( true, 'default' ) as $default ) {
 	check( $url === $decode( $png( $logo ) ), 'logo QR decodes back to the URL' );
 }
 
-// 3. Logo backing geometry: every changed pixel sits in a centered box <= 20% wide.
+// 3. Logo backing geometry: every changed pixel sits in a centered box <= 24% wide.
 $plain_image = imagecreatefromstring( $png( $plain ) );
 $logo_image  = imagecreatefromstring( $png( $ability->execute( array( 'url' => $url, 'size' => 600, 'logo' => true ) ) ) );
 // Compare RGB, not palette indexes.
@@ -150,7 +150,7 @@ for ( $y = 0; $y < $width; ++$y ) {
 }
 $box_w = $max_x - $min_x + 1;
 $box_h = $max_y - $min_y + 1;
-check( $box_w > 0 && $box_w <= 0.2 * 600 && $box_h <= 0.2 * 600, "logo box {$box_w}x{$box_h} is <= 20% of the 600px code width" );
+check( $box_w > 0 && $box_w <= 0.24 * 600 && $box_h <= 0.24 * 600, "logo box {$box_w}x{$box_h} is <= 24% of the 600px code width" );
 check( abs( ( $min_x + $max_x ) - ( $width - 1 ) ) <= 2 && abs( ( $min_y + $max_y ) - ( $width - 1 ) ) <= 2, 'logo box is centered' );
 check( $min_x > 40 + 0.35 * 600 && $min_y > 40 + 0.35 * 600, 'quiet zone and finder patterns untouched' );
 $backing = imagecolorsforindex( $logo_image, imagecolorat( $logo_image, $min_x + intdiv( $box_w, 2 ), $min_y + 2 ) );
