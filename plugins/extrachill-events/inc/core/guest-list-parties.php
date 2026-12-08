@@ -565,6 +565,8 @@ function extrachill_events_door_list_guest_rows( int $event_id ): array {
 			'order_reference' => (string) ( $pass['order_reference'] ?? '' ),
 			'ticket_type'     => (string) ( $pass['ticket_type'] ?? '' ),
 			'checked_in_at'   => (string) ( $pass['redeemed_at'] ?? '' ),
+			// Who checked them in: lets that staffer undo it (extrachill#2391).
+			'checked_in_by'   => (int) ( $pass['redeemed_by_user_id'] ?? 0 ),
 			// The host's named list (extrachill#1143); '' is the guest list.
 			// Vendor imports from before #2221 carry no list: they still get
 			// their vendor's own section, never the guest list.

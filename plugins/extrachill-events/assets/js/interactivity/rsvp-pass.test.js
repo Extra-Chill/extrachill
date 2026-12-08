@@ -358,8 +358,25 @@ describe( 'RSVP door list check-in', () => {
 		expect( context.redeemDisplay ).toBe( 'none' );
 		expect( context.checkedDisplay ).toBeNull();
 		expect( context.checkedTitle ).toBe( 'Checked in 2026-10-21 19:05:00' );
-		// The button stays disabled: it is gone from view.
-		expect( context.busy ).toBe( true );
+		// Check in is gone from view; Undo is there for whoever tapped
+		// (extrachill#2391), so the row is free for the next tap.
+		expect( context.undoDisplay ).toBeNull();
+		expect( context.busy ).toBe( false );
+	} );
+
+	it( 'offers no Undo for a check-in another device already made', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( { already_redeemed: true, redeemed_at: '' } )
+			)
+		);
+		const context = rowContext( { undoDisplay: 'none' } );
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+
+		expect( context.checkedIn ).toBe( true );
+		expect( context.undoDisplay ).toBe( 'none' );
 	} );
 
 	it( 'redeems guest list passes by code and leaves no title without a time', async () => {
@@ -1465,5 +1482,271 @@ describe( '/guest-list claim page', () => {
 
 		expect( context.message ).toBe( 'That password is not right.' );
 		expect( context.error ).toBe( true );
+	} );
+} );
+
+describe( 'Door Undo a mis-tapped check-in (extrachill#2391)', () => {
+	function doorMarkup() {
+		document.body.innerHTML =
+			'<div id="ec-guest-list-door">' +
+			'<strong data-door-count="all" data-in="3" data-total="7">3 of 7 in</strong>' +
+			'<details open data-door-section="guest_list">' +
+			'<summary><span data-door-count="section" data-in="2" data-total="3">2 of 3 in</span></summary>' +
+			'<ul>' +
+			'<li id="morgan" data-door-in><button type="button" id="morgan-undo">Undo</button></li>' +
+			'<li id="jake" data-door-in><button type="button" id="jake-undo">Undo</button>' +
+			'<label hidden>Jake +1 <input type="text" data-pass-code="JAKE1" disabled></label></li>' +
+			'</ul>' +
+			'</details>' +
+			'</div>';
+	}
+
+	function counts() {
+		return Array.from(
+			document.querySelectorAll( '[data-door-count]' )
+		).map( ( el ) => el.textContent );
+	}
+
+	beforeEach( () => {
+		seedState( { text: { groupCount: '%1$d of %2$d in' } } );
+		doorMarkup();
+	} );
+
+	afterEach( () => {
+		document.body.innerHTML = '';
+		global.__ecElement = undefined;
+	} );
+
+	it( 'undoes the row in one tap: Check in is back and the counts drop by one', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( {
+					already_redeemed: false,
+					undone: true,
+					code: 'MORGAN',
+				} )
+			)
+		);
+		global.__ecElement = document.getElementById( 'morgan-undo' );
+		const context = {
+			eventId: 42,
+			userId: 0,
+			passCode: 'MORGAN',
+			busy: false,
+			checkedIn: true,
+			redeemDisplay: 'none',
+			checkedDisplay: null,
+			checkedTitle: 'Checked in 9:41 pm',
+			undoDisplay: null,
+		};
+		global.__ecContext = context;
+
+		await actions.undoDoorRow();
+
+		expect( fetch ).toHaveBeenCalledTimes( 1 );
+		expect( fetch.mock.calls[ 0 ][ 0 ] ).toBe( REDEEM_URL );
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			input: { event_id: 42, code: 'MORGAN', undo: true },
+		} );
+		expect( context.checkedIn ).toBe( false );
+		expect( context.redeemDisplay ).toBeNull();
+		expect( context.checkedDisplay ).toBe( 'none' );
+		expect( context.checkedTitle ).toBeNull();
+		expect( context.undoDisplay ).toBe( 'none' );
+		expect( context.busy ).toBe( false );
+		expect( counts() ).toEqual( [ '2 of 7 in', '1 of 3 in' ] );
+		expect(
+			document.getElementById( 'morgan' ).hasAttribute( 'data-door-in' )
+		).toBe( false );
+	} );
+
+	it( 'undoes an account check-in by user ID', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( { already_redeemed: false, undone: true } )
+			)
+		);
+		global.__ecElement = document.getElementById( 'morgan-undo' );
+		global.__ecContext = {
+			eventId: 42,
+			userId: 7,
+			passCode: '',
+			busy: false,
+			checkedIn: true,
+		};
+
+		await actions.undoDoorRow();
+
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			input: { event_id: 42, user_id: 7, undo: true },
+		} );
+	} );
+
+	it( 'Check in after an undo counts the right person in', async () => {
+		mockFetch( ( url, options ) =>
+			Promise.resolve(
+				respond(
+					JSON.parse( options.body ).input.undo
+						? { already_redeemed: false, undone: true }
+						: { already_redeemed: false }
+				)
+			)
+		);
+		global.__ecElement = document.getElementById( 'morgan-undo' );
+		const context = {
+			eventId: 42,
+			userId: 0,
+			passCode: 'MORGAN',
+			busy: false,
+			checkedIn: true,
+			undoDisplay: null,
+		};
+		global.__ecContext = context;
+
+		await actions.undoDoorRow();
+		await actions.redeemDoorRow();
+
+		expect( context.checkedIn ).toBe( true );
+		expect( context.undoDisplay ).toBeNull();
+		expect( counts() ).toEqual( [ '3 of 7 in', '2 of 3 in' ] );
+	} );
+
+	it( 'hides Undo when the server refuses, and keeps the row checked in', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				Object.assign(
+					respond(
+						{
+							code: 'check_in_undo_forbidden',
+							message:
+								'Only a manager can undo this check-in now.',
+						},
+						false
+					),
+					{ status: 403 }
+				)
+			)
+		);
+		global.__ecElement = document.getElementById( 'morgan-undo' );
+		const context = {
+			eventId: 42,
+			userId: 0,
+			passCode: 'MORGAN',
+			busy: false,
+			checkedIn: true,
+			undoDisplay: null,
+		};
+		global.__ecContext = context;
+
+		await actions.undoDoorRow();
+
+		expect( context.checkedIn ).toBe( true );
+		expect( context.undoDisplay ).toBe( 'none' );
+		expect( context.busy ).toBe( false );
+		expect( counts() ).toEqual( [ '3 of 7 in', '2 of 3 in' ] );
+	} );
+
+	it( 'leaves Undo to try again after a network error, and ignores taps while busy', async () => {
+		mockFetch( () => Promise.reject( new Error( 'offline' ) ) );
+		global.__ecElement = document.getElementById( 'morgan-undo' );
+		const context = {
+			eventId: 42,
+			userId: 0,
+			passCode: 'MORGAN',
+			busy: false,
+			checkedIn: true,
+			undoDisplay: null,
+		};
+		global.__ecContext = context;
+
+		await actions.undoDoorRow();
+		expect( context.undoDisplay ).toBeNull();
+		expect( context.checkedIn ).toBe( true );
+
+		context.busy = true;
+		await actions.undoDoorRow();
+		expect( fetch ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'group Undo takes back the last pass in and puts it first in line', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( { already_redeemed: false, undone: true } )
+			)
+		);
+		global.__ecElement = document.getElementById( 'jake-undo' );
+		const context = {
+			eventId: 42,
+			busy: false,
+			groupTotal: 2,
+			groupCheckedIn: 2,
+			groupQueue: [],
+			groupUndo: [
+				{ userId: 0, passCode: 'JAKE' },
+				{ userId: 0, passCode: 'JAKE1' },
+			],
+			checkedIn: true,
+			redeemDisplay: 'none',
+			checkedDisplay: null,
+			undoDisplay: null,
+		};
+		global.__ecContext = context;
+
+		await actions.undoDoorGroupLast();
+
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			input: { event_id: 42, code: 'JAKE1', undo: true },
+		} );
+		expect( context.groupCheckedIn ).toBe( 1 );
+		expect( context.groupStatus ).toBe( '1 of 2 in' );
+		expect( context.groupQueue ).toEqual( [
+			{ userId: 0, passCode: 'JAKE1' },
+		] );
+		expect( context.groupUndo ).toEqual( [
+			{ userId: 0, passCode: 'JAKE' },
+		] );
+		expect( context.checkedIn ).toBe( false );
+		expect( context.redeemDisplay ).toBeNull();
+		expect( context.checkedDisplay ).toBe( 'none' );
+		expect( context.undoDisplay ).toBeNull();
+		expect( counts() ).toEqual( [ '2 of 7 in', '1 of 3 in' ] );
+		const field = document.querySelector( 'input[data-pass-code="JAKE1"]' );
+		expect( field.disabled ).toBe( false );
+		expect( field.closest( 'label' ).hidden ).toBe( false );
+
+		await actions.undoDoorGroupLast();
+		expect( context.groupUndo ).toEqual( [] );
+		expect( context.undoDisplay ).toBe( 'none' );
+		expect( context.groupQueue.map( ( pass ) => pass.passCode ) ).toEqual( [
+			'JAKE',
+			'JAKE1',
+		] );
+
+		await actions.undoDoorGroupLast();
+		expect( fetch ).toHaveBeenCalledTimes( 2 );
+	} );
+
+	it( 'Check in one more makes the tapped pass undoable', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { already_redeemed: false } ) )
+		);
+		global.__ecElement = document.getElementById( 'jake-undo' );
+		const context = {
+			eventId: 42,
+			busy: false,
+			groupTotal: 2,
+			groupCheckedIn: 0,
+			groupQueue: [ { userId: 0, passCode: 'JAKE' } ],
+			groupUndo: [],
+			undoDisplay: 'none',
+		};
+		global.__ecContext = context;
+
+		await actions.redeemDoorGroupNext();
+
+		expect( context.groupUndo ).toEqual( [
+			{ userId: 0, passCode: 'JAKE' },
+		] );
+		expect( context.undoDisplay ).toBeNull();
 	} );
 } );

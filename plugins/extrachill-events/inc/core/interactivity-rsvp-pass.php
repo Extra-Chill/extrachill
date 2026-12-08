@@ -118,6 +118,8 @@ function extrachill_events_rsvp_pass_root_attributes( array $context, string $ex
 function extrachill_events_door_row_context( array $door_row, int $index ): array {
 	$checked_in  = ! empty( $door_row['checked_in'] );
 	$is_attendee = 'attendee' === ( $door_row['kind'] ?? '' );
+	// Undo a mis-tapped check-in (extrachill#2391), when this viewer may.
+	$can_undo = $checked_in && ! empty( $door_row['can_undo'] );
 
 	return array(
 		'doorGroup'      => extrachill_events_door_row_group( $door_row, $index ),
@@ -128,6 +130,7 @@ function extrachill_events_door_row_context( array $door_row, int $index ): arra
 		'redeemDisplay'  => $checked_in ? 'none' : null,
 		'checkedDisplay' => $checked_in ? null : 'none',
 		'checkedTitle'   => null,
+		'undoDisplay'    => $can_undo ? null : 'none',
 		// Inline "Didn't save" error after a failed tap (extrachill#2390).
 		'rowError'       => false,
 		'rowMessage'     => '',
@@ -202,6 +205,8 @@ function extrachill_events_door_camera_default_state(): array {
  * `groupQueue` lists the passes still to check in, in list order (the
  * primary first), each `{ userId, passCode }` as Check in sends it to
  * extrachill/redeem-event-pass. Check in one more redeems the head.
+ * `groupUndo` lists the checked-in passes this viewer may undo
+ * (extrachill#2391), in check-in order; Undo takes back the last.
  *
  * @param array[] $rows  The group's door rows (extrachill_events_guest_list_door_rows() rows), primary first.
  * @param int     $index Group position, keys a group without a party.
@@ -212,16 +217,22 @@ function extrachill_events_door_group_context( array $rows, int $index ): array 
 	$total   = count( $rows );
 	$checked = 0;
 	$queue   = array();
+	$undo    = array();
 	foreach ( $rows as $row ) {
-		if ( ! empty( $row['checked_in'] ) ) {
-			++$checked;
-			continue;
-		}
 		$is_attendee = 'attendee' === ( $row['kind'] ?? '' );
-		$queue[]     = array(
+		$pass        = array(
 			'userId'   => $is_attendee ? (int) ( $row['user_id'] ?? 0 ) : 0,
 			'passCode' => $is_attendee ? '' : (string) ( $row['code'] ?? '' ),
 		);
+		if ( ! empty( $row['checked_in'] ) ) {
+			++$checked;
+			// Undo takes back the last one in (extrachill#2391).
+			if ( ! empty( $row['can_undo'] ) ) {
+				$undo[] = $pass;
+			}
+			continue;
+		}
+		$queue[] = $pass;
 	}
 	$all_in = array() === $queue;
 
@@ -235,6 +246,8 @@ function extrachill_events_door_group_context( array $rows, int $index ): array 
 		'checkedIn'      => $all_in,
 		'redeemDisplay'  => $all_in ? 'none' : null,
 		'checkedDisplay' => $all_in ? null : 'none',
+		'groupUndo'      => $undo,
+		'undoDisplay'    => $undo ? null : 'none',
 		'rowError'       => false,
 		'rowMessage'     => '',
 	);
