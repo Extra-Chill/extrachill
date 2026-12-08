@@ -42,6 +42,7 @@ $checks = array(
 	'AI throttle keys by crawler name with an empty default' => 1 === preg_match( '/map \$http_user_agent \$ai_crawler \{\s*default\s+"";/', $conf ) && str_contains( $conf, 'limit_req_zone $ai_crawler zone=ai_crawlers:1m rate=30r/m;' ),
 	'user-triggered AI fetchers are not throttled' => 1 !== preg_match( '/ChatGPT-User|Claude-User|Perplexity-User"/', (string) preg_replace( '/#.*$/m', '', $conf ) ),
 	'rotating crawler networks share the crawler budget per network' => 1 === preg_match( '/geo \$crawler_net \{\s*default\s+"";/', $conf ) && str_contains( $conf, 'limit_req_zone $crawler_net zone=crawler_nets:1m rate=30r/m;' ) && str_contains( $site, 'limit_req zone=crawler_nets burst=10 nodelay;' ),
+	'82.23.206.0/24 scraper fleet is blocked, not budgeted' => 1 === preg_match( '/geo \$crawler_block_net \{[^}]*^\s*82\.23\.206\.0\/24\s+1;/m', $conf ) && 1 !== preg_match( '/geo \$crawler_net \{[^}]*82\.23\.206\.0\/24/', $conf ) && str_contains( $site, 'if ($crawler_block_net) { return 444; }' ),
 	'AI throttle applies to PHP requests' => str_contains( $site, 'limit_req zone=ai_crawlers burst=10 nodelay;' ),
 );
 
