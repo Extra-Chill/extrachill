@@ -508,7 +508,10 @@ function extrachill_events_door_list_guest_rows( int $event_id, bool $event_gues
 				// Paid tickets are always on the door, even once the ticket
 				// offer or guest list is switched off (extrachill#1702).
 				$is_ticket = ! empty( $pass['order_reference'] );
-				return ( $event_guests || $is_ticket ) && in_array( $pass['status'], array( RsvpPassesTable::STATUS_ACTIVE, RsvpPassesTable::STATUS_REDEEMED ), true );
+				// A door walk-up (extrachill#2392) stays on the door of a
+				// ticket-only show too.
+				$is_walk_up = RsvpPassesTable::is_walk_up( $pass );
+				return ( $event_guests || $is_ticket || $is_walk_up ) && in_array( $pass['status'], array( RsvpPassesTable::STATUS_ACTIVE, RsvpPassesTable::STATUS_REDEEMED ), true );
 			}
 		)
 	);
@@ -552,6 +555,8 @@ function extrachill_events_door_list_guest_rows( int $event_id, bool $event_gues
 			'added_by'        => $added_by ? (string) $added_by->display_name : '',
 			// Read from a photo of a list (extrachill#2231): "Photo import" on the door.
 			'photo_import'    => RsvpPassesTable::is_photo_import( $pass ),
+			// Added and checked in at the door (extrachill#2392): "Door (walk-up)".
+			'walk_up'         => RsvpPassesTable::is_walk_up( $pass ),
 			'code'            => (string) $pass['code'],
 			'status'          => (string) $pass['status'],
 			'redeemed_at'     => ! empty( $pass['redeemed_at'] )

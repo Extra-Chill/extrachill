@@ -223,8 +223,9 @@ function extrachill_events_guest_list_door_rows( array $door_rows ): array {
 /**
  * The source line of a door row (extrachill#2221, #2231): exactly one of
  * the vendor name (an imported buyer), the band name (a band's guest),
- * "Photo import" (read from a photo of a list), or "Added by X" (a name a
- * host typed in). Standing-list rows already read "Name (Venue list)",
+ * "Photo import" (read from a photo of a list), "Door (walk-up), added by
+ * X" (a walk-up door staff added, extrachill#2392), or "Added by X" (a name
+ * a host typed in). Standing-list rows already read "Name (Venue list)",
  * and accounts, tickets, and rows with nothing to say get no line.
  *
  * @param array $row extrachill_events_guest_list_door_rows() row.
@@ -236,6 +237,15 @@ function extrachill_events_door_row_meta( array $row ): string {
 	}
 	if ( ! empty( $row['photo_import'] ) ) {
 		return __( 'Photo import', 'extrachill-events' );
+	}
+	// Added and checked in at the door (extrachill#2392), with the staffer
+	// who did it, so owners can audit walk-ups later.
+	if ( ! empty( $row['walk_up'] ) ) {
+		$added_by = trim( (string) ( $row['added_by'] ?? '' ) );
+		return '' !== $added_by
+			/* translators: %s: name of the door staffer who added the walk-up. */
+			? sprintf( __( 'Door (walk-up), added by %s', 'extrachill-events' ), $added_by )
+			: __( 'Door (walk-up)', 'extrachill-events' );
 	}
 	// A vendor's name or a band's name.
 	$source = trim( (string) ( $row['source'] ?? '' ) );
@@ -493,10 +503,17 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 	// Scan with camera on the Scan a ticket form (extrachill#2360).
 	extrachill_events_door_camera_interactivity();
 	$door_context = array(
-		'eventId'          => $event_id,
-		'doorQuery'        => '',
-		'doorVisible'      => array(),
-		'doorFilterStatus' => '',
+		'eventId'           => $event_id,
+		'doorQuery'         => '',
+		'doorVisible'       => array(),
+		'doorFilterStatus'  => '',
+		// Walk-up add on no match (extrachill#2392).
+		'doorWalkUpName'    => '',
+		'doorWalkUpLabel'   => '',
+		'doorWalkUpBusy'    => false,
+		'doorWalkUpDone'    => false,
+		'doorWalkUpError'   => false,
+		'doorWalkUpMessage' => '',
 	);
 
 	$door_list      = extrachill_events_get_door_list_rows( $event_id );

@@ -532,6 +532,72 @@ function extrachill_events_add_guest_list_name( int $event_id, string $name, str
 }
 
 /**
+ * Door staff add a walk-up the owner OK'd and check them in, in one tap
+ * from the door screen's no-match state (extrachill#2392).
+ *
+ * The pass is an account-less guest pass like a host add, recorded with
+ * the staffer who added it (`issued_by_user_id`) and marked as a walk-up
+ * (RsvpPassesTable::WALK_UP_PREFIX), so the door and the owner's audit read
+ * "Door (walk-up), added by X". It is checked in straight away by the same
+ * staffer through RsvpPassesTable::redeem_for_event().
+ *
+ * The owner already approved this person, so a walk-up skips the guest
+ * list switch and the comp spot cap: the door works on ticket-only shows
+ * and on a full list. Authorization (active door staff, owners and
+ * managers: extrachill_events_user_can_manage_event()) is the caller's job;
+ * the extrachill/add-guest-list-name ability checks it. There is no owner
+ * toggle: anyone who may work the door may already add names through that
+ * ability, so walk-ups are on by default.
+ *
+ * @param int    $event_id      Event post ID.
+ * @param string $name          Walk-up's name as typed in Find a name.
+ * @param int    $staff_user_id Door staffer adding and checking them in.
+ * @return array|WP_Error `{ code, name, walk_up, checked_in, redeemed_at, spots_left, plus_ones }` or an error.
+ */
+function extrachill_events_add_door_walk_up( int $event_id, string $name, int $staff_user_id ) {
+	$post = get_post( $event_id );
+	if ( ! $post || 'data_machine_events' !== $post->post_type ) {
+		return new WP_Error( 'event_not_found', __( 'The event could not be found.', 'extrachill-events' ), array( 'status' => 404 ) );
+	}
+
+	$name = trim( preg_replace( '/\s+/u', ' ', sanitize_text_field( $name ) ) );
+	if ( '' === $name ) {
+		return new WP_Error( 'guest_name_required', __( 'Enter the guest\'s name.', 'extrachill-events' ), array( 'status' => 400 ) );
+	}
+	$name = function_exists( 'mb_substr' ) ? mb_substr( $name, 0, 100 ) : substr( $name, 0, 100 );
+
+	if ( ! class_exists( '\\ExtraChillEvents\\Core\\RsvpPassesTable' ) ) {
+		return new WP_Error( 'guest_list_unavailable', __( 'The guest list is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
+	}
+
+	// No spot cap: the owner approved this person at the door.
+	$pass = \ExtraChillEvents\Core\RsvpPassesTable::issue_anonymous( $event_id, 0, $name, $staff_user_id );
+	if ( ! $pass ) {
+		return new WP_Error( 'walk_up_failed', __( 'Could not add that name. Try again.', 'extrachill-events' ), array( 'status' => 500 ) );
+	}
+
+	$code = (string) $pass['code'];
+	\ExtraChillEvents\Core\RsvpPassesTable::mark_walk_up( $event_id, $code );
+	$redeemed = \ExtraChillEvents\Core\RsvpPassesTable::redeem_for_event( $pass, $event_id, $staff_user_id );
+
+	if ( function_exists( 'extrachill_cache_purge_post' ) ) {
+		extrachill_cache_purge_post( $event_id );
+	}
+
+	$counts = extrachill_events_get_guest_list_counts( $event_id );
+
+	return array(
+		'code'        => $code,
+		'name'        => $name,
+		'walk_up'     => true,
+		'checked_in'  => is_array( $redeemed ),
+		'redeemed_at' => is_array( $redeemed ) ? (string) ( $redeemed['redeemed_at'] ?? '' ) : '',
+		'spots_left'  => isset( $counts['spots_left'] ) ? (int) $counts['spots_left'] : null,
+		'plus_ones'   => array(),
+	);
+}
+
+/**
  * Venue term meta key capping the host "Plus-ones" dropdown (extrachill#2176).
  */
 const EXTRACHILL_EVENTS_MAX_PLUS_ONES_META = '_extrachill_events_max_plus_ones';

@@ -1,7 +1,8 @@
 /**
  * `extrachill/events` guest-list-management piece (extrachill#2030): copy a
  * share link, confirm before a removal submits, open a host screen section
- * from the action row (extrachill#2185), and find a name on the door list.
+ * from the action row (extrachill#2185), find a name on the door list, and
+ * add an owner-approved walk-up from the no-match state (extrachill#2392).
  */
 /* global beforeEach, describe, expect, it, jest */
 
@@ -21,6 +22,8 @@ jest.mock(
 const {
 	foldName,
 	matchingDoorGroups,
+	walkUpName,
+	countWalkUpIn,
 	state,
 	actions,
 } = require( './guest-list-management' );
@@ -131,7 +134,9 @@ describe( 'open a host screen section', () => {
 	} );
 
 	it( 'opens the collapsible the action row link points at', () => {
-		global.__ecElement = document.querySelector( 'a[href="#ec-import-list"]' );
+		global.__ecElement = document.querySelector(
+			'a[href="#ec-import-list"]'
+		);
 
 		actions.openHostSection();
 
@@ -145,7 +150,9 @@ describe( 'open a host screen section', () => {
 
 		actions.openHostSection();
 
-		expect( document.getElementById( 'ec-import-list' ).open ).toBe( false );
+		expect( document.getElementById( 'ec-import-list' ).open ).toBe(
+			false
+		);
 	} );
 } );
 
@@ -239,7 +246,10 @@ describe( 'find a name', () => {
 
 		filter( 'pat', context );
 
-		expect( context ).toEqual( { doorQuery: 'keep', doorVisible: [ 'x' ] } );
+		expect( context ).toEqual( {
+			doorQuery: 'keep',
+			doorVisible: [ 'x' ],
+		} );
 	} );
 } );
 
@@ -286,5 +296,172 @@ describe( 'find a name across list sections', () => {
 
 		expect( guests.hidden ).toBe( false );
 		expect( wholy.hidden ).toBe( false );
+	} );
+} );
+
+describe( 'door walk-up', () => {
+	let input;
+	let button;
+	let context;
+
+	function filter( value ) {
+		input.value = value;
+		global.__ecContext = context;
+		actions.filterDoorList( { target: input } );
+	}
+
+	function respond( ok, body ) {
+		window.fetch = jest.fn( () =>
+			Promise.resolve( {
+				ok,
+				json: () => Promise.resolve( body ),
+			} )
+		);
+	}
+
+	beforeEach( () => {
+		document.body.innerHTML = `
+			<div id="ec-guest-list-door" data-event-id="77">
+				<header>
+					<strong data-door-count="all" data-in="1" data-total="3">1 of 3 in</strong>
+					<input type="search" data-door-list-filter data-no-match="No names match." aria-controls="rows">
+					<button type="button" hidden data-door-walk-up data-walk-up-label="Add &quot;%s&quot; and check in"></button>
+				</header>
+				<div id="rows">
+					<details open data-door-section="s0">
+						<summary>Guest list</summary>
+						<ul><li class="ec-door-list__row" data-door-group="s0-0"><span class="ec-door-list__name">Amy</span></li></ul>
+					</details>
+				</div>
+			</div>`;
+		input = document.querySelector( 'input' );
+		button = document.querySelector( '[data-door-walk-up]' );
+		global.__ecElement = button;
+		context = {
+			eventId: 77,
+			doorQuery: '',
+			doorVisible: [],
+			doorFilterStatus: '',
+			doorWalkUpName: '',
+			doorWalkUpLabel: '',
+			doorWalkUpBusy: false,
+			doorWalkUpDone: false,
+			doorWalkUpError: false,
+			doorWalkUpMessage: '',
+		};
+		state.rsvpPass = {
+			restRoot: 'https://events.example/wp-json/',
+			nonce: 'n0nce',
+			text: { groupCount: '%1$d of %2$d in' },
+		};
+		state.guestListManagement = {
+			walkUpDone: 'Checked in: %s (walk-up)',
+			walkUpRetry: 'Could not add that name. Try again.',
+		};
+	} );
+
+	it( 'offers the typed name only when nothing matches', () => {
+		expect( walkUpName( '  Walk   Up Wendy ', 0 ) ).toBe( 'Walk Up Wendy' );
+		expect( walkUpName( 'Amy', 1 ) ).toBe( '' );
+		expect( walkUpName( '   ', 0 ) ).toBe( '' );
+
+		filter( 'am' );
+		expect( context.doorWalkUpName ).toBe( '' );
+		expect( context.doorWalkUpLabel ).toBe( '' );
+
+		filter( 'Walk Up Wendy' );
+		expect( context.doorFilterStatus ).toBe( 'No names match.' );
+		expect( context.doorWalkUpName ).toBe( 'Walk Up Wendy' );
+		expect( context.doorWalkUpLabel ).toBe(
+			'Add "Walk Up Wendy" and check in'
+		);
+
+		filter( '' );
+		expect( context.doorWalkUpName ).toBe( '' );
+	} );
+
+	it( 'adds and checks in the walk-up in one tap, then clears for the next person', async () => {
+		respond( true, {
+			code: 'WALK1',
+			name: 'Walk Up Wendy',
+			walk_up: true,
+			checked_in: true,
+		} );
+		filter( 'Walk Up Wendy' );
+		global.__ecContext = context;
+
+		await actions.addDoorWalkUp();
+
+		expect( window.fetch ).toHaveBeenCalledTimes( 1 );
+		const [ url, options ] = window.fetch.mock.calls[ 0 ];
+		expect( url ).toBe(
+			'https://events.example/wp-json/wp-abilities/v1/abilities/extrachill/add-guest-list-name/run'
+		);
+		expect( options.method ).toBe( 'POST' );
+		expect( options.headers[ 'X-WP-Nonce' ] ).toBe( 'n0nce' );
+		expect( JSON.parse( options.body ) ).toEqual( {
+			input: { event_id: 77, name: 'Walk Up Wendy', walk_up: true },
+		} );
+
+		expect( context.doorWalkUpDone ).toBe( true );
+		expect( context.doorWalkUpError ).toBe( false );
+		expect( context.doorWalkUpMessage ).toBe(
+			'Checked in: Walk Up Wendy (walk-up)'
+		);
+		expect( context.doorWalkUpBusy ).toBe( false );
+		expect( context.doorWalkUpName ).toBe( '' );
+		expect( context.doorQuery ).toBe( '' );
+		expect( context.doorFilterStatus ).toBe( '' );
+		expect( input.value ).toBe( '' );
+		expect( document.querySelector( '[data-door-section]' ).hidden ).toBe(
+			false
+		);
+
+		const count = document.querySelector( '[data-door-count="all"]' );
+		expect( count.textContent ).toBe( '2 of 4 in' );
+		expect( count.getAttribute( 'data-in' ) ).toBe( '2' );
+		expect( count.getAttribute( 'data-total' ) ).toBe( '4' );
+	} );
+
+	it( 'shows the error and keeps the name for another tap when the add fails', async () => {
+		respond( false, {
+			code: 'event_door_list_forbidden',
+			message: "You are not authorized to manage this event's door list.",
+		} );
+		filter( 'Walk Up Wendy' );
+		global.__ecContext = context;
+
+		await actions.addDoorWalkUp();
+
+		expect( context.doorWalkUpError ).toBe( true );
+		expect( context.doorWalkUpDone ).toBe( false );
+		expect( context.doorWalkUpMessage ).toBe(
+			"You are not authorized to manage this event's door list."
+		);
+		expect( context.doorWalkUpName ).toBe( 'Walk Up Wendy' );
+		expect( context.doorWalkUpBusy ).toBe( false );
+		expect( input.value ).toBe( 'Walk Up Wendy' );
+	} );
+
+	it( 'ignores a second tap while the first is still sending', async () => {
+		respond( true, { name: 'Walk Up Wendy' } );
+		filter( 'Walk Up Wendy' );
+		context.doorWalkUpBusy = true;
+		global.__ecContext = context;
+
+		await actions.addDoorWalkUp();
+
+		expect( window.fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'counts the walk-up in on the sticky header', () => {
+		countWalkUpIn(
+			document.getElementById( 'ec-guest-list-door' ),
+			'%1$d of %2$d in'
+		);
+		expect(
+			document.querySelector( '[data-door-count="all"]' ).textContent
+		).toBe( '2 of 4 in' );
+		expect( () => countWalkUpIn( null, '' ) ).not.toThrow();
 	} );
 } );
