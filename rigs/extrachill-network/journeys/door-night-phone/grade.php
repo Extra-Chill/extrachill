@@ -203,11 +203,18 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 		$ok    = null;
 		if ( is_array( $seen ) ) {
 			$ok = true;
+			// A typo is a different name: the close name is offered in the
+			// status, marked as a different spelling, and never shown as a
+			// matching row (extrachill#2388, Chubes's threat model on #2362).
+			$haystack = 'typo' === $label ? (string) ( $seen['header']['filterStatus'] ?? '' ) : $names;
+			if ( 'typo' === $label && '' !== $names ) {
+				$ok = false;
+			}
 			foreach ( $want as $name ) {
-				$ok = $ok && false !== stripos( $names, $name );
+				$ok = $ok && false !== stripos( $haystack, $name );
 			}
 		}
-		dnp_case( 'p02-search-' . $label, 'Path 2: searching "' . ( $seen['query'] ?? $label ) . '" finds ' . implode( ' and ', $want ) . '.', $ok, array( 'visible' => $names ), sprintf( 'Typed "%s"; the list showed %s (wanted %s)', (string) ( $seen['query'] ?? $label ), '' === $names ? 'no names' : '"' . dnp_clip( $names, 120 ) . '"', implode( ' and ', $want ) ) );
+		dnp_case( 'p02-search-' . $label, ( 'typo' === $label ? 'Path 2: a typo ("' . ( $seen['query'] ?? $label ) . '") matches no row and names ' . implode( ' and ', $want ) . ' as a different spelling.' : 'Path 2: searching "' . ( $seen['query'] ?? $label ) . '" finds ' . implode( ' and ', $want ) . '.' ), $ok, array( 'visible' => $names ), sprintf( 'Typed "%s"; the list showed %s; status "%s" (wanted %s)', (string) ( $seen['query'] ?? $label ), '' === $names ? 'no names' : '"' . dnp_clip( $names, 120 ) . '"', dnp_clip( (string) ( $seen['header']['filterStatus'] ?? '' ), 120 ), implode( ' and ', $want ) ) );
 	}
 	$no_match = dnp_seen( 'p02-search-no-match' );
 	dnp_case(
