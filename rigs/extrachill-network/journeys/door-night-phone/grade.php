@@ -711,7 +711,6 @@ $dnp_known_findings = array(
 	'p02-search-smart-apostrophe' => 'Extra-Chill/extrachill#2388',
 	'p02-search-no-apostrophe'   => 'Extra-Chill/extrachill#2388',
 	'p02-search-typo'            => 'Extra-Chill/extrachill#2388',
-	't-band-count'               => 'Extra-Chill/extrachill#2389',
 	'p05-mistap-undo'            => 'Extra-Chill/extrachill#2391',
 	'p06-walk-up-add'            => 'Extra-Chill/extrachill#2392',
 	'p12-photo'                  => 'Extra-Chill/extrachill#2175',
