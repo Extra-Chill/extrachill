@@ -79,7 +79,7 @@ To add someone, type their email under **Add team member** and tap **Add team me
 
 ## Find a Name
 
-Type part of a name into **Find a name**. It searches every list at once. Only matching names stay on screen, lists with no match are hidden, and a folded list with a match opens, and a plus-one stays with the person they came with. Capital letters and accents don't matter, so "jose" finds "José". If nothing matches, you'll see "No names match."
+Type part of a name into **Find a name**. It searches every list at once. Only matching names stay on screen, lists with no match are hidden, and a folded list with a match opens, and a plus-one stays with the person they came with. Capital letters, accents, apostrophes and hyphens don't matter, so "jose" finds "José" and "obrien" or "o’brien" (the iPhone apostrophe) finds "O'Brien". If nothing matches, you'll see "No names match." If a name on the list is spelled one or two letters differently, you'll see "Not on the list. Close name: Sam Rivera (different spelling)". That name is not a match: check who they are before you search it and check them in.
 
 ## Scan a Pass
 

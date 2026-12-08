@@ -14,6 +14,10 @@
  *   stays visible together when any of its names match. The rows sit in
  *   one collapsible section per list (extrachill#1143); while a query is
  *   typed, a section with a match opens and a section without one hides.
+ *   Matching ignores punctuation, so an iPhone's curly apostrophe
+ *   (`o’brien`) and `obrien` both find O'Brien. With no match, a name one
+ *   or two letters off is named in the status, marked as a different
+ *   spelling and never shown as a match (extrachill#2388).
  *   A band guest's row also matches its band's name (`data-door-band`,
  *   extrachill#2389), so "Door Test Band" finds all of the band's guests.
  *
@@ -27,7 +31,10 @@
 import { store, getContext, getElement } from '@wordpress/interactivity';
 
 /**
- * Fold a name for matching: no accents, lower case, single spaces.
+ * Fold a name for matching: no accents, lower case, single spaces, and no
+ * apostrophes or hyphens. Straight, curly (iPhone Smart Punctuation) and
+ * backtick apostrophes and every hyphen or dash are treated the same, so
+ * `O’Brien`, `O'Brien` and `obrien` fold alike.
  *
  * @param {string} value Text.
  * @return {string} Folded text.
@@ -37,8 +44,21 @@ export function foldName( value ) {
 		.normalize( 'NFD' )
 		.replace( /[\u0300-\u036f]/g, '' )
 		.toLowerCase()
+		.replace( /['`\u00b4\u02bb\u02bc\u2018\u2019\u201b\u2032]/g, '' )
+		.replace( /[-\u2010-\u2015\u2212]/g, '' )
 		.replace( /\s+/g, ' ' )
 		.trim();
+}
+
+/**
+ * Match key: the folded name with only letters and digits, so punctuation
+ * and spacing never decide a match.
+ *
+ * @param {string} value Text.
+ * @return {string} Letters and digits only.
+ */
+export function nameKey( value ) {
+	return foldName( value ).replace( /[^\p{L}\p{N}]/gu, '' );
 }
 
 /**
@@ -50,17 +70,103 @@ export function foldName( value ) {
  * @return {string[]} Matching group keys.
  */
 export function matchingDoorGroups( rows, query ) {
+	const key = nameKey( query );
 	const groups = new Set();
 	rows.forEach( ( row ) => {
 		if (
-			'' === query ||
-			foldName( row.name ).includes( query ) ||
-			( row.band && foldName( row.band ).includes( query ) )
+			'' === key ||
+			nameKey( row.name ).includes( key ) ||
+			( row.band && nameKey( row.band ).includes( key ) )
 		) {
 			groups.add( row.group );
 		}
 	} );
 	return [ ...groups ];
+}
+
+/**
+ * Levenshtein edit distance, giving up once it passes `max`.
+ *
+ * @param {string} a   First key.
+ * @param {string} b   Second key.
+ * @param {number} max Largest distance worth knowing.
+ * @return {number} Distance, or max + 1 when further.
+ */
+export function editDistance( a, b, max ) {
+	if ( Math.abs( a.length - b.length ) > max ) {
+		return max + 1;
+	}
+	let prev = Array.from( { length: b.length + 1 }, ( _, j ) => j );
+	for ( let i = 1; i <= a.length; i++ ) {
+		const cur = [ i ];
+		let rowMin = i;
+		for ( let j = 1; j <= b.length; j++ ) {
+			const cost = a[ i - 1 ] === b[ j - 1 ] ? 0 : 1;
+			cur[ j ] = Math.min(
+				prev[ j ] + 1,
+				cur[ j - 1 ] + 1,
+				prev[ j - 1 ] + cost
+			);
+			rowMin = Math.min( rowMin, cur[ j ] );
+		}
+		if ( rowMin > max ) {
+			return max + 1;
+		}
+		prev = cur;
+	}
+	return prev[ b.length ];
+}
+
+/**
+ * Names close to a query that matched nothing: one letter off for a query of
+ * four or more letters, two off for eight or more. A query is compared with
+ * the whole name and with each word of it. The "+N" of a party row is not
+ * part of the name. Closest first, at most three.
+ *
+ * @param {Array<{group: string, name: string}>} rows  Door rows.
+ * @param {string}                               query Folded query.
+ * @return {string[]} Close names, as written on the list.
+ */
+export function closeDoorNames( rows, query ) {
+	const key = nameKey( query );
+	let max = 0;
+	if ( key.length >= 8 ) {
+		max = 2;
+	} else if ( key.length >= 4 ) {
+		max = 1;
+	}
+	if ( ! max ) {
+		return [];
+	}
+	const found = new Map();
+	rows.forEach( ( row ) => {
+		const name = String( row.name || '' )
+			.replace( /\s*\+\d+\s*$/, '' )
+			.replace( /\s+/g, ' ' )
+			.trim();
+		if ( '' === name ) {
+			return;
+		}
+		const candidates = [ name, ...foldName( name ).split( ' ' ) ];
+		const distance = Math.min(
+			...candidates.map( ( candidate ) =>
+				editDistance( key, nameKey( candidate ), max )
+			)
+		);
+		if ( distance <= max ) {
+			const lower = name.toLowerCase();
+			if (
+				! found.has( lower ) ||
+				found.get( lower ).distance > distance
+			) {
+				found.set( lower, { name, distance } );
+			}
+		}
+	} );
+	return [ ...found.values() ]
+		.sort( ( a, b ) => a.distance - b.distance )
+		.slice( 0, 3 )
+		.map( ( entry ) => entry.name );
 }
 
 /**
@@ -214,9 +320,18 @@ export const { state, actions } = store( 'extrachill/events', {
 
 			context.doorQuery = query;
 			context.doorVisible = visible;
-			context.doorFilterStatus = shown
-				? ''
-				: input.getAttribute( 'data-no-match' ) || '';
+			let status = '';
+			if ( ! shown ) {
+				// A close name is never a match: its row stays hidden and the
+				// status says it is a different spelling.
+				const close = closeDoorNames( rows, query );
+				const template = input.getAttribute( 'data-close-name' ) || '';
+				status =
+					close.length && template.includes( '%s' )
+						? template.replace( '%s', close.join( ', ' ) )
+						: input.getAttribute( 'data-no-match' ) || '';
+			}
+			context.doorFilterStatus = status;
 		},
 	},
 } );

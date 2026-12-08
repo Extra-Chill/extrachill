@@ -5,6 +5,13 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [0.172.5] - 2026-12-08
+
+### Fixed
+- say Save guest list settings when the list is on and confirm the save
+- show an inline error when a door check-in tap does not save
+- keep every name on the door when the guest list is turned off
+
 ## [0.172.4] - 2026-12-08
 
 ### Fixed
