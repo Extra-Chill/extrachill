@@ -17,9 +17,14 @@
  *    staff never see it.
  * 3. The named sections (extrachill#1143): the guest list first, then
  *    each named list, tickets, ticket vendors and standing lists, each A to
- *    Z with its own "X of Y in" in people. Checked-in names are dimmed
- *    (`data-door-in`) and sorted to the end of their section, and
- *    Find a name still finds them. Each row gives the name the whole first
+ *    Z with its own "X of Y in" in people. Checked-in names
+ *    (`data-door-in`) sort to the end of their section, and Find a name
+ *    still finds them. They are not faded (extrachill#2387): each reads
+ *    ALREADY IN in large, high-contrast text with its time and source
+ *    ("Checked in 10:42 pm · Wholly Ticket", `data-door-already-in`, a
+ *    theme notice), and a tap on a name another phone already checked in
+ *    shows the same. A search with no match reads "Not on the list" the
+ *    same way, never small grey text. Each row gives the name the whole first
  *    line, then one small source line (extrachill_events_door_row_meta():
  *    the vendor, the band, "Photo import", or "Added by X"), a compact green
  *    Check in, and Remove tucked in a small More menu.
@@ -107,8 +112,9 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 			<?php endif; ?>
 		</p>
 		<?php if ( count( $door_rows ) > 1 ) : ?>
-			<input type="search" class="ec-door-header__search" autocomplete="off" placeholder="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" aria-label="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" data-door-list-filter data-wp-on--input="actions.filterDoorList" data-no-match="<?php esc_attr_e( 'No names match.', 'extrachill-events' ); ?>" aria-controls="ec-guest-list-door-rows">
-			<p class="ec-door-list__note" role="status" aria-live="polite" data-door-list-filter-status data-wp-text="context.doorFilterStatus"></p>
+			<input type="search" class="ec-door-header__search" autocomplete="off" placeholder="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" aria-label="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" data-door-list-filter data-wp-on--input="actions.filterDoorList" data-no-match="<?php esc_attr_e( 'Not on the list', 'extrachill-events' ); ?>" aria-controls="ec-guest-list-door-rows">
+			<?php // A clear answer at arm's length: large, high-contrast, not small grey text (extrachill#2387). ?>
+			<p class="notice notice-error" role="status" aria-live="polite" hidden data-door-list-filter-status data-wp-bind--hidden="!context.doorFilterStatus" data-wp-text="context.doorFilterStatus"></p>
 		<?php endif; ?>
 	</header>
 
@@ -137,10 +143,13 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 		<div id="ec-guest-list-door-rows">
 			<?php $door_index = 0; ?>
 			<?php foreach ( $door_sections as $door_section ) : ?>
-				<?php $section_count = extrachill_events_door_headcount( $door_section['rows'] ); ?>
+				<?php
+				$section_count = extrachill_events_door_headcount( $door_section['rows'] );
+				$section_title = extrachill_events_door_section_title( $door_section );
+				?>
 				<details open class="ec-door-section" data-door-section="<?php echo esc_attr( (string) $door_section['key'] ); ?>">
 					<summary class="ec-door-section__heading">
-						<span class="ec-door-section__name"><?php echo esc_html( extrachill_events_door_section_title( $door_section ) ); ?></span>
+						<span class="ec-door-section__name"><?php echo esc_html( $section_title ); ?></span>
 						<span class="ec-door-section__count" data-door-count="section" data-in="<?php echo esc_attr( (string) $section_count['in'] ); ?>" data-total="<?php echo esc_attr( (string) $section_count['total'] ); ?>"><?php echo esc_html( extrachill_events_door_headcount_text( $section_count ) ); ?></span>
 					</summary>
 					<ul class="ec-door-list__rows">
@@ -167,8 +176,13 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 									</span>
 									<span class="ec-door-list__actions">
 										<button type="button" class="button-success button-medium ec-door-list__redeem"<?php echo $door_all_in ? ' style="display:none"' : ''; ?> data-wp-on--click="actions.redeemDoorGroupNext" data-wp-bind--disabled="context.busy" data-wp-style--display="context.redeemDisplay"><?php esc_html_e( 'Check in one more', 'extrachill-events' ); ?></button>
-										<button type="button" class="button-success button-medium ec-door-list__checked-in" disabled<?php echo $door_all_in ? '' : ' style="display:none"'; ?> data-wp-style--display="context.checkedDisplay"><?php esc_html_e( 'All checked in', 'extrachill-events' ); ?></button>
+										<?php if ( ! $door_all_in ) : ?>
+											<button type="button" class="button-success button-medium ec-door-list__checked-in" disabled style="display:none" data-wp-style--display="context.checkedDisplay"><?php esc_html_e( 'All checked in', 'extrachill-events' ); ?></button>
+										<?php endif; ?>
 									</span>
+									<?php if ( $door_all_in ) : ?>
+										<p class="notice notice-success" data-door-already-in><strong><?php esc_html_e( 'ALREADY IN', 'extrachill-events' ); ?></strong> <span><?php echo esc_html( extrachill_events_door_rows_checked_in_text( $door_party, $section_title ) ); ?></span></p>
+									<?php endif; ?>
 									<?php if ( $door_rest ) : ?>
 										<details class="ec-door-list__rest">
 											<summary><?php esc_html_e( 'Name the rest', 'extrachill-events' ); ?></summary>
@@ -198,7 +212,8 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 							<?php $door_row = $door_party[0]; ?>
 							<?php
 							$is_attendee  = 'attendee' === $door_row['kind'];
-							$door_row_ctx = extrachill_events_door_row_context( $door_row, $door_index++ );
+							$door_source  = extrachill_events_door_row_source( $door_row, $section_title );
+							$door_row_ctx = extrachill_events_door_row_context( $door_row, $door_index++, $door_source );
 							?>
 							<li class="ec-door-list__row"<?php echo $door_row_in; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static attribute. ?> data-door-group="<?php echo esc_attr( $door_row_ctx['doorGroup'] ); ?>" <?php echo extrachill_events_interactivity_context( $door_row_ctx ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?> data-wp-style--display="state.doorRowDisplay">
 								<span class="ec-door-list__name">
@@ -210,13 +225,14 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 									<?php echo esc_html( (string) $door_row['name'] ); ?>
 								</span>
 								<?php $door_meta = extrachill_events_door_row_meta( $door_row ); ?>
-								<?php if ( '' !== $door_meta ) : ?>
+								<?php if ( $door_row['checked_in'] ) : ?>
+									<?php // ALREADY IN, big and high-contrast, with the time and source (extrachill#2387). ?>
+									<p class="notice notice-success" data-door-already-in><strong><?php esc_html_e( 'ALREADY IN', 'extrachill-events' ); ?></strong> <span><?php echo esc_html( extrachill_events_door_rows_checked_in_text( array( $door_row ), $section_title ) ); ?></span></p>
+								<?php elseif ( '' !== $door_meta ) : ?>
 									<span class="ec-door-list__status"><?php echo esc_html( $door_meta ); ?></span>
 								<?php endif; ?>
 								<span class="ec-door-list__actions">
-									<?php if ( $door_row['checked_in'] ) : ?>
-										<button type="button" class="button-success button-medium ec-door-list__checked-in" disabled><?php esc_html_e( 'Checked in', 'extrachill-events' ); ?></button>
-									<?php else : ?>
+									<?php if ( ! $door_row['checked_in'] ) : ?>
 										<?php if ( $is_attendee ) : ?>
 											<button type="button" class="button-success button-medium ec-door-list__redeem" data-user-id="<?php echo esc_attr( (string) $door_row['user_id'] ); ?>" data-wp-on--click="actions.redeemDoorRow" data-wp-bind--disabled="context.busy" data-wp-style--display="context.redeemDisplay"><?php esc_html_e( 'Check in', 'extrachill-events' ); ?></button>
 										<?php else : ?>
@@ -238,6 +254,10 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 										</details>
 									<?php endif; ?>
 								</span>
+								<?php if ( ! $door_row['checked_in'] ) : ?>
+									<?php // Another phone checked this name in after this page loaded: the tap says so (extrachill#2387). ?>
+									<p class="notice notice-success" role="status" hidden data-door-already-in data-wp-bind--hidden="!context.alreadyIn"><strong><?php esc_html_e( 'ALREADY IN', 'extrachill-events' ); ?></strong> <span data-wp-text="context.alreadyInText"></span></p>
+								<?php endif; ?>
 							</li>
 						<?php endforeach; ?>
 					</ul>

@@ -274,7 +274,7 @@ class RsvpPassAbilities {
 						),
 						'redeemed_time'       => array(
 							'type'        => 'string',
-							'description' => __( 'Check-in time in the site time zone and time format, when redeemed by code or vendor barcode.', 'extrachill-events' ),
+							'description' => __( 'Check-in time in the site time zone and time format.', 'extrachill-events' ),
 						),
 					),
 					'required'   => array( 'already_redeemed' ),
@@ -1067,7 +1067,12 @@ class RsvpPassAbilities {
 			return new \WP_Error( 'rsvp_pass_not_found', __( 'Give a user_id or a pass code.', 'extrachill-events' ), array( 'status' => 400 ) );
 		}
 
-		return RsvpPassesTable::redeem( $event_id, $user_id, get_current_user_id() );
+		$result = RsvpPassesTable::redeem( $event_id, $user_id, get_current_user_id() );
+		if ( is_array( $result ) ) {
+			// The door's ALREADY IN line reads the time (extrachill#2387).
+			$result += array( 'redeemed_time' => self::door_time( (string) ( $result['redeemed_at'] ?? '' ) ) );
+		}
+		return $result;
 	}
 
 	/**

@@ -252,6 +252,81 @@ function extrachill_events_door_row_meta( array $row ): string {
 }
 
 /**
+ * A check-in time as the door reads it ("10:42 pm"), in the site's time
+ * zone and time format (extrachill#2387).
+ *
+ * @param string $checked_in_at MySQL UTC datetime.
+ * @return string '' when there is no time.
+ */
+function extrachill_events_door_time( string $checked_in_at ): string {
+	if ( '' === $checked_in_at ) {
+		return '';
+	}
+	$format = function_exists( 'get_option' ) ? (string) get_option( 'time_format' ) : '';
+	$format = '' !== $format ? $format : 'g:i a';
+	if ( function_exists( 'mysql2date' ) && function_exists( 'get_date_from_gmt' ) ) {
+		return (string) mysql2date( $format, get_date_from_gmt( $checked_in_at ) );
+	}
+	$timestamp = strtotime( $checked_in_at . ' UTC' );
+
+	return false === $timestamp ? '' : gmdate( $format, $timestamp );
+}
+
+/**
+ * Where a door row came from, for its ALREADY IN line (extrachill#2387):
+ * the row's source line (vendor, band, "Photo import", "Added by X"),
+ * else the section it sits in ("Guest list", a named list, "Extra Chill
+ * tickets").
+ *
+ * @param array  $row           extrachill_events_guest_list_door_rows() row.
+ * @param string $section_title extrachill_events_door_section_title() of the row's section.
+ * @return string
+ */
+function extrachill_events_door_row_source( array $row, string $section_title = '' ): string {
+	$meta = extrachill_events_door_row_meta( $row );
+
+	return '' !== $meta ? $meta : trim( $section_title );
+}
+
+/**
+ * "Checked in 10:42 pm · Wholly Ticket" under ALREADY IN (extrachill#2387).
+ * Either part may be missing; with neither it reads "Checked in".
+ *
+ * @param string $time   extrachill_events_door_time() result.
+ * @param string $source extrachill_events_door_row_source() result.
+ * @return string
+ */
+function extrachill_events_door_checked_in_text( string $time, string $source ): string {
+	$text = '' !== $time
+		/* translators: %s: check-in time. */
+		? sprintf( __( 'Checked in %s', 'extrachill-events' ), $time )
+		: __( 'Checked in', 'extrachill-events' );
+
+	return '' !== $source ? $text . ' · ' . $source : $text;
+}
+
+/**
+ * The ALREADY IN line for checked-in door rows (extrachill#2387): the
+ * latest check-in time among them and where the first came from.
+ *
+ * @param array[] $rows          Checked-in door rows, primary first.
+ * @param string  $section_title extrachill_events_door_section_title() of their section.
+ * @return string
+ */
+function extrachill_events_door_rows_checked_in_text( array $rows, string $section_title = '' ): string {
+	$latest = '';
+	foreach ( $rows as $row ) {
+		$at = (string) ( $row['checked_in_at'] ?? '' );
+		if ( $at > $latest ) {
+			$latest = $at;
+		}
+	}
+	$first = array_values( $rows )[0] ?? array();
+
+	return extrachill_events_door_checked_in_text( extrachill_events_door_time( $latest ), extrachill_events_door_row_source( $first, $section_title ) );
+}
+
+/**
  * People in and on the list (extrachill#2231). Every pass is one person:
  * each ticket of a multi-ticket order and each plus-one counts on its own.
  *

@@ -14,6 +14,9 @@
  *   stays visible together when any of its names match. The rows sit in
  *   one collapsible section per list (extrachill#1143); while a query is
  *   typed, a section with a match opens and a section without one hides.
+ *   No match sets `doorFilterStatus` to "Not on the list", which the door
+ *   shows as a large theme notice (extrachill#2387). Only the name counts
+ *   as a match, never a row's ALREADY IN line.
  *
  * Server half: inc/core/interactivity-rsvp-pass.php
  * (extrachill_events_guest_list_management_interactivity()).
@@ -209,7 +212,7 @@ export const { state, actions } = store( 'extrachill/events', {
 			context.doorVisible = visible;
 			context.doorFilterStatus = shown
 				? ''
-				: input.getAttribute( 'data-no-match' ) || '';
+				: input.getAttribute( 'data-no-match' ) || 'Not on the list';
 		},
 	},
 } );
