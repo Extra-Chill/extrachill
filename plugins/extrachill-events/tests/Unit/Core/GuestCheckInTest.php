@@ -735,7 +735,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->as_user( self::HOST_ID );
 
 		$door = $this->host_screen_html();
-		$this->assertStringContainsString( '<span class="ec-door-header__status" data-guest-list-status>Guest list off</span>', $door, 'On/off is small status text on the door (extrachill#2231).' );
+		$this->assertStringContainsString( '<span class="ec-door-header__status" data-guest-list-status>Guest list closed to new names</span>', $door, 'Off only closes the list to new names (extrachill#2231, #2386).' );
 		$this->assertStringNotContainsString( 'ec_guest_list_toggle', $door, 'The switch lives in Setup.' );
 
 		$setup    = $this->setup_screen_html();

@@ -215,7 +215,7 @@ $photo_names = null !== $image_review && $image_review['count'] > 0;
 			<input type="hidden" name="enabled" value="<?php echo $guest_list_on ? '0' : '1'; ?>">
 			<?php wp_nonce_field( 'ec_guest_list_toggle_' . $event_id, '_wpnonce', false ); ?>
 			<p>
-				<?php echo esc_html( $guest_list_on ? __( 'The guest list is on.', 'extrachill-events' ) : __( 'The guest list is off.', 'extrachill-events' ) ); ?>
+				<?php echo esc_html( $guest_list_on ? __( 'The guest list is on. Turning it off closes it to new names; everyone already on it stays on the door.', 'extrachill-events' ) : __( 'The guest list is closed to new names. Everyone already on it stays on the door.', 'extrachill-events' ) ); ?>
 				<?php if ( $guest_list_on ) : ?>
 					<button type="submit" class="button-secondary button-small" role="switch" aria-checked="true"><?php esc_html_e( 'Turn off', 'extrachill-events' ); ?></button>
 				<?php else : ?>

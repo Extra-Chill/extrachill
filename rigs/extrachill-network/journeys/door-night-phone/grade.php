@@ -703,7 +703,6 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
  * Pins come off as the issues are fixed (the run reports them as `unpin`).
  */
 $dnp_known_findings = array(
-	'p16-list-off-door-works'    => 'Extra-Chill/extrachill#2386',
 	't-already-in'               => 'Extra-Chill/extrachill#2387',
 	't-already-in-wholly'        => 'Extra-Chill/extrachill#2387',
 	't-not-on-list-clear'        => 'Extra-Chill/extrachill#2387',

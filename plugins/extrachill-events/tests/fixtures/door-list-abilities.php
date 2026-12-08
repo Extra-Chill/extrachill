@@ -54,7 +54,7 @@ namespace {
 	function wp_register_ability( $name, $args ) {
 		$GLOBALS['door_abilities'][ $name ] = $args; }
 	function extrachill_events_perk_enabled( $id ) {
-		return true; }
+		return $GLOBALS['door_perk_enabled'] ?? true; }
 	function extrachill_events_get_perk_text( $id ) {
 		return 'Entry'; }
 	function extrachill_events_get_guest_list_counts( $id ) {
@@ -77,7 +77,7 @@ namespace {
 		return $date; }
 	function get_option( $key ) {
 		return 'Y-m-d'; }
-	function extrachill_events_door_list_guest_rows( $event, $enabled ): array {
+	function extrachill_events_door_list_guest_rows( $event ): array {
 		$rows = array();
 		foreach ( RsvpPassesTable::$passes as $code => $pass ) {
 			if ( 'RSVP' === $code ) {
@@ -152,5 +152,10 @@ namespace {
 		verify( ! $first['already_redeemed'] && $second['already_redeemed'] && $first['redeemed_at'] === $second['redeemed_at'], 'Double tap ' . $row['kind'] );
 	}
 	verify( 5 === $ability->get_event_door_list( array( 'event_id' => 100 ) )['checked_in'], 'Updated event pass count' );
+	// Guest list off mid-night (extrachill#2386): every row, the account
+	// RSVP's pass included, stays on the door with its check-in.
+	$GLOBALS['door_perk_enabled'] = false;
+	$off                          = $ability->get_event_door_list( array( 'event_id' => 100 ) );
+	verify( 7 === $off['total'] && 5 === $off['checked_in'] && in_array( 'attendee', array_column( $off['rows'], 'kind' ), true ), 'Guest list off keeps every name' );
 	echo 'door contract passed';
 }
