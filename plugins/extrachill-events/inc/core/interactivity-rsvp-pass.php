@@ -134,10 +134,55 @@ function extrachill_events_door_row_context( array $door_row, int $index ): arra
  */
 function extrachill_events_door_scan_context(): array {
 	return array(
-		'scanBusy'    => false,
-		'scanMessage' => '',
-		'scanError'   => false,
-		'scanSuccess' => false,
+		'scanBusy'       => false,
+		'scanMessage'    => '',
+		'scanError'      => false,
+		'scanSuccess'    => false,
+		// Scan with camera (extrachill#2360, door-camera piece).
+		'cameraOn'       => false,
+		'cameraStarting' => false,
+		'cameraError'    => false,
+		'cameraMessage'  => '',
+	);
+}
+
+/**
+ * Enqueue the door-camera piece (extrachill#2360) and seed
+ * `state.doorCamera`: the bundled QR decoder for browsers without
+ * BarcodeDetector (loaded only when the camera starts) and the camera copy.
+ */
+function extrachill_events_door_camera_interactivity(): void {
+	extrachill_events_interactivity_enqueue( 'door-camera' );
+
+	if ( ! function_exists( 'wp_interactivity_state' ) ) {
+		return;
+	}
+
+	wp_interactivity_state( EXTRACHILL_EVENTS_STORE, array( 'doorCamera' => extrachill_events_door_camera_default_state() ) );
+}
+
+/**
+ * `state.doorCamera`: decoder URL and copy.
+ *
+ * @return array<string, mixed>
+ */
+function extrachill_events_door_camera_default_state(): array {
+	$decoder = 'assets/js/lib/jsqr.min.js';
+	$path    = dirname( __DIR__, 2 ) . '/' . $decoder;
+	$url     = defined( 'EXTRACHILL_EVENTS_PLUGIN_URL' ) ? EXTRACHILL_EVENTS_PLUGIN_URL . $decoder : '';
+	if ( '' !== $url && file_exists( $path ) ) {
+		$url .= '?ver=' . (string) filemtime( $path );
+	}
+
+	return array(
+		'decoderUrl' => $url,
+		'text'       => array(
+			'unsupported' => __( 'This browser cannot open the camera. Type the code or use a scanner.', 'extrachill-events' ),
+			'denied'      => __( 'Camera access was blocked. Allow the camera for this site in your browser settings, or type the code.', 'extrachill-events' ),
+			'noCamera'    => __( 'No camera found on this device. Type the code or use a scanner.', 'extrachill-events' ),
+			'busy'        => __( 'The camera is in use by another app. Close it and try again.', 'extrachill-events' ),
+			'failed'      => __( 'Could not start the camera. Type the code or use a scanner.', 'extrachill-events' ),
+		),
 	);
 }
 

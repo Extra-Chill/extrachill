@@ -490,6 +490,8 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 	// (guest-list-management piece).
 	extrachill_events_rsvp_pass_interactivity();
 	extrachill_events_guest_list_management_interactivity( __( 'Share link copied.', 'extrachill-events' ) );
+	// Scan with camera on the Scan a ticket form (extrachill#2360).
+	extrachill_events_door_camera_interactivity();
 	$door_context = array(
 		'eventId'          => $event_id,
 		'doorQuery'        => '',
