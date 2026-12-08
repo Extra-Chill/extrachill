@@ -126,6 +126,16 @@ helpers that rebuild the current URL (`paginate_links()`, `add_query_arg()` with
 no URL) can copy them into links in the cached HTML. That is cosmetic, not a
 privacy leak.
 
+## Device-split homepage key (#2375)
+
+The homepage (`/` on any host) renders different HTML for mobile user agents
+(Latest Stories thumbnails), so its cache key gets a `#mobile` or `#desktop`
+suffix from `$page_cache_device`. The UA rules mirror
+`extrachill_cache_device_class()` in extrachill-cache, which also keys the PHP
+page cache: tablets and unrecognised UAs are desktop. Every other path keeps its
+device-less key. If you change the regex in one place, change it in the other;
+`nginx-page-cache-smoke.php` checks that they match.
+
 ## Anonymous PHP admission control (#2361)
 
 Anonymous PHP is bounded by request class, not by user agent, so a new crawler

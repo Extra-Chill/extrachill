@@ -327,6 +327,26 @@ if ( ! function_exists( 'extrachill_cache_is_mobile_request' ) ) {
 	}
 }
 
+if ( ! function_exists( 'extrachill_cache_device_class' ) ) {
+	/**
+	 * Shared device class for the current request: 'mobile' or 'desktop'.
+	 *
+	 * This is the single device check for the network. The page cache keys
+	 * stored pages by it (drop-in serve + WP-layer store), so any template that
+	 * renders different markup per device MUST branch on this helper — and only
+	 * this helper — or a cached variant could be served to the wrong device.
+	 * Tablets and ambiguous UAs are 'desktop'.
+	 *
+	 * Callers outside this plugin should guard with function_exists() and fall
+	 * back to desktop behavior.
+	 *
+	 * @return string 'mobile' or 'desktop'.
+	 */
+	function extrachill_cache_device_class() {
+		return extrachill_cache_is_mobile_request() ? 'mobile' : 'desktop';
+	}
+}
+
 if ( ! function_exists( 'extrachill_cache_read' ) ) {
 	/**
 	 * Read a cached payload if present and fresh.

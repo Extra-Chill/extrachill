@@ -16,6 +16,11 @@ $wire_items      = extrachill_blog_get_wire_latest( 4 );
 $wire_url        = ec_get_site_url( 'wire' );
 $location_counts = extrachill_blog_get_location_event_counts();
 $events_url      = ec_get_site_url( 'events' );
+
+// Device class is owned by extrachill-cache, which keys cached pages by the
+// same check, so mobile/desktop variants of this markup never cross-serve.
+// Without it, fall back to desktop markup.
+$story_device = function_exists( 'extrachill_cache_device_class' ) ? extrachill_cache_device_class() : 'desktop';
 ?>
 <div class="full-width-breakout ec-edge-shell">
 	<div class="home-3x3-grid">
@@ -69,10 +74,17 @@ $events_url      = ec_get_site_url( 'events' );
 				$story_title = (string) get_the_title( $story_post->ID );
 				$story_date  = (string) get_the_date( '', $story_post->ID );
 				++$story_index;
+				// Desktop: lead thumbnail on story 1 only (keeps columns equal height).
+				// Mobile: stories 2+ also get a compact thumbnail.
+				$story_has_thumb  = has_post_thumbnail( $story_post->ID );
+				$story_compact    = $story_has_thumb && 1 !== $story_index && 'mobile' === $story_device;
+				$story_card_class = 'home-3x3-card home-3x3-card-link' . ( $story_compact ? ' home-3x3-card-compact' : '' );
 				?>
-			<a href="<?php echo esc_url( $story_permalink ); ?>" class="home-3x3-card home-3x3-card-link" aria-label="<?php echo esc_attr( $story_title ); ?>">
-				<?php if ( 1 === $story_index && has_post_thumbnail( $story_post->ID ) ) : ?>
+			<a href="<?php echo esc_url( $story_permalink ); ?>" class="<?php echo esc_attr( $story_card_class ); ?>" aria-label="<?php echo esc_attr( $story_title ); ?>">
+				<?php if ( 1 === $story_index && $story_has_thumb ) : ?>
 				<span class="home-3x3-thumb"><?php echo get_the_post_thumbnail( $story_post->ID, 'medium' ); ?></span>
+				<?php elseif ( $story_compact ) : ?>
+				<span class="home-3x3-thumb home-3x3-thumb-compact"><?php echo get_the_post_thumbnail( $story_post->ID, 'thumbnail' ); ?></span>
 				<?php endif; ?>
 				<span class="home-3x3-title"><?php echo esc_html( $story_title ); ?></span>
 				<span class="home-3x3-meta"><?php echo esc_html( $story_date ); ?></span>

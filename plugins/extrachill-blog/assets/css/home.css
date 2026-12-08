@@ -270,6 +270,32 @@
     transition: box-shadow 0.18s, transform 0.18s;
 }
 
+/* Mobile-only (server-rendered for the mobile device class): compact
+   thumbnail beside the title/meta for Latest Stories items 2+. */
+.home-3x3-card-compact {
+    display: grid;
+    grid-template-columns: 64px minmax(0, 1fr);
+    grid-template-rows: auto auto;
+    column-gap: var(--spacing-sm);
+    align-items: start;
+}
+
+.home-3x3-card-compact .home-3x3-thumb-compact {
+    grid-row: 1 / span 2;
+}
+
+.home-3x3-card-compact .home-3x3-title,
+.home-3x3-card-compact .home-3x3-meta {
+    grid-column: 2;
+}
+
+.home-3x3-thumb-compact img {
+    width: 64px;
+    height: 64px;
+    margin-bottom: 0;
+    border-radius: var(--border-radius-md);
+}
+
 .home-3x3-card-link:hover,
 .home-3x3-card-link:focus {
     box-shadow: 0 8px 32px rgba(83,148,11,0.15), 0 2px 12px rgba(0,0,0,0.09);

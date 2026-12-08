@@ -2,7 +2,13 @@
   "auto_cleanup": false,
   "changelog_target": "docs/CHANGELOG.md",
   "extensions": {
-    "wordpress": {}
+    "wordpress": {
+      "settings": {
+        "standalone_php_test_paths": [
+          "tests/homepage-story-thumbnails-standalone.php"
+        ]
+      }
+    }
   },
   "id": "extrachill-blog",
   "remote_path": "wp-content/plugins/extrachill-blog",
