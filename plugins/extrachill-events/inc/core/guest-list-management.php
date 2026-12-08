@@ -101,7 +101,8 @@ function extrachill_events_save_guest_list_management(): void {
 		wp_die( esc_html( $result->get_error_message() ), '', array( 'response' => 400 ) );
 	}
 
-	wp_safe_redirect( extrachill_events_guest_list_host_tools_url( $event_id, 'ec-guest-list-management' ) );
+	// Back to Setup with Guest list settings open and a saved notice (extrachill#2393).
+	wp_safe_redirect( extrachill_events_guest_list_host_tools_url( $event_id, 'ec-guest-list-management', array( 'ec_guest_list_saved' => '1' ) ) );
 	exit;
 }
 add_action( 'admin_post_ec_guest_list_settings', 'extrachill_events_save_guest_list_management' );

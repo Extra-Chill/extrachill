@@ -57,6 +57,8 @@ require_once dirname( __DIR__, 3 ) . '/inc/core/VenueMembershipRepository.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/owner-guest-list.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/RsvpPassAbilities.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/OwnerGuestListAbilities.php';
+// Who may undo a check-in at the door (extrachill#2391).
+require_once dirname( __DIR__, 3 ) . '/inc/core/guest-list-door.php';
 
 /** Stateful $wpdb for the passes and pass check-ins tables, and membership lookups. */
 final class OwnerGuestListFakeWpdb {
@@ -165,6 +167,24 @@ final class OwnerGuestListFakeWpdb {
 			}
 			$this->tables[ $table ][ $index ] = array_merge( $row, $data );
 			++$count;
+		}
+		return $count;
+	}
+
+	public function delete( $table, $where ) {
+
+		$count = 0;
+		foreach ( $this->rows( $table ) as $index => $row ) {
+			foreach ( $where as $key => $value ) {
+				if ( (string) ( $row[ $key ] ?? '' ) !== (string) $value ) {
+					continue 2;
+				}
+			}
+			unset( $this->tables[ $table ][ $index ] );
+			++$count;
+		}
+		if ( isset( $this->tables[ $table ] ) ) {
+			$this->tables[ $table ] = array_values( $this->tables[ $table ] );
 		}
 		return $count;
 	}
@@ -633,7 +653,9 @@ final class OwnerGuestListTest extends PHPUnit\Framework\TestCase {
 		$this->assertFileDoesNotExist( dirname( __DIR__, 3 ) . '/templates/door-list.php', 'The event-page door list is gone (extrachill#1702).' );
 
 		$integration = (string) file_get_contents( dirname( __DIR__, 3 ) . '/inc/core/rsvp-pass-integration.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level read.
-		$this->assertStringContainsString( "extrachill_events_door_list_guest_rows( \$event_id, '' !== \$guest_list_url )", $integration );
+		// The guest list switch never hides names already on the list (extrachill#2386).
+		$this->assertStringContainsString( 'extrachill_events_door_list_guest_rows( $event_id )', $integration );
+		$this->assertStringNotContainsString( '$perk_enabled && class_exists', $integration, 'Account passes stay on the door with the guest list off.' );
 	}
 
 	public function test_scan_view_for_tonight_show(): void {
@@ -710,7 +732,142 @@ final class OwnerGuestListTest extends PHPUnit\Framework\TestCase {
 		$this->assertSame( array( 'redeemed', 'redeemed' ), array_column( $rows, 'status' ) );
 		$this->assertArrayNotHasKey( 'owner_list', $rows['Jo'] );
 		$this->assertTrue( $rows['Sam (Venue list)']['owner_list'] );
-		$this->assertSame( array( 'Sam (Venue list)' ), array_column( extrachill_events_door_list_guest_rows( self::VENUE_SHOW, false ), 'label' ), 'No guest list page: only the standing list.' );
+
+		// Guest list off mid-night (extrachill#2386): Jo, added while it was
+		// on, stays next to the standing list and keeps the check-in.
+		$GLOBALS['event_perk_test']['meta'][ self::VENUE_SHOW ]['_extrachill_event_perk_enabled'] = false;
+		$this->assertEqualsCanonicalizing( array( 'Jo', 'Sam (Venue list)' ), array_column( extrachill_events_door_list_guest_rows( self::VENUE_SHOW ), 'label' ), 'Turning the guest list off never drops existing names.' );
+	}
+
+	private function undo( int $event_id, string $code = '', int $user_id = 0 ) {
+		return ( new RsvpPassAbilities() )->redeem_event_pass(
+			array(
+				'event_id' => $event_id,
+				'code'     => $code,
+				'user_id'  => $user_id,
+				'undo'     => true,
+			)
+		);
+	}
+
+	/** Set a per-event pass's check-in time and who made it. */
+	private function backdate_redeem( string $code, int $seconds_ago, int $by_user_id ): void {
+		$pass = RsvpPassesTable::find_by_code( $code );
+		$this->db->update(
+			RsvpPassesTable::table_name(),
+			array(
+				'redeemed_at'         => gmdate( 'Y-m-d H:i:s', time() - $seconds_ago ),
+				'redeemed_by_user_id' => $by_user_id,
+			),
+			array( 'id' => $pass['id'] )
+		);
+	}
+
+	public function test_door_staff_undo_a_mistapped_check_in_and_the_right_guest_checks_in(): void {
+		$this->as_user( self::VENUE_MEMBER );
+		$morgan  = RsvpPassesTable::issue_anonymous( self::VENUE_SHOW, 0, 'Mistap Morgan', self::VENUE_MEMBER );
+		$morgana = RsvpPassesTable::issue_anonymous( self::VENUE_SHOW, 0, 'Mistap Morgana', self::VENUE_MEMBER );
+
+		$this->assertFalse( $this->redeem( self::VENUE_SHOW, $morgan['code'] )['already_redeemed'], 'The mis-tap.' );
+		$this->assertSame( 1, RsvpPassesTable::count_for_event( self::VENUE_SHOW )['checked_in'] );
+
+		$undone = $this->undo( self::VENUE_SHOW, $morgan['code'] );
+		$this->assertIsArray( $undone );
+		$this->assertTrue( $undone['undone'] );
+		$this->assertSame( 'Mistap Morgan', $undone['name'] );
+		$this->assertSame( $morgan['code'], $undone['code'] );
+		$pass = RsvpPassesTable::find_by_code( $morgan['code'] );
+		$this->assertSame( 'active', $pass['status'], 'Morgan is not in any more.' );
+		$this->assertNull( $pass['redeemed_at'] );
+		$this->assertNull( $pass['redeemed_by_user_id'] );
+		$this->assertSame( 0, RsvpPassesTable::count_for_event( self::VENUE_SHOW )['checked_in'], 'The counts are restored.' );
+
+		$this->assertFalse( $this->undo( self::VENUE_SHOW, $morgan['code'] )['undone'], 'A second Undo tap changes nothing.' );
+
+		$this->assertFalse( $this->redeem( self::VENUE_SHOW, $morgana['code'] )['already_redeemed'], 'The right guest checks in.' );
+		$this->assertFalse( $this->redeem( self::VENUE_SHOW, $morgan['code'] )['already_redeemed'], 'When the real Morgan arrives, they are not already in.' );
+		$this->assertSame( 2, RsvpPassesTable::count_for_event( self::VENUE_SHOW )['checked_in'] );
+	}
+
+	public function test_undo_is_scoped_to_the_staffer_the_window_and_managers(): void {
+		$other_staff = 24;
+		$this->seed_venue_member( $other_staff, self::VENUE_ID );
+		$guest = RsvpPassesTable::issue_anonymous( self::VENUE_SHOW, 0, 'Jo', self::ADMIN_ID );
+		$this->as_user( self::VENUE_MEMBER );
+		$this->redeem( self::VENUE_SHOW, $guest['code'] );
+
+		// Another door staffer, past the window: refused, nothing changes.
+		$this->backdate_redeem( $guest['code'], 600, self::VENUE_MEMBER );
+		$this->as_user( $other_staff );
+		$denied = $this->undo( self::VENUE_SHOW, $guest['code'] );
+		$this->assertInstanceOf( WP_Error::class, $denied );
+		$this->assertSame( 'check_in_undo_forbidden', $denied->get_error_code() );
+		$this->assertSame( 403, $denied->get_error_data()['status'] );
+		$this->assertSame( 'redeemed', RsvpPassesTable::find_by_code( $guest['code'] )['status'] );
+
+		// Inside the window anyone at the door may undo it.
+		$this->backdate_redeem( $guest['code'], 30, self::VENUE_MEMBER );
+		$this->assertTrue( extrachill_events_user_can_undo_check_in( $other_staff, self::VENUE_SHOW, gmdate( 'Y-m-d H:i:s', time() - 30 ), self::VENUE_MEMBER ) );
+		$this->assertTrue( $this->undo( self::VENUE_SHOW, $guest['code'] )['undone'] );
+
+		// The staffer who made the check-in may undo it any time.
+		$this->as_user( self::VENUE_MEMBER );
+		$this->redeem( self::VENUE_SHOW, $guest['code'] );
+		$this->backdate_redeem( $guest['code'], 3600, self::VENUE_MEMBER );
+		$this->assertTrue( $this->undo( self::VENUE_SHOW, $guest['code'] )['undone'] );
+
+		// Owners and managers may undo any check-in.
+		$this->redeem( self::VENUE_SHOW, $guest['code'] );
+		$this->backdate_redeem( $guest['code'], 3600, $other_staff );
+		$this->as_user( self::ADMIN_ID );
+		$this->assertTrue( $this->undo( self::VENUE_SHOW, $guest['code'] )['undone'] );
+
+		// Never past the redeem-event-pass gate.
+		$this->assertFalse( extrachill_events_user_can_undo_check_in( self::OUTSIDER, self::VENUE_SHOW, gmdate( 'Y-m-d H:i:s' ), self::OUTSIDER ) );
+		$this->as_user( self::OUTSIDER );
+		$this->assertInstanceOf( WP_Error::class, ( new RsvpPassAbilities() )->can_manage_door_list( array( 'event_id' => self::VENUE_SHOW ) ) );
+	}
+
+	public function test_undo_finds_only_this_shows_pass(): void {
+		$this->as_user( self::VENUE_MEMBER );
+		$guest = RsvpPassesTable::issue_anonymous( self::VENUE_SHOW, 0, 'Jo', self::VENUE_MEMBER );
+		$this->redeem( self::VENUE_SHOW, $guest['code'] );
+
+		$this->assertSame( 'rsvp_pass_not_found', $this->undo( self::VENUE_SHOW_2, $guest['code'] )->get_error_code() );
+		$this->assertSame( 'rsvp_pass_not_found', $this->undo( self::VENUE_SHOW, 'ZZZZZ-ZZZZZ-ZZZZZ' )->get_error_code() );
+		$this->assertSame( 'rsvp_pass_not_found', $this->undo( self::VENUE_SHOW )->get_error_code() );
+		$this->assertSame( 'redeemed', RsvpPassesTable::find_by_code( $guest['code'] )['status'] );
+
+		// An account's pass undoes by user ID.
+		$this->db->tables[ RsvpPassesTable::table_name() ][] = array(
+			'id'                  => 9001,
+			'event_id'            => self::VENUE_SHOW,
+			'user_id'             => 55,
+			'code'                => 'ACCT1-ACCT1-ACCT1',
+			'status'              => 'redeemed',
+			'redeemed_at'         => gmdate( 'Y-m-d H:i:s' ),
+			'redeemed_by_user_id' => self::VENUE_MEMBER,
+		);
+		$this->assertTrue( $this->undo( self::VENUE_SHOW, '', 55 )['undone'] );
+		$this->assertSame( 'active', RsvpPassesTable::find_for_user_event( self::VENUE_SHOW, 55 )['status'] );
+	}
+
+	public function test_undo_removes_a_standing_list_check_in_at_this_show_only(): void {
+		$sam = $this->add_to_venue_list( 'Sam' );
+		$this->as_user( self::VENUE_MEMBER );
+		$this->redeem( self::VENUE_SHOW, $sam['code'] );
+		$this->redeem( self::VENUE_SHOW_2, $sam['code'] );
+
+		$undone = $this->undo( self::VENUE_SHOW, $sam['code'] );
+		$this->assertTrue( $undone['undone'] );
+		$this->assertSame( 'Sam', $undone['name'] );
+		$this->assertNull( RsvpPassesTable::find_checkin( (int) $sam['member_id'], self::VENUE_SHOW ), 'The check-in record is gone.' );
+		$this->assertNotNull( RsvpPassesTable::find_checkin( (int) $sam['member_id'], self::VENUE_SHOW_2 ), 'Other shows keep theirs.' );
+		$this->assertSame( 'active', RsvpPassesTable::find_by_code( $sam['code'] )['status'], 'Still on the standing list.' );
+		$this->assertSame( 'active', $this->owner_door_rows( self::VENUE_SHOW )[0]['status'] );
+
+		$this->assertFalse( $this->undo( self::VENUE_SHOW, $sam['code'] )['undone'] );
+		$this->assertFalse( $this->redeem( self::VENUE_SHOW, $sam['code'] )['already_redeemed'], 'Checks in fresh.' );
 	}
 
 	public function test_owner_pass_storage_shape(): void {

@@ -956,6 +956,48 @@ final class RsvpPassesTable {
 		return $marked;
 	}
 
+	/** Idempotency-key prefix marking a walk-up door staff added at the door (extrachill#2392). */
+	const WALK_UP_PREFIX = 'walkup:';
+
+	/**
+	 * Whether a pass is a walk-up added and checked in from the door screen
+	 * (extrachill#2392), so the door's source line reads "Door (walk-up)".
+	 *
+	 * @param array $pass Pass row.
+	 * @return bool
+	 */
+	public static function is_walk_up( array $pass ): bool {
+		return 0 === strpos( (string) ( $pass['idempotency_key'] ?? '' ), self::WALK_UP_PREFIX );
+	}
+
+	/**
+	 * Mark a freshly added account-less pass as a door walk-up
+	 * (extrachill#2392). Only a pass with no idempotency key yet is touched.
+	 *
+	 * @param int    $event_id Event post ID.
+	 * @param string $code     Pass code the door just added.
+	 * @return bool Whether the pass was marked.
+	 */
+	public static function mark_walk_up( int $event_id, string $code ): bool {
+		if ( '' === $code ) {
+			return false;
+		}
+
+		global $wpdb;
+		$updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table write; cache is purged by the caller.
+			self::table_name(),
+			array( 'idempotency_key' => substr( self::WALK_UP_PREFIX . $event_id . ':' . $code, 0, 191 ) ),
+			array(
+				'event_id'        => $event_id,
+				'code'            => $code,
+				'user_id'         => null,
+				'idempotency_key' => null,
+			)
+		);
+
+		return false !== $updated && $updated > 0;
+	}
+
 	/** Count live paid passes for an event (active or checked in). */
 	public static function paid_ticket_count( int $event_id ): int {
 		global $wpdb;
@@ -1443,6 +1485,63 @@ final class RsvpPassesTable {
 			'redeemed_at'         => (string) $existing['checked_in_at'],
 			'redeemed_by_user_id' => (int) ( $existing['checked_in_by_user_id'] ?? 0 ),
 		);
+	}
+
+	/**
+	 * Undo an owner pass's check-in at one event (extrachill#2391): the
+	 * check-in record is deleted, so the pass checks in fresh at the next tap.
+	 * Authorization is the caller's job.
+	 *
+	 * @param int $pass_id  Owner pass ID.
+	 * @param int $event_id Event post ID.
+	 * @return bool Whether a check-in was removed.
+	 */
+	public static function undo_check_in( int $pass_id, int $event_id ): bool {
+		global $wpdb;
+
+		$deleted = $wpdb->delete( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table write; door state is live.
+			self::checkins_table_name(),
+			array(
+				'pass_id'  => $pass_id,
+				'event_id' => $event_id,
+			)
+		);
+
+		return false !== $deleted && $deleted > 0;
+	}
+
+	/**
+	 * Undo a per-event pass's check-in (extrachill#2391): a redeemed pass goes
+	 * back to active with no redemption, so the door counts it as not in and
+	 * Check in works again. Atomic: the WHERE status='redeemed' clause is the
+	 * compare-and-set, so two undo taps restore it once. Authorization is the
+	 * caller's job.
+	 *
+	 * @param array $pass Pass row.
+	 * @return bool Whether this call undid the check-in.
+	 */
+	public static function undo_redeem( array $pass ): bool {
+		global $wpdb;
+
+		if ( self::STATUS_REDEEMED !== (string) ( $pass['status'] ?? '' ) || empty( $pass['id'] ) ) {
+			return false;
+		}
+
+		$updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Atomic CAS on status; door state is live.
+			self::table_name(),
+			array(
+				'status'              => self::STATUS_ACTIVE,
+				'redeemed_at'         => null,
+				'redeemed_by_user_id' => null,
+				'updated_at'          => current_time( 'mysql', true ),
+			),
+			array(
+				'id'     => (int) $pass['id'],
+				'status' => self::STATUS_REDEEMED,
+			)
+		);
+
+		return false !== $updated && $updated > 0;
 	}
 
 	/**

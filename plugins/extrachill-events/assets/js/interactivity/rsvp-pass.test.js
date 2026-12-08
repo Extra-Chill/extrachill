@@ -31,6 +31,8 @@ const {
 	countDoorCheckIn,
 	doorScanMessage,
 	doorAlreadyInText,
+	doorCheckInError,
+	doorRedeemConfirmed,
 	GUEST_LIST_STORAGE_PREFIX,
 } = require( './rsvp-pass' );
 
@@ -357,8 +359,25 @@ describe( 'RSVP door list check-in', () => {
 		expect( context.redeemDisplay ).toBe( 'none' );
 		expect( context.checkedDisplay ).toBeNull();
 		expect( context.checkedTitle ).toBe( 'Checked in 2026-10-21 19:05:00' );
-		// The button stays disabled: it is gone from view.
-		expect( context.busy ).toBe( true );
+		// Check in is gone from view; Undo is there for whoever tapped
+		// (extrachill#2391), so the row is free for the next tap.
+		expect( context.undoDisplay ).toBeNull();
+		expect( context.busy ).toBe( false );
+	} );
+
+	it( 'offers no Undo for a check-in another device already made', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( { already_redeemed: true, redeemed_at: '' } )
+			)
+		);
+		const context = rowContext( { undoDisplay: 'none' } );
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+
+		expect( context.checkedIn ).toBe( true );
+		expect( context.undoDisplay ).toBe( 'none' );
 	} );
 
 	it( 'redeems guest list passes by code and leaves no title without a time', async () => {
@@ -472,6 +491,93 @@ describe( 'RSVP door list check-in', () => {
 
 		expect( context.busy ).toBe( false );
 		expect( context.checkedIn ).toBe( false );
+	} );
+
+	it( 'says on the row that a tap with no connection did not save (extrachill#2390)', async () => {
+		mockFetch( () => Promise.reject( new TypeError( 'Failed to fetch' ) ) );
+		const context = rowContext( {
+			userId: 0,
+			passCode: 'NINA',
+			rowError: false,
+			rowMessage: '',
+		} );
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+
+		expect( context.rowError ).toBe( true );
+		expect( context.rowMessage ).toBe(
+			"Didn't save, no connection. Tap to try again."
+		);
+		// Check in stays, enabled, with no check mark.
+		expect( context.busy ).toBe( false );
+		expect( context.checkedIn ).toBe( false );
+		expect( context.redeemDisplay ).toBeNull();
+		expect( context.checkedDisplay ).toBe( 'none' );
+	} );
+
+	it( 'clears the error on the next tap and checks in once the server confirms', async () => {
+		let resolveFetch;
+		mockFetch(
+			() =>
+				new Promise( ( resolve ) => {
+					resolveFetch = resolve;
+				} )
+		);
+		const context = rowContext( {
+			rowError: true,
+			rowMessage: "Didn't save, no connection. Tap to try again.",
+		} );
+		global.__ecContext = context;
+
+		const pending = actions.redeemDoorRow();
+		// Pending: the button is disabled, the old error is gone, no check mark yet.
+		expect( context.busy ).toBe( true );
+		expect( context.rowError ).toBe( false );
+		expect( context.rowMessage ).toBe( '' );
+		expect( context.checkedDisplay ).toBe( 'none' );
+
+		resolveFetch( respond( { already_redeemed: false } ) );
+		await pending;
+
+		expect( context.checkedIn ).toBe( true );
+		expect( context.checkedDisplay ).toBeNull();
+		expect( context.rowError ).toBe( false );
+	} );
+
+	it( 'never shows Checked in for a 200 that is not the ability answering', async () => {
+		// A captive portal or proxy page: 200 with no JSON body.
+		mockFetch( () =>
+			Promise.resolve( {
+				ok: true,
+				json: () => Promise.reject( new SyntaxError( 'not json' ) ),
+			} )
+		);
+		const context = rowContext();
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+
+		expect( context.checkedIn ).toBe( false );
+		expect( context.checkedDisplay ).toBe( 'none' );
+		expect( context.redeemDisplay ).toBeNull();
+		expect( context.busy ).toBe( false );
+		expect( context.rowError ).toBe( true );
+	} );
+
+	it( 'shows the server refusal on the row', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { message: 'Not on the list.' }, false ) )
+		);
+		const context = rowContext( { userId: 0, passCode: 'REVOKED' } );
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+
+		expect( context.rowError ).toBe( true );
+		expect( context.rowMessage ).toBe(
+			"Didn't save: Not on the list. Tap to try again."
+		);
 	} );
 
 	it( 'does nothing without a pass to redeem, or while a request is in flight', async () => {
@@ -812,6 +918,28 @@ describe( 'RSVP door list group row: X of N in (extrachill#2178)', () => {
 		expect( context.busy ).toBe( false );
 		expect( context.groupQueue ).toHaveLength( 3 );
 		expect( context.groupStatus ).toBe( '0 of 3 in' );
+		expect( context.rowError ).toBe( true );
+		expect( context.rowMessage ).toBe(
+			"Didn't save, no connection. Tap to try again."
+		);
+		expect( context.checkedDisplay ).toBe( 'none' );
+	} );
+
+	it( 'clears the group row error once a retry saves', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { already_redeemed: false } ) )
+		);
+		const context = groupContext( {
+			rowError: true,
+			rowMessage: "Didn't save, no connection. Tap to try again.",
+		} );
+		global.__ecContext = context;
+
+		await actions.redeemDoorGroupNext();
+
+		expect( context.rowError ).toBe( false );
+		expect( context.rowMessage ).toBe( '' );
+		expect( context.groupStatus ).toBe( '1 of 3 in' );
 	} );
 
 	it( 'does nothing with an empty queue, no event, or a request in flight', async () => {
@@ -825,6 +953,50 @@ describe( 'RSVP door list group row: X of N in (extrachill#2178)', () => {
 		await actions.redeemDoorGroupNext();
 
 		expect( fetch ).not.toHaveBeenCalled();
+	} );
+} );
+
+describe( 'Door check-in errors (extrachill#2390)', () => {
+	beforeEach( () => seedState() );
+
+	it( 'only a real redeem-event-pass answer confirms a check-in', () => {
+		expect( doorRedeemConfirmed( { already_redeemed: false } ) ).toBe(
+			true
+		);
+		expect( doorRedeemConfirmed( { already_redeemed: true } ) ).toBe(
+			true
+		);
+		expect( doorRedeemConfirmed( null ) ).toBe( false );
+		expect( doorRedeemConfirmed( {} ) ).toBe( false );
+		expect( doorRedeemConfirmed( '<html>' ) ).toBe( false );
+	} );
+
+	it( 'tells no connection from a server refusal, with translated copy', () => {
+		expect(
+			doorCheckInError(
+				Object.assign( new TypeError( 'Failed to fetch' ), {
+					offline: true,
+				} )
+			)
+		).toBe( "Didn't save, no connection. Tap to try again." );
+		expect( doorCheckInError( new Error( 'Not on the list.' ) ) ).toBe(
+			"Didn't save: Not on the list. Tap to try again."
+		);
+		expect( doorCheckInError( undefined ) ).toBe(
+			"Didn't save, no connection. Tap to try again."
+		);
+		expect(
+			doorCheckInError(
+				Object.assign( new Error( '' ), { status: 500 } )
+			)
+		).toBe( "Didn't save. Tap to try again." );
+
+		state.rsvpPass.text.doorOffline = 'Sin conexión.';
+		expect(
+			doorCheckInError(
+				Object.assign( new Error( 'x' ), { offline: true } )
+			)
+		).toBe( 'Sin conexión.' );
 	} );
 } );
 
@@ -892,6 +1064,39 @@ describe( 'Door view headcount (extrachill#2231)', () => {
 		expect(
 			document.querySelector( '[data-door-count="all"]' ).textContent
 		).toBe( '2 of 7 in' );
+	} );
+
+	it( 'counts a band guest on every counter of that band only (extrachill#2389)', () => {
+		document.body.innerHTML =
+			'<div id="ec-guest-list-door">' +
+			'<strong data-door-count="all" data-in="0" data-total="10">0 of 10 in</strong>' +
+			'<details open data-door-section="guest_list">' +
+			'<summary><span data-door-count="section" data-in="0" data-total="10">0 of 10 in</span></summary>' +
+			'<ul><li class="ec-door-list__row" id="ray" data-door-band="door test band">Ray <span data-door-count="band" data-door-band="door test band" data-in="7" data-total="8">7 of 8 in</span></li>' +
+			'<li class="ec-door-list__row" id="amy" data-door-band="door test band">Amy <span data-door-count="band" data-door-band="door test band" data-in="7" data-total="8">7 of 8 in</span></li>' +
+			'<li class="ec-door-list__row" id="sam" data-door-band="slim soul">Sam <span data-door-count="band" data-door-band="slim soul" data-in="0" data-total="2">0 of 2 in</span></li>' +
+			'<li class="ec-door-list__row" id="pat">Pat</li></ul>' +
+			'</details>' +
+			'</div>';
+
+		countDoorCheckIn( document.getElementById( 'ray' ), true );
+		expect( counts() ).toEqual( [
+			'1 of 10 in',
+			'1 of 10 in',
+			'8 of 8 in',
+			'8 of 8 in',
+			'0 of 2 in',
+		] );
+
+		countDoorCheckIn( document.getElementById( 'pat' ), true );
+		countDoorCheckIn( document.getElementById( 'amy' ), true );
+		expect( counts() ).toEqual( [
+			'3 of 10 in',
+			'3 of 10 in',
+			'8 of 8 in',
+			'8 of 8 in',
+			'0 of 2 in',
+		] );
 	} );
 
 	it( 'Check in counts the row once, not again for a row already in', async () => {
@@ -1381,5 +1586,271 @@ describe( '/guest-list claim page', () => {
 
 		expect( context.message ).toBe( 'That password is not right.' );
 		expect( context.error ).toBe( true );
+	} );
+} );
+
+describe( 'Door Undo a mis-tapped check-in (extrachill#2391)', () => {
+	function doorMarkup() {
+		document.body.innerHTML =
+			'<div id="ec-guest-list-door">' +
+			'<strong data-door-count="all" data-in="3" data-total="7">3 of 7 in</strong>' +
+			'<details open data-door-section="guest_list">' +
+			'<summary><span data-door-count="section" data-in="2" data-total="3">2 of 3 in</span></summary>' +
+			'<ul>' +
+			'<li id="morgan" data-door-in><button type="button" id="morgan-undo">Undo</button></li>' +
+			'<li id="jake" data-door-in><button type="button" id="jake-undo">Undo</button>' +
+			'<label hidden>Jake +1 <input type="text" data-pass-code="JAKE1" disabled></label></li>' +
+			'</ul>' +
+			'</details>' +
+			'</div>';
+	}
+
+	function counts() {
+		return Array.from(
+			document.querySelectorAll( '[data-door-count]' )
+		).map( ( el ) => el.textContent );
+	}
+
+	beforeEach( () => {
+		seedState( { text: { groupCount: '%1$d of %2$d in' } } );
+		doorMarkup();
+	} );
+
+	afterEach( () => {
+		document.body.innerHTML = '';
+		global.__ecElement = undefined;
+	} );
+
+	it( 'undoes the row in one tap: Check in is back and the counts drop by one', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( {
+					already_redeemed: false,
+					undone: true,
+					code: 'MORGAN',
+				} )
+			)
+		);
+		global.__ecElement = document.getElementById( 'morgan-undo' );
+		const context = {
+			eventId: 42,
+			userId: 0,
+			passCode: 'MORGAN',
+			busy: false,
+			checkedIn: true,
+			redeemDisplay: 'none',
+			checkedDisplay: null,
+			checkedTitle: 'Checked in 9:41 pm',
+			undoDisplay: null,
+		};
+		global.__ecContext = context;
+
+		await actions.undoDoorRow();
+
+		expect( fetch ).toHaveBeenCalledTimes( 1 );
+		expect( fetch.mock.calls[ 0 ][ 0 ] ).toBe( REDEEM_URL );
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			input: { event_id: 42, code: 'MORGAN', undo: true },
+		} );
+		expect( context.checkedIn ).toBe( false );
+		expect( context.redeemDisplay ).toBeNull();
+		expect( context.checkedDisplay ).toBe( 'none' );
+		expect( context.checkedTitle ).toBeNull();
+		expect( context.undoDisplay ).toBe( 'none' );
+		expect( context.busy ).toBe( false );
+		expect( counts() ).toEqual( [ '2 of 7 in', '1 of 3 in' ] );
+		expect(
+			document.getElementById( 'morgan' ).hasAttribute( 'data-door-in' )
+		).toBe( false );
+	} );
+
+	it( 'undoes an account check-in by user ID', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( { already_redeemed: false, undone: true } )
+			)
+		);
+		global.__ecElement = document.getElementById( 'morgan-undo' );
+		global.__ecContext = {
+			eventId: 42,
+			userId: 7,
+			passCode: '',
+			busy: false,
+			checkedIn: true,
+		};
+
+		await actions.undoDoorRow();
+
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			input: { event_id: 42, user_id: 7, undo: true },
+		} );
+	} );
+
+	it( 'Check in after an undo counts the right person in', async () => {
+		mockFetch( ( url, options ) =>
+			Promise.resolve(
+				respond(
+					JSON.parse( options.body ).input.undo
+						? { already_redeemed: false, undone: true }
+						: { already_redeemed: false }
+				)
+			)
+		);
+		global.__ecElement = document.getElementById( 'morgan-undo' );
+		const context = {
+			eventId: 42,
+			userId: 0,
+			passCode: 'MORGAN',
+			busy: false,
+			checkedIn: true,
+			undoDisplay: null,
+		};
+		global.__ecContext = context;
+
+		await actions.undoDoorRow();
+		await actions.redeemDoorRow();
+
+		expect( context.checkedIn ).toBe( true );
+		expect( context.undoDisplay ).toBeNull();
+		expect( counts() ).toEqual( [ '3 of 7 in', '2 of 3 in' ] );
+	} );
+
+	it( 'hides Undo when the server refuses, and keeps the row checked in', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				Object.assign(
+					respond(
+						{
+							code: 'check_in_undo_forbidden',
+							message:
+								'Only a manager can undo this check-in now.',
+						},
+						false
+					),
+					{ status: 403 }
+				)
+			)
+		);
+		global.__ecElement = document.getElementById( 'morgan-undo' );
+		const context = {
+			eventId: 42,
+			userId: 0,
+			passCode: 'MORGAN',
+			busy: false,
+			checkedIn: true,
+			undoDisplay: null,
+		};
+		global.__ecContext = context;
+
+		await actions.undoDoorRow();
+
+		expect( context.checkedIn ).toBe( true );
+		expect( context.undoDisplay ).toBe( 'none' );
+		expect( context.busy ).toBe( false );
+		expect( counts() ).toEqual( [ '3 of 7 in', '2 of 3 in' ] );
+	} );
+
+	it( 'leaves Undo to try again after a network error, and ignores taps while busy', async () => {
+		mockFetch( () => Promise.reject( new Error( 'offline' ) ) );
+		global.__ecElement = document.getElementById( 'morgan-undo' );
+		const context = {
+			eventId: 42,
+			userId: 0,
+			passCode: 'MORGAN',
+			busy: false,
+			checkedIn: true,
+			undoDisplay: null,
+		};
+		global.__ecContext = context;
+
+		await actions.undoDoorRow();
+		expect( context.undoDisplay ).toBeNull();
+		expect( context.checkedIn ).toBe( true );
+
+		context.busy = true;
+		await actions.undoDoorRow();
+		expect( fetch ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'group Undo takes back the last pass in and puts it first in line', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( { already_redeemed: false, undone: true } )
+			)
+		);
+		global.__ecElement = document.getElementById( 'jake-undo' );
+		const context = {
+			eventId: 42,
+			busy: false,
+			groupTotal: 2,
+			groupCheckedIn: 2,
+			groupQueue: [],
+			groupUndo: [
+				{ userId: 0, passCode: 'JAKE' },
+				{ userId: 0, passCode: 'JAKE1' },
+			],
+			checkedIn: true,
+			redeemDisplay: 'none',
+			checkedDisplay: null,
+			undoDisplay: null,
+		};
+		global.__ecContext = context;
+
+		await actions.undoDoorGroupLast();
+
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			input: { event_id: 42, code: 'JAKE1', undo: true },
+		} );
+		expect( context.groupCheckedIn ).toBe( 1 );
+		expect( context.groupStatus ).toBe( '1 of 2 in' );
+		expect( context.groupQueue ).toEqual( [
+			{ userId: 0, passCode: 'JAKE1' },
+		] );
+		expect( context.groupUndo ).toEqual( [
+			{ userId: 0, passCode: 'JAKE' },
+		] );
+		expect( context.checkedIn ).toBe( false );
+		expect( context.redeemDisplay ).toBeNull();
+		expect( context.checkedDisplay ).toBe( 'none' );
+		expect( context.undoDisplay ).toBeNull();
+		expect( counts() ).toEqual( [ '2 of 7 in', '1 of 3 in' ] );
+		const field = document.querySelector( 'input[data-pass-code="JAKE1"]' );
+		expect( field.disabled ).toBe( false );
+		expect( field.closest( 'label' ).hidden ).toBe( false );
+
+		await actions.undoDoorGroupLast();
+		expect( context.groupUndo ).toEqual( [] );
+		expect( context.undoDisplay ).toBe( 'none' );
+		expect( context.groupQueue.map( ( pass ) => pass.passCode ) ).toEqual( [
+			'JAKE',
+			'JAKE1',
+		] );
+
+		await actions.undoDoorGroupLast();
+		expect( fetch ).toHaveBeenCalledTimes( 2 );
+	} );
+
+	it( 'Check in one more makes the tapped pass undoable', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { already_redeemed: false } ) )
+		);
+		global.__ecElement = document.getElementById( 'jake-undo' );
+		const context = {
+			eventId: 42,
+			busy: false,
+			groupTotal: 2,
+			groupCheckedIn: 0,
+			groupQueue: [ { userId: 0, passCode: 'JAKE' } ],
+			groupUndo: [],
+			undoDisplay: 'none',
+		};
+		global.__ecContext = context;
+
+		await actions.redeemDoorGroupNext();
+
+		expect( context.groupUndo ).toEqual( [
+			{ userId: 0, passCode: 'JAKE' },
+		] );
+		expect( context.undoDisplay ).toBeNull();
 	} );
 } );

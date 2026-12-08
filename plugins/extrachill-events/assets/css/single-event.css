@@ -355,6 +355,24 @@
     margin-left: auto;
 }
 
+/*
+ * A check-in tap that did not save (extrachill#2390): a full-width,
+ * bold error under the row, readable at arm's length in a dark bar.
+ */
+.ec-door-list .ec-door-list__row > .notice-error {
+    flex: 1 0 100%;
+    margin: 0;
+    padding: var(--spacing-sm, 0.5rem) var(--spacing-md, 1rem);
+    border-left-width: 8px;
+    font-size: var(--font-size-base, 1rem);
+    font-weight: 700;
+    line-height: 1.3;
+}
+
+.ec-door-list .ec-door-list__row > .notice-error[hidden] {
+    display: none;
+}
+
 /* Remove lives in a small "More" menu so it never competes with Check in. */
 .ec-door-list .ec-door-list__menu {
     position: relative;

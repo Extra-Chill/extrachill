@@ -89,7 +89,8 @@ export function restUrl( root, route, query = {} ) {
  * Call a REST route with the `wp_rest` nonce.
  *
  * Rejects with the route's own error message (as apiFetch did) so callers
- * can show it, or an empty message so they fall back to their own copy.
+ * can show it, or an empty message so they fall back to their own copy. A
+ * request that never got an answer rejects with `offline: true`.
  *
  * @param {string} route          Route under the REST root.
  * @param {Object} options        Request options.
@@ -110,10 +111,18 @@ export async function request( route, { method = 'GET', data, query } = {} ) {
 		options.body = JSON.stringify( data );
 	}
 
-	const response = await window.fetch(
-		restUrl( restRoot, route, query ),
-		options
-	);
+	let response;
+	try {
+		response = await window.fetch(
+			restUrl( restRoot, route, query ),
+			options
+		);
+	} catch ( error ) {
+		// No HTTP answer at all: the phone has no connection.
+		const offline = error instanceof Error ? error : new Error( '' );
+		offline.offline = true;
+		throw offline;
+	}
 	let body = null;
 	try {
 		body = await response.json();
@@ -149,15 +158,41 @@ export function redeemPass( eventId, userId, passCode ) {
 }
 
 /**
+ * Undo a check-in at the door (extrachill#2391): the same ability with
+ * `undo`, by the exact pass code or the attendee's user ID.
+ *
+ * @param {number} eventId  Event post ID.
+ * @param {number} userId   Attendee user ID, or 0.
+ * @param {string} passCode Guest pass code, or ''.
+ * @return {Promise<Object>} `{ undone, name, code }`.
+ */
+export function undoPass( eventId, userId, passCode ) {
+	return request( ABILITIES + 'redeem-event-pass/run', {
+		method: 'POST',
+		data: {
+			input: passCode
+				? { event_id: eventId, code: passCode, undo: true }
+				: { event_id: eventId, user_id: userId, undo: true },
+		},
+	} );
+}
+
+/**
  * Count one more person in on the door view (extrachill#2231): the
  * section's "X of Y in" and the sticky header's "N of M in" go up by one,
+ * a band guest's band counters ("Door Test Band · N of M in",
+ * extrachill#2389) go up by one on every row of that band,
  * and a row whose passes are all in is dimmed. Rows are not moved while
  * the door is working; a reload sorts checked-in names to the end.
  *
- * @param {Element|null} row  The door row (`li`) that just checked someone in.
- * @param {boolean}      done Whether every pass on the row is now in.
+ * An undo (extrachill#2391) passes a `delta` of -1: the counts go down by
+ * one, never below zero, and the row is no longer dimmed.
+ *
+ * @param {Element|null} row   The door row (`li`) that just checked someone in.
+ * @param {boolean}      done  Whether every pass on the row is now in.
+ * @param {number}       delta +1 for a check-in, -1 for an undo.
  */
-export function countDoorCheckIn( row, done ) {
+export function countDoorCheckIn( row, done, delta = 1 ) {
 	if ( ! row || ! row.closest ) {
 		return;
 	}
@@ -171,19 +206,37 @@ export function countDoorCheckIn( row, done ) {
 	const root = row.closest( '#ec-guest-list-door' );
 	if ( root ) {
 		counters.push( ...root.querySelectorAll( '[data-door-count="all"]' ) );
+		const band = row.getAttribute
+			? row.getAttribute( 'data-door-band' )
+			: '';
+		if ( band ) {
+			root.querySelectorAll( '[data-door-count="band"]' ).forEach(
+				( counter ) => {
+					if ( band === counter.getAttribute( 'data-door-band' ) ) {
+						counters.push( counter );
+					}
+				}
+			);
+		}
 	}
 	counters.forEach( ( counter ) => {
 		const total = parseInt( counter.getAttribute( 'data-total' ), 10 ) || 0;
-		const checked = Math.min(
-			total,
-			( parseInt( counter.getAttribute( 'data-in' ), 10 ) || 0 ) + 1
+		const checked = Math.max(
+			0,
+			Math.min(
+				total,
+				( parseInt( counter.getAttribute( 'data-in' ), 10 ) || 0 ) +
+					delta
+			)
 		);
 		counter.setAttribute( 'data-in', String( checked ) );
 		counter.textContent = text( 'groupCount', '%1$d of %2$d in' )
 			.replace( '%1$d', String( checked ) )
 			.replace( '%2$d', String( total ) );
 	} );
-	if ( done && row.setAttribute ) {
+	if ( delta < 0 && row.removeAttribute ) {
+		row.removeAttribute( 'data-door-in' );
+	} else if ( done && row.setAttribute ) {
 		row.setAttribute( 'data-door-in', '' );
 	}
 }
@@ -230,6 +283,72 @@ export function doorAlreadyInText( response, source ) {
 		? text( 'checkedInAt', 'Checked in %s' ).replace( '%s', time )
 		: text( 'checkedIn', 'Checked in' );
 	return source ? line + ' · ' + source : line;
+}
+
+/**
+ * Whether a redeem-event-pass answer confirms the check-in
+ * (extrachill#2390). The ability always returns `already_redeemed`; any
+ * other 200 body (a captive portal page, an empty proxy reply) is not a
+ * check-in, so the door never shows a check mark the server did not confirm.
+ *
+ * @param {Object|string|null} response Parsed response.
+ * @return {boolean} Whether the server confirmed the pass is in.
+ */
+export function doorRedeemConfirmed( response ) {
+	return (
+		!! response &&
+		'object' === typeof response &&
+		'boolean' === typeof response.already_redeemed
+	);
+}
+
+/**
+ * The inline row error for a door check-in that did not save
+ * (extrachill#2390). A request that never got a real answer (the phone lost
+ * its connection, or a captive portal answered) says so; a refusal from the
+ * server shows its reason. Each ends in "Tap to try again", since the Check
+ * in button stays right there.
+ *
+ * @param {Error|undefined} error Rejection from request(), or a thrown error.
+ * @return {string} Message.
+ */
+export function doorCheckInError( error ) {
+	if ( ! error || error.offline ) {
+		return text(
+			'doorOffline',
+			"Didn't save, no connection. Tap to try again."
+		);
+	}
+	if ( error.message ) {
+		return text(
+			'doorRefused',
+			"Didn't save: %s Tap to try again."
+		).replace( '%s', error.message );
+	}
+	return text( 'doorRetry', "Didn't save. Tap to try again." );
+}
+
+/**
+ * The error for a 200 that is not the ability answering (a captive portal or
+ * proxy page): nothing was saved, and it is a connection problem.
+ *
+ * @return {Error} Offline error.
+ */
+function unconfirmedRedeem() {
+	const error = new Error( '' );
+	error.offline = true;
+	return error;
+}
+
+/**
+ * Show a door row's check-in error, or clear it with an empty message.
+ *
+ * @param {Object} context Door row context.
+ * @param {string} message Error message, or ''.
+ */
+function setDoorRowError( context, message ) {
+	context.rowError = '' !== message;
+	context.rowMessage = message;
 }
 
 /**
@@ -531,7 +650,11 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 
 		/**
 		 * Door list Check in: a check mark before the name and a disabled green
-		 * "Checked in" in place of the button (extrachill#1246).
+		 * "Checked in" in place of the button (extrachill#1246), with Undo
+		 * beside it for the staffer who just tapped (extrachill#2391), only
+		 * once the server confirms. A tap that does not save keeps Check in and
+		 * shows "Didn't save, no connection. Tap to try again." on the row
+		 * until the next tap (extrachill#2390).
 		 *
 		 * @return {Promise<void>} Settles when the request finishes.
 		 */
@@ -547,8 +670,12 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 			}
 
 			context.busy = true;
+			setDoorRowError( context, '' );
 			return redeemPass( eventId, userId, passCode )
 				.then( ( response ) => {
+					if ( ! doorRedeemConfirmed( response ) ) {
+						throw unconfirmedRedeem();
+					}
 					if ( ! context.checkedIn ) {
 						countDoorCheckIn( row, true );
 					}
@@ -574,8 +701,131 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 									response.redeemed_at
 								)
 							: null;
+					// This tap made the check-in, so this staffer may undo it.
+					if ( ! ( response && response.already_redeemed ) ) {
+						context.undoDisplay = null;
+					}
+					context.busy = false;
 				} )
-				.catch( () => {
+				.catch( ( error ) => {
+					// Nothing saved: keep Check in and say so on the row.
+					context.busy = false;
+					setDoorRowError( context, doorCheckInError( error ) );
+				} );
+		},
+
+		/**
+		 * Door list Undo (extrachill#2391): one tap, no dialog, takes back a
+		 * mis-tapped check-in. The row shows Check in again and the counts
+		 * drop by one. A refusal (past the undo window for someone else's
+		 * check-in) hides Undo; a network error leaves it to try again.
+		 *
+		 * @return {Promise<void>} Settles when the request finishes.
+		 */
+		undoDoorRow() {
+			const context = getContext();
+			const { ref } = getElement();
+			const row = ref && ref.closest ? ref.closest( 'li' ) : null;
+			const eventId = parseInt( context.eventId, 10 );
+			const userId = parseInt( context.userId, 10 ) || 0;
+			const passCode = context.passCode || '';
+			if ( ( ! userId && ! passCode ) || ! eventId || context.busy ) {
+				return Promise.resolve();
+			}
+
+			context.busy = true;
+			return undoPass( eventId, userId, passCode )
+				.then( () => {
+					if ( context.checkedIn ) {
+						countDoorCheckIn( row, false, -1 );
+					}
+					context.checkedIn = false;
+					context.redeemDisplay = null;
+					context.checkedDisplay = 'none';
+					context.checkedTitle = null;
+					context.undoDisplay = 'none';
+					context.alreadyIn = false;
+					context.alreadyInText = '';
+					context.busy = false;
+				} )
+				.catch( ( error ) => {
+					if ( error && 403 === error.status ) {
+						context.undoDisplay = 'none';
+					}
+					context.busy = false;
+				} );
+		},
+
+		/**
+		 * Door list group row Undo (extrachill#2391): take back the last pass
+		 * checked in on the row. It goes back to the front of `groupQueue`,
+		 * so Check in one more lets that person in next, and "X of N in" and
+		 * the counts drop by one.
+		 *
+		 * @return {Promise<void>} Settles when the request finishes.
+		 */
+		undoDoorGroupLast() {
+			const context = getContext();
+			const { ref } = getElement();
+			const row = ref && ref.closest ? ref.closest( 'li' ) : null;
+			const eventId = parseInt( context.eventId, 10 );
+			const undo = context.groupUndo || [];
+			if ( ! eventId || context.busy || ! undo.length ) {
+				return Promise.resolve();
+			}
+
+			const pass = undo[ undo.length - 1 ];
+			const total = parseInt( context.groupTotal, 10 ) || 0;
+			context.busy = true;
+			return undoPass(
+				eventId,
+				parseInt( pass.userId, 10 ) || 0,
+				pass.passCode || ''
+			)
+				.then( () => {
+					context.groupUndo = undo.slice( 0, -1 );
+					context.groupQueue = [
+						pass,
+						...( context.groupQueue || [] ),
+					];
+					context.groupCheckedIn = Math.max(
+						0,
+						( parseInt( context.groupCheckedIn, 10 ) || 0 ) - 1
+					);
+					countDoorCheckIn( row, false, -1 );
+					if ( pass.passCode && row ) {
+						const field = row.querySelector(
+							'input[data-pass-code="' + pass.passCode + '"]'
+						);
+						if ( field ) {
+							field.disabled = false;
+							const label = field.closest( 'label' );
+							if ( label ) {
+								label.hidden = false;
+							}
+						}
+					}
+					context.groupStatus = text(
+						'groupCount',
+						'%1$d of %2$d in'
+					)
+						.replace( '%1$d', String( context.groupCheckedIn ) )
+						.replace( '%2$d', String( total ) );
+					context.checkedIn = false;
+					context.redeemDisplay = null;
+					context.checkedDisplay = 'none';
+					context.undoDisplay = context.groupUndo.length
+						? null
+						: 'none';
+					context.busy = false;
+				} )
+				.catch( ( error ) => {
+					if ( error && 403 === error.status ) {
+						context.groupUndo = undo.slice( 0, -1 );
+						context.undoDisplay = context.groupUndo.length
+							? null
+							: 'none';
+					}
 					context.busy = false;
 				} );
 		},
@@ -621,7 +871,19 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 				const passCode = pass.passCode || '';
 				return redeemPass( eventId, userId, passCode ).then(
 					( response ) => {
+						if ( ! doorRedeemConfirmed( response ) ) {
+							throw unconfirmedRedeem();
+						}
 						context.groupQueue = queue.slice( 1 );
+						// This tap made the check-in, so this staffer may
+						// undo it (extrachill#2391).
+						if ( ! ( response && response.already_redeemed ) ) {
+							context.groupUndo = [
+								...( context.groupUndo || [] ),
+								pass,
+							];
+							context.undoDisplay = null;
+						}
 						context.groupCheckedIn =
 							( parseInt( context.groupCheckedIn, 10 ) || 0 ) + 1;
 						countDoorCheckIn(
@@ -652,8 +914,12 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 				return Promise.resolve();
 			}
 			context.busy = true;
+			setDoorRowError( context, '' );
 			return next()
-				.catch( () => {} )
+				.catch( ( error ) => {
+					// The pass stays in the queue; say so on the row.
+					setDoorRowError( context, doorCheckInError( error ) );
+				} )
 				.then( () => {
 					context.busy = false;
 				} );

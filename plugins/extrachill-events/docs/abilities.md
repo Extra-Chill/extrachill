@@ -165,11 +165,12 @@ Registration: [`RsvpPassAbilities.php`](../inc/Abilities/RsvpPassAbilities.php).
 ### `extrachill/redeem-event-pass`
 
 - **Purpose:** Atomically redeem an attendee's RSVP perk pass at the door. Safe against a double-tap or two hosts redeeming at once.
-- **Input:** `event_id` (integer, required); `user_id` (integer, optional); `code` (string, optional).
-- **Output:** `object {already_redeemed: boolean, redeemed_at: string, redeemed_by_user_id: integer}`.
+- **Input:** `event_id` (integer, required); `user_id` (integer, optional); `code` (string, optional); `undo` (boolean, optional).
+- **Output:** `object {already_redeemed: boolean, redeemed_at: string, redeemed_by_user_id: integer}`; with `undo`, `object {already_redeemed: false, undone: boolean, name: string, code: string}`.
 - **Permission:** Valid event post and `extrachill_events_user_can_manage_event(get_current_user_id(), event_id)`; otherwise 404/403.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 - **Side effects:** Records atomic pass redemption for attendee and guest rows (including tickets, band/host names and imports). Standing owner-list codes route to `extrachill_events_owner_list_check_in()` for an atomic per-event check-in without consuming the standing pass. A double tap returns `already_redeemed: true` with the original `redeemed_at` and actor. This existing code-based path serves every door row; no separate check-in ability is needed.
+- **Undo (extrachill#2391):** With `undo: true` and the exact pass `code` (or `user_id`), the check-in is taken back: a per-event pass goes from `redeemed` back to `active` with no redemption (compare-and-set on status), and a standing owner-list check-in row for this event is deleted. The door counts drop by one and the pass checks in fresh later. `undone: false` when it was not checked in. Allowed by `extrachill_events_user_can_undo_check_in()`: whoever made the check-in, anyone who manages the event within 120 seconds of it (`extrachill_events_undo_check_in_window` filter), and people who may set the show up (owners and managers) for any check-in; anyone else gets 403 `check_in_undo_forbidden`. The door row's Undo button (one tap, no dialog) is the client.
 
 ### `extrachill/remove-guest-list-name`
 

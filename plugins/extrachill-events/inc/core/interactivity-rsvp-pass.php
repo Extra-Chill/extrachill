@@ -84,6 +84,11 @@ function extrachill_events_rsvp_pass_default_state(): array {
 			'scanTicket'    => __( 'Ticket', 'extrachill-events' ),
 			'scanMiss'      => __( 'Not on this list. Search by name.', 'extrachill-events' ),
 			'scanRetry'     => __( 'Could not check that ticket. Try again.', 'extrachill-events' ),
+			// Door row check-in that did not save (extrachill#2390).
+			'doorOffline'   => __( "Didn't save, no connection. Tap to try again.", 'extrachill-events' ),
+			/* translators: %s: reason the server gave, ending in a full stop. */
+			'doorRefused'   => __( "Didn't save: %s Tap to try again.", 'extrachill-events' ),
+			'doorRetry'     => __( "Didn't save. Tap to try again.", 'extrachill-events' ),
 		),
 	);
 }
@@ -120,6 +125,8 @@ function extrachill_events_rsvp_pass_root_attributes( array $context, string $ex
 function extrachill_events_door_row_context( array $door_row, int $index, string $source = '' ): array {
 	$checked_in  = ! empty( $door_row['checked_in'] );
 	$is_attendee = 'attendee' === ( $door_row['kind'] ?? '' );
+	// Undo a mis-tapped check-in (extrachill#2391), when this viewer may.
+	$can_undo = $checked_in && ! empty( $door_row['can_undo'] );
 
 	return array(
 		'doorGroup'      => extrachill_events_door_row_group( $door_row, $index ),
@@ -130,6 +137,10 @@ function extrachill_events_door_row_context( array $door_row, int $index, string
 		'redeemDisplay'  => $checked_in ? 'none' : null,
 		'checkedDisplay' => $checked_in ? null : 'none',
 		'checkedTitle'   => null,
+		'undoDisplay'    => $can_undo ? null : 'none',
+		// Inline "Didn't save" error after a failed tap (extrachill#2390).
+		'rowError'       => false,
+		'rowMessage'     => '',
 		'doorSource'     => $source,
 		'alreadyIn'      => false,
 		'alreadyInText'  => '',
@@ -204,6 +215,8 @@ function extrachill_events_door_camera_default_state(): array {
  * `groupQueue` lists the passes still to check in, in list order (the
  * primary first), each `{ userId, passCode }` as Check in sends it to
  * extrachill/redeem-event-pass. Check in one more redeems the head.
+ * `groupUndo` lists the checked-in passes this viewer may undo
+ * (extrachill#2391), in check-in order; Undo takes back the last.
  *
  * @param array[] $rows  The group's door rows (extrachill_events_guest_list_door_rows() rows), primary first.
  * @param int     $index Group position, keys a group without a party.
@@ -214,16 +227,22 @@ function extrachill_events_door_group_context( array $rows, int $index ): array 
 	$total   = count( $rows );
 	$checked = 0;
 	$queue   = array();
+	$undo    = array();
 	foreach ( $rows as $row ) {
-		if ( ! empty( $row['checked_in'] ) ) {
-			++$checked;
-			continue;
-		}
 		$is_attendee = 'attendee' === ( $row['kind'] ?? '' );
-		$queue[]     = array(
+		$pass        = array(
 			'userId'   => $is_attendee ? (int) ( $row['user_id'] ?? 0 ) : 0,
 			'passCode' => $is_attendee ? '' : (string) ( $row['code'] ?? '' ),
 		);
+		if ( ! empty( $row['checked_in'] ) ) {
+			++$checked;
+			// Undo takes back the last one in (extrachill#2391).
+			if ( ! empty( $row['can_undo'] ) ) {
+				$undo[] = $pass;
+			}
+			continue;
+		}
+		$queue[] = $pass;
 	}
 	$all_in = array() === $queue;
 
@@ -237,6 +256,10 @@ function extrachill_events_door_group_context( array $rows, int $index ): array 
 		'checkedIn'      => $all_in,
 		'redeemDisplay'  => $all_in ? 'none' : null,
 		'checkedDisplay' => $all_in ? null : 'none',
+		'groupUndo'      => $undo,
+		'undoDisplay'    => $undo ? null : 'none',
+		'rowError'       => false,
+		'rowMessage'     => '',
 	);
 }
 
@@ -311,8 +334,12 @@ function extrachill_events_guest_list_management_interactivity( string $copied, 
 		EXTRACHILL_EVENTS_STORE,
 		array(
 			'guestListManagement' => array(
-				'copied'   => $copied,
-				'copyHint' => __( 'Select and copy the link above.', 'extrachill-events' ),
+				'copied'      => $copied,
+				'copyHint'    => __( 'Select and copy the link above.', 'extrachill-events' ),
+				// Door walk-up add (extrachill#2392).
+				/* translators: %s: walk-up guest name. */
+				'walkUpDone'  => __( 'Checked in: %s (walk-up)', 'extrachill-events' ),
+				'walkUpRetry' => __( 'Could not add that name. Try again.', 'extrachill-events' ),
 			),
 		)
 	);

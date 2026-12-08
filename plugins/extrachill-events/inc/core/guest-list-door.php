@@ -145,6 +145,52 @@ function extrachill_events_user_can_set_up_event( int $user_id, int $event_id ):
 }
 
 /**
+ * Seconds after a check-in when anyone working the door may undo it
+ * (extrachill#2391).
+ */
+const EXTRACHILL_EVENTS_UNDO_CHECK_IN_WINDOW = 120;
+
+/**
+ * Whether a user may undo one check-in at the door (extrachill#2391).
+ *
+ * A mis-tap gets fixed from the phone: whoever made the check-in may undo
+ * it, anyone working this door may undo it for a short window after it
+ * happened (EXTRACHILL_EVENTS_UNDO_CHECK_IN_WINDOW), and people who may set
+ * the show up (owners and managers) may undo any check-in. Never more than
+ * extrachill_events_user_can_manage_event(), the redeem-event-pass gate.
+ *
+ * @param int    $user_id       Door user ID.
+ * @param int    $event_id      Event post ID.
+ * @param string $checked_in_at Check-in time, MySQL UTC datetime.
+ * @param int    $checked_in_by User who made the check-in, 0 when unknown.
+ * @return bool
+ */
+function extrachill_events_user_can_undo_check_in( int $user_id, int $event_id, string $checked_in_at, int $checked_in_by ): bool {
+	if ( $user_id < 1 || ! extrachill_events_user_can_manage_event( $user_id, $event_id ) ) {
+		return false;
+	}
+
+	if ( $checked_in_by === $user_id || extrachill_events_user_can_set_up_event( $user_id, $event_id ) ) {
+		return true;
+	}
+
+	$at = '' !== $checked_in_at ? strtotime( $checked_in_at . ' UTC' ) : false;
+	if ( false === $at ) {
+		return false;
+	}
+
+	/**
+	 * Filter the seconds after a check-in when any door staff may undo it.
+	 *
+	 * @param int $window   Seconds.
+	 * @param int $event_id Event post ID.
+	 */
+	$window = (int) apply_filters( 'extrachill_events_undo_check_in_window', EXTRACHILL_EVENTS_UNDO_CHECK_IN_WINDOW, $event_id );
+
+	return time() - $at <= $window;
+}
+
+/**
  * Which /guest-list view a viewer gets (extrachill#1246, #2231).
  *
  * - door:         someone who manages the event (hosts and door staff): the
@@ -209,6 +255,7 @@ function extrachill_events_guest_list_door_rows( array $door_rows ): array {
 		$row['source_kind']   = (string) ( $row['source_kind'] ?? 'attendee' );
 		$row['ticket_type']   = (string) ( $row['ticket_type'] ?? '' );
 		$row['checked_in_at'] = (string) ( $row['checked_in_at'] ?? '' );
+		$row['checked_in_by'] = (int) ( $row['checked_in_by'] ?? 0 );
 		$row['checked_in']    = 'redeemed' === $status;
 		// The row's first line is the name alone; the source (band, vendor)
 		// moves to its small second line (extrachill#2221).
@@ -221,10 +268,29 @@ function extrachill_events_guest_list_door_rows( array $door_rows ): array {
 }
 
 /**
+ * Mark the checked-in door rows this viewer may undo (extrachill#2391):
+ * each row gains `can_undo` (extrachill_events_user_can_undo_check_in()).
+ * Rows not checked in never can.
+ *
+ * @param array[] $rows     extrachill_events_guest_list_door_rows() rows.
+ * @param int     $user_id  Door user ID.
+ * @param int     $event_id Event post ID.
+ * @return array[]
+ */
+function extrachill_events_door_rows_with_undo( array $rows, int $user_id, int $event_id ): array {
+	foreach ( $rows as $index => $row ) {
+		$rows[ $index ]['can_undo'] = ! empty( $row['checked_in'] )
+			&& extrachill_events_user_can_undo_check_in( $user_id, $event_id, (string) ( $row['checked_in_at'] ?? '' ), (int) ( $row['checked_in_by'] ?? 0 ) );
+	}
+	return $rows;
+}
+
+/**
  * The source line of a door row (extrachill#2221, #2231): exactly one of
  * the vendor name (an imported buyer), the band name (a band's guest),
- * "Photo import" (read from a photo of a list), or "Added by X" (a name a
- * host typed in). Standing-list rows already read "Name (Venue list)",
+ * "Photo import" (read from a photo of a list), "Door (walk-up), added by
+ * X" (a walk-up door staff added, extrachill#2392), or "Added by X" (a name
+ * a host typed in). Standing-list rows already read "Name (Venue list)",
  * and accounts, tickets, and rows with nothing to say get no line.
  *
  * @param array $row extrachill_events_guest_list_door_rows() row.
@@ -236,6 +302,15 @@ function extrachill_events_door_row_meta( array $row ): string {
 	}
 	if ( ! empty( $row['photo_import'] ) ) {
 		return __( 'Photo import', 'extrachill-events' );
+	}
+	// Added and checked in at the door (extrachill#2392), with the staffer
+	// who did it, so owners can audit walk-ups later.
+	if ( ! empty( $row['walk_up'] ) ) {
+		$added_by = trim( (string) ( $row['added_by'] ?? '' ) );
+		return '' !== $added_by
+			/* translators: %s: name of the door staffer who added the walk-up. */
+			? sprintf( __( 'Door (walk-up), added by %s', 'extrachill-events' ), $added_by )
+			: __( 'Door (walk-up)', 'extrachill-events' );
 	}
 	// A vendor's name or a band's name.
 	$source = trim( (string) ( $row['source'] ?? '' ) );
@@ -324,6 +399,68 @@ function extrachill_events_door_rows_checked_in_text( array $rows, string $secti
 	$first = array_values( $rows )[0] ?? array();
 
 	return extrachill_events_door_checked_in_text( extrachill_events_door_time( $latest ), extrachill_events_door_row_source( $first, $section_title ) );
+}
+
+/**
+ * The band a door row came from (extrachill#2389): its folded name, or ''
+ * for anyone a band did not add. Find a name matches it, so typing the
+ * band's name finds every one of its guests.
+ *
+ * @param array $row extrachill_events_guest_list_door_rows() row.
+ * @return string Folded band name, '' when the row is not a band guest.
+ */
+function extrachill_events_door_row_band( array $row ): string {
+	if ( 'band' !== ( $row['source_kind'] ?? '' ) ) {
+		return '';
+	}
+
+	return extrachill_events_normalize_guest_name( (string) ( $row['source'] ?? '' ) );
+}
+
+/**
+ * Each band's door usage (extrachill#2389), so door staff can answer "I'm
+ * with the band" with "Door Test Band · 8 of 8 in": people checked in out
+ * of the band's spots. The spots are the band's cap
+ * (extrachill_events_guest_list_party_cap(), in each row's `party_spots`)
+ * or, with allotments off or more names than spots, the names it added.
+ *
+ * @param array[] $rows extrachill_events_guest_list_door_rows() rows.
+ * @return array<string, array{name: string, in: int, total: int}> Keyed by extrachill_events_door_row_band().
+ */
+function extrachill_events_door_band_counts( array $rows ): array {
+	$bands = array();
+	foreach ( $rows as $row ) {
+		$key = extrachill_events_door_row_band( (array) $row );
+		if ( '' === $key ) {
+			continue;
+		}
+		if ( ! isset( $bands[ $key ] ) ) {
+			$bands[ $key ] = array(
+				'name'  => trim( (string) $row['source'] ),
+				'in'    => 0,
+				'names' => 0,
+				'spots' => 0,
+			);
+		}
+		++$bands[ $key ]['names'];
+		if ( ! empty( $row['checked_in'] ) ) {
+			++$bands[ $key ]['in'];
+		}
+		if ( isset( $row['party_spots'] ) ) {
+			$bands[ $key ]['spots'] = max( $bands[ $key ]['spots'], (int) $row['party_spots'] );
+		}
+	}
+
+	$counts = array();
+	foreach ( $bands as $key => $band ) {
+		$counts[ $key ] = array(
+			'name'  => $band['name'],
+			'in'    => $band['in'],
+			'total' => max( $band['names'], $band['spots'] ),
+		);
+	}
+
+	return $counts;
 }
 
 /**
@@ -568,16 +705,24 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 	// Scan with camera on the Scan a ticket form (extrachill#2360).
 	extrachill_events_door_camera_interactivity();
 	$door_context = array(
-		'eventId'          => $event_id,
-		'doorQuery'        => '',
-		'doorVisible'      => array(),
-		'doorFilterStatus' => '',
+		'eventId'           => $event_id,
+		'doorQuery'         => '',
+		'doorVisible'       => array(),
+		'doorFilterStatus'  => '',
+		// Walk-up add on no match (extrachill#2392).
+		'doorWalkUpName'    => '',
+		'doorWalkUpLabel'   => '',
+		'doorWalkUpBusy'    => false,
+		'doorWalkUpDone'    => false,
+		'doorWalkUpError'   => false,
+		'doorWalkUpMessage' => '',
 	);
 
 	$door_list      = extrachill_events_get_door_list_rows( $event_id );
-	$door_rows      = extrachill_events_guest_list_door_rows( $door_list['door_rows'] );
+	$door_rows      = extrachill_events_door_rows_with_undo( extrachill_events_guest_list_door_rows( $door_list['door_rows'] ), $user_id, $event_id );
 	$door_sections  = extrachill_events_door_list_sections( $door_rows );
 	$door_count     = extrachill_events_door_headcount( $door_rows );
+	$door_bands     = extrachill_events_door_band_counts( $door_rows );
 	$has_guest_list = extrachill_events_has_guest_list_page( $event_id );
 	$event_title    = (string) get_the_title( $event_id );
 	$heading        = extrachill_events_host_screen_heading( $event_id );

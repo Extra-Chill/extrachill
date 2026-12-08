@@ -298,7 +298,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 				$GLOBALS[ $key ] = $value;
 			}
 		}
-		unset( $_GET['ec_host_tools'], $_GET['ec_open'], $_GET['ec_staff'], $_GET['ec_tickets_saved'] );
+		unset( $_GET['ec_host_tools'], $_GET['ec_open'], $_GET['ec_staff'], $_GET['ec_tickets_saved'], $_GET['ec_guest_list_saved'] );
 		parent::tearDown();
 	}
 
@@ -625,8 +625,9 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
 		$html = $this->host_screen_html();
 
-		$this->assertMatchesRegularExpression( '#<p class="notice notice-success" data-door-already-in><strong>ALREADY IN</strong> <span>Checked in [^<]+ · Wholly Ticket</span></p>#', $html, 'A checked-in name reads ALREADY IN with its time and source.' );
+		$this->assertMatchesRegularExpression( '#<p class="notice notice-success" data-door-already-in data-wp-style--display="context.checkedDisplay"><strong>ALREADY IN</strong> <span>Checked in [^<]+ · Wholly Ticket</span></p>#', $html, 'A checked-in name reads ALREADY IN with its time and source.' );
 		$this->assertStringContainsString( '<strong>ALREADY IN</strong> <span>Checked in · Guest list</span>', $html, 'Without a time the section names the source.' );
+		$this->assertSame( 2, substr_count( $html, 'data-door-already-in data-wp-style--display="context.checkedDisplay"' ), 'Undo hides the load-time ALREADY IN with the Checked in state (extrachill#2391).' );
 		$this->assertStringNotContainsString( 'ec-door-list__checked-in" disabled>', $html, 'No muted Checked in button on a name that was already in at load.' );
 		$this->assertSame( 2, substr_count( $html, '<li class="ec-door-list__row" data-door-in' ), 'Checked-in rows stay marked for sorting.' );
 
@@ -745,8 +746,41 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 			'Check in one more takes the passes still out, in list order.'
 		);
 		$this->assertFalse( $context['checkedIn'] );
+		$this->assertFalse( $context['rowError'], 'No "Didn\'t save" error before a tap (extrachill#2390).' );
+		$this->assertSame( '', $context['rowMessage'] );
 
 		$this->assertSame( array( 'MIKE1' ), array_column( extrachill_events_door_group_renamable_rows( $groups[0] ), 'code' ), 'Only account-less, unchecked companions can be named; a standing owner\'s list pass cannot.' );
+	}
+
+	/**
+	 * A tap with no network (extrachill#2390): every unchecked door row carries
+	 * a hidden, role=alert inline error the script fills in, and the copy says
+	 * nothing saved and to tap again.
+	 */
+	public function test_door_rows_carry_a_hidden_inline_check_in_error(): void {
+		$row = extrachill_events_door_row_context(
+			array(
+				'kind'       => 'guest',
+				'code'       => 'NINA',
+				'checked_in' => false,
+			),
+			0
+		);
+		$this->assertFalse( $row['rowError'] );
+		$this->assertSame( '', $row['rowMessage'] );
+
+		$door = $this->source( 'templates/guest-list-door.php' );
+		$this->assertSame(
+			2,
+			substr_count( $door, '<p class="notice notice-error" role="alert" hidden data-door-row-error data-wp-bind--hidden="!context.rowError" data-wp-text="context.rowMessage"></p>' ),
+			'Single rows and party rows both show the error inline.'
+		);
+		$this->assertStringContainsString( '.ec-door-list__row > .notice-error {', $this->source( 'assets/css/single-event.css' ) );
+
+		$text = extrachill_events_rsvp_pass_default_state()['text'];
+		$this->assertSame( "Didn't save, no connection. Tap to try again.", $text['doorOffline'] );
+		$this->assertSame( "Didn't save. Tap to try again.", $text['doorRetry'] );
+		$this->assertStringContainsString( '%s', $text['doorRefused'] );
 	}
 
 	public function test_a_party_whose_passes_are_all_in_shows_all_checked_in(): void {
@@ -808,7 +842,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->as_user( self::HOST_ID );
 
 		$door = $this->host_screen_html();
-		$this->assertStringContainsString( '<span class="ec-door-header__status" data-guest-list-status>Guest list off</span>', $door, 'On/off is small status text on the door (extrachill#2231).' );
+		$this->assertStringContainsString( '<span class="ec-door-header__status" data-guest-list-status>Guest list closed to new names</span>', $door, 'Off only closes the list to new names (extrachill#2231, #2386).' );
 		$this->assertStringNotContainsString( 'ec_guest_list_toggle', $door, 'The switch lives in Setup.' );
 
 		$setup    = $this->setup_screen_html();
@@ -1149,6 +1183,33 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertMatchesRegularExpression( '/<details id="ec-import-list"[^>]*\bopen\b/', $this->setup_screen_html() );
 	}
 
+	public function test_settings_save_says_save_when_on_and_comes_back_with_a_saved_notice(): void {
+		// extrachill#2393: "Save and enable" only while the list is off.
+		$this->assertSame( 'Save guest list settings', extrachill_events_guest_list_settings_save_label( true ) );
+		$this->assertSame( 'Save and enable guest list', extrachill_events_guest_list_settings_save_label( false ) );
+		$panel = $this->source( 'templates/guest-list-management.php' );
+		$this->assertStringContainsString( 'extrachill_events_guest_list_settings_save_label( extrachill_events_perk_enabled( $event_id ) )', $panel );
+		$this->assertStringNotContainsString( "esc_html_e( 'Save and enable guest list'", $panel, 'No fixed Save and enable label.' );
+
+		// The save handler comes back to Guest list settings with the saved flag.
+		$this->assertStringContainsString( "extrachill_events_guest_list_host_tools_url( \$event_id, 'ec-guest-list-management', array( 'ec_guest_list_saved' => '1' ) )", $this->source( 'inc/core/guest-list-management.php' ) );
+
+		$this->enable_guest_list();
+		$this->as_user( self::HOST_ID );
+		$this->assertStringNotContainsString( 'Guest list settings saved.', $this->setup_screen_html(), 'No notice before a save.' );
+
+		$_GET['ec_open']             = 'guest-list-settings';
+		$_GET['ec_guest_list_saved'] = '1';
+		$html                        = $this->setup_screen_html();
+		$settings                    = $this->setup_section( $html, 'guest-list-settings' );
+		$this->assertMatchesRegularExpression( '/<details id="ec-guest-list-settings"[^>]*\bopen\b/', $html, 'The saved section comes back open.' );
+		$this->assertStringContainsString( '<p class="notice notice-success" role="status">Guest list settings saved.</p>', $settings );
+		$this->assertSame( 1, substr_count( $html, 'Guest list settings saved.' ) );
+
+		unset( $_GET['ec_open'] );
+		$this->assertMatchesRegularExpression( '/<details id="ec-guest-list-settings"[^>]*\bopen\b/', $this->setup_screen_html(), 'The saved flag alone reopens the section.' );
+	}
+
 	// Door view and setup split (extrachill#2231).
 
 	private const DOOR_STAFF_ID = 44;
@@ -1250,6 +1311,190 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		}
 	}
 
+	/**
+	 * Door staff add an owner-approved walk-up from the no-match state, in
+	 * one tap, without Setup (extrachill#2392).
+	 */
+	public function test_door_staff_get_one_tap_walk_up_add_on_no_match(): void {
+		$this->enable_guest_list();
+		$this->seed_promoter_team();
+		$GLOBALS['guest_check_in_test']['door_rows'] = array(
+			array(
+				'kind'   => 'guest',
+				'label'  => 'Amy',
+				'code'   => 'AMY',
+				'status' => 'active',
+			),
+		);
+
+		try {
+			$this->as_user( self::DOOR_STAFF_ID );
+			$door = $this->host_screen_html();
+			$this->assertStringNotContainsString( 'data-door-setup-link', $door, 'Still no Setup for door staff.' );
+			$this->assertSame( 1, substr_count( $door, 'data-door-list-filter ' ), 'One Find a name, even on a one-name list.' );
+			$this->assertSame( 1, substr_count( $door, 'data-door-walk-up ' ), 'One walk-up button.' );
+			$this->assertStringContainsString( 'data-walk-up-label="Add &quot;%s&quot; and check in"', $door );
+			$this->assertStringContainsString( 'data-wp-bind--hidden="!context.doorWalkUpName"', $door, 'Shown only once Find a name matches nobody.' );
+			$this->assertStringContainsString( 'data-wp-on--click="actions.addDoorWalkUp"', $door );
+			$this->assertMatchesRegularExpression( '#<button type="button" class="button-success button-large" hidden data-door-walk-up #', $door, 'A big green theme button, hidden until a no-match.' );
+			$this->assertStringContainsString( '"doorWalkUpName":""', $door, 'The door root starts with no walk-up offered.' );
+			$this->assertStringNotContainsString( 'window.confirm', $door );
+
+			$header_end = strpos( $door, '</header>' );
+			$this->assertLessThan( $header_end, strpos( $door, 'data-door-walk-up ' ), 'The add sits under Find a name in the sticky header.' );
+			$this->assertLessThan( strpos( $door, 'data-door-walk-up ' ), strpos( $door, 'data-door-list-filter-status' ), 'Right under "No names match."' );
+		} finally {
+			$this->forget_promoter_team();
+		}
+	}
+
+	/** An empty list still has Find a name, so the first walk-up can be added. */
+	public function test_an_empty_door_list_still_offers_find_a_name_and_the_walk_up_add(): void {
+		$this->enable_guest_list();
+		$this->as_user( self::HOST_ID );
+		$GLOBALS['guest_check_in_test']['door_rows'] = array();
+
+		$door = $this->host_screen_html();
+
+		$this->assertStringContainsString( 'data-door-list-filter ', $door );
+		$this->assertStringContainsString( 'data-door-walk-up ', $door );
+		$this->assertStringContainsString( '<div id="ec-guest-list-door-rows"></div>', $door, 'Find a name controls an (empty) list, so a typed name offers the add.' );
+	}
+
+	/** A walk-up's source line says so and names who added them, for the owner's audit. */
+	public function test_walk_up_source_line_names_the_door_staffer(): void {
+		$walk_up = array(
+			'kind'     => 'guest',
+			'walk_up'  => true,
+			'added_by' => 'Sam',
+		);
+		$this->assertSame( 'Door (walk-up), added by Sam', extrachill_events_door_row_meta( $walk_up ) );
+		$this->assertStringNotContainsString( ' · ', extrachill_events_door_row_meta( $walk_up ) );
+		unset( $walk_up['added_by'] );
+		$this->assertSame( 'Door (walk-up)', extrachill_events_door_row_meta( $walk_up ) );
+	}
+
+	/** The add writes through the existing ability and its door permission check. */
+	public function test_walk_up_writes_through_the_add_guest_list_name_ability(): void {
+		$ability = $this->source( 'inc/Abilities/RsvpPassAbilities.php' );
+		$this->assertStringContainsString( "'walk_up'   => array(", $ability, 'add-guest-list-name takes walk_up.' );
+		$this->assertStringContainsString( 'extrachill_events_add_door_walk_up(', $ability );
+		$this->assertMatchesRegularExpression( "#'extrachill/add-guest-list-name'.*?'permission_callback' => array\\( \\\$this, 'can_manage_door_list' \\)#s", $ability, 'Active door staff, owners and managers only.' );
+
+		$js = $this->source( 'assets/js/interactivity/guest-list-management.js' );
+		$this->assertStringContainsString( "runAbility( 'add-guest-list-name', {", $js );
+		$this->assertStringContainsString( 'walk_up: true', $js );
+	}
+
+	/**
+	 * A mis-tapped check-in is one tap from undone on the phone
+	 * (extrachill#2391): Undo sits on the checked-in row, no dialog, for
+	 * whoever made it, anyone at the door within the window, and managers.
+	 */
+	public function test_a_checked_in_row_offers_undo_to_the_people_who_may_undo_it(): void {
+		$this->enable_guest_list();
+		$this->seed_promoter_team();
+		$long_ago = gmdate( 'Y-m-d H:i:s', time() - 3600 );
+
+		$GLOBALS['guest_check_in_test']['door_rows'] = array(
+			array(
+				'kind'          => 'guest',
+				'label'         => 'Mistap Morgan',
+				'guest_name'    => 'Mistap Morgan',
+				'code'          => 'MORGAN',
+				'status'        => 'redeemed',
+				'checked_in_at' => $long_ago,
+				'checked_in_by' => self::OWNER_ID,
+			),
+			array(
+				'kind'       => 'guest',
+				'label'      => 'Mistap Morgana',
+				'guest_name' => 'Mistap Morgana',
+				'code'       => 'MORGANA',
+				'status'     => 'active',
+			),
+		);
+
+		$undo_button = '<button type="button" class="button-secondary button-medium" data-door-undo data-wp-on--click="actions.undoDoorRow"';
+
+		try {
+			// A manager may undo any check-in.
+			$this->as_user( self::OWNER_ID );
+			$this->assertSame( 1, substr_count( $this->host_screen_html(), $undo_button ), 'Undo shows on the one checked-in row.' );
+
+			// Door staff an hour later, someone else's check-in: no Undo.
+			$this->as_user( self::DOOR_STAFF_ID );
+			$door = $this->host_screen_html();
+			$this->assertSame( 0, substr_count( $door, $undo_button ) );
+			$this->assertStringContainsString( 'data-door-undo style="display:none"', $door, 'Undo is still bound, hidden, for a check-in made from this phone.' );
+
+			// The staffer who made it, or anyone inside the window, gets Undo.
+			$GLOBALS['guest_check_in_test']['door_rows'][0]['checked_in_by'] = self::DOOR_STAFF_ID;
+
+			$this->assertSame( 1, substr_count( $this->host_screen_html(), $undo_button ) );
+			$GLOBALS['guest_check_in_test']['door_rows'][0]['checked_in_by'] = self::OWNER_ID;
+			$GLOBALS['guest_check_in_test']['door_rows'][0]['checked_in_at'] = gmdate( 'Y-m-d H:i:s', time() - 30 );
+			$this->assertSame( 1, substr_count( $this->host_screen_html(), $undo_button ) );
+
+			// Every row can check in again after an undo, and Morgana's Check in is there.
+			$door = $this->host_screen_html();
+			$this->assertStringContainsString( 'data-pass-code="MORGAN" style="display:none" data-wp-on--click="actions.redeemDoorRow"', $door );
+			$this->assertStringContainsString( 'data-pass-code="MORGANA" data-wp-on--click="actions.redeemDoorRow"', $door );
+		} finally {
+			$this->forget_promoter_team();
+		}
+
+		$template = $this->source( 'templates/guest-list-door.php' );
+		$this->assertStringContainsString( 'data-wp-on--click="actions.undoDoorGroupLast"', $template, 'A party row undoes its last check-in.' );
+		foreach ( preg_grep( '/data-door-undo/', explode( "\n", $template ) ) as $line ) {
+			$this->assertStringNotContainsString( 'data-confirm', $line, 'Undo is one tap, no dialog.' );
+		}
+
+		$context = extrachill_events_door_row_context(
+			array(
+				'kind'       => 'guest',
+				'code'       => 'MORGAN',
+				'checked_in' => true,
+				'can_undo'   => true,
+			),
+			0
+		);
+		$this->assertNull( $context['undoDisplay'] );
+		$this->assertSame( 'none', extrachill_events_door_row_context( array( 'checked_in' => true ), 0 )['undoDisplay'] );
+		$this->assertSame( 'none', extrachill_events_door_row_context( array( 'can_undo' => true ), 0 )['undoDisplay'], 'Nothing to undo before a check-in.' );
+
+		$group = extrachill_events_door_group_context(
+			array(
+				array(
+					'kind'       => 'guest',
+					'code'       => 'JAKE',
+					'checked_in' => true,
+					'can_undo'   => true,
+				),
+				array(
+					'kind'       => 'guest',
+					'code'       => 'JAKE1',
+					'checked_in' => true,
+				),
+				array(
+					'kind' => 'guest',
+					'code' => 'JAKE2',
+				),
+			),
+			0
+		);
+		$this->assertSame(
+			array(
+				array(
+					'userId'   => 0,
+					'passCode' => 'JAKE',
+				),
+			),
+			$group['groupUndo']
+		);
+		$this->assertNull( $group['undoDisplay'] );
+	}
+
 	/** One buyer with four tickets (one in) and a guest +2. */
 	private function seed_headcount_rows(): void {
 		$rows = array();
@@ -1307,6 +1552,88 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertMatchesRegularExpression( '#Guest list</span>\s*<span class="ec-door-section__count" data-door-count="section" data-in="0" data-total="3">0 of 3 in</span>#', $html );
 		$this->assertMatchesRegularExpression( '#Extra Chill tickets</span>\s*<span class="ec-door-section__count" data-door-count="section" data-in="1" data-total="4">1 of 4 in</span>#', $html );
 		$this->assertStringContainsString( '1 of 4 in', $html, 'The buyer\'s row shows their own count.' );
+	}
+
+	/** Door Test Band (4 members x 2 spots): three names, one in; a +1 party; a host comp. */
+	private function seed_band_rows(): void {
+		$band = static function ( string $name, string $code, string $status, int $group ): array {
+			return array(
+				'kind'        => 'guest',
+				'label'       => $name . ' (Door Test Band)',
+				'door_name'   => $name,
+				'guest_name'  => $name,
+				'code'        => $code,
+				'status'      => $status,
+				'source'      => 'Door Test Band',
+				'source_kind' => 'band',
+				'party_spots' => 8,
+				'door_group'  => $group,
+			);
+		};
+		$GLOBALS['guest_check_in_test']['door_rows'] = array(
+			$band( 'Amy Drums', 'AMY', 'redeemed', 0 ),
+			$band( 'Jake', 'JAKE', 'active', 1 ),
+			$band( 'Jake +1', 'JAKE1', 'active', 1 ),
+			array(
+				'kind'        => 'guest',
+				'label'       => 'Pat Comp',
+				'guest_name'  => 'Pat Comp',
+				'code'        => 'PAT',
+				'status'      => 'active',
+				'source_kind' => 'guest_list',
+				'added_by'    => 'Door Test Band',
+				'door_group'  => 3,
+			),
+		);
+	}
+
+	public function test_band_counts_say_people_in_out_of_the_bands_spots(): void {
+		$this->seed_band_rows();
+		$rows = extrachill_events_guest_list_door_rows( $GLOBALS['guest_check_in_test']['door_rows'] );
+
+		$this->assertSame(
+			array(
+				'door test band' => array(
+					'name'  => 'Door Test Band',
+					'in'    => 1,
+					'total' => 8,
+				),
+			),
+			extrachill_events_door_band_counts( $rows ),
+			'Three names, one in, out of 4 x 2 spots; a host comp is not the band\'s.'
+		);
+		$this->assertSame( 'door test band', extrachill_events_door_row_band( $rows[0] ) );
+		$this->assertSame( '', extrachill_events_door_row_band( $rows[3] ), '"Added by" is not a band.' );
+
+		// Allotments off (no cap) or more names than spots: count the names.
+		$uncapped = array_map(
+			static function ( $row ) {
+				unset( $row['party_spots'] );
+				return $row;
+			},
+			$rows
+		);
+		$this->assertSame( 3, extrachill_events_door_band_counts( $uncapped )['door test band']['total'] );
+		$rows[0]['party_spots'] = 2;
+		$rows[1]['party_spots'] = 2;
+		$rows[2]['party_spots'] = 2;
+		$this->assertSame( 3, extrachill_events_door_band_counts( $rows )['door test band']['total'], 'Never "3 of 2".' );
+		$this->assertSame( array(), extrachill_events_door_band_counts( array() ) );
+	}
+
+	public function test_door_rows_carry_their_band_and_show_its_usage(): void {
+		$this->seed_band_rows();
+		$this->enable_guest_list();
+		$this->as_user( self::HOST_ID );
+
+		$html = $this->host_screen_html();
+
+		$this->assertSame( 2, substr_count( $html, ' data-door-band="door test band" data-door-group=' ), 'Amy and the Jake party carry the band for Find a name.' );
+		$this->assertStringContainsString( '<li class="ec-door-list__row" data-door-in data-door-band="door test band"', $html, 'A band guest already in keeps the band.' );
+		$this->assertSame( 2, substr_count( $html, 'Door Test Band · <span data-door-count="band" data-door-band="door test band" data-in="1" data-total="8">1 of 8 in</span>' ), 'Each band row reads "Door Test Band · 1 of 8 in".' );
+		$this->assertStringContainsString( '0 of 2 in</span>', $html, 'The Jake party keeps its own count.' );
+		$this->assertStringContainsString( 'Added by Door Test Band</span>', $html );
+		$this->assertStringNotContainsString( '<li class="ec-door-list__row" data-door-band=""', $html );
 	}
 
 	public function test_checked_in_names_sort_to_the_end_of_their_section(): void {

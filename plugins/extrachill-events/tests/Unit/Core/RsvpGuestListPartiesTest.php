@@ -489,6 +489,14 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 		$jake = $this->db->passes[0]['code'];
 		$this->assertTrue( extrachill_events_party_remove_guest_list_name( $slim, $jake )['removed'] );
 		$this->assertSame( 1, extrachill_events_list_guest_list_parties( self::EVENT_ID )['parties'][0]['spots_left'] );
+
+		// The door reads each band's spots for "N of M in" (extrachill#2389).
+		$spots = array();
+		foreach ( extrachill_events_door_list_guest_rows( self::EVENT_ID ) as $row ) {
+			$spots[ $row['source'] ] = $row['party_spots'];
+		}
+		$this->assertSame( 3, $spots['Slim S.O.U.L.'] );
+		$this->assertSame( 1, $spots['Druzin Mgmt'] );
 	}
 
 	public function test_effective_allotment_math(): void {
@@ -646,6 +654,7 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 
 		$this->assertSame( array( 'Jake (Slim S.O.U.L.)', 'Comp', 'Walk-up' ), array_column( $rows, 'label' ) );
 		$this->assertSame( array( 'Slim S.O.U.L.', '', '' ), array_column( $rows, 'source' ) );
+		$this->assertSame( array( null, null, null ), array_column( $rows, 'party_spots' ), 'Allotments off: the door counts the band\'s names, not spots (extrachill#2389).' );
 		$this->assertSame( array( '', 'Lo-Fi Host', '' ), array_column( $rows, 'added_by' ), 'Host comps keep "Added by".' );
 
 		// The verify page resolves the same source from the pass row.
@@ -686,11 +695,56 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 		extrachill_events_add_guest_list_name( self::EVENT_ID, 'Comp', '', self::HOST_ID );
 
 		$this->assertSame( array( 'Ticket · Pat Buyer', 'Ticket · Pat Buyer', 'Comp' ), array_column( extrachill_events_door_list_guest_rows( self::EVENT_ID ), 'label' ) );
-		$this->assertSame(
-			array( 'Ticket · Pat Buyer', 'Ticket · Pat Buyer' ),
-			array_column( extrachill_events_door_list_guest_rows( self::EVENT_ID, false ), 'label' ),
-			'Guest list off: comps drop, sold tickets still check in.'
+	}
+
+	public function test_turning_the_guest_list_off_keeps_every_name_on_the_door_and_checking_in(): void {
+		// A night's list: a host comp with a plus-one, a band's guest, a
+		// password claim, a Wholly Ticket import and a paid ticket.
+		$token = $this->invite( 'Slim S.O.U.L.', 10 );
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 20 );
+		extrachill_events_party_add_guest_list_name( $token, 'Jake' );
+		extrachill_events_add_guest_list_name_with_plus_ones( self::EVENT_ID, 'Comp', 1, '', self::HOST_ID );
+		extrachill_events_issue_guest_list_pass( self::EVENT_ID, 'boogieman', 'Walk-up' );
+		$outside_passes = array(
+			'IMPORT' => array(
+				'guest_name'      => 'Wholly Buyer',
+				'idempotency_key' => 'wholly_ticket:1',
+			),
+			'TICKET' => array(
+				'guest_name'      => 'Pat Buyer',
+				'order_reference' => 'order-1',
+			),
 		);
+		foreach ( $outside_passes as $code => $extra ) {
+			$this->db->insert(
+				RsvpPassesTable::table_name(),
+				$extra + array(
+					'event_id' => self::EVENT_ID,
+					'code'     => $code,
+					'status'   => RsvpPassesTable::STATUS_ACTIVE,
+				)
+			);
+		}
+		$before = extrachill_events_door_list_guest_rows( self::EVENT_ID );
+		$this->assertCount( 6, $before );
+
+		// Setup → Turn off, mid-night (extrachill#2386).
+		$GLOBALS['event_perk_test']['meta'][ self::EVENT_ID ]['_extrachill_event_perk_enabled'] = false;
+		$this->assertFalse( extrachill_events_perk_enabled( self::EVENT_ID ) );
+
+		$after = extrachill_events_door_list_guest_rows( self::EVENT_ID );
+		$this->assertSame( array_column( $before, 'code' ), array_column( $after, 'code' ), 'Every name stays on the door list.' );
+
+		// Check-in keeps working for a name added before the switch.
+		$comp = $after[ array_search( 'Comp', array_column( $after, 'guest_name' ), true ) ];
+		$this->assertIsArray( RsvpPassesTable::redeem_by_code( self::EVENT_ID, $comp['code'], self::HOST_ID ) );
+		$this->assertContains( 'redeemed', array_column( extrachill_events_door_list_guest_rows( self::EVENT_ID ), 'status' ), 'The check-in shows on the door.' );
+
+		// Off only stops new names: host adds, band adds and claims.
+		$this->assertSame( 'guest_list_unavailable', extrachill_events_add_guest_list_name( self::EVENT_ID, 'Late', '', self::HOST_ID )->get_error_code() );
+		$this->assertInstanceOf( WP_Error::class, extrachill_events_party_add_guest_list_name( $token, 'Late Band Guest' ) );
+		$this->assertInstanceOf( WP_Error::class, extrachill_events_issue_guest_list_pass( self::EVENT_ID, 'boogieman', 'Late Claim' ) );
+		$this->assertCount( 6, extrachill_events_door_list_guest_rows( self::EVENT_ID ) );
 	}
 
 	public function test_door_template_renders_the_label(): void {
@@ -721,5 +775,59 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 		$this->assertSame( 'Added by Gardner', extrachill_events_door_row_meta( array( 'added_by' => 'Gardner' ) ), 'Only hand-added names say who added them.' );
 		$this->assertSame( '', extrachill_events_door_row_meta( array( 'source' => 'Venue list', 'owner_list' => true ) ), 'Standing-list names already carry their list.' );
 		$this->assertSame( 'Wholly Ticket', extrachill_events_door_row_meta( array( 'source' => 'Wholly Ticket', 'door_list' => 'Wholly Ticket', 'added_by' => 'Gardner' ) ), 'An imported buyer shows the vendor.' );
+	}
+
+	/**
+	 * Door staff add an owner-approved walk-up and check them in at once
+	 * (extrachill#2392): recorded as "Door (walk-up)" with the staffer.
+	 */
+	public function test_door_walk_up_is_added_checked_in_and_recorded_with_the_staffer(): void {
+		$result = extrachill_events_add_door_walk_up( self::EVENT_ID, '  Walk   Up Wendy ', self::HOST_ID );
+
+		$this->assertIsArray( $result );
+		$this->assertSame( 'Walk Up Wendy', $result['name'] );
+		$this->assertTrue( $result['walk_up'] );
+		$this->assertTrue( $result['checked_in'], 'The walk-up is checked in in the same tap.' );
+		$this->assertNotSame( '', $result['redeemed_at'] );
+
+		$this->assertCount( 1, $this->db->passes );
+		$pass = $this->db->passes[0];
+		$this->assertSame( 'redeemed', $pass['status'] );
+		$this->assertSame( self::HOST_ID, $pass['issued_by_user_id'], 'The staffer who added them is recorded.' );
+		$this->assertTrue( RsvpPassesTable::is_walk_up( $pass ) );
+		$this->assertFalse( RsvpPassesTable::is_photo_import( $pass ) );
+
+		$rows = extrachill_events_door_list_guest_rows( self::EVENT_ID );
+		$this->assertCount( 1, $rows );
+		$this->assertTrue( $rows[0]['walk_up'] );
+		$this->assertSame( 'Lo-Fi Host', $rows[0]['added_by'] );
+		$this->assertSame( '', $rows[0]['source'], 'A walk-up is not a band guest or a vendor import.' );
+		$this->assertSame( 'guest_list', $rows[0]['source_kind'], 'Walk-ups sit in the guest list section.' );
+		$this->assertSame( 'Door (walk-up), added by Lo-Fi Host', extrachill_events_door_row_meta( $rows[0] ) );
+	}
+
+	/** The owner approved them, so neither a full list nor the guest list switch blocks a walk-up. */
+	public function test_door_walk_up_works_on_a_full_list_and_with_the_guest_list_off(): void {
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 1 );
+		$this->assertIsArray( extrachill_events_add_guest_list_name( self::EVENT_ID, 'Comp', '', self::HOST_ID ) );
+		$this->assertSame( 'guest_list_full', extrachill_events_add_guest_list_name( self::EVENT_ID, 'Late', '', self::HOST_ID )->get_error_code() );
+
+		$this->assertTrue( extrachill_events_add_door_walk_up( self::EVENT_ID, 'Walk Up Wendy', self::HOST_ID )['checked_in'], 'The owner approved them: no spot cap.' );
+
+		$GLOBALS['event_perk_test']['meta'][ self::EVENT_ID ]['_extrachill_event_perk_enabled'] = false;
+		$this->assertTrue( extrachill_events_add_door_walk_up( self::EVENT_ID, 'Walk Up Will', self::HOST_ID )['checked_in'], 'Ticket-only shows take walk-ups too.' );
+
+		$this->assertEqualsCanonicalizing(
+			array( 'Comp', 'Walk Up Wendy', 'Walk Up Will' ),
+			array_column( extrachill_events_door_list_guest_rows( self::EVENT_ID ), 'guest_name' ),
+			'With the guest list off, walk-ups and every name already added stay on the door (extrachill#2386).'
+		);
+	}
+
+	/** A blank name or an unknown event adds nothing. */
+	public function test_door_walk_up_needs_a_name_and_a_real_event(): void {
+		$this->assertSame( 'guest_name_required', extrachill_events_add_door_walk_up( self::EVENT_ID, '   ', self::HOST_ID )->get_error_code() );
+		$this->assertSame( 'event_not_found', extrachill_events_add_door_walk_up( 999999, 'Walk Up Wendy', self::HOST_ID )->get_error_code() );
+		$this->assertSame( array(), $this->db->passes );
 	}
 }
