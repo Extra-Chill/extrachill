@@ -17,11 +17,25 @@ define( 'WP_CLI', true ); // Trusted operator context: skip rate limiting.
 $content_dir = sys_get_temp_dir() . '/ec-qr-art-smoke-' . getmypid();
 define( 'WP_CONTENT_DIR', $content_dir );
 mkdir( $content_dir . '/uploads/2026/12', 0777, true );
+mkdir( $content_dir . '/uploads/2023/04', 0777, true );
+// Brand logo fixture: the default logo resolves through the BrandTokens
+// main-site media path, which does not exist in CI. Negate the shipped
+// inverse wordmark (alpha preserved) to stand in for it.
+$brand_fixture = imagecreatefrompng( dirname( __DIR__ ) . '/assets/images/extra-chill-logo-inverse.png' );
+imagepalettetotruecolor( $brand_fixture );
+imagealphablending( $brand_fixture, false );
+imagesavealpha( $brand_fixture, true );
+imagefilter( $brand_fixture, IMG_FILTER_NEGATE );
+imagepng( $brand_fixture, $content_dir . '/uploads/2023/04/extra-chill-logo-no-bg.png' );
+imagedestroy( $brand_fixture );
 register_shutdown_function(
 	static function () use ( $content_dir ) {
 		foreach ( glob( $content_dir . '/uploads/2026/12/*' ) ?: array() as $file ) {
 			@unlink( $file );
 		}
+		@unlink( $content_dir . '/uploads/2023/04/extra-chill-logo-no-bg.png' );
+		@rmdir( $content_dir . '/uploads/2023/04' );
+		@rmdir( $content_dir . '/uploads/2023' );
 		@rmdir( $content_dir . '/uploads/2026/12' );
 		@rmdir( $content_dir . '/uploads/2026' );
 		@rmdir( $content_dir . '/uploads' );
@@ -41,6 +55,9 @@ function wp_parse_url( $url, $component = -1 ) { return parse_url( $url, $compon
 function absint( $value ) { return abs( (int) $value ); }
 function is_wp_error( $value ) { return $value instanceof WP_Error; }
 function untrailingslashit( $value ) { return rtrim( $value, '/\\' ); }
+function trailingslashit( $value ) { return untrailingslashit( $value ) . '/'; }
+function is_multisite() { return false; }
+function get_current_blog_id() { return 1; }
 function home_url() { return 'https://extrachill.com/'; }
 function content_url( $path = '' ) { return 'https://extrachill.com/wp-content' . ( $path ? '/' . $path : '' ); }
 function wp_upload_dir( $time = null, $create = true ) {
