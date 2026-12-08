@@ -2,7 +2,18 @@
 
 Short Links are team-owned `extrachill.link/q/<code>` short URLs whose destination stays editable after the link is printed or shared. Every short link has a QR version, so a QR code is one way to share it, not the feature itself. Hits are counted as fan reach over the last 90 days. The storage and API keep their original names: the `ec_qr_code` post type, the `extrachill/*-managed-qr-code` abilities, the `qr_*` error codes, and the `/q/` path. Existing codes resolve unchanged.
 
-The public QR generator block at `/qr-code-generator` includes a team-grouped “My QR codes” panel. `?view=mine` opens it directly; anonymous visitors receive join/login links with a return URL. Active team members can create, rename, retarget, copy, download and delete codes. The static generator remains available to everyone. Scan counts are presented as fan reach over the last 90 days, not lifetime analytics.
+The public QR generator block at `/qr-code-generator` includes a team-grouped “Short Links” panel. `?view=mine` opens it directly; anonymous visitors receive join/login links with a return URL. Active team members can create, rename, retarget, copy, download and delete codes. The static generator remains available to everyone. Scan counts are presented as fan reach over the last 90 days, not lifetime analytics.
+
+## Short Links panel
+
+`plugins/extrachill-content-blocks/src/blocks/qr-code-generator/managed.tsx` lists each team's short links with label, short URL (with copy), destination, stats, and edit/delete actions.
+
+- **QR downloads:** plain, logo, and art PNGs come from `extrachill/generate-qr-code`, run as a read-only core ability (`GET /wp-abilities/v1/abilities/extrachill/generate-qr-code/run?input[...]`). Every variant starts from the record's `qr_input.url`, used verbatim (it may carry `?src=qr`). Plain sends `{url}`; logo sends `{url, logo: record.logo ?? 'default'}`; art sends `{url, style: 'art', image, dot?, strength?}` from `record.art`. Files are named after the code: `<code>.png`, `<code>-logo.png`, `<code>-art.png`.
+- **Art photos:** "Art QR" appears only when `record.art.image` is set. Otherwise the row offers "Add an art photo", which opens the edit form with an art photo field and sends `art_image`. The offer is hidden only when the team's `teams[].art_photos` is `false`. The backend doesn't gate art today, so if the field is missing the offer is shown.
+- **Stats:** shows `qr_scans` and `link_clicks` when present, and otherwise falls back to `scans` (the total), labelled "last 90 days".
+- **Custom slugs:** the create form shows an optional custom slug field only when the selected team's `teams[].custom_slugs` is `true`, and sends it as `slug`. The errors `qr_invalid_slug`, `qr_slug_taken`, and `qr_custom_slug_supporters` show inline as `.notice-error`. Teams without the flag see a short supporter upsell instead.
+
+All newer fields are read defensively, so the panel works whatever order the backend changes land in.
 
 ## Storage and authorization
 

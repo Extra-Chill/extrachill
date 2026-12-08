@@ -28,7 +28,15 @@ export interface TeamUsage {
 	quota: number;
 	used: number;
 	unlimited: boolean;
+	/** Added by a sibling backend change; absent means "not allowed". */
 	custom_slugs?: boolean;
+	/** Optional art-photo gate; absent means the backend does not gate art. */
+	art_photos?: boolean;
+}
+export interface ManagedArt {
+	image: number | string;
+	dot?: number | null;
+	strength?: number | null;
 }
 export interface ManagedCode extends Record< string, unknown > {
 	id: number;
@@ -38,7 +46,22 @@ export interface ManagedCode extends Record< string, unknown > {
 	team_type: string;
 	team_id: number;
 	scans: number;
+	code?: string;
+	logo?: number | string | null;
+	art?: ManagedArt | null;
+	qr_input?: { url?: string } & Record< string, unknown >;
+	qr_scans?: number;
+	link_clicks?: number;
 }
+
+export type QrVariant = 'plain' | 'logo' | 'art';
+
+/** Server error codes rendered inline beside the custom slug field. */
+export const SLUG_ERRORS = [
+	'qr_invalid_slug',
+	'qr_slug_taken',
+	'qr_custom_slug_supporters',
+];
 
 export function validDestination( value: string ) {
 	try {
@@ -57,6 +80,81 @@ function ability< T >(
 		method: 'POST',
 		data: { input },
 	} );
+}
+
+/**
+ * The record's QR URL, verbatim. `qr_input.url` may carry attribution such as
+ * `?src=qr`, so it is never rebuilt from `short_url` unless it is missing.
+ *
+ * @param code Short link record.
+ */
+export function qrUrl( code: ManagedCode ) {
+	return code.qr_input?.url ?? code.short_url;
+}
+
+/**
+ * Build the extrachill/generate-qr-code input for one download variant.
+ *
+ * @param code    Short link record.
+ * @param variant Plain, logo, or art.
+ */
+export function qrVariantInput(
+	code: ManagedCode,
+	variant: QrVariant
+): Record< string, unknown > {
+	const url = qrUrl( code );
+	if ( 'logo' === variant ) {
+		return { url, logo: code.logo ?? 'default' };
+	}
+	if ( 'art' === variant && code.art?.image ) {
+		const input: Record< string, unknown > = {
+			url,
+			style: 'art',
+			image: code.art.image,
+		};
+		if ( typeof code.art.dot === 'number' ) {
+			input.dot = code.art.dot;
+		}
+		if ( typeof code.art.strength === 'number' ) {
+			input.strength = code.art.strength;
+		}
+		return input;
+	}
+	return { url };
+}
+
+/**
+ * Generation is a read-only ability, so core requires GET with the input in
+ * the query string (bracket notation, parsed by PHP into an array).
+ *
+ * @param input Ability input.
+ */
+function generateQr( input: Record< string, unknown > ) {
+	const query = Object.entries( input )
+		.map(
+			( [ key, value ] ) =>
+				`input%5B${ encodeURIComponent( key ) }%5D=${ encodeURIComponent(
+					String( value )
+				) }`
+		)
+		.join( '&' );
+	return apiFetch< { image?: string; mime_type?: string } >( {
+		path: `/wp-abilities/v1/abilities/extrachill/generate-qr-code/run?${ query }`,
+		method: 'GET',
+	} );
+}
+
+/**
+ * File slug for downloads, from the immutable code.
+ *
+ * @param code Short link record.
+ */
+export function codeSlug( code: ManagedCode ) {
+	return (
+		code.code ??
+		code.short_url.replace( /\/+$/, '' ).split( '/' ).pop() ??
+		'short-link'
+	);
 }
 
 export function ManagedCodes( {
@@ -81,17 +179,23 @@ export function ManagedCodes( {
 	);
 	const [ label, setLabel ] = useState( '' );
 	const [ destination, setDestination ] = useState( '' );
-	const [ slug, setSlug ] = useState( '' );
 	const [ pendingDelete, setPendingDelete ] = useState< ManagedCode | null >(
 		null
 	);
-	const [ image, setImage ] = useState( '' );
+	const [ image, setImage ] = useState< {
+		href: string;
+		filename: string;
+	} | null >( null );
+	const [ slug, setSlug ] = useState( '' );
+	const [ slugError, setSlugError ] = useState( '' );
+	const [ artImage, setArtImage ] = useState( '' );
+	const [ artMode, setArtMode ] = useState( false );
 	const lock = useRef( false );
 	const id = useRef(
 		`ec-managed-qr-${ Math.random().toString( 36 ).slice( 2 ) }`
 	).current;
 
-	function teamUsage( team: Team ) {
+	function teamUsage( team: Team | { type: string; id: number } ) {
 		return usage.find(
 			( item ) => item.team_type === team.type && item.team_id === team.id
 		);
@@ -102,6 +206,11 @@ export function ManagedCodes( {
 		return !! found && ! found.unlimited && count >= found.quota;
 	}
 
+	function artAllowed( code: ManagedCode ) {
+		const found = teamUsage( { type: code.team_type, id: code.team_id } );
+		return found?.art_photos ?? true;
+	}
+
 	function quotaLabel( team: Team, count: number ) {
 		const found = teamUsage( team );
 		if ( ! found ) {
@@ -109,19 +218,59 @@ export function ManagedCodes( {
 		}
 		if ( found.unlimited ) {
 			return __(
-				'Unlimited QR codes: thanks for supporting Extra Chill.',
+				'Unlimited short links: thanks for supporting Extra Chill.',
 				'extrachill-content-blocks'
 			);
 		}
 		return sprintf(
-			/* translators: 1: QR codes used, 2: free QR code limit. */
+			/* translators: 1: short links used, 2: free short link limit. */
 			__(
-				'%1$d of %2$d free QR codes used',
+				'%1$d of %2$d free short links used',
 				'extrachill-content-blocks'
 			),
 			count,
 			found.quota
 		);
+	}
+
+	function statsLabel( code: ManagedCode ) {
+		const qrScans = code.qr_scans ?? undefined;
+		const linkClicks = code.link_clicks ?? undefined;
+		if ( typeof qrScans === 'number' || typeof linkClicks === 'number' ) {
+			return sprintf(
+				/* translators: 1: QR scans, 2: link clicks. */
+				__(
+					'%1$d QR scans, %2$d link clicks',
+					'extrachill-content-blocks'
+				),
+				qrScans ?? 0,
+				linkClicks ?? 0
+			);
+		}
+		return sprintf(
+			/* translators: %d: number of recorded visits. */
+			__( 'Scanned %d times', 'extrachill-content-blocks' ),
+			code.scans ?? 0
+		);
+	}
+
+	function resetForm() {
+		setEditing( null );
+		setLabel( '' );
+		setDestination( '' );
+		setSlug( '' );
+		setSlugError( '' );
+		setArtImage( '' );
+		setArtMode( false );
+	}
+
+	function startEditing( code: ManagedCode, withArt = false ) {
+		setEditing( code );
+		setLabel( code.label );
+		setDestination( code.destination );
+		setArtImage( code.art?.image ? String( code.art.image ) : '' );
+		setArtMode( withArt || !! code.art?.image );
+		setSlugError( '' );
 	}
 
 	async function run( action: () => Promise< void > ) {
@@ -138,7 +287,7 @@ export function ManagedCodes( {
 			setError(
 				( failure as { message?: string } )?.message ||
 					__(
-						'Could not manage QR codes. Please try again.',
+						'Could not manage short links. Please try again.',
 						'extrachill-content-blocks'
 					)
 			);
@@ -168,6 +317,31 @@ export function ManagedCodes( {
 		// eslint-disable-next-line react-hooks/exhaustive-deps
 	}, [ open ] );
 
+	const createTeam = teams.find(
+		( item ) => `${ item.type }:${ item.id }` === teamKey
+	)!;
+	const slugsAllowed = teamUsage( createTeam )?.custom_slugs === true;
+
+	async function prepare( code: ManagedCode, variant: QrVariant ) {
+		await run( async () => {
+			setImage( null );
+			const result = await generateQr( qrVariantInput( code, variant ) );
+			if ( ! result?.image ) {
+				throw new Error(
+					__(
+						'QR generation returned an invalid image.',
+						'extrachill-content-blocks'
+					)
+				);
+			}
+			const suffix = 'plain' === variant ? '' : `-${ variant }`;
+			setImage( {
+				href: `data:image/png;base64,${ result.image }`,
+				filename: `${ codeSlug( code ) }${ suffix }.png`,
+			} );
+		} );
+	}
+
 	async function save( event: React.FormEvent ) {
 		event.preventDefault();
 		if ( ! validDestination( destination.trim() ) ) {
@@ -180,26 +354,46 @@ export function ManagedCodes( {
 			return;
 		}
 		await run( async () => {
-			const team = teams.find(
-				( item ) => `${ item.type }:${ item.id }` === teamKey
-			)!;
-			const input = {
+			setSlugError( '' );
+			const input: Record< string, unknown > = {
 				label: label.trim(),
 				destination: destination.trim(),
 			};
-			const customSlug =
-				! editing && teamUsage( team )?.custom_slugs ? slug.trim() : '';
-			const result = await ability< ManagedCode >(
-				editing ? 'update' : 'create',
-				editing
-					? { ...input, id: editing.id }
-					: {
-							...input,
-							team_type: team.type,
-							team_id: team.id,
-							...( customSlug ? { slug: customSlug } : {} ),
-						}
-			);
+			if ( editing && artMode ) {
+				input.art_image = artImage.trim();
+			}
+			if ( ! editing && slugsAllowed && slug.trim() ) {
+				input.slug = slug.trim();
+			}
+			let result: ManagedCode;
+			try {
+				result = await ability< ManagedCode >(
+					editing ? 'update' : 'create',
+					editing
+						? { ...input, id: editing.id }
+						: {
+								...input,
+								team_type: createTeam.type,
+								team_id: createTeam.id,
+							}
+				);
+			} catch ( failure ) {
+				const { code, message } = failure as {
+					code?: string;
+					message?: string;
+				};
+				if ( code && SLUG_ERRORS.includes( code ) ) {
+					setSlugError(
+						message ||
+							__(
+								'That short link is not available.',
+								'extrachill-content-blocks'
+							)
+					);
+					return;
+				}
+				throw failure;
+			}
 			setItems(
 				editing
 					? items.map( ( item ) =>
@@ -207,18 +401,19 @@ export function ManagedCodes( {
 						)
 					: [ ...items, result ]
 			);
-			setEditing( null );
-			setLabel( '' );
-			setDestination( '' );
-			setSlug( '' );
-			setStatus( __( 'QR code saved.', 'extrachill-content-blocks' ) );
+			resetForm();
+			setStatus( __( 'Short link saved.', 'extrachill-content-blocks' ) );
 		} );
 	}
 
 	return (
 		<Panel>
 			<PanelHeader
-				title={ __( 'My QR codes', 'extrachill-content-blocks' ) }
+				title={ __( 'Short Links', 'extrachill-content-blocks' ) }
+				description={ __(
+					'Editable extrachill.link short links with QR codes. Change the destination any time, even after printing.',
+					'extrachill-content-blocks'
+				) }
 				actions={
 					<button
 						type="button"
@@ -254,7 +449,7 @@ export function ManagedCodes( {
 							onClick={ load }
 						>
 							{ __(
-								'Load QR codes',
+								'Load short links',
 								'extrachill-content-blocks'
 							) }
 						</button>
@@ -282,7 +477,7 @@ export function ManagedCodes( {
 											supporterUrl && (
 												<InlineStatus tone="info">
 													{ __(
-														'Supporters get unlimited QR codes and no ads.',
+														'Supporters get unlimited short links and no ads.',
 														'extrachill-content-blocks'
 													) }{ ' ' }
 													<a href={ supporterUrl }>
@@ -296,7 +491,7 @@ export function ManagedCodes( {
 										<DataTable< ManagedCode >
 											data={ codes }
 											emptyMessage={ __(
-												'No QR codes yet.',
+												'No short links yet.',
 												'extrachill-content-blocks'
 											) }
 											columns={ [
@@ -308,32 +503,56 @@ export function ManagedCodes( {
 													),
 												},
 												{
+													key: 'short_url',
+													label: __(
+														'Short link',
+														'extrachill-content-blocks'
+													),
+													render: ( value, code ) => (
+														<>
+															<a
+																href={ String(
+																	value
+																) }
+															>
+																{ String(
+																	value
+																) }
+															</a>{ ' ' }
+															<button
+																type="button"
+																className="button-tertiary button-small"
+																disabled={
+																	busy
+																}
+																onClick={ () =>
+																	run(
+																		async () => {
+																			await navigator.clipboard.writeText(
+																				code.short_url
+																			);
+																			setStatus(
+																				__(
+																					'Short link copied.',
+																					'extrachill-content-blocks'
+																				)
+																			);
+																		}
+																	)
+																}
+															>
+																{ __(
+																	'Copy',
+																	'extrachill-content-blocks'
+																) }
+															</button>
+														</>
+													),
+												},
+												{
 													key: 'destination',
 													label: __(
 														'Destination',
-														'extrachill-content-blocks'
-													),
-												},
-												{
-													key: 'scans',
-													label: __(
-														'Fan reach (last 90 days)',
-														'extrachill-content-blocks'
-													),
-													render: ( value ) =>
-														sprintf(
-															/* translators: %d: number of recorded scans. */
-															__(
-																'Scanned %d times',
-																'extrachill-content-blocks'
-															),
-															value
-														),
-												},
-												{
-													key: 'short_url',
-													label: __(
-														'Short URL',
 														'extrachill-content-blocks'
 													),
 													render: ( value ) => (
@@ -341,10 +560,20 @@ export function ManagedCodes( {
 															href={ String(
 																value
 															) }
+															rel="noopener noreferrer"
 														>
 															{ String( value ) }
 														</a>
 													),
+												},
+												{
+													key: 'scans',
+													label: __(
+														'Stats (last 90 days)',
+														'extrachill-content-blocks'
+													),
+													render: ( _value, code ) =>
+														statsLabel( code ),
 												},
 												{
 													key: 'actions',
@@ -363,17 +592,11 @@ export function ManagedCodes( {
 																disabled={
 																	busy
 																}
-																onClick={ () => {
-																	setEditing(
+																onClick={ () =>
+																	startEditing(
 																		code
-																	);
-																	setLabel(
-																		code.label
-																	);
-																	setDestination(
-																		code.destination
-																	);
-																} }
+																	)
+																}
 															>
 																{ __(
 																	'Edit / rename',
@@ -387,23 +610,14 @@ export function ManagedCodes( {
 																	busy
 																}
 																onClick={ () =>
-																	run(
-																		async () => {
-																			await navigator.clipboard.writeText(
-																				code.short_url
-																			);
-																			setStatus(
-																				__(
-																					'Short URL copied.',
-																					'extrachill-content-blocks'
-																				)
-																			);
-																		}
+																	prepare(
+																		code,
+																		'plain'
 																	)
 																}
 															>
 																{ __(
-																	'Copy short URL',
+																	'Plain QR',
 																	'extrachill-content-blocks'
 																) }
 															</button>
@@ -414,47 +628,61 @@ export function ManagedCodes( {
 																	busy
 																}
 																onClick={ () =>
-																	run(
-																		async () => {
-																			setImage(
-																				''
-																			);
-																			const result =
-																				await apiFetch< {
-																					image_url: string;
-																				} >(
-																					{
-																						path: '/extrachill/v1/tools/qr-code',
-																						method: 'POST',
-																						data: {
-																							url: code.short_url,
-																						},
-																					}
-																				);
-																			if (
-																				! result.image_url?.startsWith(
-																					'data:image/png;base64,'
-																				)
-																			) {
-																				throw new Error(
-																					__(
-																						'QR generation returned an invalid image.',
-																						'extrachill-content-blocks'
-																					)
-																				);
-																			}
-																			setImage(
-																				result.image_url
-																			);
-																		}
+																	prepare(
+																		code,
+																		'logo'
 																	)
 																}
 															>
 																{ __(
-																	'Prepare PNG',
+																	'Logo QR',
 																	'extrachill-content-blocks'
 																) }
 															</button>
+															{ code.art
+																?.image ? (
+																<button
+																	type="button"
+																	className="button-tertiary button-small"
+																	disabled={
+																		busy
+																	}
+																	onClick={ () =>
+																		prepare(
+																			code,
+																			'art'
+																		)
+																	}
+																>
+																	{ __(
+																		'Art QR',
+																		'extrachill-content-blocks'
+																	) }
+																</button>
+															) : (
+																artAllowed(
+																	code
+																) && (
+																	<button
+																		type="button"
+																		className="button-tertiary button-small"
+																		disabled={
+																			busy
+																		}
+																		onClick={ () =>
+																			startEditing(
+																				code,
+																				true
+																			)
+																		}
+																	>
+																		{ __(
+																			'Add an art photo',
+																			'extrachill-content-blocks'
+																		) }
+																	</button>
+																)
+															) }
 															<button
 																type="button"
 																className="button-tertiary button-small"
@@ -483,12 +711,16 @@ export function ManagedCodes( {
 							{ image && (
 								<a
 									className="button-secondary"
-									href={ image }
-									download="managed-qr-code.png"
+									href={ image.href }
+									download={ image.filename }
 								>
-									{ __(
-										'Download PNG',
-										'extrachill-content-blocks'
+									{ sprintf(
+										/* translators: %s: PNG file name. */
+										__(
+											'Download %s',
+											'extrachill-content-blocks'
+										),
+										image.filename
 									) }
 								</a>
 							) }
@@ -496,7 +728,7 @@ export function ManagedCodes( {
 								<Panel>
 									<InlineStatus tone="warning">
 										{ __(
-											'Delete this QR code? Printed copies will no longer reach your destination.',
+											'Delete this short link? Printed QR codes will no longer reach your destination.',
 											'extrachill-content-blocks'
 										) }
 									</InlineStatus>
@@ -521,9 +753,7 @@ export function ManagedCodes( {
 														editing?.id ===
 														pendingDelete.id
 													) {
-														setEditing( null );
-														setLabel( '' );
-														setDestination( '' );
+														resetForm();
 													}
 													setPendingDelete( null );
 												} )
@@ -555,11 +785,11 @@ export function ManagedCodes( {
 									<legend>
 										{ editing
 											? __(
-													'Edit QR code',
+													'Edit short link',
 													'extrachill-content-blocks'
 												)
 											: __(
-													'Create QR code',
+													'Create short link',
 													'extrachill-content-blocks'
 												) }
 									</legend>
@@ -628,41 +858,74 @@ export function ManagedCodes( {
 											}
 										/>
 									</FieldGroup>
-									{ ! editing &&
-										( () => {
-											const selected = teams.find(
-												( item ) =>
-													`${ item.type }:${ item.id }` ===
-													teamKey
-											);
-											return (
-												!! selected &&
-												!! teamUsage( selected )
-													?.custom_slugs
-											);
-										} )() && (
-											<FieldGroup
-												label={ __(
-													'Custom short link (optional, cannot be changed later)',
-													'extrachill-content-blocks'
-												) }
-												htmlFor={ `${ id }-slug` }
-											>
-												<input
-													id={ `${ id }-slug` }
-													value={ slug }
-													minLength={ 3 }
-													maxLength={ 40 }
-													pattern="[A-Za-z0-9]+(-[A-Za-z0-9]+)*"
-													placeholder="extrachill.link/q/your-link"
-													onChange={ ( event ) =>
-														setSlug(
-															event.target.value
-														)
-													}
-												/>
-											</FieldGroup>
-										) }
+									{ ! editing && slugsAllowed && (
+										<FieldGroup
+											label={ __(
+												'Custom short link (optional)',
+												'extrachill-content-blocks'
+											) }
+											htmlFor={ `${ id }-slug` }
+										>
+											<input
+												id={ `${ id }-slug` }
+												value={ slug }
+												maxLength={ 64 }
+												onChange={ ( event ) => {
+													setSlug(
+														event.target.value
+													);
+													setSlugError( '' );
+												} }
+											/>
+										</FieldGroup>
+									) }
+									{ slugError && (
+										<p
+											className="notice notice-error"
+											role="alert"
+										>
+											{ slugError }
+										</p>
+									) }
+									{ ! editing && ! slugsAllowed && (
+										<p>
+											{ __(
+												'Supporters can pick a custom short link.',
+												'extrachill-content-blocks'
+											) }
+											{ supporterUrl && (
+												<>
+													{ ' ' }
+													<a href={ supporterUrl }>
+														{ __(
+															'Become a supporter',
+															'extrachill-content-blocks'
+														) }
+													</a>
+												</>
+											) }
+										</p>
+									) }
+									{ editing && artMode && (
+										<FieldGroup
+											label={ __(
+												'Art photo (image URL or media ID; empty removes it)',
+												'extrachill-content-blocks'
+											) }
+											htmlFor={ `${ id }-art` }
+										>
+											<input
+												id={ `${ id }-art` }
+												value={ artImage }
+												maxLength={ 2000 }
+												onChange={ ( event ) =>
+													setArtImage(
+														event.target.value
+													)
+												}
+											/>
+										</FieldGroup>
+									) }
 									<ActionRow>
 										<button
 											type="submit"
@@ -674,7 +937,7 @@ export function ManagedCodes( {
 														'extrachill-content-blocks'
 													)
 												: __(
-														'Create QR code',
+														'Create short link',
 														'extrachill-content-blocks'
 													) }
 										</button>
@@ -682,11 +945,7 @@ export function ManagedCodes( {
 											<button
 												type="button"
 												className="button-secondary"
-												onClick={ () => {
-													setEditing( null );
-													setLabel( '' );
-													setDestination( '' );
-												} }
+												onClick={ resetForm }
 											>
 												{ __(
 													'Cancel editing',

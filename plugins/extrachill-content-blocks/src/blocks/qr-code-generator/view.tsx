@@ -165,7 +165,7 @@ export function QRCodeGenerator( {
 					{ config.viewMine && (
 						<a href={ config.loginUrl }>
 							{ __(
-								'Log in to My QR codes',
+								'Log in to Short Links',
 								'extrachill-content-blocks'
 							) }
 						</a>
