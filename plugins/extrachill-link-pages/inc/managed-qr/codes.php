@@ -261,19 +261,71 @@ function ec_managed_qr_base_url(): string {
 }
 
 /**
+ * Whether a code carries `?src=qr` source attribution.
+ *
+ * Codes created before attribution existed were printed without `?src`, so
+ * they have no `src_attribution` meta and keep counting every hit as a scan.
+ *
+ * @param WP_Post $post QR record.
+ */
+function ec_managed_qr_has_src_attribution( WP_Post $post ): bool {
+	return '1' === (string) get_post_meta( $post->ID, 'src_attribution', true );
+}
+
+/**
+ * Analytics label for one hit: `QR scan` for `?src=qr` (or any legacy code), else `Link click`.
+ *
+ * @param WP_Post $post QR record.
+ * @param string  $src  Sanitized `src` query value.
+ */
+function ec_managed_qr_hit_label( WP_Post $post, string $src ): string {
+	if ( ! ec_managed_qr_has_src_attribution( $post ) || 'qr' === $src ) {
+		return 'QR scan';
+	}
+	return 'Link click';
+}
+
+/**
+ * Retained hit counts split by source. `scans` is the total of all rows.
+ *
+ * @param int $post_id QR post ID.
+ * @return array{scans: int, qr_scans: int, link_clicks: int}
+ */
+function ec_managed_qr_stats( int $post_id ): array {
+	global $wpdb;
+	$stats = array(
+		'scans'       => 0,
+		'qr_scans'    => 0,
+		'link_clicks' => 0,
+	);
+	if ( ! function_exists( 'extrachill_analytics_link_page_storage_clicks_table' ) ) {
+		return $stats;
+	}
+	$table = extrachill_analytics_link_page_storage_clicks_table();
+	$rows  = $wpdb->get_results( $wpdb->prepare( 'SELECT link_text, COALESCE(SUM(click_count), 0) AS total FROM %i WHERE link_page_id = %d GROUP BY link_text', $table, $post_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Analytics aggregate, deliberately fresh.
+	foreach ( (array) $rows as $row ) {
+		$count           = (int) ( $row['total'] ?? 0 );
+		$stats['scans'] += $count;
+		if ( 'QR scan' === ( $row['link_text'] ?? '' ) ) {
+			$stats['qr_scans'] += $count;
+		} elseif ( 'Link click' === ( $row['link_text'] ?? '' ) ) {
+			$stats['link_clicks'] += $count;
+		}
+	}
+	return $stats;
+}
+
+/**
  * Serialize a previously authorized code. Scan counts share analytics' 90-day retention.
  *
  * @param WP_Post $post QR record.
  * @return array<string, mixed>
  */
 function ec_managed_qr_present( WP_Post $post ): array {
-	global $wpdb;
-	$scans = 0;
-	if ( function_exists( 'extrachill_analytics_link_page_storage_clicks_table' ) ) {
-		$table = extrachill_analytics_link_page_storage_clicks_table();
-		$scans = (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COALESCE(SUM(click_count), 0) FROM %i WHERE link_page_id = %d', $table, $post->ID ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Analytics aggregate, deliberately fresh.
-	}
+	$stats     = ec_managed_qr_stats( (int) $post->ID );
 	$short_url = ec_managed_qr_short_url( $post->post_name );
+	// Attributed codes encode ?src=qr so scans and shared-link clicks separate; legacy codes keep the clean URL.
+	$qr_url    = ec_managed_qr_has_src_attribution( $post ) ? $short_url . '?src=qr' : $short_url;
 	$logo      = ec_managed_qr_logo_value( (string) get_post_meta( $post->ID, 'logo', true ) );
 	$art_image = ec_managed_qr_logo_value( (string) get_post_meta( $post->ID, 'art_image', true ) );
 	$dot       = (string) get_post_meta( $post->ID, 'art_dot', true );
@@ -291,10 +343,12 @@ function ec_managed_qr_present( WP_Post $post ): array {
 			'strength' => '' === $strength ? null : (float) $strength,
 		),
 		// Ready-made input for extrachill/generate-qr-code: optional center logo or art style.
-		'qr_input'    => ec_managed_qr_input( $short_url, $logo, $art_image, $dot, $strength ),
+		'qr_input'    => ec_managed_qr_input( $qr_url, $logo, $art_image, $dot, $strength ),
 		'team_type'   => (string) get_post_meta( $post->ID, 'team_type', true ),
 		'team_id'     => (int) get_post_meta( $post->ID, 'team_id', true ),
-		'scans'       => $scans,
+		'scans'       => $stats['scans'],
+		'qr_scans'    => $stats['qr_scans'],
+		'link_clicks' => $stats['link_clicks'],
 	);
 }
 
@@ -420,10 +474,12 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 						'post_name'   => $code,
 						'meta_input'  => array_merge(
 							array(
-								'team_type'   => $type,
-								'team_id'     => $team,
-								'destination' => esc_url_raw( (string) $input['destination'] ),
-								'logo'        => $logo,
+								'team_type'       => $type,
+								'team_id'         => $team,
+								'destination'     => esc_url_raw( (string) $input['destination'] ),
+								'logo'            => $logo,
+								// Printed QRs carry ?src=qr; marks the code so hits split into scans/clicks.
+								'src_attribution' => '1',
 							),
 							$art
 						),
@@ -486,8 +542,10 @@ function ec_managed_qr_public_route( $route, string $path ) {
 	}
 	// Never let a CDN/browser retain an old destination or skip scan recording.
 	nocache_headers();
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Public read-only attribution flag.
+	$src    = isset( $_GET['src'] ) && is_string( $_GET['src'] ) ? sanitize_key( wp_unslash( $_GET['src'] ) ) : '';
 	$result = ec_with_link_page_storage_blog(
-		static function () use ( $matches ) {
+		static function () use ( $matches, $src ) {
 			$posts = get_posts(
 				array(
 					'post_type'   => 'ec_qr_code',
@@ -506,7 +564,7 @@ function ec_managed_qr_public_route( $route, string $path ) {
 			}
 			if ( function_exists( 'extrachill_analytics_handle_link_click_db_write' ) ) {
 				// Use the QR post ID and immutable short URL: renames/edits retain counts.
-				extrachill_analytics_handle_link_click_db_write( $post->ID, ec_managed_qr_short_url( $post->post_name ), 'QR scan' );
+				extrachill_analytics_handle_link_click_db_write( $post->ID, ec_managed_qr_short_url( $post->post_name ), ec_managed_qr_hit_label( $post, $src ) );
 			}
 			return $url;
 		}
@@ -526,7 +584,7 @@ function ec_register_managed_qr_abilities(): void {
 			'extrachill/' . $operation . '-managed-qr-code',
 			array(
 				'label'               => ucfirst( $operation ) . ' managed QR code',
-				'description'         => 'Manage team-owned QR codes. Scan counts represent fan reach over the analytics retention window (90 days). Pass the returned qr_input (short_url plus the optional center logo, or style "art" with image/dot/strength when an art photo is set) to extrachill/generate-qr-code for a PNG. Short extrachill.link URLs make clean, low-density art QRs.',
+				'description'         => 'Manage team-owned QR codes. Hit counts represent fan reach over the analytics retention window (90 days): scans is the total, split into qr_scans (QR scans, ?src=qr) and link_clicks (shared short-link clicks); codes created before attribution count every hit as a QR scan. Pass the returned qr_input (short_url plus the optional center logo, or style "art" with image/dot/strength when an art photo is set) to extrachill/generate-qr-code for a PNG. Short extrachill.link URLs make clean, low-density art QRs.',
 				'category'            => 'site',
 				'input_schema'        => array(
 					'type'       => 'object',
