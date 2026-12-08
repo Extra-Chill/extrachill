@@ -41,6 +41,7 @@ $checks = array(
 	'only 200 and 301 responses are cached, for 10 minutes' => str_contains( $site, 'fastcgi_cache_valid 200 301 10m;' ),
 	'AI throttle keys by crawler name with an empty default' => 1 === preg_match( '/map \$http_user_agent \$ai_crawler \{\s*default\s+"";/', $conf ) && str_contains( $conf, 'limit_req_zone $ai_crawler zone=ai_crawlers:1m rate=30r/m;' ),
 	'user-triggered AI fetchers are not throttled' => 1 !== preg_match( '/ChatGPT-User|Claude-User|Perplexity-User"/', (string) preg_replace( '/#.*$/m', '', $conf ) ),
+	'rotating crawler networks share the crawler budget per network' => 1 === preg_match( '/geo \$crawler_net \{\s*default\s+"";/', $conf ) && str_contains( $conf, 'limit_req_zone $crawler_net zone=crawler_nets:1m rate=30r/m;' ) && str_contains( $site, 'limit_req zone=crawler_nets burst=10 nodelay;' ),
 	'AI throttle applies to PHP requests' => str_contains( $site, 'limit_req zone=ai_crawlers burst=10 nodelay;' ),
 );
 
