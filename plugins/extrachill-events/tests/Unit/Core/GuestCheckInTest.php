@@ -1278,6 +1278,11 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( 'Check in one more', $door, 'Door actions stay.' );
 		$this->assertStringContainsString( 'Name the rest', $door );
 		$this->assertStringContainsString( 'value="ec_guest_list_remove"', $door, 'Remove stays, inside More.' );
+		// Scan a ticket (extrachill#2355): a pass code or vendor barcode, theme classes only.
+		$this->assertStringContainsString( '<form class="ec-form-stack" data-door-scan', $door );
+		$this->assertStringContainsString( 'data-wp-on--submit="actions.scanDoorTicket"', $door );
+		$this->assertStringContainsString( 'name="scan_code"', $door );
+		$this->assertStringContainsString( 'class="notice notice-error" role="alert"', $door );
 	}
 
 	public function test_ticket_fields_render_on_neither_guest_list_screen(): void {

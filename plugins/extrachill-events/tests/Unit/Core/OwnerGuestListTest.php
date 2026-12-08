@@ -209,7 +209,12 @@ final class OwnerGuestListFakeWpdb {
 	public function get_var( $query ) {
 
 		$query = ec_team_fake_sql( $query );
-		unset( $query );
+		// An existing-row lookup (import idempotency key) answers from the rows;
+		// everything else (GET_LOCK, RELEASE_LOCK, ...) succeeds.
+		if ( preg_match( '/^SELECT id FROM/', $query ) ) {
+			$rows = $this->matching( $query );
+			return $rows ? (string) $rows[0]['id'] : null;
+		}
 		return '1';
 	}
 
@@ -719,7 +724,7 @@ final class OwnerGuestListTest extends PHPUnit\Framework\TestCase {
 		$this->assertSame( (int) $pass['id'], $sam['member_id'], 'member_id is the pass ID.' );
 		$this->assertSame( 'active', $sam['status'] );
 		$this->assertSame( 'removed', extrachill_events_owner_list_member_summary( array( 'status' => 'revoked' ) + $pass )['status'], 'A revoked pass still reads `removed` in the ability contract.' );
-		$this->assertSame( '12', RsvpPassesTable::SCHEMA_VERSION );
+		$this->assertSame( '13', RsvpPassesTable::SCHEMA_VERSION );
 	}
 
 	/** The scan view, fed the one code lookup the verify page does. */

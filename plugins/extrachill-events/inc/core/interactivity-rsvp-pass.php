@@ -60,20 +60,29 @@ function extrachill_events_rsvp_pass_default_state(): array {
 		'qrSrc'     => null,
 		'qrShown'   => false,
 		'text'      => array(
-			'sending'     => __( 'Sending your pass...', 'extrachill-events' ),
-			'success'     => __( 'Check your inbox. Your pass is on its way.', 'extrachill-events' ),
-			'error'       => __( 'Something went wrong. Check your email address and try again.', 'extrachill-events' ),
-			'claimed'     => __( "You're on the list. Show this pass at the door.", 'extrachill-events' ),
-			'needPw'      => __( 'Enter the guest list password.', 'extrachill-events' ),
-			'needName'    => __( 'Enter your name.', 'extrachill-events' ),
-			'badEmail'    => __( 'Check the email address, or leave it blank.', 'extrachill-events' ),
+			'sending'       => __( 'Sending your pass...', 'extrachill-events' ),
+			'success'       => __( 'Check your inbox. Your pass is on its way.', 'extrachill-events' ),
+			'error'         => __( 'Something went wrong. Check your email address and try again.', 'extrachill-events' ),
+			'claimed'       => __( "You're on the list. Show this pass at the door.", 'extrachill-events' ),
+			'needPw'        => __( 'Enter the guest list password.', 'extrachill-events' ),
+			'needName'      => __( 'Enter your name.', 'extrachill-events' ),
+			'badEmail'      => __( 'Check the email address, or leave it blank.', 'extrachill-events' ),
 			/* translators: %s: check-in time. */
-			'checkedInAt' => __( 'Checked in %s', 'extrachill-events' ),
+			'checkedInAt'   => __( 'Checked in %s', 'extrachill-events' ),
 			/* translators: %s: redemption time. */
-			'redeemedAt'  => __( 'Redeemed %s', 'extrachill-events' ),
-			'redeemed'    => __( 'Redeemed', 'extrachill-events' ),
+			'redeemedAt'    => __( 'Redeemed %s', 'extrachill-events' ),
+			'redeemed'      => __( 'Redeemed', 'extrachill-events' ),
 			/* translators: 1: passes checked in, 2: passes in the group. */
-			'groupCount'  => __( '%1$d of %2$d in', 'extrachill-events' ),
+			'groupCount'    => __( '%1$d of %2$d in', 'extrachill-events' ),
+			/* translators: %s: guest name. */
+			'scanCheckedIn' => __( 'Checked in: %s', 'extrachill-events' ),
+			/* translators: 1: guest name, 2: check-in time. */
+			'scanAlreadyAt' => __( '%1$s already checked in at %2$s', 'extrachill-events' ),
+			/* translators: %s: guest name. */
+			'scanAlready'   => __( '%s already checked in', 'extrachill-events' ),
+			'scanTicket'    => __( 'Ticket', 'extrachill-events' ),
+			'scanMiss'      => __( 'Not on this list. Search by name.', 'extrachill-events' ),
+			'scanRetry'     => __( 'Could not check that ticket. Try again.', 'extrachill-events' ),
 		),
 	);
 }
@@ -114,6 +123,21 @@ function extrachill_events_door_row_context( array $door_row, int $index ): arra
 		'redeemDisplay'  => $checked_in ? 'none' : null,
 		'checkedDisplay' => $checked_in ? null : 'none',
 		'checkedTitle'   => null,
+	);
+}
+
+/**
+ * Scan a ticket form context (extrachill#2355). The event comes from the
+ * door list root context.
+ *
+ * @return array<string, mixed>
+ */
+function extrachill_events_door_scan_context(): array {
+	return array(
+		'scanBusy'    => false,
+		'scanMessage' => '',
+		'scanError'   => false,
+		'scanSuccess' => false,
 	);
 }
 

@@ -92,6 +92,7 @@
 			<exclude>tests/Unit/Core/RsvpGuestListPartiesTest.php</exclude>
 			<exclude>tests/Unit/Core/RsvpGuestListRequestsTest.php</exclude>
 			<exclude>tests/Unit/Core/OwnerGuestListTest.php</exclude>
+			<exclude>tests/Unit/Core/VendorBarcodeDoorScanTest.php</exclude>
 			<exclude>tests/Unit/Core/RsvpPassCardTest.php</exclude>
 			<!-- Pure-PHP system-task test with Data Machine doubles; runs in
 			     phpunit-local-scene-unit.xml.dist (extrachill#1833). -->

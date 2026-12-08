@@ -36,9 +36,9 @@ namespace {
 		}
 		public function get_var( $query ) {
 			list( , $args ) = $query;
-			foreach ( $this->rows as $row ) {
+			foreach ( $this->rows as $index => $row ) {
 				if ( $row['event_id'] === $args[0] && $row['idempotency_key'] === $args[1] ) {
-					return 1;
+					return $index + 1;
 				}
 			}
 			return null;
@@ -46,6 +46,21 @@ namespace {
 		public function insert( $table, $data ) {
 			$this->rows[] = $data;
 			return 1;
+		}
+		/** Row IDs are positions + 1; a null in WHERE means IS NULL, as in wpdb. */
+		public function update( $table, $data, $where ) {
+			$count = 0;
+			foreach ( $this->rows as $index => $row ) {
+				foreach ( $where as $column => $value ) {
+					$current = 'id' === $column ? $index + 1 : ( $row[ $column ] ?? null );
+					if ( null === $value ? null !== $current : $current !== $value ) {
+						continue 2;
+					}
+				}
+				$this->rows[ $index ] = array_merge( $row, $data );
+				++$count;
+			}
+			return $count;
 		}
 	}
 
@@ -94,13 +109,56 @@ namespace ExtraChillEvents\Tests\Unit\Core {
 
 			$this->assertSame(
 				array(
-					array( 'key' => 'attendee:9001', 'name' => 'Ada Lovelace' ),
-					array( 'key' => 'attendee:9002', 'name' => 'Grace Hopper' ),
-					array( 'key' => 'attendee:9004', 'name' => 'Smith, Jr. Bo' ),
+					array( 'key' => 'attendee:9001', 'name' => 'Ada Lovelace', 'barcode' => '9001' ),
+					array( 'key' => 'attendee:9002', 'name' => 'Grace Hopper', 'barcode' => '9002' ),
+					array( 'key' => 'attendee:9004', 'name' => 'Smith, Jr. Bo', 'barcode' => '9004' ),
 				),
 				$parsed['tickets']
 			);
 			$this->assertSame( 1, $parsed['skipped'] );
+		}
+
+		/** @dataProvider barcode_header_variants */
+		public function test_vendor_barcode_column_is_kept_on_each_ticket( string $csv, array $keys, array $barcodes ) {
+			$parsed = extrachill_events_parse_ticket_spreadsheet( $csv );
+			$this->assertSame( $keys, array_column( $parsed['tickets'], 'key' ), 'Idempotency keys are exactly what they were before barcodes were stored.' );
+			$this->assertSame( $barcodes, array_column( $parsed['tickets'], 'barcode' ) );
+		}
+
+		public static function barcode_header_variants(): array {
+			return array(
+				'wholly ticket barcode'          => array( "Order ID,Buyer Name,Barcode\nWT-1,Jo March, wt-0001-ab \n", array( 'attendee:wt-0001-ab' ), array( 'WT-0001-AB' ) ),
+				'eventbrite attendee + barcode #' => array( "Order #,First Name,Last Name,Attendee #,Barcode #,Attendee Status\n111,Ada,Lovelace,9001,1234567890001,Attending\n", array( 'attendee:9001' ), array( '1234567890001' ) ),
+				'barcode number (order keyed)'   => array( "Order #,Buyer Name,Quantity,Barcode Number\n555,Dee Dee,2,BC-555\n", array( 'order:555:1', 'order:555:2' ), array( 'BC-555', '' ) ),
+				'ticket barcode'                 => array( "Name,Ticket Barcode\nMike,TB-1\n", array( 'row:' . md5( 'mike' ) . ':1' ), array( 'TB-1' ) ),
+				'qr code'                        => array( "Name,QR Code\nMike,QR-9\n", array( 'row:' . md5( 'mike' ) . ':1' ), array( 'QR-9' ) ),
+				'qr'                             => array( "Name,QR\nMike,qr-10\n", array( 'row:' . md5( 'mike' ) . ':1' ), array( 'QR-10' ) ),
+				'ticket number'                  => array( "Name,Ticket Number\nMike,T-77\n", array( 'attendee:T-77' ), array( 'T-77' ) ),
+				'ticket id'                      => array( "Name,Ticket ID\nMike,88\n", array( 'attendee:88' ), array( '88' ) ),
+				'no barcode column'              => array( "Order #,Buyer Name,Quantity\n555,Dee Dee,1\n", array( 'order:555:1' ), array( '' ) ),
+			);
+		}
+
+		/** Re-importing a file imported before barcodes were stored backfills them, and never duplicates (extrachill#2355). */
+		public function test_reimport_backfills_barcodes_without_duplicating_passes() {
+			$csv = "Order ID,Buyer Name,Barcode\nWT-1,Jo March,WT-0001\nWT-2,Beth March,WT-0002\n";
+			// The passes as an import before this change left them: same keys, no barcode.
+			$GLOBALS['wpdb']->rows = array(
+				array( 'event_id' => 42, 'guest_name' => 'Jo March', 'idempotency_key' => 'wholly_ticket:42:attendee:WT-0001' ),
+				array( 'event_id' => 42, 'guest_name' => 'Beth March', 'idempotency_key' => 'wholly_ticket:42:attendee:WT-0002', 'vendor_barcode' => 'KEEP-ME' ),
+			);
+
+			$result = extrachill_events_import_ticket_spreadsheet( 42, $csv, 7, 'wholly_ticket' );
+
+			$this->assertSame( array( 'added' => 0, 'already_listed' => 2, 'skipped' => 0 ), $result );
+			$this->assertCount( 2, $GLOBALS['wpdb']->rows );
+			$this->assertSame( 'WT-0001', $GLOBALS['wpdb']->rows[0]['vendor_barcode'] );
+			$this->assertSame( 'KEEP-ME', $GLOBALS['wpdb']->rows[1]['vendor_barcode'], 'A stored barcode is never overwritten.' );
+
+			// A fresh import stores the barcode on the new pass.
+			$GLOBALS['wpdb']->rows = array();
+			extrachill_events_import_ticket_spreadsheet( 42, $csv, 7, 'wholly_ticket' );
+			$this->assertSame( array( 'WT-0001', 'WT-0002' ), array_column( $GLOBALS['wpdb']->rows, 'vendor_barcode' ) );
 		}
 
 		public function test_order_report_without_attendee_ids_expands_quantity_into_plus_n_companions() {
