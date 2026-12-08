@@ -31,6 +31,12 @@
  * posting to extrachill/rename-guest-list-passes so each named person
  * gets their own row and checks in on their own.
  *
+ * Scan a ticket (extrachill#2355), above the sections: a pass code or an
+ * imported buyer's Eventbrite / Wholly Ticket barcode, typed or sent by a
+ * scanner, checks that ticket in (`actions.scanDoorTicket`). A second scan
+ * says when they checked in; a scan matching nothing on this show says
+ * "Not on this list. Search by name."
+ *
  * No setup forms: no ticket, price, discount, import or team inputs.
  *
  * Interactive through the `extrachill/events` store (extrachill#2030):
@@ -94,6 +100,16 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 			<p class="ec-door-list__note" role="status" aria-live="polite" data-door-list-filter-status data-wp-text="context.doorFilterStatus"></p>
 		<?php endif; ?>
 	</header>
+
+	<?php if ( ! empty( $door_rows ) ) : ?>
+		<form class="ec-form-stack" data-door-scan <?php echo extrachill_events_interactivity_context( extrachill_events_door_scan_context() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?> data-wp-on--submit="actions.scanDoorTicket">
+			<label for="ec-door-scan"><?php esc_html_e( 'Scan a ticket', 'extrachill-events' ); ?></label>
+			<input type="text" id="ec-door-scan" name="scan_code" maxlength="191" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="<?php esc_attr_e( 'Pass code or ticket barcode', 'extrachill-events' ); ?>">
+			<button type="submit" class="button-success button-medium" data-wp-bind--disabled="context.scanBusy"><?php esc_html_e( 'Check in ticket', 'extrachill-events' ); ?></button>
+			<p class="notice notice-error" role="alert" hidden data-wp-bind--hidden="!context.scanError" data-wp-text="context.scanMessage"></p>
+			<p class="notice notice-success" role="status" hidden data-wp-bind--hidden="!context.scanSuccess" data-wp-text="context.scanMessage"></p>
+		</form>
+	<?php endif; ?>
 
 	<?php if ( empty( $door_rows ) ) : ?>
 		<?php if ( $has_guest_list ) : ?>

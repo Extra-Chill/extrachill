@@ -39,7 +39,7 @@ defined( 'ABSPATH' ) || exit;
 final class RsvpPassesTable {
 
 	/** Schema version. Bump when the CREATE TABLE definition changes. */
-	const SCHEMA_VERSION = '12';
+	const SCHEMA_VERSION = '13';
 
 	/** Site option key that stores the installed schema version. */
 	const VERSION_OPTION = 'extrachill_events_rsvp_passes_db_version';
@@ -147,6 +147,7 @@ final class RsvpPassesTable {
 			idempotency_key varchar(191) NULL DEFAULT NULL,
 			ticket_type varchar(40) NULL DEFAULT NULL,
 			door_list varchar(60) NULL DEFAULT NULL,
+			vendor_barcode varchar(191) NULL DEFAULT NULL,
 			updated_at datetime NOT NULL,
 			PRIMARY KEY  (id),
 			UNIQUE KEY event_user (event_id, user_id),
@@ -155,6 +156,7 @@ final class RsvpPassesTable {
 			KEY event_party (event_id, party_id),
 			KEY order_reference (order_reference),
 			KEY idempotency_key (idempotency_key),
+			KEY event_vendor_barcode (event_id, vendor_barcode),
 			KEY owner_status (owner_type, owner_term_id, status)
 		) ENGINE=InnoDB {$charset};";
 
@@ -163,6 +165,12 @@ final class RsvpPassesTable {
 		require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 		dbDelta( $sql );
 
+		// Schema 13 (extrachill#2355) adds vendor_barcode: the barcode an
+		// imported Eventbrite / Wholly Ticket buyer carries on their vendor
+		// ticket, stored normalized (normalize_vendor_barcode()) and indexed
+		// per event, so the door can check them in by scanning it. NULL when
+		// the import had no barcode column. dbDelta adds the column and key.
+		//
 		// Schema 12 (extrachill#1143) adds door_list: the host's named list
 		// a hand-added name belongs to ("WholyTickets", "Paper list"), so the
 		// door screen can show it in its own section. NULL is the event's
@@ -713,9 +721,11 @@ final class RsvpPassesTable {
 	 * @param string $source_key        Stable source key, stored as the idempotency key.
 	 * @param int    $issued_by_user_id Host who ran the import.
 	 * @param string $door_list         Named door list the pass goes on (extrachill#1143, #2221), e.g. "Wholly Ticket"; '' for the guest list.
+	 * @param string $vendor_barcode    The ticket's vendor barcode (extrachill#2355), scanned at the door; '' for none.
+	 *                                  A pass imported before barcodes were stored gets it on re-import.
 	 * @return string 'added', 'exists', or 'failed'.
 	 */
-	public static function import_external_pass( int $event_id, string $guest_name, string $source_key, int $issued_by_user_id, string $door_list = '' ): string {
+	public static function import_external_pass( int $event_id, string $guest_name, string $source_key, int $issued_by_user_id, string $door_list = '', string $vendor_barcode = '' ): string {
 		global $wpdb;
 		$table = self::table_name();
 		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
@@ -726,7 +736,23 @@ final class RsvpPassesTable {
 				$source_key
 			)
 		);
+
+		$vendor_barcode = self::normalize_vendor_barcode( $vendor_barcode );
 		if ( $exists ) {
+			if ( '' !== $vendor_barcode ) {
+				// Backfill only a pass that has no barcode yet: a stored one is never overwritten.
+				$wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table write; cache is purged by the caller.
+					$table,
+					array(
+						'vendor_barcode' => $vendor_barcode,
+						'updated_at'     => current_time( 'mysql', true ),
+					),
+					array(
+						'id'             => (int) $exists,
+						'vendor_barcode' => null,
+					)
+				);
+			}
 			return 'exists';
 		}
 
@@ -743,9 +769,54 @@ final class RsvpPassesTable {
 				'issued_by_user_id' => $issued_by_user_id > 0 ? $issued_by_user_id : null,
 				'idempotency_key'   => $source_key,
 			) + ( '' !== $door_list ? array( 'door_list' => $door_list ) : array() )
+			+ ( '' !== $vendor_barcode ? array( 'vendor_barcode' => $vendor_barcode ) : array() )
 		);
 
 		return false === $inserted ? 'failed' : 'added';
+	}
+
+	/**
+	 * Normalize a vendor ticket barcode (extrachill#2355) the one way it is
+	 * both stored and looked up: control characters (a scanner's trailing
+	 * Enter or Tab) dropped, trimmed, upper case, at most 191 characters.
+	 *
+	 * @param string $barcode Raw barcode from a spreadsheet cell or a scan.
+	 * @return string '' when nothing is left.
+	 */
+	public static function normalize_vendor_barcode( string $barcode ): string {
+		$barcode = strtoupper( trim( (string) preg_replace( '/[\x00-\x1F\x7F]+/', '', $barcode ) ) );
+		return substr( $barcode, 0, 191 );
+	}
+
+	/**
+	 * Find an event's pass by the vendor barcode it was imported with
+	 * (extrachill#2355). Scoped to one event: a barcode on another show's
+	 * pass never matches.
+	 *
+	 * @param int    $event_id Event post ID.
+	 * @param string $barcode  Scanned barcode (normalized here).
+	 * @return array|null
+	 */
+	public static function find_by_vendor_barcode( int $event_id, string $barcode ): ?array {
+		$barcode = self::normalize_vendor_barcode( $barcode );
+		if ( $event_id < 1 || '' === $barcode ) {
+			return null;
+		}
+
+		global $wpdb;
+		$table = self::table_name();
+
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Door state must read live rows.
+		$row = $wpdb->get_row(
+			$wpdb->prepare(
+				"SELECT * FROM {$table} WHERE event_id = %d AND vendor_barcode = %s ORDER BY id ASC LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Trusted internal table name.
+				$event_id,
+				$barcode
+			),
+			ARRAY_A
+		);
+
+		return $row ? $row : null;
 	}
 
 	/** Idempotency-key prefix marking a pass added from a photo of a list (extrachill#2231). */

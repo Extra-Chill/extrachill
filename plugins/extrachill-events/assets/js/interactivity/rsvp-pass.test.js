@@ -29,6 +29,7 @@ const {
 	callbacks,
 	restUrl,
 	countDoorCheckIn,
+	doorScanMessage,
 	GUEST_LIST_STORAGE_PREFIX,
 } = require( './rsvp-pass' );
 
@@ -354,9 +355,7 @@ describe( 'RSVP door list check-in', () => {
 		expect( context.checkedIn ).toBe( true );
 		expect( context.redeemDisplay ).toBe( 'none' );
 		expect( context.checkedDisplay ).toBeNull();
-		expect( context.checkedTitle ).toBe(
-			'Checked in 2026-10-21 19:05:00'
-		);
+		expect( context.checkedTitle ).toBe( 'Checked in 2026-10-21 19:05:00' );
 		// The button stays disabled: it is gone from view.
 		expect( context.busy ).toBe( true );
 	} );
@@ -415,6 +414,200 @@ describe( 'RSVP door list check-in', () => {
 		await actions.redeemDoorRow();
 
 		expect( fetch ).not.toHaveBeenCalled();
+	} );
+} );
+
+describe( 'Door Scan a ticket: vendor barcodes (extrachill#2355)', () => {
+	let form;
+	let input;
+	let rowButton;
+
+	function scanContext() {
+		return {
+			eventId: 414996,
+			scanBusy: false,
+			scanMessage: '',
+			scanError: false,
+			scanSuccess: false,
+		};
+	}
+
+	beforeEach( () => {
+		seedState( {
+			text: {
+				checkedInAt: 'Checked in %s',
+				scanCheckedIn: 'Checked in: %s',
+				scanAlreadyAt: '%1$s already checked in at %2$s',
+				scanAlready: '%s already checked in',
+				scanTicket: 'Ticket',
+				scanMiss: 'Not on this list. Search by name.',
+				scanRetry: 'Could not check that ticket. Try again.',
+			},
+		} );
+		document.body.innerHTML =
+			'<div id="ec-guest-list-door">' +
+			'<form data-door-scan><input type="text" name="scan_code"></form>' +
+			'<ul><li><button type="button" class="ec-door-list__redeem" data-pass-code="ABCD-2345">Check in</button></li></ul>' +
+			'</div>';
+		form = document.querySelector( 'form' );
+		input = form.querySelector( 'input' );
+		rowButton = document.querySelector( 'button' );
+		global.__ecElement = form;
+	} );
+
+	afterEach( () => {
+		document.body.innerHTML = '';
+		global.__ecElement = undefined;
+	} );
+
+	it( 'redeems the scanned barcode by code on this event and says who came in', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( {
+					already_redeemed: false,
+					redeemed_at: '2026-12-18 02:05:00',
+					redeemed_by_user_id: 3,
+					name: 'Jo March',
+					code: 'ABCD-2345',
+					redeemed_time: '8:05 pm',
+				} )
+			)
+		);
+		const clicked = jest.fn();
+		rowButton.addEventListener( 'click', clicked );
+		const context = scanContext();
+		global.__ecContext = context;
+		input.value = '  WT-0001-AB\n';
+		const event = { preventDefault: jest.fn() };
+
+		await actions.scanDoorTicket( event );
+
+		expect( event.preventDefault ).toHaveBeenCalled();
+		expect( fetch.mock.calls[ 0 ][ 0 ] ).toBe( REDEEM_URL );
+		expect( body( fetch.mock.calls[ 0 ] ) ).toEqual( {
+			input: { event_id: 414996, code: 'WT-0001-AB' },
+		} );
+		expect( context.scanSuccess ).toBe( true );
+		expect( context.scanError ).toBe( false );
+		expect( context.scanMessage ).toBe( 'Checked in: Jo March' );
+		expect( context.scanBusy ).toBe( false );
+		expect( input.value ).toBe( '' );
+		expect( clicked ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'says when an already checked in ticket came in', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( {
+					already_redeemed: true,
+					redeemed_at: '2026-12-18 02:05:00',
+					redeemed_by_user_id: 3,
+					name: 'Jo March',
+					code: 'ZZZZ-9999',
+					redeemed_time: '8:05 pm',
+				} )
+			)
+		);
+		const context = scanContext();
+		global.__ecContext = context;
+		input.value = 'WT-0001-AB';
+
+		await actions.scanDoorTicket( {} );
+
+		expect( context.scanSuccess ).toBe( true );
+		expect( context.scanMessage ).toBe(
+			'Jo March already checked in at 8:05 pm'
+		);
+	} );
+
+	it( 'tells door staff to search by name when the scan matches nobody', async () => {
+		mockFetch( () =>
+			Promise.resolve( {
+				ok: false,
+				status: 404,
+				json: () =>
+					Promise.resolve( {
+						code: 'rsvp_pass_not_found',
+						message: 'No pass found for this code.',
+					} ),
+			} )
+		);
+		const clicked = jest.fn();
+		rowButton.addEventListener( 'click', clicked );
+		const context = scanContext();
+		global.__ecContext = context;
+		input.value = 'OTHER-SHOW-1';
+
+		await actions.scanDoorTicket( {} );
+
+		expect( context.scanError ).toBe( true );
+		expect( context.scanSuccess ).toBe( false );
+		expect( context.scanMessage ).toBe(
+			'Not on this list. Search by name.'
+		);
+		expect( context.scanBusy ).toBe( false );
+		expect( input.value ).toBe( '' );
+		expect( clicked ).not.toHaveBeenCalled();
+	} );
+
+	it( 'shows any other refusal as the server says it', async () => {
+		mockFetch( () =>
+			Promise.resolve( {
+				ok: false,
+				status: 403,
+				json: () =>
+					Promise.resolve( {
+						code: 'rest_forbidden',
+						message: 'You cannot check guests in for this event.',
+					} ),
+			} )
+		);
+		const context = scanContext();
+		global.__ecContext = context;
+		input.value = 'WT-0001-AB';
+
+		await actions.scanDoorTicket( {} );
+
+		expect( context.scanMessage ).toBe(
+			'You cannot check guests in for this event.'
+		);
+	} );
+
+	it( 'asks for a retry when the request never reaches the server', async () => {
+		mockFetch( () => Promise.reject( new TypeError( 'offline' ) ) );
+		const context = scanContext();
+		global.__ecContext = context;
+		input.value = 'WT-0001-AB';
+
+		await actions.scanDoorTicket( {} );
+
+		expect( context.scanError ).toBe( true );
+		expect( context.scanMessage ).toBe(
+			'Could not check that ticket. Try again.'
+		);
+	} );
+
+	it( 'ignores an empty scan and a scan while one is in flight', async () => {
+		mockFetch( () => Promise.resolve( respond( {} ) ) );
+		const context = scanContext();
+		global.__ecContext = context;
+
+		input.value = '   ';
+		await actions.scanDoorTicket( {} );
+		context.scanBusy = true;
+		input.value = 'WT-0001-AB';
+		await actions.scanDoorTicket( {} );
+
+		expect( fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'falls back to Ticket and no time when the response has neither', () => {
+		expect( doorScanMessage( { already_redeemed: false } ) ).toBe(
+			'Checked in: Ticket'
+		);
+		expect(
+			doorScanMessage( { already_redeemed: true, name: 'Jo' } )
+		).toBe( 'Jo already checked in' );
 	} );
 } );
 
@@ -490,9 +683,9 @@ describe( 'RSVP door list group row: X of N in (extrachill#2178)', () => {
 		const field = row.querySelector( '[data-pass-code="MIKE1"]' );
 		expect( field.disabled ).toBe( true );
 		expect( field.closest( 'label' ).hidden ).toBe( true );
-		expect(
-			row.querySelector( '[data-pass-code="MIKE2"]' ).disabled
-		).toBe( false );
+		expect( row.querySelector( '[data-pass-code="MIKE2"]' ).disabled ).toBe(
+			false
+		);
 	} );
 
 	it( 'shows All checked in once the last pass is in', async () => {
@@ -987,7 +1180,9 @@ describe( '/guest-list claim page', () => {
 
 		callbacks.initGuestListPage();
 
-		expect( window.localStorage.getItem( STORAGE_KEY ) ).toBe( 'LINK CODE' );
+		expect( window.localStorage.getItem( STORAGE_KEY ) ).toBe(
+			'LINK CODE'
+		);
 		expect( window.location.search ).toBe( '?utm_source=sms' );
 		expect( context.code ).toBe( 'LINK CODE' );
 		expect( context.name ).toBe( 'Sam' );

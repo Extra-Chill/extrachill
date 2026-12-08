@@ -121,7 +121,10 @@ export async function request( route, { method = 'GET', data, query } = {} ) {
 		body = null;
 	}
 	if ( ! response.ok ) {
-		throw new Error( ( body && body.message ) || '' );
+		const error = new Error( ( body && body.message ) || '' );
+		error.status = response.status;
+		error.code = ( body && body.code ) || '';
+		throw error;
 	}
 	return body;
 }
@@ -183,6 +186,53 @@ export function countDoorCheckIn( row, done ) {
 	if ( done && row.setAttribute ) {
 		row.setAttribute( 'data-door-in', '' );
 	}
+}
+
+/**
+ * What Scan a ticket tells the door after a successful redeem-event-pass
+ * call (extrachill#2355): who just came in, or who already did and when.
+ *
+ * @param {Object|null} response redeem-event-pass response.
+ * @return {string} Message.
+ */
+export function doorScanMessage( response ) {
+	const name =
+		( response && response.name ) || text( 'scanTicket', 'Ticket' );
+	if ( ! response || ! response.already_redeemed ) {
+		return text( 'scanCheckedIn', 'Checked in: %s' ).replace( '%s', name );
+	}
+	const time = response.redeemed_time || '';
+	return time
+		? text( 'scanAlreadyAt', '%1$s already checked in at %2$s' )
+				.replace( '%1$s', name )
+				.replace( '%2$s', time )
+		: text( 'scanAlready', '%s already checked in' ).replace( '%s', name );
+}
+
+/**
+ * The door list row Check in button for a single pass, if it is still
+ * showing, so a scan can check the row in the way a tap would.
+ *
+ * @param {Element|null} form Scan a ticket form.
+ * @param {string}       code Redeemed pass code.
+ * @return {Element|null} Button.
+ */
+export function doorRowButtonFor( form, code ) {
+	const root =
+		form && form.closest ? form.closest( '#ec-guest-list-door' ) : null;
+	if ( ! root || ! code ) {
+		return null;
+	}
+	const escaped =
+		window.CSS && window.CSS.escape
+			? window.CSS.escape( code )
+			: String( code ).replace( /["\\]/g, '\\$&' );
+	const button = root.querySelector(
+		'button.ec-door-list__redeem[data-pass-code="' + escaped + '"]'
+	);
+	return button && 'none' !== button.style.display && ! button.disabled
+		? button
+		: null;
 }
 
 /**
@@ -571,6 +621,77 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 				.catch( () => {} )
 				.then( () => {
 					context.busy = false;
+				} );
+		},
+
+		/**
+		 * Door Scan a ticket (extrachill#2355): a pass code or an imported
+		 * buyer's vendor barcode, typed or sent by a scanner, checks that
+		 * ticket in over extrachill/redeem-event-pass. The field is cleared
+		 * and keeps focus for the next scan. A single-pass row still showing
+		 * Check in is tapped, so its row and counts update as a tap would
+		 * (the pass is already in, so that tap only reads it back).
+		 *
+		 * @param {SubmitEvent} event Submit event.
+		 * @return {Promise<void>} Settles when the request finishes.
+		 */
+		scanDoorTicket( event ) {
+			if ( event && event.preventDefault ) {
+				event.preventDefault();
+			}
+			const context = getContext();
+			const form = getElement().ref;
+			const input = form
+				? form.querySelector( 'input[name="scan_code"]' )
+				: null;
+			const code = input ? input.value.trim() : '';
+			const eventId = parseInt( context.eventId, 10 );
+			if ( ! code || ! eventId || context.scanBusy ) {
+				return Promise.resolve();
+			}
+
+			context.scanBusy = true;
+			context.scanError = false;
+			context.scanSuccess = false;
+			context.scanMessage = '';
+			return redeemPass( eventId, 0, code )
+				.then( ( response ) => {
+					context.scanSuccess = true;
+					context.scanMessage = doorScanMessage( response );
+					const button = doorRowButtonFor(
+						form,
+						( response && response.code ) || ''
+					);
+					if ( button ) {
+						button.click();
+					}
+				} )
+				.catch( ( error ) => {
+					// Neither a pass code nor a vendor barcode on this show.
+					const miss =
+						error && 'rsvp_pass_not_found' === error.code
+							? text(
+									'scanMiss',
+									'Not on this list. Search by name.'
+								)
+							: '';
+					context.scanError = true;
+					context.scanMessage =
+						miss ||
+						( error && error.status && error.message ) ||
+						text(
+							'scanRetry',
+							'Could not check that ticket. Try again.'
+						);
+				} )
+				.then( () => {
+					context.scanBusy = false;
+					if ( input ) {
+						input.value = '';
+						if ( input.focus ) {
+							input.focus();
+						}
+					}
 				} );
 		},
 

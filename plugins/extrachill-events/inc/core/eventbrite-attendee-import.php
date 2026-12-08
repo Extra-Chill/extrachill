@@ -14,7 +14,8 @@
  *
  * Nothing is emailed and no email address or phone number is stored: the
  * buyers already hold their tickets. Re-importing a newer spreadsheet only
- * adds new tickets.
+ * adds new tickets, and fills in the vendor barcode (extrachill#2355) on
+ * tickets imported before barcodes were stored, so the door can scan them.
  *
  * Each vendor's buyers go on their own named door list (extrachill#2221),
  * the vendor label ("Wholly Ticket"), the same way add-guest-list-names
@@ -176,9 +177,13 @@ function extrachill_events_pass_is_eventbrite_import( array $pass ): bool {
  *
  * Comma, semicolon, and tab separated files are accepted.
  *
+ * A barcode, QR or ticket number column (extrachill#2355) is kept on each
+ * ticket, normalized, so the door can check the buyer in by scanning the
+ * vendor ticket.
+ *
  * @param string $csv         Spreadsheet contents.
  * @param string $name_column Optional header of the column holding buyer names.
- * @return array|WP_Error { tickets: array{key: string, name: string}[], skipped: int }
+ * @return array|WP_Error { tickets: array{key: string, name: string, barcode: string}[], skipped: int }
  */
 function extrachill_events_parse_ticket_spreadsheet( string $csv, string $name_column = '' ) {
 	$csv = (string) preg_replace( '/^\xEF\xBB\xBF/', '', $csv );
@@ -229,8 +234,14 @@ function extrachill_events_parse_ticket_spreadsheet( string $csv, string $name_c
 		$last  = $column( array( 'last name', 'attendee last name', 'buyer last name', 'purchaser last name', 'customer last name', 'ticket holder last name', 'billing last name', 'lastname', 'last' ) );
 		$full  = $column( array( 'name', 'attendee name', 'full name', 'buyer name', 'buyer', 'purchaser name', 'purchaser', 'customer name', 'customer', 'ticket holder name', 'ticket holder', 'holder name', 'guest name', 'billing name', 'attendee' ) );
 	}
-	$order    = $column( array( 'order #', 'order number', 'order no', 'order no.', 'order id', 'order', 'confirmation #', 'confirmation number', 'confirmation code', 'confirmation' ) );
+	$order = $column( array( 'order #', 'order number', 'order no', 'order no.', 'order id', 'order', 'confirmation #', 'confirmation number', 'confirmation code', 'confirmation' ) );
+	// The per-ticket ID column keys each ticket ("attendee:<id>"). This list
+	// never changes, so re-importing a file imported before keeps its keys.
 	$attendee = $column( array( 'attendee #', 'attendee id', 'ticket #', 'ticket id', 'ticket number', 'barcode #', 'barcode' ) );
+	// The value the vendor's ticket QR / barcode carries (extrachill#2355),
+	// stored on the pass so the door can scan it: an explicit barcode or QR
+	// column first, then the vendor's per-ticket number.
+	$barcode  = $column( array( 'barcode', 'barcode #', 'barcode number', 'barcode no', 'barcode no.', 'barcode id', 'ticket barcode', 'ticket barcode #', 'qr code', 'qr', 'qr code value', 'qr value', 'ticket code', 'scan code', 'ticket #', 'ticket number', 'ticket no', 'ticket no.', 'ticket id', 'attendee #', 'attendee id' ) );
 	$quantity = $column( array( 'quantity', 'qty', 'tickets', 'ticket quantity', 'ticket qty', 'number of tickets', '# of tickets', '# tickets', 'ticket count', 'total tickets' ) );
 	$status   = $column( array( 'attendee status', 'order status', 'ticket status', 'status' ) );
 
@@ -259,10 +270,12 @@ function extrachill_events_parse_ticket_spreadsheet( string $csv, string $name_c
 			continue;
 		}
 
+		$ticket_barcode = RsvpPassesTable::normalize_vendor_barcode( $cell( $barcode ) );
 		if ( '' !== $cell( $attendee ) ) {
 			$tickets[] = array(
-				'key'  => 'attendee:' . $cell( $attendee ),
-				'name' => $name,
+				'key'     => 'attendee:' . $cell( $attendee ),
+				'name'    => $name,
+				'barcode' => $ticket_barcode,
 			);
 			continue;
 		}
@@ -284,9 +297,11 @@ function extrachill_events_parse_ticket_spreadsheet( string $csv, string $name_c
 			$start                  = 0;
 		}
 		for ( $i = 1; $i <= $count; $i++ ) {
+			// A row-level barcode belongs to the row's first ticket.
 			$tickets[] = array(
-				'key'  => $base . ':' . ( $start + $i ),
-				'name' => 1 === $i ? $name : $name_length( $name ) . ' +' . ( $i - 1 ),
+				'key'     => $base . ':' . ( $start + $i ),
+				'name'    => 1 === $i ? $name : $name_length( $name ) . ' +' . ( $i - 1 ),
+				'barcode' => 1 === $i ? $ticket_barcode : '',
 			);
 		}
 		if ( '' !== $order_ref ) {
@@ -459,7 +474,7 @@ function extrachill_events_import_ticket_spreadsheet( int $event_id, string $csv
 	$door_list = extrachill_events_ticket_import_door_list( $vendor );
 	foreach ( $parsed['tickets'] as $ticket ) {
 		$key    = substr( $vendors[ $vendor ]['prefix'] . $event_id . ':' . $ticket['key'], 0, 191 );
-		$status = RsvpPassesTable::import_external_pass( $event_id, $ticket['name'], $key, $host_user_id, $door_list );
+		$status = RsvpPassesTable::import_external_pass( $event_id, $ticket['name'], $key, $host_user_id, $door_list, (string) ( $ticket['barcode'] ?? '' ) );
 		if ( 'added' === $status ) {
 			++$result['added'];
 		} elseif ( 'exists' === $status ) {

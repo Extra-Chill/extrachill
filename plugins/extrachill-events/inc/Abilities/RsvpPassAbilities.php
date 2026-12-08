@@ -253,7 +253,7 @@ class RsvpPassAbilities {
 						),
 						'code'     => array(
 							'type'        => 'string',
-							'description' => __( 'Pass code, for guest list passes that belong to no account (including a venue\'s or promoter\'s standing owner\'s list pass, checked in once per event). Give this or user_id.', 'extrachill-events' ),
+							'description' => __( 'Pass code, for guest list passes that belong to no account (including a venue\'s or promoter\'s standing owner\'s list pass, checked in once per event), or the Eventbrite / Wholly Ticket barcode of a buyer imported onto this event. Give this or user_id.', 'extrachill-events' ),
 						),
 					),
 					'required'   => array( 'event_id' ),
@@ -264,6 +264,18 @@ class RsvpPassAbilities {
 						'already_redeemed'    => array( 'type' => 'boolean' ),
 						'redeemed_at'         => array( 'type' => 'string' ),
 						'redeemed_by_user_id' => array( 'type' => 'integer' ),
+						'name'                => array(
+							'type'        => 'string',
+							'description' => __( 'Name on the pass, when redeemed by code or vendor barcode.', 'extrachill-events' ),
+						),
+						'code'                => array(
+							'type'        => 'string',
+							'description' => __( 'The redeemed pass code, when redeemed by code or vendor barcode.', 'extrachill-events' ),
+						),
+						'redeemed_time'       => array(
+							'type'        => 'string',
+							'description' => __( 'Check-in time in the site time zone and time format, when redeemed by code or vendor barcode.', 'extrachill-events' ),
+						),
 					),
 					'required'   => array( 'already_redeemed' ),
 				),
@@ -1012,7 +1024,24 @@ class RsvpPassAbilities {
 			if ( $pass && RsvpPassesTable::is_owner_pass( $pass ) && function_exists( 'extrachill_events_owner_list_check_in' ) ) {
 				return extrachill_events_owner_list_check_in( $event_id, $pass, get_current_user_id() );
 			}
-			return RsvpPassesTable::redeem_for_event( $pass, $event_id, get_current_user_id() );
+
+			// Not one of this show's pass codes: a scanned Eventbrite or
+			// Wholly Ticket barcode an imported buyer carries (extrachill#2355),
+			// looked up on this event only.
+			// No match on either keeps the pass code's own rsvp_pass_not_found.
+			if ( ! $pass || (int) ( $pass['event_id'] ?? $event_id ) !== $event_id ) {
+				$pass = RsvpPassesTable::find_by_vendor_barcode( $event_id, $code ) ?? $pass;
+			}
+
+			$result = RsvpPassesTable::redeem_for_event( $pass, $event_id, get_current_user_id() );
+			if ( is_array( $result ) ) {
+				$result += array(
+					'name'          => (string) ( $pass['guest_name'] ?? '' ),
+					'code'          => (string) ( $pass['code'] ?? '' ),
+					'redeemed_time' => self::door_time( (string) ( $result['redeemed_at'] ?? '' ) ),
+				);
+			}
+			return $result;
 		}
 
 		$user_id = (int) ( $input['user_id'] ?? 0 );
@@ -1021,5 +1050,21 @@ class RsvpPassAbilities {
 		}
 
 		return RsvpPassesTable::redeem( $event_id, $user_id, get_current_user_id() );
+	}
+
+	/**
+	 * A check-in time as the door reads it ("9:41 pm"), in the site's time
+	 * zone and time format.
+	 *
+	 * @param string $redeemed_at MySQL UTC datetime.
+	 * @return string '' when there is no time.
+	 */
+	private static function door_time( string $redeemed_at ): string {
+		if ( '' === $redeemed_at || ! function_exists( 'mysql2date' ) || ! function_exists( 'get_date_from_gmt' ) ) {
+			return '';
+		}
+
+		$format = (string) get_option( 'time_format' );
+		return (string) mysql2date( '' !== $format ? $format : 'g:i a', get_date_from_gmt( $redeemed_at ) );
 	}
 }
