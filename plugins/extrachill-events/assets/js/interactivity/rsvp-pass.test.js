@@ -30,6 +30,8 @@ const {
 	restUrl,
 	countDoorCheckIn,
 	doorScanMessage,
+	doorCheckInError,
+	doorRedeemConfirmed,
 	GUEST_LIST_STORAGE_PREFIX,
 } = require( './rsvp-pass' );
 
@@ -403,6 +405,93 @@ describe( 'RSVP door list check-in', () => {
 		expect( context.checkedIn ).toBe( false );
 	} );
 
+	it( 'says on the row that a tap with no connection did not save (extrachill#2390)', async () => {
+		mockFetch( () => Promise.reject( new TypeError( 'Failed to fetch' ) ) );
+		const context = rowContext( {
+			userId: 0,
+			passCode: 'NINA',
+			rowError: false,
+			rowMessage: '',
+		} );
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+
+		expect( context.rowError ).toBe( true );
+		expect( context.rowMessage ).toBe(
+			"Didn't save, no connection. Tap to try again."
+		);
+		// Check in stays, enabled, with no check mark.
+		expect( context.busy ).toBe( false );
+		expect( context.checkedIn ).toBe( false );
+		expect( context.redeemDisplay ).toBeNull();
+		expect( context.checkedDisplay ).toBe( 'none' );
+	} );
+
+	it( 'clears the error on the next tap and checks in once the server confirms', async () => {
+		let resolveFetch;
+		mockFetch(
+			() =>
+				new Promise( ( resolve ) => {
+					resolveFetch = resolve;
+				} )
+		);
+		const context = rowContext( {
+			rowError: true,
+			rowMessage: "Didn't save, no connection. Tap to try again.",
+		} );
+		global.__ecContext = context;
+
+		const pending = actions.redeemDoorRow();
+		// Pending: the button is disabled, the old error is gone, no check mark yet.
+		expect( context.busy ).toBe( true );
+		expect( context.rowError ).toBe( false );
+		expect( context.rowMessage ).toBe( '' );
+		expect( context.checkedDisplay ).toBe( 'none' );
+
+		resolveFetch( respond( { already_redeemed: false } ) );
+		await pending;
+
+		expect( context.checkedIn ).toBe( true );
+		expect( context.checkedDisplay ).toBeNull();
+		expect( context.rowError ).toBe( false );
+	} );
+
+	it( 'never shows Checked in for a 200 that is not the ability answering', async () => {
+		// A captive portal or proxy page: 200 with no JSON body.
+		mockFetch( () =>
+			Promise.resolve( {
+				ok: true,
+				json: () => Promise.reject( new SyntaxError( 'not json' ) ),
+			} )
+		);
+		const context = rowContext();
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+
+		expect( context.checkedIn ).toBe( false );
+		expect( context.checkedDisplay ).toBe( 'none' );
+		expect( context.redeemDisplay ).toBeNull();
+		expect( context.busy ).toBe( false );
+		expect( context.rowError ).toBe( true );
+	} );
+
+	it( 'shows the server refusal on the row', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { message: 'Not on the list.' }, false ) )
+		);
+		const context = rowContext( { userId: 0, passCode: 'REVOKED' } );
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+
+		expect( context.rowError ).toBe( true );
+		expect( context.rowMessage ).toBe(
+			"Didn't save: Not on the list. Tap to try again."
+		);
+	} );
+
 	it( 'does nothing without a pass to redeem, or while a request is in flight', async () => {
 		mockFetch( () => Promise.resolve( respond( {} ) ) );
 
@@ -741,6 +830,28 @@ describe( 'RSVP door list group row: X of N in (extrachill#2178)', () => {
 		expect( context.busy ).toBe( false );
 		expect( context.groupQueue ).toHaveLength( 3 );
 		expect( context.groupStatus ).toBe( '0 of 3 in' );
+		expect( context.rowError ).toBe( true );
+		expect( context.rowMessage ).toBe(
+			"Didn't save, no connection. Tap to try again."
+		);
+		expect( context.checkedDisplay ).toBe( 'none' );
+	} );
+
+	it( 'clears the group row error once a retry saves', async () => {
+		mockFetch( () =>
+			Promise.resolve( respond( { already_redeemed: false } ) )
+		);
+		const context = groupContext( {
+			rowError: true,
+			rowMessage: "Didn't save, no connection. Tap to try again.",
+		} );
+		global.__ecContext = context;
+
+		await actions.redeemDoorGroupNext();
+
+		expect( context.rowError ).toBe( false );
+		expect( context.rowMessage ).toBe( '' );
+		expect( context.groupStatus ).toBe( '1 of 3 in' );
 	} );
 
 	it( 'does nothing with an empty queue, no event, or a request in flight', async () => {
@@ -754,6 +865,50 @@ describe( 'RSVP door list group row: X of N in (extrachill#2178)', () => {
 		await actions.redeemDoorGroupNext();
 
 		expect( fetch ).not.toHaveBeenCalled();
+	} );
+} );
+
+describe( 'Door check-in errors (extrachill#2390)', () => {
+	beforeEach( () => seedState() );
+
+	it( 'only a real redeem-event-pass answer confirms a check-in', () => {
+		expect( doorRedeemConfirmed( { already_redeemed: false } ) ).toBe(
+			true
+		);
+		expect( doorRedeemConfirmed( { already_redeemed: true } ) ).toBe(
+			true
+		);
+		expect( doorRedeemConfirmed( null ) ).toBe( false );
+		expect( doorRedeemConfirmed( {} ) ).toBe( false );
+		expect( doorRedeemConfirmed( '<html>' ) ).toBe( false );
+	} );
+
+	it( 'tells no connection from a server refusal, with translated copy', () => {
+		expect(
+			doorCheckInError(
+				Object.assign( new TypeError( 'Failed to fetch' ), {
+					offline: true,
+				} )
+			)
+		).toBe( "Didn't save, no connection. Tap to try again." );
+		expect( doorCheckInError( new Error( 'Not on the list.' ) ) ).toBe(
+			"Didn't save: Not on the list. Tap to try again."
+		);
+		expect( doorCheckInError( undefined ) ).toBe(
+			"Didn't save, no connection. Tap to try again."
+		);
+		expect(
+			doorCheckInError(
+				Object.assign( new Error( '' ), { status: 500 } )
+			)
+		).toBe( "Didn't save. Tap to try again." );
+
+		state.rsvpPass.text.doorOffline = 'Sin conexión.';
+		expect(
+			doorCheckInError(
+				Object.assign( new Error( 'x' ), { offline: true } )
+			)
+		).toBe( 'Sin conexión.' );
 	} );
 } );
 

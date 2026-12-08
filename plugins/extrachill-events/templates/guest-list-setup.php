@@ -52,6 +52,7 @@
  * @var string     $owners_html         Owner's list panels.
  * @var string     $import_html         Eventbrite / venue show-updates import (templates/eventbrite-import.php).
  * @var bool       $vendor_imported     Whether a ticket list import just ran.
+ * @var bool       $settings_saved      Whether Guest list settings were just saved (extrachill#2393).
  * @var int[]|null $added_counts        [ added, already listed, not added ] after an add, else null.
  * @var array|null $image_review        `{ names, count }` read from a photo, awaiting the host's check, else null.
  * @var string     $buy_tickets_url     Event ticket page while the sale is open, else ''.
@@ -207,15 +208,18 @@ $photo_names = null !== $image_review && $image_review['count'] > 0;
 		<?php echo $bands_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by templates/guest-list-management.php. ?>
 	</details>
 
-	<details id="ec-guest-list-settings" class="ec-surface-card ec-card-padding"<?php echo 'guest-list-settings' === $open_section ? ' open' : ''; ?>>
+	<details id="ec-guest-list-settings" class="ec-surface-card ec-card-padding"<?php echo 'guest-list-settings' === $open_section || $settings_saved ? ' open' : ''; ?>>
 		<summary><?php esc_html_e( 'Guest list settings', 'extrachill-events' ); ?></summary>
+		<?php if ( $settings_saved ) : ?>
+			<p class="notice notice-success" role="status"><?php esc_html_e( 'Guest list settings saved.', 'extrachill-events' ); ?></p>
+		<?php endif; ?>
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
 			<input type="hidden" name="action" value="ec_guest_list_toggle">
 			<input type="hidden" name="event_id" value="<?php echo esc_attr( (string) $event_id ); ?>">
 			<input type="hidden" name="enabled" value="<?php echo $guest_list_on ? '0' : '1'; ?>">
 			<?php wp_nonce_field( 'ec_guest_list_toggle_' . $event_id, '_wpnonce', false ); ?>
 			<p>
-				<?php echo esc_html( $guest_list_on ? __( 'The guest list is on.', 'extrachill-events' ) : __( 'The guest list is off.', 'extrachill-events' ) ); ?>
+				<?php echo esc_html( $guest_list_on ? __( 'The guest list is on. Turning it off closes it to new names; everyone already on it stays on the door.', 'extrachill-events' ) : __( 'The guest list is closed to new names. Everyone already on it stays on the door.', 'extrachill-events' ) ); ?>
 				<?php if ( $guest_list_on ) : ?>
 					<button type="submit" class="button-secondary button-small" role="switch" aria-checked="true"><?php esc_html_e( 'Turn off', 'extrachill-events' ); ?></button>
 				<?php else : ?>

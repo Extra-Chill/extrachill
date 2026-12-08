@@ -126,7 +126,9 @@ function extrachill_events_get_door_list_rows( int $event_id ): array {
 	$perk_enabled = extrachill_events_perk_enabled( $event_id );
 
 	$attendees = function_exists( 'ec_users_get_event_attendees_full' ) ? (array) ec_users_get_event_attendees_full( $event_id ) : array();
-	$passes    = $perk_enabled && class_exists( '\\ExtraChillEvents\\Core\\RsvpPassesTable' ) ? \ExtraChillEvents\Core\RsvpPassesTable::list_for_event( $event_id ) : array();
+	// Turning the guest list off closes it to new names; everyone already
+	// holding a pass stays on the door and checks in (extrachill#2386).
+	$passes = class_exists( '\\ExtraChillEvents\\Core\\RsvpPassesTable' ) ? \ExtraChillEvents\Core\RsvpPassesTable::list_for_event( $event_id ) : array();
 
 	$rows = array();
 	foreach ( $attendees as $attendee ) {
@@ -156,9 +158,10 @@ function extrachill_events_get_door_list_rows( int $event_id ): array {
 	// Each row carries its source: the invited band or management that
 	// added it (extrachill#1128), the host who comped it (#1119), or the
 	// venue's or promoter's standing list (#1130), which works at every
-	// show its owner is tagged on, guest list perk or not.
+	// show its owner is tagged on, guest list perk or not. The guest list
+	// switch never hides names already on the list (extrachill#2386).
 	$guest_rows = function_exists( 'extrachill_events_door_list_guest_rows' )
-		? extrachill_events_door_list_guest_rows( $event_id, '' !== $guest_list_url )
+		? extrachill_events_door_list_guest_rows( $event_id )
 		: array();
 
 	// One A to Z list for the door: accounts, guests, and owner's lists

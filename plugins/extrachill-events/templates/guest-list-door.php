@@ -11,7 +11,9 @@
  * 1. One compact Back to event link (button-secondary button-small).
  * 2. A sticky header: the show's name and time, "N of M in" counted in
  *    people (every ticket of a multi-ticket order and every plus-one is one
- *    person), the guest list's on/off as small status text, and one Find a
+ *    person), the guest list's on/off as small status text ("Guest list
+ *    closed to new names" when off: every name already on the list stays
+ *    here and checks in, extrachill#2386), and one Find a
  *    name box that filters as you type. One Setup link, only for people who
  *    may set the show up (extrachill_events_user_can_set_up_event()); door
  *    staff never see it.
@@ -60,7 +62,11 @@
  * Interactive through the `extrachill/events` store (extrachill#2030):
  * Check in (`actions.redeemDoorRow`, assets/js/interactivity/rsvp-pass.js)
  * posts to extrachill/redeem-event-pass and counts the person in
- * (`countDoorCheckIn`, `[data-door-count]`); Find a name and Remove
+ * (`countDoorCheckIn`, `[data-door-count]`) only once the server confirms.
+ * A tap that does not save (no connection, or a refusal) leaves Check in
+ * in place and shows a high-contrast inline error on the row
+ * (`[data-door-row-error]`, "Didn't save, no connection. Tap to try
+ * again.") until the next tap (extrachill#2390). Find a name and Remove
  * confirms come from assets/js/interactivity/guest-list-management.js.
  *
  * Theme classes plus the door rules in assets/css/single-event.css,
@@ -123,7 +129,7 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 			<?php if ( $door_when ) : ?>
 				<span data-host-screen-when><?php echo esc_html( implode( ' · ', $door_when ) ); ?></span>
 			<?php endif; ?>
-			<span class="ec-door-header__status" data-guest-list-status><?php echo esc_html( $guest_list_on ? __( 'Guest list on', 'extrachill-events' ) : __( 'Guest list off', 'extrachill-events' ) ); ?></span>
+			<span class="ec-door-header__status" data-guest-list-status><?php echo esc_html( $guest_list_on ? __( 'Guest list on', 'extrachill-events' ) : __( 'Guest list closed to new names', 'extrachill-events' ) ); ?></span>
 		</p>
 		<p class="ec-door-header__count">
 			<strong role="status" aria-live="polite" data-door-count="all" data-in="<?php echo esc_attr( (string) $door_count['in'] ); ?>" data-total="<?php echo esc_attr( (string) $door_count['total'] ); ?>"><?php echo esc_html( extrachill_events_door_headcount_text( $door_count ) ); ?></strong>
@@ -195,6 +201,7 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 										<button type="button" class="button-success button-medium ec-door-list__redeem"<?php echo $door_all_in ? ' style="display:none"' : ''; ?> data-wp-on--click="actions.redeemDoorGroupNext" data-wp-bind--disabled="context.busy" data-wp-style--display="context.redeemDisplay"><?php esc_html_e( 'Check in one more', 'extrachill-events' ); ?></button>
 										<button type="button" class="button-success button-medium ec-door-list__checked-in" disabled<?php echo $door_all_in ? '' : ' style="display:none"'; ?> data-wp-style--display="context.checkedDisplay"><?php esc_html_e( 'All checked in', 'extrachill-events' ); ?></button>
 									</span>
+									<p class="notice notice-error" role="alert" hidden data-door-row-error data-wp-bind--hidden="!context.rowError" data-wp-text="context.rowMessage"></p>
 									<?php if ( $door_rest ) : ?>
 										<details class="ec-door-list__rest">
 											<summary><?php esc_html_e( 'Name the rest', 'extrachill-events' ); ?></summary>
@@ -265,6 +272,9 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 										</details>
 									<?php endif; ?>
 								</span>
+								<?php if ( ! $door_row['checked_in'] ) : ?>
+									<p class="notice notice-error" role="alert" hidden data-door-row-error data-wp-bind--hidden="!context.rowError" data-wp-text="context.rowMessage"></p>
+								<?php endif; ?>
 							</li>
 						<?php endforeach; ?>
 					</ul>

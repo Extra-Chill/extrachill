@@ -89,7 +89,8 @@ export function restUrl( root, route, query = {} ) {
  * Call a REST route with the `wp_rest` nonce.
  *
  * Rejects with the route's own error message (as apiFetch did) so callers
- * can show it, or an empty message so they fall back to their own copy.
+ * can show it, or an empty message so they fall back to their own copy. A
+ * request that never got an answer rejects with `offline: true`.
  *
  * @param {string} route          Route under the REST root.
  * @param {Object} options        Request options.
@@ -110,10 +111,18 @@ export async function request( route, { method = 'GET', data, query } = {} ) {
 		options.body = JSON.stringify( data );
 	}
 
-	const response = await window.fetch(
-		restUrl( restRoot, route, query ),
-		options
-	);
+	let response;
+	try {
+		response = await window.fetch(
+			restUrl( restRoot, route, query ),
+			options
+		);
+	} catch ( error ) {
+		// No HTTP answer at all: the phone has no connection.
+		const offline = error instanceof Error ? error : new Error( '' );
+		offline.offline = true;
+		throw offline;
+	}
 	let body = null;
 	try {
 		body = await response.json();
@@ -221,6 +230,72 @@ export function doorScanMessage( response ) {
 				.replace( '%1$s', name )
 				.replace( '%2$s', time )
 		: text( 'scanAlready', '%s already checked in' ).replace( '%s', name );
+}
+
+/**
+ * Whether a redeem-event-pass answer confirms the check-in
+ * (extrachill#2390). The ability always returns `already_redeemed`; any
+ * other 200 body (a captive portal page, an empty proxy reply) is not a
+ * check-in, so the door never shows a check mark the server did not confirm.
+ *
+ * @param {Object|string|null} response Parsed response.
+ * @return {boolean} Whether the server confirmed the pass is in.
+ */
+export function doorRedeemConfirmed( response ) {
+	return (
+		!! response &&
+		'object' === typeof response &&
+		'boolean' === typeof response.already_redeemed
+	);
+}
+
+/**
+ * The inline row error for a door check-in that did not save
+ * (extrachill#2390). A request that never got a real answer (the phone lost
+ * its connection, or a captive portal answered) says so; a refusal from the
+ * server shows its reason. Each ends in "Tap to try again", since the Check
+ * in button stays right there.
+ *
+ * @param {Error|undefined} error Rejection from request(), or a thrown error.
+ * @return {string} Message.
+ */
+export function doorCheckInError( error ) {
+	if ( ! error || error.offline ) {
+		return text(
+			'doorOffline',
+			"Didn't save, no connection. Tap to try again."
+		);
+	}
+	if ( error.message ) {
+		return text(
+			'doorRefused',
+			"Didn't save: %s Tap to try again."
+		).replace( '%s', error.message );
+	}
+	return text( 'doorRetry', "Didn't save. Tap to try again." );
+}
+
+/**
+ * The error for a 200 that is not the ability answering (a captive portal or
+ * proxy page): nothing was saved, and it is a connection problem.
+ *
+ * @return {Error} Offline error.
+ */
+function unconfirmedRedeem() {
+	const error = new Error( '' );
+	error.offline = true;
+	return error;
+}
+
+/**
+ * Show a door row's check-in error, or clear it with an empty message.
+ *
+ * @param {Object} context Door row context.
+ * @param {string} message Error message, or ''.
+ */
+function setDoorRowError( context, message ) {
+	context.rowError = '' !== message;
+	context.rowMessage = message;
 }
 
 /**
@@ -522,7 +597,10 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 
 		/**
 		 * Door list Check in: a check mark before the name and a disabled green
-		 * "Checked in" in place of the button (extrachill#1246).
+		 * "Checked in" in place of the button (extrachill#1246), only once
+		 * the server confirms. A tap that does not save keeps Check in and
+		 * shows "Didn't save, no connection. Tap to try again." on the row
+		 * until the next tap (extrachill#2390).
 		 *
 		 * @return {Promise<void>} Settles when the request finishes.
 		 */
@@ -538,8 +616,12 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 			}
 
 			context.busy = true;
+			setDoorRowError( context, '' );
 			return redeemPass( eventId, userId, passCode )
 				.then( ( response ) => {
+					if ( ! doorRedeemConfirmed( response ) ) {
+						throw unconfirmedRedeem();
+					}
 					if ( ! context.checkedIn ) {
 						countDoorCheckIn( row, true );
 					}
@@ -554,8 +636,10 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 								)
 							: null;
 				} )
-				.catch( () => {
+				.catch( ( error ) => {
+					// Nothing saved: keep Check in and say so on the row.
 					context.busy = false;
+					setDoorRowError( context, doorCheckInError( error ) );
 				} );
 		},
 
@@ -600,6 +684,9 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 				const passCode = pass.passCode || '';
 				return redeemPass( eventId, userId, passCode ).then(
 					( response ) => {
+						if ( ! doorRedeemConfirmed( response ) ) {
+							throw unconfirmedRedeem();
+						}
 						context.groupQueue = queue.slice( 1 );
 						context.groupCheckedIn =
 							( parseInt( context.groupCheckedIn, 10 ) || 0 ) + 1;
@@ -631,8 +718,12 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 				return Promise.resolve();
 			}
 			context.busy = true;
+			setDoorRowError( context, '' );
 			return next()
-				.catch( () => {} )
+				.catch( ( error ) => {
+					// The pass stays in the queue; say so on the row.
+					setDoorRowError( context, doorCheckInError( error ) );
+				} )
 				.then( () => {
 					context.busy = false;
 				} );

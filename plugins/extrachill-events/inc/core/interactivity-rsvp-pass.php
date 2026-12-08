@@ -83,6 +83,11 @@ function extrachill_events_rsvp_pass_default_state(): array {
 			'scanTicket'    => __( 'Ticket', 'extrachill-events' ),
 			'scanMiss'      => __( 'Not on this list. Search by name.', 'extrachill-events' ),
 			'scanRetry'     => __( 'Could not check that ticket. Try again.', 'extrachill-events' ),
+			// Door row check-in that did not save (extrachill#2390).
+			'doorOffline'   => __( "Didn't save, no connection. Tap to try again.", 'extrachill-events' ),
+			/* translators: %s: reason the server gave, ending in a full stop. */
+			'doorRefused'   => __( "Didn't save: %s Tap to try again.", 'extrachill-events' ),
+			'doorRetry'     => __( "Didn't save. Tap to try again.", 'extrachill-events' ),
 		),
 	);
 }
@@ -123,6 +128,9 @@ function extrachill_events_door_row_context( array $door_row, int $index ): arra
 		'redeemDisplay'  => $checked_in ? 'none' : null,
 		'checkedDisplay' => $checked_in ? null : 'none',
 		'checkedTitle'   => null,
+		// Inline "Didn't save" error after a failed tap (extrachill#2390).
+		'rowError'       => false,
+		'rowMessage'     => '',
 	);
 }
 
@@ -227,6 +235,8 @@ function extrachill_events_door_group_context( array $rows, int $index ): array 
 		'checkedIn'      => $all_in,
 		'redeemDisplay'  => $all_in ? 'none' : null,
 		'checkedDisplay' => $all_in ? null : 'none',
+		'rowError'       => false,
+		'rowMessage'     => '',
 	);
 }
 

@@ -79,7 +79,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				</label>
 			<?php endif; ?>
 		</fieldset>
-		<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Save and enable guest list', 'extrachill-events' ); ?></button>
+		<button type="submit" class="button-primary button-small"><?php echo esc_html( extrachill_events_guest_list_settings_save_label( extrachill_events_perk_enabled( $event_id ) ) ); ?></button>
 	</form>
 	<?php endif; ?>
 	<?php if ( $settings && 'tickets' === $part ) : ?>
