@@ -130,7 +130,7 @@ server {
         # limit_req/limit_conn run once, in the first matching location, so
         # the anonymous PHP admission budget (#2361) is repeated here too.
         limit_req zone=anon_php burst=20 nodelay;
-        limit_conn anon_php_conn 40;
+        limit_conn anon_php_conn 26;
         try_files $uri $uri/ /index.php?$args;
     }
 
@@ -144,7 +144,7 @@ server {
         limit_req zone=ai_crawlers burst=10 nodelay;
         limit_req zone=crawler_nets burst=10 nodelay;
         limit_req zone=anon_php burst=20 nodelay;
-        limit_conn anon_php_conn 40;
+        limit_conn anon_php_conn 26;
         add_header Retry-After $retry_after always;
 
         fastcgi_cache ec_pages;
