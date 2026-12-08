@@ -62,7 +62,7 @@ Tap **Setup** at the top of the check-in screen. It's the show's page address wi
 - **Import list**: add names. See [Add Many Names at Once](hosting-a-guest-list.md#add-many-names-at-once).
 - **Team**: who can work the door. See [Manage Your Door Team](#manage-your-door-team).
 - **Bands**: band spots, invites, and requests. See [Inviting Bands to the Guest List](inviting-bands-to-the-guest-list.md).
-- **Guest list settings**: turn the guest list on or off, and pick who gets on, the spots, and the password. Going without a pass is listed here too.
+- **Guest list settings**: turn the guest list on or off, and pick who gets on, the spots, and the password. Going without a pass is listed here too. Turning the guest list off only closes it to new names. Everyone already on it stays on the check-in screen and can still be checked in, and the screen says "Guest list closed to new names".
 - **Share link & QR**: the guest list link, its QR code, and a **Buy tickets** QR when the show sells tickets. See [Sell Tickets at the Door](#sell-tickets-at-the-door).
 - **Owner's list**: your venue or promoter list.
 - **Sales report and door list download**. See [Download the Door List](#download-the-door-list).

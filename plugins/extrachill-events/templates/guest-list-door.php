@@ -11,7 +11,9 @@
  * 1. One compact Back to event link (button-secondary button-small).
  * 2. A sticky header: the show's name and time, "N of M in" counted in
  *    people (every ticket of a multi-ticket order and every plus-one is one
- *    person), the guest list's on/off as small status text, and one Find a
+ *    person), the guest list's on/off as small status text ("Guest list
+ *    closed to new names" when off: every name already on the list stays
+ *    here and checks in, extrachill#2386), and one Find a
  *    name box that filters as you type. One Setup link, only for people who
  *    may set the show up (extrachill_events_user_can_set_up_event()); door
  *    staff never see it.
@@ -98,7 +100,7 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 			<?php if ( $door_when ) : ?>
 				<span data-host-screen-when><?php echo esc_html( implode( ' · ', $door_when ) ); ?></span>
 			<?php endif; ?>
-			<span class="ec-door-header__status" data-guest-list-status><?php echo esc_html( $guest_list_on ? __( 'Guest list on', 'extrachill-events' ) : __( 'Guest list off', 'extrachill-events' ) ); ?></span>
+			<span class="ec-door-header__status" data-guest-list-status><?php echo esc_html( $guest_list_on ? __( 'Guest list on', 'extrachill-events' ) : __( 'Guest list closed to new names', 'extrachill-events' ) ); ?></span>
 		</p>
 		<p class="ec-door-header__count">
 			<strong role="status" aria-live="polite" data-door-count="all" data-in="<?php echo esc_attr( (string) $door_count['in'] ); ?>" data-total="<?php echo esc_attr( (string) $door_count['total'] ); ?>"><?php echo esc_html( extrachill_events_door_headcount_text( $door_count ) ); ?></strong>
