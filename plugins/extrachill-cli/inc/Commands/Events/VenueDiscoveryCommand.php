@@ -125,6 +125,31 @@ class VenueDiscoveryCommand {
 	}
 
 	/**
+	 * Resolve the qualify wall-clock cap from `--timeout`.
+	 *
+	 * Defaults to the venue expansion per-venue cap so operator reruns match
+	 * expansion behaviour. 0 (or a negative value) means uncapped.
+	 *
+	 * @param array $assoc_args CLI associative args.
+	 * @return int Timeout in seconds; 0 when uncapped.
+	 */
+	private static function resolve_qualify_timeout( array $assoc_args ): int {
+		if ( isset( $assoc_args['timeout'] ) && '' !== $assoc_args['timeout'] ) {
+			if ( ! is_numeric( $assoc_args['timeout'] ) ) {
+				WP_CLI::error( '--timeout must be a number of seconds (0 = uncapped).' );
+			}
+			return max( 0, (int) $assoc_args['timeout'] );
+		}
+
+		$runner = '\\ExtraChillEvents\\Core\\VenueExpansionRunner';
+		if ( class_exists( $runner ) && defined( $runner . '::DEFAULT_PER_VENUE_TIMEOUT_SECONDS' ) ) {
+			return (int) constant( $runner . '::DEFAULT_PER_VENUE_TIMEOUT_SECONDS' );
+		}
+
+		return 60;
+	}
+
+	/**
 	 * Qualify a venue website — find its events page and check for scrapable listings.
 	 *
 	 * Crawls the homepage for event page links, tries common URL patterns
@@ -138,6 +163,10 @@ class VenueDiscoveryCommand {
 	 *
 	 * [--name=<name>]
 	 * : Venue name (for display).
+	 *
+	 * [--timeout=<seconds>]
+	 * : Wall-clock cap for the qualification run, in seconds. Defaults to the
+	 *   venue expansion per-venue cap (60). Use 0 for an uncapped run.
 	 *
 	 * [--format=<format>]
 	 * : Output format.
@@ -153,6 +182,7 @@ class VenueDiscoveryCommand {
 	 *     wp extrachill venues qualify https://exitin.com
 	 *     wp extrachill venues qualify https://www.stationinn.com --name="The Station Inn"
 	 *     wp extrachill venues qualify https://endnashville.com --format=json
+	 *     wp extrachill venues qualify https://first-avenue.com --timeout=0
 	 *
 	 * @subcommand qualify
 	 * @when after_wp_load
@@ -174,10 +204,17 @@ class VenueDiscoveryCommand {
 		$label = $name ? "{$name} ({$url})" : $url;
 		WP_CLI::log( sprintf( 'Qualifying %s...', $label ) );
 
-		$result = $ability->execute( array(
+		$input = array(
 			'url'  => $url,
 			'name' => $name,
-		) );
+		);
+
+		$timeout = self::resolve_qualify_timeout( $assoc_args );
+		if ( $timeout > 0 ) {
+			$input['timeout_seconds'] = $timeout;
+		}
+
+		$result = $ability->execute( $input );
 
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error( $result->get_error_message() );
