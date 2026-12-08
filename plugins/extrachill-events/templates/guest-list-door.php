@@ -107,7 +107,7 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 			<?php endif; ?>
 		</p>
 		<?php if ( count( $door_rows ) > 1 ) : ?>
-			<input type="search" class="ec-door-header__search" autocomplete="off" placeholder="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" aria-label="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" data-door-list-filter data-wp-on--input="actions.filterDoorList" data-no-match="<?php esc_attr_e( 'No names match.', 'extrachill-events' ); ?>" aria-controls="ec-guest-list-door-rows">
+			<input type="search" class="ec-door-header__search" autocomplete="off" placeholder="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" aria-label="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" data-door-list-filter data-wp-on--input="actions.filterDoorList" data-no-match="<?php esc_attr_e( 'No names match.', 'extrachill-events' ); ?>" data-close-name="<?php /* translators: %s: names on the list spelled one or two letters differently from the search. */ esc_attr_e( 'Not on the list. Close name: %s (different spelling)', 'extrachill-events' ); ?>" aria-controls="ec-guest-list-door-rows">
 			<p class="ec-door-list__note" role="status" aria-live="polite" data-door-list-filter-status data-wp-text="context.doorFilterStatus"></p>
 		<?php endif; ?>
 	</header>
