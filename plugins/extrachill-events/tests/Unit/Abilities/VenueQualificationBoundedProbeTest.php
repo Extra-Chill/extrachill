@@ -36,6 +36,15 @@ class VenueQualificationBoundedProbeTest extends TestCase {
 
 	private const EPSILON = 0.001;
 
+	/** Every guessed common path (and the Tribe API) answering 404. */
+	private static function dead_guessed_paths(): array {
+		$status = array();
+		foreach ( array( '/events', '/calendar', '/shows', '/schedule', '/upcoming', '/live-music', '/whats-on', '/listings', '/concerts', '/music', '/lineup', '/happenings', '/event', '/gigs', '/wp-json/tribe/events/v1/events' ) as $path ) {
+			$status[ self::HOME . $path ] = 404;
+		}
+		return $status;
+	}
+
 	/** Homepage with many same-origin calendar links (each a candidate). */
 	private static function many_links_homepage( int $count ): string {
 		$links = '';
@@ -294,6 +303,183 @@ class VenueQualificationBoundedProbeTest extends TestCase {
 		);
 	}
 
+	public function test_dead_common_path_ends_after_one_fetch_without_a_scraper_run(): void {
+		$clock                            = new BoundedProbeTestClock( 1000.0 );
+		$qualifier                        = new BoundedProbeTestQualifier( $clock );
+		$qualifier->homepage              = '<html><body></body></html>';
+		$qualifier->seconds_per_scan      = 4.0;
+		$qualifier->seconds_per_preflight = 0.3;
+		$qualifier->events                = array( self::HOME . '/shows' => 12 );
+		$qualifier->candidate_status      = array(
+			self::HOME . '/events'   => 404,
+			self::HOME . '/calendar' => 410,
+		);
+
+		$result = $qualifier->qualifyWithPage(
+			array(
+				'url'             => self::HOME,
+				'persist_verdict' => false,
+				'deadline'        => 1060.0,
+			)
+		);
+
+		$this->assertSame( QualifyVerdict::QUALIFIED_STRUCTURED, $result['verdict'] );
+		$this->assertSame( self::HOME . '/shows', $result['events_url'] );
+
+		$fetch_counts = array_count_values( $qualifier->fetches );
+		$this->assertSame( 1, $fetch_counts[ self::HOME . '/events' ], 'A 404 path is fetched once.' );
+		$this->assertSame( 1, $fetch_counts[ self::HOME . '/calendar' ], 'A 410 path is fetched once.' );
+		$attempted = array_column( $qualifier->attempts, 'url' );
+		$this->assertNotContains( self::HOME . '/events', $attempted, 'The scraper must not re-fetch a 404 path.' );
+		$this->assertNotContains( self::HOME . '/calendar', $attempted );
+		$this->assertSame( array( self::HOME, self::HOME . '/shows' ), $attempted );
+
+		$preflight = array_column( $result['fingerprint']['candidate_preflight'], 'outcome', 'url' );
+		$this->assertSame( 'dead', $preflight[ self::HOME . '/events' ] );
+		$this->assertSame( 'live', $preflight[ self::HOME . '/shows' ] );
+		$this->assertContains( self::HOME . '/events', $result['fingerprint']['urls_tested'] );
+	}
+
+	public function test_all_dead_common_paths_cost_one_fetch_each(): void {
+		$clock                            = new BoundedProbeTestClock( 1000.0 );
+		$qualifier                        = new BoundedProbeTestQualifier( $clock );
+		$qualifier->homepage              = '<html><body></body></html>';
+		$qualifier->seconds_per_scan      = 4.0;
+		$qualifier->seconds_per_preflight = 0.3;
+		$qualifier->candidate_status      = self::dead_guessed_paths();
+
+		$result = $qualifier->qualifyWithPage(
+			array(
+				'url'             => self::HOME,
+				'persist_verdict' => false,
+				'deadline'        => 1060.0,
+			)
+		);
+
+		// Only the direct URL reached the scraper; 15 dead guesses at 0.3 s.
+		$this->assertSame( array( self::HOME ), array_column( $qualifier->attempts, 'url' ) );
+		$this->assertCount( 16, $qualifier->fetches );
+		$this->assertSame( QualifyVerdict::UNSUPPORTED_SOURCE, $result['verdict'] );
+		$this->assertLessThan( 1010.0, $clock->now );
+	}
+
+	public function test_detail_links_rank_behind_listing_links_and_are_capped(): void {
+		$clock                       = new BoundedProbeTestClock( 1000.0 );
+		$qualifier                   = new BoundedProbeTestQualifier( $clock );
+		$qualifier->homepage         = '<html><body><nav>'
+			. '<a href="/event/2026-12-john-lennon-tribute/">John Lennon Tribute</a>'
+			. '<a href="/event/2026-12-emo-nite/">Emo Nite</a>'
+			. '<a href="/event/2026-12-holiday-show/">Holiday Show</a>'
+			. '<a href="/event/2026-12-new-years-eve/">NYE</a>'
+			. '<a href="/upcoming-shows">Upcoming shows</a>'
+			. '</nav></body></html>';
+		$qualifier->seconds_per_scan = 1.0;
+		$qualifier->candidate_status = self::dead_guessed_paths();
+
+		$result = $qualifier->qualifyWithPage(
+			array(
+				'url'             => self::HOME,
+				'persist_verdict' => false,
+				'deadline'        => 1600.0,
+			)
+		);
+
+		$attempted = array_column( $qualifier->attempts, 'url' );
+		$this->assertSame( self::HOME, $attempted[0] );
+		$this->assertSame( self::HOME . '/upcoming-shows', $attempted[1], 'Listing links are walked before detail links.' );
+
+		$detail = array_values(
+			array_filter(
+				$attempted,
+				static function ( string $url ): bool {
+					return str_contains( $url, '/event/2026-' );
+				}
+			)
+		);
+		$this->assertCount( VenueQualificationAbilities::MAX_DETAIL_LINK_CANDIDATES, $detail );
+		$this->assertSame( self::HOME . '/event/2026-12-john-lennon-tribute/', $detail[0] );
+
+		// Detail links trail every listing-like candidate, guessed paths included.
+		$this->assertSame( array( self::HOME, self::HOME . '/upcoming-shows' ), array_slice( $attempted, 0, 2 ) );
+		$this->assertSame( $detail, array_slice( $attempted, 2 ) );
+		$fetches = $qualifier->fetches;
+		$this->assertSame( self::HOME . '/wp-json/tribe/events/v1/events', $fetches[ array_search( $detail[0], $fetches, true ) - 1 ] );
+		$this->assertSame( QualifyVerdict::UNSUPPORTED_SOURCE, $result['verdict'] );
+	}
+
+	public function test_scraper_backoff_short_circuits_to_bot_blocked(): void {
+		$clock                       = new BoundedProbeTestClock( 1000.0 );
+		$qualifier                   = new BoundedProbeTestQualifier( $clock );
+		$qualifier->homepage         = self::many_links_homepage( 10 );
+		$qualifier->seconds_per_scan = 2.0;
+		$qualifier->render           = array(
+			'success' => true,
+			'data'    => self::many_links_homepage( 4 ),
+		);
+		$qualifier->errors           = array(
+			self::HOME . '/shows-1' => 'Host slow-venue.test is in fetch backoff until 2026-05-01T00:00:00+00:00 after repeated bot-blocked fetches',
+		);
+
+		$result = $qualifier->qualifyWithPage(
+			array(
+				'url'             => self::HOME,
+				'persist_verdict' => false,
+				'deadline'        => 1060.0,
+			)
+		);
+
+		$this->assertSame( QualifyVerdict::BOT_BLOCKED, $result['verdict'] );
+		$this->assertFalse( $result['qualified'] );
+		$this->assertSame( 'fetch_blocked', $result['method'] );
+		$this->assertSame( array( self::HOME, self::HOME . '/shows-1' ), array_column( $qualifier->attempts, 'url' ), 'The walk stops at the first refusal.' );
+		$this->assertSame( array(), $qualifier->render_calls, 'A blocked host is not rendered.' );
+		$this->assertSame( 'backoff', $result['fingerprint']['fetch_blocked']['signal'] );
+		$this->assertSame( self::HOME . '/shows-1', $result['fingerprint']['fetch_blocked']['url'] );
+	}
+
+	public function test_scraper_429_short_circuits_to_bot_blocked(): void {
+		$clock                       = new BoundedProbeTestClock( 1000.0 );
+		$qualifier                   = new BoundedProbeTestQualifier( $clock );
+		$qualifier->homepage         = '<html><body></body></html>';
+		$qualifier->seconds_per_scan = 2.0;
+		$qualifier->errors           = array(
+			self::HOME => 'Too many requests [plain=error(429); browser=error(429)]',
+		);
+
+		$result = $qualifier->qualifyWithPage(
+			array(
+				'url'             => self::HOME,
+				'persist_verdict' => false,
+				'deadline'        => 1060.0,
+			)
+		);
+
+		$this->assertSame( QualifyVerdict::BOT_BLOCKED, $result['verdict'] );
+		$this->assertCount( 1, $qualifier->attempts );
+		$this->assertSame( array( self::HOME ), $qualifier->fetches, 'No guessed path is fetched once the host refuses us.' );
+		$this->assertSame( 'http_429', $result['fingerprint']['fetch_blocked']['signal'] );
+	}
+
+	public function test_preflight_429_short_circuits_to_bot_blocked(): void {
+		$clock                       = new BoundedProbeTestClock( 1000.0 );
+		$qualifier                   = new BoundedProbeTestQualifier( $clock );
+		$qualifier->homepage         = '<html><body></body></html>';
+		$qualifier->candidate_status = array( self::HOME . '/events' => 429 );
+
+		$result = $qualifier->qualifyWithPage(
+			array(
+				'url'             => self::HOME,
+				'persist_verdict' => false,
+				'deadline'        => 1060.0,
+			)
+		);
+
+		$this->assertSame( QualifyVerdict::BOT_BLOCKED, $result['verdict'] );
+		$this->assertSame( array( self::HOME ), array_column( $qualifier->attempts, 'url' ) );
+		$this->assertSame( 'preflight', $result['fingerprint']['fetch_blocked']['source'] );
+		$this->assertSame( array(), $qualifier->render_calls );
+	}
+
 	public function test_probe_inputs_are_feature_detected_from_the_scraper_schema(): void {
 		$this->assertSame( array(), QualifyFingerprinter::probe_inputs( array( 'target_url' => array() ), 1234.5 ) );
 
@@ -346,6 +532,17 @@ class BoundedProbeTestQualifier extends VenueQualificationAbilities {
 	/** @var array<string, float> Per-URL scan duration overrides. */
 	public array $advance_on_url = array();
 
+	/** @var array<string, int> Preflight status per guessed URL; others return 200. */
+	public array $candidate_status = array();
+
+	/** @var array<string, string> Scraper error messages per URL. */
+	public array $errors = array();
+
+	/** @var array<int, string> Every page fetch, preflight or scraper, by URL. */
+	public array $fetches = array();
+
+	public float $seconds_per_preflight = 0.0;
+
 	public ?array $render = null;
 
 	public array $render_calls = array();
@@ -382,8 +579,22 @@ class BoundedProbeTestQualifier extends VenueQualificationAbilities {
 		);
 	}
 
+	protected function fetchCandidatePage( string $url, array $args ): array {
+		$this->fetches[] = $url;
+		$this->advance( $this->seconds_per_preflight, isset( $args['timeout'] ) ? (float) $args['timeout'] : null );
+		return array(
+			'http_status'          => $this->candidate_status[ $url ] ?? 200,
+			'final_url'            => $url,
+			'redirects'            => array(),
+			'timeout'              => false,
+			'cloudflare_challenge' => false,
+			'html'                 => '',
+		);
+	}
+
 	protected function runExtractorAttempt( string $url, ?array $handler_config, ?float $deadline = null ): array {
 		unset( $handler_config );
+		$this->fetches[]  = $url;
 		$started          = $this->test_clock->now;
 		$this->attempts[] = array(
 			'url'      => $url,
@@ -391,6 +602,26 @@ class BoundedProbeTestQualifier extends VenueQualificationAbilities {
 			'started'  => $started,
 		);
 		$this->advance( $this->advance_on_url[ $url ] ?? $this->seconds_per_scan, null === $deadline ? null : $deadline - $started );
+
+		if ( isset( $this->errors[ $url ] ) ) {
+			$attempt = array(
+				'url'           => $url,
+				'events_url'    => $url,
+				'events'        => 0,
+				'ran'           => true,
+				'matched'       => false,
+				'exists'        => true,
+				'name'          => 'TestEventScraper',
+				'source_type'   => '',
+				'error'         => 'scraper_failed',
+				'error_message' => $this->errors[ $url ],
+			);
+			$block   = QualifyFingerprinter::fetch_block_signal( $this->errors[ $url ] );
+			if ( '' !== $block ) {
+				$attempt['fetch_block'] = $block;
+			}
+			return $attempt;
+		}
 
 		$events = $this->events[ $url ] ?? 0;
 		$vision = ! empty( $this->vision[ $url ] );

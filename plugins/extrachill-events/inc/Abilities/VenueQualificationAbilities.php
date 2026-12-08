@@ -12,6 +12,11 @@
  * 3. Probe common URL patterns (/events, /calendar, /shows) and test each
  * 4. Check for WordPress Tribe Events API
  *
+ * Guessed paths (3, 4) get one status fetch first; a 404/410/403 ends the
+ * candidate without a scraper run. Single-event detail links walk last and
+ * are capped. A host that refuses the scraper (403/429 or DME fetch
+ * backoff) stops the walk with a bot_blocked verdict (extrachill#2357).
+ *
  * @package ExtraChillEvents\Abilities
  */
 
@@ -160,6 +165,30 @@ class VenueQualificationAbilities {
 	 * render is skipped and the skip is recorded in the fingerprint.
 	 */
 	public const MIN_HEADLESS_RENDER_SECONDS = 10.0;
+
+	/**
+	 * Most single-event detail links (e.g. `/event/<slug>/`) one
+	 * qualification walks. Each yields at most one event, so it can never
+	 * reach MIN_EVENTS_FOR_STRUCTURED_QUALIFICATION on its own; they are
+	 * also ranked behind every listing-like candidate (extrachill#2357).
+	 */
+	public const MAX_DETAIL_LINK_CANDIDATES = 2;
+
+	/**
+	 * Candidate methods that are blind guesses at a URL and therefore get a
+	 * single status fetch before the scraper is spent on them.
+	 */
+	private const PREFLIGHT_METHODS = array( 'path_probe', 'tribe_api' );
+
+	/**
+	 * Preflight statuses that end a guessed candidate without a scraper run.
+	 */
+	public const DEAD_CANDIDATE_STATUSES = array( 403, 404, 410 );
+
+	/**
+	 * Per-request timeout for a candidate preflight fetch, in seconds.
+	 */
+	private const PREFLIGHT_TIMEOUT_SECONDS = 8;
 
 	private static bool $registered = false;
 
@@ -480,6 +509,7 @@ class VenueQualificationAbilities {
 			$fingerprint['extractor_attempts'][] = $attempt;
 			$fingerprint['urls_tested']          = array( $url );
 			$short_circuit_method                = 'tiered_fetch_bypass';
+			self::record_fetch_block( $fingerprint, $attempt, $url, 'scraper' );
 		}
 
 		if ( '' === $short_circuit_method ) {
@@ -520,6 +550,29 @@ class VenueQualificationAbilities {
 				}
 				$urls_tested[] = $candidate['url'];
 
+				// Guessed paths get one status fetch first: a 404 ends the
+				// candidate there instead of costing a scraper run that
+				// fetches the same dead page again (extrachill#2357).
+				if ( in_array( $candidate['method'], self::PREFLIGHT_METHODS, true ) ) {
+					$preflight                            = $this->preflightCandidate( $candidate['url'], $deadline );
+					$fingerprint['candidate_preflight'][] = $preflight;
+					if ( 'blocked' === $preflight['outcome'] ) {
+						$fingerprint['fetch_blocked'] = array(
+							'signal' => 'http_' . $preflight['http_status'],
+							'url'    => $candidate['url'],
+							'source' => 'preflight',
+						);
+						break;
+					}
+					if ( $this->deadlinePassed( $deadline ) ) {
+						$timed_out = true;
+						break;
+					}
+					if ( 'dead' === $preflight['outcome'] ) {
+						continue;
+					}
+				}
+
 				$attempt = $this->runExtractorAttempt(
 					$candidate['url'],
 					null !== $flow_context ? $flow_context['handler_config'] : null,
@@ -541,6 +594,12 @@ class VenueQualificationAbilities {
 
 				$fingerprint['extractor_attempts'][] = $attempt;
 
+				// The host refused the scraper (403/429 or DME fetch backoff):
+				// every further candidate would be refused too.
+				if ( self::record_fetch_block( $fingerprint, $attempt, $candidate['url'], 'scraper' ) ) {
+					break;
+				}
+
 				// As soon as one extractor returns enough events, stop hammering.
 				if ( ( $attempt['events'] ?? 0 ) >= QualifyVerdict::MIN_EVENTS_FOR_STRUCTURED_QUALIFICATION
 					&& ! $this->looks_like_vision_attempt( $attempt ) ) {
@@ -554,6 +613,10 @@ class VenueQualificationAbilities {
 			if ( $timed_out ) {
 				return $this->deadline_result( $url, $name, $fingerprint, $started_at, 'candidate_walk', $home, $scrapes, $persist_verdict );
 			}
+
+			if ( ! empty( $fingerprint['fetch_blocked'] ) ) {
+				$short_circuit_method = 'fetch_blocked';
+			}
 		}
 
 		/*
@@ -563,7 +626,9 @@ class VenueQualificationAbilities {
 		 * never reached findEventLinks(). One rendered DOM, walked for links
 		 * the plain pass could not see, gives those sources a second shot.
 		 */
-		if ( 'fingerprint_short_circuit' !== $short_circuit_method ) {
+		// A host already refusing us (or in DME fetch backoff) is not
+		// rendered either; the verdict is bot_blocked.
+		if ( 'fingerprint_short_circuit' !== $short_circuit_method && empty( $fingerprint['fetch_blocked'] ) ) {
 			$rendered = $this->retryThroughHeadlessRender( $url, $origin, $fingerprint, $scrapes, $deadline, $flow_context );
 			if ( 'timeout' === $rendered ) {
 				return $this->deadline_result( $url, $name, $fingerprint, $started_at, 'headless_render', $home, $scrapes, $persist_verdict );
@@ -715,6 +780,10 @@ class VenueQualificationAbilities {
 			$attempt['link_text']                = (string) ( $link['text'] ?? '' );
 			$fingerprint['extractor_attempts'][] = $attempt;
 
+			if ( self::record_fetch_block( $fingerprint, $attempt, $link['url'], 'scraper' ) ) {
+				break;
+			}
+
 			if ( ( $attempt['events'] ?? 0 ) >= QualifyVerdict::MIN_EVENTS_FOR_STRUCTURED_QUALIFICATION
 				&& ! $this->looks_like_vision_attempt( $attempt ) ) {
 				break;
@@ -770,6 +839,70 @@ class VenueQualificationAbilities {
 	public static function homepage_is_blocked( array $fingerprint ): bool {
 		$status = (int) ( $fingerprint['http_status'] ?? 0 );
 		return 403 === $status || 429 === $status || ! empty( $fingerprint['cloudflare_challenge'] );
+	}
+
+	/**
+	 * Record a scraper-reported host block on the fingerprint.
+	 *
+	 * @param array  $fingerprint Fingerprint, updated in place.
+	 * @param array  $attempt     Extractor attempt record.
+	 * @param string $url         Candidate URL the attempt ran against.
+	 * @param string $source      Where the block was observed.
+	 * @return bool Whether the attempt reported a block.
+	 */
+	private static function record_fetch_block( array &$fingerprint, array $attempt, string $url, string $source ): bool {
+		$signal = (string) ( $attempt['fetch_block'] ?? '' );
+		if ( '' === $signal ) {
+			return false;
+		}
+		$fingerprint['fetch_blocked'] = array(
+			'signal' => $signal,
+			'url'    => $url,
+			'source' => $source,
+		);
+		return true;
+	}
+
+	/**
+	 * Fetch a guessed candidate URL once and classify the response.
+	 *
+	 * @param string     $url      Candidate URL.
+	 * @param float|null $deadline Per-venue absolute deadline, or null.
+	 * @return array{url: string, http_status: int, outcome: string} Outcome is
+	 *               `dead` (skip the scraper), `blocked` (host refusing us),
+	 *               or `live`.
+	 */
+	private function preflightCandidate( string $url, ?float $deadline ): array {
+		$args = array( 'timeout' => (float) self::PREFLIGHT_TIMEOUT_SECONDS );
+		if ( null !== $deadline ) {
+			$args['timeout'] = $this->clampTimeout( self::PREFLIGHT_TIMEOUT_SECONDS, $deadline );
+		}
+		$page   = $this->fetchCandidatePage( $url, $args );
+		$status = (int) ( $page['http_status'] ?? 0 );
+
+		$outcome = 'live';
+		if ( 429 === $status || ! empty( $page['cloudflare_challenge'] ) ) {
+			$outcome = 'blocked';
+		} elseif ( in_array( $status, self::DEAD_CANDIDATE_STATUSES, true ) ) {
+			$outcome = 'dead';
+		}
+
+		return array(
+			'url'         => $url,
+			'http_status' => $status,
+			'outcome'     => $outcome,
+		);
+	}
+
+	/**
+	 * Fetch a guessed candidate page for its status. Seam for tests.
+	 *
+	 * @param string $url  Candidate URL.
+	 * @param array  $args Request-argument overrides.
+	 * @return array Response shape from QualifyFingerprinter::fetch_homepage().
+	 */
+	protected function fetchCandidatePage( string $url, array $args ): array {
+		return QualifyFingerprinter::fetch_homepage( $url, $args );
 	}
 
 	/**
@@ -1083,7 +1216,8 @@ class VenueQualificationAbilities {
 	/**
 	 * Build the ordered list of candidate URLs to test against the scraper.
 	 *
-	 * Order: direct URL → nav-link discovery → path probes → Tribe REST API.
+	 * Order: direct URL → listing nav links → path probes → Tribe REST API
+	 * → single-event detail nav links (at most MAX_DETAIL_LINK_CANDIDATES).
 	 * Each entry carries a method label that ends up on its extractor_attempt
 	 * row so consumers can tell HOW the URL was discovered.
 	 *
@@ -1100,14 +1234,20 @@ class VenueQualificationAbilities {
 			),
 		);
 
+		$detail_links = array();
 		if ( '' !== $html ) {
 			$links = $this->findEventLinks( $html, $origin );
 			foreach ( $links as $link ) {
-				$candidates[] = array(
+				$entry = array(
 					'url'       => $link['url'],
 					'method'    => 'nav_link',
 					'link_text' => $link['text'] ?? '',
 				);
+				if ( QualifyFingerprinter::is_event_detail_url( $link['url'] ) ) {
+					$detail_links[] = $entry;
+					continue;
+				}
+				$candidates[] = $entry;
 			}
 		}
 
@@ -1123,7 +1263,7 @@ class VenueQualificationAbilities {
 			'method' => 'tribe_api',
 		);
 
-		return $candidates;
+		return array_merge( $candidates, $detail_links );
 	}
 
 	/**
@@ -1461,8 +1601,9 @@ class VenueQualificationAbilities {
 			return array();
 		}
 
-		$links = array();
-		$seen  = array();
+		$links        = array();
+		$detail_links = array();
+		$seen         = array();
 
 		if ( ! preg_match_all( '/<a\s[^>]*href=["\']([^"\']+)["\'][^>]*>(.*?)<\/a>/si', $html, $matches, PREG_SET_ORDER ) ) {
 			return array();
@@ -1512,12 +1653,19 @@ class VenueQualificationAbilities {
 			}
 			$seen[ $key ] = true;
 
-			$links[] = array(
+			$link = array(
 				'url'  => $href,
 				'text' => wp_strip_all_tags( trim( $match[2] ) ),
 			);
+			if ( QualifyFingerprinter::is_event_detail_url( $href ) ) {
+				$detail_links[] = $link;
+				continue;
+			}
+			$links[] = $link;
 		}
 
-		return $links;
+		// Listing-like links first; single-event detail links (one event
+		// each at most) trail them and are capped (extrachill#2357).
+		return array_merge( $links, array_slice( $detail_links, 0, self::MAX_DETAIL_LINK_CANDIDATES ) );
 	}
 }

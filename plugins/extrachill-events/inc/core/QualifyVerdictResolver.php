@@ -13,6 +13,8 @@
  *      homepage HTTP signals below          → QUALIFIED_STRUCTURED
  *  2. http_status == 0 OR timeout                       → UNREACHABLE
  *  3. http_status in {403, 429} OR cloudflare_challenge → BOT_BLOCKED
+ *  3b. fetch_blocked (scraper/preflight saw 403/429 or
+ *      DME fetch backoff mid-walk)                      → BOT_BLOCKED
  *  4. http_status >= 500                                → UNREACHABLE
  *  5. extractor returned ≥ MIN events (non-vision)      → QUALIFIED_STRUCTURED
  *  6. only vision_flyer fired                           → QUALIFIED_FOR_FLYER
@@ -119,6 +121,21 @@ class QualifyVerdictResolver {
 				QualifyVerdict::BOT_BLOCKED,
 				'',
 				$detail . '. Venue origin is blocking our scraper; revisit if proxy support lands.',
+				0
+			);
+		}
+
+		// ---- 3b. Host refused the scraper mid-walk (extrachill#2357). ----
+		$fetch_blocked = $fingerprint['fetch_blocked'] ?? null;
+		if ( is_array( $fetch_blocked ) && ! empty( $fetch_blocked['signal'] ) ) {
+			$signal = (string) $fetch_blocked['signal'];
+			$detail = 'backoff' === $signal
+				? 'Data Machine Events fetcher has the host in fetch backoff'
+				: sprintf( 'Scraper fetch refused (%s)', str_replace( 'http_', 'HTTP ', $signal ) );
+			return self::bundle(
+				QualifyVerdict::BOT_BLOCKED,
+				'',
+				$detail . '. Venue origin is blocking our scraper; re-qualify after the backoff clears.',
 				0
 			);
 		}
