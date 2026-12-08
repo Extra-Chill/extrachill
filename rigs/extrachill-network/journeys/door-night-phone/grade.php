@@ -343,15 +343,20 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 	);
 	$second = dnp_seen( 'p04-second-phone' );
 	$taylor = $by_name['Two Phones Taylor'][0] ?? array();
+	// Who checked Taylor in: an owner-list pass records it on its check-in
+	// row, a guest-list pass redeemed by code on the pass itself.
+	$taylor_by = (int) ( $taylor['checkins'][0]['checked_in_by_user_id'] ?? 0 );
+	$taylor_by = $taylor_by ? $taylor_by : (int) ( $taylor['redeemed_by_user_id'] ?? 0 );
 	dnp_case(
 		'p04-second-phone',
 		'Path 4: a name checked in on another phone a moment ago shows Already in on this one after a tap, with one check-in in the table by the other phone.',
-		is_array( $second ) ? ( 1 === $checkin_rows( 'Two Phones Taylor' ) && (int) ( $taylor['checkins'][0]['checked_in_by_user_id'] ?? 0 ) === (int) $staff['manager'] && 1 === preg_match( '/already/i', dnp_text( $second['row'] ) ) ) : null,
+		is_array( $second ) ? ( 1 === $checkin_rows( 'Two Phones Taylor' ) && $taylor_by === (int) $staff['manager'] && 1 === preg_match( '/already/i', dnp_text( $second['row'] ) ) ) : null,
 		array(
 			'row'      => $second['row'] ?? null,
 			'checkins' => $taylor['checkins'] ?? null,
+			'by'       => $taylor_by,
 		),
-		is_array( $second ) ? sprintf( 'Second phone checked Taylor in first; this phone\'s tap then showed "%s" (no "Already in"); check-ins in the table: %d', dnp_clip( (string) ( $second['row']['text'] ?? '' ), 80 ), $checkin_rows( 'Two Phones Taylor' ) ) : ''
+		is_array( $second ) ? sprintf( 'Second phone (user %1$d) checked Taylor in first; this phone\'s tap then showed "%2$s"; check-ins in the table: %3$d, recorded by user %4$d', (int) $staff['manager'], dnp_clip( (string) ( $second['row']['text'] ?? '' ), 80 ), $checkin_rows( 'Two Phones Taylor' ), $taylor_by ) : ''
 	);
 	dnp_case(
 		'p04-same-moment',
