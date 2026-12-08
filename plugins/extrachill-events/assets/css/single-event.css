@@ -440,8 +440,12 @@
     line-height: 1.2;
 }
 
+/* Theme buttons and notices set display, so the door restates [hidden]
+ * for every toggled answer, including the walk-up add (extrachill#2407). */
 .ec-door-list [data-door-already-in][hidden],
-.ec-door-list [data-door-list-filter-status][hidden] {
+.ec-door-list [data-door-list-filter-status][hidden],
+.ec-door-list [data-door-walk-up][hidden],
+.ec-door-list [data-door-walk-up-result][hidden] {
     display: none;
 }
 
