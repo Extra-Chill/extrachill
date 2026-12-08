@@ -717,7 +717,6 @@ $dnp_known_findings = array(
 	't-not-on-list-clear'        => 'Extra-Chill/extrachill#2387',
 	'p04-second-phone'           => 'Extra-Chill/extrachill#2387',
 	't-readable-dark'            => 'Extra-Chill/extrachill#2387',
-	't-band-count'               => 'Extra-Chill/extrachill#2389',
 	'p12-photo'                  => 'Extra-Chill/extrachill#2175',
 	'p01-venue-settings-door-tab' => 'Extra-Chill/extrachill#2398',
 	'all-tap-targets'            => 'Extra-Chill/extrachill#2399',

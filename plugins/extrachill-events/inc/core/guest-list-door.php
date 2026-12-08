@@ -327,6 +327,68 @@ function extrachill_events_door_row_meta( array $row ): string {
 }
 
 /**
+ * The band a door row came from (extrachill#2389): its folded name, or ''
+ * for anyone a band did not add. Find a name matches it, so typing the
+ * band's name finds every one of its guests.
+ *
+ * @param array $row extrachill_events_guest_list_door_rows() row.
+ * @return string Folded band name, '' when the row is not a band guest.
+ */
+function extrachill_events_door_row_band( array $row ): string {
+	if ( 'band' !== ( $row['source_kind'] ?? '' ) ) {
+		return '';
+	}
+
+	return extrachill_events_normalize_guest_name( (string) ( $row['source'] ?? '' ) );
+}
+
+/**
+ * Each band's door usage (extrachill#2389), so door staff can answer "I'm
+ * with the band" with "Door Test Band · 8 of 8 in": people checked in out
+ * of the band's spots. The spots are the band's cap
+ * (extrachill_events_guest_list_party_cap(), in each row's `party_spots`)
+ * or, with allotments off or more names than spots, the names it added.
+ *
+ * @param array[] $rows extrachill_events_guest_list_door_rows() rows.
+ * @return array<string, array{name: string, in: int, total: int}> Keyed by extrachill_events_door_row_band().
+ */
+function extrachill_events_door_band_counts( array $rows ): array {
+	$bands = array();
+	foreach ( $rows as $row ) {
+		$key = extrachill_events_door_row_band( (array) $row );
+		if ( '' === $key ) {
+			continue;
+		}
+		if ( ! isset( $bands[ $key ] ) ) {
+			$bands[ $key ] = array(
+				'name'  => trim( (string) $row['source'] ),
+				'in'    => 0,
+				'names' => 0,
+				'spots' => 0,
+			);
+		}
+		++$bands[ $key ]['names'];
+		if ( ! empty( $row['checked_in'] ) ) {
+			++$bands[ $key ]['in'];
+		}
+		if ( isset( $row['party_spots'] ) ) {
+			$bands[ $key ]['spots'] = max( $bands[ $key ]['spots'], (int) $row['party_spots'] );
+		}
+	}
+
+	$counts = array();
+	foreach ( $bands as $key => $band ) {
+		$counts[ $key ] = array(
+			'name'  => $band['name'],
+			'in'    => $band['in'],
+			'total' => max( $band['names'], $band['spots'] ),
+		);
+	}
+
+	return $counts;
+}
+
+/**
  * People in and on the list (extrachill#2231). Every pass is one person:
  * each ticket of a multi-ticket order and each plus-one counts on its own.
  *
@@ -585,6 +647,7 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 	$door_rows      = extrachill_events_door_rows_with_undo( extrachill_events_guest_list_door_rows( $door_list['door_rows'] ), $user_id, $event_id );
 	$door_sections  = extrachill_events_door_list_sections( $door_rows );
 	$door_count     = extrachill_events_door_headcount( $door_rows );
+	$door_bands     = extrachill_events_door_band_counts( $door_rows );
 	$has_guest_list = extrachill_events_has_guest_list_page( $event_id );
 	$event_title    = (string) get_the_title( $event_id );
 	$heading        = extrachill_events_host_screen_heading( $event_id );

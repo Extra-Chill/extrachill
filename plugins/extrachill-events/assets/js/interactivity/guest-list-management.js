@@ -18,6 +18,8 @@
  *   (`o’brien`) and `obrien` both find O'Brien. With no match, a name one
  *   or two letters off is named in the status, marked as a different
  *   spelling and never shown as a match (extrachill#2388).
+ *   A band guest's row also matches its band's name (`data-door-band`,
+ *   extrachill#2389), so "Door Test Band" finds all of the band's guests.
  * - Door walk-up (extrachill#2392): when Find a name matches nobody, the
  *   root context gets `doorWalkUpName` (the name as typed) and
  *   `doorWalkUpLabel` (Add "Name" and check in). One tap
@@ -68,18 +70,22 @@ export function nameKey( value ) {
 }
 
 /**
- * Groups with at least one name matching the query. An empty query matches
- * everything.
+ * Groups with at least one name, or the band that added it
+ * (extrachill#2389), matching the query. An empty query matches everything.
  *
- * @param {Array<{group: string, name: string}>} rows  Door rows.
- * @param {string}                               query Folded query.
+ * @param {Array<{group: string, name: string, band?: string}>} rows  Door rows.
+ * @param {string}                                              query Folded query.
  * @return {string[]} Matching group keys.
  */
 export function matchingDoorGroups( rows, query ) {
 	const key = nameKey( query );
 	const groups = new Set();
 	rows.forEach( ( row ) => {
-		if ( '' === key || nameKey( row.name ).includes( key ) ) {
+		if (
+			'' === key ||
+			nameKey( row.name ).includes( key ) ||
+			( row.band && nameKey( row.band ).includes( key ) )
+		) {
 			groups.add( row.group );
 		}
 	} );
@@ -172,12 +178,12 @@ export function closeDoorNames( rows, query ) {
 }
 
 /**
- * Read the door rows (group key + visible name) from a list element.
+ * Read the door rows (group key, visible name, band) from a list element.
  *
  * @param {Element} list Rows container.
- * @return {Array<{group: string, name: string}>} Rows.
+ * @return {Array<{group: string, name: string, band: string}>} Rows.
  */
-function readDoorRows( list ) {
+export function readDoorRows( list ) {
 	return Array.from( list.querySelectorAll( '.ec-door-list__row' ) ).map(
 		( row, index ) => {
 			const nameEl = row.querySelector( '.ec-door-list__name' );
@@ -185,6 +191,7 @@ function readDoorRows( list ) {
 				group: row.dataset.doorGroup || 'ec-door-row-' + index,
 				// The check mark is a text-free SVG, so textContent is the name.
 				name: nameEl ? nameEl.textContent : '',
+				band: row.dataset.doorBand || '',
 			};
 		}
 	);

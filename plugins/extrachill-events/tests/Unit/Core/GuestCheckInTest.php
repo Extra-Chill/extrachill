@@ -1480,6 +1480,88 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( '1 of 4 in', $html, 'The buyer\'s row shows their own count.' );
 	}
 
+	/** Door Test Band (4 members x 2 spots): three names, one in; a +1 party; a host comp. */
+	private function seed_band_rows(): void {
+		$band = static function ( string $name, string $code, string $status, int $group ): array {
+			return array(
+				'kind'        => 'guest',
+				'label'       => $name . ' (Door Test Band)',
+				'door_name'   => $name,
+				'guest_name'  => $name,
+				'code'        => $code,
+				'status'      => $status,
+				'source'      => 'Door Test Band',
+				'source_kind' => 'band',
+				'party_spots' => 8,
+				'door_group'  => $group,
+			);
+		};
+		$GLOBALS['guest_check_in_test']['door_rows'] = array(
+			$band( 'Amy Drums', 'AMY', 'redeemed', 0 ),
+			$band( 'Jake', 'JAKE', 'active', 1 ),
+			$band( 'Jake +1', 'JAKE1', 'active', 1 ),
+			array(
+				'kind'        => 'guest',
+				'label'       => 'Pat Comp',
+				'guest_name'  => 'Pat Comp',
+				'code'        => 'PAT',
+				'status'      => 'active',
+				'source_kind' => 'guest_list',
+				'added_by'    => 'Door Test Band',
+				'door_group'  => 3,
+			),
+		);
+	}
+
+	public function test_band_counts_say_people_in_out_of_the_bands_spots(): void {
+		$this->seed_band_rows();
+		$rows = extrachill_events_guest_list_door_rows( $GLOBALS['guest_check_in_test']['door_rows'] );
+
+		$this->assertSame(
+			array(
+				'door test band' => array(
+					'name'  => 'Door Test Band',
+					'in'    => 1,
+					'total' => 8,
+				),
+			),
+			extrachill_events_door_band_counts( $rows ),
+			'Three names, one in, out of 4 x 2 spots; a host comp is not the band\'s.'
+		);
+		$this->assertSame( 'door test band', extrachill_events_door_row_band( $rows[0] ) );
+		$this->assertSame( '', extrachill_events_door_row_band( $rows[3] ), '"Added by" is not a band.' );
+
+		// Allotments off (no cap) or more names than spots: count the names.
+		$uncapped = array_map(
+			static function ( $row ) {
+				unset( $row['party_spots'] );
+				return $row;
+			},
+			$rows
+		);
+		$this->assertSame( 3, extrachill_events_door_band_counts( $uncapped )['door test band']['total'] );
+		$rows[0]['party_spots'] = 2;
+		$rows[1]['party_spots'] = 2;
+		$rows[2]['party_spots'] = 2;
+		$this->assertSame( 3, extrachill_events_door_band_counts( $rows )['door test band']['total'], 'Never "3 of 2".' );
+		$this->assertSame( array(), extrachill_events_door_band_counts( array() ) );
+	}
+
+	public function test_door_rows_carry_their_band_and_show_its_usage(): void {
+		$this->seed_band_rows();
+		$this->enable_guest_list();
+		$this->as_user( self::HOST_ID );
+
+		$html = $this->host_screen_html();
+
+		$this->assertSame( 2, substr_count( $html, ' data-door-band="door test band" data-door-group=' ), 'Amy and the Jake party carry the band for Find a name.' );
+		$this->assertStringContainsString( '<li class="ec-door-list__row" data-door-in data-door-band="door test band"', $html, 'A band guest already in keeps the band.' );
+		$this->assertSame( 2, substr_count( $html, 'Door Test Band · <span data-door-count="band" data-door-band="door test band" data-in="1" data-total="8">1 of 8 in</span>' ), 'Each band row reads "Door Test Band · 1 of 8 in".' );
+		$this->assertStringContainsString( '0 of 2 in</span>', $html, 'The Jake party keeps its own count.' );
+		$this->assertStringContainsString( 'Added by Door Test Band</span>', $html );
+		$this->assertStringNotContainsString( '<li class="ec-door-list__row" data-door-band=""', $html );
+	}
+
 	public function test_checked_in_names_sort_to_the_end_of_their_section(): void {
 		// Rows arrive A to Z (extrachill_events_door_list_sections()).
 		$rows   = extrachill_events_guest_list_door_rows(
