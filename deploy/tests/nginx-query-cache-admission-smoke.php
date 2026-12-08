@@ -142,6 +142,11 @@ $cookie = 'Cookie: wordpress_logged_in_abc=user%7C1%7Ctoken%7Chmac';
 $key    = static fn( string $path, array $h = array() ) => $req( $path, array_merge( array( $ext ), $h ) )['headers']['x-cache-key'] ?? '';
 $skip   = static fn( string $path, array $h = array() ) => $req( $path, array_merge( array( $ext ), $h ) )['headers']['x-skip'] ?? '';
 
+$iphone  = 'User-Agent: Mozilla/5.0 (iPhone; CPU iPhone OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
+$android = 'User-Agent: Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36';
+$ipad    = 'User-Agent: Mozilla/5.0 (iPad; CPU OS 17_4 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.4 Mobile/15E148 Safari/604.1';
+$desktop = 'User-Agent: Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36';
+
 $nginx_t = $dexec( 'nginx -t -c /etc/nginx/production.conf', $t_code );
 
 $anon     = $req( '/', array( $ext ) )['headers'];
@@ -159,6 +164,11 @@ $checks = array(
 	'utm_source shares the clean URL key' => '0' === $skip( '/artist/zz-top/?utm_source=x' ) && $key( '/artist/zz-top/?utm_source=x' ) === $key( '/artist/zz-top/' ),
 	'fbclid/gclid/cb/_ do not fragment the key' => $key( '/artist/zz-top/?past=1&fbclid=a&gclid=b&cb=1&_=2&utm_medium=y' ) === $key( '/artist/zz-top/?past=1' ),
 	'public arg order does not fragment the key' => $key( '/where-to-play/?city=austin&artist=zz-top' ) === $key( '/where-to-play/?artist=zz-top&city=austin' ),
+	'homepage is keyed per device (#2375)' => $key( '/', array( $iphone ) ) !== $key( '/', array( $desktop ) ),
+	'homepage mobile key carries the mobile class' => str_ends_with( $key( '/', array( $iphone ) ), '/#mobile' ) && str_ends_with( $key( '/', array( $android ) ), '/#mobile' ),
+	'homepage tablets and desktops share the desktop key' => str_ends_with( $key( '/', array( $desktop ) ), '/#desktop' ) && $key( '/', array( $ipad ) ) === $key( '/', array( $desktop ) ) && $key( '/' ) === $key( '/', array( $desktop ) ),
+	'homepage tracking args keep the device key' => $key( '/?utm_source=x', array( $iphone ) ) === $key( '/', array( $iphone ) ),
+	'non-homepage paths stay device-less' => $key( '/artist/zz-top/', array( $iphone ) ) === $key( '/artist/zz-top/', array( $desktop ) ) && 'httpevents.extrachill.com/artist/zz-top/' === $key( '/artist/zz-top/', array( $iphone ) ),
 	'ec_events_intent_request bypasses' => '1' === $skip( '/events/zz-top-33/?ec_events_intent_request=abc' ),
 	'ec_events_intent bypasses even with public args' => '1' === $skip( '/events/zz-top-33/?past=1&ec_events_intent=rsvp' ),
 	'search, replytocom and nonce args bypass' => '1' === $skip( '/?s=zz' ) && '1' === $skip( '/x/?replytocom=5' ) && '1' === $skip( '/x/?_wpnonce=abc' ),

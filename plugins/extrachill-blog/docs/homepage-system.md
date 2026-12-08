@@ -169,6 +169,7 @@ Standardized post display template used in archive loops:
 The homepage CSS handles:
 - Hero section responsive layout
 - 3x3 grid responsive behavior (3 columns on desktop, 2 on tablet, 1 on mobile)
+- Latest Stories thumbnails by device class: desktop shows the lead thumbnail on story 1 only (keeps the three columns equal height); mobile also shows a compact thumbnail (`.home-3x3-thumb-compact`) on stories 2+ with a featured image. The device class comes from `extrachill_cache_device_class()` (extrachill-cache), the same check the page cache and the nginx homepage key split on, so the two variants are never cross-served. Without extrachill-cache the desktop markup renders.
 - Section spacing and typography
 - Feature section styling
 - CTA button styling

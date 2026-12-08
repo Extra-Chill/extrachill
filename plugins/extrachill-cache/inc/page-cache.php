@@ -142,7 +142,7 @@ function extrachill_cache_output_buffer( $buffer ) {
 		return $buffer;
 	}
 
-	$device = extrachill_cache_is_mobile_request() ? 'mobile' : 'desktop';
+	$device = extrachill_cache_device_class();
 	$key    = extrachill_cache_key( $identity, $device );
 
 	$modified_time = time();

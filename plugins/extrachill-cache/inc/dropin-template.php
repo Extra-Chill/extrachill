@@ -150,7 +150,7 @@ if ( '' === $ec_cache_identity ) {
 	return;
 }
 
-$ec_cache_device = extrachill_cache_is_mobile_request() ? 'mobile' : 'desktop';
+$ec_cache_device = extrachill_cache_device_class();
 $ec_cache_key    = extrachill_cache_key( $ec_cache_identity, $ec_cache_device );
 $ec_cache_ttl    = defined( 'EXTRACHILL_CACHE_TTL' ) ? EXTRACHILL_CACHE_TTL : 86400;
 

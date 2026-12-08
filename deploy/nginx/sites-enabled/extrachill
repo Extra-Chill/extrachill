@@ -148,7 +148,7 @@ server {
         add_header Retry-After $retry_after always;
 
         fastcgi_cache ec_pages;
-        fastcgi_cache_key "$scheme$host$page_cache_path$page_cache_args";
+        fastcgi_cache_key "$scheme$host$page_cache_path$page_cache_args$page_cache_device";
         fastcgi_cache_valid 200 301 10m;
         fastcgi_cache_bypass $page_cache_skip;
         fastcgi_no_cache $page_cache_skip;
