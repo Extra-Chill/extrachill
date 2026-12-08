@@ -73,7 +73,7 @@ env:
   # A failed frontend build or a missing block asset fails the package build
   # instead of producing a package without built assets (#2036).
   HOMEBOY_REQUIRE_FRONTEND: '1'
-  DEFAULT_JOURNEYS: '["musician-link-page-onboarding","returning-artist-link-page","anonymous-event-submission","show-ratings-fan","photo-contest-night"]'
+  DEFAULT_JOURNEYS: '["musician-link-page-onboarding","returning-artist-link-page","anonymous-event-submission","show-ratings-fan","photo-contest-night","door-night-phone"]'
 
 jobs:
   # One runner per journey: each boots its own network, so wall time is the
