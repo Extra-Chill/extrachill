@@ -30,7 +30,17 @@ login routing guard:
 php deploy/tests/nginx-loopback-rate-limit-smoke.php
 php deploy/tests/nginx-login-no-redirect-smoke.php
 php deploy/tests/nginx-page-cache-smoke.php
+php deploy/tests/nginx-query-cache-admission-smoke.php
 ```
+
+`nginx-query-cache-admission-smoke.php` needs Docker (`nginx:stable`). It runs
+`nginx -t` on the production server block (certificates and the host-only 404
+snippet stubbed), then starts a harness server that includes
+`bot-blocking.conf` and reports the production cache key, `$page_cache_skip`
+and the anonymous limit keys, so assertions run against nginx's own map
+evaluation. It also floods a location carrying the production limit directives.
+Without Docker it prints `SKIP` and exits 0; CI sets `NGINX_SMOKE_REQUIRED=1`
+so a missing Docker fails instead.
 
 For an isolated syntax check of the HTTP-scope bot configuration (requires Docker):
 
@@ -75,7 +85,7 @@ point: it converts silent drift into a visible error.
 
 The server block references `$crawler_block_net`, `$events_scraper`, and
 `zone=wp_login` from `/etc/nginx/conf.d/bot-blocking.conf`, deployed by
-`extrachill-nginx-bots` above. Configure that root-owned target once with:
+`extrachill-nginx-bots` above, along with the page-cache and anonymous admission maps and zones. Configure that root-owned target once with:
 
 ```ini
 REPO_URL=https://github.com/Extra-Chill/extrachill.git
@@ -91,6 +101,75 @@ PROBE=https://extrachill.com/ 200
 
 Because Matrix is decommissioned, remove the `/.well-known/matrix/server`
 probe from the root-owned `extrachill-nginx` target config before applying.
+
+## Query-string caching (#2361)
+
+A query string does not bypass the page cache by itself. `$page_cache_skip_args`
+in `bot-blocking.conf` admits a request when every arg is either:
+
+- **public**, part of the cache key: `past`, `paged`, `artist`, `city`, and the
+  data-machine-events calendar filters `scope`, `month`, `date_start`,
+  `date_end`, `event_search`, `venue_tier`; or
+- **tracking**, dropped from the key: `utm_*`, `fbclid`, `gclid`, `cb`, `_`.
+
+Everything else goes to PHP uncached. That covers per-user or signed args
+(`ec_events_intent*`, `s`, `replytocom`, nonces, `preview`), unknown args,
+array args such as `tax_filter[]`, uppercase or percent-encoded names, and a
+public arg given twice. A new parameter is therefore uncached until someone adds
+it here. The cache key is `$scheme$host` + path + the public arg values in a
+fixed order. A URL without public args keeps the old key, so the cache stays
+warm across the deploy.
+
+Tracking args are not hidden from PHP. On a cache miss, WordPress sees them, and
+helpers that rebuild the current URL (`paginate_links()`, `add_query_arg()` with
+no URL) can copy them into links in the cached HTML. That is cosmetic, not a
+privacy leak.
+
+## Anonymous PHP admission control (#2361)
+
+Anonymous PHP is bounded by request class, not by user agent, so a new crawler
+is bounded with no config change, even one that sends a browser UA. A request is
+anonymous when it is not from this host (`$is_loopback`) and carries no
+`wordpress_logged_in_` cookie (`$wp_logged_in`). Logged-in and loopback requests
+have empty keys and nginx never limits them. Both limits sit on the PHP location,
+so `/wp-json/`, which already uses the `wpjson` zone, is not counted against the
+per-IP rate a second time.
+
+| Limit | Value | Over limit |
+|---|---|---|
+| `anon_php`, per client IP | 3 r/s, burst 20, nodelay | `429`, `Retry-After: 5` |
+| `anon_php_conn`, all anonymous traffic combined | 40 concurrent requests | `503`, `Retry-After: 10` |
+
+**Sizing.** The FPM pool is `pm.max_children = 60` (wp-coding-agents#932, about
+86 MB per worker). Capping anonymous concurrency at 40 keeps 20 workers, a third
+of the pool, for logged-in editors, the team, cross-site REST and MCP loopback,
+and WP-Cron, however hard anonymous traffic pushes. Cache hits hold a slot for
+only milliseconds, so the slots go almost entirely to uncached renders. Before
+raising or lowering the cap, check the in-flight anonymous count at peak (for
+example, FPM status `active processes` against the logged-in share). If
+`pm.max_children` changes, keep this cap at about two-thirds of it.
+
+The per-IP rate allows a person to open a burst of 20 pages at once and then
+browse at 3 pages a second, well past human pace. Static assets never reach PHP.
+One IP can still hold a few workers, and the concurrency cap bounds a fleet that
+rotates IPs.
+
+**Limits:**
+
+- `limit_conn` runs before the cache lookup, so while all 40 slots are busy, an
+  anonymous cache hit is also refused with `503`. `fastcgi_cache_use_stale`
+  still serves stale pages when PHP errors or times out on an admitted request.
+- The logged-in exemption checks only the cookie name, like the existing
+  `wpjson` exemption. A client that forges the cookie skips the limits and the
+  cache. A separate, capped FPM pool for anonymous traffic (#2361 part 4) closes
+  that gap at the PHP layer.
+
+## Crawlable surface (#2361 part 3)
+
+This directory does not own `robots.txt`. extrachill-seo generates it through
+the WordPress `robots_txt` filter (`plugins/extrachill-seo/inc/core/robots-txt.php`),
+which already disallows `/*?ec_events_intent_request=`. The `/where-to-play`
+`Disallow`, `noindex` and `nofollow` belong to #2358.
 
 ## Why this directory exists
 
