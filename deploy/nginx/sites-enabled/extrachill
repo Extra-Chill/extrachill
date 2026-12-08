@@ -127,6 +127,7 @@ server {
     # empty keys and are never limited. Sizing: deploy/nginx/README.md.
     location ~ \.php$ {
         limit_req zone=ai_crawlers burst=10 nodelay;
+        limit_req zone=crawler_nets burst=10 nodelay;
         limit_req zone=anon_php burst=20 nodelay;
         limit_conn anon_php_conn 40;
         add_header Retry-After $retry_after always;
