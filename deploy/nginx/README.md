@@ -138,7 +138,7 @@ per-IP rate a second time.
 
 | Limit | Value | Over limit |
 |---|---|---|
-| `anon_php`, per client IP | 3 r/s, burst 20, nodelay | `429`, `Retry-After: 5` |
+| `anon_php`, per client IP | 1 r/s, burst 20, nodelay | `429`, `Retry-After: 5` |
 | `anon_php_conn`, all anonymous traffic combined | 26 concurrent requests | `503`, `Retry-After: 10` |
 
 **Sizing.** The FPM pool is `pm.max_children = 40` (lowered from 60 on
@@ -151,7 +151,8 @@ example, FPM status `active processes` against the logged-in share). If
 `pm.max_children` changes, keep this cap at about two-thirds of it.
 
 The per-IP rate allows a person to open a burst of 20 pages at once and then
-browse at 3 pages a second, well past human pace. Static assets never reach PHP.
+browse at 1 page a second, well past human pace. At 3 r/s, one crawler IP walking
+uncached event pages (about 2 s each) held 3 workers for as long as it ran. Static assets never reach PHP.
 One IP can still hold a few workers, and the concurrency cap bounds a fleet that
 rotates IPs.
 

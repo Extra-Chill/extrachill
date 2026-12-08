@@ -31,7 +31,7 @@ $checks = array(
 	'unknown args bypass by default' => 1 === preg_match( '/map \$args \$page_cache_skip_args \{\s*default 1;/', $conf ),
 	'per-user and signed args always bypass' => str_contains( $conf, '"~(^|&)(ec_events_intent[^=&]*|s|replytocom|[^=&]*nonce[^=&]*|preview)(=|&|$)" 1;' ),
 	'cache key is path plus public args only' => str_contains( $site, 'fastcgi_cache_key "$scheme$host$page_cache_path$page_cache_args";' ),
-	'anonymous PHP is rate limited per IP and capped in total' => str_contains( $conf, 'limit_req_zone $limit_key zone=anon_php:10m rate=3r/s;' ) && str_contains( $conf, 'limit_conn_zone $anon_php_class zone=anon_php_conn:1m;' ) && str_contains( $site, 'limit_req zone=anon_php burst=20 nodelay;' ) && str_contains( $site, 'limit_conn anon_php_conn 26;' ),
+	'anonymous PHP is rate limited per IP and capped in total' => str_contains( $conf, 'limit_req_zone $limit_key zone=anon_php:10m rate=1r/s;' ) && str_contains( $conf, 'limit_conn_zone $anon_php_class zone=anon_php_conn:1m;' ) && str_contains( $site, 'limit_req zone=anon_php burst=20 nodelay;' ) && str_contains( $site, 'limit_conn anon_php_conn 26;' ),
 	'anonymous concurrency key is empty unless anonymous and external' => 1 === preg_match( '/map "\$is_loopback:\$wp_logged_in" \$anon_php_class \{\s*default "";\s*"0:0"\s+anon;\s*\}/', $conf ),
 	'rejections carry Retry-After' => str_contains( $site, 'add_header Retry-After $retry_after always;' ) && str_contains( $conf, 'limit_conn_status 503;' ),
 	'stale cached pages keep serving' => str_contains( $site, 'fastcgi_cache_use_stale error timeout updating http_500 http_503;' ),
