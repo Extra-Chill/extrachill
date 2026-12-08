@@ -138,6 +138,14 @@ DOOR_TAB_SEEN = (
     "notices:QA('.notice').filter(vis).map(T).slice(0,4),body:T(Q('main')||document.body).slice(0,400),audit:audit()}"
 )
 ROW_OF = "return rowInfo(rowFor({n}))"
+# Where a search's answer lands (extrachill#2409): the first visible row, or
+# the Not on the list notice, must sit fully inside the 390x844 viewport.
+FOLD = (
+    "const box=e=>{if(!e||!vis(e))return null;const r=e.getBoundingClientRect();return {top:Math.round(r.top),bottom:Math.round(r.bottom),height:Math.round(r.height)}};"
+    "const s=Q('.ec-door-header__search');const t=Q('[data-door-scan-toggle]');"
+    "return {query:s?s.value:null,viewportH:innerHeight,scrollY:Math.round(scrollY),search:box(s),scanButton:box(t),sameRow:!!(s&&t&&vis(t)&&Math.abs(s.getBoundingClientRect().top-t.getBoundingClientRect().top)<24),"
+    "scanFieldVisible:vis(Q('#ec-door-scan')),firstRow:rows()[0]?Object.assign({name:rowName(rows()[0])},box(rows()[0])):null,notOnList:box(Q('[data-door-list-filter-status]'))}"
+)
 
 steps = []
 
@@ -192,6 +200,7 @@ for name, label in [("Greer Molina", "wholly"), ("Owner Friend Lee", "owner-list
 # Threat model: already in, same name, band, not on the list.
 loop += [*typed("Already In Avery"),
          observe("t-already-in", "return {row:rowInfo(rowFor('Already In Avery')),taps:0,text:T(rows()[0])}"),
+         observe("t-fold-already-in", FOLD),
          shot("t-already-in-avery")]
 loop += [*typed("Casey Quinn"),
          observe("t-already-in-wholly", "return {row:rowInfo(rowFor('Casey Quinn')),taps:0}"),
@@ -206,6 +215,7 @@ loop += [*typed("Bassist Bea"),
          observe("t-band-member", "return {row:rowInfo(rows()[0]),bandCount:(T(document.body).match(/Door Test Band[^\\n]{0,40}?\\d+ of \\d+/)||[null])[0]}")]
 loop += [*typed("Zed Nobody"),
          observe("t-not-on-list", "return {visible:rows().length,header:header(),taps:0}"),
+         observe("t-fold-not-on-list", FOLD),
          shot("t-not-on-the-list")]
 loop.append(observe("p03-loop-audit", "find('');return audit()"))
 steps.append(step("door-check-in-loop", STAFF, loop, dark=True))
@@ -426,16 +436,27 @@ steps.append(step("guest-pass-at-door", STAFF, [
     observe("p17-verify-already", "return {url:location.href,heading:T(Q('h1')),status:T(Q('.ec-rsvp-verify__status')),button:!!Q('.ec-rsvp-verify__redeem'),statusContrast:contrast(Q('.ec-rsvp-verify__status')),body:T(Q('main')||document.body).slice(0,300)}"),
     shot("p17-verify-already-in"),
 ], dark=True))
-SCAN_RESULT = "return {message:QA('[data-door-scan] .notice').filter(vis).map(T),contrast:contrast(QA('[data-door-scan] .notice').find(vis))}"
+SCAN_RESULT = "return {message:QA('[data-door-scan-result]').filter(vis).map(T),contrast:contrast(QA('[data-door-scan-result]').find(vis))}"
+# Scanning sits behind one Scan button beside Find a name (extrachill#2409):
+# tap Scan (it starts the camera; the Ticket code field is in the open
+# panel), then type the code as a wedge scanner would.
+TAP_SCAN = "const b=Q('[data-door-scan-toggle]');if(b&&vis(b))b.click();return !!b"
+SCAN_PANEL = "const t=Q('[data-door-scan-toggle]');return {toggle:!!t&&vis(t),expanded:t?t.getAttribute('aria-expanded'):null,label:T(t),panel:vis(Q('[data-door-scan-panel]')),field:vis(Q('#ec-door-scan')),checkIn:QA('[data-door-scan] button[type=submit]').some(vis),camera:vis(Q('[data-door-camera]')),cameraError:T(Q('[data-door-camera-error]'))}"
+SUBMIT_SCAN = "const f=Q('[data-door-scan]');const b=f&&Q('button[type=submit]',f);if(b)b.click();return !!b"
 steps.append(step("door-scan-codes", STAFF, [
     *nav(DOOR, DOOR_WAIT),
+    observe("p17-scan-closed", SCAN_PANEL),
+    js(TAP_SCAN),
+    pause(1500),
+    observe("p17-scan-open", SCAN_PANEL),
+    shot("p17-scan-open"),
     fill("#ec-door-scan", "WT-1104-1-BC"),
-    js("const f=Q('[data-door-scan]');const b=f&&Q('button[type=submit]',f);if(b)b.click();return !!b"),
+    js(SUBMIT_SCAN),
     pause(2500),
     observe("p17-scan-barcode", SCAN_RESULT),
     shot("p17-scan-wholly-barcode"),
     fill("#ec-door-scan", "BOGUS-12345"),
-    js("const f=Q('[data-door-scan]');const b=f&&Q('button[type=submit]',f);if(b)b.click();return !!b"),
+    js(SUBMIT_SCAN),
     pause(2500),
     observe("p17-scan-miss", SCAN_RESULT),
     shot("p17-scan-miss"),

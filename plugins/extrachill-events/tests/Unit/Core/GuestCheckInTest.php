@@ -1679,7 +1679,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( 'Name the rest', $door );
 		$this->assertStringContainsString( 'value="ec_guest_list_remove"', $door, 'Remove stays, inside More.' );
 		// Scan a ticket (extrachill#2355): a pass code or vendor barcode, theme classes only.
-		$this->assertStringContainsString( '<form class="ec-form-stack" data-door-scan', $door );
+		$this->assertStringContainsString( '<form class="ec-door-scan" data-door-scan', $door );
 		$this->assertStringContainsString( 'data-wp-on--submit="actions.scanDoorTicket"', $door );
 		$this->assertStringContainsString( 'name="scan_code"', $door );
 		$this->assertStringContainsString( 'class="notice notice-error" role="alert"', $door );
@@ -1699,6 +1699,22 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertLessThan( $camera, strpos( $door, 'class="notice notice-success ec-door-camera__result" role="status"' ) );
 		$this->assertLessThan( $camera, strpos( $door, 'class="notice notice-error ec-door-camera__result" role="alert"' ) );
 		$this->assertLessThan( strpos( $door, 'data-door-camera-stop' ), $camera );
+		// One Scan button beside Find a name; closed, no scan field or Check in
+		// ticket sits between the search box and the rows (extrachill#2409).
+		$search = strpos( $door, 'class="ec-door-header__search"' );
+		$toggle = strpos( $door, 'data-door-scan-toggle' );
+		$panel  = strpos( $door, 'data-door-scan-panel' );
+		$rows   = strpos( $door, 'id="ec-guest-list-door-rows"' );
+		$this->assertSame( 1, substr_count( $door, 'data-door-scan-toggle' ) );
+		$this->assertLessThan( $toggle, $search );
+		$this->assertLessThan( $panel, $toggle );
+		$this->assertLessThan( $rows, strpos( $door, '</header>' ) );
+		$this->assertMatchesRegularExpression( '/<div id="ec-door-scan-panel" class="[^"]*" hidden[\s=>]/', $door, 'The panel renders closed.' );
+		$between = substr( $door, $search, $rows - $search );
+		$visible = (string) preg_replace( '#<div id="ec-door-scan-panel".*?</form>#s', '', $between );
+		$this->assertStringNotContainsString( 'name="scan_code"', $visible, 'No scan field outside the closed panel.' );
+		$this->assertStringNotContainsString( 'Check in ticket', $visible, 'No Check in ticket outside the closed panel.' );
+		$this->assertStringContainsString( 'name="scan_code"', $between );
 	}
 
 	public function test_ticket_fields_render_on_neither_guest_list_screen(): void {

@@ -40,6 +40,7 @@ describe( 'Scan with camera (extrachill#2360)', () => {
 	let input;
 	let startButton;
 	let stopButton;
+	let toggleButton;
 	let context;
 	let track;
 	let submits;
@@ -49,6 +50,7 @@ describe( 'Scan with camera (extrachill#2360)', () => {
 		jest.useFakeTimers();
 		document.body.innerHTML = `
 			<form data-door-scan>
+				<button type="button" data-door-scan-toggle>Scan</button>
 				<input type="text" name="scan_code">
 				<button type="submit">Check in ticket</button>
 				<button type="button" data-door-camera-start>Scan with camera</button>
@@ -61,12 +63,14 @@ describe( 'Scan with camera (extrachill#2360)', () => {
 		input = form.querySelector( 'input' );
 		startButton = form.querySelector( '[data-door-camera-start]' );
 		stopButton = form.querySelector( '[data-door-camera-stop]' );
+		toggleButton = form.querySelector( '[data-door-scan-toggle]' );
 		context = {
 			eventId: 414996,
 			scanBusy: false,
 			scanMessage: '',
 			scanError: false,
 			scanSuccess: false,
+			scanOpen: false,
 			cameraOn: false,
 			cameraStarting: false,
 			cameraError: false,
@@ -326,5 +330,66 @@ describe( 'Scan with camera (extrachill#2360)', () => {
 		script.onload();
 		await expect( loading ).resolves.toBe( window.jsQR );
 		delete window.jsQR;
+	} );
+
+	describe( 'Scan button beside Find a name (extrachill#2409)', () => {
+		async function toggle() {
+			global.__ecElement = toggleButton;
+			const open = await camera.actions.toggleDoorScan();
+			await settle();
+			return open;
+		}
+
+		it( 'opens the panel with the camera on, then closes it and stops the camera', async () => {
+			expect( await toggle() ).toBe( true );
+			expect( context.scanOpen ).toBe( true );
+			expect( context.cameraOn ).toBe( true );
+			expect(
+				window.navigator.mediaDevices.getUserMedia
+			).toHaveBeenCalledTimes( 1 );
+			expect( context.scanMessage ).toBe( 'Checked in: Jo March' );
+
+			expect( await toggle() ).toBe( false );
+			expect( context.scanOpen ).toBe( false );
+			expect( context.cameraOn ).toBe( false );
+			expect( track.stop ).toHaveBeenCalledTimes( 1 );
+			expect( context.scanSuccess ).toBe( false );
+			expect( context.scanError ).toBe( false );
+			expect( context.scanMessage ).toBe( '' );
+
+			detected = 'WT-0002-CD';
+			await jest.advanceTimersByTimeAsync(
+				camera.CAMERA_TIMING.interval * 4
+			);
+			expect( submits ).toHaveBeenCalledTimes( 1 );
+		} );
+
+		it( 'stays open with the code field focused when the camera cannot start', async () => {
+			const denied = new Error( 'Permission denied' );
+			denied.name = 'NotAllowedError';
+			window.navigator.mediaDevices.getUserMedia = jest.fn( () =>
+				Promise.reject( denied )
+			);
+
+			expect( await toggle() ).toBe( true );
+			expect( context.scanOpen ).toBe( true );
+			expect( context.cameraOn ).toBe( false );
+			expect( context.cameraError ).toBe( true );
+			jest.runOnlyPendingTimers();
+			expect( document.activeElement ).toBe( input );
+
+			// Closing clears the camera error, so reopening starts clean.
+			await toggle();
+			expect( context.cameraError ).toBe( false );
+			expect( context.cameraMessage ).toBe( '' );
+		} );
+
+		it( 'Stop camera keeps the panel open for typed codes', async () => {
+			await toggle();
+			global.__ecElement = stopButton;
+			camera.actions.stopDoorCamera();
+			expect( context.cameraOn ).toBe( false );
+			expect( context.scanOpen ).toBe( true );
+		} );
 	} );
 } );

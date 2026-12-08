@@ -22,6 +22,12 @@
  * CAMERA_TIMING.debounce of the last sighting), and the next ticket scans
  * with no extra tap. Stop camera (or leaving the page) stops every track.
  * The text field keeps working for wedge scanners and typing.
+ *
+ * The Scan button beside Find a name (extrachill#2409) opens and closes the
+ * scan panel (`context.scanOpen`): opening starts the camera, with the
+ * Ticket code field, Check in ticket and Stop camera in the panel; closing
+ * stops the camera and clears the last result, so closed scanning takes no
+ * room but that button.
  */
 /**
  * WordPress dependencies
@@ -411,9 +417,49 @@ export async function startCamera( form, context ) {
 	}
 }
 
+/**
+ * Open or close the scan panel. Opening starts the camera; if the camera
+ * cannot start, the Ticket code field gets focus for typing or a scanner.
+ * Closing stops the camera and clears the last result.
+ *
+ * @param {HTMLFormElement|null} form    Scan a ticket form.
+ * @param {Object}               context The form's Interactivity context.
+ * @return {Promise<boolean>} Whether the panel is open.
+ */
+export async function toggleScan( form, context ) {
+	if ( context.scanOpen ) {
+		stopCamera( form );
+		context.scanOpen = false;
+		context.scanError = false;
+		context.scanSuccess = false;
+		context.scanMessage = '';
+		context.cameraError = false;
+		context.cameraMessage = '';
+		return false;
+	}
+	context.scanOpen = true;
+	const started = await startCamera( form, context );
+	if ( ! started && form && context.scanOpen ) {
+		const input = form.querySelector( 'input[name="scan_code"]' );
+		if ( input ) {
+			setTimeout( () => input.focus(), 0 );
+		}
+	}
+	return true;
+}
+
 export const { state, actions } = store( 'extrachill/events', {
 	state: {},
 	actions: {
+		/**
+		 * The Scan button beside Find a name: open (camera on) or close.
+		 *
+		 * @return {Promise<boolean>} Whether the panel is open.
+		 */
+		toggleDoorScan() {
+			return toggleScan( scanForm( getElement().ref ), getContext() );
+		},
+
 		/**
 		 * Scan with camera.
 		 *

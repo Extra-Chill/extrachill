@@ -159,6 +159,8 @@ function extrachill_events_door_scan_context(): array {
 		'scanMessage'    => '',
 		'scanError'      => false,
 		'scanSuccess'    => false,
+		// The Scan button by Find a name opens the scan panel (extrachill#2409).
+		'scanOpen'       => false,
 		// Scan with camera (extrachill#2360, door-camera piece).
 		'cameraOn'       => false,
 		'cameraStarting' => false,

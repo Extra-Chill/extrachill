@@ -445,7 +445,8 @@
 .ec-door-list [data-door-already-in][hidden],
 .ec-door-list [data-door-list-filter-status][hidden],
 .ec-door-list [data-door-walk-up][hidden],
-.ec-door-list [data-door-walk-up-result][hidden] {
+.ec-door-list [data-door-walk-up-result][hidden],
+.ec-door-list [data-door-camera-error][hidden] {
     display: none;
 }
 
@@ -487,22 +488,57 @@
     color: var(--muted-text, #6b7280);
 }
 
-.ec-door-list .ec-door-header__search {
-    width: 100%;
+/*
+ * Find a name and one Scan button on one row (extrachill#2409). The scan
+ * form is display: contents, so its Scan button sits beside the box and its
+ * panel wraps to a full-width line below it only while scanning is open.
+ */
+.ec-door-list .ec-door-header__find {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: stretch;
+    gap: var(--spacing-xs, 0.25rem) var(--spacing-sm, 0.5rem);
     margin-top: var(--spacing-sm, 0.5rem);
+}
+
+.ec-door-list .ec-door-header__search {
+    flex: 1 1 0;
+    min-width: 0;
+    width: 100%;
+    margin: 0;
+}
+
+.ec-door-list .ec-door-scan {
+    display: contents;
+}
+
+.ec-door-list .ec-door-scan__toggle {
+    flex: 0 0 auto;
+    min-width: 4.5rem;
+    min-height: 44px;
+    margin: 0;
+}
+
+.ec-door-list .ec-door-scan__panel {
+    flex: 1 0 100%;
+    min-width: 0;
+}
+
+.ec-door-list .ec-door-scan__panel[hidden] {
+    display: none;
+}
+
+/* Open with the camera on, the header may be taller than the phone, so it
+ * scrolls with the page instead of sticking. */
+.ec-door-list .ec-door-header:has(.ec-door-scan--open) {
+    position: static;
 }
 
 /*
  * Camera on (extrachill#2370): the latest scan result, large, right above
- * the video, then Stop camera; the Scan a ticket field moves below them so
- * the result and Stop camera stay in view on a 390x844 phone.
+ * the video, then Stop camera; the Ticket code field follows them so the
+ * result and Stop camera stay in view on a 390x844 phone.
  */
-.ec-door-list .ec-door-camera--on > label,
-.ec-door-list .ec-door-camera--on > input,
-.ec-door-list .ec-door-camera--on > button[type="submit"] {
-    order: 1;
-}
-
 .ec-door-list .ec-door-camera--on .ec-door-camera__result {
     margin: var(--spacing-sm, 0.5rem) 0 0;
     padding: var(--spacing-sm, 0.5rem) var(--spacing-md, 1rem);

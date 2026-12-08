@@ -122,14 +122,18 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		'ec-door-header__meta'          => 'small time and guest list status line',
 		'ec-door-header__status'        => 'guest list on/off as small status text, not a button',
 		'ec-door-header__count'         => '"N of M in" headcount with the Setup link',
-		'ec-door-header__search'        => 'full-width Find a name box',
+		'ec-door-header__search'        => 'Find a name box, filling its row beside the Scan button (extrachill#2409)',
+		'ec-door-header__find'          => 'one row: Find a name and the Scan button; the open scan panel wraps below (extrachill#2409)',
+		'ec-door-scan'                  => 'Scan a ticket form, display: contents so its button joins the Find a name row (extrachill#2409)',
+		'ec-door-scan__toggle'          => 'compact Scan button beside Find a name, 44px tap target (extrachill#2409)',
+		'ec-door-scan__panel'           => 'open scan panel: camera, Ticket code, Check in ticket; full width under the row (extrachill#2409)',
 		'ec-door-section'               => 'one named door section (guest list, list, tickets, vendor)',
 		'ec-door-section__heading'      => 'section name and its "X of Y in" on one line',
 		'ec-door-section__count'        => 'muted per-section headcount',
 		'ec-guest-list-setup'           => 'setup screen collapsibles spacing (extrachill#2231)',
 		'ec-door-camera'                => 'inline camera block in the Scan a ticket form (extrachill#2360)',
 		'ec-door-camera__video'         => 'full-width rear camera preview (extrachill#2360)',
-		'ec-door-camera__start'         => 'full-width Scan with camera tap target (extrachill#2360)',
+		'ec-door-camera__start'         => 'full-width Scan with camera tap target inside the open scan panel (extrachill#2360)',
 		'ec-door-camera__stop'          => 'full-width Stop camera tap target (extrachill#2360)',
 		'ec-door-camera__result'        => 'scan result notice, large and above the video while the camera is on (extrachill#2370)',
 	);
@@ -328,6 +332,43 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		$css = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'assets/css/single-event.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level stylesheet read; local plugin file.
 		$this->assertMatchesRegularExpression( '/\.ec-door-camera--on \.ec-door-camera__result\s*\{[^}]*font-size/', $css );
 		$this->assertMatchesRegularExpression( '/\.ec-door-camera__video\s*\{[^}]*max-height:\s*40vh[^}]*object-fit:\s*cover/', $css );
+	}
+
+	/**
+	 * Scanning collapses into one Scan button beside Find a name
+	 * (extrachill#2409): closed, nothing scan-related sits between the
+	 * search box and the rows, so a search's answer stays above the fold.
+	 */
+	public function test_scan_collapses_into_one_button_beside_find_a_name(): void {
+		$door = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-door.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template read; local plugin file.
+		$door = (string) preg_replace( '#^<\?php\s*/\*\*.*?\*/#s', '', $door );
+
+		$find   = strpos( $door, '<div class="ec-door-header__find">' );
+		$search = strpos( $door, '<input type="search" class="ec-door-header__search"' );
+		$toggle = strpos( $door, 'data-door-scan-toggle' );
+		$panel  = strpos( $door, '<div id="ec-door-scan-panel" class="ec-form-stack ec-door-scan__panel" hidden data-door-scan-panel data-wp-bind--hidden="!context.scanOpen">' );
+		$header = strpos( $door, '</header>' );
+		$this->assertNotFalse( $find );
+		$this->assertNotFalse( $toggle );
+		$this->assertNotFalse( $panel, 'The scan panel renders closed.' );
+		$this->assertLessThan( $search, $find );
+		$this->assertLessThan( $toggle, $search, 'Scan sits right after Find a name, on its row.' );
+		$this->assertLessThan( $header, $toggle, 'Scan is in the header.' );
+		$this->assertSame( 1, substr_count( $door, 'data-door-scan-toggle' ), 'One Scan button.' );
+		$this->assertMatchesRegularExpression( '#<button type="button" class="button-primary button-small ec-door-scan__toggle" aria-expanded="false" aria-controls="ec-door-scan-panel" data-door-scan-toggle data-wp-bind--aria-expanded="context.scanOpen" data-wp-on--click="actions.toggleDoorScan"><span data-wp-bind--hidden="context.scanOpen"><\?php esc_html_e\( \'Scan\'#', $door );
+
+		// Everything scan-related lives inside the closed panel.
+		foreach ( array( 'name="scan_code"', "'Check in ticket'", 'data-door-camera-start', 'data-door-camera-stop', '<video', 'data-door-scan-result', 'data-door-camera-error' ) as $inside ) {
+			$at = strpos( $door, $inside );
+			$this->assertNotFalse( $at, $inside );
+			$this->assertGreaterThan( $panel, $at, "{$inside} sits in the scan panel." );
+			$this->assertLessThan( $header, $at, "{$inside} sits in the header, above the rows." );
+		}
+		$this->assertStringNotContainsString( 'CSV', $door );
+
+		$css = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'assets/css/single-event.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level stylesheet read; local plugin file.
+		$this->assertMatchesRegularExpression( '/\.ec-door-scan\s*\{[^}]*display:\s*contents/', $css );
+		$this->assertMatchesRegularExpression( '/\.ec-door-scan__panel\[hidden\]\s*\{[^}]*display:\s*none/', $css, 'The theme form stack must not reopen a closed panel.' );
 	}
 
 	/**
