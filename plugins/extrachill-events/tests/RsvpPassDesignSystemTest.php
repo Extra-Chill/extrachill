@@ -131,6 +131,7 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		'ec-door-camera__video'         => 'full-width rear camera preview (extrachill#2360)',
 		'ec-door-camera__start'         => 'full-width Scan with camera tap target (extrachill#2360)',
 		'ec-door-camera__stop'          => 'full-width Stop camera tap target (extrachill#2360)',
+		'ec-door-camera__result'        => 'scan result notice, large and above the video while the camera is on (extrachill#2370)',
 	);
 
 	/**
@@ -300,6 +301,33 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		$this->assertSame( 1, substr_count( $door, 'button-danger' ), 'Red is only for Remove.' );
 		$this->assertMatchesRegularExpression( '#<button type="submit" class="button-danger button-small"><\?php esc_html_e\( \'Remove\'#', $door );
 		$this->assertStringContainsString( 'Back to event', $door );
+	}
+
+	/**
+	 * The scan result stays in view while the camera is open (extrachill#2370):
+	 * the one live region per outcome renders before the video, the form
+	 * flags camera mode, and the video height is capped.
+	 */
+	public function test_scan_result_renders_above_the_camera_video(): void {
+		$door = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-door.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level template read; local plugin file.
+		$door = (string) preg_replace( '#^<\?php\s*/\*\*.*?\*/#s', '', $door );
+
+		$this->assertStringContainsString( 'data-wp-class--ec-door-camera--on="context.cameraOn"', $door );
+		$success = strpos( $door, '<p class="notice notice-success ec-door-camera__result" role="status"' );
+		$error   = strpos( $door, '<p class="notice notice-error ec-door-camera__result" role="alert"' );
+		$camera  = strpos( $door, '<div class="ec-door-camera"' );
+		$video   = strpos( $door, '<video class="ec-door-camera__video"' );
+		$this->assertNotFalse( $success );
+		$this->assertNotFalse( $error );
+		$this->assertNotFalse( $camera );
+		$this->assertLessThan( $camera, $success, 'Checked in shows above the camera.' );
+		$this->assertLessThan( $camera, $error, 'Not on this list shows above the camera.' );
+		$this->assertLessThan( $video, $camera );
+		$this->assertSame( 2, substr_count( $door, 'data-wp-text="context.scanMessage"' ), 'One success and one error region: announced once.' );
+
+		$css = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'assets/css/single-event.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level stylesheet read; local plugin file.
+		$this->assertMatchesRegularExpression( '/\.ec-door-camera--on \.ec-door-camera__result\s*\{[^}]*font-size/', $css );
+		$this->assertMatchesRegularExpression( '/\.ec-door-camera__video\s*\{[^}]*max-height:\s*40vh[^}]*object-fit:\s*cover/', $css );
 	}
 
 	/**

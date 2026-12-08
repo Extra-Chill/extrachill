@@ -140,6 +140,46 @@ final class VendorBarcodeDoorScanTest extends PHPUnit\Framework\TestCase {
 		$this->assertCount( 2, $this->passes() );
 	}
 
+	/**
+	 * The Royal American buyer file imported as Wholly Ticket, then again
+	 * through the default spreadsheet path, lists each buyer once
+	 * (extrachill#2370), and a two-ticket barcode row keeps its companion.
+	 */
+	public function test_same_file_under_two_vendor_labels_and_barcode_companions(): void {
+		$csv = "Order ID,Buyer Name,Quantity,Barcode,Status\n"
+			. "WT-1,Jo March,2,WT-0001-AB,Paid\n"
+			. "WT-2,Beth March,1,WT-0002-CD,Paid\n"
+			. "WT-3,Amy March,1,,Paid\n";
+
+		$this->assertSame(
+			array(
+				'added'          => 4,
+				'already_listed' => 0,
+				'skipped'        => 0,
+			),
+			extrachill_events_import_ticket_spreadsheet( self::SHOW, $csv, self::HOST_ID, 'wholly_ticket' )
+		);
+		$this->assertSame( array( 'Jo March', 'Jo March +1', 'Beth March', 'Amy March' ), array_column( $this->passes(), 'guest_name' ) );
+		$this->assertSame( array( 'WT-0001-AB', null, 'WT-0002-CD', null ), array_map( static fn( $row ) => $row['vendor_barcode'] ?? null, $this->passes() ) );
+
+		$this->assertSame(
+			array(
+				'added'          => 0,
+				'already_listed' => 4,
+				'skipped'        => 0,
+			),
+			extrachill_events_import_ticket_spreadsheet( self::SHOW, $csv, self::HOST_ID, 'spreadsheet' )
+		);
+		$this->assertCount( 4, $this->passes() );
+
+		// The barcode still checks in exactly one pass.
+		$this->assertSame( 'Jo March', $this->scan( self::SHOW, 'WT-0001-AB' )['name'] );
+		$this->assertSame( 'active', $this->passes()[1]['status'], 'The companion is checked in on its own.' );
+
+		// The barcode dedupe is per show.
+		$this->assertSame( 4, extrachill_events_import_ticket_spreadsheet( self::OTHER_SHOW, $csv, self::HOST_ID, 'spreadsheet' )['added'] );
+	}
+
 	/** A phone camera reads a vendor ticket QR as a URL (extrachill#2360). */
 	public function test_vendor_url_payloads_check_the_imported_buyer_in(): void {
 		$csv = "Order ID,Buyer Name,Quantity,Barcode,Status\n"

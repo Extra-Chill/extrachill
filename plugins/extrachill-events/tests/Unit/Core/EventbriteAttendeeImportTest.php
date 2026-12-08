@@ -34,10 +34,29 @@ namespace {
 		public function prepare( $sql, ...$args ) {
 			return array( $sql, $args );
 		}
+		/**
+		 * Existing-pass lookups: OR'd `( col = %x AND ... )` groups over
+		 * event_id, idempotency_key, guest_name and vendor_barcode.
+		 */
 		public function get_var( $query ) {
-			list( , $args ) = $query;
+			list( $sql, $args ) = $query;
+			preg_match( '/WHERE (.+?) LIMIT/', $sql, $where );
+			$groups = array();
+			foreach ( explode( ' OR ', $where[1] ) as $group ) {
+				preg_match_all( '/(\w+) = %[ds]/', $group, $columns );
+				$criteria = array();
+				foreach ( $columns[1] as $column ) {
+					$criteria[ $column ] = array_shift( $args );
+				}
+				$groups[] = $criteria;
+			}
 			foreach ( $this->rows as $index => $row ) {
-				if ( $row['event_id'] === $args[0] && $row['idempotency_key'] === $args[1] ) {
+				foreach ( $groups as $criteria ) {
+					foreach ( $criteria as $column => $value ) {
+						if ( ( $row[ $column ] ?? null ) !== $value ) {
+							continue 2;
+						}
+					}
 					return $index + 1;
 				}
 			}
@@ -159,6 +178,94 @@ namespace ExtraChillEvents\Tests\Unit\Core {
 			$GLOBALS['wpdb']->rows = array();
 			extrachill_events_import_ticket_spreadsheet( 42, $csv, 7, 'wholly_ticket' );
 			$this->assertSame( array( 'WT-0001', 'WT-0002' ), array_column( $GLOBALS['wpdb']->rows, 'vendor_barcode' ) );
+		}
+
+		/** The same buyer file uploaded under two vendor labels lists each buyer once (extrachill#2370). */
+		public function test_same_file_imported_under_two_vendor_labels_adds_nothing_the_second_time() {
+			$first = extrachill_events_import_ticket_spreadsheet( 42, self::WHOLLY, 7, 'wholly_ticket' );
+			$this->assertSame( array( 'added' => 6, 'already_listed' => 0, 'skipped' => 1 ), $first );
+
+			$second = extrachill_events_import_ticket_spreadsheet( 42, self::WHOLLY, 7, 'spreadsheet' );
+			$this->assertSame( array( 'added' => 0, 'already_listed' => 6, 'skipped' => 1 ), $second );
+			$this->assertCount( 6, $GLOBALS['wpdb']->rows );
+
+			// And the other way round, and again: still idempotent.
+			$this->assertSame( 0, extrachill_events_import_ticket_spreadsheet( 42, self::WHOLLY, 7, 'eventbrite' )['added'] );
+			$this->assertSame( 0, extrachill_events_import_ticket_spreadsheet( 42, self::WHOLLY, 7, 'wholly_ticket' )['added'] );
+			$this->assertCount( 6, $GLOBALS['wpdb']->rows );
+
+			// Another show is its own list.
+			$this->assertSame( 6, extrachill_events_import_ticket_spreadsheet( 43, self::WHOLLY, 7, 'spreadsheet' )['added'] );
+		}
+
+		/** Barcoded tickets dedupe by barcode within the event, whatever the label or key (extrachill#2370). */
+		public function test_barcoded_tickets_dedupe_by_barcode_across_vendor_labels() {
+			$csv = "Order ID,Buyer Name,Quantity,Barcode\nWT-1,Jo March,1,WT-0001\nWT-2,Beth March,1,WT-0002\nWT-3,Amy March,1,WT-0003\nWT-4,Meg March,1,WT-0004\n";
+			$this->assertSame( array( 'added' => 4, 'already_listed' => 0, 'skipped' => 0 ), extrachill_events_import_ticket_spreadsheet( 42, $csv, 7, 'wholly_ticket' ) );
+			$this->assertSame( array( 'added' => 0, 'already_listed' => 4, 'skipped' => 0 ), extrachill_events_import_ticket_spreadsheet( 42, $csv, 7, 'spreadsheet' ) );
+
+			// A different export of the same tickets (other key column, other name spelling) still matches on the barcode.
+			$other = "Name,Ticket Barcode\nJO MARCH,wt-0001\nBeth M.,WT-0002\n";
+			$this->assertSame( array( 'added' => 0, 'already_listed' => 2, 'skipped' => 0 ), extrachill_events_import_ticket_spreadsheet( 42, $other, 7, 'spreadsheet' ) );
+			$this->assertCount( 4, $GLOBALS['wpdb']->rows );
+		}
+
+		/** A different vendor's unrelated buyer on the same order number is not taken for a re-upload (extrachill#2370). */
+		public function test_cross_label_order_keys_only_match_the_same_buyer() {
+			extrachill_events_import_ticket_spreadsheet( 42, "Order #,Buyer Name,Quantity\n1001,Dee Dee,1\n", 7, 'wholly_ticket' );
+			$result = extrachill_events_import_ticket_spreadsheet( 42, "Order #,Buyer Name,Quantity\n1001,Joey Ramone,1\n", 7, 'eventbrite' );
+			$this->assertSame( array( 'added' => 1, 'already_listed' => 0, 'skipped' => 0 ), $result );
+			$this->assertSame( array( 'Dee Dee', 'Joey Ramone' ), array_column( $GLOBALS['wpdb']->rows, 'guest_name' ) );
+		}
+
+		/** A barcode row with Quantity 2 is the barcode ticket and a "+1" companion (extrachill#2370). */
+		public function test_barcode_row_with_quantity_adds_plus_n_companions() {
+			$parsed = extrachill_events_parse_ticket_spreadsheet( "Order ID,Buyer Name,Quantity,Barcode\nWT-1,Jo March,2,WT-0001\nWT-2,Beth March,1,WT-0002\n" );
+			$this->assertSame(
+				array(
+					array( 'key' => 'attendee:WT-0001', 'name' => 'Jo March', 'barcode' => 'WT-0001' ),
+					array( 'key' => 'attendee:WT-0001:+1', 'name' => 'Jo March +1', 'barcode' => '' ),
+					array( 'key' => 'attendee:WT-0002', 'name' => 'Beth March', 'barcode' => 'WT-0002' ),
+				),
+				$parsed['tickets']
+			);
+
+			// No order column: the row's own quantity.
+			$this->assertSame( array( 'attendee:T-1', 'attendee:T-1:+1', 'attendee:T-1:+2' ), array_column( extrachill_events_parse_ticket_spreadsheet( "Name,Ticket #,Qty\nMike,T-1,3\n" )['tickets'], 'key' ) );
+
+			// Capped like any other row.
+			$this->assertCount( EXTRACHILL_EVENTS_TICKET_IMPORT_MAX_QUANTITY, extrachill_events_parse_ticket_spreadsheet( "Name,Ticket #,Qty\nMike,T-1,999\n" )['tickets'] );
+		}
+
+		/** A vendor listing one row per ticket with the order quantity repeated yields one pass per ticket (extrachill#2370). */
+		public function test_one_row_per_ticket_with_repeated_order_quantity_does_not_double_count() {
+			$csv    = "Order ID,Buyer Name,Quantity,Barcode\nWT-1,Jo March,2,WT-0001\nWT-1,Jo March,2,WT-0002\n";
+			$parsed = extrachill_events_parse_ticket_spreadsheet( $csv );
+			$this->assertSame( array( 'attendee:WT-0001', 'attendee:WT-0002' ), array_column( $parsed['tickets'], 'key' ) );
+			$this->assertSame( array( 'WT-0001', 'WT-0002' ), array_column( $parsed['tickets'], 'barcode' ) );
+
+			// Three tickets on the order, two rows exported: one companion, on the first row.
+			$short = extrachill_events_parse_ticket_spreadsheet( "Order ID,Buyer Name,Quantity,Barcode\nWT-1,Jo March,3,WT-0001\nWT-1,Amy March,3,WT-0002\n" );
+			$this->assertSame( array( 'attendee:WT-0001', 'attendee:WT-0001:+1', 'attendee:WT-0002' ), array_column( $short['tickets'], 'key' ) );
+			$this->assertSame( array( 'Jo March', 'Jo March +1', 'Amy March' ), array_column( $short['tickets'], 'name' ) );
+
+			// A refunded ticket row of the order still counts as that ticket's row.
+			$refund = extrachill_events_parse_ticket_spreadsheet( "Order ID,Buyer Name,Quantity,Barcode,Status\nWT-1,Jo March,2,WT-0001,Paid\nWT-1,Jo March,2,WT-0002,Refunded\n" );
+			$this->assertSame( array( 'attendee:WT-0001' ), array_column( $refund['tickets'], 'key' ) );
+			$this->assertSame( 1, $refund['skipped'] );
+		}
+
+		public function test_barcode_rows_with_companions_reimport_idempotently() {
+			$csv = "Order ID,Buyer Name,Quantity,Barcode\nWT-1,Jo March,2,WT-0001\nWT-2,Beth March,2,WT-0002\nWT-2,Beth March,2,WT-0003\n";
+			$this->assertSame( array( 'added' => 4, 'already_listed' => 0, 'skipped' => 0 ), extrachill_events_import_ticket_spreadsheet( 42, $csv, 7, 'wholly_ticket' ) );
+			$rows = $GLOBALS['wpdb']->rows;
+			$this->assertSame( array( 'Jo March', 'Jo March +1', 'Beth March', 'Beth March' ), array_column( $rows, 'guest_name' ) );
+			$this->assertSame( 'wholly_ticket:42:attendee:WT-0001:+1', $rows[1]['idempotency_key'] );
+			$this->assertArrayNotHasKey( 'vendor_barcode', $rows[1], 'The companion carries no barcode.' );
+
+			$this->assertSame( array( 'added' => 0, 'already_listed' => 4, 'skipped' => 0 ), extrachill_events_import_ticket_spreadsheet( 42, $csv, 7, 'wholly_ticket' ) );
+			$this->assertSame( array( 'added' => 0, 'already_listed' => 4, 'skipped' => 0 ), extrachill_events_import_ticket_spreadsheet( 42, $csv, 7, 'spreadsheet' ) );
+			$this->assertCount( 4, $GLOBALS['wpdb']->rows );
 		}
 
 		public function test_order_report_without_attendee_ids_expands_quantity_into_plus_n_companions() {

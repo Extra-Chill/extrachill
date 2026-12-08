@@ -16,6 +16,10 @@
  * buyers already hold their tickets. Re-importing a newer spreadsheet only
  * adds new tickets, and fills in the vendor barcode (extrachill#2355) on
  * tickets imported before barcodes were stored, so the door can scan them.
+ * Uploading the same file again under another vendor label adds nothing
+ * either (extrachill#2370): a ticket whose barcode is already on the show,
+ * or whose key under another label is already there for the same name, is
+ * already listed.
  *
  * Each vendor's buyers go on their own named door list (extrachill#2221),
  * the vendor label ("Wholly Ticket"), the same way add-guest-list-names
@@ -246,7 +250,11 @@ function extrachill_events_ticket_import_from_header_row( string $csv, string $n
  * neither is found the host names the column ($name_column). Rows whose
  * status says they are not attending (refunded, cancelled, transferred) are
  * skipped. With a per-ticket ID column ("Attendee #") each row is one
- * ticket; otherwise a row is "Qty"/"Tickets" tickets, the extra ones named
+ * ticket, plus "+N" companions (keys "attendee:<id>:+N", no barcode) when
+ * its quantity says it holds more (extrachill#2370); rows sharing an order
+ * ref add only the order's shortfall (largest quantity on its rows minus
+ * its rows), so a vendor repeating the order quantity on every ticket's
+ * row never doubles up. Otherwise a row is "Qty"/"Tickets" tickets, the extra ones named
  * "<name> +1", "<name> +2", ... so the door groups them under the buyer.
  *
  * Comma, semicolon, and tab separated files are accepted.
@@ -325,14 +333,30 @@ function extrachill_events_parse_ticket_spreadsheet( string $csv, string $name_c
 
 	$tickets     = array();
 	$skipped     = 0;
+	$entries     = array();
 	$order_seen  = array();
 	$name_seen   = array();
 	$name_length = static fn( string $value ): string => function_exists( 'mb_substr' ) ? mb_substr( $value, 0, 100 ) : substr( $value, 0, 100 );
+	// Per order ref, for rows with a per-ticket ID (extrachill#2370): how many
+	// such rows the file has (attending or not) and the largest quantity any
+	// of them states, so a vendor repeating the order quantity on each
+	// ticket's row adds no companions for tickets that have their own row.
+	$ticket_rows    = array();
+	$order_quantity = array();
 	while ( false !== ( $row = fgetcsv( $handle, 0, $delimiter, '"', '' ) ) ) { // phpcs:ignore Generic.CodeAnalysis.AssignmentInCondition.FoundInWhileCondition -- Standard CSV read loop.
 		if ( array( null ) === $row || '' === trim( implode( '', $row ) ) ) {
 			continue;
 		}
 		$cell = static fn( $index ) => null === $index ? '' : trim( (string) ( $row[ $index ] ?? '' ) );
+
+		$count = (int) preg_replace( '/[^0-9]/', '', $cell( $quantity ) );
+		$count = max( 1, min( EXTRACHILL_EVENTS_TICKET_IMPORT_MAX_QUANTITY, $count ) );
+
+		$order_ref = $cell( $order );
+		if ( '' !== $cell( $attendee ) && '' !== $order_ref ) {
+			$ticket_rows[ $order_ref ]    = ( $ticket_rows[ $order_ref ] ?? 0 ) + 1;
+			$order_quantity[ $order_ref ] = max( $order_quantity[ $order_ref ] ?? 0, $count );
+		}
 
 		$name  = null !== $first ? trim( $cell( $first ) . ' ' . $cell( $last ) ) : $cell( $full );
 		$name  = trim( sanitize_text_field( $name ) );
@@ -343,23 +367,52 @@ function extrachill_events_parse_ticket_spreadsheet( string $csv, string $name_c
 			continue;
 		}
 
-		$ticket_barcode = RsvpPassesTable::normalize_vendor_barcode( $cell( $barcode ) );
-		if ( '' !== $cell( $attendee ) ) {
+		$entries[] = array(
+			'name'     => $name,
+			'attendee' => $cell( $attendee ),
+			'barcode'  => RsvpPassesTable::normalize_vendor_barcode( $cell( $barcode ) ),
+			'count'    => $count,
+			'order'    => $order_ref,
+		);
+	}
+	fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- In-memory CSV parse.
+
+	foreach ( $entries as $entry ) {
+		$name           = $entry['name'];
+		$count          = $entry['count'];
+		$order_ref      = $entry['order'];
+		$ticket_barcode = $entry['barcode'];
+
+		if ( '' !== $entry['attendee'] ) {
 			$tickets[] = array(
-				'key'     => 'attendee:' . $cell( $attendee ),
+				'key'     => 'attendee:' . $entry['attendee'],
 				'name'    => $name,
 				'barcode' => $ticket_barcode,
 			);
+			// A row holding more tickets than it has rows (Quantity 2 on one
+			// barcode row) adds "+N" companions without a barcode
+			// (extrachill#2370), keyed off the row's ticket ID so re-uploads
+			// match. Within an order only the shortfall is added, once, on
+			// the order's first attending row.
+			if ( '' === $order_ref ) {
+				$companions = $count - 1;
+			} else {
+				$companions                   = max( 0, ( $order_quantity[ $order_ref ] ?? 0 ) - ( $ticket_rows[ $order_ref ] ?? 0 ) );
+				$order_quantity[ $order_ref ] = 0;
+			}
+			for ( $i = 1; $i <= $companions; $i++ ) {
+				$tickets[] = array(
+					'key'     => 'attendee:' . $entry['attendee'] . ':+' . $i,
+					'name'    => $name . ' +' . $i,
+					'barcode' => '',
+				);
+			}
 			continue;
 		}
-
-		$count = (int) preg_replace( '/[^0-9]/', '', $cell( $quantity ) );
-		$count = max( 1, min( EXTRACHILL_EVENTS_TICKET_IMPORT_MAX_QUANTITY, $count ) );
 
 		// Keys stay stable across re-uploads of a growing spreadsheet: an
 		// order's tickets number on from earlier rows of the same order, and
 		// order-less rows are keyed by the buyer's name and occurrence.
-		$order_ref = $cell( $order );
 		if ( '' !== $order_ref ) {
 			$base  = 'order:' . $order_ref;
 			$start = $order_seen[ $order_ref ] ?? 0;
@@ -373,7 +426,7 @@ function extrachill_events_parse_ticket_spreadsheet( string $csv, string $name_c
 			// A row-level barcode belongs to the row's first ticket.
 			$tickets[] = array(
 				'key'     => $base . ':' . ( $start + $i ),
-				'name'    => 1 === $i ? $name : $name_length( $name ) . ' +' . ( $i - 1 ),
+				'name'    => 1 === $i ? $name : $name . ' +' . ( $i - 1 ),
 				'barcode' => 1 === $i ? $ticket_barcode : '',
 			);
 		}
@@ -381,7 +434,6 @@ function extrachill_events_parse_ticket_spreadsheet( string $csv, string $name_c
 			$order_seen[ $order_ref ] = $start + $count;
 		}
 	}
-	fclose( $handle ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fclose -- In-memory CSV parse.
 
 	return array(
 		'tickets' => $tickets,
@@ -546,8 +598,16 @@ function extrachill_events_import_ticket_spreadsheet( int $event_id, string $csv
 	);
 	$door_list = extrachill_events_ticket_import_door_list( $vendor );
 	foreach ( $parsed['tickets'] as $ticket ) {
-		$key    = substr( $vendors[ $vendor ]['prefix'] . $event_id . ':' . $ticket['key'], 0, 191 );
-		$status = RsvpPassesTable::import_external_pass( $event_id, $ticket['name'], $key, $host_user_id, $door_list, (string) ( $ticket['barcode'] ?? '' ) );
+		$key = substr( $vendors[ $vendor ]['prefix'] . $event_id . ':' . $ticket['key'], 0, 191 );
+		// The same file uploaded under another vendor label is the same
+		// tickets (extrachill#2370): its keys differ only in the prefix.
+		$aliases = array();
+		foreach ( $vendors as $other => $definition ) {
+			if ( $other !== $vendor ) {
+				$aliases[] = substr( $definition['prefix'] . $event_id . ':' . $ticket['key'], 0, 191 );
+			}
+		}
+		$status = RsvpPassesTable::import_external_pass( $event_id, $ticket['name'], $key, $host_user_id, $door_list, (string) ( $ticket['barcode'] ?? '' ), $aliases );
 		if ( 'added' === $status ) {
 			++$result['added'];
 		} elseif ( 'exists' === $status ) {

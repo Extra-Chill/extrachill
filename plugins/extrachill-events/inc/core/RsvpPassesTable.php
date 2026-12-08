@@ -716,28 +716,56 @@ final class RsvpPassesTable {
 	 * Eventbrite), at most once per source key. Ignores capacity: the
 	 * attendee already holds a ticket.
 	 *
-	 * @param int    $event_id          Event post ID.
-	 * @param string $guest_name        Name shown at the door.
-	 * @param string $source_key        Stable source key, stored as the idempotency key.
-	 * @param int    $issued_by_user_id Host who ran the import.
-	 * @param string $door_list         Named door list the pass goes on (extrachill#1143, #2221), e.g. "Wholly Ticket"; '' for the guest list.
-	 * @param string $vendor_barcode    The ticket's vendor barcode (extrachill#2355), scanned at the door; '' for none.
-	 *                                  A pass imported before barcodes were stored gets it on re-import.
-	 * @return string 'added', 'exists', or 'failed'.
+	 * @param int      $event_id          Event post ID.
+	 * @param string   $guest_name        Name shown at the door.
+	 * @param string   $source_key        Stable source key, stored as the idempotency key.
+	 * @param int      $issued_by_user_id Host who ran the import.
+	 * @param string   $door_list         Named door list the pass goes on (extrachill#1143, #2221), e.g. "Wholly Ticket"; '' for the guest list.
+	 * @param string   $vendor_barcode    The ticket's vendor barcode (extrachill#2355), scanned at the door; '' for none.
+	 *                                    A pass imported before barcodes were stored gets it on re-import.
+	 * @param string[] $alias_keys        The same ticket's key under other source labels (extrachill#2370), e.g.
+	 *                                    `spreadsheet:<event>:order:<ref>:1` for a `wholly_ticket:` import. A pass
+	 *                                    on the event holding one of them and the same guest name is this ticket.
+	 * @return string 'added', 'exists', or 'failed'. 'exists' also when a pass on the event already
+	 *                carries the same (normalized) vendor barcode, whatever source imported it.
 	 */
-	public static function import_external_pass( int $event_id, string $guest_name, string $source_key, int $issued_by_user_id, string $door_list = '', string $vendor_barcode = '' ): string {
+	public static function import_external_pass( int $event_id, string $guest_name, string $source_key, int $issued_by_user_id, string $door_list = '', string $vendor_barcode = '', array $alias_keys = array() ): string {
 		global $wpdb;
 		$table = self::table_name();
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
-		$exists = $wpdb->get_var(
-			$wpdb->prepare(
-				"SELECT id FROM {$table} WHERE event_id = %d AND idempotency_key = %s LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Trusted internal table name.
-				$event_id,
-				$source_key
-			)
-		);
+
+		// The source key itself, then the same ticket imported under another
+		// label (extrachill#2370). An alias only matches a pass with the same
+		// guest name, so two vendors' unrelated order numbers never collide.
+		$clauses = array( '( event_id = %d AND idempotency_key = %s )' );
+		$args    = array( $event_id, $source_key );
+		foreach ( array_unique( array_map( 'strval', $alias_keys ) ) as $alias_key ) {
+			if ( '' === $alias_key || $alias_key === $source_key ) {
+				continue;
+			}
+			$clauses[] = '( event_id = %d AND idempotency_key = %s AND guest_name = %s )';
+			array_push( $args, $event_id, $alias_key, $guest_name );
+		}
+		$where = implode( ' OR ', $clauses );
+		// phpcs:disable WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare -- Trusted internal table name; fixed clauses with one placeholder per argument.
+		$exists = $wpdb->get_var( $wpdb->prepare( "SELECT id FROM {$table} WHERE {$where} LIMIT 1", ...$args ) );
+		// phpcs:enable
 
 		$vendor_barcode = self::normalize_vendor_barcode( $vendor_barcode );
+		if ( ! $exists && '' !== $vendor_barcode ) {
+			// A ticket with a barcode is one ticket on this show however it was
+			// labeled when imported (extrachill#2370).
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+			$same_barcode = $wpdb->get_var(
+				$wpdb->prepare(
+					"SELECT id FROM {$table} WHERE event_id = %d AND vendor_barcode = %s LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Trusted internal table name.
+					$event_id,
+					$vendor_barcode
+				)
+			);
+			if ( $same_barcode ) {
+				return 'exists';
+			}
+		}
 		if ( $exists ) {
 			if ( '' !== $vendor_barcode ) {
 				// Backfill only a pass that has no barcode yet: a stored one is never overwritten.

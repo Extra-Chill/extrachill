@@ -438,6 +438,30 @@
     margin-top: var(--spacing-sm, 0.5rem);
 }
 
+/*
+ * Camera on (extrachill#2370): the latest scan result, large, right above
+ * the video, then Stop camera; the Scan a ticket field moves below them so
+ * the result and Stop camera stay in view on a 390x844 phone.
+ */
+.ec-door-list .ec-door-camera--on > label,
+.ec-door-list .ec-door-camera--on > input,
+.ec-door-list .ec-door-camera--on > button[type="submit"] {
+    order: 1;
+}
+
+.ec-door-list .ec-door-camera--on .ec-door-camera__result {
+    margin: var(--spacing-sm, 0.5rem) 0 0;
+    padding: var(--spacing-sm, 0.5rem) var(--spacing-md, 1rem);
+    border-left-width: 8px;
+    font-size: var(--font-size-xl, 1.5rem);
+    font-weight: 700;
+    line-height: 1.25;
+}
+
+.ec-door-list .ec-door-camera__result[hidden] {
+    display: none;
+}
+
 /* Scan with camera on the Scan a ticket form (extrachill#2360). */
 .ec-door-list .ec-door-camera__start,
 .ec-door-list .ec-door-camera__stop {
@@ -461,7 +485,8 @@
 .ec-door-list .ec-door-camera__video {
     display: block;
     width: 100%;
-    max-height: 60vh;
+    max-height: 40vh;
+    max-height: 40svh;
     aspect-ratio: 3 / 4;
     object-fit: cover;
     background: #000;
