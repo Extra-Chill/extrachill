@@ -41,7 +41,12 @@
  * scan form, decodes QR and common 1D barcodes, and submits each code
  * through the same form (door-camera piece,
  * assets/js/interactivity/door-camera.js). Stop camera stops it; the text
- * field stays for wedge scanners.
+ * field stays for wedge scanners. The scan result notices (the form's one
+ * role=alert / role=status live region) come before the camera in the
+ * markup, and while the camera is on (`ec-door-camera--on` on the form)
+ * they show in large text right above a height-capped video, with the
+ * Scan a ticket field moved below Stop camera, so at 390x844 door staff
+ * see "Checked in: Name" and Stop camera without scrolling (extrachill#2370).
  *
  * No setup forms: no ticket, price, discount, import or team inputs.
  *
@@ -108,18 +113,19 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 	</header>
 
 	<?php if ( ! empty( $door_rows ) ) : ?>
-		<form class="ec-form-stack" data-door-scan <?php echo extrachill_events_interactivity_context( extrachill_events_door_scan_context() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?> data-wp-on--submit="actions.scanDoorTicket">
+		<form class="ec-form-stack" data-door-scan <?php echo extrachill_events_interactivity_context( extrachill_events_door_scan_context() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?> data-wp-on--submit="actions.scanDoorTicket" data-wp-class--ec-door-camera--on="context.cameraOn">
 			<label for="ec-door-scan"><?php esc_html_e( 'Scan a ticket', 'extrachill-events' ); ?></label>
 			<input type="text" id="ec-door-scan" name="scan_code" maxlength="191" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="<?php esc_attr_e( 'Pass code or ticket barcode', 'extrachill-events' ); ?>">
 			<button type="submit" class="button-success button-medium" data-wp-bind--disabled="context.scanBusy"><?php esc_html_e( 'Check in ticket', 'extrachill-events' ); ?></button>
 			<button type="button" class="button-primary button-large ec-door-camera__start" data-door-camera-start data-wp-on--click="actions.startDoorCamera" data-wp-bind--hidden="context.cameraOn" data-wp-bind--disabled="context.cameraStarting"><?php esc_html_e( 'Scan with camera', 'extrachill-events' ); ?></button>
+			<p class="notice notice-error" role="alert" hidden data-door-camera-error data-wp-bind--hidden="!context.cameraError" data-wp-text="context.cameraMessage"></p>
+			<?php // The one scan result live region sits above the camera so it stays in view while scanning (extrachill#2370). ?>
+			<p class="notice notice-error ec-door-camera__result" role="alert" hidden data-door-scan-result data-wp-bind--hidden="!context.scanError" data-wp-text="context.scanMessage"></p>
+			<p class="notice notice-success ec-door-camera__result" role="status" hidden data-door-scan-result data-wp-bind--hidden="!context.scanSuccess" data-wp-text="context.scanMessage"></p>
 			<div class="ec-door-camera" hidden data-door-camera data-wp-bind--hidden="!context.cameraOn">
 				<video class="ec-door-camera__video" data-door-camera-video playsinline muted aria-label="<?php esc_attr_e( 'Camera view. Hold a ticket code in the frame.', 'extrachill-events' ); ?>"></video>
 				<button type="button" class="button-secondary button-large ec-door-camera__stop" data-door-camera-stop data-wp-on--click="actions.stopDoorCamera"><?php esc_html_e( 'Stop camera', 'extrachill-events' ); ?></button>
 			</div>
-			<p class="notice notice-error" role="alert" hidden data-door-camera-error data-wp-bind--hidden="!context.cameraError" data-wp-text="context.cameraMessage"></p>
-			<p class="notice notice-error" role="alert" hidden data-wp-bind--hidden="!context.scanError" data-wp-text="context.scanMessage"></p>
-			<p class="notice notice-success" role="status" hidden data-wp-bind--hidden="!context.scanSuccess" data-wp-text="context.scanMessage"></p>
 		</form>
 	<?php endif; ?>
 

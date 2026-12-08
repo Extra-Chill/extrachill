@@ -1289,6 +1289,16 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertMatchesRegularExpression( '/<video class="ec-door-camera__video" data-door-camera-video playsinline muted/', $door );
 		$this->assertStringContainsString( 'data-wp-on--click="actions.stopDoorCamera"', $door );
 		$this->assertStringContainsString( 'data-door-camera-error', $door );
+		// The scan result stays in view with the camera open (extrachill#2370):
+		// one success and one error live region, both before the video.
+		$this->assertStringContainsString( 'data-wp-class--ec-door-camera--on="context.cameraOn"', $door );
+		$this->assertSame( 2, substr_count( $door, 'data-door-scan-result' ) );
+		$this->assertSame( 2, substr_count( $door, 'data-wp-text="context.scanMessage"' ), 'Each result is announced by one live region only.' );
+		$camera = strpos( $door, '<div class="ec-door-camera"' );
+		$this->assertNotFalse( $camera );
+		$this->assertLessThan( $camera, strpos( $door, 'class="notice notice-success ec-door-camera__result" role="status"' ) );
+		$this->assertLessThan( $camera, strpos( $door, 'class="notice notice-error ec-door-camera__result" role="alert"' ) );
+		$this->assertLessThan( strpos( $door, 'data-door-camera-stop' ), $camera );
 	}
 
 	public function test_ticket_fields_render_on_neither_guest_list_screen(): void {
