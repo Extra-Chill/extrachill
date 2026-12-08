@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.16.0] - 2026-12-08
+
+### Added
+- optional custom Short Link slug on create (supporter-gated, immutable)
+
 ## [1.15.4] - 2026-12-04
 
 ### Fixed
