@@ -116,7 +116,7 @@ the journeys workflow prints in its summary.
 | --- | --- | --- |
 | p01-venue-settings-door-tab | Extra-Chill/extrachill#2398 | `evidence/p01-venue-settings-door-tab.png` |
 | p02-search-smart-apostrophe, p02-search-no-apostrophe, p02-search-typo | Extra-Chill/extrachill#2388 | `evidence/p02-search-smart-apostrophe.png`, `evidence/p02-search-no-apostrophe.png`, `evidence/p02-search-typo.png` |
-| t-already-in, t-already-in-wholly, t-not-on-list-clear, p04-second-phone, t-readable-dark | Extra-Chill/extrachill#2387 | `evidence/t-already-in-avery.png`, `evidence/t-already-in-wholly-ticket.png`, `evidence/t-not-on-the-list.png`, `evidence/p04-second-phone-already-in.png`, `evidence/t-readable-dark.png` |
+| t-already-in, t-already-in-wholly, t-not-on-list-clear, p04-second-phone, t-readable-dark | Extra-Chill/extrachill#2387 | `evidence/t-already-in-avery.png`, `evidence/t-already-in-wholly-ticket.png`, `evidence/t-not-on-the-list.png`, `evidence/p04-second-phone-already-in.png` |
 | t-band-count | Extra-Chill/extrachill#2389 | `evidence/t-with-the-band.png` |
 | p05-mistap-undo | Extra-Chill/extrachill#2391 | `evidence/p05-mistap-no-undo.png` |
 | p06-walk-up-add | Extra-Chill/extrachill#2392 | `evidence/p06-walk-up-not-on-list.png` |
@@ -125,7 +125,7 @@ the journeys workflow prints in its summary.
 | p12-photo | Extra-Chill/extrachill#2175 | `evidence/p12-photo-of-list.png` |
 | p16-list-off-door-works | Extra-Chill/extrachill#2386 | `evidence/p16-door-after-off.png` |
 | p17-verify-pass, p17-verify-already | Extra-Chill/extrachill#2400 | `evidence/p17-verify-page.png`, `evidence/p17-verify-already-in.png` |
-| all-tap-targets | Extra-Chill/extrachill#2399 | `evidence/all-tap-targets.png` |
+| all-tap-targets | Extra-Chill/extrachill#2399 | `evidence/p01-door-first-look.png` (the Check in and More buttons) |
 
 ## Run it
 
