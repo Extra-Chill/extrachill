@@ -28,6 +28,9 @@ final class PermissionGatedScraperAbility {
 	public function get_name(): string {
 		return 'data-machine-events/test-event-scraper';
 	}
+	public function get_input_schema(): array {
+		return array();
+	}
 
 	public function check_permissions( $input = null ) {
 		return apply_filters( 'wp_ability_permission_result', false, $this->get_name(), $input, $this );
@@ -119,11 +122,59 @@ class QualifyFingerprinterScraperPermissionTest extends TestCase {
 		);
 	}
 
+	public function test_extractor_attempt_without_advertised_probe_inputs_runs_unbounded(): void {
+		QualifyFingerprinter::run_extractor_attempt( 'https://artist.test/tour', null, 1234.5 );
+
+		$this->assertArrayNotHasKey( 'max_pages', $this->ability->inputs[0] );
+		$this->assertArrayNotHasKey( 'max_detail_follows', $this->ability->inputs[0] );
+		$this->assertArrayNotHasKey( 'deadline', $this->ability->inputs[0] );
+	}
+
+	public function test_extractor_attempt_passes_advertised_probe_inputs_and_deadline(): void {
+		$inputs                              = array();
+		$GLOBALS['ec_test_ability_resolver'] = static function ( $name ) use ( &$inputs ) {
+			return 'data-machine-events/test-event-scraper' === $name ? new class( $inputs ) {
+				/** @var array */
+				private $inputs;
+				public function __construct( array &$inputs ) {
+					$this->inputs = &$inputs;
+				}
+				public function get_name(): string {
+					return 'data-machine-events/test-event-scraper';
+				}
+				public function get_input_schema(): array {
+					return array(
+						'properties' => array(
+							'target_url'         => array( 'type' => 'string' ),
+							'max_pages'          => array( 'type' => 'integer' ),
+							'max_detail_follows' => array( 'type' => 'integer' ),
+							'deadline'           => array( 'type' => 'number' ),
+						),
+					);
+				}
+				public function execute( $input = null ) {
+					$this->inputs[] = $input;
+					return array( 'success' => false );
+				}
+			} : null;
+		};
+
+		QualifyFingerprinter::run_extractor_attempt( 'https://venue.test/shows', null, 1234.5 );
+
+		$this->assertSame( 1, $inputs[0]['max_pages'] );
+		$this->assertSame( 0, $inputs[0]['max_detail_follows'] );
+		$this->assertSame( 1234.5, $inputs[0]['deadline'] );
+		$this->assertSame( 'https://venue.test/shows', $inputs[0]['target_url'] );
+	}
+
 	public function test_extractor_attempt_has_no_scrape_without_raw_output(): void {
 		$GLOBALS['ec_test_ability_resolver'] = static function ( $name ) {
 			return 'data-machine-events/test-event-scraper' === $name ? new class() {
 				public function get_name(): string {
 					return 'data-machine-events/test-event-scraper';
+				}
+				public function get_input_schema(): array {
+					return array();
 				}
 				public function execute( $input = null ) {
 					return array(
@@ -163,6 +214,9 @@ class QualifyFingerprinterScraperPermissionTest extends TestCase {
 			return 'data-machine-events/test-event-scraper' === $name ? new class() {
 				public function get_name(): string {
 					return 'data-machine-events/test-event-scraper';
+				}
+				public function get_input_schema(): array {
+					return array();
 				}
 				public function execute( $input = null ) {
 					apply_filters( 'wp_ability_permission_result', false, 'some/other-ability', $input, $this );

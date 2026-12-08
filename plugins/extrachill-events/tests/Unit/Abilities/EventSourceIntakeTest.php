@@ -326,6 +326,9 @@ final class EventSourceAbilityDouble {
 	public function get_name(): string {
 		return $this->name;
 	}
+	public function get_input_schema(): array {
+		return array();
+	}
 
 	public function execute( array $input ) {
 		$this->calls[] = $input;

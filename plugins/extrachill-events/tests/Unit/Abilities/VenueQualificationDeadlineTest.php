@@ -182,8 +182,8 @@ class DeadlineTestQualifier extends VenueQualificationAbilities {
 		);
 	}
 
-	protected function runExtractorAttempt( string $url, ?array $handler_config ): array {
-		unset( $handler_config );
+	protected function runExtractorAttempt( string $url, ?array $handler_config, ?float $deadline = null ): array {
+		unset( $handler_config, $deadline );
 		$this->attempted_urls[]    = $url;
 		$args                      = apply_filters( 'http_request_args', array( 'timeout' => 25 ), $url );
 		$this->observed_timeouts[] = (float) $args['timeout'];
