@@ -1237,6 +1237,115 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		}
 	}
 
+	/**
+	 * A mis-tapped check-in is one tap from undone on the phone
+	 * (extrachill#2391): Undo sits on the checked-in row, no dialog, for
+	 * whoever made it, anyone at the door within the window, and managers.
+	 */
+	public function test_a_checked_in_row_offers_undo_to_the_people_who_may_undo_it(): void {
+		$this->enable_guest_list();
+		$this->seed_promoter_team();
+		$long_ago = gmdate( 'Y-m-d H:i:s', time() - 3600 );
+
+		$GLOBALS['guest_check_in_test']['door_rows'] = array(
+			array(
+				'kind'          => 'guest',
+				'label'         => 'Mistap Morgan',
+				'guest_name'    => 'Mistap Morgan',
+				'code'          => 'MORGAN',
+				'status'        => 'redeemed',
+				'checked_in_at' => $long_ago,
+				'checked_in_by' => self::OWNER_ID,
+			),
+			array(
+				'kind'       => 'guest',
+				'label'      => 'Mistap Morgana',
+				'guest_name' => 'Mistap Morgana',
+				'code'       => 'MORGANA',
+				'status'     => 'active',
+			),
+		);
+
+		$undo_button = '<button type="button" class="button-secondary button-medium" data-door-undo data-wp-on--click="actions.undoDoorRow"';
+
+		try {
+			// A manager may undo any check-in.
+			$this->as_user( self::OWNER_ID );
+			$this->assertSame( 1, substr_count( $this->host_screen_html(), $undo_button ), 'Undo shows on the one checked-in row.' );
+
+			// Door staff an hour later, someone else's check-in: no Undo.
+			$this->as_user( self::DOOR_STAFF_ID );
+			$door = $this->host_screen_html();
+			$this->assertSame( 0, substr_count( $door, $undo_button ) );
+			$this->assertStringContainsString( 'data-door-undo style="display:none"', $door, 'Undo is still bound, hidden, for a check-in made from this phone.' );
+
+			// The staffer who made it, or anyone inside the window, gets Undo.
+			$GLOBALS['guest_check_in_test']['door_rows'][0]['checked_in_by'] = self::DOOR_STAFF_ID;
+
+			$this->assertSame( 1, substr_count( $this->host_screen_html(), $undo_button ) );
+			$GLOBALS['guest_check_in_test']['door_rows'][0]['checked_in_by'] = self::OWNER_ID;
+			$GLOBALS['guest_check_in_test']['door_rows'][0]['checked_in_at'] = gmdate( 'Y-m-d H:i:s', time() - 30 );
+			$this->assertSame( 1, substr_count( $this->host_screen_html(), $undo_button ) );
+
+			// Every row can check in again after an undo, and Morgana's Check in is there.
+			$door = $this->host_screen_html();
+			$this->assertStringContainsString( 'data-pass-code="MORGAN" style="display:none" data-wp-on--click="actions.redeemDoorRow"', $door );
+			$this->assertStringContainsString( 'data-pass-code="MORGANA" data-wp-on--click="actions.redeemDoorRow"', $door );
+		} finally {
+			$this->forget_promoter_team();
+		}
+
+		$template = $this->source( 'templates/guest-list-door.php' );
+		$this->assertStringContainsString( 'data-wp-on--click="actions.undoDoorGroupLast"', $template, 'A party row undoes its last check-in.' );
+		foreach ( preg_grep( '/data-door-undo/', explode( "\n", $template ) ) as $line ) {
+			$this->assertStringNotContainsString( 'data-confirm', $line, 'Undo is one tap, no dialog.' );
+		}
+
+		$context = extrachill_events_door_row_context(
+			array(
+				'kind'       => 'guest',
+				'code'       => 'MORGAN',
+				'checked_in' => true,
+				'can_undo'   => true,
+			),
+			0
+		);
+		$this->assertNull( $context['undoDisplay'] );
+		$this->assertSame( 'none', extrachill_events_door_row_context( array( 'checked_in' => true ), 0 )['undoDisplay'] );
+		$this->assertSame( 'none', extrachill_events_door_row_context( array( 'can_undo' => true ), 0 )['undoDisplay'], 'Nothing to undo before a check-in.' );
+
+		$group = extrachill_events_door_group_context(
+			array(
+				array(
+					'kind'       => 'guest',
+					'code'       => 'JAKE',
+					'checked_in' => true,
+					'can_undo'   => true,
+				),
+				array(
+					'kind'       => 'guest',
+					'code'       => 'JAKE1',
+					'checked_in' => true,
+				),
+				array(
+					'kind' => 'guest',
+					'code' => 'JAKE2',
+				),
+			),
+			0
+		);
+		$this->assertSame(
+			array(
+				array(
+					'userId'   => 0,
+					'passCode' => 'JAKE',
+				),
+			),
+			$group['groupUndo']
+		);
+		$this->assertNull( $group['undoDisplay'] );
+	}
+
 	/** One buyer with four tickets (one in) and a guest +2. */
 	private function seed_headcount_rows(): void {
 		$rows = array();
