@@ -19,7 +19,7 @@ class QRCodeAbility {
 	/**
 	 * Maximum logo backing width as a share of the QR code area (quiet zone excluded).
 	 */
-	private const LOGO_BOX_RATIO = 0.2;
+	private const LOGO_BOX_RATIO = 0.24;
 
 	/**
 	 * Logo source files larger than this are ignored (plain QR fallback).
@@ -340,7 +340,7 @@ class QRCodeAbility {
 			) : null;
 		}
 
-		// Error correction is always High above, which a <=20% center logo requires.
+		// Error correction is always High above, which a <=24% center logo requires.
 		$logo_requested = array_key_exists( 'logo', $input ) && ! self::logo_is_empty( $input['logo'] );
 		$logo_path      = $logo_requested && ! $art_image ? $this->resolve_logo_path( $input['logo'] ) : null;
 		$logo_applied   = false;
@@ -647,7 +647,8 @@ class QRCodeAbility {
 	 */
 	public function resolve_logo_path( $logo ): ?string {
 		if ( true === $logo || ( is_string( $logo ) && 'default' === strtolower( trim( $logo ) ) ) ) {
-			return $this->validated_image_path( self::default_logo_path() );
+			$default = self::default_logo_path();
+			return null === $default ? null : $this->validated_image_path( $default );
 		}
 		if ( is_int( $logo ) || ( is_string( $logo ) && ctype_digit( trim( $logo ) ) ) ) {
 			return $this->attachment_logo_path( (int) $logo );
@@ -659,10 +660,16 @@ class QRCodeAbility {
 	}
 
 	/**
-	 * Absolute path of the plugin-shipped Extra Chill brand mark (dark ink).
+	 * Absolute path of the network's canonical brand logo (dark ink), or null.
+	 *
+	 * Resolves through the BrandTokens `logo_path` source so the wordmark is
+	 * declared in one place. Null (asset missing) yields the plain QR code.
 	 */
-	public static function default_logo_path(): string {
-		return dirname( __DIR__, 2 ) . '/assets/images/extra-chill-logo.png';
+	public static function default_logo_path(): ?string {
+		if ( ! function_exists( 'ExtraChillNetwork\\OgCards\\brand_logo_path' ) ) {
+			require_once dirname( __DIR__ ) . '/og-cards/brand-tokens.php';
+		}
+		return \ExtraChillNetwork\OgCards\brand_logo_path();
 	}
 
 	/**

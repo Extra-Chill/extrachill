@@ -14,6 +14,7 @@
 
 declare( strict_types=1 );
 
+use function ExtraChillNetwork\OgCards\brand_logo_path;
 use function ExtraChillNetwork\OgCards\inverse_logo_path;
 use function ExtraChillNetwork\OgCards\main_site_upload_path;
 use function ExtraChillNetwork\OgCards\provide_tokens;
@@ -103,6 +104,7 @@ class BrandTokensLogoTest extends WP_UnitTestCase {
 		$this->assertIsString( $tokens['logo_path'] );
 		$this->assertFileExists( $tokens['logo_path'] );
 		$this->assertSame( $this->seeded_logo_path, $tokens['logo_path'] );
+		$this->assertSame( brand_logo_path(), $tokens['logo_path'] );
 	}
 
 	/**
