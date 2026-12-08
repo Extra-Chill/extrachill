@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.53.2] - 2026-12-08
+
+### Changed
+- resolve QR default logo through brand logo token
+
 ## [2.53.1] - 2026-12-07
 
 ### Fixed
