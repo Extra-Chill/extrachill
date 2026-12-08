@@ -134,7 +134,9 @@ describe( 'open a host screen section', () => {
 	} );
 
 	it( 'opens the collapsible the action row link points at', () => {
-		global.__ecElement = document.querySelector( 'a[href="#ec-import-list"]' );
+		global.__ecElement = document.querySelector(
+			'a[href="#ec-import-list"]'
+		);
 
 		actions.openHostSection();
 
@@ -148,7 +150,9 @@ describe( 'open a host screen section', () => {
 
 		actions.openHostSection();
 
-		expect( document.getElementById( 'ec-import-list' ).open ).toBe( false );
+		expect( document.getElementById( 'ec-import-list' ).open ).toBe(
+			false
+		);
 	} );
 } );
 
@@ -242,7 +246,10 @@ describe( 'find a name', () => {
 
 		filter( 'pat', context );
 
-		expect( context ).toEqual( { doorQuery: 'keep', doorVisible: [ 'x' ] } );
+		expect( context ).toEqual( {
+			doorQuery: 'keep',
+			doorVisible: [ 'x' ],
+		} );
 	} );
 } );
 
@@ -381,5 +388,72 @@ describe( 'find a name across list sections', () => {
 
 		expect( guests.hidden ).toBe( false );
 		expect( wholy.hidden ).toBe( false );
+	} );
+} );
+
+describe( "find a name: I'm with the band (extrachill#2389)", () => {
+	let input;
+
+	function filter( value ) {
+		input.value = value;
+		global.__ecContext = { doorQuery: '', doorVisible: [] };
+		actions.filterDoorList( { target: input } );
+	}
+
+	beforeEach( () => {
+		document.body.innerHTML = `
+			<input type="search" data-door-list-filter data-no-match="No names match." aria-controls="rows">
+			<ul id="rows">
+				<li class="ec-door-list__row" data-door-group="g-0" data-door-band="door test band"><span class="ec-door-list__name">Skippy Roadie Ray</span><span class="ec-door-list__status">Door Test Band · <span data-door-count="band" data-door-band="door test band" data-in="0" data-total="8">0 of 8 in</span></span></li>
+				<li class="ec-door-list__row" data-door-group="g-1" data-door-band="door test band" data-door-in><span class="ec-door-list__name">Amy Drums</span></li>
+				<li class="ec-door-list__row" data-door-group="g-2"><span class="ec-door-list__name">Bandit Lee</span><span class="ec-door-list__status">Added by Door Test Band</span></li>
+				<li class="ec-door-list__row" data-door-group="g-3"><span class="ec-door-list__name">Pat Smith</span></li>
+			</ul>`;
+		input = document.querySelector( 'input' );
+	} );
+
+	it( 'reads each row band from data-door-band', () => {
+		const { readDoorRows } = require( './guest-list-management' );
+		expect(
+			readDoorRows( document.getElementById( 'rows' ) ).map(
+				( row ) => row.band
+			)
+		).toEqual( [ 'door test band', 'door test band', '', '' ] );
+	} );
+
+	it( "finds every one of the band's guests, checked in or not", () => {
+		filter( 'Door Test Band' );
+
+		expect( global.__ecContext.doorVisible ).toEqual( [ 'g-0', 'g-1' ] );
+		expect( global.__ecContext.doorFilterStatus ).toBe( '' );
+	} );
+
+	it( 'matches part of the band name, case and accent blind', () => {
+		filter( 'TEST BÁND' );
+		expect( global.__ecContext.doorVisible ).toEqual( [ 'g-0', 'g-1' ] );
+	} );
+
+	it( 'still finds names, and does not match other source lines', () => {
+		filter( 'band' );
+		expect( global.__ecContext.doorVisible ).toEqual( [
+			'g-0',
+			'g-1',
+			'g-2',
+		] );
+
+		filter( 'pat' );
+		expect( global.__ecContext.doorVisible ).toEqual( [ 'g-3' ] );
+	} );
+
+	it( 'matchingDoorGroups ignores a missing band', () => {
+		expect(
+			matchingDoorGroups(
+				[
+					{ group: 'a', name: 'Sam', band: 'slim soul' },
+					{ group: 'b', name: 'Pat' },
+				],
+				'soul'
+			)
+		).toEqual( [ 'a' ] );
 	} );
 } );

@@ -489,6 +489,14 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 		$jake = $this->db->passes[0]['code'];
 		$this->assertTrue( extrachill_events_party_remove_guest_list_name( $slim, $jake )['removed'] );
 		$this->assertSame( 1, extrachill_events_list_guest_list_parties( self::EVENT_ID )['parties'][0]['spots_left'] );
+
+		// The door reads each band's spots for "N of M in" (extrachill#2389).
+		$spots = array();
+		foreach ( extrachill_events_door_list_guest_rows( self::EVENT_ID ) as $row ) {
+			$spots[ $row['source'] ] = $row['party_spots'];
+		}
+		$this->assertSame( 3, $spots['Slim S.O.U.L.'] );
+		$this->assertSame( 1, $spots['Druzin Mgmt'] );
 	}
 
 	public function test_effective_allotment_math(): void {
@@ -646,6 +654,7 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 
 		$this->assertSame( array( 'Jake (Slim S.O.U.L.)', 'Comp', 'Walk-up' ), array_column( $rows, 'label' ) );
 		$this->assertSame( array( 'Slim S.O.U.L.', '', '' ), array_column( $rows, 'source' ) );
+		$this->assertSame( array( null, null, null ), array_column( $rows, 'party_spots' ), 'Allotments off: the door counts the band\'s names, not spots (extrachill#2389).' );
 		$this->assertSame( array( '', 'Lo-Fi Host', '' ), array_column( $rows, 'added_by' ), 'Host comps keep "Added by".' );
 
 		// The verify page resolves the same source from the pass row.

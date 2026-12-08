@@ -995,6 +995,39 @@ describe( 'Door view headcount (extrachill#2231)', () => {
 		).toBe( '2 of 7 in' );
 	} );
 
+	it( 'counts a band guest on every counter of that band only (extrachill#2389)', () => {
+		document.body.innerHTML =
+			'<div id="ec-guest-list-door">' +
+			'<strong data-door-count="all" data-in="0" data-total="10">0 of 10 in</strong>' +
+			'<details open data-door-section="guest_list">' +
+			'<summary><span data-door-count="section" data-in="0" data-total="10">0 of 10 in</span></summary>' +
+			'<ul><li class="ec-door-list__row" id="ray" data-door-band="door test band">Ray <span data-door-count="band" data-door-band="door test band" data-in="7" data-total="8">7 of 8 in</span></li>' +
+			'<li class="ec-door-list__row" id="amy" data-door-band="door test band">Amy <span data-door-count="band" data-door-band="door test band" data-in="7" data-total="8">7 of 8 in</span></li>' +
+			'<li class="ec-door-list__row" id="sam" data-door-band="slim soul">Sam <span data-door-count="band" data-door-band="slim soul" data-in="0" data-total="2">0 of 2 in</span></li>' +
+			'<li class="ec-door-list__row" id="pat">Pat</li></ul>' +
+			'</details>' +
+			'</div>';
+
+		countDoorCheckIn( document.getElementById( 'ray' ), true );
+		expect( counts() ).toEqual( [
+			'1 of 10 in',
+			'1 of 10 in',
+			'8 of 8 in',
+			'8 of 8 in',
+			'0 of 2 in',
+		] );
+
+		countDoorCheckIn( document.getElementById( 'pat' ), true );
+		countDoorCheckIn( document.getElementById( 'amy' ), true );
+		expect( counts() ).toEqual( [
+			'3 of 10 in',
+			'3 of 10 in',
+			'8 of 8 in',
+			'8 of 8 in',
+			'0 of 2 in',
+		] );
+	} );
+
 	it( 'Check in counts the row once, not again for a row already in', async () => {
 		mockFetch( () =>
 			Promise.resolve( respond( { already_redeemed: false } ) )
