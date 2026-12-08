@@ -92,9 +92,22 @@ jq -c '.executions[].parsed.tool_observability.calls[] | {sequence, turn, tool_n
 
 `.codebox/agent-task-artifacts/docs-agent-completion-report.json` is the deterministic completion check: the source-delta coverage and whether docs changed.
 
-## Human review is required
+## Review and auto-merge
 
-A green run means the agent finished, its edits applied, and the drift checks passed. It does not mean the docs are right. Never auto-merge a docs PR. Before merging:
+A green run means the agent finished, its edits applied, and the drift checks passed. It does not mean the docs are right. The real risk is the agent stripping accurate content, so only small, docs-only PRs merge without a human.
+
+`.github/workflows/docs-agent-automerge.yml` runs `plugins/extrachill-docs/scripts/docs-agent-automerge.py` when `Homeboy` or `User docs voice` finishes on a `docs-agent/` branch, every 30 minutes, and on manual dispatch (dry run by default). It squash-merges a Docs Agent PR only when all of these gates pass:
+
+1. The homeboy-ci app opened it, and the head branch starts with `docs-agent/`.
+2. Every changed file, including the old path of a rename, is under `plugins/<component>/docs/user/`. The component comes from the branch (`docs-agent/<component>-user-docs[-<12hex>]`) or the title (`docs(<component>): ...`). If both name a component, they must match.
+3. Deleted lines are no more than added lines, and no more than 10. The thresholds (`MAX_DELETIONS`, `REQUIRED_CHECKS`) sit at the top of the script.
+4. `homeboy / Components`, `Site infrastructure` and `User docs voice` are green on the head commit.
+
+The merge uses the homeboy-ci app token, so the push to `main` triggers `release.yml` like any other merge. A `docs:` commit does not cut a release. The docs go live with the component's next normal deploy. When several docs PRs are open for one component, the oldest merges first, and at most one per component merges per run. A newer PR waits while an older one is still running checks. If a newer PR conflicts after the older one merges, the next Docs Agent run rebuilds it on current `main`.
+
+A PR that fails a gate stays open with one comment, `Docs Agent auto-merge: held for human review`, listing the gates that held it. The comment is updated in place when the PR is re-evaluated. A PR only waiting on checks gets no comment.
+
+A held PR needs a human review. Before merging it:
 
 1. Read the whole diff, especially the removed lines. Maintenance must keep accurate content. Every deletion or rewrite should be backed by the plugin source: the feature is gone, or a value changed.
 2. Check that concrete examples and numbers were kept, such as fees, limits, notice periods, and worked examples. Replacing a correct value with "check the tab" is a regression. For example, shop PR #1493 removed the Lifetime Membership and Event Boost sections and the $25 fee example.

@@ -1,0 +1,61 @@
+name: Docs Agent auto-merge
+
+# Squash-merges Docs Agent PRs (homeboy-ci app, docs-agent/ branches) that pass
+# the deterministic gates in plugins/extrachill-docs/scripts/docs-agent-automerge.py:
+# author, paths under plugins/<component>/docs/user/, a deletion limit, and the
+# required checks. Anything else stays open with one comment naming the gate.
+# Policy: plugins/extrachill-docs/docs/docs-agent-runner.md ("Review and auto-merge").
+#
+# Runs from main only (workflow_run, schedule, dispatch), so PR code never runs
+# with the app token. It re-evaluates every open docs-agent/ PR each time, so a
+# force-pushed branch is judged on its current head.
+
+on:
+  workflow_run:
+    workflows: [Homeboy, User docs voice]
+    types: [completed]
+  schedule:
+    - cron: '*/30 * * * *'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Report decisions without merging or commenting
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: docs-agent-automerge
+  cancel-in-progress: false
+
+jobs:
+  automerge:
+    # Skip workflow_run events from non-docs branches; the scan is cheap but noisy.
+    if: >-
+      github.event_name != 'workflow_run' ||
+      startsWith(github.event.workflow_run.head_branch, 'docs-agent/')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          ref: main
+      # Merging as the homeboy-ci app (not github.token) makes the push to
+      # main trigger release.yml like any other merge.
+      - name: Mint homeboy-ci app token
+        id: app-token
+        uses: actions/create-github-app-token@v2
+        with:
+          app-id: ${{ secrets.HOMEBOY_APP_ID }}
+          private-key: ${{ secrets.HOMEBOY_APP_PRIVATE_KEY }}
+      - name: Evaluate and merge
+        env:
+          GH_TOKEN: ${{ steps.app-token.outputs.token }}
+          DRY_RUN: ${{ github.event_name == 'workflow_dispatch' && inputs.dry_run }}
+        run: |
+          if [ "$DRY_RUN" = "true" ]; then
+            python3 plugins/extrachill-docs/scripts/docs-agent-automerge.py --dry-run
+          else
+            python3 plugins/extrachill-docs/scripts/docs-agent-automerge.py
+          fi
