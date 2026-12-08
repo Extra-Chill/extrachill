@@ -53,7 +53,11 @@
  * Interactive through the `extrachill/events` store (extrachill#2030):
  * Check in (`actions.redeemDoorRow`, assets/js/interactivity/rsvp-pass.js)
  * posts to extrachill/redeem-event-pass and counts the person in
- * (`countDoorCheckIn`, `[data-door-count]`); Find a name and Remove
+ * (`countDoorCheckIn`, `[data-door-count]`) only once the server confirms.
+ * A tap that does not save (no connection, or a refusal) leaves Check in
+ * in place and shows a high-contrast inline error on the row
+ * (`[data-door-row-error]`, "Didn't save, no connection. Tap to try
+ * again.") until the next tap (extrachill#2390). Find a name and Remove
  * confirms come from assets/js/interactivity/guest-list-management.js.
  *
  * Theme classes plus the door rules in assets/css/single-event.css,
@@ -169,6 +173,7 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 										<button type="button" class="button-success button-medium ec-door-list__redeem"<?php echo $door_all_in ? ' style="display:none"' : ''; ?> data-wp-on--click="actions.redeemDoorGroupNext" data-wp-bind--disabled="context.busy" data-wp-style--display="context.redeemDisplay"><?php esc_html_e( 'Check in one more', 'extrachill-events' ); ?></button>
 										<button type="button" class="button-success button-medium ec-door-list__checked-in" disabled<?php echo $door_all_in ? '' : ' style="display:none"'; ?> data-wp-style--display="context.checkedDisplay"><?php esc_html_e( 'All checked in', 'extrachill-events' ); ?></button>
 									</span>
+									<p class="notice notice-error" role="alert" hidden data-door-row-error data-wp-bind--hidden="!context.rowError" data-wp-text="context.rowMessage"></p>
 									<?php if ( $door_rest ) : ?>
 										<details class="ec-door-list__rest">
 											<summary><?php esc_html_e( 'Name the rest', 'extrachill-events' ); ?></summary>
@@ -238,6 +243,9 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 										</details>
 									<?php endif; ?>
 								</span>
+								<?php if ( ! $door_row['checked_in'] ) : ?>
+									<p class="notice notice-error" role="alert" hidden data-door-row-error data-wp-bind--hidden="!context.rowError" data-wp-text="context.rowMessage"></p>
+								<?php endif; ?>
 							</li>
 						<?php endforeach; ?>
 					</ul>
