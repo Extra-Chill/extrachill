@@ -9,6 +9,9 @@
     },
     "tests/managed-qr-custom-slugs-smoke.php": {
       "environment": "standalone-php"
+    },
+    "tests/short-links-naming-smoke.php": {
+      "environment": "standalone-php"
     }
   }
 }

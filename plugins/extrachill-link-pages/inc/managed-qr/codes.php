@@ -1,6 +1,6 @@
 <?php
 /**
- * Team-owned managed QR codes. Storage is confined to the link-pages site.
+ * Team-owned Short Links (managed QR codes). Storage is confined to the link-pages site.
  *
  * @package ExtraChillLinkPages
  */
@@ -442,11 +442,11 @@ function ec_managed_qr_present( WP_Post $post ): array {
  */
 function ec_managed_qr_execute( string $operation, array $input ) {
 	if ( ! get_current_user_id() ) {
-		return new WP_Error( 'qr_forbidden', 'Sign in to manage team QR codes.', array( 'status' => 403 ) );
+		return new WP_Error( 'qr_forbidden', 'Sign in to manage team short links.', array( 'status' => 403 ) );
 	}
 	$blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'link_pages' ) : 0;
 	if ( ! $blog_id ) {
-		return new WP_Error( 'qr_storage_unavailable', 'QR storage is unavailable.' );
+		return new WP_Error( 'qr_storage_unavailable', 'Short link storage is unavailable.' );
 	}
 	switch_to_blog( $blog_id );
 	try {
@@ -507,7 +507,7 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 	if ( 'create' !== $operation ) {
 		$post = get_post( (int) ( $input['id'] ?? 0 ) );
 		if ( ! $post instanceof WP_Post || 'ec_qr_code' !== $post->post_type || 'publish' !== $post->post_status ) {
-			return new WP_Error( 'qr_not_found', 'QR code unavailable.', array( 'status' => 404 ) );
+			return new WP_Error( 'qr_not_found', 'Short link unavailable.', array( 'status' => 404 ) );
 		}
 		$type = (string) get_post_meta( $post->ID, 'team_type', true );
 		$team = (int) get_post_meta( $post->ID, 'team_id', true );
@@ -558,7 +558,7 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 				if ( ! $usage['unlimited'] && $usage['used'] >= $usage['quota'] ) {
 					return new WP_Error(
 						'qr_quota',
-						sprintf( "You've used %1\$d/%2\$d free QR codes. Supporters get unlimited QR codes and no ads.", $usage['used'], $usage['quota'] ),
+						sprintf( "You've used %1\$d/%2\$d free short links. Supporters get unlimited short links and no ads.", $usage['used'], $usage['quota'] ),
 						array_merge( array( 'status' => 409 ), $usage )
 					);
 				}
@@ -603,7 +603,7 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 				}
 				$created = get_post( $id );
 				if ( ! $created instanceof WP_Post ) {
-					return new WP_Error( 'qr_create_failed', 'Could not read created QR code.' );
+					return new WP_Error( 'qr_create_failed', 'Could not read created short link.' );
 				}
 				// Never hand back a different URL than requested (e.g. a silently suffixed "-2").
 				if ( $created->post_name !== $code ) {
@@ -617,7 +617,7 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 		);
 	}
 	if ( 'delete' === $operation && $post ) {
-		return wp_trash_post( $post->ID ) ? array( 'deleted' => true ) : new WP_Error( 'qr_delete_failed', 'Could not trash QR code.' );
+		return wp_trash_post( $post->ID ) ? array( 'deleted' => true ) : new WP_Error( 'qr_delete_failed', 'Could not trash short link.' );
 	}
 	if ( 'update' === $operation && $post ) {
 		if ( isset( $input['label'] ) ) {
@@ -648,7 +648,7 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 		}
 	}
 	$current = $post instanceof WP_Post ? get_post( $post->ID ) : null;
-	return $current instanceof WP_Post ? ec_managed_qr_present( $current ) : new WP_Error( 'qr_invalid_operation', 'Invalid QR operation.' );
+	return $current instanceof WP_Post ? ec_managed_qr_present( $current ) : new WP_Error( 'qr_invalid_operation', 'Invalid short link operation.' );
 }
 
 /**
@@ -700,14 +700,21 @@ function ec_managed_qr_public_route( $route, string $path ) {
 
 /** Register deliberate core abilities transport, with team checks inside callbacks. */
 function ec_register_managed_qr_abilities(): void {
-	foreach ( array( 'create', 'list', 'update', 'delete', 'get-stats' ) as $operation ) {
+	$labels = array(
+		'create'    => 'Create short link',
+		'list'      => 'List short links',
+		'update'    => 'Update short link',
+		'delete'    => 'Delete short link',
+		'get-stats' => 'Get short link stats',
+	);
+	foreach ( $labels as $operation => $label ) {
 		// abilities-docs: extrachill/create-managed-qr-code, extrachill/list-managed-qr-code, extrachill/update-managed-qr-code.
 		// abilities-docs: extrachill/delete-managed-qr-code, extrachill/get-stats-managed-qr-code.
 		wp_register_ability(
 			'extrachill/' . $operation . '-managed-qr-code',
 			array(
-				'label'               => ucfirst( $operation ) . ' managed QR code',
-				'description'         => 'Manage team-owned QR codes. Hit counts represent fan reach over the analytics retention window (90 days): scans is the total, split into qr_scans (QR scans, ?src=qr) and link_clicks (shared short-link clicks); codes created before attribution count every hit as a QR scan. Pass the returned qr_input (short_url plus the optional center logo, or style "art" with image/dot/strength when an art photo is set) to extrachill/generate-qr-code for a PNG. Short extrachill.link URLs make clean, low-density art QRs.',
+				'label'               => $label,
+				'description'         => 'Manage team-owned short links: extrachill.link short URLs whose destination stays editable after sharing. Every short link has a QR version: pass the returned qr_input (url carries ?src=qr for attributed links, plus the optional center logo, or style "art" with image/dot/strength when an art photo is set) to extrachill/generate-qr-code for a PNG; short URLs make clean, low-density art QRs. Hit counts represent fan reach over the analytics retention window (90 days): scans is the total, split into qr_scans (QR scans, ?src=qr) and link_clicks (shared short-link clicks); short links created before attribution count every hit as a QR scan.',
 				'category'            => 'site',
 				'input_schema'        => array(
 					'type'       => 'object',
