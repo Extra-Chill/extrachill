@@ -15,7 +15,8 @@
  *   - REST 5xx rate         extrachill/get-rest-5xx-summary
  *   - Queue health          datamachine/get-jobs-summary
  *   - Digest subscribers    extrachill/local-scene-digest-subscriber-summary
- *                           (network-wide total, shown on the events site row)
+ *                           (network-wide total, shown on the events site row;
+ *                           read from the events site whatever --url is used)
  *   - Content inventory     wp_count_posts (core read, per registered type)
  *
  * Where an ability is not present on the install, the corresponding cell is
@@ -45,6 +46,12 @@ class HealthCommand {
 	 * @var string
 	 */
 	const GAP = 'not instrumented';
+
+	/**
+	 * Events-owned digest summary ability. Registered only where extrachill-events
+	 * is active (the events site), so other bootstraps read it cross-site.
+	 */
+	const DIGEST_ABILITY = 'extrachill/local-scene-digest-subscriber-summary';
 
 	/**
 	 * Traffic fields composed per site, in output order.
@@ -131,7 +138,6 @@ class HealthCommand {
 			'errors'     => function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/get-php-error-summary' ) : null,
 			'rest_5xx'   => function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/get-rest-5xx-summary' ) : null,
 			'jobs'       => function_exists( 'wp_get_ability' ) ? wp_get_ability( 'datamachine/get-jobs-summary' ) : null,
-			'digest'     => function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/local-scene-digest-subscriber-summary' ) : null,
 		);
 
 		// The error log is host-wide. Queue storage is site-owned, and the jobs
@@ -149,8 +155,11 @@ class HealthCommand {
 
 		// Local Scene digest subscriptions are a network-wide count owned by
 		// extrachill-events; the scorecard shows it on the events site row only.
-		$events_blog_id     = $this->get_events_blog_id();
-		$digest_subscribers = $this->compose_digest_subscribers( $abilities['digest'] );
+		// The ability lives on the events site, so it is resolved there rather
+		// than in the bootstrap site's registry.
+		$events_blog_id      = $this->get_events_blog_id();
+		$digest_subscribers  = $this->compose_digest_subscribers( $this->fetch_digest_summary( $events_blog_id ) );
+		$abilities['digest'] = self::GAP !== $digest_subscribers;
 
 		$records = array();
 		foreach ( $this->get_network_sites() as $blog_id => $hostname ) {
@@ -564,23 +573,44 @@ class HealthCommand {
 	/**
 	 * Compose the network-wide confirmed Local Scene digest subscriber total.
 	 *
-	 * Reads extrachill/local-scene-digest-subscriber-summary, which counts
-	 * through the extrachill-users aggregate reader (no audience, no SQL here).
+	 * Validates the extrachill/local-scene-digest-subscriber-summary payload,
+	 * which counts through the extrachill-users aggregate reader (no audience,
+	 * no SQL here).
 	 *
-	 * @param \WP_Ability|null $ability Digest summary ability (or null if absent).
+	 * @param mixed $result Owner payload, WP_Error, or null when unresolvable.
 	 * @return mixed Integer subscriber total, or the GAP sentinel.
 	 */
-	private function compose_digest_subscribers( $ability ) {
-		if ( ! $ability ) {
-			return self::GAP;
-		}
-
-		$result = $ability->execute( array() );
+	private function compose_digest_subscribers( $result ) {
 		if ( is_wp_error( $result ) || ! is_array( $result ) || ! isset( $result['total_subscribers'] ) || ! is_int( $result['total_subscribers'] ) ) {
 			return self::GAP;
 		}
 
 		return $result['total_subscribers'];
+	}
+
+	/**
+	 * Read the digest summary from the events site that owns the ability.
+	 *
+	 * On the events bootstrap the ability is executed in-process. Elsewhere the
+	 * ability is not in this request's registry (extrachill-events is active only
+	 * on the events site), so it is read through the network cross-site helper,
+	 * which routes to the events site's own bootstrap. wp_has_ability() is used
+	 * instead of wp_get_ability() so a miss never emits a missing-ability notice.
+	 *
+	 * @param int $events_blog_id Events site blog ID.
+	 * @return mixed Owner payload, WP_Error, or null when unresolvable.
+	 */
+	private function fetch_digest_summary( $events_blog_id ) {
+		if ( get_current_blog_id() === $events_blog_id && function_exists( 'wp_has_ability' ) && wp_has_ability( self::DIGEST_ABILITY ) ) {
+			$ability = wp_get_ability( self::DIGEST_ABILITY );
+			return $ability ? $ability->execute( array() ) : null;
+		}
+
+		if ( $events_blog_id <= 0 || ! function_exists( 'ec_cross_site_rest_request' ) ) {
+			return null;
+		}
+
+		return ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/' . self::DIGEST_ABILITY . '/run' );
 	}
 
 	/**

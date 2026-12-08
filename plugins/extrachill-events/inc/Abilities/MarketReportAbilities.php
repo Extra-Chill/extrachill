@@ -189,7 +189,9 @@ class MarketReportAbilities {
 					return current_user_can( 'manage_options' );
 				},
 				'meta'                => array(
-					'show_in_rest' => false,
+					// Exposed so `platform health` on other sites can read it
+					// from the events bootstrap via ec_cross_site_rest_request().
+					'show_in_rest' => true,
 					'annotations'  => array(
 						'readonly'    => true,
 						'idempotent'  => true,
