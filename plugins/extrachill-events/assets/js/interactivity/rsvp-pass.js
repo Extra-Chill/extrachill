@@ -263,6 +263,29 @@ export function doorScanMessage( response ) {
 }
 
 /**
+ * The line under ALREADY IN when a door tap finds the name already checked
+ * in by another phone (extrachill#2387): "Checked in 10:42 pm · Wholly
+ * Ticket". The time is the response's formatted `redeemed_time`, or a
+ * `redeemed_at` that is already formatted (a standing list check-in); a raw
+ * MySQL datetime is never shown.
+ *
+ * @param {Object|null} response redeem-event-pass response.
+ * @param {string}      source   Where the row came from (`context.doorSource`).
+ * @return {string} Line.
+ */
+export function doorAlreadyInText( response, source ) {
+	let time = ( response && response.redeemed_time ) || '';
+	const at = ( response && response.redeemed_at ) || '';
+	if ( ! time && at && ! /^\d{4}-\d{2}-\d{2}/.test( at ) ) {
+		time = at;
+	}
+	const line = time
+		? text( 'checkedInAt', 'Checked in %s' ).replace( '%s', time )
+		: text( 'checkedIn', 'Checked in' );
+	return source ? line + ' · ' + source : line;
+}
+
+/**
  * Whether a redeem-event-pass answer confirms the check-in
  * (extrachill#2390). The ability always returns `already_redeemed`; any
  * other 200 body (a captive portal page, an empty proxy reply) is not a
@@ -658,7 +681,19 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 					}
 					context.checkedIn = true;
 					context.redeemDisplay = 'none';
-					context.checkedDisplay = null;
+					// Another phone got there first: ALREADY IN with the time
+					// and source, not a plain Checked in (extrachill#2387).
+					const already = !! (
+						response && response.already_redeemed
+					);
+					context.alreadyIn = already;
+					context.alreadyInText = already
+						? doorAlreadyInText(
+								response,
+								context.doorSource || ''
+							)
+						: '';
+					context.checkedDisplay = already ? 'none' : null;
 					context.checkedTitle =
 						response && response.redeemed_at
 							? text( 'checkedInAt', 'Checked in %s' ).replace(
@@ -709,6 +744,8 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 					context.checkedDisplay = 'none';
 					context.checkedTitle = null;
 					context.undoDisplay = 'none';
+					context.alreadyIn = false;
+					context.alreadyInText = '';
 					context.busy = false;
 				} )
 				.catch( ( error ) => {

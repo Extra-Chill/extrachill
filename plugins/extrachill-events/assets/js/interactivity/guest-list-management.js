@@ -28,6 +28,9 @@
  *   with the staffer's name and checks them in. The door then says
  *   "Checked in: Name (walk-up)", counts one more person in, and clears
  *   the search for the next person in line. No dialog.
+ *   No match sets `doorFilterStatus` to "Not on the list", which the door
+ *   shows as a large theme notice (extrachill#2387). Only the name counts
+ *   as a match, never a row's ALREADY IN line.
  *
  * Server half: inc/core/interactivity-rsvp-pass.php
  * (extrachill_events_guest_list_management_interactivity()).
@@ -414,7 +417,7 @@ export const { state, actions } = store( 'extrachill/events', {
 				status =
 					close.length && template.includes( '%s' )
 						? template.replace( '%s', close.join( ', ' ) )
-						: input.getAttribute( 'data-no-match' ) || '';
+						: input.getAttribute( 'data-no-match' ) || 'Not on the list';
 			}
 			context.doorFilterStatus = status;
 

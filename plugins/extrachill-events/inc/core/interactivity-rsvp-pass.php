@@ -69,6 +69,7 @@ function extrachill_events_rsvp_pass_default_state(): array {
 			'badEmail'      => __( 'Check the email address, or leave it blank.', 'extrachill-events' ),
 			/* translators: %s: check-in time. */
 			'checkedInAt'   => __( 'Checked in %s', 'extrachill-events' ),
+			'checkedIn'     => __( 'Checked in', 'extrachill-events' ),
 			/* translators: %s: redemption time. */
 			'redeemedAt'    => __( 'Redeemed %s', 'extrachill-events' ),
 			'redeemed'      => __( 'Redeemed', 'extrachill-events' ),
@@ -111,11 +112,17 @@ function extrachill_events_rsvp_pass_root_attributes( array $context, string $ex
 /**
  * Door list row context: Check in state and the find-a-name group key.
  *
+ * `doorSource` is where the row came from (extrachill_events_door_row_source()),
+ * so a tap answered "already checked in" by another phone can show
+ * ALREADY IN with the time and source (`alreadyIn`, `alreadyInText`,
+ * extrachill#2387).
+ *
  * @param array<string, mixed> $door_row extrachill_events_guest_list_door_rows() row.
  * @param int                  $index    Row position, keys a row without a party.
+ * @param string               $source   extrachill_events_door_row_source() for the row.
  * @return array<string, mixed>
  */
-function extrachill_events_door_row_context( array $door_row, int $index ): array {
+function extrachill_events_door_row_context( array $door_row, int $index, string $source = '' ): array {
 	$checked_in  = ! empty( $door_row['checked_in'] );
 	$is_attendee = 'attendee' === ( $door_row['kind'] ?? '' );
 	// Undo a mis-tapped check-in (extrachill#2391), when this viewer may.
@@ -134,6 +141,9 @@ function extrachill_events_door_row_context( array $door_row, int $index ): arra
 		// Inline "Didn't save" error after a failed tap (extrachill#2390).
 		'rowError'       => false,
 		'rowMessage'     => '',
+		'doorSource'     => $source,
+		'alreadyIn'      => false,
+		'alreadyInText'  => '',
 	);
 }
 

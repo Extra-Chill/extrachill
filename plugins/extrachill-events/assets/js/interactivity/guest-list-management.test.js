@@ -175,7 +175,7 @@ describe( 'find a name', () => {
 
 	beforeEach( () => {
 		document.body.innerHTML = `
-			<input type="search" data-door-list-filter data-no-match="No names match." aria-controls="rows">
+			<input type="search" data-door-list-filter data-no-match="Not on the list" aria-controls="rows">
 			<ul id="rows">
 				<li class="ec-door-list__row" data-door-group="party-1"><span class="ec-door-list__name">José Ramírez</span></li>
 				<li class="ec-door-list__row" data-door-group="party-1"><span class="ec-door-list__name">José Ramírez +1</span></li>
@@ -227,8 +227,35 @@ describe( 'find a name', () => {
 		filter( 'zzz', context );
 
 		expect( context.doorVisible ).toEqual( [] );
-		expect( context.doorFilterStatus ).toBe( 'No names match.' );
+		expect( context.doorFilterStatus ).toBe( 'Not on the list' );
 		expect( rowDisplay( context, 'party-1' ) ).toBe( 'none' );
+	} );
+
+	it( 'says Not on the list without a no-match message on the input (extrachill#2387)', () => {
+		input.removeAttribute( 'data-no-match' );
+		const context = { doorQuery: '', doorVisible: [] };
+
+		filter( 'nobody', context );
+
+		expect( context.doorFilterStatus ).toBe( 'Not on the list' );
+	} );
+
+	it( 'matches the name only, never the ALREADY IN line (extrachill#2387)', () => {
+		document
+			.querySelector( '[data-door-group="ec-door-row-2"]' )
+			.insertAdjacentHTML(
+				'beforeend',
+				'<p class="notice notice-success" data-door-already-in><strong>ALREADY IN</strong> <span>Checked in 10:42 pm · Wholly Ticket</span></p>'
+			);
+		const context = { doorQuery: '', doorVisible: [] };
+
+		filter( 'wholly', context );
+		expect( context.doorVisible ).toEqual( [] );
+		expect( context.doorFilterStatus ).toBe( 'Not on the list' );
+
+		filter( 'pat', context );
+		expect( context.doorVisible ).toEqual( [ 'ec-door-row-2' ] );
+		expect( context.doorFilterStatus ).toBe( '' );
 	} );
 
 	it( 'shows every row again once the query is cleared', () => {
@@ -361,7 +388,7 @@ describe( 'find a name across list sections', () => {
 
 	beforeEach( () => {
 		document.body.innerHTML = `
-			<input type="search" data-door-list-filter data-no-match="No names match." aria-controls="rows">
+			<input type="search" data-door-list-filter data-no-match="Not on the list" aria-controls="rows">
 			<div id="rows">
 				<details open data-door-section="s0">
 					<summary>Guest list (1)</summary>

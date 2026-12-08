@@ -588,6 +588,80 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( '<option value="WholyTickets">', $import, 'Existing lists are suggested.' );
 	}
 
+	// ALREADY IN and Not on the list read at arm's length (extrachill#2387).
+
+	public function test_checked_in_rows_read_already_in_with_time_and_source(): void {
+		$this->enable_guest_list();
+		$this->as_user( self::HOST_ID );
+		$GLOBALS['guest_check_in_test']['door_rows'] = array(
+			array(
+				'kind'          => 'guest',
+				'label'         => 'Avery',
+				'guest_name'    => 'Avery',
+				'code'          => 'AVERY',
+				'status'        => 'redeemed',
+				'source'        => 'Wholly Ticket',
+				'source_kind'   => 'guest_list',
+				'checked_in_at' => '2026-12-18 04:42:00',
+			),
+			array(
+				'kind'        => 'guest',
+				'label'       => 'Bo',
+				'guest_name'  => 'Bo',
+				'code'        => 'BO',
+				'status'      => 'redeemed',
+				'source_kind' => 'guest_list',
+			),
+			array(
+				'kind'        => 'guest',
+				'label'       => 'Pat',
+				'guest_name'  => 'Pat',
+				'code'        => 'PAT',
+				'status'      => 'active',
+				'source_kind' => 'guest_list',
+				'source'      => 'Door Test Band',
+			),
+		);
+
+		$html = $this->host_screen_html();
+
+		$this->assertMatchesRegularExpression( '#<p class="notice notice-success" data-door-already-in data-wp-style--display="context.checkedDisplay"><strong>ALREADY IN</strong> <span>Checked in [^<]+ · Wholly Ticket</span></p>#', $html, 'A checked-in name reads ALREADY IN with its time and source.' );
+		$this->assertStringContainsString( '<strong>ALREADY IN</strong> <span>Checked in · Guest list</span>', $html, 'Without a time the section names the source.' );
+		$this->assertSame( 2, substr_count( $html, 'data-door-already-in data-wp-style--display="context.checkedDisplay"' ), 'Undo hides the load-time ALREADY IN with the Checked in state (extrachill#2391).' );
+		$this->assertStringNotContainsString( 'ec-door-list__checked-in" disabled>', $html, 'No muted Checked in button on a name that was already in at load.' );
+		$this->assertSame( 2, substr_count( $html, '<li class="ec-door-list__row" data-door-in' ), 'Checked-in rows stay marked for sorting.' );
+
+		// Pat is still out: Check in, plus a hidden ALREADY IN for a tap that
+		// finds another phone already checked her in.
+		$this->assertStringContainsString( 'data-pass-code="PAT"', $html );
+		$this->assertStringContainsString( '"doorSource":"Door Test Band"', $html, 'The row knows its source for a late ALREADY IN.' );
+		$this->assertStringContainsString( 'hidden data-door-already-in data-wp-bind--hidden="!context.alreadyIn"><strong>ALREADY IN</strong> <span data-wp-text="context.alreadyInText"></span>', $html );
+
+		// No match: a large notice, not small grey text.
+		$this->assertStringContainsString( 'data-no-match="Not on the list"', $html );
+		$this->assertStringContainsString( '<p class="notice notice-error" role="status" aria-live="polite" hidden data-door-list-filter-status', $html );
+		$this->assertStringNotContainsString( 'No names match.', $html );
+	}
+
+	public function test_already_in_line_names_time_and_source(): void {
+		$this->assertSame( 'Checked in 10:42 pm · Wholly Ticket', extrachill_events_door_checked_in_text( '10:42 pm', 'Wholly Ticket' ) );
+		$this->assertSame( 'Checked in 10:42 pm', extrachill_events_door_checked_in_text( '10:42 pm', '' ) );
+		$this->assertSame( 'Checked in · Door Test Band', extrachill_events_door_checked_in_text( '', 'Door Test Band' ) );
+		$this->assertSame( 'Checked in', extrachill_events_door_checked_in_text( '', '' ) );
+		$this->assertSame( '', extrachill_events_door_time( '' ) );
+
+		$this->assertSame( 'Wholly Ticket', extrachill_events_door_row_source( array( 'source' => 'Wholly Ticket' ), 'Guest list' ), 'The vendor or band wins.' );
+		$this->assertSame( 'Guest list', extrachill_events_door_row_source( array( 'kind' => 'attendee' ), 'Guest list' ), 'Else the section the row sits in.' );
+		$this->assertSame( 'Extra Chill tickets', extrachill_events_door_row_source( array( 'source_kind' => 'ticket' ), 'Extra Chill tickets' ) );
+	}
+
+	public function test_door_answers_keep_full_contrast_in_the_dark(): void {
+		$css = $this->source( 'assets/css/single-event.css' );
+		$this->assertDoesNotMatchRegularExpression( '#\[data-door-in\][^{]*\{[^}]*opacity#', $css, 'Checked-in rows are not faded below 4.5:1.' );
+		$this->assertMatchesRegularExpression( '#\[data-door-already-in\] > strong\s*\{[^}]*font-size:\s*var\(--font-size-xl[^}]*color:\s*var\(--text-color\)#', $css, 'ALREADY IN is large, in the theme text color.' );
+		$this->assertMatchesRegularExpression( '#\[data-door-list-filter-status\]\s*\{[^}]*color:\s*var\(--text-color\)[^}]*font-size:\s*var\(--font-size-xl#', $css, 'Not on the list is large, in the theme text color.' );
+	}
+
 	public function test_host_screen_enqueues_check_in_copy_qr_and_filter_scripts(): void {
 		// Interactivity pieces on the `extrachill/events` store (extrachill#2030).
 		$door = $this->source( 'inc/core/guest-list-door.php' );

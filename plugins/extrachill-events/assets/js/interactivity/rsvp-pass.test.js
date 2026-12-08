@@ -30,6 +30,7 @@ const {
 	restUrl,
 	countDoorCheckIn,
 	doorScanMessage,
+	doorAlreadyInText,
 	doorCheckInError,
 	doorRedeemConfirmed,
 	GUEST_LIST_STORAGE_PREFIX,
@@ -395,6 +396,76 @@ describe( 'RSVP door list check-in', () => {
 		} );
 		expect( context.checkedIn ).toBe( true );
 		expect( context.checkedTitle ).toBeNull();
+	} );
+
+	it( 'shows ALREADY IN with the time and source when another phone checked the name in (extrachill#2387)', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( {
+					already_redeemed: true,
+					redeemed_at: '2026-12-18 04:42:00',
+					redeemed_time: '10:42 pm',
+					name: 'Avery',
+				} )
+			)
+		);
+		const context = rowContext( {
+			userId: 0,
+			passCode: 'AVERY',
+			doorSource: 'Wholly Ticket',
+			alreadyIn: false,
+			alreadyInText: '',
+		} );
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+
+		expect( context.checkedIn ).toBe( true );
+		expect( context.redeemDisplay ).toBe( 'none' );
+		expect( context.alreadyIn ).toBe( true );
+		expect( context.alreadyInText ).toBe(
+			'Checked in 10:42 pm · Wholly Ticket'
+		);
+		// ALREADY IN replaces the plain Checked in button.
+		expect( context.checkedDisplay ).toBe( 'none' );
+	} );
+
+	it( 'keeps the plain Checked in state, not ALREADY IN, for a fresh check-in', async () => {
+		mockFetch( () =>
+			Promise.resolve(
+				respond( {
+					already_redeemed: false,
+					redeemed_at: '2026-12-18 04:42:00',
+					redeemed_time: '10:42 pm',
+				} )
+			)
+		);
+		const context = rowContext( { doorSource: 'Guest list' } );
+		global.__ecContext = context;
+
+		await actions.redeemDoorRow();
+
+		expect( context.alreadyIn ).toBe( false );
+		expect( context.alreadyInText ).toBe( '' );
+		expect( context.checkedDisplay ).toBeNull();
+	} );
+
+	it( 'writes the ALREADY IN line from formatted times only (extrachill#2387)', () => {
+		expect(
+			doorAlreadyInText( { redeemed_time: '10:42 pm' }, 'Door Test Band' )
+		).toBe( 'Checked in 10:42 pm · Door Test Band' );
+		// A standing list check-in sends redeemed_at already formatted.
+		expect( doorAlreadyInText( { redeemed_at: '9:05 pm' }, '' ) ).toBe(
+			'Checked in 9:05 pm'
+		);
+		// A raw MySQL datetime is never shown.
+		expect(
+			doorAlreadyInText(
+				{ redeemed_at: '2026-12-18 04:42:00' },
+				'Guest list'
+			)
+		).toBe( 'Checked in · Guest list' );
+		expect( doorAlreadyInText( null, '' ) ).toBe( 'Checked in' );
 	} );
 
 	it( 're-enables the Check in button when the request fails', async () => {
