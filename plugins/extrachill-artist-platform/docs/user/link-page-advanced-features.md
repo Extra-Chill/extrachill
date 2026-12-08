@@ -62,4 +62,6 @@ If you don't see **Layout**, tab editing isn't available in your page editor. Yo
 
 Use **Customize** for fonts, colors, buttons, and backgrounds. Use **Socials** for your social profile links. The editor's **QR Code** button lets you download a scannable square for posters or merchandise. Test a printed copy with your phone before printing a large batch.
 
+For short links with their own QR codes, choose **Short Links** in the link page editor. Each short link sends visitors to a destination you can change later, even after you share or print it. Free teams can create up to 10 short links; Extra Chill supporters get unlimited short links. When you create a short link, supporters can choose a custom ending for its address. That ending must be 3 to 40 characters, using lowercase letters, numbers, and single hyphens between words. You cannot change it after creation. Short links created without a custom ending receive a random address.
+
 The public page's share button lets visitors copy or share your address.
