@@ -14,7 +14,7 @@
  *    person), the guest list's on/off as small status text ("Guest list
  *    closed to new names" when off: every name already on the list stays
  *    here and checks in, extrachill#2386), and one Find a
- *    name box that filters as you type. One Setup link, only for people who
+ *    name box that filters as you type, with the Scan button beside it. One Setup link, only for people who
  *    may set the show up (extrachill_events_user_can_set_up_event()); door
  *    staff never see it.
  * 3. The named sections (extrachill#1143): the guest list first, then
@@ -51,22 +51,37 @@
  * posting to extrachill/rename-guest-list-passes so each named person
  * gets their own row and checks in on their own.
  *
- * Scan a ticket (extrachill#2355), above the sections: a pass code or an
- * imported buyer's Eventbrite / Wholly Ticket barcode, typed or sent by a
- * scanner, checks that ticket in (`actions.scanDoorTicket`). A second scan
- * says when they checked in; a scan matching nothing on this show says
- * "Not on this list. Search by name."
+ * Scan (extrachill#2409): one compact Scan button (`data-door-scan-toggle`,
+ * `actions.toggleDoorScan`) sits beside Find a name on the same row
+ * (`.ec-door-header__find`). Closed, nothing else scan-related takes room,
+ * so a search's answer (a matching row, ALREADY IN, Not on the list, the
+ * walk-up add) renders right under the box, above the fold at 390x844. The
+ * Scan a ticket form (`form[data-door-scan]`) is display: contents, so its
+ * button joins that row and its panel (`data-door-scan-panel`, open while
+ * `context.scanOpen`) wraps to a full-width line under it. Tapping Scan
+ * opens the panel and starts the camera; tapping it again (it reads Close)
+ * stops the camera and closes the panel.
  *
- * Scan with camera (extrachill#2360): opens the rear camera inline in the
- * scan form, decodes QR and common 1D barcodes, and submits each code
- * through the same form (door-camera piece,
- * assets/js/interactivity/door-camera.js). Stop camera stops it; the text
- * field stays for wedge scanners. The scan result notices (the form's one
- * role=alert / role=status live region) come before the camera in the
- * markup, and while the camera is on (`ec-door-camera--on` on the form)
- * they show in large text right above a height-capped video, with the
- * Scan a ticket field moved below Stop camera, so at 390x844 door staff
- * see "Checked in: Name" and Stop camera without scrolling (extrachill#2370).
+ * Scan a ticket (extrachill#2355), inside the open panel: a pass code or an
+ * imported buyer's Eventbrite / Wholly Ticket barcode, typed in the Ticket
+ * code field or sent by a scanner, checks that ticket in
+ * (`actions.scanDoorTicket`). A second scan says when they checked in; a
+ * scan matching nothing on this show says "Not on this list. Search by
+ * name."
+ *
+ * Camera (extrachill#2360): the rear camera opens inline in the panel,
+ * decodes QR and common 1D barcodes, and submits each code through the same
+ * form (door-camera piece, assets/js/interactivity/door-camera.js). Stop
+ * camera stops it and leaves the panel open with Scan with camera to start
+ * again and the Ticket code field for typing and wedge scanners; if the
+ * camera cannot start, the panel says why and focuses that field. The scan
+ * result notices (the form's one role=alert / role=status live region) come
+ * before the camera in the markup, and while the camera is on
+ * (`ec-door-camera--on` on the form) they show in large text right above a
+ * height-capped video, with Stop camera under it and the Ticket code field
+ * below that, so at 390x844 door staff see "Checked in: Name" and Stop
+ * camera without scrolling (extrachill#2370). While the panel is open the
+ * header scrolls with the page instead of sticking.
  *
  * Walk-ups (extrachill#2392): when Find a name matches nobody, one
  * button reads Add "Name" and check in (`actions.addDoorWalkUp`, from
@@ -155,8 +170,35 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 				<a class="button-secondary button-small" href="<?php echo esc_url( $setup_url ); ?>" data-door-setup-link><?php esc_html_e( 'Setup', 'extrachill-events' ); ?></a>
 			<?php endif; ?>
 		</p>
-		<?php // Always there, even on an empty list, so door staff can find or add a walk-up (extrachill#2392). ?>
-		<input type="search" class="ec-door-header__search" autocomplete="off" placeholder="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" aria-label="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" data-door-list-filter data-wp-on--input="actions.filterDoorList" data-no-match="<?php esc_attr_e( 'Not on the list', 'extrachill-events' ); ?>" data-close-name="<?php /* translators: %s: names on the list spelled one or two letters differently from the search. */ esc_attr_e( 'Not on the list. Close name: %s (different spelling)', 'extrachill-events' ); ?>" aria-controls="ec-guest-list-door-rows">
+		<?php
+		// Find a name and one Scan button share a row (extrachill#2409). Closed,
+		// scanning takes no more room than that button, so a search's answer
+		// renders right under the box. Find a name is always there, even on an
+		// empty list, so door staff can find or add a walk-up (extrachill#2392).
+		?>
+		<div class="ec-door-header__find">
+			<input type="search" class="ec-door-header__search" autocomplete="off" placeholder="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" aria-label="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" data-door-list-filter data-wp-on--input="actions.filterDoorList" data-no-match="<?php esc_attr_e( 'Not on the list', 'extrachill-events' ); ?>" data-close-name="<?php /* translators: %s: names on the list spelled one or two letters differently from the search. */ esc_attr_e( 'Not on the list. Close name: %s (different spelling)', 'extrachill-events' ); ?>" aria-controls="ec-guest-list-door-rows">
+			<?php if ( ! empty( $door_rows ) ) : ?>
+				<form class="ec-door-scan" data-door-scan <?php echo extrachill_events_interactivity_context( extrachill_events_door_scan_context() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?> data-wp-on--submit="actions.scanDoorTicket" data-wp-class--ec-door-camera--on="context.cameraOn" data-wp-class--ec-door-scan--open="context.scanOpen">
+					<button type="button" class="button-primary button-small ec-door-scan__toggle" aria-expanded="false" aria-controls="ec-door-scan-panel" data-door-scan-toggle data-wp-bind--aria-expanded="context.scanOpen" data-wp-on--click="actions.toggleDoorScan"><span data-wp-bind--hidden="context.scanOpen"><?php esc_html_e( 'Scan', 'extrachill-events' ); ?></span><span hidden data-wp-bind--hidden="!context.scanOpen"><?php esc_html_e( 'Close', 'extrachill-events' ); ?></span></button>
+					<div id="ec-door-scan-panel" class="ec-form-stack ec-door-scan__panel" hidden data-door-scan-panel data-wp-bind--hidden="!context.scanOpen">
+						<p class="notice notice-error" role="alert" hidden data-door-camera-error data-wp-bind--hidden="!context.cameraError" data-wp-text="context.cameraMessage"></p>
+						<?php // The one scan result live region sits above the camera so it stays in view while scanning (extrachill#2370). ?>
+						<p class="notice notice-error ec-door-camera__result" role="alert" hidden data-door-scan-result data-wp-bind--hidden="!context.scanError" data-wp-text="context.scanMessage"></p>
+						<p class="notice notice-success ec-door-camera__result" role="status" hidden data-door-scan-result data-wp-bind--hidden="!context.scanSuccess" data-wp-text="context.scanMessage"></p>
+						<div class="ec-door-camera" hidden data-door-camera data-wp-bind--hidden="!context.cameraOn">
+							<video class="ec-door-camera__video" data-door-camera-video playsinline muted aria-label="<?php esc_attr_e( 'Camera view. Hold a ticket code in the frame.', 'extrachill-events' ); ?>"></video>
+							<button type="button" class="button-secondary button-large ec-door-camera__stop" data-door-camera-stop data-wp-on--click="actions.stopDoorCamera"><?php esc_html_e( 'Stop camera', 'extrachill-events' ); ?></button>
+						</div>
+						<button type="button" class="button-primary button-large ec-door-camera__start" data-door-camera-start data-wp-on--click="actions.startDoorCamera" data-wp-bind--hidden="context.cameraOn" data-wp-bind--disabled="context.cameraStarting"><?php esc_html_e( 'Scan with camera', 'extrachill-events' ); ?></button>
+						<?php // Typed codes and wedge scanners (extrachill#2355). ?>
+						<label for="ec-door-scan"><?php esc_html_e( 'Ticket code', 'extrachill-events' ); ?></label>
+						<input type="text" id="ec-door-scan" name="scan_code" maxlength="191" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="<?php esc_attr_e( 'Pass code or ticket barcode', 'extrachill-events' ); ?>">
+						<button type="submit" class="button-success button-medium" data-wp-bind--disabled="context.scanBusy"><?php esc_html_e( 'Check in ticket', 'extrachill-events' ); ?></button>
+					</div>
+				</form>
+			<?php endif; ?>
+		</div>
 		<?php // A clear answer at arm's length: large, high-contrast, not small grey text (extrachill#2387). ?>
 		<p class="notice notice-error" role="status" aria-live="polite" hidden data-door-list-filter-status data-wp-bind--hidden="!context.doorFilterStatus" data-wp-text="context.doorFilterStatus"></p>
 		<?php // No match: one tap adds the typed name as a walk-up and checks them in (extrachill#2392). ?>
@@ -164,23 +206,6 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 		<p class="notice notice-success" role="status" hidden data-door-walk-up-result data-wp-bind--hidden="!context.doorWalkUpDone" data-wp-text="context.doorWalkUpMessage"></p>
 		<p class="notice notice-error" role="alert" hidden data-door-walk-up-result data-wp-bind--hidden="!context.doorWalkUpError" data-wp-text="context.doorWalkUpMessage"></p>
 	</header>
-
-	<?php if ( ! empty( $door_rows ) ) : ?>
-		<form class="ec-form-stack" data-door-scan <?php echo extrachill_events_interactivity_context( extrachill_events_door_scan_context() ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?> data-wp-on--submit="actions.scanDoorTicket" data-wp-class--ec-door-camera--on="context.cameraOn">
-			<label for="ec-door-scan"><?php esc_html_e( 'Scan a ticket', 'extrachill-events' ); ?></label>
-			<input type="text" id="ec-door-scan" name="scan_code" maxlength="191" autocomplete="off" autocapitalize="characters" autocorrect="off" spellcheck="false" enterkeyhint="go" placeholder="<?php esc_attr_e( 'Pass code or ticket barcode', 'extrachill-events' ); ?>">
-			<button type="submit" class="button-success button-medium" data-wp-bind--disabled="context.scanBusy"><?php esc_html_e( 'Check in ticket', 'extrachill-events' ); ?></button>
-			<button type="button" class="button-primary button-large ec-door-camera__start" data-door-camera-start data-wp-on--click="actions.startDoorCamera" data-wp-bind--hidden="context.cameraOn" data-wp-bind--disabled="context.cameraStarting"><?php esc_html_e( 'Scan with camera', 'extrachill-events' ); ?></button>
-			<p class="notice notice-error" role="alert" hidden data-door-camera-error data-wp-bind--hidden="!context.cameraError" data-wp-text="context.cameraMessage"></p>
-			<?php // The one scan result live region sits above the camera so it stays in view while scanning (extrachill#2370). ?>
-			<p class="notice notice-error ec-door-camera__result" role="alert" hidden data-door-scan-result data-wp-bind--hidden="!context.scanError" data-wp-text="context.scanMessage"></p>
-			<p class="notice notice-success ec-door-camera__result" role="status" hidden data-door-scan-result data-wp-bind--hidden="!context.scanSuccess" data-wp-text="context.scanMessage"></p>
-			<div class="ec-door-camera" hidden data-door-camera data-wp-bind--hidden="!context.cameraOn">
-				<video class="ec-door-camera__video" data-door-camera-video playsinline muted aria-label="<?php esc_attr_e( 'Camera view. Hold a ticket code in the frame.', 'extrachill-events' ); ?>"></video>
-				<button type="button" class="button-secondary button-large ec-door-camera__stop" data-door-camera-stop data-wp-on--click="actions.stopDoorCamera"><?php esc_html_e( 'Stop camera', 'extrachill-events' ); ?></button>
-			</div>
-		</form>
-	<?php endif; ?>
 
 	<?php if ( empty( $door_rows ) ) : ?>
 		<?php if ( $has_guest_list ) : ?>

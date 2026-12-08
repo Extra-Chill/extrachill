@@ -297,6 +297,27 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 			sprintf( 'Row said "%s"; time shown: %s; state text contrast %s:1 (wanted Already in, a time, the list, 4.5:1)', dnp_clip( $text, 100 ), 1 === preg_match( '/\d{1,2}:\d{2}/', $text ) ? 'yes' : 'no', (string) ( $row['stateContrast']['ratio'] ?? '?' ) )
 		);
 	}
+	/*
+	 * Results above the fold (extrachill#2409): with scanning collapsed into
+	 * one Scan button beside Find a name, the answer to a search, a matching
+	 * row or the Not on the list notice, sits fully inside the 390x844
+	 * viewport, and no scan field takes room above it.
+	 */
+	foreach ( array(
+		't-fold-already-in'  => array( 'firstRow', 'searching "Already In Avery", the first matching row' ),
+		't-fold-not-on-list' => array( 'notOnList', 'a search with no match ("Zed Nobody"), the Not on the list notice' ),
+	) as $label => $want ) {
+		$seen = dnp_seen( $label );
+		$box  = is_array( $seen ) ? ( $seen[ $want[0] ] ?? null ) : null;
+		$vh   = is_array( $seen ) ? (int) ( $seen['viewportH'] ?? 0 ) : 0;
+		dnp_case(
+			$label,
+			'Results above the fold: after ' . $want[1] . ' is fully on screen at 390x844, right under Find a name, with one Scan button beside the box and no scan field above the answer.',
+			is_array( $seen ) ? ( is_array( $box ) && (int) $box['top'] >= 0 && (int) $box['height'] > 0 && (int) $box['bottom'] <= $vh && ! empty( $seen['sameRow'] ) && empty( $seen['scanFieldVisible'] ) ) : null,
+			array( 'seen' => $seen ),
+			is_array( $seen ) ? sprintf( 'Typed "%s"; answer box %s in a %dpx viewport; Scan beside the box: %s; scan field showing: %s', (string) ( $seen['query'] ?? '' ), is_array( $box ) ? sprintf( 'top %d, bottom %d', (int) $box['top'], (int) $box['bottom'] ) : 'not visible', $vh, empty( $seen['sameRow'] ) ? 'no' : 'yes', empty( $seen['scanFieldVisible'] ) ? 'no' : 'yes' ) : ''
+		);
+	}
 	$same = dnp_seen( 't-same-name' );
 	$same_rows = is_array( $same ) ? (array) $same['rows'] : array();
 	$same_text = array_map( static fn( $r ) => (string) ( $r['text'] ?? '' ), $same_rows );
@@ -600,6 +621,17 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 		is_array( $already ) ? ( 1 === preg_match( '/already checked in/i', (string) $already['status'] ) && empty( $already['button'] ) ) : null,
 		array( 'seen' => $already ),
 		is_array( $already ) ? sprintf( 'Used pass link opened "%s"; status "%s"; Check in button: %s', dnp_clip( (string) $already['heading'], 40 ), (string) $already['status'], empty( $already['button'] ) ? 'no' : 'yes' ) : ''
+	);
+	$scan_closed = dnp_seen( 'p17-scan-closed' );
+	$scan_open   = dnp_seen( 'p17-scan-open' );
+	dnp_case(
+		'p17-scan-button',
+		'Path 17: scanning sits behind one Scan button; closed, no code field or Check in ticket shows, and one tap opens the Ticket code field with Check in ticket (extrachill#2409).',
+		is_array( $scan_closed ) && is_array( $scan_open ) ? ( ! empty( $scan_closed['toggle'] ) && empty( $scan_closed['field'] ) && empty( $scan_closed['checkIn'] ) && ! empty( $scan_open['panel'] ) && ! empty( $scan_open['field'] ) && ! empty( $scan_open['checkIn'] ) && 'true' === (string) ( $scan_open['expanded'] ?? '' ) ) : null,
+		array(
+			'closed' => $scan_closed,
+			'open'   => $scan_open,
+		)
 	);
 	dnp_case(
 		'p17-scan-barcode',

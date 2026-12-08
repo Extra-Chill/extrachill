@@ -63,8 +63,9 @@ refuses for a sandbox reason.
 | 14 | Bands: owner invites; band fills its last spot, hits its limit, asks for more | owner, band | band passes = spots |
 | 15 | Manager removes a name; the door stops showing it | manager, door | pass revoked |
 | 16 | Guest list off mid-night: the door still works | manager, door | names stay; check-ins land |
-| 17 | Pass QR at `/rsvp-verify/` (check in; already used); scan a Wholly barcode; a code not on the list | door | check-ins table; "Not on this list" |
+| 17 | Pass QR at `/rsvp-verify/` (check in; already used); tap the one Scan button beside Find a name, then type a Wholly barcode and a code not on the list | door | check-ins table; "Not on this list"; closed, no scan field shows, and one tap opens it (extrachill#2409) |
 | — | Threat model: Already in, Not on the list, same name, with the band, taps after typing, readable in the dark | door | row text, contrast ≥ 4.5:1 |
+| — | Results above the fold: after searching "Already In Avery" and after a no-match search, the first row (or the Not on the list notice) is fully inside 390x844, with Scan on the search row (extrachill#2409) | door | bounding boxes vs. the viewport |
 | — | Every page: no sideways scroll at 390/360px, taps ≥ 44px, no console errors, every class styled, dark mode | all | per-page audit |
 
 ## Tap counts
