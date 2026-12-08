@@ -139,11 +139,11 @@ per-IP rate a second time.
 | Limit | Value | Over limit |
 |---|---|---|
 | `anon_php`, per client IP | 3 r/s, burst 20, nodelay | `429`, `Retry-After: 5` |
-| `anon_php_conn`, all anonymous traffic combined | 40 concurrent requests | `503`, `Retry-After: 10` |
+| `anon_php_conn`, all anonymous traffic combined | 26 concurrent requests | `503`, `Retry-After: 10` |
 
-**Sizing.** The FPM pool is `pm.max_children = 60` (wp-coding-agents#932, about
-86 MB per worker). Capping anonymous concurrency at 40 keeps 20 workers, a third
-of the pool, for logged-in editors, the team, cross-site REST and MCP loopback,
+**Sizing.** The FPM pool is `pm.max_children = 40` (lowered from 60 on
+2026-12-05 to bound PHP memory beside MariaDB and the agents). Capping anonymous
+concurrency at 26 keeps 14 workers, a third of the pool, for logged-in editors, the team, cross-site REST and MCP loopback,
 and WP-Cron, however hard anonymous traffic pushes. Cache hits hold a slot for
 only milliseconds, so the slots go almost entirely to uncached renders. Before
 raising or lowering the cap, check the in-flight anonymous count at peak (for
