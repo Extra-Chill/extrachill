@@ -47,7 +47,28 @@ namespace {
 		$health_command_rest_ability   = null;
 		$health_command_digest_ability = null;
 
+		// #2359: cross-site transport double. Defaults to an unresolvable owner.
+		$health_command_cross_site_calls  = array();
+		$health_command_cross_site_result = null;
+		$health_command_get_ability_names = array();
+
+		function ec_cross_site_rest_request( $site_key, $method, $path, $args = array() ) {
+			global $health_command_cross_site_calls, $health_command_cross_site_result;
+			$health_command_cross_site_calls[] = array( $site_key, $method, $path );
+			return null === $health_command_cross_site_result ? new WP_Error() : $health_command_cross_site_result;
+		}
+
+		function wp_has_ability( $name ) {
+			return null !== health_command_registry( $name );
+		}
+
 		function wp_get_ability( $name ) {
+			global $health_command_get_ability_names;
+			$health_command_get_ability_names[] = $name;
+			return health_command_registry( $name );
+		}
+
+		function health_command_registry( $name ) {
 			global $health_command_error_ability, $health_command_jobs_ability, $health_command_ga_ability, $health_command_rest_ability, $health_command_digest_ability;
 			if ( 'datamachine/google-analytics' === $name ) {
 				return $health_command_ga_ability;
@@ -391,26 +412,45 @@ namespace {
 		}
 
 		// #2264: the digest subscriber total is a network-wide count shown on the events row only.
-		global $health_command_digest_ability;
-		$health_command_current_blog = 1;
-		WP_CLI::$printed             = array();
+		// #2359: the ability is registered only on the events site, so a main-site
+		// bootstrap reads it cross-site from the events site, never from its own registry.
+		global $health_command_digest_ability, $health_command_cross_site_calls, $health_command_cross_site_result, $health_command_get_ability_names;
+		$digest_route                     = '/wp-abilities/v1/abilities/extrachill/local-scene-digest-subscriber-summary/run';
+		$health_command_current_blog      = 1;
+		$health_command_digest_ability    = null;
+		$health_command_cross_site_result = null;
+		$health_command_cross_site_calls  = array();
+		$health_command_get_ability_names = array();
+		WP_CLI::$printed                  = array();
 		$command->health( array(), array( 'format' => 'json' ) );
 		$absent_sites = WP_CLI::$printed[0]['value']['sites'];
-		health_command_assert_same( HealthCommand::GAP, $absent_sites[1]['digest_subscribers'], 'An absent digest ability must leave the events row uninstrumented.' );
+		health_command_assert_same( HealthCommand::GAP, $absent_sites[1]['digest_subscribers'], 'An unresolvable digest owner must leave the events row uninstrumented, not zero.' );
 		health_command_assert_same( HealthCommand::GAP, $absent_sites[0]['digest_subscribers'], 'Non-events rows never carry the digest total.' );
+		health_command_assert_same( array( array( 'events', 'GET', $digest_route ) ), $health_command_cross_site_calls, 'The main-site bootstrap must read the digest from the events site.' );
+		health_command_assert_same( false, in_array( HealthCommand::DIGEST_ABILITY, $health_command_get_ability_names, true ), 'The main-site bootstrap must not look up the events-only ability (missing-ability notice).' );
 
-		$health_command_digest_ability         = new HealthCommandTestAbility();
-		$health_command_digest_ability->result = array(
+		WP_CLI::$messages = array();
+		$command->health( array(), array( 'format' => 'table' ) );
+		$absent_table = implode( "\n", WP_CLI::$messages );
+		health_command_assert_contains( 'Digest subs: not instrumented', $absent_table, 'An unresolvable digest must render as a gap.' );
+		health_command_assert_same( 1, preg_match( '/^GAPS:.*Digest subs/m', $absent_table ), 'An unresolvable digest must be listed as a coverage gap.' );
+
+		// The events site answers over the cross-site transport.
+		$health_command_cross_site_result = array(
 			'total_subscribers'      => 16,
 			'cities'                 => 14,
 			'pending_guest_requests' => 13,
 		);
+		$health_command_cross_site_calls  = array();
+		$health_command_get_ability_names = array();
+		WP_CLI::$printed                  = array();
 		$command->health( array(), array( 'format' => 'json' ) );
-		$digest_sites = WP_CLI::$printed[1]['value']['sites'];
-		health_command_assert_same( 16, $digest_sites[1]['digest_subscribers'], 'The events row must carry the network-wide digest subscriber total.' );
+		$digest_sites = WP_CLI::$printed[0]['value']['sites'];
+		health_command_assert_same( 16, $digest_sites[1]['digest_subscribers'], 'The events row must carry the network-wide digest total read from the events site.' );
 		health_command_assert_same( HealthCommand::GAP, $digest_sites[0]['digest_subscribers'], 'The main-site row must not inherit the digest total.' );
-		health_command_assert_same( array(), $health_command_digest_ability->inputs[0], 'The digest summary ability takes no input.' );
-		health_command_assert_same( false, array_key_exists( 'digest_subscribers', WP_CLI::$printed[1]['value']['network'] ), 'The digest total is reported on the events row, not the network scope.' );
+		health_command_assert_same( array( array( 'events', 'GET', $digest_route ) ), $health_command_cross_site_calls, 'The digest is read once from the events site.' );
+		health_command_assert_same( false, in_array( HealthCommand::DIGEST_ABILITY, $health_command_get_ability_names, true ), 'A cross-site read must not touch the local ability registry.' );
+		health_command_assert_same( false, array_key_exists( 'digest_subscribers', WP_CLI::$printed[0]['value']['network'] ), 'The digest total is reported on the events row, not the network scope.' );
 
 		$health_command_formats = array();
 		$command->health( array(), array( 'format' => 'csv' ) );
@@ -425,14 +465,35 @@ namespace {
 		$digest_table = implode( "\n", WP_CLI::$messages );
 		health_command_assert_contains( 'Digest subs: 16 (network-wide Local Scene digest)', $digest_table, 'Table output must print the digest total on the events block.' );
 		health_command_assert_same( 1, substr_count( $digest_table, 'Digest subs: ' ), 'Only the events block prints the digest total.' );
+		health_command_assert_same( 0, preg_match( '/^GAPS:.*Digest subs/m', $digest_table ), 'A resolved digest is instrumented coverage.' );
+
+		$health_command_cross_site_result = array( 'total_subscribers' => '16' );
+		$command->health( array(), array( 'format' => 'json' ) );
+		health_command_assert_same( HealthCommand::GAP, WP_CLI::$printed[ count( WP_CLI::$printed ) - 1 ]['value']['sites'][1]['digest_subscribers'], 'A malformed cross-site payload must stay uninstrumented.' );
+		$health_command_cross_site_result = 'Bad Gateway';
+		$command->health( array(), array( 'format' => 'json' ) );
+		health_command_assert_same( HealthCommand::GAP, WP_CLI::$printed[ count( WP_CLI::$printed ) - 1 ]['value']['sites'][1]['digest_subscribers'], 'A raw transport body must stay uninstrumented.' );
+
+		// On the events bootstrap the ability executes in-process, with no transport hop.
+		$health_command_current_blog           = 7;
+		$health_command_cross_site_result      = null;
+		$health_command_cross_site_calls       = array();
+		$health_command_digest_ability         = new HealthCommandTestAbility();
+		$health_command_digest_ability->result = array(
+			'total_subscribers'      => 21,
+			'cities'                 => 3,
+			'pending_guest_requests' => 0,
+		);
+		$command->health( array(), array( 'format' => 'json' ) );
+		health_command_assert_same( 21, WP_CLI::$printed[ count( WP_CLI::$printed ) - 1 ]['value']['sites'][1]['digest_subscribers'], 'The events bootstrap reads its own registered ability.' );
+		health_command_assert_same( array(), $health_command_digest_ability->inputs[0], 'The digest summary ability takes no input.' );
+		health_command_assert_same( array(), $health_command_cross_site_calls, 'The owner site must not loop back to itself.' );
 
 		$health_command_digest_ability->result = new WP_Error();
 		$command->health( array(), array( 'format' => 'json' ) );
 		health_command_assert_same( HealthCommand::GAP, WP_CLI::$printed[ count( WP_CLI::$printed ) - 1 ]['value']['sites'][1]['digest_subscribers'], 'An owner error must not become a healthy zero.' );
-		$health_command_digest_ability->result = array( 'total_subscribers' => '16' );
-		$command->health( array(), array( 'format' => 'json' ) );
-		health_command_assert_same( HealthCommand::GAP, WP_CLI::$printed[ count( WP_CLI::$printed ) - 1 ]['value']['sites'][1]['digest_subscribers'], 'A malformed payload must stay uninstrumented.' );
 		$health_command_digest_ability = null;
+		$health_command_current_blog   = 1;
 
 		echo "HealthCommandTest passed\n";
 	}

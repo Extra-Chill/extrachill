@@ -1006,7 +1006,7 @@ Each location also carries `subscriptions` (`digest_subscribers`, `pending_guest
 - **Input:** none.
 - **Output:** `object {total_subscribers: integer, cities: integer, pending_guest_requests: integer}`.
 - **Permission:** `current_user_can('manage_options')`.
-- **Exposure:** `show_in_rest: false`; read by `wp extrachill platform health` for the events site `digest_subscribers` cell.
+- **Exposure:** `show_in_rest: true` (admin-only via the permission callback). Read by `wp extrachill platform health` for the events site `digest_subscribers` cell. Runs in-process on the events site; from any other `--url` it reads `GET /wp-abilities/v1/abilities/extrachill/local-scene-digest-subscriber-summary/run` on the events site through `ec_cross_site_rest_request()`.
 
 ## Where To Play
 
