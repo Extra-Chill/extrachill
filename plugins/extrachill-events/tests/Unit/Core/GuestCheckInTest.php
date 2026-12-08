@@ -248,6 +248,7 @@ if ( ! function_exists( 'sanitize_key' ) ) {
 require_once dirname( __DIR__, 3 ) . '/inc/admin/event-perks.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/event-management-authority.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/guest-list-door.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-guest-service.php';
 
 final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 
@@ -1312,10 +1313,12 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	}
 
 	/**
-	 * Door staff add an owner-approved walk-up from the no-match state, in
-	 * one tap, without Setup (extrachill#2392).
+	 * Owners and managers add a walk-up from the no-match state, in one
+	 * tap, without Setup (extrachill#2392). Door staff get only "Not on the
+	 * list": no add button in the markup, and `canWalkUp` false in the root
+	 * context (extrachill#2408).
 	 */
-	public function test_door_staff_get_one_tap_walk_up_add_on_no_match(): void {
+	public function test_only_owners_and_managers_get_the_one_tap_walk_up_add(): void {
 		$this->enable_guest_list();
 		$this->seed_promoter_team();
 		$GLOBALS['guest_check_in_test']['door_rows'] = array(
@@ -1330,19 +1333,53 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		try {
 			$this->as_user( self::DOOR_STAFF_ID );
 			$door = $this->host_screen_html();
-			$this->assertStringNotContainsString( 'data-door-setup-link', $door, 'Still no Setup for door staff.' );
-			$this->assertSame( 1, substr_count( $door, 'data-door-list-filter ' ), 'One Find a name, even on a one-name list.' );
-			$this->assertSame( 1, substr_count( $door, 'data-door-walk-up ' ), 'One walk-up button.' );
-			$this->assertStringContainsString( 'data-walk-up-label="Add &quot;%s&quot; and check in"', $door );
-			$this->assertStringContainsString( 'data-wp-bind--hidden="!context.doorWalkUpName"', $door, 'Shown only once Find a name matches nobody.' );
-			$this->assertStringContainsString( 'data-wp-on--click="actions.addDoorWalkUp"', $door );
-			$this->assertMatchesRegularExpression( '#<button type="button" class="button-success button-large" hidden data-door-walk-up #', $door, 'A big green theme button, hidden until a no-match.' );
-			$this->assertStringContainsString( '"doorWalkUpName":""', $door, 'The door root starts with no walk-up offered.' );
-			$this->assertStringNotContainsString( 'window.confirm', $door );
+			$this->assertStringContainsString( 'data-door-header', $door, 'Door staff get the door view.' );
+			$this->assertSame( 1, substr_count( $door, 'data-door-list-filter ' ), 'Door staff still get Find a name.' );
+			$this->assertStringContainsString( 'data-door-list-filter-status', $door, 'And the big red Not on the list.' );
+			$this->assertStringContainsString( 'data-no-match="Not on the list"', $door );
+			$this->assertStringNotContainsString( 'data-door-walk-up', $door, 'No walk-up button or result notices for door staff.' );
+			$this->assertStringContainsString( '"canWalkUp":false', $door, 'The root context never offers a walk-up to door staff.' );
 
-			$header_end = strpos( $door, '</header>' );
-			$this->assertLessThan( $header_end, strpos( $door, 'data-door-walk-up ' ), 'The add sits under Find a name in the sticky header.' );
-			$this->assertLessThan( strpos( $door, 'data-door-walk-up ' ), strpos( $door, 'data-door-list-filter-status' ), 'Right under "No names match."' );
+			foreach ( array( self::OWNER_ID, self::HOST_ID ) as $manager ) {
+				$this->as_user( $manager );
+				$door = $this->host_screen_html();
+				$this->assertSame( 1, substr_count( $door, 'data-door-list-filter ' ), 'One Find a name, even on a one-name list.' );
+				$this->assertSame( 1, substr_count( $door, 'data-door-walk-up ' ), "User {$manager} gets one walk-up button." );
+				$this->assertStringContainsString( '"canWalkUp":true', $door );
+				$this->assertStringContainsString( 'data-walk-up-label="Add &quot;%s&quot; and check in"', $door );
+				$this->assertStringContainsString( 'data-wp-bind--hidden="!context.doorWalkUpName"', $door, 'Shown only once Find a name matches nobody.' );
+				$this->assertStringContainsString( 'data-wp-on--click="actions.addDoorWalkUp"', $door );
+				$this->assertMatchesRegularExpression( '#<button type="button" class="button-success button-large" hidden data-door-walk-up #', $door, 'A big green theme button, hidden until a no-match.' );
+				$this->assertStringContainsString( '"doorWalkUpName":""', $door, 'The door root starts with no walk-up offered.' );
+				$this->assertStringNotContainsString( 'window.confirm', $door );
+
+				$header_end = strpos( $door, '</header>' );
+				$this->assertLessThan( $header_end, strpos( $door, 'data-door-walk-up ' ), 'The add sits under Find a name in the sticky header.' );
+				$this->assertLessThan( strpos( $door, 'data-door-walk-up ' ), strpos( $door, 'data-door-list-filter-status' ), 'Right under "No names match."' );
+			}
+		} finally {
+			$this->forget_promoter_team();
+		}
+	}
+
+	/**
+	 * The server refuses a walk-up from door staff with a 403 even when they
+	 * post straight to the ability (extrachill#2408).
+	 */
+	public function test_door_staff_get_a_403_adding_a_walk_up(): void {
+		$this->enable_guest_list();
+		$this->seed_promoter_team();
+
+		try {
+			$this->assertTrue( extrachill_events_user_can_manage_event( self::DOOR_STAFF_ID, self::EVENT_ID ), 'Door staff work the door.' );
+			$this->assertFalse( extrachill_events_user_can_add_walk_up( self::DOOR_STAFF_ID, self::EVENT_ID ) );
+			$this->assertTrue( extrachill_events_user_can_add_walk_up( self::OWNER_ID, self::EVENT_ID ) );
+			$this->assertTrue( extrachill_events_user_can_add_walk_up( self::HOST_ID, self::EVENT_ID ) );
+
+			$result = extrachill_events_add_door_walk_up( self::EVENT_ID, 'Talked Their Way In', self::DOOR_STAFF_ID );
+			$this->assertInstanceOf( WP_Error::class, $result );
+			$this->assertSame( 'walk_up_forbidden', $result->get_error_code() );
+			$this->assertSame( 403, $result->get_error_data()['status'] );
 		} finally {
 			$this->forget_promoter_team();
 		}
@@ -1361,25 +1398,31 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( '<div id="ec-guest-list-door-rows"></div>', $door, 'Find a name controls an (empty) list, so a typed name offers the add.' );
 	}
 
-	/** A walk-up's source line says so and names who added them, for the owner's audit. */
-	public function test_walk_up_source_line_names_the_door_staffer(): void {
+	/** A walk-up's source line says so and names who added them, for the owner's audit (extrachill#2408). */
+	public function test_walk_up_source_line_names_who_added_it(): void {
 		$walk_up = array(
 			'kind'     => 'guest',
 			'walk_up'  => true,
 			'added_by' => 'Sam',
 		);
-		$this->assertSame( 'Door (walk-up), added by Sam', extrachill_events_door_row_meta( $walk_up ) );
+		$this->assertSame( 'Walk-up, added by Sam', extrachill_events_door_row_meta( $walk_up ) );
+		$this->assertSame( 'Checked in · Walk-up, added by Sam', extrachill_events_door_checked_in_text( '', extrachill_events_door_row_source( $walk_up ) ), 'ALREADY IN reads the same.' );
 		$this->assertStringNotContainsString( ' · ', extrachill_events_door_row_meta( $walk_up ) );
 		unset( $walk_up['added_by'] );
-		$this->assertSame( 'Door (walk-up)', extrachill_events_door_row_meta( $walk_up ) );
+		$this->assertSame( 'Walk-up', extrachill_events_door_row_meta( $walk_up ) );
 	}
 
-	/** The add writes through the existing ability and its door permission check. */
+	/**
+	 * The add writes through the existing ability. Its door permission check
+	 * keeps plain adds open to the door; the walk-up service itself refuses
+	 * anyone who may not set the show up (extrachill#2408).
+	 */
 	public function test_walk_up_writes_through_the_add_guest_list_name_ability(): void {
 		$ability = $this->source( 'inc/Abilities/RsvpPassAbilities.php' );
 		$this->assertStringContainsString( "'walk_up'   => array(", $ability, 'add-guest-list-name takes walk_up.' );
 		$this->assertStringContainsString( 'extrachill_events_add_door_walk_up(', $ability );
-		$this->assertMatchesRegularExpression( "#'extrachill/add-guest-list-name'.*?'permission_callback' => array\\( \\\$this, 'can_manage_door_list' \\)#s", $ability, 'Active door staff, owners and managers only.' );
+		$this->assertMatchesRegularExpression( "#'extrachill/add-guest-list-name'.*?'permission_callback' => array\\( \\\$this, 'can_manage_door_list' \\)#s", $ability, 'Plain adds: active door staff, owners and managers.' );
+		$this->assertStringContainsString( 'extrachill_events_user_can_add_walk_up( $staff_user_id, $event_id )', $this->source( 'inc/core/rsvp-guest-service.php' ), 'Every path to a walk-up is gated in the service.' );
 
 		$js = $this->source( 'assets/js/interactivity/guest-list-management.js' );
 		$this->assertStringContainsString( "runAbility( 'add-guest-list-name', {", $js );

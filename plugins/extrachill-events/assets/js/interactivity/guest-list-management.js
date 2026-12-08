@@ -24,10 +24,12 @@
  *   root context gets `doorWalkUpName` (the name as typed) and
  *   `doorWalkUpLabel` (Add "Name" and check in). One tap
  *   (`actions.addDoorWalkUp`) posts it to extrachill/add-guest-list-name
- *   with `walk_up: true`, which adds the name as a "Door (walk-up)" pass
- *   with the staffer's name and checks them in. The door then says
+ *   with `walk_up: true`, which adds the name as a "Walk-up" pass
+ *   with the adder's name and checks them in. The door then says
  *   "Checked in: Name (walk-up)", counts one more person in, and clears
- *   the search for the next person in line. No dialog.
+ *   the search for the next person in line. No dialog. Only owners and
+ *   managers get it (extrachill#2408): with `canWalkUp` false the root
+ *   context never offers a name and the server refuses with a 403.
  *   No match sets `doorFilterStatus` to "Not on the list", which the door
  *   shows as a large theme notice (extrachill#2387). Only the name counts
  *   as a match, never a row's ALREADY IN line.
@@ -421,8 +423,12 @@ export const { state, actions } = store( 'extrachill/events', {
 			}
 			context.doorFilterStatus = status;
 
-			// No match: offer the typed name as a walk-up (extrachill#2392).
-			const name = walkUpName( input.value, shown );
+			// No match: offer the typed name as a walk-up (extrachill#2392),
+			// only to owners and managers (`canWalkUp`, extrachill#2408).
+			const name =
+				false === context.canWalkUp
+					? ''
+					: walkUpName( input.value, shown );
 			const root = input.closest
 				? input.closest( '[data-event-id]' )
 				: null;
@@ -453,7 +459,12 @@ export const { state, actions } = store( 'extrachill/events', {
 			const context = getContext();
 			const name = context.doorWalkUpName || '';
 			const eventId = parseInt( context.eventId, 10 );
-			if ( ! name || ! eventId || context.doorWalkUpBusy ) {
+			if (
+				! name ||
+				! eventId ||
+				context.doorWalkUpBusy ||
+				false === context.canWalkUp
+			) {
 				return Promise.resolve();
 			}
 			const { ref } = getElement();

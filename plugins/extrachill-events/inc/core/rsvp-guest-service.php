@@ -532,32 +532,53 @@ function extrachill_events_add_guest_list_name( int $event_id, string $name, str
 }
 
 /**
- * Door staff add a walk-up the owner OK'd and check them in, in one tap
- * from the door screen's no-match state (extrachill#2392).
+ * Whether a user may add a walk-up at the door (extrachill#2408): owners
+ * and managers, the people who may set the show up. Door staff may not.
+ *
+ * @param int $user_id  User ID.
+ * @param int $event_id Event post ID.
+ * @return bool
+ */
+function extrachill_events_user_can_add_walk_up( int $user_id, int $event_id ): bool {
+	if ( ! function_exists( 'extrachill_events_user_can_set_up_event' ) ) {
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/guest-list-door.php';
+	}
+
+	return extrachill_events_user_can_set_up_event( $user_id, $event_id );
+}
+
+/**
+ * An owner or manager adds a walk-up and checks them in, in one tap from
+ * the door screen's no-match state (extrachill#2392, #2408).
  *
  * The pass is an account-less guest pass like a host add, recorded with
  * the staffer who added it (`issued_by_user_id`) and marked as a walk-up
  * (RsvpPassesTable::WALK_UP_PREFIX), so the door and the owner's audit read
- * "Door (walk-up), added by X". It is checked in straight away by the same
- * staffer through RsvpPassesTable::redeem_for_event().
+ * "Walk-up, added by X". It is checked in straight away by the same
+ * person through RsvpPassesTable::redeem_for_event().
  *
  * The owner already approved this person, so a walk-up skips the guest
  * list switch and the comp spot cap: the door works on ticket-only shows
- * and on a full list. Authorization (active door staff, owners and
- * managers: extrachill_events_user_can_manage_event()) is the caller's job;
- * the extrachill/add-guest-list-name ability checks it. There is no owner
- * toggle: anyone who may work the door may already add names through that
- * ability, so walk-ups are on by default.
+ * and on a full list. Because of that, only people who may set the show
+ * up (owners and managers: extrachill_events_user_can_set_up_event()) may
+ * add a walk-up (extrachill#2408). Plain door staff get a 403, so nobody
+ * can talk their way in by giving a name to the door. The check lives
+ * here so every path that reaches the walk-up (the ability, its REST
+ * route, any future caller) is gated the same way.
  *
  * @param int    $event_id      Event post ID.
  * @param string $name          Walk-up's name as typed in Find a name.
- * @param int    $staff_user_id Door staffer adding and checking them in.
+ * @param int    $staff_user_id Owner or manager adding and checking them in.
  * @return array|WP_Error `{ code, name, walk_up, checked_in, redeemed_at, spots_left, plus_ones }` or an error.
  */
 function extrachill_events_add_door_walk_up( int $event_id, string $name, int $staff_user_id ) {
 	$post = get_post( $event_id );
 	if ( ! $post || 'data_machine_events' !== $post->post_type ) {
 		return new WP_Error( 'event_not_found', __( 'The event could not be found.', 'extrachill-events' ), array( 'status' => 404 ) );
+	}
+
+	if ( ! extrachill_events_user_can_add_walk_up( $staff_user_id, $event_id ) ) {
+		return new WP_Error( 'walk_up_forbidden', __( 'Only the show\'s owner or a manager can add a walk-up.', 'extrachill-events' ), array( 'status' => 403 ) );
 	}
 
 	$name = trim( preg_replace( '/\s+/u', ' ', sanitize_text_field( $name ) ) );

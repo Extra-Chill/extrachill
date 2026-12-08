@@ -243,7 +243,15 @@ dbl += [*typed("Sam Riviera"),
         observe("p04-same-moment", "return {row:rowInfo(rowFor('Sam Riviera'))}")]
 steps.append(step("door-double-tap-two-phones", STAFF, dbl, dark=True))
 
-# 5 + 6. Mis-tap and walk-up.
+# 5 + 6. Mis-tap and walk-up. Only owners and managers may add a walk-up
+# (extrachill#2408): door staff get "Not on the list" and no add button.
+WALK_UP = "Walk Up Wanda"
+WALK_UP_SEEN = (
+    "const b=Q('[data-door-walk-up]');"
+    "return {visible:rows().length,filterStatus:header().filterStatus,"
+    "walkUp:{present:!!b,visible:vis(b)&&!b.hidden,label:T(b)},"
+    "addForm:QA('form').filter(vis).some(f=>Q('input[name=name],input[name=names],textarea',f))}"
+)
 steps.append(step("door-mistap-walkup", STAFF, [
     *nav(DOOR, DOOR_WAIT),
     *typed("Mistap Morgan"),
@@ -251,9 +259,26 @@ steps.append(step("door-mistap-walkup", STAFF, [
     *tap_redeem(1),
     observe("p05-mistap", "const r=rows();return {visible:r.map(rowInfo),undo:r.some(x=>/undo|not in|uncheck|check out/i.test(T(x)))||QA('button,a,summary').some(b=>vis(b)&&/undo|uncheck/i.test(T(b)))}"),
     shot("p05-mistap-no-undo"),
-    *typed("Walk Up Wendy"),
-    observe("p06-walk-up", "return {visible:rows().length,filterStatus:header().filterStatus,addForm:QA('form').filter(vis).some(f=>Q('input[name=name],input[name=names],textarea',f)),addButtons:QA('button,a').filter(vis).map(T).filter(t=>/add/i.test(t))}"),
-    shot("p06-walk-up-not-on-list"),
+    # 6a. Door staff can't add a walk-up (extrachill#2408): only "Not on
+    # the list", and the [data-door-walk-up] button is absent or hidden.
+    *typed(WALK_UP),
+    observe("p06-walk-up-staff", WALK_UP_SEEN),
+    shot("p06-walk-up-staff-not-on-list"),
+], dark=True))
+
+# 6b. The owner adds the walk-up from her own phone and checks them in.
+steps.append(step("owner-walk-up", OWNER, [
+    *nav(DOOR, DOOR_WAIT),
+    *typed(WALK_UP),
+    observe("p06-walk-up-owner", WALK_UP_SEEN),
+    shot("p06-walk-up-owner-offer"),
+    js("const b=Q('[data-door-walk-up]');if(b&&vis(b))b.click();return !!b"),
+    pause(3000),
+    observe("p06-walk-up-added", "return {result:QA('[data-door-walk-up-result]').filter(vis).map(T),header:header()}"),
+    shot("p06-walk-up-owner-added"),
+    *nav(DOOR, DOOR_WAIT),
+    *typed(WALK_UP),
+    observe("p06-walk-up-row", "const r=rowFor(" + json.dumps(WALK_UP) + ");return {rowText:T(r)}"),
 ], dark=True))
 
 # 8. Network drop and a slow network.
@@ -499,7 +524,7 @@ journey = {
     "schema": "extrachill-network/journey/v1",
     "id": "door-night-phone",
     "title": "Door night on a phone: guest list check-in, every path, 390px",
-    "description": "Door staff work a ~150-name guest list on a phone (390x844, touch, dark mode; one 360px pass) at a Royal-American-like venue: open the show, search (partial, last name, accents, apostrophes, typos, no match), check in singles, a 4-ticket buyer, a +2 and a name in every section, double taps and a second phone, a mis-tap, a walk-up, a dropped and a slow network, counts after a reload, and what a switched-off staffer sees. The owner and manager work Setup on a phone (every section, imports, team on/off, bands, remove, guest list off), a band fills its spots from its invite link, and a guest's pass is checked at /rsvp-verify. The threat-model paths (Already in, Not on the list, same name, with the band, taps after typing, readable in the dark) are judged for simplicity. grade.php holds every claim against the passes and check-ins tables.",
+    "description": "Door staff work a ~150-name guest list on a phone (390x844, touch, dark mode; one 360px pass) at a Royal-American-like venue: open the show, search (partial, last name, accents, apostrophes, typos, no match), check in singles, a 4-ticket buyer, a +2 and a name in every section, double taps and a second phone, a mis-tap, a walk-up door staff are refused and the owner adds, a dropped and a slow network, counts after a reload, and what a switched-off staffer sees. The owner and manager work Setup on a phone (every section, imports, team on/off, bands, remove, guest list off), a band fills its spots from its invite link, and a guest's pass is checked at /rsvp-verify. The threat-model paths (Already in, Not on the list, same name, with the band, taps after typing, readable in the dark) are judged for simplicity. grade.php holds every claim against the passes and check-ins tables.",
     "origin": {"repository": "Extra-Chill/extrachill", "issue": "Extra-Chill/extrachill#2362"},
     "sites": ["events.extrachill.com"],
     "fixtureMuPlugins": ["door-fixture.php"],

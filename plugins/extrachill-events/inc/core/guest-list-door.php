@@ -288,9 +288,9 @@ function extrachill_events_door_rows_with_undo( array $rows, int $user_id, int $
 /**
  * The source line of a door row (extrachill#2221, #2231): exactly one of
  * the vendor name (an imported buyer), the band name (a band's guest),
- * "Photo import" (read from a photo of a list), "Door (walk-up), added by
- * X" (a walk-up door staff added, extrachill#2392), or "Added by X" (a name
- * a host typed in). Standing-list rows already read "Name (Venue list)",
+ * "Photo import" (read from a photo of a list), "Walk-up, added by X" (a
+ * walk-up an owner or manager added, extrachill#2392, #2408), or "Added
+ * by X" (a name a host typed in). Standing-list rows already read "Name (Venue list)",
  * and accounts, tickets, and rows with nothing to say get no line.
  *
  * @param array $row extrachill_events_guest_list_door_rows() row.
@@ -303,14 +303,14 @@ function extrachill_events_door_row_meta( array $row ): string {
 	if ( ! empty( $row['photo_import'] ) ) {
 		return __( 'Photo import', 'extrachill-events' );
 	}
-	// Added and checked in at the door (extrachill#2392), with the staffer
-	// who did it, so owners can audit walk-ups later.
+	// Added and checked in at the door (extrachill#2392), with the owner or
+	// manager who did it (extrachill#2408), so walk-ups can be audited later.
 	if ( ! empty( $row['walk_up'] ) ) {
 		$added_by = trim( (string) ( $row['added_by'] ?? '' ) );
 		return '' !== $added_by
-			/* translators: %s: name of the door staffer who added the walk-up. */
-			? sprintf( __( 'Door (walk-up), added by %s', 'extrachill-events' ), $added_by )
-			: __( 'Door (walk-up)', 'extrachill-events' );
+			/* translators: %s: name of the owner or manager who added the walk-up. */
+			? sprintf( __( 'Walk-up, added by %s', 'extrachill-events' ), $added_by )
+			: __( 'Walk-up', 'extrachill-events' );
 	}
 	// A vendor's name or a band's name.
 	$source = trim( (string) ( $row['source'] ?? '' ) );
@@ -349,8 +349,8 @@ function extrachill_events_door_time( string $checked_in_at ): string {
 
 /**
  * Where a door row came from, for its ALREADY IN line (extrachill#2387):
- * the row's source line (vendor, band, "Photo import", "Added by X"),
- * else the section it sits in ("Guest list", a named list, "Extra Chill
+ * the row's source line (vendor, band, "Photo import", "Walk-up, added by
+ * X", "Added by X"), else the section it sits in ("Guest list", a named list, "Extra Chill
  * tickets").
  *
  * @param array  $row           extrachill_events_guest_list_door_rows() row.
@@ -704,12 +704,17 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 	extrachill_events_guest_list_management_interactivity( __( 'Share link copied.', 'extrachill-events' ) );
 	// Scan with camera on the Scan a ticket form (extrachill#2360).
 	extrachill_events_door_camera_interactivity();
+	// Only owners and managers may add a walk-up (extrachill#2408); door
+	// staff get "Not on the list" with no add button.
+	$can_set_up   = extrachill_events_user_can_set_up_event( $user_id, $event_id );
+	$can_walk_up  = $can_set_up;
 	$door_context = array(
 		'eventId'           => $event_id,
 		'doorQuery'         => '',
 		'doorVisible'       => array(),
 		'doorFilterStatus'  => '',
-		// Walk-up add on no match (extrachill#2392).
+		// Walk-up add on no match (extrachill#2392), owners and managers only (extrachill#2408).
+		'canWalkUp'         => $can_walk_up,
 		'doorWalkUpName'    => '',
 		'doorWalkUpLabel'   => '',
 		'doorWalkUpBusy'    => false,
@@ -727,7 +732,7 @@ function extrachill_events_render_guest_list_door( int $event_id ): void {
 	$event_title    = (string) get_the_title( $event_id );
 	$heading        = extrachill_events_host_screen_heading( $event_id );
 	$guest_list_on  = extrachill_events_perk_enabled( $event_id );
-	$setup_url      = extrachill_events_user_can_set_up_event( $user_id, $event_id ) ? extrachill_events_guest_list_setup_url( $event_id ) : '';
+	$setup_url      = $can_set_up ? extrachill_events_guest_list_setup_url( $event_id ) : '';
 
 	ob_start();
 	include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-door.php';

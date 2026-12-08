@@ -464,6 +464,7 @@ describe( 'door walk-up', () => {
 			doorQuery: '',
 			doorVisible: [],
 			doorFilterStatus: '',
+			canWalkUp: true,
 			doorWalkUpName: '',
 			doorWalkUpLabel: '',
 			doorWalkUpBusy: false,
@@ -500,6 +501,22 @@ describe( 'door walk-up', () => {
 
 		filter( '' );
 		expect( context.doorWalkUpName ).toBe( '' );
+	} );
+
+	it( 'never offers a walk-up to door staff: only Not on the list (extrachill#2408)', async () => {
+		context.canWalkUp = false;
+		respond( true, {} );
+
+		filter( 'Walk Up Wendy' );
+		expect( context.doorFilterStatus ).toBe( 'No names match.' );
+		expect( context.doorWalkUpName ).toBe( '' );
+		expect( context.doorWalkUpLabel ).toBe( '' );
+
+		// Even with a name forced into context, the tap posts nothing.
+		context.doorWalkUpName = 'Walk Up Wendy';
+		global.__ecContext = context;
+		await actions.addDoorWalkUp();
+		expect( window.fetch ).not.toHaveBeenCalled();
 	} );
 
 	it( 'adds and checks in the walk-up in one tap, then clears for the next person', async () => {

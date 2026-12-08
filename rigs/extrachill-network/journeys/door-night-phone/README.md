@@ -15,13 +15,15 @@ All of these are fixture users created by `seed.php`, not pinned personas.
 
 - **Dee Door (Royal)** (`auth-user-id=2363`): door staff. A plain subscriber
   and an active, switched-on member of the venue's team, as real door staff
-  are. Walks the door paths (1–10, 15, 16, 17 and the 360px pass).
+  are. Walks the door paths (1–10, 15, 16, 17 and the 360px pass). In path
+  6 she is refused the walk-up add: only owners and managers get it.
 - **Otto Off (Royal)** (`2364`): a second door staffer, switched off with
   the Team switch's own ability. Walks path 9 and the on/off half of path
   13.
 - **Rae Owner (Royal)** (`2361`): venue owner, on the Extra Chill `team`
   role (the rollout rung venue membership management sits behind). Walks
-  Setup (11), imports (12), team (13) and bands (14).
+  the owner half of the walk-up (6), Setup (11), imports (12), team (13)
+  and bands (14).
 - **Max Manager (Royal)** (`2362`): the venue's second owner (the manager). Removes a name (15)
   and turns the guest list off mid-night (16). Also stands in for "the
   other phone" in path 4.
@@ -52,7 +54,7 @@ refuses for a sandbox reason.
 | 3 | Check in a single, a 4-ticket buyer (1, then the rest), a +2, one name from each section | door | passes and check-ins tables |
 | 4 | Double tap; a second phone checked the name in a moment ago; two phones at the same moment | door + manager | one check-in row each, made by the right user |
 | 5 | Mis-tap: undo from the phone | door | an Undo/Not in control |
-| 6 | Walk-up the owner OKs: add and check in from the door phone | door | an add form on the door |
+| 6 | Walk-up (Extra-Chill/extrachill#2408): door staff search an unknown name; then the owner adds it from her phone | door, owner | door staff see Not on the list and no `[data-door-walk-up]` button (absent or hidden); the owner gets it, one tap checks the pass in with `issued_by_user_id` = the owner and the source line "Walk-up, added by Rae Owner (Royal)" |
 | 7 | Reload: header count | door | the tables at that moment (fixture tally) and the section counts |
 | 8 | Network drop on Check in; slow 3G | door | no false Checked in, an error, nothing written; a busy state, then one check-in |
 | 9 | Switched-off staffer opens the door link | off staff | no names, no Check in |
@@ -120,7 +122,6 @@ the journeys workflow prints in its summary.
 | t-already-in, t-already-in-wholly, t-not-on-list-clear, p04-second-phone, t-readable-dark | Extra-Chill/extrachill#2387 | `evidence/t-already-in-avery.png`, `evidence/t-already-in-wholly-ticket.png`, `evidence/t-not-on-the-list.png`, `evidence/p04-second-phone-already-in.png` |
 | t-band-count | Extra-Chill/extrachill#2389 | `evidence/t-with-the-band.png` |
 | p05-mistap-undo | Extra-Chill/extrachill#2391 | `evidence/p05-mistap-no-undo.png` |
-| p06-walk-up-add | Extra-Chill/extrachill#2392 | `evidence/p06-walk-up-not-on-list.png` |
 | p08-network-drop | Extra-Chill/extrachill#2390 | `evidence/p08-network-drop.png` |
 | p11-setup-saves | Extra-Chill/extrachill#2393 | `evidence/p11-settings-saved.png` |
 | p12-photo | Extra-Chill/extrachill#2175 | `evidence/p12-photo-of-list.png` |

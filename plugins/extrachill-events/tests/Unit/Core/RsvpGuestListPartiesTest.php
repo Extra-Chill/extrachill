@@ -180,6 +180,8 @@ require_once dirname( __DIR__, 3 ) . '/inc/core/GuestListPartiesTable.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-pass-service.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-guest-service.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/guest-list-parties.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/event-management-authority.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/guest-list-door.php';
 
 /** Stateful $wpdb covering the passes table and the party table query shapes. */
 final class RsvpGuestListPartiesFakeWpdb {
@@ -379,6 +381,8 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 		);
 		extrachill_events_set_perk_password( self::EVENT_ID, 'boogieman' );
 		extrachill_events_set_perk_capacity( self::EVENT_ID, 3 );
+		// The host may set the show up, so may add a walk-up (extrachill#2408).
+		$GLOBALS['event_management_test']['editable_posts'][ self::HOST_ID ] = array( self::EVENT_ID );
 	}
 
 	protected function tearDown(): void {
@@ -386,7 +390,9 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 		unset(
 			$GLOBALS['rsvp_pass_mail_test'],
 			$GLOBALS['event_management_test']['posts'][ self::EVENT_ID ],
-			$GLOBALS['event_perk_test']['meta'][ self::EVENT_ID ]
+			$GLOBALS['event_management_test']['editable_posts'][ self::HOST_ID ],
+			$GLOBALS['event_perk_test']['meta'][ self::EVENT_ID ],
+			$GLOBALS['ec_test_filters']['extrachill_events_user_can_set_up_event']
 		);
 	}
 
@@ -778,8 +784,8 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 	}
 
 	/**
-	 * Door staff add an owner-approved walk-up and check them in at once
-	 * (extrachill#2392): recorded as "Door (walk-up)" with the staffer.
+	 * An owner or manager adds a walk-up and checks them in at once
+	 * (extrachill#2392, #2408): recorded as "Walk-up, added by <name>".
 	 */
 	public function test_door_walk_up_is_added_checked_in_and_recorded_with_the_staffer(): void {
 		$result = extrachill_events_add_door_walk_up( self::EVENT_ID, '  Walk   Up Wendy ', self::HOST_ID );
@@ -803,7 +809,27 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 		$this->assertSame( 'Lo-Fi Host', $rows[0]['added_by'] );
 		$this->assertSame( '', $rows[0]['source'], 'A walk-up is not a band guest or a vendor import.' );
 		$this->assertSame( 'guest_list', $rows[0]['source_kind'], 'Walk-ups sit in the guest list section.' );
-		$this->assertSame( 'Door (walk-up), added by Lo-Fi Host', extrachill_events_door_row_meta( $rows[0] ) );
+		$this->assertSame( 'Walk-up, added by Lo-Fi Host', extrachill_events_door_row_meta( $rows[0] ) );
+	}
+
+	/**
+	 * Door staff may work the door but not set the show up, so a walk-up is
+	 * refused with a 403 and nothing is written (extrachill#2408).
+	 */
+	public function test_door_staff_cannot_add_a_walk_up(): void {
+		$this->assertTrue( extrachill_events_user_can_manage_event( self::HOST_ID, self::EVENT_ID ), 'Still works the door.' );
+		add_filter( 'extrachill_events_user_can_set_up_event', static fn() => false );
+
+		$result = extrachill_events_add_door_walk_up( self::EVENT_ID, 'Talked Their Way In', self::HOST_ID );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'walk_up_forbidden', $result->get_error_code() );
+		$this->assertSame( 403, $result->get_error_data()['status'] );
+		$this->assertSame( array(), $this->db->passes, 'Nothing is written.' );
+
+		// A user with no rights on the show at all is refused the same way.
+		$this->assertSame( 'walk_up_forbidden', extrachill_events_add_door_walk_up( self::EVENT_ID, 'Stranger', 999 )->get_error_code() );
+		$this->assertSame( array(), $this->db->passes );
 	}
 
 	/** The owner approved them, so neither a full list nor the guest list switch blocks a walk-up. */
