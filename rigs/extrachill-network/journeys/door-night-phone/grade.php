@@ -26,16 +26,35 @@ $dnp_results = array();
  * @param string     $task     What the case checks, in plain words.
  * @param bool|null  $ok       True pass, false finding, null skip.
  * @param array      $evidence Evidence.
+ * @param string     $detail   One line on what the phone showed, printed in
+ *                             the CI summary for findings. Defaults to a
+ *                             clipped JSON of the evidence.
  * @return void
  */
-function dnp_case( string $id, string $task, ?bool $ok, array $evidence = array() ): void {
+function dnp_case( string $id, string $task, ?bool $ok, array $evidence = array(), string $detail = '' ): void {
 	global $dnp_results;
+	$outcome = null === $ok ? 'skip' : ( $ok ? 'pass' : 'finding' );
+	if ( '' === $detail && 'pass' !== $outcome ) {
+		$detail = (string) wp_json_encode( $evidence, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES );
+	}
 	$dnp_results[] = array(
 		'id'       => $id,
 		'task'     => $task,
-		'outcome'  => null === $ok ? 'skip' : ( $ok ? 'pass' : 'finding' ),
+		'outcome'  => $outcome,
+		'detail'   => 'pass' === $outcome ? '' : dnp_clip( $detail, 300 ),
 		'evidence' => $evidence,
 	);
+}
+
+/**
+ * Clip a string to a length, marking the cut.
+ *
+ * @param string $text  Text.
+ * @param int    $limit Characters.
+ * @return string
+ */
+function dnp_clip( string $text, int $limit ): string {
+	return mb_strlen( $text ) > $limit ? mb_substr( $text, 0, $limit - 1 ) . '…' : $text;
 }
 
 /**
@@ -100,11 +119,12 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 		$checkins_by_pass[ (int) $checkin['pass_id'] ][] = $checkin;
 	}
 	$by_name = array();
-	foreach ( $passes as $pass ) {
+	foreach ( $passes as &$pass ) {
 		$pass['checkins']                         = $checkins_by_pass[ (int) $pass['id'] ] ?? array();
 		$pass['in']                               = 'redeemed' === $pass['status'] || ! empty( $pass['checkins'] );
 		$by_name[ (string) $pass['guest_name'] ][] = $pass;
 	}
+	unset( $pass );
 	$in_count = static function ( string $name ) use ( $by_name ): int {
 		return count( array_filter( $by_name[ $name ] ?? array(), static fn( $p ) => $p['in'] ) );
 	};
@@ -159,9 +179,10 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 		'Path 1: Venue Settings > Door lists tonight first and its Check in opens the door list.',
 		is_array( $door_tab ) ? ( ! empty( $door_tab['shows'] ) && ! empty( $door_tab['shows'][0]['tonight'] ) && ! empty( $from_tab['door'] ) ) : null,
 		array(
-			'door_tab' => $door_tab,
+			'door_tab' => is_array( $door_tab ) ? array_diff_key( $door_tab, array( 'audit' => 1 ) ) : $door_tab,
 			'after'    => $from_tab,
-		)
+		),
+		is_array( $door_tab ) ? sprintf( 'Door tab showed %d show(s)%s; Check in opened %s', count( (array) $door_tab['shows'] ), ! empty( $door_tab['shows'][0]['text'] ) ? ' (first: ' . dnp_clip( (string) $door_tab['shows'][0]['text'], 80 ) . ')' : ', page said: ' . dnp_clip( (string) $door_tab['body'], 120 ), (string) ( $from_tab['url'] ?? '?' ) ) : ''
 	);
 
 	/* Path 2: search. */
@@ -186,21 +207,22 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 				$ok = $ok && false !== stripos( $names, $name );
 			}
 		}
-		dnp_case( 'p02-search-' . $label, 'Path 2: searching "' . ( $seen['query'] ?? $label ) . '" finds ' . implode( ' and ', $want ) . '.', $ok, array( 'visible' => $names ) );
+		dnp_case( 'p02-search-' . $label, 'Path 2: searching "' . ( $seen['query'] ?? $label ) . '" finds ' . implode( ' and ', $want ) . '.', $ok, array( 'visible' => $names ), sprintf( 'Typed "%s"; the list showed %s (wanted %s)', (string) ( $seen['query'] ?? $label ), '' === $names ? 'no names' : '"' . dnp_clip( $names, 120 ) . '"', implode( ' and ', $want ) ) );
 	}
 	$no_match = dnp_seen( 'p02-search-no-match' );
 	dnp_case(
 		't-not-on-list-clear',
 		'Threat model: a name that is not there says "Not on the list" in so many words, readable in the dark.',
 		is_array( $no_match ) ? ( 0 === count( (array) $no_match['visible'] ) && 1 === preg_match( '/not on (the|this|tonight)/i', (string) $no_match['header']['filterStatus'] ) && (float) ( $no_match['header']['filterStatusContrast']['ratio'] ?? 0 ) >= 4.5 ) : null,
-		array( 'seen' => $no_match ? $no_match['header'] : null )
+		array( 'seen' => $no_match ? $no_match['header'] : null ),
+		is_array( $no_match ) ? sprintf( 'Typed "Zed Nobody"; %d rows; the phone said "%s" at %s:1 contrast (wanted "Not on the list" at 4.5:1)', count( (array) $no_match['visible'] ), (string) $no_match['header']['filterStatus'], (string) ( $no_match['header']['filterStatusContrast']['ratio'] ?? '?' ) ) : ''
 	);
 	$cleared = dnp_seen( 'p02-search-cleared' );
 	dnp_case(
 		'p02-search-clear-restores',
 		'Path 2: clearing the search brings every name back.',
-		is_array( $cleared ) ? count( (array) $cleared['visible'] ) > 100 : null,
-		array( 'visible' => is_array( $cleared ) ? count( (array) $cleared['visible'] ) : null )
+		is_array( $cleared ) ? (int) ( $cleared['visibleCount'] ?? 0 ) > 100 : null,
+		array( 'visible' => is_array( $cleared ) ? (int) ( $cleared['visibleCount'] ?? 0 ) : null )
 	);
 
 	/* Path 3: check in, against the tables. */
@@ -264,7 +286,8 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 			$label,
 			'Threat model: "' . $name . '" is already in. With no tap, the row says Already in (or Checked in), at what time, and from which list, readable in the dark.',
 			is_array( $seen ) ? ( ! empty( $row['in'] ) && 1 === preg_match( '/(already|checked) in/i', $text ) && 1 === preg_match( '/\d{1,2}:\d{2}/', $text ) && 1 === preg_match( '/added by|wholly|ticket|list|band|photo/i', (string) $row['status'] . ' ' . $text ) && (float) ( $row['stateContrast']['ratio'] ?? 0 ) >= 4.5 ) : null,
-			array( 'row' => $row )
+			array( 'row' => $row ),
+			sprintf( 'Row said "%s"; time shown: %s; state text contrast %s:1 (wanted Already in, a time, the list, 4.5:1)', dnp_clip( $text, 100 ), 1 === preg_match( '/\d{1,2}:\d{2}/', $text ) ? 'yes' : 'no', (string) ( $row['stateContrast']['ratio'] ?? '?' ) )
 		);
 	}
 	$same = dnp_seen( 't-same-name' );
@@ -285,7 +308,8 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 		array(
 			'search' => $band,
 			'member' => $member,
-		)
+		),
+		is_array( $band ) ? sprintf( 'Typed "Door Test Band": %d rows, "%s"; no "N of M in" band count; Bassist Bea\'s row says "%s"', count( (array) $band['visible'] ), (string) ( $band['filterStatus'] ?? '' ), dnp_clip( (string) ( $member['row']['text'] ?? '' ), 80 ) ) : ''
 	);
 	dnp_case(
 		't-tap-count-check-in',
@@ -319,7 +343,8 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 		array(
 			'row'      => $second['row'] ?? null,
 			'checkins' => $taylor['checkins'] ?? null,
-		)
+		),
+		is_array( $second ) ? sprintf( 'Second phone checked Taylor in first; this phone\'s tap then showed "%s" (no "Already in"); check-ins in the table: %d', dnp_clip( (string) ( $second['row']['text'] ?? '' ), 80 ), $checkin_rows( 'Two Phones Taylor' ) ) : ''
 	);
 	dnp_case(
 		'p04-same-moment',
@@ -334,28 +359,39 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 		'p05-mistap-undo',
 		'Path 5: checking in the wrong person can be undone from the phone.',
 		is_array( $mistap ) ? ! empty( $mistap['undo'] ) : null,
-		array( 'seen' => $mistap )
+		array( 'seen' => $mistap ),
+		is_array( $mistap ) ? sprintf( 'After the mis-tap the row showed "%s"; no Undo or Not in control anywhere on the door phone', dnp_clip( (string) ( $mistap['visible'][0]['text'] ?? '' ), 80 ) ) : ''
 	);
 	$walkup = dnp_seen( 'p06-walk-up' );
 	dnp_case(
 		'p06-walk-up-add',
 		'Path 6: a walk-up the owner OKs can be added and checked in from the door phone.',
 		is_array( $walkup ) ? ! empty( $walkup['addForm'] ) : null,
-		array( 'seen' => $walkup )
+		array( 'seen' => $walkup ),
+		is_array( $walkup ) ? sprintf( 'Typed "Walk Up Wendy": %d rows, "%s"; add form on the door phone: %s; add buttons: %s', (int) $walkup['visible'], (string) $walkup['filterStatus'], empty( $walkup['addForm'] ) ? 'no' : 'yes', $walkup['addButtons'] ? implode( ', ', (array) $walkup['addButtons'] ) : 'none' ) : ''
 	);
 
 	/* Path 7. */
+	/*
+	 * The header counts people, not rows: a 4-ticket buyer or a "+2" is one
+	 * row and several people. So the header is held against the tables at
+	 * the moment the phone loaded (door-fixture.php's tally) and against the
+	 * sum of the section counts on the same screen.
+	 */
 	$reload = dnp_seen( 'p07-after-reload' );
-	$table_in = count( array_filter( $active, static fn( $p ) => $p['in'] ) );
+	$tally  = is_array( $reload ) ? (array) ( $reload['tally'] ?? array() ) : array();
 	dnp_case(
 		'p07-counts-match-table',
-		'Path 7: after a reload the header in-count matches the check-ins table.',
-		is_array( $reload ) ? (int) $reload['header']['in'] >= 1 && (int) $reload['inRows'] === (int) $reload['header']['in'] : null,
+		'Path 7: after a reload the header in-count and total match the passes and check-ins tables at that moment, and the section counts add up to the header.',
+		is_array( $reload ) && isset( $tally['in'] ) ? ( (int) $reload['header']['in'] >= 1 && (int) $reload['header']['in'] === (int) $tally['in'] && (int) $reload['header']['total'] === (int) $tally['total'] && (int) $reload['sectionIn'] === (int) $reload['header']['in'] && (int) $reload['sectionTotal'] === (int) $reload['header']['total'] ) : null,
 		array(
-			'header'            => $reload['header'] ?? null,
-			'in_rows'           => $reload['inRows'] ?? null,
-			'table_in_at_grade' => $table_in,
-		)
+			'header'        => $reload['header']['count'] ?? null,
+			'tally'         => $tally,
+			'section_in'    => $reload['sectionIn'] ?? null,
+			'section_total' => $reload['sectionTotal'] ?? null,
+			'sections'      => is_array( $reload ) ? array_map( static fn( $s ) => $s['name'] . ' ' . $s['count'], (array) $reload['sections'] ) : null,
+		),
+		is_array( $reload ) ? sprintf( 'Header "%s"; tables %s of %s in; sections add up to %s of %s', (string) ( $reload['header']['count'] ?? '' ), (string) ( $tally['in'] ?? '?' ), (string) ( $tally['total'] ?? '?' ), (string) ( $reload['sectionIn'] ?? '?' ), (string) ( $reload['sectionTotal'] ?? '?' ) ) : ''
 	);
 
 	/* Path 8. */
@@ -367,7 +403,8 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 		array(
 			'seen'      => $drop,
 			'table_ins' => $in_count( 'Network Drop Nina' ),
-		)
+		),
+		is_array( $drop ) ? sprintf( 'Check in with the request failing: row went back to "%s", alerts: %s; check-ins in the table: %d', dnp_clip( (string) ( $drop['row']['text'] ?? '' ), 80 ), $drop['alerts'] ? implode( ' / ', (array) $drop['alerts'] ) : 'none', $in_count( 'Network Drop Nina' ) ) : ''
 	);
 	$slow = dnp_seen( 'p08-slow-done' );
 	dnp_case(
@@ -437,7 +474,8 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 		'p11-setup-saves',
 		'Path 11: saving guest list settings on a phone comes back with a saved notice.',
 		is_array( $saved ) ? ! empty( $saved['notices'] ) : null,
-		array( 'seen' => $saved )
+		array( 'seen' => $saved ),
+		is_array( $saved ) ? sprintf( 'Saved Guest list settings; came back to %s with no saved notice', (string) ( $saved['url'] ?? '?' ) ) : ''
 	);
 
 	/* Path 12: imports. */
@@ -469,7 +507,8 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 		'p12-photo',
 		'Path 12: a photo of a paper list reads the names for review.',
 		is_array( $photo ) ? false !== stripos( (string) $photo['review'], 'Photo Pam' ) : null,
-		array( 'seen' => $photo )
+		array( 'seen' => $photo ),
+		is_array( $photo ) ? sprintf( 'Uploaded a photo of a paper list; landed on %s; names for review: %s', (string) ( $photo['url'] ?? '?' ), '' === (string) $photo['review'] ? 'none' : dnp_clip( (string) $photo['review'], 80 ) ) : ''
 	);
 
 	/* Path 14: bands. */
@@ -520,35 +559,43 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 			'lou'   => $in_count( 'Landlord Lou' ),
 			'theo'  => $in_count( 'Text File Theo' ),
 			'state' => dnp_seen( 'p16-off' ),
-		)
+		),
+		is_array( $door_off ) ? sprintf( 'Guest list off: door showed %d rows, header "%s"; Landlord Lou in: %d, Text File Theo in: %d', (int) $door_off['rows'], (string) ( $door_off['header']['count'] ?? '' ), $in_count( 'Landlord Lou' ), $in_count( 'Text File Theo' ) ) : ''
 	);
 
 	/* Path 17. */
-	$verify = dnp_seen( 'p17-verify-checked' );
+	$verify      = dnp_seen( 'p17-verify-checked' );
+	$verify_page = dnp_seen( 'p17-verify' );
 	dnp_case(
 		'p17-verify-pass',
 		'Path 17: a guest\'s pass QR opens a page with their name and one Check in tap.',
-		is_array( $verify ) ? 1 === $in_count( 'Verify Vera' ) : null,
+		is_array( $verify ) && is_array( $verify_page ) ? ( false !== stripos( (string) $verify_page['name'], 'Verify Vera' ) && 1 === $in_count( 'Verify Vera' ) ) : null,
 		array(
-			'page'  => dnp_seen( 'p17-verify' ),
-			'after' => $verify,
-		)
+			'page'      => is_array( $verify_page ) ? array_diff_key( $verify_page, array( 'audit' => 1 ) ) : null,
+			'after'     => $verify,
+			'table_ins' => $in_count( 'Verify Vera' ),
+			'rewrite'   => get_site_option( 'ec_door_night_rewrite_repaired', null ),
+			'route'     => get_site_option( 'ec_door_night_verify_route', null ),
+		),
+		is_array( $verify_page ) ? sprintf( 'Pass link opened %s ("%s"); name "%s", button "%s"; Verify Vera in the table: %d; routed: %s', (string) $verify_page['url'], dnp_clip( (string) $verify_page['heading'], 40 ), (string) $verify_page['name'], (string) $verify_page['button'], $in_count( 'Verify Vera' ), (string) wp_json_encode( get_site_option( 'ec_door_night_verify_route', null ), JSON_UNESCAPED_SLASHES ) ) : ''
 	);
 	$already = dnp_seen( 'p17-verify-already' );
 	dnp_case(
 		'p17-verify-already',
 		'Path 17: an already-used pass says Already checked in with the time and offers no Check in.',
 		is_array( $already ) ? ( 1 === preg_match( '/already checked in/i', (string) $already['status'] ) && empty( $already['button'] ) ) : null,
-		array( 'seen' => $already )
+		array( 'seen' => $already ),
+		is_array( $already ) ? sprintf( 'Used pass link opened "%s"; status "%s"; Check in button: %s', dnp_clip( (string) $already['heading'], 40 ), (string) $already['status'], empty( $already['button'] ) ? 'no' : 'yes' ) : ''
 	);
 	dnp_case(
 		'p17-scan-barcode',
 		'Path 17: typing or scanning a Wholly Ticket barcode checks that ticket in.',
-		null !== dnp_seen( 'p17-scan-barcode' ) ? 1 === $in_count( 'Devon Pike' ) : null,
+		null !== dnp_seen( 'p17-scan-barcode' ) ? 1 === $in_count( 'Ellis Ward' ) : null,
 		array(
 			'seen'      => dnp_seen( 'p17-scan-barcode' ),
-			'table_ins' => $in_count( 'Devon Pike' ),
-		)
+			'table_ins' => $in_count( 'Ellis Ward' ), // WT-1104 is the fifth Wholly row (seed.php: 1100 + index).
+		),
+		sprintf( 'Typed WT-1104-1-BC; the phone said "%s"; Ellis Ward in the table: %d', dnp_text( dnp_seen( 'p17-scan-barcode' )['message'] ?? '' ), $in_count( 'Ellis Ward' ) )
 	);
 	$miss = dnp_seen( 'p17-scan-miss' );
 	dnp_case(
@@ -559,38 +606,67 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 	);
 
 	/* Every page: overflow, tap targets, console errors, unstyled classes. */
+	/*
+	 * Tap targets and classes are judged on the door pages: the door list
+	 * and Setup (/guest-list/...) and the pass page (/rsvp-verify). Each
+	 * audit is scoped to <main>, so the site header and footer, which every
+	 * page shares, are not counted against the door.
+	 *
+	 * Classes that carry no CSS on purpose (JS hooks and state carriers) are
+	 * the plugin's reviewed list in
+	 * plugins/extrachill-events/tests/RsvpPassDesignSystemTest.php
+	 * (CSS_FREE_CLASSES); keep this copy in step with it. A class on a door
+	 * page that is neither in a loaded stylesheet nor on that list is a
+	 * finding.
+	 */
+	$css_free = array( 'ec-door-list__perk', 'ec-door-list__redeem', 'ec-door-list__checked-in', 'ec-door-list__check', 'ec-door-list__check-icon', 'ec-door-section__name', 'ec-guest-list-door', 'ec-rsvp-verify-page', 'ec-rsvp-verify', 'ec-rsvp-verify__heading', 'ec-rsvp-verify__result', 'ec-rsvp-verify__event', 'ec-rsvp-verify__name', 'ec-rsvp-verify__perk', 'ec-rsvp-verify__status', 'ec-rsvp-verify__redeem', 'ec-rsvp-guest__status', 'ec-door-list__count', 'ec-rsvp-verify__count', 'ec-guest-list-page', 'ec-guest-list', 'ec-guest-list__heading', 'ec-guest-list__event', 'ec-guest-list__name' );
 	$overflow = array();
 	$taps     = array();
 	$errors   = array();
 	$classes  = array();
 	$dark     = array();
+	$not_dark = array();
 	foreach ( $dnp_log as $entry ) {
 		$label = (string) ( $entry['label'] ?? '' );
 		$audit = $entry['value']['audit'] ?? ( isset( $entry['value']['smallTaps'] ) ? $entry['value'] : null );
 		if ( ! is_array( $audit ) ) {
 			continue;
 		}
+		// A page that says door:false is what a non-staffer sees (path 9),
+		// the public guest-list page, not a door page.
+		$door_page = 1 === preg_match( '#/(guest-list|rsvp-verify)#', (string) ( $entry['url'] ?? '' ) ) && false !== ( $entry['value']['door'] ?? null );
 		if ( ! empty( $audit['overflow'] ) ) {
 			$overflow[ $label ] = $audit['overflowing'];
-		}
-		foreach ( (array) $audit['smallTaps'] as $tap ) {
-			$taps[ $tap['cls'] . ' "' . $tap['text'] . '" ' . $tap['w'] . 'x' . $tap['h'] ] = true;
 		}
 		foreach ( (array) $audit['errors'] as $error ) {
 			$errors[ $error ] = $label;
 		}
-		foreach ( (array) $audit['unstyledClasses'] as $class ) {
-			$classes[ $class ] = true;
+		if ( $door_page ) {
+			foreach ( (array) $audit['smallTaps'] as $tap ) {
+				$key = '"' . $tap['text'] . '" ' . $tap['w'] . 'x' . $tap['h'];
+				if ( ! isset( $taps[ $key ] ) ) {
+					$taps[ $key ] = $label;
+				}
+			}
+			foreach ( array_diff( (array) $audit['unstyledClasses'], $css_free ) as $class ) {
+				if ( ! isset( $classes[ $class ] ) ) {
+					$classes[ $class ] = $label;
+				}
+			}
 		}
+		// Door staff phones: the door, search, check-in and threat paths.
 		if ( 0 === strpos( $label, 'p0' ) || 0 === strpos( $label, 't-' ) || 0 === strpos( $label, 'n360' ) ) {
 			$dark[] = ! empty( $audit['dark'] );
+			if ( empty( $audit['dark'] ) ) {
+				$not_dark[] = $label;
+			}
 		}
 	}
-	dnp_case( 'all-no-overflow', 'No page the phones opened scrolls sideways at 390px (or 360px).', $dnp_log ? ! $overflow : null, array( 'overflowing' => $overflow ) );
-	dnp_case( 'all-tap-targets', 'Every tap target on the door and Setup pages is at least 44px both ways.', $dnp_log ? ! $taps : null, array( 'small' => array_keys( $taps ) ) );
-	dnp_case( 'all-no-console-errors', 'No page the phones opened logged a console or page error.', $dnp_log ? ! $errors : null, array( 'errors' => $errors ) );
-	dnp_case( 'all-classes-styled', 'Every class on the door pages is defined in a loaded stylesheet (theme style.css or the plugin\'s CSS).', $dnp_log ? ! $classes : null, array( 'unstyled' => array_keys( $classes ) ) );
-	dnp_case( 'all-dark-mode', 'The door staff phones ran in dark mode.', $dark ? ! in_array( false, $dark, true ) : null, array() );
+	dnp_case( 'all-no-overflow', 'No page the phones opened scrolls sideways at 390px (or 360px).', $dnp_log ? ! $overflow : null, array( 'overflowing' => $overflow ), 'Sideways scroll on: ' . implode( ', ', array_keys( $overflow ) ) );
+	dnp_case( 'all-tap-targets', 'Every tap target on the door and Setup pages is at least 44px both ways.', $dnp_log ? ! $taps : null, array( 'small' => $taps ), count( $taps ) . ' under 44px: ' . implode( '; ', array_slice( array_keys( $taps ), 0, 10 ) ) );
+	dnp_case( 'all-no-console-errors', 'No page the phones opened logged a console or page error.', $dnp_log ? ! $errors : null, array( 'errors' => $errors ), 'Errors: ' . implode( '; ', array_keys( $errors ) ) );
+	dnp_case( 'all-classes-styled', 'Every class on the door pages is defined in a loaded stylesheet (theme style.css or the plugin\'s CSS), or is on the plugin\'s reviewed CSS-free hook list.', $dnp_log ? ! $classes : null, array( 'unstyled' => $classes ), 'Unstyled: ' . implode( ', ', array_keys( $classes ) ) );
+	dnp_case( 'all-dark-mode', 'The door staff phones ran in dark mode.', $dark ? ! in_array( false, $dark, true ) : null, array( 'not_dark' => $not_dark ), 'Not dark: ' . implode( ', ', $not_dark ) );
 
 	$low = array();
 	foreach ( $dnp_log as $entry ) {
@@ -614,7 +690,7 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 			}
 		}
 	}
-	dnp_case( 't-readable-dark', 'Threat model: names, sources and Checked in read at 4.5:1 or better on a dark-mode phone.', $dnp_log ? ! $low : null, array( 'low' => array_slice( $low, 0, 12, true ) ) );
+	dnp_case( 't-readable-dark', 'Threat model: names, sources and Checked in read at 4.5:1 or better on a dark-mode phone.', $dnp_log ? ! $low : null, array( 'low' => array_slice( $low, 0, 12, true ) ), count( $low ) . ' under 4.5:1, e.g. ' . implode( '; ', array_map( static fn( $k, $v ) => $k . ' ' . ( $v['ratio'] ?? '?' ) . ':1', array_slice( array_keys( $low ), 0, 4 ), array_slice( array_values( $low ), 0, 4 ) ) ) );
 
 	$narrow = dnp_seen( 'n360-door' );
 	dnp_case( 'n360-fits', 'The door list fits a 360px Android with no sideways scroll.', is_array( $narrow ) ? empty( $narrow['audit']['overflow'] ) : null, array( 'seen' => $narrow['audit'] ?? null ) );
@@ -627,7 +703,25 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
  * Pins come off as the issues are fixed (the run reports them as `unpin`).
  */
 $dnp_known_findings = array(
-	'p12-photo' => 'Extra-Chill/extrachill#2175',
+	'p16-list-off-door-works'    => 'Extra-Chill/extrachill#2386',
+	't-already-in'               => 'Extra-Chill/extrachill#2387',
+	't-already-in-wholly'        => 'Extra-Chill/extrachill#2387',
+	't-not-on-list-clear'        => 'Extra-Chill/extrachill#2387',
+	'p04-second-phone'           => 'Extra-Chill/extrachill#2387',
+	't-readable-dark'            => 'Extra-Chill/extrachill#2387',
+	'p02-search-smart-apostrophe' => 'Extra-Chill/extrachill#2388',
+	'p02-search-no-apostrophe'   => 'Extra-Chill/extrachill#2388',
+	'p02-search-typo'            => 'Extra-Chill/extrachill#2388',
+	't-band-count'               => 'Extra-Chill/extrachill#2389',
+	'p08-network-drop'           => 'Extra-Chill/extrachill#2390',
+	'p05-mistap-undo'            => 'Extra-Chill/extrachill#2391',
+	'p06-walk-up-add'            => 'Extra-Chill/extrachill#2392',
+	'p11-setup-saves'            => 'Extra-Chill/extrachill#2393',
+	'p12-photo'                  => 'Extra-Chill/extrachill#2175',
+	'p01-venue-settings-door-tab' => 'Extra-Chill/extrachill#2398',
+	'all-tap-targets'            => 'Extra-Chill/extrachill#2399',
+	'p17-verify-pass'            => 'Extra-Chill/extrachill#2400',
+	'p17-verify-already'         => 'Extra-Chill/extrachill#2400',
 );
 $dnp_regressions    = array();
 $dnp_unpin          = array();

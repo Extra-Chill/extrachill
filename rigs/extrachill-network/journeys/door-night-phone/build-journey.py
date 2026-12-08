@@ -46,7 +46,7 @@ def observe(label, body):
     """An evaluate step that records `body`'s value under `label`."""
     expr = (
         "(async()=>{" + H + "let v;try{v=await (async()=>{" + body + "})()}catch(e){v='ERR:'+e.message}"
-        "try{await fetch('/?ec_door_observe=1',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',keepalive:true,"
+        "try{await fetch('/?ec_door_observe=1',{method:'POST',headers:{'content-type':'application/json'},credentials:'same-origin',"
         "body:JSON.stringify({label:" + json.dumps(label) + ",url:location.href,value:v})})}catch(e){}return true})()"
     )
     return {"kind": "evaluate", "expression": expr}
@@ -96,6 +96,10 @@ def tap_redeem(times=1):
     return out
 
 
+# Tap the first visible Check in, if there is one.
+SOFT_REDEEM = "const b=QA('.ec-door-list__row .ec-door-list__redeem').find(vis);if(b)b.click();return !!b"
+
+
 def step(name, user, actions, viewport="390x844", dark=False, timeout="420s"):
     args = [
         "url=" + BASE + "/",
@@ -125,6 +129,14 @@ def step(name, user, actions, viewport="390x844", dark=False, timeout="420s"):
 
 
 DOOR_WAIT = ".ec-door-list"
+# What the Venue Settings page shows a door staffer: its tabs, the Door
+# panel's shows, and the size of each show's Check in link.
+DOOR_TAB_SEEN = (
+    "const shows=QA('[data-door-show]');"
+    "return {url:location.href,tabs:QA('[role=tab],.ec-venue-settings__tabs button,nav button').filter(vis).map(T).slice(0,12),"
+    "shows:shows.map(s=>{const a=Q('a',s);const r=a?a.getBoundingClientRect():null;return {text:T(s),tonight:/tonight/i.test(T(s)),href:a?a.href:null,link:r?{w:Math.round(r.width),h:Math.round(r.height),top:Math.round(r.top+scrollY)}:null}}),"
+    "notices:QA('.notice').filter(vis).map(T).slice(0,4),body:T(Q('main')||document.body).slice(0,400),audit:audit()}"
+)
 ROW_OF = "return rowInfo(rowFor({n}))"
 
 steps = []
@@ -135,8 +147,9 @@ steps.append(step("door-opens-show", STAFF, [
     observe("p01-first-look", "return {header:header(),sections:sections(),rows:rows().length,scan:!!Q('[data-door-scan]'),firstRowTop:rows()[0]?Math.round(rows()[0].getBoundingClientRect().top):null,viewportH:innerHeight,audit:audit()}"),
     shot("p01-door-first-look"),
     *go("venuesettings"),
-    pause(4000),
-    observe("p01-door-tab", "return {url:location.href,shows:QA('[data-door-show]').map(s=>({text:T(s),tonight:/tonight/i.test(T(s)),href:(Q('a',s)||{}).href||null})),notices:QA('.notice').map(T).slice(0,4),body:T(document.body).slice(0,300),audit:audit()}"),
+    js("for(let i=0;i<40&&!Q('[data-door-show]');i++){await sleep(500)}const s=Q('[data-door-show]');if(s)s.scrollIntoView({block:'center'});return !!s"),
+    pause(500),
+    observe("p01-door-tab", DOOR_TAB_SEEN),
     shot("p01-venue-settings-door-tab"),
     js("const s=QA('[data-door-show]').find(x=>/tonight/i.test(T(x)))||QA('[data-door-show]')[0];const a=s&&Q('a',s);if(a)a.click();return !!a"),
     pause(3000),
@@ -154,9 +167,9 @@ for query, label in searches:
     search_actions += [
         js(f"find({json.dumps(query)});return true"),
         pause(400),
-        observe(f"p02-search-{label}", f"return {{query:{json.dumps(query)},visible:rows().map(rowInfo),header:header(),sections:sections().filter(s=>!s.hidden).map(s=>s.name),audit:audit()}}"),
+        observe(f"p02-search-{label}", (f"return {{query:'',visibleCount:rows().length,header:header(),sections:sections().filter(s=>!s.hidden).map(s=>s.name)}}" if label == "cleared" else f"return {{query:{json.dumps(query)},visible:rows().map(rowInfo),header:header(),sections:sections().filter(s=>!s.hidden).map(s=>s.name),audit:audit()}}")),
     ]
-    if label in ("last-name", "no-match", "smart-apostrophe", "long-name", "typo"):
+    if label in ("last-name", "no-match", "smart-apostrophe", "no-apostrophe", "long-name", "typo"):
         search_actions.append(shot(f"p02-search-{label}"))
 steps.append(step("door-search", STAFF, search_actions, dark=True))
 
@@ -255,7 +268,7 @@ steps.append(step("door-bad-network", STAFF, [
 # 7. Counts after a reload; 10. what door staff can reach.
 steps.append(step("door-counts-and-limits", STAFF, [
     *nav(DOOR, DOOR_WAIT),
-    observe("p07-after-reload", "return {header:header(),sections:sections(),inRows:QA('.ec-door-list__row[data-door-in]').length,allRows:QA('.ec-door-list__row').length}"),
+    observe("p07-after-reload", "const tally=await (await fetch('/?ec_door_tally=1',{credentials:'same-origin'})).json();const sec=sections();return {header:header(),sections:sec,sectionIn:sec.reduce((n,s)=>n+(s.in||0),0),sectionTotal:sec.reduce((n,s)=>n+(s.total||0),0),tally:tally,inRows:QA('.ec-door-list__row[data-door-in]').length,allRows:QA('.ec-door-list__row').length}"),
     shot("p07-counts-after-reload"),
     observe("p10-door-staff-view", "return {setupLink:header().setupLink,ticketSetup:/ticket setup|price/i.test(T(document.body)),removeMenus:QA('.ec-door-list__menu').length,removeFor:QA('.ec-door-list__menu').slice(0,5).map(m=>rowName(m.closest('.ec-door-list__row')))}"),
     *go("setup"),
@@ -269,12 +282,12 @@ NAMES_JS = "['Morgan Ellis','Sam Rivera','Jake Turner','Venue Regular Pat','Bass
 steps.append(step("door-switched-off-staff", OFF, [
     *go("door"),
     pause(1000),
-    observe("p09-off-door", "return {url:location.href,door:!!Q('.ec-door-list'),checkIn:QA('.ec-door-list__redeem').length,leaked:" + NAMES_JS + ",heading:T(Q('h1')),body:T(Q('main')||document.body).slice(0,400),audit:audit('body')}"),
+    observe("p09-off-door", "return {url:location.href,door:!!Q('.ec-door-list'),checkIn:QA('.ec-door-list__redeem').length,leaked:" + NAMES_JS + ",heading:T(Q('h1')),body:T(Q('main')||document.body).slice(0,400),audit:audit()}"),
     shot("p09-switched-off-staff"),
     *go("venuesettings"),
     pause(3500),
     observe("p09-off-venue-settings", "return {shows:QA('[data-door-show]').length,body:T(Q('main')||document.body).slice(0,300)}"),
-]))
+], dark=True))
 
 # 11. Setup on a phone.
 OPEN_ALL = "QA('#ec-guest-list-setup details').forEach(d=>d.open=true);await sleep(300);"
@@ -355,7 +368,7 @@ steps.append(step("staff-after-switch-off", OFF, [
     *go("door"), pause(1000),
     observe("p13-off-again", "return {door:!!Q('.ec-door-list'),leaked:" + NAMES_JS + ",body:T(Q('main')||document.body).slice(0,300)}"),
     shot("p13-staff-after-off-again"),
-]))
+], dark=True))
 
 # 14. Bands: owner invites one; a band adds from its phone and hits its limit.
 steps.append(step("owner-invites-band", OWNER, [
@@ -369,7 +382,7 @@ steps.append(step("owner-invites-band", OWNER, [
 ]))
 steps.append(step("band-phone", None, [
     *go("band"), pause(800),
-    observe("p14-band-landing", "return {heading:T(Q('h1')),notices:QA('.notice').filter(vis).map(T),addForm:!!Q('input[name=action][value=ec_guest_party_add]'),audit:audit('body')}"),
+    observe("p14-band-landing", "return {heading:T(Q('h1')),notices:QA('.notice').filter(vis).map(T),addForm:!!Q('input[name=action][value=ec_guest_party_add]'),audit:audit()}"),
     shot("p14-band-invite-page"),
     js("const f=Q('input[name=action][value=ec_guest_party_add]');if(!f)return false;const form=f.form;Q('input[name=name]',form).value='Skippy Plus Paige';Q('button[type=submit]',form).click();return true"),
     pause(3500),
@@ -396,28 +409,36 @@ steps.append(step("door-after-remove", STAFF, [
     observe("p15-door-refresh", "return {visible:rows().map(rowName),filterStatus:header().filterStatus}"),
 ], dark=True))
 
-# 17. A guest with a pass QR, a scanned barcode, a typed code.
+# 17. A guest with a pass QR, a scanned barcode, a typed code. Taps are
+# evaluate clicks, so a page without the button records that instead of
+# ending the step before the rest is judged.
+VERIFY_SEEN = "return {url:location.href,door:!!Q('.ec-rsvp-verify'),title:document.title,bodyClass:document.body.className,heading:T(Q('h1')),name:T(Q('.ec-rsvp-verify__name')),event:T(Q('.ec-rsvp-verify__event')),button:T(Q('.ec-rsvp-verify__redeem')),status:T(Q('.ec-rsvp-verify__status')),body:T(Q('main')||document.body).slice(0,300),audit:audit()}"
+TAP_VERIFY = "const b=Q('.ec-rsvp-verify__redeem');if(b&&vis(b))b.click();return !!b"
 steps.append(step("guest-pass-at-door", STAFF, [
     *go("verifyvera"), pause(800),
-    observe("p17-verify", "return {name:T(Q('.ec-rsvp-verify__name')),event:T(Q('.ec-rsvp-verify__event')),button:T(Q('.ec-rsvp-verify__redeem')),status:T(Q('.ec-rsvp-verify__status')),audit:audit('body')}"),
+    observe("p17-verify", VERIFY_SEEN),
     shot("p17-verify-page"),
-    {"kind": "click", "selector": ".ec-rsvp-verify__redeem"},
-    pause(2000),
-    observe("p17-verify-checked", "return {status:T(Q('.ec-rsvp-verify__status')),statusContrast:contrast(Q('.ec-rsvp-verify__status'))}"),
+    js(TAP_VERIFY),
+    pause(2500),
+    observe("p17-verify-checked", "return {tapped:!!Q('.ec-rsvp-verify__redeem'),status:T(Q('.ec-rsvp-verify__status')),statusContrast:contrast(Q('.ec-rsvp-verify__status'))}"),
     shot("p17-verify-checked-in"),
     *go("verifyavery"), pause(800),
-    observe("p17-verify-already", "return {status:T(Q('.ec-rsvp-verify__status')),button:!!Q('.ec-rsvp-verify__redeem'),statusContrast:contrast(Q('.ec-rsvp-verify__status'))}"),
+    observe("p17-verify-already", "return {url:location.href,heading:T(Q('h1')),status:T(Q('.ec-rsvp-verify__status')),button:!!Q('.ec-rsvp-verify__redeem'),statusContrast:contrast(Q('.ec-rsvp-verify__status')),body:T(Q('main')||document.body).slice(0,300)}"),
     shot("p17-verify-already-in"),
+], dark=True))
+SCAN_RESULT = "return {message:QA('[data-door-scan] .notice').filter(vis).map(T),contrast:contrast(QA('[data-door-scan] .notice').find(vis))}"
+steps.append(step("door-scan-codes", STAFF, [
     *nav(DOOR, DOOR_WAIT),
     fill("#ec-door-scan", "WT-1104-1-BC"),
-    {"kind": "click", "selector": "[data-door-scan] button[type=submit]"},
+    js("const f=Q('[data-door-scan]');const b=f&&Q('button[type=submit]',f);if(b)b.click();return !!b"),
     pause(2500),
-    observe("p17-scan-barcode", "return {message:QA('[data-door-scan] .notice').filter(vis).map(T),contrast:contrast(QA('[data-door-scan] .notice').find(vis))}"),
+    observe("p17-scan-barcode", SCAN_RESULT),
     shot("p17-scan-wholly-barcode"),
     fill("#ec-door-scan", "BOGUS-12345"),
-    {"kind": "click", "selector": "[data-door-scan] button[type=submit]"},
+    js("const f=Q('[data-door-scan]');const b=f&&Q('button[type=submit]',f);if(b)b.click();return !!b"),
     pause(2500),
-    observe("p17-scan-miss", "return {message:QA('[data-door-scan] .notice').filter(vis).map(T)}"),
+    observe("p17-scan-miss", SCAN_RESULT),
+    shot("p17-scan-miss"),
 ], dark=True))
 
 # Narrowest Android.
@@ -444,9 +465,11 @@ steps.append(step("door-after-list-off", STAFF, [
     *nav(DOOR, DOOR_WAIT),
     observe("p16-door", "return {header:header(),rows:QA('.ec-door-list__row').length,notices:QA('.notice').filter(vis).map(T)}"),
     shot("p16-door-after-off"),
-    *typed("Landlord Lou"), *tap_redeem(1),
+    # With the list off a name may be missing (Extra-Chill/extrachill#2386);
+    # tap only when there is a Check in button, so the miss is recorded.
+    *typed("Landlord Lou"), js(SOFT_REDEEM), pause(1500),
     observe("p16-owner-list-check-in", "return {row:rowInfo(rows()[0])}"),
-    *typed("Text File Theo"), *tap_redeem(1),
+    *typed("Text File Theo"), js(SOFT_REDEEM), pause(1500),
     observe("p16-guest-check-in", "return {row:rowInfo(rows()[0])}"),
     shot("p16-check-in-after-off"),
 ], dark=True))

@@ -246,6 +246,14 @@ jobs:
               if (Array.isArray(result.results)) {
                 out.push('| Case | Outcome | Pinned issue |', '| --- | --- | --- |');
                 for (const r of result.results) out.push(`| ${r.id} | ${r.outcome} | ${r.pinned_issue ?? ''} |`);
+                // What each finding saw, when the grade says (`detail`), so the
+                // evidence is readable here without downloading the artifact.
+                const findings = result.results.filter((r) => r.outcome === 'finding' && r.detail);
+                if (findings.length) {
+                  out.push('', '<details><summary>Findings: what the journey saw</summary>', '');
+                  for (const r of findings) out.push(`- **${r.id}**${r.pinned_issue ? ` (${r.pinned_issue})` : ' (new)'}: ${String(r.detail).replace(/\s+/g, ' ').slice(0, 300)}`);
+                  out.push('', '</details>');
+                }
                 // A grade with no pass or finding (every check skipped) judged
                 // nothing, the same as a journey that could not be judged at all.
                 if (!result.results.some((r) => r.outcome === 'pass' || r.outcome === 'finding')) {
