@@ -122,11 +122,17 @@ server {
     # PHP handling. Pretty permalinks reach here through the try_files
     # fallback to /index.php, so this is where pages are cached and AI
     # crawlers are throttled (maps and zones in bot-blocking.conf).
+    # Anonymous PHP is admitted per IP (anon_php) and capped in total
+    # (anon_php_conn, below the FPM pool); logged-in and loopback requests have
+    # empty keys and are never limited. Sizing: deploy/nginx/README.md.
     location ~ \.php$ {
         limit_req zone=ai_crawlers burst=10 nodelay;
+        limit_req zone=anon_php burst=20 nodelay;
+        limit_conn anon_php_conn 40;
+        add_header Retry-After $retry_after always;
 
         fastcgi_cache ec_pages;
-        fastcgi_cache_key "$scheme$host$request_uri";
+        fastcgi_cache_key "$scheme$host$page_cache_path$page_cache_args";
         fastcgi_cache_valid 200 301 10m;
         fastcgi_cache_bypass $page_cache_skip;
         fastcgi_no_cache $page_cache_skip;
