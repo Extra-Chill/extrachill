@@ -31,6 +31,8 @@ Check the options you want, then choose **Apply Filters** to update the calendar
 
 The calendar can remember your choices from the **Filter** window in this browser. Choose **Clear All Filters** to remove those saved choices and reset search, dates, and the time preset. You stay on the same page: clearing filters on an artist page still shows only that artist’s listings.
 
+If a search or date range has no matches, the calendar does not show the archive's no-upcoming-shows suggestions. Clear or broaden your search and dates to look again.
+
 ## See More Results
 
 When there are more matches, choose **Load More Events** below the list to add the next batch without changing your filters. If you see numbered pages instead, use a page number or **Next** to continue.
