@@ -20,6 +20,12 @@ Select your avatar after signing in. **Edit Profile** opens profile changes, and
 
 It's a one-time way to support Extra Chill. You get the gold-heart Extra Chill Supporter badge and ad-free browsing across every Extra Chill site. Be sure to sign in with the account that has the membership.
 
+## Can I mark that I am going to a show without signing in?
+
+Yes. On an event page, choose the attendance button to open an email form. Enter your email address and choose **Save my spot**. Check your inbox and select **Confirm** to lock in your spot. If the email offers a **Set your password** link, you can use it to keep track of your shows with an account.
+
+If a weekly email of upcoming shows is offered for that city, you can select **Also email me upcoming shows in [city] once a week**. This choice is optional and starts unchecked. If you do not receive the confirmation email, check your spam folder. The confirmation link is valid for seven days. If it is invalid or has expired, choose **Going** again on the show page to get a new link.
+
 ## Why did I not receive a digest email?
 
 Check spam, confirm you are checking the email address for your account, and make sure notification emails are enabled in **Settings**. The digest summarizes unread notifications; it is not an instant alert.
