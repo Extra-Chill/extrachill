@@ -738,7 +738,7 @@ const App = () => {
 									href={config.qrCodesUrl}
 									className="button-tertiary button-small"
 								>
-									{ __( 'QR Codes', 'extrachill-artist-platform' ) }
+									{ __( 'Short Links', 'extrachill-artist-platform' ) }
 								</a>
 							)}
 							<button

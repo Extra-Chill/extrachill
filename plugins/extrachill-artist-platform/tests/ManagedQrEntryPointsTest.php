@@ -18,12 +18,12 @@ final class ManagedQrEntryPointsTest extends EC_Artist_Platform_TestCase {
 		$this->assertMatchesRegularExpression( '#^https?://[^/]+/qr-code-generator/\?view=mine$#', $url );
 	}
 
-	public function test_link_page_editor_exposes_qr_codes_as_a_related_page(): void {
+	public function test_link_page_editor_exposes_short_links_as_a_related_page(): void {
 		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- local source read.
 		$source = (string) file_get_contents( dirname( __DIR__ ) . '/inc/link-pages/editor-adapter.php' );
 
 		$this->assertMatchesRegularExpression(
-			"#'label'\s*=>\s*__\(\s*'QR Codes',\s*'extrachill-artist-platform'\s*\),\s*'url'\s*=>\s*extrachill_artist_platform_managed_qr_url\(\)#",
+			"#'label'\s*=>\s*__\(\s*'Short Links',\s*'extrachill-artist-platform'\s*\),\s*'url'\s*=>\s*extrachill_artist_platform_managed_qr_url\(\)#",
 			$source
 		);
 	}
@@ -39,5 +39,7 @@ final class ManagedQrEntryPointsTest extends EC_Artist_Platform_TestCase {
 		$this->assertStringContainsString( 'extrachill_artist_platform_managed_qr_url()', $render );
 		$this->assertStringContainsString( "qrCodesUrl: config.qrCodesUrl || ''", $view );
 		$this->assertMatchesRegularExpression( '#href=\{config\.qrCodesUrl\}\s*className="button-tertiary button-small"#', $view );
+		$this->assertStringContainsString( "__( 'Short Links', 'extrachill-artist-platform' )", $view );
+		$this->assertStringNotContainsString( "'QR Codes'", $view );
 	}
 }

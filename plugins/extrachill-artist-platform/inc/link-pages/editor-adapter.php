@@ -5,7 +5,7 @@ defined( 'ABSPATH' ) || exit;
 add_filter( 'ec_link_page_editor_configuration', 'extrachill_artist_link_page_editor_configuration', 10, 2 );
 
 /**
- * URL of the managed QR code panel (team-owned, editable QR codes).
+ * URL of the Short Links panel (team-owned, editable extrachill.link short URLs, each with a QR version).
  *
  * The generator block lives on the main site; `?view=mine` opens the panel
  * for the signed-in user's artist, venue and promoter teams.
@@ -107,7 +107,7 @@ function extrachill_artist_link_page_editor_configuration( $configuration, $attr
 				'url'   => $requested_page_id ? ec_get_link_page_tool_url( $requested_page_id, 'analytics' ) : ec_users_get_link_page_tool_url( get_current_user_id(), 'analytics' ),
 			),
 			array(
-				'label' => __( 'QR Codes', 'extrachill-artist-platform' ),
+				'label' => __( 'Short Links', 'extrachill-artist-platform' ),
 				'url'   => extrachill_artist_platform_managed_qr_url(),
 			),
 			array(

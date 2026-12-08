@@ -1,4 +1,6 @@
-# Managed QR codes
+# Short Links (managed QR codes)
+
+Short Links are team-owned `extrachill.link/q/<code>` short URLs whose destination stays editable after the link is printed or shared. Every short link has a QR version, so a QR code is one way to share it, not the feature itself. Hits are counted as fan reach over the last 90 days. The storage and API keep their original names: the `ec_qr_code` post type, the `extrachill/*-managed-qr-code` abilities, the `qr_*` error codes, and the `/q/` path. Existing codes resolve unchanged.
 
 The public QR generator block at `/qr-code-generator` includes a team-grouped “My QR codes” panel. `?view=mine` opens it directly; anonymous visitors receive join/login links with a return URL. Active team members can create, rename, retarget, copy, download and delete codes. The static generator remains available to everyone. Scan counts are presented as fan reach over the last 90 days, not lifetime analytics.
 
@@ -46,4 +48,4 @@ Records and `get-stats` return `qr_scans` and `link_clicks` (`SUM(click_count)` 
 
 UI tests: run `node --test tests/qr-code-generator.test.js` from `plugins/extrachill-content-blocks`. They cover the static generator, onboarding states, team grouping, core ability mutations, confirmation and errors.
 
-Run `php tests/managed-qr-codes-smoke.php`, `php tests/managed-qr-src-attribution-smoke.php` (source attribution, stats split, legacy behaviour) and `php tests/managed-qr-custom-slugs-smoke.php` (custom slugs: validation, uniqueness including trash, supporter gate, immutability, legacy `78fb35cdefdd` compatibility), or `composer test` from `tools/`. The standalone smoke exits nonzero on failure and covers the issue's backend gate plus cross-blog isolation, list visibility, anonymous access, trash fallback and core ability registration. It stubs WordPress, membership persistence and the analytics writer; real WordPress/database integration is not claimed.
+Run `php tests/managed-qr-codes-smoke.php`, `php tests/managed-qr-src-attribution-smoke.php` (source attribution, stats split, legacy behaviour), `php tests/managed-qr-custom-slugs-smoke.php` (custom slugs: validation, uniqueness including trash, supporter gate, immutability, legacy `78fb35cdefdd` compatibility) and `php tests/short-links-naming-smoke.php` (Short Links labels, descriptions and stable ability names), or `composer test` from `tools/`. The standalone smoke exits nonzero on failure and covers the issue's backend gate plus cross-blog isolation, list visibility, anonymous access, trash fallback and core ability registration. It stubs WordPress, membership persistence and the analytics writer; real WordPress/database integration is not claimed.
