@@ -70,6 +70,87 @@ function ec_managed_qr_team_quota( string $type, int $team_id ): int {
 }
 
 /**
+ * Whether a team may pick a custom Short Link slug on create.
+ *
+ * Defaults to supporter teams, mirroring ec_managed_qr_team_quota().
+ *
+ * @param string $type    Team type.
+ * @param int    $team_id Team ID.
+ */
+function ec_managed_qr_team_custom_slugs( string $type, int $team_id ): bool {
+	return (bool) apply_filters( 'ec_managed_qr_team_custom_slugs', ec_managed_qr_team_has_supporter( $type, $team_id ), $type, $team_id );
+}
+
+/**
+ * Words that can never be claimed as a custom Short Link slug.
+ *
+ * @return string[]
+ */
+function ec_managed_qr_reserved_slugs(): array {
+	$reserved = array( 'q', 'admin', 'api', 'login', 'logout', 'join', 'edit', 'new', 'wp', 'wp-admin', 'wp-json', 'extrachill', 'extra-chill', 'support', 'help', 'settings', 'dashboard', 'qr', 'link', 'links' );
+	return array_values( array_map( 'strtolower', array_map( 'strval', (array) apply_filters( 'ec_managed_qr_reserved_slugs', $reserved ) ) ) );
+}
+
+/**
+ * Normalize (trim + lowercase) and validate a requested custom slug.
+ *
+ * @param mixed $slug Raw input.
+ * @return string|WP_Error Normalized slug, or qr_invalid_slug (400).
+ */
+function ec_managed_qr_normalize_slug( $slug ) {
+	if ( ! is_string( $slug ) ) {
+		return new WP_Error( 'qr_invalid_slug', 'The custom link must be text.', array( 'status' => 400 ) );
+	}
+	$slug = strtolower( trim( $slug ) );
+	if ( strlen( $slug ) < 3 || strlen( $slug ) > 40 ) {
+		return new WP_Error( 'qr_invalid_slug', 'Custom links must be 3 to 40 characters long.', array( 'status' => 400 ) );
+	}
+	if ( ! preg_match( '/^[a-z0-9]+(?:-[a-z0-9]+)*$/', $slug ) ) {
+		return new WP_Error( 'qr_invalid_slug', 'Custom links may only use lowercase letters, numbers, and single hyphens between words.', array( 'status' => 400 ) );
+	}
+	if ( in_array( $slug, ec_managed_qr_reserved_slugs(), true ) ) {
+		return new WP_Error( 'qr_invalid_slug', sprintf( '"%s" is reserved. Pick another custom link.', $slug ), array( 'status' => 400 ) );
+	}
+	return $slug;
+}
+
+/**
+ * Whether any ec_qr_code post, in any status (trash included), holds a slug.
+ *
+ * Trashing appends "__trashed" to post_name and keeps the original in
+ * _wp_desired_post_slug, so both forms are checked: a deleted link's printed
+ * code can never be captured by another team.
+ *
+ * @param string $slug Normalized slug.
+ */
+function ec_managed_qr_slug_taken( string $slug ): bool {
+	$statuses = function_exists( 'get_post_stati' ) ? array_values( get_post_stati() ) : array( 'publish', 'future', 'draft', 'pending', 'private', 'trash', 'auto-draft', 'inherit' );
+	$base     = array(
+		'post_type'        => 'ec_qr_code',
+		'post_status'      => $statuses,
+		'numberposts'      => 1,
+		'fields'           => 'ids',
+		'suppress_filters' => true,
+	);
+	if ( get_posts( array_merge( $base, array( 'post_name__in' => array( $slug, $slug . '__trashed' ) ) ) ) ) {
+		return true;
+	}
+	return (bool) get_posts(
+		array_merge(
+			$base,
+			array(
+				'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Rare create-time collision check.
+					array(
+						'key'   => '_wp_desired_post_slug',
+						'value' => $slug,
+					),
+				),
+			)
+		)
+	);
+}
+
+/**
  * Quota summary for one team.
  *
  * @param string $type    Team type.
@@ -409,7 +490,8 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 							'team_type' => $type,
 							'team_id'   => (int) $team_id,
 						),
-						ec_managed_qr_team_usage( $type, (int) $team_id )
+						ec_managed_qr_team_usage( $type, (int) $team_id ),
+						array( 'custom_slugs' => ec_managed_qr_team_custom_slugs( $type, (int) $team_id ) )
 					);
 				}
 			}
@@ -451,11 +533,27 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 	if ( in_array( null, $art, true ) ) {
 		return new WP_Error( 'qr_invalid_art', 'Use a media attachment ID or image URL for the art photo, and numbers for art_dot and art_strength.', array( 'status' => 400 ) );
 	}
+	$slug = '';
+	if ( 'create' === $operation && isset( $input['slug'] ) && '' !== $input['slug'] ) {
+		$slug = ec_managed_qr_normalize_slug( $input['slug'] );
+		if ( is_wp_error( $slug ) ) {
+			return $slug;
+		}
+		if ( ! ec_managed_qr_team_custom_slugs( $type, $team ) ) {
+			return new WP_Error( 'qr_custom_slug_supporters', 'Custom short links are a supporter perk. Become an Extra Chill supporter to pick your own link.', array( 'status' => 403 ) );
+		}
+	}
+	if ( 'update' === $operation && $post && array_key_exists( 'slug', $input ) ) {
+		$requested = is_string( $input['slug'] ) ? strtolower( trim( $input['slug'] ) ) : null;
+		if ( $requested !== $post->post_name ) {
+			return new WP_Error( 'qr_slug_immutable', 'Short links cannot be changed after creation, so printed codes keep working.', array( 'status' => 400 ) );
+		}
+	}
 	if ( 'create' === $operation ) {
 		// Reuse the runtime's advisory lock so parallel creates cannot exceed quota.
 		return ec_with_link_page_lock_scope(
 			$team,
-			static function () use ( $input, $type, $team, $logo, $art ) {
+			static function () use ( $input, $type, $team, $logo, $art, $slug ) {
 				$usage = ec_managed_qr_team_usage( $type, $team );
 				if ( ! $usage['unlimited'] && $usage['used'] >= $usage['quota'] ) {
 					return new WP_Error(
@@ -464,8 +562,22 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 						array_merge( array( 'status' => 409 ), $usage )
 					);
 				}
-				$code = bin2hex( random_bytes( 6 ) );
-				$id   = wp_insert_post(
+				if ( '' !== $slug ) {
+					if ( ec_managed_qr_slug_taken( $slug ) ) {
+						return new WP_Error( 'qr_slug_taken', sprintf( 'The short link "%s" is already taken. Pick another.', $slug ), array( 'status' => 409 ) );
+					}
+					$code = $slug;
+				} else {
+					$code = '';
+					for ( $attempt = 0; $attempt < 5 && '' === $code; ++$attempt ) {
+						$candidate = bin2hex( random_bytes( 6 ) );
+						$code      = ec_managed_qr_slug_taken( $candidate ) ? '' : $candidate;
+					}
+					if ( '' === $code ) {
+						return new WP_Error( 'qr_create_failed', 'Could not allocate a short link. Try again.' );
+					}
+				}
+				$id = wp_insert_post(
 					array(
 						'post_type'   => 'ec_qr_code',
 						'post_status' => 'publish',
@@ -490,7 +602,17 @@ function ec_managed_qr_execute_local( string $operation, array $input ) {
 					return $id;
 				}
 				$created = get_post( $id );
-				return $created instanceof WP_Post ? ec_managed_qr_present( $created ) : new WP_Error( 'qr_create_failed', 'Could not read created QR code.' );
+				if ( ! $created instanceof WP_Post ) {
+					return new WP_Error( 'qr_create_failed', 'Could not read created QR code.' );
+				}
+				// Never hand back a different URL than requested (e.g. a silently suffixed "-2").
+				if ( $created->post_name !== $code ) {
+					wp_delete_post( $created->ID, true );
+					return '' !== $slug
+						? new WP_Error( 'qr_slug_taken', sprintf( 'The short link "%s" is already taken. Pick another.', $slug ), array( 'status' => 409 ) )
+						: new WP_Error( 'qr_create_failed', 'Could not allocate a short link. Try again.' );
+				}
+				return ec_managed_qr_present( $created );
 			}
 		);
 	}
@@ -550,7 +672,8 @@ function ec_managed_qr_public_route( $route, string $path ) {
 				array(
 					'post_type'   => 'ec_qr_code',
 					'post_status' => 'publish',
-					'name'        => $matches[1],
+					// Codes are stored lowercase; hand-typed "Gardner2027" still resolves.
+					'name'        => strtolower( $matches[1] ),
 					'numberposts' => 1,
 				)
 			);
@@ -624,6 +747,11 @@ function ec_register_managed_qr_abilities(): void {
 						'art_strength' => array(
 							'type'        => array( 'number', 'string', 'null' ),
 							'description' => 'Optional art module lean toward its bit color (generator default 0.2, clamped 0-0.8); empty clears it.',
+						),
+						'slug'         => array(
+							'type'        => array( 'string', 'null' ),
+							'maxLength'   => 40,
+							'description' => 'Create only, supporter teams: optional custom short link slug (extrachill.link/q/<slug>). Lowercase a-z, 0-9 and single inner hyphens, 3-40 chars, not reserved; trimmed and lowercased. Defaults to a random 12-character hex code. Immutable: update rejects any change.',
 						),
 					),
 				),

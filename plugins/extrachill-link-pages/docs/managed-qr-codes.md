@@ -20,6 +20,14 @@ Authenticated core abilities, deliberately `show_in_rest: true`:
 
 Use core `/wp-abilities/v1/abilities/<name>/run` with the normal authenticated REST nonce. No feature-owned REST namespace or main-site storage is introduced. Returned records include `short_url` and `qr_input`; pass `qr_input` to existing `extrachill/generate-qr-code` to obtain a PNG. An optional `logo` (attachment ID, image URL, or `"default"`) is stored as post meta and forwarded in `qr_input`, so partner logos render centered on managed codes. An optional `art_image` (attachment ID or image URL), with optional `art_dot` and `art_strength`, switches `qr_input` to the generator's halftone `style: "art"` (`image`, `dot`, `strength`), replacing the logo. Managed short links (extrachill.link) produce low-density codes, so they render far cleaner art QRs than long destination URLs.
 
+## Custom short link slugs
+
+`extrachill/create-managed-qr-code` accepts an optional `slug` (`extrachill.link/q/gardner2027`). Without it the code stays a random 12-character hex string. The slug is trimmed and lowercased, then must be 3–40 characters of `a-z`, `0-9` and single inner hyphens, and not a reserved word (`q`, `admin`, `api`, `login`, `wp-admin`, `extrachill`, `qr`, `link`, … — extend with the `ec_managed_qr_reserved_slugs` filter). Invalid input returns `qr_invalid_slug` (400).
+
+Custom slugs are a supporter perk: allowed when `ec_managed_qr_team_custom_slugs( $allowed, $team_type, $team_id )` returns true, defaulting to `ec_managed_qr_team_has_supporter()`; otherwise `qr_custom_slug_supporters` (403). `list` exposes `custom_slugs` on each `teams[]` entry so the UI can show or hide the field.
+
+A slug held by any `ec_qr_code` post in any status, trash included (core's `__trashed` suffix and `_wp_desired_post_slug` are both checked), is taken: `qr_slug_taken` (409). The check runs inside the create lock, and after insert the stored `post_name` must equal the requested slug; a silently suffixed slug is deleted and rejected instead of returning a different URL. Random codes retry on collision. Slugs are immutable: `update` with a `slug` other than the current code returns `qr_slug_immutable` (400). `/q/<code>` lowercases the requested code, so hand-typed `Gardner2027` resolves.
+
 ## Resolution and analytics
 
 The existing public runtime's special-route filter resolves `/q/<code>` to a non-cacheable 302. Missing, trashed, or invalid destinations fall back to the link-pages home URL. No management UI is served on that host.
@@ -38,4 +46,4 @@ Records and `get-stats` return `qr_scans` and `link_clicks` (`SUM(click_count)` 
 
 UI tests: run `node --test tests/qr-code-generator.test.js` from `plugins/extrachill-content-blocks`. They cover the static generator, onboarding states, team grouping, core ability mutations, confirmation and errors.
 
-Run `php tests/managed-qr-codes-smoke.php` and `php tests/managed-qr-src-attribution-smoke.php` (source attribution, stats split, legacy behaviour), or `composer test` from `tools/`. The standalone smoke exits nonzero on failure and covers the issue's backend gate plus cross-blog isolation, list visibility, anonymous access, trash fallback and core ability registration. It stubs WordPress, membership persistence and the analytics writer; real WordPress/database integration is not claimed.
+Run `php tests/managed-qr-codes-smoke.php`, `php tests/managed-qr-src-attribution-smoke.php` (source attribution, stats split, legacy behaviour) and `php tests/managed-qr-custom-slugs-smoke.php` (custom slugs: validation, uniqueness including trash, supporter gate, immutability, legacy `78fb35cdefdd` compatibility), or `composer test` from `tools/`. The standalone smoke exits nonzero on failure and covers the issue's backend gate plus cross-blog isolation, list visibility, anonymous access, trash fallback and core ability registration. It stubs WordPress, membership persistence and the analytics writer; real WordPress/database integration is not claimed.

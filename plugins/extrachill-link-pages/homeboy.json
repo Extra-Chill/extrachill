@@ -9,7 +9,7 @@
           { "name": "@extrachill/components", "path": "../../packages/components" },
           { "name": "@extrachill/tokens", "path": "../../packages/tokens" }
         ],
-        "standalone_php_test_paths": ["tests/standalone-suite-smoke.php", "tests/button-finish-smoke.php", "tests/managed-qr-codes-smoke.php", "tests/managed-qr-src-attribution-smoke.php"],
+        "standalone_php_test_paths": ["tests/standalone-suite-smoke.php", "tests/button-finish-smoke.php", "tests/managed-qr-codes-smoke.php", "tests/managed-qr-src-attribution-smoke.php", "tests/managed-qr-custom-slugs-smoke.php"],
         "package_excludes": [
           "/tests/",
           "/vendor/",

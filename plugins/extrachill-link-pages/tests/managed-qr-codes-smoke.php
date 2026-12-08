@@ -140,7 +140,7 @@ namespace {
 	check( 'qr_quota' === $capped->code && 10 === $capped->data['quota'] && 10 === $capped->data['used'], 'free quota of 10 per team enforced' );
 	check( str_contains( $capped->message, 'Supporters get unlimited' ), 'cap message pitches supporters' );
 	$list = ec_managed_qr_execute( 'list', array() );
-	check( array( 'team_type' => 'artist', 'team_id' => 7, 'quota' => 10, 'used' => 10, 'unlimited' => false ) === $list['teams'][0], 'list reports team usage' );
+	check( array( 'team_type' => 'artist', 'team_id' => 7, 'quota' => 10, 'used' => 10, 'unlimited' => false, 'custom_slugs' => false ) === $list['teams'][0], 'list reports team usage' );
 	$GLOBALS['supporters'] = array( 2 );
 	check( 'qr_quota' === ec_managed_qr_execute( 'create', $input )->code, 'revoked supporter does not lift the cap' );
 	$GLOBALS['supporters'] = array( 1 );
