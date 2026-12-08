@@ -686,11 +686,56 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 		extrachill_events_add_guest_list_name( self::EVENT_ID, 'Comp', '', self::HOST_ID );
 
 		$this->assertSame( array( 'Ticket · Pat Buyer', 'Ticket · Pat Buyer', 'Comp' ), array_column( extrachill_events_door_list_guest_rows( self::EVENT_ID ), 'label' ) );
-		$this->assertSame(
-			array( 'Ticket · Pat Buyer', 'Ticket · Pat Buyer' ),
-			array_column( extrachill_events_door_list_guest_rows( self::EVENT_ID, false ), 'label' ),
-			'Guest list off: comps drop, sold tickets still check in.'
+	}
+
+	public function test_turning_the_guest_list_off_keeps_every_name_on_the_door_and_checking_in(): void {
+		// A night's list: a host comp with a plus-one, a band's guest, a
+		// password claim, a Wholly Ticket import and a paid ticket.
+		$token = $this->invite( 'Slim S.O.U.L.', 10 );
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 20 );
+		extrachill_events_party_add_guest_list_name( $token, 'Jake' );
+		extrachill_events_add_guest_list_name_with_plus_ones( self::EVENT_ID, 'Comp', 1, '', self::HOST_ID );
+		extrachill_events_issue_guest_list_pass( self::EVENT_ID, 'boogieman', 'Walk-up' );
+		$outside_passes = array(
+			'IMPORT' => array(
+				'guest_name'      => 'Wholly Buyer',
+				'idempotency_key' => 'wholly_ticket:1',
+			),
+			'TICKET' => array(
+				'guest_name'      => 'Pat Buyer',
+				'order_reference' => 'order-1',
+			),
 		);
+		foreach ( $outside_passes as $code => $extra ) {
+			$this->db->insert(
+				RsvpPassesTable::table_name(),
+				$extra + array(
+					'event_id' => self::EVENT_ID,
+					'code'     => $code,
+					'status'   => RsvpPassesTable::STATUS_ACTIVE,
+				)
+			);
+		}
+		$before = extrachill_events_door_list_guest_rows( self::EVENT_ID );
+		$this->assertCount( 6, $before );
+
+		// Setup → Turn off, mid-night (extrachill#2386).
+		$GLOBALS['event_perk_test']['meta'][ self::EVENT_ID ]['_extrachill_event_perk_enabled'] = false;
+		$this->assertFalse( extrachill_events_perk_enabled( self::EVENT_ID ) );
+
+		$after = extrachill_events_door_list_guest_rows( self::EVENT_ID );
+		$this->assertSame( array_column( $before, 'code' ), array_column( $after, 'code' ), 'Every name stays on the door list.' );
+
+		// Check-in keeps working for a name added before the switch.
+		$comp = $after[ array_search( 'Comp', array_column( $after, 'guest_name' ), true ) ];
+		$this->assertIsArray( RsvpPassesTable::redeem_by_code( self::EVENT_ID, $comp['code'], self::HOST_ID ) );
+		$this->assertContains( 'redeemed', array_column( extrachill_events_door_list_guest_rows( self::EVENT_ID ), 'status' ), 'The check-in shows on the door.' );
+
+		// Off only stops new names: host adds, band adds and claims.
+		$this->assertSame( 'guest_list_unavailable', extrachill_events_add_guest_list_name( self::EVENT_ID, 'Late', '', self::HOST_ID )->get_error_code() );
+		$this->assertInstanceOf( WP_Error::class, extrachill_events_party_add_guest_list_name( $token, 'Late Band Guest' ) );
+		$this->assertInstanceOf( WP_Error::class, extrachill_events_issue_guest_list_pass( self::EVENT_ID, 'boogieman', 'Late Claim' ) );
+		$this->assertCount( 6, extrachill_events_door_list_guest_rows( self::EVENT_ID ) );
 	}
 
 	public function test_door_template_renders_the_label(): void {

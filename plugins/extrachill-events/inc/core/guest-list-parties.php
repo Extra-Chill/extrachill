@@ -476,11 +476,13 @@ function extrachill_events_door_list_import_source( array $pass ): string {
  * extrachill#1130/#1521) read in the same query. Owner rows read
  * "Name (Venue list)", carry `owner_list: true` and tonight's check-in.
  *
- * @param int  $event_id      Event post ID.
- * @param bool $event_guests  Include the event's own guest list passes (false when the event has no guest list page). Paid ticket passes are included either way.
+ * Every name already on the list stays here whether the guest list is on
+ * or off: turning it off only closes it to new names (extrachill#2386).
+ *
+ * @param int $event_id Event post ID.
  * @return array[] Each: pass_id, label, guest_name, source (party name or ''), added_by (host display name or ''), code, status, redeemed_at (formatted), door_list (named list or '').
  */
-function extrachill_events_door_list_guest_rows( int $event_id, bool $event_guests = true ): array {
+function extrachill_events_door_list_guest_rows( int $event_id ): array {
 	// A standing list works at every published show its owner is tagged on,
 	// guest list perk or not.
 	$owners = array();
@@ -499,16 +501,16 @@ function extrachill_events_door_list_guest_rows( int $event_id, bool $event_gues
 	$passes     = array_values(
 		array_filter(
 			RsvpPassesTable::list_guest_passes( $event_id, 500, $owner_keys ),
-			static function ( $pass ) use ( $event_guests, $owners ) {
+			static function ( $pass ) use ( $owners ) {
 				if ( RsvpPassesTable::is_owner_pass( $pass ) ) {
 					return isset( $owners[ $pass['owner_type'] . ':' . $pass['owner_term_id'] ] ) && RsvpPassesTable::STATUS_ACTIVE === $pass['status'];
 				}
 				// Only names the venue put on the list: pending and denied
 				// submissions (extrachill#1129) are not on the door list.
-				// Paid tickets are always on the door, even once the ticket
-				// offer or guest list is switched off (extrachill#1702).
-				$is_ticket = ! empty( $pass['order_reference'] );
-				return ( $event_guests || $is_ticket ) && in_array( $pass['status'], array( RsvpPassesTable::STATUS_ACTIVE, RsvpPassesTable::STATUS_REDEEMED ), true );
+				// Paid tickets and every name already added stay on the
+				// door once the ticket offer or guest list is switched off
+				// (extrachill#1702, #2386).
+				return in_array( $pass['status'], array( RsvpPassesTable::STATUS_ACTIVE, RsvpPassesTable::STATUS_REDEEMED ), true );
 			}
 		)
 	);

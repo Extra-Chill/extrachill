@@ -653,7 +653,9 @@ final class OwnerGuestListTest extends PHPUnit\Framework\TestCase {
 		$this->assertFileDoesNotExist( dirname( __DIR__, 3 ) . '/templates/door-list.php', 'The event-page door list is gone (extrachill#1702).' );
 
 		$integration = (string) file_get_contents( dirname( __DIR__, 3 ) . '/inc/core/rsvp-pass-integration.php' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level read.
-		$this->assertStringContainsString( "extrachill_events_door_list_guest_rows( \$event_id, '' !== \$guest_list_url )", $integration );
+		// The guest list switch never hides names already on the list (extrachill#2386).
+		$this->assertStringContainsString( 'extrachill_events_door_list_guest_rows( $event_id )', $integration );
+		$this->assertStringNotContainsString( '$perk_enabled && class_exists', $integration, 'Account passes stay on the door with the guest list off.' );
 	}
 
 	public function test_scan_view_for_tonight_show(): void {
@@ -730,7 +732,11 @@ final class OwnerGuestListTest extends PHPUnit\Framework\TestCase {
 		$this->assertSame( array( 'redeemed', 'redeemed' ), array_column( $rows, 'status' ) );
 		$this->assertArrayNotHasKey( 'owner_list', $rows['Jo'] );
 		$this->assertTrue( $rows['Sam (Venue list)']['owner_list'] );
-		$this->assertSame( array( 'Sam (Venue list)' ), array_column( extrachill_events_door_list_guest_rows( self::VENUE_SHOW, false ), 'label' ), 'No guest list page: only the standing list.' );
+
+		// Guest list off mid-night (extrachill#2386): Jo, added while it was
+		// on, stays next to the standing list and keeps the check-in.
+		$GLOBALS['event_perk_test']['meta'][ self::VENUE_SHOW ]['_extrachill_event_perk_enabled'] = false;
+		$this->assertEqualsCanonicalizing( array( 'Jo', 'Sam (Venue list)' ), array_column( extrachill_events_door_list_guest_rows( self::VENUE_SHOW ), 'label' ), 'Turning the guest list off never drops existing names.' );
 	}
 
 	private function undo( int $event_id, string $code = '', int $user_id = 0 ) {
