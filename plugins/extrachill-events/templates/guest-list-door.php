@@ -24,7 +24,13 @@
  *    Find a name still finds them. Each row gives the name the whole first
  *    line, then one small source line (extrachill_events_door_row_meta():
  *    the vendor, the band, "Photo import", or "Added by X"), a compact green
- *    Check in, and Remove tucked in a small More menu.
+ *    Check in, and Remove tucked in a small More menu. A checked-in row
+ *    shows Undo (extrachill#2391, `actions.undoDoorRow` and
+ *    `actions.undoDoorGroupLast`): one tap, no dialog, through
+ *    extrachill/redeem-event-pass with `undo`, for whoever made the
+ *    check-in, anyone at the door within two minutes of it, and owners and
+ *    managers always (extrachill_events_user_can_undo_check_in()). The
+ *    counts drop by one and the row can check in again.
  *
  * A name holding several passes (a primary with its "+N" rows, or one
  * ticket order) is one row (extrachill#2178): "X of N in", a Check in one
@@ -186,6 +192,7 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 									<span class="ec-door-list__actions">
 										<button type="button" class="button-success button-medium ec-door-list__redeem"<?php echo $door_all_in ? ' style="display:none"' : ''; ?> data-wp-on--click="actions.redeemDoorGroupNext" data-wp-bind--disabled="context.busy" data-wp-style--display="context.redeemDisplay"><?php esc_html_e( 'Check in one more', 'extrachill-events' ); ?></button>
 										<button type="button" class="button-success button-medium ec-door-list__checked-in" disabled<?php echo $door_all_in ? '' : ' style="display:none"'; ?> data-wp-style--display="context.checkedDisplay"><?php esc_html_e( 'All checked in', 'extrachill-events' ); ?></button>
+										<button type="button" class="button-secondary button-medium" data-door-undo<?php echo empty( $door_group_ctx['groupUndo'] ) ? ' style="display:none"' : ''; ?> data-wp-on--click="actions.undoDoorGroupLast" data-wp-bind--disabled="context.busy" data-wp-style--display="context.undoDisplay"><?php esc_html_e( 'Undo', 'extrachill-events' ); ?></button>
 									</span>
 									<p class="notice notice-error" role="alert" hidden data-door-row-error data-wp-bind--hidden="!context.rowError" data-wp-text="context.rowMessage"></p>
 									<?php if ( $door_rest ) : ?>
@@ -221,11 +228,7 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 							?>
 							<li class="ec-door-list__row"<?php echo $door_row_in; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static attribute. ?> data-door-group="<?php echo esc_attr( $door_row_ctx['doorGroup'] ); ?>" <?php echo extrachill_events_interactivity_context( $door_row_ctx ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped by the helper. ?> data-wp-style--display="state.doorRowDisplay">
 								<span class="ec-door-list__name">
-									<?php if ( $door_row['checked_in'] ) : ?>
-										<span class="ec-door-list__check" aria-hidden="true"><?php echo $door_check_icon; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup. ?></span>
-									<?php else : ?>
-										<span class="ec-door-list__check" aria-hidden="true" style="display:none" data-wp-style--display="context.checkedDisplay"><?php echo $door_check_icon; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup. ?></span>
-									<?php endif; ?>
+									<span class="ec-door-list__check" aria-hidden="true"<?php echo $door_row['checked_in'] ? '' : ' style="display:none"'; ?> data-wp-style--display="context.checkedDisplay"><?php echo $door_check_icon; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static markup. ?></span>
 									<?php echo esc_html( (string) $door_row['name'] ); ?>
 								</span>
 								<?php $door_meta = extrachill_events_door_row_meta( $door_row ); ?>
@@ -233,16 +236,18 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 									<span class="ec-door-list__status"><?php echo esc_html( $door_meta ); ?></span>
 								<?php endif; ?>
 								<span class="ec-door-list__actions">
-									<?php if ( $door_row['checked_in'] ) : ?>
-										<button type="button" class="button-success button-medium ec-door-list__checked-in" disabled><?php esc_html_e( 'Checked in', 'extrachill-events' ); ?></button>
-									<?php else : ?>
-										<?php if ( $is_attendee ) : ?>
-											<button type="button" class="button-success button-medium ec-door-list__redeem" data-user-id="<?php echo esc_attr( (string) $door_row['user_id'] ); ?>" data-wp-on--click="actions.redeemDoorRow" data-wp-bind--disabled="context.busy" data-wp-style--display="context.redeemDisplay"><?php esc_html_e( 'Check in', 'extrachill-events' ); ?></button>
-										<?php else : ?>
-											<button type="button" class="button-success button-medium ec-door-list__redeem" data-pass-code="<?php echo esc_attr( (string) $door_row['code'] ); ?>" data-wp-on--click="actions.redeemDoorRow" data-wp-bind--disabled="context.busy" data-wp-style--display="context.redeemDisplay"><?php esc_html_e( 'Check in', 'extrachill-events' ); ?></button>
-										<?php endif; ?>
-										<button type="button" class="button-success button-medium ec-door-list__checked-in" disabled style="display:none" data-wp-style--display="context.checkedDisplay" data-wp-bind--title="context.checkedTitle"><?php esc_html_e( 'Checked in', 'extrachill-events' ); ?></button>
-									<?php endif; ?>
+									<?php
+									// Check in, Checked in and Undo are all bound to the row, so a mis-tap
+									// is one tap from undone and the row can check in again (extrachill#2391).
+									$door_target    = $is_attendee
+										? 'data-user-id="' . esc_attr( (string) $door_row['user_id'] ) . '"'
+										: 'data-pass-code="' . esc_attr( (string) $door_row['code'] ) . '"';
+									$door_in_style  = $door_row['checked_in'] ? ' style="display:none"' : '';
+									$door_out_style = $door_row['checked_in'] ? '' : ' style="display:none"';
+									?>
+									<button type="button" class="button-success button-medium ec-door-list__redeem" <?php echo $door_target; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?><?php echo $door_in_style; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static attribute. ?> data-wp-on--click="actions.redeemDoorRow" data-wp-bind--disabled="context.busy" data-wp-style--display="context.redeemDisplay"><?php esc_html_e( 'Check in', 'extrachill-events' ); ?></button>
+									<button type="button" class="button-success button-medium ec-door-list__checked-in" disabled<?php echo $door_out_style; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static attribute. ?> data-wp-style--display="context.checkedDisplay" data-wp-bind--title="context.checkedTitle"><?php esc_html_e( 'Checked in', 'extrachill-events' ); ?></button>
+									<button type="button" class="button-secondary button-medium" data-door-undo<?php echo empty( $door_row_ctx['undoDisplay'] ) ? '' : ' style="display:none"'; ?> data-wp-on--click="actions.undoDoorRow" data-wp-bind--disabled="context.busy" data-wp-style--display="context.undoDisplay"><?php esc_html_e( 'Undo', 'extrachill-events' ); ?></button>
 									<?php if ( ! $door_row['checked_in'] && ! $is_attendee && empty( $door_row['owner_list'] ) ) : ?>
 										<?php $guest_name = (string) ( $door_row['guest_name'] ?? '' ); ?>
 										<details class="ec-door-list__menu">

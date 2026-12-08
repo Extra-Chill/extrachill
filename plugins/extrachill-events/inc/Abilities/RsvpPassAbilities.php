@@ -255,6 +255,10 @@ class RsvpPassAbilities {
 							'type'        => 'string',
 							'description' => __( 'Pass code, for guest list passes that belong to no account (including a venue\'s or promoter\'s standing owner\'s list pass, checked in once per event), or the Eventbrite / Wholly Ticket barcode of a buyer imported onto this event. Give this or user_id.', 'extrachill-events' ),
 						),
+						'undo'     => array(
+							'type'        => 'boolean',
+							'description' => __( 'Undo this pass\'s check-in at this event instead (a mis-tap at the door). Allowed for whoever made the check-in, for anyone working the door within two minutes of it, and for people who may set the show up. Give the exact pass code or user_id.', 'extrachill-events' ),
+						),
 					),
 					'required'   => array( 'event_id' ),
 				),
@@ -276,6 +280,10 @@ class RsvpPassAbilities {
 							'type'        => 'string',
 							'description' => __( 'Check-in time in the site time zone and time format, when redeemed by code or vendor barcode.', 'extrachill-events' ),
 						),
+						'undone'              => array(
+							'type'        => 'boolean',
+							'description' => __( 'With undo: whether this call removed the check-in. False when the pass was not checked in.', 'extrachill-events' ),
+						),
 					),
 					'required'   => array( 'already_redeemed' ),
 				),
@@ -287,7 +295,7 @@ class RsvpPassAbilities {
 						'readonly'     => false,
 						'idempotent'   => true,
 						'destructive'  => false,
-						'instructions' => __( 'Idempotent: redeeming an already-redeemed pass returns its existing redemption record rather than erroring.', 'extrachill-events' ),
+						'instructions' => __( 'Idempotent: redeeming an already-redeemed pass returns its existing redemption record rather than erroring. With undo, the check-in is removed and the pass counts as not in; undoing a pass that is not checked in returns undone false.', 'extrachill-events' ),
 					),
 				),
 			)
@@ -1032,6 +1040,10 @@ class RsvpPassAbilities {
 		$event_id = (int) $input['event_id'];
 		$code     = trim( (string) ( $input['code'] ?? '' ) );
 
+		if ( ! empty( $input['undo'] ) ) {
+			return self::undo_check_in( $event_id, $code, (int) ( $input['user_id'] ?? 0 ) );
+		}
+
 		if ( '' !== $code ) {
 			// One code namespace: a venue's or promoter's standing list pass
 			// (extrachill#1130) checks in once per show; any other pass
@@ -1084,6 +1096,61 @@ class RsvpPassAbilities {
 		}
 
 		return RsvpPassesTable::redeem( $event_id, $user_id, get_current_user_id() );
+	}
+
+	/**
+	 * Undo one check-in at this event (extrachill#2391): a mis-tapped name
+	 * goes back to not in, and the door counts drop by one. The caller
+	 * already passed can_manage_door_list(); who may undo which check-in is
+	 * extrachill_events_user_can_undo_check_in().
+	 *
+	 * @param int    $event_id Event post ID.
+	 * @param string $code     Exact pass code, or ''.
+	 * @param int    $user_id  Attendee user ID when no code.
+	 * @return array|\WP_Error `{ already_redeemed: false, undone, name, code }`.
+	 */
+	private static function undo_check_in( int $event_id, string $code, int $user_id ) {
+		$not_found = new \WP_Error( 'rsvp_pass_not_found', __( 'No pass found for this code.', 'extrachill-events' ), array( 'status' => 404 ) );
+		$pass      = '' !== $code ? RsvpPassesTable::find_by_code( strtoupper( $code ) ) : ( $user_id > 0 ? RsvpPassesTable::find_for_user_event( $event_id, $user_id ) : null );
+		if ( ! $pass ) {
+			return $not_found;
+		}
+
+		$owner_pass = RsvpPassesTable::is_owner_pass( $pass );
+		if ( $owner_pass ) {
+			$checkin       = RsvpPassesTable::find_checkin( (int) $pass['id'], $event_id );
+			$checked_in_at = $checkin ? (string) $checkin['checked_in_at'] : '';
+			$checked_in_by = $checkin ? (int) ( $checkin['checked_in_by_user_id'] ?? 0 ) : 0;
+		} elseif ( (int) ( $pass['event_id'] ?? 0 ) !== $event_id ) {
+			return $not_found;
+		} else {
+			$checkin       = RsvpPassesTable::STATUS_REDEEMED === (string) $pass['status'];
+			$checked_in_at = (string) ( $pass['redeemed_at'] ?? '' );
+			$checked_in_by = (int) ( $pass['redeemed_by_user_id'] ?? 0 );
+		}
+
+		$result = array(
+			'already_redeemed' => false,
+			'undone'           => false,
+			'name'             => (string) ( $pass['guest_name'] ?? '' ),
+			'code'             => (string) ( $pass['code'] ?? '' ),
+		);
+		if ( ! $checkin ) {
+			return $result;
+		}
+
+		if ( ! function_exists( 'extrachill_events_user_can_undo_check_in' ) || ! extrachill_events_user_can_undo_check_in( get_current_user_id(), $event_id, $checked_in_at, $checked_in_by ) ) {
+			return new \WP_Error( 'check_in_undo_forbidden', __( 'Only a manager can undo this check-in now.', 'extrachill-events' ), array( 'status' => 403 ) );
+		}
+
+		$result['undone'] = $owner_pass
+			? RsvpPassesTable::undo_check_in( (int) $pass['id'], $event_id )
+			: RsvpPassesTable::undo_redeem( $pass );
+		if ( $result['undone'] && function_exists( 'extrachill_cache_purge_post' ) ) {
+			extrachill_cache_purge_post( $event_id );
+		}
+
+		return $result;
 	}
 
 	/**
