@@ -16,7 +16,7 @@ Authenticated core abilities, deliberately `show_in_rest: true`:
 - `extrachill/list-managed-qr-code`: empty input; returns `items`.
 - `extrachill/update-managed-qr-code`: `id`, optional `destination` and/or `label`.
 - `extrachill/delete-managed-qr-code`: `id`; trashes the post.
-- `extrachill/get-stats-managed-qr-code`: `id`; returns the authorized record including `scans`.
+- `extrachill/get-stats-managed-qr-code`: `id`; returns the authorized record including `scans` (total), `qr_scans` and `link_clicks`.
 
 Use core `/wp-abilities/v1/abilities/<name>/run` with the normal authenticated REST nonce. No feature-owned REST namespace or main-site storage is introduced. Returned records include `short_url` and `qr_input`; pass `qr_input` to existing `extrachill/generate-qr-code` to obtain a PNG. An optional `logo` (attachment ID, image URL, or `"default"`) is stored as post meta and forwarded in `qr_input`, so partner logos render centered on managed codes. An optional `art_image` (attachment ID or image URL), with optional `art_dot` and `art_strength`, switches `qr_input` to the generator's halftone `style: "art"` (`image`, `dot`, `strength`), replacing the logo. Managed short links (extrachill.link) produce low-density codes, so they render far cleaner art QRs than long destination URLs.
 
@@ -26,8 +26,16 @@ The existing public runtime's special-route filter resolves `/q/<code>` to a non
 
 Scans use Analytics' existing link-page click writer and daily table, keyed by QR post ID and immutable short URL. No new table or post-meta counter. `scans` sums retained daily rows (currently 90 days), not lifetime scans. QR IDs occupy the same storage-site posts namespace as link-page IDs and cannot collide with a link-page post. Counts are stable through destination and label changes. The later team analytics UI can group QR records using their team fields. Analytics must be active for recording/reporting; redirects remain available if it is not.
 
+### Source attribution: QR scans vs link clicks
+
+Codes created from this change on get `src_attribution` = `1` post meta at create. For those codes, `qr_input.url` is `short_url` plus `?src=qr`, so printed QRs identify themselves, while `short_url` stays clean (`…/q/<code>`) for sharing as a plain Short Link. The route reads `src` with `sanitize_key( wp_unslash( $_GET['src'] ) )`: `?src=qr` logs `QR scan`; no `src` or any other value logs `Link click`. The redirect target, 302 status and `nocache_headers()` don't change, and `src` is never forwarded to the destination. Analytics always records the clean `short_url` as `link_url`.
+
+Legacy codes (no `src_attribution` meta, e.g. live post 13763 / `78fb35cdefdd`) were printed without `?src`, so every hit keeps logging `QR scan` and their `qr_input.url` stays the clean short URL. No migration.
+
+Records and `get-stats` return `qr_scans` and `link_clicks` (`SUM(click_count)` grouped by `link_text` for the QR post ID, same 90-day retention), plus `scans`, which stays the total of all rows (`scans == qr_scans + link_clicks` for labelled hits) so existing consumers keep working.
+
 ## Tests
 
 UI tests: run `node --test tests/qr-code-generator.test.js` from `plugins/extrachill-content-blocks`. They cover the static generator, onboarding states, team grouping, core ability mutations, confirmation and errors.
 
-Run `php tests/managed-qr-codes-smoke.php`, or `composer test` from `tools/`. The standalone smoke exits nonzero on failure and covers the issue's backend gate plus cross-blog isolation, list visibility, anonymous access, trash fallback and core ability registration. It stubs WordPress, membership persistence and the analytics writer; real WordPress/database integration is not claimed.
+Run `php tests/managed-qr-codes-smoke.php` and `php tests/managed-qr-src-attribution-smoke.php` (source attribution, stats split, legacy behaviour), or `composer test` from `tools/`. The standalone smoke exits nonzero on failure and covers the issue's backend gate plus cross-blog isolation, list visibility, anonymous access, trash fallback and core ability registration. It stubs WordPress, membership persistence and the analytics writer; real WordPress/database integration is not claimed.
