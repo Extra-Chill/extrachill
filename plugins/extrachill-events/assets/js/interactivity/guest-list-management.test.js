@@ -19,8 +19,11 @@ jest.mock(
  * Internal dependencies
  */
 const {
+	closeDoorNames,
+	editDistance,
 	foldName,
 	matchingDoorGroups,
+	nameKey,
 	state,
 	actions,
 } = require( './guest-list-management' );
@@ -240,6 +243,98 @@ describe( 'find a name', () => {
 		filter( 'pat', context );
 
 		expect( context ).toEqual( { doorQuery: 'keep', doorVisible: [ 'x' ] } );
+	} );
+} );
+
+describe( 'find a name: punctuation and close names (extrachill#2388)', () => {
+	let input;
+
+	function filter( value ) {
+		input.value = value;
+		global.__ecContext = { doorQuery: '', doorVisible: [] };
+		actions.filterDoorList( { target: input } );
+		return global.__ecContext;
+	}
+
+	beforeEach( () => {
+		document.body.innerHTML = `
+			<input type="search" data-door-list-filter data-no-match="No names match." data-close-name="Not on the list. Close name: %s (different spelling)" aria-controls="rows">
+			<ul id="rows">
+				<li class="ec-door-list__row" data-door-group="g-obrien"><span class="ec-door-list__name">Pat O'Brien</span></li>
+				<li class="ec-door-list__row" data-door-group="g-sam"><span class="ec-door-list__name">Sam Rivera</span></li>
+				<li class="ec-door-list__row" data-door-group="g-sam"><span class="ec-door-list__name">Sam Rivera +1</span></li>
+				<li class="ec-door-list__row" data-door-group="g-mj"><span class="ec-door-list__name">Mary-Jane Watts</span></li>
+			</ul>`;
+		input = document.querySelector( 'input' );
+	} );
+
+	it( 'treats curly, straight and backtick apostrophes and hyphens the same', () => {
+		expect( foldName( 'O’Brien' ) ).toBe( 'obrien' );
+		expect( foldName( 'O‘Brien' ) ).toBe( 'obrien' );
+		expect( foldName( "O'Brien" ) ).toBe( 'obrien' );
+		expect( foldName( 'O`Brien' ) ).toBe( 'obrien' );
+		expect( foldName( 'Mary-Jane' ) ).toBe( foldName( 'Mary–Jane' ) );
+		expect( nameKey( 'Mary-Jane  Watts.' ) ).toBe( 'maryjanewatts' );
+	} );
+
+	it.each( [ 'o’brien', "o'brien", 'obrien', 'O‘BRIEN', 'pat obrien' ] )(
+		'finds O\'Brien from "%s"',
+		( query ) => {
+			const context = filter( query );
+			expect( context.doorVisible ).toEqual( [ 'g-obrien' ] );
+			expect( context.doorFilterStatus ).toBe( '' );
+		}
+	);
+
+	it( 'ignores hyphens and spaces in hyphenated names', () => {
+		expect( filter( 'mary jane' ).doorVisible ).toEqual( [ 'g-mj' ] );
+		expect( filter( 'maryjane' ).doorVisible ).toEqual( [ 'g-mj' ] );
+	} );
+
+	it( 'names a close spelling as a different name, never a match', () => {
+		const context = filter( 'Sam Rivra' );
+
+		expect( context.doorVisible ).toEqual( [] );
+		expect( context.doorFilterStatus ).toBe(
+			'Not on the list. Close name: Sam Rivera (different spelling)'
+		);
+		global.__ecContext = { ...context, doorGroup: 'g-sam' };
+		expect( state.doorRowDisplay ).toBe( 'none' );
+	} );
+
+	it( 'finds a close surname on its own', () => {
+		expect( filter( 'rivere' ).doorFilterStatus ).toBe(
+			'Not on the list. Close name: Sam Rivera (different spelling)'
+		);
+	} );
+
+	it( 'says no names match when nothing is close', () => {
+		expect( filter( 'zzzzzz' ).doorFilterStatus ).toBe( 'No names match.' );
+		// Short queries are too loose to suggest a name.
+		expect( filter( 'sax' ).doorFilterStatus ).toBe( 'No names match.' );
+	} );
+
+	it( 'falls back to no match without a close-name message', () => {
+		input.removeAttribute( 'data-close-name' );
+		expect( filter( 'Sam Rivra' ).doorFilterStatus ).toBe(
+			'No names match.'
+		);
+	} );
+
+	it( 'measures edit distance and limits close names by query length', () => {
+		expect( editDistance( 'samrivra', 'samrivera', 2 ) ).toBe( 1 );
+		expect( editDistance( 'kitten', 'sitting', 2 ) ).toBe( 3 );
+		const rows = [
+			{ group: 'a', name: 'Sam Rivera' },
+			{ group: 'b', name: 'Sam Rivera +1' },
+			{ group: 'c', name: 'Sam Riviera' },
+			{ group: 'd', name: 'Pam Rivers' },
+		];
+		expect( closeDoorNames( rows, 'sam rivra' ) ).toEqual( [
+			'Sam Rivera',
+			'Sam Riviera',
+		] );
+		expect( closeDoorNames( rows, 'sam' ) ).toEqual( [] );
 	} );
 } );
 
