@@ -63,6 +63,7 @@ jobs:
           php deploy/tests/nginx-loopback-rate-limit-smoke.php
           php deploy/tests/nginx-page-cache-smoke.php
           NGINX_SMOKE_REQUIRED=1 php deploy/tests/nginx-query-cache-admission-smoke.php
+          php deploy/tests/nginx-where-to-play-rate-limit-smoke.php
           python3 deploy/tests/deploy-monorepo-test.py
           python3 deploy/tests/deploy-dispatch-route-test.py
           python3 deploy/tests/coding-agents-upgrade-test.py

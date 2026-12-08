@@ -119,6 +119,21 @@ server {
         try_files $uri $uri/ /index.php?$args;
     }
 
+    # Events "Where should my band play?" lookup (extrachill#2358): every
+    # ?artist=&city= pair is an uncached PHP render, so it gets a strict
+    # per-IP budget. limit_req is evaluated once per request, before the
+    # internal redirect to index.php, so the AI crawler budget is repeated
+    # here or it would not apply to this path.
+    location ~ ^/where-to-play/?$ {
+        limit_req zone=where_to_play burst=10 nodelay;
+        limit_req zone=ai_crawlers burst=10 nodelay;
+        # limit_req/limit_conn run once, in the first matching location, so
+        # the anonymous PHP admission budget (#2361) is repeated here too.
+        limit_req zone=anon_php burst=20 nodelay;
+        limit_conn anon_php_conn 40;
+        try_files $uri $uri/ /index.php?$args;
+    }
+
     # PHP handling. Pretty permalinks reach here through the try_files
     # fallback to /index.php, so this is where pages are cached and AI
     # crawlers are throttled (maps and zones in bot-blocking.conf).

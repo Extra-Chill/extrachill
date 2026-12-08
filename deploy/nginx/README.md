@@ -31,6 +31,7 @@ php deploy/tests/nginx-loopback-rate-limit-smoke.php
 php deploy/tests/nginx-login-no-redirect-smoke.php
 php deploy/tests/nginx-page-cache-smoke.php
 php deploy/tests/nginx-query-cache-admission-smoke.php
+php deploy/tests/nginx-where-to-play-rate-limit-smoke.php
 ```
 
 `nginx-query-cache-admission-smoke.php` needs Docker (`nginx:stable`). It runs

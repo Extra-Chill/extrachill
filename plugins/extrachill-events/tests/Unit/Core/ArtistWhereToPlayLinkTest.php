@@ -163,6 +163,15 @@ if ( ! function_exists( 'esc_html__' ) ) {
 	function esc_html__( $text, $domain = 'default' ) {
 		return htmlspecialchars( (string) $text, ENT_QUOTES ); }
 }
+// Router page check (inc/core/router-pages.php) for the crawl guard.
+if ( ! function_exists( 'extrachill_events_is_where_to_play_page' ) ) {
+	function extrachill_events_is_where_to_play_page() {
+		return ! empty( $GLOBALS['wtp_link_is_page'] ); }
+}
+if ( ! function_exists( 'ec_is_events_site' ) ) {
+	function ec_is_events_site() {
+		return $GLOBALS['wtp_link_events_site'] ?? true; }
+}
 // Artist platform manager URLs (inc/artist-manager/manager-links.php), loaded network-wide.
 if ( ! function_exists( 'extrachill_artist_platform_manager_url' ) ) {
 	function extrachill_artist_platform_manager_url( $artist_id = 0, $tab = '' ) {
@@ -185,6 +194,7 @@ if ( ! function_exists( 'extrachill_artist_platform_manager_url_for_events_term'
 require_once dirname( __DIR__, 3 ) . '/inc/core/artist-claim-cta.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/artist-where-to-play-link.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/artist-manage-link.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/where-to-play-crawl-guard.php';
 
 /** @covers ::extrachill_events_where_to_play_url */
 final class ArtistWhereToPlayLinkTest extends TestCase {
@@ -248,6 +258,8 @@ final class ArtistWhereToPlayLinkTest extends TestCase {
 		$GLOBALS['wtp_link_scripts']      = array();
 		$GLOBALS['wtp_link_localized']    = array();
 		$GLOBALS['wtp_link_blog']         = 7;
+		$GLOBALS['wtp_link_is_page']      = false;
+		$GLOBALS['wtp_link_events_site']  = true;
 		$GLOBALS['wtp_link_locations']    = array(
 			1 => array(
 				'name'   => 'United States',
@@ -451,7 +463,7 @@ final class ArtistWhereToPlayLinkTest extends TestCase {
 		);
 		$unclaimed        = extrachill_events_artist_where_to_play_markup( $this->term() );
 		$this->assertSame(
-			'<p><a class="button-3 button-small" href="https://events.extrachill.com/where-to-play/?artist=jabbawockeez&amp;city=Charleston%2C%20SC" data-ec-track="where_to_play_link" data-ec-track-placement="events_artist_archive">Where should you play next?</a></p>',
+			'<p><a class="button-3 button-small" href="https://events.extrachill.com/where-to-play/?artist=jabbawockeez&amp;city=Charleston%2C%20SC" rel="nofollow" data-ec-track="where_to_play_link" data-ec-track-placement="events_artist_archive">Where should you play next?</a></p>',
 			$unclaimed
 		);
 
@@ -476,11 +488,74 @@ final class ArtistWhereToPlayLinkTest extends TestCase {
 
 	public function test_claim_container_carries_hidden_next_step(): void {
 		$markup = extrachill_events_artist_claim_cta_markup( $this->term() );
-		$this->assertMatchesRegularExpression( '#<p hidden data-artist-claim-next><a class="button-3 button-small" href="https://events.extrachill.com/where-to-play/\?artist=jabbawockeez" data-ec-track="where_to_play_link" data-ec-track-placement="artist_claim_confirmation">Next: find rooms that book acts like you</a></p>\s*</div>#', $markup );
+		$this->assertMatchesRegularExpression( '#<p hidden data-artist-claim-next><a class="button-3 button-small" href="https://events.extrachill.com/where-to-play/\?artist=jabbawockeez" rel="nofollow" data-ec-track="where_to_play_link" data-ec-track-placement="artist_claim_confirmation">Next: find rooms that book acts like you</a></p>\s*</div>#', $markup );
 
 		$js = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'assets/js/artist-claim.js' );
 		$this->assertStringContainsString( "root.querySelector( '[data-artist-claim-next]' )", $js );
 		$this->assertMatchesRegularExpression( "/messages\\.submitted[^;]*;\\s*\\/\\/[^\\n]*\\n\\s*const next = root\\.querySelector\\( '\\[data-artist-claim-next\\]' \\);\\s*if \\( next \\) \\{\\s*next\\.hidden = false;/", $js, 'The link is revealed only after a submitted claim.' );
+	}
+
+	public function test_artist_surface_links_carry_nofollow(): void {
+		$archive = extrachill_events_artist_where_to_play_markup( $this->term() );
+		$this->assertMatchesRegularExpression( '#<a [^>]*href="https://events\.extrachill\.com/where-to-play/\?[^"]*"[^>]* rel="nofollow"#', $archive );
+
+		$claim = extrachill_events_artist_claim_next_step_markup( $this->term() );
+		$this->assertStringContainsString( ' rel="nofollow" ', $claim );
+
+		foreach ( EXTRACHILL_EVENTS_WHERE_TO_PLAY_LINK_SURFACES as $surface ) {
+			$this->assertStringContainsString( ' rel="nofollow" ', extrachill_events_where_to_play_link( 'https://events.example/where-to-play/?artist=a&city=b', $surface, 'x' ), $surface );
+		}
+	}
+
+	public function test_robots_txt_disallows_the_lookup_on_the_events_site(): void {
+		$paths = apply_filters( 'extrachill_seo_robots_extra_disallow_paths', array( '/example/' ) );
+		$this->assertSame( array( '/example/', '/where-to-play', '/where-to-play/', '/where-to-play?', '/where-to-play/?' ), $paths );
+
+		$GLOBALS['wtp_link_events_site'] = false;
+		$this->assertSame( array(), extrachill_events_where_to_play_robots_disallow( array() ), 'Other network sites are untouched.' );
+	}
+
+	public function test_robots_txt_output_contains_the_disallow_lines(): void {
+		$seo = dirname( EXTRACHILL_EVENTS_PLUGIN_DIR ) . '/extrachill-seo/inc/core/robots-txt.php';
+		$this->assertFileExists( $seo );
+		$source = (string) file_get_contents( $seo );
+		$this->assertStringContainsString( "apply_filters( 'extrachill_seo_robots_extra_disallow_paths', array() )", $source );
+		$this->assertStringContainsString( '$extra_rules .= "Disallow: {$path}\n";', $source );
+
+		$lines = '';
+		foreach ( extrachill_events_where_to_play_robots_disallow( array() ) as $path ) {
+			$lines .= "Disallow: {$path}\n";
+		}
+		$this->assertStringContainsString( "Disallow: /where-to-play\nDisallow: /where-to-play/\n", $lines );
+	}
+
+	public function test_lookup_page_sends_noindex_nofollow(): void {
+		$GLOBALS['wtp_link_is_page'] = true;
+		$robots                      = apply_filters(
+			'wp_robots',
+			array(
+				'index'             => true,
+				'follow'            => true,
+				'max-image-preview' => 'large',
+			)
+		);
+		$this->assertTrue( $robots['noindex'] );
+		$this->assertTrue( $robots['nofollow'] );
+		$this->assertArrayNotHasKey( 'index', $robots );
+		$this->assertArrayNotHasKey( 'follow', $robots );
+
+		$this->assertTrue( extrachill_events_where_to_play_wp_robots( array() )['noindex'], 'Noindex does not depend on the query args.' );
+
+		$GLOBALS['wtp_link_is_page'] = false;
+		$this->assertSame( array( 'max-image-preview' => 'large' ), extrachill_events_where_to_play_wp_robots( array( 'max-image-preview' => 'large' ) ), 'Other pages are untouched.' );
+	}
+
+	public function test_crawl_guard_is_loaded_and_sends_a_robots_header(): void {
+		$provider = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/Providers/PublicExperienceProvider.php' );
+		$this->assertStringContainsString( "inc/core/where-to-play-crawl-guard.php'", $provider );
+		$source = (string) file_get_contents( EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/where-to-play-crawl-guard.php' );
+		$this->assertStringContainsString( "header( 'X-Robots-Tag: noindex, nofollow', true );", $source );
+		$this->assertStringContainsString( "add_action( 'template_redirect', 'extrachill_events_where_to_play_robots_header' );", $source );
 	}
 
 	public function test_surface_enum_and_cta_id_are_fixed(): void {

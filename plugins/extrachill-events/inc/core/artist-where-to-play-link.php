@@ -21,6 +21,9 @@
  * `data-ec-track` names the CTA and `data-ec-track-placement` carries the
  * surface from a fixed enum. No names, emails or URLs are added.
  *
+ * Links carry rel="nofollow" so crawlers do not fan out across lookups
+ * (extrachill#2358).
+ *
  * Only extrachill theme design-system classes are used. See
  * ArtistWhereToPlayLinkTest.
  *
@@ -294,6 +297,9 @@ function extrachill_events_artist_where_to_play_url( WP_Term $term ): string {
 /**
  * The link markup. Identical for every visitor.
  *
+ * rel="nofollow" keeps crawlers from fanning out across artist x city
+ * lookups (extrachill#2358, see where-to-play-crawl-guard.php).
+ *
  * @param string $url     Lookup URL.
  * @param string $surface One of EXTRACHILL_EVENTS_WHERE_TO_PLAY_LINK_SURFACES.
  * @param string $label   Link text (already translated).
@@ -303,7 +309,7 @@ function extrachill_events_where_to_play_link( string $url, string $surface, str
 	if ( ! in_array( $surface, EXTRACHILL_EVENTS_WHERE_TO_PLAY_LINK_SURFACES, true ) || '' === $url ) {
 		return '';
 	}
-	return '<a class="button-3 button-small" href="' . esc_url( $url ) . '" data-ec-track="' . esc_attr( EXTRACHILL_EVENTS_WHERE_TO_PLAY_LINK_CTA ) . '" data-ec-track-placement="' . esc_attr( $surface ) . '">' . esc_html( $label ) . '</a>';
+	return '<a class="button-3 button-small" href="' . esc_url( $url ) . '" rel="nofollow" data-ec-track="' . esc_attr( EXTRACHILL_EVENTS_WHERE_TO_PLAY_LINK_CTA ) . '" data-ec-track-placement="' . esc_attr( $surface ) . '">' . esc_html( $label ) . '</a>';
 }
 
 /**
