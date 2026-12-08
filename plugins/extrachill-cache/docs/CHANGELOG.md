@@ -2,6 +2,11 @@
 
 All notable changes to extrachill-cache are documented here.
 
+## [0.6.0] - 2026-12-08
+
+### Added
+- show story thumbnails on mobile homepage
+
 ## [0.5.0] - 2026-11-29
 
 ### Added
