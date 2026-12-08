@@ -174,7 +174,7 @@ namespace {
 	// Public route resolves custom slugs case-insensitively.
 	$route = ec_managed_qr_public_route( null, 'q/Gardner2027' );
 	check( 302 === $route['status'] && 'https://venue.example/' === $route['url'], 'hand-typed mixed case resolves' );
-	check( array( $custom['id'], 'https://example.link/q/gardner2027', 'QR scan' ) === end( $GLOBALS['scans'] ), 'scan logged against canonical short URL' );
+	check( array( $custom['id'], 'https://example.link/q/gardner2027', 'Link click' ) === end( $GLOBALS['scans'] ), 'hand-typed hit logged as a link click against the canonical short URL' );
 
 	// Backward compatibility: the live printed code (post 13763) keeps working unchanged.
 	$legacy = new WP_Post();
