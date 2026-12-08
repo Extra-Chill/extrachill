@@ -788,6 +788,72 @@ final class RsvpPassesTable {
 		return substr( $barcode, 0, 191 );
 	}
 
+	/** Query keys a ticket URL may carry its code in, in lookup order (extrachill#2360). */
+	const SCAN_CODE_QUERY_KEYS = array( 'code', 'barcode', 'ticket', 'ticket_id', 'ticketcode', 'id' );
+
+	/**
+	 * Codes a raw door scan may stand for, in lookup order (extrachill#2360).
+	 *
+	 * A phone camera reads a ticket QR as whatever text it encodes: our own
+	 * pass QR is the verify URL (`/rsvp-verify?code=<CODE>`), a vendor QR is
+	 * often a URL like `https://whollyticket.com/t/ABC123` or
+	 * `...?barcode=ABC123`, and some print `TICKET:12345`. Candidates are:
+	 * the trimmed raw value; for an http(s) URL the `code`, `barcode`,
+	 * `ticket`, `ticket_id`, `ticketcode` and `id` query values (keys in any
+	 * case), then the last non-empty path segment; for a `key:value` or
+	 * `key=value` payload with one of those keys, the value. Pure: no lookups.
+	 *
+	 * @param string $raw Raw scan text.
+	 * @return string[] Unique non-empty candidates, the raw value first.
+	 */
+	public static function scan_code_candidates( string $raw ): array {
+		$raw = trim( (string) preg_replace( '/[\x00-\x1F\x7F]+/', '', $raw ) );
+		if ( '' === $raw ) {
+			return array();
+		}
+
+		$candidates = array( $raw );
+
+		if ( preg_match( '#^https?://#i', $raw ) ) {
+			$parts = parse_url( $raw ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Pure helper, no WordPress needed.
+			if ( is_array( $parts ) ) {
+				$query = array();
+				if ( ! empty( $parts['query'] ) ) {
+					parse_str( (string) $parts['query'], $parsed );
+					foreach ( $parsed as $key => $value ) {
+						$key = strtolower( (string) $key );
+						if ( is_string( $value ) && ! isset( $query[ $key ] ) ) {
+							$query[ $key ] = $value;
+						}
+					}
+				}
+				foreach ( self::SCAN_CODE_QUERY_KEYS as $key ) {
+					if ( isset( $query[ $key ] ) ) {
+						$candidates[] = $query[ $key ];
+					}
+				}
+
+				$segments = array_values( array_filter( explode( '/', (string) ( $parts['path'] ?? '' ) ), static fn( $segment ) => '' !== trim( $segment ) ) );
+				if ( $segments ) {
+					$candidates[] = rawurldecode( (string) end( $segments ) );
+				}
+			}
+		} elseif ( preg_match( '/^(' . implode( '|', self::SCAN_CODE_QUERY_KEYS ) . ')\s*[:=]\s*(.+)$/i', $raw, $match ) ) {
+			$candidates[] = $match[2];
+		}
+
+		$unique = array();
+		foreach ( $candidates as $candidate ) {
+			$candidate = trim( (string) $candidate );
+			$key       = strtoupper( $candidate );
+			if ( '' !== $candidate && ! isset( $unique[ $key ] ) ) {
+				$unique[ $key ] = $candidate;
+			}
+		}
+
+		return array_values( $unique );
+	}
+
 	/**
 	 * Find an event's pass by the vendor barcode it was imported with
 	 * (extrachill#2355). Scoped to one event: a barcode on another show's

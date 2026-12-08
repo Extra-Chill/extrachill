@@ -40,6 +40,9 @@ const EXTRACHILL_EVENTS_EVENTBRITE_MAX_BYTES = 2097152;
 /** Most tickets one spreadsheet row can expand into. */
 const EXTRACHILL_EVENTS_TICKET_IMPORT_MAX_QUANTITY = 50;
 
+/** How many leading lines are searched for the header row (extrachill#2360). */
+const EXTRACHILL_EVENTS_TICKET_IMPORT_HEADER_SCAN_LINES = 10;
+
 /**
  * Ticket vendors a spreadsheet can be imported from.
  *
@@ -125,18 +128,19 @@ function extrachill_events_ticket_import_door_list( string $vendor ): string {
  * @return string Vendor key from extrachill_events_ticket_import_vendors(), or ''.
  */
 function extrachill_events_detect_ticket_import_vendor( string $csv ): string {
-	$csv        = (string) preg_replace( '/^\xEF\xBB\xBF/', '', $csv );
-	$first_line = strtolower( (string) strtok( ltrim( str_replace( array( "\r\n", "\r" ), "\n", $csv ), "\n" ), "\n" ) );
+	$csv = (string) preg_replace( '/^\xEF\xBB\xBF/', '', $csv );
+	$csv = str_replace( array( "\r\n", "\r" ), "\n", $csv );
+	// A report title above the header row (extrachill#2360) may name the
+	// vendor; the header row itself is found past it.
+	$title_line = strtolower( (string) strtok( ltrim( $csv, "\n" ), "\n" ) );
+	$first_line = strtolower( (string) strtok( ltrim( extrachill_events_ticket_import_from_header_row( $csv ), "\n" ), "\n" ) );
 	if ( '' === trim( $first_line ) ) {
 		return '';
 	}
-	$delimiter = ',';
-	foreach ( array( ';', "\t" ) as $candidate ) {
-		if ( substr_count( $first_line, $candidate ) > substr_count( $first_line, $delimiter ) ) {
-			$delimiter = $candidate;
-		}
+	$header = array_map( static fn( $cell ) => trim( (string) preg_replace( '/\s+/', ' ', (string) $cell ) ), str_getcsv( $first_line, extrachill_events_ticket_import_delimiter( $first_line ), '"', '' ) );
+	if ( $title_line !== $first_line ) {
+		$first_line = $title_line . ' ' . $first_line;
 	}
-	$header = array_map( static fn( $cell ) => trim( (string) preg_replace( '/\s+/', ' ', (string) $cell ) ), str_getcsv( $first_line, $delimiter, '"', '' ) );
 
 	if ( false !== strpos( $first_line, 'eventbrite' ) || ( in_array( 'attendee #', $header, true ) && in_array( 'attendee status', $header, true ) ) ) {
 		return 'eventbrite';
@@ -162,6 +166,76 @@ function extrachill_events_detect_ticket_import_vendor( string $csv ): string {
  */
 function extrachill_events_pass_is_eventbrite_import( array $pass ): bool {
 	return 'eventbrite' === extrachill_events_pass_import_vendor( $pass );
+}
+
+/**
+ * Header names a buyer name column goes by, matched lower case with single
+ * spaces: first name, last name, and full name columns.
+ *
+ * @return array{first: string[], last: string[], full: string[]}
+ */
+function extrachill_events_ticket_import_name_headers(): array {
+	return array(
+		'first' => array( 'first name', 'attendee first name', 'buyer first name', 'purchaser first name', 'customer first name', 'ticket holder first name', 'billing first name', 'firstname', 'first' ),
+		'last'  => array( 'last name', 'attendee last name', 'buyer last name', 'purchaser last name', 'customer last name', 'ticket holder last name', 'billing last name', 'lastname', 'last' ),
+		'full'  => array( 'name', 'attendee name', 'full name', 'buyer name', 'buyer', 'purchaser name', 'purchaser', 'customer name', 'customer', 'ticket holder name', 'ticket holder', 'holder name', 'guest name', 'billing name', 'attendee' ),
+	);
+}
+
+/**
+ * The delimiter a spreadsheet line uses: comma unless it holds more
+ * semicolons or tabs.
+ *
+ * @param string $line One line of the file.
+ * @return string
+ */
+function extrachill_events_ticket_import_delimiter( string $line ): string {
+	$delimiter = ',';
+	foreach ( array( ';', "\t" ) as $candidate ) {
+		if ( substr_count( $line, $candidate ) > substr_count( $line, $delimiter ) ) {
+			$delimiter = $candidate;
+		}
+	}
+	return $delimiter;
+}
+
+/**
+ * A spreadsheet from its header row on (extrachill#2360).
+ *
+ * Some exports put a report title ("Wholly Ticket Order Report") or blank
+ * lines above the real header row. The first lines (up to
+ * EXTRACHILL_EVENTS_TICKET_IMPORT_HEADER_SCAN_LINES) are checked for the
+ * first one holding a recognizable buyer name column (or the column the
+ * host named); everything above it is dropped. With no such line the file
+ * comes back as it was, so the first line stays the header and the
+ * importer's "which column has the buyer names" error still shows.
+ *
+ * @param string $csv         Spreadsheet contents, "\n" line endings.
+ * @param string $name_column Optional header of the column holding buyer names.
+ * @return string
+ */
+function extrachill_events_ticket_import_from_header_row( string $csv, string $name_column = '' ): string {
+	$lines  = explode( "\n", $csv );
+	$wanted = '' !== trim( $name_column )
+		? array( strtolower( (string) preg_replace( '/\s+/', ' ', trim( $name_column ) ) ) )
+		: array_merge( extrachill_events_ticket_import_name_headers()['first'], extrachill_events_ticket_import_name_headers()['full'] );
+
+	$limit = min( count( $lines ), EXTRACHILL_EVENTS_TICKET_IMPORT_HEADER_SCAN_LINES );
+	for ( $i = 0; $i < $limit; $i++ ) {
+		$line = $lines[ $i ];
+		if ( '' === trim( $line ) ) {
+			continue;
+		}
+		$cells = array_map(
+			static fn( $cell ) => strtolower( trim( (string) preg_replace( '/\s+/', ' ', (string) $cell ) ) ),
+			str_getcsv( $line, extrachill_events_ticket_import_delimiter( $line ), '"', '' )
+		);
+		if ( array_intersect( $cells, $wanted ) ) {
+			return implode( "\n", array_slice( $lines, $i ) );
+		}
+	}
+
+	return $csv;
 }
 
 /**
@@ -191,14 +265,12 @@ function extrachill_events_parse_ticket_spreadsheet( string $csv, string $name_c
 	if ( '' === trim( $csv ) ) {
 		return new WP_Error( 'ticket_import_empty', __( 'That file is empty.', 'extrachill-events' ), array( 'status' => 400 ) );
 	}
+	// A report title or blank lines above the real header row are preamble
+	// (extrachill#2360).
+	$csv = extrachill_events_ticket_import_from_header_row( $csv, $name_column );
 
 	$first_line = (string) strtok( ltrim( $csv, "\n" ), "\n" );
-	$delimiter  = ',';
-	foreach ( array( ';', "\t" ) as $candidate ) {
-		if ( substr_count( $first_line, $candidate ) > substr_count( $first_line, $delimiter ) ) {
-			$delimiter = $candidate;
-		}
-	}
+	$delimiter  = extrachill_events_ticket_import_delimiter( $first_line );
 
 	$handle = fopen( 'php://temp', 'r+' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_system_operations_fopen -- In-memory CSV parse.
 	if ( false === $handle ) {
@@ -230,9 +302,10 @@ function extrachill_events_parse_ticket_spreadsheet( string $csv, string $name_c
 			return extrachill_events_ticket_import_name_column_error( $raw_header, $name_column );
 		}
 	} else {
-		$first = $column( array( 'first name', 'attendee first name', 'buyer first name', 'purchaser first name', 'customer first name', 'ticket holder first name', 'billing first name', 'firstname', 'first' ) );
-		$last  = $column( array( 'last name', 'attendee last name', 'buyer last name', 'purchaser last name', 'customer last name', 'ticket holder last name', 'billing last name', 'lastname', 'last' ) );
-		$full  = $column( array( 'name', 'attendee name', 'full name', 'buyer name', 'buyer', 'purchaser name', 'purchaser', 'customer name', 'customer', 'ticket holder name', 'ticket holder', 'holder name', 'guest name', 'billing name', 'attendee' ) );
+		$names = extrachill_events_ticket_import_name_headers();
+		$first = $column( $names['first'] );
+		$last  = $column( $names['last'] );
+		$full  = $column( $names['full'] );
 	}
 	$order = $column( array( 'order #', 'order number', 'order no', 'order no.', 'order id', 'order', 'confirmation #', 'confirmation number', 'confirmation code', 'confirmation' ) );
 	// The per-ticket ID column keys each ticket ("attendee:<id>"). This list

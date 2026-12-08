@@ -1020,18 +1020,36 @@ class RsvpPassAbilities {
 			// One code namespace: a venue's or promoter's standing list pass
 			// (extrachill#1130) checks in once per show; any other pass
 			// redeems at its own event.
-			$pass = RsvpPassesTable::find_by_code( strtoupper( $code ) );
-			if ( $pass && RsvpPassesTable::is_owner_pass( $pass ) && function_exists( 'extrachill_events_owner_list_check_in' ) ) {
-				return extrachill_events_owner_list_check_in( $event_id, $pass, get_current_user_id() );
+			//
+			// A camera reads a QR as its whole payload (our verify URL, a
+			// vendor ticket URL, `TICKET:123`), so each candidate code the
+			// scan may stand for is tried in order (extrachill#2360); the
+			// first match wins.
+			$pass     = null;
+			$fallback = null;
+			foreach ( RsvpPassesTable::scan_code_candidates( $code ) as $candidate ) {
+				$by_code = RsvpPassesTable::find_by_code( strtoupper( $candidate ) );
+				if ( $by_code && RsvpPassesTable::is_owner_pass( $by_code ) && function_exists( 'extrachill_events_owner_list_check_in' ) ) {
+					return extrachill_events_owner_list_check_in( $event_id, $by_code, get_current_user_id() );
+				}
+				if ( $by_code && (int) ( $by_code['event_id'] ?? $event_id ) === $event_id ) {
+					$pass = $by_code;
+					break;
+				}
+
+				// Not one of this show's pass codes: a scanned Eventbrite or
+				// Wholly Ticket barcode an imported buyer carries
+				// (extrachill#2355), looked up on this event only.
+				$pass = RsvpPassesTable::find_by_vendor_barcode( $event_id, $candidate );
+				if ( $pass ) {
+					break;
+				}
+				$fallback = $fallback ?? $by_code;
 			}
 
-			// Not one of this show's pass codes: a scanned Eventbrite or
-			// Wholly Ticket barcode an imported buyer carries (extrachill#2355),
-			// looked up on this event only.
-			// No match on either keeps the pass code's own rsvp_pass_not_found.
-			if ( ! $pass || (int) ( $pass['event_id'] ?? $event_id ) !== $event_id ) {
-				$pass = RsvpPassesTable::find_by_vendor_barcode( $event_id, $code ) ?? $pass;
-			}
+			// No match on any candidate keeps the pass code's own
+			// rsvp_pass_not_found (another show's pass never redeems here).
+			$pass = $pass ?? $fallback;
 
 			$result = RsvpPassesTable::redeem_for_event( $pass, $event_id, get_current_user_id() );
 			if ( is_array( $result ) ) {

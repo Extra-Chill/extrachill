@@ -140,6 +140,78 @@ final class VendorBarcodeDoorScanTest extends PHPUnit\Framework\TestCase {
 		$this->assertCount( 2, $this->passes() );
 	}
 
+	/** A phone camera reads a vendor ticket QR as a URL (extrachill#2360). */
+	public function test_vendor_url_payloads_check_the_imported_buyer_in(): void {
+		$csv = "Order ID,Buyer Name,Quantity,Barcode,Status\n"
+			. "WT-1,Jo March,1,ABC123,Paid\n"
+			. "WT-2,Beth March,1,DEF456,Paid\n"
+			. "WT-3,Amy March,1,GHI789,Paid\n";
+		extrachill_events_import_ticket_spreadsheet( self::SHOW, $csv, self::HOST_ID, 'wholly_ticket' );
+
+		$path = $this->scan( self::SHOW, 'https://whollyticket.com/t/ABC123' );
+		$this->assertIsArray( $path );
+		$this->assertFalse( $path['already_redeemed'] );
+		$this->assertSame( 'Jo March', $path['name'] );
+		$this->assertTrue( $this->scan( self::SHOW, 'https://whollyticket.com/t/ABC123/' )['already_redeemed'] );
+
+		$query = $this->scan( self::SHOW, 'https://whollyticket.com/scan?event=9&BARCODE=def456' );
+		$this->assertFalse( $query['already_redeemed'] );
+		$this->assertSame( 'Beth March', $query['name'] );
+
+		$prefixed = $this->scan( self::SHOW, 'TICKET:GHI789' );
+		$this->assertFalse( $prefixed['already_redeemed'] );
+		$this->assertSame( 'Amy March', $prefixed['name'] );
+
+		$this->assertSame( 'rsvp_pass_not_found', $this->scan( self::SHOW, 'https://whollyticket.com/t/NOPE999' )->get_error_code() );
+	}
+
+	public function test_query_barcode_url_checks_the_buyer_in(): void {
+		extrachill_events_import_ticket_spreadsheet( self::SHOW, "Order ID,Buyer Name,Barcode\nWT-1,Jo March,ABC123\n", self::HOST_ID, 'wholly_ticket' );
+
+		$result = $this->scan( self::SHOW, 'https://whollyticket.com/tickets?barcode=ABC123' );
+		$this->assertIsArray( $result );
+		$this->assertSame( 'Jo March', $result['name'] );
+		$this->assertSame( 'redeemed', RsvpPassesTable::find_by_vendor_barcode( self::SHOW, 'ABC123' )['status'] );
+	}
+
+	/** Our own pass QR encodes extrachill_events_rsvp_verify_url(): home_url( '/rsvp-verify' )?code=<CODE>. */
+	public function test_our_verify_url_checks_our_pass_in(): void {
+		$guest = RsvpPassesTable::issue_anonymous( self::SHOW, 0, 'Laurie', self::HOST_ID );
+		$url   = 'https://events.extrachill.com/rsvp-verify?code=' . rawurlencode( $guest['code'] );
+
+		$first = $this->scan( self::SHOW, $url );
+		$this->assertIsArray( $first );
+		$this->assertFalse( $first['already_redeemed'] );
+		$this->assertSame( $guest['code'], $first['code'] );
+		$this->assertTrue( $this->scan( self::SHOW, $url )['already_redeemed'] );
+	}
+
+	public function test_another_shows_url_payload_still_misses(): void {
+		extrachill_events_import_ticket_spreadsheet( self::OTHER_SHOW, "Order ID,Buyer Name,Barcode\nWT-1,Jo March,ABC123\n", self::HOST_ID, 'wholly_ticket' );
+		$elsewhere = RsvpPassesTable::issue_anonymous( self::OTHER_SHOW, 0, 'Amy', self::HOST_ID );
+
+		foreach ( array( 'https://whollyticket.com/t/ABC123', 'https://whollyticket.com/t?barcode=ABC123', 'https://events.extrachill.com/rsvp-verify?code=' . $elsewhere['code'] ) as $payload ) {
+			$miss = $this->scan( self::SHOW, $payload );
+			$this->assertInstanceOf( WP_Error::class, $miss, $payload );
+			$this->assertSame( 'rsvp_pass_not_found', $miss->get_error_code() );
+		}
+		$this->assertSame( 'active', RsvpPassesTable::find_by_vendor_barcode( self::OTHER_SHOW, 'ABC123' )['status'] );
+		$this->assertSame( 'active', RsvpPassesTable::find_by_code( $elsewhere['code'] )['status'] );
+	}
+
+	public function test_scan_code_candidates(): void {
+		$this->assertSame( array(), RsvpPassesTable::scan_code_candidates( " \r\n" ) );
+		$this->assertSame( array( 'WT-0001-AB' ), RsvpPassesTable::scan_code_candidates( " WT-0001-AB\r\n" ) );
+		$this->assertSame( array( 'https://whollyticket.com/t/ABC123', 'ABC123' ), RsvpPassesTable::scan_code_candidates( 'https://whollyticket.com/t/ABC123' ) );
+		$this->assertSame(
+			array( 'https://x.test/rsvp-verify?ID=9&Code=AB12', 'AB12', '9', 'rsvp-verify' ),
+			RsvpPassesTable::scan_code_candidates( 'https://x.test/rsvp-verify?ID=9&Code=AB12' )
+		);
+		$this->assertSame( array( 'barcode=12345', '12345' ), RsvpPassesTable::scan_code_candidates( 'barcode=12345' ) );
+		$this->assertSame( array( 'TICKET: 12345', '12345' ), RsvpPassesTable::scan_code_candidates( 'TICKET: 12345' ) );
+		$this->assertSame( array( 'ftp://x/1' ), RsvpPassesTable::scan_code_candidates( 'ftp://x/1' ), 'Only http(s) URLs are taken apart.' );
+	}
+
 	public function test_pass_codes_and_account_check_in_still_work(): void {
 		$guest = RsvpPassesTable::issue_anonymous( self::SHOW, 0, 'Laurie', self::HOST_ID );
 		$this->assertIsArray( $guest );

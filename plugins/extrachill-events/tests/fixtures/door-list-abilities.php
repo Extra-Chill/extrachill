@@ -14,6 +14,11 @@ namespace ExtraChillEvents\Core {
 		}
 		public static function find_by_code( $code ) {
 			return self::$passes[ $code ] ?? null; }
+		public static function scan_code_candidates( string $raw ): array {
+			$raw = trim( $raw );
+			return '' === $raw ? array() : array( $raw ); }
+		public static function find_by_vendor_barcode( int $event_id, string $barcode ): ?array {
+			return null; }
 		public static function is_owner_pass( $pass ): bool {
 			return ! empty( $pass['owner_type'] ); }
 		public static function redeem_for_event( $pass, $event, $actor ): array {

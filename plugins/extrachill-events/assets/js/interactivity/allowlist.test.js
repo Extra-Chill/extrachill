@@ -97,6 +97,7 @@ describe( 'extrachill/events migration allow-list', () => {
 		expect( [ ...pieces ].sort() ).toEqual( [
 			'calendar-router',
 			'digest-offer',
+			'door-camera',
 			'guest-digest',
 			'guest-list-management',
 			'near-me-location',

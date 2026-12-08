@@ -127,6 +127,10 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		'ec-door-section__heading'      => 'section name and its "X of Y in" on one line',
 		'ec-door-section__count'        => 'muted per-section headcount',
 		'ec-guest-list-setup'           => 'setup screen collapsibles spacing (extrachill#2231)',
+		'ec-door-camera'                => 'inline camera block in the Scan a ticket form (extrachill#2360)',
+		'ec-door-camera__video'         => 'full-width rear camera preview (extrachill#2360)',
+		'ec-door-camera__start'         => 'full-width Scan with camera tap target (extrachill#2360)',
+		'ec-door-camera__stop'          => 'full-width Stop camera tap target (extrachill#2360)',
 	);
 
 	/**

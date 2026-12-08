@@ -192,6 +192,39 @@ namespace ExtraChillEvents\Tests\Unit\Core {
 			);
 		}
 
+		/** A report title or blank lines above the header row are preamble (extrachill#2360). */
+		public function test_title_row_and_blank_lines_above_the_header_import_buyers_with_barcodes() {
+			$csv = "\xEF\xBB\xBFWholly Ticket Order Report\r\n\r\n,,,\r\nOrder ID,Buyer Name,Quantity,Barcode\r\nWT-1,Jo March,1,WT-0001-AB\r\nWT-2,Beth March,1,wt-0002-cd\r\n";
+
+			$parsed = extrachill_events_parse_ticket_spreadsheet( $csv );
+			$this->assertIsArray( $parsed );
+			$this->assertSame( array( 'Jo March', 'Beth March' ), array_column( $parsed['tickets'], 'name' ) );
+			$this->assertSame( array( 'WT-0001-AB', 'WT-0002-CD' ), array_column( $parsed['tickets'], 'barcode' ) );
+			$this->assertSame( 'wholly_ticket', extrachill_events_detect_ticket_import_vendor( $csv ) );
+
+			$result = extrachill_events_import_ticket_spreadsheet( 42, $csv, 7, 'wholly_ticket' );
+			$this->assertSame( array( 'added' => 2, 'already_listed' => 0, 'skipped' => 0 ), $result );
+			$this->assertSame( array( 'WT-0001-AB', 'WT-0002-CD' ), array_column( $GLOBALS['wpdb']->rows, 'vendor_barcode' ) );
+
+			// Blank lines alone, semicolon separated, and a title naming no vendor.
+			$this->assertSame( array( 'Nina Simone' ), array_column( extrachill_events_parse_ticket_spreadsheet( "\n\n\nFirst Name;Last Name\nNina;Simone\n" )['tickets'], 'name' ) );
+			$this->assertSame( 'spreadsheet', extrachill_events_detect_ticket_import_vendor( "Box Office Export\nName,Tickets\nJo,2\n" ) );
+
+			// A host-named column is found below a title too.
+			$this->assertSame( array( 'Otis Redding' ), array_column( extrachill_events_parse_ticket_spreadsheet( "Report\nPatron,Seats\nOtis Redding,2\n", 'Patron' )['tickets'], 'name' ) );
+		}
+
+		public function test_a_file_with_a_title_but_no_recognizable_header_still_asks_for_the_name_column() {
+			$error = extrachill_events_parse_ticket_spreadsheet( "Wholly Ticket Order Report\n\nfoo,bar\n1,2\n" );
+			$this->assertInstanceOf( \WP_Error::class, $error );
+			$this->assertSame( 'ticket_import_name_column_required', $error->get_error_code() );
+			$this->assertStringContainsString( "We couldn't tell which column has the buyer names", $error->get_error_message() );
+
+			// A name header below the scanned lines is not taken for the header.
+			$deep = str_repeat( "note\n", 12 ) . "Name\nJo\n";
+			$this->assertSame( 'ticket_import_name_column_required', extrachill_events_parse_ticket_spreadsheet( $deep )->get_error_code() );
+		}
+
 		public function test_host_picks_the_name_column_when_detection_fails() {
 			$csv = "Patron,Seats\nOtis Redding,2\n";
 			$this->assertSame( 'ticket_import_name_column_required', extrachill_events_parse_ticket_spreadsheet( $csv )->get_error_code() );

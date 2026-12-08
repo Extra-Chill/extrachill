@@ -688,7 +688,9 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 					context.scanBusy = false;
 					if ( input ) {
 						input.value = '';
-						if ( input.focus ) {
+						// While the camera scans (door-camera piece), focusing
+						// the field would pop the phone keyboard over it.
+						if ( input.focus && ! context.cameraOn ) {
 							input.focus();
 						}
 					}

@@ -1283,6 +1283,12 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( 'data-wp-on--submit="actions.scanDoorTicket"', $door );
 		$this->assertStringContainsString( 'name="scan_code"', $door );
 		$this->assertStringContainsString( 'class="notice notice-error" role="alert"', $door );
+		// Scan with camera (extrachill#2360): inline video, Stop camera, error notice.
+		$this->assertStringContainsString( 'data-wp-on--click="actions.startDoorCamera"', $door );
+		$this->assertStringContainsString( 'Scan with camera', $door );
+		$this->assertMatchesRegularExpression( '/<video class="ec-door-camera__video" data-door-camera-video playsinline muted/', $door );
+		$this->assertStringContainsString( 'data-wp-on--click="actions.stopDoorCamera"', $door );
+		$this->assertStringContainsString( 'data-door-camera-error', $door );
 	}
 
 	public function test_ticket_fields_render_on_neither_guest_list_screen(): void {
