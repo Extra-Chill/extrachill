@@ -28,6 +28,7 @@ export interface TeamUsage {
 	quota: number;
 	used: number;
 	unlimited: boolean;
+	custom_slugs?: boolean;
 }
 export interface ManagedCode extends Record< string, unknown > {
 	id: number;
@@ -80,6 +81,7 @@ export function ManagedCodes( {
 	);
 	const [ label, setLabel ] = useState( '' );
 	const [ destination, setDestination ] = useState( '' );
+	const [ slug, setSlug ] = useState( '' );
 	const [ pendingDelete, setPendingDelete ] = useState< ManagedCode | null >(
 		null
 	);
@@ -185,11 +187,18 @@ export function ManagedCodes( {
 				label: label.trim(),
 				destination: destination.trim(),
 			};
+			const customSlug =
+				! editing && teamUsage( team )?.custom_slugs ? slug.trim() : '';
 			const result = await ability< ManagedCode >(
 				editing ? 'update' : 'create',
 				editing
 					? { ...input, id: editing.id }
-					: { ...input, team_type: team.type, team_id: team.id }
+					: {
+							...input,
+							team_type: team.type,
+							team_id: team.id,
+							...( customSlug ? { slug: customSlug } : {} ),
+						}
 			);
 			setItems(
 				editing
@@ -201,6 +210,7 @@ export function ManagedCodes( {
 			setEditing( null );
 			setLabel( '' );
 			setDestination( '' );
+			setSlug( '' );
 			setStatus( __( 'QR code saved.', 'extrachill-content-blocks' ) );
 		} );
 	}
@@ -618,6 +628,41 @@ export function ManagedCodes( {
 											}
 										/>
 									</FieldGroup>
+									{ ! editing &&
+										( () => {
+											const selected = teams.find(
+												( item ) =>
+													`${ item.type }:${ item.id }` ===
+													teamKey
+											);
+											return (
+												!! selected &&
+												!! teamUsage( selected )
+													?.custom_slugs
+											);
+										} )() && (
+											<FieldGroup
+												label={ __(
+													'Custom short link (optional, cannot be changed later)',
+													'extrachill-content-blocks'
+												) }
+												htmlFor={ `${ id }-slug` }
+											>
+												<input
+													id={ `${ id }-slug` }
+													value={ slug }
+													minLength={ 3 }
+													maxLength={ 40 }
+													pattern="[A-Za-z0-9]+(-[A-Za-z0-9]+)*"
+													placeholder="extrachill.link/q/your-link"
+													onChange={ ( event ) =>
+														setSlug(
+															event.target.value
+														)
+													}
+												/>
+											</FieldGroup>
+										) }
 									<ActionRow>
 										<button
 											type="submit"

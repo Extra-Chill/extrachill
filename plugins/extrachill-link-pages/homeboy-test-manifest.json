@@ -6,6 +6,9 @@
     },
     "tests/managed-qr-src-attribution-smoke.php": {
       "environment": "standalone-php"
+    },
+    "tests/managed-qr-custom-slugs-smoke.php": {
+      "environment": "standalone-php"
     }
   }
 }
