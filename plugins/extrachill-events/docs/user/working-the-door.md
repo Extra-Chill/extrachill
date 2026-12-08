@@ -79,7 +79,7 @@ To add someone, type their email under **Add team member** and tap **Add team me
 
 ## Find a Name
 
-Type part of a name into **Find a name**. It searches every list at once. Only matching names stay on screen, lists with no match are hidden, and a folded list with a match opens, and a plus-one stays with the person they came with. Capital letters, accents, apostrophes and hyphens don't matter, so "jose" finds "José" and "obrien" or "o’brien" (the iPhone apostrophe) finds "O'Brien". If nothing matches, you'll see "No names match." If a name on the list is spelled one or two letters differently, you'll see "Not on the list. Close name: Sam Rivera (different spelling)". That name is not a match: check who they are before you search it and check them in.
+Type part of a name into **Find a name**. It searches every list at once. Only matching names stay on screen, lists with no match are hidden, and a folded list with a match opens, and a plus-one stays with the person they came with. Capital letters, accents, apostrophes and hyphens don't matter, so "jose" finds "José" and "obrien" or "o’brien" (the iPhone apostrophe) finds "O'Brien". If nothing matches, you'll see "No names match." If a name on the list is spelled one or two letters differently, you'll see "Not on the list. Close name: Sam Rivera (different spelling)". That name is not a match: check who they are before you search it and check them in. With no exact match there's also a button to add them as a walk-up (see [When Someone Isn't on the List](#when-someone-isnt-on-the-list)).
 
 ## Scan a Pass
 
@@ -134,4 +134,11 @@ A scanned pass might show one of these:
 
 If someone has no pass, search for their first name, their last name, and other spellings. Check the band names under guests too.
 
-Still not there? That's the host's call. If the show has a guest list, a host can add them on the spot in **Setup** under **Import list**, then you can check them in. See [Hosting a Guest List](hosting-a-guest-list.md).
+Still not there? That's the owner's call. If the owner says yes (by text, say), add them as a walk-up right from the door screen:
+
+1. Type their name into **Find a name**. When you see "No names match.", a green **Add "Their Name" and check in** button appears under it.
+2. Tap it once. They're added and checked in, the count goes up, you'll see "Checked in: Their Name (walk-up)", and the search clears for the next person.
+
+Walk-ups land in the guest list section as **Door (walk-up), added by (your name)**, so owners can see later who let each one in. Anyone who can work the door can add walk-ups: door staff on the venue or promoter team, owners and managers. There is no switch to turn this off, because door staff could already add names this way. Walk-ups work even when the guest list is full or turned off, since the owner already said yes.
+
+A host can also add names ahead of time in **Setup** under **Import list**. See [Hosting a Guest List](hosting-a-guest-list.md).

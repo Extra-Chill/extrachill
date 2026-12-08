@@ -1238,6 +1238,81 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 	}
 
 	/**
+	 * Door staff add an owner-approved walk-up from the no-match state, in
+	 * one tap, without Setup (extrachill#2392).
+	 */
+	public function test_door_staff_get_one_tap_walk_up_add_on_no_match(): void {
+		$this->enable_guest_list();
+		$this->seed_promoter_team();
+		$GLOBALS['guest_check_in_test']['door_rows'] = array(
+			array(
+				'kind'   => 'guest',
+				'label'  => 'Amy',
+				'code'   => 'AMY',
+				'status' => 'active',
+			),
+		);
+
+		try {
+			$this->as_user( self::DOOR_STAFF_ID );
+			$door = $this->host_screen_html();
+			$this->assertStringNotContainsString( 'data-door-setup-link', $door, 'Still no Setup for door staff.' );
+			$this->assertSame( 1, substr_count( $door, 'data-door-list-filter ' ), 'One Find a name, even on a one-name list.' );
+			$this->assertSame( 1, substr_count( $door, 'data-door-walk-up ' ), 'One walk-up button.' );
+			$this->assertStringContainsString( 'data-walk-up-label="Add &quot;%s&quot; and check in"', $door );
+			$this->assertStringContainsString( 'data-wp-bind--hidden="!context.doorWalkUpName"', $door, 'Shown only once Find a name matches nobody.' );
+			$this->assertStringContainsString( 'data-wp-on--click="actions.addDoorWalkUp"', $door );
+			$this->assertMatchesRegularExpression( '#<button type="button" class="button-success button-large" hidden data-door-walk-up #', $door, 'A big green theme button, hidden until a no-match.' );
+			$this->assertStringContainsString( '"doorWalkUpName":""', $door, 'The door root starts with no walk-up offered.' );
+			$this->assertStringNotContainsString( 'window.confirm', $door );
+
+			$header_end = strpos( $door, '</header>' );
+			$this->assertLessThan( $header_end, strpos( $door, 'data-door-walk-up ' ), 'The add sits under Find a name in the sticky header.' );
+			$this->assertLessThan( strpos( $door, 'data-door-walk-up ' ), strpos( $door, 'data-door-list-filter-status' ), 'Right under "No names match."' );
+		} finally {
+			$this->forget_promoter_team();
+		}
+	}
+
+	/** An empty list still has Find a name, so the first walk-up can be added. */
+	public function test_an_empty_door_list_still_offers_find_a_name_and_the_walk_up_add(): void {
+		$this->enable_guest_list();
+		$this->as_user( self::HOST_ID );
+		$GLOBALS['guest_check_in_test']['door_rows'] = array();
+
+		$door = $this->host_screen_html();
+
+		$this->assertStringContainsString( 'data-door-list-filter ', $door );
+		$this->assertStringContainsString( 'data-door-walk-up ', $door );
+		$this->assertStringContainsString( '<div id="ec-guest-list-door-rows"></div>', $door, 'Find a name controls an (empty) list, so a typed name offers the add.' );
+	}
+
+	/** A walk-up's source line says so and names who added them, for the owner's audit. */
+	public function test_walk_up_source_line_names_the_door_staffer(): void {
+		$walk_up = array(
+			'kind'     => 'guest',
+			'walk_up'  => true,
+			'added_by' => 'Sam',
+		);
+		$this->assertSame( 'Door (walk-up), added by Sam', extrachill_events_door_row_meta( $walk_up ) );
+		$this->assertStringNotContainsString( ' · ', extrachill_events_door_row_meta( $walk_up ) );
+		unset( $walk_up['added_by'] );
+		$this->assertSame( 'Door (walk-up)', extrachill_events_door_row_meta( $walk_up ) );
+	}
+
+	/** The add writes through the existing ability and its door permission check. */
+	public function test_walk_up_writes_through_the_add_guest_list_name_ability(): void {
+		$ability = $this->source( 'inc/Abilities/RsvpPassAbilities.php' );
+		$this->assertStringContainsString( "'walk_up'   => array(", $ability, 'add-guest-list-name takes walk_up.' );
+		$this->assertStringContainsString( 'extrachill_events_add_door_walk_up(', $ability );
+		$this->assertMatchesRegularExpression( "#'extrachill/add-guest-list-name'.*?'permission_callback' => array\\( \\\$this, 'can_manage_door_list' \\)#s", $ability, 'Active door staff, owners and managers only.' );
+
+		$js = $this->source( 'assets/js/interactivity/guest-list-management.js' );
+		$this->assertStringContainsString( "runAbility( 'add-guest-list-name', {", $js );
+		$this->assertStringContainsString( 'walk_up: true', $js );
+	}
+
+	/**
 	 * A mis-tapped check-in is one tap from undone on the phone
 	 * (extrachill#2391): Undo sits on the checked-in row, no dialog, for
 	 * whoever made it, anyone at the door within the window, and managers.

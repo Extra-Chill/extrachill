@@ -776,4 +776,58 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 		$this->assertSame( '', extrachill_events_door_row_meta( array( 'source' => 'Venue list', 'owner_list' => true ) ), 'Standing-list names already carry their list.' );
 		$this->assertSame( 'Wholly Ticket', extrachill_events_door_row_meta( array( 'source' => 'Wholly Ticket', 'door_list' => 'Wholly Ticket', 'added_by' => 'Gardner' ) ), 'An imported buyer shows the vendor.' );
 	}
+
+	/**
+	 * Door staff add an owner-approved walk-up and check them in at once
+	 * (extrachill#2392): recorded as "Door (walk-up)" with the staffer.
+	 */
+	public function test_door_walk_up_is_added_checked_in_and_recorded_with_the_staffer(): void {
+		$result = extrachill_events_add_door_walk_up( self::EVENT_ID, '  Walk   Up Wendy ', self::HOST_ID );
+
+		$this->assertIsArray( $result );
+		$this->assertSame( 'Walk Up Wendy', $result['name'] );
+		$this->assertTrue( $result['walk_up'] );
+		$this->assertTrue( $result['checked_in'], 'The walk-up is checked in in the same tap.' );
+		$this->assertNotSame( '', $result['redeemed_at'] );
+
+		$this->assertCount( 1, $this->db->passes );
+		$pass = $this->db->passes[0];
+		$this->assertSame( 'redeemed', $pass['status'] );
+		$this->assertSame( self::HOST_ID, $pass['issued_by_user_id'], 'The staffer who added them is recorded.' );
+		$this->assertTrue( RsvpPassesTable::is_walk_up( $pass ) );
+		$this->assertFalse( RsvpPassesTable::is_photo_import( $pass ) );
+
+		$rows = extrachill_events_door_list_guest_rows( self::EVENT_ID );
+		$this->assertCount( 1, $rows );
+		$this->assertTrue( $rows[0]['walk_up'] );
+		$this->assertSame( 'Lo-Fi Host', $rows[0]['added_by'] );
+		$this->assertSame( '', $rows[0]['source'], 'A walk-up is not a band guest or a vendor import.' );
+		$this->assertSame( 'guest_list', $rows[0]['source_kind'], 'Walk-ups sit in the guest list section.' );
+		$this->assertSame( 'Door (walk-up), added by Lo-Fi Host', extrachill_events_door_row_meta( $rows[0] ) );
+	}
+
+	/** The owner approved them, so neither a full list nor the guest list switch blocks a walk-up. */
+	public function test_door_walk_up_works_on_a_full_list_and_with_the_guest_list_off(): void {
+		extrachill_events_set_perk_capacity( self::EVENT_ID, 1 );
+		$this->assertIsArray( extrachill_events_add_guest_list_name( self::EVENT_ID, 'Comp', '', self::HOST_ID ) );
+		$this->assertSame( 'guest_list_full', extrachill_events_add_guest_list_name( self::EVENT_ID, 'Late', '', self::HOST_ID )->get_error_code() );
+
+		$this->assertTrue( extrachill_events_add_door_walk_up( self::EVENT_ID, 'Walk Up Wendy', self::HOST_ID )['checked_in'], 'The owner approved them: no spot cap.' );
+
+		$GLOBALS['event_perk_test']['meta'][ self::EVENT_ID ]['_extrachill_event_perk_enabled'] = false;
+		$this->assertTrue( extrachill_events_add_door_walk_up( self::EVENT_ID, 'Walk Up Will', self::HOST_ID )['checked_in'], 'Ticket-only shows take walk-ups too.' );
+
+		$this->assertEqualsCanonicalizing(
+			array( 'Comp', 'Walk Up Wendy', 'Walk Up Will' ),
+			array_column( extrachill_events_door_list_guest_rows( self::EVENT_ID ), 'guest_name' ),
+			'With the guest list off, walk-ups and every name already added stay on the door (extrachill#2386).'
+		);
+	}
+
+	/** A blank name or an unknown event adds nothing. */
+	public function test_door_walk_up_needs_a_name_and_a_real_event(): void {
+		$this->assertSame( 'guest_name_required', extrachill_events_add_door_walk_up( self::EVENT_ID, '   ', self::HOST_ID )->get_error_code() );
+		$this->assertSame( 'event_not_found', extrachill_events_add_door_walk_up( 999999, 'Walk Up Wendy', self::HOST_ID )->get_error_code() );
+		$this->assertSame( array(), $this->db->passes );
+	}
 }

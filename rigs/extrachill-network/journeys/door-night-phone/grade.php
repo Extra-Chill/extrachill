@@ -373,7 +373,9 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 	dnp_case(
 		'p06-walk-up-add',
 		'Path 6: a walk-up the owner OKs can be added and checked in from the door phone.',
-		is_array( $walkup ) ? ! empty( $walkup['addForm'] ) : null,
+		// Either an add form, or the one-tap "Add "<name>" and check in"
+		// offered in the no-match state (extrachill#2392's target).
+		is_array( $walkup ) ? ( ! empty( $walkup['addForm'] ) || (bool) preg_grep( '/add\W+walk up wendy/i', (array) ( $walkup['addButtons'] ?? array() ) ) ) : null,
 		array( 'seen' => $walkup ),
 		is_array( $walkup ) ? sprintf( 'Typed "Walk Up Wendy": %d rows, "%s"; add form on the door phone: %s; add buttons: %s', (int) $walkup['visible'], (string) $walkup['filterStatus'], empty( $walkup['addForm'] ) ? 'no' : 'yes', $walkup['addButtons'] ? implode( ', ', (array) $walkup['addButtons'] ) : 'none' ) : ''
 	);
@@ -715,7 +717,6 @@ $dnp_known_findings = array(
 	't-not-on-list-clear'        => 'Extra-Chill/extrachill#2387',
 	'p04-second-phone'           => 'Extra-Chill/extrachill#2387',
 	't-readable-dark'            => 'Extra-Chill/extrachill#2387',
-	'p06-walk-up-add'            => 'Extra-Chill/extrachill#2392',
 	'p12-photo'                  => 'Extra-Chill/extrachill#2175',
 	'p01-venue-settings-door-tab' => 'Extra-Chill/extrachill#2398',
 	'all-tap-targets'            => 'Extra-Chill/extrachill#2399',

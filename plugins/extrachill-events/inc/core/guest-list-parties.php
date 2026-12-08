@@ -559,6 +559,8 @@ function extrachill_events_door_list_guest_rows( int $event_id ): array {
 			'added_by'        => $added_by ? (string) $added_by->display_name : '',
 			// Read from a photo of a list (extrachill#2231): "Photo import" on the door.
 			'photo_import'    => RsvpPassesTable::is_photo_import( $pass ),
+			// Added and checked in at the door (extrachill#2392): "Door (walk-up)".
+			'walk_up'         => RsvpPassesTable::is_walk_up( $pass ),
 			'code'            => (string) $pass['code'],
 			'status'          => (string) $pass['status'],
 			'redeemed_at'     => ! empty( $pass['redeemed_at'] )

@@ -956,6 +956,48 @@ final class RsvpPassesTable {
 		return $marked;
 	}
 
+	/** Idempotency-key prefix marking a walk-up door staff added at the door (extrachill#2392). */
+	const WALK_UP_PREFIX = 'walkup:';
+
+	/**
+	 * Whether a pass is a walk-up added and checked in from the door screen
+	 * (extrachill#2392), so the door's source line reads "Door (walk-up)".
+	 *
+	 * @param array $pass Pass row.
+	 * @return bool
+	 */
+	public static function is_walk_up( array $pass ): bool {
+		return 0 === strpos( (string) ( $pass['idempotency_key'] ?? '' ), self::WALK_UP_PREFIX );
+	}
+
+	/**
+	 * Mark a freshly added account-less pass as a door walk-up
+	 * (extrachill#2392). Only a pass with no idempotency key yet is touched.
+	 *
+	 * @param int    $event_id Event post ID.
+	 * @param string $code     Pass code the door just added.
+	 * @return bool Whether the pass was marked.
+	 */
+	public static function mark_walk_up( int $event_id, string $code ): bool {
+		if ( '' === $code ) {
+			return false;
+		}
+
+		global $wpdb;
+		$updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Custom table write; cache is purged by the caller.
+			self::table_name(),
+			array( 'idempotency_key' => substr( self::WALK_UP_PREFIX . $event_id . ':' . $code, 0, 191 ) ),
+			array(
+				'event_id'        => $event_id,
+				'code'            => $code,
+				'user_id'         => null,
+				'idempotency_key' => null,
+			)
+		);
+
+		return false !== $updated && $updated > 0;
+	}
+
 	/** Count live paid passes for an event (active or checked in). */
 	public static function paid_ticket_count( int $event_id ): int {
 		global $wpdb;

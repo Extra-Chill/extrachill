@@ -63,6 +63,13 @@
  * Scan a ticket field moved below Stop camera, so at 390x844 door staff
  * see "Checked in: Name" and Stop camera without scrolling (extrachill#2370).
  *
+ * Walk-ups (extrachill#2392): when Find a name matches nobody, one
+ * button reads Add "Name" and check in (`actions.addDoorWalkUp`, from
+ * guest-list-management.js). One tap posts the typed name to
+ * extrachill/add-guest-list-name with `walk_up`, which adds it as
+ * "Door (walk-up)" with the staffer's name and checks them in, then says
+ * "Checked in: Name" and counts them in. No dialog, no Setup.
+ *
  * No setup forms: no ticket, price, discount, import or team inputs.
  *
  * Interactive through the `extrachill/events` store (extrachill#2030):
@@ -143,10 +150,13 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 				<a class="button-secondary button-small" href="<?php echo esc_url( $setup_url ); ?>" data-door-setup-link><?php esc_html_e( 'Setup', 'extrachill-events' ); ?></a>
 			<?php endif; ?>
 		</p>
-		<?php if ( count( $door_rows ) > 1 ) : ?>
-			<input type="search" class="ec-door-header__search" autocomplete="off" placeholder="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" aria-label="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" data-door-list-filter data-wp-on--input="actions.filterDoorList" data-no-match="<?php esc_attr_e( 'No names match.', 'extrachill-events' ); ?>" data-close-name="<?php /* translators: %s: names on the list spelled one or two letters differently from the search. */ esc_attr_e( 'Not on the list. Close name: %s (different spelling)', 'extrachill-events' ); ?>" aria-controls="ec-guest-list-door-rows">
-			<p class="ec-door-list__note" role="status" aria-live="polite" data-door-list-filter-status data-wp-text="context.doorFilterStatus"></p>
-		<?php endif; ?>
+		<?php // Always there, even on an empty list, so door staff can find or add a walk-up (extrachill#2392). ?>
+		<input type="search" class="ec-door-header__search" autocomplete="off" placeholder="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" aria-label="<?php esc_attr_e( 'Find a name', 'extrachill-events' ); ?>" data-door-list-filter data-wp-on--input="actions.filterDoorList" data-no-match="<?php esc_attr_e( 'No names match.', 'extrachill-events' ); ?>" data-close-name="<?php /* translators: %s: names on the list spelled one or two letters differently from the search. */ esc_attr_e( 'Not on the list. Close name: %s (different spelling)', 'extrachill-events' ); ?>" aria-controls="ec-guest-list-door-rows">
+		<p class="ec-door-list__note" role="status" aria-live="polite" data-door-list-filter-status data-wp-text="context.doorFilterStatus"></p>
+		<?php // No match: one tap adds the typed name as a walk-up and checks them in (extrachill#2392). ?>
+		<button type="button" class="button-success button-large" hidden data-door-walk-up data-walk-up-label="<?php /* translators: %s: name typed in Find a name. */ esc_attr_e( 'Add "%s" and check in', 'extrachill-events' ); ?>" data-wp-bind--hidden="!context.doorWalkUpName" data-wp-bind--disabled="context.doorWalkUpBusy" data-wp-on--click="actions.addDoorWalkUp" data-wp-text="context.doorWalkUpLabel"></button>
+		<p class="notice notice-success" role="status" hidden data-door-walk-up-result data-wp-bind--hidden="!context.doorWalkUpDone" data-wp-text="context.doorWalkUpMessage"></p>
+		<p class="notice notice-error" role="alert" hidden data-door-walk-up-result data-wp-bind--hidden="!context.doorWalkUpError" data-wp-text="context.doorWalkUpMessage"></p>
 	</header>
 
 	<?php if ( ! empty( $door_rows ) ) : ?>
@@ -170,6 +180,8 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 		<?php if ( $has_guest_list ) : ?>
 			<p class="notice notice-info"><?php echo esc_html( '' !== $setup_url ? __( 'No one is on the list yet. Add names in Setup.', 'extrachill-events' ) : __( 'No one is on the list yet.', 'extrachill-events' ) ); ?></p>
 		<?php endif; ?>
+		<?php // Find a name controls this (empty) list, so a typed name offers the walk-up add. ?>
+		<div id="ec-guest-list-door-rows"></div>
 	<?php else : ?>
 		<div id="ec-guest-list-door-rows">
 			<?php $door_index = 0; ?>

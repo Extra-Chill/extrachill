@@ -551,19 +551,27 @@ class RsvpPassAbilities {
 							'default'     => 0,
 							'description' => __( 'Plus-ones coming with this guest. Each adds a companion pass named "<name> +1", "<name> +2", ... grouped under the guest at the door, and uses a spot. Capped by the venue (default 10).', 'extrachill-events' ),
 						),
+						'walk_up'   => array(
+							'type'        => 'boolean',
+							'default'     => false,
+							'description' => __( 'Door walk-up the owner approved (extrachill#2392): add the name and check them in at once, recorded as "Door (walk-up)" with the staffer who added them. Skips the guest list switch and the spot cap; email and plus_ones are ignored.', 'extrachill-events' ),
+						),
 					),
 					'required'   => array( 'event_id', 'name' ),
 				),
 				'output_schema'       => array(
 					'type'       => 'object',
 					'properties' => array(
-						'code'       => array( 'type' => 'string' ),
-						'name'       => array( 'type' => 'string' ),
-						'pass_url'   => array( 'type' => 'string' ),
-						'qr_url'     => array( 'type' => 'string' ),
-						'emailed'    => array( 'type' => 'boolean' ),
-						'spots_left' => array( 'type' => array( 'integer', 'null' ) ),
-						'plus_ones'  => array(
+						'code'        => array( 'type' => 'string' ),
+						'name'        => array( 'type' => 'string' ),
+						'pass_url'    => array( 'type' => 'string' ),
+						'qr_url'      => array( 'type' => 'string' ),
+						'emailed'     => array( 'type' => 'boolean' ),
+						'spots_left'  => array( 'type' => array( 'integer', 'null' ) ),
+						'walk_up'     => array( 'type' => 'boolean' ),
+						'checked_in'  => array( 'type' => 'boolean' ),
+						'redeemed_at' => array( 'type' => 'string' ),
+						'plus_ones'   => array(
 							'type'  => 'array',
 							'items' => array(
 								'type'       => 'object',
@@ -787,6 +795,14 @@ class RsvpPassAbilities {
 	 * @return array|\WP_Error
 	 */
 	public function add_guest_list_name( array $input ) {
+		if ( ! empty( $input['walk_up'] ) ) {
+			return extrachill_events_add_door_walk_up(
+				(int) ( $input['event_id'] ?? 0 ),
+				(string) ( $input['name'] ?? '' ),
+				get_current_user_id()
+			);
+		}
+
 		return extrachill_events_add_guest_list_name_with_plus_ones(
 			(int) ( $input['event_id'] ?? 0 ),
 			(string) ( $input['name'] ?? '' ),

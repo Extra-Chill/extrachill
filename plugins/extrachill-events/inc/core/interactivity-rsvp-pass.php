@@ -324,8 +324,12 @@ function extrachill_events_guest_list_management_interactivity( string $copied, 
 		EXTRACHILL_EVENTS_STORE,
 		array(
 			'guestListManagement' => array(
-				'copied'   => $copied,
-				'copyHint' => __( 'Select and copy the link above.', 'extrachill-events' ),
+				'copied'      => $copied,
+				'copyHint'    => __( 'Select and copy the link above.', 'extrachill-events' ),
+				// Door walk-up add (extrachill#2392).
+				/* translators: %s: walk-up guest name. */
+				'walkUpDone'  => __( 'Checked in: %s (walk-up)', 'extrachill-events' ),
+				'walkUpRetry' => __( 'Could not add that name. Try again.', 'extrachill-events' ),
 			),
 		)
 	);
