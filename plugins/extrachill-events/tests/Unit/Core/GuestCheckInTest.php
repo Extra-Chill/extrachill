@@ -672,8 +672,41 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 			'Check in one more takes the passes still out, in list order.'
 		);
 		$this->assertFalse( $context['checkedIn'] );
+		$this->assertFalse( $context['rowError'], 'No "Didn\'t save" error before a tap (extrachill#2390).' );
+		$this->assertSame( '', $context['rowMessage'] );
 
 		$this->assertSame( array( 'MIKE1' ), array_column( extrachill_events_door_group_renamable_rows( $groups[0] ), 'code' ), 'Only account-less, unchecked companions can be named; a standing owner\'s list pass cannot.' );
+	}
+
+	/**
+	 * A tap with no network (extrachill#2390): every unchecked door row carries
+	 * a hidden, role=alert inline error the script fills in, and the copy says
+	 * nothing saved and to tap again.
+	 */
+	public function test_door_rows_carry_a_hidden_inline_check_in_error(): void {
+		$row = extrachill_events_door_row_context(
+			array(
+				'kind'       => 'guest',
+				'code'       => 'NINA',
+				'checked_in' => false,
+			),
+			0
+		);
+		$this->assertFalse( $row['rowError'] );
+		$this->assertSame( '', $row['rowMessage'] );
+
+		$door = $this->source( 'templates/guest-list-door.php' );
+		$this->assertSame(
+			2,
+			substr_count( $door, '<p class="notice notice-error" role="alert" hidden data-door-row-error data-wp-bind--hidden="!context.rowError" data-wp-text="context.rowMessage"></p>' ),
+			'Single rows and party rows both show the error inline.'
+		);
+		$this->assertStringContainsString( '.ec-door-list__row > .notice-error {', $this->source( 'assets/css/single-event.css' ) );
+
+		$text = extrachill_events_rsvp_pass_default_state()['text'];
+		$this->assertSame( "Didn't save, no connection. Tap to try again.", $text['doorOffline'] );
+		$this->assertSame( "Didn't save. Tap to try again.", $text['doorRetry'] );
+		$this->assertStringContainsString( '%s', $text['doorRefused'] );
 	}
 
 	public function test_a_party_whose_passes_are_all_in_shows_all_checked_in(): void {
