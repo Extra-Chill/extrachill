@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.17.0] - 2026-12-08
+
+### Added
+- Short Links panel with destination, plain/logo/art QR downloads, split stats and custom slugs
+
 ## [1.16.0] - 2026-12-08
 
 ### Added
