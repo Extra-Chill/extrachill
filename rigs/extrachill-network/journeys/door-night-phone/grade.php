@@ -714,7 +714,6 @@ $dnp_known_findings = array(
 	't-band-count'               => 'Extra-Chill/extrachill#2389',
 	'p05-mistap-undo'            => 'Extra-Chill/extrachill#2391',
 	'p06-walk-up-add'            => 'Extra-Chill/extrachill#2392',
-	'p11-setup-saves'            => 'Extra-Chill/extrachill#2393',
 	'p12-photo'                  => 'Extra-Chill/extrachill#2175',
 	'p01-venue-settings-door-tab' => 'Extra-Chill/extrachill#2398',
 	'all-tap-targets'            => 'Extra-Chill/extrachill#2399',
