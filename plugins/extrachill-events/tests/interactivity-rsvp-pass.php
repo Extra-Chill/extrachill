@@ -57,6 +57,7 @@ $attendee = extrachill_events_door_row_context( array( 'kind' => 'attendee', 'us
 check( 'ec-door-row-3' === $attendee['doorGroup'], 'Rows without a party get their own group' );
 check( 7 === $attendee['userId'] && '' === $attendee['passCode'], 'Attendees redeem by user ID' );
 check( null === $attendee['redeemDisplay'] && 'none' === $attendee['checkedDisplay'], 'Check in shows before check-in' );
+check( false === $attendee['rowError'] && '' === $attendee['rowMessage'], 'No check-in error before a tap' );
 $guest = extrachill_events_door_row_context( array( 'kind' => 'guest', 'code' => 'GUEST', 'door_group' => 'party-1', 'checked_in' => true ), 0 );
 check( 'party-1' === $guest['doorGroup'] && 'GUEST' === $guest['passCode'] && 0 === $guest['userId'], 'Guests redeem by code within their party' );
 check( true === $guest['checkedIn'] && 'none' === $guest['redeemDisplay'], 'Checked in rows hide Check in' );

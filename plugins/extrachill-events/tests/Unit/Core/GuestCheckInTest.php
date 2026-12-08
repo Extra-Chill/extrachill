@@ -298,7 +298,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 				$GLOBALS[ $key ] = $value;
 			}
 		}
-		unset( $_GET['ec_host_tools'], $_GET['ec_open'], $_GET['ec_staff'], $_GET['ec_tickets_saved'] );
+		unset( $_GET['ec_host_tools'], $_GET['ec_open'], $_GET['ec_staff'], $_GET['ec_tickets_saved'], $_GET['ec_guest_list_saved'] );
 		parent::tearDown();
 	}
 
@@ -672,8 +672,41 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 			'Check in one more takes the passes still out, in list order.'
 		);
 		$this->assertFalse( $context['checkedIn'] );
+		$this->assertFalse( $context['rowError'], 'No "Didn\'t save" error before a tap (extrachill#2390).' );
+		$this->assertSame( '', $context['rowMessage'] );
 
 		$this->assertSame( array( 'MIKE1' ), array_column( extrachill_events_door_group_renamable_rows( $groups[0] ), 'code' ), 'Only account-less, unchecked companions can be named; a standing owner\'s list pass cannot.' );
+	}
+
+	/**
+	 * A tap with no network (extrachill#2390): every unchecked door row carries
+	 * a hidden, role=alert inline error the script fills in, and the copy says
+	 * nothing saved and to tap again.
+	 */
+	public function test_door_rows_carry_a_hidden_inline_check_in_error(): void {
+		$row = extrachill_events_door_row_context(
+			array(
+				'kind'       => 'guest',
+				'code'       => 'NINA',
+				'checked_in' => false,
+			),
+			0
+		);
+		$this->assertFalse( $row['rowError'] );
+		$this->assertSame( '', $row['rowMessage'] );
+
+		$door = $this->source( 'templates/guest-list-door.php' );
+		$this->assertSame(
+			2,
+			substr_count( $door, '<p class="notice notice-error" role="alert" hidden data-door-row-error data-wp-bind--hidden="!context.rowError" data-wp-text="context.rowMessage"></p>' ),
+			'Single rows and party rows both show the error inline.'
+		);
+		$this->assertStringContainsString( '.ec-door-list__row > .notice-error {', $this->source( 'assets/css/single-event.css' ) );
+
+		$text = extrachill_events_rsvp_pass_default_state()['text'];
+		$this->assertSame( "Didn't save, no connection. Tap to try again.", $text['doorOffline'] );
+		$this->assertSame( "Didn't save. Tap to try again.", $text['doorRetry'] );
+		$this->assertStringContainsString( '%s', $text['doorRefused'] );
 	}
 
 	public function test_a_party_whose_passes_are_all_in_shows_all_checked_in(): void {
@@ -735,7 +768,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->as_user( self::HOST_ID );
 
 		$door = $this->host_screen_html();
-		$this->assertStringContainsString( '<span class="ec-door-header__status" data-guest-list-status>Guest list off</span>', $door, 'On/off is small status text on the door (extrachill#2231).' );
+		$this->assertStringContainsString( '<span class="ec-door-header__status" data-guest-list-status>Guest list closed to new names</span>', $door, 'Off only closes the list to new names (extrachill#2231, #2386).' );
 		$this->assertStringNotContainsString( 'ec_guest_list_toggle', $door, 'The switch lives in Setup.' );
 
 		$setup    = $this->setup_screen_html();
@@ -1074,6 +1107,33 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$this->assertMatchesRegularExpression( '/<details id="ec-guest-list-settings"[^>]*\bopen\b/', $this->setup_screen_html() );
 		$_GET['ec_open'] = 'import-list';
 		$this->assertMatchesRegularExpression( '/<details id="ec-import-list"[^>]*\bopen\b/', $this->setup_screen_html() );
+	}
+
+	public function test_settings_save_says_save_when_on_and_comes_back_with_a_saved_notice(): void {
+		// extrachill#2393: "Save and enable" only while the list is off.
+		$this->assertSame( 'Save guest list settings', extrachill_events_guest_list_settings_save_label( true ) );
+		$this->assertSame( 'Save and enable guest list', extrachill_events_guest_list_settings_save_label( false ) );
+		$panel = $this->source( 'templates/guest-list-management.php' );
+		$this->assertStringContainsString( 'extrachill_events_guest_list_settings_save_label( extrachill_events_perk_enabled( $event_id ) )', $panel );
+		$this->assertStringNotContainsString( "esc_html_e( 'Save and enable guest list'", $panel, 'No fixed Save and enable label.' );
+
+		// The save handler comes back to Guest list settings with the saved flag.
+		$this->assertStringContainsString( "extrachill_events_guest_list_host_tools_url( \$event_id, 'ec-guest-list-management', array( 'ec_guest_list_saved' => '1' ) )", $this->source( 'inc/core/guest-list-management.php' ) );
+
+		$this->enable_guest_list();
+		$this->as_user( self::HOST_ID );
+		$this->assertStringNotContainsString( 'Guest list settings saved.', $this->setup_screen_html(), 'No notice before a save.' );
+
+		$_GET['ec_open']             = 'guest-list-settings';
+		$_GET['ec_guest_list_saved'] = '1';
+		$html                        = $this->setup_screen_html();
+		$settings                    = $this->setup_section( $html, 'guest-list-settings' );
+		$this->assertMatchesRegularExpression( '/<details id="ec-guest-list-settings"[^>]*\bopen\b/', $html, 'The saved section comes back open.' );
+		$this->assertStringContainsString( '<p class="notice notice-success" role="status">Guest list settings saved.</p>', $settings );
+		$this->assertSame( 1, substr_count( $html, 'Guest list settings saved.' ) );
+
+		unset( $_GET['ec_open'] );
+		$this->assertMatchesRegularExpression( '/<details id="ec-guest-list-settings"[^>]*\bopen\b/', $this->setup_screen_html(), 'The saved flag alone reopens the section.' );
 	}
 
 	// Door view and setup split (extrachill#2231).
