@@ -395,15 +395,55 @@ if ( empty( $dnp_sites ) || empty( $dnp_fixture['event_id'] ) ) {
 		array( 'seen' => $mistap ),
 		is_array( $mistap ) ? sprintf( 'After the mis-tap the row showed "%s"; no Undo or Not in control anywhere on the door phone', dnp_clip( (string) ( $mistap['visible'][0]['text'] ?? '' ), 80 ) ) : ''
 	);
-	$walkup = dnp_seen( 'p06-walk-up' );
+	/*
+	 * Path 6 (extrachill#2392, #2408): only owners and managers may add a
+	 * walk-up. Door staff searching an unknown name get "Not on the list"
+	 * and no [data-door-walk-up] button (absent or hidden); the owner gets
+	 * the button, taps it, and the pass is checked in, issued by her, with
+	 * the source line "Walk-up, added by Rae Owner (Royal)".
+	 */
+	$walkup_name  = 'Walk Up Wanda';
+	$walkup_staff = dnp_seen( 'p06-walk-up-staff' );
+	dnp_case(
+		'p06-walk-up-staff-refused',
+		'Path 6: door staff searching a name that is not there see Not on the list and no walk-up button.',
+		is_array( $walkup_staff ) ? ( 0 === (int) $walkup_staff['visible'] && 1 === preg_match( '/not on the list/i', (string) $walkup_staff['filterStatus'] ) && ( empty( $walkup_staff['walkUp']['present'] ) || empty( $walkup_staff['walkUp']['visible'] ) ) && empty( $walkup_staff['addForm'] ) ) : null,
+		array( 'seen' => $walkup_staff ),
+		is_array( $walkup_staff ) ? sprintf( 'Door staff typed "%s": %d rows, "%s"; walk-up button %s; add form: %s', $walkup_name, (int) $walkup_staff['visible'], (string) $walkup_staff['filterStatus'], empty( $walkup_staff['walkUp']['present'] ) ? 'absent' : ( empty( $walkup_staff['walkUp']['visible'] ) ? 'hidden' : 'shown ("' . (string) $walkup_staff['walkUp']['label'] . '")' ), empty( $walkup_staff['addForm'] ) ? 'no' : 'yes' ) : ''
+	);
+
+	$walkup_owner = dnp_seen( 'p06-walk-up-owner' );
+	$walkup_added = dnp_seen( 'p06-walk-up-added' );
+	$walkup_pass  = null;
+	foreach ( $by_name[ $walkup_name ] ?? array() as $candidate ) {
+		if ( $candidate['in'] && \ExtraChillEvents\Core\RsvpPassesTable::is_walk_up( $candidate ) ) {
+			$walkup_pass = $candidate;
+			break;
+		}
+	}
+	$walkup_line = '';
+	if ( function_exists( 'extrachill_events_door_list_guest_rows' ) && function_exists( 'extrachill_events_door_row_meta' ) ) {
+		foreach ( extrachill_events_door_list_guest_rows( $event_id ) as $door_row ) {
+			if ( $walkup_name === (string) ( $door_row['guest_name'] ?? '' ) ) {
+				$walkup_line = extrachill_events_door_row_meta( $door_row );
+				break;
+			}
+		}
+	}
+	$walkup_by = $walkup_pass ? (int) $walkup_pass['issued_by_user_id'] : 0;
 	dnp_case(
 		'p06-walk-up-add',
-		'Path 6: a walk-up the owner OKs can be added and checked in from the door phone.',
-		// Either an add form, or the one-tap "Add "<name>" and check in"
-		// offered in the no-match state (extrachill#2392's target).
-		is_array( $walkup ) ? ( ! empty( $walkup['addForm'] ) || (bool) preg_grep( '/add\W+walk up wendy/i', (array) ( $walkup['addButtons'] ?? array() ) ) ) : null,
-		array( 'seen' => $walkup ),
-		is_array( $walkup ) ? sprintf( 'Typed "Walk Up Wendy": %d rows, "%s"; add form on the door phone: %s; add buttons: %s', (int) $walkup['visible'], (string) $walkup['filterStatus'], empty( $walkup['addForm'] ) ? 'no' : 'yes', $walkup['addButtons'] ? implode( ', ', (array) $walkup['addButtons'] ) : 'none' ) : ''
+		'Path 6: the owner gets the walk-up button, one tap adds and checks them in, recorded as issued by her with "Walk-up, added by Rae Owner (Royal)".',
+		is_array( $walkup_owner ) ? ( ! empty( $walkup_owner['walkUp']['visible'] ) && null !== $walkup_pass && $walkup_by === (int) $staff['owner'] && 'Walk-up, added by Rae Owner (Royal)' === $walkup_line ) : null,
+		array(
+			'seen'      => $walkup_owner,
+			'added'     => $walkup_added,
+			'row'       => dnp_seen( 'p06-walk-up-row' ),
+			'pass'      => $walkup_pass ? array_intersect_key( $walkup_pass, array_flip( array( 'id', 'status', 'issued_by_user_id', 'idempotency_key' ) ) ) : null,
+			'source'    => $walkup_line,
+			'owner_id'  => (int) $staff['owner'],
+		),
+		is_array( $walkup_owner ) ? sprintf( 'Owner typed "%s": walk-up button %s; checked-in walk-up pass: %s, issued by user %d (owner %d); source line "%s"', $walkup_name, empty( $walkup_owner['walkUp']['visible'] ) ? 'not shown' : 'shown', $walkup_pass ? 'yes' : 'no', $walkup_by, (int) $staff['owner'], $walkup_line ) : ''
 	);
 
 	/* Path 7. */

@@ -554,7 +554,7 @@ class RsvpPassAbilities {
 						'walk_up'   => array(
 							'type'        => 'boolean',
 							'default'     => false,
-							'description' => __( 'Door walk-up the owner approved (extrachill#2392): add the name and check them in at once, recorded as "Door (walk-up)" with the staffer who added them. Skips the guest list switch and the spot cap; email and plus_ones are ignored.', 'extrachill-events' ),
+							'description' => __( 'Door walk-up (extrachill#2392, #2408): add the name and check them in at once, recorded as "Walk-up, added by <name>". Owners and managers only; door staff get a 403. Skips the guest list switch and the spot cap; email and plus_ones are ignored.', 'extrachill-events' ),
 						),
 					),
 					'required'   => array( 'event_id', 'name' ),
