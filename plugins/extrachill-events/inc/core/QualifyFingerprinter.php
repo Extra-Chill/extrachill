@@ -158,6 +158,9 @@ class QualifyFingerprinter {
 	/** Detail-page follows a qualification probe may make per candidate. */
 	public const PROBE_MAX_DETAIL_FOLLOWS = 0;
 
+	/** Longest scraper error message kept on an attempt record. */
+	public const MAX_ERROR_MESSAGE_LENGTH = 300;
+
 	/** Fetch profile label for the realistic desktop-browser profile. */
 	public const FETCH_PROFILE_BROWSER = 'browser';
 
@@ -420,9 +423,15 @@ class QualifyFingerprinter {
 		$result = self::execute_scraper_ability( $ability, $ability_input );
 
 		if ( is_wp_error( $result ) ) {
-			$attempt['ran']   = true;
-			$attempt['name']  = 'TestEventScraper';
-			$attempt['error'] = $result->get_error_code();
+			$message                  = (string) $result->get_error_message();
+			$attempt['ran']           = true;
+			$attempt['name']          = 'TestEventScraper';
+			$attempt['error']         = $result->get_error_code();
+			$attempt['error_message'] = substr( $message, 0, self::MAX_ERROR_MESSAGE_LENGTH );
+			$block                    = self::fetch_block_signal( $message );
+			if ( '' !== $block ) {
+				$attempt['fetch_block'] = $block;
+			}
 			return $attempt;
 		}
 
@@ -459,6 +468,47 @@ class QualifyFingerprinter {
 		}
 
 		return $attempt;
+	}
+
+	/**
+	 * Classify a scraper failure message as a host-level fetch block.
+	 *
+	 * The Data Machine Events TieredFetcher reports a host it has put in
+	 * backoff ("Host x is in fetch backoff until ...") and appends a tier
+	 * summary such as "[plain=error(403); browser=challenge(429)]" to
+	 * exhausted fetches. Either means the origin is refusing us, so further
+	 * candidates on the same host will only be refused too (extrachill#2357).
+	 *
+	 * @param string $message Scraper error message.
+	 * @return string `backoff`, `http_429`, `http_403`, or '' when not a block.
+	 */
+	public static function fetch_block_signal( string $message ): string {
+		if ( '' === $message ) {
+			return '';
+		}
+		if ( false !== stripos( $message, 'fetch backoff' ) ) {
+			return 'backoff';
+		}
+		if ( preg_match( '/=\s*[a-z_]+\(\s*429\s*\)/i', $message ) ) {
+			return 'http_429';
+		}
+		if ( preg_match( '/=\s*[a-z_]+\(\s*403\s*\)/i', $message ) ) {
+			return 'http_403';
+		}
+		return '';
+	}
+
+	/**
+	 * Whether a URL looks like a single-event detail page
+	 * (`/<event-prefix>/<slug-with-dash>`, e.g. `/event/2026-12-emo-nite/`).
+	 *
+	 * Detail pages yield at most one event, so qualification walks them
+	 * after listing-like candidates and caps how many it tries.
+	 *
+	 * @param string $url Absolute URL.
+	 */
+	public static function is_event_detail_url( string $url ): bool {
+		return self::path_matches_detail_pattern( self::url_path( $url ) );
 	}
 
 	/**

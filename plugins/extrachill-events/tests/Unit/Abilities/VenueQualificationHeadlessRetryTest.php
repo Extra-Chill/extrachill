@@ -310,6 +310,19 @@ class HeadlessRetryTestQualifier extends VenueQualificationAbilities {
 		);
 	}
 
+	/** Guessed candidate paths exist; this suite does not exercise the preflight. */
+	protected function fetchCandidatePage( string $url, array $args ): array {
+		unset( $args );
+		return array(
+			'http_status'          => 200,
+			'final_url'            => $url,
+			'redirects'            => array(),
+			'timeout'              => false,
+			'cloudflare_challenge' => false,
+			'html'                 => '',
+		);
+	}
+
 	protected function runExtractorAttempt( string $url, ?array $handler_config, ?float $deadline = null ): array {
 		unset( $handler_config, $deadline );
 		$this->attempted_urls[] = $url;

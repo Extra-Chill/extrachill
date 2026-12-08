@@ -192,6 +192,36 @@ class QualifyFingerprinterScraperPermissionTest extends TestCase {
 		$this->assertArrayNotHasKey( '_scrape', $attempt );
 	}
 
+	public function test_extractor_attempt_flags_dme_fetch_backoff_as_host_block(): void {
+		$GLOBALS['ec_test_ability_resolver'] = static function ( $name ) {
+			return 'data-machine-events/test-event-scraper' === $name ? new class() {
+				public function get_name(): string {
+					return 'data-machine-events/test-event-scraper';
+				}
+				public function get_input_schema(): array {
+					return array();
+				}
+				public function execute( $input = null ) {
+					unset( $input );
+					return new \WP_Error( 'scraper_failed', 'Host crescentphx.com is in fetch backoff until 2026-05-01T00:00:00+00:00 after repeated bot-blocked fetches' );
+				}
+			} : null;
+		};
+
+		$attempt = QualifyFingerprinter::run_extractor_attempt( 'https://crescentphx.com/events' );
+
+		$this->assertSame( 'scraper_failed', $attempt['error'] );
+		$this->assertSame( 'backoff', $attempt['fetch_block'] );
+		$this->assertStringContainsString( 'fetch backoff', $attempt['error_message'] );
+	}
+
+	public function test_fetch_block_signal_classifies_tier_summaries(): void {
+		$this->assertSame( 'http_429', QualifyFingerprinter::fetch_block_signal( 'blocked [plain=error(403); browser=challenge(429)]' ) );
+		$this->assertSame( 'http_403', QualifyFingerprinter::fetch_block_signal( 'HTTP 403 [plain=error(403); browser=error(403)]' ) );
+		$this->assertSame( '', QualifyFingerprinter::fetch_block_signal( 'Not found [plain=error(404); browser=error(404)]' ) );
+		$this->assertSame( '', QualifyFingerprinter::fetch_block_signal( 'Scraper returned no results.' ) );
+	}
+
 	public function test_permission_grant_does_not_outlive_the_call(): void {
 		QualifyFingerprinter::run_extractor_attempt( 'https://artist.test/tour' );
 

@@ -151,6 +151,29 @@ class QualifyVerdictResolverTest extends TestCase {
 		$this->assertSame( QualifyVerdict::COVERED_ELSEWHERE, QualifyVerdictResolver::resolve( $fingerprint )['verdict'] );
 	}
 
+	public function test_scraper_fetch_backoff_resolves_bot_blocked_not_unsupported_source(): void {
+		$fingerprint = array(
+			'http_status'        => 200,
+			'fetch_blocked'      => array(
+				'signal' => 'backoff',
+				'url'    => 'https://crescentphx.com/events',
+				'source' => 'scraper',
+			),
+			'extractor_attempts' => array(
+				array(
+					'name'   => 'TestEventScraper',
+					'ran'    => true,
+					'events' => 0,
+				),
+			),
+		);
+
+		$verdict = QualifyVerdictResolver::resolve( $fingerprint );
+		$this->assertSame( QualifyVerdict::BOT_BLOCKED, $verdict['verdict'] );
+		$this->assertStringContainsString( 'backoff', $verdict['improvement_hint'] );
+		$this->assertTrue( QualifyVerdict::is_requalifiable( $verdict['verdict'] ) );
+	}
+
 	public function test_5xx_resolves_unreachable(): void {
 		$verdict = QualifyVerdictResolver::resolve( array( 'http_status' => 502 ) );
 		$this->assertSame( QualifyVerdict::UNREACHABLE, $verdict['verdict'] );
