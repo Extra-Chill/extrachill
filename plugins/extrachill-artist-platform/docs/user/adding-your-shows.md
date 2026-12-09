@@ -34,6 +34,17 @@ The page needs at least two upcoming shows. After it's approved, we check it reg
 
 When your artist has no upcoming shows, you and your other managers see "No upcoming shows listed" with an **Add a show** button in the **Shows** section of your public profile. Fans only see the **Shows** section once your artist has shows listed.
 
+## Find rooms that book similar acts
+
+Use **Where to play** to find rooms in a city that book acts like yours and see local acts you could share a bill with.
+
+1. Open **Where to play** in the profile manager. Your artist and city may already be filled in; you can change either one.
+2. Enter a band like yours and a city, then choose **Find rooms**.
+3. Review the rooms, recent comparable bills, and local acts. If no rooms appear, try a nearby city or another band you sound like.
+4. When a room has a **Contact for booking** link, choose it to open the venue's public booking email or page.
+
+The room suggestions are based on comparable bills from the last 12 months. A contact link appears when the venue has shared a public booking email or page.
+
 ## Set Your Hometown
 
 Your hometown is the Local Scene your artist belongs to. It's used for local opening slots, and it's separate from where you or your bandmates live.
