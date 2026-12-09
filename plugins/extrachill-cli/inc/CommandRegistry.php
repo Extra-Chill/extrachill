@@ -77,6 +77,7 @@ class CommandRegistry {
 			'extrachill venues partner-key'               => Commands\Events\VenuePartnerKeyCommand::class,
 			'extrachill venues booking-contact'           => Commands\Events\VenueBookingContactCommand::class,
 			'extrachill venues expand-report'             => Commands\Events\VenueExpansionReportCommand::class,
+			'extrachill venues uncovered'                 => Commands\Events\VenueUncoveredCommand::class,
 			'extrachill shows'                            => Commands\Events\ConcertTrackingCommand::class,
 			'extrachill events ramp'                      => Commands\Events\EventSourceRampCommand::class,
 			'extrachill events flows repair-locations'    => Commands\Events\RepairFlowLocationsCommand::class,

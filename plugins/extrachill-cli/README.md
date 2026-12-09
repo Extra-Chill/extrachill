@@ -115,6 +115,19 @@ wp --url=https://events.extrachill.com --user=1 extrachill venues expand-report 
 run small-room queries (live music bar, dive bar live music, small concert venue,
 listening room) on top of the default query; results merge by place ID.
 
+### Uncovered venues
+
+`wp extrachill venues uncovered` is a thin adapter over the
+`extrachill/uncovered-venues` Events ability: venues with upcoming events but no
+active automatic import (no enabled, scheduled flow that produced an event there
+or is bound to the venue). Works for any location (descendants included) or
+network-wide. Statuses are `no_flow`, `flow_inactive` and `flow_zero_yield`.
+
+```bash
+wp --url=https://events.extrachill.com --user=1 extrachill venues uncovered --location=charleston
+wp --url=https://events.extrachill.com --user=1 extrachill venues uncovered --state=SC --format=json
+```
+
 ### Guest digest requests
 
 Thin adapter over the admin-only `extrachill/list-guest-digest-requests` Events

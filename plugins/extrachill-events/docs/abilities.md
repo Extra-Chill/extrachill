@@ -691,6 +691,18 @@ Registration: [`VenueExpansionAbilities.php`](../inc/Abilities/VenueExpansionAbi
 - **Permission:** `current_user_can('manage_options')`.
 - **Exposure:** `show_in_rest: true`; `wp extrachill venues expand-report` adapter.
 
+### `extrachill/uncovered-venues`
+
+Registration: [`UncoveredVenuesAbilities.php`](../inc/Abilities/UncoveredVenuesAbilities.php).
+
+- **Purpose:** List venues that have upcoming events on the calendar but no active automatic import, for any location or network-wide. Read-only.
+- **Input:** `location` (term ID, slug or name, optional; descendant locations included); `state` (string, optional, `_venue_state`; `SC` and `South Carolina` both match); `country` (string, optional, `_venue_country`; common codes and names match); `lookback_days` (integer, default 90); `min_upcoming` (integer, default 1); `limit` (integer, default 50, max 500); `offset` (integer, default 0). No filter means network-wide.
+- **Coverage:** a venue is covered when an enabled, scheduled (interval not `manual`, not paused, `enabled` not false) Data Machine flow produced a published event at the venue inside the lookback window or upcoming, or is bound to the venue. Bound flows are approved event-source submissions with a venue binding (`artist_url_submissions.flow_id`, `entity_taxonomy = venue`) and `extrachill/add-venue` flows (event_import handler config `venue` term ID, or an `instagram_account` username matching `_venue_instagram`). A bound flow stops covering its venue once it has run for 7 days (or the lookback window, if shorter) inside the window without producing an event. Events with no producing flow, or whose `_datamachine_event_source` starts with `manual`, never count toward coverage.
+- **Output:** `object {location: object|null, state, country, lookback_days, min_upcoming, totals: {venues_with_upcoming, uncovered, covered}, venues: array, limit, offset, has_more}`. Each venue: `term_id`, `name`, `city`, `state`, `upcoming_count`, `manual_upcoming_count`, `instagram`, `website`, `latest_automated_import` (latest post date of a flow-produced event in the window, or null), `status` (`no_flow`, `flow_inactive`: related flows are paused or manual-only, `flow_zero_yield`: a bound scheduled flow has produced nothing) and `flow_ids`. Sorted by `manual_upcoming_count` descending.
+- **Scale:** fixed number of aggregate queries (grouped events, flows, submissions, bounded jobs, term meta prime), never a per-venue loop.
+- **Permission:** `current_user_can('manage_options')`.
+- **Exposure:** `show_in_rest: true`; `wp extrachill venues uncovered` adapter.
+
 ## Commerce Seller
 
 Registration: [`CommerceSellerAbilities.php`](../inc/Abilities/CommerceSellerAbilities.php).
