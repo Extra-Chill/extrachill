@@ -20,6 +20,8 @@
  *  6. only vision_flyer fired                           → QUALIFIED_FOR_FLYER
  *  7. JSON-LD/microdata present but 0 events extracted  → EXTRACTION_GAP
  *  8. platform detected but no extractor exists for it  → EXTRACTION_GAP
+ *  8b. event-listing platform detected, its dedicated
+ *      extractor exists, but 0 events were extracted    → EXTRACTION_GAP
  *  9. reservation-only platform and no other platforms  → RESERVATION_ONLY
  * 10. default                                           → UNSUPPORTED_SOURCE
  *
@@ -56,6 +58,21 @@ class QualifyVerdictResolver {
 	 * @var array<int,string>
 	 */
 	private const PLATFORMS_WITHOUT_EXTRACTOR = array();
+
+	/**
+	 * Event-listing platforms mapped to their dedicated extractor class.
+	 *
+	 * Unlike site builders (squarespace, wix, wordpress_generic), whose
+	 * presence says nothing about whether the site publishes events, these
+	 * platforms only exist to render an event listing. When one is detected
+	 * and its extractor returns nothing, the gap is in the extractor, so the
+	 * verdict is EXTRACTION_GAP (actionable) instead of UNSUPPORTED_SOURCE.
+	 *
+	 * @var array<string,string>
+	 */
+	public const EVENT_LISTING_PLATFORM_EXTRACTORS = array(
+		'ticketweb_plugin' => 'TicketWebPluginExtractor',
+	);
 
 	/**
 	 * Platforms with no extractor, typed as the configurable list it is.
@@ -202,6 +219,17 @@ class QualifyVerdictResolver {
 			);
 		}
 
+		// ---- 8b. Event-listing platform whose extractor yielded nothing. ----
+		$platform_gap = self::event_platform_extractor_gap( $platforms, $attempts );
+		if ( null !== $platform_gap ) {
+			return self::bundle(
+				QualifyVerdict::EXTRACTION_GAP,
+				'',
+				sprintf( '%s platform detected and %s exists, but 0 events were extracted. Extractor work: fix %s for this page.', $platform_gap['platform'], $platform_gap['extractor'], $platform_gap['extractor'] ),
+				0
+			);
+		}
+
 		// ---- 9. Reservation-only platforms and nothing else. ----
 		$non_reservation          = array_values(
 			array_filter(
@@ -228,6 +256,51 @@ class QualifyVerdictResolver {
 			'Reachable source contains no structured event data or detected platform requiring a missing extractor.',
 			0
 		);
+	}
+
+	/**
+	 * Detected event-listing platform whose dedicated extractor exists but
+	 * whose structured extractors returned zero events.
+	 *
+	 * Shared with QualifyCohortDeriver so persisted fingerprints classify as
+	 * extractor work even when stored under an older verdict.
+	 *
+	 * @param array $platforms Detected platforms.
+	 * @param array $attempts  Extractor attempts.
+	 * @return array{platform:string,extractor:string}|null
+	 */
+	public static function event_platform_extractor_gap( array $platforms, array $attempts ): ?array {
+		if ( self::sum_structured_events( $attempts ) > 0 ) {
+			return null;
+		}
+		$platforms = array_map( 'strval', $platforms );
+		sort( $platforms, SORT_STRING );
+		foreach ( $platforms as $platform ) {
+			$extractor = self::EVENT_LISTING_PLATFORM_EXTRACTORS[ $platform ] ?? '';
+			if ( '' === $extractor || self::attempt_marks_missing( $extractor, $attempts ) ) {
+				continue;
+			}
+			return array(
+				'platform'  => $platform,
+				'extractor' => $extractor,
+			);
+		}
+		return null;
+	}
+
+	/**
+	 * Whether an attempt for the given extractor explicitly reports it missing.
+	 *
+	 * @param string $extractor Extractor class basename.
+	 * @param array  $attempts  Extractor attempts.
+	 */
+	private static function attempt_marks_missing( string $extractor, array $attempts ): bool {
+		foreach ( $attempts as $attempt ) {
+			if ( is_array( $attempt ) && (string) ( $attempt['name'] ?? '' ) === $extractor ) {
+				return array_key_exists( 'exists', $attempt ) && empty( $attempt['exists'] );
+			}
+		}
+		return false;
 	}
 
 	/**

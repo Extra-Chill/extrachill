@@ -47,6 +47,15 @@ class PlatformDetector {
 	private const PATRONMANAGER_TICKET_SITE_PATTERN = '#https?:(?://|\\\\/\\\\/)([a-z0-9][a-z0-9\-]*\.(?:my\.salesforce-sites\.com|secure\.force\.com))(?:/|\\\\/)ticket(?![a-z0-9_\-])#i';
 
 	/**
+	 * TicketWeb "Event Discovery" WordPress plugin markers: the plugin asset
+	 * directory (`event-discovery/` or the older `ticketweb/` install dir),
+	 * the `id="tw-responsive"` container, or the `tw-plugin-upcoming-event-list`
+	 * / `tw-plugin-calendar` classes. Generic `tw-*` classes (tw-name,
+	 * tw-section) are too common to count on their own.
+	 */
+	private const TICKETWEB_PLUGIN_PATTERN = '#wp-content/plugins/(?:event-discovery|ticketweb)/|\bid\s*=\s*["\']tw-responsive["\']|class\s*=\s*["\'][^"\']*\btw-plugin-(?:upcoming-event-list|calendar)\b#i';
+
+	/**
 	 * Detect platforms from raw HTML.
 	 *
 	 * @param string $html Raw page HTML.
@@ -79,6 +88,16 @@ class PlatformDetector {
 				|| false !== stripos( $html, 'wp-content/plugins/' ) )
 			&& false === stripos( $html, '/wp-json/tribe/events/v1/events' ) ) {
 			$detected[] = 'wordpress_generic';
+		}
+
+		// ticketweb_plugin: the TicketWeb/Ticketmaster "Event Discovery"
+		// WordPress plugin. Co-detects with wordpress_generic (the plugin
+		// assets live under wp-content/plugins/). Signals: plugin asset dir
+		// (current `event-discovery/` or legacy `ticketweb/` install dir),
+		// the `#tw-responsive` container, or the plugin's listing/calendar
+		// classes.
+		if ( preg_match( self::TICKETWEB_PLUGIN_PATTERN, $html ) ) {
+			$detected[] = 'ticketweb_plugin';
 		}
 
 		// webflow: HTML contains webflow.com OR data-wf-page=.

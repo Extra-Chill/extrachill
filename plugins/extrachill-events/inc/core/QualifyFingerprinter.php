@@ -70,6 +70,7 @@ class QualifyFingerprinter {
 		'SpotHopperExtractor',
 		'SquareOnlineExtractor',
 		'SquarespaceExtractor',
+		'TicketWebPluginExtractor',
 		'TimelyExtractor',
 		'VenuePilotExtractor',
 		'VisionExtractor',
@@ -95,6 +96,7 @@ class QualifyFingerprinter {
 		'wordpress_tribe'     => 'WordPressExtractor',
 		'wordpress_generic'   => 'GenericHtmlEventsExtractor',
 		'patronmanager'       => 'PatronManagerExtractor',
+		'ticketweb_plugin'    => 'TicketWebPluginExtractor',
 		// reservation-only platforms have no extractor by design
 		'opentable'           => '',
 		'resy'                => '',
@@ -1074,6 +1076,9 @@ class QualifyFingerprinter {
 			}
 			if ( false !== strpos( $candidate, 'webflow' ) ) {
 				return 'WebflowExtractor';
+			}
+			if ( false !== strpos( $candidate, 'ticketweb' ) ) {
+				return 'TicketWebPluginExtractor';
 			}
 			if ( false !== strpos( $candidate, 'wix' ) ) {
 				return 'WixEventsExtractor';

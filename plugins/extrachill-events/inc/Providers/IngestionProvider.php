@@ -29,6 +29,7 @@ final class IngestionProvider {
 
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/QualifyVerdict.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/QualifyVerdictsTable.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/QualifyVerdictResolver.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/QualifyCohortDeriver.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/FlowOps.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/QualifyRecheckHandler.php';

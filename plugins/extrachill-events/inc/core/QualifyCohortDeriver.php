@@ -123,6 +123,10 @@ final class QualifyCohortDeriver {
 		$shape      = self::page_shape( $structured );
 		$attempt    = self::attempt_summary( $fingerprint['extractor_attempts'] ?? array() );
 		$status     = (int) ( $fingerprint['http_status'] ?? 0 );
+		$gap        = QualifyVerdictResolver::event_platform_extractor_gap(
+			$platforms,
+			is_array( $fingerprint['extractor_attempts'] ?? null ) ? $fingerprint['extractor_attempts'] : array()
+		);
 
 		if ( QualifyVerdict::COVERED_ELSEWHERE === $verdict || ! empty( $fingerprint['ticketmaster_precheck']['disqualified'] ) ) {
 			return self::cohort( 'non_actionable', $platform, $signal, $shape, $attempt['extractor'], 'covered_elsewhere' );
@@ -148,7 +152,11 @@ final class QualifyCohortDeriver {
 			if ( self::is_social_host( $source_host ) ) {
 				return self::cohort( 'non_actionable', $source_host, $signal, $shape, $attempt['extractor'], 'unsupported_social_source' );
 			}
-			return self::cohort( 'non_actionable', $platform, $signal, $shape, $attempt['extractor'], 'unsupported_source' );
+			// An event-listing platform with an existing extractor is extractor
+			// work even when the row was persisted as unsupported_source.
+			if ( null === $gap ) {
+				return self::cohort( 'non_actionable', $platform, $signal, $shape, $attempt['extractor'], 'unsupported_source' );
+			}
 		}
 
 		if ( ! empty( $fingerprint['timeout'] ) || 0 === $status || $status >= 500 ) {
@@ -174,6 +182,10 @@ final class QualifyCohortDeriver {
 
 		if ( QualifyVerdict::UNREACHABLE === $verdict ) {
 			return self::cohort( 'operational', $platform, $signal, $shape, $attempt['extractor'], 'unreachable' );
+		}
+
+		if ( null !== $gap && 'none' === $signal ) {
+			return self::cohort( 'extractor', $platform, $signal, $shape, $gap['extractor'], 'platform_extractor_empty' );
 		}
 
 		if ( 'none' !== $signal ) {

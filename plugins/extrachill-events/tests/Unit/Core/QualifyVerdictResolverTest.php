@@ -435,6 +435,66 @@ class QualifyVerdictResolverTest extends TestCase {
 		$this->assertStringContainsString( 'bandzoogle platform detected', $verdict['improvement_hint'] );
 	}
 
+	/**
+	 * Zero-yield fingerprint for a TicketWeb "Event Discovery" listing page,
+	 * shaped like the real qualify output (scraper attempt + synthetic
+	 * platform existence attempts).
+	 */
+	private static function ticketweb_zero_yield_fingerprint( array $platforms ): array {
+		return array(
+			'http_status'        => 200,
+			'final_url'          => 'https://venue.example/events/',
+			'platforms_detected' => $platforms,
+			'structured_data'    => array(
+				'jsonld_events'              => 0,
+				'jsonld_event_graph_present' => false,
+				'microdata_events'           => 0,
+				'event_page_shape'           => 'listing',
+			),
+			'extractor_attempts' => \ExtraChillEvents\Core\QualifyFingerprinter::add_platform_existence_attempts(
+				$platforms,
+				array(
+					array(
+						'name'   => 'TestEventScraper',
+						'exists' => true,
+						'ran'    => true,
+						'events' => 0,
+					),
+				)
+			),
+		);
+	}
+
+	public function test_ticketweb_plugin_zero_yield_resolves_extraction_gap(): void {
+		$verdict = QualifyVerdictResolver::resolve( self::ticketweb_zero_yield_fingerprint( array( 'ticketweb_plugin', 'wordpress_generic' ) ) );
+
+		$this->assertSame( QualifyVerdict::EXTRACTION_GAP, $verdict['verdict'] );
+		$this->assertSame( QualifyVerdict::GUIDANCE_EXTRACTION_GAP, $verdict['agent_guidance'] );
+		$this->assertStringContainsString( 'TicketWebPluginExtractor', $verdict['improvement_hint'] );
+		$this->assertStringContainsString( 'ticketweb_plugin platform detected', $verdict['improvement_hint'] );
+	}
+
+	public function test_plain_wordpress_zero_yield_stays_unsupported_source(): void {
+		$verdict = QualifyVerdictResolver::resolve( self::ticketweb_zero_yield_fingerprint( array( 'wordpress_generic' ) ) );
+
+		$this->assertSame( QualifyVerdict::UNSUPPORTED_SOURCE, $verdict['verdict'] );
+	}
+
+	public function test_ticketweb_plugin_with_events_still_qualifies(): void {
+		$fingerprint                          = self::ticketweb_zero_yield_fingerprint( array( 'ticketweb_plugin', 'wordpress_generic' ) );
+		$fingerprint['extractor_attempts'][0] = array(
+			'name'       => 'TicketWebPluginExtractor',
+			'exists'     => true,
+			'ran'        => true,
+			'events'     => 12,
+			'events_url' => 'https://venue.example/events/',
+		);
+
+		$verdict = QualifyVerdictResolver::resolve( $fingerprint );
+
+		$this->assertSame( QualifyVerdict::QUALIFIED_STRUCTURED, $verdict['verdict'] );
+	}
+
 	public function test_reservation_only_platform_resolves_reservation_only(): void {
 		$fingerprint = array(
 			'http_status'        => 200,
