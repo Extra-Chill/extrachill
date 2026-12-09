@@ -1201,6 +1201,23 @@ class ArtistUrlImportAbilities {
 			);
 		}
 
+		// URL-claimed handler sources (e.g. Instagram accounts) report
+		// events_found = 0 by design: posts are read on schedule, not scraped
+		// now. Readability is the admission signal, not an event count.
+		if ( $this->isClaimedSource( $result ) ) {
+			if ( empty( $result['success'] ) ) {
+				return new \WP_Error(
+					'source_unreadable',
+					__( "We couldn't access that account. Make sure it is a public business or creator profile, or enter the event details manually.", 'extrachill-events' ),
+					array(
+						'status'       => 422,
+						'handler_slug' => (string) $result['handler_slug'],
+					)
+				);
+			}
+			return $result;
+		}
+
 		// An already-covered source (e.g. Ticketmaster) may be short-circuited
 		// before scraping; return the coverage result instead of steering the
 		// submitter to the manual form for a duplicate.
@@ -1350,11 +1367,7 @@ class ArtistUrlImportAbilities {
 						'submission_id' => (int) $submission_id,
 						'status'        => ArtistUrlSubmissionsTable::STATUS_APPROVED,
 						'auto_approved' => true,
-						'message'       => sprintf(
-							/* translators: %d: number of shows found */
-							_n( 'Added. %d show is importing now, and new dates will be checked automatically.', 'Added. %d shows are importing now, and new dates will be checked automatically.', (int) $qualification['events_found'], 'extrachill-events' ),
-							(int) $qualification['events_found']
-						),
+						'message'       => $this->autoApprovedMessage( $qualification ),
 						'events_found'  => (int) $qualification['events_found'],
 						'source_kind'   => $source_kind,
 					)
@@ -1391,6 +1404,24 @@ class ArtistUrlImportAbilities {
 			'events_found'  => (int) $qualification['events_found'],
 			'source_kind'   => $source_kind,
 		) + ( null !== $auto_approve_error ? array( 'auto_approve_error' => $auto_approve_error ) : array() );
+	}
+
+	/** Whether a qualification came from a URL-claimed handler rather than the scraper. */
+	private function isClaimedSource( array $qualification ): bool {
+		return '' !== (string) ( $qualification['handler_slug'] ?? '' );
+	}
+
+	/** Success copy for auto-approved submissions. */
+	private function autoApprovedMessage( array $qualification ): string {
+		if ( $this->isClaimedSource( $qualification ) ) {
+			return __( 'Added. New posts from this account will be checked for shows on schedule.', 'extrachill-events' );
+		}
+		$count = (int) $qualification['events_found'];
+		return sprintf(
+			/* translators: %d: number of shows found */
+			_n( 'Added. %d show is importing now, and new dates will be checked automatically.', 'Added. %d shows are importing now, and new dates will be checked automatically.', $count, 'extrachill-events' ),
+			$count
+		);
 	}
 
 	/**

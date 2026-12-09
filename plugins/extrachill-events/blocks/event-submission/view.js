@@ -450,11 +450,14 @@
 					( payload?.source_kind === 'unknown'
 						? 'an unclassified source'
 						: `this ${ payload?.source_kind || 'source' }` );
-				summaryEl.textContent = `Found ${ count } event${
-					count === 1 ? '' : 's'
-				} from ${ sourceLabel }. ${
-					skipsReview ? 'Add to the calendar?' : 'Submit for review?'
-				}`;
+				const nextStep = skipsReview
+					? 'Add to the calendar?'
+					: 'Submit for review?';
+				summaryEl.textContent = payload?.handler_slug
+					? `We can read posts from ${ sourceLabel } and will check them for shows on schedule. ${ nextStep }`
+					: `Found ${ count } event${
+							count === 1 ? '' : 's'
+						} from ${ sourceLabel }. ${ nextStep }`;
 				renderConfirmationEvents(
 					eventsListEl,
 					payload?.events_preview || []
