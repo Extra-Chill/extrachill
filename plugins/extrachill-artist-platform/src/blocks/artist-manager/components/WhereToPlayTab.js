@@ -36,7 +36,28 @@ const billsLabel = ( count ) =>
 		1 === count ? 'bill' : 'bills'
 	} in the last 12 months`;
 
-const VenueAction = ( { action } ) => {
+const ClaimLink = ( { url } ) =>
+	url ? (
+		<>
+			{ ' ' }
+			<a href={ url } data-ec-track="booking_intel_claim_venue">
+				Run this room? Claim it
+			</a>
+		</>
+	) : null;
+
+/**
+ * One venue's action. Precedence comes from the server: inquiry > contact
+ * (the venue's own public booking email or page, extrachill#2420) > claim.
+ *
+ * Contact clicks are cta_click rows with cta `where_to_play_contact_clicked`
+ * and the label "venue:<id> type:<email|url>"; the address is never sent.
+ *
+ * @param {Object} props
+ * @param {Object} props.action  Venue action from the lookup.
+ * @param {number} props.venueId Venue term ID.
+ */
+export const VenueAction = ( { action, venueId } ) => {
 	if ( ! action || ! action.url ) {
 		return null;
 	}
@@ -51,6 +72,29 @@ const VenueAction = ( { action } ) => {
 			</a>
 		);
 	}
+	if ( 'contact' === action.type ) {
+		const contactType = 'email' === action.contact_type ? 'email' : 'url';
+		const external =
+			'url' === contactType
+				? { target: '_blank', rel: 'noopener nofollow' }
+				: {};
+		return (
+			<>
+				<a
+					className="button-1 button-small"
+					href={ action.url }
+					data-ec-track="where_to_play_contact_clicked"
+					data-ec-track-label={ `venue:${
+						Number( venueId ) || 0
+					} type:${ contactType }` }
+					{ ...external }
+				>
+					{ action.label || 'Contact for booking' }
+				</a>
+				<ClaimLink url={ action.claim_url } />
+			</>
+		);
+	}
 	return (
 		<>
 			<a
@@ -60,17 +104,7 @@ const VenueAction = ( { action } ) => {
 			>
 				{ action.label }
 			</a>
-			{ action.claim_url ? (
-				<>
-					{ ' ' }
-					<a
-						href={ action.claim_url }
-						data-ec-track="booking_intel_claim_venue"
-					>
-						Run this room? Claim it
-					</a>
-				</>
-			) : null }
+			<ClaimLink url={ action.claim_url } />
 		</>
 	);
 };
@@ -129,9 +163,9 @@ export const WhereToPlayResults = ( { result } ) => {
 										{ venue.recent_bills.map( ( bill ) => (
 											<li key={ bill.url }>
 												<a href={ bill.url }>
-													{ ( bill.artists || [] ).join(
-														', '
-													) }
+													{ (
+														bill.artists || []
+													).join( ', ' ) }
 												</a>{ ' ' }
 												{ bill.date }
 											</li>
@@ -146,7 +180,10 @@ export const WhereToPlayResults = ( { result } ) => {
 									</p>
 								) }
 							<p>
-								<VenueAction action={ venue.action } />
+								<VenueAction
+									action={ venue.action }
+									venueId={ venue.venue_id }
+								/>
 							</p>
 						</li>
 					) ) }

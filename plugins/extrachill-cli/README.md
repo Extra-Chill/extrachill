@@ -81,6 +81,21 @@ Running either command group against another network site exits with the exact
 owner URL. If the owner plugin is inactive or incomplete on that site, the
 command exits with an owner-plugin capability error.
 
+### Venue booking contacts
+
+`wp extrachill venues booking-contact` is a thin adapter over the
+`extrachill/venue-booking-contact-discover` and
+`extrachill/venue-booking-contact-backfill` Events abilities. It reads each
+venue's own website (home page plus at most two booking/contact links) for a
+public booking email or booking page, which "Where should my band play?" shows
+as "Contact for booking". Summaries count found email / found url / none / error.
+
+```bash
+wp --url=https://events.extrachill.com extrachill venues booking-contact the-pour-house
+wp --url=https://events.extrachill.com extrachill venues booking-contact --backfill --limit=50 --city=philadelphia
+wp --url=https://events.extrachill.com extrachill venues booking-contact --backfill --city=new-york --force --dry-run
+```
+
 ### City and venue expansion
 
 Thin adapters over the `extrachill/add-city`, `extrachill/expand-venues` and

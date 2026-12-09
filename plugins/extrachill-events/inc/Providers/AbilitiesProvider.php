@@ -99,6 +99,7 @@ final class AbilitiesProvider {
 				'PendingEventSubmissionsAbility',
 				'MarketReportAbilities',
 				'WhereToPlayAbilities',
+				'VenueContactAbilities',
 				'EventSourceRampAbilities',
 				'EventTimeAuditAbilities',
 				'QualifyDigestAbilities',

@@ -216,6 +216,12 @@ final class WhereToPlayServiceTest extends \BookingTestCase {
 	/** @var callable|null */
 	private $venue_action = null;
 
+	/** @var array<int,array> Discovered contacts by venue ID. */
+	private array $contacts = array();
+
+	/** @var array[] Discovery scheduling calls. */
+	private array $scheduled = array();
+
 	protected function setUp(): void {
 		parent::setUp();
 		$this->graph                                  = new WhereToPlayFakeGraph();
@@ -239,6 +245,10 @@ final class WhereToPlayServiceTest extends \BookingTestCase {
 				},
 				'local_support' => fn( string $city, array $genres ) => $this->local_support,
 				'venue_action'  => fn( int $venue_id, array $fallback ) => $this->venue_action ? ( $this->venue_action )( $venue_id, $fallback ) : $fallback,
+				'venue_contact' => fn( int $venue_id ) => $this->contacts[ $venue_id ] ?? array( 'checked_at' => strtotime( '2030-05-01 00:00:00 UTC' ) ),
+				'schedule_contacts' => function ( array $venue_ids ): void {
+					$this->scheduled[] = $venue_ids;
+				},
 				'now'           => static fn(): int => strtotime( '2030-06-01 00:00:00 UTC' ),
 			)
 		);
@@ -484,12 +494,107 @@ final class WhereToPlayServiceTest extends \BookingTestCase {
 
 		$this->assertCount( 2, $this->tracked );
 		$this->assertSame(
-			array( 'reference_type', 'artist_term_id', 'city_term_id', 'venue_count', 'act_count', 'inquiry_ready', 'cached', 'surface' ),
+			array( 'reference_type', 'artist_term_id', 'city_term_id', 'venue_count', 'act_count', 'inquiry_ready', 'contact_ready', 'cached', 'surface' ),
 			array_keys( $this->tracked[0] )
 		);
 		$this->assertSame( 'page', $this->tracked[0]['surface'] );
 		$this->assertFalse( $this->tracked[0]['cached'] );
 		$this->assertTrue( $this->tracked[1]['cached'] );
 		$this->assertStringNotContainsString( '203.0.113.5', (string) wp_json_encode( $this->tracked ) );
+	}
+
+	public function test_action_precedence_is_inquiry_then_contact_then_claim(): void {
+		$checked              = strtotime( '2030-05-01 00:00:00 UTC' );
+		$this->contacts[10]   = array(
+			'email'      => 'booking@theclub.example',
+			'url'        => 'https://theclub.example/booking',
+			'checked_at' => $checked,
+		);
+		$this->contacts[20]   = array(
+			'email'      => 'booking@thebar.example',
+			'checked_at' => $checked,
+		);
+		$this->contacts[30]   = array(
+			'url'        => 'https://listening.example/book-a-show',
+			'checked_at' => $checked,
+		);
+		$this->venue_action = static fn( int $venue_id, array $fallback ) => 20 === $venue_id ? array(
+			'type'  => 'inquiry',
+			'label' => 'Send booking inquiry',
+			'url'   => 'https://events.example/venue/the-bar/#booking-inquiry',
+		) : $fallback;
+
+		$by_slug = array_column( $this->lookup()['venues'], 'action', 'slug' );
+
+		$this->assertSame( 'inquiry', $by_slug['the-bar']['type'], 'Booking inquiry beats a discovered contact.' );
+		$this->assertArrayNotHasKey( 'contact_type', $by_slug['the-bar'] );
+
+		$this->assertSame( 'contact', $by_slug['the-club']['type'] );
+		$this->assertSame( 'Contact for booking', $by_slug['the-club']['label'] );
+		$this->assertSame( 'mailto:booking@theclub.example', $by_slug['the-club']['url'], 'Email is preferred over the booking page.' );
+		$this->assertSame( 'email', $by_slug['the-club']['contact_type'] );
+
+		$this->assertSame( 'contact', $by_slug['the-listening-room']['type'] );
+		$this->assertSame( 'https://listening.example/book-a-show', $by_slug['the-listening-room']['url'] );
+		$this->assertSame( 'url', $by_slug['the-listening-room']['contact_type'] );
+
+		$this->assertSame(
+			array(
+				'type'      => 'claim',
+				'label'     => 'Tell this venue about Extra Chill',
+				'url'       => 'https://events.example/venue/the-amphitheater/',
+				'claim_url' => '',
+			),
+			$by_slug['the-amphitheater'],
+			'Venues with neither keep the fallback exactly.'
+		);
+
+		$this->assertSame( 1, $this->tracked[0]['inquiry_ready'] );
+		$this->assertSame( 2, $this->tracked[0]['contact_ready'] );
+	}
+
+	public function test_contact_keeps_the_claim_link_and_rejects_bad_values(): void {
+		$fallback = array(
+			'type'      => 'claim',
+			'label'     => 'Tell this venue about Extra Chill',
+			'url'       => 'https://events.example/venue/x/',
+			'claim_url' => 'https://docs.example/managing-a-venue/',
+		);
+		$action   = WhereToPlayService::contact_action( array( 'email' => 'Booking@Venue.com' ), $fallback );
+		$this->assertSame( 'mailto:booking@venue.com', $action['url'] );
+		$this->assertSame( 'https://docs.example/managing-a-venue/', $action['claim_url'] );
+
+		$this->assertNull( WhereToPlayService::contact_action( array( 'email' => 'not-an-email' ), $fallback ) );
+		$this->assertNull( WhereToPlayService::contact_action( array( 'url' => 'javascript:alert(1)' ), $fallback ) );
+		$this->assertNull( WhereToPlayService::contact_action( array(), $fallback ) );
+	}
+
+	public function test_unchecked_and_stale_venues_are_scheduled_once_per_lookup_and_capped(): void {
+		$now                = strtotime( '2030-06-01 00:00:00 UTC' );
+		$this->contacts[10] = array( 'checked_at' => 0 );
+		$this->contacts[20] = array( 'checked_at' => $now - 91 * 86400 );
+		$this->contacts[30] = array( 'checked_at' => $now - 10 * 86400 );
+		$this->contacts[40] = array();
+
+		$this->lookup();
+		$this->assertSame( array( array( 10, 20, 40 ) ), $this->scheduled );
+
+		$this->scheduled    = array();
+		$this->venue_action = static fn( int $venue_id, array $fallback ) => 10 === $venue_id ? array(
+			'type' => 'inquiry',
+			'url'  => 'https://events.example/inquiry/10',
+		) : $fallback;
+		$this->lookup();
+		$this->assertSame( array( array( 20, 40 ) ), $this->scheduled, 'Booking-enabled venues never need discovery.' );
+
+		$this->contacts  = array();
+		$this->scheduled = array();
+		$this->lookup();
+		$this->assertSame( array(), $this->scheduled, 'Fresh checks schedule nothing.' );
+
+		for ( $id = 1; $id <= 10; $id++ ) {
+			$contacts[ $id ] = array( 'checked_at' => 0 );
+		}
+		$this->assertCount( VenueContactDiscovery::SCHEDULE_CAP, VenueContactDiscovery::due( $contacts, $now ) );
 	}
 }

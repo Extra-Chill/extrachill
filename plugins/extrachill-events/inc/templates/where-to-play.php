@@ -112,16 +112,7 @@ if ( function_exists( 'extrachill_breadcrumbs' ) ) {
 						?>
 					</p>
 				<?php endif; ?>
-				<div class="ec-button-row">
-					<?php if ( 'inquiry' === $ec_wtp_venue['action']['type'] ) : ?>
-						<a class="button-primary button-small" href="<?php echo esc_url( $ec_wtp_venue['action']['url'] ); ?>" data-ec-track="booking_intel_inquiry_start"><?php echo esc_html( $ec_wtp_venue['action']['label'] ); ?></a>
-					<?php else : ?>
-						<a class="button-secondary button-small" href="<?php echo esc_url( $ec_wtp_venue['action']['url'] ); ?>" data-ec-track="booking_intel_tell_venue"><?php echo esc_html( $ec_wtp_venue['action']['label'] ); ?></a>
-						<?php if ( '' !== $ec_wtp_venue['action']['claim_url'] ) : ?>
-							<a href="<?php echo esc_url( $ec_wtp_venue['action']['claim_url'] ); ?>" data-ec-track="booking_intel_claim_venue"><?php esc_html_e( 'Run this room? Claim it', 'extrachill-events' ); ?></a>
-						<?php endif; ?>
-					<?php endif; ?>
-				</div>
+				<?php include EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/templates/partials/where-to-play-venue-action.php'; ?>
 			</section>
 		<?php endforeach; ?>
 

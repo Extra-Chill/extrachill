@@ -16,7 +16,10 @@ use PHPUnit\Framework\TestCase;
 /** Where-to-play class vocabulary (extrachill#2251). */
 final class WhereToPlayDesignSystemTest extends TestCase {
 
-	private const SOURCE = 'inc/templates/where-to-play.php';
+	private const SOURCES = array(
+		'inc/templates/where-to-play.php',
+		'inc/templates/partials/where-to-play-venue-action.php',
+	);
 
 	/**
 	 * Theme classes the page may use, pinned from themes/extrachill/style.css.
@@ -39,7 +42,11 @@ final class WhereToPlayDesignSystemTest extends TestCase {
 	);
 
 	private function source(): string {
-		return (string) file_get_contents( dirname( __DIR__, 3 ) . '/' . self::SOURCE ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level read of a local template.
+		$source = '';
+		foreach ( self::SOURCES as $file ) {
+			$source .= (string) file_get_contents( dirname( __DIR__, 3 ) . '/' . $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level read of a local template.
+		}
+		return $source;
 	}
 
 	/**
