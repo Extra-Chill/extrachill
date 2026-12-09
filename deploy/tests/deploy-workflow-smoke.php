@@ -93,6 +93,7 @@ dws_assert( (bool) preg_match( '/name:\s*deploy-evidence-\$\{\{ github\.run_id \
 // make the channel unreadable (homeboy#14833), so a healthy no-op must stay
 // silent while real deploys and failures always report.
 dws_assert( str_contains( $yaml, 'Report to Discord' ), 'deploy outcomes are reported to Discord' );
+dws_assert( str_contains( $yaml, 'bash deploy/deployment-log.sh' ) && is_file( $root . '/deploy/deployment-log.sh' ), 'the Discord post renders version lines and the deployment log via the tested script (#2426)' );
 dws_assert( str_contains( $yaml, 'Healthy no-op; staying quiet.' ), 'a healthy no-op does not notify' );
 // A red job is not always a failed deploy. Reporting a CI-plumbing failure as
 // "deploy failed" sends people to inspect the server instead of the workflow,

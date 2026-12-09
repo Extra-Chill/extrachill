@@ -518,7 +518,8 @@ jobs:
 
           deployed=0
           skipped=0
-          lines=""
+          deploy_files=()
+          show_log=false
           skip_lines=""
           commands_ok=true
           for outcome in "${EXTERNAL_OUTCOME}" "${MONOREPO_OUTCOME}" "${VERIFY_OUTCOME}"; do
@@ -531,8 +532,7 @@ jobs:
             if [[ "${dir}" = *-deploy ]]; then
               n="$(jq '[.data.results[]? | select(.status == "deployed")] | length' "${out}")"
               deployed=$(( deployed + n ))
-              l="$(jq -r --arg scope "${scope}" '.data.results[]? | select(.status == "deployed") | "- [" + $scope + "] " + .id + " -> " + (.local_version // "?")' "${out}")"
-              [ -n "${l}" ] && lines="${lines}${lines:+$'\n'}${l}"
+              deploy_files+=("${out}")
             fi
 
             # A skipped component did not get what it was supposed to get. That
@@ -632,6 +632,8 @@ jobs:
             title="Deployed to extrachill.com"
             colour=3066993
             body="${deployed} component(s) updated."
+            # #2426: only a real deploy that shipped something gets the log.
+            show_log=true
           fi
 
           body="External (${SCOPE:-unknown}): ${EXTERNAL_COUNT:-unknown} planned; monorepo (${SHA:-unknown}): ${MONOREPO_COUNT:-unknown} planned."$'\n\n'"${body}"
@@ -640,19 +642,28 @@ jobs:
             body="${body:+${body}$'\n'}${CODING_AGENTS_REPORT}"
           fi
 
-          if [ -n "${lines}" ]; then
-            body="${body}"$'\n'"${lines}"
-          fi
-
+          tail=""
           if [ -n "${skip_lines}" ]; then
-            body="${body}"$'\n\n'"Not attempted (${skipped}) - deploy config needs fixing:"$'\n'"${skip_lines}"
+            tail="${tail}"$'\n\n'"Not attempted (${skipped}) - deploy config needs fixing:"$'\n'"${skip_lines}"
           fi
 
           # extrachill-network#264 point 6: an explicit bypass must stay
           # visible everywhere a human might look, not just the run summary.
           if [ "${GATE_BYPASSED:-false}" = "true" ]; then
-            body="${body}"$'\n\n'":warning: Network gate bypass requested (skip_network_gate). The rig did not verify this combination of packages and releases."
+            tail="${tail}"$'\n\n'":warning: Network gate bypass requested (skip_network_gate). The rig did not verify this combination of packages and releases."
           fi
+
+          # Version lines plus the #2426 deployment log, sized so the whole
+          # description stays under Discord's 4096-character embed limit.
+          if [ "${#deploy_files[@]}" -gt 0 ]; then
+            log_flag=""
+            [ "${show_log}" != true ] || log_flag=--log
+            budget=$(( 4000 - ${#body} - ${#tail} - 1 ))
+            lines="$(bash deploy/deployment-log.sh ${log_flag:+"${log_flag}"} "${budget}" "${deploy_files[@]}")" \
+              || { echo "::warning::deployment-log.sh failed; posting without version lines."; lines=""; }
+            [ -z "${lines}" ] || body="${body}"$'\n'"${lines}"
+          fi
+          body="${body}${tail}"
 
           jq -n --arg t "${title}" --arg d "${body}" --arg u "${RUN_URL}" --argjson c "${colour}" '{embeds:[{title:$t,description:$d,color:$c,url:$u}]}' > "${RUNNER_TEMP}/discord.json"
           curl -fsS -X POST -H 'Content-Type: application/json' -d @"${RUNNER_TEMP}/discord.json" "${WEBHOOK}" >/dev/null
