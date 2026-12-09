@@ -302,6 +302,21 @@ wp extrachill analytics revenue pages --period=2026-05 --cohort=unresolved --for
 wp extrachill analytics revenue diagnose --format=json
 ```
 
+### Email Delivery
+
+Thin adapters over the Extra Chill Analytics email delivery abilities. The
+analytics plugin stores only keyed recipient hashes, never addresses or
+subjects, for 30 days. `status` exits nonzero when the `wp_mail` logging hooks
+are missing, so it works as a health check. It never prints SMTP credentials.
+
+```bash
+# Logging health, recent sent/failed counts, cleanup error, active mailer.
+wp extrachill email status
+
+# Was mail sent to this address? Matches by keyed hash.
+wp extrachill email lookup artist@example.com --since=2026-12-09 --format=json
+```
+
 ### Output Formats
 
 All list/query commands support `--format=table|json|csv`:

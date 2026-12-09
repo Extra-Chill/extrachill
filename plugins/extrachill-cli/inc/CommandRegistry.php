@@ -61,6 +61,9 @@ class CommandRegistry {
 			'extrachill analytics revenue'                => Commands\Analytics\RevenueCommand::class,
 			'extrachill analytics link-page-tables'       => Commands\Analytics\LinkPageTablesCommand::class,
 
+			// Email delivery commands — adapters over extrachill-analytics email abilities.
+			'extrachill email'                            => Commands\Email\EmailCommand::class,
+
 			// Events commands.
 			'extrachill events'                           => Commands\Events\LocationCommand::class,
 			'extrachill events artist-coverage'           => Commands\Events\ArtistCoverageCommand::class,

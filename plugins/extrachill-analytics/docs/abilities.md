@@ -447,6 +447,22 @@ Revenue storage belongs to the Data Machine Business revenue ledger. Every reven
 - **Permission:** `manage_options` capability or an active `WP_CLI` context.
 - **Exposure:** `show_in_rest`: false. API: none found. CLI: `wp extrachill analytics errors`.
 
+### `extrachill/get-email-delivery-status`
+
+- **Purpose:** Report whether email delivery logging is wired (both `wp_mail_succeeded` and `wp_mail_failed` analytics callbacks registered), retention days, last `email_sent`/`email_failed` timestamps, network-wide 24h/7d sent/failed counts, the stored cleanup error, and the active mailer (Easy WP SMTP active, mailer/host/port constants). SMTP user and password are never exposed.
+- **Input:** none.
+- **Output:** `object`: `logging_enabled`, `hooks`, `retention_days`, `last_sent_at`, `last_failed_at`, `counts`, `cleanup_error`, `mailer`.
+- **Permission:** `manage_network_options` capability or an active `WP_CLI` context.
+- **Exposure:** `show_in_rest`: false. API: none found. CLI: `wp extrachill email status`.
+
+### `extrachill/lookup-email-delivery`
+
+- **Purpose:** Find `email_sent`/`email_failed` events whose `recipient_hashes` contain the keyed hash of one address. The address is never stored.
+- **Input:** `email` (string, required); `since` (string, optional): UTC date or datetime lower bound [default ""]; `limit` (integer, optional) [default 50; clamped 1-200].
+- **Output:** `object`: `events` (id, blog_id, event_type, context, error_code, created_at), newest first, plus `count`, `since`, `limit`, `retention_days`.
+- **Permission:** `manage_network_options` capability or an active `WP_CLI` context.
+- **Exposure:** `show_in_rest`: false. API: none found. CLI: `wp extrachill email lookup <email>`.
+
 ### `extrachill/check-fatal-alarm`
 
 - **Purpose:** Evaluate the live debug.log tail for new or spiking PHP fatal signatures. With dry_run, reports what would alarm without delivering. With test_delivery, sends a labelled synthetic alarm to verify delivery.
