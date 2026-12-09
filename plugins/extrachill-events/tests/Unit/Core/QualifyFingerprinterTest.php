@@ -244,6 +244,14 @@ class QualifyFingerprinterTest extends TestCase {
 		$this->assertSame( 'PatronManagerExtractor', $attempts[0]['name'] ?? null );
 		$this->assertTrue( $attempts[0]['exists'] );
 	}
+	public function test_ticketweb_plugin_maps_to_known_extractor(): void {
+		$this->assertTrue( QualifyFingerprinter::extractor_exists( 'TicketWebPluginExtractor' ) );
+		$attempts = QualifyFingerprinter::add_platform_existence_attempts( array( 'ticketweb_plugin', 'wordpress_generic' ), array() );
+		$this->assertSame( 'TicketWebPluginExtractor', $attempts[0]['name'] ?? null );
+		$this->assertTrue( $attempts[0]['exists'] );
+		$this->assertSame( 'GenericHtmlEventsExtractor', $attempts[1]['name'] ?? null );
+	}
+
 	// ---- Browser fetch profile ----
 
 	public function test_browser_profile_retry_triggers_on_block_signals(): void {

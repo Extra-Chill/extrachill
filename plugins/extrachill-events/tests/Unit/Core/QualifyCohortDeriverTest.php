@@ -111,6 +111,52 @@ class QualifyCohortDeriverTest extends TestCase {
 		$this->assertSame( 'unsupported_social_source', $social['reason'] );
 	}
 
+	/** Test a zero-yield TicketWeb plugin page is an actionable extractor cohort. */
+	public function test_ticketweb_plugin_zero_yield_is_extractor_cohort(): void {
+		$fingerprint = array(
+			'http_status'        => 200,
+			'final_url'          => 'https://venue.example/events/',
+			'platforms_detected' => array( 'wordpress_generic', 'ticketweb_plugin' ),
+			'structured_data'    => array( 'event_page_shape' => 'listing' ),
+			'extractor_attempts' => array(
+				array(
+					'name'   => 'TestEventScraper',
+					'exists' => true,
+					'ran'    => true,
+					'events' => 0,
+				),
+				array(
+					'name'   => 'TicketWebPluginExtractor',
+					'exists' => true,
+					'ran'    => false,
+					'events' => 0,
+				),
+				array(
+					'name'   => 'GenericHtmlEventsExtractor',
+					'exists' => true,
+					'ran'    => false,
+					'events' => 0,
+				),
+			),
+		);
+
+		// Both the new verdict and rows persisted under the old verdict land in the same cohort.
+		foreach ( array( QualifyVerdict::EXTRACTION_GAP, 'unsupported_source' ) as $verdict ) {
+			$cohort = QualifyCohortDeriver::derive( $fingerprint, $verdict, 'https://venue.example/' );
+
+			$this->assertSame( 'extractor', $cohort['category'] );
+			$this->assertSame( 'ticketweb_plugin+wordpress_generic', $cohort['platform'] );
+			$this->assertSame( 'TicketWebPluginExtractor', $cohort['extractor'] );
+			$this->assertSame( 'platform_extractor_empty', $cohort['reason'] );
+		}
+
+		// Plain WordPress with the same attempts stays non-actionable.
+		$fingerprint['platforms_detected'] = array( 'wordpress_generic' );
+		$plain                             = QualifyCohortDeriver::derive( $fingerprint, 'unsupported_source', 'https://venue.example/' );
+		$this->assertSame( 'non_actionable', $plain['category'] );
+		$this->assertSame( 'unsupported_source', $plain['reason'] );
+	}
+
 	/** Test stable ranking, URL ordering, URL caps, and output safety. */
 	public function test_grouping_has_stable_order_and_bounded_urls(): void {
 		$rows = array();

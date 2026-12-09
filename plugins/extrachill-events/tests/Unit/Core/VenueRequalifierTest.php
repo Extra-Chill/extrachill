@@ -13,6 +13,9 @@ use PHPUnit\Framework\TestCase;
 
 require_once dirname( __DIR__, 3 ) . '/inc/core/FlowHelpers.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/VenueRequalifier.php';
+if ( ! class_exists( \ExtraChillEvents\Core\QualifyVerdictsTable::class ) ) {
+	require_once dirname( __DIR__, 3 ) . '/inc/core/QualifyVerdictsTable.php';
+}
 
 class VenueRequalifierTest extends TestCase {
 
@@ -75,5 +78,44 @@ class VenueRequalifierTest extends TestCase {
 		$error = $requalifier->requalify_flows( array( $flow ), false, true );
 		$this->assertInstanceOf( \WP_Error::class, $error );
 		$this->assertSame( 'extrachill/qualify-venue ability not available.', $error->get_error_message() );
+	}
+
+	public function test_pending_candidates_filters_on_ticketweb_plugin_platform(): void {
+		global $wpdb;
+		$previous = $wpdb ?? null;
+		$wpdb     = new class() { // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Test double, restored below.
+			public string $prefix = 'wp_';
+
+			public function prepare( string $query, ...$args ): string {
+				unset( $args );
+				return $query;
+			}
+
+			public function get_results( string $query, $output = null ): array {
+				unset( $query, $output );
+				return array(
+					array(
+						'url'          => 'https://www.moesalley.com/',
+						'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
+						'fingerprint'  => '{"platforms_detected":["ticketweb_plugin","wordpress_generic"]}',
+						'qualified_at' => '2025-01-02 00:00:00',
+					),
+					array(
+						'url'          => 'https://plain-wp.example/',
+						'verdict'      => QualifyVerdict::UNSUPPORTED_SOURCE,
+						'fingerprint'  => '{"platforms_detected":["wordpress_generic"]}',
+						'qualified_at' => '2025-01-01 00:00:00',
+					),
+				);
+			}
+		};
+
+		try {
+			$rows = ( new VenueRequalifier() )->pending_candidates( QualifyVerdict::UNSUPPORTED_SOURCE, 'ticketweb_plugin', 10 );
+		} finally {
+			$wpdb = $previous; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Restore the real global.
+		}
+
+		$this->assertSame( array( 'https://www.moesalley.com/' ), array_column( $rows, 'url' ) );
 	}
 }

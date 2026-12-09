@@ -92,6 +92,37 @@ class PlatformDetectorTest extends TestCase {
 		$this->assertContains( 'ticketmaster_widget', PlatformDetector::detect_platforms( $html ) );
 	}
 
+	public function test_detects_ticketweb_plugin_alongside_wordpress_generic(): void {
+		$html      = (string) file_get_contents( dirname( __DIR__, 2 ) . '/fixtures/ticketweb/event-discovery-listing.html' );
+		$platforms = PlatformDetector::detect_platforms( $html );
+		$this->assertContains( 'ticketweb_plugin', $platforms );
+		$this->assertContains( 'wordpress_generic', $platforms );
+	}
+
+	/**
+	 * @dataProvider ticketwebSignalProvider
+	 */
+	public function test_detects_ticketweb_plugin_from_each_signal( string $html ): void {
+		$this->assertContains( 'ticketweb_plugin', PlatformDetector::detect_platforms( $html ) );
+	}
+
+	public function ticketwebSignalProvider(): array {
+		return array(
+			'event-discovery asset' => array( '<script src="/wp-content/plugins/event-discovery/js/tw-analytics.js?ver=7.1.5"></script>' ),
+			'legacy ticketweb dir'  => array( '<script src="/wp-content/plugins/ticketweb/js/tw-plugin-search.js"></script>' ),
+			'tw-responsive id'      => array( '<div id="tw-responsive"></div>' ),
+			'upcoming list class'   => array( '<div class="row tw-plugin-upcoming-event-list"></div>' ),
+			'calendar class'        => array( '<div class="tw-plugin-calendar"></div>' ),
+		);
+	}
+
+	public function test_plain_wordpress_page_is_not_ticketweb_plugin(): void {
+		$html = '<link rel="stylesheet" href="/wp-content/themes/twentytwentythree/style.css">'
+			. '<script src="/wp-content/plugins/contact-form-7/includes/js/index.js"></script>'
+			. '<div class="tw-name">Tweet</div><a href="/tm-event-recap/">Recap</a>';
+		$this->assertSame( array( 'wordpress_generic' ), PlatformDetector::detect_platforms( $html ) );
+	}
+
 	public function test_detects_patronmanager_ticket_page(): void {
 		$html = self::fixture( 'ticket-page.html' );
 		$this->assertContains( 'patronmanager', PlatformDetector::detect_platforms( $html ) );

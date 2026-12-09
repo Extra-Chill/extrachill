@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html lang="en-US">
+<head>
+<meta charset="UTF-8">
+<title>Upcoming Shows - Venue</title>
+<link rel="stylesheet" href="https://venue.example/wp-content/themes/venue-theme/style.css?ver=1.0" media="all">
+<script src="https://venue.example/wp-content/plugins/event-discovery/js/tw-analytics.js?ver=7.1.5" id="tw-analytics-js"></script>
+<script src="https://venue.example/wp-content/plugins/event-discovery/js/tw-plugin-search.js?ver=7.1.5" id="tw-plugin-search-js"></script>
+</head>
+<body class="page-template-default page">
+<div id="tw-responsive">
+	<div class="tw-plugin-upcoming-event-list">
+		<div class="tw-section">
+			<div class="tw-name"><a href="https://venue.example/tm-event/sample-band-live/">Sample Band Live</a></div>
+			<div class="tw-event-date">Fri, Jun 12</div>
+		</div>
+		<div class="tw-section">
+			<div class="tw-name"><a href="https://venue.example/tm-event/another-act/">Another Act</a></div>
+			<div class="tw-event-date">Sat, Jun 13</div>
+		</div>
+	</div>
+	<div class="tw-plugin-calendar"></div>
+</div>
+<script>
+jQuery.post( ajaxurl, { action: 'get_events_for_calendar', month: 6 } );
+</script>
+</body>
+</html>
