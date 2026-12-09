@@ -95,6 +95,7 @@ final class AbilitiesProvider {
 				'VenueQualificationAbilities',
 				'VenueAddAbilities',
 				'VenueExpansionAbilities',
+				'UncoveredVenuesAbilities',
 				'EventSubmissionAbilities',
 				'PendingEventSubmissionsAbility',
 				'MarketReportAbilities',

@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="tests/bootstrap.php" colors="true" beStrictAboutOutputDuringTests="true" beStrictAboutTestsThatDoNotTestAnything="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<!--
+			uncovered-venues-unit: pure-PHP tests for extrachill/uncovered-venues
+			(coverage rules, venue bindings, location descendants). This suite
+			owns file-level get_term(s), get_term_children and $wpdb doubles, so
+			it runs in its own process.
+		-->
+		<testsuite name="uncovered-venues-unit">
+			<file>tests/Unit/Abilities/UncoveredVenuesAbilitiesTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>
