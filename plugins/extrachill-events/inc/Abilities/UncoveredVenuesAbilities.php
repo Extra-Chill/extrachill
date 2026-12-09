@@ -82,6 +82,7 @@ class UncoveredVenuesAbilities {
 
 	/** Register the ability. */
 	public function registerAbilities(): void {
+		// abilities-docs: extrachill/uncovered-venues.
 		wp_register_ability(
 			self::ABILITY,
 			array(
