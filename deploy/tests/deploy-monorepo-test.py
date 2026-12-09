@@ -298,10 +298,10 @@ class MonorepoDeployTest(unittest.TestCase):
             "- [monorepo] extrachill-cache 1.3.9 → 1.4.0",
         ]
         bullets = [
-            "• reject tracker emails in venue contact parser -# data-machine-events",
-            "• import Dice.fm lineups -# data-machine-events",
-            "• classify TicketWeb Event Discovery plugin venues -# extrachill-events",
-            "• reject tracker emails in venue contact parser -# extrachill-events",
+            "• reject tracker emails in venue contact parser (data-machine-events)",
+            "• import Dice.fm lineups (data-machine-events)",
+            "• classify TicketWeb Event Discovery plugin venues (extrachill-events)",
+            "• reject tracker emails in venue contact parser (extrachill-events)",
         ]
         full = "\n".join(versions + ["", "**Deployment log**"] + bullets)
         self.assertEqual(self.deployment_log("--log", "4000"), full)
@@ -359,7 +359,7 @@ class MonorepoDeployTest(unittest.TestCase):
             message = post()
             self.assertEqual(message["title"], "Deployed to extrachill.com")
             self.assertIn("- [external] data-machine-events 0.111.2 → 0.112.0", message["description"])
-            self.assertIn("**Deployment log**\n• reject tracker emails in venue contact parser -# data-machine-events", message["description"])
+            self.assertIn("**Deployment log**\n• reject tracker emails in venue contact parser (data-machine-events)", message["description"])
             self.assertNotIn("never listed", message["description"])
 
             failed = post(JOB_STATUS="failure", MONOREPO_OUTCOME="failure")

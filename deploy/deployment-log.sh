@@ -44,7 +44,7 @@ done | jq -rs --argjson budget "${budget}" --argjson log "${log}" '
      | select(type == "object" and (.text | type) == "string")
      | (.text | gsub("\\s+"; " ") | ltrimstr(" ") | rtrimstr(" ")) as $text
      | select($text != "")
-     | "• " + $text + " -# " + $id]
+     | "• " + $text + " (" + $id + ")"]
     | reduce .[] as $b ({seen: {}, list: []};
         if .seen[$b] then . else .seen[$b] = true | .list += [$b] end)
     | .list;
