@@ -174,6 +174,8 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( 'booking_intel_lookup', EC_ANALYTICS_EVENT_BOOKING_INTEL_LOOKUP );
 		$this->assertSame( 'booking_intel_inquiry_sent', EC_ANALYTICS_EVENT_BOOKING_INTEL_INQUIRY_SENT );
 		$this->assertSame( 'booking_intel_venue_view', EC_ANALYTICS_CTA_BOOKING_INTEL_VENUE_VIEW );
+		$this->assertSame( 'where_to_play_contact_clicked', EC_ANALYTICS_CTA_WHERE_TO_PLAY_CONTACT_CLICKED );
+		$this->assertNotContains( EC_ANALYTICS_CTA_WHERE_TO_PLAY_CONTACT_CLICKED, EC_ANALYTICS_BOOKING_INTEL_EVENTS, 'Contact clicks are cta_click rows, not server events.' );
 		foreach ( EC_ANALYTICS_BOOKING_INTEL_EVENTS as $server_only ) {
 			$this->assertNotContains( $server_only, EC_ANALYTICS_PUBLIC_BROWSER_EVENTS );
 		}

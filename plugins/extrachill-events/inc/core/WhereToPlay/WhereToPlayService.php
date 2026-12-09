@@ -6,9 +6,11 @@
  * 1. rooms in that city that book acts like the reference, ranked by fit;
  * 2. acts that played those rooms and share bills or genre with the
  *    reference, preferring artists who opted in to Local Support;
- * 3. one action per room: a booking inquiry when the venue has booking
- *    enabled (resolved by extrachill-booking through the
- *    `extrachill_events_where_to_play_venue_action` filter), otherwise a
+ * 3. one action per room, in precedence order: a booking inquiry when the
+ *    venue has booking enabled (resolved by extrachill-booking through the
+ *    `extrachill_events_where_to_play_venue_action` filter), then "Contact
+ *    for booking" from the venue's own public booking email or page
+ *    (VenueContactDiscovery, extrachill#2420), otherwise a
  *    "tell this venue" / claim path.
  *
  * Guardrails (Extra-Chill/extrachill#2251):
@@ -32,6 +34,8 @@ namespace ExtraChillEvents\Core\WhereToPlay;
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
+
+require_once __DIR__ . '/VenueContactDiscovery.php';
 
 /** Orchestrates bounded reads, ranking, caching, limits and actions. */
 class WhereToPlayService {
@@ -72,7 +76,7 @@ class WhereToPlayService {
 	public const VENUE_ACTION_FILTER = 'extrachill_events_where_to_play_venue_action';
 
 	/** Action types the UI understands. */
-	public const ACTION_TYPES = array( 'inquiry', 'claim' );
+	public const ACTION_TYPES = array( 'inquiry', 'contact', 'claim' );
 
 	/**
 	 * Graph reader (see WhereToPlayGraph).
@@ -124,6 +128,20 @@ class WhereToPlayService {
 	private $venue_action;
 
 	/**
+	 * Discovered booking contact reader.
+	 *
+	 * @var callable(int):mixed
+	 */
+	private $venue_contact;
+
+	/**
+	 * Lazy discovery scheduler for venues due a (re)check.
+	 *
+	 * @var callable(int[]):void
+	 */
+	private $schedule_contacts;
+
+	/**
 	 * Clock.
 	 *
 	 * @var callable():int
@@ -134,19 +152,22 @@ class WhereToPlayService {
 	 * Build the service.
 	 *
 	 * @param array $deps Optional collaborators: graph, cache_get, cache_set,
-	 *                    limiter, tracker, local_support, venue_action, now.
+	 *                    limiter, tracker, local_support, venue_action,
+	 *                    venue_contact, schedule_contacts, now.
 	 */
 	public function __construct( array $deps = array() ) {
-		$this->graph         = $deps['graph'] ?? new WhereToPlayGraph();
-		$this->cache_get     = $deps['cache_get'] ?? static fn( string $key ) => get_transient( $key );
-		$this->cache_set     = $deps['cache_set'] ?? static function ( string $key, array $value, int $ttl ): void {
+		$this->graph             = $deps['graph'] ?? new WhereToPlayGraph();
+		$this->cache_get         = $deps['cache_get'] ?? static fn( string $key ) => get_transient( $key );
+		$this->cache_set         = $deps['cache_set'] ?? static function ( string $key, array $value, int $ttl ): void {
 			set_transient( $key, $value, $ttl );
 		};
-		$this->limiter       = $deps['limiter'] ?? array( self::class, 'default_limiter' );
-		$this->tracker       = $deps['tracker'] ?? array( self::class, 'default_tracker' );
-		$this->local_support = $deps['local_support'] ?? array( self::class, 'default_local_support' );
-		$this->venue_action  = $deps['venue_action'] ?? array( self::class, 'default_venue_action' );
-		$this->now           = $deps['now'] ?? static fn(): int => time();
+		$this->limiter           = $deps['limiter'] ?? array( self::class, 'default_limiter' );
+		$this->tracker           = $deps['tracker'] ?? array( self::class, 'default_tracker' );
+		$this->local_support     = $deps['local_support'] ?? array( self::class, 'default_local_support' );
+		$this->venue_action      = $deps['venue_action'] ?? array( self::class, 'default_venue_action' );
+		$this->venue_contact     = $deps['venue_contact'] ?? array( self::class, 'default_venue_contact' );
+		$this->schedule_contacts = $deps['schedule_contacts'] ?? array( self::class, 'default_schedule_contacts' );
+		$this->now               = $deps['now'] ?? static fn(): int => time();
 	}
 
 	/**
@@ -206,10 +227,20 @@ class WhereToPlayService {
 		$result['venues'] = array_slice( $result['venues'], 0, $venue_limit );
 		$result['acts']   = array_slice( $result['acts'], 0, $act_limit );
 
+		$contacts = array();
 		foreach ( $result['venues'] as $index => $venue ) {
-			$result['venues'][ $index ]['action'] = $this->resolve_action( $venue );
+			$contact                              = $this->contact_for( (int) $venue['venue_id'] );
+			$result['venues'][ $index ]['action'] = $this->resolve_action( $venue, $contact );
+			if ( 'inquiry' !== $result['venues'][ $index ]['action']['type'] ) {
+				$contacts[ (int) $venue['venue_id'] ] = $contact;
+			}
 		}
 		$result['cached'] = $hit;
+
+		$due = VenueContactDiscovery::due( $contacts, ( $this->now )() );
+		if ( ! empty( $due ) ) {
+			( $this->schedule_contacts )( $due );
+		}
 
 		( $this->tracker )(
 			array(
@@ -219,6 +250,7 @@ class WhereToPlayService {
 				'venue_count'    => count( $result['venues'] ),
 				'act_count'      => count( $result['acts'] ),
 				'inquiry_ready'  => count( array_filter( $result['venues'], static fn( $v ) => 'inquiry' === ( $v['action']['type'] ?? '' ) ) ),
+				'contact_ready'  => count( array_filter( $result['venues'], static fn( $v ) => 'contact' === ( $v['action']['type'] ?? '' ) ) ),
 				'cached'         => $hit,
 				'surface'        => sanitize_key( (string) ( $context['surface'] ?? 'ability' ) ),
 			)
@@ -577,23 +609,97 @@ class WhereToPlayService {
 	}
 
 	/**
+	 * Stored booking contact for one venue, normalized.
+	 *
+	 * @param int $venue_id Venue term ID.
+	 * @return array{email:string,url:string,checked_at:int}
+	 */
+	private function contact_for( int $venue_id ): array {
+		$contact = ( $this->venue_contact )( $venue_id );
+		$contact = is_array( $contact ) ? $contact : array();
+		return array(
+			'email'      => (string) ( $contact['email'] ?? '' ),
+			'url'        => (string) ( $contact['url'] ?? '' ),
+			'checked_at' => (int) ( $contact['checked_at'] ?? 0 ),
+		);
+	}
+
+	/**
 	 * Resolve and normalize the action for one venue.
 	 *
-	 * @param array $venue Venue row.
-	 * @return array { type, label, url, claim_url }
+	 * Precedence: inquiry (extrachill-booking) > contact (the venue's own
+	 * public booking email or page) > claim/fallback.
+	 *
+	 * @param array      $venue   Venue row.
+	 * @param array|null $contact Stored booking contact; read when null.
+	 * @return array { type, label, url, claim_url, contact_type (contact only) }
 	 */
-	public function resolve_action( array $venue ): array {
+	public function resolve_action( array $venue, ?array $contact = null ): array {
 		$fallback = self::fallback_action( $venue );
 		$action   = ( $this->venue_action )( (int) $venue['venue_id'], $fallback );
-		if ( ! is_array( $action ) || ! in_array( $action['type'] ?? '', self::ACTION_TYPES, true ) || '' === (string) ( $action['url'] ?? '' ) ) {
+		$valid    = is_array( $action ) && in_array( $action['type'] ?? '', self::ACTION_TYPES, true ) && '' !== (string) ( $action['url'] ?? '' );
+
+		if ( $valid && 'claim' !== $action['type'] ) {
+			$normalized = array(
+				'type'      => (string) $action['type'],
+				'label'     => (string) ( $action['label'] ?? $fallback['label'] ),
+				'url'       => (string) $action['url'],
+				'claim_url' => (string) ( $action['claim_url'] ?? '' ),
+			);
+			if ( 'contact' === $action['type'] ) {
+				$normalized['contact_type'] = str_starts_with( $normalized['url'], 'mailto:' ) ? 'email' : 'url';
+			}
+			return $normalized;
+		}
+
+		$contact_action = self::contact_action( $contact ?? $this->contact_for( (int) $venue['venue_id'] ), $fallback );
+		if ( null !== $contact_action ) {
+			return $contact_action;
+		}
+
+		if ( ! $valid ) {
 			return $fallback;
 		}
 		return array(
-			'type'      => (string) $action['type'],
+			'type'      => 'claim',
 			'label'     => (string) ( $action['label'] ?? $fallback['label'] ),
 			'url'       => (string) $action['url'],
 			'claim_url' => (string) ( $action['claim_url'] ?? '' ),
 		);
+	}
+
+	/**
+	 * "Contact for booking" from a discovered public contact, or null.
+	 *
+	 * Prefers the email (mailto:) over the booking page URL. The claim link
+	 * stays as the secondary action.
+	 *
+	 * @param array $contact  { email, url }.
+	 * @param array $fallback Fallback action (for claim_url).
+	 * @return array|null
+	 */
+	public static function contact_action( array $contact, array $fallback ): ?array {
+		$email = strtolower( trim( (string) ( $contact['email'] ?? '' ) ) );
+		$url   = trim( (string) ( $contact['url'] ?? '' ) );
+		$base  = array(
+			'type'      => 'contact',
+			'label'     => __( 'Contact for booking', 'extrachill-events' ),
+			'claim_url' => (string) ( $fallback['claim_url'] ?? '' ),
+		);
+
+		if ( '' !== $email && false !== filter_var( $email, FILTER_VALIDATE_EMAIL ) ) {
+			return $base + array(
+				'url'          => 'mailto:' . $email,
+				'contact_type' => 'email',
+			);
+		}
+		if ( '' !== $url && preg_match( '#^https?://[^/\s]+#i', $url ) ) {
+			return $base + array(
+				'url'          => $url,
+				'contact_type' => 'url',
+			);
+		}
+		return null;
 	}
 
 	/**
@@ -609,6 +715,32 @@ class WhereToPlayService {
 			'url'       => (string) ( $venue['url'] ?? '' ),
 			'claim_url' => function_exists( 'extrachill_events_docs_url' ) ? extrachill_events_docs_url( 'managing-a-venue' ) : '',
 		);
+	}
+
+	/**
+	 * Default contact reader: venue term meta written by discovery.
+	 *
+	 * @param int $venue_id Venue term ID.
+	 * @return array{email:string,url:string,checked_at:int}
+	 */
+	public static function default_venue_contact( int $venue_id ): array {
+		if ( ! function_exists( 'get_term_meta' ) ) {
+			return array(
+				'email'      => '',
+				'url'        => '',
+				'checked_at' => 0,
+			);
+		}
+		return ( new VenueContactDiscovery() )->contact( $venue_id );
+	}
+
+	/**
+	 * Default scheduler: queue discovery through Action Scheduler.
+	 *
+	 * @param int[] $venue_ids Venue term IDs due a check.
+	 */
+	public static function default_schedule_contacts( array $venue_ids ): void {
+		VenueContactDiscovery::schedule( $venue_ids );
 	}
 
 	/**

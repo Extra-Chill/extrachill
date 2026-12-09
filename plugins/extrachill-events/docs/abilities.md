@@ -1017,7 +1017,7 @@ Registration: [`WhereToPlayAbilities.php`](../inc/Abilities/WhereToPlayAbilities
 
 - **Purpose:** The free "Where should my band play?" lookup (extrachill#2251). For a reference artist and a city, it returns the rooms in that city that book comparable bills, ranked by fit and never by fame, plus local acts to share a bill with.
 - **Input:** `artist` (artist term slug, required); `city` (location term slug, required); `venue_limit` (integer 1–10, default 8); `act_limit` (integer 1–10, default 8). No additional properties.
-- **Output:** `object {reference, city, window_months, venues: array<object {venue_id, name, slug, url, tier, comparable_bills, shows_in_window, recent_bills, promoters, action: object {type: inquiry|claim, label, url, claim_url}}>, acts: array<object {name, slug, url, shared_bills, shared_rooms, local_support}>, cached}`. Output never includes follower counts or other popularity fields.
+- **Output:** `object {reference, city, window_months, venues: array<object {venue_id, name, slug, url, tier, comparable_bills, shows_in_window, recent_bills, promoters, action: object {type: inquiry|contact|claim, label, url, claim_url, contact_type?: email|url}}>, acts: array<object {name, slug, url, shared_bills, shared_rooms, local_support}>, cached}`. Output never includes follower counts or other popularity fields.
 - **Permission:** Public (`__return_true`); no account needed. Anonymous callers are limited to 20 lookups/hour per IP and signed-in users to 120/hour, both through `extrachill_rate_limit_admit`. A limiter outage fails closed (503). WP-CLI skips the limiter.
 - **Exposure:** `show_in_rest: true`. `GET /extrachill/v1/where-to-play` (extrachill-api) returns 429 with `Retry-After`. `wp extrachill events where-to-play <artist> <city>` (extrachill-cli). Page at `/where-to-play/` on the events site.
 
@@ -1025,9 +1025,31 @@ Ranking ([`WhereToPlayRanker`](../inc/core/WhereToPlay/WhereToPlayRanker.php)): 
 
 Bounds ([`WhereToPlayGraph`](../inc/core/WhereToPlay/WhereToPlayGraph.php)): every read joins `datamachine_event_dates` with a date window. The reference uses −24/+6 months and the city uses −12/+3 months. City reads are scoped to the city term and its children, and capped at 1,500 events. Grouped counts run only over explicit venue/artist ID lists. Results are cached for 12 hours per (reference, city, limits). Venue actions are resolved after the cache, so turning booking on shows up immediately.
 
-Actions: each venue's fallback action is `claim` ("Tell this venue about Extra Chill", plus the managing-a-venue docs link). extrachill-booking swaps in `inquiry` ("Send booking inquiry") through `extrachill_events_where_to_play_venue_action` when booking is enabled. The link carries `ec_from=where-to-play` and points at the venue's `#booking-inquiry` form. Events never reads booking state.
+Actions, in precedence order: `inquiry` > `contact` > `claim`. Each venue's fallback action is `claim` ("Tell this venue about Extra Chill", plus the managing-a-venue docs link). extrachill-booking swaps in `inquiry` ("Send booking inquiry") through `extrachill_events_where_to_play_venue_action` when booking is enabled. The link carries `ec_from=where-to-play` and points at the venue's `#booking-inquiry` form. Events never reads booking state. When there is no inquiry but the venue's own website publishes a booking contact (see below), the action is `contact` ("Contact for booking"): `url` is `mailto:<email>` (preferred, `contact_type: email`) or the booking page URL (`contact_type: url`); `claim_url` stays as the secondary link. Venues with neither keep the `claim` fallback unchanged.
 
-Analytics: `booking_intel_lookup` (server, one per answered lookup) and `booking_intel_inquiry_sent` (server, from extrachill-booking, once per inquiry receipt that came from the lookup). Venue views are browser `cta_click` events with `cta=booking_intel_venue_view`.
+Analytics: `booking_intel_lookup` (server, one per answered lookup; carries `inquiry_ready` and `contact_ready` counts) and `booking_intel_inquiry_sent` (server, from extrachill-booking, once per inquiry receipt that came from the lookup). Venue views are browser `cta_click` events with `cta=booking_intel_venue_view`. Contact clicks are `cta_click` events with `cta=where_to_play_contact_clicked` and label `venue:<venue_id> type:<email|url>`; the address itself is never recorded (mailto destinations fall back to the current page).
+
+### Venue booking contacts
+
+Registration: [`VenueContactAbilities.php`](../inc/Abilities/VenueContactAbilities.php). Logic: [`VenueContactDiscovery`](../inc/core/WhereToPlay/VenueContactDiscovery.php) (fetch, storage, scheduling) and the pure [`VenueContactParser`](../inc/core/WhereToPlay/VenueContactParser.php) (extrachill#2420).
+
+Discovery fetches the venue's `_venue_website` home page plus at most two same-site booking/contact links (3 requests total, 8s timeout, plain `wp_remote_get`, no bot-block evasion). It keeps only a PUBLIC booking contact published by the venue: an email whose local part says booking/talent, or whose nearby text says booking / book a show / talent buying (info@, hello@ and private-events/tickets inboxes never match without booking context), otherwise a same-site booking page, or a Google Forms/Typeform/JotForm/Airtable link labelled booking. Other external links are neither fetched nor stored. Nothing is guessed or constructed. Results are venue term meta: `_venue_booking_email`, `_venue_booking_url`, `_venue_booking_contact_checked_at` (always stamped, even when nothing is found or the fetch fails; a failed fetch keeps earlier finds).
+
+Lazy and bounded: each where-to-play lookup queues `extrachill_events_discover_venue_booking_contact` (Action Scheduler, group `extrachill-events`, unique per venue) for at most 3 non-inquiry venues that were never checked or were checked 90+ days ago.
+
+#### `extrachill/venue-booking-contact-discover`
+
+- **Purpose:** Check one venue's website and store its booking contact.
+- **Input:** `venue` (term ID or slug, required); `force` (bool, default true); `dry_run` (bool, default false; fetches and parses, writes nothing).
+- **Output:** `object {venue_id, name, status: found_email|found_url|none|no_website|error|skipped, email, url, requests, message}`.
+- **Permission:** `manage_options` or WP-CLI. Not exposed over REST.
+
+#### `extrachill/venue-booking-contact-backfill`
+
+- **Purpose:** Run discovery over venues with a website.
+- **Input:** `limit` (1–500, default 25); `city` (location term slug; includes child locations: venues used by events in that location); `force` (bool; recheck venues checked in the last 90 days); `dry_run` (bool).
+- **Output:** `object {results: array<discover output>, summary: {checked, found_email, found_url, none, error}}`.
+- **Permission:** `manage_options` or WP-CLI. CLI: `wp extrachill venues booking-contact <venue>` and `wp extrachill venues booking-contact --backfill --limit=N [--city=<slug>] [--force] [--dry-run]`.
 
 Targeted tests: `vendor/bin/phpunit -c phpunit-where-to-play-unit.xml.dist`.
 

@@ -178,7 +178,9 @@ const EC_ANALYTICS_EVENT_SUBMISSION_RESULT = 'event_submission_result';
  *
  * - booking_intel_lookup (server-only, extrachill-events): reference_type
  *   (`artist`), artist_term_id, city_term_id, venue_count, act_count,
- *   inquiry_ready (venues offering an inquiry), cached (bool), surface
+ *   inquiry_ready (venues offering an inquiry), contact_ready (venues
+ *   offering "Contact for booking" from the venue's own public booking
+ *   email or page, extrachill#2420), cached (bool), surface
  *   (`page`, `rest`, `cli`, `ability`). No IPs, names or free text.
  * - booking_intel_inquiry_sent (server-only, extrachill-booking):
  *   venue_term_id, surface (`where_to_play`). Recorded once per inquiry
@@ -186,13 +188,20 @@ const EC_ANALYTICS_EVENT_SUBMISSION_RESULT = 'event_submission_result';
  * - Venue views from the results page are browser cta_click rows with
  *   cta = EC_ANALYTICS_CTA_BOOKING_INTEL_VENUE_VIEW (the `data-ec-track`
  *   override), so they pass the same write gate and is_bot stamp.
+ * - "Contact for booking" clicks are browser cta_click rows with
+ *   cta = EC_ANALYTICS_CTA_WHERE_TO_PLAY_CONTACT_CLICKED and the label
+ *   `venue:<venue_term_id> type:<email|url>` (the `data-ec-track-label`
+ *   override). placement is `where_to_play` on the page and
+ *   `artist_platform_manage` in the artist manager tab. The address is never
+ *   recorded: mailto: destinations fall back to the current page.
  *
  * Readers combine these with extrachill_analytics_human_events_sql().
  */
-const EC_ANALYTICS_EVENT_BOOKING_INTEL_LOOKUP       = 'booking_intel_lookup';
-const EC_ANALYTICS_EVENT_BOOKING_INTEL_INQUIRY_SENT = 'booking_intel_inquiry_sent';
-const EC_ANALYTICS_CTA_BOOKING_INTEL_VENUE_VIEW     = 'booking_intel_venue_view';
-const EC_ANALYTICS_BOOKING_INTEL_EVENTS             = array(
+const EC_ANALYTICS_EVENT_BOOKING_INTEL_LOOKUP        = 'booking_intel_lookup';
+const EC_ANALYTICS_EVENT_BOOKING_INTEL_INQUIRY_SENT  = 'booking_intel_inquiry_sent';
+const EC_ANALYTICS_CTA_BOOKING_INTEL_VENUE_VIEW      = 'booking_intel_venue_view';
+const EC_ANALYTICS_CTA_WHERE_TO_PLAY_CONTACT_CLICKED = 'where_to_play_contact_clicked';
+const EC_ANALYTICS_BOOKING_INTEL_EVENTS              = array(
 	EC_ANALYTICS_EVENT_BOOKING_INTEL_LOOKUP,
 	EC_ANALYTICS_EVENT_BOOKING_INTEL_INQUIRY_SENT,
 );

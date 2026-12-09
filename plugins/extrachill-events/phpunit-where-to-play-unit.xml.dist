@@ -8,6 +8,9 @@
 			<file>tests/Unit/WhereToPlay/WhereToPlayCityResolverTest.php</file>
 			<file>tests/Unit/WhereToPlay/WhereToPlayDesignSystemTest.php</file>
 			<file>tests/Unit/WhereToPlay/WhereToPlayAbilitiesTest.php</file>
+			<file>tests/Unit/WhereToPlay/VenueContactParserTest.php</file>
+			<file>tests/Unit/WhereToPlay/VenueContactDiscoveryTest.php</file>
+			<file>tests/Unit/WhereToPlay/WhereToPlayVenueActionRenderTest.php</file>
 		</testsuite>
 	</testsuites>
 </phpunit>

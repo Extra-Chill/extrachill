@@ -95,6 +95,70 @@ test( 'renders rooms in the ranker order, then acts to share a bill with', () =>
 	expect( container.textContent ).not.toMatch( /follower|popular|rank #|top \d/i );
 } );
 
+test( 'renders Contact for booking with tracking and keeps the claim link', () => {
+	const result = {
+		...RESULT,
+		venues: [
+			{
+				...RESULT.venues[ 1 ],
+				venue_id: 42,
+				action: {
+					type: 'contact',
+					label: 'Contact for booking',
+					url: 'mailto:booking@bighall.example',
+					claim_url: 'https://events.example/claim/',
+					contact_type: 'email',
+				},
+			},
+			{
+				...RESULT.venues[ 1 ],
+				name: 'Url Room',
+				url: 'https://events.example/venue/url-room/',
+				venue_id: 7,
+				action: {
+					type: 'contact',
+					label: 'Contact for booking',
+					url: 'https://urlroom.example/book-a-show',
+					claim_url: '',
+					contact_type: 'url',
+				},
+			},
+		],
+	};
+	const container = mount(
+		renderToStaticMarkup( <WhereToPlayResults result={ result } /> )
+	);
+	const contacts = container.querySelectorAll(
+		'a[data-ec-track="where_to_play_contact_clicked"]'
+	);
+	expect( contacts ).toHaveLength( 2 );
+	expect( contacts[ 0 ].getAttribute( 'href' ) ).toBe(
+		'mailto:booking@bighall.example'
+	);
+	expect( contacts[ 0 ].className ).toBe( 'button-1 button-small' );
+	expect( contacts[ 0 ].textContent ).toBe( 'Contact for booking' );
+	expect( contacts[ 0 ].getAttribute( 'data-ec-track-label' ) ).toBe(
+		'venue:42 type:email'
+	);
+	expect( contacts[ 0 ].hasAttribute( 'target' ) ).toBe( false );
+	expect( contacts[ 1 ].getAttribute( 'href' ) ).toBe(
+		'https://urlroom.example/book-a-show'
+	);
+	expect( contacts[ 1 ].getAttribute( 'data-ec-track-label' ) ).toBe(
+		'venue:7 type:url'
+	);
+	expect( contacts[ 1 ].getAttribute( 'target' ) ).toBe( '_blank' );
+	expect(
+		container.querySelectorAll( 'a[data-ec-track="booking_intel_claim_venue"]' )
+	).toHaveLength( 1 );
+	expect(
+		container.querySelector( 'a[data-ec-track="booking_intel_tell_venue"]' )
+	).toBeNull();
+	expect(
+		container.querySelector( 'a[data-ec-track="booking_intel_inquiry_start"]' )
+	).toBeNull();
+} );
+
 test( 'shows the empty-city notice when no rooms match', () => {
 	const container = mount(
 		renderToStaticMarkup(
