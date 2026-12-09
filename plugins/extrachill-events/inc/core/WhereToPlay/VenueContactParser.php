@@ -15,6 +15,12 @@
  *   host (Google Forms, Typeform, JotForm, Airtable) whose link text says
  *   booking. Other external links are never treated as the venue's page.
  *
+ * Only visible text and mailto links are scanned: scripts, styles,
+ * noscript, attributes and JSON blobs are dropped first, and machine
+ * addresses (hex/hash local parts, Sentry/Wix tracker domains) are rejected.
+ * Booking URLs must be `<a href>` HTML pages, never image/media/asset/PDF
+ * files (Extra-Chill/extrachill#2422).
+ *
  * Addresses are only ever read from the page; nothing is guessed or built.
  * No WordPress dependencies, so it is unit tested directly.
  *
@@ -54,6 +60,12 @@ final class VenueContactParser {
 
 	/** Link destinations that are never a band booking page. */
 	private const EXCLUDED_LINK = '/ticket|table|reserv|private|part(?:y|ies)|wedding|rental|hotel|room|lesson|class|appointment|tour|cart|checkout/i';
+
+	/** Paths that end in an image/media/asset file, never an HTML booking page. */
+	private const ASSET_PATH = '/\.(?:jpe?g|png|gif|webp|avif|bmp|tiff?|svg|ico|heic|pdf|css|js|mjs|json|xml|txt|mp4|m4v|mov|webm|avi|wmv|mp3|m4a|wav|ogg|flac|zip|gz|rar|7z|ics|doc|docx|xls|xlsx|ppt|pptx|woff2?|ttf|otf|eot)$/i';
+
+	/** Tracker/vendor domains (and their subdomains) whose addresses are never a human inbox. */
+	private const NON_HUMAN_DOMAINS = array( 'sentry.io', 'sentry.wixpress.com', 'sentry-next.wixpress.com', 'wixpress.com', 'sentry-cdn.com', 'ingest.sentry.io' );
 
 	/** Hosts that only serve forms; a booking-labelled link there is the venue's own form. */
 	private const FORM_HOSTS = array( 'docs.google.com', 'forms.gle', 'typeform.com', 'jotform.com', 'form.jotform.com', 'airtable.com' );
@@ -176,6 +188,9 @@ final class VenueContactParser {
 		$text = $link['text'];
 		$path = (string) parse_url( $url, PHP_URL_PATH ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Pure class without WordPress.
 
+		if ( self::is_asset_path( $path ) ) {
+			return 0;
+		}
 		if ( preg_match( self::EXCLUDED_LINK, $text . ' ' . $path ) || preg_match( self::NON_BOOKING_CONTEXT, $text ) ) {
 			return 0;
 		}
@@ -209,7 +224,7 @@ final class VenueContactParser {
 				continue;
 			}
 			$path = (string) parse_url( $url, PHP_URL_PATH ); // phpcs:ignore WordPress.WP.AlternativeFunctions.parse_url_parse_url -- Pure class without WordPress.
-			if ( preg_match( self::EXCLUDED_LINK, $link['text'] . ' ' . $path ) || preg_match( '/\.(?:pdf|jpe?g|png|gif|webp|zip|ics)$/i', $path ) ) {
+			if ( preg_match( self::EXCLUDED_LINK, $link['text'] . ' ' . $path ) || self::is_asset_path( $path ) ) {
 				continue;
 			}
 			if ( ! preg_match( self::FOLLOW_TEXT, $link['text'] ) && ! preg_match( self::FOLLOW_PATH, $path ) ) {
@@ -345,8 +360,10 @@ final class VenueContactParser {
 			static fn( array $m ): string => ' ' . $m[3] . ' ' . rawurldecode( html_entity_decode( $m[2], ENT_QUOTES | ENT_HTML5, 'UTF-8' ) ) . ' ',
 			$html
 		);
+		$html = self::strip_attributes( $html );
 		$html = (string) preg_replace( '/<(?:br|hr)\b[^>]*>|<\/(?:p|div|li|h[1-6]|tr|section|article|header|footer|ul|ol|table|dd|dt|blockquote|address|nav|aside|form)>/i', "\n", $html );
 		$text = html_entity_decode( strip_tags( $html ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Pure class without WordPress.
+		$text = self::strip_json( $text );
 
 		$lines = array();
 		$split = preg_split( '/\n+/', $text );
@@ -360,13 +377,99 @@ final class VenueContactParser {
 	}
 
 	/**
-	 * Drop scripts, styles and comments.
+	 * Drop scripts, styles, noscript/svg/template blocks and comments.
+	 *
+	 * Scans with string search instead of one big lazy regex so a huge inline
+	 * script (Wix bundles, JSON state) can never exhaust the PCRE backtrack
+	 * limit and leak through. An unclosed block drops the rest of the page.
 	 *
 	 * @param string $html HTML.
 	 * @return string
 	 */
 	private static function strip_noise( string $html ): string {
-		return (string) preg_replace( '/<!--.*?-->|<(script|style|noscript|svg|template)\b[^>]*>.*?<\/\1>/is', ' ', $html );
+		$out    = '';
+		$offset = 0;
+		$length = strlen( $html );
+		while ( $offset < $length ) {
+			if ( ! preg_match( '/<!--|<(script|style|noscript|svg|template)\b/i', $html, $open, PREG_OFFSET_CAPTURE, $offset ) ) {
+				$out .= substr( $html, $offset );
+				break;
+			}
+			$start = (int) $open[0][1];
+			$out  .= substr( $html, $offset, $start - $offset ) . ' ';
+			$close = isset( $open[1] ) ? '</' . strtolower( (string) $open[1][0] ) : '-->';
+			$end   = stripos( $html, $close, $start + strlen( (string) $open[0][0] ) );
+			if ( false === $end ) {
+				break;
+			}
+			$offset = '-->' === $close ? $end + 3 : (int) ( false === strpos( $html, '>', $end ) ? $length : strpos( $html, '>', $end ) + 1 );
+		}
+		return $out;
+	}
+
+	/**
+	 * Remove attributes from every tag so attribute values (data-*, JSON
+	 * config, tracker DSNs) are never scanned as text. Mailto links are
+	 * inlined before this runs.
+	 *
+	 * @param string $html HTML.
+	 * @return string
+	 */
+	private static function strip_attributes( string $html ): string {
+		$stripped = preg_replace( '/<(\/?[A-Za-z][A-Za-z0-9:-]*)(?:"[^"]*"|\'[^\']*\'|[^\'">])*>/', '<$1>', $html );
+		return null === $stripped ? $html : $stripped;
+	}
+
+	/**
+	 * Remove JSON-like blobs (`{"key":...}`) left in the text.
+	 *
+	 * @param string $text Text.
+	 * @return string
+	 */
+	private static function strip_json( string $text ): string {
+		for ( $i = 0; $i < 10; $i++ ) {
+			$next = preg_replace( '/\{[^{}]*"[^"{}]*"\s*:[^{}]*\}/', ' ', $text );
+			if ( null === $next || $next === $text ) {
+				break;
+			}
+			$text = $next;
+		}
+		return $text;
+	}
+
+	/**
+	 * Whether a URL path ends in an image/media/asset extension.
+	 *
+	 * @param string $path URL path.
+	 * @return bool
+	 */
+	private static function is_asset_path( string $path ): bool {
+		return (bool) preg_match( self::ASSET_PATH, rtrim( $path, '/' ) );
+	}
+
+	/**
+	 * Whether an address is an obvious machine identity: a hex/hash local
+	 * part (Sentry DSN keys) or a tracker/vendor domain.
+	 *
+	 * @param string $email Lowercased email.
+	 * @return bool
+	 */
+	public static function is_non_human_email( string $email ): bool {
+		$at = strrpos( $email, '@' );
+		if ( false === $at ) {
+			return true;
+		}
+		$local  = substr( $email, 0, $at );
+		$domain = substr( $email, $at + 1 );
+		if ( preg_match( '/^[0-9a-f]{16,}$/', $local ) && preg_match( '/\d/', $local ) ) {
+			return true;
+		}
+		foreach ( self::NON_HUMAN_DOMAINS as $blocked ) {
+			if ( $domain === $blocked || str_ends_with( $domain, '.' . $blocked ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	/**
@@ -387,7 +490,7 @@ final class VenueContactParser {
 	 * @return bool
 	 */
 	private static function is_plausible_email( string $email ): bool {
-		if ( preg_match( '/\.(?:png|jpe?g|gif|webp|svg|css|js)$/', $email ) || str_contains( $email, '..' ) ) {
+		if ( preg_match( '/\.(?:png|jpe?g|gif|webp|svg|css|js)$/', $email ) || str_contains( $email, '..' ) || self::is_non_human_email( $email ) ) {
 			return false;
 		}
 		return false !== filter_var( $email, FILTER_VALIDATE_EMAIL );
