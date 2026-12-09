@@ -478,6 +478,78 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		$this->assertSame( 'no_events_found', $error->get_error_code() );
 	}
 
+	private function claimed_qualification( bool $readable, bool $bound ): array {
+		$url     = 'https://www.instagram.com/charhousesocial/';
+		$binding = $bound ? array( 'taxonomy' => 'venue', 'term_id' => 41, 'name' => 'The Room' ) : array();
+		return array(
+			'success'              => $readable,
+			'qualified'            => $readable,
+			'canonical_events_url' => $url,
+			'source_identity_url'  => ArtistUrlSubmissionsTable::normalize_url( $url ),
+			'verdict'              => $readable ? 'qualified' : 'unreadable',
+			'events_found'         => 0,
+			'events_preview'       => array(),
+			'extraction_method'    => 'instagram_account',
+			'source_kind'          => $bound ? 'venue' : 'unknown',
+			'recommended_binding'  => $binding,
+			'existing_coverage'    => array( 'covered' => false, 'type' => 'none' ),
+			'warnings'             => $bound ? array() : array( 'No canonical entity matches this account. Explicit review is required.' ),
+			'recurring_eligible'   => $readable && $bound,
+			'handler_slug'         => 'instagram_account',
+			'handler_config'       => array( 'username' => 'charhousesocial' ),
+		);
+	}
+
+	public function test_preview_returns_readable_bound_claimed_source_with_zero_events(): void {
+		$intake                 = new TestableEventSourceIntake();
+		$qualification          = $this->claimed_qualification( true, true );
+		$intake->qualifications = array( $qualification );
+
+		$result = $intake->executePreview( array( 'url' => 'https://www.instagram.com/charhousesocial/' ) );
+
+		$this->assertSame( $qualification, $result );
+		$this->assertTrue( $result['recurring_eligible'] );
+		$this->assertSame( 'success', $GLOBALS['event_source_analytics'][0][1]['outcome'] );
+	}
+
+	public function test_preview_returns_readable_unbound_claimed_source_for_review(): void {
+		$intake                 = new TestableEventSourceIntake();
+		$qualification          = $this->claimed_qualification( true, false );
+		$intake->qualifications = array( $qualification );
+
+		$result = $intake->executePreview( array( 'url' => 'https://www.instagram.com/charhousesocial/' ) );
+
+		$this->assertSame( $qualification, $result );
+		$this->assertFalse( $result['recurring_eligible'] );
+	}
+
+	public function test_preview_rejects_unreadable_claimed_source_without_scraper_copy(): void {
+		$intake                 = new TestableEventSourceIntake();
+		$intake->qualifications = array( $this->claimed_qualification( false, true ) );
+
+		$error = $intake->executePreview( array( 'url' => 'https://www.instagram.com/charhousesocial/' ) );
+
+		$this->assertInstanceOf( WP_Error::class, $error );
+		$this->assertSame( 'source_unreadable', $error->get_error_code() );
+		$this->assertStringNotContainsString( "couldn't read events from that page", $error->get_error_message() );
+		$this->assertSame( 422, $error->get_error_data()['status'] );
+		$this->assertSame( 'source_unreadable', $GLOBALS['event_source_analytics'][0][1]['outcome'] );
+	}
+
+	public function test_preview_still_rejects_scraped_page_with_zero_events(): void {
+		$intake                 = new TestableEventSourceIntake();
+		$empty                  = $this->qualification( 'venue', false, 'https://venue.test/empty' );
+		$empty['events_found']  = 0;
+		$empty['success']       = false;
+		$intake->qualifications = array( $empty );
+
+		$error = $intake->executePreview( array( 'url' => 'https://venue.test/empty' ) );
+
+		$this->assertInstanceOf( WP_Error::class, $error );
+		$this->assertSame( 'no_events_found', $error->get_error_code() );
+		$this->assertStringContainsString( "couldn't read events from that page", $error->get_error_message() );
+	}
+
 	public function test_preview_records_each_server_outcome_with_qualification_metadata(): void {
 		$intake                 = new TestableEventSourceIntake();
 		$success                = $this->qualification( 'venue' );
@@ -944,6 +1016,17 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		$this->assertSame( 77, $result['flow_id'] );
 		$this->assertCount( 1, $create_flow->calls );
 		$this->assertSame( '72', $create_flow->calls[0]['step_configs']['upsert']['handler_config']['taxonomy_artist_selection'] );
+		$this->assertSame( 'Added. 3 shows are importing now, and new dates will be checked automatically.', $result['message'] );
+	}
+
+	public function test_claimed_source_auto_approval_message_describes_scheduled_checks(): void {
+		$method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'autoApprovedMessage' );
+		$method->setAccessible( true );
+
+		$message = $method->invoke( $this->intake, $this->claimed_qualification( true, true ) );
+
+		$this->assertSame( 'Added. New posts from this account will be checked for shows on schedule.', $message );
+		$this->assertStringNotContainsString( 'importing now', $message );
 	}
 
 	public function test_administrator_submission_is_approved_without_review(): void {
