@@ -55,6 +55,7 @@ add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_ingest_reven
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_revenue_ledger_migration_abilities' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_bot_filter_impact_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_delivery_coverage_ability' );
+add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_email_delivery_abilities' );
 
 /**
  * Register analytics ability category.

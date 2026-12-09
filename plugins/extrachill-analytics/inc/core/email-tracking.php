@@ -23,6 +23,96 @@ const EXTRACHILL_ANALYTICS_EMAIL_CLEANUP_HOOK         = 'extrachill_analytics_em
 const EXTRACHILL_ANALYTICS_EMAIL_CLEANUP_CONTINUE     = 'extrachill_analytics_email_cleanup_continue';
 const EXTRACHILL_ANALYTICS_EMAIL_CLEANUP_ERROR        = 'extrachill_analytics_email_cleanup_error';
 
+const EXTRACHILL_ANALYTICS_EMAIL_RECIPIENT_HASH_LIMIT  = 10;
+const EXTRACHILL_ANALYTICS_EMAIL_RECIPIENT_HASH_LENGTH = 32;
+
+/**
+ * Plugins that are part of the mail transport, never the sender.
+ *
+ * - extrachill-analytics: this logger (its own hook frames).
+ * - easy-wp-smtp: the active SMTP mailer.
+ * - extrachill-network: the network mail wrapper callers route through.
+ */
+const EXTRACHILL_ANALYTICS_EMAIL_CONTEXT_SKIP = array( 'extrachill-analytics', 'easy-wp-smtp', 'extrachill-network' );
+
+/**
+ * Normalize recipients to unique lowercased addresses, capped for storage.
+ *
+ * Accepts the wp_mail() recipient argument (array or comma-separated string)
+ * and the `Name <addr>` form. Entries without an `@` are dropped.
+ *
+ * @param mixed $recipients Recipient argument passed to wp_mail() (string or array, untrusted).
+ * @return string[] Normalized addresses, at most the recipient hash limit.
+ */
+function extrachill_analytics_email_recipient_addresses( $recipients ) {
+	$items = is_array( $recipients ) ? $recipients : explode( ',', (string) $recipients );
+	$addrs = array();
+
+	foreach ( $items as $item ) {
+		if ( ! is_scalar( $item ) ) {
+			continue;
+		}
+		$item = (string) $item;
+		if ( preg_match( '/<([^<>]*)>/', $item, $matches ) ) {
+			$item = $matches[1];
+		}
+		$item = strtolower( trim( $item ) );
+		if ( '' === $item || false === strpos( $item, '@' ) || in_array( $item, $addrs, true ) ) {
+			continue;
+		}
+		$addrs[] = $item;
+		if ( count( $addrs ) >= EXTRACHILL_ANALYTICS_EMAIL_RECIPIENT_HASH_LIMIT ) {
+			break;
+		}
+	}
+
+	return $addrs;
+}
+
+/**
+ * Keyed, truncated hash of one recipient address.
+ *
+ * Uses the same HMAC key family as the privacy exporter so an address can be
+ * matched later without storing it in plaintext.
+ *
+ * @param string $address Recipient address.
+ * @return string 32-character hex hash, or empty string for an empty address.
+ */
+function extrachill_analytics_email_recipient_hash( $address ) {
+	$address = strtolower( trim( (string) $address ) );
+	if ( '' === $address ) {
+		return '';
+	}
+
+	return substr( hash_hmac( 'sha256', $address, wp_salt( 'nonce' ) ), 0, EXTRACHILL_ANALYTICS_EMAIL_RECIPIENT_HASH_LENGTH );
+}
+
+/**
+ * Hash every recipient of a send for privacy-safe per-recipient lookup.
+ *
+ * @param string|string[] $recipients Recipient argument passed to wp_mail().
+ * @return string[] Recipient hashes, at most the recipient hash limit.
+ */
+function extrachill_analytics_email_recipient_hashes( $recipients ) {
+	return array_values( array_filter( array_map( 'extrachill_analytics_email_recipient_hash', extrachill_analytics_email_recipient_addresses( $recipients ) ) ) );
+}
+
+/**
+ * SQL LIKE pattern matching a recipient hash inside stored event_data JSON.
+ *
+ * Hashes are fixed-length hex, so the quoted value can only match a JSON
+ * string element equal to the hash. LIKE is used instead of JSON_CONTAINS so
+ * the same bounded query runs on MySQL and the SQLite test harness.
+ *
+ * @param string $hash Recipient hash.
+ * @return string Prepared-ready LIKE pattern.
+ */
+function extrachill_analytics_email_recipient_hash_like( $hash ) {
+	global $wpdb;
+
+	return '%"' . $wpdb->esc_like( (string) $hash ) . '"%';
+}
+
 /**
  * Count recipients without retaining their addresses.
  *
@@ -66,8 +156,9 @@ function extrachill_analytics_log_email_sent( $mail_data ) {
 	extrachill_track_analytics_event(
 		EC_ANALYTICS_EVENT_EMAIL_SENT,
 		array(
-			'recipient_count' => extrachill_analytics_email_recipient_count( $mail_data['to'] ?? array() ),
-			'context'         => extrachill_analytics_normalize_email_context( extrachill_analytics_detect_email_context() ),
+			'recipient_count'  => extrachill_analytics_email_recipient_count( $mail_data['to'] ?? array() ),
+			'recipient_hashes' => extrachill_analytics_email_recipient_hashes( $mail_data['to'] ?? array() ),
+			'context'          => extrachill_analytics_normalize_email_context( extrachill_analytics_detect_email_context() ),
 		)
 	);
 }
@@ -89,9 +180,10 @@ function extrachill_analytics_log_email_failed( $error ) {
 	extrachill_track_analytics_event(
 		EC_ANALYTICS_EVENT_EMAIL_FAILED,
 		array(
-			'recipient_count' => extrachill_analytics_email_recipient_count( $recipients ),
-			'error_code'      => substr( $error_code ? $error_code : 'unknown', 0, 64 ),
-			'context'         => extrachill_analytics_normalize_email_context( extrachill_analytics_detect_email_context() ),
+			'recipient_count'  => extrachill_analytics_email_recipient_count( $recipients ),
+			'recipient_hashes' => extrachill_analytics_email_recipient_hashes( $recipients ),
+			'error_code'       => substr( $error_code ? $error_code : 'unknown', 0, 64 ),
+			'context'          => extrachill_analytics_normalize_email_context( extrachill_analytics_detect_email_context() ),
 		)
 	);
 }
@@ -292,7 +384,38 @@ function extrachill_analytics_schedule_email_cleanup() {
 add_action( 'init', 'extrachill_analytics_schedule_email_cleanup' );
 
 /**
- * Register the Core personal-data exporter for user-linked email events.
+ * Build the bounded WHERE fragment matching a privacy request's email rows.
+ *
+ * Rows match when they are linked to the account owning the address, or when
+ * their `recipient_hashes` contain the address's keyed hash. Queued and system
+ * sends store a NULL user_id, so the hash match is what reaches them.
+ *
+ * @param string $email_address Requested email address.
+ * @return array{sql: string, args: array}|null Placeholder fragment and values, or null for an empty address.
+ */
+function extrachill_analytics_email_privacy_match( $email_address ) {
+	$hash = extrachill_analytics_email_recipient_hash( $email_address );
+	if ( '' === $hash ) {
+		return null;
+	}
+
+	$like = extrachill_analytics_email_recipient_hash_like( $hash );
+	$user = get_user_by( 'email', $email_address );
+	if ( $user ) {
+		return array(
+			'sql'  => '(user_id = %d OR event_data LIKE %s)',
+			'args' => array( (int) $user->ID, $like ),
+		);
+	}
+
+	return array(
+		'sql'  => 'event_data LIKE %s',
+		'args' => array( $like ),
+	);
+}
+
+/**
+ * Register the Core personal-data exporter for email events.
  *
  * @param array $exporters Registered exporters.
  * @return array Registered exporters.
@@ -312,7 +435,7 @@ function extrachill_analytics_register_email_event_exporter( $exporters ) {
 add_filter( 'wp_privacy_personal_data_exporters', 'extrachill_analytics_register_email_event_exporter' );
 
 /**
- * Export email outcome rows linked to the account matching an email address.
+ * Export email outcome rows linked to an account or recipient hash for an address.
  *
  * @param string $email_address Requested email address.
  * @param int    $page          Export page, starting at one.
@@ -328,8 +451,8 @@ function extrachill_analytics_email_event_exporter( $email_address, $page = 1 ) 
 		);
 	}
 
-	$user = get_user_by( 'email', $email_address );
-	if ( ! $user ) {
+	$match = extrachill_analytics_email_privacy_match( $email_address );
+	if ( null === $match ) {
 		return array(
 			'data' => array(),
 			'done' => true,
@@ -343,11 +466,9 @@ function extrachill_analytics_email_event_exporter( $email_address, $page = 1 ) 
 
 	if ( 1 === $page ) {
 		$max_id = (int) $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Snapshot boundary for a stable Core privacy export.
-			$wpdb->prepare(
-				"SELECT MAX(id) FROM {$table} WHERE user_id = %d AND event_type IN (%s, %s)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name; values are prepared.
-				$user->ID,
-				EC_ANALYTICS_EVENT_EMAIL_SENT,
-				EC_ANALYTICS_EVENT_EMAIL_FAILED
+			$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Match fragment carries its own placeholders.
+				"SELECT MAX(id) FROM {$table} WHERE {$match['sql']} AND event_type IN (%s, %s)", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name and placeholder fragment; values are prepared.
+				array_merge( $match['args'], array( EC_ANALYTICS_EVENT_EMAIL_SENT, EC_ANALYTICS_EVENT_EMAIL_FAILED ) )
 			)
 		);
 		$state  = array(
@@ -365,14 +486,18 @@ function extrachill_analytics_email_event_exporter( $email_address, $page = 1 ) 
 
 	$cursor = (int) $state['cursors'][ $page ];
 	$rows   = $wpdb->get_results( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Core privacy request requires current plugin-owned rows.
-		$wpdb->prepare(
-			"SELECT id, blog_id, event_type, event_data, created_at FROM {$table} WHERE user_id = %d AND event_type IN (%s, %s) AND id > %d AND id <= %d ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name; values are prepared.
-			$user->ID,
-			EC_ANALYTICS_EVENT_EMAIL_SENT,
-			EC_ANALYTICS_EVENT_EMAIL_FAILED,
-			$cursor,
-			(int) $state['max_id'],
-			EXTRACHILL_ANALYTICS_EMAIL_PRIVACY_BATCH_SIZE
+		$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Match fragment carries its own placeholders.
+			"SELECT id, blog_id, event_type, event_data, created_at FROM {$table} WHERE {$match['sql']} AND event_type IN (%s, %s) AND id > %d AND id <= %d ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name and placeholder fragment; values are prepared.
+			array_merge(
+				$match['args'],
+				array(
+					EC_ANALYTICS_EVENT_EMAIL_SENT,
+					EC_ANALYTICS_EVENT_EMAIL_FAILED,
+					$cursor,
+					(int) $state['max_id'],
+					EXTRACHILL_ANALYTICS_EMAIL_PRIVACY_BATCH_SIZE,
+				)
+			)
 		)
 	);
 	$rows   = is_array( $rows ) ? $rows : array();
@@ -408,7 +533,7 @@ function extrachill_analytics_email_event_exporter( $email_address, $page = 1 ) 
 		$data[] = array(
 			'group_id'          => 'extrachill-email-analytics',
 			'group_label'       => __( 'Extra Chill Email Analytics', 'extrachill-analytics' ),
-			'group_description' => __( 'Short-lived operational email delivery outcomes linked to this account.', 'extrachill-analytics' ),
+			'group_description' => __( 'Short-lived operational email delivery outcomes linked to this account or sent to this email address.', 'extrachill-analytics' ),
 			'item_id'           => 'email-event-' . (int) $row->id,
 			'data'              => $fields,
 		);
@@ -430,7 +555,7 @@ function extrachill_analytics_email_event_exporter( $email_address, $page = 1 ) 
 }
 
 /**
- * Register the Core personal-data eraser for user-linked email events.
+ * Register the Core personal-data eraser for email events.
  *
  * @param array $erasers Registered erasers.
  * @return array Registered erasers.
@@ -450,7 +575,7 @@ function extrachill_analytics_register_email_event_eraser( $erasers ) {
 add_filter( 'wp_privacy_personal_data_erasers', 'extrachill_analytics_register_email_event_eraser' );
 
 /**
- * Erase a bounded batch of email outcome rows linked to an account.
+ * Erase a bounded batch of email outcome rows linked to an account or recipient hash.
  *
  * The page argument is intentionally not used as an offset because deleting
  * rows shifts subsequent pages; Core repeats the callback until done is true.
@@ -472,8 +597,8 @@ function extrachill_analytics_email_event_eraser( $email_address, $page = 1 ) {
 		);
 	}
 
-	$user = get_user_by( 'email', $email_address );
-	if ( ! $user ) {
+	$match = extrachill_analytics_email_privacy_match( $email_address );
+	if ( null === $match ) {
 		return array(
 			'items_removed'  => false,
 			'items_retained' => false,
@@ -484,12 +609,9 @@ function extrachill_analytics_email_event_eraser( $email_address, $page = 1 ) {
 
 	$table   = extrachill_analytics_events_table();
 	$deleted = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Core erasure must delete plugin-owned personal data.
-		$wpdb->prepare(
-			"DELETE FROM {$table} WHERE user_id = %d AND event_type IN (%s, %s) ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name; values are prepared.
-			$user->ID,
-			EC_ANALYTICS_EVENT_EMAIL_SENT,
-			EC_ANALYTICS_EVENT_EMAIL_FAILED,
-			EXTRACHILL_ANALYTICS_EMAIL_PRIVACY_BATCH_SIZE
+		$wpdb->prepare( // phpcs:ignore WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Match fragment carries its own placeholders.
+			"DELETE FROM {$table} WHERE {$match['sql']} AND event_type IN (%s, %s) ORDER BY id ASC LIMIT %d", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Code-defined table name and placeholder fragment; values are prepared.
+			array_merge( $match['args'], array( EC_ANALYTICS_EVENT_EMAIL_SENT, EC_ANALYTICS_EVENT_EMAIL_FAILED, EXTRACHILL_ANALYTICS_EMAIL_PRIVACY_BATCH_SIZE ) )
 		)
 	);
 
@@ -511,43 +633,94 @@ function extrachill_analytics_email_event_eraser( $email_address, $page = 1 ) {
 }
 
 /**
+ * Map one source file path to an email sender context.
+ *
+ * Pure: depends only on the path. Handles the classic
+ * `wp-content/plugins/<slug>/` layout and the Homeboy release layout
+ * `wp-content/plugins/.homeboy-releases/<slug>/<ts>/<slug>/` (any hidden
+ * directory under plugins is treated as a release container whose next
+ * segment is the slug). Transport plugins in the skip list return ''.
+ *
+ * @param string $file Absolute or relative source file path.
+ * @return string Plugin slug, `theme:<slug>`, `mu-plugin`, or '' when the frame is not a sender.
+ */
+function extrachill_analytics_email_context_from_path( $file ) {
+	$file = str_replace( '\\', '/', (string) $file );
+
+	if ( preg_match( '#(?:^|/)wp-content/plugins/(.+)$#', $file, $matches ) ) {
+		$segments = explode( '/', $matches[1] );
+		$slug     = $segments[0];
+		if ( '' !== $slug && '.' === $slug[0] ) {
+			$slug = isset( $segments[1], $segments[2] ) ? $segments[1] : '';
+		}
+		$slug = preg_replace( '/\.php$/', '', $slug );
+
+		if ( '' === $slug || in_array( $slug, EXTRACHILL_ANALYTICS_EMAIL_CONTEXT_SKIP, true ) ) {
+			return '';
+		}
+
+		return $slug;
+	}
+
+	if ( preg_match( '#(?:^|/)wp-content/themes/([^/]+)/#', $file, $matches ) ) {
+		return 'theme:' . $matches[1];
+	}
+
+	if ( preg_match( '#(?:^|/)wp-content/mu-plugins/#', $file ) ) {
+		return 'mu-plugin';
+	}
+
+	return '';
+}
+
+/**
+ * Resolve a stack-frame file through plugin_basename() when it is a plugin file.
+ *
+ * Core registers the realpaths of symlinked plugins, so plugin_basename()
+ * maps a release-directory realpath back to `<slug>/...`. Files outside the
+ * plugin directories are returned unchanged for the path fallback.
+ *
+ * @param string $file Stack-frame file path.
+ * @return string Path suitable for extrachill_analytics_email_context_from_path().
+ */
+function extrachill_analytics_email_frame_path( $file ) {
+	$file = wp_normalize_path( (string) $file );
+
+	if ( defined( 'WPMU_PLUGIN_DIR' ) && 0 === strpos( $file, wp_normalize_path( WPMU_PLUGIN_DIR ) . '/' ) ) {
+		return $file;
+	}
+
+	$basename = plugin_basename( $file );
+	if ( '' !== $basename && trim( $file, '/' ) !== $basename ) {
+		return 'wp-content/plugins/' . $basename;
+	}
+
+	return $file;
+}
+
+/**
  * Detect which plugin/system triggered the email.
  *
- * Walks the call stack to find the originating plugin or theme.
- * Returns a human-readable context string.
+ * Walks the call stack to find the originating plugin or theme, skipping the
+ * mail transport (see EXTRACHILL_ANALYTICS_EMAIL_CONTEXT_SKIP).
  *
- * @return string Context identifier (e.g., 'extrachill-contact', 'woocommerce', 'WordPress').
+ * @return string Context identifier (e.g., 'extrachill-contact', 'data-machine', 'theme:extrachill', 'WordPress').
  */
 function extrachill_analytics_detect_email_context() {
-	$trace = debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 20 ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace
+	$trace = debug_backtrace( DEBUG_BACKTRACE_IGNORE_ARGS, 30 ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_debug_backtrace
 
 	foreach ( $trace as $frame ) {
 		if ( empty( $frame['file'] ) ) {
 			continue;
 		}
 
-		$file = str_replace( '\\', '/', $frame['file'] );
-
-		// Check plugins.
-		if ( preg_match( '/wp-content\/plugins\/([^\/]+)/', $file, $matches ) ) {
-			$plugin_slug = $matches[1];
-
-			// Skip ourselves and the SMTP transport plugin.
-			if ( in_array( $plugin_slug, array( 'extrachill-analytics', 'easy-wp-smtp', 'fluent-smtp' ), true ) ) {
-				continue;
-			}
-
-			return $plugin_slug;
+		$context = extrachill_analytics_email_context_from_path( extrachill_analytics_email_frame_path( $frame['file'] ) );
+		if ( '' === $context ) {
+			// plugin_basename() may not know a release realpath; fall back to the raw path.
+			$context = extrachill_analytics_email_context_from_path( $frame['file'] );
 		}
-
-		// Check themes.
-		if ( preg_match( '/wp-content\/themes\/([^\/]+)/', $file, $matches ) ) {
-			return 'theme:' . $matches[1];
-		}
-
-		// Check mu-plugins.
-		if ( false !== strpos( $file, 'wp-content/mu-plugins' ) ) {
-			return 'mu-plugin';
+		if ( '' !== $context ) {
+			return $context;
 		}
 	}
 
