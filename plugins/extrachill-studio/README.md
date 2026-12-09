@@ -114,6 +114,8 @@ writer notification
 
 The draft is born on the main site and remains there throughout the lifecycle. Studio records provenance instead of moving posts between subsites.
 
+When a writer submits for review, Studio schedules an async job that opens an editorial review agent session through the `agents/dispatch-message` ability (`inc/compose/review-dispatch.php`). The agent preps the post against the editorial checklist and reports back; the team decides whether to publish. Configure it with main-site options, each overridable by a filter of the same name: `extrachill_studio_review_dispatch_channel`, `extrachill_studio_review_notify_channel` (notify-only fallback), `extrachill_studio_review_recipient`, and `extrachill_studio_review_mention`. Without a recipient and at least one channel, nothing is dispatched. A post re-submitted while still pending is not dispatched again. A post sent back to draft and then re-submitted is.
+
 ## Development
 
 Requirements:

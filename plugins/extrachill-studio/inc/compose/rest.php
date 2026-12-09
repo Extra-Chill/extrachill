@@ -506,6 +506,13 @@ function ec_studio_compose_create_post( \WP_REST_Request $request ) {
 		true
 	);
 
+	// Spawn the editorial review agent session for a direct submission (#2434).
+	ec_studio_review_dispatch_maybe_schedule(
+		$response,
+		isset( $params['status'] ) ? (string) $params['status'] : 'draft',
+		''
+	);
+
 	return ec_studio_compose_relay_response( $response );
 }
 
@@ -582,6 +589,9 @@ function ec_studio_compose_update_post( \WP_REST_Request $request ) {
 		return $guard;
 	}
 
+	// Status before this write decides review-dispatch dedupe (#2434).
+	$prior_status = ec_studio_review_dispatch_post_status( $post_id );
+
 	$response = ec_cross_site_rest_request(
 		'main',
 		'POST',
@@ -607,6 +617,13 @@ function ec_studio_compose_update_post( \WP_REST_Request $request ) {
 		isset( $params['status'] ) ? (string) $params['status'] : '',
 		$user_id,
 		false
+	);
+
+	// Spawn the editorial review agent session once per submission (#2434).
+	ec_studio_review_dispatch_maybe_schedule(
+		$response,
+		isset( $params['status'] ) ? (string) $params['status'] : '',
+		$prior_status
 	);
 
 	return ec_studio_compose_relay_response( $response );
