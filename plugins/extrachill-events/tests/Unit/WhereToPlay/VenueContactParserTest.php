@@ -108,6 +108,48 @@ final class VenueContactParserTest extends \BookingTestCase {
 		$this->assertSame( '', VenueContactParser::resolve( 'javascript:void(0)', self::PAGE ) );
 	}
 
+	public function test_wix_sentry_dsn_is_never_a_booking_email(): void {
+		$dsn   = 'dd0a55ccb8124b9c9d938e3acf41f8aa@sentry.wixpress.com';
+		$big   = str_repeat( 'x', 2000000 );
+		$html  = $this->page(
+			'<p>Booking inquiries</p>'
+			. '<script type="text/javascript">window.__x="' . $big . '";var dsn="https://' . $dsn . '/1";</script>'
+			. '<script id="wix-viewer-model" type="application/json">{"sentry":{"dsn":"https://' . $dsn . '/1"}}</script>'
+			. '<div data-sentry="' . $dsn . '">For booking contact us below</div>'
+			. '<p>Booking: {"dsn":"' . $dsn . '"}</p>'
+			. '<p>For booking: ' . $dsn . '</p>'
+			. '<noscript>booking@venue.com</noscript>'
+		);
+		$this->assertSame( '', VenueContactParser::booking_email( $html ), 'Script, JSON, attribute and tracker addresses are not booking emails.' );
+
+		$this->assertTrue( VenueContactParser::is_non_human_email( $dsn ) );
+		$this->assertTrue( VenueContactParser::is_non_human_email( 'booking@sentry.io' ) );
+		$this->assertTrue( VenueContactParser::is_non_human_email( 'booking@o123.ingest.sentry.io' ) );
+		$this->assertTrue( VenueContactParser::is_non_human_email( 'booking@sentry-next.wixpress.com' ) );
+		$this->assertTrue( VenueContactParser::is_non_human_email( 'booking@wixpress.com' ) );
+		$this->assertFalse( VenueContactParser::is_non_human_email( 'booking@barfreda.com' ) );
+		$this->assertFalse( VenueContactParser::is_non_human_email( 'cafe@venue.com' ), 'Short hex-looking words are still human.' );
+
+		$real = $this->page( '<script>var dsn="https://' . $dsn . '/1";</script><p>Booking: <a href="mailto:shows@barfreda.com">shows@barfreda.com</a></p>' );
+		$this->assertSame( 'shows@barfreda.com', VenueContactParser::booking_email( $real ) );
+	}
+
+	public function test_asset_urls_are_never_booking_pages(): void {
+		$page = 'https://www.northcharlestoncoliseumpac.com/';
+		$html = '<html><body>'
+			. '<img src="/assets/img/miranda-booking-slide-f63d242e83.jpeg" srcset="/assets/img/booking-2x.png 2x" alt="Booking">'
+			. '<a href="/assets/img/miranda-booking-slide-f63d242e83.jpeg"><img src="/assets/img/thumb.jpg"></a>'
+			. '<a href="/docs/booking-guide.pdf">Booking guide</a>'
+			. '<a href="/media/booking.mp4">Booking video</a>'
+			. '<a href="/css/booking.css">x</a>'
+			. '</body></html>';
+		$this->assertSame( '', VenueContactParser::booking_url( $html, $page ) );
+		$this->assertSame( array(), VenueContactParser::follow_links( $html, $page ) );
+
+		$with_page = str_replace( '</body>', '<a href="/booking-information/">Booking</a></body>', $html );
+		$this->assertSame( 'https://www.northcharlestoncoliseumpac.com/booking-information/', VenueContactParser::booking_url( $with_page, $page ) );
+	}
+
 	public function test_scripts_and_comments_are_ignored(): void {
 		$html = $this->page( '<script>var e = "booking@venue.com";</script><!-- booking@venue.com --><p>Hi</p>' );
 		$this->assertSame( '', VenueContactParser::booking_email( $html ) );
