@@ -519,6 +519,7 @@ jobs:
           deployed=0
           skipped=0
           deploy_files=()
+          clean_post=false
           show_log=false
           skip_lines=""
           commands_ok=true
@@ -628,10 +629,12 @@ jobs:
             title="Agent toolchain upgraded - extrachill.com"
             colour=3066993
             body=""
+            clean_post=true
           else
             title="Deployed to extrachill.com"
             colour=3066993
             body=""
+            clean_post=true
             if [ "${skipped}" -gt 0 ]; then
               body="${deployed} component(s) updated."
             fi
@@ -639,8 +642,8 @@ jobs:
             show_log=true
           fi
 
-          # Planning details are useful for diagnostics, not a clean deploy.
-          if [ "${show_log}" != true ] || [ "${skipped}" -gt 0 ]; then
+          # Planning details are useful for diagnostics, not clean success posts.
+          if [ "${clean_post}" != true ] || [ "${skipped}" -gt 0 ]; then
             short_sha="${SHA:-unknown}"
             body="External (${SCOPE:-unknown}): ${EXTERNAL_COUNT:-unknown} planned; monorepo (${short_sha:0:12}): ${MONOREPO_COUNT:-unknown} planned."$'\n\n'"${body}"
           fi

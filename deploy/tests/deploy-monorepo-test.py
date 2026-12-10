@@ -285,6 +285,27 @@ class MonorepoDeployTest(unittest.TestCase):
                              "External (--outdated): 1 planned; monorepo (4b57dba06b24): 2 planned.\n\n"
                              "3 component(s) would deploy.")
 
+    def test_discord_toolchain_only_success_posts_exact_report(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            curl = root / "curl"
+            curl.write_text('#!/bin/sh\ncp "$RUNNER_TEMP/discord.json" "$RUNNER_TEMP/notification.json"\n')
+            curl.chmod(0o755)
+            report = "wp-coding-agents 3.28.14 → 3.28.15 (Roadie 0.101.3, Homeboy 0.542.1)"
+            env = {
+                **os.environ, "PATH": f"{root}:{os.environ['PATH']}", "WEBHOOK": "fixture",
+                "RUNNER_TEMP": directory, "HOMEBOY_OUTPUT_DIR": directory, "JOB_STATUS": "success",
+                "RUN_URL": "https://example.com/run", "SCOPE": "--outdated", "SHA": "4b57dba06b24f4d6700e794ba620c2dbfedfdc34",
+                "EXTERNAL_OUTCOME": "skipped", "MONOREPO_OUTCOME": "skipped", "VERIFY_OUTCOME": "skipped",
+                "DRY_RUN": "false", "EXTERNAL_COUNT": "0", "MONOREPO_COUNT": "0",
+                "GATE_BYPASSED": "false", "CODING_AGENTS_REPORT": report, "CODING_AGENTS_OUTCOME": "success",
+            }
+            script = STEPS["Report to Discord"]["run"]
+            subprocess.run(["bash", "-c", script], cwd=ROOT, env=env, check=True, capture_output=True)
+            message = json.loads((root / "notification.json").read_text())["embeds"][0]
+            self.assertEqual(message["title"], "Agent toolchain upgraded - extrachill.com")
+            self.assertEqual(message["description"], report)
+
     def deployment_log(self, *args, files=None):
         files = files or sorted(str(p) for p in DEPLOYMENT_LOG_FIXTURES.glob("*/operations-*.json"))
         result = subprocess.run(["bash", str(ROOT / "deploy/deployment-log.sh"), *args, *files], capture_output=True, text=True)
