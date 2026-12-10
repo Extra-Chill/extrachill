@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.33.0] - 2026-12-10
+
+### Added
+- dispatch an editorial review agent when a contributor submits for review
+
 ## [0.32.0] - 2026-12-07
 
 ### Added
