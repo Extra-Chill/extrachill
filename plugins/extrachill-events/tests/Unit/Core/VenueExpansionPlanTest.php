@@ -77,6 +77,25 @@ class VenueExpansionPlanTest extends TestCase {
 		$this->assertSame( 15, $plan['items'][1]['max_discovery_requests'] );
 	}
 
+	public function test_small_town_preset_budgets_web_search_separately(): void {
+		$plan = VenueExpansionAbilities::buildPlan(
+			array(
+				'cities'               => array( 'Florence, SC', 'Sumter, SC', 'Beaufort, SC' ),
+				'discovery_budget'     => 2,
+				'qualification_budget' => 1,
+				'preset'               => 'small-town',
+			)
+		);
+
+		$this->assertSame( array( 'music venues in Florence, SC' ), $plan['cities'][0]['discovery_queries'] );
+		$this->assertSame( 3, $plan['cities'][0]['web_search_requests'] );
+		$this->assertSame( 'small-town', $plan['items'][1]['preset'] );
+		$this->assertSame( 12, $plan['items'][1]['max_discovery_requests'] );
+		$this->assertSame( 24, $plan['rate_budget']['discovery_requests'] );
+		$this->assertSame( 6, $plan['rate_budget']['web_search_requests'] );
+		$this->assertSame( 1, $plan['rate_budget']['qualification_operations'] );
+	}
+
 	public function test_custom_query_and_country_flow_into_the_plan(): void {
 		$plan = VenueExpansionAbilities::buildPlan(
 			array(

@@ -39,7 +39,8 @@ class VenueExpandCommand {
 	 * [--preset=<preset>]
 	 * : Discovery preset. `small-room` also runs small-room queries (live music
 	 * bar, dive bar live music, small concert venue, listening room) and merges
-	 * the results by place ID. Purely additive.
+	 * the results by place ID. `small-town` adds Places-verified leads from
+	 * Data Machine web search, when available. Both presets are opt-in.
 	 *
 	 * [--max-cities=<n>]
 	 * : Maximum cities in the batch.
@@ -92,6 +93,7 @@ class VenueExpandCommand {
 	 *     wp extrachill venues expand --city="Charleston, SC" --url=events.extrachill.com
 	 *     wp extrachill venues expand --cities-file=cities.txt --apply --url=events.extrachill.com
 	 *     wp extrachill venues expand --city="Austin, TX" --preset=small-room --url=events.extrachill.com
+	 *     wp extrachill venues expand --city="Florence, SC" --preset=small-town --url=events.extrachill.com
 	 *
 	 * @when after_wp_load
 	 *

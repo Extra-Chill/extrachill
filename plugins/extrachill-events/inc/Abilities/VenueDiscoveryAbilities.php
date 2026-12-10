@@ -2,7 +2,7 @@
 /**
  * Venue Discovery Abilities
  *
- * Discovers music venues in a city using Google Places API (New), cross-references
+ * Discovers music venues using Google Places and optional web leads, checks them
  * against existing venue taxonomy to identify new venues, and provides structured
  * results for qualification and flow creation.
  *
@@ -66,6 +66,18 @@ class VenueDiscoveryAbilities {
 	 */
 	public const PRESET_SMALL_ROOM = 'small-room';
 
+	/** Opt-in web discovery. The base Places queries and their budget stay intact. */
+	public const PRESET_SMALL_TOWN = 'small-town';
+
+	/** Maximum web-search calls per city (one per query). */
+	public const WEB_SEARCH_REQUESTS = 3;
+
+	/** Maximum named Places lookups in addition to one city-center lookup. */
+	private const WEB_RESOLUTION_REQUESTS = 8;
+
+	private const WEB_RESULTS_PER_QUERY = 5;
+	private const DEFAULT_RADIUS_MILES  = 50;
+
 	/**
 	 * Extra query terms each preset adds on top of the base query set.
 	 *
@@ -80,6 +92,7 @@ class VenueDiscoveryAbilities {
 			'small concert venue',
 			'listening room',
 		),
+		self::PRESET_SMALL_TOWN => array(),
 	);
 
 	/**
@@ -135,7 +148,7 @@ class VenueDiscoveryAbilities {
 				'extrachill/discover-venues',
 				array(
 					'label'               => __( 'Discover Venues', 'extrachill-events' ),
-					'description'         => __( 'Discover music venues in a city using Google Places API. Returns venues not already in the calendar, with website URLs for qualification.', 'extrachill-events' ),
+					'description'         => __( 'Discover music venues in a city using Google Places, optionally supplemented by web search. Returns venues not already in the calendar, with website URLs for qualification.', 'extrachill-events' ),
 					'category'            => 'extrachill-events',
 					'input_schema'        => array(
 						'type'       => 'object',
@@ -152,7 +165,7 @@ class VenueDiscoveryAbilities {
 							'preset'        => array(
 								'type'        => 'string',
 								'enum'        => self::presetNames(),
-								'description' => 'Discovery preset. "small-room" runs the base query set PLUS small-room queries (live music bar, dive bar live music, small concert venue, listening room), merged and deduplicated by place ID.',
+								'description' => 'Discovery preset. "small-room" adds small-room Places queries; "small-town" adds Places-verified leads from Data Machine web search. Results merge by place ID.',
 							),
 							'location'      => array(
 								'type'        => 'string',
@@ -164,22 +177,27 @@ class VenueDiscoveryAbilities {
 							),
 							'max_requests'  => array(
 								'type'        => 'integer',
-								'description' => 'Places request budget across query variants and result pages. Default: 12 (with a preset: three pages per query), max: 30.',
+								'description' => 'Total Places request budget (max: 30), including paging and any web lead lookups. Default: 12, or 3 per query for small-room. Small-town adds up to 9 Places requests to the default budget, separate from its 3 web searches.',
+							),
+							'radius'        => array(
+								'type'        => 'integer',
+								'description' => 'Maximum distance in miles from the city center for small-town web leads. Default: 50.',
 							),
 						),
 					),
 					'output_schema'       => array(
 						'type'       => 'object',
 						'properties' => array(
-							'city'         => array( 'type' => 'string' ),
-							'query'        => array( 'type' => 'string' ),
-							'queries'      => array( 'type' => 'array' ),
-							'preset'       => array( 'type' => 'string' ),
-							'requests'     => array( 'type' => 'integer' ),
-							'total_found'  => array( 'type' => 'integer' ),
-							'new_venues'   => array( 'type' => 'integer' ),
-							'known_venues' => array( 'type' => 'integer' ),
-							'venues'       => array( 'type' => 'array' ),
+							'city'                => array( 'type' => 'string' ),
+							'query'               => array( 'type' => 'string' ),
+							'queries'             => array( 'type' => 'array' ),
+							'preset'              => array( 'type' => 'string' ),
+							'requests'            => array( 'type' => 'integer' ),
+							'web_search_requests' => array( 'type' => 'integer' ),
+							'total_found'         => array( 'type' => 'integer' ),
+							'new_venues'          => array( 'type' => 'integer' ),
+							'known_venues'        => array( 'type' => 'integer' ),
+							'venues'              => array( 'type' => 'array' ),
 						),
 					),
 					'execute_callback'    => array( $this, 'executeDiscoverVenues' ),
@@ -214,9 +232,12 @@ class VenueDiscoveryAbilities {
 			return new \WP_Error( 'invalid_preset', sprintf( 'Unknown discovery preset "%s".', $preset ), array( 'status' => 400 ) );
 		}
 
-		$queries      = self::discoveryQueries( '' !== $location ? $location : $city, $custom_query, $preset );
-		$max_requests = isset( $input['max_requests'] ) ? (int) $input['max_requests'] : ( '' === $preset ? self::DEFAULT_MAX_REQUESTS : self::requestBudgetForQueries( count( $queries ) ) );
-		$max_requests = max( 1, min( self::MAX_REQUESTS_CEILING, $max_requests ) );
+		$location      = '' !== $location ? $location : $city;
+		$queries       = self::discoveryQueries( $location, $custom_query, $preset );
+		$base_budget   = self::PRESET_SMALL_ROOM === $preset ? self::requestBudgetForQueries( count( $queries ) ) : self::DEFAULT_MAX_REQUESTS;
+		$web_discovery = self::PRESET_SMALL_TOWN === $preset;
+		$max_requests  = (int) ( $input['max_requests'] ?? ( $web_discovery ? self::withWebResolutionBudget( $base_budget ) : $base_budget ) );
+		$max_requests  = max( 1, min( self::MAX_REQUESTS_CEILING, $max_requests ) );
 
 		// Get access token.
 		$token = $this->accessToken();
@@ -225,11 +246,14 @@ class VenueDiscoveryAbilities {
 		}
 
 		// Query Google Places across query variants and pages within the budget.
-		// Presets go breadth-first so every preset query gets a first page
-		// before any query spends budget on deeper pages.
-		$search = $this->collectPlaces( $token, $queries, $max_requests, '' !== $preset );
+		// Only small-room changes the ordering of the base search (breadth-first).
+		$search = $this->collectPlaces( $token, $queries, $web_discovery && ! isset( $input['max_requests'] ) ? $base_budget : $max_requests, self::PRESET_SMALL_ROOM === $preset );
 		if ( is_wp_error( $search ) ) {
 			return $search;
+		}
+		$web_requests = 0;
+		if ( $web_discovery && $max_requests - $search['requests'] >= 2 ) {
+			$this->appendWebPlaces( $search, $token, $city, $location, max( 1, (int) ( $input['radius'] ?? self::DEFAULT_RADIUS_MILES ) ), $max_requests, $web_requests );
 		}
 		$places = $search['places'];
 
@@ -252,7 +276,7 @@ class VenueDiscoveryAbilities {
 			$types              = $place['types'] ?? array();
 			$maps               = $place['googleMapsUri'] ?? '';
 
-			if ( empty( $name ) || ! $this->matchesRequestedLocation( $city, $address_components ) ) {
+			if ( empty( $name ) || ( empty( $search['web_place_ids'][ $this->placeKey( $place ) ] ) && ! $this->matchesRequestedLocation( $city, $address_components ) ) ) {
 				continue;
 			}
 
@@ -294,15 +318,16 @@ class VenueDiscoveryAbilities {
 		}
 
 		return array(
-			'city'         => $city,
-			'query'        => $queries[0],
-			'queries'      => $search['queries'],
-			'preset'       => $preset,
-			'requests'     => $search['requests'],
-			'total_found'  => $total_found,
-			'new_venues'   => $new_count,
-			'known_venues' => $known_count,
-			'venues'       => $venues,
+			'city'                => $city,
+			'query'               => $queries[0],
+			'queries'             => $search['queries'],
+			'preset'              => $preset,
+			'requests'            => $search['requests'],
+			'web_search_requests' => $web_requests,
+			'total_found'         => $total_found,
+			'new_venues'          => $new_count,
+			'known_venues'        => $known_count,
+			'venues'              => $venues,
 		);
 	}
 
@@ -397,6 +422,11 @@ class VenueDiscoveryAbilities {
 	 */
 	public static function requestBudgetForQueries( int $query_count ): int {
 		return max( 1, min( self::MAX_REQUESTS_CEILING, $query_count * self::MAX_PAGES_PER_QUERY ) );
+	}
+
+	/** Add the small-town resolution allowance without raising the Places ceiling. */
+	public static function withWebResolutionBudget( int $base_requests ): int {
+		return min( self::MAX_REQUESTS_CEILING, $base_requests + 1 + self::WEB_RESOLUTION_REQUESTS );
 	}
 
 	/**
@@ -543,6 +573,192 @@ class VenueDiscoveryAbilities {
 			'queries'  => array_values( array_intersect( $queries, array_keys( $ran ) ) ),
 			'requests' => $requests,
 		);
+	}
+
+	/**
+	 * Append only named, geographically verified Places results. Both the center
+	 * lookup and name lookups spend the shared Places request budget.
+	 *
+	 * @param array  $search        Base Places results and request accounting.
+	 * @param string $token         Places access token.
+	 * @param string $city          Requested municipality and optional region.
+	 * @param string $location      Location text including any country hint.
+	 * @param int    $radius        Radius in miles around the city center.
+	 * @param int    $max_requests  Shared Places request ceiling.
+	 * @param int    $web_requests  Number of web-search ability calls made.
+	 */
+	private function appendWebPlaces( array &$search, string $token, string $city, string $location, int $radius, int $max_requests, int &$web_requests ): void {
+		$ability = $this->getWebSearchAbility();
+		if ( null === $ability || ! is_callable( array( $ability, 'execute' ) ) ) {
+			return;
+		}
+
+		$names = array();
+		foreach ( array_slice( array( "live music in {$location}", "{$location} bars with live music", "{$location} music venue" ), 0, self::WEB_SEARCH_REQUESTS ) as $query ) {
+			++$web_requests;
+			$result = $ability->execute(
+				array(
+					'query'       => $query,
+					'num_results' => self::WEB_RESULTS_PER_QUERY,
+				)
+			);
+			if ( is_wp_error( $result ) ) {
+				if ( in_array( $result->get_error_code(), array( 'web_search_not_configured', 'ability_invalid_permissions' ), true ) ) {
+					break;
+				}
+				continue;
+			}
+			foreach ( array_slice( (array) ( $result['results'] ?? array() ), 0, self::WEB_RESULTS_PER_QUERY ) as $row ) {
+				foreach ( $this->extractWebNames( (array) $row ) as $name ) {
+					$key = $this->webNameKey( $name );
+					if ( '' !== $key && ! isset( $names[ $key ] ) ) {
+						$names[ $key ] = $name;
+					}
+				}
+			}
+		}
+		if ( empty( $names ) ) {
+			return;
+		}
+
+		++$search['requests'];
+		$center_result = $this->searchPlaces( $token, $location );
+		if ( is_wp_error( $center_result ) ) {
+			return;
+		}
+		$center = null;
+		foreach ( $center_result['places'] as $place ) {
+			if ( is_array( $place ) && $this->isCityCenter( $place, $city ) ) {
+				$center = $this->coordinates( $place );
+				if ( null !== $center ) {
+					break;
+				}
+			}
+		}
+		if ( null === $center ) {
+			return;
+		}
+
+		$seen = array();
+		foreach ( $search['places'] as $place ) {
+			if ( $this->matchesRequestedLocation( $city, $this->extractAddressComponents( $place ) ) ) {
+				$seen[ $this->placeKey( $place ) ] = true;
+			}
+		}
+		$web_places = array();
+		$limit      = min( self::WEB_RESOLUTION_REQUESTS, $max_requests - $search['requests'] );
+		foreach ( array_slice( $names, 0, $limit, true ) as $key => $name ) {
+			$query  = "{$name}, {$location}";
+			$result = $this->searchPlaces( $token, $query );
+			++$search['requests'];
+			if ( is_wp_error( $result ) ) {
+				continue;
+			}
+			$search['queries'][] = $query;
+			foreach ( $result['places'] as $place ) {
+				if ( ! is_array( $place ) || empty( $place['id'] ) || (string) $key !== $this->webNameKey( (string) ( $place['displayName']['text'] ?? '' ) ) ) {
+					continue;
+				}
+				$point = $this->coordinates( $place );
+				if ( null === $point || ! self::withinRadius( $center, $point, $radius ) ) {
+					continue;
+				}
+				$id = $this->placeKey( $place );
+				if ( ! isset( $seen[ $id ] ) ) {
+					$web_places[]                   = $place;
+					$search['web_place_ids'][ $id ] = true;
+					$seen[ $id ]                    = true;
+				}
+				break;
+			}
+		}
+
+		if ( ! empty( $web_places ) ) {
+			// Interleave so that the expansion's existing candidate cap sees both
+			// sources, without removing or reranking results within either source.
+			$base   = $search['places'];
+			$merged = array();
+			for ( $i = 0, $count = max( count( $base ), count( $web_places ) ); $i < $count; ++$i ) {
+				if ( isset( $base[ $i ] ) && empty( $search['web_place_ids'][ $this->placeKey( $base[ $i ] ) ] ) ) {
+					$merged[] = $base[ $i ];
+				}
+				if ( isset( $web_places[ $i ] ) ) {
+					$merged[] = $web_places[ $i ];
+				}
+			}
+			$search['places'] = $merged;
+		}
+	}
+
+	/** Resolve the optional Data Machine ability through WordPress (test seam). */
+	protected function getWebSearchAbility(): ?object {
+		$slug = 'datamachine/web-search';
+		return function_exists( 'wp_has_ability' ) && wp_has_ability( $slug ) ? wp_get_ability( $slug ) : null;
+	}
+
+	/**
+	 * Pull likely names from event titles, venue page headings and prose. These
+	 * are hints only: Places must return the same name and a nearby location.
+	 *
+	 * @param array $row Provider-neutral search result.
+	 * @return string[] Possible venue names, best clues first.
+	 */
+	private function extractWebNames( array $row ): array {
+		$title   = $this->webResultText( (string) ( $row['title'] ?? '' ) );
+		$snippet = $this->webResultText( (string) ( $row['snippet'] ?? '' ) );
+		// Proper names may include lower-case connectors, apostrophes and ampersands.
+		$word = '[\p{Lu}\d][\p{L}\d\'’./-]*';
+		$name = "{$word}(?: (?:& |and |of |the |in |at )?{$word}){0,7}";
+
+		$has_mentions = preg_match_all( '~\b(?:[Aa]t|[Vv]enue:|[Vv]isit)\s+(?:the )?(' . $name . ')~u', $title . "\n" . $snippet, $mentions );
+		$has_subjects = preg_match_all( '~\b(' . $name . ')\s+(?:hosts?|features?|offers?|presents?|has)\b~u', $snippet, $subjects );
+		$headings     = preg_split( '/\s+[|–—-]\s+|\s*:\s+|,\s+/u', $title );
+		$names        = array_merge( $has_mentions ? $mentions[1] : array(), $has_subjects ? $subjects[1] : array(), array_slice( false !== $headings ? $headings : array(), 0, 1 ) );
+
+		$candidates = array();
+		foreach ( $names as $candidate ) {
+			$candidate = trim( $candidate, " \t\n\r\0\x0B.!?" );
+			if ( strlen( $candidate ) >= 3 && strlen( $candidate ) <= 100 && ! preg_match( '/^(?:(?:home|events|calendar|live music|where to|best|top)\b|\d+\s)/i', $candidate ) ) {
+				$candidates[] = $candidate;
+			}
+		}
+		return $candidates;
+	}
+
+	/** Bound and clean provider text before extracting candidates. */
+	private function webResultText( string $text ): string {
+		return sanitize_text_field( substr( html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), 0, 1600 ) );
+	}
+
+	/** Compare a web lead to a Places display name, ignoring punctuation and 'the'. */
+	private function webNameKey( string $name ): string {
+		$name = function_exists( 'remove_accents' ) ? remove_accents( $name ) : $name;
+		$name = preg_replace( '/^the\s+/i', '', trim( $name ) ) ?? '';
+		return preg_replace( '/[^a-z0-9]+/', '', strtolower( str_replace( '&', 'and', $name ) ) ) ?? '';
+	}
+
+	/** Require a matching locality, not a business or landmark returned for the city query. */
+	private function isCityCenter( array $place, string $city ): bool {
+		return array_intersect( array( 'locality', 'postal_town', 'sublocality', 'sublocality_level_1' ), (array) ( $place['types'] ?? array() ) )
+			&& $this->matchesRequestedLocation( $city, $this->extractAddressComponents( $place ) );
+	}
+
+	/** Return valid coordinates, or null when distance cannot be verified. */
+	private function coordinates( array $place ): ?array {
+		$lat = $place['location']['latitude'] ?? null;
+		$lng = $place['location']['longitude'] ?? null;
+		if ( ! is_numeric( $lat ) || ! is_numeric( $lng ) || abs( (float) $lat ) > 90 || abs( (float) $lng ) > 180 ) {
+			return null;
+		}
+		return array( (float) $lat, (float) $lng );
+	}
+
+	/** Great-circle distance in miles, including across the date line. */
+	private static function withinRadius( array $center, array $point, int $radius ): bool {
+		$lat  = deg2rad( $point[0] - $center[0] );
+		$lng  = deg2rad( $point[1] - $center[1] );
+		$half = sin( $lat / 2 ) ** 2 + cos( deg2rad( $center[0] ) ) * cos( deg2rad( $point[0] ) ) * sin( $lng / 2 ) ** 2;
+		return 3958.76 * 2 * asin( sqrt( min( 1, $half ) ) ) <= $radius;
 	}
 
 	/**

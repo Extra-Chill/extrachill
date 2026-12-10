@@ -599,6 +599,26 @@ class VenueExpansionRunnerTest extends TestCase {
 		$this->assertSame( array( 'no_website', 'no_website', 'no_website' ), array_column( $report['venues'], 'verdict' ), 'Room size never changes verdicts.' );
 	}
 
+	public function test_small_town_radius_reaches_discovery_and_web_usage_is_reported(): void {
+		$calls     = array();
+		$discovery = array();
+		$abilities = $this->abilities( $calls, array() );
+		$abilities['extrachill/discover-venues'] = new VenueExpansionFakeAbility(
+			static function ( array $input ) use ( &$discovery ) {
+				$discovery = $input;
+				return array( 'web_search_requests' => 3, 'venues' => array() );
+			}
+		);
+		$report = ( new VenueExpansionRunner( static fn( string $name ) => $abilities[ $name ] ) )->runCity(
+			array( 'city' => 'Florence, SC', 'preset' => 'small-town', 'radius' => 10, 'max_discovery_requests' => 12 )
+		);
+
+		$this->assertSame( 'small-town', $discovery['preset'] );
+		$this->assertSame( 10, $discovery['radius'] );
+		$this->assertSame( 12, $discovery['max_requests'] );
+		$this->assertSame( 3, $report['rate']['web_search_requests'] );
+	}
+
 	public function test_default_discovery_input_is_unchanged_without_query_or_preset(): void {
 		$calls     = array();
 		$discovery = array();

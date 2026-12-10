@@ -183,6 +183,9 @@ class VenueExpansionRunner {
 			if ( '' !== $preset ) {
 				$discovery_input['preset'] = $preset;
 			}
+			if ( 'small-town' === $preset ) {
+				$discovery_input['radius'] = max( 1, (int) ( $params['radius'] ?? 50 ) );
+			}
 			if ( '' !== $custom_query || '' !== $preset ) {
 				$discovery_input['location'] = $city_input;
 			}
@@ -194,12 +197,13 @@ class VenueExpansionRunner {
 				return $this->fail( $report, (string) $discovery->get_error_code(), $discovery->get_error_message() );
 			}
 
-			$venues                               = array_values( array_slice( (array) ( $discovery['venues'] ?? array() ), 0, $max_venues ) );
-			$start_index                          = 0;
-			$report['counts']['discovered']       = count( $venues );
-			$report['rate']['discovery_used']     = 1;
-			$report['rate']['discovery_requests'] = (int) ( $discovery['requests'] ?? 0 );
-			$report['discovery_queries']          = array_values( (array) ( $discovery['queries'] ?? array() ) );
+			$venues                                = array_values( array_slice( (array) ( $discovery['venues'] ?? array() ), 0, $max_venues ) );
+			$start_index                           = 0;
+			$report['counts']['discovered']        = count( $venues );
+			$report['rate']['discovery_used']      = 1;
+			$report['rate']['discovery_requests']  = (int) ( $discovery['requests'] ?? 0 );
+			$report['discovery_queries']           = array_values( (array) ( $discovery['queries'] ?? array() ) );
+			$report['rate']['web_search_requests'] = (int) ( $discovery['web_search_requests'] ?? 0 );
 		}
 
 		$venue_count = count( $venues );
@@ -421,10 +425,11 @@ class VenueExpansionRunner {
 		foreach ( (array) ( $resume['rejection_reasons'] ?? array() ) as $reason => $count ) {
 			$report['rejection_reasons'][ sanitize_text_field( (string) $reason ) ] = max( 0, (int) $count );
 		}
-		$report['rate']['discovery_used']     = max( 0, (int) ( $resume['rate']['discovery_used'] ?? 1 ) );
-		$report['rate']['qualification_used'] = max( 0, (int) ( $resume['rate']['qualification_used'] ?? 0 ) );
-		$report['rate']['discovery_requests'] = max( 0, (int) ( $resume['rate']['discovery_requests'] ?? 0 ) );
-		$report['venues']                     = array_values( array_filter( (array) ( $resume['venues'] ?? array() ), 'is_array' ) );
+		$report['rate']['discovery_used']      = max( 0, (int) ( $resume['rate']['discovery_used'] ?? 1 ) );
+		$report['rate']['qualification_used']  = max( 0, (int) ( $resume['rate']['qualification_used'] ?? 0 ) );
+		$report['rate']['discovery_requests']  = max( 0, (int) ( $resume['rate']['discovery_requests'] ?? 0 ) );
+		$report['rate']['web_search_requests'] = max( 0, (int) ( $resume['rate']['web_search_requests'] ?? 0 ) );
+		$report['venues']                      = array_values( array_filter( (array) ( $resume['venues'] ?? array() ), 'is_array' ) );
 		if ( ! empty( $resume['discovery_queries'] ) ) {
 			$report['discovery_queries'] = array_map( 'sanitize_text_field', array_values( array_filter( (array) $resume['discovery_queries'], 'is_string' ) ) );
 		}
@@ -453,6 +458,7 @@ class VenueExpansionRunner {
 			'rate'              => array(
 				'discovery_used'       => 0,
 				'discovery_requests'   => 0,
+				'web_search_requests'  => 0,
 				'qualification_budget' => $qualification_budget,
 				'qualification_used'   => 0,
 			),
