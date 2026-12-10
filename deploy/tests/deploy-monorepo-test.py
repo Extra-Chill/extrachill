@@ -269,7 +269,7 @@ class MonorepoDeployTest(unittest.TestCase):
             env = {
                 **os.environ, "PATH": f"{root}:{os.environ['PATH']}", "WEBHOOK": "fixture",
                 "RUNNER_TEMP": directory, "HOMEBOY_OUTPUT_DIR": directory, "JOB_STATUS": "success",
-                "RUN_URL": "https://example.com/run", "SCOPE": "--outdated", "SHA": "fixture",
+                "RUN_URL": "https://example.com/run", "SCOPE": "--outdated", "SHA": "4b57dba06b24f4d6700e794ba620c2dbfedfdc34",
                 "EXTERNAL_OUTCOME": "skipped", "MONOREPO_OUTCOME": "skipped", "VERIFY_OUTCOME": "skipped",
                 "DRY_RUN": "true", "EXTERNAL_COUNT": "0", "MONOREPO_COUNT": "0",
                 "GATE_BYPASSED": "false", "CODING_AGENTS_REPORT": "", "CODING_AGENTS_OUTCOME": "success",
@@ -281,8 +281,9 @@ class MonorepoDeployTest(unittest.TestCase):
             subprocess.run(["bash", "-c", script], env={**env, "EXTERNAL_COUNT": "1", "MONOREPO_COUNT": "2"}, check=True, capture_output=True)
             message = json.loads(notification.read_text())["embeds"][0]
             self.assertIn("dry run", message["title"])
-            self.assertIn("External (--outdated): 1 planned; monorepo (fixture): 2 planned", message["description"])
-            self.assertIn("3 component(s) would deploy", message["description"])
+            self.assertEqual(message["description"],
+                             "External (--outdated): 1 planned; monorepo (4b57dba06b24): 2 planned.\n\n"
+                             "3 component(s) would deploy.")
 
     def deployment_log(self, *args, files=None):
         files = files or sorted(str(p) for p in DEPLOYMENT_LOG_FIXTURES.glob("*/operations-*.json"))
@@ -292,10 +293,10 @@ class MonorepoDeployTest(unittest.TestCase):
 
     def test_deployment_log_lists_shipped_changes_in_deploy_order(self):
         versions = [
-            "- [external] data-machine-events 0.111.2 → 0.112.0",
-            "- [external] legacy-homeboy -> 2.0.0",
-            "- [monorepo] extrachill-events -> 0.174.0",
-            "- [monorepo] extrachill-cache 1.3.9 → 1.4.0",
+            "- data-machine-events 0.111.2 → 0.112.0",
+            "- legacy-homeboy -> 2.0.0",
+            "- extrachill-events -> 0.174.0",
+            "- extrachill-cache 1.3.9 → 1.4.0",
         ]
         bullets = [
             "• reject tracker emails in venue contact parser (data-machine-events)",
@@ -318,7 +319,7 @@ class MonorepoDeployTest(unittest.TestCase):
                 row.pop("changes", None)
             (old / "operations-1.json").write_text(json.dumps(rows))
             self.assertEqual(self.deployment_log("--log", "4000", files=[str(old / "operations-1.json")]),
-                             "- [external] data-machine-events -> 0.112.0\n- [external] legacy-homeboy -> 2.0.0")
+                             "- data-machine-events -> 0.112.0\n- legacy-homeboy -> 2.0.0")
 
     def test_deployment_log_is_capped_to_the_budget(self):
         full = self.deployment_log("--log", "4000")
@@ -344,10 +345,11 @@ class MonorepoDeployTest(unittest.TestCase):
             env = {
                 **os.environ, "PATH": f"{root}:{os.environ['PATH']}", "WEBHOOK": "fixture",
                 "RUNNER_TEMP": directory, "HOMEBOY_OUTPUT_DIR": str(root / "out"), "JOB_STATUS": "success",
-                "RUN_URL": "https://example.com/run", "SCOPE": "--outdated", "SHA": "fixture",
+                "RUN_URL": "https://example.com/run", "SCOPE": "--outdated", "SHA": "4b57dba06b24f4d6700e794ba620c2dbfedfdc34",
                 "EXTERNAL_OUTCOME": "success", "MONOREPO_OUTCOME": "success", "VERIFY_OUTCOME": "success",
                 "DRY_RUN": "false", "EXTERNAL_COUNT": "2", "MONOREPO_COUNT": "2",
-                "GATE_BYPASSED": "false", "CODING_AGENTS_REPORT": "", "CODING_AGENTS_OUTCOME": "success",
+                "GATE_OUTCOME": "success", "GATE_SITE_ERRORS": "", "GATE_BYPASSED": "false",
+                "CODING_AGENTS_REPORT": "", "CODING_AGENTS_OUTCOME": "success",
             }
             script = STEPS["Report to Discord"]["run"]
             notification = root / "notification.json"
@@ -358,14 +360,44 @@ class MonorepoDeployTest(unittest.TestCase):
 
             message = post()
             self.assertEqual(message["title"], "Deployed to extrachill.com")
-            self.assertIn("- [external] data-machine-events 0.111.2 → 0.112.0", message["description"])
-            self.assertIn("**Deployment log**\n• reject tracker emails in venue contact parser (data-machine-events)", message["description"])
-            self.assertNotIn("never listed", message["description"])
+            self.assertEqual(message["url"], env["RUN_URL"])
+            self.assertEqual(message["description"], self.deployment_log("--log", "4000"))
 
-            failed = post(JOB_STATUS="failure", MONOREPO_OUTCOME="failure")
-            self.assertEqual(failed["title"], "Deploy failed - extrachill.com")
-            self.assertIn("- [monorepo] extrachill-cache 1.3.9 → 1.4.0", failed["description"])
-            self.assertNotIn("Deployment log", failed["description"])
+            header = "External (--outdated): 2 planned; monorepo (4b57dba06b24): 2 planned.\n\n"
+            empty = root / "empty"
+            empty.mkdir()
+            no_deploy = {"HOMEBOY_OUTPUT_DIR": str(empty), "EXTERNAL_OUTCOME": "skipped", "MONOREPO_OUTCOME": "skipped"}
+            for title, overrides in [
+                ("Deploy failed - extrachill.com", {"MONOREPO_OUTCOME": "failure"}),
+                ("Deploy OK, workflow failed - extrachill.com", {}),
+                ("Deploy did not run: setup failed - extrachill.com", no_deploy),
+                ("Network gate failed - extrachill.com (deploy blocked)", {**no_deploy, "GATE_OUTCOME": "failure"}),
+            ]:
+                with self.subTest(title=title):
+                    failed = post(JOB_STATUS="failure", **overrides)
+                    self.assertEqual(failed["title"], title)
+                    self.assertTrue(failed["description"].startswith(header), failed["description"])
+                    self.assertNotIn("Deployment log", failed["description"])
+                    if "HOMEBOY_OUTPUT_DIR" not in overrides:
+                        self.assertIn("\n- extrachill-cache 1.3.9 → 1.4.0", failed["description"])
+
+            skip_only = empty / "external-plan"
+            skip_only.mkdir()
+            skip_output = skip_only / "operations-skipped.json"
+            skip_output.write_text(json.dumps({"success": True, "data": {"results": [
+                {"status": "skipped", "id": "misconfigured", "warnings": ["missing deploy config"]},
+            ]}}))
+            skipped = post(**no_deploy)
+            self.assertEqual(skipped["title"], "Nothing deployed - 1 component(s) misconfigured")
+            self.assertTrue(skipped["description"].startswith(header))
+            skip_line = "- [external] misconfigured: missing deploy config"
+            self.assertIn(skip_line, skipped["description"])
+
+            mixed_output = Path(shutil.copy(skip_output, root / "out/external-plan"))
+            mixed = post()
+            self.assertTrue(mixed["description"].startswith(header + "4 component(s) updated."))
+            self.assertIn(skip_line, mixed["description"])
+            mixed_output.unlink()
 
             # A huge log still fits Discord's 4096-character description.
             big = root / "out/monorepo-deploy/operations-1.json"
