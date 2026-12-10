@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.87.1] - 2026-12-10
+
+### Fixed
+- require auth for wp/v2/users read routes
+
 ## [0.87.0] - 2026-12-07
 
 ### Added
