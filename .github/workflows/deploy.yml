@@ -631,12 +631,19 @@ jobs:
           else
             title="Deployed to extrachill.com"
             colour=3066993
-            body="${deployed} component(s) updated."
+            body=""
+            if [ "${skipped}" -gt 0 ]; then
+              body="${deployed} component(s) updated."
+            fi
             # #2426: only a real deploy that shipped something gets the log.
             show_log=true
           fi
 
-          body="External (${SCOPE:-unknown}): ${EXTERNAL_COUNT:-unknown} planned; monorepo (${SHA:-unknown}): ${MONOREPO_COUNT:-unknown} planned."$'\n\n'"${body}"
+          # Planning details are useful for diagnostics, not a clean deploy.
+          if [ "${show_log}" != true ] || [ "${skipped}" -gt 0 ]; then
+            short_sha="${SHA:-unknown}"
+            body="External (${SCOPE:-unknown}): ${EXTERNAL_COUNT:-unknown} planned; monorepo (${short_sha:0:12}): ${MONOREPO_COUNT:-unknown} planned."$'\n\n'"${body}"
+          fi
 
           if [ -n "${CODING_AGENTS_REPORT:-}" ]; then
             body="${body:+${body}$'\n'}${CODING_AGENTS_REPORT}"
@@ -661,7 +668,7 @@ jobs:
             budget=$(( 4000 - ${#body} - ${#tail} - 1 ))
             lines="$(bash deploy/deployment-log.sh ${log_flag:+"${log_flag}"} "${budget}" "${deploy_files[@]}")" \
               || { echo "::warning::deployment-log.sh failed; posting without version lines."; lines=""; }
-            [ -z "${lines}" ] || body="${body}"$'\n'"${lines}"
+            [ -z "${lines}" ] || body="${body:+${body}$'\n'}${lines}"
           fi
           body="${body}${tail}"
 

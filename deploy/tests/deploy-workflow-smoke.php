@@ -95,6 +95,10 @@ dws_assert( (bool) preg_match( '/name:\s*deploy-evidence-\$\{\{ github\.run_id \
 dws_assert( str_contains( $yaml, 'Report to Discord' ), 'deploy outcomes are reported to Discord' );
 dws_assert( str_contains( $yaml, 'bash deploy/deployment-log.sh' ) && is_file( $root . '/deploy/deployment-log.sh' ), 'the Discord post renders version lines and the deployment log via the tested script (#2426)' );
 dws_assert( str_contains( $yaml, 'Healthy no-op; staying quiet.' ), 'a healthy no-op does not notify' );
+dws_assert(
+	str_contains( $yaml, 'short_sha="${SHA:-unknown}"' ) && str_contains( $yaml, 'monorepo (${short_sha:0:12}):' ),
+	'the diagnostic planning header abbreviates the monorepo SHA (#2442)'
+);
 // A red job is not always a failed deploy. Reporting a CI-plumbing failure as
 // "deploy failed" sends people to inspect the server instead of the workflow,
 // which is what happened throughout homeboy-action#483.

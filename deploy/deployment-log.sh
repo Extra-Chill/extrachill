@@ -4,7 +4,7 @@
 # Usage: deployment-log.sh [--log] BUDGET OPERATIONS_JSON...
 #
 # Reads Homeboy deploy results (`*-deploy/operations-*.json`) and prints one
-# `- [scope] id previous → version` line per deployed component (falling back
+# `- id previous → version` line per deployed component (falling back
 # to `-> version` when Homeboy reports no previous_version). With --log it adds
 # a `**Deployment log**` section: one flat list of the deployed `changes`, in
 # component order as deployed and newest version first, exact duplicates
@@ -28,13 +28,13 @@ fi
 for out in "$@"; do
   dir="$(basename "$(dirname "${out}")")"
   [[ "${dir}" = *-deploy ]] || continue
-  jq -c --arg scope "${dir%%-*}" '
+  jq -c '
     .data.results[]? | select(.status == "deployed")
-    | {scope: $scope, id, local_version, previous_version, changes}
+    | {id, local_version, previous_version, changes}
   ' "${out}"
 done | jq -rs --argjson budget "${budget}" --argjson log "${log}" '
   def version_line:
-    "- [" + .scope + "] " + .id + " "
+    "- " + .id + " "
     + (if (.previous_version | type) == "string" and .previous_version != ""
        then .previous_version + " → " else "-> " end)
     + (.local_version // "?");
