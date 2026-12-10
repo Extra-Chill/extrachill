@@ -1,0 +1,20 @@
+{
+  "success": true,
+  "data": {
+    "results": [
+      {
+        "id": "data-machine-events",
+        "status": "deployed",
+        "local_version": "0.112.0",
+        "previous_version": "0.111.2",
+        "changes": [
+          {"version": "0.112.0", "type": "Fixed", "text": "reject tracker emails in venue contact parser"},
+          {"version": "0.111.3", "type": "Added", "text": "import Dice.fm lineups"}
+        ]
+      },
+      {"id": "legacy-homeboy", "status": "deployed", "local_version": "2.0.0"},
+      {"id": "data-machine", "status": "current", "local_version": "1.0.0", "previous_version": "0.9.0",
+       "changes": [{"version": "1.0.0", "type": "Added", "text": "not deployed, never listed"}]}
+    ]
+  }
+}

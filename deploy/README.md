@@ -33,7 +33,7 @@ Actions → Deploy → Run workflow:
 
 A live single-component run verifies only that external component. To roll back a monorepo deployment, dispatch the previous SHA with `dry_run: false`; selection compares that tree with production and ships what differs. For an external rollback, target the prior version; Homeboy still requires `--allow-downgrade` for a downgrade.
 
-One Discord report covers both scopes; healthy no-ops stay quiet. `deploy-evidence-<run_id>` contains the structured plans and deploy/verify results when available. `network-gate-evidence-<run_id>` contains the rig result and artifacts when the rig ran. Evidence is kept for 30 days; the run summary and Discord surface site-level gate failures when available.
+One Discord report covers both scopes; healthy no-ops stay quiet. Deployed components are listed as `previous → new` versions, and a successful deploy adds a capped **Deployment log** of the shipped changelog entries, rendered by `deploy/deployment-log.sh` from Homeboy's `previous_version`/`changes` fields (omitted when Homeboy does not report them) (#2426). `deploy-evidence-<run_id>` contains the structured plans and deploy/verify results when available. `network-gate-evidence-<run_id>` contains the rig result and artifacts when the rig ran. Evidence is kept for 30 days; the run summary and Discord surface site-level gate failures when available.
 
 ## Checked-in config: `deploy/homeboy/`
 

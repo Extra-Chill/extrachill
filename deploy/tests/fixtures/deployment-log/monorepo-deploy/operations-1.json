@@ -1,0 +1,19 @@
+{
+  "success": true,
+  "data": {
+    "results": [
+      {
+        "id": "extrachill-events",
+        "status": "deployed",
+        "local_version": "0.174.0",
+        "previous_version": null,
+        "changes": [
+          {"version": "0.174.0", "type": "Added", "text": "classify TicketWeb Event Discovery plugin venues"},
+          {"version": "0.174.0", "type": "Added", "text": "classify TicketWeb Event Discovery plugin venues"},
+          {"version": "0.173.1", "type": "Fixed", "text": "reject tracker emails in venue contact parser"}
+        ]
+      },
+      {"id": "extrachill-cache", "status": "deployed", "local_version": "1.4.0", "previous_version": "1.3.9", "changes": []}
+    ]
+  }
+}

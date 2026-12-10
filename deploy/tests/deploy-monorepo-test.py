@@ -3,6 +3,7 @@
 import json
 from pathlib import Path
 import os
+import shutil
 import subprocess
 import tempfile
 import unittest
@@ -13,6 +14,7 @@ WORKFLOW = ROOT / ".github/workflows/deploy.yml"
 DEFINITION = yaml.safe_load(WORKFLOW.read_text())
 STEPS = {s.get("name"): s for s in DEFINITION["jobs"]["deploy"]["steps"]}
 ACTIONS = ROOT / ".github/actions"
+DEPLOYMENT_LOG_FIXTURES = ROOT / "deploy/tests/fixtures/deployment-log"
 
 
 def components(path):
@@ -281,6 +283,100 @@ class MonorepoDeployTest(unittest.TestCase):
             self.assertIn("dry run", message["title"])
             self.assertIn("External (--outdated): 1 planned; monorepo (fixture): 2 planned", message["description"])
             self.assertIn("3 component(s) would deploy", message["description"])
+
+    def deployment_log(self, *args, files=None):
+        files = files or sorted(str(p) for p in DEPLOYMENT_LOG_FIXTURES.glob("*/operations-*.json"))
+        result = subprocess.run(["bash", str(ROOT / "deploy/deployment-log.sh"), *args, *files], capture_output=True, text=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        return result.stdout.rstrip("\n")
+
+    def test_deployment_log_lists_shipped_changes_in_deploy_order(self):
+        versions = [
+            "- [external] data-machine-events 0.111.2 → 0.112.0",
+            "- [external] legacy-homeboy -> 2.0.0",
+            "- [monorepo] extrachill-events -> 0.174.0",
+            "- [monorepo] extrachill-cache 1.3.9 → 1.4.0",
+        ]
+        bullets = [
+            "• reject tracker emails in venue contact parser (data-machine-events)",
+            "• import Dice.fm lineups (data-machine-events)",
+            "• classify TicketWeb Event Discovery plugin venues (extrachill-events)",
+            "• reject tracker emails in venue contact parser (extrachill-events)",
+        ]
+        full = "\n".join(versions + ["", "**Deployment log**"] + bullets)
+        self.assertEqual(self.deployment_log("--log", "4000"), full)
+        # Without --log (failures, partial runs) only the version lines remain.
+        self.assertEqual(self.deployment_log("4000"), "\n".join(versions))
+        # An older Homeboy reports neither previous_version nor changes.
+        legacy = DEPLOYMENT_LOG_FIXTURES / "external-deploy/operations-1.json"
+        with tempfile.TemporaryDirectory() as directory:
+            old = Path(directory) / "external-deploy"
+            old.mkdir()
+            rows = json.loads(legacy.read_text())
+            for row in rows["data"]["results"]:
+                row.pop("previous_version", None)
+                row.pop("changes", None)
+            (old / "operations-1.json").write_text(json.dumps(rows))
+            self.assertEqual(self.deployment_log("--log", "4000", files=[str(old / "operations-1.json")]),
+                             "- [external] data-machine-events -> 0.112.0\n- [external] legacy-homeboy -> 2.0.0")
+
+    def test_deployment_log_is_capped_to_the_budget(self):
+        full = self.deployment_log("--log", "4000")
+        versions = self.deployment_log("4000")
+        for budget in range(len(full) - 1, len(versions) - 1, -7):
+            with self.subTest(budget=budget):
+                text = self.deployment_log("--log", str(budget))
+                self.assertLessEqual(len(text), budget)
+                self.assertTrue(text.startswith(versions))
+                if "**Deployment log**" in text:
+                    shown = text.count("\n• ")
+                    self.assertTrue(text.endswith(f"+{4 - shown} more (see run)"), text)
+        # Version lines are never cut; a budget too small for the log drops it.
+        self.assertEqual(self.deployment_log("--log", "0"), versions)
+
+    def test_discord_posts_the_deployment_log_only_for_real_deploys(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            shutil.copytree(DEPLOYMENT_LOG_FIXTURES, root / "out")
+            curl = root / "curl"
+            curl.write_text('#!/bin/sh\ncp "$RUNNER_TEMP/discord.json" "$RUNNER_TEMP/notification.json"\n')
+            curl.chmod(0o755)
+            env = {
+                **os.environ, "PATH": f"{root}:{os.environ['PATH']}", "WEBHOOK": "fixture",
+                "RUNNER_TEMP": directory, "HOMEBOY_OUTPUT_DIR": str(root / "out"), "JOB_STATUS": "success",
+                "RUN_URL": "https://example.com/run", "SCOPE": "--outdated", "SHA": "fixture",
+                "EXTERNAL_OUTCOME": "success", "MONOREPO_OUTCOME": "success", "VERIFY_OUTCOME": "success",
+                "DRY_RUN": "false", "EXTERNAL_COUNT": "2", "MONOREPO_COUNT": "2",
+                "GATE_BYPASSED": "false", "CODING_AGENTS_REPORT": "", "CODING_AGENTS_OUTCOME": "success",
+            }
+            script = STEPS["Report to Discord"]["run"]
+            notification = root / "notification.json"
+
+            def post(**overrides):
+                subprocess.run(["bash", "-c", script], cwd=ROOT, env={**env, **overrides}, check=True, capture_output=True)
+                return json.loads(notification.read_text())["embeds"][0]
+
+            message = post()
+            self.assertEqual(message["title"], "Deployed to extrachill.com")
+            self.assertIn("- [external] data-machine-events 0.111.2 → 0.112.0", message["description"])
+            self.assertIn("**Deployment log**\n• reject tracker emails in venue contact parser (data-machine-events)", message["description"])
+            self.assertNotIn("never listed", message["description"])
+
+            failed = post(JOB_STATUS="failure", MONOREPO_OUTCOME="failure")
+            self.assertEqual(failed["title"], "Deploy failed - extrachill.com")
+            self.assertIn("- [monorepo] extrachill-cache 1.3.9 → 1.4.0", failed["description"])
+            self.assertNotIn("Deployment log", failed["description"])
+
+            # A huge log still fits Discord's 4096-character description.
+            big = root / "out/monorepo-deploy/operations-1.json"
+            rows = json.loads(big.read_text())
+            rows["data"]["results"][0]["changes"] = [
+                {"version": "0.174.0", "type": "Added", "text": f"change number {i} " + "x" * 80} for i in range(200)
+            ]
+            big.write_text(json.dumps(rows))
+            capped = post()
+            self.assertLessEqual(len(capped["description"]), 4096)
+            self.assertRegex(capped["description"], r"\n\+\d+ more \(see run\)$")
 
     def test_poll_guard_rejects_structural_and_all_unavailable_results(self):
         with tempfile.TemporaryDirectory() as directory:
