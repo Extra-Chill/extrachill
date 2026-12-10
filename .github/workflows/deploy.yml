@@ -66,9 +66,9 @@ permissions:
 # of waiting on GitHub's best-effort cron (#243, #1727).
 env:
   # Homeboy pin shared by deploy actions, the rig gate and build cache keys.
-  HOMEBOY_VERSION: '0.540.0'
-  HOMEBOY_SHA256: 'ef15fc5f37ea44bab83d65c00592544cd862f1a28fbc75740b19b959d7c678db'
-  # WordPress extension release paired with HOMEBOY_VERSION (v0.540.0 ships
+  HOMEBOY_VERSION: '0.542.2'
+  HOMEBOY_SHA256: '607b634d1d883702b970eb780e57ded3e80620748f56929d485d1f11434903d8'
+  # WordPress extension release paired with HOMEBOY_VERSION (v0.542.2 ships
   # the same extension tree; tag pinned for an explicit, immutable pair).
   HOMEBOY_EXTENSION_REF: wordpress-v4.0.0
   # Rig gate browser: the runner's preinstalled Chrome (see the Chrome check).
