@@ -14,7 +14,14 @@
       },
       {"id": "legacy-homeboy", "status": "deployed", "local_version": "2.0.0"},
       {"id": "data-machine", "status": "current", "local_version": "1.0.0", "previous_version": "0.9.0",
-       "changes": [{"version": "1.0.0", "type": "Added", "text": "not deployed, never listed"}]}
+       "changes": [{"version": "1.0.0", "type": "Added", "text": "not deployed, never listed"}]},
+      {
+        "id": "wp-coding-agents",
+        "status": "deployed",
+        "local_version": "3.31.2",
+        "previous_version": "3.31.1",
+        "changes": [{"version": "3.31.2", "type": "Changed", "text": "Update homeboy to 0.548.0"}]
+      }
     ]
   }
 }

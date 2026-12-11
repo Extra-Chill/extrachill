@@ -5,7 +5,8 @@
 #
 # Reads Homeboy deploy results (`*-deploy/operations-*.json`) and prints one
 # `- id previous → version` line per deployed component (falling back
-# to `-> version` when Homeboy reports no previous_version). With --log it adds
+# to `-> version` when Homeboy reports no previous_version), and one
+# `- id deferred: reason` line per deferred component. With --log it adds
 # a `**Deployment log**` section: one flat list of the deployed `changes`, in
 # component order as deployed and newest version first, exact duplicates
 # dropped. The whole output stays within BUDGET characters; entries that do not
@@ -29,17 +30,19 @@ for out in "$@"; do
   dir="$(basename "$(dirname "${out}")")"
   [[ "${dir}" = *-deploy ]] || continue
   jq -c '
-    .data.results[]? | select(.status == "deployed")
-    | {id, local_version, previous_version, changes}
+    .data.results[]? | select(.status == "deployed" or .status == "deferred")
   ' "${out}"
 done | jq -rs --argjson budget "${budget}" --argjson log "${log}" '
-  def version_line:
+  def result_line:
     "- " + .id + " "
-    + (if (.previous_version | type) == "string" and .previous_version != ""
-       then .previous_version + " → " else "-> " end)
-    + (.local_version // "?");
+    + (if .status == "deferred" then
+         "deferred: " + ((.warnings // []) | join("; ") | if . == "" then "retry on the next poll" else . end)
+       else
+         (if (.previous_version | type) == "string" and .previous_version != ""
+          then .previous_version + " → " else "-> " end) + (.local_version // "?")
+       end);
   def bullets:
-    [.[] | .id as $id
+    [.[] | select(.status == "deployed") | .id as $id
      | (.changes | if type == "array" then .[] else empty end)
      | select(type == "object" and (.text | type) == "string")
      | (.text | gsub("\\s+"; " ") | ltrimstr(" ") | rtrimstr(" ")) as $text
@@ -53,7 +56,7 @@ done | jq -rs --argjson budget "${budget}" --argjson log "${log}" '
     + ($items[:$k] | map("\n" + .) | join(""))
     + (if $k < ($items | length) then "\n+\(($items | length) - $k) more (see run)" else "" end);
 
-  (map(version_line) | join("\n")) as $versions
+  (map(result_line) | join("\n")) as $versions
   | (if $log then bullets else [] end) as $items
   | if ($items | length) == 0 then $versions
     else

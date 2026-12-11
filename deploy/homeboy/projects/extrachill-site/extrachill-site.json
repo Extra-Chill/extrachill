@@ -105,6 +105,11 @@
       "id": "wp-native-auth",
       "remote_path": "wp-content/plugins/wp-native-auth",
       "local_path": ""
+    },
+    {
+      "id": "wp-coding-agents",
+      "remote_path": "/opt/wp-coding-agents",
+      "local_path": ""
     }
   ],
   "hooks": {

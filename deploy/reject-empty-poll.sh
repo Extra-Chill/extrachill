@@ -2,6 +2,8 @@
 # A poll that couldn't compare any components is not a healthy no-op (#14813).
 set -euo pipefail
 out="${1:?Homeboy result required}"
+# A deferred command resolved successfully and was attempted. Do not use
+# summary.skipped here: Homeboy includes deferred results in that count.
 read -r total skipped < <(jq -r '[.data.results | length, (map(select(.status == "skipped" or .status == "unavailable")) | length)] | @tsv' "${out}")
 echo "Resolved ${total} component(s), ${skipped} skipped or unavailable (${out})."
 if [ "${total}" -gt 0 ] && [ "${skipped}" -eq "${total}" ]; then

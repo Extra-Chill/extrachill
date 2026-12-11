@@ -34,7 +34,6 @@ def run_route(event, component="", version="", repository=""):
             D_COMPONENT=component,
             D_VERSION=version,
             D_REPOSITORY=repository,
-            TOOLCHAIN_COMPONENT=WORKFLOW["env"]["TOOLCHAIN_COMPONENT"],
             GITHUB_OUTPUT=str(output),
             GITHUB_STEP_SUMMARY=str(summary),
         )
@@ -97,22 +96,22 @@ class DispatchRouteTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(out.get("deploy"), "true", event)
 
-    def test_toolchain_release_runs_a_poll_tick(self):
-        # #1727: a wp-coding-agents release applies within minutes, not on cron.
-        self.assertEqual(WORKFLOW["env"]["TOOLCHAIN_COMPONENT"], "wp-coding-agents")
-        self.assertFalse((ROOT / "deploy/homeboy/components/wp-coding-agents.json").exists())
-        proc, out, summary = run_route("repository_dispatch", "wp-coding-agents", "3.11.0", "Extra-Chill/wp-coding-agents")
+    def test_toolchain_release_uses_normal_registration(self):
+        self.assertNotIn("TOOLCHAIN_COMPONENT", WORKFLOW["env"])
+        self.assertNotIn("wp-coding-agents", route_script())
+        self.assertIn("wp-coding-agents", registered())
+        proc, out, summary = run_route("repository_dispatch", "wp-coding-agents", "3.31.2", "Extra-Chill/wp-coding-agents")
+        plugin_proc, plugin_out, plugin_summary = run_route("repository_dispatch", "data-machine", "1.2.3")
         self.assertEqual(proc.returncode, 0, proc.stderr)
         self.assertEqual(out.get("deploy"), "true")
-        self.assertIn("running a poll tick", proc.stdout)
-        self.assertNotIn("Dispatch ignored", summary)
+        self.assertEqual((proc.stdout, out, summary), (plugin_proc.stdout, plugin_out, plugin_summary))
 
     def test_plan_turns_every_dispatch_into_poll_tick(self):
         plan = next(s for s in WORKFLOW["jobs"]["deploy"]["steps"] if s.get("id") == "plan")["run"]
         for component in ("wp-coding-agents", "data-machine"):
             with tempfile.TemporaryDirectory() as tmp:
                 env = dict(os.environ, EVENT="repository_dispatch", D_COMPONENT=component, D_VERSION="1.2.3",
-                           AUTOMATION="enabled", TOOLCHAIN_COMPONENT=WORKFLOW["env"]["TOOLCHAIN_COMPONENT"],
+                           AUTOMATION="enabled",
                            GITHUB_OUTPUT=str(Path(tmp) / "o"))
                 proc = subprocess.run(["bash", "-c", plan], cwd=ROOT, env=env, capture_output=True, text=True)
                 self.assertEqual(proc.returncode, 0, proc.stderr)
@@ -123,9 +122,10 @@ class DispatchRouteTest(unittest.TestCase):
             self.assertEqual(outputs["monorepo_flags"], "--verify")
             self.assertEqual(outputs["monorepo_mode"], "release")
 
-    def test_upgrade_step_runs_on_every_deploy_run(self):
-        step = next(s for s in WORKFLOW["jobs"]["deploy"]["steps"] if s.get("id") == "coding_agents")
-        self.assertNotIn("if", step)
+    def test_no_separate_toolchain_upgrade_step(self):
+        for step in WORKFLOW["jobs"]["deploy"]["steps"]:
+            self.assertNotEqual(step.get("id"), "coding_agents")
+            self.assertNotIn("deploy/wp-coding-agents/upgrade.sh", step.get("run", ""))
 
     def test_plan_still_rejects_unregistered_components(self):
         plan = next(s for s in WORKFLOW["jobs"]["deploy"]["steps"] if s.get("id") == "plan")["run"]

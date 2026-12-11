@@ -43,6 +43,14 @@ class MonorepoDeployTest(unittest.TestCase):
         ids = [a["id"] for a in components("deploy/homeboy/projects/extrachill-monorepo/extrachill-monorepo.json")]
         self.assertLess(ids.index("extrachill-booking"), ids.index("extrachill-events"))
 
+    def test_toolchain_deploys_after_plugins(self):
+        attachments = components("deploy/homeboy/projects/extrachill-site/extrachill-site.json")
+        self.assertEqual(attachments[-1]["id"], "wp-coding-agents")
+        self.assertEqual(attachments[-1]["remote_path"], "/opt/wp-coding-agents")
+        self.assertLess(list(STEPS).index("Deploy monorepo"), list(STEPS).index("Deploy external releases"))
+        self.assertEqual(STEPS["Deploy external releases"]["with"]["commands"], "${{ steps.plan.outputs.command }}")
+        self.assertNotIn("Upgrade wp-coding-agents and pinned Roadie", STEPS)
+
     def test_workflow_contract(self):
         triggers = DEFINITION[True] if True in DEFINITION else DEFINITION["on"]
         self.assertEqual(set(triggers), {"workflow_run", "schedule", "workflow_dispatch", "repository_dispatch"})
@@ -331,7 +339,7 @@ class MonorepoDeployTest(unittest.TestCase):
                 "RUN_URL": "https://example.com/run", "SCOPE": "--outdated", "SHA": "4b57dba06b24f4d6700e794ba620c2dbfedfdc34",
                 "EXTERNAL_OUTCOME": "skipped", "MONOREPO_OUTCOME": "skipped", "VERIFY_OUTCOME": "skipped",
                 "DRY_RUN": "true", "EXTERNAL_COUNT": "0", "MONOREPO_COUNT": "0",
-                "GATE_BYPASSED": "false", "CODING_AGENTS_REPORT": "", "CODING_AGENTS_OUTCOME": "success",
+                "GATE_BYPASSED": "false", "EDGE_REPORT": "",
             }
             script = STEPS["Report to Discord"]["run"]
             notification = root / "notification.json"
@@ -344,32 +352,26 @@ class MonorepoDeployTest(unittest.TestCase):
                              "External (--outdated): 1 planned; monorepo (latest releases): 2 planned.\n\n"
                              "3 component(s) would deploy.")
 
-    def test_discord_host_only_success_posts_exact_report(self):
-        toolchain = "wp-coding-agents 3.28.14 → 3.28.15 (Roadie 0.101.3, Homeboy 0.542.1)"
+    def test_discord_host_only_success_posts_exact_nginx_report(self):
         edge = "nginx config applied: extrachill-nginx-bots@83f9349292ab"
-        for edge_report, toolchain_report, expected in (
-            ("", toolchain, toolchain),
-            (edge, "", edge),
-            (edge, toolchain, f"{edge}\n{toolchain}"),
-        ):
-            with self.subTest(expected=expected), tempfile.TemporaryDirectory() as directory:
-                root = Path(directory)
-                curl = root / "curl"
-                curl.write_text('#!/bin/sh\ncp "$RUNNER_TEMP/discord.json" "$RUNNER_TEMP/notification.json"\n')
-                curl.chmod(0o755)
-                env = {
-                    **os.environ, "PATH": f"{root}:{os.environ['PATH']}", "WEBHOOK": "fixture",
-                    "RUNNER_TEMP": directory, "HOMEBOY_OUTPUT_DIR": directory, "JOB_STATUS": "success",
-                    "RUN_URL": "https://example.com/run", "SCOPE": "--outdated", "SHA": "4b57dba06b24f4d6700e794ba620c2dbfedfdc34",
-                    "EXTERNAL_OUTCOME": "skipped", "MONOREPO_OUTCOME": "skipped", "VERIFY_OUTCOME": "skipped",
-                    "DRY_RUN": "false", "EXTERNAL_COUNT": "0", "MONOREPO_COUNT": "0", "GATE_BYPASSED": "false",
-                    "EDGE_REPORT": edge_report, "CODING_AGENTS_REPORT": toolchain_report, "CODING_AGENTS_OUTCOME": "success",
-                }
-                script = STEPS["Report to Discord"]["run"]
-                subprocess.run(["bash", "-c", script], cwd=ROOT, env=env, check=True, capture_output=True)
-                message = json.loads((root / "notification.json").read_text())["embeds"][0]
-                self.assertEqual(message["title"], "Host updated - extrachill.com")
-                self.assertEqual(message["description"], expected)
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            curl = root / "curl"
+            curl.write_text('#!/bin/sh\ncp "$RUNNER_TEMP/discord.json" "$RUNNER_TEMP/notification.json"\n')
+            curl.chmod(0o755)
+            env = {
+                **os.environ, "PATH": f"{root}:{os.environ['PATH']}", "WEBHOOK": "fixture",
+                "RUNNER_TEMP": directory, "HOMEBOY_OUTPUT_DIR": directory, "JOB_STATUS": "success",
+                "RUN_URL": "https://example.com/run", "SCOPE": "--outdated",
+                "EXTERNAL_OUTCOME": "skipped", "MONOREPO_OUTCOME": "skipped", "VERIFY_OUTCOME": "skipped",
+                "DRY_RUN": "false", "EXTERNAL_COUNT": "0", "MONOREPO_COUNT": "0", "GATE_BYPASSED": "false",
+                "EDGE_REPORT": edge,
+            }
+            script = STEPS["Report to Discord"]["run"]
+            subprocess.run(["bash", "-c", script], cwd=ROOT, env=env, check=True, capture_output=True)
+            message = json.loads((root / "notification.json").read_text())["embeds"][0]
+            self.assertEqual(message["title"], "Host updated - extrachill.com")
+            self.assertEqual(message["description"], edge)
 
     def deployment_log(self, *args, files=None):
         files = files or sorted(str(p) for p in DEPLOYMENT_LOG_FIXTURES.glob("*/operations-*.json"))
@@ -381,12 +383,14 @@ class MonorepoDeployTest(unittest.TestCase):
         versions = [
             "- data-machine-events 0.111.2 → 0.112.0",
             "- legacy-homeboy -> 2.0.0",
+            "- wp-coding-agents 3.31.1 → 3.31.2",
             "- extrachill-events -> 0.174.0",
             "- extrachill-cache 1.3.9 → 1.4.0",
         ]
         bullets = [
             "• reject tracker emails in venue contact parser (data-machine-events)",
             "• import Dice.fm lineups (data-machine-events)",
+            "• Update homeboy to 0.548.0 (wp-coding-agents)",
             "• classify TicketWeb Event Discovery plugin venues (extrachill-events)",
             "• reject tracker emails in venue contact parser (extrachill-events)",
         ]
@@ -405,11 +409,19 @@ class MonorepoDeployTest(unittest.TestCase):
                 row.pop("changes", None)
             (old / "operations-1.json").write_text(json.dumps(rows))
             self.assertEqual(self.deployment_log("--log", "4000", files=[str(old / "operations-1.json")]),
-                             "- data-machine-events -> 0.112.0\n- legacy-homeboy -> 2.0.0")
+                             "- data-machine-events -> 0.112.0\n- legacy-homeboy -> 2.0.0\n- wp-coding-agents -> 3.31.2")
+
+    def test_deferred_toolchain_does_not_fail_the_poll_or_list_unshipped_changes(self):
+        fixture = DEPLOYMENT_LOG_FIXTURES / "deferred/external-deploy/operations-1.json"
+        result = subprocess.run(["bash", str(ROOT / "deploy/reject-empty-poll.sh"), str(fixture)], capture_output=True)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(self.deployment_log("--log", "4000", files=[str(fixture)]),
+                         "- wp-coding-agents deferred: Host command deferred deployment (exit 75)")
 
     def test_deployment_log_is_capped_to_the_budget(self):
         full = self.deployment_log("--log", "4000")
         versions = self.deployment_log("4000")
+        total_changes = full.count("\n• ")
         for budget in range(len(full) - 1, len(versions) - 1, -7):
             with self.subTest(budget=budget):
                 text = self.deployment_log("--log", str(budget))
@@ -417,7 +429,7 @@ class MonorepoDeployTest(unittest.TestCase):
                 self.assertTrue(text.startswith(versions))
                 if "**Deployment log**" in text:
                     shown = text.count("\n• ")
-                    self.assertTrue(text.endswith(f"+{4 - shown} more (see run)"), text)
+                    self.assertTrue(text.endswith(f"+{total_changes - shown} more (see run)"), text)
         # Version lines are never cut; a budget too small for the log drops it.
         self.assertEqual(self.deployment_log("--log", "0"), versions)
 
@@ -435,12 +447,13 @@ class MonorepoDeployTest(unittest.TestCase):
                 "EXTERNAL_OUTCOME": "success", "MONOREPO_OUTCOME": "success", "VERIFY_OUTCOME": "success",
                 "DRY_RUN": "false", "EXTERNAL_COUNT": "2", "MONOREPO_COUNT": "2",
                 "GATE_OUTCOME": "success", "GATE_SITE_ERRORS": "", "GATE_BYPASSED": "false",
-                "CODING_AGENTS_REPORT": "", "CODING_AGENTS_OUTCOME": "success",
+                "EDGE_REPORT": "",
             }
             script = STEPS["Report to Discord"]["run"]
             notification = root / "notification.json"
 
             def post(**overrides):
+                notification.unlink(missing_ok=True)
                 subprocess.run(["bash", "-c", script], cwd=ROOT, env={**env, **overrides}, check=True, capture_output=True)
                 return json.loads(notification.read_text())["embeds"][0]
 
@@ -448,6 +461,11 @@ class MonorepoDeployTest(unittest.TestCase):
             self.assertEqual(message["title"], "Deployed to extrachill.com")
             self.assertEqual(message["url"], env["RUN_URL"])
             self.assertEqual(message["description"], self.deployment_log("--log", "4000"))
+
+            deferred = post(HOMEBOY_OUTPUT_DIR=str(DEPLOYMENT_LOG_FIXTURES / "deferred"),
+                            EXTERNAL_COUNT="1", MONOREPO_COUNT="0", MONOREPO_OUTCOME="skipped")
+            self.assertEqual(deferred["title"], "Deploy deferred - extrachill.com")
+            self.assertEqual(deferred["description"], "- wp-coding-agents deferred: Host command deferred deployment (exit 75)")
 
             header = "External (--outdated): 2 planned; monorepo (latest releases): 2 planned.\n\n"
             empty = root / "empty"
@@ -481,7 +499,7 @@ class MonorepoDeployTest(unittest.TestCase):
 
             mixed_output = Path(shutil.copy(skip_output, root / "out/external-plan"))
             mixed = post()
-            self.assertTrue(mixed["description"].startswith(header + "4 component(s) updated."))
+            self.assertTrue(mixed["description"].startswith(header + "5 component(s) updated."))
             self.assertIn(skip_line, mixed["description"])
             mixed_output.unlink()
 

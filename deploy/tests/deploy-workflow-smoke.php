@@ -193,19 +193,12 @@ $selection = (string) file_get_contents( $root . '/deploy/combine-plans.sh' );
 dws_assert( str_contains( $selection, 'select(.status == "planned")' ), 'the gate counts planned resolve results' );
 dws_assert( str_contains( $selection, '"${MONOREPO_MODE:-release}" = release' ) && str_contains( $selection, '-v[0-9]+[.][0-9]+[.][0-9]+' ), 'release-only plans fail closed unless every planned package is its component release (#2465)' );
 
-// #1501: bounded self-upgrade shares the deploy identity, never PATH binaries.
-$upgrade = (string) file_get_contents( $root . '/deploy/wp-coding-agents/upgrade.sh' );
 $host_conf = (string) file_get_contents( $root . '/deploy/wp-coding-agents/host.conf' );
 dws_assert( str_contains( $host_conf, 'SELF_UPGRADE_USERS=deploy' ), 'host opts deploy into bounded self-upgrade (#871)' );
-dws_assert( str_contains( $yaml, 'run: bash deploy/wp-coding-agents/upgrade.sh' ), 'workflow invokes the tested self-upgrade poller' );
-dws_assert( strpos( $yaml, '- name: Verify' ) < strpos( $yaml, 'id: coding_agents' ), 'self-upgrade follows plugin deploy/verify' );
-dws_assert( str_contains( $yaml, 'DRY_RUN: ${{ steps.plan.outputs.dry_run }}' ) && str_contains( $upgrade, 'would upgrade (dry run' ), 'self-upgrade honours plan dry_run' );
-$remote = (string) file_get_contents( $root . '/deploy/lib/remote.sh' );
-dws_assert( str_contains( $upgrade, 'source deploy/lib/remote.sh' ) && str_contains( $remote, 'deploy/homeboy/servers/hetzner.json' ) && str_contains( $remote, 'StrictHostKeyChecking=yes' ), 'self-upgrade uses configured server and verified SSH' );
-dws_assert( str_contains( $upgrade, 'sudo -n /usr/local/sbin/wp-coding-agents-upgrade' ) && str_contains( $upgrade, 'attempt<60' ), 'self-upgrade uses only bounded sudo commands and polling' );
-dws_assert( str_contains( $upgrade, '::notice::Self-upgrade sudo grant unavailable' ), 'missing sudo grant is a notice until #871 lands' );
-dws_assert( str_contains( $upgrade, 'GITHUB_STEP_SUMMARY' ) && str_contains( $yaml, 'CODING_AGENTS_REPORT: ${{ steps.coding_agents.outputs.report }}' ), 'upgrade reports to summary and Discord' );
-dws_assert( str_contains( $yaml, '[ -z "${HOST_REPORT}" ]' ), 'host-only ticks notify while no-op ticks stay silent' );
+dws_assert( ! is_file( $root . '/deploy/wp-coding-agents/upgrade.sh' ) && ! preg_match( '/upgrade\.sh|coding_agents|CODING_AGENTS_|TOOLCHAIN_COMPONENT|wp-coding-agents upgrade failed/', $yaml ), 'no bespoke toolchain upgrade path remains (#2481)' );
+dws_assert( str_contains( $yaml, "HOMEBOY_VERSION: '0.549.0'" ) && str_contains( $yaml, 'HOMEBOY_EXTENSION_REF: wordpress-v4.0.0' ), 'command-capable Homeboy ships with the existing WordPress extension pin' );
+dws_assert( str_contains( $yaml, '[ "${deferred}" -eq 0 ]' ) && str_contains( $yaml, 'Deploy deferred - extrachill.com' ), 'a deferred-only deploy notifies without reporting a failure' );
+dws_assert( str_contains( $yaml, '[ -z "${EDGE_REPORT:-}" ]' ), 'nginx-only ticks notify while no-op ticks stay silent' );
 
 // Merged nginx config deploys like code, through the host's edge-apply wrapper.
 $edge = (string) file_get_contents( $root . '/deploy/nginx/apply.sh' );
@@ -213,7 +206,6 @@ dws_assert( str_contains( $yaml, 'run: bash deploy/nginx/apply.sh' ) && strpos( 
 dws_assert( str_contains( $edge, 'sudo -n /usr/local/sbin/homeboy-edge-apply $target' ) && strpos( $edge, 'extrachill-nginx-bots' ) < strpos( $edge, 'extrachill-nginx;' ), 'edge apply uses only the wrapper, bots before the server block' );
 dws_assert( str_contains( $edge, 'source deploy/lib/remote.sh' ) && str_contains( $edge, 'DRY_RUN' ), 'edge apply uses the verified deploy SSH and honours dry_run' );
 dws_assert( str_contains( $yaml, 'EDGE_REPORT: ${{ steps.edge.outputs.report }}' ), 'edge apply reports to Discord' );
-dws_assert( ! str_contains( $upgrade, 'GITHUB_PATH' ), 'self-upgrade never adds an unreviewed binary to GITHUB_PATH (#369)' );
 
 // Journeys share deploy's provisioned runtime rather than building their own (#2155).
 $journeys_yaml = (string) file_get_contents( $root . '/.github/workflows/journeys.yml' );
@@ -263,9 +255,19 @@ dws_assert( empty( $not_releasing ), 'components without a usable GitHub Release
 // local_path must be empty: the runner has no checkouts and Homeboy resolves
 // each component from its GitHub Release (homeboy#14782). The key is still
 // present as "" until homeboy#14795 ships serde(default).
-$bad_attach = array_filter( (array) $attachments, static fn( $c ) => ! isset( $c['id'], $c['remote_path'] ) || '' !== ( $c['local_path'] ?? '' ) || ! preg_match( '#^wp-content/(plugins|themes|mu-plugins)/[a-z0-9-]+$#', $c['remote_path'] ) );
-dws_assert( empty( $bad_attach ), 'every attachment has id + wp-content remote_path and an empty local_path' );
+$bad_attach = array_filter(
+	(array) $attachments,
+	static fn( $c ) => ! isset( $c['id'], $c['remote_path'] ) || '' !== ( $c['local_path'] ?? '' ) ||
+		( 'wp-coding-agents' === $c['id'] ? '/opt/wp-coding-agents' !== $c['remote_path'] : ! preg_match( '#^wp-content/(plugins|themes|mu-plugins)/[a-z0-9-]+$#', $c['remote_path'] ) )
+);
+dws_assert( empty( $bad_attach ), 'plugins use wp-content paths, the toolchain uses its host checkout, and neither uses local_path' );
+$last = end( $attachments );
+dws_assert( 'wp-coding-agents' === ( $last['id'] ?? null ), 'toolchain is attached last so Homeboy applies it after the plugins' );
 $registry_dir = $root . '/deploy/homeboy/components';
+$toolchain    = json_decode( (string) file_get_contents( $registry_dir . '/wp-coding-agents.json' ), true );
+dws_assert( 'https://github.com/Extra-Chill/wp-coding-agents' === ( $toolchain['remote_url'] ?? null ) && 'command' === ( $toolchain['deploy_strategy'] ?? null ), 'toolchain resolves its GitHub release through the command strategy' );
+dws_assert( 'sudo -n /usr/local/sbin/wp-coding-agents-upgrade start --wait' === ( $toolchain['command_deploy']['apply'] ?? null ), 'command deploy invokes the bounded host wrapper' );
+dws_assert( 'VERSION' === ( $toolchain['version_targets'][0]['file'] ?? null ) && 'docs/changelog.md' === ( $toolchain['changelog_target'] ?? null ), 'toolchain declares its version and changelog files' );
 $missing_reg  = array_filter( (array) $attachments, static fn( $c ) => ! is_file( $registry_dir . '/' . $c['id'] . '.json' ) );
 dws_assert( empty( $missing_reg ), 'every attachment has a standalone registry entry' );
 $bad_reg = array();
