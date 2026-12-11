@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.88.2] - 2026-12-11
+
+### Fixed
+- use extrachill-search matcher for My Shows quick-add and guard ability lookup
+
 ## [0.88.1] - 2026-12-11
 
 ### Fixed
