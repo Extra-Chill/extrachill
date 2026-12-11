@@ -2,6 +2,11 @@
 
 Maintained by Homeboy. Do not edit by hand.
 
+## [0.5.0] - 2026-12-11
+
+### Added
+- split team role into pending / active / alumni with automatic lifecycle
+
 ## [0.4.2] - 2026-12-05
 
 ### Fixed
