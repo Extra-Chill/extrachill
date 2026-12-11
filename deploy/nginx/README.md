@@ -57,11 +57,25 @@ edge-apply still validates the complete production configuration before reloadin
 
 ## Applying a change
 
-Open a pull request, get it reviewed, merge it. Then on the host:
+Open a pull request, get it reviewed, merge it. The Deploy workflow applies it
+on its next tick (`deploy/nginx/apply.sh`, within about 30 minutes of the merge).
+Every tick runs:
 
 ```
 sudo /usr/local/sbin/homeboy-edge-apply extrachill-nginx-bots
 sudo /usr/local/sbin/homeboy-edge-apply extrachill-nginx
+```
+
+An unchanged file is a no-op without a reload. A failed apply or a drifted
+live file fails the Deploy run and posts to Discord. To apply sooner, run the
+two commands on the host, or dispatch Deploy with `dry_run` off.
+
+The `deploy` account may run exactly those two invocations, with no commit or
+`--adopt` argument, so CI can only converge production on `main`. The grant
+lives in `/etc/sudoers.d/homeboy-edge-apply` (install it with `visudo -f`):
+
+```
+deploy ALL=(root) NOPASSWD: /usr/local/sbin/homeboy-edge-apply extrachill-nginx-bots, /usr/local/sbin/homeboy-edge-apply extrachill-nginx
 ```
 
 Apply `extrachill-nginx-bots` before `extrachill-nginx`: the server block
