@@ -22,8 +22,8 @@
  *      internal REST request) is NON-human regardless of UA. This is the fix
  *      for #51: a server-side band-name search carries a normal UA but no
  *      browser ever ran, so it must not count as human demand.
- *   2. User-Agent class — a declared crawler UA ("bot"/"crawl"/"curl"/...) or
- *      an empty UA is NON-human.
+ *   2. User-Agent class — a declared crawler UA, an implausible browser major,
+ *      or an empty UA is NON-human.
  *   3. Visitor cookie presence — a real JS browser that executed and minted an
  *      `ec_vid` cookie is the strongest positive human signal. A cookieless
  *      request that is otherwise an interactive web request is treated as
@@ -50,6 +50,10 @@
  */
 
 defined( 'ABSPATH' ) || exit;
+
+// Chrome 159 was stable in December 2026. Allow three extra majors for preview
+// channels and upcoming releases; revisit this as the stable channel advances.
+const EXTRACHILL_ANALYTICS_CHROMIUM_MAJOR_CEILING = 162;
 
 /**
  * Whether the current request is a same-origin fetch issued by a browser page.
@@ -214,7 +218,7 @@ function extrachill_analytics_classify_request( $context = array() ) {
  * the patterns are not behaviour-changing magic literals buried in code.
  *
  * @param string $user_agent The user agent string.
- * @return string 'empty' (no UA), 'bot' (matches a crawler pattern), or 'browser'.
+ * @return string 'empty' (no UA), 'bot' (crawler or implausible version), or 'browser'.
  */
 function extrachill_analytics_classify_user_agent( $user_agent ) {
 	$user_agent = (string) $user_agent;
@@ -234,6 +238,10 @@ function extrachill_analytics_classify_user_agent( $user_agent ) {
 		'pingdom',
 		'uptimerobot',
 		'headlesschrome',
+		'meta-externalagent',
+		'meta-webindexer',
+		'facebookexternalhit',
+		'facebookcatalog',
 		'python-requests',
 		'curl/',
 		'wget/',
@@ -254,6 +262,21 @@ function extrachill_analytics_classify_user_agent( $user_agent ) {
 	foreach ( (array) $patterns as $pattern ) {
 		if ( '' !== $pattern && false !== strpos( $ua_lower, (string) $pattern ) ) {
 			return 'bot';
+		}
+	}
+
+	// Check every browser token: Edge can send both Chrome/ and Edg/ versions.
+	if ( preg_match_all( '/(?:^|[\s(])(?:chrome|chromium|edg|edga|edgios|edge)\/([0-9]+)(?=[.\s;)]|$)/', $ua_lower, $versions ) ) {
+		/**
+		 * Filter the highest plausible Chrome, Chromium, or Edge major version.
+		 *
+		 * @param int $ceiling Highest allowed major, inclusive.
+		 */
+		$ceiling = (int) apply_filters( 'extrachill_analytics_chromium_major_ceiling', EXTRACHILL_ANALYTICS_CHROMIUM_MAJOR_CEILING );
+		foreach ( $versions[1] as $major ) {
+			if ( (int) $major > $ceiling ) {
+				return 'bot';
+			}
 		}
 	}
 
