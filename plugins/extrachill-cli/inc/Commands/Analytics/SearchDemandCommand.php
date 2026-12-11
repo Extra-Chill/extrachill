@@ -4,7 +4,7 @@
  *
  * Thin wrapper over the extrachill/get-search-demand-gaps ability: zero-result
  * terms from site, calendar and My Shows search, classified as typo,
- * known_place or gap (coverage expansion candidate), or empty calendar landings.
+ * known_place, known_no_events or gap, or empty calendar landings.
  *
  * @package ExtraChill\CLI\Commands\Analytics
  */
@@ -114,12 +114,13 @@ class SearchDemandCommand {
 		$totals = $result['totals'] ?? array();
 		WP_CLI::log(
 			sprintf(
-				'Search demand — %s — %d zero-result searches, %d terms: %d gap, %d known_place, %d typo',
+				'Search demand — %s — %d zero-result searches, %d terms: %d gap, %d known_place, %d known_no_events, %d typo',
 				$result['period'] ?? '',
 				(int) ( $totals['searches'] ?? 0 ),
 				(int) ( $totals['terms'] ?? 0 ),
 				(int) ( $totals['gap'] ?? 0 ),
 				(int) ( $totals['known_place'] ?? 0 ),
+				(int) ( $totals['known_no_events'] ?? 0 ),
 				(int) ( $totals['typo'] ?? 0 )
 			)
 		);

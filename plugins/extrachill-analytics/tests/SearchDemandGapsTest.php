@@ -6,8 +6,9 @@
  */
 
 require_once __DIR__ . '/class-extrachill-analytics-test-case.php';
+require_once __DIR__ . '/class-platform-contract-fixture.php';
 
-/** Verify zero-result terms merge across surfaces and classify as typo, known_place or gap. */
+/** Verify zero-result terms merge across surfaces and classify with coverage signals. */
 final class SearchDemandGapsTest extends Extrachill_Analytics_TestCase {
 
 	/**
@@ -36,6 +37,12 @@ final class SearchDemandGapsTest extends Extrachill_Analytics_TestCase {
 					'match'    => 'exact',
 					'distance' => 0,
 				),
+			),
+			'horatio gould' => array(
+				array( 'name' => 'Horatio Gould', 'taxonomy' => 'artist', 'match' => 'exact' ),
+			),
+			'arthur'        => array(
+				array( 'name' => 'Árthur', 'taxonomy' => 'artist', 'match' => 'normalized' ),
 			),
 			'austin'        => array(
 				array(
@@ -96,8 +103,8 @@ final class SearchDemandGapsTest extends Extrachill_Analytics_TestCase {
 		return array_column( $report['terms'], null, 'term' );
 	}
 
-	/** Typo, known_place and gap fixture rows classify with counts, visitors, sources and actions. */
-	public function test_classifies_typo_known_place_and_gap(): void {
+	/** Fixture rows classify with counts, visitors, sources and actions. */
+	public function test_classifies_zero_result_terms(): void {
 		$report = $this->report(
 			array(
 				$this->row( 'Phill  Collins', 'site', 'v1' ),
@@ -109,6 +116,8 @@ final class SearchDemandGapsTest extends Extrachill_Analytics_TestCase {
 				$this->row( 'good times fest', 'calendar', 'v3' ),
 				$this->row( 'appleton wi pac', 'site', 'v4' ),
 				$this->row( 'austin', 'calendar', 'v5' ),
+				$this->row( 'horatio gould', 'site', 'v1' ),
+				$this->row( 'arthur', 'calendar', 'v2' ),
 			)
 		);
 		$terms  = $this->by_term( $report );
@@ -138,20 +147,98 @@ final class SearchDemandGapsTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( 'add venues in appleton wi pac', $terms['appleton wi pac']['suggested_action'] );
 
 		// A well-covered location that returned nothing is search's job, not a gap.
-		$this->assertSame( 'typo', $terms['austin']['classification'] );
+		$this->assertSame( 'known_no_events', $terms['austin']['classification'] );
 		$this->assertSame( 150, $terms['austin']['event_count'] );
+		foreach ( array( 'horatio gould' => 'exact', 'arthur' => 'normalized' ) as $term => $match ) {
+			$row = $terms[ $term ];
+			$this->assertSame( 'known_no_events', $row['classification'] );
+			$this->assertSame( $match, $row['matched']['match'] );
+			$this->assertNull( $row['event_count'] );
+			$this->assertSame( 'check upcoming event coverage and search routing for artist ' . $row['matched']['name'], $row['suggested_action'] );
+		}
 
 		$this->assertSame( 'las cruces', $report['terms'][0]['term'], 'Highest-volume term first.' );
 		$this->assertSame(
 			array(
-				'terms'       => 6,
-				'searches'    => 9,
-				'typo'        => 2,
-				'known_place' => 1,
-				'gap'         => 3,
+				'terms'           => 8,
+				'searches'        => 11,
+				'typo'            => 1,
+				'known_place'     => 1,
+				'known_no_events' => 3,
+				'gap'             => 3,
 			),
 			$report['totals']
 		);
+	}
+
+	/** Main-site reports use the remote runtime without looking up its unregistered ability. */
+	public function test_resolves_location_counts_from_main_site(): void {
+		$main    = get_current_blog_id();
+		$events  = $main + 1;
+		$suggest = static fn( string $term ): array => array(
+			array(
+				'term_id'  => 'florida' === $term ? 42 : 43,
+				'name'     => ucfirst( $term ),
+				'taxonomy' => 'location',
+				'match'    => 'exact',
+				'count'    => 99,
+			),
+		);
+		$rows    = array( $this->row( 'florida', 'site', 'v1' ), $this->row( 'alabama', 'site', 'v2' ) );
+
+		$GLOBALS['extrachill_analytics_test_blog_slugs']          = array( $main => 'main', $events => 'events' );
+		$GLOBALS['extrachill_analytics_test_cross_site_response'] = array( array( 'term_id' => 42, 'count' => 3 ) );
+		$GLOBALS['extrachill_analytics_test_cross_site_calls']    = array();
+		try {
+			$this->assertFalse( wp_has_ability( 'extrachill/events-upcoming-counts' ) );
+			$terms = $this->by_term( extrachill_analytics_search_demand_report( $rows, array( 'suggest' => $suggest ) ) );
+			$this->assertSame( 'known_place', $terms['florida']['classification'] );
+			$this->assertSame( 3, $terms['florida']['event_count'] );
+			$this->assertSame( 0, $terms['alabama']['event_count'] );
+			$this->assertSame(
+				array( array( $main, 'events', 'GET', '/events/upcoming-counts', array( 'query' => array( 'taxonomy' => 'location', 'rollup' => true ) ) ) ),
+				$GLOBALS['extrachill_analytics_test_cross_site_calls']
+			);
+			$this->assertSame( $main, get_current_blog_id() );
+
+			$GLOBALS['extrachill_analytics_test_cross_site_response'] = new WP_Error( 'unavailable' );
+			$terms                                                    = $this->by_term( extrachill_analytics_search_demand_report( $rows, array( 'suggest' => $suggest ) ) );
+			$this->assertSame( 'known_no_events', $terms['florida']['classification'] );
+			$this->assertNull( $terms['florida']['event_count'] );
+			$this->assertCount( 2, $GLOBALS['extrachill_analytics_test_cross_site_calls'] );
+		} finally {
+			unset( $GLOBALS['extrachill_analytics_test_blog_slugs'], $GLOBALS['extrachill_analytics_test_cross_site_response'], $GLOBALS['extrachill_analytics_test_cross_site_calls'] );
+		}
+	}
+
+	/** The events site uses its local ability rather than crossing sites. */
+	public function test_resolves_location_counts_on_events_site(): void {
+		$blog_id  = get_current_blog_id();
+		$registry = WP_Abilities_Registry::get_instance();
+		$name     = 'extrachill/events-upcoming-counts';
+		$registry->register(
+			$name,
+			array(
+				'label'               => 'Fixture event counts',
+				'description'         => 'Fixture counts for the report.',
+				'category'            => 'extrachill-analytics',
+				'input_schema'        => array( 'type' => 'object' ),
+				'permission_callback' => '__return_true',
+				'execute_callback'    => function ( $query ): array {
+					$this->assertSame( array( 'taxonomy' => 'location', 'rollup' => true ), $query );
+					return array( array( 'term_id' => 42, 'count' => 3 ) );
+				},
+			)
+		);
+		$GLOBALS['extrachill_analytics_test_blog_slugs'] = array( $blog_id => 'events' );
+		try {
+			$count = extrachill_analytics_search_demand_count_resolver();
+			$this->assertSame( 3, $count( array( 'term_id' => 42 ) ) );
+			$this->assertSame( 0, $count( array( 'term_id' => 43 ) ) );
+		} finally {
+			$registry->unregister( $name );
+			unset( $GLOBALS['extrachill_analytics_test_blog_slugs'] );
+		}
 	}
 
 	/** Non-zero results, empty terms and payload terms never reach the worklist. */

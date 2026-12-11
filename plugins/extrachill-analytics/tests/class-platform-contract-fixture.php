@@ -63,6 +63,25 @@ if ( ! function_exists( 'ec_get_blog_id' ) ) {
 	}
 }
 
+if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
+	/**
+	 * Return the fixture response from the Network REST dispatcher.
+	 *
+	 * @param string $site_key Target site.
+	 * @param string $method   HTTP method.
+	 * @param string $path     REST path.
+	 * @param array  $args     Request arguments.
+	 * @return array|WP_Error
+	 */
+	function ec_cross_site_rest_request( string $site_key, string $method, string $path, array $args = array() ) {
+		if ( ! isset( $GLOBALS['extrachill_analytics_test_cross_site_response'] ) ) {
+			return new WP_Error( 'missing_fixture' );
+		}
+		$GLOBALS['extrachill_analytics_test_cross_site_calls'][] = array( get_current_blog_id(), $site_key, $method, $path, $args );
+		return $GLOBALS['extrachill_analytics_test_cross_site_response'];
+	}
+}
+
 if ( ! function_exists( 'ec_link_page_post_type' ) ) {
 	/**
 	 * Test double for the Link Pages plugin's storage-aware post type
