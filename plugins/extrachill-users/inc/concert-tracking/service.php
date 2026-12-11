@@ -1457,12 +1457,202 @@ function ec_users_posts_table_has_fulltext( string $posts_table ): bool {
 }
 
 /**
+ * Most artist/venue terms the canonical matcher may contribute to one search.
+ */
+const EC_USERS_MARKING_TERM_MATCH_LIMIT = 10;
+
+/**
+ * Lowercase ASCII letters and digits of a query, everything else removed.
+ *
+ * "Stop Light", "stop-light" and "stoplight" all compact to "stoplight".
+ *
+ * @param string $text Raw text.
+ * @return string
+ */
+function ec_users_compact_search_text( string $text ): string {
+	$text = html_entity_decode( $text, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+	if ( function_exists( 'remove_accents' ) ) {
+		$text = remove_accents( $text );
+	}
+
+	return (string) preg_replace( '/[^a-z0-9]+/', '', strtolower( $text ) );
+}
+
+/**
+ * Space/punctuation-insensitive title match for event marking search.
+ *
+ * Returns a clause (with %s placeholders and their values) matching titles
+ * whose letters and digits, ignoring spaces and punctuation between them,
+ * contain the compacted query, so "stoplight" hits "Stop Light" titles and
+ * "stop light" hits "Stoplight". A REGEXP over every title would scan all
+ * events, so the clause only runs on candidates from the FULLTEXT index: a
+ * word starting with the query's first three letters (that word starts the
+ * match, whatever spacing follows). Without the index it returns no clause.
+ *
+ * @param string $query       Raw search query.
+ * @param string $posts_table Trusted posts table name.
+ * @return array{sql: string, prepare: string[]}|null Null when not applicable.
+ */
+function ec_users_build_compact_title_match( string $query, string $posts_table ): ?array {
+	$compact = ec_users_compact_search_text( $query );
+	if ( strlen( $compact ) < 4 ) {
+		return null;
+	}
+
+	$compact = substr( $compact, 0, 64 );
+	$anchor  = substr( $compact, 0, 3 );
+	if ( array( $anchor ) !== ec_users_fulltext_prefix_words( $anchor ) || ! ec_users_posts_table_has_fulltext( $posts_table ) ) {
+		return null;
+	}
+
+	// $compact is [a-z0-9] only, so no character needs regex escaping.
+	$pattern = implode( '[^a-z0-9]*', str_split( $compact ) );
+
+	return array(
+		'sql'     => 'p.ID IN ( SELECT fc.ID FROM ' . $posts_table . ' fc WHERE MATCH(fc.post_title, fc.post_excerpt, fc.post_content) AGAINST(%s IN BOOLEAN MODE) AND LOWER(fc.post_title) REGEXP %s )',
+		'prepare' => array( '+' . $anchor . '*', $pattern ),
+	);
+}
+
+/**
+ * Artist/venue term_taxonomy_ids matching a query, via extrachill-search.
+ *
+ * Uses the canonical matcher (extrachill_search_term_suggestions(), or the
+ * extrachill/search-term-suggestions ability when the function is not loaded):
+ * exact, normalized, prefix, collapsed and fuzzy tiers. Fuzzy matches are only
+ * kept when nothing closer matched, so a typo resolves to its artist without
+ * diluting real name matches.
+ *
+ * A multi-word query beyond the matcher's edit budget ("stop lite
+ * observations" is three edits from "Stop Light Observations") falls back to
+ * matching its words one by one and keeps terms that all words but one
+ * reached. That costs a few extra (cached) matcher calls, only on queries
+ * whose full form matched no term.
+ *
+ * @param string $query   Raw search query.
+ * @param int    $blog_id Events blog ID.
+ * @return int[]|null term_taxonomy_ids, or null when the matcher is
+ *                    unavailable or cannot judge the query (callers fall back
+ *                    to a term name LIKE).
+ */
+function ec_users_marking_matched_term_ids( string $query, int $blog_id ): ?array {
+	/**
+	 * Whether My Shows search resolves terms through extrachill-search.
+	 *
+	 * @param bool $enabled Default true.
+	 */
+	if ( ! apply_filters( 'extrachill_users_marking_use_term_matcher', true ) ) {
+		return null;
+	}
+
+	// Too short for the matcher (see TermMatcher::MIN_QUERY_LENGTH): keep LIKE.
+	if ( strlen( ec_users_compact_search_text( $query ) ) < 3 ) {
+		return null;
+	}
+
+	$suggestions = ec_users_marking_term_suggestions( $query, $blog_id, EC_USERS_MARKING_TERM_MATCH_LIMIT );
+	if ( null === $suggestions ) {
+		return null;
+	}
+
+	$close = array();
+	$fuzzy = array();
+	foreach ( $suggestions as $tt_id => $tier ) {
+		if ( 'fuzzy' === $tier ) {
+			$fuzzy[] = $tt_id;
+		} else {
+			$close[] = $tt_id;
+		}
+	}
+	if ( ! empty( $close ) || ! empty( $fuzzy ) ) {
+		return empty( $close ) ? $fuzzy : $close;
+	}
+
+	// Word-by-word fallback for multi-word queries.
+	$words = array_values(
+		array_unique(
+			array_filter(
+				preg_split( '/\s+/', strtolower( $query ), -1, PREG_SPLIT_NO_EMPTY ),
+				static fn( string $word ): bool => strlen( ec_users_compact_search_text( $word ) ) >= 4
+			)
+		)
+	);
+	if ( count( $words ) < 2 ) {
+		return array();
+	}
+	$words = array_slice( $words, 0, 4 );
+
+	$hits = array();
+	foreach ( $words as $word ) {
+		foreach ( array_keys( (array) ec_users_marking_term_suggestions( $word, $blog_id, 25 ) ) as $tt_id ) {
+			$hits[ $tt_id ] = ( $hits[ $tt_id ] ?? 0 ) + 1;
+		}
+	}
+
+	$needed = count( $words ) - 1;
+	$ids    = array_keys( array_filter( $hits, static fn( int $count ): bool => $count >= $needed ) );
+
+	return array_slice( array_map( 'intval', $ids ), 0, EC_USERS_MARKING_TERM_MATCH_LIMIT );
+}
+
+/**
+ * Artist/venue suggestions from extrachill-search, keyed by term_taxonomy_id.
+ *
+ * @param string $query   Raw query.
+ * @param int    $blog_id Events blog ID.
+ * @param int    $limit   Maximum suggestions.
+ * @return array<int,string>|null term_taxonomy_id => match tier, in rank
+ *                                order; null when the matcher is unavailable.
+ */
+function ec_users_marking_term_suggestions( string $query, int $blog_id, int $limit ): ?array {
+	$args = array(
+		'taxonomies' => array( 'artist', 'venue' ),
+		'blog_id'    => $blog_id,
+		'limit'      => $limit,
+	);
+
+	if ( function_exists( 'extrachill_search_term_suggestions' ) ) {
+		$suggestions = extrachill_search_term_suggestions( $query, $args );
+	} else {
+		// wp_get_ability() emits a _doing_it_wrong notice for unregistered
+		// abilities, so check registration first and degrade silently.
+		if ( ! function_exists( 'wp_has_ability' ) || ! function_exists( 'wp_get_ability' )
+			|| ! wp_has_ability( 'extrachill/search-term-suggestions' ) ) {
+			return null;
+		}
+		$ability = wp_get_ability( 'extrachill/search-term-suggestions' );
+		if ( ! $ability ) {
+			return null;
+		}
+		$suggestions = $ability->execute( array_merge( $args, array( 'query' => $query ) ) );
+	}
+
+	if ( ! is_array( $suggestions ) ) {
+		return null;
+	}
+
+	$tiers = array();
+	foreach ( $suggestions as $suggestion ) {
+		if ( ! is_array( $suggestion ) || ! in_array( $suggestion['taxonomy'] ?? '', array( 'artist', 'venue' ), true ) ) {
+			continue;
+		}
+		$tt_id = (int) ( $suggestion['term_taxonomy_id'] ?? 0 );
+		if ( $tt_id > 0 && ! isset( $tiers[ $tt_id ] ) ) {
+			$tiers[ $tt_id ] = (string) ( $suggestion['match'] ?? '' );
+		}
+	}
+
+	return $tiers;
+}
+
+/**
  * Search events for the My Shows quick-add search feature.
  *
  * Returns published events matching the query against:
- *   - event post title
- *   - artist taxonomy term names
- *   - venue taxonomy term names
+ *   - event post title (word prefixes, plus a space/punctuation-insensitive
+ *     form so "stoplight" finds "Stop Light")
+ *   - artist and venue terms resolved by extrachill-search's canonical
+ *     matcher (typo tolerant), or a term name LIKE when it is not active
  *
  * scoped to a period: `past` (default), `upcoming`, or `all`. The `upcoming`
  * condition reuses the canonical `active` fragment (anything not yet ended,
@@ -1565,16 +1755,33 @@ function ec_users_search_events_for_marking( int $user_id, array $args = array()
 		$title_sql = 'p.post_title LIKE %s';
 	}
 
-	$where[]   = '(' . $title_sql . ' OR p.ID IN (
+	$match_sql = array( $title_sql );
+	$prepare[] = $like;
+
+	$compact_title = ec_users_build_compact_title_match( $query, $posts_table );
+	if ( null !== $compact_title ) {
+		$match_sql[] = $compact_title['sql'];
+		$prepare     = array_merge( $prepare, $compact_title['prepare'] );
+	}
+
+	// Terms: extrachill-search owns matching; LIKE only when it is unavailable.
+	$term_tt_ids = ec_users_marking_matched_term_ids( $query, $blog_id );
+	if ( null === $term_tt_ids ) {
+		$match_sql[] = 'p.ID IN (
 			SELECT tr2.object_id
 			FROM ' . $tr_table . ' tr2
 			INNER JOIN ' . $tt_table . ' tt2 ON tr2.term_taxonomy_id = tt2.term_taxonomy_id
 			INNER JOIN ' . $terms_table . ' t2 ON tt2.term_id = t2.term_id
 			WHERE tt2.taxonomy IN (\'artist\', \'venue\')
 			  AND t2.name LIKE %s
-		))';
-	$prepare[] = $like;
-	$prepare[] = $like;
+		)';
+		$prepare[]   = $like;
+	} elseif ( ! empty( $term_tt_ids ) ) {
+		$match_sql[] = 'p.ID IN ( SELECT tr2.object_id FROM ' . $tr_table . ' tr2 WHERE tr2.term_taxonomy_id IN (' . implode( ',', array_fill( 0, count( $term_tt_ids ), '%d' ) ) . ') )';
+		$prepare     = array_merge( $prepare, $term_tt_ids );
+	}
+
+	$where[] = '(' . implode( ' OR ', $match_sql ) . ')';
 
 	$where_sql = implode( ' AND ', $where );
 
