@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.74.0] - 2026-12-11
+
+### Added
+- split team role into pending / active / alumni with automatic lifecycle
+
 ## [0.73.1] - 2026-12-07
 
 ### Fixed
