@@ -1,5 +1,10 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.17.0] - 2026-12-11
+
+### Added
+- split team role into pending / active / alumni with automatic lifecycle
+
 ## [0.16.6] - 2026-12-07
 
 ### Fixed
