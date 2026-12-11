@@ -29,12 +29,30 @@ external_count="$(jq 'length' <<<"${releases}")"
 
 packages='{}'
 monorepo_count=0
+monorepo_lines=""
 # For a manual external-only run, monorepo packages are only rig inputs.
 if [ "${SCOPE}" = --outdated ] || [ "${GATE_BYPASSED}" != true ]; then
   monorepo="$(plan_file monorepo-plan)"
+  # Production runs releases only (#2465). Outside the explicit unreleased_ref
+  # override, every planned package must be its component's own release
+  # (<id>-vX.Y.Z). Homeboy reports the tag as "<tag> (<sha>) [notes]".
+  if [ "${MONOREPO_MODE:-release}" = release ]; then
+    unreleased="$(jq -r '
+      .data.results[] | select(.status == "planned")
+      | (.id | gsub("[.]"; "[.]")) as $id
+      | select((.deployed_ref // "") | (split(" ")[0] // "")
+          | test("^" + $id + "-v[0-9]+[.][0-9]+[.][0-9]+([.+-][0-9A-Za-z.+-]+)?$") | not)
+      | "\(.id) (\(.deployed_ref // "no ref"))"
+    ' "${monorepo}")"
+    if [ -n "${unreleased}" ]; then
+      echo "::error::Release-only deploy planned packages that are not their component's release; refusing to gate or ship: ${unreleased//$'\n'/, }" >&2
+      exit 1
+    fi
+  fi
   packages="$(jq -ce '.data.results | map({key: .id, value: {artifact_path, content_key}}) | from_entries' "${monorepo}")"
   if [ "${SCOPE}" = --outdated ]; then
     monorepo_count="$(jq '[.data.results[] | select(.status == "planned")] | length' "${monorepo}")"
+    monorepo_lines="$(jq -r '.data.results[] | select(.status == "planned") | "  - \(.id): \(.deployed_ref // "unknown ref")"' "${monorepo}")"
   fi
 fi
 
@@ -54,5 +72,6 @@ settings="$(jq -cn --argjson releases "${releases}" --argjson packages "${packag
   echo '## Deploy plan'
   echo "Dry run: ${DRY_RUN}"
   echo "- External (${SCOPE}): ${external_count} planned"
-  echo "- Monorepo (${SHA}): ${monorepo_count} planned"
+  echo "- Monorepo (${MONOREPO_LABEL:-${SHA}}): ${monorepo_count} planned"
+  [ -z "${monorepo_lines}" ] || echo "${monorepo_lines}"
 } >> "${GITHUB_STEP_SUMMARY}"
