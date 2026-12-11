@@ -23,4 +23,5 @@ parameters:
 		- ../extrachill-events/inc/core/VenueTierClassifier.php
 		- ../extrachill-network/inc/core/cross-site-rest.php
 		- ../extrachill-network/inc/taxonomy/genre.php
+		- ../extrachill-users/inc/team-members/lifecycle.php
 		- ../extrachill-users/inc/wp-admin-permissions.php

@@ -12,22 +12,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 require_once __DIR__ . '/team-members/role.php';
 require_once __DIR__ . '/team-experience/events.php';
+require_once __DIR__ . '/team-members/lifecycle.php';
 
 /**
  * Check team member status.
  *
- * The extra_chill_team WP role is the source of truth. A user is a
- * team member iff they hold the `access_studio` capability — granted
- * by the role on every site in the network. Super-admins always count
- * as team members regardless of role assignment.
- *
- * No fallback. No meta read. If the cap check fails, the user is not
- * a team member — full stop. The previous meta-based system was
- * retired by the one-time migration in inc/team-members/role.php.
- *
- * This is the source of truth for the `team` rung of the feature-rollout
- * ladder (ec_feature_available()). Slated for review during the gate-API
- * migration per Extra-Chill/extrachill-users#60 (pending homeboy#3075).
+ * Only the active tier on the main site counts. Super-admins always count,
+ * regardless of role assignment. For Studio access, check access_studio instead.
  *
  * @param int $user_id User ID (0 = current user).
  * @return bool
@@ -45,10 +36,7 @@ function ec_is_team_member( $user_id = 0 ) {
 		return true;
 	}
 
-	// access_studio is granted by the extra_chill_team role registered
-	// in inc/team-members/role.php.
-	// phpcs:ignore WordPress.WP.Capabilities.Unknown -- Custom cap registered by ec_users_register_team_role().
-	return user_can( $user_id, 'access_studio' );
+	return 'active' === ec_users_get_team_tier( (int) $user_id );
 }
 
 /**

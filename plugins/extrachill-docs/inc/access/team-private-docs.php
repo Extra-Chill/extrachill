@@ -3,7 +3,7 @@
  * Team-only documentation access.
  *
  * WordPress private Pages already provide the visibility boundary needed for
- * internal documentation. This maps the existing team access capability to
+ * internal documentation. This maps the active team role to
  * core's private-page read capability on the docs subsite only.
  *
  * @package ExtraChillDocs
@@ -23,7 +23,7 @@ defined( 'ABSPATH' ) || exit;
  * @return array<string,bool>
  */
 function extrachill_docs_grant_team_private_page_access( array $allcaps ): array {
-	if ( ! empty( $allcaps['access_studio'] ) ) {
+	if ( ! empty( $allcaps['extra_chill_team'] ) ) {
 		$allcaps['read_private_pages'] = true;
 	}
 

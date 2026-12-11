@@ -77,17 +77,6 @@ final class Access {
 	public const TIER_OPTION = 'ec_feature_tier_' . self::FEATURE;
 
 	/**
-	 * Capability used only when extrachill-users is not active, and so
-	 * `ec_feature_available()` is unavailable.
-	 *
-	 * `access_studio` is what `ec_is_team_member()` resolves against — the
-	 * platform's source of truth for the team tier. It previously pointed at
-	 * `access_roadie`, which was removed with Roadie
-	 * (Extra-Chill/extrachill-network#210) and which nothing read by then.
-	 */
-	private const FALLBACK_CAPABILITY = 'access_studio';
-
-	/**
 	 * Rollout resolver: `( string $feature, int $user_id ): bool`.
 	 *
 	 * @var callable|null
@@ -251,6 +240,8 @@ final class Access {
 			return (bool) ec_feature_available( self::FEATURE, $user_id );
 		}
 
-		return user_can( $user_id, self::FALLBACK_CAPABILITY );
+		// Without the rollout provider, use the default team tier, not Studio access.
+		$user = new \WP_User( $user_id, '', get_main_site_id() );
+		return user_can( $user_id, 'manage_options' ) || in_array( 'extra_chill_team', $user->roles, true );
 	}
 }

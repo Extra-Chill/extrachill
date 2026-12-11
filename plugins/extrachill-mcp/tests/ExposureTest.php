@@ -158,7 +158,8 @@ class ExposureTest extends WP_UnitTestCase {
 
 	public function test_substrate_call_filter_only_widens_for_exposed_abilities(): void {
 		$user_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
-		get_user_by( 'id', $user_id )->add_cap( 'access_studio' );
+		add_role( 'extra_chill_team', 'Extra Chill Team', array() );
+		get_user_by( 'id', $user_id )->add_role( 'extra_chill_team' );
 		wp_set_current_user( $user_id );
 
 		$access = new \ExtraChillMcp\Access();

@@ -9,8 +9,8 @@
  * `extrachill/read-review-submissions` abilities, which read the queue
  * through the helpers below.
  *
- * The queue is MAIN's pending posts by Extra Chill team members and
- * administrators. Studio provenance (`_ec_studio_submission`) enriches the
+ * The queue is MAIN's pending posts by active or pending Extra Chill team
+ * members and administrators. Studio provenance (`_ec_studio_submission`) enriches the
  * submitted timestamp when present, but is deliberately not an admission
  * rule: a failed or bypassed marker write must not make pending editorial
  * work invisible.
@@ -69,7 +69,7 @@ function ec_studio_review_queue_user_can_review_main( int $main_blog_id ): bool 
  * Fetch pending Studio submissions from main extrachill.com.
  *
  * Runs a WP_Query inside `switch_to_blog( main )` for pending posts authored by
- * Extra Chill team members or administrators. WordPress's pending status is the
+ * active or pending Extra Chill team members or administrators. WordPress's pending status is the
  * authoritative editorial handoff; Studio provenance is optional metadata and
  * must never gate visibility.
  *
@@ -94,7 +94,7 @@ function ec_studio_review_queue_fetch_submissions( int $main_blog_id ): array {
 	try {
 		$team_author_ids = get_users(
 			array(
-				'role__in' => array( 'extra_chill_team', 'administrator' ),
+				'role__in' => array( 'extra_chill_team', 'extra_chill_pending', 'administrator' ),
 				'fields'   => 'ID',
 			)
 		);

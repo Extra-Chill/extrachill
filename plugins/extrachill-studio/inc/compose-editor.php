@@ -65,7 +65,8 @@ function register_compose_context( array $contexts ): array {
 				return false;
 			}
 
-			if ( ! current_user_can( 'manage_options' ) && function_exists( 'ec_is_team_member' ) && ! ec_is_team_member() ) {
+			// phpcs:ignore WordPress.WP.Capabilities.Unknown -- Granted by extrachill-users to active and pending members.
+			if ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'access_studio' ) ) {
 				return false;
 			}
 

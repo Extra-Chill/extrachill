@@ -1,14 +1,9 @@
 <?php
 /**
- * Team Member WP Role
+ * Team membership roles and network assignment.
  *
- * Phase 1 of Extra-Chill/extrachill-users#45.
- *
- * The `extra_chill_team` role IS the source of truth for team
- * membership. It is registered on every site in the network and
- * assigned directly (via add_role/remove_role on the team-management
- * UI in extrachill-admin-tools); there is no derivation, no
- * synchronization, no parallel state.
+ * The main-site role is the source of truth for team tier. Roles are
+ * replicated across sites so WordPress capability checks work locally.
  *
  * Why a role and not a function-based gate:
  *   Native WP code paths (Gutenberg, REST permission callbacks, the
@@ -37,7 +32,28 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Role slug for the Extra Chill team WP role.
  */
-const EC_USERS_TEAM_ROLE = 'extra_chill_team';
+const EC_USERS_TEAM_ROLE       = 'extra_chill_team';
+const EC_USERS_TEAM_TIER_ROLES = array(
+	'active'  => EC_USERS_TEAM_ROLE,
+	'pending' => 'extra_chill_pending',
+	'alumni'  => 'extra_chill_alumni',
+);
+
+/**
+ * Read the assigned tier on the main site, independent of admin privileges.
+ *
+ * @param int $user_id User ID.
+ * @return string One of active, pending, alumni or none.
+ */
+function ec_users_get_team_tier( int $user_id ): string {
+	$user = new WP_User( $user_id, '', get_main_site_id() );
+	foreach ( EC_USERS_TEAM_TIER_ROLES as $tier => $role ) {
+		if ( in_array( $role, $user->roles, true ) ) {
+			return $tier;
+		}
+	}
+	return 'none';
+}
 
 /**
  * Returns the capability set granted by the team role.
@@ -109,36 +125,37 @@ function ec_users_get_team_role_label() {
 }
 
 /**
- * Register the team role on the current site.
+ * Register the team tier roles on the current site.
  *
- * Safe to call repeatedly: when the role already exists with the
- * current cap set the call is a single get_role() + array compare
- * (~2µs). When the cap set has drifted (e.g. a deploy added a new
- * capability), the role is removed and re-added with the fresh set.
+ * Existing definitions are only rewritten when capabilities drift.
  *
  * @return void
  */
 function ec_users_register_team_role() {
-	$caps = ec_users_get_team_role_caps();
+	$definitions = array(
+		'active'  => array( ec_users_get_team_role_label(), ec_users_get_team_role_caps() ),
+		'pending' => array(
+			__( 'Extra Chill Pending', 'extrachill-users' ),
+			array_fill_keys( array( 'read', 'upload_files', 'edit_posts', 'delete_posts', 'access_studio', 'submit_for_review' ), true ),
+		),
+		'alumni'  => array( __( 'Extra Chill Alumni', 'extrachill-users' ), array() ),
+	);
 
-	$existing = get_role( EC_USERS_TEAM_ROLE );
-	if ( $existing instanceof WP_Role ) {
-		$existing_caps = array_filter( $existing->capabilities );
+	foreach ( EC_USERS_TEAM_TIER_ROLES as $tier => $role ) {
+		list( $label, $caps ) = $definitions[ $tier ];
 
-		// Normalize for strict comparison: ksort both sides so key order
-		// doesn't produce a false-positive diff.
-		ksort( $existing_caps );
-		$desired_caps = $caps;
-		ksort( $desired_caps );
-
-		if ( $existing_caps !== $desired_caps ) {
-			remove_role( EC_USERS_TEAM_ROLE );
-			add_role( EC_USERS_TEAM_ROLE, ec_users_get_team_role_label(), $caps );
+		$existing = get_role( $role );
+		if ( $existing instanceof WP_Role ) {
+			$existing_caps = $existing->capabilities;
+			ksort( $existing_caps );
+			ksort( $caps );
+			if ( $existing_caps === $caps ) {
+				continue;
+			}
+			remove_role( $role );
 		}
-		return;
+		add_role( $role, $label, $caps );
 	}
-
-	add_role( EC_USERS_TEAM_ROLE, ec_users_get_team_role_label(), $caps );
 }
 
 /**
@@ -168,6 +185,10 @@ function ec_users_register_team_role_network_wide() {
  * @return int[]
  */
 function ec_users_get_network_site_ids() {
+	if ( ! is_multisite() ) {
+		return array( get_current_blog_id() );
+	}
+
 	if ( function_exists( 'ec_get_all_site_ids' ) ) {
 		return array_map( 'intval', ec_get_all_site_ids() );
 	}
@@ -176,15 +197,21 @@ function ec_users_get_network_site_ids() {
 		return array_map( 'intval', array_values( ec_get_blog_ids() ) );
 	}
 
-	return array_map( 'intval', get_sites( array( 'fields' => 'ids' ) ) );
+	return array_map(
+		'intval',
+		get_sites(
+			array(
+				'fields' => 'ids',
+				'number' => 0,
+			)
+		)
+	);
 }
 
 /**
  * Grant the team role to a user on every site in the network.
  *
- * Used by the team-management UI (extrachill-admin-tools) and the
- * one-time migration helper below. Pure write — no derivation, no
- * meta read.
+ * Compatibility wrapper used by the legacy migration and active-role backfill.
  *
  * Super-admins are skipped — they already have all caps via the
  * multisite cap layer, and giving them an extra role on every
@@ -203,52 +230,91 @@ function ec_users_get_network_site_ids() {
  * @return int[] Blog IDs the role was newly added to (already-present sites omitted).
  */
 function ec_users_grant_team_role( $user_id, $notify = true ) {
-	$user_id = (int) $user_id;
-	if ( $user_id <= 0 ) {
+	if ( (int) $user_id <= 0 || is_super_admin( $user_id ) ) {
 		return array();
 	}
 
-	if ( function_exists( 'is_super_admin' ) && is_super_admin( $user_id ) ) {
-		return array();
+	return ec_users_set_team_tier( (int) $user_id, 'active', $notify )['sites_added'];
+}
+
+/**
+ * Apply one tier across the network without touching unrelated roles or grants.
+ *
+ * @param int    $user_id User ID.
+ * @param string $tier    active, pending, alumni, or none.
+ * @param bool   $notify  Send the existing welcome email on a new grant of Studio access.
+ * @return array{sites_added: int[], sites_removed: int[]}
+ */
+function ec_users_set_team_tier( int $user_id, string $tier, bool $notify = false ): array {
+	$added          = array();
+	$removed        = array();
+	$active_added   = array();
+	$active_removed = array();
+	if ( $user_id <= 0 || ( 'none' !== $tier && ! isset( EC_USERS_TEAM_TIER_ROLES[ $tier ] ) ) || ! get_userdata( $user_id ) ) {
+		return array(
+			'sites_added'   => $added,
+			'sites_removed' => $removed,
+		);
 	}
 
-	$added = array();
-
-	foreach ( ec_users_get_network_site_ids() as $blog_id ) {
-		$blog_id = (int) $blog_id;
-		try {
+	$previous = ec_users_get_team_tier( $user_id );
+	$site_ids = is_multisite()
+		? get_sites(
+			array(
+				'network_id' => get_current_network_id(),
+				'fields'     => 'ids',
+				'number'     => 0,
+			)
+		)
+		: array( get_current_blog_id() );
+	foreach ( $site_ids as $blog_id ) {
+		$blog_id  = (int) $blog_id;
+		$switched = (int) get_current_blog_id() !== $blog_id;
+		if ( $switched ) {
 			switch_to_blog( $blog_id );
-
-			// Ensure the role exists before assignment. WP_User::add_role
-			// writes the role name into user meta without checking whether
-			// the role is registered — skipping this call could create a
-			// "ghost role" (assignment exists but no caps take effect) on
-			// a freshly-created subsite that hasn't run init yet.
+		}
+		try {
 			ec_users_register_team_role();
-
 			$user = new WP_User( $user_id );
-			if ( ! $user->exists() ) {
-				continue;
+			foreach ( EC_USERS_TEAM_TIER_ROLES as $other_tier => $role ) {
+				if ( ! in_array( $role, $user->roles, true ) || $tier === $other_tier ) {
+					continue;
+				}
+				$user->remove_role( $role );
+				$removed[ $blog_id ] = $blog_id;
+				if ( 'active' === $other_tier ) {
+					$active_removed[] = $blog_id;
+				}
 			}
-
-			if ( ! in_array( EC_USERS_TEAM_ROLE, (array) $user->roles, true ) ) {
-				$user->add_role( EC_USERS_TEAM_ROLE );
+			if ( 'none' !== $tier && ! in_array( EC_USERS_TEAM_TIER_ROLES[ $tier ], $user->roles, true ) ) {
+				$user->add_role( EC_USERS_TEAM_TIER_ROLES[ $tier ] );
 				$added[] = $blog_id;
+				if ( 'active' === $tier ) {
+					$active_added[] = $blog_id;
+				}
 			}
 		} finally {
-			restore_current_blog();
+			if ( $switched ) {
+				restore_current_blog();
+			}
 		}
+	}
+
+	// Date pending assignments so existing accounts receive a full invite window.
+	if ( 'pending' === $tier && 'pending' !== $previous && in_array( (int) get_main_site_id(), $added, true ) ) {
+		update_user_meta( $user_id, 'extrachill_team_pending_since', time() );
+	} elseif ( 'pending' !== $tier && $removed ) {
+		delete_user_meta( $user_id, 'extrachill_team_pending_since' );
 	}
 
 	// Emit team_member_added once per grant (not once per site) when the
 	// role was newly added on at least one site. Timestamps the adoption
 	// the legacy add_role() path never recorded (extrachill-users#127).
-	if ( ! empty( $added ) && function_exists( 'ec_users_emit_team_experience_event' ) ) {
-		ec_users_emit_team_experience_event(
-			EC_ANALYTICS_EVENT_TEAM_MEMBER_ADDED,
-			$user_id,
-			array( 'blog_ids' => $added )
-		);
+	if ( $active_added && function_exists( 'ec_users_emit_team_experience_event' ) ) {
+		ec_users_emit_team_experience_event( EC_ANALYTICS_EVENT_TEAM_MEMBER_ADDED, $user_id, array( 'blog_ids' => $active_added ) );
+	}
+	if ( $active_removed && function_exists( 'ec_users_emit_team_experience_event' ) ) {
+		ec_users_emit_team_experience_event( EC_ANALYTICS_EVENT_TEAM_MEMBER_REMOVED, $user_id, array( 'blog_ids' => $active_removed ) );
 	}
 
 	// Deliver a working credential to brand-new team members. Only fires
@@ -257,59 +323,24 @@ function ec_users_grant_team_role( $user_id, $notify = true ) {
 	// ec_maybe_send_team_welcome_email via session_tokens). At most one
 	// email per grant, never per blog. Suppressed during the legacy-meta
 	// migration ($notify = false). See extrachill-users#159.
-	if ( $notify && ! empty( $added ) && function_exists( 'ec_maybe_send_team_welcome_email' ) ) {
+	if ( $notify && $added && 'pending' !== $previous && in_array( $tier, array( 'pending', 'active' ), true ) && function_exists( 'ec_maybe_send_team_welcome_email' ) ) {
 		ec_maybe_send_team_welcome_email( $user_id );
 	}
 
-	return $added;
+	return array(
+		'sites_added'   => $added,
+		'sites_removed' => array_values( $removed ),
+	);
 }
 
 /**
- * Revoke the team role from a user on every site in the network.
- *
- * Pure write — counterpart to ec_users_grant_team_role.
+ * Clear a user's team tier across the network.
  *
  * @param int $user_id User ID.
  * @return int[] Blog IDs the role was removed from.
  */
 function ec_users_revoke_team_role( $user_id ) {
-	$user_id = (int) $user_id;
-	if ( $user_id <= 0 ) {
-		return array();
-	}
-
-	$removed = array();
-
-	foreach ( ec_users_get_network_site_ids() as $blog_id ) {
-		$blog_id = (int) $blog_id;
-		try {
-			switch_to_blog( $blog_id );
-
-			$user = new WP_User( $user_id );
-			if ( ! $user->exists() ) {
-				continue;
-			}
-
-			if ( in_array( EC_USERS_TEAM_ROLE, (array) $user->roles, true ) ) {
-				$user->remove_role( EC_USERS_TEAM_ROLE );
-				$removed[] = $blog_id;
-			}
-		} finally {
-			restore_current_blog();
-		}
-	}
-
-	// Emit team_member_removed once per revoke (not once per site) when the
-	// role was actually removed from at least one site (extrachill-users#127).
-	if ( ! empty( $removed ) && function_exists( 'ec_users_emit_team_experience_event' ) ) {
-		ec_users_emit_team_experience_event(
-			EC_ANALYTICS_EVENT_TEAM_MEMBER_REMOVED,
-			$user_id,
-			array( 'blog_ids' => $removed )
-		);
-	}
-
-	return $removed;
+	return ec_users_set_team_tier( (int) $user_id, 'none' )['sites_removed'];
 }
 
 /**
@@ -411,14 +442,8 @@ function ec_users_get_team_member_ids() {
 }
 
 /**
- * Assign the team role to every existing team member on one site.
- *
- * Mirrors the per-site body of ec_users_grant_team_role(): the role is
- * registered first (no ghost-role assignments), super-admins are
- * skipped, and the add is a no-op when the member already holds the
- * role on the site. No welcome email is ever sent from this path —
- * these are existing members being replicated, not new onboardings
- * ($notify = false semantics, #462).
+ * Replicate main-site tier assignments to a newly initialized site.
+ * Super-admins are skipped and no welcome email is sent.
  *
  * @param int $blog_id Target blog ID.
  * @return int[] User IDs the role was newly added to on the site.
@@ -429,15 +454,22 @@ function ec_users_assign_team_role_on_site( $blog_id ) {
 		return array();
 	}
 
-	$member_ids = ec_users_get_team_member_ids();
-	$added      = array();
+	$members = get_users(
+		array(
+			'blog_id'  => get_main_site_id(),
+			'role__in' => array_values( EC_USERS_TEAM_TIER_ROLES ),
+			'fields'   => 'ID',
+		)
+	);
+	$added   = array();
 
 	try {
 		switch_to_blog( $blog_id );
 
 		ec_users_register_team_role();
 
-		foreach ( $member_ids as $user_id ) {
+		foreach ( $members as $user_id ) {
+			$user_id = (int) $user_id;
 			if ( function_exists( 'is_super_admin' ) && is_super_admin( $user_id ) ) {
 				continue;
 			}
@@ -447,8 +479,9 @@ function ec_users_assign_team_role_on_site( $blog_id ) {
 				continue;
 			}
 
-			if ( ! in_array( EC_USERS_TEAM_ROLE, (array) $user->roles, true ) ) {
-				$user->add_role( EC_USERS_TEAM_ROLE );
+			$tier = ec_users_get_team_tier( $user_id );
+			if ( isset( EC_USERS_TEAM_TIER_ROLES[ $tier ] ) && ! in_array( EC_USERS_TEAM_TIER_ROLES[ $tier ], $user->roles, true ) ) {
+				$user->add_role( EC_USERS_TEAM_TIER_ROLES[ $tier ] );
 				$added[] = $user_id;
 			}
 		}
@@ -504,13 +537,7 @@ function ec_users_on_new_site_register_role( $new_site ) {
 add_action( 'wp_initialize_site', 'ec_users_on_new_site_register_role', 200 );
 
 /**
- * Idempotent safety net: ensure the role exists on the current site
- * with the current cap set.
- *
- * Runs early on every request via init at priority 5 (before any
- * other plugin's init handler that might cap-check). The function
- * self-debounces — when the role already exists with the desired
- * caps, the call is a single get_role() lookup (~2µs).
+ * Ensure the team tier roles exist before consumers check capabilities.
  *
  * @return void
  */
@@ -577,7 +604,7 @@ function ec_users_maybe_run_team_role_backfill() {
 add_action( 'admin_init', 'ec_users_maybe_run_team_role_backfill', 11 );
 
 /**
- * Hide the team role from the wp-admin user-edit single-role dropdown.
+ * Hide team tier roles from the wp-admin user-edit single-role dropdown.
  *
  * The wp-admin user-edit page uses a single-role SELECT that calls
  * WP_User::set_role() on save — which REPLACES the user's roles. If
@@ -594,7 +621,9 @@ add_action( 'admin_init', 'ec_users_maybe_run_team_role_backfill', 11 );
  * @return array<string,array> Filtered roles.
  */
 function ec_users_hide_team_role_from_editable_roles( $roles ) {
-	unset( $roles[ EC_USERS_TEAM_ROLE ] );
+	foreach ( EC_USERS_TEAM_TIER_ROLES as $role ) {
+		unset( $roles[ $role ] );
+	}
 	return $roles;
 }
 add_filter( 'editable_roles', 'ec_users_hide_team_role_from_editable_roles' );

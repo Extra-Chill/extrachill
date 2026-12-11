@@ -12,9 +12,13 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$is_logged_in   = is_user_logged_in();
-$can_check_team = function_exists( 'ec_is_team_member' );
-$can_access     = $is_logged_in && ( current_user_can( 'manage_options' ) || ( $can_check_team && ec_is_team_member() ) );
+$is_logged_in = is_user_logged_in();
+$can_access   = $is_logged_in && (
+	current_user_can( 'manage_options' )
+	|| current_user_can( 'access_studio' ) // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Active and pending Studio access.
+	|| ( function_exists( 'ec_studio_can_review_submissions' ) && ec_studio_can_review_submissions() )
+	|| ( function_exists( 'ec_users_can_review_team_claims' ) && ec_users_can_review_team_claims() )
+);
 
 extrachill_breadcrumbs();
 ?>

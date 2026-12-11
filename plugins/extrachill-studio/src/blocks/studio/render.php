@@ -45,7 +45,8 @@ if ( ! is_user_logged_in() ) {
 $can_review_submissions = function_exists( 'ec_studio_can_review_submissions' ) && ec_studio_can_review_submissions();
 $can_review_claims      = function_exists( 'ec_users_can_review_team_claims' ) && ec_users_can_review_team_claims();
 
-if ( ! current_user_can( 'manage_options' ) && ! ec_is_team_member() && ! $can_review_submissions && ! $can_review_claims ) :
+// phpcs:ignore WordPress.WP.Capabilities.Unknown -- Granted by extrachill-users to active and pending members.
+if ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'access_studio' ) && ! $can_review_submissions && ! $can_review_claims ) :
 	?>
 	<div <?php echo $wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- get_block_wrapper_attributes() returns escaped HTML attributes. ?> >
 		<div class="ec-studio-card ec-studio-card--denied notice notice-info">

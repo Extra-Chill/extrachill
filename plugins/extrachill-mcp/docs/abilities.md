@@ -7,7 +7,7 @@ Both wrap the Agents API substrate's local-only `agents/ability-search` and `age
 Both abilities use the same permission callback, `Access::permission_callback()` (`src/Access.php`), which delegates to `Access::is_authorized()`:
 
 1. A signed-in user is required.
-2. The `extrachill_mcp` rollout tier must allow that user, through `ec_feature_available()` (admin → team → public). The fallback is the `access_studio` capability when Extra Chill Users is not loaded.
+2. The `extrachill_mcp` rollout tier must allow that user, through `ec_feature_available()` (admin → team → public). Without Extra Chill Users, the fallback allows site admins and users with the active team role on the main site.
 3. The result then passes through the `extrachill_mcp_is_authorized` filter. Only a strict `true` admits.
 
 This gate controls whether a user can reach the meta-tools at all. It does not authorize the target ability: every target ability still runs its own `permission_callback` as the connected user.

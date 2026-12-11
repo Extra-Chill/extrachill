@@ -196,29 +196,20 @@ function ec_studio_post_looks_like_social_draft( int $post_id ): bool {
 }
 
 /**
- * Whether a user id holds the Extra Chill team role.
- *
- * Team members are the only people who use the compose pane, so a stranded
- * editorial post is authored by one of them. Delegates to the canonical
- * `ec_is_team_member( $user_id )` (extrachill-users) when available.
+ * Whether the author can use Studio Compose, including pending invitees.
  *
  * @since 0.20.1
  *
  * @param int $user_id Author user id.
- * @return bool True when the author is a team member.
+ * @return bool True when the author can use Studio Compose.
  */
 function ec_studio_author_is_team_member( int $user_id ): bool {
 	if ( $user_id <= 0 ) {
 		return false;
 	}
 
-	if ( function_exists( 'ec_is_team_member' ) ) {
-		return (bool) ec_is_team_member( $user_id );
-	}
-
-	// Fallback when extrachill-users isn't loaded: a user with edit_posts on a
-	// blog-12 editorial post is close enough to flag for review.
-	return user_can( $user_id, 'edit_posts' );
+	// phpcs:ignore WordPress.WP.Capabilities.Unknown -- Granted by extrachill-users to active and pending members.
+	return user_can( $user_id, 'manage_options' ) || user_can( $user_id, 'access_studio' );
 }
 
 /**

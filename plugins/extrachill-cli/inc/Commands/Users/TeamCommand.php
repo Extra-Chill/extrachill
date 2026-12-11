@@ -21,6 +21,66 @@ if ( ! defined( 'ABSPATH' ) ) {
 class TeamCommand {
 
 	/**
+	 * Set a user's team tier across the network.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <user-id>
+	 * : WordPress user ID.
+	 *
+	 * <tier>
+	 * : One of active, pending, alumni, or none.
+	 *
+	 * @param string[] $args User ID and tier.
+	 * @when after_wp_load
+	 */
+	public function tier( $args ) {
+		$ability = wp_has_ability( 'extrachill/manage-team-member' ) ? wp_get_ability( 'extrachill/manage-team-member' ) : null;
+		if ( ! $ability ) {
+			WP_CLI::error( 'extrachill-users plugin is required (ability not found).' );
+		}
+
+		$result = $ability->execute(
+			array(
+				'user_id' => (int) $args[0],
+				'action'  => 'tier',
+				'tier'    => $args[1],
+			)
+		);
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+		WP_CLI::success( $result['message'] );
+	}
+
+	/**
+	 * Run the daily team lifecycle sweep immediately.
+	 *
+	 * ## OPTIONS
+	 *
+	 * [--dry-run]
+	 * : Show proposed changes without applying them.
+	 *
+	 * @param string[] $args       Positional arguments (unused).
+	 * @param array    $assoc_args Command flags.
+	 * @when after_wp_load
+	 */
+	public function sweep( $args, $assoc_args ) {
+		if ( ! function_exists( 'ec_users_sweep_team_tiers' ) ) {
+			WP_CLI::error( 'extrachill-users plugin is required (team sweep not found).' );
+		}
+
+		$dry_run = (bool) WP_CLI\Utils\get_flag_value( $assoc_args, 'dry-run', false );
+		$changes = ec_users_sweep_team_tiers( $dry_run );
+		if ( ! $changes ) {
+			WP_CLI::log( 'No team tier changes.' );
+			return;
+		}
+		WP_CLI::log( $dry_run ? 'Proposed changes (dry run):' : 'Applied changes:' );
+		WP_CLI\Utils\format_items( 'table', $changes, array( 'user_id', 'from', 'to' ) );
+	}
+
+	/**
 	 * Show team-experience cohort stats.
 	 *
 	 * Thin wrapper over the extrachill/get-team-experience-stats ability:

@@ -4,7 +4,7 @@
  *
  * The extra_chill_team WP role is the source of truth for team
  * membership. No meta, no derivation. These tests verify the role
- * surface, the one-shot migration, and the cap-only shim semantics.
+ * surface, the one-shot migration, and the main-site role check.
  */
 
 class Test_Team_Role extends WP_UnitTestCase {
@@ -172,7 +172,7 @@ class Test_Team_Role extends WP_UnitTestCase {
 	}
 
 	// -----------------------------------------------------------------
-	// ec_is_team_member semantics (cap-only, no meta fallback)
+	// ec_is_team_member semantics (active role, no meta fallback)
 	// -----------------------------------------------------------------
 
 	public function test_is_team_member_with_role_returns_true(): void {

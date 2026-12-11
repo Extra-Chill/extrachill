@@ -181,12 +181,15 @@ The issue’s literal `extrachill/` is a dynamic-registration scanner artifact, 
 
 ### `extrachill/manage-team-member`
 
-- **Purpose:** Grant or revoke the extra_chill_team WordPress role for a user, network-wide.
-- **Input:** `user_id` (integer, **required**); `action` (string; enum ["force_add", "force_remove"], **required**).
-- **Output:** `{message, user_id, is_team_member, sites_added}` or `sites_removed` for removal.
+- **Purpose:** Set a user's team tier network-wide, preserving unrelated roles.
+- **Input:** `user_id` (integer, required); `action` (`tier`, `force_add`, or `force_remove`, required); `tier` (`active`, `pending`, `alumni`, or `none`, required for the `tier` action). The legacy actions map to `active` and `none` respectively.
+- **Output:** `{message, user_id, tier, is_team_member, sites_added, sites_removed}`.
 - **Permission:** Allows WP-CLI, or ActionScheduler present after `action_scheduler_before_execute` has fired, or `manage_network_options`.
 - **Exposure:** `show_in_rest: true`; REST `POST/PUT/PATCH /extrachill/v1/admin/team-members/{user_id}`.
-- **Side effects:** Grants or revokes the network-wide team role.
+- **CLI:** `wp extrachill users team tier <user-id> <tier>`.
+- **Side effects:** Applies the chosen role across sites, removing the other team tiers. For an invite to an existing account, set `pending`; for a new account, trusted network-admin or CLI provisioning with `registration_source: team_invite` starts it in `pending`. A public signup label does not grant a role.
+
+Pending users have Studio compose and submission access without active team privileges. Publishing a main-site post promotes the author to active. The daily main-site cron expires pending invites older than 90 days with no published post, and moves active users to alumni when they have neither a main-site publication nor page activity in the last 12 months. It logs changes and skips super-admins and users with a truthy `extrachill_team_tier_locked` meta value. Preview changes with `wp extrachill users team sweep --dry-run`.
 
 ### `extrachill/get-team-experience-stats`
 

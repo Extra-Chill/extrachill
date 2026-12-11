@@ -82,7 +82,7 @@ class Test_Team_Role_Network_Sync extends WP_UnitTestCase {
 			switch_to_blog( $new_blog_id );
 			$this->assertTrue(
 				user_can( $member_id, 'access_studio' ),
-				'Team member must pass access_studio on the new site (the exact gate ec_is_team_member / the MCP endpoint checks).'
+				'Team member must have Studio access on the new site.'
 			);
 		} finally {
 			restore_current_blog();

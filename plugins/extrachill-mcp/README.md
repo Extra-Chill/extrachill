@@ -51,7 +51,7 @@ This holds for input-dependent authorization too. Venue booking abilities resolv
 
 3. **The entitlement seam.** `extrachill_mcp_is_authorized` filters the tier's decision per account (`bool $authorized, WP_User $user`). Return `false` to require an entitlement such as a paid plan; return `true` to admit a named account during a narrower rollout. Only a strict `true` admits, and the filter never runs for a signed-out caller.
 
-Without extrachill-users the gate falls back to the `access_studio` capability (the team tier).
+Without extrachill-users the gate allows site admins and users with the active team role on the main site.
 
 The local-site hop runs the substrate's `agents/ability-call`, so `Access` also widens `agents_ability_call_permission` to the same audience, for exposed abilities only (`Abilities\Exposure`). It does **not** widen `agents_ability_search_permission`: `extrachill/ability-search` reads the registry directly through `Exposure`, while the substrate search lists hidden server-side primitives too.
 

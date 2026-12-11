@@ -55,6 +55,15 @@ function ec_get_user_badges( $user_id ) {
 		);
 	}
 
+	if ( function_exists( 'ec_users_get_team_tier' ) && 'alumni' === ec_users_get_team_tier( $user_id ) ) {
+		$badges[] = array(
+			'key'        => 'alumni',
+			'icon'       => 'users',
+			'class_name' => 'extrachill-team-member',
+			'title'      => __( 'Alumni', 'extrachill-users' ),
+		);
+	}
+
 	if ( function_exists( 'ec_is_supporter' ) && ec_is_supporter( $user_id ) ) {
 		$badges[] = array(
 			'key'        => 'supporter',

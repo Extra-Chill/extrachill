@@ -85,7 +85,7 @@ function extrachill_users_register_user_administration_abilities() {
 		),
 		'extrachill/manage-team-member'         => array(
 			'label'            => __( 'Manage Team Member', 'extrachill-users' ),
-			'description'      => __( 'Grant or revoke the extra_chill_team WordPress role for a user, network-wide.', 'extrachill-users' ),
+			'description'      => __( 'Set a user’s team tier network-wide.', 'extrachill-users' ),
 			'input_schema'     => array(
 				'type'       => 'object',
 				'properties' => array(
@@ -95,8 +95,13 @@ function extrachill_users_register_user_administration_abilities() {
 					),
 					'action'  => array(
 						'type'        => 'string',
-						'description' => __( 'Action to take: force_add to grant the role, force_remove to revoke it.', 'extrachill-users' ),
-						'enum'        => array( 'force_add', 'force_remove' ),
+						'description' => __( 'Use tier to set a tier, or the legacy aliases force_add (active) and force_remove (none).', 'extrachill-users' ),
+						'enum'        => array( 'tier', 'force_add', 'force_remove' ),
+					),
+					'tier'    => array(
+						'type'        => 'string',
+						'description' => __( 'Desired team tier (required for the tier action).', 'extrachill-users' ),
+						'enum'        => array( 'active', 'pending', 'alumni', 'none' ),
 					),
 				),
 				'required'   => array( 'user_id', 'action' ),
@@ -222,7 +227,12 @@ function extrachill_users_ability_sync_team_members() {
 	$sites_processed = 0;
 
 	foreach ( $team_user_ids as $user_id ) {
-		$sites_processed += count( ec_users_grant_team_role( $user_id ) );
+		$tier = ec_users_get_team_tier( $user_id );
+		if ( in_array( $tier, array( 'pending', 'alumni' ), true ) ) {
+			$sites_processed += count( ec_users_set_team_tier( $user_id, $tier )['sites_added'] );
+		} else {
+			$sites_processed += count( ec_users_grant_team_role( $user_id ) );
+		}
 	}
 
 	return array(
@@ -249,25 +259,29 @@ function extrachill_users_ability_manage_team_member( $input ) {
 	}
 
 	if ( 'force_add' === $action ) {
-		$sites = ec_users_grant_team_role( $user_id );
-		return array(
-			'message'        => sprintf( 'Team role granted on %d site(s).', count( $sites ) ),
-			'user_id'        => $user_id,
-			'is_team_member' => true,
-			'sites_added'    => $sites,
-		);
-	}
-	if ( 'force_remove' === $action ) {
-		$sites = ec_users_revoke_team_role( $user_id );
-		return array(
-			'message'        => sprintf( 'Team role revoked on %d site(s).', count( $sites ) ),
-			'user_id'        => $user_id,
-			'is_team_member' => false,
-			'sites_removed'  => $sites,
-		);
+		$tier = 'active';
+	} elseif ( 'force_remove' === $action ) {
+		$tier = 'none';
+	} elseif ( 'tier' === $action ) {
+		$tier = $input['tier'] ?? '';
+	} else {
+		return new WP_Error( 'invalid_action', 'Expected tier, force_add, or force_remove.', array( 'status' => 400 ) );
 	}
 
-	return new WP_Error( 'invalid_action', sprintf( 'Unknown action: %s. Expected force_add or force_remove.', $action ), array( 'status' => 400 ) );
+	if ( ! in_array( $tier, array( 'active', 'pending', 'alumni', 'none' ), true ) ) {
+		return new WP_Error( 'invalid_tier', 'Expected active, pending, alumni, or none.', array( 'status' => 400 ) );
+	}
+
+	$changes = ec_users_set_team_tier( $user_id, $tier, 'force_add' === $action || 'pending' === $tier );
+	return array_merge(
+		array(
+			'message'        => sprintf( 'Team tier set to %s.', $tier ),
+			'user_id'        => $user_id,
+			'tier'           => ec_users_get_team_tier( $user_id ),
+			'is_team_member' => ec_is_team_member( $user_id ),
+		),
+		$changes
+	);
 }
 
 /**

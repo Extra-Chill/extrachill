@@ -81,6 +81,10 @@ function extrachill_users_run_activation() {
  * Unschedules cron events.
  */
 function extrachill_users_run_deactivation() {
+	if ( is_main_site() ) {
+		wp_clear_scheduled_hook( 'extrachill_users_team_tier_sweep' );
+	}
+
 	$timestamp = wp_next_scheduled( 'extrachill_welcome_email_fallback' );
 	if ( $timestamp ) {
 		wp_unschedule_event( $timestamp, 'extrachill_welcome_email_fallback' );

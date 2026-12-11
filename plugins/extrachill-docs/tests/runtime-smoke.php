@@ -114,8 +114,10 @@ namespace {
 		}
 	};
 
-	$team_caps = extrachill_docs_grant_team_private_page_access( array( 'access_studio' => true ) );
-	$assert( ! empty( $team_caps['read_private_pages'] ), 'Studio access grants private docs access' );
+	$team_caps = extrachill_docs_grant_team_private_page_access( array( 'extra_chill_team' => true, 'access_studio' => true ) );
+	$assert( ! empty( $team_caps['read_private_pages'] ), 'Active team role grants private docs access' );
+	$pending_caps = extrachill_docs_grant_team_private_page_access( array( 'extra_chill_pending' => true, 'access_studio' => true ) );
+	$assert( empty( $pending_caps['read_private_pages'] ), 'Pending Studio access does not grant private docs access' );
 	$public_caps = extrachill_docs_grant_team_private_page_access( array( 'read' => true ) );
 	$assert( empty( $public_caps['read_private_pages'] ), 'ordinary readers do not gain private docs access' );
 
