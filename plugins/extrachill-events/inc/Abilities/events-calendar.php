@@ -202,15 +202,7 @@ function extrachill_events_ability_calendar( array $input ): array|\WP_Error {
 		return $response;
 	}
 
-	// data-machine-events already answered a zero-result search with its
-	// fallback filter (our callback in inc/core/search-suggestions.php):
-	// describe that fallback instead of retrying.
-	if ( ! empty( $result['fallback'] ) && function_exists( 'extrachill_events_calendar_describe_search_fallback' ) ) {
-		return extrachill_events_calendar_describe_search_fallback( $response, (string) $delegate_input['event_search'] );
-	}
-
-	// Zero results for a search: offer close names and retry once with the
-	// confident close match (shared matcher from extrachill-search).
+	// Offer close names on thin results or retry the full search on zero results.
 	return extrachill_events_calendar_apply_search_fallback(
 		$response,
 		(string) $delegate_input['event_search'],

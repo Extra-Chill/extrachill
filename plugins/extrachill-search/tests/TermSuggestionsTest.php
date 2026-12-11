@@ -3,7 +3,7 @@
  * WordPress integration tests for typo-tolerant term suggestions (extrachill#2101).
  *
  * Covers the shared matcher end to end on real term tables: candidate SQL,
- * hydration, empty-term filtering, cache invalidation, the ability, the
+ * hydration (including zero-count terms), cache invalidation, the ability, the
  * exact-name relevance boost and the suggestions template vocabulary.
  *
  * @package ExtraChill\Search
@@ -92,8 +92,19 @@ class TermSuggestionsTest extends WP_UnitTestCase {
 		$this->assertSame( 'fuzzy', $suggestions[0]['match'] );
 		$this->assertSame( 'artist', $suggestions[0]['taxonomy'] );
 		$this->assertSame( get_term_link( $ids['emancipator'], 'artist' ), $suggestions[0]['url'] );
-		$this->assertNotContains( $ids['empty'], wp_list_pluck( $suggestions, 'term_id' ), 'Empty terms are never suggested.' );
+		$this->assertContains( $ids['empty'], wp_list_pluck( $suggestions, 'term_id' ), 'Zero-count terms can rank below equally close tagged terms.' );
 		$this->assertSame( 'Emancipator', TermMatcher::plan( $suggestions, 0 )['fallback']['name'] );
+	}
+
+	public function test_untagged_artist_survives_candidate_lookup_and_hydration() {
+		$term_id = $this->term( 'Khruangbin', 'artist', 0 );
+
+		foreach ( array( 'kruangbin', 'khruangbinn' ) as $typo ) {
+			$suggestions = $this->suggest( $typo );
+			$this->assertSame( $term_id, $suggestions[0]['term_id'] );
+			$this->assertSame( 0, $suggestions[0]['count'] );
+			$this->assertSame( 'Khruangbin', TermMatcher::plan( $suggestions, 0 )['fallback']['name'] );
+		}
 	}
 
 	public function test_pour_hose_suggests_charleston_pour_house() {

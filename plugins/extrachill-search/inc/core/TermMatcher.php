@@ -459,24 +459,22 @@ final class TermMatcher {
 	}
 
 	/**
-	 * Order matched rows best first and drop empty terms.
+	 * Order matched rows best first, including terms with no tagged posts.
 	 *
 	 * @param array $rows  Rows from match_rows() with `count` (and ideally `taxonomy`).
 	 * @param int   $limit Maximum rows to return; 0 for all.
 	 * @return array
 	 */
 	public static function rank( array $rows, int $limit = 0 ): array {
-		$rows = array_values( array_filter( $rows, static fn( array $row ): bool => (int) ( $row['count'] ?? 0 ) > 0 ) );
-
 		usort(
 			$rows,
 			static function ( array $a, array $b ): int {
 				return array_merge(
 					self::sort_key( $a ),
-					array( -1 * (int) $a['count'], strlen( (string) $a['name'] ), (string) $a['name'] )
+					array( -1 * (int) ( $a['count'] ?? 0 ), strlen( (string) $a['name'] ), (string) $a['name'] )
 				) <=> array_merge(
 					self::sort_key( $b ),
-					array( -1 * (int) $b['count'], strlen( (string) $b['name'] ), (string) $b['name'] )
+					array( -1 * (int) ( $b['count'] ?? 0 ), strlen( (string) $b['name'] ), (string) $b['name'] )
 				);
 			}
 		);
@@ -531,7 +529,7 @@ final class TermMatcher {
 			return $top;
 		}
 
-		return (int) $top['count'] >= 3 * max( 1, (int) $next['count'] ) ? $top : null;
+		return (int) ( $top['count'] ?? 0 ) >= 3 * max( 1, (int) ( $next['count'] ?? 0 ) ) ? $top : null;
 	}
 
 	/**
@@ -575,9 +573,10 @@ final class TermMatcher {
 	 *
 	 * - entity: an artist/venue whose name is the query ("Artist: Lotus").
 	 * - fallback: when the exact search found nothing, a name equal to the
-	 *   query after normalization, or (when no entity has the typed name)
+	 *   query after normalization, or (when no term has the typed name)
 	 *   the one close match safe to search instead.
-	 * - did_you_mean: up to DID_YOU_MEAN_LIMIT (3) other close names when results are thin.
+	 * - did_you_mean: other close names for zero results, or one confident correction
+	 *   when there are a few results for a name that differs from the typed query.
 	 *
 	 * @param array $suggestions Ranked suggestions.
 	 * @param int   $exact_total Results for the query as typed.
@@ -592,17 +591,19 @@ final class TermMatcher {
 			}
 		}
 
-		$close    = self::close( $suggestions );
-		$fallback = null;
-		if ( 0 === $exact_total ) {
-			$fallback = self::normalized_correction( $suggestions );
-			if ( null === $fallback && null === $entity ) {
-				$fallback = self::confident( $close );
-			}
+		$close       = self::close( $suggestions );
+		$top         = reset( $suggestions );
+		$exact_match = 'exact' === ( $top['match'] ?? '' );
+		$correction  = null;
+		if ( ! $exact_match && $exact_total < self::DID_YOU_MEAN_THRESHOLD ) {
+			$correction = self::normalized_correction( $suggestions ) ?? self::confident( $close );
 		}
 
+		$fallback     = 0 === $exact_total ? $correction : null;
 		$did_you_mean = array();
-		if ( $exact_total < self::DID_YOU_MEAN_THRESHOLD ) {
+		if ( $exact_total > 0 && null !== $correction ) {
+			$did_you_mean[] = $correction;
+		} elseif ( 0 === $exact_total ) {
 			$seen = null === $fallback ? array() : array( strtolower( (string) $fallback['name'] ) => true );
 			foreach ( $close as $suggestion ) {
 				$key = strtolower( (string) $suggestion['name'] );

@@ -44,7 +44,7 @@ tm_check( 'normalize: accents and spacing', 'beyonce live' === TermMatcher::norm
 $emancipater = TermMatcher::score( 'Emancipater', $rows, 5 );
 tm_check( 'Emancipater: top suggestion is Emancipator', 'Emancipator' === ( $emancipater[0]['name'] ?? '' ) );
 tm_check( 'Emancipater: fuzzy, one edit', 'fuzzy' === $emancipater[0]['match'] && 1 === $emancipater[0]['distance'] );
-tm_check( 'Emancipater: empty terms are dropped', ! in_array( 'Emancipatr/artist', tm_names( $emancipater ), true ) );
+tm_check( 'Emancipater: count breaks a distance tie but zero-count terms remain eligible', array_search( 'Emancipatr/artist', tm_names( $emancipater ), true ) === 2 );
 $plan = TermMatcher::plan( $emancipater, 0 );
 tm_check( 'Emancipater: plan falls back to Emancipator', 'Emancipator' === ( $plan['fallback']['name'] ?? '' ) && 32089 === $plan['fallback']['term_taxonomy_id'] );
 tm_check( 'Emancipater: no entity row', null === $plan['entity'] );
@@ -90,6 +90,24 @@ $headhigh_space = TermMatcher::score( 'head high', $rows, 5 );
 tm_check( 'head high: normalized match for HEADHIGH', 'HEADHIGH/artist' === ( tm_names( $headhigh_space )[0] ?? '' ) && 'normalized' === $headhigh_space[0]['match'] );
 tm_check( 'head high: zero results re-run with the term spelling', 90008 === ( TermMatcher::plan( $headhigh_space, 0 )['fallback']['term_id'] ?? 0 ) );
 tm_check( 'head high: no correction when results exist', null === TermMatcher::plan( $headhigh_space, 4 )['fallback'] );
+
+// Production stoplight: retry at zero, suggest alongside sparse results, stay quiet at three or more.
+foreach ( array( 'kruangbin', 'khruangbinn', 'kikagaku moya' ) as $typo ) {
+	$name  = 'kikagaku moya' === $typo ? 'Kikagaku Moyo' : 'Khruangbin';
+	$slug  = strtolower( str_replace( ' ', '-', $name ) );
+	$rank  = TermMatcher::score( $typo, $rows );
+	$empty = TermMatcher::plan( $rank, 0 );
+	$thin  = TermMatcher::plan( $rank, 1 );
+	$full  = TermMatcher::plan( $rank, 3 );
+	tm_check( "{$typo}: candidate survives SQL anchors", TermMatcher::slug_has_anchor( $slug, TermMatcher::anchors( $typo ) ) );
+	tm_check( "{$typo}: zero results correct to {$name}", $name === ( $empty['fallback']['name'] ?? null ) );
+	tm_check( "{$typo}: preserve sparse results and suggest {$name}", null === $thin['fallback'] && array( $name ) === array_column( $thin['did_you_mean'], 'name' ) );
+	tm_check( "{$typo}: no suggestion with enough results", null === $full['fallback'] && array() === $full['did_you_mean'] );
+}
+$ambiguous = TermMatcher::score( 'kikagaku moya', array( array( 'name' => 'Kikagaku Moyo', 'count' => 1 ), array( 'name' => 'Kikagaku Moya', 'count' => 0 ) ) );
+tm_check( 'exact zero-count spelling beats a tagged fuzzy match and suppresses correction', 'exact' === $ambiguous[0]['match'] && array() === TermMatcher::plan( $ambiguous, 1 )['did_you_mean'] );
+$ambiguous = TermMatcher::score( 'kikagaku moya', array( array( 'name' => 'Kikagaku Moyo', 'count' => 1 ), array( 'name' => 'Kikagaku Moye', 'count' => 1 ) ) );
+tm_check( 'ambiguous spelling does not interrupt sparse results', array() === TermMatcher::plan( $ambiguous, 1 )['did_you_mean'] );
 
 // Short and nonsense queries.
 tm_check( 'ab: no suggestions', array() === TermMatcher::score( 'ab', $rows ) );

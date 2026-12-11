@@ -44,4 +44,6 @@ return array(
 	$row( 90007, 'Abba', 'artist', 3 ),
 	$row( 1495, 'Hed Hi Studio', 'venue', 17 ),
 	$row( 90008, 'HEADHIGH', 'artist', 1 ),
+	$row( 1453, 'Khruangbin', 'artist', 0 ),
+	$row( 90009, 'Kikagaku Moyo', 'artist', 1 ),
 );
