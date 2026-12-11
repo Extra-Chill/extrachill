@@ -18,6 +18,7 @@ final class AbilityErrorPreservationTest extends WP_UnitTestCase {
 		'extrachill/approve-artist-access',
 		'extrachill/generate-qr-code',
 		'extrachill/push-campaign',
+		'extrachill/socials-campaigns-save',
 	);
 
 	/** Register controlled abilities for representative adapters. */
@@ -153,6 +154,20 @@ final class AbilityErrorPreservationTest extends WP_UnitTestCase {
 		);
 	}
 
+	/** Campaign adapters preserve the feature gate and reject unknown write options. */
+	public function test_socials_preserves_feature_gate_and_rejects_unknown_keys() {
+		$error = $this->error( 'ec_socials_campaigns_unavailable', 'Team campaigns are coming soon.', 501, array() );
+		$this->ability_results['extrachill/socials-campaigns-save'] = $error;
+		$request = new WP_REST_Request( 'POST', '/extrachill/v1/socials/campaigns' );
+		$request->set_param( 'team_id', '17' );
+		$this->assertSame( $error, extrachill_api_socials_campaign_request( 'campaigns-save', $request ) );
+
+		$request->set_param( 'require_follow', true );
+		$result = extrachill_api_socials_campaign_request( 'campaigns-save', $request );
+		$this->assertWPError( $result );
+		$this->assertSame( 400, $result->get_error_data()['status'] );
+	}
+
 	/** Build a multi-code error with canonical status and metadata. */
 	private function error( $code, $message, $status, array $data ) {
 		$error = new WP_Error( $code, $message, array_merge( array( 'status' => $status ), $data ) );
@@ -167,17 +182,23 @@ final class AbilityErrorPreservationTest extends WP_UnitTestCase {
 			wp_unregister_ability( $ability_name );
 		}
 
-		$test = $this;
+		$test   = $this;
+		$schema = array( 'type' => 'object', 'additionalProperties' => true );
+		if ( 'extrachill/socials-campaigns-save' === $ability_name ) {
+			$schema = array(
+				'type'                 => 'object',
+				'properties'           => array( 'team_id' => array( 'type' => 'integer' ) ),
+				'required'             => array( 'team_id' ),
+				'additionalProperties' => false,
+			);
+		}
 		WP_Abilities_Registry::get_instance()->register(
 			$ability_name,
 			array(
 				'label'               => 'Test ' . $ability_name,
 				'description'         => 'Returns a controlled adapter result.',
 				'category'            => 'api-error-contract-tests',
-				'input_schema'        => array(
-					'type'                 => 'object',
-					'additionalProperties' => true,
-				),
+				'input_schema'        => $schema,
 				'output_schema'       => array( 'type' => 'object' ),
 				'permission_callback' => '__return_true',
 				'execute_callback'    => static function () use ( $test, $ability_name ) {

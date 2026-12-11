@@ -200,6 +200,9 @@ $context_id                            = wp_unique_id( 'ec-venue-settings-contex
 $editor_available                      = function_exists( 'ec_enqueue_link_page_editor' ) && ec_enqueue_link_page_editor();
 $context['link_page_editor_available'] = $editor_available;
 ?>
+<?php if ( $shop_seller && function_exists( 'ec_socials_screen_url' ) && function_exists( 'ec_socials_can_manage_team' ) && ec_socials_can_manage_team( $shop_seller[0], $shop_seller[1], $user_id ) ) : ?>
+	<p><a href="<?php echo esc_url( ec_socials_screen_url( $shop_seller[0], $shop_seller[1] ) ); ?>"><?php esc_html_e( 'Manage Social Media', 'extrachill-events' ); ?></a></p>
+<?php endif; ?>
 <div <?php echo $wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by get_block_wrapper_attributes(). ?>>
 	<div class="ec-venue-settings__root" data-context-id="<?php echo esc_attr( $context_id ); ?>">
 		<div class="ec-block-shell ec-block-shell--depth-0" aria-busy="true">

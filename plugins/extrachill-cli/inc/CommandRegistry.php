@@ -103,6 +103,7 @@ class CommandRegistry {
 
 			// Tools commands.
 			'extrachill tools qr'                         => Commands\Tools\QRCodeCommand::class,
+			'extrachill socials campaigns'                => Commands\Socials\CampaignsCommand::class,
 
 			// Artists commands.
 			'extrachill artists'                          => Commands\Artists\ArtistCommand::class,

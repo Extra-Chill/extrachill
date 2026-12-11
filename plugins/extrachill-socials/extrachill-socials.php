@@ -24,6 +24,13 @@ require_once __DIR__ . '/inc/owners.php';
 require_once __DIR__ . '/inc/accounts.php';
 require_once __DIR__ . '/inc/campaigns.php';
 require_once __DIR__ . '/inc/quotas.php';
+require_once __DIR__ . '/inc/campaign-abilities.php';
+require_once __DIR__ . '/inc/campaign-destination.php';
+require_once __DIR__ . '/inc/screen.php';
+
+add_action( 'wp_abilities_api_categories_init', 'ec_socials_register_ability_category' );
+add_action( 'wp_abilities_api_init', 'ec_socials_register_campaign_abilities' );
+add_action( 'template_redirect', 'ec_socials_render_screen', 1 );
 
 add_filter( 'datamachine_auth_owner_types', 'ec_socials_register_owner_types' );
 add_filter( 'datamachine_auth_can_use_owner_account', 'ec_socials_filter_use_owner_account', 10, 5 );

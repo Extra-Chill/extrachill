@@ -68,6 +68,10 @@ wp_enqueue_script(
 
 wp_localize_script( 'ec-artist-manager-frontend', 'ecArtistManagerConfig', $config );
 
+if ( function_exists( 'ec_socials_screen_url' ) && function_exists( 'ec_socials_can_manage_team' ) && ec_socials_can_manage_team( 'artist', $selected_artist_id, $current_user_id ) ) {
+	echo '<p><a href="' . esc_url( ec_socials_screen_url( 'artist', $selected_artist_id ) ) . '">' . esc_html__( 'Manage Social Media', 'extrachill-artist-platform' ) . '</a></p>';
+}
+
 // Render mount point
 $wrapper_attributes = get_block_wrapper_attributes( array(
 	'class' => 'ec-artist-manager',
