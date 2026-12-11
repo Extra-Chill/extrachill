@@ -8,11 +8,11 @@ An Extra Chill account gives you one sign-in for every Extra Chill site. You do 
 2. Enter an email address you can access and create a password of at least 8 characters. Enter the password again to confirm it.
 3. Submit the form. Complete first-time setup by choosing a username and any profile choices offered.
 
-Choose **Sign up with Google** to create an account with Google. This option is available on the sign-up form. If you already have an Extra Chill account with the same email address, Google sign-in connects to it. Otherwise, it creates a new account. On the sign-in form, choose **Continue with Google** and use the Google account connected to your Extra Chill account. The form may also offer other sign-in choices.
+**Sign up with Google** is always available on the sign-up form. Choose it to create an account with Google. If you already have an Extra Chill account with the same email address, Google sign-in connects to it. Otherwise, it creates a new account. On the sign-in form, **Continue with Google** is always available. Choose it and use the Google account connected to your Extra Chill account. The form may also offer other sign-in choices.
 
 ## Sign in
 
-Choose **Log In**, enter your username or email address and password, then submit the form. If you are on another Extra Chill site, sign in with the same account you already use. Choose **Continue with Google** to sign in with Google. This option is available on the sign-in form. The form may also offer other sign-in choices.
+Choose **Log In**, enter your username or email address and password, then submit the form. If you are on another Extra Chill site, sign in with the same account you already use. **Continue with Google** is always available on the sign-in form. Choose it to sign in with Google. The form may also offer other sign-in choices.
 
 ## If you cannot get in
 
