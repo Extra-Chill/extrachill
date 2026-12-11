@@ -12,7 +12,7 @@
  * `function_exists( 'ec_feature_available' )` is false here. Tests that need
  * a rollout tier inject a resolver that follows extrachill-users' documented
  * ladder (see tier_resolver()); the remaining tests exercise the fallback
- * path (`access_studio`), which is the real behavior for a site running this
+ * path (the active team role), which is the behavior for a site running this
  * plugin without extrachill-users.
  *
  * The `register_feature_ceiling()` regression tests exist because a prior
@@ -68,7 +68,7 @@ class AccessTest extends WP_UnitTestCase {
 				case 'public':
 					return true;
 				case 'team':
-					return $user_id > 0 && ( user_can( $user_id, 'manage_options' ) || user_can( $user_id, 'access_studio' ) );
+					return $user_id > 0 && ( user_can( $user_id, 'manage_options' ) || in_array( 'extra_chill_team', ( new WP_User( $user_id, '', get_main_site_id() ) )->roles, true ) );
 				default:
 					return $user_id > 0 && user_can( $user_id, 'manage_options' );
 			}
@@ -81,13 +81,21 @@ class AccessTest extends WP_UnitTestCase {
 
 	private function team_member(): int {
 		$user_id = $this->subscriber();
-		get_user_by( 'id', $user_id )->add_cap( 'access_studio' );
+		add_role( 'extra_chill_team', 'Extra Chill Team', array() );
+		get_user_by( 'id', $user_id )->add_role( 'extra_chill_team' );
 
 		return $user_id;
 	}
 
 	// -----------------------------------------------------------------
 	// Rollout tier.
+
+	public function test_studio_capability_alone_does_not_grant_mcp_access(): void {
+		$user_id = $this->subscriber();
+		get_user_by( 'id', $user_id )->add_cap( 'access_studio' );
+		wp_set_current_user( $user_id );
+		$this->assertFalse( $this->access->is_authorized() );
+	}
 	// -----------------------------------------------------------------
 
 	public function test_non_team_signed_in_user_is_authorized_when_tier_is_public(): void {

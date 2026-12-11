@@ -41,10 +41,10 @@ describe( 'Compose item GET proxy contract', () => {
 		).toHaveLength( 2 );
 	} );
 
-	it( 'fails closed when the requester is not an authorized team member', () => {
+	it( 'fails closed when the requester does not have Studio access', () => {
 		expect( permissionHandler ).toContain( '! is_user_logged_in()' );
 		expect( permissionHandler ).toContain(
-			"! function_exists( 'ec_is_team_member' ) || ! ec_is_team_member()"
+			"! current_user_can( 'access_studio' )"
 		);
 		expect( permissionHandler ).toContain( "array( 'status' => 403 )" );
 	} );

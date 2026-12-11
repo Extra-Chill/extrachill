@@ -90,8 +90,7 @@ function extrachill_users_can_delete_own_account() {
 /**
  * Whether an account is staff and therefore cannot self-delete.
  *
- * Refuses super admins, team members (extra_chill_team role / access_studio
- * cap via ec_is_team_member()), and anyone holding the administrator or team
+ * Refuses super admins, active team members, and anyone holding the administrator or team
  * role on any site in the network, including archived or spammed sites.
  *
  * @param int $user_id User ID.

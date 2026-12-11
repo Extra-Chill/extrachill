@@ -69,7 +69,7 @@ function ec_studio_can_acknowledge_guidelines(): bool {
 		return false;
 	}
 	return current_user_can( 'manage_options' )
-		|| ( function_exists( 'ec_is_team_member' ) && ec_is_team_member() )
+		|| current_user_can( 'access_studio' ) // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Active and pending Studio access.
 		|| ec_studio_can_review_submissions();
 }
 

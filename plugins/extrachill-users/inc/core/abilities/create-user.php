@@ -182,7 +182,7 @@ function extrachill_users_ability_create_user( $input ) {
 	$email               = isset( $input['email'] ) ? $input['email'] : '';
 	$from_join           = isset( $input['from_join'] ) ? (bool) $input['from_join'] : false;
 	$registration_page   = isset( $input['registration_page'] ) ? $input['registration_page'] : '';
-	$registration_source = isset( $input['registration_source'] ) ? $input['registration_source'] : '';
+	$registration_source = isset( $input['registration_source'] ) ? sanitize_text_field( (string) $input['registration_source'] ) : '';
 	$registration_method = isset( $input['registration_method'] ) ? $input['registration_method'] : '';
 	$role                = isset( $input['role'] ) ? sanitize_text_field( (string) $input['role'] ) : '';
 	$unclaimed           = ! empty( $input['unclaimed'] );
@@ -193,6 +193,10 @@ function extrachill_users_ability_create_user( $input ) {
 	if ( empty( $username ) || empty( $password ) || empty( $email ) ) {
 		return new WP_Error( 'missing_fields', 'Username, password, and email are required.' );
 	}
+
+	// Public signup supplies an attribution label too; it is not an invitation.
+	$is_team_invite = 'team_invite' === $registration_source
+		&& ( current_user_can( 'manage_network_options' ) || ( defined( 'WP_CLI' ) && WP_CLI ) );
 
 	// Switch to community blog if needed.
 	$current_blog_id   = get_current_blog_id();
@@ -286,6 +290,10 @@ function extrachill_users_ability_create_user( $input ) {
 		if ( $switched ) {
 			restore_current_blog();
 		}
+	}
+
+	if ( ! is_wp_error( $user_id ) && $is_team_invite ) {
+		ec_users_set_team_tier( (int) $user_id, 'pending', true );
 	}
 
 	if ( ! is_wp_error( $user_id ) && ! $provisioned ) {

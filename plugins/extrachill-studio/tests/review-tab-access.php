@@ -62,7 +62,7 @@ check( $blog === 12 && empty( $stack ), 'main context restored' );
 // Render the real block with the minimum WordPress presentation stubs.
 function wp_parse_args( $args, $defaults ) { return array_merge( $defaults, $args ); }
 function get_block_wrapper_attributes( $args ) { return ''; }
-function ec_is_team_member() { return true; }
+function ec_is_team_member() { return false; }
 function is_user_logged_in() { return true; }
 function wp_get_current_user() { return (object) array( 'display_name' => 'Reviewer' ); }
 function get_bloginfo( $key ) { return 'Studio'; }
@@ -73,11 +73,11 @@ function is_multisite() { return false; }
 function wp_json_encode( $value ) { return json_encode( $value ); }
 function esc_attr( $value ) { return htmlspecialchars( $value, ENT_QUOTES ); }
 function esc_url( $value ) { return $value; }
-$caps = array();
+$caps = array( 12 => array( 'access_studio' => true ) );
 ob_start();
 require __DIR__ . '/../src/blocks/studio/render.php';
 $output = ob_get_clean();
-check( str_contains( $output, 'data-can-review-submissions="false"' ) && ! str_contains( $output, 'data-can-review-submissions="true"' ), 'tab hidden without capability: render emits false' );
+check( str_contains( $output, 'data-can-review-submissions="false"' ) && ! str_contains( $output, 'data-can-review-submissions="true"' ), 'pending member can render Studio without gaining review access' );
 $tabs = file_get_contents( __DIR__ . '/../src/blocks/studio/app/tabs.ts' );
 check( str_contains( $tabs, 'canReviewSubmissions = false' ) && str_contains( $tabs, 'canReviewClaims = false' ) && str_contains( $tabs, 'if ( canReviewSubmissions || canReviewClaims )' ), 'tab registration defaults closed and is conditional' );
 check( str_contains( $output, 'data-can-review-claims="false"' ), 'claims queue hidden without the claim review helper' );

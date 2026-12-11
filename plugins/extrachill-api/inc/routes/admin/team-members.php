@@ -66,9 +66,11 @@ function extrachill_api_register_team_member_routes() {
 					'required'          => true,
 					'type'              => 'string',
 					'sanitize_callback' => 'sanitize_text_field',
-					'validate_callback' => function ( $value ) {
-						return in_array( $value, array( 'force_add', 'force_remove', 'reset_auto' ), true );
-					},
+					'enum'              => array( 'tier', 'force_add', 'force_remove' ),
+				),
+				'tier'    => array(
+					'type' => 'string',
+					'enum' => array( 'active', 'pending', 'alumni', 'none' ),
 				),
 			),
 		)
@@ -120,30 +122,17 @@ function extrachill_api_get_team_members( $request ) {
 	$users      = $user_query->get_results();
 	$total      = $user_query->get_total();
 
-	// Team membership is sourced from the extra_chill_team WP role.
-	// We check role membership on the main blog (extrachill.com) as the
-	// canonical site — the role is synced network-wide so any subsite
-	// would give the same answer, but main is the deterministic choice.
-	$main_blog_id = (int) ec_get_blog_id( 'main' );
-
 	$formatted_users = array();
 	foreach ( $users as $user ) {
-		$user_id = $user->ID;
-
-		try {
-			switch_to_blog( $main_blog_id );
-			$user_on_main   = new WP_User( $user_id );
-			$is_team_member = $user_on_main->exists()
-				&& in_array( 'extra_chill_team', (array) $user_on_main->roles, true );
-		} finally {
-			restore_current_blog();
-		}
+		$user_id = (int) $user->ID;
+		$tier    = function_exists( 'ec_users_get_team_tier' ) ? ec_users_get_team_tier( $user_id ) : 'none';
 
 		$formatted_users[] = array(
 			'ID'             => $user_id,
 			'user_login'     => $user->user_login,
 			'user_email'     => $user->user_email,
-			'is_team_member' => $is_team_member,
+			'is_team_member' => 'active' === $tier || is_super_admin( $user_id ),
+			'tier'           => $tier,
 		);
 	}
 
@@ -194,12 +183,14 @@ function extrachill_api_manage_team_member( $request ) {
 		return new WP_Error( 'ability_not_found', 'Team members ability is not available.', array( 'status' => 500 ) );
 	}
 
-	$result = $ability->execute(
-		array(
-			'user_id' => absint( $request->get_param( 'user_id' ) ),
-			'action'  => $request->get_param( 'action' ),
-		)
+	$input = array(
+		'user_id' => absint( $request->get_param( 'user_id' ) ),
+		'action'  => $request->get_param( 'action' ),
 	);
+	if ( $request->has_param( 'tier' ) ) {
+		$input['tier'] = $request->get_param( 'tier' );
+	}
+	$result = $ability->execute( $input );
 
 	if ( is_wp_error( $result ) ) {
 		return $result;

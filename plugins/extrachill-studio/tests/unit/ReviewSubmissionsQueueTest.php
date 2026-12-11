@@ -49,16 +49,16 @@ class Test_Review_Submissions_Queue extends WP_UnitTestCase {
 		$this->assertNotFalse( has_action( 'init', 'ec_studio_review_queue_clear_legacy_notification_cron' ) );
 	}
 
-	public function test_list_admits_pending_team_post_without_studio_marker(): void {
+	public function test_list_admits_invitees_pending_post_without_studio_marker(): void {
 		$main = (int) ec_get_blog_id( 'main' );
 		$this->assertGreaterThan( 0, $main );
 
 		switch_to_blog( $main );
 		try {
-			if ( ! get_role( 'extra_chill_team' ) ) {
-				add_role( 'extra_chill_team', 'Extra Chill Team', array( 'read' => true ) );
+			if ( ! get_role( 'extra_chill_pending' ) ) {
+				add_role( 'extra_chill_pending', 'Extra Chill Pending', array( 'read' => true ) );
 			}
-			$author_id   = self::factory()->user->create( array( 'role' => 'extra_chill_team' ) );
+			$author_id   = self::factory()->user->create( array( 'role' => 'extra_chill_pending' ) );
 			$outsider_id = self::factory()->user->create( array( 'role' => 'author' ) );
 			$reviewer_id = self::factory()->user->create( array( 'role' => 'editor' ) );
 

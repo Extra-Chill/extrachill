@@ -348,9 +348,8 @@ function ec_studio_compose_record_guard_rejection( string $method, string $route
 /**
  * Permission check for the compose proxy routes.
  *
- * Mirrors the team-gating used by the compose editor surface itself
- * (compose-editor.php / render.php): the caller must be a logged-in
- * administrator or Extra Chill team member. The actual write on main is
+ * Mirrors the Studio access gate used by the compose editor itself:
+ * the caller must be a signed-in administrator or have access_studio. The actual write on main is
  * still performed under the user's own auth via the cross-site primitive,
  * so main's core capability checks apply a second time.
  *
@@ -367,10 +366,11 @@ function ec_studio_compose_permission_check() {
 		);
 	}
 
-	if ( ! current_user_can( 'manage_options' ) && ( ! function_exists( 'ec_is_team_member' ) || ! ec_is_team_member() ) ) {
+	// phpcs:ignore WordPress.WP.Capabilities.Unknown -- Granted by extrachill-users to active and pending members.
+	if ( ! current_user_can( 'manage_options' ) && ! current_user_can( 'access_studio' ) ) {
 		return new \WP_Error(
 			'rest_forbidden',
-			__( 'Studio is available to Extra Chill team members only.', 'extrachill-studio' ),
+			__( 'You do not have access to Studio.', 'extrachill-studio' ),
 			array( 'status' => 403 )
 		);
 	}

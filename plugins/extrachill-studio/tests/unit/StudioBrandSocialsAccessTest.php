@@ -4,7 +4,7 @@
  *
  * Ports the standalone tests/studio-brand-socials-access.php harness to real
  * WordPress: real users, real capabilities, and the real Extra Chill team
- * gate (access_studio capability via ec_is_team_member).
+ * gate (access_studio alone does not grant brand socials access).
  *
  * @package ExtraChillStudio
  */
@@ -32,7 +32,7 @@ class Test_Studio_Brand_Socials_Access extends WP_UnitTestCase {
 	private function create_team_member( array $extra_caps = array() ): int {
 		$user_id = self::factory()->user->create( array( 'role' => 'subscriber' ) );
 		$user    = new WP_User( $user_id );
-		// access_studio is the capability ec_is_team_member() checks.
+		// Studio access alone is not a brand-socials grant.
 		$user->add_cap( 'access_studio' );
 		foreach ( $extra_caps as $cap ) {
 			$user->add_cap( $cap );

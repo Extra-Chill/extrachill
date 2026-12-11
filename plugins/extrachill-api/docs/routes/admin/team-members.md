@@ -1,6 +1,6 @@
 # Team Member Management
 
-Manage team membership across the multisite network. Team membership is stored as the `extra_chill_team` WordPress role, registered on every site and assigned/removed directly via this API.
+Manage team tiers across the multisite network. Each assigned tier maps to a WordPress role.
 
 ## Endpoints
 
@@ -24,7 +24,8 @@ Manage team membership across the multisite network. Team membership is stored a
       "ID": 123,
       "user_login": "username",
       "user_email": "user@example.com",
-      "is_team_member": true
+      "is_team_member": true,
+      "tier": "active"
     }
   ],
   "total": 45,
@@ -33,7 +34,7 @@ Manage team membership across the multisite network. Team membership is stored a
 ```
 
 **Implementation Details**:
-- `is_team_member` is true iff the user holds the `extra_chill_team` role on the main blog (extrachill.com). The role is synced network-wide, so the main-blog check is the canonical answer.
+- `tier` is the assigned tier on the main site (`active`, `pending`, `alumni`, or `none`). `is_team_member` is true for active team members and super-admins.
 
 **File**: `inc/routes/admin/team-members.php`
 
@@ -68,27 +69,32 @@ Manage team membership across the multisite network. Team membership is stored a
 
 **Endpoint**: `PUT /wp-json/extrachill/v1/admin/team-members/{user_id}`
 
-**Purpose**: Grant or revoke the team role for a specific user, network-wide.
+**Purpose**: Set the team tier for a specific user, network-wide.
 
 **Permission**: Requires `manage_network_options` capability
 
 **Parameters**:
 - `user_id` (integer, required) - The user ID to manage
-- `action` (string, required) - One of: `force_add`, `force_remove`
+- `action` (string, required) - One of: `tier`, `force_add`, `force_remove`
+- `tier` (string, required for `action: tier`) - One of: `active`, `pending`, `alumni`, `none`
 
 **Request Example**:
 ```json
 {
-  "action": "force_add"
+  "action": "tier",
+  "tier": "pending"
 }
 ```
 
 **Response** (HTTP 200):
 ```json
 {
-  "message": "Team role granted on 9 site(s).",
+  "message": "Team tier set to pending.",
   "user_id": 123,
-  "is_team_member": true
+  "tier": "pending",
+  "is_team_member": false,
+  "sites_added": [1, 2],
+  "sites_removed": []
 }
 ```
 
@@ -96,8 +102,9 @@ Manage team membership across the multisite network. Team membership is stored a
 
 | Action | Effect |
 |--------|--------|
-| `force_add` | Grants the `extra_chill_team` role on every site in the network |
-| `force_remove` | Removes the `extra_chill_team` role from every site in the network |
+| `tier` | Sets the requested tier and removes the other team roles on every site |
+| `force_add` | Alias for `active` |
+| `force_remove` | Alias for `none` |
 
 **Error Responses**:
 - `400` - Missing user_id or invalid action
@@ -105,8 +112,7 @@ Manage team membership across the multisite network. Team membership is stored a
 - `403` - Permission denied
 
 **Implementation Details**:
-- Wraps the `extrachill/manage-team-member` ability registered by `extrachill-users`. Backed by `ec_users_grant_team_role()` / `ec_users_revoke_team_role()` from `extrachill-users`.
-- The previous `reset_auto` action is gone — there is no auto-derivation step anymore. The role IS the state.
+- Wraps the `extrachill/manage-team-member` ability registered by `extrachill-users`. Other WordPress roles are unchanged.
 
 **File**: `inc/routes/admin/team-members.php`
 
@@ -114,23 +120,15 @@ Manage team membership across the multisite network. Team membership is stored a
 
 ## Architecture Notes
 
-**Source of truth**: The `extra_chill_team` WordPress role on every site in the network. Role assignments are written directly by the management endpoints above. There is no auxiliary `user_meta` layer.
-
-**Capabilities granted by the role**:
-- Standard WP: `read`, `upload_files`, `edit_posts`, `edit_published_posts`, `edit_others_posts`, `delete_posts`
-- Custom EC: `access_studio`, `access_roadie`, `access_transcribe`, `access_events_admin`, `submit_for_review`
+**Source of truth**: The main-site role (`extra_chill_team`, `extra_chill_pending`, or `extra_chill_alumni`). Tier assignments replicate to other sites.
 
 **Integration pattern**:
 ```php
 // Check if user is a team member (via shim — recommended for forward-compat)
 $is_team = function_exists( 'ec_is_team_member' ) && ec_is_team_member( $user_id );
 
-// Or check directly via capability
-$is_team = user_can( $user_id, 'access_studio' );
-
-// Or check role membership directly
-$user    = new WP_User( $user_id );
-$is_team = in_array( 'extra_chill_team', (array) $user->roles, true );
+// Studio access is broader than active team membership.
+$can_use_studio = user_can( $user_id, 'access_studio' );
 ```
 
 **Related Endpoints**:
