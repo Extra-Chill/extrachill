@@ -99,7 +99,7 @@ function extrachill_analytics_calendar_query_report( int $days, int $blog_id, in
  *
  * @param int $days    Days to look back (1–90, including today, UTC).
  * @param int $blog_id Site ID, or zero for the network.
- * @return Generator<int, array{data: array<string, mixed>, visitor_id: string}> Human rows: decoded event_data and visitor ID.
+ * @return Generator<int, array{data: array<string, mixed>, visitor_id: string, blog_id: int, source_url: string}> Human rows and their source.
  */
 function extrachill_analytics_calendar_query_human_rows( int $days, int $blog_id ): Generator {
 	$days = max( 1, min( 90, $days ) );
@@ -122,10 +122,92 @@ function extrachill_analytics_calendar_query_human_rows( int $days, int $blog_id
 			yield array(
 				'data'       => $data,
 				'visitor_id' => (string) ( $row->visitor_id ?? '' ),
+				'blog_id'    => (int) $row->blog_id,
+				'source_url' => (string) $row->source_url,
 			);
 		}
 		$page_count = count( $rows );
 	} while ( $page_count === $args['limit'] );
+}
+
+/**
+ * Rank empty calendar landings per site and landing context.
+ *
+ * Use recorded archive slugs rather than attributing an initial landing to
+ * its selected filters. Otherwise use the query-free source path. A missing
+ * path is kept in an unattributed page bucket, not merged with the homepage.
+ *
+ * @param int $days  UTC days to look back, including today.
+ * @param int $limit Maximum groups to return, or 0 for all.
+ * @return array<int, array{blog_id:int,context_type:string,context:string,visits:int,unique_visitors:int,fallback_shown:int,fallback_not_shown:int,fallback_unknown:int}> Ranked groups.
+ */
+function extrachill_analytics_calendar_empty_landings( int $days, int $limit ): array {
+	$buckets = array();
+	foreach ( extrachill_analytics_calendar_query_human_rows( $days, 0 ) as $row ) {
+		$data = $row['data'];
+		if ( 'initial' !== $data['trigger'] || 0 !== ( $data['result_count'] ?? null ) ) {
+			continue;
+		}
+
+		$type    = $data['archive_taxonomy'] ?? '';
+		$context = $data['archive_term'] ?? '';
+		if ( ! in_array( $type, array( 'venue', 'artist', 'location' ), true ) || ! is_string( $context ) || '' === $context ) {
+			$type    = 'page';
+			$path    = extrachill_analytics_normalize_route_path( $row['source_url'] );
+			$trimmed = rtrim( $path, '/' );
+			$context = '' !== $path && '' === $trimmed ? '/' : $trimmed;
+		}
+
+		$key = $row['blog_id'] . ':' . $type . ':' . $context;
+		if ( ! isset( $buckets[ $key ] ) ) {
+			$buckets[ $key ] = array(
+				'blog_id'            => $row['blog_id'],
+				'context_type'       => $type,
+				'context'            => $context,
+				'visits'             => 0,
+				'fallback_shown'     => 0,
+				'fallback_not_shown' => 0,
+				'fallback_unknown'   => 0,
+				'visitors'           => array(),
+			);
+		}
+		++$buckets[ $key ]['visits'];
+		if ( '' !== $row['visitor_id'] ) {
+			$buckets[ $key ]['visitors'][ $row['visitor_id'] ] = true;
+		}
+		$fallback = $data['fallback_shown'] ?? null;
+		if ( true === $fallback ) {
+			++$buckets[ $key ]['fallback_shown'];
+		} elseif ( false === $fallback ) {
+			++$buckets[ $key ]['fallback_not_shown'];
+		} else {
+			++$buckets[ $key ]['fallback_unknown'];
+		}
+	}
+
+	$result = array();
+	foreach ( $buckets as $bucket ) {
+		$bucket['unique_visitors'] = count( $bucket['visitors'] );
+		unset( $bucket['visitors'] );
+		$result[] = $bucket;
+	}
+	usort(
+		$result,
+		static function ( array $a, array $b ): int {
+			$visits = $b['visits'] <=> $a['visits'];
+			if ( 0 !== $visits ) {
+				return $visits;
+			}
+			$site = $a['blog_id'] <=> $b['blog_id'];
+			if ( 0 !== $site ) {
+				return $site;
+			}
+			$type = strcmp( $a['context_type'], $b['context_type'] );
+			return 0 !== $type ? $type : strcmp( $a['context'], $b['context'] );
+		}
+	);
+
+	return $limit > 0 ? array_slice( $result, 0, $limit ) : $result;
 }
 
 /**

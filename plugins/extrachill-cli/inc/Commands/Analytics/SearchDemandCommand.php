@@ -4,7 +4,7 @@
  *
  * Thin wrapper over the extrachill/get-search-demand-gaps ability: zero-result
  * terms from site, calendar and My Shows search, classified as typo,
- * known_place or gap (coverage expansion candidate).
+ * known_place or gap (coverage expansion candidate), or empty calendar landings.
  *
  * @package ExtraChill\CLI\Commands\Analytics
  */
@@ -21,12 +21,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 class SearchDemandCommand {
 
 	/**
-	 * Show zero-result search demand classified as typo, known_place or gap.
+	 * Show classified zero-result search demand or ranked empty calendar landings.
 	 *
 	 * Gaps are the expansion worklist: places, artists, venues and festivals
 	 * people searched for that we do not cover.
 	 *
 	 * ## OPTIONS
+	 *
+	 * [--report=<report>]
+	 * : Choose classified search gaps or empty calendar landings.
+	 * ---
+	 * default: gaps
+	 * options:
+	 *   - gaps
+	 *   - empty-landings
+	 * ---
 	 *
 	 * [--days=<days>]
 	 * : UTC days to report, including today (1-90).
@@ -35,7 +44,7 @@ class SearchDemandCommand {
 	 * ---
 	 *
 	 * [--limit=<limit>]
-	 * : Maximum terms to show. 0 for unlimited.
+	 * : Maximum rows to show. 0 for unlimited.
 	 * ---
 	 * default: 0
 	 * ---
@@ -53,6 +62,7 @@ class SearchDemandCommand {
 	 *
 	 *     wp extrachill analytics search-demand
 	 *     wp extrachill analytics search-demand --days=7 --format=json
+	 *     wp extrachill analytics search-demand --report=empty-landings --limit=20
 	 *
 	 * @subcommand __default
 	 * @when after_wp_load
@@ -63,14 +73,22 @@ class SearchDemandCommand {
 			WP_CLI::error( 'extrachill/get-search-demand-gaps ability not found. Is extrachill-analytics active and up to date?' );
 		}
 
-		$result = $ability->execute(
-			array(
-				'days'  => (int) ( $assoc_args['days'] ?? 30 ),
-				'limit' => (int) ( $assoc_args['limit'] ?? 0 ),
-			)
+		$report = $assoc_args['report'] ?? 'gaps';
+		$input  = array(
+			'days'  => (int) ( $assoc_args['days'] ?? 30 ),
+			'limit' => (int) ( $assoc_args['limit'] ?? 0 ),
 		);
+		if ( 'gaps' !== $report ) {
+			$input['report'] = $report;
+		}
+
+		$result = $ability->execute( $input );
 		if ( is_wp_error( $result ) ) {
 			WP_CLI::error( $result->get_error_message() );
+		}
+
+		if ( 'empty-landings' === $report && ! isset( $result['empty_landings'] ) ) {
+			WP_CLI::error( 'Empty landings report not available. Is extrachill-analytics up to date?' );
 		}
 
 		if ( 'json' === ( $assoc_args['format'] ?? 'table' ) ) {
@@ -80,6 +98,16 @@ class SearchDemandCommand {
 				return;
 			}
 			WP_CLI::line( $json );
+			return;
+		}
+
+		if ( 'empty-landings' === $report ) {
+			WP_CLI::log( sprintf( 'Empty calendar landings — %s', $result['period'] ?? '' ) );
+			if ( empty( $result['empty_landings'] ) ) {
+				WP_CLI::log( 'No empty calendar landings found.' );
+				return;
+			}
+			Utils\format_items( 'table', $result['empty_landings'], array( 'blog_id', 'context_type', 'context', 'visits', 'unique_visitors', 'fallback_shown', 'fallback_not_shown', 'fallback_unknown' ) );
 			return;
 		}
 

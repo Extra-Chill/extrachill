@@ -269,6 +269,7 @@ wp extrachill analytics summary
 wp extrachill analytics search-gaps
 wp extrachill analytics calendar-queries --days=30
 wp extrachill analytics search-demand --days=30
+wp extrachill analytics search-demand --report=empty-landings --limit=20
 wp extrachill analytics retention
 wp extrachill analytics display-preferences --site=all
 wp extrachill analytics errors

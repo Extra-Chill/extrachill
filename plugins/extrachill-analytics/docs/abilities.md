@@ -184,10 +184,11 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 ### `extrachill/get-search-demand-gaps`
 
 - **Purpose:** Merges bot-filtered zero-result terms from site search (`search`), calendar search (`calendar_query`) and My Shows quick-add search (`my_shows_search`) and classifies each with the extrachill-search TermMatcher: `typo` (confident match, matched name included), `known_place` (matched `location` with few upcoming events, event count included) or `gap` (no match: expansion candidate).
-- **Input:** `days` (integer, optional): UTC days, 1-90. [default 30]; `limit` (integer, optional): Maximum terms, 0 for all. [default 0]; `few_events` (integer, optional): Upcoming-event ceiling for `known_place`. [default 5].
-- **Output:** `object {terms: array of {term, count, unique_visitors, sources, source_counts, classification, matched, event_count, suggested_action}, totals: {terms, searches, typo, known_place, gap}, days, period, as_of}`.
+- **Input:** `report` (string, optional): `gaps` (default) or `empty-landings`; `days` (integer, optional): UTC days including today, 1–90 (default 30); `limit` (integer, optional): Maximum ranked rows, 0 for all (default 0); `few_events` (integer, optional, `gaps` only): Upcoming-event ceiling for `known_place` (default 5).
+- **Output:** Both reports return `days`, `period`, and `as_of`. `gaps` returns `terms` (`term`, `count`, `unique_visitors`, `sources`, `source_counts`, `classification`, `matched`, `event_count`, `suggested_action`) and `totals` (`terms`, `searches`, `typo`, `known_place`, `gap`). `empty-landings` returns `empty_landings` rows with `blog_id`, `context_type`, `context`, `visits`, `unique_visitors`, `fallback_shown`, `fallback_not_shown`, and `fallback_unknown`.
+- **Empty landings:** Human `initial` calendar queries with `result_count: 0`, grouped per site by recorded `venue`, `artist`, or `location` archive slug; otherwise by page path (blank when the source is missing). Ranked by visits, counting one visit per event and deduplicating only recorded visitor IDs. Fallback columns count visits with an explicit true, explicit false, or missing/unknown fallback flag. No new tracking or backfill is required.
 - **Permission:** `manage_options` capability or an active `WP_CLI` context.
-- **Exposure:** `show_in_rest`: false. API: none found. CLI: `wp extrachill analytics search-demand`.
+- **Exposure:** `show_in_rest`: false. API: none found. CLI: `wp extrachill analytics search-demand` or `wp extrachill analytics search-demand --report=empty-landings --limit=20` (add `--format=json` for machine output).
 
 ### `extrachill/get-bot-filter-impact`
 
