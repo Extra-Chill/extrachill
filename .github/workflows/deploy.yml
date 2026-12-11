@@ -466,6 +466,19 @@ jobs:
           path: ${{ runner.temp }}/homeboy-build-cache
           key: ${{ steps.build-cache.outputs.cache-primary-key }}
 
+      # Merged nginx config ships like code. Every tick converges production on
+      # main; an unchanged file is a no-op, and a hand edit on the box fails
+      # the run instead of being overwritten (deploy/nginx/README.md).
+      - name: Apply nginx edge config
+        id: edge
+        timeout-minutes: 10
+        shell: bash
+        env:
+          DRY_RUN: ${{ steps.plan.outputs.dry_run }}
+          DEPLOY_SSH_KEY: ${{ secrets.EXTRACHILL_DEPLOY_SSH_KEY }}
+          DEPLOY_KNOWN_HOSTS: ${{ secrets.EXTRACHILL_DEPLOY_KNOWN_HOSTS }}
+        run: bash deploy/nginx/apply.sh
+
       - name: Upgrade wp-coding-agents and pinned Roadie
         id: coding_agents
         timeout-minutes: 45
@@ -510,10 +523,13 @@ jobs:
           EXTERNAL_COUNT: ${{ steps.selection.outputs.external_count }}
           MONOREPO_COUNT: ${{ steps.selection.outputs.monorepo_count }}
           SHA: ${{ steps.sha.outputs.sha }}
+          EDGE_REPORT: ${{ steps.edge.outputs.report }}
           CODING_AGENTS_REPORT: ${{ steps.coding_agents.outputs.report }}
           CODING_AGENTS_OUTCOME: ${{ steps.coding_agents.outcome }}
         run: |
           set -euo pipefail
+          # Host-side changes outside Homeboy deploys: nginx config, agent toolchain.
+          HOST_REPORT="$(printf '%s\n' "${EDGE_REPORT:-}" "${CODING_AGENTS_REPORT:-}" | sed '/^$/d')"
           [ -n "${WEBHOOK:-}" ] || { echo "No webhook configured; skipping."; exit 0; }
 
           deployed=0
@@ -558,7 +574,7 @@ jobs:
           fi
 
           planned=$(( ${EXTERNAL_COUNT:-0} + ${MONOREPO_COUNT:-0} ))
-          if [ "${JOB_STATUS}" = "success" ] && [ "${deployed}" -eq 0 ] && [ "${skipped}" -eq 0 ] && [ -z "${CODING_AGENTS_REPORT:-}" ] \
+          if [ "${JOB_STATUS}" = "success" ] && [ "${deployed}" -eq 0 ] && [ "${skipped}" -eq 0 ] && [ -z "${HOST_REPORT}" ] \
             && { [ "${DRY_RUN}" != true ] || [ "${planned}" -eq 0 ]; }; then
             echo "Healthy no-op; staying quiet."
             exit 0
@@ -625,8 +641,8 @@ jobs:
             title="Nothing deployed - ${skipped} component(s) misconfigured"
             colour=16098851
             body="Scope: ${SCOPE}. Homeboy did not attempt these because their deploy configuration is incomplete, so they stay behind until it is corrected."
-          elif [ "${JOB_STATUS}" = "success" ] && [ "${deployed}" -eq 0 ] && [ "${skipped}" -eq 0 ] && [ -n "${CODING_AGENTS_REPORT:-}" ]; then
-            title="Agent toolchain upgraded - extrachill.com"
+          elif [ "${JOB_STATUS}" = "success" ] && [ "${deployed}" -eq 0 ] && [ "${skipped}" -eq 0 ] && [ -n "${HOST_REPORT}" ]; then
+            title="Host updated - extrachill.com"
             colour=3066993
             body=""
             clean_post=true
@@ -648,8 +664,8 @@ jobs:
             body="External (${SCOPE:-unknown}): ${EXTERNAL_COUNT:-unknown} planned; monorepo (${short_sha:0:12}): ${MONOREPO_COUNT:-unknown} planned."$'\n\n'"${body}"
           fi
 
-          if [ -n "${CODING_AGENTS_REPORT:-}" ]; then
-            body="${body:+${body}$'\n'}${CODING_AGENTS_REPORT}"
+          if [ -n "${HOST_REPORT}" ]; then
+            body="${body:+${body}$'\n'}${HOST_REPORT}"
           fi
 
           tail=""
