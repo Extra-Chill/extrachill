@@ -80,6 +80,7 @@ class SearchCorrectionTest extends WP_UnitTestCase {
 		$this->assertNull( $payload['corrected_to'] );
 		$this->assertNull( $payload['fallback'] );
 		$this->assertSame( 2, $payload['total'] );
+		$this->assertSame( array( 'Hed Hi Studio' ), wp_list_pluck( $payload['did_you_mean'], 'name' ) );
 		$this->assertSame( array( 'hedhi' ), $this->searched );
 	}
 

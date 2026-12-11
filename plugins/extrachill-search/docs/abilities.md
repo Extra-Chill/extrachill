@@ -37,7 +37,7 @@ Extra Chill Search registers two abilities, in the `extrachill-search` category 
   - `blog_id` (integer, optional): site whose terms are matched. Defaults to the events site.
   - `limit` (integer, default 5, 1 to 25).
 - **Output:** an array of suggestions ranked by match tier (`exact`, `normalized`, `prefix`, `collapsed`, `fuzzy`), then edit distance, then event count. Each has `term_id`, `term_taxonomy_id`, `name`, `taxonomy`, `url` (term archive on its own host), `count`, `match` and `distance`.
-  - Terms with no published posts are never returned.
+  - Zero-count terms are eligible: a name can occur in event text without any events tagged with the term. Count only breaks ties after match tier and distance.
   - Queries shorter than three normalized characters return an empty array.
   - Errors: `missing_query` (400).
 - **Matching:** names are normalized (case, accents, a leading "the", `&` to "and", punctuation). Matching is also space-insensitive: `collapsed` means the query with its spaces removed starts a run of the name's words ("hedhi" in "Hed Hi Studio"), and fuzzy matching also compares the collapsed query with collapsed runs of name words ("headhi" is one edit from "hedhi"). Candidates are pre-filtered in SQL by slug anchors before any `levenshtein()` call. The edit budget is 0 up to 3 characters, 1 up to 6, and 2 from 7.

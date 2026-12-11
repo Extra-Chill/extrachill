@@ -7,14 +7,9 @@
  * extrachill/search-term-suggestions, ranking and plan in
  * ExtraChill\Search\TermMatcher) into the events calendar:
  *
- * - data_machine_events_search_fallback_term_ids: on zero results, the
- *   calendar retries with the confident close match's term.
- * - data_machine_events_search_prelude: renders the exact-name entity link,
- *   the close-results notice and "Did you mean" above calendar results.
- *
- * Both filters come from data-machine-events (Extra-Chill/data-machine#4190).
- * Until that ships the callbacks are registered but never called. When
- * extrachill-search is not active every helper returns nothing.
+ * The browser calendar's term-ID fallback cannot rerun a text search. Disable
+ * it when the shared matcher is loaded and offer a corrected full-search link
+ * in the prelude instead. The events-calendar ability can rerun automatically.
  *
  * Markup uses only extrachill theme classes (.notice, .notice-info).
  *
@@ -98,36 +93,23 @@ function extrachill_events_search_fallback_notice( string $name ): string {
 }
 
 /**
- * Calendar fallback: the confident close match's term on zero results.
+ * Disable upstream term-only retries when shared correction is available.
  *
- * @hook data_machine_events_search_fallback_term_ids
- * @param array  $tt_ids  term_taxonomy_ids chosen so far.
- * @param string $search  Search as typed.
- * @param array  $context Calendar context.
+ * @param int[] $tt_ids Upstream fallback term_taxonomy_ids.
  * @return int[]
  */
-function extrachill_events_search_fallback_term_ids( $tt_ids, $search, $context = array() ): array { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Filter signature.
-	$tt_ids = array_values( array_filter( array_map( 'intval', (array) $tt_ids ) ) );
-	if ( ! empty( $tt_ids ) || '' === trim( (string) $search ) ) {
-		return $tt_ids;
-	}
-
-	$plan = extrachill_events_search_plan( (string) $search, 0 );
-	if ( null === $plan['fallback'] || empty( $plan['fallback']['term_taxonomy_id'] ) ) {
-		return $tt_ids;
-	}
-
-	return array( (int) $plan['fallback']['term_taxonomy_id'] );
+function extrachill_events_disable_term_only_fallback( array $tt_ids ): array {
+	return function_exists( 'extrachill_search_with_correction' ) ? array() : $tt_ids;
 }
-add_filter( 'data_machine_events_search_fallback_term_ids', 'extrachill_events_search_fallback_term_ids', 10, 3 );
+add_filter( 'data_machine_events_search_fallback_term_ids', 'extrachill_events_disable_term_only_fallback', PHP_INT_MAX );
 
 /**
- * Calendar prelude: entity link, close-results notice and "Did you mean".
+ * Calendar prelude: entity link and "Did you mean".
  *
  * @hook data_machine_events_search_prelude
  * @param string $html    Prelude HTML so far.
  * @param string $search  Search as typed.
- * @param array  $context Calendar context: total (int), fallback (bool).
+ * @param array  $context Calendar context, including total (int).
  * @return string
  */
 function extrachill_events_search_prelude( $html, $search, $context = array() ): string {
@@ -137,46 +119,14 @@ function extrachill_events_search_prelude( $html, $search, $context = array() ):
 		return $html;
 	}
 
-	$total    = (int) ( $context['total'] ?? 0 );
-	$fallback = ! empty( $context['fallback'] );
-	$plan     = extrachill_events_search_plan( $search, $fallback ? 0 : $total );
-
-	// The calendar states the fallback itself (data_machine_events_search_fallback_notice
-	// below); the prelude links the matched name as the entity row instead.
-	// When the calendar could not use the close match (other filters left
-	// nothing), offer it as a suggestion instead.
-	if ( null !== $plan['fallback'] ) {
-		if ( $fallback && null === $plan['entity'] ) {
-			$plan['entity'] = $plan['fallback'];
-		} elseif ( ! $fallback ) {
-			array_unshift( $plan['did_you_mean'], $plan['fallback'] );
-			$plan['did_you_mean'] = array_slice( $plan['did_you_mean'], 0, \ExtraChill\Search\TermMatcher::DID_YOU_MEAN_LIMIT );
-		}
+	$plan = extrachill_events_search_plan( $search, (int) ( $context['total'] ?? 0 ) );
+	if ( function_exists( 'extrachill_search_demote_fallback' ) ) {
+		$plan = extrachill_search_demote_fallback( $plan );
 	}
-	$plan['fallback'] = null;
 
 	return $html . extrachill_events_render_search_prelude( $plan );
 }
 add_filter( 'data_machine_events_search_prelude', 'extrachill_events_search_prelude', 10, 3 );
-
-/**
- * Calendar fallback notice: name the close match the results came from.
- *
- * @hook data_machine_events_search_fallback_notice
- * @param string $notice  Notice text so far.
- * @param string $search  Search as typed.
- * @param array  $context Calendar context.
- * @return string
- */
-function extrachill_events_search_fallback_notice_text( $notice, $search, $context = array() ): string { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Filter signature.
-	$plan = extrachill_events_search_plan( trim( (string) $search ), 0 );
-	if ( null === $plan['fallback'] ) {
-		return (string) $notice;
-	}
-
-	return extrachill_events_search_fallback_notice( (string) $plan['fallback']['name'] );
-}
-add_filter( 'data_machine_events_search_fallback_notice', 'extrachill_events_search_fallback_notice_text', 10, 3 );
 
 /**
  * Prelude markup for a plan.
@@ -194,15 +144,6 @@ function extrachill_events_render_search_prelude( array $plan ): string {
 
 	$out = '';
 
-	if ( ! empty( $plan['fallback'] ) ) {
-		$out .= '<div class="notice notice-info" role="status"><p>'
-			. esc_html( extrachill_events_search_fallback_notice( (string) $plan['fallback']['name'] ) )
-			. ' <a href="' . esc_url( (string) $plan['fallback']['url'] ) . '">'
-			/* translators: %s: corrected name. */
-			. esc_html( sprintf( __( 'Go to %s', 'extrachill-events' ), (string) $plan['fallback']['name'] ) )
-			. '</a></p></div>';
-	}
-
 	if ( ! empty( $plan['entity'] ) ) {
 		$out .= '<div class="notice notice-info"><p><strong>' . esc_html( $label( $plan['entity'] ) ) . ':</strong> '
 			. '<a href="' . esc_url( (string) $plan['entity']['url'] ) . '">' . esc_html( (string) $plan['entity']['name'] ) . '</a></p></div>';
@@ -211,11 +152,9 @@ function extrachill_events_render_search_prelude( array $plan ): string {
 	if ( ! empty( $plan['did_you_mean'] ) ) {
 		$out .= '<div class="notice notice-info"><p><strong>' . esc_html__( 'Did you mean:', 'extrachill-events' ) . '</strong></p><ul>';
 		foreach ( $plan['did_you_mean'] as $suggestion ) {
-			$out .= '<li><a href="' . esc_url( (string) $suggestion['url'] ) . '">' . esc_html( (string) $suggestion['name'] ) . '</a> ('
-				. esc_html( $label( $suggestion ) ) . ') '
-				. '&middot; <a href="' . esc_url( add_query_arg( 'event_search', rawurlencode( (string) $suggestion['name'] ), home_url( '/all' ) ) ) . '">'
-				. esc_html__( 'search this name', 'extrachill-events' )
-				. '</a></li>';
+			$url  = home_url( '/all?event_search=' . rawurlencode( (string) $suggestion['name'] ) );
+			$out .= '<li><a href="' . esc_url( $url ) . '">' . esc_html( (string) $suggestion['name'] ) . '</a> ('
+				. esc_html( $label( $suggestion ) ) . ')</li>';
 		}
 		$out .= '</ul></div>';
 	}
@@ -226,8 +165,9 @@ function extrachill_events_render_search_prelude( array $plan ): string {
 /**
  * Close-match fields for an events-calendar ability response.
  *
- * Runs only when the search found nothing. $rerun executes the calendar
- * again with a corrected search and returns its transformed response.
+ * Keeps results for the typed query and attaches suggestions when they are
+ * few. On zero results, $rerun executes the full calendar search with the
+ * corrected name and returns its transformed response.
  *
  * @param array    $response Transformed calendar response for the search as typed.
  * @param string   $search   Search as typed.
@@ -241,54 +181,32 @@ function extrachill_events_calendar_apply_search_fallback( array $response, stri
 	$response['notice']        = '';
 
 	$search = trim( $search );
-	if ( '' === $search || (int) ( $response['total'] ?? 0 ) > 0 ) {
+	if ( '' === $search || ! function_exists( 'extrachill_search_with_correction' ) ) {
 		return $response;
 	}
 
-	$plan                    = extrachill_events_search_plan( $search, 0 );
-	$response['suggestions'] = $plan['did_you_mean'];
-	if ( null === $plan['fallback'] ) {
-		return $response;
-	}
+	$payload = extrachill_search_with_correction(
+		$search,
+		static function ( string $name ) use ( $search, $response, $rerun ): array {
+			$data  = $name === $search ? $response : $rerun( $name );
+			$total = is_array( $data ) ? (int) ( $data['total'] ?? 0 ) : 0;
 
-	$retry = $rerun( (string) $plan['fallback']['name'] );
-	if ( ! is_array( $retry ) || (int) ( $retry['total'] ?? 0 ) < 1 ) {
-		// Still offer the close match by name.
-		array_unshift( $response['suggestions'], $plan['fallback'] );
-		return $response;
-	}
-
-	return array_merge(
-		$retry,
-		array(
-			'suggestions'   => $plan['did_you_mean'],
-			'fallback'      => true,
-			'fallback_term' => $plan['fallback'],
-			'notice'        => extrachill_events_search_fallback_notice( (string) $plan['fallback']['name'] ),
-		)
+			return array(
+				// Carry pagination and date groups through together, even for an empty page.
+				'results' => $total > 0 ? array( $data ) : array(),
+				'total'   => $total,
+			);
+		},
+		'extrachill_events_term_suggestions'
 	);
-}
 
-/**
- * Close-match fields for a response data-machine-events already answered
- * with its zero-result fallback (data_machine_events_search_fallback_term_ids).
- *
- * @param array  $response Transformed calendar response (fallback results).
- * @param string $search   Search as typed.
- * @return array Response with suggestions, fallback, fallback_term and notice.
- */
-function extrachill_events_calendar_describe_search_fallback( array $response, string $search ): array {
-	$plan = extrachill_events_search_plan( trim( $search ), 0 );
+	if ( null !== $payload['corrected_to'] ) {
+		$response                  = $payload['results'][0];
+		$response['fallback']      = true;
+		$response['fallback_term'] = $payload['correction'];
+		$response['notice']        = extrachill_events_search_fallback_notice( $payload['corrected_to'] );
+	}
+	$response['suggestions'] = $payload['did_you_mean'];
 
-	return array_merge(
-		$response,
-		array(
-			'suggestions'   => $plan['did_you_mean'],
-			'fallback'      => true,
-			'fallback_term' => $plan['fallback'],
-			'notice'        => null === $plan['fallback']
-				? __( 'No exact matches, showing close results.', 'extrachill-events' )
-				: extrachill_events_search_fallback_notice( (string) $plan['fallback']['name'] ),
-		)
-	);
+	return $response;
 }

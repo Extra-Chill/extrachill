@@ -285,7 +285,7 @@ function extrachill_register_term_suggestions_ability() {
 					'readonly'     => true,
 					'idempotent'   => true,
 					'destructive'  => false,
-					'instructions' => __( 'Resolve a possibly misspelled artist, venue or city name to real terms. Exact names come first, then word matches, then close spellings; empty terms are never returned.', 'extrachill-search' ),
+					'instructions' => __( 'Resolve a possibly misspelled artist, venue or city name to real terms. Exact names come first, then word matches, then close spellings. Terms without tagged events are eligible.', 'extrachill-search' ),
 				),
 			),
 		)

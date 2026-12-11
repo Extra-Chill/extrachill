@@ -17,7 +17,7 @@
  * 2. TermMatcher matches those names in PHP; edit distance only runs on
  *    names whose length is within the edit budget.
  * 3. The best matches are joined to term_taxonomy by term_id (indexed) for
- *    taxonomy, count and term_taxonomy_id; empty terms are dropped.
+ *    taxonomy, count and term_taxonomy_id, including zero-count terms.
  *
  * Results are cached per (blog, taxonomies, normalized query, limit) and a
  * per-blog version is bumped whenever a matched taxonomy's terms change.
@@ -126,7 +126,7 @@ function extrachill_search_term_suggestions( $query, $args = array() ) {
 		}
 
 		$version   = (int) wp_cache_get( 'term_suggestions_version', EXTRACHILL_SEARCH_SUGGESTIONS_CACHE_GROUP );
-		$cache_key = 'term_suggestions_' . md5( (string) wp_json_encode( array( $blog_id, $taxonomies, $normalized, TermMatcher::fold( $query ), $limit, $version ) ) );
+		$cache_key = 'term_suggestions_v2_' . md5( (string) wp_json_encode( array( $blog_id, $taxonomies, $normalized, TermMatcher::fold( $query ), $limit, $version ) ) );
 		$cached    = wp_cache_get( $cache_key, EXTRACHILL_SEARCH_SUGGESTIONS_CACHE_GROUP );
 		if ( is_array( $cached ) ) {
 			return $cached;
@@ -211,7 +211,7 @@ function extrachill_search_compute_term_suggestions( $query, array $taxonomies, 
 	$taxonomy_rows = $wpdb->get_results(
 		$wpdb->prepare(
 			"SELECT term_id, term_taxonomy_id, taxonomy, count FROM {$wpdb->term_taxonomy}
-			WHERE term_id IN ({$term_placeholders}) AND taxonomy IN ({$tax_placeholders}) AND count > 0",
+			WHERE term_id IN ({$term_placeholders}) AND taxonomy IN ({$tax_placeholders})",
 			array_merge( $term_ids, $taxonomies )
 		),
 		ARRAY_A
