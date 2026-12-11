@@ -63,6 +63,7 @@ Generated from the network rig's activation matrix, which mirrors production. Ch
 | `extrachill-search` | `plugins/extrachill-search` | all sites (network-activated) |
 | `extrachill-seo` | `plugins/extrachill-seo` | all sites (network-activated) |
 | `extrachill-shop` | `plugins/extrachill-shop` | shop.extrachill.com |
+| `extrachill-socials` | `plugins/extrachill-socials` | all sites (network-activated) |
 | `extrachill-studio` | `plugins/extrachill-studio` | studio.extrachill.com |
 | `extrachill-users` | `plugins/extrachill-users` | all sites (network-activated) |
 | `extrachill` | `themes/extrachill` | all sites (network theme) |
