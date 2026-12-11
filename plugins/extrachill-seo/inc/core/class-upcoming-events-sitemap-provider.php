@@ -123,8 +123,13 @@ class EC_Sitemaps_Upcoming_Provider extends \WP_Sitemaps_Posts {
 		$args['fields']        = 'ids';
 		$args['nopaging']      = true;
 		$args['no_found_rows'] = true;
-		$ids                   = array_map( 'intval', ( new \WP_Query( $args ) )->posts );
-		$firsts                = array();
+		$ids                   = array();
+		foreach ( ( new \WP_Query( $args ) )->posts as $id ) {
+			if ( is_numeric( $id ) ) {
+				$ids[] = (int) $id;
+			}
+		}
+		$firsts = array();
 		foreach ( array_chunk( $ids, $per_page ) as $index => $chunk ) {
 			$firsts[ $index + 1 ] = $chunk[0];
 		}
