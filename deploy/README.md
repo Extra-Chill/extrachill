@@ -3,19 +3,19 @@
 [Deploy](../.github/workflows/deploy.yml) is the single workflow with SSH access to production. Every unattended run polls both Homeboy projects:
 
 1. **External releases:** `deploy extrachill-site --outdated --dry-run` resolves which GitHub Release assets are newer than the installed components, without cloning their repositories.
-2. **Monorepo packages:** `deploy extrachill-monorepo --ref <sha> --outdated --dry-run` builds the attached plugins and themes at the selected commit, compares them with production receipts and installed trees, and exports packages for the rig. The default SHA is main's tip when the job runs, not when it was queued. Selection is read-only and does not need a last-deployed SHA.
+2. **Monorepo packages:** `deploy extrachill-monorepo --outdated --dry-run` (no `--ref`) resolves each attached plugin and theme at its latest `<id>-vX.Y.Z` release (asset `<id>.zip`, the same path external components use), compares it with production receipts and installed trees, and exports packages for the rig. A component with commits on main but no new release is not deployed until its release exists. `deploy/combine-plans.sh` fails closed if any planned package is not its component's own release tag. Selection is read-only.
 3. **Gate:** if either scope has changes, the local `network-rig-gate` action boots a disposable 11-site network. It receives `extrachill_release_set` (the planned external release pins) and `extrachill_monorepo_packages` (package paths and content keys, including already-current components). The rig consumes those packages without rebuilding. A failed gate blocks both deploys.
-4. **Deploy and verify:** each scope runs only if it has planned changes. The monorepo deploy reuses the selected SHA and build cache and receipt-checks its updates (`--verify`). External components ship from their release assets, followed by `--check`. The bulk external deploy re-resolves releases after the gate; it is not version-pinned to the plan. The workflow also polls for wp-coding-agents and its pinned Roadie update.
+4. **Deploy and verify:** each scope runs only if it has planned changes. The monorepo deploy runs the same release-only selection with the build cache and receipt-checks its updates (`--verify`). External components ship from their release assets, followed by `--check`. The bulk external deploy re-resolves releases after the gate; it is not version-pinned to the plan. The workflow also polls for wp-coding-agents and its pinned Roadie update.
 
 Production never builds, packages, or polls. Polls that compare nothing because all components were skipped are errors, not healthy no-ops. Structural skips such as missing extensions also fail the run so persistent drift is visible.
 
 ## Triggers and queue
 
-Completion of **Release** on `main`, a registered `repository_dispatch: component-released`, and the off-peak twice-hourly schedule all run the same two-scope poll. GitHub cron is best-effort; repositories can opt into a prompt trigger with `dispatch-repo: Extra-Chill/extrachill` in their `release.yml@v2` caller (homeboy-action#476). Otherwise, a component repository only needs to cut GitHub Releases.
+Successful completion of **Release** on `main` (cancelled or failed Release runs never start a deploy), a registered `repository_dispatch: component-released`, and the off-peak twice-hourly schedule all run the same two-scope poll. GitHub cron is best-effort; repositories can opt into a prompt trigger with `dispatch-repo: Extra-Chill/extrachill` in their `release.yml@v2` caller (homeboy-action#476). Otherwise, a component repository only needs to cut GitHub Releases.
 
 The workflow holds `deploy-main` through the gate and deploys, with `cancel-in-progress: false`. GitHub keeps only one pending run; whichever unattended run survives the queue picks up changes left behind in either scope.
 
-Only repository dispatches are filtered. A dispatch for an unregistered component or a monorepo member logs a notice and skips deployment without notifying Discord (#1092). Monorepo members ship from Git and do not need release-asset dispatches. The `wp-coding-agents` release dispatch is explicitly routed to a full poll even though it is not registered as a Homeboy component.
+Only repository dispatches are filtered. A dispatch for an unregistered component or a monorepo member logs a notice and skips deployment without notifying Discord (#1092). Monorepo members ship through the monorepo project and do not need release-asset dispatches. The `wp-coding-agents` release dispatch is explicitly routed to a full poll even though it is not registered as a Homeboy component.
 
 ## Automation and manual runs
 
@@ -27,11 +27,11 @@ Actions → Deploy → Run workflow:
 |---|---|
 | `component` | Restrict deployment to one registered external component (e.g. `data-machine`). Unknown IDs fail in Plan. Empty polls both scopes. |
 | `version` | Pin the external release when `component` is set; otherwise ignored. Empty uses the latest release. |
-| `sha` | Select a monorepo commit or ref. Empty uses main. Ignored in single-component mode, which uses main's packages for the gate but never deploys them. |
+| `unreleased_ref` | **Emergency override.** Build monorepo packages from this commit or ref (`main` = main's tip) instead of their latest releases, with `--ref <sha> --confirm-dangerous`. Empty (the default) ships releases only. The run summary and Discord post carry `:warning: Unreleased deploy from <sha12>`. Ignored in single-component mode, which uses the released packages for the gate but never deploys them. |
 | `dry_run` | Defaults to `true`: plan, gate and dry-run each nonempty scope without changing production. Selection can contact production to compare installed state. |
 | `skip_network_gate` | Logged emergency bypass for a known-good hotfix when the rig itself is broken. Does not bypass planning or verification. |
 
-A live single-component run verifies only that external component. To roll back a monorepo deployment, dispatch the previous SHA with `dry_run: false`; selection compares that tree with production and ships what differs. For an external rollback, target the prior version; Homeboy still requires `--allow-downgrade` for a downgrade.
+A live single-component run verifies only that external component. Monorepo components roll forward by releasing a fix. An emergency rollback dispatches the previous commit as `unreleased_ref` with `dry_run: false`; selection compares that tree with production, ships what differs, and is reported as an unreleased deploy. For an external rollback, target the prior version; Homeboy still requires `--allow-downgrade` for a downgrade.
 
 One Discord report covers both scopes; healthy no-ops stay quiet. Deployed components are listed as `previous → new` versions, and a successful deploy adds a capped **Deployment log** of the shipped changelog entries, rendered by `deploy/deployment-log.sh` from Homeboy's `previous_version`/`changes` fields (omitted when Homeboy does not report them) (#2426). `deploy-evidence-<run_id>` contains the structured plans and deploy/verify results when available. `network-gate-evidence-<run_id>` contains the rig result and artifacts when the rig ran. Evidence is kept for 30 days; the run summary and Discord surface site-level gate failures when available.
 
@@ -46,7 +46,7 @@ One Discord report covers both scopes; healthy no-ops stay quiet. Deployed compo
 
 Add an external deployable to both the project and the registry. Its repository must have a usable public GitHub Release: the job token reads release metadata and `homeboy.json` without a checkout (homeboy#14782, #14796). Multi-component repositories use component-prefixed tags. `chubes-gallery-lightbox` has no release and is not attached; private `Automattic/intelligence` cannot be resolved by this workflow and is shipped manually (#244).
 
-Monorepo selection and deploy share the content-keyed Homeboy build cache. Packaging fails closed (`HOMEBOY_REQUIRE_FRONTEND=1`): a failed frontend build cannot produce a source-only ZIP. Components declare required compiled files in `extensions.wordpress.settings.package_artifacts`; `tools/check-build-artifacts.mjs` checks those declarations.
+Homeboy 0.542.2 rebuilds path-attached monorepo components from their release tag rather than downloading the release asset, and fails a project run on a component with no release at all rather than waiting (Extra-Chill/homeboy#20592). Monorepo selection and deploy share the content-keyed Homeboy build cache. Packaging fails closed (`HOMEBOY_REQUIRE_FRONTEND=1`): a failed frontend build cannot produce a source-only ZIP. Components declare required compiled files in `extensions.wordpress.settings.package_artifacts`; `tools/check-build-artifacts.mjs` checks those declarations.
 
 ## Production access
 

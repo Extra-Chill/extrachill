@@ -33,7 +33,7 @@ dws_assert( (bool) preg_match( '/^\s+types:\s*\[component-released\]/m', $yaml )
 // #1092: multi-plugin repos dispatch every released component, including ones
 // this network never installs. Those are a logged no-op, not a red run.
 dws_assert( str_contains( $yaml, "if: needs.route.outputs.deploy == 'true'" ), 'the deploy job is skipped for dispatched components it does not own (#1092)' );
-dws_assert( str_contains( $yaml, 'deploy/homeboy/projects/extrachill-monorepo/extrachill-monorepo.json' ), 'member dispatches are ignored; members ship from Git (#1092)' );
+dws_assert( str_contains( $yaml, 'deploy/homeboy/projects/extrachill-monorepo/extrachill-monorepo.json' ), 'member dispatches are ignored; members ship through the monorepo project (#1092)' );
 dws_assert( ! is_file( $root . '/.github/workflows/deploy-monorepo.yml' ), 'only the unified deploy workflow remains' );
 dws_assert( str_contains( $yaml, 'workflows: [Release]' ), 'Release completion also triggers deploy' );
 dws_assert( (bool) preg_match( '/^\s+workflow_dispatch:\s*$/m', $yaml ), 'workflow_dispatch trigger present' );
@@ -96,9 +96,18 @@ dws_assert( str_contains( $yaml, 'Report to Discord' ), 'deploy outcomes are rep
 dws_assert( str_contains( $yaml, 'bash deploy/deployment-log.sh' ) && is_file( $root . '/deploy/deployment-log.sh' ), 'the Discord post renders version lines and the deployment log via the tested script (#2426)' );
 dws_assert( str_contains( $yaml, 'Healthy no-op; staying quiet.' ), 'a healthy no-op does not notify' );
 dws_assert(
-	str_contains( $yaml, 'short_sha="${SHA:-unknown}"' ) && str_contains( $yaml, 'monorepo (${short_sha:0:12}):' ),
-	'the diagnostic planning header abbreviates the monorepo SHA (#2442)'
+	str_contains( $yaml, 'short_sha="${SHA:-unknown}"' ) && str_contains( $yaml, 'monorepo_label="unreleased ${short_sha:0:12}"' ) && str_contains( $yaml, 'monorepo (${monorepo_label}):' ),
+	'the diagnostic planning header names latest releases or the abbreviated unreleased SHA (#2442, #2465)'
 );
+// #2465: production runs releases only. Unattended monorepo deploys pass no
+// --ref (Homeboy ships each component's latest <id>-vX.Y.Z release); building
+// from a commit is an explicit, loudly logged workflow_dispatch override.
+dws_assert( str_contains( $yaml, "if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'" ), 'only a successful Release run starts a deploy (#2465)' );
+dws_assert( (bool) preg_match( '/^\s+unreleased_ref:\s*$/m', $yaml ) && ! preg_match( '/^\s+sha:\s*$/m', $yaml ), 'the monorepo ref input is the explicitly named unreleased_ref override (#2465)' );
+dws_assert( ! str_contains( $yaml, 'deploy extrachill-monorepo --ref' ), 'no monorepo command hardcodes --ref; only the override adds it (#2465)' );
+dws_assert( str_contains( $yaml, 'selector="--ref ${sha} "' ) && str_contains( $yaml, 'selector=""' ), 'release mode resolves and deploys without --ref (#2465)' );
+dws_assert( str_contains( $yaml, 'commands: ${{ steps.sha.outputs.resolve_command }}' ) && str_contains( $yaml, 'commands: ${{ steps.sha.outputs.deploy_command }}' ), 'the gate resolves and the deploy ships the same monorepo source (#2465)' );
+dws_assert( str_contains( $yaml, '## :warning: Unreleased deploy from ${SHA:0:12}' ) && str_contains( $yaml, ':warning: Unreleased deploy from ${short_sha:0:12} (unreleased_ref override)' ), 'the unreleased override is surfaced in the run summary and Discord (#2465)' );
 // A red job is not always a failed deploy. Reporting a CI-plumbing failure as
 // "deploy failed" sends people to inspect the server instead of the workflow,
 // which is what happened throughout homeboy-action#483.
@@ -182,6 +191,7 @@ dws_assert( str_contains( $yaml, 'resolve_command="${command} --dry-run"' ), 'ga
 // "deployed". Counting only "deployed" made the gate skip every run (#272).
 $selection = (string) file_get_contents( $root . '/deploy/combine-plans.sh' );
 dws_assert( str_contains( $selection, 'select(.status == "planned")' ), 'the gate counts planned resolve results' );
+dws_assert( str_contains( $selection, '"${MONOREPO_MODE:-release}" = release' ) && str_contains( $selection, '-v[0-9]+[.][0-9]+[.][0-9]+' ), 'release-only plans fail closed unless every planned package is its component release (#2465)' );
 
 // #1501: bounded self-upgrade shares the deploy identity, never PATH binaries.
 $upgrade = (string) file_get_contents( $root . '/deploy/wp-coding-agents/upgrade.sh' );

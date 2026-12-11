@@ -81,7 +81,7 @@ class DispatchRouteTest(unittest.TestCase):
             proc, out, _ = run_route("repository_dispatch", component, "1.0.0", "Extra-Chill/extrachill")
             self.assertEqual(proc.returncode, 0, proc.stderr)
             self.assertEqual(out.get("deploy"), "false", component)
-            self.assertIn("deploys from Git, not a release asset", proc.stdout)
+            self.assertIn("deploys through the monorepo project, not a release-asset dispatch", proc.stdout)
 
     def test_malformed_dispatch_reaches_plan_and_fails_there(self):
         # Missing or invalid ids are not silently dropped: Plan rejects them.
@@ -119,7 +119,9 @@ class DispatchRouteTest(unittest.TestCase):
                 outputs = dict(line.split("=", 1) for line in Path(env["GITHUB_OUTPUT"]).read_text().splitlines())
             self.assertEqual(outputs["scope"], "--outdated", component)
             self.assertEqual(outputs["command"], "deploy extrachill-site --outdated")
-            self.assertEqual(outputs["monorepo_flags"], "--verify --confirm-dangerous")
+            # #2465: unattended monorepo deploys ship releases, never a dangerous --ref.
+            self.assertEqual(outputs["monorepo_flags"], "--verify")
+            self.assertEqual(outputs["monorepo_mode"], "release")
 
     def test_upgrade_step_runs_on_every_deploy_run(self):
         step = next(s for s in WORKFLOW["jobs"]["deploy"]["steps"] if s.get("id") == "coding_agents")

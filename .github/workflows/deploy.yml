@@ -2,9 +2,10 @@
 #
 # This is the ONLY workflow in the Extra-Chill org that holds SSH access to
 # production. Each unattended run polls external GitHub Releases and compares
-# monorepo packages from main's tip with production. The queue keeps only one
-# pending run, so every eligible trigger must cover both scopes (#2147).
-# External components ship from release assets without a checkout; production
+# each monorepo package's latest <id>-vX.Y.Z release with production. The
+# queue keeps only one pending run, so every eligible trigger must cover both
+# scopes (#2147). Production runs releases only (#2465): unreleased monorepo
+# code ships only through the explicit unreleased_ref override. Production
 # never builds or polls.
 
 name: Deploy
@@ -38,8 +39,8 @@ on:
         description: 'Release version to deploy (e.g. 0.176.17). Empty = latest GitHub Release. Ignored unless component is set.'
         type: string
         default: ''
-      sha:
-        description: 'Monorepo commit/ref. Empty = current main. Ignored for single-component deploys.'
+      unreleased_ref:
+        description: 'Emergency override: deploy UNRELEASED monorepo code built from this commit/ref instead of each component''s latest release. Empty = latest releases (normal). Ignored for single-component deploys. Logged in the run summary and Discord.'
         type: string
         default: ''
       dry_run:
@@ -95,10 +96,15 @@ jobs:
   # and a manual workflow_dispatch naming an unknown component still fails
   # loudly in Plan, because there a typo is a human mistake worth surfacing.
   #
-  # Monorepo members (plugins/*, themes/*) deploy from Git, not release
-  # assets. Their Release completion triggers the poll, not their dispatches.
+  # Monorepo members (plugins/*, themes/*) deploy through the monorepo project
+  # at their latest <id>-vX.Y.Z release. A successful Release run triggers
+  # the poll, not their dispatches.
   route:
     name: Route dispatched component
+    # A Release run that was cancelled mid-batch (or failed) leaves releases
+    # half-published; only a successful Release run starts a deploy. The
+    # schedule tick covers anything a skipped run leaves behind (#2465).
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -133,7 +139,7 @@ jobs:
             source="${D_REPOSITORY:-unknown repository}"
             if jq -e --arg id "${D_COMPONENT}" 'any(.components[]?; .id == $id)' \
               deploy/homeboy/projects/extrachill-monorepo/extrachill-monorepo.json >/dev/null; then
-              reason="is a member of this monorepo and deploys from Git, not a release asset"
+              reason="is a member of this monorepo and deploys through the monorepo project, not a release-asset dispatch"
             else
               reason="is not a registered deployable on this network (deploy/homeboy/components/)"
             fi
@@ -188,6 +194,7 @@ jobs:
           M_VERSION: ${{ inputs.version }}
           M_DRY_RUN: ${{ inputs.dry_run }}
           M_SKIP_GATE: ${{ inputs.skip_network_gate }}
+          M_UNRELEASED_REF: ${{ inputs.unreleased_ref }}
           # Repository variable DEPLOY_AUTOMATION. Unattended events only
           # mutate the server when it is exactly
           # "enabled"; otherwise they plan and report. A manual
@@ -257,7 +264,26 @@ jobs:
           # dispatch ran the resolve step as a real deploy. Resolution must
           # never be able to deploy, whatever mode the run is in.
           resolve_command="${command} --dry-run"
-          monorepo_flags="--verify --confirm-dangerous"
+
+          # Production runs releases only (#2465). Every monorepo component
+          # ships at its latest <id>-vX.Y.Z release; a component with no
+          # release yet waits for one. Building unreleased code from a ref is
+          # an explicit manual override, surfaced in the summary and Discord.
+          monorepo_mode="release"
+          unreleased_ref=""
+          if [ "${EVENT}" = workflow_dispatch ] && [ -n "${M_UNRELEASED_REF:-}" ]; then
+            if [ -n "${component}" ]; then
+              echo "::notice::unreleased_ref is ignored for a single-component deploy; monorepo packages stay at their latest releases."
+            else
+              [[ "${M_UNRELEASED_REF}" =~ ^[A-Za-z0-9][A-Za-z0-9._/-]*$ ]] || { echo "::error::invalid unreleased_ref '${M_UNRELEASED_REF}'"; exit 1; }
+              monorepo_mode="unreleased"
+              unreleased_ref="${M_UNRELEASED_REF}"
+            fi
+          fi
+
+          monorepo_flags="--verify"
+          # Only the ref override is a dangerous deploy mode.
+          [ "${monorepo_mode}" = release ] || monorepo_flags="--verify --confirm-dangerous"
           if [ "${dry_run}" = "true" ]; then
             command="${command} --dry-run"
             monorepo_flags="--dry-run"
@@ -265,6 +291,8 @@ jobs:
 
           {
             echo "monorepo_flags=${monorepo_flags}"
+            echo "monorepo_mode=${monorepo_mode}"
+            echo "unreleased_ref=${unreleased_ref}"
             echo "command=${command}"
             echo "resolve_command=${resolve_command}"
             echo "scope=${scope}"
@@ -297,30 +325,43 @@ jobs:
           ssh-key: ${{ secrets.EXTRACHILL_DEPLOY_SSH_KEY }}
           ssh-known-hosts: ${{ secrets.EXTRACHILL_DEPLOY_KNOWN_HOSTS }}
 
-      - name: Resolve monorepo SHA
+      # Release mode (the default) passes no --ref: Homeboy resolves each
+      # component's latest <id>-vX.Y.Z tag and ships that release, never
+      # main's tip. Only the unreleased_ref override builds from a commit.
+      - name: Resolve monorepo source
         id: sha
         shell: bash
         env:
-          REF: ${{ inputs.sha }}
-          SCOPE: ${{ steps.plan.outputs.scope }}
+          MODE: ${{ steps.plan.outputs.monorepo_mode }}
+          REF: ${{ steps.plan.outputs.unreleased_ref }}
+          MONOREPO_FLAGS: ${{ steps.plan.outputs.monorepo_flags }}
         run: |
           set -euo pipefail
-          # A single-component run still needs main's packages for the gate,
-          # but must not deploy any of them or honor a monorepo override.
-          if [ "${SCOPE}" != --outdated ]; then
-            REF=''
+          if [ "${MODE}" = unreleased ]; then
+            if [ "${REF}" = main ]; then
+              git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
+              REF=origin/main
+            fi
+            # Full checkout fetches branch refs under origin, not as local branches.
+            if ! sha="$(git rev-parse --verify --quiet --end-of-options "${REF}^{commit}")"; then
+              sha="$(git rev-parse --verify --end-of-options "refs/remotes/origin/${REF}^{commit}")"
+            fi
+            selector="--ref ${sha} "
+            label="unreleased ${sha:0:12}"
+          else
+            # Release tags published after checkout must be visible to
+            # Homeboy's tag resolution.
+            git fetch --tags --force origin +refs/heads/main:refs/remotes/origin/main
+            sha="$(git rev-parse --verify origin/main^{commit})"
+            selector=""
+            label="latest releases"
           fi
-          if [ -z "${REF}" ] || [ "${REF}" = main ]; then
-            # Fetch after the run leaves the concurrency queue, rather than
-            # relying on the commit captured when the event was delivered.
-            git fetch --no-tags origin +refs/heads/main:refs/remotes/origin/main
-            REF=origin/main
-          fi
-          # Full checkout fetches branch refs under origin, not as local branches.
-          if ! sha="$(git rev-parse --verify --quiet --end-of-options "${REF}^{commit}")"; then
-            sha="$(git rev-parse --verify --end-of-options "refs/remotes/origin/${REF}^{commit}")"
-          fi
-          echo "sha=${sha}" >> "${GITHUB_OUTPUT}"
+          {
+            echo "sha=${sha}"
+            echo "label=${label}"
+            echo "resolve_command=deploy extrachill-monorepo ${selector}--outdated --dry-run"
+            echo "deploy_command=deploy extrachill-monorepo ${selector}--outdated ${MONOREPO_FLAGS}"
+          } >> "${GITHUB_OUTPUT}"
 
       - name: Restore Homeboy build cache
         id: build-cache
@@ -350,7 +391,7 @@ jobs:
           # Provisions WP Codebox for the network rig gate that follows; the
           # deploy-only steps skip extension setup (Extra-Chill/homeboy#20180).
           extension-setup: always
-          commands: deploy extrachill-monorepo --ref ${{ steps.sha.outputs.sha }} --outdated --dry-run
+          commands: ${{ steps.sha.outputs.resolve_command }}
           ssh-key: ${{ secrets.EXTRACHILL_DEPLOY_SSH_KEY }}
           ssh-known-hosts: ${{ secrets.EXTRACHILL_DEPLOY_KNOWN_HOSTS }}
 
@@ -361,10 +402,22 @@ jobs:
           SCOPE: ${{ steps.plan.outputs.scope }}
           GATE_BYPASSED: ${{ steps.plan.outputs.gate_bypassed }}
           SHA: ${{ steps.sha.outputs.sha }}
+          MONOREPO_MODE: ${{ steps.plan.outputs.monorepo_mode }}
+          MONOREPO_LABEL: ${{ steps.sha.outputs.label }}
           DRY_RUN: ${{ steps.plan.outputs.dry_run }}
         run: |
           set -euo pipefail
           bash deploy/combine-plans.sh
+
+      - name: Log unreleased deploy override
+        if: steps.plan.outputs.monorepo_mode == 'unreleased'
+        shell: bash
+        env:
+          SHA: ${{ steps.sha.outputs.sha }}
+        run: |
+          echo "## :warning: Unreleased deploy from ${SHA:0:12} (\`unreleased_ref\`)" >> "${GITHUB_STEP_SUMMARY}"
+          echo "Monorepo packages are built from this commit, not from their releases." >> "${GITHUB_STEP_SUMMARY}"
+          echo "::warning::Unreleased deploy from ${SHA:0:12} via unreleased_ref — monorepo packages are built from source, not releases."
 
       - name: Log network gate bypass
         if: steps.selection.outputs.has_changes == 'true' && steps.plan.outputs.gate_bypassed == 'true'
@@ -402,7 +455,7 @@ jobs:
           php-version: '8.4'
           node-version: '24'
           auto-setup: 'false'
-          commands: deploy extrachill-monorepo --ref ${{ steps.sha.outputs.sha }} --outdated ${{ steps.plan.outputs.monorepo_flags }}
+          commands: ${{ steps.sha.outputs.deploy_command }}
           ssh-key: ${{ secrets.EXTRACHILL_DEPLOY_SSH_KEY }}
           ssh-known-hosts: ${{ secrets.EXTRACHILL_DEPLOY_KNOWN_HOSTS }}
 
@@ -510,6 +563,7 @@ jobs:
           EXTERNAL_COUNT: ${{ steps.selection.outputs.external_count }}
           MONOREPO_COUNT: ${{ steps.selection.outputs.monorepo_count }}
           SHA: ${{ steps.sha.outputs.sha }}
+          MONOREPO_MODE: ${{ steps.plan.outputs.monorepo_mode }}
           CODING_AGENTS_REPORT: ${{ steps.coding_agents.outputs.report }}
           CODING_AGENTS_OUTCOME: ${{ steps.coding_agents.outcome }}
         run: |
@@ -645,7 +699,9 @@ jobs:
           # Planning details are useful for diagnostics, not clean success posts.
           if [ "${clean_post}" != true ] || [ "${skipped}" -gt 0 ]; then
             short_sha="${SHA:-unknown}"
-            body="External (${SCOPE:-unknown}): ${EXTERNAL_COUNT:-unknown} planned; monorepo (${short_sha:0:12}): ${MONOREPO_COUNT:-unknown} planned."$'\n\n'"${body}"
+            monorepo_label="latest releases"
+            [ "${MONOREPO_MODE:-release}" = release ] || monorepo_label="unreleased ${short_sha:0:12}"
+            body="External (${SCOPE:-unknown}): ${EXTERNAL_COUNT:-unknown} planned; monorepo (${monorepo_label}): ${MONOREPO_COUNT:-unknown} planned."$'\n\n'"${body}"
           fi
 
           if [ -n "${CODING_AGENTS_REPORT:-}" ]; then
@@ -659,6 +715,11 @@ jobs:
 
           # extrachill-network#264 point 6: an explicit bypass must stay
           # visible everywhere a human might look, not just the run summary.
+          # #2465: production runs releases only; the override must be loud.
+          if [ "${MONOREPO_MODE:-release}" = "unreleased" ]; then
+            short_sha="${SHA:-unknown}"
+            tail="${tail}"$'\n\n'":warning: Unreleased deploy from ${short_sha:0:12} (unreleased_ref override). Monorepo packages were built from that commit, not from their releases."
+          fi
           if [ "${GATE_BYPASSED:-false}" = "true" ]; then
             tail="${tail}"$'\n\n'":warning: Network gate bypass requested (skip_network_gate). The rig did not verify this combination of packages and releases."
           fi

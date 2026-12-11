@@ -48,7 +48,11 @@ class MonorepoDeployTest(unittest.TestCase):
         self.assertEqual(set(triggers), {"workflow_run", "schedule", "workflow_dispatch", "repository_dispatch"})
         self.assertEqual(triggers["workflow_run"], {"workflows": ["Release"], "types": ["completed"], "branches": ["main"]})
         self.assertEqual(len(triggers["schedule"]), 1)
-        self.assertEqual(triggers["workflow_dispatch"]["inputs"]["sha"]["default"], "")
+        self.assertNotIn("sha", triggers["workflow_dispatch"]["inputs"])
+        self.assertEqual(triggers["workflow_dispatch"]["inputs"]["unreleased_ref"]["default"], "")
+        # #2465: a cancelled or failed Release run never starts a deploy.
+        self.assertEqual(DEFINITION["jobs"]["route"]["if"],
+                         "github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'")
         self.assertTrue(triggers["workflow_dispatch"]["inputs"]["dry_run"]["default"])
         for step in STEPS.values():
             if step.get("uses") == "Extra-Chill/homeboy-action@v2":
@@ -62,9 +66,10 @@ class MonorepoDeployTest(unittest.TestCase):
         report = STEPS["Report to Discord"]["env"]
         self.assertEqual(report["GATE_OUTCOME"], "${{ steps.gate.outputs.rig-outcome }}")
         self.assertEqual(report["GATE_SITE_ERRORS"], "${{ steps.gate.outputs.gate-site-errors }}")
-        prefix = "deploy extrachill-monorepo --ref ${{ steps.sha.outputs.sha }} --outdated"
-        self.assertEqual(STEPS["Resolve monorepo packages"]["with"]["commands"], prefix + " --dry-run")
-        self.assertEqual(STEPS["Deploy monorepo"]["with"]["commands"], prefix + " ${{ steps.plan.outputs.monorepo_flags }}")
+        # The gate's packages and the deploy come from the same resolved source.
+        self.assertEqual(STEPS["Resolve monorepo packages"]["with"]["commands"], "${{ steps.sha.outputs.resolve_command }}")
+        self.assertEqual(STEPS["Deploy monorepo"]["with"]["commands"], "${{ steps.sha.outputs.deploy_command }}")
+        self.assertEqual(STEPS["Log unreleased deploy override"]["if"], "steps.plan.outputs.monorepo_mode == 'unreleased'")
         for scope, name in [("monorepo", "Deploy monorepo"), ("external", "Deploy external releases")]:
             self.assertLess(list(STEPS).index("Network rig gate"), list(STEPS).index(name))
             # No status override: the default success() check blocks both deploys on a gate failure.
@@ -74,20 +79,26 @@ class MonorepoDeployTest(unittest.TestCase):
 
     def test_plan_modes(self):
         plan = STEPS["Plan"]["run"]
-        for event, automation, dry_run, component in [
-            ("schedule", "enabled", "false", ""),
-            ("workflow_run", "enabled", "false", ""),
-            ("repository_dispatch", "paused", "true", ""),
-            ("workflow_run", "paused", "true", ""),
-            ("workflow_dispatch", "paused", "false", "data-machine"),
-            ("workflow_dispatch", "enabled", "true", ""),
+        for event, automation, dry_run, component, ref, mode in [
+            ("schedule", "enabled", "false", "", "", "release"),
+            ("workflow_run", "enabled", "false", "", "", "release"),
+            ("repository_dispatch", "paused", "true", "", "", "release"),
+            ("workflow_run", "paused", "true", "", "", "release"),
+            ("workflow_dispatch", "paused", "false", "data-machine", "", "release"),
+            ("workflow_dispatch", "enabled", "true", "", "", "release"),
+            # Only a manual, all-scope dispatch may deploy unreleased code.
+            ("workflow_dispatch", "enabled", "false", "", "abc1234", "unreleased"),
+            ("workflow_dispatch", "enabled", "true", "", "abc1234", "unreleased"),
+            ("workflow_dispatch", "enabled", "false", "data-machine", "abc1234", "release"),
+            ("schedule", "enabled", "false", "", "abc1234", "release"),
         ]:
-            with self.subTest(event=event, automation=automation, dry_run=dry_run), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(event=event, automation=automation, dry_run=dry_run, ref=ref), tempfile.TemporaryDirectory() as directory:
                 output = Path(directory) / "output"
                 subprocess.run(["bash", "-c", plan], cwd=ROOT, check=True, capture_output=True, env={
                     **os.environ, "GITHUB_OUTPUT": str(output), "EVENT": event, "AUTOMATION": automation,
                     "M_DRY_RUN": dry_run, "M_COMPONENT": component, "M_VERSION": "1.2.3",
                     "D_COMPONENT": "data-machine", "D_VERSION": "1.2.3", "M_SKIP_GATE": "false",
+                    "M_UNRELEASED_REF": ref,
                 })
                 outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
                 external = f"{component} --version 1.2.3" if component else "--outdated"
@@ -95,11 +106,24 @@ class MonorepoDeployTest(unittest.TestCase):
                 self.assertEqual(outputs["resolve_command"], command + " --dry-run")
                 self.assertEqual(outputs["command"], command + (" --dry-run" if dry_run == "true" else ""))
                 self.assertEqual(outputs["dry_run"], dry_run)
-                self.assertEqual(outputs["monorepo_flags"], "--dry-run" if dry_run == "true" else "--verify --confirm-dangerous")
+                self.assertEqual(outputs["monorepo_mode"], mode)
+                self.assertEqual(outputs["unreleased_ref"], ref if mode == "unreleased" else "")
+                live = "--verify --confirm-dangerous" if mode == "unreleased" else "--verify"
+                self.assertEqual(outputs["monorepo_flags"], "--dry-run" if dry_run == "true" else live)
                 verify_scope = f" {component}" if component else ""
                 self.assertEqual(outputs["verify_command"], f"deploy extrachill-site{verify_scope} --check")
 
-    def test_ref_defaults_to_latest_main_and_honors_manual_override(self):
+    def test_plan_rejects_a_malformed_unreleased_ref(self):
+        for ref in ("-rf", "a b", "$(id)"):
+            with self.subTest(ref=ref), tempfile.TemporaryDirectory() as directory:
+                result = subprocess.run(["bash", "-c", STEPS["Plan"]["run"]], cwd=ROOT, capture_output=True, env={
+                    **os.environ, "GITHUB_OUTPUT": str(Path(directory) / "output"), "EVENT": "workflow_dispatch",
+                    "AUTOMATION": "enabled", "M_DRY_RUN": "true", "M_COMPONENT": "", "M_VERSION": "",
+                    "M_SKIP_GATE": "false", "M_UNRELEASED_REF": ref,
+                })
+                self.assertNotEqual(result.returncode, 0)
+
+    def test_source_is_latest_releases_unless_overridden(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
 
@@ -116,15 +140,30 @@ class MonorepoDeployTest(unittest.TestCase):
             git("remote", "add", "origin", ".")
             git("checkout", "--detach", older)
             git("update-ref", "refs/remotes/origin/rollback", older)
-            for ref, scope, expected in [("", "--outdated", main), (older, "--outdated", older),
-                                         ("rollback", "--outdated", older), (older, "data-machine", main)]:
-                with self.subTest(ref=ref, scope=scope):
+            for mode, ref, flags, expected in [
+                ("release", "", "--verify", main),
+                ("release", "", "--dry-run", main),
+                ("unreleased", older, "--verify --confirm-dangerous", older),
+                ("unreleased", "rollback", "--dry-run", older),
+                ("unreleased", "main", "--verify --confirm-dangerous", main),
+            ]:
+                with self.subTest(mode=mode, ref=ref):
                     output = root / "output"
                     output.write_text("")
-                    subprocess.run(["bash", "-c", STEPS["Resolve monorepo SHA"]["run"]], cwd=root, check=True, capture_output=True, env={
-                        **os.environ, "GITHUB_OUTPUT": str(output), "REF": ref, "SCOPE": scope,
+                    subprocess.run(["bash", "-c", STEPS["Resolve monorepo source"]["run"]], cwd=root, check=True, capture_output=True, env={
+                        **os.environ, "GITHUB_OUTPUT": str(output), "MODE": mode, "REF": ref, "MONOREPO_FLAGS": flags,
                     })
-                    self.assertEqual(output.read_text().strip(), f"sha={expected}")
+                    outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
+                    self.assertEqual(outputs["sha"], expected)
+                    if mode == "release":
+                        # No --ref: Homeboy ships each component's latest release.
+                        self.assertEqual(outputs["label"], "latest releases")
+                        self.assertEqual(outputs["resolve_command"], "deploy extrachill-monorepo --outdated --dry-run")
+                        self.assertEqual(outputs["deploy_command"], f"deploy extrachill-monorepo --outdated {flags}")
+                    else:
+                        self.assertEqual(outputs["label"], f"unreleased {expected[:12]}")
+                        self.assertEqual(outputs["resolve_command"], f"deploy extrachill-monorepo --ref {expected} --outdated --dry-run")
+                        self.assertEqual(outputs["deploy_command"], f"deploy extrachill-monorepo --ref {expected} --outdated {flags}")
                     self.assertEqual(git("rev-parse", "HEAD"), older)
 
     def test_shared_gate_contract(self):
@@ -217,21 +256,33 @@ class MonorepoDeployTest(unittest.TestCase):
             self.assertIn(f"gate_site_errors<<GATE_SITE_ERRORS_EOF\n{error}\n", (root / "output").read_text())
 
     def test_combined_plan(self):
-        for release, mono_status, scope, bypass, expected in [
-            (True, "planned", "--outdated", False, (1, 1)),
-            (True, "current", "--outdated", False, (1, 0)),
-            (False, "planned", "--outdated", False, (0, 1)),
-            (False, "current", "--outdated", False, (0, 0)),
-            (True, "planned", "data-machine", False, (1, 0)),
-            (True, None, "data-machine", True, (1, 0)),
-            (False, None, "--outdated", False, None),  # Missing result fails closed.
+        released = "extrachill-v2.4.0 (4b57dba) [stale tag: HEAD was 3 commit(s) ahead, not deployed]"
+        sha = "4b57dba06b24f4d6700e794ba620c2dbfedfdc34"
+        for release, mono_status, scope, bypass, mode, ref, expected in [
+            (True, "planned", "--outdated", False, "release", released, (1, 1)),
+            (True, "current", "--outdated", False, "release", None, (1, 0)),
+            (False, "planned", "--outdated", False, "release", released, (0, 1)),
+            (False, "current", "--outdated", False, "release", None, (0, 0)),
+            (True, "planned", "data-machine", False, "release", released, (1, 0)),
+            (True, None, "data-machine", True, "release", None, (1, 0)),
+            (False, None, "--outdated", False, "release", None, None),  # Missing result fails closed.
+            # #2465: release-only runs refuse to gate or ship unreleased code.
+            (False, "planned", "--outdated", False, "release", sha, None),
+            (False, "planned", "--outdated", False, "release", None, None),
+            (False, "planned", "--outdated", False, "release", "extrachill-network-v1.0.0", None),
+            (False, "planned", "data-machine", False, "release", sha, None),
+            # Only the explicit override may plan a commit build.
+            (False, "planned", "--outdated", False, "unreleased", sha, (0, 1)),
         ]:
-            with self.subTest(release=release, mono_status=mono_status, scope=scope, bypass=bypass), tempfile.TemporaryDirectory() as directory:
+            with self.subTest(release=release, mono_status=mono_status, scope=scope, bypass=bypass, mode=mode, ref=ref), tempfile.TemporaryDirectory() as directory:
                 root = Path(directory)
                 external = [{"id": "data-machine", "status": "planned", "deployed_ref": "data-machine-v1.2.3"}] if release else []
+                theme = {"id": "extrachill", "status": mono_status, "artifact_path": "/runner/cache/theme.zip", "content_key": "theme-key"}
+                if ref:
+                    theme["deployed_ref"] = ref
                 monorepo = [
                     {"id": "extrachill-cache", "status": "current", "artifact_path": "/runner/cache/cache.zip", "content_key": "cache-key"},
-                    {"id": "extrachill", "status": mono_status, "artifact_path": "/runner/cache/theme.zip", "content_key": "theme-key"},
+                    theme,
                 ] if mono_status else []
                 for plan_dir, rows in [("external-plan", external), ("monorepo-plan", monorepo)]:
                     if plan_dir == "monorepo-plan" and not monorepo:
@@ -242,7 +293,8 @@ class MonorepoDeployTest(unittest.TestCase):
                 result = subprocess.run(["bash", "-c", STEPS["Combine deploy plans"]["run"]], cwd=ROOT, capture_output=True, env={
                     **os.environ, "HOMEBOY_OUTPUT_DIR": directory, "GITHUB_OUTPUT": str(output),
                     "GITHUB_STEP_SUMMARY": str(root / "summary"), "SHA": "fixture", "DRY_RUN": "true",
-                    "SCOPE": scope, "GATE_BYPASSED": str(bypass).lower(),
+                    "SCOPE": scope, "GATE_BYPASSED": str(bypass).lower(), "MONOREPO_MODE": mode,
+                    "MONOREPO_LABEL": "latest releases" if mode == "release" else f"unreleased {sha[:12]}",
                 })
                 if expected is None:
                     self.assertNotEqual(result.returncode, 0)
@@ -252,6 +304,13 @@ class MonorepoDeployTest(unittest.TestCase):
                 outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
                 self.assertEqual((int(outputs["external_count"]), int(outputs["monorepo_count"])), expected)
                 self.assertEqual(outputs["has_changes"], str(any(expected)).lower())
+                summary = (root / "summary").read_text()
+                if mode == "release":
+                    self.assertIn("- Monorepo (latest releases):", summary)
+                    if expected[1]:
+                        self.assertIn(f"  - extrachill: {released}", summary)
+                else:
+                    self.assertIn(f"- Monorepo (unreleased {sha[:12]}): 1 planned", summary)
                 self.assertEqual(json.loads(outputs["gate_settings_json"]), {
                     "extrachill_release_set": {"data-machine": {"ref": "data-machine-v1.2.3"}} if release else {},
                     "extrachill_monorepo_packages": {
@@ -282,7 +341,7 @@ class MonorepoDeployTest(unittest.TestCase):
             message = json.loads(notification.read_text())["embeds"][0]
             self.assertIn("dry run", message["title"])
             self.assertEqual(message["description"],
-                             "External (--outdated): 1 planned; monorepo (4b57dba06b24): 2 planned.\n\n"
+                             "External (--outdated): 1 planned; monorepo (latest releases): 2 planned.\n\n"
                              "3 component(s) would deploy.")
 
     def test_discord_toolchain_only_success_posts_exact_report(self):
@@ -384,7 +443,7 @@ class MonorepoDeployTest(unittest.TestCase):
             self.assertEqual(message["url"], env["RUN_URL"])
             self.assertEqual(message["description"], self.deployment_log("--log", "4000"))
 
-            header = "External (--outdated): 2 planned; monorepo (4b57dba06b24): 2 planned.\n\n"
+            header = "External (--outdated): 2 planned; monorepo (latest releases): 2 planned.\n\n"
             empty = root / "empty"
             empty.mkdir()
             no_deploy = {"HOMEBOY_OUTPUT_DIR": str(empty), "EXTERNAL_OUTCOME": "skipped", "MONOREPO_OUTCOME": "skipped"}
@@ -430,6 +489,18 @@ class MonorepoDeployTest(unittest.TestCase):
             capped = post()
             self.assertLessEqual(len(capped["description"]), 4096)
             self.assertRegex(capped["description"], r"\n\+\d+ more \(see run\)$")
+
+            # #2465: the unreleased override is loud even on a clean success.
+            warning = (":warning: Unreleased deploy from 4b57dba06b24 (unreleased_ref override). "
+                       "Monorepo packages were built from that commit, not from their releases.")
+            self.assertNotIn("Unreleased", capped["description"])
+            unreleased = post(MONOREPO_MODE="unreleased")
+            self.assertEqual(unreleased["title"], "Deployed to extrachill.com")
+            self.assertLessEqual(len(unreleased["description"]), 4096)
+            self.assertTrue(unreleased["description"].endswith(warning), unreleased["description"])
+            failed = post(MONOREPO_MODE="unreleased", JOB_STATUS="failure", MONOREPO_OUTCOME="failure")
+            self.assertIn("monorepo (unreleased 4b57dba06b24): 2 planned.", failed["description"])
+            self.assertTrue(failed["description"].endswith(warning))
 
     def test_poll_guard_rejects_structural_and_all_unavailable_results(self):
         with tempfile.TemporaryDirectory() as directory:
