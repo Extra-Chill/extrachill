@@ -160,7 +160,12 @@ try {
     assert.equal(plugin.activate, false, `${plugin.slug} must mount without wp-codebox's own activation; the rig activates plugins itself per-site`);
     assert.match(plugin.source, /^https:\/\//, `${plugin.slug} must default to a remote source`);
   }
-  assert.equal(withoutTheme.workflow.steps.length, 2 + topology.sites.length, 'activate + assert + browser-probe-per-site (no theme step when extrachill_theme_source is unset)');
+  assert.equal(withoutTheme.workflow.steps.length, 3 + 2 * topology.sites.length, 'network + per-site + report activation, assert, browser-probe-per-site (no theme step when extrachill_theme_source is unset)');
+  // Each site activates in its own PHP request: activating every site in one
+  // process left Co-Authors Plus (extrachill.com) hooked but uninitialised
+  // when WooCommerce's activation saved its Shop page on shop.extrachill.com.
+  const activationScopes = withoutTheme.workflow.steps.filter((step) => step.metadata?.kind === 'extrachill-network-activation').map((step) => step.metadata.scope);
+  assert.deepEqual(activationScopes, ['network', ...topology.sites.map((site) => site.domain), 'report']);
 
   // 1b. The domain-ID mu-plugin is mounted on every boot: file mount exists,
   // the source was generated into the artifacts root, and the generated PHP
