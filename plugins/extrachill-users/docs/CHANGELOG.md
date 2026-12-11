@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.89.0] - 2026-12-11
+
+### Added
+- classify zero-result search demand into typo, known_place and gap
+
 ## [0.88.3] - 2026-12-11
 
 ### Fixed
