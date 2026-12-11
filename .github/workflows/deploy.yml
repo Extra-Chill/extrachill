@@ -60,21 +60,14 @@ permissions:
   # save on main (homeboy#19762), so they cannot evict the build caches.
   actions: write
 
-# The agent toolchain is not a Homeboy component: the "Upgrade wp-coding-agents
-# and pinned Roadie" step applies it (deploy/wp-coding-agents/upgrade.sh). Its
-# release dispatches component-released like any plugin, and that dispatch runs
-# exactly a schedule tick, so a toolchain release lands within minutes instead
-# of waiting on GitHub's best-effort cron (#243, #1727).
 env:
   # Homeboy pin shared by deploy actions, the rig gate and build cache keys.
-  HOMEBOY_VERSION: '0.548.1'
-  HOMEBOY_SHA256: '5b15150f0416e9299cd29f928fce4095a8c48e12db5bd5b827b3bec24898fbae'
-  # WordPress extension release paired with HOMEBOY_VERSION (v0.548.1 ships
-  # the same extension tree; tag pinned for an explicit, immutable pair).
+  HOMEBOY_VERSION: '0.549.0'
+  HOMEBOY_SHA256: '7bfa6c8bf66cc2dd0f2a0b1ce63c99e880a4476803ad563b49645cf642cabaf6'
+  # Pin the WordPress extension to an immutable release independently of the CLI.
   HOMEBOY_EXTENSION_REF: wordpress-v4.0.0
   # Rig gate browser: the runner's preinstalled Chrome (see the Chrome check).
   WP_CODEBOX_BROWSER_CHANNEL: chrome
-  TOOLCHAIN_COMPONENT: wp-coding-agents
   # A failed frontend build or a missing block asset fails the package build
   # instead of producing a package without built assets (#2036).
   HOMEBOY_REQUIRE_FRONTEND: '1'
@@ -125,11 +118,6 @@ jobs:
         run: |
           set -euo pipefail
           deploy="true"
-          if [ "${EVENT}" = "repository_dispatch" ] && [ "${D_COMPONENT:-}" = "${TOOLCHAIN_COMPONENT}" ]; then
-            echo "::notice::Toolchain release ${D_COMPONENT} ${D_VERSION:-} from ${D_REPOSITORY:-unknown repository}: running a poll tick."
-            echo "deploy=true" >> "${GITHUB_OUTPUT}"
-            exit 0
-          fi
           # A malformed id is left for Plan to reject loudly; only a
           # well-formed id is looked up, so it is safe to use in a path.
           if [ "${EVENT}" = "repository_dispatch" ] \
@@ -468,6 +456,8 @@ jobs:
       # is sufficient; it needs no permission beyond the contents: read declared
       # above, because it is reading public release metadata rather than this
       # repository.
+      # Homeboy applies ready components in attachment order (dependencies
+      # first); the toolchain is attached last, after the external plugins.
       - name: Deploy external releases
         id: deploy_external
         if: steps.selection.outputs.external_count != '0'
@@ -532,17 +522,6 @@ jobs:
           DEPLOY_KNOWN_HOSTS: ${{ secrets.EXTRACHILL_DEPLOY_KNOWN_HOSTS }}
         run: bash deploy/nginx/apply.sh
 
-      - name: Upgrade wp-coding-agents and pinned Roadie
-        id: coding_agents
-        timeout-minutes: 45
-        shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          DRY_RUN: ${{ steps.plan.outputs.dry_run }}
-          DEPLOY_SSH_KEY: ${{ secrets.EXTRACHILL_DEPLOY_SSH_KEY }}
-          DEPLOY_KNOWN_HOSTS: ${{ secrets.EXTRACHILL_DEPLOY_KNOWN_HOSTS }}
-        run: bash deploy/wp-coding-agents/upgrade.sh
-
       # homeboy#14813: a project-wide run that resolves nothing reports
       # "No outdated components found", which is indistinguishable from a
       # healthy no-op. Until that ships, refuse to treat an all-skipped poll
@@ -578,15 +557,12 @@ jobs:
           SHA: ${{ steps.sha.outputs.sha }}
           MONOREPO_MODE: ${{ steps.plan.outputs.monorepo_mode }}
           EDGE_REPORT: ${{ steps.edge.outputs.report }}
-          CODING_AGENTS_REPORT: ${{ steps.coding_agents.outputs.report }}
-          CODING_AGENTS_OUTCOME: ${{ steps.coding_agents.outcome }}
         run: |
           set -euo pipefail
-          # Host-side changes outside Homeboy deploys: nginx config, agent toolchain.
-          HOST_REPORT="$(printf '%s\n' "${EDGE_REPORT:-}" "${CODING_AGENTS_REPORT:-}" | sed '/^$/d')"
           [ -n "${WEBHOOK:-}" ] || { echo "No webhook configured; skipping."; exit 0; }
 
           deployed=0
+          deferred=0
           skipped=0
           deploy_files=()
           clean_post=false
@@ -601,8 +577,10 @@ jobs:
             dir="$(basename "$(dirname "${out}")")"
             scope="${dir%%-*}"
             if [[ "${dir}" = *-deploy ]]; then
-              n="$(jq '[.data.results[]? | select(.status == "deployed")] | length' "${out}")"
-              deployed=$(( deployed + n ))
+              counts="$(jq -r '[.data.results[]?.status] | [(map(select(. == "deployed")) | length), (map(select(. == "deferred")) | length)] | @tsv' "${out}")"
+              read -r shipped waiting <<< "${counts}"
+              deployed=$(( deployed + shipped ))
+              deferred=$(( deferred + waiting ))
               deploy_files+=("${out}")
             fi
 
@@ -612,7 +590,8 @@ jobs:
             # and not caught by the all-skipped guard, which only fires when
             # NOTHING resolved. extrachill-community sat on 1.27.0 for hours
             # after releasing 1.27.1 because every poll skipped it silently and
-            # still reported success (#244).
+            # still reported success (#244). Deferred deploys are transient,
+            # not configuration skips, even though Homeboy's summary counts them as skipped.
             sn="$(jq '[.data.results[]? | select(.status == "skipped" or .status == "unavailable")] | length' "${out}")"
             skipped=$(( skipped + sn ))
             sl="$(jq -r --arg scope "${scope}" '.data.results[]? | select(.status == "skipped" or .status == "unavailable") | "- [" + $scope + "] " + .id + ": " + ((.warnings // []) | join("; ") | if . == "" then "no reason given" else . end)' "${out}")"
@@ -628,7 +607,7 @@ jobs:
           fi
 
           planned=$(( ${EXTERNAL_COUNT:-0} + ${MONOREPO_COUNT:-0} ))
-          if [ "${JOB_STATUS}" = "success" ] && [ "${deployed}" -eq 0 ] && [ "${skipped}" -eq 0 ] && [ -z "${HOST_REPORT}" ] \
+          if [ "${JOB_STATUS}" = "success" ] && [ "${deployed}" -eq 0 ] && [ "${deferred}" -eq 0 ] && [ "${skipped}" -eq 0 ] && [ -z "${EDGE_REPORT:-}" ] \
             && { [ "${DRY_RUN}" != true ] || [ "${planned}" -eq 0 ]; }; then
             echo "Healthy no-op; staying quiet."
             exit 0
@@ -652,7 +631,7 @@ jobs:
           # stays true and this used to fall through to "Deploy OK, workflow
           # failed", which claims Homeboy commands succeeded when none ran.
           elif [ "${JOB_STATUS}" != "success" ] && [ "${skipped}" -eq 0 ] && [ "${commands_ok}" = "true" ] \
-            && [ "${EXTERNAL_OUTCOME}" != "success" ] && [ "${MONOREPO_OUTCOME}" != "success" ] && [ "${CODING_AGENTS_OUTCOME}" != "failure" ]; then
+            && [ "${EXTERNAL_OUTCOME}" != "success" ] && [ "${MONOREPO_OUTCOME}" != "success" ]; then
             if [ "${DRY_RUN}" = "true" ]; then
               title="Dry run failed during setup - extrachill.com"
             else
@@ -666,10 +645,6 @@ jobs:
           # deployment. Announcing that as "deploy failed" sends people to look
           # at the server when they should be looking at the workflow — which is
           # exactly what happened while homeboy-action#483 was unfixed.
-          elif [ "${CODING_AGENTS_OUTCOME:-}" = "failure" ]; then
-            title="wp-coding-agents upgrade failed - extrachill.com"
-            colour=15158332
-            body="The self-upgrade step failed; Homeboy updates are listed below. Check the run summary before retrying."
           elif [ "${JOB_STATUS}" != "success" ] && [ "${commands_ok}" = "false" ]; then
             title="Deploy failed - extrachill.com"
             colour=15158332
@@ -695,7 +670,12 @@ jobs:
             title="Nothing deployed - ${skipped} component(s) misconfigured"
             colour=16098851
             body="Scope: ${SCOPE}. Homeboy did not attempt these because their deploy configuration is incomplete, so they stay behind until it is corrected."
-          elif [ "${JOB_STATUS}" = "success" ] && [ "${deployed}" -eq 0 ] && [ "${skipped}" -eq 0 ] && [ -n "${HOST_REPORT}" ]; then
+          elif [ "${deployed}" -eq 0 ] && [ "${deferred}" -gt 0 ]; then
+            title="Deploy deferred - extrachill.com"
+            colour=16098851
+            body=""
+            clean_post=true
+          elif [ "${deployed}" -eq 0 ] && [ -n "${EDGE_REPORT:-}" ]; then
             title="Host updated - extrachill.com"
             colour=3066993
             body=""
@@ -720,8 +700,8 @@ jobs:
             body="External (${SCOPE:-unknown}): ${EXTERNAL_COUNT:-unknown} planned; monorepo (${monorepo_label}): ${MONOREPO_COUNT:-unknown} planned."$'\n\n'"${body}"
           fi
 
-          if [ -n "${HOST_REPORT}" ]; then
-            body="${body:+${body}$'\n'}${HOST_REPORT}"
+          if [ -n "${EDGE_REPORT:-}" ]; then
+            body="${body:+${body}$'\n'}${EDGE_REPORT}"
           fi
 
           tail=""

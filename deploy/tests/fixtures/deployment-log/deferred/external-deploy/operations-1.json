@@ -1,0 +1,16 @@
+{
+  "success": true,
+  "data": {
+    "summary": {"total": 1, "succeeded": 0, "failed": 0, "skipped": 1},
+    "results": [
+      {
+        "id": "wp-coding-agents",
+        "status": "deferred",
+        "local_version": "3.31.2",
+        "previous_version": "3.31.1",
+        "warnings": ["Host command deferred deployment (exit 75)"],
+        "changes": [{"version": "3.31.2", "type": "Changed", "text": "Update homeboy to 0.548.0"}]
+      }
+    ]
+  }
+}
