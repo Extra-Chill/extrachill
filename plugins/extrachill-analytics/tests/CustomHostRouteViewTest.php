@@ -62,7 +62,12 @@ final class CustomHostRouteViewTest extends Extrachill_Analytics_TestCase {
 
 		$this->assertSame( '/edit', $seen );
 		$this->assertTrue( wp_script_is( 'extrachill-view-tracking', 'enqueued' ) );
-		$config = (string) wp_scripts()->get_data( 'extrachill-view-tracking', 'before' )[1];
+		// Read the last inline script: WordPress versions differ in whether
+		// index 0 holds a `false` placeholder, so a fixed index is brittle.
+		$before = wp_scripts()->get_data( 'extrachill-view-tracking', 'before' );
+		$this->assertIsArray( $before );
+		$config = (string) end( $before );
+		$this->assertStringStartsWith( 'window.ecViewTracking = ', $config );
 		$this->assertStringContainsString( '"postId":0', $config );
 		$this->assertStringContainsString( '"sourcePath":"\/edit"', $config );
 	}

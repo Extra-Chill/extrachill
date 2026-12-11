@@ -779,7 +779,7 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
   }
 
   const workflowSteps = [
-    activatePluginsStep(activationMatrix),
+    ...activatePluginsSteps(activationMatrix),
     ...(theme.activateStep ? [theme.activateStep] : []),
     activationAssertionStep(topology, activationMatrix, components.excludedComponents, includeExcluded),
     ...additionalPrepareSteps,
@@ -1043,9 +1043,21 @@ function buildActivationMatrix(topology, activePlugins, excludedComponents, acti
   return { network, perDomain, excludedComponents, activationHookExceptions };
 }
 
-function activatePluginsStep(matrix) {
+/**
+ * Plugin activation is one network step, one step per site, then a report
+ * step. Each wordpress.run-php step is its own PHP request, so every site
+ * activates its plugins in a fresh process whose already-active plugins loaded
+ * through a normal bootstrap (their `init` ran), as production activated
+ * them. Activating every site in one process left a plugin activated on an
+ * earlier site loaded, hooked and uninitialised while later sites activated:
+ * Co-Authors Plus 4.2.3, activated on extrachill.com after `init`, fataled
+ * on the Shop page WooCommerce's activation creates on shop.extrachill.com.
+ * Evidence accumulates across the steps in the ec_rig_activation_errors
+ * site option.
+ */
+function activationPreludePhp(matrix) {
   const encoded = Buffer.from(JSON.stringify({ network: matrix.network, perDomain: matrix.perDomain }), 'utf8').toString('base64');
-  const code = `require_once ABSPATH . 'wp-admin/includes/plugin.php';
+  return `require_once ABSPATH . 'wp-admin/includes/plugin.php';
 require_once ABSPATH . 'wp-admin/includes/upgrade.php';
 $matrix = json_decode(base64_decode('${encoded}'), true);
 if (!is_array($matrix)) {
@@ -1055,8 +1067,8 @@ if (!is_array($matrix)) {
 /**
  * A plugin's own activation hook can legitimately call wp_die() to hard-fail
  * an unmet requirement (for example, a missing network dependency).
- * This step batches every
- * network-wide AND per-site activation into ONE PHP process; an uncaught
+ * Each activation step
+ * activates a batch of plugins in one PHP process; an uncaught
  * wp_die() from any single plugin's hook -- fired with hooks enabled since
  * this step deliberately activates with $silent=false -- kills that whole
  * process, leaving every plugin queued after it in $matrix['network'] with
@@ -1205,7 +1217,15 @@ function extrachill_network_repair_known_tables($active_plugin_files, $site_doma
     }
 }
 
-$activation_errors = array();
+`;
+}
+
+function activationStep(code, scope) {
+  return { command: 'wordpress.run-php', args: [`code=${code}`], metadata: { kind: 'extrachill-network-activation', scope } };
+}
+
+function activatePluginsSteps(matrix) {
+  const network = activationStep(`${activationPreludePhp(matrix)}$activation_errors = array();
 extrachill_network_activate_with_retries($matrix['network'], true, $activation_errors);
 $expected_network = array_values(array_unique($matrix['network']));
 $still_missing_network = array_values(array_diff($expected_network, array_keys(get_site_option('active_sitewide_plugins', array()))));
@@ -1226,9 +1246,20 @@ foreach ($self_deactivated_network as $missing_plugin_file) {
 }
 update_site_option('ec_rig_self_deactivated_network', $self_deactivated_network, false);
 
-foreach (get_sites(array('number' => 0)) as $site) {
-    switch_to_blog((int) $site->blog_id);
-    try {
+update_site_option('ec_rig_activation_errors', $activation_errors, false);
+echo wp_json_encode(array('activated' => 'network', 'selfDeactivatedNetwork' => $self_deactivated_network));`, 'network');
+
+  const sites = Object.keys(matrix.perDomain).map((domain) => {
+    const encodedDomain = Buffer.from(domain, 'utf8').toString('base64');
+    return activationStep(`${activationPreludePhp(matrix)}$activation_errors = get_site_option('ec_rig_activation_errors', array());
+$domain = base64_decode('${encodedDomain}');
+$sites = get_sites(array('domain' => $domain, 'number' => 1));
+if (count($sites) !== 1) {
+    throw new RuntimeException('extrachill-network: no site for activation domain ' . $domain);
+}
+$site = $sites[0];
+switch_to_blog((int) $site->blog_id);
+try {
         // Network activation fires each plugin's activation hook exactly once,
         // network-wide, from this request's current site. Plugins whose setup is
         // per-site (tables on the site's own prefix, per-site options, CPT
@@ -1256,19 +1287,25 @@ foreach (get_sites(array('number' => 0)) as $site) {
             throw new RuntimeException($site->domain . ': ' . $e->getMessage());
         }
         extrachill_network_repair_known_tables($plugin_files, $site->domain, $activation_errors);
-    } finally {
-        restore_current_blog();
-    }
+} finally {
+    restore_current_blog();
+    update_site_option('ec_rig_activation_errors', $activation_errors, false);
 }
-$final_per_domain = array();
+echo wp_json_encode(array('activated' => $site->domain));`, domain);
+  });
+
+  const report = activationStep(`$final_per_domain = array();
 foreach (get_sites(array('number' => 0)) as $site) {
     switch_to_blog((int) $site->blog_id);
     $final_per_domain[$site->domain] = get_option('active_plugins', array());
     restore_current_blog();
 }
+$activation_errors = get_site_option('ec_rig_activation_errors', array());
+$self_deactivated_network = get_site_option('ec_rig_self_deactivated_network', array());
 update_site_option('ec_rig_activation_report', array('errors' => $activation_errors, 'selfDeactivatedNetwork' => $self_deactivated_network, 'finalNetworkActive' => array_keys(get_site_option('active_sitewide_plugins', array())), 'finalPerDomain' => $final_per_domain), false);
-echo wp_json_encode(array('activated' => true, 'selfDeactivatedNetwork' => $self_deactivated_network, 'activationErrors' => $activation_errors));`;
-  return { command: 'wordpress.run-php', args: [`code=${code}`], metadata: { kind: 'extrachill-network-activation' } };
+echo wp_json_encode(array('activated' => true, 'selfDeactivatedNetwork' => $self_deactivated_network, 'activationErrors' => $activation_errors));`, 'report');
+
+  return [network, ...sites, report];
 }
 
 function activationAssertionStep(topology, matrix, excludedComponents, includeExcluded) {
