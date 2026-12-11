@@ -111,6 +111,10 @@ class Test_Concert_Import_Auth_Provider extends WP_UnitTestCase {
 	}
 
 	public function test_separate_sources_use_distinct_provider_slots(): void {
+		// Bootstrap and test setup can both register the providers. A repeated
+		// registration must not make Data Machine decrypt the same field twice.
+		ConcertImportAuthProvider::register_with_datamachine();
+
 		( new SetlistFmAuthProvider() )->save_config( array( 'api_key' => 'setlist-only' ) );
 		( new PhishNetAuthProvider() )->save_config( array( 'api_key' => 'phish-only' ) );
 

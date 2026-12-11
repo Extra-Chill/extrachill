@@ -24,7 +24,7 @@
  *   ]
  *
  * `api_key` is added to the encrypted-fields list via the
- * `datamachine_auth_encrypted_fields` filter (see register_encryption()).
+ * `datamachine_auth_encrypted_fields` filter (see register_with_datamachine()).
  *
  * @package ExtraChill\Users\Concert_Import
  * @since 0.14.0
@@ -113,6 +113,11 @@ abstract class ConcertImportAuthProvider extends BaseAuthProvider {
 		add_filter(
 			'datamachine_auth_encrypted_fields',
 			static function ( array $fields, string $provider_slug ): array {
+				// A second decryption pass would reject the already-decrypted key as plaintext.
+				if ( in_array( self::CREDENTIAL_FIELD, $fields, true ) ) {
+					return $fields;
+				}
+
 				if ( in_array(
 					$provider_slug,
 					array( SetlistFmAuthProvider::PROVIDER_SLUG, PhishNetAuthProvider::PROVIDER_SLUG ),
