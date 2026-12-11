@@ -99,6 +99,9 @@ final class BreadcrumbsTest extends TestCase {
 	 */
 	private bool $switched_to_events_site = false;
 
+	/** @var array Snapshot of the query global in the host fixture. */
+	private array $previous_query = array();
+
 	/** Reset request state before each test. */
 	protected function setUp(): void {
 		parent::setUp();
@@ -111,7 +114,11 @@ final class BreadcrumbsTest extends TestCase {
 		$GLOBALS['test_queried_term'] = null;
 		$this->set_test_query_var( 'ec_events_location_index', '' );
 		$this->set_test_query_var( 'ec_events_router', '' );
-		if ( isset( $GLOBALS['wp_query'] ) ) {
+		if ( ! function_exists( 'set_query_var' ) ) {
+			require_once __DIR__ . '/Stubs/class-wpquery.php';
+			$this->previous_query = array_intersect_key( $GLOBALS, array( 'wp_query' => true ) );
+			$GLOBALS['wp_query']  = new WP_Query();
+		} elseif ( isset( $GLOBALS['wp_query'] ) ) {
 			$GLOBALS['wp_query']->is_tax         = false;
 			$GLOBALS['wp_query']->queried_object = null;
 		}
@@ -121,7 +128,13 @@ final class BreadcrumbsTest extends TestCase {
 	protected function tearDown(): void {
 		$this->set_test_query_var( 'ec_events_location_index', '' );
 		$this->set_test_query_var( 'ec_events_router', '' );
-		if ( isset( $GLOBALS['wp_query'] ) ) {
+		if ( ! function_exists( 'set_query_var' ) ) {
+			if ( array_key_exists( 'wp_query', $this->previous_query ) ) {
+				$GLOBALS['wp_query'] = $this->previous_query['wp_query'];
+			} else {
+				unset( $GLOBALS['wp_query'] );
+			}
+		} elseif ( isset( $GLOBALS['wp_query'] ) ) {
 			$GLOBALS['wp_query']->is_tax         = false;
 			$GLOBALS['wp_query']->queried_object = null;
 		}
@@ -161,7 +174,7 @@ final class BreadcrumbsTest extends TestCase {
 			'name'     => 'Charleston',
 			'taxonomy' => 'location',
 		);
-		if ( isset( $GLOBALS['wp_query'] ) ) {
+		if ( function_exists( 'set_query_var' ) && isset( $GLOBALS['wp_query'] ) ) {
 			$GLOBALS['wp_query']->is_tax         = true;
 			$GLOBALS['wp_query']->queried_object = $GLOBALS['test_queried_term'];
 		}
