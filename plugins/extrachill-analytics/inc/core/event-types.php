@@ -337,6 +337,17 @@ const EC_ANALYTICS_EVENT_LOCAL_SCENE_PROMPT_COMPLETED = 'local_scene_prompt_comp
  * declared beside the other browser events so the public adapter list can
  * reference it.
  */
+/**
+ * My Shows quick-add search (`extrachill/search-events-for-marking`).
+ *
+ * Emitted server-side by extrachill-users for every non-empty query typed into
+ * the My Shows quick-add box. `event_data` is limited to `search_term`
+ * (trimmed, max 100 chars), `result_count` (int >= 0) and `period`
+ * (past|upcoming|all). Kept apart from site `search` so the site search-gap
+ * totals do not shift; the search-demand report merges both.
+ */
+const EC_ANALYTICS_EVENT_MY_SHOWS_SEARCH = 'my_shows_search';
+
 const EC_ANALYTICS_EVENT_ATTENDANCE_MARKED         = 'attendance_marked';
 const EC_ANALYTICS_EVENT_ATTENDANCE_UNMARKED       = 'attendance_unmarked';
 const EC_ANALYTICS_EVENT_ATTENDANCE_INTENT_RESUMED = 'attendance_intent_resumed';

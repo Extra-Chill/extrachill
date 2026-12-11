@@ -849,15 +849,21 @@ function extrachill_users_ability_search_events_for_marking( array $input ) {
 		$period = 'past';
 	}
 
-	return ec_users_search_events_for_marking(
+	$query  = isset( $input['query'] ) ? (string) $input['query'] : '';
+	$page   = isset( $input['page'] ) ? (int) $input['page'] : 1;
+	$result = ec_users_search_events_for_marking(
 		$user_id,
 		array(
-			'query'    => isset( $input['query'] ) ? (string) $input['query'] : '',
+			'query'    => $query,
 			'period'   => $period,
-			'page'     => isset( $input['page'] ) ? (int) $input['page'] : 1,
+			'page'     => $page,
 			'per_page' => isset( $input['per_page'] ) ? (int) $input['per_page'] : 20,
 		)
 	);
+
+	ec_users_record_marking_search( $query, (int) ( $result['total'] ?? 0 ), $period, $page );
+
+	return $result;
 }
 
 /**

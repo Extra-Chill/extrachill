@@ -438,6 +438,7 @@ These abilities use the plugin's `extrachill-users` category. Writes go through 
 - **Output:** `object {events: array, total: integer, pages: integer, page: integer}`.
 - **Permission:** Requires a logged-in user.
 - **Exposure:** `show_in_rest: true`; REST `GET /extrachill/v1/concert-tracking/search`.
+- **Side effects:** Logs non-empty first-page queries as a `my_shows_search` analytics event (`search_term`, `result_count`, `period`) for the search-demand report.
 
 ### `extrachill/get-event-attendance`
 
