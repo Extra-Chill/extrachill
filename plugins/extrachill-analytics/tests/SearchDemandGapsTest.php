@@ -209,6 +209,45 @@ final class SearchDemandGapsTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( 'add venues in florida', $florida['suggested_action'] );
 	}
 
+	/** Empty landings reuse archive slugs, source paths, and the calendar human filter. */
+	public function test_reports_empty_landings_by_context(): void {
+		$initial = array( 'trigger' => 'initial', 'result_count' => 0 );
+		$venue   = $initial + array( 'archive_taxonomy' => 'venue', 'archive_term' => 'the-hall' );
+		$visitor = 'aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa';
+		$type    = EC_ANALYTICS_EVENT_CALENDAR_QUERY;
+		$this->insert_event( $type, $venue + array( 'fallback_shown' => true ), $visitor, 0, 'https://example.org/venue/the-hall/' );
+		$this->insert_event( $type, $venue + array( 'fallback_shown' => false ), $visitor, 0, 'https://example.org/venue/the-hall/page/2/' );
+		$this->insert_event( $type, $venue );
+		$this->insert_event( $type, $venue + array( 'is_bot' => true ) );
+		$this->insert_event( $type, array( 'trigger' => 'scope' ) + $venue );
+		$this->insert_event( $type, array( 'result_count' => 1 ) + $venue );
+		$this->insert_event( $type, array( 'result_count' => '0' ) + $venue );
+		$this->insert_event( $type, $initial + array( 'archive_taxonomy' => 'artist', 'archive_term' => 'the-hall' ), $visitor );
+		$this->insert_event( $type, $initial + array( 'archive_taxonomy' => 'location', 'archive_term' => 'austin' ) );
+		$this->insert_event( $type, $initial + array( 'taxonomies' => array( 'location' => array( 'austin' ) ) ), $visitor, 0, 'https://example.org/calendar/?location=austin' );
+		$this->insert_event( $type, $initial, 'bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb', 0, 'https://example.org/calendar#calendar' );
+		$this->insert_event( $type, $initial, '', 0, 'https://example.org/calendar', 2 );
+		$this->insert_event( $type, $initial, '', 0, 'https://example.org/' );
+		$this->insert_event( $type, $initial );
+
+		$input  = array( 'report' => 'empty-landings', 'days' => 7 );
+		$report = extrachill_analytics_ability_get_search_demand_gaps( $input );
+		$rows   = $report['empty_landings'];
+		$this->assertSame( 7, $report['days'] );
+		$this->assertSame( array( 'venue', 'page', 'artist', 'location', 'page', 'page', 'page' ), array_column( $rows, 'context_type' ) );
+		$this->assertSame( array( 'the-hall', '/calendar', 'the-hall', 'austin', '', '/', '/calendar' ), array_column( $rows, 'context' ) );
+		$this->assertSame( array( 3, 2, 1, 1, 1, 1, 1 ), array_column( $rows, 'visits' ) );
+		$this->assertSame( array( 1, 2, 1, 0, 0, 0, 0 ), array_column( $rows, 'unique_visitors' ) );
+		$this->assertSame( 2, $rows[6]['blog_id'] );
+		$this->assertSame( 1, $rows[0]['fallback_shown'] );
+		$this->assertSame( 1, $rows[0]['fallback_not_shown'] );
+		$this->assertSame( 1, $rows[0]['fallback_unknown'] );
+		$this->assertSame( 0, $rows[1]['fallback_shown'] );
+		$this->assertSame( 2, $rows[1]['fallback_unknown'] );
+		$this->assertSame( array_slice( $rows, 0, 2 ), extrachill_analytics_ability_get_search_demand_gaps( $input + array( 'limit' => 2 ) )['empty_landings'] );
+		$this->assertArrayNotHasKey( 'empty_landings', extrachill_analytics_ability_get_search_demand_gaps( array() ) );
+	}
+
 	/**
 	 * Insert one raw analytics event.
 	 *
@@ -216,15 +255,17 @@ final class SearchDemandGapsTest extends Extrachill_Analytics_TestCase {
 	 * @param array  $data       Event data.
 	 * @param string $visitor_id Visitor ID.
 	 * @param int    $user_id    User ID.
+	 * @param string $source_url Landing source URL.
+	 * @param int    $blog_id    Site ID.
 	 */
-	private function insert_event( string $type, array $data, string $visitor_id = '', int $user_id = 0 ): void {
+	private function insert_event( string $type, array $data, string $visitor_id = '', int $user_id = 0, string $source_url = '', int $blog_id = 1 ): void {
 		global $wpdb;
 		$row = array(
 			'event_type' => $type,
 			'event_data' => wp_json_encode( $data ),
-			'source_url' => '',
-			'blog_id'    => 1,
-			'created_at' => gmdate( 'Y-m-d H:i:s', time() - HOUR_IN_SECONDS ),
+			'source_url' => $source_url,
+			'blog_id'    => $blog_id,
+			'created_at' => gmdate( 'Y-m-d H:i:s' ),
 		);
 		if ( '' !== $visitor_id ) {
 			$row['visitor_id'] = $visitor_id;

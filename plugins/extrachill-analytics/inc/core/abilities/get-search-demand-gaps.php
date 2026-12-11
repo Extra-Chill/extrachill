@@ -2,8 +2,9 @@
 /**
  * Get Search Demand Gaps Ability
  *
- * Turns zero-result searches into an expansion worklist. Zero-result terms
- * from every search surface we log are merged and classified:
+ * Turns zero-result searches and empty calendar landings into expansion
+ * worklists. Zero-result terms from every logged search surface are merged
+ * and classified:
  *
  * - site:     network site search (`search` events, see get-search-gaps.php).
  * - calendar: events calendar search box (`calendar_query` events with a
@@ -46,11 +47,17 @@ function extrachill_analytics_register_search_demand_gaps_ability() {
 		'extrachill/get-search-demand-gaps',
 		array(
 			'label'               => __( 'Get Search Demand Gaps', 'extrachill-analytics' ),
-			'description'         => __( 'Merges bot-filtered zero-result terms from site, calendar and My Shows search and classifies each as typo, known_place or gap (coverage expansion candidate).', 'extrachill-analytics' ),
+			'description'         => __( 'Classifies zero-result search terms or ranks empty calendar landings for coverage expansion.', 'extrachill-analytics' ),
 			'category'            => 'extrachill-analytics',
 			'input_schema'        => array(
 				'type'       => 'object',
 				'properties' => array(
+					'report'     => array(
+						'type'        => 'string',
+						'enum'        => array( 'gaps', 'empty-landings' ),
+						'description' => __( 'Choose classified search gaps or empty calendar landings.', 'extrachill-analytics' ),
+						'default'     => 'gaps',
+					),
 					'days'       => array(
 						'type'        => 'integer',
 						'description' => __( 'UTC days to look back, including today (1-90).', 'extrachill-analytics' ),
@@ -58,7 +65,7 @@ function extrachill_analytics_register_search_demand_gaps_ability() {
 					),
 					'limit'      => array(
 						'type'        => 'integer',
-						'description' => __( 'Maximum terms to return. 0 for unlimited.', 'extrachill-analytics' ),
+						'description' => __( 'Maximum rows to return. 0 for unlimited.', 'extrachill-analytics' ),
 						'default'     => 0,
 					),
 					'few_events' => array(
@@ -70,7 +77,7 @@ function extrachill_analytics_register_search_demand_gaps_ability() {
 			),
 			'output_schema'       => array(
 				'type'        => 'object',
-				'description' => __( 'Classified zero-result terms with counts, unique visitors, sources and suggested actions.', 'extrachill-analytics' ),
+				'description' => __( 'Classified zero-result terms or ranked empty landing contexts, with counts and unique visitors.', 'extrachill-analytics' ),
 			),
 			'execute_callback'    => 'extrachill_analytics_ability_get_search_demand_gaps',
 			'permission_callback' => function () {
@@ -95,8 +102,19 @@ function extrachill_analytics_register_search_demand_gaps_ability() {
  * @return array Report.
  */
 function extrachill_analytics_ability_get_search_demand_gaps( $input ) {
-	$days       = max( 1, min( 90, (int) ( $input['days'] ?? 30 ) ) );
-	$limit      = max( 0, (int) ( $input['limit'] ?? 0 ) );
+	$days   = max( 1, min( 90, (int) ( $input['days'] ?? 30 ) ) );
+	$limit  = max( 0, (int) ( $input['limit'] ?? 0 ) );
+	$period = gmdate( 'Y-m-d', time() - ( $days - 1 ) * DAY_IN_SECONDS ) . ' to ' . gmdate( 'Y-m-d' );
+
+	if ( 'empty-landings' === ( $input['report'] ?? '' ) ) {
+		return array(
+			'empty_landings' => extrachill_analytics_calendar_empty_landings( $days, $limit ),
+			'days'           => $days,
+			'period'         => $period,
+			'as_of'          => gmdate( 'Y-m-d H:i:s' ),
+		);
+	}
+
 	$few_events = max( 0, (int) ( $input['few_events'] ?? EXTRACHILL_ANALYTICS_SEARCH_DEMAND_FEW_EVENTS ) );
 
 	$rows = array();
@@ -115,7 +133,7 @@ function extrachill_analytics_ability_get_search_demand_gaps( $input ) {
 	);
 
 	$report['days']   = $days;
-	$report['period'] = gmdate( 'Y-m-d', time() - ( $days - 1 ) * DAY_IN_SECONDS ) . ' to ' . gmdate( 'Y-m-d' );
+	$report['period'] = $period;
 	$report['as_of']  = gmdate( 'Y-m-d H:i:s' );
 
 	return $report;
