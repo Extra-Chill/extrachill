@@ -10,23 +10,183 @@ defined( 'ABSPATH' ) || exit;
 const EC_USERS_TEAM_TIER_SWEEP = 'extrachill_users_team_tier_sweep';
 
 /**
- * Promote a pending author when an editorial post is first published on main.
+ * Whether Co-Authors Plus is loaded and exposes its byline API.
+ */
+function ec_users_coauthors_available(): bool {
+	global $coauthors_plus;
+	return is_object( $coauthors_plus ) && method_exists( $coauthors_plus, 'get_coauthor_by' ) && method_exists( $coauthors_plus, 'get_author_term' );
+}
+
+/** CAP author taxonomy name. */
+function ec_users_coauthor_taxonomy(): string {
+	global $coauthors_plus;
+	return is_object( $coauthors_plus ) && ! empty( $coauthors_plus->coauthor_taxonomy ) ? (string) $coauthors_plus->coauthor_taxonomy : 'author';
+}
+
+/**
+ * Resolve the WP user ID behind a Co-Authors Plus byline object.
+ *
+ * @param object $coauthor CAP co-author (WP user or guest author).
+ * @return int User ID, or 0 for an unlinked guest author.
+ */
+function ec_users_coauthor_user_id( object $coauthor ): int {
+	if ( isset( $coauthor->type ) && 'guest-author' === $coauthor->type ) {
+		$linked = empty( $coauthor->linked_account ) ? false : get_user_by( 'login', $coauthor->linked_account );
+		return $linked ? (int) $linked->ID : 0;
+	}
+	return isset( $coauthor->ID ) ? (int) $coauthor->ID : 0;
+}
+
+/**
+ * User IDs credited on a post: every linked co-author, or post_author without CAP.
+ *
+ * @param WP_Post $post Post.
+ * @return int[] User IDs.
+ */
+function ec_users_get_post_byline_user_ids( WP_Post $post ): array {
+	$user_ids = array( (int) $post->post_author );
+	if ( ec_users_coauthors_available() && function_exists( 'get_coauthors' ) ) {
+		foreach ( (array) get_coauthors( $post->ID ) as $coauthor ) {
+			if ( is_object( $coauthor ) ) {
+				$user_ids[] = ec_users_coauthor_user_id( $coauthor );
+			}
+		}
+	}
+	return array_values( array_unique( array_filter( $user_ids ) ) );
+}
+
+/**
+ * CAP author term IDs for a user's bylines, including a linked guest author.
+ *
+ * @param WP_User $user User.
+ * @return int[] Term IDs in the CAP author taxonomy.
+ */
+function ec_users_get_coauthor_term_ids( WP_User $user ): array {
+	global $coauthors_plus;
+	if ( ! ec_users_coauthors_available() ) {
+		return array();
+	}
+
+	$taxonomy   = ec_users_coauthor_taxonomy();
+	$candidates = array( $user );
+	// CAP swaps in the guest author linked to this account when one exists.
+	$coauthor = $coauthors_plus->get_coauthor_by( 'user_login', $user->user_login );
+	if ( is_object( $coauthor ) ) {
+		$candidates[] = $coauthor;
+	}
+
+	$term_ids = array();
+	foreach ( $candidates as $candidate ) {
+		$terms = array( $coauthors_plus->get_author_term( $candidate ) );
+		if ( ! empty( $candidate->user_nicename ) ) {
+			$terms[] = get_term_by( 'slug', 'cap-' . $candidate->user_nicename, $taxonomy );
+		}
+		foreach ( $terms as $term ) {
+			if ( $term instanceof WP_Term && $taxonomy === $term->taxonomy ) {
+				$term_ids[] = (int) $term->term_id;
+			}
+		}
+	}
+	return array_values( array_unique( $term_ids ) );
+}
+
+/**
+ * Whether a user has a published main-site post as author or co-author.
+ *
+ * @param WP_User  $user  User.
+ * @param int|null $after Only count posts published at or after this timestamp.
+ */
+function ec_users_has_published_byline( WP_User $user, ?int $after = null ): bool {
+	$base = array(
+		'post_type'        => 'post',
+		'post_status'      => 'publish',
+		'fields'           => 'ids',
+		'posts_per_page'   => 1,
+		'no_found_rows'    => true,
+		'suppress_filters' => true,
+	);
+	if ( null !== $after ) {
+		$base['date_query'] = array(
+			array(
+				'column'    => 'post_date_gmt',
+				'after'     => gmdate( 'Y-m-d H:i:s', $after ),
+				'inclusive' => true,
+			),
+		);
+	}
+
+	if ( ( new WP_Query( $base + array( 'author' => (int) $user->ID ) ) )->posts ) {
+		return true;
+	}
+
+	$term_ids = ec_users_get_coauthor_term_ids( $user );
+	if ( ! $term_ids ) {
+		return false;
+	}
+	$query = $base + array(
+		'tax_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query -- Daily sweep over a small team.
+			array(
+				'taxonomy' => ec_users_coauthor_taxonomy(),
+				'field'    => 'term_id',
+				'terms'    => $term_ids,
+			),
+		),
+	);
+	return (bool) ( new WP_Query( $query ) )->posts;
+}
+
+/**
+ * Promote every pending team member credited on a published main-site post.
+ *
+ * @param WP_Post $post Published post.
+ */
+function ec_users_promote_pending_bylines( WP_Post $post ): void {
+	if ( 'publish' !== $post->post_status || 'post' !== $post->post_type || ! is_main_site() ) {
+		return;
+	}
+	foreach ( ec_users_get_post_byline_user_ids( $post ) as $user_id ) {
+		if ( 'pending' === ec_users_get_team_tier( $user_id ) ) {
+			ec_users_set_team_tier( $user_id, 'active' );
+		}
+	}
+}
+
+/**
+ * Promote pending authors when an editorial post is first published on main.
  *
  * @param string  $new_status New post status.
  * @param string  $old_status Previous post status.
  * @param WP_Post $post       Published post.
  */
 function ec_users_promote_pending_author( string $new_status, string $old_status, WP_Post $post ): void {
-	if ( 'publish' !== $new_status || 'publish' === $old_status || 'post' !== $post->post_type || ! is_main_site() ) {
+	if ( 'publish' !== $new_status || 'publish' === $old_status ) {
 		return;
 	}
-
-	$user_id = (int) $post->post_author;
-	if ( $user_id && 'pending' === ec_users_get_team_tier( $user_id ) ) {
-		ec_users_set_team_tier( $user_id, 'active' );
-	}
+	ec_users_promote_pending_bylines( $post );
 }
 add_action( 'transition_post_status', 'ec_users_promote_pending_author', 10, 3 );
+
+/**
+ * Promote pending co-authors when CAP bylines are saved on a published post.
+ *
+ * CAP writes its author terms after the status transition, and co-authors can
+ * be added to an already published post.
+ *
+ * @param int    $object_id Object ID.
+ * @param array  $terms     Terms.
+ * @param array  $tt_ids    Term taxonomy IDs.
+ * @param string $taxonomy  Taxonomy.
+ */
+function ec_users_promote_pending_coauthors( int $object_id, $terms, $tt_ids, string $taxonomy ): void {
+	if ( ! ec_users_coauthors_available() || ec_users_coauthor_taxonomy() !== $taxonomy ) {
+		return;
+	}
+	$post = get_post( $object_id );
+	if ( $post instanceof WP_Post ) {
+		ec_users_promote_pending_bylines( $post );
+	}
+}
+add_action( 'set_object_terms', 'ec_users_promote_pending_coauthors', 10, 4 );
 
 /**
  * Expire unused invitations and move inactive team members to alumni.
@@ -70,24 +230,7 @@ function ec_users_sweep_team_tiers( bool $dry_run = false ): array {
 				continue;
 			}
 
-			$post_query = array(
-				'author'         => $user_id,
-				'post_type'      => 'post',
-				'post_status'    => 'publish',
-				'fields'         => 'ids',
-				'posts_per_page' => 1,
-				'no_found_rows'  => true,
-			);
-			if ( 'active' === $tier ) {
-				$post_query['date_query'] = array(
-					array(
-						'column'    => 'post_date_gmt',
-						'after'     => gmdate( 'Y-m-d H:i:s', $active_cutoff ),
-						'inclusive' => true,
-					),
-				);
-			}
-			if ( ( new WP_Query( $post_query ) )->posts ) {
+			if ( ec_users_has_published_byline( $user, 'active' === $tier ? $active_cutoff : null ) ) {
 				continue;
 			}
 

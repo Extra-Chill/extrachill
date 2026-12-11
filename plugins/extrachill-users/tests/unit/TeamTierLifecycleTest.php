@@ -17,6 +17,110 @@ class Test_Team_Tier_Lifecycle extends WP_UnitTestCase {
 		ec_users_register_team_role();
 	}
 
+	protected function tearDown(): void {
+		unset( $GLOBALS['coauthors_plus'] );
+		unregister_taxonomy( 'author' );
+		parent::tearDown();
+	}
+
+	private function install_coauthors_plus(): EC_Users_Coauthors_Plus_Double {
+		require_once dirname( __DIR__ ) . '/support/coauthors-plus-double.php';
+		if ( ! function_exists( 'get_coauthors' ) || isset( $GLOBALS['coauthors_plus'] ) ) {
+			$this->markTestSkipped( 'Co-Authors Plus double unavailable alongside the real plugin.' );
+		}
+		$GLOBALS['coauthors_plus'] = new EC_Users_Coauthors_Plus_Double();
+		return $GLOBALS['coauthors_plus'];
+	}
+
+	public function test_publishing_promotes_every_pending_coauthor(): void {
+		$cap = $this->install_coauthors_plus();
+		add_action( 'transition_post_status', 'ec_users_promote_pending_author', 10, 3 );
+		add_action( 'set_object_terms', 'ec_users_promote_pending_coauthors', 10, 4 );
+
+		$owner     = self::factory()->user->create();
+		$coauthor  = self::factory()->user->create();
+		$linked    = self::factory()->user->create();
+		$late      = self::factory()->user->create();
+		$bystander = self::factory()->user->create();
+		foreach ( array( $coauthor, $linked, $late, $bystander ) as $user_id ) {
+			ec_users_set_team_tier( $user_id, 'pending' );
+		}
+		$cap->add_guest_author( 'linked-guest', get_userdata( $linked )->user_login );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => $owner,
+				'post_status' => 'pending',
+			)
+		);
+		$cap->set_coauthors( $post_id, array( get_userdata( $owner )->user_nicename, get_userdata( $coauthor )->user_nicename, 'linked-guest' ) );
+		$this->assertSame( 'pending', ec_users_get_team_tier( $coauthor ) );
+
+		wp_publish_post( $post_id );
+		$this->assertSame( 'active', ec_users_get_team_tier( $coauthor ) );
+		$this->assertSame( 'active', ec_users_get_team_tier( $linked ) );
+		$this->assertSame( 'pending', ec_users_get_team_tier( $late ) );
+
+		// Adding a co-author to an already published post promotes them too.
+		$cap->set_coauthors( $post_id, array( get_userdata( $owner )->user_nicename, get_userdata( $late )->user_nicename ) );
+		$this->assertSame( 'active', ec_users_get_team_tier( $late ) );
+		$this->assertSame( 'pending', ec_users_get_team_tier( $bystander ) );
+	}
+
+	public function test_sweep_counts_coauthored_and_linked_guest_author_bylines(): void {
+		$cap = $this->install_coauthors_plus();
+		// Isolate the sweep from publish-time promotion.
+		remove_action( 'transition_post_status', 'ec_users_promote_pending_author', 10 );
+		remove_action( 'set_object_terms', 'ec_users_promote_pending_coauthors', 10 );
+		$owner = self::factory()->user->create();
+		$users = array();
+		foreach ( array( 'pending_coauthor', 'pending_none', 'active_coauthor', 'active_linked', 'active_none' ) as $kind ) {
+			$users[ $kind ] = self::factory()->user->create( array( 'user_registered' => '2020-01-01 00:00:00' ) );
+			$pending        = 0 === strpos( $kind, 'pending' );
+			ec_users_set_team_tier( $users[ $kind ], $pending ? 'pending' : 'active' );
+			if ( $pending ) {
+				update_user_meta( $users[ $kind ], 'extrachill_team_pending_since', time() - 91 * DAY_IN_SECONDS );
+			}
+		}
+		$cap->add_guest_author( 'linked-byline', get_userdata( $users['active_linked'] )->user_login );
+
+		$post_id = self::factory()->post->create(
+			array(
+				'post_author' => $owner,
+				'post_status' => 'publish',
+			)
+		);
+		$cap->set_coauthors(
+			$post_id,
+			array(
+				get_userdata( $owner )->user_nicename,
+				get_userdata( $users['pending_coauthor'] )->user_nicename,
+				get_userdata( $users['active_coauthor'] )->user_nicename,
+				'linked-byline',
+			)
+		);
+
+		$plan = array_column( ec_users_sweep_team_tiers( true ), 'to', 'user_id' );
+		$this->assertSame( 'none', $plan[ $users['pending_none'] ] );
+		$this->assertSame( 'alumni', $plan[ $users['active_none'] ] );
+		foreach ( array( 'pending_coauthor', 'active_coauthor', 'active_linked' ) as $kind ) {
+			$this->assertArrayNotHasKey( $users[ $kind ], $plan, $kind );
+		}
+
+		// Stale co-authored work does not keep an inactive member active.
+		wp_update_post(
+			array(
+				'ID'            => $post_id,
+				'post_date'     => '2015-01-01 00:00:00',
+				'post_date_gmt' => '2015-01-01 00:00:00',
+			)
+		);
+		$plan = array_column( ec_users_sweep_team_tiers( true ), 'to', 'user_id' );
+		$this->assertArrayNotHasKey( $users['pending_coauthor'], $plan );
+		$this->assertSame( 'alumni', $plan[ $users['active_coauthor'] ] );
+		$this->assertSame( 'alumni', $plan[ $users['active_linked'] ] );
+	}
+
 	public function test_switching_tiers_is_exclusive_across_sites_and_preserves_roles(): void {
 		$user_id = self::factory()->user->create( array( 'role' => 'author' ) );
 		$sites   = array( get_main_site_id() );
