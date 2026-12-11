@@ -181,6 +181,14 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Permission:** `manage_options` capability or an active `WP_CLI` context.
 - **Exposure:** `show_in_rest`: false. API: none found. CLI: `wp extrachill analytics search-gaps`.
 
+### `extrachill/get-search-demand-gaps`
+
+- **Purpose:** Merges bot-filtered zero-result terms from site search (`search`), calendar search (`calendar_query`) and My Shows quick-add search (`my_shows_search`) and classifies each with the extrachill-search TermMatcher: `typo` (confident match, matched name included), `known_place` (matched `location` with few upcoming events, event count included) or `gap` (no match: expansion candidate).
+- **Input:** `days` (integer, optional): UTC days, 1-90. [default 30]; `limit` (integer, optional): Maximum terms, 0 for all. [default 0]; `few_events` (integer, optional): Upcoming-event ceiling for `known_place`. [default 5].
+- **Output:** `object {terms: array of {term, count, unique_visitors, sources, source_counts, classification, matched, event_count, suggested_action}, totals: {terms, searches, typo, known_place, gap}, days, period, as_of}`.
+- **Permission:** `manage_options` capability or an active `WP_CLI` context.
+- **Exposure:** `show_in_rest`: false. API: none found. CLI: `wp extrachill analytics search-demand`.
+
 ### `extrachill/get-bot-filter-impact`
 
 - **Purpose:** Deterministic guardrail: counts analytics events stamped is_bot:true that nonetheless carry a non-zero logged-in user_id, broken down by event_type — measuring how much authenticated human activity the visitor classifier is filtering out.
