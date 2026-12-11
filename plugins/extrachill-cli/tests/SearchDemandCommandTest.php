@@ -98,6 +98,25 @@ namespace {
 		$command( array(), array() );
 		search_demand_assert_same( array( 'days' => 30, 'limit' => 0 ), $search_demand_input, 'Default must retain the original ability input.' );
 		search_demand_assert_same( 'No zero-result searches found.', end( WP_CLI::$lines ), 'Default must still display search gaps.' );
+		$search_demand_result = array(
+			'period' => '2026-01-01 to 2026-01-07',
+			'totals' => array( 'terms' => 1, 'searches' => 2, 'known_no_events' => 1 ),
+			'terms'  => array(
+				array(
+					'term'             => 'arthur',
+					'classification'   => 'known_no_events',
+					'count'            => 2,
+					'unique_visitors'  => 2,
+					'sources'          => array( 'site' ),
+					'matched'          => array( 'name' => 'Arthur' ),
+					'event_count'      => null,
+					'suggested_action' => 'check upcoming event coverage and search routing for artist Arthur',
+				),
+			),
+		);
+		$command( array(), array() );
+		search_demand_assert_same( 'Search demand — 2026-01-01 to 2026-01-07 — 2 zero-result searches, 1 terms: 0 gap, 0 known_place, 1 known_no_events, 0 typo', end( WP_CLI::$lines ), 'Summary must include the new classification total.' );
+		search_demand_assert_same( 'known_no_events', $search_demand_table['items'][0]['classification'], 'Table must show exact matches separately from typos.' );
 		fwrite( STDOUT, "SearchDemandCommand tests passed.\n" );
 	}
 }

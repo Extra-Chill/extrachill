@@ -15,11 +15,11 @@
  * Each normalized term is then classified with the canonical typo matcher
  * (extrachill-search `extrachill_search_term_suggestions()` + TermMatcher):
  *
- * - typo:        TermMatcher returns a confident match. Search's job, not a
- *                coverage gap; the matched name is included.
- * - known_place: the confident match is a `location` term with few upcoming
- *                events. Expansion target: add venues there.
- * - gap:         no confident match. We don't cover it at all.
+ * - known_place: a matched location with few upcoming events.
+ * - known_no_events: an exact or normalized name that returned no results
+ *                    at search time. Check coverage and search routing.
+ * - typo: a confident fuzzy, prefix, or collapsed match.
+ * - gap: no confident match.
  *
  * Bot traffic is excluded the same way the existing reports exclude it: rows
  * whose server-stamped `is_bot` is true are dropped (get-search-gaps uses
@@ -125,10 +125,8 @@ function extrachill_analytics_ability_get_search_demand_gaps( $input ) {
 	$report = extrachill_analytics_search_demand_report(
 		$rows,
 		array(
-			'few_events'     => $few_events,
-			'limit'          => $limit,
-			'suggest'        => 'extrachill_analytics_search_demand_suggestions',
-			'upcoming_count' => 'extrachill_analytics_search_demand_upcoming_count',
+			'few_events' => $few_events,
+			'limit'      => $limit,
 		)
 	);
 
@@ -283,7 +281,7 @@ function extrachill_analytics_aggregate_search_demand( array $rows ): array {
 }
 
 /**
- * The one suggestion confident enough to call the term a typo, if any.
+ * The one suggestion confident enough to classify as a match, if any.
  *
  * Delegates to TermMatcher::confident() when extrachill-search is loaded. The
  * fallback keeps only unambiguous matches (exact/normalized name, or a single
@@ -312,7 +310,7 @@ function extrachill_analytics_search_demand_confident_match( array $suggestions 
  *
  * @param string   $term           Normalized term.
  * @param array    $suggestions    Ranked TermMatcher suggestions for the term.
- * @param callable $upcoming_count Receives the matched location suggestion, returns its upcoming event count.
+ * @param callable $upcoming_count Receives the matched location suggestion, returns its upcoming event count or null if unavailable.
  * @param int      $few_events     known_place ceiling.
  * @return array{classification:string,matched:array|null,event_count:int|null,suggested_action:string}
  */
@@ -333,9 +331,12 @@ function extrachill_analytics_classify_search_demand_term( string $term, array $
 		'match'    => (string) ( $match['match'] ?? '' ),
 	);
 
+	$exact  = in_array( $matched['match'], array( 'exact', 'normalized' ), true );
+	$events = null;
 	if ( 'location' === $matched['taxonomy'] ) {
-		$events = max( 0, (int) $upcoming_count( $match ) );
-		if ( $events <= $few_events ) {
+		$events = $upcoming_count( $match );
+		$events = null === $events ? null : max( 0, (int) $events );
+		if ( null !== $events && $events <= $few_events ) {
 			return array(
 				'classification'   => 'known_place',
 				'matched'          => $matched,
@@ -344,20 +345,23 @@ function extrachill_analytics_classify_search_demand_term( string $term, array $
 				'suggested_action' => sprintf( __( 'add venues in %s', 'extrachill-analytics' ), $matched['name'] ),
 			);
 		}
-		// Plenty of upcoming events: the coverage exists, search missed it.
+	}
+
+	if ( $exact ) {
+		// Zero results at search time do not establish that there are no events today.
 		return array(
-			'classification'   => 'typo',
+			'classification'   => 'known_no_events',
 			'matched'          => $matched,
 			'event_count'      => $events,
-			/* translators: %s: location name. */
-			'suggested_action' => sprintf( __( 'route search to location %s', 'extrachill-analytics' ), $matched['name'] ),
+			/* translators: 1: matched taxonomy, 2: matched name. */
+			'suggested_action' => sprintf( __( 'check upcoming event coverage and search routing for %1$s %2$s', 'extrachill-analytics' ), $matched['taxonomy'], $matched['name'] ),
 		);
 	}
 
 	return array(
 		'classification'   => 'typo',
 		'matched'          => $matched,
-		'event_count'      => null,
+		'event_count'      => $events,
 		/* translators: 1: matched taxonomy, 2: matched name. */
 		'suggested_action' => sprintf( __( 'search should resolve to %1$s %2$s', 'extrachill-analytics' ), $matched['taxonomy'], $matched['name'] ),
 	);
@@ -422,7 +426,7 @@ function extrachill_analytics_search_demand_looks_like_place( string $term ): bo
  * @param array<int, mixed> $rows Rows for extrachill_analytics_aggregate_search_demand().
  * @param array             $deps {
  *     @type callable $suggest        Term => ranked TermMatcher suggestions.
- *     @type callable $upcoming_count Location suggestion => upcoming event count.
+ *     @type callable $upcoming_count Location suggestion => upcoming event count or null if unavailable.
  *     @type int      $few_events     known_place ceiling.
  *     @type int      $limit          Maximum terms returned, 0 for all.
  * }
@@ -430,16 +434,17 @@ function extrachill_analytics_search_demand_looks_like_place( string $term ): bo
  */
 function extrachill_analytics_search_demand_report( array $rows, array $deps ): array {
 	$suggest        = $deps['suggest'] ?? 'extrachill_analytics_search_demand_suggestions';
-	$upcoming_count = $deps['upcoming_count'] ?? 'extrachill_analytics_search_demand_upcoming_count';
+	$upcoming_count = $deps['upcoming_count'] ?? extrachill_analytics_search_demand_count_resolver();
 	$few_events     = (int) ( $deps['few_events'] ?? EXTRACHILL_ANALYTICS_SEARCH_DEMAND_FEW_EVENTS );
 	$limit          = max( 0, (int) ( $deps['limit'] ?? 0 ) );
 
 	$totals = array(
-		'terms'       => 0,
-		'searches'    => 0,
-		'typo'        => 0,
-		'known_place' => 0,
-		'gap'         => 0,
+		'terms'           => 0,
+		'searches'        => 0,
+		'typo'            => 0,
+		'known_place'     => 0,
+		'known_no_events' => 0,
+		'gap'             => 0,
 	);
 	$terms  = array();
 	foreach ( extrachill_analytics_aggregate_search_demand( $rows ) as $bucket ) {
@@ -478,41 +483,64 @@ function extrachill_analytics_search_demand_suggestions( string $term ): array {
 }
 
 /**
- * Default upcoming-event count for a matched location suggestion.
+ * Lazily resolve counts once per report, using events-site term IDs.
  *
- * Uses extrachill/events-upcoming-counts on the events blog. Falls back to the
- * term's total tagged-event count when that ability is unavailable.
+ * A successful bulk result omits locations with zero upcoming events. A
+ * failed lookup is unknown, not zero or the term's all-time tagged count.
  *
- * @param array $suggestion Location suggestion (term_id, count, ...).
- * @return int
+ * @return Closure(array): ?int
  */
-function extrachill_analytics_search_demand_upcoming_count( array $suggestion ): int {
-	$fallback = (int) ( $suggestion['count'] ?? 0 );
-	$blog_id  = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'events' ) : 0;
-	$switched = $blog_id > 0 && is_multisite() && get_current_blog_id() !== $blog_id;
-	if ( $switched ) {
-		switch_to_blog( $blog_id );
+function extrachill_analytics_search_demand_count_resolver(): Closure {
+	$loaded = false;
+	$counts = null;
+
+	return static function ( array $suggestion ) use ( &$loaded, &$counts ): ?int {
+		$term_id = (int) ( $suggestion['term_id'] ?? 0 );
+		if ( $term_id <= 0 ) {
+			return null;
+		}
+
+		if ( ! $loaded ) {
+			$loaded = true;
+			$rows   = extrachill_analytics_search_demand_upcoming_locations();
+			if ( null !== $rows ) {
+				foreach ( $rows as $row ) {
+					if ( ! is_array( $row ) || ! isset( $row['term_id'], $row['count'] ) ) {
+						return null;
+					}
+				}
+				$counts = array_column( $rows, 'count', 'term_id' );
+			}
+		}
+
+		return null === $counts ? null : (int) ( $counts[ $term_id ] ?? 0 );
+	};
+}
+
+/**
+ * Fetch the canonical bulk upcoming location counts from the events runtime.
+ *
+ * @return array|null Count rows, or null if unavailable.
+ */
+function extrachill_analytics_search_demand_upcoming_locations(): ?array {
+	$ability_name = 'extrachill/events-upcoming-counts';
+	$query        = array(
+		'taxonomy' => 'location',
+		// State and region searches include events tagged only with a child city.
+		'rollup'   => true,
+	);
+	$events_id    = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'events' ) : 0;
+	$is_local     = ! is_multisite() || get_current_blog_id() === $events_id;
+
+	if ( $is_local && function_exists( 'wp_has_ability' ) && wp_has_ability( $ability_name ) ) {
+		$result = wp_get_ability( $ability_name )->execute( $query );
+	} elseif ( $events_id > 0 && function_exists( 'ec_cross_site_rest_request' ) ) {
+		// Switching DB context alone does not load per-site plugins. The
+		// Network dispatcher retries missing-runtime errors on the events host.
+		$result = ec_cross_site_rest_request( 'events', 'GET', '/events/upcoming-counts', array( 'query' => $query ) );
+	} else {
+		return null;
 	}
 
-	try {
-		$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/events-upcoming-counts' ) : null;
-		$term    = get_term( (int) ( $suggestion['term_id'] ?? 0 ), 'location' );
-		if ( ! $ability || ! $term instanceof WP_Term ) {
-			return $fallback;
-		}
-		$result = $ability->execute(
-			array(
-				'taxonomy' => 'location',
-				'slug'     => $term->slug,
-			)
-		);
-		if ( ! is_array( $result ) ) {
-			return $fallback;
-		}
-		return isset( $result[0]['count'] ) ? (int) $result[0]['count'] : 0;
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
+	return is_array( $result ) ? $result : null;
 }
