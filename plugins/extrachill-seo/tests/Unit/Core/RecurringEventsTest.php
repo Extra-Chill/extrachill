@@ -63,12 +63,8 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 			$this->assertNull( ec_seo_recurring_event_rank( $this->rows( 6 ), 1, '2026-01-01 21:00:00' ) );
 		}
 
-		public function test_sitemap_clause_is_set_based_and_lazy(): void {
-			$GLOBALS['wpdb'] = (object) array(
-				'posts'              => 'wp_posts',
-				'term_relationships' => 'wp_term_relationships',
-				'term_taxonomy'      => 'wp_term_taxonomy',
-			);
+		public function test_sitemap_clause_excludes_the_cached_set(): void {
+			$GLOBALS['wpdb'] = (object) array( 'posts' => 'wp_posts' );
 			$query           = new class() {
 				public function get( string $key ) {
 					return array(
@@ -82,12 +78,11 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 			$this->assertTrue( $args['ec_seo_recurring_window'] );
 			$this->assertSame( array( 'x' => 1 ), ec_seo_recurring_event_sitemap_args( array( 'x' => 1 ), 'post' ) );
 
-			$where = ec_seo_recurring_event_sitemap_where( ' AND 1=1', $query );
-			$this->assertStringContainsString( 'wp_posts.ID NOT IN (SELECT post_id FROM', $where );
-			$this->assertStringContainsString( 'ROW_NUMBER() OVER', $where );
-			$this->assertStringContainsString( 'PARTITION BY artists.term_id, venues.term_id', $where );
-			$this->assertStringContainsString( 'occurrence_rank > 4', $where );
-			$this->assertStringContainsString( \DataMachineEvents\Core\EventDatesTable::table_name() . ' ed', $where );
+			$GLOBALS['ec_seo_test_transients'] = array( 'ec_seo_recurring_event_excluded_ids' => array( 5, 6 ) );
+			$this->assertSame( ' AND 1=1 AND wp_posts.ID NOT IN (5,6)', ec_seo_recurring_event_sitemap_where( ' AND 1=1', $query ) );
+			$GLOBALS['ec_seo_test_transients'] = array( 'ec_seo_recurring_event_excluded_ids' => array() );
+			$this->assertSame( ' AND 1=1', ec_seo_recurring_event_sitemap_where( ' AND 1=1', $query ) );
+			unset( $GLOBALS['ec_seo_test_transients'] );
 		}
 	}
 }

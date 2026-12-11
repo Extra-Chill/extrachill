@@ -117,10 +117,11 @@ function ec_seo_event_sitemap_index_entry( $entry, $type, $subtype, $page ) {
 }
 add_filter( 'wp_sitemaps_index_entry', __NAMESPACE__ . '\\ec_seo_event_sitemap_index_entry', 10, 4 );
 
-/** Recompute the cached upcoming index snapshot (hourly and after event changes). */
+/** Recompute the recurring exclusions and the upcoming index snapshot (hourly and after event changes). */
 function ec_seo_refresh_upcoming_sitemap_index() {
 	$provider = new EC_Sitemaps_Upcoming_Provider();
 	if ( $provider->is_available() ) {
+		ec_seo_recurring_event_excluded_ids( true );
 		$provider->refresh_snapshot();
 	}
 }
