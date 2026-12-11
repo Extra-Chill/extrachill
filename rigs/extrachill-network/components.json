@@ -129,6 +129,19 @@
       ]
     },
     {
+      "slug": "extrachill-socials",
+      "repo": "Extra-Chill/extrachill",
+      "releaseTagPrefix": "extrachill-socials-v",
+      "asset": "extrachill-socials.zip",
+      "source": "github",
+      "activations": [
+        {
+          "pluginFile": "extrachill-socials/extrachill-socials.php",
+          "scope": "network"
+        }
+      ]
+    },
+    {
       "slug": "extrachill-newsletter",
       "repo": "Extra-Chill/extrachill-newsletter",
       "asset": "extrachill-newsletter.zip",
