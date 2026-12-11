@@ -200,11 +200,19 @@ dws_assert( str_contains( $host_conf, 'SELF_UPGRADE_USERS=deploy' ), 'host opts 
 dws_assert( str_contains( $yaml, 'run: bash deploy/wp-coding-agents/upgrade.sh' ), 'workflow invokes the tested self-upgrade poller' );
 dws_assert( strpos( $yaml, '- name: Verify' ) < strpos( $yaml, 'id: coding_agents' ), 'self-upgrade follows plugin deploy/verify' );
 dws_assert( str_contains( $yaml, 'DRY_RUN: ${{ steps.plan.outputs.dry_run }}' ) && str_contains( $upgrade, 'would upgrade (dry run' ), 'self-upgrade honours plan dry_run' );
-dws_assert( str_contains( $upgrade, 'deploy/homeboy/servers/hetzner.json' ) && str_contains( $upgrade, 'StrictHostKeyChecking=yes' ), 'self-upgrade uses configured server and verified SSH' );
+$remote = (string) file_get_contents( $root . '/deploy/lib/remote.sh' );
+dws_assert( str_contains( $upgrade, 'source deploy/lib/remote.sh' ) && str_contains( $remote, 'deploy/homeboy/servers/hetzner.json' ) && str_contains( $remote, 'StrictHostKeyChecking=yes' ), 'self-upgrade uses configured server and verified SSH' );
 dws_assert( str_contains( $upgrade, 'sudo -n /usr/local/sbin/wp-coding-agents-upgrade' ) && str_contains( $upgrade, 'attempt<60' ), 'self-upgrade uses only bounded sudo commands and polling' );
 dws_assert( str_contains( $upgrade, '::notice::Self-upgrade sudo grant unavailable' ), 'missing sudo grant is a notice until #871 lands' );
 dws_assert( str_contains( $upgrade, 'GITHUB_STEP_SUMMARY' ) && str_contains( $yaml, 'CODING_AGENTS_REPORT: ${{ steps.coding_agents.outputs.report }}' ), 'upgrade reports to summary and Discord' );
-dws_assert( str_contains( $yaml, '[ -z "${CODING_AGENTS_REPORT:-}" ]' ), 'upgrade-only ticks notify while no-op ticks stay silent' );
+dws_assert( str_contains( $yaml, '[ -z "${HOST_REPORT}" ]' ), 'host-only ticks notify while no-op ticks stay silent' );
+
+// Merged nginx config deploys like code, through the host's edge-apply wrapper.
+$edge = (string) file_get_contents( $root . '/deploy/nginx/apply.sh' );
+dws_assert( str_contains( $yaml, 'run: bash deploy/nginx/apply.sh' ) && strpos( $yaml, '- name: Verify' ) < strpos( $yaml, 'id: edge' ), 'workflow applies nginx config after plugin deploy/verify' );
+dws_assert( str_contains( $edge, 'sudo -n /usr/local/sbin/homeboy-edge-apply $target' ) && strpos( $edge, 'extrachill-nginx-bots' ) < strpos( $edge, 'extrachill-nginx;' ), 'edge apply uses only the wrapper, bots before the server block' );
+dws_assert( str_contains( $edge, 'source deploy/lib/remote.sh' ) && str_contains( $edge, 'DRY_RUN' ), 'edge apply uses the verified deploy SSH and honours dry_run' );
+dws_assert( str_contains( $yaml, 'EDGE_REPORT: ${{ steps.edge.outputs.report }}' ), 'edge apply reports to Discord' );
 dws_assert( ! str_contains( $upgrade, 'GITHUB_PATH' ), 'self-upgrade never adds an unreviewed binary to GITHUB_PATH (#369)' );
 
 // Journeys share deploy's provisioned runtime rather than building their own (#2155).

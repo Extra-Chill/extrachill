@@ -63,6 +63,39 @@ function ec_seo_recurring_event_ranks_sql(): string {
 		AND {$upcoming}";
 }
 
+/** Transient holding the IDs ranked beyond the rolling window. */
+const EC_SEO_RECURRING_EXCLUDED_KEY = 'ec_seo_recurring_event_excluded_ids';
+
+/**
+ * Event IDs ranked beyond the rolling window, cached between refreshes.
+ *
+ * The ranking scans every upcoming date, so sitemap queries read this set
+ * instead of re-running it. The upcoming sitemap refresh (hourly and after
+ * event changes) recomputes it; the expiry covers a stalled cron.
+ *
+ * @param bool $refresh Recompute instead of reading the cache.
+ * @return int[] Sorted event IDs.
+ */
+function ec_seo_recurring_event_excluded_ids( bool $refresh = false ): array {
+	global $wpdb;
+
+	if ( ! $refresh ) {
+		$ids = get_transient( EC_SEO_RECURRING_EXCLUDED_KEY );
+		if ( is_array( $ids ) ) {
+			return $ids;
+		}
+	}
+	$sql = ec_seo_recurring_event_ranks_sql();
+	if ( '' === $sql ) {
+		return array();
+	}
+	$limit = ec_seo_recurring_event_limit();
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Internal ranking SQL and an integer limit.
+	$ids = array_map( 'intval', (array) $wpdb->get_col( "SELECT post_id FROM ({$sql}) ec_recurring WHERE occurrence_rank > {$limit} ORDER BY post_id" ) );
+	set_transient( EC_SEO_RECURRING_EXCLUDED_KEY, $ids, 2 * HOUR_IN_SECONDS );
+	return $ids;
+}
+
 /**
  * Rank an event inside its upcoming artist/venue group.
  *
@@ -194,7 +227,7 @@ function ec_seo_recurring_event_sitemap_args( $args, $post_type ) {
 add_filter( 'wp_sitemaps_posts_query_args', __NAMESPACE__ . '\\ec_seo_recurring_event_sitemap_args', 10, 2 );
 
 /**
- * Set-based exclusion for every sitemap page and the page count.
+ * Exclusion for every sitemap page and the page count, from the cached set.
  *
  * @param string    $where Existing WHERE clause.
  * @param \WP_Query $query Query.
@@ -205,10 +238,9 @@ function ec_seo_recurring_event_sitemap_where( $where, $query ) {
 	if ( ! $query->get( 'ec_seo_recurring_window' ) || 'data_machine_events' !== $query->get( 'post_type' ) ) {
 		return $where;
 	}
-	$sql = ec_seo_recurring_event_ranks_sql();
-	if ( '' !== $sql ) {
-		$limit  = ec_seo_recurring_event_limit();
-		$where .= " AND {$wpdb->posts}.ID NOT IN (SELECT post_id FROM ({$sql}) ec_recurring WHERE occurrence_rank > {$limit})";
+	$ids = ec_seo_recurring_event_excluded_ids();
+	if ( $ids ) {
+		$where .= " AND {$wpdb->posts}.ID NOT IN (" . implode( ',', array_map( 'intval', $ids ) ) . ')';
 	}
 	return $where;
 }

@@ -35,23 +35,7 @@ homeboy_report() {
   return 0
 }
 
-# Keep credentials isolated from Homeboy and remove them even on failure.
-ssh_dir="$(mktemp -d)"
-trap 'rm -rf "$ssh_dir"' EXIT
-chmod 700 "$ssh_dir"
-printf '%s\n' "$DEPLOY_SSH_KEY" > "$ssh_dir/key"
-printf '%s\n' "$DEPLOY_KNOWN_HOSTS" > "$ssh_dir/known_hosts"
-chmod 600 "$ssh_dir/"*
-server=deploy/homeboy/servers/hetzner.json
-host="$(jq -er .host "$server")"
-user="$(jq -er .user "$server")"
-port="$(jq -er .port "$server")"
-remote() {
-  timeout 30s ssh -i "$ssh_dir/key" -p "$port" -o BatchMode=yes -o IdentitiesOnly=yes \
-    -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$ssh_dir/known_hosts" \
-    -o ConnectTimeout=10 -o ServerAliveInterval=10 -o ServerAliveCountMax=2 \
-    "${user}@${host}" "$1"
-}
+source deploy/lib/remote.sh
 installed="$(remote 'cat /opt/wp-coding-agents/VERSION')"
 tag="$(gh api repos/Extra-Chill/wp-coding-agents/releases/latest --jq .tag_name)"
 installed="${installed#v}"

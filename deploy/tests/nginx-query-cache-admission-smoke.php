@@ -162,7 +162,7 @@ $checks = array(
 	'past=1 gets its own cache key' => $key( '/artist/zz-top/?past=1' ) !== $key( '/artist/zz-top/' ),
 	'clean URL keeps the pre-#2361 key' => 'httpevents.extrachill.com/artist/zz-top/' === $key( '/artist/zz-top/' ),
 	'utm_source shares the clean URL key' => '0' === $skip( '/artist/zz-top/?utm_source=x' ) && $key( '/artist/zz-top/?utm_source=x' ) === $key( '/artist/zz-top/' ),
-	'fbclid/gclid/cb/_ do not fragment the key' => $key( '/artist/zz-top/?past=1&fbclid=a&gclid=b&cb=1&_=2&utm_medium=y' ) === $key( '/artist/zz-top/?past=1' ),
+	'fbclid/gclid/cb/_/_fcb do not fragment the key' => $key( '/artist/zz-top/?past=1&fbclid=a&gclid=b&cb=1&_=2&_fcb=3&utm_medium=y' ) === $key( '/artist/zz-top/?past=1' ),
 	'public arg order does not fragment the key' => $key( '/where-to-play/?city=austin&artist=zz-top' ) === $key( '/where-to-play/?artist=zz-top&city=austin' ),
 	'homepage is keyed per device (#2375)' => $key( '/', array( $iphone ) ) !== $key( '/', array( $desktop ) ),
 	'homepage mobile key carries the mobile class' => str_ends_with( $key( '/', array( $iphone ) ), '/#mobile' ) && str_ends_with( $key( '/', array( $android ) ), '/#mobile' ),

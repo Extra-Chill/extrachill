@@ -39,8 +39,73 @@ require_once dirname( __DIR__, 3 ) . '/inc/core/search-suggestions.php';
  */
 final class SearchSuggestionsTest extends TestCase {
 
-	public function test_legacy_term_only_fallback_does_not_mask_full_search(): void {
-		$this->assertSame( array(), extrachill_events_disable_term_only_fallback( array( 90009 ) ) );
+	public function test_corrected_query_is_the_confident_close_match(): void {
+		$this->assertSame( 'Kikagaku Moyo', extrachill_events_search_corrected_query( '', 'kikagaku moya', array() ) );
+		$this->assertSame( 'Khruangbin', extrachill_events_search_corrected_query( '', 'kruangbin', array() ) );
+	}
+
+	public function test_corrected_query_is_empty_for_exact_names_and_nonsense(): void {
+		foreach ( array( 'Lotus', 'Kikagaku Moyo', 'kikagaku moyo', 'zzzzqqq', '' ) as $search ) {
+			$this->assertSame( '', extrachill_events_search_corrected_query( '', $search, array() ), $search );
+		}
+	}
+
+	public function test_corrected_query_keeps_an_earlier_correction(): void {
+		$this->assertSame( 'Someone Else', extrachill_events_search_corrected_query( 'Someone Else', 'kikagaku moya', array() ) );
+	}
+
+	public function test_term_id_fallback_is_secondary_to_corrected_full_search(): void {
+		// Not offered for a search the corrected-query filter never saw (older data-machine-events).
+		$this->assertSame( array(), extrachill_events_search_fallback_term_ids( array( 90009 ), 'pour hoose never corrected' ) );
+
+		extrachill_events_search_corrected_query( '', 'Pour Hose', array() );
+		$tt_ids = extrachill_events_search_fallback_term_ids( array(), 'Pour Hose', array() );
+		$this->assertCount( 1, $tt_ids );
+		$this->assertSame( (int) extrachill_events_search_correction( 'Pour Hose' )['term_taxonomy_id'], $tt_ids[0] );
+
+		extrachill_events_search_corrected_query( '', 'Lotus', array() );
+		$this->assertSame( array(), extrachill_events_search_fallback_term_ids( array(), 'Lotus', array() ) );
+	}
+
+	public function test_notice_names_the_corrected_query(): void {
+		$this->assertSame(
+			'No exact matches, showing close results for "Kikagaku Moyo".',
+			extrachill_events_search_notice( 'No exact matches, showing close results.', 'kikagaku moya', array( 'fallback' => true, 'corrected_query' => 'Kikagaku Moyo' ) )
+		);
+		$this->assertSame(
+			'No exact matches, showing close results for "Kikagaku Moyo".',
+			extrachill_events_search_notice( 'No exact matches, showing close results.', 'kikagaku moya', array( 'fallback' => true, 'corrected_query' => '' ) )
+		);
+		$this->assertSame( 'Default.', extrachill_events_search_notice( 'Default.', 'zzzzqqq', array( 'fallback' => true ) ) );
+	}
+
+	public function test_prelude_drops_search_link_when_corrected_query_is_set(): void {
+		$html = extrachill_events_search_prelude(
+			'',
+			'kikagaku moya',
+			array( 'total' => 4, 'fallback' => true, 'corrected_query' => 'Kikagaku Moyo' )
+		);
+
+		$this->assertStringNotContainsString( 'event_search=Kikagaku', $html );
+		$this->assertStringNotContainsString( 'Did you mean', $html );
+		$this->assertStringNotContainsString( 'No exact matches', $html );
+	}
+
+	public function test_calendar_ability_describes_upstream_correction_without_retrying(): void {
+		$response = extrachill_events_calendar_apply_search_fallback(
+			array( 'dates' => array( array( 'date' => '2027-01-02' ) ), 'total' => 4 ),
+			'kikagaku moya',
+			static function () {
+				throw new RuntimeException( 'must not retry' );
+			},
+			array( 'fallback' => true, 'corrected_query' => 'Kikagaku Moyo' )
+		);
+
+		$this->assertTrue( $response['fallback'] );
+		$this->assertSame( 4, $response['total'] );
+		$this->assertSame( 'Kikagaku Moyo', $response['fallback_term']['name'] );
+		$this->assertSame( 'No exact matches, showing close results for "Kikagaku Moyo".', $response['notice'] );
+		$this->assertNotContains( 'Kikagaku Moyo', array_column( $response['suggestions'], 'name' ) );
 	}
 
 	public function test_prelude_offers_full_corrected_search_alongside_sparse_results(): void {

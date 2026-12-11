@@ -210,7 +210,11 @@ function extrachill_events_ability_calendar( array $input ): array|\WP_Error {
 			$retry = $ability->execute( array_merge( $delegate_input, array( 'event_search' => $corrected ) ) );
 
 			return is_wp_error( $retry ) ? $retry : extrachill_events_transform_calendar_response( $retry );
-		}
+		},
+		array(
+			'fallback'        => ! empty( $result['fallback'] ),
+			'corrected_query' => (string) ( $result['corrected_query'] ?? '' ),
+		)
 	);
 }
 
