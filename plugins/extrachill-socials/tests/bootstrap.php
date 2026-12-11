@@ -40,6 +40,89 @@ namespace {
 
 	class WP_Error {
 		public function __construct( public string $code, public string $message, public array $data ) {}
+
+		public function get_error_code(): string {
+			return $this->code;
+		}
+
+		public function get_error_message(): string {
+			return $this->message;
+		}
+	}
+
+	class WP_Ability {
+		public function __construct( private array $schema, private Closure $callback ) {}
+
+		public function check_permissions( $input ): bool {
+			return true;
+		}
+
+		public function get_input_schema(): array {
+			return $this->schema;
+		}
+
+		public function execute( $input ) {
+			return ( $this->callback )( $input );
+		}
+	}
+
+	function wp_has_ability( $name ) {
+		return isset( $GLOBALS['ec_socials_test_abilities'][ $name ] );
+	}
+
+	function wp_get_ability( $name ) {
+		return $GLOBALS['ec_socials_test_abilities'][ $name ] ?? null;
+	}
+
+	function is_wp_error( $value ) {
+		return $value instanceof WP_Error;
+	}
+
+	function wp_parse_url( $url, $component ) {
+		return parse_url( $url, $component );
+	}
+
+	function sanitize_text_field( $value ) {
+		return trim( strip_tags( $value ) );
+	}
+
+	function sanitize_textarea_field( $value ) {
+		return sanitize_text_field( $value );
+	}
+
+	function rest_validate_value_from_schema( $input, $schema, $param ) {
+		if ( ( ! $schema['additionalProperties'] && array_diff_key( $input, $schema['properties'] ) ) || array_diff( $schema['required'], array_keys( $input ) ) ) {
+			return new WP_Error( 'invalid_fields', 'Unexpected or missing fields.', array() );
+		}
+		return true;
+	}
+
+	function ec_get_blog_id( $key ) {
+		return array( 'main' => 1, 'link_pages' => 42 )[ $key ] ?? 0;
+	}
+
+	function switch_to_blog( $id ) {
+		$GLOBALS['ec_socials_test_blog_stack'][] = get_current_blog_id();
+		$GLOBALS['ec_socials_test_blog']         = $id;
+	}
+
+	function restore_current_blog() {
+		$GLOBALS['ec_socials_test_blog'] = array_pop( $GLOBALS['ec_socials_test_blog_stack'] );
+	}
+
+	function ec_managed_qr_execute( $operation, $input ) {
+		$GLOBALS['ec_socials_test_short_link_calls'][] = array( $operation, $input );
+		return $GLOBALS['ec_socials_test_short_link_result'] ?? array( 'short_url' => 'https://example.com/q/team' );
+	}
+
+	function ec_register_managed_qr_codes() {}
+
+	function ec_managed_qr_team_posts( $type, $id ) {
+		return $GLOBALS['ec_socials_test_short_links'][ $type ][ $id ] ?? array();
+	}
+
+	function ec_managed_qr_present( $post ) {
+		return $post;
 	}
 
 	function add_filter( $hook, $callback, $priority = 10, $accepted = 1 ) {

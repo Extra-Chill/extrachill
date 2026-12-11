@@ -1,6 +1,6 @@
 # Extra Chill Socials
 
-Owner-neutral connected account and campaign ownership runtime for the Extra Chill network. Social Media is a team product alongside Link Pages and Shop. This plugin has no UI, REST routes, or CLI commands.
+Owner-neutral connected accounts and Instagram campaigns for the Extra Chill network. Social Media is a team product alongside Link Pages and Shop. See [Team Instagram campaigns](docs/campaigns.md) for the screen, REST and CLI adapters, and upstream dependency behavior.
 
 ## Ownership API
 
