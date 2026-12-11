@@ -203,6 +203,9 @@ final class AccountMarketTest extends TestCase {
 			$GLOBALS['wp_query']             = clone $GLOBALS['wp_query'];
 			$GLOBALS['wp_query']->is_home    = false;
 			$GLOBALS['wp_query']->query_vars = array( 'ec_events_router' => 'all' );
+		} else {
+			require_once __DIR__ . '/Stubs/class-wpquery.php';
+			$GLOBALS['wp_query'] = new WP_Query();
 		}
 	}
 
@@ -530,6 +533,7 @@ final class AccountMarketTest extends TestCase {
 		$GLOBALS['test_is_front_page'] = true;
 		$this->assertTrue( extrachill_events_supports_account_market() );
 
+		$this->use_all_events_query();
 		$GLOBALS['test_is_front_page']      = false;
 		$GLOBALS['test_is_all_events_page'] = true;
 		$this->assertTrue( extrachill_events_supports_account_market() );

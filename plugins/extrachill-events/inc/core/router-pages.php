@@ -49,22 +49,36 @@ function extrachill_events_router_rewrite_rules() {
 add_action( 'init', 'extrachill_events_router_rewrite_rules' );
 
 /**
+ * Read a router query variable, including before WordPress sets up the query.
+ *
+ * @param string $name Router query variable name.
+ * @return mixed Query variable value, or an empty string if unavailable.
+ */
+function extrachill_events_get_router_query_var( string $name ) {
+	if ( ! ( ( $GLOBALS['wp_query'] ?? null ) instanceof WP_Query ) ) {
+		return '';
+	}
+
+	return get_query_var( $name, '' );
+}
+
+/**
  * Whether the current request is the /all firehose page.
  *
  * @return bool
  */
 function extrachill_events_is_all_events_page(): bool {
-	return ec_is_events_site() && 'all' === get_query_var( 'ec_events_router', '' );
+	return ec_is_events_site() && 'all' === extrachill_events_get_router_query_var( 'ec_events_router' );
 }
 
 /** Whether the current request is the venue settings application page. */
 function extrachill_events_is_venue_settings_page(): bool {
-	return ec_is_events_site() && 'venue-settings' === get_query_var( 'ec_events_router', '' );
+	return ec_is_events_site() && 'venue-settings' === extrachill_events_get_router_query_var( 'ec_events_router' );
 }
 
 /** Whether the current request is the "Where should my band play?" page. */
 function extrachill_events_is_where_to_play_page(): bool {
-	return ec_is_events_site() && 'where-to-play' === get_query_var( 'ec_events_router', '' );
+	return ec_is_events_site() && 'where-to-play' === extrachill_events_get_router_query_var( 'ec_events_router' );
 }
 
 /**
@@ -160,7 +174,7 @@ function extrachill_events_prepare_location_rows( array $rows ): array {
 function extrachill_events_is_location_index(): bool {
 	return ec_is_events_site()
 		&& extrachill_events_location_directory_enabled()
-		&& '1' === (string) get_query_var( 'ec_events_location_index', '' );
+		&& '1' === (string) extrachill_events_get_router_query_var( 'ec_events_location_index' );
 }
 
 /**

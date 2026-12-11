@@ -21,6 +21,7 @@
 use PHPUnit\Framework\TestCase;
 
 require_once __DIR__ . '/Stubs/class-wpterm.php';
+require_once __DIR__ . '/Stubs/class-wpquery.php';
 
 if ( ! defined( 'EXTRACHILL_EVENTS_PLUGIN_DIR' ) ) {
 	define( 'EXTRACHILL_EVENTS_PLUGIN_DIR', dirname( __DIR__, 3 ) . '/' );
@@ -163,10 +164,18 @@ if ( ! function_exists( 'esc_html__' ) ) {
 	function esc_html__( $text, $domain = 'default' ) {
 		return htmlspecialchars( (string) $text, ENT_QUOTES ); }
 }
-// Router page check (inc/core/router-pages.php) for the crawl guard.
-if ( ! function_exists( 'extrachill_events_is_where_to_play_page' ) ) {
-	function extrachill_events_is_where_to_play_page() {
-		return ! empty( $GLOBALS['wtp_link_is_page'] ); }
+if ( ! function_exists( 'get_query_var' ) ) {
+	/**
+	 * Mirror WordPress's delegation to the global query.
+	 *
+	 * @param string $name Query variable name.
+	 * @param mixed  $default Default value.
+	 * @return mixed
+	 */
+	function get_query_var( $name, $default = '' ) {
+		global $wp_query;
+		return $wp_query->get( $name, $default );
+	}
 }
 if ( ! function_exists( 'ec_is_events_site' ) ) {
 	function ec_is_events_site() {
@@ -194,6 +203,7 @@ if ( ! function_exists( 'extrachill_artist_platform_manager_url_for_events_term'
 require_once dirname( __DIR__, 3 ) . '/inc/core/artist-claim-cta.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/artist-where-to-play-link.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/artist-manage-link.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/router-pages.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/where-to-play-crawl-guard.php';
 
 /** @covers ::extrachill_events_where_to_play_url */
@@ -211,6 +221,9 @@ final class ArtistWhereToPlayLinkTest extends TestCase {
 
 	/** @var mixed */
 	private $previous_wpdb;
+
+	/** @var array Snapshot of the query global, if set. */
+	private array $previous_query;
 
 	/** @var object $wpdb double. */
 	private $wpdb;
@@ -258,7 +271,8 @@ final class ArtistWhereToPlayLinkTest extends TestCase {
 		$GLOBALS['wtp_link_scripts']      = array();
 		$GLOBALS['wtp_link_localized']    = array();
 		$GLOBALS['wtp_link_blog']         = 7;
-		$GLOBALS['wtp_link_is_page']      = false;
+		$this->previous_query            = array_intersect_key( $GLOBALS, array( 'wp_query' => true ) );
+		$GLOBALS['wp_query']             = new WP_Query();
 		$GLOBALS['wtp_link_events_site']  = true;
 		$GLOBALS['wtp_link_locations']    = array(
 			1 => array(
@@ -298,6 +312,11 @@ final class ArtistWhereToPlayLinkTest extends TestCase {
 
 	protected function tearDown(): void {
 		$GLOBALS['wpdb'] = $this->previous_wpdb;
+		if ( array_key_exists( 'wp_query', $this->previous_query ) ) {
+			$GLOBALS['wp_query'] = $this->previous_query['wp_query'];
+		} else {
+			unset( $GLOBALS['wp_query'] );
+		}
 	}
 
 	private function term( int $id = 314, string $name = 'Jabbawockeez', string $slug = 'jabbawockeez' ): WP_Term {
@@ -530,8 +549,9 @@ final class ArtistWhereToPlayLinkTest extends TestCase {
 	}
 
 	public function test_lookup_page_sends_noindex_nofollow(): void {
-		$GLOBALS['wtp_link_is_page'] = true;
-		$robots                      = apply_filters(
+		$GLOBALS['wp_query']->query_vars['ec_events_router'] = 'where-to-play';
+
+		$robots = apply_filters(
 			'wp_robots',
 			array(
 				'index'             => true,
@@ -546,8 +566,18 @@ final class ArtistWhereToPlayLinkTest extends TestCase {
 
 		$this->assertTrue( extrachill_events_where_to_play_wp_robots( array() )['noindex'], 'Noindex does not depend on the query args.' );
 
-		$GLOBALS['wtp_link_is_page'] = false;
+		$GLOBALS['wp_query']->query_vars['ec_events_router'] = 'all';
 		$this->assertSame( array( 'max-image-preview' => 'large' ), extrachill_events_where_to_play_wp_robots( array( 'max-image-preview' => 'large' ) ), 'Other pages are untouched.' );
+	}
+
+	public function test_robots_are_unchanged_before_main_query_exists(): void {
+		unset( $GLOBALS['wp_query'] );
+		$robots = array( 'max-image-preview' => 'large' );
+
+		$this->assertSame( $robots, extrachill_events_where_to_play_wp_robots( $robots ) );
+		$this->assertFalse( extrachill_events_is_all_events_page() );
+		$this->assertFalse( extrachill_events_is_venue_settings_page() );
+		$this->assertFalse( extrachill_events_is_router_page() );
 	}
 
 	public function test_crawl_guard_is_loaded_and_sends_a_robots_header(): void {
