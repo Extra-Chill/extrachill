@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.88.1] - 2026-12-11
+
+### Fixed
+- deduplicate concert auth encrypted fields
+
 ## [0.88.0] - 2026-12-11
 
 ### Added
