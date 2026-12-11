@@ -111,3 +111,32 @@ function ec_users_record_attendance_transition( int $user_id, int $event_id, int
 	$emitted[] = 'EC_ANALYTICS_EVENT_ATTENDANCE_UNMARKED';
 	return $emitted;
 }
+
+/**
+ * Log one My Shows quick-add search so zero-result terms feed the
+ * search-demand report (extrachill-analytics `extrachill/get-search-demand-gaps`).
+ *
+ * Empty queries are never logged, and only the first page is, so paging
+ * through results does not inflate demand.
+ *
+ * @param string $query        Raw query.
+ * @param int    $result_count Total matching events.
+ * @param string $period       past|upcoming|all.
+ * @param int    $page         Requested page.
+ * @return int Event ID, or zero when nothing was logged.
+ */
+function ec_users_record_marking_search( string $query, int $result_count, string $period, int $page = 1 ): int {
+	$query = trim( (string) preg_replace( '/\s+/u', ' ', $query ) );
+	if ( '' === $query || $page > 1 ) {
+		return 0;
+	}
+
+	return ec_users_emit_attendance_event(
+		'EC_ANALYTICS_EVENT_MY_SHOWS_SEARCH',
+		array(
+			'search_term'  => mb_substr( $query, 0, 100, 'UTF-8' ),
+			'result_count' => max( 0, $result_count ),
+			'period'       => $period,
+		)
+	);
+}
