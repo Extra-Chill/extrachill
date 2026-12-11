@@ -185,16 +185,16 @@ function ec_users_register_team_role_network_wide() {
  * @return int[]
  */
 function ec_users_get_network_site_ids() {
-	if ( ! is_multisite() ) {
-		return array( get_current_blog_id() );
-	}
-
 	if ( function_exists( 'ec_get_all_site_ids' ) ) {
 		return array_map( 'intval', ec_get_all_site_ids() );
 	}
 
 	if ( function_exists( 'ec_get_blog_ids' ) ) {
 		return array_map( 'intval', array_values( ec_get_blog_ids() ) );
+	}
+
+	if ( ! is_multisite() ) {
+		return array( get_current_blog_id() );
 	}
 
 	return array_map(
