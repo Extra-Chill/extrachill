@@ -168,6 +168,8 @@ namespace {
 		$assert( 1 === $mapped['discovery_budget'], 'preset does not change the CLI discovery budget default' );
 		( new \ExtraChill\CLI\Commands\Events\VenueExpandCommand() )( array(), array( 'city' => 'Austin, TX', 'preset' => 'small-room' ) );
 		$assert( 'small-room' === ( end( $expand->inputs )['preset'] ?? null ), 'expand passes --preset through to the ability' );
+		( new \ExtraChill\CLI\Commands\Events\VenueExpandCommand() )( array(), array( 'city' => 'Florence, SC', 'preset' => 'small-town' ) );
+		$assert( 'small-town' === ( end( $expand->inputs )['preset'] ?? null ), 'expand passes the small-town preset through to the ability' );
 
 		// expand --apply: the Data Machine agent context is forwarded.
 		( new \ExtraChill\CLI\Commands\Events\VenueExpandCommand() )( array(), array( 'city' => 'Austin, TX', 'apply' => true, 'agent' => 'scout' ) );

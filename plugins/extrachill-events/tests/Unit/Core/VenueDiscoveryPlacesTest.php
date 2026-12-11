@@ -34,6 +34,12 @@ class VenueDiscoveryPlacesDouble extends VenueDiscoveryAbilities {
 		return $this->responses[ $index ];
 	}
 
+	public ?object $web_search = null;
+
+	protected function getWebSearchAbility(): ?object {
+		return $this->web_search;
+	}
+
 	protected function accessToken() {
 		return 'test-token';
 	}
@@ -399,6 +405,118 @@ class VenueDiscoveryPlacesTest extends TestCase {
 
 		$this->assertCount( 5, array_unique( array_column( $ability->requests, 'textQuery' ) ) );
 		$this->assertSame( 5, $result['requests'] );
+	}
+
+	private function webSearch( array $rows ): object {
+		return new class( $rows ) {
+			public array $inputs = array();
+
+			public function __construct( private array $rows ) {}
+
+			public function execute( array $input ): array {
+				$this->inputs[] = $input;
+				return array( 'success' => true, 'results' => $this->rows );
+			}
+		};
+	}
+
+	private function florence( string $id, string $name, float $latitude = 34.2, string $city = 'Florence' ): array {
+		return $this->place( $id, $name, array( array( array( 'locality' ), $city ), array( array( 'administrative_area_level_1' ), 'South Carolina', 'SC' ) ) ) + array(
+			'location'         => array( 'latitude' => $latitude, 'longitude' => -79.78 ),
+			'formattedAddress' => "100 Main Street, {$city}, SC",
+			'websiteUri'       => 'https://example.org/?utm_source=places',
+		);
+	}
+
+	public function test_web_titles_and_snippets_resolve_merge_and_dedupe_by_place_id(): void {
+		$ability             = new VenueDiscoveryPlacesDouble();
+		$ability->web_search = $this->webSearch(
+			array(
+				array( 'title' => 'Apple Annie&#039;s | Florence', 'snippet' => 'Catch live music at Wild Heart Brewing every Friday.' ),
+				array( 'title' => 'The Civic Auditorium' ),
+				array( 'title' => 'Missing Venue' ),
+				array( 'title' => 'Distant Tavern' ),
+			)
+		);
+		$ability->responses = array(
+			$this->ok( array( $this->florence( 'base', 'Civic Auditorium' ), $this->florence( 'second', 'Second Auditorium' ) ) ),
+			$this->ok( array( $this->florence( 'city', 'Florence' ) + array( 'types' => array( 'locality' ) ) ) ),
+			$this->ok( array( $this->florence( 'brewery', 'Wild Heart Brewing', 34.3, 'Hartsville' ) ) ),
+			$this->ok( array( $this->florence( 'bar', "Apple Annie's" ) ) ),
+			$this->ok( array( $this->florence( 'base', 'The Civic Auditorium' ) ) ),
+			$this->ok( array( $this->florence( 'unrelated', 'Another Venue' ) ) ),
+			$this->ok( array( $this->florence( 'far', 'Distant Tavern', 35.0 ) ) ),
+		);
+
+		$result = $ability->executeDiscoverVenues( array( 'city' => 'Florence, SC', 'query' => 'music venues', 'preset' => 'small-town', 'radius' => 10 ) );
+
+		$this->assertSame( array( 'Civic Auditorium', 'Wild Heart Brewing', 'Second Auditorium', "Apple Annie's" ), $this->names( $result ) );
+		$this->assertSame( 'Hartsville', $result['venues'][1]['city'] );
+		$this->assertSame( '100 Main Street, Hartsville, SC', $result['venues'][1]['address'] );
+		$this->assertSame( 'https://example.org', $result['venues'][1]['website'] );
+		$this->assertSame( 7, $result['requests'] );
+		$this->assertSame( 3, $result['web_search_requests'] );
+		$this->assertSame( 'live music in Florence, SC', $ability->web_search->inputs[0]['query'] );
+		$this->assertSame( "Apple Annie's, Florence, SC", $ability->requests[3]['textQuery'] );
+	}
+
+	public function test_web_and_places_budgets_bound_searches_and_resolution(): void {
+		$ability             = new VenueDiscoveryPlacesDouble();
+		$ability->web_search = $this->webSearch( array( array( 'title' => 'Apple Annie\'s' ), array( 'title' => 'Wild Heart Brewing' ) ) );
+		$ability->responses  = array(
+			$this->ok( array() ),
+			$this->ok( array( $this->florence( 'city', 'Florence' ) + array( 'types' => array( 'locality' ) ) ) ),
+			$this->ok( array(), 'never-page-web-leads' ),
+		);
+		$input               = array( 'city' => 'Florence, SC', 'query' => 'music venues', 'preset' => 'small-town' );
+		$result              = $ability->executeDiscoverVenues( $input + array( 'max_requests' => 3 ) );
+
+		$this->assertCount( 3, $ability->web_search->inputs );
+		$this->assertSame( 5, $ability->web_search->inputs[0]['num_results'] );
+		$this->assertCount( 3, $ability->requests );
+		$this->assertSame( 3, $result['requests'] );
+		$this->assertSame( array(), $result['venues'] );
+
+		$ability->requests           = array();
+		$ability->web_search->inputs = array();
+		$result                      = $ability->executeDiscoverVenues( $input + array( 'max_requests' => 2 ) );
+		$this->assertSame( 1, $result['requests'] );
+		$this->assertSame( array(), $ability->web_search->inputs, 'Do not query the web without room for both center and resolution lookups.' );
+	}
+
+	public function test_web_resolution_has_its_own_lookup_ceiling(): void {
+		$ability             = new VenueDiscoveryPlacesDouble();
+		$ability->web_search = $this->webSearch(
+			array_map(
+				static fn( string $letter ): array => array( 'title' => "Tavern {$letter}", 'snippet' => "Music at Bar {$letter} on Friday." ),
+				range( 'A', 'E' )
+			)
+		);
+		$ability->responses  = array(
+			$this->ok( array() ),
+			$this->ok( array( $this->florence( 'city', 'Florence' ) + array( 'types' => array( 'locality' ) ) ) ),
+			$this->ok( array() ),
+		);
+
+		$result = $ability->executeDiscoverVenues( array( 'city' => 'Florence, SC', 'query' => 'music venues', 'preset' => 'small-town', 'max_requests' => 100 ) );
+		$this->assertCount( 10, $ability->requests, 'One base request, one center lookup and at most eight lead lookups.' );
+		$this->assertSame( 10, $result['requests'] );
+		$this->assertCount( 3, $ability->web_search->inputs );
+	}
+
+	public function test_web_discovery_is_opt_in_and_unavailable_ability_keeps_base_results(): void {
+		$ability             = new VenueDiscoveryPlacesDouble();
+		$ability->responses  = array( $this->ok( array( $this->florence( 'base', 'Civic Auditorium' ) ) ) );
+		$ability->web_search = $this->webSearch( array( array( 'title' => 'Apple Annie\'s' ) ) );
+		$input               = array( 'city' => 'Florence, SC', 'query' => 'music venues' );
+		$default             = $ability->executeDiscoverVenues( $input );
+		$this->assertSame( array(), $ability->web_search->inputs );
+
+		$ability->web_search = null;
+		$result              = $ability->executeDiscoverVenues( $input + array( 'preset' => 'small-town' ) );
+		$this->assertSame( $default['venues'], $result['venues'] );
+		$this->assertSame( 1, $result['requests'] );
+		$this->assertSame( 0, $result['web_search_requests'] );
 	}
 
 	public function test_unknown_preset_is_rejected(): void {

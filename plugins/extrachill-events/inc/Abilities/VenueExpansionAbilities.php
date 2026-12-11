@@ -182,13 +182,17 @@ class VenueExpansionAbilities {
 		$city_delay        = max( 1, min( 3600, (int) ( $input['city_delay_seconds'] ?? 60 ) ) );
 		$time_budget       = VenueExpansionRunner::normalizeTimeBudget( $input['city_time_budget_seconds'] ?? null );
 		$per_venue_timeout = VenueExpansionRunner::effectivePerVenueTimeout( VenueExpansionRunner::normalizePerVenueTimeout( $input['per_venue_timeout_seconds'] ?? null ), $time_budget );
+		$web_requests      = VenueDiscoveryAbilities::PRESET_SMALL_TOWN === $preset ? VenueDiscoveryAbilities::WEB_SEARCH_REQUESTS : 0;
 		$start_time        = time();
 		$items             = array();
 		$city_plans        = array();
 		foreach ( $cities as $index => $city ) {
-			$location     = '' !== $country_hint && 1 !== preg_match( '/(?:^|,\s*)' . preg_quote( $country_hint, '/' ) . '$/i', $city ) ? $city . ', ' . $country_hint : $city;
-			$queries      = VenueDiscoveryAbilities::discoveryQueries( $location, '' !== $query ? $query : 'music venues in ' . $location, $preset );
-			$requests     = VenueDiscoveryAbilities::requestBudgetForQueries( count( $queries ) );
+			$location = '' !== $country_hint && 1 !== preg_match( '/(?:^|,\s*)' . preg_quote( $country_hint, '/' ) . '$/i', $city ) ? $city . ', ' . $country_hint : $city;
+			$queries  = VenueDiscoveryAbilities::discoveryQueries( $location, '' !== $query ? $query : 'music venues in ' . $location, $preset );
+			$requests = VenueDiscoveryAbilities::requestBudgetForQueries( count( $queries ) );
+			if ( $web_requests > 0 ) {
+				$requests = VenueDiscoveryAbilities::withWebResolutionBudget( $requests );
+			}
 			$allocated    = min( $max_venues, $remaining );
 			$remaining   -= $allocated;
 			$scheduled_at = $start_time + $index * $city_delay;
@@ -214,6 +218,7 @@ class VenueExpansionAbilities {
 				'city'                     => $city,
 				'discovery_queries'        => $queries,
 				'discovery_requests'       => $requests,
+				'web_search_requests'      => $web_requests,
 				'qualification_operations' => $allocated,
 				'max_venues'               => $max_venues,
 				'scheduled_at'             => $scheduled_at,
@@ -231,6 +236,7 @@ class VenueExpansionAbilities {
 			'rate_budget' => array(
 				'discovery_operations'     => count( $cities ),
 				'discovery_requests'       => array_sum( array_column( $city_plans, 'discovery_requests' ) ),
+				'web_search_requests'      => count( $cities ) * $web_requests,
 				'qualification_operations' => array_sum( array_column( $city_plans, 'qualification_operations' ) ),
 				'city_start_interval'      => $city_delay,
 			),
@@ -522,7 +528,7 @@ class VenueExpansionAbilities {
 				'preset'                    => array(
 					'type'        => 'string',
 					'enum'        => VenueDiscoveryAbilities::presetNames(),
-					'description' => 'Discovery preset. "small-room" adds small-room queries on top of the base query; results merge by place ID.',
+					'description' => 'Discovery preset. "small-room" adds small-room Places queries; "small-town" adds Places-verified leads from Data Machine web search. Results merge by place ID.',
 				),
 				'max_cities'                => array(
 					'type'    => 'integer',

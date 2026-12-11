@@ -113,7 +113,9 @@ wp --url=https://events.extrachill.com --user=1 extrachill venues expand-report 
 `venues expand` only prints the plan unless `--apply` is passed. Pass
 `--query=<text>` for a custom discovery query, or `--preset=small-room` to also
 run small-room queries (live music bar, dive bar live music, small concert venue,
-listening room) on top of the default query; results merge by place ID.
+listening room) on top of the default query. Use `--preset=small-town` to
+supplement the default Places search with nearby venues found via Data Machine
+web search. Both presets merge results by place ID.
 
 ### Uncovered venues
 
