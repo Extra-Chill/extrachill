@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.88.0] - 2026-12-11
+
+### Added
+- split team role into pending / active / alumni with automatic lifecycle
+
 ## [0.87.1] - 2026-12-10
 
 ### Fixed
