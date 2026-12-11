@@ -17,13 +17,7 @@ namespace {
 			}
 		}
 	}
-	// In-memory transient and cron doubles for the cached index snapshot.
-	if ( ! function_exists( 'get_transient' ) ) {
-		function get_transient( $key ) { return $GLOBALS['ec_seo_test_transients'][ $key ] ?? false; }
-	}
-	if ( ! function_exists( 'set_transient' ) ) {
-		function set_transient( $key, $value, $ttl = 0 ) { $GLOBALS['ec_seo_test_transients'][ $key ] = $value; return true; }
-	}
+	// Cron doubles for the cached index snapshot.
 	if ( ! function_exists( 'wp_next_scheduled' ) ) {
 		function wp_next_scheduled( $hook, $args = array() ) { return $GLOBALS['ec_seo_test_cron'][ $hook ][ serialize( $args ) ] ?? false; }
 	}
@@ -46,12 +40,21 @@ namespace {
 				$order = is_array( $args['orderby'] ) ? 'post_modified DESC, ID DESC' : 'ID ASC';
 				$limit = (int) $args['posts_per_page'];
 				$offset = ( ( $args['paged'] ?? 1 ) - 1 ) * $limit;
-				$this->request = "SELECT wp_posts.* FROM wp_posts {$where} ORDER BY {$order} LIMIT {$limit} OFFSET {$offset}";
+				$fields = 'ids' === ( $args['fields'] ?? '' ) ? 'wp_posts.ID' : 'wp_posts.*';
+				$paging = empty( $args['nopaging'] ) ? " LIMIT {$limit} OFFSET {$offset}" : '';
+				$this->request = "SELECT {$fields} FROM wp_posts {$where} ORDER BY {$order}{$paging}";
 				$pre = apply_filters( 'posts_pre_query', null, $this );
 				if ( null !== $pre ) { $this->posts = $pre; return $pre; }
+				if ( '' === $paging ) {
+					$GLOBALS['ec_seo_test_membership_queries'] = ( $GLOBALS['ec_seo_test_membership_queries'] ?? 0 ) + 1;
+				}
+				if ( 'wp_posts.ID' === $fields ) {
+					$this->posts = $GLOBALS['wpdb']->db->query( $this->request )->fetchAll( \PDO::FETCH_COLUMN );
+					return $this->posts;
+				}
 				$this->posts = array_map( static fn( $row ) => new WP_Post( $row + array( 'permalink' => 'https://example.com/?p=' . $row['ID'] ) ), $GLOBALS['wpdb']->db->query( $this->request )->fetchAll( \PDO::FETCH_ASSOC ) );
 				if ( ! $args['no_found_rows'] ) {
-					$GLOBALS['ec_seo_test_found_rows_queries'] = ( $GLOBALS['ec_seo_test_found_rows_queries'] ?? 0 ) + 1;
+					$GLOBALS['ec_seo_test_membership_queries'] = ( $GLOBALS['ec_seo_test_membership_queries'] ?? 0 ) + 1;
 					$this->max_num_pages = (int) ceil( $GLOBALS['wpdb']->db->query( 'SELECT COUNT(*) FROM wp_posts ' . $where )->fetchColumn() / $limit );
 				}
 				return $this->posts;
@@ -72,7 +75,7 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 			$this->previous = $GLOBALS['wpdb'] ?? null;
 			$GLOBALS['ec_seo_test_transients']        = array();
 			$GLOBALS['ec_seo_test_cron']              = array();
-			$GLOBALS['ec_seo_test_found_rows_queries'] = 0;
+			$GLOBALS['ec_seo_test_membership_queries'] = 0;
 			add_filter( 'posts_where', 'ExtraChill\\SEO\\Core\\ec_seo_recurring_event_sitemap_where', 10, 2 );
 			$GLOBALS['wpdb'] = new class {
 				public $posts = 'wp_posts';
@@ -81,7 +84,10 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 				public $db;
 				public $aggregates = array();
 				public function __construct() { $this->db = new \PDO( 'sqlite::memory:' ); $this->db->setAttribute( \PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION ); }
+				public $rankings = 0;
 				public function get_var( $sql ) { $this->aggregates[] = $sql; return $this->db->query( $sql )->fetchColumn(); }
+				public function get_col( $sql ) { $this->rankings += (int) str_contains( $sql, 'ROW_NUMBER()' ); return $this->db->query( $sql )->fetchAll( \PDO::FETCH_COLUMN ); }
+				public function get_results( $sql, $output ) { return $this->db->query( $sql )->fetchAll( \PDO::FETCH_ASSOC ); }
 			};
 			$db = $GLOBALS['wpdb']->db;
 			$db->exec( 'CREATE TABLE wp_posts (ID INTEGER, post_type TEXT, post_status TEXT, post_modified TEXT, post_modified_gmt TEXT)' );
@@ -103,7 +109,7 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 		protected function tearDown(): void {
 			remove_filter( 'posts_where', 'ExtraChill\\SEO\\Core\\ec_seo_recurring_event_sitemap_where', 10 );
 			$GLOBALS['wpdb'] = $this->previous;
-			unset( $GLOBALS['ec_seo_test_current_time'], $GLOBALS['ec_seo_test_transients'], $GLOBALS['ec_seo_test_cron'], $GLOBALS['ec_seo_test_found_rows_queries'] );
+			unset( $GLOBALS['ec_seo_test_current_time'], $GLOBALS['ec_seo_test_transients'], $GLOBALS['ec_seo_test_cron'], $GLOBALS['ec_seo_test_membership_queries'] );
 		}
 		private function event( $id, $start, $end, $modified, $status = 'publish' ): void {
 			$db = $GLOBALS['wpdb']->db;
@@ -141,6 +147,8 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 			$this->assertSame( array( 7, 4, 3, 2, 1 ), array_map( static fn( $url ) => (int) substr( $url['loc'], strrpos( $url['loc'], '=' ) + 1 ), $urls ) );
 			$this->assertSame( '2026-11-10T12:00:00+00:00', $urls[0]['lastmod'] );
 			$this->assertSame( array(), $provider->get_url_list( 4 ) );
+			// The count and every page share one cached ranking.
+			$this->assertSame( 1, $GLOBALS['wpdb']->rankings );
 		}
 		public function test_index_lastmod_is_page_specific_and_one_aggregate_per_page(): void {
 			$entry = array( 'loc' => 'example' );
@@ -153,17 +161,18 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 			$this->assertCount( 4, $GLOBALS['wpdb']->aggregates );
 			$this->assertSame( $entry, apply_filters( 'wp_sitemaps_index_entry', $entry, 'upcoming', '', 9 ) );
 		}
-			public function test_index_page_count_and_lastmods_serve_from_cached_snapshot(): void {
+		public function test_index_page_count_and_lastmods_serve_from_cached_snapshot(): void {
 			$provider = new EC_Sitemaps_Upcoming_Provider();
-			// Cold: one found-rows count builds the snapshot, with page lastmods.
+			// Cold: one ordered membership query builds the count and page lastmods.
 			$this->assertSame( 3, $provider->get_max_num_pages() );
-			$this->assertSame( 1, $GLOBALS['ec_seo_test_found_rows_queries'] );
+			$this->assertSame( 1, $GLOBALS['ec_seo_test_membership_queries'] );
+			$this->assertSame( array(), $GLOBALS['wpdb']->aggregates );
 			$aggregates = count( $GLOBALS['wpdb']->aggregates );
-			// Warm index hit: no full-membership count, no per-page aggregates.
+			// Warm index hit: no membership query, no per-page aggregates.
 			$this->assertSame( 3, $provider->get_max_num_pages() );
 			$this->assertSame( '2026-11-10T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', array(), 'upcoming', '', 1 )['lastmod'] );
 			$this->assertSame( '2026-11-03T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', array(), 'upcoming', '', 2 )['lastmod'] );
-			$this->assertSame( 1, $GLOBALS['ec_seo_test_found_rows_queries'] );
+			$this->assertSame( 1, $GLOBALS['ec_seo_test_membership_queries'] );
 			$this->assertCount( $aggregates, $GLOBALS['wpdb']->aggregates );
 			$this->assertSame( array(), $GLOBALS['ec_seo_test_cron'] );
 		}
@@ -184,11 +193,12 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 			$this->assertNotFalse( wp_next_scheduled( EC_Sitemaps_Upcoming_Provider::REFRESH_HOOK, EC_Sitemaps_Upcoming_Provider::REFRESH_SOON_ARGS ) );
 			// Stale snapshot is still served; the recount stays off the request path.
 			$this->assertSame( 3, $provider->get_max_num_pages() );
-			$this->assertSame( 1, $GLOBALS['ec_seo_test_found_rows_queries'] );
+			$this->assertSame( 1, $GLOBALS['ec_seo_test_membership_queries'] );
 			// The cron refresh recomputes with the same membership as get_url_list().
 			\ExtraChill\SEO\Core\ec_seo_refresh_upcoming_sitemap_index();
 			$this->assertSame( 4, $provider->get_max_num_pages() );
-			$this->assertSame( 2, $GLOBALS['ec_seo_test_found_rows_queries'] );
+			$this->assertSame( 2, $GLOBALS['ec_seo_test_membership_queries'] );
+			$this->assertSame( 2, $GLOBALS['wpdb']->rankings );
 			$this->assertCount( 1, $provider->get_url_list( 4 ) );
 			$this->assertSame( array(), $provider->get_url_list( 5 ) );
 			$this->assertSame( '2026-11-15T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', array(), 'upcoming', '', 1 )['lastmod'] );
@@ -198,7 +208,7 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 			$provider->get_max_num_pages();
 			$GLOBALS['ec_seo_test_transients'][ EC_Sitemaps_Upcoming_Provider::SNAPSHOT_KEY ]['fresh_until'] = time() - 1;
 			$this->assertSame( 3, $provider->get_max_num_pages() );
-			$this->assertSame( 1, $GLOBALS['ec_seo_test_found_rows_queries'] );
+			$this->assertSame( 1, $GLOBALS['ec_seo_test_membership_queries'] );
 			$this->assertNotFalse( wp_next_scheduled( EC_Sitemaps_Upcoming_Provider::REFRESH_HOOK, EC_Sitemaps_Upcoming_Provider::REFRESH_SOON_ARGS ) );
 		}
 	}

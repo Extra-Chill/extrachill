@@ -34,8 +34,8 @@ class EC_Sitemaps_Upcoming_Provider extends \WP_Sitemaps_Posts {
 	const FRESH_FOR = 3600;
 	/** Safety expiry so a dead cron cannot pin an old count forever. */
 	const SNAPSHOT_TTL = 86400;
-	/** Debounce window for event-change refreshes. */
-	const REFRESH_DELAY = 60;
+	/** Debounce window for event-change refreshes; event imports arrive in bursts. */
+	const REFRESH_DELAY = 300;
 
 	/** Constructor. */
 	public function __construct() {
@@ -107,25 +107,45 @@ class EC_Sitemaps_Upcoming_Provider extends \WP_Sitemaps_Posts {
 		return (int) $snapshot['pages'];
 	}
 
-	/** @return int Exact page count; runs the full-membership found-rows query. */
-	public function count_max_num_pages() {
-		$args                  = $this->event_query_args( 1 );
-		$args['fields']        = 'ids';
-		$args['no_found_rows'] = false;
-		$query                 = new \WP_Query( $args );
-		return (int) $query->max_num_pages;
-	}
-
 	/**
 	 * Recompute and store the page count and each page's index lastmod.
+	 *
+	 * One ordered ID query over the full membership yields both: pages are
+	 * newest-modified first, so each page's lastmod is its first row's.
 	 *
 	 * @return array{pages:int,lastmods:array<int,string|null>,fresh_until:int}
 	 */
 	public function refresh_snapshot() {
-		$pages    = $this->count_max_num_pages();
+		global $wpdb;
+
+		$args                  = $this->event_query_args( 1 );
+		$per_page              = max( 1, (int) $args['posts_per_page'] );
+		$args['fields']        = 'ids';
+		$args['nopaging']      = true;
+		$args['no_found_rows'] = true;
+		$ids                   = array();
+		foreach ( ( new \WP_Query( $args ) )->posts as $id ) {
+			if ( is_numeric( $id ) ) {
+				$ids[] = (int) $id;
+			}
+		}
+		$firsts = array();
+		foreach ( array_chunk( $ids, $per_page ) as $index => $chunk ) {
+			$firsts[ $index + 1 ] = $chunk[0];
+		}
+		$modified = array();
+		if ( $firsts ) {
+			// phpcs:ignore WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared -- Core table and integer IDs.
+			$rows = $wpdb->get_results( "SELECT ID, post_modified_gmt FROM {$wpdb->posts} WHERE ID IN (" . implode( ',', $firsts ) . ')', ARRAY_A );
+			foreach ( (array) $rows as $row ) {
+				$modified[ (int) $row['ID'] ] = $row['post_modified_gmt'];
+			}
+		}
+		$pages    = count( $firsts );
 		$lastmods = array();
-		for ( $page = 1; $page <= $pages; $page++ ) {
-			$lastmods[ $page ] = ec_seo_event_sitemap_page_lastmod( $page, true );
+		foreach ( $firsts as $page => $id ) {
+			$lastmod           = $modified[ $id ] ?? null;
+			$lastmods[ $page ] = ( $lastmod && '0000-00-00 00:00:00' !== $lastmod ) ? $lastmod : null;
 		}
 		$snapshot = array(
 			'pages'       => $pages,

@@ -111,7 +111,7 @@ in `bot-blocking.conf` admits a request when every arg is either:
 - **public**, part of the cache key: `past`, `paged`, `artist`, `city`, and the
   data-machine-events calendar filters `scope`, `month`, `date_start`,
   `date_end`, `event_search`, `venue_tier`; or
-- **tracking**, dropped from the key: `utm_*`, `fbclid`, `gclid`, `cb`, `_`.
+- **tracking**, dropped from the key: `utm_*`, `fbclid`, `gclid`, `cb`, `_`, `_fcb` (a crawler cache-buster on sitemap URLs).
 
 Everything else goes to PHP uncached. That covers per-user or signed args
 (`ec_events_intent*`, `s`, `replytocom`, nonces, `preview`), unknown args,
