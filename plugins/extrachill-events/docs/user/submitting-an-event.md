@@ -10,7 +10,7 @@ Help fans find a show by sending its details to the Events Calendar. A clear fly
 4. Enter the event title and date. These are required unless you attach a flyer. Add the show time, venue, city or region, lineup, ticket or information link, and any other details you know.
 5. Complete the security check and send the event.
 
-When you enter a venue, choose a matching suggestion if one appears. If the venue is not listed, type its name.
+When you enter a venue, choose a matching suggestion if one appears. If the venue is not listed, type its name. If you paste a venue and its street address together in the Venue field, the form separates the venue name from the address and city details. A city entered as **City, ST** is also split into city and state.
 
 ## What Happens Next
 
