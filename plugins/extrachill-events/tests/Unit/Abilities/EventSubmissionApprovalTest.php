@@ -27,6 +27,9 @@ namespace DataMachine\Abilities {
 		public static function run_as_authenticated( callable $callback, int $user_id = 0 ) {
 			return $callback();
 		}
+		public static function run_as_agent_context( int $agent_id, int $owner_id, callable $callback ) {
+			return $callback();
+		}
 	}
 }
 

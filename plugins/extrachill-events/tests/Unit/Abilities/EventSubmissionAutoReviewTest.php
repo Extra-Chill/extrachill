@@ -67,6 +67,16 @@ namespace DataMachine\Abilities {
 			$GLOBALS['bot_run_as'][] = $user_id;
 			return $callback();
 		}
+		public static function run_as_agent_context( int $agent_id, int $owner_id, callable $callback ) {
+			$GLOBALS['bot_agent_context'][] = array( $agent_id, $owner_id );
+			$previous                       = $GLOBALS['bot_acting_agent'] ?? null;
+			$GLOBALS['bot_acting_agent']    = $agent_id;
+			try {
+				return $callback();
+			} finally {
+				$GLOBALS['bot_acting_agent'] = $previous;
+			}
+		}
 		public static function get_acting_agent_id(): ?int {
 			return $GLOBALS['bot_acting_agent'] ?? null;
 		}
@@ -186,6 +196,7 @@ namespace {
 			$GLOBALS['bot_options']                = array();
 			$GLOBALS['bot_abilities']              = array();
 			$GLOBALS['bot_run_as']                 = array();
+			$GLOBALS['bot_agent_context']          = array();
 			$GLOBALS['bot_jobs']                   = array();
 			$GLOBALS['bot_store_rows']             = array();
 			$GLOBALS['bot_store_filters']          = array();
@@ -308,16 +319,22 @@ namespace {
 			$GLOBALS['bot_abilities']['datamachine/execute-workflow'] = new class( $calls ) {
 				public function __construct( private array &$calls ) {}
 				public function execute( array $input ) {
-					$this->calls[] = $input;
+					$this->calls[] = $input + array( 'acting_agent' => \DataMachine\Abilities\PermissionHelper::get_acting_agent_id() );
 					return array(
 						'success' => true,
 						'job_id'  => 77,
 					);
 				}
 			};
+			// Another agent's context is active at queue time (the submission's own job, #2496).
+			$GLOBALS['bot_acting_agent'] = 1;
 			$this->assertTrue( Bot::queue( 1 ) );
 			$this->assertCount( 1, $calls );
-			$this->assertSame( array( 1 ), $GLOBALS['bot_run_as'] );
+			$this->assertSame( array(), $GLOBALS['bot_run_as'] );
+			$this->assertSame( array( array( 6, 1 ) ), $GLOBALS['bot_agent_context'] );
+			// Data Machine pins job ownership to the scope's acting agent: it must be the reviewer.
+			$this->assertSame( 6, $calls[0]['acting_agent'] );
+			$this->assertSame( 1, $GLOBALS['bot_acting_agent'] );
 			$data = $calls[0]['initial_data'];
 			$this->assertSame( 6, $data['agent_id'] );
 			$this->assertSame( Bot::JOB_SOURCE, $data['job_source'] );
@@ -331,6 +348,12 @@ namespace {
 			$this->assertSame( 'events-bot-review:1:act_1', $calls[0]['operation_key'] );
 			$this->assertSame( 'ai', $calls[0]['workflow']['steps'][0]['step_type'] );
 			$this->assertSame( 77, $GLOBALS['bot_meta'][1][ Bot::JOB_META ] );
+			// The reviewer job context is exactly what the decision ability and grant accept.
+			$GLOBALS['bot_acting_agent'] = $calls[0]['acting_agent'];
+			$this->assertTrue( Bot::canDecide() );
+			$this->assertTrue( Bot::isBotResolver( 'agent:' . $calls[0]['acting_agent'] ) );
+			$this->assertTrue( Bot::isBotResolver( 'system_task:' . $calls[0]['acting_agent'] ) );
+			$this->assertFalse( Bot::isBotResolver( 'agent:1' ) );
 		}
 
 		public function test_queue_fails_without_agent_or_data_machine(): void {
@@ -529,6 +552,30 @@ namespace {
 			$review = $GLOBALS['bot_meta'][1][ Bot::REVIEW_META ];
 			$this->assertSame( 'escalate', $review['decision'] );
 			$this->assertSame( 'fail', $review['checks']['events_bot_decision']['status'] );
+		}
+
+		public function test_resolver_permission_refusal_is_recorded_as_configuration_error(): void {
+			$bot    = $this->bot(
+				fn() => array(
+					'success' => false,
+					'error'   => 'You do not have permission to resolve this pending action.',
+				)
+			);
+			$result = $bot->decide(
+				array(
+					'post_id'   => 1,
+					'decision'  => 'approve',
+					'rationale' => 'All good.',
+					'checks'    => $this->checks(),
+				)
+			);
+			$this->assertInstanceOf( WP_Error::class, $result );
+			$this->assertSame( 'events_bot_resolver_not_granted', $result->get_error_code() );
+			$review = $GLOBALS['bot_meta'][1][ Bot::REVIEW_META ];
+			$this->assertSame( 'escalate', $review['decision'] );
+			$this->assertStringContainsString( 'Configuration error', $review['checks']['events_bot_decision']['detail'] );
+			$this->assertStringContainsString( 'agent:6', $review['checks']['events_bot_decision']['detail'] );
+			$this->assertStringNotContainsString( 'Resolution was refused', $review['rationale'] );
 		}
 
 		public function test_escalation_sends_reviewer_email_with_agent_notes(): void {
