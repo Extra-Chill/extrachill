@@ -196,7 +196,7 @@ dws_assert( str_contains( $selection, '"${MONOREPO_MODE:-release}" = release' ) 
 $host_conf = (string) file_get_contents( $root . '/deploy/wp-coding-agents/host.conf' );
 dws_assert( str_contains( $host_conf, 'SELF_UPGRADE_USERS=deploy' ), 'host opts deploy into bounded self-upgrade (#871)' );
 dws_assert( ! is_file( $root . '/deploy/wp-coding-agents/upgrade.sh' ) && ! preg_match( '/upgrade\.sh|coding_agents|CODING_AGENTS_|TOOLCHAIN_COMPONENT|wp-coding-agents upgrade failed/', $yaml ), 'no bespoke toolchain upgrade path remains (#2481)' );
-dws_assert( str_contains( $yaml, "HOMEBOY_VERSION: '0.549.0'" ) && str_contains( $yaml, 'HOMEBOY_EXTENSION_REF: wordpress-v4.0.0' ), 'command-capable Homeboy ships with the existing WordPress extension pin' );
+dws_assert( str_contains( $yaml, "HOMEBOY_VERSION: '0.552.1'" ) && str_contains( $yaml, 'HOMEBOY_EXTENSION_REF: wordpress-v4.0.0' ), 'command-capable Homeboy ships with the existing WordPress extension pin' );
 dws_assert( str_contains( $yaml, '[ "${deferred}" -eq 0 ]' ) && str_contains( $yaml, 'Deploy deferred - extrachill.com' ), 'a deferred-only deploy notifies without reporting a failure' );
 dws_assert( str_contains( $yaml, '[ -z "${EDGE_REPORT:-}" ]' ), 'nginx-only ticks notify while no-op ticks stay silent' );
 
