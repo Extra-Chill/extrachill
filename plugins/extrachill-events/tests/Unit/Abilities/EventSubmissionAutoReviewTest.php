@@ -13,6 +13,26 @@ namespace DataMachineEvents\Core {
 			$address = strtolower( trim( (string) preg_replace( '/[^a-z0-9]+/i', ' ', $address ) ) );
 			return (string) preg_replace( '/\bavenue\b/', 'ave', $address );
 		}
+		public static function normalize_geographic_value( string $value, string $field ): string {
+			$value = trim( (string) preg_replace( '/[^a-z0-9]+/', ' ', strtolower( $value ) ) );
+			if ( 'city' === $field ) {
+				$value = (string) preg_replace( '/\b(saint|st)\b/', 'st', $value );
+			}
+			if ( 'state' === $field ) {
+				$states = array(
+					'ca' => 'california',
+					'fl' => 'florida',
+					'ga' => 'georgia',
+					'md' => 'maryland',
+				);
+				foreach ( $states as $abbreviation => $name ) {
+					if ( $abbreviation === $value || $name === $value ) {
+						return $abbreviation;
+					}
+				}
+			}
+			return $value;
+		}
 	}
 }
 
@@ -456,6 +476,57 @@ namespace {
 			$this->assertStringContainsString( 'Athens, GA', $result->get_error_message() );
 			$this->assertSame( array(), $this->resolutions );
 			$this->assertSame( 'escalate', $GLOBALS['bot_meta'][790345][ Bot::REVIEW_META ]['decision'] );
+		}
+
+		/** Issue #2495: post 869463, Shakedown Citi at Miami Beach Bandshell, submitted with a blank city. */
+		public function test_blank_submitted_city_with_venue_city_is_a_match_and_can_be_approved(): void {
+			$GLOBALS['bot_venues'][869] = array(
+				'name'  => 'Miami Beach Bandshell',
+				'city'  => 'Miami Beach',
+				'state' => 'FL',
+			);
+			$this->submission( 869463, 869, $this->date );
+			$GLOBALS['bot_meta'][869463][ Bot::FACTS_META ]['city'] = '';
+
+			$city = Bot::venueCity( Bot::facts( 869463 ) );
+			$this->assertSame( 'match', $city['status'] );
+			$this->assertSame( 'No city submitted; venue term "Miami Beach Bandshell" is in Miami Beach, FL (source_city must corroborate).', $city['detail'] );
+
+			$result = $this->decide( 869463, 'approve', $this->checks() );
+			$this->assertTrue( $result['success'] );
+			$this->assertSame( 'accepted', $this->resolutions[0]['decision'] );
+		}
+
+		public function test_blank_submitted_city_and_blank_venue_city_stays_unknown(): void {
+			$GLOBALS['bot_venues'][870] = array(
+				'name'  => 'Nowhere Room',
+				'city'  => '',
+				'state' => '',
+			);
+			$this->submission( 870001, 870, $this->date );
+			$GLOBALS['bot_meta'][870001][ Bot::FACTS_META ]['city'] = '';
+
+			$this->assertSame( 'unknown', Bot::venueCity( Bot::facts( 870001 ) )['status'] );
+			$result = $this->decide( 870001, 'approve', $this->checks() );
+			$this->assertSame( 'events_bot_venue_city_mismatch', $result->get_error_code() );
+			$this->assertSame( array(), $this->resolutions );
+		}
+
+		public function test_submitted_city_with_state_suffix_matches_full_state_name(): void {
+			$facts = array(
+				'venue_name'      => 'Pauhaus',
+				'venue_city'      => 'Los Angeles',
+				'venue_state'     => 'California',
+				'submitted_city'  => 'Los Angeles, CA',
+				'submitted_state' => '',
+			);
+			$this->assertSame( 'match', Bot::venueCity( $facts )['status'] );
+
+			$facts['submitted_city'] = 'Los Angeles, GA';
+			$this->assertSame( 'mismatch', Bot::venueCity( $facts )['status'] );
+
+			$facts['submitted_city'] = 'San Diego, CA';
+			$this->assertSame( 'mismatch', Bot::venueCity( $facts )['status'] );
 		}
 
 		/** Issue #2493: Pauhaus split across terms 140650 and 140499 with one physical address. */
