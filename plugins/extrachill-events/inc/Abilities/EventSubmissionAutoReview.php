@@ -51,18 +51,25 @@ Gather evidence with your tools before deciding:
 - web_fetch: read the submitted ticket/info URL. Confirm the page names the artist, the event date and the city.
 - events_get_venue / events_get_event: read the assigned venue term. Its city/state must match the city the submitter typed and the city on the ticket page.
 - events_get_venue_events / events_query_events: look for an existing event at the same venue on the same day with the same headliner (a duplicate).
+- The review message lists same-day events on co-located venue terms: other venue terms with the same address or coordinates as the assigned venue. The same physical venue can exist under more than one term, so those events are duplicate candidates too.
 
 Policy:
-- APPROVE only when every one of these passes: music_event (a real music event), not_junk, future_date (today or later), venue_city (the venue term's city/state matches the submitted city and the source page), source_artist, source_date, source_city (the ticket page corroborates artist, date and city), not_duplicate.
+- APPROVE only when every one of these passes: music_event (a real music event), not_junk, future_date (today or later), venue_city (the venue term's city/state matches the submitted city and the source page), source_artist, source_date, source_city (the ticket page corroborates artist, date and city), not_duplicate (no same-day event with the same headliner at the assigned venue term or at any co-located venue term listed in the review message).
+- A co-located same-day event with the same headliner or title is a duplicate: escalate, never approve.
 - REJECT only clear junk: spam, non-music, abuse, or a past date. A rejection must include a failed music_event, not_junk or future_date check.
 - Otherwise ESCALATE. Escalation leaves the submission pending for a human. When in doubt, escalate. A venue city mismatch always escalates; it is a wrong venue, not junk.
 
 Finish by calling events_bot_review_decision exactly once with post_id, decision (approve, reject or escalate), a short rationale, and checks: an object keyed by the check names above, each {"status": "pass"|"fail"|"unknown", "detail": "..."}. Never approve with a check that is not "pass". If the tool refuses, call it again with decision "escalate" and the refusal in the rationale.
 POLICY;
 
+	/** Venue terms within this distance of the assigned venue count as the same physical venue. */
+	public const COLOCATED_RADIUS_KM = 0.1;
+	/** Upper bound on co-located same-day events listed for the agent. */
+	public const COLOCATED_LIMIT = 20;
+
 	private static bool $registered = false;
 	/** @var array{agent_id:int,owner_id:int}|null */
-	private static ?array $agent    = null;
+	private static ?array $agent = null;
 
 	/** @var callable */
 	private $resolver;
@@ -284,7 +291,148 @@ POLICY;
 			'submitted_city'  => (string) ( $submitted['city'] ?? '' ),
 			'submitted_state' => (string) ( $submitted['state'] ?? '' ),
 			'info_url'        => (string) ( $submitted['info_url'] ?? '' ),
+			'colocated'       => self::colocatedEvents( $post_id, $term_id, $venue, (string) ( $date->start_datetime ?? ( $submitted['date'] ?? '' ) ) ),
 		);
+	}
+
+	/**
+	 * Other venue terms that are the same physical place as the assigned venue.
+	 *
+	 * Co-located means near-identical coordinates (data-machine-events' Geo_Query)
+	 * or the same normalized street address in the same city.
+	 *
+	 * @param array<string,mixed> $venue Venue_Taxonomy::get_venue_data() of the assigned term.
+	 * @return int[]
+	 */
+	public static function colocatedVenueIds( int $term_id, array $venue ): array {
+		if ( $term_id <= 0 ) {
+			return array();
+		}
+		$ids    = array();
+		$coords = array_map( 'trim', explode( ',', (string) ( $venue['coordinates'] ?? '' ) ) );
+		$geo    = '\\DataMachineEvents\\Blocks\\Calendar\\Geo_Query';
+		if ( 2 === count( $coords ) && is_numeric( $coords[0] ) && is_numeric( $coords[1] ) && class_exists( $geo ) ) {
+			foreach ( (array) $geo::find_venues_within_radius( (float) $coords[0], (float) $coords[1], 1, 'km' ) as $row ) {
+				if ( is_array( $row ) && (float) ( $row['distance'] ?? INF ) <= self::COLOCATED_RADIUS_KM ) {
+					$ids[] = (int) ( $row['term_id'] ?? 0 );
+				}
+			}
+		}
+		$address = self::normalizeAddress( (string) ( $venue['address'] ?? '' ) );
+		if ( preg_match( '/^(\d+)\s/', $address, $number ) && function_exists( 'get_terms' ) ) {
+			$candidates = get_terms(
+				array(
+					'taxonomy'   => 'venue',
+					'hide_empty' => false,
+					'fields'     => 'ids',
+					'number'     => 50,
+					'exclude'    => array( $term_id ),
+					'meta_query' => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Bounded by street number and result count.
+						array(
+							'key'     => '_venue_address',
+							'value'   => $number[1],
+							'compare' => 'LIKE',
+						),
+					),
+				)
+			);
+			$city       = strtolower( trim( (string) ( $venue['city'] ?? '' ) ) );
+			foreach ( is_array( $candidates ) ? $candidates : array() as $candidate ) {
+				$other      = (array) \DataMachineEvents\Core\Venue_Taxonomy::get_venue_data( (int) $candidate );
+				$other_city = strtolower( trim( (string) ( $other['city'] ?? '' ) ) );
+				if ( self::normalizeAddress( (string) ( $other['address'] ?? '' ) ) === $address && ( '' === $city || '' === $other_city || $city === $other_city ) ) {
+					$ids[] = (int) $candidate;
+				}
+			}
+		}
+		$ids = array_values( array_unique( array_filter( $ids, static fn( $id ) => $id > 0 && $id !== $term_id ) ) );
+		sort( $ids );
+		return $ids;
+	}
+
+	/** Street address normalized by data-machine-events ("5239 Melrose Ave" === "5239 Melrose Avenue"). */
+	private static function normalizeAddress( string $address ): string {
+		return trim( \DataMachineEvents\Core\Venue_Taxonomy::normalize_address_for_matching( $address ) );
+	}
+
+	/**
+	 * Same-day published or pending events on venue terms co-located with the assigned venue.
+	 *
+	 * @param array<string,mixed> $venue Venue data of the assigned term.
+	 * @return array<int,array{post_id:int,title:string,venue_term_id:int,venue_name:string,start:string,status:string}>
+	 */
+	public static function colocatedEvents( int $post_id, int $term_id, array $venue, string $start ): array {
+		$day   = substr( trim( $start ), 0, 10 );
+		$query = '\\DataMachineEvents\\Abilities\\EventDateQueryAbilities';
+		if ( ! preg_match( '/^\d{4}-\d{2}-\d{2}$/', $day ) || ! class_exists( $query ) ) {
+			return array();
+		}
+		$venue_ids = self::colocatedVenueIds( $term_id, $venue );
+		if ( ! $venue_ids ) {
+			return array();
+		}
+		$result = ( new $query() )->executeQueryEvents(
+			array(
+				'scope'       => 'all',
+				'date_match'  => $day,
+				'status'      => array( 'publish', 'pending' ),
+				'tax_filters' => array( 'venue' => $venue_ids ),
+				'exclude'     => array( $post_id ),
+				'fields'      => 'ids',
+				'per_page'    => self::COLOCATED_LIMIT,
+			)
+		);
+		$events = array();
+		foreach ( (array) ( $result['posts'] ?? array() ) as $row ) {
+			$id   = is_object( $row ) ? (int) ( $row->ID ?? 0 ) : ( is_array( $row ) ? (int) ( $row['event_id'] ?? 0 ) : (int) $row );
+			$post = $id > 0 && $id !== $post_id ? get_post( $id ) : null;
+			if ( ! $post || ! in_array( $post->post_status, array( 'publish', 'pending' ), true ) ) {
+				continue;
+			}
+			$terms    = wp_get_post_terms( $id, 'venue', array( 'fields' => 'ids' ) );
+			$terms    = ! is_wp_error( $terms ) ? array_map( 'intval', (array) $terms ) : array();
+			$on       = array_values( array_intersect( $terms, $venue_ids ) );
+			$other    = $on ? (int) $on[0] : 0;
+			$data     = $other ? (array) \DataMachineEvents\Core\Venue_Taxonomy::get_venue_data( $other ) : array();
+			$date     = \DataMachineEvents\Core\EventDatesTable::get( $id );
+			$events[] = array(
+				'post_id'       => $id,
+				'title'         => (string) $post->post_title,
+				'venue_term_id' => $other,
+				'venue_name'    => (string) ( $data['name'] ?? '' ),
+				'start'         => (string) ( $date->start_datetime ?? $day ),
+				'status'        => (string) $post->post_status,
+			);
+		}
+		return $events;
+	}
+
+	/**
+	 * Co-located same-day events whose title or headliner matches the submission.
+	 *
+	 * @return array<int,array<string,mixed>>
+	 */
+	public static function colocatedDuplicates( array $facts ): array {
+		$norm      = static fn( $value ) => trim( (string) preg_replace( '/[^a-z0-9]+/', ' ', strtolower( (string) $value ) ) );
+		$title     = $norm( $facts['title'] ?? '' );
+		$performer = $norm( preg_split( '/[,;&\/|]|\bw\/|\bwith\b/i', (string) ( $facts['performer'] ?? '' ) )[0] ?? '' );
+		$matches   = array();
+		foreach ( (array) ( $facts['colocated'] ?? array() ) as $event ) {
+			$other = $norm( $event['title'] ?? '' );
+			if ( '' === $other ) {
+				continue;
+			}
+			$padded = ' ' . $other . ' ';
+			if ( ( '' !== $title && $title === $other ) || ( strlen( $performer ) >= 3 && str_contains( $padded, ' ' . $performer . ' ' ) ) ) {
+				$matches[] = $event;
+			}
+		}
+		return $matches;
+	}
+
+	/** One review-message line per co-located same-day event. */
+	private static function describeEvent( array $event ): string {
+		return 'post ' . $event['post_id'] . ' "' . $event['title'] . '" at ' . $event['venue_name'] . ' (term_id ' . $event['venue_term_id'] . '), start ' . $event['start'] . ', status ' . $event['status'];
 	}
 
 	/**
@@ -334,6 +482,16 @@ POLICY;
 			'Venue city check: ' . $city['detail'],
 			'Today: ' . gmdate( 'Y-m-d' ),
 		);
+
+		$colocated = (array) ( $facts['colocated'] ?? array() );
+		if ( $colocated ) {
+			$lines[] = 'Same-day events at co-located venue terms (same address or coordinates as the assigned venue, different term). Each is a duplicate candidate for not_duplicate:';
+			foreach ( $colocated as $event ) {
+				$lines[] = '- ' . self::describeEvent( $event );
+			}
+		} else {
+			$lines[] = 'Same-day events at co-located venue terms (same address or coordinates, different term): none found.';
+		}
 		return array(
 			'steps' => array(
 				array(
@@ -470,6 +628,10 @@ POLICY;
 		$city = self::venueCity( $facts );
 		if ( 'match' !== $city['status'] ) {
 			return new \WP_Error( 'events_bot_venue_city_mismatch', 'Approval refused: ' . $city['detail'] );
+		}
+		$duplicates = self::colocatedDuplicates( $facts );
+		if ( $duplicates ) {
+			return new \WP_Error( 'events_bot_colocated_duplicate', 'Approval refused: same-day event with a matching title or headliner at a co-located venue term: ' . implode( '; ', array_map( array( self::class, 'describeEvent' ), $duplicates ) ) . '.' );
 		}
 		return null;
 	}

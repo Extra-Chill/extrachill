@@ -9,6 +9,55 @@ namespace DataMachineEvents\Core {
 		public static function get_venue_data( $term_id ) {
 			return $GLOBALS['bot_venues'][ $term_id ] ?? array();
 		}
+		public static function normalize_address_for_matching( string $address ): string {
+			$address = strtolower( trim( (string) preg_replace( '/[^a-z0-9]+/i', ' ', $address ) ) );
+			return (string) preg_replace( '/\bavenue\b/', 'ave', $address );
+		}
+	}
+}
+
+namespace DataMachineEvents\Blocks\Calendar {
+	class Geo_Query {
+		public static function find_venues_within_radius( float $lat, float $lng, float $radius = 25, string $unit = 'mi' ): array {
+			$GLOBALS['bot_geo_calls'][] = array( $lat, $lng, $radius, $unit );
+			$rows = array();
+			foreach ( $GLOBALS['bot_venues'] as $term_id => $venue ) {
+				$coords = explode( ',', (string) ( $venue['coordinates'] ?? '' ) );
+				if ( 2 !== count( $coords ) ) {
+					continue;
+				}
+				// Flat approximation is plenty for a fixture.
+				$distance = round( sqrt( ( ( (float) $coords[0] - $lat ) * 111 ) ** 2 + ( ( (float) $coords[1] - $lng ) * 92 ) ** 2 ), 1 );
+				if ( $distance <= $radius ) {
+					$rows[] = array(
+						'term_id'  => $term_id,
+						'distance' => $distance,
+					);
+				}
+			}
+			return $rows;
+		}
+	}
+}
+
+namespace DataMachineEvents\Abilities {
+	class EventDateQueryAbilities {
+		public function executeQueryEvents( array $input ): array {
+			$GLOBALS['bot_event_queries'][] = $input;
+			$ids                            = array();
+			foreach ( $GLOBALS['bot_posts'] as $id => $post ) {
+				$on_venue = array_intersect( $GLOBALS['bot_terms'][ $id ] ?? array(), $input['tax_filters']['venue'] );
+				$same_day = str_starts_with( (string) ( $GLOBALS['bot_dates'][ $id ] ?? '' ), $input['date_match'] );
+				if ( $on_venue && $same_day && in_array( $post->post_status, $input['status'], true ) && ! in_array( $id, $input['exclude'], true ) ) {
+					$ids[] = $id;
+				}
+			}
+			return array(
+				'posts'      => $ids,
+				'total'      => count( $ids ),
+				'post_count' => count( $ids ),
+			);
+		}
 	}
 }
 
@@ -90,6 +139,17 @@ namespace {
 	function wp_get_post_terms( $id, $taxonomy, $args ) {
 		return $GLOBALS['bot_terms'][ $id ] ?? array();
 	}
+	function get_terms( $args ) {
+		$GLOBALS['bot_term_queries'][] = $args;
+		$number                        = $args['meta_query'][0]['value'];
+		$ids                           = array();
+		foreach ( $GLOBALS['bot_venues'] as $term_id => $venue ) {
+			if ( ! in_array( $term_id, $args['exclude'], true ) && str_contains( (string) ( $venue['address'] ?? '' ), $number ) ) {
+				$ids[] = $term_id;
+			}
+		}
+		return $ids;
+	}
 	function wp_get_ability( $name ) {
 		return $GLOBALS['bot_abilities'][ $name ] ?? null;
 	}
@@ -131,6 +191,12 @@ namespace {
 			$GLOBALS['bot_store_filters']          = array();
 			$GLOBALS['bot_acting_agent']           = null;
 			$GLOBALS['bot_email_checks']           = array();
+			$GLOBALS['bot_event_queries']          = array();
+			$GLOBALS['bot_term_queries']           = array();
+			$GLOBALS['bot_geo_calls']              = array();
+			$GLOBALS['bot_posts']                  = array();
+			$GLOBALS['bot_terms']                  = array();
+			$GLOBALS['bot_dates']                  = array();
 			$GLOBALS['bot_options']['admin_email'] = 'admin@example.test';
 			$GLOBALS['bot_venues']                 = array(
 				10 => array(
@@ -367,6 +433,86 @@ namespace {
 			$this->assertStringContainsString( 'Athens, GA', $result->get_error_message() );
 			$this->assertSame( array(), $this->resolutions );
 			$this->assertSame( 'escalate', $GLOBALS['bot_meta'][790345][ Bot::REVIEW_META ]['decision'] );
+		}
+
+		/** Issue #2493: Pauhaus split across terms 140650 and 140499 with one physical address. */
+		private function pauhaus(): void {
+			$GLOBALS['bot_venues'][140650] = array(
+				'name'        => 'Pauhaus',
+				'address'     => '5239 Melrose Ave',
+				'city'        => 'Los Angeles',
+				'state'       => 'CA',
+				'coordinates' => '34.0835860,-118.3148541',
+			);
+			$GLOBALS['bot_venues'][140499] = array(
+				'name'        => 'PAUHAUS',
+				'address'     => '5239 Melrose Avenue',
+				'city'        => 'Los Angeles',
+				'state'       => 'CA',
+				'coordinates' => '34.0835860,-118.3148541',
+			);
+			$this->submission( 869340, 140650, $this->date );
+			$GLOBALS['bot_posts'][869340]->post_title                  = "NEW YEAR'S RAVE 2027 | SHADOWBEATS";
+			$GLOBALS['bot_meta'][869340][ Bot::FACTS_META ]['title']     = "NEW YEAR'S RAVE 2027 | SHADOWBEATS";
+			$GLOBALS['bot_meta'][869340][ Bot::FACTS_META ]['performer'] = 'Shadowbeats';
+			$GLOBALS['bot_meta'][869340][ Bot::FACTS_META ]['venue']     = 'Pauhaus';
+			$GLOBALS['bot_meta'][869340][ Bot::FACTS_META ]['city']      = 'Los Angeles';
+			$GLOBALS['bot_meta'][869340][ Bot::FACTS_META ]['state']     = 'CA';
+			// The published Dice import on the other term, same day.
+			$GLOBALS['bot_posts'][867815] = (object) array(
+				'ID'          => 867815,
+				'post_type'   => 'data_machine_events',
+				'post_status' => 'publish',
+				'post_title'  => "New Year's Rave 2027 | Shadowbeats",
+			);
+			$GLOBALS['bot_terms'][867815] = array( 140499 );
+			$GLOBALS['bot_dates'][867815] = $this->date . ' 21:00:00';
+		}
+
+		public function test_colocated_same_day_event_on_another_venue_term_is_listed_and_blocks_approval(): void {
+			$this->pauhaus();
+			$facts = Bot::facts( 869340 );
+			$this->assertSame( array( 140499 ), Bot::colocatedVenueIds( 140650, $GLOBALS['bot_venues'][140650] ) );
+			$this->assertCount( 1, $facts['colocated'] );
+			$this->assertSame( 867815, $facts['colocated'][0]['post_id'] );
+			$this->assertSame( 140499, $facts['colocated'][0]['venue_term_id'] );
+			$query = $GLOBALS['bot_event_queries'][0];
+			$this->assertSame( $this->date, $query['date_match'] );
+			$this->assertSame( array( 'publish', 'pending' ), $query['status'] );
+			$this->assertSame( array( 869340 ), $query['exclude'] );
+
+			$message = Bot::buildWorkflow( $facts )['steps'][0]['user_message'];
+			$this->assertStringContainsString( 'Same-day events at co-located venue terms', $message );
+			$this->assertStringContainsString( "post 867815 \"New Year's Rave 2027 | Shadowbeats\" at PAUHAUS (term_id 140499), start " . $this->date . ' 21:00:00, status publish', $message );
+			$this->assertStringContainsString( 'co-located venue term', Bot::POLICY );
+
+			$result = $this->decide( 869340, 'approve', $this->checks() );
+			$this->assertInstanceOf( WP_Error::class, $result );
+			$this->assertSame( 'events_bot_colocated_duplicate', $result->get_error_code() );
+			$this->assertStringContainsString( 'post 867815', $result->get_error_message() );
+			$this->assertSame( array(), $this->resolutions );
+			$this->assertSame( 'escalate', $GLOBALS['bot_meta'][869340][ Bot::REVIEW_META ]['decision'] );
+		}
+
+		public function test_colocated_venue_matches_by_address_without_coordinates(): void {
+			$this->pauhaus();
+			unset( $GLOBALS['bot_venues'][140650]['coordinates'], $GLOBALS['bot_venues'][140499]['coordinates'] );
+			$this->assertSame( array( 140499 ), Bot::colocatedVenueIds( 140650, $GLOBALS['bot_venues'][140650] ) );
+			$this->assertSame( array(), $GLOBALS['bot_geo_calls'] );
+		}
+
+		public function test_colocated_event_with_different_headliner_is_listed_but_does_not_block(): void {
+			$this->pauhaus();
+			$GLOBALS['bot_posts'][867815]->post_title = 'Matinee Jazz Brunch';
+			$facts                                    = Bot::facts( 869340 );
+			$this->assertCount( 1, $facts['colocated'] );
+			$this->assertSame( array(), Bot::colocatedDuplicates( $facts ) );
+			$this->assertTrue( $this->decide( 869340, 'approve', $this->checks() )['success'] );
+		}
+
+		public function test_no_colocated_events_is_stated_in_message(): void {
+			$message = Bot::buildWorkflow( Bot::facts( 1 ) )['steps'][0]['user_message'];
+			$this->assertStringContainsString( 'co-located venue terms (same address or coordinates, different term): none found.', $message );
 		}
 
 		public function test_refused_resolution_is_recorded_as_escalation(): void {
