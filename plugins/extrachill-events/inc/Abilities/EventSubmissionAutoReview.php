@@ -49,12 +49,12 @@ You are the Extra Chill Events Bot. You review one public event submission that 
 
 Gather evidence with your tools before deciding:
 - web_fetch: read the submitted ticket/info URL. Confirm the page names the artist, the event date and the city.
-- events_get_venue / events_get_event: read the assigned venue term. Its city/state must match the city the submitter typed and the city on the ticket page.
+- events_get_venue / events_get_event: read the assigned venue term. Its city/state must match the city the submitter typed (when they typed one) and the city on the ticket page.
 - events_get_venue_events / events_query_events: look for an existing event at the same venue on the same day with the same headliner (a duplicate).
 - The review message lists same-day events on co-located venue terms: other venue terms with the same address or coordinates as the assigned venue. The same physical venue can exist under more than one term, so those events are duplicate candidates too.
 
 Policy:
-- APPROVE only when every one of these passes: music_event (a real music event), not_junk, future_date (today or later), venue_city (the venue term's city/state matches the submitted city and the source page), source_artist, source_date, source_city (the ticket page corroborates artist, date and city), not_duplicate (no same-day event with the same headliner at the assigned venue term or at any co-located venue term listed in the review message).
+- APPROVE only when every one of these passes: music_event (a real music event), not_junk, future_date (today or later), venue_city (the venue term's city/state matches the submitted city, or no city was submitted, and the source page), source_artist, source_date, source_city (the ticket page corroborates artist, date and city), not_duplicate (no same-day event with the same headliner at the assigned venue term or at any co-located venue term listed in the review message).
 - A co-located same-day event with the same headliner or title is a duplicate: escalate, never approve.
 - REJECT only clear junk: spam, non-music, abuse, or a past date. A rejection must include a failed music_event, not_junk or future_date check.
 - Otherwise ESCALATE. Escalation leaves the submission pending for a human. When in doubt, escalate. A venue city mismatch always escalates; it is a wrong venue, not junk.
@@ -439,28 +439,66 @@ POLICY;
 	 * Compare two structured fields: the venue term's city/state and the city the submitter typed.
 	 *
 	 * This is a fact for the agent and a hard guard on approval, not source corroboration.
+	 * A blank submitted city has nothing to contradict, so a venue term with a city is a match;
+	 * the required source_city check still has to corroborate that city on the ticket page.
 	 *
 	 * @return array{status:string,detail:string} status is match, mismatch or unknown.
 	 */
 	public static function venueCity( array $facts ): array {
-		$norm      = static fn( $value ) => strtolower( trim( (string) $value ) );
 		$where     = trim( $facts['venue_city'] . ( '' !== $facts['venue_state'] ? ', ' . $facts['venue_state'] : '' ) );
 		$venue     = '' !== $facts['venue_name'] ? $facts['venue_name'] : 'the venue term';
 		$submitted = trim( $facts['submitted_city'] . ( '' !== $facts['submitted_state'] ? ', ' . $facts['submitted_state'] : '' ) );
-		if ( '' === $norm( $facts['venue_city'] ) || '' === $norm( $facts['submitted_city'] ) ) {
+
+		// "Los Angeles, CA" typed into the city field: split off the state.
+		$submitted_city  = trim( (string) $facts['submitted_city'] );
+		$submitted_state = trim( (string) $facts['submitted_state'] );
+		$comma           = strrpos( $submitted_city, ',' );
+		if ( false !== $comma ) {
+			$suffix         = trim( substr( $submitted_city, $comma + 1 ) );
+			$submitted_city = trim( substr( $submitted_city, 0, $comma ) );
+			if ( '' === $submitted_state ) {
+				$submitted_state = $suffix;
+			}
+		}
+
+		$venue_city = self::normalizeGeo( (string) $facts['venue_city'], 'city' );
+		if ( '' === $venue_city ) {
 			return array(
 				'status' => 'unknown',
 				'detail' => 'Cannot compare: submitted city "' . $submitted . '", venue term "' . $venue . '" city "' . $where . '".',
 			);
 		}
-		$states = array( $norm( $facts['submitted_state'] ), $norm( $facts['venue_state'] ) );
-		$match  = $norm( $facts['submitted_city'] ) === $norm( $facts['venue_city'] ) && ( in_array( '', $states, true ) || $states[0] === $states[1] );
+
+		$states       = array( self::normalizeGeo( $submitted_state, 'state' ), self::normalizeGeo( (string) $facts['venue_state'], 'state' ) );
+		$states_agree = in_array( '', $states, true ) || $states[0] === $states[1];
+		$city         = self::normalizeGeo( $submitted_city, 'city' );
+		if ( '' === $city ) {
+			return $states_agree
+				? array(
+					'status' => 'match',
+					'detail' => 'No city submitted; venue term "' . $venue . '" is in ' . $where . ' (source_city must corroborate).',
+				)
+				: array(
+					'status' => 'mismatch',
+					'detail' => 'MISMATCH: submitted state "' . $submitted_state . '" but venue term "' . $venue . '" is in ' . $where . '.',
+				);
+		}
+
+		$match = $city === $venue_city && $states_agree;
 		return array(
 			'status' => $match ? 'match' : 'mismatch',
 			'detail' => $match
 				? 'Submitted city "' . $submitted . '" matches venue term "' . $venue . '" in ' . $where . '.'
 				: 'MISMATCH: submitted city "' . $submitted . '" but venue term "' . $venue . '" is in ' . $where . '.',
 		);
+	}
+
+	/** City/state normalized by data-machine-events ("CA" === "California", "St. Paul" === "Saint Paul"). */
+	private static function normalizeGeo( string $value, string $field ): string {
+		if ( '' === trim( $value ) ) {
+			return '';
+		}
+		return \DataMachineEvents\Core\Venue_Taxonomy::normalize_geographic_value( $value, $field );
 	}
 
 	/** The ephemeral workflow: one AI step with the policy prompt and review tools. */
