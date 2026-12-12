@@ -59,6 +59,11 @@
             "name": "where-to-play-handoff",
             "config": "phpunit-where-to-play-handoff.xml.dist",
             "runtime": "host"
+          },
+          {
+            "name": "venue-claim-disclosure",
+            "config": "phpunit-venue-claim-disclosure.xml.dist",
+            "runtime": "host"
           }
         ],
         "validation_dependencies": [

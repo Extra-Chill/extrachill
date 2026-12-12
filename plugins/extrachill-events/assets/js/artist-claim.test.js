@@ -135,3 +135,59 @@ test("a rejected claim shows the server message", async () => {
   expect(status().textContent).toBe("This artist is already claimed.");
   expect(form().hidden).toBe(false);
 });
+
+const root = (termId) => `
+<div id="artist-claim-${termId}" data-artist-claim data-artist-term-id="${termId}"
+  data-submit-url="/wp-json/extrachill/v1/artist-claims"
+  data-nonce-url="/wp-admin/admin-ajax.php?action=rest-nonce">
+  <form data-artist-claim-start method="post"><button class="button-secondary button-small" type="submit">Claim</button></form>
+  <form hidden data-artist-claim-form>
+    <input type="url" name="evidence_url">
+    <button class="button-primary button-small" type="submit">Submit claim</button>
+  </form>
+  <p class="notice notice-info" data-artist-claim-status hidden></p>
+</div>`;
+
+function loadMany(search, markup) {
+  window.history.replaceState({}, "", `/events/some-show/${search}`);
+  document.body.className = "logged-in";
+  document.body.innerHTML = markup;
+  new Function(script)();
+}
+
+const formFor = (id) =>
+  document.querySelector(`#${id} [data-artist-claim-form]`);
+
+test("an event page with several artists opens no form for an ambiguous return", () => {
+  loadMany("?artist_claim=1", root(11) + root(22));
+  expect(formFor("artist-claim-11").hidden).toBe(true);
+  expect(formFor("artist-claim-22").hidden).toBe(true);
+});
+
+test("a return naming a term opens only that artist's form and claims it", async () => {
+  loadMany("?artist_claim=22", root(11) + root(22));
+  expect(formFor("artist-claim-11").hidden).toBe(true);
+  expect(formFor("artist-claim-22").hidden).toBe(false);
+  expect(
+    document.querySelector("#artist-claim-22 [data-artist-claim-start]").hidden,
+  ).toBe(true);
+
+  fetchMock
+    .mockResolvedValueOnce(response(true, "abcdef1234"))
+    .mockResolvedValueOnce(response(true, { status: "pending" }));
+  formFor("artist-claim-22").dispatchEvent(
+    new Event("submit", { cancelable: true }),
+  );
+  await flush();
+  await flush();
+
+  expect(JSON.parse(fetchMock.mock.calls[1][1].body)).toEqual({
+    artist_term_id: 22,
+  });
+});
+
+test("the artist page's own #artist-claim root wins a plain return beside other roots", () => {
+  loadMany("?artist_claim=1", root(11) + MARKUP);
+  expect(formFor("artist-claim-11").hidden).toBe(true);
+  expect(formFor("artist-claim").hidden).toBe(false);
+});

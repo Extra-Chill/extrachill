@@ -10,6 +10,9 @@
  * claim it reveals the hidden "find rooms" next-step link; for an approved
  * claim, or a viewer who already manages the profile, it reveals the hidden
  * "Manage your profile" link to the artist manager instead.
+ *
+ * Several roots can share a page (single event pages, extrachill#2497); a
+ * return opens only the root for the artist being claimed.
  */
 ( function () {
 	'use strict';
@@ -120,19 +123,39 @@
 			} );
 	}
 
-	function init() {
-		const root = document.querySelector( '[data-artist-claim]' );
-		if ( ! root ) {
-			return;
+	/**
+	 * The one root a claim return opens (extrachill#2497).
+	 *
+	 * A page can carry several CTAs (an event page lists each claimable
+	 * artist). The flag may name a term ID; `1` means the page's own artist,
+	 * the root with the `artist-claim` return anchor, or the only root.
+	 *
+	 * @param {Element[]} roots Every [data-artist-claim] root on the page.
+	 * @param {string}    flag  Value of the claim query flag.
+	 * @return {Element|null} The root to open.
+	 */
+	function targetRoot( roots, flag ) {
+		if ( /^[1-9][0-9]*$/.test( flag ) ) {
+			const match = roots.filter( function ( root ) {
+				return root.getAttribute( 'data-artist-term-id' ) === flag;
+			} );
+			if ( match.length ) {
+				return match[ 0 ];
+			}
 		}
-		const params = new URLSearchParams( window.location.search );
-		// Only a logged-in return opens the form; a logged-out page keeps the CTA.
-		if (
-			'1' !== params.get( config.flag || 'artist_claim' ) ||
-			! document.body.classList.contains( 'logged-in' )
-		) {
-			return;
+		if ( '1' !== flag ) {
+			return null;
 		}
+		const anchored = roots.filter( function ( root ) {
+			return 'artist-claim' === root.id;
+		} );
+		if ( anchored.length ) {
+			return anchored[ 0 ];
+		}
+		return 1 === roots.length ? roots[ 0 ] : null;
+	}
+
+	function openForm( root ) {
 		const form = root.querySelector( '[data-artist-claim-form]' );
 		const status = root.querySelector( '[data-artist-claim-status]' );
 		if ( ! form || ! status ) {
@@ -150,6 +173,27 @@
 		const field = form.querySelector( 'input' );
 		if ( field ) {
 			field.focus();
+		}
+	}
+
+	function init() {
+		const roots = Array.prototype.slice.call(
+			document.querySelectorAll( '[data-artist-claim]' )
+		);
+		if ( ! roots.length ) {
+			return;
+		}
+		const params = new URLSearchParams( window.location.search );
+		// Only a logged-in return opens the form; a logged-out page keeps the CTA.
+		if ( ! document.body.classList.contains( 'logged-in' ) ) {
+			return;
+		}
+		const root = targetRoot(
+			roots,
+			String( params.get( config.flag || 'artist_claim' ) || '' )
+		);
+		if ( root ) {
+			openForm( root );
 		}
 	}
 
