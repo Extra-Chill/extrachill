@@ -4,7 +4,7 @@ Badges and ranks help other people recognize your role and activity in the Extra
 
 ## Profile badges
 
-Your profile may show badges for roles such as **Artist**, **Music Industry Professional**, or **Extra Chill Team Member**. These identify account roles; they are not choices you add yourself from the profile editor. If a badge does not match your role, check the choices you made during account setup or contact Extra Chill support.
+Your profile may show badges such as **Artist**, **Music Industry Professional**, **Extra Chill Team Member**, or **Alumni**. These identify your role or past team service; they are not choices you add yourself from the profile editor. If a badge does not match your role, check the choices you made during account setup or contact Extra Chill support.
 
 A gold heart is the **Extra Chill Supporter** badge. It appears for everyone who has a [lifetime membership](lifetime-membership.md), as a thank-you for helping keep Extra Chill independent.
 

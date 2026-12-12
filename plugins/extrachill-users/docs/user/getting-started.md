@@ -4,7 +4,7 @@ A few choices help make your Extra Chill profile yours and make it easier to fin
 
 ## Complete first-time setup
 
-After you create an account, the welcome page asks you to set up your profile.
+After you create an account, the welcome page may ask you to set up your profile. If it does, choose a username and any profile choices offered. You can also update your profile later in account settings.
 
 1. Choose a username. Use 3–60 characters made from letters, numbers, hyphens, or underscores.
 2. Add a **Local Scene** if you want. Search for a city or region. This helps you find live music nearby, and you can change it later.
