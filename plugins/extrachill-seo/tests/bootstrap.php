@@ -331,15 +331,17 @@ if ( ! class_exists( 'WP_Seo_Test_Router' ) ) {
 
 if ( ! class_exists( 'WP_Post' ) ) {
 	class WP_Post {
-		public int $ID                = 0;
-		public string $post_title     = '';
-		public string $post_content   = '';
-		public string $post_excerpt   = '';
-		public string $post_name      = '';
-		public string $post_type      = 'data_machine_events';
-		public string $post_status    = 'publish';
-		public ?string $permalink     = null;
-		public ?string $thumbnail_url = null;
+		public int $ID                   = 0;
+		public string $post_title        = '';
+		public string $post_content      = '';
+		public string $post_excerpt      = '';
+		public string $post_name         = '';
+		public string $post_type         = 'data_machine_events';
+		public string $post_status       = 'publish';
+		public string $post_modified     = '';
+		public string $post_modified_gmt = '';
+		public ?string $permalink        = null;
+		public ?string $thumbnail_url    = null;
 
 		public function __construct( array $props = array() ) {
 			foreach ( $props as $key => $value ) {

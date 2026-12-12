@@ -54,10 +54,9 @@ membership as `get_url_list()`.
 - Register the upcoming provider while core registers its posts provider, before
   core stores that provider. This ensures first position without modifying private
   registry state or initializing WordPress's sitemap server prematurely.
-- Leave the 180-day past-event retention and robots policies unchanged. Shortening
-  sitemap-only retention is worth a follow-up to reduce crawl volume, separately
-  from whether past event pages remain indexable. Stable residency/series URLs
-  remain a product decision for Chubes, outside this change.
+- [Event retention](event-retention.md) now defaults to 14 days for core sitemap
+  membership and 180 days for indexing. The upcoming lane still requires an
+  upcoming or ongoing event.
 
 ### Tests
 

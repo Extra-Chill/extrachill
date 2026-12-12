@@ -1,6 +1,6 @@
 <?php
 /**
- * Shared event indexing retention policy.
+ * Event indexing and sitemap retention policies.
  *
  * @package ExtraChill\SEO
  */
@@ -12,17 +12,43 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Get the local-wall-time cutoff used by the event dates table.
+ * Get the number of days an ended event remains indexable.
  *
- * @return string MySQL datetime.
+ * @return int Nonnegative retention window in days.
  */
-function ec_seo_event_indexing_cutoff() {
+function ec_seo_event_indexing_retention_days() {
 	/**
 	 * Filter how many days after an event ends it remains indexable.
 	 *
 	 * @param int $days Retention window, default 180 days.
 	 */
-	$days = max( 0, (int) apply_filters( 'extrachill_seo_event_retention_days', 180 ) );
+	return max( 0, (int) apply_filters( 'extrachill_seo_event_retention_days', 180 ) );
+}
+
+/**
+ * Get the indexing cutoff in the event dates table's local wall time.
+ *
+ * @return string MySQL datetime.
+ */
+function ec_seo_event_indexing_cutoff() {
+	$days = ec_seo_event_indexing_retention_days();
+
+	return current_datetime()->modify( '-' . $days . ' days' )->format( 'Y-m-d H:i:s' );
+}
+
+/**
+ * Get the sitemap cutoff in the event dates table's local wall time.
+ *
+ * @return string MySQL datetime.
+ */
+function ec_seo_event_sitemap_cutoff() {
+	/**
+	 * Filter how many days after an event ends it stays in the core sitemap.
+	 *
+	 * @param int $days Retention window, default 14 days, capped at index retention.
+	 */
+	$days = max( 0, (int) apply_filters( 'extrachill_seo_event_sitemap_retention_days', 14 ) );
+	$days = min( $days, ec_seo_event_indexing_retention_days() );
 
 	return current_datetime()->modify( '-' . $days . ' days' )->format( 'Y-m-d H:i:s' );
 }
@@ -53,7 +79,7 @@ function ec_seo_is_expired_event( $post_id ) {
 }
 
 /**
- * Mark only core event sitemap queries, including the pagination count query.
+ * Mark event sitemap queries, including the core pagination count query.
  *
  * @param array  $args Query arguments.
  * @param string $post_type Sitemap subtype.
@@ -61,7 +87,7 @@ function ec_seo_is_expired_event( $post_id ) {
  */
 function ec_seo_event_sitemap_query_args( $args, $post_type ) {
 	if ( 'data_machine_events' === $post_type ) {
-		$args['ec_seo_event_retention_cutoff'] = ec_seo_event_indexing_cutoff();
+		$args['ec_seo_event_sitemap_cutoff'] = ec_seo_event_sitemap_cutoff();
 		// Core currently leaves filters enabled; make this requirement explicit.
 		$args['suppress_filters'] = false;
 	}
@@ -71,7 +97,7 @@ function ec_seo_event_sitemap_query_args( $args, $post_type ) {
 add_filter( 'wp_sitemaps_posts_query_args', __NAMESPACE__ . '\\ec_seo_event_sitemap_query_args', 10, 2 );
 
 /**
- * Exclude expired events in SQL without materializing IDs or filtering pages.
+ * Exclude events beyond sitemap retention without materializing IDs in PHP.
  *
  * The correlated lookup uses the event dates primary key (post_id). Both URL
  * and count queries get the same predicate, preserving core pagination. Rows
@@ -83,7 +109,7 @@ add_filter( 'wp_sitemaps_posts_query_args', __NAMESPACE__ . '\\ec_seo_event_site
  * @return string
  */
 function ec_seo_event_sitemap_where( $where, $query ) {
-	$cutoff = $query->get( 'ec_seo_event_retention_cutoff' );
+	$cutoff = $query->get( 'ec_seo_event_sitemap_cutoff' );
 	if ( ! $cutoff || 'data_machine_events' !== $query->get( 'post_type' )
 		|| ! class_exists( '\\DataMachineEvents\\Core\\EventDatesTable' )
 		|| ! class_exists( '\\DataMachineEvents\\Blocks\\Calendar\\Query\\UpcomingFilter' ) ) {
