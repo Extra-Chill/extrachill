@@ -174,7 +174,7 @@ dws_assert( ! preg_match( '#discord\.com/api/webhooks/[0-9]#', $yaml ), 'no webh
 preg_match( '/^      - name: Network rig gate\n((?: {8,}[^\n]+\n)+)/m', $yaml, $gate_call );
 $gate_call = $gate_call[1] ?? '';
 dws_assert( str_contains( $gate_call, 'uses: ./.github/actions/network-rig-gate' ), 'the release poller calls the shared network gate' );
-dws_assert( str_contains( $gate_call, "if: steps.selection.outputs.has_changes == 'true' && steps.plan.outputs.gate_bypassed != 'true'" ), 'only nonempty, non-bypassed combined plans run the gate' );
+dws_assert( str_contains( $gate_call, "if: steps.selection.outputs.gate_needed == 'true' && steps.plan.outputs.gate_bypassed != 'true'" ), 'only non-bypassed plans with rig-tested changes run the gate' );
 dws_assert( str_contains( $gate_call, 'settings-json: ${{ steps.selection.outputs.gate_settings_json }}' ), 'the gate receives the combined settings' );
 dws_assert( ! str_contains( $gate_call, 'continue-on-error:' ), 'a gate failure is not ignored' );
 foreach ( array( 'monorepo' => 'monorepo', 'external releases' => 'external' ) as $name => $scope ) {

@@ -408,19 +408,19 @@ jobs:
           echo "::warning::Unreleased deploy from ${SHA:0:12} via unreleased_ref — monorepo packages are built from source, not releases."
 
       - name: Log network gate bypass
-        if: steps.selection.outputs.has_changes == 'true' && steps.plan.outputs.gate_bypassed == 'true'
+        if: steps.selection.outputs.gate_needed == 'true' && steps.plan.outputs.gate_bypassed == 'true'
         shell: bash
         run: |
           echo "## :warning: Network gate bypassed (\`skip_network_gate\`)" >> "${GITHUB_STEP_SUMMARY}"
           echo '::warning::Network gate bypassed via skip_network_gate — deploys proceed without the rig check.'
 
       - name: Prepare pinned Homeboy binary for the gate
-        if: steps.selection.outputs.has_changes == 'true' && steps.plan.outputs.gate_bypassed != 'true'
+        if: steps.selection.outputs.gate_needed == 'true' && steps.plan.outputs.gate_bypassed != 'true'
         uses: ./.github/actions/setup-gate-homeboy
 
       - name: Network rig gate
         id: gate
-        if: steps.selection.outputs.has_changes == 'true' && steps.plan.outputs.gate_bypassed != 'true'
+        if: steps.selection.outputs.gate_needed == 'true' && steps.plan.outputs.gate_bypassed != 'true'
         uses: ./.github/actions/network-rig-gate
         with:
           settings-json: ${{ steps.selection.outputs.gate_settings_json }}

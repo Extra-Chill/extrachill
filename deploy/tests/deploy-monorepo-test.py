@@ -311,7 +311,7 @@ class MonorepoDeployTest(unittest.TestCase):
                 self.assertEqual(result.returncode, 0, result.stderr)
                 outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
                 self.assertEqual((int(outputs["external_count"]), int(outputs["monorepo_count"])), expected)
-                self.assertEqual(outputs["has_changes"], str(any(expected)).lower())
+                self.assertEqual(outputs["gate_needed"], str(any(expected)).lower())
                 summary = (root / "summary").read_text()
                 if mode == "release":
                     self.assertIn("- Monorepo (latest releases):", summary)
@@ -325,6 +325,34 @@ class MonorepoDeployTest(unittest.TestCase):
                         row["id"]: {key: row[key] for key in ("artifact_path", "content_key")} for row in monorepo
                     },
                 })
+
+    def test_host_applied_toolchain_ships_without_the_rig_gate(self):
+        # The project applies wp-coding-agents through a host command; the rig
+        # never installs it, so it neither triggers nor enters the gate.
+        toolchain = {"id": "wp-coding-agents", "status": "planned", "deployed_ref": "v3.31.7"}
+        plugin = {"id": "data-machine", "status": "planned", "deployed_ref": "data-machine-v1.2.3"}
+        for rows, gate_needed, release_set in [
+            ([toolchain], "false", {}),
+            ([plugin, toolchain], "true", {"data-machine": {"ref": "data-machine-v1.2.3"}}),
+        ]:
+            with self.subTest(ids=[row["id"] for row in rows]), tempfile.TemporaryDirectory() as directory:
+                root = Path(directory)
+                for plan_dir, plan_rows in [("external-plan", rows), ("monorepo-plan", [])]:
+                    (root / plan_dir).mkdir()
+                    (root / plan_dir / "operations-1.json").write_text(json.dumps({"success": True, "data": {"results": plan_rows}}))
+                output = root / "output"
+                result = subprocess.run(["bash", "-c", STEPS["Combine deploy plans"]["run"]], cwd=ROOT, capture_output=True, env={
+                    **os.environ, "HOMEBOY_OUTPUT_DIR": directory, "GITHUB_OUTPUT": str(output),
+                    "GITHUB_STEP_SUMMARY": str(root / "summary"), "SHA": "fixture", "DRY_RUN": "true",
+                    "SCOPE": "--outdated", "GATE_BYPASSED": "false", "MONOREPO_MODE": "release",
+                    "MONOREPO_LABEL": "latest releases",
+                })
+                self.assertEqual(result.returncode, 0, result.stderr)
+                outputs = dict(line.split("=", 1) for line in output.read_text().splitlines())
+                self.assertEqual(outputs["external_count"], str(len(rows)))
+                self.assertEqual(outputs["gate_needed"], gate_needed)
+                self.assertEqual(json.loads(outputs["gate_settings_json"])["extrachill_release_set"], release_set)
+                self.assertIn("(1 host-applied, not gated)", (root / "summary").read_text())
 
     def test_discord_names_both_scopes_and_ignores_a_healthy_noop(self):
         with tempfile.TemporaryDirectory() as directory:
