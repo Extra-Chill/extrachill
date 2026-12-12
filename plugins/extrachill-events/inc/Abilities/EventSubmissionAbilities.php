@@ -226,6 +226,11 @@ class EventSubmissionAbilities {
 		// handed to the upsert, which assigns that term directly.
 		$submission = $this->applyChosenVenue( $submission, absint( $input['venue_term_id'] ?? 0 ) );
 
+		// 3c. Split a typed "Venue, street, City, ST zip" blob and a
+		// "City, ST" city into clean fields (#2494), so the AI step, the
+		// review facts, and the venue term all see the bare venue name.
+		$submission = $this->splitTypedVenueLocation( $submission );
+
 		// 4. Execute ephemeral workflow.
 		return $this->executeDirect( $submission, $flyer, $account_claim );
 	}
@@ -245,15 +250,101 @@ class EventSubmissionAbilities {
 	 */
 	private function buildVenueSourceEvidence( array $submission ): array {
 		$evidence = array();
-		$venue    = trim( (string) ( $submission['venue_name'] ?? '' ) );
-		$city     = trim( (string) ( $submission['event_city'] ?? '' ) );
-		if ( '' !== $venue ) {
-			$evidence['venue'] = $venue;
-		}
-		if ( '' !== $city ) {
-			$evidence['venueCity'] = $city;
+		$fields   = array(
+			'venue'        => 'venue_name',
+			'venueAddress' => 'venue_address',
+			'venueCity'    => 'event_city',
+			'venueState'   => 'venue_state',
+			'venueZip'     => 'venue_zip',
+		);
+		foreach ( $fields as $engine_key => $submission_key ) {
+			$value = trim( (string) ( $submission[ $submission_key ] ?? '' ) );
+			if ( '' !== $value ) {
+				$evidence[ $engine_key ] = $value;
+			}
 		}
 		return $evidence;
+	}
+
+	/**
+	 * Split typed venue and city strings into clean location fields (#2494).
+	 *
+	 * A submitter typed "Hyde Sunset, 8117 Sunset Blvd, Los Angeles, CA 90046"
+	 * as the venue, and that whole string became the venue term name. The
+	 * venue name is split with Data Machine Events'
+	 * Venue_Taxonomy::extract_address_from_name(), the same parser the venue
+	 * upsert uses, so there is no second parser here. The clean name replaces
+	 * the typed one; address, state, and zip become submission fields, and an
+	 * empty city is filled from the address. A city typed as "City, ST" is
+	 * split into city and state through the same parser, given a placeholder
+	 * name segment (as Venue_Taxonomy::address_derived_city() does).
+	 *
+	 * Values the submitter typed in their own field win over values parsed
+	 * from another field. A chosen venue term is authoritative and skips the
+	 * venue split. Without Data Machine Events the submission is unchanged.
+	 *
+	 * @param array $submission Sanitized submission.
+	 * @return array Submission with venue_address, venue_state, venue_zip set.
+	 */
+	private function splitTypedVenueLocation( array $submission ): array {
+		$submission['venue_address'] = (string) ( $submission['venue_address'] ?? '' );
+		$submission['venue_state']   = (string) ( $submission['venue_state'] ?? '' );
+		$submission['venue_zip']     = (string) ( $submission['venue_zip'] ?? '' );
+
+		if ( ! class_exists( '\\DataMachineEvents\\Core\\Venue_Taxonomy' ) ) {
+			return $submission;
+		}
+
+		// "City, ST" typed into the city field.
+		$city = trim( (string) ( $submission['event_city'] ?? '' ) );
+		if ( '' !== $city ) {
+			$parsed = $this->parseVenueAddress( 'venue, ' . $city );
+			if ( ! empty( $parsed['state'] ) && '' !== trim( (string) ( $parsed['city'] ?? '' ) ) && '' === trim( (string) ( $parsed['address'] ?? '' ) ) ) {
+				$submission['event_city'] = trim( (string) $parsed['city'] );
+				if ( '' === $submission['venue_state'] ) {
+					$submission['venue_state'] = (string) $parsed['state'];
+				}
+				if ( '' === $submission['venue_zip'] && ! empty( $parsed['zip'] ) ) {
+					$submission['venue_zip'] = (string) $parsed['zip'];
+				}
+			}
+		}
+
+		// Address blob typed into the venue field.
+		$venue = trim( (string) ( $submission['venue_name'] ?? '' ) );
+		if ( ! empty( $submission['venue_term_id'] ) || '' === $venue ) {
+			return $submission;
+		}
+		$parsed = $this->parseVenueAddress( $venue );
+		if ( '' === trim( (string) ( $parsed['name'] ?? '' ) ) ) {
+			return $submission;
+		}
+
+		$submission['venue_name'] = trim( (string) $parsed['name'] );
+		$fill                     = array(
+			'venue_address' => 'address',
+			'event_city'    => 'city',
+			'venue_state'   => 'state',
+			'venue_zip'     => 'zip',
+		);
+		foreach ( $fill as $submission_key => $parsed_key ) {
+			$value = trim( (string) ( $parsed[ $parsed_key ] ?? '' ) );
+			if ( '' !== $value && '' === trim( (string) ( $submission[ $submission_key ] ?? '' ) ) ) {
+				$submission[ $submission_key ] = $value;
+			}
+		}
+
+		return $submission;
+	}
+
+	/**
+	 * Parse a venue/address string via Data Machine Events' venue parser.
+	 *
+	 * @param string $value Raw venue or location text.
+	 * @return array<string, mixed> Parsed parts (name, address, city, state, zip); empty when unparsed.
+	 */
+	private function parseVenueAddress( string $value ): array {
+		return \DataMachineEvents\Core\Venue_Taxonomy::extract_address_from_name( $value );
 	}
 
 	/**
@@ -845,8 +936,14 @@ class EventSubmissionAbilities {
 		if ( ! empty( $submission['venue_name'] ) ) {
 			$user_message .= "Venue: {$submission['venue_name']}\n";
 		}
+		if ( ! empty( $submission['venue_address'] ) ) {
+			$user_message .= "Venue address: {$submission['venue_address']}\n";
+		}
 		if ( ! empty( $submission['event_city'] ) ) {
 			$user_message .= "City: {$submission['event_city']}\n";
+		}
+		if ( ! empty( $submission['venue_state'] ) ) {
+			$user_message .= "State: {$submission['venue_state']}\n";
 		}
 		if ( ! empty( $submission['event_lineup'] ) ) {
 			$user_message .= "Lineup: {$submission['event_lineup']}\n";
