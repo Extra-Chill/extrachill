@@ -40,6 +40,34 @@ const EXTRACHILL_EVENTS_ARTIST_CLAIM_ACTION = 'extrachill_artist_claim';
 /** Query flag that opens the claim form on return. */
 const EXTRACHILL_EVENTS_ARTIST_CLAIM_FLAG = 'artist_claim';
 
+/** Surfaces the CTA renders on, recorded with the click (extrachill#2497). */
+const EXTRACHILL_EVENTS_ARTIST_CLAIM_SOURCES = array( 'artist', 'event' );
+
+/**
+ * Normalize a CTA source to a known surface, defaulting to the artist page.
+ *
+ * @param mixed $source Raw source.
+ */
+function extrachill_events_artist_claim_source( $source ): string {
+	$source = is_string( $source ) ? strtolower( trim( $source ) ) : '';
+	return in_array( $source, EXTRACHILL_EVENTS_ARTIST_CLAIM_SOURCES, true ) ? $source : 'artist';
+}
+
+/**
+ * The CTA root id for a surface.
+ *
+ * The artist page keeps `artist-claim`, the return anchor of a click. The
+ * event page can list several artists, so each root gets a per-term id.
+ *
+ * @param WP_Term $term   Events artist term.
+ * @param string  $source CTA surface.
+ */
+function extrachill_events_artist_claim_root_id( WP_Term $term, string $source = 'artist' ): string {
+	return 'event' === extrachill_events_artist_claim_source( $source )
+		? 'artist-claim-' . (int) $term->term_id
+		: 'artist-claim';
+}
+
 /**
  * Whether an Events artist term can be offered for claiming.
  *
@@ -61,20 +89,23 @@ function extrachill_events_artist_claim_available( WP_Term $term ): bool {
 /**
  * The CTA markup. Identical for logged-in and logged-out visitors.
  *
- * @param WP_Term $term Events artist term.
+ * @param WP_Term $term   Events artist term.
+ * @param string  $source CTA surface: 'artist' (artist page) or 'event' (single event page).
  * @return string
  */
-function extrachill_events_artist_claim_cta_markup( WP_Term $term ): string {
+function extrachill_events_artist_claim_cta_markup( WP_Term $term, string $source = 'artist' ): string {
+	$source  = extrachill_events_artist_claim_source( $source );
 	$term_id = (int) $term->term_id;
 	$name    = html_entity_decode( (string) $term->name, ENT_QUOTES, 'UTF-8' );
 	$field   = 'artist-claim-evidence-' . $term_id;
 
 	ob_start();
 	?>
-	<div id="artist-claim" data-artist-claim data-artist-term-id="<?php echo esc_attr( (string) $term_id ); ?>" data-submit-url="<?php echo esc_url( rest_url( 'extrachill/v1/artist-claims' ) ); ?>" data-nonce-url="<?php echo esc_url( admin_url( 'admin-ajax.php?action=rest-nonce' ) ); ?>">
+	<div id="<?php echo esc_attr( extrachill_events_artist_claim_root_id( $term, $source ) ); ?>" data-artist-claim data-artist-term-id="<?php echo esc_attr( (string) $term_id ); ?>" data-submit-url="<?php echo esc_url( rest_url( 'extrachill/v1/artist-claims' ) ); ?>" data-nonce-url="<?php echo esc_url( admin_url( 'admin-ajax.php?action=rest-nonce' ) ); ?>">
 		<form method="post" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>" data-artist-claim-start>
 			<input type="hidden" name="action" value="<?php echo esc_attr( EXTRACHILL_EVENTS_ARTIST_CLAIM_ACTION ); ?>">
 			<input type="hidden" name="artist_term_id" value="<?php echo esc_attr( (string) $term_id ); ?>">
+			<input type="hidden" name="source" value="<?php echo esc_attr( $source ); ?>">
 			<button type="submit" class="button-secondary button-small">
 				<?php
 				/* translators: %s: artist name. */
@@ -194,7 +225,9 @@ function extrachill_events_handle_artist_claim_click(): void {
 		wp_safe_redirect( home_url( '/' ) );
 		exit;
 	}
-	extrachill_events_track_artist_claim_click( $term, get_current_user_id() );
+	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Analytics label only, normalized to a fixed list.
+	$source = isset( $_POST['source'] ) ? extrachill_events_artist_claim_source( sanitize_key( wp_unslash( $_POST['source'] ) ) ) : 'artist';
+	extrachill_events_track_artist_claim_click( $term, get_current_user_id(), $source );
 	wp_safe_redirect( extrachill_events_artist_claim_destination( $term, get_current_user_id() ) );
 	exit;
 }
@@ -207,8 +240,9 @@ add_action( 'admin_post_nopriv_' . EXTRACHILL_EVENTS_ARTIST_CLAIM_ACTION, 'extra
  *
  * @param WP_Term $term    Events artist term.
  * @param int     $user_id Current user ID (0 when logged out).
+ * @param string  $source  CTA surface the click came from ('artist' or 'event').
  */
-function extrachill_events_track_artist_claim_click( WP_Term $term, int $user_id ): void {
+function extrachill_events_track_artist_claim_click( WP_Term $term, int $user_id, string $source = 'artist' ): void {
 	if ( ! function_exists( 'wp_has_ability' ) || ! wp_has_ability( 'extrachill/track-analytics-event' ) ) {
 		return;
 	}
@@ -219,6 +253,7 @@ function extrachill_events_track_artist_claim_click( WP_Term $term, int $user_id
 			'event_data' => array(
 				'user_id'        => $user_id,
 				'artist_term_id' => (int) $term->term_id,
+				'source'         => extrachill_events_artist_claim_source( $source ),
 			),
 			'visitor_id' => $visitor_id,
 		)

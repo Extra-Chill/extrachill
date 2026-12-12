@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit bootstrap="tests/bootstrap.php" colors="true" beStrictAboutOutputDuringTests="true" beStrictAboutTestsThatDoNotTestAnything="true" failOnRisky="true" failOnWarning="true">
+	<testsuites>
+		<!--
+			event-artist-claim-unit: pure-PHP tests for the "Claim this artist"
+			CTA on single event pages (extrachill#2497): one CTA per claimable
+			linked artist, unique root ids, identical markup for every visitor,
+			and the theme design-system class allow-list. File-level WP
+			doubles, host runtime.
+		-->
+		<testsuite name="event-artist-claim-unit">
+			<file>tests/Unit/SingleEvent/EventArtistClaimTest.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>

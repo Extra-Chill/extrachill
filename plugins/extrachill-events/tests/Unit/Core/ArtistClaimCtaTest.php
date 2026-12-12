@@ -150,6 +150,8 @@ final class ArtistClaimCtaTest extends TestCase {
 		$this->assertStringContainsString( 'Claim this artist', $anonymous );
 		$this->assertStringContainsString( 'name="action" value="extrachill_artist_claim"', $anonymous );
 		$this->assertStringContainsString( 'name="artist_term_id" value="314"', $anonymous );
+		$this->assertStringContainsString( 'name="source" value="artist"', $anonymous );
+		$this->assertStringContainsString( '<div id="artist-claim" ', $anonymous, 'The artist page keeps the #artist-claim return anchor.' );
 		$this->assertStringContainsString( 'data-submit-url="https://events.example/wp-json/extrachill/v1/artist-claims"', $anonymous );
 		$this->assertMatchesRegularExpression( '/<form hidden data-artist-claim-form>/', $anonymous, 'The claim form stays hidden until a logged-in return opens it.' );
 		$this->assertSame( array( 'extrachill-events-artist-claim', 'extrachill-events-artist-claim' ), $GLOBALS['artist_claim_cta_scripts'] );
@@ -192,21 +194,33 @@ final class ArtistClaimCtaTest extends TestCase {
 		};
 		try {
 			extrachill_events_track_artist_claim_click( $this->term(), 0 );
-			extrachill_events_track_artist_claim_click( $this->term(), 42 );
+			extrachill_events_track_artist_claim_click( $this->term(), 42, 'event' );
+			extrachill_events_track_artist_claim_click( $this->term(), 7, 'bogus' );
 		} finally {
 			unset( $GLOBALS['ec_test_ability_resolver'] );
 		}
 
-		$this->assertCount( 2, $recorder->calls );
+		$this->assertCount( 3, $recorder->calls );
 		$this->assertSame( 'artist_claim_cta_clicked', $recorder->calls[0]['event_type'] );
 		$this->assertSame(
 			array(
 				'user_id'        => 0,
 				'artist_term_id' => 314,
+				'source'         => 'artist',
 			),
 			$recorder->calls[0]['event_data']
 		);
 		$this->assertSame( 42, $recorder->calls[1]['event_data']['user_id'] );
+		$this->assertSame( 'event', $recorder->calls[1]['event_data']['source'] );
+		$this->assertSame( 'artist', $recorder->calls[2]['event_data']['source'], 'Unknown sources fall back to the artist page.' );
+	}
+
+	public function test_event_page_roots_get_per_term_ids(): void {
+		$html = extrachill_events_artist_claim_cta_markup( $this->term(), 'event' );
+
+		$this->assertStringContainsString( '<div id="artist-claim-314" ', $html );
+		$this->assertStringContainsString( 'name="source" value="event"', $html );
+		$this->assertSame( 'artist-claim', extrachill_events_artist_claim_root_id( $this->term(), 'bogus' ) );
 	}
 
 	public function test_click_tracking_is_optional(): void {

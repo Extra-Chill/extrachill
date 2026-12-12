@@ -70,6 +70,7 @@ final class PublicExperienceProvider {
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/single-event/network-bridge.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/single-event/recurring-hub-link.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/single-event/share-button.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/single-event/artist-claim.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/single-event/scene-digest-offer.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/single-event/comments.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/local-scene-digest-guest.php';
