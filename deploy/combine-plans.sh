@@ -18,14 +18,21 @@ plan_file() {
 }
 
 external="$(plan_file external-plan)"
+# Components the project applies through a host-owned command (the agent
+# toolchain) are not WordPress code: the rig neither installs nor tests them,
+# so they ship without waiting for, or being blocked by, the network gate.
+project="${DEPLOY_PROJECT_FILE:-$(dirname "$0")/homeboy/projects/extrachill-site/extrachill-site.json}"
+host_applied="$(jq -c '[(.component_overrides // {}) | to_entries[] | select(.value.deploy_strategy == "command") | .key]' "${project}")"
 # Prefer the tag Homeboy resolved (multi-component releases can have a prefix).
-releases="$(jq -ce '
+planned_external="$(jq -ce '
   def version_tag:
     if type == "string" and length > 0 then "v" + . else error("planned release missing version") end;
   [.data.results[] | select(.status == "planned")
    | {(.id): {ref: (.deployed_ref // (.local_version | version_tag))}}] | add // {}
 ' "${external}")"
-external_count="$(jq 'length' <<<"${releases}")"
+external_count="$(jq 'length' <<<"${planned_external}")"
+releases="$(jq -c --argjson host "${host_applied}" 'with_entries(select(.key as $id | $host | index($id) | not))' <<<"${planned_external}")"
+host_count=$(( external_count - $(jq 'length' <<<"${releases}") ))
 
 packages='{}'
 monorepo_count=0
@@ -56,22 +63,22 @@ if [ "${SCOPE}" = --outdated ] || [ "${GATE_BYPASSED}" != true ]; then
   fi
 fi
 
-has_changes=false
-if (( external_count + monorepo_count > 0 )); then
-  has_changes=true
+gate_needed=false
+if (( external_count - host_count + monorepo_count > 0 )); then
+  gate_needed=true
 fi
 settings="$(jq -cn --argjson releases "${releases}" --argjson packages "${packages}" \
   '{extrachill_release_set: $releases, extrachill_monorepo_packages: $packages}')"
 {
   echo "external_count=${external_count}"
   echo "monorepo_count=${monorepo_count}"
-  echo "has_changes=${has_changes}"
+  echo "gate_needed=${gate_needed}"
   echo "gate_settings_json=${settings}"
 } >> "${GITHUB_OUTPUT}"
 {
   echo '## Deploy plan'
   echo "Dry run: ${DRY_RUN}"
-  echo "- External (${SCOPE}): ${external_count} planned"
+  echo "- External (${SCOPE}): ${external_count} planned (${host_count} host-applied, not gated)"
   echo "- Monorepo (${MONOREPO_LABEL:-${SHA}}): ${monorepo_count} planned"
   [ -z "${monorepo_lines}" ] || echo "${monorepo_lines}"
 } >> "${GITHUB_STEP_SUMMARY}"
