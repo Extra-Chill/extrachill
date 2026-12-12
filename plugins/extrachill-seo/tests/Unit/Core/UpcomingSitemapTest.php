@@ -48,14 +48,14 @@ namespace {
 				if ( '' === $paging ) {
 					$GLOBALS['ec_seo_test_membership_queries'] = ( $GLOBALS['ec_seo_test_membership_queries'] ?? 0 ) + 1;
 				}
-				if ( 'wp_posts.ID' === $fields ) {
-					$this->posts = $GLOBALS['wpdb']->db->query( $this->request )->fetchAll( \PDO::FETCH_COLUMN );
-					return $this->posts;
-				}
-				$this->posts = array_map( static fn( $row ) => new WP_Post( $row + array( 'permalink' => 'https://example.com/?p=' . $row['ID'] ) ), $GLOBALS['wpdb']->db->query( $this->request )->fetchAll( \PDO::FETCH_ASSOC ) );
 				if ( ! $args['no_found_rows'] ) {
 					$GLOBALS['ec_seo_test_membership_queries'] = ( $GLOBALS['ec_seo_test_membership_queries'] ?? 0 ) + 1;
 					$this->max_num_pages = (int) ceil( $GLOBALS['wpdb']->db->query( 'SELECT COUNT(*) FROM wp_posts ' . $where )->fetchColumn() / $limit );
+				}
+				if ( 'wp_posts.ID' === $fields ) {
+					$this->posts = $GLOBALS['wpdb']->db->query( $this->request )->fetchAll( \PDO::FETCH_COLUMN );
+				} else {
+					$this->posts = array_map( static fn( $row ) => new WP_Post( $row + array( 'permalink' => 'https://example.com/?p=' . $row['ID'] ) ), $GLOBALS['wpdb']->db->query( $this->request )->fetchAll( \PDO::FETCH_ASSOC ) );
 				}
 				return $this->posts;
 			}
@@ -100,7 +100,7 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 				$db->exec( "INSERT INTO wp_term_relationships VALUES ({$id}, 1), ({$id}, 2)" );
 			}
 			$this->event( 7, '2025-01-01 00:00:00', '2027-01-01 00:00:00', '2026-11-10 12:00:00' ); // Ongoing.
-			$this->event( 8, '2026-11-01 00:00:00', null, '2026-11-11 12:00:00' ); // Recent past: retained only in core.
+			$this->event( 8, '2026-11-01 00:00:00', null, '2026-11-11 12:00:00' ); // Past the sitemap cutoff but still indexable.
 			$this->event( 9, '2027-01-01 00:00:00', null, '2026-11-12 12:00:00', 'draft' );
 			$this->event( 10, null, null, '2026-11-13 12:00:00' ); // Undated.
 			$this->event( 11, '2025-01-01 00:00:00', null, '2026-11-14 12:00:00' ); // Expired.
@@ -130,7 +130,6 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 			$name     = EC_Sitemaps_Upcoming_Provider::PROVIDER_NAME;
 			foreach ( array( 'name', 'object_type' ) as $property ) {
 				$reflection = new \ReflectionProperty( $provider, $property );
-				$reflection->setAccessible( true );
 				$this->assertSame( $name, $reflection->getValue( $provider ) );
 			}
 			// Core's provider segment in ^wp-sitemap-([a-z]+?)-([a-z\d_-]+?)-(\d+?)\.xml$.
@@ -150,12 +149,30 @@ namespace ExtraChill\SEO\Tests\Unit\Core {
 			// The count and every page share one cached ranking.
 			$this->assertSame( 1, $GLOBALS['wpdb']->rankings );
 		}
+		public function test_core_sitemap_retention_applies_to_urls_and_page_count(): void {
+			// Isolate the retention cases from the upcoming and recurring fixtures.
+			$GLOBALS['wpdb']->db->exec( 'DELETE FROM wp_posts WHERE ID <> 10' ); // Keep the undated event.
+			$modified = '2026-11-17 12:00:00';
+			$this->event( 21, '2026-11-10 12:00:00', '2026-11-11 12:00:00', $modified ); // Ended 7 days ago.
+			$this->event( 22, '2026-10-18 12:00:00', '2026-10-19 12:00:00', $modified ); // Ended 30 days ago.
+			$this->event( 23, '2026-05-01 12:00:00', '2026-05-02 12:00:00', $modified ); // Ended 200 days ago.
+
+			$provider = new class extends \WP_Sitemaps_Posts {
+				public function get_object_subtypes() {
+					return array( 'data_machine_events' => true );
+				}
+			};
+			$this->assertSame( 1, $provider->get_max_num_pages( 'data_machine_events' ) );
+			$urls = $provider->get_url_list( 1, 'data_machine_events' );
+			$this->assertSame( array( 'https://example.com/?p=10', 'https://example.com/?p=21' ), array_column( $urls, 'loc' ) );
+			$this->assertSame( array(), $provider->get_url_list( 2, 'data_machine_events' ) );
+		}
 		public function test_index_lastmod_is_page_specific_and_one_aggregate_per_page(): void {
 			$entry = array( 'loc' => 'example' );
 			$this->assertSame( '2026-11-10T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', $entry, 'upcoming', '', 1 )['lastmod'] );
 			$this->assertSame( '2026-11-03T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', $entry, 'upcoming', '', 2 )['lastmod'] );
 			$this->assertSame( '2026-11-02T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', $entry, 'posts', 'data_machine_events', 1 )['lastmod'] );
-			$this->assertSame( '2026-11-13T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', $entry, 'posts', 'data_machine_events', 4 )['lastmod'] );
+			$this->assertSame( '2026-11-13T12:00:00+00:00', apply_filters( 'wp_sitemaps_index_entry', $entry, 'posts', 'data_machine_events', 3 )['lastmod'] );
 			$this->assertCount( 4, $GLOBALS['wpdb']->aggregates );
 			$this->assertSame( $entry, apply_filters( 'wp_sitemaps_index_entry', $entry, 'posts', 'post', 1 ) );
 			$this->assertCount( 4, $GLOBALS['wpdb']->aggregates );
