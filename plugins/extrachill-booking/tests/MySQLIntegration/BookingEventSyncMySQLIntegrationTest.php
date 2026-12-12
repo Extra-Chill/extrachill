@@ -98,9 +98,6 @@ final class BookingEventSyncMySQLIntegrationTest extends WP_UnitTestCase {
 		global $wpdb;
 		$upsert = wp_get_ability( 'data-machine-events/upsert-event' );
 		$this->assertNotNull( $upsert );
-		if ( class_exists( 'DataMachine\Core\AbilityResult' ) && ! method_exists( 'DataMachine\Core\AbilityResult', 'normalize' ) ) {
-			$this->markTestSkipped( 'Installed data-machine core lacks AbilityResult::normalize(), which data-machine-events/upsert-event requires; dependency versions are out of sync in this runtime.' );
-		}
 		add_filter( 'datamachine_events_upsert_event_permission', '__return_true' );
 		$source_id = wp_generate_uuid4();
 		$upstream  = $upsert->execute(
