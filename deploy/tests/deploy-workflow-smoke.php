@@ -265,9 +265,12 @@ $last = end( $attachments );
 dws_assert( 'wp-coding-agents' === ( $last['id'] ?? null ), 'toolchain is attached last so Homeboy applies it after the plugins' );
 $registry_dir = $root . '/deploy/homeboy/components';
 $toolchain    = json_decode( (string) file_get_contents( $registry_dir . '/wp-coding-agents.json' ), true );
-dws_assert( 'https://github.com/Extra-Chill/wp-coding-agents' === ( $toolchain['remote_url'] ?? null ) && 'command' === ( $toolchain['deploy_strategy'] ?? null ), 'toolchain resolves its GitHub release through the command strategy' );
-dws_assert( 'sudo -n /usr/local/sbin/wp-coding-agents-upgrade start --wait' === ( $toolchain['command_deploy']['apply'] ?? null ), 'command deploy invokes the bounded host wrapper' );
-dws_assert( 'VERSION' === ( $toolchain['version_targets'][0]['file'] ?? null ) && 'docs/changelog.md' === ( $toolchain['changelog_target'] ?? null ), 'toolchain declares its version and changelog files' );
+dws_assert( 'https://github.com/Extra-Chill/wp-coding-agents' === ( $toolchain['remote_url'] ?? null ), 'toolchain resolves from its GitHub release' );
+// A checkout-less component is materialized from the repository's own
+// homeboy.json; the registry contributes only its source. How this host
+// applies it is project config, so the strategy lives in component_overrides.
+$override = $p['component_overrides']['wp-coding-agents'] ?? array();
+dws_assert( 'command' === ( $override['deploy_strategy'] ?? null ) && 'sudo -n /usr/local/sbin/wp-coding-agents-upgrade start --wait' === ( $override['command_deploy']['apply'] ?? null ), 'project override applies the toolchain through the bounded host wrapper' );
 $missing_reg  = array_filter( (array) $attachments, static fn( $c ) => ! is_file( $registry_dir . '/' . $c['id'] . '.json' ) );
 dws_assert( empty( $missing_reg ), 'every attachment has a standalone registry entry' );
 $bad_reg = array();

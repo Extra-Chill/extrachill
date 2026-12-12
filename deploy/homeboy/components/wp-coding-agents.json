@@ -1,15 +1,4 @@
 {
   "id": "wp-coding-agents",
-  "remote_url": "https://github.com/Extra-Chill/wp-coding-agents",
-  "deploy_strategy": "command",
-  "command_deploy": {
-    "apply": "sudo -n /usr/local/sbin/wp-coding-agents-upgrade start --wait"
-  },
-  "version_targets": [
-    {
-      "file": "VERSION",
-      "pattern": "^([0-9]+\\.[0-9]+\\.[0-9]+)$"
-    }
-  ],
-  "changelog_target": "docs/changelog.md"
+  "remote_url": "https://github.com/Extra-Chill/wp-coding-agents"
 }
