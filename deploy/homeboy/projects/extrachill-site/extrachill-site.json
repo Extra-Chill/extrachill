@@ -116,5 +116,13 @@
     "post:deploy:project": [
       "wp extrachill-cache purge --all --path={{base_path}}"
     ]
+  },
+  "component_overrides": {
+    "wp-coding-agents": {
+      "deploy_strategy": "command",
+      "command_deploy": {
+        "apply": "sudo -n /usr/local/sbin/wp-coding-agents-upgrade start --wait"
+      }
+    }
   }
 }
