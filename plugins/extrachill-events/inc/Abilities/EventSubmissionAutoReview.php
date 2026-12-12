@@ -351,6 +351,13 @@ POLICY;
 	 *
 	 * `datamachine/execute-workflow` creates the job and hands it to Data
 	 * Machine's asynchronous queue, so this never runs the review inline.
+	 *
+	 * The call runs inside the reviewer agent's own context. Data Machine pins
+	 * job ownership to the acting agent on the current execution scope ahead of
+	 * `initial_data.agent_id`, and submissions are often persisted inside another
+	 * agent's job. Without switching context the review job inherits that agent,
+	 * its decision tool resolves as `agent:<other>`, and the resolver grant
+	 * (scoped to the reviewer) refuses every approval.
 	 */
 	public static function queue( int $post_id ): bool {
 		$agent     = self::agent();
@@ -376,7 +383,7 @@ POLICY;
 			),
 			'operation_key' => 'events-bot-review:' . $post_id . ':' . $action_id,
 		);
-		$result = $helper::run_as_authenticated( static fn() => $execute->execute( $input ), $agent['owner_id'] );
+		$result = $helper::run_as_agent_context( $agent['agent_id'], $agent['owner_id'], static fn() => $execute->execute( $input ) );
 		if ( is_wp_error( $result ) || ! is_array( $result ) || empty( $result['success'] ) ) {
 			return false;
 		}
@@ -442,12 +449,24 @@ POLICY;
 		if ( ! is_wp_error( $result ) && ( ! is_array( $result ) || empty( $result['success'] ) ) ) {
 			$result = new \WP_Error( 'events_bot_resolution_failed', is_array( $result ) ? (string) ( $result['error'] ?? 'Resolution failed.' ) : 'Resolution failed.' );
 		}
+		if ( is_wp_error( $result ) && self::isPermissionRefusal( $result->get_error_message() ) ) {
+			$agent  = self::agent();
+			$note   = 'Configuration error: the Events Bot agent "' . self::agentSlug() . '"' . ( $agent ? ' (agent:' . $agent['agent_id'] . ')' : '' )
+				. ' was refused permission to resolve the pending action; the review job is likely not running as the granted agent. This is not a policy escalation. Resolver said: ' . $result->get_error_message();
+			$result = new \WP_Error( 'events_bot_resolver_not_granted', $note );
+		}
 		if ( is_wp_error( $result ) ) {
-			$this->record( $post_id, array_merge( $verdict, array( 'decision' => 'escalate' ) ), 'Resolution was refused: ' . $result->get_error_message() );
+			$note = 'events_bot_resolver_not_granted' === $result->get_error_code() ? $result->get_error_message() : 'Resolution was refused: ' . $result->get_error_message();
+			$this->record( $post_id, array_merge( $verdict, array( 'decision' => 'escalate' ) ), $note );
 			return $result;
 		}
 		$this->record( $post_id, $verdict );
 		return $result;
+	}
+
+	/** True when the resolver refused the caller's identity rather than the decision's evidence. */
+	private static function isPermissionRefusal( string $message ): bool {
+		return 1 === preg_match( '/(do not have|not granted) permission to resolve/i', $message );
 	}
 
 	/** Policy guard rails enforced in the tool, independent of the prompt. */
