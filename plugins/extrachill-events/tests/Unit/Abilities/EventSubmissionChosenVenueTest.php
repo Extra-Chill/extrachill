@@ -29,6 +29,50 @@ namespace DataMachine\Abilities {
 	}
 }
 
+namespace DataMachineEvents\Core {
+
+	// Mirrors Data Machine Events' Venue_Taxonomy::extract_address_from_name()
+	// (the public parser the submission ability delegates to, #2494).
+	if ( ! class_exists( __NAMESPACE__ . '\\Venue_Taxonomy' ) ) {
+		class Venue_Taxonomy {
+			private const STATES = array( 'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY' );
+
+			public static function extract_address_from_name( string $venue_name ): array {
+				if ( false === strpos( $venue_name, ',' ) ) {
+					return array();
+				}
+				$segments = array_values( array_filter( array_map( 'trim', explode( ',', $venue_name ) ), static fn( $segment ) => '' !== $segment ) );
+				if ( count( $segments ) < 2 ) {
+					return array();
+				}
+				$last = end( $segments );
+				if ( ! preg_match( '/^(?<city>.*?)\s*\b(?<state>[A-Z]{2})\s*(?<zip>\d{5}(?:-\d{4})?)?$/', strtoupper( $last ), $tail ) ) {
+					return array();
+				}
+				if ( ! in_array( $tail['state'], self::STATES, true ) ) {
+					return array();
+				}
+				$name         = array_shift( $segments );
+				$address_tail = $segments;
+				array_pop( $address_tail );
+				$city_in_last = trim( mb_substr( $last, 0, mb_strlen( trim( $tail['city'] ) ) ) );
+				if ( '' !== $city_in_last ) {
+					$city = $city_in_last;
+				} else {
+					$city = ! empty( $address_tail ) ? array_pop( $address_tail ) : '';
+				}
+				return array(
+					'name'    => $name,
+					'address' => implode( ', ', $address_tail ),
+					'city'    => $city,
+					'state'   => $tail['state'],
+					'zip'     => $tail['zip'] ?? '',
+				);
+			}
+		}
+	}
+}
+
 namespace {
 
 	if ( ! class_exists( 'WP_Term' ) ) {
@@ -372,6 +416,100 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 
 			$this->assertSame( 'event_import', $workflow['steps'][0]['step_type'] );
 			$this->assertSame( 'Recovery Room Tavern', $workflow['steps'][0]['handler_configs']['event_flyer']['venue_name'] );
+		}
+		/** Run the submission's venue pick and location split, then the workflow. */
+		private function submit_typed( array $submission, int $venue_term_id = 0 ): array {
+			$submission = $this->invoke( 'applyChosenVenue', $submission, $venue_term_id );
+			$submission = $this->invoke( 'splitTypedVenueLocation', $submission );
+			$result     = $this->invoke( 'executeDirect', $submission, null, '' );
+
+			$this->assertIsArray( $result );
+
+			return end( $this->stub_ability->calls );
+		}
+
+		/** The #2494 case: a full address typed as the venue no longer becomes the term name. */
+		public function test_venue_address_blob_is_split_into_clean_name_and_evidence(): void {
+			$call = $this->submit_typed(
+				$this->submission(
+					array(
+						'venue_name' => 'Hyde Sunset, 8117 Sunset Blvd, Los Angeles, CA 90046',
+						'event_city' => 'West Hollywood',
+					)
+				)
+			);
+
+			$submission = $call['initial_data']['submission'];
+			$this->assertSame( 'Hyde Sunset', $submission['venue_name'] );
+			$this->assertSame( '8117 Sunset Blvd', $submission['venue_address'] );
+			$this->assertSame( 'West Hollywood', $submission['event_city'] );
+			$this->assertSame( 'CA', $submission['venue_state'] );
+			$this->assertSame( '90046', $submission['venue_zip'] );
+
+			$initial_data = $call['initial_data'];
+			$this->assertSame( 'Hyde Sunset', $initial_data['venue'] );
+			$this->assertSame( '8117 Sunset Blvd', $initial_data['venueAddress'] );
+			$this->assertSame( 'West Hollywood', $initial_data['venueCity'] );
+			$this->assertSame( 'CA', $initial_data['venueState'] );
+			$this->assertSame( '90046', $initial_data['venueZip'] );
+
+			$message = self::ai_message( $call );
+			$this->assertStringContainsString( "Venue: Hyde Sunset\n", $message );
+			$this->assertStringContainsString( 'Venue address: 8117 Sunset Blvd', $message );
+			$this->assertStringNotContainsString( 'Hyde Sunset, 8117', $message );
+		}
+
+		public function test_venue_address_blob_fills_an_empty_city(): void {
+			$call = $this->submit_typed(
+				$this->submission( array( 'venue_name' => 'Hyde Sunset, 8117 Sunset Blvd, Los Angeles, CA 90046' ) )
+			);
+
+			$this->assertSame( 'Los Angeles', $call['initial_data']['submission']['event_city'] );
+			$this->assertSame( 'Los Angeles', $call['initial_data']['venueCity'] );
+		}
+
+		public function test_comma_venue_name_without_address_is_left_alone(): void {
+			$call = $this->submit_typed( $this->submission( array( 'venue_name' => 'Bar, Restaurant & Grill' ) ) );
+
+			$this->assertSame( 'Bar, Restaurant & Grill', $call['initial_data']['submission']['venue_name'] );
+			$this->assertArrayNotHasKey( 'venueAddress', $call['initial_data'] );
+			$this->assertArrayNotHasKey( 'venueState', $call['initial_data'] );
+		}
+
+		/** Submission 869340: a city typed as "City, ST" is split into city and state. */
+		public function test_city_typed_with_state_is_split(): void {
+			$call = $this->submit_typed(
+				$this->submission(
+					array(
+						'venue_name' => 'The Echo',
+						'event_city' => 'Los Angeles, CA',
+					)
+				)
+			);
+
+			$this->assertSame( 'Los Angeles', $call['initial_data']['submission']['event_city'] );
+			$this->assertSame( 'CA', $call['initial_data']['submission']['venue_state'] );
+			$this->assertSame( 'Los Angeles', $call['initial_data']['venueCity'] );
+			$this->assertSame( 'CA', $call['initial_data']['venueState'] );
+			$this->assertStringContainsString( "City: Los Angeles\nState: CA\n", self::ai_message( $call ) );
+		}
+
+		public function test_plain_city_is_unchanged(): void {
+			$call = $this->submit_typed( $this->submission( array( 'event_city' => 'St. Louis' ) ) );
+
+			$this->assertSame( 'St. Louis', $call['initial_data']['submission']['event_city'] );
+			$this->assertArrayNotHasKey( 'venueState', $call['initial_data'] );
+		}
+
+		public function test_chosen_venue_term_skips_the_venue_split(): void {
+			$call = $this->submit_typed(
+				$this->submission( array( 'venue_name' => 'Hyde Sunset, 8117 Sunset Blvd, Los Angeles, CA 90046' ) ),
+				self::VENUE_ID
+			);
+
+			$this->assertSame( 'Recovery Room Tavern', $call['initial_data']['submission']['venue_name'] );
+			$this->assertSame( '', $call['initial_data']['submission']['venue_address'] );
+			$this->assertArrayNotHasKey( 'venue', $call['initial_data'] );
 		}
 	}
 }
