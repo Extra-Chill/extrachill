@@ -6,7 +6,7 @@ Venue pages show dates at that room, location pages show dates in that city or r
 
 ## Search or Pick Dates
 
-- **Search events...**: Type an event, artist, or venue name to look within the current calendar. Results update after you pause typing, or you can click the magnifying glass.
+- **Search events...**: Type an event, artist, or venue name to look within the current calendar. Results update after you pause typing, or you can click the magnifying glass. If there are no exact matches but the search looks like a close match for an artist, venue, or city, the calendar may show results for that name instead. A notice says **No exact matches, showing close results for “[name].”** The calendar may also offer other names under **Did you mean:**.
 - **Select date range...**: Pick a start and end date. The list updates once both dates are selected. Use the **✕** next to the date field to clear just the date range.
 
 Use the time chips for a shortcut. They change the dates shown without taking you to a different calendar:
