@@ -43,11 +43,9 @@ try {
   assert.equal(wpNativeAuth.releaseTagPrefix, 'wp-native-auth-v');
   const core = components.plugins.find((component) => component.slug === 'data-machine');
   assert.equal(core.releaseTagPrefix, undefined, 'core owns releases/latest');
-  const converter = components.plugins.find((component) => component.slug === 'html-to-blocks-converter');
-  assert.equal(converter.ref, 'v0.7.2');
   const extensions = components.plugins.filter((component) => component.releaseTagPrefix);
   const pinned = await pinMonorepoReleases(
-    [...extensions, core, { ...converter, releaseTagPrefix: 'v' }],
+    [...extensions, core],
     { 'data-machine-socials': '/override/socials' },
     { 'data-machine-business': { ref: 'data-machine-business-v1.0.0' } },
   );
@@ -55,7 +53,6 @@ try {
   assert.equal(pinned['data-machine-socials'], undefined, 'override wins');
   assert.equal(pinned['data-machine-business'].ref, 'data-machine-business-v1.0.0', 'caller pin wins');
   assert.equal(pinned['data-machine'], undefined, 'core keeps releases/latest');
-  assert.equal(pinned[converter.slug], undefined, 'component ref skips the prefix lookup');
   assert.equal(pinned['extrachill-booking'].ref, 'extrachill-booking-v9.9.9');
   assert.equal(pinned['wp-native-auth'].ref, 'wp-native-auth-v9.9.9');
   assert.deepEqual(releaseLookups, [
@@ -144,8 +141,6 @@ try {
   // 1. No theme source supplied: recipe still builds (dry-run/check must not
   // require a local checkout of the theme repo), just without a theme mount.
   const withoutTheme = await buildRecipe({}, packageRoot);
-  const pinnedConverter = withoutTheme.inputs.extra_plugins.find((plugin) => plugin.slug === converter.slug);
-  assert.equal(pinnedConverter.source, 'https://github.com/chubes4/html-to-blocks-converter/releases/download/v0.7.2/html-to-blocks-converter.zip');
   assert.equal(withoutTheme.schema, 'wp-codebox/workspace-recipe/v1');
   assert.equal(withoutTheme.runtime.backend, 'wordpress');
   assert.equal(withoutTheme.inputs.extra_themes, undefined);
@@ -161,6 +156,8 @@ try {
   assert.equal(seed.bootstrap.multisite.sites.length, topology.sites.length);
   assert.equal(seed.bootstrap.domains.filter((domain) => domain.primary).length, 1);
   assert.equal(withoutTheme.inputs.extra_plugins.length, components.plugins.length);
+  assert.ok(!withoutTheme.inputs.extra_plugins.some((plugin) => plugin.slug === 'html-to-blocks-converter'),
+    'the default recipe must not mount the retired html-to-blocks-converter plugin');
   for (const plugin of withoutTheme.inputs.extra_plugins) {
     assert.equal(plugin.activate, false, `${plugin.slug} must mount without wp-codebox's own activation; the rig activates plugins itself per-site`);
     assert.match(plugin.source, /^https:\/\//, `${plugin.slug} must default to a remote source`);
@@ -243,17 +240,12 @@ try {
   // source without touching the checked-in default manifest.
   const overridden = await buildRecipe({
     extrachill_component_source_overrides: { 'extrachill-network': '/abs/local/extrachill-network' },
-    extrachill_release_set: {
-      'extrachill-users': { ref: 'v0.42.8' },
-      [converter.slug]: { ref: 'v0.7.1' },
-    },
+    extrachill_release_set: { 'extrachill-users': { ref: 'v0.42.8' } },
   }, packageRoot);
   const overriddenNetwork = overridden.inputs.extra_plugins.find((plugin) => plugin.slug === 'extrachill-network');
   assert.equal(overriddenNetwork.source, '/abs/local/extrachill-network');
   const pinnedUsers = overridden.inputs.extra_plugins.find((plugin) => plugin.slug === 'extrachill-users');
   assert.equal(pinnedUsers.source, 'https://github.com/Extra-Chill/extrachill-users/releases/download/v0.42.8/extrachill-users.zip');
-  const callerPinnedConverter = overridden.inputs.extra_plugins.find((plugin) => plugin.slug === converter.slug);
-  assert.equal(callerPinnedConverter.source, 'https://github.com/chubes4/html-to-blocks-converter/releases/download/v0.7.1/html-to-blocks-converter.zip');
 
   // 5. Excluded components (no public source) are not mounted by default and
   // require both the opt-in flag and an explicit override to appear.
