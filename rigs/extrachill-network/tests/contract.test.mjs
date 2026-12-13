@@ -156,6 +156,8 @@ try {
   assert.equal(seed.bootstrap.multisite.sites.length, topology.sites.length);
   assert.equal(seed.bootstrap.domains.filter((domain) => domain.primary).length, 1);
   assert.equal(withoutTheme.inputs.extra_plugins.length, components.plugins.length);
+  assert.ok(!withoutTheme.inputs.extra_plugins.some((plugin) => plugin.slug === 'html-to-blocks-converter'),
+    'the default recipe must not mount the retired html-to-blocks-converter plugin');
   for (const plugin of withoutTheme.inputs.extra_plugins) {
     assert.equal(plugin.activate, false, `${plugin.slug} must mount without wp-codebox's own activation; the rig activates plugins itself per-site`);
     assert.match(plugin.source, /^https:\/\//, `${plugin.slug} must default to a remote source`);
