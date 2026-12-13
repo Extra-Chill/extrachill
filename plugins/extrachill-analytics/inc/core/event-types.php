@@ -174,6 +174,14 @@ const EC_ANALYTICS_PUBLIC_BROWSER_EVENTS = array(
 const EC_ANALYTICS_EVENT_SUBMISSION_RESULT = 'event_submission_result';
 
 /**
+ * Server-only submission review history, not a browser funnel event.
+ * bot_verdict records decisions, check names/statuses and refusal codes;
+ * resolved records the outcome, resolver, elapsed time and corrected field names.
+ * Never send form values, rationale, check details or signed-link credentials.
+ */
+const EC_ANALYTICS_EVENT_SUBMISSION_REVIEW = 'event_submission_review';
+
+/**
  * "Where should my band play?" booking-intel lookup (Extra-Chill/extrachill#2251).
  *
  * - booking_intel_lookup (server-only, extrachill-events): reference_type

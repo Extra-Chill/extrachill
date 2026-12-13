@@ -214,7 +214,15 @@ namespace {
 				),
 			);
 			$GLOBALS['bot_options']                = array();
-			$GLOBALS['bot_abilities']              = array();
+			$GLOBALS['bot_telemetry']              = array();
+			$GLOBALS['bot_abilities']              = array(
+				'extrachill/track-analytics-event' => new class() {
+					public function execute( array $input ): int {
+						$GLOBALS['bot_telemetry'][] = $input;
+						return 1;
+					}
+				},
+			);
 			$GLOBALS['bot_run_as']                 = array();
 			$GLOBALS['bot_agent_context']          = array();
 			$GLOBALS['bot_jobs']                   = array();
@@ -404,13 +412,64 @@ namespace {
 		}
 
 		public function test_approve_resolves_pending_action_with_evidence(): void {
+			$GLOBALS['bot_meta'][1][ Bot::JOB_META ] = 42;
 			$result = $this->decide( 1, 'approve', $this->checks() );
 			$this->assertTrue( $result['success'] );
+			$this->assertSame(
+				array(
+					'event_type' => 'event_submission_review',
+					'event_data' => array(
+						'stage'              => 'bot_verdict',
+						'post_id'            => 1,
+						'decision'           => 'approve',
+						'would_decide'       => 'approve',
+						'refusal_code'       => null,
+						'non_passing_checks' => array(),
+						'agent_slug'         => 'events-bot',
+						'review_job_id'      => 42,
+					),
+				),
+				$GLOBALS['bot_telemetry'][0]
+			);
 			$this->assertCount( 1, $this->resolutions );
 			$this->assertSame( 'act_1', $this->resolutions[0]['action_id'] );
 			$this->assertSame( 'accepted', $this->resolutions[0]['decision'] );
 			$this->assertSame( array( 'rationale', 'checks', 'decision' ), array_keys( $this->resolutions[0]['payload'] ) );
 			$this->assertSame( 'approve', $GLOBALS['bot_meta'][1][ Bot::REVIEW_META ]['decision'] );
+		}
+
+		public function test_synchronous_bot_resolution_matches_the_in_flight_verdict(): void {
+			$GLOBALS['bot_meta'][1][ Bot::FACTS_META ]['submitted_at'] = time() - 30;
+			$GLOBALS['bot_meta'][1][ Bot::REVIEW_META ] = array( 'would_decide' => 'reject' );
+			$bot = $this->bot(
+				static function () {
+					$action = new class() {
+						public function get_kind() {
+							return Approval::KIND;
+						}
+						public function get_apply_input() {
+							return array( 'post_id' => 1 );
+						}
+						public function get_resolution_result() {
+							return array( 'success' => true, 'status' => 'publish' );
+						}
+					};
+					$decision = new class() {
+						public function is_accepted() {
+							return true;
+						}
+						public function is_rejected() {
+							return false;
+						}
+					};
+					Approval::onResolved( $action, $decision, 'agent:6' );
+					return array( 'success' => true );
+				}
+			);
+			$bot->decide( array( 'post_id' => 1, 'decision' => 'approve', 'checks' => $this->checks(), 'rationale' => 'All checks pass.' ) );
+			$this->assertSame( array( 'resolved', 'bot_verdict' ), array_column( array_column( $GLOBALS['bot_telemetry'], 'event_data' ), 'stage' ) );
+			$this->assertTrue( $GLOBALS['bot_telemetry'][0]['event_data']['matched_would_decide'] );
+			$this->assertNull( Bot::inFlightDecision( 1 ) );
 		}
 
 		public function test_resolve_tool_refuses_without_rationale_or_checks(): void {
@@ -436,7 +495,14 @@ namespace {
 			$this->assertSame( 'escalate', $review['decision'] );
 			$this->assertSame( 'reject', $review['would_decide'] );
 			$this->assertStringContainsString( 'Auto-decisions are off', $review['rationale'] );
+			$refusal = $GLOBALS['bot_telemetry'][1]['event_data'];
+			$this->assertSame( 'events_bot_auto_decisions_off', $refusal['refusal_code'] );
+			$this->assertSame( 'escalate', $refusal['decision'] );
+			$this->assertSame( 'reject', $refusal['would_decide'] );
+			$this->assertSame( array( 'check' => 'not_junk', 'status' => 'fail' ), $refusal['non_passing_checks'][0] );
+			$this->assertArrayNotHasKey( 'rationale', $refusal );
 			$this->assertTrue( $this->decide( 1, 'escalate', $this->checks() )['success'] );
+			$this->assertSame( 'reject', $GLOBALS['bot_telemetry'][2]['event_data']['would_decide'] );
 
 			// Grant path: the pending-action handler refuses the bot resolver while the switch is off.
 			$payload = array( 'apply_input' => array( 'post_id' => 1 ) );
@@ -697,6 +763,11 @@ namespace {
 			);
 			Bot::onJobComplete( 6, 'failed' );
 			$this->assertSame( array( 'admin@example.test' ), $GLOBALS['bot_email_checks'] );
+			$this->assertCount( 1, $GLOBALS['bot_telemetry'] );
+			$data = $GLOBALS['bot_telemetry'][0]['event_data'];
+			$this->assertSame( 'events_bot_job_no_verdict', $data['refusal_code'] );
+			$this->assertSame( 'escalate', $data['decision'] );
+			$this->assertSame( 6, $data['review_job_id'] );
 		}
 
 		public function test_digest_decisions_come_from_pending_action_records(): void {
