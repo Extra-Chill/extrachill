@@ -30,7 +30,7 @@ class VenueBookingConfig {
 	public const CORRESPONDENCE_VERSION        = 1;
 	public const TEMPLATE_VERSION              = 1;
 	public const REMINDER_POLICY_VERSION       = 1;
-	public const CORRESPONDENCE_TEMPLATES      = array( 'operator_message', 'follow_up', 'hold_expiring', 'inquiry_receipt', 'inquiry_access_recovery', 'inquiry_received_venue', 'date_filled' );
+	public const CORRESPONDENCE_TEMPLATES      = array( 'operator_message', 'follow_up', 'hold_expiring', 'inquiry_receipt', 'inquiry_access_recovery', 'inquiry_received_venue', 'date_filled', 'hold_promoted' );
 	public const CORRESPONDENCE_VARIABLES      = array( 'artist_name', 'booking_id', 'contact_name', 'requested_date', 'venue_name' );
 	public const CONSENT_VERSION               = 1;
 	public const ATTACHMENT_POLICY_VERSION     = 1;
@@ -624,6 +624,11 @@ class VenueBookingConfig {
 					'date_filled'             => array(
 						'version' => self::TEMPLATE_VERSION,
 						'subject' => 'Booking date update: {{artist_name}} at {{venue_name}} - {{requested_date}}',
+						'body'    => "Hello {{contact_name}},\n\n{{message}}",
+					),
+					'hold_promoted'           => array(
+						'version' => self::TEMPLATE_VERSION,
+						'subject' => 'Your date is now on first hold: {{artist_name}} at {{venue_name}}',
 						'body'    => "Hello {{contact_name}},\n\n{{message}}",
 					),
 				),

@@ -633,6 +633,17 @@ if ( ! function_exists( 'as_schedule_single_action' ) ) {
 		return count( $GLOBALS['ec_artist_test']['scheduled'] );
 	}
 }
+if ( ! function_exists( 'as_unschedule_all_actions' ) ) {
+	function as_unschedule_all_actions( $hook, $args = array(), $group = '' ) {
+		$GLOBALS['ec_artist_test']['unscheduled'][] = compact( 'hook', 'args', 'group' );
+		$GLOBALS['ec_artist_test']['scheduled']     = array_values(
+			array_filter(
+				$GLOBALS['ec_artist_test']['scheduled'] ?? array(),
+				static fn( $action ) => ! ( $action['hook'] === $hook && $action['args'] === $args && $action['group'] === $group )
+			)
+		);
+	}
+}
 if ( ! function_exists( 'do_action' ) ) {
 	function do_action( $hook, ...$args ) {
 		$GLOBALS['ec_artist_test']['fired_actions'][ $hook ][] = $args;
@@ -1020,9 +1031,17 @@ final class BookingWpdb {
 			}
 			return $result;
 		}
-		if ( preg_match( "/SELECT id FROM .*ec_booking_holds WHERE id = (\d+) AND status = 'active' AND expires_at <= UTC_TIMESTAMP\(\)/", $query, $match ) ) {
+		if ( preg_match( "/SELECT id FROM .*ec_booking_holds WHERE id = (\d+) AND status = '(active|backup)' AND expires_at <= UTC_TIMESTAMP\(\)/", $query, $match ) ) {
 			$row = $this->rows[ $this->prefix . 'ec_booking_holds' ][ (int) $match[1] ] ?? null;
-			return is_array( $row ) && 'active' === $row['status'] && $row['expires_at'] <= $database_now ? $row['id'] : null;
+			return is_array( $row ) && $match[2] === $row['status'] && $row['expires_at'] <= $database_now ? $row['id'] : null;
+		}
+		if ( preg_match( "/SELECT id FROM .*ec_booking_holds WHERE booking_id = (\d+) AND status IN \('active', 'backup'\) AND expires_at > UTC_TIMESTAMP\(\) LIMIT 1/", $query, $match ) ) {
+			foreach ( $this->rows[ $this->prefix . 'ec_booking_holds' ] ?? array() as $row ) {
+				if ( (int) $row['booking_id'] === (int) $match[1] && in_array( $row['status'], array( 'active', 'backup' ), true ) && $row['expires_at'] > $database_now ) {
+					return $row['id'];
+				}
+			}
+			return null;
 		}
 		if ( preg_match( "/SELECT id FROM .*ec_bookings WHERE public_id = '([^']+)' AND status = 'confirmed'/", $query, $match ) ) {
 			foreach ( $this->rows[ $this->prefix . 'ec_bookings' ] ?? array() as $row ) {
@@ -1546,6 +1565,44 @@ final class BookingWpdb {
 		return null;
 	}
 
+	/**
+	 * Evaluate the bounded backup-queue and live-hold reads used by backup promotion.
+	 *
+	 * Supports equality on venue_term_id/booking_id/space_key, status with database-time
+	 * expiry, and the half-open start_at/end_at overlap predicate.
+	 */
+	private function hold_queue_rows( string $where, int $limit, bool $with_now ): array {
+		$now  = $this->current_database_time();
+		$rows = array_values( $this->rows[ $this->prefix . 'ec_booking_holds' ] ?? array() );
+		foreach ( array( 'venue_term_id', 'booking_id' ) as $field ) {
+			if ( preg_match( "/\\b{$field} = (\\d+)/", $where, $match ) ) {
+				$rows = array_filter( $rows, static fn( $row ) => (int) $row[ $field ] === (int) $match[1] );
+			}
+		}
+		if ( preg_match( "/space_key = '([^']*)'/", $where, $match ) ) {
+			$rows = array_filter( $rows, static fn( $row ) => stripslashes( $match[1] ) === $row['space_key'] );
+		}
+		if ( preg_match( "/status = '([^']+)' AND expires_at (<=|>) UTC_TIMESTAMP\\(\\)/", $where, $match ) ) {
+			$rows = array_filter(
+				$rows,
+				static fn( $row ) => $match[1] === $row['status'] && ( '>' === $match[2] ? $row['expires_at'] > $now : $row['expires_at'] <= $now )
+			);
+		}
+		if ( preg_match( "/start_at < '([^']+)' AND end_at > '([^']+)'/", $where, $match ) ) {
+			$rows = array_filter( $rows, static fn( $row ) => $row['start_at'] < $match[1] && $row['end_at'] > $match[2] );
+		}
+		$rows = array_values( $rows );
+		usort( $rows, static fn( $left, $right ) => (int) $left['id'] <=> (int) $right['id'] );
+		$rows = array_slice( $rows, 0, $limit );
+		if ( $with_now ) {
+			foreach ( $rows as &$row ) {
+				$row['database_now'] = $now;
+			}
+			unset( $row );
+		}
+		return $rows;
+	}
+
 	public function get_results( $query, $output = null ) {
 
 		$query = ec_team_fake_sql( $query );
@@ -1555,7 +1612,7 @@ final class BookingWpdb {
 		if ( $this->fail_reads ) {
 			$this->last_error = 'simulated result read failure';
 			return null; }
-		if ( false !== strpos( $query, 'SELECT source.* FROM' ) && false !== strpos( $query, "source.kind IN ('inquiry_submitted', 'deal_confirmed')" ) ) {
+		if ( false !== strpos( $query, 'SELECT source.* FROM' ) && false !== strpos( $query, "source.kind IN ('inquiry_submitted', 'deal_confirmed', 'hold_promoted')" ) ) {
 			preg_match( '/LIMIT (\d+)/', $query, $limit );
 			$completed = array();
 			foreach ( $this->rows[ $this->prefix . 'ec_booking_activity' ] ?? array() as $row ) {
@@ -1567,7 +1624,7 @@ final class BookingWpdb {
 				array_filter(
 					$this->rows[ $this->prefix . 'ec_booking_activity' ] ?? array(),
 					static function ( $row ) use ( $completed ) {
-						return in_array( $row['kind'], array( 'inquiry_submitted', 'deal_confirmed' ), true ) && ! in_array( (string) $row['id'], $completed, true );
+						return in_array( $row['kind'], array( 'inquiry_submitted', 'deal_confirmed', 'hold_promoted' ), true ) && ! in_array( (string) $row['id'], $completed, true );
 					}
 				)
 			);
@@ -1606,7 +1663,7 @@ final class BookingWpdb {
 				array_filter(
 					$this->rows[ $this->prefix . 'ec_booking_activity' ] ?? array(),
 					static function ( $row ) use ( $requests ) {
-						return in_array( $row['kind'], array( 'inquiry_submitted', 'assignment_changed', 'status_changed', 'hold_expired', 'event_conversion_failed', 'artist_correction_requested', 'artist_cancellation_requested', 'artist_withdrawn' ), true ) && ! in_array( (string) $row['id'], $requests, true );
+						return in_array( $row['kind'], array( 'inquiry_submitted', 'assignment_changed', 'status_changed', 'hold_expired', 'event_conversion_failed', 'artist_correction_requested', 'artist_cancellation_requested', 'artist_withdrawn', 'hold_promoted' ), true ) && ! in_array( (string) $row['id'], $requests, true );
 					}
 				)
 			);
@@ -1681,6 +1738,9 @@ final class BookingWpdb {
 		if ( $this->fail_attachment_reference_reads && false !== strpos( $query, 'ec_booking_attachments' ) && false !== strpos( $query, 'storage_reference =' ) ) {
 			$this->last_error = 'simulated attachment reference read failure';
 			return null;
+		}
+		if ( preg_match( '/^SELECT \*(, UTC_TIMESTAMP\(\) AS database_now)? FROM \S*ec_booking_holds WHERE (.*) ORDER BY id ASC LIMIT (\d+)$/s', trim( $query ), $hold_queue ) ) {
+			return $this->hold_queue_rows( $hold_queue[2], (int) $hold_queue[3], '' !== $hold_queue[1] );
 		}
 		if ( false !== strpos( $query, 'INNER JOIN' ) && false !== strpos( $query, 'ec_booking_holds' ) && preg_match( '/b\.venue_term_id = (\d+).*h\.expires_at <= UTC_TIMESTAMP\(\)/', $query, $stale ) ) {
 			$rows = array();
@@ -1889,13 +1949,23 @@ final class BookingWpdb {
 				)
 			);
 		}
-		if ( $is_hold && false !== strpos( $query, "(status = 'expired' OR (status = 'active'" ) && false !== strpos( $query, 'expires_at <= UTC_TIMESTAMP()' ) ) {
+		if ( $is_hold && false !== strpos( $query, "(status = 'expired' OR (status IN ('active', 'backup')" ) && false !== strpos( $query, 'expires_at <= UTC_TIMESTAMP()' ) ) {
 			$now  = $this->current_database_time();
 			$rows = array_values(
 				array_filter(
 					$rows,
 					static function ( $row ) use ( $now ) {
-						return 'expired' === $row['status'] || ( 'active' === $row['status'] && $row['expires_at'] <= $now );
+						return 'expired' === $row['status'] || ( in_array( $row['status'], array( 'active', 'backup' ), true ) && $row['expires_at'] <= $now );
+					}
+				)
+			);
+		} elseif ( $is_hold && false !== strpos( $query, "status = 'backup' AND expires_at > UTC_TIMESTAMP()" ) ) {
+			$now  = $this->current_database_time();
+			$rows = array_values(
+				array_filter(
+					$rows,
+					static function ( $row ) use ( $now ) {
+						return 'backup' === $row['status'] && $row['expires_at'] > $now;
 					}
 				)
 			);
@@ -2290,7 +2360,8 @@ final class BookingWpdb {
 				$this->reads_before_failure              = 0;
 				$this->fail_read_after_conversion_update = false;
 			}
-			if ( ! isset( $this->rows[ $table ][ $id ] ) || (int) $this->rows[ $table ][ $id ]['version'] !== $expected || 'active' !== $this->rows[ $table ][ $id ]['status'] || $this->rows[ $table ][ $id ]['expires_at'] <= $this->current_database_time() ) {
+			$live_status = preg_match( "/ WHERE .*status = '(active|backup)'/", $query, $live_match ) ? $live_match[1] : 'active';
+			if ( ! isset( $this->rows[ $table ][ $id ] ) || (int) $this->rows[ $table ][ $id ]['version'] !== $expected || $live_status !== $this->rows[ $table ][ $id ]['status'] || $this->rows[ $table ][ $id ]['expires_at'] <= $this->current_database_time() ) {
 				return 0;
 			}
 		}

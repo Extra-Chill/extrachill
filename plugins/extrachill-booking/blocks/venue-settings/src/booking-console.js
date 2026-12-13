@@ -182,6 +182,73 @@ export const sortBookingsChronologically = ( bookings ) =>
 		return leftDate.localeCompare( rightDate );
 	} );
 
+/** Hold lengths offered when creating a hold; '' keeps the venue default. */
+export const HOLD_DURATION_OPTIONS = [
+	{ value: '', label: 'Venue default' },
+	{ value: '60', label: '1 hour' },
+	{ value: '240', label: '4 hours' },
+	{ value: '1440', label: '1 day' },
+	{ value: '2880', label: '2 days' },
+	{ value: '4320', label: '3 days' },
+	{ value: '10080', label: '7 days' },
+	{ value: '20160', label: '14 days' },
+];
+
+/** Extension lengths; the server caps any hold at 14 days from now. */
+export const HOLD_EXTENSION_OPTIONS = [
+	{ value: '60', label: '1 hour' },
+	{ value: '1440', label: '1 day' },
+	{ value: '2880', label: '2 days' },
+	{ value: '10080', label: '7 days' },
+];
+
+/**
+ * Active first holds and queued backups that have not been released.
+ *
+ * @param {Array} holds Hold records.
+ */
+export const liveHolds = ( holds ) =>
+	holds.filter(
+		( hold ) => hold.status === 'active' || hold.status === 'backup'
+	);
+
+/**
+ * Describe where one hold sits in its date's queue.
+ *
+ * @param {Object} hold Hold record.
+ */
+export const holdQueueLabel = ( hold ) => {
+	if ( hold.status === 'active' ) {
+		return 'First hold';
+	}
+	if ( hold.status !== 'backup' ) {
+		return statusLabel( hold.status );
+	}
+	const position = Number( hold.queue_position );
+	if ( ! position ) {
+		return 'Backup hold';
+	}
+	const teen = position % 100 >= 11 && position % 100 <= 13;
+	const suffix = teen
+		? 'th'
+		: { 1: 'st', 2: 'nd', 3: 'rd' }[ position % 10 ] || 'th';
+	return `Backup · ${ position }${ suffix } in line`;
+};
+
+/**
+ * Build create-booking-hold input from the console controls.
+ *
+ * @param {Object}  booking     Booking record.
+ * @param {string}  duration    Minutes as a string, or '' for the venue default.
+ * @param {boolean} allowBackup Queue behind another booking's hold.
+ */
+export const holdCreateInput = ( booking, duration, allowBackup ) => ( {
+	booking_id: booking.id,
+	expected_booking_version: booking.version,
+	...( duration ? { duration_minutes: Number( duration ) } : {} ),
+	...( allowBackup ? { allow_backup: true } : {} ),
+} );
+
 export const bookingSummary = ( bookings, holds, now = new Date() ) => {
 	const expiresBy = now.getTime() + 48 * 60 * 60 * 1000;
 	const activeHolds = holds.filter( ( hold ) => hold.status === 'active' );
@@ -202,6 +269,8 @@ export const bookingSummary = ( bookings, holds, now = new Date() ) => {
 			( booking ) => booking.status === 'needs_info'
 		).length,
 		activeHolds: activeHolds.length,
+		backupHolds: holds.filter( ( hold ) => hold.status === 'backup' )
+			.length,
 		expiringHolds: expiringHolds.length,
 	};
 };
@@ -1049,6 +1118,9 @@ function BookingInboxSummary( { summary } ) {
 		[ 'New submissions', summary.newSubmissions ],
 		[ 'Needs info', summary.needsInfo ],
 		[ 'Active holds', summary.activeHolds ],
+		...( summary.backupHolds > 0
+			? [ [ 'Backup holds', summary.backupHolds ] ]
+			: [] ),
 	];
 	if ( summary.expiringHolds > 0 ) {
 		items.push( [ 'Expiring holds', summary.expiringHolds ] );
@@ -1520,6 +1592,8 @@ function BookingDetail( {
 	const [ pending, setPending ] = useState( '' );
 	const [ transition, setTransition ] = useState( '' );
 	const [ note, setNote ] = useState( '' );
+	const [ holdDuration, setHoldDuration ] = useState( '' );
+	const [ extensions, setExtensions ] = useState( {} );
 	const [ space, setSpace ] = useState(
 		booking.space_key || booking.requested_space_key || ''
 	);
@@ -1584,7 +1658,11 @@ function BookingDetail( {
 			setPending( '' );
 		}
 	};
-	const activeHolds = holds.filter( ( hold ) => hold.status === 'active' );
+	const ownLiveHolds = liveHolds( holds );
+	const heldElsewhere = Boolean(
+		contention?.heldElsewhere && ! contention?.bookedElsewhere
+	);
+	const queueAsBackup = heldElsewhere && ownLiveHolds.length === 0;
 	const availableTransitions = BOOKING_TRANSITIONS[ booking.status ] || [];
 	const savePerformance = () => {
 		let startAt;
@@ -1777,6 +1855,36 @@ function BookingDetail( {
 						/>
 					</FieldGroup>
 				</Grid>
+				<Grid minColumnWidth="16rem" maxColumns={ 2 }>
+					<FieldGroup
+						label="Hold length"
+						htmlFor="booking-hold-duration"
+					>
+						<select
+							id="booking-hold-duration"
+							value={ holdDuration }
+							onChange={ ( event ) =>
+								setHoldDuration( event.target.value )
+							}
+						>
+							{ HOLD_DURATION_OPTIONS.map( ( option ) => (
+								<option
+									key={ option.value }
+									value={ option.value }
+								>
+									{ option.label }
+								</option>
+							) ) }
+						</select>
+					</FieldGroup>
+				</Grid>
+				{ queueAsBackup && (
+					<InlineStatus tone="info">
+						Another artist holds this date. You can queue a backup
+						hold: it moves up automatically if the first hold is
+						released, expires, or falls through.
+					</InlineStatus>
+				) }
 				<ActionRow>
 					<button
 						type="button"
@@ -1793,28 +1901,30 @@ function BookingDetail( {
 						className="button-secondary"
 						disabled={
 							! booking.performance_start_at ||
-							activeHolds.length > 0 ||
+							ownLiveHolds.length > 0 ||
 							pending !== ''
 						}
 						onClick={ () =>
 							mutate(
-								'Hold creation',
+								queueAsBackup ? 'Backup hold' : 'Hold creation',
 								'extrachill/create-booking-hold',
-								{
-									booking_id: booking.id,
-									expected_booking_version: booking.version,
-								}
+								holdCreateInput(
+									booking,
+									holdDuration,
+									queueAsBackup
+								)
 							)
 						}
 					>
-						Create hold
+						{ queueAsBackup ? 'Queue backup hold' : 'Create hold' }
 					</button>
 				</ActionRow>
-				{ activeHolds.length ? (
+				{ ownLiveHolds.length ? (
 					<ul className="ec-booking-console__timeline">
-						{ activeHolds.map( ( hold ) => (
+						{ ownLiveHolds.map( ( hold ) => (
 							<li key={ hold.id }>
-								<strong>{ hold.space_key }</strong>
+								<strong>{ holdQueueLabel( hold ) }</strong>
+								<span>{ hold.space_key }</span>
 								<span>
 									Expires{ ' ' }
 									{ formatVenueDate(
@@ -1822,6 +1932,52 @@ function BookingDetail( {
 										timezone
 									) }
 								</span>
+								<select
+									aria-label="Extend hold by"
+									value={
+										extensions[ hold.id ] ||
+										HOLD_EXTENSION_OPTIONS[ 0 ].value
+									}
+									onChange={ ( event ) =>
+										setExtensions( {
+											...extensions,
+											[ hold.id ]: event.target.value,
+										} )
+									}
+								>
+									{ HOLD_EXTENSION_OPTIONS.map(
+										( option ) => (
+											<option
+												key={ option.value }
+												value={ option.value }
+											>
+												{ option.label }
+											</option>
+										)
+									) }
+								</select>
+								<button
+									type="button"
+									className="button-secondary"
+									disabled={ pending !== '' }
+									onClick={ () =>
+										mutate(
+											'Hold extension',
+											'extrachill/extend-booking-hold',
+											{
+												hold_id: hold.id,
+												expected_version: hold.version,
+												minutes: Number(
+													extensions[ hold.id ] ||
+														HOLD_EXTENSION_OPTIONS[ 0 ]
+															.value
+												),
+											}
+										)
+									}
+								>
+									Extend
+								</button>
 								<button
 									type="button"
 									className="button-link-delete"
@@ -1844,7 +2000,7 @@ function BookingDetail( {
 						) ) }
 					</ul>
 				) : (
-					<p>No active hold.</p>
+					<p>No active or backup hold.</p>
 				) }
 			</section>
 

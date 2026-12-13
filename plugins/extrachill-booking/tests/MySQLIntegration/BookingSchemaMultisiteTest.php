@@ -96,7 +96,7 @@ final class BookingSchemaMultisiteTest extends WP_UnitTestCase {
 			$this->assertSame( 'submitted', $row['status'] );
 			$this->assertSame( '7', $row['version'] );
 			$this->assertSame( '{"version":1,"data":{"preserve":true}}', $row['intake_payload'] );
-			$this->assertSame( '16', get_option( BookingSchema::VERSION_OPTION ) );
+			$this->assertSame( '17', get_option( BookingSchema::VERSION_OPTION ) );
 		} finally {
 			restore_current_blog();
 		}
@@ -121,7 +121,7 @@ final class BookingSchemaMultisiteTest extends WP_UnitTestCase {
 			update_option( BookingSchema::VERSION_OPTION, '13', false );
 
 			$this->assertTrue( BookingSchema::maybe_install() );
-			$this->assertSame( '16', get_option( BookingSchema::VERSION_OPTION ) );
+			$this->assertSame( '17', get_option( BookingSchema::VERSION_OPTION ) );
 			$this->assert_v13_snapshots_survive( $fixtures, $snapshots );
 			$this->assert_migrated_financial_graph_readable();
 			$this->assertSame( '73001', $wpdb->get_var( $wpdb->prepare( "SELECT booking_id FROM `{$reports}` WHERE external_report_id = %s", $external_id ) ) ); // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Confirms migration preserved the fixture.

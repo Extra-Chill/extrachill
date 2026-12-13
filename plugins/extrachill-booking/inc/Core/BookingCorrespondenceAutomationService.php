@@ -127,6 +127,9 @@ class BookingCorrespondenceAutomationService {
 		if ( 'deal_confirmed' === $source['kind'] ) {
 			return $this->process_competitors( $source );
 		}
+		if ( 'hold_promoted' === $source['kind'] ) {
+			return $this->process_promotion( $source );
+		}
 		return new \WP_Error( 'booking_correspondence_source_invalid', __( 'The booking correspondence source is invalid.', 'extrachill-booking' ) );
 	}
 
@@ -262,6 +265,10 @@ class BookingCorrespondenceAutomationService {
 			}
 		}
 		if ( count( $candidates ) < self::BATCH_SIZE ) {
+			$backups = $this->notify_closed_backups( $source, $confirmed );
+			if ( is_wp_error( $backups ) ) {
+				return $backups;
+			}
 			return $this->complete_source( $source, array( 'template' => 'date_filled' ) );
 		}
 		$last   = end( $candidates );
@@ -278,6 +285,92 @@ class BookingCorrespondenceAutomationService {
 		);
 		$this->schedule_reconciliation();
 		return is_wp_error( $marker ) ? $marker : array( 'completed' => false );
+	}
+
+	/**
+	 * Send date_filled to bookings whose backup hold this confirmation closed.
+	 *
+	 * Competitors already emailed above share the same idempotency key, so nobody is emailed twice.
+	 *
+	 * @param array $source    deal_confirmed source activity.
+	 * @param array $confirmed Confirmed booking.
+	 */
+	private function notify_closed_backups( array $source, array $confirmed ) {
+		$closed = $source['payload']['data']['closed_backups'] ?? array();
+		if ( ! is_array( $closed ) || empty( $closed ) ) {
+			return true;
+		}
+		$display = $this->performance_display( $confirmed );
+		if ( is_wp_error( $display ) ) {
+			return $display;
+		}
+		$terminal = array( 'confirmed', 'declined', 'withdrawn', 'cancelled', 'completed' );
+		foreach ( array_unique( array_map( 'intval', array_column( $closed, 'booking_id' ) ) ) as $booking_id ) {
+			$current = $this->bookings->get( $booking_id );
+			if ( ! is_array( $current ) || in_array( $current['status'], $terminal, true ) || empty( $current['contact_email'] ) ) {
+				continue;
+			}
+			$message = sprintf(
+				'The date you were holding as a backup at %s (%s, %s) has been filled, so your backup hold was released. Your inquiry has not been declined: reply to this email with another exact date, start/end time, and space you would like us to review.',
+				$this->venue_name( $confirmed ),
+				$display,
+				$this->space_name( $confirmed, false )
+			);
+			$result  = $this->communication->request_automatic( $booking_id, (int) $source['id'], 'date_filled', $message );
+			if ( is_wp_error( $result ) && 'booking_automatic_message_stale' !== $result->get_error_code() ) {
+				return $result;
+			}
+		}
+		return true;
+	}
+
+	/** Tell the artist their backup hold moved up to the first hold. */
+	private function process_promotion( array $source ) {
+		$booking = $this->bookings->get( (int) $source['booking_id'] );
+		if ( is_wp_error( $booking ) ) {
+			return $booking;
+		}
+		if ( ! is_array( $booking ) || ! in_array( $booking['status'], array( 'negotiating', 'held' ), true ) || empty( $booking['contact_email'] ) ) {
+			return $this->complete_source( $source, array( 'reason' => 'promotion_no_longer_applicable' ) );
+		}
+		$display = $this->performance_display( $booking );
+		if ( is_wp_error( $display ) ) {
+			return $display;
+		}
+		$expires = $this->utc_datetime( (string) ( $source['payload']['data']['expires_at'] ?? '' ) );
+		$message = sprintf(
+			'Good news: the date you were holding as a backup at %s (%s, %s) is now on first hold for you.%s Reply to this email to keep the booking moving.',
+			$this->venue_name( $booking ),
+			$display,
+			$this->space_name( $booking, false ),
+			$expires ? ' ' . sprintf( 'The hold runs until %s UTC.', $expires->format( 'F j, Y, g:i A' ) ) : ''
+		);
+		$result  = $this->communication->request_automatic( (int) $booking['id'], (int) $source['id'], 'hold_promoted', $message );
+		if ( is_wp_error( $result ) && 'booking_automatic_message_stale' === $result->get_error_code() ) {
+			return $this->complete_source( $source, array( 'reason' => 'promotion_no_longer_applicable' ) );
+		}
+		if ( ! $this->accepted( $result ) ) {
+			return $result;
+		}
+		return $this->complete_source( $source, array( 'template' => 'hold_promoted' ) );
+	}
+
+	/** Display one booking's selected UTC performance in the venue's timezone. */
+	private function performance_display( array $booking ) {
+		$timezone = $this->venue_timezone( (int) $booking['venue_term_id'] );
+		if ( is_wp_error( $timezone ) ) {
+			return $timezone;
+		}
+		$start = $this->utc_datetime( (string) ( $booking['performance_start_at'] ?? '' ) );
+		$end   = $this->utc_datetime( (string) ( $booking['performance_end_at'] ?? '' ) );
+		if ( ! $start || ! $end || $end <= $start ) {
+			return new \WP_Error( 'booking_correspondence_interval_invalid', __( 'The booking interval is invalid for correspondence.', 'extrachill-booking' ) );
+		}
+		$start    = $start->setTimezone( $timezone );
+		$end      = $end->setTimezone( $timezone );
+		$display  = $start->format( 'l, F j, Y, g:i A' ) . ' to ';
+		$display .= $start->format( 'Y-m-d' ) === $end->format( 'Y-m-d' ) ? $end->format( 'g:i A T' ) : $end->format( 'l, F j, Y, g:i A T' );
+		return $display . ' (' . $timezone->getName() . ')';
 	}
 
 	private function still_competes( array $candidate, array $confirmed ) {

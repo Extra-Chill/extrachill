@@ -478,7 +478,15 @@ class BookingLifecycle {
 			'to_status'   => $to_status,
 			'note'        => null === $note ? null : mb_substr( sanitize_text_field( $note ), 0, 1000 ),
 		);
-		if ( in_array( $to_status, array( 'held', 'confirmed' ), true ) || ( 'held' === $current['status'] && in_array( $to_status, array( 'negotiating', 'declined', 'withdrawn', 'cancelled' ), true ) ) ) {
+		$routes_through_holds = in_array( $to_status, array( 'held', 'confirmed' ), true ) || ( 'held' === $current['status'] && in_array( $to_status, array( 'negotiating', 'declined', 'withdrawn', 'cancelled' ), true ) );
+		if ( ! $routes_through_holds && 'negotiating' === $current['status'] && in_array( $to_status, array( 'declined', 'withdrawn', 'cancelled' ), true ) ) {
+			// A negotiating booking may own a first hold or backups; closing it must release them and promote the next backup.
+			$routes_through_holds = $this->holds->booking_has_live_holds( (int) $current['id'] );
+			if ( is_wp_error( $routes_through_holds ) ) {
+				return $routes_through_holds;
+			}
+		}
+		if ( $routes_through_holds ) {
 			return $this->holds->transition( $current, $to_status, $expected_version, $actor_id, $payload['note'] );
 		}
 		return $this->mutate( $current, array( 'status' => $to_status ), $expected_version, 'status_changed', $payload, $actor_id );

@@ -19,7 +19,7 @@ class BookingCommunicationService {
 	public const SCHEDULER_GROUP        = 'extrachill-events-booking-reminders';
 	public const SUPPRESSION_BATCH_SIZE = 25;
 	public const MAX_ATTEMPTS           = 3;
-	public const TEMPLATES              = array( 'operator_message', 'follow_up', 'hold_expiring', 'inquiry_receipt', 'inquiry_access_recovery', 'inquiry_received_venue', 'date_filled' );
+	public const TEMPLATES              = array( 'operator_message', 'follow_up', 'hold_expiring', 'inquiry_receipt', 'inquiry_access_recovery', 'inquiry_received_venue', 'date_filled', 'hold_promoted' );
 	public const TERMINAL_STATUSES      = array( 'declined', 'withdrawn', 'cancelled', 'completed' );
 
 	/** Artist-facing inquiry correspondence delivered privately to the submitter alone. */
@@ -181,6 +181,7 @@ class BookingCommunicationService {
 			'inquiry_access_recovery' => 'inquiry_submitted',
 			'inquiry_received_venue'  => 'inquiry_submitted',
 			'date_filled'             => 'deal_confirmed',
+			'hold_promoted'           => 'hold_promoted',
 		);
 		if ( ! is_array( $source ) || ! is_array( $booking ) || ( $allowed[ $template ] ?? null ) !== $source['kind'] || empty( $booking['contact_email'] ) ) {
 			return new \WP_Error( 'booking_automatic_message_invalid', __( 'The automatic booking message is invalid.', 'extrachill-booking' ) );
@@ -1231,14 +1232,22 @@ class BookingCommunicationService {
 		if ( in_array( $template, self::INQUIRY_TEMPLATES, true ) ) {
 			return 'inquiry_submitted' === $source['kind'] && (int) $source['booking_id'] === (int) $booking['id'];
 		}
+		if ( 'hold_promoted' === $template ) {
+			return 'hold_promoted' === $source['kind'] && (int) $source['booking_id'] === (int) $booking['id'] && in_array( $booking['status'], array( 'negotiating', 'held' ), true );
+		}
 		if ( 'date_filled' !== $template || 'deal_confirmed' !== $source['kind'] || in_array( $booking['status'], array( 'confirmed', 'declined', 'withdrawn', 'cancelled', 'completed' ), true ) ) {
 			return false;
 		}
 		$confirmed = $this->bookings->get( (int) $source['booking_id'] );
-		return is_array( $confirmed )
-			&& 'confirmed' === $confirmed['status']
-			&& (int) $confirmed['venue_term_id'] === (int) $booking['venue_term_id']
-			&& (string) $confirmed['space_key'] === (string) $booking['requested_space_key']
+		if ( ! is_array( $confirmed ) || 'confirmed' !== $confirmed['status'] || (int) $confirmed['venue_term_id'] !== (int) $booking['venue_term_id'] ) {
+			return false;
+		}
+		// A backup hold closed by this confirmation always receives the date_filled email.
+		$closed = $source['payload']['data']['closed_backups'] ?? array();
+		if ( is_array( $closed ) && in_array( (int) $booking['id'], array_map( 'intval', array_column( $closed, 'booking_id' ) ), true ) ) {
+			return true;
+		}
+		return (string) $confirmed['space_key'] === (string) $booking['requested_space_key']
 			&& $this->requested_interval_overlaps_confirmed( $booking, $confirmed );
 	}
 

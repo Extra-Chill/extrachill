@@ -144,8 +144,9 @@ final class ArtistBookingInquiryService {
 		if ( is_wp_error( $updated ) ) {
 			return $this->rollback( $updated );
 		}
-		if ( 'held' === $locked['status'] ) {
-			$released = $this->holds->release_for_artist_withdrawal( (int) $locked['id'] );
+		if ( in_array( $locked['status'], array( 'held', 'negotiating' ), true ) ) {
+			// Promotion of queued backups commits atomically with this withdrawal.
+			$released = $this->holds->release_for_artist_withdrawal( (int) $locked['id'], (string) $locked['space_key'] );
 			if ( is_wp_error( $released ) ) {
 				return $this->rollback( $released );
 			}
@@ -196,8 +197,10 @@ final class ArtistBookingInquiryService {
 		}
 		$committed = $this->commit();
 		if ( is_wp_error( $committed ) ) {
+			$this->holds->discard_promotions();
 			return $committed;
 		}
+		$this->holds->flush_promotions();
 		BookingNotificationService::emit( BookingNotificationService::TYPE_ARTIST_WITHDREW, (int) $event['id'] );
 		return $this->finish_withdrawal( $result, (int) $locked['id'] );
 	}
@@ -445,6 +448,7 @@ final class ArtistBookingInquiryService {
 
 	private function rollback( \WP_Error $error ): \WP_Error {
 		global $wpdb;
+		$this->holds->discard_promotions();
 		$wpdb->query( 'ROLLBACK' ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Aggregate transaction boundary.
 		return $error;
 	}

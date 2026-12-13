@@ -62,6 +62,8 @@ class VenueBookingAbilities {
 		'hold_created',
 		'hold_released',
 		'hold_expired',
+		'hold_promoted',
+		'hold_extended',
 		'production_updated',
 		'deal_draft_updated',
 		'deal_confirmed',
