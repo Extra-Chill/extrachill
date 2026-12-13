@@ -16,6 +16,7 @@ Extra Chill News Wire provides a specialized platform for automated festival new
 - **Blog ID**: 11 (wire.extrachill.com)
 - **Shared Authentication**: Uses network-wide WordPress multisite authentication.
 - **Dynamic URLs**: Uses `ec_get_site_url('community')` and other helpers for cross-site navigation.
+- **On the calendar card** (`includes/core/calendar-card.php`): on single wire posts, festival and artist terms with upcoming events (gated by `extrachill_get_cross_site_term_links()`) are looked up through the Events-owned `data-machine-events/events-by-term` ability, and the card lists up to three events with date, venue/city and event link. Artist terms also get links to their artist, events and blog pages. The card is hidden when nothing matches. Results are cached per post in a transient for one hour, or five minutes after a failed lookup.
 
 ## Abilities
 
