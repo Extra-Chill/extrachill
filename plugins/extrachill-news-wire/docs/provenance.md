@@ -74,6 +74,22 @@ Do not add persistent story IDs until a second source or Wire vertical requires 
 
 Published article content is editorial output. Automated source refreshes must not silently replace published prose. Material updates should create a revision and retain the prior version.
 
+## Editorial Gate
+
+Festival Wire publishes only stories with a concrete development. `includes/editorial-gate.php` owns the deterministic classifier `ec_news_wire_classify_story( $title, $content )`, which assigns one story type:
+
+`incident | tickets | lineup | dates | policy | logistics | business | announcement | chatter`
+
+- Title signals weigh 3 and body signals weigh 1. The highest score wins, and ties go to the type listed first above.
+- A chatter phrase in the title (nostalgia, debate, dream lineup, tips, Reddit or thread spotlight, "photos spark") makes the story `chatter` unless the title also has a hard development signal, such as announces, cancels, sued, presale, leak or bans.
+- Signals found only in the body count only when they add up to a score of 2 or more. Any other story is `chatter`.
+
+The gate runs on `wp_insert_post_data`. It applies only to new `festival_wire` posts inserted directly as `publish`, which is Data Machine's publish path. Chatter is saved as a `draft` and the decision is logged through `datamachine_log`. Editor updates to existing posts are never gated. The `ec_news_wire_editorial_gate_hold` filter can override a decision. Data Machine's `datamachine_pre_ai_step_check` filter is not used, because Reddit engine data carries only the source URL, not the fetched title or body.
+
+Every Wire post stores its type in the `_ec_wire_story_type` post meta (also exposed over REST). An existing value is never overwritten, so editors can correct it by hand.
+
+Audit the archive with `wp extrachill-news-wire story-types audit --url=wire.extrachill.com`. It is a dry-run by default and prints counts per type. Add `--type=chatter --format=csv` to list candidates for pruning or noindexing, and `--store` to write the computed type to post meta. The audit never deletes, unpublishes or noindexes anything.
+
 ## Revision Policy
 
 Wire posts support WordPress revisions. Machine updates should be exceptional rather than routine:

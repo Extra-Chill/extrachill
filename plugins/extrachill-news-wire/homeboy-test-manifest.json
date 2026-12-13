@@ -7,6 +7,9 @@
     "tests/smoke-content-card.php": {
       "environment": "standalone-php"
     },
+    "tests/smoke-editorial-gate.php": {
+      "environment": "standalone-php"
+    },
     "tests/smoke-festival-wire-assets.php": {
       "environment": "standalone-php"
     },
@@ -16,10 +19,10 @@
     "tests/smoke-festival-wire-notifications.php": {
       "environment": "standalone-php"
     },
-    "tests/smoke-stories-abilities.php": {
+    "tests/smoke-recent-activity-ability.php": {
       "environment": "standalone-php"
     },
-    "tests/smoke-recent-activity-ability.php": {
+    "tests/smoke-stories-abilities.php": {
       "environment": "standalone-php"
     }
   }

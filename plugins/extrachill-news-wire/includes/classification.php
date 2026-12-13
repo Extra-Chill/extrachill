@@ -355,4 +355,5 @@ function ec_news_wire_audit_classifications( $apply = false ) {
 
 if ( defined( 'WP_CLI' ) && WP_CLI ) {
 	require_once __DIR__ . '/classification-command.php';
+	require_once __DIR__ . '/story-type-command.php';
 }
