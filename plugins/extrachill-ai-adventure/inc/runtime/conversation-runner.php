@@ -112,7 +112,12 @@ function extrachill_ai_adventure_run_conversation( string $message, array $conte
 			array(
 				'system_prompt' => $system_prompt,
 				'tool_executor' => $tool_executor,
-				'max_turns'     => 1,
+				// Two turns: when the model calls progress_story, the first
+				// provider turn contains only the tool call. The loop's default
+				// mediated continuation policy runs a second turn after the tool
+				// result so the model narrates the transition. Turns without
+				// tool calls stop naturally after the first turn.
+				'max_turns'     => 2,
 				// The progress_story executor reads the structured triggers list
 				// from context; the model only supplies trigger_id. The system
 				// prompt is also surfaced through context by the facade.
@@ -127,8 +132,32 @@ function extrachill_ai_adventure_run_conversation( string $message, array $conte
 		);
 	}
 
+	return extrachill_ai_adventure_map_conversation_result( is_array( $result ) ? $result : array(), $session_id );
+}
+
+/**
+ * Map a conversation-loop result to the REST response shape.
+ *
+ * Never returns an empty narrative: when the model produced no assistant text
+ * (for example it only emitted tool calls), a WP_Error is returned instead.
+ *
+ * @param array  $result     Normalized WP_Agent_Conversation_Loop result.
+ * @param string $session_id Pass-through session identifier.
+ * @return array|WP_Error
+ */
+function extrachill_ai_adventure_map_conversation_result( array $result, string $session_id ) {
+	$narrative = extrachill_ai_adventure_extract_narrative( $result );
+
+	if ( '' === trim( $narrative ) ) {
+		return new WP_Error(
+			'empty_narrative',
+			__( 'The Game Master did not return a response. Please try again.', 'extrachill-ai-adventure' ),
+			array( 'status' => 502 )
+		);
+	}
+
 	return array(
-		'narrative'    => extrachill_ai_adventure_extract_narrative( $result ),
+		'narrative'    => $narrative,
 		'next_step_id' => extrachill_ai_adventure_extract_next_step_id( $result ),
 		'session_id'   => $session_id,
 	);
@@ -156,7 +185,7 @@ function extrachill_ai_adventure_extract_narrative( array $result ): string {
 		$role    = (string) ( $envelope['role'] ?? '' );
 		$content = $envelope['content'] ?? '';
 
-		if ( 'text' === $type && 'assistant' === $role && is_string( $content ) && '' !== $content ) {
+		if ( 'text' === $type && 'assistant' === $role && is_string( $content ) && '' !== trim( $content ) ) {
 			return $content;
 		}
 	}
