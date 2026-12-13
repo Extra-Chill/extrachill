@@ -29,6 +29,83 @@ function extrachill_search_register_category() {
 }
 
 function extrachill_register_abilities() {
+	$result_schema = array(
+		'type'       => 'object',
+		'properties' => array(
+			'ID'            => array(
+				'type'        => 'integer',
+				'description' => 'Post ID',
+			),
+			'post_title'    => array(
+				'type'        => 'string',
+				'description' => 'Post title',
+			),
+			'post_content'  => array(
+				'type'        => 'string',
+				'description' => 'Full post content; only present when include_content is true.',
+			),
+			'post_excerpt'  => array(
+				'type'        => 'string',
+				'description' => 'Post excerpt',
+			),
+			'post_date'     => array(
+				'type'        => 'string',
+				'description' => 'Post publication date',
+			),
+			'post_modified' => array(
+				'type'        => 'string',
+				'description' => 'Post last modified date',
+			),
+			'post_type'     => array(
+				'type'        => 'string',
+				'description' => 'Post type',
+			),
+			'post_name'     => array(
+				'type'        => 'string',
+				'description' => 'Post slug',
+			),
+			'post_author'   => array(
+				'type'        => 'integer',
+				'description' => 'Author ID',
+			),
+			'site_id'       => array(
+				'type'        => 'integer',
+				'description' => 'Source blog ID',
+			),
+			'site_name'     => array(
+				'type'        => 'string',
+				'description' => 'Source site name',
+			),
+			'site_url'      => array(
+				'type'        => 'string',
+				'description' => 'Source site URL (host only)',
+			),
+			'permalink'     => array(
+				'type'        => 'string',
+				'description' => 'Full post URL',
+			),
+			'taxonomies'    => array(
+				'type'        => 'object',
+				'description' => 'Taxonomy terms organized by taxonomy name',
+			),
+			'thumbnail'     => array(
+				'type'        => 'object',
+				'description' => 'Featured image data',
+				'properties'  => array(
+					'thumbnail_id'     => array( 'type' => 'integer' ),
+					'thumbnail_url'    => array( 'type' => array( 'string', 'boolean' ) ),
+					'thumbnail_srcset' => array( 'type' => array( 'string', 'boolean' ) ),
+					'thumbnail_sizes'  => array( 'type' => array( 'string', 'boolean' ) ),
+					'thumbnail_alt'    => array( 'type' => 'string' ),
+				),
+			),
+			'_search_score' => array(
+				'type'        => 'number',
+				'description' => 'Relevance score (when searching)',
+			),
+		),
+	);
+
 	wp_register_ability(
 		'extrachill/multisite-search',
 		array(
@@ -38,26 +115,26 @@ function extrachill_register_abilities() {
 			'input_schema'        => array(
 				'type'       => 'object',
 				'properties' => array(
-					'search_term'  => array(
+					'search_term'     => array(
 						'type'        => 'string',
 						'description' => __( 'The search query to find matching content across network sites.', 'extrachill-search' ),
 					),
-					'site_urls'    => array(
+					'site_urls'       => array(
 						'type'        => 'array',
 						'items'       => array( 'type' => 'string' ),
 						'description' => __( 'Optional array of specific site URLs/domains to search. If empty, searches all network sites.', 'extrachill-search' ),
 					),
-					'limit'        => array(
+					'limit'           => array(
 						'type'        => 'integer',
 						'description' => __( 'Maximum number of results to return.', 'extrachill-search' ),
 						'default'     => 10,
 					),
-					'offset'       => array(
+					'offset'          => array(
 						'type'        => 'integer',
 						'description' => __( 'Number of results to skip for pagination.', 'extrachill-search' ),
 						'default'     => 0,
 					),
-					'post_status'  => array(
+					'post_status'     => array(
 						'type'        => 'array',
 						'items'       => array(
 							'type' => 'string',
@@ -66,22 +143,27 @@ function extrachill_register_abilities() {
 						'description' => __( 'Post statuses to include. Only published content is searchable through this ability.', 'extrachill-search' ),
 						'default'     => array( 'publish' ),
 					),
-					'orderby'      => array(
+					'orderby'         => array(
 						'type'        => 'string',
 						'description' => __( 'Field to sort results by.', 'extrachill-search' ),
 						'default'     => 'date',
 					),
-					'order'        => array(
+					'order'           => array(
 						'type'        => 'string',
 						'description' => __( 'Sort direction (ASC or DESC).', 'extrachill-search' ),
 						'default'     => 'DESC',
 					),
-					'return_count' => array(
+					'return_count'    => array(
 						'type'        => 'boolean',
 						'description' => __( 'If true, returns array with results and total count keys. If false, returns results array only.', 'extrachill-search' ),
 						'default'     => false,
 					),
-					'correct'      => array(
+					'include_content' => array(
+						'type'        => 'boolean',
+						'description' => __( 'Include full post content in each result. By default, results include excerpts without full content.', 'extrachill-search' ),
+						'default'     => false,
+					),
+					'correct'         => array(
 						'type'        => 'boolean',
 						'description' => __( 'With return_count, re-run a zero-result query with a confident artist, venue or city name match and report it in corrected_from / corrected_to.', 'extrachill-search' ),
 						'default'     => true,
@@ -90,94 +172,21 @@ function extrachill_register_abilities() {
 				'required'   => array( 'search_term' ),
 			),
 			'output_schema'       => array(
-				'oneOf' => array(
+				'anyOf' => array(
 					array(
 						'type'        => 'array',
 						'description' => __( 'Array of search result objects when return_count is false.', 'extrachill-search' ),
-						'items'       => array(
-							'type'       => 'object',
-							'properties' => array(
-								'ID'            => array(
-									'type'        => 'integer',
-									'description' => 'Post ID',
-								),
-								'post_title'    => array(
-									'type'        => 'string',
-									'description' => 'Post title',
-								),
-								'post_content'  => array(
-									'type'        => 'string',
-									'description' => 'Full post content',
-								),
-								'post_excerpt'  => array(
-									'type'        => 'string',
-									'description' => 'Post excerpt',
-								),
-								'post_date'     => array(
-									'type'        => 'string',
-									'description' => 'Post publication date',
-								),
-								'post_modified' => array(
-									'type'        => 'string',
-									'description' => 'Post last modified date',
-								),
-								'post_type'     => array(
-									'type'        => 'string',
-									'description' => 'Post type',
-								),
-								'post_name'     => array(
-									'type'        => 'string',
-									'description' => 'Post slug',
-								),
-								'post_author'   => array(
-									'type'        => 'integer',
-									'description' => 'Author ID',
-								),
-								'site_id'       => array(
-									'type'        => 'integer',
-									'description' => 'Source blog ID',
-								),
-								'site_name'     => array(
-									'type'        => 'string',
-									'description' => 'Source site name',
-								),
-								'site_url'      => array(
-									'type'        => 'string',
-									'description' => 'Source site URL (host only)',
-								),
-								'permalink'     => array(
-									'type'        => 'string',
-									'description' => 'Full post URL',
-								),
-								'taxonomies'    => array(
-									'type'        => 'object',
-									'description' => 'Taxonomy terms organized by taxonomy name',
-								),
-								'thumbnail'     => array(
-									'type'        => 'object',
-									'description' => 'Featured image data',
-									'properties'  => array(
-										'thumbnail_id'     => array( 'type' => 'integer' ),
-										'thumbnail_url'    => array( 'type' => 'string' ),
-										'thumbnail_srcset' => array( 'type' => 'string' ),
-										'thumbnail_sizes'  => array( 'type' => 'string' ),
-										'thumbnail_alt'    => array( 'type' => 'string' ),
-									),
-								),
-								'_search_score' => array(
-									'type'        => 'integer',
-									'description' => 'Relevance score (when searching)',
-								),
-							),
-						),
+						'items'       => $result_schema,
 					),
 					array(
 						'type'        => 'object',
 						'description' => __( 'Paginated results with total count when return_count is true.', 'extrachill-search' ),
+						'required'    => array( 'results', 'total' ),
 						'properties'  => array(
 							'results'        => array(
 								'type'        => 'array',
 								'description' => 'Array of search results',
+								'items'       => $result_schema,
 							),
 							'total'          => array(
 								'type'        => 'integer',
@@ -205,7 +214,7 @@ function extrachill_register_abilities() {
 					'readonly'     => true,
 					'idempotent'   => true,
 					'destructive'  => false,
-					'instructions' => __( 'Search across all network sites using the provided search term. Returns paginated results sorted by relevance score and date.', 'extrachill-search' ),
+					'instructions' => __( 'Search across all network sites using the provided search term. Returns paginated results sorted by relevance score and date. Use include_content only if you need full post content rather than excerpts alone.', 'extrachill-search' ),
 				),
 			),
 		)
@@ -327,9 +336,10 @@ function extrachill_ability_multisite_search( $input = array() ) {
 		);
 	}
 
-	$search_term = $input['search_term'];
-	$site_urls   = isset( $input['site_urls'] ) ? $input['site_urls'] : array();
-	$args        = extrachill_multisite_search_ability_args( $input );
+	$search_term     = $input['search_term'];
+	$site_urls       = isset( $input['site_urls'] ) ? $input['site_urls'] : array();
+	$args            = extrachill_multisite_search_ability_args( $input );
+	$include_content = rest_sanitize_boolean( is_scalar( $input['include_content'] ?? null ) ? (string) $input['include_content'] : '' );
 
 	if ( ! function_exists( 'extrachill_network_search' ) ) {
 		return new WP_Error(
@@ -339,24 +349,47 @@ function extrachill_ability_multisite_search( $input = array() ) {
 		);
 	}
 
-	if ( empty( $args['return_count'] ) || ! function_exists( 'extrachill_network_search_corrected' ) ) {
-		return extrachill_network_search( $search_term, $site_urls, $args );
+	if ( empty( $args['return_count'] ) ) {
+		return extrachill_multisite_search_ability_results( extrachill_network_search( $search_term, $site_urls, $args ), $include_content );
 	}
 
-	$args['correct'] = ! isset( $input['correct'] ) || (bool) $input['correct'];
+	if ( function_exists( 'extrachill_network_search_corrected' ) ) {
+		$args['correct'] = ! isset( $input['correct'] ) || (bool) $input['correct'];
+		$payload         = extrachill_network_search_corrected( $search_term, $site_urls, $args );
+	} else {
+		$payload = extrachill_network_search( $search_term, $site_urls, $args );
+	}
 
-	return extrachill_multisite_search_ability_output( extrachill_network_search_corrected( $search_term, $site_urls, $args ) );
+	return extrachill_multisite_search_ability_output( $payload, $include_content );
 }
 
 /**
- * Paginated multisite-search ability output from a corrected search payload.
+ * Shape the result list for the ability without changing network search data.
  *
- * @param array $payload Output of extrachill_network_search_corrected().
+ * @param array $results         Hydrated search results.
+ * @param bool  $include_content Whether to keep full post content.
+ * @return array Search results for the ability response.
+ */
+function extrachill_multisite_search_ability_results( array $results, $include_content = false ) {
+	if ( ! $include_content ) {
+		foreach ( $results as $index => $result ) {
+			unset( $results[ $index ]['post_content'] );
+		}
+	}
+
+	return $results;
+}
+
+/**
+ * Paginated multisite-search ability output from a network search payload.
+ *
+ * @param array $payload         Network search payload, optionally with correction fields.
+ * @param bool  $include_content Whether to keep full post content.
  * @return array{results: array, total: int, corrected_from: string|null, corrected_to: string|null}
  */
-function extrachill_multisite_search_ability_output( array $payload ) {
+function extrachill_multisite_search_ability_output( array $payload, $include_content = false ) {
 	return array(
-		'results'        => isset( $payload['results'] ) ? (array) $payload['results'] : array(),
+		'results'        => extrachill_multisite_search_ability_results( (array) ( $payload['results'] ?? array() ), $include_content ),
 		'total'          => isset( $payload['total'] ) ? (int) $payload['total'] : 0,
 		'corrected_from' => $payload['corrected_from'] ?? null,
 		'corrected_to'   => $payload['corrected_to'] ?? null,
