@@ -884,7 +884,7 @@ export async function pinMonorepoReleases(plugins, overrides, releaseSet) {
   const pinned = { ...releaseSet };
   for (const component of plugins) {
     if (!component.releaseTagPrefix || component.source !== 'github') continue;
-    if (overrides[component.slug] || pinned[component.slug]?.ref) continue;
+    if (overrides[component.slug] || pinned[component.slug]?.ref || component.ref) continue;
     const ref = await releaseLookup(component.repo, component.releaseTagPrefix);
     if (!ref) {
       throw new Error(`No ${component.releaseTagPrefix}* release found in ${component.repo} for ${component.slug}.`);
@@ -919,13 +919,13 @@ function resolveComponentSource(component, overrides, releaseSet) {
   if (overrides[component.slug]) {
     return overrides[component.slug];
   }
-  const pin = releaseSet[component.slug];
   if (component.source === 'wporg') {
     return `https://downloads.wordpress.org/plugin/${component.wporgSlug}.zip`;
   }
   if (component.source === 'github') {
-    if (pin?.ref) {
-      return `https://github.com/${component.repo}/releases/download/${pin.ref}/${component.asset}`;
+    const ref = releaseSet[component.slug]?.ref || component.ref;
+    if (ref) {
+      return `https://github.com/${component.repo}/releases/download/${ref}/${component.asset}`;
     }
     return `https://github.com/${component.repo}/releases/latest/download/${component.asset}`;
   }

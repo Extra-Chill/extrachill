@@ -1,5 +1,5 @@
 {
-  "$comment": "Component and activation-matrix data read read-only from production on 2026-09-23 via `wp plugin list --status=active-network --fields=name,file,version --format=json` and `wp --url=<site> plugin list --status=active --fields=name,file,version --format=json` for all 11 sites (see network-topology.json). `scope: \"network\"` means network-activated in production; an array of domains means activated on exactly those sites in production. Every plugin defaults to its owning repository's latest GitHub Release asset (`https://github.com/<repo>/releases/latest/download/<asset>`) or, for WordPress.org-hosted third-party plugins, `https://downloads.wordpress.org/plugin/<wporgSlug>.zip`. `homeboy rig up` never activates a plugin through wp-codebox's own extra_plugins activation (which can only pick network-wide vs the single current blog) -- run.mjs mounts every plugin with activate:false and applies this exact per-site/network activation matrix itself via fixtures/network-activate.php so multi-site products land on the right sites.",
+  "$comment": "Component and activation-matrix data read read-only from production on 2026-09-23 via `wp plugin list --status=active-network --fields=name,file,version --format=json` and `wp --url=<site> plugin list --status=active --fields=name,file,version --format=json` for all 11 sites (see network-topology.json). `scope: \"network\"` means network-activated in production; an array of domains means activated on exactly those sites in production. GitHub sources resolve in this order: source override, caller release-set pin, component `ref` (tagged asset at `https://github.com/<repo>/releases/download/<ref>/<asset>`), `releaseTagPrefix` lookup (newest matching release), then `https://github.com/<repo>/releases/latest/download/<asset>`. WordPress.org-hosted plugins default to `https://downloads.wordpress.org/plugin/<wporgSlug>.zip`. `homeboy rig up` never activates a plugin through wp-codebox's own extra_plugins activation (which can only pick network-wide vs the single current blog) -- run.mjs mounts every plugin with activate:false and applies this exact per-site/network activation matrix itself via fixtures/network-activate.php so multi-site products land on the right sites.",
   "theme": {
     "slug": "extrachill",
     "repo": "Extra-Chill/extrachill-theme",
@@ -285,6 +285,7 @@
       "repo": "chubes4/html-to-blocks-converter",
       "asset": "html-to-blocks-converter.zip",
       "source": "github",
+      "ref": "v0.7.2",
       "activations": [
         {
           "pluginFile": "html-to-blocks-converter/html-to-blocks-converter.php",
