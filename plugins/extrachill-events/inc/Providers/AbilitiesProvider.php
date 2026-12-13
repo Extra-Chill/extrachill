@@ -98,6 +98,7 @@ final class AbilitiesProvider {
 				'UncoveredVenuesAbilities',
 				'EventSubmissionAbilities',
 				'PendingEventSubmissionsAbility',
+				'EventSubmissionReviewReportAbility',
 				'MarketReportAbilities',
 				'WhereToPlayAbilities',
 				'VenueContactAbilities',

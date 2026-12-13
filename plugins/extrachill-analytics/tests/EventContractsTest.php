@@ -167,6 +167,11 @@ final class EventContractsTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( 0, $this->event_count() );
 	}
 
+	public function test_submission_review_event_is_server_only(): void {
+		$this->assertSame( 'event_submission_review', EC_ANALYTICS_EVENT_SUBMISSION_REVIEW );
+		$this->assertNotContains( EC_ANALYTICS_EVENT_SUBMISSION_REVIEW, extrachill_analytics_public_browser_event_types() );
+	}
+
 	/**
 	 * Booking-intel lookup names stay exact and server-only (extrachill#2251).
 	 */

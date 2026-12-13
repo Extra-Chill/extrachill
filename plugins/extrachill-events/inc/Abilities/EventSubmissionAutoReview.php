@@ -68,6 +68,8 @@ POLICY;
 	public const COLOCATED_LIMIT = 20;
 
 	private static bool $registered = false;
+	/** @var array<int,string> */
+	private static array $in_flight_decisions = array();
 	/** @var array{agent_id:int,owner_id:int}|null */
 	private static ?array $agent = null;
 
@@ -79,6 +81,11 @@ POLICY;
 	public function __construct( ?callable $resolver = null, ?callable $notify = null ) {
 		$this->resolver = $resolver ?? array( self::class, 'resolveThroughAbility' );
 		$this->notify   = $notify ?? array( EventSubmissionApproval::class, 'notifyReviewer' );
+	}
+
+	/** The resolver notifies observers synchronously, before decide() records its verdict. */
+	public static function inFlightDecision( int $post_id ): ?string {
+		return self::$in_flight_decisions[ $post_id ] ?? null;
 	}
 
 	public static function register(): void {
@@ -248,8 +255,9 @@ POLICY;
 
 	/** Persist what the submitter told us, before venue resolution can rewrite it. */
 	public static function captureFacts( int $post_id, $context ): void {
-		$event = is_array( $context ) && is_array( $context['event'] ?? null ) ? $context['event'] : array();
-		if ( ! $event ) {
+		$event    = is_array( $context ) && is_array( $context['event'] ?? null ) ? $context['event'] : array();
+		$existing = get_post_meta( $post_id, self::FACTS_META, true );
+		if ( ! $event || ( is_array( $existing ) && $existing ) ) {
 			return;
 		}
 		$facts = array();
@@ -265,7 +273,9 @@ POLICY;
 		) as $key => $field ) {
 			$facts[ $key ] = is_scalar( $event[ $field ] ?? null ) ? trim( (string) $event[ $field ] ) : '';
 		}
-		update_post_meta( $post_id, self::FACTS_META, $facts );
+		$facts['review_snapshot'] = EventSubmissionReviewTelemetry::snapshot( $post_id );
+		$facts['submitted_at']    = time();
+		add_post_meta( $post_id, self::FACTS_META, wp_slash( $facts ), true );
 	}
 
 	/** @return array<string,mixed> Submitted facts plus the persisted date and venue term. */
@@ -615,7 +625,7 @@ POLICY;
 		);
 		$refusal = 'escalate' === $decision ? null : self::refusal( $decision, $checks, self::facts( $post_id ) );
 		if ( $refusal ) {
-			$this->record( $post_id, array_merge( $verdict, array( 'decision' => 'escalate' ) ), $refusal->get_error_message() );
+			$this->record( $post_id, array_merge( $verdict, array( 'decision' => 'escalate' ) ), $refusal->get_error_message(), (string) $refusal->get_error_code() );
 			return $refusal;
 		}
 		if ( 'escalate' === $decision ) {
@@ -626,19 +636,24 @@ POLICY;
 				'message'  => 'Left pending for a human reviewer.',
 			);
 		}
-		$action_id = (string) get_post_meta( $post_id, EventSubmissionApproval::ACTION_META, true );
-		$result    = '' === $action_id
-			? new \WP_Error( 'events_bot_no_pending_action', 'The submission has no pending action to resolve.' )
-			: call_user_func(
-				$this->resolver,
-				$action_id,
-				'approve' === $decision ? 'accepted' : 'rejected',
-				array(
-					'rationale' => $rationale,
-					'checks'    => $checks,
-					'decision'  => $decision,
-				)
-			);
+		$action_id                             = (string) get_post_meta( $post_id, EventSubmissionApproval::ACTION_META, true );
+		self::$in_flight_decisions[ $post_id ] = $decision;
+		try {
+			$result = '' === $action_id
+				? new \WP_Error( 'events_bot_no_pending_action', 'The submission has no pending action to resolve.' )
+				: call_user_func(
+					$this->resolver,
+					$action_id,
+					'approve' === $decision ? 'accepted' : 'rejected',
+					array(
+						'rationale' => $rationale,
+						'checks'    => $checks,
+						'decision'  => $decision,
+					)
+				);
+		} finally {
+			unset( self::$in_flight_decisions[ $post_id ] );
+		}
 		if ( is_array( $result ) && is_array( $result['result'] ?? null ) ) {
 			$result = $result['result'];
 		}
@@ -653,7 +668,7 @@ POLICY;
 		}
 		if ( is_wp_error( $result ) ) {
 			$note = 'events_bot_resolver_not_granted' === $result->get_error_code() ? $result->get_error_message() : 'Resolution was refused: ' . $result->get_error_message();
-			$this->record( $post_id, array_merge( $verdict, array( 'decision' => 'escalate' ) ), $note );
+			$this->record( $post_id, array_merge( $verdict, array( 'decision' => 'escalate' ) ), $note, (string) $result->get_error_code() );
 			return $result;
 		}
 		$this->record( $post_id, $verdict );
@@ -710,7 +725,14 @@ POLICY;
 	}
 
 	/** Store the bot's notes on the post: the escalation email and the digest read them. */
-	private function record( int $post_id, array $verdict, string $note = '' ): void {
+	private function record( int $post_id, array $verdict, string $note = '', string $refusal_code = '', int $job_id = 0 ): void {
+		$job_id   = $job_id > 0 ? $job_id : (int) get_post_meta( $post_id, self::JOB_META, true );
+		$previous = get_post_meta( $post_id, self::REVIEW_META, true );
+		// The tool asks for a follow-up escalation after refusing a concrete decision.
+		if ( 'escalate' === ( $verdict['would_decide'] ?? null ) && ( $previous['review_job_id'] ?? null ) === $job_id
+			&& in_array( $previous['would_decide'] ?? null, array( 'approve', 'reject' ), true ) ) {
+			$verdict['would_decide'] = $previous['would_decide'];
+		}
 		if ( '' !== $note ) {
 			$verdict['rationale']                    .= ' ' . $note;
 			$verdict['checks']['events_bot_decision'] = array(
@@ -718,9 +740,11 @@ POLICY;
 				'detail' => $note,
 			);
 		}
-		$verdict['agent']       = self::agentSlug();
-		$verdict['reviewed_at'] = time();
+		$verdict['agent']         = self::agentSlug();
+		$verdict['reviewed_at']   = time();
+		$verdict['review_job_id'] = $job_id;
 		update_post_meta( $post_id, self::REVIEW_META, $verdict );
+		EventSubmissionReviewTelemetry::verdict( $post_id, $verdict, $refusal_code, $job_id );
 	}
 
 	/** Default resolver: the canonical pending-action ability, in the agent's job context. */
@@ -749,7 +773,7 @@ POLICY;
 			return;
 		}
 		$engine = is_array( $job['engine_data'] ?? null ) ? $job['engine_data'] : array();
-		( new self() )->escalateIfUnresolved( (int) ( $engine['events_bot_review']['post_id'] ?? 0 ), (string) $status );
+		( new self() )->escalateIfUnresolved( (int) ( $engine['events_bot_review']['post_id'] ?? 0 ), (string) $status, (int) $job_id );
 	}
 
 	/**
@@ -759,7 +783,7 @@ POLICY;
 	 * failed or was timed out by Data Machine's job reaper, and a job that ended
 	 * without calling the decision tool.
 	 */
-	public function escalateIfUnresolved( int $post_id, string $status ): bool {
+	public function escalateIfUnresolved( int $post_id, string $status, int $job_id = 0 ): bool {
 		$post = get_post( $post_id );
 		if ( ! $post || 'data_machine_events' !== $post->post_type || 'pending' !== $post->post_status ) {
 			return false;
@@ -768,7 +792,9 @@ POLICY;
 		if ( ! is_array( $review ) || ! in_array( $review['decision'] ?? '', array( 'approve', 'reject', 'escalate' ), true ) ) {
 			$review = array(
 				'decision'  => 'escalate',
-				'rationale' => 'The Events Bot review job ended (' . ( '' !== $status ? $status : 'unknown status' ) . ') without a decision.',
+				'rationale' => 'not queued' === $status
+					? 'The Events Bot review could not be queued; human review is needed.'
+					: 'The Events Bot review job ended (' . ( '' !== $status ? $status : 'unknown status' ) . ') without a decision.',
 				'checks'    => array(
 					'events_bot_job' => array(
 						'status' => 'fail',
@@ -776,9 +802,13 @@ POLICY;
 					),
 				),
 			);
+			$code   = 'not queued' === $status ? 'events_bot_not_queued' : 'events_bot_job_no_verdict';
+			$this->record( $post_id, $review, '', $code, $job_id );
 		} elseif ( 'escalate' !== $review['decision'] ) {
-			$review['rationale'] .= ' The bot chose ' . $review['decision'] . ' but the submission is still pending.';
-			$review['decision']   = 'escalate';
+			$review['rationale']   .= ' The bot chose ' . $review['decision'] . ' but the submission is still pending.';
+			$review['would_decide'] = $review['would_decide'] ?? $review['decision'];
+			$review['decision']     = 'escalate';
+			$this->record( $post_id, $review, '', 'events_bot_still_pending', $job_id );
 		}
 		call_user_func( $this->notify, $post_id, $review );
 		return true;
