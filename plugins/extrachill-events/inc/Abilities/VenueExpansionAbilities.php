@@ -528,7 +528,7 @@ class VenueExpansionAbilities {
 				'preset'                    => array(
 					'type'        => 'string',
 					'enum'        => VenueDiscoveryAbilities::presetNames(),
-					'description' => 'Discovery preset. "small-room" adds small-room Places queries; "small-town" adds Places-verified leads from Data Machine web search. Results merge by place ID.',
+					'description' => 'Discovery preset. "small-room" adds small-room Places queries; "small-town" prioritizes Places-verified leads from Data Machine web search. Results merge by place ID.',
 				),
 				'max_cities'                => array(
 					'type'    => 'integer',
@@ -550,7 +550,11 @@ class VenueExpansionAbilities {
 					'minimum' => 0,
 					'maximum' => 2000,
 				),
-				'skip_existing'             => array( 'type' => 'boolean' ),
+				'skip_existing'             => array(
+					'type'        => 'boolean',
+					'default'     => true,
+					'description' => 'Exclude venues with an existing flow or a current verdict that needs no follow-up before applying the per-city cap.',
+				),
 				'radius'                    => array(
 					'type'    => 'integer',
 					'minimum' => 1,

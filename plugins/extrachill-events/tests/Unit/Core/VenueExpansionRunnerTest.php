@@ -139,6 +139,7 @@ class VenueExpansionRunnerTest extends TestCase {
 				'city'                 => 'Austin, TX',
 				'max_venues'           => 5,
 				'qualification_budget' => 5,
+				'skip_existing'        => false,
 			)
 		);
 
@@ -152,6 +153,37 @@ class VenueExpansionRunnerTest extends TestCase {
 		$this->assertSame( 2, $report['counts']['rejected'] );
 		$this->assertSame( 1, $report['rejection_reasons'][ QualifyVerdict::UNSUPPORTED_SOURCE ] );
 		$this->assertSame( 1, $report['rejection_reasons']['no_website'] );
+	}
+
+	public function test_default_skip_existing_refills_city_cap_from_later_candidates(): void {
+		$calls     = array();
+		$abilities = $this->abilities(
+			$calls,
+			array(
+				array( 'name' => 'Known Current', 'website' => 'https://current.test', 'is_known' => true, 'known_term_id' => 55 ),
+				array( 'name' => 'Existing Flow', 'website' => 'https://flow.test' ),
+				array( 'name' => 'Events Flow', 'website' => 'https://calendar.test' ),
+				array( 'name' => 'New Lead', 'website' => 'https://new.test' ),
+			)
+		);
+		$report    = ( new VenueExpansionRunner(
+			static fn( string $name ) => $abilities[ $name ],
+			static function ( string $url ): ?array {
+				$prior = match ( $url ) {
+					'https://current.test'  => array( 'verdict' => QualifyVerdict::EXTRACTION_GAP ),
+					'https://calendar.test' => array( 'verdict' => QualifyVerdict::QUALIFIED_STRUCTURED, 'events_url' => 'https://calendar.test/events' ),
+					default                 => null,
+				};
+				return null === $prior ? null : $prior + array( 'qualified_at' => gmdate( 'Y-m-d H:i:s' ), 'qualifier_version' => self::qualifierVersion() );
+			},
+			static fn( string $url ): ?array => in_array( $url, array( 'https://flow.test', 'https://calendar.test/events' ), true ) ? array( 'flow_id' => 99 ) : null
+		) )->runCity( array( 'city' => 'A', 'max_venues' => 1 ) );
+
+		$this->assertSame( 'completed', $report['status'] );
+		$this->assertSame( 3, $report['counts']['skipped'] );
+		$this->assertSame( 1, $calls['qualify'] );
+		$this->assertSame( 1, $report['counts']['added'] );
+		$this->assertSame( array( 'New Lead' ), array_column( $report['venues'], 'name' ) );
 	}
 
 	public function test_known_venue_missing_website_is_enriched_and_qualified_without_duplicate_term(): void {
@@ -269,8 +301,8 @@ class VenueExpansionRunnerTest extends TestCase {
 
 		$this->assertSame( 0, $calls['qualify'] );
 		$this->assertSame( 0, $report['rate']['qualification_used'] );
-		$this->assertSame( 'known_skipped_current', $report['venues'][0]['status'] );
-		$this->assertSame( 'fresh_verdict', $report['venues'][0]['current_reason'] );
+		$this->assertSame( 1, $report['counts']['skipped'] );
+		$this->assertSame( array(), $report['venues'] );
 	}
 
 	public function test_known_venue_with_existing_flow_is_skipped_after_fill_empty_enrichment(): void {
@@ -289,7 +321,7 @@ class VenueExpansionRunnerTest extends TestCase {
 			static function () {
 				return array( 'updated_fields' => array() );
 			}
-		) )->runCity( array( 'city' => 'A', 'qualification_budget' => 1 ) );
+		) )->runCity( array( 'city' => 'A', 'qualification_budget' => 1, 'skip_existing' => false ) );
 
 		$this->assertSame( 0, $calls['qualify'] );
 		$this->assertSame( 0, $calls['add'] );
@@ -499,7 +531,7 @@ class VenueExpansionRunnerTest extends TestCase {
 				); },
 			static function () {
 				return null; }
-		) )->runCity( array( 'city' => 'A' ) );
+		) )->runCity( array( 'city' => 'A', 'skip_existing' => false ) );
 		$this->assertSame( 0, $calls['add'] );
 		$this->assertSame( 1, $report['rejection_reasons'][ $verdict ] );
 	}

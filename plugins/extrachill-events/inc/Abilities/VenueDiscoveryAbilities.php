@@ -253,7 +253,7 @@ class VenueDiscoveryAbilities {
 		}
 		$web_requests = 0;
 		if ( $web_discovery && $max_requests - $search['requests'] >= 2 ) {
-			$this->appendWebPlaces( $search, $token, $city, $location, max( 1, (int) ( $input['radius'] ?? self::DEFAULT_RADIUS_MILES ) ), $max_requests, $web_requests );
+			$this->mergeWebPlaces( $search, $token, $city, $location, max( 1, (int) ( $input['radius'] ?? self::DEFAULT_RADIUS_MILES ) ), $max_requests, $web_requests );
 		}
 		$places = $search['places'];
 
@@ -576,7 +576,7 @@ class VenueDiscoveryAbilities {
 	}
 
 	/**
-	 * Append only named, geographically verified Places results. Both the center
+	 * Prioritize named, geographically verified web leads. Both the center
 	 * lookup and name lookups spend the shared Places request budget.
 	 *
 	 * @param array  $search        Base Places results and request accounting.
@@ -587,7 +587,7 @@ class VenueDiscoveryAbilities {
 	 * @param int    $max_requests  Shared Places request ceiling.
 	 * @param int    $web_requests  Number of web-search ability calls made.
 	 */
-	private function appendWebPlaces( array &$search, string $token, string $city, string $location, int $radius, int $max_requests, int &$web_requests ): void {
+	private function mergeWebPlaces( array &$search, string $token, string $city, string $location, int $radius, int $max_requests, int &$web_requests ): void {
 		$ability = $this->getWebSearchAbility();
 		if ( null === $ability || ! is_callable( array( $ability, 'execute' ) ) ) {
 			return;
@@ -639,12 +639,6 @@ class VenueDiscoveryAbilities {
 			return;
 		}
 
-		$seen = array();
-		foreach ( $search['places'] as $place ) {
-			if ( $this->matchesRequestedLocation( $city, $this->extractAddressComponents( $place ) ) ) {
-				$seen[ $this->placeKey( $place ) ] = true;
-			}
-		}
 		$web_places = array();
 		$limit      = min( self::WEB_RESOLUTION_REQUESTS, $max_requests - $search['requests'] );
 		foreach ( array_slice( $names, 0, $limit, true ) as $key => $name ) {
@@ -664,29 +658,23 @@ class VenueDiscoveryAbilities {
 					continue;
 				}
 				$id = $this->placeKey( $place );
-				if ( ! isset( $seen[ $id ] ) ) {
+				if ( ! isset( $search['web_place_ids'][ $id ] ) ) {
 					$web_places[]                   = $place;
 					$search['web_place_ids'][ $id ] = true;
-					$seen[ $id ]                    = true;
 				}
 				break;
 			}
 		}
 
 		if ( ! empty( $web_places ) ) {
-			// Interleave so that the expansion's existing candidate cap sees both
-			// sources, without removing or reranking results within either source.
-			$base   = $search['places'];
-			$merged = array();
-			for ( $i = 0, $count = max( count( $base ), count( $web_places ) ); $i < $count; ++$i ) {
-				if ( isset( $base[ $i ] ) && empty( $search['web_place_ids'][ $this->placeKey( $base[ $i ] ) ] ) ) {
-					$merged[] = $base[ $i ];
-				}
-				if ( isset( $web_places[ $i ] ) ) {
-					$merged[] = $web_places[ $i ];
+			// Put the bounded web leads first so they fit under expansion's city cap.
+			// Keep source order and drop any base copy replaced by a web resolution.
+			foreach ( $search['places'] as $place ) {
+				if ( empty( $search['web_place_ids'][ $this->placeKey( $place ) ] ) ) {
+					$web_places[] = $place;
 				}
 			}
-			$search['places'] = $merged;
+			$search['places'] = $web_places;
 		}
 	}
 
