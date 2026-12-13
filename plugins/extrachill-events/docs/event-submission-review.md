@@ -10,6 +10,12 @@ Data Machine owns signature verification, scanner-safe GET confirmation, POST re
 
 If signing is unavailable, the review email still supplies wp-admin review links. Mail delivery failures retain the existing dispatch logging behavior; this change does not add a mail retry queue.
 
+## Intake normalization
+
+Before the upsert, the submission handler splits city/state/ZIP strings and full US addresses entered in the city field. When no state is provided, it can fill missing location fields from a single structured ticket listing matching the title, date, and typed venue. It does not overwrite a typed city or the location of a selected venue term. Listings that do not match, or cannot be read, do not supply location data.
+
+If the matching listing names a presenter but no billed performer, intake treats a lineup matching the presenter (or the generic `LA Hip-Hop DJs` placeholder) as organizer-presented. It keeps the organizer and sends no lineup for artist assignment. The bot must still corroborate the presenter, date, and city before approving.
+
 ## Events Bot review
 
 The review is a Data Machine agent workflow, not Extra Chill infrastructure. `EventSubmissionAutoReview` only wires it up: the workflow config, the resolver grant, the kill switch, the decision tool's guard rails, and the escalation fallback.
@@ -21,6 +27,8 @@ The review is a Data Machine agent workflow, not Extra Chill infrastructure. `Ev
 - `web_fetch`: Data Machine's global tool; reads the ticket/info page.
 - `events_get_event`, `events_get_venue`, `events_get_venue_events`, `events_query_events`: the `data-machine-events/get-event`, `get-venue`, `get-venue-events` and `query-events` abilities, projected as pipeline tools through `datamachine_ability_tool_projections`. They supply venue facts and duplicate lookups.
 - `events_bot_review_decision`: the `extrachill/events-bot-review-decision` ability (below).
+
+If the submitted source is blocked or just a homepage, the bot can use a specific event listing on the venue's official calendar or another ticket link from the event post. A homepage or the submission itself is not corroboration; if the checks cannot pass, approval remains blocked.
 
 **Policy.** Approve only when it is a real music event, the date is today or later, the ticket page corroborates artist, date and city, the venue term's city/state matches the submitted city and the source, and it is not a duplicate. Reject only clear junk: spam, non-music, abuse, or a past date. Otherwise escalate by leaving the action pending.
 

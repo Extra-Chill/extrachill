@@ -37,6 +37,10 @@ namespace DataMachineEvents\Core {
 		class Venue_Taxonomy {
 			private const STATES = array( 'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY' );
 
+			public static function address_has_street_component( string $address ): bool {
+				return 1 === preg_match( '/^\d+\s.*\b(?:st|blvd|ave|rd)\b/i', $address );
+			}
+
 			public static function extract_address_from_name( string $venue_name ): array {
 				if ( false === strpos( $venue_name, ',' ) ) {
 					return array();
@@ -128,6 +132,7 @@ namespace {
 namespace ExtraChillEvents\Tests\Unit\Abilities {
 
 	use ExtraChillEvents\Abilities\EventSubmissionAbilities;
+	use ExtraChillEvents\Abilities\EventSubmissionSource;
 	use PHPUnit\Framework\TestCase;
 	use ReflectionClass;
 	use WP_Term;
@@ -418,9 +423,9 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$this->assertSame( 'Recovery Room Tavern', $workflow['steps'][0]['handler_configs']['event_flyer']['venue_name'] );
 		}
 		/** Run the submission's venue pick and location split, then the workflow. */
-		private function submit_typed( array $submission, int $venue_term_id = 0 ): array {
+		private function submit_typed( array $submission, int $venue_term_id = 0, array $source_events = array() ): array {
 			$submission = $this->invoke( 'applyChosenVenue', $submission, $venue_term_id );
-			$submission = $this->invoke( 'splitTypedVenueLocation', $submission );
+			$submission = EventSubmissionSource::applyEvents( $this->invoke( 'splitTypedVenueLocation', $submission ), $source_events );
 			$result     = $this->invoke( 'executeDirect', $submission, null, '' );
 
 			$this->assertIsArray( $result );
@@ -482,7 +487,7 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 				$this->submission(
 					array(
 						'venue_name' => 'The Echo',
-						'event_city' => 'Los Angeles, CA',
+						'event_city' => 'Los Angeles, CA 90026',
 					)
 				)
 			);
@@ -491,7 +496,89 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$this->assertSame( 'CA', $call['initial_data']['submission']['venue_state'] );
 			$this->assertSame( 'Los Angeles', $call['initial_data']['venueCity'] );
 			$this->assertSame( 'CA', $call['initial_data']['venueState'] );
+			$this->assertSame( '90026', $call['initial_data']['venueZip'] );
+			$this->assertArrayNotHasKey( 'venueAddress', $call['initial_data'] );
 			$this->assertStringContainsString( "City: Los Angeles\nState: CA\n", self::ai_message( $call ) );
+		}
+
+		public function test_poppy_address_in_the_city_field_is_split_before_upsert(): void {
+			$call = $this->submit_typed(
+				$this->submission(
+					array(
+						'event_title' => '2 Chainz NYE',
+						'venue_name'  => 'Poppy',
+						'event_city'  => '755 N La Cienega Blvd, Los Angeles, CA 90069',
+					)
+				)
+			);
+
+			$this->assertSame( 'Poppy', $call['initial_data']['venue'] );
+			$this->assertSame( '755 N La Cienega Blvd', $call['initial_data']['venueAddress'] );
+			$this->assertSame( 'Los Angeles', $call['initial_data']['venueCity'] );
+			$this->assertSame( 'CA', $call['initial_data']['venueState'] );
+			$this->assertSame( '90069', $call['initial_data']['venueZip'] );
+		}
+
+		public function test_street_without_a_state_is_not_seeded_as_the_city(): void {
+			$call = $this->submit_typed( $this->submission( array( 'event_city' => '755 N La Cienega Blvd' ) ) );
+
+			$this->assertSame( '755 N La Cienega Blvd', $call['initial_data']['venueAddress'] );
+			$this->assertArrayNotHasKey( 'venueCity', $call['initial_data'] );
+		}
+
+		public function test_ticket_listing_disambiguates_stateless_hollywood_before_upsert(): void {
+			$submission = $this->submission(
+				array(
+					'event_title' => 'W Hollywood NYE',
+					'event_date'  => '2026-12-31',
+					'venue_name'  => 'W Hollywood',
+					'event_city'  => 'Hollywood',
+				)
+			);
+			$listing    = array(
+				'title'        => 'W Hollywood NYE',
+				'startDate'    => '2026-12-31',
+				'venue'        => 'W Hollywood',
+				'venueCity'    => 'Hollywood',
+				'venueState'   => 'CA',
+				'venueAddress' => '6250 Hollywood Blvd',
+			);
+			$other      = array_merge( $listing, array( 'venue' => 'Other venue', 'venueState' => 'FL' ) );
+			$call       = $this->submit_typed( $submission, 0, array( $other, $listing ) );
+			$this->assertSame( 'Hollywood', $call['initial_data']['venueCity'] );
+			$this->assertSame( 'CA', $call['initial_data']['venueState'] );
+			$this->assertSame( '6250 Hollywood Blvd', $call['initial_data']['venueAddress'] );
+
+			$call = $this->submit_typed( $submission, 0, array( $other ) );
+			$this->assertArrayNotHasKey( 'venueState', $call['initial_data'] );
+		}
+
+		public function test_presenter_and_placeholder_are_not_passed_to_upsert_as_artists(): void {
+			$listing = array(
+				'title'     => 'NYE Takeover',
+				'startDate' => '2026-12-31',
+				'venue'     => 'Minglewood Hall',
+				'organizer' => 'Rising Frequency',
+			);
+			foreach ( array( 'Rising Frequency', 'LA Hip-Hop DJs', 'Earnest Artist' ) as $lineup ) {
+				$submission = $this->submission(
+					array(
+						'event_title'  => $listing['title'],
+						'event_date'   => $listing['startDate'],
+						'venue_name'   => $listing['venue'],
+						'event_lineup' => $lineup,
+					)
+				);
+				$call       = $this->submit_typed( $submission, 0, array( $listing ) );
+				if ( 'Earnest Artist' === $lineup ) {
+					$this->assertSame( $lineup, $call['initial_data']['submission']['event_lineup'] );
+					continue;
+				}
+				$this->assertSame( 'Rising Frequency', $call['initial_data']['organizer'] );
+				$this->assertSame( '', $call['initial_data']['submission']['event_lineup'] );
+				$this->assertSame( 'skip', $call['workflow']['steps'][1]['handler_configs']['upsert_event']['taxonomy_artist_selection'] );
+				$this->assertStringNotContainsString( 'Lineup:', self::ai_message( $call ) );
+			}
 		}
 
 		public function test_plain_city_is_unchanged(): void {

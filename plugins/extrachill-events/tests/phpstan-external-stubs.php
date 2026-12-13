@@ -47,6 +47,17 @@ namespace DataMachineEvents\Core {
 	}
 }
 
+namespace DataMachineEvents\Steps\EventImport\Handlers\WebScraper\Extractors {
+
+	class JsonLdExtractor {
+
+		/** @return array<int, array<string, mixed>> */
+		public function extract( string $html, string $source_url ): array {
+			return array();
+		}
+	}
+}
+
 namespace {
 
 	/**

@@ -27,6 +27,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 require_once __DIR__ . '/SubmissionTrustPolicy.php';
+require_once __DIR__ . '/EventSubmissionSource.php';
 
 class EventSubmissionAbilities {
 
@@ -226,10 +227,9 @@ class EventSubmissionAbilities {
 		// handed to the upsert, which assigns that term directly.
 		$submission = $this->applyChosenVenue( $submission, absint( $input['venue_term_id'] ?? 0 ) );
 
-		// 3c. Split a typed "Venue, street, City, ST zip" blob and a
-		// "City, ST" city into clean fields (#2494), so the AI step, the
-		// review facts, and the venue term all see the bare venue name.
-		$submission = $this->splitTypedVenueLocation( $submission );
+		// 3c. Normalize typed venue fields, then fill gaps using a matched
+		// ticket listing before the upsert can create or match a venue.
+		$submission = EventSubmissionSource::enrich( $this->splitTypedVenueLocation( $submission ) );
 
 		// 4. Execute ephemeral workflow.
 		return $this->executeDirect( $submission, $flyer, $account_claim );
@@ -275,9 +275,9 @@ class EventSubmissionAbilities {
 	 * Venue_Taxonomy::extract_address_from_name(), the same parser the venue
 	 * upsert uses, so there is no second parser here. The clean name replaces
 	 * the typed one; address, state, and zip become submission fields, and an
-	 * empty city is filled from the address. A city typed as "City, ST" is
-	 * split into city and state through the same parser, given a placeholder
-	 * name segment (as Venue_Taxonomy::address_derived_city() does).
+	 * empty city is filled from the address. A city field containing a street
+	 * address or "City, ST ZIP" is parsed using the same parser, with a
+	 * placeholder venue name.
 	 *
 	 * Values the submitter typed in their own field win over values parsed
 	 * from another field. A chosen venue term is authoritative and skips the
@@ -295,13 +295,29 @@ class EventSubmissionAbilities {
 			return $submission;
 		}
 
-		// "City, ST" typed into the city field.
+		// A city/state/ZIP or a full address typed into the city field.
 		$city = trim( (string) ( $submission['event_city'] ?? '' ) );
 		if ( '' !== $city ) {
 			$parsed = $this->parseVenueAddress( 'venue, ' . $city );
-			if ( ! empty( $parsed['state'] ) && '' !== trim( (string) ( $parsed['city'] ?? '' ) ) && '' === trim( (string) ( $parsed['address'] ?? '' ) ) ) {
+			if ( ! empty( $parsed['state'] ) && ! empty( $parsed['city'] )
+				&& \DataMachineEvents\Core\Venue_Taxonomy::address_has_street_component( (string) $parsed['city'] ) ) {
+				// "Street, ST ZIP" has no locality; the parser puts Street in city.
+				$parsed['address'] = $parsed['city'];
+				$parsed['city']    = '';
+			} elseif ( ! $parsed && \DataMachineEvents\Core\Venue_Taxonomy::address_has_street_component( $city ) ) {
+				// A street without a state is still address evidence, not a city.
+				$parts  = array_map( 'trim', explode( ',', $city, 2 ) );
+				$parsed = array(
+					'address' => $parts[0],
+					'city'    => $parts[1] ?? '',
+				);
+			}
+			if ( isset( $parsed['city'] ) && ( ! empty( $parsed['state'] ) || ! empty( $parsed['address'] ) ) ) {
 				$submission['event_city'] = trim( (string) $parsed['city'] );
-				if ( '' === $submission['venue_state'] ) {
+				if ( '' === $submission['venue_address'] && ! empty( $parsed['address'] ) ) {
+					$submission['venue_address'] = trim( (string) $parsed['address'] );
+				}
+				if ( '' === $submission['venue_state'] && ! empty( $parsed['state'] ) ) {
 					$submission['venue_state'] = (string) $parsed['state'];
 				}
 				if ( '' === $submission['venue_zip'] && ! empty( $parsed['zip'] ) ) {
@@ -591,6 +607,11 @@ class EventSubmissionAbilities {
 			$initial_data['venue_term_id'] = (int) $submission['venue_term_id'];
 		} else {
 			$initial_data = array_merge( $initial_data, $this->buildVenueSourceEvidence( $submission ) );
+		}
+
+		if ( ! empty( $submission['organizer_presented'] ) ) {
+			$initial_data['organizer'] = $submission['organizer'];
+			$initial_data['performer'] = '';
 		}
 
 		$item_identifier = $this->resolveSubmissionItemIdentifier( $submission );
@@ -916,7 +937,8 @@ class EventSubmissionAbilities {
 
 		$default_prompt = 'You are processing an event submission. '
 			. 'Use the upsert_event tool to create the event with the details provided. '
-			. 'Do NOT ask for more information — use exactly what is given.';
+			. 'Do NOT ask for more information — use exactly what is given. '
+			. 'Do not guess a state or coordinates from a city name alone.';
 
 		$user_message = "Create this event using the upsert_event tool:\n\n";
 		if ( '' === (string) $submission['event_title'] || '' === (string) $submission['event_date'] ) {
@@ -945,7 +967,12 @@ class EventSubmissionAbilities {
 		if ( ! empty( $submission['venue_state'] ) ) {
 			$user_message .= "State: {$submission['venue_state']}\n";
 		}
-		if ( ! empty( $submission['event_lineup'] ) ) {
+		if ( ! empty( $submission['organizer'] ) ) {
+			$user_message .= "Organizer: {$submission['organizer']}\n";
+		}
+		if ( ! empty( $submission['organizer_presented'] ) ) {
+			$user_message .= "Organizer-presented event: leave performer and artist empty; do not infer a lineup.\n";
+		} elseif ( ! empty( $submission['event_lineup'] ) ) {
 			$user_message .= "Lineup: {$submission['event_lineup']}\n";
 		}
 		if ( ! empty( $submission['event_link'] ) ) {
@@ -962,15 +989,17 @@ class EventSubmissionAbilities {
 			'enabled_tools' => array( 'upsert_event' ),
 		);
 
+		$upsert_config = array(
+			'post_status'    => $this->submissionPostStatus( (int) $submission['user_id'], ! empty( $submission['authenticated'] ) ),
+			'include_images' => ! empty( $stored_flyer ),
+		);
+		if ( ! empty( $submission['organizer_presented'] ) ) {
+			$upsert_config['taxonomy_artist_selection'] = 'skip';
+		}
 		$steps[] = array(
 			'step_type'       => 'upsert',
 			'handler_slugs'   => array( 'upsert_event' ),
-			'handler_configs' => array(
-				'upsert_event' => array(
-					'post_status'    => $this->submissionPostStatus( (int) $submission['user_id'], ! empty( $submission['authenticated'] ) ),
-					'include_images' => ! empty( $stored_flyer ),
-				),
-			),
+			'handler_configs' => array( 'upsert_event' => $upsert_config ),
 		);
 
 		return array( 'steps' => $steps );

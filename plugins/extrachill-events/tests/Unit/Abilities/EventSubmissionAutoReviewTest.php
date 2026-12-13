@@ -157,6 +157,10 @@ namespace {
 	function get_post( $id ) {
 		return $GLOBALS['bot_posts'][ $id ] ?? null;
 	}
+	function wp_extract_urls( $content ) {
+		preg_match_all( '~https?://[^\s<"\']+~', $content, $matches );
+		return array_unique( $matches[0] );
+	}
 	function get_the_title( $id ) {
 		return get_post( $id )->post_title ?? '';
 	}
@@ -315,6 +319,40 @@ namespace {
 			foreach ( array( 'post_id: 1', 'Ernest Aines - Live in Baltimore', 'Performer(s): Ernest Aines', $this->date . ' 19:00:00', 'https://tickets.example.test/ernest-aines', 'Submitted city: Baltimore', 'Cathedral Street Hall (term_id 10)', 'Baltimore, MD' ) as $fact ) {
 				$this->assertStringContainsString( $fact, $step['user_message'] );
 			}
+		}
+
+		public function test_homepage_and_blocked_sources_prompt_an_event_specific_fallback(): void {
+			$primary = 'https://boychoir.example.test/';
+			$listing = 'https://box-office.example.test/boychoir-concert';
+
+			$GLOBALS['bot_meta'][1][ Bot::FACTS_META ]['info_url'] = $primary;
+			$GLOBALS['bot_posts'][1]->post_content                = "<p>$primary $listing</p>";
+			$GLOBALS['bot_venues'][10]['website']                 = 'https://venue.example.test/calendar';
+
+			$step = Bot::buildWorkflow( Bot::facts( 1 ) )['steps'][0];
+			$this->assertStringContainsString( 'blocked or only a homepage', $step['system_prompt'] );
+			$this->assertStringContainsString( 'Venue website (look for the official calendar): https://venue.example.test/calendar', $step['user_message'] );
+			$this->assertStringContainsString( 'Other URLs in submission (unverified): ' . $listing, $step['user_message'] );
+			$this->assertSame( 1, substr_count( $step['user_message'], $primary ) );
+
+			$checks  = $this->checks( 'pass', array( 'source_date' => array( 'status' => 'unknown' ) ) );
+			$refusal = $this->decide( 1, 'approve', $checks );
+			$this->assertSame( 'events_bot_checks_incomplete', $refusal->get_error_code() );
+			$this->assertSame( array(), $this->resolutions );
+		}
+
+		public function test_presenter_must_be_named_in_passing_source_evidence(): void {
+			$GLOBALS['bot_meta'][1][ Bot::FACTS_META ]['performer'] = '';
+			$GLOBALS['bot_meta'][1][ Bot::FACTS_META ]['organizer'] = 'Rising Frequency';
+			$step = Bot::buildWorkflow( Bot::facts( 1 ) )['steps'][0];
+			$this->assertStringContainsString( 'Organizer: Rising Frequency', $step['user_message'] );
+
+			$refusal = $this->decide( 1, 'approve', $this->checks() );
+			$this->assertSame( 'events_bot_presenter_uncorroborated', $refusal->get_error_code() );
+			$this->assertSame( array(), $this->resolutions );
+
+			$checks = $this->checks( 'pass', array( 'source_artist' => array( 'status' => 'pass', 'detail' => 'Eventbrite lists Rising Frequency as the presenter.' ) ) );
+			$this->assertTrue( $this->decide( 1, 'approve', $checks )['success'] );
 		}
 
 		public function test_tools_project_data_machine_events_read_abilities_and_decision_ability(): void {
