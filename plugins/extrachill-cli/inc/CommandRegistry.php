@@ -68,6 +68,7 @@ class CommandRegistry {
 			// Events commands.
 			'extrachill events'                           => Commands\Events\LocationCommand::class,
 			'extrachill events artist-coverage'           => Commands\Events\ArtistCoverageCommand::class,
+			'extrachill events artist-links'              => Commands\Events\ArtistLinksCommand::class,
 			'extrachill events guest-list'                => Commands\Events\GuestListCommand::class,
 			'extrachill events door-access'               => Commands\Events\DoorAccessCommand::class,
 			'extrachill events add-city'                  => Commands\Events\AddCityCommand::class,
