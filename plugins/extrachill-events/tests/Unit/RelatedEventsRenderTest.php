@@ -113,7 +113,7 @@ if ( ! function_exists( 'data_machine_events_render_taxonomy_badges' ) ) {
 	}
 }
 if ( ! function_exists( 'ec_icon' ) ) {
-	function ec_icon( $name ) {
+	function ec_icon( $name, $css_class = '' ) {
 		return '<svg data-icon="' . $name . '"></svg>';
 	}
 }
