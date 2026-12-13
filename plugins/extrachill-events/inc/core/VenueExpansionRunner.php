@@ -113,6 +113,7 @@ class VenueExpansionRunner {
 		$city                 = sanitize_text_field( (string) ( $params['city'] ?? '' ) );
 		$max_venues           = max( 1, min( 20, (int) ( $params['max_venues'] ?? 10 ) ) );
 		$qualification_budget = max( 0, min( $max_venues, (int) ( $params['qualification_budget'] ?? $max_venues ) ) );
+		$max_verdict_age_days = (int) ( $params['max_verdict_age_days'] ?? 30 );
 		$country              = strtoupper( sanitize_text_field( (string) ( $params['country'] ?? '' ) ) );
 		$request_delay_ms     = max( 0, min( 10000, (int) ( $params['request_delay_ms'] ?? 0 ) ) );
 		$time_budget          = self::normalizeTimeBudget( $params['time_budget_seconds'] ?? null );
@@ -197,7 +198,22 @@ class VenueExpansionRunner {
 				return $this->fail( $report, (string) $discovery->get_error_code(), $discovery->get_error_message() );
 			}
 
-			$venues                                = array_values( array_slice( (array) ( $discovery['venues'] ?? array() ), 0, $max_venues ) );
+			// Keep scanning in discovery order until the cap is filled with eligible candidates.
+			$venues = array();
+			foreach ( (array) ( $discovery['venues'] ?? array() ) as $candidate ) {
+				if ( ! is_array( $candidate ) ) {
+					continue;
+				}
+				if ( ( $params['skip_existing'] ?? true ) && $this->isCurrentCandidate( $candidate, $max_verdict_age_days ) ) {
+					++$report['counts']['skipped'];
+					continue;
+				}
+				$venues[] = $candidate;
+				if ( count( $venues ) >= $max_venues ) {
+					break;
+				}
+			}
+
 			$start_index                           = 0;
 			$report['counts']['discovered']        = count( $venues );
 			$report['rate']['discovery_used']      = 1;
@@ -264,7 +280,7 @@ class VenueExpansionRunner {
 			}
 
 			$prior = ( $this->latest_verdict )( $website );
-			if ( is_array( $prior ) && $this->isReusableVerdict( $prior, (int) ( $params['max_verdict_age_days'] ?? 30 ) ) ) {
+			if ( is_array( $prior ) && $this->isReusableVerdict( $prior, $max_verdict_age_days ) ) {
 				$qualification         = $prior;
 				$row['status']         = $is_known ? 'known_skipped_current' : 'resumed_verdict';
 				$row['current_reason'] = 'fresh_verdict';
@@ -625,6 +641,26 @@ class VenueExpansionRunner {
 			}
 		}
 		return $this->flows_by_url[ $canonical ] ?? null;
+	}
+
+	/** Whether a candidate has a flow or a current verdict with no remaining work. */
+	private function isCurrentCandidate( array $venue, int $max_age_days ): bool {
+		$website = esc_url_raw( (string) ( $venue['website'] ?? '' ) );
+		if ( '' === $website ) {
+			return false;
+		}
+		if ( is_array( $this->findExistingFlow( $website ) ) ) {
+			return true;
+		}
+
+		$prior = ( $this->latest_verdict )( $website );
+		if ( ! is_array( $prior ) || ! $this->isReusableVerdict( $prior, $max_age_days ) ) {
+			return false;
+		}
+
+		// A structured verdict without a flow is a checkpoint, not finished work.
+		return QualifyVerdict::QUALIFIED_STRUCTURED !== ( $prior['verdict'] ?? '' )
+			|| is_array( $this->findExistingFlow( esc_url_raw( (string) ( $prior['events_url'] ?? $website ) ) ) );
 	}
 
 	/** Reuse only current, recent verdicts as safe resumable checkpoints. */

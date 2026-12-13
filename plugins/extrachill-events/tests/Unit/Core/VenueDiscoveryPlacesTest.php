@@ -10,9 +10,12 @@
 namespace ExtraChillEvents\Tests\Unit\Core;
 
 use ExtraChillEvents\Abilities\VenueDiscoveryAbilities;
+use ExtraChillEvents\Core\QualifyVerdict;
+use ExtraChillEvents\Core\VenueExpansionRunner;
 use PHPUnit\Framework\TestCase;
 
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/VenueDiscoveryAbilities.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/VenueExpansionRunner.php';
 
 /**
  * Discovery double with mocked Places HTTP, token, and venue taxonomy.
@@ -450,14 +453,68 @@ class VenueDiscoveryPlacesTest extends TestCase {
 
 		$result = $ability->executeDiscoverVenues( array( 'city' => 'Florence, SC', 'query' => 'music venues', 'preset' => 'small-town', 'radius' => 10 ) );
 
-		$this->assertSame( array( 'Civic Auditorium', 'Wild Heart Brewing', 'Second Auditorium', "Apple Annie's" ), $this->names( $result ) );
-		$this->assertSame( 'Hartsville', $result['venues'][1]['city'] );
-		$this->assertSame( '100 Main Street, Hartsville, SC', $result['venues'][1]['address'] );
-		$this->assertSame( 'https://example.org', $result['venues'][1]['website'] );
+		$this->assertSame( array( 'Wild Heart Brewing', "Apple Annie's", 'The Civic Auditorium', 'Second Auditorium' ), $this->names( $result ) );
+		$this->assertSame( 'Hartsville', $result['venues'][0]['city'] );
+		$this->assertSame( '100 Main Street, Hartsville, SC', $result['venues'][0]['address'] );
+		$this->assertSame( 'https://example.org', $result['venues'][0]['website'] );
 		$this->assertSame( 7, $result['requests'] );
 		$this->assertSame( 3, $result['web_search_requests'] );
 		$this->assertSame( 'live music in Florence, SC', $ability->web_search->inputs[0]['query'] );
 		$this->assertSame( "Apple Annie's, Florence, SC", $ability->requests[3]['textQuery'] );
+	}
+
+	public function test_small_town_web_leads_reach_qualification_under_city_cap(): void {
+		$discovery = new VenueDiscoveryPlacesDouble();
+		$base      = array();
+		foreach ( range( 1, 40 ) as $i ) {
+			$base[] = array( 'websiteUri' => "https://places-{$i}.test" ) + $this->florence( "places-{$i}", "Places Venue {$i}" );
+		}
+		$discovery->responses = array(
+			$this->ok( array_slice( $base, 0, 20 ), 'next' ),
+			$this->ok( array_slice( $base, 20 ) ),
+			$this->ok( array( $this->florence( 'city', 'Florence' ) + array( 'types' => array( 'locality' ) ) ) ),
+		);
+		$web_rows  = array();
+		$web_names = array();
+		foreach ( range( 'A', 'D' ) as $letter ) {
+			$web_rows[] = array( 'title' => "Tavern {$letter}", 'snippet' => "Music at Bar {$letter} on Friday." );
+			foreach ( array( 'Bar', 'Tavern' ) as $type ) {
+				$name                   = "{$type} {$letter}";
+				$web_names[]            = $name;
+				$slug                   = strtolower( "{$type}-{$letter}" );
+				$discovery->responses[] = $this->ok( array( array( 'websiteUri' => "https://{$slug}.test" ) + $this->florence( $slug, $name ) ) );
+			}
+		}
+		$discovery->web_search = $this->webSearch( $web_rows );
+		$callbacks             = array(
+			'extrachill/add-city'        => static fn(): array => array( 'pipeline_id' => 9 ),
+			'extrachill/discover-venues' => \Closure::fromCallable( array( $discovery, 'executeDiscoverVenues' ) ),
+			'extrachill/qualify-venue'   => static fn( array $input ): array => array(
+				'verdict'    => QualifyVerdict::QUALIFIED_STRUCTURED,
+				'events_url' => $input['url'] . '/events',
+			),
+			'extrachill/add-venue'       => static fn(): array => array( 'flow_id' => 42 ),
+		);
+		$runner                = new VenueExpansionRunner(
+			static function ( string $name ) use ( $callbacks ) {
+				return new class( $callbacks[ $name ] ) {
+					public function __construct( private \Closure $callback ) {}
+
+					public function execute( array $input ): array|\WP_Error {
+						return ( $this->callback )( $input );
+					}
+				};
+			},
+			static fn(): ?array => null,
+			static fn(): ?array => null
+		);
+		$report                = $runner->runCity( array( 'city' => 'Florence, SC', 'preset' => 'small-town', 'max_venues' => 15 ) );
+
+		$this->assertSame( 'completed', $report['status'] );
+		$this->assertSame( 3, $report['rate']['web_search_requests'] );
+		$this->assertSame( 15, $report['counts']['qualified'] );
+		$this->assertSame( 15, $report['rate']['qualification_used'] );
+		$this->assertSame( $web_names, array_slice( array_column( $report['venues'], 'name' ), 0, 8 ) );
 	}
 
 	public function test_web_and_places_budgets_bound_searches_and_resolution(): void {
