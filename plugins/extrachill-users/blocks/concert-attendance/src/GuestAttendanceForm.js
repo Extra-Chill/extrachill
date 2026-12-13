@@ -104,7 +104,7 @@ const GuestAttendanceForm = ( {
 		return (
 			<div className="notice notice-success" role="status">
 				{ __(
-					'Check your inbox and tap Confirm to lock in your spot.',
+					'Check your inbox and tap Confirm, and we will remind you before the show.',
 					'extrachill-users'
 				) }
 			</div>
@@ -123,7 +123,7 @@ const GuestAttendanceForm = ( {
 		>
 			<label htmlFor={ emailId }>
 				{ __(
-					'Enter your email to save your spot.',
+					'Enter your email and we will remind you before the show.',
 					'extrachill-users'
 				) }
 			</label>
@@ -163,7 +163,7 @@ const GuestAttendanceForm = ( {
 			<button type="submit" className="button-1" disabled={ sending }>
 				{ sending
 					? __( 'Sending…', 'extrachill-users' )
-					: __( 'Save my spot', 'extrachill-users' ) }
+					: __( 'Remind me', 'extrachill-users' ) }
 			</button>{ ' ' }
 			<button type="button" className="button-3" onClick={ onLogin }>
 				{ __( 'Log in instead', 'extrachill-users' ) }

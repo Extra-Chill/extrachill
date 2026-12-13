@@ -608,7 +608,7 @@ function ec_users_send_guest_attendance_confirm_email( int $user_id, string $ema
 		array(
 			'to'        => $email,
 			/* translators: %s: Event title. */
-			'subject'   => sprintf( __( 'Confirm your spot at %s', 'extrachill-users' ), $title ),
+			'subject'   => sprintf( __( 'Confirm you\'re going to %s', 'extrachill-users' ), $title ),
 			'from_name' => 'Extra Chill',
 			'template'  => 'extrachill/branded',
 			'context'   => array(
@@ -663,7 +663,7 @@ function ec_users_guest_attendance_confirm_page( string $token, bool $is_post ):
 
 		return array(
 			/* translators: %s: Event title. */
-			'title'       => sprintf( __( 'Confirm your spot at %s?', 'extrachill-users' ), $title ),
+			'title'       => sprintf( __( 'Confirm you\'re going to %s?', 'extrachill-users' ), $title ),
 			'message'     => __( 'This saves the show to your Extra Chill account.', 'extrachill-users' ),
 			'action_html' => $form,
 		);
