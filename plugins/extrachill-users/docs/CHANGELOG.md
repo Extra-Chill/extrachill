@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.89.1] - 2026-12-13
+
+### Fixed
+- guest Going copy promises a reminder, not a reserved spot
+
 ## [0.89.0] - 2026-12-11
 
 ### Added
