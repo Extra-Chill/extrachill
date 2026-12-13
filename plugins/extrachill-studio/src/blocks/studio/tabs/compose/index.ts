@@ -37,6 +37,7 @@ import {
 	registerComposeInstance,
 } from './cross-site-middleware';
 import { installChatRefreshAdapter } from './refresh-adapter';
+import { installComposeMediaUploadGuard } from './media-upload-guard';
 import { openComposePreview } from './preview';
 import type { AutosavePreviewResponse, ComposeSnapshot } from './preview';
 import { recoverDraftContent } from './draft-recovery';
@@ -724,7 +725,11 @@ const ComposePane = ( props: StudioPaneProps ): ReactElement => {
 	// calls (which we can't mark at their source); the pane's own calls are
 	// additionally tagged via composeApiFetch so they route to main even if the
 	// count were somehow zero. See Extra-Chill/extrachill-studio#106.
+	// The Media Library guard is installed alongside it: the `wp.media` modal
+	// uploads via async-upload.php (not apiFetch), so it would bypass the
+	// middleware and land images on Studio. Idempotent; see #2433.
 	useEffect( () => {
+		installComposeMediaUploadGuard();
 		const dispose = registerComposeInstance();
 		return dispose;
 	}, [] );

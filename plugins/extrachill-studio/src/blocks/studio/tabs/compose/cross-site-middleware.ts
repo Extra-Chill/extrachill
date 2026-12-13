@@ -20,6 +20,14 @@
  * land in main's media library — not Studio's — avoiding the cross-site
  * attachment migration problem.
  *
+ * The `wp.media` Media Library modal is the exception. It uploads with
+ * plupload to `/wp-admin/async-upload.php` and browses through
+ * `admin-ajax.php?action=query-attachments` on the local Studio site, so it
+ * never passes through apiFetch and this middleware cannot redirect it.
+ * `media-upload-guard.ts` closes that path. It replaces the editor's
+ * `editor.MediaUpload` component with a null renderer while Compose is in
+ * use, so the modal is never offered. See Extra-Chill/extrachill#2433.
+ *
  * ## Why this is NOT gated by a lifecycle-toggled global (regression #106)
  *
  * The original implementation gated the rewrite on a module-level `active`
