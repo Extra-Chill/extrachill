@@ -560,7 +560,8 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 				'venue'     => 'Minglewood Hall',
 				'organizer' => 'Rising Frequency',
 			);
-			foreach ( array( 'Rising Frequency', 'LA Hip-Hop DJs', 'Earnest Artist' ) as $lineup ) {
+			$listing['description'] = 'Featuring Earnest Artist, presented by Rising Frequency.';
+			foreach ( array( 'Rising Frequency', 'Local DJs', 'Earnest Artist', 'Rising Frequency, Earnest Artist' ) as $lineup ) {
 				$submission = $this->submission(
 					array(
 						'event_title'  => $listing['title'],
@@ -570,7 +571,7 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 					)
 				);
 				$call       = $this->submit_typed( $submission, 0, array( $listing ) );
-				if ( 'Earnest Artist' === $lineup ) {
+				if ( str_contains( $lineup, 'Earnest Artist' ) ) {
 					$this->assertSame( $lineup, $call['initial_data']['submission']['event_lineup'] );
 					continue;
 				}
@@ -579,6 +580,25 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 				$this->assertSame( 'skip', $call['workflow']['steps'][1]['handler_configs']['upsert_event']['taxonomy_artist_selection'] );
 				$this->assertStringNotContainsString( 'Lineup:', self::ai_message( $call ) );
 			}
+		}
+
+		public function test_structured_performer_prevents_organizer_presented_reclassification(): void {
+			$listing = array(
+				'title'     => 'NYE Takeover',
+				'startDate' => '2026-12-31',
+				'venue'     => 'Minglewood Hall',
+				'performer' => 'Earnest Artist',
+				'organizer' => 'Rising Frequency',
+			);
+			$submission = $this->submission(
+				array(
+					'event_title'  => $listing['title'],
+					'event_date'   => $listing['startDate'],
+					'venue_name'   => $listing['venue'],
+					'event_lineup' => 'Rising Frequency',
+				)
+			);
+			$this->assertSame( $submission, EventSubmissionSource::applyEvents( $submission, array( $listing ) ) );
 		}
 
 		public function test_plain_city_is_unchanged(): void {

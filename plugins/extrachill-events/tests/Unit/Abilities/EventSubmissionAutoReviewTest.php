@@ -101,7 +101,7 @@ namespace DataMachine\Abilities {
 			return $GLOBALS['bot_acting_agent'] ?? null;
 		}
 		public static function can_manage(): bool {
-			return false;
+			return $GLOBALS['bot_manager'];
 		}
 	}
 }
@@ -154,6 +154,37 @@ namespace {
 	function get_option( $name, $default = false ) {
 		return $GLOBALS['bot_options'][ $name ] ?? $default;
 	}
+	function get_site_option( $name, $default = false ) {
+		return $GLOBALS['bot_site_options'][ $name ] ?? $default;
+	}
+	function add_option( $name, $value, $deprecated, $autoload ) {
+		$GLOBALS['bot_options'][ $name ] ??= $value;
+	}
+	function wp_salt( $scheme ) {
+		return 'unit-test-salt';
+	}
+	function get_posts( $args ) {
+		$ids = array();
+		foreach ( $GLOBALS['bot_posts'] as $id => $post ) {
+			if ( $args['post_type'] !== $post->post_type || $args['post_status'] !== $post->post_status || in_array( $id, $args['post__not_in'], true ) ) {
+				continue;
+			}
+			foreach ( $args['meta_query'] as $meta ) {
+				if ( 0 !== strcasecmp( $meta['value'], get_post_meta( $id, $meta['key'], true ) ) ) {
+					continue 2;
+				}
+			}
+			$ids[] = $id;
+		}
+		return array_slice( $ids, 0, $args['posts_per_page'] );
+	}
+	class WP_Post {
+		public int $ID;
+		public string $post_type;
+		public string $post_status;
+		public string $post_title;
+		public string $post_content = '';
+	}
 	function get_post( $id ) {
 		return $GLOBALS['bot_posts'][ $id ] ?? null;
 	}
@@ -170,8 +201,48 @@ namespace {
 	function update_post_meta( $id, $key, $value ) {
 		$GLOBALS['bot_meta'][ $id ][ $key ] = $value;
 	}
-	function wp_get_post_terms( $id, $taxonomy, $args ) {
-		return $GLOBALS['bot_terms'][ $id ] ?? array();
+	function add_post_meta( $id, $key, $value ) {
+		$GLOBALS['bot_meta'][ $id ][ $key ][] = $value;
+		return 1;
+	}
+	function wp_get_post_terms( $id, $taxonomy, $args = array() ) {
+		return 'artist' === $taxonomy ? ( $GLOBALS['bot_artists'][ $id ] ?? array() ) : ( $GLOBALS['bot_terms'][ $id ] ?? array() );
+	}
+	function get_objects_in_term( $term_id, $taxonomy ) {
+		return array_keys( array_filter( $GLOBALS['bot_terms'], static fn( $terms ) => in_array( $term_id, $terms, true ) ) );
+	}
+	function get_term_meta( $term_id, $key, $single ) {
+		return $GLOBALS['bot_venues'][ $term_id ][ substr( $key, 7 ) ] ?? '';
+	}
+	function update_term_meta( $term_id, $key, $value ) {
+		$GLOBALS['bot_venues'][ $term_id ][ substr( $key, 7 ) ] = $value;
+		return true;
+	}
+	function sanitize_text_field( $text ) {
+		return trim( strip_tags( $text ) );
+	}
+	function esc_url_raw( $url, $schemes ) {
+		return in_array( parse_url( $url, PHP_URL_SCHEME ), $schemes, true ) ? $url : '';
+	}
+	function wp_parse_url( $url, $component ) {
+		return parse_url( $url, $component );
+	}
+	function wp_slash( $value ) {
+		return $value;
+	}
+	function parse_blocks( $content ) {
+		return json_decode( $content, true ) ?: array();
+	}
+	function serialize_blocks( $blocks ) {
+		return json_encode( $blocks );
+	}
+	function wp_update_post( $post, $wp_error ) {
+		$GLOBALS['bot_posts'][ $post['ID'] ]->post_content = $post['post_content'];
+		return $post['ID'];
+	}
+	function wp_remove_object_terms( $post_id, $terms, $taxonomy ) {
+		$GLOBALS['bot_artists'][ $post_id ] = array_values( array_filter( $GLOBALS['bot_artists'][ $post_id ], static fn( $term ) => ! in_array( $term->term_id, $terms, true ) ) );
+		return true;
 	}
 	function get_terms( $args ) {
 		$GLOBALS['bot_term_queries'][] = $args;
@@ -192,7 +263,7 @@ namespace {
 	}
 	function is_email( $email ) {
 		$GLOBALS['bot_email_checks'][] = $email;
-		return false;
+		return 'admin@example.test' !== $email && filter_var( $email, FILTER_VALIDATE_EMAIL );
 	}
 	function __( $text ) {
 		return $text;
@@ -201,6 +272,8 @@ namespace {
 
 	use ExtraChillEvents\Abilities\EventSubmissionApproval as Approval;
 	use ExtraChillEvents\Abilities\EventSubmissionAutoReview as Bot;
+	use ExtraChillEvents\Abilities\EventSubmissionCorrection as Correction;
+	use ExtraChillEvents\Abilities\SubmissionTrustPolicy as Trust;
 
 	final class EventSubmissionAutoReviewTest extends \PHPUnit\Framework\TestCase {
 		private array $resolutions = array();
@@ -218,6 +291,10 @@ namespace {
 				),
 			);
 			$GLOBALS['bot_options']                = array();
+			$GLOBALS['bot_site_options']           = array();
+			$GLOBALS['bot_manager']                = false;
+			$GLOBALS['bot_artists']                = array();
+			$GLOBALS['bot_meta']                   = array();
 			$GLOBALS['bot_abilities']              = array();
 			$GLOBALS['bot_run_as']                 = array();
 			$GLOBALS['bot_agent_context']          = array();
@@ -253,13 +330,15 @@ namespace {
 
 		/** Post 790345 shape: "Ernest Aines - Live in Baltimore", typed city Baltimore. */
 		private function submission( int $id, int $venue_term, string $date ): void {
-			$GLOBALS['bot_posts'][ $id ] = (object) array(
-				'ID'          => $id,
-				'post_type'   => 'data_machine_events',
-				'post_status' => 'pending',
-				'post_title'  => 'Ernest Aines - Live in Baltimore',
-			);
+			$post                        = new WP_Post();
+			$post->ID                    = $id;
+			$post->post_type             = 'data_machine_events';
+			$post->post_status           = 'pending';
+			$post->post_title            = 'Ernest Aines - Live in Baltimore';
+			$GLOBALS['bot_posts'][ $id ] = $post;
 			$GLOBALS['bot_meta'][ $id ]  = array(
+				'_datamachine_event_source'    => 'event_submission',
+				'_datamachine_submitter_email' => 'guest@example.test',
 				Approval::ACTION_META => 'act_' . $id,
 				Bot::FACTS_META       => array(
 					'title'     => 'Ernest Aines - Live in Baltimore',
@@ -310,7 +389,7 @@ namespace {
 			$this->assertSame( 'ai', $step['step_type'] );
 			$this->assertSame( Bot::POLICY, $step['system_prompt'] );
 			$this->assertSame(
-				array( 'web_fetch', 'events_get_event', 'events_get_venue', 'events_get_venue_events', 'events_query_events', 'events_bot_review_decision' ),
+				array( 'web_fetch', 'events_get_event', 'events_get_venue', 'events_get_venue_events', 'events_query_events', 'events_bot_correct_submission', 'events_bot_review_decision' ),
 				$step['enabled_tools']
 			);
 			foreach ( array( 'APPROVE only', 'REJECT only clear junk', 'ESCALATE', 'web_fetch', 'events_bot_review_decision' ) as $policy ) {
@@ -363,13 +442,18 @@ namespace {
 				'events_get_venue'           => 'data-machine-events/get-venue',
 				'events_get_venue_events'    => 'data-machine-events/get-venue-events',
 				'events_query_events'        => 'data-machine-events/query-events',
-				'events_bot_review_decision' => Bot::DECISION_ABILITY,
+				'events_bot_review_decision'    => Bot::DECISION_ABILITY,
+				'events_bot_correct_submission' => Bot::CORRECT_ABILITY,
 			) as $tool => $ability ) {
 				$this->assertSame( $ability, $tools[ $tool ]['ability'] );
 				$this->assertSame( array( 'pipeline' ), $tools[ $tool ]['modes'] );
 			}
 			Bot::registerAbility();
 			$this->assertSame( array( 'post_id', 'decision', 'rationale', 'checks' ), $GLOBALS['bot_registered'][ Bot::DECISION_ABILITY ]['input_schema']['required'] );
+			$correct = $GLOBALS['bot_registered'][ Bot::CORRECT_ABILITY ];
+			$this->assertSame( array( 'post_id', 'field', 'value', 'evidence' ), $correct['input_schema']['required'] );
+			$this->assertFalse( $correct['meta']['show_in_rest'] );
+			$this->assertSame( $GLOBALS['bot_registered'][ Bot::DECISION_ABILITY ]['permission_callback'], $correct['permission_callback'] );
 		}
 
 		public function test_queue_runs_execute_workflow_owned_by_events_bot(): void {
@@ -778,6 +862,114 @@ namespace {
 			$this->assertFalse( Bot::isBotResolver( 'system_task:0' ) );
 			$GLOBALS['bot_options'][ Bot::AGENT_OPTION ] = 'custom-bot';
 			$this->assertSame( 'custom-bot', Bot::agentSlug() );
+		}
+
+		private function correct( string $field, string $value, string $evidence = 'Official listing: Cathedral Street Hall, Baltimore, MD.' ) {
+			return Correction::apply( compact( 'field', 'value', 'evidence' ) + array( 'post_id' => 1 ) );
+		}
+
+		public function test_venue_corrections_are_applied_before_approval_and_audited(): void {
+			$GLOBALS['bot_acting_agent']                            = 6;
+			$GLOBALS['bot_venues'][10]['city']                      = '811 Cathedral St';
+			$GLOBALS['bot_venues'][10]['state']                     = '';
+			$GLOBALS['bot_meta'][1][ Bot::FACTS_META ]['city']       = '811 Cathedral St';
+			foreach ( array( 'venue_city' => 'Baltimore', 'venue_state' => 'MD', 'venue_address' => '815 Cathedral St' ) as $field => $value ) {
+				$this->assertSame( array( $field ), $this->correct( $field, $value, '815 Cathedral St, Baltimore, MD' )['corrected_fields'] );
+			}
+			$this->assertSame( '815 Cathedral St', Bot::facts( 1 )['venue_address'] );
+			$this->assertSame( 'MD', Bot::facts( 1 )['venue_state'] );
+			$this->assertTrue( $this->decide( 1, 'approve', $this->checks() )['success'] );
+			$corrections = get_post_meta( 1, Bot::REVIEW_META, true )['corrections'];
+			$this->assertSame( array( 'venue_city', 'venue_state', 'venue_address' ), array_column( $corrections, 'field' ) );
+			$this->assertSame( '811 Cathedral St', $corrections[0]['old_value'] );
+			$this->assertSame( 'Baltimore', $corrections[0]['new_value'] );
+			$this->assertSame( '815 Cathedral St, Baltimore, MD', $corrections[0]['evidence'] );
+			$this->assertGreaterThan( 0, $corrections[0]['time'] );
+		}
+
+		public function test_ticket_and_organizer_corrections_update_the_canonical_block(): void {
+			$GLOBALS['bot_manager'] = true;
+			$post = get_post( 1 );
+			$post->post_content = serialize_blocks(
+				array( array( 'blockName' => 'data-machine-events/event-details', 'attrs' => array( 'performer' => 'Ernest Aines', 'ticketUrl' => 'https://example.test/old' ) ) )
+			);
+			$GLOBALS['bot_artists'][1] = array( (object) array( 'term_id' => 9, 'name' => 'Ernest Aines' ), (object) array( 'term_id' => 7, 'name' => 'Other Act' ) );
+			$this->assertSame( 'events_bot_performer_not_organizer', $this->correct( 'performer', 'Other Act' )->get_error_code() );
+			$ticket = 'https://example.test/tickets?ref=S%26B';
+			$this->assertSame( array( 'ticket_url' ), $this->correct( 'ticket_url', $ticket, $ticket )['corrected_fields'] );
+			$this->assertSame( array( 'performer', 'artist_terms', 'organizer' ), $this->correct( 'performer', 'Ernest Aines', 'Presented by Ernest Aines' )['corrected_fields'] );
+			$attrs = parse_blocks( $post->post_content )[0]['attrs'];
+			$this->assertSame( $ticket, $attrs['ticketUrl'] );
+			$this->assertSame( '', $attrs['performer'] );
+			$this->assertSame( 'Ernest Aines', $attrs['organizer'] );
+			$this->assertSame( array( 7 ), array_column( $GLOBALS['bot_artists'][1], 'term_id' ) );
+			$this->assertSame( 'events_bot_presenter_uncorroborated', $this->decide( 1, 'approve', $this->checks() )->get_error_code() );
+		}
+
+		public function test_correction_permissions_and_bounds(): void {
+			$this->assertSame( 'events_bot_correction_forbidden', $this->correct( 'venue_city', 'Baltimore' )->get_error_code() );
+			$GLOBALS['bot_acting_agent'] = 6;
+			$this->assertSame( 'events_bot_invalid_correction_field', $this->correct( 'title', 'New title' )->get_error_code() );
+			$this->assertSame( 'events_bot_missing_correction_evidence', $this->correct( 'venue_city', 'Baltimore', '' )->get_error_code() );
+			$this->assertSame( 'events_bot_invalid_ticket_url', $this->correct( 'ticket_url', 'javascript:alert(1)' )->get_error_code() );
+			get_post( 1 )->post_status = 'publish';
+			$this->assertSame( 'events_bot_not_pending', $this->correct( 'venue_city', 'Baltimore' )->get_error_code() );
+			$this->assertSame( array(), Correction::history( 1 ) );
+		}
+
+		public function test_shared_venue_is_not_changed_and_requires_escalation(): void {
+			$GLOBALS['bot_acting_agent'] = 6;
+			$this->submission( 2, 10, $this->date );
+			$this->assertSame( 'events_bot_shared_venue', $this->correct( 'venue_city', 'Annapolis' )->get_error_code() );
+			$this->assertSame( 'Baltimore', $GLOBALS['bot_venues'][10]['city'] );
+			$this->assertSame( 'events_bot_correction_requires_escalation', $this->decide( 1, 'approve', $this->checks() )->get_error_code() );
+			$this->assertSame( 'escalate', get_post_meta( 1, Bot::REVIEW_META, true )['decision'] );
+			$this->assertSame( array(), $this->resolutions );
+		}
+
+		private function repeatHistory( int $approvals ): void {
+			for ( $id = 2; $id <= $approvals + 1; ++$id ) {
+				$this->submission( $id, 20, $this->date );
+				get_post( $id )->post_status = 'publish';
+			}
+		}
+
+		private function unreadableChecks(): array {
+			return $this->checks( 'pass', array( 'source_date' => array( 'status' => 'unknown', 'reason' => 'source_unreadable', 'detail' => 'Ticket page denied access; no readable alternate listing.' ) ) );
+		}
+
+		public function test_repeat_trust_is_off_by_default(): void {
+			$this->repeatHistory( 3 );
+			$this->assertSame( 'events_bot_checks_incomplete', $this->decide( 1, 'approve', $this->unreadableChecks() )->get_error_code() );
+		}
+
+		public function test_repeat_trust_requires_enough_approved_submissions_from_the_same_email(): void {
+			$GLOBALS['bot_site_options'][ Trust::REPEAT_OPTION ] = array( 'enabled' => true, 'minimum_approvals' => 4 );
+			$this->repeatHistory( 6 );
+			$GLOBALS['bot_meta'][5]['_datamachine_submitter_email'] = 'other@example.test';
+			$GLOBALS['bot_meta'][6]['_datamachine_event_source'] = 'venue_import';
+			get_post( 7 )->post_status = 'pending';
+			$this->assertSame( 'events_bot_checks_incomplete', $this->decide( 1, 'approve', $this->unreadableChecks() )->get_error_code() );
+		}
+
+		public function test_repeat_trust_refuses_a_submitter_with_prior_rejection(): void {
+			$GLOBALS['bot_site_options'][ Trust::REPEAT_OPTION ] = array( 'enabled' => true );
+			$this->repeatHistory( 4 );
+			get_post( 5 )->post_status = 'trash';
+			$this->assertSame( 'events_bot_checks_incomplete', $this->decide( 1, 'approve', $this->unreadableChecks() )->get_error_code() );
+			Trust::recordRejection( 5 );
+			unset( $GLOBALS['bot_posts'][5], $GLOBALS['bot_meta'][5] );
+			$this->assertSame( 'events_bot_checks_incomplete', $this->decide( 1, 'approve', $this->unreadableChecks() )->get_error_code() );
+		}
+
+		public function test_eligible_repeat_submitter_can_only_waive_unreadable_source_checks(): void {
+			$GLOBALS['bot_site_options'][ Trust::REPEAT_OPTION ] = array( 'enabled' => true );
+			$this->repeatHistory( 3 );
+			$checks = $this->unreadableChecks();
+			foreach ( array( 'source_city' => array( 'status' => 'fail' ), 'source_artist' => array( 'status' => 'unknown' ), 'not_duplicate' => $checks['source_date'] ) as $name => $check ) {
+				$this->assertSame( 'events_bot_checks_incomplete', $this->decide( 1, 'approve', array_merge( $checks, array( $name => $check ) ) )->get_error_code() );
+			}
+			$this->assertTrue( $this->decide( 1, 'approve', $checks )['success'] );
 		}
 
 		public function test_non_pending_posts_are_left_alone(): void {

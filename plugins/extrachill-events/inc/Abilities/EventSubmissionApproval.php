@@ -80,8 +80,10 @@ final class EventSubmissionApproval {
 			|| ! is_object( $decision ) || ! method_exists( $decision, 'is_rejected' ) || ! $decision->is_rejected() ) {
 			return;
 		}
-		$input  = (array) $action->get_apply_input();
-		$result = self::resolvePost( (int) ( $input['post_id'] ?? 0 ), 'trash' );
+		$input = (array) $action->get_apply_input();
+		$id    = (int) ( $input['post_id'] ?? 0 );
+		SubmissionTrustPolicy::recordRejection( $id );
+		$result = self::resolvePost( $id, 'trash' );
 		if ( is_wp_error( $result ) ) {
 			do_action(
 				'datamachine_log',

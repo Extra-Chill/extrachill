@@ -94,13 +94,28 @@ final class EventSubmissionSource {
 
 		$organizer = self::field( $event, 'organizer' );
 		$lineup    = self::key( $submission['event_lineup'] );
-		// Do not discard a billed act just because the event also has a presenter.
-		if ( '' !== $organizer && empty( $event['performer'] ) && '' !== $lineup && ( self::key( $organizer ) === $lineup || 'la hip hop djs' === $lineup ) ) {
+		if ( '' !== $organizer && empty( $event['performer'] ) && '' !== $lineup
+			&& ( self::key( $organizer ) === $lineup || ! self::listingNamesAct( $event, $submission['event_lineup'], $organizer ) ) ) {
 			$submission['organizer']           = $organizer;
 			$submission['organizer_presented'] = true;
 			$submission['event_lineup']        = '';
 		}
 		return $submission;
+	}
+
+	/** A listing can bill acts in prose instead of its structured performer field. */
+	private static function listingNamesAct( array $event, string $lineup, string $organizer ): bool {
+		$presenter = self::key( $organizer );
+		$parts     = preg_split( '/[,;|]|\s+(?:with|w\/)\s+/iu', $lineup );
+		$title     = ' ' . self::key( self::field( $event, 'title' ) ) . ' ';
+		$body      = ' ' . self::key( self::field( $event, 'description' ) ) . ' ';
+		foreach ( array( $lineup, ...( is_array( $parts ) ? $parts : array() ) ) as $part ) {
+			$act = self::key( $part );
+			if ( '' !== $act && $presenter !== $act && ( str_contains( $title, ' ' . $act . ' ' ) || str_contains( $body, ' ' . $act . ' ' ) ) ) {
+				return true;
+			}
+		}
+		return false;
 	}
 
 	private static function field( array $event, string $key ): string {
