@@ -273,6 +273,37 @@ final class RouteJourneyTrackingTest extends Extrachill_Analytics_TestCase {
 	}
 
 	/**
+	 * The reduced Linux Chrome UA and a valid cookie are not enough to clear
+	 * an explicit automation signal. The same route and UA still work without it.
+	 */
+	public function test_webdriver_exclusion_does_not_block_normal_chrome(): void {
+		$_SERVER['HTTP_USER_AGENT'] = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/158.0.0.0 Safari/537.36';
+		$post_id                  = self::factory()->post->create( array( 'post_status' => 'publish' ) );
+		$input                    = $this->with_proof(
+			array(
+				'post_id'        => $post_id,
+				'source_path'    => '/events/show/',
+				'route_family'   => 'singular',
+				'color_scheme'   => 'light',
+				'reduced_motion' => false,
+			)
+		);
+		$ability                  = wp_get_ability( 'extrachill/track-page-view' );
+
+		$this->assertSame( array( 'recorded' => false ), $ability->execute( $input + array( 'automation' => 'webdriver' ) ) );
+		$this->assertSame( 0, $this->event_count() );
+		$this->assertSame( '', get_post_meta( $post_id, 'ec_post_views', true ) );
+
+		$this->assertSame( array( 'recorded' => true ), $ability->execute( $input ) );
+		$this->assertSame( 1, $this->event_count() );
+		$this->assertSame( 1, (int) get_post_meta( $post_id, 'ec_post_views', true ) );
+		$row  = $this->event_rows()[0];
+		$data = $this->event_data( $row );
+		$this->assertFalse( $data['is_bot'] );
+		$this->assertArrayNotHasKey( 'automation', $data );
+	}
+
+	/**
 	 * Singular posts retain legacy counters and link-page actions whether
 	 * the post type comes from the fixture default or an explicit
 	 * `ec_link_page_post_type()` resolution.

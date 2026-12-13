@@ -71,6 +71,29 @@ describe( 'anonymous pageview payload', () => {
 	} );
 } );
 
+describe( 'browser automation signal', () => {
+	afterEach( () => {
+		delete global.ecViewTracking;
+		delete global.navigator.webdriver;
+	} );
+
+	it.each( [ true, false, undefined ] )(
+		'only sends the positive WebDriver signal (%s)',
+		( value ) => {
+			Object.defineProperty( global.navigator, 'webdriver', {
+				configurable: true,
+				value,
+			} );
+			const { input } = runTracker( routeConfig );
+			if ( value === true ) {
+				expect( input.automation ).toBe( 'webdriver' );
+			} else {
+				expect( input ).not.toHaveProperty( 'automation' );
+			}
+		}
+	);
+} );
+
 describe( 'campaign attribution', () => {
 	afterEach( () => {
 		delete global.ecViewTracking;
