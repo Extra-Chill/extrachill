@@ -26,6 +26,7 @@ Thumbs.db
 
 # Additional build and development files
 composer.lock
+!/tools/composer.lock
  .claude/
  .buildignore
 docs/.docs-sync.json
