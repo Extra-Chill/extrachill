@@ -423,8 +423,9 @@ class VenueDiscoveryPlacesTest extends TestCase {
 		};
 	}
 
-	private function florence( string $id, string $name, float $latitude = 34.2, string $city = 'Florence' ): array {
+	private function southCarolinaPlace( string $id, string $name, float $latitude = 34.2, string $city = 'Florence', string $type = 'establishment' ): array {
 		return $this->place( $id, $name, array( array( array( 'locality' ), $city ), array( array( 'administrative_area_level_1' ), 'South Carolina', 'SC' ) ) ) + array(
+			'types'            => array( $type ),
 			'location'         => array( 'latitude' => $latitude, 'longitude' => -79.78 ),
 			'formattedAddress' => "100 Main Street, {$city}, SC",
 			'websiteUri'       => 'https://example.org/?utm_source=places',
@@ -442,47 +443,98 @@ class VenueDiscoveryPlacesTest extends TestCase {
 			)
 		);
 		$ability->responses = array(
-			$this->ok( array( $this->florence( 'base', 'Civic Auditorium' ), $this->florence( 'second', 'Second Auditorium' ) ) ),
-			$this->ok( array( $this->florence( 'city', 'Florence' ) + array( 'types' => array( 'locality' ) ) ) ),
-			$this->ok( array( $this->florence( 'brewery', 'Wild Heart Brewing', 34.3, 'Hartsville' ) ) ),
-			$this->ok( array( $this->florence( 'bar', "Apple Annie's" ) ) ),
-			$this->ok( array( $this->florence( 'base', 'The Civic Auditorium' ) ) ),
-			$this->ok( array( $this->florence( 'unrelated', 'Another Venue' ) ) ),
-			$this->ok( array( $this->florence( 'far', 'Distant Tavern', 35.0 ) ) ),
+			$this->ok( array( $this->southCarolinaPlace( 'base', 'Civic Auditorium' ), $this->southCarolinaPlace( 'second', 'Second Auditorium' ) ) ),
+			$this->ok( array( $this->southCarolinaPlace( 'city', 'Florence', type: 'locality' ) ) ),
+			$this->ok( array( $this->southCarolinaPlace( 'bar', "Apple Annie's" ) ) ),
+			$this->ok( array( $this->southCarolinaPlace( 'base', 'The Civic Auditorium' ) ) ),
+			$this->ok( array( $this->southCarolinaPlace( 'unrelated', 'Another Venue' ) ) ),
+			$this->ok( array( $this->southCarolinaPlace( 'far', 'Distant Tavern', 35.0 ) ) ),
+			$this->ok( array( $this->southCarolinaPlace( 'brewery', 'Wild Heart Brewing', 34.3, 'Hartsville' ) ) ),
 		);
 
 		$result = $ability->executeDiscoverVenues( array( 'city' => 'Florence, SC', 'query' => 'music venues', 'preset' => 'small-town', 'radius' => 10 ) );
 
-		$this->assertSame( array( 'Wild Heart Brewing', "Apple Annie's", 'The Civic Auditorium', 'Second Auditorium' ), $this->names( $result ) );
-		$this->assertSame( 'Hartsville', $result['venues'][0]['city'] );
-		$this->assertSame( '100 Main Street, Hartsville, SC', $result['venues'][0]['address'] );
+		$this->assertSame( array( "Apple Annie's", 'The Civic Auditorium', 'Wild Heart Brewing', 'Second Auditorium' ), $this->names( $result ) );
+		$this->assertSame( 'Hartsville', $result['venues'][2]['city'] );
+		$this->assertSame( '100 Main Street, Hartsville, SC', $result['venues'][2]['address'] );
 		$this->assertSame( 'https://example.org', $result['venues'][0]['website'] );
 		$this->assertSame( 7, $result['requests'] );
 		$this->assertSame( 3, $result['web_search_requests'] );
 		$this->assertSame( 'live music in Florence, SC', $ability->web_search->inputs[0]['query'] );
-		$this->assertSame( "Apple Annie's, Florence, SC", $ability->requests[3]['textQuery'] );
+		$this->assertSame( "Apple Annie's, Florence, SC", $ability->requests[2]['textQuery'] );
+	}
+
+	public function test_rock_hill_web_leads_are_cleaned_before_places_resolution(): void {
+		$ability             = new VenueDiscoveryPlacesDouble();
+		$ability->web_search = $this->webSearch(
+			array(
+				array( 'title' => 'Concerts & Events in Rock Hill, SC' ),
+				array( 'title' => 'York County Events Calendar - Visit York County' ),
+				array( 'title' => 'Rock Hill nightlife: Sweat It Fest in Rock Hill', 'snippet' => 'Visit Rock Hill or catch music at the Pour Market in Rock Hill.' ),
+				array( 'title' => 'Born Local at Lake Wylie Brewing' ),
+				array( 'title' => 'The Pour Market Rock Hill, SC Cold Beer…' ),
+			)
+		);
+		$pour_market         = 'The Pour Market - American Gastropub & Southern Cuisine';
+		$lake_wylie          = 'Lake Wylie Brewing Co.- ROCK HILL';
+		$ability->responses  = array(
+			$this->ok( array() ),
+			$this->ok( array( $this->southCarolinaPlace( 'city', 'Rock Hill', city: 'Rock Hill', type: 'locality' ) ) ),
+			$this->ok( array( $this->southCarolinaPlace( 'pour', $pour_market, city: 'Rock Hill' ) ) ),
+			$this->ok( array( $this->southCarolinaPlace( 'lake', $lake_wylie, city: 'Rock Hill' ) ) ),
+		);
+
+		$result = $ability->executeDiscoverVenues( array( 'city' => 'Rock Hill, SC', 'query' => 'music venues', 'preset' => 'small-town' ) );
+
+		$this->assertSame( array( $pour_market, $lake_wylie ), $this->names( $result ) );
+		$this->assertSame( array( 'music venues in Rock Hill, SC', 'Rock Hill, SC', 'The Pour Market, Rock Hill, SC', 'Lake Wylie Brewing, Rock Hill, SC' ), array_column( $ability->requests, 'textQuery' ) );
+		$this->assertSame( 4, $result['requests'] );
+	}
+
+	public function test_web_token_matching_requires_a_nearby_establishment_and_full_shorter_name(): void {
+		$ability             = new VenueDiscoveryPlacesDouble();
+		$ability->web_search = $this->webSearch( array( array( 'title' => 'Wild Heart Brewing SC' ) ) );
+		$ability->responses  = array(
+			$this->ok( array() ),
+			$this->ok( array( $this->southCarolinaPlace( 'city', 'Florence', type: 'locality' ) ) ),
+			$this->ok(
+				array(
+					$this->southCarolinaPlace( 'locality', 'Wild Heart Brewing', type: 'locality' ),
+					$this->southCarolinaPlace( 'far', 'Wild Heart Brewing', 35.0 ),
+					$this->southCarolinaPlace( 'partial', 'Wild Heart Tavern' ),
+					$this->southCarolinaPlace( 'match', 'Brewing at Wild Heart' ),
+				)
+			),
+		);
+
+		$result = $ability->executeDiscoverVenues( array( 'city' => 'Florence, SC', 'query' => 'music venues', 'preset' => 'small-town', 'radius' => 10 ) );
+
+		$this->assertSame( array( 'Brewing at Wild Heart' ), $this->names( $result ) );
+		$this->assertSame( 'Wild Heart Brewing, Florence, SC', $ability->requests[2]['textQuery'] );
 	}
 
 	public function test_small_town_web_leads_reach_qualification_under_city_cap(): void {
 		$discovery = new VenueDiscoveryPlacesDouble();
 		$base      = array();
 		foreach ( range( 1, 40 ) as $i ) {
-			$base[] = array( 'websiteUri' => "https://places-{$i}.test" ) + $this->florence( "places-{$i}", "Places Venue {$i}" );
+			$base[] = array( 'websiteUri' => "https://places-{$i}.test" ) + $this->southCarolinaPlace( "places-{$i}", "Places Venue {$i}" );
 		}
 		$discovery->responses = array(
 			$this->ok( array_slice( $base, 0, 20 ), 'next' ),
 			$this->ok( array_slice( $base, 20 ) ),
-			$this->ok( array( $this->florence( 'city', 'Florence' ) + array( 'types' => array( 'locality' ) ) ) ),
+			$this->ok( array( $this->southCarolinaPlace( 'city', 'Florence', type: 'locality' ) ) ),
 		);
 		$web_rows  = array();
 		$web_names = array();
 		foreach ( range( 'A', 'D' ) as $letter ) {
 			$web_rows[] = array( 'title' => "Tavern {$letter}", 'snippet' => "Music at Bar {$letter} on Friday." );
-			foreach ( array( 'Bar', 'Tavern' ) as $type ) {
+		}
+		foreach ( array( 'Tavern', 'Bar' ) as $type ) {
+			foreach ( range( 'A', 'D' ) as $letter ) {
 				$name                   = "{$type} {$letter}";
 				$web_names[]            = $name;
 				$slug                   = strtolower( "{$type}-{$letter}" );
-				$discovery->responses[] = $this->ok( array( array( 'websiteUri' => "https://{$slug}.test" ) + $this->florence( $slug, $name ) ) );
+				$discovery->responses[] = $this->ok( array( array( 'websiteUri' => "https://{$slug}.test" ) + $this->southCarolinaPlace( $slug, $name ) ) );
 			}
 		}
 		$discovery->web_search = $this->webSearch( $web_rows );
@@ -522,7 +574,7 @@ class VenueDiscoveryPlacesTest extends TestCase {
 		$ability->web_search = $this->webSearch( array( array( 'title' => 'Apple Annie\'s' ), array( 'title' => 'Wild Heart Brewing' ) ) );
 		$ability->responses  = array(
 			$this->ok( array() ),
-			$this->ok( array( $this->florence( 'city', 'Florence' ) + array( 'types' => array( 'locality' ) ) ) ),
+			$this->ok( array( $this->southCarolinaPlace( 'city', 'Florence', type: 'locality' ) ) ),
 			$this->ok( array(), 'never-page-web-leads' ),
 		);
 		$input               = array( 'city' => 'Florence, SC', 'query' => 'music venues', 'preset' => 'small-town' );
@@ -551,19 +603,23 @@ class VenueDiscoveryPlacesTest extends TestCase {
 		);
 		$ability->responses  = array(
 			$this->ok( array() ),
-			$this->ok( array( $this->florence( 'city', 'Florence' ) + array( 'types' => array( 'locality' ) ) ) ),
+			$this->ok( array( $this->southCarolinaPlace( 'city', 'Florence', type: 'locality' ) ) ),
 			$this->ok( array() ),
 		);
 
 		$result = $ability->executeDiscoverVenues( array( 'city' => 'Florence, SC', 'query' => 'music venues', 'preset' => 'small-town', 'max_requests' => 100 ) );
 		$this->assertCount( 10, $ability->requests, 'One base request, one center lookup and at most eight lead lookups.' );
+		$this->assertSame(
+			array( 'Tavern A', 'Tavern B', 'Tavern C', 'Tavern D', 'Tavern E', 'Bar A', 'Bar B', 'Bar C' ),
+			array_map( static fn( string $query ): string => explode( ',', $query, 2 )[0], array_slice( array_column( $ability->requests, 'textQuery' ), 2 ) )
+		);
 		$this->assertSame( 10, $result['requests'] );
 		$this->assertCount( 3, $ability->web_search->inputs );
 	}
 
 	public function test_web_discovery_is_opt_in_and_unavailable_ability_keeps_base_results(): void {
 		$ability             = new VenueDiscoveryPlacesDouble();
-		$ability->responses  = array( $this->ok( array( $this->florence( 'base', 'Civic Auditorium' ) ) ) );
+		$ability->responses  = array( $this->ok( array( $this->southCarolinaPlace( 'base', 'Civic Auditorium' ) ) ) );
 		$ability->web_search = $this->webSearch( array( array( 'title' => 'Apple Annie\'s' ) ) );
 		$input               = array( 'city' => 'Florence, SC', 'query' => 'music venues' );
 		$default             = $ability->executeDiscoverVenues( $input );

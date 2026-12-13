@@ -593,7 +593,9 @@ class VenueDiscoveryAbilities {
 			return;
 		}
 
-		$names = array();
+		$title_names     = array();
+		$mention_names   = array();
+		$location_suffix = $this->webLocationSuffix( $city, $location );
 		foreach ( array_slice( array( "live music in {$location}", "{$location} bars with live music", "{$location} music venue" ), 0, self::WEB_SEARCH_REQUESTS ) as $query ) {
 			++$web_requests;
 			$result = $ability->execute(
@@ -609,14 +611,13 @@ class VenueDiscoveryAbilities {
 				continue;
 			}
 			foreach ( array_slice( (array) ( $result['results'] ?? array() ), 0, self::WEB_RESULTS_PER_QUERY ) as $row ) {
-				foreach ( $this->extractWebNames( (array) $row ) as $name ) {
-					$key = $this->webNameKey( $name );
-					if ( '' !== $key && ! isset( $names[ $key ] ) ) {
-						$names[ $key ] = $name;
-					}
-				}
+				$names          = $this->extractWebNames( (array) $row, $location_suffix );
+				$title_names   += $names['titles'];
+				$mention_names += $names['mentions'];
 			}
 		}
+		// Keep title candidates first, even if the same name appeared earlier in prose.
+		$names = $title_names + $mention_names;
 		if ( empty( $names ) ) {
 			return;
 		}
@@ -650,7 +651,10 @@ class VenueDiscoveryAbilities {
 			}
 			$search['queries'][] = $query;
 			foreach ( $result['places'] as $place ) {
-				if ( ! is_array( $place ) || empty( $place['id'] ) || (string) $key !== $this->webNameKey( (string) ( $place['displayName']['text'] ?? '' ) ) ) {
+				if ( ! is_array( $place ) || empty( $place['id'] ) || ! in_array( 'establishment', (array) ( $place['types'] ?? array() ), true ) ) {
+					continue;
+				}
+				if ( ! $this->webNamesMatch( (string) $key, $this->webNameKey( (string) ( $place['displayName']['text'] ?? '' ) ) ) ) {
 					continue;
 				}
 				$point = $this->coordinates( $place );
@@ -685,32 +689,69 @@ class VenueDiscoveryAbilities {
 	}
 
 	/**
-	 * Pull likely names from event titles, venue page headings and prose. These
-	 * are hints only: Places must return the same name and a nearby location.
+	 * Pull likely names from venue page headings, event titles and prose.
 	 *
-	 * @param array $row Provider-neutral search result.
-	 * @return string[] Possible venue names, best clues first.
+	 * @param array  $row             Provider-neutral search result.
+	 * @param string $location_suffix Pattern for trailing locality/region text.
+	 * @return array Cleaned title and mention candidates keyed by normalized name.
 	 */
-	private function extractWebNames( array $row ): array {
+	private function extractWebNames( array $row, string $location_suffix ): array {
 		$title   = $this->webResultText( (string) ( $row['title'] ?? '' ) );
 		$snippet = $this->webResultText( (string) ( $row['snippet'] ?? '' ) );
 		// Proper names may include lower-case connectors, apostrophes and ampersands.
 		$word = '[\p{Lu}\d][\p{L}\d\'’./-]*';
 		$name = "{$word}(?: (?:& |and |of |the |in |at )?{$word}){0,7}";
 
-		$has_mentions = preg_match_all( '~\b(?:[Aa]t|[Vv]enue:|[Vv]isit)\s+(?:the )?(' . $name . ')~u', $title . "\n" . $snippet, $mentions );
-		$has_subjects = preg_match_all( '~\b(' . $name . ')\s+(?:hosts?|features?|offers?|presents?|has)\b~u', $snippet, $subjects );
-		$headings     = preg_split( '/\s+[|–—-]\s+|\s*:\s+|,\s+/u', $title );
-		$names        = array_merge( $has_mentions ? $mentions[1] : array(), $has_subjects ? $subjects[1] : array(), array_slice( false !== $headings ? $headings : array(), 0, 1 ) );
+		$mention_pattern = '~\b(?:[Aa]t|[Vv]enue:|[Vv]isit)\s+(?:the )?(' . $name . ')~u';
+		preg_match_all( $mention_pattern, $title . "\n" . $snippet, $mentions );
+		preg_match_all( '~\b(' . $name . ')\s+(?:hosts?|features?|offers?|presents?|has)\b~u', $snippet, $subjects );
+		$headings = preg_split( '/\s+[|–—-]\s+|\s*:\s+|,\s+/u', $title );
+		$heading  = $headings[0] ?? '';
+		// A heading containing an explicit venue mention is not itself a venue name.
+		$groups = array(
+			'titles'   => preg_match( $mention_pattern, $heading ) ? array() : array( $heading ),
+			'mentions' => array_merge( $mentions[1], $subjects[1] ),
+		);
 
-		$candidates = array();
-		foreach ( $names as $candidate ) {
-			$candidate = trim( $candidate, " \t\n\r\0\x0B.!?" );
-			if ( strlen( $candidate ) >= 3 && strlen( $candidate ) <= 100 && ! preg_match( '/^(?:(?:home|events|calendar|live music|where to|best|top)\b|\d+\s)/i', $candidate ) ) {
-				$candidates[] = $candidate;
+		$candidates = array(
+			'titles'   => array(),
+			'mentions' => array(),
+		);
+		foreach ( $groups as $source => $names ) {
+			foreach ( $names as $candidate ) {
+				$candidate = trim( $candidate, " \t\n\r\0\x0B.!?" );
+				$candidate = trim( preg_replace( $location_suffix, '', $candidate ) ?? '' );
+				if (
+					strlen( $candidate ) < 3 || strlen( $candidate ) > 100
+					|| preg_match( '/\b(?:events?|calendars?|concerts?|nightlife|guides?|festivals?|fests?|things\s+to\s+do|best|top|updated|(?:19|20)\d{2})\b/iu', $candidate )
+					|| preg_match( '/^(?:(?:home|live music|where to)\b|\d+\s)|\bcounty$/iu', $candidate )
+				) {
+					continue;
+				}
+				$key = $this->webNameKey( $candidate );
+				if ( '' !== $key && ! isset( $candidates[ $source ][ $key ] ) ) {
+					$candidates[ $source ][ $key ] = $candidate;
+				}
 			}
 		}
 		return $candidates;
+	}
+
+	/** Build a suffix pattern for the requested city and region (including state aliases). */
+	private function webLocationSuffix( string $city, string $location ): string {
+		$parts       = array_unique( array_filter( array_map( 'trim', explode( ',', $city . ',' . $location ) ) ) );
+		$state_names = function_exists( 'extrachill_events_get_state_abbreviation_map' ) ? extrachill_events_get_state_abbreviation_map() : array();
+		foreach ( array_slice( array_values( $parts ), 1 ) as $region ) {
+			foreach ( $state_names as $code => $name ) {
+				if ( 0 === strcasecmp( $region, $code ) || 0 === strcasecmp( $region, $name ) ) {
+					$parts[] = $code;
+					$parts[] = $name;
+				}
+			}
+		}
+		$parts  = array_map( static fn( string $part ): string => preg_quote( $part, '~' ), $parts );
+		$suffix = '(?:in\s+)?(?:' . implode( '|', array_unique( $parts ) ) . ')';
+		return '~(?:^|[\s,–—-]+)' . $suffix . '(?:[\s,–—-]+' . $suffix . ')*$~iu';
 	}
 
 	/** Bound and clean provider text before extracting candidates. */
@@ -718,11 +759,30 @@ class VenueDiscoveryAbilities {
 		return sanitize_text_field( substr( html_entity_decode( wp_strip_all_tags( $text ), ENT_QUOTES | ENT_HTML5, 'UTF-8' ), 0, 1600 ) );
 	}
 
-	/** Compare a web lead to a Places display name, ignoring punctuation and 'the'. */
+	/** Normalize punctuation and the leading article without losing word boundaries. */
 	private function webNameKey( string $name ): string {
 		$name = function_exists( 'remove_accents' ) ? remove_accents( $name ) : $name;
-		$name = preg_replace( '/^the\s+/i', '', trim( $name ) ) ?? '';
-		return preg_replace( '/[^a-z0-9]+/', '', strtolower( str_replace( '&', 'and', $name ) ) ) ?? '';
+		$name = str_replace( array( "'", '’', '&' ), array( '', '', ' and ' ), strtolower( $name ) );
+		$name = trim( preg_replace( '/[^a-z0-9]+/', ' ', $name ) ?? '' );
+		return preg_replace( '/^the(?:\s+|$)/', '', $name ) ?? '';
+	}
+
+	/** Accept a whole-word prefix or all tokens of the shorter name in any order. */
+	private function webNamesMatch( string $lead, string $place ): bool {
+		if ( '' === $lead || '' === $place ) {
+			return false;
+		}
+		if ( $lead === $place || str_starts_with( $place, $lead . ' ' ) || str_starts_with( $lead, $place . ' ' ) ) {
+			return true;
+		}
+
+		$shorter = explode( ' ', $lead );
+		$longer  = explode( ' ', $place );
+		if ( count( $shorter ) > count( $longer ) ) {
+			list( $shorter, $longer ) = array( $longer, $shorter );
+		}
+		$meaningful = array_diff( array_unique( $shorter ), array( 'a', 'an', 'and', 'at', 'in', 'of', 'the' ) );
+		return count( $meaningful ) >= 2 && ! array_diff( $shorter, $longer );
 	}
 
 	/** Require a matching locality, not a business or landmark returned for the city query. */
