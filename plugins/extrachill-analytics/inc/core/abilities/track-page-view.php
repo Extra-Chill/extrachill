@@ -117,6 +117,11 @@ function extrachill_analytics_register_track_page_view_ability(): void {
 						'type' => 'string',
 						'enum' => array( 'more', 'less', 'no-preference' ),
 					),
+					'automation'     => array(
+						'type'        => 'string',
+						'enum'        => array( 'webdriver' ),
+						'description' => __( 'Optional positive browser automation signal. Omission is not proof of human activity.', 'extrachill-analytics' ),
+					),
 					'proof'          => array(
 						'type'        => 'string',
 						'description' => __( 'Cache-safe proof binding the rendered host, path, route family, and post.', 'extrachill-analytics' ),
@@ -161,15 +166,11 @@ function extrachill_analytics_ability_track_page_view( array $input ) {
 	$user_agent = isset( $_SERVER['HTTP_USER_AGENT'] )
 		? sanitize_text_field( wp_unslash( $_SERVER['HTTP_USER_AGENT'] ) )
 		: '';
-	// This beacon is admitted as a web request below. Pageviews can be anonymous,
-	// so only the browser and origin signals are needed, not a visitor cookie.
-	$is_bot = function_exists( 'extrachill_analytics_is_interactive_browser' )
-		&& ! extrachill_analytics_is_interactive_browser( extrachill_analytics_classify_user_agent( $user_agent ), 'web' );
-
-	// Exclusion is a normal analytics outcome, not a failed browser request.
-	// Return before admission, identity, counters, or event persistence so known
-	// crawlers and headless agents produce neither telemetry nor noisy errors.
-	if ( $is_bot ) {
+	// A JS-executing crawler can send a normal UA and mint ec_vid just like a
+	// real browser. Use WebDriver as positive evidence only: older cached JS
+	// does not send it, and its absence does not establish human activity.
+	// Exclude known automation before identity, counters, or event persistence.
+	if ( 'webdriver' === ( $input['automation'] ?? null ) || 'browser' !== extrachill_analytics_classify_user_agent( $user_agent ) ) {
 		return array( 'recorded' => false );
 	}
 
@@ -227,16 +228,8 @@ function extrachill_analytics_ability_track_page_view( array $input ) {
 	// Write a deterministic pageview event row so per-visitor retention can be
 	// queried. visitor_id is persisted only when it is a valid UUID v4; an empty
 	// or opted-out value still records the pageview anonymously (NULL visitor_id),
-	// keeping aggregate volume accurate. Bots are excluded via the canonical
-	// classifier's UA-class signal so the retention table stays bot-resistant by
-	// construction, using the one shared bot-UA pattern list.
-	//
-	// The pageview gate intentionally keys on the UA signal ONLY (not the full
-	// strict verdict): this beacon is a browser-initiated fetch, and a
-	// privacy-opted-out human (GPC/DNT, hence no ec_vid cookie) is still a real
-	// pageview we want counted anonymously. Requiring the cookie here would drop
-	// those legitimate humans. Per-visitor retention metrics already exclude
-	// NULL-visitor_id rows downstream, so anonymous pageviews never distort them.
+	// keeping aggregate volume accurate. The pageview gate does not require a
+	// visitor cookie: privacy opt-outs and mapped domains can be anonymous.
 	if ( function_exists( 'extrachill_track_analytics_event' ) ) {
 		$permalink  = $post_id > 0 ? get_permalink( $post_id ) : home_url( $source_path );
 		$event_data = array(
@@ -275,16 +268,8 @@ function extrachill_analytics_ability_track_page_view( array $input ) {
 			$event_data = array_merge( $event_data, extrachill_analytics_campaign_from_input( $input ) );
 		}
 
-		// The write-time classifier in events.php treats request_origin as a
-		// bot signal for anonymous traffic, and a REST ability request like
-		// this beacon is detected as 'rest'. That would stamp every beacon
-		// pageview as is_bot:true even though this endpoint is, by construction,
-		// a browser-initiated fetch that already passed the UA-only gate above.
-		// Because the beacon knows its own caller class, supply the verdict
-		// explicitly here so the generic classifier's REST-origin policy does
-		// not condemn real human pageviews. The value is always false at this
-		// point: the surrounding `if ( ! $is_bot )` already rejected bot/empty
-		// UAs. See extrachill-analytics#115.
+		// The generic REST/cookie policy would misclassify admitted anonymous
+		// beacons. Supply the verdict from this ability's pageview-specific gate.
 		$event_data['is_bot'] = false;
 
 		extrachill_track_analytics_event(

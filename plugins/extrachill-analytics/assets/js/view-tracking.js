@@ -108,6 +108,11 @@
 		route_family: config.routeFamily,
 		proof: config.proof,
 	};
+	// A browser can expose automation even when its User-Agent looks normal.
+	// Only send the positive signal; absence does not prove human activity.
+	if ( window.navigator.webdriver === true ) {
+		input.automation = 'webdriver';
+	}
 	// wp_localize_script() stringified scalar values in previously cached HTML.
 	// Normalize those positive IDs while ensuring its truthy "0" never reaches
 	// Core's integer schema as an invalid route-level post_id.
