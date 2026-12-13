@@ -12,6 +12,27 @@ if ( ! defined( 'ABSPATH' ) ) {
 add_filter( 'extrachill_cache_post_change_urls', 'extrachill_events_cache_invalidation_urls', 10, 3 );
 add_action( 'extrachill_events_venue_booking_config_updated', 'extrachill_events_purge_booking_archive_cache', 10, 1 );
 
+/**
+ * Purge an artist archive when its public links change without a term edit.
+ *
+ * @param int|int[] $meta_ids Changed metadata row ID(s).
+ * @param int       $term_id  Changed term ID.
+ * @param string    $meta_key Changed metadata key.
+ */
+function extrachill_events_purge_artist_links_archive_cache( $meta_ids, $term_id, $meta_key ): void {
+	if ( ! in_array( $meta_key, array( 'links', 'instagram' ), true ) || ! function_exists( 'extrachill_cache_delete_url' ) ) {
+		return;
+	}
+
+	$artist_url = get_term_link( (int) $term_id, 'artist' );
+	if ( ! is_wp_error( $artist_url ) ) {
+		extrachill_cache_delete_url( $artist_url ); // Defaults to the current blog.
+	}
+}
+add_action( 'added_term_meta', 'extrachill_events_purge_artist_links_archive_cache', 10, 3 );
+add_action( 'updated_term_meta', 'extrachill_events_purge_artist_links_archive_cache', 10, 3 );
+add_action( 'deleted_term_meta', 'extrachill_events_purge_artist_links_archive_cache', 10, 3 );
+
 /** Purge the public venue archive after its booking form configuration changes. */
 function extrachill_events_purge_booking_archive_cache( $venue_term_id ) {
 	if ( ! function_exists( 'extrachill_cache_delete_url' ) ) {

@@ -1,6 +1,9 @@
 {
   "schema": "homeboy/test-manifest/v1",
   "tests": {
+    "tests/artist-links-smoke.php": {
+      "environment": "standalone-php"
+    },
     "tests/ticket-checkout.php": {
       "environment": "standalone-php"
     },
