@@ -478,6 +478,19 @@ Registration: [`EventRoundupAbilities.php`](../inc/Abilities/EventRoundupAbiliti
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 - **Side effects:** Render/build generates image files and may upload slides when requested.
 
+## Submission Review Report
+
+Registration: [`EventSubmissionReviewReportAbility.php`](../inc/Abilities/EventSubmissionReviewReportAbility.php).
+
+### `extrachill/event-submission-review-report`
+
+- **Purpose:** Summarize Events Bot submission verdicts, resolutions, failing checks, human agreement and corrected fields from `event_submission_review` analytics rows.
+- **Input:** `days` (integer, optional, 1–365, default 30).
+- **Output:** `object` with verdict counts, resolution counts, `autonomous_resolution_rate`, `human_agreement_rate`, top failing checks and `top_corrected_fields`.
+- **Permission:** `edit_others_posts`.
+- **Exposure:** `show_in_rest: false`; CLI: `wp extrachill events submissions report`.
+- **Side effects:** None (read-only).
+
 ## Artist Url Import
 
 Registration: [`ArtistUrlImportAbilities.php`](../inc/Abilities/ArtistUrlImportAbilities.php).
