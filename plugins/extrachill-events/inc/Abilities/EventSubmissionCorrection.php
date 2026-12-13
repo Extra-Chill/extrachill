@@ -116,6 +116,7 @@ final class EventSubmissionCorrection {
 		$remaining  = array();
 		$matched    = array();
 		$changes    = array();
+		$organizer  = '';
 		if ( 'performer' === $field ) {
 			$organizer = (string) ( $attrs['organizer'] ?? '' );
 			if ( ( '' !== $old && ! self::sameName( $old, $value ) ) || ( '' !== $organizer && ! self::sameName( $organizer, $value ) ) ) {
