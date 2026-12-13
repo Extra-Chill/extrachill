@@ -42,6 +42,21 @@ namespace DataMachineEvents\Core\Fetch {
 
 namespace DataMachineEvents\Core {
 
+	class TermLinks {
+
+		/** @return array<string, string> */
+		public static function readForTerm( int $term_id, string $taxonomy ): array {
+			return array();
+		}
+	}
+
+	class InstagramHandle {
+
+		public static function read( int $term_id, string $taxonomy ): string {
+			return '';
+		}
+	}
+
 	function is_bot_blocked_host( string $url ): bool {
 		return false;
 	}

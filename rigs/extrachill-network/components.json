@@ -9,6 +9,11 @@
   },
   "excludedComponents": [
     {
+      "slug": "html-to-blocks-converter",
+      "scope": "network",
+      "reason": "Retired; still network-active in production at 0.2.3 pending removal, but no longer mounted by the rig."
+    },
+    {
       "slug": "wp-codebox",
       "scope": "network",
       "reason": "This rig runs the whole network inside a WP Codebox sandbox; mounting the WP Codebox WordPress companion plugin a second time inside its own disposable sandbox is out of scope and would be self-referential."
@@ -276,18 +281,6 @@
       "activations": [
         {
           "pluginFile": "gutenberg/gutenberg.php",
-          "scope": "network"
-        }
-      ]
-    },
-    {
-      "slug": "html-to-blocks-converter",
-      "repo": "chubes4/html-to-blocks-converter",
-      "asset": "html-to-blocks-converter.zip",
-      "source": "github",
-      "activations": [
-        {
-          "pluginFile": "html-to-blocks-converter/html-to-blocks-converter.php",
           "scope": "network"
         }
       ]
