@@ -133,11 +133,13 @@ const GuestAttendanceForm = ( {
 				type="email"
 				name="email"
 				autoComplete="email"
+				data-ec-email-typo=""
 				placeholder={ __( 'you@example.com', 'extrachill-users' ) }
 				required
 				value={ email }
 				onChange={ ( e ) => setEmail( e.target.value ) }
 			/>
+			<span aria-live="polite" data-ec-email-typo-hint="" />
 			{ digestCity && (
 				<label htmlFor={ digestId }>
 					<input

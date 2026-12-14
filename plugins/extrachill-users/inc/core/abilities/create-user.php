@@ -187,6 +187,7 @@ function extrachill_users_ability_create_user( $input ) {
 	$role                = isset( $input['role'] ) ? sanitize_text_field( (string) $input['role'] ) : '';
 	$unclaimed           = ! empty( $input['unclaimed'] );
 	$provisioned         = ! empty( $input['provisioned'] );
+	$defer_registration  = $unclaimed && ! $provisioned && 'email_only' === $registration_method;
 	$referrer            = isset( $input['referrer'] ) ? esc_url_raw( (string) $input['referrer'] ) : '';
 	$utm                 = extrachill_users_sanitize_utm( isset( $input['utm'] ) ? $input['utm'] : array() );
 
@@ -214,7 +215,8 @@ function extrachill_users_ability_create_user( $input ) {
 		if ( ! is_wp_error( $user_id ) && $unclaimed ) {
 			update_user_meta( $user_id, 'ec_unclaimed', 1 );
 
-			if ( '1' !== (string) get_user_meta( $user_id, 'ec_unclaimed', true ) ) {
+			if ( '1' !== (string) get_user_meta( $user_id, 'ec_unclaimed', true ) ||
+				( $defer_registration && ! update_user_meta( $user_id, '_ec_pending_email_registration', '1' ) ) ) {
 				$rolled_back = extrachill_users_rollback_created_user( $user_id );
 
 				if ( ! $rolled_back ) {
@@ -296,51 +298,79 @@ function extrachill_users_ability_create_user( $input ) {
 		ec_users_set_team_tier( (int) $user_id, 'pending', true );
 	}
 
-	if ( ! is_wp_error( $user_id ) && ! $provisioned ) {
-		/**
-		 * Fires after a new user signs up via Extra Chill, not when provisioned on their behalf.
-		 *
-		 * @param int    $user_id              User ID.
-		 * @param string $registration_page    URL where registration occurred.
-		 * @param string $registration_source  Source label (e.g. web, extrachill-app).
-		 * @param string $registration_method  Method label (e.g. standard, google).
-		 */
-		do_action( 'extrachill_new_user_registered', $user_id, $registration_page, $registration_source, $registration_method );
-
-		// Track analytics via ability if available. extrachill-analytics is an
-		// optional dependency; wp_get_ability() on an unregistered ability
-		// triggers a WP 6.9+ _doing_it_wrong() notice, so gate on
-		// wp_has_ability() first rather than probing wp_get_ability() directly.
-		$analytics_ability = ( function_exists( 'wp_has_ability' ) && wp_has_ability( 'extrachill/track-analytics-event' ) )
-			? wp_get_ability( 'extrachill/track-analytics-event' )
-			: null;
-		if ( $analytics_ability ) {
-			$event_data = array(
-				'user_id' => $user_id,
-				'source'  => $registration_source,
-				'method'  => $registration_method,
-			);
-
-			// Source attribution is nullable: only fold referrer/utm into the
-			// event payload when actually captured, keeping existing signups
-			// (and their stored event_data shape) unchanged.
-			if ( ! empty( $referrer ) ) {
-				$event_data['referrer'] = $referrer;
-			}
-
-			if ( ! empty( $utm ) ) {
-				$event_data['utm'] = $utm;
-			}
-
-			$analytics_ability->execute(
-				array(
-					'event_type' => 'user_registration',
-					'event_data' => $event_data,
-					'source_url' => $registration_page,
-				)
-			);
-		}
+	if ( ! is_wp_error( $user_id ) && ! $provisioned && ! $defer_registration ) {
+		ec_users_emit_registration( $user_id, $registration_page, $registration_source, $registration_method, $referrer, $utm );
 	}
 
 	return $user_id;
+}
+
+/**
+ * Finalize registrations deferred at email-only account creation. Consuming
+ * the marker makes confirmation and password claim mutually idempotent and
+ * avoids emitting a second event for accounts created before deferral existed.
+ *
+ * @param int $user_id Verified account ID.
+ */
+function ec_users_complete_email_registration( int $user_id ): void {
+	if ( ! delete_user_meta( $user_id, '_ec_pending_email_registration', '1' ) ) {
+		return;
+	}
+
+	$utm = get_user_meta( $user_id, 'registration_utm', true );
+	ec_users_emit_registration(
+		$user_id,
+		(string) get_user_meta( $user_id, 'registration_page', true ),
+		(string) get_user_meta( $user_id, 'registration_source', true ),
+		'email_only',
+		(string) get_user_meta( $user_id, 'registration_referrer', true ),
+		is_array( $utm ) ? $utm : array()
+	);
+}
+
+/**
+ * Emit the registration signals once the signup is complete.
+ *
+ * @param int    $user_id             User ID.
+ * @param string $registration_page  Original signup page.
+ * @param string $registration_source Signup source label.
+ * @param string $registration_method Signup method label.
+ * @param string $referrer            Original referrer.
+ * @param array  $utm                 Original UTM attribution.
+ */
+function ec_users_emit_registration( $user_id, $registration_page, $registration_source, $registration_method, $referrer, $utm ): void {
+	/**
+	 * Fires after a new user signs up via Extra Chill, not when provisioned on their behalf.
+	 *
+	 * @param int    $user_id             User ID.
+	 * @param string $registration_page   URL where registration occurred.
+	 * @param string $registration_source Source label (e.g. web, extrachill-app).
+	 * @param string $registration_method Method label (e.g. standard, google).
+	 */
+	do_action( 'extrachill_new_user_registered', $user_id, $registration_page, $registration_source, $registration_method );
+
+	// Analytics is optional; probing a missing ability raises a WP 6.9+ notice.
+	if ( ! function_exists( 'wp_has_ability' ) || ! wp_has_ability( 'extrachill/track-analytics-event' ) ) {
+		return;
+	}
+
+	$event_data = array(
+		'user_id' => $user_id,
+		'source'  => $registration_source,
+		'method'  => $registration_method,
+	);
+	if ( ! empty( $referrer ) ) {
+		$event_data['referrer'] = $referrer;
+	}
+	if ( ! empty( $utm ) ) {
+		$event_data['utm'] = $utm;
+	}
+
+	wp_get_ability( 'extrachill/track-analytics-event' )->execute(
+		array(
+			'event_type' => 'user_registration',
+			'event_data' => $event_data,
+			'source_url' => $registration_page,
+		)
+	);
 }

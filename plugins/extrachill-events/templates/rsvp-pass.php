@@ -74,6 +74,11 @@ if ( isset( $guest_list['spots_left'] ) && ! $guest_list_full ) {
 	?>
 </p>
 <?php if ( ! empty( $guest_form ) && ! $guest_list_full ) : ?>
+	<?php
+	if ( function_exists( 'ec_users_enqueue_email_typo_hint' ) ) {
+		ec_users_enqueue_email_typo_hint();
+	}
+	?>
 <form
 	id="ec-rsvp-guest-<?php echo esc_attr( (string) $event_id ); ?>"
 	class="ec-rsvp-guest"
@@ -87,9 +92,11 @@ if ( isset( $guest_list['spots_left'] ) && ! $guest_list_full ) {
 		id="ec-rsvp-guest-email-<?php echo esc_attr( (string) $event_id ); ?>"
 		name="email"
 		autocomplete="email"
+		data-ec-email-typo
 		required
 		data-wp-bind--disabled="context.done"
 	>
+	<span aria-live="polite" data-ec-email-typo-hint></span>
 	<?php if ( ! empty( $password_required ) ) : ?>
 	<label for="ec-rsvp-guest-password-<?php echo esc_attr( (string) $event_id ); ?>"><?php esc_html_e( 'Guest list password', 'extrachill-events' ); ?></label>
 	<input

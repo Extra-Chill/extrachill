@@ -513,7 +513,7 @@ function ec_users_verify_guest_attendance_confirm( string $token ) {
 }
 
 /**
- * Confirm a pending guest mark: write the real mark and claim the account.
+ * Confirm a pending guest mark and finalize any deferred registration.
  *
  * Only a mark still pending on the account is confirmed, so a replayed link
  * cannot re-add a show the member later removed.
@@ -557,8 +557,9 @@ function ec_users_confirm_guest_attendance( string $token ) {
 		return new WP_Error( 'invalid_guest_attendance_confirm', __( 'This confirmation link is invalid or expired.', 'extrachill-users' ), array( 'status' => 403 ) );
 	}
 
-	// The signed link proves the inbox: hand an unclaimed account its
-	// set-password step so confirming also claims it.
+	ec_users_complete_email_registration( $user_id );
+
+	// The signed link proves the inbox: offer the separate set-password step.
 	if ( ec_users_is_account_unclaimed( $user_id ) ) {
 		$user = get_userdata( $user_id );
 		if ( $user instanceof WP_User ) {
