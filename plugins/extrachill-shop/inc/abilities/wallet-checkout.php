@@ -89,6 +89,11 @@ function extrachill_shop_register_wallet_abilities() {
 			'label'               => 'Backfill Stripe payment domains',
 			'description'         => 'Register wallet domains on Shop-managed Stripe accounts with charges enabled.',
 			'category'            => 'extrachill-shop',
+			'input_schema'        => array(
+				'type'                 => 'object',
+				'properties'           => array(),
+				'additionalProperties' => false,
+			),
 			'permission_callback' => 'extrachill_shop_operator_permission',
 			'execute_callback'    => 'extrachill_shop_backfill_payment_domains',
 			'meta'                => array( 'show_in_rest' => false ),
