@@ -68,21 +68,26 @@ function extrachill_shop_handle_webhook( $request ) {
  *
  * Platform destination: `checkout.session.*` for platform-owned products.
  * Connect destination: `checkout.session.*` for seller merch and tickets,
- * `charge.refunded`, `charge.dispute.created` and `charge.dispute.closed`
+ * `payment_intent.succeeded` for wallet merch, `charge.refunded`,
+ * `charge.dispute.created` and `charge.dispute.closed`
  * for tickets and merch,
  * and `account.updated` for seller payability.
  *
- * @param \Stripe\Event $event Stripe event object.
+ * @param \Stripe\Event|\stdClass $event Stripe event object or equivalent payload.
  * @return bool|WP_Error True on success, WP_Error on failure.
  */
 function extrachill_shop_route_webhook_event( $event ) {
 	$event_type = $event->type;
-	$data       = $event->data->object;
+	$event_data = $event->data;
+	$data       = $event_data instanceof \Stripe\StripeObject ? $event_data['object'] : $event_data->object;
 	$account    = (string) ( $event->account ?? '' );
 	$kind       = (string) ( $data->metadata->kind ?? '' );
 
 	if ( str_starts_with( $event_type, 'checkout.session.' ) ) {
 		return extrachill_shop_route_checkout_session_event( $event_type, $data, $account, $kind );
+	}
+	if ( 'payment_intent.succeeded' === $event_type && EXTRACHILL_SHOP_WALLET_KIND === $kind ) {
+		return extrachill_shop_fulfil_wallet_intent( $data, $account );
 	}
 	if ( 'account.updated' === $event_type && '' !== $account ) {
 		return extrachill_shop_handle_account_updated( $data );
@@ -139,8 +144,8 @@ function extrachill_shop_route_checkout_session_event( $event_type, $session, $a
  * Stripe on every cart render, and who pays card processing on its direct
  * charges (`controller.fees.payer`), which sets the ticket application fee.
  *
- * @param object $account Stripe account object.
- * @return bool True on success.
+ * @param \Stripe\Account|\stdClass $account Stripe account object or equivalent payload.
+ * @return true|WP_Error True on success or an error to retry domain registration.
  */
 function extrachill_shop_handle_account_updated( $account ) {
 	$updated = extrachill_shop_update_account_status_cache(
@@ -155,6 +160,8 @@ function extrachill_shop_handle_account_updated( $account ) {
 	if ( ! $updated ) {
 		// A retry cannot bind an account no seller owns, so acknowledge it.
 		error_log( 'Extra Chill account.updated for an account no seller is bound to: ' . $account->id ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Operator visibility for an unknown connected account.
+	} elseif ( $account->charges_enabled ) {
+		return extrachill_shop_register_payment_domains( (string) $account->id );
 	}
 	return true;
 }

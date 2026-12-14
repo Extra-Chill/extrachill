@@ -26,6 +26,30 @@ require_once dirname( __DIR__ ) . '/core/presale.php';
  * @return array{checkout_url: string, session_id: string}|WP_Error
  */
 function extrachill_shop_start_buy_now_checkout( array $input ) {
+	$order = extrachill_shop_create_buy_now_order( $input );
+	if ( is_wp_error( $order ) ) {
+		return $order;
+	}
+	$session = extrachill_shop_start_merch_checkout( $order );
+	if ( is_wp_error( $session ) ) {
+		$order->delete( true );
+		$status = in_array( $session->get_error_code(), array( 'seller_payments_unavailable', 'mixed_sellers' ), true ) ? 409 : 502;
+		return new WP_Error( $session->get_error_code(), $session->get_error_message(), array( 'status' => $status ) );
+	}
+	return array(
+		'checkout_url' => (string) $session->url,
+		'session_id'   => (string) $session->id,
+	);
+}
+
+/**
+ * Build and reserve the same pending Buy now order for hosted or wallet payment.
+ *
+ * @param array $input  Buy now product selection and optional checkout fields.
+ * @param bool  $wallet Whether this order is exclusive to the wallet flow.
+ * @return WC_Order|WP_Error
+ */
+function extrachill_shop_create_buy_now_order( array $input, bool $wallet = false ) {
 	$quantity = $input['quantity'] ?? 1;
 	if ( ! is_int( $quantity ) || $quantity < 1 || $quantity > 10 ) {
 		return new WP_Error( 'invalid_quantity', 'Choose a quantity from 1 to 10.', array( 'status' => 400 ) );
@@ -54,6 +78,9 @@ function extrachill_shop_start_buy_now_checkout( array $input ) {
 	}
 	if ( extrachill_shop_presale_settings( (int) $parent->get_id() )['presale'] ) {
 		return new WP_Error( 'presale_requires_cart', __( 'Add this presale product to your cart to review and accept its shipping terms.', 'extrachill-shop' ), array( 'status' => 400 ) );
+	}
+	if ( $wallet && ( $in_person || extrachill_shop_product_allows_in_person( $parent->get_id() ) || ! $purchasable->needs_shipping() ) ) {
+		return new WP_Error( 'wallet_unavailable', 'Use regular checkout for this product.', array( 'status' => 409 ) );
 	}
 	if ( ! $purchasable->is_in_stock() || ! $purchasable->has_enough_stock( $quantity ) ) {
 		return new WP_Error( 'out_of_stock', 'Not enough of this item is in stock.', array( 'status' => 409 ) );
@@ -92,7 +119,10 @@ function extrachill_shop_start_buy_now_checkout( array $input ) {
 	}
 	// ExtraChill_Merch_Gateway::ID; the gateway class loads only with Woo's gateways.
 	$order->set_payment_method( 'extrachill_stripe_checkout' );
-	$order->set_payment_method_title( 'Card' );
+	$order->set_payment_method_title( $wallet ? 'Express Checkout' : 'Card' );
+	if ( $wallet ) {
+		$order->update_meta_data( '_extrachill_wallet_order', 'yes' );
+	}
 	// Stripe charges no tax here; totals are items plus shipping.
 	$order->calculate_totals( false );
 	$order->save();
@@ -107,17 +137,7 @@ function extrachill_shop_start_buy_now_checkout( array $input ) {
 		}
 	}
 
-	$session = extrachill_shop_start_merch_checkout( $order );
-	if ( is_wp_error( $session ) ) {
-		// Nobody ever saw this order; it would only clutter the order list.
-		$order->delete( true );
-		$status = in_array( $session->get_error_code(), array( 'seller_payments_unavailable', 'mixed_sellers' ), true ) ? 409 : 502;
-		return new WP_Error( $session->get_error_code(), $session->get_error_message(), array( 'status' => $status ) );
-	}
-	return array(
-		'checkout_url' => (string) $session->url,
-		'session_id'   => (string) $session->id,
-	);
+	return $order;
 }
 
 /**

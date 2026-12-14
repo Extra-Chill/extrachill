@@ -31,6 +31,20 @@ The platform uses Stripe Connect Express. Every seller (artist, venue, or promot
 - Buy now (`extrachill/start-merch-checkout`, `POST /extrachill/v1/shop/checkout`) skips the cart for one product: it builds the pending order and its shipping line itself, then uses the same Session builder. Stripe collects the shipping address and fulfilment writes it onto the order.
 - Event tickets use the same direct charge without a cart. Each ticket sale is still a WooCommerce order, kind `extrachill_ticket` (`_extrachill_order_kind`): a product-less `Event tickets: <show>` line and a `Service fee` line. Ticket orders share the merch seller index, Checkout Session lookup, expiry path and refund records, but send no WooCommerce emails, change no stock, and stay out of the seller's Orders tab and shipping labels. See [tickets.md](tickets.md#storage-woocommerce-orders).
 
+### Product-page Express Checkout
+
+Eligible single-product pages can show Stripe Express Checkout (Apple Pay, Google Pay or Link, as reported by Stripe.js). This rollout covers shippable USD Buy now orders for connected sellers. Cart, presale, in-person, and platform-product purchases stay on their existing paths; link pages do not mount Elements in this rollout.
+
+The wallet sheet collects the email and shipping address and shows the same single flat/free US shipping rate as Buy now. `POST /extrachill/v1/shop/wallet-checkout` uses Buy now's Turnstile and rate limiter and calls the private `extrachill/start-wallet-checkout` ability. The server rebuilds the Woo order, recalculates the total and rejects a stale quote. Wallet and hosted checkout use the same seller, application fee, shipping hold and processing calculation. The wallet order uses the existing merch gateway ID for refunds but cannot start a hosted Session for that same order.
+
+Wallet fulfilment requires a signed Connect `payment_intent.succeeded` event with `kind=extrachill_merch_wallet`; the account, intent and paid amount must match the Woo order. Scheduled expiration cancels abandoned PaymentIntents and releases reserved stock; keep WP-Cron running. The existing connected-account refund and dispute handlers use the PaymentIntent stored on the order.
+
+#### Rollout checklist
+
+1. Configure the matching Stripe publishable and secret keys in Network Payments, and enable `payment_intent.succeeded` on the **Connected accounts** webhook destination. Confirm Apple Pay, Google Pay and Link are enabled for connected sellers as appropriate.
+2. Run `wp extrachill shop payment-domains backfill --url=shop.extrachill.com --user=<shop-operator>`. A bound account's `account.updated` also registers the domain when charges are enabled. Verify each Payment Method Domain is enabled and the relevant wallets are active in Stripe, not just that the domain object exists. Add any future Elements host using `extrachill_shop_payment_domain_hosts` before mounting there; a hosted Checkout link does not require this.
+3. Enable `extrachill_shop_wallet_checkout_enabled` via `add_filter( 'extrachill_shop_wallet_checkout_enabled', '__return_true' );` on the rollout site. Test on a real iPhone in Safari with Apple Pay and on Android Chrome with Google Pay; test Link separately. Check unsupported browsers, variation/quantity changes, free and flat shipping, a rejected non-US address, Turnstile, cancellation and fallback. Confirm the order receipt, one stock reduction and notification on webhook replay, shipping label address, and refund on the connected account.
+
 ### Limited presales
 
 Shop Manager enables presale configuration for the `shop_presale` rollout tier (`team`). The create/update abilities accept `presale`, `presale_cap`, `presale_ships_by` (`YYYY-MM-DD`), and optional `presale_acknowledgment` (with `{cap}` and `{date}` placeholders). The cap is fixed for the run. WooCommerce keeps one stock count on the parent, shared by every size, with backorders off. Leave global WooCommerce stock management and checkout stock holds enabled.
@@ -46,7 +60,7 @@ The seller's new-order email and order detail show sizes for that order. Shop Ma
 
 ### 4. Merch Fee: Sellers Pay Card Processing (#1563)
 
-Merch sellers pay card processing (Seller Agreement §3). `extrachill_commerce_merch_fee()` (`inc/core/commerce-fees.php`) sets the merch `application_fee_amount` in `extrachill_shop_start_merch_checkout()` (`checkout-handler.php`) from three parts:
+Merch sellers pay card processing (Seller Agreement §3). `extrachill_commerce_merch_fee()` (`inc/core/commerce-fees.php`) sets the shared merch `application_fee_amount` in `extrachill_shop_prepare_merch_charge()` (`checkout-handler.php`) from three parts:
 
 - **Commission:** `merch_percent` (10%) of the item subtotal, after discounts, before tax and shipping. Same as `extrachill_commerce_fee( 'extrachill_merch', … )`.
 - **Processing:** only when the platform pays processing (`fee_payer` starts with `application`, as on the Express accounts the shop creates). The estimate on the **whole charge** (items, shipping and order fees): `ceil( charge × processing_percent ) + processing_fixed_minor`, the same estimate and rounding tickets use (`extrachill_commerce_processing_estimate()`). When the account pays (`account`), it is 0: the processor already takes processing from the seller.

@@ -110,6 +110,7 @@ final class CheckoutRobustnessTest extends \PHPUnit\Framework\TestCase {
 		$this->assertTrue( extrachill_shop_seller_can_receive_payments( $seller ) );
 		$this->assertSame( array(), $GLOBALS['test_stripe_status_calls'] );
 		$this->assertNotSame( '', extrachill_shop_get_seller_stripe_account_record( $seller )['status_synced_at'] );
+		$this->assertTrue( $GLOBALS['stripe_domains']['acct_hook']['shop.extrachill.com']->enabled );
 	}
 
 	public function test_account_updated_stores_who_pays_processing(): void {
@@ -604,7 +605,7 @@ final class CheckoutRobustnessTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( 'processing', $order->status );
 		$this->assertSame( 1, $order->paid );
 		$source = file_get_contents( dirname( __DIR__ ) . '/inc/stripe/webhooks.php' );
-		foreach ( array( 'payment_intent.succeeded', 'payment_intent.payment_failed', 'extrachill_shop_payment_succeeded', 'extrachill_shop_payment_failed', 'extrachill_shop_charge_refunded', 'extrachill_shop_stripe_account_updated', '_stripe_charges' ) as $gone ) {
+		foreach ( array( 'payment_intent.payment_failed', 'extrachill_shop_payment_succeeded', 'extrachill_shop_payment_failed', 'extrachill_shop_charge_refunded', 'extrachill_shop_stripe_account_updated', '_stripe_charges' ) as $gone ) {
 			$this->assertStringNotContainsString( $gone, $source );
 		}
 		$this->assertStringNotContainsString( '_extrachill_checkout_session\'', file_get_contents( dirname( __DIR__ ) . '/inc/stripe/checkout-handler.php' ) );
@@ -620,6 +621,6 @@ final class CheckoutRobustnessTest extends \PHPUnit\Framework\TestCase {
 		$this->assertNotEmpty( $connect );
 		$listed = static fn( $text ) => preg_match_all( '/[a-z_]+\.[a-z_.]+/', $text, $m ) ? $m[0] : array();
 		$this->assertSame( $sessions, $listed( $platform[1] ) );
-		$this->assertSame( array_merge( $sessions, array( 'charge.refunded', 'charge.dispute.created', 'charge.dispute.closed', 'account.updated' ) ), $listed( $connect[1] ) );
+		$this->assertSame( array_merge( $sessions, array( 'payment_intent.succeeded', 'charge.refunded', 'charge.dispute.created', 'charge.dispute.closed', 'account.updated' ) ), $listed( $connect[1] ) );
 	}
 }

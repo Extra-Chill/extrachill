@@ -234,7 +234,7 @@ function extrachill_shop_create_dashboard_link( $account_id ) {
  * Get account status from Stripe API and update local cache.
  *
  * @param string $account_id Stripe connected account ID.
- * @return array{success: bool, status?: string, can_receive_payments?: bool, fee_payer?: string, error?: string}
+ * @return array{success: bool, status?: string, can_receive_payments?: bool, charges_enabled?: bool, payouts_enabled?: bool, details_submitted?: bool, fee_payer?: string, error?: string}
  */
 function extrachill_shop_get_account_status( $account_id ) {
 	if ( ! extrachill_shop_stripe_init() ) {
