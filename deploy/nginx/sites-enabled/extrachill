@@ -27,6 +27,8 @@ server {
 
 # HTTPS
 server {
+    # Managed by wp-coding-agents: deny root-level agent Markdown
+    include /etc/nginx/snippets/wp-coding-agents-deny-agent-md.conf;
     listen 443 ssl http2;
     listen [::]:443 ssl http2;
     server_name extrachill.com *.extrachill.com extrachill.link;
@@ -180,9 +182,6 @@ server {
     }
 
     # agent-md-deny: root-level Markdown (AGENTS.md, CLAUDE.md, prompts) is agent context, never public
-    location ~ ^/[^/]+\.md$ {
-        return 404;
-    }
 
     # Multisite uploads rewrite
     location ~ ^/files/(.*)$ {

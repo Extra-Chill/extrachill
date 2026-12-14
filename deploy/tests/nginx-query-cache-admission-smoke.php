@@ -56,6 +56,8 @@ mkdir( $tmp . '/html', 0755, true );
 copy( $root . '/deploy/nginx/conf.d/bot-blocking.conf', $tmp . '/conf.d/bot-blocking.conf' );
 file_put_contents( $tmp . '/sites-enabled/extrachill', str_replace( '/etc/letsencrypt/live/extrachill.com/', '/etc/nginx/test-certs/', $site ) );
 file_put_contents( $tmp . '/snippets/extrachill-404-fixes.conf', "# host-only snippet, stubbed for nginx -t\n" );
+// Owned by wp-coding-agents (installed by its setup/upgrade); mirror it so the deny is real.
+file_put_contents( $tmp . '/snippets/wp-coding-agents-deny-agent-md.conf', "location ~ ^/[^/]+\\.md\$ {\n    return 404;\n}\n" );
 file_put_contents( $tmp . '/snippets/fastcgi-php.conf', "fastcgi_split_path_info ^(.+?\\.php)(/.*)\$;\ntry_files \$fastcgi_script_name =404;\nfastcgi_index index.php;\n" );
 file_put_contents( $tmp . '/html/index.html', "ok\n" );
 file_put_contents(
