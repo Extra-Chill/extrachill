@@ -199,13 +199,11 @@ final class VenueAddTestWpdb {
 }
 
 /**
- * In-memory Data Machine flow abilities (create-flow, get-flows,
- * update-flow-step) backed by the wpdb double's flow rows.
+ * In-memory Data Machine flow creation backed by the wpdb double.
  *
- * Like production, each ability denies a caller without Data Machine
- * manage rights unless the call runs inside PermissionHelper::run_as_system(),
- * and update-flow-step rejects handler_config keys the handler does not
- * declare.
+ * Like production, create-flow requires Data Machine manage rights (or
+ * PermissionHelper::run_as_system()) and rejects undeclared upsert fields
+ * before publishing the configured flow.
  */
 final class VenueAddTestDataMachine {
 	/** Fields upsert_event declares (venue/category/post_tag are excluded upstream). */
@@ -251,74 +249,40 @@ final class VenueAddTestDataMachine {
 			return new WP_Error( 'ability_invalid_permissions', sprintf( 'Ability "%s" does not have necessary permission.', $name ) );
 		}
 
-		$wpdb = $GLOBALS['wpdb'];
-		switch ( $name ) {
-			case 'datamachine/create-flow':
-				$flow_id                 = 900 + count( $this->calls[ $name ] );
-				$wpdb->flows[ $flow_id ] = array(
-					'flow_id'     => $flow_id,
-					'pipeline_id' => (int) $input['pipeline_id'],
-					'flow_config' => wp_json_encode(
-						array(
-							'import_' . $flow_id => array( 'step_type' => 'event_import' ),
-							'ai_' . $flow_id     => array( 'step_type' => 'ai' ),
-							'upsert_' . $flow_id => array( 'step_type' => 'upsert' ),
-						)
-					),
-				);
-				return array(
-					'success' => true,
-					'flow_id' => $flow_id,
-				);
-
-			case 'datamachine/get-flows':
-				$row = $wpdb->flows[ (int) $input['flow_id'] ] ?? null;
-				if ( ! $row ) {
-					return array(
-						'success' => true,
-						'flows'   => array(),
-					);
-				}
-				return array(
-					'success' => true,
-					'flows'   => array(
-						array(
-							'flow_id'     => $row['flow_id'],
-							'flow_name'   => '',
-							'flow_config' => json_decode( $row['flow_config'], true ),
-						),
-					),
-				);
-
-			case 'datamachine/update-flow-step':
-				$flow_id = (int) substr( (string) $input['flow_step_id'], strrpos( (string) $input['flow_step_id'], '_' ) + 1 );
-				$config  = json_decode( $wpdb->flows[ $flow_id ]['flow_config'] ?? 'null', true );
-				if ( ! is_array( $config ) || ! isset( $config[ $input['flow_step_id'] ] ) ) {
-					return new WP_Error( 'flow_step_not_found', 'Flow step not found.' );
-				}
-				$step = &$config[ $input['flow_step_id'] ];
-				if ( isset( $input['handler_slug'] ) ) {
-					$slug           = $input['handler_slug'];
-					$handler_config = $input['handler_config'] ?? array();
-					if ( 'upsert_event' === $slug && array_diff( array_keys( $handler_config ), self::UPSERT_EVENT_FIELDS ) ) {
-						return new WP_Error( 'invalid_handler_config', 'Unknown handler_config fields for upsert_event.' );
-					}
-					$step['handler_slugs']            = array( $slug );
-					$step['handler_configs'][ $slug ] = array_merge( $step['handler_configs'][ $slug ] ?? array(), $handler_config );
-					$step['enabled']                  = true;
-				}
-				if ( array_key_exists( 'user_message', $input ) ) {
-					$step['user_message'] = $input['user_message'];
-				}
-				unset( $step );
-				$wpdb->flows[ $flow_id ]['flow_config'] = wp_json_encode( $config );
-				return array(
-					'success'      => true,
-					'flow_step_id' => $input['flow_step_id'],
-				);
+		if ( 'datamachine/create-flow' !== $name ) {
+			return new WP_Error( 'unexpected_call', 'Venue add should only call create-flow.' );
 		}
 
-		return null;
+		$flow_id = 900 + count( $this->calls[ $name ] );
+		$config  = array();
+		foreach ( array( 'event_import', 'ai', 'upsert' ) as $step_type ) {
+			$step_input = $input['step_configs'][ $step_type ] ?? array();
+			$step       = array( 'step_type' => $step_type );
+			if ( isset( $step_input['handler_slug'] ) ) {
+				$slug           = $step_input['handler_slug'];
+				$handler_config = $step_input['handler_config'] ?? array();
+				if ( 'upsert_event' === $slug && array_diff( array_keys( $handler_config ), self::UPSERT_EVENT_FIELDS ) ) {
+					return new WP_Error( 'invalid_handler_config', 'Unknown handler_config fields for upsert_event.' );
+				}
+				$step['handler_slugs']   = array( $slug );
+				$step['handler_configs'] = array( $slug => $handler_config );
+				$step['enabled']         = true;
+			}
+			if ( array_key_exists( 'user_message', $step_input ) ) {
+				$step['user_message'] = $step_input['user_message'];
+			}
+			$config[ $step_type . '_' . $flow_id ] = $step;
+		}
+
+		$GLOBALS['wpdb']->flows[ $flow_id ] = array(
+			'flow_id'     => $flow_id,
+			'pipeline_id' => (int) $input['pipeline_id'],
+			'flow_config' => wp_json_encode( $config ),
+		);
+		return array(
+			'success' => true,
+			'flow_id' => $flow_id,
+		);
 	}
 
 	/**
@@ -396,7 +360,10 @@ final class VenueAddAbilitiesTest extends TestCase {
 				'pipeline_id' => $pipeline_id,
 				'flow_config' => wp_json_encode(
 					array(
-						'import' => array( 'step_type' => 'event_import' ),
+						'import' => array(
+							'step_type'     => 'event_import',
+							'handler_slugs' => array( 'universal_web_scraper' ),
+						),
 						'upsert' => array(
 							'step_type'       => 'upsert',
 							'handler_configs' => array( 'upsert_event' => array( 'taxonomy_location_selection' => $location ) ),
@@ -487,6 +454,62 @@ final class VenueAddAbilitiesTest extends TestCase {
 		);
 	}
 
+	public function test_city_pipeline_with_scaffold_still_resolves(): void {
+		$this->wpdb->flows[] = array(
+			'pipeline_id' => 5,
+			'flow_config' => wp_json_encode(
+				array(
+					'import' => array( 'step_type' => 'event_import' ),
+					'ai'     => array( 'step_type' => 'ai' ),
+					'upsert' => array(
+						'step_type'       => 'upsert',
+						'handler_slugs'   => array(),
+						'handler_configs' => array(),
+					),
+				)
+			),
+		);
+
+		$location = get_term( 10, 'location' );
+		$this->assertSame(
+			array( 'pipeline_id' => 5, 'location_term_id' => 10 ),
+			$this->abilities->findCityPipelineForLocation( $location )
+		);
+		$context = $this->abilities->validateCityPipeline( 5 );
+		$this->assertIsArray( $context );
+		$this->assertSame( $location, $context['location'] );
+	}
+
+	/** @dataProvider partially_configured_flows */
+	public function test_city_pipeline_rejects_partially_configured_flow( array $import, array $upsert ): void {
+		$this->wpdb->flows[] = array(
+			'pipeline_id' => 5,
+			'flow_config' => wp_json_encode(
+				array(
+					'import' => array( 'step_type' => 'event_import' ) + $import,
+					'upsert' => array( 'step_type' => 'upsert' ) + $upsert,
+				)
+			),
+		);
+
+		$result = $this->abilities->validateCityPipeline( 5 );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'invalid_city_pipeline', $result->get_error_code() );
+	}
+
+	public function partially_configured_flows(): array {
+		return array(
+			'import only' => array(
+				array( 'handler_slugs' => array( 'universal_web_scraper' ) ),
+				array(),
+			),
+			'upsert only' => array(
+				array(),
+				array( 'handler_config' => array( 'taxonomy_location_selection' => 10 ) ),
+			),
+		);
+	}
+
 	public function test_location_add_creates_flow_in_resolved_pipeline(): void {
 		$data_machine                        = new VenueAddTestDataMachine();
 		$GLOBALS['ec_test_ability_resolver'] = $data_machine->resolver();
@@ -502,11 +525,17 @@ final class VenueAddAbilitiesTest extends TestCase {
 
 		$this->assertIsArray( $result );
 		$this->assertSame( 5, $result['pipeline_id'] );
-		$this->assertSame( 5, $data_machine->calls['datamachine/create-flow'][0]['pipeline_id'] );
-		$config = VenueAddTestDataMachine::steps( $result['flow_id'] );
-		$this->assertSame( '10', $config['upsert']['handler_configs']['upsert_event']['taxonomy_location_selection'] );
-		$this->assertSame( 'https://hedhi.test/events', $config['event_import']['handler_configs']['universal_web_scraper']['source_url'] );
-		$this->assertSame( 'Charleston', $config['event_import']['handler_configs']['universal_web_scraper']['venue_city'] );
+		$this->assertSame( array( 'datamachine/create-flow' ), array_keys( $data_machine->calls ) );
+		$this->assertCount( 1, $data_machine->calls['datamachine/create-flow'] );
+		$create = $data_machine->calls['datamachine/create-flow'][0];
+		$this->assertSame( 5, $create['pipeline_id'] );
+		$config = $create['step_configs'];
+		$this->assertSame( 'upsert_event', $config['upsert']['handler_slug'] );
+		$this->assertSame( '10', $config['upsert']['handler_config']['taxonomy_location_selection'] );
+		$this->assertSame( 'universal_web_scraper', $config['event_import']['handler_slug'] );
+		$this->assertSame( 'https://hedhi.test/events', $config['event_import']['handler_config']['source_url'] );
+		$this->assertSame( 'Charleston', $config['event_import']['handler_config']['venue_city'] );
+		$this->assertSame( '', $config['ai']['user_message'] );
 		$this->assertSame( array(), $this->wpdb->updates, 'Flow config is written through Data Machine abilities, not $wpdb.' );
 	}
 
@@ -549,7 +578,10 @@ final class VenueAddAbilitiesTest extends TestCase {
 		);
 		$this->assertCount( 2, $GLOBALS['venue_add_test']['terms']['venue'], 'No near-duplicate venue term is minted.' );
 		$config = VenueAddTestDataMachine::steps( $result['flow_id'] );
-		$this->assertSame( 77, $config['event_import']['handler_configs']['universal_web_scraper']['venue'] );
+		$import = $config['event_import']['handler_configs']['universal_web_scraper'];
+		$this->assertSame( 77, $import['venue'] );
+		$this->assertSame( '1 Hed Hi Way', $import['venue_address'] );
+		$this->assertSame( '29401', $import['venue_zip'] );
 	}
 
 	public function test_add_with_canonical_term_skips_find_or_create(): void {
@@ -597,7 +629,7 @@ final class VenueAddAbilitiesTest extends TestCase {
 		$this->assertSame( 'publish', $config['upsert']['handler_configs']['upsert_event']['post_status'] );
 		$this->assertTrue( $config['upsert']['enabled'] );
 		$this->assertSame( '', $config['ai']['user_message'] );
-		$this->assertCount( 3, $data_machine->calls['datamachine/update-flow-step'] );
+		$this->assertArrayNotHasKey( 'datamachine/update-flow-step', $data_machine->calls );
 		$this->assertArrayNotHasKey( 'datamachine/update-step-configuration', $data_machine->calls );
 		$this->assertSame( array(), $this->wpdb->updates );
 		$this->assertFalse( $GLOBALS['venue_add_test']['as_system'] ?? false, 'Elevation is scoped to each Data Machine call.' );
@@ -647,18 +679,16 @@ final class VenueAddAbilitiesTest extends TestCase {
 		}
 	}
 
-	public function test_flow_step_write_failure_is_reported(): void {
-		$data_machine                        = new VenueAddTestDataMachine();
-		$resolver                            = $data_machine->resolver();
-		$GLOBALS['ec_test_ability_resolver'] = static function ( $name ) use ( $resolver ) {
-			if ( 'datamachine/update-flow-step' === $name ) {
-				return new class() {
-					public function execute( $input ) {
-						return new WP_Error( 'invalid_handler_config', 'Unknown handler_config fields.' );
-					}
-				};
+	public function test_create_flow_configuration_failure_is_reported(): void {
+		$GLOBALS['ec_test_ability_resolver'] = static function ( $name ) {
+			if ( 'datamachine/create-flow' !== $name ) {
+				return null;
 			}
-			return $resolver( $name );
+			return new class() {
+				public function execute( $input ) {
+					return new WP_Error( 'invalid_handler_config', 'Unknown handler_config fields.' );
+				}
+			};
 		};
 
 		$result = $this->abilities->executeAddVenue(
@@ -671,8 +701,8 @@ final class VenueAddAbilitiesTest extends TestCase {
 		);
 
 		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'flow_step_update_failed', $result->get_error_code() );
-		$this->assertSame( 901, $result->get_error_data()['flow_id'] );
+		$this->assertSame( 'flow_creation_failed', $result->get_error_code() );
+		$this->assertSame( 'Failed to create flow: Unknown handler_config fields.', $result->get_error_message() );
 	}
 
 	public function test_pipeline_id_still_works_without_location(): void {
