@@ -36,6 +36,9 @@ function extrachill_shop_render_wallet_element() {
 	$prices = array();
 	$items  = $product instanceof WC_Product_Variable ? $product->get_available_variations( 'objects' ) : array( $product );
 	foreach ( $items as $item ) {
+		if ( ! $item instanceof WC_Product ) {
+			continue;
+		}
 		if ( $item->needs_shipping() && $item->is_purchasable() && $item->is_in_stock() ) {
 			$prices[ $item->get_id() ] = wc_get_price_excluding_tax( $item );
 		}
@@ -47,7 +50,7 @@ function extrachill_shop_render_wallet_element() {
 	ec_enqueue_turnstile_script();
 	wp_enqueue_script( 'extrachill-stripe-js', 'https://js.stripe.com/endive/stripe.js', array(), null, true ); // phpcs:ignore WordPress.WP.EnqueuedResourceParameters.MissingVersion -- Stripe versions the SDK in its URL.
 	wp_enqueue_script( 'extrachill-wallet-checkout', EXTRACHILL_SHOP_PLUGIN_URL . 'assets/js/wallet-checkout.js', array( 'jquery', 'extrachill-stripe-js', 'cloudflare-turnstile' ), EXTRACHILL_SHOP_VERSION, true );
-	$config = array(
+	$config      = array(
 		'product'      => $id,
 		'productName'  => $product->get_name(),
 		'variable'     => $product->is_type( 'variable' ),
