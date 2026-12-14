@@ -103,6 +103,25 @@ final class RouteJourneyTrackingTest extends Extrachill_Analytics_TestCase {
 	}
 
 	/**
+	 * The configured browser tracker gates the only send on visible engagement.
+	 */
+	public function test_browser_pageview_send_is_gated_on_engagement(): void {
+		$script = $this->read_source( 'assets/js/view-tracking.js' );
+
+		$this->assertStringContainsString( "document.visibilityState === 'visible'", $script );
+		$this->assertStringContainsString( "document.addEventListener( 'visibilitychange', checkEngagement )", $script );
+		$this->assertMatchesRegularExpression( "/const interactionEvents = \[\s*'pointerdown',\s*'keydown',\s*'wheel',\s*'touchstart',?\s*\]/", $script );
+		$this->assertStringContainsString( 'window.addEventListener( type, onInteraction,', $script );
+		$this->assertStringContainsString( '! event.isTrusted', $script );
+		$this->assertStringContainsString( '( interacted ? 1500 : 10000 ) - visibleMs', $script );
+		$this->assertMatchesRegularExpression( '/if \( remaining <= 0 \) \{\s+sent = true;[^}]*sendPageview\(\);/s', $script );
+		$this->assertStringContainsString( 'if ( sent )', $script );
+		$this->assertSame( 1, substr_count( $script, 'sendPageview();' ) );
+		$this->assertSame( 1, substr_count( $script, 'window.navigator.sendBeacon(' ) );
+		$this->assertStringContainsString( 'keepalive: true', $script );
+	}
+
+	/**
 	 * Route events cannot increment post counters or link-page actions.
 	 */
 	public function test_post_side_effects_remain_guarded_by_valid_post_id(): void {

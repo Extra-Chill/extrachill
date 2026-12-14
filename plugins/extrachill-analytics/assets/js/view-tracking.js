@@ -12,7 +12,10 @@
 		if ( window.crypto && typeof window.crypto.randomUUID === 'function' ) {
 			return window.crypto.randomUUID();
 		}
-		if ( window.crypto && typeof window.crypto.getRandomValues === 'function' ) {
+		if (
+			window.crypto &&
+			typeof window.crypto.getRandomValues === 'function'
+		) {
 			const bytes = window.crypto.getRandomValues( new Uint8Array( 16 ) );
 			// RFC 4122 v4 version/variant bits.
 			// eslint-disable-next-line no-bitwise
@@ -38,7 +41,9 @@
 	};
 
 	const hasVisitorCookie = () => {
-		const pattern = new RegExp( '(?:^|;\\s*)' + config.cookieName + '=([^;]*)' );
+		const pattern = new RegExp(
+			'(?:^|;\\s*)' + config.cookieName + '=([^;]*)'
+		);
 		return pattern.test( document.cookie );
 	};
 
@@ -60,7 +65,11 @@
 	//   runtimes.
 	// - Mint-once: an existing cookie is never re-minted.
 	const ensureVisitorCookie = () => {
-		if ( ! config.cookieName || ! config.cookieDomain || ! config.cookieMaxAge ) {
+		if (
+			! config.cookieName ||
+			! config.cookieDomain ||
+			! config.cookieMaxAge
+		) {
 			return;
 		}
 		if (
@@ -121,7 +130,7 @@
 		input.post_id = postId;
 	}
 
-	// Capture the TRUE referrer client-side. This beacon fires after page load,
+	// Capture the TRUE referrer client-side. This beacon fires after engagement,
 	// so the request's own HTTP Referer header is this article page itself —
 	// document.referrer is the only place the page the reader navigated FROM is
 	// available. The server normalizes it to a host-only `referrer_host` (no
@@ -163,17 +172,87 @@
 
 	const data = JSON.stringify( { input } );
 
-	if ( window.navigator.sendBeacon ) {
-		window.navigator.sendBeacon(
-			config.endpoint,
-			new Blob( [ data ], { type: 'application/json' } )
-		);
-	} else {
+	const sendPageview = () => {
+		if (
+			window.navigator.sendBeacon &&
+			window.navigator.sendBeacon(
+				config.endpoint,
+				new Blob( [ data ], { type: 'application/json' } )
+			)
+		) {
+			return;
+		}
+
+		// Fall back only if Beacon is unavailable or declined to queue the POST.
 		fetch( config.endpoint, {
 			method: 'POST',
 			body: data,
 			headers: { 'Content-Type': 'application/json' },
 			keepalive: true,
+		} ).catch( () => {} );
+	};
+
+	// Count engaged views: 1.5s with input, or 10s for passive readers.
+	// Use wheel rather than scroll: scroll can fire on restoration or script.
+	const interactionEvents = [
+		'pointerdown',
+		'keydown',
+		'wheel',
+		'touchstart',
+	];
+	let interacted = false;
+	let sent = false;
+	let timer;
+	let visibleMs = 0;
+	let visibleSince = null;
+
+	const stopListeningForInteraction = () => {
+		interactionEvents.forEach( ( type ) => {
+			window.removeEventListener( type, onInteraction, true );
 		} );
-	}
+	};
+
+	const checkEngagement = () => {
+		window.clearTimeout( timer );
+		if ( sent ) {
+			return;
+		}
+
+		const visible = document.visibilityState === 'visible';
+		const now = window.performance.now();
+		if ( visibleSince !== null ) {
+			visibleMs += now - visibleSince;
+		}
+		visibleSince = visible ? now : null;
+
+		// Check on hide too: a delayed timer may not have fired before unload,
+		// but the visible interval that just ended can still qualify.
+		const remaining = ( interacted ? 1500 : 10000 ) - visibleMs;
+		if ( remaining <= 0 ) {
+			sent = true;
+			document.removeEventListener( 'visibilitychange', checkEngagement );
+			stopListeningForInteraction();
+			sendPageview();
+		} else if ( visible ) {
+			timer = window.setTimeout( checkEngagement, remaining );
+		}
+	};
+
+	const onInteraction = ( event ) => {
+		if ( ! event.isTrusted || document.visibilityState !== 'visible' ) {
+			return;
+		}
+		interacted = true;
+		stopListeningForInteraction();
+		checkEngagement();
+	};
+
+	interactionEvents.forEach( ( type ) => {
+		window.addEventListener( type, onInteraction, {
+			capture: true,
+			passive: true,
+		} );
+	} );
+	document.addEventListener( 'visibilitychange', checkEngagement );
+	checkEngagement();
 } )();

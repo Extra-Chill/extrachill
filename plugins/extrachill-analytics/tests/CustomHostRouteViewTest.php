@@ -70,6 +70,11 @@ final class CustomHostRouteViewTest extends Extrachill_Analytics_TestCase {
 		$this->assertStringStartsWith( 'window.ecViewTracking = ', $config );
 		$this->assertStringContainsString( '"postId":0', $config );
 		$this->assertStringContainsString( '"sourcePath":"\/edit"', $config );
+		$this->assertStringContainsString( 'track-page-view\/run', $config );
+		$this->assertStringEndsWith(
+			'/assets/js/view-tracking.js',
+			wp_scripts()->registered['extrachill-view-tracking']->src
+		);
 	}
 
 	/**
