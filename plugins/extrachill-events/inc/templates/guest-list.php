@@ -168,6 +168,11 @@ ob_start();
 				?>
 			</p>
 
+			<?php
+			if ( function_exists( 'ec_users_enqueue_email_typo_hint' ) ) {
+				ec_users_enqueue_email_typo_hint();
+			}
+			?>
 			<form
 				id="ec-guest-list-form-<?php echo esc_attr( (string) $event_id ); ?>"
 				class="ec-rsvp-guest ec-form-stack"
@@ -201,7 +206,9 @@ ob_start();
 					id="ec-guest-list-email-<?php echo esc_attr( (string) $event_id ); ?>"
 					name="email"
 					autocomplete="email"
+					data-ec-email-typo
 				>
+				<span aria-live="polite" data-ec-email-typo-hint></span>
 				<?php
 				if ( function_exists( 'ec_render_turnstile_widget' ) ) {
 					echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) );
