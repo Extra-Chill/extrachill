@@ -218,6 +218,20 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 - **Exposure:** `show_in_rest` **false**. Route `POST /extrachill/v1/shop/checkout` runs it locally ([Buy now route](../../extrachill-api/docs/routes/shop/merch-checkout.md)).
 - **Side effects:** Checks the product is published, purchasable and in stock (`product_not_found`, `product_not_available`, `out_of_stock`). Creates a pending WooCommerce order (`created_via` `extrachill_buy_now`) for the one product and, for a physical product that does not ship free, a flat-rate shipping line by the same rule as the shipping method (`extrachill_shop_products_ship_free()`). Reserves stock, then calls `extrachill_shop_start_merch_checkout()`, so fees, the shipping hold and seller routing match cart orders. Physical products set `_extrachill_collect_shipping`, so the Session collects a shipping address (the shop's shipping countries, US today); fulfilment copies it and the buyer's name, email and phone onto the order before marking it paid, so labels work unchanged. `return_url` becomes the Session's `cancel_url`. If Stripe fails, the order is deleted. With `in_person` the order is marked `_extrachill_in_person`, gets no shipping line or shipping hold, and the Session collects no address, only email and phone (`phone_number_collection`); once paid the order is completed as handed over, with no label step, and the seller's email lists the buyer's contact under "Sold In Person" instead of "Ship To". The product's pay-me page (`in_person_checkout_url`) starts this checkout on POST only, rate limited per client (10 a minute, fails closed).
 
+### `extrachill/start-wallet-checkout`
+
+- **Purpose:** Prepare a direct Stripe PaymentIntent after the product-page wallet sheet returns the buyer's details.
+- **Input:** `product`, optional `variation`, `quantity` (1–10), displayed `account` and `amount` (minor units), `name`, `email`, `address` (Stripe shipping fields), and `terms_version`. The displayed amount and account must match the rebuilt Woo order.
+- **Output:** `{ client_secret, return_url }`. Do not cache or log the client secret.
+- **Permission and exposure:** Private ability. The public `POST /extrachill/v1/shop/wallet-checkout` adapter enforces Buy now's Turnstile and rate limiter. Order creation is disabled until the wallet rollout is enabled.
+- **Side effects:** Creates and reserves the same pending order as Buy now for eligible connected-seller merch, records the buyer details and terms, and starts a seller PaymentIntent. See [rollout and fulfilment](ecommerce-integration.md#product-page-express-checkout).
+
+### `extrachill/shop-backfill-payment-domains`
+
+- **Purpose:** Ensure each configured wallet host is registered on every bound Stripe account whose charges are enabled.
+- **Output:** `{ registered, skipped, errors }`, where the counts are accounts and `errors` contains per-account failures.
+- **Permission and exposure:** `manage_woocommerce`; private ability called by `wp extrachill shop payment-domains backfill` on Shop.
+
 ## Tickets
 
 [Seller-settled tickets](tickets.md) covers ticket fees, storage, refund ordering and disputes in depth.

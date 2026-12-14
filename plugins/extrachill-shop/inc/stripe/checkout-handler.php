@@ -26,7 +26,9 @@ function extrachill_shop_single_seller( array $product_ids ) {
 }
 
 function extrachill_shop_validate_add_to_cart( $valid, $product_id ) {
-	$ids    = array_column( WC()->cart ? WC()->cart->get_cart() : array(), 'product_id' );
+	/** @var WC_Cart|null $cart Null outside a cart-loaded request. */
+	$cart   = WC()->cart;
+	$ids    = array_column( $cart ? $cart->get_cart() : array(), 'product_id' );
 	$ids[]  = $product_id;
 	$result = extrachill_shop_single_seller( $ids );
 	if ( is_wp_error( $result ) ) {
@@ -38,10 +40,12 @@ function extrachill_shop_validate_add_to_cart( $valid, $product_id ) {
 add_filter( 'woocommerce_add_to_cart_validation', 'extrachill_shop_validate_add_to_cart', 10, 2 );
 
 function extrachill_shop_validate_cart_at_checkout() {
-	if ( ! WC()->cart ) {
+	/** @var WC_Cart|null $cart Null outside a cart-loaded request. */
+	$cart = WC()->cart;
+	if ( ! $cart ) {
 		return;
 	}
-	$seller = extrachill_shop_single_seller( array_column( WC()->cart->get_cart(), 'product_id' ) );
+	$seller = extrachill_shop_single_seller( array_column( $cart->get_cart(), 'product_id' ) );
 	if ( is_wp_error( $seller ) ) {
 		wc_add_notice( $seller->get_error_message(), 'error' );
 	} elseif ( $seller && ! extrachill_shop_seller_can_receive_payments( $seller ) ) {
@@ -50,10 +54,17 @@ function extrachill_shop_validate_cart_at_checkout() {
 }
 add_action( 'woocommerce_check_cart_items', 'extrachill_shop_validate_cart_at_checkout' );
 
-/** Build a direct charge, binding the order to its original seller account. */
-function extrachill_shop_start_merch_checkout( $order ) {
-	$ids = array();
-	foreach ( $order->get_items() as $item ) {
+/**
+ * Prepare the seller routing, line totals and fee metadata for either merch payment flow.
+ *
+ * @param WC_Order $order Pending order.
+ * @return array|WP_Error
+ */
+function extrachill_shop_prepare_merch_charge( $order ) {
+	/** @var WC_Order_Item_Product[] $line_items WooCommerce returns product items for the line_item type. */
+	$line_items = $order->get_items( 'line_item' );
+	$ids        = array();
+	foreach ( $line_items as $item ) {
 		$ids[] = $item->get_product_id();
 	}
 	$seller = extrachill_shop_single_seller( $ids );
@@ -78,9 +89,10 @@ function extrachill_shop_start_merch_checkout( $order ) {
 	$subtotal_minor = 0;
 	$total_minor    = (int) round( $order->get_total() * 100 );
 	$items_minor    = 0;
-	foreach ( $order->get_items() as $item ) {
+	foreach ( $line_items as $item ) {
 		// One Stripe line per discounted order line avoids unit rounding drift.
-		$amount          = (int) round( ( $item->get_total() + $item->get_total_tax() ) * 100 );
+		$line_total      = (float) $item->get_total();
+		$amount          = (int) round( ( $line_total + (float) $item->get_total_tax() ) * 100 );
 		$items_minor    += $amount;
 		$items[]         = array(
 			'quantity'   => 1,
@@ -90,7 +102,7 @@ function extrachill_shop_start_merch_checkout( $order ) {
 				'product_data' => array( 'name' => $item->get_name() . ' × ' . $item->get_quantity() ),
 			),
 		);
-		$subtotal_minor += (int) round( $item->get_total() * 100 );
+		$subtotal_minor += (int) round( $line_total * 100 );
 	}
 	// Preserve Woo shipping/fee/tax totals without calculating tax here.
 	if ( $total_minor < $items_minor || $total_minor <= 0 ) {
@@ -115,9 +127,51 @@ function extrachill_shop_start_merch_checkout( $order ) {
 	// seller is never charged processing twice. See extrachill_commerce_merch_fee().
 	$fee_payer = $account ? extrachill_shop_get_seller_fee_payer( $seller ) : '';
 	$fee_parts = $account ? extrachill_commerce_merch_fee( $subtotal_minor, $total_minor, $seller, $fee_payer, $shipping_minor ) : extrachill_commerce_merch_fee( 0, 0, null );
-	$fee       = $fee_parts['application_fee'];
-	$sessions  = extrachill_shop_order_checkout_sessions( $order );
-	$closed    = extrachill_shop_expire_previous_checkout_session( $sessions );
+	return array(
+		'account'     => $account,
+		'items'       => $items,
+		'total_minor' => $total_minor,
+		'fee'         => $fee_parts['application_fee'],
+		'order_meta'  => array(
+			'_extrachill_stripe_account'        => $account,
+			'_extrachill_seller'                => $seller ? $seller['type'] . ':' . (int) $seller['id'] : '',
+			'_extrachill_application_fee'       => $fee_parts['application_fee'],
+			EXTRACHILL_SHOP_SHIPPING_HOLD_META  => $shipping_minor,
+			EXTRACHILL_SHOP_PROCESSING_FEE_META => $fee_parts['processing'],
+			'_extrachill_processing_payer'      => $account ? $fee_parts['processing_payer'] : '',
+		),
+	);
+}
+
+/**
+ * Store the canonical seller, postage hold and non-refundable processing portion.
+ *
+ * @param WC_Order $order  Pending order.
+ * @param array    $charge Prepared charge.
+ */
+function extrachill_shop_record_merch_charge( $order, array $charge ) {
+	foreach ( $charge['order_meta'] as $key => $value ) {
+		$order->update_meta_data( $key, $value );
+	}
+}
+
+/**
+ * Start a hosted Checkout Session. Wallet orders must never get a second charge path.
+ *
+ * @param WC_Order $order Pending order.
+ * @return \Stripe\Checkout\Session|WP_Error
+ */
+function extrachill_shop_start_merch_checkout( $order ) {
+	if ( $order->get_meta( '_extrachill_wallet_order' ) ) {
+		return new WP_Error( 'wallet_order', 'This order can only be paid using the original wallet attempt.' );
+	}
+	$charge = extrachill_shop_prepare_merch_charge( $order );
+	if ( is_wp_error( $charge ) ) {
+		return $charge;
+	}
+	$account  = $charge['account'];
+	$sessions = extrachill_shop_order_checkout_sessions( $order );
+	$closed   = extrachill_shop_expire_previous_checkout_session( $sessions );
 	if ( is_wp_error( $closed ) ) {
 		return $closed;
 	}
@@ -127,7 +181,7 @@ function extrachill_shop_start_merch_checkout( $order ) {
 	);
 	$data       = array(
 		'mode'                => 'payment',
-		'line_items'          => $items,
+		'line_items'          => $charge['items'],
 		'metadata'            => $metadata,
 		'payment_intent_data' => array( 'metadata' => $metadata ),
 		'success_url'         => $order->get_checkout_order_received_url(),
@@ -150,25 +204,16 @@ function extrachill_shop_start_merch_checkout( $order ) {
 		$data['shipping_address_collection'] = array( 'allowed_countries' => extrachill_shop_shipping_countries() );
 	}
 	// A new key per attempt: Stripe would otherwise replay a Session expired above.
-	$options = array( 'idempotency_key' => 'ec-merch-' . $order->get_id() . '-' . count( $sessions ) . '-' . hash( 'sha256', wp_json_encode( array( $account, $data ) ) ) );
+	$options = array( 'idempotency_key' => 'ec-merch-' . $order->get_id() . '-' . count( $sessions ) . '-' . hash( 'sha256', (string) wp_json_encode( array( $account, $data ) ) ) );
 	if ( $account ) {
 		$options['stripe_account']                             = $account;
-		$data['payment_intent_data']['application_fee_amount'] = $fee;
+		$data['payment_intent_data']['application_fee_amount'] = $charge['fee'];
 	}
 	try {
 		$session                  = \Stripe\Checkout\Session::create( $data, $options );
 		$sessions[ $session->id ] = $account;
-		$order->update_meta_data( '_extrachill_stripe_account', $account );
 		$order->update_meta_data( '_extrachill_checkout_sessions', $sessions );
-		// The canonical order seller record (see order-seller-index.php). The
-		// application fee includes the shipping hold (see shipping-recovery.php).
-		$order->update_meta_data( '_extrachill_seller', $seller ? $seller['type'] . ':' . (int) $seller['id'] : '' );
-		$order->update_meta_data( '_extrachill_application_fee', $fee );
-		$order->update_meta_data( EXTRACHILL_SHOP_SHIPPING_HOLD_META, $shipping_minor );
-		// The processing part of the fee, kept by Extra Chill on refunds
-		// because the processor does not return it (see refunds.php).
-		$order->update_meta_data( EXTRACHILL_SHOP_PROCESSING_FEE_META, $fee_parts['processing'] );
-		$order->update_meta_data( '_extrachill_processing_payer', $account ? $fee_parts['processing_payer'] : '' );
+		extrachill_shop_record_merch_charge( $order, $charge );
 		$order->save();
 		return $session;
 	} catch ( \Exception $e ) {
@@ -379,12 +424,13 @@ function extrachill_shop_checkout_session_expires_at() {
  */
 function extrachill_shop_get_session_order( $session, $account, $kind = 'extrachill_merch' ) {
 	/** @var WC_Order|false $order Session metadata names an order, never a refund. */
-	$order    = wc_get_order( (int) ( $session->metadata->order_id ?? 0 ) );
-	$sessions = $order ? extrachill_shop_order_checkout_sessions( $order ) : array();
-	$is_kind  = $order && ( EXTRACHILL_SHOP_TICKET_KIND === $kind
+	$order      = wc_get_order( (int) ( $session->metadata->order_id ?? 0 ) );
+	$sessions   = $order ? extrachill_shop_order_checkout_sessions( $order ) : array();
+	$is_kind    = $order && ( EXTRACHILL_SHOP_TICKET_KIND === $kind
 		? extrachill_shop_order_is_ticket( $order )
 		: 'extrachill_stripe_checkout' === $order->get_payment_method() );
-	if ( ! $is_kind || ! array_key_exists( (string) $session->id, $sessions ) || (string) $sessions[ $session->id ] !== (string) $account ) {
+	$session_id = (string) ( $session->id ?? '' );
+	if ( ! $is_kind || ! array_key_exists( $session_id, $sessions ) || (string) $sessions[ $session_id ] !== (string) $account ) {
 		$prefix = EXTRACHILL_SHOP_TICKET_KIND === $kind ? 'ticket' : 'merch';
 		return new WP_Error( $prefix . '_account_mismatch', 'Unknown ' . $prefix . ' order or account.', array( 'status' => 409 ) );
 	}
@@ -400,7 +446,7 @@ function extrachill_shop_get_session_order( $session, $account, $kind = 'extrach
  * @return true|WP_Error
  */
 function extrachill_shop_fulfil_merch_session( $session, $account ) {
-	if ( 'paid' !== $session->payment_status ) {
+	if ( 'paid' !== ( $session->payment_status ?? '' ) ) {
 		return true;
 	}
 	$order = extrachill_shop_get_session_order( $session, $account );
@@ -415,10 +461,11 @@ function extrachill_shop_fulfil_merch_session( $session, $account ) {
 		extrachill_shop_copy_session_buyer_to_order( $session, $order );
 	}
 	// Refunds go to the account that holds the paid charge.
+	$intent_id = (string) ( $session->payment_intent ?? '' );
 	$order->update_meta_data( '_extrachill_stripe_account', (string) $account );
-	$order->update_meta_data( '_extrachill_payment_intent', $session->payment_intent );
+	$order->update_meta_data( '_extrachill_payment_intent', $intent_id );
 	// Processing first, so the seller is notified as for any paid order.
-	$order->payment_complete( $session->payment_intent );
+	$order->payment_complete( $intent_id );
 	if ( $in_person ) {
 		// Nothing to ship or label: the seller hands it over at the sale.
 		$order->update_status( 'completed', 'Paid in person; handed over by the seller. No shipping or label.' );
@@ -449,14 +496,15 @@ function extrachill_shop_close_checkout_session( $session, $account, $outcome, $
 	if ( is_wp_error( $order ) ) {
 		return $order;
 	}
-	$sessions = extrachill_shop_order_checkout_sessions( $order );
-	if ( (string) array_key_last( $sessions ) !== (string) $session->id || $order->is_paid() || ! $order->has_status( array( 'pending', 'failed' ) ) ) {
+	$sessions   = extrachill_shop_order_checkout_sessions( $order );
+	$session_id = (string) ( $session->id ?? '' );
+	if ( (string) array_key_last( $sessions ) !== $session_id || $order->is_paid() || ! $order->has_status( array( 'pending', 'failed' ) ) ) {
 		return true;
 	}
 	if ( 'failed' === $outcome ) {
-		$order->update_status( 'failed', 'The Stripe payment failed after checkout (Session ' . $session->id . ').' );
+		$order->update_status( 'failed', 'The Stripe payment failed after checkout (Session ' . $session_id . ').' );
 	} else {
-		$order->update_status( 'cancelled', 'The Stripe Checkout Session expired before payment (Session ' . $session->id . ').' );
+		$order->update_status( 'cancelled', 'The Stripe Checkout Session expired before payment (Session ' . $session_id . ').' );
 	}
 	return true;
 }
@@ -480,7 +528,7 @@ function extrachill_shop_find_order_by_payment_intent( string $intent, $account 
 			'meta_value' => $intent, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- One indexed lookup per webhook.
 		)
 	);
-	$order  = $orders ? $orders[0] : null;
+	$order  = is_array( $orders ) ? ( $orders[0] ?? null ) : null;
 	if ( ! $order || (string) $order->get_meta( '_extrachill_stripe_account' ) !== (string) $account ) {
 		return null;
 	}
@@ -508,7 +556,7 @@ function extrachill_shop_find_merch_order_by_payment_intent( string $intent, $ac
  *
  * @param object $dispute Stripe dispute.
  * @param string $account Connected account the charge is on.
- * @return true|WP_Error
+ * @return true
  */
 function extrachill_shop_merch_charge_disputed( $dispute, $account ) {
 	$order = extrachill_shop_find_merch_order_by_payment_intent( (string) ( $dispute->payment_intent ?? '' ), $account );

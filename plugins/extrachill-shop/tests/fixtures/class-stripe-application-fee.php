@@ -14,6 +14,10 @@ namespace Stripe;
 
 if ( ! class_exists( '\Stripe\PaymentIntent', false ) ) {
 	class PaymentIntent {
+		public static function create( $params, $options ) {
+			$GLOBALS['wallet_intent_request'] = array( $params, $options );
+			return (object) array( 'id' => 'pi_wallet', 'client_secret' => 'pi_wallet_secret_test' );
+		}
 		public static function retrieve( $params, $options = null ) {
 			if ( ! empty( $GLOBALS['stripe_fee_fail'] ) ) {
 				throw new \RuntimeException( 'Stripe unavailable' );

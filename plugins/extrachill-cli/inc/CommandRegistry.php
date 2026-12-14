@@ -142,6 +142,7 @@ class CommandRegistry {
 			'extrachill shop webhook'                     => Commands\Shop\WebhookCommand::class,
 			'extrachill shop boost'                       => Commands\Shop\BoostCommand::class,
 			'extrachill shop fees'                        => Commands\Shop\FeesCommand::class,
+			'extrachill shop payment-domains'             => Commands\Shop\PaymentDomainsCommand::class,
 
 			// Roadie commands — talk to the Extra Chill platform chat agent.
 		);
