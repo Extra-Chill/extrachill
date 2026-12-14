@@ -470,7 +470,7 @@ class VenueExpansionAbilities {
 
 	/** Aggregate stable per-city report envelopes without losing evidence. */
 	public static function aggregateReports( array $reports, int $scheduled = 0 ): array {
-		$aggregate = array(
+		$aggregate  = array(
 			'discovered' => 0,
 			'qualified'  => 0,
 			'enriched'   => 0,
@@ -478,8 +478,10 @@ class VenueExpansionAbilities {
 			'rejected'   => 0,
 			'skipped'    => 0,
 		);
-		$reasons   = array();
-		$statuses  = array(
+		$reasons    = array();
+		$web_errors = array();
+		$web_failed = 0;
+		$statuses   = array(
 			'completed'  => 0,
 			'failed'     => 0,
 			'processing' => 0,
@@ -496,9 +498,25 @@ class VenueExpansionAbilities {
 			foreach ( (array) ( $report['rejection_reasons'] ?? array() ) as $reason => $count ) {
 				$reasons[ $reason ] = (int) ( $reasons[ $reason ] ?? 0 ) + (int) $count;
 			}
+			$city_codes = array();
+			foreach ( (array) ( $report['web_search_errors'] ?? array() ) as $error ) {
+				$code = (string) ( $error['code'] ?? '' );
+				if ( '' === $code || isset( $city_codes[ $code ] ) ) {
+					continue;
+				}
+				$city_codes[ $code ]   = true;
+				$web_errors[ $code ] ??= array(
+					'count'   => 0,
+					'message' => (string) ( $error['message'] ?? '' ),
+				);
+				++$web_errors[ $code ]['count'];
+			}
+			if ( ! empty( $city_codes ) ) {
+				++$web_failed;
+			}
 		}
 		$status = $statuses['processing'] > 0 || count( $reports ) < $scheduled ? 'processing' : ( $statuses['failed'] > 0 ? 'completed_with_failures' : 'completed' );
-		return array(
+		$result = array(
 			'schema'            => VenueExpansionRunner::REPORT_SCHEMA,
 			'status'            => $status,
 			'cities_scheduled'  => $scheduled,
@@ -506,8 +524,20 @@ class VenueExpansionAbilities {
 			'city_statuses'     => $statuses,
 			'counts'            => $aggregate,
 			'rejection_reasons' => $reasons,
+			'web_search_errors' => $web_errors,
 			'cities'            => array_values( $reports ),
 		);
+		if ( $web_failed > 0 ) {
+			$first_error                  = reset( $web_errors );
+			$result['web_search_summary'] = sprintf(
+				/* translators: 1: Number of cities with web-search errors, 2: Total cities, 3: First error message. */
+				__( 'Web search failed in %1$d/%2$d cities: %3$s', 'extrachill-events' ),
+				$web_failed,
+				$scheduled > 0 ? $scheduled : count( $reports ),
+				$first_error['message'] ?? ''
+			);
+		}
+		return $result;
 	}
 
 	private static function inputSchema(): array {

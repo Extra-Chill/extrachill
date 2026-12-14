@@ -196,6 +196,25 @@ class VenueExpansionPlanTest extends TestCase {
 		$this->assertCount( 2, $report['cities'] );
 	}
 
+	public function test_report_counts_web_search_errors_by_city_and_keeps_first_message(): void {
+		$quota = array( 'code' => 'web_search_quota_exceeded', 'message' => 'Credits exhausted.' );
+		$rate  = array( 'code' => 'web_search_rate_limited', 'message' => 'Try again later.' );
+		$one   = array( 'status' => 'completed', 'web_search_errors' => array( $quota, $quota, $rate ) );
+		$two   = array( 'status' => 'completed', 'web_search_errors' => array( array( 'code' => $quota['code'], 'message' => 'Later message.' ) ) );
+		$three = array( 'status' => 'completed' );
+
+		$result = VenueExpansionAbilities::aggregateReports( array( $one, $two, $three ), 3 );
+
+		$this->assertSame(
+			array(
+				'web_search_quota_exceeded' => array( 'count' => 2, 'message' => 'Credits exhausted.' ),
+				'web_search_rate_limited'   => array( 'count' => 1, 'message' => 'Try again later.' ),
+			),
+			$result['web_search_errors']
+		);
+		$this->assertSame( 'Web search failed in 2/3 cities: Credits exhausted.', $result['web_search_summary'] );
+	}
+
 	public function test_report_exposes_processing_and_failed_city_state(): void {
 		$processing           = VenueExpansionRunner::emptyReport( 'A', 1 );
 		$failed               = VenueExpansionRunner::emptyReport( 'B', 1 );

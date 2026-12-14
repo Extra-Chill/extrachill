@@ -862,9 +862,11 @@ class VenueExpansionRunnerTest extends TestCase {
 
 	public function test_continuation_resumes_without_rediscovery_and_merges_counts(): void {
 		$calls   = array();
-		$partial = $this->budgetRunner( $calls, 50 )->runCity(
+		$errors  = array( array( 'code' => 'web_search_quota_exceeded', 'message' => 'Credits exhausted.' ) );
+		$partial = $this->budgetRunner( $calls, 50, $errors )->runCity(
 			array(
 				'city'                => 'Philadelphia, PA',
+				'preset'              => 'small-town',
 				'max_venues'          => 3,
 				'time_budget_seconds' => 60,
 			)
@@ -894,6 +896,8 @@ class VenueExpansionRunnerTest extends TestCase {
 		$this->assertSame( 1, $report['continuation_attempt'] );
 		$this->assertSame( array( 'V0', 'V1', 'V2' ), array_column( $report['venues'], 'name' ) );
 		$this->assertArrayNotHasKey( 'resume', $report );
+		$this->assertSame( $errors, $report['web_search_errors'] );
+		$this->assertSame( array( 'web_search_unavailable' ), $report['warnings'] );
 	}
 
 	public function test_time_budget_is_clamped(): void {
@@ -903,7 +907,7 @@ class VenueExpansionRunnerTest extends TestCase {
 	}
 
 	/** Runner over three distinct venues; each qualification takes $step seconds of fake time. */
-	private function budgetRunner( array &$calls, int $step ): VenueExpansionRunner {
+	private function budgetRunner( array &$calls, int $step, array $web_errors = array() ): VenueExpansionRunner {
 		$calls     = array(
 			'add_city' => 0,
 			'discover' => 0,
@@ -919,10 +923,12 @@ class VenueExpansionRunnerTest extends TestCase {
 				}
 			),
 			'extrachill/discover-venues' => new VenueExpansionFakeAbility(
-				static function () use ( &$calls ) {
+				static function () use ( &$calls, $web_errors ) {
 					++$calls['discover'];
 					return array(
-						'venues' => array(
+						'web_search_errors'      => $web_errors,
+						'web_search_unavailable' => ! empty( $web_errors ),
+						'venues'                 => array(
 							array(
 								'name'    => 'V0',
 								'website' => 'https://v0.test',

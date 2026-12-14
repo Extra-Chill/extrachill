@@ -188,16 +188,29 @@ class VenueDiscoveryAbilities {
 					'output_schema'       => array(
 						'type'       => 'object',
 						'properties' => array(
-							'city'                => array( 'type' => 'string' ),
-							'query'               => array( 'type' => 'string' ),
-							'queries'             => array( 'type' => 'array' ),
-							'preset'              => array( 'type' => 'string' ),
-							'requests'            => array( 'type' => 'integer' ),
-							'web_search_requests' => array( 'type' => 'integer' ),
-							'total_found'         => array( 'type' => 'integer' ),
-							'new_venues'          => array( 'type' => 'integer' ),
-							'known_venues'        => array( 'type' => 'integer' ),
-							'venues'              => array( 'type' => 'array' ),
+							'city'                   => array( 'type' => 'string' ),
+							'query'                  => array( 'type' => 'string' ),
+							'queries'                => array( 'type' => 'array' ),
+							'preset'                 => array( 'type' => 'string' ),
+							'requests'               => array( 'type' => 'integer' ),
+							'web_search_requests'    => array( 'type' => 'integer' ),
+							'web_search_errors'      => array(
+								'type'  => 'array',
+								'items' => array(
+									'type'       => 'object',
+									'required'   => array( 'code', 'message' ),
+									'properties' => array(
+										'code'            => array( 'type' => 'string' ),
+										'message'         => array( 'type' => 'string' ),
+										'upstream_status' => array( 'type' => 'integer' ),
+									),
+								),
+							),
+							'web_search_unavailable' => array( 'type' => 'boolean' ),
+							'total_found'            => array( 'type' => 'integer' ),
+							'new_venues'             => array( 'type' => 'integer' ),
+							'known_venues'           => array( 'type' => 'integer' ),
+							'venues'                 => array( 'type' => 'array' ),
 						),
 					),
 					'execute_callback'    => array( $this, 'executeDiscoverVenues' ),
@@ -251,9 +264,8 @@ class VenueDiscoveryAbilities {
 		if ( is_wp_error( $search ) ) {
 			return $search;
 		}
-		$web_requests = 0;
 		if ( $web_discovery && $max_requests - $search['requests'] >= 2 ) {
-			$this->mergeWebPlaces( $search, $token, $city, $location, max( 1, (int) ( $input['radius'] ?? self::DEFAULT_RADIUS_MILES ) ), $max_requests, $web_requests );
+			$this->mergeWebPlaces( $search, $token, $city, $location, max( 1, (int) ( $input['radius'] ?? self::DEFAULT_RADIUS_MILES ) ), $max_requests );
 		}
 		$places = $search['places'];
 
@@ -318,16 +330,18 @@ class VenueDiscoveryAbilities {
 		}
 
 		return array(
-			'city'                => $city,
-			'query'               => $queries[0],
-			'queries'             => $search['queries'],
-			'preset'              => $preset,
-			'requests'            => $search['requests'],
-			'web_search_requests' => $web_requests,
-			'total_found'         => $total_found,
-			'new_venues'          => $new_count,
-			'known_venues'        => $known_count,
-			'venues'              => $venues,
+			'city'                   => $city,
+			'query'                  => $queries[0],
+			'queries'                => $search['queries'],
+			'preset'                 => $preset,
+			'requests'               => $search['requests'],
+			'web_search_requests'    => $search['web_search_requests'] ?? 0,
+			'web_search_errors'      => array_values( $search['web_search_errors'] ?? array() ),
+			'web_search_unavailable' => ! empty( $search['web_search_errors'] ) && empty( $search['web_search_successes'] ),
+			'total_found'            => $total_found,
+			'new_venues'             => $new_count,
+			'known_venues'           => $known_count,
+			'venues'                 => $venues,
 		);
 	}
 
@@ -579,25 +593,30 @@ class VenueDiscoveryAbilities {
 	 * Prioritize named, geographically verified web leads. Both the center
 	 * lookup and name lookups spend the shared Places request budget.
 	 *
-	 * @param array  $search        Base Places results and request accounting.
-	 * @param string $token         Places access token.
-	 * @param string $city          Requested municipality and optional region.
-	 * @param string $location      Location text including any country hint.
-	 * @param int    $radius        Radius in miles around the city center.
-	 * @param int    $max_requests  Shared Places request ceiling.
-	 * @param int    $web_requests  Number of web-search ability calls made.
+	 * @param array  $search       Places results, request accounting, and web-search diagnostics.
+	 * @param string $token        Places access token.
+	 * @param string $city         Requested municipality and optional region.
+	 * @param string $location     Location text including any country hint.
+	 * @param int    $radius       Radius in miles around the city center.
+	 * @param int    $max_requests Shared Places request ceiling.
 	 */
-	private function mergeWebPlaces( array &$search, string $token, string $city, string $location, int $radius, int $max_requests, int &$web_requests ): void {
+	private function mergeWebPlaces( array &$search, string $token, string $city, string $location, int $radius, int $max_requests ): void {
 		$ability = $this->getWebSearchAbility();
 		if ( null === $ability || ! is_callable( array( $ability, 'execute' ) ) ) {
+			$search['web_search_errors']['web_search_ability_unavailable'] = array(
+				'code'    => 'web_search_ability_unavailable',
+				'message' => __( 'The Data Machine web-search ability is unavailable.', 'extrachill-events' ),
+			);
 			return;
 		}
 
-		$title_names     = array();
-		$mention_names   = array();
-		$location_suffix = $this->webLocationSuffix( $city, $location );
+		$search['web_search_requests']  = 0;
+		$search['web_search_successes'] = 0;
+		$title_names                    = array();
+		$mention_names                  = array();
+		$location_suffix                = $this->webLocationSuffix( $city, $location );
 		foreach ( array_slice( array( "live music in {$location}", "{$location} bars with live music", "{$location} music venue" ), 0, self::WEB_SEARCH_REQUESTS ) as $query ) {
-			++$web_requests;
+			++$search['web_search_requests'];
 			$result = $ability->execute(
 				array(
 					'query'       => $query,
@@ -605,11 +624,23 @@ class VenueDiscoveryAbilities {
 				)
 			);
 			if ( is_wp_error( $result ) ) {
-				if ( in_array( $result->get_error_code(), array( 'web_search_not_configured', 'ability_invalid_permissions' ), true ) ) {
+				$code    = (string) $result->get_error_code();
+				$message = $result->get_error_message();
+				$data    = (array) $result->get_error_data();
+				$error   = array(
+					'code'    => $code,
+					'message' => $message,
+				);
+				if ( isset( $data['upstream_status'] ) ) {
+					$error['upstream_status'] = (int) $data['upstream_status'];
+				}
+				$search['web_search_errors'][ $code ] ??= $error;
+				if ( self::isTerminalWebSearchError( $code, $message, $data ) ) {
 					break;
 				}
 				continue;
 			}
+			++$search['web_search_successes'];
 			foreach ( array_slice( (array) ( $result['results'] ?? array() ), 0, self::WEB_RESULTS_PER_QUERY ) as $row ) {
 				$names          = $this->extractWebNames( (array) $row, $location_suffix );
 				$title_names   += $names['titles'];
@@ -680,6 +711,21 @@ class VenueDiscoveryAbilities {
 			}
 			$search['places'] = $web_places;
 		}
+	}
+
+	/** Stop on terminal provider or ability errors instead of spending the remaining queries. */
+	private static function isTerminalWebSearchError( string $code, string $message, array $data ): bool {
+		if ( in_array( $code, array( 'web_search_quota_exceeded', 'web_search_not_configured', 'ability_invalid_permissions' ), true ) || false === ( $data['retryable'] ?? null ) ) {
+			return true;
+		}
+
+		// Older Data Machine versions wrap quota failures in a generic 502 error.
+		if ( false !== stripos( $message, 'credits limit' ) || false !== stripos( $message, 'status 402' ) ) {
+			return true;
+		}
+
+		$status = (int) ( $data['upstream_status'] ?? $data['status'] ?? 0 );
+		return $status >= 400 && $status < 500 && ! in_array( $status, array( 408, 429 ), true );
 	}
 
 	/** Resolve the optional Data Machine ability through WordPress (test seam). */
