@@ -60,7 +60,21 @@ Approve and reject resolve the existing pending action through the canonical `ag
 
 Post 790345 ("Ernest Aines - Live in Baltimore") is the regression fixture (`tests/fixtures/events-bot/ernest-aines-790345.html`). The submitter typed Baltimore and the ticket page says 811 Cathedral St, Baltimore, MD, but the event was attached to a same-named venue in Athens, GA (#2044). The facts handed to the agent state the mismatch explicitly, and the decision tool refuses to approve it even if the agent claims every check passed.
 
-Verification:
+## Submission review report
+
+Run on the Events site as a reviewer:
+
+```sh
+wp extrachill events submissions report --url=events.extrachill.com --user=reviewer --days=30 --format=table
+```
+
+Use `--format=json` for automation. The CLI calls `extrachill/event-submission-review-report`, which reads the Events site's `event_submission_review` rows from Extra Chill Analytics. The lookback is a rolling UTC window (1–365 days, default 30), based on when each verdict or resolution was recorded. Verdict counts include retries; they are not unique submission counts. Non-passing checks are grouped by name and status.
+
+Human agreement is measured among human resolutions for which the bot would have approved or rejected. Pure escalations and missing verdicts aren't comparable. The autonomous rate is bot resolutions divided by all recorded resolutions. Rates are fractions, and an empty denominator or missing median is reported as unavailable. Signed-link resolutions count as human without attributing an anonymous link to a WordPress user.
+
+Corrections are measured against the first persisted review snapshot (event fields, assigned venue details and artist term IDs), stored with the original submission facts. This avoids counting automatic normalization during intake as reviewer edits. Only changed field names enter Analytics, and the report ranks corrections on human approvals. The report does not backfill existing submissions or reconstruct edits without a baseline. Resolutions outside the pending-action workflow, such as direct wp-admin publication or expiry, are not counted.
+
+## Verification
 
 ```sh
 vendor/bin/phpunit -c phpunit-event-submission-approval-unit.xml.dist

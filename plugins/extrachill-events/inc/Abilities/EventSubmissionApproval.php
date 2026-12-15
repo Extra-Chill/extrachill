@@ -10,6 +10,7 @@ use DataMachine\Engine\AI\Actions\SignPendingActionResolutionAbility;
 defined( 'ABSPATH' ) || exit;
 
 require_once __DIR__ . '/EventSubmissionAutoReview.php';
+require_once __DIR__ . '/EventSubmissionReviewTelemetry.php';
 
 final class EventSubmissionApproval {
 	public const KIND               = 'extrachill_event_submission';
@@ -26,7 +27,7 @@ final class EventSubmissionApproval {
 		}
 		self::$registered = true;
 		add_filter( 'datamachine_pending_action_handlers', array( self::class, 'handlers' ) );
-		add_action( 'datamachine_pending_action_resolved', array( self::class, 'onResolved' ), 10, 2 );
+		add_action( 'datamachine_pending_action_resolved', array( self::class, 'onResolved' ), 10, 3 );
 		// Unlike rejection, expiry deliberately leaves the event pending for wp-admin review.
 		add_action( 'datamachine_events_after_event_upsert_persistence', array( self::class, 'afterUpsert' ), 10, 3 );
 		EventSubmissionAutoReview::register();
@@ -74,16 +75,25 @@ final class EventSubmissionApproval {
 		return self::resolvePost( (int) ( $input['post_id'] ?? 0 ), 'publish' );
 	}
 
-	/** Rejection is an observer, not apply: Data Machine only invokes apply on acceptance. */
-	public static function onResolved( $action, $decision ): void {
+	/** Observe committed acceptance; rejection still needs to apply the trash transition. */
+	public static function onResolved( $action, $decision, string $resolver = '' ): void {
 		if ( ! is_object( $action ) || ! method_exists( $action, 'get_kind' ) || ! method_exists( $action, 'get_apply_input' ) || self::KIND !== $action->get_kind()
-			|| ! is_object( $decision ) || ! method_exists( $decision, 'is_rejected' ) || ! $decision->is_rejected() ) {
+			|| ! is_object( $decision ) || ! method_exists( $decision, 'is_rejected' ) ) {
 			return;
 		}
-		$input = (array) $action->get_apply_input();
-		$id    = (int) ( $input['post_id'] ?? 0 );
-		SubmissionTrustPolicy::recordRejection( $id );
-		$result = self::resolvePost( $id, 'trash' );
+		$input   = (array) $action->get_apply_input();
+		$post_id = (int) ( $input['post_id'] ?? 0 );
+		if ( ! $decision->is_rejected() ) {
+			if ( method_exists( $decision, 'is_accepted' ) && $decision->is_accepted() && method_exists( $action, 'get_resolution_result' ) ) {
+				$result = $action->get_resolution_result();
+				if ( 'publish' === ( $result['status'] ?? null ) && ! empty( $result['success'] ) ) {
+					EventSubmissionReviewTelemetry::resolved( $post_id, 'accepted', $resolver );
+				}
+			}
+			return;
+		}
+		SubmissionTrustPolicy::recordRejection( $post_id );
+		$result = self::resolvePost( $post_id, 'trash' );
 		if ( is_wp_error( $result ) ) {
 			do_action(
 				'datamachine_log',
@@ -94,6 +104,8 @@ final class EventSubmissionApproval {
 					'error'   => $result->get_error_message(),
 				)
 			);
+		} elseif ( empty( $result['noop'] ) ) {
+			EventSubmissionReviewTelemetry::resolved( $post_id, 'rejected', $resolver );
 		}
 	}
 
@@ -172,7 +184,7 @@ final class EventSubmissionApproval {
 				)
 			);
 		}
-		self::notifyReviewer( $id );
+		( new EventSubmissionAutoReview() )->escalateIfUnresolved( $id, 'not queued' );
 	}
 
 	/** The review email with signed links; an Events Bot escalation puts its notes first. */

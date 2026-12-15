@@ -267,8 +267,9 @@ class VenueAddAbilities {
 			update_term_meta( $venue_term_id, '_venue_instagram', $source['handler_config']['username'] ?? '' );
 		}
 
-		// Step 2: Create the flow. The gateway runs it as the system: this
-		// ability's permission callback is the authorization boundary.
+		// Step 2: Create the flow and configure its steps in one transaction.
+		// The gateway runs as the system; this ability's permission callback
+		// is the authorization boundary.
 		$gateway = $this->flowGateway();
 		if ( ! $gateway->is_available( 'datamachine/create-flow' ) ) {
 			return new \WP_Error( 'missing_ability', 'Data Machine create-flow ability not available.', array( 'status' => 500 ) );
@@ -281,6 +282,19 @@ class VenueAddAbilities {
 				'scheduling_config' => array(
 					'interval' => $interval,
 				),
+				'step_configs'      => $this->buildFlowStepConfigs(
+					$pipeline_id,
+					$name,
+					$url,
+					$venue_term_id,
+					$address,
+					$city,
+					$state,
+					$zip,
+					$website,
+					$location_term,
+					$source
+				),
 			)
 		);
 
@@ -291,31 +305,6 @@ class VenueAddAbilities {
 		$flow_id = is_array( $flow_result ) ? (int) ( $flow_result['flow_id'] ?? 0 ) : 0;
 		if ( ! $flow_id ) {
 			return new \WP_Error( 'flow_no_id', 'Flow was created but no flow_id returned.', array( 'status' => 500 ) );
-		}
-
-		// Step 3: Patch flow steps with handler configs.
-		$patched = $this->patchFlowSteps(
-			$flow_id,
-			$name,
-			$url,
-			$venue_term_id,
-			$address,
-			$city,
-			$state,
-			$zip,
-			$website,
-			$location_term,
-			$source
-		);
-		if ( is_wp_error( $patched ) ) {
-			$patched->add_data(
-				array(
-					'status'        => 500,
-					'flow_id'       => $flow_id,
-					'venue_term_id' => $venue_term_id,
-				)
-			);
-			return $patched;
 		}
 
 		return array(
@@ -572,18 +561,21 @@ class VenueAddAbilities {
 			$has_event_upsert = false;
 			$flow_locations   = array();
 			foreach ( (array) $config as $step ) {
-				if ( 'event_import' === ( $step['step_type'] ?? '' ) ) {
-					$has_event_import = true;
-				}
-				if ( 'upsert' !== ( $step['step_type'] ?? '' ) ) {
+				// Unconfigured steps (including admin-created scaffolds) say
+				// nothing about where a pipeline imports events.
+				if ( empty( $step['handler_slugs'] ) && empty( $step['handler_configs'] ) && ! isset( $step['handler_config'] ) ) {
 					continue;
 				}
-				$upsert = $step['handler_config'] ?? $step['handler_configs']['upsert_event'] ?? array();
-				if ( ! is_array( $upsert ) ) {
+				$step_type = $step['step_type'] ?? '';
+				if ( 'event_import' === $step_type ) {
+					$has_event_import = true;
+				}
+				if ( 'upsert' !== $step_type ) {
 					continue;
 				}
 				$has_event_upsert = true;
-				$value            = $upsert['taxonomy_location_selection'] ?? '';
+				$upsert           = $step['handler_config'] ?? $step['handler_configs']['upsert_event'] ?? array();
+				$value            = is_array( $upsert ) ? ( $upsert['taxonomy_location_selection'] ?? '' ) : '';
 				$location         = $this->resolveCanonicalLocationTerm( $value );
 				if ( $location ) {
 					$flow_locations[ (int) $location->term_id ] = true;
@@ -591,18 +583,15 @@ class VenueAddAbilities {
 					$invalid_structure = true;
 				}
 			}
-			if ( $has_event_import !== $has_event_upsert ) {
+			if ( ! $has_event_import && ! $has_event_upsert ) {
+				continue;
+			}
+			if ( ! $has_event_import || ! $has_event_upsert || 1 !== count( $flow_locations ) ) {
 				$invalid_structure = true;
 				continue;
 			}
-			if ( $has_event_import && $has_event_upsert ) {
-				if ( 1 !== count( $flow_locations ) ) {
-					$invalid_structure = true;
-					continue;
-				}
-				++$coherent_flows;
-				$location_ids[ (int) array_key_first( $flow_locations ) ] = true;
-			}
+			++$coherent_flows;
+			$location_ids[ (int) array_key_first( $flow_locations ) ] = true;
 		}
 
 		if ( $invalid_structure || $coherent_flows < 1 || 1 !== count( $location_ids ) ) {
@@ -706,159 +695,70 @@ class VenueAddAbilities {
 	}
 
 	/**
-	 * Patch flow steps with venue-specific handler configs.
-	 *
-	 * Reads and writes go through Data Machine's flow abilities
-	 * (`datamachine/get-flows`, `datamachine/update-flow-step`) via the
-	 * gateway; nothing writes the flows table directly.
-	 *
-	 * @return true|\WP_Error
+	 * Build venue-specific step configs for `datamachine/create-flow`.
 	 */
-	private function patchFlowSteps( int $flow_id, string $venue_name, string $source_url, int $venue_term_id, string $address, string $city, string $state, string $zip, string $website, string $location_term, array $source ) {
-		$gateway = $this->flowGateway();
-		$flow    = $gateway->get_flow( $flow_id );
-		if ( ! $flow ) {
-			return new \WP_Error( 'flow_not_found', sprintf( 'Flow %d was created but could not be read back for configuration.', $flow_id ) );
-		}
+	private function buildFlowStepConfigs( int $pipeline_id, string $venue_name, string $source_url, int $venue_term_id, string $address, string $city, string $state, string $zip, string $website, string $location_term, array $source ): array {
+		$import_config  = array(
+			'source_url' => $source_url,
+			'venue'      => $venue_term_id,
+			'venue_name' => $venue_name,
+		);
+		$address_fields = array(
+			'venue_address' => $address,
+			'venue_city'    => $city,
+			'venue_state'   => $state,
+			'venue_zip'     => $zip,
+			'venue_website' => $website,
+		);
+		$import_config  = \ExtraChillEvents\Core\EventSourceHandler::is_web( $source )
+			? array_merge( $import_config, array_filter( $address_fields ), $source['handler_config'] )
+			: $source['handler_config'];
 
-		$config = $flow['flow_config'];
+		// Only fields upsert_event declares. The venue term is carried by
+		// the scraper's `venue` config, not by an upsert taxonomy selection.
+		$upsert_config = array(
+			'post_status'                 => 'publish',
+			'include_images'              => false,
+			'post_author'                 => self::DEFAULT_POST_AUTHOR,
+			'taxonomy_location_selection' => $location_term,
+			'taxonomy_festival_selection' => 'ai_decides',
+			'taxonomy_artist_selection'   => 'ai_decides',
+			'taxonomy_promoter_selection' => 'skip',
+		);
 
-		foreach ( $config as $step_id => &$step ) {
-			if ( ! is_array( $step ) ) {
-				continue;
-			}
-			$step_type = $step['step_type'] ?? '';
-
-			if ( 'event_import' === $step_type ) {
-				$handler_config = array(
-					'source_url' => $source_url,
-					'venue'      => $venue_term_id,
-					'venue_name' => $venue_name,
-				);
-
-				// Add address fields if provided.
-				if ( ! empty( $address ) ) {
-					$handler_config['venue_address'] = $address;
-				}
-				if ( ! empty( $city ) ) {
-					$handler_config['venue_city'] = $city;
-				}
-				if ( ! empty( $state ) ) {
-					$handler_config['venue_state'] = $state;
-				}
-				if ( ! empty( $zip ) ) {
-					$handler_config['venue_zip'] = $zip;
-				}
-				if ( ! empty( $website ) ) {
-					$handler_config['venue_website'] = $website;
-				}
-
-				$handler_config          = \ExtraChillEvents\Core\EventSourceHandler::is_web( $source ) ? array_merge( $handler_config, $source['handler_config'] ) : $source['handler_config'];
-				$step['handler_slugs']   = array( $source['handler_slug'] );
-				$step['handler_configs'] = array( $source['handler_slug'] => $handler_config );
-			}
-
-			if ( 'upsert' === $step_type ) {
-				// Only fields upsert_event declares: Data Machine rejects
-				// undeclared keys (venue/category/post_tag selections). The
-				// venue term is carried by the scraper's `venue` config.
-				$step['handler_slugs']   = array( 'upsert_event' );
-				$step['handler_configs'] = array(
-					'upsert_event' => array(
-						'post_status'                 => 'publish',
-						'include_images'              => false,
-						'post_author'                 => self::DEFAULT_POST_AUTHOR,
-						'taxonomy_location_selection' => $location_term,
-						'taxonomy_festival_selection' => 'ai_decides',
-						'taxonomy_artist_selection'   => 'ai_decides',
-						'taxonomy_promoter_selection' => 'skip',
-					),
-				);
-			}
-
-			if ( 'ai' === $step_type ) {
-				// Prompt-layer purity: venue flows start with an empty AI prompt.
-				// The venue identity is carried structurally (flow name + location
-				// taxonomy + scraper handler config); universal processing policy
-				// lives in the agent SOUL. A human only adds a prompt here when the
-				// venue has a genuine quirk worth a per-flow delta.
-				$step['user_message'] = \ExtraChillEvents\Core\EventSourceHandler::is_social( $source ) ? \ExtraChillEvents\Core\EventSourceHandler::EVENT_POLICY : '';
-			}
-		}
-		unset( $step );
-
-		// Defensive guard against extrachill-events#98 — never let an
-		// upsert_event step ship with ai_decides / empty / skip for
-		// taxonomy_location_selection. The block above writes
-		// $location_term directly, so this is belt-and-braces against
-		// future refactors that might forget to set it.
-		$guard = FlowLocationGuard::coerceUpsertEventLocation( $config, $location_term );
-		if ( ! empty( $guard['coerced'] ) ) {
-			$config = $guard['config'];
-			foreach ( $guard['coerced'] as $row ) {
-				do_action(
-					'datamachine_log',
-					'warning',
-					'Coerced taxonomy_location_selection in VenueAdd flow (extrachill-events#98 guard)',
-					array(
-						'flow_id' => $flow_id,
-						'step_id' => $row['step_id'],
-						'old'     => $row['old'],
-						'new'     => $row['new'],
-					)
-				);
-			}
-		}
-
-		foreach ( $config as $step_id => $step ) {
-			$update = self::flowStepUpdate( (string) $step_id, is_array( $step ) ? $step : array() );
-			if ( null === $update ) {
-				continue;
-			}
-
-			$result = $gateway->update_flow_step( $update );
-			if ( is_wp_error( $result ) ) {
-				return new \WP_Error( 'flow_step_update_failed', sprintf( 'Failed to configure flow step %s: %s', $step_id, $result->get_error_message() ) );
-			}
-			if ( ! is_array( $result ) || empty( $result['success'] ) ) {
-				$error = is_array( $result ) ? (string) ( $result['error'] ?? '' ) : '';
-				return new \WP_Error( 'flow_step_update_failed', sprintf( 'Failed to configure flow step %s.%s', $step_id, '' !== $error ? ' ' . $error : '' ) );
-			}
-		}
-
-		return true;
-	}
-
-	/**
-	 * Build the `datamachine/update-flow-step` input for one configured step.
-	 *
-	 * @param string $flow_step_id Flow step ID.
-	 * @param array  $step         Desired step config.
-	 * @return array|null Update input, or null when the step needs no write.
-	 */
-	private static function flowStepUpdate( string $flow_step_id, array $step ): ?array {
-		$step_type = $step['step_type'] ?? '';
-
-		if ( 'ai' === $step_type ) {
-			return array(
-				'flow_step_id' => $flow_step_id,
-				'user_message' => (string) ( $step['user_message'] ?? '' ),
+		// Apply the location guard using its persisted-flow shape before
+		// handing the singular handler config to create-flow.
+		$guard = FlowLocationGuard::coerceUpsertEventLocation(
+			array( 'upsert' => array( 'handler_configs' => array( 'upsert_event' => $upsert_config ) ) ),
+			$location_term
+		);
+		foreach ( $guard['coerced'] as $row ) {
+			do_action(
+				'datamachine_log',
+				'warning',
+				'Coerced taxonomy_location_selection in VenueAdd flow (extrachill-events#98 guard)',
+				array(
+					'pipeline_id' => $pipeline_id,
+					'step_type'   => $row['step_id'],
+					'old'         => $row['old'],
+					'new'         => $row['new'],
+				)
 			);
 		}
 
-		if ( 'event_import' !== $step_type && 'upsert' !== $step_type ) {
-			return null;
-		}
-
-		$slug = (string) ( $step['handler_slugs'][0] ?? '' );
-		if ( '' === $slug ) {
-			return null;
-		}
-
 		return array(
-			'flow_step_id'   => $flow_step_id,
-			'handler_slug'   => $slug,
-			'handler_config' => is_array( $step['handler_configs'][ $slug ] ?? null ) ? $step['handler_configs'][ $slug ] : array(),
+			'event_import' => array(
+				'handler_slug'   => $source['handler_slug'],
+				'handler_config' => $import_config,
+			),
+			'ai'           => array(
+				// Web flows carry venue identity structurally; social flows need the event policy.
+				'user_message' => \ExtraChillEvents\Core\EventSourceHandler::is_social( $source ) ? \ExtraChillEvents\Core\EventSourceHandler::EVENT_POLICY : '',
+			),
+			'upsert'       => array(
+				'handler_slug'   => 'upsert_event',
+				'handler_config' => $guard['config']['upsert']['handler_configs']['upsert_event'],
+			),
 		);
 	}
 }

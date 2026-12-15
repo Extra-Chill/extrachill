@@ -24,7 +24,9 @@ The issue’s literal `extrachill/` is a dynamic-registration scanner artifact, 
 - **Output:** `object {user_id: integer, created: boolean, unclaimed: boolean, claim_url: string, claim_throttled: boolean}`.
 - **Permission:** Always allows (`__return_true`); no authentication or capability check in the permission callback. Trusted callers must enforce their own admission policy.
 - **Exposure:** `show_in_rest: false`; none found.
-- **Side effects:** May call `create-user` for an unclaimed subscriber with a generated password; may generate a claim/reset-password URL and update throttling state. Existing claimed accounts are reused.
+- **Side effects:** May call `create-user` for an unclaimed subscriber with a generated password; may generate a claim/reset-password URL and update throttling state. Existing claimed accounts are reused. A new email-only account emits registration signals once, after the first successful attendance or digest confirmation or password claim, using the original signup source and attribution. Existing analytics rows are not rewritten.
+
+Guest forms can opt into `ec_users_enqueue_email_typo_hint()` and mark their email field with `data-ec-email-typo`, followed by an empty `data-ec-email-typo-hint` element. The browser uses the same exact provider-domain map as `ec_users_suggest_email_typo()`. Accepting a hint edits the field without submitting; the resolver still accepts the original address.
 
 ### `extrachill/complete-onboarding`
 

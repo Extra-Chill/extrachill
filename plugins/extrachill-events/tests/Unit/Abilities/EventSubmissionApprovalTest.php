@@ -70,6 +70,14 @@ namespace {
 		return array_key_exists( $name, $GLOBALS['review_filters'] ?? array() ) ? $GLOBALS['review_filters'][ $name ] : $value;
 	}
 	function wp_get_ability( $name ) {
+		if ( 'extrachill/track-analytics-event' === $name ) {
+			return new class() {
+				public function execute( array $input ): int {
+					$GLOBALS['review_analytics'][] = $input;
+					return 1;
+				}
+			};
+		}
 		if ( empty( $GLOBALS['review_dm'] ) || 'datamachine/execute-workflow' !== $name ) {
 			return null;
 		}
@@ -88,6 +96,9 @@ namespace {
 	}
 	function get_post_meta( $id, $key, $single ) {
 		return $GLOBALS['review_meta'][ $id ][ $key ] ?? '';
+	}
+	function wp_slash( $value ) {
+		return $value;
 	}
 	function update_post_meta( $id, $key, $value ) {
 		$GLOBALS['review_meta'][ $id ][ $key ] = $value;
@@ -126,8 +137,14 @@ namespace {
 	function is_email( $email ) {
 		return filter_var( $email, FILTER_VALIDATE_EMAIL );
 	}
-	function wp_get_post_terms( ...$args ) {
-		return array( 'Test Venue' );
+	function wp_get_post_terms( $id, $taxonomy, $args = array() ) {
+		return 'artist' === $taxonomy ? $GLOBALS['review_artists'] : array( 'Test Venue' );
+	}
+	function get_post_time( $format, $gmt, $id ) {
+		return time() - 60;
+	}
+	function data_machine_events_parse_event_data( $post ) {
+		return $GLOBALS['review_event_data'];
 	}
 	function admin_url( $path ) {
 		return 'https://example.test/wp-admin/' . $path;
@@ -164,8 +181,11 @@ namespace {
 		);
 	}
 	require_once dirname( __DIR__, 3 ) . '/inc/Abilities/EventSubmissionApproval.php';
+	require_once dirname( __DIR__, 3 ) . '/inc/Abilities/EventSubmissionReviewReportAbility.php';
 
 	use ExtraChillEvents\Abilities\EventSubmissionApproval as Review;
+	use ExtraChillEvents\Abilities\EventSubmissionReviewReportAbility as Report;
+	use ExtraChillEvents\Abilities\EventSubmissionReviewTelemetry as Telemetry;
 
 	final class EventSubmissionApprovalTest extends \PHPUnit\Framework\TestCase {
 		protected function setUp(): void {
@@ -183,6 +203,9 @@ namespace {
 					'_datamachine_submitter_name'  => 'Fan',
 				),
 			);
+			$GLOBALS['review_analytics']     = array();
+			$GLOBALS['review_artists']       = array( 3, 2 );
+			$GLOBALS['review_event_data']    = array( 'performer' => 'Original Lineup', 'startTime' => '19:00:00' );
 			$GLOBALS['review_emails']        = array();
 			$GLOBALS['review_stages']        = array();
 			$GLOBALS['review_signs']         = array();
@@ -220,6 +243,8 @@ namespace {
 			$this->assertSame( 0, $stage['agent_id'] );
 			$this->assertSame( 604800, $GLOBALS['review_signs'][0]['lifetime'] );
 			$this->assertCount( 1, $GLOBALS['review_emails'] );
+			$this->assertCount( 1, $GLOBALS['review_analytics'] );
+			$this->assertSame( 'events_bot_not_queued', $GLOBALS['review_analytics'][0]['event_data']['refusal_code'] );
 			$mail = $GLOBALS['review_emails'][0];
 			$this->assertSame( 'founder@example.test', $mail['to'] );
 			foreach ( array( 'A &amp; B', 'Date:', 'Test Venue', 'fan@example.test', 'View event', 'Edit event', '>Approve<', '>Reject<', '2030-01-08' ) as $text ) {
@@ -255,6 +280,110 @@ namespace {
 			$this->assertCount( 1, $transitions );
 		}
 
+		public function test_committed_approval_records_only_corrected_field_names(): void {
+			$bot = \ExtraChillEvents\Abilities\EventSubmissionAutoReview::class;
+			$bot::captureFacts( 1, array( 'event' => array( 'title' => 'Original form title' ) ) );
+			get_post( 1 )->post_title                 = 'Corrected title';
+			$GLOBALS['review_artists']                 = array( '2', '3' );
+			$GLOBALS['review_event_data']['performer'] = 'Corrected Lineup';
+			$bot::captureFacts( 1, array( 'event' => array( 'title' => 'Repeat upsert' ) ) );
+			$GLOBALS['review_meta'][1][ $bot::REVIEW_META ] = array( 'would_decide' => 'reject' );
+			$result = Review::approve( array( 'post_id' => 1 ), array(), array() );
+			$this->assertSame( array(), $GLOBALS['review_analytics'] );
+			$action = new class( $result ) {
+				public function __construct( private array $result ) {}
+				public function get_kind() {
+					return Review::KIND;
+				}
+				public function get_apply_input() {
+					return array( 'post_id' => 1 );
+				}
+				public function get_resolution_result() {
+					return $this->result;
+				}
+			};
+			$decision = new class() {
+				public function is_rejected() {
+					return false;
+				}
+				public function is_accepted() {
+					return true;
+				}
+			};
+			do_action( 'datamachine_pending_action_resolved', $action, $decision, 'user:5' );
+			$this->assertCount( 1, $GLOBALS['review_analytics'] );
+			$event = $GLOBALS['review_analytics'][0];
+			$this->assertSame( 'event_submission_review', $event['event_type'] );
+			$data = $event['event_data'];
+			$this->assertSame( 'resolved', $data['stage'] );
+			$this->assertSame( 'accepted', $data['decision'] );
+			$this->assertSame( 'human', $data['resolver_type'] );
+			$this->assertSame( 5, $data['resolver_user_id'] );
+			$this->assertFalse( $data['matched_would_decide'] );
+			$this->assertSame( array( 'performer', 'title' ), $data['corrected_fields'] );
+			$this->assertGreaterThanOrEqual( 0, $data['seconds_to_resolution'] );
+		}
+
+		public function test_corrected_field_diff_ignores_unknown_and_non_reportable_fields(): void {
+			$baseline = array(
+				'venue_name'    => 'Old venue',
+				'venue_address' => '',
+				'venue_city'    => 'Original City',
+				'venue_state'   => 'SC',
+				'artist_terms'  => array( 1 ),
+				'date'          => '2030-01-01',
+				'time'          => '19:00:00',
+				'ticket_url'    => 'https://example.test/old',
+				'other'         => 'Not reportable',
+			);
+			$resolved = array(
+				'venue_name'    => 'New venue',
+				'venue_address' => 'New address',
+				'venue_city'    => 'New City',
+				'venue_state'   => 'NC',
+				'artist_terms'  => array( 1, 2 ),
+				'date'          => '2030-01-02',
+				'time'          => '20:00:00',
+				'ticket_url'    => '',
+				'performer'     => 'Not captured',
+				'other'         => 'Not reported',
+			);
+			$this->assertSame( array( 'venue_name', 'venue_address', 'venue_city', 'venue_state', 'artist_terms', 'date', 'time', 'ticket_url' ), Telemetry::correctedFields( $baseline, $resolved ) );
+			$this->assertSame( array(), Telemetry::correctedFields( array(), $resolved ) );
+		}
+
+		public function test_report_aggregates_verdicts_and_resolutions_by_stage(): void {
+			$refusal = array(
+				'stage'              => 'bot_verdict',
+				'decision'           => 'escalate',
+				'refusal_code'       => 'events_bot_checks_incomplete',
+				'non_passing_checks' => array( array( 'check' => 'source_city', 'status' => 'unknown' ) ),
+			);
+			$report = Report::aggregate(
+				array(
+					$refusal,
+					$refusal,
+					array( 'stage' => 'bot_verdict', 'decision' => 'reject', 'non_passing_checks' => array( array( 'check' => 'source_city', 'status' => 'fail' ) ) ),
+					array( 'stage' => 'resolved', 'decision' => 'rejected', 'resolver_type' => 'bot', 'matched_would_decide' => true, 'seconds_to_resolution' => 4 ),
+					array( 'stage' => 'resolved', 'decision' => 'accepted', 'resolver_type' => 'human', 'matched_would_decide' => true, 'seconds_to_resolution' => 21, 'corrected_fields' => array( 'venue_city', 'artist_terms' ) ),
+					array( 'stage' => 'resolved', 'decision' => 'rejected', 'resolver_type' => 'human', 'matched_would_decide' => false, 'seconds_to_resolution' => 10, 'corrected_fields' => array( 'title' ) ),
+					array( 'stage' => 'resolved', 'decision' => 'accepted', 'resolver_type' => 'human', 'matched_would_decide' => null, 'seconds_to_resolution' => 41, 'corrected_fields' => array( 'venue_city' ) ),
+				)
+			);
+			$this->assertSame( array( 'approve' => 0, 'reject' => 1, 'escalate' => 2 ), $report['bot_decisions'] );
+			$this->assertSame( 4, $report['resolutions'] );
+			$this->assertSame( 0.25, $report['autonomous_resolution_rate'] );
+			$this->assertSame( 0.5, $report['human_agreement_rate'] );
+			$this->assertSame( array( 'source_city:unknown' => 2, 'source_city:fail' => 1 ), $report['top_non_passing_checks'] );
+			$this->assertSame( array( 'events_bot_checks_incomplete' => 2 ), $report['top_refusal_codes'] );
+			$this->assertSame( array( 'venue_city' => 2, 'artist_terms' => 1 ), $report['top_corrected_fields'] );
+			$this->assertSame( 15.5, $report['median_seconds_to_resolution'] );
+			$empty = Report::aggregate( array() );
+			$this->assertNull( $empty['human_agreement_rate'] );
+			$this->assertNull( $empty['autonomous_resolution_rate'] );
+			$this->assertNull( $empty['median_seconds_to_resolution'] );
+		}
+
 		public function test_invalid_receipt_cannot_publish(): void {
 			$GLOBALS['review_receipt_valid'] = false;
 			$this->assertInstanceOf( WP_Error::class, Review::approve( array( 'post_id' => 1 ), array(), array() ) );
@@ -276,13 +405,20 @@ namespace {
 				}
 			};
 			$GLOBALS['review_meta'][1]['_datamachine_event_source'] = 'event_submission';
-			do_action( 'datamachine_pending_action_resolved', $action, $decision );
+			$this->configureBot();
+			do_action( 'datamachine_pending_action_resolved', $action, $decision, 'system_task:6' );
 			$this->assertSame( 'trash', get_post( 1 )->post_status );
 			$key = '_extrachill_events_rejected_' . hash_hmac( 'sha256', 'fan@example.test', 'unit-test-salt' );
 			$this->assertSame( 1, get_option( $key ) );
 			get_post( 1 )->post_status = 'publish';
-			do_action( 'datamachine_pending_action_resolved', $action, $decision );
+			do_action( 'datamachine_pending_action_resolved', $action, $decision, 'system_task:6' );
 			$this->assertSame( 'publish', get_post( 1 )->post_status );
+			$this->assertCount( 1, $GLOBALS['review_analytics'] );
+			$data = $GLOBALS['review_analytics'][0]['event_data'];
+			$this->assertSame( 'rejected', $data['decision'] );
+			$this->assertSame( 'bot', $data['resolver_type'] );
+			$this->assertNull( $data['resolver_user_id'] );
+			$this->assertNull( $data['matched_would_decide'] );
 		}
 
 		public function test_permissions_and_expiry_leave_manual_review_available(): void {

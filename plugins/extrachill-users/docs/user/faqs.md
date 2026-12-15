@@ -26,6 +26,8 @@ Yes. On an event page, choose the attendance button to open an email form. Enter
 
 If a weekly email of upcoming shows is offered for that city, you can select **Also email me upcoming shows in [city] once a week**. This choice is optional and starts unchecked. If you do not receive the confirmation email, check your spam folder. The confirmation link is valid for seven days. If it is invalid or has expired, choose **Going** again on the show page to get a new link.
 
+When you enter your email on a show page, Extra Chill may suggest a correction for a common email typo. For example, if you enter **name@gmial.com**, you may see **Did you mean name@gmail.com?** Choose the suggestion to correct the address. Your entry does not change unless you choose the suggestion.
+
 ## Why did I not receive a digest email?
 
 Check spam, confirm you are checking the email address for your account, and make sure notification emails are enabled in **Settings**. The digest summarizes unread notifications; it is not an instant alert.

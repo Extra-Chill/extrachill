@@ -355,6 +355,8 @@ function ec_users_render_attendance_mount(
  * @return array<string, string> Attribute name => raw value.
  */
 function ec_users_guest_attendance_mount_data( int $event_id, int $blog_id ): array {
+	ec_users_enqueue_email_typo_hint();
+
 	$data = array(
 		'data-guest-endpoint' => rest_url( 'extrachill/v1/events/' . $event_id . '/guest-attendance' ),
 		'data-guest-prompt'   => rest_url( 'extrachill/v1/events/' . $event_id . '/guest-attendance/prompt' ),

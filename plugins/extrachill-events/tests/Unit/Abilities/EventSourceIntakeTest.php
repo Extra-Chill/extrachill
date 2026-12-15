@@ -448,7 +448,10 @@ final class EventSourceIntakeTest extends BookingTestCase {
 			'pipeline_id' => 5,
 			'flow_config' => wp_json_encode(
 				array(
-					'import' => array( 'step_type' => 'event_import' ),
+					'import' => array(
+						'step_type'     => 'event_import',
+						'handler_slugs' => array( 'universal_web_scraper' ),
+					),
 					'upsert' => array(
 						'step_type'       => 'upsert',
 						'handler_configs' => array( 'upsert_event' => array( 'taxonomy_location_selection' => '10' ) ),
@@ -1164,7 +1167,14 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		$this->wpdb->pipelines[11] = array( 'pipeline_id' => 11, 'pipeline_name' => 'Mixed Events' );
 		$this->wpdb->flows[] = array(
 			'pipeline_id' => 11,
-			'flow_config' => wp_json_encode( array( 'import' => array( 'step_type' => 'event_import' ) ) ),
+			'flow_config' => wp_json_encode(
+				array(
+					'import' => array(
+						'step_type'     => 'event_import',
+						'handler_slugs' => array( 'universal_web_scraper' ),
+					),
+				)
+			),
 		);
 		$this->wpdb->flows[] = array(
 			'pipeline_id' => 11,
@@ -1202,7 +1212,10 @@ final class EventSourceIntakeTest extends BookingTestCase {
 				'pipeline_id' => 41,
 				'flow_config' => wp_json_encode(
 					array(
-						'import' => array( 'step_type' => 'event_import' ),
+						'import' => array(
+							'step_type'     => 'event_import',
+							'handler_slugs' => array( 'universal_web_scraper' ),
+						),
 						'upsert' => array(
 							'step_type'       => 'upsert',
 							'handler_configs' => array( 'upsert_event' => array( 'taxonomy_location_selection' => $value ) ),
@@ -1228,7 +1241,10 @@ final class EventSourceIntakeTest extends BookingTestCase {
 				'pipeline_id' => 41,
 				'flow_config' => wp_json_encode(
 					array(
-						'import' => array( 'step_type' => 'event_import' ),
+						'import' => array(
+							'step_type'     => 'event_import',
+							'handler_slugs' => array( 'universal_web_scraper' ),
+						),
 						'upsert' => array(
 							'step_type'       => 'upsert',
 							'handler_configs' => array( 'upsert_event' => array( 'taxonomy_location_selection' => $value ) ),

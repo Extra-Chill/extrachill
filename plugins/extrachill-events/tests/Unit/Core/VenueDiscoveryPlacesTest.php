@@ -569,6 +569,81 @@ class VenueDiscoveryPlacesTest extends TestCase {
 		$this->assertSame( $web_names, array_slice( array_column( $report['venues'], 'name' ), 0, 8 ) );
 	}
 
+	public function test_small_town_quota_error_warns_in_city_report_and_preserves_places(): void {
+		$discovery             = new VenueDiscoveryPlacesDouble();
+		$discovery->responses  = array( $this->ok( array( $this->southCarolinaPlace( 'base', 'Places Venue' ) ) ) );
+		$discovery->web_search = $this->webSearchResponses(
+			new \WP_Error( 'web_search_quota_exceeded', 'Credits exhausted.', array( 'status' => 502, 'upstream_status' => 402 ) )
+		);
+		$runner                = new VenueExpansionRunner(
+			static function ( string $name ) use ( $discovery ) {
+				return new class( $name, $discovery ) {
+					public function __construct( private string $name, private VenueDiscoveryPlacesDouble $discovery ) {}
+
+					public function execute( array $input ): array|\WP_Error {
+						return match ( $this->name ) {
+							'extrachill/add-city'        => array( 'pipeline_id' => 9 ),
+							'extrachill/discover-venues' => $this->discovery->executeDiscoverVenues( $input ),
+							default                     => throw new \LogicException( 'Unexpected ability call.' ),
+						};
+					}
+				};
+			},
+			static fn(): ?array => null,
+			static fn(): ?array => null
+		);
+		$report                = $runner->runCity( array( 'city' => 'Florence, SC', 'preset' => 'small-town', 'qualification_budget' => 0 ) );
+
+		$this->assertCount( 1, $discovery->web_search->inputs );
+		$this->assertSame( 1, $report['rate']['web_search_requests'] );
+		$this->assertSame( array( array( 'code' => 'web_search_quota_exceeded', 'message' => 'Credits exhausted.', 'upstream_status' => 402 ) ), $report['web_search_errors'] );
+		$this->assertSame( array( 'web_search_unavailable' ), $report['warnings'] );
+		$this->assertSame( 'completed', $report['status'] );
+		$this->assertSame( array( 'Places Venue' ), array_column( $report['venues'], 'name' ) );
+	}
+
+	public function test_small_town_web_search_stops_on_legacy_quota_and_non_retryable_errors(): void {
+		foreach ( array( 'Exceeded your credits limit.', 'Provider returned status 402.', 'Provider refused the request.' ) as $index => $message ) {
+			$discovery             = new VenueDiscoveryPlacesDouble();
+			$discovery->responses  = array( $this->ok( array() ) );
+			$data                  = 2 === $index ? array( 'retryable' => false ) : array( 'status' => 502 );
+			$discovery->web_search = $this->webSearchResponses( new \WP_Error( 'web_search_failed', $message, $data ) );
+			$result                = $discovery->executeDiscoverVenues( array( 'city' => 'Florence, SC', 'preset' => 'small-town' ) );
+
+			$this->assertSame( 1, $result['web_search_requests'] );
+			$this->assertSame( array( array( 'code' => 'web_search_failed', 'message' => $message ) ), $result['web_search_errors'] );
+			$this->assertTrue( $result['web_search_unavailable'] );
+		}
+	}
+
+	public function test_small_town_web_search_deduplicates_retryable_errors_and_can_recover(): void {
+		$discovery             = new VenueDiscoveryPlacesDouble();
+		$discovery->responses  = array( $this->ok( array() ) );
+		$discovery->web_search = $this->webSearchResponses(
+			new \WP_Error( 'web_search_failed', 'First failure.', array( 'upstream_status' => 503 ) ),
+			new \WP_Error( 'web_search_failed', 'Another failure.' ),
+			array( 'results' => array() )
+		);
+		$result                = $discovery->executeDiscoverVenues( array( 'city' => 'Florence, SC', 'preset' => 'small-town' ) );
+
+		$this->assertSame( 3, $result['web_search_requests'] );
+		$this->assertSame( array( array( 'code' => 'web_search_failed', 'message' => 'First failure.', 'upstream_status' => 503 ) ), $result['web_search_errors'] );
+		$this->assertFalse( $result['web_search_unavailable'], 'A successful empty response is not a provider failure.' );
+	}
+
+	private function webSearchResponses( array|\WP_Error ...$responses ): object {
+		return new class( $responses ) {
+			public array $inputs = array();
+
+			public function __construct( private array $responses ) {}
+
+			public function execute( array $input ): array|\WP_Error {
+				$this->inputs[] = $input;
+				return $this->responses[ count( $this->inputs ) - 1 ];
+			}
+		};
+	}
+
 	public function test_web_and_places_budgets_bound_searches_and_resolution(): void {
 		$ability             = new VenueDiscoveryPlacesDouble();
 		$ability->web_search = $this->webSearch( array( array( 'title' => 'Apple Annie\'s' ), array( 'title' => 'Wild Heart Brewing' ) ) );
@@ -591,6 +666,7 @@ class VenueDiscoveryPlacesTest extends TestCase {
 		$result                      = $ability->executeDiscoverVenues( $input + array( 'max_requests' => 2 ) );
 		$this->assertSame( 1, $result['requests'] );
 		$this->assertSame( array(), $ability->web_search->inputs, 'Do not query the web without room for both center and resolution lookups.' );
+		$this->assertFalse( $result['web_search_unavailable'] );
 	}
 
 	public function test_web_resolution_has_its_own_lookup_ceiling(): void {
@@ -630,6 +706,8 @@ class VenueDiscoveryPlacesTest extends TestCase {
 		$this->assertSame( $default['venues'], $result['venues'] );
 		$this->assertSame( 1, $result['requests'] );
 		$this->assertSame( 0, $result['web_search_requests'] );
+		$this->assertSame( array( 'web_search_ability_unavailable' ), array_column( $result['web_search_errors'], 'code' ) );
+		$this->assertTrue( $result['web_search_unavailable'] );
 	}
 
 	public function test_unknown_preset_is_rejected(): void {

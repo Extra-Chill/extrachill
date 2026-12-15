@@ -63,6 +63,10 @@ This plugin is a network plugin used inside the Extra Chill Platform multisite n
 
 ## Browser Pageview Contract
 
+Browser pageviews are **engaged views**. The tracker waits for 1.5 seconds of visible dwell plus a trusted pointer, keyboard, wheel, or touch interaction. A passive reader qualifies after 10 seconds of visible dwell without input. Hidden time does not count. The short minimum filters fleeting loads even when there is input; the longer fallback allows for reading without interaction while filtering brief unattended loads.
+
+This intentionally excludes sub-second human bounces. Annotate the rollout date in reports because counts before and after the change use different definitions.
+
 The signed Analytics-owned tracker is the sole browser pageview path:
 
 - **Track View** - `POST /wp-json/wp-abilities/v1/abilities/extrachill/track-page-view/run`

@@ -250,6 +250,7 @@ if ( ! defined( 'EC_ANALYTICS_EVENT_LOCAL_SCENE_DIGEST_SUBSCRIBED' ) ) {
 }
 
 require_once dirname( __DIR__, 4 ) . '/extrachill-network/inc/core/signed-token.php';
+require_once dirname( __DIR__, 4 ) . '/extrachill-users/inc/core/email-typo.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/local-scene-digest.php';
 require_once dirname( __DIR__, 3 ) . '/inc/single-event/scene-digest-offer.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/local-scene-digest-guest.php';
@@ -988,36 +989,12 @@ final class LocalSceneDigestGuestTest extends PHPUnit\Framework\TestCase {
 		$this->assertArrayNotHasKey( 'correlation', $mail );
 	}
 
-	public function test_typo_domains_get_a_suggestion(): void {
-		$this->assertSame( 'name@yahoo.com', extrachill_events_guest_digest_email_suggestion( 'name@yahoo.con' ) );
-		$this->assertSame( 'name@gmail.com', extrachill_events_guest_digest_email_suggestion( 'name@gmial.com' ) );
-		$this->assertSame( 'name@gmail.com', extrachill_events_guest_digest_email_suggestion( 'name@gamil.con' ) );
-		$this->assertSame( 'name@gmail.com', extrachill_events_guest_digest_email_suggestion( 'name@GMAL.COM' ) );
-		$this->assertSame( 'name@hotmail.com', extrachill_events_guest_digest_email_suggestion( 'name@hotmial.com' ) );
-		$this->assertSame( 'name@outlook.com', extrachill_events_guest_digest_email_suggestion( 'name@outlok.com' ) );
-		$this->assertSame( 'name@yahoo.com', extrachill_events_guest_digest_email_suggestion( 'name@yahooo.com' ) );
-		$this->assertSame( 'name@yahoo.com', extrachill_events_guest_digest_email_suggestion( 'name@yaho.com' ) );
-		$this->assertSame( 'name@icloud.com', extrachill_events_guest_digest_email_suggestion( 'name@icloud.co' ) );
-		$this->assertSame( 'name@att.com', extrachill_events_guest_digest_email_suggestion( 'name@att.cmo' ) );
-		$this->assertSame( 'name@msn.com', extrachill_events_guest_digest_email_suggestion( 'name@msn.comm' ) );
-		$this->assertSame( 'name@aol.com', extrachill_events_guest_digest_email_suggestion( 'name@aol.cm' ) );
-
-		foreach ( array( 'name@yahoo.com', 'name@att.net', 'name@icloud.com', 'name@example.co.uk', 'name@company.co' ) as $clean ) {
-			$this->assertNull( extrachill_events_guest_digest_email_suggestion( $clean ), $clean );
-		}
-	}
-
-	public function test_typo_domain_signup_is_rejected_with_a_suggestion_before_any_account(): void {
+	public function test_typo_domain_signup_is_accepted_as_typed(): void {
 		$result = extrachill_events_guest_subscribe_local_scene_digest( 'charleston', 'name@yahoo.con' );
 
-		$this->assertInstanceOf( WP_Error::class, $result );
-		$this->assertSame( 'invalid_email', $result->get_error_code() );
-		$this->assertSame( 'Did you mean name@yahoo.com?', $result->get_error_message() );
-		$this->assertSame( 400, $result->get_error_data()['status'] );
-		$this->assertSame( 'name@yahoo.com', $result->get_error_data()['suggestion'] );
-		$this->assertSame( array(), $this->resolve->calls );
-		$this->assertSame( array(), $GLOBALS['guest_digest_test']['mail'] );
-		$this->assertSame( array(), $GLOBALS['guest_digest_test']['user_meta'] );
+		$this->assertSame( array( 'status' => 'check_inbox' ), $result );
+		$this->assertSame( 'name@yahoo.con', $this->resolve->calls[0]['email'] );
+		$this->assertSame( 'name@yahoo.con', $GLOBALS['guest_digest_test']['mail'][0]['to'] );
 	}
 
 	public function test_legacy_entries_without_delivery_fields_still_normalize(): void {

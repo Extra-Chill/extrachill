@@ -17,7 +17,7 @@ Some shows give a pass to everyone who says they're coming. On those shows, you'
 **If you're not signed in:**
 
 1. Open the show and find "Enter your email to get your pass."
-2. Type your **Email** and tap **Get my pass**.
+2. Type your **Email** and tap **Get my pass**. If the form suggests an email correction, check the address before you continue.
 3. Check your inbox. Your pass is on its way.
 
 If you're new to Extra Chill, we make you a free account with that email so your spot is saved. The pass email has a **Set my password** link. Set a password to see your pass on the show's page and to cancel later. Lost the email? Wait ten minutes, then enter the same address again to get another copy.
@@ -38,7 +38,7 @@ If the venue, promoter, or band gave you a guest list link and a password:
 
 1. Open the guest list link. It's the show's page address with "guest-list" on the end.
 2. Enter **Your name** and the **Guest list password**.
-3. Add your email if you want a copy of the pass. This is optional.
+3. Add your email if you want a copy of the pass. This is optional. If the form suggests an email correction, check the address before you continue.
 4. Tap **Get my pass**.
 
 The page tells you how many spots are left. If you see "The guest list is full," every spot is taken. If you see "That password isn't right," check the password with whoever gave it to you.

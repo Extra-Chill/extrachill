@@ -1,4 +1,4 @@
-/* global jest, describe, beforeEach, afterEach, test, expect */
+/* global jest, describe, beforeAll, beforeEach, afterEach, test, expect */
 
 /**
  * External dependencies
@@ -76,6 +76,14 @@ function typeInto( input, value ) {
 describe( 'Logged-out attendance email step', () => {
 	let container;
 	let root;
+
+	beforeAll( () => {
+		global.ecUsersEmailTypo = {
+			domains: { 'gmail.con': 'gmail.com' },
+			label: 'Did you mean %s?',
+		};
+		require( '../../../assets/js/email-typo' );
+	} );
 
 	beforeEach( () => {
 		global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -160,6 +168,29 @@ describe( 'Logged-out attendance email step', () => {
 			blog_id: 7,
 		} );
 		expect( container.querySelector( '.notice-success' ) ).not.toBeNull();
+	} );
+
+	test( 'accepting the hint updates the address React submits', async () => {
+		await openStep();
+		await act( async () => {
+			typeInto(
+				container.querySelector( 'input[type="email"]' ),
+				'guest@gmail.con'
+			);
+			container
+				.querySelector( '[data-ec-email-typo-hint] button' )
+				.click();
+		} );
+		await act( async () => {
+			container
+				.querySelector( 'form' )
+				.dispatchEvent(
+					new Event( 'submit', { bubbles: true, cancelable: true } )
+				);
+		} );
+		expect( apiFetch.mock.calls[ 1 ][ 0 ].data.email ).toBe(
+			'guest@gmail.com'
+		);
 	} );
 
 	test( 'a ticked opt-in submits true', async () => {

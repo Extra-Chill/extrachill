@@ -130,10 +130,10 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 	}
 
 	public function test_new_email_creates_an_unclaimed_account_with_a_pending_mark(): void {
-		$result = $this->guest_mark( 'new-guest@example.com' );
+		$result = $this->guest_mark( 'new-guest@gmail.con' );
 
 		$this->assertSame( array( 'status' => 'check_inbox' ), $result );
-		$user = get_user_by( 'email', 'new-guest@example.com' );
+		$user = get_user_by( 'email', 'new-guest@gmail.con' );
 		$this->assertInstanceOf( WP_User::class, $user );
 		$this->assertTrue( ec_users_is_account_unclaimed( $user->ID ) );
 		$this->assertSame( EC_USERS_GUEST_ATTENDANCE_SOURCE, get_user_meta( $user->ID, 'registration_source', true ) );
@@ -141,7 +141,8 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 
 		$this->assertCount( 1, $GLOBALS['ec_guest_attendance_mail'] );
 		$mail = $GLOBALS['ec_guest_attendance_mail'][0];
-		$this->assertSame( 'new-guest@example.com', $mail['to'] );
+		$this->assertSame( 'new-guest@gmail.con', $mail['to'] );
+		$this->assertSame( array(), $this->registration_events() );
 		$this->assertStringContainsString( EC_USERS_GUEST_ATTENDANCE_QUERY_VAR . '=1', $mail['context']['cta_url'] );
 		$this->assertStringContainsString( '/reset-password?', $mail['context']['body_html'] );
 	}
@@ -194,10 +195,37 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 		$this->assertFalse( ec_users_has_pending_attendance_mark( $user_id, $this->event_id, $this->events_blog_id ) );
 		$this->assertSame( 1, ec_users_get_event_mark_count( $this->event_id, $this->events_blog_id ) );
 
-		// A replay is idempotent and does not re-confirm.
+		$this->assertTrue( ec_users_is_account_unclaimed( $user_id ) );
+		$this->assertCount( 1, $this->registration_events() );
+		$this->assertSame(
+			array( 'user_id' => $user_id, 'source' => EC_USERS_GUEST_ATTENDANCE_SOURCE, 'method' => 'email_only' ),
+			$this->registration_events()[0]['event_data']
+		);
+
+		// A replay and subsequent password claim must not count again.
 		$replay = ec_users_confirm_guest_attendance( $token );
 		$this->assertFalse( $replay['confirmed'] );
 		$this->assertSame( 1, ec_users_get_event_mark_count( $this->event_id, $this->events_blog_id ) );
+		reset_password( get_userdata( $user_id ), 'Claimed-account-password!123' );
+		$this->assertFalse( ec_users_is_account_unclaimed( $user_id ) );
+		$this->assertCount( 1, $this->registration_events() );
+	}
+
+	public function test_password_claim_counts_before_an_attendance_confirmation(): void {
+		$this->guest_mark( 'claim-first@example.com' );
+		$user = get_user_by( 'email', 'claim-first@example.com' );
+		$this->assertSame( array(), $this->registration_events() );
+
+		reset_password( $user, 'Claimed-account-password!123' );
+		$this->assertCount( 1, $this->registration_events() );
+
+		$token = $this->token( $GLOBALS['ec_guest_attendance_mail'][0]['context']['cta_url'] );
+		$this->assertTrue( ec_users_confirm_guest_attendance( $token )['confirmed'] );
+		$this->assertCount( 1, $this->registration_events() );
+	}
+
+	private function registration_events(): array {
+		return array_values( array_filter( $GLOBALS['ec_guest_attendance_events'], static fn( $event ) => 'user_registration' === $event['event_type'] ) );
 	}
 
 	public function test_replayed_link_does_not_re_add_a_removed_show(): void {
@@ -236,6 +264,7 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 		$this->assertStringContainsString( '<form method="post"', $get['action_html'] );
 		$this->assertStringContainsString( 'button-1', $get['action_html'] );
 		$this->assertFalse( ec_users_is_event_marked( $user_id, $this->event_id, $this->events_blog_id ) );
+		$this->assertSame( array(), $this->registration_events() );
 
 		$post = ec_users_guest_attendance_confirm_page( $token, true );
 		$this->assertStringContainsString( 'Set your password', $post['action_html'] );

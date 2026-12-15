@@ -6,6 +6,14 @@
  * Run standalone: php tests/EventsCityExpansionCommandTest.php
  */
 
+namespace WP_CLI\Utils {
+	if ( ! function_exists( __NAMESPACE__ . '\\format_items' ) ) {
+		function format_items( $format, $rows, $fields ) {
+			$GLOBALS['ece_formatted'] = array( $format, $rows, $fields );
+		}
+	}
+}
+
 namespace DataMachine\Cli {
 	if ( ! class_exists( 'DataMachine\\Cli\\AgentResolver' ) ) {
 		class AgentResolver {
@@ -60,6 +68,7 @@ namespace {
 		require_once dirname( __DIR__ ) . '/inc/Commands/Events/AddCityCommand.php';
 		require_once dirname( __DIR__ ) . '/inc/Commands/Events/VenueExpandCommand.php';
 		require_once dirname( __DIR__ ) . '/inc/Commands/Events/VenueExpansionReportCommand.php';
+		require_once dirname( __DIR__ ) . '/inc/Commands/Events/SubmissionReviewReportCommand.php';
 		require_once dirname( __DIR__ ) . '/inc/CommandRegistry.php';
 
 		$failures = 0;
@@ -180,6 +189,18 @@ namespace {
 		$report->result = array( 'cities' => array() );
 		( new \ExtraChill\CLI\Commands\Events\VenueExpansionReportCommand() )( array(), array( 'batch-job-id' => '9', 'job-ids' => '3,4' ) );
 		$assert( array( 'batch_job_id' => 9, 'job_ids' => array( 3, 4 ) ) === $report->inputs[0], 'expand-report forwards job selectors' );
+
+		$submission_report = new EventsCityExpansionTestAbility();
+		$GLOBALS['ece_abilities']['extrachill/event-submission-review-report'] = $submission_report;
+		$submission_report->result = array( 'bot_decisions' => array( 'approve' => 2 ), 'human_agreement_rate' => null );
+		$command = new \ExtraChill\CLI\Commands\Events\SubmissionReviewReportCommand();
+		$assert( get_class( $command ) === ( $map['extrachill events submissions report'] ?? null ), 'registry maps events submissions report' );
+		$command( array(), array( 'days' => '7', 'format' => 'json' ) );
+		$assert( array( 'days' => 7 ) === $submission_report->inputs[0], 'submissions report forwards days as an integer' );
+		$assert( $submission_report->result === json_decode( end( WP_CLI::$messages ), true ), 'submissions report preserves the JSON response' );
+		$command( array(), array() );
+		$assert( array( 'days' => 30 ) === $submission_report->inputs[1], 'submissions report defaults to 30 days' );
+		$assert( 'table' === $GLOBALS['ece_formatted'][0] && array( 'metric' => 'bot_decisions', 'label' => 'approve', 'value' => 2 ) === $GLOBALS['ece_formatted'][1][0], 'submissions report formats ranked items in table rows' );
 
 		if ( $failures ) {
 			fwrite( STDERR, "{$failures} failure(s)\n" );

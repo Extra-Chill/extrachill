@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.89.2] - 2026-12-14
+
+### Fixed
+- suggest guest email corrections and count confirmed signups
+
 ## [0.89.1] - 2026-12-13
 
 ### Fixed

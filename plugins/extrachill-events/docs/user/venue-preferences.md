@@ -6,7 +6,7 @@ Want to keep up with shows at the venues you love? You can get a weekly email wh
 
 Venue pages and some event pages offer **Get show updates**. Choose it to get one email a week when that venue has shows coming up. You do not need a ticket, and you can unsubscribe at any time.
 
-If you are signed in, turn updates on from the venue or event page. If you are not signed in, enter your email and confirm from the message we send. Nothing starts until you confirm.
+If you are signed in, turn updates on from the venue or event page. If you are not signed in, enter your email and confirm from the message we send. Nothing starts until you confirm. If the form suggests a correction to your email address, check the spelling before you continue.
 
 ## Get a weekly email of shows near you
 

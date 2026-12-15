@@ -84,23 +84,6 @@ const EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_MIN_AGE  = 86400; // Remind only r
 const EXTRACHILL_EVENTS_GUEST_DIGEST_REMINDER_BATCH    = 50;
 
 /**
- * Obvious email-domain typos, whole-domain first. Mapped to the intended domain.
- */
-const EXTRACHILL_EVENTS_GUEST_DIGEST_DOMAIN_TYPOS = array(
-	'gmial.com'   => 'gmail.com',
-	'gmal.com'    => 'gmail.com',
-	'gamil.com'   => 'gmail.com',
-	'yaho.com'    => 'yahoo.com',
-	'yahooo.com'  => 'yahoo.com',
-	'hotmial.com' => 'hotmail.com',
-	'outlok.com'  => 'outlook.com',
-	'icloud.co'   => 'icloud.com',
-);
-
-/** Mistyped `.com` endings. */
-const EXTRACHILL_EVENTS_GUEST_DIGEST_TLD_TYPOS = array( 'con', 'cmo', 'comm', 'cm' );
-
-/**
  * Resolve a digest-eligible city (city-depth location term) by slug.
  *
  * @param string $slug Location slug.
@@ -196,21 +179,6 @@ function extrachill_events_guest_subscribe_local_scene_digest( string $slug, str
 		return new WP_Error( 'invalid_email', __( 'Enter a valid email address.', 'extrachill-events' ), array( 'status' => 400 ) );
 	}
 
-	// Catch obvious domain typos before an account exists for an undeliverable
-	// inbox. Judged from the address alone, so it leaks nothing about accounts.
-	$suggestion = extrachill_events_guest_digest_email_suggestion( $email );
-	if ( null !== $suggestion ) {
-		return new WP_Error(
-			'invalid_email',
-			/* translators: %s: Suggested email address. */
-			sprintf( __( 'Did you mean %s?', 'extrachill-events' ), $suggestion ),
-			array(
-				'status'     => 400,
-				'suggestion' => $suggestion,
-			)
-		);
-	}
-
 	$resolve = function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/resolve-account-by-email' ) : null;
 	if ( ! $resolve || ! function_exists( 'ec_send_email_queued' ) ) {
 		return new WP_Error( 'guest_digest_unavailable', __( 'Email signup is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
@@ -259,31 +227,6 @@ function extrachill_events_guest_subscribe_local_scene_digest( string $slug, str
 	}
 
 	return array( 'status' => 'check_inbox' );
-}
-
-/**
- * Suggest the intended address when the domain is an obvious typo.
- *
- * @param string $email Email address.
- * @return string|null Corrected address, or null when the domain looks fine.
- */
-function extrachill_events_guest_digest_email_suggestion( string $email ): ?string {
-	$at = strrpos( $email, '@' );
-	if ( false === $at ) {
-		return null;
-	}
-
-	$local  = substr( $email, 0, $at );
-	$domain = strtolower( substr( $email, $at + 1 ) );
-	$fixed  = EXTRACHILL_EVENTS_GUEST_DIGEST_DOMAIN_TYPOS[ $domain ] ?? $domain;
-
-	$dot = strrpos( $fixed, '.' );
-	if ( false !== $dot && in_array( substr( $fixed, $dot + 1 ), EXTRACHILL_EVENTS_GUEST_DIGEST_TLD_TYPOS, true ) ) {
-		$fixed = substr( $fixed, 0, $dot ) . '.com';
-		$fixed = EXTRACHILL_EVENTS_GUEST_DIGEST_DOMAIN_TYPOS[ $fixed ] ?? $fixed;
-	}
-
-	return $fixed === $domain || '' === $local ? null : $local . '@' . $fixed;
 }
 
 /**
@@ -763,7 +706,7 @@ function extrachill_events_guest_digest_reminder_blocked( int $user_id, string $
 		}
 	}
 
-	if ( '' === $email || ! is_email( $email ) || null !== extrachill_events_guest_digest_email_suggestion( $email ) ) {
+	if ( '' === $email || ! is_email( $email ) || ( function_exists( 'ec_users_suggest_email_typo' ) && null !== ec_users_suggest_email_typo( $email ) ) ) {
 		return 'email';
 	}
 
@@ -1165,6 +1108,10 @@ function extrachill_events_confirm_guest_digest( array $params ) {
 		return new WP_Error( 'guest_digest_failed', __( 'Something went wrong. Try again.', 'extrachill-events' ), array( 'status' => 500 ) );
 	}
 
+	if ( function_exists( 'ec_users_complete_email_registration' ) ) {
+		ec_users_complete_email_registration( $user_id );
+	}
+
 	// Venue show updates never touch the city request ledger or the Local Scene.
 	if ( 'venue' === $definition['scope'] ) {
 		return array(
@@ -1464,7 +1411,8 @@ function extrachill_events_guest_digest_form_html( WP_Term $term, string $placem
 	ob_start();
 	?>
 	<form class="ec-digest-guest" data-ec-digest-guest data-location-slug="<?php echo esc_attr( $term->slug ); ?>" data-digest-scope="<?php echo esc_attr( $scope ); ?>" novalidate data-wp-interactive="<?php echo esc_attr( EXTRACHILL_EVENTS_STORE ); ?>" <?php echo extrachill_events_interactivity_context( $context ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- JSON attribute encoded with core's flags. ?> data-wp-on--submit="actions.submitGuestDigest">
-		<input type="email" id="<?php echo esc_attr( $id ); ?>" aria-label="<?php esc_attr_e( 'Email', 'extrachill-events' ); ?>" name="email" autocomplete="email" placeholder="<?php esc_attr_e( 'you@example.com', 'extrachill-events' ); ?>" required data-wp-bind--disabled="context.done">
+		<input type="email" id="<?php echo esc_attr( $id ); ?>" aria-label="<?php esc_attr_e( 'Email', 'extrachill-events' ); ?>" name="email" autocomplete="email" data-ec-email-typo placeholder="<?php esc_attr_e( 'you@example.com', 'extrachill-events' ); ?>" required data-wp-bind--disabled="context.done">
+		<span aria-live="polite" data-ec-email-typo-hint></span>
 		<button type="submit" class="button-secondary button-small" data-ec-track="<?php echo esc_attr( 'digest-guest-' . sanitize_key( $placement ) ); ?>" data-wp-bind--disabled="context.sending" data-wp-bind--hidden="context.done"><?php echo 'venue' === $scope ? esc_html__( 'Get show updates', 'extrachill-events' ) : esc_html__( "Get this week's shows", 'extrachill-events' ); ?></button>
 		<?php echo $turnstile; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Passed through wp_kses_post() above. ?>
 		<div class="notice ec-digest-guest__status" role="status" hidden data-wp-bind--hidden="!context.status" data-wp-class--notice-success="context.success" data-wp-class--notice-error="context.error" data-wp-text="context.status"></div>
@@ -1477,6 +1425,10 @@ function extrachill_events_guest_digest_form_html( WP_Term $term, string $placem
 function extrachill_events_enqueue_guest_digest_assets(): void {
 	if ( function_exists( 'ec_enqueue_turnstile_script' ) ) {
 		ec_enqueue_turnstile_script();
+	}
+
+	if ( function_exists( 'ec_users_enqueue_email_typo_hint' ) ) {
+		ec_users_enqueue_email_typo_hint();
 	}
 
 	extrachill_events_interactivity_enqueue( 'guest-digest' );

@@ -40,6 +40,7 @@ function extrachill_users_privacy_meta_keys() {
 		'user_is_professional',
 		'artist_access_request',
 		'ec_unclaimed',
+		'_ec_pending_email_registration',
 		'ec_custom_title',
 		'local_city',
 		'_user_profile_dynamic_links',

@@ -426,13 +426,13 @@ Registration: [`VenueDiscoveryAbilities.php`](../inc/Abilities/VenueDiscoveryAbi
 
 - **Purpose:** Discover music venues in a city using Google Places, optionally supplemented by web search. Returns venues not already in the calendar, with website URLs for qualification.
 - **Input:** `city` (string, required); `query` (string, optional); `preset` (string, optional, `small-room` or `small-town`); `location` (string, optional, location hint for generated queries, defaults to `city`); `include_known` (boolean, optional); `max_requests` (integer, optional, base default 12, or three pages per query for small-room; max 30); `radius` (integer, optional, small-town radius in miles, default 50).
-- **Output:** `object {city: string, query: string, queries: array<string>, preset: string, requests: integer, web_search_requests: integer, total_found: integer, new_venues: integer, known_venues: integer, venues: array<any>}`.
+- **Output:** `object {city: string, query: string, queries: array<string>, preset: string, requests: integer, web_search_requests: integer, web_search_errors: array<{code: string, message: string, upstream_status?: integer}>, web_search_unavailable: boolean, total_found: integer, new_venues: integer, known_venues: integer, venues: array<any>}`.
 - **Permission:** `current_user_can('manage_options')`.
 - **Exposure:** `show_in_rest: true`; `wp extrachill venues` adapter.
 - **Side effects:** Calls Google Places using a Google access token.
 - **Search budget:** With no `query`, runs several small-venue query variants ("music venues", "live music venue", "live music bar", "jazz club", "concert venue"); a custom `query` runs alone. Each query follows `nextPageToken` for up to three pages, and every Places request counts against `max_requests`. Results are deduplicated by place ID.
 - **Small-room preset:** `preset: small-room` runs the base query set (the custom `query`, or the default variants) PLUS "live music bar", "dive bar live music", "small concert venue", and "listening room" in the city, then merges and deduplicates by place ID. It is purely additive: everything the base queries return is kept, arenas and amphitheaters included. Preset runs go breadth-first, so every query gets its first page before any query pages deeper.
-- **Small-town preset:** `preset: small-town` is off by default. It keeps the base Places queries and calls `datamachine/web-search` up to three times per city. Venue names from titles and snippets must resolve in Places and fall within `radius` miles of the city center. The preset adds up to nine Places requests to the default budget (one city-center lookup and eight name lookups); an explicit `max_requests` still caps total Places calls. The merged list is deduplicated by place ID and puts verified web leads before the remaining base Places results so they can reach qualification under the per-city cap. If web search is unavailable, the base Places results are still returned.
+- **Small-town preset:** `preset: small-town` is off by default. It keeps the base Places queries and calls `datamachine/web-search` up to three times per city. Venue names from titles and snippets must resolve in Places and fall within `radius` miles of the city center. The preset adds up to nine Places requests to the default budget (one city-center lookup and eight name lookups); an explicit `max_requests` still caps total Places calls. The merged list is deduplicated by place ID and puts verified web leads before the remaining base Places results so they can reach qualification under the per-city cap. If web search is unavailable, the base Places results are still returned. `web_search_errors` keeps the first failure per code, and quota or other non-retryable errors stop the remaining web queries. `web_search_unavailable` is true when discovery records a web-search failure and no web query succeeds; a successful empty response or a search skipped for lack of Places budget does not set it.
 - **Room size:** each venue carries an informational `room_size` (`small`, `large`, or `unknown`) derived from Places types and name tokens. It never filters results or affects qualification.
 - **Location matching:** The city part of `city` may match the result's locality, postal town (UK), or sublocality (Brooklyn and Queens report locality "New York"). Each comma-separated qualifier after the city must match the state/region (short or long) or country (code, name, or alias such as `UK`/`USA`). So `London, United Kingdom` accepts results whose region is "England", and `Brooklyn, NY` rejects Manhattan results.
 
@@ -477,6 +477,19 @@ Registration: [`EventRoundupAbilities.php`](../inc/Abilities/EventRoundupAbiliti
 - **Permission:** `current_user_can('upload_files')`.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 - **Side effects:** Render/build generates image files and may upload slides when requested.
+
+## Submission Review Report
+
+Registration: [`EventSubmissionReviewReportAbility.php`](../inc/Abilities/EventSubmissionReviewReportAbility.php).
+
+### `extrachill/event-submission-review-report`
+
+- **Purpose:** Summarize Events Bot submission verdicts, resolutions, failing checks, human agreement and corrected fields from `event_submission_review` analytics rows.
+- **Input:** `days` (integer, optional, 1–365, default 30).
+- **Output:** `object` with verdict counts, resolution counts, `autonomous_resolution_rate`, `human_agreement_rate`, top failing checks and `top_corrected_fields`.
+- **Permission:** `edit_others_posts`.
+- **Exposure:** `show_in_rest: false`; CLI: `wp extrachill events submissions report`.
+- **Side effects:** None (read-only).
 
 ## Artist Url Import
 
@@ -691,6 +704,7 @@ Registration: [`VenueExpansionAbilities.php`](../inc/Abilities/VenueExpansionAbi
 - **Purpose:** Read per-city and aggregate results for venue expansion jobs.
 - **Input:** `batch_job_id` (integer, optional); `job_ids` (array<integer>, optional).
 - **Output:** `object {schema: string, status: string, cities_scheduled: integer, cities_reported: integer, city_statuses: object, counts: object, rejection_reasons: object, cities: array<object>}`; batch reports may also include `batch_status` and `unstarted_cities`. Continued cities are followed through `continuation_job_id` to the final merged report (`continuation_chain` lists the hops); a city stays `processing` while a continuation is pending. Failed cities carry `error` with the job status reason (`failed - <reason>`), engine error detail, and the step child job's id, status, and error. The code is `child_orphaned` when the child is still processing under a failed parent.
+- **Web-search failures:** City reports include `web_search_errors` and `warnings`. A small-town city with no successful web query due to a web-search failure carries the `web_search_unavailable` warning without failing Places-based expansion. Continuations preserve both fields. The aggregate `web_search_errors` maps each code to the number of cities reporting it and the first message. When there are errors, `web_search_summary` reports how many cities encountered a web-search error out of the total scheduled.
 - **Permission:** `current_user_can('manage_options')`.
 - **Exposure:** `show_in_rest: true`; `wp extrachill venues expand-report` adapter.
 

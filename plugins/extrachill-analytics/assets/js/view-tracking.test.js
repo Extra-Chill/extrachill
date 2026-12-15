@@ -1,7 +1,20 @@
 /* global afterEach, beforeEach, describe, expect, it, jest */
 
-const runTracker = ( config, referrer = '' ) => {
-	let body;
+let visibility;
+
+beforeEach( () => {
+	jest.useFakeTimers();
+	visibility = jest.spyOn( document, 'visibilityState', 'get' );
+	visibility.mockReturnValue( 'visible' );
+} );
+
+afterEach( () => {
+	jest.useRealTimers();
+	jest.restoreAllMocks();
+	delete global.ecViewTracking;
+} );
+
+const startTracker = ( config, beaconAccepted = true ) => {
 	global.ecViewTracking = config;
 	global.Blob = class Blob {
 		constructor( parts ) {
@@ -10,19 +23,22 @@ const runTracker = ( config, referrer = '' ) => {
 	};
 	Object.defineProperty( global.navigator, 'sendBeacon', {
 		configurable: true,
-		value: jest.fn( ( endpoint, blob ) => {
-			body = blob;
-			return true;
-		} ),
+		value: jest.fn( () => beaconAccepted ),
 	} );
 	Object.defineProperty( document, 'referrer', {
 		configurable: true,
-		value: referrer,
+		value: '',
 	} );
 
 	jest.isolateModules( () => require( './view-tracking' ) );
 
-	return JSON.parse( body.body );
+	return global.navigator.sendBeacon;
+};
+
+const runTracker = ( config ) => {
+	const beacon = startTracker( config );
+	jest.advanceTimersByTime( 10000 );
+	return JSON.parse( beacon.mock.calls[ 0 ][ 1 ].body );
 };
 
 const routeConfig = {
@@ -33,6 +49,87 @@ const routeConfig = {
 	endpoint:
 		'/wp-json/wp-abilities/v1/abilities/extrachill/track-page-view/run',
 };
+
+describe( 'pageview engagement gate', () => {
+	const setVisibility = ( state ) => {
+		visibility.mockReturnValue( state );
+		document.dispatchEvent( new Event( 'visibilitychange' ) );
+	};
+
+	it( 'accumulates only visible dwell and sends once for a passive view', () => {
+		setVisibility( 'hidden' );
+		const beacon = startTracker( routeConfig );
+		jest.advanceTimersByTime( 20000 );
+		expect( beacon ).not.toHaveBeenCalled();
+
+		setVisibility( 'visible' );
+		jest.advanceTimersByTime( 4000 );
+		setVisibility( 'hidden' );
+		jest.advanceTimersByTime( 20000 );
+		expect( beacon ).not.toHaveBeenCalled();
+
+		setVisibility( 'visible' );
+		jest.advanceTimersByTime( 5999 );
+		expect( beacon ).not.toHaveBeenCalled();
+		jest.advanceTimersByTime( 1 );
+		expect( beacon ).toHaveBeenCalledTimes( 1 );
+
+		setVisibility( 'hidden' );
+		setVisibility( 'visible' );
+		jest.advanceTimersByTime( 10000 );
+		expect( beacon ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it.each( [ 'pointerdown', 'keydown', 'wheel', 'touchstart' ] )(
+		'requires 1.5s of visible dwell even after trusted %s',
+		( type ) => {
+			const listeners = jest.spyOn( window, 'addEventListener' );
+			const beacon = startTracker( routeConfig );
+			const [ , interact ] = listeners.mock.calls.find(
+				( [ eventType ] ) => eventType === type
+			);
+			// jsdom dispatch cannot produce trusted input; exercise the wired callback.
+			interact( { isTrusted: true } );
+			jest.advanceTimersByTime( 1499 );
+			expect( beacon ).not.toHaveBeenCalled();
+			jest.advanceTimersByTime( 1 );
+			expect( beacon ).toHaveBeenCalledTimes( 1 );
+		}
+	);
+
+	it( 'does not shorten the dwell for synthetic events', () => {
+		const beacon = startTracker( routeConfig );
+		window.dispatchEvent( new Event( 'pointerdown' ) );
+		jest.advanceTimersByTime( 9999 );
+		expect( beacon ).not.toHaveBeenCalled();
+		jest.advanceTimersByTime( 1 );
+		expect( beacon ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	it( 'uses keepalive when the view qualifies on hide and Beacon declines it', () => {
+		const fetch = jest.fn().mockResolvedValue( {} );
+		const originalFetch = window.fetch;
+		window.fetch = fetch;
+		const now = jest
+			.spyOn( window.performance, 'now' )
+			.mockReturnValue( 0 );
+
+		try {
+			const beacon = startTracker( routeConfig, false );
+			// Advance visible time without firing the dwell timer.
+			now.mockReturnValue( 10000 );
+			setVisibility( 'hidden' );
+			expect( beacon ).toHaveBeenCalledTimes( 1 );
+			expect( fetch ).toHaveBeenCalledTimes( 1 );
+			expect( fetch ).toHaveBeenCalledWith(
+				routeConfig.endpoint,
+				expect.objectContaining( { method: 'POST', keepalive: true } )
+			);
+		} finally {
+			window.fetch = originalFetch;
+		}
+	} );
+} );
 
 describe( 'anonymous pageview payload', () => {
 	beforeEach( () => {
@@ -77,19 +174,24 @@ describe( 'browser automation signal', () => {
 		delete global.navigator.webdriver;
 	} );
 
-	it.each( [ true, false, undefined ] )(
+	it.each( [
+		[ true, { automation: 'webdriver' } ],
+		[ false, {} ],
+		[ undefined, {} ],
+	] )(
 		'only sends the positive WebDriver signal (%s)',
-		( value ) => {
+		( value, expected ) => {
 			Object.defineProperty( global.navigator, 'webdriver', {
 				configurable: true,
 				value,
 			} );
 			const { input } = runTracker( routeConfig );
-			if ( value === true ) {
-				expect( input.automation ).toBe( 'webdriver' );
-			} else {
-				expect( input ).not.toHaveProperty( 'automation' );
-			}
+			expect( input ).toEqual( {
+				source_path: routeConfig.sourcePath,
+				route_family: routeConfig.routeFamily,
+				proof: routeConfig.proof,
+				...expected,
+			} );
 		}
 	);
 } );
@@ -178,7 +280,7 @@ describe( 'client-side visitor cookie mint', () => {
 		};
 		Object.defineProperty( global.navigator, 'sendBeacon', {
 			configurable: true,
-			value: jest.fn(),
+			value: jest.fn( () => true ),
 		} );
 		Object.defineProperty( document, 'referrer', {
 			configurable: true,
@@ -196,6 +298,7 @@ describe( 'client-side visitor cookie mint', () => {
 		} );
 
 		jest.isolateModules( () => require( './view-tracking' ) );
+		jest.advanceTimersByTime( 10000 );
 	};
 
 	const mintConfig = {
@@ -324,6 +427,8 @@ describe( 'client-side visitor cookie mint', () => {
 
 		jest.isolateModules( () => require( './view-tracking' ) );
 
+		expect( mintedBeforeBeacon ).toBe( false );
+		jest.advanceTimersByTime( 10000 );
 		expect( mintedBeforeBeacon ).toBe( true );
 	} );
 } );

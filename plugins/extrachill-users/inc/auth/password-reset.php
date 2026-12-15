@@ -135,7 +135,12 @@ function extrachill_users_clear_unclaimed_after_password_reset( $user, $new_pass
 	}
 
 	delete_user_meta( $user->ID, 'ec_unclaimed' );
-	return ! metadata_exists( 'user', $user->ID, 'ec_unclaimed' );
+	if ( metadata_exists( 'user', $user->ID, 'ec_unclaimed' ) ) {
+		return false;
+	}
+
+	ec_users_complete_email_registration( $user->ID );
+	return true;
 }
 add_action(
 	'after_password_reset',

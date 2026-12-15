@@ -10,4 +10,5 @@ parameters:
 		- ../extrachill-search/inc/core/TermMatcher.php
 		- ../extrachill-search/inc/core/term-suggestions.php
 		- ../extrachill-users/inc/entity-subscriptions/service.php
+		- ../extrachill-analytics/inc/core/events.php
 		- tests/phpstan-external-stubs.php
