@@ -56,6 +56,7 @@
       "php tests/share-template.php",
       "php tests/share-urls.php",
       "php tests/single-post-template.php",
+      "php tests/sticky-header.php",
       "php tests/taxonomy-badge-palette.php",
       "php tests/ui-chrome.php"
     ]
