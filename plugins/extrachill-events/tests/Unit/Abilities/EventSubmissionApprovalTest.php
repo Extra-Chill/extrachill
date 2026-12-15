@@ -125,9 +125,6 @@ namespace {
 	function add_option( $name, $value, $deprecated, $autoload ) {
 		$GLOBALS['review_options'][ $name ] ??= $value;
 	}
-	function wp_slash( $value ) {
-		return $value;
-	}
 	function get_option( $name, $default = false ) {
 		return 'admin_email' === $name ? 'admin@example.test' : ( $GLOBALS['review_options'][ $name ] ?? $default );
 	}
