@@ -5,7 +5,7 @@
  *
  * The location archive must show its events first: the calendar block renders
  * immediately after the archive header, and every secondary furniture piece
- * (map, merged scene prompt, venue workspace disclosure) registers on the
+ * (map and merged scene prompt) registers on the
  * below-calendar hook instead of stacking above the listings. Source-level
  * assertions keep the ordering structural, not incidental.
  *
@@ -69,16 +69,7 @@ final class ArchiveEventsFirstTest extends TestCase {
 		}
 	}
 
-	/** Workspace link sizing is independent of the booking button's visual variant. */
-	public function test_workspace_link_keeps_its_width_in_the_archive_header(): void {
-		$workspace = file_get_contents( dirname( __DIR__, 4 ) . '/extrachill-booking/inc/Core/booking-console.php' );
-		$css       = file_get_contents( dirname( __DIR__, 3 ) . '/assets/css/calendar.css' );
-
-		$this->assertMatchesRegularExpression( '/<a class="[^"\n]*\bbutton-small\b/', $workspace );
-		$this->assertMatchesRegularExpression( '/\.venue-workspace-disclosure__content \.button-small\s*\{\s*flex-shrink:\s*0;/', $css );
-	}
-
-	/** Archive furniture registers below the calendar except for the workspace disclosure. */
+	/** Archive furniture registers below the calendar except for the venue claim CTA. */
 	public function test_archive_furniture_registers_below_calendar(): void {
 		$base = dirname( __DIR__, 3 ) . '/inc/core/';
 
@@ -92,14 +83,9 @@ final class ArchiveEventsFirstTest extends TestCase {
 		$this->assertStringContainsString( "add_action( 'extrachill_archive_below_calendar', 'extrachill_events_render_archive_scene_cta', 10 )", $cta );
 		$this->assertStringNotContainsString( 'extrachill_archive_below_description', $cta );
 
-		// Deliberate exception: the venue operator disclosure stays ABOVE the
-		// calendar. It is the claim entry point on every venue archive and is a
-		// collapsed <details> (about a heading's height), unlike the ~400px map
-		// and the sign-in prompt this test pins below. See
-		// VenueBookingInquiryRenderTest, which asserts the rendered order
-		// heading -> booking CTA -> operator action -> calendar.
-		// The workspace action moved to extrachill-booking with the rest of
-		// the booking console.
+		// Deliberate exception: the venue claim CTA stays above the calendar.
+		// VenueBookingInquiryRenderTest checks the rendered order, and
+		// VenueClaimBoxDesignSystemTest covers the box and button styles.
 		$workspace = file_get_contents( dirname( __DIR__, 4 ) . '/extrachill-booking/inc/Core/booking-console.php' );
 		$this->assertStringContainsString( "add_action( 'extrachill_archive_below_description', 'ec_events_render_venue_archive_workspace_action', 8 )", $workspace );
 		$this->assertStringNotContainsString( 'extrachill_archive_below_calendar', $workspace );
