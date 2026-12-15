@@ -37,6 +37,7 @@ if ( function_exists( 'wp_body_open' ) ) {
 
 <?php do_action( 'extrachill_above_header' ); ?>
 
+<div class="site-header-sticky">
 <header id="masthead" class="site-header" role="banner">
 	<div class="site-branding">
 		<?php if ( is_front_page() ) : ?>
@@ -50,6 +51,7 @@ if ( function_exists( 'wp_body_open' ) ) {
 </header><!-- #masthead -->
 
 <?php do_action( 'extrachill_after_header' ); ?>
+</div><!-- .site-header-sticky -->
 
 <main class="extrachill-content">
 <?php do_action( 'extrachill_notices' ); ?>
