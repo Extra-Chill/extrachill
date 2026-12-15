@@ -2,7 +2,7 @@
   "schema": "extrachill-network/journey/v1",
   "id": "venue-claim-and-discovery",
   "title": "Venue claim acquisition and city-calendar venue discovery",
-  "description": "Walks the real venue archive page as four roles (logged-out, non-member, active venue member, administrator) to verify the contextual claim/manage disclosure the product actually renders (extrachill-events inc/Core/booking-console.php ec_events_render_venue_archive_workspace_action()), then walks a real location archive with many venues to verify the collapsed venue-directory disclosure. Ported from extrachill-events/tests/browser/venue-claim-acquisition.evidence.js + venue-claim-archive-fixture.php and tests/browser/city-calendar-priority.evidence.js (extrachill-events#292). The originals ran against a fully mocked PHP fixture reproducing inc/templates/archive.php and inc/templates/location-venue-badges.php by hand; this journey exercises the REAL templates on a real seeded venue and a real seeded location on the network rig instead.",
+  "description": "Walks the real venue archive page as four roles (logged-out, non-member, active venue member, administrator) to verify the always-visible contextual claim/manage CTA (extrachill-booking inc/Core/booking-console.php ec_events_render_venue_archive_workspace_action()), then walks a real location archive with many venues to verify the collapsed venue-directory disclosure. Ported from extrachill-events/tests/browser/venue-claim-acquisition.evidence.js + venue-claim-archive-fixture.php and tests/browser/city-calendar-priority.evidence.js (extrachill-events#292). The originals ran against a fully mocked PHP fixture reproducing inc/templates/archive.php and inc/templates/location-venue-badges.php by hand; this journey exercises the REAL templates on a real seeded venue and a real seeded location on the network rig instead.",
   "origin": {
     "repository": "Extra-Chill/extrachill-events",
     "files": [
@@ -47,7 +47,7 @@
         "step-timeout=60s",
         "timeout=150s",
         "capture=steps,console,errors,screenshot,dom-snapshot",
-        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://events.extrachill.com/venue/venue-claim-fixture-room/\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\"[data-venue-workspace-action]\"},{\"kind\":\"evaluate\",\"expression\":\"document.querySelector('[data-venue-workspace-action] a').textContent.trim()\",\"assert\":\"Claim or request access\"},{\"kind\":\"evaluate\",\"expression\":\"(document.querySelector('.venue-workspace-disclosure')||{}).getAttribute('open')\",\"assert\":null},{\"kind\":\"evaluate\",\"expression\":\"!!document.querySelector('.page-title') && !!document.querySelector('.venue-booking-cta') && !!document.querySelector('.venue-workspace-disclosure')\",\"assert\":true},{\"kind\":\"click\",\"selector\":\".venue-workspace-disclosure summary\"},{\"kind\":\"evaluate\",\"expression\":\"(document.querySelector('.venue-workspace-disclosure')||{}).getAttribute('open')\"},{\"kind\":\"screenshot\",\"name\":\"venue-claim-nonmember-desktop\"},{\"kind\":\"evaluate\",\"expression\":\"document.documentElement.scrollWidth <= document.documentElement.clientWidth + 4\",\"assert\":true}]"
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://events.extrachill.com/venue/venue-claim-fixture-room/\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\"[data-venue-workspace-action]\"},{\"kind\":\"evaluate\",\"expression\":\"document.querySelector('[data-venue-workspace-action] a').textContent.trim()\",\"assert\":\"Claim or request access\"},{\"kind\":\"evaluate\",\"expression\":\"!!document.querySelector('.page-title') && !!document.querySelector('.venue-booking-cta') && document.querySelector('[data-venue-workspace-action] a.button-1').getClientRects().length > 0\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"venue-claim-nonmember-desktop\"},{\"kind\":\"evaluate\",\"expression\":\"document.documentElement.scrollWidth <= document.documentElement.clientWidth + 4\",\"assert\":true}]"
       ]
     },
     {
@@ -65,7 +65,7 @@
         "step-timeout=60s",
         "timeout=150s",
         "capture=steps,console,errors,screenshot,dom-snapshot",
-        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://events.extrachill.com/venue/venue-claim-fixture-room/\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\"[data-venue-workspace-action]\"},{\"kind\":\"evaluate\",\"expression\":\"document.documentElement.scrollWidth <= document.documentElement.clientWidth + 4\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"venue-claim-nonmember-mobile\"}]"
+        "steps-json=[{\"kind\":\"navigate\",\"url\":\"http://events.extrachill.com/venue/venue-claim-fixture-room/\",\"waitFor\":\"load\"},{\"kind\":\"waitFor\",\"selector\":\"[data-venue-workspace-action]\"},{\"kind\":\"evaluate\",\"expression\":\"document.querySelector('[data-venue-workspace-action] a.button-block').getClientRects().length > 0\",\"assert\":true},{\"kind\":\"evaluate\",\"expression\":\"document.documentElement.scrollWidth <= document.documentElement.clientWidth + 4\",\"assert\":true},{\"kind\":\"screenshot\",\"name\":\"venue-claim-nonmember-mobile\"}]"
       ]
     },
     {
