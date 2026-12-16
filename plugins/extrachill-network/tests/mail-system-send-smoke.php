@@ -3,7 +3,8 @@
  * Standalone tests for the platform mail wrappers: every send runs inside
  * PermissionHelper::run_as_system() (data-machine#3572) and WP_Error results
  * are normalized into the documented array envelope. Also covers the site
- * sender identity filter and its fallback to the incoming default.
+ * sender identity filter, the default template filter, and minimal-context
+ * branded rendering.
  */
 
 namespace DataMachine\Abilities {
@@ -29,6 +30,7 @@ namespace {
 
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'MINUTE_IN_SECONDS', 60 );
+define( 'EXTRACHILL_NETWORK_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 
 $GLOBALS['mail_direct_result']  = null;
 $GLOBALS['mail_direct_args']    = null;
@@ -95,6 +97,18 @@ function get_current_blog_id() {
 
 function ec_get_blog_id( $slug ) {
 	return 'main' === $slug ? 1 : 0;
+}
+
+function ec_get_site_url( $slug ) {
+	return 'https://' . $slug . '.example.com';
+}
+
+function esc_html( $value ) {
+	return htmlspecialchars( (string) $value, ENT_QUOTES, 'UTF-8' );
+}
+
+function esc_url( $value ) {
+	return esc_html( $value );
 }
 
 function switch_to_blog( $blog_id ) {
@@ -247,6 +261,37 @@ foreach ( $invalid_senders as $case => $mail ) {
 	$GLOBALS['mail_smtp_options'][1] = array( 'mail' => $mail );
 	mail_assert( $default === apply_filters( $hook, $default ), "a sender with {$case} leaves the default unchanged" );
 }
+
+// --- Data Machine defaults eligible site mail to the branded template. --------
+
+$hook        = 'datamachine_email_default_template';
+$template_id = apply_filters( $hook, '' );
+mail_assert( 'extrachill/branded' === $template_id, 'an empty default selects the Extra Chill branded template' );
+mail_assert( 'another/template' === apply_filters( $hook, 'another/template' ), 'a previously selected default is preserved' );
+
+$templates = apply_filters( 'datamachine_email_templates', array() );
+mail_assert( is_callable( $templates[ $template_id ] ?? null ), 'the default template is registered' );
+
+$body    = '<p>Bot &amp; agent message</p>';
+$subject = 'Updates &amp; news';
+set_error_handler(
+	static function ( $severity, $message, $file, $line ) {
+		throw new \ErrorException( $message, 0, $severity, $file, $line );
+	},
+	E_ALL
+);
+try {
+	$html = $templates[ $template_id ]( array( 'body_html' => $body, 'subject_html' => $subject ) );
+} finally {
+	restore_error_handler();
+}
+
+mail_assert( str_contains( $html, '<title>' . $subject . '</title>' ), 'the branded wrapper uses the pre-escaped subject' );
+$body_start = strpos( $html, '<body ' );
+$body_end   = strpos( $html, '</body>' );
+$message_at = strpos( $html, $body );
+mail_assert( false !== $body_start && false !== $body_end && false !== $message_at && $body_start < $message_at && $message_at < $body_end && str_contains( $html, 'Explore the Platform' ), 'the message renders inside the branded wrapper without PHP diagnostics' );
+mail_assert( ! str_contains( $html, '>Hey ' ) && ! str_contains( $html, 'margin:24px 0;' ) && ! str_contains( $html, 'mso-hide:all' ), 'missing greeting, CTA and preheader do not render empty elements' );
 
 echo "mail-system-send-smoke: ok\n";
 }

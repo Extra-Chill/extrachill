@@ -447,6 +447,20 @@ function extrachill_register_email_templates( $templates ) {
 add_filter( 'datamachine_email_templates', 'extrachill_register_email_templates' );
 
 /**
+ * Default eligible Data Machine site mail to the Extra Chill branded template.
+ *
+ * Data Machine applies this filter only to HTML sends without a template or
+ * an auth_ref. Preserve any default selected by an earlier callback.
+ *
+ * @param string $template Current default template ID, or an empty string.
+ * @return string Default template ID.
+ */
+function extrachill_datamachine_email_default_template( $template ) {
+	return '' === $template ? 'extrachill/branded' : $template;
+}
+add_filter( 'datamachine_email_default_template', 'extrachill_datamachine_email_default_template' );
+
+/**
  * Render a template partial with output buffering.
  *
  * Resolves the template path via the `extrachill_email_template_path`
