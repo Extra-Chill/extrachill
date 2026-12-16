@@ -7,10 +7,10 @@ Help fans find a show by sending its details to the Events Calendar. A clear fly
 1. Open [Submit Event](https://events.extrachill.com/submit/).
 2. If you are not signed in, enter your name and email so the team can follow up. A free account is set up for that email, and you will receive a link to choose a password.
 3. Upload a JPG, PNG, WebP, or PDF flyer if you have one. The team can use it to read the event title, date, and venue.
-4. Enter the event title and date. These are required unless you attach a flyer. Add the show time, venue, city or region, lineup, ticket or information link, and any other details you know.
+4. Enter the event title and date. These are required unless you attach a flyer. Add the show time, venue, city or region, lineup, ticket or information link, and any other details you know. If an organizer presents the event and no performers are billed, leave **Lineup / Headliners** blank and include a ticket or information link that identifies the organizer as the presenter.
 5. Complete the security check and send the event.
 
-When you enter a venue, choose a matching suggestion if one appears. If the venue is not listed, type its name. If you paste a venue and its street address together in the Venue field, the form separates the venue name from the address and city details. A city entered as **City, ST** is also split into city and state.
+When you enter a venue, choose a matching suggestion if one appears. If the venue is not listed, type its name. If you paste a venue and its street address together in the Venue field, the form separates the venue name from the address and city details. A city entered as **City, ST** is also split into city and state. For a city outside the United States, enter it as **City, Country** so the country is recorded with the event.
 
 ## What Happens Next
 
