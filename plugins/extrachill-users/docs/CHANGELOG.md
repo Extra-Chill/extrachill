@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.90.0] - 2026-12-16
+
+### Added
+- grant Data Machine site email to team members
+
 ## [0.89.2] - 2026-12-14
 
 ### Fixed
