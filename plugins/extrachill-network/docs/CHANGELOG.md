@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.54.0] - 2026-12-16
+
+### Added
+- default Data Machine site mail to the branded template
+
 ## [2.53.3] - 2026-12-16
 
 ### Fixed
