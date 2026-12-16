@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.53.3] - 2026-12-16
+
+### Fixed
+- use Yoda order for mail site comparison
+
 ## [2.53.2] - 2026-12-08
 
 ### Changed
