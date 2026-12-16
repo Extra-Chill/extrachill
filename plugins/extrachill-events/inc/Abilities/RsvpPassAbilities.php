@@ -697,7 +697,7 @@ class RsvpPassAbilities {
 						'readonly'     => false,
 						'idempotent'   => false,
 						'destructive'  => true,
-						'instructions' => __( 'Only active, account-less guest list passes can be removed; checked-in or unknown codes return guest_not_removable.', 'extrachill-events' ),
+						'instructions' => __( 'Only active or pending guest list passes without an account or ticket order can be removed. For paid tickets, use the refund flow in Ticket sales.', 'extrachill-events' ),
 					),
 				),
 			)

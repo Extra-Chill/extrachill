@@ -569,7 +569,7 @@ function extrachill_events_door_list_guest_rows( int $event_id ): array {
 			// Read by the door list CSV export (extrachill#1746).
 			'source_kind'     => extrachill_events_door_list_source_kind( $pass, null !== $party_name ),
 			'email'           => (string) ( $pass['email'] ?? '' ),
-			'order_reference' => (string) ( $pass['order_reference'] ?? '' ),
+			'order_reference' => $pass['order_reference'] ?? null,
 			'ticket_type'     => (string) ( $pass['ticket_type'] ?? '' ),
 			'checked_in_at'   => (string) ( $pass['redeemed_at'] ?? '' ),
 			// Who checked them in: lets that staffer undo it (extrachill#2391).

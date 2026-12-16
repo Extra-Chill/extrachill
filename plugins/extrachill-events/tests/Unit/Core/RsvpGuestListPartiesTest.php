@@ -700,7 +700,9 @@ final class RsvpGuestListPartiesTest extends PHPUnit\Framework\TestCase {
 		}
 		extrachill_events_add_guest_list_name( self::EVENT_ID, 'Comp', '', self::HOST_ID );
 
-		$this->assertSame( array( 'Ticket · Pat Buyer', 'Ticket · Pat Buyer', 'Comp' ), array_column( extrachill_events_door_list_guest_rows( self::EVENT_ID ), 'label' ) );
+		$rows = extrachill_events_door_list_guest_rows( self::EVENT_ID );
+		$this->assertSame( array( 'Ticket · Pat Buyer', 'Ticket · Pat Buyer', 'Comp' ), array_column( $rows, 'label' ) );
+		$this->assertSame( array( 'order-1', 'order-1', null ), array_column( $rows, 'order_reference' ), 'The door template distinguishes order-backed passes from comps by nullability.' );
 	}
 
 	public function test_turning_the_guest_list_off_keeps_every_name_on_the_door_and_checking_in(): void {

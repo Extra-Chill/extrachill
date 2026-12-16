@@ -1001,6 +1001,31 @@ final class RsvpGuestListTest extends PHPUnit\Framework\TestCase {
 		$this->assertStringContainsString( 'Not on the list', $door->get_error_message() );
 	}
 
+	public function test_removing_a_paid_pass_requires_a_refund_and_leaves_it_active(): void {
+		$this->db->insert(
+			RsvpPassesTable::table_name(),
+			array(
+				'event_id'        => self::EVENT_ID,
+				'code'            => 'PAID-PASS',
+				'guest_name'      => 'Pat Buyer',
+				'status'          => RsvpPassesTable::STATUS_ACTIVE,
+				'order_reference' => 'order-1',
+			)
+		);
+		$original = $this->db->rows[0];
+
+		$result = extrachill_events_remove_guest_list_name( self::EVENT_ID, ' paid-pass ' );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'paid_ticket_not_removable', $result->get_error_code() );
+		$this->assertStringContainsString( 'refund', $result->get_error_message() );
+		$this->assertSame( $original, $this->db->rows[0] );
+
+		// The write itself must reject paid passes, even without the service check.
+		$this->assertFalse( RsvpPassesTable::revoke_by_code( self::EVENT_ID, 'PAID-PASS' ) );
+		$this->assertSame( $original, $this->db->rows[0] );
+	}
+
 	public function test_removing_never_undoes_a_check_in_or_touches_other_events_or_accounts(): void {
 		$pass = extrachill_events_add_guest_list_name( self::EVENT_ID, 'Jake', '', 38 );
 		RsvpPassesTable::redeem_by_code( self::EVENT_ID, $pass['code'], 38 );

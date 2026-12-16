@@ -792,6 +792,11 @@ function extrachill_events_remove_guest_list_name( int $event_id, string $code )
 	}
 
 	$code = strtoupper( trim( $code ) );
+	$pass = '' === $code ? null : \ExtraChillEvents\Core\RsvpPassesTable::find_by_code( $code );
+	if ( $pass && (int) $pass['event_id'] === $event_id && isset( $pass['order_reference'] ) ) {
+		return new WP_Error( 'paid_ticket_not_removable', __( 'Paid tickets cannot be removed from the door list. A seller can refund the order under Ticket sales.', 'extrachill-events' ), array( 'status' => 409 ) );
+	}
+
 	if ( ! \ExtraChillEvents\Core\RsvpPassesTable::revoke_by_code( $event_id, $code ) ) {
 		return new WP_Error( 'guest_not_removable', __( 'That guest is not on this list, or has already checked in.', 'extrachill-events' ), array( 'status' => 404 ) );
 	}
