@@ -92,6 +92,7 @@ final class EventSubmissionApproval {
 			}
 			return;
 		}
+		SubmissionTrustPolicy::recordRejection( $post_id );
 		$result = self::resolvePost( $post_id, 'trash' );
 		if ( is_wp_error( $result ) ) {
 			do_action(

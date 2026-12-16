@@ -1100,10 +1100,21 @@ Registration: [`PendingEventSubmissionsAbility.php`](../inc/Abilities/PendingEve
 Registration: [`EventSubmissionAutoReview.php`](../inc/Abilities/EventSubmissionAutoReview.php).
 
 - **Purpose:** The Events Bot's decision tool (`events_bot_review_decision`) for one pending event submission: approve/reject resolve its pending action through `agents/resolve-pending-action`; escalate leaves it pending for a human.
-- **Input:** `post_id`, `decision` (`approve`, `reject`, `escalate`), `rationale`, `checks` (per-check `{status, detail}`).
+- **Input:** `post_id`, `decision` (`approve`, `reject`, `escalate`), `rationale`, `checks` (per-check `{status, detail}`; unreadable source checks can also supply `reason: source_unreadable` for the opt-in repeat-submitter policy).
 - **Output:** the resolver result, or `{success, decision: escalate}`; `WP_Error` when refused (missing evidence, kill switch off, incomplete checks, venue city mismatch, unjustified reject).
 - **Permission:** the configured Events Bot agent context, or `PermissionHelper::can_manage()`.
 - **Exposure:** `show_in_rest: false`; Data Machine pipeline tool `events_bot_review_decision`. The review workflow also projects `data-machine-events/get-event`, `get-venue`, `get-venue-events` and `query-events` as `events_get_event`, `events_get_venue`, `events_get_venue_events` and `events_query_events`.
+
+### `extrachill/events-bot-correct-submission`
+
+Registration: [`EventSubmissionAutoReview.php`](../inc/Abilities/EventSubmissionAutoReview.php).
+
+- **Purpose:** Apply a source-backed correction to a pending public event submission before deciding.
+- **Input:** `post_id`, `field` (`venue_city`, `venue_state`, `venue_address`, `performer`, `ticket_url`), `value` (string), `evidence` (source quote or event listing URL). For `performer`, supply the name the listing identifies as organizer, not a replacement performer.
+- **Output:** `{success, corrected_fields}` or `WP_Error`. Attempting to correct a shared venue requires escalation.
+- **Permission:** The configured Events Bot agent context or a Data Machine manager. Disabled when the bot's auto-decisions are off.
+- **Exposure:** `show_in_rest: false`; Data Machine pipeline tool `events_bot_correct_submission`.
+- **Side effects:** Updates the eligible venue field or Event Details block, removes only the matching organizer's artist relationship when applicable, and appends the correction audit entry to post meta.
 
 ## Qualify Digest
 
