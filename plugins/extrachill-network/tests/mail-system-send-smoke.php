@@ -2,7 +2,8 @@
 /**
  * Standalone tests for the platform mail wrappers: every send runs inside
  * PermissionHelper::run_as_system() (data-machine#3572) and WP_Error results
- * are normalized into the documented array envelope.
+ * are normalized into the documented array envelope. Also covers the site
+ * sender identity filter and its fallback to the incoming default.
  */
 
 namespace DataMachine\Abilities {
@@ -60,10 +61,14 @@ function is_wp_error( $value ) {
 
 function add_action() {}
 
-function add_filter() {}
+function add_filter( $hook, $callback ) {
+	$GLOBALS['mail_filters'][ $hook ][] = $callback;
+}
 
 function apply_filters( $hook, $value ) {
-	unset( $hook );
+	foreach ( $GLOBALS['mail_filters'][ $hook ] ?? array() as $callback ) {
+		$value = $callback( $value );
+	}
 	return $value;
 }
 
@@ -71,8 +76,34 @@ function wp_parse_args( $args, $defaults ) {
 	return array_merge( $defaults, (array) $args );
 }
 
+$GLOBALS['mail_current_blog'] = 1;
+$GLOBALS['mail_blog_stack']   = array();
+$GLOBALS['mail_smtp_options'] = array(
+	1 => array(
+		'mail' => array(
+			'mailer'     => 'smtp',
+			'from_name'  => 'Extra Chill',
+			'from_email' => 'noreply@extrachill.com',
+		),
+		'smtp' => array( 'host' => 'smtp.test' ),
+	),
+);
+
 function get_current_blog_id() {
-	return 1;
+	return $GLOBALS['mail_current_blog'];
+}
+
+function ec_get_blog_id( $slug ) {
+	return 'main' === $slug ? 1 : 0;
+}
+
+function switch_to_blog( $blog_id ) {
+	$GLOBALS['mail_blog_stack'][] = get_current_blog_id();
+	$GLOBALS['mail_current_blog'] = $blog_id;
+}
+
+function restore_current_blog() {
+	$GLOBALS['mail_current_blog'] = array_pop( $GLOBALS['mail_blog_stack'] );
 }
 
 function get_site_transient( $key ) {
@@ -86,12 +117,14 @@ function set_site_transient( $key, $value, $ttl = 0 ) {
 }
 
 function get_option( $name ) {
-	unset( $name );
-	// Easy WP SMTP configured with a real mailer so mail_site_id resolves locally.
-	return array(
-		'mail' => array( 'mailer' => 'smtp' ),
-		'smtp' => array( 'host' => 'smtp.test' ),
-	);
+	if ( 'easy_wp_smtp' !== $name ) {
+		throw new \RuntimeException( 'Unexpected mail option read: ' . $name );
+	}
+	return $GLOBALS['mail_smtp_options'][ get_current_blog_id() ] ?? false;
+}
+
+function is_email( $value ) {
+	return filter_var( $value, FILTER_VALIDATE_EMAIL );
 }
 
 class FakeSendEmailAbility {
@@ -177,6 +210,43 @@ $GLOBALS['mail_queued_result'] = new WP_Error( 'ability_invalid_permissions', 'D
 $result = ec_send_email_queued( array( 'to' => 'fan@example.com', 'subject' => 'Hi' ) );
 
 mail_assert( is_array( $result ) && false === $result['success'] && 'ability_invalid_permissions' === $result['error_code'], 'a refused queued send is normalized too' );
+
+// --- Data Machine site sender comes from the resolved SMTP site. -------------
+
+$default = array( 'name' => 'Default sender', 'email' => 'wordpress@example.com' );
+$main    = array( 'name' => 'Extra Chill', 'email' => 'noreply@extrachill.com' );
+$studio  = array( 'name' => 'Studio sender', 'email' => 'studio@example.com' );
+$hook    = 'datamachine_email_site_sender';
+
+$GLOBALS['mail_smtp_options'][2] = array(
+	'mail' => array( 'mailer' => 'smtp', 'from_name' => $studio['name'], 'from_email' => $studio['email'] ),
+	'smtp' => array( 'host' => 'smtp.test' ),
+);
+$GLOBALS['mail_current_blog'] = 2;
+mail_assert( $studio === apply_filters( $hook, $default ), 'a configured subsite uses its own sender identity' );
+
+$GLOBALS['mail_current_blog'] = 3;
+$GLOBALS['mail_smtp_options'][3] = array(
+	'mail' => array( 'mailer' => 'mail', 'from_name' => 'Unconfigured subsite', 'from_email' => 'subsite@example.com' ),
+);
+mail_assert( $main === apply_filters( $hook, $default ), 'an unconfigured subsite uses the main SMTP sender' );
+mail_assert( 3 === get_current_blog_id() && array() === $GLOBALS['mail_blog_stack'], 'cross-site sender lookup restores the caller blog' );
+
+unset( $GLOBALS['mail_smtp_options'][1] );
+mail_assert( $default === apply_filters( $hook, $default ), 'a missing SMTP option leaves the default unchanged' );
+mail_assert( 3 === get_current_blog_id() && array() === $GLOBALS['mail_blog_stack'], 'a missing option still restores the caller blog' );
+
+$invalid_senders = array(
+	'missing name'   => array( 'from_email' => $main['email'] ),
+	'missing email'  => array( 'from_name' => $main['name'] ),
+	'blank name'     => array( 'from_name' => ' ', 'from_email' => $main['email'] ),
+	'multiline name' => array( 'from_name' => "Extra\nChill", 'from_email' => $main['email'] ),
+	'invalid email'  => array( 'from_name' => $main['name'], 'from_email' => 'not-an-email' ),
+);
+foreach ( $invalid_senders as $case => $mail ) {
+	$GLOBALS['mail_smtp_options'][1] = array( 'mail' => $mail );
+	mail_assert( $default === apply_filters( $hook, $default ), "a sender with {$case} leaves the default unchanged" );
+}
 
 echo "mail-system-send-smoke: ok\n";
 }
