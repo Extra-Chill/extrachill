@@ -1,0 +1,118 @@
+<?php
+/** Disposable ticket-night transport; remove when the rig owns #2572. */
+function ticket_night_loopback( $pre, array $args, string $url ) {
+	$parts = wp_parse_url( $url );
+	if ( '127.0.0.1' !== ( $parts['host'] ?? '' ) ) {
+		return $pre;
+	}
+	$deny = new WP_Error( 'ticket_night_bridge_denied', 'Unexpected sandbox loopback request.' );
+	$headers = array_change_key_case( (array) $args['headers'], CASE_LOWER );
+	$host = $headers['host'] ?? '';
+	$path = $parts['path'] ?? '';
+	$method = strtoupper( $args['method'] );
+	$depth = (int) ( $GLOBALS['ticket_night_bridge_depth'] ?? 0 );
+	$abilities = array(
+		'events.extrachill.com' => 'get-event-ticket-offer|get-commerce-seller|get-ticket-order-status|record-checkout-ticket-sales|issue-ticket-passes|revoke-ticket-passes|restore-ticket-passes|notify-commerce-seller|resend-ticket-pass-emails',
+		'shop.extrachill.com'   => 'shop-stripe-status|get-event-ticket-holds|get-event-ticket-order-report|refund-ticket-order|refund-event-ticket-orders',
+	);
+	$shop_rest = 'shop.extrachill.com' === $host && 'POST' === $method && '/wp-json/extrachill/v1/shop/stripe-webhook' === $path;
+	if ( 'https' !== ( $parts['scheme'] ?? '' ) || isset( $parts['port'] ) || isset( $parts['user'] ) || $depth >= 4
+		|| ! in_array( $method, array( 'GET', 'POST', 'DELETE' ), true )
+		|| ! ( $shop_rest || ( isset( $abilities[ $host ] ) && preg_match( '#^/wp-json/wp-abilities/v1/abilities/extrachill/(?:' . $abilities[ $host ] . ')/run/?$#D', $path ) ) ) ) {
+		return $deny;
+	}
+
+	$packet = array(
+		'root' => ABSPATH, 'depth' => $depth + 1, 'host' => $host,
+		'path' => $path, 'method' => $method, 'query' => $parts['query'] ?? '',
+		'headers' => $headers, 'body' => (string) ( $args['body'] ?? '' ),
+	);
+	$input = tempnam( sys_get_temp_dir(), 'ticket-night-' );
+	if ( false === $input ) {
+		return new WP_Error( 'ticket_night_bridge_unavailable', 'Could not stage the child PHP request.' );
+	}
+	try {
+		if ( ! function_exists( 'proc_open' ) || ! file_put_contents( $input, wp_json_encode( $packet ) ) ) {
+			return new WP_Error( 'ticket_night_bridge_unavailable', 'Child PHP request is unavailable.' );
+		}
+		// argv contains only our fixed script and the private temporary file path.
+		$child = proc_open( array( 'php', __FILE__, $input ), array( 1 => array( 'pipe', 'w' ), 2 => array( 'file', $input . '.stderr', 'w' ) ), $pipes );
+		if ( ! is_resource( $child ) ) {
+			return new WP_Error( 'ticket_night_bridge_unavailable', 'Could not start child PHP.' );
+		}
+		stream_set_timeout( $pipes[1], 30 );
+		$output = stream_get_contents( $pipes[1] );
+		$timed_out = stream_get_meta_data( $pipes[1] )['timed_out'];
+		fclose( $pipes[1] );
+		if ( $timed_out ) {
+			proc_terminate( $child );
+		}
+		$exit = proc_close( $child );
+		// The child has an independent object cache but writes the same database.
+		wp_cache_flush_runtime();
+		$reply = json_decode( (string) $output, true );
+		if ( $timed_out || 0 !== $exit || ! isset( $reply['response']['code'], $reply['body'] ) ) {
+			return new WP_Error( 'ticket_night_bridge_unavailable', 'Child PHP did not return a REST response.' );
+		}
+		if ( $reply['response']['code'] >= 400 ) {
+			// Capture the exact downstream method error, not just the outer webhook status.
+			$errors = get_site_option( 'ticket_night_loopback_errors', array() );
+			$errors[] = array( 'host' => $host, 'path' => $path, 'method' => $method, 'status' => $reply['response']['code'], 'code' => json_decode( $reply['body'], true )['code'] ?? '' );
+			update_site_option( 'ticket_night_loopback_errors', array_slice( $errors, -150 ) );
+		}
+		return $reply;
+	} finally {
+		unlink( $input );
+		if ( is_file( $input . '.stderr' ) ) {
+			unlink( $input . '.stderr' );
+		}
+	}
+}
+
+if ( defined( 'ABSPATH' ) ) {
+	add_filter( 'pre_http_request', 'ticket_night_loopback', PHP_INT_MAX, 3 );
+	return;
+}
+
+// Child invocation by proc_open only. WordPress loads mu-plugins via require_once,
+// so register the transport as a preinitialized hook before boot.
+if ( PHP_SAPI !== 'cli' || empty( $argv[1] ) ) {
+	exit( 1 );
+}
+$packet = json_decode( (string) file_get_contents( $argv[1] ), true, 32, JSON_THROW_ON_ERROR );
+$GLOBALS['ticket_night_bridge_depth'] = $packet['depth'];
+$_SERVER = array_merge( $_SERVER, array(
+	'REMOTE_ADDR' => '127.0.0.1', 'HTTP_HOST' => $packet['host'], 'SERVER_NAME' => $packet['host'],
+	'HTTPS' => 'on', 'SERVER_PORT' => '443', 'REQUEST_METHOD' => $packet['method'],
+	'REQUEST_URI' => $packet['path'] . ( '' !== $packet['query'] ? '?' . $packet['query'] : '' ),
+	'QUERY_STRING' => $packet['query'], 'SCRIPT_NAME' => '/index.php', 'PHP_SELF' => '/index.php',
+) );
+foreach ( $packet['headers'] as $name => $value ) {
+	$key = strtoupper( str_replace( '-', '_', $name ) );
+	if ( ! in_array( $key, array( 'HOST', 'CONTENT_TYPE', 'CONTENT_LENGTH', 'COOKIE', 'AUTHORIZATION', 'STRIPE_SIGNATURE', 'X_WP_NONCE' ), true ) && ! str_starts_with( $key, 'X_EC_' ) ) {
+		continue;
+	}
+	$_SERVER[ 'HTTP_' . $key ] = $value;
+	if ( in_array( $key, array( 'CONTENT_TYPE', 'CONTENT_LENGTH' ), true ) ) {
+		$_SERVER[ $key ] = $value;
+	}
+}
+parse_str( $packet['query'], $_GET );
+parse_str( str_replace( '; ', '&', $packet['headers']['cookie'] ?? '' ), $_COOKIE );
+$_REQUEST = $_GET;
+$GLOBALS['HTTP_RAW_POST_DATA'] = $packet['body'];
+ob_start();
+define( 'REST_REQUEST', true );
+$GLOBALS['wp_filter']['pre_http_request'][ PHP_INT_MAX ][] = array( 'function' => 'ticket_night_loopback', 'accepted_args' => 3 );
+require $packet['root'] . 'wp-load.php';
+add_filter( 'rest_pre_serve_request', static function ( $served, WP_REST_Response $response, WP_REST_Request $request, WP_REST_Server $server ) {
+	ob_end_clean();
+	echo wp_json_encode( array(
+		'response' => array( 'code' => $response->get_status(), 'message' => get_status_header_desc( $response->get_status() ) ),
+		'headers' => $response->get_headers(), 'body' => wp_json_encode( $server->response_to_data( $response, false ) ),
+		'cookies' => array(), 'filename' => null,
+	) );
+	return true;
+}, PHP_INT_MAX, 4 );
+$bridge_route = substr( $packet['path'], strlen( '/wp-json' ) );
+rest_get_server()->serve_request( $bridge_route );
