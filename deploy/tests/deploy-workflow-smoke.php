@@ -204,6 +204,7 @@ dws_assert( str_contains( $yaml, '[ -z "${EDGE_REPORT:-}" ]' ), 'nginx-only tick
 $edge = (string) file_get_contents( $root . '/deploy/nginx/apply.sh' );
 dws_assert( str_contains( $yaml, 'run: bash deploy/nginx/apply.sh' ) && strpos( $yaml, '- name: Verify' ) < strpos( $yaml, 'id: edge' ), 'workflow applies nginx config after plugin deploy/verify' );
 dws_assert( str_contains( $edge, 'sudo -n /usr/local/sbin/homeboy-edge-apply $target' ) && strpos( $edge, 'extrachill-nginx-bots' ) < strpos( $edge, 'extrachill-nginx;' ), 'edge apply uses only the wrapper, bots before the server block' );
+dws_assert( str_contains( $edge, 'sudo -n /usr/local/sbin/homeboy-edge-apply homeboy-edge-apply' ) && strpos( $edge, 'homeboy-edge-apply homeboy-edge-apply' ) < strpos( $edge, 'extrachill-nginx-bots' ), 'edge apply updates the wrapper itself before the nginx targets' );
 dws_assert( str_contains( $edge, 'source deploy/lib/remote.sh' ) && str_contains( $edge, 'DRY_RUN' ), 'edge apply uses the verified deploy SSH and honours dry_run' );
 dws_assert( str_contains( $yaml, 'EDGE_REPORT: ${{ steps.edge.outputs.report }}' ), 'edge apply reports to Discord' );
 
