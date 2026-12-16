@@ -225,6 +225,44 @@ function ec_mail_site_id() {
 }
 
 /**
+ * Use the resolved mail site's Easy WP SMTP identity for Data Machine mail.
+ *
+ * @param array{name: string, email: string} $sender Data Machine's default sender.
+ * @return array{name: string, email: string} Configured sender or the unchanged default.
+ */
+function extrachill_datamachine_email_site_sender( $sender ) {
+	$site_id  = extrachill_mail_site_id();
+	$switched = (int) get_current_blog_id() !== $site_id;
+	if ( $switched ) {
+		switch_to_blog( $site_id );
+	}
+
+	try {
+		$config = get_option( EXTRACHILL_EASY_WP_SMTP_OPTION );
+	} finally {
+		if ( $switched ) {
+			restore_current_blog();
+		}
+	}
+
+	if ( ! is_array( $config ) || ! isset( $config['mail'] ) || ! is_array( $config['mail'] ) ) {
+		return $sender;
+	}
+
+	$name  = $config['mail']['from_name'] ?? '';
+	$email = $config['mail']['from_email'] ?? '';
+	if ( ! is_string( $name ) || '' === trim( $name ) || strpbrk( $name, "\r\n" ) !== false || ! is_string( $email ) || ! is_email( $email ) ) {
+		return $sender;
+	}
+
+	return array(
+		'name'  => $name,
+		'email' => $email,
+	);
+}
+add_filter( 'datamachine_email_site_sender', 'extrachill_datamachine_email_site_sender' );
+
+/**
  * Send an EC-branded email via the `datamachine/send-email` ability.
  *
  * One-line migration target for plugins moving off raw `wp_mail()`. Wraps
