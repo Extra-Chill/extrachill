@@ -554,6 +554,26 @@ class MonorepoDeployTest(unittest.TestCase):
             self.assertIn("monorepo (unreleased 4b57dba06b24): 2 planned.", failed["description"])
             self.assertTrue(failed["description"].endswith(warning))
 
+    def test_poll_guard_reports_homeboy_failure_before_component_results(self):
+        fixture = ROOT / "deploy/tests/fixtures/homeboy-deploy-failure.json"
+        envelope = json.loads(fixture.read_text())
+
+        def assert_failure(path, message):
+            result = subprocess.run(["bash", str(ROOT / "deploy/reject-empty-poll.sh"), str(path)],
+                                    capture_output=True, text=True)
+            self.assertEqual(result.returncode, 1, result.stderr)
+            self.assertNotIn("jq: error", result.stderr)
+            self.assertIn(f"::error::Homeboy deploy failed before producing per-component results: {message}",
+                          result.stdout)
+
+        assert_failure(fixture, envelope["summary"])
+        with tempfile.TemporaryDirectory() as directory:
+            output = Path(directory) / fixture.name
+            for results in [None, {}, "not an array"]:
+                with self.subTest(results=results):
+                    output.write_text(json.dumps({**envelope, "data": {"results": results}, "summary": None}))
+                    assert_failure(output, envelope["diagnostics"]["message"])
+
     def test_poll_guard_rejects_structural_and_all_unavailable_results(self):
         with tempfile.TemporaryDirectory() as directory:
             output = Path(directory) / "operations-fixture.json"

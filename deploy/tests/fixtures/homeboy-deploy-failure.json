@@ -1,0 +1,11 @@
+{
+  "schema": "homeboy/command-result/v3",
+  "command": "deploy",
+  "success": false,
+  "exit_code": 2,
+  "status": "failed",
+  "summary": "artifact source release_asset failed for 'extrachill-events': release asset extrachill-events.zip is missing",
+  "diagnostics": {
+    "message": "release asset extrachill-events.zip is missing"
+  }
+}
