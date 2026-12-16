@@ -465,6 +465,16 @@ try {
   assert.ok(!musicianGrade.includes("'create-artist-provisions-link-page'"));
   assert.ok(musicianGrade.includes("'link-page-created-only-after-cta'"));
 
+  const ticketNight = await buildRecipe({ extrachill_journeys: ['ticket-night'] }, packageRoot);
+  const ticketSteps = ticketNight.workflow.steps.filter((step) => step.metadata?.journey === 'ticket-night');
+  const ticketSeed = ticketSteps.findIndex((step) => step.metadata.kind === 'journey-seed');
+  const ticketBrowser = ticketSteps.findIndex((step) => step.metadata.kind === 'journey-browser-step');
+  assert.ok(ticketSeed >= 0 && ticketSeed < ticketBrowser, 'ticket-night seeds before opening the browser');
+  assert.equal(ticketSteps.at(-1).metadata.kind, 'journey-grade');
+  for (const id of ['seller-setup', 'anonymous-phone-checkout', 'complete-and-replay', 'checkout-admission', 'venue-refunds-and-cancellation', 'my-account-tickets']) {
+    assert.ok(ticketSteps.some((step) => step.command === 'wordpress.browser-actions' && step.metadata.step === id), `ticket-night includes ${id}`);
+  }
+
   // 8d. fixtureMuPlugins: journey-owned files mount into mu-plugins/ under a
   // journey-namespaced target, generically -- the rig never inspects their
   // content -- and a missing file fails validation loudly.

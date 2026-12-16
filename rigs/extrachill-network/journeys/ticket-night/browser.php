@@ -1,0 +1,159 @@
+<?php
+/** Browser evidence sink, fixture links and simulated Stripe deliveries. */
+defined( 'ABSPATH' ) || exit;
+
+function ticket_night_session( string $key ): ?array {
+	$fixture = get_site_option( 'ticket_night_fixture' );
+	switch_to_blog( $fixture['shop'] );
+	$sessions = get_option( 'ticket_night_sessions', array() );
+	restore_current_blog();
+	foreach ( $sessions as $session ) {
+		if ( (int) $session['metadata']['event_id'] === ( $fixture['shows'][ $key ] ?? 0 ) ) {
+			return $session;
+		}
+	}
+	return null;
+}
+
+function ticket_night_deliver( string $key, string $stage ): array {
+	$session = ticket_night_session( $key );
+	if ( ! $session ) {
+		return array( 'skip' => 'No Stripe session was created.' );
+	}
+	if ( 'complete' === $stage && 'expired' === $session['status'] ) {
+		return array( 'skip' => 'Stripe already expired this session.' );
+	}
+	$id = $session['id'];
+	$session['status'] = 'complete';
+	$session['payment_status'] = 'paid';
+	$amount = (int) round( 100 * (float) wc_get_order( (int) $session['metadata']['order_id'] )->get_total() );
+	$payment = array( 'payment_intent' => $session['payment_intent'], 'metadata' => $session['metadata'], 'amount' => $amount, 'created' => time() );
+	if ( 'complete' === $stage ) {
+		$sessions = get_option( 'ticket_night_sessions', array() );
+		$sessions[ $id ] = $session;
+		update_option( 'ticket_night_sessions', $sessions, false );
+		$type = 'checkout.session.completed';
+		$object = $session;
+	} elseif ( 'refund' === $stage ) {
+		$type = 'charge.refunded';
+		$object = array( 'object' => 'charge', 'id' => 'ch_' . $id, 'refunded' => true, 'amount_refunded' => $amount,
+			'refunds' => array( 'object' => 'list', 'has_more' => false, 'data' => array( array( 'object' => 'refund', 'id' => 're_dashboard_' . $id, 'status' => 'succeeded', 'amount' => $amount, 'created' => time() ) ) ),
+		) + $payment;
+	} else {
+		$type = 'dispute' === $stage ? 'charge.dispute.created' : 'charge.dispute.closed';
+		$object = array( 'object' => 'dispute', 'id' => 'dp_' . $id, 'status' => 'dispute' === $stage ? 'needs_response' : $stage ) + $payment;
+	}
+	$payload = wp_json_encode( array( 'id' => 'evt_' . $id . '_' . $stage, 'object' => 'event', 'type' => $type, 'account' => TICKET_NIGHT_ACCOUNT, 'data' => array( 'object' => $object ) ) );
+	$t = time();
+	$response = wp_remote_post( 'https://127.0.0.1/wp-json/extrachill/v1/shop/stripe-webhook', array( 'headers' => array(
+		'Host' => 'shop.extrachill.com', 'Content-Type' => 'application/json', 'Stripe-Signature' => 't=' . $t . ',v1=' . hash_hmac( 'sha256', "$t.$payload", TICKET_NIGHT_SECRET ),
+	), 'body' => $payload ) );
+	return is_wp_error( $response ) ? array( 'status' => 0, 'code' => $response->get_error_code() ) : array( 'status' => wp_remote_retrieve_response_code( $response ), 'code' => json_decode( wp_remote_retrieve_body( $response ), true )['code'] ?? '' );
+}
+
+function ticket_night_passes( string $key ): array {
+	$session = ticket_night_session( $key );
+	if ( ! $session ) {
+		return array();
+	}
+	$events = get_site_option( 'ticket_night_fixture' )['events'];
+	switch_to_blog( $events );
+	global $wpdb;
+	$table = $wpdb->prefix . 'ec_event_rsvp_passes';
+	$rows = $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE order_reference = %s ORDER BY id', $table, $session['id'] ), ARRAY_A );
+	restore_current_blog();
+	return (array) $rows;
+}
+
+// Activation in the rig runs from a different blog. Rebuild only routing, on
+// the correct site, before the first browser request for this fixture.
+add_action( 'init', static function () {
+	$fixture = get_site_option( 'ticket_night_fixture' );
+	if ( ! $fixture || ! in_array( get_current_blog_id(), array( $fixture['events'], $fixture['shop'] ), true ) || get_option( 'ticket_night_routes' ) ) {
+		return;
+	}
+	if ( ! get_option( 'permalink_structure' ) ) {
+		global $wp_rewrite;
+		$wp_rewrite->set_permalink_structure( '/%postname%/' );
+	}
+	flush_rewrite_rules( false );
+	update_option( 'ticket_night_routes', true );
+}, 200 );
+
+add_action( 'wp_loaded', static function () {
+	$action = sanitize_key( $_GET['ticket_night'] ?? '' );
+	$fixture = get_site_option( 'ticket_night_fixture' );
+	if ( ! $action || ! $fixture ) {
+		return;
+	}
+	$key = sanitize_key( $_GET['show'] ?? 'main' );
+	$event = $fixture['shows'][ $key ] ?? 0;
+	if ( 'observe' === $action && 'POST' === $_SERVER['REQUEST_METHOD'] ) {
+		$data = json_decode( file_get_contents( 'php://input' ), true );
+		$log = get_site_option( 'ticket_night_browser', array() );
+		$log[ sanitize_key( $data['label'] ?? '' ) ] = $data['value'] ?? null;
+		update_site_option( 'ticket_night_browser', $log );
+		wp_send_json( true );
+	}
+	if ( 'data' === $action ) {
+		wp_send_json( array( 'event' => $event, 'venue' => $fixture['venue'], 'session' => ticket_night_session( $key )['id'] ?? '', 'nonce' => wp_create_nonce( 'wp_rest' ), 'user' => get_current_user_id() ) );
+	}
+	if ( in_array( $action, array( 'deliver', 'snapshot' ), true ) && 'POST' === $_SERVER['REQUEST_METHOD'] && get_current_blog_id() === $fixture['shop'] && (int) get_current_user_id() === $fixture['owner'] ) {
+		$stage = sanitize_key( $_GET['stage'] ?? '' );
+		if ( 'deliver' === $action && ! in_array( $stage, array( 'complete', 'refund', 'dispute', 'won', 'lost' ), true ) ) {
+			wp_send_json( array(), 400 );
+		}
+		$before = count( get_site_option( 'ticket_night_loopback_errors', array() ) );
+		$result = 'deliver' === $action ? ticket_night_deliver( $key, $stage ) : array();
+		$result['upstream'] = array_slice( get_site_option( 'ticket_night_loopback_errors', array() ), $before );
+		$session = ticket_night_session( $key );
+		$order = $session ? wc_get_order( (int) $session['metadata']['order_id'] ) : null;
+		$passes = ticket_night_passes( $key );
+		$result += array( 'order' => $order ? $order->get_status() : null, 'refunds' => $order ? count( $order->get_refunds() ) : 0, 'passes' => array_column( $passes, 'status', 'code' ) );
+		if ( $order ) {
+			$calls = get_option( 'ticket_night_stripe_calls', array() );
+			$result['stripe'] = array_values( array_filter( $calls, static fn( $call ) => (int) ( $call['params']['metadata']['order_id'] ?? 0 ) === $order->get_id() ) );
+			$lines = array_values( $order->get_items() );
+			$fees = array_values( $order->get_fees() );
+			$result['wc'] = array(
+				'customer' => $order->get_customer_id(), 'total' => (float) $order->get_total(),
+				'hold_until' => (int) $order->get_meta( '_extrachill_ticket_hold_until' ),
+				'held' => extrachill_shop_held_ticket_quantity( $event ),
+				'quantity' => isset( $lines[0] ) ? $lines[0]->get_quantity() : null,
+				'line' => isset( $lines[0] ) ? (float) $lines[0]->get_total() : null,
+				'fee' => isset( $fees[0] ) ? (float) $fees[0]->get_total() : null,
+				'amounts' => extrachill_shop_ticket_order_amounts( $order ),
+			);
+			$result['session'] = array( 'id' => $session['id'], 'expires_at' => $session['expires_at'], 'status' => $session['status'] );
+		}
+		if ( 'main' === $key && $session ) {
+			global $wpdb;
+			$table = $wpdb->get_blog_prefix( $fixture['events'] ) . 'ec_booking_sales_reports';
+			$result['ledger'] = $wpdb->get_results( $wpdb->prepare( 'SELECT tickets_sold, gross_minor, fees_minor FROM %i WHERE external_report_id = %s', $table, $session['id'] ), ARRAY_A );
+			$result['mail'] = count( array_filter( get_site_option( 'ticket_night_mail', array() ), static fn( $mail ) => str_contains( implode( ',', (array) $mail['to'] ), 'phone-ticket-night@example.invalid' ) && str_contains( $mail['message'], $passes[0]['code'] ?? 'no-issued-pass' ) ) );
+		}
+		wp_send_json( $result );
+	}
+	if ( in_array( $action, array( 'deliver', 'snapshot' ), true ) ) {
+		wp_send_json( array( 'status' => 403, 'code' => 'ticket_night_fixture_forbidden' ), 403 );
+	}
+	if ( get_current_blog_id() !== $fixture['events'] || ! $event ) {
+		return;
+	}
+	$url = get_permalink( $event );
+	if ( 'setup' === $action ) {
+		$url = extrachill_events_ticket_setup_url( $event );
+	} elseif ( 'door' === $action ) {
+		$url = extrachill_events_guest_list_url( $event );
+	} elseif ( 'return' === $action ) {
+		$session = ticket_night_session( $key );
+		$url = $session ? str_replace( '{CHECKOUT_SESSION_ID}', $session['id'], $session['success_url'] ) : $url;
+	} elseif ( 'pass' === $action ) {
+		$pass = ticket_night_passes( $key )[0] ?? null;
+		$url = $pass ? extrachill_events_guest_list_pass_link( $event, $pass['code'], $pass['guest_name'] ) : $url;
+	} elseif ( 'venue' === $action ) {
+		$url = ec_events_get_venue_settings_url( $fixture['venue'], 'tickets' );
+	}
+	wp_safe_redirect( $url );
+	exit;
+}, 0 );
