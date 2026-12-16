@@ -14,6 +14,8 @@ If signing is unavailable, the review email still supplies wp-admin review links
 
 Before the upsert, the submission handler splits city/state/ZIP strings and full US addresses entered in the city field. When no state is provided, it can fill missing location fields from a single structured ticket listing matching the title, date, and typed venue. It does not overwrite a typed city or the location of a selected venue term. Listings that do not match, or cannot be read, do not supply location data.
 
+An explicit country suffix lets intake split the city and region when unambiguous and seed a currency for mapped countries.
+
 If the matching listing has an organizer and no structured performer, intake treats the submission as organizer-presented when the lineup matches the organizer or no submitted act is named in the listing's title or description. It keeps the organizer and sends no lineup for artist assignment. The bot must still corroborate the presenter, date, and city before approving.
 
 ## Events Bot review

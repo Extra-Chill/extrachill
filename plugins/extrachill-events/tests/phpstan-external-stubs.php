@@ -42,6 +42,17 @@ namespace DataMachineEvents\Core\Fetch {
 
 namespace DataMachineEvents\Core {
 
+	class VenueTimezoneResolver {
+
+		public static function normalizeCountry( string $country ): string {
+			return '';
+		}
+
+		public static function normalizeUsState( string $state ): string {
+			return '';
+		}
+	}
+
 	class TermLinks {
 
 		/** @return array<string, string> */

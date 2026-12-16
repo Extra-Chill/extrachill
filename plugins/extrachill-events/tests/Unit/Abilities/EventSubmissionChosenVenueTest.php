@@ -31,6 +31,32 @@ namespace DataMachine\Abilities {
 
 namespace DataMachineEvents\Core {
 
+	if ( ! class_exists( VenueTimezoneResolver::class ) ) {
+		class VenueTimezoneResolver {
+			public static function normalizeCountry( string $country ): string {
+				$country = strtolower( trim( $country ) );
+				$aliases = array(
+					'australia'      => 'AU',
+					'france'         => 'FR',
+					'united kingdom' => 'GB',
+					'uk'             => 'GB',
+					'united states'  => 'US',
+					'usa'            => 'US',
+					'u.s.'           => 'US',
+				);
+				return $aliases[ $country ] ?? ( 2 === strlen( $country ) && ctype_alpha( $country ) ? strtoupper( $country ) : '' );
+			}
+
+			public static function normalizeUsState( string $state ): string {
+				return match ( strtolower( trim( $state ) ) ) {
+					'texas', 'tx' => 'TX',
+					'south carolina', 'sc' => 'SC',
+					default => '',
+				};
+			}
+		}
+	}
+
 	// Mirrors Data Machine Events' Venue_Taxonomy::extract_address_from_name()
 	// (the public parser the submission ability delegates to, #2494).
 	if ( ! class_exists( __NAMESPACE__ . '\\Venue_Taxonomy' ) ) {
@@ -78,6 +104,12 @@ namespace DataMachineEvents\Core {
 }
 
 namespace {
+
+	if ( ! function_exists( 'remove_accents' ) ) {
+		function remove_accents( string $text ): string {
+			return strtr( $text, array( 'Î' => 'I' ) );
+		}
+	}
 
 	if ( ! class_exists( 'WP_Term' ) ) {
 		class WP_Term {
@@ -499,6 +531,93 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$this->assertSame( '90026', $call['initial_data']['venueZip'] );
 			$this->assertArrayNotHasKey( 'venueAddress', $call['initial_data'] );
 			$this->assertStringContainsString( "City: Los Angeles\nState: CA\n", self::ai_message( $call ) );
+		}
+
+		/** @dataProvider country_qualified_cities */
+		public function test_country_qualified_city_seeds_location_and_currency( array $input, string $city, string $region, string $country, string $currency ): void {
+			$call         = $this->submit_typed( $this->submission( $input ) );
+			$initial_data = $call['initial_data'];
+			$submission   = $initial_data['submission'];
+
+			$this->assertSame( $city, $submission['event_city'] );
+			$this->assertSame( $region, $submission['venue_state'] );
+			$this->assertSame( $country, $submission['venue_country'] );
+			$this->assertSame( $city, $initial_data['venueCity'] );
+			$this->assertSame( $region, $initial_data['venueState'] );
+			$this->assertSame( $country, $initial_data['venueCountry'] );
+			$this->assertSame( $currency, $initial_data['priceCurrency'] );
+			$this->assertStringContainsString( "City: {$city}\nState: {$region}\nCountry: {$country}\n", self::ai_message( $call ) );
+		}
+
+		public static function country_qualified_cities(): array {
+			return array(
+				'Australia'        => array( array( 'event_city' => 'Melbourne, Victoria, Australia' ), 'Melbourne', 'Victoria', 'AU', 'AUD' ),
+				'matching state'   => array( array( 'event_city' => 'Melbourne, Victoria, Australia', 'venue_state' => 'Victoria' ), 'Melbourne', 'Victoria', 'AU', 'AUD' ),
+				'matching country' => array( array( 'event_city' => 'London, England, United Kingdom', 'venue_country' => 'GB' ), 'London', 'England', 'GB', 'GBP' ),
+				'UK'               => array( array( 'event_city' => 'London, England, UK' ), 'London', 'England', 'GB', 'GBP' ),
+				'USA'              => array( array( 'event_city' => 'Austin, Texas, USA' ), 'Austin', 'Texas', 'US', 'USD' ),
+				'US state code'    => array( array( 'event_city' => 'Austin, Texas, U.S.', 'venue_state' => 'TX' ), 'Austin', 'TX', 'US', 'USD' ),
+				'accented region'  => array( array( 'event_city' => 'Paris, Île-de-France, France', 'venue_state' => 'ile-de-france' ), 'Paris', 'ile-de-france', 'FR', 'EUR' ),
+				'Finland'          => array( array( 'event_city' => 'Helsinki, Uusimaa, Finland' ), 'Helsinki', 'Uusimaa', 'FI', 'EUR' ),
+			);
+		}
+
+		/** @dataProvider ambiguous_cities */
+		public function test_ambiguous_city_is_not_rewritten( array $input, string $country ): void {
+			$call         = $this->submit_typed( $this->submission( $input ) );
+			$initial_data = $call['initial_data'];
+			$submission   = $initial_data['submission'];
+
+			$this->assertSame( $input['event_city'], $submission['event_city'] );
+			$this->assertSame( $input['venue_state'] ?? '', $submission['venue_state'] );
+			$this->assertSame( $country, $submission['venue_country'] );
+			if ( '' === $country ) {
+				$this->assertArrayNotHasKey( 'venueCountry', $initial_data );
+				$this->assertArrayNotHasKey( 'priceCurrency', $initial_data );
+				$this->assertStringNotContainsString( 'Country:', self::ai_message( $call ) );
+			}
+		}
+
+		public static function ambiguous_cities(): array {
+			return array(
+				'country conflict' => array( array( 'event_city' => 'Melbourne, Victoria, Australia', 'venue_country' => 'US' ), 'US' ),
+				'region conflict'  => array( array( 'event_city' => 'Melbourne, Victoria, Australia', 'venue_state' => 'Queensland' ), 'AU' ),
+				'no country'       => array( array( 'event_city' => 'Melbourne, Victoria' ), '' ),
+				'bare ISO code'    => array( array( 'event_city' => 'Melbourne, AU' ), '' ),
+				'non-US region'    => array( array( 'event_city' => 'Melbourne, Victoria, US' ), 'US' ),
+				'extra locality'   => array( array( 'event_city' => 'Carlton, Melbourne, Victoria, Australia' ), 'AU' ),
+			);
+		}
+
+		public function test_plain_us_city_and_zip_do_not_seed_country_or_currency(): void {
+			foreach ( array( 'Charleston, SC' => '', 'Charleston, SC 29401' => '29401' ) as $city => $zip ) {
+				$call         = $this->submit_typed( $this->submission( array( 'event_city' => $city ) ) );
+				$initial_data = $call['initial_data'];
+
+				$this->assertSame( 'Charleston', $initial_data['venueCity'] );
+				$this->assertSame( 'SC', $initial_data['venueState'] );
+				$this->assertSame( $zip, $initial_data['venueZip'] ?? '' );
+				$this->assertSame( '', $initial_data['submission']['venue_country'] );
+				$this->assertArrayNotHasKey( 'venueCountry', $initial_data );
+				$this->assertArrayNotHasKey( 'priceCurrency', $initial_data );
+			}
+		}
+
+		public function test_country_suffix_can_be_split_without_a_region(): void {
+			$call         = $this->submit_typed( $this->submission( array( 'event_city' => 'Melbourne, Australia' ) ) );
+			$initial_data = $call['initial_data'];
+
+			$this->assertSame( 'Melbourne', $initial_data['venueCity'] );
+			$this->assertArrayNotHasKey( 'venueState', $initial_data );
+			$this->assertSame( 'AU', $initial_data['venueCountry'] );
+			$this->assertSame( 'AUD', $initial_data['priceCurrency'] );
+		}
+
+		public function test_country_without_mapped_currency_does_not_seed_a_default(): void {
+			$call = $this->submit_typed( $this->submission( array( 'event_city' => 'Reykjavik', 'venue_country' => 'IS' ) ) );
+
+			$this->assertSame( 'IS', $call['initial_data']['venueCountry'] );
+			$this->assertArrayNotHasKey( 'priceCurrency', $call['initial_data'] );
 		}
 
 		public function test_poppy_address_in_the_city_field_is_split_before_upsert(): void {
