@@ -197,6 +197,18 @@ try {
   assert.match(compatSource, /'ec_site_url_override'/);
   // Redirect hosts and the production egress fence are WP Codebox's job since v0.28.2 (#2533, #2534).
   assert.doesNotMatch(compatSource, /'allowed_redirect_hosts'|'pre_http_request'/);
+  // #2572: the separate loopback bridge ships on every boot, even without a journey.
+  for (const [kind, file, target] of [
+    ['guard', 'loopback.php', '/wordpress/wp-content/mu-plugins/ec-rig-loopback.php'],
+    ['worker', 'loopback-worker.php', '/wordpress/wp-content/ec-rig-loopback-worker.php'],
+  ]) {
+    const mount = withoutTheme.inputs.mounts.find((entry) => entry.metadata?.kind === `extrachill-network-loopback-${kind}`);
+    assert.ok(mount, `loopback ${kind} must be mounted on every boot`);
+    assert.equal(mount.source, path.join(packageRoot, 'compat', file));
+    assert.equal(mount.target, target);
+    assert.equal(mount.mode, 'readonly');
+    assert.match(await readFile(mount.source, 'utf8'), /^<\?php/);
+  }
   assert.match(compatSource, /'clean_url', 'ec_rig_downgrade_network_urls'/);
   assert.match(compatSource, /GET_LOCK\|RELEASE_LOCK\|IS_FREE_LOCK/);
   // One shared limiter store covers registration and every public REST route.
