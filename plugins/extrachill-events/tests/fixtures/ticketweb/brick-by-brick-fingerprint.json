@@ -1,0 +1,33 @@
+{
+  "http_status": 200,
+  "final_url": "https://www.brickbybrick.com/",
+  "platforms_detected": ["wordpress_generic", "ticketweb_plugin"],
+  "structured_data": {
+    "jsonld_events": 0,
+    "jsonld_event_graph_present": false,
+    "microdata_events": 0,
+    "event_page_shape": "listing"
+  },
+  "extractor_attempts": [
+    {
+      "url": "http://www.brickbybrick.com",
+      "events_url": "http://www.brickbybrick.com",
+      "events": 1,
+      "raw_extracted": 1,
+      "unique_source_events": 0,
+      "ran": true,
+      "name": "TestEventScraper",
+      "exists": true,
+      "matched": true,
+      "source_type": "universal_web_scraper",
+      "method": "direct"
+    },
+    {
+      "url": "https://www.brickbybrick.com/calendar/",
+      "events": 0,
+      "name": "TestEventScraper",
+      "matched": false,
+      "error": "scraper_failed"
+    }
+  ]
+}

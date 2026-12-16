@@ -445,6 +445,7 @@ class QualifyFingerprinter {
 		$attempt['ran']                  = true;
 		$attempt['matched']              = ! empty( $result['success'] );
 		$attempt['source_type']          = $source_type ? $source_type : $payload_type;
+		$attempt['payload_type']         = $payload_type;
 		$attempt['name']                 = self::extractor_class_from_method( $extraction_method, $payload_type, $source_type );
 		$attempt['raw_extracted']        = (int) ( $extraction['extracted_packet_count'] ?? 0 );
 		$attempt['unique_source_events'] = (int) ( $extraction['unique_source_event_count'] ?? 0 );
