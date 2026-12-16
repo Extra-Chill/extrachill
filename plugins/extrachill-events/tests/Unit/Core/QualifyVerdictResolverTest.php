@@ -495,6 +495,56 @@ class QualifyVerdictResolverTest extends TestCase {
 		$this->assertSame( QualifyVerdict::QUALIFIED_STRUCTURED, $verdict['verdict'] );
 	}
 
+	public function test_brick_by_brick_raw_html_and_vision_do_not_hide_platform_gap(): void {
+		$fingerprint = json_decode( file_get_contents( __DIR__ . '/../../fixtures/ticketweb/brick-by-brick-fingerprint.json' ), true );
+		$vision      = array(
+			'name'        => 'VisionExtractor',
+			'events'      => 1,
+			'source_type' => 'vision_flyer',
+		);
+		$variants = array(
+			$fingerprint['extractor_attempts'],
+			array( $vision ),
+			array_merge( $fingerprint['extractor_attempts'], array( $vision ) ),
+		);
+		foreach ( $variants as $attempts ) {
+			$fingerprint['extractor_attempts'] = $attempts;
+			$verdict                           = QualifyVerdictResolver::resolve( $fingerprint );
+
+			$this->assertSame( QualifyVerdict::EXTRACTION_GAP, $verdict['verdict'] );
+			$this->assertSame( 0, $verdict['event_count'] );
+			$this->assertStringContainsString( 'ticketweb_plugin platform detected and TicketWebPluginExtractor exists, but 0 events were extracted', $verdict['improvement_hint'] );
+		}
+	}
+
+	public function test_explicit_raw_html_payload_does_not_qualify_even_on_a_detail_page(): void {
+		$fingerprint                                          = json_decode( file_get_contents( __DIR__ . '/../../fixtures/ticketweb/brick-by-brick-fingerprint.json' ), true );
+		$fingerprint['structured_data']['event_page_shape']   = QualifyVerdict::EVENT_PAGE_SHAPE_DETAIL;
+		$fingerprint['extractor_attempts'][0]['payload_type'] = 'raw_html';
+		unset( $fingerprint['extractor_attempts'][0]['unique_source_events'], $fingerprint['extractor_attempts'][0]['raw_extracted'] );
+
+		$verdict = QualifyVerdictResolver::resolve( $fingerprint );
+
+		$this->assertSame( QualifyVerdict::EXTRACTION_GAP, $verdict['verdict'] );
+		$this->assertSame( 0, $verdict['event_count'] );
+	}
+
+	public function test_brick_by_brick_with_real_structured_events_still_qualifies(): void {
+		$fingerprint                         = json_decode( file_get_contents( __DIR__ . '/../../fixtures/ticketweb/brick-by-brick-fingerprint.json' ), true );
+		$fingerprint['extractor_attempts'][] = array(
+			'name'                 => 'TicketWebPluginExtractor',
+			'events'               => 2,
+			'unique_source_events' => 2,
+			'events_url'           => 'https://www.brickbybrick.com/calendar/',
+		);
+
+		$verdict = QualifyVerdictResolver::resolve( $fingerprint );
+
+		$this->assertSame( QualifyVerdict::QUALIFIED_STRUCTURED, $verdict['verdict'] );
+		$this->assertSame( 2, $verdict['event_count'] );
+		$this->assertSame( 'https://www.brickbybrick.com/calendar/', $verdict['events_url'] );
+	}
+
 	public function test_reservation_only_platform_resolves_reservation_only(): void {
 		$fingerprint = array(
 			'http_status'        => 200,

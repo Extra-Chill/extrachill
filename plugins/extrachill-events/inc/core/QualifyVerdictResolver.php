@@ -8,7 +8,7 @@
  *
  * Resolution order (FIRST match wins — order matters):
  *  1. ticketmaster_precheck.disqualified                → COVERED_ELSEWHERE
- *  1b. a non-vision extractor already returned ≥ MIN events — e.g. the
+ *  1b. a structured extractor already returned ≥ MIN events — e.g. the
  *      scraper's tiered fetcher got past a homepage block — wins over the
  *      homepage HTTP signals below          → QUALIFIED_STRUCTURED
  *  2. http_status == 0 OR timeout                       → UNREACHABLE
@@ -16,8 +16,8 @@
  *  3b. fetch_blocked (scraper/preflight saw 403/429 or
  *      DME fetch backoff mid-walk)                      → BOT_BLOCKED
  *  4. http_status >= 500                                → UNREACHABLE
- *  5. extractor returned ≥ MIN events (non-vision)      → QUALIFIED_STRUCTURED
- *  6. only vision_flyer fired                           → QUALIFIED_FOR_FLYER
+ *  5. structured extractor returned ≥ MIN events       → QUALIFIED_STRUCTURED
+ *  6. vision fallback and no mapped platform gap        → QUALIFIED_FOR_FLYER
  *  7. JSON-LD/microdata present but 0 events extracted  → EXTRACTION_GAP
  *  8. platform detected but no extractor exists for it  → EXTRACTION_GAP
  *  8b. event-listing platform detected, its dedicated
@@ -173,10 +173,14 @@ class QualifyVerdictResolver {
 
 		// ---- 5. Structured qualification — covered by step 1b above. ----
 
-		// ---- 6. Vision fallback only — operator review required. ----
-		$vision                  = self::vision_attempt( $attempts );
-		$structured_attempts_ran = self::structured_attempts_ran( $attempts );
-		if ( null !== $vision && 0 === self::sum_structured_events( $attempts ) ) {
+		$platforms    = isset( $fingerprint['platforms_detected'] ) && is_array( $fingerprint['platforms_detected'] )
+			? array_values( array_unique( $fingerprint['platforms_detected'] ) )
+			: array();
+		$platform_gap = self::event_platform_extractor_gap( $platforms, $attempts );
+
+		// ---- 6. Vision fallback only — never hide a mapped platform gap. ----
+		$vision = self::vision_attempt( $attempts );
+		if ( null === $platform_gap && null !== $vision && 0 === self::sum_structured_events( $attempts ) ) {
 			$url = (string) ( $vision['events_url'] ?? ( $fingerprint['final_url'] ?? '' ) );
 			return self::bundle(
 				QualifyVerdict::QUALIFIED_FOR_FLYER,
@@ -188,10 +192,6 @@ class QualifyVerdictResolver {
 
 		$structured = isset( $fingerprint['structured_data'] ) && is_array( $fingerprint['structured_data'] )
 			? $fingerprint['structured_data']
-			: array();
-
-		$platforms = isset( $fingerprint['platforms_detected'] ) && is_array( $fingerprint['platforms_detected'] )
-			? array_values( array_unique( $fingerprint['platforms_detected'] ) )
 			: array();
 
 		// ---- 7. JSON-LD / microdata present but no events extracted. ----
@@ -220,7 +220,6 @@ class QualifyVerdictResolver {
 		}
 
 		// ---- 8b. Event-listing platform whose extractor yielded nothing. ----
-		$platform_gap = self::event_platform_extractor_gap( $platforms, $attempts );
 		if ( null !== $platform_gap ) {
 			return self::bundle(
 				QualifyVerdict::EXTRACTION_GAP,
@@ -304,7 +303,7 @@ class QualifyVerdictResolver {
 	}
 
 	/**
-	 * Structured qualification bundle when a non-vision extractor returned
+	 * Structured qualification bundle when a structured extractor returned
 	 * enough events for the page shape, else null.
 	 *
 	 * Detail pages legitimately serve 1 Event by design; listing pages need
@@ -361,7 +360,7 @@ class QualifyVerdictResolver {
 
 	/**
 	 * Find the extractor attempt with the highest event count that meets the
-	 * structured-qualification threshold (non-vision pathway).
+	 * structured-qualification threshold.
 	 *
 	 * @param array $attempts   Extractor attempts from the fingerprint.
 	 * @param int   $min_events Minimum event count required to qualify.
@@ -377,10 +376,7 @@ class QualifyVerdictResolver {
 			if ( ! is_array( $attempt ) ) {
 				continue;
 			}
-			if ( self::is_vision_attempt( $attempt ) ) {
-				continue;
-			}
-			$events = (int) ( $attempt['events'] ?? 0 );
+			$events = self::structured_event_count( $attempt );
 			if ( $events < $min_events ) {
 				continue;
 			}
@@ -416,29 +412,39 @@ class QualifyVerdictResolver {
 			return true;
 		}
 		$source = strtolower( (string) ( $attempt['source_type'] ?? '' ) );
-		return 'vision_flyer' === $source || 'vision' === $source;
+		return 'vision_flyer' === $source || 'vision' === $source || 'vision_flyer' === ( $attempt['payload_type'] ?? '' );
 	}
 
 	/**
-	 * Whether ANY structured (non-vision) extractor actually ran.
+	 * Count structured events, not packets handed off for HTML or vision parsing.
+	 *
+	 * New fingerprints carry the scraper's payload type. Older fingerprints
+	 * may only show the generic scraper and its single raw packet with no
+	 * source events. Require that whole signature rather than treating every
+	 * zero (or missing) unique count as an HTML fallback.
 	 */
-	private static function structured_attempts_ran( array $attempts ): bool {
-		foreach ( $attempts as $attempt ) {
-			if ( ! is_array( $attempt ) ) {
-				continue;
-			}
-			if ( self::is_vision_attempt( $attempt ) ) {
-				continue;
-			}
-			if ( ! empty( $attempt['ran'] ) ) {
-				return true;
-			}
+	private static function structured_event_count( array $attempt ): int {
+		$payload_type = $attempt['payload_type'] ?? '';
+		$source_type  = $attempt['source_type'] ?? '';
+		if ( self::is_vision_attempt( $attempt ) || 'raw_html' === $payload_type || 'raw_html' === $source_type ) {
+			return 0;
 		}
-		return false;
+
+		if (
+			'' === $payload_type
+			&& 'TestEventScraper' === ( $attempt['name'] ?? '' )
+			&& 'universal_web_scraper' === $source_type
+			&& 0 === ( $attempt['unique_source_events'] ?? null )
+			&& ( $attempt['raw_extracted'] ?? PHP_INT_MAX ) <= 1
+		) {
+			return 0;
+		}
+
+		return max( 0, (int) ( $attempt['events'] ?? 0 ) );
 	}
 
 	/**
-	 * Total events returned by structured (non-vision) extractors.
+	 * Total events returned by structured extractors.
 	 */
 	private static function sum_structured_events( array $attempts ): int {
 		$sum = 0;
@@ -446,10 +452,7 @@ class QualifyVerdictResolver {
 			if ( ! is_array( $attempt ) ) {
 				continue;
 			}
-			if ( self::is_vision_attempt( $attempt ) ) {
-				continue;
-			}
-			$sum += max( 0, (int) ( $attempt['events'] ?? 0 ) );
+			$sum += self::structured_event_count( $attempt );
 		}
 		return $sum;
 	}
