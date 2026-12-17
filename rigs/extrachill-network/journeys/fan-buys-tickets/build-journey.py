@@ -84,6 +84,8 @@ def step(name, actions, host=EVENTS, phone=True):
 def listing(label, title=SHOW):
     # Look at the card before following its link. A title link is not a ticket CTA.
     return screen(label, f"const title = {json.dumps(title)};" + '''
+// Listing ticket offers load after the cached page; read the cards once they settle.
+for (let i = 0; i < 150 && document.querySelector('.data-machine-events-wrapper[aria-busy="true"]'); i++) await new Promise(r => setTimeout(r, 100));
 const a = [...root.querySelectorAll('a')].find(a => visible(a) && a.innerText.trim() === title);
 const card = a?.closest('.data-machine-event-item, article, li') || a?.parentElement;
 const cta = [...(card?.querySelectorAll('a,button') || [])].find(el => visible(el) && /(?:buy|get) tickets|^tickets$/i.test(el.innerText.trim()));

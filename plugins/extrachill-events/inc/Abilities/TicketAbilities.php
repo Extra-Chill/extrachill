@@ -801,12 +801,12 @@ class TicketAbilities {
 			if ( ! is_array( $offer ) || ! $offer['enabled'] ) {
 				continue;
 			}
-			$types = $offer['ticket_types'];
-			if ( $offer['sale_open'] ) {
-				$available = array_filter( $types, static fn( $type ) => 0 !== $type['remaining'] );
-				$prices    = array_column( $available, 'unit_price_minor' );
-				$price     = TicketTypes::format_price( min( $prices ), $offer['currency'] );
-				$label     = min( $prices ) !== max( $prices )
+			$types     = $offer['ticket_types'];
+			$available = array_filter( $types, static fn( $type ) => 0 !== $type['remaining'] );
+			$prices    = array_column( $available, 'unit_price_minor' );
+			if ( $offer['sale_open'] && $prices ) {
+				$price = TicketTypes::format_price( min( $prices ), $offer['currency'] );
+				$label = min( $prices ) !== max( $prices )
 					/* translators: %s: lowest available ticket price. */
 					? sprintf( __( 'Buy tickets from %s', 'extrachill-events' ), $price )
 					/* translators: %s: ticket price. */

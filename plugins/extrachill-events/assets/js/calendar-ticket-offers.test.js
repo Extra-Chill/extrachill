@@ -2,6 +2,10 @@
  * Calendar listing ticket offers (#2605).
  */
 /* global expect, jest, test */
+
+/**
+ * External dependencies
+ */
 const { readFileSync } = require( 'node:fs' );
 const { join } = require( 'node:path' );
 const source = readFileSync(
@@ -44,7 +48,10 @@ test( 'adds only the matching current ticket offer to initial and replacement ca
 		batchSize: 30,
 	};
 	new Function( 'fetch', 'ecCalendarTicketOffers', source )( fetch, config );
+	const wrapper = document.querySelector( '.data-machine-events-wrapper' );
+	expect( wrapper.getAttribute( 'aria-busy' ) ).toBe( 'true' );
 	await settle();
+	expect( wrapper.hasAttribute( 'aria-busy' ) ).toBe( false );
 
 	const [ endpoint, options ] = fetch.mock.calls[ 0 ];
 	expect( endpoint.searchParams.getAll( 'input[events][]' ) ).toEqual( [
@@ -66,7 +73,6 @@ test( 'adds only the matching current ticket offer to initial and replacement ca
 	expect( sold.querySelectorAll( 'a' ) ).toHaveLength( 2 );
 	expect( fetch ).toHaveBeenCalledTimes( 1 );
 
-	const wrapper = document.querySelector( '.data-machine-events-wrapper' );
 	wrapper.innerHTML = card( 'open' );
 	await settle();
 	expect( fetch ).toHaveBeenCalledTimes( 2 );

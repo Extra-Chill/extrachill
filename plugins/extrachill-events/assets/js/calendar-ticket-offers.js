@@ -13,11 +13,26 @@
 		return url.origin + url.pathname.replace( /\/$/, '' ) + url.search;
 	}
 
+	// Mark calendars busy while their ticket offers load, so assistive tech
+	// (and anything reading the listing) knows the cards are still changing.
+	function setBusy( busy ) {
+		for ( const wrapper of document.querySelectorAll(
+			'.data-machine-events-wrapper'
+		) ) {
+			if ( busy ) {
+				wrapper.setAttribute( 'aria-busy', 'true' );
+			} else {
+				wrapper.removeAttribute( 'aria-busy' );
+			}
+		}
+	}
+
 	async function updateCards() {
 		if ( loading ) {
 			return;
 		}
 		loading = true;
+		setBusy( true );
 		while ( pending.size ) {
 			const references = new Set();
 			const links = [];
@@ -97,6 +112,7 @@
 			}
 		}
 		loading = false;
+		setBusy( false );
 	}
 
 	function scanCards() {
