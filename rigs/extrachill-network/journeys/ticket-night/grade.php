@@ -9,6 +9,9 @@ $known_findings = array(
 	'early-refund'       => 2569,
 	'paid-door-remove'   => 2570,
 	'cancel-open'        => 2571,
+	// Venue Settings white-screens on booking's missing sameDocument import.
+	'venue-tickets'      => 2583,
+	'cancel-action'      => 2583,
 	'jpy-minor-units'    => 2573,
 );
 $results = $regressions = $unpin = array();
