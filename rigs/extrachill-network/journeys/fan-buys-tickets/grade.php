@@ -3,7 +3,6 @@
 $fixture = get_site_option( 'fan_tickets_fixture', array() );
 $seen = get_site_option( 'fan_tickets_browser', array() );
 $known_findings = array(
-	'cancel-no-ghost' => 2607,
 	'expiry-copy' => 2608,
 );
 $results = $regressions = $unpin = array();
@@ -121,7 +120,7 @@ $cancel_session = $session( $cancel );
 $check( 'cancel-return', 'Stripe Back returns to the same show and tells the buyer they can try again', $cancel_return && $cancel_session ? $inspect( $cancel_return['url'] ) === $inspect( $urls['cancel'] )
 	&& wp_parse_url( $cancel_return['url'], PHP_URL_QUERY ) === wp_parse_url( $cancel_session['cancel_url'], PHP_URL_QUERY ) && $has( 'cancel-return', 'try again' ) : null, $cancel_return );
 $check( 'cancel-no-ghost', 'Back leaves no pending order, inventory hold or issued passes', $cancel ? ! $cancel['passes'] && 0 === $cancel['held'] && ( ! $cancel_order || 'cancelled' === $cancel_order['status'] ) : null,
-	array( $cancel_order, $cancel['held'] ?? null ), 'pending' === ( $cancel_order['status'] ?? '' ) && 1 === ( $cancel['held'] ?? null ) && ! $cancel['passes'] );
+	array( $cancel_order, $cancel['held'] ?? null ) );
 $check( 'cancel-retry', 'The buyer can retry from the show and open a new checkout without any passes issued', $retry && $cancel ? count( $retry['sessions'] ) === count( $cancel['sessions'] ) + 1 && ! $retry['passes'] && $has( 'cancel-retry', 'Test checkout' ) : null, $seen['cancel-retry'] ?? null );
 
 $before = $seen['before-expiry'] ?? array();

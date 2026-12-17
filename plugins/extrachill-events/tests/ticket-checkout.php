@@ -16,12 +16,19 @@ function set_transient( $key, $value, $ttl ) {
 	check( 60 === $ttl, 'Holds cached for 60 seconds' );
 	$GLOBALS['transients'][ $key ] = $value;
 }
+function delete_transient( $key ) { unset( $GLOBALS['transients'][ $key ] ); }
+function nocache_headers() { $GLOBALS['no_cache'] = true; }
+function set_query_var( $key, $value ) { $GLOBALS['query_vars'][ $key ] = $value; }
+function get_query_var( $key ) { return $GLOBALS['query_vars'][ $key ] ?? ''; }
 function ec_cross_site_rest_request_http( $site, $method, $route, $args = array() ) {
 	if ( str_contains( $route, 'get-ticket-checkout-prices' ) ) {
 		$GLOBALS['price_call'] = array( $site, $method, $route, $args );
 		return $GLOBALS['prices_result'];
 	}
 	$GLOBALS['owner_calls'][] = array( $site, $method, $route, $args );
+	if ( str_contains( $route, 'cancel-ticket-checkout' ) ) {
+		return $GLOBALS['cancel_result'];
+	}
 	return $GLOBALS['holds_result'] ?? array( 'held' => 0 );
 }
 function is_singular( $type ) { return $GLOBALS['singular']; }
@@ -69,6 +76,8 @@ function render_checkout( $timing = 'upcoming' ) {
 	extrachill_events_render_ticket_checkout( 42, 'https://external.example/tickets', $timing );
 	return ob_get_clean();
 }
+require dirname( __DIR__, 2 ) . '/extrachill-network/inc/commerce/ticket-service-contract.php';
+require dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/signed-token.php';
 require EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/ticket-checkout.php';
 require EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/ad-free-pages.php';
 require EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/data-machine-events/button-styling.php';
@@ -149,6 +158,21 @@ check( str_contains( render_checkout(), 'Checkout was cancelled' ), 'Neutral can
 check( extrachill_events_is_ad_free_page(), 'Cancellation is ad-free' );
 $GLOBALS['offer'] = array( 'enabled' => true, 'sale_open' => true, 'price_minor' => 1000, 'currency' => 'usd', 'remaining' => 5 );
 check( str_contains( render_checkout(), '<form' ), 'Cancelled checkout can retry' );
+$_GET['cancel_token'] = 'malformed';
+$calls = count( $GLOBALS['owner_calls'] );
+check( str_contains( render_checkout(), 'confirm that checkout was cancelled' ), 'Do not claim an unverified cancellation' );
+check( $calls === count( $GLOBALS['owner_calls'] ), 'Malformed token is not sent to Shop' );
+$_GET['cancel_token'] = 'claims.' . str_repeat( 'a', 64 );
+$GLOBALS['cancel_result'] = array( 'cancelled' => true );
+$GLOBALS['transients']['extrachill_events_ticket_holds_v2_42'] = array( 'held' => 5 );
+$_SERVER['REQUEST_METHOD'] = 'GET';
+extrachill_events_handle_ticket_cancel_return();
+check( true === $GLOBALS['no_cache'], 'Signed return is not cacheable' );
+check( array( 'shop', 'DELETE', '/wp-abilities/v1/abilities/extrachill/cancel-ticket-checkout/run', array( 'user_id' => 0, 'query' => array( 'input' => array( 'event' => 42, 'token' => $_GET['cancel_token'] ) ) ) ) === $GLOBALS['owner_calls'][ $calls ], 'Return sends signed input to the Shop ability' );
+check( ! isset( $GLOBALS['transients']['extrachill_events_ticket_holds_v2_42'] ), 'Cancellation clears cached availability' );
+$html = render_checkout();
+check( str_contains( $html, 'Checkout was cancelled' ) && str_contains( $html, 'max="5"' ), 'Confirmed cancellation makes all remaining tickets available again' );
+check( $calls + 2 === count( $GLOBALS['owner_calls'] ), 'Rendering after cancellation only fetches fresh holds' );
 $calls = count( $GLOBALS['owner_calls'] );
 $GLOBALS['transients'] = array();
 $GLOBALS['offer'] = array( 'enabled' => false, 'cancelled' => true, 'sale_open' => false, 'remaining' => 0 );

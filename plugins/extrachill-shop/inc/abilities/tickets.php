@@ -163,6 +163,36 @@ function extrachill_shop_register_ticket_abilities() {
 		'execute_callback'    => 'extrachill_shop_start_ticket_checkout',
 		'meta'                => array( 'show_in_rest' => false ),
 	) );
+	if ( function_exists( 'ec_ticket_checkout_cancel_annotations' ) && function_exists( 'extrachill_signed_token_schema' ) ) {
+		wp_register_ability( 'extrachill/cancel-ticket-checkout', array(
+			'label'               => 'Cancel ticket checkout',
+			'description'         => 'Cancel the unpaid checkout identified by a signed return link.',
+			'category'            => 'extrachill-shop',
+			'input_schema'        => array(
+				'type'                 => 'object',
+				'required'             => array( 'event', 'token' ),
+				'properties'           => array(
+					'event' => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+					),
+					'token' => extrachill_signed_token_schema(),
+				),
+				'additionalProperties' => false,
+			),
+			'output_schema'       => array(
+				'type'       => 'object',
+				'required'   => array( 'cancelled' ),
+				'properties' => array( 'cancelled' => array( 'type' => 'boolean' ) ),
+			),
+			'permission_callback' => static fn( array $input ): bool => extrachill_shop_ticket_cancel_order_id( $input ) > 0,
+			'execute_callback'    => 'extrachill_shop_cancel_ticket_checkout',
+			'meta'                => array(
+				'show_in_rest' => true,
+				'annotations'  => ec_ticket_checkout_cancel_annotations(),
+			),
+		) );
+	}
 	wp_register_ability( 'extrachill/refund-ticket-order', array(
 		'label'               => 'Refund ticket order',
 		'description'         => 'Refund an unredeemed ticket order.',
