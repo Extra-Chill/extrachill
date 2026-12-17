@@ -475,6 +475,20 @@ try {
     assert.ok(ticketSteps.some((step) => step.command === 'wordpress.browser-actions' && step.metadata.step === id), `ticket-night includes ${id}`);
   }
 
+  const ticketWeb = await buildRecipe({ extrachill_journeys: ['ticket-night', 'ticket-web'] }, packageRoot);
+  const webSteps = ticketWeb.workflow.steps.filter((step) => step.metadata?.journey === 'ticket-web');
+  const webSeed = webSteps.findIndex((step) => step.metadata.kind === 'journey-seed');
+  const webBrowser = webSteps.findIndex((step) => step.metadata.step === 'initial-event');
+  assert.ok(webSeed >= 0 && webSeed < webBrowser, 'ticket-web seeds before opening the browser');
+  assert.equal(webSteps.at(-1).metadata.kind, 'journey-grade');
+  const webIds = webSteps.map((step) => step.metadata.step);
+  for (const phase of ['initial', 'repriced', 'sold-out', 'cancelled']) {
+    for (const surface of ['event', 'calendar', 'city', 'venue', 'artist', 'link', 'near', 'machine']) {
+      assert.ok(webIds.includes(`${phase}-${surface}`), `ticket-web includes ${phase}-${surface}`);
+    }
+  }
+  assert.equal(ticketWeb.inputs.mounts.filter((mount) => mount.source === path.join(packageRoot, 'journeys/ticket-night/stripe.php')).length, 1, 'shared Stripe fake is mounted exactly once');
+
   const fan = await buildRecipe({ extrachill_journeys: ['ticket-night', 'fan-buys-tickets'] }, packageRoot);
   const fanSteps = fan.workflow.steps.filter((step) => step.metadata?.journey === 'fan-buys-tickets');
   assert.equal(fanSteps.filter((step) => step.metadata.kind === 'journey-seed').length, 1);
