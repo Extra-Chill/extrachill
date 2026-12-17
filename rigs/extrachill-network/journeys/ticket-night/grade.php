@@ -148,7 +148,7 @@ $missing = array_values( array_diff( $required, array_keys( $seen ) ) );
 if ( $missing ) {
 	$check( 'browser-observations', 'Independent browser probes must report: ' . implode( ', ', $missing ), false, $missing );
 }
-foreach ( array( 'setup-url', 'probe_' . ( $fixture['events'] ?? 0 ) ) as $diag ) {
+foreach ( array( 'setup-url', 'venue-dom', 'phone-checkout', 'probe_' . ( $fixture['events'] ?? 0 ) ) as $diag ) {
 	printf( "TICKET_NIGHT_DIAG %s %s\n", $diag, wp_json_encode( $seen[ $diag ] ?? null ) );
 }
 printf( "TICKET_NIGHT_DIAG loopback_errors %s\n", wp_json_encode( array_values( array_filter( get_site_option( 'ticket_night_loopback_errors', array() ), static fn( $e ) => 405 !== ( $e['status'] ?? 0 ) ) ) ) );
