@@ -23,7 +23,6 @@ final class MarketReportAbilitiesTest extends \BookingTestCase {
 	private function invoke( string $name, ...$args ) {
 		$class  = new \ReflectionClass( MarketReportAbilities::class );
 		$method = $class->getMethod( $name );
-		$method->setAccessible( true );
 		return $method->invokeArgs( $class->newInstanceWithoutConstructor(), $args );
 	}
 

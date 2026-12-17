@@ -253,12 +253,10 @@ function ec_test_reset() {
 	foreach ( array( ec_link_page_owner_compatibility_registry(), ec_link_page_operation_provider_registry(), ec_link_page_public_projection_registry() ) as $registry ) {
 		$reflection = new ReflectionObject( $registry );
 		$property   = $reflection->getProperty( 'providers' );
-		$property->setAccessible( true );
 		$property->setValue( $registry, array() );
 	}
 	$section_source_registry = ec_link_page_section_source_registry();
 	$section_source_property = ( new ReflectionObject( $section_source_registry ) )->getProperty( 'sources' );
-	$section_source_property->setAccessible( true );
 	$section_source_property->setValue( $section_source_registry, array() );
 	add_filter(
 		'ec_link_page_terminate_request',

@@ -98,7 +98,6 @@ class ImageResultTextTest extends WP_UnitTestCase {
 		// NetworkAbilityAbsenceTest, which must see them genuinely absent.
 		$call   = new NetworkAbilityCall( new \ExtraChillMcp\Access() );
 		$format = new ReflectionMethod( $call, 'format_result' );
-		$format->setAccessible( true );
 
 		$result = $format->invoke(
 			$call,

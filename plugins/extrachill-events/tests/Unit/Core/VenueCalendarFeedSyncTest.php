@@ -30,7 +30,6 @@ class VenueCalendarFeedSyncTest extends TestCase {
 
 	private function query_args( string $method, array $args ): array {
 		$reflection = new \ReflectionMethod( VenueCalendarFeedSync::class, $method );
-		$reflection->setAccessible( true );
 		return $reflection->invokeArgs( null, $args );
 	}
 
@@ -119,7 +118,6 @@ class VenueCalendarFeedSyncTest extends TestCase {
 	 */
 	public function test_only_future_events_are_cancellation_candidates(): void {
 		$reflection = new \ReflectionMethod( VenueCalendarFeedSync::class, 'starts_after' );
-		$reflection->setAccessible( true );
 
 		$this->assertTrue( $reflection->invoke( null, '2026-12-01 20:00:00', '2026-09-03 12:00:00' ) );
 		$this->assertFalse( $reflection->invoke( null, '2026-01-01 20:00:00', '2026-09-03 12:00:00' ) );
@@ -131,7 +129,6 @@ class VenueCalendarFeedSyncTest extends TestCase {
 	 */
 	public function test_event_without_identity_is_never_a_candidate(): void {
 		$reflection = new \ReflectionMethod( VenueCalendarFeedSync::class, 'starts_after' );
-		$reflection->setAccessible( true );
 
 		$this->assertFalse( $reflection->invoke( null, '', '2026-09-03 12:00:00' ) );
 	}

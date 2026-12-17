@@ -310,7 +310,6 @@ final class TicketSettlementTest extends BookingTestCase {
 			)
 		);
 		$integrity              = new ReflectionMethod( TicketSettlementService::class, 'settlement_integrity_hash' );
-		$integrity->setAccessible( true );
 		$row['integrity_hash']                             = $integrity->invoke( $this->service, $row );
 		$GLOBALS['wpdb']->rows[ $table ][ $current['id'] ] = $row;
 
@@ -349,7 +348,6 @@ final class TicketSettlementTest extends BookingTestCase {
 		$row['formula_version'] = 2;
 		$row['evidence_hash']   = hash( 'sha256', wp_json_encode( $legacy_evidence ) );
 		$integrity              = new ReflectionMethod( TicketSettlementService::class, 'settlement_integrity_hash' );
-		$integrity->setAccessible( true );
 		$row['integrity_hash']                             = $integrity->invoke( $this->service, $row );
 		$GLOBALS['wpdb']->rows[ $table ][ $current['id'] ] = $row;
 

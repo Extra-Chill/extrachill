@@ -375,7 +375,6 @@ final class EventSourceIntakeTest extends BookingTestCase {
 
 	private function classification( array $events, string $url = 'https://venue.test/events', string $html = '', string $format = '' ): array {
 		$method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'classifySource' );
-		$method->setAccessible( true );
 		return $method->invoke(
 			$this->intake,
 			$url,
@@ -658,7 +657,6 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		$this->assertSame( 'artist', $result['source_kind'] );
 		$this->assertSame( array( 'taxonomy' => 'artist', 'term_id' => 1672, 'name' => 'Tounds' ), $result['binding'] );
 		$resolve = new ReflectionMethod( ArtistUrlImportAbilities::class, 'resolveArtistTerm' );
-		$resolve->setAccessible( true );
 		// No wp_insert_term double exists: attempting creation fails this test.
 		$this->assertSame( 1672, $resolve->invoke( $this->intake, 0, $result['binding']['name'], 0 ) );
 
@@ -681,7 +679,6 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		$term = new WP_Term( 1672, 'The Tounds!' );
 		$GLOBALS['event_source_term_ids']['artist:1672'] = $term;
 		$resolve = new ReflectionMethod( ArtistUrlImportAbilities::class, 'resolveArtistTerm' );
-		$resolve->setAccessible( true );
 		$this->assertSame( 1672, $resolve->invoke( $this->intake, 0, 'TOUNDS', 0 ) );
 		$result = $this->classification(
 			array(
@@ -739,7 +736,6 @@ final class EventSourceIntakeTest extends BookingTestCase {
 
 	public function test_only_consistent_seated_titles_are_structured_artist_candidates(): void {
 		$method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'suggestArtist' );
-		$method->setAccessible( true );
 		foreach ( array(
 			array( 'seated', array_fill( 0, 3, array( 'title' => 'New Band' ) ), 'New Band', 'structured' ),
 			array( 'json_ld', array_fill( 0, 3, array( 'title' => 'New Band' ) ), 'Fallback', 'page' ),
@@ -756,8 +752,6 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	public function test_generic_site_labels_are_rejected_case_insensitively(): void {
 		$generic = new ReflectionMethod( ArtistUrlImportAbilities::class, 'isGenericSourceLabel' );
 		$strip   = new ReflectionMethod( ArtistUrlImportAbilities::class, 'stripSiteTokens' );
-		$generic->setAccessible( true );
-		$strip->setAccessible( true );
 		foreach ( array( 'Official Site', 'Official Website', 'Home', 'Tour', 'Tour Dates', 'Shows', 'Events', 'Live', 'Music' ) as $label ) {
 			$this->assertTrue( $generic->invoke( $this->intake, strtoupper( $label ) ), $label );
 			$this->assertSame( '', $strip->invoke( $this->intake, $label . ' | Home' ), $label );
@@ -769,7 +763,6 @@ final class EventSourceIntakeTest extends BookingTestCase {
 
 	public function test_matched_candidate_wins_over_unmatched_structured_or_page_candidate(): void {
 		$method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'suggestArtist' );
-		$method->setAccessible( true );
 		foreach ( array( array(), array( 'performer' => 'Unrelated Performer' ) ) as $first ) {
 			$result = $method->invoke( $this->intake, 'https://source.test', array(
 				'raw_first_event' => $first,
@@ -1024,7 +1017,6 @@ final class EventSourceIntakeTest extends BookingTestCase {
 
 	public function test_claimed_source_auto_approval_message_describes_scheduled_checks(): void {
 		$method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'autoApprovedMessage' );
-		$method->setAccessible( true );
 
 		$message = $method->invoke( $this->intake, $this->claimed_qualification( true, true ) );
 
@@ -1279,7 +1271,6 @@ final class EventSourceIntakeTest extends BookingTestCase {
 
 	public function test_only_generic_ability_schemas_register(): void {
 		$method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'registerGenericAbilities' );
-		$method->setAccessible( true );
 		$method->invoke( $this->intake );
 		$registered = array_merge( $GLOBALS['event_source_registered_abilities'], $GLOBALS['ec_artist_test']['registered'] );
 		$qualify    = $registered['extrachill/qualify-event-source'];
@@ -1307,7 +1298,6 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	public function test_venue_qualifier_discovers_canonical_navigation_candidate(): void {
 		$qualifier = ( new ReflectionClass( VenueQualificationAbilities::class ) )->newInstanceWithoutConstructor();
 		$method    = new ReflectionMethod( VenueQualificationAbilities::class, 'buildCandidateUrls' );
-		$method->setAccessible( true );
 		$candidates = $method->invoke( $qualifier, 'https://venue.test', 'https://venue.test', '<nav><a href="/calendar">Upcoming shows</a></nav>' );
 		$this->assertContains( 'https://venue.test/calendar', array_column( $candidates, 'url' ) );
 	}
@@ -1366,7 +1356,6 @@ final class EventSourceIntakeTest extends BookingTestCase {
 
 	public function test_page_html_reuses_the_page_qualification_already_fetched(): void {
 		$method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'fetchPageHtml' );
-		$method->setAccessible( true );
 		$page = array(
 			'url'         => 'https://venue.test',
 			'final_url'   => 'https://www.venue.test/',
@@ -1508,7 +1497,6 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		$scraper                             = $this->raw_scraper_double();
 		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => 'data-machine-events/test-event-scraper' === $name ? $scraper : null;
 		$method                              = new ReflectionMethod( ArtistUrlImportAbilities::class, 'probeUrl' );
-		$method->setAccessible( true );
 		$scrape = array(
 			'url'             => 'https://source.test/other',
 			'raw_events'      => array( array( 'title' => 'Elsewhere' ) ),
@@ -1532,7 +1520,6 @@ final class EventSourceIntakeTest extends BookingTestCase {
 
 	public function test_probe_reports_unavailable_scraper(): void {
 		$method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'probeUrl' );
-		$method->setAccessible( true );
 
 		$probe = $method->invoke( $this->intake, 'https://source.test/events', array(), array() );
 

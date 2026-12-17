@@ -182,7 +182,6 @@ namespace {
 
 		// #1655: minute/hour/day windows parse to seconds instead of defaulting to 7 days.
 		$parse = new \ReflectionMethod( $command, 'parse_window' );
-		$parse->setAccessible( true );
 		foreach ( array( '15m' => 900, '1h' => 3600, '24h' => 86400, '7d' => 604800, '3' => 259200, 'all' => 0, '0' => 0, ' 15 M ' => 900 ) as $window => $seconds ) {
 			errors_command_assert_same( $seconds, $parse->invoke( $command, $window ), "--since={$window} parses to {$seconds}s." );
 		}

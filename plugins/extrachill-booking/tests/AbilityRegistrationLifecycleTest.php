@@ -51,7 +51,6 @@ final class AbilityRegistrationLifecycleTest extends BookingTestCase {
 
 		$booking_abilities = new VenueBookingAbilities();
 		$admission_service = new ReflectionProperty( VenueBookingAbilities::class, 'inquiry_admission' );
-		$admission_service->setAccessible( true );
 		$this->assertNull( $admission_service->getValue( $booking_abilities ) );
 		new VenueMembershipAbilities();
 		new VenueBookingHoldAbilities();

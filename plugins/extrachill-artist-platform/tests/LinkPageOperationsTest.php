@@ -39,7 +39,6 @@ final class LinkPageOperationsTest extends EC_Artist_Platform_TestCase {
 	private function resetRegistry( $registry, $property_name ): void {
 		$reflection = new ReflectionObject( $registry );
 		$property   = $reflection->getProperty( $property_name );
-		$property->setAccessible( true );
 		$property->setValue( $registry, array() );
 	}
 

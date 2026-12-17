@@ -36,7 +36,6 @@ final class LinkPageOwnerReferenceTest extends EC_Artist_Platform_TestCase {
 		$registry   = ec_link_page_owner_compatibility_registry();
 		$reflection = new ReflectionObject( $registry );
 		$providers  = $reflection->getProperty( 'providers' );
-		$providers->setAccessible( true );
 		$providers->setValue( $registry, array() );
 	}
 
