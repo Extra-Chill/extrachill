@@ -2,7 +2,8 @@
 /** Stripe HTTP fake and mailbox, active only after this journey's seed. */
 defined( 'ABSPATH' ) || exit;
 
-// More than one journey may mount this same fixture in a shared rig boot.
+// More than one journey may mount this same fixture in a shared rig boot,
+// sometimes under a different MU filename.
 if ( defined( 'TICKET_NIGHT_SECRET' ) ) {
 	return;
 }
@@ -12,7 +13,7 @@ define( 'VENUE_SELLING_ACCOUNT', 'acct_venue_starts_selling' );
 define( 'TICKET_NIGHT_SECRET', 'whsec_ticket_night_fixture' );
 
 add_action( 'plugins_loaded', static function () {
-	if ( ! get_site_option( 'ticket_night_fixture' ) && ! get_site_option( 'ticket_web_fixture' ) && ! get_site_option( 'venue_selling_fixture' ) && ! get_site_option( 'fan_tickets_fixture' ) ) {
+	if ( ! get_site_option( 'ticket_night_fixture' ) && ! get_site_option( 'venue_selling_fixture' ) && ! get_site_option( 'artist_show_fixture' ) && ! get_site_option( 'ticket_web_fixture' ) && ! get_site_option( 'fan_tickets_fixture' ) ) {
 		return;
 	}
 	add_filter( 'extrachill_bypass_turnstile_verification', static fn( $bypass ) => $bypass || str_contains( $_SERVER['REQUEST_URI'] ?? '', '/events/tickets/checkout' ) );
@@ -70,6 +71,8 @@ add_action( 'plugins_loaded', static function () {
 			$status = 200;
 			if ( 'api.stripe.com' !== parse_url( $url, PHP_URL_HOST ) ) {
 				$status = 400;
+			} elseif ( null !== ( $fixture_result = apply_filters( 'ticket_night_stripe_fixture_response', null, $key, $params ) ) ) {
+				$result = $fixture_result;
 			} elseif ( 'GET /v1/accounts/' . TICKET_NIGHT_ACCOUNT === $key ) {
 				$result = array( 'object' => 'account', 'id' => TICKET_NIGHT_ACCOUNT, 'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true, 'controller' => array( 'fees' => array( 'payer' => 'account' ) ) );
 			} elseif ( get_site_option( 'venue_selling_fixture' ) && 'POST /v1/accounts' === $key && 'venue:' . get_site_option( 'venue_selling_fixture' )['venue'] === ( $params['metadata']['seller_reference'] ?? '' ) ) {

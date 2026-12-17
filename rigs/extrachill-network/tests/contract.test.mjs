@@ -475,6 +475,15 @@ try {
     assert.ok(ticketSteps.some((step) => step.command === 'wordpress.browser-actions' && step.metadata.step === id), `ticket-night includes ${id}`);
   }
 
+  const artistShow = await buildRecipe({ extrachill_journeys: ['artist-sells-own-show'] }, packageRoot);
+  const artistSteps = artistShow.workflow.steps.filter((step) => step.metadata?.journey === 'artist-sells-own-show');
+  assert.deepEqual(artistSteps.filter((step) => step.command === 'wordpress.browser-actions').map((step) => step.metadata.step), ['artist-onboards-and-submits', 'seller-picker-control', 'fan-opens-public-link-page']);
+  assert.ok(artistSteps.some((step) => step.metadata.step === 'fan-opens-public-link-page' && step.args.includes('viewport=390x844')));
+  const personaStep = artistSteps.find((step) => step.metadata.step === 'artist-onboards-and-submits');
+  assert.ok(!personaStep.args.some((arg) => arg.startsWith('auth=')), 'the new artist must sign up through the UI');
+  assert.ok(artistSteps.findIndex((step) => step.metadata.kind === 'journey-seed') < artistSteps.indexOf(personaStep));
+  assert.equal(artistSteps.at(-1).metadata.kind, 'journey-grade');
+
   const ticketWeb = await buildRecipe({ extrachill_journeys: ['ticket-night', 'ticket-web'] }, packageRoot);
   const webSteps = ticketWeb.workflow.steps.filter((step) => step.metadata?.journey === 'ticket-web');
   const webSeed = webSteps.findIndex((step) => step.metadata.kind === 'journey-seed');
