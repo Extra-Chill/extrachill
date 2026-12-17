@@ -142,6 +142,9 @@ $missing = array_values( array_diff( $required, array_keys( $seen ) ) );
 if ( $missing ) {
 	$check( 'browser-observations', 'Independent browser probes must report: ' . implode( ', ', $missing ), false, $missing );
 }
+foreach ( array( 'setup-url', 'probe_' . ( $fixture['events'] ?? 0 ) ) as $diag ) {
+	printf( "TICKET_NIGHT_DIAG %s %s\n", $diag, wp_json_encode( $seen[ $diag ] ?? null ) );
+}
 $counts = array_count_values( array_column( $results, 'outcome' ) );
 printf( "EXTRACHILL_JOURNEY_RESULT:%s\n", base64_encode( wp_json_encode( array(
 	'schema' => 'extrachill-network/journey-result/ticket-night/v1', 'results' => $results,
