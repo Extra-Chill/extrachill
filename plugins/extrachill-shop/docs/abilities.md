@@ -240,6 +240,15 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 - **Exposure:** `show_in_rest` **false**, so the core ability REST runner can't reach it. Route `POST /extrachill/v1/events/tickets/checkout` runs it locally ([ticket checkout route](../../extrachill-api/docs/routes/events/ticket-checkout.md)).
 - **Side effects:** Reads the offer from the Events ability `extrachill/get-event-ticket-offer` (with the code) and requires an open sale, a buyable chosen type, enough remaining inventory for the show and the type after holds, a code that applies to the type and has uses left (`ticket_code_invalid`, `ticket_code_not_applicable`, `ticket_code_used_up`, `ticket_code_free`, `ticket_type_unavailable`), and a seller who can receive payments. Charges the type's discounted `unit_price_minor`; fees use the discounted subtotal. The order stores the type, code and discount. Creates a pending WooCommerce ticket order with the amounts and Terms consent. Creates a Stripe Checkout Session on the seller's connected account with an application fee; the session expires after 30 minutes. Stores the session ID as the order reference. If Stripe fails, the order is deleted.
 
+### `extrachill/cancel-ticket-checkout`
+
+- **Purpose:** Release the inventory hold when a fan leaves Stripe Checkout with Back.
+- **Input:** `event` (integer, required, minimum 1), `token` (signed token from the Session's cancel URL, required).
+- **Output:** `{ cancelled }` (boolean).
+- **Permission:** The token must be a valid, unexpired `ticket-checkout-cancel` signature for this event. It names one order, so the bearer can only close that checkout.
+- **Exposure:** `show_in_rest` true; destructive and idempotent, so the core ability runner takes `DELETE`. The Events show page calls it when Stripe returns the fan with `?tickets=cancelled&cancel_token=…`.
+- **Side effects:** Under the ticket order lock, retrieves the order's latest Session on its connected account and expires it if it is still open and unpaid. The order is cancelled (and its hold released) only when Stripe then reports the Session expired and unpaid. Paid orders, completed Sessions (including async payments still settling) and Stripe errors are left to the webhook and reconciliation paths. Repeating the call on a cancelled order returns `cancelled: true` without calling Stripe.
+
 ### `extrachill/get-event-ticket-holds`
 
 - **Purpose:** Report how many tickets for an event are held in open ticket checkouts.

@@ -300,7 +300,7 @@ function extrachill_shop_cancel_ticket_checkout( array $input ) {
  */
 function extrachill_shop_cancel_locked_ticket_checkout( int $order_id, int $event_id ) {
 	$order = function_exists( 'wc_get_order' ) ? wc_get_order( $order_id ) : false;
-	if ( ! $order || ! extrachill_shop_order_is_ticket( $order ) || $event_id !== (int) $order->get_meta( EXTRACHILL_SHOP_TICKET_EVENT_META ) ) {
+	if ( ! $order instanceof WC_Order || ! extrachill_shop_order_is_ticket( $order ) || (int) $order->get_meta( EXTRACHILL_SHOP_TICKET_EVENT_META ) !== $event_id ) {
 		return array( 'cancelled' => false );
 	}
 	if ( $order->has_status( 'cancelled' ) ) {
@@ -340,7 +340,7 @@ function extrachill_shop_cancel_locked_ticket_checkout( int $order_id, int $even
 		return $result;
 	}
 	$closed = wc_get_order( $order_id );
-	return array( 'cancelled' => $closed && $closed->has_status( 'cancelled' ) );
+	return array( 'cancelled' => $closed instanceof WC_Order && $closed->has_status( 'cancelled' ) );
 }
 
 /**
