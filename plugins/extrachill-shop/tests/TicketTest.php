@@ -1186,7 +1186,7 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		add_filter( 'extrachill_shop_ticket_service_assertion_active_key_id', static function () { return 'test';
 		} );
 		$grants = extrachill_shop_register_ticket_source_grants( array() );
-		$this->assertCount( 8, $grants );
+		$this->assertCount( 9, $grants );
 		foreach ( $grants as $grant ) {
 			$this->assertSame( 'events.extrachill.com', $grant['target_host'] );
 			$this->assertSame( 'extrachill/events:tickets', $grant['scope'] );
