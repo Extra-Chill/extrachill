@@ -3,19 +3,7 @@
 $fixture = get_site_option( 'ticket_night_fixture', array() );
 $seen = get_site_option( 'ticket_night_browser', array() );
 $known_findings = array(
-	'shop-events-method' => 2567,
-	'long-ascii'         => 2568,
-	'long-cjk'           => 2568,
-	'early-refund'       => 2569,
-	'paid-door-remove'   => 2570,
-	'cancel-open'        => 2571,
-	// Venue Settings white-screens on booking's missing sameDocument import.
-	'venue-tickets'      => 2583,
-	'cancel-action'      => 2583,
-	'seller-refund'      => 2583,
-	'pass-link'          => 2587,
-	'account-tickets'    => 2588,
-	'jpy-minor-units'    => 2573,
+	'jpy-minor-units' => 2573,
 );
 $results = $regressions = $unpin = array();
 $check = static function ( $id, $task, ?bool $ok, $evidence = null, bool $matches_pin = true ) use ( &$results, &$regressions, &$unpin, $known_findings ) {

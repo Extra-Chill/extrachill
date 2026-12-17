@@ -31,12 +31,9 @@ The Stripe fake keeps each charge's refund and dispute state, set by the
 browser bridge before it delivers the webhook, and serves it from
 `GET /v1/payment_intents/{id}` and `GET /v1/disputes`.
 
-The grade pins only the issue-specific outcomes for #2567–#2571 and one
-exercised #2573 finding (zero-decimal currency). The venue Tickets tab and its
-"Refund everyone" control are pinned to #2583: Venue Settings renders blank
-when the booking bundle calls the missing `sameDocument`. The pass link is pinned
-to #2587 (the reserved `name` query var redirects it to the event) and My
-Account → Tickets to #2588 (Shop has no account page template). A pinned case that passes
+The grade pins one open finding: #2573's zero-decimal currency case. The
+journey found #2567–#2571, #2583, #2587 and #2588, and their fixes have since
+merged, so those cases must pass. A pinned case that passes
 requires unpinning; an unrelated failure is a regression. A dependent case
 that cannot run, such as opening an unissued pass, is a skip, not a pass.
 
