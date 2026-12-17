@@ -105,11 +105,28 @@ parse_str( $packet['query'], $_GET );
 parse_str( str_replace( '; ', '&', $packet['headers']['cookie'] ?? '' ), $_COOKIE );
 $_REQUEST = $_GET;
 $GLOBALS['HTTP_RAW_POST_DATA'] = $packet['body'];
+register_shutdown_function( static function () {
+	// Diagnostics for a child that exits without a REST response; stdout carries only the reply.
+	$trace = array( 'error' => error_get_last(), 'headers' => headers_list(), 'ob' => ob_get_level(), 'served' => ! empty( $GLOBALS['ticket_night_served'] ), 'blog' => function_exists( 'get_current_blog_id' ) ? get_current_blog_id() : null, 'actions' => array() );
+	foreach ( array( 'muplugins_loaded', 'plugins_loaded', 'init', 'wp_loaded', 'parse_request', 'rest_api_init', 'wp_abilities_api_init' ) as $hook ) {
+		$trace['actions'][ $hook ] = function_exists( 'did_action' ) ? did_action( $hook ) : null;
+	}
+	if ( empty( $GLOBALS['ticket_night_served'] ) ) {
+		$buffer = '';
+		while ( ob_get_level() > 0 ) {
+			$buffer = ob_get_clean() . $buffer;
+		}
+		$trace['buffer'] = substr( $buffer, 0, 800 );
+		$trace['bt'] = $GLOBALS['ticket_night_exit_bt'] ?? null;
+	}
+	fwrite( STDERR, (string) json_encode( $trace, JSON_PARTIAL_OUTPUT_ON_ERROR ) );
+} );
 ob_start();
 define( 'REST_REQUEST', true );
 $GLOBALS['wp_filter']['pre_http_request'][ PHP_INT_MAX ][] = array( 'function' => 'ticket_night_loopback', 'accepted_args' => 3 );
 require $packet['root'] . 'wp-load.php';
 add_filter( 'rest_pre_serve_request', static function ( $served, WP_REST_Response $response, WP_REST_Request $request, WP_REST_Server $server ) {
+	$GLOBALS['ticket_night_served'] = true;
 	ob_end_clean();
 	echo wp_json_encode( array(
 		'response' => array( 'code' => $response->get_status(), 'message' => get_status_header_desc( $response->get_status() ) ),
