@@ -18,14 +18,6 @@ foreach ( array( 'initial', 'repriced', 'sold-out', 'cancelled' ) as $phase ) {
 	// A listed row without the offer is #2614; no Shows section at all is #2625.
 	$known_findings[ "$phase-artist" ] = array( 2614, 2625 );
 	$known_findings[ "$phase-link" ] = 2614;
-	if ( 'initial' !== $phase ) {
-		$known_findings[ "$phase-event" ] = 2626;
-		$known_findings[ "$phase-event-cache" ] = 2626;
-	}
-	// The JSON-LD offer rides the same stale cached page (#2626); cancellation is #2610.
-	if ( in_array( $phase, array( 'repriced', 'sold-out' ), true ) ) {
-		$known_findings[ "$phase-schema" ] = 2626;
-	}
 }
 $results = $regressions = $unpin = array();
 // $matches_pin is true for a case's only (first) issue, or the issue number the evidence matches.
@@ -106,11 +98,6 @@ foreach ( array( 'initial' => 2000, 'repriced' => 3000, 'sold-out' => 3000, 'can
 		// #2625: the artist profile renders without any Shows section.
 		$no_shows_section = 'artist' === $surface && 200 === ( $r['status'] ?? 0 ) && $host === wp_parse_url( $r['url'] ?? '', PHP_URL_HOST ) && ! str_contains( $r['body'] ?? '', $title ) && ! preg_match( '/\b(?:upcoming|past) shows\b/i', $r['body'] ?? '' );
 		$pin_match = 'artist' === $surface ? ( $listing_only ? 2614 : ( $no_shows_section ? 2625 : false ) ) : $listing_only;
-		if ( 'event' === $surface && 'initial' !== $phase ) {
-			// #2626: the warmed page is served unchanged after the offer changed.
-			$previous_event = $seen[ ( array( 'repriced' => 'initial', 'sold-out' => 'repriced', 'cancelled' => 'sold-out' )[ $phase ] ) . '-event' ] ?? array();
-			$pin_match = 'HIT' === ( $r['cache'] ?? null ) && '' !== $text && ( $previous_event['text'] ?? null ) === $text;
-		}
 		$check( $id, 'This surface shows the same event with the current price and checkout, or the correct closed state.', ! $r ? false : ( $phase_ready ? $visible && $expected : null ), $r, $pin_match );
 		if ( 'initial' !== $phase ) {
 			$previous_phase = array( 'repriced' => 'initial', 'sold-out' => 'repriced', 'cancelled' => 'sold-out' )[ $phase ];
@@ -136,12 +123,7 @@ foreach ( array( 'initial' => 2000, 'repriced' => 3000, 'sold-out' => 3000, 'can
 		isset( $offer['price'] ) && (int) round( 100 * (float) $offer['price'] ) === $minor && 'USD' === ( $offer['priceCurrency'] ?? '' )
 		&& $same( $offer['url'] ?? null, $event ) && ( $open ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut' ) === ( $offer['availability'] ?? '' )
 	);
-	// #2626 evidence: the page came from a warm cache HIT and still carries the previous phase's offer.
-	$stale_schema_offer = 'HIT' === ( $e['cache'] ?? null ) && isset( $offer['price'] ) && (
-		( 'repriced' === $phase && 2000 === (int) round( 100 * (float) $offer['price'] ) )
-		|| ( 'sold-out' === $phase && 'https://schema.org/InStock' === ( $offer['availability'] ?? '' ) )
-	);
-	$check( "$phase-schema", 'Event JSON-LD gives the current price, currency, availability and checkout URL, or EventCancelled.', $phase_ready ? $schema_ok : null, $entity, 'cancelled' === $phase ? 'https://schema.org/EventScheduled' === ( $entity['eventStatus'] ?? '' ) : $stale_schema_offer );
+	$check( "$phase-schema", 'Event JSON-LD gives the current price, currency, availability and checkout URL, or EventCancelled.', $phase_ready ? $schema_ok : null, $entity, 'cancelled' === $phase ? 'https://schema.org/EventScheduled' === ( $entity['eventStatus'] ?? '' ) : false );
 	$check( "$phase-sitemap", 'The upcoming event sitemap points to the same canonical show.', 200 === ( $m['sitemapStatus'] ?? 0 ) && $same( $m['sitemapURL'] ?? null, $event ), $m['sitemapURL'] ?? null );
 	$og = $e['og'] ?? array();
 	$check( "$phase-share", 'The share card has the correct title, canonical URL and a loadable image.', str_contains( $og['og:title'] ?? '', $title ) && $same( $og['og:url'] ?? null, $event ) && true === ( $e['image'] ?? null ), $og );

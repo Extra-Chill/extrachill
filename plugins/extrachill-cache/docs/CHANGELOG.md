@@ -2,6 +2,11 @@
 
 All notable changes to extrachill-cache are documented here.
 
+## [0.6.3] - 2026-12-17
+
+### Fixed
+- purge cached event pages when the ticket offer changes
+
 ## [0.6.2] - 2026-12-17
 
 ### Fixed
