@@ -40,8 +40,7 @@ sandbox-gap skip only when the job failed with that exact refusal and no show
 exists; any other failure stays a finding. Cases that need the show skip
 with that attribution.
 
-Known findings are narrow: [#2603](https://github.com/Extra-Chill/extrachill/issues/2603)
-on access after claim approval, [#2602](https://github.com/Extra-Chill/extrachill/issues/2602)
+Known findings are narrow: [#2602](https://github.com/Extra-Chill/extrachill/issues/2602)
 on payout discovery and dead-end setup errors,
 [#2612](https://github.com/Extra-Chill/extrachill/issues/2612) on missing
 Tickets-tab totals, and [#2613](https://github.com/Extra-Chill/extrachill/issues/2613)

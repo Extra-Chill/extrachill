@@ -17,6 +17,7 @@ use ExtraChill\Users\Teams\TeamOnboardingAdapters;
 use ExtraChill\Users\Teams\TeamOnboardingRepository;
 use ExtraChill\Users\Teams\TeamOnboardingService;
 use ExtraChillEvents\Core\TeamAuthorization;
+use ExtraChillEvents\Core\TeamCapabilities;
 use ExtraChillEvents\Core\VenueBookingConfig;
 use ExtraChillEvents\Core\VenueMembershipRepository;
 use ExtraChillEvents\Core\VenueOnboardingAdapter;
@@ -1284,14 +1285,19 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$this->assertSame( 'venue_action_forbidden', $authorization->authorize_locked( 5, 'venue', 56, TeamAuthorization::ACTION_MANAGE_MEMBERS, $locked )->get_error_code() );
 		$this->assertTrue( $authorization->authorize_locked( 6, 'venue', 56, TeamAuthorization::ACTION_MANAGE_MEMBERS, $locked ) );
 
-		$this->assertFalse( $authorization->can( 6, 'venue', 56, TeamAuthorization::ACTION_ACCESS_VENUE ) );
+		$this->assertTrue( $authorization->can( 6, 'venue', 56, TeamAuthorization::ACTION_ACCESS_VENUE ) );
 		$this->assertTrue( $authorization->can( 6, 'venue', 56, TeamAuthorization::ACTION_MANAGE_MEMBERS ) );
+		$GLOBALS['venue_membership_test']['team_access'][2]    = true;
 		$GLOBALS['venue_membership_test']['team_access'][3]    = true;
 		$GLOBALS['venue_membership_test']['feature_available'] = false;
-		$this->assertFalse( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
-		$this->assertFalse( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_MANAGE_FINANCES ) );
+		$this->assertFalse( $authorization->can( 2, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
+		$this->assertFalse( $authorization->can( 2, 'venue', 55, TeamAuthorization::ACTION_MANAGE_FINANCES ) );
+		// #2603: the active owner is not held behind the staff rollout.
+		$this->assertTrue( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
+		$this->assertTrue( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_MANAGE_FINANCES ) );
 		unset( $GLOBALS['venue_membership_test']['team_access'][3] );
 		$this->assertTrue( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_MANAGE_MEMBERS ) );
+		$this->assertTrue( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_MANAGE_FINANCES ) );
 	}
 
 	/** The bounded venue existence predicate requires active membership and a current venue term. */
@@ -1582,11 +1588,20 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 
 		$this->assertSame( $first['id'], $duplicate['id'] );
 		$this->assertSame( TeamOnboardingRepository::CLAIM_PENDING, $first['status'] );
+		$this->assertFalse( user_can( 7, TeamAuthorization::ACCESS_CAPABILITY ) );
+		$GLOBALS['venue_membership_test']['feature_available'] = false;
+		$this->assertInstanceOf( WP_Error::class, TeamCapabilities::authorize( 'ec_access_venue', 55, 7 ) );
+		$this->assertInstanceOf( WP_Error::class, TeamCapabilities::authorize( 'ec_manage_venue_finances', 55, 7 ) );
+
 		$approved = $onboarding->review_claim( 1, $first['id'], TeamOnboardingRepository::CLAIM_APPROVED, 1 );
 		$this->assertSame( TeamOnboardingRepository::CLAIM_APPROVED, $approved['status'] );
 		$owner = ( new VenueMembershipRepository() )->get( 55, 7 );
 		$this->assertSame( TeamAuthorization::STATUS_ACTIVE, $owner['status'] );
 		$this->assertTrue( $owner['is_owner'] );
+
+		$this->assertTrue( TeamCapabilities::authorize( 'ec_access_venue', 55, 7 ) );
+		$this->assertTrue( TeamCapabilities::authorize( 'ec_manage_venue_finances', 55, 7 ) );
+		$this->assertFalse( user_can( 7, TeamAuthorization::ACCESS_CAPABILITY ) );
 
 		$idempotent = $onboarding->review_claim( 1, $first['id'], TeamOnboardingRepository::CLAIM_APPROVED, 1 );
 		$this->assertSame( $approved, $idempotent );
@@ -1879,7 +1894,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$this->assertSame( TeamAuthorization::STATUS_INVITED, $membership['status'] );
 	}
 
-	public function test_account_creation_requires_fresh_membership_authority_but_not_booking_access(): void {
+	public function test_account_creation_requires_fresh_membership_authority_but_not_booking_rollout(): void {
 		$this->create_member( 55, 2, true );
 		$GLOBALS['venue_membership_test']['feature_available'] = false;
 
@@ -1890,7 +1905,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$allowed = $service->invite( 2, 55, 'authorized-new@example.com', false );
 		$this->assertTrue( $allowed['account_created'] );
 		$this->assertSame( 1, $GLOBALS['venue_membership_test']['account_create_calls'] );
-		$this->assertFalse( ( new TeamAuthorization() )->can( 2, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
+		$this->assertTrue( ( new TeamAuthorization() )->can( 2, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
 
 		$denied = $service->invite( 3, 55, 'unauthorized-new@example.com', false );
 		$this->assertSame( 'venue_action_forbidden', $denied->get_error_code() );
