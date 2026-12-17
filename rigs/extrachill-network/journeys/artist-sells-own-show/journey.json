@@ -1,0 +1,94 @@
+{
+  "schema": "extrachill-network/journey/v1",
+  "id": "artist-sells-own-show",
+  "title": "Artist sells their own show",
+  "description": "A new artist creates a Link Page, connects payouts, and submits a show at an independent venue. A separate operator control probes the ticket seller picker.",
+  "sites": [
+    "extrachill.link",
+    "artist.extrachill.com",
+    "shop.extrachill.com",
+    "events.extrachill.com",
+    "extrachill.com",
+    "community.extrachill.com",
+    "auth.extrachill.com"
+  ],
+  "runtimeEnv": {
+    "WP_AGENT_RUNTIME": "1"
+  },
+  "fixtureMuPlugins": [
+    "../ticket-night/loopback.php",
+    "../ticket-night/stripe.php",
+    "browser.php"
+  ],
+  "seed": {
+    "codeFile": "seed.php",
+    "timeoutMs": 120000
+  },
+  "steps": [
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "artist-onboards-and-submits"
+      },
+      "args": [
+        "url=http://extrachill.link/",
+        "route-host=extrachill.link,artist.extrachill.com,shop.extrachill.com,events.extrachill.com,extrachill.com,community.extrachill.com,auth.extrachill.com",
+        "allow-host=extrachill.link,artist.extrachill.com,shop.extrachill.com,events.extrachill.com,extrachill.com,community.extrachill.com,auth.extrachill.com",
+        "network-policy=block",
+        "viewport=1280x900",
+        "step-timeout=120s",
+        "timeout=720s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://extrachill.link/join\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"selector\": \"#extrachill_email\", \"timeout\": \"90s\"}, {\"kind\": \"fill\", \"selector\": \"#extrachill_email\", \"value\": \"signalroomtour@example.test\"}, {\"kind\": \"fill\", \"selector\": \"#extrachill_password\", \"value\": \"signalroom-tour-pass-248\"}, {\"kind\": \"fill\", \"selector\": \"#extrachill_password_confirm\", \"value\": \"signalroom-tour-pass-248\"}, {\"kind\": \"click\", \"selector\": \"input[name=extrachill_register]\"}, {\"kind\": \"waitFor\", \"selector\": \"#onboarding-username\", \"timeout\": \"90s\"}, {\"kind\": \"fill\", \"selector\": \"#onboarding-username\", \"value\": \"signalroomtour\"}, {\"kind\": \"click\", \"selector\": \"#onboarding-submit\"}, {\"kind\": \"waitFor\", \"selector\": \"#ec-artist-name\", \"timeout\": \"90s\"}, {\"kind\": \"fill\", \"selector\": \"#ec-artist-name\", \"value\": \"Far Signal Tour\"}, {\"kind\": \"click\", \"selector\": \"button[type=submit]:has-text('Create Artist Profile')\"}, {\"kind\": \"waitFor\", \"selector\": \"[data-link-page-setup-state=\\\"create\\\"]\", \"timeout\": \"90s\"}, {\"kind\": \"click\", \"selector\": \"[data-link-page-setup-state=\\\"create\\\"] button[type=submit]\"}, {\"kind\": \"waitFor\", \"selector\": \".ec-editor\", \"timeout\": \"90s\"}, {\"kind\": \"click\", \"selector\": \".ec-lpe-tabs [role=tab]:has-text('Links')\"}, {\"kind\": \"click\", \"selector\": \"button:has-text('Add Section')\"}, {\"kind\": \"click\", \"selector\": \"button:has-text('Add Link') >> nth=-1\"}, {\"kind\": \"fill\", \"selector\": \"input[aria-label=\\\"Link title\\\"] >> nth=-1\", \"value\": \"Listen to Far Signal Tour\"}, {\"kind\": \"fill\", \"selector\": \"input[aria-label=\\\"Link URL\\\"] >> nth=-1\", \"value\": \"https://farsignaltour.bandcamp.com\"}, {\"kind\": \"click\", \"selector\": \"button:has-text('Save changes')\"}, {\"kind\": \"waitFor\", \"selector\": \"button:text-is('Saved')\", \"timeout\": \"90s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async()=>{const value = (({url:location.href,link:document.querySelector('.ec-editor__header a')?.href}));return (await fetch('/?artist_show=observe', {method:'POST',body:JSON.stringify({label:\\\"link-editor\\\",value})})).ok;})()\"}, {\"kind\": \"screenshot\", \"name\": \"01-artist-link-editor\"}, {\"kind\": \"navigate\", \"url\": \"http://shop.extrachill.com/manage/\", \"waitFor\": \"load\"}, {\"kind\": \"click\", \"selector\": \"[role=tab]:has-text('Payments')\"}, {\"kind\": \"waitFor\", \"selector\": \"#ec-asm-seller-agreement\", \"timeout\": \"90s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async()=>{const value = (document.querySelector('.ec-asm__stripe').innerText);return (await fetch('/?artist_show=observe', {method:'POST',body:JSON.stringify({label:\\\"payout-start\\\",value})})).ok;})()\"}, {\"kind\": \"click\", \"selector\": \"#ec-asm-seller-agreement\"}, {\"kind\": \"click\", \"selector\": \"button:has-text('Connect payouts')\"}, {\"kind\": \"click\", \"selector\": \"button:has-text('Finish test payout setup')\"}, {\"kind\": \"waitFor\", \"selector\": \"#ec-shop-manager-root\", \"timeout\": \"90s\"}, {\"kind\": \"click\", \"selector\": \"[role=tab]:has-text('Payments')\"}, {\"kind\": \"waitFor\", \"selector\": \".ec-asm__stripe-status li:has-text('Can receive payments: yes')\", \"timeout\": \"90s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async()=>{const value = (document.querySelector('.ec-asm__stripe-status').innerText);return (await fetch('/?artist_show=observe', {method:'POST',body:JSON.stringify({label:\\\"payout-ready\\\",value})})).ok;})()\"}, {\"kind\": \"screenshot\", \"name\": \"02-payouts-ready\"}, {\"kind\": \"navigate\", \"url\": \"http://artist.extrachill.com/manage-artist/\", \"waitFor\": \"load\"}, {\"kind\": \"click\", \"selector\": \"[role=tab]:has-text('Shows')\"}, {\"kind\": \"click\", \"selector\": \"a:text-is('Add a show')\"}, {\"kind\": \"waitFor\", \"selector\": \".ec-event-submission__form\", \"timeout\": \"90s\"}, {\"kind\": \"fill\", \"selector\": \".ec-event-submission__form [name=event_title]\", \"value\": \"Far Signal Tour at Signal Room\"}, {\"kind\": \"evaluate\", \"expression\": \"(async()=>{const input=document.querySelector('input[name=event_date]');input.value=await (await fetch('/?artist_show=date')).json();input.dispatchEvent(new Event('change',{bubbles:true}));})()\"}, {\"kind\": \"fill\", \"selector\": \".ec-event-submission__form [name=event_time]\", \"value\": \"20:00\"}, {\"kind\": \"fill\", \"selector\": \".ec-event-submission__form [name=venue_name]\", \"value\": \"Signal Room DIY\"}, {\"kind\": \"click\", \"selector\": \".ec-event-submission__venue-suggestion:has-text(\\\"Signal Room DIY\\\")\"}, {\"kind\": \"fill\", \"selector\": \".ec-event-submission__form [name=event_lineup]\", \"value\": \"Far Signal Tour\"}, {\"kind\": \"evaluate\", \"expression\": \"(async()=>{const form=document.querySelector('.ec-event-submission__form');let i=form.querySelector('[name=cf-turnstile-response]');if(!i){i=document.createElement('input');i.type='hidden';i.name='cf-turnstile-response';form.appendChild(i)}i.value='rig-solved-widget-token';})()\"}, {\"kind\": \"click\", \"selector\": \".ec-event-submission__form button[type=submit]\"}, {\"kind\": \"waitFor\", \"selector\": \".ec-event-submission__form:not(.is-loading) .ec-event-submission__status:not(:empty)\", \"timeout\": \"90s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async()=>{const value = (document.querySelector('.ec-event-submission__status').innerText);return (await fetch('/?artist_show=observe', {method:'POST',body:JSON.stringify({label:\\\"submission\\\",value})})).ok;})()\"}, {\"kind\": \"screenshot\", \"name\": \"03-submission-receipt\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?artist_show=own-show\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async()=>{const value = (({url:location.href,event:document.querySelector('#ec-ticket-setup-page')?.dataset.eventId,options:Array.from(document.querySelectorAll('#ec-ticket-setup-page select[name=ticket_seller] option'),o=>({value:o.value,text:o.textContent.trim()})),text:document.querySelector('main')?.innerText.slice(0,1500)}));return (await fetch('/?artist_show=observe', {method:'POST',body:JSON.stringify({label:\\\"own-seller-picker\\\",value})})).ok;})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "seller-picker-control"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=extrachill.link,artist.extrachill.com,shop.extrachill.com,events.extrachill.com,extrachill.com,community.extrachill.com,auth.extrachill.com",
+        "allow-host=extrachill.link,artist.extrachill.com,shop.extrachill.com,events.extrachill.com,extrachill.com,community.extrachill.com,auth.extrachill.com",
+        "network-policy=block",
+        "viewport=1280x900",
+        "step-timeout=120s",
+        "timeout=720s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "auth=wordpress-admin",
+        "auth-user-id=1",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?artist_show=control\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async()=>{const value = (({url:location.href,event:document.querySelector('#ec-ticket-setup-page')?.dataset.eventId,options:Array.from(document.querySelectorAll('#ec-ticket-setup-page select[name=ticket_seller] option'),o=>({value:o.value,text:o.textContent.trim()})),text:document.querySelector('main')?.innerText.slice(0,1500)}));return (await fetch('/?artist_show=observe', {method:'POST',body:JSON.stringify({label:\\\"control-seller-picker\\\",value})})).ok;})()\"}, {\"kind\": \"screenshot\", \"name\": \"04-ticket-seller-picker-control\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "fan-opens-public-link-page"
+      },
+      "args": [
+        "url=http://extrachill.link/",
+        "route-host=extrachill.link,artist.extrachill.com,shop.extrachill.com,events.extrachill.com,extrachill.com,community.extrachill.com,auth.extrachill.com",
+        "allow-host=extrachill.link,artist.extrachill.com,shop.extrachill.com,events.extrachill.com,extrachill.com,community.extrachill.com,auth.extrachill.com",
+        "network-policy=block",
+        "viewport=390x844",
+        "step-timeout=120s",
+        "timeout=720s",
+        "capture=steps,console,errors,network,screenshot,dom-snapshot",
+        "is-mobile=true",
+        "has-touch=true",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://extrachill.link/?artist_show=public-link\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async()=>{const value = (({url:location.href,width:innerWidth,link:Array.from(document.links).find(a=>a.textContent.includes('Listen to Far Signal Tour'))?.href}));return (await fetch('/?artist_show=observe', {method:'POST',body:JSON.stringify({label:\\\"phone-link\\\",value})})).ok;})()\"}, {\"kind\": \"screenshot\", \"name\": \"05-public-link-page-phone\"}]"
+      ]
+    }
+  ],
+  "grade": {
+    "codeFile": "grade.php",
+    "timeoutMs": 120000
+  }
+}

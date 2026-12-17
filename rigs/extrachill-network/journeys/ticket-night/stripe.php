@@ -2,11 +2,15 @@
 /** Stripe HTTP fake and mailbox, active only after this journey's seed. */
 defined( 'ABSPATH' ) || exit;
 
-const TICKET_NIGHT_ACCOUNT = 'acct_ticket_night';
-const TICKET_NIGHT_SECRET = 'whsec_ticket_night_fixture';
+// The artist journey can mount the same fake under a different MU filename.
+if ( defined( 'TICKET_NIGHT_ACCOUNT' ) ) {
+	return;
+}
+define( 'TICKET_NIGHT_ACCOUNT', 'acct_ticket_night' );
+define( 'TICKET_NIGHT_SECRET', 'whsec_ticket_night_fixture' );
 
 add_action( 'plugins_loaded', static function () {
-	if ( ! get_site_option( 'ticket_night_fixture' ) ) {
+	if ( ! get_site_option( 'ticket_night_fixture' ) && ! get_site_option( 'artist_show_fixture' ) ) {
 		return;
 	}
 	add_filter( 'extrachill_bypass_turnstile_verification', static fn( $bypass ) => $bypass || str_contains( $_SERVER['REQUEST_URI'] ?? '', '/events/tickets/checkout' ) );
@@ -64,6 +68,8 @@ add_action( 'plugins_loaded', static function () {
 			$status = 200;
 			if ( 'api.stripe.com' !== parse_url( $url, PHP_URL_HOST ) ) {
 				$status = 400;
+			} elseif ( null !== ( $fixture_result = apply_filters( 'ticket_night_stripe_fixture_response', null, $key, $params ) ) ) {
+				$result = $fixture_result;
 			} elseif ( 'GET /v1/accounts/' . TICKET_NIGHT_ACCOUNT === $key ) {
 				$result = array( 'object' => 'account', 'id' => TICKET_NIGHT_ACCOUNT, 'charges_enabled' => true, 'payouts_enabled' => true, 'details_submitted' => true, 'controller' => array( 'fees' => array( 'payer' => 'account' ) ) );
 			} elseif ( 'POST /v1/checkout/sessions' === $key ) {
