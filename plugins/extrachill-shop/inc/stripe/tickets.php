@@ -371,7 +371,7 @@ function extrachill_shop_record_ticket_sales( $order, $refund = null ) {
 /**
  * Reason shown on the WooCommerce refund for a ticket refund reason.
  *
- * @param string $reason `seller_refund`, `sold_out`, `issuance_failed` or `stripe_refund`.
+ * @param string $reason `seller_refund`, `sold_out`, `issuance_failed`, `show_unavailable` or `stripe_refund`.
  * @return string
  */
 function extrachill_shop_ticket_refund_label( string $reason ): string {
@@ -380,6 +380,9 @@ function extrachill_shop_ticket_refund_label( string $reason ): string {
 	}
 	if ( 'issuance_failed' === $reason ) {
 		return 'The tickets could not be issued.';
+	}
+	if ( 'show_unavailable' === $reason ) {
+		return 'The show was no longer accepting ticket purchases when payment was fulfilled.';
 	}
 	return 'seller_refund' === $reason ? 'Refunded by the seller.' : 'Refunded from the seller\'s payout dashboard.';
 }
@@ -434,7 +437,7 @@ function extrachill_shop_record_ticket_refund( $order, string $refund_id, int $m
  * recorded with Events and as a WooCommerce refund.
  *
  * @param WC_Order $order  Ticket order.
- * @param string   $reason Refund reason (`seller_refund`, `sold_out` or `issuance_failed`).
+ * @param string   $reason Refund reason (`seller_refund`, `sold_out`, `issuance_failed` or `show_unavailable`).
  * @return true|WP_Error
  */
 function extrachill_shop_ticket_refund_payment( $order, $reason ) {
@@ -574,13 +577,34 @@ function extrachill_shop_ticket_charge_for_fulfilment( string $intent, string $a
 }
 
 /**
+ * Serialize fulfilment and seller refunds for a ticket order.
+ *
+ * @param int      $order_id Order ID.
+ * @param callable $callback Operation that reloads the order under the lock.
+ * @return mixed Operation result or a retryable WP_Error.
+ */
+function extrachill_shop_with_ticket_order_lock( int $order_id, callable $callback ) {
+	global $wpdb;
+	$lock = 'ec_shop_ticket_' . md5( $wpdb->prefix . ':' . $order_id );
+	if ( 1 !== (int) $wpdb->get_var( $wpdb->prepare( 'SELECT GET_LOCK(%s, 5)', $lock ) ) ) {
+		return new WP_Error( 'ticket_order_busy', 'Another ticket operation is in progress. Try again shortly.', array( 'status' => 409 ) );
+	}
+	try {
+		return $callback();
+	} finally {
+		$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $lock ) );
+	}
+}
+
+/**
  * Issue the passes for a paid ticket Session.
  *
  * Store the PaymentIntent first (refund and dispute webhooks find the order
  * through it), record the sale, then check the current charge before issuing
  * passes and completing the order. A failed step returns an error so Stripe
- * retries; every step is idempotent. Sold-out orders, and orders whose
- * issuance was permanently rejected, are refunded.
+ * retries; every step is idempotent. Sold-out orders, orders whose
+ * issuance was permanently rejected, and shows that became unavailable are
+ * refunded.
  *
  * @param object $session Checkout Session.
  * @param string $account Connected account.
@@ -588,7 +612,21 @@ function extrachill_shop_ticket_charge_for_fulfilment( string $intent, string $a
  */
 function extrachill_shop_fulfil_ticket_session( $session, $account ) {
 	if ( 'paid' !== ( $session->payment_status ?? '' ) ) {
-		return true; }
+		return true;
+	}
+	return extrachill_shop_with_ticket_order_lock( (int) ( $session->metadata->order_id ?? 0 ), static function () use ( $session, $account ) {
+		return extrachill_shop_fulfil_locked_ticket_session( $session, $account );
+	} );
+}
+
+/**
+ * Fulfil a paid session while holding its order lock.
+ *
+ * @param object $session Checkout Session.
+ * @param string $account Connected account.
+ * @return true|WP_Error
+ */
+function extrachill_shop_fulfil_locked_ticket_session( $session, $account ) {
 	$session_id = (string) ( $session->id ?? '' );
 	$intent     = (string) ( $session->payment_intent ?? '' );
 	$order      = extrachill_shop_get_session_order( $session, $account, EXTRACHILL_SHOP_TICKET_KIND );
@@ -617,6 +655,9 @@ function extrachill_shop_fulfil_ticket_session( $session, $account ) {
 	if ( in_array( $pending_refund, array( 'sold_out', 'issuance_failed' ), true ) ) {
 		return extrachill_shop_ticket_refund_payment( $order, $pending_refund );
 	}
+	if ( in_array( $pending_refund, array( 'show_unavailable', 'seller_refund' ), true ) ) {
+		return extrachill_shop_finish_ticket_refund( $order, $pending_refund );
+	}
 	$issue  = array(
 		'event'              => (int) $order->get_meta( EXTRACHILL_SHOP_TICKET_EVENT_META ),
 		'quantity'           => extrachill_shop_ticket_order_quantity( $order ),
@@ -635,6 +676,10 @@ function extrachill_shop_fulfil_ticket_session( $session, $account ) {
 	}
 	if ( 'sold_out' === ( $result['status'] ?? '' ) ) {
 		return extrachill_shop_ticket_refund_unissued( $order, 'sold_out' );
+	}
+	if ( 'show_unavailable' === ( $result['status'] ?? '' ) ) {
+		// A previous delivery may have inserted passes before completing the order.
+		return extrachill_shop_finish_ticket_refund( $order, 'show_unavailable' );
 	}
 	if ( 'issued' !== ( $result['status'] ?? '' ) ) {
 		return new WP_Error( 'ticket_fulfilment_failed', 'Unexpected ticket response.', array( 'status' => 502 ) ); }
@@ -669,10 +714,11 @@ function extrachill_shop_ticket_refund_permission( array $input ) {
  * @return true|WP_Error
  */
 function extrachill_shop_event_ticket_refund_permission( array $input ) {
-	$offer = extrachill_shop_execute_owner_ability( 'events', 'extrachill/get-event-ticket-offer', 'GET', array( 'event' => (int) ( $input['event_id'] ?? 0 ) ) );
-	if ( is_wp_error( $offer ) ) {
-		return $offer; }
-	return extrachill_shop_can_manage_seller( get_current_user_id(), $offer['seller'] ?? null );
+	$seller = extrachill_shop_execute_ticket_owner_ability( 'get-event-ticket-seller', array( 'event' => (int) ( $input['event_id'] ?? 0 ) ) );
+	if ( is_wp_error( $seller ) ) {
+		return $seller;
+	}
+	return extrachill_shop_can_manage_seller( get_current_user_id(), $seller['seller'] ?? null );
 }
 
 /**
@@ -687,35 +733,97 @@ function extrachill_shop_event_ticket_refund_permission( array $input ) {
  * @return array|WP_Error `{ refunded: true }`.
  */
 function extrachill_shop_refund_ticket_order( array $input ) {
-	$permission = extrachill_shop_ticket_refund_permission( $input );
+	$reference = (string) ( $input['order_reference'] ?? '' );
+	$order     = extrachill_shop_get_ticket_order( $reference );
+	if ( ! $order ) {
+		return new WP_Error( 'ticket_order_not_found', 'Ticket order not found.', array( 'status' => 404 ) );
+	}
+	return extrachill_shop_with_ticket_order_lock( $order->get_id(), static function () use ( $reference ) {
+		return extrachill_shop_refund_locked_ticket_order( $reference );
+	} );
+}
+
+/**
+ * Recheck current order state and seller permission under the order lock.
+ *
+ * @param string $reference Order reference.
+ * @return array|WP_Error
+ */
+function extrachill_shop_refund_locked_ticket_order( string $reference ) {
+	$order = extrachill_shop_get_ticket_order( $reference );
+	if ( ! $order ) {
+		return new WP_Error( 'ticket_order_not_found', 'Ticket order not found.', array( 'status' => 404 ) );
+	}
+	$permission = extrachill_shop_can_manage_seller( get_current_user_id(), extrachill_shop_get_order_seller( $order ) );
 	if ( true !== $permission ) {
-		return $permission; }
-	$order = extrachill_shop_get_ticket_order( (string) $input['order_reference'] );
+		return $permission;
+	}
 	$state = extrachill_shop_ticket_order_state( $order );
 	if ( 'refunded' === $state ) {
 		return array( 'refunded' => true ); }
 	// Stripe refuses refunds on a disputed charge; the bank decides it now.
 	if ( 'disputed' === $state ) {
 		return new WP_Error( 'ticket_disputed', 'This payment is disputed, so it can only be settled in your payout dashboard.', array( 'status' => 409 ) ); }
-	if ( ! in_array( $state, array( 'issued', 'refund_pending' ), true ) ) {
+	$paid_pending = $order->has_status( array( 'pending', 'failed' ) ) && '' !== (string) $order->get_meta( '_extrachill_payment_intent' );
+	if ( ! $paid_pending && ! in_array( $state, array( 'issued', 'refund_pending' ), true ) ) {
 		return new WP_Error( 'ticket_not_paid', 'This ticket order was never paid.', array( 'status' => 409 ) ); }
-	$status = extrachill_shop_execute_ticket_owner_ability( 'get-ticket-order-status', array( 'order_reference' => (string) $input['order_reference'] ) );
+	$status = extrachill_shop_execute_ticket_owner_ability( 'get-ticket-order-status', array( 'order_reference' => $reference ) );
 	if ( is_wp_error( $status ) ) {
 		return $status; }
-	if ( ! empty( $status['any_redeemed'] ) || ( empty( $status['refundable'] ) && 'refund_pending' !== $state ) ) {
+	if ( ! empty( $status['any_redeemed'] ) || ( empty( $status['refundable'] ) && ! $paid_pending && 'refund_pending' !== $state ) ) {
 		return new WP_Error( 'ticket_already_redeemed', 'This ticket order is not refundable.', array( 'status' => 409 ) ); }
 	if ( ! extrachill_shop_stripe_init() || '' === (string) $order->get_meta( '_extrachill_payment_intent' ) ) {
 		return new WP_Error( 'ticket_payment_unavailable', 'Ticket payment unavailable.' ); }
-	$order->update_meta_data( EXTRACHILL_SHOP_TICKET_REFUND_PENDING_META, 'seller_refund' );
+	// A pending order may have crashed before its sale was recorded.
+	if ( $paid_pending ) {
+		$result = extrachill_shop_record_ticket_sales( $order );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+	}
+	$result = extrachill_shop_revoke_and_refund_ticket_order( $order, 'seller_refund' );
+	return is_wp_error( $result ) ? $result : array( 'refunded' => true );
+}
+
+/**
+ * Resume a refund during fulfilment. If someone already checked in before
+ * the refund could revoke their passes, finish recording the paid order.
+ *
+ * @param WC_Order $order Ticket order.
+ * @param string   $reason Ticket refund reason.
+ * @return true|WP_Error
+ */
+function extrachill_shop_finish_ticket_refund( $order, string $reason ) {
+	$result = extrachill_shop_revoke_and_refund_ticket_order( $order, $reason );
+	if ( is_wp_error( $result ) && 'ticket_already_redeemed' === $result->get_error_code() ) {
+		$order->payment_complete( (string) $order->get_meta( '_extrachill_payment_intent' ) );
+		return true;
+	}
+	return $result;
+}
+
+/**
+ * Revoke passes atomically against check-in before refunding the payment.
+ *
+ * @param WC_Order $order Ticket order.
+ * @param string   $reason Ticket refund reason.
+ * @return true|WP_Error
+ */
+function extrachill_shop_revoke_and_refund_ticket_order( $order, string $reason ) {
+	$order->update_meta_data( EXTRACHILL_SHOP_TICKET_REFUND_PENDING_META, $reason );
 	$order->save();
 	$result = extrachill_shop_execute_ticket_owner_ability( 'revoke-ticket-passes', array(
-		'order_reference' => (string) $input['order_reference'],
-		'reason'          => 'seller_refund',
+		'order_reference' => (string) $order->get_meta( EXTRACHILL_SHOP_TICKET_REFERENCE_META ),
+		'reason'          => $reason,
 	) );
 	if ( is_wp_error( $result ) ) {
-		return $result; }
-	$result = extrachill_shop_ticket_refund_payment( $order, 'seller_refund' );
-	return is_wp_error( $result ) ? $result : array( 'refunded' => true );
+		if ( 'ticket_already_redeemed' === $result->get_error_code() ) {
+			$order->delete_meta_data( EXTRACHILL_SHOP_TICKET_REFUND_PENDING_META );
+			$order->save();
+		}
+		return $result;
+	}
+	return extrachill_shop_ticket_refund_payment( $order, $reason );
 }
 
 /**
@@ -967,10 +1075,10 @@ function extrachill_shop_resume_ticket_after_dispute( $order, $account ) {
 /**
  * Refund every order for a show that nobody has checked in on.
  *
- * Reads the show's paid ticket orders from WooCommerce (event and status).
- * Each goes through the normal refund, with its own seller check and the
- * never-after-check-in rule. Refunded orders drop out of the query, so
- * running it again only picks up what's left.
+ * Includes orders with a recorded payment that have not completed fulfilment.
+ * An in-flight fulfilment either indexed its payment before the sweep and is
+ * serialized with the refund, or sees the cancellation when it asks to issue.
+ * Each refund still checks the order's seller and never overrides check-in.
  *
  * @param array $input `{ event_id }`.
  * @return array|WP_Error Counts of refunded, checked-in and failed orders.

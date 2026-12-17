@@ -1,5 +1,6 @@
 # Commerce credentials (ec_commerce_credential) and fee settings (ec_commerce_fee_*) are supplied by the network foundation.
 parameters:
 	scanFiles:
+		- ../extrachill-network/inc/core/blog-ids.php
 		- ../extrachill-network/inc/commerce/auth/bootstrap.php
 		- ../extrachill-network/inc/commerce/fee-settings.php

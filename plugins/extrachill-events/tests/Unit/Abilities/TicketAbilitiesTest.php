@@ -48,7 +48,7 @@ function get_post_meta( $id, $key, $single = false ) { return $GLOBALS['ticket_m
 function get_post( $id ) { return (object) array(
 	'ID'          => (int) $id,
 	'post_type'   => 'data_machine_events',
-	'post_status' => 'publish',
+	'post_status' => $GLOBALS['ticket_post_status'],
 	'post_title'  => 'Test show',
 ); }
 function get_permalink( $id ) { return 'https://events.test/' . $id; }
@@ -200,6 +200,7 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$GLOBALS['dispute_mail']      = array();
 		$GLOBALS['wpdb']              = new TicketWpdb();
 		$GLOBALS['ticket_timing']     = array( 10 => 'upcoming' );
+		$GLOBALS['ticket_post_status'] = 'publish';
 		$GLOBALS['shop_calls']        = array();
 		$GLOBALS['shop_call_args']    = array();
 		$GLOBALS['shop_status']       = array( 'can_receive_payments' => true );
@@ -497,10 +498,9 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertFalse( $GLOBALS['wpdb']->capacity_locked );
 		$this->assertFalse( $GLOBALS['wpdb']->in_transaction );
 	}
-	public function test_paid_fulfilment_after_event_end_and_disabling_sales(): void {
+	public function test_paid_fulfilment_after_event_end(): void {
 		$this->service_context();
 		$GLOBALS['ticket_timing'][10] = 'past';
-		$GLOBALS['ticket_meta'][10]['_extrachill_ticket_offer']['tickets_enabled'] = false;
 		$abilities = new TicketAbilities();
 		$this->assertFalse( $abilities->offer( array( 'event' => 10 ) )['sale_open'] );
 		$input = array(
@@ -516,6 +516,39 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( 'issued', $abilities->issue( $input )['status'] );
 		$this->assertCount( 2, $GLOBALS['ticket_emails'] );
 	}
+	public function test_paid_fulfilment_rejects_cancelled_disabled_and_unpublished_shows(): void {
+		$this->service_context();
+		$abilities = new TicketAbilities();
+		$input     = array(
+			'event'             => 10,
+			'quantity'          => 2,
+			'name'              => 'Guest',
+			'email'             => 'guest@example.com',
+			'idempotency_key'   => 'key',
+			'order_reference'   => 'cs_123',
+			'payment_reference' => 'pi_123',
+		);
+		$unavailable = array( 'status' => 'show_unavailable', 'passes' => array(), 'emails_failed' => 0 );
+
+		$GLOBALS['ticket_meta'][10][TicketAbilities::META_KEY]['tickets_enabled'] = false;
+		$this->assertSame( $unavailable, $abilities->issue( $input ) );
+
+		$GLOBALS['ticket_meta'][10][TicketAbilities::META_KEY]['tickets_enabled'] = true;
+		$GLOBALS['ticket_post_status']                                           = 'draft';
+		$this->assertSame( $unavailable, $abilities->issue( $input ) );
+		$this->assertSame( 'event_not_found', $abilities->offer( $input )->get_error_code() );
+		$GLOBALS['ticket_request']['route'] = '/wp-abilities/v1/abilities/extrachill/get-event-ticket-seller/run';
+		$this->assertSame( array( 'seller' => array( 'type' => 'venue', 'id' => 2 ) ), $abilities->order_seller( $input ) );
+
+		$GLOBALS['ticket_request']['route'] = '/wp-abilities/v1/abilities/extrachill/issue-ticket-passes/run';
+		$GLOBALS['ticket_post_status'] = 'publish';
+		$GLOBALS['ticket_meta'][10][TicketAbilities::CANCELLED_META] = '1';
+		$this->assertFalse( $abilities->offer( $input )['sale_open'] );
+		$this->assertSame( 'ticket_show_cancelled', TicketAbilities::validate_settings( 10, array( 'tickets_enabled' => true ) )->get_error_code() );
+		$this->assertSame( $unavailable, $abilities->issue( $input ) );
+		$this->assertSame( array(), $GLOBALS['wpdb']->rows );
+		$this->assertSame( array(), $GLOBALS['ticket_emails'] );
+	}
 	public function test_verified_claims_require_exact_service_and_scope(): void {
 		$this->service_context();
 		$this->assertTrue( ( new TicketAbilities() )->authorize() );
@@ -524,7 +557,7 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 	}
 	public function test_service_grant_covers_every_ticket_route_and_nothing_else(): void {
 		$this->service_context();
-		foreach ( array( 'issue-ticket-passes', 'get-ticket-order-status', 'revoke-ticket-passes', 'restore-ticket-passes', 'record-checkout-ticket-sales', 'notify-commerce-seller', 'resend-ticket-pass-emails' ) as $ability ) {
+		foreach ( array( 'get-event-ticket-seller', 'issue-ticket-passes', 'get-ticket-order-status', 'revoke-ticket-passes', 'restore-ticket-passes', 'record-checkout-ticket-sales', 'notify-commerce-seller', 'resend-ticket-pass-emails' ) as $ability ) {
 			$GLOBALS['ticket_request']['route'] = '/wp-abilities/v1/abilities/extrachill/' . $ability . '/run';
 			$this->assertTrue( extrachill_events_ticket_has_service_authority(), $ability );
 		}
@@ -547,6 +580,7 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( 'ticket_service_required', $abilities->authorize()->get_error_code() );
 		$this->assertSame( 'ticket_service_required', $abilities->order_status( array( 'order_reference' => 'cs_123' ) )->get_error_code() );
 		$this->assertSame( 'ticket_service_required', $abilities->issue( array() )->get_error_code() );
+		$this->assertSame( 'ticket_service_required', $abilities->order_seller( array( 'event' => 10 ) )->get_error_code() );
 		$this->assertSame( 'ticket_service_required', $abilities->revoke( array() )->get_error_code() );
 		$this->assertSame( 'ticket_service_required', $abilities->restore( array() )->get_error_code() );
 	}

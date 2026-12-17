@@ -207,6 +207,10 @@ class TicketSalesAbilities {
 	 */
 	public function cancel_show( array $input ) {
 		$event_id = (int) $input['event_id'];
+		// Keep a separate marker so ordinary offer edits cannot undo cancellation.
+		if ( ! update_post_meta( $event_id, TicketAbilities::CANCELLED_META, '1' ) && ! get_post_meta( $event_id, TicketAbilities::CANCELLED_META, true ) ) {
+			return new \WP_Error( 'ticket_cancel_failed', __( 'Could not cancel ticket sales. Try again shortly.', 'extrachill-events' ), array( 'status' => 500 ) );
+		}
 		$settings = TicketAbilities::settings( $event_id );
 		if ( ! empty( $settings['tickets_enabled'] ) ) {
 			$settings['tickets_enabled'] = false;
