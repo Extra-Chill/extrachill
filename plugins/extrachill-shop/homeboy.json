@@ -4,6 +4,8 @@
   "extensions": {
     "wordpress": {
       "settings": {
+        "standalone_php_test_paths": ["tests/ticket-service-rest-contract-smoke.php"],
+        "standalone_php_requires_wordpress_core": true,
         "validation_dependencies": [
           { "source_type": "wp.org", "slug": "woocommerce" }
         ],

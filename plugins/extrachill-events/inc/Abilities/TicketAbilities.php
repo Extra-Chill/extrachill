@@ -550,6 +550,11 @@ class TicketAbilities {
 		// abilities-docs: extrachill/get-event-ticket-offer, extrachill/issue-ticket-passes, extrachill/get-ticket-order-status.
 		// abilities-docs: extrachill/revoke-ticket-passes, extrachill/restore-ticket-passes, extrachill/notify-commerce-seller.
 		// abilities-docs: extrachill/resend-ticket-pass-emails.
+		$service_annotations = function_exists( 'ec_ticket_service_annotations' ) ? ec_ticket_service_annotations() : array();
+		if ( ! $is_public && ! isset( $service_annotations[ $name ] ) ) {
+			return;
+		}
+
 		wp_register_ability(
 			'extrachill/' . $name,
 			array(
@@ -571,12 +576,11 @@ class TicketAbilities {
 				'permission_callback' => $is_public ? '__return_true' : array( $this, 'authorize' ),
 				'meta'                => array(
 					'show_in_rest' => true,
-					'annotations'  => array(
-						'readonly'    => in_array( $callback, array( 'offer', 'order_status' ), true ),
-						// A resend emails the buyer again every time it runs.
-						'idempotent'  => 'resend' !== $callback,
-						'destructive' => 'revoke' === $callback,
-					),
+					'annotations'  => $is_public ? array(
+						'readonly'    => true,
+						'idempotent'  => true,
+						'destructive' => false,
+					) : $service_annotations[ $name ],
 				),
 			)
 		);
