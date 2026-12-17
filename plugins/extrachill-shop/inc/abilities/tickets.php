@@ -293,12 +293,12 @@ function extrachill_shop_register_ticket_abilities() {
 								'items' => array(
 									'type'       => 'object',
 									'properties' => array(
-										'currency'                 => array( 'type' => 'string' ),
-										'orders'                   => array( 'type' => 'integer' ),
-										'gross_minor'              => array( 'type' => 'integer' ),
-										'fees_minor'               => array( 'type' => 'integer' ),
-										'refunds_minor'            => array( 'type' => 'integer' ),
-										'net_minor'                => array( 'type' => 'integer' ),
+										'currency'      => array( 'type' => 'string' ),
+										'orders'        => array( 'type' => 'integer' ),
+										'gross_minor'   => array( 'type' => 'integer' ),
+										'fees_minor'    => array( 'type' => 'integer' ),
+										'refunds_minor' => array( 'type' => 'integer' ),
+										'net_minor'     => array( 'type' => 'integer' ),
 										'card_fees_paid_by_seller' => array( 'type' => 'boolean' ),
 									),
 								),
