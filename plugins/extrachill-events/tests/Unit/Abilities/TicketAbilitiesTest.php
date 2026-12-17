@@ -18,6 +18,7 @@ require_once dirname( __DIR__, 3 ) . '/inc/core/RsvpPassesTable.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/TicketAbilities.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/priority-boost-service-authority.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/ticket-service-authority.php';
+require_once dirname( __DIR__, 4 ) . '/extrachill-network/inc/commerce/ticket-service-contract.php';
 
 if ( ! defined( 'ARRAY_A' ) ) {
 	define( 'ARRAY_A', 'ARRAY_A' ); }
@@ -524,9 +525,23 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 	}
 	public function test_service_grant_covers_every_ticket_route_and_nothing_else(): void {
 		$this->service_context();
-		foreach ( array( 'issue-ticket-passes', 'get-ticket-order-status', 'revoke-ticket-passes', 'restore-ticket-passes', 'record-checkout-ticket-sales', 'notify-commerce-seller', 'resend-ticket-pass-emails' ) as $ability ) {
-			$GLOBALS['ticket_request']['route'] = '/wp-abilities/v1/abilities/extrachill/' . $ability . '/run';
+		$methods = array(
+			'issue-ticket-passes'          => 'POST',
+			'get-ticket-order-status'      => 'GET',
+			'revoke-ticket-passes'         => 'DELETE',
+			'restore-ticket-passes'        => 'POST',
+			'record-checkout-ticket-sales' => 'DELETE',
+			'notify-commerce-seller'       => 'POST',
+			'resend-ticket-pass-emails'    => 'POST',
+		);
+		foreach ( $methods as $ability => $method ) {
+			$GLOBALS['ticket_request']['route']  = '/wp-abilities/v1/abilities/extrachill/' . $ability . '/run';
+			$GLOBALS['ticket_request']['method'] = $method;
 			$this->assertTrue( extrachill_events_ticket_has_service_authority(), $ability );
+			if ( 'POST' !== $method ) {
+				$GLOBALS['ticket_request']['method'] = 'POST';
+				$this->assertFalse( extrachill_events_ticket_has_service_authority(), $ability . ' must not grant POST' );
+			}
 		}
 		$GLOBALS['ticket_request']['route'] = '/wp-abilities/v1/abilities/extrachill/grant-event-priority-boost/run';
 		$this->assertFalse( extrachill_events_ticket_has_service_authority(), 'priority route' );

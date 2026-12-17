@@ -209,13 +209,13 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		extrachill_shop_refund_ticket_order( array( 'order_reference' => 'cs_ticket' ) );
 		$calls = array_values( array_filter( $GLOBALS['test_owner_calls'], static fn( $call ) => str_contains( $call['route'], 'record-checkout-ticket-sales' ) ) );
 		$this->assertCount( 2, $calls );
-		$this->assertSame( 'cs_ticket', $calls[0]['args']['body']['input']['external_report_id'] );
-		$this->assertSame( 2297, $calls[0]['args']['body']['input']['gross_minor'] );
-		$this->assertSame( 200, $calls[0]['args']['body']['input']['fees_minor'] );
-		$this->assertSame( 're_ticket', $calls[1]['args']['body']['input']['external_report_id'] );
-		$this->assertSame( -2297, $calls[1]['args']['body']['input']['gross_minor'] );
-		$this->assertSame( -200, $calls[1]['args']['body']['input']['fees_minor'] );
-		$this->assertSame( -2, $calls[1]['args']['body']['input']['tickets_sold'] );
+		$this->assertSame( 'cs_ticket', $calls[0]['args']['query']['input']['external_report_id'] );
+		$this->assertSame( 2297, $calls[0]['args']['query']['input']['gross_minor'] );
+		$this->assertSame( 200, $calls[0]['args']['query']['input']['fees_minor'] );
+		$this->assertSame( 're_ticket', $calls[1]['args']['query']['input']['external_report_id'] );
+		$this->assertSame( -2297, $calls[1]['args']['query']['input']['gross_minor'] );
+		$this->assertSame( -200, $calls[1]['args']['query']['input']['fees_minor'] );
+		$this->assertSame( -2, $calls[1]['args']['query']['input']['tickets_sold'] );
 	}
 
 	public function test_fee_math_and_defaults(): void {
@@ -583,7 +583,7 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( 'acct_venue', $opts['stripe_account'] );
 		$record = end( $GLOBALS['test_owner_calls'] );
 		$calls  = array_values( array_filter( $GLOBALS['test_owner_calls'], static fn( $call ) => str_contains( $call['route'], 'record-checkout-ticket-sales' ) ) );
-		$refund = end( $calls )['args']['body']['input'];
+		$refund = end( $calls )['args']['query']['input'];
 		$this->assertSame( -2297, $refund['gross_minor'] );
 		$this->assertSame( -200, $refund['fees_minor'] );
 		$this->assertSame( -2, $refund['tickets_sold'], 'A refund of the whole charge, fee included, cancels the tickets.' );
@@ -1109,7 +1109,6 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$grants = extrachill_shop_register_ticket_source_grants( array() );
 		$this->assertCount( 7, $grants );
 		foreach ( $grants as $grant ) {
-			$this->assertSame( 'POST', $grant['method'] );
 			$this->assertSame( 'events.extrachill.com', $grant['target_host'] );
 			$this->assertSame( 'extrachill/events:tickets', $grant['scope'] );
 		}
@@ -1142,7 +1141,7 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$routes = array_column( $GLOBALS['test_owner_calls'], 'route' );
 		$this->assertCount( 1, $routes );
 		$this->assertStringContainsString( 'record-checkout-ticket-sales', $routes[0] );
-		$input = $GLOBALS['test_owner_calls'][0]['args']['body']['input'];
+		$input = $GLOBALS['test_owner_calls'][0]['args']['query']['input'];
 		$this->assertSame( -500, $input['gross_minor'] );
 		$this->assertSame( 0, $input['tickets_sold'] );
 		$order = $this->order();
@@ -1176,7 +1175,7 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$this->assertTrue( extrachill_shop_route_webhook_event( $this->dispute() ) );
 		$this->assertCount( 1, $GLOBALS['test_owner_calls'] );
 		$this->assertStringContainsString( 'revoke-ticket-passes', $GLOBALS['test_owner_calls'][0]['route'] );
-		$this->assertSame( 'dispute', $GLOBALS['test_owner_calls'][0]['args']['body']['input']['reason'] );
+		$this->assertSame( 'dispute', $GLOBALS['test_owner_calls'][0]['args']['query']['input']['reason'] );
 		$order = $this->order();
 		$this->assertSame( 'on-hold', $order->get_status() );
 		$this->assertSame( 'disputed', extrachill_shop_ticket_order_state( $order ) );
@@ -1278,7 +1277,7 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$this->disputed_order();
 		$this->assertTrue( extrachill_shop_route_webhook_event( $this->closed_dispute( 'lost' ) ) );
 		$this->assertSame( array( 'record-checkout-ticket-sales', 'notify-commerce-seller' ), $this->routes() );
-		$input = $GLOBALS['test_owner_calls'][0]['args']['body']['input'];
+		$input = $GLOBALS['test_owner_calls'][0]['args']['query']['input'];
 		$this->assertSame( 'dp_ticket', $input['external_report_id'] );
 		$this->assertSame( -2297, $input['gross_minor'] );
 		$this->assertSame( -2, $input['tickets_sold'] );

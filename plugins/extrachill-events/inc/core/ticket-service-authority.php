@@ -5,12 +5,11 @@ defined( 'ABSPATH' ) || exit;
 const EXTRACHILL_EVENTS_TICKET_SERVICE_ID    = 'extrachill.events.tickets';
 const EXTRACHILL_EVENTS_TICKET_SERVICE_SCOPE = 'extrachill/events:tickets';
 
-function extrachill_events_ticket_service_routes(): array {
-	return array_map( static function ( $ability ) { return '/wp-abilities/v1/abilities/extrachill/' . $ability . '/run';
-	}, array( 'issue-ticket-passes', 'get-ticket-order-status', 'revoke-ticket-passes', 'restore-ticket-passes', 'record-checkout-ticket-sales', 'notify-commerce-seller', 'resend-ticket-pass-emails' ) );
-}
-
 function extrachill_events_ticket_target_grants(): array {
+	if ( ! function_exists( 'ec_ticket_service_endpoints' ) ) {
+		return array();
+	}
+
 	// Network-provisioned keys by default; the deployment constant remains an optional override.
 	$auto   = function_exists( 'ec_cross_site_service_assertion_service_keys' ) ? ec_cross_site_service_assertion_service_keys( EXTRACHILL_EVENTS_TICKET_SERVICE_ID )['keys'] : array();
 	$keys   = apply_filters( 'extrachill_events_ticket_service_assertion_keys', defined( 'EXTRACHILL_EVENTS_TICKET_SERVICE_ASSERTION_KEYS' ) ? EXTRACHILL_EVENTS_TICKET_SERVICE_ASSERTION_KEYS : $auto );
@@ -26,9 +25,8 @@ function extrachill_events_ticket_target_grants(): array {
 	$grant['service_id'] = EXTRACHILL_EVENTS_TICKET_SERVICE_ID;
 	$grant['scope']      = EXTRACHILL_EVENTS_TICKET_SERVICE_SCOPE;
 	$grants              = array();
-	foreach ( extrachill_events_ticket_service_routes() as $route ) {
-		$grant['route'] = $route;
-		$grants[]       = $grant;
+	foreach ( ec_ticket_service_endpoints() as $endpoint ) {
+		$grants[] = $endpoint + $grant;
 	}
 	return $grants;
 }
