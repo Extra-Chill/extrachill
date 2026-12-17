@@ -160,7 +160,7 @@ class TicketAbilities {
 	 * @return array|\WP_Error Merged settings or an error.
 	 */
 	public static function validate_settings( int $id, array $input ) {
-		if ( ! empty( $input['tickets_enabled'] ) && get_post_meta( $id, self::CANCELLED_META, true ) ) {
+		if ( ! empty( $input['tickets_enabled'] ) && self::is_cancelled( $id ) ) {
 			return new \WP_Error( 'ticket_show_cancelled', 'Ticket sales cannot reopen for a cancelled show.', array( 'status' => 409 ) );
 		}
 
@@ -533,6 +533,7 @@ class TicketAbilities {
 			'title'        => array( 'type' => 'string' ),
 			'url'          => array( 'type' => 'string' ),
 			'enabled'      => array( 'type' => 'boolean' ),
+			'cancelled'    => array( 'type' => 'boolean' ),
 			'price_minor'  => array( 'type' => 'integer' ),
 			'currency'     => array( 'type' => 'string' ),
 			'remaining'    => array( 'type' => array( 'integer', 'null' ) ),
@@ -656,6 +657,24 @@ class TicketAbilities {
 	}
 
 	/**
+	 * Whether ticket sales are cancelled by the seller or the event details.
+	 *
+	 * @param int           $event_id Event post ID.
+	 * @param \WP_Post|null $post     Resolved event, if already loaded.
+	 * @return bool
+	 */
+	private static function is_cancelled( int $event_id, $post = null ): bool {
+		if ( get_post_meta( $event_id, self::CANCELLED_META, true ) ) {
+			return true;
+		}
+
+		$post = $post ?? get_post( $event_id );
+		$data = $post && function_exists( 'data_machine_events_parse_event_data' ) ? data_machine_events_parse_event_data( $post ) : null;
+
+		return 'EventCancelled' === basename( trim( (string) ( $data['eventStatus'] ?? '' ) ) );
+	}
+
+	/**
 	 * Public ticket offer for an event.
 	 *
 	 * @param array $input Ability input.
@@ -668,7 +687,8 @@ class TicketAbilities {
 		}
 
 		$settings  = self::settings( $post->ID );
-		$enabled   = $settings['tickets_enabled'] && ! get_post_meta( $post->ID, self::CANCELLED_META, true );
+		$cancelled = self::is_cancelled( (int) $post->ID, $post );
+		$enabled   = $settings['tickets_enabled'] && ! $cancelled;
 		$capacity  = extrachill_events_get_perk_capacity( $post->ID );
 		$remaining = $capacity > 0 ? max( 0, $capacity - RsvpPassesTable::count_for_event( $post->ID )['claimed'] ) : null;
 
@@ -691,6 +711,7 @@ class TicketAbilities {
 			'title'        => $post->post_title,
 			'url'          => get_permalink( $post->ID ),
 			'enabled'      => $enabled,
+			'cancelled'    => $cancelled,
 			'price_minor'  => (int) $settings['ticket_price_minor'],
 			'currency'     => $settings['ticket_currency'],
 			'remaining'    => $remaining,
@@ -773,7 +794,7 @@ class TicketAbilities {
 		$post     = $this->resolve( $input['event'] ?? '' );
 		$event_id = $post ? (int) $post->ID : 0;
 		$settings = $post ? self::settings( $event_id ) : array();
-		if ( ! $post || 'publish' !== $post->post_status || ! $settings['tickets_enabled'] || get_post_meta( $event_id, self::CANCELLED_META, true ) ) {
+		if ( ! $post || 'publish' !== $post->post_status || ! $settings['tickets_enabled'] || self::is_cancelled( $event_id, $post ) ) {
 			return array(
 				'status'        => 'show_unavailable',
 				'passes'        => array(),

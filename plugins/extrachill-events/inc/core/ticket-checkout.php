@@ -190,11 +190,15 @@ function extrachill_events_render_ticket_checkout( $post_id, $ticket_url = '', $
 		extrachill_events_render_lost_tickets_link();
 		return;
 	}
+	$entered_code = extrachill_events_checkout_entered_code();
+	$offer        = extrachill_events_checkout_offer( $post_id, $entered_code );
+	if ( is_array( $offer ) && ! empty( $offer['cancelled'] ) ) {
+		echo '<p class="notice notice-info" role="status">' . esc_html__( 'This show has been cancelled.', 'extrachill-events' ) . '</p>';
+		return;
+	}
 	if ( 'cancelled' === $state ) {
 		echo '<div class="notice notice-info" role="status">' . esc_html__( 'Checkout was cancelled. You can try again when you are ready.', 'extrachill-events' ) . '</div>';
 	}
-	$entered_code = extrachill_events_checkout_entered_code();
-	$offer        = extrachill_events_checkout_offer( $post_id, $entered_code );
 	if ( ! is_array( $offer ) || empty( $offer['enabled'] ) ) {
 		return;
 	}
@@ -267,6 +271,9 @@ function extrachill_events_ticket_offer_schema( $offers, $post_id, $event_data )
 	$offer = extrachill_events_checkout_offer( $post_id );
 	if ( ! is_array( $offer ) ) {
 		return $offers;
+	}
+	if ( ! empty( $offer['cancelled'] ) ) {
+		return array();
 	}
 	$schema = array(
 		'@type'         => 'Offer',

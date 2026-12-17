@@ -9,7 +9,6 @@ $known_findings = array(
 	'upfront-price' => 2606,
 	'cancel-no-ghost' => 2607,
 	'expiry-copy' => 2608,
-	'cancelled-show' => 2609,
 );
 $results = $regressions = $unpin = array();
 $check = static function ( $id, $task, ?bool $ok, $evidence, bool $matches_pin = false ) use ( &$results, &$regressions, &$unpin, $known_findings ) {

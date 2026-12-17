@@ -4,7 +4,7 @@ Events owns offers and passes; Shop owns checkout, fee calculation, refunds, and
 
 ## Abilities
 
-- `extrachill/get-event-ticket-offer`: public offer lookup by event slug or numeric ID.
+- `extrachill/get-event-ticket-offer`: public offer lookup by event slug or numeric ID. If the show is cancelled, it returns `cancelled: true`, `enabled: false`, and `sale_open: false`.
 - `extrachill/get-event-ticket-seller`: service-only lookup by numeric event ID for Shop's refund and report permission checks. Returns the seller reference even for unpublished events.
 - `extrachill/issue-ticket-passes`: service-only, quantity 1–10, name, email, idempotency key, Checkout Session `order_reference`, and `payment_reference`. Returns `issued` with code/URL pairs, or `sold_out` or `show_unavailable` with no passes, plus `emails_failed`: how many pass emails could not be queued on this call. For a show still accepting fulfilment, replaying a successful key returns the original passes without another email (`emails_failed` 0). Conflicting reuse returns 409.
 - `extrachill/get-ticket-order-status`: service-only lookup by `order_reference`, with per-pass status, `any_redeemed`, and `refundable`.
@@ -16,7 +16,7 @@ Offer settings are exposed by set/get-event-perk and the ticket setup page (`/gu
 
 ## Cancellation and late payments
 
-Cancelling a show's ticket sales records a persistent cancellation before asking Shop to refund paid orders. The ordinary ticket settings cannot reopen a cancelled show. Stripe Checkout Sessions already open are not actively expired: if one is paid after cancellation, or while the show is unpublished or ticket sales are disabled, Shop refunds the payment rather than issuing passes. It revokes any passes from a prior incomplete attempt before refunding, without overriding a check-in. Sales closing at the scheduled end of a show does not by itself prevent fulfilment.
+Cancelling a show's ticket sales records a persistent cancellation before asking Shop to refund paid orders. The ordinary ticket settings cannot reopen a cancelled show. An `EventCancelled` status in the event details also closes checkout and blocks pass issuance. It does not change the stored offer or trigger the seller's bulk refund workflow. If the event status is corrected, it no longer blocks sales; a seller's recorded cancellation still does. Stripe Checkout Sessions already open are not actively expired: if one is paid after cancellation, or while the show is unpublished or ticket sales are disabled, Shop refunds the payment rather than issuing passes. It revokes any passes from a prior incomplete attempt before refunding, without overriding a check-in. Sales closing at the scheduled end of a show does not by itself prevent fulfilment.
 
 ## Ticket types and codes
 
