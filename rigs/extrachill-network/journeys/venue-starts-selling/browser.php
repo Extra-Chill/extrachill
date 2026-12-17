@@ -29,25 +29,48 @@ add_action( 'plugins_loaded', static function () {
 		update_site_option( 'venue_selling_submission', array( 'actor' => get_current_user_id(), 'status' => $response->get_status(), 'job_id' => $job_id ) );
 		if ( $job_id && function_exists( 'as_get_scheduled_actions' ) && class_exists( 'ActionScheduler_QueueRunner' ) ) {
 			$runner = ActionScheduler_QueueRunner::instance();
+			$processed = array();
 			// No cron in the rig: drain only the steps enqueued for this submission.
-			for ( $i = 0; $i < 5; ++$i ) {
-				$found = false;
-				foreach ( as_get_scheduled_actions( array( 'hook' => 'datamachine_execute_step', 'group' => 'data-machine', 'status' => 'pending', 'per_page' => 20 ) ) as $id => $action ) {
-					if ( $job_id === (int) ( $action->get_args()['job_id'] ?? 0 ) ) {
-						$available = static fn( $value, $provider ) => 'openai' === $provider ? true : $value;
-						add_filter( 'datamachine_wp_ai_client_availability', $available, 10, 2 );
-						try {
-							$runner->process_action( $id, 'Venue Starts Selling' );
-						} finally {
-							remove_filter( 'datamachine_wp_ai_client_availability', $available );
+			$drain = static function () use ( $job_id, $runner, &$processed ) {
+				$available = static fn( $value, $provider ) => 'openai' === $provider ? true : $value;
+				add_filter( 'datamachine_wp_ai_client_availability', $available, 10, 2 );
+				try {
+					for ( $i = 0; $i < 5; ++$i ) {
+						$found = false;
+						foreach ( as_get_scheduled_actions( array( 'hook' => 'datamachine_execute_step', 'group' => 'data-machine', 'status' => 'pending', 'per_page' => 20 ) ) as $id => $action ) {
+							if ( $job_id === (int) ( $action->get_args()['job_id'] ?? 0 ) ) {
+								$runner->process_action( $id, 'Venue Starts Selling' );
+								$processed[] = (int) $id;
+								$found = true;
+							}
 						}
-						$found = true;
+						if ( ! $found ) {
+							break;
+						}
 					}
+				} finally {
+					remove_filter( 'datamachine_wp_ai_client_availability', $available );
 				}
-				if ( ! $found ) {
-					break;
+			};
+			// Run as WP-Cron's queue runner would: no browser user, inside the
+			// action_scheduler_run_queue context Data Machine authorizes, but
+			// without letting the generic runner claim unrelated actions.
+			global $wp_filter;
+			$user = get_current_user_id();
+			$queue_callbacks = $wp_filter['action_scheduler_run_queue'] ?? null;
+			unset( $wp_filter['action_scheduler_run_queue'] );
+			add_action( 'action_scheduler_run_queue', $drain );
+			wp_set_current_user( 0 );
+			try {
+				do_action( 'action_scheduler_run_queue', 'Venue Starts Selling' );
+			} finally {
+				wp_set_current_user( $user );
+				unset( $wp_filter['action_scheduler_run_queue'] );
+				if ( null !== $queue_callbacks ) {
+					$wp_filter['action_scheduler_run_queue'] = $queue_callbacks;
 				}
 			}
+			update_site_option( 'venue_selling_submission', array_merge( get_site_option( 'venue_selling_submission', array() ), array( 'drained_actions' => $processed ) ) );
 		}
 		return $response;
 	}, 10, 3 );
