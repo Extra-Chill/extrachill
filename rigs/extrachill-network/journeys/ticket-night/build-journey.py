@@ -44,7 +44,7 @@ def step(name, host, actions, user=None):
                   'args': args + ['steps-json=' + json.dumps(actions, ensure_ascii=False)]})
 
 
-step('seller-setup', EVENTS, [nav('setup'), observe('setup-form', "return !!document.querySelector('#ec-ticket-setup-page form');"), js('''
+step('seller-setup', EVENTS, [js("await fetch('/?ticket_night=probe'); return true;"), nav('setup'), observe('setup-url', 'return location.href + " " + document.title;'), observe('setup-form', "return !!document.querySelector('#ec-ticket-setup-page form');"), js('''
 const form = document.querySelector('#ec-ticket-setup-page form');
 if (!form) return false;
 const value = (key, v) => {const field = form.elements.namedItem(key); if (field) field.value = v;};

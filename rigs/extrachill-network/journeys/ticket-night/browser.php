@@ -95,6 +95,43 @@ add_action( 'wp_loaded', static function () {
 		update_site_option( 'ticket_night_browser', $log );
 		wp_send_json( true );
 	}
+	if ( 'probe' === $action ) {
+		// Harness diagnostics: why setup 404s or checkout reports seller_payments_unavailable.
+		$owner = (int) $fixture['owner'];
+		$main  = (int) $fixture['shows']['main'];
+		$out   = array( 'blog' => get_current_blog_id(), 'user' => get_current_user_id() );
+		switch_to_blog( $fixture['events'] );
+		$rules = (array) get_option( 'rewrite_rules' );
+		$out['events'] = array(
+			'can_manage'     => function_exists( 'extrachill_events_user_can_manage_event' ) ? extrachill_events_user_can_manage_event( $owner, $main ) : 'missing',
+			'edit_post'      => user_can( $owner, 'edit_post', $main ),
+			'can_reach'      => function_exists( 'extrachill_events_user_can_reach_guest_list_page' ) ? extrachill_events_user_can_reach_guest_list_page( $main, $owner ) : 'missing',
+			'setup_url'      => function_exists( 'extrachill_events_ticket_setup_url' ) ? extrachill_events_ticket_setup_url( $main ) : 'missing',
+			'guest_rules'    => count( array_filter( array_keys( $rules ), static fn( $r ) => str_contains( $r, 'guest-list' ) ) ),
+			'rule_count'     => count( $rules ),
+			'permalink'      => get_option( 'permalink_structure' ),
+			'is_events_site' => function_exists( 'ec_is_events_site' ) ? ec_is_events_site() : 'missing',
+			'roles'          => get_userdata( $owner ) ? get_userdata( $owner )->roles : null,
+			'post_author'    => (int) get_post_field( 'post_author', $main ),
+		);
+		restore_current_blog();
+		switch_to_blog( $fixture['shop'] );
+		$seller = array( 'type' => 'venue', 'id' => (int) $fixture['venue'] );
+		$out['shop'] = array(
+			'credential'  => function_exists( 'ec_commerce_credential' ) ? '' !== ec_commerce_credential( 'stripe', 'secret_key' ) : 'missing',
+			'dm_base'     => class_exists( '\\DataMachine\\Core\\OAuth\\BaseAuthProvider' ),
+			'autoload'    => defined( 'EXTRACHILL_SHOP_PLUGIN_DIR' ) ? file_exists( EXTRACHILL_SHOP_PLUGIN_DIR . 'vendor/autoload.php' ) : 'missing',
+			'init'        => function_exists( 'extrachill_shop_stripe_init' ) ? extrachill_shop_stripe_init() : 'missing',
+			'record'      => function_exists( 'extrachill_shop_get_seller_stripe_account_record' ) ? extrachill_shop_get_seller_stripe_account_record( $seller ) : 'missing',
+			'can_receive' => function_exists( 'extrachill_shop_seller_can_receive_payments' ) ? extrachill_shop_seller_can_receive_payments( $seller ) : 'missing',
+			'canonical'   => function_exists( 'extrachill_shop_get_canonical_seller' ) ? extrachill_shop_get_canonical_seller( $seller ) : 'missing',
+		);
+		restore_current_blog();
+		$log = get_site_option( 'ticket_night_browser', array() );
+		$log[ 'probe_' . get_current_blog_id() ] = $out;
+		update_site_option( 'ticket_night_browser', $log );
+		wp_send_json( $out );
+	}
 	if ( 'data' === $action ) {
 		wp_send_json( array( 'event' => $event, 'venue' => $fixture['venue'], 'session' => ticket_night_session( $key )['id'] ?? '', 'nonce' => wp_create_nonce( 'wp_rest' ), 'user' => get_current_user_id() ) );
 	}
