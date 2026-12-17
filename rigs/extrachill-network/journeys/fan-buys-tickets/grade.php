@@ -3,7 +3,6 @@
 $fixture = get_site_option( 'fan_tickets_fixture', array() );
 $seen = get_site_option( 'fan_tickets_browser', array() );
 $known_findings = array(
-	'upfront-price' => 2606,
 	'cancel-no-ghost' => 2607,
 	'expiry-copy' => 2608,
 );

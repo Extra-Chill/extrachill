@@ -17,6 +17,10 @@ function set_transient( $key, $value, $ttl ) {
 	$GLOBALS['transients'][ $key ] = $value;
 }
 function ec_cross_site_rest_request_http( $site, $method, $route, $args = array() ) {
+	if ( str_contains( $route, 'get-ticket-checkout-prices' ) ) {
+		$GLOBALS['price_call'] = array( $site, $method, $route, $args );
+		return $GLOBALS['prices_result'];
+	}
 	$GLOBALS['owner_calls'][] = array( $site, $method, $route, $args );
 	return $GLOBALS['holds_result'] ?? array( 'held' => 0 );
 }
@@ -28,6 +32,7 @@ function esc_html__( $value, $domain = '' ) { return htmlspecialchars( $value, E
 function esc_html_e( $value, $domain = '' ) { echo esc_html__( $value ); }
 function esc_html( $value ) { return htmlspecialchars( (string) $value, ENT_QUOTES ); }
 function esc_attr( $value ) { return esc_html( $value ); }
+function wp_json_encode( $value ) { return json_encode( $value ); }
 function wp_kses_post( $value ) { return $value; }
 function wp_kses( $value, $allowed ) { check( isset( $allowed['a']['href'] ), 'Terms link allowed through kses' ); return $value; }
 function esc_url( $value ) { return htmlspecialchars( (string) $value, ENT_QUOTES ); }
@@ -70,14 +75,27 @@ require EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/data-machine-events/button-styl
 $GLOBALS['singular'] = true;
 $_GET = array();
 $GLOBALS['offer'] = array( 'enabled' => true, 'sale_open' => true, 'price_minor' => 2500, 'currency' => 'usd', 'remaining' => 3 );
+$GLOBALS['prices_result'] = array(
+	'currency' => 'usd',
+	'prices'   => array(
+		array( 'ticket_type' => 'general', 'quantity' => 1, 'subtotal_minor' => 2500, 'service_fee_minor' => 205, 'total_minor' => 2705, 'price_key' => 'usd:2500:205' ),
+		array( 'ticket_type' => 'general', 'quantity' => 2, 'subtotal_minor' => 5000, 'service_fee_minor' => 386, 'total_minor' => 5386, 'price_key' => 'usd:5000:386' ),
+	),
+);
 $html = render_checkout();
 foreach ( array( 'id="buy-tickets"', 'Buy tickets', 'USD 25.00', '3 remaining', 'max="3"', 'name="quantity"', 'name="name"', 'name="email"', 'cf-turnstile', 'class="button-primary"', 'class="ec-checkbox-row"', 'name="terms_accepted" type="checkbox" value="1" required', 'I agree to the <a href="https://extrachill.com/terms-of-service/"', 'Terms of Service</a>' ) as $expected ) {
 	check( str_contains( $html, $expected ), 'Open offer: ' . $expected );
 }
 check( array( array( 'shop', 'GET', '/wp-abilities/v1/abilities/extrachill/get-event-ticket-holds/run', array( 'user_id' => 0, 'query' => array( 'input' => array( 'event' => 42 ) ) ) ) ) === $GLOBALS['owner_calls'], 'Holds read from Shop owner runtime' );
+check( array( 'shop', 'GET', '/wp-abilities/v1/abilities/extrachill/get-ticket-checkout-prices/run', array( 'user_id' => 0, 'query' => array( 'input' => array( 'event' => 42 ) ) ) ) === $GLOBALS['price_call'], 'Prices read from Shop without buyer data' );
+check( str_contains( $html, 'Ticket subtotal: <span data-ticket-subtotal>USD 25.00' ), 'Initial subtotal is server rendered' );
+check( str_contains( $html, 'Service fee: <span data-ticket-fee>USD 2.05' ), 'Initial fee is server rendered' );
+check( str_contains( $html, 'Total: <span data-ticket-total>USD 27.05' ), 'Initial total is server rendered' );
+check( str_contains( $html, 'usd:5000:386' ), 'Alternate quantity is available for instant updates' );
 check( 1 === substr_count( $html, 'class="button-primary"' ), 'Checkout exposes only one primary action' );
 check( str_contains( $html, '<summary class="button-secondary">' ), 'Disclosure does not compete with purchase' );
-check( str_contains( $html, '<button class="button-primary" type="submit">Buy tickets' ), 'Purchase is primary' );
+check( str_contains( $html, '<button class="button-primary" type="submit" disabled>Buy tickets' ), 'Purchase is primary and stays disabled until the script is ready' );
+check( str_contains( $html, 'You’ll pay on Stripe.' ), 'The next step is named before leaving the site' );
 check( in_array( 'button-primary', extrachill_events_add_ticket_button_classes( array(), 42, 'upcoming' ), true ), 'External ticket link is primary when shown' );
 check( in_array( 'button-tertiary', extrachill_events_add_calendar_toggle_button_classes( array() ), true ), 'Calendar is tertiary' );
 check( in_array( 'button-tertiary', extrachill_events_add_more_info_button_classes( array() ), true ), 'More Info is tertiary' );
@@ -92,6 +110,7 @@ $GLOBALS['transients'] = array();
 $GLOBALS['holds_result'] = array( 'held' => 2 );
 $html = render_checkout();
 check( str_contains( $html, '1 remaining' ) && str_contains( $html, 'max="1"' ), 'Partial holds reduce display and quantity max' );
+check( ! str_contains( $html, 'usd:5000:386' ), 'Prices outside the remaining quantity cannot be selected' );
 check( 3 === $GLOBALS['offer']['remaining'] && $GLOBALS['offer']['sale_open'], 'Committed offer contract unchanged' );
 $GLOBALS['transients'] = array();
 $GLOBALS['holds_result'] = array( 'held' => 3 );
@@ -180,6 +199,10 @@ $GLOBALS['offer']        = array(
 );
 $html = render_checkout();
 check( 'FRIENDS' === $GLOBALS['offer_input']['code'], 'Entered code is trimmed, upper-cased and sent to the offer' );
+check( 'FRIENDS' === $GLOBALS['price_call'][3]['query']['input']['code'], 'Shop prices the applied code' );
+check( str_contains( $html, 'data-ticket-prices hidden' ), 'Mismatched price data is not shown' );
+$GLOBALS['prices_result'] = new WP_Error();
+check( str_contains( render_checkout(), 'No price is available for this selection.' ), 'Shop errors do not show an incomplete price' );
 check( str_contains( $html, 'Code FRIENDS applied.' ), 'Applied code is confirmed' );
 check( str_contains( $html, 'name="code" value="FRIENDS"' ), 'Checkout form carries the code' );
 check( str_contains( $html, 'GA · USD 12.00' ) && str_contains( $html, '(was USD 15.00)' ), 'Discounted type shows its old price' );

@@ -23,21 +23,16 @@ function extrachill_shop_start_ticket_checkout( array $input ) {
 	if ( true !== ( $input['terms_accepted'] ?? null ) ) {
 		return extrachill_shop_ticket_terms_required_error();
 	}
-	$terms       = array(
+	$terms   = array(
 		'terms_accepted_at' => gmdate( 'Y-m-d\TH:i:s\Z' ),
 		'terms_version'     => extrachill_shop_legal_document( 'terms', 'version' ),
 	);
-	$buyer       = get_current_user_id();
-	$entered     = strtoupper( trim( (string) ( $input['code'] ?? '' ) ) );
-	$offer_input = array( 'event' => $input['event'] );
-	if ( '' !== $entered ) {
-		$offer_input['code'] = $entered;
-	}
-	$offer = extrachill_shop_execute_owner_ability( 'events', 'extrachill/get-event-ticket-offer', 'GET', $offer_input );
+	$buyer   = get_current_user_id();
+	$entered = strtoupper( trim( (string) ( $input['code'] ?? '' ) ) );
+	$offer   = extrachill_shop_ticket_checkout_offer( (int) $input['event'], $entered, $buyer );
 	if ( is_wp_error( $offer ) ) {
-		return $offer; }
-	if ( empty( $offer['enabled'] ) || empty( $offer['sale_open'] ) ) {
-		return new WP_Error( 'ticket_sale_closed', 'Ticket sales are closed.', array( 'status' => 409 ) ); }
+		return $offer;
+	}
 	$priced = extrachill_shop_ticket_checkout_type( $offer, (string) ( $input['ticket_type'] ?? '' ), '' !== $entered );
 	if ( is_wp_error( $priced ) ) {
 		return $priced; }
@@ -65,24 +60,13 @@ function extrachill_shop_start_ticket_checkout( array $input ) {
 		return new WP_Error( 'seller_payments_unavailable', 'Seller cannot receive payments.', array( 'status' => 409 ) ); }
 	$unit_price = $ticket['unit_price_minor'];
 	if ( ! is_int( $unit_price ) || $unit_price < 1 ) {
-		return new WP_Error( 'invalid_ticket_price', 'Invalid ticket price.' ); }
-	// The buyer pays the Service fee; the venue nets the subtotal. The
-	// application fee depends on who pays processing (see extrachill_commerce_ticket_fee()).
-	// Rates resolve for this show and seller: global, then any seller and event override.
-	// A code lowers the subtotal, and fees follow what the buyer actually pays.
-	$subtotal  = $unit_price * $input['quantity'];
+		return new WP_Error( 'invalid_ticket_price', 'Invalid ticket price.' );
+	}
 	$fee_payer = extrachill_shop_get_seller_fee_payer( $seller );
-	$fees      = extrachill_commerce_fee( 'extrachill_ticket', $subtotal, $seller, $input['quantity'], $fee_payer, array( 'event_id' => (int) $offer['event_id'] ) );
-
-	$amounts = array(
-		'subtotal_minor'        => $subtotal,
-		'service_fee_minor'     => $fees['buyer_fee'],
-		'total_minor'           => $subtotal + $fees['buyer_fee'],
-		'application_fee_minor' => $fees['application_fee'],
-		'currency'              => $offer['currency'],
-		// Who the application fee assumed pays processing: `account` or `platform`.
-		'processing_payer'      => extrachill_commerce_processing_payer( $fee_payer ),
-	);
+	$amounts   = extrachill_shop_ticket_checkout_amounts( $offer, $seller, $unit_price, $input['quantity'], $fee_payer );
+	if ( isset( $input['expected_price'] ) && extrachill_shop_ticket_price_key( $amounts ) !== $input['expected_price'] ) {
+		return new WP_Error( 'ticket_price_changed', __( 'The ticket price has changed. Refresh this page to see the new price before you pay.', 'extrachill-shop' ), array( 'status' => 409 ) );
+	}
 
 	$expires_at = time() + EXTRACHILL_SHOP_TICKET_HOLD_SECONDS;
 	$order      = extrachill_shop_create_ticket_order( array(
@@ -139,12 +123,12 @@ function extrachill_shop_start_ticket_checkout( array $input ) {
 			),
 		),
 	);
-	if ( $fees['buyer_fee'] > 0 ) {
+	if ( $amounts['service_fee_minor'] > 0 ) {
 		$items[] = array(
 			'quantity'   => 1,
 			'price_data' => array(
 				'currency'     => $offer['currency'],
-				'unit_amount'  => $fees['buyer_fee'],
+				'unit_amount'  => $amounts['service_fee_minor'],
 				'product_data' => array( 'name' => 'Service fee' ),
 			),
 		); }
@@ -155,7 +139,7 @@ function extrachill_shop_start_ticket_checkout( array $input ) {
 			'customer_email'      => $input['email'],
 			'metadata'            => $metadata,
 			'payment_intent_data' => array(
-				'application_fee_amount' => $fees['application_fee'],
+				'application_fee_amount' => $amounts['application_fee_minor'],
 				'metadata'               => $metadata,
 			),
 			'success_url'         => add_query_arg( 'tickets', 'success', $offer['url'] ) . '&session_id={CHECKOUT_SESSION_ID}',
@@ -174,6 +158,98 @@ function extrachill_shop_start_ticket_checkout( array $input ) {
 	return array(
 		'checkout_url' => $session->url,
 		'session_id'   => $session->id,
+	);
+}
+
+/** Read the current public offer from Events, the inventory and code owner. */
+function extrachill_shop_ticket_checkout_offer( int $event_id, string $code, int $buyer ) {
+	$input = array( 'event' => $event_id );
+	if ( '' !== $code ) {
+		$input['code'] = $code;
+	}
+	$offer = extrachill_shop_execute_owner_ability( 'events', 'extrachill/get-event-ticket-offer', 'GET', $input, $buyer );
+	if ( is_wp_error( $offer ) ) {
+		return $offer;
+	}
+	if ( empty( $offer['enabled'] ) || empty( $offer['sale_open'] ) ) {
+		return new WP_Error( 'ticket_sale_closed', 'Ticket sales are closed.', array( 'status' => 409 ) );
+	}
+	return $offer;
+}
+
+/**
+ * The minor-unit amounts for a ticket checkout. The buyer preview, the
+ * WooCommerce order and the Stripe line items all come from this one call.
+ *
+ * The buyer pays the Service fee; the venue nets the subtotal. The
+ * application fee depends on who pays processing (see extrachill_commerce_ticket_fee()).
+ * Rates resolve for this show and seller: global, then any seller and event override.
+ * A code lowers the subtotal, and fees follow what the buyer actually pays.
+ *
+ * @param array  $offer      Events ticket offer (`event_id`, `currency`).
+ * @param array  $seller     Validated seller reference.
+ * @param int    $unit_price Unit price in minor units, after any code.
+ * @param int    $quantity   Tickets in the order.
+ * @param string $fee_payer  Who pays processing; only changes the application fee.
+ * @return array
+ */
+function extrachill_shop_ticket_checkout_amounts( array $offer, array $seller, int $unit_price, int $quantity, string $fee_payer = '' ): array {
+	$subtotal = $unit_price * $quantity;
+	$fees     = extrachill_commerce_fee( 'extrachill_ticket', $subtotal, $seller, $quantity, $fee_payer, array( 'event_id' => (int) $offer['event_id'] ) );
+	return array(
+		'subtotal_minor'        => $subtotal,
+		'service_fee_minor'     => $fees['buyer_fee'],
+		'total_minor'           => $subtotal + $fees['buyer_fee'],
+		'application_fee_minor' => $fees['application_fee'],
+		'currency'              => $offer['currency'],
+		// Who the application fee assumed pays processing: `account` or `platform`.
+		'processing_payer'      => extrachill_commerce_processing_payer( $fee_payer ),
+	);
+}
+
+/** A buyer-facing price version, not an authorization token. */
+function extrachill_shop_ticket_price_key( array $amounts ): string {
+	return $amounts['currency'] . ':' . $amounts['subtotal_minor'] . ':' . $amounts['service_fee_minor'];
+}
+
+/**
+ * Public prices for all selectable quantities, without creating a hold or calling Stripe.
+ * The processing payer only affects the application fee, which is not returned here.
+ */
+function extrachill_shop_get_ticket_checkout_prices( array $input ) {
+	$entered = strtoupper( trim( (string) ( $input['code'] ?? '' ) ) );
+	$offer   = extrachill_shop_ticket_checkout_offer( (int) $input['event'], $entered, 0 );
+	if ( is_wp_error( $offer ) ) {
+		return $offer;
+	}
+	$seller = extrachill_shop_validate_seller_ref( $offer['seller'] );
+	if ( is_wp_error( $seller ) ) {
+		return $seller;
+	}
+	$prices = array();
+	$types  = $offer['ticket_types'] ?? array( array( 'id' => EXTRACHILL_SHOP_DEFAULT_TICKET_TYPE ) );
+	foreach ( $types as $type ) {
+		$priced = extrachill_shop_ticket_checkout_type( $offer, (string) $type['id'], '' !== $entered );
+		if ( is_wp_error( $priced ) || $priced['ticket']['unit_price_minor'] < 1 ) {
+			continue;
+		}
+		$ticket = $priced['ticket'];
+		$limit  = min( 10, $offer['remaining'] ?? 10, $ticket['remaining'] ?? 10 );
+		for ( $quantity = 1; $quantity <= $limit; ++$quantity ) {
+			$amounts  = extrachill_shop_ticket_checkout_amounts( $offer, $seller, $ticket['unit_price_minor'], $quantity );
+			$prices[] = array(
+				'ticket_type'       => $ticket['id'],
+				'quantity'          => $quantity,
+				'subtotal_minor'    => $amounts['subtotal_minor'],
+				'service_fee_minor' => $amounts['service_fee_minor'],
+				'total_minor'       => $amounts['total_minor'],
+				'price_key'         => extrachill_shop_ticket_price_key( $amounts ),
+			);
+		}
+	}
+	return array(
+		'currency' => $offer['currency'],
+		'prices'   => $prices,
 	);
 }
 

@@ -224,10 +224,17 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 
 - **In-person confirmation:** The WooCommerce order confirmation shows a handoff receipt with the purchased item, size when applicable, amount, payment time and order number once the order is recorded as paid. If the buyer returns before the Stripe webhook is processed, the screen asks them to refresh rather than showing “Paid” prematurely.
 
+### `extrachill/get-ticket-checkout-prices`
+
+- **Purpose:** Show buyers the ticket subtotal, service fee and total before they leave Events for Stripe.
+- **Input:** `event` (integer, required), `code` (string, optional, max 32).
+- **Output:** `{ currency, prices }`, where each price gives `ticket_type`, `quantity` (1–10), `subtotal_minor`, `service_fee_minor`, `total_minor` and `price_key`. Prices use the same fee calculation as checkout, including discounts and seller and event overrides.
+- **Exposure:** Public, read-only `GET` through the core ability runner. No holds, orders or Stripe sessions are created. Checkout still validates availability and any code use limit.
+
 ### `extrachill/start-ticket-checkout`
 
 - **Purpose:** Start a seller-settled Stripe Checkout session for event tickets.
-- **Input:** `event` (integer, required, minimum 1), `quantity` (integer, required, 1–10), `name` (string, required, 1–200 characters), `email` (string, required, email format), `terms_accepted` (boolean; must be true or the ability returns the `terms_required` error), `ticket_type` (string, optional when the show sells one type, max 40), `code` (string, optional, max 32, case-insensitive).
+- **Input:** `event` (integer, required, minimum 1), `quantity` (integer, required, 1–10), `name` (string, required, 1–200 characters), `email` (string, required, email format), `terms_accepted` (boolean; must be true or the ability returns the `terms_required` error), `ticket_type` (string, optional when the show sells one type, max 40), `code` (string, optional, max 32, case-insensitive), `expected_price` (optional price key from `extrachill/get-ticket-checkout-prices`). If the supplied price differs from the current price, checkout returns `ticket_price_changed` (409) before creating an order or Stripe session.
 - **Output:** `{ checkout_url, session_id }`.
 - **Permission:** `__return_true`. Admission (Turnstile and rate limiting) is enforced by the API route, not by the ability.
 - **Exposure:** `show_in_rest` **false**, so the core ability REST runner can't reach it. Route `POST /extrachill/v1/events/tickets/checkout` runs it locally ([ticket checkout route](../../extrachill-api/docs/routes/events/ticket-checkout.md)).

@@ -680,6 +680,49 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$GLOBALS['test_options']['extrachill_shop_stripe_seller_venue:9911']['status'] = 'restricted';
 		$this->assertSame( 'seller_payments_unavailable', $this->checkout()->get_error_code() );
 	}
+	public function test_checkout_prices_match_discounted_stripe_line_items_and_order(): void {
+		$GLOBALS['ticket_offer']['ticket_types'] = array(
+			array( 'id' => 'ga', 'name' => 'GA', 'price_minor' => 1000, 'unit_price_minor' => 1000, 'remaining' => null, 'code_applies' => false ),
+			array( 'id' => 'vip', 'name' => 'VIP', 'price_minor' => 2000, 'unit_price_minor' => 1500, 'remaining' => 2, 'code_applies' => true ),
+		);
+		$GLOBALS['ticket_offer']['code'] = array( 'code' => 'FRIENDS' );
+		$GLOBALS['test_blog_options'][3]['extrachill_shop_fee_seller_venue:9911'] = array( 'ticket_buyer_fee_per_ticket_minor' => 75 );
+		$GLOBALS['test_post_meta'][101]['_extrachill_commerce_fee_override'] = array(
+			'ticket_buyer_fee_flat_minor' => 30,
+			'ticket_buyer_fee_percent'    => 3,
+			'processing_percent'          => 0,
+			'processing_fixed_minor'      => 0,
+		);
+		extrachill_shop_register_ticket_abilities();
+		$ability = $GLOBALS['test_abilities']['extrachill/get-ticket-checkout-prices'];
+		$this->assertTrue( $ability['meta']['annotations']['readonly'] );
+		$preview = call_user_func( $ability['execute_callback'], array( 'event' => 101, 'code' => 'friends' ) );
+		$this->assertSame( array( 'input' => array( 'event' => 101, 'code' => 'FRIENDS' ) ), $GLOBALS['test_owner_calls'][0]['args']['query'] );
+		$this->assertSame( 'usd', $preview['currency'] );
+		$this->assertCount( 2, $preview['prices'], 'Only the matching type and available quantities are priced.' );
+		$this->assertSame( 1650, $preview['prices'][0]['total_minor'] );
+		$price = $preview['prices'][1];
+		$this->assertSame( array( 'ticket_type' => 'vip', 'quantity' => 2, 'subtotal_minor' => 3000, 'service_fee_minor' => 270, 'total_minor' => 3270, 'price_key' => 'usd:3000:270' ), $price );
+		$this->assertSame( array(), $GLOBALS['test_orders'] );
+		$this->assertSame( array(), $GLOBALS['test_stripe_status_calls'] );
+		$this->assertNull( $GLOBALS['ticket_session_request'] );
+
+		$this->checkout( array( 'ticket_type' => 'vip', 'code' => 'FRIENDS', 'expected_price' => $price['price_key'] ) );
+		$items = $GLOBALS['ticket_session_request'][0]['line_items'];
+		$this->assertSame( $price['subtotal_minor'], $items[0]['quantity'] * $items[0]['price_data']['unit_amount'] );
+		$this->assertSame( $price['service_fee_minor'], $items[1]['price_data']['unit_amount'] );
+		$this->assertSame( $price['total_minor'], extrachill_shop_ticket_order_amounts( $this->order() )['total_minor'] );
+	}
+
+	public function test_checkout_rejects_changed_price_before_creating_an_order_or_session(): void {
+		$preview = extrachill_shop_get_ticket_checkout_prices( array( 'event' => 101 ) );
+		$GLOBALS['test_post_meta'][101]['_extrachill_commerce_fee_override'] = array( 'ticket_buyer_fee_flat_minor' => 50 );
+		$result = $this->checkout( array( 'expected_price' => $preview['prices'][1]['price_key'] ) );
+		$this->assertSame( 'ticket_price_changed', $result->get_error_code() );
+		$this->assertSame( array(), $GLOBALS['test_orders'] );
+		$this->assertNull( $GLOBALS['ticket_session_request'] );
+	}
+
 	public function test_checkout_charges_the_event_fee_override_and_orders_keep_their_fee(): void {
 		// #1698: a zero-fee show (a memorial): no Service fee, no application fee.
 		$GLOBALS['test_post_meta'][101]['_extrachill_commerce_fee_override'] = array(
@@ -690,7 +733,9 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 			'processing_percent'                => 0,
 			'processing_fixed_minor'            => 0,
 		);
-		$this->checkout();
+		$preview = extrachill_shop_get_ticket_checkout_prices( array( 'event' => 101 ) );
+		$this->assertSame( 0, $preview['prices'][1]['service_fee_minor'] );
+		$this->checkout( array( 'expected_price' => $preview['prices'][1]['price_key'] ) );
 		list( $params ) = $GLOBALS['ticket_session_request'];
 		$this->assertCount( 1, $params['line_items'], 'No Service fee line.' );
 		$this->assertSame( 0, $params['payment_intent_data']['application_fee_amount'] );

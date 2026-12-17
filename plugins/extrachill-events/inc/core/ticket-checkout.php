@@ -173,6 +173,25 @@ function extrachill_events_checkout_offer_types( array $offer ): array {
 	);
 }
 
+/** Read the buyer-facing price breakdown from Shop, without buyer details. */
+function extrachill_events_checkout_prices( int $post_id, string $code, string $currency ): array {
+	$input = array( 'event' => $post_id );
+	if ( '' !== $code ) {
+		$input['code'] = $code;
+	}
+	// The Shop ability is readonly, so the core ability runner exposes it on GET.
+	$result = function_exists( 'ec_cross_site_rest_request_http' ) ? ec_cross_site_rest_request_http(
+		'shop',
+		'GET',
+		'/wp-abilities/v1/abilities/extrachill/get-ticket-checkout-prices/run',
+		array(
+			'user_id' => 0,
+			'query'   => array( 'input' => $input ),
+		)
+	) : null;
+	return is_array( $result ) && ( $result['currency'] ?? null ) === $currency && is_array( $result['prices'] ?? null ) ? $result['prices'] : array();
+}
+
 /** Point buyers to Shop without passing any ticket or buyer information. */
 function extrachill_events_render_lost_tickets_link(): void {
 	$shop = function_exists( 'ec_get_site_url' ) ? ec_get_site_url( 'shop' ) : '';
@@ -239,6 +258,7 @@ function extrachill_events_render_ticket_checkout( $post_id, $ticket_url = '', $
 	$maximum         = null === $available ? 10 : min( 10, (int) $available );
 	$is_partner_rsvp = function_exists( 'ec_events_is_partner_rsvp' ) && ec_events_is_partner_rsvp( (int) $post_id, $timing );
 	$purchase_class  = 'past' === $timing || $is_partner_rsvp ? 'button-secondary' : 'button-primary';
+	$prices          = extrachill_events_checkout_prices( (int) $post_id, (string) ( $offer['code']['code'] ?? '' ), $offer['currency'] );
 	include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/ticket-checkout.php';
 }
 add_action( 'data_machine_events_action_buttons', 'extrachill_events_render_ticket_checkout', 7, 3 );
@@ -296,7 +316,7 @@ function extrachill_events_enqueue_ticket_checkout() {
 	if ( ! is_singular( 'data_machine_events' ) || ! function_exists( 'ec_is_events_site' ) || ! ec_is_events_site() || 'success' === extrachill_events_ticket_return_state() ) {
 		return;
 	}
-	$offer = extrachill_events_checkout_offer( get_queried_object_id() );
+	$offer = extrachill_events_checkout_offer( get_queried_object_id(), extrachill_events_checkout_entered_code() );
 	if ( ! is_array( $offer ) || empty( $offer['sale_open'] ) || ! function_exists( 'ec_get_site_url' ) ) {
 		return;
 	}
