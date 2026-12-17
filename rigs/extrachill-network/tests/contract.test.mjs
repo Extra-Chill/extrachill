@@ -484,6 +484,33 @@ try {
   assert.ok(artistSteps.findIndex((step) => step.metadata.kind === 'journey-seed') < artistSteps.indexOf(personaStep));
   assert.equal(artistSteps.at(-1).metadata.kind, 'journey-grade');
 
+  const ticketWeb = await buildRecipe({ extrachill_journeys: ['ticket-night', 'ticket-web'] }, packageRoot);
+  const webSteps = ticketWeb.workflow.steps.filter((step) => step.metadata?.journey === 'ticket-web');
+  const webSeed = webSteps.findIndex((step) => step.metadata.kind === 'journey-seed');
+  const webBrowser = webSteps.findIndex((step) => step.metadata.step === 'initial-event');
+  assert.ok(webSeed >= 0 && webSeed < webBrowser, 'ticket-web seeds before opening the browser');
+  assert.equal(webSteps.at(-1).metadata.kind, 'journey-grade');
+  const webIds = webSteps.map((step) => step.metadata.step);
+  for (const phase of ['initial', 'repriced', 'sold-out', 'cancelled']) {
+    for (const surface of ['event', 'calendar', 'city', 'venue', 'artist', 'link', 'near', 'machine']) {
+      assert.ok(webIds.includes(`${phase}-${surface}`), `ticket-web includes ${phase}-${surface}`);
+    }
+  }
+  assert.equal(ticketWeb.inputs.mounts.filter((mount) => mount.source === path.join(packageRoot, 'journeys/ticket-night/stripe.php')).length, 1, 'shared Stripe fake is mounted exactly once');
+
+  const fan = await buildRecipe({ extrachill_journeys: ['ticket-night', 'fan-buys-tickets'] }, packageRoot);
+  const fanSteps = fan.workflow.steps.filter((step) => step.metadata?.journey === 'fan-buys-tickets');
+  assert.equal(fanSteps.filter((step) => step.metadata.kind === 'journey-seed').length, 1);
+  assert.equal(fanSteps.at(-1).metadata.kind, 'journey-grade');
+  for (const id of ['discover-calendar', 'discover-venue', 'discover-artist', 'validation', 'pay-and-refresh', 'open-mailed-pass', 'cancel-and-retry', 'expiry', 'show-sold', 'show-past', 'show-cancelled', 'desktop-signup']) {
+    const step = fanSteps.find((entry) => entry.metadata.step === id);
+    assert.equal(step?.command, 'wordpress.browser-actions', `fan-buys-tickets includes ${id}`);
+    assert.ok(step.args.includes('network-policy=block') && !step.args.some((arg) => arg.startsWith('auth=')));
+  }
+  for (const file of ['stripe.php', 'loopback.php']) {
+    assert.equal(fan.inputs.mounts.filter((mount) => mount.source?.endsWith(`/journeys/ticket-night/${file}`)).length, 1);
+  }
+
   const venueSelling = await buildRecipe({ extrachill_journeys: ['venue-starts-selling'] }, packageRoot);
   const sellingSteps = venueSelling.workflow.steps.filter((step) => step.metadata?.journey === 'venue-starts-selling');
   assert.ok(sellingSteps.findIndex((step) => step.metadata.kind === 'journey-seed') >= 0);

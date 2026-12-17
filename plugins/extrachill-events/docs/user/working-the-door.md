@@ -46,7 +46,7 @@ Under each name is one small line saying where it came from:
 
 Each name has a green **Check in** button. Tap it and the name gets a ✓ and a green **Checked in**, and the counts go up. People who are checked in fade back and move to the end of their list the next time the page loads. **Find a name** still finds them.
 
-To take someone off before they check in, tap **More** next to their name, then **Remove**.
+To take a guest list pass off before check-in, tap **More** next to their name, then **Remove**. Paid tickets can't be removed this way; a seller can refund the order from the **Tickets** tab in Venue settings. A paid order can't be refunded after anyone on it checks in.
 
 ## One Name, Several Tickets
 

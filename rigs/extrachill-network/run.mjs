@@ -247,6 +247,62 @@ add_filter(
 \t\treturn $query;
 \t}
 );
+
+/*
+ * 5. SQLite has no MySQL SUBSTRING_INDEX(), which the calendar's Near Me
+ *    radius query uses to split venue coordinates. Register it on this
+ *    connection with MySQL's semantics so the query runs as it does on MySQL.
+ */
+( static function () {
+\tglobal $wpdb;
+\t$driver = is_object( $wpdb ) ? $wpdb->dbh : null;
+\tif ( ! is_object( $driver ) || ! method_exists( $driver, 'get_connection' ) ) {
+\t\treturn;
+\t}
+\t$pdo = $driver->get_connection()->get_pdo();
+\t$substring_index = static function ( $value, $delimiter, $count ) {
+\t\tif ( null === $value || null === $delimiter || null === $count ) {
+\t\t\treturn null;
+\t\t}
+\t\t$value = (string) $value;
+\t\t$count = (int) $count;
+\t\tif ( '' === (string) $delimiter || 0 === $count ) {
+\t\t\treturn '';
+\t\t}
+\t\t$parts = explode( (string) $delimiter, $value );
+\t\tif ( abs( $count ) >= count( $parts ) ) {
+\t\t\treturn $value;
+\t\t}
+\t\treturn implode( (string) $delimiter, $count > 0 ? array_slice( $parts, 0, $count ) : array_slice( $parts, $count ) );
+\t};
+\tif ( method_exists( $pdo, 'createFunction' ) ) {
+\t\t$pdo->createFunction( 'SUBSTRING_INDEX', $substring_index, 3 );
+\t} else {
+\t\t$pdo->sqliteCreateFunction( 'SUBSTRING_INDEX', $substring_index, 3 );
+\t}
+} )();
+
+/*
+ * 6. The SQLite translator handles DATE_SUB()/DATE_ADD() but not bare
+ *    "<column> - INTERVAL <expr> HOUR" arithmetic, which the calendar's
+ *    late-night date buckets use. Rewrite it to the equivalent function form.
+ */
+add_filter(
+\t'query',
+\tstatic function ( $query ) {
+\t\t// Reads only: a write may carry this text inside serialized data.
+\t\tif ( ! is_string( $query ) || false === stripos( $query, 'INTERVAL' ) || ! preg_match( '/^\\s*SELECT\\b/i', $query ) ) {
+\t\t\treturn $query;
+\t\t}
+\t\treturn preg_replace_callback(
+\t\t\t'/([A-Za-z_][\\w.\`]*)\\s*([-+])\\s*INTERVAL\\s+(\\d+|\\((?:[^()]|\\([^()]*\\))*\\))\\s+(SECOND|MINUTE|HOUR|DAY)\\b/i',
+\t\t\tstatic function ( $m ) {
+\t\t\t\treturn ( '-' === $m[2] ? 'DATE_SUB(' : 'DATE_ADD(' ) . $m[1] . ', INTERVAL ' . $m[3] . ' ' . $m[4] . ')';
+\t\t\t},
+\t\t\t$query
+\t\t);
+\t}
+);
 `;
 }
 
@@ -728,11 +784,24 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
   // Turnstile bypass filter, a provider HTTP stub, ...) lives entirely
   // inside the journey's own file, never in this rig.
   const journeyFixtureMuPluginMounts = [];
+<<<<<<< HEAD
+  const mountedFixtures = new Set();
   for (const { journey, dir } of journeys) {
     for (const file of journey.fixtureMuPlugins ?? []) {
+      const source = path.join(dir, file);
+      if (mountedFixtures.has(source)) continue;
+      mountedFixtures.add(source);
+=======
+  const mountedJourneyFixtures = new Set();
+  for (const { journey, dir } of journeys) {
+    for (const file of journey.fixtureMuPlugins ?? []) {
+      const source = path.join(dir, file);
+      if (mountedJourneyFixtures.has(source)) continue;
+      mountedJourneyFixtures.add(source);
+>>>>>>> origin/main
       journeyFixtureMuPluginMounts.push({
         type: 'file',
-        source: path.join(dir, file),
+        source,
         target: `/wordpress/wp-content/mu-plugins/journey-${journey.id}-${path.basename(file)}`,
         mode: 'readonly',
         metadata: { kind: 'journey-fixture-mu-plugin', journey: journey.id, file },
@@ -818,7 +887,7 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
           source: sandboxCompatPath,
           target: `/wordpress/wp-content/mu-plugins/${SANDBOX_COMPAT_MU_PLUGIN_FILENAME}`,
           mode: 'readonly',
-          metadata: { kind: 'extrachill-network-sandbox-compat', generated: true, note: 'http/https URL resolution, Redis-less rate-limiter stores, SQLite advisory-lock answers; see run.mjs sandboxCompatMuPluginSource.' },
+          metadata: { kind: 'extrachill-network-sandbox-compat', generated: true, note: 'http/https URL resolution, Redis-less rate-limiter stores, SQLite advisory-lock answers, SUBSTRING_INDEX and INTERVAL arithmetic; see run.mjs sandboxCompatMuPluginSource.' },
         },
         {
           type: 'file',
