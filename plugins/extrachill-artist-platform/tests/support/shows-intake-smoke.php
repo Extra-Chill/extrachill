@@ -22,8 +22,8 @@ function esc_url( $text ) { return htmlspecialchars( $text ); }
 function ec_cross_site_rest_request( ...$args ) {
 	return array(
 		'taxonomy' => 'artist', 'found' => true, 'term_id' => 8, 'term_slug' => 'band',
-		'upcoming' => 12 === $args[3]['query']['input']['artist_term_id'] ? array( array( 'title' => 'Next show', 'permalink' => 'https://events.example.test/show' ) ) : array(),
-		'past' => 11 === $args[3]['query']['input']['artist_term_id'] ? array( array( 'title' => 'Old show', 'permalink' => 'https://events.example.test/old' ) ) : array(),
+		'upcoming' => 12 === $args[3]['body']['input']['artist_term_id'] ? array( array( 'title' => 'Next show', 'permalink' => 'https://events.example.test/show' ) ) : array(),
+		'past' => 11 === $args[3]['body']['input']['artist_term_id'] ? array( array( 'title' => 'Old show', 'permalink' => 'https://events.example.test/old' ) ) : array(),
 	);
 }
 if ( in_array( '--helper', $argv, true ) ) {
