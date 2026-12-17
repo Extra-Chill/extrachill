@@ -82,8 +82,12 @@ if ( ! $server instanceof EC_Rig_Loopback_REST_Server ) {
 }
 $server->serve_request( substr( $request['path'], strlen( '/wp-json' ) ) ?: '/' );
 $body = ob_get_clean();
-echo json_encode( array(
+// Reply through a file: the Playground CLI can drop a child's stdout pipe.
+$reply = json_encode( array(
 	'code'    => $server->response_code,
 	'headers' => $server->response_headers,
 	'body'    => base64_encode( $body ),
 ), JSON_THROW_ON_ERROR );
+if ( strlen( $reply ) !== file_put_contents( $argv[1] . '.reply', $reply ) ) {
+	exit( 1 );
+}

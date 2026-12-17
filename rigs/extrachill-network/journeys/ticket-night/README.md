@@ -20,14 +20,16 @@ worker after issuance so the check does not depend on sandbox cron. Browser
 egress remains limited to the two rig hosts. The redirected Stripe URL is
 observed before the browser hits that fence, not visited on the real service.
 
-`loopback.php` is temporary until [#2572](https://github.com/Extra-Chill/extrachill/issues/2572).
-It never sends a real request to `127.0.0.1`. It allows only the two fixture
-hosts and enumerated REST routes, boots the target site's plugins in child
-PHP, and preserves the method, signature and body. Unexpected loopback
-requests and recursion past four child requests fail closed. The bridge does
-not change methods to make broken product requests work. The child writes
-its reply to a private file, because Playground's `proc_open` pipe can return
-before a slow child (Shop boots WooCommerce) writes.
+Cross-site requests go through the rig's loopback bridge
+(`compat/loopback.php`, #2572), which serves `127.0.0.1` REST requests in a
+child PHP process and never sends a real request. Its worker writes the reply
+to a private file, because Playground's `proc_open` pipe can return before a
+slow child (Shop boots WooCommerce) writes. The journey's `loopback.php` only
+records failed loopback replies for the grade; it never sends.
+
+The Stripe fake keeps each charge's refund and dispute state, set by the
+browser bridge before it delivers the webhook, and serves it from
+`GET /v1/payment_intents/{id}` and `GET /v1/disputes`.
 
 The grade pins only the issue-specific outcomes for #2567–#2571 and one
 exercised #2573 finding (zero-decimal currency). The venue Tickets tab and its

@@ -78,6 +78,19 @@ add_action( 'plugins_loaded', static function () {
 				$sessions[ $match[1] ]['status'] = 'expired';
 				$result = $sessions[ $match[1] ];
 				update_option( 'ticket_night_sessions', $sessions, false );
+			} elseif ( 'GET' === strtoupper( $method ) && preg_match( '#^/v1/payment_intents/pi_(cs_ticket_night_\d+)$#D', $path, $match ) && isset( $sessions[ $match[1] ] ) ) {
+				// The charge carries the refund/dispute state the browser bridge delivered.
+				$charge = get_option( 'ticket_night_charges', array() )[ $match[1] ] ?? array();
+				$result = array(
+					'id' => 'pi_' . $match[1], 'object' => 'payment_intent', 'status' => 'succeeded', 'metadata' => $sessions[ $match[1] ]['metadata'] ?? array(),
+					'latest_charge' => array( 'id' => 'ch_' . $match[1], 'object' => 'charge', 'refunded' => ! empty( $charge['refunded'] ), 'disputed' => isset( $charge['dispute'] ), 'payment_intent' => 'pi_' . $match[1] ),
+				);
+			} elseif ( 'GET /v1/disputes' === $key ) {
+				parse_str( (string) parse_url( $url, PHP_URL_QUERY ), $query );
+				$charge_id = (string) ( $params['charge'] ?? $query['charge'] ?? '' );
+				$session_id = substr( $charge_id, 3 );
+				$dispute = get_option( 'ticket_night_charges', array() )[ $session_id ]['dispute'] ?? null;
+				$result = array( 'object' => 'list', 'url' => '/v1/disputes', 'has_more' => false, 'data' => null === $dispute ? array() : array( array( 'id' => 'dp_' . $session_id, 'object' => 'dispute', 'charge' => $charge_id, 'status' => $dispute ) ) );
 			} elseif ( 'POST /v1/refunds' === $key && ( $order = wc_get_order( (int) ( $params['metadata']['order_id'] ?? 0 ) ) ) ) {
 				$result = array( 'id' => 're_ticket_night_' . $order->get_id(), 'object' => 'refund', 'status' => 'succeeded', 'amount' => (int) round( 100 * (float) $order->get_total() ), 'created' => time(), 'metadata' => $params['metadata'] );
 			}

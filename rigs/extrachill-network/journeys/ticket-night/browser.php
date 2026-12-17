@@ -43,6 +43,16 @@ function ticket_night_deliver( string $key, string $stage ): array {
 		$type = 'dispute' === $stage ? 'charge.dispute.created' : 'charge.dispute.closed';
 		$object = array( 'object' => 'dispute', 'id' => 'dp_' . $id, 'status' => 'dispute' === $stage ? 'needs_response' : $stage ) + $payment;
 	}
+	if ( 'complete' !== $stage ) {
+		// Stripe's charge reflects the refund or dispute before its webhook arrives.
+		$charges = get_option( 'ticket_night_charges', array() );
+		if ( 'refund' === $stage ) {
+			$charges[ $id ]['refunded'] = true;
+		} else {
+			$charges[ $id ]['dispute'] = 'dispute' === $stage ? 'needs_response' : $stage;
+		}
+		update_option( 'ticket_night_charges', $charges, false );
+	}
 	$payload = wp_json_encode( array( 'id' => 'evt_' . $id . '_' . $stage, 'object' => 'event', 'type' => $type, 'account' => TICKET_NIGHT_ACCOUNT, 'data' => array( 'object' => $object ) ) );
 	$t = time();
 	$response = wp_remote_post( 'https://127.0.0.1/wp-json/extrachill/v1/shop/stripe-webhook', array( 'headers' => array(

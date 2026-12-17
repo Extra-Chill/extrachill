@@ -105,16 +105,17 @@ function ec_rig_run_loopback_child( array $request ) {
 		}
 		$process = @proc_open(
 			array( 'php', WP_CONTENT_DIR . '/ec-rig-loopback-worker.php', $tmp ),
-			array( 1 => array( 'pipe', 'w' ), 2 => array( 'file', $tmp . '.stderr', 'w' ) ),
+			array( 1 => array( 'file', $tmp . '.stdout', 'w' ), 2 => array( 'file', $tmp . '.stderr', 'w' ) ),
 			$pipes,
 			ABSPATH
 		);
 		if ( ! is_resource( $process ) ) {
 			return $error;
 		}
-		$output = stream_get_contents( $pipes[1] );
-		fclose( $pipes[1] );
-		if ( 0 !== proc_close( $process ) || false === $output ) {
+		// The worker writes its reply to a private file; see loopback-worker.php.
+		$exit   = proc_close( $process );
+		$output = is_file( $tmp . '.reply' ) ? file_get_contents( $tmp . '.reply' ) : false;
+		if ( 0 !== $exit || false === $output ) {
 			return $error;
 		}
 		$response = json_decode( $output, true );
@@ -133,8 +134,10 @@ function ec_rig_run_loopback_child( array $request ) {
 		return $error;
 	} finally {
 		unlink( $tmp );
-		if ( is_file( $tmp . '.stderr' ) ) {
-			unlink( $tmp . '.stderr' );
+		foreach ( array( '.stdout', '.stderr', '.reply' ) as $suffix ) {
+			if ( is_file( $tmp . $suffix ) ) {
+				unlink( $tmp . $suffix );
+			}
 		}
 	}
 }
