@@ -14,15 +14,12 @@ final class RoundupSharingTest extends BookingTestCase {
 	public function test_tags_are_normalized_and_capped(): void {
 		$template = new EventRoundupTemplate();
 		$begin = new ReflectionMethod( $template, 'begin_slide' );
-		$begin->setAccessible( true );
 		$begin->invoke( $template, 'day' );
 		$add = new ReflectionMethod( $template, 'add_tag' );
-		$add->setAccessible( true );
 		for ( $i = 0; $i < 25; ++$i ) {
 			$add->invoke( $template, '@user' . $i, 0.1, 0.2 );
 		}
 		$record = new ReflectionMethod( $template, 'record_slide' );
-		$record->setAccessible( true );
 		EventRoundupTemplate::$last_slides = array();
 		$record->invoke( $template, '/slide.png' );
 		$this->assertCount( 20, EventRoundupTemplate::$last_slides[0]['user_tags'] );

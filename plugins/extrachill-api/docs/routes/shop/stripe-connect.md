@@ -41,7 +41,7 @@ The raw Stripe account ID is never returned.
 
 ## POST onboarding-link
 
-Body: `seller_type`, `seller_id`. Creates the Express account when needed and returns `{ "success": true, "url": "https://connect.stripe.com/..." }`. Venue and promoter onboarding returns to the seller's Events profile.
+Body: `seller_type`, `seller_id`, optional `accept_seller_agreement` and `return_to`. Creates the Express account when needed and returns `{ "success": true, "url": "https://connect.stripe.com/..." }`. `return_to` must be an absolute HTTP(S) URL on an allowed Extra Chill network host. Without it, Stripe returns to the selected seller’s Payments tab. Expired links always return to Payments to restart onboarding, retaining `return_to`.
 
 ## POST dashboard-link
 

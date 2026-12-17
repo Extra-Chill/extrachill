@@ -98,7 +98,6 @@ class QualifyStatsReportTest extends TestCase {
 
 		try {
 			$method = new \ReflectionMethod( QualifyStatsReport::class, 'latest_rows_page' );
-			$method->setAccessible( true );
 			$rows = $method->invoke( new QualifyStatsReport(), '2025-01-01 07:00:00', 500, 123, 250 );
 
 			$this->assertSame( 125, $rows[0]['id'] );
@@ -113,7 +112,6 @@ class QualifyStatsReportTest extends TestCase {
 			$this->assertSame( array( 500, '2025-01-01 07:00:00', 123, 500, 250 ), $query['args'] );
 
 			$cutoff_method = new \ReflectionMethod( QualifyStatsReport::class, 'site_local_cutoff' );
-			$cutoff_method->setAccessible( true );
 			$cutoff = $cutoff_method->invoke( new QualifyStatsReport(), 30, strtotime( '2025-02-01 12:00:00 UTC' ) );
 			$this->assertSame( '2025-01-02 07:00:00', $cutoff );
 

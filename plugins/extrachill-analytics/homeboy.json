@@ -251,13 +251,13 @@
     }
   },
   "changelog_target": "docs/CHANGELOG.md",
-  "php_version": "8.4",
+  "php_version": "8.5",
   "extensions": {
     "wordpress": {
       "database_type": "sqlite",
-      "php": "8.4",
+      "php": "8.5",
       "settings": {
-        "wordpress_runtime_php_version": "8.4",
+        "wordpress_runtime_php_version": "8.5",
         "phpunit_no_tests": "fail",
         "runtime_wordpress_version": "7.0",
         "wp_codebox_multisite": true,

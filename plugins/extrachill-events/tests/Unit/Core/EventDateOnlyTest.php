@@ -108,7 +108,6 @@ final class EventDateOnlyTest extends BookingTestCase {
 
 		$abilities = ( new ReflectionClass( EventRoundupAbilities::class ) )->newInstanceWithoutConstructor();
 		$method    = new ReflectionMethod( EventRoundupAbilities::class, 'buildEventSummary' );
-		$method->setAccessible( true );
 		$summary = (string) $method->invoke( $abilities, $day_groups );
 
 		$this->assertStringContainsString( "- Nicky Jam @ SeaWorld Orlando\n", $summary );

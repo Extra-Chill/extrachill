@@ -159,7 +159,9 @@ function ec_artist_shows_gather( $artist_term_id ) {
 	}
 
 	$route = '/wp-abilities/v1/abilities/extrachill-events/events-by-artist/run';
-	$query = array(
+	// The adapter may record an artist-term mapping on first lookup, so it is
+	// not annotated readonly and core's run route accepts only POST for it.
+	$body = array(
 		'input' => array(
 			'artist_term_id' => $artist_term_id,
 			'scope'          => 'all',
@@ -176,7 +178,7 @@ function ec_artist_shows_gather( $artist_term_id ) {
 		return true;
 	};
 	add_filter( 'ec_cross_site_use_http_loopback', $force_loopback, 10 );
-	$result = ec_cross_site_rest_request( 'events', 'GET', $route, array( 'query' => $query ) );
+	$result = ec_cross_site_rest_request( 'events', 'POST', $route, array( 'body' => $body ) );
 	remove_filter( 'ec_cross_site_use_http_loopback', $force_loopback, 10 );
 
 	if (

@@ -306,7 +306,7 @@ jobs:
           config-dir: deploy/homeboy
           version: ${{ env.HOMEBOY_VERSION }}
           extension-ref: ${{ env.HOMEBOY_EXTENSION_REF }}
-          php-version: '8.4'
+          php-version: '8.5'
           node-version: '24'
           auto-setup: 'false'
           commands: ${{ steps.plan.outputs.resolve_command }}
@@ -373,7 +373,7 @@ jobs:
           config-dir: deploy/homeboy
           version: ${{ env.HOMEBOY_VERSION }}
           extension-ref: ${{ env.HOMEBOY_EXTENSION_REF }}
-          php-version: '8.4'
+          php-version: '8.5'
           node-version: '24'
           auto-setup: 'false'
           # Provisions WP Codebox for the network rig gate that follows; the
@@ -440,7 +440,7 @@ jobs:
           config-dir: deploy/homeboy
           version: ${{ env.HOMEBOY_VERSION }}
           extension-ref: ${{ env.HOMEBOY_EXTENSION_REF }}
-          php-version: '8.4'
+          php-version: '8.5'
           node-version: '24'
           auto-setup: 'false'
           commands: ${{ steps.sha.outputs.deploy_command }}
@@ -473,7 +473,7 @@ jobs:
           config-dir: deploy/homeboy
           version: ${{ env.HOMEBOY_VERSION }}
           extension-ref: ${{ env.HOMEBOY_EXTENSION_REF }}
-          php-version: '8.4'
+          php-version: '8.5'
           node-version: '24'
           auto-setup: 'false'
           commands: ${{ steps.plan.outputs.command }}
@@ -495,7 +495,7 @@ jobs:
           config-dir: deploy/homeboy
           version: ${{ env.HOMEBOY_VERSION }}
           extension-ref: ${{ env.HOMEBOY_EXTENSION_REF }}
-          php-version: '8.4'
+          php-version: '8.5'
           node-version: '24'
           auto-setup: 'false'
           commands: ${{ steps.plan.outputs.verify_command }}

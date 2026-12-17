@@ -134,7 +134,6 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$reflection = new ReflectionClass( EventSubmissionAbilities::class );
 			$instance   = $reflection->newInstanceWithoutConstructor();
 			$method     = $reflection->getMethod( 'resolveSubmissionItemIdentifier' );
-			$method->setAccessible( true );
 
 			return $method->invoke( $instance, $submission );
 		}
@@ -144,7 +143,6 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$reflection = new ReflectionClass( EventSubmissionAbilities::class );
 			$instance   = $reflection->newInstanceWithoutConstructor();
 			$method     = $reflection->getMethod( 'executeDirect' );
-			$method->setAccessible( true );
 
 			$result = $method->invoke( $instance, $submission, null, '' );
 			$this->assertIsArray( $result );

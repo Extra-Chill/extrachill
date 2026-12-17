@@ -31,12 +31,15 @@ function extrachill_api_register_stripe_connect_routes() {
 				'type'              => 'boolean',
 				'sanitize_callback' => 'rest_sanitize_boolean',
 			),
+			'return_to'               => array(
+				'type' => 'string',
+			),
 		)
 	);
 
 	$routes = array(
 		'/shop/stripe-connect/status'          => array( WP_REST_Server::READABLE, 'extrachill/shop-stripe-status', extrachill_api_shop_seller_args(), array() ),
-		'/shop/stripe-connect/onboarding-link' => array( WP_REST_Server::CREATABLE, 'extrachill/shop-stripe-onboarding-link', $onboarding_args, array( 'accept_seller_agreement' ) ),
+		'/shop/stripe-connect/onboarding-link' => array( WP_REST_Server::CREATABLE, 'extrachill/shop-stripe-onboarding-link', $onboarding_args, array( 'accept_seller_agreement', 'return_to' ) ),
 		'/shop/stripe-connect/dashboard-link'  => array( WP_REST_Server::CREATABLE, 'extrachill/shop-stripe-dashboard-link', extrachill_api_shop_seller_args(), array() ),
 	);
 

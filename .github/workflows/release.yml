@@ -46,5 +46,5 @@ jobs:
       args: ${{ inputs.component && inputs.bump && format('--bump {0} --force-lower-bump', inputs.bump) || '' }}
       dry-run: ${{ inputs.dry-run || false }}
       # Match the monorepo PHP floor and the production runtime.
-      php-version: '8.4'
+      php-version: '8.5'
     secrets: inherit

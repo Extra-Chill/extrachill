@@ -19,7 +19,7 @@ try {
     runtime: {
       backend: 'wordpress',
       ...(process.env.EC_RIG_TEST_WP ? { wp: process.env.EC_RIG_TEST_WP } : {}),
-      phpVersion: '8.4',
+      phpVersion: '8.5',
       blueprint: { steps: [] },
       preview: { siteUrl: 'http://main.example.test/' },
     },

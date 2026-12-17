@@ -60,7 +60,7 @@ class QRCodeAbilityTest extends WP_UnitTestCase {
 		imagefilter( $image, IMG_FILTER_NEGATE );
 		ob_start();
 		imagepng( $image );
-		imagedestroy( $image );
+		unset( $image );
 		return (string) ob_get_clean();
 	}
 

@@ -4,6 +4,7 @@ use ExtraChillEvents\Abilities\TicketAbilities;
 use ExtraChillEvents\Core\RsvpPassesTable;
 
 require_once dirname( __DIR__, 3 ) . '/inc/core/ticket-checkout.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-pass-service.php';
 class WP_Term {
 	public $slug = 'lofi';
 }
@@ -63,6 +64,7 @@ foreach ( array(
 	'_n'         => static fn( $one, $many, $n ) => 1 === $n ? $one : $many,
 	'esc_html'   => static fn( $t ) => $t,
 	'esc_html__' => static fn( $t ) => $t,
+	'esc_url'    => static fn( $t ) => $t,
 ) as $name => $impl ) {
 	if ( ! function_exists( $name ) ) {
 		$GLOBALS['ticket_impl'][ $name ] = $impl;
@@ -472,6 +474,32 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		) ) );
 		$this->assertSame( array( $GLOBALS['wpdb']->rows[0]['code'] ), $GLOBALS['ticket_emails'] );
 	}
+	public function test_recovery_queues_one_email_with_only_active_passes_from_requested_orders(): void {
+		$this->service_context();
+		$GLOBALS['ticket_request']['route'] = '/wp-abilities/v1/abilities/extrachill/email-recovered-ticket-passes/run';
+		$this->issue( 3 );
+		RsvpPassesTable::issue_tickets( 11, 1, 10, 0, 'Guest', 'other', 'cs_456', 'pi_456' );
+		RsvpPassesTable::issue_tickets( 12, 1, 10, 0, 'Other buyer', 'third', 'cs_other', 'pi_other' );
+		$GLOBALS['wpdb']->rows[1]['status'] = 'revoked';
+		$GLOBALS['wpdb']->rows[2]['status'] = 'redeemed';
+
+		$abilities = new TicketAbilities();
+		$input     = array( 'email' => 'buyer@example.com', 'order_references' => array( 'cs_missing' ) );
+		$this->assertSame( array( 'queued' => false ), $abilities->email_recovered_passes( $input ) );
+		$this->assertSame( array(), $GLOBALS['dispute_mail'] );
+
+		$input['order_references'] = array( 'cs_123', 'cs_456', 'cs_123' );
+		$this->assertSame( array( 'queued' => true ), $abilities->email_recovered_passes( $input ) );
+		$this->assertCount( 1, $GLOBALS['dispute_mail'] );
+		$mail = $GLOBALS['dispute_mail'][0];
+		$this->assertSame( 'buyer@example.com', $mail['to'] );
+		$body = $mail['context']['body_html'];
+		$this->assertSame( 2, substr_count( $body, '<h2>Test show</h2>' ) );
+		foreach ( $GLOBALS['wpdb']->rows as $index => $row ) {
+			$url = extrachill_events_guest_list_pass_link( $row['event_id'], $row['code'] );
+			$this->assertSame( in_array( $index, array( 0, 3 ), true ) ? 1 : 0, substr_count( $body, $url ) );
+		}
+	}
 	public function test_concurrent_duplicate_waiting_for_last_tickets_sends_no_second_email(): void {
 		$this->service_context();
 		$abilities                        = new TicketAbilities();
@@ -567,6 +595,7 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 			'record-checkout-ticket-sales' => 'POST',
 			'notify-commerce-seller'       => 'POST',
 			'resend-ticket-pass-emails'    => 'POST',
+			'email-recovered-ticket-passes' => 'POST',
 		);
 		foreach ( $methods as $ability => $method ) {
 			$GLOBALS['ticket_request']['route']  = '/wp-abilities/v1/abilities/extrachill/' . $ability . '/run';
@@ -599,6 +628,7 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( 'ticket_service_required', $abilities->order_seller( array( 'event' => 10 ) )->get_error_code() );
 		$this->assertSame( 'ticket_service_required', $abilities->revoke( array() )->get_error_code() );
 		$this->assertSame( 'ticket_service_required', $abilities->restore( array() )->get_error_code() );
+		$this->assertSame( 'ticket_service_required', $abilities->email_recovered_passes( array() )->get_error_code() );
 	}
 	public function test_dispute_revokes_and_emails_the_seller(): void {
 		$this->service_context();
