@@ -12,13 +12,13 @@ defined( 'ABSPATH' ) || exit;
  *
  * @param array    $signup Signup observations.
  * @param string[] $types Ordered event types.
- * @return bool
+ * @return int|false Completion timestamp or false.
  */
-function extrachill_analytics_signup_ordered_events( array $signup, array $types ): bool {
+function extrachill_analytics_signup_ordered_events( array $signup, array $types ): int|false {
 	$next = 0;
 	foreach ( $signup['events'] as $event ) {
 		if ( $event['type'] === $types[ $next ] && count( $types ) === ++$next ) {
-			return true;
+			return $event['time'];
 		}
 	}
 	return false;
@@ -28,13 +28,13 @@ function extrachill_analytics_signup_ordered_events( array $signup, array $types
  * Count accepted submissions, ignoring validation errors and blocked attempts.
  *
  * @param array $signup Signup observations.
- * @return bool
+ * @return int|false Completion timestamp or false.
  */
-function extrachill_analytics_signup_repeat_submission( array $signup ): bool {
+function extrachill_analytics_signup_repeat_submission( array $signup ): int|false {
 	$count = 0;
 	foreach ( $signup['events'] as $event ) {
 		if ( EC_ANALYTICS_EVENT_SUBMISSION_RESULT === $event['type'] && 'ok' === ( $event['data']['outcome'] ?? '' ) && ++$count >= 2 ) {
-			return true;
+			return $event['time'];
 		}
 	}
 	return false;
@@ -44,11 +44,16 @@ function extrachill_analytics_signup_repeat_submission( array $signup ): bool {
  * Check for a second-day return or a published bbPress topic/reply.
  *
  * @param array $signup Signup observations.
- * @return bool
+ * @return int|bool Completion timestamp, true if undated, or false.
  */
-function extrachill_analytics_signup_community_reached( array $signup ): bool {
+function extrachill_analytics_signup_community_reached( array $signup ): int|bool {
+	foreach ( $signup['events'] as $event ) {
+		if ( $event['time'] >= $signup['time'] + DAY_IN_SECONDS || in_array( $event['type'], array( EC_ANALYTICS_EVENT_COMMUNITY_TOPIC_CREATED, EC_ANALYTICS_EVENT_COMMUNITY_REPLY_CREATED ), true ) ) {
+			return $event['time'];
+		}
+	}
 	if ( $signup['last_return'] >= $signup['time'] + DAY_IN_SECONDS ) {
-		return true;
+		return $signup['last_return'];
 	}
 	$community = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'community' ) : 0;
 	if ( ! $community || ! $signup['user_id'] ) {
@@ -87,9 +92,9 @@ function extrachill_analytics_signup_community_reached( array $signup ): bool {
  * Check for confirmation or a pageview before the signup show's start.
  *
  * @param array $signup Signup observations.
- * @return bool
+ * @return int|bool Completion timestamp, true if undated, or false.
  */
-function extrachill_analytics_signup_attendance_reached( array $signup ): bool {
+function extrachill_analytics_signup_attendance_reached( array $signup ): int|bool {
 	$event_id = 0;
 	$blog_id  = 0;
 	foreach ( $signup['events'] as $event ) {
@@ -103,6 +108,7 @@ function extrachill_analytics_signup_attendance_reached( array $signup ): bool {
 		$blog_id = ec_users_get_events_blog_id();
 	}
 	$start = null;
+	$mark  = false;
 	if ( $blog_id ) {
 		$switched = get_current_blog_id() !== $blog_id;
 		if ( $switched ) {
@@ -110,8 +116,8 @@ function extrachill_analytics_signup_attendance_reached( array $signup ): bool {
 		}
 		try {
 			$event_id = $event_id ? $event_id : (int) url_to_postid( $signup['url'] );
-			if ( ( $event_id || 'event_rsvp' === $signup['source'] ) && extrachill_analytics_signup_has_rsvp_mark( $signup, $blog_id, $event_id ) ) {
-				return true;
+			if ( $event_id || 'event_rsvp' === $signup['source'] ) {
+				$mark = extrachill_analytics_signup_has_rsvp_mark( $signup, $blog_id, $event_id );
 			}
 			$start = $event_id && function_exists( 'ec_users_reminder_event_start_timestamp' ) ? ec_users_reminder_event_start_timestamp( $event_id, $blog_id ) : null;
 		} finally {
@@ -123,13 +129,13 @@ function extrachill_analytics_signup_attendance_reached( array $signup ): bool {
 	foreach ( $signup['events'] as $event ) {
 		$confirmed = in_array( $event['type'], array( EC_ANALYTICS_EVENT_ATTENDANCE_MARKED, EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED ), true );
 		if ( $confirmed && ( ! $event_id || ( (int) ( $event['data']['event_id'] ?? 0 ) === $event_id && (int) ( $event['data']['blog_id'] ?? 0 ) === $blog_id ) ) ) {
-			return true;
+			return $event['time'];
 		}
 		if ( $start && EC_ANALYTICS_EVENT_PAGEVIEW === $event['type'] && $event['time'] > $signup['time'] + 30 * MINUTE_IN_SECONDS && $event['time'] < $start ) {
-			return true;
+			return $event['time'];
 		}
 	}
-	return false;
+	return $mark;
 }
 
 /**
@@ -167,9 +173,9 @@ function extrachill_analytics_signup_has_rsvp_mark( array $signup, int $blog_id,
  * vote near registration, not an entrant-only signup or a later vote.
  *
  * @param array $signup Signup observations.
- * @return bool
+ * @return int|false Completion timestamp or false.
  */
-function extrachill_analytics_signup_contest_reached( array $signup ): bool {
+function extrachill_analytics_signup_contest_reached( array $signup ): int|false {
 	if ( ! $signup['returned'] || ! $signup['user_id'] ) {
 		return false;
 	}
@@ -209,7 +215,7 @@ function extrachill_analytics_signup_contest_reached( array $signup ): bool {
 			if ( preg_match( '/^(.+):entry-\d+$/D', $instance, $matches )
 				&& function_exists( 'extrachill_content_blocks_photo_contest_get_settings' )
 				&& extrachill_content_blocks_photo_contest_get_settings( (int) $vote->comment_post_ID, $matches[1] ) ) {
-				return true;
+				return $signup['first_return_at'] ?? $signup['last_return'];
 			}
 		}
 		return false;

@@ -105,7 +105,7 @@ function extrachill_analytics_get_account_journey( array $input ) {
 
 	$after = $wpdb->get_results(
 		$wpdb->prepare(
-			"SELECT blog_id, created_at, event_type, event_data FROM %i WHERE ({$owner} OR {$visitor}) AND {$human}
+			"SELECT id, blog_id, created_at, event_type, event_data FROM %i WHERE ({$owner} OR {$visitor}) AND {$human}
 			AND event_type NOT IN (%s, %s, %s, %s, %s)
 			AND (created_at > %s OR (created_at = %s AND id > %d)) ORDER BY created_at, id",
 			$table,
@@ -125,14 +125,26 @@ function extrachill_analytics_get_account_journey( array $input ) {
 	}
 
 	$source   = sanitize_key( $registration['source'] ?? get_user_meta( $user->ID, 'registration_source', true ) );
-	$page     = extrachill_analytics_canonicalize_tracked_url( $anchor->source_url ?? get_user_meta( $user->ID, 'registration_page', true ) );
+	$method   = sanitize_key( $registration['method'] ?? get_user_meta( $user->ID, 'registration_method', true ) );
+	$url      = (string) ( $anchor->source_url ?? get_user_meta( $user->ID, 'registration_page', true ) );
 	$surfaces = function_exists( 'ec_get_blog_ids' ) ? array_flip( ec_get_blog_ids() ) : array();
-	$path     = $source;
-	if ( 'web' === $source && ( 'artist' === ( $surfaces[ $anchor->blog_id ?? 0 ] ?? '' ) || '1' === get_user_meta( $user->ID, 'onboarding_from_join', true ) ) ) {
-		$path = 'artist';
-	}
-	$activity = extrachill_analytics_summarize_journey_activity( $after, $date, $path, $surfaces );
-	$last     = (int) get_user_meta( $user->ID, 'last_active', true );
+	$entry    = '' === $source ? 'unknown' : $source;
+	$paths    = extrachill_analytics_signup_paths( $entry, $method, $url, (int) ( $anchor->blog_id ?? 0 ), $user->ID );
+	$signup   = extrachill_analytics_observe_signup_events(
+		array(
+			'user_id'  => $user->ID,
+			'source'   => $entry,
+			'time'     => (int) strtotime( $date . ' UTC' ),
+			'event_id' => (int) ( $anchor->id ?? 0 ),
+			'url'      => $url,
+		) + $paths,
+		$after,
+		time() + 1
+	);
+
+	$activity              = extrachill_analytics_summarize_journey_activity( $after, $date, $surfaces );
+	$activity['next_step'] = extrachill_analytics_summarize_journey_steps( $signup );
+	$last                  = (int) get_user_meta( $user->ID, 'last_active', true );
 	if ( $last > strtotime( $date . ' UTC' ) ) {
 		$activity['last_active'] = max( $activity['last_active'] ?? '', gmdate( 'Y-m-d H:i:s', $last ) );
 	}
@@ -144,9 +156,9 @@ function extrachill_analytics_get_account_journey( array $input ) {
 				'date'           => $date,
 				'event_recorded' => null !== $anchor,
 				'source'         => $source,
-				'method'         => sanitize_key( $registration['method'] ?? get_user_meta( $user->ID, 'registration_method', true ) ),
+				'method'         => $method,
 				'referrer'       => extrachill_analytics_normalize_referrer_host( $registration['referrer'] ?? get_user_meta( $user->ID, 'registration_referrer', true ), '' ),
-				'page'           => $page,
+				'page'           => extrachill_analytics_canonicalize_tracked_url( $url ),
 				'trust'          => $anchor ? extrachill_analytics_conversion_outcome_trust_class( array(
 					'user_id'    => $user->ID,
 					'event_data' => $registration,

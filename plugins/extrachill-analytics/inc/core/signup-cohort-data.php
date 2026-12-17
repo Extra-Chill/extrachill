@@ -78,11 +78,8 @@ function extrachill_analytics_signup_registrations( string $start, string $end )
 		$source = sanitize_key( (string) ( $data['source'] ?? ( $user ? get_user_meta( $user_id, 'registration_source', true ) : '' ) ) );
 		$method = sanitize_key( (string) ( $data['method'] ?? ( $user ? get_user_meta( $user_id, 'registration_method', true ) : '' ) ) );
 		$source = '' === $source ? 'unknown' : $source;
-		$method = '' === $method ? 'unknown' : $method;
-		$path   = 'web' === $source ? "web/{$method}" : $source;
 		$url    = (string) ( $row->source_url ?? ( $user ? get_user_meta( $user_id, 'registration_page', true ) : '' ) );
-		$artist = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'artist' ) : 0;
-		$funnel = 'web' === $source && ( 'artist' === $method || 'artist.extrachill.com' === wp_parse_url( $url, PHP_URL_HOST ) || ( $artist > 0 && (int) ( $row->blog_id ?? 0 ) === $artist ) ) ? 'web/artist' : $path;
+		$paths  = extrachill_analytics_signup_paths( $source, $method, $url, (int) ( $row->blog_id ?? 0 ), $user_id );
 		$vid    = (string) ( $row->visitor_id ?? '' );
 		if ( count( $visitors[ $vid ] ?? array() ) > 1 ) {
 			$vid = '';
@@ -93,12 +90,10 @@ function extrachill_analytics_signup_registrations( string $start, string $end )
 			'visitor_id' => $vid,
 			'time'       => (int) strtotime( $date . ' UTC' ),
 			'source'     => $source,
-			'entry_path' => $path,
-			'funnel'     => $funnel,
 			'url'        => $url,
 			'event_id'   => ( $row->created_at ?? '' ) === $date ? (int) $row->id : 0,
 			'spam_shape' => $user && extrachill_analytics_signup_has_spam_shape( $user ),
-		);
+		) + $paths;
 	}
 	return $signups;
 }
@@ -188,18 +183,32 @@ function extrachill_analytics_signup_observations( array $signup, array $index, 
 		}
 	}
 	usort( $rows, static fn( $a, $b ) => array( $a->created_at, (int) $a->id ) <=> array( $b->created_at, (int) $b->id ) );
+	$signup['has_history'] = $index['history'][ $vid ] ?? false;
+	return extrachill_analytics_observe_signup_events( $signup, $rows, $as_of );
+}
+
+/**
+ * Normalize chronological events for the shared milestone predicates.
+ *
+ * @param array $signup Signup context.
+ * @param array $rows Ordered event rows.
+ * @param int   $as_of Exclusive UTC cutoff.
+ * @return array Signup observations.
+ */
+function extrachill_analytics_observe_signup_events( array $signup, array $rows, int $as_of ): array {
+	$user_id = $signup['user_id'];
 	$last    = $user_id > 0 ? (int) get_user_meta( $user_id, 'last_active', true ) : 0;
 	$cutoff  = $signup['time'] + 30 * MINUTE_IN_SECONDS;
 	$signup += array(
-		'last_return'  => $last > $cutoff && $last < $as_of ? $last : 0,
-		'has_history'  => $index['history'][ $vid ] ?? false,
-		'email_return' => false,
-		'events'       => array(),
-		'as_of'        => $as_of,
+		'last_return'     => $last > $cutoff && $last < $as_of ? $last : 0,
+		'first_return_at' => null,
+		'email_return_at' => null,
+		'events'          => array(),
+		'as_of'           => $as_of,
 	);
 	foreach ( $rows as $row ) {
 		$time = (int) strtotime( $row->created_at . ' UTC' );
-		if ( $time < $signup['time'] || ( $time === $signup['time'] && (int) $row->id < $signup['event_id'] ) ) {
+		if ( $time >= $as_of || $time < $signup['time'] || ( $time === $signup['time'] && (int) $row->id < $signup['event_id'] ) ) {
 			continue;
 		}
 		$data = json_decode( (string) $row->event_data, true );
@@ -212,11 +221,15 @@ function extrachill_analytics_signup_observations( array $signup, array $index, 
 			'time' => $time,
 		);
 		if ( $time > $cutoff ) {
-			$signup['last_return']  = max( $signup['last_return'], $time );
-			$signup['email_return'] = $signup['email_return'] || ( EC_ANALYTICS_EVENT_PAGEVIEW === $row->event_type && 'email' === ( $data['utm_medium'] ?? '' ) );
+			$signup['last_return']       = max( $signup['last_return'], $time );
+			$signup['first_return_at'] ??= $time;
+			if ( EC_ANALYTICS_EVENT_PAGEVIEW === $row->event_type && 'email' === ( $data['utm_medium'] ?? '' ) ) {
+				$signup['email_return_at'] ??= $time;
+			}
 		}
 	}
-	$signup['returned'] = $signup['last_return'] > 0;
+	$signup['returned']     = $signup['last_return'] > 0;
+	$signup['email_return'] = null !== $signup['email_return_at'];
 	return $signup;
 }
 
