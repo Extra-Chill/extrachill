@@ -12,7 +12,7 @@ define( 'VENUE_SELLING_ACCOUNT', 'acct_venue_starts_selling' );
 define( 'TICKET_NIGHT_SECRET', 'whsec_ticket_night_fixture' );
 
 add_action( 'plugins_loaded', static function () {
-	if ( ! get_site_option( 'ticket_night_fixture' ) && ! get_site_option( 'venue_selling_fixture' ) ) {
+	if ( ! get_site_option( 'ticket_night_fixture' ) && ! get_site_option( 'fan_tickets_fixture' ) && ! get_site_option( 'venue_selling_fixture' ) ) {
 		return;
 	}
 	add_filter( 'extrachill_bypass_turnstile_verification', static fn( $bypass ) => $bypass || str_contains( $_SERVER['REQUEST_URI'] ?? '', '/events/tickets/checkout' ) );
@@ -82,8 +82,8 @@ add_action( 'plugins_loaded', static function () {
 				$result = array( 'object' => 'account_link', 'url' => home_url( '/?venue_selling=onboarding', 'https' ), 'created' => time(), 'expires_at' => time() + 300 );
 			} elseif ( 'POST /v1/checkout/sessions' === $key ) {
 				$id = 'cs_ticket_night_' . ( count( $sessions ) + 1 );
-				$result = array( 'id' => $id, 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/pay/' . $id, 'status' => 'open', 'payment_status' => 'unpaid', 'payment_intent' => 'pi_' . $id );
-				$result += array_intersect_key( $params, array_flip( array( 'metadata', 'customer_email', 'expires_at', 'success_url' ) ) );
+				$result = array( 'id' => $id, 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/pay/' . $id, 'created' => time(), 'status' => 'open', 'payment_status' => 'unpaid', 'payment_intent' => 'pi_' . $id );
+				$result += array_intersect_key( $params, array_flip( array( 'metadata', 'customer_email', 'expires_at', 'success_url', 'cancel_url', 'line_items' ) ) );
 				if ( get_site_option( 'venue_selling_fixture' ) && 'venue' === ( $params['metadata']['seller_type'] ?? '' ) && (int) get_site_option( 'venue_selling_fixture' )['venue'] === (int) ( $params['metadata']['seller_id'] ?? 0 ) ) {
 					// Keep HTTPS through the rig's REST URL downgrade. Browser route-host
 					// forwards this navigation to the sandbox, not to a public TLS server.

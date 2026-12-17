@@ -475,6 +475,19 @@ try {
     assert.ok(ticketSteps.some((step) => step.command === 'wordpress.browser-actions' && step.metadata.step === id), `ticket-night includes ${id}`);
   }
 
+  const fan = await buildRecipe({ extrachill_journeys: ['ticket-night', 'fan-buys-tickets'] }, packageRoot);
+  const fanSteps = fan.workflow.steps.filter((step) => step.metadata?.journey === 'fan-buys-tickets');
+  assert.equal(fanSteps.filter((step) => step.metadata.kind === 'journey-seed').length, 1);
+  assert.equal(fanSteps.at(-1).metadata.kind, 'journey-grade');
+  for (const id of ['discover-calendar', 'discover-venue', 'discover-artist', 'validation', 'pay-and-refresh', 'open-mailed-pass', 'cancel-and-retry', 'expiry', 'show-sold', 'show-past', 'show-cancelled', 'desktop-signup']) {
+    const step = fanSteps.find((entry) => entry.metadata.step === id);
+    assert.equal(step?.command, 'wordpress.browser-actions', `fan-buys-tickets includes ${id}`);
+    assert.ok(step.args.includes('network-policy=block') && !step.args.some((arg) => arg.startsWith('auth=')));
+  }
+  for (const file of ['stripe.php', 'loopback.php']) {
+    assert.equal(fan.inputs.mounts.filter((mount) => mount.source?.endsWith(`/journeys/ticket-night/${file}`)).length, 1);
+  }
+
   const venueSelling = await buildRecipe({ extrachill_journeys: ['venue-starts-selling'] }, packageRoot);
   const sellingSteps = venueSelling.workflow.steps.filter((step) => step.metadata?.journey === 'venue-starts-selling');
   assert.ok(sellingSteps.findIndex((step) => step.metadata.kind === 'journey-seed') >= 0);
