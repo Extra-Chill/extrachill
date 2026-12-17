@@ -3,14 +3,14 @@
  * Plugin Name: Extra Chill Users
  * Plugin URI: https://extrachill.com
  * Description: Single source of truth for user management across the ExtraChill Platform network. Handles authentication, user creation, team members, profile URL resolution, custom avatars, avatar menu, online user tracking, and lifetime memberships.
- * Version: 0.90.0
+ * Version: 0.90.1
  * Author: Chris Huber
  * Author URI: https://chubes.net
  * Network: true
  * Requires Plugins: extrachill-network, extrachill-api
  * Requires at least: 5.0
  * Tested up to: 6.4
- * Requires PHP: 8.0
+ * Requires PHP: 8.4
  * Text Domain: extrachill-users
  * Domain Path: /languages
  */
@@ -19,7 +19,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_USERS_VERSION', '0.90.0' );
+define( 'EXTRACHILL_USERS_VERSION', '0.90.1' );
 define( 'EXTRACHILL_USERS_PLUGIN_FILE', __FILE__ );
 define( 'EXTRACHILL_USERS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_USERS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

@@ -35,7 +35,7 @@ Deployments and remote operations run through **Homeboy** (`homeboy/` in this re
 The build artifact is `build/extrachill-news-wire.zip`.
 ### Requirements
 - WordPress 5.0 or higher
-- PHP 7.4 or higher
+- PHP 8.4 or higher
 - jQuery (included with WordPress)
 
 ## Usage
@@ -142,7 +142,7 @@ Run each smoke in its own PHP process to isolate WordPress stubs.
 ## WordPress Compatibility
 
 - **WordPress**: 5.0+
-- **PHP**: 7.4+
+- **PHP**: 8.4+
 - **Tested up to**: WordPress 6.4
 - **Stable tag**: 0.3.9
 

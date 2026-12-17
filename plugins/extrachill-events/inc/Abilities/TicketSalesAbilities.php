@@ -72,7 +72,8 @@ class TicketSalesAbilities {
 				'output_schema'       => array(
 					'type'       => 'object',
 					'properties' => array(
-						'events' => array(
+						'shop_manager_url' => array( 'type' => 'string' ),
+						'events'           => array(
 							'type'  => 'array',
 							'items' => array(
 								'type'       => 'object',
@@ -306,7 +307,12 @@ class TicketSalesAbilities {
 			);
 		}
 
-		return array( 'events' => self::sort_events( $out ) );
+		// Payout status is a cross-site Shop call; the tab loads it separately so
+		// the sales list never waits on it.
+		return array(
+			'events'           => self::sort_events( $out ),
+			'shop_manager_url' => $this->sellers->shop_manager_url( $seller['type'], $seller['id'] ),
+		);
 	}
 
 	/**

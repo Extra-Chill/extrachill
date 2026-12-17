@@ -118,7 +118,7 @@ The plugin includes Data Machine fetch and publish handlers for automated Instag
 ## Requirements
 
 - WordPress 5.0+
-- PHP 7.4+
+- PHP 8.4+
 - ExtraChill theme (for styling integration)
 - Multisite network setup
 - Data Machine and data-machine-events plugins (for full functionality)

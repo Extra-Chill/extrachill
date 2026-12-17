@@ -4,7 +4,7 @@
   "type": "project",
   "license": "GPL-2.0-or-later",
   "require": {
-    "php": ">=7.4"
+    "php": ">=8.4"
   },
   "require-dev": {
     "dealerdirect/phpcodesniffer-composer-installer": "^1.0",
@@ -18,7 +18,7 @@
   },
   "config": {
     "platform": {
-      "php": "7.4.0"
+      "php": "8.4"
     },
     "allow-plugins": {
       "dealerdirect/phpcodesniffer-composer-installer": true

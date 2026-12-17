@@ -27,8 +27,8 @@ if ( ! function_exists( 'extrachill_shop_create_seller_stripe_account' ) ) {
 	}
 }
 if ( ! function_exists( 'extrachill_shop_create_account_link' ) ) {
-	function extrachill_shop_create_account_link( $account_id, $type = 'account_onboarding', $seller = null ) {
-		$GLOBALS['test_stripe_calls'][] = array( 'link', $account_id, $type, $seller );
+	function extrachill_shop_create_account_link( $account_id, $type = 'account_onboarding', $seller = null, string $return_to = '' ) {
+		$GLOBALS['test_stripe_calls'][] = array( 'link', $account_id, $type, $seller, $return_to );
 		return array(
 			'success' => true,
 			'url'     => 'https://connect.stripe.com/setup/e/acct_legal',
@@ -81,6 +81,22 @@ final class LegalConsentTest extends TestCase {
 		$this->assertSame( 'https://extrachill.com/seller-agreement/', extrachill_shop_legal_document( 'seller_agreement', 'url' ) );
 	}
 
+	public function test_onboarding_forwards_a_valid_network_return_url(): void {
+		$url    = 'https://shop.extrachill.com/venue-settings/?venue_id=1524#tab-tickets';
+		$result = $this->onboard( array( 'accept_seller_agreement' => true, 'return_to' => $url ) );
+		$this->assertTrue( $result['success'] );
+		$this->assertSame( $url, $GLOBALS['test_stripe_calls'][1][4] );
+	}
+
+	public function test_onboarding_rejects_invalid_return_urls_before_contacting_stripe(): void {
+		foreach ( array( 'https://example.com/', 'https://shop.extrachill.com.example.com/', '//shop.extrachill.com/', 'https://user@shop.extrachill.com/', 'https://shop.extrachill.com:8443/' ) as $url ) {
+			$result = $this->onboard( array( 'accept_seller_agreement' => true, 'return_to' => $url ) );
+			$this->assertSame( 'invalid_return_url', $result->get_error_code(), $url );
+		}
+		$this->assertSame( array(), $GLOBALS['test_stripe_calls'] );
+		$this->assertSame( array(), $GLOBALS['test_options'] );
+	}
+
 	public function test_onboarding_is_blocked_without_seller_agreement_acceptance(): void {
 		$result = $this->onboard();
 
@@ -103,7 +119,7 @@ final class LegalConsentTest extends TestCase {
 		$this->assertTrue( $result['success'] );
 		$this->assertSame( 'https://connect.stripe.com/setup/e/acct_legal', $result['url'] );
 		$this->assertSame( '2026-11-14', $result['seller_agreement_version'] );
-		$this->assertSame( array( 'link', 'acct_legal', 'account_onboarding', self::VENUE ), $GLOBALS['test_stripe_calls'][1] );
+		$this->assertSame( array( 'link', 'acct_legal', 'account_onboarding', self::VENUE, '' ), $GLOBALS['test_stripe_calls'][1] );
 
 		$record = $GLOBALS['test_options']['extrachill_shop_seller_agreement_venue:1524'][42];
 		$this->assertSame( 42, $record['user_id'] );

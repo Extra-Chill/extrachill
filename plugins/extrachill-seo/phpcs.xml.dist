@@ -23,8 +23,8 @@
 		<exclude name="Squiz.Functions.MultiLineFunctionDeclaration"/>
 	</rule>
 
-	<!-- PHP 8.1+ minimum (matches composer require) -->
-	<config name="testVersion" value="8.1-"/>
+	<!-- PHP 8.4+ minimum (matches composer require) -->
+	<config name="testVersion" value="8.4-"/>
 
 	<!-- Exclude common non-source directories -->
 	<exclude-pattern>*/vendor/*</exclude-pattern>

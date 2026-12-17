@@ -51,7 +51,7 @@ See [Event abilities](abilities.md) for input/output schemas, permission checks,
 ## WordPress Requirements
 
 - **WordPress**: 5.0+
-- **PHP**: 7.4+
+- **PHP**: 8.4+
 - **Required Plugins**: Data Machine, data-machine-events
 - **Theme Requirement**: ExtraChill theme with breadcrumb functions and badge-colors.css
 

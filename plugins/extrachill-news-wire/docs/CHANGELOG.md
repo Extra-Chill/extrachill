@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.8.1] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
 ## [0.8.0] - 2026-12-02
 
 ### Added

@@ -36,8 +36,8 @@ $controller     = new WP_REST_Abilities_V1_Run_Controller();
 $source_methods = array_column( extrachill_shop_register_ticket_source_grants( array() ), 'method', 'route' );
 $target_methods = array_column( extrachill_events_ticket_target_grants(), 'method', 'route' );
 $operations     = extrachill_shop_ticket_service_operations();
-if ( 8 !== count( $operations ) || count( $operations ) !== count( $source_methods ) || $source_methods !== $target_methods ) {
-	fwrite( STDERR, "Shop and Events must grant the same eight route/method pairs.\n" );
+if ( 9 !== count( $operations ) || count( $operations ) !== count( $source_methods ) || $source_methods !== $target_methods ) {
+	fwrite( STDERR, "Shop and Events must grant the same nine route/method pairs.\n" );
 	exit( 1 );
 }
 
@@ -63,4 +63,4 @@ foreach ( $operations as $operation ) {
 		exit( 1 );
 	}
 }
-echo "PASS: WordPress core accepted the methods for all eight Shop ticket service operations.\n";
+echo "PASS: WordPress core accepted the methods for all nine Shop ticket service operations.\n";

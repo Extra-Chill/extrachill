@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "3fdec2de0d6e120185dd91dd131b539c",
+    "content-hash": "b9088709b6de9f698a8cb08ba9f4a039",
     "packages": [
         {
             "name": "stripe/stripe-php",
@@ -1854,7 +1854,7 @@
     "prefer-stable": false,
     "prefer-lowest": false,
     "platform": {
-        "php": ">=8.0"
+        "php": ">=8.4"
     },
     "platform-dev": {},
     "plugin-api-version": "2.9.0"

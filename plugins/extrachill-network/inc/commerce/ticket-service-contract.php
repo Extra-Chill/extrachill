@@ -24,15 +24,16 @@ function ec_ticket_service_annotations(): array {
 
 	return array(
 		// Seller lookup reads only, but uses POST to carry the ticket service assertion.
-		'get-event-ticket-seller'      => $write,
-		'issue-ticket-passes'          => $write,
-		'get-ticket-order-status'      => array( 'readonly' => true ) + $write,
-		'revoke-ticket-passes'         => array( 'destructive' => true ) + $write,
-		'restore-ticket-passes'        => $write,
-		'record-checkout-ticket-sales' => $write,
-		'notify-commerce-seller'       => $write,
+		'get-event-ticket-seller'       => $write,
+		'issue-ticket-passes'           => $write,
+		'get-ticket-order-status'       => array( 'readonly' => true ) + $write,
+		'revoke-ticket-passes'          => array( 'destructive' => true ) + $write,
+		'restore-ticket-passes'         => $write,
+		'record-checkout-ticket-sales'  => $write,
+		'notify-commerce-seller'        => $write,
 		// A resend can email the buyer again on each call.
-		'resend-ticket-pass-emails'    => array( 'idempotent' => false ) + $write,
+		'resend-ticket-pass-emails'     => array( 'idempotent' => false ) + $write,
+		'email-recovered-ticket-passes' => array( 'idempotent' => false ) + $write,
 	);
 }
 

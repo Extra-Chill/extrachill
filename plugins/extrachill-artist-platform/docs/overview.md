@@ -92,6 +92,6 @@ Gutenberg block-based system using React components. Modern JavaScript patterns 
 ## Dependencies
 
 - WordPress 5.0+ (tested up to 6.4)
-- PHP 7.4+
+- PHP 8.4+
 - Required Plugin: extrachill-users (for artist profile functions)
 - Extrachill theme (enforced for proper styling)

@@ -147,9 +147,10 @@ function extrachill_shop_create_seller_stripe_account( $seller ) {
  * @param array|null $seller     Optional seller reference to return to in the shop manager.
  *                               Onboarding links require it, and require the
  *                               acting user's current Seller Agreement acceptance.
+ * @param string     $return_to  Optional validated network URL to return to after onboarding.
  * @return array{success: bool, url?: string, error?: string, code?: string}
  */
-function extrachill_shop_create_account_link( $account_id, $type = 'account_onboarding', $seller = null ) {
+function extrachill_shop_create_account_link( $account_id, $type = 'account_onboarding', $seller = null, string $return_to = '' ) {
 	if ( 'account_onboarding' === $type
 		&& ( ! is_array( $seller ) || ! extrachill_shop_has_accepted_seller_agreement( $seller, get_current_user_id() ) ) ) {
 		return array(
@@ -166,16 +167,21 @@ function extrachill_shop_create_account_link( $account_id, $type = 'account_onbo
 		);
 	}
 
-	// Every seller type returns to its own shop in the seller manager.
-	$return_url = extrachill_shop_get_shop_manager_url( is_array( $seller ) ? $seller : null );
-	if ( '' === $return_url ) {
+	$manager_url = extrachill_shop_get_shop_manager_url( is_array( $seller ) ? $seller : null );
+	if ( '' === $manager_url ) {
 		return array(
 			'success' => false,
 			'error'   => 'Shop manager URL is not available.',
 		);
 	}
 
-	$refresh_url = add_query_arg( 'stripe_refresh', '1', $return_url );
+	$payments_url = add_query_arg( 'tab', 'payments', $manager_url );
+	$return_url   = '' !== $return_to ? $return_to : $payments_url;
+	$refresh_args = array( 'stripe_refresh' => '1' );
+	if ( '' !== $return_to ) {
+		$refresh_args['return_to'] = rawurlencode( $return_to );
+	}
+	$refresh_url = add_query_arg( $refresh_args, $payments_url );
 
 	try {
 		$account_link = \Stripe\AccountLink::create(

@@ -72,9 +72,8 @@ function extrachill_analytics_normalize_calendar_search_term( string $term ): st
 	if ( ! is_string( $term ) ) {
 		return '';
 	}
-	$term   = mb_strtolower( trim( $term ), 'UTF-8' );
-	$capped = mb_substr( $term, 0, EC_ANALYTICS_CALENDAR_SEARCH_TERM_MAX, 'UTF-8' );
-	return is_string( $capped ) ? trim( $capped ) : '';
+	$term = mb_strtolower( trim( $term ), 'UTF-8' );
+	return trim( mb_substr( $term, 0, EC_ANALYTICS_CALENDAR_SEARCH_TERM_MAX, 'UTF-8' ) );
 }
 
 /**

@@ -26,6 +26,16 @@ export const sellerLabel = ( seller ) => {
 	return `${ name } (${ type })`;
 };
 
+export const initialShopTab = ( { search, hash } ) => {
+	const tabs = [ 'products', 'orders', 'shipping', 'payments' ];
+	const queryTab = new URLSearchParams( search ).get( 'tab' );
+	const hashTab = hash.slice( 1 );
+	return (
+		[ queryTab, hashTab ].find( ( tab ) => tabs.includes( tab ) ) ||
+		'products'
+	);
+};
+
 export const sellerUrl = ( pageUrl, seller ) => {
 	const url = new URL(
 		pageUrl || window.location.href,

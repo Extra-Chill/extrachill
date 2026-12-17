@@ -11,7 +11,7 @@
         }
     ],
     "require": {
-        "php": ">=8.0",
+        "php": ">=8.4",
         "stripe/stripe-php": "^13.0"
     },
     "require-dev": {

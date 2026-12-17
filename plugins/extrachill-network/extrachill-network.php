@@ -3,13 +3,13 @@
  * Plugin Name: Extra Chill Network
  * Plugin URI: https://extrachill.com
  * Description: Network administration foundation for the ExtraChill Platform. Provides network-wide Cloudflare Turnstile integration and consolidated network admin menu.
- * Version: 2.54.2
+ * Version: 2.54.3
  * Author: Chris Huber
  * Author URI: https://chubes.net
  * Network: true
  * Requires at least: 5.0
  * Tested up to: 6.4
- * Requires PHP: 8.3
+ * Requires PHP: 8.4
  * Text Domain: extrachill-network
  * Domain Path: /languages
  *
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_NETWORK_VERSION', '2.54.2' );
+define( 'EXTRACHILL_NETWORK_VERSION', '2.54.3' );
 define( 'EXTRACHILL_NETWORK_PLUGIN_FILE', __FILE__ );
 define( 'EXTRACHILL_NETWORK_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_NETWORK_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

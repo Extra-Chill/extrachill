@@ -19,9 +19,11 @@ const PaymentsTab = ( {
 	onConnect,
 	onOpenDashboard,
 	onRefresh,
+	stripeRefresh,
 } ) => {
 	const connected = !! status?.connected;
 	const canReceivePayments = !! status?.can_receive_payments;
+	const needsOnboarding = status && ( ! canReceivePayments || stripeRefresh );
 
 	const showPaymentsNote = seller && connected && ! canReceivePayments;
 	const sellsTickets =
@@ -98,7 +100,7 @@ const PaymentsTab = ( {
 						) : null }
 					</div>
 
-					{ ! connected && (
+					{ needsOnboarding && (
 						<label
 							className="ec-checkbox-row"
 							htmlFor="ec-asm-seller-agreement"
@@ -129,7 +131,7 @@ const PaymentsTab = ( {
 					) }
 
 					<ActionRow className="ec-asm__actions">
-						{ ! connected ? (
+						{ needsOnboarding && (
 							<button
 								type="button"
 								className="button-primary button-small"
@@ -138,9 +140,12 @@ const PaymentsTab = ( {
 									loading || ! sellerAgreementAccepted
 								}
 							>
-								Connect payouts
+								{ connected
+									? 'Continue payout setup'
+									: 'Connect payouts' }
 							</button>
-						) : (
+						) }
+						{ connected && (
 							<button
 								type="button"
 								className="button-secondary button-small"
