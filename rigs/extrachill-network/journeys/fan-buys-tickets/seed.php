@@ -30,6 +30,14 @@ extrachill_events_register_taxonomies();
 $fixture['venue'] = $venue = (int) fan_tickets_must( wp_insert_term( 'Lantern Room', 'venue' ) )['term_id'];
 $fixture['artist'] = $artist = (int) fan_tickets_must( wp_insert_term( 'Harbor Satellites', 'artist' ) )['term_id'];
 update_term_meta( $venue, '_venue_timezone', 'America/New_York' );
+// A real show sits in a city. The Events home only offers its calendar paths
+// once a city has upcoming shows, so place the venue's shows in Charleston.
+$location = 0;
+foreach ( array( array( 'United States', 'usa' ), array( 'South Carolina', 'south-carolina' ), array( 'Charleston', 'charleston' ) ) as $place ) {
+	$existing = get_term_by( 'slug', $place[1], 'location' );
+	$location = $existing ? (int) $existing->term_id : (int) fan_tickets_must( wp_insert_term( $place[0], 'location', array( 'slug' => $place[1], 'parent' => $location ) ) )['term_id'];
+}
+$fixture['location'] = $location;
 $fixture['names'] = array( 'main' => 'Harbor Satellites Live', 'cancel' => 'Lantern Room Matinee', 'expire' => 'Lantern Room Encore', 'sold' => 'Lantern Room Late Show', 'past' => 'Lantern Room Rewind', 'cancelled' => 'Lantern Room Showcase' );
 foreach ( $fixture['names'] as $key => $title ) {
 	$date = wp_date( 'Y-m-d', time() + ( 'past' === $key ? -2 : 2 ) * DAY_IN_SECONDS );
@@ -45,6 +53,7 @@ foreach ( $fixture['names'] as $key => $title ) {
 	\DataMachineEvents\Core\data_machine_events_sync_datetime_meta( $id, get_post( $id ), false );
 	fan_tickets_must( wp_set_object_terms( $id, array( $venue ), 'venue' ) );
 	fan_tickets_must( wp_set_object_terms( $id, array( $artist ), 'artist' ) );
+	fan_tickets_must( wp_set_object_terms( $id, array( $location ), 'location' ) );
 	$fixture['shows'][ $key ] = $id;
 	update_post_meta( $id, \ExtraChillEvents\Abilities\TicketAbilities::META_KEY, array(
 		'tickets_enabled' => true, 'ticket_quantity' => 'main' === $key ? 4 : 2, 'ticket_price_minor' => 2000, 'ticket_currency' => 'usd',
@@ -53,6 +62,9 @@ foreach ( $fixture['names'] as $key => $title ) {
 	) );
 }
 fan_tickets_must( \ExtraChillEvents\Core\RsvpPassesTable::issue_tickets( $fixture['shows']['sold'], 2, 0, 2, 'Earlier Buyer', 'cs_fan_tickets_sold', 'cs_fan_tickets_sold', 'pi_fan_tickets_sold', 'ga' ) );
+// Rules generated while switched carry the main site's registrations;
+// browser.php rebuilds each fixture site's rules in its first real request.
+delete_option( 'rewrite_rules' );
 restore_current_blog();
 
 switch_to_blog( $fixture['shop'] );
@@ -63,6 +75,10 @@ if ( ! get_option( 'woocommerce_myaccount_page_id' ) ) {
 }
 update_option( 'extrachill_shop_stripe_seller_venue:' . $venue, array( 'account_id' => TICKET_NIGHT_ACCOUNT, 'status' => 'active', 'status_synced_at' => gmdate( 'c' ), 'fee_payer' => 'account' ) );
 update_option( 'extrachill_shop_stripe_account_' . hash( 'sha256', TICKET_NIGHT_ACCOUNT ), array( 'type' => 'venue', 'id' => $venue ) );
+delete_option( 'rewrite_rules' );
+restore_current_blog();
+switch_to_blog( $fixture['auth'] );
+delete_option( 'rewrite_rules' );
 restore_current_blog();
 
 update_site_option( 'fan_tickets_fixture', $fixture );

@@ -30,6 +30,12 @@ def click(selector):
     return {'kind': 'click', 'selector': selector}
 
 
+def follow(selector):
+    # A click that navigates returns before the next document exists; let the
+    # new page load before anything reads it.
+    return [click(selector), pause(1500)]
+
+
 def fill(selector, value):
     return {'kind': 'fill', 'selector': selector, 'value': value}
 
@@ -124,19 +130,19 @@ if (double) { buy.click(); buy.click(); }
 
 
 def calendar():
-    return [nav(f'http://{EVENTS}/'), click('a:visible[href$="/all"], a:visible[href$="/all/"] >> nth=0')]
+    return [nav(f'http://{EVENTS}/'), *follow('a:visible[href$="/all"], a:visible[href$="/all/"] >> nth=0')]
 
 
 def from_calendar(title=SHOW):
-    return [*calendar(), click(link(title))]
+    return [*calendar(), *follow(link(title))]
 
 
 for surface, name in [('calendar', None), ('venue', 'Lantern Room'), ('artist', 'Harbor Satellites')]:
     actions = calendar()
     if name == 'Lantern Room':
-        actions += [click(link(name))]
+        actions += follow(link(name))
     elif name:
-        actions += [click(link(SHOW)), click('.event-recurring-hub-link a')]
+        actions += [*follow(link(SHOW)), *follow('.event-recurring-hub-link a')]
     # Click the ticket CTA if present; otherwise exercise the visible show link
     # independently so the missing CTA doesn't block the buyer cases.
     actions += listing(surface) + [js(f'const title = {json.dumps(SHOW)};' + '''
@@ -145,7 +151,7 @@ const a = [...root.querySelectorAll('a')].find(a => a.getClientRects().length &&
 const card = a?.closest('.data-machine-event-item, article, li') || a?.parentElement;
 const cta = [...(card?.querySelectorAll('a,button') || [])].find(el => el.getClientRects().length && /(?:buy|get) tickets|^tickets$/i.test(el.innerText.trim()));
 (cta || a)?.click();
-'''), pause(), open_form(), *screen(surface + '-checkout')]
+'''), pause(1500), open_form(), *screen(surface + '-checkout')]
     step('discover-' + surface, actions)
 
 step('validation', [*from_calendar(), open_form(), *enter('not-an-email'), click(BUY),
@@ -162,10 +168,10 @@ step('pay-and-refresh', [*from_calendar(), open_form(), *enter(quantity='2'), *s
                          *screen('success-refresh'),
                          snapshot('main', 'after-refresh', f'http://{SHOP}')])
 step('open-mailed-pass', [nav(fixture(EVENTS, 'mail')), *screen('inbox'),
-                          click('main article a[href*="guest-list"] >> nth=0'), pause(2500), *screen('pass')])
+                          *follow('main article a[href*="guest-list"] >> nth=0'), pause(1000), *screen('pass')])
 
 step('cancel-and-retry', [*from_calendar('Lantern Room Matinee'), open_form(), *enter(), stripe_boundary('cancel'), click(BUY),
-                          click(link('Back to the show')), *screen('cancel-return'),
+                          *follow(link('Back to the show')), *screen('cancel-return'),
                           snapshot('cancel', 'after-cancel', f'http://{SHOP}'),
                           open_form(), *enter(), stripe_boundary('cancel'), click(BUY),
                           {'kind': 'waitFor', 'selector': 'button[value=pay]'},
@@ -173,12 +179,12 @@ step('cancel-and-retry', [*from_calendar('Lantern Room Matinee'), open_form(), *
 
 step('expiry', [*from_calendar('Lantern Room Encore'), open_form(), *enter(quantity='2'), stripe_boundary('expire'), click(BUY),
                 {'kind': 'waitFor', 'selector': 'button[value=expire]'}, snapshot('expire', 'before-expiry'), click('button[value=expire]'), *screen('stripe-expired'),
-                snapshot('expire', 'after-expiry'), click(link('Back to the show')), open_form(), *screen('expiry-return')])
+                snapshot('expire', 'after-expiry'), *follow(link('Back to the show')), open_form(), *screen('expiry-return')])
 
 for name, title in [('sold', 'Lantern Room Late Show'), ('cancelled', 'Lantern Room Showcase'), ('past', 'Lantern Room Rewind')]:
     actions = from_calendar(title)
     if name == 'past':
-        actions = [*calendar(), click(link('Lantern Room')), click('a:visible:has-text("Past Events") >> nth=0'), click(link(title))]
+        actions = [*calendar(), *follow(link('Lantern Room')), *follow('a:visible:has-text("Past Events") >> nth=0'), *follow(link(title))]
     step('show-' + name, [*actions, *screen(name), snapshot(name, name + '-state', f'http://{SHOP}')])
 
 step('desktop-signup', [nav(f'http://{SHOP}/login/'), click('a[href="#tab-register"] >> nth=0'),
@@ -186,7 +192,7 @@ step('desktop-signup', [nav(f'http://{SHOP}/login/'), click('a[href="#tab-regist
                         fill('#extrachill_password_confirm', 'Fixture-Mira-2597'), click('input[name=extrachill_register]'),
                         {'kind': 'waitFor', 'selector': 'body.logged-in', 'timeout': '60s'},
                         *screen('signup'), nav(f'http://{SHOP}/my-account/'),
-                        *screen('account'), click(link('Tickets')), *screen('account-tickets'), snapshot('main', 'after-signup')], SHOP, False)
+                        *screen('account'), *follow(link('Tickets')), *screen('account-tickets'), snapshot('main', 'after-signup')], SHOP, False)
 
 journey = dict(schema='extrachill-network/journey/v1', id='fan-buys-tickets', title='A fan finds a show and buys tickets',
                description='An anonymous fan uses the real Events checkout on a phone, then signs up on desktop.',

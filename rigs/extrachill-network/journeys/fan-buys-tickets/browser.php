@@ -8,7 +8,11 @@ add_filter( 'extrachill_bypass_turnstile_verification', static function ( $bypas
 	return $bypass || ( get_site_option( 'fan_tickets_fixture' ) && str_contains( $_SERVER['REQUEST_URI'] ?? '', '/auth/register' ) );
 } );
 
-add_action( 'init', static function () {
+// The CLI seed switches sites without re-running their init hooks. Rebuild
+// each fixture site's rules once in a real request. Hook wp_loaded at priority
+// 1: a flush at init is deferred to wp_loaded 10, and the fixture handlers
+// below exit before it would run, leaving the routes marked rebuilt but stale.
+add_action( 'wp_loaded', static function () {
 	$fixture = get_site_option( 'fan_tickets_fixture' );
 	if ( ! $fixture || ! in_array( get_current_blog_id(), array( $fixture['events'], $fixture['shop'], $fixture['auth'] ), true ) || get_option( 'fan_tickets_routes' ) ) {
 		return;
@@ -26,7 +30,7 @@ add_action( 'init', static function () {
 		) );
 	}
 	update_option( 'fan_tickets_routes', true );
-}, 200 );
+}, 1 );
 
 function fan_tickets_mail() {
 	return array_values( array_filter( get_site_option( 'ticket_night_mail', array() ), static fn( $mail ) => in_array( FAN_TICKETS_EMAIL, (array) $mail['to'], true ) ) );
