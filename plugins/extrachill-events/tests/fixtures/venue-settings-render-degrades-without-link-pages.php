@@ -67,11 +67,17 @@ namespace {
 	function user_can( $user_id, $capability, ...$args ): bool {
 		return true;
 	}
+	// A signed-in venue owner need not hold a local WordPress role.
 	function current_user_can( $capability ): bool {
-		return 'read' === $capability;
+		return false;
 	}
 	function wp_get_abilities(): array {
 		return array(
+			'extrachill/list-seller-ticket-sales' => new class() {
+				public function get_meta_item( $key ) {
+					return 'show_in_rest' === $key ? true : array( 'readonly' => true );
+				}
+			},
 			'extrachill/cancel-show-ticket-sales' => new class() {
 				public function get_meta_item( $key ) {
 					return 'show_in_rest' === $key ? true : array(

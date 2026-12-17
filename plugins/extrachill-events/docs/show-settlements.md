@@ -80,8 +80,8 @@ data, bank or tax identity, payment secrets, or database diagnostics.
 ## Authorization And Concurrency
 
 Every venue operation requires the existing `manage_finances` action. That
-action already combines the booking finance capability/feature gate with active
-owner membership for the exact venue. Direct counterparty acknowledgement is
+action requires active owner membership for the exact venue and still enforces
+the booking feature gate for agent requests. Direct counterparty acknowledgement is
 the sole exception and uses the existing canonical artist-manager authority.
 There is no administrator bypass. Cross-venue reads and writes fail closed.
 
