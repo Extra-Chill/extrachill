@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.75.0] - 2026-12-17
+
+### Added
+- show ticket subtotal, service fee and total before Stripe
+
 ## [0.74.4] - 2026-12-17
 
 ### Fixed
