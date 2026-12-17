@@ -4,6 +4,7 @@ $fixture = get_site_option( 'ticket_night_fixture', array() );
 $seen = get_site_option( 'ticket_night_browser', array() );
 $known_findings = array(
 	'jpy-minor-units' => 2573,
+	'cancel-action'   => 2592,
 );
 $results = $regressions = $unpin = array();
 $check = static function ( $id, $task, ?bool $ok, $evidence = null, bool $matches_pin = true ) use ( &$results, &$regressions, &$unpin, $known_findings ) {
@@ -162,6 +163,20 @@ $mail_queue['log_error'] = $wpdb->last_error;
 $mail_queue['wp_mail_hooks'] = array( 'pre_wp_mail' => has_filter( 'pre_wp_mail' ), 'phpmailer_init' => has_action( 'phpmailer_init' ) );
 restore_current_blog();
 printf( "TICKET_NIGHT_DIAG mail_queue %s\n", wp_json_encode( $mail_queue ) );
+switch_to_blog( (int) $fixture['shop'] );
+$order_diag = array();
+foreach ( wc_get_orders( array( 'limit' => 30, 'status' => 'any', 'orderby' => 'ID', 'order' => 'ASC' ) ) as $diag_order ) {
+	$order_diag[] = array(
+		'id'     => $diag_order->get_id(),
+		'status' => $diag_order->get_status(),
+		'paid'   => (string) $diag_order->get_date_paid(),
+		'intent' => (string) $diag_order->get_meta( '_extrachill_payment_intent' ),
+		'refund' => (string) $diag_order->get_meta( '_extrachill_ticket_refund_pending' ),
+		'notes'  => array_map( static fn( $note ) => $note->content, wc_get_order_notes( array( 'order_id' => $diag_order->get_id(), 'limit' => 4 ) ) ),
+	);
+}
+restore_current_blog();
+printf( "TICKET_NIGHT_DIAG orders %s\n", wp_json_encode( $order_diag ) );
 printf( "TICKET_NIGHT_DIAG loopback_errors %s\n", wp_json_encode( array_values( array_filter( get_site_option( 'ticket_night_loopback_errors', array() ), static fn( $e ) => 405 !== ( $e['status'] ?? 0 ) ) ) ) );
 $counts = array_count_values( array_column( $results, 'outcome' ) );
 printf( "EXTRACHILL_JOURNEY_RESULT:%s\n", base64_encode( wp_json_encode( array(
