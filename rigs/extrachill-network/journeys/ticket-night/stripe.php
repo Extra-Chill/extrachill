@@ -23,9 +23,25 @@ add_action( 'plugins_loaded', static function () {
 		// dependable async cron; the worker still renders and calls wp_mail().
 		add_filter( 'rest_post_dispatch', static function ( $response, $server, $request ) {
 			if ( '/wp-abilities/v1/abilities/extrachill/issue-ticket-passes/run' === $request->get_route() && $response->get_status() < 300 && function_exists( 'as_get_scheduled_actions' ) && class_exists( 'ActionScheduler_QueueRunner' ) ) {
-				$actions = as_get_scheduled_actions( array( 'hook' => 'datamachine_send_email_worker', 'group' => 'data-machine-email', 'status' => 'pending', 'per_page' => 20 ), 'ids' );
-				foreach ( $actions as $id ) {
-					ActionScheduler_QueueRunner::instance()->process_action( $id, 'Ticket Night' );
+				// Run inside action_scheduler_run_queue like the real queue runner:
+				// Data Machine authorizes system mail only in that context. The stock
+				// runner is unhooked so nothing but the mail worker runs here.
+				$runner = array( ActionScheduler_QueueRunner::instance(), 'run' );
+				$priority = has_action( 'action_scheduler_run_queue', $runner );
+				if ( false !== $priority ) {
+					remove_action( 'action_scheduler_run_queue', $runner, $priority );
+				}
+				$drain = static function () {
+					$actions = as_get_scheduled_actions( array( 'hook' => 'datamachine_send_email_worker', 'group' => 'data-machine-email', 'status' => 'pending', 'per_page' => 20 ), 'ids' );
+					foreach ( $actions as $id ) {
+						ActionScheduler_QueueRunner::instance()->process_action( $id, 'Ticket Night' );
+					}
+				};
+				add_action( 'action_scheduler_run_queue', $drain );
+				do_action( 'action_scheduler_run_queue', 'Ticket Night' );
+				remove_action( 'action_scheduler_run_queue', $drain );
+				if ( false !== $priority ) {
+					add_action( 'action_scheduler_run_queue', $runner, $priority );
 				}
 			}
 			return $response;
