@@ -32,6 +32,10 @@ final class TeamAuthorizationTest extends \PHPUnit\Framework\TestCase {
 					'term_id'  => 55,
 					'taxonomy' => 'venue',
 				),
+				56 => (object) array(
+					'term_id'  => 56,
+					'taxonomy' => 'venue',
+				),
 			),
 			'users'             => array(
 				1 => new WP_User( 1 ),
@@ -73,11 +77,11 @@ final class TeamAuthorizationTest extends \PHPUnit\Framework\TestCase {
 			$this->assertFalse( user_can( $user, 'ec_manage_promoter_members', 55 ) );
 		}
 		$this->assertTrue( user_can( 1, 'ec_manage_venue_members', 55 ) );
-		$GLOBALS['venue_membership_test']['team_access'][2] = false;
-		$this->assertFalse( user_can( 2, 'ec_access_venue', 55 ) );
-		$GLOBALS['venue_membership_test']['team_access'][2]    = true;
+		$GLOBALS['venue_membership_test']['team_access'][3] = false;
+		$this->assertFalse( user_can( 3, 'ec_access_venue', 55 ) );
+		$GLOBALS['venue_membership_test']['team_access'][3]    = true;
 		$GLOBALS['venue_membership_test']['feature_available'] = false;
-		$this->assertFalse( user_can( 2, 'ec_access_venue', 55 ) );
+		$this->assertFalse( user_can( 3, 'ec_access_venue', 55 ) );
 	}
 
 	/** The staff override is limited to member management, for both authorization paths. */
@@ -149,8 +153,8 @@ final class TeamAuthorizationTest extends \PHPUnit\Framework\TestCase {
 		$this->assertTrue( $authorization->authorize( 1, 'venue', 55, TeamAuthorization::ACTION_MANAGE_MEMBERS ) );
 	}
 
-	/** Web requests retain domain authority without adding an owner capability gate. */
-	public function test_web_venue_authority_is_unchanged(): void {
+	/** Web requests keep non-owner and administrator boundaries; only owners skip the staff gate. */
+	public function test_web_venue_authority_for_non_owners_is_unchanged(): void {
 		$authorization = new TeamAuthorization();
 		foreach ( TeamAuthorization::actions( 'venue' ) as $action ) {
 			$booking_action                                 = TeamAuthorization::ACTION_MANAGE_MEMBERS !== $action;
@@ -162,9 +166,38 @@ final class TeamAuthorizationTest extends \PHPUnit\Framework\TestCase {
 		$GLOBALS['venue_membership_test']['team_access']       = array( 3 => true );
 		$GLOBALS['venue_membership_test']['feature_available'] = false;
 		$this->assertTrue( $authorization->authorize( 2, 'venue', 55, TeamAuthorization::ACTION_MANAGE_MEMBERS ) );
-		$this->assertFalse( $authorization->can( 2, 'venue', 55, TeamAuthorization::ACTION_MANAGE_FINANCES ) );
+		// #2603: an active owner manages finances without the staff rollout.
+		$this->assertTrue( $authorization->can( 2, 'venue', 55, TeamAuthorization::ACTION_MANAGE_FINANCES ) );
 		$this->assertFalse( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
+		$this->assertFalse( $authorization->can( 3, 'venue', 55, TeamAuthorization::ACTION_MANAGE_FINANCES ) );
 		$this->assertTrue( $authorization->authorize( 1, 'venue', 55, TeamAuthorization::ACTION_MANAGE_MEMBERS ) );
+		$this->assertFalse( $authorization->can( 1, 'venue', 55, TeamAuthorization::ACTION_ACCESS_VENUE ) );
+		$this->assertFalse( $authorization->can( 1, 'venue', 55, TeamAuthorization::ACTION_MANAGE_FINANCES ) );
+	}
+
+	public function test_active_owner_can_operate_only_their_venue_without_staff_access(): void {
+		$authorization = new TeamAuthorization();
+		$locked        = array_values( $GLOBALS['wpdb']->rows['wp_7_ec_venue_members'] );
+		$GLOBALS['venue_membership_test']['feature_available'] = false;
+
+		$this->assertFalse( user_can( 2, TeamAuthorization::ACCESS_CAPABILITY ) );
+		$this->assertFalse( $authorization->can_manage_venue_members_without_membership( 2 ) );
+		foreach ( array(
+			'ec_access_venue'          => TeamAuthorization::ACTION_ACCESS_VENUE,
+			'ec_manage_venue_finances' => TeamAuthorization::ACTION_MANAGE_FINANCES,
+		) as $capability => $action ) {
+			$this->assertTrue( user_can( 2, $capability, 55 ) );
+			$this->assertTrue( $authorization->authorize_locked( 2, 'venue', 55, $action, $locked ) );
+			$this->assertFalse( user_can( 3, $capability, 55 ) );
+			$this->assertFalse( user_can( 1, $capability, 55 ) );
+			$this->assertFalse( user_can( 2, $capability, 56 ) );
+
+			$GLOBALS['promoter_link_page_fixture']['principal_user_id']      = 2;
+			$GLOBALS['promoter_link_page_fixture']['principal_capabilities'] = array( 'read' );
+			$this->assertFalse( user_can( 2, $capability, 55 ) );
+			$this->assertSame( 'venue_action_forbidden', $authorization->authorize_locked( 2, 'venue', 55, $action, $locked )->get_error_code() );
+			unset( $GLOBALS['promoter_link_page_fixture']['principal_user_id'], $GLOBALS['promoter_link_page_fixture']['principal_capabilities'] );
+		}
 	}
 
 	public function test_promoter_capabilities_do_not_inherit_venue_membership(): void {

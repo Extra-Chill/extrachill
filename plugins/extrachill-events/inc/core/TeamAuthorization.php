@@ -9,7 +9,7 @@ namespace ExtraChillEvents\Core;
 
 defined( 'ABSPATH' ) || exit;
 
-/** Preserves each team's established ordering and execution-principal boundary. */
+/** Applies team-scoped authority and the execution-principal boundary. */
 final class TeamAuthorization {
 	public const STATUS_ACTIVE  = \ExtraChill\Users\Teams\TeamMembershipRepository::STATUS_ACTIVE;
 	public const STATUS_INVITED = \ExtraChill\Users\Teams\TeamMembershipRepository::STATUS_INVITED;
@@ -80,10 +80,6 @@ final class TeamAuthorization {
 		}
 		if ( self::ACTION_MANAGE_MEMBERS === $action && $this->can_manage_venue_members_without_membership( $user_id ) ) {
 			return true;
-		}
-		// Preserve the venue feature gate before resolving membership.
-		if ( in_array( $action, array( self::ACTION_ACCESS_VENUE, self::ACTION_MANAGE_FINANCES ), true ) && ! $this->has_feature_access( $user_id ) ) {
-			return $this->denied( 'venue' );
 		}
 		return $this->authorize_venue_membership( $user_id, $this->resolve_membership( $user_id, $team_type, $team_term_id, $locked_memberships ), $action );
 	}
@@ -173,8 +169,19 @@ final class TeamAuthorization {
 		if ( self::STATUS_ACTIVE !== ( $membership['status'] ?? '' ) ) {
 			return $this->denied( 'venue' );
 		}
+		$is_owner = ! empty( $membership['is_owner'] );
+		if ( in_array( $action, array( self::ACTION_ACCESS_VENUE, self::ACTION_MANAGE_FINANCES ), true ) ) {
+			// An active owner can operate this venue without becoming staff. Agent
+			// requests and non-owners still go through the existing feature gate.
+			if ( $is_owner && ( ! $this->use_execution_principal || null === self::execution_principal() ) ) {
+				return true;
+			}
+			if ( ! $this->has_feature_access( $user_id ) ) {
+				return $this->denied( 'venue' );
+			}
+		}
 		if ( in_array( $action, array( self::ACTION_MANAGE_MEMBERS, self::ACTION_MANAGE_FINANCES ), true ) ) {
-			if ( ! $membership['is_owner'] ) {
+			if ( ! $is_owner ) {
 				return $this->denied( 'venue' );
 			}
 			return ! $this->use_execution_principal || self::principal_allows( $user_id, self::ACCESS_CAPABILITY ) ? true : $this->denied( 'venue' );

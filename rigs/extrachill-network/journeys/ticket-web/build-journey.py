@@ -54,6 +54,8 @@ def step(label, host, actions, user=None):
 
 
 SURFACE = '''
+// Listing ticket offers load after the cached page; read the cards once they settle.
+for (let i = 0; i < 150 && document.querySelector('.data-machine-events-wrapper[aria-busy="true"]'); i++) await new Promise(r => setTimeout(r, 100));
 const title = 'Ticket Web Band at Ticket Web Room';
 const form = document.querySelector('[data-ticket-checkout]');
 const panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();

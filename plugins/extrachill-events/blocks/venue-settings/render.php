@@ -199,8 +199,9 @@ $context                               = apply_filters( 'extrachill_events_venue
 $context_id                            = wp_unique_id( 'ec-venue-settings-context-' );
 $editor_available                      = function_exists( 'ec_enqueue_link_page_editor' ) && ec_enqueue_link_page_editor();
 $context['link_page_editor_available'] = $editor_available;
-// Core's ability discovery requires the read capability and show_in_rest.
-$context['abilityMethods'] = (object) ( function_exists( 'wp_get_abilities' ) && current_user_can( 'read' )
+// A network user can own a venue without a local site role. The REST runner
+// still checks each ability's permissions and input before executing it.
+$context['abilityMethods'] = (object) ( function_exists( 'wp_get_abilities' )
 	? ec_events_get_venue_settings_ability_methods( wp_get_abilities() )
 	: array() );
 ?>

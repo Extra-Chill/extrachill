@@ -61,7 +61,7 @@ final class PromoterWorkspace {
 		$this->venues                  = $venues ? $venues : new VenueMembershipRepository();
 		$this->use_execution_principal = $use_execution_principal;
 		$this->promoter_authorization  = new TeamAuthorization( null, $this->promoters, $use_execution_principal );
-		$this->venue_authorization     = new TeamAuthorization( $this->venues );
+		$this->venue_authorization     = new TeamAuthorization( $this->venues, null, $use_execution_principal );
 	}
 
 	/** List only identities currently manageable by the effective actor. */
@@ -104,9 +104,7 @@ final class PromoterWorkspace {
 			$permissions = array();
 			foreach ( TeamAuthorization::actions( 'venue' ) as $action ) {
 				$allowed = true === $this->venue_authorization->authorize( $user_id, 'venue', $venue_term_id, $action );
-				if ( in_array( $action, array( TeamAuthorization::ACTION_ACCESS_VENUE, TeamAuthorization::ACTION_MANAGE_FINANCES ), true ) ) {
-					$allowed = $allowed && is_array( $membership ) && TeamAuthorization::user_can( $user_id, TeamAuthorization::ACCESS_CAPABILITY, $this->use_execution_principal );
-				} elseif ( TeamAuthorization::ACTION_MANAGE_MEMBERS === $action && ! is_array( $membership ) ) {
+				if ( TeamAuthorization::ACTION_MANAGE_MEMBERS === $action && ! is_array( $membership ) ) {
 					$allowed = $allowed && $is_admin;
 				}
 				if ( $allowed ) {

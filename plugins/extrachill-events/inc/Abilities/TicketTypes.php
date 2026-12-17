@@ -39,6 +39,22 @@ final class TicketTypes {
 	const CODE_PATTERN = '^[A-Z0-9][A-Z0-9_-]{2,31}$';
 
 	/**
+	 * Format a ticket price using the currency's minor unit.
+	 *
+	 * @param int    $minor    Price in minor units.
+	 * @param string $currency ISO currency code.
+	 * @return string
+	 */
+	public static function format_price( int $minor, string $currency ): string {
+		$currency = strtoupper( $currency );
+		$decimals = in_array( $currency, array( 'BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF' ), true ) ? 0 : 2;
+		if ( in_array( $currency, array( 'BHD', 'JOD', 'KWD', 'OMR', 'TND' ), true ) ) {
+			$decimals = 3;
+		}
+		return $currency . ' ' . number_format_i18n( $minor / pow( 10, $decimals ), $decimals );
+	}
+
+	/**
 	 * Input schema for the stored ticket types.
 	 *
 	 * @return array
