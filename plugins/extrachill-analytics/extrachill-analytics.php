@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Extra Chill Analytics
  * Description: Network-wide analytics tracking and reporting for the Extra Chill Platform.
- * Version: 0.67.4
+ * Version: 0.68.0
  * Requires PHP: 8.4
  * Author: Chris Huber
  * Network: true
@@ -16,7 +16,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_ANALYTICS_VERSION', '0.67.4' );
+define( 'EXTRACHILL_ANALYTICS_VERSION', '0.68.0' );
 define( 'EXTRACHILL_ANALYTICS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_ANALYTICS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 
@@ -114,6 +114,12 @@ require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/abilities/get-crosslink
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/revenue-ad-policy.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/abilities/get-surface-stickiness.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/abilities/get-activation-funnel.php';
+require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/account-event-scope.php';
+require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/account-journey-next-steps.php';
+require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/account-journey.php';
+require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/abilities/get-account-journey.php';
+require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/account-event-privacy.php';
+require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/community-activity.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/abilities/get-content-revenue.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/abilities/get-content-revenue-pages.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/abilities/get-content-revenue-diagnostics.php';

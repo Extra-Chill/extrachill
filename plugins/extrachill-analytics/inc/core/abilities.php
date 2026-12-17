@@ -50,6 +50,7 @@ add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_crosslink_ta
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_crosslink_clicks_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_surface_stickiness_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_activation_funnel_ability' );
+add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_account_journey_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_content_revenue_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_content_revenue_pages_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_content_revenue_diagnostics_ability' );

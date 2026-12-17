@@ -299,6 +299,17 @@ old enough to measure that horizon. Omit `--source` to see every entry path.
 accounts separate from headline metrics. Add `--end-days-ago` to compare an
 older window or `--detail` to include individual account journeys.
 
+### Analytics — Account Journey (operator use)
+
+```bash
+wp extrachill analytics account-journey 1657
+wp extrachill analytics account-journey example-login --format=json
+```
+
+Pass the account ID or login as the positional argument, not the global
+`--user` flag. This command shows private account-level activity, so use
+aggregate reports for routine reporting and treat its output as personal data.
+
 ### Analytics — Display Preferences
 
 `wp extrachill analytics display-preferences` reads dark/light/unknown splits from
