@@ -182,7 +182,19 @@ step('venue-refunds-and-cancellation', EVENTS, [nav('venue'), pause(8000), obser
 const root = document.querySelector('.ec-venue-settings__root');
 const ctx = root && document.getElementById(root.dataset.contextId);
 let context = null; try { context = JSON.parse(ctx?.textContent || 'null'); } catch (e) { context = String(e); }
-return {url:location.href, root:!!root, rootText:(root?.innerText || '').slice(0,600), main:(document.querySelector('main')?.innerText || '').slice(0,400),
+const errors = [];
+const onError = e => errors.push(String(e.error?.stack || e.message || e.reason?.stack || e.reason || e).slice(0, 900));
+window.addEventListener('error', onError); window.addEventListener('unhandledrejection', onError);
+const original = [...document.scripts].find(s => s.src.includes('extrachill-events/build/venue-settings/view.js'));
+if (original && root && !root.innerText.trim()) {
+  const again = document.createElement('script');
+  again.src = original.src + '&ticket_night_retry=1';
+  if (original.type) again.type = original.type;
+  await new Promise(resolve => { again.onload = again.onerror = resolve; document.body.appendChild(again); });
+  await new Promise(resolve => setTimeout(resolve, 4000));
+}
+const consoleErrors = [];
+return {errors, retried:!!original, retryText:(root?.innerText || '').slice(0,300), url:location.href, root:!!root, rootHtml:(root?.innerHTML || '').slice(0,600), main:(document.querySelector('main')?.innerText || '').slice(0,400),
   venues:context?.venues, selected:context?.selected_venue, can_access:context?.can_access, scripts:[...document.scripts].map(s => s.src).filter(s => s.includes('venue-settings'))};
 '''), shot('06-venue-tickets'),
     observe('venue-tickets', "return document.body.innerText.includes('Ticket Night: Seller');"),
