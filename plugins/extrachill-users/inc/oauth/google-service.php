@@ -93,6 +93,7 @@ function ec_oauth_google_user( $google_user, $from_join = false, $registration_d
 	// Check if user already linked with this Google ID.
 	$existing_by_google = ec_get_user_by_google_id( $google_id );
 	if ( $existing_by_google ) {
+		ec_users_record_verified_oauth_email( (int) $existing_by_google->ID, $email );
 		return array(
 			'user_id' => $existing_by_google->ID,
 			'is_new'  => false,
@@ -126,6 +127,7 @@ function ec_oauth_google_user( $google_user, $from_join = false, $registration_d
 		}
 
 		ec_link_google_account( (int) $existing_by_email->ID, $google_id );
+		ec_users_record_verified_oauth_email( (int) $existing_by_email->ID, $email );
 
 		do_action( 'ec_google_account_linked', (int) $existing_by_email->ID, $google_id, $email );
 
@@ -192,11 +194,35 @@ function ec_oauth_google_user( $google_user, $from_join = false, $registration_d
 		return new WP_Error( 'user_not_found', 'User not found after creation.', array( 'status' => 500 ) );
 	}
 
+	ec_users_record_verified_oauth_email( (int) $user_id, $email );
 	return array(
 		'user_id' => (int) $user_id,
 		'is_new'  => true,
 		'user'    => $user,
 	);
+}
+
+/**
+ * Store the attested address, never a flag that can follow an email change.
+ *
+ * @param int    $user_id Account resolved from the provider identity.
+ * @param string $email   Address from the verified provider claims.
+ */
+function ec_users_record_verified_oauth_email( int $user_id, string $email ): void {
+	$email = strtolower( $email );
+	if ( is_email( $email ) ) {
+		update_user_meta( $user_id, '_ec_verified_oauth_email', $email );
+	}
+}
+
+/**
+ * Check whether Google or Apple attested this exact address for the account.
+ *
+ * @param int    $user_id Account ID.
+ * @param string $email   Address to check.
+ */
+function ec_users_has_verified_oauth_email( int $user_id, string $email ): bool {
+	return '' !== $email && strtolower( $email ) === get_user_meta( $user_id, '_ec_verified_oauth_email', true );
 }
 
 /**

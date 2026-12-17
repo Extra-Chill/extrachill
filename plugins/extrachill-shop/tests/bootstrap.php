@@ -182,6 +182,24 @@ function set_transient( $key, $value, $expiration = 0 ) { // phpcs:ignore Generi
 	$GLOBALS['test_transients'][ $key ] = $value;
 	return true;
 }
+function delete_transient( $key ) {
+	if ( ! isset( $GLOBALS['test_transients'][ $key ] ) ) {
+		return false;
+	}
+	unset( $GLOBALS['test_transients'][ $key ] );
+	return true;
+}
+function wp_salt( $scheme = 'auth' ) {
+	return 'test-salt-' . $scheme;
+}
+function ec_verify_turnstile_response( $response ) {
+	return 'accepted' === $response;
+}
+function as_enqueue_async_action( $hook, $args, $group ) {
+	if ( 'extrachill_shop_email_recovered_tickets' === $hook && 'extrachill-shop' === $group ) {
+		$GLOBALS['test_recovery_jobs'][] = $args;
+	}
+}
 function get_option( $key, $default_value = false ) {
 	return $GLOBALS['test_options'][ $key ] ?? $default_value;
 }

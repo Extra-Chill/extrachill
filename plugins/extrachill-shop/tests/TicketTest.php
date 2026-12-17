@@ -14,6 +14,8 @@ require_once dirname( __DIR__ ) . '/inc/stripe/tickets.php';
 require_once dirname( __DIR__ ) . '/inc/stripe/webhooks.php';
 require_once dirname( __DIR__ ) . '/inc/core/legal-documents.php';
 require_once dirname( __DIR__ ) . '/inc/core/account-tickets.php';
+require_once dirname( __DIR__ ) . '/inc/core/ticket-recovery.php';
+require_once dirname( __DIR__ ) . '/inc/core/ticket-linking.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/tickets.php';
 require_once dirname( __DIR__ ) . '/inc/core/seller-order-notifications.php';
 // Ticket sales are WooCommerce orders; CI has no WooCommerce, so they are doubles.
@@ -1639,6 +1641,87 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( 1, substr_count( $html, 'Open pass' ), 'Only active passes link out.' );
 		unset( $GLOBALS['ticket_passes'] );
 	}
+	public function test_recovery_resend_is_uniform_and_scopes_the_signed_batch_to_the_billing_inbox(): void {
+		$GLOBALS['test_rate_limit_hits'] = array();
+		$GLOBALS['test_recovery_jobs']   = array();
+		$this->recovery_order( 1, 'BUYER@example.com' );
+		$this->recovery_order( 2, 'buyer@example.com', 3 );
+		$this->recovery_order( 3, 'other@example.com' );
+		$this->recovery_order( 4, 'buyer@example.com' )->status = 'pending';
+
+		$known   = extrachill_shop_request_ticket_resend( 'Buyer@example.com', '192.0.2.1', false, 'accepted' );
+		$unknown = extrachill_shop_request_ticket_resend( 'unknown@example.com', '192.0.2.1', false, 'accepted' );
+		$this->assertSame( $known, $unknown );
+		$this->assertSame( $known, extrachill_shop_request_ticket_resend( 'buyer@example.com', '192.0.2.1', false, 'rejected' ) );
+		$this->assertSame( array( array( 'buyer@example.com' ), array( 'unknown@example.com' ) ), $GLOBALS['test_recovery_jobs'] );
+		$this->assertSame( array(), $GLOBALS['test_owner_calls'] );
+		foreach ( $GLOBALS['test_recovery_jobs'] as $args ) {
+			extrachill_shop_email_recovered_tickets( ...$args );
+		}
+		$calls = $this->owner_calls( 'email-recovered-ticket-passes' );
+		$this->assertCount( 1, $calls );
+		$this->assertSame( 'buyer@example.com', $calls[0]['args']['body']['input']['email'] );
+		$this->assertEqualsCanonicalizing( array( 'cs_1', 'cs_2' ), $calls[0]['args']['body']['input']['order_references'] );
+	}
+
+	public function test_recovery_limits_by_normalized_email_and_by_ip(): void {
+		$GLOBALS['test_rate_limit_hits'] = array();
+		$GLOBALS['test_recovery_jobs']   = array();
+		for ( $i = 1; $i <= 4; ++$i ) {
+			extrachill_shop_request_ticket_resend( $i % 2 ? 'Buyer@example.com' : 'buyer@example.com', '192.0.2.' . $i, true, '' );
+		}
+		$this->assertCount( 3, $GLOBALS['test_recovery_jobs'] );
+		for ( $i = 1; $i <= 11; ++$i ) {
+			extrachill_shop_request_ticket_resend( "buyer$i@example.com", '192.0.2.100', true, '' );
+		}
+		$this->assertCount( 13, $GLOBALS['test_recovery_jobs'] );
+	}
+
+	public function test_only_a_valid_ticket_link_claims_matching_guest_orders_and_account_lists_them(): void {
+		$email = 'buyer@example.com';
+		$guest = $this->recovery_order( 1, 'BUYER@example.com' );
+		$other = $this->recovery_order( 2, 'other@example.com' );
+		$owned = $this->recovery_order( 3, $email, 22 );
+		$merch = $this->recovery_order( 4, $email );
+		$merch->delete_meta_data( EXTRACHILL_SHOP_ORDER_KIND_META );
+		$token = extrachill_shop_create_ticket_link( 15, $email );
+
+		$this->assertFalse( extrachill_shop_confirm_ticket_link( 22, $email, $token ) );
+		$this->assertFalse( extrachill_shop_confirm_ticket_link( 15, 'other@example.com', $token ) );
+		$this->assertFalse( extrachill_shop_confirm_ticket_link( 15, $email, $token . '0' ) );
+		$this->assertSame( array(), extrachill_shop_get_buyer_ticket_orders( 15 ) );
+
+		$proof = str_repeat( 'a', 48 ) . '.' . ( time() - 1 );
+		set_transient( 'ec_ticket_link_' . str_repeat( 'a', 48 ), 1 );
+		$this->assertFalse( extrachill_shop_confirm_ticket_link( 15, $email, $proof . '.' . extrachill_shop_ticket_link_mac( 15, $email, $proof ) ) );
+		$this->assertTrue( extrachill_shop_confirm_ticket_link( 15, $email, $token ) );
+		$this->assertFalse( extrachill_shop_confirm_ticket_link( 15, $email, $token ) );
+		$this->assertSame( 15, $guest->get_customer_id() );
+		$this->assertSame( 0, $other->get_customer_id() );
+		$this->assertSame( 22, $owned->get_customer_id() );
+		$this->assertSame( 0, $merch->get_customer_id() );
+		$this->assertSame( array( 1 ), array_column( extrachill_shop_get_buyer_ticket_orders( 15 ), 'order_id' ) );
+	}
+
+	public function test_woocommerce_email_only_backfill_excludes_ticket_orders(): void {
+		$ticket = $this->recovery_order( 1, 'buyer@example.com' );
+		$merch  = $this->recovery_order( 2, 'buyer@example.com' );
+		$merch->delete_meta_data( EXTRACHILL_SHOP_ORDER_KIND_META );
+		$args = array( 'customer' => array( array( 0, 'buyer@example.com' ) ), 'return' => 'ids' );
+		$this->assertSame( array( $merch->get_id() ), ticket_test_wc_get_orders( extrachill_shop_exclude_tickets_from_woo_guest_link( $args ) ) );
+		$this->assertSame( 0, $ticket->get_customer_id() );
+	}
+
+	private function recovery_order( int $id, string $email, int $owner = 0 ): TicketTestOrder {
+		$order = new TicketTestOrder( $id, $owner );
+		$order->set_billing_email( $email );
+		$order->status = 'completed';
+		$order->update_meta_data( EXTRACHILL_SHOP_ORDER_KIND_META, EXTRACHILL_SHOP_TICKET_KIND );
+		$order->update_meta_data( EXTRACHILL_SHOP_TICKET_REFERENCE_META, 'cs_' . $id );
+		$GLOBALS['test_orders'][ $id ] = $order;
+		return $order;
+	}
+
 	public function test_buyer_cannot_see_another_buyers_tickets(): void {
 		$this->checkout();
 		extrachill_shop_route_webhook_event( $this->event() );
