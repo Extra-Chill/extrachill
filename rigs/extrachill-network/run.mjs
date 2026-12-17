@@ -784,21 +784,12 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
   // Turnstile bypass filter, a provider HTTP stub, ...) lives entirely
   // inside the journey's own file, never in this rig.
   const journeyFixtureMuPluginMounts = [];
-<<<<<<< HEAD
-  const mountedFixtures = new Set();
-  for (const { journey, dir } of journeys) {
-    for (const file of journey.fixtureMuPlugins ?? []) {
-      const source = path.join(dir, file);
-      if (mountedFixtures.has(source)) continue;
-      mountedFixtures.add(source);
-=======
   const mountedJourneyFixtures = new Set();
   for (const { journey, dir } of journeys) {
     for (const file of journey.fixtureMuPlugins ?? []) {
       const source = path.join(dir, file);
       if (mountedJourneyFixtures.has(source)) continue;
       mountedJourneyFixtures.add(source);
->>>>>>> origin/main
       journeyFixtureMuPluginMounts.push({
         type: 'file',
         source,
