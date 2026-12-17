@@ -1575,9 +1575,8 @@ final class RsvpPassesTable {
 	}
 
 	/**
-	 * Revoke an active guest list pass (no account) by its code: a host
-	 * taking a name off the list. Frees the spot. A pass that was already
-	 * checked in stays checked in.
+	 * Revoke a guest list pass (no account or ticket order) by its code.
+	 * Frees the spot. A pass that was already checked in stays checked in.
 	 *
 	 * @param int    $event_id Event post ID the code must belong to.
 	 * @param string $code     Exact pass code.
@@ -1603,10 +1602,11 @@ final class RsvpPassesTable {
 					'updated_at' => $now,
 				),
 				array(
-					'event_id' => $event_id,
-					'code'     => $code,
-					'user_id'  => null,
-					'status'   => $status,
+					'event_id'        => $event_id,
+					'code'            => $code,
+					'user_id'         => null,
+					'order_reference' => null,
+					'status'          => $status,
 				)
 				+ ( $party_id > 0 ? array( 'party_id' => $party_id ) : array() )
 			);
