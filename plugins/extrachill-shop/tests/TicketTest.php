@@ -496,6 +496,21 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( (string) $order->get_id(), $params['metadata']['order_id'] );
 	}
 
+	public function test_checkout_rejects_overlong_buyer_names_before_creating_a_session(): void {
+		foreach ( array( str_repeat( 'A', 150 ), str_repeat( '山', 34 ) ) as $name ) {
+			$result = $this->checkout( array( 'name' => $name ) );
+			$this->assertInstanceOf( WP_Error::class, $result );
+			$this->assertSame( 'invalid_ticket_name', $result->get_error_code() );
+			$this->assertSame( 400, $result->get_error_data()['status'] );
+		}
+		$this->assertNull( $GLOBALS['ticket_session_request'] );
+		$this->assertSame( array(), $GLOBALS['test_orders'] );
+	}
+	public function test_checkout_accepts_a_name_at_the_byte_limit(): void {
+		$name = str_repeat( '山', 33 ) . 'A';
+		$this->assertIsArray( $this->checkout( array( 'name' => $name ) ) );
+		$this->assertSame( $name, $GLOBALS['ticket_session_request'][0]['metadata']['name'] );
+	}
 	public function test_checkout_creates_a_pending_woocommerce_order_without_products(): void {
 		$this->checkout();
 		$order = $this->order();
@@ -755,6 +770,40 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( 0, $order->paid );
 		$this->assertSame( array( 22.97 ), $order->refunds );
 		$this->assertSame( 're_ticket', $order->get_refunds()[0]->get_meta( EXTRACHILL_SHOP_REFUND_ID_META ) );
+	}
+	public function test_invalid_ticket_purchase_refunds_and_retries_the_refund_not_issuance(): void {
+		$this->checkout();
+		$this->reject_issuance_with( new WP_Error( 'invalid_ticket_purchase', 'Invalid purchase.', array( 'status' => 400 ) ) );
+		$GLOBALS['ticket_refund_fail'] = true;
+		$this->assertSame( 'ticket_refund_failed', extrachill_shop_route_webhook_event( $this->event() )->get_error_code() );
+		$this->assertSame( 'issuance_failed', $this->order()->get_meta( EXTRACHILL_SHOP_TICKET_REFUND_PENDING_META ) );
+
+		$GLOBALS['ticket_refund_fail'] = false;
+		$this->assertTrue( extrachill_shop_route_webhook_event( $this->event() ) );
+		$this->assertTrue( extrachill_shop_route_webhook_event( $this->event() ) );
+		$this->assertCount( 1, $this->owner_calls( 'issue-ticket-passes' ) );
+		$this->assertCount( 1, $GLOBALS['ticket_refunds'] );
+		$this->assertSame( 'pi_ticket', $GLOBALS['ticket_refunds'][0][0]['payment_intent'] );
+		$this->assertTrue( $GLOBALS['ticket_refunds'][0][0]['refund_application_fee'] );
+		$this->assertSame( 'issuance_failed', $this->order()->get_meta( EXTRACHILL_SHOP_TICKET_REFUND_REASON_META ) );
+		$this->assertSame( 'refunded', $this->order()->get_status() );
+		$this->assertSame( array( 22.97 ), $this->order()->refunds );
+	}
+	public function test_nonterminal_issuance_errors_remain_retryable(): void {
+		$this->checkout();
+		foreach ( array( 403, 429, 503 ) as $status ) {
+			$error = new WP_Error( 'events_unavailable', 'Retry later.', array( 'status' => $status ) );
+			$this->reject_issuance_with( $error );
+			$this->assertSame( $error, extrachill_shop_route_webhook_event( $this->event() ) );
+		}
+		$this->assertCount( 0, $GLOBALS['ticket_refunds'] );
+		$this->assertSame( 'pending', $this->order()->get_status() );
+	}
+	private function reject_issuance_with( WP_Error $error ): void {
+		$callback                       = $GLOBALS['test_owner_callback'];
+		$GLOBALS['test_owner_callback'] = static function ( $site, $method, $route ) use ( $callback, $error ) {
+			return str_contains( $route, 'issue-ticket-passes' ) ? $error : $callback( $site, $method, $route );
+		};
 	}
 	public function test_refund_refused_after_check_in_then_allowed_before(): void {
 		$this->checkout();

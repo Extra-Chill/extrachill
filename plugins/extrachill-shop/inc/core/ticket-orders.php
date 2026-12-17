@@ -82,7 +82,7 @@ const EXTRACHILL_SHOP_TICKET_EVENT_META = '_extrachill_ticket_event';
 /** Order meta: the payment split in minor units. */
 const EXTRACHILL_SHOP_TICKET_AMOUNTS_META = '_extrachill_ticket_amounts';
 
-/** Order meta: refund started but not yet succeeded (`seller_refund` or `sold_out`). */
+/** Order meta: refund started but not yet succeeded (`seller_refund`, `sold_out` or `issuance_failed`). */
 const EXTRACHILL_SHOP_TICKET_REFUND_PENDING_META = '_extrachill_ticket_refund_pending';
 
 /** Order meta: Unix time the checkout's ticket hold ends. */
