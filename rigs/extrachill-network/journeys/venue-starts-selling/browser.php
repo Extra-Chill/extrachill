@@ -102,7 +102,9 @@ add_action( 'plugins_loaded', static function () {
 				continue;
 			}
 			preg_match( '/^Show time \(start\): (\d{2}:\d{2})/m', $content, $time );
-			return array( 'tool_calls' => array( array( 'id' => 'signal_room_event', 'name' => 'upsert_event', 'parameters' => array( 'title' => $fixture['title'], 'startDate' => $date[1], 'startTime' => $time[1] ?? '', 'venue' => $fixture['name'] ) ) ) );
+			// Like a real model, describe the show from the submitter's notes.
+			preg_match( '/^Notes: (.+)$/m', $content, $notes );
+			return array( 'tool_calls' => array( array( 'id' => 'signal_room_event', 'name' => 'upsert_event', 'parameters' => array( 'title' => $fixture['title'], 'startDate' => $date[1], 'startTime' => $time[1] ?? '', 'venue' => $fixture['name'], 'description' => $notes[1] ?? '' ) ) ) );
 		}
 		return $result;
 	}, 10, 2 );

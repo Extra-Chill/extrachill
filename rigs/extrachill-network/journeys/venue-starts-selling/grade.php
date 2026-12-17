@@ -4,7 +4,30 @@ $fixture = get_site_option( 'venue_selling_fixture' );
 $seen = get_site_option( 'venue_selling_browser', array() );
 $known_findings = array( 'owner-access' => 2603, 'payout-entry' => 2602, 'zero-price' => 2602, 'sales-summary' => 2612, 'disable-with-sales' => 2613 );
 $results = $regressions = $unpin = array();
-$check = static function ( string $id, string $task, ?bool $ok, $evidence = null, bool $signature = false ) use ( &$results, &$regressions, &$unpin, $known_findings ) {
+// Prerequisites, used only to attribute a skip to the case that blocked it.
+$requires = array(
+	'claim' => array( 'signup' ), 'approval' => array( 'claim' ), 'owner-access' => array( 'approval' ), 'payout-entry' => array( 'owner-access' ),
+	'connect' => array( 'payout-entry' ), 'submit-show' => array( 'signup' ), 'publish-show' => array( 'submit-show' ),
+	'zero-price' => array( 'publish-show', 'connect' ), 'negative-price' => array( 'publish-show', 'connect' ), 'zero-quantity' => array( 'publish-show', 'connect' ), 'configure' => array( 'publish-show', 'connect' ),
+	'buyer-zero-quantity' => array( 'configure' ), 'door-purchase' => array( 'configure' ), 'refund-purchase' => array( 'configure' ),
+	'sales-summary' => array( 'door-purchase', 'refund-purchase' ), 'disable-with-sales' => array( 'door-purchase', 'refund-purchase' ), 'price-edit' => array( 'door-purchase', 'refund-purchase' ),
+	'phone-check-in' => array( 'door-purchase' ), 'refund' => array( 'refund-purchase' ), 'member-finances' => array( 'approval' ),
+);
+$blocker = static function ( string $id ) use ( &$results, $requires ): string {
+	$by_id = array_column( $results, null, 'id' );
+	foreach ( $requires[ $id ] ?? array() as $prerequisite ) {
+		$result = $by_id[ $prerequisite ] ?? null;
+		if ( ! $result || 'pass' === $result['outcome'] ) {
+			continue;
+		}
+		if ( 'skip' === $result['outcome'] ) {
+			return $result['blocked_by'];
+		}
+		return $prerequisite . ( $result['pinned_issue'] ? ' (known finding ' . $result['pinned_issue'] . ')' : ' (unpinned finding)' );
+	}
+	return 'an unmet prerequisite';
+};
+$check = static function ( string $id, string $task, ?bool $ok, $evidence = null, bool $signature = false ) use ( &$results, &$regressions, &$unpin, $known_findings, $blocker ) {
 	$issue = $known_findings[ $id ] ?? null;
 	$outcome = null === $ok ? 'skip' : ( $ok ? 'pass' : 'finding' );
 	$pin = $issue && ( $signature || $ok ) ? "https://github.com/Extra-Chill/extrachill/issues/$issue" : null;
@@ -14,7 +37,8 @@ $check = static function ( string $id, string $task, ?bool $ok, $evidence = null
 	if ( $ok && $pin ) {
 		$unpin[] = $id;
 	}
-	$results[] = array( 'id' => $id, 'task' => $task, 'outcome' => $outcome, 'pinned_issue' => $pin, 'detail' => null === $ok ? 'Blocked by an unmet prerequisite.' : ( $ok ? '' : $task . ' Observed: ' . substr( wp_json_encode( $evidence ), 0, 400 ) ), 'evidence' => $evidence );
+	$blocked_by = null === $ok ? $blocker( $id ) : null;
+	$results[] = array( 'id' => $id, 'task' => $task, 'outcome' => $outcome, 'pinned_issue' => $pin, 'blocked_by' => $blocked_by, 'detail' => null === $ok ? 'Blocked by ' . $blocked_by . '.' : ( $ok ? '' : $task . ' Observed: ' . substr( wp_json_encode( $evidence ), 0, 400 ) ), 'evidence' => $evidence );
 };
 $text = static fn( string $label ): string => $seen[ $label ]['value']['text'] ?? '';
 $actor = static fn( string $label ): int => (int) ( $seen[ $label ]['user'] ?? -1 );

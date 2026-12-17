@@ -37,7 +37,8 @@ on payout discovery and dead-end setup errors,
 Tickets-tab totals, and [#2613](https://github.com/Extra-Chill/extrachill/issues/2613)
 on turning sales off with outstanding orders. An unmatched failure is a
 regression; a fixed pin requires removal. Reaching a prerequisite does not
-pass downstream cases: cases blocked by it are skips.
+pass downstream cases: cases blocked by it are skips, and each skip names the root case (and its
+pinned issue, if any) that blocked it.
 
 From the repository root, regenerate the browser contract with
 `python3 rigs/extrachill-network/journeys/venue-starts-selling/build-journey.py`.
