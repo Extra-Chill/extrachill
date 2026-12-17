@@ -75,15 +75,20 @@ form.elements.quantity.value = '4';
 form.elements.terms_accepted.checked = true;
 // Observe the real response before the product JS follows the fenced Stripe URL.
 const send = window.fetch.bind(window);
+// Bridged Shop requests boot several PHP children, so wait for the real response.
+let observed;
+const done = new Promise(resolve => { observed = resolve; });
 window.fetch = async (...args) => {
   const result = await send(...args);
-  if (String(args[0]).includes('/events/tickets/checkout')) {
+  if (String(args[0].url || args[0]).includes('/events/tickets/checkout')) {
     await send('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:'phone-checkout',value:{status:result.status,body:await result.clone().json()}})});
+    observed(true);
   }
   return result;
 };
-form.requestSubmit(); return true;
-'''), pause(1800)])
+form.requestSubmit();
+return await Promise.race([done, new Promise(resolve => setTimeout(() => resolve('timeout'), 60000))]);
+''')])
 
 
 def checkout(show, changes=None, signed_in=False):
@@ -157,7 +162,7 @@ const button = [...(heading?.parentElement.querySelectorAll('button') || [])].fi
 if (!button) return {status:0, error:'Ticket control not found'};
 const send = window.fetch.bind(window);
 const result = new Promise(resolve => {
-  const timer = setTimeout(() => resolve({status:0, error:'No ticket request observed'}), 12000);
+  const timer = setTimeout(() => resolve({status:0, error:'No ticket request observed'}), 60000);
   window.fetch = async (...args) => {
     const response = await send(...args);
     if (String(args[0].url || args[0]).includes(route)) {
@@ -173,7 +178,13 @@ finally { window.confirm = confirm; window.fetch = send; }
 ''')
 
 
-step('venue-refunds-and-cancellation', EVENTS, [nav('venue'), pause(2500), shot('06-venue-tickets'),
+step('venue-refunds-and-cancellation', EVENTS, [nav('venue'), pause(8000), observe('venue-dom', '''
+const root = document.querySelector('.ec-venue-settings__root');
+const ctx = root && document.getElementById(root.dataset.contextId);
+let context = null; try { context = JSON.parse(ctx?.textContent || 'null'); } catch (e) { context = String(e); }
+return {url:location.href, root:!!root, rootText:(root?.innerText || '').slice(0,600), main:(document.querySelector('main')?.innerText || '').slice(0,400),
+  venues:context?.venues, selected:context?.selected_venue, can_access:context?.can_access, scripts:[...document.scripts].map(s => s.src).filter(s => s.includes('venue-settings'))};
+'''), shot('06-venue-tickets'),
     observe('venue-tickets', "return document.body.innerText.includes('Ticket Night: Seller');"),
     ticket_control('seller-refund-ui', 'Ticket Night: Seller', 'Refund', '/refund'), refund('main'),
     ticket_control('cancel-action', 'Ticket Night: Cancel', 'Show cancelled? Refund everyone', '/cancel-show-ticket-sales/run')], OWNER)
