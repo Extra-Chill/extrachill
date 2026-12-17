@@ -15,6 +15,10 @@ const defaultConfig = require( '@wordpress/scripts/config/webpack.config' );
 
 module.exports = {
 	...defaultConfig,
+	module: {
+		...defaultConfig.module,
+		strictExportPresence: true,
+	},
 	resolve: {
 		...defaultConfig.resolve,
 		modules: [ path.resolve( __dirname, 'node_modules' ), 'node_modules' ],

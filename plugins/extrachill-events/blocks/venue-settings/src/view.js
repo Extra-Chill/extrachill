@@ -76,7 +76,9 @@ export function VenueSettingsApp( { context } ) {
 		selection: { reference: '', state: 'empty' },
 	};
 	const promoterMode = workspace.selection?.type === 'promoter';
-	const [ activeTab, setActiveTab ] = useState( 'door' );
+	const [ activeTab, setActiveTab ] = useState(
+		context.booking_id > 0 ? 'calendar' : 'door'
+	);
 	const [ loadErrors, setLoadErrors ] = useState( {} );
 	const [ profiles, setProfiles ] = useState( {} );
 	const [ profileBaselines, setProfileBaselines ] = useState( {} );

@@ -18,6 +18,20 @@ import { act } from 'react';
  */
 import { removeFilter } from '@wordpress/hooks';
 import { registerBookingSettings } from './booking-settings';
+import {
+	errorDetails,
+	runAbility,
+} from '../../../../extrachill-events/blocks/venue-settings/src/api';
+import {
+	editableConfig,
+	normalizeKey,
+	profileChanges,
+	sameDocument,
+} from '../../../../extrachill-events/blocks/venue-settings/src/state';
+import {
+	LoadingPanel,
+	Status,
+} from '../../../../extrachill-events/blocks/venue-settings/src/status';
 import { VenueSettingsApp } from '../../../../extrachill-events/blocks/venue-settings/src/view';
 import { VenueWorkspaceHeader } from '../../../../extrachill-events/blocks/venue-settings/src/venue-workspace-header';
 
@@ -399,6 +413,9 @@ async function renderApp( appContext ) {
  */
 async function renderAppOnBookingList( appContext ) {
 	const rendered = await renderApp( appContext );
+	await act( async () =>
+		buttonByText( rendered.container, 'Bookings' ).click()
+	);
 	const listView = [
 		...rendered.container.querySelectorAll(
 			'.ec-booking-console__view-switcher button'
@@ -457,6 +474,33 @@ const setControl = async ( control, value ) => {
 		control.dispatchEvent( new Event( 'input', { bubbles: true } ) );
 	} );
 };
+
+describe( 'shared venue settings exports', () => {
+	it.each( [
+		[ 'editableConfig', editableConfig ],
+		[ 'errorDetails', errorDetails ],
+		[ 'LoadingPanel', LoadingPanel ],
+		[ 'normalizeKey', normalizeKey ],
+		[ 'profileChanges', profileChanges ],
+		[ 'runAbility', runAbility ],
+		[ 'sameDocument', sameDocument ],
+		[ 'Status', Status ],
+		[ 'VenueSettingsApp', VenueSettingsApp ],
+		[ 'VenueWorkspaceHeader', VenueWorkspaceHeader ],
+	] )( 'exports %s as a function', ( name, exported ) => {
+		expect( typeof exported ).toBe( 'function' );
+	} );
+
+	it( 'compares separately created documents by their serialized content', () => {
+		const baseline = { intake: { fields: [] } };
+		expect( sameDocument( baseline, { intake: { fields: [] } } ) ).toBe(
+			true
+		);
+		expect(
+			sameDocument( baseline, { intake: { fields: [ { key: 'genre' } ] } } )
+		).toBe( false );
+	} );
+} );
 
 describe( 'venue settings authorization-facing states', () => {
 	it( 'routes venue card actions through the shared switch callback', async () => {
@@ -763,6 +807,7 @@ describe( 'venue settings authorization-facing states', () => {
 			].map( ( button ) => button.textContent )
 		).toEqual( [
 			'Bookings',
+			'Door',
 			'Venue',
 			'Calendar Feed',
 			'Graphics',
@@ -865,6 +910,7 @@ describe( 'venue settings authorization-facing states', () => {
 				can_access: false,
 			} )
 		);
+		await act( async () => buttonByText( container, 'Bookings' ).click() );
 		await flushBookingConsole();
 
 		for ( const id of [ 44, 45 ] ) {
@@ -953,6 +999,7 @@ describe( 'venue settings authorization-facing states', () => {
 			].map( ( button ) => button.textContent )
 		).toEqual( [
 			'Bookings',
+			'Door',
 			'Venue',
 			'Calendar Feed',
 			'Graphics',
@@ -1007,6 +1054,7 @@ describe( 'venue settings authorization-facing states', () => {
 			].map( ( button ) => button.textContent )
 		).toEqual( [
 			'Bookings',
+			'Door',
 			'Venue',
 			'Calendar Feed',
 			'Graphics',
@@ -1017,6 +1065,7 @@ describe( 'venue settings authorization-facing states', () => {
 			'Team',
 		] );
 		expect( container.textContent ).not.toContain( 'Venue claims' );
+		await act( async () => buttonByText( container, 'Bookings' ).click() );
 		await act( async () => buttonByText( container, 'List' ).click() );
 		expect( container.textContent ).toContain( 'Booking inbox' );
 		expect(
@@ -1056,6 +1105,7 @@ describe( 'venue settings authorization-facing states', () => {
 			true
 		);
 		expect( buttonByText( container, 'Back to My Venues' ) ).toBeDefined();
+		await act( async () => buttonByText( container, 'Bookings' ).click() );
 		const viewSwitcher = container.querySelector(
 			'.ec-booking-console__view-switcher'
 		);
@@ -1083,7 +1133,7 @@ describe( 'venue settings authorization-facing states', () => {
 			container.querySelectorAll(
 				'[data-context-surface="venue-settings"] > button'
 			)
-		).toHaveLength( 8 );
+		).toHaveLength( 9 );
 		await act( async () => root.unmount() );
 	} );
 
@@ -1104,7 +1154,12 @@ describe( 'venue settings authorization-facing states', () => {
 		} );
 		const { container, root } = await renderApp(
 			context( {
-				user: { id: 1, name: 'Admin', is_admin: true },
+				user: {
+					id: 1,
+					name: 'Admin',
+					is_admin: true,
+					can_review_claims: true,
+				},
 				can_access: false,
 				can_manage: true,
 			} )
@@ -1356,7 +1411,12 @@ describe( 'venue settings authorization-facing states', () => {
 		} );
 		const { container, root } = await renderApp(
 			context( {
-				user: { id: 1, name: 'Admin', is_admin: true },
+				user: {
+					id: 1,
+					name: 'Admin',
+					is_admin: true,
+					can_review_claims: true,
+				},
 				can_access: false,
 				can_manage: true,
 			} )
