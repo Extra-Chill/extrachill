@@ -12,6 +12,7 @@ $known_findings = array(
 	// Venue Settings white-screens on booking's missing sameDocument import.
 	'venue-tickets'      => 2583,
 	'cancel-action'      => 2583,
+	'seller-refund'      => 2583,
 	'jpy-minor-units'    => 2573,
 );
 $results = $regressions = $unpin = array();
@@ -156,9 +157,19 @@ foreach ( array( 'setup-url', 'venue-dom', 'phone-checkout', 'pass-page', 'accou
 	printf( "TICKET_NIGHT_DIAG %s %s\n", $diag, wp_json_encode( $seen[ $diag ] ?? null ) );
 }
 printf( "TICKET_NIGHT_DIAG mail %s\n", wp_json_encode( array_map( static fn( $mail ) => array( 'to' => $mail['to'], 'subject' => $mail['subject'] ?? '' ), get_site_option( 'ticket_night_mail', array() ) ) ) );
+switch_to_blog( (int) $fixture['events'] );
+$mail_queue = array( 'blog' => get_current_blog_id(), 'queue_fn' => function_exists( 'ec_send_email_queued' ), 'ability' => function_exists( 'wp_get_ability' ) && (bool) wp_get_ability( 'datamachine/send-email-queued' ) );
 if ( function_exists( 'as_get_scheduled_actions' ) ) {
-	printf( "TICKET_NIGHT_DIAG mail_queue %s\n", wp_json_encode( array_map( static fn( $a ) => $a->get_hook(), as_get_scheduled_actions( array( 'group' => 'data-machine-email', 'per_page' => 20 ) ) ) ) );
+	foreach ( as_get_scheduled_actions( array( 'hook' => 'datamachine_send_email_worker', 'status' => '', 'per_page' => 20 ) ) as $id => $action ) {
+		$logs = class_exists( 'ActionScheduler_Logger' ) ? array_map( static fn( $l ) => $l->get_message(), ActionScheduler_Logger::instance()->get_logs( $id ) ) : array();
+		$mail_queue['actions'][] = array( 'id' => $id, 'status' => ActionScheduler_Store::instance()->get_status( $id ), 'logs' => array_slice( $logs, -3 ) );
+	}
 }
+global $wpdb;
+$wpdb->suppress_errors( true );
+$mail_queue['errors'] = $wpdb->get_col( "SELECT message FROM {$wpdb->prefix}datamachine_logs WHERE message LIKE '%pass email%' ORDER BY id DESC LIMIT 5" );
+restore_current_blog();
+printf( "TICKET_NIGHT_DIAG mail_queue %s\n", wp_json_encode( $mail_queue ) );
 printf( "TICKET_NIGHT_DIAG loopback_errors %s\n", wp_json_encode( array_values( array_filter( get_site_option( 'ticket_night_loopback_errors', array() ), static fn( $e ) => 405 !== ( $e['status'] ?? 0 ) ) ) ) );
 $counts = array_count_values( array_column( $results, 'outcome' ) );
 printf( "EXTRACHILL_JOURNEY_RESULT:%s\n", base64_encode( wp_json_encode( array(
