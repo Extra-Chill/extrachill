@@ -345,3 +345,13 @@ function delete_blog_option( $blog_id, $key ) {
 	unset( $GLOBALS['test_blog_options'][ $blog_id ][ $key ] );
 	return true;
 }
+if ( ! function_exists( 'extrachill_rate_limit_admit' ) ) {
+	// Mirrors extrachill-network's fixed-window limiter: true, retry seconds or WP_Error.
+	function extrachill_rate_limit_admit( $key, $limit, $window ) {
+		if ( ! empty( $GLOBALS['test_rate_limit_down'] ) ) {
+			return new WP_Error( 'rate_limiter_unavailable', 'Unavailable.' );
+		}
+		$GLOBALS['test_rate_limit_hits'][ $key ] = 1 + ( $GLOBALS['test_rate_limit_hits'][ $key ] ?? 0 );
+		return $GLOBALS['test_rate_limit_hits'][ $key ] <= $limit ? true : 42;
+	}
+}
