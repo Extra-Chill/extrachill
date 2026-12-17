@@ -1291,6 +1291,15 @@ Registration: [`TicketAbilities.php`](../inc/Abilities/TicketAbilities.php).
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 - **Side effects:** Emails the order's active passes to the buyer again (not idempotent).
 
+### `extrachill/email-recovered-ticket-passes`
+
+- **Purpose:** Send one recovery email containing active passes for the supplied paid ticket orders.
+- **Input:** `order_references` (array of strings, required); `email` (string, required). Shop scopes the references to this billing address before calling.
+- **Output:** `object {queued: boolean}`.
+- **Permission:** Verified ticket service authority (`extrachill_events_ticket_has_service_authority`).
+- **Exposure:** `show_in_rest: true`; Shop service only.
+- **Side effects:** Queues one email grouped by show when any of the references have active passes (not idempotent).
+
 ## Managed Event
 
 Registration: [`ManagedEventAbilities.php`](../inc/Abilities/ManagedEventAbilities.php). The names are the `LIST_ABILITY` and `UPDATE_ABILITY` class constants. Scope rules are described in [promoter authority](promoter-authority.md#managed-events).

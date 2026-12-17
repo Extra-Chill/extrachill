@@ -182,6 +182,24 @@ function set_transient( $key, $value, $expiration = 0 ) { // phpcs:ignore Generi
 	$GLOBALS['test_transients'][ $key ] = $value;
 	return true;
 }
+function delete_transient( $key ) {
+	if ( ! isset( $GLOBALS['test_transients'][ $key ] ) ) {
+		return false;
+	}
+	unset( $GLOBALS['test_transients'][ $key ] );
+	return true;
+}
+function wp_salt( $scheme = 'auth' ) {
+	return 'test-salt-' . $scheme;
+}
+function ec_verify_turnstile_response( $response ) {
+	return 'accepted' === $response;
+}
+function as_enqueue_async_action( $hook, $args, $group ) {
+	if ( 'extrachill_shop_email_recovered_tickets' === $hook && 'extrachill-shop' === $group ) {
+		$GLOBALS['test_recovery_jobs'][] = $args;
+	}
+}
 function get_option( $key, $default_value = false ) {
 	return $GLOBALS['test_options'][ $key ] ?? $default_value;
 }
@@ -326,4 +344,14 @@ function update_blog_option( $blog_id, $key, $value ) {
 function delete_blog_option( $blog_id, $key ) {
 	unset( $GLOBALS['test_blog_options'][ $blog_id ][ $key ] );
 	return true;
+}
+if ( ! function_exists( 'extrachill_rate_limit_admit' ) ) {
+	// Mirrors extrachill-network's fixed-window limiter: true, retry seconds or WP_Error.
+	function extrachill_rate_limit_admit( $key, $limit, $window ) {
+		if ( ! empty( $GLOBALS['test_rate_limit_down'] ) ) {
+			return new WP_Error( 'rate_limiter_unavailable', 'Unavailable.' );
+		}
+		$GLOBALS['test_rate_limit_hits'][ $key ] = 1 + ( $GLOBALS['test_rate_limit_hits'][ $key ] ?? 0 );
+		return $GLOBALS['test_rate_limit_hits'][ $key ] <= $limit ? true : 42;
+	}
 }

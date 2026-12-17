@@ -31,7 +31,13 @@ When your payment goes through, you come back to the event page and see "Your ti
 
 Show the pass on your phone at the door. Staff scan it to check you in. Each pass works once.
 
-If you were logged in when you bought, your ticket orders also show under **Tickets** in [My account](https://shop.extrachill.com/my-account/) on the shop. Either way, keep your pass emails. They're what gets you in.
+If you were logged in when you bought, your ticket orders also show under **Tickets** in [My Account](https://shop.extrachill.com/my-account/) on the shop.
+
+## Find Lost Tickets
+
+Choose **Lost your tickets?** on the event or guest list page, then enter the email address you used at checkout. If that address has active passes, you'll get one email with links to them.
+
+To add guest purchases to your account, sign in with the same email address and go to **My Account → Tickets**. Choose **Email me a link**, open it within 30 minutes, and choose **Add my tickets** while signed in. If Google or Apple has already verified that address for your account, you can add them without waiting for an email.
 
 ## If a Show Sells Out While You Pay
 
