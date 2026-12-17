@@ -538,10 +538,10 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$ability = $GLOBALS['test_abilities']['extrachill/cancel-ticket-checkout'];
 		$this->assertSame( 'DELETE', ec_ticket_ability_endpoint( 'cancel-ticket-checkout', $ability['meta']['annotations'] )['method'] );
 		$this->assertTrue( $ability['permission_callback']( $input ) );
-		$this->assertSame( array( 'cancelled' => true ), $ability['execute_callback']( $input ) );
+		$this->assertSame( array( 'cancelled' => true, 'expired' => false ), $ability['execute_callback']( $input ) );
 		$this->assertSame( 'cancelled', $this->order()->get_status() );
 		$this->assertSame( 0, extrachill_shop_held_ticket_quantity( 101 ) );
-		$this->assertSame( array( 'cancelled' => true ), extrachill_shop_cancel_ticket_checkout( $input ) );
+		$this->assertSame( array( 'cancelled' => true, 'expired' => false ), extrachill_shop_cancel_ticket_checkout( $input ) );
 		$this->assertSame( array( array( 'cs_ticket', array( 'stripe_account' => 'acct_venue' ) ) ), $GLOBALS['stripe_session_expired'] );
 		$this->assertSame( array(), $GLOBALS['test_owner_calls'] );
 		$GLOBALS['stripe_session_ids'] = array( 'cs_retry' );
@@ -564,7 +564,7 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		// A completed but unpaid Session can still settle via delayed payment.
 		foreach ( array( 'paid', 'unpaid' ) as $payment_status ) {
 			$GLOBALS['stripe_session_data']['cs_ticket']['payment_status'] = $payment_status;
-			$this->assertSame( array( 'cancelled' => false ), extrachill_shop_cancel_ticket_checkout( $input ) );
+			$this->assertSame( array( 'cancelled' => false, 'expired' => false ), extrachill_shop_cancel_ticket_checkout( $input ) );
 		}
 		$this->assertSame( 'pending', $this->order()->get_status() );
 		$this->assertSame( 2, extrachill_shop_held_ticket_quantity( 101 ) );
@@ -576,9 +576,30 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$input = $this->start_cancellable_checkout();
 		$this->order()->update_meta_data( '_extrachill_payment_intent', 'pi_paid' );
 		$this->order()->save();
-		$this->assertSame( array( 'cancelled' => false ), extrachill_shop_cancel_ticket_checkout( $input ) );
+		$this->assertSame( array( 'cancelled' => false, 'expired' => false ), extrachill_shop_cancel_ticket_checkout( $input ) );
 		$this->assertSame( 'pending', $this->order()->get_status() );
 		$this->assertSame( 2, extrachill_shop_held_ticket_quantity( 101 ) );
+		$this->assertSame( array(), $GLOBALS['stripe_session_retrieved'] );
+	}
+
+	public function test_cancel_ticket_checkout_reports_a_hold_that_already_expired(): void {
+		$input = $this->start_cancellable_checkout();
+		// Stripe closed the Session before the fan came back; the webhook has not arrived.
+		$GLOBALS['stripe_session_status']['cs_ticket'] = 'expired';
+		$this->assertSame( array( 'cancelled' => true, 'expired' => true ), extrachill_shop_cancel_ticket_checkout( $input ) );
+		$this->assertSame( array(), $GLOBALS['stripe_session_expired'] );
+		$this->assertSame( 'cancelled', $this->order()->get_status() );
+		$this->assertSame( 0, extrachill_shop_held_ticket_quantity( 101 ) );
+		$this->assertSame( array( 'cancelled' => true, 'expired' => true ), extrachill_shop_cancel_ticket_checkout( $input ) );
+	}
+
+	public function test_cancel_ticket_checkout_after_the_expiry_webhook_reports_expiry(): void {
+		$input = $this->start_cancellable_checkout();
+		$GLOBALS['stripe_session_status']['cs_ticket'] = 'expired';
+		extrachill_shop_route_webhook_event( $this->event( 'checkout.session.expired' ) );
+		$this->assertSame( 'cancelled', $this->order()->get_status() );
+		$GLOBALS['stripe_session_retrieved'] = array();
+		$this->assertSame( array( 'cancelled' => true, 'expired' => true ), extrachill_shop_cancel_ticket_checkout( $input ) );
 		$this->assertSame( array(), $GLOBALS['stripe_session_retrieved'] );
 	}
 
@@ -590,7 +611,7 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( 2, extrachill_shop_held_ticket_quantity( 101 ) );
 		// If Stripe closed the Session but the response was lost, retry can close the order.
 		$GLOBALS['stripe_session_status']['cs_ticket'] = 'expired';
-		$this->assertSame( array( 'cancelled' => true ), extrachill_shop_cancel_ticket_checkout( $input ) );
+		$this->assertSame( array( 'cancelled' => true, 'expired' => false ), extrachill_shop_cancel_ticket_checkout( $input ) );
 		$this->assertSame( 0, extrachill_shop_held_ticket_quantity( 101 ) );
 	}
 

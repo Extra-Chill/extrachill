@@ -14,7 +14,7 @@
 
 The rig uses Ticket Night's Stripe SDK fake, loopback failure observer and queued mail drain. Before opening the inbox, a sandbox tool runs each site's pending recovery and mail actions, since the rig has no async cron. The browser submits the real checkout form; only the fake Stripe destination is substituted with a local provider screen. No live Stripe or SMTP is used. Expiry advances the fake provider's clock, not WordPress's clock or the order timestamp. The inbox exposes captured `wp_mail` output, not a generated pass URL.
 
-The grade pins source-identified findings to [#2608](https://github.com/Extra-Chill/extrachill/issues/2608) (expiry copy). Pins match the specific symptom, not missing browser evidence. A pin that passes requires removal; missing checkpoints are a regression, not a pass.
+The grade has no pinned findings. A future pin must name its issue and match the specific symptom, not missing browser evidence. A pin that passes requires removal; missing checkpoints are a regression, not a pass.
 
 ## Running it
 

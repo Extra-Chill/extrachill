@@ -85,6 +85,9 @@ const EXTRACHILL_SHOP_TICKET_AMOUNTS_META = '_extrachill_ticket_amounts';
 /** Order meta: refund started but not yet succeeded (`seller_refund`, `sold_out`, `issuance_failed` or `show_unavailable`). */
 const EXTRACHILL_SHOP_TICKET_REFUND_PENDING_META = '_extrachill_ticket_refund_pending';
 
+/** Order meta: `1` once the buyer asked to close the checkout through Stripe's Back link, so its closure is not reported as a timeout. */
+const EXTRACHILL_SHOP_TICKET_BUYER_CANCELLED_META = '_extrachill_ticket_buyer_cancelled';
+
 /** Order meta: Unix time the checkout's ticket hold ends. */
 const EXTRACHILL_SHOP_TICKET_HOLD_UNTIL_META = '_extrachill_ticket_hold_until';
 
