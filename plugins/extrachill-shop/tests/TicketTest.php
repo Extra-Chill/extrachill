@@ -7,6 +7,7 @@
 
 require_once __DIR__ . '/fixtures/class-stripe-checkout-session.php';
 require_once __DIR__ . '/fixtures/class-stripe-refund.php';
+require_once __DIR__ . '/fixtures/class-stripe-application-fee.php';
 require_once __DIR__ . '/fixtures/ticket-test-functions.php';
 require_once dirname( __DIR__ ) . '/inc/core/ticket-service-authority.php';
 require_once dirname( __DIR__ ) . '/inc/stripe/tickets.php';
@@ -40,7 +41,7 @@ if ( ! function_exists( 'as_schedule_recurring_action' ) ) {
 
 final class TicketTest extends \PHPUnit\Framework\TestCase {
 	protected function tearDown(): void {
-		unset( $GLOBALS['test_wc_get_orders_callback'] );
+		unset( $GLOBALS['test_wc_get_orders_callback'], $GLOBALS['ticket_latest_charge'], $GLOBALS['ticket_payment_intent_fail'], $GLOBALS['ticket_disputes'] );
 	}
 	protected function setUp(): void {
 		extrachill_shop_reset_seller_permission_cache();
@@ -72,6 +73,8 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$GLOBALS['test_owner_calls']                       = array();
 		$GLOBALS['test_user_meta']                         = array();
 		$GLOBALS['ticket_session_request']                 = null;
+		$GLOBALS['ticket_payment_intent_calls']           = array();
+		$GLOBALS['ticket_dispute_calls']                  = array();
 		// Two $10 tickets at the shipped defaults ($1 per ticket, 2.9% + 30¢
 		// processing estimate): the buyer pays $22.97.
 		$GLOBALS['ticket_charge_amount']         = 2297;
@@ -1131,6 +1134,37 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 			'data' => (object) array( 'object' => (object) array( 'metadata' => (object) array() ) ),
 		) ) );
 	}
+	public function test_refund_before_fulfilment_is_retried_and_never_issues_passes(): void {
+		$this->checkout();
+		$refund = $this->event( 'charge.refunded' );
+		$result = extrachill_shop_route_webhook_event( $refund );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'ticket_order_not_found', $result->get_error_code() );
+		$this->assertSame( 409, $result->get_error_data()['status'] );
+		$this->assertSame( array( 'stripe_account' => 'acct_venue' ), $GLOBALS['ticket_payment_intent_calls'][0][1] );
+		$this->assertSame( '', $this->order()->get_meta( '_extrachill_payment_intent' ) );
+
+		$refund->data->object->disputed   = false;
+		$GLOBALS['ticket_latest_charge'] = $refund->data->object;
+		$this->assertTrue( extrachill_shop_route_webhook_event( $this->event() ) );
+		$this->assertTrue( extrachill_shop_route_webhook_event( $refund ) );
+		$this->assertSame( 'refunded', $this->order()->get_status() );
+		$this->assertSame( array( 22.97 ), $this->order()->refunds );
+		$this->assertCount( 0, $this->owner_calls( 'issue-ticket-passes' ) );
+	}
+
+	public function test_payment_intent_lookup_failure_does_not_acknowledge_refund_or_issue_passes(): void {
+		$this->checkout();
+		$GLOBALS['ticket_payment_intent_fail'] = true;
+		foreach ( array( 'charge.refunded', 'checkout.session.completed' ) as $type ) {
+			$result = extrachill_shop_route_webhook_event( $this->event( $type ) );
+			$this->assertInstanceOf( WP_Error::class, $result );
+			$this->assertSame( 502, $result->get_error_data()['status'] );
+		}
+		$this->assertSame( 'pending', $this->order()->get_status() );
+		$this->assertCount( 0, $this->owner_calls( 'issue-ticket-passes' ) );
+	}
+
 	public function test_partial_dashboard_refund_records_money_and_keeps_passes(): void {
 		$this->checkout();
 		extrachill_shop_route_webhook_event( $this->event() );
@@ -1199,6 +1233,48 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$closed->data->object->amount = 2297;
 		return $closed;
 	}
+	public function test_dispute_before_fulfilment_blocks_passes_even_when_closed_arrives_first(): void {
+		$this->checkout();
+		$closed = $this->closed_dispute( 'lost' );
+		foreach ( array( $closed, $this->dispute() ) as $event ) {
+			$result = extrachill_shop_route_webhook_event( $event );
+			$this->assertInstanceOf( WP_Error::class, $result );
+			$this->assertSame( 409, $result->get_error_data()['status'] );
+		}
+		$GLOBALS['ticket_latest_charge'] = (object) array( 'id' => 'ch_ticket', 'refunded' => false, 'disputed' => true );
+		$GLOBALS['ticket_disputes']       = array( $closed->data->object );
+		$result                          = extrachill_shop_route_webhook_event( $this->event() );
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'ticket_charge_disputed', $result->get_error_code() );
+		$this->assertSame( array( array( array( 'charge' => 'ch_ticket', 'limit' => 100 ), array( 'stripe_account' => 'acct_venue' ) ) ), $GLOBALS['ticket_dispute_calls'] );
+		$this->assertTrue( extrachill_shop_route_webhook_event( $closed ) );
+		$this->assertTrue( extrachill_shop_route_webhook_event( $this->dispute() ) );
+		$this->assertTrue( extrachill_shop_route_webhook_event( $this->event() ) );
+		$this->assertSame( 'refunded', $this->order()->get_status() );
+		$this->assertSame( array( 22.97 ), $this->order()->refunds );
+		$this->assertCount( 0, $this->owner_calls( 'issue-ticket-passes' ) );
+	}
+
+	public function test_won_dispute_resumes_fulfilment_for_a_pending_ticket_order(): void {
+		$this->checkout();
+		$session                                      = $this->event();
+		$closed                                       = $this->closed_dispute( 'won' );
+		$GLOBALS['stripe_session_data']['cs_ticket'] = (array) $session->data->object;
+		$GLOBALS['ticket_latest_charge']             = (object) array( 'id' => 'ch_ticket', 'refunded' => false, 'disputed' => true );
+		$GLOBALS['ticket_disputes']                  = array( (object) array( 'status' => 'needs_response' ) );
+		$this->assertInstanceOf( WP_Error::class, extrachill_shop_route_webhook_event( $session ) );
+		$this->assertTrue( extrachill_shop_route_webhook_event( $this->dispute() ) );
+		$this->assertTrue( extrachill_shop_route_webhook_event( $session ) );
+		$this->assertSame( 'on-hold', $this->order()->get_status() );
+		$this->assertCount( 0, $this->owner_calls( 'issue-ticket-passes' ) );
+
+		$GLOBALS['ticket_disputes'] = array( $closed->data->object );
+		$this->assertTrue( extrachill_shop_route_webhook_event( $closed ) );
+		$this->assertTrue( extrachill_shop_route_webhook_event( $closed ) );
+		$this->assertSame( 'completed', $this->order()->get_status() );
+		$this->assertCount( 1, $this->owner_calls( 'issue-ticket-passes' ) );
+	}
+
 	private function disputed_order(): void {
 		$this->checkout();
 		extrachill_shop_route_webhook_event( $this->event() );
@@ -1574,6 +1650,18 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( 1, extrachill_shop_reconcile_pending_ticket_orders()['fulfilled'] );
 		$this->assertSame( 'completed', $this->order()->get_status() );
 	}
+	public function test_reconciliation_of_a_refunded_charge_does_not_issue_passes(): void {
+		$this->checkout();
+		$this->missed_webhook( 'paid' );
+		$charge                          = $this->event( 'charge.refunded' )->data->object;
+		$charge->disputed                = false;
+		$GLOBALS['ticket_latest_charge'] = $charge;
+
+		extrachill_shop_reconcile_pending_ticket_orders();
+		$this->assertSame( 'refunded', $this->order()->get_status() );
+		$this->assertCount( 0, $this->owner_calls( 'issue-ticket-passes' ) );
+	}
+
 	public function test_reconciliation_of_a_sold_out_show_refunds_instead_of_issuing(): void {
 		$this->checkout();
 		$this->missed_webhook( 'paid' );

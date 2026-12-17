@@ -501,12 +501,55 @@ function extrachill_shop_ticket_sold_out_refund( $order ) {
 }
 
 /**
+ * Check whether a paid Session's charge still permits issuing passes.
+ *
+ * @param string $intent PaymentIntent ID.
+ * @param string $account Connected account.
+ * @return object|WP_Error Charge, or a retryable verification/dispute error.
+ */
+function extrachill_shop_ticket_charge_for_fulfilment( string $intent, string $account ) {
+	$payment = extrachill_shop_retrieve_payment_intent( $intent, $account, array( 'latest_charge' ) );
+	if ( is_wp_error( $payment ) ) {
+		return $payment;
+	}
+	$charge = $payment->latest_charge ?? null;
+	if ( ! is_object( $charge ) || empty( $charge->id ) || ! isset( $charge->refunded, $charge->disputed ) ) {
+		return new WP_Error( 'ticket_charge_unverified', 'Could not verify the ticket charge.', array( 'status' => 502 ) );
+	}
+	if ( $charge->refunded || ! $charge->disputed ) {
+		return $charge;
+	}
+	// A disputed charge may still be flagged after a win. Only allow
+	// fulfilment if Stripe confirms that every dispute ended favorably.
+	try {
+		// @phpstan-ignore-next-line staticMethod.notFound -- Dispute::all comes from the SDK's ApiOperations\All trait.
+		$disputes = \Stripe\Dispute::all(
+			array(
+				'charge' => $charge->id,
+				'limit'  => 100,
+			),
+			extrachill_shop_stripe_account_options( $account )
+		);
+		if ( empty( $disputes->data ) || ( $disputes->has_more ?? true ) ) {
+			return new WP_Error( 'ticket_dispute_lookup_failed', 'Could not verify disputes for the ticket charge.', array( 'status' => 502 ) );
+		}
+		foreach ( $disputes->data as $dispute ) {
+			if ( ! in_array( $dispute->status ?? '', array( 'won', 'warning_closed' ), true ) ) {
+				return new WP_Error( 'ticket_charge_disputed', 'The ticket charge has an open or lost dispute.', array( 'status' => 409 ) );
+			}
+		}
+	} catch ( \Exception $e ) {
+		return new WP_Error( 'ticket_dispute_lookup_failed', 'Could not verify disputes for the ticket charge.', array( 'status' => 502 ) );
+	}
+	return $charge;
+}
+
+/**
  * Issue the passes for a paid ticket Session.
  *
- * The PaymentIntent is stored first (it is how refunds and disputes find the
- * order), then the sale is recorded and the passes issued, and only then is
- * the order marked paid. A failed step returns an error so Stripe retries;
- * every step is idempotent. A show that sold out meanwhile is refunded.
+ * Record the sale and index the PaymentIntent for refund/dispute webhooks,
+ * then check the current charge before issuing passes and completing the
+ * order. Failures are retryable. A show that sold out meanwhile is refunded.
  *
  * @param object $session Checkout Session.
  * @param string $account Connected account.
@@ -522,12 +565,22 @@ function extrachill_shop_fulfil_ticket_session( $session, $account ) {
 		return $order; }
 	if ( ! $order->has_status( array( 'pending', 'failed' ) ) ) {
 		return true; }
-	$order->update_meta_data( '_extrachill_payment_intent', $intent );
-	$order->set_transaction_id( $intent );
-	$order->save();
+	if ( '' === $intent ) {
+		return new WP_Error( 'stripe_payment_intent_missing', 'No Stripe PaymentIntent to verify.', array( 'status' => 409 ) );
+	}
 	$result = extrachill_shop_record_ticket_sales( $order );
 	if ( is_wp_error( $result ) ) {
 		return $result;
+	}
+	$order->update_meta_data( '_extrachill_payment_intent', $intent );
+	$order->set_transaction_id( $intent );
+	$order->save();
+	$charge = extrachill_shop_ticket_charge_for_fulfilment( $intent, (string) $account );
+	if ( is_wp_error( $charge ) ) {
+		return $charge;
+	}
+	if ( ! empty( $charge->refunded ) ) {
+		return extrachill_shop_ticket_charge_refunded( $charge, $account );
 	}
 	if ( 'sold_out' === $order->get_meta( EXTRACHILL_SHOP_TICKET_REFUND_PENDING_META ) ) {
 		return extrachill_shop_ticket_refund_payment( $order, 'sold_out' );
@@ -714,7 +767,7 @@ function extrachill_shop_ticket_charge_disputed( $dispute, $account ) {
 		return new WP_Error( 'ticket_account_mismatch', 'Ticket account mismatch.' ); }
 	$dispute_id = (string) ( $dispute->id ?? '' );
 	// A replay, or a `created` that arrives after the dispute closed.
-	if ( $dispute_id === (string) $order->get_meta( '_extrachill_dispute' ) || extrachill_shop_dispute_settled_on( $order, $dispute_id ) ) {
+	if ( $order->has_status( 'refunded' ) || $dispute_id === (string) $order->get_meta( '_extrachill_dispute' ) || extrachill_shop_dispute_settled_on( $order, $dispute_id ) ) {
 		return true; }
 	// Revoke before marking, so a failed revoke is retried by Stripe.
 	$result = extrachill_shop_execute_ticket_owner_ability( 'revoke-ticket-passes', array(
@@ -757,8 +810,23 @@ function extrachill_shop_ticket_dispute_closed( $dispute, $account ) {
 	$dispute_id = (string) ( $dispute->id ?? '' );
 	$status     = (string) ( $dispute->status ?? '' );
 	$outcome    = in_array( $status, array( 'won', 'warning_closed' ), true ) ? 'won' : ( 'lost' === $status ? 'lost' : '' );
-	if ( ! $order || '' === $outcome || '' === $dispute_id || extrachill_shop_dispute_settled_on( $order, $dispute_id ) ) {
+	if ( ! $order || '' === $outcome || '' === $dispute_id ) {
 		return true; }
+	if ( extrachill_shop_dispute_settled_on( $order, $dispute_id ) ) {
+		return 'won' === $outcome ? extrachill_shop_resume_ticket_after_dispute( $order, $account ) : true;
+	}
+	if ( 'lost' === $outcome && ! $order->has_status( 'refunded' ) && '' === (string) $order->get_meta( '_extrachill_dispute' ) ) {
+		// Stripe can deliver `closed` before `created`. Revoke and mark the
+		// hold before recording the loss, even if passes were never issued.
+		$result = extrachill_shop_ticket_charge_disputed( $dispute, $account );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$order = extrachill_shop_find_ticket_order_by_payment_intent( (string) ( $dispute->payment_intent ?? '' ), $account );
+		if ( ! $order ) {
+			return new WP_Error( 'ticket_order_not_found', 'Ticket payment not indexed yet.', array( 'status' => 409 ) );
+		}
+	}
 	$minor     = (int) ( $dispute->amount ?? 0 );
 	$amount    = number_format( $minor / 100, 2 );
 	$reference = (string) $order->get_meta( EXTRACHILL_SHOP_TICKET_REFERENCE_META );
@@ -782,7 +850,7 @@ function extrachill_shop_ticket_dispute_closed( $dispute, $account ) {
 				$order->delete_meta_data( EXTRACHILL_SHOP_TICKET_PASS_EMAIL_PENDING_META );
 				$order->delete_meta_data( EXTRACHILL_SHOP_TICKET_PASS_EMAIL_ATTEMPTS_META );
 			}
-			$next = in_array( $prior, array( 'processing', 'completed' ), true ) ? $prior : 'completed';
+			$next = in_array( $prior, array( 'pending', 'failed', 'processing', 'completed' ), true ) ? $prior : 'completed';
 		}
 		$note = sprintf( 'The dispute was settled in the seller\'s favor (Stripe dispute %1$s, %2$s). ', $dispute_id, $status )
 			. ( $restored > 0 ? sprintf( '%d pass(es) cancelled by the dispute work again and were emailed to the buyer.', $restored ) : 'No passes needed restoring.' )
@@ -839,7 +907,27 @@ function extrachill_shop_ticket_dispute_closed( $dispute, $account ) {
 		}
 		extrachill_shop_notify_seller( $seller, $message );
 	}
-	return true;
+	return 'won' === $outcome ? extrachill_shop_resume_ticket_after_dispute( $order, $account ) : true;
+}
+
+/**
+ * Resume a paid Checkout Session whose passes were held back by a dispute.
+ *
+ * @param WC_Order $order Ticket order.
+ * @param string   $account Connected account.
+ * @return true|WP_Error
+ */
+function extrachill_shop_resume_ticket_after_dispute( $order, $account ) {
+	if ( ! $order->has_status( array( 'pending', 'failed' ) ) ) {
+		return true;
+	}
+	$reference = (string) $order->get_meta( EXTRACHILL_SHOP_TICKET_REFERENCE_META );
+	try {
+		$session = \Stripe\Checkout\Session::retrieve( $reference, extrachill_shop_stripe_account_options( $account ) );
+	} catch ( \Exception $e ) {
+		return new WP_Error( 'ticket_session_lookup_failed', 'Could not read the ticket Checkout Session.', array( 'status' => 502 ) );
+	}
+	return extrachill_shop_fulfil_ticket_session( $session, $account );
 }
 
 /**

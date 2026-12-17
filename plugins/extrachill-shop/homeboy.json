@@ -4,6 +4,7 @@
   "extensions": {
     "wordpress": {
       "settings": {
+        "standalone_php_test_paths": ["tests/ticket-webhooks-smoke.php"],
         "validation_dependencies": [
           { "source_type": "wp.org", "slug": "woocommerce" }
         ],
