@@ -164,17 +164,16 @@ $mail_queue['wp_mail_hooks'] = array( 'pre_wp_mail' => has_filter( 'pre_wp_mail'
 restore_current_blog();
 printf( "TICKET_NIGHT_DIAG mail_queue %s\n", wp_json_encode( $mail_queue ) );
 switch_to_blog( (int) $fixture['shop'] );
-$order_diag = array();
-foreach ( wc_get_orders( array( 'limit' => 30, 'status' => 'any', 'orderby' => 'ID', 'order' => 'ASC' ) ) as $diag_order ) {
-	$order_diag[] = array(
-		'id'     => $diag_order->get_id(),
-		'status' => $diag_order->get_status(),
-		'paid'   => (string) $diag_order->get_date_paid(),
-		'intent' => (string) $diag_order->get_meta( '_extrachill_payment_intent' ),
-		'refund' => (string) $diag_order->get_meta( '_extrachill_ticket_refund_pending' ),
-		'notes'  => array_map( static fn( $note ) => $note->content, wc_get_order_notes( array( 'order_id' => $diag_order->get_id(), 'limit' => 4 ) ) ),
-	);
-}
+// Plain SQL: WooCommerce functions are not loaded in the grade's site context.
+$wpdb->suppress_errors( true );
+$order_table = $wpdb->prefix . 'wc_orders';
+$order_diag  = array(
+	'hpos'   => (bool) $wpdb->get_var( "SELECT COUNT(*) FROM {$order_table}" ),
+	'orders' => $wpdb->get_results( "SELECT id, status, date_paid_gmt FROM {$order_table} ORDER BY id LIMIT 30", ARRAY_A ),
+	'posts'  => $wpdb->get_results( "SELECT ID, post_status FROM {$wpdb->posts} WHERE post_type = 'shop_order' ORDER BY ID LIMIT 30", ARRAY_A ),
+	'notes'  => $wpdb->get_results( "SELECT comment_post_ID AS id, comment_content AS note FROM {$wpdb->comments} WHERE comment_type = 'order_note' ORDER BY comment_ID LIMIT 80", ARRAY_A ),
+	'error'  => $wpdb->last_error,
+);
 restore_current_blog();
 printf( "TICKET_NIGHT_DIAG orders %s\n", wp_json_encode( $order_diag ) );
 printf( "TICKET_NIGHT_DIAG loopback_errors %s\n", wp_json_encode( array_values( array_filter( get_site_option( 'ticket_night_loopback_errors', array() ), static fn( $e ) => 405 !== ( $e['status'] ?? 0 ) ) ) ) );
