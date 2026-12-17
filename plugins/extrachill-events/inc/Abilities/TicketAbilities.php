@@ -167,8 +167,13 @@ class TicketAbilities {
 		}
 
 		$post = get_post( $event_id );
-		if ( ! $post || 'data_machine_events' !== $post->post_type || 'publish' !== $post->post_status
-			|| $user_id !== (int) ( $post->post_author ?? 0 ) || $user_id !== (int) get_post_meta( $event_id, '_datamachine_submitted_by', true ) ) {
+		if ( ! $post || 'data_machine_events' !== $post->post_type || 'publish' !== $post->post_status ) {
+			return false;
+		}
+		// Both the author and the submission stamp must be the actor, so a
+		// submission merged into an existing show never hands it over.
+		$submitter = (int) get_post_meta( $event_id, '_datamachine_submitted_by', true );
+		if ( $submitter !== $user_id || (int) $post->post_author !== $user_id ) {
 			return false;
 		}
 
@@ -192,7 +197,11 @@ class TicketAbilities {
 			if ( self::can_manage_artist_seller( $user_id, $id ) ) {
 				$artist = ec_get_artist_identity( array( 'profile_id' => $id ) );
 				if ( is_array( $artist ) ) {
-					$sellers[] = array( 'type' => 'artist', 'id' => $id, 'name' => $artist['name'] );
+					$sellers[] = array(
+						'type' => 'artist',
+						'id'   => $id,
+						'name' => $artist['name'],
+					);
 				}
 			}
 		}
