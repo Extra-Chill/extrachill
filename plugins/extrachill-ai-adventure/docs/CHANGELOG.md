@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.3.10] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
 ## [1.3.9] - 2026-12-17
 
 ### Fixed
