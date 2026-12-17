@@ -22,7 +22,6 @@ final class AbilityAuthorizationTest extends EC_Artist_Platform_TestCase {
 				continue;
 			}
 			$property = new ReflectionProperty( WP_Ability::class, 'permission_callback' );
-			$property->setAccessible( true );
 			$callback = $property->getValue( $ability );
 			if ( is_string( $callback ) ) {
 				$names[ $name ] = $callback;

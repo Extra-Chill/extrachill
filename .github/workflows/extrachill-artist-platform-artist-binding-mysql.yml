@@ -45,7 +45,7 @@ jobs:
       - uses: actions/checkout@v6
       - uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: '8.5'
           extensions: mysqli
           coverage: none
       # PHPUnit lives in Homeboy's WordPress toolchain (#227), not composer.json;

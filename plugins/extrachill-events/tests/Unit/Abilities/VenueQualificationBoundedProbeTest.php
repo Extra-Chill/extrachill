@@ -174,9 +174,6 @@ class VenueQualificationBoundedProbeTest extends TestCase {
 	public function test_deadline_stage_resolves_collected_qualifying_evidence(): void {
 		$qualifier = new BoundedProbeTestQualifier( new BoundedProbeTestClock( 1000.0 ) );
 		$method    = new \ReflectionMethod( VenueQualificationAbilities::class, 'deadline_result' );
-		if ( PHP_VERSION_ID < 80100 ) {
-			$method->setAccessible( true );
-		}
 
 		$fingerprint = array(
 			'http_status'          => 200,

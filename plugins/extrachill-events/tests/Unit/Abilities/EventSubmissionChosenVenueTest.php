@@ -243,7 +243,6 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$reflection = new ReflectionClass( EventSubmissionAbilities::class );
 			$instance   = $reflection->newInstanceWithoutConstructor();
 			$callable   = $reflection->getMethod( $method );
-			$callable->setAccessible( true );
 
 			return $callable->invoke( $instance, ...$args );
 		}

@@ -647,9 +647,6 @@ final class LocalBookingPrivateFileProvider implements BookingPrivateFileProvide
 		}
 		$finfo = finfo_open( FILEINFO_MIME_TYPE );
 		$mime  = false !== $finfo ? finfo_file( $finfo, $path ) : false;
-		if ( false !== $finfo && PHP_VERSION_ID < 80100 ) {
-			finfo_close( $finfo );
-		}
 		return is_string( $mime ) ? $mime : '';
 	}
 

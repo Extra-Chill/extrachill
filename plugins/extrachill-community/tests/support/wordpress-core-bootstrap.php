@@ -7,7 +7,8 @@
  * site. The Homeboy WordPress extension hands standalone smokes a pristine core
  * tree in HOMEBOY_WORDPRESS_CORE_ROOT; that tree has no wp-config.php or
  * database, so wp-load.php cannot run. This mirrors the SHORTINIT file set in
- * wp-settings.php up to, but not including, the database connection.
+ * wp-settings.php up to, but not including, the database connection, plus
+ * dependencies needed by the standalone smokes.
  *
  * Root resolution: first CLI argument, then WP_ROOT, then
  * HOMEBOY_WORDPRESS_CORE_ROOT. A smoke already running inside WordPress
@@ -96,6 +97,7 @@ $_wordpress_core_files = array(
 	'l10n/class-wp-translation-file-php.php',
 	'option.php',
 	'cache.php',
+	'json-schema.php', // Core Abilities REST responses use its JSON value preparation helper.
 );
 foreach ( $_wordpress_core_files as $_wordpress_core_file ) {
 	if ( is_file( ABSPATH . WPINC . '/' . $_wordpress_core_file ) ) {

@@ -91,7 +91,7 @@ if ( function_exists( 'imagecreatetruecolor' ) ) {
 		$fixture = imagecreatetruecolor( 8, 8 );
 		imagefill( $fixture, 0, 0, imagecolorallocate( $fixture, 255, 255, 255 ) );
 		imagepng( $fixture, $file );
-		imagedestroy( $fixture );
+		unset( $fixture );
 		$GLOBALS['attachment_file'] = $file;
 		$decoded = report( $image, array( 'background_image_id' => 42 ) );
 		check( 21.0 === $decoded['page_text_on_background']['ratio'], 'GD must decode and sample attachment pixels.' );

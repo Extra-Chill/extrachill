@@ -454,7 +454,6 @@ restore_current_blog();
 $registry   = ec_link_page_public_projection_registry();
 $reflection = new ReflectionObject( $registry );
 $providers  = $reflection->getProperty( 'providers' );
-$providers->setAccessible( true );
 $providers->setValue( $registry, array() );
 $projection = $page_id ? ec_get_link_page_public_projection( $page_id ) : $created;
 $html       = ! is_wp_error( $projection ) && is_callable( $projection['social_renderer'] ) ? call_user_func( $projection['social_renderer'], $projection['social_links'] ) : '';

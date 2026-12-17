@@ -630,7 +630,6 @@ final class CanonicalEventPublicationGuardTest extends BookingTestCase {
 		$reflection = new ReflectionClass( VenueBookingEventAbilities::class );
 		$wrapper    = $reflection->newInstanceWithoutConstructor();
 		$property   = $reflection->getProperty( 'active_conversion' );
-		$property->setAccessible( true );
 		$publication = array(
 			'venue_id' => 55,
 			'start_at' => '2030-11-03 05:30:00',
@@ -678,7 +677,6 @@ final class CanonicalEventPublicationGuardTest extends BookingTestCase {
 	private function publication_window_for( array $event, int $venue_id = 55 ) {
 		$guard  = new CanonicalEventPublicationGuard();
 		$method = new ReflectionMethod( $guard, 'publication_window' );
-		$method->setAccessible( true );
 		return $method->invoke( $guard, $venue_id, $event );
 	}
 

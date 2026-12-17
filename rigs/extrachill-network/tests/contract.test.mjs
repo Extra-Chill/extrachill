@@ -143,6 +143,7 @@ try {
   const withoutTheme = await buildRecipe({}, packageRoot);
   assert.equal(withoutTheme.schema, 'wp-codebox/workspace-recipe/v1');
   assert.equal(withoutTheme.runtime.backend, 'wordpress');
+  assert.equal(withoutTheme.runtime.phpVersion, '8.5');
   assert.equal(withoutTheme.inputs.extra_themes, undefined);
   for (const plugin of withoutTheme.inputs.extra_plugins) {
     if (Object.hasOwn(packages, plugin.slug)) continue;

@@ -91,7 +91,6 @@ final class ArtistUrlImportNotificationTest extends PHPUnit\Framework\TestCase {
 		$reflection = new ReflectionClass( ArtistUrlImportAbilities::class );
 		$instance   = $reflection->newInstanceWithoutConstructor();
 		$method     = $reflection->getMethod( 'notifySubmitter' );
-		$method->setAccessible( true );
 		$method->invoke( $instance, $submission, $type, 'Moderation result', 'https://events.example/artist/', $item_id );
 	}
 

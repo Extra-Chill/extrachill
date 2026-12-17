@@ -410,7 +410,6 @@ restore_current_blog();
 $projection_registry = ec_link_page_public_projection_registry();
 $reflection          = new ReflectionObject( $projection_registry );
 $property            = $reflection->getProperty( 'providers' );
-$property->setAccessible( true );
 $property->setValue( $projection_registry, array() );
 $stored_projection = ec_get_link_page_public_projection( $page_id );
 
@@ -475,7 +474,6 @@ $registries = array();
 foreach ( array( ec_link_page_owner_compatibility_registry(), ec_link_page_operation_provider_registry() ) as $registry ) {
 	$reflection = new ReflectionObject( $registry );
 	$providers  = $reflection->getProperty( 'providers' );
-	$providers->setAccessible( true );
 	$registries[] = array_keys( $providers->getValue( $registry ) );
 }
 $management_url   = PromoterLinkPages::management_url( 30 );

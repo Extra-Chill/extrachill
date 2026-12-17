@@ -198,7 +198,7 @@ function ec_rig_social_operator_create_media( string $slug, array $rgb ): array 
 	$color      = imagecolorallocate( $image, $rgb[0], $rgb[1], $rgb[2] );
 	imagefill( $image, 0, 0, $color );
 	imagejpeg( $image, $image_path, 88 );
-	imagedestroy( $image );
+	unset( $image );
 	$attachment_id = wp_insert_attachment(
 		array(
 			'post_mime_type' => 'image/jpeg',
