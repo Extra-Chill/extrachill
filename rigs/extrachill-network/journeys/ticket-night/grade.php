@@ -81,7 +81,13 @@ $check( 'door-check-in', 'Door shows an admission that persisted on the paid pas
 foreach ( array( 'hidden' => 'ticket_type_unavailable', 'bad-code' => 'ticket_code_invalid', 'code-cap' => 'ticket_code_used_up', 'quantity-high' => 'rest_invalid_param', 'quantity-zero' => 'rest_invalid_param', 'long-ascii' => '', 'long-cjk' => '', 'no-terms' => 'terms_required', 'past' => 'ticket_sale_closed', 'held' => 'tickets_held' ) as $id => $expected ) {
 	$r = $seen[ $id ] ?? null;
 	$precondition = ( 'code-cap' !== $id || $has_session( $seen['use-code'] ?? null ) ) && ( 'held' !== $id || $has_session( $seen['hold-last'] ?? null ) );
-	$check( $id, "Checkout refuses $id before a Stripe session exists.", ! $precondition || $skip( $r ) ? null : ( ( $r['status'] ?? 0 ) >= 400 && ( $r['status'] ?? 0 ) < 500 && ( '' === $expected || $expected === ( $r['body']['code'] ?? '' ) ) && ! $has_session( $r ) ), $r, $has_session( $r ) );
+	// Long names pass only on a name rejection; any other 4xx is an unmet prerequisite, never a pass.
+	$status = (int) ( $r['status'] ?? 0 );
+	$name_rejection = '' === $expected && $status >= 400 && $status < 500 && ( isset( $r['body']['data']['params']['name'] ) || str_contains( (string) ( $r['body']['code'] ?? '' ), 'name' ) || 1 === preg_match( '/\bname\b/i', (string) ( $r['body']['message'] ?? '' ) ) );
+	if ( '' === $expected && ! $skip( $r ) && $status >= 400 && ! $name_rejection ) {
+		$precondition = false;
+	}
+	$check( $id, "Checkout refuses $id before a Stripe session exists.", ! $precondition || $skip( $r ) ? null : ( $status >= 400 && $status < 500 && ( '' === $expected ? $name_rejection : $expected === ( $r['body']['code'] ?? '' ) ) && ! $has_session( $r ) ), $r, $has_session( $r ) );
 }
 foreach ( array( 'use-code', 'hold-last', 'seller-checkout', 'dashboard-checkout', 'won-checkout', 'lost-checkout', 'early-checkout', 'cancel-checkout', 'account-checkout' ) as $id ) {
 	$r = $seen[ $id ] ?? null;

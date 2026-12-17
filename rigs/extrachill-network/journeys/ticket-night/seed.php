@@ -11,9 +11,11 @@ $fixture = array();
 foreach ( array( 'events', 'shop' ) as $site ) {
 	$fixture[ $site ] = (int) ticket_night_must( get_sites( array( 'domain' => "$site.extrachill.com", 'fields' => 'ids', 'number' => 1 ) ) )[0];
 }
-$auth = get_site_option( 'datamachine_auth_data', array() );
-$auth['ec_stripe']['config'] = array( 'secret_key' => 'sk_test_ticket_night_fixture', 'publishable_key' => 'pk_test_ticket_night_fixture', 'connect_webhook_secret' => TICKET_NIGHT_SECRET, 'webhook_secret' => 'whsec_ticket_night_platform_fixture' );
-update_site_option( 'datamachine_auth_data', $auth );
+// Data Machine withholds plaintext secrets, so store them through the provider, which encrypts them.
+$stripe_config = array( 'secret_key' => 'sk_test_ticket_night_fixture', 'publishable_key' => 'pk_test_ticket_night_fixture', 'connect_webhook_secret' => TICKET_NIGHT_SECRET, 'webhook_secret' => 'whsec_ticket_night_platform_fixture' );
+ticket_night_must( function_exists( 'extrachill_network_load_commerce_auth_providers' ) && extrachill_network_load_commerce_auth_providers() );
+ticket_night_must( ( new \ExtraChillNetwork\Commerce\Auth\StripeAuthProvider() )->save_config( $stripe_config ) );
+ticket_night_must( 'sk_test_ticket_night_fixture' === ec_commerce_credential( 'stripe', 'secret_key' ) && TICKET_NIGHT_SECRET === ec_commerce_credential( 'stripe', 'connect_webhook_secret' ) );
 
 switch_to_blog( $fixture['events'] );
 require_once WP_PLUGIN_DIR . '/data-machine-events/data-machine-events.php';
@@ -39,6 +41,8 @@ global $wpdb;
 ticket_night_must( $wpdb->insert( $wpdb->users, array( 'ID' => 2574, 'user_login' => 'ticket_night_buyer', 'user_nicename' => 'ticket_night_buyer', 'user_email' => 'account-ticket-night@example.invalid', 'user_pass' => wp_hash_password( wp_generate_password() ), 'user_registered' => current_time( 'mysql', true ) ) ) );
 $fixture['buyer'] = 2574;
 ticket_night_must( add_user_to_blog( $fixture['events'], $owner->ID, 'extra_chill_team' ) );
+// ec_users_get_team_tier() reads the main-site role; venue_booking (and so venue finances) has a team ceiling.
+ticket_night_must( add_user_to_blog( get_main_site_id(), $owner->ID, 'extra_chill_team' ) );
 $owner = get_userdata( $owner->ID );
 foreach ( array( 'read', 'upload_files', 'edit_posts', 'edit_published_posts', 'delete_posts', 'access_events_admin', 'submit_for_review', 'manage_brand_socials' ) as $cap ) {
 	$owner->add_cap( $cap );
