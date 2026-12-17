@@ -62,6 +62,20 @@
           }
         ],
         "validation_dependencies": [
+          {
+            "source_type": "github",
+            "repo": "Extra-Chill/data-machine",
+            "slug": "data-machine",
+            "revision": "data-machine-v0.218.0",
+            "package_path": "plugins/data-machine"
+          },
+          {
+            "source_type": "github",
+            "repo": "Extra-Chill/data-machine",
+            "slug": "data-machine-events",
+            "revision": "data-machine-v0.218.0",
+            "package_path": "plugins/data-machine-events"
+          },
           "../extrachill-users",
           "../extrachill-api",
           "../extrachill-network",

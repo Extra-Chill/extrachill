@@ -14,7 +14,7 @@ module.exports = {
 		'^react/(jsx-runtime|jsx-dev-runtime)$': '<rootDir>/node_modules/react/$1',
 		'^react-dom(.*)$': '<rootDir>/node_modules/react-dom$1',
 		'^@extrachill/components$':
-			'<rootDir>/../../packages/components/dist/index.js',
+			'<rootDir>/../../packages/components/src/index.tsx',
 	},
 	transformIgnorePatterns: [ '/node_modules/(?!@extrachill/)' ],
 };

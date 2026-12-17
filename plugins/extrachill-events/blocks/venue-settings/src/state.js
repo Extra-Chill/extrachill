@@ -10,6 +10,9 @@ export const editableConfig = ( config ) => {
 	return editable;
 };
 
+export const sameDocument = ( left, right ) =>
+	JSON.stringify( left ) === JSON.stringify( right );
+
 export const profileChanges = ( current, baseline ) =>
 	Object.fromEntries(
 		Object.keys( baseline )

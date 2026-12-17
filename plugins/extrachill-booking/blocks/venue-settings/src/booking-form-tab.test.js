@@ -157,7 +157,7 @@ describe( 'booking form workspace', () => {
 		expect( styles ).toContain( '.ec-booking-field__summary-meta' );
 		expect( styles ).toContain( 'color: var(--muted-text)' );
 		expect( styles ).toContain( 'background: var(--background-color)' );
-		expect( styles ).toContain( '@media screen and (max-width: 480px)' );
+		expect( styles ).toContain( '@media screen and (max-width: bp.$bp-sm)' );
 		expect( styles ).toContain(
 			'.ec-booking-field__summary-content {\n\t\tgrid-template-columns: auto minmax(0, 1fr);'
 		);
