@@ -21,6 +21,9 @@ require_once dirname( __DIR__, 3 ) . '/inc/core/priority-boost-service-authority
 require_once dirname( __DIR__, 3 ) . '/inc/core/ticket-service-authority.php';
 require_once dirname( __DIR__, 4 ) . '/extrachill-network/inc/commerce/ticket-service-contract.php';
 
+if ( ! defined( 'OBJECT' ) ) {
+	define( 'OBJECT', 'OBJECT' );
+}
 if ( ! defined( 'ARRAY_A' ) ) {
 	define( 'ARRAY_A', 'ARRAY_A' ); }
 // Network contract double: verified claims on the active request must match a registered target grant.
@@ -57,6 +60,8 @@ function get_post( $id ) { return (object) array(
 	'post_title'  => 'Test show',
 ); }
 function get_permalink( $id ) { return 'https://events.test/' . $id; }
+function get_page_by_path( $slug ) { return 'test-show' === $slug ? get_post( 10 ) : null; }
+function number_format_i18n( $number, $decimals = 0 ) { return number_format( $number, $decimals ); }
 function extrachill_events_get_perk_capacity( $id ) { return 3; }
 function ec_get_blog_id( $site ) { return 'events' === $site ? 7 : 8; }
 function ec_get_site_url( $site ) { return 'https://' . $site . '.test'; }
@@ -255,6 +260,65 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$offer = $ability->offer( $input );
 		$this->assertFalse( $offer['cancelled'] );
 		$this->assertTrue( $offer['sale_open'] );
+	}
+
+	public function test_calendar_offer_follows_repricing_sellout_and_cancellation(): void {
+		$ability = new TicketAbilities();
+		$input   = array( 'events' => array( 'test-show', 10, 11, 'missing-show' ) );
+		$offer   = array(
+			'url'   => 'https://events.test/10',
+			'state' => 'open',
+			'label' => 'Buy tickets — USD 15.00',
+		);
+		$this->assertSame( array( 'offers' => array( $offer ) ), $ability->calendar_offers( $input ) );
+
+		$GLOBALS['ticket_meta'][10][ TicketAbilities::META_KEY ]['ticket_price_minor'] = 2275;
+		$offer['label'] = 'Buy tickets — USD 22.75';
+		$this->assertSame( array( 'offers' => array( $offer ) ), $ability->calendar_offers( $input ) );
+
+		$this->issue( 3 );
+		$offer['state'] = 'sold_out';
+		$offer['label'] = 'Sold out';
+		$this->assertSame( array( 'offers' => array( $offer ) ), $ability->calendar_offers( $input ) );
+
+		$GLOBALS['ticket_meta'][10][ TicketAbilities::META_KEY ]['tickets_enabled'] = false;
+		$GLOBALS['ticket_meta'][10][ TicketAbilities::CANCELLED_META ]             = '1';
+		$offer['state'] = 'cancelled';
+		$offer['label'] = 'Cancelled';
+		$this->assertSame( array( 'offers' => array( $offer ) ), $ability->calendar_offers( $input ) );
+
+		$GLOBALS['ticket_timing'][10] = 'past';
+		$this->assertSame( array( 'offers' => array() ), $ability->calendar_offers( $input ) );
+		$GLOBALS['ticket_timing'][10] = 'upcoming';
+
+		$GLOBALS['ticket_post_status'] = 'draft';
+		$this->assertSame( array( 'offers' => array() ), $ability->calendar_offers( $input ) );
+	}
+
+	public function test_calendar_offer_reports_an_imported_cancellation_without_a_buy_label(): void {
+		$ability = new TicketAbilities();
+		$GLOBALS['ticket_event_data'][10] = array( 'eventStatus' => 'https://schema.org/EventCancelled' );
+		$this->assertSame(
+			array( 'offers' => array( array( 'url' => 'https://events.test/10', 'state' => 'cancelled', 'label' => 'Cancelled' ) ) ),
+			$ability->calendar_offers( array( 'events' => array( 10 ) ) )
+		);
+
+		// A show that never sold native tickets gets no ticket state from Extra Chill.
+		$GLOBALS['ticket_meta'][10][ TicketAbilities::META_KEY ]['tickets_enabled'] = false;
+		$this->assertSame( array( 'offers' => array() ), $ability->calendar_offers( array( 'events' => array( 10 ) ) ) );
+	}
+
+	public function test_calendar_offer_uses_only_available_public_tiers(): void {
+		$this->tiered();
+		$ability = new TicketAbilities();
+		$input   = array( 'events' => array( 10 ) );
+		$this->assertSame( 'Buy tickets from USD 10.00', $ability->calendar_offers( $input )['offers'][0]['label'] );
+
+		RsvpPassesTable::issue_tickets( 10, 1, 3, 0, 'Guest', 'early', 'cs_early', 'pi_early', 'early-bird' );
+		$this->assertSame( 'Buy tickets — USD 15.00', $ability->calendar_offers( $input )['offers'][0]['label'] );
+
+		$GLOBALS['ticket_timing'][10] = 'past';
+		$this->assertSame( array( 'offers' => array() ), $ability->calendar_offers( $input ) );
 	}
 
 	public function test_output_reports_a_missing_seller_as_null_and_keeps_input_strict(): void {

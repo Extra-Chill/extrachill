@@ -1230,6 +1230,14 @@ Registration: [`TicketAbilities.php`](../inc/Abilities/TicketAbilities.php).
 - **Permission:** Always allowed by the callback (no authentication check).
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 
+### `extrachill/get-calendar-ticket-offers`
+
+- **Purpose:** Read the current native ticket state for calendar cards without embedding inventory or prices in cached page HTML.
+- **Input:** `events` (required array of up to 30 event IDs or slugs).
+- **Output:** `object {offers: array<object {url: string, state: open|sold_out|cancelled, label: string}>}`. Open offers show the lowest currently available public ticket price, without applying codes or temporary checkout holds. Events without an applicable public offer are omitted.
+- **Permission:** Public, read-only. Only published, non-password-protected events are included.
+- **Exposure:** `show_in_rest: true`; use the core abilities run route with GET.
+
 ### `extrachill/get-event-ticket-seller`
 
 - **Purpose:** Resolve the seller for Shop's refund and order report permission checks, even for an unpublished event.

@@ -6,6 +6,8 @@
  */
 defined( 'ABSPATH' ) || exit;
 
+require_once dirname( __DIR__ ) . '/Abilities/TicketTypes.php';
+
 // phpcs:disable WordPress.Security.NonceVerification.Recommended
 /**
  * Stripe return state. Informational only; fulfillment stays webhook-owned,

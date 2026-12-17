@@ -39,6 +39,6 @@ When there are more matches, choose **Load More Events** below the list to add t
 
 ## Open or Save a Show
 
-Choose **More Info** on a listing to open the event page, where you’ll find ticket options when available. Sign in and mark the show **Going** to save it to [My Shows](https://events.extrachill.com/my-shows/).
+When a show sells tickets through Extra Chill, its listing shows the price next to **Buy tickets**. Choose **Buy tickets** to open checkout for that show. The listing says **Sold out** or **Cancelled** when that applies. Choose **More Info** for show details and other ticket options. Sign in and mark the show **Going** to save it to [My Shows](https://events.extrachill.com/my-shows/).
 
 For more ways to browse, see [Finding Live Music](https://docs.extrachill.com/events-calendar/finding-live-music) or open [Live Music Near Me](https://events.extrachill.com/near-me).
