@@ -42,7 +42,7 @@ foreach ( $fixture['names'] as $key => $title ) {
 		'post_type' => 'data_machine_events', 'post_status' => 'publish', 'post_author' => 1, 'post_title' => $title, 'post_name' => 'fan-tickets-' . $key,
 		'post_content' => "<!-- wp:data-machine-events/event-details {$json} -->\n<div class=\"wp-block-data-machine-events-event-details\"><p>A show at Lantern Room.</p></div>\n<!-- /wp:data-machine-events/event-details -->",
 	), true ) );
-	data_machine_events_sync_datetime_meta( $id, get_post( $id ), false );
+	\DataMachineEvents\Core\data_machine_events_sync_datetime_meta( $id, get_post( $id ), false );
 	fan_tickets_must( wp_set_object_terms( $id, array( $venue ), 'venue' ) );
 	fan_tickets_must( wp_set_object_terms( $id, array( $artist ), 'artist' ) );
 	$fixture['shows'][ $key ] = $id;
