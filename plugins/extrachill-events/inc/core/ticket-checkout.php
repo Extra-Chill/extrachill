@@ -395,6 +395,31 @@ function extrachill_events_ticket_offer_schema( $offers, $post_id, $event_data )
 }
 add_filter( 'data_machine_events_offer_schema', 'extrachill_events_ticket_offer_schema', 10, 3 );
 
+/**
+ * Lead an event's share description with its current ticket state.
+ *
+ * Uses the same public offer state and wording as the calendar listings
+ * ("Buy tickets — USD 30.00", "Sold out", "Cancelled"). Past shows and
+ * events without native tickets keep their description unchanged.
+ *
+ * @param array $data Open Graph properties; Twitter cards reuse them.
+ * @return array
+ */
+function extrachill_events_ticket_share_data( array $data ): array {
+	if ( ! is_singular( 'data_machine_events' ) || ! function_exists( 'wp_get_ability' ) ) {
+		return $data;
+	}
+	$ability = wp_get_ability( 'extrachill/get-calendar-ticket-offers' );
+	$result  = $ability ? $ability->execute( array( 'events' => array( (int) get_queried_object_id() ) ) ) : null;
+	$label   = is_array( $result ) ? (string) ( $result['offers'][0]['label'] ?? '' ) : '';
+	if ( '' === $label ) {
+		return $data;
+	}
+	$data['og:description'] = trim( $label . '. ' . ( $data['og:description'] ?? '' ) );
+	return $data;
+}
+add_filter( 'extrachill_seo_open_graph_data', 'extrachill_events_ticket_share_data' );
+
 /** Checkout runs on Shop, where the protected payment ability lives. */
 function extrachill_events_enqueue_ticket_checkout() {
 	if ( ! is_singular( 'data_machine_events' ) || ! function_exists( 'ec_is_events_site' ) || ! ec_is_events_site() || 'success' === extrachill_events_ticket_return_state() ) {
