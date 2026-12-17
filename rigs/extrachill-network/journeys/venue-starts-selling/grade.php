@@ -2,7 +2,7 @@
 /** Judge UI observations against current DB state, checkpoints and fake provider activity. */
 $fixture = get_site_option( 'venue_selling_fixture' );
 $seen = get_site_option( 'venue_selling_browser', array() );
-$known_findings = array( 'zero-price' => 2602, 'sales-summary' => 2612, 'disable-with-sales' => 2613 );
+$known_findings = array( 'zero-price' => 2602, 'disable-with-sales' => 2613 );
 $results = $regressions = $unpin = array();
 // Prerequisites, used only to attribute a skip to the case that blocked it.
 $requires = array(
@@ -157,9 +157,9 @@ foreach ( $payments as $payment ) {
 }
 $money = static fn( int $minor ): string => number_format( $minor / 100, 2, '.', '' );
 $count_visible = $owner === $actor( 'sales' ) && $clean( $summary ) && str_contains( $summary, '2 of 5 sold' );
-$has_totals = (bool) preg_match( '/\b(?:gross|buyers paid|fees|net|you keep)\b/i', $summary );
-$money_visible = $has_totals && str_contains( $summary, $money( $gross ) ) && str_contains( $summary, $money( $fees ) ) && str_contains( $summary, $money( $gross - $fees ) );
-$check( 'sales-summary', 'Tickets shows two sales with what buyers paid, fees and what the owner keeps.', $sold ? $count_visible && $money_visible : null, array( $summary, 'gross' => $gross, 'fees' => $fees ), $count_visible && ! $has_totals );
+// Shop's totals must match what Stripe was asked to charge and keep, in plain words.
+$money_visible = str_contains( $summary, 'Buyers paid: $' . $money( $gross ) ) && str_contains( $summary, 'Extra Chill fees: $' . $money( $fees ) ) && str_contains( $summary, 'You keep: $' . $money( $gross - $fees ) );
+$check( 'sales-summary', 'Tickets shows two sales with what buyers paid, fees and what the owner keeps.', $sold ? $count_visible && $money_visible : null, array( $summary, 'gross' => $gross, 'fees' => $fees ) );
 $disable = $seen['disable-with-sales'] ?? array();
 $disable_seen = $owner === $actor( 'disable-with-sales' ) && $clean( $text( 'disable-with-sales' ) );
 $check( 'disable-with-sales', 'Turning off tickets with outstanding sales is refused with a clear next step.', $sold ? ( $disable_seen && ! empty( $disable['show']['offer']['tickets_enabled'] ) && (bool) preg_match( '/refund|outstanding/i', $text( 'disable-with-sales' ) ) ) : null, $disable, $disable_seen && isset( $disable['show']['offer']['tickets_enabled'] ) && ! $disable['show']['offer']['tickets_enabled'] && str_contains( $text( 'disable-with-sales' ), 'Tickets saved' ) );

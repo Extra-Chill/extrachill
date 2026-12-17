@@ -240,6 +240,15 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 - **Exposure:** `show_in_rest` **false**, so the core ability REST runner can't reach it. Route `POST /extrachill/v1/events/tickets/checkout` runs it locally ([ticket checkout route](../../extrachill-api/docs/routes/events/ticket-checkout.md)).
 - **Side effects:** Reads the offer from the Events ability `extrachill/get-event-ticket-offer` (with the code) and requires an open sale, a buyable chosen type, enough remaining inventory for the show and the type after holds, a code that applies to the type and has uses left (`ticket_code_invalid`, `ticket_code_not_applicable`, `ticket_code_used_up`, `ticket_code_free`, `ticket_type_unavailable`), and a seller who can receive payments. Charges the type's discounted `unit_price_minor`; fees use the discounted subtotal. The order stores the type, code and discount. Creates a pending WooCommerce ticket order with the amounts and Terms consent. Creates a Stripe Checkout Session on the seller's connected account with an application fee; the session expires after 30 minutes. Stores the session ID as the order reference. If Stripe fails, the order is deleted.
 
+### `extrachill/cancel-ticket-checkout`
+
+- **Purpose:** Release the inventory hold when a fan leaves Stripe Checkout with Back.
+- **Input:** `event` (integer, required, minimum 1), `token` (signed token from the Session's cancel URL, required).
+- **Output:** `{ cancelled, expired }` (booleans). `expired` is true when the checkout closed because its hold ran out (Stripe already reported the Session expired, or the expiry webhook or reconciliation closed the order) rather than because the fan used Back. Events shows timed-out copy for `expired` and cancellation copy otherwise.
+- **Permission:** The token must be a valid, unexpired `ticket-checkout-cancel` signature for this event. It names one order, so the bearer can only close that checkout.
+- **Exposure:** `show_in_rest` true; destructive and idempotent, so the core ability runner takes `DELETE`. The Events show page calls it when Stripe returns the fan with `?tickets=cancelled&cancel_token=…`.
+- **Side effects:** Under the ticket order lock, retrieves the order's latest Session on its connected account and expires it if it is still open and unpaid. The order is cancelled (and its hold released) only when Stripe then reports the Session expired and unpaid. Paid orders, completed Sessions (including async payments still settling) and Stripe errors are left to the webhook and reconciliation paths. Repeating the call on a cancelled order returns `cancelled: true` without calling Stripe.
+
 ### `extrachill/get-event-ticket-holds`
 
 - **Purpose:** Report how many tickets for an event are held in open ticket checkouts.
@@ -274,6 +283,15 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 - **Output:** `{ orders }`, oldest first. Each order: `order_reference`, `name`, `email`, `ticket_type` (`''` on orders from before ticket types), `code` (`''` for none), `quantity`, `subtotal_minor` (tickets after any code discount), `service_fee_minor`, `discount_minor`, `total_minor` (what the buyer paid), `fees_minor` (Extra Chill's application fee; 0 on a refunded order, whose fee came back to the seller), `refunded_minor` (the whole total on a refunded order, else any partial refund), `currency` and `state`.
 - **Permission:** `extrachill_shop_event_ticket_refund_permission`: reads the show's seller reference from the Events ticket service, even for unpublished shows, and requires the user to manage that seller. Buyer emails and money stay with seller managers.
 - **Exposure:** `show_in_rest` true, read-only and idempotent. Called cross-site through `/wp-abilities/v1` as the current user by the Events ability `extrachill/get-show-ticket-report` and the door list CSV export (`plugins/extrachill-events/inc/Abilities/ShowTicketReportAbilities.php`). No `extrachill/v1` route or CLI command.
+- **Side effects:** None.
+
+### `extrachill/get-seller-ticket-sales-totals`
+
+- **Purpose:** Money totals per show for the seller's Tickets tab (extrachill#2612): what buyers paid, Extra Chill's fees, refunds and what the seller keeps.
+- **Input:** `seller` (`{ type, id }`, required). No other properties.
+- **Output:** `{ events }`. Each event: `event_id` and `totals`, one entry per currency charged: `currency`, `orders`, `gross_minor` (what buyers paid), `fees_minor` (application fees; 0 on a refunded order), `refunds_minor`, `net_minor` (gross − refunds − fees) and `card_fees_paid_by_seller` (Stripe also takes its card processing fee from the payout; Shop does not record that fee). Amounts are the same per-order figures as `extrachill/get-event-ticket-order-report`, summed over the paid, completed, disputed and refunded ticket orders whose `_extrachill_seller` is this seller. Shows without paid orders are left out.
+- **Permission:** `extrachill_shop_authorize_seller_input`: finance authority on the seller.
+- **Exposure:** `show_in_rest` true, read-only and idempotent. REST: `GET /extrachill/v1/shop/tickets/sales-totals` (extrachill-api), which the Events Tickets tab calls after loading the sales list. No CLI command.
 - **Side effects:** None.
 
 ### `extrachill/list-my-ticket-orders`

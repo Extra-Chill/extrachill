@@ -1,6 +1,6 @@
 <?php
 /**
- * Shared contract for Shop's signed calls to Events ticket abilities.
+ * Shared contracts for ticket calls between Shop and Events.
  *
  * @package ExtraChillNetwork
  */
@@ -45,18 +45,38 @@ function ec_ticket_service_annotations(): array {
 function ec_ticket_service_endpoints(): array {
 	$endpoints = array();
 	foreach ( ec_ticket_service_annotations() as $operation => $annotations ) {
-		// Match WP_REST_Abilities_V1_Run_Controller::validate_request_method().
-		$method = 'POST';
-		if ( $annotations['readonly'] ) {
-			$method = 'GET';
-		} elseif ( $annotations['destructive'] && $annotations['idempotent'] ) {
-			$method = 'DELETE';
-		}
-
-		$endpoints[ $operation ] = array(
-			'method' => $method,
-			'route'  => '/wp-abilities/v1/abilities/extrachill/' . $operation . '/run',
-		);
+		$endpoints[ $operation ] = ec_ticket_ability_endpoint( $operation, $annotations );
 	}
 	return $endpoints;
+}
+
+/**
+ * REST route and method for a cross-site ticket ability.
+ *
+ * @param string $operation   Ability slug, without its namespace.
+ * @param array  $annotations Annotations used by the owning ability.
+ * @return array{method:string,route:string}
+ */
+function ec_ticket_ability_endpoint( string $operation, array $annotations ): array {
+	// Match WP_REST_Abilities_V1_Run_Controller::validate_request_method().
+	$method = 'POST';
+	if ( ! empty( $annotations['readonly'] ) ) {
+		$method = 'GET';
+	} elseif ( ! empty( $annotations['destructive'] ) && ! empty( $annotations['idempotent'] ) ) {
+		$method = 'DELETE';
+	}
+
+	return array(
+		'method' => $method,
+		'route'  => '/wp-abilities/v1/abilities/extrachill/' . $operation . '/run',
+	);
+}
+
+/** Annotations shared by Shop's cancel ability and the Events return page. */
+function ec_ticket_checkout_cancel_annotations(): array {
+	return array(
+		'readonly'    => false,
+		'destructive' => true,
+		'idempotent'  => true,
+	);
 }

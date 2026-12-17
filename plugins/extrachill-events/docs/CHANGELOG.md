@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [0.183.4] - 2026-12-17
+
+### Fixed
+- tell a fan when their checkout timed out
+
+## [0.183.3] - 2026-12-17
+
+### Fixed
+- release the hold when a fan leaves Stripe via Back
+
+## [0.183.2] - 2026-12-17
+
+### Fixed
+- show buyers paid, fees, refunds and net on the Tickets tab
+
+## [0.183.1] - 2026-12-17
+
+### Fixed
+- purge cached event pages when the ticket offer changes
+
 ## [0.183.0] - 2026-12-17
 
 ### Added

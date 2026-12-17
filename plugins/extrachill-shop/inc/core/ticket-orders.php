@@ -85,6 +85,9 @@ const EXTRACHILL_SHOP_TICKET_AMOUNTS_META = '_extrachill_ticket_amounts';
 /** Order meta: refund started but not yet succeeded (`seller_refund`, `sold_out`, `issuance_failed` or `show_unavailable`). */
 const EXTRACHILL_SHOP_TICKET_REFUND_PENDING_META = '_extrachill_ticket_refund_pending';
 
+/** Order meta: `1` once the buyer asked to close the checkout through Stripe's Back link, so its closure is not reported as a timeout. */
+const EXTRACHILL_SHOP_TICKET_BUYER_CANCELLED_META = '_extrachill_ticket_buyer_cancelled';
+
 /** Order meta: Unix time the checkout's ticket hold ends. */
 const EXTRACHILL_SHOP_TICKET_HOLD_UNTIL_META = '_extrachill_ticket_hold_until';
 
@@ -298,7 +301,29 @@ function extrachill_shop_get_event_ticket_orders( int $event_id ): array {
  * @return WC_Order[]
  */
 function extrachill_shop_get_event_paid_ticket_orders( int $event_id ): array {
-	if ( $event_id < 1 || ! function_exists( 'wc_get_orders' ) ) {
+	if ( $event_id < 1 ) {
+		return array();
+	}
+	return extrachill_shop_get_paid_ticket_orders(
+		array(
+			array(
+				'key'   => EXTRACHILL_SHOP_TICKET_EVENT_META,
+				'value' => (string) $event_id,
+			),
+		)
+	);
+}
+
+/**
+ * Every paid ticket order matching the meta clauses, oldest first: paid,
+ * completed, on hold (disputed) and refunded. Unpaid, expired and failed
+ * checkouts never took money and are left out.
+ *
+ * @param array[] $clauses Meta clauses (all must match).
+ * @return WC_Order[]
+ */
+function extrachill_shop_get_paid_ticket_orders( array $clauses ): array {
+	if ( ! function_exists( 'wc_get_orders' ) ) {
 		return array();
 	}
 	/** @var WC_Order[] $orders Not paginated. */
@@ -310,12 +335,7 @@ function extrachill_shop_get_event_paid_ticket_orders( int $event_id ): array {
 				'orderby' => 'date',
 				'order'   => 'ASC',
 			),
-			array(
-				array(
-					'key'   => EXTRACHILL_SHOP_TICKET_EVENT_META,
-					'value' => (string) $event_id,
-				),
-			)
+			$clauses
 		)
 	);
 	return $orders;
@@ -365,6 +385,84 @@ function extrachill_shop_get_event_ticket_order_report( array $input ): array {
 	return array(
 		'orders' => array_map( 'extrachill_shop_ticket_order_report_row', extrachill_shop_get_event_paid_ticket_orders( (int) ( $input['event_id'] ?? 0 ) ) ),
 	);
+}
+
+/**
+ * Money totals for paid ticket orders, one entry per currency charged.
+ *
+ * Amounts come from the report rows, so they match the show report and the
+ * door list export: gross is what buyers paid, fees are Extra Chill's
+ * application fees (returned on a refunded order), refunds are what went back
+ * to buyers, and net is gross minus refunds and fees. Stripe's own card
+ * processing fee is not recorded on the order; `card_fees_paid_by_seller`
+ * says whether Stripe takes it from the seller's payout on top of net.
+ *
+ * @param WC_Order[] $orders Paid ticket orders.
+ * @return array<int, array{currency: string, orders: int, gross_minor: int, fees_minor: int, refunds_minor: int, net_minor: int, card_fees_paid_by_seller: bool}>
+ */
+function extrachill_shop_ticket_sales_totals( array $orders ): array {
+	$totals = array();
+	foreach ( $orders as $order ) {
+		$row      = extrachill_shop_ticket_order_report_row( $order );
+		$currency = $row['currency'];
+		if ( ! isset( $totals[ $currency ] ) ) {
+			$totals[ $currency ] = array(
+				'currency'                 => $currency,
+				'orders'                   => 0,
+				'gross_minor'              => 0,
+				'fees_minor'               => 0,
+				'refunds_minor'            => 0,
+				'net_minor'                => 0,
+				'card_fees_paid_by_seller' => false,
+			);
+		}
+		++$totals[ $currency ]['orders'];
+		$totals[ $currency ]['gross_minor']   += $row['total_minor'];
+		$totals[ $currency ]['fees_minor']    += $row['fees_minor'];
+		$totals[ $currency ]['refunds_minor'] += $row['refunded_minor'];
+		$totals[ $currency ]['net_minor']     += $row['total_minor'] - $row['refunded_minor'] - $row['fees_minor'];
+		if ( 'account' === extrachill_shop_ticket_order_amounts( $order )['processing_payer'] ) {
+			$totals[ $currency ]['card_fees_paid_by_seller'] = true;
+		}
+	}
+	return array_values( $totals );
+}
+
+/**
+ * Ticket sales totals per show for one seller, from the orders paid to that
+ * seller. Shows with no paid orders are left out.
+ *
+ * @param array $input `{ seller }`.
+ * @return array{events: array<int, array{event_id: int, totals: array[]}>}|WP_Error
+ */
+function extrachill_shop_get_seller_ticket_sales_totals( array $input ) {
+	$seller = extrachill_shop_seller_from_input( $input );
+	if ( is_wp_error( $seller ) ) {
+		return $seller;
+	}
+	$by_event = array();
+	$orders   = extrachill_shop_get_paid_ticket_orders(
+		array(
+			array(
+				'key'   => '_extrachill_seller',
+				'value' => extrachill_shop_seller_ref_key( $seller ),
+			),
+		)
+	);
+	foreach ( $orders as $order ) {
+		$event_id = (int) $order->get_meta( EXTRACHILL_SHOP_TICKET_EVENT_META );
+		if ( $event_id > 0 ) {
+			$by_event[ $event_id ][] = $order;
+		}
+	}
+	$events = array();
+	foreach ( $by_event as $event_id => $event_orders ) {
+		$events[] = array(
+			'event_id' => $event_id,
+			'totals'   => extrachill_shop_ticket_sales_totals( $event_orders ),
+		);
+	}
+	return array( 'events' => $events );
 }
 
 /**

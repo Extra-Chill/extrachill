@@ -10,8 +10,8 @@ require_once dirname( __DIR__ ) . '/Abilities/TicketTypes.php';
 
 // phpcs:disable WordPress.Security.NonceVerification.Recommended
 /**
- * Stripe return state. Informational only; fulfillment stays webhook-owned,
- * so these read-only query args need no nonce.
+ * Read the Stripe return state for display. The state alone never authorizes
+ * cancellation; Shop requires the signed token from this checkout.
  *
  * @return string 'success', 'cancelled' or ''.
  */
@@ -29,6 +29,61 @@ function extrachill_events_ticket_return_state(): string {
 	return '';
 }
 // phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+/** Read the bearer token without changing the signed value. */
+function extrachill_events_ticket_cancel_token(): string {
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Shop verifies the signed token; do not normalize the signature.
+	return isset( $_GET['cancel_token'] ) && is_string( $_GET['cancel_token'] ) ? wp_unslash( $_GET['cancel_token'] ) : '';
+	// phpcs:enable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+}
+
+/**
+ * Forward the signed cancellation to Shop.
+ *
+ * @param int $event_id Current event ID.
+ * @return string 'cancelled' when Back closed the checkout, 'expired' when its
+ *                hold had already run out, or '' when Shop did not confirm.
+ */
+function extrachill_events_cancel_ticket_checkout( int $event_id ): string {
+	$token = extrachill_events_ticket_cancel_token();
+	if ( $event_id <= 0 || ! function_exists( 'ec_ticket_checkout_cancel_annotations' ) || ! function_exists( 'ec_cross_site_rest_request_http' )
+		|| ! defined( 'EXTRACHILL_SIGNED_TOKEN_MAX_LENGTH' ) || strlen( $token ) > EXTRACHILL_SIGNED_TOKEN_MAX_LENGTH
+		|| ! preg_match( '/^' . EXTRACHILL_SIGNED_TOKEN_PATTERN_BODY . '$/D', $token ) ) {
+		return '';
+	}
+	$endpoint = ec_ticket_ability_endpoint( 'cancel-ticket-checkout', ec_ticket_checkout_cancel_annotations() );
+	$input    = array(
+		'input' => array(
+			'event' => $event_id,
+			'token' => $token,
+		),
+	);
+	$result   = ec_cross_site_rest_request_http( 'shop', $endpoint['method'], $endpoint['route'], array(
+		'user_id' => 0,
+		( in_array( $endpoint['method'], array( 'GET', 'DELETE' ), true ) ? 'query' : 'body' ) => $input,
+	) );
+	if ( ! is_array( $result ) || true !== ( $result['cancelled'] ?? false ) ) {
+		return '';
+	}
+	delete_transient( 'extrachill_events_ticket_holds_v2_' . $event_id );
+	return true === ( $result['expired'] ?? false ) ? 'expired' : 'cancelled';
+}
+
+/** Handle the Stripe return before rendering or caching the show page. */
+function extrachill_events_handle_ticket_cancel_return(): void {
+	if ( ! function_exists( 'ec_is_events_site' ) || ! ec_is_events_site() || 'cancelled' !== extrachill_events_ticket_return_state() || '' === extrachill_events_ticket_cancel_token() ) {
+		return;
+	}
+	nocache_headers();
+	header( 'Referrer-Policy: no-referrer' );
+	$event_id = get_queried_object_id();
+	$outcome  = isset( $_SERVER['REQUEST_METHOD'] ) && 'GET' === $_SERVER['REQUEST_METHOD'] ? extrachill_events_cancel_ticket_checkout( $event_id ) : '';
+	if ( '' !== $outcome ) {
+		set_query_var( 'extrachill_ticket_cancel_confirmed', $event_id );
+		set_query_var( 'extrachill_ticket_checkout_expired', 'expired' === $outcome ? $event_id : 0 );
+	}
+}
+add_action( 'template_redirect', 'extrachill_events_handle_ticket_cancel_return', 0 );
 
 /**
  * Terms of Service URL shown on the ticket form.
@@ -200,6 +255,18 @@ function extrachill_events_render_lost_tickets_link(): void {
 	}
 }
 
+/**
+ * Tell a returning fan their checkout timed out, and whether they can retry.
+ *
+ * @param bool $available Whether the show still has tickets to buy now.
+ */
+function extrachill_events_render_expired_checkout_notice( bool $available ): void {
+	$message = $available
+		? __( 'Your checkout timed out and expired, so the tickets you were holding were released. You can try again now.', 'extrachill-events' )
+		: __( 'Your checkout timed out and expired, so the tickets you were holding were released. No tickets are available to buy right now.', 'extrachill-events' );
+	echo '<div class="notice notice-info" role="status">' . esc_html( $message ) . '</div>';
+}
+
 /** Add to, rather than replace, the external ticket link. */
 function extrachill_events_render_ticket_checkout( $post_id, $ticket_url = '', $timing = '' ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Hook signature; the external link renders separately.
 	if ( ! function_exists( 'ec_is_events_site' ) || ! ec_is_events_site() ) {
@@ -217,14 +284,25 @@ function extrachill_events_render_ticket_checkout( $post_id, $ticket_url = '', $
 		echo '<p class="notice notice-info" role="status">' . esc_html__( 'This show has been cancelled.', 'extrachill-events' ) . '</p>';
 		return;
 	}
-	if ( 'cancelled' === $state ) {
-		echo '<div class="notice notice-info" role="status">' . esc_html__( 'Checkout was cancelled. You can try again when you are ready.', 'extrachill-events' ) . '</div>';
+	// The availability-dependent expiry notice renders once stock is known.
+	$expired = 'cancelled' === $state && get_query_var( 'extrachill_ticket_checkout_expired' ) === (int) $post_id;
+	if ( 'cancelled' === $state && ! $expired ) {
+		$message = '' === extrachill_events_ticket_cancel_token() || get_query_var( 'extrachill_ticket_cancel_confirmed' ) === (int) $post_id
+			? __( 'Checkout was cancelled. You can try again when you are ready.', 'extrachill-events' )
+			: __( 'We couldn’t confirm that checkout was cancelled. If you paid, check your email for your tickets. Otherwise, you can try again when tickets are available.', 'extrachill-events' );
+		echo '<div class="notice notice-info" role="status">' . esc_html( $message ) . '</div>';
 	}
 	if ( ! is_array( $offer ) || empty( $offer['enabled'] ) ) {
+		if ( $expired ) {
+			extrachill_events_render_expired_checkout_notice( false );
+		}
 		return;
 	}
 	extrachill_events_render_lost_tickets_link();
 	if ( empty( $offer['sale_open'] ) ) {
+		if ( $expired ) {
+			extrachill_events_render_expired_checkout_notice( false );
+		}
 		// Closed for other reasons (the show is over) renders nothing, not "Sold out".
 		if ( 0 === $offer['remaining'] ) {
 			echo '<p class="notice notice-info">' . esc_html__( 'Sold out', 'extrachill-events' ) . '</p>';
@@ -242,6 +320,9 @@ function extrachill_events_render_ticket_checkout( $post_id, $ticket_url = '', $
 	if ( null !== $available && $available > 0 ) {
 		$available = max( 0, (int) $available - $holds['held'] );
 		if ( 0 === $available ) {
+			if ( $expired ) {
+				extrachill_events_render_expired_checkout_notice( false );
+			}
 			echo '<p class="notice notice-info">' . esc_html__( 'All remaining tickets are being held in checkout. Check back in a few minutes.', 'extrachill-events' ) . '</p>';
 			return;
 		}
@@ -254,6 +335,9 @@ function extrachill_events_render_ticket_checkout( $post_id, $ticket_url = '', $
 			$type['remaining'] = null === $available ? $type['remaining'] : min( $type['remaining'], (int) $available );
 		}
 		$ticket_types[] = $type;
+	}
+	if ( $expired ) {
+		extrachill_events_render_expired_checkout_notice( (bool) array_filter( $ticket_types, static fn( $type ) => null === $type['remaining'] || $type['remaining'] > 0 ) );
 	}
 	$maximum         = null === $available ? 10 : min( 10, (int) $available );
 	$is_partner_rsvp = function_exists( 'ec_events_is_partner_rsvp' ) && ec_events_is_partner_rsvp( (int) $post_id, $timing );

@@ -204,6 +204,18 @@ return {errors, retried:!!original, retryText:(root?.innerText || '').slice(0,30
   venues:context?.venues, selected:context?.selected_venue, can_access:context?.can_access, scripts:[...document.scripts].map(s => s.src).filter(s => s.includes('venue-settings'))};
 '''), shot('06-venue-tickets'),
     observe('venue-tickets', "return document.body.innerText.includes('Ticket Night: Seller');"),
+    # Shop's totals load after the list; read what the venue sees once they settle (graded against Shop's orders).
+    observe('venue-totals', '''
+const end = Date.now() + 45000;
+while (document.querySelector('[data-sales-totals="loading"]') && Date.now() < end) await new Promise(r => setTimeout(r, 250));
+const shows = {};
+for (const key of ['main', 'dashboard', 'won', 'lost']) {
+  const title = 'Ticket Night: ' + key[0].toUpperCase() + key.slice(1);
+  const heading = [...document.querySelectorAll('h3')].find(h => h.textContent.trim() === title);
+  shows[key] = heading ? heading.parentElement.innerText : null;
+}
+return shows;
+'''), shot('06-venue-totals'),
     ticket_control('seller-refund-ui', 'Ticket Night: Seller', 'Refund', '/refund'), refund('main'),
     ticket_control('cancel-action', 'Ticket Night: Cancel', 'Show cancelled? Refund everyone', '/cancel-show-ticket-sales/run')], OWNER)
 step('door-remove', EVENTS, [nav('door', 'remove'), observe('remove-control', '''

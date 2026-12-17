@@ -119,6 +119,8 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$GLOBALS['stripe_session_status']        = array();
 		$GLOBALS['stripe_session_retrieved']     = array();
 		$GLOBALS['stripe_session_retrieve_fail'] = false;
+		$GLOBALS['stripe_session_expired']       = array();
+		$GLOBALS['stripe_session_expire_fail']   = false;
 		$GLOBALS['ticket_redeemed']              = false;
 		$GLOBALS['test_owner_callback']          = static function ( $site, $method, $route ) {
 			if ( str_contains( $route, 'get-event-ticket-offer' ) ) {
@@ -515,6 +517,102 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 			'processing_payer'      => 'account',
 		), extrachill_shop_ticket_order_amounts( $order ) );
 		$this->assertSame( (string) $order->get_id(), $params['metadata']['order_id'] );
+	}
+
+	private function start_cancellable_checkout(): array {
+		$GLOBALS['test_user_id']              = 0;
+		$GLOBALS['ticket_offer']['remaining'] = 2;
+		$this->assertSame( 'cs_ticket', $this->checkout()['session_id'] );
+		$params                                     = $GLOBALS['ticket_session_request'][0];
+		$GLOBALS['stripe_session_data']['cs_ticket'] = array( 'metadata' => (object) $params['metadata'], 'payment_status' => 'unpaid' );
+		parse_str( (string) wp_parse_url( $params['cancel_url'], PHP_URL_QUERY ), $query );
+		$this->assertSame( 'cancelled', $query['tickets'] );
+		return array( 'event' => 101, 'token' => $query['cancel_token'] );
+	}
+
+	public function test_cancel_ticket_checkout_releases_last_tickets_and_is_safe_to_replay(): void {
+		$input = $this->start_cancellable_checkout();
+		$this->assertSame( 2, extrachill_shop_held_ticket_quantity( 101 ) );
+		$GLOBALS['test_owner_calls'] = array();
+		extrachill_shop_register_ticket_abilities();
+		$ability = $GLOBALS['test_abilities']['extrachill/cancel-ticket-checkout'];
+		$this->assertSame( 'DELETE', ec_ticket_ability_endpoint( 'cancel-ticket-checkout', $ability['meta']['annotations'] )['method'] );
+		$this->assertTrue( $ability['permission_callback']( $input ) );
+		$this->assertSame( array( 'cancelled' => true, 'expired' => false ), $ability['execute_callback']( $input ) );
+		$this->assertSame( 'cancelled', $this->order()->get_status() );
+		$this->assertSame( 0, extrachill_shop_held_ticket_quantity( 101 ) );
+		$this->assertSame( array( 'cancelled' => true, 'expired' => false ), extrachill_shop_cancel_ticket_checkout( $input ) );
+		$this->assertSame( array( array( 'cs_ticket', array( 'stripe_account' => 'acct_venue' ) ) ), $GLOBALS['stripe_session_expired'] );
+		$this->assertSame( array(), $GLOBALS['test_owner_calls'] );
+		$GLOBALS['stripe_session_ids'] = array( 'cs_retry' );
+		$this->assertSame( 'cs_retry', $this->checkout()['session_id'] );
+	}
+
+	public function test_cancel_ticket_checkout_rejects_tampered_and_wrong_show_links(): void {
+		$input = $this->start_cancellable_checkout();
+		foreach ( array( array( 'token' => 'x' . $input['token'] ) + $input, array( 'event' => 102 ) + $input ) as $invalid ) {
+			$this->assertSame( 'invalid_ticket_cancel', extrachill_shop_cancel_ticket_checkout( $invalid )->get_error_code() );
+		}
+		$this->assertSame( array(), $GLOBALS['stripe_session_retrieved'] );
+		$this->assertSame( 2, extrachill_shop_held_ticket_quantity( 101 ) );
+	}
+
+	public function test_cancel_ticket_checkout_preserves_completed_stripe_sessions(): void {
+		$input = $this->start_cancellable_checkout();
+		$GLOBALS['stripe_session_status']['cs_ticket'] = 'complete';
+		$GLOBALS['test_owner_calls']                  = array();
+		// A completed but unpaid Session can still settle via delayed payment.
+		foreach ( array( 'paid', 'unpaid' ) as $payment_status ) {
+			$GLOBALS['stripe_session_data']['cs_ticket']['payment_status'] = $payment_status;
+			$this->assertSame( array( 'cancelled' => false, 'expired' => false ), extrachill_shop_cancel_ticket_checkout( $input ) );
+		}
+		$this->assertSame( 'pending', $this->order()->get_status() );
+		$this->assertSame( 2, extrachill_shop_held_ticket_quantity( 101 ) );
+		$this->assertSame( array(), $GLOBALS['stripe_session_expired'] );
+		$this->assertSame( array(), $GLOBALS['test_owner_calls'] );
+	}
+
+	public function test_cancel_ticket_checkout_leaves_paid_order_awaiting_fulfilment(): void {
+		$input = $this->start_cancellable_checkout();
+		$this->order()->update_meta_data( '_extrachill_payment_intent', 'pi_paid' );
+		$this->order()->save();
+		$this->assertSame( array( 'cancelled' => false, 'expired' => false ), extrachill_shop_cancel_ticket_checkout( $input ) );
+		$this->assertSame( 'pending', $this->order()->get_status() );
+		$this->assertSame( 2, extrachill_shop_held_ticket_quantity( 101 ) );
+		$this->assertSame( array(), $GLOBALS['stripe_session_retrieved'] );
+	}
+
+	public function test_cancel_ticket_checkout_reports_a_hold_that_already_expired(): void {
+		$input = $this->start_cancellable_checkout();
+		// Stripe closed the Session before the fan came back; the webhook has not arrived.
+		$GLOBALS['stripe_session_status']['cs_ticket'] = 'expired';
+		$this->assertSame( array( 'cancelled' => true, 'expired' => true ), extrachill_shop_cancel_ticket_checkout( $input ) );
+		$this->assertSame( array(), $GLOBALS['stripe_session_expired'] );
+		$this->assertSame( 'cancelled', $this->order()->get_status() );
+		$this->assertSame( 0, extrachill_shop_held_ticket_quantity( 101 ) );
+		$this->assertSame( array( 'cancelled' => true, 'expired' => true ), extrachill_shop_cancel_ticket_checkout( $input ) );
+	}
+
+	public function test_cancel_ticket_checkout_after_the_expiry_webhook_reports_expiry(): void {
+		$input = $this->start_cancellable_checkout();
+		$GLOBALS['stripe_session_status']['cs_ticket'] = 'expired';
+		extrachill_shop_route_webhook_event( $this->event( 'checkout.session.expired' ) );
+		$this->assertSame( 'cancelled', $this->order()->get_status() );
+		$GLOBALS['stripe_session_retrieved'] = array();
+		$this->assertSame( array( 'cancelled' => true, 'expired' => true ), extrachill_shop_cancel_ticket_checkout( $input ) );
+		$this->assertSame( array(), $GLOBALS['stripe_session_retrieved'] );
+	}
+
+	public function test_cancel_ticket_checkout_waits_for_stripe_confirmation_before_releasing(): void {
+		$input = $this->start_cancellable_checkout();
+		$GLOBALS['stripe_session_expire_fail'] = true;
+		$this->assertSame( 'ticket_cancel_unconfirmed', extrachill_shop_cancel_ticket_checkout( $input )->get_error_code() );
+		$this->assertSame( 'pending', $this->order()->get_status() );
+		$this->assertSame( 2, extrachill_shop_held_ticket_quantity( 101 ) );
+		// If Stripe closed the Session but the response was lost, retry can close the order.
+		$GLOBALS['stripe_session_status']['cs_ticket'] = 'expired';
+		$this->assertSame( array( 'cancelled' => true, 'expired' => false ), extrachill_shop_cancel_ticket_checkout( $input ) );
+		$this->assertSame( 0, extrachill_shop_held_ticket_quantity( 101 ) );
 	}
 
 	public function test_checkout_rejects_overlong_buyer_names_before_creating_a_session(): void {
@@ -1138,6 +1236,48 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( $gone['total_minor'], $gone['refunded_minor'] );
 		$this->assertSame( 0, $gone['fees_minor'], 'A refund returns the application fee.' );
 		$this->assertSame( '', $gone['code'] );
+		unset( $GLOBALS['stripe_session_ids'] );
+	}
+
+	public function test_seller_sales_totals_add_up_paid_orders_per_show_from_stored_amounts(): void {
+		$GLOBALS['stripe_session_ids'] = array( 'cs_kept', 'cs_back', 'cs_open', 'cs_other', 'cs_elsewhere' );
+		$this->checkout();
+		$this->checkout();
+		$this->checkout();
+		$this->checkout();
+		$this->checkout();
+		$this->order( 'cs_other' )->update_meta_data( EXTRACHILL_SHOP_TICKET_EVENT_META, '102' );
+		$this->mark_paid( 'cs_kept', 'pi_kept' );
+		$this->mark_paid( 'cs_back', 'pi_back' );
+		$this->mark_paid( 'cs_other', 'pi_other' );
+		$this->mark_paid( 'cs_elsewhere', 'pi_elsewhere' );
+		$this->assertSame( array( 'refunded' => true ), extrachill_shop_refund_ticket_order( array( 'order_reference' => 'cs_back' ) ) );
+		// Paid to the show's previous seller, so not this seller's money.
+		$this->order( 'cs_elsewhere' )->update_meta_data( '_extrachill_seller', 'venue:9912' );
+
+		$input  = array( 'seller' => array( 'type' => 'venue', 'id' => 9911 ) );
+		$events = array_column( extrachill_shop_get_seller_ticket_sales_totals( $input )['events'], 'totals', 'event_id' );
+		$this->assertSame( array( 101, 102 ), array_keys( $events ) );
+		$kept = extrachill_shop_ticket_order_report_row( $this->order( 'cs_kept' ) );
+		$back = extrachill_shop_ticket_order_report_row( $this->order( 'cs_back' ) );
+		$this->assertGreaterThan( 0, $kept['fees_minor'] );
+		$this->assertSame(
+			array(
+				array(
+					'currency'                 => 'usd',
+					'orders'                   => 2,
+					'gross_minor'              => $kept['total_minor'] + $back['total_minor'],
+					'fees_minor'               => $kept['fees_minor'],
+					'refunds_minor'            => $back['total_minor'],
+					'net_minor'                => $kept['total_minor'] - $kept['fees_minor'],
+					'card_fees_paid_by_seller' => true,
+				),
+			),
+			$events[101],
+			'Open checkouts and orders paid to another seller are left out; a refund returns the buyer\'s money and the fee.'
+		);
+		$this->assertSame( 1, $events[102][0]['orders'] );
+		$this->assertSame( 'missing_seller', extrachill_shop_get_seller_ticket_sales_totals( array() )->get_error_code() );
 		unset( $GLOBALS['stripe_session_ids'] );
 	}
 

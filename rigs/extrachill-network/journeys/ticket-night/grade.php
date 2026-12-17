@@ -95,6 +95,62 @@ $seller_action = $seen['seller-refund-ui'] ?? null;
 $stripe_refunds = static fn( $r ) => array_values( array_filter( $r['stripe'] ?? array(), static fn( $call ) => 'POST /v1/refunds' === $call['call'] ) );
 $refunds = $stripe_refunds( $seller );
 $check( 'venue-tickets', 'Venue Settings lists the ticketed show.', $seen['venue-tickets'] ?? null );
+// What the venue sees must add up to Shop's stored orders for shows that no
+// longer change after step 06. Plain SQL: WooCommerce is not loaded here.
+$shop_orders = array();
+if ( $fixture ) {
+	switch_to_blog( (int) $fixture['shop'] );
+	global $wpdb;
+	$wpdb->suppress_errors( true );
+	$hpos = (bool) $wpdb->get_var( "SELECT COUNT(*) FROM {$wpdb->prefix}wc_orders WHERE type = 'shop_order'" );
+	$keys = "'_extrachill_order_kind', '_extrachill_ticket_event', '_extrachill_seller', '_extrachill_ticket_amounts'";
+	$meta = $hpos
+		? $wpdb->get_results( "SELECT o.id, o.status, m.meta_key, m.meta_value FROM {$wpdb->prefix}wc_orders o JOIN {$wpdb->prefix}wc_orders_meta m ON m.order_id = o.id WHERE o.type = 'shop_order' AND m.meta_key IN ($keys)", ARRAY_A )
+		: $wpdb->get_results( "SELECT p.ID AS id, p.post_status AS status, m.meta_key, m.meta_value FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID WHERE p.post_type = 'shop_order' AND m.meta_key IN ($keys)", ARRAY_A );
+	$partials = $hpos
+		? $wpdb->get_results( "SELECT parent_order_id AS id, SUM(ABS(total_amount)) AS refunded FROM {$wpdb->prefix}wc_orders WHERE type = 'shop_order_refund' GROUP BY parent_order_id", OBJECT_K )
+		: $wpdb->get_results( "SELECT p.post_parent AS id, SUM(ABS(m.meta_value)) AS refunded FROM {$wpdb->posts} p JOIN {$wpdb->postmeta} m ON m.post_id = p.ID AND m.meta_key = '_refund_amount' WHERE p.post_type = 'shop_order_refund' GROUP BY p.post_parent", OBJECT_K );
+	restore_current_blog();
+	foreach ( (array) $meta as $row ) {
+		$shop_orders[ $row['id'] ]['status'] = $row['status'];
+		$shop_orders[ $row['id'] ][ $row['meta_key'] ] = maybe_unserialize( $row['meta_value'] );
+		$shop_orders[ $row['id'] ]['partial_minor'] = (int) round( 100 * (float) ( $partials[ $row['id'] ]->refunded ?? 0 ) );
+	}
+}
+$expected_totals = static function ( int $event_id ) use ( $shop_orders, $fixture ): ?string {
+	$t = array( 'orders' => 0, 'gross' => 0, 'fees' => 0, 'refunds' => 0, 'card' => false );
+	foreach ( $shop_orders as $order ) {
+		$amounts = is_array( $order['_extrachill_ticket_amounts'] ?? null ) ? $order['_extrachill_ticket_amounts'] : array();
+		if ( 'extrachill_ticket' !== ( $order['_extrachill_order_kind'] ?? '' ) || (string) $event_id !== (string) ( $order['_extrachill_ticket_event'] ?? '' )
+			|| 'venue:' . $fixture['venue'] !== ( $order['_extrachill_seller'] ?? '' ) || ! in_array( $order['status'], array( 'wc-processing', 'wc-completed', 'wc-refunded', 'wc-on-hold' ), true ) ) {
+			continue;
+		}
+		$refunded = 'wc-refunded' === $order['status'];
+		$total = (int) ( $amounts['total_minor'] ?? 0 );
+		++$t['orders'];
+		$t['gross'] += $total;
+		$t['fees'] += $refunded ? 0 : (int) ( $amounts['application_fee_minor'] ?? 0 );
+		$t['refunds'] += $refunded ? $total : min( $order['partial_minor'], $total );
+		$t['card'] = $t['card'] || 'account' === ( $amounts['processing_payer'] ?? 'account' );
+	}
+	if ( ! $t['orders'] ) {
+		return null;
+	}
+	$usd = static fn( int $minor ): string => '$' . number_format( $minor / 100, 2 );
+	return 'Buyers paid: ' . $usd( $t['gross'] ) . ' · Extra Chill fees: ' . $usd( $t['fees'] ) . ( $t['refunds'] ? ' · Refunded: ' . $usd( $t['refunds'] ) : '' )
+		. ' · You keep: ' . $usd( $t['gross'] - $t['refunds'] - $t['fees'] ) . ( $t['card'] ? ' before Stripe’s card processing fees' : '' );
+};
+$venue_totals = $seen['venue-totals'] ?? null;
+$totals_graded = array();
+foreach ( array( 'main', 'dashboard', 'won', 'lost' ) as $key ) {
+	$want = $fixture ? $expected_totals( (int) $fixture['shows'][ $key ] ) : null;
+	if ( null !== $want ) {
+		$shown = is_array( $venue_totals ) ? (string) ( $venue_totals[ $key ] ?? '' ) : '';
+		$totals_graded[ $key ] = array( 'expected' => $want, 'shown' => $shown, 'ok' => str_contains( $shown, $want ) );
+	}
+}
+// The main show's paid four-ticket order must be among them, or the check proves nothing.
+$check( 'venue-totals', 'Venue Tickets shows what buyers paid, Extra Chill fees, refunds and what the venue keeps, matching Shop’s orders.', empty( $seen['venue-tickets'] ) || ! isset( $totals_graded['main'] ) ? null : ! in_array( false, array_column( $totals_graded, 'ok' ), true ), $totals_graded );
 $check( 'seller-refund', 'Seller refund revokes the pass, returns the application fee and records one WooCommerce refund.', ! $all_status( $seen['seller-complete'] ?? null, 'active' ) ? null : ( $is2xx( $seller_action ) && 'refunded' === ( $seller['order'] ?? '' ) && 1 === $seller['refunds'] && $all_status( $seller, 'revoked' ) && 1 === count( $refunds ) && in_array( $refunds[0]['params']['refund_application_fee'] ?? null, array( true, 'true' ), true ) ), array( $seller_action, $seller ) );
 $refused = $seen['main-seller-refund'] ?? null;
 $check( 'checked-in-refund', 'Seller cannot refund an admitted buyer.', empty( $redeemed ) || $skip( $refused ) ? null : 'ticket_already_redeemed' === ( $refused['body']['code'] ?? '' ), $refused );
@@ -139,7 +195,7 @@ $check( 'jpy-minor-units', 'A zero-decimal currency is rejected explicitly or st
 
 // These browser probes do not depend on successfully issuing a paid pass.
 // Missing the observation is a harness failure, not evidence of a passing run.
-$required = array( 'setup-form', 'phone-offer', 'pending', 'main-complete', 'hidden', 'bad-code', 'use-code', 'code-cap', 'quantity-high', 'quantity-zero', 'long-ascii', 'long-cjk', 'no-terms', 'past', 'hold-last', 'held', 'remove-control', 'cancel-action', 'account-checkout', 'account-page', 'jpy-checkout' );
+$required = array( 'setup-form', 'phone-offer', 'pending', 'main-complete', 'hidden', 'bad-code', 'use-code', 'code-cap', 'quantity-high', 'quantity-zero', 'long-ascii', 'long-cjk', 'no-terms', 'past', 'hold-last', 'held', 'remove-control', 'venue-totals', 'cancel-action', 'account-checkout', 'account-page', 'jpy-checkout' );
 $missing = array_values( array_diff( $required, array_keys( $seen ) ) );
 if ( $missing ) {
 	$check( 'browser-observations', 'Independent browser probes must report: ' . implode( ', ', $missing ), false, $missing );
