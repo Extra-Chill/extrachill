@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.54.1] - 2026-12-17
+
+### Fixed
+- refund late payments for cancelled or unpublished shows
+
 ## [2.54.0] - 2026-12-16
 
 ### Added
