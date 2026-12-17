@@ -1,7 +1,7 @@
 {
   "auto_cleanup": false,
   "changelog_target": "docs/CHANGELOG.md",
-  "php_version": "8.4",
+  "php_version": "8.5",
   "extensions": {
     "wordpress": {
       "settings": {
@@ -9,7 +9,7 @@
         "test_path_excludes": [
           "tests/frontend-path-resolver-runtime-smoke.php"
         ],
-        "wordpress_runtime_php_version": "8.4",
+        "wordpress_runtime_php_version": "8.5",
         "wp_codebox_multisite": true,
         "wp_codebox_phpunit_bootstrap_mode": "managed"
       }

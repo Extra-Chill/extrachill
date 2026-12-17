@@ -148,8 +148,8 @@ function extrachill_artist_platform_preview_image_average( $styles, $settings ) 
 				imagecopyresampled( $sample, $image, 0, 0, 0, 0, 1, 1, imagesx( $image ), imagesy( $image ) );
 				$rgb   = imagecolorat( $sample, 0, 0 );
 				$color = array( ( $rgb >> 16 ) & 255, ( $rgb >> 8 ) & 255, $rgb & 255, 1.0 );
-				imagedestroy( $sample );
-				imagedestroy( $image );
+				unset( $sample );
+				unset( $image );
 			}
 		} elseif ( $bytes && class_exists( 'Imagick' ) ) {
 			$image = new Imagick();

@@ -1,13 +1,13 @@
 {
   "auto_cleanup": false,
   "changelog_target": "docs/CHANGELOG.md",
-  "php_version": "8.4",
+  "php_version": "8.5",
   "extensions": {
     "wordpress": {
-      "php": "8.4",
+      "php": "8.5",
       "database_type": "mysql",
       "settings": {
-        "wordpress_runtime_php_version": "8.4",
+        "wordpress_runtime_php_version": "8.5",
         "wp_codebox_multisite": true,
         "wp_codebox_phpunit_bootstrap_mode": "managed",
         "wp_codebox_phpunit_suites": [

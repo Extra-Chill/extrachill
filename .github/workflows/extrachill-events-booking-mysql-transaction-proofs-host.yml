@@ -169,10 +169,10 @@ jobs:
           ref: ${{ env.DME_REF }}
           path: .ci/data-machine-events
 
-      - name: Set up PHP 8.4 with pcntl and mysqli
+      - name: Set up PHP 8.5 with pcntl and mysqli
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: '8.5'
           extensions: mysqli, pcntl, mbstring
           coverage: none
 
@@ -255,10 +255,10 @@ jobs:
           ref: ${{ env.DME_REF }}
           path: .ci/data-machine-events
 
-      - name: Set up PHP 8.4 with pcntl and mysqli
+      - name: Set up PHP 8.5 with pcntl and mysqli
         uses: shivammathur/setup-php@v2
         with:
-          php-version: '8.4'
+          php-version: '8.5'
           extensions: mysqli, pcntl, mbstring
           coverage: none
 

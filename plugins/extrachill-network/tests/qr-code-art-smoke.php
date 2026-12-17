@@ -27,7 +27,7 @@ imagealphablending( $brand_fixture, false );
 imagesavealpha( $brand_fixture, true );
 imagefilter( $brand_fixture, IMG_FILTER_NEGATE );
 imagepng( $brand_fixture, $content_dir . '/uploads/2023/04/extra-chill-logo-no-bg.png' );
-imagedestroy( $brand_fixture );
+unset( $brand_fixture );
 register_shutdown_function(
 	static function () use ( $content_dir ) {
 		foreach ( glob( $content_dir . '/uploads/2026/12/*' ) ?: array() as $file ) {

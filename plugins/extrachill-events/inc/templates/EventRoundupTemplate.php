@@ -230,7 +230,7 @@ class EventRoundupTemplate implements TemplateInterface {
 		$sh     = (int) round( $h / $scale );
 		$canvas = $renderer->get_image();
 		imagecopyresampled( $canvas, $source, 0, 0, (int) ( ( imagesx( $source ) - $sw ) / 2 ), (int) ( ( imagesy( $source ) - $sh ) / 2 ), $w, $h, $sw, $sh );
-		imagedestroy( $source );
+		unset( $source );
 		if ( 'day' === $this->slide_kind ) {
 			for ( $i = 0; $i < 8; ++$i ) {
 				imagefilter( $canvas, IMG_FILTER_GAUSSIAN_BLUR );

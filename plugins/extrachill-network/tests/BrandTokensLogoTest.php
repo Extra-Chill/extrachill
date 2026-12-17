@@ -57,7 +57,7 @@ class BrandTokensLogoTest extends WP_UnitTestCase {
 		$absolute        = trailingslashit( $main_upload_dir['basedir'] ) . $relative;
 		$image           = imagecreatetruecolor( 4, 4 );
 		imagepng( $image, $absolute );
-		imagedestroy( $image );
+		unset( $image );
 		restore_current_blog();
 
 		try {
@@ -133,7 +133,7 @@ class BrandTokensLogoTest extends WP_UnitTestCase {
 
 		$image = imagecreatetruecolor( 4, 4 );
 		imagepng( $image, $absolute );
-		imagedestroy( $image );
+		unset( $image );
 
 		if ( $switched ) {
 			restore_current_blog();
@@ -177,7 +177,7 @@ class BrandTokensLogoTest extends WP_UnitTestCase {
 				}
 			}
 		}
-		imagedestroy( $image );
+		unset( $image );
 
 		$this->assertGreaterThan( 0, $transparent, 'Background must be transparent' );
 		$this->assertGreaterThan( 0.5, $light / max( 1, $opaque ), 'Most visible ink must be light so it reads on dark backgrounds' );

@@ -1422,12 +1422,9 @@ function browserProbeStep(site) {
   };
 }
 
-// Production runs PHP 8.4.x (verified read-only via `wp eval 'echo PHP_VERSION;'`
-// on extrachill.com, 2026-09-23) and several network plugins (e.g.
-// extrachill-api) declare "Requires PHP: 8.4" and refuse to activate on
-// WP Codebox's own 8.3 default runtime. Default to 8.4; callers can still pin
-// a different supported version.
-const DEFAULT_PHP_VERSION = '8.4';
+// CI and the rig run PHP 8.5, the newest version WordPress Playground supports.
+// Production still runs PHP 8.4, so the declared floor remains 8.4.
+const DEFAULT_PHP_VERSION = '8.5';
 
 // Playground request workers. wp-codebox sizes its preview proxy to this, so
 // a page's parallel requests (editor REST fan-out, assets) run concurrently.

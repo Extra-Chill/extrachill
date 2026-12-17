@@ -150,7 +150,7 @@ jobs:
           config-dir: ${{ runner.temp }}/network-preview/config
           version: ${{ env.HOMEBOY_VERSION }}
           extension-ref: ${{ env.HOMEBOY_EXTENSION_REF }}
-          php-version: '8.4'
+          php-version: '8.5'
           commands: deploy extrachill-monorepo --ref ${{ steps.package-preview.outputs.sha }} --outdated --dry-run
           auto-setup: 'false'
           # Provisions WP Codebox for the journey rig run; deploy-only
