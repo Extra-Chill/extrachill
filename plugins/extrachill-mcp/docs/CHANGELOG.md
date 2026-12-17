@@ -2,6 +2,11 @@
 
 Maintained by Homeboy. Do not edit by hand.
 
+## [0.5.2] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
 ## [0.5.1] - 2026-12-17
 
 ### Fixed
