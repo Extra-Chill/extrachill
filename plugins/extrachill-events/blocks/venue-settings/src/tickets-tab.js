@@ -19,6 +19,7 @@ import { useCallback, useEffect, useState } from '@wordpress/element';
  * Internal dependencies
  */
 import { errorDetails, runAbility } from './api';
+import { getSellerPayoutStatus } from './payouts';
 import { LoadingPanel, Status } from './status';
 
 const STATUS = {
@@ -234,6 +235,17 @@ export function TicketsTab( { seller } ) {
 	const [ refunding, setRefunding ] = useState( '' );
 	const [ cancelling, setCancelling ] = useState( 0 );
 
+	// Shop owns Stripe status; ask it separately so a slow or failed check
+	// never holds up the sales list.
+	const loadPayouts = useCallback(
+		async ( managerUrl ) => {
+			const payoutState = await getSellerPayoutStatus( seller );
+			setPayouts( { status: payoutState, managerUrl } );
+		},
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- Keyed by the seller's identity.
+		[ seller.type, seller.id ]
+	);
+
 	const load = useCallback( async () => {
 		try {
 			const result = await runAbility(
@@ -241,10 +253,7 @@ export function TicketsTab( { seller } ) {
 				{ type: seller.type, id: seller.id }
 			);
 			setEvents( result?.events || [] );
-			setPayouts( {
-				status: result?.payout_status || 'unknown',
-				managerUrl: result?.shop_manager_url || '',
-			} );
+			loadPayouts( result?.shop_manager_url || '' );
 		} catch ( error ) {
 			setEvents( [] );
 			setPayouts( null );
@@ -253,7 +262,7 @@ export function TicketsTab( { seller } ) {
 				message: errorDetails( error ).message,
 			} );
 		}
-	}, [ seller.type, seller.id ] );
+	}, [ seller.type, seller.id, loadPayouts ] );
 
 	useEffect( () => {
 		setEvents( null );

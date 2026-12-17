@@ -20,55 +20,61 @@ import {
 	formatMoney,
 	salesSummary,
 } from './tickets-tab';
+import { getSellerPayoutStatus } from './payouts';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
+jest.mock( './payouts', () => ( { getSellerPayoutStatus: jest.fn() } ) );
 
-jest.mock( '@extrachill/components', () => {
-	const React = require( 'react' );
-	const Wrapper = ( { children, compact, depth, tone, ...props } ) => {
-		void compact;
-		void depth;
-		void tone;
-		return React.createElement( 'div', props, children );
-	};
-	return {
-		Badge: ( { children } ) =>
-			React.createElement( 'span', null, children ),
-		InlineStatus: Wrapper,
-		Panel: Wrapper,
-		PanelHeader: ( { title } ) =>
-			React.createElement( 'header', null, title ),
-		DataTable: ( { columns, data, emptyMessage, rowKey } ) =>
-			data.length === 0
-				? React.createElement( 'p', null, emptyMessage )
-				: React.createElement(
-						'table',
-						null,
-						React.createElement(
-							'tbody',
+jest.mock(
+	'@extrachill/components',
+	() => {
+		const React = require( 'react' );
+		const Wrapper = ( { children, compact, depth, tone, ...props } ) => {
+			void compact;
+			void depth;
+			void tone;
+			return React.createElement( 'div', props, children );
+		};
+		return {
+			Badge: ( { children } ) =>
+				React.createElement( 'span', null, children ),
+			InlineStatus: Wrapper,
+			Panel: Wrapper,
+			PanelHeader: ( { title } ) =>
+				React.createElement( 'header', null, title ),
+			DataTable: ( { columns, data, emptyMessage, rowKey } ) =>
+				data.length === 0
+					? React.createElement( 'p', null, emptyMessage )
+					: React.createElement(
+							'table',
 							null,
-							data.map( ( row ) =>
-								React.createElement(
-									'tr',
-									{ key: row[ rowKey ] },
-									columns.map( ( column ) =>
-										React.createElement(
-											'td',
-											{ key: column.key },
-											column.render
-												? column.render(
-														row[ column.key ],
-														row
-													)
-												: row[ column.key ]
+							React.createElement(
+								'tbody',
+								null,
+								data.map( ( row ) =>
+									React.createElement(
+										'tr',
+										{ key: row[ rowKey ] },
+										columns.map( ( column ) =>
+											React.createElement(
+												'td',
+												{ key: column.key },
+												column.render
+													? column.render(
+															row[ column.key ],
+															row
+														)
+													: row[ column.key ]
+											)
 										)
 									)
 								)
 							)
-						)
-					),
-	};
-}, { virtual: true } );
+						),
+		};
+	},
+	{ virtual: true }
+);
 
 const show = ( orders ) => ( {
 	event_id: 9,
@@ -119,6 +125,7 @@ describe( 'TicketsTab', () => {
 	} );
 	beforeEach( () => {
 		apiFetch.mockReset();
+		getSellerPayoutStatus.mockReset().mockResolvedValue( 'ready' );
 		container = document.createElement( 'div' );
 		container.innerHTML = `
 			<div class="ec-venue-settings__root" data-context-id="ticket-config"></div>
@@ -143,36 +150,54 @@ describe( 'TicketsTab', () => {
 		await flush();
 	};
 
-	it.each( [
-		[ 'not_ready', 'Payouts aren’t set up yet.', true ],
-		[ 'ready', 'Payouts are ready.', false ],
-		[ 'unknown', 'Could not confirm payout status.', false ],
-	] )(
-		'shows %s payout status even before the first sale',
-		async ( payoutStatus, message, showLink ) => {
-			apiFetch.mockResolvedValue( {
-				events: [],
-				payout_status: payoutStatus,
-				shop_manager_url:
-					'https://shop.extrachill.com/manage/?seller=venue:1524',
-			} );
-			await mount();
+	const mountWithPayouts = async ( payoutStatus ) => {
+		getSellerPayoutStatus.mockResolvedValue( payoutStatus );
+		apiFetch.mockResolvedValue( {
+			events: [],
+			shop_manager_url:
+				'https://shop.extrachill.com/manage/?seller=venue:1524',
+		} );
+		await mount();
+		await flush();
+	};
 
+	it.each( [
+		[ 'ready', 'Payouts are ready.' ],
+		[ 'unknown', 'Could not confirm payout status.' ],
+	] )(
+		'shows %s payout status without a setup link',
+		async ( payoutStatus, message ) => {
+			await mountWithPayouts( payoutStatus );
 			expect( container.textContent ).toContain( message );
-			const link = container.querySelector( 'a.button-1' );
-			if ( ! showLink ) {
-				expect( link ).toBeNull();
-				return;
-			}
-			expect( link.textContent ).toBe( 'Set up payouts' );
-			const url = new URL( link.href );
-			expect( url.searchParams.get( 'seller' ) ).toBe( 'venue:1524' );
-			expect( url.searchParams.get( 'tab' ) ).toBe( 'payments' );
-			expect( new URL( url.searchParams.get( 'return_to' ) ).hash ).toBe(
-				'#tab-tickets'
-			);
+			expect( container.querySelector( 'a.button-1' ) ).toBeNull();
 		}
 	);
+
+	it( 'links unready payouts to Shop Manager payments, returning to Tickets', async () => {
+		await mountWithPayouts( 'not_ready' );
+		expect( container.textContent ).toContain(
+			'Payouts aren’t set up yet.'
+		);
+		const link = container.querySelector( 'a.button-1' );
+		expect( link.textContent ).toBe( 'Set up payouts' );
+		const url = new URL( link.href );
+		expect( url.searchParams.get( 'seller' ) ).toBe( 'venue:1524' );
+		expect( url.searchParams.get( 'tab' ) ).toBe( 'payments' );
+		expect( new URL( url.searchParams.get( 'return_to' ) ).hash ).toBe(
+			'#tab-tickets'
+		);
+	} );
+
+	it( 'renders the sales list while payout status is still loading', async () => {
+		getSellerPayoutStatus.mockReturnValue( new Promise( () => {} ) );
+		apiFetch.mockResolvedValue( {
+			events: [ show( [] ) ],
+			shop_manager_url: '',
+		} );
+		await mount();
+		expect( container.querySelector( 'h3' ) ).not.toBeNull();
+		expect( container.textContent ).not.toContain( 'Payouts' );
+	} );
 
 	it( 'summarizes a show', () => {
 		expect( formatMoney( 1500 ) ).toBe( '$15.00' );
