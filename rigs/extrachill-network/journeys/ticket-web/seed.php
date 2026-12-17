@@ -54,7 +54,10 @@ foreach ( array( 'city' => 'Charleston', 'state' => 'SC', 'country' => 'US', 'ti
 	update_term_meta( $venue, '_venue_' . $key, $value );
 }
 ticket_web_must( ( new \ExtraChillEvents\Core\VenueMembershipRepository() )->create( array( 'venue_term_id' => $venue, 'user_id' => $f['seller'], 'is_owner' => true, 'status' => 'active', 'created_by_user_id' => 1 ) ) );
+// Issuing a partner key is an operator action; seed it as the network admin.
+wp_set_current_user( 1 );
 $f['partner_key'] = ticket_web_must( \ExtraChillEvents\Core\VenuePartnerKey::manage( $venue, 'issue' ) )['key'];
+wp_set_current_user( 0 );
 $f['city'] = (int) ticket_web_must( wp_insert_term( 'Charleston', 'location', array( 'slug' => 'charleston-sc' ) ) )['term_id'];
 $f['artist_term'] = (int) ticket_web_must( wp_insert_term( 'Ticket Web Band', 'artist' ) )['term_id'];
 $date = wp_date( 'Y-m-d', time() + 2 * DAY_IN_SECONDS );
