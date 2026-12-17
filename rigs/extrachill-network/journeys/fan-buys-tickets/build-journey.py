@@ -185,11 +185,12 @@ step('expiry', [*from_calendar('Lantern Room Encore'), open_form(), *enter(quant
 for name, title in [('sold', 'Lantern Room Late Show'), ('cancelled', 'Lantern Room Showcase'), ('past', 'Lantern Room Rewind')]:
     actions = from_calendar(title)
     if name == 'past':
-        # Open the venue's past shows when its calendar offers the button;
-        # a venue page that already lists its past shows is followed as is.
+        # Require the real calendar control. The empty archive's fallback
+        # list can contain the same show without exercising past navigation.
         actions = [*calendar(), *follow(link('Lantern Room')),
-                   js("const past = [...document.querySelectorAll('a')].find(a => a.getClientRects().length && /Past Events/.test(a.innerText)); if (past) past.click();"),
-                   pause(1500), *follow(link(title))]
+                   click('a.data-machine-events-past-btn:visible >> nth=0'),
+                   {'kind': 'waitFor', 'selector': link(title), 'timeout': '60s'},
+                   *listing('venue-past', title), *follow(link(title))]
     step('show-' + name, [*actions, *screen(name), snapshot(name, name + '-state', f'http://{SHOP}')])
 
 step('desktop-signup', [nav(f'http://{SHOP}/login/'), click('a[href="#tab-register"] >> nth=0'),

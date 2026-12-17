@@ -36,6 +36,7 @@ $session = static fn( $snapshot ) => array_values( $snapshot['sessions'] ?? arra
 $empty_attempt = static fn( $s ) => isset( $s['orders'], $s['sessions'], $s['calls'], $s['passes'] ) && ! $s['orders'] && ! $s['sessions'] && ! $s['calls'] && ! $s['passes'];
 $successful_provider = static fn( $show ) => in_array( get_site_option( 'fan_tickets_provider_' . $show )['status'] ?? 0, range( 200, 299 ), true );
 $observations = array( 'before-stripe', 'invalid-email', 'invalid-quantity', 'after-validation', 'success', 'after-pay', 'success-refresh', 'after-refresh', 'inbox', 'pass', 'cancel-return', 'after-cancel', 'cancel-retry', 'after-retry', 'before-expiry', 'stripe-expired', 'after-expiry', 'expiry-return', 'sold', 'sold-state', 'past', 'past-state', 'cancelled', 'cancelled-state', 'signup', 'account', 'account-tickets', 'after-signup' );
+$observations[] = 'venue-past';
 foreach ( array( 'calendar', 'venue', 'artist' ) as $surface ) {
 	$observations[] = $surface;
 	$observations[] = "$surface-checkout";
@@ -155,6 +156,11 @@ $expiry_ok = $successful_provider( 'expire' ) && 'open' === ( $expiry['status'] 
 $check( 'expiry-release', 'The 30-minute Stripe expiry closes the unpaid order, releases two tickets and allows a fresh checkout', $before && $after ? $expiry_ok : null, array( $expiry, $order( $after ), $seen['expiry-return'] ?? null, get_site_option( 'fan_tickets_provider_expire' ) ) );
 $check( 'expiry-copy', 'The show tells a returning fan that their checkout expired and how to try again', $expiry_ok ? $has( 'expiry-return', 'expired' ) && $has( 'expiry-return', 'try again' ) : null, $seen['expiry-return'] ?? null, $expiry_ok && $has( 'expiry-return', 'Checkout was cancelled' ) );
 
+$venue_past = $seen['venue-past'] ?? array();
+$past_params = array();
+parse_str( (string) wp_parse_url( $venue_past['url'] ?? '', PHP_URL_QUERY ), $past_params );
+$past_route = $inspect( $venue_past['url'] ?? '' ) === $inspect( $venue_url ) && '1' === ( $past_params['past'] ?? '' )
+	&& $inspect( $venue_past['showLink'] ?? '' ) === $inspect( $urls['past'] );
 foreach ( array( 'sold', 'past', 'cancelled' ) as $key ) {
 	$screen = $seen[ $key ] ?? array();
 	$state = $seen[ "$key-state" ] ?? array();
@@ -163,8 +169,9 @@ foreach ( array( 'sold', 'past', 'cancelled' ) as $key ) {
 	$no_order = isset( $state['orders'], $state['sessions'], $state['calls'] ) && ! $state['orders'] && ! $state['sessions'] && ! $state['calls'];
 	$seeded = 'sold' === $key ? 2 === $sold_count : ( 'past' === $key ? $past : str_contains( $cancelled_data, 'EventCancelled' ) );
 	$copy = 'past' === $key || $has( $key, 'sold' === $key ? 'Sold out' : 'Cancelled' );
-	$check( "$key-show", "$key show is not buyable and explains its status where applicable", $screen && $state ? $right_page && $seeded && $no_order && $copy && $no_buy : null,
-		$screen, 'cancelled' === $key && $right_page && $seeded && $no_order && ! $no_buy );
+	$route = 'past' !== $key || $past_route;
+	$check( "$key-show", "$key show is not buyable and explains its status where applicable", $screen && $state ? $right_page && $seeded && $no_order && $copy && $no_buy && $route : null,
+		'past' === $key ? array( 'show' => $screen, 'venue_past' => $venue_past ) : $screen, 'cancelled' === $key && $right_page && $seeded && $no_order && ! $no_buy );
 }
 
 $user = get_user_by( 'email', FAN_TICKETS_EMAIL );
