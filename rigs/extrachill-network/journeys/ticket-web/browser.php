@@ -37,7 +37,10 @@ function ticket_web_sales( array $f, bool $complete ): array {
 	return array( 'missing' => 'No checkout session for the fixture event.' );
 }
 
-add_action( 'init', static function () {
+// Rebuild each fixture site's rules once, in a real request. Hook wp_loaded
+// at priority 1: a flush at init is deferred to wp_loaded 10, and the fixture
+// handler below exits before it would run, leaving routes marked built but stale.
+add_action( 'wp_loaded', static function () {
 	$f = get_site_option( 'ticket_web_fixture' );
 	if ( ! $f || ! in_array( get_current_blog_id(), array( $f['events'], $f['shop'], $f['artist'], $f['link'] ), true ) || get_option( 'ticket_web_routes' ) ) {
 		return;
@@ -48,7 +51,7 @@ add_action( 'init', static function () {
 	}
 	flush_rewrite_rules( false );
 	update_option( 'ticket_web_routes', true );
-}, 200 );
+}, 1 );
 
 add_action( 'wp_loaded', static function () {
 	$f = get_site_option( 'ticket_web_fixture' );
