@@ -6,7 +6,7 @@ const TICKET_NIGHT_ACCOUNT = 'acct_ticket_night';
 const TICKET_NIGHT_SECRET = 'whsec_ticket_night_fixture';
 
 add_action( 'plugins_loaded', static function () {
-	if ( ! get_site_option( 'ticket_night_fixture' ) ) {
+	if ( ! get_site_option( 'ticket_night_fixture' ) && ! get_site_option( 'ticket_web_fixture' ) ) {
 		return;
 	}
 	add_filter( 'extrachill_bypass_turnstile_verification', static fn( $bypass ) => $bypass || str_contains( $_SERVER['REQUEST_URI'] ?? '', '/events/tickets/checkout' ) );
