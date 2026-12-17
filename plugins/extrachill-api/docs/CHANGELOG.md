@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.74.4] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
 ## [0.74.3] - 2026-12-17
 
 ### Fixed
