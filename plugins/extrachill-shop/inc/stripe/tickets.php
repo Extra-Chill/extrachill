@@ -337,7 +337,7 @@ function extrachill_shop_cancel_locked_ticket_checkout( int $order_id, int $even
 		if ( 'open' === $session->status && 'unpaid' === $session->payment_status ) {
 			// Record the fan's Back before Stripe can close the Session, so a
 			// lost expire response is never reported as a timeout.
-			$order->update_meta_data( EXTRACHILL_SHOP_TICKET_BUYER_CANCELLED_META, 1 );
+			$order->update_meta_data( EXTRACHILL_SHOP_TICKET_BUYER_CANCELLED_META, '1' );
 			$order->save();
 			$session = $session->expire( null, $options );
 		}
