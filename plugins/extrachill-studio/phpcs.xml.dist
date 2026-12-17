@@ -26,7 +26,7 @@
 		</properties>
 	</rule>
 
-	<config name="testVersion" value="7.4-"/>
+	<config name="testVersion" value="8.4-"/>
 	<exclude-pattern>*/node_modules/*</exclude-pattern>
 	<exclude-pattern>*/build/*</exclude-pattern>
 	<exclude-pattern>*/tests/*</exclude-pattern>

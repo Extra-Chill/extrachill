@@ -255,6 +255,8 @@ $unverified         = array_merge( $identity, array( 'email_verified' => false )
 check( is_wp_error( ec_oauth_apple_user( $unverified, array(), array() ) ) && empty( $GLOBALS['meta'] ), 'unverified email cannot link' );
 $r = ec_oauth_apple_user( $identity, array( 'given_name' => 'Ignored' ), array() );
 check( $r['linked_existing'] && $r['user_id'] === $existing->ID && isset( $GLOBALS['actions']['ec_apple_account_linked'] ) && isset( $GLOBALS['meta'][ $existing->ID ]['oauth_linked_at'] ), 'verified email auto-links and fires action' );
+check( ec_users_has_verified_oauth_email( $existing->ID, $identity['email'] ), 'verified Apple email can be reused as inbox proof' );
+check( ! ec_users_has_verified_oauth_email( $existing->ID, 'different@example.com' ), 'OAuth proof cannot follow an account email change' );
 reset_accounts();
 $r = ec_oauth_apple_user( $identity, array(
 	'given_name'  => 'Apple',

@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.32.1] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
 ## [2.32.0] - 2026-12-05
 
 ### Added

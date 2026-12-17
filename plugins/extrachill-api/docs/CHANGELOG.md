@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.74.2] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
 ## [0.74.1] - 2026-12-17
 
 ### Fixed

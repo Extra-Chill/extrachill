@@ -41,7 +41,7 @@ This plugin maintains focused responsibility for network administration infrastr
 
 - WordPress 5.0+
 - WordPress Multisite installation
-- PHP 7.4+
+- PHP 8.4+
 
 ## Email helpers
 

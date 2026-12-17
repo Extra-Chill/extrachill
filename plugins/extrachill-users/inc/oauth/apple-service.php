@@ -67,6 +67,9 @@ function ec_oauth_apple_user( array $apple_user, array $profile, array $registra
 
 	$user = ec_get_user_by_apple_id( $apple_id );
 	if ( $user ) {
+		if ( true === ( $apple_user['email_verified'] ?? false ) ) {
+			ec_users_record_verified_oauth_email( (int) $user->ID, (string) ( $apple_user['email'] ?? '' ) );
+		}
 		return array(
 			'user_id' => (int) $user->ID,
 			'is_new'  => false,
@@ -91,6 +94,7 @@ function ec_oauth_apple_user( array $apple_user, array $profile, array $registra
 			return new WP_Error( 'account_exists_unlinked', 'An account with this email already exists. Please log in with your password to link your Apple account.', array( 'status' => 409 ) );
 		}
 		ec_link_apple_account( (int) $user->ID, $apple_id );
+		ec_users_record_verified_oauth_email( (int) $user->ID, $email );
 		do_action( 'ec_apple_account_linked', (int) $user->ID, $apple_id, $email );
 		return array(
 			'user_id'         => (int) $user->ID,
@@ -126,6 +130,7 @@ function ec_oauth_apple_user( array $apple_user, array $profile, array $registra
 	if ( ! $user ) {
 		return new WP_Error( 'user_not_found', 'User not found after creation.', array( 'status' => 500 ) );
 	}
+	ec_users_record_verified_oauth_email( (int) $user_id, $email );
 	return array(
 		'user_id' => (int) $user_id,
 		'is_new'  => true,

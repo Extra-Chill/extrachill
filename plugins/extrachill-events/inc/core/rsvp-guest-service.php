@@ -881,19 +881,15 @@ function extrachill_events_send_guest_list_pass_email( int $event_id, string $em
 		return false;
 	}
 
-	$result = ec_send_email_queued(
+	$result = extrachill_events_queue_guest_pass_email(
+		$email,
+		/* translators: %s: Event title. */
+		'' !== $subject ? $subject : sprintf( __( 'Your guest list pass for %s', 'extrachill-events' ), extrachill_events_rsvp_pass_event_title( $post ) ),
 		array(
-			'to'        => $email,
-			/* translators: %s: Event title. */
-			'subject'   => '' !== $subject ? $subject : sprintf( __( 'Your guest list pass for %s', 'extrachill-events' ), extrachill_events_rsvp_pass_event_title( $post ) ),
-			'from_name' => 'Extra Chill Events',
-			'template'  => 'extrachill/branded',
-			'context'   => array(
-				'body_html'      => extrachill_events_render_rsvp_pass_email_body( $post, extrachill_events_get_perk_text( $event_id ), $code ),
-				'recipient_name' => $name,
-				'cta_url'        => extrachill_events_guest_list_pass_link( $event_id, $code, $name ),
-				'cta_label'      => __( 'Open my pass', 'extrachill-events' ),
-			),
+			'body_html'      => extrachill_events_render_rsvp_pass_email_body( $post, extrachill_events_get_perk_text( $event_id ), $code ),
+			'recipient_name' => $name,
+			'cta_url'        => extrachill_events_guest_list_pass_link( $event_id, $code, $name ),
+			'cta_label'      => __( 'Open my pass', 'extrachill-events' ),
 		)
 	);
 

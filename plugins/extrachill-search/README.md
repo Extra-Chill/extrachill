@@ -22,7 +22,7 @@ See [docs/abilities.md](docs/abilities.md) for the `extrachill/multisite-search`
 ## Requirements
 
 - **WordPress**: 5.0+
-- **PHP**: 7.4+
+- **PHP**: 8.4+
 - **Multisite**: WordPress multisite installation required
 - **Theme**: ExtraChill theme (for template integration)
 

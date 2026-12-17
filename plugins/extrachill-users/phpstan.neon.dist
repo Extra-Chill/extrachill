@@ -24,9 +24,8 @@ parameters:
 	# `defined( 'WP_CLI' ) && WP_CLI` guard look always-true.
 	dynamicConstantNames:
 		- WP_CLI
-	# Production runs PHP 8.4. Allow PHPStan to recognise native PHP 8.0+
-	# union types (e.g. `null|WP_Error`) and matching narrowing semantics.
-	phpVersion: 80000
+	# Match the minimum supported PHP version.
+	phpVersion: 80400
 	excludePaths:
 		analyseAndScan:
 			- %currentWorkingDirectory%/../extrachill-network/tests/*

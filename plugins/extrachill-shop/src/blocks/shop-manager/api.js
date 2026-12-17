@@ -232,13 +232,15 @@ export const getStripeConnectStatus = ( seller ) =>
 
 export const createStripeConnectOnboardingLink = (
 	seller,
-	acceptSellerAgreement = false
+	acceptSellerAgreement = false,
+	returnTo = ''
 ) =>
 	request( 'extrachill/v1/shop/stripe-connect/onboarding-link', {
 		method: 'POST',
 		body: {
 			...stripeParams( seller ),
 			accept_seller_agreement: !! acceptSellerAgreement,
+			...( returnTo ? { return_to: returnTo } : {} ),
 		},
 	} );
 

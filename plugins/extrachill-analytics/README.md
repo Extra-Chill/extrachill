@@ -52,7 +52,7 @@ responses cannot be inspected for a client-side retry.
 ## Requirements
 
 - WordPress Multisite
-- PHP 7.4+
+- PHP 8.4+
 - WordPress 5.0+
 - WordPress Abilities API support
 
