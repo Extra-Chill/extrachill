@@ -161,7 +161,7 @@ return {url:location.href,text:main.innerText.slice(0,2500),links:[...main.query
 '''), click('a:has-text("Open pass")'), pause(1500), observe('pass', '''
 return {url:location.href,code:document.querySelector('.ec-rsvp-pass__code')?.innerText,
 links:[...document.querySelectorAll('main a[href],.ec-rsvp-pass__card a[href]')].map(a=>({text:a.innerText,url:a.href}))};
-'''), shot('account-pass'), click('.ec-rsvp-pass__card .data-machine-event-title a'),
+'''), shot('account-pass'), click('.ec-guest-list__event a'), pause(1500),
      observe('pass-to-event', '''
 const response = await fetch(location.href);
 return {url:location.href,status:response.status,title:document.title};
@@ -173,8 +173,8 @@ const host = {json.dumps(host)};
 const label = {json.dumps('Ticket Web Room' if target == 'venue' else 'Ticket Web Band')};
 // The artist link reads "<name> Profile"; match the name, not the whole label.
 const a = [...document.querySelectorAll('main a[href]')].find(a => new URL(a.href).hostname === host && a.innerText.trim().startsWith(label));
-if (a) {{ a.target = '_self'; a.click(); }}
-'''), pause(2000), observe('show-to-' + target, '''
+if (a) {{ a.target = '_self'; a.dataset.ticketWebFollow = '1'; }}
+'''), click('[data-ticket-web-follow]'), pause(2000), observe('show-to-' + target, '''
 const response = await fetch(location.href);
 return {url:location.href,status:response.status, title:document.title};
 ''')], BUYER)
