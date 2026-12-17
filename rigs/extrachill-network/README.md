@@ -80,6 +80,15 @@ multisite topology, release-zip mounting, and the theme-remote-sourcing gap).
   stops server-side HTTP from reaching the real production hostnames come
   from WP Codebox itself (v0.28.2+: Automattic/wp-codebox#2533, #2534), which
   the journeys workflow pins and the deploy gate requires.
+- **Server-side loopback** (#2572): every rig boot intercepts WordPress HTTP
+  API requests to loopback. Blocking `/wp-json` requests to `127.0.0.1` with
+  an exact sandbox site `Host` run in a fresh Playground PHP worker, using
+  that site's plugins, REST authentication, and shared SQLite database.
+  Unsupported loopback requests, redirects to loopback, and worker failures
+  return errors rather than using the network. The bridge does not follow
+  redirects from the worker and is not a general PHP network firewall.
+  To exercise it in a disposable two-site sandbox with WP Codebox, run
+  `node rigs/extrachill-network/tests/loopback-smoke.mjs` from the repo root.
 - **Journeys** (optional): full user journeys -- seeded personas, real
   browser interactions, persona-oracle grading -- that run after the baseline
   when selected via `extrachill_journeys`. See "The journey contract" below.
