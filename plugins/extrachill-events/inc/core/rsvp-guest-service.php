@@ -445,8 +445,8 @@ function extrachill_events_issue_guest_list_pass( int $event_id, string $passwor
 function extrachill_events_guest_list_pass_link( int $event_id, string $code, string $name = '' ): string {
 	return add_query_arg(
 		array(
-			'pass' => rawurlencode( $code ),
-			'name' => rawurlencode( $name ),
+			'pass'  => rawurlencode( $code ),
+			'guest' => rawurlencode( $name ),
 		),
 		extrachill_events_guest_list_url( $event_id )
 	);

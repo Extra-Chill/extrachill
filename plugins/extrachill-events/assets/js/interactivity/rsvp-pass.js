@@ -1076,7 +1076,11 @@ export const { state, actions, callbacks } = store( 'extrachill/events', {
 			const params = new URLSearchParams( window.location.search );
 			const linked = params.get( 'pass' );
 			if ( linked ) {
-				storage.save( linked, params.get( 'name' ) || '' );
+				storage.save(
+					linked,
+					params.get( 'guest' ) ?? params.get( 'name' ) ?? ''
+				);
+				params.delete( 'guest' );
 				params.delete( 'name' );
 				params.delete( 'pass' );
 				const query = params.toString();
