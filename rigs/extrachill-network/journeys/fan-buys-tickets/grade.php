@@ -2,9 +2,7 @@
 /** Judge the UI against the seeded show, Shop orders, Stripe requests and mailbox. */
 $fixture = get_site_option( 'fan_tickets_fixture', array() );
 $seen = get_site_option( 'fan_tickets_browser', array() );
-$known_findings = array(
-	'expiry-copy' => 2608,
-);
+$known_findings = array();
 $results = $regressions = $unpin = array();
 $check = static function ( $id, $task, ?bool $ok, $evidence, bool $matches_pin = false ) use ( &$results, &$regressions, &$unpin, $known_findings ) {
 	$issue = $known_findings[ $id ] ?? null;

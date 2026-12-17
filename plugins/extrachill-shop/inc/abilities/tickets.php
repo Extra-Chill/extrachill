@@ -182,8 +182,11 @@ function extrachill_shop_register_ticket_abilities() {
 			),
 			'output_schema'       => array(
 				'type'       => 'object',
-				'required'   => array( 'cancelled' ),
-				'properties' => array( 'cancelled' => array( 'type' => 'boolean' ) ),
+				'required'   => array( 'cancelled', 'expired' ),
+				'properties' => array(
+					'cancelled' => array( 'type' => 'boolean' ),
+					'expired'   => array( 'type' => 'boolean' ),
+				),
 			),
 			'permission_callback' => static fn( array $input ): bool => extrachill_shop_ticket_cancel_order_id( $input ) > 0,
 			'execute_callback'    => 'extrachill_shop_cancel_ticket_checkout',
