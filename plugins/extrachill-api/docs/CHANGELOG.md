@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.75.1] - 2026-12-17
+
+### Fixed
+- show buyers paid, fees, refunds and net on the Tickets tab
+
 ## [0.75.0] - 2026-12-17
 
 ### Added
