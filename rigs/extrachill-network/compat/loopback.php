@@ -114,6 +114,9 @@ function ec_rig_run_loopback_child( array $request ) {
 		}
 		// The worker writes its reply to a private file; see loopback-worker.php.
 		$exit   = proc_close( $process );
+		// The child writes the same database through its own object cache.
+		// Drop this request's runtime cache so later reads see its writes.
+		wp_cache_flush_runtime();
 		$output = is_file( $tmp . '.reply' ) ? file_get_contents( $tmp . '.reply' ) : false;
 		if ( 0 !== $exit || false === $output ) {
 			return $error;
