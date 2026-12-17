@@ -143,6 +143,37 @@ describe( 'TicketsTab', () => {
 		await flush();
 	};
 
+	it.each( [
+		[ 'not_ready', 'Payouts aren’t set up yet.', true ],
+		[ 'ready', 'Payouts are ready.', false ],
+		[ 'unknown', 'Could not confirm payout status.', false ],
+	] )(
+		'shows %s payout status even before the first sale',
+		async ( payoutStatus, message, showLink ) => {
+			apiFetch.mockResolvedValue( {
+				events: [],
+				payout_status: payoutStatus,
+				shop_manager_url:
+					'https://shop.extrachill.com/manage/?seller=venue:1524',
+			} );
+			await mount();
+
+			expect( container.textContent ).toContain( message );
+			const link = container.querySelector( 'a.button-1' );
+			if ( ! showLink ) {
+				expect( link ).toBeNull();
+				return;
+			}
+			expect( link.textContent ).toBe( 'Set up payouts' );
+			const url = new URL( link.href );
+			expect( url.searchParams.get( 'seller' ) ).toBe( 'venue:1524' );
+			expect( url.searchParams.get( 'tab' ) ).toBe( 'payments' );
+			expect( new URL( url.searchParams.get( 'return_to' ) ).hash ).toBe(
+				'#tab-tickets'
+			);
+		}
+	);
+
 	it( 'summarizes a show', () => {
 		expect( formatMoney( 1500 ) ).toBe( '$15.00' );
 		expect( salesSummary( show( [] ) ) ).toBe(

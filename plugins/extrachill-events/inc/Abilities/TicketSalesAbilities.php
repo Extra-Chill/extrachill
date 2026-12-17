@@ -72,7 +72,12 @@ class TicketSalesAbilities {
 				'output_schema'       => array(
 					'type'       => 'object',
 					'properties' => array(
-						'events' => array(
+						'payout_status'    => array(
+							'type' => 'string',
+							'enum' => array( 'ready', 'not_ready', 'unknown' ),
+						),
+						'shop_manager_url' => array( 'type' => 'string' ),
+						'events'           => array(
 							'type'  => 'array',
 							'items' => array(
 								'type'       => 'object',
@@ -306,7 +311,12 @@ class TicketSalesAbilities {
 			);
 		}
 
-		return array( 'events' => self::sort_events( $out ) );
+		$payouts = TicketAbilities::seller_can_receive_payments( $seller );
+		return array(
+			'events'           => self::sort_events( $out ),
+			'payout_status'    => true === $payouts ? 'ready' : ( 'ticket_seller_payments_unavailable' === $payouts->get_error_code() ? 'not_ready' : 'unknown' ),
+			'shop_manager_url' => $this->sellers->shop_manager_url( $seller['type'], $seller['id'] ),
+		);
 	}
 
 	/**

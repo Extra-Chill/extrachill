@@ -229,6 +229,7 @@ function ShowSales( { event, onRefund, refunding, onCancel, cancelling } ) {
  */
 export function TicketsTab( { seller } ) {
 	const [ events, setEvents ] = useState( null );
+	const [ payouts, setPayouts ] = useState( null );
 	const [ status, setStatus ] = useState( null );
 	const [ refunding, setRefunding ] = useState( '' );
 	const [ cancelling, setCancelling ] = useState( 0 );
@@ -240,8 +241,13 @@ export function TicketsTab( { seller } ) {
 				{ type: seller.type, id: seller.id }
 			);
 			setEvents( result?.events || [] );
+			setPayouts( {
+				status: result?.payout_status || 'unknown',
+				managerUrl: result?.shop_manager_url || '',
+			} );
 		} catch ( error ) {
 			setEvents( [] );
+			setPayouts( null );
 			setStatus( {
 				tone: 'error',
 				message: errorDetails( error ).message,
@@ -312,12 +318,43 @@ export function TicketsTab( { seller } ) {
 		return <LoadingPanel label="Loading ticket sales..." />;
 	}
 
+	const payoutStatus = payouts?.status;
+	const payoutMessage = {
+		ready: 'Payouts are ready. Ticket sales go to your Stripe account.',
+		not_ready: 'Payouts aren’t set up yet.',
+		unknown: 'Could not confirm payout status. Try again shortly.',
+	};
+	let paymentsUrl;
+	if ( payoutStatus === 'not_ready' && payouts.managerUrl ) {
+		paymentsUrl = new URL( payouts.managerUrl );
+		const returnTo = new URL( window.location.href );
+		if ( seller.type === 'venue' ) {
+			returnTo.hash = 'tab-tickets';
+		}
+		paymentsUrl.searchParams.set( 'tab', 'payments' );
+		paymentsUrl.searchParams.set( 'return_to', returnTo.href );
+	}
+
 	return (
 		<Panel>
 			<PanelHeader
 				title="Ticket sales"
-				description="Tickets sold on your Extra Chill shows. Money goes straight to your Stripe account. You can refund an order until someone on it checks in. If a show is cancelled, refund everyone at once."
+				description="Tickets sold on your Extra Chill shows. You can refund an order until someone on it checks in. If a show is cancelled, refund everyone at once."
 			/>
+			{ payouts && (
+				<InlineStatus
+					tone={ payoutStatus === 'ready' ? 'success' : 'info' }
+				>
+					{ payoutMessage[ payoutStatus ] || payoutMessage.unknown }
+				</InlineStatus>
+			) }
+			{ paymentsUrl && (
+				<p>
+					<a className="button-1" href={ paymentsUrl.href }>
+						Set up payouts
+					</a>
+				</p>
+			) }
 			<Status state={ status } />
 			{ events.length === 0 && ! status && (
 				<InlineStatus tone="info">
