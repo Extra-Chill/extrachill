@@ -1,6 +1,6 @@
 <?php
 /**
- * Stripe PaymentIntent and ApplicationFee stand-ins for application fee refunds.
+ * Stripe stand-ins for application fee refunds and ticket charge verification.
  *
  * `$GLOBALS['stripe_fee']` is the fee on the charge (`id`, `amount`,
  * `amount_refunded`); fee refunds add to `amount_refunded` like Stripe does.
@@ -15,6 +15,21 @@ namespace Stripe;
 if ( ! class_exists( '\Stripe\PaymentIntent', false ) ) {
 	class PaymentIntent {
 		public static function retrieve( $params, $options = null ) {
+			if ( str_starts_with( $params['id'], 'pi_ticket' ) ) {
+				$GLOBALS['ticket_payment_intent_calls'][] = array( $params, $options );
+				if ( ! empty( $GLOBALS['ticket_payment_intent_fail'] ) ) {
+					throw new \RuntimeException( 'Stripe unavailable' );
+				}
+				return (object) array(
+					'id'            => $params['id'],
+					'metadata'      => (object) ( $GLOBALS['ticket_session_request'][0]['payment_intent_data']['metadata'] ?? array( 'kind' => 'extrachill_ticket' ) ),
+					'latest_charge' => $GLOBALS['ticket_latest_charge'] ?? (object) array(
+						'id'       => 'ch_ticket',
+						'refunded' => false,
+						'disputed' => false,
+					),
+				);
+			}
 			if ( ! empty( $GLOBALS['stripe_fee_fail'] ) ) {
 				throw new \RuntimeException( 'Stripe unavailable' );
 			}
@@ -26,6 +41,15 @@ if ( ! class_exists( '\Stripe\PaymentIntent', false ) ) {
 					'application_fee' => $GLOBALS['stripe_fee']['id'] ?? null,
 				),
 			);
+		}
+	}
+}
+
+if ( ! class_exists( '\Stripe\Dispute', false ) ) {
+	class Dispute {
+		public static function all( $params, $options = null ) {
+			$GLOBALS['ticket_dispute_calls'][] = array( $params, $options );
+			return (object) array( 'has_more' => false, 'data' => $GLOBALS['ticket_disputes'] ?? array() );
 		}
 	}
 }

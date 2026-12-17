@@ -77,20 +77,35 @@ function extrachill_shop_handle_webhook( $request ) {
  */
 function extrachill_shop_route_webhook_event( $event ) {
 	$event_type = $event->type;
-	$data       = $event->data->object;
-	$account    = (string) ( $event->account ?? '' );
-	$kind       = (string) ( $data->metadata->kind ?? '' );
+	$data       = $event->data->object ?? null;
+	if ( ! is_object( $data ) ) {
+		return new WP_Error( 'invalid_payload', 'Invalid event data.', array( 'status' => 400 ) );
+	}
+	$account = (string) ( $event->account ?? '' );
+	$kind    = (string) ( $data->metadata->kind ?? '' );
 
 	if ( str_starts_with( $event_type, 'checkout.session.' ) ) {
 		return extrachill_shop_route_checkout_session_event( $event_type, $data, $account, $kind );
 	}
 	if ( 'account.updated' === $event_type && '' !== $account ) {
+		/** @var \Stripe\Account $data Stripe deserializes the object according to its resource type. */
 		return extrachill_shop_handle_account_updated( $data );
 	}
 	if ( '' !== $account && in_array( $event_type, array( 'charge.refunded', 'charge.dispute.created', 'charge.dispute.closed' ), true ) ) {
-		// Charges and disputes do not inherit PaymentIntent metadata, so the
-		// order (and its kind) is found by the PaymentIntent stored at payment.
-		$is_ticket = extrachill_shop_order_is_ticket( extrachill_shop_find_order_by_payment_intent( (string) ( $data->payment_intent ?? '' ), $account ) );
+		$intent = (string) ( $data->payment_intent ?? '' );
+		$order  = extrachill_shop_find_order_by_payment_intent( $intent, $account );
+		if ( ! $order && '' !== $intent ) {
+			// A charge event can arrive before Checkout fulfilment indexes the
+			// payment. Use the intent's metadata to distinguish it from merch.
+			$payment = extrachill_shop_retrieve_payment_intent( $intent, $account );
+			if ( is_wp_error( $payment ) ) {
+				return $payment;
+			}
+			if ( EXTRACHILL_SHOP_TICKET_KIND === ( $payment->metadata->kind ?? '' ) ) {
+				return new WP_Error( 'ticket_order_not_found', 'Ticket payment not indexed yet.', array( 'status' => 409 ) );
+			}
+		}
+		$is_ticket = extrachill_shop_order_is_ticket( $order );
 		if ( 'charge.refunded' === $event_type ) {
 			// Merch refunds made outside Extra Chill (the seller's payout
 			// dashboard) are recorded on the WooCommerce order.
@@ -139,7 +154,7 @@ function extrachill_shop_route_checkout_session_event( $event_type, $session, $a
  * Stripe on every cart render, and who pays card processing on its direct
  * charges (`controller.fees.payer`), which sets the ticket application fee.
  *
- * @param object $account Stripe account object.
+ * @param \Stripe\Account $account Stripe account object.
  * @return bool True on success.
  */
 function extrachill_shop_handle_account_updated( $account ) {

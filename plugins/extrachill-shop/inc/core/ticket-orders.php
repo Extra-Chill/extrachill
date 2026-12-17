@@ -523,6 +523,7 @@ function extrachill_shop_holding_ticket_orders( int $event_id, int $exclude_orde
  * @param string $intent  PaymentIntent ID.
  * @param string $account Connected account.
  * @return WC_Order|null
+ * @phpstan-impure The lookup reads persisted order state, which can change between calls.
  */
 function extrachill_shop_find_ticket_order_by_payment_intent( string $intent, $account ) {
 	$order = extrachill_shop_find_order_by_payment_intent( $intent, $account );
