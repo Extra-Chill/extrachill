@@ -9,10 +9,6 @@ $seen = get_site_option( 'ticket_web_browser', array() );
 $known_findings = array(
 	'cancelled-partner' => 2610,
 	'cancelled-schema' => 2610,
-	'initial-share-state' => 2615,
-	'repriced-share-state' => 2615,
-	'sold-out-share-state' => 2615,
-	'cancelled-share-state' => 2615,
 );
 foreach ( array( 'initial', 'repriced', 'sold-out', 'cancelled' ) as $phase ) {
 	// A listed row without the offer is #2614; no Shows section at all is #2625.
@@ -129,7 +125,7 @@ foreach ( array( 'initial' => 2000, 'repriced' => 3000, 'sold-out' => 3000, 'can
 	$check( "$phase-share", 'The share card has the correct title, canonical URL and a loadable image.', str_contains( $og['og:title'] ?? '', $title ) && $same( $og['og:url'] ?? null, $event ) && true === ( $e['image'] ?? null ), $og );
 	$share_copy = ( $og['og:title'] ?? '' ) . ' ' . ( $og['og:description'] ?? '' );
 	$share_state = $open ? $price_text( $share_copy, $minor ) : (bool) preg_match( 'sold-out' === $phase ? '/sold out/i' : '/\bcancell?ed\b/i', $share_copy );
-	$check( "$phase-share-state", 'Share metadata reflects the current ticket price or closed state.', $phase_ready ? $share_state : null, $og, str_contains( $og['og:title'] ?? '', $title ) && $same( $og['og:url'] ?? null, $event ) && ! preg_match( '/\$\d|\b(?:USD\s*\d|sold out|cancell?ed)\b/i', $share_copy ) );
+	$check( "$phase-share-state", 'Share metadata reflects the current ticket price or closed state.', $phase_ready ? $share_state : null, $og );
 }
 $my = $seen['my-shows'] ?? array();
 $check( 'my-shows-dedup', 'The buyer with a paid pass and Going sees exactly one show in My Shows.', $issued && ! empty( $sold['going'] ) ? 1 === ( $my['count'] ?? 0 ) : null, $my );

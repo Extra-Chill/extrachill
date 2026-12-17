@@ -2,6 +2,7 @@
 /** Plain-PHP ticket lifecycle regression tests using the plugin bootstrap. */
 use ExtraChillEvents\Abilities\TicketAbilities;
 use ExtraChillEvents\Core\RsvpPassesTable;
+use PHPUnit\Framework\TestCase;
 
 require_once dirname( __DIR__, 3 ) . '/inc/core/ticket-checkout.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/page-cache.php';
@@ -9,6 +10,15 @@ require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-pass-service.php';
 class WP_Term {
 	public $slug = 'lofi';
 }
+// phpcs:ignore Generic.Files.OneObjectStructurePerFile.MultipleFound -- WordPress double for the isolated ticket suite.
+class WP_Post {
+	public $ID            = 10;
+	public $post_status   = 'publish';
+	public $post_password = '';
+}
+// phpcs:ignore Universal.Files.SeparateFunctionsFromOO.Mixed -- WordPress doubles for the isolated ticket suite.
+function is_singular( $type ) { return 'data_machine_events' === $type && isset( $GLOBALS['ticket_share_post'] ); }
+function get_queried_object_id() { return isset( $GLOBALS['ticket_share_post'] ) ? $GLOBALS['ticket_share_post']->ID : 0; }
 function get_term( $id, $taxonomy ) { return 12 === $id ? new WP_Term() : null; }
 function extrachill_events_digest_scope( $scope ) { return array(
 	'entity'   => 'venue_show_updates',
@@ -392,6 +402,54 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( array( 'offers' => array() ), $ability->calendar_offers( $input ) );
 	}
 
+	public function test_share_description_tracks_native_ticket_changes(): void {
+		$GLOBALS['ticket_share_post']        = new WP_Post();
+		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => 'extrachill/get-calendar-ticket-offers' === $name
+			? new class() {
+				public function execute( array $input ) {
+					TestCase::assertSame( array( 'events' => array( 10 ) ), $input );
+					return ( new TicketAbilities() )->calendar_offers( $input );
+				}
+			}
+			: null;
+
+		$data = array(
+			'og:title'       => 'Test show',
+			'og:url'         => 'https://events.test/10',
+			'og:image'       => 'https://events.test/flyer.jpg',
+			'og:description' => 'A night of live music.',
+		);
+
+		$share_data = static fn() => apply_filters( 'extrachill_seo_open_graph_data', $data );
+		$settings   = &$GLOBALS['ticket_meta'][10][ TicketAbilities::META_KEY ];
+
+		try {
+			$this->assertSame( array_replace( $data, array( 'og:description' => 'Buy tickets — USD 15.00. A night of live music.' ) ), $share_data() );
+			$settings['ticket_price_minor'] = 3025;
+			$this->assertSame( 'Buy tickets — USD 30.25. A night of live music.', $share_data()['og:description'] );
+
+			$this->tiered();
+			$this->assertSame( 'Buy tickets from USD 10.00. A night of live music.', $share_data()['og:description'] );
+			unset( $settings['ticket_types'] );
+
+			$GLOBALS['ticket_timing'][10] = 'past';
+			$this->assertSame( $data, $share_data(), 'A finished show keeps its plain description.' );
+			$GLOBALS['ticket_timing'][10] = 'upcoming';
+
+			$this->issue( 3 );
+			$this->assertSame( 'Sold out. A night of live music.', $share_data()['og:description'] );
+
+			$settings['tickets_enabled'] = false;
+			$this->assertSame( $data, $share_data(), 'Turning tickets off is not cancellation.' );
+			$GLOBALS['ticket_meta'][10][ TicketAbilities::CANCELLED_META ] = '1';
+			$this->assertSame( 'Cancelled. A night of live music.', $share_data()['og:description'] );
+
+			$GLOBALS['ticket_share_post'] = null;
+			$this->assertSame( $data, $share_data(), 'Other pages are untouched.' );
+		} finally {
+			unset( $GLOBALS['ticket_share_post'], $GLOBALS['ec_test_ability_resolver'] );
+		}
+	}
 	public function test_output_reports_a_missing_seller_as_null_and_keeps_input_strict(): void {
 		$unset = TicketAbilities::output_settings( TicketAbilities::settings( 11 ) );
 		$this->assertNull( $unset['ticket_seller'] );
