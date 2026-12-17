@@ -321,8 +321,8 @@ add_filter( 'data_machine_events_offer_schema', 'extrachill_events_ticket_offer_
  * @param array $data Open Graph properties; Twitter cards reuse them.
  * @return array
  */
-function extrachill_events_ticket_share_data( $data ) {
-	if ( ! is_array( $data ) || ! is_singular( 'data_machine_events' ) || ! function_exists( 'wp_get_ability' ) ) {
+function extrachill_events_ticket_share_data( array $data ): array {
+	if ( ! is_singular( 'data_machine_events' ) || ! function_exists( 'wp_get_ability' ) ) {
 		return $data;
 	}
 	$ability = wp_get_ability( 'extrachill/get-calendar-ticket-offers' );
