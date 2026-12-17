@@ -92,12 +92,14 @@ if ( ! defined( 'ABSPATH' ) ) {
 		$feedback        = extrachill_events_ticket_setup_feedback( $event_id );
 		$ticket_settings = ( $feedback['input'] ?? array() ) + \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id );
 		$seller_resolver = new \ExtraChillEvents\Abilities\CommerceSellerAbilities( null, false );
+		$seller_types    = extrachill_events_user_can_set_up_event( get_current_user_id(), $event_id ) ? array( 'venue', 'promoter' ) : array();
+		$selected_seller = $ticket_settings['ticket_seller']['type'] . ':' . $ticket_settings['ticket_seller']['id'];
 		?>
 		<?php if ( ! empty( $feedback['message'] ) ) : ?>
 			<div class="notice notice-error" role="alert">
 				<p><?php echo esc_html( $feedback['message'] ); ?></p>
 				<?php if ( ! empty( $feedback['payments_url'] ) ) : ?>
-					<p><a class="button-1" href="<?php echo esc_url( $feedback['payments_url'] ); ?>"><?php esc_html_e( 'Set up payouts', 'extrachill-events' ); ?></a></p>
+					<p><a class="button-1 button-small" href="<?php echo esc_url( $feedback['payments_url'] ); ?>"><?php esc_html_e( 'Set up payouts', 'extrachill-events' ); ?></a></p>
 				<?php endif; ?>
 			</div>
 		<?php endif; ?>
@@ -162,7 +164,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<label><?php esc_html_e( 'Seller', 'extrachill-events' ); ?>
 			<select name="ticket_seller">
 				<option value=""><?php esc_html_e( 'Choose a seller', 'extrachill-events' ); ?></option>
-				<?php foreach ( array( 'venue', 'promoter' ) as $seller_type ) : ?>
+				<?php foreach ( $seller_types as $seller_type ) : ?>
 					<?php
 					$seller_terms = get_terms( array(
 						'taxonomy'   => $seller_type,
@@ -177,13 +179,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 						) );
 						?>
 						<?php if ( ! is_wp_error( $seller ) && $seller['can_manage_finances'] ) : ?>
-							<option value="<?php echo esc_attr( $seller_type . ':' . $seller['id'] ); ?>" <?php selected( $ticket_settings['ticket_seller']['type'] . ':' . $ticket_settings['ticket_seller']['id'], $seller_type . ':' . $seller['id'] ); ?>><?php echo esc_html( $seller['name'] ); ?></option>
+							<option value="<?php echo esc_attr( $seller_type . ':' . $seller['id'] ); ?>" <?php selected( $selected_seller, $seller_type . ':' . $seller['id'] ); ?>><?php echo esc_html( $seller['name'] ); ?></option>
 						<?php endif; ?>
 					<?php endforeach; ?>
 				<?php endforeach; ?>
+				<?php foreach ( \ExtraChillEvents\Abilities\TicketAbilities::artist_sellers( get_current_user_id() ) as $seller ) : ?>
+					<option value="<?php echo esc_attr( 'artist:' . $seller['id'] ); ?>" <?php selected( $selected_seller, 'artist:' . $seller['id'] ); ?>><?php echo esc_html( $seller['name'] ); ?></option>
+				<?php endforeach; ?>
 			</select></label>
 		</fieldset>
-		<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Save tickets', 'extrachill-events' ); ?></button>
+		<button type="submit" class="button-1 button-small"><?php esc_html_e( 'Save tickets', 'extrachill-events' ); ?></button>
 	</form>
 	<?php endif; ?>
 	<?php if ( in_array( $part, array( '', 'settings' ), true ) ) : ?>

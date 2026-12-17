@@ -474,7 +474,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$page = $this->source( 'inc/core/guest-list-page.php' );
 
 		$this->assertStringContainsString( '( $has_tickets || extrachill_events_perk_enabled( $event_id ) )', $page, 'Guests keep the existing rule.' );
-		$this->assertSame( 2, substr_count( $page, 'extrachill_events_user_can_reach_guest_list_page( (int) get_queried_object_id(), (int) get_current_user_id() )' ), 'template_redirect and template_include both gate on it.' );
+		$this->assertSame( 2, substr_count( $page, 'extrachill_events_user_can_reach_guest_list_page( (int) get_queried_object_id(), (int) get_current_user_id(), extrachill_events_guest_list_subview() )' ), 'template_redirect and template_include both gate on it.' );
 	}
 
 	// The host screen.

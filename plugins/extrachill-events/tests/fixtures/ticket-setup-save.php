@@ -44,6 +44,18 @@ function get_current_user_id() {
 function extrachill_events_user_can_set_up_event( $user, $event ) {
 	return true;
 }
+function extrachill_events_user_can_set_up_tickets( $user, $event ) {
+	return true;
+}
+function ec_get_artists_for_user( $user, $admin_override = false ) {
+	return array( 52, 53 );
+}
+function ec_can_manage_artist( $user, $artist ) {
+	return 7 === $user && 52 === $artist;
+}
+function ec_get_artist_identity( $by ) {
+	return array( 'name' => 'Far Signal Tour' );
+}
 function set_transient( $key, $value, $ttl ) {
 	$GLOBALS['ticket_drafts'][ $key ] = $value;
 }

@@ -52,6 +52,7 @@ function data_machine_events_parse_event_data( $post ): ?array {
 function get_post_meta( $id, $key, $single = false ) { return $GLOBALS['ticket_meta'][ $id ][ $key ] ?? ''; }
 function get_post( $id ) { return (object) array(
 	'ID'          => (int) $id,
+	'post_author' => $GLOBALS['ticket_author'] ?? 0,
 	'post_type'   => 'data_machine_events',
 	'post_status' => $GLOBALS['ticket_post_status'],
 	'post_title'  => 'Test show',
@@ -61,7 +62,11 @@ function extrachill_events_get_perk_capacity( $id ) { return 3; }
 function ec_get_blog_id( $site ) { return 'events' === $site ? 7 : 8; }
 function ec_get_site_url( $site ) { return 'https://' . $site . '.test'; }
 function get_current_user_id() { return 1; }
-function extrachill_events_user_can_manage_event( $user, $event ) { return false; }
+function extrachill_events_user_can_manage_event( $user, $event ) { return ! empty( $GLOBALS['ticket_event_manager'] ); }
+function user_can( $user, $cap ) { return false; }
+function ec_feature_available( $feature, $user ) { return 'shop' === $feature; }
+function ec_get_artists_for_user( $user ) { return $GLOBALS['ticket_artist_memberships'][ $user ] ?? array(); }
+function ec_can_manage_artist( $user, $artist ) { return in_array( $artist, ec_get_artists_for_user( $user ), true ); }
 function get_the_title( $id ) { return 'Test show'; }
 foreach ( array(
 	'_n'         => static fn( $one, $many, $n ) => 1 === $n ? $one : $many,
@@ -198,6 +203,9 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 	}
 
 	protected function setUp(): void {
+		$GLOBALS['ticket_author']     = 0;
+		$GLOBALS['ticket_event_manager'] = false;
+		$GLOBALS['ticket_artist_memberships'] = array();
 		$GLOBALS['ticket_request']    = null;
 		$GLOBALS['ticket_claims']     = array();
 		$GLOBALS['ticket_emails']     = array();
@@ -291,6 +299,45 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 			),
 		) )->get_error_code() );
 	}
+	public function test_artist_can_open_sales_on_their_published_submission(): void {
+		$GLOBALS['ticket_author'] = 1;
+		$GLOBALS['ticket_artist_memberships'] = array( 1 => array( 21 ) );
+		$GLOBALS['ticket_meta'][11]['_datamachine_submitted_by'] = '1';
+		$seller = array( 'type' => 'artist', 'id' => 21 );
+		$input  = array( 'event' => '11', 'ticket_seller' => $seller, 'tickets_enabled' => true, 'ticket_price_minor' => 1500 );
+
+		$this->assertTrue( TicketAbilities::can_set_up_as_artist( 1, 11 ) );
+		$this->assertFalse( extrachill_events_user_can_manage_event( 1, 11 ) );
+		$this->assertFalse( TicketAbilities::is_artist_ticket_update( 1, 11, $input + array( 'capacity' => 8 ) ) );
+		$settings = TicketAbilities::validate_settings( 11, $input );
+		$this->assertIsArray( $settings );
+		$this->assertSame( $seller, TicketAbilities::output_settings( $settings )['ticket_seller'] );
+		$this->assertContains( 'artist', TicketAbilities::fields()['ticket_seller']['properties']['type']['enum'] );
+		$this->assertSame( $seller, $GLOBALS['shop_calls'][0][3]['input']['seller'] );
+
+		$GLOBALS['shop_status'] = array( 'can_receive_payments' => false );
+		$this->assertSame( 'ticket_seller_payments_unavailable', TicketAbilities::validate_settings( 11, $input )->get_error_code() );
+	}
+
+	public function test_artist_ticket_setup_cannot_take_over_unrelated_events_or_sellers(): void {
+		$GLOBALS['ticket_author'] = 1;
+		$GLOBALS['ticket_artist_memberships'] = array( 1 => array( 21 ) );
+		$GLOBALS['ticket_meta'][11]['_datamachine_submitted_by'] = '1';
+		$this->assertFalse( TicketAbilities::can_set_up_as_artist( 1, 10 ), 'Authorship without a submission is not enough.' );
+		$GLOBALS['ticket_meta'][10]['_datamachine_submitted_by'] = '1';
+		$this->assertFalse( TicketAbilities::can_set_up_as_artist( 1, 10 ), 'An existing venue offer is not theirs to change.' );
+		$GLOBALS['ticket_post_status'] = 'pending';
+		$this->assertFalse( TicketAbilities::can_set_up_as_artist( 1, 11 ) );
+		$GLOBALS['ticket_post_status'] = 'publish';
+		$this->assertFalse( TicketAbilities::can_set_up_as_artist( 0, 11 ) );
+		$this->assertSame( 'ticket_seller_forbidden', TicketAbilities::validate_settings( 11, array( 'ticket_seller' => array( 'type' => 'venue', 'id' => 2 ) ) )->get_error_code() );
+		$this->assertSame( 'ticket_seller_forbidden', TicketAbilities::validate_settings( 11, array( 'ticket_seller' => array( 'type' => 'artist', 'id' => 22 ) ) )->get_error_code() );
+		$GLOBALS['ticket_event_manager'] = true;
+		$GLOBALS['ticket_meta'][11][ TicketAbilities::META_KEY ] = array( 'ticket_seller' => array( 'type' => 'artist', 'id' => 22 ) );
+		$this->assertSame( 'ticket_seller_forbidden', TicketAbilities::validate_settings( 11, array( 'ticket_quantity' => 5 ) )->get_error_code() );
+		$this->assertSame( array(), $GLOBALS['shop_calls'] );
+	}
+
 	private function off_sale(): array {
 		$GLOBALS['ticket_meta'][10]['_extrachill_ticket_offer']['tickets_enabled'] = false;
 		return array( 'tickets_enabled' => true );

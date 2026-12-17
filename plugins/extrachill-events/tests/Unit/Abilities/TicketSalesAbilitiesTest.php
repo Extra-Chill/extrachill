@@ -170,6 +170,31 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			return new TicketSalesAbilities( $sellers, false );
 		}
 
+		public function test_artist_seller_uses_artist_payout_authority_not_the_venue_resolver() {
+			$sellers         = new FakeSellers();
+			$sellers->result = array( 'can_manage_finances' => true );
+			$ability         = new class( $sellers, false ) extends TicketSalesAbilities {
+				public $artists = array();
+				protected function can_manage_artist_seller( int $user_id, int $artist_id ): bool {
+					return in_array( $artist_id, $this->artists[ $user_id ] ?? array(), true );
+				}
+			};
+			$GLOBALS['ts_logged_in']  = true;
+			$GLOBALS['ts_post_types'] = array( 9 => 'data_machine_events' );
+			$GLOBALS['ts_meta']       = array( 9 => array( '_extrachill_ticket_offer' => $this->settings() + array( 'ticket_seller' => array( 'type' => 'artist', 'id' => 21 ) ) ) );
+
+			// The venue/promoter resolver saying yes must not grant an artist's money.
+			$this->assertSame( 'cannot_manage_seller_finances', $ability->permission( array( 'type' => 'artist', 'id' => 21 ) )->get_error_code() );
+			$this->assertSame( 'cannot_manage_seller_finances', $ability->cancel_permission( array( 'event_id' => 9 ) )->get_error_code() );
+
+			$ability->artists = array( 7 => array( 22 ) );
+			$this->assertSame( 'cannot_manage_seller_finances', $ability->cancel_permission( array( 'event_id' => 9 ) )->get_error_code() );
+
+			$ability->artists = array( 7 => array( 21 ) );
+			$this->assertTrue( $ability->permission( array( 'type' => 'artist', 'id' => 21 ) ) );
+			$this->assertTrue( $ability->cancel_permission( array( 'event_id' => 9 ) ) );
+		}
+
 		public function test_cancel_permission_checks_the_shows_seller() {
 			$sellers = new FakeSellers();
 			$ability = $this->cancel_setup( $sellers );

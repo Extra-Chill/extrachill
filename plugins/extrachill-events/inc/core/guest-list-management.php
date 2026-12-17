@@ -19,14 +19,24 @@ require_once __DIR__ . '/interactivity-rsvp-pass.php';
  * and the wp-admin perk meta box renders the formless '' part. The event
  * page no longer shows it.
  *
- * Renders nothing unless the current user can manage the event.
+ * Ticket setup has its own access check; other parts require event management.
  *
  * @param int    $event_id Event post ID.
  * @param bool   $settings Whether forms may render (read by the template).
  * @param string $part     '' (meta box), 'settings', 'share', 'add', 'bands' or 'tickets' (read by the template).
  */
 function extrachill_events_render_guest_list_management( int $event_id, bool $settings = false, string $part = '' ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- $settings and $part are read by the included template.
-	if ( 'data_machine_events' !== get_post_type( $event_id ) || ! extrachill_events_user_can_manage_event( get_current_user_id(), $event_id ) ) {
+	if ( 'data_machine_events' !== get_post_type( $event_id ) ) {
+		return;
+	}
+	if ( 'tickets' === $part ) {
+		if ( ! extrachill_events_user_can_set_up_tickets( get_current_user_id(), $event_id ) ) {
+			return;
+		}
+		include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-management.php';
+		return;
+	}
+	if ( ! extrachill_events_user_can_manage_event( get_current_user_id(), $event_id ) ) {
 		return;
 	}
 	// Copy buttons and Remove confirms: the guest-list-management piece.
@@ -66,6 +76,9 @@ function extrachill_events_save_guest_list_management(): void {
 
 	$input = array( 'event' => (string) $event_id );
 	if ( 'tickets' === $form ) {
+		if ( ! extrachill_events_user_can_set_up_tickets( get_current_user_id(), $event_id ) ) {
+			wp_die( esc_html__( 'You cannot set up tickets for this show.', 'extrachill-events' ), '', array( 'response' => 403 ) );
+		}
 		extrachill_events_save_ticket_setup( $ability, $input );
 		return;
 	}
@@ -141,7 +154,7 @@ function extrachill_events_save_ticket_setup( \WP_Ability $ability, array $input
 	if ( is_wp_error( $result ) ) {
 		$code = sanitize_key( (string) $result->get_error_code() );
 		$code = '' === $code ? 'ticket_setup_failed' : $code;
-		if ( extrachill_events_user_can_set_up_event( get_current_user_id(), $event_id ) ) {
+		if ( extrachill_events_user_can_set_up_tickets( get_current_user_id(), $event_id ) ) {
 			set_transient(
 				$key,
 				array(
@@ -191,8 +204,15 @@ function extrachill_events_ticket_setup_feedback( int $event_id ): array {
 	if ( 'ticket_seller_payments_unavailable' === $code ) {
 		$draft['message'] = __( 'Payouts aren’t set up yet. Set up payouts before putting tickets on sale, then return here and save again.', 'extrachill-events' );
 		$seller           = $draft['input']['ticket_seller'] ?? \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id )['ticket_seller'];
-		$resolver         = new \ExtraChillEvents\Abilities\CommerceSellerAbilities( null, false );
-		$manager_url      = $resolver->shop_manager_url( $seller['type'], $seller['id'] );
+		$manager_url      = '';
+		if ( 'artist' === $seller['type'] ) {
+			if ( function_exists( 'ec_get_shop_manager_url' ) && \ExtraChillEvents\Abilities\TicketAbilities::can_manage_artist_seller( get_current_user_id(), (int) $seller['id'] ) ) {
+				$manager_url = ec_get_shop_manager_url( $seller );
+			}
+		} else {
+			$resolver    = new \ExtraChillEvents\Abilities\CommerceSellerAbilities( null, false );
+			$manager_url = $resolver->shop_manager_url( $seller['type'], $seller['id'] );
+		}
 		if ( '' !== $manager_url ) {
 			$draft['payments_url'] = add_query_arg(
 				array(
