@@ -273,6 +273,7 @@ wp extrachill analytics calendar-queries --days=30
 wp extrachill analytics search-demand --days=30
 wp extrachill analytics search-demand --report=empty-landings --limit=20
 wp extrachill analytics retention
+wp extrachill analytics signup-attribution --days=28 --source=web --format=json
 wp extrachill analytics display-preferences --site=all
 wp extrachill analytics errors
 ```
@@ -288,6 +289,10 @@ trigger, top scopes, taxonomy terms and search terms, and the total number of
 zero-result queries. Use `--format=json` for scripted reads. Filter-modal opens
 are recorded separately as the `calendar-filter-open` CTA; query rows require a
 Data Machine calendar that emits query-change detail (Data Machine #4076).
+
+`signup-attribution` groups registrations by source and method and keeps suspect
+accounts separate from headline metrics. Add `--end-days-ago` to compare an
+older window or `--detail` to include individual account journeys.
 
 ### Analytics — Display Preferences
 
