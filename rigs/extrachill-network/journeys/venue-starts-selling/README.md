@@ -11,7 +11,10 @@ seller agreement in Shop, and completes the fake hosted Stripe form. The
 fake answers the real Stripe SDK calls and sends a signed `account.updated`
 webhook to Shop. Event submission uses the real form and Data Machine
 workflow; the fixture substitutes inference and drains that submission's
-queued steps locally. The owner configures GA, a hidden VIP tier, and a
+queued steps locally. Cloudflare's widget script cannot load in the sandbox,
+so the browser writes the solved-widget token it would add (as
+`anonymous-event-submission` does) and the server accepts it through the
+product's Turnstile bypass seam. The owner configures GA, a hidden VIP tier, and a
 discount code through ticket setup. Two separate guest sessions buy tickets
 through the Events checkout form and the fake hosted Stripe checkout. The
 owner reviews sales, changes the price, checks one buyer in on a phone, and
