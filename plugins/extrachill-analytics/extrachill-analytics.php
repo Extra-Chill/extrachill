@@ -109,7 +109,7 @@ require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/revenue-ad-policy.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/abilities/get-surface-stickiness.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/abilities/get-activation-funnel.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/account-event-scope.php';
-require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/signup-next-steps.php';
+require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/account-journey-next-steps.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/account-journey.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/abilities/get-account-journey.php';
 require_once EXTRACHILL_ANALYTICS_PLUGIN_DIR . 'inc/core/account-event-privacy.php';

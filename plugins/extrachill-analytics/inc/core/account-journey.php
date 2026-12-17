@@ -85,7 +85,7 @@ function extrachill_analytics_summarize_journey_activity( array $rows, string $s
 	$first_action = null;
 	$submissions  = 0;
 	$index        = -1;
-	$next_steps   = extrachill_analytics_signup_next_steps()[ $path ] ?? array();
+	$next_steps   = extrachill_analytics_account_journey_next_steps()[ $path ] ?? array();
 	$milestones   = array_fill_keys( array_keys( $next_steps ), null );
 
 	foreach ( $rows as $row ) {

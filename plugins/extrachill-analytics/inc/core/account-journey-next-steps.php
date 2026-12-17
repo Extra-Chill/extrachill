@@ -1,6 +1,6 @@
 <?php
 /**
- * Entry-path milestones shared by account and cohort reports.
+ * Entry-path milestones (event signals) for the account journey report.
  *
  * @package ExtraChill\Analytics
  */
@@ -15,13 +15,13 @@ defined( 'ABSPATH' ) || exit;
  *
  * @return array<string, array<string, string[]>> Next-step map.
  */
-function extrachill_analytics_signup_next_steps(): array {
+function extrachill_analytics_account_journey_next_steps(): array {
 	$attendance = array( 'confirm_attendance' => array( EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED, EC_ANALYTICS_EVENT_ATTENDANCE_MARKED ) );
 	$digest     = array( 'email_return' => array( 'email_return' ) );
 	$community  = array( 'community_post_or_return' => array( EC_ANALYTICS_EVENT_COMMUNITY_TOPIC_CREATED, EC_ANALYTICS_EVENT_COMMUNITY_REPLY_CREATED, 'later_day_visit' ) );
 
 	return apply_filters(
-		'extrachill_analytics_signup_next_steps',
+		'extrachill_analytics_account_journey_next_steps',
 		array(
 			'event_attendance'   => $attendance,
 			'event_rsvp'         => $attendance,
