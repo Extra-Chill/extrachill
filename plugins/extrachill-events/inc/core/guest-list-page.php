@@ -168,7 +168,7 @@ function extrachill_events_guest_list_template_redirect(): void {
 		return;
 	}
 
-	if ( ! extrachill_events_user_can_reach_guest_list_page( (int) get_queried_object_id(), (int) get_current_user_id() ) ) {
+	if ( ! extrachill_events_user_can_reach_guest_list_page( (int) get_queried_object_id(), (int) get_current_user_id(), extrachill_events_guest_list_subview() ) ) {
 		global $wp_query;
 		$wp_query->set_404();
 		status_header( 404 );
@@ -196,7 +196,7 @@ function extrachill_events_guest_list_template( $template ) {
 		return $template;
 	}
 
-	return extrachill_events_user_can_reach_guest_list_page( (int) get_queried_object_id(), (int) get_current_user_id() )
+	return extrachill_events_user_can_reach_guest_list_page( (int) get_queried_object_id(), (int) get_current_user_id(), extrachill_events_guest_list_subview() )
 		? EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/templates/guest-list.php'
 		: $template;
 }

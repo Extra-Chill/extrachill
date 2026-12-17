@@ -6,7 +6,7 @@ The seed provisions public pages, the public Shop rollout, the venue, and one un
 
 ## Current boundary
 
-The independent operator opens the real ticket form to inspect its seller picker even when the artist's submission is still awaiting review. [#2604](https://github.com/Extra-Chill/extrachill/issues/2604) pins the absence of the payout-ready artist in that picker. A missing form, missing artist, or missing payout setup does not match the pin. If the artist becomes selectable, the grade asks for the pin to be removed. This control does not grant the persona permission to edit the venue's events.
+The independent operator opens the real ticket form and checks that the connected artist appears in the seller picker even while the artist's submission is awaiting review. This control does not grant the persona permission to edit the venue's events.
 
 The submission still goes through the real asynchronous editorial workflow. This journey does not fabricate a published show or substitute a venue seller to get a sale. Ticket discovery, phone checkout, artist sales and guest list, and bandmate finance separation are **not yet exercised**; the grade lists them as skips, not passes.
 

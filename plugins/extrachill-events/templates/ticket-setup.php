@@ -17,7 +17,8 @@
  *
  * @var int    $event_id    Event post ID.
  * @var string $event_title Show title.
- * @var string $setup_url   The setup screen.
+ * @var string $setup_url   The guest list setup screen, if allowed.
+ * @var string $event_url   The published show.
  * @var bool   $saved       Whether the form was just saved.
  */
 
@@ -26,7 +27,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 ?>
 <div id="ec-ticket-setup-page" class="ec-guest-list-setup ec-fields-success ec-narrow-column ec-surface-card ec-card-padding" data-event-id="<?php echo esc_attr( (string) $event_id ); ?>">
-	<p><a class="button-secondary button-small" href="<?php echo esc_url( $setup_url ); ?>"><?php esc_html_e( 'Back to setup', 'extrachill-events' ); ?></a></p>
+	<?php if ( '' !== $setup_url ) : ?>
+		<p><a class="button-2 button-small" href="<?php echo esc_url( $setup_url ); ?>"><?php esc_html_e( 'Back to setup', 'extrachill-events' ); ?></a></p>
+	<?php else : ?>
+		<p><a class="button-2 button-small" href="<?php echo esc_url( $event_url ); ?>"><?php esc_html_e( 'Back to show', 'extrachill-events' ); ?></a></p>
+	<?php endif; ?>
 	<h1 class="ec-guest-list__heading"><?php esc_html_e( 'Ticket setup', 'extrachill-events' ); ?></h1>
 	<p class="ec-door-list__note"><?php echo esc_html( $event_title ); ?></p>
 	<?php if ( $saved ) : ?>

@@ -15,7 +15,7 @@ final class TicketSetupSaveTest extends TestCase {
 		$this->assertSame( 303, $result['status'] );
 		$this->assertSame( 'https://events.extrachill.com/events/31/guest-list/tickets/?ec_ticket_error=ticket_seller_payments_unavailable#ec-ticket-setup', $result['url'] );
 		$this->assertStringContainsString( 'class="notice notice-error"', $result['html'] );
-		$this->assertStringContainsString( 'class="button-1"', $result['html'] );
+		$this->assertStringContainsString( 'class="button-1 button-small"', $result['html'] );
 		$this->assertStringContainsString( '>Set up payouts</a>', $result['html'] );
 		$this->assertStringContainsString( 'name="tickets_enabled" value="1" checked', $result['html'] );
 		$this->assertStringContainsString( 'value="80"', $result['html'] );
@@ -34,6 +34,14 @@ final class TicketSetupSaveTest extends TestCase {
 		);
 		$this->assertArrayNotHasKey( 'input', $result['other_user'] );
 		$this->assertArrayNotHasKey( 'input', $result['other_show'] );
+	}
+
+	/** The picker includes only artist sellers whose payouts the actor may manage. */
+	public function test_ticket_picker_includes_authorized_artist_sellers(): void {
+		$result = $this->submit( 'invalid_ticket_offer' );
+		$this->assertStringContainsString( 'value="artist:52"', $result['html'] );
+		$this->assertStringContainsString( 'Far Signal Tour', $result['html'] );
+		$this->assertStringNotContainsString( 'value="artist:53"', $result['html'] );
 	}
 
 	/** Other ability errors also redirect and render their own message. */
