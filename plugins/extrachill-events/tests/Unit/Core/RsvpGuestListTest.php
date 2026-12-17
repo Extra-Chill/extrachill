@@ -458,6 +458,20 @@ final class RsvpGuestListTest extends PHPUnit\Framework\TestCase {
 		return extrachill_events_guest_rsvp( self::EVENT_ID, $email, array(), $password );
 	}
 
+	/** The display name must not occupy WordPress's post-slug query arg. */
+	public function test_named_pass_link_uses_a_non_reserved_query_arg(): void {
+		$url = extrachill_events_guest_list_pass_link( self::EVENT_ID, 'ABCDE-FGH2J-K3LMN', 'Sam' );
+		parse_str( wp_parse_url( $url, PHP_URL_QUERY ), $args );
+
+		$this->assertSame(
+			array(
+				'pass'  => 'ABCDE-FGH2J-K3LMN',
+				'guest' => 'Sam',
+			),
+			$args
+		);
+	}
+
 	public function test_password_is_stored_hashed_never_plaintext(): void {
 		$stored = $GLOBALS['event_perk_test']['meta'][ self::EVENT_ID ][ EXTRACHILL_EVENTS_PERK_PASSWORD_META ];
 
