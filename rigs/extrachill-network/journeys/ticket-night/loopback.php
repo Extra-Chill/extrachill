@@ -52,6 +52,10 @@ function ticket_night_loopback( $pre, array $args, string $url ) {
 		wp_cache_flush_runtime();
 		$reply = json_decode( (string) $output, true );
 		if ( $timed_out || 0 !== $exit || ! isset( $reply['response']['code'], $reply['body'] ) ) {
+			// Keep the child's failure visible to the grade; the request never falls back to the network.
+			$errors = get_site_option( 'ticket_night_loopback_errors', array() );
+			$errors[] = array( 'host' => $host, 'path' => $path, 'method' => $method, 'status' => 0, 'code' => 'child_failed', 'exit' => $exit, 'timed_out' => $timed_out, 'stdout' => substr( (string) $output, -600 ), 'stderr' => substr( (string) @file_get_contents( $input . '.stderr' ), -1500 ) );
+			update_site_option( 'ticket_night_loopback_errors', array_slice( $errors, -150 ) );
 			return new WP_Error( 'ticket_night_bridge_unavailable', 'Child PHP did not return a REST response.' );
 		}
 		if ( $reply['response']['code'] >= 400 ) {
