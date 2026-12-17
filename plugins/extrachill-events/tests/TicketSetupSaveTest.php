@@ -55,13 +55,28 @@ final class TicketSetupSaveTest extends TestCase {
 		$this->assertStringNotContainsString( 'Set up payouts', $result['html'] );
 	}
 
+	/** Prices are typed in the show's currency: dollars become cents, yen stay yen. */
+	public function test_prices_round_trip_in_the_show_currency(): void {
+		$usd = $this->submit( 'invalid_ticket_offer' );
+		$this->assertSame( 1250, $usd['input']['ticket_types'][0]['price_minor'] );
+		$this->assertStringContainsString( 'Price ($, tax included)', $usd['html'] );
+
+		$jpy = $this->submit( 'invalid_ticket_offer', 'jpy' );
+		$this->assertSame( 2000, $jpy['input']['ticket_types'][0]['price_minor'], '¥2,000 is 2000 minor units, not 200000.' );
+		$this->assertStringContainsString( 'value="2000"', $jpy['html'] );
+		$this->assertStringContainsString( 'step="1"', $jpy['html'] );
+		$this->assertStringContainsString( 'Price (JPY, tax included)', $jpy['html'] );
+		$this->assertStringNotContainsString( 'value="2000.00"', $jpy['html'] );
+	}
+
 	/**
 	 * Run the render fixture in isolation from other WordPress doubles.
 	 *
-	 * @param string $code Ability error code.
+	 * @param string $code     Ability error code.
+	 * @param string $currency The show's ticket currency.
 	 */
-	private function submit( string $code ): array {
-		$command = escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/fixtures/ticket-setup-save.php' ) . ' ' . escapeshellarg( $code );
+	private function submit( string $code, string $currency = 'usd' ): array {
+		$command = escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/fixtures/ticket-setup-save.php' ) . ' ' . escapeshellarg( $code ) . ' ' . escapeshellarg( $currency );
 		exec( $command, $output, $status ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- Isolated PHP render fixture.
 		$this->assertSame( 0, $status, implode( "\n", $output ) );
 		$result = json_decode( implode( "\n", $output ), true );

@@ -76,6 +76,7 @@ function render_checkout( $timing = 'upcoming' ) {
 	extrachill_events_render_ticket_checkout( 42, 'https://external.example/tickets', $timing );
 	return ob_get_clean();
 }
+require dirname( __DIR__, 2 ) . '/extrachill-network/inc/commerce/currency.php';
 require dirname( __DIR__, 2 ) . '/extrachill-network/inc/commerce/ticket-service-contract.php';
 require dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/signed-token.php';
 require EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/ticket-checkout.php';

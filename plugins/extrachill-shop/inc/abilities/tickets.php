@@ -324,6 +324,8 @@ function extrachill_shop_register_ticket_abilities() {
 									'type'       => 'object',
 									'properties' => array(
 										'currency'      => array( 'type' => 'string' ),
+										// Decimal places in the minor unit: 2 for cents, 0 for yen.
+										'currency_exponent' => array( 'type' => 'integer' ),
 										'orders'        => array( 'type' => 'integer' ),
 										'gross_minor'   => array( 'type' => 'integer' ),
 										'fees_minor'    => array( 'type' => 'integer' ),

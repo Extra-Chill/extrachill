@@ -31,6 +31,7 @@ class WP_Error {
 class Ticket_Setup_Redirect extends RuntimeException {}
 class WP_Ability {
 	public function execute( array $input ): WP_Error {
+		$GLOBALS['ability_input'] = $input;
 		return new WP_Error( $GLOBALS['ticket_error'], 'The submitted ticket settings are invalid.' );
 	}
 }
@@ -136,10 +137,11 @@ function admin_url( $path ) {
 }
 function wp_nonce_field( $action ) {}
 function get_post_meta( ...$args ) {
-	return '';
+	return $GLOBALS['ticket_meta'];
 }
 
 $root = dirname( __DIR__, 2 );
+require_once dirname( $root ) . '/extrachill-network/inc/commerce/currency.php';
 require_once dirname( $root ) . '/extrachill-users/inc/teams/TeamMembershipRepository.php';
 require_once $root . '/inc/core/PromoterAuthorityRepository.php';
 require_once $root . '/inc/Abilities/CommerceSellerAbilities.php';
@@ -150,6 +152,8 @@ require_once $root . '/inc/core/guest-list-management.php';
 $event_id     = 31;
 $ticket_user  = 7;
 $ticket_error = $argv[1];
+$currency     = $argv[2] ?? 'usd';
+$ticket_meta  = 'usd' === $currency ? '' : array( 'ticket_currency' => $currency );
 // phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput -- Simulate requests to the already nonce-checked handler.
 $_POST = array(
 	'tickets_enabled' => '1',
@@ -158,7 +162,7 @@ $_POST = array(
 	'ticket_types'    => array(
 		array(
 			'name'  => 'Balcony',
-			'price' => '12.50',
+			'price' => 'usd' === $currency ? '12.50' : '2000',
 		),
 	),
 	'ticket_codes'    => array(
@@ -186,6 +190,7 @@ $ticket_user = 7;
 
 echo json_encode( // phpcs:ignore WordPress.WP.AlternativeFunctions.json_encode_json_encode, WordPress.Security.EscapeOutput.OutputNotEscaped -- CLI fixture output for PHPUnit.
 	array(
+		'input'      => $GLOBALS['ability_input'],
 		'url'        => $redirect->getMessage(),
 		'status'     => $redirect->getCode(),
 		'html'       => $html,

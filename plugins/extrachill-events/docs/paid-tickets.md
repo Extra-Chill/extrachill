@@ -18,6 +18,10 @@ Offer settings are exposed by set/get-event-perk and the ticket setup page (`/gu
 
 Cancelling a show's ticket sales records a persistent cancellation before asking Shop to refund paid orders. The ordinary ticket settings cannot reopen a cancelled show. An `EventCancelled` status in the event details also closes checkout and blocks pass issuance. It does not change the stored offer or trigger the seller's bulk refund workflow. If the event status is corrected, it no longer blocks sales; a seller's recorded cancellation still does. Stripe Checkout Sessions already open are not actively expired: if one is paid after cancellation, or while the show is unpublished or ticket sales are disabled, Shop refunds the payment rather than issuing passes. It revokes any passes from a prior incomplete attempt before refunding, without overriding a check-in. Sales closing at the scheduled end of a show does not by itself prevent fulfilment.
 
+## Currency
+
+Every amount (`ticket_price_minor`, `price_minor`, `amount_off_minor`, Shop's `*_minor` fields) is an integer in the currency's smallest unit, the same unit Stripe's `unit_amount` uses: cents for USD, whole yen for JPY. The number of decimal places comes from one helper, `ec_currency_exponent()` in [`extrachill-network/inc/commerce/currency.php`](../../extrachill-network/inc/commerce/currency.php) (0 for zero-decimal currencies such as JPY and KRW, 3 for BHD, JOD, KWD, OMR and TND, 2 otherwise). The ticket setup form, the checkout page and price preview, schema.org offers, the show report, the venue Tickets tab and Shop's WooCommerce orders and refunds all convert with it, so a ¥2,000 ticket is entered as 2000, charged as 2000 and recorded as a ¥2,000 WooCommerce total.
+
 ## Ticket types and codes
 
 The offer meta can carry `ticket_types` (up to 10: `id`, `name`, `price_minor`, `quantity`, `hidden`) and `ticket_codes` (up to 50: `code`, `percent_off` 0–99 or `amount_off_minor`, `max_uses`, `ticket_types`). Shared rules live in [`TicketTypes.php`](../inc/Abilities/TicketTypes.php).

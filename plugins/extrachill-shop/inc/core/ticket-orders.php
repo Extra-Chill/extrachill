@@ -353,7 +353,7 @@ function extrachill_shop_ticket_order_report_row( $order ): array {
 	$amounts  = extrachill_shop_ticket_order_amounts( $order );
 	$state    = extrachill_shop_ticket_order_state( $order );
 	$refunded = 'refunded' === $state;
-	$partial  = (int) round( (float) $order->get_total_refunded() * 100 );
+	$partial  = ec_currency_to_minor( $order->get_total_refunded(), $amounts['currency'] );
 	return array(
 		'order_reference'   => (string) $order->get_meta( EXTRACHILL_SHOP_TICKET_REFERENCE_META ),
 		'name'              => trim( $order->get_billing_first_name() . ' ' . $order->get_billing_last_name() ),
@@ -395,7 +395,7 @@ function extrachill_shop_get_event_ticket_order_report( array $input ): array {
  * says whether Stripe takes it from the seller's payout on top of net.
  *
  * @param WC_Order[] $orders Paid ticket orders.
- * @return array<int, array{currency: string, orders: int, gross_minor: int, fees_minor: int, refunds_minor: int, net_minor: int, card_fees_paid_by_seller: bool}>
+ * @return array<int, array{currency: string, currency_exponent: int, orders: int, gross_minor: int, fees_minor: int, refunds_minor: int, net_minor: int, card_fees_paid_by_seller: bool}>
  */
 function extrachill_shop_ticket_sales_totals( array $orders ): array {
 	$totals = array();
@@ -405,6 +405,7 @@ function extrachill_shop_ticket_sales_totals( array $orders ): array {
 		if ( ! isset( $totals[ $currency ] ) ) {
 			$totals[ $currency ] = array(
 				'currency'                 => $currency,
+				'currency_exponent'        => ec_currency_exponent( $currency ),
 				'orders'                   => 0,
 				'gross_minor'              => 0,
 				'fees_minor'               => 0,
@@ -655,14 +656,15 @@ function extrachill_shop_ticket_order_state( $order ): string {
  * @return array{subtotal_minor: int, service_fee_minor: int, total_minor: int, application_fee_minor: int, currency: string, processing_payer: string}
  */
 function extrachill_shop_ticket_order_amounts( $order ): array {
-	$stored = $order->get_meta( EXTRACHILL_SHOP_TICKET_AMOUNTS_META );
-	$stored = is_array( $stored ) ? $stored : array();
+	$stored   = $order->get_meta( EXTRACHILL_SHOP_TICKET_AMOUNTS_META );
+	$stored   = is_array( $stored ) ? $stored : array();
+	$currency = (string) ( $stored['currency'] ?? strtolower( (string) $order->get_currency() ) );
 	return array(
 		'subtotal_minor'        => (int) ( $stored['subtotal_minor'] ?? 0 ),
 		'service_fee_minor'     => (int) ( $stored['service_fee_minor'] ?? 0 ),
-		'total_minor'           => (int) ( $stored['total_minor'] ?? round( (float) $order->get_total() * 100 ) ),
+		'total_minor'           => (int) ( $stored['total_minor'] ?? ec_currency_to_minor( $order->get_total(), $currency ) ),
 		'application_fee_minor' => (int) ( $stored['application_fee_minor'] ?? 0 ),
-		'currency'              => (string) ( $stored['currency'] ?? strtolower( (string) $order->get_currency() ) ),
+		'currency'              => $currency,
 		'processing_payer'      => (string) ( $stored['processing_payer'] ?? 'account' ),
 	);
 }
@@ -719,6 +721,9 @@ function extrachill_shop_create_ticket_order( array $sale ) {
 	$amounts  = $sale['amounts'];
 	$offer    = $sale['offer'];
 	$event_id = (int) $offer['event_id'];
+	$currency = (string) $amounts['currency'];
+	// WooCommerce stores major units: 22.97 dollars, but 2297 yen.
+	$major = static fn( int $minor ): string => (string) ec_currency_from_minor( $minor, $currency );
 
 	$ticket = is_array( $sale['ticket'] ?? null ) ? $sale['ticket'] : null;
 	$code   = (string) ( $sale['code'] ?? '' );
@@ -731,22 +736,22 @@ function extrachill_shop_create_ticket_order( array $sale ) {
 	$named = $ticket && ! empty( $ticket['named'] );
 	$item->set_name( 'Event tickets: ' . (string) $offer['title'] . ( $named ? ' (' . (string) $ticket['name'] . ')' : '' ) );
 	$item->set_quantity( (int) $sale['quantity'] );
-	$item->set_subtotal( (string) ( $list / 100 ) );
-	$item->set_total( (string) ( $amounts['subtotal_minor'] / 100 ) );
+	$item->set_subtotal( $major( $list ) );
+	$item->set_total( $major( (int) $amounts['subtotal_minor'] ) );
 	$item->add_meta_data( 'event_id', (string) $event_id, true );
 	if ( $named ) {
 		$item->add_meta_data( 'ticket_type', (string) $ticket['name'], true );
 	}
 	$order->add_item( $item );
 	if ( $discount > 0 ) {
-		$order->set_discount_total( (string) ( $discount / 100 ) );
+		$order->set_discount_total( $major( $discount ) );
 	}
 	if ( $amounts['service_fee_minor'] > 0 ) {
 		$fee = new WC_Order_Item_Fee();
 		$fee->set_name( 'Service fee' );
 		$fee->set_tax_status( 'none' );
-		$fee->set_amount( (string) ( $amounts['service_fee_minor'] / 100 ) );
-		$fee->set_total( (string) ( $amounts['service_fee_minor'] / 100 ) );
+		$fee->set_amount( $major( (int) $amounts['service_fee_minor'] ) );
+		$fee->set_total( $major( (int) $amounts['service_fee_minor'] ) );
 		$order->add_item( $fee );
 	}
 
@@ -754,10 +759,10 @@ function extrachill_shop_create_ticket_order( array $sale ) {
 	$order->set_billing_first_name( $name[0] );
 	$order->set_billing_last_name( $name[1] ?? '' );
 	$order->set_billing_email( (string) $sale['email'] );
-	$order->set_currency( strtoupper( (string) $amounts['currency'] ) );
+	$order->set_currency( strtoupper( $currency ) );
 	$order->set_payment_method( EXTRACHILL_SHOP_TICKET_PAYMENT_METHOD );
 	$order->set_payment_method_title( 'Stripe Checkout' );
-	$order->set_total( (string) ( $amounts['total_minor'] / 100 ) );
+	$order->set_total( $major( (int) $amounts['total_minor'] ) );
 
 	$seller = $sale['seller'];
 	$order->update_meta_data( EXTRACHILL_SHOP_ORDER_KIND_META, EXTRACHILL_SHOP_TICKET_KIND );

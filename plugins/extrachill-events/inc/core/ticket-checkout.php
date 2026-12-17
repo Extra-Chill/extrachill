@@ -355,7 +355,7 @@ function extrachill_events_ticket_offer_schema( $offers, $post_id, $event_data )
 	$schema = array(
 		'@type'         => 'Offer',
 		'url'           => get_permalink( $post_id ),
-		'price'         => $offer['price_minor'] / 100,
+		'price'         => ec_currency_from_minor( (int) $offer['price_minor'], $offer['currency'] ),
 		'priceCurrency' => strtoupper( $offer['currency'] ),
 		'availability'  => 0 === $offer['remaining'] ? 'https://schema.org/SoldOut' : 'https://schema.org/InStock',
 	);

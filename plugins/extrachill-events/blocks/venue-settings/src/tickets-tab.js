@@ -30,17 +30,20 @@ const STATUS = {
 };
 
 /**
- * Format minor currency units, e.g. 1500 → "$15.00".
+ * Format minor currency units, e.g. 1500 USD → "$15.00", 2000 JPY → "¥2,000".
  *
  * @param {number} minor    Amount in minor units.
  * @param {string} currency ISO currency code.
+ * @param {number} exponent Decimal places in the minor unit, from the server.
  * @return {string} Formatted amount.
  */
-export const formatMoney = ( minor, currency = 'usd' ) =>
+export const formatMoney = ( minor, currency = 'usd', exponent = 2 ) =>
 	new Intl.NumberFormat( 'en-US', {
 		style: 'currency',
 		currency: currency.toUpperCase(),
-	} ).format( minor / 100 );
+		minimumFractionDigits: exponent,
+		maximumFractionDigits: exponent,
+	} ).format( minor / 10 ** exponent );
 
 /**
  * Format a site-local `Y-m-d H:i:s` datetime for display.
@@ -78,7 +81,11 @@ export const salesSummary = ( event ) =>
 			: `${ event.sold } sold`,
 		`${ event.checked_in } checked in`,
 		event.refunded > 0 ? `${ event.refunded } refunded` : '',
-		`${ formatMoney( event.price_minor, event.currency ) } each`,
+		`${ formatMoney(
+			event.price_minor,
+			event.currency,
+			event.currency_exponent
+		) } each`,
 	]
 		.filter( Boolean )
 		.join( ' · ' );
@@ -90,7 +97,8 @@ export const salesSummary = ( event ) =>
  * @return {string} e.g. "Buyers paid: $47.20 · Extra Chill fees: $4.00 · You keep: $43.20".
  */
 export const totalsSummary = ( totals ) => {
-	const money = ( minor ) => formatMoney( minor, totals.currency );
+	const money = ( minor ) =>
+		formatMoney( minor, totals.currency, totals.currency_exponent );
 	return [
 		`Buyers paid: ${ money( totals.gross_minor ) }`,
 		`Extra Chill fees: ${ money( totals.fees_minor ) }`,

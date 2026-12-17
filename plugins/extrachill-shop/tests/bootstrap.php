@@ -230,6 +230,7 @@ function get_blog_option( $blog_id, $key, $default_value = false ) {
 	return $GLOBALS['test_blog_options'][ $blog_id ][ $key ] ?? $default_value;
 }
 // Fee rates are a network setting owned by extrachill-network.
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/commerce/currency.php';
 require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/commerce/fee-settings.php';
 require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/commerce/ticket-service-contract.php';
 require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/signed-token.php';

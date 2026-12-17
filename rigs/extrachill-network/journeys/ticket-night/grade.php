@@ -2,9 +2,7 @@
 /** Compare browser observations with Stripe, WooCommerce, and Events state. */
 $fixture = get_site_option( 'ticket_night_fixture', array() );
 $seen = get_site_option( 'ticket_night_browser', array() );
-$known_findings = array(
-	'jpy-minor-units' => 2573,
-);
+$known_findings = array();
 $results = $regressions = $unpin = array();
 $check = static function ( $id, $task, ?bool $ok, $evidence = null, bool $matches_pin = true ) use ( &$results, &$regressions, &$unpin, $known_findings ) {
 	$issue = $known_findings[ $id ] ?? null;

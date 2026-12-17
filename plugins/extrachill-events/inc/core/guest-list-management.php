@@ -133,9 +133,10 @@ function extrachill_events_save_ticket_setup( \WP_Ability $ability, array $input
 	$event_id                 = (int) $input['event'];
 	$input['tickets_enabled'] = ! empty( $_POST['tickets_enabled'] );
 	$input['ticket_quantity'] = isset( $_POST['ticket_quantity'] ) ? (int) $_POST['ticket_quantity'] : 0;
-	$input['ticket_types']    = extrachill_events_guest_list_posted_ticket_types( isset( $_POST['ticket_types'] ) ? wp_unslash( $_POST['ticket_types'] ) : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
+	$currency                 = (string) \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id )['ticket_currency'];
+	$input['ticket_types']    = extrachill_events_guest_list_posted_ticket_types( isset( $_POST['ticket_types'] ) ? wp_unslash( $_POST['ticket_types'] ) : array(), $currency ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
 	$code_kinds               = array();
-	$input['ticket_codes']    = extrachill_events_guest_list_posted_ticket_codes( isset( $_POST['ticket_codes'] ) ? wp_unslash( $_POST['ticket_codes'] ) : array(), $code_kinds ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
+	$input['ticket_codes']    = extrachill_events_guest_list_posted_ticket_codes( isset( $_POST['ticket_codes'] ) ? wp_unslash( $_POST['ticket_codes'] ) : array(), $code_kinds, $currency ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
 	if ( ! $input['ticket_types'] ) {
 		// No types left: there is nothing to sell.
 		$input['ticket_price_minor'] = 0;
@@ -227,30 +228,32 @@ function extrachill_events_ticket_setup_feedback( int $event_id ): array {
 }
 
 /**
- * Dollars typed into the host form, in cents. Blank is null.
+ * An amount typed into the host form (dollars, or whole yen), in minor units. Blank is null.
  *
- * @param mixed $value Posted value.
+ * @param mixed  $value    Posted value.
+ * @param string $currency The show's ticket currency.
  * @return int|null
  */
-function extrachill_events_guest_list_posted_minor( $value ): ?int {
+function extrachill_events_guest_list_posted_minor( $value, string $currency = 'usd' ): ?int {
 	$value = is_scalar( $value ) ? trim( sanitize_text_field( (string) $value ) ) : '';
-	return '' === $value ? null : (int) round( (float) $value * 100 );
+	return '' === $value ? null : ec_currency_to_minor( $value, $currency );
 }
 
 /**
  * Ticket type rows from the host form. Fully blank rows are spare rows.
  *
- * @param mixed $rows Posted `ticket_types` rows.
+ * @param mixed  $rows     Posted `ticket_types` rows.
+ * @param string $currency The show's ticket currency.
  * @return array[] Types for the set-event-perk ability.
  */
-function extrachill_events_guest_list_posted_ticket_types( $rows ): array {
+function extrachill_events_guest_list_posted_ticket_types( $rows, string $currency = 'usd' ): array {
 	$types = array();
 	foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 		if ( ! is_array( $row ) ) {
 			continue;
 		}
 		$name  = sanitize_text_field( (string) ( $row['name'] ?? '' ) );
-		$price = extrachill_events_guest_list_posted_minor( $row['price'] ?? '' );
+		$price = extrachill_events_guest_list_posted_minor( $row['price'] ?? '', $currency );
 		if ( '' === trim( $name ) && null === $price ) {
 			continue;
 		}
@@ -275,11 +278,12 @@ function extrachill_events_guest_list_posted_ticket_types( $rows ): array {
  * Each row picks a kind: `percent` or `amount` off, or `access` (no discount,
  * only unlocks the hidden types it is limited to).
  *
- * @param mixed      $rows  Posted `ticket_codes` rows.
- * @param array|null $kinds Collects the chosen kinds for redisplaying invalid codes.
+ * @param mixed      $rows     Posted `ticket_codes` rows.
+ * @param array|null $kinds    Collects the chosen kinds for redisplaying invalid codes.
+ * @param string     $currency The show's ticket currency.
  * @return array[] Codes for the set-event-perk ability.
  */
-function extrachill_events_guest_list_posted_ticket_codes( $rows, ?array &$kinds = null ): array {
+function extrachill_events_guest_list_posted_ticket_codes( $rows, ?array &$kinds = null, string $currency = 'usd' ): array {
 	$codes = array();
 	foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 		if ( ! is_array( $row ) ) {
@@ -294,7 +298,7 @@ function extrachill_events_guest_list_posted_ticket_codes( $rows, ?array &$kinds
 		$code  = array(
 			'code'             => $text,
 			'percent_off'      => 'percent' === $kind ? (int) round( (float) $value ) : 0,
-			'amount_off_minor' => 'amount' === $kind ? (int) extrachill_events_guest_list_posted_minor( $value ) : 0,
+			'amount_off_minor' => 'amount' === $kind ? (int) extrachill_events_guest_list_posted_minor( $value, $currency ) : 0,
 			'max_uses'         => max( 0, (int) ( $row['max_uses'] ?? 0 ) ),
 			'ticket_types'     => array_values( array_filter( array_map( 'sanitize_key', array_map( 'strval', is_array( $row['types'] ?? null ) ? $row['types'] : array() ) ) ) ),
 		);
