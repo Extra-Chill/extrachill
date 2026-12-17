@@ -70,7 +70,18 @@ add_action( 'plugins_loaded', static function () {
 					$wp_filter['action_scheduler_run_queue'] = $queue_callbacks;
 				}
 			}
-			update_site_option( 'venue_selling_submission', array_merge( get_site_option( 'venue_selling_submission', array() ), array( 'drained_actions' => $processed ) ) );
+			// Evidence only: why the drained job ended where it did.
+			global $wpdb;
+			$diagnostics = array();
+			foreach ( array_unique( array( $wpdb->prefix, $wpdb->base_prefix ) ) as $prefix ) {
+				if ( $prefix . 'datamachine_jobs' === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $prefix . 'datamachine_jobs' ) ) ) ) {
+					$diagnostics['job'] = $wpdb->get_row( $wpdb->prepare( 'SELECT status, status_reason FROM %i WHERE job_id = %d', $prefix . 'datamachine_jobs', $job_id ), ARRAY_A );
+				}
+				if ( $prefix . 'datamachine_logs' === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $prefix . 'datamachine_logs' ) ) ) ) {
+					$diagnostics['logs'] = array_map( static fn( $row ) => $row['level'] . ': ' . $row['message'] . ' ' . substr( (string) $row['context'], 0, 300 ), $wpdb->get_results( $wpdb->prepare( "SELECT level, message, context FROM %i WHERE level IN ('error','warning','critical') ORDER BY id DESC LIMIT 6", $prefix . 'datamachine_logs' ), ARRAY_A ) );
+				}
+			}
+			update_site_option( 'venue_selling_submission', array_merge( get_site_option( 'venue_selling_submission', array() ), array( 'drained_actions' => $processed, 'diagnostics' => $diagnostics ) ) );
 		}
 		return $response;
 	}, 10, 3 );

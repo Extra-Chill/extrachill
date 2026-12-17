@@ -87,7 +87,7 @@ $check( 'connect', 'Finish real Stripe onboarding flow and see active payouts ba
 $submitted = $owner === $actor( 'show-submission' ) && $owner === ( $submission['actor'] ?? 0 ) && 200 === ( $submission['status'] ?? 0 ) && $clean( $text( 'show-submission' ) ) && (bool) $job;
 $check( 'submit-show', 'The owner submits a show and its workflow job is recorded.', $signup ? $submitted : null, array( $text( 'show-submission' ), $submission, $job ) );
 $published = $submitted && $venue_linked && 'publish' === $show->post_status && ( 'publish' === ( $seen['show-submission']['show']['status'] ?? '' ) || $fixture['reviewer'] === $actor( 'published' ) );
-$check( 'publish-show', 'The submitted show goes live at the claimed venue, with staff review if required.', $submitted ? $published : null, array( 'post_status' => $show->post_status ?? null, 'job' => $job, 'drained_actions' => $submission['drained_actions'] ?? null, 'venue_linked' => $venue_linked, 'review_screen' => $text( 'published' ) ) );
+$check( 'publish-show', 'The submitted show goes live at the claimed venue, with staff review if required.', $submitted ? $published : null, array( 'post_status' => $show->post_status ?? null, 'job' => $job, 'drained_actions' => $submission['drained_actions'] ?? null, 'diagnostics' => $submission['diagnostics'] ?? null, 'venue_linked' => $venue_linked, 'review_screen' => $text( 'published' ) ) );
 $setup_ready = $published && $connected;
 foreach ( array( 'zero-price' => '/price|positive/i', 'negative-price' => '/greater|minimum|positive|price/i' ) as $id => $copy ) {
 	$recorded = $seen[ $id ] ?? array();
