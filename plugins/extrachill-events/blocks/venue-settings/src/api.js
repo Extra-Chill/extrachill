@@ -4,27 +4,31 @@
 import apiFetch from '@wordpress/api-fetch';
 import { addQueryArgs } from '@wordpress/url';
 
-const METHODS = {
-	'extrachill/get-venue-profile': 'GET',
-	'extrachill/get-venue-booking-config': 'GET',
-	'extrachill/list-venue-memberships': 'GET',
-	'extrachill/list-venue-invitations': 'GET',
-	'extrachill/list-venue-claims': 'GET',
-	'extrachill/get-venue-booking-activity': 'GET',
-	'extrachill/list-booking-holds': 'GET',
-	'extrachill/list-booking-communications': 'GET',
-	'extrachill/events-calendar': 'GET',
-	'extrachill/get-promoter-link-page': 'GET',
-	'extrachill/get-venue-link-page': 'GET',
-	'extrachill/list-seller-ticket-sales': 'GET',
-	'extrachill/list-venue-door-shows': 'GET',
-	'extrachill/review-venue-claim': 'DELETE',
-	'extrachill/cancel-venue-invitation': 'DELETE',
-	'extrachill/cancel-venue-claim': 'DELETE',
-};
+const abilityMethodsByContext = new WeakMap();
+
+function getAbilityMethods() {
+	// Booking bundles this helper separately. Read the shared server-rendered
+	// context rather than relying on module state initialized by Events' view.
+	const root = document.querySelector(
+		'.ec-venue-settings__root[data-context-id]'
+	);
+	const context = root && document.getElementById( root.dataset.contextId );
+	if ( ! context ) {
+		return {};
+	}
+	if ( ! abilityMethodsByContext.has( context ) ) {
+		try {
+			const { abilityMethods } = JSON.parse( context.textContent );
+			abilityMethodsByContext.set( context, abilityMethods || {} );
+		} catch {
+			abilityMethodsByContext.set( context, {} );
+		}
+	}
+	return abilityMethodsByContext.get( context );
+}
 
 export const runAbility = ( name, input = {} ) => {
-	const method = METHODS[ name ] || 'POST';
+	const method = getAbilityMethods()[ name ] || 'POST';
 	const path = `/wp-abilities/v1/abilities/${ name }/run`;
 
 	if ( method !== 'POST' ) {

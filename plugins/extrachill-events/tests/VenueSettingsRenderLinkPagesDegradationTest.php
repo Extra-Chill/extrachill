@@ -24,5 +24,6 @@ final class VenueSettingsRenderLinkPagesDegradationTest extends TestCase {
 
 		$this->assertSame( 1, $result['venue_count'] );
 		$this->assertSame( 'unavailable', $result['link_page_status'] );
+		$this->assertSame( array( 'extrachill/cancel-show-ticket-sales' => 'DELETE' ), $result['ability_methods'] );
 	}
 }
