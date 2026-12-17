@@ -49,6 +49,7 @@ class CommandRegistry {
 			'extrachill analytics display-preferences'    => Commands\Analytics\DisplayPreferencesCommand::class,
 			'extrachill analytics growth'                 => Commands\Analytics\GrowthCommand::class,
 			'extrachill analytics demand-drill'           => Commands\Analytics\DemandDrillCommand::class,
+			'extrachill analytics account-journey'        => Commands\Analytics\AccountJourneyCommand::class,
 			'extrachill analytics conversion'             => Commands\Analytics\ConversionCommand::class,
 			'extrachill analytics conversion-sources'     => Commands\Analytics\ConversionSourcesCommand::class,
 			'extrachill analytics route-transitions'      => Commands\Analytics\RouteTransitionsCommand::class,

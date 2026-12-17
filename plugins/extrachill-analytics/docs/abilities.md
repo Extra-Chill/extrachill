@@ -140,6 +140,15 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Exposure:** `show_in_rest`: false. API: `/analytics/conversion-map`. CLI: `wp extrachill analytics conversion`.
 - **Side effects:** May populate the shared report cache; does not mutate source analytics.
 
+### `extrachill/get-account-journey`
+
+- **Purpose:** Operator diagnostics for one account. Use aggregate reports for routine reporting.
+- **Input:** Exactly one of `user_id` (positive integer) or `user_login` (string).
+- **Output:** Registration date, source, method, referrer host and trust; earliest retained anonymous pageview, landing and distinct visit days; cross-site session timeline, first notable action, last activity, totals and entry-path milestones. All times are UTC. Sessions split after more than 30 minutes of inactivity and can span sites. `last_active` also considers the account's last-active timestamp, which does not create a session.
+- **Attribution:** Identified events use the account ID. Anonymous events are linked only by the registration cookie; a cookie shared by multiple recorded signups is not stitched. `unattributed` or `no_history` means coverage is missing, not that no visit happened. Milestones are observed signals, not guarantees: for example, attendance uses recorded marks/confirmations, and a repeat submission requires two recorded successful post-signup submissions. Community post events are available only from the introduction of this report, with no historical backfill.
+- **Permission:** `manage_network_options` on multisite, `manage_options` on single-site, or local WP-CLI. Not exposed through REST or MCP. CLI: `wp extrachill analytics account-journey <user> [--format=table|json]`.
+- **Privacy:** The main site's WordPress personal-data exporter and eraser cover account-owned events and anonymous events linked by the registration cookie. Export returns event metadata and curated attribution, not raw payloads. Email recipient-hash requests are still handled by the [email analytics exporter and eraser](email-analytics-privacy.md).
+
 ### `extrachill/get-conversion-sources`
 
 - **Purpose:** Rank acquisition sources by distinct converting visitors. First touch is the earliest non-bot pageview in available network history at or before the visitor's first matching conversion, including pageviews before the conversion window. Source precedence is `utm_source`, then normalized `referrer_host`, then `direct`.

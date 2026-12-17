@@ -289,6 +289,17 @@ zero-result queries. Use `--format=json` for scripted reads. Filter-modal opens
 are recorded separately as the `calendar-filter-open` CTA; query rows require a
 Data Machine calendar that emits query-change detail (Data Machine #4076).
 
+### Analytics — Account Journey (operator use)
+
+```bash
+wp extrachill analytics account-journey 1657
+wp extrachill analytics account-journey example-login --format=json
+```
+
+Pass the account ID or login as the positional argument, not the global
+`--user` flag. This command shows private account-level activity, so use
+aggregate reports for routine reporting and treat its output as personal data.
+
 ### Analytics — Display Preferences
 
 `wp extrachill analytics display-preferences` reads dark/light/unknown splits from
