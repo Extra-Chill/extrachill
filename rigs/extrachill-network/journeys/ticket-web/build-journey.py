@@ -59,7 +59,10 @@ const form = document.querySelector('[data-ticket-checkout]');
 const panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();
 const main = document.querySelector('main') || document.body;
 const anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));
-const titleLink = [...main.querySelectorAll('a[href]')].find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title);
+const mainLinks = [...main.querySelectorAll('a[href]')];
+// Listing rows may prefix the title with date and venue ("Dec 19 — Room — <title>").
+const titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)
+  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));
 const card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');
 const entities = [];
 const collect = node => {

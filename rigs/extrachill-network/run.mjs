@@ -281,6 +281,27 @@ add_filter(
 \t\t$pdo->sqliteCreateFunction( 'SUBSTRING_INDEX', $substring_index, 3 );
 \t}
 } )();
+
+/*
+ * 6. The SQLite translator handles DATE_SUB()/DATE_ADD() but not bare
+ *    "<column> - INTERVAL <expr> HOUR" arithmetic, which the calendar's
+ *    late-night date buckets use. Rewrite it to the equivalent function form.
+ */
+add_filter(
+\t'query',
+\tstatic function ( $query ) {
+\t\tif ( ! is_string( $query ) || false === stripos( $query, 'INTERVAL' ) ) {
+\t\t\treturn $query;
+\t\t}
+\t\treturn preg_replace_callback(
+\t\t\t'/([A-Za-z_][\\w.\`]*)\\s*([-+])\\s*INTERVAL\\s+(\\d+|\\((?:[^()]|\\([^()]*\\))*\\))\\s+(SECOND|MINUTE|HOUR|DAY)\\b/i',
+\t\t\tstatic function ( $m ) {
+\t\t\t\treturn ( '-' === $m[2] ? 'DATE_SUB(' : 'DATE_ADD(' ) . $m[1] . ', INTERVAL ' . $m[3] . ' ' . $m[4] . ')';
+\t\t\t},
+\t\t\t$query
+\t\t);
+\t}
+);
 `;
 }
 
@@ -856,7 +877,7 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
           source: sandboxCompatPath,
           target: `/wordpress/wp-content/mu-plugins/${SANDBOX_COMPAT_MU_PLUGIN_FILENAME}`,
           mode: 'readonly',
-          metadata: { kind: 'extrachill-network-sandbox-compat', generated: true, note: 'http/https URL resolution, Redis-less rate-limiter stores, SQLite advisory-lock answers and SUBSTRING_INDEX; see run.mjs sandboxCompatMuPluginSource.' },
+          metadata: { kind: 'extrachill-network-sandbox-compat', generated: true, note: 'http/https URL resolution, Redis-less rate-limiter stores, SQLite advisory-lock answers, SUBSTRING_INDEX and INTERVAL arithmetic; see run.mjs sandboxCompatMuPluginSource.' },
         },
         {
           type: 'file',
