@@ -13,14 +13,7 @@
  * @var string  $purchase_class Button variant chosen by the checkout renderer.
  */
 defined( 'ABSPATH' ) || exit;
-$currency = strtoupper( $offer['currency'] );
-$decimals = in_array( strtolower( $currency ), array( 'bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga', 'pyg', 'rwf', 'ugx', 'vnd', 'vuv', 'xaf', 'xof', 'xpf' ), true ) ? 0 : 2;
-if ( in_array( strtolower( $currency ), array( 'bhd', 'jod', 'kwd', 'omr', 'tnd' ), true ) ) {
-	$decimals = 3;
-}
-$format_price = static function ( int $minor ) use ( $currency, $decimals ): string {
-	return $currency . ' ' . number_format_i18n( $minor / pow( 10, $decimals ), $decimals );
-};
+$format_price = static fn( int $minor ): string => \ExtraChillEvents\Abilities\TicketTypes::format_price( $minor, $offer['currency'] );
 $code         = is_array( $offer['code'] ?? null ) ? $offer['code'] : null;
 $first_open   = null;
 foreach ( $ticket_types as $ticket_type ) {
@@ -30,7 +23,7 @@ foreach ( $ticket_types as $ticket_type ) {
 	}
 }
 ?>
-<details<?php echo '' !== $entered_code ? ' open' : ''; ?>>
+<details id="buy-tickets"<?php echo '' !== $entered_code ? ' open' : ''; ?>>
 	<summary class="button-secondary"><?php esc_html_e( 'Buy tickets', 'extrachill-events' ); ?></summary>
 	<?php if ( 1 === count( $ticket_types ) ) : ?>
 		<p><?php echo esc_html( $format_price( (int) $ticket_types[0]['unit_price_minor'] ) ); ?>

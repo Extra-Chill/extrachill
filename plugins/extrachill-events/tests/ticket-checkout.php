@@ -71,7 +71,7 @@ $GLOBALS['singular'] = true;
 $_GET = array();
 $GLOBALS['offer'] = array( 'enabled' => true, 'sale_open' => true, 'price_minor' => 2500, 'currency' => 'usd', 'remaining' => 3 );
 $html = render_checkout();
-foreach ( array( 'Buy tickets', 'USD 25.00', '3 remaining', 'max="3"', 'name="quantity"', 'name="name"', 'name="email"', 'cf-turnstile', 'class="button-primary"', 'class="ec-checkbox-row"', 'name="terms_accepted" type="checkbox" value="1" required', 'I agree to the <a href="https://extrachill.com/terms-of-service/"', 'Terms of Service</a>' ) as $expected ) {
+foreach ( array( 'id="buy-tickets"', 'Buy tickets', 'USD 25.00', '3 remaining', 'max="3"', 'name="quantity"', 'name="name"', 'name="email"', 'cf-turnstile', 'class="button-primary"', 'class="ec-checkbox-row"', 'name="terms_accepted" type="checkbox" value="1" required', 'I agree to the <a href="https://extrachill.com/terms-of-service/"', 'Terms of Service</a>' ) as $expected ) {
 	check( str_contains( $html, $expected ), 'Open offer: ' . $expected );
 }
 check( array( array( 'shop', 'GET', '/wp-abilities/v1/abilities/extrachill/get-event-ticket-holds/run', array( 'user_id' => 0, 'query' => array( 'input' => array( 'event' => 42 ) ) ) ) ) === $GLOBALS['owner_calls'], 'Holds read from Shop owner runtime' );

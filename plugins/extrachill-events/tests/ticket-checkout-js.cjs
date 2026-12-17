@@ -9,7 +9,9 @@ async function run( ok, options = {} ) {
 	const button = { disabled: false };
 	const error = { hidden: true };
 	const widget = {};
+	const panel = { open: false };
 	const form = {
+		closest: ( selector ) => selector === 'details#buy-tickets' ? panel : null,
 		dataset: { event: '42' },
 		addEventListener: ( name, callback ) => { submit = callback; },
 		querySelector: ( selector ) => selector.includes( 'button' ) ? button : selector === '.cf-turnstile' ? widget : error,
@@ -28,10 +30,10 @@ async function run( ok, options = {} ) {
 			response.clone = () => response;
 			return response;
 		},
-		window: { location: { assign: ( url ) => { destination = url; } }, turnstile: { reset: ( target ) => { assert.equal( target, widget ); reset = true; } } },
+		window: { location: { hash: options.hash, assign: ( url ) => { destination = url; } }, turnstile: { reset: ( target ) => { assert.equal( target, widget ); reset = true; } } },
 	} );
 	await submit( { preventDefault() {} } );
-	return { requests, destination, button, error, reset };
+	return { requests, destination, button, error, reset, panel };
 }
 ( async () => {
 	// Guest checkout: terms sent, no cookies.
@@ -43,6 +45,11 @@ async function run( ok, options = {} ) {
 	assert.deepEqual( JSON.parse( result.requests[ 0 ].options.body ), { event: 42, quantity: 2, name: 'Buyer', email: 'buyer@example.com', terms_accepted: true, venue_show_updates: false, turnstile_response: 'token' } );
 	assert.equal( result.destination, 'https://checkout.stripe.com/example' );
 	assert.equal( result.button.disabled, true );
+	assert.equal( result.panel.open, false );
+
+	// A listing's purchase link opens the existing checkout disclosure.
+	result = await run( true, { hash: '#buy-tickets' } );
+	assert.equal( result.panel.open, true );
 
 	// A chosen ticket type and code ride along (extrachill#1716).
 	result = await run( true, { fields: { ticket_type: 'vip', code: 'FRIENDS' } } );

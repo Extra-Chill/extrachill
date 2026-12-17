@@ -2,6 +2,12 @@
 ( function () {
 	'use strict';
 	document.querySelectorAll( '[data-ticket-checkout]' ).forEach( function ( form ) {
+		if ( window.location.hash === '#buy-tickets' ) {
+			const panel = form.closest( 'details#buy-tickets' );
+			if ( panel ) {
+				panel.open = true;
+			}
+		}
 		form.addEventListener( 'submit', async function ( event ) {
 			event.preventDefault();
 			const button = form.querySelector( 'button[type="submit"]' );

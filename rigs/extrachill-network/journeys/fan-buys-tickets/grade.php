@@ -3,9 +3,6 @@
 $fixture = get_site_option( 'fan_tickets_fixture', array() );
 $seen = get_site_option( 'fan_tickets_browser', array() );
 $known_findings = array(
-	'calendar-cta' => 2605,
-	'venue-cta' => 2605,
-	'artist-cta' => 2605,
 	'upfront-price' => 2606,
 	'cancel-no-ghost' => 2607,
 	'expiry-copy' => 2608,
@@ -70,7 +67,7 @@ foreach ( $surfaces as $surface => $url ) {
 		&& $inspect( $arrival['url'] ) === $show_url && (int) ( $arrival['event'] ?? 0 ) === $fixture['shows']['main']
 		&& ! empty( $arrival['checkout'] ) && str_contains( $arrival['text'], '20.00' ) && 390 === $arrival['width'] && ! $arrival['loggedIn'];
 	$check( "$surface-discovery", "Find the same show and open its checkout from the $surface on a phone", $reached, array( $card, $arrival ) );
-	$check( "$surface-cta", "The $surface card has a visible ticket CTA and price that open the same checkout", $reached ? ! empty( $card['ctaPrice'] ) : null, $card, $reached && empty( $card['cta'] ) );
+	$check( "$surface-cta", "The $surface card has a visible ticket CTA and price that open the same checkout", $reached ? ! empty( $card['ctaPrice'] ) : null, $card );
 }
 foreach ( array( 'invalid-email' => 'Enter a valid email address', 'invalid-quantity' => 'Choose no more tickets than remain' ) as $id => $task ) {
 	$r = $seen[ $id ] ?? null;

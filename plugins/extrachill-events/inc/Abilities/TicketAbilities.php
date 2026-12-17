@@ -22,6 +22,9 @@ class TicketAbilities {
 	const META_KEY       = '_extrachill_ticket_offer';
 	const CANCELLED_META = '_extrachill_ticket_sales_cancelled';
 
+	/** Maximum number of events in one calendar ticket request. */
+	public const CALENDAR_BATCH_SIZE = 30;
+
 	/**
 	 * Register on the Abilities API init hook.
 	 */
@@ -312,6 +315,41 @@ class TicketAbilities {
 		);
 
 		$this->register_ability(
+			'get-calendar-ticket-offers',
+			'calendar_offers',
+			array(
+				'events' => array(
+					'type'     => 'array',
+					'maxItems' => self::CALENDAR_BATCH_SIZE,
+					'items'    => array(
+						'type'      => array( 'string', 'integer' ),
+						'minLength' => 1,
+						'maxLength' => 200,
+						'minimum'   => 1,
+					),
+				),
+			),
+			array( 'events' ),
+			array(
+				'offers' => array(
+					'type'  => 'array',
+					'items' => array(
+						'type'       => 'object',
+						'properties' => array(
+							'url'   => array( 'type' => 'string' ),
+							'state' => array(
+								'type' => 'string',
+								'enum' => array( 'open', 'sold_out', 'cancelled' ),
+							),
+							'label' => array( 'type' => 'string' ),
+						),
+					),
+				),
+			),
+			true
+		);
+
+		$this->register_ability(
 			'get-event-ticket-seller',
 			'order_seller',
 			array(
@@ -586,6 +624,7 @@ class TicketAbilities {
 	 * @param bool   $is_public Whether anyone may execute it.
 	 */
 	private function register_ability( string $name, string $callback, array $input, array $required, array $output, bool $is_public ): void {
+		// abilities-docs: extrachill/get-calendar-ticket-offers.
 		// abilities-docs: extrachill/get-event-ticket-offer, extrachill/issue-ticket-passes, extrachill/get-ticket-order-status.
 		// abilities-docs: extrachill/revoke-ticket-passes, extrachill/restore-ticket-passes, extrachill/notify-commerce-seller.
 		// abilities-docs: extrachill/resend-ticket-pass-emails, extrachill/get-event-ticket-seller, extrachill/email-recovered-ticket-passes.
@@ -721,6 +760,71 @@ class TicketAbilities {
 			'code'         => $code,
 			'code_invalid' => '' !== $entered && null === $code,
 		);
+	}
+
+	/**
+	 * Read current, public ticket summaries for a bounded batch of calendar cards.
+	 * No code-only types, seller details or advisory checkout holds are returned.
+	 *
+	 * @param array $input Ability input.
+	 * @return array
+	 */
+	public function calendar_offers( array $input ): array {
+		$offers = array();
+		foreach ( array_unique( array_slice( $input['events'], 0, self::CALENDAR_BATCH_SIZE ), SORT_REGULAR ) as $reference ) {
+			$post = $this->resolve( $reference );
+			if ( ! $post || 'publish' !== $post->post_status || ! empty( $post->post_password ) ) {
+				continue;
+			}
+			$id = (int) $post->ID;
+			if ( isset( $offers[ $id ] ) ) {
+				continue;
+			}
+			// Past shows carry no listing offer, whatever their ticket state.
+			if ( ! function_exists( 'datamachine_get_event_timing' ) || 'past' === datamachine_get_event_timing( $id ) ) {
+				continue;
+			}
+			$tickets_enabled = self::settings( $id )['tickets_enabled'];
+			// Seller-cancelled sales, or an imported EventCancelled status on a ticketed show.
+			if ( get_post_meta( $id, self::CANCELLED_META, true ) || ( $tickets_enabled && self::is_cancelled( $id, $post ) ) ) {
+				$offers[ $id ] = array(
+					'url'   => get_permalink( $id ),
+					'state' => 'cancelled',
+					'label' => __( 'Cancelled', 'extrachill-events' ),
+				);
+				continue;
+			}
+			if ( ! $tickets_enabled ) {
+				continue;
+			}
+			$offer = $this->offer( array( 'event' => $id ) );
+			if ( ! is_array( $offer ) || ! $offer['enabled'] ) {
+				continue;
+			}
+			$types     = $offer['ticket_types'];
+			$available = array_filter( $types, static fn( $type ) => 0 !== $type['remaining'] );
+			$prices    = array_column( $available, 'unit_price_minor' );
+			if ( $offer['sale_open'] && $prices ) {
+				$price = TicketTypes::format_price( min( $prices ), $offer['currency'] );
+				$label = min( $prices ) !== max( $prices )
+					/* translators: %s: lowest available ticket price. */
+					? sprintf( __( 'Buy tickets from %s', 'extrachill-events' ), $price )
+					/* translators: %s: ticket price. */
+					: sprintf( __( 'Buy tickets — %s', 'extrachill-events' ), $price );
+				$offers[ $id ] = array(
+					'url'   => $offer['url'],
+					'state' => 'open',
+					'label' => $label,
+				);
+			} elseif ( $types ) {
+				$offers[ $id ] = array(
+					'url'   => $offer['url'],
+					'state' => 'sold_out',
+					'label' => __( 'Sold out', 'extrachill-events' ),
+				);
+			}
+		}
+		return array( 'offers' => array_values( $offers ) );
 	}
 
 	/**
