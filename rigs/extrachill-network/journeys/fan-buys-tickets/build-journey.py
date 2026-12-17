@@ -150,8 +150,9 @@ const root = document.querySelector('main') || document.body;
 const a = [...root.querySelectorAll('a')].find(a => a.getClientRects().length && a.innerText.trim() === title);
 const card = a?.closest('.data-machine-event-item, article, li') || a?.parentElement;
 const cta = [...(card?.querySelectorAll('a,button') || [])].find(el => el.getClientRects().length && /(?:buy|get) tickets|^tickets$/i.test(el.innerText.trim()));
-(cta || a)?.click();
-'''), {'kind': 'waitFor', 'selector': 'body.single-data_machine_events', 'timeout': '60s'}, open_form(), *screen(surface + '-checkout')]
+// With nothing to follow, mark the listing so the step records where the fan is stuck.
+if (cta || a) (cta || a).click(); else document.body.dataset.fanStuck = '1';
+'''), {'kind': 'waitFor', 'selector': 'body.single-data_machine_events, body[data-fan-stuck]', 'timeout': '60s'}, open_form(), *screen(surface + '-checkout')]
     step('discover-' + surface, actions)
 
 step('validation', [*from_calendar(), open_form(), *enter('not-an-email'), click(BUY),
