@@ -4,6 +4,7 @@ use ExtraChillEvents\Abilities\TicketAbilities;
 use ExtraChillEvents\Core\RsvpPassesTable;
 
 require_once dirname( __DIR__, 3 ) . '/inc/core/ticket-checkout.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/page-cache.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-pass-service.php';
 class WP_Term {
 	public $slug = 'lofi';
@@ -63,6 +64,7 @@ function get_post( $id ) { return (object) array(
 function get_permalink( $id ) { return 'https://events.test/' . $id; }
 function get_page_by_path( $slug ) { return 'test-show' === $slug ? get_post( 10 ) : null; }
 function number_format_i18n( $number, $decimals = 0 ) { return number_format( $number, $decimals ); }
+function get_post_type( $id ) { return 10 === (int) $id ? 'data_machine_events' : 'post'; }
 function extrachill_events_get_perk_capacity( $id ) { return 3; }
 function ec_get_blog_id( $site ) { return 'events' === $site ? 7 : 8; }
 function ec_get_site_url( $site ) { return 'https://' . $site . '.test'; }
@@ -241,6 +243,67 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 	private function issue( $quantity = 2, $key = 'key', $order = 'cs_123' ) {
 		return RsvpPassesTable::issue_tickets( 10, $quantity, 3, 0, 'Guest', $key, $order, 'pi_123' );
 	}
+	public function test_ticket_metadata_changes_purge_only_the_event(): void {
+		$purged = array();
+		$record = static function ( int $event_id ) use ( &$purged ): void {
+			$purged[] = $event_id;
+		};
+		add_action( 'extrachill_cache_purge_post', $record );
+		try {
+			foreach ( array( 'added_post_meta', 'updated_post_meta', 'deleted_post_meta' ) as $hook ) {
+				$meta_ids = 'deleted_post_meta' === $hook ? array( 123 ) : 123;
+				foreach ( array( TicketAbilities::META_KEY, TicketAbilities::CANCELLED_META ) as $key ) {
+					$purged = array();
+					do_action( $hook, $meta_ids, '10', $key, '1' );
+					$this->assertSame( array( 10 ), $purged, "$hook: $key" );
+				}
+			}
+			$purged = array();
+			do_action( 'updated_post_meta', 123, 10, '_unrelated', '1' );
+			do_action( 'updated_post_meta', 123, 11, TicketAbilities::META_KEY, array() );
+			$this->assertSame( array(), $purged );
+		} finally {
+			remove_action( 'extrachill_cache_purge_post', $record );
+		}
+	}
+
+	public function test_ticket_inventory_purges_after_committed_changes_only(): void {
+		$GLOBALS['ticket_meta'][10][TicketAbilities::META_KEY]['ticket_quantity'] = 1;
+		$purged = array();
+		$record = function ( int $event_id ) use ( &$purged ): void {
+			$this->assertFalse( $GLOBALS['wpdb']->in_transaction );
+			$this->assertFalse( $GLOBALS['wpdb']->capacity_locked );
+			$this->assertFalse( $GLOBALS['wpdb']->key_locked );
+			$offer    = ( new TicketAbilities() )->offer( array( 'event' => $event_id ) );
+			$purged[] = array( $event_id, $offer['remaining'], $offer['sale_open'] );
+		};
+		add_action( 'extrachill_cache_purge_post', $record );
+		try {
+			$GLOBALS['wpdb']->fail_insert = true;
+			$this->assertInstanceOf( WP_Error::class, RsvpPassesTable::issue_tickets( 10, 2, 0, 0, 'Guest', 'failed', 'cs_failed', 'pi_failed' ) );
+			$this->assertSame( array(), $purged );
+			$this->assertSame( array(), $GLOBALS['wpdb']->rows );
+			$GLOBALS['wpdb']->fail_insert = false;
+
+			$this->assertCount( 1, RsvpPassesTable::issue_tickets( 10, 1, 0, 1, 'Guest', 'key', 'cs_123', 'pi_123' ) );
+			$this->assertCount( 1, RsvpPassesTable::issue_tickets( 10, 1, 0, 1, 'Guest', 'key', 'cs_123', 'pi_123' ) );
+			$this->assertNull( RsvpPassesTable::issue_tickets( 10, 1, 0, 1, 'Guest', 'other', 'cs_other', 'pi_other' ) );
+			$this->assertSame( array( array( 10, 0, false ) ), $purged );
+
+			$this->assertSame( array( 'revoked' => 1 ), RsvpPassesTable::revoke_ticket_order( 'cs_123', 'seller_refund' ) );
+			$this->assertSame( array( 'revoked' => 0 ), RsvpPassesTable::revoke_ticket_order( 'cs_123', 'seller_refund' ) );
+			$this->assertSame( array( array( 10, 0, false ), array( 10, 1, true ) ), $purged );
+
+			$this->assertCount( 1, $this->issue( 1, 'other', 'cs_other' ) );
+			$this->assertSame( array( 'revoked' => 1 ), RsvpPassesTable::revoke_ticket_order( 'cs_other', 'dispute' ) );
+			$this->assertSame( 1, RsvpPassesTable::restore_ticket_order( 'cs_other', 'dispute' )['restored'] );
+			$this->assertSame( 0, RsvpPassesTable::restore_ticket_order( 'cs_other', 'dispute' )['restored'] );
+			$this->assertSame( array( array( 10, 0, false ), array( 10, 1, true ), array( 10, 0, false ), array( 10, 1, true ), array( 10, 0, false ) ), $purged );
+		} finally {
+			remove_action( 'extrachill_cache_purge_post', $record );
+		}
+	}
+
 	public function test_offer_and_defaults(): void {
 		$offer = ( new TicketAbilities() )->offer( array( 'event' => 10 ) );
 		$this->assertSame( 1500, $offer['price_minor'] );

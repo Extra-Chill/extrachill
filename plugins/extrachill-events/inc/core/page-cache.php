@@ -5,12 +5,34 @@
  * @package ExtraChillEvents
  */
 
+use ExtraChillEvents\Abilities\TicketAbilities;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
 add_filter( 'extrachill_cache_post_change_urls', 'extrachill_events_cache_invalidation_urls', 10, 3 );
 add_action( 'extrachill_events_venue_booking_config_updated', 'extrachill_events_purge_booking_archive_cache', 10, 1 );
+
+/**
+ * Purge cached event pages when ticket settings or cancellation change.
+ *
+ * @param int|int[] $meta_ids Metadata row ID(s).
+ * @param int       $post_id  Changed post ID.
+ * @param string    $meta_key Changed metadata key.
+ */
+function extrachill_events_purge_ticket_offer_cache( $meta_ids, $post_id, $meta_key ): void {
+	if ( ! class_exists( TicketAbilities::class ) || ! in_array( $meta_key, array( TicketAbilities::META_KEY, TicketAbilities::CANCELLED_META ), true ) ) {
+		return;
+	}
+
+	if ( 'data_machine_events' === get_post_type( $post_id ) ) {
+		do_action( 'extrachill_cache_purge_post', (int) $post_id );
+	}
+}
+add_action( 'added_post_meta', 'extrachill_events_purge_ticket_offer_cache', 20, 3 );
+add_action( 'updated_post_meta', 'extrachill_events_purge_ticket_offer_cache', 20, 3 );
+add_action( 'deleted_post_meta', 'extrachill_events_purge_ticket_offer_cache', 20, 3 );
 
 /**
  * Purge an artist archive when its public links change without a term edit.

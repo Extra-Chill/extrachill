@@ -277,6 +277,11 @@ if ( ! function_exists( 'extrachill_cache_delete_url' ) ) {
 	/**
 	 * Delete desktop and mobile cache variants for one absolute URL.
 	 *
+	 * Entries are keyed by the scheme of the request that stored them, while
+	 * the purging request builds URLs with its own scheme (home_url() follows
+	 * is_ssl()). Delete both the http and https variants so a purge issued
+	 * from an HTTPS loopback or an HTTP request clears the same page.
+	 *
 	 * @param string $url     Absolute URL.
 	 * @param int    $blog_id Blog ID.
 	 * @return int Number of files deleted.
@@ -287,11 +292,20 @@ if ( ! function_exists( 'extrachill_cache_delete_url' ) ) {
 			return 0;
 		}
 
+		$identities = array( $identity );
+		if ( 0 === strpos( $identity, 'https://' ) ) {
+			$identities[] = 'http://' . substr( $identity, 8 );
+		} elseif ( 0 === strpos( $identity, 'http://' ) ) {
+			$identities[] = 'https://' . substr( $identity, 7 );
+		}
+
 		$deleted = 0;
-		foreach ( array( 'desktop', 'mobile' ) as $device ) {
-			$path = extrachill_cache_file_path( extrachill_cache_key( $identity, $device ), $blog_id );
-			if ( is_file( $path ) && @unlink( $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.unlink_unlink -- Targeted local cache invalidation; a concurrent miss is harmless.
-				++$deleted;
+		foreach ( $identities as $scheme_identity ) {
+			foreach ( array( 'desktop', 'mobile' ) as $device ) {
+				$path = extrachill_cache_file_path( extrachill_cache_key( $scheme_identity, $device ), $blog_id );
+				if ( is_file( $path ) && @unlink( $path ) ) { // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged,WordPress.WP.AlternativeFunctions.unlink_unlink -- Targeted local cache invalidation; a concurrent miss is harmless.
+					++$deleted;
+				}
 			}
 		}
 

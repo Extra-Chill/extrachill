@@ -65,5 +65,20 @@ foreach ( array( 'desktop', 'mobile' ) as $device ) {
 	extrachill_cache_identity_test_assert_same( false, extrachill_cache_read( $key, 13, 60 ), 'no-slash request misses after canonical purge' );
 }
 
+// A page stored by an HTTP request is purged by an HTTPS caller (home_url() follows is_ssl()), and vice versa.
+$http_identity = 'http://events.extrachill.com/events/show/';
+foreach ( array( 'desktop', 'mobile' ) as $device ) {
+	extrachill_cache_write( extrachill_cache_key( $http_identity, $device ), '<html>cached event</html>', array(), 13 );
+}
+extrachill_cache_write( extrachill_cache_key( 'https://events.extrachill.com/events/show/', 'desktop' ), '<html>cached event</html>', array(), 13 );
+extrachill_cache_write( extrachill_cache_key( 'http://events.extrachill.com/events/other/', 'desktop' ), '<html>other event</html>', array(), 13 );
+extrachill_cache_identity_test_assert_same( 3, extrachill_cache_delete_url( 'https://events.extrachill.com/events/show/', 13 ), 'purge deletes the page under both schemes' );
+foreach ( array( 'desktop', 'mobile' ) as $device ) {
+	extrachill_cache_identity_test_assert_same( false, extrachill_cache_read( extrachill_cache_key( $http_identity, $device ), 13, 60 ), 'http variant misses after an https purge' );
+}
+extrachill_cache_identity_test_assert_same( true, is_array( extrachill_cache_read( extrachill_cache_key( 'http://events.extrachill.com/events/other/', 'desktop' ), 13, 60 ) ), 'other pages stay cached' );
+extrachill_cache_write( extrachill_cache_key( 'https://events.extrachill.com/events/show/', 'mobile' ), '<html>cached event</html>', array(), 13 );
+extrachill_cache_identity_test_assert_same( 1, extrachill_cache_delete_url( 'http://events.extrachill.com/events/show', 13 ), 'an http purge deletes the https variant' );
+
 extrachill_cache_rrmdir( EXTRACHILL_CACHE_DIR );
 fwrite( STDOUT, "All URL identity tests passed.\n" );
