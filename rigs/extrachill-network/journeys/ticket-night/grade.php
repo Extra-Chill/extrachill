@@ -92,10 +92,11 @@ foreach ( array( 'use-code', 'hold-last', 'seller-checkout', 'dashboard-checkout
 
 $seller = $seen['seller-after-refund'] ?? array();
 $seller_action = $seen['seller-refund-ui'] ?? null;
+// The Stripe SDK form-encodes booleans, so Stripe receives "true".
 $stripe_refunds = static fn( $r ) => array_values( array_filter( $r['stripe'] ?? array(), static fn( $call ) => 'POST /v1/refunds' === $call['call'] ) );
 $refunds = $stripe_refunds( $seller );
 $check( 'venue-tickets', 'Venue Settings lists the ticketed show.', $seen['venue-tickets'] ?? null );
-$check( 'seller-refund', 'Seller refund revokes the pass, returns the application fee and records one WooCommerce refund.', ! $all_status( $seen['seller-complete'] ?? null, 'active' ) ? null : ( $is2xx( $seller_action ) && 'refunded' === ( $seller['order'] ?? '' ) && 1 === $seller['refunds'] && $all_status( $seller, 'revoked' ) && 1 === count( $refunds ) && true === ( $refunds[0]['params']['refund_application_fee'] ?? false ) ), array( $seller_action, $seller ) );
+$check( 'seller-refund', 'Seller refund revokes the pass, returns the application fee and records one WooCommerce refund.', ! $all_status( $seen['seller-complete'] ?? null, 'active' ) ? null : ( $is2xx( $seller_action ) && 'refunded' === ( $seller['order'] ?? '' ) && 1 === $seller['refunds'] && $all_status( $seller, 'revoked' ) && 1 === count( $refunds ) && in_array( $refunds[0]['params']['refund_application_fee'] ?? null, array( true, 'true' ), true ) ), array( $seller_action, $seller ) );
 $refused = $seen['main-seller-refund'] ?? null;
 $check( 'checked-in-refund', 'Seller cannot refund an admitted buyer.', empty( $redeemed ) || $skip( $refused ) ? null : 'ticket_already_redeemed' === ( $refused['body']['code'] ?? '' ), $refused );
 $dashboard = $seen['dashboard-refund'] ?? null;
