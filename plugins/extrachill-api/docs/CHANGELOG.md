@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.74.1] - 2026-12-17
+
+### Fixed
+- reject overlong buyer names and refund failed issuance
+
 ## [0.74.0] - 2026-12-11
 
 ### Added
