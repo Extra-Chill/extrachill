@@ -213,6 +213,7 @@ function get_blog_option( $blog_id, $key, $default_value = false ) {
 }
 // Fee rates are a network setting owned by extrachill-network.
 require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/commerce/fee-settings.php';
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/commerce/ticket-service-contract.php';
 require_once dirname( __DIR__ ) . '/inc/core/commerce-fees.php';
 require_once dirname( __DIR__ ) . '/inc/shipping/shipping-recovery.php';
 require_once dirname( __DIR__ ) . '/inc/shipping/label-parcel.php';
