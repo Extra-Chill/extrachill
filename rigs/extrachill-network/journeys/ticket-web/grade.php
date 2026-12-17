@@ -7,7 +7,6 @@ if ( ! $f ) {
 $seen = get_site_option( 'ticket_web_browser', array() );
 // Only pin exact, observed failure signatures with their own open issue.
 $known_findings = array(
-	'fees-and-next-step' => 2606,
 	'cancelled-partner' => 2610,
 	'cancelled-schema' => 2610,
 	'initial-share-state' => 2615,

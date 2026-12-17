@@ -51,6 +51,56 @@ function extrachill_shop_register_ticket_abilities() {
 			),
 		),
 	) );
+	wp_register_ability( 'extrachill/get-ticket-checkout-prices', array(
+		'label'               => 'Get ticket checkout prices',
+		'description'         => 'Read the subtotal, service fee and total by ticket type and quantity.',
+		'category'            => 'extrachill-shop',
+		'input_schema'        => array(
+			'type'                 => 'object',
+			'required'             => array( 'event' ),
+			'properties'           => array(
+				'event' => array(
+					'type'    => 'integer',
+					'minimum' => 1,
+				),
+				'code'  => array(
+					'type'      => 'string',
+					'maxLength' => 32,
+				),
+			),
+			'additionalProperties' => false,
+		),
+		'output_schema'       => array(
+			'type'       => 'object',
+			'required'   => array( 'currency', 'prices' ),
+			'properties' => array(
+				'currency' => array( 'type' => 'string' ),
+				'prices'   => array(
+					'type'  => 'array',
+					'items' => array(
+						'type'       => 'object',
+						'properties' => array(
+							'ticket_type'       => array( 'type' => 'string' ),
+							'quantity'          => array( 'type' => 'integer' ),
+							'subtotal_minor'    => array( 'type' => 'integer' ),
+							'service_fee_minor' => array( 'type' => 'integer' ),
+							'total_minor'       => array( 'type' => 'integer' ),
+							'price_key'         => array( 'type' => 'string' ),
+						),
+					),
+				),
+			),
+		),
+		'permission_callback' => '__return_true',
+		'execute_callback'    => 'extrachill_shop_get_ticket_checkout_prices',
+		'meta'                => array(
+			'show_in_rest' => true,
+			'annotations'  => array(
+				'readonly'   => true,
+				'idempotent' => true,
+			),
+		),
+	) );
 	wp_register_ability( 'extrachill/start-ticket-checkout', array(
 		'label'               => 'Start ticket checkout',
 		'description'         => 'Start seller-settled Stripe ticket checkout.',
@@ -93,6 +143,11 @@ function extrachill_shop_register_ticket_abilities() {
 					'type'        => 'string',
 					'maxLength'   => 32,
 					'description' => 'Discount or access code the buyer entered.',
+				),
+				'expected_price'     => array(
+					'type'        => 'string',
+					'maxLength'   => 64,
+					'description' => 'Price key from the displayed breakdown.',
 				),
 			),
 			'additionalProperties' => false,
