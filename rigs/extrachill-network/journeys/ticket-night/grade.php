@@ -151,6 +151,7 @@ if ( $missing ) {
 foreach ( array( 'setup-url', 'probe_' . ( $fixture['events'] ?? 0 ) ) as $diag ) {
 	printf( "TICKET_NIGHT_DIAG %s %s\n", $diag, wp_json_encode( $seen[ $diag ] ?? null ) );
 }
+printf( "TICKET_NIGHT_DIAG loopback_errors %s\n", wp_json_encode( array_slice( get_site_option( 'ticket_night_loopback_errors', array() ), 0, 30 ) ) );
 $counts = array_count_values( array_column( $results, 'outcome' ) );
 printf( "EXTRACHILL_JOURNEY_RESULT:%s\n", base64_encode( wp_json_encode( array(
 	'schema' => 'extrachill-network/journey-result/ticket-night/v1', 'results' => $results,
