@@ -93,6 +93,9 @@ step('staff-approves-claim', EVENTS, [link('claims'), wait(f'li:has-text("{VENUE
 PAYOUT_ENTRY = 'a:text-is("Set up payouts"), a:text-is("Connect payouts"), button:text-is("Set up payouts"), button:text-is("Connect payouts")'
 WORKSPACE = '.ec-venue-settings__shell'
 TICKET_PANEL = f'{WORKSPACE} .ec-panel-header__title:text-is("Ticket sales")'
+# Payout status loads from Shop after the sales list renders; every outcome
+# (ready, not ready, unknown) renders one of these messages.
+PAYOUT_STATUS = f'{WORKSPACE} :text-matches("Payouts are ready|Payouts aren.t set up yet|Could not confirm payout status")'
 
 step('venue-settings-before-payouts', EVENTS, login(SHOP) + login(EVENTS) + [link('settings'),
      wait(WORKSPACE), wait(f'{WORKSPACE} .ec-panel-header__title:text-is("Claim your venue"), {TICKET_PANEL}, {WORKSPACE} .ec-panel-header__title:text-is("Memberships")'),
@@ -102,7 +105,7 @@ step('venue-settings-before-payouts', EVENTS, login(SHOP) + login(EVENTS) + [lin
 step('connect-payouts', EVENTS, login(SHOP) + login(EVENTS) + [link('settings'), click(PAYOUT_ENTRY),
      click('#ec-asm-seller-agreement'), click('button:has-text("Connect payouts")'),
      click('button:has-text("Finish payout setup")'), wait('body.logged-in'), observe('stripe-return'),
-     link('settings'), wait(TICKET_PANEL), observe('payouts-connected'), shot('04-connected')])
+     link('settings'), wait(TICKET_PANEL), wait(PAYOUT_STATUS), observe('payouts-connected'), shot('04-connected')])
 
 step('submit-show', EVENTS, login(EVENTS) + [nav(EVENTS, '/submit/'),
      js(f'''for (const [field, value] of [['contact_name', {json.dumps(VENUE)}], ['contact_email', {json.dumps(EMAIL)}]]) {{

@@ -24,6 +24,13 @@ final class VenueSettingsRenderLinkPagesDegradationTest extends TestCase {
 
 		$this->assertSame( 1, $result['venue_count'] );
 		$this->assertSame( 'unavailable', $result['link_page_status'] );
-		$this->assertSame( array( 'extrachill/cancel-show-ticket-sales' => 'DELETE' ), $result['ability_methods'] );
+		// Owners without a local role still need methods for the REST runner.
+		$this->assertSame(
+			array(
+				'extrachill/list-seller-ticket-sales' => 'GET',
+				'extrachill/cancel-show-ticket-sales' => 'DELETE',
+			),
+			$result['ability_methods']
+		);
 	}
 }

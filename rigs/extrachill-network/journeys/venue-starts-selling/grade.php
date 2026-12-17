@@ -2,7 +2,7 @@
 /** Judge UI observations against current DB state, checkpoints and fake provider activity. */
 $fixture = get_site_option( 'venue_selling_fixture' );
 $seen = get_site_option( 'venue_selling_browser', array() );
-$known_findings = array( 'owner-access' => 2603, 'payout-entry' => 2602, 'zero-price' => 2602, 'sales-summary' => 2612, 'disable-with-sales' => 2613 );
+$known_findings = array( 'zero-price' => 2602, 'sales-summary' => 2612, 'disable-with-sales' => 2613 );
 $results = $regressions = $unpin = array();
 // Prerequisites, used only to attribute a skip to the case that blocked it.
 $requires = array(
@@ -62,6 +62,7 @@ $membership_repo = new \ExtraChillEvents\Core\VenueMembershipRepository();
 $member = $membership_repo->get_active( $venue, $fixture['member'] );
 $membership = $owner ? $membership_repo->get_active( $venue, $owner ) : null;
 $can_finance = $owner && user_can( $owner, 'ec_manage_venue_finances', $venue );
+$is_staff = $owner && ( user_can( $owner, 'access_events_admin' ) || user_can( $owner, 'manage_options' ) );
 $member_finance = user_can( $fixture['member'], 'ec_manage_venue_finances', $venue );
 $claims = \ExtraChill\Users\Teams\TeamMembershipRepository::claims_table();
 $claim = $owner ? $wpdb->get_row( $wpdb->prepare( 'SELECT status, reviewed_by_user_id FROM %i WHERE team_type = %s AND team_id = %d AND claimant_user_id = %d', $claims, 'venue', $venue, $owner ), ARRAY_A ) : null;
@@ -99,8 +100,8 @@ $claimed = $signup && $owner === $actor( 'claim' ) && $owner === $actor( 'venue-
 $check( 'claim', 'Find the scraped venue and submit a claim with a clear next step.', $signup ? $claimed : null, array( $text( 'claim' ), $claim ) );
 $approved = $claimed && $actor( 'approved' ) === $fixture['reviewer'] && 'true' === $text( 'approved' ) && 'approved' === ( $claim['status'] ?? '' ) && $fixture['reviewer'] === (int) ( $claim['reviewed_by_user_id'] ?? 0 ) && is_array( $membership ) && ! empty( $membership['is_owner'] );
 $check( 'approval', 'Staff approval persists an active owner membership.', $claimed ? $approved : null, array( $text( 'approved' ), $claim, $membership ) );
-$workspace = $approved && $owner === $actor( 'workspace' ) && str_contains( $text( 'workspace' ), 'Ticket sales' ) && $can_finance;
-$check( 'owner-access', 'The approved owner can manage the venue’s ticket finances without a staff role.', $approved ? $workspace : null, array( 'can_finance' => $can_finance, 'actor' => $actor( 'workspace' ), 'screen' => $text( 'workspace' ) ), $approved && $owner === $actor( 'workspace' ) && ! $can_finance && ! str_contains( $text( 'workspace' ), 'Ticket sales' ) );
+$workspace = $approved && $owner === $actor( 'workspace' ) && str_contains( $text( 'workspace' ), 'Ticket sales' ) && $can_finance && ! $is_staff;
+$check( 'owner-access', 'The approved owner can manage the venue’s ticket finances without a staff role.', $approved ? $workspace : null, array( 'can_finance' => $can_finance, 'is_staff' => $is_staff, 'actor' => $actor( 'workspace' ), 'screen' => $text( 'workspace' ) ) );
 $entry = $owner === $actor( 'payout-entry' ) && $clean( $text( 'payout-entry' ) ) && (bool) preg_match( '/payout|payment/i', $text( 'payout-entry' ) );
 $check( 'payout-entry', 'The Tickets tab offers a clear way to connect payouts before selling.', $workspace ? $entry : null, $text( 'workspace' ), $workspace && ! preg_match( '/(?:connect|set up) payouts/i', $text( 'workspace' ) ) );
 $connected = $entry && $owner === $actor( 'payouts-connected' ) && $account_webhook >= 200 && $account_webhook < 300 && ! empty( $account['payouts_enabled'] ) && 'active' === ( $record['status'] ?? '' ) && VENUE_SELLING_ACCOUNT === ( $record['account_id'] ?? '' ) && VENUE_SELLING_ACCOUNT === ( $link['account'] ?? '' ) && 'account_onboarding' === ( $link['type'] ?? '' ) && preg_match( '/payouts?.{0,30}(?:active|connected|ready|enabled)/i', $text( 'payouts-connected' ) );

@@ -1350,10 +1350,13 @@ final class PromoterAuthorityTest extends TestCase {
 	public function test_workspace_direct_venue_owner_has_empty_legacy_relationships(): void {
 		$this->bootstrap_promoter_workspace_fixtures();
 		$this->set_current_user( 4 );
-		$result = ( new PromoterWorkspace() )->resolve( 'venue:200' );
+		unset( $GLOBALS['venue_membership_test']['team_access'][4], $GLOBALS['promoter_test']['team_access'][4] );
+		$this->assertFalse( user_can( 4, TeamAuthorization::ACCESS_CAPABILITY ) );
+		$result = ( new PromoterWorkspace( null, null, false ) )->resolve_for_user( 4, 'venue:200' );
 
 		$this->assertSame( 'active', $result['selection']['state'] );
 		$this->assertTrue( $result['venue']['is_owner'] );
+		$this->assertSame( TeamAuthorization::actions( 'venue' ), $result['venue']['permissions'] );
 		$this->assertSame( array(), $result['promoter_relationships'] );
 	}
 
