@@ -382,7 +382,7 @@ Registration: [`TicketSettlementAbilities.php`](../inc/Abilities/TicketSettlemen
 Shared rules:
 
 - **Permission:** Booking authorization (`ec_access_venue`) for reads, sales recording and CSV import. **Finance authorization** below means the same check with `ec_manage_venue_finances`. The services repeat the check internally.
-- **Exposure:** `show_in_rest: true`; annotations mark reads read-only and writes destructive. API/CLI none found.
+- **Exposure:** `show_in_rest: true`; annotations mark reads read-only and writes destructive, except checkout sales recording. API/CLI none found.
 - **Report object:** the strict sales-report projection: integer `id`, `booking_id`, `event_id`, `venue_term_id`; nullable `ticket_source_id`, `evidence_attachment_id`, `corrects_report_id`; `provider`, `external_report_id`, `source_type` (`manual`, `csv_certified`, `extrachill_checkout`), `period_start`, `period_end`; signed integers `tickets_sold`, `tickets_refunded`, `gross_minor`, `fees_minor`, `tax_minor`, `refunds_minor`, `net_minor`; `currency`; `source` redacted to `{redacted, attachment_id?, row?}`; `request_hash`, `created_by_user_id`, `created_at`.
 - **Settlement object:** the frozen settlement: ids, `status` (`finalized`, `paid`, `void`), `version`, `booking_version`, `basis`, `basis_points`, `currency`, `formula_version` (1–3), `included_report_ids`, `evidence_hash`, `integrity_hash`, `basis_amount_minor`, `adjustment_minor`, `amount_due_minor`, finalizer, nullable paid/void audit fields, timestamps.
 - **Paging input:** **Required:** `booking_id`. Optional: `limit` (1–200), `offset` (0–100000).
@@ -393,7 +393,7 @@ Shared rules:
 - **Input:** **Required:** `event_id` (integer), `external_report_id`, `order_reference` (strings, 1–191), `period_start` (string), `currency` (three letters), `tickets_sold`, `gross_minor`, `fees_minor` (integers).
 - **Output:** `{recorded: boolean}`; `false` when no booking is linked to the event.
 - **Permission:** Verified cross-site ticket service grant (`extrachill_events_ticket_has_service_authority()`), not a user capability.
-- **Exposure:** `show_in_rest: true`; called by the shop's Stripe ticket handlers through `extrachill_shop_execute_ticket_owner_ability()`.
+- **Exposure:** `show_in_rest: true`; a non-destructive, idempotent `POST` called by the shop's Stripe ticket handlers through `extrachill_shop_execute_ticket_owner_ability()`.
 - **Side effects:** Appends an `extrachill_checkout` report (provider `extrachill`, net = gross − fees). Exact retries return the prior report.
 
 ### `extrachill/register-booking-ticket-source`

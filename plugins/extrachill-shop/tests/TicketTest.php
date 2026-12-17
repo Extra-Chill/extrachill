@@ -230,6 +230,7 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		extrachill_shop_refund_ticket_order( array( 'order_reference' => 'cs_ticket' ) );
 		$calls = array_values( array_filter( $GLOBALS['test_owner_calls'], static fn( $call ) => str_contains( $call['route'], 'record-checkout-ticket-sales' ) ) );
 		$this->assertCount( 2, $calls );
+		$this->assertSame( array( 'POST', 'POST' ), array_column( $calls, 'method' ) );
 		$this->assertSame( 'cs_ticket', $calls[0]['args']['body']['input']['external_report_id'] );
 		$this->assertSame( 2297, $calls[0]['args']['body']['input']['gross_minor'] );
 		$this->assertSame( 200, $calls[0]['args']['body']['input']['fees_minor'] );
@@ -1185,7 +1186,6 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$grants = extrachill_shop_register_ticket_source_grants( array() );
 		$this->assertCount( 8, $grants );
 		foreach ( $grants as $grant ) {
-			$this->assertSame( 'POST', $grant['method'] );
 			$this->assertSame( 'events.extrachill.com', $grant['target_host'] );
 			$this->assertSame( 'extrachill/events:tickets', $grant['scope'] );
 		}
@@ -1283,7 +1283,7 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$this->assertTrue( extrachill_shop_route_webhook_event( $this->dispute() ) );
 		$this->assertCount( 1, $GLOBALS['test_owner_calls'] );
 		$this->assertStringContainsString( 'revoke-ticket-passes', $GLOBALS['test_owner_calls'][0]['route'] );
-		$this->assertSame( 'dispute', $GLOBALS['test_owner_calls'][0]['args']['body']['input']['reason'] );
+		$this->assertSame( 'dispute', $GLOBALS['test_owner_calls'][0]['args']['query']['input']['reason'] );
 		$order = $this->order();
 		$this->assertSame( 'on-hold', $order->get_status() );
 		$this->assertSame( 'disputed', extrachill_shop_ticket_order_state( $order ) );

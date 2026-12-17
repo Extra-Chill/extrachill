@@ -91,10 +91,11 @@ function extrachill_network_boot_integrations_provider() {
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/NetworkStats/helpers.php';
 }
 
-/** Boot optional commerce authentication adapters. */
+/** Boot commerce authentication adapters, fee settings, and the ticket service contract. */
 function extrachill_network_boot_commerce_provider() {
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/commerce/auth/bootstrap.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/commerce/fee-settings.php';
+	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/commerce/ticket-service-contract.php';
 }
 
 /** Boot theme, linking, asset, and generated-media presentation features. */
