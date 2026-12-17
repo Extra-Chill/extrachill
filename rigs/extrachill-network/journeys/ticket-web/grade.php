@@ -10,9 +10,6 @@ $known_findings = array(
 	'fees-and-next-step' => 2606,
 	'cancelled-partner' => 2610,
 	'cancelled-schema' => 2610,
-	'initial-schema' => 2611,
-	'repriced-schema' => 2611,
-	'sold-out-schema' => 2611,
 	'initial-share-state' => 2615,
 	'repriced-share-state' => 2615,
 	'sold-out-share-state' => 2615,
@@ -140,7 +137,7 @@ foreach ( array( 'initial' => 2000, 'repriced' => 3000, 'sold-out' => 3000, 'can
 		isset( $offer['price'] ) && (int) round( 100 * (float) $offer['price'] ) === $minor && 'USD' === ( $offer['priceCurrency'] ?? '' )
 		&& $same( $offer['url'] ?? null, $event ) && ( $open ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut' ) === ( $offer['availability'] ?? '' )
 	);
-	$check( "$phase-schema", 'Event JSON-LD gives the current price, currency, availability and checkout URL, or EventCancelled.', $phase_ready ? $schema_ok : null, $entity, 'https://schema.org/EventScheduled' === ( $entity['eventStatus'] ?? '' ) && ( 'cancelled' === $phase || ! isset( $entity['offers'] ) ) );
+	$check( "$phase-schema", 'Event JSON-LD gives the current price, currency, availability and checkout URL, or EventCancelled.', $phase_ready ? $schema_ok : null, $entity, 'cancelled' === $phase && 'https://schema.org/EventScheduled' === ( $entity['eventStatus'] ?? '' ) );
 	$check( "$phase-sitemap", 'The upcoming event sitemap points to the same canonical show.', 200 === ( $m['sitemapStatus'] ?? 0 ) && $same( $m['sitemapURL'] ?? null, $event ), $m['sitemapURL'] ?? null );
 	$og = $e['og'] ?? array();
 	$check( "$phase-share", 'The share card has the correct title, canonical URL and a loadable image.', str_contains( $og['og:title'] ?? '', $title ) && $same( $og['og:url'] ?? null, $event ) && true === ( $e['image'] ?? null ), $og );

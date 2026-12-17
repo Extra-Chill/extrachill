@@ -72,6 +72,54 @@ final class PublicEventSchemaTest extends TestCase {
 		$this->assertSame( $graph[0], $schema );
 	}
 
+	public function test_page_schema_reflects_the_current_native_offer_without_authored_ticket_fields(): void {
+		$post = $this->event(
+			array( 'post_content' => '<!-- wp:data-machine-events/event-details {"startDate":"2026-09-19"} /-->' )
+		);
+		$GLOBALS['ec_seo_test_is_singular']    = true;
+		$GLOBALS['ec_seo_test_queried_object'] = $post;
+
+		$hook     = 'data_machine_events_offer_schema';
+		$previous = $GLOBALS['ec_seo_test_filters'][ $hook ] ?? null;
+		$offer    = array(
+			'@type'         => 'Offer',
+			'url'           => $post->permalink,
+			'price'         => 20.0,
+			'priceCurrency' => 'USD',
+			'availability'  => 'https://schema.org/InStock',
+		);
+
+		// Stand in for the Events-owned offer provider; the SEO graph must invoke it on each build.
+		add_filter(
+			$hook,
+			function ( array $authored, int $post_id, array $attrs ) use ( $post, &$offer ): array {
+				$this->assertSame( array(), $authored );
+				$this->assertSame( $post->ID, $post_id );
+				$this->assertSame( array( 'startDate' => '2026-09-19' ), $attrs );
+				return $offer;
+			},
+			10,
+			3
+		);
+
+		try {
+			$this->assertSame( $offer, ec_seo_emit_event_schema( array() )[0]['offers'] );
+
+			$offer['price'] = 30.0;
+			$this->assertSame( $offer, ec_seo_emit_event_schema( array() )[0]['offers'] );
+
+			$offer['availability'] = 'https://schema.org/SoldOut';
+			$this->assertSame( $offer, ec_seo_emit_event_schema( array() )[0]['offers'] );
+			$this->assertSame( $offer, ec_seo_get_event_schema( $post->ID )['offers'] );
+		} finally {
+			if ( null === $previous ) {
+				unset( $GLOBALS['ec_seo_test_filters'][ $hook ] );
+			} else {
+				$GLOBALS['ec_seo_test_filters'][ $hook ] = $previous;
+			}
+		}
+	}
+
 	public function test_rejects_missing_unpublished_and_foreign_posts(): void {
 		$this->assertNull( ec_seo_get_event_schema( 0 ) );
 		$this->assertNull( ec_seo_get_event_schema( 999 ) );
