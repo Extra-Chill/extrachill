@@ -10,8 +10,8 @@ require_once dirname( __DIR__ ) . '/Abilities/TicketTypes.php';
 
 // phpcs:disable WordPress.Security.NonceVerification.Recommended
 /**
- * Stripe return state. Informational only; fulfillment stays webhook-owned,
- * so these read-only query args need no nonce.
+ * Read the Stripe return state for display. The state alone never authorizes
+ * cancellation; Shop requires the signed token from this checkout.
  *
  * @return string 'success', 'cancelled' or ''.
  */
@@ -29,6 +29,53 @@ function extrachill_events_ticket_return_state(): string {
 	return '';
 }
 // phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+/** Read the bearer token without changing the signed value. */
+function extrachill_events_ticket_cancel_token(): string {
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Shop verifies the signed token; do not normalize the signature.
+	return isset( $_GET['cancel_token'] ) && is_string( $_GET['cancel_token'] ) ? wp_unslash( $_GET['cancel_token'] ) : '';
+	// phpcs:enable WordPress.Security.NonceVerification.Recommended, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized
+}
+
+/**
+ * Forward the signed cancellation to Shop.
+ *
+ * @param int $event_id Current event ID.
+ * @return bool Whether Shop confirmed the cancellation.
+ */
+function extrachill_events_cancel_ticket_checkout( int $event_id ): bool {
+	$token = extrachill_events_ticket_cancel_token();
+	if ( $event_id <= 0 || ! function_exists( 'ec_ticket_checkout_cancel_annotations' ) || ! function_exists( 'ec_cross_site_rest_request_http' )
+		|| ! defined( 'EXTRACHILL_SIGNED_TOKEN_MAX_LENGTH' ) || strlen( $token ) > EXTRACHILL_SIGNED_TOKEN_MAX_LENGTH
+		|| ! preg_match( '/^' . EXTRACHILL_SIGNED_TOKEN_PATTERN_BODY . '$/D', $token ) ) {
+		return false;
+	}
+	$endpoint = ec_ticket_ability_endpoint( 'cancel-ticket-checkout', ec_ticket_checkout_cancel_annotations() );
+	$input    = array( 'input' => array( 'event' => $event_id, 'token' => $token ) );
+	$result   = ec_cross_site_rest_request_http( 'shop', $endpoint['method'], $endpoint['route'], array(
+		'user_id' => 0,
+		( in_array( $endpoint['method'], array( 'GET', 'DELETE' ), true ) ? 'query' : 'body' ) => $input,
+	) );
+	if ( ! is_array( $result ) || true !== ( $result['cancelled'] ?? false ) ) {
+		return false;
+	}
+	delete_transient( 'extrachill_events_ticket_holds_v2_' . $event_id );
+	return true;
+}
+
+/** Handle the Stripe return before rendering or caching the show page. */
+function extrachill_events_handle_ticket_cancel_return(): void {
+	if ( ! function_exists( 'ec_is_events_site' ) || ! ec_is_events_site() || 'cancelled' !== extrachill_events_ticket_return_state() || '' === extrachill_events_ticket_cancel_token() ) {
+		return;
+	}
+	nocache_headers();
+	header( 'Referrer-Policy: no-referrer' );
+	$event_id = get_queried_object_id();
+	if ( isset( $_SERVER['REQUEST_METHOD'] ) && 'GET' === $_SERVER['REQUEST_METHOD'] && extrachill_events_cancel_ticket_checkout( $event_id ) ) {
+		set_query_var( 'extrachill_ticket_cancel_confirmed', $event_id );
+	}
+}
+add_action( 'template_redirect', 'extrachill_events_handle_ticket_cancel_return', 0 );
 
 /**
  * Terms of Service URL shown on the ticket form.
@@ -218,7 +265,10 @@ function extrachill_events_render_ticket_checkout( $post_id, $ticket_url = '', $
 		return;
 	}
 	if ( 'cancelled' === $state ) {
-		echo '<div class="notice notice-info" role="status">' . esc_html__( 'Checkout was cancelled. You can try again when you are ready.', 'extrachill-events' ) . '</div>';
+		$message = '' === extrachill_events_ticket_cancel_token() || (int) $post_id === get_query_var( 'extrachill_ticket_cancel_confirmed' )
+			? __( 'Checkout was cancelled. You can try again when you are ready.', 'extrachill-events' )
+			: __( 'We couldn’t confirm that checkout was cancelled. If you paid, check your email for your tickets. Otherwise, you can try again when tickets are available.', 'extrachill-events' );
+		echo '<div class="notice notice-info" role="status">' . esc_html( $message ) . '</div>';
 	}
 	if ( ! is_array( $offer ) || empty( $offer['enabled'] ) ) {
 		return;

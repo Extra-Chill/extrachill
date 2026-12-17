@@ -246,6 +246,14 @@ deleted before any Session exists. Two checkouts racing for the last tickets
 then see each other's holds, so at worst both step back and neither oversells.
 Shows without a capacity (`remaining` null) skip the hold count.
 
+Stripe's Back link carries a short-lived signed token for that order and show,
+including for guest buyers. The Events return page calls Shop's
+`extrachill/cancel-ticket-checkout` ability and refreshes displayed availability
+on confirmation. Shop expires the Session on the original seller account before
+closing the unpaid order. If payment has already completed or Stripe cannot
+confirm expiry, the return does not release the hold or issue passes; the normal
+webhook and reconciliation paths still apply.
+
 The ticket order binds the seller and connected account before the Session
 exists. If Stripe refuses the Session, the pending order is deleted. Events
 issuance uses the session ID as both idempotency key and order reference.

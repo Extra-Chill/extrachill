@@ -56,7 +56,8 @@ foreach ( $fixture['names'] as $key => $title ) {
 	fan_tickets_must( wp_set_object_terms( $id, array( $location ), 'location' ) );
 	$fixture['shows'][ $key ] = $id;
 	update_post_meta( $id, \ExtraChillEvents\Abilities\TicketAbilities::META_KEY, array(
-		'tickets_enabled' => true, 'ticket_quantity' => 'main' === $key ? 4 : 2, 'ticket_price_minor' => 2000, 'ticket_currency' => 'usd',
+		// The abandoned checkout holds the last ticket, so retry depends on release.
+		'tickets_enabled' => true, 'ticket_quantity' => array( 'main' => 4, 'cancel' => 1 )[ $key ] ?? 2, 'ticket_price_minor' => 2000, 'ticket_currency' => 'usd',
 		'ticket_seller' => array( 'type' => 'venue', 'id' => $venue ),
 		'ticket_types' => array( array( 'id' => 'ga', 'name' => 'GA', 'price_minor' => 2000, 'quantity' => 0, 'hidden' => false ) ),
 	) );
