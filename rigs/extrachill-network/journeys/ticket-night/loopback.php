@@ -127,12 +127,23 @@ $GLOBALS['wp_filter']['pre_http_request'][ PHP_INT_MAX ][] = array( 'function' =
 require $packet['root'] . 'wp-load.php';
 add_filter( 'rest_pre_serve_request', static function ( $served, WP_REST_Response $response, WP_REST_Request $request, WP_REST_Server $server ) {
 	$GLOBALS['ticket_night_served'] = true;
-	ob_end_clean();
-	echo wp_json_encode( array(
+	// Write the envelope straight to the parent pipe; an unencodable reply fails loudly.
+	while ( ob_get_level() > 0 ) {
+		ob_end_clean();
+	}
+	$data = $server->response_to_data( $response, false );
+	$body = wp_json_encode( $data );
+	$headers = array_map( static fn( $value ) => is_scalar( $value ) ? (string) $value : wp_json_encode( $value ), $response->get_headers() );
+	$envelope = false === $body ? false : wp_json_encode( array(
 		'response' => array( 'code' => $response->get_status(), 'message' => get_status_header_desc( $response->get_status() ) ),
-		'headers' => $response->get_headers(), 'body' => wp_json_encode( $server->response_to_data( $response, false ) ),
-		'cookies' => array(), 'filename' => null,
+		'headers' => $headers, 'body' => $body, 'cookies' => array(), 'filename' => null,
 	) );
+	if ( false === $envelope ) {
+		fwrite( STDERR, 'ticket-night envelope encoding failed: ' . json_last_error_msg() . ' ' . substr( print_r( $data, true ), 0, 1500 ) );
+		exit( 3 );
+	}
+	fwrite( STDOUT, $envelope );
+	fflush( STDOUT );
 	return true;
 }, PHP_INT_MAX, 4 );
 $bridge_route = substr( $packet['path'], strlen( '/wp-json' ) );
