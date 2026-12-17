@@ -46,6 +46,7 @@ class CommandRegistry {
 			'extrachill analytics bot-filter-impact'      => Commands\Analytics\BotFilterImpactCommand::class,
 			'extrachill analytics errors'                 => Commands\Analytics\ErrorsCommand::class,
 			'extrachill analytics retention'              => Commands\Analytics\RetentionCommand::class,
+			'extrachill analytics signup-cohorts'         => Commands\Analytics\SignupCohortsCommand::class,
 			'extrachill analytics display-preferences'    => Commands\Analytics\DisplayPreferencesCommand::class,
 			'extrachill analytics growth'                 => Commands\Analytics\GrowthCommand::class,
 			'extrachill analytics demand-drill'           => Commands\Analytics\DemandDrillCommand::class,

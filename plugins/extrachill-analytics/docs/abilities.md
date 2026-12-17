@@ -115,6 +115,17 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Exposure:** `show_in_rest`: false. API: `/analytics/retention`. CLI: `wp extrachill analytics retention`.
 - **Side effects:** May populate the shared report cache; does not mutate source analytics.
 
+### `extrachill/get-signup-cohorts`
+
+- **Purpose:** Report network-wide engagement by UTC signup week and entry path. Web signups are split by registration method (for example `web/google`); artist-origin web signups have a separate funnel within their method.
+- **Input:** `weeks` (integer, 1–52, default 8) includes the current UTC week. Optional `source` matches a registration source or exact entry path.
+- **Output:** `cohorts` contains sizes, D1/D7/D14/D28 active shares (fractions from 0 to 1), counts of email-UTM returners, and per-step `reached`, `not_reached`, and `dropped_here` counts. `biggest_drop_off` ranks the first missed step per signer by absolute count across headline cohorts. Suspect signups have their own `suspect` bucket and are excluded from that ranking.
+- **Permission:** `extrachill_analytics_can_read_reports`. REST exposure is disabled. CLI: `wp extrachill analytics signup-cohorts [--weeks=8] [--source=web/google] [--format=table|json]`.
+
+Activity counts at or beyond each signup-relative threshold; the share stays `null` until the entire signup week could have reached that threshold. A return must be strictly more than 30 minutes after signup and match the account ID or its registration visitor ID. The report excludes bot-stamped events, does not count mail dispatches as engagement, and treats `last_active` as a separate logged-in fallback. Email return counts are based on pageviews with `utm_medium=email`, not email opens or per-recipient clicks.
+
+Cohorts use `user_registered` where available and fall back to the registration event timestamp. Accounts with a stored registration source but no event (including deferred email-only registrations) can still count; without a linked visitor ID, their logged-out returns are not observable. The next-step map is filterable via `extrachill_analytics_signup_next_steps`. It combines tracked outcomes with existing first-party records where applicable (such as public forum posts, stored RSVP marks, or contest vote receipts). Milestones may be reached during signup; only returns must clear the session cutoff. The step counts are as observed to date, so a missed step can still be reached later.
+
 ### `extrachill/get-display-preferences`
 
 - **Purpose:** Dark, light and unknown counts and shares for pageviews and unique visitors, overall and by blog. See [display preferences](display-preferences.md).
