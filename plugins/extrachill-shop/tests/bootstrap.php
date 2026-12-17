@@ -8,6 +8,7 @@
 // phpcs:disable Squiz.Commenting.FunctionComment.Missing
 
 define( 'ABSPATH', __DIR__ . '/' );
+define( 'EXTRACHILL_SHOP_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
 
 $GLOBALS['test_filters'] = array();
 
@@ -35,6 +36,21 @@ function apply_filters( $hook, $value, ...$args ) {
 		);
 	}
 	return $value;
+}
+function is_product_taxonomy() {
+	return false;
+}
+function is_singular() {
+	return false;
+}
+function is_cart() {
+	return false;
+}
+function is_checkout() {
+	return false;
+}
+function is_account_page() {
+	return $GLOBALS['test_is_account_page'] ?? false;
 }
 function is_wp_error( $value ) {
 	return $value instanceof WP_Error;
