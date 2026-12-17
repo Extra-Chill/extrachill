@@ -2,7 +2,7 @@
 /** Judge UI observations against current DB state, checkpoints and fake provider activity. */
 $fixture = get_site_option( 'venue_selling_fixture' );
 $seen = get_site_option( 'venue_selling_browser', array() );
-$known_findings = array( 'payout-entry' => 2602, 'zero-price' => 2602, 'sales-summary' => 2612, 'disable-with-sales' => 2613 );
+$known_findings = array( 'zero-price' => 2602, 'sales-summary' => 2612, 'disable-with-sales' => 2613 );
 $results = $regressions = $unpin = array();
 // Prerequisites, used only to attribute a skip to the case that blocked it.
 $requires = array(

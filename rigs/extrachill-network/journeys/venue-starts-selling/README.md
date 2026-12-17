@@ -6,7 +6,8 @@ non-owner roster member. The claimant account, ownership, payout account,
 new show, ticket offer, orders, and passes are not seeded.
 
 The browser signs up on Auth, claims the venue from Events, and has staff
-review the claim. It looks for payout setup in Venue Settings, accepts the
+review the claim. It looks for payout setup in Venue Settings (waiting for
+the payout status that loads from Shop after the sales list), accepts the
 seller agreement in Shop, and completes the fake hosted Stripe form. The
 fake answers the real Stripe SDK calls and sends a signed `account.updated`
 webhook to Shop. Event submission uses the real form and Data Machine
@@ -41,7 +42,7 @@ exists; any other failure stays a finding. Cases that need the show skip
 with that attribution.
 
 Known findings are narrow: [#2602](https://github.com/Extra-Chill/extrachill/issues/2602)
-on payout discovery and dead-end setup errors,
+on dead-end ticket setup errors,
 [#2612](https://github.com/Extra-Chill/extrachill/issues/2612) on missing
 Tickets-tab totals, and [#2613](https://github.com/Extra-Chill/extrachill/issues/2613)
 on turning sales off with outstanding orders. An unmatched failure is a
