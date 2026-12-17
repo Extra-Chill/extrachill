@@ -25,10 +25,14 @@ It never sends a real request to `127.0.0.1`. It allows only the two fixture
 hosts and enumerated REST routes, boots the target site's plugins in child
 PHP, and preserves the method, signature and body. Unexpected loopback
 requests and recursion past four child requests fail closed. The bridge does
-not change methods to make broken product requests work.
+not change methods to make broken product requests work. The child writes
+its reply to a private file, because Playground's `proc_open` pipe can return
+before a slow child (Shop boots WooCommerce) writes.
 
 The grade pins only the issue-specific outcomes for #2567–#2571 and one
-exercised #2573 finding (zero-decimal currency). A pinned case that passes
+exercised #2573 finding (zero-decimal currency). The venue Tickets tab and its
+"Refund everyone" control are pinned to #2583: Venue Settings renders blank
+when the booking bundle calls the missing `sameDocument`. A pinned case that passes
 requires unpinning; an unrelated failure is a regression. A dependent case
 that cannot run, such as opening an unissued pass, is a skip, not a pass.
 
