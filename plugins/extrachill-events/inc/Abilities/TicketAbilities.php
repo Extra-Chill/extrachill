@@ -19,7 +19,8 @@ require_once __DIR__ . '/TicketTypes.php';
 class TicketAbilities {
 
 	/** Post meta key holding the ticket offer. */
-	const META_KEY = '_extrachill_ticket_offer';
+	const META_KEY       = '_extrachill_ticket_offer';
+	const CANCELLED_META = '_extrachill_ticket_sales_cancelled';
 
 	/**
 	 * Register on the Abilities API init hook.
@@ -159,6 +160,10 @@ class TicketAbilities {
 	 * @return array|\WP_Error Merged settings or an error.
 	 */
 	public static function validate_settings( int $id, array $input ) {
+		if ( ! empty( $input['tickets_enabled'] ) && get_post_meta( $id, self::CANCELLED_META, true ) ) {
+			return new \WP_Error( 'ticket_show_cancelled', 'Ticket sales cannot reopen for a cancelled show.', array( 'status' => 409 ) );
+		}
+
 		$current  = self::settings( $id );
 		$settings = array_merge( $current, array_intersect_key( $input, self::fields() ) );
 
@@ -307,6 +312,20 @@ class TicketAbilities {
 		);
 
 		$this->register_ability(
+			'get-event-ticket-seller',
+			'order_seller',
+			array(
+				'event' => array(
+					'type'    => 'integer',
+					'minimum' => 1,
+				),
+			),
+			array( 'event' ),
+			array( 'seller' => self::output_fields()['ticket_seller'] ),
+			false
+		);
+
+		$this->register_ability(
 			'issue-ticket-passes',
 			'issue',
 			$event + array(
@@ -340,7 +359,7 @@ class TicketAbilities {
 			array(
 				'status'        => array(
 					'type' => 'string',
-					'enum' => array( 'issued', 'sold_out' ),
+					'enum' => array( 'issued', 'sold_out', 'show_unavailable' ),
 				),
 				'passes'        => array(
 					'type'  => 'array',
@@ -549,7 +568,7 @@ class TicketAbilities {
 	private function register_ability( string $name, string $callback, array $input, array $required, array $output, bool $is_public ): void {
 		// abilities-docs: extrachill/get-event-ticket-offer, extrachill/issue-ticket-passes, extrachill/get-ticket-order-status.
 		// abilities-docs: extrachill/revoke-ticket-passes, extrachill/restore-ticket-passes, extrachill/notify-commerce-seller.
-		// abilities-docs: extrachill/resend-ticket-pass-emails.
+		// abilities-docs: extrachill/resend-ticket-pass-emails, extrachill/get-event-ticket-seller.
 		wp_register_ability(
 			'extrachill/' . $name,
 			array(
@@ -572,6 +591,7 @@ class TicketAbilities {
 				'meta'                => array(
 					'show_in_rest' => true,
 					'annotations'  => array(
+						// Seller lookup uses POST to carry the ticket service assertion.
 						'readonly'    => in_array( $callback, array( 'offer', 'order_status' ), true ),
 						// A resend emails the buyer again every time it runs.
 						'idempotent'  => 'resend' !== $callback,
@@ -596,17 +616,17 @@ class TicketAbilities {
 	}
 
 	/**
-	 * Resolve a published event by ID or slug.
+	 * Resolve an event by ID or slug, independent of publication status.
 	 *
 	 * @param mixed $reference Event ID or slug.
 	 * @return \WP_Post|null
 	 */
 	private function resolve( $reference ) {
 		$post = is_numeric( $reference )
-			? get_post( (int) $reference )
+			? ( (int) $reference > 0 ? get_post( (int) $reference ) : null )
 			: get_page_by_path( (string) $reference, OBJECT, 'data_machine_events' );
 
-		if ( $post && 'data_machine_events' === $post->post_type && 'publish' === $post->post_status ) {
+		if ( $post && 'data_machine_events' === $post->post_type ) {
 			return $post;
 		}
 
@@ -621,11 +641,12 @@ class TicketAbilities {
 	 */
 	public function offer( array $input ) {
 		$post = $this->resolve( $input['event'] ?? '' );
-		if ( ! $post ) {
+		if ( ! $post || 'publish' !== $post->post_status ) {
 			return new \WP_Error( 'event_not_found', 'Event not found.', array( 'status' => 404 ) );
 		}
 
 		$settings  = self::settings( $post->ID );
+		$enabled   = $settings['tickets_enabled'] && ! get_post_meta( $post->ID, self::CANCELLED_META, true );
 		$capacity  = extrachill_events_get_perk_capacity( $post->ID );
 		$remaining = $capacity > 0 ? max( 0, $capacity - RsvpPassesTable::count_for_event( $post->ID )['claimed'] ) : null;
 
@@ -647,11 +668,11 @@ class TicketAbilities {
 			'event_id'     => (int) $post->ID,
 			'title'        => $post->post_title,
 			'url'          => get_permalink( $post->ID ),
-			'enabled'      => (bool) $settings['tickets_enabled'],
+			'enabled'      => $enabled,
 			'price_minor'  => (int) $settings['ticket_price_minor'],
 			'currency'     => $settings['ticket_currency'],
 			'remaining'    => $remaining,
-			'sale_open'    => $settings['tickets_enabled'] && $not_over && ( null === $remaining || $remaining > 0 ) && ! empty( $buyable ),
+			'sale_open'    => $enabled && $not_over && ( null === $remaining || $remaining > 0 ) && ! empty( $buyable ),
 			'seller'       => $settings['ticket_seller'],
 			'ticket_types' => $types,
 			'code'         => $code,
@@ -696,6 +717,26 @@ class TicketAbilities {
 	}
 
 	/**
+	 * Read only the seller reference for Shop's refund and report authorization.
+	 *
+	 * @param array $input Ability input.
+	 * @return array|\WP_Error
+	 */
+	public function order_seller( array $input ) {
+		$allowed = $this->authorize();
+		if ( is_wp_error( $allowed ) ) {
+			return $allowed;
+		}
+
+		$post = $this->resolve( (int) ( $input['event'] ?? 0 ) );
+		if ( ! $post ) {
+			return new \WP_Error( 'event_not_found', 'Event not found.', array( 'status' => 404 ) );
+		}
+		$settings = self::output_settings( self::settings( $post->ID ) );
+		return array( 'seller' => $settings['ticket_seller'] );
+	}
+
+	/**
 	 * Issue paid passes for a completed checkout. Idempotent per key.
 	 *
 	 * @param array $input Ability input.
@@ -707,22 +748,26 @@ class TicketAbilities {
 			return $allowed;
 		}
 
-		$offer = $this->offer( $input );
-		if ( is_wp_error( $offer ) ) {
-			return $offer;
+		$post     = $this->resolve( $input['event'] ?? '' );
+		$event_id = $post ? (int) $post->ID : 0;
+		$settings = $post ? self::settings( $event_id ) : array();
+		if ( ! $post || 'publish' !== $post->post_status || ! $settings['tickets_enabled'] || get_post_meta( $event_id, self::CANCELLED_META, true ) ) {
+			return array(
+				'status'        => 'show_unavailable',
+				'passes'        => array(),
+				'emails_failed' => 0,
+			);
 		}
 
-		// sale_open gates checkout start, not fulfilment of an already paid session.
-		// Capacity and replay detection belong to the serialized table operation.
+		// The scheduled end gates checkout start, not fulfilment of a paid session.
 		// A paid type that was since removed still issues, without its own cap.
-		$settings = self::settings( $offer['event_id'] );
-		$type_id  = (string) ( $input['ticket_type'] ?? '' );
-		$type_id  = '' === $type_id ? RsvpPassesTable::DEFAULT_TICKET_TYPE : $type_id;
-		$type     = TicketTypes::find( $settings, $type_id );
-		$rows     = RsvpPassesTable::issue_tickets(
-			$offer['event_id'],
+		$type_id = (string) ( $input['ticket_type'] ?? '' );
+		$type_id = '' === $type_id ? RsvpPassesTable::DEFAULT_TICKET_TYPE : $type_id;
+		$type    = TicketTypes::find( $settings, $type_id );
+		$rows    = RsvpPassesTable::issue_tickets(
+			$event_id,
 			$input['quantity'],
-			extrachill_events_get_perk_capacity( $offer['event_id'] ),
+			extrachill_events_get_perk_capacity( $event_id ),
 			$settings['ticket_quantity'],
 			sanitize_text_field( $input['name'] ),
 			$input['idempotency_key'],
@@ -746,10 +791,10 @@ class TicketAbilities {
 		foreach ( (array) $rows as $row ) {
 			$passes[] = array(
 				'code' => $row['code'],
-				'url'  => extrachill_events_guest_list_pass_link( $offer['event_id'], $row['code'], $row['guest_name'] ),
+				'url'  => extrachill_events_guest_list_pass_link( $event_id, $row['code'], $row['guest_name'] ),
 			);
 			// A replay never emails again; Shop retries failed emails explicitly.
-			if ( ! $row['pre_existing'] && ! extrachill_events_send_guest_list_pass_email( $offer['event_id'], $input['email'], $row['code'], $row['guest_name'] ) ) {
+			if ( ! $row['pre_existing'] && ! extrachill_events_send_guest_list_pass_email( $event_id, $input['email'], $row['code'], $row['guest_name'] ) ) {
 				++$failed;
 			}
 		}

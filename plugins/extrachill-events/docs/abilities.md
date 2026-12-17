@@ -389,7 +389,7 @@ Registration: [`TicketSalesAbilities.php`](../inc/Abilities/TicketSalesAbilities
 - **Output:** `object {refunded: integer, checked_in: integer, failed: integer}`.
 - **Permission:** Logged-in user with `can_manage_finances` for the seller; cancellation first validates the event and resolves its configured seller.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
-- **Side effects:** Disables ticket sales before calling the shop refund ability over authenticated cross-site HTTP; sales remain disabled if refunds fail.
+- **Side effects:** Records cancellation and disables ticket sales before calling the Shop refund ability over authenticated cross-site HTTP. Cancellation remains in effect if refunds fail; Shop refunds payments from sessions that complete after cancellation.
 
 ### `extrachill/list-seller-ticket-sales`
 
@@ -1230,11 +1230,19 @@ Registration: [`TicketAbilities.php`](../inc/Abilities/TicketAbilities.php).
 - **Permission:** Always allowed by the callback (no authentication check).
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 
+### `extrachill/get-event-ticket-seller`
+
+- **Purpose:** Resolve the seller for Shop's refund and order report permission checks, even for an unpublished event.
+- **Input:** `event` (positive integer, required).
+- **Output:** `object {seller: object {type: string, id: integer} | null}`.
+- **Permission:** Verified ticket service authority (`extrachill_events_ticket_has_service_authority`).
+- **Exposure:** `show_in_rest: true`; API/CLI: none found.
+
 ### `extrachill/issue-ticket-passes`
 
 - **Purpose:** issue-ticket-passes See [existing guide](paid-tickets.md).
 - **Input:** `event` (string | integer, required); `quantity` (integer, required); `name` (string, required); `email` (string, required); `idempotency_key` (string, required); `order_reference` (string, required); `payment_reference` (string, required); `ticket_type` (string, optional, default `general`). The type's own quantity is enforced with show capacity; a type removed after payment still issues.
-- **Output:** `object {status: string, passes: array<object {code: string, url: string}>, emails_failed: integer}`.
+- **Output:** `object {status: issued|sold_out|show_unavailable, passes: array<object {code: string, url: string}>, emails_failed: integer}`. Cancelled, unpublished and disabled shows return `show_unavailable` without issuing passes.
 - **Permission:** Verified ticket service authority (`extrachill_events_ticket_has_service_authority`).
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 - **Side effects:** Issues idempotent ticket pass rows and emails newly issued passes; `emails_failed` counts emails that could not be queued.

@@ -48,8 +48,9 @@ final class ServiceAssertionKeysTest extends TestCase {
 		$sources = extrachill_shop_register_ticket_source_grants( array() );
 		$targets = extrachill_events_ticket_target_grants();
 
-		$this->assertCount( 7, $sources );
-		$this->assertCount( 7, $targets );
+		$this->assertCount( 8, $sources );
+		$this->assertCount( 8, $targets );
+		$this->assertContains( '/wp-abilities/v1/abilities/extrachill/get-event-ticket-seller/run', array_column( $targets, 'route' ) );
 		$this->assertSame( array_column( $sources, 'route' ), array_column( $targets, 'route' ), 'Shop and Events grant the same routes.' );
 		$this->assertContains( '/wp-abilities/v1/abilities/extrachill/resend-ticket-pass-emails/run', array_column( $targets, 'route' ) );
 		$this->assertSame( $sources[0]['keys'], $targets[0]['keys'] );

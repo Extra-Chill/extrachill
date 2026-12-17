@@ -184,6 +184,7 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$this->assertSame( array( 'refunded' => 3, 'checked_in' => 1, 'failed' => 0 ), $ability->cancel_show( array( 'event_id' => 9 ) ) );
 			$this->assertFalse( $GLOBALS['ts_meta'][9]['_extrachill_ticket_offer']['tickets_enabled'] );
 			$this->assertSame( 1500, $GLOBALS['ts_meta'][9]['_extrachill_ticket_offer']['ticket_price_minor'] );
+			$this->assertSame( '1', $GLOBALS['ts_meta'][9]['_extrachill_ticket_sales_cancelled'] );
 			list( $site, $method, $route, $args ) = $GLOBALS['ts_shop_calls'][0];
 			$this->assertSame( array( 'shop', 'POST' ), array( $site, $method ) );
 			$this->assertStringEndsWith( 'extrachill/refund-event-ticket-orders/run', $route );
@@ -193,8 +194,10 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 
 		public function test_cancel_keeps_sales_off_when_shop_fails() {
 			$ability                   = $this->cancel_setup( new FakeSellers() );
+			$GLOBALS['ts_meta'][9]['_extrachill_ticket_offer']['tickets_enabled'] = false;
 			$GLOBALS['ts_shop_result'] = new \WP_Error( 'owner_runtime_unavailable', 'Down' );
 			$this->assertSame( 'owner_runtime_unavailable', $ability->cancel_show( array( 'event_id' => 9 ) )->get_error_code() );
+			$this->assertSame( '1', $GLOBALS['ts_meta'][9]['_extrachill_ticket_sales_cancelled'] );
 			$this->assertFalse( $GLOBALS['ts_meta'][9]['_extrachill_ticket_offer']['tickets_enabled'] );
 		}
 	}
