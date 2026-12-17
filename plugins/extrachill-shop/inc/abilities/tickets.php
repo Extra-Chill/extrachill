@@ -266,6 +266,58 @@ function extrachill_shop_register_ticket_abilities() {
 			),
 		),
 	) );
+	wp_register_ability( 'extrachill/get-seller-ticket-sales-totals', array(
+		'label'               => 'Get a seller\'s ticket sales totals',
+		'description'         => 'What buyers paid, Extra Chill fees, refunds and what the seller keeps on each show, from the ticket orders paid to the seller. Requires finance authority on the seller.',
+		'category'            => 'extrachill-shop',
+		'input_schema'        => array(
+			'type'                 => 'object',
+			'required'             => array( 'seller' ),
+			'properties'           => array(
+				'seller' => extrachill_shop_seller_input_schema(),
+			),
+			'additionalProperties' => false,
+		),
+		'output_schema'       => array(
+			'type'       => 'object',
+			'required'   => array( 'events' ),
+			'properties' => array(
+				'events' => array(
+					'type'  => 'array',
+					'items' => array(
+						'type'       => 'object',
+						'properties' => array(
+							'event_id' => array( 'type' => 'integer' ),
+							'totals'   => array(
+								'type'  => 'array',
+								'items' => array(
+									'type'       => 'object',
+									'properties' => array(
+										'currency'      => array( 'type' => 'string' ),
+										'orders'        => array( 'type' => 'integer' ),
+										'gross_minor'   => array( 'type' => 'integer' ),
+										'fees_minor'    => array( 'type' => 'integer' ),
+										'refunds_minor' => array( 'type' => 'integer' ),
+										'net_minor'     => array( 'type' => 'integer' ),
+										'card_fees_paid_by_seller' => array( 'type' => 'boolean' ),
+									),
+								),
+							),
+						),
+					),
+				),
+			),
+		),
+		'permission_callback' => 'extrachill_shop_authorize_seller_input',
+		'execute_callback'    => 'extrachill_shop_get_seller_ticket_sales_totals',
+		'meta'                => array(
+			'show_in_rest' => true,
+			'annotations'  => array(
+				'readonly'   => true,
+				'idempotent' => true,
+			),
+		),
+	) );
 	wp_register_ability( 'extrachill/list-my-ticket-orders', array(
 		'label'               => 'List my ticket orders',
 		'description'         => 'List the current user\'s ticket orders and their passes.',

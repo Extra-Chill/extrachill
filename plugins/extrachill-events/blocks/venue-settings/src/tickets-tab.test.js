@@ -19,11 +19,14 @@ import {
 	cancelMessage,
 	formatMoney,
 	salesSummary,
+	totalsSummary,
 } from './tickets-tab';
 import { getSellerPayoutStatus } from './payouts';
+import { getSellerSalesTotals } from './sales-totals';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
 jest.mock( './payouts', () => ( { getSellerPayoutStatus: jest.fn() } ) );
+jest.mock( './sales-totals', () => ( { getSellerSalesTotals: jest.fn() } ) );
 
 jest.mock(
 	'@extrachill/components',
@@ -126,6 +129,7 @@ describe( 'TicketsTab', () => {
 	beforeEach( () => {
 		apiFetch.mockReset();
 		getSellerPayoutStatus.mockReset().mockResolvedValue( 'ready' );
+		getSellerSalesTotals.mockReset().mockResolvedValue( {} );
 		container = document.createElement( 'div' );
 		container.innerHTML = `
 			<div class="ec-venue-settings__root" data-context-id="ticket-config"></div>
@@ -204,6 +208,66 @@ describe( 'TicketsTab', () => {
 		expect( salesSummary( show( [] ) ) ).toBe(
 			'3 of 100 sold · 1 checked in · $15.00 each'
 		);
+	} );
+
+	const totals = {
+		currency: 'usd',
+		orders: 2,
+		gross_minor: 4160,
+		fees_minor: 360,
+		refunds_minor: 2200,
+		net_minor: 1600,
+		card_fees_paid_by_seller: false,
+	};
+
+	it( 'words totals plainly, noting Stripe card fees the seller pays', () => {
+		expect( totalsSummary( totals ) ).toBe(
+			'Buyers paid: $41.60 · Extra Chill fees: $3.60 · Refunded: $22.00 · You keep: $16.00'
+		);
+		expect(
+			totalsSummary( {
+				...totals,
+				refunds_minor: 0,
+				net_minor: 3800,
+				card_fees_paid_by_seller: true,
+			} )
+		).toBe(
+			'Buyers paid: $41.60 · Extra Chill fees: $3.60 · You keep: $38.00 before Stripe’s card processing fees'
+		);
+	} );
+
+	it( 'shows Shop’s totals for each show once they load', async () => {
+		getSellerSalesTotals.mockResolvedValue( { 9: [ totals ] } );
+		apiFetch.mockResolvedValue( { events: [ show( [ paid ] ) ] } );
+		await mount();
+		expect( getSellerSalesTotals ).toHaveBeenCalledWith( {
+			type: 'venue',
+			id: 1524,
+		} );
+		expect(
+			container.querySelector( '[data-sales-totals]' ).textContent
+		).toBe( totalsSummary( totals ) );
+	} );
+
+	it( 'keeps the sales list visible while totals load or when Shop fails', async () => {
+		let answer;
+		getSellerSalesTotals.mockReturnValue(
+			new Promise( ( resolve ) => {
+				answer = resolve;
+			} )
+		);
+		apiFetch.mockResolvedValue( { events: [ show( [ paid ] ) ] } );
+		await mount();
+		expect( container.textContent ).toContain( '3 of 100 sold' );
+		expect(
+			container.querySelector( '[data-sales-totals]' ).dataset.salesTotals
+		).toBe( 'loading' );
+		await act( async () => answer( null ) );
+		expect( container.textContent ).toContain(
+			'Couldn’t load sales totals.'
+		);
+		expect( container.textContent ).toContain( 'Ada' );
+		expect( container.textContent ).not.toContain( 'You keep' );
 	} );
 
 	it( 'lists shows for the seller and offers refund only before check-in', async () => {

@@ -183,7 +183,9 @@ for buyer in ('Door', 'Refund'):
          wait('button:has-text("Pay test order")'), observe(f'{key}-total'), click('button:has-text("Pay test order")'),
          wait('text=Your tickets are on the way'), observe(f'{key}-return'), shot(f'07-{key}-bought')], phone=True)
 
-step('seller-sees-sales', EVENTS, login(EVENTS) + [link('settings'), wait(f'h3:has-text("{SHOW}")'),
+# Shop's totals load after the sales list; observe once they settle, whatever they show.
+TOTALS_SETTLED = js('const end = Date.now() + 45000; while (document.querySelector(\'[data-sales-totals="loading"]\') && Date.now() < end) await new Promise(r => setTimeout(r, 250));')
+step('seller-sees-sales', EVENTS, login(EVENTS) + [link('settings'), wait(f'h3:has-text("{SHOW}")'), TOTALS_SETTLED,
      observe('sales', f'[...document.querySelectorAll("h3")].find(h => h.innerText.includes({json.dumps(SHOW)})).parentElement.innerText'), shot('08-sales')])
 
 step('cannot-disable-with-sales', EVENTS, login(EVENTS) + [link('setup'), click(name('tickets_enabled')),

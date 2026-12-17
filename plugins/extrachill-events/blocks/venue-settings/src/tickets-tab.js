@@ -13,13 +13,14 @@ import {
  * WordPress dependencies
  */
 import apiFetch from '@wordpress/api-fetch';
-import { useCallback, useEffect, useState } from '@wordpress/element';
+import { useCallback, useEffect, useRef, useState } from '@wordpress/element';
 
 /**
  * Internal dependencies
  */
 import { errorDetails, runAbility } from './api';
 import { getSellerPayoutStatus } from './payouts';
+import { getSellerSalesTotals } from './sales-totals';
 import { LoadingPanel, Status } from './status';
 
 const STATUS = {
@@ -82,6 +83,52 @@ export const salesSummary = ( event ) =>
 		.filter( Boolean )
 		.join( ' · ' );
 
+/**
+ * Plain money line for a show's totals in one currency, from Shop's orders.
+ *
+ * @param {Object} totals Totals from get-seller-ticket-sales-totals.
+ * @return {string} e.g. "Buyers paid: $47.20 · Extra Chill fees: $4.00 · You keep: $43.20".
+ */
+export const totalsSummary = ( totals ) => {
+	const money = ( minor ) => formatMoney( minor, totals.currency );
+	return [
+		`Buyers paid: ${ money( totals.gross_minor ) }`,
+		`Extra Chill fees: ${ money( totals.fees_minor ) }`,
+		totals.refunds_minor > 0
+			? `Refunded: ${ money( totals.refunds_minor ) }`
+			: '',
+		`You keep: ${ money( totals.net_minor ) }${
+			totals.card_fees_paid_by_seller
+				? ' before Stripe’s card processing fees'
+				: ''
+		}`,
+	]
+		.filter( Boolean )
+		.join( ' · ' );
+};
+
+function SalesTotals( { totals, hasOrders } ) {
+	if ( totals === undefined ) {
+		return hasOrders ? (
+			<p data-sales-totals="loading" aria-busy="true">
+				Adding up sales…
+			</p>
+		) : null;
+	}
+	if ( totals === null ) {
+		return hasOrders ? (
+			<p data-sales-totals="unavailable">
+				Couldn’t load sales totals. Reload the page to try again.
+			</p>
+		) : null;
+	}
+	return totals.map( ( entry ) => (
+		<p key={ entry.currency } data-sales-totals="loaded">
+			{ totalsSummary( entry ) }
+		</p>
+	) );
+}
+
 const refundMessage = ( error ) => {
 	if ( error?.code === 'ticket_already_redeemed' ) {
 		return 'Someone on this order has checked in, so it can no longer be refunded.';
@@ -132,7 +179,14 @@ export const cancelMessage = ( result ) => {
 	};
 };
 
-function ShowSales( { event, onRefund, refunding, onCancel, cancelling } ) {
+function ShowSales( {
+	event,
+	totals,
+	onRefund,
+	refunding,
+	onCancel,
+	cancelling,
+} ) {
 	const hasRefundable = event.orders.some( ( order ) => order.refundable );
 	const columns = [
 		{ key: 'name', label: 'Buyer' },
@@ -190,6 +244,10 @@ function ShowSales( { event, onRefund, refunding, onCancel, cancelling } ) {
 				) }
 			</p>
 			<p>{ salesSummary( event ) }</p>
+			<SalesTotals
+				totals={ totals }
+				hasOrders={ event.orders.length > 0 }
+			/>
 			<DataTable
 				columns={ columns }
 				data={ event.orders }
@@ -231,6 +289,9 @@ function ShowSales( { event, onRefund, refunding, onCancel, cancelling } ) {
 export function TicketsTab( { seller } ) {
 	const [ events, setEvents ] = useState( null );
 	const [ payouts, setPayouts ] = useState( null );
+	// undefined while loading, null when Shop could not answer.
+	const [ salesTotals, setSalesTotals ] = useState( undefined );
+	const totalsRequest = useRef( 0 );
 	const [ status, setStatus ] = useState( null );
 	const [ refunding, setRefunding ] = useState( '' );
 	const [ cancelling, setCancelling ] = useState( 0 );
@@ -246,6 +307,20 @@ export function TicketsTab( { seller } ) {
 		[ seller.type, seller.id ]
 	);
 
+	// Shop owns the order amounts; like payouts, they load after the list.
+	const loadTotals = useCallback(
+		async () => {
+			const request = ++totalsRequest.current;
+			setSalesTotals( undefined );
+			const byEvent = await getSellerSalesTotals( seller );
+			if ( request === totalsRequest.current ) {
+				setSalesTotals( byEvent );
+			}
+		},
+		// eslint-disable-next-line react-hooks/exhaustive-deps -- Keyed by the seller's identity.
+		[ seller.type, seller.id ]
+	);
+
 	const load = useCallback( async () => {
 		try {
 			const result = await runAbility(
@@ -254,6 +329,7 @@ export function TicketsTab( { seller } ) {
 			);
 			setEvents( result?.events || [] );
 			loadPayouts( result?.shop_manager_url || '' );
+			loadTotals();
 		} catch ( error ) {
 			setEvents( [] );
 			setPayouts( null );
@@ -262,7 +338,7 @@ export function TicketsTab( { seller } ) {
 				message: errorDetails( error ).message,
 			} );
 		}
-	}, [ seller.type, seller.id, loadPayouts ] );
+	}, [ seller.type, seller.id, loadPayouts, loadTotals ] );
 
 	useEffect( () => {
 		setEvents( null );
@@ -375,6 +451,11 @@ export function TicketsTab( { seller } ) {
 				<ShowSales
 					key={ event.event_id }
 					event={ event }
+					totals={
+						salesTotals
+							? salesTotals[ event.event_id ] || []
+							: salesTotals
+					}
 					onRefund={ refund }
 					refunding={ refunding }
 					onCancel={ cancelShow }
