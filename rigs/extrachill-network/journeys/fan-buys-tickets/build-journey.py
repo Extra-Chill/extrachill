@@ -171,6 +171,30 @@ step('pay-and-refresh', [*from_calendar(), open_form(), *enter(quantity='2'), *s
 step('open-mailed-pass', [nav(fixture(EVENTS, 'mail')), *screen('inbox'),
                           *follow('main article a[href*="guest-list"] >> nth=0'), pause(1000), *screen('pass')])
 
+UNKNOWN = 'nobody-fan-tickets@example.invalid'
+RECOVER = 'form[action*="recover-tickets"]'
+# Cloudflare's api.js cannot load in the egress-blocked sandbox; write the
+# solved-widget token it would add. The server accepts it through the
+# product's Turnstile bypass seam.
+TOKEN = js(f"const form = document.querySelector({json.dumps(RECOVER)}); let i = form.querySelector('[name=cf-turnstile-response]');"
+           "if (!i) { i = document.createElement('input'); i.type = 'hidden'; i.name = 'cf-turnstile-response'; form.appendChild(i); } i.value = 'rig-solved-widget-token';")
+
+
+def inbox():
+    # Sandbox mail tools: run each site's queued mail work, then open the inbox.
+    return [nav(fixture(SHOP, 'drain')), nav(fixture(EVENTS, 'mail'))]
+
+
+def recover(email, label):
+    return [fill(f'{RECOVER} [name=email]', email), TOKEN, *follow(f'{RECOVER} button[type=submit]'),
+            *screen(label, "return {...screen, status:document.querySelector('p.notice[role=status]')?.innerText};")]
+
+
+step('recover-tickets', [*from_calendar(), *follow(link('Lost your tickets?')), *screen('recover-form'),
+                         *recover(UNKNOWN, 'recover-unknown'), *recover(EMAIL, 'recover-known'),
+                         snapshot('main', 'after-recover-request', f'http://{SHOP}'), *inbox(), *screen('recover-inbox'),
+                         snapshot('main', 'after-recover', f'http://{SHOP}')])
+
 step('cancel-and-retry', [*from_calendar('Lantern Room Matinee'), open_form(), *enter(), stripe_boundary('cancel'), click(BUY),
                           *follow(link('Back to the show')), *screen('cancel-return'),
                           snapshot('cancel', 'after-cancel', f'http://{SHOP}'),
@@ -185,11 +209,13 @@ step('expiry', [*from_calendar('Lantern Room Encore'), open_form(), *enter(quant
 for name, title in [('sold', 'Lantern Room Late Show'), ('cancelled', 'Lantern Room Showcase'), ('past', 'Lantern Room Rewind')]:
     actions = from_calendar(title)
     if name == 'past':
-        # Open the venue's past shows when its calendar offers the button;
-        # a venue page that already lists its past shows is followed as is.
+        # The venue calendar lists only upcoming shows; a fan opens its
+        # Past Events view and follows the show from there.
         actions = [*calendar(), *follow(link('Lantern Room')),
-                   js("const past = [...document.querySelectorAll('a')].find(a => a.getClientRects().length && /Past Events/.test(a.innerText)); if (past) past.click();"),
-                   pause(1500), *follow(link(title))]
+                   *screen('venue-upcoming', "return {...screen, pastButton:visible(document.querySelector('.data-machine-events-past-btn'))};"),
+                   click('a.data-machine-events-past-btn:visible'),
+                   {'kind': 'waitFor', 'selector': 'a.data-machine-events-upcoming-btn', 'timeout': '60s'},
+                   *screen('venue-past'), *follow(link(title))]
     step('show-' + name, [*actions, *screen(name), snapshot(name, name + '-state', f'http://{SHOP}')])
 
 step('desktop-signup', [nav(f'http://{SHOP}/login/'), click('a[href="#tab-register"] >> nth=0'),
@@ -197,7 +223,13 @@ step('desktop-signup', [nav(f'http://{SHOP}/login/'), click('a[href="#tab-regist
                         fill('#extrachill_password_confirm', 'Fixture-Mira-2597'), click('input[name=extrachill_register]'),
                         {'kind': 'waitFor', 'selector': 'body.logged-in', 'timeout': '60s'},
                         *screen('signup'), nav(f'http://{SHOP}/my-account/'),
-                        *screen('account'), *follow(link('Tickets')), *screen('account-tickets'), snapshot('main', 'after-signup')], SHOP, False)
+                        *screen('account'), *follow(link('Tickets')), *screen('account-tickets'), snapshot('main', 'after-signup'),
+                        *follow('button[name=ec_ticket_action][value=request]'), *screen('link-requested'),
+                        *inbox(), *screen('link-inbox'),
+                        *follow('main article:has-text("Add your tickets") a[href*="ticket-link="] >> nth=-1'),
+                        *screen('link-confirm', "const b = document.querySelector('button[name=ec_ticket_action][value=confirm]'); return {...screen, confirm:visible(b), token:!!document.querySelector('[name=ticket-link]')?.value};"),
+                        *follow('button[name=ec_ticket_action][value=confirm]'), *screen('account-tickets-linked'),
+                        snapshot('main', 'after-link')], SHOP, False)
 
 journey = dict(schema='extrachill-network/journey/v1', id='fan-buys-tickets', title='A fan finds a show and buys tickets',
                description='An anonymous fan uses the real Events checkout on a phone, then signs up on desktop.',

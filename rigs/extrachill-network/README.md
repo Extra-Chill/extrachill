@@ -75,7 +75,11 @@ multisite topology, release-zip mounting, and the theme-remote-sourcing gap).
   Chill Users registration, every extrachill-api public-write and public-read
   route, including photo-contest submit and vote) would fail closed with a
   503; the file answers its one store seam (`extrachill_rate_limit_store`,
-  increment/get/reset) with a site-option counter (#299). These are infrastructure substitutes, not
+  increment/get/reset) with a site-option counter (#299). (4) The SQLite
+  driver lacks some MySQL syntax the calendar uses, so the file registers
+  `SUBSTRING_INDEX()` and rewrites reads that use `<col> - INTERVAL n HOUR`
+  arithmetic or the `STRAIGHT_JOIN` hint (which hid the Past Events button).
+  These are infrastructure substitutes, not
   product behaviour. Redirects between the mapped domains and the fence that
   stops server-side HTTP from reaching the real production hostnames come
   from WP Codebox itself (v0.28.2+: Automattic/wp-codebox#2533, #2534), which

@@ -119,7 +119,7 @@ return {code: !!document.querySelector('.ec-rsvp-pass__code'), url: location.hre
   pass_nodes: document.querySelectorAll('[class*=rsvp-pass]').length, text: (document.querySelector('main')?.innerText || document.body.innerText).slice(0, 500)};
 '''), shot('04-pass')])
 step('door-check-in', EVENTS, [nav('door'), js("[...document.querySelectorAll('.ec-door-list__redeem:not([disabled])')].find(b => b.getClientRects().length)?.click();"), pause(),
-                               observe('door-check-in', "return Number(document.querySelector('[data-door-count=all]')?.dataset.in || 0);"), shot('04-door')], OWNER)
+                               observe('door-check-in', "const count = () => Number(document.querySelector('[data-door-count=all]')?.dataset.in || 0); const end = Date.now() + 15000; while (!count() && Date.now() < end) await new Promise(r => setTimeout(r, 200)); return count();"), shot('04-door')], OWNER)
 
 checks = [
     ('hidden', 'validation', {'ticket_type':'vip'}), ('bad-code', 'validation', {'code':'INVALID'}),

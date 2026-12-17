@@ -6,12 +6,10 @@ $known_findings = array(
 	'calendar-cta' => 2605,
 	'venue-cta' => 2605,
 	'artist-cta' => 2605,
-	'artist-discovery' => 2630,
 	'upfront-price' => 2606,
 	'cancel-no-ghost' => 2607,
 	'expiry-copy' => 2608,
 	'cancelled-show' => 2609,
-	'guest-account-tickets' => 2601,
 );
 $results = $regressions = $unpin = array();
 $check = static function ( $id, $task, ?bool $ok, $evidence, bool $matches_pin = false ) use ( &$results, &$regressions, &$unpin, $known_findings ) {
@@ -35,7 +33,9 @@ $order = static fn( $snapshot ) => array_values( $snapshot['orders'] ?? array() 
 $session = static fn( $snapshot ) => array_values( $snapshot['sessions'] ?? array() )[0] ?? array();
 $empty_attempt = static fn( $s ) => isset( $s['orders'], $s['sessions'], $s['calls'], $s['passes'] ) && ! $s['orders'] && ! $s['sessions'] && ! $s['calls'] && ! $s['passes'];
 $successful_provider = static fn( $show ) => in_array( get_site_option( 'fan_tickets_provider_' . $show )['status'] ?? 0, range( 200, 299 ), true );
-$observations = array( 'before-stripe', 'invalid-email', 'invalid-quantity', 'after-validation', 'success', 'after-pay', 'success-refresh', 'after-refresh', 'inbox', 'pass', 'cancel-return', 'after-cancel', 'cancel-retry', 'after-retry', 'before-expiry', 'stripe-expired', 'after-expiry', 'expiry-return', 'sold', 'sold-state', 'past', 'past-state', 'cancelled', 'cancelled-state', 'signup', 'account', 'account-tickets', 'after-signup' );
+$observations = array( 'before-stripe', 'invalid-email', 'invalid-quantity', 'after-validation', 'success', 'after-pay', 'success-refresh', 'after-refresh', 'inbox', 'pass', 'cancel-return', 'after-cancel', 'cancel-retry', 'after-retry', 'before-expiry', 'stripe-expired', 'after-expiry', 'expiry-return', 'sold', 'sold-state', 'venue-upcoming', 'venue-past', 'past', 'past-state', 'cancelled', 'cancelled-state', 'signup', 'account', 'account-tickets', 'after-signup',
+	'recover-form', 'recover-unknown', 'recover-known', 'after-recover-request', 'recover-inbox', 'after-recover',
+	'link-requested', 'link-inbox', 'link-confirm', 'account-tickets-linked', 'after-link' );
 foreach ( array( 'calendar', 'venue', 'artist' ) as $surface ) {
 	$observations[] = $surface;
 	$observations[] = "$surface-checkout";
@@ -54,25 +54,13 @@ $past = 'past' === datamachine_get_event_timing( $fixture['shows']['past'] );
 $sold_count = \ExtraChillEvents\Core\RsvpPassesTable::paid_ticket_count( $fixture['shows']['sold'] );
 $venue_url = $canonical['venue'] ?? '';
 $artist_url = $canonical['artist'] ?? '';
-// What the taxonomy archive calendars query for the seeded venue and artist,
-// next to the term's own upcoming rows. Read-only evidence for discovery cases.
-$archive_probe = static function ( string $taxonomy, int $term ): array {
-	global $wpdb;
-	$probe = array( 'taxonomy' => $taxonomy, 'term' => $term );
-	try {
-		$query = new \DataMachineEvents\Abilities\EventDateQueryAbilities();
-		$input = array( 'scope' => 'upcoming', 'tax_filters' => array( $taxonomy => array( $term ) ) );
-		$rows = $query->executeQueryEvents( $input + array( 'per_page' => 20, 'fields' => 'ids' ) );
-		$probe['rows'] = array( 'ids' => array_map( 'intval', (array) ( $rows['posts'] ?? array() ) ), 'error' => $wpdb->last_error );
-		$sql = $query->buildMatchingEventDateAggregateSql( $input, \DataMachineEvents\Blocks\Calendar\Grouping\LateNightCutoff::sql_display_date_expression( 'ed.start_datetime' ), 'DATE(ed.end_datetime)' );
-		$probe['buckets'] = array( 'sql' => substr( $sql, 0, 1500 ), 'rows' => '' === $sql ? null : $wpdb->get_results( $sql, ARRAY_A ), 'error' => $wpdb->last_error );
-	} catch ( \Throwable $e ) {
-		$probe['exception'] = get_class( $e ) . ': ' . $e->getMessage();
-	}
-	$probe['engine'] = class_exists( '\DataMachine\Core\Database\BaseRepository' ) && \DataMachine\Core\Database\BaseRepository::is_sqlite() ? 'sqlite' : 'mysql';
-	return $probe;
-};
-$archive_probes = array( 'venue' => $archive_probe( 'venue', (int) $fixture['venue'] ), 'artist' => $archive_probe( 'artist', (int) $fixture['artist'] ) );
+// What the calendar's Past Events button depends on: the past/upcoming counts.
+global $wpdb;
+$past_counts = array();
+foreach ( array( 'past', 'upcoming' ) as $scope ) {
+	$count = ( new \DataMachineEvents\Abilities\EventDateQueryAbilities() )->executeQueryEvents( array( 'scope' => $scope, 'fields' => 'count' ) );
+	$past_counts[ $scope ] = array( 'total' => $count['total'] ?? null, 'error' => $wpdb->last_error );
+}
 restore_current_blog();
 $show_url = $inspect( $urls['main'] );
 $surfaces = array( 'calendar' => 'http://events.extrachill.com/all/', 'venue' => $venue_url, 'artist' => $artist_url );
@@ -82,12 +70,7 @@ foreach ( $surfaces as $surface => $url ) {
 	$reached = $card && $arrival && $inspect( $card['url'] ) === $inspect( $url ) && $inspect( $card['showLink'] ?? '' ) === $show_url
 		&& $inspect( $arrival['url'] ) === $show_url && (int) ( $arrival['event'] ?? 0 ) === $fixture['shows']['main']
 		&& ! empty( $arrival['checkout'] ) && str_contains( $arrival['text'], '20.00' ) && 390 === $arrival['width'] && ! $arrival['loggedIn'];
-	// #2630: on SQLite the archive calendar's date-bucket SQL fails, so the
-	// archive lists none of the term's upcoming rows and offers no show link.
-	$probe = $archive_probes[ $surface ] ?? array();
-	$empty_archive = $card && empty( $card['showLink'] ) && in_array( $fixture['shows']['main'], $probe['rows']['ids'] ?? array(), true )
-		&& str_contains( (string) ( $probe['buckets']['error'] ?? '' ), 'near "HOUR": syntax error' ) && $has( $surface, 'No events found' );
-	$check( "$surface-discovery", "Find the same show and open its checkout from the $surface on a phone", $reached, array( $card, $arrival, $probe ), $empty_archive );
+	$check( "$surface-discovery", "Find the same show and open its checkout from the $surface on a phone", $reached, array( $card, $arrival ) );
 	$check( "$surface-cta", "The $surface card has a visible ticket CTA and price that open the same checkout", $reached ? ! empty( $card['ctaPrice'] ) : null, $card, $reached && empty( $card['cta'] ) );
 }
 foreach ( array( 'invalid-email' => 'Enter a valid email address', 'invalid-quantity' => 'Choose no more tickets than remain' ) as $id => $task ) {
@@ -163,17 +146,73 @@ foreach ( array( 'sold', 'past', 'cancelled' ) as $key ) {
 	$no_order = isset( $state['orders'], $state['sessions'], $state['calls'] ) && ! $state['orders'] && ! $state['sessions'] && ! $state['calls'];
 	$seeded = 'sold' === $key ? 2 === $sold_count : ( 'past' === $key ? $past : str_contains( $cancelled_data, 'EventCancelled' ) );
 	$copy = 'past' === $key || $has( $key, 'sold' === $key ? 'Sold out' : 'Cancelled' );
-	$check( "$key-show", "$key show is not buyable and explains its status where applicable", $screen && $state ? $right_page && $seeded && $no_order && $copy && $no_buy : null,
-		$screen, 'cancelled' === $key && $right_page && $seeded && $no_order && ! $no_buy );
+	// The past show is reached from the venue calendar's Past Events view.
+	$route = 'past' !== $key || ( ! empty( $seen['venue-upcoming']['pastButton'] ) && $inspect( $seen['venue-past']['url'] ?? '' ) === $inspect( $venue_url ) && $has( 'venue-past', $fixture['names']['past'] ) );
+	$check( "$key-show", "$key show is not buyable and explains its status where applicable", $screen && $state ? $right_page && $seeded && $no_order && $copy && $no_buy && $route : null,
+		'past' === $key ? array( $screen, $seen['venue-upcoming'] ?? null, $seen['venue-past'] ?? null, $past_counts ) : $screen, 'cancelled' === $key && $right_page && $seeded && $no_order && ! $no_buy );
 }
 
 $user = get_user_by( 'email', FAN_TICKETS_EMAIL );
 $account = $seen['account-tickets'] ?? array();
 $signed_in = $user && (int) ( $seen['after-signup']['user'] ?? 0 ) === $user->ID && ! empty( $account['loggedIn'] ) && '/my-account/tickets' === untrailingslashit( (string) wp_parse_url( $account['url'], PHP_URL_PATH ) );
-$linked_order = $order( $seen['after-signup'] ?? null );
 $check( 'signup', 'The browser registers the guest email and opens the real Tickets tab signed in', $signed_in, array( $seen['signup'] ?? null, $seen['account'] ?? null, $account ) );
-$check( 'guest-account-tickets', 'The prior guest purchase is linked to the fan and appears in My Account → Tickets', $signed_in && $issued ? $has( 'account-tickets', $fixture['names']['main'] ) && $user->ID === (int) ( $linked_order['customer'] ?? 0 ) : null,
-	array( $account, $linked_order ), $signed_in && $issued && ! $has( 'account-tickets', $fixture['names']['main'] ) && 0 === (int) ( $linked_order['customer'] ?? -1 ) );
+
+// Mail to the fan captured after a step but not before it.
+$new_mail = static function ( $before, $after, string $subject ) {
+	return array_values( array_filter( array_slice( $after['mail'] ?? array(), count( $before['mail'] ?? array() ) ), static fn( $m ) => $subject === $m['subject'] ) );
+};
+$codes = array_column( $paid['passes'] ?? array(), 'code' );
+$carries_passes = static function ( array $mails ) use ( $codes ): bool {
+	foreach ( $mails as $mail ) {
+		if ( $codes && ! array_filter( $codes, static fn( $c ) => ! str_contains( $mail['message'], 'pass=' . $c ) ) ) {
+			return true;
+		}
+	}
+	return false;
+};
+
+// The paid order's owner as stored by WooCommerce, read without WooCommerce.
+$order_id = (int) array_key_first( $paid['orders'] ?? array() );
+$stored_customer = array( 'order' => $order_id, 'customer_id' => null, 'source' => null );
+if ( $order_id ) {
+	switch_to_blog( (int) $fixture['shop'] );
+	$suppress = $wpdb->suppress_errors( true );
+	$stored = $wpdb->get_var( $wpdb->prepare( 'SELECT customer_id FROM %i WHERE id = %d', $wpdb->prefix . 'wc_orders', $order_id ) );
+	$stored_customer['source'] = 'wc_orders';
+	if ( null === $stored ) {
+		$stored = $wpdb->get_var( $wpdb->prepare( 'SELECT meta_value FROM %i WHERE post_id = %d AND meta_key = %s', $wpdb->postmeta, $order_id, '_customer_user' ) );
+		$stored_customer['source'] = 'postmeta';
+	}
+	$wpdb->suppress_errors( $suppress );
+	restore_current_blog();
+	$stored_customer['customer_id'] = null === $stored ? null : (int) $stored;
+}
+
+$recover_known = $seen['recover-known'] ?? array();
+$recover_unknown = $seen['recover-unknown'] ?? array();
+$recovered = $new_mail( $seen['after-recover-request'] ?? null, $seen['after-recover'] ?? null, 'Your Extra Chill tickets' );
+$drains = get_site_option( 'fan_tickets_drains', array() );
+$check( 'recover-tickets', 'From the show, “Lost your tickets?” emails the guest’s active passes to the address she enters', $issued && $recover_known && isset( $seen['after-recover'] )
+	? $has( 'recover-form', 'Email me my tickets' ) && 'If there are active tickets for that email address, we’ll send them to your inbox.' === trim( (string) ( $recover_known['status'] ?? '' ) )
+		&& empty( $recover_known['loggedIn'] ) && $carries_passes( $recovered ) && $has( 'recover-inbox', 'Your Extra Chill tickets' ) : null,
+	array( $seen['recover-form'] ?? null, $recover_known, $recovered, $drains ) );
+$unknown_mailed = in_array( 'nobody-fan-tickets@example.invalid', $seen['after-recover']['recipients'] ?? array( 'nobody-fan-tickets@example.invalid' ), true );
+$check( 'recover-unknown', 'An email with no tickets gets the same on-screen message and no mail', $recover_unknown && isset( $seen['after-recover'] ) && $carries_passes( $recovered )
+	? '' !== (string) ( $recover_unknown['status'] ?? '' ) && $recover_unknown['status'] === ( $recover_known['status'] ?? null ) && ! $unknown_mailed : null,
+	array( $recover_unknown, $seen['after-recover']['recipients'] ?? null, $drains ) );
+
+$link_mail = $new_mail( $seen['after-signup'] ?? null, $seen['after-link'] ?? null, 'Add your tickets to My Account' );
+$confirm = $seen['link-confirm'] ?? array();
+$linked = $seen['account-tickets-linked'] ?? array();
+$linked_order = $order( $seen['after-link'] ?? null );
+$tickets_tab = static fn( $url ) => '/my-account/tickets' === untrailingslashit( (string) wp_parse_url( (string) $url, PHP_URL_PATH ) );
+$check( 'guest-account-tickets', 'The signed-in fan has the link emailed, confirms it, and the prior guest purchase is linked and appears in My Account → Tickets', $signed_in && $issued
+	? $has( 'account-tickets', 'Email me a link' ) && $link_mail && $has( 'link-inbox', 'Add your tickets' )
+		&& $tickets_tab( $confirm['url'] ?? '' ) && str_contains( (string) wp_parse_url( (string) ( $confirm['url'] ?? '' ), PHP_URL_QUERY ), 'ticket-link=' )
+		&& ! empty( $confirm['confirm'] ) && ! empty( $confirm['token'] ) && ! empty( $confirm['loggedIn'] )
+		&& ! empty( $linked['loggedIn'] ) && $tickets_tab( $linked['url'] ?? '' ) && $has( 'account-tickets-linked', $fixture['names']['main'] )
+		&& $user->ID === (int) ( $linked_order['customer'] ?? 0 ) && $user->ID === $stored_customer['customer_id'] : null,
+	array( $seen['link-requested'] ?? null, array_column( $link_mail, 'subject' ), $confirm, $linked, $linked_order, $stored_customer ) );
 
 $raw = array_keys( array_filter( $seen, static fn( $r ) => ! empty( $r['technical'] ) ) );
 $check( 'plain-language', 'No observed buyer screen exposes raw JSON or technical error codes', $raw ? false : ( $missing ? null : true ), $raw );
