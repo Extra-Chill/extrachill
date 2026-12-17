@@ -171,15 +171,30 @@ for target, host in [('venue', EVENTS), ('artist', ARTIST)]:
     step('show-to-' + target, EVENTS, [route(EVENTS, 'event'), js(f'''
 const host = {json.dumps(host)};
 const label = {json.dumps('Ticket Web Room' if target == 'venue' else 'Ticket Web Band')};
-const a = [...document.querySelectorAll('main a[href]')].find(a => new URL(a.href).hostname === host && a.innerText.trim() === label);
+// The artist link reads "<name> Profile"; match the name, not the whole label.
+const a = [...document.querySelectorAll('main a[href]')].find(a => new URL(a.href).hostname === host && a.innerText.trim().startsWith(label));
 if (a) {{ a.target = '_self'; a.click(); }}
 '''), pause(2000), observe('show-to-' + target, '''
 const response = await fetch(location.href);
 return {url:location.href,status:response.status, title:document.title};
 ''')], BUYER)
 step('seller-cancels', EVENTS, [route(EVENTS, 'manage'), pause(2500), shot('venue-tickets-before'),
-     js('window.confirm = () => true;'), click('button:has-text("Show cancelled? Refund everyone")'), pause(6000),
-     observe('cancel', "return {url:location.href,text:document.querySelector('.ec-venue-settings__root')?.innerText};"), shot('venue-tickets-after')], SELLER)
+     js('''window.confirm = () => true;
+const send = window.fetch.bind(window);
+window.ticketWebCancel = new Promise(resolve => {
+  setTimeout(() => resolve({status:0, error:'No cancellation response observed'}), 80000);
+  window.fetch = async (...args) => {
+    const response = await send(...args);
+    if (String(args[0].url || args[0]).includes('/cancel-show-ticket-sales/run')) {
+      resolve({status:response.status, body:await response.clone().json().catch(() => null)});
+    }
+    return response;
+  };
+});'''), click('button:has-text("Show cancelled? Refund everyone")'),
+     observe('cancel', '''const response = await window.ticketWebCancel;
+// The tab reloads its sales after the ability answers.
+await new Promise(resolve => setTimeout(resolve, 2500));
+return {url:location.href,response,text:document.querySelector('.ec-venue-settings__root')?.innerText};'''), shot('venue-tickets-after')], SELLER)
 matrix('cancelled')
 step('stripe-after-cancel', SHOP, [nav(SHOP, '/'), observe('refunded', "return await (await fetch('/?ticket_web=sales',{method:'POST'})).json();")], SELLER)
 

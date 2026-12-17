@@ -76,11 +76,22 @@ foreach ( array( 'venue' => $venue, 'location' => $f['city'], 'artist' => $f['ar
 $repo = new \ExtraChillEvents\Core\BookingRepository();
 $booking = ticket_web_must( $repo->create( array( 'venue_term_id' => $venue, 'artist_name' => 'Ticket Web Band', 'contact_name' => 'Ticket Web Booker', 'contact_email' => 'ticket-web-booker@example.invalid' ) ) );
 ticket_web_must( $repo->claim_event( $booking['id'], $f['event'], $booking['version'] ) );
-foreach ( array( 'venue-settings' => '<!-- wp:extrachill/venue-settings /-->', 'near-me' => '', 'my-shows' => '<!-- wp:extrachill/concert-stats /-->' ) as $slug => $content ) {
+// Production's Near Me page carries the map and calendar blocks the page enhances.
+$near_me = "<!-- wp:data-machine-events/events-map /-->\n\n<!-- wp:data-machine-events/calendar {\"showScopePresets\":true} /-->";
+foreach ( array( 'venue-settings' => '<!-- wp:extrachill/venue-settings /-->', 'near-me' => $near_me, 'my-shows' => '<!-- wp:extrachill/concert-stats /-->' ) as $slug => $content ) {
 	if ( ! get_page_by_path( $slug ) ) {
 		ticket_web_must( wp_insert_post( array( 'post_type' => 'page', 'post_status' => 'publish', 'post_name' => $slug, 'post_title' => ucwords( str_replace( '-', ' ', $slug ) ), 'post_content' => $content ), true ) );
 	}
 }
+// The show already has its poster, which becomes the share-card image.
+require_once ABSPATH . 'wp-admin/includes/image.php';
+$upload = ticket_web_must( wp_upload_bits( 'ticket-web-poster.png', null, base64_decode( 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==' ) ) );
+if ( ! empty( $upload['error'] ) ) {
+	throw new RuntimeException( $upload['error'] );
+}
+$poster = ticket_web_must( wp_insert_attachment( array( 'post_mime_type' => 'image/png', 'post_title' => 'Ticket Web poster', 'post_status' => 'inherit' ), $upload['file'], $f['event'], true ) );
+wp_update_attachment_metadata( $poster, array( 'width' => 1, 'height' => 1, 'file' => _wp_relative_upload_path( $upload['file'] ) ) );
+ticket_web_must( set_post_thumbnail( $f['event'], $poster ) );
 // Initial inventory exists before the seller arrives to edit the price.
 update_post_meta( $f['event'], \ExtraChillEvents\Abilities\TicketAbilities::META_KEY, array(
 	'tickets_enabled' => true, 'ticket_quantity' => 1, 'ticket_currency' => 'usd',
@@ -117,7 +128,9 @@ ticket_web_must( ec_save_link_page_persistence( $f['link_page'], array(
 	'links' => array( array( 'id' => 'new-1', 'section_title' => 'Upcoming Shows', 'type' => 'upcoming_events', 'links' => array() ) ),
 ) ) );
 $owner = ticket_web_must( ec_get_link_page_owner( $f['link_page'] ) );
-ticket_web_must( ec_refresh_link_page_sections_for_source( 'upcoming_events', $owner['reference'] ) );
+$f['link_owner'] = $owner['reference'];
+// Record the refresh outcome; the grade reads the stored section, not this.
+$f['link_refresh'] = ticket_web_must( ec_refresh_link_page_sections_for_source( 'upcoming_events', $owner['reference'] ) );
 
 switch_to_blog( $f['shop'] );
 foreach ( array( $f['seller'], $f['buyer'] ) as $user ) {

@@ -37,6 +37,48 @@ function ticket_web_sales( array $f, bool $complete ): array {
 	return array( 'missing' => 'No checkout session for the fixture event.' );
 }
 
+/**
+ * Read-only evidence for the listing surfaces: the taxonomy queries behind the
+ * archives and artist rows, and the Link Page section as stored.
+ */
+function ticket_web_diagnostics( array $f ): array {
+	global $wpdb;
+	$errors = array();
+	$watch  = static function ( $query ) use ( $wpdb, &$errors ) {
+		if ( $wpdb->last_error ) {
+			$errors[] = array( 'error' => $wpdb->last_error, 'query' => substr( (string) $wpdb->last_query, 0, 600 ) );
+		}
+		return $query;
+	};
+	add_filter( 'query', $watch );
+	$out = array();
+	if ( function_exists( 'data_machine_events_query_events' ) ) {
+		foreach ( array( 'venue' => $f['venue'], 'location' => $f['city'], 'artist' => $f['artist_term'] ) as $taxonomy => $term ) {
+			$rows = data_machine_events_query_events( array( 'scope' => 'upcoming', 'fields' => 'ids', 'per_page' => 10, 'tax_filters' => array( $taxonomy => array( $term ) ) ) );
+			$count = data_machine_events_query_events( array( 'scope' => 'upcoming', 'fields' => 'count', 'tax_filters' => array( $taxonomy => array( $term ) ) ) );
+			$out[ $taxonomy ] = array( 'ids' => $rows['posts'] ?? null, 'total' => $rows['total'] ?? null, 'count' => $count['total'] ?? null, 'error' => $wpdb->last_error );
+		}
+	}
+	if ( class_exists( '\\DataMachineEvents\\Abilities\\CalendarAbilities' ) ) {
+		$calendar = new \DataMachineEvents\Abilities\CalendarAbilities();
+		foreach ( array( 'venue' => array( 'archive_taxonomy' => 'venue', 'archive_term_id' => $f['venue'] ), 'location' => array( 'archive_taxonomy' => 'location', 'archive_term_id' => $f['city'] ), 'near' => array( 'geo_lat' => '32.7765', 'geo_lng' => '-79.9311' ) ) as $key => $args ) {
+			$page = $calendar->executeGetCalendarPage( $args + array( 'include_html' => false ) );
+			$out[ 'calendar-' . $key ] = is_array( $page ) ? array( 'total' => $page['total_event_count'] ?? null, 'counts' => $page['event_counts'] ?? null, 'error' => $wpdb->last_error ) : array( 'result' => is_wp_error( $page ) ? $page->get_error_code() : gettype( $page ) );
+		}
+	}
+	if ( function_exists( 'extrachill_events_ability_upcoming_shows_for_owner' ) ) {
+		$out['owner-shows'] = extrachill_events_ability_upcoming_shows_for_owner( array( 'owner_reference' => (string) ( $f['link_owner'] ?? '' ), 'limit' => 5 ) );
+	}
+	$out['link-refresh'] = $f['link_refresh'] ?? null;
+	if ( function_exists( 'ec_with_link_page_storage_blog' ) ) {
+		$out['link-stored'] = ec_with_link_page_storage_blog( static fn() => get_post_meta( $f['link_page'], '_link_page_links', true ) );
+	}
+	remove_filter( 'query', $watch );
+	$out['sql-errors'] = array_slice( $errors, 0, 5 );
+	$out['loopback-errors'] = get_site_option( 'ticket_night_loopback_errors', array() );
+	return $out;
+}
+
 // Rebuild each fixture site's rules once, in a real request. Hook wp_loaded
 // at priority 1: a flush at init is deferred to wp_loaded 10, and the fixture
 // handler below exits before it would run, leaving routes marked built but stale.
@@ -83,6 +125,7 @@ add_action( 'wp_loaded', static function () {
 		$passes = $wpdb->get_results( $wpdb->prepare( 'SELECT code, status, user_id, order_reference FROM %i WHERE event_id = %d', $wpdb->prefix . 'ec_event_rsvp_passes', $event ), ARRAY_A );
 		$mail = get_site_option( 'ticket_night_mail', array() );
 		wp_send_json( array(
+			'diag' => ticket_web_diagnostics( $f ),
 			'price' => $settings['ticket_types'][0]['price_minor'] ?? null,
 			'quantity' => $settings['ticket_quantity'], 'enabled' => $settings['tickets_enabled'],
 			'cancelled' => (bool) get_post_meta( $event, \ExtraChillEvents\Abilities\TicketAbilities::CANCELLED_META, true ),

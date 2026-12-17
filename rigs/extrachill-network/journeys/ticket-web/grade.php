@@ -13,24 +13,31 @@ $known_findings = array(
 	'initial-schema' => 2611,
 	'repriced-schema' => 2611,
 	'sold-out-schema' => 2611,
-	'initial-artist' => 2614,
-	'repriced-artist' => 2614,
-	'sold-out-artist' => 2614,
-	'cancelled-artist' => 2614,
-	'initial-link' => 2614,
-	'repriced-link' => 2614,
-	'sold-out-link' => 2614,
-	'cancelled-link' => 2614,
 	'initial-share-state' => 2615,
 	'repriced-share-state' => 2615,
 	'sold-out-share-state' => 2615,
 	'cancelled-share-state' => 2615,
 );
+foreach ( array( 'initial', 'repriced', 'sold-out', 'cancelled' ) as $phase ) {
+	// Calendar cards render on /all/, city, venue and Near Me alike.
+	foreach ( array( 'calendar', 'city', 'venue', 'near' ) as $surface ) {
+		$known_findings[ "$phase-$surface" ] = 2605;
+	}
+	// A listed row without the offer is #2614; no Shows section at all is #2625.
+	$known_findings[ "$phase-artist" ] = array( 2614, 2625 );
+	$known_findings[ "$phase-link" ] = 2614;
+	if ( 'initial' !== $phase ) {
+		$known_findings[ "$phase-event" ] = 2626;
+		$known_findings[ "$phase-event-cache" ] = 2626;
+	}
+}
 $results = $regressions = $unpin = array();
-$check = static function ( string $id, string $task, ?bool $ok, $evidence, bool $matches_pin = false ) use ( &$results, &$regressions, &$unpin, $known_findings ) {
+// $matches_pin is true for a case's only (first) issue, or the issue number the evidence matches.
+$check = static function ( string $id, string $task, ?bool $ok, $evidence, $matches_pin = false ) use ( &$results, &$regressions, &$unpin, $known_findings ) {
 	$outcome = null === $ok ? 'skip' : ( $ok ? 'pass' : 'finding' );
-	$issue = $known_findings[ $id ] ?? null;
-	$pin = $issue && ( true === $ok || $matches_pin ) ? "https://github.com/Extra-Chill/extrachill/issues/$issue" : null;
+	$issues = (array) ( $known_findings[ $id ] ?? array() );
+	$issue = is_int( $matches_pin ) ? ( in_array( $matches_pin, $issues, true ) ? $matches_pin : null ) : ( $issues[0] ?? null );
+	$pin = $issue && ( true === $ok || false !== $matches_pin ) ? "https://github.com/Extra-Chill/extrachill/issues/$issue" : null;
 	if ( false === $ok && ! $pin ) {
 		$regressions[] = $id;
 	}
@@ -44,7 +51,8 @@ $same = static function ( $a, $b ): bool {
 	$b = is_string( $b ) ? wp_parse_url( $b ) : array();
 	return ! empty( $a['host'] ) && ( $a['host'] ?? null ) === ( $b['host'] ?? null ) && untrailingslashit( $a['path'] ?? '/' ) === untrailingslashit( $b['path'] ?? '/' ) && ( $a['query'] ?? '' ) === ( $b['query'] ?? '' );
 };
-$price_text = static fn( $text, $minor ) => (bool) preg_match( '/(?:USD\s*|\$\s*)' . preg_quote( number_format( $minor / 100, 2, '.', '' ), '/' ) . '\b/i', (string) $text );
+// Whole-dollar amounts may omit ".00" ("$20" is $20.00); any other cents must match exactly.
+$price_text = static fn( $text, $minor ) => (bool) preg_match( '/(?:USD\s*|\$\s*)' . preg_quote( (string) intdiv( $minor, 100 ), '/' ) . ( $minor % 100 ? '\.' . sprintf( '%02d', $minor % 100 ) : '(?:\.00)?' ) . '(?!\.?\d)/i', (string) $text );
 $raw_error = static fn( $text ) => (bool) preg_match( '/"(?:code|message)"\s*:|\brest_[a-z_]+\b|Fatal error:/i', (string) $text );
 $title = 'Ticket Web Band at Ticket Web Room';
 $purchase = $seen['completed'] ?? array();
@@ -97,8 +105,17 @@ foreach ( array( 'initial' => 2000, 'repriced' => 3000, 'sold-out' => 3000, 'can
 		$routes_to_checkout = 'event' === $surface ? (int) ( $r['formEvent'] ?? 0 ) === $f['event'] : (bool) array_filter( $buy_links, static fn( $a ) => $same( $a['url'], $event ) );
 		$visible = 200 === ( $r['status'] ?? 0 ) && $host === wp_parse_url( $r['url'] ?? '', PHP_URL_HOST ) && $same( $r['url'] ?? null, $r['responseUrl'] ?? null ) && str_contains( $text, $title ) && ! $raw_error( $text );
 		$expected = $open ? $price_text( $text, $minor ) && $routes_to_checkout : ( ! $buy_links && empty( $r['buy'] ) && (bool) preg_match( 'sold-out' === $phase ? '/sold out/i' : '/\bcancell?ed\b/i', $text ) );
-		$listing_only = in_array( $surface, array( 'artist', 'link' ), true ) && $visible && $same( $r['eventLink'] ?? null, $event ) && ! $buy_links && empty( $r['buy'] ) && ! preg_match( '/\b(?:USD\s*\d|sold out|cancell?ed)\b|\$\d/i', $text );
-		$check( $id, 'This surface shows the same event with the current price and checkout, or the correct closed state.', ! $r ? false : ( $phase_ready ? $visible && $expected : null ), $r, $listing_only );
+		// #2605 / #2614: the show is listed and links to its page, but carries no offer state at all.
+		$listing_only = 'event' !== $surface && $visible && $same( $r['eventLink'] ?? null, $event ) && ! $buy_links && empty( $r['buy'] ) && ! preg_match( '/\b(?:USD\s*\d|sold out|cancell?ed)\b|\$\d/i', $text );
+		// #2625: the artist profile renders without any Shows section.
+		$no_shows_section = 'artist' === $surface && 200 === ( $r['status'] ?? 0 ) && $host === wp_parse_url( $r['url'] ?? '', PHP_URL_HOST ) && ! str_contains( $r['body'] ?? '', $title ) && ! preg_match( '/\b(?:upcoming|past) shows\b/i', $r['body'] ?? '' );
+		$pin_match = 'artist' === $surface ? ( $listing_only ? 2614 : ( $no_shows_section ? 2625 : false ) ) : $listing_only;
+		if ( 'event' === $surface && 'initial' !== $phase ) {
+			// #2626: the warmed page is served unchanged after the offer changed.
+			$previous_event = $seen[ ( array( 'repriced' => 'initial', 'sold-out' => 'repriced', 'cancelled' => 'sold-out' )[ $phase ] ) . '-event' ] ?? array();
+			$pin_match = 'HIT' === ( $r['cache'] ?? null ) && '' !== $text && ( $previous_event['text'] ?? null ) === $text;
+		}
+		$check( $id, 'This surface shows the same event with the current price and checkout, or the correct closed state.', ! $r ? false : ( $phase_ready ? $visible && $expected : null ), $r, $pin_match );
 		if ( 'initial' !== $phase ) {
 			$previous_phase = array( 'repriced' => 'initial', 'sold-out' => 'repriced', 'cancelled' => 'sold-out' )[ $phase ];
 			$previous = $seen[ "$previous_phase-$surface" ] ?? array();
@@ -106,7 +123,7 @@ foreach ( array( 'initial' => 2000, 'repriced' => 3000, 'sold-out' => 3000, 'can
 			$had_previous_offer = 'sold-out' === $previous_phase ? (bool) preg_match( '/sold out/i', $previous_text ) : $price_text( $previous_text, 'initial' === $previous_phase ? 2000 : 3000 );
 			$stale = 'HIT' === ( $r['cache'] ?? null ) && $previous_text === $text && ! $expected;
 			$cache_ready = $phase_ready && $visible && $had_previous_offer && 'HIT' === ( $previous['cache'] ?? null );
-			$check( "$id-cache", 'A warmed anonymous page must not retain stale ticket copy after a mutation.', $cache_ready ? ! $stale : null, array( 'previous' => $previous['text'] ?? null, 'current' => $text, 'previousHeader' => $previous['cache'] ?? null, 'header' => $r['cache'] ?? null ) );
+			$check( "$id-cache", 'A warmed anonymous page must not retain stale ticket copy after a mutation.', $cache_ready ? ! $stale : null, array( 'previous' => $previous['text'] ?? null, 'current' => $text, 'previousHeader' => $previous['cache'] ?? null, 'header' => $r['cache'] ?? null ), $stale );
 		}
 	}
 	$p = $m['partner'] ?? array();
