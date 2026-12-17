@@ -5,6 +5,11 @@
  * The rig bridge (compat/loopback.php, #2572) serves 127.0.0.1 REST requests.
  * This observer runs after it and only records failures; it never sends.
  */
+if ( defined( 'EC_JOURNEY_LOOPBACK_OBSERVER' ) ) {
+	return;
+}
+define( 'EC_JOURNEY_LOOPBACK_OBSERVER', true );
+
 add_action( 'muplugins_loaded', static function () {
 	add_filter( 'pre_http_request', static function ( $pre, $args, $url ) {
 		if ( false === $pre || '127.0.0.1' !== wp_parse_url( $url, PHP_URL_HOST ) ) {

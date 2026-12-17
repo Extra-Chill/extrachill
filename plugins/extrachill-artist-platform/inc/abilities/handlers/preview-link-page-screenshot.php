@@ -207,19 +207,12 @@ JS;
 
 	$stderr   = '';
 	$deadline = microtime( true ) + $timeout;
-	$poll     = static function () use ( $process ) {
-		$current = proc_get_status( $process );
-		return is_array( $current ) ? $current : array(
-			'running'  => false,
-			'exitcode' => -1,
-		);
-	};
-	$status   = $poll();
+	$status   = proc_get_status( $process );
 	while ( $status['running'] && microtime( true ) < $deadline ) {
 		usleep( 100000 );
 		$stderr .= (string) stream_get_contents( $pipes[2] );
 		stream_get_contents( $pipes[1] );
-		$status = $poll();
+		$status = proc_get_status( $process );
 	}
 	$stderr .= (string) stream_get_contents( $pipes[2] );
 	if ( $status['running'] ) {

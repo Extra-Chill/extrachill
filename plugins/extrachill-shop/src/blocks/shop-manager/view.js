@@ -40,7 +40,13 @@ import {
 	selectSeller,
 	updateShopOrderStatus,
 } from './api';
-import { sellerHomeLabel, sellerKey, sellerLabel, sellerUrl } from './sellers';
+import {
+	initialShopTab,
+	sellerHomeLabel,
+	sellerKey,
+	sellerLabel,
+	sellerUrl,
+} from './sellers';
 
 const App = ( { config } ) => {
 	const sellers = useMemo(
@@ -50,7 +56,12 @@ const App = ( { config } ) => {
 	// The seller is fixed for the life of the page: switching navigates through
 	// the server so every tab resets and authority is checked again.
 	const seller = config.selected || null;
-	const [ activeTab, setActiveTab ] = useState( 'products' );
+	const [ activeTab, setActiveTab ] = useState( () =>
+		initialShopTab( window.location )
+	);
+	const query = new URLSearchParams( window.location.search );
+	const returnTo = query.get( 'return_to' ) || '';
+	const stripeRefresh = query.get( 'stripe_refresh' ) === '1';
 	const [ products, setProducts ] = useState( [] );
 	const [ loading, setLoading ] = useState( false );
 	const [ error, setError ] = useState( '' );
@@ -220,7 +231,8 @@ const App = ( { config } ) => {
 		try {
 			const data = await createStripeConnectOnboardingLink(
 				seller,
-				sellerAgreementAccepted
+				sellerAgreementAccepted,
+				returnTo
 			);
 			const url = data?.url;
 			if ( ! url ) {
@@ -231,7 +243,7 @@ const App = ( { config } ) => {
 			setStripeError( err?.message || 'Could not start payout setup.' );
 			setStripeLoading( false );
 		}
-	}, [ seller, sellerAgreementAccepted ] );
+	}, [ seller, sellerAgreementAccepted, returnTo ] );
 
 	const openStripeDashboard = useCallback( async () => {
 		if ( ! seller ) {
@@ -303,6 +315,7 @@ const App = ( { config } ) => {
 			case 'payments':
 				return (
 					<PaymentsTab
+						stripeRefresh={ stripeRefresh }
 						seller={ seller }
 						status={ stripeStatus }
 						fees={ fees }

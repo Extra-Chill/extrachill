@@ -1,6 +1,7 @@
 {
   "id": "extrachill-studio",
   "changelog_target": "docs/CHANGELOG.md",
+  "php_version": "8.4",
   "extensions": {
     "wordpress": {
       "database_type": "mysql",

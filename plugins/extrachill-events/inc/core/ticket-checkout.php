@@ -171,6 +171,14 @@ function extrachill_events_checkout_offer_types( array $offer ): array {
 	);
 }
 
+/** Point buyers to Shop without passing any ticket or buyer information. */
+function extrachill_events_render_lost_tickets_link(): void {
+	$shop = function_exists( 'ec_get_site_url' ) ? ec_get_site_url( 'shop' ) : '';
+	if ( $shop ) {
+		echo '<p><a class="button-secondary button-small" href="' . esc_url( add_query_arg( 'recover-tickets', '1', trailingslashit( $shop ) ) ) . '">' . esc_html__( 'Lost your tickets?', 'extrachill-events' ) . '</a></p>';
+	}
+}
+
 /** Add to, rather than replace, the external ticket link. */
 function extrachill_events_render_ticket_checkout( $post_id, $ticket_url = '', $timing = '' ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- Hook signature; the external link renders separately.
 	if ( ! function_exists( 'ec_is_events_site' ) || ! ec_is_events_site() ) {
@@ -179,6 +187,7 @@ function extrachill_events_render_ticket_checkout( $post_id, $ticket_url = '', $
 	$state = extrachill_events_ticket_return_state();
 	if ( 'success' === $state ) {
 		echo '<div class="notice notice-success" role="status"><strong>' . esc_html__( 'Your tickets are on the way', 'extrachill-events' ) . '</strong><p>' . esc_html__( 'Your passes arrive by email. Please check your inbox.', 'extrachill-events' ) . '</p></div>';
+		extrachill_events_render_lost_tickets_link();
 		return;
 	}
 	if ( 'cancelled' === $state ) {
@@ -189,6 +198,7 @@ function extrachill_events_render_ticket_checkout( $post_id, $ticket_url = '', $
 	if ( ! is_array( $offer ) || empty( $offer['enabled'] ) ) {
 		return;
 	}
+	extrachill_events_render_lost_tickets_link();
 	if ( empty( $offer['sale_open'] ) ) {
 		// Closed for other reasons (the show is over) renders nothing, not "Sold out".
 		if ( 0 === $offer['remaining'] ) {

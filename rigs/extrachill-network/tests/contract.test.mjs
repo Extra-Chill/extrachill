@@ -489,6 +489,19 @@ try {
   }
   assert.equal(ticketWeb.inputs.mounts.filter((mount) => mount.source === path.join(packageRoot, 'journeys/ticket-night/stripe.php')).length, 1, 'shared Stripe fake is mounted exactly once');
 
+  const venueSelling = await buildRecipe({ extrachill_journeys: ['venue-starts-selling'] }, packageRoot);
+  const sellingSteps = venueSelling.workflow.steps.filter((step) => step.metadata?.journey === 'venue-starts-selling');
+  assert.ok(sellingSteps.findIndex((step) => step.metadata.kind === 'journey-seed') >= 0);
+  assert.ok(sellingSteps.findIndex((step) => step.metadata.kind === 'journey-seed') < sellingSteps.findIndex((step) => step.command === 'wordpress.browser-actions'));
+  assert.equal(sellingSteps.at(-1).metadata.kind, 'journey-grade');
+  for (const id of ['register-and-claim', 'connect-payouts', 'door-buyer-pays', 'member-denied-finances', 'phone-check-in', 'refund-other-buyer']) {
+    const step = sellingSteps.find((candidate) => candidate.metadata.step === id);
+    assert.equal(step?.command, 'wordpress.browser-actions', `venue-starts-selling includes ${id}`);
+    if (id !== 'member-denied-finances') assert.ok(!step.args.some((arg) => arg.startsWith('auth=')), `${id} uses the public UI`);
+  }
+  const sellingMounts = venueSelling.inputs.mounts.filter((mount) => mount.metadata?.journey === 'venue-starts-selling');
+  assert.ok(sellingMounts.some((mount) => mount.source.endsWith('/ticket-night/stripe.php') && mount.mode === 'readonly'));
+
   // 8d. fixtureMuPlugins: journey-owned files mount into mu-plugins/ under a
   // journey-namespaced target, generically -- the rig never inspects their
   // content -- and a missing file fails validation loudly.

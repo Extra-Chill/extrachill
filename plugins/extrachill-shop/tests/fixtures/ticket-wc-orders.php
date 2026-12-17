@@ -52,8 +52,12 @@ if ( ! class_exists( 'WC_Order_Item_Fee' ) ) {
 	}
 }
 
+if ( ! class_exists( 'WC_Order' ) ) {
+	class WC_Order {}
+}
+
 /** A WooCommerce order as ticket code uses it. */
-final class TicketTestOrder {
+final class TicketTestOrder extends WC_Order {
 	use WooRefundTracking;
 
 	public $status         = 'pending';
@@ -78,6 +82,7 @@ final class TicketTestOrder {
 	public function get_type() { return 'shop_order'; }
 	public function get_order_number() { return (string) $this->id; }
 	public function get_customer_id() { return $this->customer_id; }
+	public function set_customer_id( $value ) { $this->customer_id = $value; }
 	public function get_status() { return $this->status; }
 	public function has_status( $statuses ) { return in_array( $this->status, (array) $statuses, true ); }
 	public function update_status( $status, $note = '' ) {

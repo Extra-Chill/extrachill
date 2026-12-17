@@ -1,6 +1,7 @@
 {
   "auto_cleanup": false,
   "changelog_target": "docs/CHANGELOG.md",
+  "php_version": "8.4",
   "extensions": {
     "wordpress": {
       "settings": {

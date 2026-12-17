@@ -3,7 +3,7 @@
  * Plugin Name: Extra Chill Shop
  * Plugin URI: https://extrachill.com
  * Description: WooCommerce integration and e-commerce functionality for the Extra Chill platform. Features cross-domain lifetime membership system, custom breadcrumbs, product category navigation, and comprehensive WooCommerce styling.
- * Version: 0.37.4
+ * Version: 0.37.5
  * Author: Chris Huber
  * Author URI: https://chubes.net
  * License: GPL v2 or later
@@ -12,12 +12,12 @@
  * Domain Path: /languages
  * Requires at least: 5.0
  * Tested up to: 6.4
- * Requires PHP: 8.0
+ * Requires PHP: 8.4
  * Requires Plugins: woocommerce
  */
 
 defined( 'ABSPATH' ) || exit;
-define( 'EXTRACHILL_SHOP_VERSION', '0.37.4' );
+define( 'EXTRACHILL_SHOP_VERSION', '0.37.5' );
 define( 'EXTRACHILL_SHOP_PLUGIN_FILE', __FILE__ );
 define( 'EXTRACHILL_SHOP_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_SHOP_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
