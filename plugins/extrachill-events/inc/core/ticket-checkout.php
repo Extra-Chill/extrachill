@@ -51,7 +51,12 @@ function extrachill_events_cancel_ticket_checkout( int $event_id ): bool {
 		return false;
 	}
 	$endpoint = ec_ticket_ability_endpoint( 'cancel-ticket-checkout', ec_ticket_checkout_cancel_annotations() );
-	$input    = array( 'input' => array( 'event' => $event_id, 'token' => $token ) );
+	$input    = array(
+		'input' => array(
+			'event' => $event_id,
+			'token' => $token,
+		),
+	);
 	$result   = ec_cross_site_rest_request_http( 'shop', $endpoint['method'], $endpoint['route'], array(
 		'user_id' => 0,
 		( in_array( $endpoint['method'], array( 'GET', 'DELETE' ), true ) ? 'query' : 'body' ) => $input,
@@ -265,7 +270,7 @@ function extrachill_events_render_ticket_checkout( $post_id, $ticket_url = '', $
 		return;
 	}
 	if ( 'cancelled' === $state ) {
-		$message = '' === extrachill_events_ticket_cancel_token() || (int) $post_id === get_query_var( 'extrachill_ticket_cancel_confirmed' )
+		$message = '' === extrachill_events_ticket_cancel_token() || get_query_var( 'extrachill_ticket_cancel_confirmed' ) === (int) $post_id
 			? __( 'Checkout was cancelled. You can try again when you are ready.', 'extrachill-events' )
 			: __( 'We couldn’t confirm that checkout was cancelled. If you paid, check your email for your tickets. Otherwise, you can try again when tickets are available.', 'extrachill-events' );
 		echo '<div class="notice notice-info" role="status">' . esc_html( $message ) . '</div>';

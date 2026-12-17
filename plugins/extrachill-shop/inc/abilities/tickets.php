@@ -172,7 +172,10 @@ function extrachill_shop_register_ticket_abilities() {
 				'type'                 => 'object',
 				'required'             => array( 'event', 'token' ),
 				'properties'           => array(
-					'event' => array( 'type' => 'integer', 'minimum' => 1 ),
+					'event' => array(
+						'type'    => 'integer',
+						'minimum' => 1,
+					),
 					'token' => extrachill_signed_token_schema(),
 				),
 				'additionalProperties' => false,

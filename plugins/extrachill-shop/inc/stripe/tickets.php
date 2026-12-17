@@ -272,7 +272,7 @@ function extrachill_shop_ticket_cancel_order_id( array $input ): int {
 	$token  = $input['token'] ?? null;
 	$claims = is_string( $token ) && function_exists( 'extrachill_verify' ) ? extrachill_verify( 'ticket-checkout-cancel', $token ) : null;
 	$event  = (int) ( $claims['event'] ?? 0 );
-	return $event > 0 && $event === (int) ( $input['event'] ?? 0 ) ? (int) ( $claims['order'] ?? 0 ) : 0;
+	return $event > 0 && (int) ( $input['event'] ?? 0 ) === $event ? (int) ( $claims['order'] ?? 0 ) : 0;
 }
 
 /**
@@ -319,7 +319,7 @@ function extrachill_shop_cancel_locked_ticket_checkout( int $order_id, int $even
 	$options = extrachill_shop_stripe_account_options( $account );
 	try {
 		$session = \Stripe\Checkout\Session::retrieve( $id, $options );
-		if ( $id !== $session->id || EXTRACHILL_SHOP_TICKET_KIND !== ( $session->metadata->kind ?? '' ) || $order_id !== (int) ( $session->metadata->order_id ?? 0 ) ) {
+		if ( $session->id !== $id || EXTRACHILL_SHOP_TICKET_KIND !== ( $session->metadata->kind ?? '' ) || (int) ( $session->metadata->order_id ?? 0 ) !== $order_id ) {
 			return array( 'cancelled' => false );
 		}
 		if ( 'open' === $session->status && 'unpaid' === $session->payment_status ) {
@@ -330,8 +330,8 @@ function extrachill_shop_cancel_locked_ticket_checkout( int $order_id, int $even
 		// inventory and fulfilment decisions to the normal webhook paths.
 		return new WP_Error( 'ticket_cancel_unconfirmed', 'We could not confirm that checkout was cancelled.', array( 'status' => 502 ) );
 	}
-	if ( 'expired' !== $session->status || 'unpaid' !== $session->payment_status || $id !== $session->id
-		|| EXTRACHILL_SHOP_TICKET_KIND !== ( $session->metadata->kind ?? '' ) || $order_id !== (int) ( $session->metadata->order_id ?? 0 ) ) {
+	if ( 'expired' !== $session->status || 'unpaid' !== $session->payment_status || $session->id !== $id
+		|| EXTRACHILL_SHOP_TICKET_KIND !== ( $session->metadata->kind ?? '' ) || (int) ( $session->metadata->order_id ?? 0 ) !== $order_id ) {
 		return array( 'cancelled' => false );
 	}
 
