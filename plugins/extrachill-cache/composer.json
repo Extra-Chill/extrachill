@@ -3,7 +3,7 @@
     "description": "Lean full-page HTML cache for the Extra Chill platform. Replaces Breeze with only the page-cache + purge features the platform uses.",
     "type": "wordpress-plugin",
     "require": {
-        "php": ">=8.3"
+        "php": ">=8.4"
     },
     "require-dev": {
         "phpunit/phpunit": "^9.6"

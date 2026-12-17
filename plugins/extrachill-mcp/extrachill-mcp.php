@@ -5,7 +5,7 @@
  * Description:       MCP context server for the Extra Chill platform. Exposes the Extra Chill multisite network and GitHub org to MCP clients via the load-provider / execute-tool meta-tool pattern.
  * Version:           0.5.0
  * Requires at least: 6.9
- * Requires PHP:      8.1
+ * Requires PHP:      8.4
  * Author:            Extra Chill
  * Author URI:        https://extrachill.com
  * License:           GPL-2.0-or-later

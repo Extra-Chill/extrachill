@@ -53,7 +53,7 @@ Artists manage their own products via the Artist Shop Manager block on artist.ex
 ## Requirements
 
 - WordPress 5.0+ (multisite)
-- PHP 7.4+
+- PHP 8.4+
 - WooCommerce
 - Extrachill theme
 

@@ -20,7 +20,7 @@
  * Text Domain: extrachill-seo
  * Domain Path: /languages
  * Requires: 6.0
- * Requires PHP: 8.1
+ * Requires PHP: 8.4
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  */
