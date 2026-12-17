@@ -36,25 +36,23 @@ function ticket_night_loopback( $pre, array $args, string $url ) {
 			return new WP_Error( 'ticket_night_bridge_unavailable', 'Child PHP request is unavailable.' );
 		}
 		// argv contains only our fixed script and the private temporary file path.
-		$child = proc_open( array( 'php', __FILE__, $input ), array( 1 => array( 'pipe', 'w' ), 2 => array( 'file', $input . '.stderr', 'w' ) ), $pipes );
+		// Playground's proc_open pipe can return before a slow child writes, so the
+		// child writes its reply to a private file read after it exits.
+		$child = proc_open( array( 'php', __FILE__, $input ), array( 1 => array( 'file', $input . '.stdout', 'w' ), 2 => array( 'file', $input . '.stderr', 'w' ) ), $pipes );
 		if ( ! is_resource( $child ) ) {
 			return new WP_Error( 'ticket_night_bridge_unavailable', 'Could not start child PHP.' );
 		}
-		stream_set_timeout( $pipes[1], 30 );
-		$output = stream_get_contents( $pipes[1] );
-		$timed_out = stream_get_meta_data( $pipes[1] )['timed_out'];
-		fclose( $pipes[1] );
-		if ( $timed_out ) {
-			proc_terminate( $child );
-		}
+		// proc_close waits for the child; WordPress's own HTTP timeout does not apply here.
+		$timed_out = false;
 		$exit = proc_close( $child );
+		$output = (string) @file_get_contents( $input . '.reply' );
 		// The child has an independent object cache but writes the same database.
 		wp_cache_flush_runtime();
 		$reply = json_decode( (string) $output, true );
 		if ( $timed_out || 0 !== $exit || ! isset( $reply['response']['code'], $reply['body'] ) ) {
 			// Keep the child's failure visible to the grade; the request never falls back to the network.
 			$errors = get_site_option( 'ticket_night_loopback_errors', array() );
-			$errors[] = array( 'host' => $host, 'path' => $path, 'method' => $method, 'status' => 0, 'code' => 'child_failed', 'exit' => $exit, 'timed_out' => $timed_out, 'stdout' => substr( (string) $output, -600 ), 'stderr' => substr( (string) @file_get_contents( $input . '.stderr' ), -1500 ) );
+			$errors[] = array( 'host' => $host, 'path' => $path, 'method' => $method, 'status' => 0, 'code' => 'child_failed', 'exit' => $exit, 'timed_out' => $timed_out, 'reply' => substr( (string) $output, -600 ), 'stdout' => substr( (string) @file_get_contents( $input . '.stdout' ), -600 ), 'stderr' => substr( (string) @file_get_contents( $input . '.stderr' ), -1500 ) );
 			update_site_option( 'ticket_night_loopback_errors', array_slice( $errors, -150 ) );
 			return new WP_Error( 'ticket_night_bridge_unavailable', 'Child PHP did not return a REST response.' );
 		}
@@ -67,8 +65,10 @@ function ticket_night_loopback( $pre, array $args, string $url ) {
 		return $reply;
 	} finally {
 		unlink( $input );
-		if ( is_file( $input . '.stderr' ) ) {
-			unlink( $input . '.stderr' );
+		foreach ( array( '.stdout', '.stderr', '.reply' ) as $suffix ) {
+			if ( is_file( $input . $suffix ) ) {
+				unlink( $input . $suffix );
+			}
 		}
 	}
 }
@@ -85,6 +85,7 @@ if ( PHP_SAPI !== 'cli' || empty( $argv[1] ) ) {
 }
 $packet = json_decode( (string) file_get_contents( $argv[1] ), true, 32, JSON_THROW_ON_ERROR );
 $GLOBALS['ticket_night_bridge_depth'] = $packet['depth'];
+$GLOBALS['ticket_night_reply_file'] = $argv[1] . '.reply';
 $_SERVER = array_merge( $_SERVER, array(
 	'REMOTE_ADDR' => '127.0.0.1', 'HTTP_HOST' => $packet['host'], 'SERVER_NAME' => $packet['host'],
 	'HTTPS' => 'on', 'SERVER_PORT' => '443', 'REQUEST_METHOD' => $packet['method'],
@@ -142,8 +143,7 @@ add_filter( 'rest_pre_serve_request', static function ( $served, WP_REST_Respons
 		fwrite( STDERR, 'ticket-night envelope encoding failed: ' . json_last_error_msg() . ' ' . substr( print_r( $data, true ), 0, 1500 ) );
 		exit( 3 );
 	}
-	fwrite( STDOUT, $envelope );
-	fflush( STDOUT );
+	file_put_contents( $GLOBALS['ticket_night_reply_file'], $envelope );
 	return true;
 }, PHP_INT_MAX, 4 );
 $bridge_route = substr( $packet['path'], strlen( '/wp-json' ) );
