@@ -134,12 +134,13 @@ function extrachill_shop_start_ticket_checkout( array $input ) {
 		); }
 	// The Session ID is not known yet. Sign the order and show so guests can
 	// cancel only this attempt, without exposing a buyer identity in the URL.
+	// It outlives the hold so a fan returning late still learns it expired.
 	$cancel_args = array( 'tickets' => 'cancelled' );
 	if ( function_exists( 'extrachill_sign' ) ) {
 		$cancel_args['cancel_token'] = extrachill_sign( 'ticket-checkout-cancel', array(
 			'order' => $order->get_id(),
 			'event' => (int) $offer['event_id'],
-		), EXTRACHILL_SHOP_TICKET_HOLD_SECONDS + 300 );
+		), EXTRACHILL_SHOP_TICKET_HOLD_SECONDS + DAY_IN_SECONDS );
 	}
 	try {
 		$session = \Stripe\Checkout\Session::create( array(
@@ -294,35 +295,50 @@ function extrachill_shop_cancel_ticket_checkout( array $input ) {
 /**
  * Close an unpaid ticket checkout under the same order lock as fulfilment.
  *
+ * `expired` is true when Stripe's hold ran out before the fan came back, as
+ * opposed to the fan leaving through Back while the Session was still open.
+ *
  * @param int $order_id Authorized order ID.
  * @param int $event_id Authorized event ID.
- * @return array{cancelled:bool}|WP_Error
+ * @return array{cancelled:bool,expired:bool}|WP_Error
  */
 function extrachill_shop_cancel_locked_ticket_checkout( int $order_id, int $event_id ) {
-	$order = function_exists( 'wc_get_order' ) ? wc_get_order( $order_id ) : false;
+	$not_cancelled = array(
+		'cancelled' => false,
+		'expired'   => false,
+	);
+	$order         = function_exists( 'wc_get_order' ) ? wc_get_order( $order_id ) : false;
 	if ( ! $order instanceof WC_Order || ! extrachill_shop_order_is_ticket( $order ) || (int) $order->get_meta( EXTRACHILL_SHOP_TICKET_EVENT_META ) !== $event_id ) {
-		return array( 'cancelled' => false );
+		return $not_cancelled;
 	}
 	if ( $order->has_status( 'cancelled' ) ) {
-		return array( 'cancelled' => true );
+		// Expiry (webhook or reconciliation) closed it unless the fan used Back.
+		return array(
+			'cancelled' => true,
+			'expired'   => ! $order->get_meta( EXTRACHILL_SHOP_TICKET_BUYER_CANCELLED_META ),
+		);
 	}
 	if ( ! $order->has_status( array( 'pending', 'failed' ) ) || $order->is_paid() || $order->get_meta( '_extrachill_payment_intent' ) ) {
-		return array( 'cancelled' => false );
+		return $not_cancelled;
 	}
 
 	$sessions = extrachill_shop_order_checkout_sessions( $order );
 	$id       = (string) array_key_last( $sessions );
 	$account  = (string) ( $sessions[ $id ] ?? '' );
 	if ( '' === $id || '' === $account || ! extrachill_shop_stripe_init() ) {
-		return array( 'cancelled' => false );
+		return $not_cancelled;
 	}
 	$options = extrachill_shop_stripe_account_options( $account );
 	try {
 		$session = \Stripe\Checkout\Session::retrieve( $id, $options );
 		if ( $session->id !== $id || EXTRACHILL_SHOP_TICKET_KIND !== ( $session->metadata->kind ?? '' ) || (int) ( $session->metadata->order_id ?? 0 ) !== $order_id ) {
-			return array( 'cancelled' => false );
+			return $not_cancelled;
 		}
 		if ( 'open' === $session->status && 'unpaid' === $session->payment_status ) {
+			// Record the fan's Back before Stripe can close the Session, so a
+			// lost expire response is never reported as a timeout.
+			$order->update_meta_data( EXTRACHILL_SHOP_TICKET_BUYER_CANCELLED_META, '1' );
+			$order->save();
 			$session = $session->expire( null, $options );
 		}
 	} catch ( \Exception $e ) {
@@ -332,7 +348,7 @@ function extrachill_shop_cancel_locked_ticket_checkout( int $order_id, int $even
 	}
 	if ( 'expired' !== $session->status || 'unpaid' !== $session->payment_status || $session->id !== $id
 		|| EXTRACHILL_SHOP_TICKET_KIND !== ( $session->metadata->kind ?? '' ) || (int) ( $session->metadata->order_id ?? 0 ) !== $order_id ) {
-		return array( 'cancelled' => false );
+		return $not_cancelled;
 	}
 
 	$result = extrachill_shop_close_checkout_session( $session, $account, 'expired', EXTRACHILL_SHOP_TICKET_KIND );
@@ -340,7 +356,13 @@ function extrachill_shop_cancel_locked_ticket_checkout( int $order_id, int $even
 		return $result;
 	}
 	$closed = wc_get_order( $order_id );
-	return array( 'cancelled' => $closed instanceof WC_Order && $closed->has_status( 'cancelled' ) );
+	if ( ! $closed instanceof WC_Order || ! $closed->has_status( 'cancelled' ) ) {
+		return $not_cancelled;
+	}
+	return array(
+		'cancelled' => true,
+		'expired'   => ! $closed->get_meta( EXTRACHILL_SHOP_TICKET_BUYER_CANCELLED_META ),
+	);
 }
 
 /**

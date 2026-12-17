@@ -174,6 +174,36 @@ check( ! isset( $GLOBALS['transients']['extrachill_events_ticket_holds_v2_42'] )
 $html = render_checkout();
 check( str_contains( $html, 'Checkout was cancelled' ) && str_contains( $html, 'max="5"' ), 'Confirmed cancellation makes all remaining tickets available again' );
 check( $calls + 2 === count( $GLOBALS['owner_calls'] ), 'Rendering after cancellation only fetches fresh holds' );
+$GLOBALS['cancel_result'] = array( 'cancelled' => true, 'expired' => true );
+$GLOBALS['transients']['extrachill_events_ticket_holds_v2_42'] = array( 'held' => 5 );
+extrachill_events_handle_ticket_cancel_return();
+check( ! isset( $GLOBALS['transients']['extrachill_events_ticket_holds_v2_42'] ), 'Expiry clears cached availability' );
+$html = render_checkout();
+check( str_contains( $html, 'Your checkout timed out and expired, so the tickets you were holding were released. You can try again now.' ), 'Expiry says the checkout timed out, tickets were released and the fan can try again' );
+check( str_contains( $html, 'max="5"' ) && str_contains( $html, 'data-ticket-checkout' ), 'Expired checkout offers all released tickets again' );
+check( ! str_contains( $html, 'Checkout was cancelled' ) && ! str_contains( $html, 'confirm that checkout was cancelled' ), 'Expiry does not show cancellation copy' );
+$open_offer   = $GLOBALS['offer'];
+$typed_offer  = array_merge( $open_offer, array( 'ticket_types' => array( array( 'id' => 'general', 'name' => 'General', 'price_minor' => 1000, 'unit_price_minor' => 1000, 'remaining' => 2 ) ) ) );
+$unavailable  = array(
+	'sold out'   => array( array_merge( $open_offer, array( 'remaining' => 0, 'sale_open' => false ) ), array( 'held' => 0 ) ),
+	'closed'     => array( array_merge( $open_offer, array( 'sale_open' => false ) ), array( 'held' => 0 ) ),
+	'missing'    => array( null, array( 'held' => 0 ) ),
+	'fully held' => array( $open_offer, array( 'held' => 5 ) ),
+	'type held'  => array( $typed_offer, array( 'held' => 2, 'by_type' => array( 'general' => 2 ) ) ),
+);
+foreach ( $unavailable as $label => list( $offer, $holds ) ) {
+	$GLOBALS['offer']        = $offer;
+	$GLOBALS['holds_result'] = $holds;
+	$GLOBALS['transients']   = array();
+	$html                    = render_checkout();
+	check( str_contains( $html, 'Your checkout timed out and expired, so the tickets you were holding were released. No tickets are available to buy right now.' ), "Expiry explains no tickets are available: $label" );
+	check( ! str_contains( $html, 'try again' ), "Unavailable expiry does not invite a retry: $label" );
+}
+$GLOBALS['offer']        = $open_offer;
+$GLOBALS['holds_result'] = array( 'held' => 0 );
+$GLOBALS['cancel_result'] = array( 'cancelled' => true, 'expired' => false );
+extrachill_events_handle_ticket_cancel_return();
+check( str_contains( render_checkout(), 'Checkout was cancelled' ), 'A Back cancellation keeps the cancellation copy' );
 $calls = count( $GLOBALS['owner_calls'] );
 $GLOBALS['transients'] = array();
 $GLOBALS['offer'] = array( 'enabled' => false, 'cancelled' => true, 'sale_open' => false, 'remaining' => 0 );

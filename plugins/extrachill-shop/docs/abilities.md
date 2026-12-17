@@ -244,7 +244,7 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 
 - **Purpose:** Release the inventory hold when a fan leaves Stripe Checkout with Back.
 - **Input:** `event` (integer, required, minimum 1), `token` (signed token from the Session's cancel URL, required).
-- **Output:** `{ cancelled }` (boolean).
+- **Output:** `{ cancelled, expired }` (booleans). `expired` is true when the checkout closed because its hold ran out (Stripe already reported the Session expired, or the expiry webhook or reconciliation closed the order) rather than because the fan used Back. Events shows timed-out copy for `expired` and cancellation copy otherwise.
 - **Permission:** The token must be a valid, unexpired `ticket-checkout-cancel` signature for this event. It names one order, so the bearer can only close that checkout.
 - **Exposure:** `show_in_rest` true; destructive and idempotent, so the core ability runner takes `DELETE`. The Events show page calls it when Stripe returns the fan with `?tickets=cancelled&cancel_token=…`.
 - **Side effects:** Under the ticket order lock, retrieves the order's latest Session on its connected account and expires it if it is still open and unpaid. The order is cancelled (and its hold released) only when Stripe then reports the Session expired and unpaid. Paid orders, completed Sessions (including async payments still settling) and Stripe errors are left to the webhook and reconciliation paths. Repeating the call on a cancelled order returns `cancelled: true` without calling Stripe.
