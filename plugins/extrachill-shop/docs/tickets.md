@@ -222,12 +222,15 @@ stored account) or by PaymentIntent and account. None of them scan.
 - Configure `EXTRACHILL_SHOP_TICKET_SERVICE_ASSERTION_KEYS` (key-ID map) and
   `EXTRACHILL_SHOP_TICKET_SERVICE_ASSERTION_ACTIVE_KEY_ID`. Matching Events target
   grants must allow service `extrachill.events.tickets`, scope
-  `extrachill/events:tickets`, and the exact POST routes for issue-ticket-passes,
-  get-ticket-order-status, revoke-ticket-passes, restore-ticket-passes,
-  record-checkout-ticket-sales, notify-commerce-seller, and
-  resend-ticket-pass-emails. These are separate from
-  priority-boost keys. Without Events and its matching grants, issuance fails
-  and webhook delivery must be retried.
+  `extrachill/events:tickets`, and the exact method and route for each operation:
+  GET for `get-ticket-order-status`; DELETE for `revoke-ticket-passes`; POST for
+  `issue-ticket-passes`, `restore-ticket-passes`, `record-checkout-ticket-sales`,
+  `notify-commerce-seller`, and `resend-ticket-pass-emails`.
+  GET and DELETE send `input` in the query; POST sends it in the JSON body.
+  These grants are separate from priority-boost grants. Deploy Network, Events,
+  Booking, and Shop together: older ticket grants do not authorize the new methods.
+  Without Events and its matching grants, issuance fails and webhook delivery
+  must be retried.
 - Pilot seller: Lo-Fi Brewing. Ensure its canonical venue binding points to a
   charges-enabled connected account. Exercise test-mode checkout and webhook
   delivery before enabling a paid offer.

@@ -69,16 +69,18 @@ class TicketSettlementAbilities {
 			'gross_minor'        => array( 'type' => 'integer' ),
 			'fees_minor'         => array( 'type' => 'integer' ),
 		);
-		$this->register_ability( 'extrachill/record-checkout-ticket-sales', 'Record Checkout Ticket Sales', array(
-			'type'                 => 'object',
-			'properties'           => $properties,
-			'required'             => array_keys( $properties ),
-			'additionalProperties' => false,
-		), array(
-			'type'       => 'object',
-			'properties' => array( 'recorded' => array( 'type' => 'boolean' ) ),
-			'required'   => array( 'recorded' ),
-		), 'record_checkout', 'can_record_checkout', false, true );
+		if ( function_exists( 'ec_ticket_service_annotations' ) ) {
+			$this->register_ability( 'extrachill/record-checkout-ticket-sales', 'Record Checkout Ticket Sales', array(
+				'type'                 => 'object',
+				'properties'           => $properties,
+				'required'             => array_keys( $properties ),
+				'additionalProperties' => false,
+			), array(
+				'type'       => 'object',
+				'properties' => array( 'recorded' => array( 'type' => 'boolean' ) ),
+				'required'   => array( 'recorded' ),
+			), 'record_checkout', 'can_record_checkout', annotations: ec_ticket_service_annotations()['record-checkout-ticket-sales'] );
+		}
 		$this->register_ability( 'extrachill/register-booking-ticket-source', __( 'Register Booking Ticket Source', 'extrachill-booking' ), $this->source_input_schema(), $this->source_schema(), 'register_source', 'can_manage_booking_finances', false, true );
 		$this->register_ability(
 			'extrachill/list-booking-ticket-sources',
@@ -131,7 +133,7 @@ class TicketSettlementAbilities {
 		$this->register_ability( 'extrachill/void-booking-settlement', __( 'Void Booking Settlement', 'extrachill-booking' ), $this->terminal_input_schema( 'reason' ), $this->settlement_schema(), 'void_settlement', 'can_manage_booking_finances', false, false );
 	}
 
-	private function register_ability( string $name, string $label, array $input, array $output, string $execute, string $permission, bool $is_readonly, bool $idempotent ): void {
+	private function register_ability( string $name, string $label, array $input, array $output, string $execute, string $permission, bool $is_readonly = false, bool $idempotent = false, ?array $annotations = null ): void {
 		// abilities-docs: extrachill/record-checkout-ticket-sales, extrachill/register-booking-ticket-source, extrachill/list-booking-ticket-sources.
 		// abilities-docs: extrachill/record-booking-ticket-sales, extrachill/import-booking-ticket-sales-csv, extrachill/list-booking-ticket-sales.
 		// abilities-docs: extrachill/calculate-booking-settlement, extrachill/diagnose-booking-ticket-sales, extrachill/resolve-booking-ticket-sales.
@@ -148,7 +150,7 @@ class TicketSettlementAbilities {
 				'permission_callback' => array( $this, $permission ),
 				'meta'                => array(
 					'show_in_rest' => true,
-					'annotations'  => array(
+					'annotations'  => $annotations ?? array(
 						'readonly'    => $is_readonly,
 						'idempotent'  => $idempotent,
 						'destructive' => ! $is_readonly,

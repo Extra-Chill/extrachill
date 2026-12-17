@@ -338,7 +338,7 @@ function ec_cross_site_rest_request_http( string $site_key, string $method, stri
 	// (`/wp/v2/posts`) and namespace-relative paths (`/community/topics`).
 	$rest_path = '/wp-json' . ec_cross_site_rest_resolve_route( $path );
 
-	// Append query parameters for GET requests.
+	// Append query parameters, including ability input for GET and DELETE.
 	if ( ! empty( $args['query'] ) && is_array( $args['query'] ) ) {
 		$rest_path .= '?' . http_build_query( $args['query'] );
 	}
