@@ -9,7 +9,7 @@
 # `- id deferred: reason` line per deferred component. With --log it adds
 # a `**Deployment log**` section: one flat list of the deployed `changes`, in
 # component order as deployed and newest version first, exact duplicates
-# dropped. The whole output stays within BUDGET characters; entries that do not
+# dropped. Entry `details` render as indented sub-bullets of their parent. The whole output stays within BUDGET characters; entries that do not
 # fit are summarised as `+N more (see run)`. Older Homeboy releases report
 # neither previous_version nor changes, which simply omits the section.
 set -euo pipefail
@@ -41,13 +41,18 @@ done | jq -rs --argjson budget "${budget}" --argjson log "${log}" '
          (if (.previous_version | type) == "string" and .previous_version != ""
           then .previous_version + " → " else "-> " end) + (.local_version // "?")
        end);
+  def clean: gsub("\\s+"; " ") | ltrimstr(" ") | rtrimstr(" ");
+  # Nested details (e.g. upstream changes under a dependency bump) render
+  # under their parent without a label: they belong to the dependency, not
+  # to the deployed component.
   def bullets:
     [.[] | select(.status == "deployed") | .id as $id
      | (.changes | if type == "array" then .[] else empty end)
      | select(type == "object" and (.text | type) == "string")
-     | (.text | gsub("\\s+"; " ") | ltrimstr(" ") | rtrimstr(" ")) as $text
+     | (.text | clean) as $text
      | select($text != "")
-     | "• " + $text + " (" + $id + ")"]
+     | "• " + $text + " (" + $id + ")"
+       + ([.details // [] | .[] | strings | clean | select(. != "") | "\n\u2003◦ " + .] | join(""))]
     | reduce .[] as $b ({seen: {}, list: []};
         if .seen[$b] then . else .seen[$b] = true | .list += [$b] end)
     | .list;
