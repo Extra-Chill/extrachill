@@ -42,9 +42,7 @@ exists; any other failure stays a finding. Cases that need the show skip
 with that attribution.
 
 Known findings are narrow: [#2602](https://github.com/Extra-Chill/extrachill/issues/2602)
-on dead-end ticket setup errors,
-[#2612](https://github.com/Extra-Chill/extrachill/issues/2612) on missing
-Tickets-tab totals, and [#2613](https://github.com/Extra-Chill/extrachill/issues/2613)
+on dead-end ticket setup errors, and [#2613](https://github.com/Extra-Chill/extrachill/issues/2613)
 on turning sales off with outstanding orders. An unmatched failure is a
 regression; a fixed pin requires removal. Reaching a prerequisite does not
 pass downstream cases: cases blocked by it are skips, and each skip names the root case (and its

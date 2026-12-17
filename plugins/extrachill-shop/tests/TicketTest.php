@@ -1141,6 +1141,48 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		unset( $GLOBALS['stripe_session_ids'] );
 	}
 
+	public function test_seller_sales_totals_add_up_paid_orders_per_show_from_stored_amounts(): void {
+		$GLOBALS['stripe_session_ids'] = array( 'cs_kept', 'cs_back', 'cs_open', 'cs_other', 'cs_elsewhere' );
+		$this->checkout();
+		$this->checkout();
+		$this->checkout();
+		$this->checkout();
+		$this->checkout();
+		$this->order( 'cs_other' )->update_meta_data( EXTRACHILL_SHOP_TICKET_EVENT_META, '102' );
+		$this->mark_paid( 'cs_kept', 'pi_kept' );
+		$this->mark_paid( 'cs_back', 'pi_back' );
+		$this->mark_paid( 'cs_other', 'pi_other' );
+		$this->mark_paid( 'cs_elsewhere', 'pi_elsewhere' );
+		$this->assertSame( array( 'refunded' => true ), extrachill_shop_refund_ticket_order( array( 'order_reference' => 'cs_back' ) ) );
+		// Paid to the show's previous seller, so not this seller's money.
+		$this->order( 'cs_elsewhere' )->update_meta_data( '_extrachill_seller', 'venue:9912' );
+
+		$input  = array( 'seller' => array( 'type' => 'venue', 'id' => 9911 ) );
+		$events = array_column( extrachill_shop_get_seller_ticket_sales_totals( $input )['events'], 'totals', 'event_id' );
+		$this->assertSame( array( 101, 102 ), array_keys( $events ) );
+		$kept = extrachill_shop_ticket_order_report_row( $this->order( 'cs_kept' ) );
+		$back = extrachill_shop_ticket_order_report_row( $this->order( 'cs_back' ) );
+		$this->assertGreaterThan( 0, $kept['fees_minor'] );
+		$this->assertSame(
+			array(
+				array(
+					'currency'                 => 'usd',
+					'orders'                   => 2,
+					'gross_minor'              => $kept['total_minor'] + $back['total_minor'],
+					'fees_minor'               => $kept['fees_minor'],
+					'refunds_minor'            => $back['total_minor'],
+					'net_minor'                => $kept['total_minor'] - $kept['fees_minor'],
+					'card_fees_paid_by_seller' => true,
+				),
+			),
+			$events[101],
+			'Open checkouts and orders paid to another seller are left out; a refund returns the buyer\'s money and the fee.'
+		);
+		$this->assertSame( 1, $events[102][0]['orders'] );
+		$this->assertSame( 'missing_seller', extrachill_shop_get_seller_ticket_sales_totals( array() )->get_error_code() );
+		unset( $GLOBALS['stripe_session_ids'] );
+	}
+
 	public function test_code_use_limit_counts_paid_and_open_checkouts(): void {
 		$this->tiered_offer( array(
 			'code'             => 'FRIENDS',

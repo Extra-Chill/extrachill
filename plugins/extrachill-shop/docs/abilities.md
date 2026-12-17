@@ -276,6 +276,15 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 - **Exposure:** `show_in_rest` true, read-only and idempotent. Called cross-site through `/wp-abilities/v1` as the current user by the Events ability `extrachill/get-show-ticket-report` and the door list CSV export (`plugins/extrachill-events/inc/Abilities/ShowTicketReportAbilities.php`). No `extrachill/v1` route or CLI command.
 - **Side effects:** None.
 
+### `extrachill/get-seller-ticket-sales-totals`
+
+- **Purpose:** Money totals per show for the seller's Tickets tab (extrachill#2612): what buyers paid, Extra Chill's fees, refunds and what the seller keeps.
+- **Input:** `seller` (`{ type, id }`, required). No other properties.
+- **Output:** `{ events }`. Each event: `event_id` and `totals`, one entry per currency charged: `currency`, `orders`, `gross_minor` (what buyers paid), `fees_minor` (application fees; 0 on a refunded order), `refunds_minor`, `net_minor` (gross − refunds − fees) and `card_fees_paid_by_seller` (Stripe also takes its card processing fee from the payout; Shop does not record that fee). Amounts are the same per-order figures as `extrachill/get-event-ticket-order-report`, summed over the paid, completed, disputed and refunded ticket orders whose `_extrachill_seller` is this seller. Shows without paid orders are left out.
+- **Permission:** `extrachill_shop_authorize_seller_input`: finance authority on the seller.
+- **Exposure:** `show_in_rest` true, read-only and idempotent. REST: `GET /extrachill/v1/shop/tickets/sales-totals` (extrachill-api), which the Events Tickets tab calls after loading the sales list. No CLI command.
+- **Side effects:** None.
+
 ### `extrachill/list-my-ticket-orders`
 
 - **Purpose:** List the current user's ticket orders and their passes.
