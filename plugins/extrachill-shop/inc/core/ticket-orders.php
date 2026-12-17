@@ -82,7 +82,7 @@ const EXTRACHILL_SHOP_TICKET_EVENT_META = '_extrachill_ticket_event';
 /** Order meta: the payment split in minor units. */
 const EXTRACHILL_SHOP_TICKET_AMOUNTS_META = '_extrachill_ticket_amounts';
 
-/** Order meta: refund started but not yet succeeded (`seller_refund` or `sold_out`). */
+/** Order meta: refund started but not yet succeeded. */
 const EXTRACHILL_SHOP_TICKET_REFUND_PENDING_META = '_extrachill_ticket_refund_pending';
 
 /** Order meta: Unix time the checkout's ticket hold ends. */
@@ -271,7 +271,7 @@ function extrachill_shop_get_event_ticket_orders( int $event_id ): array {
 		extrachill_shop_ticket_order_query(
 			array(
 				'limit'   => -1,
-				'status'  => array( 'wc-processing', 'wc-completed' ),
+				'status'  => array( 'wc-processing', 'wc-completed', 'wc-pending', 'wc-failed' ),
 				'orderby' => 'date',
 				'order'   => 'ASC',
 			),
@@ -283,7 +283,8 @@ function extrachill_shop_get_event_ticket_orders( int $event_id ): array {
 			)
 		)
 	);
-	return $orders;
+	// Fulfilment stores the PaymentIntent before asking Events to issue passes.
+	return array_values( array_filter( $orders, static fn( $order ) => ! $order->has_status( array( 'pending', 'failed' ) ) || '' !== (string) $order->get_meta( '_extrachill_payment_intent' ) ) );
 }
 
 /**

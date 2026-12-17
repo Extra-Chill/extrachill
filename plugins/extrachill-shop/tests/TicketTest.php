@@ -39,10 +39,25 @@ if ( ! function_exists( 'as_schedule_recurring_action' ) ) {
 }
 
 final class TicketTest extends \PHPUnit\Framework\TestCase {
+	private $previous_wpdb;
+
 	protected function tearDown(): void {
 		unset( $GLOBALS['test_wc_get_orders_callback'] );
+		$GLOBALS['wpdb'] = $this->previous_wpdb;
 	}
 	protected function setUp(): void {
+		$this->previous_wpdb = $GLOBALS['wpdb'] ?? null;
+		$GLOBALS['wpdb']     = new class() {
+			public $prefix = 'wp_';
+
+			public function prepare( $sql, $lock ) {
+				return sprintf( $sql, $lock );
+			}
+
+			public function get_var( $sql ) {
+				return 1; // Named lock acquired or released.
+			}
+		};
 		extrachill_shop_reset_seller_permission_cache();
 		$GLOBALS['test_orders']                            = array();
 		$GLOBALS['test_wc_refunds']                        = array();
@@ -103,6 +118,9 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$GLOBALS['test_owner_callback']          = static function ( $site, $method, $route ) {
 			if ( str_contains( $route, 'get-event-ticket-offer' ) ) {
 				return $GLOBALS['ticket_offer']; }
+			if ( str_contains( $route, 'get-event-ticket-seller' ) ) {
+				return array( 'seller' => $GLOBALS['ticket_offer']['seller'] );
+			}
 			if ( str_contains( $route, 'get-commerce-seller' ) ) {
 				return array(
 					'type'                => 'venue',
@@ -1107,7 +1125,7 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		add_filter( 'extrachill_shop_ticket_service_assertion_active_key_id', static function () { return 'test';
 		} );
 		$grants = extrachill_shop_register_ticket_source_grants( array() );
-		$this->assertCount( 7, $grants );
+		$this->assertCount( 8, $grants );
 		foreach ( $grants as $grant ) {
 			$this->assertSame( 'POST', $grant['method'] );
 			$this->assertSame( 'events.extrachill.com', $grant['target_host'] );
@@ -1346,6 +1364,59 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$this->assertCount( 1, $GLOBALS['ticket_refunds'] );
 		unset( $GLOBALS['stripe_session_ids'] );
 	}
+	public function test_open_session_paid_after_show_cancellation_is_refunded_without_active_passes(): void {
+		$this->checkout();
+		$this->assertSame( 'pending', $this->order()->get_status() );
+
+		// Model the Events contracts after cancelling an unpublished show.
+		$GLOBALS['ticket_issue_status'] = 'show_unavailable';
+		$callback                       = $GLOBALS['test_owner_callback'];
+		$GLOBALS['test_owner_callback'] = static function ( $site, $method, $route, $args ) use ( $callback ) {
+			if ( str_contains( $route, 'get-event-ticket-offer' ) ) {
+				return new WP_Error( 'event_not_found', 'Unpublished.' );
+			}
+			return $callback( $site, $method, $route, $args );
+		};
+		$input = array( 'event_id' => 101 );
+		$this->assertTrue( extrachill_shop_event_ticket_refund_permission( $input ) );
+		$this->assertSame( array( 'refunded' => 0, 'checked_in' => 0, 'failed' => 0 ), extrachill_shop_refund_event_ticket_orders( $input ) );
+		$this->assertTrue( extrachill_shop_route_webhook_event( $this->event() ) );
+		$this->assertSame( 'refunded', $this->order()->get_status() );
+		$this->assertSame( 'show_unavailable', $this->order()->get_meta( EXTRACHILL_SHOP_TICKET_REFUND_REASON_META ) );
+		$this->assertCount( 1, $this->owner_calls( 'revoke-ticket-passes' ) );
+		$this->assertSame( array( 22.97 ), $this->order()->refunds );
+		$report = extrachill_shop_get_event_ticket_order_report( $input );
+		$this->assertSame( 'refunded', $report['orders'][0]['state'] );
+		$this->assertTrue( extrachill_shop_route_webhook_event( $this->event() ) );
+		$this->assertCount( 1, $GLOBALS['ticket_refunds'] );
+		$this->assertCount( 1, $this->owner_calls( 'issue-ticket-passes' ) );
+	}
+
+	public function test_unavailable_show_refund_retries_even_if_the_show_reopens(): void {
+		$this->checkout();
+		$GLOBALS['ticket_issue_status'] = 'show_unavailable';
+		$GLOBALS['ticket_refund_fail']  = true;
+		$this->assertSame( 'ticket_refund_failed', extrachill_shop_route_webhook_event( $this->event() )->get_error_code() );
+		$this->assertSame( 'show_unavailable', $this->order()->get_meta( EXTRACHILL_SHOP_TICKET_REFUND_PENDING_META ) );
+		$GLOBALS['ticket_issue_status'] = 'issued';
+		$GLOBALS['ticket_refund_fail']  = false;
+		$this->assertTrue( extrachill_shop_route_webhook_event( $this->event() ) );
+		$this->assertSame( 'refunded', $this->order()->get_status() );
+		$this->assertCount( 1, $this->owner_calls( 'issue-ticket-passes' ) );
+	}
+
+	public function test_show_refund_includes_paid_orders_still_pending_fulfilment(): void {
+		$this->checkout();
+		$order = $this->order();
+		$order->update_meta_data( '_extrachill_payment_intent', 'pi_ticket' );
+		$this->assertSame( 'pending', $order->get_status() );
+		$this->assertSame( array( 'refunded' => 1, 'checked_in' => 0, 'failed' => 0 ), extrachill_shop_refund_event_ticket_orders( array( 'event_id' => 101 ) ) );
+		$this->assertSame( 'refunded', $order->get_status() );
+		$this->assertTrue( extrachill_shop_route_webhook_event( $this->event() ) );
+		$this->assertCount( 1, $GLOBALS['ticket_refunds'] );
+		$this->assertCount( 0, $this->owner_calls( 'issue-ticket-passes' ) );
+	}
+
 	public function test_show_refund_requires_seller_finance_authority(): void {
 		// A seller no earlier test resolved, so the per-request seller cache is cold.
 		$GLOBALS['ticket_offer']['seller'] = array(
