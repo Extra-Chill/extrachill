@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Extra Chill News Wire
  * Description: Festival Wire custom post type and functionality for music festival coverage with fast-loading archives and template overrides.
- * Version: 0.8.0
+ * Version: 0.8.1
  * Requires PHP: 8.4
  * Author: Chris Huber
  * Text Domain: extrachill
