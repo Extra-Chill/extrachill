@@ -98,6 +98,16 @@ final class ArtistShowsCanonicalIdentityTest extends EC_Artist_Platform_TestCase
 		$request = $this->http_requests->requests[0];
 
 		$this->assertStringContainsString( '/wp-abilities/v1/abilities/extrachill-events/events-by-artist/run', $request[0] );
+		// The adapter is not readonly, so core's run route refuses GET with a 405.
+		$this->assertSame( 'POST', $request[1]['method'] );
+		$this->assertSame(
+			array(
+				'artist_term_id' => 303,
+				'scope'          => 'all',
+				'limit'          => 12,
+			),
+			json_decode( $request[1]['body'], true )['input']
+		);
 		$this->assertSame( 10, $result['upcoming'][0]['event_id'] );
 	}
 
