@@ -418,7 +418,8 @@ class MonorepoDeployTest(unittest.TestCase):
         bullets = [
             "• reject tracker emails in venue contact parser (data-machine-events)",
             "• import Dice.fm lineups (data-machine-events)",
-            "• Update homeboy to 0.548.0 (wp-coding-agents)",
+            "• Update homeboy to 0.548.0 (wp-coding-agents)\n\u2003◦ accept object-cache checkouts"
+            "\n\u2003◦ name the missing destination",
             "• classify TicketWeb Event Discovery plugin venues (extrachill-events)",
             "• reject tracker emails in venue contact parser (extrachill-events)",
         ]
