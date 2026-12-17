@@ -199,6 +199,10 @@ $context                               = apply_filters( 'extrachill_events_venue
 $context_id                            = wp_unique_id( 'ec-venue-settings-context-' );
 $editor_available                      = function_exists( 'ec_enqueue_link_page_editor' ) && ec_enqueue_link_page_editor();
 $context['link_page_editor_available'] = $editor_available;
+// Core's ability discovery requires the read capability and show_in_rest.
+$context['abilityMethods'] = (object) ( function_exists( 'wp_get_abilities' ) && current_user_can( 'read' )
+	? ec_events_get_venue_settings_ability_methods( wp_get_abilities() )
+	: array() );
 ?>
 <div <?php echo $wrapper_attributes; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- escaped by get_block_wrapper_attributes(). ?>>
 	<div class="ec-venue-settings__root" data-context-id="<?php echo esc_attr( $context_id ); ?>">

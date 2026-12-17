@@ -1,4 +1,4 @@
-/* global beforeEach, describe, expect, it, jest */
+/* global afterEach, beforeEach, describe, expect, it, jest */
 
 /**
  * WordPress dependencies
@@ -16,40 +16,43 @@ jest.mock( '@wordpress/api-fetch', () => ( {
 } ) );
 
 describe( 'venue settings ability transport', () => {
-	beforeEach( () => apiFetch.mockResolvedValue( {} ) );
+	beforeEach( () => {
+		apiFetch.mockReset().mockResolvedValue( {} );
+		document.body.innerHTML = `
+			<div class="ec-venue-settings__root" data-context-id="venue-config"></div>
+			<script id="venue-config" type="application/json">${ JSON.stringify( {
+				abilityMethods: {
+					'extrachill/get-venue-calendar-feed': 'GET',
+					'extrachill/venue-graphics-build': 'GET',
+					'extrachill/cancel-show-ticket-sales': 'DELETE',
+					'extrachill/remove-venue-calendar-feed': 'DELETE',
+					'extrachill/send-booking-message': 'DELETE',
+					'extrachill/update-venue-booking-config': 'POST',
+				},
+			} ) }</script>`;
+	} );
+	afterEach( () => {
+		document.body.innerHTML = '';
+	} );
 
 	it.each( [
-		'extrachill/get-venue-profile',
-		'extrachill/get-venue-booking-config',
-		'extrachill/list-venue-memberships',
-		'extrachill/list-booking-holds',
-		'extrachill/get-promoter-link-page',
-	] )( 'sends object input through GET for %s', async ( ability ) => {
-		const input = { venue_term_id: 44 };
-		await runAbility( ability, input );
+		[ 'get-venue-calendar-feed', 'GET' ],
+		[ 'venue-graphics-build', 'GET' ],
+		[ 'remove-venue-calendar-feed', 'DELETE' ],
+		[ 'send-booking-message', 'DELETE' ],
+	] )( 'uses the injected method for %s', async ( slug, method ) => {
+		await runAbility( `extrachill/${ slug }`, { venue_term_id: 44 } );
 		expect( apiFetch ).toHaveBeenCalledWith( {
-			path: `/wp-abilities/v1/abilities/${ ability }/run?input%5Bvenue_term_id%5D=44`,
-			method: 'GET',
+			path: `/wp-abilities/v1/abilities/extrachill/${ slug }/run?input%5Bvenue_term_id%5D=44`,
+			method,
 		} );
 	} );
 
-	it( 'uses DELETE with nested object input for destructive actions', async () => {
-		await runAbility( 'extrachill/cancel-venue-invitation', {
-			invitation_id: 9,
-		} );
+	it( 'sends show cancellation as DELETE with event input in the query', async () => {
+		await runAbility( 'extrachill/cancel-show-ticket-sales', { event_id: 9 } );
 		expect( apiFetch ).toHaveBeenCalledWith( {
-			path: '/wp-abilities/v1/abilities/extrachill/cancel-venue-invitation/run?input%5Binvitation_id%5D=9',
+			path: '/wp-abilities/v1/abilities/extrachill/cancel-show-ticket-sales/run?input%5Bevent_id%5D=9',
 			method: 'DELETE',
-		} );
-	} );
-
-	it( 'serializes the pending claims filter as object input', async () => {
-		await runAbility( 'extrachill/list-venue-claims', {
-			status: 'pending',
-		} );
-		expect( apiFetch ).toHaveBeenCalledWith( {
-			path: '/wp-abilities/v1/abilities/extrachill/list-venue-claims/run?input%5Bstatus%5D=pending',
-			method: 'GET',
 		} );
 	} );
 
@@ -60,6 +63,15 @@ describe( 'venue settings ability transport', () => {
 			path: '/wp-abilities/v1/abilities/extrachill/update-venue-booking-config/run',
 			method: 'POST',
 			data: { input },
+		} );
+	} );
+
+	it( 'preserves the POST fallback for unmapped abilities', async () => {
+		await runAbility( 'extrachill/unmapped' );
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/wp-abilities/v1/abilities/extrachill/unmapped/run',
+			method: 'POST',
+			data: { input: {} },
 		} );
 	} );
 } );

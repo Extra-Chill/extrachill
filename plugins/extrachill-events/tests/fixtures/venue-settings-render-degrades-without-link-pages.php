@@ -67,6 +67,21 @@ namespace {
 	function user_can( $user_id, $capability, ...$args ): bool {
 		return true;
 	}
+	function current_user_can( $capability ): bool {
+		return 'read' === $capability;
+	}
+	function wp_get_abilities(): array {
+		return array(
+			'extrachill/cancel-show-ticket-sales' => new class() {
+				public function get_meta_item( $key ) {
+					return 'show_in_rest' === $key ? true : array(
+						'destructive' => true,
+						'idempotent'  => true,
+					);
+				}
+			},
+		);
+	}
 	function is_user_logged_in(): bool {
 		return true; }
 	function get_current_user_id(): int {
@@ -141,14 +156,19 @@ namespace {
 		return 999;
 	}
 
+	require_once dirname( __DIR__, 2 ) . '/inc/core/venue-settings.php';
+
 	ob_start();
 	include dirname( __DIR__, 2 ) . '/blocks/venue-settings/render.php';
-	ob_end_clean();
+	$html = ob_get_clean();
+	preg_match( '/<script[^>]*type="application\/json">(.*?)<\/script>/s', $html, $matches );
+	$boot_data = json_decode( $matches[1] ?? '', true );
 
 	echo json_encode(
 		array(
 			'link_page_status' => $context['venues'][0]['link_page']['status'] ?? null,
 			'venue_count'       => count( $context['venues'] ?? array() ),
+			'ability_methods'   => $boot_data['abilityMethods'] ?? null,
 		)
 	);
 }

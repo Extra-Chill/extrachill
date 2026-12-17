@@ -20,16 +20,8 @@ import {
 	formatMoney,
 	salesSummary,
 } from './tickets-tab';
-import { runAbility } from './api';
 
 jest.mock( '@wordpress/api-fetch', () => jest.fn() );
-
-jest.mock( './api', () => ( {
-	runAbility: jest.fn(),
-	errorDetails: ( error ) => ( {
-		message: error?.message || 'Request failed.',
-	} ),
-} ) );
 
 jest.mock( '@extrachill/components', () => {
 	const React = require( 'react' );
@@ -126,11 +118,18 @@ describe( 'TicketsTab', () => {
 		delete global.IS_REACT_ACT_ENVIRONMENT;
 	} );
 	beforeEach( () => {
-		runAbility.mockReset();
 		apiFetch.mockReset();
 		container = document.createElement( 'div' );
+		container.innerHTML = `
+			<div class="ec-venue-settings__root" data-context-id="ticket-config"></div>
+			<script id="ticket-config" type="application/json">${ JSON.stringify( {
+				abilityMethods: {
+					'extrachill/list-seller-ticket-sales': 'GET',
+					'extrachill/cancel-show-ticket-sales': 'DELETE',
+				},
+			} ) }</script>`;
 		document.body.appendChild( container );
-		root = createRoot( container );
+		root = createRoot( container.firstElementChild );
 	} );
 	afterEach( () => {
 		act( () => root.unmount() );
@@ -152,15 +151,15 @@ describe( 'TicketsTab', () => {
 	} );
 
 	it( 'lists shows for the seller and offers refund only before check-in', async () => {
-		runAbility.mockResolvedValue( {
+		apiFetch.mockResolvedValue( {
 			events: [ show( [ paid, admitted ] ) ],
 		} );
 		await mount();
 
-		expect( runAbility ).toHaveBeenCalledWith(
-			'extrachill/list-seller-ticket-sales',
-			{ type: 'venue', id: 1524 }
-		);
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/wp-abilities/v1/abilities/extrachill/list-seller-ticket-sales/run?input%5Btype%5D=venue&input%5Bid%5D=1524',
+			method: 'GET',
+		} );
 		expect( container.textContent ).toContain( 'Late Show' );
 		const buttons = [ ...container.querySelectorAll( 'button' ) ];
 		expect( buttons.map( ( button ) => button.textContent ) ).toEqual( [
@@ -171,8 +170,10 @@ describe( 'TicketsTab', () => {
 	} );
 
 	it( 'refunds through the Events route after confirmation, then reloads', async () => {
-		runAbility.mockResolvedValue( { events: [ show( [ paid ] ) ] } );
-		apiFetch.mockResolvedValue( { refunded: true } );
+		apiFetch
+			.mockResolvedValue( { events: [ show( [ paid ] ) ] } )
+			.mockResolvedValueOnce( { events: [ show( [ paid ] ) ] } )
+			.mockResolvedValueOnce( { refunded: true } );
 		window.confirm = jest.fn( () => true );
 		await mount();
 
@@ -183,22 +184,23 @@ describe( 'TicketsTab', () => {
 			path: '/extrachill/v1/events/tickets/orders/cs_paid/refund',
 			method: 'POST',
 		} );
-		expect( runAbility ).toHaveBeenCalledTimes( 2 );
+		expect( apiFetch ).toHaveBeenCalledTimes( 3 );
 		expect( container.textContent ).toContain( 'Refunded Ada.' );
 	} );
 
 	it( 'does nothing when the refund is not confirmed', async () => {
-		runAbility.mockResolvedValue( { events: [ show( [ paid ] ) ] } );
+		apiFetch.mockResolvedValue( { events: [ show( [ paid ] ) ] } );
 		window.confirm = jest.fn( () => false );
 		await mount();
 
 		await act( async () => container.querySelector( 'button' ).click() );
-		expect( apiFetch ).not.toHaveBeenCalled();
+		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
 	} );
 
 	it( 'explains a refund refused after check-in', async () => {
-		runAbility.mockResolvedValue( { events: [ show( [ paid ] ) ] } );
-		apiFetch.mockRejectedValue( { code: 'ticket_already_redeemed' } );
+		apiFetch
+			.mockResolvedValueOnce( { events: [ show( [ paid ] ) ] } )
+			.mockRejectedValueOnce( { code: 'ticket_already_redeemed' } );
 		window.confirm = jest.fn( () => true );
 		await mount();
 
@@ -210,7 +212,7 @@ describe( 'TicketsTab', () => {
 	} );
 
 	it( 'shows the authority error for people without finance access', async () => {
-		runAbility.mockRejectedValue( {
+		apiFetch.mockRejectedValue( {
 			message:
 				"Only people who manage this seller's money can see ticket sales.",
 		} );
@@ -219,7 +221,7 @@ describe( 'TicketsTab', () => {
 	} );
 
 	it( 'cancels a show after confirmation and reports the result', async () => {
-		runAbility
+		apiFetch
 			.mockResolvedValueOnce( { events: [ show( [ paid, admitted ] ) ] } )
 			.mockResolvedValueOnce( { refunded: 1, checked_in: 1, failed: 0 } )
 			.mockResolvedValueOnce( { events: [ show( [ admitted ] ) ] } );
@@ -233,17 +235,17 @@ describe( 'TicketsTab', () => {
 		await flush();
 
 		expect( window.confirm.mock.calls[ 0 ][ 0 ] ).toContain( 'Late Show' );
-		expect( runAbility ).toHaveBeenCalledWith(
-			'extrachill/cancel-show-ticket-sales',
-			{ event_id: 9 }
-		);
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/wp-abilities/v1/abilities/extrachill/cancel-show-ticket-sales/run?input%5Bevent_id%5D=9',
+			method: 'DELETE',
+		} );
 		expect( container.textContent ).toContain(
 			'Ticket sales are off. Refunded 1 order. 1 order was not refunded because someone checked in.'
 		);
 	} );
 
 	it( 'hides the cancel button once sales are off and nothing is refundable', async () => {
-		runAbility.mockResolvedValue( {
+		apiFetch.mockResolvedValue( {
 			events: [ { ...show( [ admitted ] ), tickets_enabled: false } ],
 		} );
 		await mount();
