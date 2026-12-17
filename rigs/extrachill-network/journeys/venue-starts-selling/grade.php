@@ -15,19 +15,17 @@ $requires = array(
 );
 $blocker = static function ( string $id ) use ( &$results, $requires ): string {
 	$by_id = array_column( $results, null, 'id' );
+	$roots = array();
 	foreach ( $requires[ $id ] ?? array() as $prerequisite ) {
 		$result = $by_id[ $prerequisite ] ?? null;
 		if ( ! $result || 'pass' === $result['outcome'] ) {
 			continue;
 		}
-		if ( 'skip' === $result['outcome'] ) {
-			return $result['blocked_by'];
-		}
-		return $prerequisite . ( $result['pinned_issue'] ? ' (known finding ' . $result['pinned_issue'] . ')' : ' (unpinned finding)' );
+		$roots[] = 'skip' === $result['outcome'] ? $result['blocked_by'] : $prerequisite . ( $result['pinned_issue'] ? ' (known finding ' . $result['pinned_issue'] . ')' : ' (unpinned finding)' );
 	}
-	return 'an unmet prerequisite';
+	return $roots ? implode( ' and ', array_unique( $roots ) ) : 'an unmet prerequisite';
 };
-$check = static function ( string $id, string $task, ?bool $ok, $evidence = null, bool $signature = false ) use ( &$results, &$regressions, &$unpin, $known_findings, $blocker ) {
+$check = static function ( string $id, string $task, ?bool $ok, $evidence = null, bool $signature = false, ?string $gap = null ) use ( &$results, &$regressions, &$unpin, $known_findings, $blocker ) {
 	$issue = $known_findings[ $id ] ?? null;
 	$outcome = null === $ok ? 'skip' : ( $ok ? 'pass' : 'finding' );
 	$pin = $issue && ( $signature || $ok ) ? "https://github.com/Extra-Chill/extrachill/issues/$issue" : null;
@@ -37,7 +35,7 @@ $check = static function ( string $id, string $task, ?bool $ok, $evidence = null
 	if ( $ok && $pin ) {
 		$unpin[] = $id;
 	}
-	$blocked_by = null === $ok ? $blocker( $id ) : null;
+	$blocked_by = null === $ok ? ( $gap ?? $blocker( $id ) ) : null;
 	$results[] = array( 'id' => $id, 'task' => $task, 'outcome' => $outcome, 'pinned_issue' => $pin, 'blocked_by' => $blocked_by, 'detail' => null === $ok ? 'Blocked by ' . $blocked_by . '.' : ( $ok ? '' : $task . ' Observed: ' . substr( wp_json_encode( $evidence ), 0, 400 ) ), 'evidence' => $evidence );
 };
 $text = static fn( string $label ): string => $seen[ $label ]['value']['text'] ?? '';
@@ -111,7 +109,14 @@ $check( 'connect', 'Finish real Stripe onboarding flow and see active payouts ba
 $submitted = $owner === $actor( 'show-submission' ) && $owner === ( $submission['actor'] ?? 0 ) && 200 === ( $submission['status'] ?? 0 ) && $clean( $text( 'show-submission' ) ) && (bool) $job;
 $check( 'submit-show', 'The owner submits a show and its workflow job is recorded.', $signup ? $submitted : null, array( $text( 'show-submission' ), $submission, $job ) );
 $published = $submitted && $venue_linked && 'publish' === $show->post_status && ( 'publish' === ( $seen['show-submission']['show']['status'] ?? '' ) || $fixture['reviewer'] === $actor( 'published' ) );
-$check( 'publish-show', 'The submitted show goes live at the claimed venue, with staff review if required.', $submitted ? $published : null, array( 'post_status' => $show->post_status ?? null, 'job' => $job, 'drained_actions' => $submission['drained_actions'] ?? null, 'diagnostics' => $submission['diagnostics'] ?? null, 'venue_linked' => $venue_linked, 'review_screen' => $text( 'published' ) ) );
+// Data Machine deliberately refuses identity-backed post upserts on SQLite
+// (Extra-Chill/data-machine#2971: "SQLite/fakes do not claim parity"), and this
+// sandbox has no MySQL. When that exact refusal is the only reason no show
+// exists, the case cannot be exercised here: a sandbox gap, not a pass and not
+// a product finding. Any other failure stays a finding.
+$job_failure = array_filter( array_merge( ...array_values( array_map( 'array_values', (array) ( $submission['diagnostics']['logs'] ?? array() ) ) ) ), static fn( $line ) => str_starts_with( $line, 'error: Job marked as failed {"job_id":' . (int) ( $submission['job_id'] ?? 0 ) . ',' ) && str_contains( $line, 'Identity-backed post upserts require transactional InnoDB storage.' ) );
+$sqlite_gap = $submitted && ! $show && class_exists( 'DataMachine\\Core\\Database\\BaseRepository' ) && \DataMachine\Core\Database\BaseRepository::is_sqlite() && 'failed' === ( $job['status'] ?? '' ) && 'tool_result_failed' === ( $submission['diagnostics']['job']['status_reason'] ?? '' ) && $job_failure;
+$check( 'publish-show', 'The submitted show goes live at the claimed venue, with staff review if required.', $submitted && ! $sqlite_gap ? $published : null, array( 'post_status' => $show->post_status ?? null, 'job' => $job, 'drained_actions' => $submission['drained_actions'] ?? null, 'diagnostics' => $submission['diagnostics'] ?? null, 'venue_linked' => $venue_linked, 'review_screen' => $text( 'published' ) ), false, $sqlite_gap ? 'a sandbox gap: Data Machine refuses identity-backed event upserts on SQLite (Extra-Chill/data-machine#2971), so the submitted show is never created here' : null );
 $setup_ready = $published && $connected;
 foreach ( array( 'zero-price' => '/price|positive/i', 'negative-price' => '/greater|minimum|positive|price/i' ) as $id => $copy ) {
 	$recorded = $seen[ $id ] ?? array();

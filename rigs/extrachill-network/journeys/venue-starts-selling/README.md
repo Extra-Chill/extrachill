@@ -30,6 +30,16 @@ path does not send the merchandise seller order email, so the journey
 checks buyer pass mail rather than requiring a seller email that is not
 implemented.
 
+The sandbox database is SQLite, and Data Machine deliberately refuses
+identity-backed post upserts there
+([data-machine#2971](https://github.com/Extra-Chill/data-machine/issues/2971):
+SQLite does not claim InnoDB parity). The owner's submission and its
+workflow job still run for real, but the event upsert fails closed, so the
+show is never created in this runtime. The grade reports `publish-show` as a
+sandbox-gap skip only when the job failed with that exact refusal and no show
+exists; any other failure stays a finding. Cases that need the show skip
+with that attribution.
+
 Known findings are narrow: [#2603](https://github.com/Extra-Chill/extrachill/issues/2603)
 on access after claim approval, [#2602](https://github.com/Extra-Chill/extrachill/issues/2602)
 on payout discovery and dead-end setup errors,
