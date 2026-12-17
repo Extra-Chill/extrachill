@@ -395,7 +395,7 @@ Registration: [`TicketSalesAbilities.php`](../inc/Abilities/TicketSalesAbilities
 
 - **Purpose:** Ticketed shows and orders for a venue or promoter seller, with refund eligibility. Requires finance authority on the seller.
 - **Input:** `type` (string, required); `id` (integer, required).
-- **Output:** `object {events: array<object {event_id: integer, title: string, url: string, manage_url: string, start: string, timing: string, tickets_enabled: boolean, price_minor: integer, currency: string, quantity: integer, sold: integer, checked_in: integer, refunded: integer, ticket_types: array<object {id: string, name: string, price_minor: integer, quantity: integer, sold: integer}>, orders: array<object {order_reference: string, name: string, ticket_type: string, quantity: integer, checked_in: integer, bought_at: string, status: string, refundable: boolean}>}>}`.
+- **Output:** `object {events: array<object {event_id: integer, title: string, url: string, manage_url: string, start: string, timing: string, tickets_enabled: boolean, price_minor: integer, currency: string, quantity: integer, sold: integer, checked_in: integer, refunded: integer, ticket_types: array<object {id: string, name: string, price_minor: integer, quantity: integer, sold: integer}>, orders: array<object {order_reference: string, name: string, ticket_type: string, quantity: integer, checked_in: integer, bought_at: string, status: string, refundable: boolean}>}>, shop_manager_url: string}`. The tab reads payout status from Shop's `/extrachill/v1/shop/stripe-connect/status` separately. The Shop Manager URL is empty if the seller’s manager is unavailable to the caller.
 - **Permission:** Logged-in user with `can_manage_finances` for the seller; cancellation first validates the event and resolves its configured seller.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 
@@ -1290,6 +1290,15 @@ Registration: [`TicketAbilities.php`](../inc/Abilities/TicketAbilities.php).
 - **Permission:** Verified ticket service authority (`extrachill_events_ticket_has_service_authority`).
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 - **Side effects:** Emails the order's active passes to the buyer again (not idempotent).
+
+### `extrachill/email-recovered-ticket-passes`
+
+- **Purpose:** Send one recovery email containing active passes for the supplied paid ticket orders.
+- **Input:** `order_references` (array of strings, required); `email` (string, required). Shop scopes the references to this billing address before calling.
+- **Output:** `object {queued: boolean}`.
+- **Permission:** Verified ticket service authority (`extrachill_events_ticket_has_service_authority`).
+- **Exposure:** `show_in_rest: true`; Shop service only.
+- **Side effects:** Queues one email grouped by show when any of the references have active passes (not idempotent).
 
 ## Managed Event
 

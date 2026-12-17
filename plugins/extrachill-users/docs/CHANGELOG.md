@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.91.0] - 2026-12-17
+
+### Added
+- let buyers recover paid tickets by email
+
 ## [0.90.1] - 2026-12-17
 
 ### Fixed

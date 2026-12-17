@@ -398,6 +398,25 @@ class TicketAbilities {
 		);
 
 		$this->register_ability(
+			'email-recovered-ticket-passes',
+			'email_recovered_passes',
+			array(
+				'order_references' => array(
+					'type'     => 'array',
+					'items'    => $reference,
+					'minItems' => 1,
+				),
+				'email'            => array(
+					'type'   => 'string',
+					'format' => 'email',
+				),
+			),
+			array( 'order_references', 'email' ),
+			array( 'queued' => array( 'type' => 'boolean' ) ),
+			false
+		);
+
+		$this->register_ability(
 			'get-ticket-order-status',
 			'order_status',
 			array( 'order_reference' => $reference ),
@@ -568,7 +587,7 @@ class TicketAbilities {
 	private function register_ability( string $name, string $callback, array $input, array $required, array $output, bool $is_public ): void {
 		// abilities-docs: extrachill/get-event-ticket-offer, extrachill/issue-ticket-passes, extrachill/get-ticket-order-status.
 		// abilities-docs: extrachill/revoke-ticket-passes, extrachill/restore-ticket-passes, extrachill/notify-commerce-seller.
-		// abilities-docs: extrachill/resend-ticket-pass-emails, extrachill/get-event-ticket-seller.
+		// abilities-docs: extrachill/resend-ticket-pass-emails, extrachill/get-event-ticket-seller, extrachill/email-recovered-ticket-passes.
 		$service_annotations = function_exists( 'ec_ticket_service_annotations' ) ? ec_ticket_service_annotations() : array();
 		if ( ! $is_public && ! isset( $service_annotations[ $name ] ) ) {
 			return;
@@ -843,6 +862,57 @@ class TicketAbilities {
 			'emailed' => $emailed,
 			'failed'  => $failed,
 		);
+	}
+
+	/**
+	 * Queue one recovery email using the same pass URLs and branded mail as issuance.
+	 * Shop verifies billing emails and supplies only matching order references.
+	 *
+	 * @param array $input Ability input.
+	 * @return array|\WP_Error
+	 */
+	public function email_recovered_passes( array $input ) {
+		$allowed = $this->authorize();
+		if ( is_wp_error( $allowed ) ) {
+			return $allowed;
+		}
+
+		$shows = array();
+		foreach ( array_unique( $input['order_references'] ) as $reference ) {
+			foreach ( RsvpPassesTable::ticket_rows( $reference ) as $row ) {
+				if ( 'active' === $row['status'] ) {
+					$event_id                           = (int) $row['event_id'];
+					$shows[ $event_id ][ $row['code'] ] = extrachill_events_guest_list_pass_link( $event_id, $row['code'], $row['guest_name'] ?? '' );
+				}
+			}
+		}
+		if ( ! $shows || ! function_exists( 'ec_send_email_queued' ) ) {
+			return array( 'queued' => false );
+		}
+
+		$html = '';
+		foreach ( $shows as $event_id => $passes ) {
+			$post  = get_post( $event_id );
+			$title = $post ? extrachill_events_rsvp_pass_event_title( $post ) : __( 'Event tickets', 'extrachill-events' );
+			$html .= '<h2>' . esc_html( $title ) . '</h2><ul>';
+			foreach ( $passes as $code => $url ) {
+				$html .= '<li><a href="' . esc_url( $url ) . '">' . esc_html(
+					sprintf(
+						/* translators: %s: Ticket pass code. */
+						__( 'Open pass %s', 'extrachill-events' ),
+						$code
+					)
+				) . '</a></li>';
+			}
+			$html .= '</ul>';
+		}
+
+		$result = extrachill_events_queue_guest_pass_email(
+			$input['email'],
+			__( 'Your Extra Chill tickets', 'extrachill-events' ),
+			array( 'body_html' => $html )
+		);
+		return array( 'queued' => extrachill_events_rsvp_pass_email_queued( $result ) );
 	}
 
 	/**

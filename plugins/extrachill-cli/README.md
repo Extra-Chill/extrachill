@@ -274,6 +274,7 @@ wp extrachill analytics search-demand --days=30
 wp extrachill analytics search-demand --report=empty-landings --limit=20
 wp extrachill analytics retention
 wp extrachill analytics signup-cohorts --weeks=8 --source=web/google --format=json
+wp extrachill analytics signup-attribution --days=28 --source=web --format=json
 wp extrachill analytics display-preferences --site=all
 wp extrachill analytics errors
 ```
@@ -293,6 +294,10 @@ Data Machine calendar that emits query-change detail (Data Machine #4076).
 `signup-cohorts` shows signup-week engagement, email-UTM returns, and the
 biggest next-step drop-off. In table output, `n/a` means the cohort is not yet
 old enough to measure that horizon. Omit `--source` to see every entry path.
+
+`signup-attribution` groups registrations by source and method and keeps suspect
+accounts separate from headline metrics. Add `--end-days-ago` to compare an
+older window or `--detail` to include individual account journeys.
 
 ### Analytics — Display Preferences
 

@@ -21,7 +21,7 @@ All of them build the URL with `ec_get_shop_manager_url( $seller )` (Users), or 
 - Avatar menu (`extrachill_users_get_avatar_menu_items()`, every seller type): plain `/manage/`.
 - Artist storefront "Manage Shop" button: `?seller=artist:{id}`.
 - Events venue settings and promoter workspace: "Manage shop" with `?seller=venue:{id}` / `?seller=promoter:{id}`, shown only when the shop rollout has reached the user and they hold finance authority for that seller.
-- Seller order emails and the Stripe onboarding return URL: the seller's own shop.
+- Seller order emails link to the seller's own shop. Ticket setup and the Tickets tab link to that seller’s Payments tab with `tab=payments` and a network `return_to` for Stripe onboarding. Stripe refresh links reopen Payments for the same seller so they can continue setup without losing the return destination.
 - `artist.extrachill.com/manage-shop/` (retired) 302-redirects here with the user's latest artist preselected, keeping `stripe_refresh`.
 
 ## Authority

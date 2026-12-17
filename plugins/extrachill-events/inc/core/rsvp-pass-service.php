@@ -310,6 +310,26 @@ function extrachill_events_send_rsvp_pass_email( int $event_id, int $user_id, ar
 }
 
 /**
+ * Queue branded mail for one guest-list pass or a recovered set of passes.
+ *
+ * @param string $email Recipient.
+ * @param string $subject Message subject.
+ * @param array  $context Branded template context.
+ * @return array Mail queue result.
+ */
+function extrachill_events_queue_guest_pass_email( string $email, string $subject, array $context ): array {
+	return ec_send_email_queued(
+		array(
+			'to'        => $email,
+			'subject'   => $subject,
+			'from_name' => 'Extra Chill Events',
+			'template'  => 'extrachill/branded',
+			'context'   => $context,
+		)
+	);
+}
+
+/**
  * Whether a queued-send result reports success.
  *
  * `ec_send_email_queued()` normalizes to `[ 'success' => bool, ... ]`; anything

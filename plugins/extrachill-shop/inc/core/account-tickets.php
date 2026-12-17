@@ -246,5 +246,6 @@ function extrachill_shop_account_tickets_html( array $orders ): string {
  * @return void
  */
 function extrachill_shop_render_account_tickets() {
+	extrachill_shop_render_ticket_link_form();
 	echo extrachill_shop_account_tickets_html( extrachill_shop_get_buyer_ticket_orders( get_current_user_id() ) ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped while building.
 }

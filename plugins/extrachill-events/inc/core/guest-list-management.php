@@ -121,7 +121,8 @@ function extrachill_events_save_ticket_setup( \WP_Ability $ability, array $input
 	$input['tickets_enabled'] = ! empty( $_POST['tickets_enabled'] );
 	$input['ticket_quantity'] = isset( $_POST['ticket_quantity'] ) ? (int) $_POST['ticket_quantity'] : 0;
 	$input['ticket_types']    = extrachill_events_guest_list_posted_ticket_types( isset( $_POST['ticket_types'] ) ? wp_unslash( $_POST['ticket_types'] ) : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
-	$input['ticket_codes']    = extrachill_events_guest_list_posted_ticket_codes( isset( $_POST['ticket_codes'] ) ? wp_unslash( $_POST['ticket_codes'] ) : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
+	$code_kinds               = array();
+	$input['ticket_codes']    = extrachill_events_guest_list_posted_ticket_codes( isset( $_POST['ticket_codes'] ) ? wp_unslash( $_POST['ticket_codes'] ) : array(), $code_kinds ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
 	if ( ! $input['ticket_types'] ) {
 		// No types left: there is nothing to sell.
 		$input['ticket_price_minor'] = 0;
@@ -136,12 +137,73 @@ function extrachill_events_save_ticket_setup( \WP_Ability $ability, array $input
 	// phpcs:enable WordPress.Security.NonceVerification.Missing
 
 	$result = $ability->execute( $input );
+	$key    = extrachill_events_ticket_setup_draft_key( $event_id );
 	if ( is_wp_error( $result ) ) {
-		wp_die( esc_html( $result->get_error_message() ), '', array( 'response' => 400 ) );
+		$code = sanitize_key( (string) $result->get_error_code() );
+		$code = '' === $code ? 'ticket_setup_failed' : $code;
+		if ( extrachill_events_user_can_set_up_event( get_current_user_id(), $event_id ) ) {
+			set_transient(
+				$key,
+				array(
+					'code'       => $code,
+					'message'    => $result->get_error_message(),
+					'input'      => $input,
+					'code_kinds' => $code_kinds,
+				),
+				30 * MINUTE_IN_SECONDS
+			);
+		}
+		wp_safe_redirect( extrachill_events_ticket_setup_url( $event_id, array( 'ec_ticket_error' => $code ) ), 303 );
+		exit;
 	}
 
+	delete_transient( $key );
 	wp_safe_redirect( extrachill_events_ticket_setup_url( $event_id, array( 'ec_tickets_saved' => '1' ) ) );
 	exit;
+}
+
+/**
+ * Key for an unsaved ticket form, private to its submitting host and show.
+ *
+ * @param int $event_id Event post ID.
+ */
+function extrachill_events_ticket_setup_draft_key( int $event_id ): string {
+	return 'ec_ticket_draft_' . get_current_user_id() . '_' . $event_id;
+}
+
+/**
+ * Read a failed submission, keeping it available if the host visits Stripe.
+ * Called only inside the authorized ticket form.
+ *
+ * @param int $event_id Event post ID.
+ */
+function extrachill_events_ticket_setup_feedback( int $event_id ): array {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only feedback for this host's draft.
+	$code = isset( $_GET['ec_ticket_error'] ) ? sanitize_key( wp_unslash( $_GET['ec_ticket_error'] ) ) : '';
+	if ( '' === $code ) {
+		return array();
+	}
+
+	$draft = get_transient( extrachill_events_ticket_setup_draft_key( $event_id ) );
+	if ( ! is_array( $draft ) || $code !== $draft['code'] ) {
+		return array( 'message' => __( 'Tickets were not saved. Please review the settings and try again.', 'extrachill-events' ) );
+	}
+	if ( 'ticket_seller_payments_unavailable' === $code ) {
+		$draft['message'] = __( 'Payouts aren’t set up yet. Set up payouts before putting tickets on sale, then return here and save again.', 'extrachill-events' );
+		$seller           = $draft['input']['ticket_seller'] ?? \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id )['ticket_seller'];
+		$resolver         = new \ExtraChillEvents\Abilities\CommerceSellerAbilities( null, false );
+		$manager_url      = $resolver->shop_manager_url( $seller['type'], $seller['id'] );
+		if ( '' !== $manager_url ) {
+			$draft['payments_url'] = add_query_arg(
+				array(
+					'tab'       => 'payments',
+					'return_to' => rawurlencode( extrachill_events_ticket_setup_url( $event_id, array( 'ec_ticket_error' => $code ) ) ),
+				),
+				$manager_url
+			);
+		}
+	}
+	return $draft;
 }
 
 /**
@@ -193,10 +255,11 @@ function extrachill_events_guest_list_posted_ticket_types( $rows ): array {
  * Each row picks a kind: `percent` or `amount` off, or `access` (no discount,
  * only unlocks the hidden types it is limited to).
  *
- * @param mixed $rows Posted `ticket_codes` rows.
+ * @param mixed      $rows  Posted `ticket_codes` rows.
+ * @param array|null $kinds Collects the chosen kinds for redisplaying invalid codes.
  * @return array[] Codes for the set-event-perk ability.
  */
-function extrachill_events_guest_list_posted_ticket_codes( $rows ): array {
+function extrachill_events_guest_list_posted_ticket_codes( $rows, ?array &$kinds = null ): array {
 	$codes = array();
 	foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 		if ( ! is_array( $row ) ) {
@@ -206,15 +269,18 @@ function extrachill_events_guest_list_posted_ticket_codes( $rows ): array {
 		if ( '' === trim( $text ) ) {
 			continue;
 		}
-		$kind    = sanitize_key( (string) ( $row['kind'] ?? 'percent' ) );
-		$value   = is_scalar( $row['value'] ?? '' ) ? trim( sanitize_text_field( (string) ( $row['value'] ?? '' ) ) ) : '';
-		$code    = array(
+		$kind  = sanitize_key( (string) ( $row['kind'] ?? 'percent' ) );
+		$value = is_scalar( $row['value'] ?? '' ) ? trim( sanitize_text_field( (string) ( $row['value'] ?? '' ) ) ) : '';
+		$code  = array(
 			'code'             => $text,
 			'percent_off'      => 'percent' === $kind ? (int) round( (float) $value ) : 0,
 			'amount_off_minor' => 'amount' === $kind ? (int) extrachill_events_guest_list_posted_minor( $value ) : 0,
 			'max_uses'         => max( 0, (int) ( $row['max_uses'] ?? 0 ) ),
 			'ticket_types'     => array_values( array_filter( array_map( 'sanitize_key', array_map( 'strval', is_array( $row['types'] ?? null ) ? $row['types'] : array() ) ) ) ),
 		);
+		if ( null !== $kinds ) {
+			$kinds[] = $kind;
+		}
 		$codes[] = $code;
 	}
 	return $codes;

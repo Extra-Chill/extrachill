@@ -1,0 +1,960 @@
+{
+  "schema": "extrachill-network/journey/v1",
+  "id": "ticket-web",
+  "title": "Ticket Web",
+  "description": "A seller reprices and cancels one show; a fan buys its last ticket and marks Going.",
+  "sites": [
+    "events.extrachill.com",
+    "shop.extrachill.com",
+    "artist.extrachill.com",
+    "extrachill.link"
+  ],
+  "persona": {
+    "id": "extra-chill-users/chris-gardner",
+    "version": "1.0.0",
+    "file": "gardner.v1.json"
+  },
+  "runtimeEnv": {
+    "WP_AGENT_RUNTIME": "1"
+  },
+  "fixtureMuPlugins": [
+    "../ticket-night/loopback.php",
+    "../ticket-night/stripe.php",
+    "browser.php"
+  ],
+  "seed": {
+    "codeFile": "seed.php",
+    "timeoutMs": 120000
+  },
+  "grade": {
+    "codeFile": "grade.php",
+    "timeoutMs": 120000
+  },
+  "steps": [
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "initial-event"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=event\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"event\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"initial-event\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"initial-event\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "initial-calendar"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/all/\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"calendar\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"initial-calendar\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"initial-calendar\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "initial-city"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=city\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"city\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"initial-city\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"initial-city\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "initial-venue"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=venue\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"venue\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"initial-venue\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"initial-venue\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "initial-artist"
+      },
+      "args": [
+        "url=http://artist.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://artist.extrachill.com/?ticket_web=go&surface=artist\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"artist\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"initial-artist\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"initial-artist\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "initial-link"
+      },
+      "args": [
+        "url=http://extrachill.link/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://extrachill.link/?ticket_web=go&surface=link\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"link\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"initial-link\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"initial-link\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "initial-near"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/near-me/?lat=32.7765&lng=-79.9311\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"near\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"initial-near\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"initial-near\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "initial-machine"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst f = await (await fetch('/?ticket_web=manifest')).json();\\nconst feed = await fetch('/wp-json/extrachill/v1/partner/events', {headers:{'X-Extrachill-Partner-Key':f.partnerKey}});\\nconst data = await feed.json().catch(() => ({}));\\nconst sitemap = await fetch('/wp-sitemap-upcoming-1.xml');\\nconst xml = new DOMParser().parseFromString(await sitemap.text(), 'application/xml');\\nconst urls = [...xml.querySelectorAll('url > loc')].map(n => n.textContent);\\nconst state = await (await fetch('/?ticket_web=state')).json();\\nreturn {event:f.event, venue:f.venue, feedStatus:feed.status, feedVenue:data.venue?.url,\\n  partner:data.events?.find(e => e.id === f.id), sitemapStatus:sitemap.status, sitemapURL:urls.find(u => u === f.event), state};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"initial-machine\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "seller-edits-price"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=26001",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=setup\", \"waitFor\": \"load\"}, {\"kind\": \"screenshot\", \"name\": \"price-before-edit\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup-page form input[name=\\\"ticket_types[0][price]\\\"]\", \"value\": \"30\"}, {\"kind\": \"click\", \"selector\": \"#ec-ticket-setup-page form button[type=submit]\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return {url:location.href,text:document.querySelector(\\\"#ec-ticket-setup-page\\\")?.innerText};})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"price-edit\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"price-after-edit\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "repriced-event"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=event\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"event\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"repriced-event\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"repriced-event\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "repriced-calendar"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/all/\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"calendar\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"repriced-calendar\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"repriced-calendar\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "repriced-city"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=city\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"city\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"repriced-city\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"repriced-city\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "repriced-venue"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=venue\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"venue\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"repriced-venue\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"repriced-venue\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "repriced-artist"
+      },
+      "args": [
+        "url=http://artist.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://artist.extrachill.com/?ticket_web=go&surface=artist\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"artist\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"repriced-artist\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"repriced-artist\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "repriced-link"
+      },
+      "args": [
+        "url=http://extrachill.link/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://extrachill.link/?ticket_web=go&surface=link\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"link\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"repriced-link\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"repriced-link\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "repriced-near"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/near-me/?lat=32.7765&lng=-79.9311\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"near\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"repriced-near\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"repriced-near\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "repriced-machine"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst f = await (await fetch('/?ticket_web=manifest')).json();\\nconst feed = await fetch('/wp-json/extrachill/v1/partner/events', {headers:{'X-Extrachill-Partner-Key':f.partnerKey}});\\nconst data = await feed.json().catch(() => ({}));\\nconst sitemap = await fetch('/wp-sitemap-upcoming-1.xml');\\nconst xml = new DOMParser().parseFromString(await sitemap.text(), 'application/xml');\\nconst urls = [...xml.querySelectorAll('url > loc')].map(n => n.textContent);\\nconst state = await (await fetch('/?ticket_web=state')).json();\\nreturn {event:f.event, venue:f.venue, feedStatus:feed.status, feedVenue:data.venue?.url,\\n  partner:data.events?.find(e => e.id === f.id), sitemapStatus:sitemap.status, sitemapURL:urls.find(u => u === f.event), state};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"repriced-machine\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "buyer-going"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=26002",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=event\", \"waitFor\": \"load\"}, {\"kind\": \"click\", \"selector\": \".ec-attendance__button\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"2500ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return {pressed:document.querySelector('.ec-attendance__button')?.getAttribute('aria-pressed'),\\ntext:document.querySelector('.ec-attendance')?.innerText};})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"going\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"going\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "buyer-checkout"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=26002",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=event\", \"waitFor\": \"load\"}, {\"kind\": \"click\", \"selector\": \"summary:has-text(\\\"Buy tickets\\\")\"}, {\"kind\": \"fill\", \"selector\": \"form[data-ticket-checkout] input[name=name]\", \"value\": \"Ticket Web Buyer\"}, {\"kind\": \"fill\", \"selector\": \"form[data-ticket-checkout] input[name=email]\", \"value\": \"ticket-web-buyer@example.invalid\"}, {\"kind\": \"click\", \"selector\": \"form[data-ticket-checkout] input[name=terms_accepted]\"}, {\"kind\": \"screenshot\", \"name\": \"checkout-copy\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst text = form.closest('details').innerText;\\nconst send = window.fetch.bind(window);\\nlet report;\\nconst done = new Promise(resolve => { report = resolve; });\\nwindow.fetch = async (...args) => {\\n  const response = await send(...args);\\n  if (String(args[0].url || args[0]).includes('/events/tickets/checkout') && !(response.status === 403 && (await response.clone().json().catch(() => ({}))).code === 'rest_cookie_invalid_nonce')) {\\n    const value = await response.clone().json().catch(() => ({}));\\n    report({status:response.status,url:value.checkout_url,code:value.code,text});\\n    // Let evidence persistence finish before product JS navigates off the rig.\\n    await new Promise(resolve => setTimeout(resolve, 1800));\\n  }\\n  return response;\\n};\\nform.querySelector('button[type=submit]').click();\\nreturn await Promise.race([done, new Promise(resolve => setTimeout(() => resolve({timeout:true,text}), 60000))]);\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"checkout\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "stripe-completes"
+      },
+      "args": [
+        "url=http://shop.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=26001",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://shop.extrachill.com/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_web=complete',{method:'POST'})).json();})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"completed\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "buyer-returns"
+      },
+      "args": [
+        "url=http://shop.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=26002",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://shop.extrachill.com/?ticket_web=return\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nreturn {url:location.href,text:(document.querySelector('main') || document.body).innerText.slice(0,3500)};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"buyer-return\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"buyer-return\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "sold-out-event"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=event\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"event\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"sold-out-event\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"sold-out-event\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "sold-out-calendar"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/all/\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"calendar\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"sold-out-calendar\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"sold-out-calendar\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "sold-out-city"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=city\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"city\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"sold-out-city\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"sold-out-city\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "sold-out-venue"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=venue\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"venue\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"sold-out-venue\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"sold-out-venue\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "sold-out-artist"
+      },
+      "args": [
+        "url=http://artist.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://artist.extrachill.com/?ticket_web=go&surface=artist\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"artist\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"sold-out-artist\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"sold-out-artist\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "sold-out-link"
+      },
+      "args": [
+        "url=http://extrachill.link/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://extrachill.link/?ticket_web=go&surface=link\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"link\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"sold-out-link\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"sold-out-link\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "sold-out-near"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/near-me/?lat=32.7765&lng=-79.9311\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"near\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"sold-out-near\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"sold-out-near\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "sold-out-machine"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst f = await (await fetch('/?ticket_web=manifest')).json();\\nconst feed = await fetch('/wp-json/extrachill/v1/partner/events', {headers:{'X-Extrachill-Partner-Key':f.partnerKey}});\\nconst data = await feed.json().catch(() => ({}));\\nconst sitemap = await fetch('/wp-sitemap-upcoming-1.xml');\\nconst xml = new DOMParser().parseFromString(await sitemap.text(), 'application/xml');\\nconst urls = [...xml.querySelectorAll('url > loc')].map(n => n.textContent);\\nconst state = await (await fetch('/?ticket_web=state')).json();\\nreturn {event:f.event, venue:f.venue, feedStatus:feed.status, feedVenue:data.venue?.url,\\n  partner:data.events?.find(e => e.id === f.id), sitemapStatus:sitemap.status, sitemapURL:urls.find(u => u === f.event), state};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"sold-out-machine\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "buyer-my-shows"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=26002",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/my-shows/\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"2000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst f = await (await fetch('/?ticket_web=manifest')).json();\\nconst main = document.querySelector('main') || document.body;\\nconst event = new URL(f.event);\\nconst rows = [...main.querySelectorAll('.ec-concert-stats__show-link[href]')].filter(a => {\\n  const url = new URL(a.href);\\n  return a.getClientRects().length && url.host === event.host && url.pathname === event.pathname;\\n});\\nreturn {count:rows.length,url:location.href,text:main.innerText.slice(0,2500)};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"my-shows\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"my-shows\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "buyer-account-pass"
+      },
+      "args": [
+        "url=http://shop.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=26002",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://shop.extrachill.com/my-account/tickets/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst main = document.querySelector('.woocommerce-MyAccount-content') || document.body;\\nreturn {url:location.href,text:main.innerText.slice(0,2500),links:[...main.querySelectorAll('a[href]')].map(a => ({text:a.innerText,url:a.href}))};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"account\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"click\", \"selector\": \"a:has-text(\\\"Open pass\\\")\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1500ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nreturn {url:location.href,code:document.querySelector('.ec-rsvp-pass__code')?.innerText,\\nlinks:[...document.querySelectorAll('main a[href],.ec-rsvp-pass__card a[href]')].map(a=>({text:a.innerText,url:a.href}))};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"pass\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"account-pass\"}, {\"kind\": \"click\", \"selector\": \".ec-guest-list__event a\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1500ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst response = await fetch(location.href);\\nreturn {url:location.href,status:response.status,title:document.title};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"pass-to-event\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "show-to-venue"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=26002",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=event\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {\\nconst host = \\\"events.extrachill.com\\\";\\nconst label = \\\"Ticket Web Room\\\";\\n// The artist link reads \\\"<name> Profile\\\"; match the name, not the whole label.\\nconst a = [...document.querySelectorAll('main a[href]')].find(a => new URL(a.href).hostname === host && a.innerText.trim().startsWith(label));\\nif (a) { a.target = '_self'; a.dataset.ticketWebFollow = '1'; }\\n})()\"}, {\"kind\": \"click\", \"selector\": \"[data-ticket-web-follow]\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"2000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst response = await fetch(location.href);\\nreturn {url:location.href,status:response.status, title:document.title};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"show-to-venue\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "show-to-artist"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=26002",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=event\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {\\nconst host = \\\"artist.extrachill.com\\\";\\nconst label = \\\"Ticket Web Band\\\";\\n// The artist link reads \\\"<name> Profile\\\"; match the name, not the whole label.\\nconst a = [...document.querySelectorAll('main a[href]')].find(a => new URL(a.href).hostname === host && a.innerText.trim().startsWith(label));\\nif (a) { a.target = '_self'; a.dataset.ticketWebFollow = '1'; }\\n})()\"}, {\"kind\": \"click\", \"selector\": \"[data-ticket-web-follow]\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"2000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst response = await fetch(location.href);\\nreturn {url:location.href,status:response.status, title:document.title};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"show-to-artist\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "seller-cancels"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=26001",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=manage\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"2500ms\"}, {\"kind\": \"screenshot\", \"name\": \"venue-tickets-before\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {window.confirm = () => true;\\nconst send = window.fetch.bind(window);\\nwindow.ticketWebCancel = new Promise(resolve => {\\n  setTimeout(() => resolve({status:0, error:'No cancellation response observed'}), 80000);\\n  window.fetch = async (...args) => {\\n    const response = await send(...args);\\n    if (String(args[0].url || args[0]).includes('/cancel-show-ticket-sales/run')) {\\n      resolve({status:response.status, body:await response.clone().json().catch(() => null)});\\n    }\\n    return response;\\n  };\\n});})()\"}, {\"kind\": \"click\", \"selector\": \"button:has-text(\\\"Show cancelled? Refund everyone\\\")\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const response = await window.ticketWebCancel;\\n// The tab reloads its sales after the ability answers.\\nawait new Promise(resolve => setTimeout(resolve, 2500));\\nreturn {url:location.href,response,text:document.querySelector('.ec-venue-settings__root')?.innerText};})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"cancel\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"venue-tickets-after\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "cancelled-event"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=event\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"event\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"cancelled-event\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"cancelled-event\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "cancelled-calendar"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/all/\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"calendar\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"cancelled-calendar\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"cancelled-calendar\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "cancelled-city"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=city\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"city\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"cancelled-city\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"cancelled-city\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "cancelled-venue"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_web=go&surface=venue\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"venue\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"cancelled-venue\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"cancelled-venue\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "cancelled-artist"
+      },
+      "args": [
+        "url=http://artist.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://artist.extrachill.com/?ticket_web=go&surface=artist\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"artist\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"cancelled-artist\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"cancelled-artist\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "cancelled-link"
+      },
+      "args": [
+        "url=http://extrachill.link/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://extrachill.link/?ticket_web=go&surface=link\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"link\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"cancelled-link\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"cancelled-link\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "cancelled-near"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/near-me/?lat=32.7765&lng=-79.9311\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const surface = \\\"near\\\";\\nconst title = 'Ticket Web Band at Ticket Web Room';\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel && !panel.open) panel.querySelector('summary')?.click();\\nconst main = document.querySelector('main') || document.body;\\nconst anchors = root => [...root.querySelectorAll('a[href]')].map(a => ({text:a.innerText.trim(), url:a.href}));\\nconst mainLinks = [...main.querySelectorAll('a[href]')];\\n// Listing rows may prefix the title with date and venue (\\\"Dec 19 \\u2014 Room \\u2014 <title>\\\").\\nconst titleLink = mainLinks.find(a => a.innerText.trim() === title || a.querySelector('.extrch-link-page-link-text')?.innerText.trim() === title)\\n  || (surface === 'event' ? undefined : mainLinks.find(a => a.innerText.includes(title)));\\nconst card = surface === 'event' ? main : titleLink?.closest('.data-machine-event-item, article, li');\\nconst entities = [];\\nconst collect = node => {\\n  if (!node || typeof node !== 'object') return;\\n  if ([node['@type']].flat().includes('Event') && node.name === title) entities.push(node);\\n  Object.values(node).forEach(collect);\\n};\\nfor (const script of document.querySelectorAll('script[type=\\\"application/ld+json\\\"]')) {\\n  try { collect(JSON.parse(script.textContent)); } catch (_) {}\\n}\\nconst og = Object.fromEntries([...document.querySelectorAll('meta[property^=\\\"og:\\\"]')].map(m => [m.getAttribute('property'),m.content]));\\n// Repeat the exact anonymous URL, not a cache-busted variant. A HIT here proves the page was cacheable.\\nconst response = await fetch(location.href, {credentials:'omit', cache:'reload'});\\nconst image = surface === 'event' && og['og:image'] ? await new Promise(resolve => {\\n  const probe = new Image(); probe.onload = () => resolve(true); probe.onerror = () => resolve(false);\\n  probe.src = og['og:image']; setTimeout(() => resolve(false), 8000);\\n}) : null;\\nreturn {url:location.href, responseUrl:response.url, status:response.status, cache:response.headers.get('X-Extrachill-Cache'),\\n  body:main.innerText.slice(0,4500), text:(card || main).innerText.slice(0,2500), eventLink:titleLink?.href,\\n  links:anchors(card || main).filter(a => /ticket|show|room|band|event|pass/i.test(a.text)).slice(0,40),\\n  buy:!!form || !![...(card || main).querySelectorAll('button,summary')].find(b => /buy tickets|get tickets/i.test(b.innerText)),\\n  formEvent:form?.dataset.event, entities, og, image};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"cancelled-near\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}, {\"kind\": \"screenshot\", \"name\": \"cancelled-near\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "cancelled-machine"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst f = await (await fetch('/?ticket_web=manifest')).json();\\nconst feed = await fetch('/wp-json/extrachill/v1/partner/events', {headers:{'X-Extrachill-Partner-Key':f.partnerKey}});\\nconst data = await feed.json().catch(() => ({}));\\nconst sitemap = await fetch('/wp-sitemap-upcoming-1.xml');\\nconst xml = new DOMParser().parseFromString(await sitemap.text(), 'application/xml');\\nconst urls = [...xml.querySelectorAll('url > loc')].map(n => n.textContent);\\nconst state = await (await fetch('/?ticket_web=state')).json();\\nreturn {event:f.event, venue:f.venue, feedStatus:feed.status, feedVenue:data.venue?.url,\\n  partner:data.events?.find(e => e.id === f.id), sitemapStatus:sitemap.status, sitemapURL:urls.find(u => u === f.event), state};\\n})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"cancelled-machine\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "stripe-after-cancel"
+      },
+      "args": [
+        "url=http://shop.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "allow-host=events.extrachill.com,shop.extrachill.com,artist.extrachill.com,extrachill.link",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=90s",
+        "timeout=480s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=26001",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://shop.extrachill.com/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_web=sales',{method:'POST'})).json();})();const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:\\\"refunded\\\",value})}); if (!response.ok) throw Error(\\\"Evidence write failed\\\");})()\"}]"
+      ]
+    }
+  ]
+}

@@ -89,9 +89,18 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<?php wp_nonce_field( 'ec_guest_list_settings_' . $event_id ); ?>
 		<input type="hidden" name="ec_settings_form" value="tickets">
 		<?php
-		$ticket_settings = \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id );
+		$feedback        = extrachill_events_ticket_setup_feedback( $event_id );
+		$ticket_settings = ( $feedback['input'] ?? array() ) + \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id );
 		$seller_resolver = new \ExtraChillEvents\Abilities\CommerceSellerAbilities( null, false );
 		?>
+		<?php if ( ! empty( $feedback['message'] ) ) : ?>
+			<div class="notice notice-error" role="alert">
+				<p><?php echo esc_html( $feedback['message'] ); ?></p>
+				<?php if ( ! empty( $feedback['payments_url'] ) ) : ?>
+					<p><a class="button-1" href="<?php echo esc_url( $feedback['payments_url'] ); ?>"><?php esc_html_e( 'Set up payouts', 'extrachill-events' ); ?></a></p>
+				<?php endif; ?>
+			</div>
+		<?php endif; ?>
 		<fieldset>
 			<legend><?php esc_html_e( 'Paid tickets (tax included; seller responsible for tax)', 'extrachill-events' ); ?></legend>
 			<label><input type="checkbox" name="tickets_enabled" value="1" <?php checked( $ticket_settings['tickets_enabled'] ); ?>> <?php esc_html_e( 'Enable tickets', 'extrachill-events' ); ?></label>
@@ -107,7 +116,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<p><?php esc_html_e( 'Sell one or more types, like early bird, general admission or VIP. Leave a row blank to skip it. A type limited to code holders only shows to buyers who enter a code for it.', 'extrachill-events' ); ?></p>
 				<?php foreach ( $type_rows as $i => $ticket_type ) : ?>
 					<div class="ec-form-stack">
-						<?php if ( $ticket_type ) : ?>
+						<?php if ( ! empty( $ticket_type['id'] ) ) : ?>
 							<input type="hidden" name="ticket_types[<?php echo (int) $i; ?>][id]" value="<?php echo esc_attr( $ticket_type['id'] ); ?>">
 						<?php endif; ?>
 						<label><?php esc_html_e( 'Name', 'extrachill-events' ); ?> <input type="text" name="ticket_types[<?php echo (int) $i; ?>][name]" maxlength="60" value="<?php echo esc_attr( $ticket_type['name'] ?? '' ); ?>"></label>
@@ -128,6 +137,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 					} elseif ( $code && 0 === $code['percent_off'] ) {
 						$kind = 'access';
 					}
+					$kind = $feedback['code_kinds'][ $i ] ?? $kind;
 					?>
 					<div class="ec-form-stack">
 						<label><?php esc_html_e( 'Code', 'extrachill-events' ); ?> <input type="text" name="ticket_codes[<?php echo (int) $i; ?>][code]" maxlength="32" value="<?php echo esc_attr( $code['code'] ?? '' ); ?>"></label>
@@ -142,7 +152,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 						<label><?php esc_html_e( 'Ticket limit (0 for none)', 'extrachill-events' ); ?> <input type="number" name="ticket_codes[<?php echo (int) $i; ?>][max_uses]" min="0" step="1" value="<?php echo esc_attr( (string) (int) ( $code['max_uses'] ?? 0 ) ); ?>"></label>
 						<?php if ( $ticket_types ) : ?>
 							<p><?php esc_html_e( 'Works on (none checked means every type not limited to code holders):', 'extrachill-events' ); ?></p>
-							<?php foreach ( $ticket_types as $ticket_type ) : ?>
+							<?php foreach ( array_filter( $ticket_types, static fn( $type ) => ! empty( $type['id'] ) ) as $ticket_type ) : ?>
 								<label><input type="checkbox" name="ticket_codes[<?php echo (int) $i; ?>][types][]" value="<?php echo esc_attr( $ticket_type['id'] ); ?>" <?php checked( in_array( $ticket_type['id'], (array) ( $code['ticket_types'] ?? array() ), true ) ); ?>> <?php echo esc_html( $ticket_type['name'] ); ?></label>
 							<?php endforeach; ?>
 						<?php endif; ?>

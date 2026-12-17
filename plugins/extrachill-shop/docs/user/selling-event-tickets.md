@@ -56,7 +56,7 @@ A code can't make a ticket free. To let someone in for nothing, put them on the 
 
 Buyers pick a ticket type when you sell more than one, choose up to 10 tickets, enter a name and email, and pay on a secure payment page. Each ticket arrives by email as its own pass. Ticket buyers count toward your guest list spots, and they show up on your door list. Scan their passes at the door like any guest list pass. See [Working the Door](https://docs.extrachill.com/events-calendar/working-the-door).
 
-When tickets run out, the page shows **Sold out**. If the last tickets sell while someone is paying, that buyer is refunded automatically.
+When tickets run out, the page shows **Sold out**. If the last tickets sell while someone is paying, that buyer is refunded automatically. If a delayed payment finishes after a show is cancelled or unpublished, the buyer is refunded automatically and no passes are issued. Buyers are also refunded if their passes cannot be issued for another reason.
 
 ## See Your Sales
 

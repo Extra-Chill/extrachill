@@ -36,6 +36,7 @@ function extrachill_shop_register_stripe_onboarding_link_ability(): void {
 				'type'                 => 'object',
 				'properties'           => array(
 					'seller'                  => extrachill_shop_seller_input_schema(),
+					'return_to'               => array( 'type' => 'string' ),
 					'accept_seller_agreement' => array(
 						'type'        => 'boolean',
 						'description' => 'Web Payments tab checkbox only. Ignored by agent transports: use the human confirmation form, or accept in the web Payments tab.',
@@ -90,6 +91,11 @@ function extrachill_shop_ability_stripe_onboarding_link( array $input ): array|W
 	$seller = extrachill_shop_seller_from_input( $input );
 	if ( is_wp_error( $seller ) ) {
 		return $seller;
+	}
+
+	$return_to = trim( $input['return_to'] ?? '' );
+	if ( '' !== $return_to && ! extrachill_shop_is_onboarding_return_url( $return_to ) ) {
+		return new WP_Error( 'invalid_return_url', __( 'The return page must be on Extra Chill.', 'extrachill-shop' ), array( 'status' => 400 ) );
 	}
 
 	$user_id = get_current_user_id();
@@ -156,7 +162,7 @@ function extrachill_shop_ability_stripe_onboarding_link( array $input ): array|W
 		return new WP_Error( 'stripe_not_available', 'Payouts are not available right now.', array( 'status' => 500 ) );
 	}
 
-	$link_result = extrachill_shop_create_account_link( $account_id, 'account_onboarding', $seller );
+	$link_result = extrachill_shop_create_account_link( $account_id, 'account_onboarding', $seller, $return_to );
 
 	if ( ! $link_result['success'] ) {
 		if ( 'seller_agreement_required' === ( $link_result['code'] ?? '' ) ) {
@@ -170,4 +176,26 @@ function extrachill_shop_ability_stripe_onboarding_link( array $input ): array|W
 		'url'                      => (string) ( $link_result['url'] ?? '' ),
 		'seller_agreement_version' => extrachill_shop_legal_document( 'seller_agreement', 'version' ),
 	);
+}
+
+/**
+ * Allow only absolute web URLs on known network hosts for Stripe's return.
+ *
+ * @param string $url Candidate return URL.
+ */
+function extrachill_shop_is_onboarding_return_url( string $url ): bool {
+	if ( strlen( $url ) > 2000 || str_contains( $url, '\\' ) || ! filter_var( $url, FILTER_VALIDATE_URL ) ) {
+		return false;
+	}
+	$parts = wp_parse_url( $url );
+	if ( ! is_array( $parts ) || ! in_array( strtolower( $parts['scheme'] ?? '' ), array( 'http', 'https' ), true ) || isset( $parts['user'] ) || isset( $parts['pass'] ) ) {
+		return false;
+	}
+	$scheme = strtolower( $parts['scheme'] );
+	if ( isset( $parts['port'] ) && ( 'https' === $scheme ? 443 : 80 ) !== $parts['port'] ) {
+		return false;
+	}
+	$hosts   = function_exists( 'ec_get_allowed_redirect_hosts' ) ? ec_get_allowed_redirect_hosts() : array();
+	$hosts[] = (string) wp_parse_url( home_url(), PHP_URL_HOST );
+	return in_array( strtolower( $parts['host'] ?? '' ), array_map( 'strtolower', array_filter( $hosts ) ), true );
 }
