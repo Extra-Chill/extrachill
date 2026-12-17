@@ -13,6 +13,8 @@ $known_findings = array(
 	'venue-tickets'      => 2583,
 	'cancel-action'      => 2583,
 	'seller-refund'      => 2583,
+	'pass-link'          => 2587,
+	'account-tickets'    => 2588,
 	'jpy-minor-units'    => 2573,
 );
 $results = $regressions = $unpin = array();
