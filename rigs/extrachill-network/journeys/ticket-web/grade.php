@@ -163,7 +163,9 @@ $check( 'account-to-pass-to-show', 'Shop account links to the correct event and 
 foreach ( array( 'artist', 'venue' ) as $target ) {
 	$link = $seen[ "show-to-$target" ] ?? array();
 	$expected = 'artist' === $target ? ( $seen['initial-artist']['url'] ?? null ) : ( $seen['initial-machine']['venue'] ?? null );
-	$check( "show-to-$target", 'The event links to the canonical ' . $target . ' page and the link resolves.', 200 === ( $link['status'] ?? 0 ) && $same( $link['url'] ?? null, $expected ) && ! empty( $link['title'] ), $link );
+	// Campaign tracking parameters do not change the page reached; any other query does.
+	$landed = isset( $link['url'] ) ? remove_query_arg( array( 'utm_source', 'utm_medium', 'utm_campaign', 'utm_term', 'utm_content' ), $link['url'] ) : null;
+	$check( "show-to-$target", 'The event links to the canonical ' . $target . ' page and the link resolves.', 200 === ( $link['status'] ?? 0 ) && $same( $landed, $expected ) && ! empty( $link['title'] ), $link );
 }
 $counts = array_count_values( array_column( $results, 'outcome' ) );
 printf( "EXTRACHILL_JOURNEY_RESULT:%s\n", base64_encode( wp_json_encode( array(
