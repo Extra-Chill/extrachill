@@ -728,11 +728,15 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
   // Turnstile bypass filter, a provider HTTP stub, ...) lives entirely
   // inside the journey's own file, never in this rig.
   const journeyFixtureMuPluginMounts = [];
+  const mountedJourneyFixtures = new Set();
   for (const { journey, dir } of journeys) {
     for (const file of journey.fixtureMuPlugins ?? []) {
+      const source = path.join(dir, file);
+      if (mountedJourneyFixtures.has(source)) continue;
+      mountedJourneyFixtures.add(source);
       journeyFixtureMuPluginMounts.push({
         type: 'file',
-        source: path.join(dir, file),
+        source,
         target: `/wordpress/wp-content/mu-plugins/journey-${journey.id}-${path.basename(file)}`,
         mode: 'readonly',
         metadata: { kind: 'journey-fixture-mu-plugin', journey: journey.id, file },
