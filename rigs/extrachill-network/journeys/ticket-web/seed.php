@@ -98,6 +98,8 @@ require_once WP_PLUGIN_DIR . '/extrachill-artist-platform/extrachill-artist-plat
 extrachill_register_artist_profile_cpt();
 ticket_web_must( extrachill_artist_platform_boot_link_pages_runtime() );
 require_once WP_PLUGIN_DIR . '/extrachill-artist-platform/inc/core/filters/create.php';
+// Link page seeding reads social links; the plugin loads includes on plugins_loaded.
+require_once WP_PLUGIN_DIR . '/extrachill-artist-platform/inc/core/filters/social-icons.php';
 $f['profile'] = ticket_web_must( wp_insert_post( array(
 	'post_type' => 'artist_profile', 'post_status' => 'publish', 'post_author' => $f['seller'],
 	'post_title' => 'Ticket Web Band', 'post_name' => 'ticket-web-band',
