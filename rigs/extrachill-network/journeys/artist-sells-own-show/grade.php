@@ -20,6 +20,13 @@ $check = static function ( string $id, string $task, ?bool $ok, $evidence, bool 
 	$results[] = array( 'id' => $id, 'task' => $task, 'outcome' => $outcome, 'detail' => $ok ? '' : $task, 'evidence' => $evidence, 'pinned_issue' => $pin );
 };
 
+// The rig serves every host over http while CLI-side helpers build the
+// production https URL. Compare the page identity (host and path), not the
+// transport scheme.
+$same_page = static function ( string $a, string $b ): bool {
+	$key = static fn( string $url ) => strtolower( (string) wp_parse_url( $url, PHP_URL_HOST ) ) . untrailingslashit( (string) wp_parse_url( $url, PHP_URL_PATH ) );
+	return '' !== $a && '' !== $b && '' !== (string) wp_parse_url( $a, PHP_URL_HOST ) && $key( $a ) === $key( $b );
+};
 $user = get_user_by( 'email', ARTIST_SHOW_EMAIL );
 $user_id = $user ? $user->ID : 0;
 $artist_ids = $user_id ? ec_get_artists_for_user( $user_id ) : array();
@@ -35,11 +42,11 @@ foreach ( (array) $stored_links as $section ) {
 	}
 }
 $editor = $seen['link-editor'] ?? array();
-$check( 'artist-onboarding', 'A new artist saves their music link on a Link Page owned by their new artist profile.', $artist > 0 && $link_id > 0 && $music_saved && $user_id === ( $editor['actor'] ?? null ) && 'extrachill.link' === wp_parse_url( $link, PHP_URL_HOST ) && untrailingslashit( $link ) === untrailingslashit( $editor['value']['link'] ?? '' ), array( 'user' => $user_id, 'artist' => $artist, 'link_page' => $link_id, 'link' => $link, 'music_saved' => $music_saved, 'editor' => $editor ) );
+$check( 'artist-onboarding', 'A new artist saves their music link on a Link Page owned by their new artist profile.', $artist > 0 && $link_id > 0 && $music_saved && $user_id === ( $editor['actor'] ?? null ) && 'extrachill.link' === wp_parse_url( $link, PHP_URL_HOST ) && $same_page( $link, (string) ( $editor['value']['link'] ?? '' ) ), array( 'user' => $user_id, 'artist' => $artist, 'link_page' => $link_id, 'link' => $link, 'music_saved' => $music_saved, 'editor' => $editor ) );
 $phone = $seen['phone-link'] ?? array();
 $check( 'public-phone-link-page', 'An anonymous phone visitor can open the public Link Page and see the saved music link.', $music_saved ? (
 	0 === ( $phone['actor'] ?? null ) && ( $phone['value']['width'] ?? 0 ) > 0 && ( $phone['value']['width'] ?? 0 ) <= 400
-	&& untrailingslashit( $link ) === untrailingslashit( $phone['value']['url'] ?? '' )
+	&& $same_page( $link, (string) ( $phone['value']['url'] ?? '' ) )
 	&& $music_url === untrailingslashit( $phone['value']['link'] ?? '' )
 ) : null, $phone );
 
@@ -97,14 +104,14 @@ $has_artist_option = in_array( 'artist:' . $artist, $options, true );
 // so the case cannot be judged. A screen that fails to load is still a finding.
 $check( 'artist-seller-picker', 'The authorized ticket setup screen offers the connected artist as a seller.', $payout_ok ? $picker_loaded && $has_artist_option : null, $payout_ok ? $control : array( 'blocked_by' => 'artist-payouts', 'browser' => $control ), $picker_loaded && ! $has_artist_option );
 $own_picker = $seen['own-seller-picker'] ?? array();
-$check( 'own-show-setup', 'The artist can access ticket setup for their published show.', $event ? ( $user_id === ( $own_picker['actor'] ?? null ) && $event === (int) ( $own_picker['value']['event'] ?? 0 ) ) : null, $event ? $own_picker : 'The show has not been published by the real editorial workflow.' );
+$check( 'own-show-setup', 'The artist can access ticket setup for their published show.', $event ? ( $user_id === ( $own_picker['actor'] ?? null ) && $event === (int) ( $own_picker['value']['event'] ?? 0 ) ) : null, $event ? $own_picker : array( 'reason' => 'Not exercised: the submission is still in the real editorial review workflow, which this journey does not fabricate; tracked in #2619.', 'job_status' => $job_status, 'browser' => $own_picker ) );
 foreach ( array(
 	'discovery' => 'Ticket CTA on the artist profile, Link Page and Events listing.',
 	'phone-checkout' => 'Phone buyer follows the Link Page CTA, sees the all-in price and pays the artist.',
 	'artist-sales-and-door' => 'Order, fee, pass mail, seller sales and guest list reflect the same sale.',
 	'bandmate-access' => 'A bandmate can see the show without seeing seller finances.',
 ) as $id => $task ) {
-	$check( $id, $task, null, 'Not exercised: no UI-created artist ticket offer or paid sale.' );
+	$check( $id, $task, null, 'Not exercised: ticket setup cannot select the artist as seller (#2604), so no artist ticket offer or paid sale exists; remaining scope tracked in #2619.' );
 }
 $counts = array_count_values( array_column( $results, 'outcome' ) );
 printf( "EXTRACHILL_JOURNEY_RESULT:%s\n", base64_encode( wp_json_encode( array(
