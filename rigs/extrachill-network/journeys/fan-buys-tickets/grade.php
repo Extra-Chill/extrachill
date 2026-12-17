@@ -10,7 +10,6 @@ $known_findings = array(
 	'upfront-price' => 2606,
 	'cancel-no-ghost' => 2607,
 	'expiry-copy' => 2608,
-	'cancelled-show' => 2609,
 	'guest-account-tickets' => 2601,
 );
 $results = $regressions = $unpin = array();
@@ -163,8 +162,7 @@ foreach ( array( 'sold', 'past', 'cancelled' ) as $key ) {
 	$no_order = isset( $state['orders'], $state['sessions'], $state['calls'] ) && ! $state['orders'] && ! $state['sessions'] && ! $state['calls'];
 	$seeded = 'sold' === $key ? 2 === $sold_count : ( 'past' === $key ? $past : str_contains( $cancelled_data, 'EventCancelled' ) );
 	$copy = 'past' === $key || $has( $key, 'sold' === $key ? 'Sold out' : 'Cancelled' );
-	$check( "$key-show", "$key show is not buyable and explains its status where applicable", $screen && $state ? $right_page && $seeded && $no_order && $copy && $no_buy : null,
-		$screen, 'cancelled' === $key && $right_page && $seeded && $no_order && ! $no_buy );
+	$check( "$key-show", "$key show is not buyable and explains its status where applicable", $screen && $state ? $right_page && $seeded && $no_order && $copy && $no_buy : null, $screen );
 }
 
 $user = get_user_by( 'email', FAN_TICKETS_EMAIL );

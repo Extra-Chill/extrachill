@@ -46,6 +46,9 @@ function extrachill_events_send_guest_list_pass_email( $id, $email, $code, $name
 	return empty( $GLOBALS['ticket_email_fail'] );
 }
 function datamachine_get_event_timing( int $id ): string { return $GLOBALS['ticket_timing'][ $id ] ?? 'past'; }
+function data_machine_events_parse_event_data( $post ): ?array {
+	return $GLOBALS['ticket_event_data'][ $post->ID ] ?? null;
+}
 function get_post_meta( $id, $key, $single = false ) { return $GLOBALS['ticket_meta'][ $id ][ $key ] ?? ''; }
 function get_post( $id ) { return (object) array(
 	'ID'          => (int) $id,
@@ -203,6 +206,7 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$GLOBALS['dispute_mail']      = array();
 		$GLOBALS['wpdb']              = new TicketWpdb();
 		$GLOBALS['ticket_timing']     = array( 10 => 'upcoming' );
+		$GLOBALS['ticket_event_data'] = array();
 		$GLOBALS['ticket_post_status'] = 'publish';
 		$GLOBALS['shop_calls']        = array();
 		$GLOBALS['shop_call_args']    = array();
@@ -232,6 +236,27 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertTrue( $offer['sale_open'] );
 		$this->assertFalse( TicketAbilities::settings( 11 )['tickets_enabled'] );
 	}
+	public function test_imported_cancellation_closes_an_in_stock_offer_without_changing_settings(): void {
+		$ability = new TicketAbilities();
+		$input   = array( 'event' => 10 );
+		foreach ( array( 'EventCancelled', 'https://schema.org/EventCancelled' ) as $status ) {
+			$GLOBALS['ticket_event_data'][10] = array( 'eventStatus' => $status );
+			$offer = $ability->offer( $input );
+			$this->assertTrue( $offer['cancelled'] );
+			$this->assertFalse( $offer['enabled'] );
+			$this->assertFalse( $offer['sale_open'] );
+			$this->assertSame( 3, $offer['remaining'] );
+			$this->assertTrue( TicketAbilities::settings( 10 )['tickets_enabled'] );
+			$this->assertSame( '', get_post_meta( 10, TicketAbilities::CANCELLED_META, true ) );
+			$this->assertSame( 'ticket_show_cancelled', TicketAbilities::validate_settings( 10, array( 'tickets_enabled' => true ) )->get_error_code() );
+		}
+
+		$GLOBALS['ticket_event_data'][10] = array( 'eventStatus' => 'EventScheduled' );
+		$offer = $ability->offer( $input );
+		$this->assertFalse( $offer['cancelled'] );
+		$this->assertTrue( $offer['sale_open'] );
+	}
+
 	public function test_output_reports_a_missing_seller_as_null_and_keeps_input_strict(): void {
 		$unset = TicketAbilities::output_settings( TicketAbilities::settings( 11 ) );
 		$this->assertNull( $unset['ticket_seller'] );
@@ -570,8 +595,13 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( array( 'seller' => array( 'type' => 'venue', 'id' => 2 ) ), $abilities->order_seller( $input ) );
 
 		$GLOBALS['ticket_request']['route'] = '/wp-abilities/v1/abilities/extrachill/issue-ticket-passes/run';
-		$GLOBALS['ticket_post_status'] = 'publish';
+		$GLOBALS['ticket_post_status']      = 'publish';
+		$GLOBALS['ticket_event_data'][10]   = array( 'eventStatus' => 'EventCancelled' );
+		$this->assertSame( $unavailable, $abilities->issue( $input ) );
+		unset( $GLOBALS['ticket_event_data'][10] );
+
 		$GLOBALS['ticket_meta'][10][TicketAbilities::CANCELLED_META] = '1';
+		$this->assertTrue( $abilities->offer( $input )['cancelled'] );
 		$this->assertFalse( $abilities->offer( $input )['sale_open'] );
 		$this->assertSame( 'ticket_show_cancelled', TicketAbilities::validate_settings( 10, array( 'tickets_enabled' => true ) )->get_error_code() );
 		$this->assertSame( $unavailable, $abilities->issue( $input ) );

@@ -130,6 +130,14 @@ check( str_contains( render_checkout(), 'Checkout was cancelled' ), 'Neutral can
 check( extrachill_events_is_ad_free_page(), 'Cancellation is ad-free' );
 $GLOBALS['offer'] = array( 'enabled' => true, 'sale_open' => true, 'price_minor' => 1000, 'currency' => 'usd', 'remaining' => 5 );
 check( str_contains( render_checkout(), '<form' ), 'Cancelled checkout can retry' );
+$calls = count( $GLOBALS['owner_calls'] );
+$GLOBALS['transients'] = array();
+$GLOBALS['offer'] = array( 'enabled' => false, 'cancelled' => true, 'sale_open' => false, 'remaining' => 0 );
+$html = render_checkout();
+check( str_contains( $html, 'This show has been cancelled.' ), 'Cancelled show explains why tickets are unavailable' );
+check( ! str_contains( $html, '<form' ) && ! str_contains( $html, 'Buy tickets' ), 'Cancelled show has no buy button' );
+check( ! str_contains( $html, 'Sold out' ) && ! str_contains( $html, 'try again' ), 'Show cancellation takes precedence over stock and checkout return messages' );
+check( $calls === count( $GLOBALS['owner_calls'] ), 'Cancelled show does not fetch checkout holds' );
 $_GET = array( 'tickets' => 'success' );
 check( '' === extrachill_events_ticket_return_state(), 'Success needs session reference' );
 $_GET = array( 'tickets' => array( 'success' ) );
@@ -218,6 +226,8 @@ check( 'https://schema.org/SoldOut' === $schema['availability'], 'Sold-out schem
 check( ! isset( $schema['validFrom'] ), 'No invented validFrom when incoming offer is empty' );
 $GLOBALS['offer']['remaining'] = null;
 check( 'https://schema.org/InStock' === extrachill_events_ticket_offer_schema( array(), 42, array() )['availability'], 'Unlimited tickets are in stock' );
+$GLOBALS['offer']['cancelled'] = true;
+check( array() === extrachill_events_ticket_offer_schema( $external, 42, array() ), 'A cancelled native offer does not advertise any tickets' );
 $GLOBALS['offer'] = null;
 check( $external === extrachill_events_ticket_offer_schema( $external, 42, array() ), 'Unavailable public offer leaves schema unchanged' );
 echo "Ticket offer schema passed.\n";
