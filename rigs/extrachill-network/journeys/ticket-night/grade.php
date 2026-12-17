@@ -77,7 +77,8 @@ $check( 'fulfil-and-replay', 'One sale, four order-linked passes and buyer mail;
 	&& ( $complete['mail'] ?? 0 ) > 0 && $complete['mail'] === $replay['mail'] && $complete['ledger'] === $replay['ledger'] && $complete['passes'] === $replay['passes'] && 'completed' === $replay['order']
 ), array( 'first' => $complete, 'replay' => $replay ) );
 $check( 'return-screen', 'Stripe success URL renders the buyer return message.', ! $has_session( $checkout ) ? null : ( $seen['success-page'] ?? null ), $seen['success-page'] ?? null );
-$check( 'pass-link', 'Buyer opens the issued pass.', $issued ? ( $seen['pass-page'] ?? null ) : null );
+$pass_page = $seen['pass-page'] ?? null;
+$check( 'pass-link', 'Buyer opens the issued pass.', $issued ? ( is_array( $pass_page ) ? ! empty( $pass_page['code'] ) : null ) : null, $pass_page );
 $door = $seen['door-check-in'] ?? null;
 $check( 'door-check-in', 'Door shows an admission that persisted on the paid pass.', ! $issued || null === $door ? null : ( $door === 1 && $redeemed === 1 ), array( 'phone' => $door, 'redeemed' => $redeemed ?? null ) );
 
@@ -151,8 +152,12 @@ $missing = array_values( array_diff( $required, array_keys( $seen ) ) );
 if ( $missing ) {
 	$check( 'browser-observations', 'Independent browser probes must report: ' . implode( ', ', $missing ), false, $missing );
 }
-foreach ( array( 'setup-url', 'venue-dom', 'phone-checkout', 'probe_' . ( $fixture['events'] ?? 0 ) ) as $diag ) {
+foreach ( array( 'setup-url', 'venue-dom', 'phone-checkout', 'pass-page', 'account-page', 'probe_' . ( $fixture['events'] ?? 0 ) ) as $diag ) {
 	printf( "TICKET_NIGHT_DIAG %s %s\n", $diag, wp_json_encode( $seen[ $diag ] ?? null ) );
+}
+printf( "TICKET_NIGHT_DIAG mail %s\n", wp_json_encode( array_map( static fn( $mail ) => array( 'to' => $mail['to'], 'subject' => $mail['subject'] ?? '' ), get_site_option( 'ticket_night_mail', array() ) ) ) );
+if ( function_exists( 'as_get_scheduled_actions' ) ) {
+	printf( "TICKET_NIGHT_DIAG mail_queue %s\n", wp_json_encode( array_map( static fn( $a ) => $a->get_hook(), as_get_scheduled_actions( array( 'group' => 'data-machine-email', 'per_page' => 20 ) ) ) ) );
 }
 printf( "TICKET_NIGHT_DIAG loopback_errors %s\n", wp_json_encode( array_values( array_filter( get_site_option( 'ticket_night_loopback_errors', array() ), static fn( $e ) => 405 !== ( $e['status'] ?? 0 ) ) ) ) );
 $counts = array_count_values( array_column( $results, 'outcome' ) );

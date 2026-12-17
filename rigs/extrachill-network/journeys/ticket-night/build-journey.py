@@ -111,7 +111,13 @@ def deliver(show, stage, label=None):
 
 step('complete-and-replay', SHOP, [snapshot('main', 'pending'), deliver('main', 'complete'), deliver('main', 'complete', 'main-replay')], OWNER)
 step('return-and-pass', EVENTS, [nav('return'), observe('success-page', "return document.body.innerText.includes('Your tickets are on the way');"),
-                               shot('04-return'), nav('pass'), observe('pass-page', "return !!document.querySelector('.ec-rsvp-pass__code');"), shot('04-pass')])
+                               shot('04-return'), nav('pass'), pause(4000), observe('pass-page', '''
+const hop = await fetch('/?ticket_night=pass&show=main', {redirect:'manual', credentials:'include'}).catch(e => null);
+const target = await fetch('/?ticket_night=pass&show=main', {credentials:'include'}).catch(e => null);
+return {code: !!document.querySelector('.ec-rsvp-pass__code'), url: location.href, title: document.title,
+  redirected: target ? {status: target.status, url: target.url, redirected: target.redirected} : null, hop: hop ? hop.type + ':' + hop.status : null,
+  pass_nodes: document.querySelectorAll('[class*=rsvp-pass]').length, text: (document.querySelector('main')?.innerText || document.body.innerText).slice(0, 500)};
+'''), shot('04-pass')])
 step('door-check-in', EVENTS, [nav('door'), js("[...document.querySelectorAll('.ec-door-list__redeem:not([disabled])')].find(b => b.getClientRects().length)?.click();"), pause(),
                                observe('door-check-in', "return Number(document.querySelector('[data-door-count=all]')?.dataset.in || 0);"), shot('04-door')], OWNER)
 
@@ -215,7 +221,7 @@ step('complete-after-cancel', SHOP, [snapshot('seller', 'seller-after-refund'), 
 step('account-checkout', SHOP, [observe('account-checkout', checkout('account', signed_in=True))], BUYER)
 step('account-webhook', SHOP, [deliver('account', 'complete')], OWNER)
 step('my-account-tickets', SHOP, [{'kind':'navigate','url':'http://shop.extrachill.com/my-account/tickets/','waitFor':'load'},
-     observe('account-page', "return {ticket:document.body.innerText.includes('Ticket Night: Account'), route:location.pathname};"), shot('08-my-tickets')], BUYER)
+     observe('account-page', "return {ticket:document.body.innerText.includes('Ticket Night: Account'), route:location.pathname, text:(document.querySelector('.woocommerce-MyAccount-content,main')?.innerText || document.body.innerText).slice(0,600)};"), shot('08-my-tickets')], BUYER)
 
 journey = dict(schema='extrachill-network/journey/v1', id='ticket-night', title='Ticket Night',
     description='Gardner sells, issues, checks in and refunds paid tickets with signed, local Stripe events.',
