@@ -5,7 +5,7 @@
  * Description: AI-powered interactive text adventure block for WordPress. Create branching narratives with a game master agent built on the Agents API substrate and WordPress core's AI Client.
  * Version: 1.3.8
  * Requires at least: 7.0
- * Requires PHP: 8.1
+ * Requires PHP: 8.4
  * Author: Chris Huber
  * Author URI: https://extrachill.com
  * License: GPL v2 or later

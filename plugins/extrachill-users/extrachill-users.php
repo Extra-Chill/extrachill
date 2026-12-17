@@ -10,7 +10,7 @@
  * Requires Plugins: extrachill-network, extrachill-api
  * Requires at least: 5.0
  * Tested up to: 6.4
- * Requires PHP: 8.0
+ * Requires PHP: 8.4
  * Text Domain: extrachill-users
  * Domain Path: /languages
  */

@@ -3,6 +3,7 @@
  * Plugin Name: Extra Chill Newsletter
  * Description: Complete newsletter system with Sendy integration for email campaigns and subscriptions. Provides custom newsletter post type, multiple subscription forms, email template generation, and admin management tools.
  * Version: 0.11.9
+ * Requires PHP: 8.4
  * Author: Chris Huber
  * Network: true
  * Text Domain: extrachill-newsletter

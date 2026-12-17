@@ -4,6 +4,7 @@
  * Plugin URI: https://extrachill.com
  * Description: WP-CLI command surface for the Extra Chill platform. Wraps abilities from feature plugins into a unified `wp extrachill` namespace.
  * Version: 0.74.1
+ * Requires PHP: 8.4
  * Author: Extra Chill
  * Author URI: https://extrachill.com
  * Network: true

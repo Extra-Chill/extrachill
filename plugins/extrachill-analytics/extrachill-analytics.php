@@ -3,6 +3,7 @@
  * Plugin Name: Extra Chill Analytics
  * Description: Network-wide analytics tracking and reporting for the Extra Chill Platform.
  * Version: 0.67.1
+ * Requires PHP: 8.4
  * Author: Chris Huber
  * Network: true
  * Text Domain: extrachill-analytics

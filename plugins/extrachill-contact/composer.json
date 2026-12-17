@@ -2,6 +2,9 @@
     "name": "extra-chill/extrachill-contact",
     "description": "Contact form block for the Extra Chill platform.",
     "type": "wordpress-plugin",
+    "require": {
+        "php": ">=8.4"
+    },
     "scripts": {
         "test": "homeboy review test extrachill-contact",
         "phpcs": "homeboy extension exec wordpress -- \"$HOMEBOY_EXTENSION_PATH/vendor/bin/phpcs\" --standard=phpcs.xml.dist",

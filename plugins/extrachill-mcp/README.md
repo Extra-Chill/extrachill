@@ -93,7 +93,7 @@ The flow is correct on both ends; the two halves are just on different hosts. Br
 - WordPress 6.9+ (Abilities API in core)
 - Agents API plugin — provides `agents/ability-search` and `agents/ability-call`
 - `wp-native-auth` — OAuth 2.1 authorization server and the RFC 9728 challenge
-- PHP 8.1+
+- PHP 8.4+
 - `wordpress/mcp-adapter` ^0.7.2 (Composer; bundled in the release build from the lockfile)
 
 ## Notes

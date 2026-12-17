@@ -16,7 +16,7 @@ A comprehensive WordPress plugin for newsletter management and Sendy integration
 ## Requirements
 
 - WordPress 5.0 or higher
-- PHP 7.4 or higher
+- PHP 8.4 or higher
 - Active Sendy installation for email functionality
 - WordPress multisite (network-activated)
 

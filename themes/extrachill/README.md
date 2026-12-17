@@ -34,7 +34,7 @@ ExtraChill is a modern, performance-optimized WordPress theme designed for music
 ## Requirements
 
 - WordPress 5.0 or higher
-- PHP 7.4 or higher
+- PHP 8.4 or higher
 
 ## Standalone Usage
 
