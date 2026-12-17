@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.54.2] - 2026-12-17
+
+### Fixed
+- match signed Shop requests to WordPress ability methods
+
 ## [2.54.1] - 2026-12-17
 
 ### Fixed
