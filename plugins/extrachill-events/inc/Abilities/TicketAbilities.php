@@ -21,6 +21,7 @@ class TicketAbilities {
 	/** Post meta key holding the ticket offer. */
 	const META_KEY       = '_extrachill_ticket_offer';
 	const CANCELLED_META = '_extrachill_ticket_sales_cancelled';
+	const SELLER_TYPES   = array( 'venue', 'promoter', 'artist' );
 
 	/** Maximum number of events in one calendar ticket request. */
 	public const CALENDAR_BATCH_SIZE = 30;
@@ -57,7 +58,7 @@ class TicketAbilities {
 				'properties'           => array(
 					'type' => array(
 						'type' => 'string',
-						'enum' => array( 'venue', 'promoter' ),
+						'enum' => self::SELLER_TYPES,
 					),
 					'id'   => array(
 						'type'    => 'integer',
@@ -101,7 +102,7 @@ class TicketAbilities {
 	public static function output_settings( array $settings ): array {
 		$seller = $settings['ticket_seller'] ?? null;
 		$valid  = is_array( $seller )
-			&& in_array( $seller['type'] ?? '', array( 'venue', 'promoter' ), true )
+			&& in_array( $seller['type'] ?? '', self::SELLER_TYPES, true )
 			&& (int) ( $seller['id'] ?? 0 ) > 0;
 
 		$settings['ticket_seller'] = $valid
@@ -155,6 +156,78 @@ class TicketAbilities {
 		return array_merge( $defaults, is_array( $stored ) ? $stored : array() );
 	}
 
+	/** Check the Artist membership rule used by Shop, including its rollout. */
+	public static function can_manage_artist_seller( int $user_id, int $artist_id ): bool {
+		return $user_id > 0 && $artist_id > 0 && function_exists( 'ec_can_manage_artist' )
+			&& ( user_can( $user_id, 'manage_options' ) || ( function_exists( 'ec_feature_available' ) && ec_feature_available( 'shop', $user_id ) ) )
+			&& ec_can_manage_artist( $user_id, $artist_id );
+	}
+
+	/** Whether the actor's own published submission is eligible for artist-only ticket setup. */
+	private static function is_artist_submitter( int $user_id, int $event_id ): bool {
+		if ( $user_id < 1 || $event_id < 1 || ! function_exists( 'ec_get_artists_for_user' ) ) {
+			return false;
+		}
+
+		$post = get_post( $event_id );
+		if ( ! $post || 'data_machine_events' !== $post->post_type || 'publish' !== $post->post_status ) {
+			return false;
+		}
+		// Both the author and the submission stamp must be the actor, so a
+		// submission merged into an existing show never hands it over.
+		$submitter = (int) get_post_meta( $event_id, '_datamachine_submitted_by', true );
+		if ( $submitter !== $user_id || (int) $post->post_author !== $user_id ) {
+			return false;
+		}
+
+		foreach ( ec_get_artists_for_user( $user_id ) as $id ) {
+			if ( self::can_manage_artist_seller( $user_id, (int) $id ) ) {
+				return true;
+			}
+		}
+		return false;
+	}
+
+	/** List published artist profiles the actor may sell for. */
+	public static function artist_sellers( int $user_id ): array {
+		if ( $user_id < 1 || ! function_exists( 'ec_get_artists_for_user' ) || ! function_exists( 'ec_get_artist_identity' ) ) {
+			return array();
+		}
+
+		$sellers = array();
+		foreach ( ec_get_artists_for_user( $user_id, true ) as $id ) {
+			$id = (int) $id;
+			if ( self::can_manage_artist_seller( $user_id, $id ) ) {
+				$artist = ec_get_artist_identity( array( 'profile_id' => $id ) );
+				if ( is_array( $artist ) ) {
+					$sellers[] = array(
+						'type' => 'artist',
+						'id'   => $id,
+						'name' => $artist['name'],
+					);
+				}
+			}
+		}
+		return $sellers;
+	}
+
+	/** Authorize the artist-only path for a ticket-only update, not guest list settings. */
+	public static function is_artist_ticket_update( int $user_id, int $event_id, array $input ): bool {
+		return 'artist' === ( $input['ticket_seller']['type'] ?? '' )
+			&& ! array_diff_key( $input, array( 'event' => true ) + self::fields() )
+			&& self::can_set_up_as_artist( $user_id, $event_id );
+	}
+
+	/** Check whether the artist-only setup path may use this show's existing offer. */
+	public static function can_set_up_as_artist( int $user_id, int $event_id ): bool {
+		if ( ! self::is_artist_submitter( $user_id, $event_id ) ) {
+			return false;
+		}
+
+		$seller = self::settings( $event_id )['ticket_seller'];
+		return empty( $seller['id'] ) || ( 'artist' === ( $seller['type'] ?? '' ) && self::can_manage_artist_seller( $user_id, (int) $seller['id'] ) );
+	}
+
 	/**
 	 * Validate before any perk writes, including finance authority on seller changes.
 	 *
@@ -170,17 +243,35 @@ class TicketAbilities {
 		$current  = self::settings( $id );
 		$settings = array_merge( $current, array_intersect_key( $input, self::fields() ) );
 
+		$actor         = get_current_user_id();
+		$old_seller    = $current['ticket_seller'];
+		$next_seller   = $settings['ticket_seller'];
+		$finance_error = new \WP_Error( 'ticket_seller_forbidden', __( 'You can only manage tickets for a seller whose payouts you manage.', 'extrachill-events' ), array( 'status' => 403 ) );
+
+		// Don't let a venue or another artist take over (or change prices on)
+		// an artist's existing offer without authority over that seller.
+		if ( array_intersect_key( $input, self::fields() ) && 'artist' === ( $old_seller['type'] ?? '' ) && ! self::can_manage_artist_seller( $actor, (int) ( $old_seller['id'] ?? 0 ) ) ) {
+			return $finance_error;
+		}
+
 		if ( isset( $input['ticket_seller'] ) ) {
-			if ( ! extrachill_events_user_can_manage_event( get_current_user_id(), $id ) ) {
-				return new \WP_Error( 'ticket_seller_forbidden', 'Event management is required.', array( 'status' => 403 ) );
+			$manages_event = extrachill_events_user_can_manage_event( $actor, $id );
+			if ( ! $manages_event && ! self::is_artist_ticket_update( $actor, $id, $input ) ) {
+				return new \WP_Error( 'ticket_seller_forbidden', __( 'You cannot set up tickets for this show.', 'extrachill-events' ), array( 'status' => 403 ) );
 			}
 
-			$seller = ( new CommerceSellerAbilities( null, false ) )->execute( $input['ticket_seller'] );
-			if ( is_wp_error( $seller ) ) {
-				return $seller;
-			}
-			if ( empty( $seller['can_manage_finances'] ) ) {
-				return new \WP_Error( 'ticket_seller_forbidden', 'Seller finance authority is required.', array( 'status' => 403 ) );
+			if ( 'artist' === $next_seller['type'] ) {
+				if ( ! self::can_manage_artist_seller( $actor, (int) $next_seller['id'] ) ) {
+					return $finance_error;
+				}
+			} else {
+				$seller = ( new CommerceSellerAbilities( null, false ) )->execute( $next_seller );
+				if ( is_wp_error( $seller ) ) {
+					return $seller;
+				}
+				if ( empty( $seller['can_manage_finances'] ) ) {
+					return $finance_error;
+				}
 			}
 		}
 

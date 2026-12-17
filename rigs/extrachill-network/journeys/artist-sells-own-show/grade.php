@@ -6,7 +6,7 @@ if ( empty( $fixture['control_event'] ) ) {
 }
 $seen = get_site_option( 'artist_show_browser', array() );
 $submission = get_site_option( 'artist_show_submission', array() );
-$known_findings = array( 'artist-seller-picker' => 2604 );
+$known_findings = array();
 $results = $regressions = $unpin = array();
 $check = static function ( string $id, string $task, ?bool $ok, $evidence, bool $matches_pin = false ) use ( &$results, &$regressions, &$unpin, $known_findings ) {
 	$outcome = null === $ok ? 'skip' : ( $ok ? 'pass' : 'finding' );
@@ -102,16 +102,17 @@ $picker_loaded = 1 === ( $control['actor'] ?? null ) && (int) $fixture['control_
 $has_artist_option = in_array( 'artist:' . $artist, $options, true );
 // Without a payout-ready artist there is nothing the picker should offer yet,
 // so the case cannot be judged. A screen that fails to load is still a finding.
-$check( 'artist-seller-picker', 'The authorized ticket setup screen offers the connected artist as a seller.', $payout_ok ? $picker_loaded && $has_artist_option : null, $payout_ok ? $control : array( 'blocked_by' => 'artist-payouts', 'browser' => $control ), $picker_loaded && ! $has_artist_option );
+$check( 'artist-seller-picker', 'The authorized ticket setup screen offers the connected artist as a seller.', $payout_ok ? $picker_loaded && $has_artist_option : null, $payout_ok ? $control : array( 'blocked_by' => 'artist-payouts', 'browser' => $control ) );
 $own_picker = $seen['own-seller-picker'] ?? array();
-$check( 'own-show-setup', 'The artist can access ticket setup for their published show.', $event ? ( $user_id === ( $own_picker['actor'] ?? null ) && $event === (int) ( $own_picker['value']['event'] ?? 0 ) ) : null, $event ? $own_picker : array( 'reason' => 'Not exercised: the submission is still in the real editorial review workflow, which this journey does not fabricate; tracked in #2619.', 'job_status' => $job_status, 'browser' => $own_picker ) );
+$own_options = array_column( $own_picker['value']['options'] ?? array(), 'value' );
+$check( 'own-show-setup', 'The artist can access ticket setup and select their connected artist profile for their published show.', $event ? ( $user_id === ( $own_picker['actor'] ?? null ) && $event === (int) ( $own_picker['value']['event'] ?? 0 ) && in_array( 'artist:' . $artist, $own_options, true ) ) : null, $event ? $own_picker : array( 'reason' => 'Not exercised: the submission is still in the real editorial review workflow, which this journey does not fabricate; tracked in #2619.', 'job_status' => $job_status, 'browser' => $own_picker ) );
 foreach ( array(
 	'discovery' => 'Ticket CTA on the artist profile, Link Page and Events listing.',
 	'phone-checkout' => 'Phone buyer follows the Link Page CTA, sees the all-in price and pays the artist.',
 	'artist-sales-and-door' => 'Order, fee, pass mail, seller sales and guest list reflect the same sale.',
 	'bandmate-access' => 'A bandmate can see the show without seeing seller finances.',
 ) as $id => $task ) {
-	$check( $id, $task, null, 'Not exercised: ticket setup cannot select the artist as seller (#2604), so no artist ticket offer or paid sale exists; remaining scope tracked in #2619.' );
+	$check( $id, $task, null, 'Not exercised: this journey does not complete editorial review or put the submitted show on sale; remaining scope tracked in #2619.' );
 }
 $counts = array_count_values( array_column( $results, 'outcome' ) );
 printf( "EXTRACHILL_JOURNEY_RESULT:%s\n", base64_encode( wp_json_encode( array(

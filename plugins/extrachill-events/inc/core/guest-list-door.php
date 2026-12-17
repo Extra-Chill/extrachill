@@ -27,6 +27,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+use ExtraChillEvents\Abilities\TicketAbilities;
+
 require_once __DIR__ . '/interactivity-rsvp-pass.php';
 require_once __DIR__ . '/guest-list-sort.php';
 require_once __DIR__ . '/guest-list-host-screen.php';
@@ -40,13 +42,18 @@ require_once __DIR__ . '/guest-list-setup.php';
  * it, so they can reach the host screen and turn the guest list on from
  * there even when the perk is off and there are no tickets.
  *
- * @param int $event_id Event post ID.
- * @param int $user_id  Viewer user ID (0 when logged out).
+ * @param int    $event_id Event post ID.
+ * @param int    $user_id  Viewer user ID (0 when logged out).
+ * @param string $subview  Requested host screen, if any.
  * @return bool
  */
-function extrachill_events_user_can_reach_guest_list_page( int $event_id, int $user_id ): bool {
+function extrachill_events_user_can_reach_guest_list_page( int $event_id, int $user_id, string $subview = '' ): bool {
 	if ( $event_id <= 0 ) {
 		return false;
+	}
+
+	if ( 'tickets' === $subview && extrachill_events_user_can_set_up_tickets( $user_id, $event_id ) ) {
+		return true;
 	}
 
 	if ( extrachill_events_has_guest_list_page( $event_id ) ) {
@@ -97,6 +104,25 @@ function extrachill_events_render_guest_check_in_button( $post_id, $ticket_url =
 	<?php
 }
 add_action( 'data_machine_events_action_buttons', 'extrachill_events_render_guest_check_in_button', 4, 3 );
+
+/** Link artists to their ticket setup from the published show. */
+function extrachill_events_render_artist_ticket_setup_button( int $event_id ): void {
+	$user_id = get_current_user_id();
+	if ( ! function_exists( 'ec_is_events_site' ) || ! ec_is_events_site() || ! class_exists( TicketAbilities::class )
+		|| ! TicketAbilities::can_set_up_as_artist( $user_id, $event_id ) || extrachill_events_user_can_set_up_event( $user_id, $event_id ) ) {
+		return;
+	}
+	?>
+	<a class="button-2 button-medium" href="<?php echo esc_url( extrachill_events_ticket_setup_url( $event_id ) ); ?>"><?php esc_html_e( 'Set up tickets', 'extrachill-events' ); ?></a>
+	<?php
+}
+add_action( 'data_machine_events_action_buttons', 'extrachill_events_render_artist_ticket_setup_button', 5 );
+
+/** Ticket setup is also available to eligible artists on their own shows. */
+function extrachill_events_user_can_set_up_tickets( int $user_id, int $event_id ): bool {
+	return extrachill_events_user_can_set_up_event( $user_id, $event_id )
+		|| ( class_exists( TicketAbilities::class ) && TicketAbilities::can_set_up_as_artist( $user_id, $event_id ) );
+}
 
 /**
  * Whether a viewer may set the show up (extrachill#2231): open
@@ -197,7 +223,7 @@ function extrachill_events_user_can_undo_check_in( int $user_id, int $event_id, 
  *                 check-in view.
  * - setup:        /guest-list/setup/ for someone who may set the show up.
  * - tickets:      /guest-list/tickets/ (ticket pricing, types and codes)
- *                 for someone who may set the show up.
+ *                 for setup managers and eligible artist submitters.
  * - claim:        password mode: name and password in, pass out.
  * - host_managed: host_list mode: a "the host manages this list" notice.
  *                 No password prompt; pass links still open their pass.
@@ -212,8 +238,12 @@ function extrachill_events_user_can_undo_check_in( int $user_id, int $event_id, 
  * @return string
  */
 function extrachill_events_guest_list_page_view( int $event_id, int $user_id, string $subview = '' ): string {
+	if ( 'tickets' === $subview && extrachill_events_user_can_set_up_tickets( $user_id, $event_id ) ) {
+		return 'tickets';
+	}
+
 	if ( $user_id > 0 && function_exists( 'extrachill_events_user_can_manage_event' ) && extrachill_events_user_can_manage_event( $user_id, $event_id ) ) {
-		if ( in_array( $subview, array( 'setup', 'tickets' ), true ) && extrachill_events_user_can_set_up_event( $user_id, $event_id ) ) {
+		if ( 'setup' === $subview && extrachill_events_user_can_set_up_event( $user_id, $event_id ) ) {
 			return $subview;
 		}
 		return 'door';

@@ -249,6 +249,11 @@ class TicketSalesAbilities {
 		if ( ! is_user_logged_in() ) {
 			return new \WP_Error( 'rest_forbidden', __( 'Log in to see ticket sales.', 'extrachill-events' ), array( 'status' => 401 ) );
 		}
+		$denied = new \WP_Error( 'cannot_manage_seller_finances', __( 'Only people who manage this seller\'s money can see ticket sales.', 'extrachill-events' ), array( 'status' => 403 ) );
+		// Artist sellers are not venue or promoter terms; use the same rule Shop uses for their payouts.
+		if ( 'artist' === ( $input['type'] ?? '' ) ) {
+			return $this->can_manage_artist_seller( get_current_user_id(), (int) ( $input['id'] ?? 0 ) ) ? true : $denied;
+		}
 		$seller = $this->sellers->execute(
 			array(
 				'type' => (string) ( $input['type'] ?? '' ),
@@ -258,9 +263,18 @@ class TicketSalesAbilities {
 		if ( is_wp_error( $seller ) ) {
 			return $seller;
 		}
-		return empty( $seller['can_manage_finances'] )
-			? new \WP_Error( 'cannot_manage_seller_finances', __( 'Only people who manage this seller\'s money can see ticket sales.', 'extrachill-events' ), array( 'status' => 403 ) )
-			: true;
+		return empty( $seller['can_manage_finances'] ) ? $denied : true;
+	}
+
+	/**
+	 * Whether the user manages an artist seller's payouts.
+	 *
+	 * @param int $user_id   User ID.
+	 * @param int $artist_id Artist profile ID.
+	 * @return bool
+	 */
+	protected function can_manage_artist_seller( int $user_id, int $artist_id ): bool {
+		return TicketAbilities::can_manage_artist_seller( $user_id, $artist_id );
 	}
 
 	/**
