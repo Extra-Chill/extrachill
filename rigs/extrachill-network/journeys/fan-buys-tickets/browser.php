@@ -5,7 +5,8 @@ defined( 'ABSPATH' ) || exit;
 const FAN_TICKETS_EMAIL = 'mira-fan-tickets@example.invalid';
 
 add_filter( 'extrachill_bypass_turnstile_verification', static function ( $bypass ) {
-	return $bypass || ( get_site_option( 'fan_tickets_fixture' ) && str_contains( $_SERVER['REQUEST_URI'] ?? '', '/auth/register' ) );
+	$uri = $_SERVER['REQUEST_URI'] ?? '';
+	return $bypass || ( get_site_option( 'fan_tickets_fixture' ) && ( str_contains( $uri, '/auth/register' ) || str_contains( $uri, 'recover-tickets=1' ) ) );
 } );
 
 // The CLI seed switches sites without re-running their init hooks. Rebuild
@@ -36,6 +37,43 @@ function fan_tickets_mail() {
 	return array_values( array_filter( get_site_option( 'ticket_night_mail', array() ), static fn( $mail ) => in_array( FAN_TICKETS_EMAIL, (array) $mail['to'], true ) ) );
 }
 
+/**
+ * The rig has no dependable async cron. Run this site's pending ticket
+ * recovery and mail work inside action_scheduler_run_queue, as the real
+ * queue runner would (Data Machine authorizes system mail only there).
+ */
+function fan_tickets_drain( array $hooks ): array {
+	$processed = array();
+	if ( ! function_exists( 'as_get_scheduled_actions' ) || ! class_exists( 'ActionScheduler_QueueRunner' ) ) {
+		return $processed;
+	}
+	$runner = ActionScheduler_QueueRunner::instance();
+	$core = array( $runner, 'run' );
+	$priority = has_action( 'action_scheduler_run_queue', $core );
+	if ( false !== $priority ) {
+		remove_action( 'action_scheduler_run_queue', $core, $priority );
+	}
+	$drain = static function () use ( $runner, $hooks, &$processed ) {
+		foreach ( $hooks as $hook ) {
+			foreach ( as_get_scheduled_actions( array( 'hook' => $hook, 'status' => 'pending', 'per_page' => 20 ), 'ids' ) as $id ) {
+				$runner->process_action( $id, 'Fan buys tickets' );
+				$processed[] = array( 'site' => get_current_blog_id(), 'hook' => $hook, 'id' => (int) $id );
+			}
+		}
+	};
+	add_action( 'action_scheduler_run_queue', $drain );
+	try {
+		do_action( 'action_scheduler_run_queue', 'Fan buys tickets' );
+	} finally {
+		remove_action( 'action_scheduler_run_queue', $drain );
+		if ( false !== $priority ) {
+			add_action( 'action_scheduler_run_queue', $core, $priority );
+		}
+	}
+	update_site_option( 'fan_tickets_drains', array_merge( get_site_option( 'fan_tickets_drains', array() ), $processed ) );
+	return $processed;
+}
+
 function fan_tickets_sessions( int $event ): array {
 	return array_filter( get_option( 'ticket_night_sessions', array() ), static fn( $s ) => $event === (int) $s['metadata']['event_id'] );
 }
@@ -57,7 +95,11 @@ function fan_tickets_snapshot( array $fixture, int $event ): array {
 	global $wpdb;
 	$passes = $wpdb->get_results( $wpdb->prepare( 'SELECT code, guest_name, status, order_reference FROM %i WHERE event_id = %d ORDER BY id', $wpdb->prefix . 'ec_event_rsvp_passes', $event ), ARRAY_A );
 	restore_current_blog();
-	return array( 'sessions' => $sessions, 'calls' => $calls, 'orders' => $orders, 'passes' => $passes, 'held' => extrachill_shop_held_ticket_quantity( $event ), 'mail' => fan_tickets_mail(), 'user' => get_current_user_id() );
+	$recipients = array();
+	foreach ( get_site_option( 'ticket_night_mail', array() ) as $mail ) {
+		$recipients = array_merge( $recipients, array_map( 'strtolower', (array) $mail['to'] ) );
+	}
+	return array( 'sessions' => $sessions, 'calls' => $calls, 'orders' => $orders, 'passes' => $passes, 'held' => extrachill_shop_held_ticket_quantity( $event ), 'mail' => fan_tickets_mail(), 'recipients' => array_values( array_unique( $recipients ) ), 'user' => get_current_user_id() );
 }
 
 function fan_tickets_provider_event( array $session, string $stage ): array {
@@ -99,7 +141,15 @@ add_action( 'wp_loaded', static function () {
 		update_site_option( 'fan_tickets_browser', $log );
 		wp_send_json( true );
 	}
+	if ( 'drain' === $action && get_current_blog_id() === $fixture['shop'] ) {
+		// Guest recovery asks Events to mail the passes; the account link mail is Shop's own.
+		$processed = fan_tickets_drain( array( 'extrachill_shop_email_recovered_tickets', 'datamachine_send_email_worker' ) );
+		header( 'Content-Type: text/html; charset=utf-8' );
+		echo '<!doctype html><title>Mail queue</title><main><p>Processed ' . count( $processed ) . ' queued actions.</p></main>';
+		exit;
+	}
 	if ( 'mail' === $action && get_current_blog_id() === $fixture['events'] ) {
+		fan_tickets_drain( array( 'datamachine_send_email_worker' ) );
 		header( 'Content-Type: text/html; charset=utf-8' );
 		echo '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test inbox</title><main><h1>Test inbox</h1>';
 		foreach ( fan_tickets_mail() as $mail ) {

@@ -254,6 +254,10 @@ const EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS = array(
 	'invalid_field:notes',
 );
 
+/** Community writes recorded from bbPress creation hooks; no post content. */
+const EC_ANALYTICS_EVENT_COMMUNITY_TOPIC_CREATED = 'community_topic_created';
+const EC_ANALYTICS_EVENT_COMMUNITY_REPLY_CREATED = 'community_reply_created';
+
 /** Team-experience events (team membership + Studio usage; MCP defined below). */
 const EC_ANALYTICS_EVENT_TEAM_MEMBER_ADDED        = 'team_member_added';
 const EC_ANALYTICS_EVENT_TEAM_MEMBER_REMOVED      = 'team_member_removed';

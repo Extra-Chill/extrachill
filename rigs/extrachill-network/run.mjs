@@ -303,6 +303,22 @@ add_filter(
 \t\t);
 \t}
 );
+
+/*
+ * 7. STRAIGHT_JOIN is a MySQL join-order hint with INNER JOIN semantics. The
+ *    SQLite driver rejects it, so the calendar's past/upcoming counts (which
+ *    use it when no taxonomy join is present) fail and read as zero, hiding
+ *    the calendar's Past Events button. Drop the hint on reads.
+ */
+add_filter(
+\t'query',
+\tstatic function ( $query ) {
+\t\tif ( ! is_string( $query ) || false === stripos( $query, 'STRAIGHT_JOIN' ) || ! preg_match( '/^\\s*SELECT\\b/i', $query ) ) {
+\t\t\treturn $query;
+\t\t}
+\t\treturn preg_replace( '/\\bSTRAIGHT_JOIN\\b/i', 'INNER JOIN', $query );
+\t}
+);
 `;
 }
 
@@ -878,7 +894,7 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
           source: sandboxCompatPath,
           target: `/wordpress/wp-content/mu-plugins/${SANDBOX_COMPAT_MU_PLUGIN_FILENAME}`,
           mode: 'readonly',
-          metadata: { kind: 'extrachill-network-sandbox-compat', generated: true, note: 'http/https URL resolution, Redis-less rate-limiter stores, SQLite advisory-lock answers, SUBSTRING_INDEX and INTERVAL arithmetic; see run.mjs sandboxCompatMuPluginSource.' },
+          metadata: { kind: 'extrachill-network-sandbox-compat', generated: true, note: 'http/https URL resolution, Redis-less rate-limiter stores, SQLite advisory-lock answers, SUBSTRING_INDEX, INTERVAL arithmetic and STRAIGHT_JOIN; see run.mjs sandboxCompatMuPluginSource.' },
         },
         {
           type: 'file',
