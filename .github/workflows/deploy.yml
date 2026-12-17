@@ -62,8 +62,8 @@ permissions:
 
 env:
   # Homeboy pin shared by deploy actions, the rig gate and build cache keys.
-  HOMEBOY_VERSION: '0.552.1'
-  HOMEBOY_SHA256: 'd0265c3ff21cdebe74c774385b2bbc0948aaec8cfeb2d9102ce5215face24f6f'
+  HOMEBOY_VERSION: '0.554.22'
+  HOMEBOY_SHA256: '1c7f206f6b8f8ffb96e7397300719e80e88fed17b764847989518466560f4281'
   # Pin the WordPress extension to an immutable release independently of the CLI.
   HOMEBOY_EXTENSION_REF: wordpress-v4.0.0
   # Rig gate browser: the runner's preinstalled Chrome (see the Chrome check).
