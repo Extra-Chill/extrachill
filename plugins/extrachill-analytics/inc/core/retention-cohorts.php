@@ -8,6 +8,18 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
+ * A weekly cohort is mature once even its last signup could reach the horizon.
+ *
+ * @param int|false $week_start Monday UTC timestamp.
+ * @param int       $as_of Observation cutoff timestamp.
+ * @param int       $days Days of observation after the cohort week closes.
+ * @return bool
+ */
+function extrachill_analytics_weekly_cohort_is_mature( $week_start, $as_of, $days ) {
+	return false !== $week_start && $as_of >= $week_start + ( ( 7 + $days ) * DAY_IN_SECONDS );
+}
+
+/**
  * Apply observation-horizon semantics to exact-week cohort aggregates.
  *
  * @param array<\stdClass> $rows Cohort query rows.
@@ -22,8 +34,8 @@ function extrachill_analytics_build_cohort_retention( $rows, $as_of ) {
 		$week_start  = (string) $row->cohort_week_start;
 		$week_time   = strtotime( $week_start . ' UTC' );
 		$size        = (int) $row->cohort_size;
-		$w1_mature   = false !== $week_time && $as_of >= $week_time + ( 14 * DAY_IN_SECONDS );
-		$w2_mature   = false !== $week_time && $as_of >= $week_time + ( 21 * DAY_IN_SECONDS );
+		$w1_mature   = extrachill_analytics_weekly_cohort_is_mature( $week_time, (int) $as_of, 7 );
+		$w2_mature   = extrachill_analytics_weekly_cohort_is_mature( $week_time, (int) $as_of, 14 );
 		$returned_w1 = (int) $row->returned_w1;
 		$returned_w2 = (int) $row->returned_w2;
 
