@@ -247,6 +247,40 @@ add_filter(
 \t\treturn $query;
 \t}
 );
+
+/*
+ * 5. SQLite has no MySQL SUBSTRING_INDEX(), which the calendar's Near Me
+ *    radius query uses to split venue coordinates. Register it on this
+ *    connection with MySQL's semantics so the query runs as it does on MySQL.
+ */
+( static function () {
+\tglobal $wpdb;
+\t$driver = is_object( $wpdb ) ? $wpdb->dbh : null;
+\tif ( ! is_object( $driver ) || ! method_exists( $driver, 'get_connection' ) ) {
+\t\treturn;
+\t}
+\t$pdo = $driver->get_connection()->get_pdo();
+\t$substring_index = static function ( $value, $delimiter, $count ) {
+\t\tif ( null === $value || null === $delimiter || null === $count ) {
+\t\t\treturn null;
+\t\t}
+\t\t$value = (string) $value;
+\t\t$count = (int) $count;
+\t\tif ( '' === (string) $delimiter || 0 === $count ) {
+\t\t\treturn '';
+\t\t}
+\t\t$parts = explode( (string) $delimiter, $value );
+\t\tif ( abs( $count ) >= count( $parts ) ) {
+\t\t\treturn $value;
+\t\t}
+\t\treturn implode( (string) $delimiter, $count > 0 ? array_slice( $parts, 0, $count ) : array_slice( $parts, $count ) );
+\t};
+\tif ( method_exists( $pdo, 'createFunction' ) ) {
+\t\t$pdo->createFunction( 'SUBSTRING_INDEX', $substring_index, 3 );
+\t} else {
+\t\t$pdo->sqliteCreateFunction( 'SUBSTRING_INDEX', $substring_index, 3 );
+\t}
+} )();
 `;
 }
 
@@ -822,7 +856,7 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
           source: sandboxCompatPath,
           target: `/wordpress/wp-content/mu-plugins/${SANDBOX_COMPAT_MU_PLUGIN_FILENAME}`,
           mode: 'readonly',
-          metadata: { kind: 'extrachill-network-sandbox-compat', generated: true, note: 'http/https URL resolution, Redis-less rate-limiter stores, SQLite advisory-lock answers; see run.mjs sandboxCompatMuPluginSource.' },
+          metadata: { kind: 'extrachill-network-sandbox-compat', generated: true, note: 'http/https URL resolution, Redis-less rate-limiter stores, SQLite advisory-lock answers and SUBSTRING_INDEX; see run.mjs sandboxCompatMuPluginSource.' },
         },
         {
           type: 'file',

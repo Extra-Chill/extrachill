@@ -69,7 +69,14 @@ function ticket_web_diagnostics( array $f ): array {
 	if ( function_exists( 'extrachill_events_ability_upcoming_shows_for_owner' ) ) {
 		$out['owner-shows'] = extrachill_events_ability_upcoming_shows_for_owner( array( 'owner_reference' => (string) ( $f['link_owner'] ?? '' ), 'limit' => 5 ) );
 	}
-	$out['link-refresh'] = $f['link_refresh'] ?? null;
+	$out['link-refresh'] = array( 'seed' => $f['link_refresh'] ?? null, 'events' => get_site_option( 'ticket_web_link_refresh', null ) );
+	// The archive calendar's date buckets come from this aggregate on SQLite.
+	if ( class_exists( '\\DataMachineEvents\\Abilities\\EventDateQueryAbilities' ) && class_exists( '\\DataMachineEvents\\Blocks\\Calendar\\Grouping\\LateNightCutoff' ) ) {
+		$start = \DataMachineEvents\Blocks\Calendar\Grouping\LateNightCutoff::sql_display_date_expression( 'ed.start_datetime' );
+		$sql = ( new \DataMachineEvents\Abilities\EventDateQueryAbilities() )->buildMatchingEventDateAggregateSql( array( 'scope' => 'upcoming', 'tax_filters' => array( 'venue' => array( (int) $f['venue'] ) ), 'order' => 'ASC' ), $start, 'DATE(ed.end_datetime)' );
+		$rows = '' === $sql ? null : $wpdb->get_results( $sql );
+		$out['venue-aggregate'] = array( 'sql' => $sql, 'rows' => $rows, 'error' => $wpdb->last_error ? substr( wp_strip_all_tags( $wpdb->last_error ), 0, 1500 ) : '' );
+	}
 	if ( function_exists( 'ec_with_link_page_storage_blog' ) ) {
 		$out['link-stored'] = ec_with_link_page_storage_blog( static fn() => get_post_meta( $f['link_page'], '_link_page_links', true ) );
 	}
@@ -93,6 +100,12 @@ add_action( 'wp_loaded', static function () {
 	}
 	flush_rewrite_rules( false );
 	update_option( 'ticket_web_routes', true );
+	// The upcoming-shows source registers only where Events loads, as when a
+	// host saves the show there: build the artist's Link Page snapshot then.
+	if ( get_current_blog_id() === $f['events'] && function_exists( 'ec_refresh_link_page_sections_for_source' ) ) {
+		$refresh = ec_refresh_link_page_sections_for_source( 'upcoming_events', (string) ( $f['link_owner'] ?? '' ) );
+		update_site_option( 'ticket_web_link_refresh', is_wp_error( $refresh ) ? $refresh->get_error_code() : $refresh );
+	}
 }, 1 );
 
 add_action( 'wp_loaded', static function () {
