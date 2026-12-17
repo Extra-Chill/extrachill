@@ -88,7 +88,7 @@ Tap **Add names**. Blank lines are skipped. A name already on any of the show's 
 
 **Plus-ones:** add a second name, such as "Jake +1". Each name is its own pass and uses one spot. On the check-in list, "Jake +1" sits right under "Jake".
 
-To take someone off, tap **More** next to their name on the check-in list, then **Remove**. You can only do this before they check in. Their pass stops working right away.
+To take someone off, tap **More** next to their name on the check-in list, then **Remove**. You can only remove guest list passes before they check in. Paid tickets can't be removed from the check-in list; a seller can refund the order from the **Tickets** tab in Venue settings. An order can't be refunded after anyone on it checks in. Removing a guest list pass makes it stop working right away.
 
 ### From a Photo or Screenshot
 

@@ -14,7 +14,7 @@ You can use any Extra Chill newsletter form. You’ll find one in the site menu,
 
 1. Enter your email address.
 2. Select **Subscribe**.
-3. Look for a message under the form. A successful signup shows "Successfully subscribed to newsletter." If that address is already subscribed, you see "Email already subscribed." You stay subscribed and nothing changes.
+3. Look for a message under the form. A successful signup shows "Successfully subscribed to newsletter". If that address is already subscribed, you see "Email already subscribed." You stay subscribed and nothing changes.
 
 These forms sign you up for the same Extra Chill newsletter. You only need to sign up once.
 
