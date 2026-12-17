@@ -71,7 +71,7 @@ function extrachill_shop_register_ticket_abilities() {
 				'name'               => array(
 					'type'      => 'string',
 					'minLength' => 1,
-					'maxLength' => 200,
+					'maxLength' => 100, // The checkout callback also enforces Events' byte limit.
 				),
 				'email'              => array(
 					'type'   => 'string',

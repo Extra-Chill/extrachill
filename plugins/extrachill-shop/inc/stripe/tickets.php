@@ -9,8 +9,14 @@
 defined( 'ABSPATH' ) || exit;
 
 function extrachill_shop_start_ticket_checkout( array $input ) {
-	if ( ! is_int( $input['quantity'] ?? null ) || $input['quantity'] < 1 || $input['quantity'] > 10 || empty( trim( $input['name'] ?? '' ) ) || ! is_email( $input['email'] ?? '' ) ) {
+	$raw_name = is_string( $input['name'] ?? null ) ? $input['name'] : '';
+	$name     = sanitize_text_field( $raw_name );
+	if ( ! is_int( $input['quantity'] ?? null ) || $input['quantity'] < 1 || $input['quantity'] > 10 || '' === trim( $name ) || ! is_email( $input['email'] ?? '' ) ) {
 		return new WP_Error( 'invalid_ticket_input', 'A name, email and quantity from 1 to 10 are required.', array( 'status' => 400 ) );
+	}
+	// Match the byte limit in Events' RsvpPassesTable::issue_tickets().
+	if ( strlen( $raw_name ) > 100 || strlen( $name ) > 100 ) {
+		return new WP_Error( 'invalid_ticket_name', 'Ticket buyer name must be at most 100 bytes.', array( 'status' => 400 ) );
 	}
 	// Ticket checkout skips the WooCommerce Checkout block, so it asks for the
 	// same Terms consent itself and records it on the ticket order.
@@ -81,7 +87,7 @@ function extrachill_shop_start_ticket_checkout( array $input ) {
 	$expires_at = time() + EXTRACHILL_SHOP_TICKET_HOLD_SECONDS;
 	$order      = extrachill_shop_create_ticket_order( array(
 		'buyer'      => $buyer,
-		'name'       => sanitize_text_field( $input['name'] ),
+		'name'       => $name,
 		'email'      => $input['email'],
 		'seller'     => $seller,
 		'account'    => $account,
@@ -110,7 +116,7 @@ function extrachill_shop_start_ticket_checkout( array $input ) {
 	$metadata = array(
 		'event_id'    => (string) $offer['event_id'],
 		'quantity'    => (string) $input['quantity'],
-		'name'        => sanitize_text_field( $input['name'] ),
+		'name'        => $name,
 		'seller_type' => $seller['type'],
 		'seller_id'   => (string) $seller['id'],
 		'kind'        => EXTRACHILL_SHOP_TICKET_KIND,
@@ -365,12 +371,15 @@ function extrachill_shop_record_ticket_sales( $order, $refund = null ) {
 /**
  * Reason shown on the WooCommerce refund for a ticket refund reason.
  *
- * @param string $reason `seller_refund`, `sold_out` or `stripe_refund`.
+ * @param string $reason `seller_refund`, `sold_out`, `issuance_failed` or `stripe_refund`.
  * @return string
  */
 function extrachill_shop_ticket_refund_label( string $reason ): string {
 	if ( 'sold_out' === $reason ) {
 		return 'The show sold out before the tickets were issued.';
+	}
+	if ( 'issuance_failed' === $reason ) {
+		return 'The tickets could not be issued.';
 	}
 	return 'seller_refund' === $reason ? 'Refunded by the seller.' : 'Refunded from the seller\'s payout dashboard.';
 }
@@ -425,7 +434,7 @@ function extrachill_shop_record_ticket_refund( $order, string $refund_id, int $m
  * recorded with Events and as a WooCommerce refund.
  *
  * @param WC_Order $order  Ticket order.
- * @param string   $reason Refund reason (`seller_refund`, `sold_out`).
+ * @param string   $reason Refund reason (`seller_refund`, `sold_out` or `issuance_failed`).
  * @return true|WP_Error
  */
 function extrachill_shop_ticket_refund_payment( $order, $reason ) {
@@ -473,13 +482,33 @@ function extrachill_shop_ticket_refund_payment( $order, $reason ) {
 }
 
 /**
- * Defend against a stale sold-out response when this order already holds passes.
+ * Only known, deterministic issuance rejections are terminal. A 4xx alone
+ * could mean rate limiting, broken service credentials or routing trouble.
+ *
+ * @param WP_Error $error Issuance error from Events.
+ * @return bool
+ */
+function extrachill_shop_ticket_issuance_is_terminal( WP_Error $error ): bool {
+	$terminal = array(
+		'invalid_ticket_purchase'     => 400,
+		'ability_invalid_input'       => 400,
+		'event_not_found'             => 404,
+		'ticket_idempotency_conflict' => 409,
+	);
+	$data     = $error->get_error_data();
+	$status   = $terminal[ $error->get_error_code() ] ?? null;
+	return null !== $status && (int) ( $data['status'] ?? 0 ) === $status && empty( $data['retryable'] ) && empty( $data['transient'] );
+}
+
+/**
+ * Confirm the order has no usable passes before refunding failed issuance.
  * Status lookup failures must retry, never trigger a speculative refund.
  *
- * @param WC_Order $order Ticket order.
+ * @param WC_Order $order  Ticket order.
+ * @param string   $reason `sold_out` or `issuance_failed`.
  * @return true|WP_Error
  */
-function extrachill_shop_ticket_sold_out_refund( $order ) {
+function extrachill_shop_ticket_refund_unissued( $order, string $reason ) {
 	$status = extrachill_shop_execute_ticket_owner_ability( 'get-ticket-order-status', array(
 		'order_reference' => (string) $order->get_meta( EXTRACHILL_SHOP_TICKET_REFERENCE_META ),
 	) );
@@ -495,9 +524,9 @@ function extrachill_shop_ticket_sold_out_refund( $order ) {
 			return true;
 		}
 	}
-	$order->update_meta_data( EXTRACHILL_SHOP_TICKET_REFUND_PENDING_META, 'sold_out' );
+	$order->update_meta_data( EXTRACHILL_SHOP_TICKET_REFUND_PENDING_META, $reason );
 	$order->save();
-	return extrachill_shop_ticket_refund_payment( $order, 'sold_out' );
+	return extrachill_shop_ticket_refund_payment( $order, $reason );
 }
 
 /**
@@ -547,9 +576,11 @@ function extrachill_shop_ticket_charge_for_fulfilment( string $intent, string $a
 /**
  * Issue the passes for a paid ticket Session.
  *
- * Record the sale and index the PaymentIntent for refund/dispute webhooks,
- * then check the current charge before issuing passes and completing the
- * order. Failures are retryable. A show that sold out meanwhile is refunded.
+ * Store the PaymentIntent first (refund and dispute webhooks find the order
+ * through it), record the sale, then check the current charge before issuing
+ * passes and completing the order. A failed step returns an error so Stripe
+ * retries; every step is idempotent. Sold-out orders, and orders whose
+ * issuance was permanently rejected, are refunded.
  *
  * @param object $session Checkout Session.
  * @param string $account Connected account.
@@ -568,13 +599,13 @@ function extrachill_shop_fulfil_ticket_session( $session, $account ) {
 	if ( '' === $intent ) {
 		return new WP_Error( 'stripe_payment_intent_missing', 'No Stripe PaymentIntent to verify.', array( 'status' => 409 ) );
 	}
+	$order->update_meta_data( '_extrachill_payment_intent', $intent );
+	$order->set_transaction_id( $intent );
+	$order->save();
 	$result = extrachill_shop_record_ticket_sales( $order );
 	if ( is_wp_error( $result ) ) {
 		return $result;
 	}
-	$order->update_meta_data( '_extrachill_payment_intent', $intent );
-	$order->set_transaction_id( $intent );
-	$order->save();
 	$charge = extrachill_shop_ticket_charge_for_fulfilment( $intent, (string) $account );
 	if ( is_wp_error( $charge ) ) {
 		return $charge;
@@ -582,8 +613,9 @@ function extrachill_shop_fulfil_ticket_session( $session, $account ) {
 	if ( ! empty( $charge->refunded ) ) {
 		return extrachill_shop_ticket_charge_refunded( $charge, $account );
 	}
-	if ( 'sold_out' === $order->get_meta( EXTRACHILL_SHOP_TICKET_REFUND_PENDING_META ) ) {
-		return extrachill_shop_ticket_refund_payment( $order, 'sold_out' );
+	$pending_refund = $order->get_meta( EXTRACHILL_SHOP_TICKET_REFUND_PENDING_META );
+	if ( in_array( $pending_refund, array( 'sold_out', 'issuance_failed' ), true ) ) {
+		return extrachill_shop_ticket_refund_payment( $order, $pending_refund );
 	}
 	$issue  = array(
 		'event'              => (int) $order->get_meta( EXTRACHILL_SHOP_TICKET_EVENT_META ),
@@ -599,9 +631,11 @@ function extrachill_shop_fulfil_ticket_session( $session, $account ) {
 	) + extrachill_shop_ticket_issue_type( $order );
 	$result = extrachill_shop_execute_ticket_owner_ability( 'issue-ticket-passes', $issue );
 	if ( is_wp_error( $result ) ) {
-		return $result; }
+		return extrachill_shop_ticket_issuance_is_terminal( $result ) ? extrachill_shop_ticket_refund_unissued( $order, 'issuance_failed' ) : $result;
+	}
 	if ( 'sold_out' === ( $result['status'] ?? '' ) ) {
-		return extrachill_shop_ticket_sold_out_refund( $order ); }
+		return extrachill_shop_ticket_refund_unissued( $order, 'sold_out' );
+	}
 	if ( 'issued' !== ( $result['status'] ?? '' ) ) {
 		return new WP_Error( 'ticket_fulfilment_failed', 'Unexpected ticket response.', array( 'status' => 502 ) ); }
 	// Pass emails Events could not queue are retried by the reconciliation job.
