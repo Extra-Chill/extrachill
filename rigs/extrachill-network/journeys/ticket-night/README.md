@@ -32,7 +32,7 @@ browser bridge before it delivers the webhook, and serves it from
 `GET /v1/payment_intents/{id}` and `GET /v1/disputes`.
 
 The grade pins one open finding: #2573's zero-decimal currency case. The
-journey found #2567–#2571, #2583, #2587 and #2588, and their fixes have since
+journey found #2567–#2571, #2583, #2587, #2588 and #2592, and their fixes have since
 merged, so those cases must pass. A pinned case that passes
 requires unpinning; an unrelated failure is a regression. A dependent case
 that cannot run, such as opening an unissued pass, is a skip, not a pass.
