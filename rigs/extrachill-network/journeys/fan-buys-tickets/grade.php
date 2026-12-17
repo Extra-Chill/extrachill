@@ -6,7 +6,6 @@ $known_findings = array(
 	'calendar-cta' => 2605,
 	'venue-cta' => 2605,
 	'artist-cta' => 2605,
-	'artist-discovery' => 2630,
 	'upfront-price' => 2606,
 	'cancel-no-ghost' => 2607,
 	'expiry-copy' => 2608,
@@ -82,12 +81,8 @@ foreach ( $surfaces as $surface => $url ) {
 	$reached = $card && $arrival && $inspect( $card['url'] ) === $inspect( $url ) && $inspect( $card['showLink'] ?? '' ) === $show_url
 		&& $inspect( $arrival['url'] ) === $show_url && (int) ( $arrival['event'] ?? 0 ) === $fixture['shows']['main']
 		&& ! empty( $arrival['checkout'] ) && str_contains( $arrival['text'], '20.00' ) && 390 === $arrival['width'] && ! $arrival['loggedIn'];
-	// #2630: on SQLite the archive calendar's date-bucket SQL fails, so the
-	// archive lists none of the term's upcoming rows and offers no show link.
 	$probe = $archive_probes[ $surface ] ?? array();
-	$empty_archive = $card && empty( $card['showLink'] ) && in_array( $fixture['shows']['main'], $probe['rows']['ids'] ?? array(), true )
-		&& str_contains( (string) ( $probe['buckets']['error'] ?? '' ), 'near "HOUR": syntax error' ) && $has( $surface, 'No events found' );
-	$check( "$surface-discovery", "Find the same show and open its checkout from the $surface on a phone", $reached, array( $card, $arrival, $probe ), $empty_archive );
+	$check( "$surface-discovery", "Find the same show and open its checkout from the $surface on a phone", $reached, array( $card, $arrival, $probe ) );
 	$check( "$surface-cta", "The $surface card has a visible ticket CTA and price that open the same checkout", $reached ? ! empty( $card['ctaPrice'] ) : null, $card, $reached && empty( $card['cta'] ) );
 }
 foreach ( array( 'invalid-email' => 'Enter a valid email address', 'invalid-quantity' => 'Choose no more tickets than remain' ) as $id => $task ) {
