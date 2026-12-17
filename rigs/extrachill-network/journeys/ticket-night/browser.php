@@ -114,6 +114,23 @@ add_action( 'wp_loaded', static function () {
 			'roles'          => get_userdata( $owner ) ? get_userdata( $owner )->roles : null,
 			'post_author'    => (int) get_post_field( 'post_author', $main ),
 		);
+		$page = get_page_by_path( 'venue-settings' );
+		$venue_url = function_exists( 'ec_events_get_venue_settings_url' ) ? ec_events_get_venue_settings_url( (int) $fixture['venue'], 'tickets' ) : 'missing';
+		$out['venue_settings'] = array(
+			'url'         => $venue_url,
+			'page'        => $page ? array( $page->ID, $page->post_status, $page->post_content ) : null,
+			'resolves_to' => url_to_postid( strtok( $venue_url, '#' ) ),
+			'events_blog' => function_exists( 'ec_get_blog_id' ) ? ec_get_blog_id( 'events' ) : 'missing',
+			'block'       => WP_Block_Type_Registry::get_instance()->is_registered( 'extrachill/venue-settings' ),
+		);
+		if ( get_current_blog_id() === (int) $fixture['events'] && class_exists( '\\ExtraChillEvents\\Abilities\\TicketAbilities' ) ) {
+			$errors_before = count( get_site_option( 'ticket_night_loopback_errors', array() ) );
+			$ready = \ExtraChillEvents\Abilities\TicketAbilities::seller_can_receive_payments( array( 'type' => 'venue', 'id' => (int) $fixture['venue'] ) );
+			$out['seller_ready'] = is_wp_error( $ready ) ? $ready->get_error_code() : $ready;
+			$out['seller_ready_upstream'] = array_slice( get_site_option( 'ticket_night_loopback_errors', array() ), $errors_before );
+			$raw = ec_cross_site_rest_request( 'shop', 'GET', '/wp-abilities/v1/abilities/extrachill/shop-stripe-status/run', array( 'user_id' => get_current_user_id(), 'query' => array( 'input' => array( 'seller' => array( 'type' => 'venue', 'id' => (int) $fixture['venue'] ) ) ) ) );
+			$out['seller_status_raw'] = is_wp_error( $raw ) ? array( $raw->get_error_code(), $raw->get_error_message(), $raw->get_error_data() ) : $raw;
+		}
 		restore_current_blog();
 		switch_to_blog( $fixture['shop'] );
 		$seller = array( 'type' => 'venue', 'id' => (int) $fixture['venue'] );
