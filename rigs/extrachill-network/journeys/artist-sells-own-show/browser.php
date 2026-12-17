@@ -64,14 +64,18 @@ function artist_show_drain_mail(): void {
 	}
 }
 
-// The CLI seed switches sites without re-running their init hooks. Flush the
-// Events rules once in a real Events request after its endpoints register.
-add_action( 'init', static function () {
-	if ( get_site_option( 'artist_show_fixture' ) && (int) ec_get_blog_id( 'events' ) === get_current_blog_id() && ! get_option( 'artist_show_routes' ) ) {
+// The CLI seed switches sites without re-running their init hooks, so no
+// fixture site has rules for its own post types and endpoints yet. Rebuild
+// once per site in a real request. Hook wp_loaded at priority 1: a flush at
+// init is deferred to wp_loaded 10, and the fixture redirects below exit
+// before it would run, leaving the routes marked rebuilt but stale.
+add_action( 'wp_loaded', static function () {
+	$fixture = get_site_option( 'artist_show_fixture' );
+	if ( $fixture && in_array( get_current_blog_id(), array_map( 'intval', $fixture['sites'] ), true ) && ! get_option( 'artist_show_routes' ) ) {
 		flush_rewrite_rules( false );
 		update_option( 'artist_show_routes', true );
 	}
-}, 200 );
+}, 1 );
 
 add_action( 'wp_loaded', static function () {
 	$fixture = get_site_option( 'artist_show_fixture' );

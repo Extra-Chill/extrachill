@@ -56,11 +56,16 @@ def step(name, host, actions, admin=False, phone=False):
                 args=args + ['steps-json=' + json.dumps(actions)])
 
 
+# A solved Turnstile widget leaves this hidden field in its form.
+TOKEN = "const form=FORM;let i=form.querySelector('[name=cf-turnstile-response]');if(!i){i=document.createElement('input');i.type='hidden';i.name='cf-turnstile-response';form.appendChild(i)}i.value='rig-solved-widget-token';"
 seller_picker = "({url:location.href,event:document.querySelector('#ec-ticket-setup-page')?.dataset.eventId,options:Array.from(document.querySelectorAll('#ec-ticket-setup-page select[name=ticket_seller] option'),o=>({value:o.value,text:o.textContent.trim()})),text:document.querySelector('main')?.innerText.slice(0,1500)})"
 steps = [step('artist-onboards-and-submits', LINK, [
     nav(LINK, '/join'), wait('#extrachill_email'),
     fill('#extrachill_email', EMAIL), fill('#extrachill_password', 'signalroom-tour-pass-248'),
     fill('#extrachill_password_confirm', 'signalroom-tour-pass-248'),
+    # Simulate the unavailable CAPTCHA provider: the network-blocked widget
+    # never mints a token, so hand the form one like a solved widget would.
+    evaluate(TOKEN.replace('FORM', "document.querySelector('#extrachill_email').form")),
     click('input[name=extrachill_register]'), wait('#onboarding-username'),
     fill('#onboarding-username', 'signalroomtour'), click('#onboarding-submit'),
     wait('#ec-artist-name'), fill('#ec-artist-name', 'Far Signal Tour'),
@@ -87,7 +92,7 @@ steps = [step('artist-onboards-and-submits', LINK, [
     click('.ec-event-submission__venue-suggestion:has-text("Signal Room DIY")'),
     fill(FORM + ' [name=event_lineup]', 'Far Signal Tour'),
     # Simulate the unavailable CAPTCHA provider, not the submission request.
-    evaluate("const form=document.querySelector('.ec-event-submission__form');let i=form.querySelector('[name=cf-turnstile-response]');if(!i){i=document.createElement('input');i.type='hidden';i.name='cf-turnstile-response';form.appendChild(i)}i.value='rig-solved-widget-token';"),
+    evaluate(TOKEN.replace('FORM', "document.querySelector('.ec-event-submission__form')")),
     click(FORM + ' button[type=submit]'),
     wait(FORM + ':not(.is-loading) .ec-event-submission__status:not(:empty)'),
     observe('submission', "document.querySelector('.ec-event-submission__status').innerText"),

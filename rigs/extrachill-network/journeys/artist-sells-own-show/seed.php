@@ -62,7 +62,9 @@ foreach ( $pages as $host => $site_pages ) {
 			data_machine_events_sync_datetime_meta( $fixture['control_event'], get_post( $fixture['control_event'] ), false );
 		}
 	}
-	flush_rewrite_rules( false );
+	// Rules generated here would carry the main site's registrations; browser.php
+	// rebuilds each site's rules in its first real request.
+	delete_option( 'rewrite_rules' );
 	restore_current_blog();
 }
 wp_set_current_user( 0 );

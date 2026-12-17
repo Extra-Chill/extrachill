@@ -93,7 +93,9 @@ $control = $seen['control-seller-picker'] ?? array();
 $options = array_column( $control['value']['options'] ?? array(), 'value' );
 $picker_loaded = 1 === ( $control['actor'] ?? null ) && (int) $fixture['control_event'] === (int) ( $control['value']['event'] ?? 0 ) && str_contains( $control['value']['url'] ?? '', '/guest-list/tickets/' ) && in_array( '', $options, true );
 $has_artist_option = in_array( 'artist:' . $artist, $options, true );
-$check( 'artist-seller-picker', 'The authorized ticket setup screen offers the connected artist as a seller.', $picker_loaded && $payout_ok && $has_artist_option, $control, $picker_loaded && $payout_ok && ! $has_artist_option );
+// Without a payout-ready artist there is nothing the picker should offer yet,
+// so the case cannot be judged. A screen that fails to load is still a finding.
+$check( 'artist-seller-picker', 'The authorized ticket setup screen offers the connected artist as a seller.', $payout_ok ? $picker_loaded && $has_artist_option : null, $payout_ok ? $control : array( 'blocked_by' => 'artist-payouts', 'browser' => $control ), $picker_loaded && ! $has_artist_option );
 $own_picker = $seen['own-seller-picker'] ?? array();
 $check( 'own-show-setup', 'The artist can access ticket setup for their published show.', $event ? ( $user_id === ( $own_picker['actor'] ?? null ) && $event === (int) ( $own_picker['value']['event'] ?? 0 ) ) : null, $event ? $own_picker : 'The show has not been published by the real editorial workflow.' );
 foreach ( array(
