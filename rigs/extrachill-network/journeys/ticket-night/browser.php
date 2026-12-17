@@ -122,6 +122,14 @@ add_action( 'wp_loaded', static function () {
 			'resolves_to' => url_to_postid( strtok( $venue_url, '#' ) ),
 			'events_blog' => function_exists( 'ec_get_blog_id' ) ? ec_get_blog_id( 'events' ) : 'missing',
 			'block'       => WP_Block_Type_Registry::get_instance()->is_registered( 'extrachill/venue-settings' ),
+			'rule'        => ( static function () {
+				foreach ( (array) get_option( 'rewrite_rules' ) as $match => $query ) {
+					if ( preg_match( "#^$match#", 'venue-settings' ) ) {
+						return array( $match, $query );
+					}
+				}
+				return null;
+			} )(),
 		);
 		if ( get_current_blog_id() === (int) $fixture['events'] && class_exists( '\\ExtraChillEvents\\Abilities\\TicketAbilities' ) ) {
 			$errors_before = count( get_site_option( 'ticket_night_loopback_errors', array() ) );
