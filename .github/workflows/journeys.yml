@@ -61,7 +61,8 @@ permissions:
 
 concurrency:
   # Nightlies and manual runs must not be cancelled by main's cache-warm pushes.
-  group: network-journeys-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'workflow_dispatch' && 'manual' || github.ref }}
+  # Manual runs group per ref so dispatches on different branches don't cancel each other.
+  group: network-journeys-${{ github.event_name == 'schedule' && 'nightly' || github.event_name == 'workflow_dispatch' && format('manual-{0}', github.ref) || github.ref }}
   cancel-in-progress: true
 
 env:
