@@ -151,7 +151,7 @@ const a = [...root.querySelectorAll('a')].find(a => a.getClientRects().length &&
 const card = a?.closest('.data-machine-event-item, article, li') || a?.parentElement;
 const cta = [...(card?.querySelectorAll('a,button') || [])].find(el => el.getClientRects().length && /(?:buy|get) tickets|^tickets$/i.test(el.innerText.trim()));
 (cta || a)?.click();
-'''), pause(1500), open_form(), *screen(surface + '-checkout')]
+'''), {'kind': 'waitFor', 'selector': 'body.single-data_machine_events', 'timeout': '60s'}, open_form(), *screen(surface + '-checkout')]
     step('discover-' + surface, actions)
 
 step('validation', [*from_calendar(), open_form(), *enter('not-an-email'), click(BUY),
@@ -184,7 +184,11 @@ step('expiry', [*from_calendar('Lantern Room Encore'), open_form(), *enter(quant
 for name, title in [('sold', 'Lantern Room Late Show'), ('cancelled', 'Lantern Room Showcase'), ('past', 'Lantern Room Rewind')]:
     actions = from_calendar(title)
     if name == 'past':
-        actions = [*calendar(), *follow(link('Lantern Room')), *follow('a:visible:has-text("Past Events") >> nth=0'), *follow(link(title))]
+        # Open the venue's past shows when its calendar offers the button;
+        # a venue page that already lists its past shows is followed as is.
+        actions = [*calendar(), *follow(link('Lantern Room')),
+                   js("const past = [...document.querySelectorAll('a')].find(a => a.getClientRects().length && /Past Events/.test(a.innerText)); if (past) past.click();"),
+                   pause(1500), *follow(link(title))]
     step('show-' + name, [*actions, *screen(name), snapshot(name, name + '-state', f'http://{SHOP}')])
 
 step('desktop-signup', [nav(f'http://{SHOP}/login/'), click('a[href="#tab-register"] >> nth=0'),

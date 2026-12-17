@@ -53,6 +53,25 @@ $past = 'past' === datamachine_get_event_timing( $fixture['shows']['past'] );
 $sold_count = \ExtraChillEvents\Core\RsvpPassesTable::paid_ticket_count( $fixture['shows']['sold'] );
 $venue_url = $canonical['venue'] ?? '';
 $artist_url = $canonical['artist'] ?? '';
+// What the taxonomy archive calendars query for the seeded venue and artist,
+// next to the term's own upcoming rows. Read-only evidence for discovery cases.
+$archive_probe = static function ( string $taxonomy, int $term ): array {
+	global $wpdb;
+	$probe = array( 'taxonomy' => $taxonomy, 'term' => $term );
+	try {
+		$query = new \DataMachineEvents\Abilities\EventDateQueryAbilities();
+		$input = array( 'scope' => 'upcoming', 'tax_filters' => array( $taxonomy => array( $term ) ) );
+		$rows = $query->executeQueryEvents( $input + array( 'per_page' => 20, 'fields' => 'ids' ) );
+		$probe['rows'] = array( 'ids' => array_map( 'intval', (array) ( $rows['posts'] ?? array() ) ), 'error' => $wpdb->last_error );
+		$sql = $query->buildMatchingEventDateAggregateSql( $input, \DataMachineEvents\Blocks\Calendar\Grouping\LateNightCutoff::sql_display_date_expression( 'ed.start_datetime' ), 'DATE(ed.end_datetime)' );
+		$probe['buckets'] = array( 'sql' => substr( $sql, 0, 1500 ), 'rows' => '' === $sql ? null : $wpdb->get_results( $sql, ARRAY_A ), 'error' => $wpdb->last_error );
+	} catch ( \Throwable $e ) {
+		$probe['exception'] = get_class( $e ) . ': ' . $e->getMessage();
+	}
+	$probe['engine'] = class_exists( '\DataMachine\Core\Database\BaseRepository' ) && \DataMachine\Core\Database\BaseRepository::is_sqlite() ? 'sqlite' : 'mysql';
+	return $probe;
+};
+$archive_probes = array( 'venue' => $archive_probe( 'venue', (int) $fixture['venue'] ), 'artist' => $archive_probe( 'artist', (int) $fixture['artist'] ) );
 restore_current_blog();
 $show_url = $inspect( $urls['main'] );
 $surfaces = array( 'calendar' => 'http://events.extrachill.com/all/', 'venue' => $venue_url, 'artist' => $artist_url );
@@ -62,7 +81,7 @@ foreach ( $surfaces as $surface => $url ) {
 	$reached = $card && $arrival && $inspect( $card['url'] ) === $inspect( $url ) && $inspect( $card['showLink'] ?? '' ) === $show_url
 		&& $inspect( $arrival['url'] ) === $show_url && (int) ( $arrival['event'] ?? 0 ) === $fixture['shows']['main']
 		&& ! empty( $arrival['checkout'] ) && str_contains( $arrival['text'], '20.00' ) && 390 === $arrival['width'] && ! $arrival['loggedIn'];
-	$check( "$surface-discovery", "Find the same show and open its checkout from the $surface on a phone", $reached, array( $card, $arrival ) );
+	$check( "$surface-discovery", "Find the same show and open its checkout from the $surface on a phone", $reached, array( $card, $arrival, $archive_probes[ $surface ] ?? null ) );
 	$check( "$surface-cta", "The $surface card has a visible ticket CTA and price that open the same checkout", $reached ? ! empty( $card['ctaPrice'] ) : null, $card, $reached && empty( $card['cta'] ) );
 }
 foreach ( array( 'invalid-email' => 'Enter a valid email address', 'invalid-quantity' => 'Choose no more tickets than remain' ) as $id => $task ) {
