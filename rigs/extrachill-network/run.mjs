@@ -290,7 +290,8 @@ add_filter(
 add_filter(
 \t'query',
 \tstatic function ( $query ) {
-\t\tif ( ! is_string( $query ) || false === stripos( $query, 'INTERVAL' ) ) {
+\t\t// Reads only: a write may carry this text inside serialized data.
+\t\tif ( ! is_string( $query ) || false === stripos( $query, 'INTERVAL' ) || ! preg_match( '/^\\s*SELECT\\b/i', $query ) ) {
 \t\t\treturn $query;
 \t\t}
 \t\treturn preg_replace_callback(

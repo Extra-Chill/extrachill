@@ -123,7 +123,7 @@ foreach ( array( 'initial' => 2000, 'repriced' => 3000, 'sold-out' => 3000, 'can
 			$had_previous_offer = 'sold-out' === $previous_phase ? (bool) preg_match( '/sold out/i', $previous_text ) : $price_text( $previous_text, 'initial' === $previous_phase ? 2000 : 3000 );
 			$stale = 'HIT' === ( $r['cache'] ?? null ) && $previous_text === $text && ! $expected;
 			$cache_ready = $phase_ready && $visible && $had_previous_offer && 'HIT' === ( $previous['cache'] ?? null );
-			$check( "$id-cache", 'A warmed anonymous page must not retain stale ticket copy after a mutation.', $cache_ready ? ! $stale : null, array( 'previous' => $previous['text'] ?? null, 'current' => $text, 'previousHeader' => $previous['cache'] ?? null, 'header' => $r['cache'] ?? null ), $stale );
+			$check( "$id-cache", 'A warmed anonymous page must not retain stale ticket copy after a mutation.', $cache_ready ? ! $stale : null, array( 'previous' => $previous['text'] ?? null, 'current' => $text, 'previousHeader' => $previous['cache'] ?? null, 'header' => $r['cache'] ?? null ), $cache_ready && $stale );
 		}
 	}
 	$p = $m['partner'] ?? array();
