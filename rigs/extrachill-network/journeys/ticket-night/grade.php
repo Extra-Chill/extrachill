@@ -167,7 +167,9 @@ if ( function_exists( 'as_get_scheduled_actions' ) ) {
 }
 global $wpdb;
 $wpdb->suppress_errors( true );
-$mail_queue['errors'] = $wpdb->get_col( "SELECT message FROM {$wpdb->prefix}datamachine_logs WHERE message LIKE '%pass email%' ORDER BY id DESC LIMIT 5" );
+$mail_queue['errors'] = $wpdb->get_results( "SELECT level, message, context FROM {$wpdb->prefix}datamachine_logs WHERE message LIKE '%mail%' ORDER BY id DESC LIMIT 8", ARRAY_A );
+$mail_queue['log_error'] = $wpdb->last_error;
+$mail_queue['wp_mail_hooks'] = array( 'pre_wp_mail' => has_filter( 'pre_wp_mail' ), 'phpmailer_init' => has_action( 'phpmailer_init' ) );
 restore_current_blog();
 printf( "TICKET_NIGHT_DIAG mail_queue %s\n", wp_json_encode( $mail_queue ) );
 printf( "TICKET_NIGHT_DIAG loopback_errors %s\n", wp_json_encode( array_values( array_filter( get_site_option( 'ticket_night_loopback_errors', array() ), static fn( $e ) => 405 !== ( $e['status'] ?? 0 ) ) ) ) );
