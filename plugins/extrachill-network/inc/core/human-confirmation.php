@@ -33,7 +33,8 @@ function ec_human_confirmation_digest( array $input ): string {
 
 /** Normalize keys recursively while preserving list order and scalar types. */
 function ec_human_confirmation_canonical_input( array $input ): array {
-	if ( ! array_is_list( $input ) ) {
+	// array_keys() check instead of array_is_list(): the plugin supports PHP 8.0.
+	if ( array() !== $input && array_keys( $input ) !== range( 0, count( $input ) - 1 ) ) {
 		ksort( $input, SORT_STRING );
 	}
 	foreach ( $input as &$value ) {
