@@ -79,10 +79,6 @@ function extrachill_events_purge_offer_listing_cache( $post_id ): void {
 			}
 		}
 	}
-
-	if ( function_exists( 'extrachill_events_queue_upcoming_shows_owner_refresh' ) ) {
-		extrachill_events_queue_upcoming_shows_owner_refresh( $owners['artist_references'] );
-	}
 }
 add_action( 'extrachill_cache_purge_post', 'extrachill_events_purge_offer_listing_cache', 20, 1 );
 
@@ -93,13 +89,12 @@ add_action( 'extrachill_cache_purge_post', 'extrachill_events_purge_offer_listin
  * artist mapping to their bound, published profile.
  *
  * @param int $event_id Event post ID.
- * @return array{profiles:string[],references:string[],artist_references:string[]} Profile URLs and Link Page owner references.
+ * @return array{profiles:string[],references:string[]} Profile URLs and Link Page owner references.
  */
 function extrachill_events_offer_listing_owners( int $event_id ): array {
 	$owners      = array(
-		'profiles'          => array(),
-		'references'        => array(),
-		'artist_references' => array(),
+		'profiles'   => array(),
+		'references' => array(),
 	);
 	$events_blog = get_current_blog_id();
 	$main_blog   = (int) ec_get_blog_id( 'main' );
@@ -132,9 +127,7 @@ function extrachill_events_offer_listing_owners( int $event_id ): array {
 				if ( ! empty( $identity['permalink'] ) ) {
 					$owners['profiles'][] = (string) $identity['permalink'];
 				}
-				$reference                     = sprintf( 'post:%d:artist_profile:%d', $artist_blog, (int) $identity['profile_id'] );
-				$owners['references'][]        = $reference;
-				$owners['artist_references'][] = $reference;
+				$owners['references'][] = sprintf( 'post:%d:artist_profile:%d', $artist_blog, (int) $identity['profile_id'] );
 			}
 		}
 	}

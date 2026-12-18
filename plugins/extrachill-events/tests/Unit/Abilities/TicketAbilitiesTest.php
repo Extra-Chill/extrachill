@@ -94,7 +94,6 @@ function extrachill_cache_delete_url( $url ) { $GLOBALS['ticket_listing_log'][] 
 function ec_get_link_page_id_for_owner( $reference ) { return $GLOBALS['ticket_link_pages'][ $reference ] ?? 0; }
 function ec_with_link_page_storage_blog( $callback ) { switch_to_blog( 9 );
 	try { return $callback( 9 ); } finally { restore_current_blog(); } }
-function extrachill_events_queue_upcoming_shows_owner_refresh( array $references ) { $GLOBALS['ticket_listing_log'][] = array( 'refresh', $references ); }
 function extrachill_events_user_can_manage_event( $user, $event ) { return ! empty( $GLOBALS['ticket_event_manager'] ); }
 function extrachill_events_user_hosts_event( $user, $event ) { return ! empty( $GLOBALS['ticket_event_manager'] ); }
 function user_can( $user, $cap ) { return false; }
@@ -326,7 +325,6 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 				array(
 					array( 'claims', 8, 51 ),
 					array( 'delete', 'https://artist.test/band/', 8 ),
-					array( 'refresh', array( 'post:8:artist_profile:31' ) ),
 				),
 				$GLOBALS['ticket_listing_log']
 			);

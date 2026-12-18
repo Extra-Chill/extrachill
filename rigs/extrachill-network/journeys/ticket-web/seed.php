@@ -122,15 +122,13 @@ restore_current_blog();
 switch_to_blog( get_main_site_id() );
 update_term_meta( $canonical, '_artist_profile_id', $f['profile'] );
 restore_current_blog();
-// Configure the pre-existing artist's own dynamic show section, not a manual
-// link or duplicate show. Refresh through the same source the editor uses.
-ticket_web_must( ec_save_link_page_persistence( $f['link_page'], array(
-	'links' => array( array( 'id' => 'new-1', 'section_title' => 'Upcoming Shows', 'type' => 'upcoming_events', 'links' => array() ) ),
-) ) );
+// Turn on the artist's own Upcoming Shows section through the same one-switch
+// ability the editor uses: a live feed section, not a manual link or snapshot.
+wp_set_current_user( $f['seller'] );
+ticket_web_must( ec_set_link_page_source_section( array( 'link_page_id' => $f['link_page'], 'source' => 'shows', 'enabled' => true ) ) );
+wp_set_current_user( 0 );
 $owner = ticket_web_must( ec_get_link_page_owner( $f['link_page'] ) );
 $f['link_owner'] = $owner['reference'];
-// Record the refresh outcome; the grade reads the stored section, not this.
-$f['link_refresh'] = ticket_web_must( ec_refresh_link_page_sections_for_source( 'upcoming_events', $owner['reference'] ) );
 
 switch_to_blog( $f['shop'] );
 foreach ( array( $f['seller'], $f['buyer'] ) as $user ) {
