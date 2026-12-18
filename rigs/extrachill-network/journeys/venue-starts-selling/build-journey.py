@@ -133,9 +133,27 @@ step('staff-publishes-show', EVENTS, [link('review'),
      wait('#publish, .editor-post-publish-button__button, button:has-text("Switch to draft")'),
      js('if (!document.body.innerText.includes("Switch to draft") && document.querySelector("#original_post_status")?.value !== "publish") document.querySelector("#publish, .editor-post-publish-button__button")?.click();'),
      js('const end = Date.now() + 5000; while (Date.now() < end) { const button = document.querySelector(".editor-post-publish-panel .editor-post-publish-button"); if (button) { button.click(); break; } if (document.querySelector("#message.updated") || document.body.innerText.includes("Switch to draft")) break; await new Promise(r => setTimeout(r, 100)); }'),
-     wait('#message.updated, .editor-post-publish-panel__postpublish, button:has-text("Switch to draft")'), observe('published')], staff=26031)
+     # Block editor 6.6+ confirms with a snackbar and no longer offers "Switch to draft".
+     wait('#message.updated, .editor-post-publish-panel__postpublish, .components-snackbar:has-text("published"), button:has-text("Switch to draft")'), observe('published')], staff=26031)
 
 FORM = '#ec-ticket-setup'
+
+def stripe_boundary(key):
+    # Keep the real form, validation, request and response; route only the known
+    # fake Stripe destination to the local provider screen before any egress
+    # (the sandbox serves no HTTPS, and the product only redirects to HTTPS).
+    return js('''const send = window.fetch.bind(window);
+window.fetch = async (...args) => {
+  const response = await send(...args);
+  if (!String(args[0].url || args[0]).includes('/events/tickets/checkout') || !response.ok) return response;
+  const result = await response.clone().json();
+  const stripe = new URL(result.checkout_url);
+  if (stripe.origin !== 'https://checkout.stripe.com' || !/^\\/c\\/pay\\/cs_ticket_night_\\d+$/.test(stripe.pathname)) return response;
+  location.assign('http://shop.extrachill.com/?KEY=checkout&session=' + stripe.pathname.split('/').pop());
+  // Navigation is now in progress; don't let product JS go to the live host.
+  return new Promise(() => {});
+};'''.replace('KEY', key))
+
 
 
 def name(field):
@@ -172,7 +190,7 @@ step('configure-tickets', EVENTS, login(EVENTS) + [link('setup'), wait(FORM),
 
 for buyer in ('Door', 'Refund'):
     key = buyer.lower()
-    step(f'{key}-buyer-pays', EVENTS, [link('show'), click('details:has([data-ticket-checkout]) summary'),
+    step(f'{key}-buyer-pays', EVENTS, [link('show'), stripe_boundary('venue_selling'), click('details:has([data-ticket-checkout]) summary'),
          observe(f'{key}-offer', 'document.querySelector("[data-ticket-checkout]").closest("details").innerText'),
          fill('[data-ticket-checkout] [name=name]', f'{buyer} Buyer'),
          fill('[data-ticket-checkout] [name=email]', f'{key}-signal-buyer@example.test'),

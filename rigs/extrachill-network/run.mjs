@@ -283,29 +283,7 @@ add_filter(
 } )();
 
 /*
- * 6. The SQLite translator handles DATE_SUB()/DATE_ADD() but not bare
- *    "<column> - INTERVAL <expr> HOUR" arithmetic, which the calendar's
- *    late-night date buckets use. Rewrite it to the equivalent function form.
- */
-add_filter(
-\t'query',
-\tstatic function ( $query ) {
-\t\t// Reads only: a write may carry this text inside serialized data.
-\t\tif ( ! is_string( $query ) || false === stripos( $query, 'INTERVAL' ) || ! preg_match( '/^\\s*SELECT\\b/i', $query ) ) {
-\t\t\treturn $query;
-\t\t}
-\t\treturn preg_replace_callback(
-\t\t\t'/([A-Za-z_][\\w.\`]*)\\s*([-+])\\s*INTERVAL\\s+(\\d+|\\((?:[^()]|\\([^()]*\\))*\\))\\s+(SECOND|MINUTE|HOUR|DAY)\\b/i',
-\t\t\tstatic function ( $m ) {
-\t\t\t\treturn ( '-' === $m[2] ? 'DATE_SUB(' : 'DATE_ADD(' ) . $m[1] . ', INTERVAL ' . $m[3] . ' ' . $m[4] . ')';
-\t\t\t},
-\t\t\t$query
-\t\t);
-\t}
-);
-
-/*
- * 7. STRAIGHT_JOIN is a MySQL join-order hint with INNER JOIN semantics. The
+ * 6. STRAIGHT_JOIN is a MySQL join-order hint with INNER JOIN semantics. The
  *    SQLite driver rejects it, so the calendar's past/upcoming counts (which
  *    use it when no taxonomy join is present) fail and read as zero, hiding
  *    the calendar's Past Events button. Drop the hint on reads.
@@ -894,7 +872,7 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
           source: sandboxCompatPath,
           target: `/wordpress/wp-content/mu-plugins/${SANDBOX_COMPAT_MU_PLUGIN_FILENAME}`,
           mode: 'readonly',
-          metadata: { kind: 'extrachill-network-sandbox-compat', generated: true, note: 'http/https URL resolution, Redis-less rate-limiter stores, SQLite advisory-lock answers, SUBSTRING_INDEX, INTERVAL arithmetic and STRAIGHT_JOIN; see run.mjs sandboxCompatMuPluginSource.' },
+          metadata: { kind: 'extrachill-network-sandbox-compat', generated: true, note: 'http/https URL resolution, Redis-less rate-limiter stores, SQLite advisory-lock answers, SUBSTRING_INDEX and STRAIGHT_JOIN; see run.mjs sandboxCompatMuPluginSource.' },
         },
         {
           type: 'file',

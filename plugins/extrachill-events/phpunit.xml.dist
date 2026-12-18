@@ -27,6 +27,7 @@
 			<!-- WP_UnitTestCase tests need real WordPress; they run in
 			     phpunit-managed.xml.dist. -->
 			<exclude>tests/Unit/Core/LocationTermCreationTest.php</exclude>
+			<exclude>tests/Unit/Core/ArtistMappingLockTest.php</exclude>
 			<exclude>tests/Unit/Core/VenueSeoTest.php</exclude>
 			<exclude>tests/Unit/Core/SweatpantsRendererTest.php</exclude>
 			<exclude>tests/Unit/Core/VenueLinkPagesProviderManagedTest.php</exclude>
