@@ -20,7 +20,7 @@ Use site search to look for an artist, venue, festival, or event title. Choose *
 
 ## Explore Artists and Venues
 
-Artist pages show known upcoming appearances. Venue pages provide a calendar for that room. Select artist, venue, festival, or location links on an event to keep exploring related listings. An event page may also show **Are you [artist name]? Claim this artist** beside the event actions when an artist profile is available to claim.
+Artist pages show known upcoming appearances and may show **Buy tickets**, **Sold out**, or **Cancelled** for ticketed shows. Venue pages provide a calendar for that room. Select artist, venue, festival, or location links on an event to keep exploring related listings. An event page may also show **Are you [artist name]? Claim this artist** beside the event actions when an artist profile is available to claim.
 
 On some artist pages, artists can select **Are you [artist name]? Claim this artist**. Sign in or create an account, then provide an optional link to an official site or social profile and select **Submit claim for review**. The team reviews each claim; it does not take effect right away. Once a claim is approved, **Manage your profile** appears so you can open your artist tools.
 
