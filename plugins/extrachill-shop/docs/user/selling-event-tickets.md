@@ -4,14 +4,15 @@ Venues and promoters can sell tickets right on a show's page on the [Extra Chill
 
 ## Who Can Sell Tickets
 
+- **Artists with finance access** for the artist profile selling the tickets.
 - **Venue owners**, for their venue.
 - **Promoter organization owners**, for their organization.
 
-Artists can't sell tickets through Extra Chill. Sell merch in your shop instead. See [Opening Your Shop](opening-your-shop.md).
+Artist members without finance access can't manage the shop, payouts, or sales. A manager with finance access can grant it in Profile Managers. See [Opening Your Shop](opening-your-shop.md).
 
 ## Before You Start
 
-The venue or promoter selling the tickets needs a payout account that can receive payments. Set it up on the **Payments** tab of the [shop manager](https://shop.extrachill.com/manage/). See [Connecting Your Payout Account](connecting-your-payout-account.md).
+The artist, venue, or promoter selling the tickets needs a payout account that can receive payments. Set it up on the **Payments** tab of the [shop manager](https://shop.extrachill.com/manage/). See [Connecting Your Payout Account](connecting-your-payout-account.md). Artist members need finance access to manage the shop and payouts. A manager with finance access can grant it in Profile Managers.
 
 Tickets work alongside the show's guest list, and every ticket is a guest list pass. If you haven't run a guest list before, read [Hosting a Guest List](https://docs.extrachill.com/events-calendar/hosting-a-guest-list/).
 
@@ -60,7 +61,7 @@ When tickets run out, the page shows **Sold out**. If the last tickets sell whil
 
 ## See Your Sales
 
-Owners can see ticket sales in their venue or promoter workspace on the Events Calendar, under **Ticket sales**. Each show lists how many of each ticket type sold, and its orders with the buyer, ticket type, number of tickets, when they bought, and the status: **Paid**, **Checked in**, or **Refunded**. Select **Guest list and ticket settings** to jump back to a show's ticket settings.
+People with finance access can see ticket sales in the artist, venue, or promoter workspace on the Events Calendar, under **Ticket sales**. Each show lists how many of each ticket type sold, and its orders with the buyer, ticket type, number of tickets, when they bought, and the status: **Paid**, **Checked in**, or **Refunded**. Select **Guest list and ticket settings** to jump back to a show's ticket settings.
 
 Ticket payments and payouts also show in your payout dashboard.
 
@@ -74,7 +75,7 @@ For the numbers on one show, open the show's page, select **Guest Check-In**, th
 - **By ticket type**: tickets sold, the type's limit, and the revenue from each type.
 - **By code**: tickets bought with each code, its ticket limit, and the discount it gave.
 
-Anyone on the venue's or promoter's team can see the ticket counts. The money and codes show only to people who can manage the seller's payouts.
+People who can manage the show can see ticket counts. The money and codes show only to people with finance access for the seller.
 
 To get everyone on the door list in a spreadsheet, select **Download door list (CSV)** in the same place. See [Working the Door](https://docs.extrachill.com/events-calendar/working-the-door).
 
