@@ -167,7 +167,7 @@ function extrachill_events_attach_ticket_offers( array $shows ): array {
 	$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/get-calendar-ticket-offers' ) : null;
 	$ids     = array();
 	foreach ( $shows as $show ) {
-		$id = is_array( $show ) ? absint( $show['event_id'] ?? 0 ) : 0;
+		$id = absint( $show['event_id'] ?? 0 );
 		if ( $id > 0 ) {
 			$ids[ $id ] = $id;
 		}
@@ -188,7 +188,7 @@ function extrachill_events_attach_ticket_offers( array $shows ): array {
 	}
 
 	foreach ( $shows as $index => $show ) {
-		$permalink = is_array( $show ) ? (string) ( $show['permalink'] ?? '' ) : '';
+		$permalink = (string) ( $show['permalink'] ?? '' );
 		$offer     = '' === $permalink ? null : ( $offers[ untrailingslashit( $permalink ) ] ?? null );
 		if ( ! $offer ) {
 			continue;

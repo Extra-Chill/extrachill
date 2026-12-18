@@ -139,7 +139,7 @@ function extrachill_events_queue_upcoming_shows_owner_refresh( array $references
 		return;
 	}
 	foreach ( $references as $reference ) {
-		if ( ! is_string( $reference ) || isset( $queued[ $reference ] ) ) {
+		if ( isset( $queued[ $reference ] ) ) {
 			continue;
 		}
 		$queued[ $reference ] = true;
