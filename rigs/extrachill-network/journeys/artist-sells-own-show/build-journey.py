@@ -127,6 +127,7 @@ def login(host, email=EMAIL, password=PASSWORD):
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
         input.dispatchEvent(new Event('input', {{bubbles:true}}));
       }}
+      """ + TOKEN.replace('FORM', 'form') + """
       form.querySelector('[type=submit]').click();"""), wait('body.logged-in')]
 
 
