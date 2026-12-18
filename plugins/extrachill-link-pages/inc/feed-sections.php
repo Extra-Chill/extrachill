@@ -136,6 +136,8 @@ function ec_merge_link_page_feed_items( array $groups, $limit = 10, $today = nul
 				'in_stock'          => ! isset( $item['in_stock'] ) || (bool) $item['in_stock'],
 				'presale_ships_by'  => is_string( $item['presale_ships_by'] ?? null ) ? $item['presale_ships_by'] : '',
 				'presale_remaining' => max( 0, (int) ( $item['presale_remaining'] ?? 0 ) ),
+				// Optional short status line, such as a show's ticket offer.
+				'status'            => is_string( $item['status'] ?? null ) ? $item['status'] : '',
 				'order'             => $order,
 				'source'            => $group['label'],
 				'source_index'      => $source_index,

@@ -165,8 +165,13 @@ if ( ! function_exists( 'update_option' ) ) {
 	}
 }
 if ( ! function_exists( 'wp_get_ability' ) ) {
-	function wp_get_ability() {
-		return $GLOBALS['ec_artist_test']['ability'];
+	function wp_get_ability( $name = '' ) {
+		return 'extrachill/get-calendar-ticket-offers' === $name ? ( $GLOBALS['ec_artist_test']['offers_ability'] ?? null ) : $GLOBALS['ec_artist_test']['ability'];
+	}
+}
+if ( ! function_exists( 'untrailingslashit' ) ) {
+	function untrailingslashit( $value ) {
+		return rtrim( (string) $value, '/\\' );
 	}
 }
 
@@ -241,7 +246,8 @@ final class EventsByArtistAbilityTest extends TestCase {
 		parent::setUp();
 		$GLOBALS['wpdb'] = new EventsByArtistWpdb();
 		$this->original_ability_resolver     = $GLOBALS['ec_test_ability_resolver'] ?? null;
-		$GLOBALS['ec_test_ability_resolver'] = static fn() => $GLOBALS['ec_artist_test']['ability'] ?? null;
+		// The calendar ticket offers ability is absent unless a test supplies one.
+		$GLOBALS['ec_test_ability_resolver'] = static fn( $name = '' ) => 'extrachill/get-calendar-ticket-offers' === $name ? ( $GLOBALS['ec_artist_test']['offers_ability'] ?? null ) : ( $GLOBALS['ec_artist_test']['ability'] ?? null );
 		$GLOBALS['ec_artist_test']           = array(
 			'blog_id' => 4,
 			'stack'   => array(),
@@ -401,7 +407,7 @@ final class EventsByArtistAbilityTest extends TestCase {
 				$result,
 				$reference
 			);
-			$this->assertArrayNotHasKey( 'ticket_url', $result['upcoming'][0], 'Ticket links live on the event page.' );
+			$this->assertArrayNotHasKey( 'ticket_offer', $result['upcoming'][0], 'Shows without a native offer are unchanged.' );
 			$this->assertSame( array( 'taxonomy' => $taxonomy, 'term_id' => $term_id, 'scope' => 'upcoming', 'limit' => 1 ), $GLOBALS['ec_artist_test']['delegated'] );
 			$this->assertSame( array( array( 7, 44, 'artist', array( 'fields' => 'names', 'orderby' => 'term_order' ) ) ), $GLOBALS['ec_artist_test']['object_terms_reads'] );
 			$this->assertSame( $this->starting_blog_id, get_current_blog_id() );
@@ -414,6 +420,69 @@ final class EventsByArtistAbilityTest extends TestCase {
 		$result = extrachill_events_ability_upcoming_shows_for_owner( array( 'owner_reference' => 'term:7:venue:999', 'limit' => 1 ) );
 		$this->assertSame( array( 'owner_type' => '', 'upcoming' => array() ), $result );
 		$this->assertSame( $this->starting_blog_id, get_current_blog_id() );
+	}
+
+	public function test_upcoming_shows_carry_the_calendar_ticket_offer(): void {
+		$this->addTerm( 1, 101, 'band' );
+		$this->addTerm( 7, 501, 'band' );
+		$this->addTerm( 7, 502, 'lo-fi', 'venue' );
+		$this->setMeta( 101, EXTRACHILL_EVENTS_ARTIST_TERM_META, 501 );
+		$upcoming = array(
+			array( 'event_id' => 44, 'title' => 'Open Show', 'permalink' => 'https://events.test/open-show/' ),
+			array( 'event_id' => 45, 'title' => 'Sold Out Show', 'permalink' => 'https://events.test/sold-out-show/' ),
+			array( 'event_id' => 46, 'title' => 'Cancelled Show', 'permalink' => 'https://events.test/cancelled-show/' ),
+			array( 'event_id' => 47, 'title' => 'Free Show', 'permalink' => 'https://events.test/free-show/' ),
+		);
+		$GLOBALS['ec_artist_test']['ability'] = new class( $upcoming ) {
+			private array $upcoming;
+
+			public function __construct( array $upcoming ) {
+				$this->upcoming = $upcoming;
+			}
+
+			public function execute( array $input ): array {
+				unset( $input );
+				return array(
+					'taxonomy'  => 'artist',
+					'term_id'   => 501,
+					'term_slug' => 'band',
+					'found'     => true,
+					'upcoming'  => $this->upcoming,
+					'past'      => array( array( 'event_id' => 40, 'title' => 'Past Show', 'permalink' => 'https://events.test/past-show/' ) ),
+				);
+			}
+		};
+		$GLOBALS['ec_artist_test']['offers_ability'] = new class() {
+			public function execute( array $input ): array {
+				$GLOBALS['ec_artist_test']['offer_requests'][] = array( get_current_blog_id(), $input );
+				// The calendar summary keys offers by event URL, with or without a trailing slash.
+				return array(
+					'offers' => array(
+						array( 'url' => 'https://events.test/open-show', 'state' => 'open', 'label' => 'Buy tickets — USD 30.00' ),
+						array( 'url' => 'https://events.test/sold-out-show/', 'state' => 'sold_out', 'label' => 'Sold out' ),
+						array( 'url' => 'https://events.test/cancelled-show/', 'state' => 'cancelled', 'label' => 'Cancelled' ),
+					),
+				);
+			}
+		};
+
+		$result = extrachill_events_ability_events_by_artist( array( 'artist_term_id' => 101, 'scope' => 'all', 'limit' => 12 ) );
+		$this->assertSame( array( array( 7, array( 'events' => array( 44, 45, 46, 47 ) ) ) ), $GLOBALS['ec_artist_test']['offer_requests'], 'One batched read in Events context.' );
+		$this->assertSame(
+			array( 'state' => 'open', 'label' => 'Buy tickets — USD 30.00', 'url' => 'https://events.test/open-show/#buy-tickets' ),
+			$result['upcoming'][0]['ticket_offer'],
+			'An open sale links to the checkout.'
+		);
+		$this->assertSame( array( 'state' => 'sold_out', 'label' => 'Sold out', 'url' => 'https://events.test/sold-out-show/' ), $result['upcoming'][1]['ticket_offer'] );
+		$this->assertSame( array( 'state' => 'cancelled', 'label' => 'Cancelled', 'url' => 'https://events.test/cancelled-show/' ), $result['upcoming'][2]['ticket_offer'] );
+		$this->assertArrayNotHasKey( 'ticket_offer', $result['upcoming'][3], 'Shows without native tickets get no offer.' );
+		$this->assertArrayNotHasKey( 'ticket_offer', $result['past'][0], 'Past shows get no offer.' );
+		$this->assertSame( $this->starting_blog_id, get_current_blog_id() );
+
+		$GLOBALS['ec_artist_test']['offer_requests'] = array();
+		$owner = extrachill_events_ability_upcoming_shows_for_owner( array( 'owner_reference' => 'term:7:venue:502', 'limit' => 4 ) );
+		$this->assertSame( 'Buy tickets — USD 30.00', $owner['upcoming'][0]['ticket_offer']['label'], 'Link Page shows carry the same offer.' );
+		$this->assertCount( 1, $GLOBALS['ec_artist_test']['offer_requests'] );
 	}
 
 	public function test_owner_ability_rejects_invalid_references_without_querying(): void {

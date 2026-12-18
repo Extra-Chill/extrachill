@@ -10,11 +10,6 @@ $known_findings = array(
 	'cancelled-partner' => 2610,
 	'cancelled-schema' => 2610,
 );
-foreach ( array( 'initial', 'repriced', 'sold-out', 'cancelled' ) as $phase ) {
-	// A listed row without the offer is #2614; no Shows section at all is #2625.
-	$known_findings[ "$phase-artist" ] = array( 2614, 2625 );
-	$known_findings[ "$phase-link" ] = 2614;
-}
 $results = $regressions = $unpin = array();
 // $matches_pin is true for a case's only (first) issue, or the issue number the evidence matches.
 $check = static function ( string $id, string $task, ?bool $ok, $evidence, $matches_pin = false ) use ( &$results, &$regressions, &$unpin, $known_findings ) {
@@ -89,12 +84,7 @@ foreach ( array( 'initial' => 2000, 'repriced' => 3000, 'sold-out' => 3000, 'can
 		$routes_to_checkout = 'event' === $surface ? (int) ( $r['formEvent'] ?? 0 ) === $f['event'] : (bool) array_filter( $buy_links, static fn( $a ) => $same( $a['url'], $event ) );
 		$visible = 200 === ( $r['status'] ?? 0 ) && $host === wp_parse_url( $r['url'] ?? '', PHP_URL_HOST ) && $same( $r['url'] ?? null, $r['responseUrl'] ?? null ) && str_contains( $text, $title ) && ! $raw_error( $text );
 		$expected = $open ? $price_text( $text, $minor ) && $routes_to_checkout : ( ! $buy_links && empty( $r['buy'] ) && (bool) preg_match( 'sold-out' === $phase ? '/sold out/i' : '/\bcancell?ed\b/i', $text ) );
-		// #2614: the artist or link page lists the show without its offer.
-		$listing_only = isset( $hosts[ $surface ] ) && $visible && $same( $r['eventLink'] ?? null, $event ) && ! $buy_links && empty( $r['buy'] ) && ! preg_match( '/\b(?:USD\s*\d|sold out|cancell?ed)\b|\$\d/i', $text );
-		// #2625: the artist profile renders without any Shows section.
-		$no_shows_section = 'artist' === $surface && 200 === ( $r['status'] ?? 0 ) && $host === wp_parse_url( $r['url'] ?? '', PHP_URL_HOST ) && ! str_contains( $r['body'] ?? '', $title ) && ! preg_match( '/\b(?:upcoming|past) shows\b/i', $r['body'] ?? '' );
-		$pin_match = 'artist' === $surface ? ( $listing_only ? 2614 : ( $no_shows_section ? 2625 : false ) ) : $listing_only;
-		$check( $id, 'This surface shows the same event with the current price and checkout, or the correct closed state.', ! $r ? false : ( $phase_ready ? $visible && $expected : null ), $r, $pin_match );
+		$check( $id, 'This surface shows the same event with the current price and checkout, or the correct closed state.', ! $r ? false : ( $phase_ready ? $visible && $expected : null ), $r );
 		if ( 'initial' !== $phase ) {
 			$previous_phase = array( 'repriced' => 'initial', 'sold-out' => 'repriced', 'cancelled' => 'sold-out' )[ $phase ];
 			$previous = $seen[ "$previous_phase-$surface" ] ?? array();

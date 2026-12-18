@@ -74,10 +74,13 @@ function extrachill_events_resolve_upcoming_shows( $context ) {
 		if ( ! is_array( $show ) || empty( $show['permalink'] ) ) {
 			return new WP_Error( 'upcoming_shows_invalid_result', 'An upcoming show has no canonical event URL.' );
 		}
-		$parts   = array_filter( array( $show['date_display'] ?? '', $show['venue_name'] ?? '', $show['title'] ?? '' ) );
+		// Native tickets: the Events-owned label ("Buy tickets — USD 30.00",
+		// "Sold out", "Cancelled"); an open offer links to the show's checkout.
+		$offer   = is_array( $show['ticket_offer'] ?? null ) ? $show['ticket_offer'] : array();
+		$parts   = array_filter( array( $show['date_display'] ?? '', $show['venue_name'] ?? '', $show['title'] ?? '', $offer['label'] ?? '' ) );
 		$links[] = array(
 			'link_text' => implode( ' — ', $parts ),
-			'link_url'  => $show['permalink'],
+			'link_url'  => ! empty( $offer['url'] ) ? $offer['url'] : $show['permalink'],
 		);
 	}
 	return $links;
@@ -118,6 +121,35 @@ function extrachill_events_upcoming_shows_terms_changed( $object_id, $terms, $tt
 function extrachill_events_upcoming_shows_meta_changed( $meta_id, $post_id ) {
 	if ( 'data_machine_events' === get_post_type( $post_id ) ) {
 		extrachill_events_queue_upcoming_shows_refresh();
+	}
+}
+
+/**
+ * Rebuild these artists' stored Upcoming Shows after their ticket offer changes.
+ *
+ * Ticket sales and refunds write no post meta, so they do not reach the
+ * metadata hooks above. Refreshes run once per owner at shutdown.
+ *
+ * @param string[] $references Artist-profile Link Page owner references.
+ */
+function extrachill_events_queue_upcoming_shows_owner_refresh( array $references ) {
+	static $queued = array();
+	// The refresh hook is added only where this site registered the source.
+	if ( ! function_exists( 'ec_refresh_link_page_sections_for_source' ) || ! has_action( 'extrachill_events_refresh_upcoming_shows', 'extrachill_events_refresh_upcoming_shows' ) ) {
+		return;
+	}
+	foreach ( $references as $reference ) {
+		if ( ! is_string( $reference ) || isset( $queued[ $reference ] ) ) {
+			continue;
+		}
+		$queued[ $reference ] = true;
+		add_action(
+			'shutdown',
+			static function () use ( $reference ) {
+				ec_refresh_link_page_sections_for_source( 'upcoming_events', $reference );
+			},
+			20
+		);
 	}
 }
 

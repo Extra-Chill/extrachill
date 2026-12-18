@@ -111,6 +111,36 @@ final class ArtistShowsCanonicalIdentityTest extends EC_Artist_Platform_TestCase
 		$this->assertSame( 10, $result['upcoming'][0]['event_id'] );
 	}
 
+	public function test_upcoming_rows_show_the_events_ticket_offer(): void {
+		$row = static fn( int $id, string $slug, array $offer = array() ) => array(
+			'event_id'     => $id,
+			'title'        => ucwords( str_replace( '-', ' ', $slug ) ),
+			'permalink'    => "https://events.test/$slug/",
+			'venue_name'   => 'Lo-Fi',
+			'date_iso'     => '2030-06-14T20:00:00+00:00',
+			'date_display' => 'Jun 14',
+			'timing'       => 'upcoming',
+		) + ( $offer ? array( 'ticket_offer' => $offer ) : array() );
+
+		ob_start();
+		ec_render_artist_shows_group(
+			'Upcoming Shows',
+			array(
+				$row( 1, 'open-show', array( 'state' => 'open', 'label' => 'Buy tickets — USD 30.00', 'url' => 'https://events.test/open-show/#buy-tickets' ) ),
+				$row( 2, 'sold-show', array( 'state' => 'sold_out', 'label' => 'Sold out', 'url' => 'https://events.test/sold-show/' ) ),
+				$row( 3, 'cancelled-show', array( 'state' => 'cancelled', 'label' => 'Cancelled', 'url' => 'https://events.test/cancelled-show/' ) ),
+				$row( 4, 'free-show' ),
+			)
+		);
+		$html = (string) ob_get_clean();
+
+		$this->assertStringContainsString( '<a class="button-1 button-small" href="https://events.test/open-show/#buy-tickets">Buy tickets — USD 30.00</a>', $html );
+		$this->assertStringContainsString( '<span class="notice notice-info">Sold out</span>', $html );
+		$this->assertStringContainsString( '<span class="notice notice-info">Cancelled</span>', $html );
+		$this->assertSame( 1, substr_count( $html, 'button-1' ), 'Only the open sale gets a buy button.' );
+		$this->assertSame( 3, substr_count( $html, 'artist-show-ticket' ), 'Shows without native tickets stay plain.' );
+	}
+
 	private function assertPublicShowsAreEmpty( int $artist_term_id ): void {
 		$this->assertFalse( ec_artist_profile_has_shows( 50, $artist_term_id ) );
 

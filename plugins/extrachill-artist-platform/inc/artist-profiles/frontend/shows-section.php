@@ -314,7 +314,8 @@ function ec_render_artist_profile_shows_section( $artist_id, $artist_term_id = 0
  * @param string  $heading Group heading (e.g. "Upcoming Shows").
  * @param array[] $shows   Event rows from the events-by-artist ability. Each is
  *                         a plain array: event_id, title, permalink, venue_name,
- *                         date_iso, date_display, time_display, timing.
+ *                         date_iso, date_display, time_display, timing, and
+ *                         ticket_offer (state, label, url) for native tickets.
  * @return void
  */
 function ec_render_artist_shows_group( $heading, $shows ) {
@@ -336,6 +337,10 @@ function ec_render_artist_shows_group( $heading, $shows ) {
 				$date_iso     = isset( $show['date_iso'] ) ? (string) $show['date_iso'] : '';
 				$event_id     = isset( $show['event_id'] ) ? (int) $show['event_id'] : 0;
 				$is_past      = isset( $show['timing'] ) && 'past' === $show['timing'];
+				$offer        = ! $is_past && isset( $show['ticket_offer'] ) && is_array( $show['ticket_offer'] ) ? $show['ticket_offer'] : array();
+				$offer_state  = isset( $offer['state'] ) ? (string) $offer['state'] : '';
+				$offer_label  = isset( $offer['label'] ) ? (string) $offer['label'] : '';
+				$offer_url    = isset( $offer['url'] ) ? (string) $offer['url'] : '';
 
 				if ( '' === $title || '' === $permalink ) {
 					continue;
@@ -357,6 +362,22 @@ function ec_render_artist_shows_group( $heading, $shows ) {
 							<span class="artist-show-venue"><?php echo esc_html( $venue_name ); ?></span>
 						<?php endif; ?>
 					</div>
+
+					<?php
+					/*
+					 * Native ticket offer, worded by Events ("Buy tickets — USD 30.00",
+					 * "Sold out", "Cancelled"). Only an open sale gets a buy action.
+					 */
+					if ( '' !== $offer_label ) :
+						?>
+						<div class="artist-show-ticket">
+							<?php if ( 'open' === $offer_state && '' !== $offer_url ) : ?>
+								<a class="button-1 button-small" href="<?php echo esc_url( $offer_url ); ?>"><?php echo esc_html( $offer_label ); ?></a>
+							<?php else : ?>
+								<span class="notice notice-info"><?php echo esc_html( $offer_label ); ?></span>
+							<?php endif; ?>
+						</div>
+					<?php endif; ?>
 
 					<?php
 					/*
