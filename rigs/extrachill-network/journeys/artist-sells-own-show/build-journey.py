@@ -264,7 +264,7 @@ steps.append(step('bandmate-joins', ARTIST, login(ARTIST, *BANDMATE) + [
     go('profile', ARTIST), observe('bandmate-show', PAGE), screenshot('16-bandmate-profile'),
 ] + login(SHOP, *BANDMATE) + [
     # Shop manager, or the notice explaining why it is not available.
-    nav(SHOP, '/manage/'), wait('#ec-shop-manager-root, .notice'), settle(2000),
+    nav(SHOP, '/manage/'), wait('#ec-shop-manager-root, .notice >> nth=0'), settle(2000),
     evaluate("[...document.querySelectorAll('[role=tab]')].find(t => t.innerText.includes('Payments'))?.click();"), settle(3000),
     observe('bandmate-money', PAGE), screenshot('17-bandmate-shop'),
 ] + login(EVENTS, *BANDMATE) + [
