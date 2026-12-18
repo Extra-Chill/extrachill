@@ -10,7 +10,7 @@ The independent operator opens the real ticket form and checks that the connecte
 
 The submission goes through the real asynchronous workflow; only inference is replaced. A seeded events editor then publishes it from the real editor; no status is written directly. After that the artist opens **Set up tickets** on their show, picks their artist profile as the seller and saves a $15 offer, and tries to add **Upcoming Shows** to their Link Page. An anonymous phone fan finds the show from the Link Page, the artist profile and the venue's Events listing, and buys two tickets; the provider screen delivers a signed `checkout.session.completed`. The artist then checks the door list and Shop, and invites a bandmate from **Profile Managers**. The bandmate accepts from a test inbox, and the grade checks they can see the show but not the money.
 
-Each skip names the case that blocked it. Known findings are pinned narrowly: [#2614](https://github.com/Extra-Chill/extrachill/issues/2614) (the artist profile lists the show with no ticket button) and [#1689](https://github.com/Extra-Chill/extrachill/issues/1689) (no way for an artist to add Upcoming Shows to their Link Page).
+Each skip names the case that blocked it. Known findings are pinned narrowly: [#2614](https://github.com/Extra-Chill/extrachill/issues/2614) (the artist profile lists the show with no ticket button) [#1689](https://github.com/Extra-Chill/extrachill/issues/1689) (no way for an artist to add Upcoming Shows to their Link Page), [#2671](https://github.com/Extra-Chill/extrachill/issues/2671) (the artist gets the public guest view and sees the sale nowhere) and [#2672](https://github.com/Extra-Chill/extrachill/issues/2672) (a bandmate sees the artist's payout account).
 
 ## Run
 
