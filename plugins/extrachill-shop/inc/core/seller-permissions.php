@@ -12,8 +12,10 @@
  * 2. The `shop` feature must be live for the user's tier
  *    (`ec_feature_available( 'shop' )`).
  * 3. Membership, decided by the seller's owner:
- *    - artist: the Artist membership relationship (`ec_can_manage_artist()`,
- *      which also requires a published artist profile);
+ *    - artist: finance access to the artist (`ec_can_manage_artist_finances()`:
+ *      an active owner of a published artist profile). A bandmate without
+ *      finance access may edit the profile and shows but not the payouts,
+ *      sales or Shop (extrachill#2672);
  *    - venue / promoter: finance authority reported by Events
  *      (`extrachill/get-commerce-seller` → `can_manage_finances`), asked as
  *      the user being checked.
@@ -88,7 +90,7 @@ function extrachill_shop_resolve_seller_permission( int $user_id, array $seller 
 	$denied = new WP_Error( 'cannot_manage_seller', __( 'You do not have access to this seller.', 'extrachill-shop' ), array( 'status' => 403 ) );
 
 	if ( 'artist' === $seller['type'] ) {
-		return function_exists( 'ec_can_manage_artist' ) && ec_can_manage_artist( $user_id, $seller['id'] ) ? true : $denied;
+		return function_exists( 'ec_can_manage_artist_finances' ) && ec_can_manage_artist_finances( $user_id, $seller['id'] ) ? true : $denied;
 	}
 
 	$result = extrachill_shop_execute_owner_ability( 'events', 'extrachill/get-commerce-seller', 'GET', $seller, $user_id );

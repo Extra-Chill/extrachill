@@ -70,6 +70,9 @@ function ec_get_artists_for_user( $user, $admin_override = false ) {
 function ec_can_manage_artist( $user, $artist ) {
 	return 7 === $user && 52 === $artist;
 }
+function ec_can_manage_artist_finances( $user, $artist ) {
+	return ec_can_manage_artist( $user, $artist );
+}
 function ec_get_artist_identity( $by ) {
 	return array( 'name' => 'Far Signal Tour' );
 }

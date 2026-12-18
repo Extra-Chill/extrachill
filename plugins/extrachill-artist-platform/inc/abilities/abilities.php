@@ -34,6 +34,7 @@ require_once __DIR__ . '/handlers/artist-get-links.php';
 require_once __DIR__ . '/handlers/artist-update-links.php';
 require_once __DIR__ . '/handlers/artist-get-permissions.php';
 require_once __DIR__ . '/handlers/artist-get-roster.php';
+require_once __DIR__ . '/handlers/artist-set-member-finance-access.php';
 require_once __DIR__ . '/handlers/artist-list-socials.php';
 require_once __DIR__ . '/handlers/artist-create-social.php';
 require_once __DIR__ . '/handlers/artist-update-social.php';

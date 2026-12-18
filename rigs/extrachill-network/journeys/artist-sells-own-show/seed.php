@@ -79,6 +79,22 @@ foreach ( $pages as $host => $site_pages ) {
 $fixture['bandmate'] = (int) artist_show_require( wp_insert_user( array( 'user_login' => 'signalroombass', 'user_email' => 'signalroombass@example.test', 'user_pass' => 'signalroom-bass-pass-913', 'display_name' => 'Signal Room Bass', 'role' => 'subscriber' ) ) );
 // Signing up joins the community site, and sign-in requires that membership.
 artist_show_require( add_user_to_blog( (int) ec_get_blog_id( 'community' ), $fixture['bandmate'], 'subscriber' ) );
+// The bandmate earlier submitted a show of their own, which editors published.
+// Once they join the band, it is where they could try selling as the artist
+// (extrachill#2672).
+switch_to_blog( $fixture['sites']['events.extrachill.com'] );
+$attrs = wp_json_encode( array( 'startDate' => $fixture['date'], 'endDate' => $fixture['date'], 'startTime' => '21:00', 'venue' => 'Signal Room DIY' ) );
+$fixture['bandmate_event'] = (int) artist_show_require( wp_insert_post( array(
+	'post_type' => 'data_machine_events', 'post_status' => 'publish', 'post_author' => $fixture['bandmate'],
+	'post_title' => 'Signal Room Bass Night', 'post_name' => 'signal-room-bass-night',
+	'post_content' => "<!-- wp:data-machine-events/event-details {$attrs} -->\n<div class=\"wp-block-data-machine-events-event-details\"><p>Late set.</p></div>\n<!-- /wp:data-machine-events/event-details -->",
+	'meta_input' => array( '_datamachine_submitted_by' => $fixture['bandmate'] ),
+), true ) );
+artist_show_require( wp_set_object_terms( $fixture['bandmate_event'], array( $fixture['venue'] ), 'venue' ) );
+if ( function_exists( 'data_machine_events_sync_datetime_meta' ) ) {
+	data_machine_events_sync_datetime_meta( $fixture['bandmate_event'], get_post( $fixture['bandmate_event'] ), false );
+}
+restore_current_blog();
 wp_set_current_user( 0 );
 update_site_option( 'artist_show_fixture', $fixture );
 printf( "EXTRACHILL_JOURNEY_FIXTURE:%s\n", base64_encode( wp_json_encode( $fixture ) ) );

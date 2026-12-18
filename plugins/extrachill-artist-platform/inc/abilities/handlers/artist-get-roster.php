@@ -41,12 +41,14 @@ function extrachill_artist_platform_ability_artist_get_roster( array $input ) {
 				$user_info = get_userdata( $member->ID );
 				if ( $user_info ) {
 					$members[] = array(
-						'id'           => (int) $user_info->ID,
-						'display_name' => $user_info->display_name,
-						'username'     => $user_info->user_login,
-						'email'        => $user_info->user_email,
-						'avatar_url'   => get_avatar_url( $user_info->ID, array( 'size' => 60 ) ),
-						'profile_url'  => function_exists( 'extrachill_get_user_profile_url' )
+						'id'             => (int) $user_info->ID,
+						// Payouts, sales, Shop and ticket selling (extrachill#2672).
+						'finance_access' => function_exists( 'ec_can_manage_artist_finances' ) && ec_can_manage_artist_finances( (int) $user_info->ID, $artist_id ),
+						'display_name'   => $user_info->display_name,
+						'username'       => $user_info->user_login,
+						'email'          => $user_info->user_email,
+						'avatar_url'     => get_avatar_url( $user_info->ID, array( 'size' => 60 ) ),
+						'profile_url'    => function_exists( 'extrachill_get_user_profile_url' )
 							? extrachill_get_user_profile_url( $user_info->ID, $user_info->user_email )
 							: '',
 					);
@@ -82,7 +84,9 @@ function extrachill_artist_platform_ability_artist_get_roster( array $input ) {
 	}
 
 	return array(
-		'members' => $members,
-		'invites' => $invites,
+		'members'             => $members,
+		'invites'             => $invites,
+		// Whether the viewer may give or remove finance access.
+		'can_manage_finances' => function_exists( 'ec_can_manage_artist_finances' ) && ec_can_manage_artist_finances( extrachill_artist_platform_ability_acting_user_id(), $artist_id ),
 	);
 }

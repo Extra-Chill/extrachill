@@ -235,6 +235,16 @@ function extrachill_api_artist_roster_remove_member_handler( WP_REST_Request $re
 		);
 	}
 
+	// A profile manager without finance access cannot remove one who has it
+	// (extrachill#2672): money decisions stay with finance-capable members.
+	if ( function_exists( 'ec_can_manage_artist_finances' ) && ec_can_manage_artist_finances( (int) $user_id, (int) $artist_id ) && ! ec_can_manage_artist_finances( get_current_user_id(), (int) $artist_id ) ) {
+		return new WP_Error(
+			'permission_denied',
+			__( 'Only a manager with finance access can remove a manager who has it.', 'extrachill-api' ),
+			array( 'status' => 403 )
+		);
+	}
+
 	if ( ! function_exists( 'ec_remove_artist_membership' ) ) {
 		return new WP_Error(
 			'not_supported',

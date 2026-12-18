@@ -147,6 +147,12 @@ if ( ! function_exists( 'ec_can_manage_artist' ) ) {
 	}
 }
 
+if ( ! function_exists( 'ec_can_manage_artist_finances' ) ) {
+	function ec_can_manage_artist_finances( $user_id, $artist_id ) {
+		return in_array( $artist_id, ec_get_artists_for_user( $user_id ), true );
+	}
+}
+
 if ( ! function_exists( 'ec_feature_available' ) ) {
 	function ec_feature_available( $feature, $user_id = null ) {
 		return 'shop' === $feature && (bool) ec_get_artists_for_user( $user_id );

@@ -155,7 +155,9 @@ function extrachill_shop_notify_seller( $seller, array $message ) {
  * Look up artist-blog data needed for the notification.
  *
  * Performs a single `switch_to_blog()` to the artist blog to read:
- *   - Roster member emails via `ec_get_linked_members()`
+ *   - Emails of roster members with finance access, via `ec_get_linked_members()`
+ *     and `ec_can_manage_artist_finances()`: order mail is the artist's sales,
+ *     which a bandmate without finance access does not see (extrachill#2672)
  *   - Artist post title via `get_post()`
  *
  * Both reads live on the artist blog, so they're batched into one
@@ -181,11 +183,11 @@ function extrachill_shop_get_artist_notification_data( $artist_id ) {
 	// NOT a mail-routing switch — `ec_send_email()` handles SMTP routing.
 	switch_to_blog( $artist_blog_id );
 	try {
-		if ( function_exists( 'ec_get_linked_members' ) ) {
+		if ( function_exists( 'ec_get_linked_members' ) && function_exists( 'ec_can_manage_artist_finances' ) ) {
 			$members = ec_get_linked_members( $artist_id );
 			$emails  = array();
 			foreach ( $members as $user ) {
-				if ( ! empty( $user->user_email ) ) {
+				if ( ! empty( $user->user_email ) && ec_can_manage_artist_finances( (int) ( $user->ID ?? 0 ), (int) $artist_id ) ) {
 					$emails[] = $user->user_email;
 				}
 			}
