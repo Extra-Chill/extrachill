@@ -635,13 +635,18 @@ function ec_cross_site_verify_signature( int $user_id, int $timestamp, string $s
  * (extrachill#2666): one marker write runs on every internal request, reads
  * included, so a transient storage error (a MariaDB deadlock or lock wait, a
  * SQLite I/O error under the rig's multi-process sandbox) must not read as a
- * forged or replayed assertion. Only an error retries; a clean insert of zero
- * rows is a replay and is never retried. If an errored write did land, the
- * retry sees zero rows and reports a replay, so a retry never admits twice.
+ * forged or replayed assertion.
+ *
+ * A write can report an error and still land (SQLite commits the row, then
+ * fails syncing the journal). Each consumer therefore stores its own random
+ * claim with the expiry ("<expiry>:<claim>"). When a write errors or inserts
+ * nothing, the stored value is read back: only this request's own claim
+ * admits it. Any other value is a replay and is denied at once, so a retry
+ * never admits a second request.
  *
  * @param string $signature Verified signature.
  * @param int    $timestamp Signed timestamp.
- * @return string 'consumed', 'replay' (the marker already exists) or
+ * @return string 'consumed', 'replay' (another request holds the marker) or
  *                'unavailable' (storage kept failing; fail closed).
  */
 function ec_cross_site_consume_internal_signature( string $signature, int $timestamp ): string {
@@ -653,6 +658,7 @@ function ec_cross_site_consume_internal_signature( string $signature, int $times
 
 	$table    = $wpdb->get_blog_prefix( get_main_site_id() ) . 'options';
 	$name     = '_ec_internal_replay_' . hash( 'sha256', $signature );
+	$claim    = sprintf( '%010d', $timestamp + 300 ) . ':' . bin2hex( random_bytes( 16 ) );
 	$attempts = 3;
 	for ( $attempt = 1; ; ++$attempt ) {
 		$inserted = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Unique key is the atomic replay boundary.
@@ -660,31 +666,40 @@ function ec_cross_site_consume_internal_signature( string $signature, int $times
 				'INSERT IGNORE INTO %i (`option_name`, `option_value`, `autoload`) VALUES (%s, %s, %s)',
 				$table,
 				$name,
-				(string) ( $timestamp + 300 ),
+				$claim,
 				'off'
 			)
 		);
-		$failed   = false === $inserted || ! empty( $wpdb->last_error );
-		if ( ! $failed ) {
+		if ( 1 === $inserted && empty( $wpdb->last_error ) ) {
 			break;
 		}
+
+		// Errored, or nothing inserted: whose marker is stored, if any?
+		$stored     = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Must read the replay boundary itself, uncached.
+			$wpdb->prepare( 'SELECT `option_value` FROM %i WHERE `option_name` = %s', $table, $name )
+		);
+		$read_error = ! empty( $wpdb->last_error );
+		if ( ! $read_error && is_string( $stored ) ) {
+			if ( hash_equals( $stored, $claim ) ) {
+				break; // This request's write landed.
+			}
+			return 'replay';
+		}
+		// The read failed, or no marker exists despite the write: retry.
 		if ( $attempt >= $attempts ) {
 			return 'unavailable';
 		}
 		usleep( 50000 * $attempt );
 	}
 
-	if ( 1 !== $inserted ) {
-		return 'replay';
-	}
-
 	// Bounded cleanup of expired markers; never remove a still-valid assertion.
+	// Values start with a fixed-width expiry, so a string comparison orders them.
 	$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Internal replay marker garbage collection.
 		$wpdb->prepare(
-			'DELETE FROM %i WHERE option_name LIKE %s AND CAST(option_value AS UNSIGNED) < %d LIMIT 100',
+			'DELETE FROM %i WHERE option_name LIKE %s AND option_value < %s LIMIT 100',
 			$table,
 			$wpdb->esc_like( '_ec_internal_replay_' ) . '%',
-			time()
+			sprintf( '%010d', time() )
 		)
 	);
 
