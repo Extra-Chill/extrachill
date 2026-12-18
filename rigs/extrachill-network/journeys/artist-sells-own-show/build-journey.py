@@ -143,7 +143,7 @@ def settle(ms=1500):
 
 # What a person reads on the page, plus every link they could follow.
 PAGE = ("({url:location.href,text:(document.querySelector('main')||document.body).innerText.slice(0,4000),"
-        "links:Array.from(document.querySelectorAll('main a[href], .ec-link-page a[href], a.button-1, a.button-2'),a=>({text:a.innerText.trim().slice(0,120),url:a.href})).slice(0,80)})")
+        "links:Array.from(document.querySelectorAll('main a[href], .ec-link-page a[href], .extrch-link-page-container a[href], a.button-1, a.button-2'),a=>({text:a.innerText.trim().slice(0,120),url:a.href})).slice(0,80)})")
 SETUP = '#ec-ticket-setup'
 
 def stripe_boundary(key):
@@ -193,19 +193,17 @@ steps.append(step('artist-sets-up-tickets', EVENTS, login(EVENTS) + [
     observe('tickets-saved', PAGE), screenshot('07-tickets-saved'),
 ]))
 
-# The artist looks for a way to list the show on their Link Page.
+# The artist turns on Upcoming Shows in the Link Page editor (free, nothing to type).
 steps.append(step('artist-lists-show-on-link-page', ARTIST, login(ARTIST) + [
     nav(ARTIST, '/manage-link-page/'), wait('.ec-editor'),
-    evaluate("""const tab = [...document.querySelectorAll('.ec-lpe-tabs [role=tab]')].find(t => /layout/i.test(t.innerText));
-      if (!tab) return; tab.click();
-      const until = async (find) => { const end = Date.now() + 20000; let el; while (!(el = find()) && Date.now() < end) await new Promise(r => setTimeout(r, 200)); return el; };
-      const add = await until(() => [...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Add section' && !b.disabled && !b.closest('fieldset[disabled]')));
-      if (!add) return; add.click();
-      const card = await until(() => [...document.querySelectorAll('.ec-lpe-source-card')].find(c => c.innerText.includes('Upcoming Shows')));
-      if (!card) return; card.click();
-      const connect = await until(() => document.querySelector('.ec-lpe-connect button.button-primary:not([disabled])') || [...document.querySelectorAll('.ec-lpe-section')].find(s => /show/i.test(s.innerText)));
-      if (connect?.matches?.('button')) { connect.click(); await until(() => [...document.querySelectorAll('.ec-lpe-section')].find(s => /show/i.test(s.innerText))); }"""),
-    observe('link-layout', "({url:location.href,tabs:[...document.querySelectorAll('.ec-lpe-tabs [role=tab]')].map(t=>t.innerText.trim()),text:document.querySelector('.ec-editor')?.innerText.slice(0,2500)})"),
+    evaluate("""const until = async (find) => { const end = Date.now() + 20000; let el; while (!(el = find()) && Date.now() < end) await new Promise(r => setTimeout(r, 200)); return el; };
+      const tab = [...document.querySelectorAll('.ec-lpe-tabs [role=tab]')].find(t => /^links$/i.test(t.innerText.trim()));
+      if (tab) tab.click();
+      const row = await until(() => [...document.querySelectorAll('.ec-lpe-source-switch')].find(r => r.innerText.includes('Upcoming Shows') && !r.querySelector('input[disabled]')));
+      if (!row) return;
+      if (!row.querySelector('input[role=switch]').checked) row.querySelector('label').click();
+      await until(() => row.querySelector('input[role=switch]').checked && !/Saving/.test(row.innerText) && /^On/.test(row.querySelector('.ec-lpe-source-switch__status')?.innerText.trim() || ''));"""),
+    observe('link-layout', "({url:location.href,tabs:[...document.querySelectorAll('.ec-lpe-tabs [role=tab]')].map(t=>t.innerText.trim()),switches:[...document.querySelectorAll('.ec-lpe-source-switch')].map(r=>({label:r.querySelector('label')?.innerText.trim(),on:!!r.querySelector('input[role=switch]')?.checked,status:r.querySelector('.ec-lpe-source-switch__status')?.innerText.trim()})),text:document.querySelector('.ec-editor')?.innerText.slice(0,2500)})"),
     screenshot('08-link-page-shows'),
 ]))
 

@@ -108,7 +108,12 @@ function ec_link_page_layout_editor_configuration( $configuration ) {
 	if ( ! is_array( $configuration ) ) {
 		return $configuration;
 	}
-	unset( $configuration['pageLayout'] );
+	unset( $configuration['pageLayout'], $configuration['sourceSections'] );
+	// One-switch sections (such as Upcoming Shows) are free for every owner.
+	$toggles = function_exists( 'ec_link_page_toggle_sources' ) ? array_map( 'ec_link_page_section_source_editor_descriptor', ec_link_page_toggle_sources() ) : array();
+	if ( $toggles ) {
+		$configuration['sourceSections'] = $toggles;
+	}
 	if ( ec_link_page_tabs_available() ) {
 		$configuration['pageLayout'] = array(
 			'presets' => array_map( static fn( $preset ) => $preset['label'], ec_link_page_tab_presets() ),

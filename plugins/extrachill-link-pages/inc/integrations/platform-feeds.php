@@ -16,6 +16,7 @@ function ec_register_link_page_platform_feed_sources() {
 			'icon'        => 'fas fa-ticket',
 			'description' => 'Your upcoming shows from the Extra Chill calendar.',
 			'feed_items'  => 'ec_link_page_shows_feed_items',
+			'connect'     => 'ec_link_page_shows_connect',
 			'order'       => 'upcoming',
 		)
 	);
@@ -164,6 +165,43 @@ function ec_link_page_owner_author_id( $reference ) {
 	 * @param string $reference Owner reference.
 	 */
 	return max( 0, (int) apply_filters( 'ec_link_page_owner_author_id', $author, $reference ) );
+}
+
+/**
+ * Link an artist owner to their Events calendar when Upcoming Shows is added.
+ *
+ * Rendering reads shows through the read-only owner adapter, which never
+ * creates the canonical artist ↔ Events artist mapping. The artist profile's
+ * shows section creates it lazily on its first view, so a Link Page could
+ * stay empty until someone opened the profile. Adding the section is the
+ * owner's explicit, authorized save, so it asks the Events-owned
+ * `events-by-artist` adapter (which owns the mapping rules) to resolve the
+ * artist once. Failure never blocks the save: the section simply stays empty
+ * until Events can resolve the artist.
+ *
+ * @param array $source  Source being saved.
+ * @param array $context Save context with `owner_reference`.
+ * @return array The unchanged source.
+ */
+function ec_link_page_shows_connect( $source, $context ) {
+	$artist_term_id = ec_link_page_feed_artist_term( (string) ( $context['owner_reference'] ?? '' ) );
+	if ( $artist_term_id > 0 && function_exists( 'ec_cross_site_rest_request' ) ) {
+		ec_cross_site_rest_request(
+			'events',
+			'POST',
+			'/wp-abilities/v1/abilities/extrachill-events/events-by-artist/run',
+			array(
+				'body' => array(
+					'input' => array(
+						'artist_term_id' => $artist_term_id,
+						'scope'          => 'upcoming',
+						'limit'          => 1,
+					),
+				),
+			)
+		);
+	}
+	return $source;
 }
 
 /** Read upcoming shows for the page owner through the Events adapter. */
