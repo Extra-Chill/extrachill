@@ -22,6 +22,8 @@ class TicketAbilities {
 	const META_KEY       = '_extrachill_ticket_offer';
 	const CANCELLED_META = '_extrachill_ticket_sales_cancelled';
 	const SELLER_TYPES   = array( 'venue', 'promoter', 'artist' );
+	/** Input flag confirming sales may stop while paid tickets are outstanding (extrachill#2613). */
+	const STOP_SALES_FLAG = 'stop_sales_with_orders';
 
 	/** Maximum number of events in one calendar ticket request. */
 	public const CALENDAR_BATCH_SIZE = 30;
@@ -72,6 +74,21 @@ class TicketAbilities {
 			'ticket_types'       => TicketTypes::types_schema(),
 			// Discount and access codes.
 			'ticket_codes'       => TicketTypes::codes_schema(),
+		);
+	}
+
+	/**
+	 * Ticket fields a save accepts: the offer plus the one-time confirmation
+	 * to stop sales while paid tickets are outstanding, which is never stored.
+	 *
+	 * @return array
+	 */
+	public static function input_fields(): array {
+		return self::fields() + array(
+			self::STOP_SALES_FLAG => array(
+				'type'        => 'boolean',
+				'description' => __( 'Confirm turning ticket sales off while paid tickets are outstanding. Those tickets stay valid and nobody is refunded; use extrachill/cancel-show-ticket-sales to cancel the show and refund buyers. Without it, that save is refused with ticket_sales_outstanding.', 'extrachill-events' ),
+			),
 		);
 	}
 
@@ -214,7 +231,7 @@ class TicketAbilities {
 	/** Authorize the artist-only path for a ticket-only update, not guest list settings. */
 	public static function is_artist_ticket_update( int $user_id, int $event_id, array $input ): bool {
 		return 'artist' === ( $input['ticket_seller']['type'] ?? '' )
-			&& ! array_diff_key( $input, array( 'event' => true ) + self::fields() )
+			&& ! array_diff_key( $input, array( 'event' => true ) + self::input_fields() )
 			&& self::can_set_up_as_artist( $user_id, $event_id );
 	}
 
@@ -309,6 +326,33 @@ class TicketAbilities {
 
 		if ( $malformed || $enabled_unset ) {
 			return new \WP_Error( 'invalid_ticket_offer', 'Enabled tickets require a positive price and a seller.', array( 'status' => 400 ) );
+		}
+
+		// Turning sales off never touches paid tickets: they stay valid and
+		// nobody is refunded. Say so before it happens, and only stop sales
+		// once the seller confirms (extrachill#2613). Cancelling the show and
+		// refunding buyers is a separate action (cancel-show-ticket-sales).
+		if ( ! empty( $current['tickets_enabled'] ) && empty( $settings['tickets_enabled'] ) && empty( $input[ self::STOP_SALES_FLAG ] ) ) {
+			$paid = RsvpPassesTable::paid_ticket_count( $id );
+			if ( $paid > 0 ) {
+				return new \WP_Error(
+					'ticket_sales_outstanding',
+					sprintf(
+						/* translators: %d: paid tickets for the show. */
+						_n(
+							'This show has %d paid ticket. Turning sales off keeps it valid and refunds nobody; it only stops new sales. If the show is cancelled, cancel it and refund buyers from your ticket sales instead. To only stop sales, confirm and save again.',
+							'This show has %d paid tickets. Turning sales off keeps them valid and refunds nobody; it only stops new sales. If the show is cancelled, cancel it and refund buyers from your ticket sales instead. To only stop sales, confirm and save again.',
+							$paid,
+							'extrachill-events'
+						),
+						$paid
+					),
+					array(
+						'status'       => 409,
+						'paid_tickets' => $paid,
+					)
+				);
+			}
 		}
 
 		// Only turning sales on, or moving them to another seller, asks Shop.

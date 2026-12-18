@@ -36,7 +36,7 @@ class EventPerkAbilities {
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
-						...TicketAbilities::fields(),
+						...TicketAbilities::input_fields(),
 						'event'              => array(
 							'type'        => 'string',
 							'description' => __( 'Event post slug or numeric ID.', 'extrachill-events' ),
