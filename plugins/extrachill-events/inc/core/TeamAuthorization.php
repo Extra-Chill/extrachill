@@ -20,6 +20,8 @@ final class TeamAuthorization {
 	public const ACTION_ACCESS_VENUE    = 'access_venue';
 	public const ACTION_MANAGE_MEMBERS  = 'manage_members';
 	public const ACTION_MANAGE_FINANCES = 'manage_finances';
+	/** Work a venue's door: see its shows and open their door lists. Nothing else. */
+	public const ACTION_WORK_DOOR = 'work_door';
 
 	public const ACCESS_CAPABILITY = 'access_events_admin';
 	public const FEATURE           = 'venue_booking';
@@ -47,7 +49,7 @@ final class TeamAuthorization {
 
 	public static function actions( string $team_type ): array {
 		$actions = array(
-			'venue'    => array( self::ACTION_ACCESS_VENUE, self::ACTION_MANAGE_MEMBERS, self::ACTION_MANAGE_FINANCES ),
+			'venue'    => array( self::ACTION_ACCESS_VENUE, self::ACTION_MANAGE_MEMBERS, self::ACTION_MANAGE_FINANCES, self::ACTION_WORK_DOOR ),
 			'promoter' => array( self::ACTION_VERIFY_ORGANIZATION, self::ACTION_REVOKE_ORGANIZATION, self::ACTION_MANAGE_MEMBERS, self::ACTION_ACCESS_PROMOTER ),
 		);
 		return $actions[ $team_type ] ?? array();
@@ -170,6 +172,12 @@ final class TeamAuthorization {
 			return $this->denied( 'venue' );
 		}
 		$is_owner = ! empty( $membership['is_owner'] );
+		if ( self::ACTION_WORK_DOOR === $action ) {
+			// Door staff are plain members, not staff: active membership alone lets
+			// them work this venue's door on web requests. An agent request also
+			// needs the Events capability inside its ceiling, like owner actions.
+			return ! $this->use_execution_principal || self::principal_allows( $user_id, self::ACCESS_CAPABILITY ) ? true : $this->denied( 'venue' );
+		}
 		if ( in_array( $action, array( self::ACTION_ACCESS_VENUE, self::ACTION_MANAGE_FINANCES ), true ) ) {
 			// An active owner can operate this venue without becoming staff. Agent
 			// requests and non-owners still go through the existing feature gate.

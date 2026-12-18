@@ -13,7 +13,7 @@
  */
 import { useEffect, useId, useState } from '@wordpress/element';
 
-const run = ( name, input, read = false ) => {
+export const run = ( name, input, read = false ) => {
 	const path = `/wp-abilities/v1/abilities/extrachill/${ name }/run`;
 	const apiFetch = window.wp.apiFetch;
 	return read

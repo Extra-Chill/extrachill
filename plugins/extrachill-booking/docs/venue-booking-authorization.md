@@ -18,6 +18,12 @@ the existing feature gate and capability ceiling even for owners. Staff and
 administrators can administer venue membership without a membership row, but
 have no override for venue access or finances.
 
+Working the door (`ec_work_venue_door`) needs only an active membership,
+owner or not. Door staff are plain members, so on a normal web request they get
+the Venue Settings Door tab and its door lists without the staff role or the
+rollout, and nothing else: no venue settings, team or finances. Agent execution
+still needs `access_events_admin` inside its capability ceiling.
+
 Recording, listing, and calculating sales evidence require ordinary venue
 access. Finalizing, marking paid, and voiding require finance authority. Paid
 and void writes also revalidate the booking version under lock; payment is

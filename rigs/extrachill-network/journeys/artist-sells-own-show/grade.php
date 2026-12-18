@@ -8,7 +8,6 @@ $seen = get_site_option( 'artist_show_browser', array() );
 $submission = get_site_option( 'artist_show_submission', array() );
 // Known product findings: a pin only matches its own symptom (signature).
 $known_findings = array(
-	'discovery-link-page'      => 1689, // Artists cannot add Upcoming Shows to their Link Page.
 	'artist-sales-and-door'    => 2671, // Artist sellers get the guest view and no ticket sales anywhere.
 );
 // Prerequisites, used only to attribute a skip to the case that blocked it.
@@ -176,8 +175,8 @@ $profile = $page( 'discover-artist-profile' );
 $check( 'discovery-artist-profile', 'The artist profile lists the show with a ticket button.', $own_setup ? ( 0 === $actor( 'discover-artist-profile' ) && $listed( $profile ) && (bool) $cta( $profile ) ) : null, $profile + array( 'shows_section' => $seen['discover-artist-profile']['profile_shows'] ?? null ) );
 $link_page = $page( 'discover-link-page' );
 $layout = $page( 'link-layout' );
-$no_shows_tool = $user_id === $actor( 'link-layout' ) && ! in_array( 'Layout', (array) ( $layout['tabs'] ?? array() ), true );
-$check( 'discovery-link-page', 'The artist can put their shows on their Link Page, and it shows this show with a ticket button.', $own_setup ? ( 0 === $actor( 'discover-link-page' ) && $listed( $link_page ) && (bool) $cta( $link_page ) ) : null, array( 'editor' => $layout, 'public' => $link_page ), $own_setup && $no_shows_tool && ! $listed( $link_page ) );
+$shows_on = in_array( true, array_map( static fn( $row ) => str_contains( (string) ( $row['label'] ?? '' ), 'Upcoming Shows' ) && ! empty( $row['on'] ), (array) ( $layout['switches'] ?? array() ) ), true );
+$check( 'discovery-link-page', 'The artist turns on Upcoming Shows in the Link Page editor, and the Link Page shows this show with a ticket button.', $own_setup ? ( $user_id === $actor( 'link-layout' ) && $shows_on && 0 === $actor( 'discover-link-page' ) && $listed( $link_page ) && (bool) $cta( $link_page ) ) : null, array( 'editor' => $layout, 'public' => $link_page ) );
 
 // Phone checkout: one paid order for this show, sold by the artist's account.
 switch_to_blog( $fixture['sites']['shop.extrachill.com'] );
