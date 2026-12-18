@@ -61,6 +61,8 @@ def step(name, host, actions, admin=False, phone=False, staff=None):
 
 # A solved Turnstile widget leaves this hidden field in its form.
 TOKEN = "const form=FORM;let i=form.querySelector('[name=cf-turnstile-response]');if(!i){i=document.createElement('input');i.type='hidden';i.name='cf-turnstile-response';form.appendChild(i)}i.value='rig-solved-widget-token';"
+# Listing ticket buttons load after the cards; the calendar is aria-busy until then.
+LISTING_READY = evaluate("for (let i = 0; i < 150 && document.querySelector('.data-machine-events-wrapper[aria-busy=\"true\"]'); i++) await new Promise(r => setTimeout(r, 100));")
 seller_picker = "({url:location.href,event:document.querySelector('#ec-ticket-setup-page')?.dataset.eventId,options:Array.from(document.querySelectorAll('#ec-ticket-setup-page select[name=ticket_seller] option'),o=>({value:o.value,text:o.textContent.trim()})),text:document.querySelector('main')?.innerText.slice(0,1500)})"
 steps = [step('artist-onboards-and-submits', LINK, [
     nav(LINK, '/join'), wait('#extrachill_email'),
@@ -210,7 +212,7 @@ steps.append(step('artist-lists-show-on-link-page', ARTIST, login(ARTIST) + [
 steps.append(step('fan-discovers-and-buys', EVENTS, [
     nav(LINK, '/?artist_show=public-link'), observe('discover-link-page', PAGE), screenshot('09-link-page-phone'),
     go('profile', ARTIST), observe('discover-artist-profile', PAGE), screenshot('10-artist-profile-phone'),
-    nav(EVENTS, '/venue/signal-room-diy/'), observe('discover-events-listing', PAGE), screenshot('11-events-listing-phone'),
+    nav(EVENTS, '/venue/signal-room-diy/'), LISTING_READY, observe('discover-events-listing', PAGE), screenshot('11-events-listing-phone'),
     click(f'main a:has-text("{TITLE}") >> nth=0'), wait(f'details:has({CHECKOUT}) summary'),
     stripe_boundary('artist_show'),
     click(f'details:has({CHECKOUT}) summary'),

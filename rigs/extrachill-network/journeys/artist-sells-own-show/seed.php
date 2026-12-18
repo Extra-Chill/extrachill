@@ -77,6 +77,8 @@ foreach ( $pages as $host => $site_pages ) {
 // The bandmate already has an Extra Chill account; joining the artist is the
 // artist's invite and the bandmate's acceptance, both in the browser.
 $fixture['bandmate'] = (int) artist_show_require( wp_insert_user( array( 'user_login' => 'signalroombass', 'user_email' => 'signalroombass@example.test', 'user_pass' => 'signalroom-bass-pass-913', 'display_name' => 'Signal Room Bass', 'role' => 'subscriber' ) ) );
+// Signing up joins the community site, and sign-in requires that membership.
+artist_show_require( add_user_to_blog( (int) ec_get_blog_id( 'community' ), $fixture['bandmate'], 'subscriber' ) );
 wp_set_current_user( 0 );
 update_site_option( 'artist_show_fixture', $fixture );
 printf( "EXTRACHILL_JOURNEY_FIXTURE:%s\n", base64_encode( wp_json_encode( $fixture ) ) );

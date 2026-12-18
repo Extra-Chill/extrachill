@@ -220,6 +220,12 @@ add_action( 'wp_loaded', static function () {
 			$show = artist_show_event();
 			$entry['show'] = $show ? array( 'id' => $show->ID, 'status' => $show->post_status, 'author' => (int) $show->post_author, 'offer' => get_post_meta( $show->ID, '_extrachill_ticket_offer', true ) ) : null;
 		}
+		if ( function_exists( 'ec_artist_shows_gather' ) ) {
+			// What the profile's Shows section reads: the bound artist and its listed shows.
+			$artist = artist_show_artist_id();
+			$term = $artist ? (int) get_post_meta( $artist, '_artist_term_id', true ) : 0;
+			$entry['profile_shows'] = array( 'artist' => $artist, 'term' => $term, 'shows' => $term ? ec_artist_shows_gather( $term ) : null );
+		}
 		$log[ sanitize_key( $data['label'] ?? '' ) ] = $entry;
 		if ( 'submission' === ( $data['label'] ?? '' ) ) {
 			artist_show_drain_mail();

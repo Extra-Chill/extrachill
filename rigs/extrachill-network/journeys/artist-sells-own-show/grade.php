@@ -173,7 +173,7 @@ $listed = static fn( array $value ): bool => str_contains( (string) ( $value['te
 $events_listing = $page( 'discover-events-listing' );
 $check( 'discovery-event-page', 'The venue’s Events listing shows the artist’s show with a ticket button, and the show page offers the price.', $own_setup ? ( 0 === $actor( 'discover-events-listing' ) && $listed( $events_listing ) && (bool) $cta( $events_listing ) && str_contains( $text( 'buyer-offer' ), '15.00' ) ) : null, array( 'listing' => $events_listing, 'offer' => $text( 'buyer-offer' ) ) );
 $profile = $page( 'discover-artist-profile' );
-$check( 'discovery-artist-profile', 'The artist profile lists the show with a ticket button.', $own_setup ? ( 0 === $actor( 'discover-artist-profile' ) && $listed( $profile ) && (bool) $cta( $profile ) ) : null, $profile, $own_setup && $listed( $profile ) && ! $cta( $profile ) );
+$check( 'discovery-artist-profile', 'The artist profile lists the show with a ticket button.', $own_setup ? ( 0 === $actor( 'discover-artist-profile' ) && $listed( $profile ) && (bool) $cta( $profile ) ) : null, $profile + array( 'shows_section' => $seen['discover-artist-profile']['profile_shows'] ?? null ), $own_setup && $listed( $profile ) && ! $cta( $profile ) );
 $link_page = $page( 'discover-link-page' );
 $layout = $page( 'link-layout' );
 $no_shows_tool = $user_id === $actor( 'link-layout' ) && ! in_array( 'Layout', (array) ( $layout['tabs'] ?? array() ), true );
@@ -185,6 +185,10 @@ $sessions = array_filter( get_option( 'ticket_night_sessions', array() ), static
 $session = $sessions ? end( $sessions ) : array();
 $order_id = (int) ( $session['metadata']['order_id'] ?? 0 );
 $order = $order_id ? $wpdb->get_row( $wpdb->prepare( 'SELECT status, total_amount FROM %i WHERE id = %d', $wpdb->prefix . 'wc_orders', $order_id ), ARRAY_A ) : null;
+// Without HPOS tables the order is a shop_order post.
+if ( $order_id && ! $order && 'shop_order' === get_post_type( $order_id ) ) {
+	$order = array( 'status' => get_post_status( $order_id ), 'total_amount' => get_post_meta( $order_id, '_order_total', true ) );
+}
 $order_accounts = $order_id ? $wpdb->get_var( $wpdb->prepare( 'SELECT meta_value FROM %i WHERE order_id = %d AND meta_key = %s', $wpdb->prefix . 'wc_orders_meta', $order_id, '_extrachill_checkout_sessions' ) ) : null;
 $order_accounts = $order_accounts ? maybe_unserialize( $order_accounts ) : ( $order_id ? get_post_meta( $order_id, '_extrachill_checkout_sessions', true ) : array() );
 $order_accounts = is_array( $order_accounts ) ? $order_accounts : array();
