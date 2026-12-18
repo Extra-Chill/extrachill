@@ -318,14 +318,19 @@ class TicketAbilities {
 			$settings['ticket_codes'] = $codes;
 		}
 
-		$malformed     = $settings['ticket_price_minor'] < 0
-			|| $settings['ticket_quantity'] < 0
-			|| ! preg_match( '/^[a-z]{3}$/', (string) $settings['ticket_currency'] );
-		$enabled_unset = $settings['tickets_enabled']
-			&& ( ! TicketTypes::effective( $settings ) || empty( $settings['ticket_seller']['id'] ) );
-
-		if ( $malformed || $enabled_unset ) {
-			return new \WP_Error( 'invalid_ticket_offer', 'Enabled tickets require a positive price and a seller.', array( 'status' => 400 ) );
+		if ( $settings['ticket_price_minor'] < 0 || $settings['ticket_quantity'] < 0 ) {
+			return new \WP_Error( 'invalid_ticket_offer', 'Ticket prices and totals can’t be below zero.', array( 'status' => 400 ) );
+		}
+		if ( ! preg_match( '/^[a-z]{3}$/', (string) $settings['ticket_currency'] ) ) {
+			return new \WP_Error( 'invalid_ticket_offer', 'The ticket currency must be a three-letter code, like usd.', array( 'status' => 400 ) );
+		}
+		// Turning sales on needs something to sell and someone to pay
+		// (extrachill#2602): say which one is missing.
+		if ( $settings['tickets_enabled'] && ! TicketTypes::effective( $settings ) ) {
+			return new \WP_Error( 'invalid_ticket_offer', 'Add a ticket type with a price above zero before turning tickets on. For free entry, use the guest list instead of tickets.', array( 'status' => 400 ) );
+		}
+		if ( $settings['tickets_enabled'] && empty( $settings['ticket_seller']['id'] ) ) {
+			return new \WP_Error( 'invalid_ticket_offer', 'Choose who sells the tickets before turning them on.', array( 'status' => 400 ) );
 		}
 
 		// Turning sales off never touches paid tickets: they stay valid and

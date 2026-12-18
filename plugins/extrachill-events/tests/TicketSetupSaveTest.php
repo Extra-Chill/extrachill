@@ -79,6 +79,19 @@ final class TicketSetupSaveTest extends TestCase {
 		$this->assertArrayNotHasKey( 'stop_sales_with_orders', $confirmed['feedback']['input'], 'A kept draft never pre-confirms.' );
 	}
 
+	/** A $0 price comes back inline exactly as typed, never as a blank or a white page (extrachill#2602). */
+	public function test_zero_price_refusal_keeps_the_typed_price(): void {
+		$result = $this->submit( 'invalid_ticket_types', 'usd', 'zero' );
+		$this->assertSame( 303, $result['status'] );
+		$this->assertStringContainsString( 'ec_ticket_error=invalid_ticket_types', $result['url'] );
+		$this->assertSame( 0, $result['input']['ticket_types'][0]['price_minor'] );
+		$this->assertSame( array( '0' ), $result['feedback']['typed_prices'] );
+		$this->assertStringContainsString( 'class="notice notice-error"', $result['html'] );
+		$this->assertMatchesRegularExpression( '/name="ticket_types\[0\]\[price\]"[^>]* value="0"/', $result['html'] );
+		$this->assertStringContainsString( 'value="Balcony"', $result['html'] );
+		$this->assertStringContainsString( 'name="tickets_enabled" value="1" checked', $result['html'] );
+	}
+
 	/** Prices are typed in the show's currency: dollars become cents, yen stay yen. */
 	public function test_prices_round_trip_in_the_show_currency(): void {
 		$usd = $this->submit( 'invalid_ticket_offer' );
@@ -98,7 +111,7 @@ final class TicketSetupSaveTest extends TestCase {
 	 *
 	 * @param string $code     Ability error code.
 	 * @param string $currency The show's ticket currency.
-	 * @param string $confirm  'confirm' to tick the stop-sales confirmation.
+	 * @param string $confirm  'confirm' to tick the stop-sales confirmation, 'zero' to type a $0 price.
 	 */
 	private function submit( string $code, string $currency = 'usd', string $confirm = '' ): array {
 		$command = escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/fixtures/ticket-setup-save.php' ) . ' ' . escapeshellarg( $code ) . ' ' . escapeshellarg( $currency ) . ' ' . escapeshellarg( $confirm );

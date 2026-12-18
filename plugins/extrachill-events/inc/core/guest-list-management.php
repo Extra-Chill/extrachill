@@ -134,7 +134,8 @@ function extrachill_events_save_ticket_setup( \WP_Ability $ability, array $input
 	$input['tickets_enabled'] = ! empty( $_POST['tickets_enabled'] );
 	$input['ticket_quantity'] = isset( $_POST['ticket_quantity'] ) ? (int) $_POST['ticket_quantity'] : 0;
 	$currency                 = (string) \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id )['ticket_currency'];
-	$input['ticket_types']    = extrachill_events_guest_list_posted_ticket_types( isset( $_POST['ticket_types'] ) ? wp_unslash( $_POST['ticket_types'] ) : array(), $currency ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
+	$typed_prices             = array();
+	$input['ticket_types']    = extrachill_events_guest_list_posted_ticket_types( isset( $_POST['ticket_types'] ) ? wp_unslash( $_POST['ticket_types'] ) : array(), $currency, $typed_prices ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
 	$code_kinds               = array();
 	$input['ticket_codes']    = extrachill_events_guest_list_posted_ticket_codes( isset( $_POST['ticket_codes'] ) ? wp_unslash( $_POST['ticket_codes'] ) : array(), $code_kinds, $currency ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
 	if ( ! $input['ticket_types'] ) {
@@ -163,11 +164,12 @@ function extrachill_events_save_ticket_setup( \WP_Ability $ability, array $input
 			set_transient(
 				$key,
 				array(
-					'code'       => $code,
-					'message'    => $result->get_error_message(),
-					'data'       => (array) $result->get_error_data(),
-					'input'      => array_diff_key( $input, array( \ExtraChillEvents\Abilities\TicketAbilities::STOP_SALES_FLAG => true ) ),
-					'code_kinds' => $code_kinds,
+					'code'         => $code,
+					'message'      => $result->get_error_message(),
+					'data'         => (array) $result->get_error_data(),
+					'input'        => array_diff_key( $input, array( \ExtraChillEvents\Abilities\TicketAbilities::STOP_SALES_FLAG => true ) ),
+					'code_kinds'   => $code_kinds,
+					'typed_prices' => $typed_prices,
 				),
 				30 * MINUTE_IN_SECONDS
 			);
@@ -306,11 +308,12 @@ function extrachill_events_guest_list_posted_minor( $value, string $currency = '
 /**
  * Ticket type rows from the host form. Fully blank rows are spare rows.
  *
- * @param mixed  $rows     Posted `ticket_types` rows.
- * @param string $currency The show's ticket currency.
+ * @param mixed      $rows     Posted `ticket_types` rows.
+ * @param string     $currency The show's ticket currency.
+ * @param array|null $typed    Collects each kept row's price as typed, so a refused form shows it unchanged.
  * @return array[] Types for the set-event-perk ability.
  */
-function extrachill_events_guest_list_posted_ticket_types( $rows, string $currency = 'usd' ): array {
+function extrachill_events_guest_list_posted_ticket_types( $rows, string $currency = 'usd', ?array &$typed = null ): array {
 	$types = array();
 	foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 		if ( ! is_array( $row ) ) {
@@ -331,7 +334,8 @@ function extrachill_events_guest_list_posted_ticket_types( $rows, string $curren
 		if ( '' !== $id ) {
 			$type['id'] = $id;
 		}
-		$types[] = $type;
+		$typed[ count( $types ) ] = is_scalar( $row['price'] ?? '' ) ? trim( sanitize_text_field( (string) ( $row['price'] ?? '' ) ) ) : '';
+		$types[]                  = $type;
 	}
 	return $types;
 }

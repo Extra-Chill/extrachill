@@ -1324,6 +1324,39 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertTrue( TicketAbilities::validate_settings( 10, array( 'ticket_quantity' => 5 ) )['tickets_enabled'] );
 	}
 
+	public function test_zero_or_blank_prices_are_refused_in_plain_words(): void {
+		// The ticket setup form posts a blank price as 0 (extrachill#2602).
+		foreach ( array( 0, -100, null ) as $price ) {
+			$error = TicketAbilities::validate_settings( 10, array(
+				'ticket_types' => array(
+					array(
+						'name'        => 'GA',
+						'price_minor' => $price,
+					),
+				),
+			) );
+			$this->assertSame( 'invalid_ticket_types', $error->get_error_code() );
+			$this->assertSame( 'Give GA a price above zero. For free entry, use the guest list instead of tickets.', $error->get_error_message() );
+		}
+		$this->assertSame( 'Give each ticket type a name.', TicketAbilities::validate_settings( 10, array(
+			'ticket_types' => array(
+				array(
+					'name'        => ' ',
+					'price_minor' => 100,
+				),
+			),
+		) )->get_error_message() );
+		$this->assertStringContainsString( 'Add a ticket type with a price above zero', TicketAbilities::validate_settings( 10, array(
+			'ticket_types'       => array(),
+			'ticket_price_minor' => 0,
+		) )->get_error_message() );
+		$GLOBALS['ticket_meta'][10][ TicketAbilities::META_KEY ]['ticket_seller'] = array(
+			'type' => 'venue',
+			'id'   => 0,
+		);
+		$this->assertSame( 'Choose who sells the tickets before turning them on.', TicketAbilities::validate_settings( 10, array( 'ticket_quantity' => 5 ) )->get_error_message() );
+	}
+
 	public function test_public_settings_hide_codes_and_code_only_types(): void {
 		$this->tiered();
 		$public = TicketAbilities::public_settings( TicketAbilities::settings( 10 ) );

@@ -281,8 +281,19 @@ final class TicketTypes {
 			$name  = is_array( $type ) ? trim( sanitize_text_field( (string) ( $type['name'] ?? '' ) ) ) : '';
 			$price = is_array( $type ) ? ( $type['price_minor'] ?? null ) : null;
 			$qty   = is_array( $type ) ? ( $type['quantity'] ?? 0 ) : 0;
-			if ( '' === $name || mb_strlen( $name ) > 60 || ! is_int( $price ) || $price < 1 || ! is_int( $qty ) || $qty < 0 ) {
-				return self::error( 'invalid_ticket_types', 'Each ticket type needs a name and a price above zero.' );
+			// Say exactly what to fix (extrachill#2602). Paid tickets only:
+			// free entry is the guest list, never a $0 ticket.
+			if ( '' === $name ) {
+				return self::error( 'invalid_ticket_types', 'Give each ticket type a name.' );
+			}
+			if ( mb_strlen( $name ) > 60 ) {
+				return self::error( 'invalid_ticket_types', 'Ticket type names can be up to 60 characters.' );
+			}
+			if ( ! is_int( $price ) || $price < 1 ) {
+				return self::error( 'invalid_ticket_types', sprintf( 'Give %s a price above zero. For free entry, use the guest list instead of tickets.', $name ) );
+			}
+			if ( ! is_int( $qty ) || $qty < 0 ) {
+				return self::error( 'invalid_ticket_types', sprintf( 'The quantity for %s can’t be below zero.', $name ) );
 			}
 			$id = (string) ( $type['id'] ?? '' );
 			if ( '' === $id ) {

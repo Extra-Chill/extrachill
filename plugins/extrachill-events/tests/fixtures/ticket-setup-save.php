@@ -199,6 +199,9 @@ $_POST = array(
 if ( 'ticket_sales_outstanding' === $ticket_error ) {
 	unset( $_POST['tickets_enabled'] );
 }
+if ( 'zero' === ( $argv[3] ?? '' ) ) {
+	$_POST['ticket_types'][0]['price'] = '0';
+}
 if ( $confirmed ) {
 	$_POST['stop_sales_with_orders'] = '1';
 }
