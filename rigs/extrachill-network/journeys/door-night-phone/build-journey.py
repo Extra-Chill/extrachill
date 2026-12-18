@@ -37,6 +37,9 @@ const header=()=>{const c=Q('[data-door-count="all"]');const t=Q('.ec-door-heade
 const sections=()=>QA('[data-door-section]').map(s=>{const c=Q('[data-door-count="section"]',s);return {name:T(Q('.ec-door-section__name',s)),count:T(c),in:c?+c.dataset.in:null,total:c?+c.dataset.total:null,hidden:s.hidden,open:s.open,rows:QA('.ec-door-list__row',s).length}});
 const find=q=>{const i=Q('.ec-door-header__search');if(!i)return false;i.value=q;i.dispatchEvent(new Event('input',{bubbles:true}));return true};
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const armDoor=()=>{if(!window.fetch.__dnp){const f=window.fetch;const w=function(u){if(!String(u&&u.url||u).includes('redeem-event-pass'))return f.apply(this,arguments);window.__dnpSent=(window.__dnpSent||0)+1;const p=f.apply(this,arguments);const d=()=>{window.__dnpDone=(window.__dnpDone||0)+1};p.then(d,d);return p};w.__dnp=1;window.fetch=w}window.__dnpMark=window.__dnpSent||0;return true};
+const doorBusy=()=>QA('.ec-door-list__row').filter(vis).some(r=>QA('.ec-door-list__redeem,[data-door-undo]',r).some(b=>vis(b)&&b.disabled));
+const doorSettle=async ms=>{const t=Date.now();while(Date.now()-t<(ms||30000)){const sent=(window.__dnpSent||0)-(window.__dnpMark||0);const open=(window.__dnpSent||0)-(window.__dnpDone||0);if((sent>0||Date.now()-t>1500)&&open<=0&&!doorBusy()){await sleep(150);if(!doorBusy())return true}await sleep(100)}return false};
 const classesInCss=()=>{const s=new Set();const walk=rules=>{for(const r of rules){if(r.selectorText)(r.selectorText.match(/\.[A-Za-z0-9_-]+/g)||[]).forEach(c=>s.add(c.slice(1)));if(r.cssRules)walk(r.cssRules)}};for(const sh of document.styleSheets){try{walk(sh.cssRules)}catch(e){}}return s};
 const audit=(scope)=>{const root=Q(scope||'main')||document.body;const W=document.documentElement.clientWidth;const over=QA('*',root).filter(e=>vis(e)&&e.getBoundingClientRect().right>W+1&&getComputedStyle(e).position!=='fixed').slice(0,8).map(e=>({tag:e.tagName.toLowerCase(),cls:String(e.className||'').slice(0,80),right:Math.round(e.getBoundingClientRect().right),text:T(e).slice(0,40)}));const taps=QA('a[href],button,input:not([type=hidden]),select,textarea,summary,[role=button],[role=switch]',root).filter(e=>vis(e)&&!e.closest('[hidden]')).map(e=>{const r=e.getBoundingClientRect();return {tag:e.tagName.toLowerCase(),text:(T(e)||e.getAttribute('aria-label')||e.placeholder||e.type||'').slice(0,40),cls:String(e.className||'').slice(0,60),w:Math.round(r.width),h:Math.round(r.height)}}).filter(t=>t.w>0&&(t.h<44||t.w<44));const css=classesInCss();const used=new Set();QA('[class]',root).forEach(e=>String(e.className.baseVal!==undefined?e.className.baseVal:e.className).split(/\s+/).filter(Boolean).forEach(c=>used.add(c)));return {width:W,scrollWidth:document.documentElement.scrollWidth,overflow:document.documentElement.scrollWidth>W+1,overflowing:over,smallTaps:taps,errors:(window.__ecDoorErrors||[]).slice(0,10),unstyledClasses:[...used].filter(c=>!css.has(c)).sort(),dark:matchMedia('(prefers-color-scheme: dark)').matches,bodyBg:getComputedStyle(document.body).backgroundColor}};
 """
@@ -89,15 +92,45 @@ def typed(name):
     return [fill(SEARCH, name), pause(400)]
 
 
+# A door tap is settled (extrachill#2438) once every redeem-event-pass
+# request it sent has answered and no visible row's Check in or Undo is
+# still disabled for an in-flight request. armDoor() counts the requests;
+# it must run on the page before the tap. Bounded at 30s: a tap that never
+# settles is observed as it stands and graded as a finding.
+ARM = js("return armDoor()")
+
+
+def settle(ms=30000):
+    return js(f"return await doorSettle({ms})")
+
+
 def tap_redeem(times=1):
     out = []
     for _ in range(times):
-        out += [{"kind": "click", "selector": REDEEM}, pause(1500)]
+        out += [ARM, {"kind": "click", "selector": REDEEM}, settle()]
     return out
 
 
 # Tap the first visible Check in, if there is one.
-SOFT_REDEEM = "const b=QA('.ec-door-list__row .ec-door-list__redeem').find(vis);if(b)b.click();return !!b"
+SOFT_REDEEM = "armDoor();const b=QA('.ec-door-list__row .ec-door-list__redeem').find(vis);if(b)b.click();return !!b"
+
+def until(cond, ms=30000):
+    """Poll `cond` (a JS expression) every 100ms, up to `ms`."""
+    return js(f"const t=Date.now();while(Date.now()-t<{ms}){{if({cond})return true;await sleep(100)}}return false")
+
+
+# A form post or link that leaves the page (extrachill#2651): mark the page
+# before the tap, then wait for a document without the mark, so nothing is
+# read from the page being left or one still rendering. If no navigation
+# ever starts, the mark drops after 45s and the page is observed as it is.
+LEAVE = "document.documentElement.setAttribute('data-dnp-stale','');setTimeout(()=>document.documentElement.removeAttribute('data-dnp-stale'),45000);"
+
+
+def left(ready="body"):
+    return [
+        {"kind": "waitFor", "selector": "html:not([data-dnp-stale]) " + ready, "timeout": "55s"},
+        {"kind": "waitFor", "waitFor": "load"},
+    ]
 
 
 def step(name, user, actions, viewport="390x844", dark=False, timeout="420s"):
@@ -159,8 +192,8 @@ steps.append(step("door-opens-show", STAFF, [
     pause(500),
     observe("p01-door-tab", DOOR_TAB_SEEN),
     shot("p01-venue-settings-door-tab"),
-    js("const s=QA('[data-door-show]').find(x=>/tonight/i.test(T(x)))||QA('[data-door-show]')[0];const a=s&&Q('a',s);if(a)a.click();return !!a"),
-    pause(3000),
+    js(LEAVE + "const s=QA('[data-door-show]').find(x=>/tonight/i.test(T(x)))||QA('[data-door-show]')[0];const a=s&&Q('a',s);if(a)a.click();return !!a"),
+    *left(),
     observe("p01-from-door-tab", "return {url:location.href,door:!!Q('.ec-door-list'),header:header()}"),
 ], dark=True))
 
@@ -224,22 +257,21 @@ steps.append(step("door-check-in-loop", STAFF, loop, dark=True))
 PHONE_B = "await fetch('/?ec_door_phone_b='+encodeURIComponent({n}),{{credentials:'same-origin'}})"
 dbl = [*nav(DOOR, DOOR_WAIT)]
 dbl += [*typed("Double Tap Dana"),
-        js("const b=Q('.ec-door-list__row:not([style*=\"none\"]) .ec-door-list__redeem');if(!b)return false;b.click();b.click();return true"),
-        pause(2500),
+        js("armDoor();const b=Q('.ec-door-list__row:not([style*=\"none\"]) .ec-door-list__redeem');if(!b)return false;b.click();b.click();return true"),
+        settle(),
         observe("p04-double-tap", "return {row:rowInfo(rowFor('Double Tap Dana')),header:header()}")]
 dbl += [*typed("Venue Regular Pat"),
-        js("const b=rows()[0]&&Q('.ec-door-list__redeem',rows()[0]);if(!b)return false;b.click();b.click();return true"),
-        pause(2500),
+        js("armDoor();const b=rows()[0]&&Q('.ec-door-list__redeem',rows()[0]);if(!b)return false;b.click();b.click();return true"),
+        settle(),
         observe("p04-double-tap-owner-list", "return {row:rowInfo(rows()[0])}")]
 dbl += [*typed("Two Phones Taylor"),
         js(PHONE_B.format(n='"Two Phones Taylor"') + ";return true"),
-        pause(500),
         *tap_redeem(1),
         observe("p04-second-phone", "return {row:rowInfo(rowFor('Two Phones Taylor')),header:header()}"),
         shot("p04-second-phone-already-in")]
 dbl += [*typed("Sam Riviera"),
-        js("const b=rows()[0]&&Q('.ec-door-list__redeem',rows()[0]);await Promise.all([" + PHONE_B.format(n='"Sam Riviera"') + ",Promise.resolve(b&&b.click())]);return true"),
-        pause(2500),
+        js("armDoor();const b=rows()[0]&&Q('.ec-door-list__redeem',rows()[0]);await Promise.all([" + PHONE_B.format(n='"Sam Riviera"') + ",Promise.resolve(b&&b.click())]);return true"),
+        settle(),
         observe("p04-same-moment", "return {row:rowInfo(rowFor('Sam Riviera'))}")]
 steps.append(step("door-double-tap-two-phones", STAFF, dbl, dark=True))
 
@@ -273,7 +305,7 @@ steps.append(step("owner-walk-up", OWNER, [
     observe("p06-walk-up-owner", WALK_UP_SEEN),
     shot("p06-walk-up-owner-offer"),
     js("const b=Q('[data-door-walk-up]');if(b&&vis(b))b.click();return !!b"),
-    pause(3000),
+    until("QA('[data-door-walk-up-result]').some(vis)"),
     observe("p06-walk-up-added", "return {result:QA('[data-door-walk-up-result]').filter(vis).map(T),header:header()}"),
     shot("p06-walk-up-owner-added"),
     *nav(DOOR, DOOR_WAIT),
@@ -287,16 +319,16 @@ steps.append(step("door-bad-network", STAFF, [
     *typed("Network Drop Nina"),
     js("window.__realFetch=window.fetch;window.fetch=(u,o)=>String(u&&u.url||u).includes('redeem-event-pass')?Promise.reject(new TypeError('Failed to fetch')):window.__realFetch(u,o);return true"),
     *tap_redeem(1),
-    pause(1000),
     observe("p08-drop", "return {row:rowInfo(rowFor('Network Drop Nina')),alerts:QA('[role=alert],.notice-error').filter(vis).map(T),header:header()}"),
     shot("p08-network-drop"),
     js("window.fetch=window.__realFetch;return true"),
     *typed("Slow Signal Sid"),
-    js("window.__realFetch=window.fetch;window.fetch=(u,o)=>String(u&&u.url||u).includes('redeem-event-pass')?new Promise(r=>setTimeout(r,6000)).then(()=>window.__realFetch(u,o)):window.__realFetch(u,o);const b=Q('.ec-door-list__redeem',rows()[0]);setTimeout(()=>b&&b.click(),0);return true"),
-    pause(1200),
+    js("window.__realFetch=window.fetch;window.fetch=(u,o)=>String(u&&u.url||u).includes('redeem-event-pass')?new Promise(r=>setTimeout(r,6000)).then(()=>window.__realFetch(u,o)):window.__realFetch(u,o);armDoor();const b=Q('.ec-door-list__redeem',rows()[0]);setTimeout(()=>b&&b.click(),0);return true"),
+    # Pending: the request is out (6s left on it) and the row is busy.
+    until("(window.__dnpSent||0)>(window.__dnpMark||0)&&doorBusy()", 5000),
     observe("p08-slow-pending", "return {row:rowInfo(rowFor('Slow Signal Sid')),busy:QA('button[disabled]',rows()[0]).map(T)}"),
     shot("p08-slow-network-pending"),
-    pause(7000),
+    settle(),
     observe("p08-slow-done", "return {row:rowInfo(rowFor('Slow Signal Sid'))}"),
 ], dark=True))
 
@@ -333,8 +365,8 @@ steps.append(step("owner-setup-phone", OWNER, [
     js(OPEN_ALL + "return true"),
     observe("p11-setup-open", "return {audit:audit('#ec-guest-list-setup'),sections:QA('#ec-guest-list-setup details').map(d=>{const r=d.getBoundingClientRect();return {id:d.id,left:Math.round(r.left),right:Math.round(r.right),width:Math.round(r.width)}})}"),
     shot("p11-setup-all-open", True),
-    js("QA('#ec-guest-list-settings').forEach(d=>d.open=true);const f=Q('#ec-guest-list-management form');const b=f&&Q('button[type=submit],input[type=submit]',f);if(b)b.click();return !!b"),
-    pause(3500),
+    js(LEAVE + "QA('#ec-guest-list-settings').forEach(d=>d.open=true);const f=Q('#ec-guest-list-management form');const b=f&&Q('button[type=submit],input[type=submit]',f);if(b)b.click();return !!b"),
+    *left("#ec-guest-list-setup"),
     observe("p11-saved", "return {url:location.href,open:QA('#ec-guest-list-setup > details[open]').map(d=>d.id),notices:QA('.notice').filter(vis).map(T)}"),
     shot("p11-settings-saved"),
 ]))
@@ -342,7 +374,7 @@ steps.append(step("owner-setup-phone", OWNER, [
 # 12. Import list: paste, photo, Wholly Ticket spreadsheet twice, text file twice.
 def upload(file_js, name, mime):
     return js(
-        "const i=Q('#ec-import-file');if(!i)return false;const d=new DataTransfer();d.items.add(new File([" + file_js + "]," + json.dumps(name) + ",{type:" + json.dumps(mime) + "}));i.files=d.files;"
+        LEAVE + "const i=Q('#ec-import-file');if(!i)return false;const d=new DataTransfer();d.items.add(new File([" + file_js + "]," + json.dumps(name) + ",{type:" + json.dumps(mime) + "}));i.files=d.files;"
         "const f=i.closest('form');(Q('button[type=submit]',f)).click();return true"
     )
 
@@ -351,23 +383,23 @@ PNG = "await new Promise(r=>{const c=document.createElement('canvas');c.width=60
 NOTICE = "return {url:location.href,notices:QA('#ec-import-list .notice, .notice').filter(vis).map(T).slice(0,4),review:(Q('#ec-import-names')||{}).value||''}"
 TXT = json.dumps("Text File Tess\nText File Theo\n")
 imports = [*go("setup", "#ec-import-list"),
-           js("Q('#ec-import-list').open=true;Q('#ec-import-names').value='Walk Up Wendy\\nPaste Paolo +1';Q('#ec-import-names').closest('form').querySelector('button[type=submit]').click();return true"),
-           pause(3500), observe("p12-paste", NOTICE), shot("p12-paste-names"),
+           js(LEAVE + "Q('#ec-import-list').open=true;Q('#ec-import-names').value='Walk Up Wendy\\nPaste Paolo +1';Q('#ec-import-names').closest('form').querySelector('button[type=submit]').click();return true"),
+           *left(), observe("p12-paste", NOTICE), shot("p12-paste-names"),
            *go("setup", "#ec-import-list"), upload(PNG, "IMG_2041.png", "image/png"),
-           pause(4000), observe("p12-photo", NOTICE), shot("p12-photo-of-list")]
+           *left(), observe("p12-photo", NOTICE), shot("p12-photo-of-list")]
 for n in (1, 2):
     imports += [*go("setup", "#ec-import-list"),
                 upload("await (await fetch('/?ec_door_csv=1')).text()", "wholly-ticket-orders.csv", "text/csv"),
-                pause(4000), observe(f"p12-wholly-{n}", NOTICE)]
+                *left(), observe(f"p12-wholly-{n}", NOTICE)]
 imports.append(shot("p12-wholly-reupload"))
 for n in (1, 2):
     imports += [*go("setup", "#ec-import-list"), upload(TXT, "door-names.txt", "text/plain"),
-                pause(3500), observe(f"p12-text-{n}", NOTICE)]
+                *left(), observe(f"p12-text-{n}", NOTICE)]
 imports.append(shot("p12-text-file-twice"))
 steps.append(step("owner-import-list", OWNER, imports))
 
 # 13. Team: add by email, switch someone on, they see it, switch off again.
-SWITCH = "const b=Q('[data-team-member=\"%d\"] button[role=switch]');const was=b?b.getAttribute('aria-checked'):null;if(b)b.click();return was"
+SWITCH = LEAVE + "const b=Q('[data-team-member=\"%d\"] button[role=switch]');const was=b?b.getAttribute('aria-checked'):null;if(b)b.click();return was"
 steps.append(step("owner-team", OWNER, [
     *go("setup", "#ec-guest-list-setup"),
     js("const t=Q('#ec-team');if(t)t.open=true;return !!t"),
@@ -375,11 +407,12 @@ steps.append(step("owner-team", OWNER, [
     shot("p13-team"),
     js("Q('#ec-team').open=true;return true"),
     fill("#ec-team-member-email", "door_night_new@example.invalid"),
+    js(LEAVE + "return true"),
     {"kind": "click", "selector": "#ec-team form:has(#ec-team-member-email) button[type=submit]"},
-    pause(3500),
+    *left(),
     observe("p13-added", "return {url:location.href,notices:QA('.notice').filter(vis).map(T),members:QA('#ec-team [data-team-member]').map(m=>T(m))}"),
     js("Q('#ec-team')&&(Q('#ec-team').open=true);" + SWITCH % OFF),
-    pause(3500),
+    *left(),
     observe("p13-switched-on", "return {notices:QA('.notice').filter(vis).map(T),otto:T(Q('[data-team-member=\"%d\"]'))}" % OFF),
     shot("p13-switched-on"),
 ]))
@@ -396,7 +429,7 @@ steps.append(step("new-staff-added-by-email", NEW, [
 steps.append(step("owner-team-switch-off", OWNER, [
     *go("setup", "#ec-guest-list-setup"),
     js("Q('#ec-team')&&(Q('#ec-team').open=true);" + SWITCH % OFF),
-    pause(3500),
+    *left(),
     observe("p13-switched-off", "return {notices:QA('.notice').filter(vis).map(T),otto:T(Q('[data-team-member=\"%d\"]'))}" % OFF),
 ]))
 steps.append(step("staff-after-switch-off", OFF, [
@@ -410,8 +443,8 @@ steps.append(step("owner-invites-band", OWNER, [
     *go("setup", "#ec-guest-list-setup"),
     js("QA('#ec-guest-list-settings,#ec-bands').forEach(d=>d.open=true);return true"),
     observe("p14-bands-before", "const f=QA('form').find(x=>Q('input[name=action][value=ec_guest_party_invite]',x));return {inviteForm:!!f,where:f?(f.closest('details')||{}).id:null}"),
-    js("const f=QA('form').find(x=>Q('input[name=action][value=ec_guest_party_invite]',x));if(!f)return false;const d=f.closest('details');if(d)d.open=true;Q('input[name=name]',f).value='Little Stranger';Q('input[name=email]',f).value='little-stranger@example.invalid';const a=Q('input[name=allotment]',f);if(a)a.value='4';Q('button[type=submit]',f).click();return true"),
-    pause(3500),
+    js(LEAVE + "const f=QA('form').find(x=>Q('input[name=action][value=ec_guest_party_invite]',x));if(!f)return false;const d=f.closest('details');if(d)d.open=true;Q('input[name=name]',f).value='Little Stranger';Q('input[name=email]',f).value='little-stranger@example.invalid';const a=Q('input[name=allotment]',f);if(a)a.value='4';Q('button[type=submit]',f).click();return true"),
+    *left(),
     observe("p14-invited", "return {url:location.href,notices:QA('.notice').filter(vis).map(T),inviteLinks:QA('input[readonly]').map(i=>i.value).filter(v=>/invite|guest-invite/.test(v)).length}"),
     shot("p14-band-invited"),
 ]))
@@ -419,12 +452,12 @@ steps.append(step("band-phone", None, [
     *go("band"), pause(800),
     observe("p14-band-landing", "return {heading:T(Q('h1')),notices:QA('.notice').filter(vis).map(T),addForm:!!Q('input[name=action][value=ec_guest_party_add]'),audit:audit()}"),
     shot("p14-band-invite-page"),
-    js("const f=Q('input[name=action][value=ec_guest_party_add]');if(!f)return false;const form=f.form;Q('input[name=name]',form).value='Skippy Plus Paige';Q('button[type=submit]',form).click();return true"),
-    pause(3500),
+    js(LEAVE + "const f=Q('input[name=action][value=ec_guest_party_add]');if(!f)return false;const form=f.form;Q('input[name=name]',form).value='Skippy Plus Paige';Q('button[type=submit]',form).click();return true"),
+    *left(),
     observe("p14-band-full", "return {notices:QA('.notice').filter(vis).map(T),addForm:!!Q('input[name=action][value=ec_guest_party_add]'),requestForm:!!Q('input[name=action][value=ec_guest_party_request_spots]'),names:T(Q('#ec-guest-invite-names')&&Q('#ec-guest-invite-names').parentElement)}"),
     shot("p14-band-hits-limit"),
-    js("const f=Q('input[name=action][value=ec_guest_party_request_spots]');if(!f)return false;const form=f.form;const d=form.closest('details');if(d)d.open=true;Q('input[name=spots]',form).value='2';const n=Q('textarea[name=note]',form);if(n)n.value='Two more for the merch crew';Q('button[type=submit]',form).click();return true"),
-    pause(3500),
+    js(LEAVE + "const f=Q('input[name=action][value=ec_guest_party_request_spots]');if(!f)return false;const form=f.form;const d=form.closest('details');if(d)d.open=true;Q('input[name=spots]',form).value='2';const n=Q('textarea[name=note]',form);if(n)n.value='Two more for the merch crew';Q('button[type=submit]',form).click();return true"),
+    *left(),
     observe("p14-band-asked", "return {notices:QA('.notice').filter(vis).map(T)}"),
     shot("p14-band-asks-for-more"),
 ]))
@@ -433,8 +466,8 @@ steps.append(step("band-phone", None, [
 steps.append(step("manager-removes-name", MANAGER, [
     *nav(DOOR, DOOR_WAIT),
     *typed("Remove Me Rachel"),
-    js("window.confirm=()=>true;const r=rows()[0];const m=r&&Q('.ec-door-list__menu',r);if(!m)return false;m.open=true;await sleep(200);const f=Q('form',m);if(f){f.requestSubmit?f.requestSubmit():f.submit()}return true"),
-    pause(4000),
+    js(LEAVE + "window.confirm=()=>true;const r=rows()[0];const m=r&&Q('.ec-door-list__menu',r);if(!m)return false;m.open=true;await sleep(200);const f=Q('form',m);if(f){f.requestSubmit?f.requestSubmit():f.submit()}return true"),
+    *left(),
     observe("p15-removed", "find('Remove Me Rachel');await sleep(300);return {visible:rows().map(rowName),url:location.href}"),
     shot("p15-manager-removed"),
 ]))
@@ -467,22 +500,24 @@ SCAN_RESULT = "return {message:QA('[data-door-scan-result]').filter(vis).map(T),
 # panel), then type the code as a wedge scanner would.
 TAP_SCAN = "const b=Q('[data-door-scan-toggle]');if(b&&vis(b))b.click();return !!b"
 SCAN_PANEL = "const t=Q('[data-door-scan-toggle]');return {toggle:!!t&&vis(t),expanded:t?t.getAttribute('aria-expanded'):null,label:T(t),panel:vis(Q('[data-door-scan-panel]')),field:vis(Q('#ec-door-scan')),checkIn:QA('[data-door-scan] button[type=submit]').some(vis),camera:vis(Q('[data-door-camera]')),cameraError:T(Q('[data-door-camera-error]'))}"
-SUBMIT_SCAN = "const f=Q('[data-door-scan]');const b=f&&Q('button[type=submit]',f);if(b)b.click();return !!b"
+SUBMIT_SCAN = "armDoor();const f=Q('[data-door-scan]');const b=f&&Q('button[type=submit]',f);if(b)b.click();return !!b"
 steps.append(step("door-scan-codes", STAFF, [
     *nav(DOOR, DOOR_WAIT),
     observe("p17-scan-closed", SCAN_PANEL),
     js(TAP_SCAN),
-    pause(1500),
+    until("vis(Q('[data-door-scan-panel]'))", 10000),
     observe("p17-scan-open", SCAN_PANEL),
     shot("p17-scan-open"),
     fill("#ec-door-scan", "WT-1104-1-BC"),
     js(SUBMIT_SCAN),
-    pause(2500),
+    settle(),
+    until("!(Q('[data-door-scan] button[type=submit]')||{}).disabled"),
     observe("p17-scan-barcode", SCAN_RESULT),
     shot("p17-scan-wholly-barcode"),
     fill("#ec-door-scan", "BOGUS-12345"),
     js(SUBMIT_SCAN),
-    pause(2500),
+    settle(),
+    until("!(Q('[data-door-scan] button[type=submit]')||{}).disabled"),
     observe("p17-scan-miss", SCAN_RESULT),
     shot("p17-scan-miss"),
 ], dark=True))
@@ -502,8 +537,8 @@ steps.append(step("door-360", STAFF, [
 # 16. Guest list off mid-night.
 steps.append(step("manager-turns-list-off", MANAGER, [
     *go("setup", "#ec-guest-list-setup"),
-    js("const f=QA('form').find(x=>Q('input[name=action][value=ec_guest_list_toggle]',x));if(!f)return false;const d=f.closest('details');if(d)d.open=true;Q('button[type=submit]',f).click();return true"),
-    pause(3500),
+    js(LEAVE + "const f=QA('form').find(x=>Q('input[name=action][value=ec_guest_list_toggle]',x));if(!f)return false;const d=f.closest('details');if(d)d.open=true;Q('button[type=submit]',f).click();return true"),
+    *left(),
     observe("p16-off", "return {url:location.href,notices:QA('.notice').filter(vis).map(T),state:T(Q('#ec-guest-list-settings form'))}"),
     shot("p16-guest-list-turned-off"),
 ]))
@@ -513,9 +548,9 @@ steps.append(step("door-after-list-off", STAFF, [
     shot("p16-door-after-off"),
     # With the list off a name may be missing (Extra-Chill/extrachill#2386);
     # tap only when there is a Check in button, so the miss is recorded.
-    *typed("Landlord Lou"), js(SOFT_REDEEM), pause(1500),
+    *typed("Landlord Lou"), js(SOFT_REDEEM), settle(),
     observe("p16-owner-list-check-in", "return {row:rowInfo(rows()[0])}"),
-    *typed("Text File Theo"), js(SOFT_REDEEM), pause(1500),
+    *typed("Text File Theo"), js(SOFT_REDEEM), settle(),
     observe("p16-guest-check-in", "return {row:rowInfo(rows()[0])}"),
     shot("p16-check-in-after-off"),
 ], dark=True))
