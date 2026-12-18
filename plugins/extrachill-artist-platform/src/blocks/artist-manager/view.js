@@ -719,6 +719,7 @@ const App = () => {
 					<ShowsTab
 						artistName={ config.userArtists.find( ( item ) => Number( item.id ) === selectedId )?.name || '' }
 						submitUrl={ config.eventsSubmitUrl }
+						ticketSalesUrl={ config.userArtists.find( ( item ) => Number( item.id ) === selectedId )?.ticketSalesUrl || '' }
 					/>
 				) : null;
 			case 'where-to-play': {

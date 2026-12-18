@@ -26,8 +26,12 @@ const PaymentsTab = ( {
 	const needsOnboarding = status && ( ! canReceivePayments || stripeRefresh );
 
 	const showPaymentsNote = seller && connected && ! canReceivePayments;
+	// Artists sell their own shows too (extrachill#2654, #2671).
 	const sellsTickets =
-		seller && ( 'venue' === seller.type || 'promoter' === seller.type );
+		seller &&
+		( 'venue' === seller.type ||
+			'promoter' === seller.type ||
+			'artist' === seller.type );
 
 	return (
 		<Panel className="ec-asm__payments">
@@ -43,6 +47,13 @@ const PaymentsTab = ( {
 					This payout account also receives your ticket sales. Ticket
 					prices are set on each event; ticket payouts and refunds
 					show in your payout dashboard.
+					{ seller.ticket_sales_url && (
+						<>
+							{ ' ' }
+							See buyers and totals for each show on{ ' ' }
+							<a href={ seller.ticket_sales_url }>Ticket sales</a>.
+						</>
+					) }
 				</InlineStatus>
 			) }
 

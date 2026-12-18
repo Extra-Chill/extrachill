@@ -96,6 +96,7 @@ function ec_with_link_page_storage_blog( $callback ) { switch_to_blog( 9 );
 	try { return $callback( 9 ); } finally { restore_current_blog(); } }
 function extrachill_events_queue_upcoming_shows_owner_refresh( array $references ) { $GLOBALS['ticket_listing_log'][] = array( 'refresh', $references ); }
 function extrachill_events_user_can_manage_event( $user, $event ) { return ! empty( $GLOBALS['ticket_event_manager'] ); }
+function extrachill_events_user_hosts_event( $user, $event ) { return ! empty( $GLOBALS['ticket_event_manager'] ); }
 function user_can( $user, $cap ) { return false; }
 function ec_feature_available( $feature, $user ) { return 'shop' === $feature; }
 function ec_get_artists_for_user( $user ) { return $GLOBALS['ticket_artist_memberships'][ $user ] ?? array(); }

@@ -170,8 +170,9 @@ function extrachill_shop_get_manager_state( ?string $requested ): array {
 	}
 
 	foreach ( $sellers as &$seller ) {
-		$seller['storefront_url'] = extrachill_shop_get_seller_store_url( $seller );
-		$seller['manage_url']     = (string) ( $seller['manage_url'] ?? '' );
+		$seller['storefront_url']   = extrachill_shop_get_seller_store_url( $seller );
+		$seller['manage_url']       = (string) ( $seller['manage_url'] ?? '' );
+		$seller['ticket_sales_url'] = extrachill_shop_seller_ticket_sales_url( $seller );
 	}
 	unset( $seller );
 
@@ -199,6 +200,33 @@ function extrachill_shop_seller_owner_manage_url( array $seller, array $canonica
 		return function_exists( 'ec_get_artist_manage_url' ) ? (string) ec_get_artist_manage_url() : '';
 	}
 	return (string) ( $canonical['manage_url'] ?? '' );
+}
+
+/**
+ * Where a seller sees its ticket buyers, refunds and totals (extrachill#2671).
+ *
+ * Ticket orders aren't Shop orders: Events lists them on the seller's own
+ * Tickets screen. Artists get the artist ticket sales page; venues and
+ * promoters get their Tickets tab in Venue Settings.
+ *
+ * @param array $seller `{type, id}` seller reference.
+ * @return string Empty when the Events site is unknown.
+ */
+function extrachill_shop_seller_ticket_sales_url( array $seller ): string {
+	$events = function_exists( 'ec_get_site_url' ) ? rtrim( (string) ec_get_site_url( 'events' ), '/' ) : '';
+	$id     = (int) ( $seller['id'] ?? 0 );
+	if ( '' === $events || $id < 1 ) {
+		return '';
+	}
+	switch ( $seller['type'] ?? '' ) {
+		case 'artist':
+			return $events . '/ticket-sales/?artist=' . $id;
+		case 'venue':
+			return $events . '/venue-settings/?venue_id=' . $id . '#tab-tickets';
+		case 'promoter':
+			return $events . '/venue-settings/?identity=promoter:' . $id;
+	}
+	return '';
 }
 
 /**

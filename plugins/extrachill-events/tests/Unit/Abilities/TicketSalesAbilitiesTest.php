@@ -204,6 +204,29 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$this->assertTrue( $ability->cancel_permission( array( 'event_id' => 9 ) ) );
 		}
 
+		public function test_artist_sales_link_payouts_to_the_artists_shop_manager() {
+			$GLOBALS['ts_impl']['ec_get_shop_manager_url'] = static fn( $seller ) => 'https://shop.test/manage/?seller=' . $seller['type'] . ':' . $seller['id'];
+			if ( ! function_exists( 'ec_get_shop_manager_url' ) ) {
+				eval( "function ec_get_shop_manager_url( ...\$a ) { return ( \$GLOBALS['ts_impl']['ec_get_shop_manager_url'] )( ...\$a ); }" );
+			}
+			$sellers = new class() extends FakeSellers {
+				public $asked = array();
+				public function shop_manager_url( string $type, int $id ): string {
+					$this->asked[] = array( $type, $id );
+					return 'venue-link';
+				}
+			};
+			$ability = new class( $sellers, false ) extends TicketSalesAbilities {
+				public function link( string $type, int $id ): string {
+					return $this->shop_manager_url( $type, $id );
+				}
+			};
+
+			$this->assertSame( 'https://shop.test/manage/?seller=artist:21', $ability->link( 'artist', 21 ) );
+			$this->assertSame( array(), $sellers->asked, 'Artists are not venue or promoter terms.' );
+			$this->assertSame( 'venue-link', $ability->link( 'venue', 5 ) );
+		}
+
 		public function test_cancel_permission_checks_the_shows_seller() {
 			$sellers = new FakeSellers();
 			$ability = $this->cancel_setup( $sellers );

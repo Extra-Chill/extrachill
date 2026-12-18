@@ -316,6 +316,40 @@ describe( 'TicketsTab', () => {
 		expect( container.textContent ).toContain( 'Checked in' );
 	} );
 
+	it( 'lists an artist’s own shows with a door list link', async () => {
+		apiFetch.mockResolvedValue( {
+			events: [
+				{
+					...show( [ paid ] ),
+					door_url: 'https://events.test/late-show/guest-list/',
+				},
+			],
+		} );
+		await mount( { type: 'artist', id: 21 } );
+
+		expect( apiFetch ).toHaveBeenCalledWith( {
+			path: '/wp-abilities/v1/abilities/extrachill/list-seller-ticket-sales/run?input%5Btype%5D=artist&input%5Bid%5D=21',
+			method: 'GET',
+		} );
+		expect( getSellerSalesTotals ).toHaveBeenCalledWith( {
+			type: 'artist',
+			id: 21,
+		} );
+		expect( container.textContent ).toContain( 'Ada' );
+		const door = [ ...container.querySelectorAll( 'a' ) ].find(
+			( link ) => link.textContent === 'Door list'
+		);
+		expect( door.getAttribute( 'href' ) ).toBe(
+			'https://events.test/late-show/guest-list/'
+		);
+	} );
+
+	it( 'tells an artist with no ticketed shows where to set them up', async () => {
+		apiFetch.mockResolvedValue( { events: [] } );
+		await mount( { type: 'artist', id: 21 } );
+		expect( container.textContent ).toContain( 'choose Set up tickets' );
+	} );
+
 	it( 'refunds through the Events route after confirmation, then reloads', async () => {
 		apiFetch
 			.mockResolvedValue( { events: [ show( [ paid ] ) ] } )

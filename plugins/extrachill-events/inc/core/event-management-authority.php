@@ -17,7 +17,12 @@
  *  - an active member of the event's promoter organization or venue team
  *    (ec_access_promoter, VenueMembershipRepository) — the
  *    organizing team, whether or not they hold edit_post on this specific
- *    post.
+ *    post; or
+ *  - a finance member of the artist who sells the show's tickets (offer
+ *    seller `artist:<id>`), so an artist who sells their own show can work
+ *    its door like door staff (extrachill#2671). Only that show: no venue
+ *    or promoter access, and no guest list setup
+ *    (extrachill_events_user_hosts_event()).
  *
  * No new role system.
  *
@@ -56,6 +61,24 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return bool
  */
 function extrachill_events_user_can_manage_event( int $user_id, int $event_id ): bool {
+	return extrachill_events_user_hosts_event( $user_id, $event_id )
+		|| extrachill_events_user_sells_event_as_artist( $user_id, $event_id );
+}
+
+/**
+ * Whether a user hosts an event: a network admin, someone with edit_post on
+ * it, or an active member of its promoter organization or venue team.
+ *
+ * The narrower half of extrachill_events_user_can_manage_event(), without
+ * the show's artist seller. Guest list and perk configuration use it, so an
+ * artist who sells the show works its door but doesn't set the venue's
+ * guest list up.
+ *
+ * @param int $user_id  Candidate user ID.
+ * @param int $event_id Event post ID.
+ * @return bool
+ */
+function extrachill_events_user_hosts_event( int $user_id, int $event_id ): bool {
 	if ( $user_id < 1 ) {
 		return false;
 	}
@@ -96,6 +119,32 @@ function extrachill_events_user_can_manage_event( int $user_id, int $event_id ):
 	}
 
 	return false;
+}
+
+/**
+ * Whether the user manages the money of the artist who sells this show's
+ * tickets (extrachill#2671).
+ *
+ * The offer's seller is only ever set to `artist:<id>` by someone with
+ * finance access to that artist (TicketAbilities::validate_settings()), and
+ * the same rule decides here: a bandmate without finance access is not the
+ * seller (extrachill#2672).
+ *
+ * @param int $user_id  Candidate user ID.
+ * @param int $event_id Event post ID.
+ * @return bool
+ */
+function extrachill_events_user_sells_event_as_artist( int $user_id, int $event_id ): bool {
+	if ( $user_id < 1 || $event_id < 1 || ! class_exists( '\\ExtraChillEvents\\Abilities\\TicketAbilities' ) ) {
+		return false;
+	}
+	$post = get_post( $event_id );
+	if ( ! $post || 'data_machine_events' !== $post->post_type ) {
+		return false;
+	}
+	$seller = \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id )['ticket_seller'] ?? array();
+	return 'artist' === ( $seller['type'] ?? '' ) && (int) ( $seller['id'] ?? 0 ) > 0
+		&& \ExtraChillEvents\Abilities\TicketAbilities::can_manage_artist_seller( $user_id, (int) $seller['id'] );
 }
 
 /**

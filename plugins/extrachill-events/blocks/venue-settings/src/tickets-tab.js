@@ -263,6 +263,14 @@ function ShowSales( {
 				emptyMessage="No tickets sold yet."
 			/>
 			<p>
+				{ event.door_url && (
+					<a
+						className="button-2 button-small"
+						href={ event.door_url }
+					>
+						Door list
+					</a>
+				) }{ ' ' }
 				{ event.manage_url && (
 					<a
 						className="button-tertiary button-small"
@@ -289,7 +297,8 @@ function ShowSales( {
 }
 
 /**
- * Ticket sales for a venue or promoter seller, with refunds until check-in.
+ * Ticket sales for a venue, promoter or artist seller, with refunds until
+ * check-in.
  *
  * @param {Object} props        Component props.
  * @param {Object} props.seller `{ type, id }` seller.
@@ -451,8 +460,9 @@ export function TicketsTab( { seller } ) {
 			<Status state={ status } />
 			{ events.length === 0 && ! status && (
 				<InlineStatus tone="info">
-					No ticketed shows yet. Turn on tickets in a show&apos;s
-					guest list panel.
+					{ seller.type === 'artist'
+						? 'No ticketed shows yet. Open your show on Extra Chill Events and choose Set up tickets.'
+						: 'No ticketed shows yet. Turn on tickets in a show’s guest list panel.' }
 				</InlineStatus>
 			) }
 			{ events.map( ( event ) => (

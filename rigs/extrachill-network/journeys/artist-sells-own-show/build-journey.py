@@ -238,9 +238,20 @@ steps.append(step('fan-discovers-and-buys', EVENTS, [
     wait('text=Your tickets are on the way'), observe('buyer-return', PAGE), screenshot('12-phone-paid'),
 ], phone=True))
 
+# Shop totals load after the sales list; wait for them before reading the page.
+TOTALS_SETTLED = evaluate("const end = Date.now() + 45000; while (document.querySelector('[data-sales-totals=\"loading\"]') && Date.now() < end) await new Promise(r => setTimeout(r, 250));")
+
+# The artist follows their own links: Manage Artist > Shows > See ticket sales,
+# then the show's Door list (extrachill#2671).
 steps.append(step('artist-sees-sales-and-door', EVENTS, login(EVENTS) + [
     go('show'), observe('artist-show-after-sale', PAGE),
-    go('door'), settle(), observe('artist-door', PAGE), screenshot('13-artist-door'),
+] + login(ARTIST) + [
+    nav(ARTIST, '/manage-artist/'), click("[role=tab]:has-text('Shows')"),
+    wait("a:has-text('See ticket sales')"), click("a:has-text('See ticket sales')"),
+    wait('.ec-venue-settings__root h3, main .notice'), TOTALS_SETTLED,
+    observe('artist-ticket-sales', PAGE), screenshot('13-artist-ticket-sales'),
+    click("main a:text-is('Door list') >> nth=0"), settle(),
+    observe('artist-door', PAGE), screenshot('13-artist-door'),
 ] + login(SHOP) + [
     nav(SHOP, '/manage/'), wait('#ec-shop-manager-root'),
     click("[role=tab]:has-text('Orders')"), settle(3000), observe('artist-shop-orders', PAGE),

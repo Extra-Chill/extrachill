@@ -45,6 +45,14 @@ final class SellerStorefrontTest extends TestCase {
 		$this->assertSame( '', extrachill_shop_get_seller_store_url( array( 'type' => 'label', 'id' => 3, 'slug' => 'x' ) ) );
 	}
 
+	public function test_ticket_sales_live_on_each_sellers_events_screen(): void {
+		$this->assertSame( 'https://events.extrachill.com/ticket-sales/?artist=9', extrachill_shop_seller_ticket_sales_url( array( 'type' => 'artist', 'id' => 9 ) ) );
+		$this->assertSame( 'https://events.extrachill.com/venue-settings/?venue_id=1524#tab-tickets', extrachill_shop_seller_ticket_sales_url( array( 'type' => 'venue', 'id' => 1524 ) ) );
+		$this->assertSame( 'https://events.extrachill.com/venue-settings/?identity=promoter:12', extrachill_shop_seller_ticket_sales_url( array( 'type' => 'promoter', 'id' => 12 ) ) );
+		$this->assertSame( '', extrachill_shop_seller_ticket_sales_url( array( 'type' => 'label', 'id' => 3 ) ) );
+		$this->assertSame( '', extrachill_shop_seller_ticket_sales_url( array( 'type' => 'artist', 'id' => 0 ) ) );
+	}
+
 	public function test_slug_is_filled_from_public_identity_when_missing(): void {
 		$this->lofi_owner();
 		$this->assertSame(

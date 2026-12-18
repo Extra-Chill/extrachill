@@ -204,9 +204,10 @@ class EventPerkAbilities {
 	}
 
 	/**
-	 * Authorize perk configuration for event managers. Artist submitters have
-	 * a separate, ticket-only path; seller finance authority is checked when
-	 * validating the ticket settings.
+	 * Authorize perk configuration for the event's hosts. Artist submitters
+	 * have a separate, ticket-only path; seller finance authority is checked
+	 * when validating the ticket settings. An artist who sells the show works
+	 * its door but doesn't configure the guest list (extrachill#2671).
 	 *
 	 * @param array $input Ability input.
 	 * @return bool|\WP_Error
@@ -217,12 +218,12 @@ class EventPerkAbilities {
 			return new \WP_Error( 'event_not_found', __( 'The event could not be found.', 'extrachill-events' ), array( 'status' => 404 ) );
 		}
 
-		if ( ! function_exists( 'extrachill_events_user_can_manage_event' ) ) {
+		if ( ! function_exists( 'extrachill_events_user_hosts_event' ) ) {
 			return new \WP_Error( 'event_perk_authority_unavailable', __( 'Event management authority is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
 		}
 
 		$user_id = get_current_user_id();
-		if ( extrachill_events_user_can_manage_event( $user_id, $post->ID ) || TicketAbilities::is_artist_ticket_update( $user_id, $post->ID, $input ) ) {
+		if ( extrachill_events_user_hosts_event( $user_id, $post->ID ) || TicketAbilities::is_artist_ticket_update( $user_id, $post->ID, $input ) ) {
 			return true;
 		}
 

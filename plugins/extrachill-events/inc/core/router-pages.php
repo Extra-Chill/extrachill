@@ -12,6 +12,8 @@
  *                when they have events. This lives at the taxonomy's own base
  *                slug rather than an invented route.
  *   /venue-settings/ — authenticated venue onboarding and settings app.
+ *   /ticket-sales/ — an artist's ticket buyers, refunds and totals
+ *                (extrachill#2671), on the same app as the venue Tickets tab.
  *   /where-to-play/ — free "Where should my band play?" lookup (#2251).
  *
  * Implemented with rewrite rules + the extrachill_template_archive override,
@@ -35,10 +37,11 @@ function extrachill_events_router_rewrite_rules() {
 		return;
 	}
 
-	add_rewrite_tag( '%ec_events_router%', '(all|venue-settings|where-to-play)' );
+	add_rewrite_tag( '%ec_events_router%', '(all|venue-settings|ticket-sales|where-to-play)' );
 	add_rewrite_rule( '^all/?$', 'index.php?ec_events_router=all', 'top' );
 	add_rewrite_rule( '^all/page/([0-9]{1,})/?$', 'index.php?ec_events_router=all&paged=$matches[1]', 'top' );
 	add_rewrite_rule( '^venue-settings/?$', 'index.php?ec_events_router=venue-settings', 'top' );
+	add_rewrite_rule( '^ticket-sales/?$', 'index.php?ec_events_router=ticket-sales', 'top' );
 	add_rewrite_rule( '^where-to-play/?$', 'index.php?ec_events_router=where-to-play', 'top' );
 
 	if ( extrachill_events_location_directory_enabled() ) {
@@ -76,6 +79,11 @@ function extrachill_events_is_venue_settings_page(): bool {
 	return ec_is_events_site() && 'venue-settings' === extrachill_events_get_router_query_var( 'ec_events_router' );
 }
 
+/** Whether the current request is the artist ticket sales page. */
+function extrachill_events_is_ticket_sales_page(): bool {
+	return ec_is_events_site() && 'ticket-sales' === extrachill_events_get_router_query_var( 'ec_events_router' );
+}
+
 /** Whether the current request is the "Where should my band play?" page. */
 function extrachill_events_is_where_to_play_page(): bool {
 	return ec_is_events_site() && 'where-to-play' === extrachill_events_get_router_query_var( 'ec_events_router' );
@@ -100,7 +108,7 @@ function extrachill_events_location_directory_enabled(): bool {
  * flush-once mechanism, not one per route.
  */
 function extrachill_events_maybe_flush_router_rewrites(): void {
-	$rewrite_version = '12';
+	$rewrite_version = '13';
 	if ( get_option( 'extrachill_events_router_rewrite_version' ) === $rewrite_version ) {
 		return;
 	}
@@ -183,7 +191,7 @@ function extrachill_events_is_location_index(): bool {
  * @return bool
  */
 function extrachill_events_is_router_page(): bool {
-	return extrachill_events_is_all_events_page() || extrachill_events_is_location_index() || extrachill_events_is_venue_settings_page() || extrachill_events_is_where_to_play_page();
+	return extrachill_events_is_all_events_page() || extrachill_events_is_location_index() || extrachill_events_is_venue_settings_page() || extrachill_events_is_ticket_sales_page() || extrachill_events_is_where_to_play_page();
 }
 
 /**
@@ -197,7 +205,7 @@ function extrachill_events_query_is_router_page( $query ): bool {
 		return false;
 	}
 
-	if ( in_array( $query->get( 'ec_events_router', '' ), array( 'all', 'venue-settings', 'where-to-play' ), true ) ) {
+	if ( in_array( $query->get( 'ec_events_router', '' ), array( 'all', 'venue-settings', 'ticket-sales', 'where-to-play' ), true ) ) {
 		return true;
 	}
 
@@ -224,7 +232,7 @@ function extrachill_events_router_template( string $template ): string {
 		return EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/templates/location-directory.php';
 	}
 
-	if ( extrachill_events_is_venue_settings_page() ) {
+	if ( extrachill_events_is_venue_settings_page() || extrachill_events_is_ticket_sales_page() ) {
 		return EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/templates/venue-settings.php';
 	}
 
@@ -291,6 +299,8 @@ function extrachill_events_router_title( array $parts ): array {
 		$parts['title'] = __( 'Live Music by Location', 'extrachill-events' );
 	} elseif ( extrachill_events_is_venue_settings_page() ) {
 		$parts['title'] = __( 'Venue Settings', 'extrachill-events' );
+	} elseif ( extrachill_events_is_ticket_sales_page() ) {
+		$parts['title'] = __( 'Ticket Sales', 'extrachill-events' );
 	} elseif ( extrachill_events_is_where_to_play_page() ) {
 		$parts['title'] = __( 'Where Should My Band Play?', 'extrachill-events' );
 	}

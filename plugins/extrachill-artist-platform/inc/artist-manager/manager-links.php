@@ -126,6 +126,25 @@ function extrachill_artist_platform_manager_where_to_play_prefill( int $artist_i
 }
 
 /**
+ * Where a member with finance access sees the artist's ticket buyers and
+ * door lists (extrachill#2671): the Events ticket sales page.
+ *
+ * Empty for members without finance access (extrachill#2672); the page and
+ * its sales list check the same thing again.
+ *
+ * @param int $artist_id Artist profile ID.
+ * @param int $user_id   Member user ID.
+ * @return string
+ */
+function extrachill_artist_platform_ticket_sales_url( int $artist_id, int $user_id ): string {
+	if ( $artist_id < 1 || $user_id < 1 || ! function_exists( 'ec_can_manage_artist_finances' ) || ! ec_can_manage_artist_finances( $user_id, $artist_id ) ) {
+		return '';
+	}
+	$events = function_exists( 'ec_get_site_url' ) ? untrailingslashit( (string) ec_get_site_url( 'events' ) ) : '';
+	return '' === $events ? '' : $events . '/ticket-sales/?artist=' . $artist_id;
+}
+
+/**
  * Manager selection state for a user: switcher artists, selected profile,
  * initial tab, and the "Where to play" prefill per managed profile.
  *
@@ -174,6 +193,10 @@ function extrachill_artist_platform_manager_state( int $user_id, array $query ):
 		$prefill = extrachill_artist_platform_manager_where_to_play_prefill( (int) $artist_id, $user_id );
 		if ( ! is_wp_error( $prefill ) ) {
 			$entry['whereToPlay'] = $prefill;
+		}
+		$ticket_sales = extrachill_artist_platform_ticket_sales_url( (int) $artist_id, $user_id );
+		if ( '' !== $ticket_sales ) {
+			$entry['ticketSalesUrl'] = $ticket_sales;
 		}
 		$state['userArtists'][] = $entry;
 	}
