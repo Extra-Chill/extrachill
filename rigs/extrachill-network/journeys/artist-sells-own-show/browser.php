@@ -27,6 +27,19 @@ add_filter( 'ticket_night_stripe_fixture_response', static function ( $response,
 	if ( 'POST /v1/account_links' === $request && ARTIST_SHOW_ACCOUNT === ( $params['account'] ?? '' ) ) {
 		return array( 'object' => 'account_link', 'url' => home_url( '/?artist_show=provider' ), 'expires_at' => time() + 300 );
 	}
+	// The artist's own ticket sale: record the session like the shared fake,
+	// but send the buyer to this journey's local provider screen.
+	if ( 'POST /v1/checkout/sessions' === $request && 'artist' === ( $params['metadata']['seller_type'] ?? '' ) && artist_show_artist_id() && artist_show_artist_id() === (int) ( $params['metadata']['seller_id'] ?? 0 ) ) {
+		$sessions = get_option( 'ticket_night_sessions', array() );
+		$id = 'cs_ticket_night_' . ( count( $sessions ) + 1 );
+		$session = array( 'id' => $id, 'object' => 'checkout.session', 'created' => time(), 'status' => 'open', 'payment_status' => 'unpaid', 'payment_intent' => 'pi_' . $id );
+		$session += array_intersect_key( $params, array_flip( array( 'metadata', 'customer_email', 'expires_at', 'success_url', 'cancel_url', 'line_items', 'payment_intent_data' ) ) );
+		// Keep HTTPS through the rig's REST URL downgrade; route-host forwards it to the sandbox.
+		$session['url'] = 'https://' . wp_parse_url( home_url(), PHP_URL_HOST ) . ':443/?artist_show=checkout&session=' . $id;
+		$sessions[ $id ] = $session;
+		update_option( 'ticket_night_sessions', $sessions, false );
+		return $session;
+	}
 	return $response;
 }, 10, 3 );
 
@@ -38,31 +51,158 @@ add_action( 'extrachill_event_submission', static function ( $submission, $job )
 	}
 }, 10, 2 );
 
-function artist_show_drain_mail(): void {
+/**
+ * The rig has no dependable async cron. Run this site's pending actions for
+ * the given hooks inside action_scheduler_run_queue, as the real queue runner
+ * would (Data Machine authorizes system mail only there), without letting the
+ * stock runner claim unrelated work.
+ */
+function artist_show_drain( array $hooks, string $group = '' ): int {
 	if ( ! function_exists( 'as_get_scheduled_actions' ) || ! class_exists( 'ActionScheduler_QueueRunner' ) ) {
-		return;
+		return 0;
 	}
+	global $wp_filter;
 	$runner = ActionScheduler_QueueRunner::instance();
-	$core = array( $runner, 'run' );
-	$priority = has_action( 'action_scheduler_run_queue', $core );
-	if ( false !== $priority ) {
-		remove_action( 'action_scheduler_run_queue', $core, $priority );
-	}
-	$drain = static function () use ( $runner ) {
-		foreach ( as_get_scheduled_actions( array( 'hook' => 'datamachine_send_email_worker', 'group' => 'data-machine-email', 'status' => 'pending', 'per_page' => 20 ), 'ids' ) as $id ) {
-			$runner->process_action( $id, 'Artist sells own show' );
+	$processed = 0;
+	$drain = static function () use ( $runner, $hooks, $group, &$processed ) {
+		for ( $pass = 0; $pass < 5; ++$pass ) {
+			$found = false;
+			foreach ( $hooks as $hook ) {
+				$query = array( 'hook' => $hook, 'status' => 'pending', 'per_page' => 20 ) + ( '' === $group ? array() : array( 'group' => $group ) );
+				foreach ( as_get_scheduled_actions( $query, 'ids' ) as $id ) {
+					$runner->process_action( $id, 'Artist sells own show' );
+					++$processed;
+					$found = true;
+				}
+			}
+			if ( ! $found ) {
+				break;
+			}
 		}
 	};
+	$callbacks = $wp_filter['action_scheduler_run_queue'] ?? null;
+	unset( $wp_filter['action_scheduler_run_queue'] );
 	add_action( 'action_scheduler_run_queue', $drain );
 	try {
 		do_action( 'action_scheduler_run_queue', 'Artist sells own show' );
 	} finally {
-		remove_action( 'action_scheduler_run_queue', $drain );
-		if ( false !== $priority ) {
-			add_action( 'action_scheduler_run_queue', $core, $priority );
+		unset( $wp_filter['action_scheduler_run_queue'] );
+		if ( null !== $callbacks ) {
+			$wp_filter['action_scheduler_run_queue'] = $callbacks;
 		}
 	}
+	return $processed;
 }
+
+function artist_show_drain_mail(): void {
+	artist_show_drain( array( 'datamachine_send_email_worker' ), 'data-machine-email' );
+}
+
+/** The artist's submitted show, in review or published. */
+function artist_show_event(): ?WP_Post {
+	$posts = get_posts( array( 'post_type' => 'data_machine_events', 'post_status' => array( 'pending', 'draft', 'publish' ), 'title' => ARTIST_SHOW_TITLE, 'numberposts' => 1 ) );
+	return $posts[0] ?? null;
+}
+
+/** The new artist's profile, once they have made exactly one. */
+function artist_show_artist_id(): int {
+	$user = get_user_by( 'email', ARTIST_SHOW_EMAIL );
+	$artists = $user && function_exists( 'ec_get_artists_for_user' ) ? ec_get_artists_for_user( $user->ID ) : array();
+	return count( $artists ) === 1 ? (int) reset( $artists ) : 0;
+}
+
+add_action( 'plugins_loaded', static function () {
+	if ( ! get_site_option( 'artist_show_fixture' ) ) {
+		return;
+	}
+	// No cron in the rig: once the submission request returns, drain only the
+	// workflow steps it queued, as WP-Cron's queue runner would (no browser user).
+	add_filter( 'rest_post_dispatch', static function ( $response, $server, $request ) {
+		if ( '/extrachill/v1/event-submissions' !== $request->get_route() || ARTIST_SHOW_TITLE !== $request->get_param( 'event_title' ) ) {
+			return $response;
+		}
+		$job_id = (int) ( $response->get_data()['job_id'] ?? 0 );
+		$evidence = array( 'actor' => get_current_user_id(), 'status' => $response->get_status(), 'job_id' => $job_id );
+		if ( $job_id && function_exists( 'as_get_scheduled_actions' ) && class_exists( 'ActionScheduler_QueueRunner' ) ) {
+			$runner = ActionScheduler_QueueRunner::instance();
+			$processed = array();
+			$drain = static function () use ( $job_id, $runner, &$processed ) {
+				$available = static fn( $value, $provider ) => 'openai' === $provider ? true : $value;
+				add_filter( 'datamachine_wp_ai_client_availability', $available, 10, 2 );
+				try {
+					for ( $i = 0; $i < 5; ++$i ) {
+						$found = false;
+						foreach ( as_get_scheduled_actions( array( 'hook' => 'datamachine_execute_step', 'group' => 'data-machine', 'status' => 'pending', 'per_page' => 20 ) ) as $id => $action ) {
+							if ( $job_id === (int) ( $action->get_args()['job_id'] ?? 0 ) ) {
+								$runner->process_action( $id, 'Artist sells own show' );
+								$processed[] = (int) $id;
+								$found = true;
+							}
+						}
+						if ( ! $found ) {
+							break;
+						}
+					}
+				} finally {
+					remove_filter( 'datamachine_wp_ai_client_availability', $available );
+				}
+			};
+			global $wp_filter;
+			$user = get_current_user_id();
+			$callbacks = $wp_filter['action_scheduler_run_queue'] ?? null;
+			unset( $wp_filter['action_scheduler_run_queue'] );
+			add_action( 'action_scheduler_run_queue', $drain );
+			wp_set_current_user( 0 );
+			try {
+				do_action( 'action_scheduler_run_queue', 'Artist sells own show' );
+			} finally {
+				wp_set_current_user( $user );
+				unset( $wp_filter['action_scheduler_run_queue'] );
+				if ( null !== $callbacks ) {
+					$wp_filter['action_scheduler_run_queue'] = $callbacks;
+				}
+			}
+			// Evidence only: why the drained job ended where it did.
+			global $wpdb;
+			$evidence['drained_actions'] = $processed;
+			foreach ( array_unique( array( $wpdb->prefix, $wpdb->base_prefix ) ) as $prefix ) {
+				if ( $prefix . 'datamachine_jobs' === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $prefix . 'datamachine_jobs' ) ) ) ) {
+					$row = $wpdb->get_row( $wpdb->prepare( 'SELECT status, status_reason FROM %i WHERE job_id = %d AND engine_data LIKE %s', $prefix . 'datamachine_jobs', $job_id, '%' . $wpdb->esc_like( ARTIST_SHOW_TITLE ) . '%' ), ARRAY_A );
+					$evidence['job'] = $row ?: ( $evidence['job'] ?? null );
+				}
+				if ( $prefix . 'datamachine_logs' === $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $prefix . 'datamachine_logs' ) ) ) ) {
+					$logs = $wpdb->get_results( $wpdb->prepare( "SELECT level, message, context FROM %i WHERE level IN ('error','warning','critical') AND message NOT LIKE %s ORDER BY id DESC LIMIT 8", $prefix . 'datamachine_logs', 'OAuth Encryption%' ), ARRAY_A );
+					$evidence['logs'][ $prefix ] = array_map( static fn( $row ) => $row['level'] . ': ' . $row['message'] . ' ' . substr( (string) $row['context'], 0, 400 ), $logs );
+				}
+			}
+			$show = artist_show_event();
+			$evidence['show'] = $show ? array( 'id' => $show->ID, 'status' => $show->post_status, 'author' => (int) $show->post_author ) : null;
+		}
+		update_site_option( 'artist_show_workflow', $evidence );
+		return $response;
+	}, 10, 3 );
+
+	// Replace inference only, not the workflow or the real event upsert.
+	add_filter( 'datamachine_wp_ai_client_text_result', static function ( $result, $request ) {
+		foreach ( $request['messages'] ?? array() as $message ) {
+			if ( 'tool' === ( $message['role'] ?? '' ) ) {
+				return str_contains( wp_json_encode( $request['messages'] ), ARTIST_SHOW_TITLE ) ? array( 'content' => 'Event processed.' ) : $result;
+			}
+		}
+		foreach ( $request['messages'] ?? array() as $message ) {
+			$content = $message['content'] ?? '';
+			if ( ! is_string( $content ) || ! str_contains( $content, 'Title: ' . ARTIST_SHOW_TITLE ) || ! preg_match( '/^Date: (\d{4}-\d{2}-\d{2})/m', $content, $date ) ) {
+				continue;
+			}
+			preg_match( '/^Show time \(start\): (\d{2}:\d{2})/m', $content, $time );
+			preg_match( '/^Venue: (.+)$/m', $content, $venue );
+			// Like a real model, bill the lineup the artist typed.
+			preg_match( '/^Lineup: (.+)$/m', $content, $lineup );
+			return array( 'tool_calls' => array( array( 'id' => 'far_signal_event', 'name' => 'upsert_event', 'parameters' => array( 'title' => ARTIST_SHOW_TITLE, 'startDate' => $date[1], 'startTime' => $time[1] ?? '', 'venue' => trim( $venue[1] ?? '' ), 'performer' => trim( $lineup[1] ?? '' ) ) ) ) );
+		}
+		return $result;
+	}, 10, 2 );
+}, 1 );
 
 // The CLI seed switches sites without re-running their init hooks, so no
 // fixture site has rules for its own post types and endpoints yet. Rebuild
@@ -86,7 +226,12 @@ add_action( 'wp_loaded', static function () {
 	if ( 'observe' === $action && 'POST' === $_SERVER['REQUEST_METHOD'] ) {
 		$data = json_decode( file_get_contents( 'php://input' ), true );
 		$log = get_site_option( 'artist_show_browser', array() );
-		$log[ sanitize_key( $data['label'] ?? '' ) ] = array( 'actor' => get_current_user_id(), 'value' => $data['value'] ?? null );
+		$entry = array( 'actor' => get_current_user_id(), 'value' => $data['value'] ?? null );
+		if ( function_exists( 'ec_is_events_site' ) && ec_is_events_site() ) {
+			$show = artist_show_event();
+			$entry['show'] = $show ? array( 'id' => $show->ID, 'status' => $show->post_status, 'author' => (int) $show->post_author, 'offer' => get_post_meta( $show->ID, '_extrachill_ticket_offer', true ) ) : null;
+		}
+		$log[ sanitize_key( $data['label'] ?? '' ) ] = $entry;
 		if ( 'submission' === ( $data['label'] ?? '' ) ) {
 			artist_show_drain_mail();
 		}
@@ -107,18 +252,82 @@ add_action( 'wp_loaded', static function () {
 		}
 		wp_die( 'No public Link Page has been created.', '', array( 'response' => 404 ) );
 	}
-	if ( 'control' === $action && current_user_can( 'manage_options' ) && ec_is_events_site() ) {
-		wp_safe_redirect( extrachill_events_ticket_setup_url( $fixture['control_event'] ) );
+	if ( 'inbox' === $action ) {
+		// Captured mail for the signed-in person only; queued mail is sent first.
+		$user = wp_get_current_user();
+		artist_show_drain( array( 'extrachill_users_deliver_team_invitation', 'datamachine_send_email_worker' ) );
+		header( 'Content-Type: text/html; charset=utf-8' );
+		echo '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test inbox</title><main><h1>Test inbox</h1>';
+		foreach ( get_site_option( 'ticket_night_mail', array() ) as $mail ) {
+			if ( $user->exists() && in_array( $user->user_email, (array) $mail['to'], true ) ) {
+				echo '<article><h2>' . esc_html( $mail['subject'] ) . '</h2>' . wp_kses_post( make_clickable( $mail['message'] ) ) . '</article>';
+			}
+		}
+		echo '</main>';
 		exit;
 	}
-	if ( 'own-show' === $action && ec_is_events_site() ) {
-		$events = get_posts( array( 'post_type' => 'data_machine_events', 'title' => ARTIST_SHOW_TITLE, 'post_status' => 'publish', 'author' => get_current_user_id(), 'numberposts' => 1, 'fields' => 'ids' ) );
-		if ( is_user_logged_in() && $events ) {
-			wp_safe_redirect( extrachill_events_ticket_setup_url( (int) reset( $events ) ) );
+	if ( 'profile' === $action && get_current_blog_id() === $fixture['sites']['artist.extrachill.com'] ) {
+		$artist = artist_show_artist_id();
+		$url = $artist ? get_permalink( $artist ) : '';
+		if ( $url ) {
+			wp_safe_redirect( $url );
 			exit;
 		}
-		status_header( 404 );
-		echo 'The submitted show is not published under this account.';
+		wp_die( 'No artist profile has been created.', '', array( 'response' => 404 ) );
+	}
+	if ( in_array( $action, array( 'review', 'show', 'door' ), true ) && ec_is_events_site() ) {
+		// Navigation only: each lands on a real product screen, which does its own permission checks.
+		$show = artist_show_event();
+		if ( ! $show ) {
+			status_header( 404 );
+			echo 'The submitted show does not exist.';
+			exit;
+		}
+		$url = match ( $action ) {
+			'review' => get_edit_post_link( $show->ID, 'raw' ),
+			'door' => extrachill_events_guest_list_url( $show->ID ),
+			default => get_permalink( $show ),
+		};
+		wp_safe_redirect( $url ?: home_url( '/' ) );
+		exit;
+	}
+	if ( 'checkout' === $action && function_exists( 'extrachill_shop_is_shop_site' ) && extrachill_shop_is_shop_site() ) {
+		$id = sanitize_text_field( $_GET['session'] ?? '' );
+		$sessions = get_option( 'ticket_night_sessions', array() );
+		$session = $sessions[ $id ] ?? null;
+		if ( ! $session || 'artist' !== ( $session['metadata']['seller_type'] ?? '' ) || artist_show_artist_id() !== (int) ( $session['metadata']['seller_id'] ?? 0 ) ) {
+			wp_die( 'This checkout is not available.', '', array( 'response' => 404 ) );
+		}
+		$order = wc_get_order( (int) ( $session['metadata']['order_id'] ?? 0 ) );
+		if ( ! $order ) {
+			wp_die( 'This order is not available.', '', array( 'response' => 404 ) );
+		}
+		if ( 'POST' === $_SERVER['REQUEST_METHOD'] ) {
+			check_admin_referer( 'artist_show_checkout_' . $id );
+			if ( 'open' === $session['status'] ) {
+				$session['status'] = 'complete';
+				$session['payment_status'] = 'paid';
+				$sessions[ $id ] = $session;
+				update_option( 'ticket_night_sessions', $sessions, false );
+				$payload = wp_json_encode( array( 'id' => 'evt_' . $id . '_completed', 'object' => 'event', 'type' => 'checkout.session.completed', 'account' => ARTIST_SHOW_ACCOUNT, 'data' => array( 'object' => $session ) ) );
+				$time = time();
+				$result = wp_remote_post( 'https://127.0.0.1/wp-json/extrachill/v1/shop/stripe-webhook', array(
+					'headers' => array( 'Host' => 'shop.extrachill.com', 'Content-Type' => 'application/json', 'Stripe-Signature' => 't=' . $time . ',v1=' . hash_hmac( 'sha256', "$time.$payload", TICKET_NIGHT_SECRET ) ),
+					'body' => $payload,
+				) );
+				update_option( 'artist_show_payment_' . $id, (int) wp_remote_retrieve_response_code( $result ), false );
+			}
+			wp_safe_redirect( str_replace( '{CHECKOUT_SESSION_ID}', $id, $session['success_url'] ), 303 );
+			exit;
+		}
+		header( 'Content-Type: text/html; charset=utf-8' );
+		printf( '<!doctype html><meta name="viewport" content="width=device-width,initial-scale=1"><title>Test checkout</title><main><h1>Test Stripe checkout</h1><p>Total including fees: %s</p><form method="post">', esc_html( number_format( (float) $order->get_total(), 2, '.', '' ) ) );
+		wp_nonce_field( 'artist_show_checkout_' . $id );
+		echo '<button>Pay test order</button></form></main>';
+		exit;
+	}
+	if ( 'control' === $action && current_user_can( 'manage_options' ) && ec_is_events_site() ) {
+		wp_safe_redirect( extrachill_events_ticket_setup_url( $fixture['control_event'] ) );
 		exit;
 	}
 	if ( 'provider' === $action && function_exists( 'extrachill_shop_is_shop_site' ) && extrachill_shop_is_shop_site() ) {

@@ -478,7 +478,12 @@ try {
 
   const artistShow = await buildRecipe({ extrachill_journeys: ['artist-sells-own-show'] }, packageRoot);
   const artistSteps = artistShow.workflow.steps.filter((step) => step.metadata?.journey === 'artist-sells-own-show');
-  assert.deepEqual(artistSteps.filter((step) => step.command === 'wordpress.browser-actions').map((step) => step.metadata.step), ['artist-onboards-and-submits', 'seller-picker-control', 'fan-opens-public-link-page']);
+  assert.deepEqual(artistSteps.filter((step) => step.command === 'wordpress.browser-actions').map((step) => step.metadata.step), ['artist-onboards-and-submits', 'seller-picker-control', 'fan-opens-public-link-page', 'staff-publishes-show', 'artist-sets-up-tickets', 'artist-lists-show-on-link-page', 'fan-discovers-and-buys', 'artist-sees-sales-and-door', 'artist-invites-bandmate', 'bandmate-joins']);
+  // Only the editorial reviewer is signed in by the rig; every artist, fan and bandmate step signs in or stays anonymous through the UI.
+  for (const step of artistSteps.filter((s) => s.command === 'wordpress.browser-actions' && !['seller-picker-control', 'staff-publishes-show'].includes(s.metadata.step))) {
+    assert.ok(!step.args.some((arg) => arg.startsWith('auth=')), `${step.metadata.step} must not use rig authentication`);
+  }
+  assert.ok(artistSteps.find((step) => step.metadata.step === 'staff-publishes-show').args.includes('auth-user-id=26041'));
   assert.ok(artistSteps.some((step) => step.metadata.step === 'fan-opens-public-link-page' && step.args.includes('viewport=390x844')));
   const personaStep = artistSteps.find((step) => step.metadata.step === 'artist-onboards-and-submits');
   assert.ok(!personaStep.args.some((arg) => arg.startsWith('auth=')), 'the new artist must sign up through the UI');

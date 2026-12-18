@@ -9,6 +9,9 @@ SHOP = 'shop.extrachill.com'
 EVENTS = 'events.extrachill.com'
 SITES = [LINK, ARTIST, SHOP, EVENTS, 'extrachill.com', 'community.extrachill.com', 'auth.extrachill.com']
 EMAIL = 'signalroomtour@example.test'
+PASSWORD = 'signalroom-tour-pass-248'
+BANDMATE = ('signalroombass@example.test', 'signalroom-bass-pass-913')
+REVIEWER = 26041
 TITLE = 'Far Signal Tour at Signal Room'
 FORM = '.ec-event-submission__form'
 
@@ -43,12 +46,12 @@ def screenshot(name):
     return dict(kind='screenshot', name=name)
 
 
-def step(name, host, actions, admin=False, phone=False):
+def step(name, host, actions, admin=False, phone=False, staff=None):
     args = [f'url=http://{host}/', 'route-host=' + ','.join(SITES), 'allow-host=' + ','.join(SITES),
             'network-policy=block', 'viewport=' + ('390x844' if phone else '1280x900'), 'step-timeout=120s', 'timeout=720s',
             'capture=steps,console,errors,network,screenshot,dom-snapshot']
-    if admin:
-        args += ['auth=wordpress-admin', 'auth-user-id=1']
+    if admin or staff:
+        args += ['auth=wordpress-admin', f'auth-user-id={staff or 1}']
     if phone:
         args += ['is-mobile=true', 'has-touch=true']
     return dict(command='wordpress.browser-actions', allowFailure=True,
@@ -61,8 +64,8 @@ TOKEN = "const form=FORM;let i=form.querySelector('[name=cf-turnstile-response]'
 seller_picker = "({url:location.href,event:document.querySelector('#ec-ticket-setup-page')?.dataset.eventId,options:Array.from(document.querySelectorAll('#ec-ticket-setup-page select[name=ticket_seller] option'),o=>({value:o.value,text:o.textContent.trim()})),text:document.querySelector('main')?.innerText.slice(0,1500)})"
 steps = [step('artist-onboards-and-submits', LINK, [
     nav(LINK, '/join'), wait('#extrachill_email'),
-    fill('#extrachill_email', EMAIL), fill('#extrachill_password', 'signalroom-tour-pass-248'),
-    fill('#extrachill_password_confirm', 'signalroom-tour-pass-248'),
+    fill('#extrachill_email', EMAIL), fill('#extrachill_password', PASSWORD),
+    fill('#extrachill_password_confirm', PASSWORD),
     # Simulate the unavailable CAPTCHA provider: the network-blocked widget
     # never mints a token, so hand the form one like a solved widget would.
     evaluate(TOKEN.replace('FORM', "document.querySelector('#extrachill_email').form")),
@@ -97,7 +100,6 @@ steps = [step('artist-onboards-and-submits', LINK, [
     wait(FORM + ':not(.is-loading) .ec-event-submission__status:not(:empty)'),
     observe('submission', "document.querySelector('.ec-event-submission__status').innerText"),
     screenshot('03-submission-receipt'),
-    nav(EVENTS, '/?artist_show=own-show'), observe('own-seller-picker', seller_picker),
 ]), step('seller-picker-control', EVENTS, [
     nav(EVENTS, '/?artist_show=control'), observe('control-seller-picker', seller_picker),
     screenshot('04-ticket-seller-picker-control'),
@@ -107,8 +109,125 @@ steps = [step('artist-onboards-and-submits', LINK, [
     screenshot('05-public-link-page-phone'),
 ], phone=True)]
 
+
+
+def go(key, host=EVENTS):
+    """Navigation helper: lands on a real product screen that checks its own permissions."""
+    return nav(host, '/?artist_show=' + key)
+
+
+def login(host, email=EMAIL, password=PASSWORD):
+    return [nav(host, '/login/'), evaluate(f"""if (document.body.classList.contains('logged-in')) return;
+      const end = Date.now() + 30000;
+      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));
+      const form = document.querySelector('#loginform');
+      if (!form) throw Error('Login form did not appear');
+      for (const [selector, value] of [['#user_login', {json.dumps(email)}], ['#user_pass', {json.dumps(password)}]]) {{
+        const input = form.querySelector(selector);
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
+        input.dispatchEvent(new Event('input', {{bubbles:true}}));
+      }}
+      form.querySelector('[type=submit]').click();"""), wait('body.logged-in')]
+
+
+def settle(ms=1500):
+    return evaluate(f'await new Promise(r => setTimeout(r, {ms}));')
+
+
+# What a person reads on the page, plus every link they could follow.
+PAGE = ("({url:location.href,text:(document.querySelector('main')||document.body).innerText.slice(0,4000),"
+        "links:Array.from(document.querySelectorAll('main a[href], .ec-link-page a[href], a.button-1, a.button-2'),a=>({text:a.innerText.trim().slice(0,120),url:a.href})).slice(0,80)})")
+SETUP = '#ec-ticket-setup'
+CHECKOUT = '[data-ticket-checkout]'
+
+steps.append(step('staff-publishes-show', EVENTS, [
+    go('review'),
+    # The classic or block editor may own the edit screen depending on DME.
+    wait('#publish, .editor-post-publish-button__button, button:has-text("Switch to draft")'),
+    observe('review-screen', PAGE),
+    evaluate('if (!document.body.innerText.includes("Switch to draft") && document.querySelector("#original_post_status")?.value !== "publish") document.querySelector("#publish, .editor-post-publish-button__button")?.click();'),
+    evaluate('const end = Date.now() + 5000; while (Date.now() < end) { const button = document.querySelector(".editor-post-publish-panel .editor-post-publish-button"); if (button) { button.click(); break; } if (document.querySelector("#message.updated") || document.body.innerText.includes("Switch to draft")) break; await new Promise(r => setTimeout(r, 100)); }'),
+    wait('#message.updated, .editor-post-publish-panel__postpublish, button:has-text("Switch to draft")'),
+    observe('published', PAGE), screenshot('05-staff-published'),
+], staff=REVIEWER))
+
+steps.append(step('artist-sets-up-tickets', EVENTS, login(EVENTS) + [
+    go('show'), observe('own-show-page', PAGE), screenshot('06-own-show-page'),
+    click('a:text-is("Set up tickets")'), wait(SETUP),
+    observe('own-seller-picker', seller_picker),
+    evaluate(f"""const select = document.querySelector('{SETUP} [name=ticket_seller]');
+      const seller = [...select.options].find(o => o.textContent.includes('Far Signal Tour'));
+      if (!seller) throw Error('The artist is missing from the ticket seller list');
+      select.value = seller.value; select.dispatchEvent(new Event('change', {{bubbles:true}}));
+      const enabled = document.querySelector('{SETUP} [name=tickets_enabled]'); if (!enabled.checked) enabled.click();"""),
+    fill(f'{SETUP} [name=ticket_quantity]', '50'),
+    fill(f'{SETUP} [name="ticket_types[0][name]"]', 'General admission'),
+    fill(f'{SETUP} [name="ticket_types[0][price]"]', '15'),
+    click(f'{SETUP} button:has-text("Save tickets")'),
+    wait('.notice-success, .notice-error, #error-page'),
+    observe('tickets-saved', PAGE), screenshot('07-tickets-saved'),
+]))
+
+# The artist looks for a way to list the show on their Link Page.
+steps.append(step('artist-lists-show-on-link-page', ARTIST, login(ARTIST) + [
+    nav(ARTIST, '/manage-link-page/'), wait('.ec-editor'),
+    evaluate("""const tab = [...document.querySelectorAll('.ec-lpe-tabs [role=tab]')].find(t => /layout/i.test(t.innerText));
+      if (!tab) return; tab.click();
+      const until = async (find) => { const end = Date.now() + 20000; let el; while (!(el = find()) && Date.now() < end) await new Promise(r => setTimeout(r, 200)); return el; };
+      const add = await until(() => [...document.querySelectorAll('button')].find(b => b.innerText.trim() === 'Add section' && !b.disabled && !b.closest('fieldset[disabled]')));
+      if (!add) return; add.click();
+      const card = await until(() => [...document.querySelectorAll('.ec-lpe-source-card')].find(c => c.innerText.includes('Upcoming Shows')));
+      if (!card) return; card.click();
+      const connect = await until(() => document.querySelector('.ec-lpe-connect button.button-primary:not([disabled])') || [...document.querySelectorAll('.ec-lpe-section')].find(s => /show/i.test(s.innerText)));
+      if (connect?.matches?.('button')) { connect.click(); await until(() => [...document.querySelectorAll('.ec-lpe-section')].find(s => /show/i.test(s.innerText))); }"""),
+    observe('link-layout', "({url:location.href,tabs:[...document.querySelectorAll('.ec-lpe-tabs [role=tab]')].map(t=>t.innerText.trim()),text:document.querySelector('.ec-editor')?.innerText.slice(0,2500)})"),
+    screenshot('08-link-page-shows'),
+]))
+
+steps.append(step('fan-discovers-and-buys', EVENTS, [
+    nav(LINK, '/?artist_show=public-link'), observe('discover-link-page', PAGE), screenshot('09-link-page-phone'),
+    go('profile', ARTIST), observe('discover-artist-profile', PAGE), screenshot('10-artist-profile-phone'),
+    nav(EVENTS, '/venue/signal-room-diy/'), observe('discover-events-listing', PAGE), screenshot('11-events-listing-phone'),
+    click(f'main a:has-text("{TITLE}") >> nth=0'), wait(f'details:has({CHECKOUT}) summary'),
+    click(f'details:has({CHECKOUT}) summary'),
+    observe('buyer-offer', f"({{url:location.href,text:document.querySelector('{CHECKOUT}').closest('details').innerText}})"),
+    fill(f'{CHECKOUT} [name=name]', 'Phone Fan'), fill(f'{CHECKOUT} [name=email]', 'phone-fan@example.test'),
+    click(f'{CHECKOUT} [name=terms_accepted]'), fill(f'{CHECKOUT} [name=quantity]', '2'),
+    click(f'{CHECKOUT} button[type=submit]'),
+    wait('button:has-text("Pay test order")'), observe('buyer-total', PAGE), click('button:has-text("Pay test order")'),
+    wait('text=Your tickets are on the way'), observe('buyer-return', PAGE), screenshot('12-phone-paid'),
+], phone=True))
+
+steps.append(step('artist-sees-sales-and-door', EVENTS, login(EVENTS) + [
+    go('show'), observe('artist-show-after-sale', PAGE),
+    go('door'), settle(), observe('artist-door', PAGE), screenshot('13-artist-door'),
+] + login(SHOP) + [
+    nav(SHOP, '/manage/'), wait('#ec-shop-manager-root'),
+    click("[role=tab]:has-text('Orders')"), settle(3000), observe('artist-shop-orders', PAGE),
+    click("[role=tab]:has-text('Payments')"), settle(3000), observe('artist-shop-payments', PAGE), screenshot('14-artist-shop'),
+]))
+
+steps.append(step('artist-invites-bandmate', ARTIST, login(ARTIST) + [
+    nav(ARTIST, '/manage-artist/'), click("[role=tab]:has-text('Profile Managers')"),
+    wait('input[placeholder="Search users or enter email"]'),
+    fill('input[placeholder="Search users or enter email"]', BANDMATE[0]), settle(800),
+    click('button:has-text("Send Invite")'), wait('.ec-am__list-item:has-text("Pending"), .notice-error, [role=alert]'),
+    observe('bandmate-invited', PAGE), screenshot('15-bandmate-invited'),
+]))
+
+steps.append(step('bandmate-joins', ARTIST, login(ARTIST, *BANDMATE) + [
+    go('inbox', ARTIST), observe('bandmate-inbox', PAGE),
+    click('main article a:has-text("Accept invitation") >> nth=-1'), settle(),
+    observe('bandmate-accepted', PAGE),
+    go('profile', ARTIST), observe('bandmate-show', PAGE), screenshot('16-bandmate-profile'),
+] + login(SHOP, *BANDMATE) + [
+    nav(SHOP, '/manage/'), wait('#ec-shop-manager-root'), settle(2000),
+    evaluate("[...document.querySelectorAll('[role=tab]')].find(t => t.innerText.includes('Payments'))?.click();"), settle(3000),
+    observe('bandmate-money', PAGE), screenshot('17-bandmate-shop'),
+] + login(EVENTS, *BANDMATE) + [go('door'), settle(), observe('bandmate-door', PAGE)]))
+
 journey = dict(schema='extrachill-network/journey/v1', id='artist-sells-own-show', title='Artist sells their own show',
-               description='A new artist creates a Link Page, connects payouts, and submits a show at an independent venue. A separate operator control probes the ticket seller picker.',
+               description='A new artist creates a Link Page, connects payouts, submits a show at an independent venue, and after editorial review sells it: ticket setup, discovery, a phone sale, sales and door, and a bandmate without finances.',
                sites=SITES, runtimeEnv={'WP_AGENT_RUNTIME': '1'},
                fixtureMuPlugins=['../ticket-night/loopback.php', '../ticket-night/stripe.php', 'browser.php'],
                seed=dict(codeFile='seed.php', timeoutMs=120000), steps=steps,
