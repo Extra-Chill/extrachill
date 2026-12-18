@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.55.3] - 2026-12-18
+
+### Fixed
+- keep zero-decimal currencies in whole units end to end
+
 ## [2.55.2] - 2026-12-17
 
 ### Fixed

@@ -2,7 +2,7 @@
 /** Judge UI observations against current DB state, checkpoints and fake provider activity. */
 $fixture = get_site_option( 'venue_selling_fixture' );
 $seen = get_site_option( 'venue_selling_browser', array() );
-$known_findings = array( 'zero-price' => 2602, 'disable-with-sales' => 2613 );
+$known_findings = array();
 $results = $regressions = $unpin = array();
 // Prerequisites, used only to attribute a skip to the case that blocked it.
 $requires = array(
@@ -123,7 +123,7 @@ foreach ( array( 'zero-price' => '/price|positive/i', 'negative-price' => '/grea
 	$recorded = $seen[ $id ] ?? array();
 	$refused = $owner === $actor( $id ) && empty( $recorded['show']['offer']['tickets_enabled'] ) && $clean( $text( $id ) ) && 1 === preg_match( $copy, $text( $id ) );
 	$dead_end = str_contains( $recorded['value']['path'] ?? '', 'admin-post.php' );
-	$check( $id, 'The setup form refuses ' . $id . ' with a readable explanation and a way to correct it.', $setup_ready ? $refused && ! $dead_end : null, $recorded, $refused && $dead_end );
+	$check( $id, 'The setup form refuses ' . $id . ' with a readable explanation and a way to correct it.', $setup_ready ? $refused && ! $dead_end : null, $recorded );
 }
 $zero = $seen['zero-quantity']['show']['offer'] ?? array();
 $check( 'zero-quantity', 'The setup explains that zero uses guest list capacity and saves that fallback, not a literal zero inventory.', $setup_ready ? ( $owner === $actor( 'zero-quantity' ) && ! empty( $zero['tickets_enabled'] ) && 0 === ( $zero['ticket_quantity'] ?? null ) && str_contains( $text( 'zero-quantity' ), '0 uses guest list capacity' ) && str_contains( $text( 'zero-quantity' ), 'Tickets saved' ) ) : null, $seen['zero-quantity'] ?? null );
@@ -162,7 +162,8 @@ $money_visible = str_contains( $summary, 'Buyers paid: $' . $money( $gross ) ) &
 $check( 'sales-summary', 'Tickets shows two sales with what buyers paid, fees and what the owner keeps.', $sold ? $count_visible && $money_visible : null, array( $summary, 'gross' => $gross, 'fees' => $fees ) );
 $disable = $seen['disable-with-sales'] ?? array();
 $disable_seen = $owner === $actor( 'disable-with-sales' ) && $clean( $text( 'disable-with-sales' ) );
-$check( 'disable-with-sales', 'Turning off tickets with outstanding sales is refused with a clear next step.', $sold ? ( $disable_seen && ! empty( $disable['show']['offer']['tickets_enabled'] ) && (bool) preg_match( '/refund|outstanding/i', $text( 'disable-with-sales' ) ) ) : null, $disable, $disable_seen && isset( $disable['show']['offer']['tickets_enabled'] ) && ! $disable['show']['offer']['tickets_enabled'] && str_contains( $text( 'disable-with-sales' ), 'Tickets saved' ) );
+// Sales stay on until the owner confirms, after reading that sold tickets stay valid and nobody is refunded.
+$check( 'disable-with-sales', 'Turning off tickets with outstanding sales is refused with a clear next step.', $sold ? ( $disable_seen && ! empty( $disable['show']['offer']['tickets_enabled'] ) && (bool) preg_match( '/refund|outstanding/i', $text( 'disable-with-sales' ) ) && str_contains( $text( 'disable-with-sales' ), 'stay valid' ) ) : null, $disable );
 $door_pass = $payments['Door Buyer']['pass'] ?? array();
 $door_ok = $owner === $actor( 'door-count' ) && str_starts_with( $text( 'door-count' ), '1 ' ) && 'redeemed' === ( $door_pass['status'] ?? '' );
 $check( 'price-edit', 'A new price is saved after the sale and the existing pass still checks in.', $sold ? ( $owner === $actor( 'edit-price' ) && 2200 === (int) ( $seen['edit-price']['show']['offer']['ticket_price_minor'] ?? 0 ) && $door_ok ) : null, array( $seen['edit-price']['show']['offer'] ?? null, 'pass_status' => $door_pass['status'] ?? null ) );

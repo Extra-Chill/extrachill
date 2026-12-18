@@ -655,6 +655,33 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertFalse( TicketAbilities::validate_settings( 10, array( 'ticket_price_minor' => 2000 ) )['tickets_enabled'] );
 		$this->assertSame( array(), $GLOBALS['shop_calls'] );
 	}
+	public function test_turning_sales_off_with_paid_tickets_needs_confirmation(): void {
+		$this->issue();
+		$error = TicketAbilities::validate_settings( 10, array( 'tickets_enabled' => false ) );
+		$this->assertSame( 'ticket_sales_outstanding', $error->get_error_code() );
+		$this->assertSame( 409, $error->get_error_data()['status'] );
+		$this->assertSame( 2, $error->get_error_data()['paid_tickets'] );
+		foreach ( array( '2 paid tickets', 'keeps them valid', 'refunds nobody', 'stops new sales', 'refund buyers' ) as $copy ) {
+			$this->assertStringContainsString( $copy, $error->get_error_message() );
+		}
+
+		$settings = TicketAbilities::validate_settings( 10, array(
+			'tickets_enabled'                 => false,
+			TicketAbilities::STOP_SALES_FLAG => true,
+		) );
+		$this->assertFalse( $settings['tickets_enabled'] );
+		$this->assertArrayNotHasKey( TicketAbilities::STOP_SALES_FLAG, $settings, 'The confirmation is never stored.' );
+		$this->assertTrue( TicketAbilities::validate_settings( 10, array( 'ticket_quantity' => 50 ) )['tickets_enabled'], 'Other edits with sales on need no confirmation.' );
+		$this->off_sale();
+		$this->assertFalse( TicketAbilities::validate_settings( 10, array( 'tickets_enabled' => false ) )['tickets_enabled'], 'Already off: nothing to confirm.' );
+	}
+	public function test_refunded_tickets_do_not_need_confirmation_to_stop_sales(): void {
+		$this->issue();
+		foreach ( array_keys( $GLOBALS['wpdb']->rows ) as $i ) {
+			$GLOBALS['wpdb']->rows[ $i ]['status'] = 'revoked';
+		}
+		$this->assertFalse( TicketAbilities::validate_settings( 10, array( 'tickets_enabled' => false ) )['tickets_enabled'] );
+	}
 	public function test_replay_and_conflicting_key(): void {
 		$first = $this->issue();
 		$this->assertFalse( $first[0]['pre_existing'] );
@@ -1362,6 +1389,39 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		) )->get_error_code() );
 		$this->tiered( array( 'ticket_price_minor' => 0 ) );
 		$this->assertTrue( TicketAbilities::validate_settings( 10, array( 'ticket_quantity' => 5 ) )['tickets_enabled'] );
+	}
+
+	public function test_zero_or_blank_prices_are_refused_in_plain_words(): void {
+		// The ticket setup form posts a blank price as 0 (extrachill#2602).
+		foreach ( array( 0, -100, null ) as $price ) {
+			$error = TicketAbilities::validate_settings( 10, array(
+				'ticket_types' => array(
+					array(
+						'name'        => 'GA',
+						'price_minor' => $price,
+					),
+				),
+			) );
+			$this->assertSame( 'invalid_ticket_types', $error->get_error_code() );
+			$this->assertSame( 'Give GA a price above zero. For free entry, use the guest list instead of tickets.', $error->get_error_message() );
+		}
+		$this->assertSame( 'Give each ticket type a name.', TicketAbilities::validate_settings( 10, array(
+			'ticket_types' => array(
+				array(
+					'name'        => ' ',
+					'price_minor' => 100,
+				),
+			),
+		) )->get_error_message() );
+		$this->assertStringContainsString( 'Add a ticket type with a price above zero', TicketAbilities::validate_settings( 10, array(
+			'ticket_types'       => array(),
+			'ticket_price_minor' => 0,
+		) )->get_error_message() );
+		$GLOBALS['ticket_meta'][10][ TicketAbilities::META_KEY ]['ticket_seller'] = array(
+			'type' => 'venue',
+			'id'   => 0,
+		);
+		$this->assertSame( 'Choose who sells the tickets before turning them on.', TicketAbilities::validate_settings( 10, array( 'ticket_quantity' => 5 ) )->get_error_message() );
 	}
 
 	public function test_public_settings_hide_codes_and_code_only_types(): void {

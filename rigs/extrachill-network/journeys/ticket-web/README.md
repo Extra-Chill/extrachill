@@ -7,7 +7,7 @@
 3. The fan marks Going and buys the last ticket through the real checkout form. The shared Ticket Night fake observes Stripe without external egress, and the fixture delivers a signed completion to the real Shop webhook. The queued mail worker runs inside `action_scheduler_run_queue`. Check the sold-out surfaces, WooCommerce order, Stripe line items, paid pass, captured mail, My Shows and the account-to-pass-to-event links.
 4. The seller uses Venue Settings → Tickets → **Show cancelled? Refund everyone**. Check the updated public surfaces, persisted sale closure, original order refund and pass revocation.
 
-A missing prerequisite is not a pass. Exact matches for open issues are recorded as findings, and a pinned case that passes requires unpinning. The remaining pin (#2610) is based on source inspection; the browser grade independently checks its signature. Run the journey before adding further pins, and give each distinct product failure its own issue with the observed evidence.
+A missing prerequisite is not a pass. Exact matches for open issues are recorded as findings, and a pinned case that passes requires unpinning. No cases are pinned at present. Run the journey before adding a pin, and give each distinct product failure its own issue with the observed evidence.
 
 ## Run
 

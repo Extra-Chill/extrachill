@@ -6,10 +6,7 @@ if ( ! $f ) {
 }
 $seen = get_site_option( 'ticket_web_browser', array() );
 // Only pin exact, observed failure signatures with their own open issue.
-$known_findings = array(
-	'cancelled-partner' => 2610,
-	'cancelled-schema' => 2610,
-);
+$known_findings = array();
 $results = $regressions = $unpin = array();
 // $matches_pin is true for a case's only (first) issue, or the issue number the evidence matches.
 $check = static function ( string $id, string $task, ?bool $ok, $evidence, $matches_pin = false ) use ( &$results, &$regressions, &$unpin, $known_findings ) {
@@ -101,7 +98,7 @@ foreach ( array( 'initial' => 2000, 'repriced' => 3000, 'sold-out' => 3000, 'can
 		'none' === ( $ticket['kind'] ?? '' ) && empty( $ticket['url'] ) && ( 'sold-out' === $phase ? (bool) preg_match( '/sold out/i', $ticket['label'] ?? '' ) : 'EventCancelled' === ( $p['status'] ?? '' ) )
 	);
 	$partner_identity = 200 === ( $m['feedStatus'] ?? 0 ) && $same( $m['feedVenue'] ?? null, $m['venue'] ?? null ) && $f['event'] === ( $p['id'] ?? null ) && $title === ( $p['title'] ?? '' ) && $same( $p['url'] ?? null, $event );
-	$check( "$phase-partner", 'The venue partner feed delivers the same event and current offer state.', ! $m ? false : ( $phase_ready ? $partner_identity && $partner_ok : null ), $p, 'cancelled' === $phase && $partner_identity && 'EventScheduled' === ( $p['status'] ?? '' ) );
+	$check( "$phase-partner", 'The venue partner feed delivers the same event and current offer state.', ! $m ? false : ( $phase_ready ? $partner_identity && $partner_ok : null ), $p );
 	$e = $seen[ "$phase-event" ] ?? array();
 	$entity = $e['entities'][0] ?? array();
 	$offer = $entity['offers'] ?? array();
@@ -109,7 +106,7 @@ foreach ( array( 'initial' => 2000, 'repriced' => 3000, 'sold-out' => 3000, 'can
 		isset( $offer['price'] ) && (int) round( 100 * (float) $offer['price'] ) === $minor && 'USD' === ( $offer['priceCurrency'] ?? '' )
 		&& $same( $offer['url'] ?? null, $event ) && ( $open ? 'https://schema.org/InStock' : 'https://schema.org/SoldOut' ) === ( $offer['availability'] ?? '' )
 	);
-	$check( "$phase-schema", 'Event JSON-LD gives the current price, currency, availability and checkout URL, or EventCancelled.', $phase_ready ? $schema_ok : null, $entity, 'cancelled' === $phase ? 'https://schema.org/EventScheduled' === ( $entity['eventStatus'] ?? '' ) : false );
+	$check( "$phase-schema", 'Event JSON-LD gives the current price, currency, availability and checkout URL, or EventCancelled.', $phase_ready ? $schema_ok : null, $entity );
 	$check( "$phase-sitemap", 'The upcoming event sitemap points to the same canonical show.', 200 === ( $m['sitemapStatus'] ?? 0 ) && $same( $m['sitemapURL'] ?? null, $event ), $m['sitemapURL'] ?? null );
 	$og = $e['og'] ?? array();
 	$check( "$phase-share", 'The share card has the correct title, canonical URL and a loadable image.', str_contains( $og['og:title'] ?? '', $title ) && $same( $og['og:url'] ?? null, $event ) && true === ( $e['image'] ?? null ), $og );

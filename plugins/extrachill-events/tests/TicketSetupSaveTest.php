@@ -55,6 +55,43 @@ final class TicketSetupSaveTest extends TestCase {
 		$this->assertStringNotContainsString( 'Set up payouts', $result['html'] );
 	}
 
+	/** Turning sales off with paid tickets explains what happens and keeps the values (extrachill#2613). */
+	public function test_stopping_sales_with_paid_tickets_explains_and_confirms(): void {
+		$result = $this->submit( 'ticket_sales_outstanding' );
+		$this->assertSame( 303, $result['status'] );
+		$this->assertStringContainsString( 'ec_ticket_error=ticket_sales_outstanding', $result['url'] );
+		$this->assertArrayNotHasKey( 'stop_sales_with_orders', $result['input'], 'No confirmation unless the seller ticks it.' );
+		$this->assertFalse( $result['input']['tickets_enabled'] );
+		$html = $result['html'];
+		$this->assertStringContainsString( 'class="notice notice-error"', $html );
+		foreach ( array( 'This show has 2 paid tickets. If you turn sales off:', 'Tickets already sold stay valid', 'Nobody is refunded automatically.', 'No new tickets are sold.' ) as $copy ) {
+			$this->assertStringContainsString( $copy, $html );
+		}
+		$this->assertStringContainsString( '<a class="button-2 button-small" href="https://events.extrachill.com/venue-settings?venue_id=24#tab-tickets">Cancel the show and refund buyers</a>', $html );
+		$this->assertMatchesRegularExpression( '/<input type="checkbox" name="stop_sales_with_orders" value="1">/', $html, 'Confirmation starts unticked.' );
+		$this->assertStringNotContainsString( 'name="tickets_enabled" value="1" checked', $html, 'The seller\'s choice is kept.' );
+		$this->assertStringContainsString( 'value="Balcony"', $html );
+		$this->assertStringNotContainsString( 'The submitted ticket settings are invalid.', $html );
+		$this->assertStringNotContainsString( 'type="submit" class="button-1 button-small" name=', $html, 'Enter must never confirm.' );
+
+		$confirmed = $this->submit( 'ticket_sales_outstanding', 'usd', 'confirm' );
+		$this->assertTrue( $confirmed['input']['stop_sales_with_orders'] );
+		$this->assertArrayNotHasKey( 'stop_sales_with_orders', $confirmed['feedback']['input'], 'A kept draft never pre-confirms.' );
+	}
+
+	/** A $0 price comes back inline exactly as typed, never as a blank or a white page (extrachill#2602). */
+	public function test_zero_price_refusal_keeps_the_typed_price(): void {
+		$result = $this->submit( 'invalid_ticket_types', 'usd', 'zero' );
+		$this->assertSame( 303, $result['status'] );
+		$this->assertStringContainsString( 'ec_ticket_error=invalid_ticket_types', $result['url'] );
+		$this->assertSame( 0, $result['input']['ticket_types'][0]['price_minor'] );
+		$this->assertSame( array( '0' ), $result['feedback']['typed_prices'] );
+		$this->assertStringContainsString( 'class="notice notice-error"', $result['html'] );
+		$this->assertMatchesRegularExpression( '/name="ticket_types\[0\]\[price\]"[^>]* value="0"/', $result['html'] );
+		$this->assertStringContainsString( 'value="Balcony"', $result['html'] );
+		$this->assertStringContainsString( 'name="tickets_enabled" value="1" checked', $result['html'] );
+	}
+
 	/** Prices are typed in the show's currency: dollars become cents, yen stay yen. */
 	public function test_prices_round_trip_in_the_show_currency(): void {
 		$usd = $this->submit( 'invalid_ticket_offer' );
@@ -74,9 +111,10 @@ final class TicketSetupSaveTest extends TestCase {
 	 *
 	 * @param string $code     Ability error code.
 	 * @param string $currency The show's ticket currency.
+	 * @param string $confirm  'confirm' to tick the stop-sales confirmation, 'zero' to type a $0 price.
 	 */
-	private function submit( string $code, string $currency = 'usd' ): array {
-		$command = escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/fixtures/ticket-setup-save.php' ) . ' ' . escapeshellarg( $code ) . ' ' . escapeshellarg( $currency );
+	private function submit( string $code, string $currency = 'usd', string $confirm = '' ): array {
+		$command = escapeshellarg( PHP_BINARY ) . ' ' . escapeshellarg( __DIR__ . '/fixtures/ticket-setup-save.php' ) . ' ' . escapeshellarg( $code ) . ' ' . escapeshellarg( $currency ) . ' ' . escapeshellarg( $confirm );
 		exec( $command, $output, $status ); // phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_exec -- Isolated PHP render fixture.
 		$this->assertSame( 0, $status, implode( "\n", $output ) );
 		$result = json_decode( implode( "\n", $output ), true );

@@ -101,6 +101,22 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<?php if ( ! empty( $feedback['payments_url'] ) ) : ?>
 					<p><a class="button-1 button-small" href="<?php echo esc_url( $feedback['payments_url'] ); ?>"><?php esc_html_e( 'Set up payouts', 'extrachill-events' ); ?></a></p>
 				<?php endif; ?>
+				<?php if ( ! empty( $feedback['stop_sales'] ) ) : ?>
+					<ul>
+						<?php foreach ( $feedback['stop_sales'] as $stop_sales_line ) : ?>
+							<li><?php echo esc_html( $stop_sales_line ); ?></li>
+						<?php endforeach; ?>
+					</ul>
+					<p><?php echo esc_html( $feedback['cancel_note'] ); ?></p>
+					<?php if ( ! empty( $feedback['cancel_url'] ) ) : ?>
+						<p><a class="button-2 button-small" href="<?php echo esc_url( $feedback['cancel_url'] ); ?>"><?php esc_html_e( 'Cancel the show and refund buyers', 'extrachill-events' ); ?></a></p>
+					<?php elseif ( ! empty( $feedback['contact_url'] ) ) : ?>
+						<p><a class="button-2 button-small" href="<?php echo esc_url( $feedback['contact_url'] ); ?>"><?php esc_html_e( 'Contact Extra Chill', 'extrachill-events' ); ?></a></p>
+					<?php endif; ?>
+					<?php // A checkbox, not a button: pressing Enter in a field must never confirm. ?>
+					<p><label><input type="checkbox" name="<?php echo esc_attr( \ExtraChillEvents\Abilities\TicketAbilities::STOP_SALES_FLAG ); ?>" value="1"> <?php esc_html_e( 'Yes, only stop new sales. Sold tickets stay valid and nobody is refunded.', 'extrachill-events' ); ?></label></p>
+					<p><?php esc_html_e( 'Tick this, then save tickets again.', 'extrachill-events' ); ?></p>
+				<?php endif; ?>
 			</div>
 		<?php endif; ?>
 		<fieldset>
@@ -127,7 +143,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 							<input type="hidden" name="ticket_types[<?php echo (int) $i; ?>][id]" value="<?php echo esc_attr( $ticket_type['id'] ); ?>">
 						<?php endif; ?>
 						<label><?php esc_html_e( 'Name', 'extrachill-events' ); ?> <input type="text" name="ticket_types[<?php echo (int) $i; ?>][name]" maxlength="60" value="<?php echo esc_attr( $ticket_type['name'] ?? '' ); ?>"></label>
-						<label><?php /* translators: %s: currency, such as $ or JPY. */ echo esc_html( sprintf( __( 'Price (%s, tax included)', 'extrachill-events' ), $money_unit ) ); ?> <input type="number" name="ticket_types[<?php echo (int) $i; ?>][price]" min="0" step="<?php echo esc_attr( $money_step ); ?>" inputmode="<?php echo 0 === $exponent ? 'numeric' : 'decimal'; ?>" value="<?php echo esc_attr( $money( (int) ( $ticket_type['price_minor'] ?? 0 ) ) ); ?>"></label>
+						<label><?php /* translators: %s: currency, such as $ or JPY. */ echo esc_html( sprintf( __( 'Price (%s, tax included)', 'extrachill-events' ), $money_unit ) ); ?> <input type="number" name="ticket_types[<?php echo (int) $i; ?>][price]" min="0" step="<?php echo esc_attr( $money_step ); ?>" inputmode="<?php echo 0 === $exponent ? 'numeric' : 'decimal'; ?>" value="<?php echo esc_attr( $feedback['typed_prices'][ $i ] ?? $money( (int) ( $ticket_type['price_minor'] ?? 0 ) ) ); ?>"></label>
 						<label><?php esc_html_e( 'Quantity (0 for no separate limit)', 'extrachill-events' ); ?> <input type="number" name="ticket_types[<?php echo (int) $i; ?>][quantity]" min="0" step="1" value="<?php echo esc_attr( (string) (int) ( $ticket_type['quantity'] ?? 0 ) ); ?>"></label>
 						<label><input type="checkbox" name="ticket_types[<?php echo (int) $i; ?>][hidden]" value="1" <?php checked( ! empty( $ticket_type['hidden'] ) ); ?>> <?php esc_html_e( 'Only with a code', 'extrachill-events' ); ?></label>
 					</div>

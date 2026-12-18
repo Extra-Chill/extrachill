@@ -17,9 +17,20 @@ class WP_Error {
 	/** @var string Error message. */
 	private $message;
 
+	/**
+	 * Error data.
+	 *
+	 * @var mixed
+	 */
+	private $data;
+
 	public function __construct( $code, $message, $data = null ) {
 		$this->code    = $code;
 		$this->message = $message;
+		$this->data    = $data;
+	}
+	public function get_error_data() {
+		return $this->data;
 	}
 	public function get_error_code() {
 		return $this->code;
@@ -32,7 +43,12 @@ class Ticket_Setup_Redirect extends RuntimeException {}
 class WP_Ability {
 	public function execute( array $input ): WP_Error {
 		$GLOBALS['ability_input'] = $input;
-		return new WP_Error( $GLOBALS['ticket_error'], 'The submitted ticket settings are invalid.' );
+
+		$outstanding = array(
+			'status'       => 409,
+			'paid_tickets' => 2,
+		);
+		return new WP_Error( $GLOBALS['ticket_error'], 'The submitted ticket settings are invalid.', 'ticket_sales_outstanding' === $GLOBALS['ticket_error'] ? $outstanding : null );
 	}
 }
 
@@ -75,6 +91,12 @@ function is_wp_error( $value ) {
 }
 function __( $text, $domain ) {
 	return $text;
+}
+function _n( $single, $plural, $number, $domain ) {
+	return 1 === $number ? $single : $plural;
+}
+function ec_events_get_venue_settings_url( $id ) {
+	return 'https://events.extrachill.com/venue-settings?venue_id=' . $id;
 }
 function sanitize_text_field( $value ) {
 	return trim( strip_tags( $value ) ); // phpcs:ignore WordPress.WP.AlternativeFunctions.strip_tags_strip_tags -- Core shim.
@@ -153,6 +175,7 @@ $event_id     = 31;
 $ticket_user  = 7;
 $ticket_error = $argv[1];
 $currency     = $argv[2] ?? 'usd';
+$confirmed    = 'confirm' === ( $argv[3] ?? '' );
 $ticket_meta  = 'usd' === $currency ? '' : array( 'ticket_currency' => $currency );
 // phpcs:disable WordPress.Security.NonceVerification, WordPress.Security.ValidatedSanitizedInput -- Simulate requests to the already nonce-checked handler.
 $_POST = array(
@@ -173,6 +196,15 @@ $_POST = array(
 		),
 	),
 );
+if ( 'ticket_sales_outstanding' === $ticket_error ) {
+	unset( $_POST['tickets_enabled'] );
+}
+if ( 'zero' === ( $argv[3] ?? '' ) ) {
+	$_POST['ticket_types'][0]['price'] = '0';
+}
+if ( $confirmed ) {
+	$_POST['stop_sales_with_orders'] = '1';
+}
 try {
 	extrachill_events_save_ticket_setup( new WP_Ability(), array( 'event' => (string) $event_id ) );
 } catch ( Ticket_Setup_Redirect $redirect ) {
