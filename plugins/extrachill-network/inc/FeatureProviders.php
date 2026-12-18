@@ -91,9 +91,10 @@ function extrachill_network_boot_integrations_provider() {
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/NetworkStats/helpers.php';
 }
 
-/** Boot commerce authentication adapters, fee settings, and the ticket service contract. */
+/** Boot commerce authentication adapters, currency units, fee settings, and the ticket service contract. */
 function extrachill_network_boot_commerce_provider() {
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/commerce/auth/bootstrap.php';
+	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/commerce/currency.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/commerce/fee-settings.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/commerce/ticket-service-contract.php';
 }

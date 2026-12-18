@@ -402,9 +402,11 @@ final class PartnerVenueEvents {
 			return null;
 		}
 
-		$amount   = number_format( $minor / 100, 0 === $minor % 100 ? 0 : 2 );
 		$currency = strtoupper( (string) ( $offer['currency'] ?? '' ) );
-		return 'USD' === $currency || '' === $currency ? '$' . $amount : $amount . ' ' . $currency;
+		$currency = '' === $currency ? 'USD' : $currency;
+		$exponent = ec_currency_exponent( $currency );
+		$amount   = number_format( ec_currency_from_minor( $minor, $currency ), 0 === $minor % ( 10 ** $exponent ) ? 0 : $exponent );
+		return 'USD' === $currency ? '$' . $amount : $amount . ' ' . $currency;
 	}
 
 	/**

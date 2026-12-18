@@ -46,12 +46,7 @@ final class TicketTypes {
 	 * @return string
 	 */
 	public static function format_price( int $minor, string $currency ): string {
-		$currency = strtoupper( $currency );
-		$decimals = in_array( $currency, array( 'BIF', 'CLP', 'DJF', 'GNF', 'JPY', 'KMF', 'KRW', 'MGA', 'PYG', 'RWF', 'UGX', 'VND', 'VUV', 'XAF', 'XOF', 'XPF' ), true ) ? 0 : 2;
-		if ( in_array( $currency, array( 'BHD', 'JOD', 'KWD', 'OMR', 'TND' ), true ) ) {
-			$decimals = 3;
-		}
-		return $currency . ' ' . number_format_i18n( $minor / pow( 10, $decimals ), $decimals );
+		return ec_currency_format( $minor, $currency );
 	}
 
 	/**

@@ -78,21 +78,23 @@ class TicketSalesAbilities {
 							'items' => array(
 								'type'       => 'object',
 								'properties' => array(
-									'event_id'        => $count,
-									'title'           => array( 'type' => 'string' ),
-									'url'             => array( 'type' => 'string' ),
-									'manage_url'      => array( 'type' => 'string' ),
-									'start'           => array( 'type' => 'string' ),
-									'timing'          => array( 'type' => 'string' ),
-									'tickets_enabled' => array( 'type' => 'boolean' ),
-									'price_minor'     => $count,
-									'currency'        => array( 'type' => 'string' ),
-									'quantity'        => $count,
-									'sold'            => $count,
-									'checked_in'      => $count,
-									'refunded'        => $count,
+									'event_id'          => $count,
+									'title'             => array( 'type' => 'string' ),
+									'url'               => array( 'type' => 'string' ),
+									'manage_url'        => array( 'type' => 'string' ),
+									'start'             => array( 'type' => 'string' ),
+									'timing'            => array( 'type' => 'string' ),
+									'tickets_enabled'   => array( 'type' => 'boolean' ),
+									'price_minor'       => $count,
+									'currency'          => array( 'type' => 'string' ),
+									// Decimal places in the minor unit: 2 for cents, 0 for yen.
+									'currency_exponent' => $count,
+									'quantity'          => $count,
+									'sold'              => $count,
+									'checked_in'        => $count,
+									'refunded'          => $count,
 									// Live (sold, not refunded) passes per ticket type.
-									'ticket_types'    => array(
+									'ticket_types'      => array(
 										'type'  => 'array',
 										'items' => array(
 											'type'       => 'object',
@@ -105,7 +107,7 @@ class TicketSalesAbilities {
 											),
 										),
 									),
-									'orders'          => array(
+									'orders'            => array(
 										'type'  => 'array',
 										'items' => array(
 											'type'       => 'object',
@@ -438,10 +440,11 @@ class TicketSalesAbilities {
 		}
 
 		return $event + array(
-			'tickets_enabled' => (bool) $settings['tickets_enabled'],
-			'price_minor'     => (int) $settings['ticket_price_minor'],
-			'currency'        => (string) $settings['ticket_currency'],
-			'quantity'        => (int) $settings['ticket_quantity'],
+			'tickets_enabled'   => (bool) $settings['tickets_enabled'],
+			'price_minor'       => (int) $settings['ticket_price_minor'],
+			'currency'          => (string) $settings['ticket_currency'],
+			'currency_exponent' => ec_currency_exponent( (string) $settings['ticket_currency'] ),
+			'quantity'          => (int) $settings['ticket_quantity'],
 		) + $counts + array(
 			'ticket_types' => array_values( $types ),
 			'orders'       => $order_list,

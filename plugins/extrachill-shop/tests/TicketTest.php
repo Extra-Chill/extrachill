@@ -1265,6 +1265,7 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 			array(
 				array(
 					'currency'                 => 'usd',
+					'currency_exponent'        => 2,
 					'orders'                   => 2,
 					'gross_minor'              => $kept['total_minor'] + $back['total_minor'],
 					'fees_minor'               => $kept['fees_minor'],
@@ -1423,6 +1424,35 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		}
 		$this->assertSame( 'pending', $this->order()->get_status() );
 		$this->assertCount( 0, $this->owner_calls( 'issue-ticket-passes' ) );
+	}
+
+	public function test_zero_decimal_currency_keeps_whole_yen_from_stripe_to_woocommerce(): void {
+		$GLOBALS['ticket_offer']['currency']    = 'jpy';
+		$GLOBALS['ticket_offer']['price_minor'] = 2000;
+		$preview                                = extrachill_shop_get_ticket_checkout_prices( array( 'event' => 101 ) );
+		$this->assertSame( 'jpy', $preview['currency'] );
+		$price = $preview['prices'][1];
+		$this->assertSame( 4000, $price['subtotal_minor'], 'Two ¥2,000 tickets.' );
+
+		$this->checkout( array( 'expected_price' => $price['price_key'] ) );
+		$items = $GLOBALS['ticket_session_request'][0]['line_items'];
+		$this->assertSame( 'jpy', $items[0]['price_data']['currency'] );
+		$this->assertSame( 2000, $items[0]['price_data']['unit_amount'], 'Stripe takes yen, not hundredths of a yen.' );
+		$this->assertSame( $price['service_fee_minor'], $items[1]['price_data']['unit_amount'] );
+
+		$order = $this->order();
+		$this->assertSame( 'JPY', $order->get_currency() );
+		$this->assertSame( 4000.0, $order->get_items( 'line_item' )[0]->get_total() );
+		$this->assertSame( (float) $price['service_fee_minor'], $order->get_items( 'fee' )[0]->get_total() );
+		$this->assertSame( (float) $price['total_minor'], $order->get_total() );
+		$this->assertSame( $price['total_minor'], extrachill_shop_ticket_order_amounts( $order )['total_minor'] );
+
+		$this->mark_paid( 'cs_ticket', 'pi_jpy' );
+		$this->assertTrue( extrachill_shop_record_ticket_refund( $order, 're_jpy', 500, 'Partial refund' ) );
+		$this->assertSame( array( 500.0 ), $order->refunds, 'A ¥500 refund, not ¥5.' );
+		$row = extrachill_shop_ticket_order_report_row( $order );
+		$this->assertSame( 500, $row['refunded_minor'] );
+		$this->assertSame( 0, extrachill_shop_ticket_sales_totals( array( $order ) )[0]['currency_exponent'] );
 	}
 
 	public function test_partial_dashboard_refund_records_money_and_keeps_passes(): void {

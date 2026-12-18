@@ -594,16 +594,17 @@ function extrachill_shop_record_ticket_refund( $order, string $refund_id, int $m
 		return true;
 	}
 	// Earlier refunds may have been recorded through another copy of the order.
-	$fresh = wc_get_order( $order->get_id() );
-	$order = $fresh instanceof WC_Order ? $fresh : $order;
-	$minor = min( $minor, (int) round( (float) $order->get_remaining_refund_amount() * 100 ) );
+	$fresh    = wc_get_order( $order->get_id() );
+	$order    = $fresh instanceof WC_Order ? $fresh : $order;
+	$currency = extrachill_shop_ticket_order_amounts( $order )['currency'];
+	$minor    = min( $minor, ec_currency_to_minor( $order->get_remaining_refund_amount(), $currency ) );
 	if ( $minor <= 0 ) {
 		return true;
 	}
 	$wc_refund = wc_create_refund(
 		array(
 			'order_id'       => (int) $order->get_id(),
-			'amount'         => round( $minor / 100, 2 ),
+			'amount'         => ec_currency_from_minor( $minor, $currency ),
 			'reason'         => $reason,
 			'refund_payment' => false,
 		)
@@ -1081,6 +1082,19 @@ function extrachill_shop_ticket_charge_refunded( $charge, $account ) {
 }
 
 /**
+ * The disputed amount for people, in the dispute's currency, e.g. "JPY 2,000".
+ *
+ * @param object   $dispute Stripe dispute.
+ * @param WC_Order $order   Ticket order, for its currency when Stripe omits one.
+ * @return string
+ */
+function extrachill_shop_ticket_dispute_amount( $dispute, $order ): string {
+	$currency = (string) ( $dispute->currency ?? '' );
+	$currency = '' !== $currency ? $currency : extrachill_shop_ticket_order_amounts( $order )['currency'];
+	return ec_currency_format( (int) ( $dispute->amount ?? 0 ), $currency );
+}
+
+/**
  * A buyer disputed a ticket payment with their bank.
  *
  * Their passes stop working (unless they already checked in), the order goes
@@ -1108,7 +1122,7 @@ function extrachill_shop_ticket_charge_disputed( $dispute, $account ) {
 		return $result; }
 	$order->update_meta_data( EXTRACHILL_SHOP_DISPUTE_PRIOR_STATUS_META, (string) $order->get_status() );
 	$order->update_meta_data( '_extrachill_dispute', $dispute_id );
-	$order->update_status( 'on-hold', sprintf( 'The buyer disputed $%1$s with their bank (Stripe dispute %2$s). The passes were cancelled; the seller responds in their payout dashboard.', number_format( ( (int) ( $dispute->amount ?? 0 ) ) / 100, 2 ), $dispute_id ) );
+	$order->update_status( 'on-hold', sprintf( 'The buyer disputed %1$s with their bank (Stripe dispute %2$s). The passes were cancelled; the seller responds in their payout dashboard.', extrachill_shop_ticket_dispute_amount( $dispute, $order ), $dispute_id ) );
 	$order->save();
 	return true;
 }
@@ -1158,7 +1172,7 @@ function extrachill_shop_ticket_dispute_closed( $dispute, $account ) {
 		}
 	}
 	$minor     = (int) ( $dispute->amount ?? 0 );
-	$amount    = number_format( $minor / 100, 2 );
+	$amount    = extrachill_shop_ticket_dispute_amount( $dispute, $order );
 	$reference = (string) $order->get_meta( EXTRACHILL_SHOP_TICKET_REFERENCE_META );
 	$was_open  = $dispute_id === (string) $order->get_meta( '_extrachill_dispute' ) && $order->has_status( 'on-hold' );
 	$prior     = (string) $order->get_meta( EXTRACHILL_SHOP_DISPUTE_PRIOR_STATUS_META );
@@ -1203,7 +1217,7 @@ function extrachill_shop_ticket_dispute_closed( $dispute, $account ) {
 			$fresh = wc_get_order( $order->get_id() );
 			$order = $fresh instanceof WC_Order ? $fresh : $order;
 		}
-		$note = sprintf( 'The dispute was lost (Stripe dispute %1$s): the bank returned $%2$s to the buyer. The passes stay cancelled and the order can\'t be refunded.', $dispute_id, $amount );
+		$note = sprintf( 'The dispute was lost (Stripe dispute %1$s): the bank returned %2$s to the buyer. The passes stay cancelled and the order can\'t be refunded.', $dispute_id, $amount );
 	}
 
 	$order->delete_meta_data( '_extrachill_dispute' );
@@ -1223,14 +1237,14 @@ function extrachill_shop_ticket_dispute_closed( $dispute, $account ) {
 		if ( 'won' === $outcome ) {
 			$message = array(
 				'subject'   => sprintf( 'Ticket dispute for %s settled in your favor', $show ),
-				'body_html' => '<p>' . esc_html( sprintf( 'The bank settled a ticket dispute for %1$s in your favor. You keep the $%2$s payment.', $show, $amount ) ) . '</p>'
+				'body_html' => '<p>' . esc_html( sprintf( 'The bank settled a ticket dispute for %1$s in your favor. You keep the %2$s payment.', $show, $amount ) ) . '</p>'
 					. '<p>' . esc_html( ( $restored > 0 ? 'The buyer\'s passes work again and we emailed them to the buyer. ' : '' ) . 'You can refund the order again until someone on it checks in.' ) . '</p>',
 				'preheader' => 'You keep the payment.',
 			);
 		} else {
 			$message = array(
 				'subject'   => sprintf( 'Ticket dispute for %s lost', $show ),
-				'body_html' => '<p>' . esc_html( sprintf( 'The bank settled a ticket dispute for %1$s in the buyer\'s favor and returned $%2$s to them.', $show, $amount ) ) . '</p>'
+				'body_html' => '<p>' . esc_html( sprintf( 'The bank settled a ticket dispute for %1$s in the buyer\'s favor and returned %2$s to them.', $show, $amount ) ) . '</p>'
 					. '<p>' . esc_html( 'Their passes stay cancelled. The disputed amount and the dispute fee stay out of your balance.' ) . '</p>',
 				'preheader' => 'The buyer won the ticket dispute.',
 			);

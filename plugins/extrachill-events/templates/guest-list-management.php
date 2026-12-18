@@ -111,7 +111,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 			$ticket_types = \ExtraChillEvents\Abilities\TicketTypes::effective( $ticket_settings );
 			$type_rows    = array_merge( $ticket_types, array_fill( 0, max( 1, min( 3, \ExtraChillEvents\Abilities\TicketTypes::MAX_TYPES - count( $ticket_types ) ) ), null ) );
 			$code_rows    = array_merge( (array) $ticket_settings['ticket_codes'], array_fill( 0, 2, null ) );
-			$money        = static fn( $minor ) => $minor ? number_format( $minor / 100, 2, '.', '' ) : '';
+			// Prices are typed in whole currency units: dollars and cents, or whole yen.
+			$currency   = (string) $ticket_settings['ticket_currency'];
+			$exponent   = ec_currency_exponent( $currency );
+			$money_step = 0 === $exponent ? '1' : '0.' . str_repeat( '0', $exponent - 1 ) . '1';
+			$money      = static fn( $minor ) => $minor ? number_format( ec_currency_from_minor( (int) $minor, $currency ), $exponent, '.', '' ) : '';
+			$money_unit = 'usd' === strtolower( $currency ) ? '$' : strtoupper( $currency );
 			?>
 			<fieldset>
 				<legend><?php esc_html_e( 'Ticket types', 'extrachill-events' ); ?></legend>
@@ -122,7 +127,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 							<input type="hidden" name="ticket_types[<?php echo (int) $i; ?>][id]" value="<?php echo esc_attr( $ticket_type['id'] ); ?>">
 						<?php endif; ?>
 						<label><?php esc_html_e( 'Name', 'extrachill-events' ); ?> <input type="text" name="ticket_types[<?php echo (int) $i; ?>][name]" maxlength="60" value="<?php echo esc_attr( $ticket_type['name'] ?? '' ); ?>"></label>
-						<label><?php esc_html_e( 'Price ($, tax included)', 'extrachill-events' ); ?> <input type="number" name="ticket_types[<?php echo (int) $i; ?>][price]" min="0" step="0.01" inputmode="decimal" value="<?php echo esc_attr( $money( (int) ( $ticket_type['price_minor'] ?? 0 ) ) ); ?>"></label>
+						<label><?php /* translators: %s: currency, such as $ or JPY. */ echo esc_html( sprintf( __( 'Price (%s, tax included)', 'extrachill-events' ), $money_unit ) ); ?> <input type="number" name="ticket_types[<?php echo (int) $i; ?>][price]" min="0" step="<?php echo esc_attr( $money_step ); ?>" inputmode="<?php echo 0 === $exponent ? 'numeric' : 'decimal'; ?>" value="<?php echo esc_attr( $money( (int) ( $ticket_type['price_minor'] ?? 0 ) ) ); ?>"></label>
 						<label><?php esc_html_e( 'Quantity (0 for no separate limit)', 'extrachill-events' ); ?> <input type="number" name="ticket_types[<?php echo (int) $i; ?>][quantity]" min="0" step="1" value="<?php echo esc_attr( (string) (int) ( $ticket_type['quantity'] ?? 0 ) ); ?>"></label>
 						<label><input type="checkbox" name="ticket_types[<?php echo (int) $i; ?>][hidden]" value="1" <?php checked( ! empty( $ticket_type['hidden'] ) ); ?>> <?php esc_html_e( 'Only with a code', 'extrachill-events' ); ?></label>
 					</div>
@@ -146,11 +151,11 @@ if ( ! defined( 'ABSPATH' ) ) {
 						<label><?php esc_html_e( 'Kind', 'extrachill-events' ); ?>
 							<select name="ticket_codes[<?php echo (int) $i; ?>][kind]">
 								<option value="percent" <?php selected( $kind, 'percent' ); ?>><?php esc_html_e( 'Percent off', 'extrachill-events' ); ?></option>
-								<option value="amount" <?php selected( $kind, 'amount' ); ?>><?php esc_html_e( 'Dollars off each ticket', 'extrachill-events' ); ?></option>
+								<option value="amount" <?php selected( $kind, 'amount' ); ?>><?php /* translators: %s: currency, such as $ or JPY. */ echo esc_html( sprintf( __( 'Amount off each ticket (%s)', 'extrachill-events' ), $money_unit ) ); ?></option>
 								<option value="access" <?php selected( $kind, 'access' ); ?>><?php esc_html_e( 'Access only (no discount)', 'extrachill-events' ); ?></option>
 							</select>
 						</label>
-						<label><?php esc_html_e( 'Amount', 'extrachill-events' ); ?> <input type="number" name="ticket_codes[<?php echo (int) $i; ?>][value]" min="0" step="0.01" inputmode="decimal" value="<?php echo esc_attr( 'amount' === $kind ? $money( (int) $code['amount_off_minor'] ) : ( 'percent' === $kind && $code ? (string) $code['percent_off'] : '' ) ); ?>"></label>
+						<label><?php esc_html_e( 'Amount', 'extrachill-events' ); ?> <input type="number" name="ticket_codes[<?php echo (int) $i; ?>][value]" min="0" step="<?php echo esc_attr( $money_step ); ?>" inputmode="decimal" value="<?php echo esc_attr( 'amount' === $kind ? $money( (int) $code['amount_off_minor'] ) : ( 'percent' === $kind && $code ? (string) $code['percent_off'] : '' ) ); ?>"></label>
 						<label><?php esc_html_e( 'Ticket limit (0 for none)', 'extrachill-events' ); ?> <input type="number" name="ticket_codes[<?php echo (int) $i; ?>][max_uses]" min="0" step="1" value="<?php echo esc_attr( (string) (int) ( $code['max_uses'] ?? 0 ) ); ?>"></label>
 						<?php if ( $ticket_types ) : ?>
 							<p><?php esc_html_e( 'Works on (none checked means every type not limited to code holders):', 'extrachill-events' ); ?></p>

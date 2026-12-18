@@ -236,6 +236,33 @@ describe( 'TicketsTab', () => {
 		);
 	} );
 
+	it( 'formats zero-decimal currencies in whole units', () => {
+		expect( formatMoney( 2000, 'jpy', 0 ) ).toBe( '¥2,000' );
+		expect( formatMoney( 1500, 'usd', 2 ) ).toBe( '$15.00' );
+		expect(
+			salesSummary( {
+				...show( [] ),
+				price_minor: 2000,
+				currency: 'jpy',
+				currency_exponent: 0,
+			} )
+		).toBe( '3 of 100 sold · 1 checked in · ¥2,000 each' );
+		expect(
+			totalsSummary( {
+				currency: 'jpy',
+				currency_exponent: 0,
+				orders: 1,
+				gross_minor: 2297,
+				fees_minor: 297,
+				refunds_minor: 0,
+				net_minor: 2000,
+				card_fees_paid_by_seller: false,
+			} )
+		).toBe(
+			'Buyers paid: ¥2,297 · Extra Chill fees: ¥297 · You keep: ¥2,000'
+		);
+	} );
+
 	it( 'shows Shop’s totals for each show once they load', async () => {
 		getSellerSalesTotals.mockResolvedValue( { 9: [ totals ] } );
 		apiFetch.mockResolvedValue( { events: [ show( [ paid ] ) ] } );
