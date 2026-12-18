@@ -44,6 +44,8 @@ foreach ( $pages as $host => $site_pages ) {
 		global $wpdb;
 		artist_show_require( $wpdb->insert( $wpdb->users, array( 'ID' => $fixture['reviewer'], 'user_login' => 'artist_show_reviewer', 'user_nicename' => 'artist_show_reviewer', 'user_email' => 'artist_show_reviewer@example.test', 'user_pass' => wp_hash_password( wp_generate_password() ), 'user_registered' => current_time( 'mysql', true ), 'display_name' => 'Events Editor' ) ) );
 		artist_show_require( add_user_to_blog( $blog, $fixture['reviewer'], 'administrator' ) );
+		// Inference itself is replaced in browser.php; the workflow still needs a configured provider.
+		update_option( 'datamachine_settings', array_replace( (array) get_option( 'datamachine_settings', array() ), array( 'default_provider' => 'openai', 'default_model' => 'gpt-4o-mini' ) ) );
 		require_once WP_PLUGIN_DIR . '/data-machine-events/data-machine-events.php';
 		require_once WP_PLUGIN_DIR . '/extrachill-events/extrachill-events.php';
 		if ( ! taxonomy_exists( 'venue' ) ) {

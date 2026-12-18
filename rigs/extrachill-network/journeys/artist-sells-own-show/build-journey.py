@@ -138,6 +138,23 @@ def settle(ms=1500):
 PAGE = ("({url:location.href,text:(document.querySelector('main')||document.body).innerText.slice(0,4000),"
         "links:Array.from(document.querySelectorAll('main a[href], .ec-link-page a[href], a.button-1, a.button-2'),a=>({text:a.innerText.trim().slice(0,120),url:a.href})).slice(0,80)})")
 SETUP = '#ec-ticket-setup'
+
+def stripe_boundary(key):
+    # Keep the real form, validation, request and response; route only the known
+    # fake Stripe destination to the local provider screen before any egress
+    # (the sandbox serves no HTTPS, and the product only redirects to HTTPS).
+    return evaluate('''const send = window.fetch.bind(window);
+window.fetch = async (...args) => {
+  const response = await send(...args);
+  if (!String(args[0].url || args[0]).includes('/events/tickets/checkout') || !response.ok) return response;
+  const result = await response.clone().json();
+  const stripe = new URL(result.checkout_url);
+  if (stripe.origin !== 'https://checkout.stripe.com' || !/^\\/c\\/pay\\/cs_ticket_night_\\d+$/.test(stripe.pathname)) return response;
+  location.assign('http://shop.extrachill.com/?KEY=checkout&session=' + stripe.pathname.split('/').pop());
+  // Navigation is now in progress; don't let product JS go to the live host.
+  return new Promise(() => {});
+};'''.replace('KEY', key))
+
 CHECKOUT = '[data-ticket-checkout]'
 
 steps.append(step('staff-publishes-show', EVENTS, [
@@ -147,7 +164,8 @@ steps.append(step('staff-publishes-show', EVENTS, [
     observe('review-screen', PAGE),
     evaluate('if (!document.body.innerText.includes("Switch to draft") && document.querySelector("#original_post_status")?.value !== "publish") document.querySelector("#publish, .editor-post-publish-button__button")?.click();'),
     evaluate('const end = Date.now() + 5000; while (Date.now() < end) { const button = document.querySelector(".editor-post-publish-panel .editor-post-publish-button"); if (button) { button.click(); break; } if (document.querySelector("#message.updated") || document.body.innerText.includes("Switch to draft")) break; await new Promise(r => setTimeout(r, 100)); }'),
-    wait('#message.updated, .editor-post-publish-panel__postpublish, button:has-text("Switch to draft")'),
+    # Block editor 6.6+ confirms with a snackbar and no longer offers "Switch to draft".
+    wait('#message.updated, .editor-post-publish-panel__postpublish, .components-snackbar:has-text("published"), button:has-text("Switch to draft")'),
     observe('published', PAGE), screenshot('05-staff-published'),
 ], staff=REVIEWER))
 
@@ -189,6 +207,7 @@ steps.append(step('fan-discovers-and-buys', EVENTS, [
     go('profile', ARTIST), observe('discover-artist-profile', PAGE), screenshot('10-artist-profile-phone'),
     nav(EVENTS, '/venue/signal-room-diy/'), observe('discover-events-listing', PAGE), screenshot('11-events-listing-phone'),
     click(f'main a:has-text("{TITLE}") >> nth=0'), wait(f'details:has({CHECKOUT}) summary'),
+    stripe_boundary('artist_show'),
     click(f'details:has({CHECKOUT}) summary'),
     observe('buyer-offer', f"({{url:location.href,text:document.querySelector('{CHECKOUT}').closest('details').innerText}})"),
     fill(f'{CHECKOUT} [name=name]', 'Phone Fan'), fill(f'{CHECKOUT} [name=email]', 'phone-fan@example.test'),

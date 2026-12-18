@@ -86,12 +86,7 @@ add_action( 'plugins_loaded', static function () {
 			} elseif ( 'POST /v1/checkout/sessions' === $key ) {
 				$id = 'cs_ticket_night_' . ( count( $sessions ) + 1 );
 				$result = array( 'id' => $id, 'object' => 'checkout.session', 'url' => 'https://checkout.stripe.com/c/pay/' . $id, 'created' => time(), 'status' => 'open', 'payment_status' => 'unpaid', 'payment_intent' => 'pi_' . $id );
-				$result += array_intersect_key( $params, array_flip( array( 'metadata', 'customer_email', 'expires_at', 'success_url', 'cancel_url', 'line_items' ) ) );
-				if ( get_site_option( 'venue_selling_fixture' ) && 'venue' === ( $params['metadata']['seller_type'] ?? '' ) && (int) get_site_option( 'venue_selling_fixture' )['venue'] === (int) ( $params['metadata']['seller_id'] ?? 0 ) ) {
-					// Keep HTTPS through the rig's REST URL downgrade. Browser route-host
-					// forwards this navigation to the sandbox, not to a public TLS server.
-					$result['url'] = 'https://' . wp_parse_url( home_url(), PHP_URL_HOST ) . ':443/?venue_selling=checkout&session=' . $id;
-				}
+				$result += array_intersect_key( $params, array_flip( array( 'metadata', 'customer_email', 'expires_at', 'success_url', 'cancel_url', 'line_items', 'payment_intent_data' ) ) );
 				$sessions[ $id ] = $result;
 				update_option( 'ticket_night_sessions', $sessions, false );
 			} elseif ( 'GET' === strtoupper( $method ) && str_starts_with( $path, '/v1/checkout/sessions/' ) && isset( $sessions[ basename( $path ) ] ) ) {

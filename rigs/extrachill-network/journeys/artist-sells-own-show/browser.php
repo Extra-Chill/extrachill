@@ -27,19 +27,6 @@ add_filter( 'ticket_night_stripe_fixture_response', static function ( $response,
 	if ( 'POST /v1/account_links' === $request && ARTIST_SHOW_ACCOUNT === ( $params['account'] ?? '' ) ) {
 		return array( 'object' => 'account_link', 'url' => home_url( '/?artist_show=provider' ), 'expires_at' => time() + 300 );
 	}
-	// The artist's own ticket sale: record the session like the shared fake,
-	// but send the buyer to this journey's local provider screen.
-	if ( 'POST /v1/checkout/sessions' === $request && 'artist' === ( $params['metadata']['seller_type'] ?? '' ) && artist_show_artist_id() && artist_show_artist_id() === (int) ( $params['metadata']['seller_id'] ?? 0 ) ) {
-		$sessions = get_option( 'ticket_night_sessions', array() );
-		$id = 'cs_ticket_night_' . ( count( $sessions ) + 1 );
-		$session = array( 'id' => $id, 'object' => 'checkout.session', 'created' => time(), 'status' => 'open', 'payment_status' => 'unpaid', 'payment_intent' => 'pi_' . $id );
-		$session += array_intersect_key( $params, array_flip( array( 'metadata', 'customer_email', 'expires_at', 'success_url', 'cancel_url', 'line_items', 'payment_intent_data' ) ) );
-		// Keep HTTPS through the rig's REST URL downgrade; route-host forwards it to the sandbox.
-		$session['url'] = 'https://' . wp_parse_url( home_url(), PHP_URL_HOST ) . ':443/?artist_show=checkout&session=' . $id;
-		$sessions[ $id ] = $session;
-		update_option( 'ticket_night_sessions', $sessions, false );
-		return $session;
-	}
 	return $response;
 }, 10, 3 );
 
