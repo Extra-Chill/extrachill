@@ -166,8 +166,17 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$GLOBALS['ts_meta']        = array( 9 => array( '_extrachill_ticket_offer' => $this->settings() + array( 'ticket_seller' => array( 'type' => 'venue', 'id' => 1524 ) ) ) );
 			$GLOBALS['ts_shop_calls']  = array();
 			$GLOBALS['ts_shop_result'] = array( 'refunded' => 3, 'checked_in' => 1, 'failed' => 0 );
+			$GLOBALS['ts_updates']     = array();
+			$GLOBALS['ts_update_result'] = array( 'results' => array( array( 'status' => 'updated' ) ) );
 			$sellers->result           = array( 'can_manage_finances' => true );
-			return new TicketSalesAbilities( $sellers, false );
+			return new TicketSalesAbilities(
+				$sellers,
+				false,
+				static function ( array $update ) {
+					$GLOBALS['ts_updates'][] = array( 'update' => $update, 'shop_calls' => count( $GLOBALS['ts_shop_calls'] ) );
+					return $GLOBALS['ts_update_result'];
+				}
+			);
 		}
 
 		public function test_artist_seller_uses_artist_payout_authority_not_the_venue_resolver() {
@@ -215,6 +224,37 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$this->assertStringEndsWith( 'extrachill/refund-event-ticket-orders/run', $route );
 			$this->assertSame( 7, $args['user_id'] );
 			$this->assertSame( array( 'event_id' => 9 ), $args['body']['input'] );
+		}
+
+		public function test_cancel_marks_the_show_cancelled_before_refunds() {
+			$ability = $this->cancel_setup( new FakeSellers() );
+			$ability->cancel_show( array( 'event_id' => 9 ) );
+			$this->assertSame(
+				array(
+					array(
+						'update'     => array( 'event' => 9, 'eventStatus' => 'EventCancelled' ),
+						'shop_calls' => 0,
+					),
+				),
+				$GLOBALS['ts_updates']
+			);
+		}
+
+		public function test_cancel_again_accepts_an_already_cancelled_status() {
+			$ability                     = $this->cancel_setup( new FakeSellers() );
+			$GLOBALS['ts_update_result'] = array( 'results' => array( array( 'status' => 'no_change' ) ) );
+			$this->assertSame( array( 'refunded' => 3, 'checked_in' => 1, 'failed' => 0 ), $ability->cancel_show( array( 'event_id' => 9 ) ) );
+		}
+
+		public function test_cancel_reports_a_failed_status_write_and_keeps_sales_off() {
+			foreach ( array( new \WP_Error( 'managed_event_update_unavailable', 'Down' ), array( 'results' => array( array( 'status' => 'failed' ) ) ) ) as $result ) {
+				$ability                     = $this->cancel_setup( new FakeSellers() );
+				$GLOBALS['ts_update_result'] = $result;
+				$this->assertSame( 'event_cancel_status_failed', $ability->cancel_show( array( 'event_id' => 9 ) )->get_error_code() );
+				$this->assertSame( '1', $GLOBALS['ts_meta'][9]['_extrachill_ticket_sales_cancelled'] );
+				$this->assertFalse( $GLOBALS['ts_meta'][9]['_extrachill_ticket_offer']['tickets_enabled'] );
+				$this->assertSame( array(), $GLOBALS['ts_shop_calls'], 'Refunds wait until the show is marked cancelled; a retry picks them up.' );
+			}
 		}
 
 		public function test_cancel_keeps_sales_off_when_shop_fails() {
