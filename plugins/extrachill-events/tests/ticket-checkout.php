@@ -61,6 +61,7 @@ function wp_get_ability( $name ) {
 function get_current_user_id() { return $GLOBALS['current_user_id'] ?? 0; }
 function get_queried_object_id() { return 42; }
 function extrachill_events_user_can_manage_event( $user_id, $event_id ) { return 42 === $event_id && in_array( $user_id, $GLOBALS['managers'] ?? array(), true ); }
+function extrachill_events_user_hosts_event( $user_id, $event_id ) { return extrachill_events_user_can_manage_event( $user_id, $event_id ); }
 function checked( $a, $b = true ) { echo $a === $b ? ' checked="checked"' : ''; }
 function disabled( $a, $b = true ) { echo $a === $b ? ' disabled="disabled"' : ''; }
 function check( $condition, $message ) {

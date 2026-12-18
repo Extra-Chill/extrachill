@@ -19,6 +19,7 @@ import {
  * Internal dependencies
  */
 import { errorDetails, runAbility, uploadVenueLogo } from './api';
+import { ArtistTicketSales } from './artist-ticket-sales';
 import { ClaimPanel, ClaimsTab } from './claims-tab';
 import {
 	ManagedIdentitySelector,
@@ -593,10 +594,13 @@ document
 			return;
 		}
 		try {
+			const context = JSON.parse( contextElement.textContent );
 			createRoot( element ).render(
-				<VenueSettingsApp
-					context={ JSON.parse( contextElement.textContent ) }
-				/>
+				context.artist_sales ? (
+					<ArtistTicketSales context={ context } />
+				) : (
+					<VenueSettingsApp context={ context } />
+				)
 			);
 		} catch {
 			element.innerHTML =

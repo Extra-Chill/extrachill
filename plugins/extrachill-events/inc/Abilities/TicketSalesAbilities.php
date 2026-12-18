@@ -2,7 +2,8 @@
 /**
  * Ticket sales for a seller: shows, orders and refund eligibility.
  *
- * Read side of the venue/promoter Tickets tab. Events owns passes and ticket
+ * Read side of the venue/promoter Tickets tab and the artist ticket sales
+ * page (extrachill#2671). Events owns passes and ticket
  * settings; money and refunds stay with Shop (`extrachill/refund-ticket-order`).
  *
  * @package ExtraChillEvents\Abilities
@@ -61,14 +62,14 @@ class TicketSalesAbilities {
 			'extrachill/list-seller-ticket-sales',
 			array(
 				'label'               => __( 'List Seller Ticket Sales', 'extrachill-events' ),
-				'description'         => __( 'Ticketed shows and orders for a venue or promoter seller, with refund eligibility. Requires finance authority on the seller.', 'extrachill-events' ),
+				'description'         => __( 'Ticketed shows and orders for a venue, promoter or artist seller, with refund eligibility. Requires finance authority on the seller.', 'extrachill-events' ),
 				'category'            => 'extrachill-events',
 				'input_schema'        => array(
 					'type'                 => 'object',
 					'properties'           => array(
 						'type' => array(
 							'type' => 'string',
-							'enum' => array( 'venue', 'promoter' ),
+							'enum' => TicketAbilities::SELLER_TYPES,
 						),
 						'id'   => array(
 							'type'    => 'integer',
@@ -91,6 +92,8 @@ class TicketSalesAbilities {
 									'title'             => array( 'type' => 'string' ),
 									'url'               => array( 'type' => 'string' ),
 									'manage_url'        => array( 'type' => 'string' ),
+									// The show's door list, to check buyers in.
+									'door_url'          => array( 'type' => 'string' ),
 									'start'             => array( 'type' => 'string' ),
 									'timing'            => array( 'type' => 'string' ),
 									'tickets_enabled'   => array( 'type' => 'boolean' ),
@@ -368,6 +371,8 @@ class TicketSalesAbilities {
 					'url'        => $url,
 					// Ticket prices, types and codes have their own page off the guest list screens (extrachill#2231).
 					'manage_url' => '' === $url ? '' : ( function_exists( 'extrachill_events_ticket_setup_url' ) ? extrachill_events_ticket_setup_url( $event_id ) : $url . '#ec-ticket-setup' ),
+					// Sellers work their show's door (extrachill#2671).
+					'door_url'   => function_exists( 'extrachill_events_guest_list_url' ) ? (string) extrachill_events_guest_list_url( $event_id ) : '',
 					'start'      => $dates && ! empty( $dates->start_datetime ) ? (string) $dates->start_datetime : '',
 					'timing'     => function_exists( 'datamachine_get_event_timing' ) ? datamachine_get_event_timing( $event_id ) : 'past',
 				),
@@ -380,8 +385,32 @@ class TicketSalesAbilities {
 		// the sales list never waits on it.
 		return array(
 			'events'           => self::sort_events( $out ),
-			'shop_manager_url' => $this->sellers->shop_manager_url( $seller['type'], $seller['id'] ),
+			'shop_manager_url' => $this->shop_manager_url( $seller['type'], $seller['id'] ),
 		);
+	}
+
+	/**
+	 * The seller's Shop manager link, for setting up payouts.
+	 *
+	 * Artists aren't venue or promoter terms, so their link comes straight
+	 * from Shop; permission() already checked their finance access.
+	 *
+	 * @param string $type Seller type.
+	 * @param int    $id   Seller ID.
+	 * @return string
+	 */
+	protected function shop_manager_url( string $type, int $id ): string {
+		if ( 'artist' !== $type ) {
+			return $this->sellers->shop_manager_url( $type, $id );
+		}
+		return function_exists( 'ec_get_shop_manager_url' )
+			? (string) ec_get_shop_manager_url(
+				array(
+					'type' => 'artist',
+					'id'   => $id,
+				)
+			)
+			: '';
 	}
 
 	/**

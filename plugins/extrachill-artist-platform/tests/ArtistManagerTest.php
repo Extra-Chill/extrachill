@@ -149,6 +149,27 @@ final class ArtistManagerTest extends EC_Artist_Platform_TestCase {
 		);
 	}
 
+	public function test_ticket_sales_link_is_only_for_members_with_finance_access(): void {
+		$owner    = (int) self::factory()->user->create();
+		$bandmate = (int) self::factory()->user->create();
+		$managed  = $this->managed_profile( 'Mgr Sales Band', $owner );
+		$members  = new \ExtraChill\Users\Teams\TeamMembershipRepository();
+		$members->insert( 'artist', $members->new_row( 'artist', $managed['profile'], $bandmate, false, $owner ) );
+
+		$owner_state = $this->on_artist_blog( static fn() => extrachill_artist_platform_manager_state( $owner, array() ) );
+		$by_id       = array_column( $owner_state['userArtists'], null, 'id' );
+		$this->assertSame(
+			'https://events.example.test/ticket-sales/?artist=' . $managed['profile'],
+			$by_id[ $managed['profile'] ]['ticketSalesUrl'] ?? null
+		);
+
+		$bandmate_state = $this->on_artist_blog( static fn() => extrachill_artist_platform_manager_state( $bandmate, array() ) );
+		$by_id          = array_column( $bandmate_state['userArtists'], null, 'id' );
+		$this->assertArrayHasKey( $managed['profile'], $by_id, 'The bandmate still manages the profile.' );
+		$this->assertArrayNotHasKey( 'ticketSalesUrl', $by_id[ $managed['profile'] ], 'No sales link without finance access.' );
+		$this->assertSame( '', extrachill_artist_platform_ticket_sales_url( $managed['profile'], (int) self::factory()->user->create() ) );
+	}
+
 	public function test_where_to_play_tab_and_prefill_are_denied_for_non_managers(): void {
 		$owner    = (int) self::factory()->user->create();
 		$stranger = (int) self::factory()->user->create();

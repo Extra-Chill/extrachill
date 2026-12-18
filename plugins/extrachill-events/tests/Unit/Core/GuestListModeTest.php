@@ -282,6 +282,19 @@ final class GuestListModeTest extends PHPUnit\Framework\TestCase {
 		$this->assertTrue( $this->abilities->set_event_perk( $input )['success'] );
 		$this->assertSame( $input['ticket_seller'], $this->meta( TicketAbilities::META_KEY )['ticket_seller'] );
 		$this->assertFalse( extrachill_events_perk_enabled( self::EVENT_ID ) );
+
+		// Now the artist sells the show, so they work its door (extrachill#2671),
+		// but setup and the guest list stay with the show's hosts.
+		$this->assertTrue( extrachill_events_user_can_manage_event( $this->guest_id, self::EVENT_ID ) );
+		$this->assertFalse( extrachill_events_user_hosts_event( $this->guest_id, self::EVENT_ID ) );
+		$this->assertFalse( extrachill_events_user_can_set_up_event( $this->guest_id, self::EVENT_ID ) );
+		$this->assertSame( 'door', extrachill_events_guest_list_page_view( self::EVENT_ID, $this->guest_id, 'setup' ) );
+		$this->assertSame( 'event_perk_forbidden', $this->abilities->can_manage_event_perk( $input + array( 'enabled' => true ) )->get_error_code() );
+
+		// A bandmate without finance access is not the seller.
+		$GLOBALS['guest_list_mode_test']['artists'][ $this->guest_id ] = array();
+		$this->assertFalse( extrachill_events_user_can_manage_event( $this->guest_id, self::EVENT_ID ) );
+		$this->assertSame( 'pass_only', extrachill_events_guest_list_page_view( self::EVENT_ID, $this->guest_id, '' ) );
 	}
 
 	// Migration mapping.

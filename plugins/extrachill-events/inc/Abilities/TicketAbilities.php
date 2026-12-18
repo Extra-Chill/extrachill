@@ -278,7 +278,7 @@ class TicketAbilities {
 		}
 
 		if ( isset( $input['ticket_seller'] ) ) {
-			$manages_event = extrachill_events_user_can_manage_event( $actor, $id );
+			$manages_event = extrachill_events_user_hosts_event( $actor, $id );
 			if ( ! $manages_event && ! self::is_artist_ticket_update( $actor, $id, $input ) ) {
 				return new \WP_Error( 'ticket_seller_forbidden', __( 'You cannot set up tickets for this show.', 'extrachill-events' ), array( 'status' => 403 ) );
 			}

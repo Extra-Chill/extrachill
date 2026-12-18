@@ -7,9 +7,7 @@ if ( empty( $fixture['control_event'] ) ) {
 $seen = get_site_option( 'artist_show_browser', array() );
 $submission = get_site_option( 'artist_show_submission', array() );
 // Known product findings: a pin only matches its own symptom (signature).
-$known_findings = array(
-	'artist-sales-and-door'    => 2671, // Artist sellers get the guest view and no ticket sales anywhere.
-);
+$known_findings = array();
 // Prerequisites, used only to attribute a skip to the case that blocked it.
 $requires = array(
 	'public-phone-link-page' => array( 'artist-onboarding' ), 'artist-payouts' => array( 'artist-onboarding' ), 'payout-setup-copy' => array( 'artist-onboarding' ),
@@ -214,15 +212,18 @@ $paid = $session && 'artist' === ( $session['metadata']['seller_type'] ?? '' ) &
 	&& 200 === $app_fee && 327 === (int) ( $lines[1]['price_data']['unit_amount'] ?? 0 );
 $check( 'phone-checkout', 'A fan on a phone sees the all-in price, pays once, and the money goes to the artist’s account with the platform fee taken.', $own_setup ? ( $paid && 0 === $actor( 'buyer-total' ) && str_contains( $text( 'buyer-total' ), "Total including fees: $total" ) && str_contains( $text( 'buyer-return' ), 'Your tickets are on the way' ) ) : null, array( 'session' => array_intersect_key( $session, array_flip( array( 'id', 'metadata', 'line_items', 'payment_intent_data', 'payment_status' ) ) ), 'order' => $order, 'accounts' => $order_accounts, 'webhook' => $payment_webhook, 'passes' => $pass, 'total' => $text( 'buyer-total' ), 'return' => $text( 'buyer-return' ) ) );
 
-// Sales and the door: the artist can see the sale and the buyer on the door list.
+// Sales and the door (extrachill#2671): from Manage Artist the artist reaches
+// their ticket sales (buyer and Shop's totals), then the show's door list,
+// where the buyer is listed for check-in. Shop Orders points to the sales.
 $buyer_mail = $pass && (bool) array_filter( get_site_option( 'ticket_night_mail', array() ), static fn( $m ) => in_array( 'phone-fan@example.test', (array) $m['to'], true ) && str_contains( $m['message'], $pass[0]['code'] ) );
 $door = $text( 'artist-door' );
-$on_door = $user_id === $actor( 'artist-door' ) && str_contains( $door, 'Phone Fan' );
-$sale_screens = array( 'artist-door' => $door, 'artist-shop-orders' => $text( 'artist-shop-orders' ), 'artist-show-after-sale' => $text( 'artist-show-after-sale' ) );
-$sale_seen = (bool) array_filter( $sale_screens, static fn( $screen ) => str_contains( $screen, 'Phone Fan' ) && ( str_contains( $screen, '30.00' ) || str_contains( $screen, $total ) ) );
-// #2671's symptom: mail went out, but the artist's door page is the public guest view and no screen shows the sale.
-$guest_view_only = $user_id === $actor( 'artist-door' ) && str_contains( $door, 'Lost your tickets?' ) && ! str_contains( $door, 'Phone Fan' );
-$check( 'artist-sales-and-door', 'The buyer gets their passes by mail, and the artist sees the sale and the buyer on the door list.', $paid ? ( $buyer_mail && $on_door && $sale_seen ) : null, array( 'buyer_mail' => $buyer_mail, 'door' => array( 'actor' => $actor( 'artist-door' ), 'url' => $page( 'artist-door' )['url'] ?? null, 'text' => substr( $door, 0, 600 ) ), 'sale_seen' => $sale_seen, 'shop_orders' => substr( $text( 'artist-shop-orders' ), 0, 600 ) ), $buyer_mail && $guest_view_only && ! $sale_seen );
+$on_door = $user_id === $actor( 'artist-door' ) && str_contains( $door, 'Phone Fan' ) && ! str_contains( $door, 'Lost your tickets?' );
+$sales = $text( 'artist-ticket-sales' );
+$sales_totals = 'Buyers paid: $' . $total . ' · Extra Chill fees: $' . number_format( $app_fee / 100, 2, '.', '' );
+$sale_seen = $user_id === $actor( 'artist-ticket-sales' ) && str_contains( (string) ( $page( 'artist-ticket-sales' )['url'] ?? '' ), '/ticket-sales/' )
+	&& str_contains( $sales, 'Phone Fan' ) && str_contains( $sales, $sales_totals );
+$orders_point_to_sales = (bool) array_filter( (array) ( $page( 'artist-shop-orders' )['links'] ?? array() ), static fn( $l ) => 'Ticket sales' === ( $l['text'] ?? '' ) && str_contains( (string) ( $l['url'] ?? '' ), '/ticket-sales/?artist=' . $artist ) );
+$check( 'artist-sales-and-door', 'The buyer gets their passes by mail; the artist sees the buyer and totals on their ticket sales, the buyer on the show’s door list, and Shop Orders points to ticket sales.', $paid ? ( $buyer_mail && $on_door && $sale_seen && $orders_point_to_sales ) : null, array( 'buyer_mail' => $buyer_mail, 'door' => array( 'actor' => $actor( 'artist-door' ), 'url' => $page( 'artist-door' )['url'] ?? null, 'text' => substr( $door, 0, 600 ) ), 'sales' => array( 'actor' => $actor( 'artist-ticket-sales' ), 'url' => $page( 'artist-ticket-sales' )['url'] ?? null, 'want' => $sales_totals, 'text' => substr( $sales, 0, 900 ) ), 'shop_orders' => substr( $text( 'artist-shop-orders' ), 0, 600 ), 'orders_point_to_sales' => $orders_point_to_sales ) );
 
 // Bandmate: joins through the artist's invite, sees the show, not the money.
 $bandmate = (int) ( $fixture['bandmate'] ?? 0 );
