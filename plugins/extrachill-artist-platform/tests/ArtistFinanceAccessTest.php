@@ -62,18 +62,28 @@ final class ArtistFinanceAccessTest extends EC_Artist_Platform_TestCase {
 	}
 
 	public function test_roster_reports_finance_access_for_each_member_and_the_viewer(): void {
-		$band = $this->band();
+		$band    = $this->band();
 		$ability = wp_get_ability( 'extrachill/artist-get-roster' );
 
-		wp_set_current_user( $band['bandmate'] );
-		$roster = $ability->execute( array( 'id' => $band['artist'] ) );
+		// The roster runs on the Artist site, where the profile lives.
+		switch_to_blog( $this->artist_blog_id() );
+		try {
+			wp_set_current_user( $band['bandmate'] );
+			$roster = $ability->execute( array( 'id' => $band['artist'] ) );
+			wp_set_current_user( $band['owner'] );
+			$owner_roster = $ability->execute( array( 'id' => $band['artist'] ) );
+		} finally {
+			restore_current_blog();
+		}
+
+		$this->assertIsArray( $roster, is_wp_error( $roster ) ? $roster->get_error_code() : '' );
 		$this->assertFalse( $roster['can_manage_finances'] );
 		$access = array_column( $roster['members'], 'finance_access', 'id' );
 		$this->assertTrue( $access[ $band['owner'] ] );
 		$this->assertFalse( $access[ $band['bandmate'] ] );
 
-		wp_set_current_user( $band['owner'] );
-		$this->assertTrue( $ability->execute( array( 'id' => $band['artist'] ) )['can_manage_finances'] );
+		$this->assertIsArray( $owner_roster, is_wp_error( $owner_roster ) ? $owner_roster->get_error_code() : '' );
+		$this->assertTrue( $owner_roster['can_manage_finances'] );
 	}
 
 	public function test_only_finance_capable_members_can_give_finance_access(): void {
@@ -99,7 +109,7 @@ final class ArtistFinanceAccessTest extends EC_Artist_Platform_TestCase {
 		$this->assertTrue( ec_can_manage_artist_finances( $band['bandmate'], $band['artist'] ) );
 
 		// And can take it away again.
-		$take = array( 'finance_access' => false ) + $give;
+		$take = array_merge( $give, array( 'finance_access' => false ) );
 		$this->assertSame( $take, $ability->execute( $take ) );
 		$this->assertFalse( ec_can_manage_artist_finances( $band['bandmate'], $band['artist'] ) );
 		$this->assertTrue( ec_can_manage_artist( $band['bandmate'], $band['artist'] ), 'Removing finance access keeps them a profile manager.' );

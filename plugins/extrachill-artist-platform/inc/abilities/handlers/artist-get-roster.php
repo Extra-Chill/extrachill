@@ -44,11 +44,11 @@ function extrachill_artist_platform_ability_artist_get_roster( array $input ) {
 						'id'             => (int) $user_info->ID,
 						// Payouts, sales, Shop and ticket selling (extrachill#2672).
 						'finance_access' => function_exists( 'ec_can_manage_artist_finances' ) && ec_can_manage_artist_finances( (int) $user_info->ID, $artist_id ),
-						'display_name' => $user_info->display_name,
-						'username'     => $user_info->user_login,
-						'email'        => $user_info->user_email,
-						'avatar_url'   => get_avatar_url( $user_info->ID, array( 'size' => 60 ) ),
-						'profile_url'  => function_exists( 'extrachill_get_user_profile_url' )
+						'display_name'   => $user_info->display_name,
+						'username'       => $user_info->user_login,
+						'email'          => $user_info->user_email,
+						'avatar_url'     => get_avatar_url( $user_info->ID, array( 'size' => 60 ) ),
+						'profile_url'    => function_exists( 'extrachill_get_user_profile_url' )
 							? extrachill_get_user_profile_url( $user_info->ID, $user_info->user_email )
 							: '',
 					);

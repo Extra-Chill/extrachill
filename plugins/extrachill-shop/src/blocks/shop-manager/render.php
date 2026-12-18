@@ -34,7 +34,7 @@ if ( ! $ec_shop_allowed ) {
 	// An artist member without finance access: say why, and who can change it (extrachill#2672).
 	$ec_shop_bandmate = function_exists( 'ec_get_artists_for_user' ) && ! empty( ec_get_artists_for_user( get_current_user_id() ) );
 	$ec_shop_denied   = $ec_shop_bandmate
-		? __( 'Payouts, sales and the Shop are only for artist members with finance access. Ask the artist’s owner to give you finance access in Profile Managers.', 'extrachill-shop' )
+		? __( 'Payouts, sales and the Shop are only for artist members with finance access. A manager who has finance access can give it to you in Profile Managers.', 'extrachill-shop' )
 		: __( 'Shop management is not available for your account.', 'extrachill-shop' );
 	echo '<div class="notice notice-info"><p>' . esc_html( $ec_shop_denied ) . '</p></div>';
 	return;
