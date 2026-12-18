@@ -33,13 +33,22 @@ class TicketSalesAbilities {
 	private $sellers;
 
 	/**
+	 * Data Machine Events' event update path, fn( array $update ): array|\WP_Error.
+	 *
+	 * @var callable
+	 */
+	private $updater;
+
+	/**
 	 * Construct the ability registrar.
 	 *
 	 * @param CommerceSellerAbilities|null $sellers  Seller resolver.
 	 * @param bool                         $register Hook registration (false in tests).
+	 * @param callable|null                $updater  Event update path; defaults to Data Machine Events.
 	 */
-	public function __construct( ?CommerceSellerAbilities $sellers = null, bool $register = true ) {
+	public function __construct( ?CommerceSellerAbilities $sellers = null, bool $register = true, ?callable $updater = null ) {
 		$this->sellers = $sellers ? $sellers : new CommerceSellerAbilities( null, false );
+		$this->updater = $updater ?? array( self::class, 'data_machine_update' );
 		if ( $register ) {
 			add_action( 'wp_abilities_api_init', array( $this, 'register' ) );
 		}
@@ -148,7 +157,7 @@ class TicketSalesAbilities {
 			'extrachill/cancel-show-ticket-sales',
 			array(
 				'label'               => __( 'Cancel Show Ticket Sales', 'extrachill-events' ),
-				'description'         => __( 'Stop selling tickets for a show and refund every order nobody has checked in on. Requires finance authority on the show\'s ticket seller.', 'extrachill-events' ),
+				'description'         => __( 'Stop selling tickets for a show, mark it cancelled, and refund every order nobody has checked in on. Requires finance authority on the show\'s ticket seller.', 'extrachill-events' ),
 				'category'            => 'extrachill-events',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -199,11 +208,15 @@ class TicketSalesAbilities {
 	}
 
 	/**
-	 * Stop sales, then have Shop refund every order nobody checked in on.
+	 * Stop sales, mark the show cancelled, then have Shop refund every order
+	 * nobody checked in on.
 	 *
 	 * Sales close first so nobody buys into a cancelled show while refunds
-	 * run. Shop owns the money and repeats its own seller and check-in checks
-	 * for each order, so running this again only picks up what's left.
+	 * run. The show's own event status then becomes EventCancelled, which the
+	 * calendar, partner feed, Event JSON-LD and share card all read, and its
+	 * save purges the cached pages. Shop owns the money and repeats its own
+	 * seller and check-in checks for each order, so running this again only
+	 * picks up what's left.
 	 *
 	 * @param array $input Ability input.
 	 * @return array|\WP_Error
@@ -218,6 +231,10 @@ class TicketSalesAbilities {
 		if ( ! empty( $settings['tickets_enabled'] ) ) {
 			$settings['tickets_enabled'] = false;
 			update_post_meta( $event_id, TicketAbilities::META_KEY, $settings );
+		}
+		$status = $this->mark_cancelled( $event_id );
+		if ( is_wp_error( $status ) ) {
+			return $status;
 		}
 		if ( ! function_exists( 'ec_cross_site_rest_request_http' ) ) {
 			return new \WP_Error( 'ticket_refunds_unavailable', __( 'Sales are off, but refunds are unavailable right now. Try again shortly.', 'extrachill-events' ), array( 'status' => 503 ) );
@@ -239,6 +256,42 @@ class TicketSalesAbilities {
 			'checked_in' => (int) ( $result['checked_in'] ?? 0 ),
 			'failed'     => (int) ( $result['failed'] ?? 0 ),
 		);
+	}
+
+	/**
+	 * Set the show's event status to EventCancelled through Data Machine Events.
+	 *
+	 * @param int $event_id Event post ID.
+	 * @return true|\WP_Error
+	 */
+	private function mark_cancelled( int $event_id ) {
+		$failed = new \WP_Error( 'event_cancel_status_failed', __( 'Sales are off, but the show could not be marked cancelled. Try again shortly.', 'extrachill-events' ), array( 'status' => 500 ) );
+		$result = ( $this->updater )(
+			array(
+				'event'       => $event_id,
+				'eventStatus' => 'EventCancelled',
+			)
+		);
+		if ( is_wp_error( $result ) ) {
+			return $failed;
+		}
+		$status = (string) ( $result['results'][0]['status'] ?? '' );
+		return in_array( $status, array( 'updated', 'no_change' ), true ) ? true : $failed;
+	}
+
+	/**
+	 * Data Machine Events' single-event update: the same block rewrite,
+	 * dates sync and save hooks (including page-cache purges) as any edit.
+	 * Authorization already happened in cancel_permission().
+	 *
+	 * @param array $update One event update.
+	 * @return array|\WP_Error
+	 */
+	public static function data_machine_update( array $update ) {
+		if ( ! class_exists( '\\DataMachineEvents\\Abilities\\EventUpdateAbilities' ) ) {
+			return new \WP_Error( 'event_update_unavailable', __( 'Event editing is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
+		}
+		return ( new \DataMachineEvents\Abilities\EventUpdateAbilities() )->executeUpdateEvent( $update );
 	}
 
 	/**
