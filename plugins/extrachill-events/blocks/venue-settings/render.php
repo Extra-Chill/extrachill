@@ -111,6 +111,10 @@ foreach ( $managed_venues as &$venue ) {
 	$archive_url          = $venue_term instanceof WP_Term ? get_term_link( $venue_term ) : '';
 	$venue['can_access']  = user_can( $user_id, 'ec_access_venue', $venue_id ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Term-scoped meta capability mapped by TeamCapabilities.
 	$venue['can_manage']  = user_can( $user_id, 'ec_manage_venue_members', $venue_id ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Term-scoped meta capability mapped by TeamCapabilities.
+
+	// Door staff work the door without the rest of Venue Settings (extrachill#2398).
+	$venue['can_work_door'] = user_can( $user_id, 'ec_work_venue_door', $venue_id ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Term-scoped meta capability mapped by TeamCapabilities.
+
 	$venue['slug']        = $venue_term instanceof WP_Term ? $venue_term->slug : '';
 	$venue['archive_url'] = is_wp_error( $archive_url ) ? '' : $archive_url;
 	$venue                = apply_filters( 'extrachill_events_venue_settings_venue_data', $venue, $venue_term );
