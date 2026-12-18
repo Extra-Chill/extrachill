@@ -126,7 +126,6 @@ the journeys workflow prints in its summary.
 | p11-setup-saves | Extra-Chill/extrachill#2393 | `evidence/p11-settings-saved.png` |
 | p12-photo | Extra-Chill/extrachill#2175 | `evidence/p12-photo-of-list.png` |
 | p16-list-off-door-works | Extra-Chill/extrachill#2386 | `evidence/p16-door-after-off.png` |
-| p17-verify-pass, p17-verify-already | Extra-Chill/extrachill#2400 | `evidence/p17-verify-page.png`, `evidence/p17-verify-already-in.png` |
 | all-tap-targets | Extra-Chill/extrachill#2399 | `evidence/p01-door-first-look.png` (the Check in and More buttons) |
 
 ## Run it
