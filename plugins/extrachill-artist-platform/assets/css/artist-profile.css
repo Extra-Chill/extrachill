@@ -455,8 +455,13 @@
     font-size: 0.9em;
 }
 
+.artist-show-ticket,
 .artist-show-attendance {
     flex: 0 0 auto;
+}
+
+.artist-show-ticket .notice {
+    margin: 0;
 }
 
 .artist-shows-view-all {

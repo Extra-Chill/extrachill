@@ -525,6 +525,38 @@ final class TabLayoutTest extends TestCase {
 		}
 	}
 
+	public function test_shows_feed_carries_the_events_ticket_offer(): void {
+		$GLOBALS['ec_test']['cross_site_requests'] = array();
+		$show = array(
+			'title'      => 'Local Show',
+			'permalink'  => 'https://events.test/local-show/',
+			'date_iso'   => '2030-06-14T20:00:00+00:00',
+			'venue_name' => 'Lo-Fi',
+		);
+		$GLOBALS['ec_test']['cross_site_response'] = array(
+			'owner_type' => 'artist',
+			'upcoming'   => array(
+				$show + array( 'ticket_offer' => array( 'state' => 'open', 'label' => 'Buy tickets — USD 30.00', 'url' => 'https://events.test/local-show/#buy-tickets' ) ),
+				array( 'title' => 'Sold Show', 'permalink' => 'https://events.test/sold-show/' ) + $show + array( 'ticket_offer' => array( 'state' => 'sold_out', 'label' => 'Sold out', 'url' => 'https://events.test/sold-show/' ) ),
+			),
+		);
+		$items = ec_link_page_shows_feed_items( array( 'owner_reference' => 'post:4:artist_profile:12' ), array( 'type' => 'shows' ), 3 );
+		$this->assertSame( array( 'https://events.test/local-show/#buy-tickets', 'https://events.test/sold-show/' ), array_column( $items, 'url' ), 'Only an open sale links to checkout.' );
+		$this->assertSame( array( 'Buy tickets — USD 30.00', 'Sold out' ), array_column( $items, 'status' ) );
+
+		$merged = ec_merge_link_page_feed_items(
+			array(
+				array(
+					'label' => 'Shows',
+					'order' => 'upcoming',
+					'items' => $items,
+				),
+			),
+			5
+		);
+		$this->assertSame( array( 'Buy tickets — USD 30.00', 'Sold out' ), array_column( $merged, 'status' ) );
+	}
+
 	public function test_venue_show_subtitle_uses_time_and_lineup_without_repeating_the_title(): void {
 		$base = array(
 			'title'      => 'Grady Spencer & The Vegabonds',

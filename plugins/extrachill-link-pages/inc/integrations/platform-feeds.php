@@ -184,12 +184,23 @@ function ec_link_page_shows_feed_items( $context, $config, $limit ) {
 	}
 	$owner_type = (string) ( $result['owner_type'] ?? '' );
 	return array_map(
-		static fn( $show ) => array(
-			'title'   => $show['title'] ?? '',
-			'url'     => $show['permalink'] ?? '',
-			'date'    => $show['date_iso'] ?? '',
-			'excerpt' => ec_link_page_show_subtitle( is_array( $show ) ? $show : array(), $owner_type ),
-		),
+		static function ( $show ) use ( $owner_type ) {
+			$show = is_array( $show ) ? $show : array();
+			// Events owns the offer copy ("Buy tickets — USD 30.00", "Sold out",
+			// "Cancelled"); an open offer links to the show's checkout.
+			$offer = is_array( $show['ticket_offer'] ?? null ) ? $show['ticket_offer'] : array();
+			$item  = array(
+				'title'   => $show['title'] ?? '',
+				'url'     => $show['permalink'] ?? '',
+				'date'    => $show['date_iso'] ?? '',
+				'excerpt' => ec_link_page_show_subtitle( $show, $owner_type ),
+			);
+			if ( is_string( $offer['label'] ?? null ) && '' !== $offer['label'] ) {
+				$item['status'] = $offer['label'];
+				$item['url']    = is_string( $offer['url'] ?? null ) && '' !== $offer['url'] ? $offer['url'] : $item['url'];
+			}
+			return $item;
+		},
 		$result['upcoming'] ?? array()
 	);
 }

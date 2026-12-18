@@ -113,6 +113,10 @@ function extrachill_events_ability_events_by_artist( array $input ) {
 /**
  * Run the canonical term query and event hydration in Events-site context.
  *
+ * Each upcoming event also carries its current native `ticket_offer`, when it
+ * has one, so off-site listings render the Events-owned price and status
+ * without another cross-site call.
+ *
  * @param array $input Local taxonomy, term ID and optional scope and limit.
  * @param bool  $with_lineups Add each upcoming event's `artist_names`, in lineup order.
  * @return array|WP_Error
@@ -136,10 +140,67 @@ function extrachill_events_query_events_by_term( array $input, bool $with_lineup
 				$result['upcoming'][ $index ]['artist_names'] = extrachill_events_event_artist_names( (int) ( $event['event_id'] ?? 0 ) );
 			}
 		}
+		if ( is_array( $result ) && ! empty( $result['upcoming'] ) && is_array( $result['upcoming'] ) ) {
+			$result['upcoming'] = extrachill_events_attach_ticket_offers( $result['upcoming'] );
+		}
 		return $result;
 	} finally {
 		restore_current_blog();
 	}
+}
+
+/**
+ * Add each show's current listing offer, on the current (Events) blog.
+ *
+ * Reads the same public summary the calendar cards use
+ * (`extrachill/get-calendar-ticket-offers`), so price formatting, sold-out
+ * and cancelled copy have one owner. Shows without an offer (no native
+ * tickets, past, or unpublished) are left unchanged. `ticket_offer` is
+ * `state` (`open`, `sold_out` or `cancelled`), `label` (for example
+ * "Buy tickets — USD 30.00" or "Sold out") and `url`: the show's checkout
+ * when open, otherwise the event page.
+ *
+ * @param array[] $shows Upcoming event rows with `event_id` and `permalink`.
+ * @return array[]
+ */
+function extrachill_events_attach_ticket_offers( array $shows ): array {
+	$ability = function_exists( 'wp_get_ability' ) ? wp_get_ability( 'extrachill/get-calendar-ticket-offers' ) : null;
+	$ids     = array();
+	foreach ( $shows as $show ) {
+		$id = absint( $show['event_id'] ?? 0 );
+		if ( $id > 0 ) {
+			$ids[ $id ] = $id;
+		}
+	}
+	if ( ! $ability || ! $ids ) {
+		return $shows;
+	}
+
+	$batch  = class_exists( \ExtraChillEvents\Abilities\TicketAbilities::class ) ? \ExtraChillEvents\Abilities\TicketAbilities::CALENDAR_BATCH_SIZE : 30;
+	$offers = array();
+	foreach ( array_chunk( array_values( $ids ), $batch ) as $chunk ) {
+		$result = $ability->execute( array( 'events' => $chunk ) );
+		foreach ( is_array( $result ) && is_array( $result['offers'] ?? null ) ? $result['offers'] : array() as $offer ) {
+			if ( is_array( $offer ) && is_string( $offer['url'] ?? null ) && in_array( $offer['state'] ?? '', array( 'open', 'sold_out', 'cancelled' ), true ) && '' !== (string) ( $offer['label'] ?? '' ) ) {
+				$offers[ untrailingslashit( $offer['url'] ) ] = $offer;
+			}
+		}
+	}
+
+	foreach ( $shows as $index => $show ) {
+		$permalink = (string) ( $show['permalink'] ?? '' );
+		$offer     = '' === $permalink ? null : ( $offers[ untrailingslashit( $permalink ) ] ?? null );
+		if ( ! $offer ) {
+			continue;
+		}
+		$shows[ $index ]['ticket_offer'] = array(
+			'state' => $offer['state'],
+			'label' => (string) $offer['label'],
+			// The event page opens its ticket panel for this anchor.
+			'url'   => 'open' === $offer['state'] ? $permalink . '#buy-tickets' : $permalink,
+		);
+	}
+	return $shows;
 }
 
 /**

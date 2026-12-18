@@ -79,6 +79,22 @@ function extrachill_events_get_perk_capacity( $id ) { return 3; }
 function ec_get_blog_id( $site ) { return 'events' === $site ? 7 : 8; }
 function ec_get_site_url( $site ) { return 'https://' . $site . '.test'; }
 function get_current_user_id() { return 1; }
+// Off-site listing purge doubles: Events is blog 7, main and artist are blog 8.
+function get_current_blog_id() { return $GLOBALS['ticket_blog'] ?? 7; }
+function switch_to_blog( $id ) { $GLOBALS['ticket_blog_stack'][] = get_current_blog_id();
+	$GLOBALS['ticket_blog'] = (int) $id; }
+function restore_current_blog() { $GLOBALS['ticket_blog'] = array_pop( $GLOBALS['ticket_blog_stack'] ); }
+function get_the_terms( $id, $taxonomy ) { return $GLOBALS['ticket_event_terms'][ $id ][ $taxonomy ] ?? false; }
+function extrachill_events_read_artist_mapping_claims( int $local ) {
+	$GLOBALS['ticket_listing_log'][] = array( 'claims', get_current_blog_id(), $local );
+	return $GLOBALS['ticket_artist_claims'][ $local ] ?? array(); }
+function ec_get_artist_identity( array $by ) { return $GLOBALS['ticket_identities'][ $by['term_id'] ] ?? null; }
+function extrachill_cache_delete_url( $url ) { $GLOBALS['ticket_listing_log'][] = array( 'delete', $url, get_current_blog_id() );
+	return 1; }
+function ec_get_link_page_id_for_owner( $reference ) { return $GLOBALS['ticket_link_pages'][ $reference ] ?? 0; }
+function ec_with_link_page_storage_blog( $callback ) { switch_to_blog( 9 );
+	try { return $callback( 9 ); } finally { restore_current_blog(); } }
+function extrachill_events_queue_upcoming_shows_owner_refresh( array $references ) { $GLOBALS['ticket_listing_log'][] = array( 'refresh', $references ); }
 function extrachill_events_user_can_manage_event( $user, $event ) { return ! empty( $GLOBALS['ticket_event_manager'] ); }
 function user_can( $user, $cap ) { return false; }
 function ec_feature_available( $feature, $user ) { return 'shop' === $feature; }
@@ -273,6 +289,57 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 			do_action( 'updated_post_meta', 123, 11, TicketAbilities::META_KEY, array() );
 			$this->assertSame( array(), $purged );
 		} finally {
+			remove_action( 'extrachill_cache_purge_post', $record );
+		}
+	}
+
+	public function test_offer_purge_reaches_artist_profiles_and_link_pages(): void {
+		$GLOBALS['ticket_listing_log']  = array();
+		$GLOBALS['ticket_blog_stack']   = array();
+		$GLOBALS['ticket_event_terms']  = array(
+			10 => array(
+				'artist' => array( (object) array( 'term_id' => 51 ) ),
+				'venue'  => array( (object) array( 'term_id' => 12 ) ),
+			),
+		);
+		$GLOBALS['ticket_artist_claims'] = array( 51 => array( 101, 102 ) );
+		$GLOBALS['ticket_identities']    = array(
+			101 => array( 'profile_id' => 31, 'binding_valid' => true, 'permalink' => 'https://artist.test/band/' ),
+			// An unbound canonical claim has no profile to purge.
+			102 => array( 'profile_id' => 32, 'binding_valid' => false, 'permalink' => 'https://artist.test/other/' ),
+		);
+		$GLOBALS['ticket_link_pages']    = array( 'post:8:artist_profile:31' => 41, 'term:7:venue:12' => 42 );
+		$link_purges                     = array();
+		$record                          = static function ( $post_id ) use ( &$link_purges ): void {
+			if ( 9 === get_current_blog_id() ) {
+				$link_purges[] = $post_id;
+			}
+		};
+		add_action( 'extrachill_cache_purge_post', $record );
+		try {
+			do_action( 'extrachill_cache_purge_post', 10 );
+			$this->assertSame(
+				array(
+					array( 'claims', 8, 51 ),
+					array( 'delete', 'https://artist.test/band/', 8 ),
+					array( 'refresh', array( 'post:8:artist_profile:31' ) ),
+				),
+				$GLOBALS['ticket_listing_log']
+			);
+			$this->assertSame( array( 41, 42 ), $link_purges, 'Both owners\' Link Pages are purged on their storage site.' );
+			$this->assertSame( 7, get_current_blog_id() );
+
+			// Other posts, and purges on other sites, do not fan out.
+			$GLOBALS['ticket_listing_log'] = array();
+			$link_purges                   = array();
+			do_action( 'extrachill_cache_purge_post', 11 );
+			$GLOBALS['ticket_blog'] = 9;
+			do_action( 'extrachill_cache_purge_post', 10 );
+			$this->assertSame( array(), $GLOBALS['ticket_listing_log'] );
+			$this->assertSame( array( 10 ), $link_purges, 'Only the direct Link Page purge ran.' );
+		} finally {
+			$GLOBALS['ticket_blog'] = 7;
+			unset( $GLOBALS['ticket_event_terms'] );
 			remove_action( 'extrachill_cache_purge_post', $record );
 		}
 	}
