@@ -122,11 +122,13 @@ restore_current_blog();
 switch_to_blog( get_main_site_id() );
 update_term_meta( $canonical, '_artist_profile_id', $f['profile'] );
 restore_current_blog();
-// Turn on the artist's own Upcoming Shows section through the same one-switch
-// ability the editor uses: a live feed section, not a manual link or snapshot.
-wp_set_current_user( $f['seller'] );
-ticket_web_must( ec_set_link_page_source_section( array( 'link_page_id' => $f['link_page'], 'source' => 'shows', 'enabled' => true ) ) );
-wp_set_current_user( 0 );
+// Store the artist's own Upcoming Shows section exactly as the editor's
+// one-switch ability does: a live `shows` feed, not a manual link or snapshot.
+// (artist-sells-own-show turns the same switch on through the UI.)
+ticket_web_must( ec_with_link_page_storage_blog( static fn() => ec_with_link_page_lock_scope(
+	$f['link_page'],
+	static fn() => ec_set_link_page_source_section_locked( $f['link_page'], array( 'type' => 'shows' ), true, 'Upcoming Shows' )
+) ) );
 $owner = ticket_web_must( ec_get_link_page_owner( $f['link_page'] ) );
 $f['link_owner'] = $owner['reference'];
 
