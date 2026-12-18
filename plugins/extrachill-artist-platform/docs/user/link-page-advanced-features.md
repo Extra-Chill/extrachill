@@ -42,6 +42,10 @@ Email signups have their own **Newsletter** tab. Under **How fans sign up**, cho
 
 Signups belong to your artist's mailing list. They don't subscribe fans to Extra Chill newsletters.
 
+## Show upcoming shows automatically
+
+On the **Links** tab, use the **Show automatically** switch for **Upcoming Shows**. This is free for every owner and fills in your artist's upcoming shows from the Extra Chill calendar; there is nothing to type. The switch saves as soon as you turn it on or off. When it is on, the section appears on your public page as soon as there are shows to show. Shows with tickets on sale can include a **Buy tickets** link with the ticket price; sold-out or cancelled shows show that status instead of a buy link. With no upcoming shows, there is nothing to display. Check your public link page after changing the switch.
+
 ## Set up tabs from your artist activity
 
 On the **Layout** tab, choose **Set up my page** to add tabs for available artist activity, such as shows, merch, or coverage. Only tabs with content are shown on your public page, so an empty section does not leave a blank tab for visitors. The setup does not add tabs that have nothing to show yet. If nothing is ready to add, you'll see a message saying there's nothing new to add yet. You can arrange tabs in the order you want and choose a separate **Default tab**; the default changes which tab visitors see first, not the tab order.

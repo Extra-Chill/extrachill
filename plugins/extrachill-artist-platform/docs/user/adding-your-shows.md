@@ -8,7 +8,7 @@ Get your shows on the Extra Chill Events Calendar so fans can find them, mark th
 2. Choose your artist.
 3. Open **Shows**.
 
-The tab gives you two ways to add shows: one at a time, or a whole calendar at once.
+The tab gives you two ways to add shows: one at a time, or a whole calendar at once. If you have finance access for this artist, it also shows **Ticket sales**. Choose **See ticket sales** to see buyers, refunds, and totals, and open a show's door list to check people in. If you do not see this option, ask a manager with finance access for help.
 
 ## Add One Show
 
@@ -18,7 +18,7 @@ The tab gives you two ways to add shows: one at a time, or a whole calendar at o
 4. Type your artist name under **Lineup / Headliners** so the show can be matched to your artist.
 5. Complete the security check and send it.
 
-Our team reviews shows before they appear on the calendar. Once a show is on the calendar and matched to your artist, it shows up in the **Shows** section of your artist profile. For more detail, see [Submit a Show](https://docs.extrachill.com/events-calendar/submitting-an-event).
+Our team reviews shows before they appear on the calendar. Once a show is on the calendar and matched to your artist, it shows up in the **Shows** section of your artist profile. If tickets are on sale through the calendar, the show can include a **Buy tickets** link with the ticket price. Sold-out or cancelled shows show that status instead of a buy link. For more detail, see [Submit a Show](https://docs.extrachill.com/events-calendar/submitting-an-event).
 
 ## Import Your Whole Calendar
 

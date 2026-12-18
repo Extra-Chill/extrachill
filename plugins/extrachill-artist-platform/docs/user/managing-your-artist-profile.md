@@ -17,6 +17,14 @@ If saving fails, check the message and try again before leaving the page. Your a
 
 Open **Shows** to put your shows on the Events Calendar. Upload a flyer, enter a show by hand, or import your whole tour page. Open **Local Support** to say you're available for local opening slots. See [Adding Your Shows](https://docs.extrachill.com/artist-platform/adding-your-shows) for the steps.
 
+If your team has finance access for this artist, **Shows** also includes **Ticket sales**. Choose **See ticket sales** to see ticket buyers, refunds, and totals, and open a show's door list to check people in. If you do not have finance access, this sales option is not available to you; you can still manage the profile and its shows.
+
+## Manage who can handle money
+
+Open **Profile Managers** to review your team's access. Every profile manager can edit the artist profile and shows. A manager with finance access can also see payouts and sales, use the Shop, and sell tickets as the artist. Only a manager who already has finance access can give it to someone else or remove it. Keep at least one manager with finance access so someone can continue handling these tasks.
+
+See [Managing Your Team](managing-roster.md) for invitations and membership details.
+
 ## Share the work
 
 Open **Profile Managers** to invite or remove people who help manage your artist. See [Managing Your Team](managing-roster.md) for the steps. Only invite people you trust to edit your artist's pages.
