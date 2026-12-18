@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.91.2] - 2026-12-18
+
+### Fixed
+- only members with finance access see payouts and sell as the artist
+
 ## [0.91.1] - 2026-12-17
 
 ### Fixed
