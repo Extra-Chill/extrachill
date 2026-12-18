@@ -3,7 +3,7 @@
  */
 import React from 'react';
 
-export default function ShowsTab( { artistName, submitUrl } ) {
+export default function ShowsTab( { artistName, submitUrl, ticketSalesUrl } ) {
 	if ( ! submitUrl ) {
 		return null;
 	}
@@ -20,6 +20,19 @@ export default function ShowsTab( { artistName, submitUrl } ) {
 			<a className="button-primary" href={ submitUrl }>
 				Add a show
 			</a>
+			{ ticketSalesUrl && (
+				<>
+					<h3>Ticket sales</h3>
+					<p>
+						See who bought tickets to the shows you sell, refunds
+						and totals, and open each show&apos;s door list to
+						check people in.
+					</p>
+					<a className="button-2" href={ ticketSalesUrl }>
+						See ticket sales
+					</a>
+				</>
+			) }
 			<h3>Import a recurring source</h3>
 			<p>
 				Have a calendar or another source for your shows? Set up a

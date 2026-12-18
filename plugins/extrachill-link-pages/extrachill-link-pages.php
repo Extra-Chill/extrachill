@@ -3,7 +3,7 @@
  * Plugin Name: Extra Chill Link Pages
  * Plugin URI: https://extrachill.com
  * Description: Owner-neutral Link Page storage and operation runtime for the Extra Chill network.
- * Version: 0.36.3
+ * Version: 0.37.0
  * Author: Extra Chill
  * Author URI: https://extrachill.com
  * License: GPL v2 or later
@@ -17,7 +17,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-defined( 'EXTRACHILL_LINK_PAGES_VERSION' ) || define( 'EXTRACHILL_LINK_PAGES_VERSION', '0.36.3' );
+defined( 'EXTRACHILL_LINK_PAGES_VERSION' ) || define( 'EXTRACHILL_LINK_PAGES_VERSION', '0.37.0' );
 defined( 'EXTRACHILL_LINK_PAGES_PLUGIN_FILE' ) || define( 'EXTRACHILL_LINK_PAGES_PLUGIN_FILE', __FILE__ );
 defined( 'EXTRACHILL_LINK_PAGES_PLUGIN_DIR' ) || define( 'EXTRACHILL_LINK_PAGES_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 defined( 'EXTRACHILL_LINK_PAGES_PLUGIN_BASENAME' ) || define( 'EXTRACHILL_LINK_PAGES_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
@@ -793,91 +793,115 @@ function ec_link_pages_layout_component_contracts() {
 			),
 		),
 		'inc/feed-sections.php' => array(
-			'ec_link_page_feed_sources'          => array(
+			'ec_link_page_feed_sources'               => array(
 				'required' => 0,
 				'total'    => 0,
 			),
-			'ec_register_link_page_feed_sources' => array(
+			'ec_register_link_page_feed_sources'      => array(
 				'required' => 0,
 				'total'    => 0,
 			),
-			'ec_sanitize_link_page_feed_config'  => array(
+			'ec_sanitize_link_page_feed_config'       => array(
 				'required' => 1,
 				'total'    => 1,
 			),
-			'ec_link_page_feed_source_order'     => array(
+			'ec_link_page_feed_source_order'          => array(
 				'required' => 1,
 				'total'    => 1,
 			),
-			'ec_link_page_feed_order'            => array(
+			'ec_link_page_feed_order'                 => array(
 				'required' => 1,
 				'total'    => 1,
 			),
-			'ec_merge_link_page_feed_items'      => array(
+			'ec_merge_link_page_feed_items'           => array(
 				'required' => 1,
 				'total'    => 3,
 			),
-			'ec_render_link_page_feed'           => array(
+			'ec_link_page_toggle_sources'             => array(
+				'required' => 0,
+				'total'    => 0,
+			),
+			'ec_link_page_feed_change_is_toggle_only' => array(
+				'required' => 2,
+				'total'    => 2,
+			),
+			'ec_render_link_page_feed'                => array(
 				'required' => 2,
 				'total'    => 2,
 			),
 		),
 		'inc/tab-abilities.php' => array(
-			'ec_link_page_feed_config_schema'     => array(
+			'ec_link_page_feed_config_schema'         => array(
 				'required' => 0,
 				'total'    => 0,
 			),
-			'ec_link_page_tab_presets'            => array(
+			'ec_link_page_tab_presets'                => array(
 				'required' => 0,
 				'total'    => 0,
 			),
-			'ec_link_page_preset_feed_section'    => array(
+			'ec_link_page_preset_feed_section'        => array(
 				'required' => 2,
 				'total'    => 2,
 			),
-			'ec_seed_link_page_layout'            => array(
+			'ec_seed_link_page_layout'                => array(
 				'required' => 2,
 				'total'    => 2,
 			),
-			'ec_link_page_preset_candidates'      => array(
+			'ec_link_page_preset_candidates'          => array(
 				'required' => 1,
 				'total'    => 2,
 			),
-			'ec_link_page_layout_plan'            => array(
+			'ec_link_page_layout_plan'                => array(
 				'required' => 2,
 				'total'    => 2,
 			),
-			'ec_build_link_page_layout'           => array(
-				'required' => 1,
-				'total'    => 1,
-			),
-			'ec_link_page_tab_ability_specs'      => array(
-				'required' => 0,
-				'total'    => 0,
-			),
-			'ec_can_manage_link_page_tabs'        => array(
-				'required' => 2,
-				'total'    => 2,
-			),
-			'ec_register_link_page_tab_abilities' => array(
-				'required' => 0,
-				'total'    => 0,
-			),
-			'ec_link_page_layout_document'        => array(
+			'ec_build_link_page_layout'               => array(
 				'required' => 1,
 				'total'    => 1,
 			),
-			'ec_run_link_page_tab_ability'        => array(
+			'ec_link_page_tab_ability_specs'          => array(
+				'required' => 0,
+				'total'    => 0,
+			),
+			'ec_can_manage_link_page_tabs'            => array(
 				'required' => 2,
 				'total'    => 2,
 			),
-			'ec_mutate_link_page_layout_locked'   => array(
+			'ec_register_link_page_tab_abilities'     => array(
+				'required' => 0,
+				'total'    => 0,
+			),
+			'ec_link_page_layout_document'            => array(
+				'required' => 1,
+				'total'    => 1,
+			),
+			'ec_run_link_page_tab_ability'            => array(
+				'required' => 2,
+				'total'    => 2,
+			),
+			'ec_mutate_link_page_layout_locked'       => array(
 				'required' => 3,
 				'total'    => 3,
 			),
-			'ec_save_link_page_layout_locked'     => array(
+			'ec_save_link_page_layout_locked'         => array(
 				'required' => 2,
 				'total'    => 2,
+			),
+			'ec_can_manage_link_page_source_sections' => array(
+				'required' => 2,
+				'total'    => 2,
+			),
+			'ec_link_page_source_sections_document'   => array(
+				'required' => 1,
+				'total'    => 2,
+			),
+			'ec_set_link_page_source_section'         => array(
+				'required' => 1,
+				'total'    => 1,
+			),
+			'ec_set_link_page_source_section_locked'  => array(
+				'required' => 4,
+				'total'    => 4,
 			),
 		),
 	);

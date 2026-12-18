@@ -7,11 +7,7 @@ if ( empty( $fixture['control_event'] ) ) {
 $seen = get_site_option( 'artist_show_browser', array() );
 $submission = get_site_option( 'artist_show_submission', array() );
 // Known product findings: a pin only matches its own symptom (signature).
-$known_findings = array(
-	'discovery-link-page'      => 1689, // Artists cannot add Upcoming Shows to their Link Page.
-	'artist-sales-and-door'    => 2671, // Artist sellers get the guest view and no ticket sales anywhere.
-	'bandmate-access'          => 2672, // Artist members have no finance tier, so a bandmate sees the payouts.
-);
+$known_findings = array();
 // Prerequisites, used only to attribute a skip to the case that blocked it.
 $requires = array(
 	'public-phone-link-page' => array( 'artist-onboarding' ), 'artist-payouts' => array( 'artist-onboarding' ), 'payout-setup-copy' => array( 'artist-onboarding' ),
@@ -177,8 +173,8 @@ $profile = $page( 'discover-artist-profile' );
 $check( 'discovery-artist-profile', 'The artist profile lists the show with a ticket button.', $own_setup ? ( 0 === $actor( 'discover-artist-profile' ) && $listed( $profile ) && (bool) $cta( $profile ) ) : null, $profile + array( 'shows_section' => $seen['discover-artist-profile']['profile_shows'] ?? null ) );
 $link_page = $page( 'discover-link-page' );
 $layout = $page( 'link-layout' );
-$no_shows_tool = $user_id === $actor( 'link-layout' ) && ! in_array( 'Layout', (array) ( $layout['tabs'] ?? array() ), true );
-$check( 'discovery-link-page', 'The artist can put their shows on their Link Page, and it shows this show with a ticket button.', $own_setup ? ( 0 === $actor( 'discover-link-page' ) && $listed( $link_page ) && (bool) $cta( $link_page ) ) : null, array( 'editor' => $layout, 'public' => $link_page ), $own_setup && $no_shows_tool && ! $listed( $link_page ) );
+$shows_on = in_array( true, array_map( static fn( $row ) => str_contains( (string) ( $row['label'] ?? '' ), 'Upcoming Shows' ) && ! empty( $row['on'] ), (array) ( $layout['switches'] ?? array() ) ), true );
+$check( 'discovery-link-page', 'The artist turns on Upcoming Shows in the Link Page editor, and the Link Page shows this show with a ticket button.', $own_setup ? ( $user_id === $actor( 'link-layout' ) && $shows_on && 0 === $actor( 'discover-link-page' ) && $listed( $link_page ) && (bool) $cta( $link_page ) ) : null, array( 'editor' => $layout, 'public' => $link_page ) );
 
 // Phone checkout: one paid order for this show, sold by the artist's account.
 switch_to_blog( $fixture['sites']['shop.extrachill.com'] );
@@ -216,22 +212,42 @@ $paid = $session && 'artist' === ( $session['metadata']['seller_type'] ?? '' ) &
 	&& 200 === $app_fee && 327 === (int) ( $lines[1]['price_data']['unit_amount'] ?? 0 );
 $check( 'phone-checkout', 'A fan on a phone sees the all-in price, pays once, and the money goes to the artist’s account with the platform fee taken.', $own_setup ? ( $paid && 0 === $actor( 'buyer-total' ) && str_contains( $text( 'buyer-total' ), "Total including fees: $total" ) && str_contains( $text( 'buyer-return' ), 'Your tickets are on the way' ) ) : null, array( 'session' => array_intersect_key( $session, array_flip( array( 'id', 'metadata', 'line_items', 'payment_intent_data', 'payment_status' ) ) ), 'order' => $order, 'accounts' => $order_accounts, 'webhook' => $payment_webhook, 'passes' => $pass, 'total' => $text( 'buyer-total' ), 'return' => $text( 'buyer-return' ) ) );
 
-// Sales and the door: the artist can see the sale and the buyer on the door list.
+// Sales and the door (extrachill#2671): from Manage Artist the artist reaches
+// their ticket sales (buyer and Shop's totals), then the show's door list,
+// where the buyer is listed for check-in. Shop Orders points to the sales.
 $buyer_mail = $pass && (bool) array_filter( get_site_option( 'ticket_night_mail', array() ), static fn( $m ) => in_array( 'phone-fan@example.test', (array) $m['to'], true ) && str_contains( $m['message'], $pass[0]['code'] ) );
 $door = $text( 'artist-door' );
-$on_door = $user_id === $actor( 'artist-door' ) && str_contains( $door, 'Phone Fan' );
-$sale_screens = array( 'artist-door' => $door, 'artist-shop-orders' => $text( 'artist-shop-orders' ), 'artist-show-after-sale' => $text( 'artist-show-after-sale' ) );
-$sale_seen = (bool) array_filter( $sale_screens, static fn( $screen ) => str_contains( $screen, 'Phone Fan' ) && ( str_contains( $screen, '30.00' ) || str_contains( $screen, $total ) ) );
-// #2671's symptom: mail went out, but the artist's door page is the public guest view and no screen shows the sale.
-$guest_view_only = $user_id === $actor( 'artist-door' ) && str_contains( $door, 'Lost your tickets?' ) && ! str_contains( $door, 'Phone Fan' );
-$check( 'artist-sales-and-door', 'The buyer gets their passes by mail, and the artist sees the sale and the buyer on the door list.', $paid ? ( $buyer_mail && $on_door && $sale_seen ) : null, array( 'buyer_mail' => $buyer_mail, 'door' => array( 'actor' => $actor( 'artist-door' ), 'url' => $page( 'artist-door' )['url'] ?? null, 'text' => substr( $door, 0, 600 ) ), 'sale_seen' => $sale_seen, 'shop_orders' => substr( $text( 'artist-shop-orders' ), 0, 600 ) ), $buyer_mail && $guest_view_only && ! $sale_seen );
+$on_door = $user_id === $actor( 'artist-door' ) && str_contains( $door, 'Phone Fan' ) && ! str_contains( $door, 'Lost your tickets?' );
+$sales = $text( 'artist-ticket-sales' );
+$sales_totals = 'Buyers paid: $' . $total . ' · Extra Chill fees: $' . number_format( $app_fee / 100, 2, '.', '' );
+$sale_seen = $user_id === $actor( 'artist-ticket-sales' ) && str_contains( (string) ( $page( 'artist-ticket-sales' )['url'] ?? '' ), '/ticket-sales/' )
+	&& str_contains( $sales, 'Phone Fan' ) && str_contains( $sales, $sales_totals );
+$orders_point_to_sales = (bool) array_filter( (array) ( $page( 'artist-shop-orders' )['links'] ?? array() ), static fn( $l ) => 'Ticket sales' === ( $l['text'] ?? '' ) && str_contains( (string) ( $l['url'] ?? '' ), '/ticket-sales/?artist=' . $artist ) );
+$check( 'artist-sales-and-door', 'The buyer gets their passes by mail; the artist sees the buyer and totals on their ticket sales, the buyer on the show’s door list, and Shop Orders points to ticket sales.', $paid ? ( $buyer_mail && $on_door && $sale_seen && $orders_point_to_sales ) : null, array( 'buyer_mail' => $buyer_mail, 'door' => array( 'actor' => $actor( 'artist-door' ), 'url' => $page( 'artist-door' )['url'] ?? null, 'text' => substr( $door, 0, 600 ) ), 'sales' => array( 'actor' => $actor( 'artist-ticket-sales' ), 'url' => $page( 'artist-ticket-sales' )['url'] ?? null, 'want' => $sales_totals, 'text' => substr( $sales, 0, 900 ) ), 'shop_orders' => substr( $text( 'artist-shop-orders' ), 0, 600 ), 'orders_point_to_sales' => $orders_point_to_sales ) );
 
 // Bandmate: joins through the artist's invite, sees the show, not the money.
 $bandmate = (int) ( $fixture['bandmate'] ?? 0 );
 $joined = $bandmate && $artist && in_array( $artist, array_map( 'intval', (array) ec_get_artists_for_user( $bandmate ) ), true );
 $money = $text( 'bandmate-money' );
-$money_visible = (bool) preg_match( '/Can receive payments|payout dashboard|Status:\s*(?:connected|active|restricted)/i', $money );
-$check( 'bandmate-access', 'A bandmate the artist invites can see the show but not the artist’s payouts or sales.', $own_setup ? ( $joined && $bandmate === $actor( 'bandmate-show' ) && $listed( $page( 'bandmate-show' ) ) && $bandmate === $actor( 'bandmate-money' ) && ! $money_visible ) : null, array( 'invited' => substr( $text( 'bandmate-invited' ), 0, 400 ), 'accepted' => $page( 'bandmate-accepted' )['url'] ?? null, 'joined' => $joined, 'money_screen' => substr( $money, 0, 600 ), 'door' => substr( $text( 'bandmate-door' ), 0, 300 ) ), $joined && $bandmate === $actor( 'bandmate-money' ) && $money_visible );
+$money_visible = (bool) preg_match( '/Can receive payments|payout dashboard|Status:\s*(?:connected|active|restricted)/i', $money . ' ' . $text( 'bandmate-door' ) );
+// Selling as the artist (extrachill#2672): the bandmate's own show's seller list
+// does not offer the artist, the ticket ability refuses both direct attempts,
+// and neither offer changed.
+$bandmate_picker = $seen['bandmate-seller-picker'] ?? array();
+$bandmate_options = array_column( $bandmate_picker['value']['options'] ?? array(), 'value' );
+$attempts = $seen['bandmate-sell-as-artist'] ?? array();
+switch_to_blog( $fixture['sites']['events.extrachill.com'] );
+$bandmate_offer = get_post_meta( (int) ( $fixture['bandmate_event'] ?? 0 ), '_extrachill_ticket_offer', true );
+$artist_offer = $show_id ? get_post_meta( $show_id, '_extrachill_ticket_offer', true ) : array();
+restore_current_blog();
+$artist_types = array_values( (array) ( $artist_offer['ticket_types'] ?? array() ) );
+$refused = static fn( $attempt ): bool => 403 === (int) ( $attempt['status'] ?? 0 );
+$sell_as_artist_refused = $bandmate === ( $bandmate_picker['actor'] ?? null ) && ! in_array( 'artist:' . $artist, $bandmate_options, true )
+	&& $bandmate === ( $attempts['actor'] ?? null ) && $artist === (int) ( $attempts['value']['targets']['artist'] ?? 0 )
+	&& $refused( $attempts['value']['own_show'] ?? null ) && $refused( $attempts['value']['artist_show'] ?? null )
+	&& 'artist' !== ( $bandmate_offer['ticket_seller']['type'] ?? '' )
+	&& 'artist' === ( $artist_offer['ticket_seller']['type'] ?? '' ) && 1500 === (int) ( $artist_types[0]['price_minor'] ?? 0 );
+$check( 'bandmate-access', 'A bandmate the artist invites can see the show but not the artist’s payouts or sales, and cannot sell tickets as the artist.', $own_setup ? ( $joined && $bandmate === $actor( 'bandmate-show' ) && $listed( $page( 'bandmate-show' ) ) && $bandmate === $actor( 'bandmate-money' ) && ! $money_visible && $sell_as_artist_refused ) : null, array( 'invited' => substr( $text( 'bandmate-invited' ), 0, 400 ), 'accepted' => $page( 'bandmate-accepted' )['url'] ?? null, 'joined' => $joined, 'money_screen' => substr( $money, 0, 600 ), 'door' => substr( $text( 'bandmate-door' ), 0, 300 ), 'seller_options' => $bandmate_picker['value']['options'] ?? null, 'setup_screen' => substr( (string) ( $bandmate_picker['value']['text'] ?? '' ), 0, 300 ), 'attempts' => $attempts['value'] ?? null, 'bandmate_offer_seller' => $bandmate_offer['ticket_seller'] ?? null, 'artist_offer_seller' => $artist_offer['ticket_seller'] ?? null ) );
 $counts = array_count_values( array_column( $results, 'outcome' ) );
 printf( "EXTRACHILL_JOURNEY_RESULT:%s\n", base64_encode( wp_json_encode( array(
 	'schema' => 'extrachill-network/journey-result/artist-sells-own-show/v1', 'results' => $results,

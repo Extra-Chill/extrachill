@@ -19,6 +19,7 @@ import {
  * Internal dependencies
  */
 import { errorDetails, runAbility, uploadVenueLogo } from './api';
+import { ArtistTicketSales } from './artist-ticket-sales';
 import { ClaimPanel, ClaimsTab } from './claims-tab';
 import {
 	ManagedIdentitySelector,
@@ -105,8 +106,11 @@ export function VenueSettingsApp( { context } ) {
 		typeof venue.can_manage === 'boolean'
 			? venue.can_manage
 			: selected?.id === venue.id && Boolean( context.can_manage );
+	const canWorkDoor = ( venue ) =>
+		canAccess( venue ) || Boolean( venue.can_work_door );
 	const accessibleVenues = scopedVenues.filter( canAccess );
 	const manageableVenues = scopedVenues.filter( canManage );
+	const doorVenues = scopedVenues.filter( canWorkDoor );
 	const setVenueState = ( setter, venueId, value ) =>
 		setter( ( current ) => ( { ...current, [ venueId ]: value } ) );
 	const setVenueError = ( venueId, key, value ) =>
@@ -330,7 +334,8 @@ export function VenueSettingsApp( { context } ) {
 		'extrachill.venueSettings.tabs',
 		defaultVenueTabs(
 			accessibleVenues.length > 0,
-			manageableVenues.length > 0
+			manageableVenues.length > 0,
+			doorVenues.length > 0
 		),
 		tabContext
 	).filter( ( tab ) => ! tab.isVisible || tab.isVisible( tabContext ) );
@@ -448,7 +453,8 @@ export function VenueSettingsApp( { context } ) {
 				/>
 			);
 		}
-		const venues = tab === 'team' ? manageableVenues : accessibleVenues;
+		const venuesByTab = { team: manageableVenues, door: doorVenues };
+		const venues = venuesByTab[ tab ] || accessibleVenues;
 		return venues.map( ( venue ) => (
 			<section
 				className="ec-venue-settings__venue-scope"
@@ -500,7 +506,11 @@ export function VenueSettingsApp( { context } ) {
 				/>
 			);
 		}
-		if ( selected && ! canAccess( selected ) && ! canManage( selected ) ) {
+		if (
+			selected &&
+			! canWorkDoor( selected ) &&
+			! canManage( selected )
+		) {
 			if ( context.user.is_admin ) {
 				return claimsQueue;
 			}
@@ -584,10 +594,13 @@ document
 			return;
 		}
 		try {
+			const context = JSON.parse( contextElement.textContent );
 			createRoot( element ).render(
-				<VenueSettingsApp
-					context={ JSON.parse( contextElement.textContent ) }
-				/>
+				context.artist_sales ? (
+					<ArtistTicketSales context={ context } />
+				) : (
+					<VenueSettingsApp context={ context } />
+				)
 			);
 		} catch {
 			element.innerHTML =

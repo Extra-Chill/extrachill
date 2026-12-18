@@ -321,6 +321,16 @@ add_action( 'wp_loaded', static function () {
 		echo '<button>Pay test order</button></form></main>';
 		exit;
 	}
+	if ( 'bandmate-setup' === $action && ec_is_events_site() ) {
+		// Navigation only: the bandmate's own show's ticket setup screen checks its own permissions.
+		wp_safe_redirect( extrachill_events_ticket_setup_url( (int) $fixture['bandmate_event'] ) );
+		exit;
+	}
+	if ( 'targets' === $action ) {
+		// IDs a person could read off the page, for the forced sell-as-artist attempt.
+		$show = function_exists( 'ec_is_events_site' ) && ec_is_events_site() ? artist_show_event() : null;
+		wp_send_json( array( 'artist' => artist_show_artist_id(), 'show' => $show ? $show->ID : 0, 'bandmate_event' => (int) $fixture['bandmate_event'] ) );
+	}
 	if ( 'control' === $action && current_user_can( 'manage_options' ) && ec_is_events_site() ) {
 		wp_safe_redirect( extrachill_events_ticket_setup_url( $fixture['control_event'] ) );
 		exit;

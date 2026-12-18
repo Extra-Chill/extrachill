@@ -61,6 +61,11 @@ class TeamMembershipRepository {
 	 */
 	public function term_ids( string $team_type, array $criteria ): array {
 		$user_id = (int) ( $criteria['user_id'] ?? 0 );
-		return 'artist' === $team_type ? ( $GLOBALS['ec_test_rosters'][ $user_id ] ?? array() ) : array();
+		$ids     = 'artist' === $team_type ? ( $GLOBALS['ec_test_rosters'][ $user_id ] ?? array() ) : array();
+		// Members listed in $GLOBALS['ec_test_bandmates'] joined without finance access.
+		if ( ! empty( $criteria['is_owner'] ) ) {
+			$ids = array_values( array_diff( $ids, (array) ( $GLOBALS['ec_test_bandmates'][ $user_id ] ?? array() ) ) );
+		}
+		return $ids;
 	}
 }

@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.75.2] - 2026-12-18
+
+### Fixed
+- only members with finance access see payouts and sell as the artist
+
 ## [0.75.1] - 2026-12-17
 
 ### Fixed

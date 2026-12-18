@@ -277,6 +277,14 @@ const OrdersTab = ( {
 				}
 			/>
 
+			{ seller?.ticket_sales_url && (
+				<InlineStatus tone="info">
+					This list is merch orders. Ticket buyers, refunds and
+					totals for your shows are on{ ' ' }
+					<a href={ seller.ticket_sales_url }>Ticket sales</a>.
+				</InlineStatus>
+			) }
+
 			<div className="ec-asm__orders-filters">
 				{ ORDER_FILTERS.map( ( f ) => (
 					<button

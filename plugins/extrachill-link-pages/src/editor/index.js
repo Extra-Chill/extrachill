@@ -17,6 +17,7 @@ import {
  */
 import './style.scss';
 import PageLayout from './page-layout';
+import SourceSections from './source-sections';
 
 const DEFAULT_STYLES = {
 	'--link-page-background-color': '#121212',
@@ -2191,6 +2192,26 @@ export function Editor( { configuration, adapter: suppliedAdapter } ) {
 									limits={ limits }
 								/>
 							) }
+							{ active === 'links' &&
+								configuration.sourceSections?.length > 0 &&
+								draft.page.id && (
+									<SourceSections
+										key={ draft.page.id }
+										pageId={ Number( draft.page.id ) }
+										sources={ configuration.sourceSections }
+										onSaved={ () => {
+											if (
+												identityRef.current ===
+													identityId &&
+												! dirtyAreasRef.current.size
+											) {
+												return load( identityId, {
+													background: true,
+												} );
+											}
+										} }
+									/>
+								) }
 							{ active === 'layout' &&
 								configuration.pageLayout && (
 									<PageLayout

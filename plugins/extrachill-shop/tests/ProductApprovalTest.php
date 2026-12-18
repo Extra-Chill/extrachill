@@ -69,6 +69,9 @@ final class ProductApprovalTest extends TestCase {
 		$GLOBALS['notification_mail'] = array();
 		$GLOBALS['test_blog_stack']   = array();
 		$GLOBALS['test_admins']       = array( self::ADMIN );
+		// The roster double lists users 4 and 5; both own artist 9's money.
+		$GLOBALS['test_artist_members']   = array( 4 => array( 9 ), 5 => array( 9 ) );
+		$GLOBALS['test_artist_bandmates'] = array();
 		$GLOBALS['test_user_caps']    = array( self::MANAGER => array( 'manage_woocommerce' ) );
 		$GLOBALS['test_user_id']      = self::SELLER_USER;
 		$GLOBALS['test_thumbnails']   = array( self::PRODUCT => 55 );

@@ -18,6 +18,7 @@ final class TeamCapabilities {
 		'ec_access_venue'            => array( 'venue', TeamAuthorization::ACTION_ACCESS_VENUE ),
 		'ec_manage_venue_members'    => array( 'venue', TeamAuthorization::ACTION_MANAGE_MEMBERS ),
 		'ec_manage_venue_finances'   => array( 'venue', TeamAuthorization::ACTION_MANAGE_FINANCES ),
+		'ec_work_venue_door'         => array( 'venue', TeamAuthorization::ACTION_WORK_DOOR ),
 		'ec_access_promoter'         => array( 'promoter', TeamAuthorization::ACTION_ACCESS_PROMOTER ),
 		'ec_manage_promoter_members' => array( 'promoter', TeamAuthorization::ACTION_MANAGE_MEMBERS ),
 		'ec_verify_promoter'         => array( 'promoter', TeamAuthorization::ACTION_VERIFY_ORGANIZATION ),

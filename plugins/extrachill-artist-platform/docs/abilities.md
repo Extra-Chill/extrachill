@@ -77,9 +77,17 @@ Shared [actor helpers](../inc/abilities/helpers.php) resolve an Agents API princ
 
 - **Purpose:** Lists linked members and pending invites for an artist.
 - **Input:** `id` (integer, required) [minimum=1]. Additional properties are rejected.
-- **Output:** object {`members` (optional): array of any; `invites` (optional): array of any}.
+- **Output:** object {`members` (optional): array of any, each with `finance_access`; `invites` (optional): array of any; `can_manage_finances` (optional): boolean, whether the viewer may change finance access}.
 - **Permission:** Artist-management check: nonzero `artist_id`/`id` and `ec_user_can('manage_artist', {artist_id, user_id: acting user})`. Trusted system execution accepts a nonzero artist ID. See the actor rules above.
 - **Exposure:** `show_in_rest: true`. API route: `GET /artists/{id}/roster`. CLI command: none found.
+
+### `extrachill/artist-set-member-finance-access`
+
+- **Purpose:** Gives or removes a profile manager's finance access: the artist's payout account and payout dashboard, its sales and door list, its Shop, and selling tickets as the artist. Finance access is the artist team's owner flag; a profile manager without it can still edit the profile and shows (extrachill#2672).
+- **Input:** `id` (integer, required) [minimum=1]; `user_id` (integer, required) [minimum=1]; `finance_access` (boolean, required). Additional properties are rejected.
+- **Output:** object {`id` (required): integer; `user_id` (required): integer; `finance_access` (required): boolean}.
+- **Permission:** The acting user has finance access to the artist (`ec_can_manage_artist_finances()`), or is a network administrator. Trusted system execution accepts a nonzero artist ID but the change itself needs a named acting user. The last member with finance access cannot remove their own.
+- **Exposure:** `show_in_rest: true`. API route: none found (run through the Abilities REST route). CLI command: none found.
 
 ### `extrachill/get-artist-platform-stats`
 
