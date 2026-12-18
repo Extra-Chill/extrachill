@@ -8,7 +8,6 @@ $seen = get_site_option( 'artist_show_browser', array() );
 $submission = get_site_option( 'artist_show_submission', array() );
 // Known product findings: a pin only matches its own symptom (signature).
 $known_findings = array(
-	'discovery-artist-profile' => 2614, // Artist profile show rows omit the native ticket offer.
 	'discovery-link-page'      => 1689, // Artists cannot add Upcoming Shows to their Link Page.
 	'artist-sales-and-door'    => 2671, // Artist sellers get the guest view and no ticket sales anywhere.
 	'bandmate-access'          => 2672, // Artist members have no finance tier, so a bandmate sees the payouts.
@@ -175,7 +174,7 @@ $listed = static fn( array $value ): bool => str_contains( (string) ( $value['te
 $events_listing = $page( 'discover-events-listing' );
 $check( 'discovery-event-page', 'The venue’s Events listing shows the artist’s show with a ticket button, and the show page offers the price.', $own_setup ? ( 0 === $actor( 'discover-events-listing' ) && $listed( $events_listing ) && (bool) $cta( $events_listing ) && str_contains( $text( 'buyer-offer' ), '15.00' ) ) : null, array( 'listing' => $events_listing, 'offer' => $text( 'buyer-offer' ) ) );
 $profile = $page( 'discover-artist-profile' );
-$check( 'discovery-artist-profile', 'The artist profile lists the show with a ticket button.', $own_setup ? ( 0 === $actor( 'discover-artist-profile' ) && $listed( $profile ) && (bool) $cta( $profile ) ) : null, $profile + array( 'shows_section' => $seen['discover-artist-profile']['profile_shows'] ?? null ), $own_setup && $listed( $profile ) && ! $cta( $profile ) );
+$check( 'discovery-artist-profile', 'The artist profile lists the show with a ticket button.', $own_setup ? ( 0 === $actor( 'discover-artist-profile' ) && $listed( $profile ) && (bool) $cta( $profile ) ) : null, $profile + array( 'shows_section' => $seen['discover-artist-profile']['profile_shows'] ?? null ) );
 $link_page = $page( 'discover-link-page' );
 $layout = $page( 'link-layout' );
 $no_shows_tool = $user_id === $actor( 'link-layout' ) && ! in_array( 'Layout', (array) ( $layout['tabs'] ?? array() ), true );
