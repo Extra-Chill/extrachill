@@ -10,8 +10,8 @@ Some shows on the [Extra Chill Events Calendar](https://events.extrachill.com/) 
 4. Choose a **Quantity**. You can buy up to 10 tickets in one order.
 5. Enter your **Name** and **Email**. The name goes on your passes, and the passes go to that email. Keep the name to 100 characters or fewer; longer names are rejected.
 6. Check the box to agree to the [Terms of Service](https://extrachill.com/terms-of-service/). You can't continue without it.
-7. Select **Buy tickets** again to go to the secure payment page.
-8. Pay on the secure payment page. Your total includes a **Service fee** of $1 per ticket plus the card processing cost. It's listed as its own line before you pay.
+7. Select **Buy tickets** again. Before you go to the secure payment page, review the ticket subtotal, **Service fee**, and total. The fee is $1 per ticket plus the card processing cost.
+8. Pay on the secure payment page.
 
 ## Use a Code
 
@@ -21,7 +21,7 @@ If you see "That code does not work for this show," check the spelling with whoe
 
 ## Paying
 
-The payment page stays open for 30 minutes. If you close it or run out of time, nothing is charged and you can start over from the event page.
+The payment page stays open for 30 minutes. If you go back from it or leave, your ticket hold is released so other fans can buy those tickets. If your checkout times out, nothing is charged and you can start over from the event page.
 
 You don't need an Extra Chill account to buy tickets.
 

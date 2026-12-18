@@ -4,11 +4,11 @@ If you're an artist, venue, or promoter on Extra Chill, you can open a shop and 
 
 ## Who Can Open a Shop
 
-- **Artists:** anyone listed as a member on a published artist profile.
+- **Artists:** artist members with finance access on a published artist profile. A manager with finance access can grant it in Profile Managers.
 - **Venues:** venue owners.
 - **Promoters:** organization owners.
 
-If you manage more than one of these, each one gets its own shop.
+If you manage more than one of these, each one gets its own shop. Artist members without finance access can't manage the shop, sales, or payouts. A manager with finance access can grant it in Profile Managers.
 
 ## Open the Shop Manager
 
