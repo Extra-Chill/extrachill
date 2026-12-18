@@ -116,6 +116,10 @@ def go(key, host=EVENTS):
     return nav(host, '/?artist_show=' + key)
 
 
+# The login form already holds `form`; reuse it for the solved-widget token.
+LOGIN_TOKEN = TOKEN.replace('const form=FORM;', '')
+
+
 def login(host, email=EMAIL, password=PASSWORD):
     return [nav(host, '/login/'), evaluate(f"""if (document.body.classList.contains('logged-in')) return;
       const end = Date.now() + 30000;
@@ -127,7 +131,7 @@ def login(host, email=EMAIL, password=PASSWORD):
         Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);
         input.dispatchEvent(new Event('input', {{bubbles:true}}));
       }}
-      """ + TOKEN.replace('FORM', 'form') + """
+      {{ {LOGIN_TOKEN} }}
       form.querySelector('[type=submit]').click();"""), wait('body.logged-in')]
 
 
