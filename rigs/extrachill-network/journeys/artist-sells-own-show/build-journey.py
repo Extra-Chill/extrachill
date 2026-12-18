@@ -143,7 +143,7 @@ def settle(ms=1500):
 
 # What a person reads on the page, plus every link they could follow.
 PAGE = ("({url:location.href,text:(document.querySelector('main')||document.body).innerText.slice(0,4000),"
-        "links:Array.from(document.querySelectorAll('main a[href], .ec-link-page a[href], a.button-1, a.button-2'),a=>({text:a.innerText.trim().slice(0,120),url:a.href})).slice(0,80)})")
+        "links:Array.from(document.querySelectorAll('main a[href], .ec-link-page a[href], .extrch-link-page-container a[href], a.button-1, a.button-2'),a=>({text:a.innerText.trim().slice(0,120),url:a.href})).slice(0,80)})")
 SETUP = '#ec-ticket-setup'
 
 def stripe_boundary(key):
