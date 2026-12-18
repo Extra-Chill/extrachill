@@ -64,6 +64,22 @@ TOKEN = "const form=FORM;let i=form.querySelector('[name=cf-turnstile-response]'
 # Listing ticket buttons load after the cards; the calendar is aria-busy until then.
 LISTING_READY = evaluate("for (let i = 0; i < 150 && document.querySelector('.data-machine-events-wrapper[aria-busy=\"true\"]'); i++) await new Promise(r => setTimeout(r, 100));")
 seller_picker = "({url:location.href,event:document.querySelector('#ec-ticket-setup-page')?.dataset.eventId,options:Array.from(document.querySelectorAll('#ec-ticket-setup-page select[name=ticket_seller] option'),o=>({value:o.value,text:o.textContent.trim()})),text:document.querySelector('main')?.innerText.slice(0,1500)})"
+# The ticket ability called straight from the browser, as a bandmate could with
+# their session: sell the bandmate's own show, then re-price the artist's show,
+# both as the artist. Records only each response's status and error code.
+SELL_AS_ARTIST = """await (async () => {
+  const targets = await (await fetch('/?artist_show=targets')).json();
+  const nonce = await (await fetch('/wp-admin/admin-ajax.php?action=rest-nonce')).text();
+  const offer = {tickets_enabled: true, ticket_quantity: 10, ticket_types: [{name: 'General admission', price_minor: 500}]};
+  const attempt = async (event) => {
+    const response = await fetch('/wp-json/wp-abilities/v1/abilities/extrachill/set-event-perk/run', {method: 'POST', credentials: 'same-origin',
+      headers: {'Content-Type': 'application/json', 'X-WP-Nonce': nonce},
+      body: JSON.stringify({input: {event: String(event), ticket_seller: {type: 'artist', id: targets.artist}, ...offer}})});
+    const body = await response.json().catch(() => null);
+    return {status: response.status, code: body?.code ?? null};
+  };
+  return {targets, own_show: await attempt(targets.bandmate_event), artist_show: targets.show ? await attempt(targets.show) : null};
+})()"""
 steps = [step('artist-onboards-and-submits', LINK, [
     nav(LINK, '/join'), wait('#extrachill_email'),
     fill('#extrachill_email', EMAIL), fill('#extrachill_password', PASSWORD),
@@ -250,7 +266,14 @@ steps.append(step('bandmate-joins', ARTIST, login(ARTIST, *BANDMATE) + [
     nav(SHOP, '/manage/'), wait('#ec-shop-manager-root'), settle(2000),
     evaluate("[...document.querySelectorAll('[role=tab]')].find(t => t.innerText.includes('Payments'))?.click();"), settle(3000),
     observe('bandmate-money', PAGE), screenshot('17-bandmate-shop'),
-] + login(EVENTS, *BANDMATE) + [go('door'), settle(), observe('bandmate-door', PAGE)]))
+] + login(EVENTS, *BANDMATE) + [
+    go('door'), settle(), observe('bandmate-door', PAGE),
+    # On the show the bandmate submitted themselves, they try to sell as the
+    # artist: first the seller list, then the ticket ability directly
+    # (extrachill#2672). Both must refuse; the grade checks nothing was saved.
+    go('bandmate-setup'), settle(), observe('bandmate-seller-picker', seller_picker), screenshot('18-bandmate-ticket-setup'),
+    observe('bandmate-sell-as-artist', SELL_AS_ARTIST),
+]))
 
 journey = dict(schema='extrachill-network/journey/v1', id='artist-sells-own-show', title='Artist sells their own show',
                description='A new artist creates a Link Page, connects payouts, submits a show at an independent venue, and after editorial review sells it: ticket setup, discovery, a phone sale, sales and door, and a bandmate without finances.',

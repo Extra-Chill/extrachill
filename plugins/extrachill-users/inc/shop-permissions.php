@@ -20,8 +20,9 @@ if ( ! defined( 'ABSPATH' ) ) {
  * here — it now comes from the `shop` feature rollout: the code ceiling
  * (currently `public`, see ec_feature_ceilings()) clamped against the network
  * rollout option, which sets the live tier. Management additionally requires at least one seller
- * the user can manage: an artist they belong to, or a venue or promoter whose
- * finances Events says they manage.
+ * the user can manage: an artist whose finances they have access to, or a
+ * venue or promoter whose finances Events says they manage. Artist members
+ * without finance access do not manage the artist's shop (extrachill#2672).
  *
  *     can manage shop = ec_feature_available( 'shop' ) AND (manages >= 1 seller)
  *
@@ -43,10 +44,10 @@ function ec_can_manage_shop( $user_id = null ) {
 		return false;
 	}
 
-	// Base capability: the user manages at least one seller. Artist membership
-	// is a local lookup, so check it before asking Events about venues.
-	if ( function_exists( 'ec_get_artists_for_user' ) ) {
-		$artist_ids = ec_get_artists_for_user( $user_id );
+	// Base capability: the user manages at least one seller. Artist finance
+	// access is a local lookup, so check it before asking Events about venues.
+	if ( function_exists( 'ec_get_artist_finance_ids_for_user' ) ) {
+		$artist_ids = ec_get_artist_finance_ids_for_user( $user_id );
 		if ( ! empty( $artist_ids ) ) {
 			return true;
 		}

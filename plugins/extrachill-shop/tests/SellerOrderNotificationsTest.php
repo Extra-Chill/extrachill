@@ -2,8 +2,8 @@
 // phpcs:disable -- Test doubles and WordPress/WooCommerce stubs.
 /** Seller order emails: artists directly, venues and promoters through Events. */
 namespace {
-	function get_userdata( $id ) { return (object) array( 'user_email' => "user$id@example.com" ); }
-	function ec_get_linked_members( $id ) { return array( get_userdata( 4 ), get_userdata( 4 ), get_userdata( 5 ) ); }
+	function get_userdata( $id ) { return (object) array( 'ID' => $id, 'user_email' => "user$id@example.com" ); }
+	function ec_get_linked_members( $id ) { return array( get_userdata( 4 ), get_userdata( 4 ), get_userdata( 5 ), get_userdata( 6 ) ); }
 	if ( ! function_exists( 'esc_html' ) ) { function esc_html( $text ) { return htmlspecialchars( (string) $text ); } }
 	function ec_send_email( $data ) { $GLOBALS['notification_mail'][] = $data; }
 	// Products registered in `$GLOBALS['test_wc_products']` (Buy now tests) win.
@@ -35,6 +35,9 @@ namespace {
 			$GLOBALS['notification_order_meta'] = array();
 			$GLOBALS['test_site_options']   = $GLOBALS['test_blog_options'] = array();
 			$GLOBALS['test_options']        = $GLOBALS['test_post_meta'] = array();
+			// Users 4 and 5 own artist 9; user 6 is a bandmate without finance access.
+			$GLOBALS['test_artist_members']   = array( 4 => array( 9 ), 5 => array( 9 ), 6 => array( 9 ) );
+			$GLOBALS['test_artist_bandmates'] = array( 6 => array( 9 ) );
 			$GLOBALS['test_owner_callback'] = static function ( $site, $method, $route, $args ) {
 				if ( str_contains( $route, 'get-commerce-seller' ) ) {
 					return array( 'type' => $args['query']['input']['type'], 'id' => 77, 'name' => 'Lo-Fi' );
@@ -87,9 +90,9 @@ namespace {
 			$this->assertSame( array(), $GLOBALS['test_blog_stack'] );
 			return $GLOBALS['notification_mail'];
 		}
-		public function test_artist_roster_is_unchanged(): void {
+		public function test_artist_order_mail_goes_only_to_members_with_finance_access(): void {
 			$mail = $this->notify( array( 'artist' ) );
-			$this->assertSame( array( 'user4@example.com', 'user5@example.com' ), array_column( $mail, 'to' ) );
+			$this->assertSame( array( 'user4@example.com', 'user5@example.com' ), array_column( $mail, 'to' ), 'The bandmate without finance access gets no sales mail.' );
 			$this->assertSame( 'https://shop.extrachill.com/manage/?seller=artist:9', $mail[0]['context']['cta_url'] );
 		}
 		private function events_message( $index = 0 ) {

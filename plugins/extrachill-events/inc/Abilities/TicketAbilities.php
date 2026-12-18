@@ -173,11 +173,17 @@ class TicketAbilities {
 		return array_merge( $defaults, is_array( $stored ) ? $stored : array() );
 	}
 
-	/** Check the Artist membership rule used by Shop, including its rollout. */
+	/**
+	 * Check the artist finance rule used by Shop, including its rollout.
+	 *
+	 * Selling as the artist, changing an artist-sold offer and reading its
+	 * sales need finance access to the artist, not just membership: a bandmate
+	 * without it can edit the show but not the money (extrachill#2672).
+	 */
 	public static function can_manage_artist_seller( int $user_id, int $artist_id ): bool {
-		return $user_id > 0 && $artist_id > 0 && function_exists( 'ec_can_manage_artist' )
+		return $user_id > 0 && $artist_id > 0 && function_exists( 'ec_can_manage_artist_finances' )
 			&& ( user_can( $user_id, 'manage_options' ) || ( function_exists( 'ec_feature_available' ) && ec_feature_available( 'shop', $user_id ) ) )
-			&& ec_can_manage_artist( $user_id, $artist_id );
+			&& ec_can_manage_artist_finances( $user_id, $artist_id );
 	}
 
 	/** Whether the actor's own published submission is eligible for artist-only ticket setup. */

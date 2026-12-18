@@ -1276,8 +1276,9 @@ function extrachill_artist_platform_register_abilities() {
 			'output_schema'       => array(
 				'type'       => 'object',
 				'properties' => array(
-					'members' => array( 'type' => 'array' ),
-					'invites' => array( 'type' => 'array' ),
+					'members'             => array( 'type' => 'array' ),
+					'invites'             => array( 'type' => 'array' ),
+					'can_manage_finances' => array( 'type' => 'boolean' ),
 				),
 			),
 			'execute_callback'    => 'extrachill_artist_platform_ability_artist_get_roster',
@@ -1286,6 +1287,55 @@ function extrachill_artist_platform_register_abilities() {
 				'show_in_rest' => true,
 				'annotations'  => array(
 					'readonly'    => true,
+					'destructive' => false,
+					'idempotent'  => true,
+				),
+			),
+		)
+	);
+
+	wp_register_ability(
+		'extrachill/artist-set-member-finance-access',
+		array(
+			'label'               => __( 'Set artist member finance access', 'extrachill-artist-platform' ),
+			'description'         => __( 'Gives or removes a profile manager\'s access to the artist\'s payouts, sales, Shop and ticket selling.', 'extrachill-artist-platform' ),
+			'category'            => 'extrachill-artists',
+			'input_schema'        => array(
+				'type'                 => 'object',
+				'required'             => array( 'id', 'user_id', 'finance_access' ),
+				'properties'           => array(
+					'id'             => array(
+						'type'        => 'integer',
+						'minimum'     => 1,
+						'description' => __( 'Artist profile post ID.', 'extrachill-artist-platform' ),
+					),
+					'user_id'        => array(
+						'type'        => 'integer',
+						'minimum'     => 1,
+						'description' => __( 'The profile manager whose access changes.', 'extrachill-artist-platform' ),
+					),
+					'finance_access' => array(
+						'type'        => 'boolean',
+						'description' => __( 'True to give finance access, false to remove it.', 'extrachill-artist-platform' ),
+					),
+				),
+				'additionalProperties' => false,
+			),
+			'output_schema'       => array(
+				'type'       => 'object',
+				'required'   => array( 'id', 'user_id', 'finance_access' ),
+				'properties' => array(
+					'id'             => array( 'type' => 'integer' ),
+					'user_id'        => array( 'type' => 'integer' ),
+					'finance_access' => array( 'type' => 'boolean' ),
+				),
+			),
+			'execute_callback'    => 'extrachill_artist_platform_ability_artist_set_member_finance_access',
+			'permission_callback' => 'extrachill_artist_platform_ability_artist_finance_permission',
+			'meta'                => array(
+				'show_in_rest' => true,
+				'annotations'  => array(
+					'readonly'    => false,
 					'destructive' => false,
 					'idempotent'  => true,
 				),

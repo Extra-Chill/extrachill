@@ -100,6 +100,8 @@ function user_can( $user, $cap ) { return false; }
 function ec_feature_available( $feature, $user ) { return 'shop' === $feature; }
 function ec_get_artists_for_user( $user ) { return $GLOBALS['ticket_artist_memberships'][ $user ] ?? array(); }
 function ec_can_manage_artist( $user, $artist ) { return in_array( $artist, ec_get_artists_for_user( $user ), true ); }
+// Members own the artist's money unless listed as a bandmate without finance access (extrachill#2672).
+function ec_can_manage_artist_finances( $user, $artist ) { return ec_can_manage_artist( $user, $artist ) && ! in_array( $artist, $GLOBALS['ticket_artist_bandmates'][ $user ] ?? array(), true ); }
 function get_the_title( $id ) { return 'Test show'; }
 foreach ( array(
 	'_n'         => static fn( $one, $many, $n ) => 1 === $n ? $one : $many,
@@ -239,6 +241,7 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$GLOBALS['ticket_author']     = 0;
 		$GLOBALS['ticket_event_manager'] = false;
 		$GLOBALS['ticket_artist_memberships'] = array();
+		$GLOBALS['ticket_artist_bandmates']   = array();
 		$GLOBALS['ticket_request']    = null;
 		$GLOBALS['ticket_claims']     = array();
 		$GLOBALS['ticket_emails']     = array();
@@ -588,6 +591,41 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$GLOBALS['ticket_meta'][11][ TicketAbilities::META_KEY ] = array( 'ticket_seller' => array( 'type' => 'artist', 'id' => 22 ) );
 		$this->assertSame( 'ticket_seller_forbidden', TicketAbilities::validate_settings( 11, array( 'ticket_quantity' => 5 ) )->get_error_code() );
 		$this->assertSame( array(), $GLOBALS['shop_calls'] );
+	}
+
+	/** extrachill#2672: membership edits the show; selling as the artist needs finance access. */
+	public function test_bandmate_without_finance_access_cannot_sell_as_the_artist(): void {
+		$GLOBALS['ticket_author'] = 1;
+		$GLOBALS['ticket_meta'][11]['_datamachine_submitted_by'] = '1';
+		$seller = array( 'type' => 'artist', 'id' => 21 );
+		$input  = array( 'event' => '11', 'ticket_seller' => $seller, 'tickets_enabled' => true, 'ticket_price_minor' => 1500 );
+
+		// Bandmate: an active member of artist 21 without finance access.
+		$GLOBALS['ticket_artist_memberships'] = array( 1 => array( 21 ) );
+		$GLOBALS['ticket_artist_bandmates']   = array( 1 => array( 21 ) );
+		$this->assertTrue( ec_can_manage_artist( 1, 21 ), 'The bandmate is still a profile manager.' );
+		$this->assertFalse( TicketAbilities::can_manage_artist_seller( 1, 21 ) );
+		$this->assertSame( array(), TicketAbilities::artist_sellers( 1 ), 'The artist is not offered as a seller.' );
+		$this->assertFalse( TicketAbilities::can_set_up_as_artist( 1, 11 ) );
+		$this->assertFalse( TicketAbilities::is_artist_ticket_update( 1, 11, $input ) );
+		$this->assertSame( 'ticket_seller_forbidden', TicketAbilities::validate_settings( 11, $input )->get_error_code(), 'The bandmate cannot sell as the artist.' );
+		// Even as the show's manager, the bandmate cannot pick the artist or change its offer.
+		$GLOBALS['ticket_event_manager'] = true;
+		$this->assertSame( 'ticket_seller_forbidden', TicketAbilities::validate_settings( 11, $input )->get_error_code() );
+		$GLOBALS['ticket_meta'][11][ TicketAbilities::META_KEY ] = array( 'tickets_enabled' => true, 'ticket_price_minor' => 1500, 'ticket_seller' => $seller );
+		$this->assertSame( 'ticket_seller_forbidden', TicketAbilities::validate_settings( 11, array( 'ticket_price_minor' => 100 ) )->get_error_code(), 'The bandmate cannot change the artist-sold offer.' );
+		$this->assertSame( array(), $GLOBALS['shop_calls'] );
+
+		// Owner, or a member the owner gave finance access: may sell as and change the artist offer.
+		$GLOBALS['ticket_artist_bandmates'] = array();
+		$this->assertTrue( TicketAbilities::can_manage_artist_seller( 1, 21 ) );
+		$this->assertTrue( TicketAbilities::can_set_up_as_artist( 1, 11 ) );
+		$this->assertIsArray( TicketAbilities::validate_settings( 11, array( 'ticket_price_minor' => 100 ) ) );
+		$this->assertIsArray( TicketAbilities::validate_settings( 11, $input ) );
+
+		// An outsider, and nobody logged in, never qualify.
+		$this->assertFalse( TicketAbilities::can_manage_artist_seller( 2, 21 ) );
+		$this->assertFalse( TicketAbilities::can_manage_artist_seller( 0, 21 ) );
 	}
 
 	private function off_sale(): array {

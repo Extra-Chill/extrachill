@@ -300,6 +300,13 @@ function ec_can_manage_artist( $user_id, $artist_id ) {
 	$GLOBALS['test_artist_checks'][] = array( (int) $user_id, (int) $artist_id );
 	return in_array( (int) $artist_id, $GLOBALS['test_artist_members'][ (int) $user_id ] ?? array(), true );
 }
+// Artist members own the artist's money unless the test lists them as a
+// bandmate without finance access (extrachill#2672).
+function ec_can_manage_artist_finances( $user_id, $artist_id ) {
+	$GLOBALS['test_artist_checks'][] = array( (int) $user_id, (int) $artist_id );
+	return in_array( (int) $artist_id, $GLOBALS['test_artist_members'][ (int) $user_id ] ?? array(), true )
+		&& ! in_array( (int) $artist_id, $GLOBALS['test_artist_bandmates'][ (int) $user_id ] ?? array(), true );
+}
 
 // Real Network keyring so grant resolution is exercised without constants.
 require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/service-assertions.php';
