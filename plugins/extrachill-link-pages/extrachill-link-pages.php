@@ -893,7 +893,7 @@ function ec_link_pages_layout_component_contracts() {
 			),
 			'ec_link_page_source_sections_document'   => array(
 				'required' => 1,
-				'total'    => 1,
+				'total'    => 2,
 			),
 			'ec_set_link_page_source_section'         => array(
 				'required' => 1,

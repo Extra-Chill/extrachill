@@ -116,19 +116,19 @@ For feed abilities, `source_config` accepts `limit` (integer 1–25, default 10)
 
 A one-switch section is a feed section built from a registered section source that asks the owner for nothing: every required field in its `feed_schema` is resolved by the platform (`ui: auto` or `hidden`). Today that is `shows` (Upcoming Shows from the Events calendar), `products` (Shop) and `extra_chill_coverage`. `rss` needs a typed URL, so it stays in the Layout builder. The list comes from `ec_link_page_toggle_sources()`, a filter over the same registry the Layout builder reads; a newly registered source that needs no input appears automatically.
 
-Both abilities take `link_page_id` (required integer ≥ 1) and are allowed by the page's owner operation provider alone (`read` for listing, `save` for switching). There is no feature gate: they are free for every owner, including artist and venue pages. `show_in_rest` is true for both; the editor's Links tab shows them as switches under "Show automatically". Output for both is `{ sources: [ { id, enabled, count } ] }`, in registry order: `enabled` is true when any feed section on the page reads the source, and `count` is how many items the source has for the page owner now, capped at 10.
+Both abilities take `link_page_id` (required integer ≥ 1) and are allowed by the page's owner operation provider alone (`read` for listing, `save` for switching). There is no feature gate: they are free for every owner, including artist and venue pages. `show_in_rest` is true for both; the editor's Links tab shows them as switches under "Show automatically". Output for both is `{ sources: [ { id, enabled, count? } ] }`, in registry order: `enabled` is true when any feed section on the page reads the source. Listing reads stored sections only, so opening the editor never calls another site. When the set ability turns a source on, that source's entry also carries `count`: how many items it has for the page owner now, capped at 10.
 
 Storage does not change: a switched-on source is an ordinary feed section (`type: feed`, `source_config.sources: [ { type } ]`) rendered by the same template as Layout-built sections. `ec_save_link_page_persistence()` accepts `edit_feeds` from callers without the `link_page_tabs` gate only when every feed section the save adds, removes or changes reads one-switch sources alone (`ec_link_page_feed_change_is_toggle_only()`); anything else still returns `link_page_tabs_unavailable` (403).
 
 ### `extrachill/list-link-page-source-sections`
 
-- **Purpose:** Lists the one-switch sections for the page, whether each is on, and how many items each has. Read-only; it never fetches an RSS feed.
+- **Purpose:** Lists the one-switch sections for the page and whether each is on. Read-only; it reads stored sections only and never calls another site.
 - **Input:** `link_page_id`.
 
 ### `extrachill/set-link-page-source-section`
 
 - **Purpose:** Turns one section on or off and saves at once, under the page lock, then purges the page cache.
-  - On: appends one feed section titled with the source's display label (for example "Upcoming Shows") after the existing sections, unless a feed section already reads the source. `ui: auto` fields are resolved from the owner before the lock is taken. No tab is created; on a page with tabs the section appears on the first tab.
+  - On: appends one feed section titled with the source's display label (for example "Upcoming Shows") after the existing sections, unless a feed section already reads the source. Before the lock is taken, `ui: auto` fields are resolved from the owner and the source's `connect` callback runs. For `shows` on an artist page, `connect` asks the Events `extrachill-events/events-by-artist` adapter to resolve the artist once, which creates the Events artist mapping if it is missing; the read-only renderer never creates it, so without this the section stayed empty until someone opened the artist profile. A failed lookup never blocks the switch. The response counts the source's items. No tab is created; on a page with tabs the section appears on the first tab.
   - Off: removes the source from every feed section and deletes sections left with no source.
   - Manual sections, tabs and other feed sections are left as they are. Switching to the current state saves nothing.
 - **Input:** `link_page_id`; `source` (required, a source ID from the list ability); `enabled` (required boolean). Any other source returns `invalid_link_page_source_section` (400).

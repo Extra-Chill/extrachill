@@ -931,7 +931,7 @@ function ec_register_link_page_source_section_abilities() {
 		'extrachill/list-link-page-source-sections',
 		array(
 			'label'               => 'List one-switch Link Page sections',
-			'description'         => 'List the sections Extra Chill fills for a Link Page owner (such as Upcoming Shows), whether each is on the page, and how many items each has now.',
+			'description'         => 'List the sections Extra Chill fills for a Link Page owner (such as Upcoming Shows) and whether each is on the page.',
 			'category'            => 'site',
 			'input_schema'        => array(
 				'type'                 => 'object',
@@ -965,7 +965,7 @@ function ec_register_link_page_source_section_abilities() {
 					),
 					'enabled'      => array(
 						'type'        => 'boolean',
-						'description' => 'True adds the section when the page has none for this source; false removes the source from every feed section.',
+						'description' => 'True adds the section when the page has none for this source; false removes the source from every feed section. The response counts the items of a source just turned on.',
 					),
 				),
 				'required'             => array( 'link_page_id', 'source', 'enabled' ),
@@ -992,10 +992,14 @@ function ec_can_manage_link_page_source_sections( $input, $operation ) {
 /**
  * Describe each one-switch source for a page.
  *
- * @param int $link_page_id Link Page ID.
- * @return array{sources: array<int, array{id: string, enabled: bool, count: int}>}|WP_Error
+ * Listing reads stored sections only, so opening the editor never calls
+ * another site. Only the source the owner just turned on is counted.
+ *
+ * @param int    $link_page_id Link Page ID.
+ * @param string $counted      Source to count, or ''.
+ * @return array{sources: array<int, array{id: string, enabled: bool, count?: int}>}|WP_Error
  */
-function ec_link_page_source_sections_document( $link_page_id ) {
+function ec_link_page_source_sections_document( $link_page_id, $counted = '' ) {
 	$data = ec_read_link_page_persistence( $link_page_id );
 	if ( is_wp_error( $data ) ) {
 		return $data;
@@ -1015,13 +1019,16 @@ function ec_link_page_source_sections_document( $link_page_id ) {
 	}
 	$sources = array();
 	foreach ( ec_link_page_toggle_sources() as $descriptor ) {
-		$id        = $descriptor['id'];
-		$sources[] = array(
+		$id    = $descriptor['id'];
+		$entry = array(
 			'id'      => $id,
 			'enabled' => isset( $stored[ $id ] ),
-			// Capped at 10, like the Layout suggestions.
-			'count'   => ec_link_page_feed_source_item_count( $link_page_id, $owner, $stored[ $id ] ?? array( 'type' => $id ), 10 ),
 		);
+		if ( $id === $counted ) {
+			// Capped at 10, like the Layout suggestions.
+			$entry['count'] = ec_link_page_feed_source_item_count( $link_page_id, $owner, $stored[ $id ] ?? array( 'type' => $id ), 10 );
+		}
+		$sources[] = $entry;
 	}
 	return array( 'sources' => $sources );
 }
@@ -1054,8 +1061,14 @@ function ec_set_link_page_source_section( $input ) {
 	}
 	$enabled = ! empty( $input['enabled'] );
 	$source  = array( 'type' => $type );
-	if ( $enabled ) {
-		// Resolve `ui: auto` fields from the owner before the page lock is taken.
+	$covered = ec_with_link_page_storage_blog(
+		static function () use ( $id ) {
+			$data = ec_read_link_page_persistence( $id );
+			return is_wp_error( $data ) ? array() : ec_link_page_covered_source_types( (array) ec_link_page_existing_sections( $data['links'] ) );
+		}
+	);
+	if ( $enabled && ! in_array( $type, (array) $covered, true ) ) {
+		// Resolve `ui: auto` fields and connect the source before the page lock is taken.
 		$prepared = ec_connect_link_page_feed_sources( $id, array( $source ) );
 		if ( is_wp_error( $prepared ) ) {
 			return $prepared;
@@ -1069,7 +1082,7 @@ function ec_set_link_page_source_section( $input ) {
 	if ( is_wp_error( $result ) ) {
 		return $result;
 	}
-	return ec_link_page_source_sections_document( $id );
+	return ec_link_page_source_sections_document( $id, $enabled ? $type : '' );
 }
 
 /**

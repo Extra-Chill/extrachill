@@ -84,8 +84,8 @@ afterAll( () => {
 
 beforeEach( () => {
 	listed = [
-		{ id: 'shows', enabled: false, count: 1 },
-		{ id: 'products', enabled: false, count: 0 },
+		{ id: 'shows', enabled: false },
+		{ id: 'products', enabled: false },
 	];
 	apiFetch = jest.fn( ( request ) => {
 		if ( 'GET' === request.method ) {
@@ -93,9 +93,14 @@ beforeEach( () => {
 		}
 		const { source, enabled } = request.data.input;
 		listed = listed.map( ( state ) =>
-			state.id === source ? { ...state, enabled } : state
+			state.id === source ? { id: state.id, enabled } : state
 		);
-		return Promise.resolve( { sources: listed } );
+		// Only the source just turned on is counted.
+		return Promise.resolve( {
+			sources: listed.map( ( state ) =>
+				state.id === source && enabled ? { ...state, count: 1 } : state
+			),
+		} );
 	} );
 	window.wp = { apiFetch };
 	container = document.createElement( 'div' );
@@ -120,11 +125,11 @@ describe( 'switchStatus', () => {
 		expect( switchStatus( { enabled: true, count: 0 } ) ).toBe(
 			'On. It appears on your page as soon as there is something to show.'
 		);
-		expect( switchStatus( { enabled: false, count: 2 } ) ).toBe(
-			'2 ready to show.'
+		expect( switchStatus( { enabled: true } ) ).toBe(
+			'On. It appears on your page as soon as there is something to show.'
 		);
-		expect( switchStatus( { enabled: false, count: 0 } ) ).toBe(
-			'Nothing yet. Turn it on and it fills in by itself.'
+		expect( switchStatus( { enabled: false } ) ).toBe(
+			'Off. Turn it on and it fills in by itself.'
 		);
 	} );
 } );
@@ -145,14 +150,13 @@ describe( 'SourceSections', () => {
 			container.querySelectorAll( 'input[type="text"]' )
 		).toHaveLength( 0 );
 		expect( switchFor( 'shows' ).checked ).toBe( false );
-		expect( statusFor( 'shows' ) ).toBe( '1 ready to show.' );
-		expect( statusFor( 'products' ) ).toBe(
-			'Nothing yet. Turn it on and it fills in by itself.'
+		expect( statusFor( 'shows' ) ).toBe(
+			'Off. Turn it on and it fills in by itself.'
 		);
 	} );
 
 	it( 'leaves out sources the server does not list', async () => {
-		listed = [ { id: 'shows', enabled: true, count: 0 } ];
+		listed = [ { id: 'shows', enabled: true } ];
 		await render();
 		expect( switchFor( 'products' ) ).toBeNull();
 		expect( switchFor( 'shows' ).checked ).toBe( true );

@@ -394,7 +394,7 @@ describe( 'portable editor behavior', () => {
 		};
 		window.wp = {
 			apiFetch: jest.fn( async () => ( {
-				sources: [ { id: 'shows', enabled: false, count: 2 } ],
+				sources: [ { id: 'shows', enabled: false } ],
 			} ) ),
 		};
 		const { container, root } = await renderEditor(
@@ -425,7 +425,9 @@ describe( 'portable editor behavior', () => {
 		expect( row.querySelector( 'label' ).textContent ).toContain(
 			'Upcoming Shows'
 		);
-		expect( row.textContent ).toContain( '2 ready to show.' );
+		expect( row.textContent ).toContain(
+			'Off. Turn it on and it fills in by itself.'
+		);
 		await act( async () => root.unmount() );
 		delete window.wp;
 	} );

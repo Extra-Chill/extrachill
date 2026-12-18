@@ -18,21 +18,22 @@ import { run } from './page-layout';
 /**
  * Plain-language status for one switch.
  *
- * @param {Object}  state         Source state from the list ability.
+ * Listing never counts (no calls to other sites when the editor opens); the
+ * response to turning a source on carries its `count`.
+ *
+ * @param {Object}  state         Source state from the abilities.
  * @param {boolean} state.enabled Whether the section is on the page.
- * @param {number}  state.count   Items available now (capped at 10).
+ * @param {number}  [state.count] Items showing now (capped at 10), when known.
  * @return {string} Status line.
  */
 export const switchStatus = ( { enabled, count } ) => {
-	const amount = count >= 10 ? '10+' : String( count );
-	if ( enabled ) {
-		return count
-			? `On your page: ${ amount } showing.`
-			: 'On. It appears on your page as soon as there is something to show.';
+	if ( ! enabled ) {
+		return 'Off. Turn it on and it fills in by itself.';
 	}
-	return count
-		? `${ amount } ready to show.`
-		: 'Nothing yet. Turn it on and it fills in by itself.';
+	if ( ! count ) {
+		return 'On. It appears on your page as soon as there is something to show.';
+	}
+	return `On your page: ${ count >= 10 ? '10+' : count } showing.`;
 };
 
 export default function SourceSections( { pageId, sources, onSaved } ) {

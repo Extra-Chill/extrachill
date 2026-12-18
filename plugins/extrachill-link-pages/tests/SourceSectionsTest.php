@@ -135,18 +135,27 @@ final class SourceSectionsTest extends TestCase {
 
 	public function test_owner_turns_upcoming_shows_on_and_the_public_page_lists_the_show_with_its_ticket_button(): void {
 		$this->allow_owner();
-		$before = $this->entry( ec_list_link_page_source_sections( array( 'link_page_id' => 40 ) ), 'shows' );
+		$listed = ec_list_link_page_source_sections( array( 'link_page_id' => 40 ) );
 		$this->assertSame(
 			array(
 				'id'      => 'shows',
 				'enabled' => false,
-				'count'   => 1,
 			),
-			$before
+			$this->entry( $listed, 'shows' )
 		);
+		$this->assertSame( array(), $GLOBALS['ec_test']['cross_site_requests'], 'Opening the editor never calls another site.' );
 
 		$document = $this->set( 'shows', true );
-		$this->assertTrue( $this->entry( $document, 'shows' )['enabled'] );
+		$this->assertSame(
+			array(
+				'id'      => 'shows',
+				'enabled' => true,
+				'count'   => 1,
+			),
+			$this->entry( $document, 'shows' ),
+			'Turning it on counts what is showing now.'
+		);
+		$this->assertArrayNotHasKey( 'count', $this->entry( $document, 'products' ), 'Only the source just turned on is counted.' );
 		$stored = get_post_meta( 40, '_link_page_links', true );
 		$this->assertSame( $this->sections[0], $stored[0], 'Manual sections are untouched.' );
 		$this->assertSame( 'feed', $stored[1]['type'] );
@@ -300,5 +309,50 @@ final class SourceSectionsTest extends TestCase {
 		$manual = array( 'type' => 'manual' ) + $shows;
 		$this->assertFalse( ec_link_page_feed_change_is_toggle_only( array_merge( $this->sections, array( $shows ) ), array_merge( $this->sections, array( $manual ) ) ), 'A feed cannot be turned into a manual section.' );
 		$this->assertFalse( ec_link_page_feed_change_is_toggle_only( $this->sections, 'not sections' ) );
+	}
+
+	/**
+	 * Turning Upcoming Shows on links the artist to their Events calendar.
+	 *
+	 * The read-only render adapter never creates the artist mapping, so without
+	 * this the page stayed empty until someone opened the artist profile.
+	 *
+	 * @runInSeparateProcess
+	 * @preserveGlobalState disabled
+	 */
+	public function test_turning_shows_on_for_an_artist_links_them_to_their_events_calendar(): void {
+		// Isolated process: these network helpers would change other tests' owner resolution.
+		eval( 'function ec_get_blog_id( $name ) { return array( "artist" => 4, "events" => 7, "main" => 1 )[ $name ] ?? 0; }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- Defined only inside this isolated process.
+		eval( 'function ec_get_artist_identity( $args ) { return 20 === (int) $args["profile_id"] ? array( "binding_valid" => true, "status" => "publish", "term_id" => 501 ) : array(); }' ); // phpcs:ignore Squiz.PHP.Eval.Discouraged -- Defined only inside this isolated process.
+		$GLOBALS['ec_test']['blogs'][4]['posts'][20]->post_type = 'artist_profile';
+		delete_post_meta( 40, EC_LINK_PAGE_OWNER_META_KEY );
+		$this->assertTrue( ec_assign_link_page_owner( 40, 'post:4:artist_profile:20' ) );
+		$this->allow_owner();
+		$GLOBALS['ec_test']['cross_site_requests'] = array();
+
+		$this->assertTrue( $this->entry( $this->set( 'shows', true ), 'shows' )['enabled'] );
+		$this->assertSame(
+			array(
+				'events',
+				'POST',
+				'/wp-abilities/v1/abilities/extrachill-events/events-by-artist/run',
+				array(
+					'body' => array(
+						'input' => array(
+							'artist_term_id' => 501,
+							'scope'          => 'upcoming',
+							'limit'          => 1,
+						),
+					),
+				),
+			),
+			$GLOBALS['ec_test']['cross_site_requests'][0],
+			'Events resolves the artist before the first render.'
+		);
+
+		$GLOBALS['ec_test']['cross_site_requests'] = array();
+		$this->set( 'shows', true );
+		$paths = array_column( $GLOBALS['ec_test']['cross_site_requests'], 2 );
+		$this->assertNotContains( '/wp-abilities/v1/abilities/extrachill-events/events-by-artist/run', $paths, 'An already-on section is not linked again.' );
 	}
 }
