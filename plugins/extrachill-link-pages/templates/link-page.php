@@ -20,7 +20,7 @@ $shape            = in_array( $data['settings']['profile_image_shape'], array( '
 $wrapper_class    = 'extrch-link-page-content-wrapper' . ( empty( $data['settings']['overlay_enabled'] ) ? ' no-overlay' : '' );
 $image_style      = ! empty( $data['background_image_url'] ) ? '--link-page-background-image-url:url("' . esc_url( $data['background_image_url'] ) . '");' : '';
 $page_tabs        = ec_read_link_page_tabs( $link_page_id );
-// Tabs with only empty managed sections stay out of the bar; the first tab
+// Tabs with only empty feed sections stay out of the bar; the first tab
 // still collects unassigned sections, so section projection uses all tabs.
 $visible_tabs   = ec_link_page_visible_tabs( $link_page_id, $page_tabs, $data['link_sections'] );
 $active_tab     = $active_route_tab ?? ec_link_page_default_tab( $link_page_id, $visible_tabs );

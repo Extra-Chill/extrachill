@@ -708,28 +708,8 @@ function ec_link_pages_runtime_function_contract() {
 			'required' => 2,
 			'total'    => 2,
 		),
-		'ec_sanitize_link_page_section_source_config'    => array(
-			'required' => 2,
-			'total'    => 2,
-		),
 		'ec_invoke_link_page_section_source_callback'    => array(
 			'required' => 2,
-			'total'    => 2,
-		),
-		'ec_sanitize_link_page_section_source_links'     => array(
-			'required' => 2,
-			'total'    => 2,
-		),
-		'ec_refresh_link_page_section'                   => array(
-			'required' => 2,
-			'total'    => 2,
-		),
-		'ec_refresh_link_page_section_locked'            => array(
-			'required' => 2,
-			'total'    => 2,
-		),
-		'ec_refresh_link_page_sections_for_source'       => array(
-			'required' => 1,
 			'total'    => 2,
 		),
 		'ec_link_page_layout_editor_configuration'       => array(
@@ -973,7 +953,7 @@ $ec_link_pages_public_contract          = $ec_link_pages_subset( array( 'ec_link
 $ec_link_pages_edit_entry_contract      = $ec_link_pages_subset( array( 'ec_get_link_page_edit_endpoints', 'ec_is_link_page_edit_request', 'ec_get_link_page_editor_configuration_for_user', 'ec_register_link_page_editor_configuration_ability', 'ec_enqueue_link_page_edit_shell', 'ec_link_page_edit_allow_route_view', 'ec_link_page_edit_document_title', 'ec_link_page_edit_robots', 'ec_link_page_layout_editor_configuration' ) );
 $ec_link_pages_social_types_contract    = $ec_link_pages_subset( array( 'ec_social_link_types', 'ec_link_page_social_types', 'ec_sanitize_social_links', 'ec_sanitize_link_page_social_links', 'ec_social_link_icon_class', 'ec_social_link_label', 'ec_render_social_links', 'ec_render_link_page_social_links' ) );
 $ec_link_pages_fonts_contract           = $ec_link_pages_subset( array( 'ec_link_page_font_catalog', 'ec_link_page_normalize_font_value', 'ec_link_page_font_stack', 'ec_link_page_google_font_param', 'ec_link_page_google_fonts_url', 'ec_link_page_local_font_face_url', 'ec_link_page_local_fonts_css', 'ec_enqueue_link_page_fonts' ) );
-$ec_link_pages_section_sources_contract = $ec_link_pages_subset( array( 'ec_link_page_section_source_registry', 'ec_register_link_page_section_source', 'ec_can_register_link_page_section_source', 'ec_sanitize_link_page_section_source_config', 'ec_invoke_link_page_section_source_callback', 'ec_sanitize_link_page_section_source_links', 'ec_refresh_link_page_section', 'ec_refresh_link_page_section_locked', 'ec_refresh_link_page_sections_for_source' ) );
+$ec_link_pages_section_sources_contract = $ec_link_pages_subset( array( 'ec_link_page_section_source_registry', 'ec_register_link_page_section_source', 'ec_can_register_link_page_section_source', 'ec_invoke_link_page_section_source_callback' ) );
 
 $ec_link_pages_lifecycle_result = ec_load_link_pages_runtime_component( $ec_link_pages_lifecycle_contract, EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'inc/post-type.php' );
 if ( is_wp_error( $ec_link_pages_lifecycle_result ) ) {
