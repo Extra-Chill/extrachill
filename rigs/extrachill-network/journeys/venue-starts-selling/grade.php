@@ -2,7 +2,7 @@
 /** Judge UI observations against current DB state, checkpoints and fake provider activity. */
 $fixture = get_site_option( 'venue_selling_fixture' );
 $seen = get_site_option( 'venue_selling_browser', array() );
-$known_findings = array( 'zero-price' => 2602, 'disable-with-sales' => 2613 );
+$known_findings = array( 'zero-price' => 2602 );
 $results = $regressions = $unpin = array();
 // Prerequisites, used only to attribute a skip to the case that blocked it.
 $requires = array(
@@ -162,7 +162,8 @@ $money_visible = str_contains( $summary, 'Buyers paid: $' . $money( $gross ) ) &
 $check( 'sales-summary', 'Tickets shows two sales with what buyers paid, fees and what the owner keeps.', $sold ? $count_visible && $money_visible : null, array( $summary, 'gross' => $gross, 'fees' => $fees ) );
 $disable = $seen['disable-with-sales'] ?? array();
 $disable_seen = $owner === $actor( 'disable-with-sales' ) && $clean( $text( 'disable-with-sales' ) );
-$check( 'disable-with-sales', 'Turning off tickets with outstanding sales is refused with a clear next step.', $sold ? ( $disable_seen && ! empty( $disable['show']['offer']['tickets_enabled'] ) && (bool) preg_match( '/refund|outstanding/i', $text( 'disable-with-sales' ) ) ) : null, $disable, $disable_seen && isset( $disable['show']['offer']['tickets_enabled'] ) && ! $disable['show']['offer']['tickets_enabled'] && str_contains( $text( 'disable-with-sales' ), 'Tickets saved' ) );
+// Sales stay on until the owner confirms, after reading that sold tickets stay valid and nobody is refunded.
+$check( 'disable-with-sales', 'Turning off tickets with outstanding sales is refused with a clear next step.', $sold ? ( $disable_seen && ! empty( $disable['show']['offer']['tickets_enabled'] ) && (bool) preg_match( '/refund|outstanding/i', $text( 'disable-with-sales' ) ) && str_contains( $text( 'disable-with-sales' ), 'stay valid' ) ) : null, $disable );
 $door_pass = $payments['Door Buyer']['pass'] ?? array();
 $door_ok = $owner === $actor( 'door-count' ) && str_starts_with( $text( 'door-count' ), '1 ' ) && 'redeemed' === ( $door_pass['status'] ?? '' );
 $check( 'price-edit', 'A new price is saved after the sale and the existing pass still checks in.', $sold ? ( $owner === $actor( 'edit-price' ) && 2200 === (int) ( $seen['edit-price']['show']['offer']['ticket_price_minor'] ?? 0 ) && $door_ok ) : null, array( $seen['edit-price']['show']['offer'] ?? null, 'pass_status' => $door_pass['status'] ?? null ) );

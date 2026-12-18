@@ -101,6 +101,22 @@ if ( ! defined( 'ABSPATH' ) ) {
 				<?php if ( ! empty( $feedback['payments_url'] ) ) : ?>
 					<p><a class="button-1 button-small" href="<?php echo esc_url( $feedback['payments_url'] ); ?>"><?php esc_html_e( 'Set up payouts', 'extrachill-events' ); ?></a></p>
 				<?php endif; ?>
+				<?php if ( ! empty( $feedback['stop_sales'] ) ) : ?>
+					<ul>
+						<?php foreach ( $feedback['stop_sales'] as $stop_sales_line ) : ?>
+							<li><?php echo esc_html( $stop_sales_line ); ?></li>
+						<?php endforeach; ?>
+					</ul>
+					<p><?php echo esc_html( $feedback['cancel_note'] ); ?></p>
+					<?php if ( ! empty( $feedback['cancel_url'] ) ) : ?>
+						<p><a class="button-2 button-small" href="<?php echo esc_url( $feedback['cancel_url'] ); ?>"><?php esc_html_e( 'Cancel the show and refund buyers', 'extrachill-events' ); ?></a></p>
+					<?php elseif ( ! empty( $feedback['contact_url'] ) ) : ?>
+						<p><a class="button-2 button-small" href="<?php echo esc_url( $feedback['contact_url'] ); ?>"><?php esc_html_e( 'Contact Extra Chill', 'extrachill-events' ); ?></a></p>
+					<?php endif; ?>
+					<?php // A checkbox, not a button: pressing Enter in a field must never confirm. ?>
+					<p><label><input type="checkbox" name="<?php echo esc_attr( \ExtraChillEvents\Abilities\TicketAbilities::STOP_SALES_FLAG ); ?>" value="1"> <?php esc_html_e( 'Yes, only stop new sales. Sold tickets stay valid and nobody is refunded.', 'extrachill-events' ); ?></label></p>
+					<p><?php esc_html_e( 'Tick this, then save tickets again.', 'extrachill-events' ); ?></p>
+				<?php endif; ?>
 			</div>
 		<?php endif; ?>
 		<fieldset>
