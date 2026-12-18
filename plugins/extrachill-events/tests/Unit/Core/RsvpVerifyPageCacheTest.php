@@ -85,4 +85,25 @@ final class RsvpVerifyPageCacheTest extends PHPUnit\Framework\TestCase {
 
 		$this->assertTrue( $result );
 	}
+
+	/**
+	 * Pass QR codes open /rsvp-verify/. The route is flagged is_page, so the
+	 * theme router applies extrachill_template_page; hooking only the archive
+	 * filter rendered a blog post instead of the pass (#2400).
+	 */
+	public function test_verify_template_hooks_the_page_filter_the_router_applies(): void {
+		$registered = static function ( string $hook ): bool {
+			foreach ( $GLOBALS['ec_test_filters'][ $hook ] ?? array() as $callbacks ) {
+				foreach ( $callbacks as $callback ) {
+					if ( 'extrachill_events_rsvp_verify_template' === $callback[0] ) {
+						return true;
+					}
+				}
+			}
+			return false;
+		};
+
+		$this->assertTrue( $registered( 'extrachill_template_page' ) );
+		$this->assertTrue( $registered( 'extrachill_template_archive' ) );
+	}
 }

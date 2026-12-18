@@ -139,6 +139,11 @@ add_filter( 'pre_handle_404', 'extrachill_events_rsvp_verify_pre_handle_404', 10
 /**
  * Route the request to the verify-page template.
  *
+ * The query is flagged is_page (see extrachill_events_rsvp_verify_query_flags()),
+ * so the theme router applies extrachill_template_page. The archive hook stays
+ * for any request that reaches the router without that flag.
+ *
+ * @hook extrachill_template_page
  * @hook extrachill_template_archive
  * @param string $template Current template path.
  * @return string
@@ -150,6 +155,7 @@ function extrachill_events_rsvp_verify_template( string $template ): string {
 
 	return $template;
 }
+add_filter( 'extrachill_template_page', 'extrachill_events_rsvp_verify_template', 25 );
 add_filter( 'extrachill_template_archive', 'extrachill_events_rsvp_verify_template', 25 );
 
 /**
