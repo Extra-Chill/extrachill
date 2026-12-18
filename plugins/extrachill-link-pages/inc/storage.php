@@ -939,7 +939,13 @@ function ec_save_link_page_persistence_composed_locked( $link_page_id, $save_dat
 	$edit_feeds   = ! empty( $save_data['edit_feeds'] );
 	$save_tabs    = array_key_exists( 'tabs', $save_data );
 	$save_default = array_key_exists( 'default_tab_id', $save_data );
-	if ( ( $save_tabs || $save_default || $edit_feeds ) && ! ec_link_page_tabs_available() ) {
+	// Tabs and arbitrary feeds are layout authoring (the tabs rollout). Turning a
+	// one-switch platform section on or off is free for every owner.
+	$tabs_available = ec_link_page_tabs_available();
+	if ( ( $save_tabs || $save_default ) && ! $tabs_available ) {
+		return new WP_Error( 'link_page_tabs_unavailable', 'Link Page tabs are unavailable.', array( 'status' => 403 ) );
+	}
+	if ( $edit_feeds && ! $tabs_available && ( ! array_key_exists( 'links', $save_data ) || ! function_exists( 'ec_link_page_feed_change_is_toggle_only' ) || ! ec_link_page_feed_change_is_toggle_only( get_post_meta( $link_page_id, '_link_page_links', true ), $save_data['links'] ) ) ) {
 		return new WP_Error( 'link_page_tabs_unavailable', 'Link Page tabs are unavailable.', array( 'status' => 403 ) );
 	}
 	$touched = array_intersect_key( $meta_keys, $save_data );

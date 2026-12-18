@@ -387,6 +387,49 @@ describe( 'portable editor behavior', () => {
 		await act( async () => root.unmount() );
 	} );
 
+	it( 'offers the free Upcoming Shows switch on the Links tab without the Layout tab', async () => {
+		window.ecLinkPageEditorAdapters[ 'test-adapter' ] = {
+			read: jest.fn( async () => documentFor( 'a' ) ),
+			save: jest.fn(),
+		};
+		window.wp = {
+			apiFetch: jest.fn( async () => ( {
+				sources: [ { id: 'shows', enabled: false, count: 2 } ],
+			} ) ),
+		};
+		const { container, root } = await renderEditor(
+			configuration( {
+				sourceSections: [
+					{
+						id: 'shows',
+						label: 'Upcoming Shows',
+						icon: 'fas fa-ticket',
+						description:
+							'Your upcoming shows from the Extra Chill calendar.',
+						feed_schema: {},
+					},
+				],
+			} )
+		);
+		expect( container.querySelector( '[role="tab"][id$="-layout"]' ) ).toBeNull();
+		await act( async () =>
+			container.querySelector( '[role="tab"][id$="-links"]' ).click()
+		);
+		await flush();
+		expect( window.wp.apiFetch.mock.calls[ 0 ][ 0 ].path ).toContain(
+			'list-link-page-source-sections/run?input%5Blink_page_id%5D=10'
+		);
+		const row = container.querySelector(
+			'.ec-lpe-source-switch[data-source="shows"]'
+		);
+		expect( row.querySelector( 'label' ).textContent ).toContain(
+			'Upcoming Shows'
+		);
+		expect( row.textContent ).toContain( '2 ready to show.' );
+		await act( async () => root.unmount() );
+		delete window.wp;
+	} );
+
 	it( 'asks for a photo in the empty-page banner when there is no image', async () => {
 		window.ecLinkPageEditorAdapters[ 'test-adapter' ] = {
 			read: jest.fn( async () =>

@@ -1,9 +1,10 @@
 # Extra Chill Link Pages abilities
 
-Extra Chill Link Pages registers 17 abilities, all in the core `site` category:
+Extra Chill Link Pages registers 19 abilities, all in the core `site` category:
 
 - two for the editor: configuration and unsaved draft rendering;
 - ten that list, manage or set up tabs and feed sections;
+- two that list and switch one-switch sections, such as Upcoming Shows, which every page owner can use;
 - five that manage team-owned QR codes (`ec_qr_code` posts on the Link Pages storage site).
 
 ## Editor
@@ -16,6 +17,7 @@ Extra Chill Link Pages registers 17 abilities, all in the core `site` category:
   - The configuration comes from the `ec_link_page_editor_configuration` filter, which Artist Platform answers in `plugins/extrachill-artist-platform/inc/link-pages/editor-adapter.php`.
   - The ability keeps only `scripts` entries that have a valid http(s) `src`. It then adds `apiRoot` (the current `rest_url()`) and `available: true`.
   - It returns `{ available: false }` when no filter supplies both `adapter` and `identities`.
+  - Link Pages adds `sourceSections` for every owner: the editor descriptors (`id`, `label`, `icon`, `description`, `feed_schema`) of the registered feed sources that need nothing typed (see [One-switch sections](#one-switch-sections)). It adds `pageLayout` (tab presets and every feed source) only when the `link_page_tabs` gate allows the viewer.
 - **Permission:** `is_user_logged_in`. The ability does no page-level check itself. Which pages a user can edit is decided by the owner adapter answering the filter.
 - **Exposure:** `show_in_rest` false. REST: `GET /wp-json/extrachill/v1/link-pages/editor-configuration` (`plugins/extrachill-api/inc/routes/link-pages/editor-configuration.php`; see [route docs](../../extrachill-api/docs/routes/link-pages/editor-configuration.md)). No `wp extrachill` command found. See the [README](../README.md) "Editor configuration: exit links" section for the `links` contract.
 
@@ -31,7 +33,7 @@ Extra Chill Link Pages registers 17 abilities, all in the core `site` category:
 All ten abilities share these rules:
 
 - **Input:** `link_page_id` (required integer ≥ 1), the canonical Link Page post ID. Additional inputs are listed below. Use the stable IDs returned by the list ability, not tab slugs or labels.
-- **Gate:** The Users feature gate must allow `link_page_tabs` for the caller (the feature declares a `team` ceiling: admins and the Extra Chill team can author tabs). If the gate is unavailable or denies access, the ability returns `link_page_tabs_unavailable` (403). The gate controls layout authoring, including these abilities, not public viewing: anyone can view saved tabs, tab URLs, and feed sections on a published Link Page.
+- **Gate:** The Users feature gate must allow `link_page_tabs` for the caller (the feature declares a `team` ceiling: admins and the Extra Chill team can author tabs). If the gate is unavailable or denies access, the ability returns `link_page_tabs_unavailable` (403). The gate controls layout authoring, including these abilities, not public viewing: anyone can view saved tabs, tab URLs, and feed sections on a published Link Page. Turning a one-switch section on or off is not layout authoring and skips this gate (see [One-switch sections](#one-switch-sections)).
 - **Permission:** The page's owner operation provider must authorize `read` for listing or `save` for mutations. The feature gate does not grant page access on its own.
 - **Exposure:** `show_in_rest` is true for all ten. Only the list ability is marked read-only.
 - **Output:** The current layout, `{ tabs, sections }`, after the operation succeeds. Tabs include `id`, `label`, `slug`, and `section_ids`; editable sections include `id` and, where present, `section_title`, `type`, and `source_config`. Feed sections also include a read-only `source_status` list aligned with `source_config.sources`: `null` for sources without status, otherwise `{ state, fetched_at, item_count, title, error }` where `state` is `pending`, `ok`, or `error`. Status reads stored ingestion state only; it never fetches.
@@ -109,6 +111,27 @@ For feed abilities, `source_config` accepts `limit` (integer 1–25, default 10)
   - It's safe to run again. A preset is skipped when any of its source types is already used by a feed section on the page. Matching is by source type, not label, so the owner's own tabs are never duplicated, renamed, reordered or removed. Nothing is saved when nothing would change.
 - **Input:** No additional fields.
 - **Permission:** Owner-provider `save`, subject to the shared gate.
+
+## One-switch sections
+
+A one-switch section is a feed section built from a registered section source that asks the owner for nothing: every required field in its `feed_schema` is resolved by the platform (`ui: auto` or `hidden`). Today that is `shows` (Upcoming Shows from the Events calendar), `products` (Shop) and `extra_chill_coverage`. `rss` needs a typed URL, so it stays in the Layout builder. The list comes from `ec_link_page_toggle_sources()`, a filter over the same registry the Layout builder reads; a newly registered source that needs no input appears automatically.
+
+Both abilities take `link_page_id` (required integer ≥ 1) and are allowed by the page's owner operation provider alone (`read` for listing, `save` for switching). There is no feature gate: they are free for every owner, including artist and venue pages. `show_in_rest` is true for both; the editor's Links tab shows them as switches under "Show automatically". Output for both is `{ sources: [ { id, enabled, count } ] }`, in registry order: `enabled` is true when any feed section on the page reads the source, and `count` is how many items the source has for the page owner now, capped at 10.
+
+Storage does not change: a switched-on source is an ordinary feed section (`type: feed`, `source_config.sources: [ { type } ]`) rendered by the same template as Layout-built sections. `ec_save_link_page_persistence()` accepts `edit_feeds` from callers without the `link_page_tabs` gate only when every feed section the save adds, removes or changes reads one-switch sources alone (`ec_link_page_feed_change_is_toggle_only()`); anything else still returns `link_page_tabs_unavailable` (403).
+
+### `extrachill/list-link-page-source-sections`
+
+- **Purpose:** Lists the one-switch sections for the page, whether each is on, and how many items each has. Read-only; it never fetches an RSS feed.
+- **Input:** `link_page_id`.
+
+### `extrachill/set-link-page-source-section`
+
+- **Purpose:** Turns one section on or off and saves at once, under the page lock, then purges the page cache.
+  - On: appends one feed section titled with the source's display label (for example "Upcoming Shows") after the existing sections, unless a feed section already reads the source. `ui: auto` fields are resolved from the owner before the lock is taken. No tab is created; on a page with tabs the section appears on the first tab.
+  - Off: removes the source from every feed section and deletes sections left with no source.
+  - Manual sections, tabs and other feed sections are left as they are. Switching to the current state saves nothing.
+- **Input:** `link_page_id`; `source` (required, a source ID from the list ability); `enabled` (required boolean). Any other source returns `invalid_link_page_source_section` (400).
 
 ## Managed QR codes
 

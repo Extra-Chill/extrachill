@@ -908,3 +908,238 @@ function ec_save_link_page_layout_locked( $id, array $save ) {
 	ec_purge_link_page_after_mutation( $id );
 	return ec_link_page_layout_document( $id );
 }
+
+/**
+ * One-switch sections: owner-filled feed sources any page owner can turn on.
+ *
+ * These are not layout authoring, so they skip the tabs rollout gate. The
+ * owner's page permission still applies. The section reads the registered
+ * source when the page renders (shows from Events, products from Shop), so
+ * there is nothing to type and nothing to refresh.
+ */
+function ec_register_link_page_source_section_abilities() {
+	$link_page_id = array(
+		'type'        => 'integer',
+		'minimum'     => 1,
+		'description' => 'Canonical Link Page post ID.',
+	);
+	$output       = array(
+		'type'                 => 'object',
+		'additionalProperties' => true,
+	);
+	wp_register_ability(
+		'extrachill/list-link-page-source-sections',
+		array(
+			'label'               => 'List one-switch Link Page sections',
+			'description'         => 'List the sections Extra Chill fills for a Link Page owner (such as Upcoming Shows), whether each is on the page, and how many items each has now.',
+			'category'            => 'site',
+			'input_schema'        => array(
+				'type'                 => 'object',
+				'properties'           => array( 'link_page_id' => $link_page_id ),
+				'required'             => array( 'link_page_id' ),
+				'additionalProperties' => false,
+			),
+			'output_schema'       => $output,
+			'permission_callback' => static fn( $input ) => ec_can_manage_link_page_source_sections( $input, 'read' ),
+			'execute_callback'    => 'ec_list_link_page_source_sections',
+			'meta'                => array(
+				'show_in_rest' => true,
+				'annotations'  => array( 'readonly' => true ),
+			),
+		)
+	);
+	wp_register_ability(
+		'extrachill/set-link-page-source-section',
+		array(
+			'label'               => 'Turn a one-switch Link Page section on or off',
+			'description'         => 'Add or remove a section Extra Chill fills for the Link Page owner, such as Upcoming Shows.',
+			'category'            => 'site',
+			'input_schema'        => array(
+				'type'                 => 'object',
+				'properties'           => array(
+					'link_page_id' => $link_page_id,
+					'source'       => array(
+						'type'        => 'string',
+						'minLength'   => 1,
+						'description' => 'Source ID from list-link-page-source-sections, such as `shows`.',
+					),
+					'enabled'      => array(
+						'type'        => 'boolean',
+						'description' => 'True adds the section when the page has none for this source; false removes the source from every feed section.',
+					),
+				),
+				'required'             => array( 'link_page_id', 'source', 'enabled' ),
+				'additionalProperties' => false,
+			),
+			'output_schema'       => $output,
+			'permission_callback' => static fn( $input ) => ec_can_manage_link_page_source_sections( $input, 'save' ),
+			'execute_callback'    => 'ec_set_link_page_source_section',
+			'meta'                => array(
+				'show_in_rest' => true,
+				'annotations'  => array( 'readonly' => false ),
+			),
+		)
+	);
+}
+add_action( 'wp_abilities_api_init', 'ec_register_link_page_source_section_abilities' );
+
+/** Owner permission only: one-switch sections are free for every owner. */
+function ec_can_manage_link_page_source_sections( $input, $operation ) {
+	$prepared = ec_prepare_link_page_operation( (int) ( is_array( $input ) ? ( $input['link_page_id'] ?? 0 ) : 0 ), $operation );
+	return is_wp_error( $prepared ) ? $prepared : true;
+}
+
+/**
+ * Describe each one-switch source for a page.
+ *
+ * @param int $link_page_id Link Page ID.
+ * @return array{sources: array<int, array{id: string, enabled: bool, count: int}>}|WP_Error
+ */
+function ec_link_page_source_sections_document( $link_page_id ) {
+	$data = ec_read_link_page_persistence( $link_page_id );
+	if ( is_wp_error( $data ) ) {
+		return $data;
+	}
+	$owner    = ec_get_link_page_owner( $link_page_id );
+	$owner    = is_array( $owner ) ? (string) $owner['reference'] : '';
+	$stored   = array();
+	$sections = (array) ec_link_page_existing_sections( $data['links'] );
+	foreach ( $sections as $section ) {
+		if ( is_array( $section ) && 'feed' === ( $section['type'] ?? '' ) ) {
+			foreach ( (array) ( $section['source_config']['sources'] ?? array() ) as $source ) {
+				if ( is_array( $source ) && ! isset( $stored[ (string) ( $source['type'] ?? '' ) ] ) ) {
+					$stored[ (string) ( $source['type'] ?? '' ) ] = $source;
+				}
+			}
+		}
+	}
+	$sources = array();
+	foreach ( ec_link_page_toggle_sources() as $descriptor ) {
+		$id        = $descriptor['id'];
+		$sources[] = array(
+			'id'      => $id,
+			'enabled' => isset( $stored[ $id ] ),
+			// Capped at 10, like the Layout suggestions.
+			'count'   => ec_link_page_feed_source_item_count( $link_page_id, $owner, $stored[ $id ] ?? array( 'type' => $id ), 10 ),
+		);
+	}
+	return array( 'sources' => $sources );
+}
+
+/** Read the one-switch sections for the editor. */
+function ec_list_link_page_source_sections( $input ) {
+	$allowed = ec_can_manage_link_page_source_sections( $input, 'read' );
+	if ( is_wp_error( $allowed ) ) {
+		return $allowed;
+	}
+	return ec_link_page_source_sections_document( (int) $input['link_page_id'] );
+}
+
+/** Turn one one-switch section on or off through the locked composed save. */
+function ec_set_link_page_source_section( $input ) {
+	$allowed = ec_can_manage_link_page_source_sections( $input, 'save' );
+	if ( is_wp_error( $allowed ) ) {
+		return $allowed;
+	}
+	$id         = (int) $input['link_page_id'];
+	$type       = (string) ( $input['source'] ?? '' );
+	$descriptor = null;
+	foreach ( ec_link_page_toggle_sources() as $candidate ) {
+		if ( $candidate['id'] === $type ) {
+			$descriptor = $candidate;
+		}
+	}
+	if ( ! $descriptor ) {
+		return new WP_Error( 'invalid_link_page_source_section', 'That section can’t be turned on from here.', array( 'status' => 400 ) );
+	}
+	$enabled = ! empty( $input['enabled'] );
+	$source  = array( 'type' => $type );
+	if ( $enabled ) {
+		// Resolve `ui: auto` fields from the owner before the page lock is taken.
+		$prepared = ec_connect_link_page_feed_sources( $id, array( $source ) );
+		if ( is_wp_error( $prepared ) ) {
+			return $prepared;
+		}
+		$source = is_array( $prepared[0] ?? null ) ? $prepared[0] : $source;
+	}
+	$title  = (string) ( $descriptor['display_label'] ?? $descriptor['label'] );
+	$result = ec_with_link_page_storage_blog(
+		static fn() => ec_with_link_page_lock_scope( $id, static fn() => ec_set_link_page_source_section_locked( $id, $source, $enabled, $title ) )
+	);
+	if ( is_wp_error( $result ) ) {
+		return $result;
+	}
+	return ec_link_page_source_sections_document( $id );
+}
+
+/**
+ * Add or remove one source's section while the page lock is held.
+ *
+ * On: appends one feed section titled with the source's display label, unless
+ * a feed section already reads the source. Off: removes the source from every
+ * feed section and drops sections left with no source. Manual sections and
+ * tabs are untouched; a new section shows on the first tab.
+ *
+ * @param int    $id      Link Page ID.
+ * @param array  $source  Source configuration.
+ * @param bool   $enabled Whether the section should be on the page.
+ * @param string $title   Section heading for a new section.
+ * @return true|WP_Error
+ */
+function ec_set_link_page_source_section_locked( $id, array $source, $enabled, $title ) {
+	$data = ec_read_link_page_persistence( $id );
+	if ( is_wp_error( $data ) ) {
+		return $data;
+	}
+	$type     = (string) $source['type'];
+	$sections = (array) ec_link_page_existing_sections( $data['links'] );
+	$next     = 1 + (int) get_post_meta( $id, ec_link_page_id_meta_keys()['section'], true );
+	if ( ! $sections && ! empty( $data['links'] ) ) {
+		$sections[] = array(
+			'id'            => $id . '-section-' . ( $next++ ),
+			'section_title' => '',
+			'links'         => $data['links'],
+		);
+	}
+	$covered = in_array( $type, ec_link_page_covered_source_types( $sections ), true );
+	if ( $enabled === $covered ) {
+		return true;
+	}
+	if ( $enabled ) {
+		$existing_ids = array_column( $sections, 'id' );
+		do {
+			$section_id = $id . '-section-' . ( $next++ );
+		} while ( in_array( $section_id, $existing_ids, true ) );
+		$sections[] = array(
+			'id'            => $section_id,
+			'type'          => 'feed',
+			'section_title' => $title,
+			'source_config' => array( 'sources' => array( $source ) ),
+			'links'         => array(),
+		);
+	} else {
+		foreach ( $sections as $index => $section ) {
+			if ( ! is_array( $section ) || 'feed' !== ( $section['type'] ?? '' ) ) {
+				continue;
+			}
+			$kept = array_values( array_filter( (array) ( $section['source_config']['sources'] ?? array() ), static fn( $item ) => ! is_array( $item ) || ( $item['type'] ?? '' ) !== $type ) );
+			if ( ! $kept ) {
+				unset( $sections[ $index ] );
+			} elseif ( count( $kept ) !== count( (array) $section['source_config']['sources'] ) ) {
+				$sections[ $index ]['source_config']['sources'] = $kept;
+			}
+		}
+	}
+	$saved = ec_save_link_page_persistence_locked(
+		$id,
+		array(
+			'links'      => array_values( $sections ),
+			'edit_feeds' => true,
+		)
+	);
+	if ( is_wp_error( $saved ) ) {
+		return $saved;
+	}
+	ec_purge_link_page_after_mutation( $id );
+	return true;
+}
