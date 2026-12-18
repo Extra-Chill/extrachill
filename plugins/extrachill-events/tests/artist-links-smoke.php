@@ -59,8 +59,7 @@ function is_wp_error( $value ) {
 	return $value instanceof WP_Error;
 }
 
-// Mirrors extrachill-cache's signature; the blog defaults to the current one.
-function extrachill_cache_delete_url( $url, $blog_id = 0 ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- signature double.
+function extrachill_cache_delete_url( $url ) {
 	$GLOBALS['artist_links_purged'][] = $url;
 }
 

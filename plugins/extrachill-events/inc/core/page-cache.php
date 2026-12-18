@@ -54,9 +54,15 @@ function extrachill_events_purge_offer_listing_cache( $post_id ): void {
 
 	$owners      = extrachill_events_offer_listing_owners( $post_id );
 	$artist_blog = (int) ec_get_blog_id( 'artist' );
-	if ( $artist_blog > 0 && function_exists( 'extrachill_cache_delete_url' ) ) {
-		foreach ( $owners['profiles'] as $url ) {
-			extrachill_cache_delete_url( $url, $artist_blog );
+	if ( $artist_blog > 0 && $owners['profiles'] && function_exists( 'extrachill_cache_delete_url' ) ) {
+		// Cache entries are stored per blog; the delete defaults to the current one.
+		switch_to_blog( $artist_blog );
+		try {
+			foreach ( $owners['profiles'] as $url ) {
+				extrachill_cache_delete_url( $url );
+			}
+		} finally {
+			restore_current_blog();
 		}
 	}
 

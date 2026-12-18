@@ -89,7 +89,7 @@ function extrachill_events_read_artist_mapping_claims( int $local ) {
 	$GLOBALS['ticket_listing_log'][] = array( 'claims', get_current_blog_id(), $local );
 	return $GLOBALS['ticket_artist_claims'][ $local ] ?? array(); }
 function ec_get_artist_identity( array $by ) { return $GLOBALS['ticket_identities'][ $by['term_id'] ] ?? null; }
-function extrachill_cache_delete_url( $url, $blog_id = 0 ) { $GLOBALS['ticket_listing_log'][] = array( 'delete', $url, $blog_id );
+function extrachill_cache_delete_url( $url ) { $GLOBALS['ticket_listing_log'][] = array( 'delete', $url, get_current_blog_id() );
 	return 1; }
 function ec_get_link_page_id_for_owner( $reference ) { return $GLOBALS['ticket_link_pages'][ $reference ] ?? 0; }
 function ec_with_link_page_storage_blog( $callback ) { switch_to_blog( 9 );
