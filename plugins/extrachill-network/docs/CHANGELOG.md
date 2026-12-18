@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.55.4] - 2026-12-18
+
+### Fixed
+- don't fail internal auth on a transient replay-marker write error
+
 ## [2.55.3] - 2026-12-18
 
 ### Fixed
