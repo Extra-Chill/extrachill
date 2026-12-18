@@ -628,30 +628,54 @@ function ec_cross_site_verify_signature( int $user_id, int $timestamp, string $s
  *
  * A network option uses a unique option_name in the main site's options table,
  * so simultaneous requests (even to different subsites) cannot both succeed.
- * Missing or failed persistent storage fails closed. Markers live until the
- * assertion's entire validity window, including allowed clock skew, has ended.
+ * Markers live until the assertion's entire validity window, including allowed
+ * clock skew, has ended.
+ *
+ * A write that errors is retried, bounded, before the request is denied
+ * (extrachill#2666): one marker write runs on every internal request, reads
+ * included, so a transient storage error (a MariaDB deadlock or lock wait, a
+ * SQLite I/O error under the rig's multi-process sandbox) must not read as a
+ * forged or replayed assertion. Only an error retries; a clean insert of zero
+ * rows is a replay and is never retried. If an errored write did land, the
+ * retry sees zero rows and reports a replay, so a retry never admits twice.
+ *
+ * @param string $signature Verified signature.
+ * @param int    $timestamp Signed timestamp.
+ * @return string 'consumed', 'replay' (the marker already exists) or
+ *                'unavailable' (storage kept failing; fail closed).
  */
-function ec_cross_site_consume_internal_signature( string $signature, int $timestamp ): bool {
+function ec_cross_site_consume_internal_signature( string $signature, int $timestamp ): string {
 	global $wpdb;
 
 	if ( ! ( $wpdb instanceof wpdb ) ) {
-		return false;
+		return 'unavailable';
 	}
 
 	$table    = $wpdb->get_blog_prefix( get_main_site_id() ) . 'options';
 	$name     = '_ec_internal_replay_' . hash( 'sha256', $signature );
-	$inserted = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Unique key is the atomic replay boundary.
-		$wpdb->prepare(
-			'INSERT IGNORE INTO %i (`option_name`, `option_value`, `autoload`) VALUES (%s, %s, %s)',
-			$table,
-			$name,
-			(string) ( $timestamp + 300 ),
-			'off'
-		)
-	);
+	$attempts = 3;
+	for ( $attempt = 1; ; ++$attempt ) {
+		$inserted = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Unique key is the atomic replay boundary.
+			$wpdb->prepare(
+				'INSERT IGNORE INTO %i (`option_name`, `option_value`, `autoload`) VALUES (%s, %s, %s)',
+				$table,
+				$name,
+				(string) ( $timestamp + 300 ),
+				'off'
+			)
+		);
+		$failed   = false === $inserted || ! empty( $wpdb->last_error );
+		if ( ! $failed ) {
+			break;
+		}
+		if ( $attempt >= $attempts ) {
+			return 'unavailable';
+		}
+		usleep( 50000 * $attempt );
+	}
 
-	if ( 1 !== $inserted || ! empty( $wpdb->last_error ) ) {
-		return false;
+	if ( 1 !== $inserted ) {
+		return 'replay';
 	}
 
 	// Bounded cleanup of expired markers; never remove a still-valid assertion.
@@ -664,7 +688,7 @@ function ec_cross_site_consume_internal_signature( string $signature, int $times
 		)
 	);
 
-	return true;
+	return 'consumed';
 }
 
 /**
@@ -720,7 +744,19 @@ function ec_cross_site_authenticate_internal_request( $result ) {
 
 	// Consume only after cryptographic and user checks. Plain signature verification
 	// remains side-effect-free for downstream permission callbacks.
-	if ( ! ec_cross_site_consume_internal_signature( $signature, $timestamp ) ) {
+	$consumed = ec_cross_site_consume_internal_signature( $signature, $timestamp );
+	if ( 'unavailable' === $consumed ) {
+		// Still denied, but as what it is: storage, not a bad assertion.
+		return new WP_Error(
+			'ec_internal_auth_unavailable',
+			'Internal cross-site authentication is temporarily unavailable.',
+			array(
+				'status'    => 503,
+				'retryable' => true,
+			)
+		);
+	}
+	if ( 'consumed' !== $consumed ) {
 		return new WP_Error(
 			'ec_internal_auth_failed',
 			'Internal cross-site authentication failed.',
