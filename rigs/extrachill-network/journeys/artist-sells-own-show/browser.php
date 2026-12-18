@@ -185,7 +185,9 @@ add_action( 'plugins_loaded', static function () {
 			preg_match( '/^Venue: (.+)$/m', $content, $venue );
 			// Like a real model, bill the lineup the artist typed.
 			preg_match( '/^Lineup: (.+)$/m', $content, $lineup );
-			return array( 'tool_calls' => array( array( 'id' => 'far_signal_event', 'name' => 'upsert_event', 'parameters' => array( 'title' => ARTIST_SHOW_TITLE, 'startDate' => $date[1], 'startTime' => $time[1] ?? '', 'venue' => trim( $venue[1] ?? '' ), 'performer' => trim( $lineup[1] ?? '' ) ) ) ) );
+			preg_match( '/^Notes: (.+)$/m', $content, $notes );
+			$description = $notes[1] ?? trim( $lineup[1] ?? '' ) . ' plays ' . trim( $venue[1] ?? '' ) . '.';
+			return array( 'tool_calls' => array( array( 'id' => 'far_signal_event', 'name' => 'upsert_event', 'parameters' => array( 'title' => ARTIST_SHOW_TITLE, 'startDate' => $date[1], 'startTime' => $time[1] ?? '', 'venue' => trim( $venue[1] ?? '' ), 'performer' => trim( $lineup[1] ?? '' ), 'description' => $description ) ) ) );
 		}
 		return $result;
 	}, 10, 2 );

@@ -4,11 +4,13 @@
 
 The seed provisions public pages, the public Shop rollout, the venue, and one unrelated listing for a separate operator probe. It does not create the artist, their show, an account binding, or a ticket offer. The Stripe fake from `ticket-night` captures account creation and the account link; the fake provider's **Finish test payout setup** button delivers signed `account.updated` through the real webhook. The grade compares the payout screen with the seller binding and fake calls, and the submission receipt with the queued job and captured mail. No live Stripe or SMTP is used.
 
-## Current boundary
+## Selling the show
 
 The independent operator opens the real ticket form and checks that the connected artist appears in the seller picker even while the artist's submission is awaiting review. This control does not grant the persona permission to edit the venue's events.
 
-The submission still goes through the real asynchronous editorial workflow. This journey does not fabricate a published show or substitute a venue seller to get a sale. Ticket discovery, phone checkout, artist sales and guest list, and bandmate finance separation are **not yet exercised**; the grade lists them as skips, not passes.
+The submission goes through the real asynchronous workflow; only inference is replaced. A seeded events editor then publishes it from the real editor; no status is written directly. After that the artist opens **Set up tickets** on their show, picks their artist profile as the seller and saves a $15 offer, and tries to add **Upcoming Shows** to their Link Page. An anonymous phone fan finds the show from the Link Page, the artist profile and the venue's Events listing, and buys two tickets; the provider screen delivers a signed `checkout.session.completed`. The artist then checks the door list and Shop, and invites a bandmate from **Profile Managers**. The bandmate accepts from a test inbox, and the grade checks they can see the show but not the money.
+
+Each skip names the case that blocked it. Known findings are pinned narrowly: [#2614](https://github.com/Extra-Chill/extrachill/issues/2614) (the artist profile lists the show with no ticket button) and [#1689](https://github.com/Extra-Chill/extrachill/issues/1689) (no way for an artist to add Upcoming Shows to their Link Page).
 
 ## Run
 
