@@ -45,22 +45,50 @@ function ila_reset(): void {
 		public $last_error = '';
 		public $seen       = array();
 		public $fail       = false;
+		public $fail_next  = 0;     // Errored INSERTs before storage recovers.
+		public $land_error = false; // An errored INSERT that still wrote.
+		public $inserts    = 0;
+		public $reads      = 0;
+		public $deletes    = array();
 		public function get_blog_prefix( $id ) { return 'wp_'; }
 		public function esc_like( $value ) { return addcslashes( $value, '_%' ); }
 		public function prepare( $sql, ...$args ) { return array( $sql, $args ); }
 		public function query( $query ) {
+			$this->last_error = '';
 			if ( $this->fail ) {
+				$this->last_error = 'SQLSTATE[HY000]: General error: 10 disk I/O error';
 				return false;
 			}
+			if ( str_starts_with( $query[0], 'INSERT' ) ) {
+				++$this->inserts;
+				if ( $this->fail_next > 0 ) {
+					--$this->fail_next;
+					if ( $this->land_error && ! isset( $this->seen[ $query[1][1] ] ) ) {
+						$this->seen[ $query[1][1] ] = $query[1][2];
+					}
+					$this->last_error = 'SQLSTATE[HY000]: General error: 10 disk I/O error';
+					return false;
+				}
+			}
 			if ( str_starts_with( $query[0], 'DELETE' ) ) {
+				$this->deletes[] = $query;
 				return 0;
 			}
 			$key = $query[1][1]; // [0] is the %i table identifier.
 			if ( isset( $this->seen[ $key ] ) ) {
 				return 0;
 			}
-			$this->seen[ $key ] = true;
+			$this->seen[ $key ] = $query[1][2];
 			return 1;
+		}
+		public function get_var( $query ) {
+			$this->last_error = '';
+			++$this->reads;
+			if ( $this->fail ) {
+				$this->last_error = 'SQLSTATE[HY000]: General error: 10 disk I/O error';
+				return null;
+			}
+			return $this->seen[ $query[1][1] ] ?? null;
 		}
 	};
 }
@@ -108,8 +136,77 @@ $_SERVER['REMOTE_ADDR'] = '203.0.113.1';
 ila_assert( null === ec_cross_site_authenticate_internal_request( null ), 'non-local caller is ignored' );
 $_SERVER['REMOTE_ADDR'] = '::1';
 $GLOBALS['wpdb']->fail  = true;
-ila_assert( ec_cross_site_authenticate_internal_request( null ) instanceof WP_Error, 'replay-store failure denies authentication' );
+$denied                = ec_cross_site_authenticate_internal_request( null );
+ila_assert( $denied instanceof WP_Error, 'replay-store failure denies authentication' );
 ila_assert( 0 === $GLOBALS['ila_current_user'], 'replay-store failure never sets a user' );
+ila_assert( $denied instanceof WP_Error && 'ec_internal_auth_unavailable' === $denied->code && 503 === $denied->data['status'], 'replay-store failure is reported as unavailable, not as a bad assertion' );
+
+// A transient replay-store error is retried, bounded (extrachill#2666).
+ila_reset();
+ila_send();
+$GLOBALS['wpdb']->fail_next = 2;
+ila_assert( true === ec_cross_site_authenticate_internal_request( null ), 'assertion authenticates after two transient store errors' );
+ila_assert( 3 === $GLOBALS['wpdb']->inserts, 'store errors are retried until the marker is written' );
+ila_assert( 41 === $GLOBALS['ila_current_user'], 'retried assertion sets the asserted user' );
+$GLOBALS['ila_current_user'] = 0;
+ila_assert( ec_cross_site_authenticate_internal_request( null ) instanceof WP_Error, 'retried assertion is still single use' );
+ila_assert( 0 === $GLOBALS['ila_current_user'], 'replay after a retry never sets a user' );
+
+ila_reset();
+ila_send();
+$GLOBALS['wpdb']->fail_next = 3;
+$denied                     = ec_cross_site_authenticate_internal_request( null );
+ila_assert( $denied instanceof WP_Error && 'ec_internal_auth_unavailable' === $denied->code, 'store errors past the retry budget deny authentication' );
+ila_assert( 3 === $GLOBALS['wpdb']->inserts, 'retries are bounded to three writes' );
+ila_assert( 0 === $GLOBALS['ila_current_user'], 'exhausted retries never set a user' );
+
+// A replay is never retried: a clean zero-row insert denies at once.
+ila_reset();
+ila_send();
+ila_assert( true === ec_cross_site_authenticate_internal_request( null ), 'first use authenticates' );
+$GLOBALS['ila_current_user'] = 0;
+$GLOBALS['wpdb']->inserts    = 0;
+$denied                      = ec_cross_site_authenticate_internal_request( null );
+ila_assert( $denied instanceof WP_Error && 'ec_internal_auth_failed' === $denied->code && 403 === $denied->data['status'], 'replay is denied as a failed assertion' );
+ila_assert( 1 === $GLOBALS['wpdb']->inserts, 'replay is not retried' );
+
+// A write that errors but still lands (SQLite commits, then fails syncing
+// the journal) admits its own request once: the stored claim is its own.
+ila_reset();
+ila_send();
+$GLOBALS['wpdb']->fail_next  = 1;
+$GLOBALS['wpdb']->land_error = true;
+ila_assert( true === ec_cross_site_authenticate_internal_request( null ), 'errored write that landed admits its own request' );
+ila_assert( 41 === $GLOBALS['ila_current_user'], 'errored write that landed sets the asserted user' );
+ila_assert( 1 === $GLOBALS['wpdb']->inserts, 'a landed write is not written again' );
+$GLOBALS['ila_current_user'] = 0;
+$denied                      = ec_cross_site_authenticate_internal_request( null );
+ila_assert( $denied instanceof WP_Error && 'ec_internal_auth_failed' === $denied->code, 'a landed write still makes the assertion single use' );
+ila_assert( 0 === $GLOBALS['ila_current_user'], 'replay of a landed write never sets a user' );
+
+// A replay whose own write errors is still denied: the stored claim is
+// another request's, so the retry never admits it.
+ila_reset();
+ila_send();
+ila_assert( true === ec_cross_site_authenticate_internal_request( null ), 'first use authenticates' );
+$GLOBALS['ila_current_user'] = 0;
+$GLOBALS['wpdb']->fail_next  = 1;
+$GLOBALS['wpdb']->land_error = true;
+$GLOBALS['wpdb']->inserts    = 0;
+$denied                      = ec_cross_site_authenticate_internal_request( null );
+ila_assert( $denied instanceof WP_Error && 'ec_internal_auth_failed' === $denied->code && 403 === $denied->data['status'], 'replay whose write errors is denied as a replay' );
+ila_assert( 1 === $GLOBALS['wpdb']->inserts, 'replay whose write errors is not retried' );
+ila_assert( 0 === $GLOBALS['ila_current_user'], 'replay whose write errors never sets a user' );
+
+// Expired-marker cleanup compares the fixed-width expiry prefix as a string.
+ila_reset();
+ila_send();
+ec_cross_site_authenticate_internal_request( null );
+$stored = array_values( $GLOBALS['wpdb']->seen )[0] ?? '';
+$gc     = $GLOBALS['wpdb']->deletes[0] ?? array( '', array() );
+ila_assert( 1 === preg_match( '/^\d{10}:[0-9a-f]{32}$/D', $stored ), 'marker stores a fixed-width expiry and a random claim' );
+ila_assert( false === strpos( $gc[0], 'CAST' ) && preg_match( '/^\d{10}$/D', (string) ( $gc[1][2] ?? '' ) ), 'cleanup compares a fixed-width expiry string' );
+ila_assert( ( (string) ( $gc[1][2] ?? '' ) ) < $stored, 'a fresh marker sorts after the cleanup cutoff' );
 
 // Each assertion is unique, and earlier authentication results are preserved.
 ila_reset();
