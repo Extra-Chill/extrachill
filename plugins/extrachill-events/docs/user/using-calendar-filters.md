@@ -41,4 +41,6 @@ When there are more matches, choose **Load More Events** below the list to add t
 
 When a show sells tickets through Extra Chill, its listing shows the price next to **Buy tickets**. Choose **Buy tickets** to open checkout for that show. The listing says **Sold out** or **Cancelled** when that applies. Choose **More Info** for show details and other ticket options. Sign in and mark the show **Going** to save it to [My Shows](https://events.extrachill.com/my-shows/).
 
+At checkout, choose a ticket type and quantity, then enter your name and email. Before you pay, the page shows the ticket subtotal, service fee, and total. Ticket prices must be above zero; shows with free entry use the guest list instead. If you leave the payment page using **Back**, checkout is cancelled and your held tickets are released. If checkout times out, your held tickets are released. You can try again if tickets are still available; otherwise, the page tells you none are available.
+
 For more ways to browse, see [Finding Live Music](https://docs.extrachill.com/events-calendar/finding-live-music) or open [Live Music Near Me](https://events.extrachill.com/near-me).

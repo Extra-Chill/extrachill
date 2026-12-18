@@ -4,7 +4,7 @@ Check guests in fast from your phone. Scan a pass, or find the name on the check
 
 ## Before Doors
 
-1. Log in on your phone with an account on the venue's team.
+1. Log in on your phone with an account on the venue's team. Door staff can use the **Door** tab without access to other venue settings.
 2. Open [Venue settings](https://events.extrachill.com/venue-settings). The **Door** tab opens first.
 3. Tap **Check in** on tonight's show.
 
@@ -89,7 +89,7 @@ Type part of a name into **Find a name**. It searches every list at once. Only m
 
 If the pass was already used, you'll see "Already checked in" and the time. Each guest list pass checks in one person, once. Venue and promoter list passes check in once per show.
 
-If you see "This pass could not be verified," you're either logged out or logged in with an account that isn't on the show's team. Tap **Log In** and try again.
+If you see "This pass could not be verified," you're either logged out or logged in with an account that isn't on the show's team. Tap **Log In** and try again. The pass page is now available when you open a QR link; if you're on the show's team, it shows the name and a **Check in** button. Otherwise, the page keeps the attendee's details private and shows the general verification message.
 
 ## Check In by Name
 
@@ -108,6 +108,12 @@ In Setup, open **Sales report and door list download** to see, in plain words:
 - **Sold**: how many tickets sold, and how many were refunded.
 - **Checked in**: how many ticket holders are in so far.
 - **Money**: what buyers paid, refunds, fees, and what you keep. Money and codes show for people who can manage the seller's payouts.
+
+People who manage the seller's payouts can also open **Tickets** in Venue settings to see buyers, sales totals, order status, and refund options across the seller's shows. Artist sellers can see their buyers, sales, and door list there too, but only artist members with finance access can view sales or manage ticket sales for the artist. A manager with finance access can grant it in **Profile Managers**. From the sales list, open a show's door list to check people in. Each order can be refunded only until someone on it checks in.
+
+The ticket buyer's checkout shows **Ticket subtotal**, **Service fee**, and **Total** before payment. Ticket prices must be above zero; for free entry, use the guest list instead. If checkout times out, the tickets being held are released. The page says whether you can try again based on availability.
+
+Turning ticket sales off while paid tickets exist stops new sales but keeps those tickets valid and does not refund anyone. To cancel the show and refund buyers, use **Show cancelled? Refund everyone** in **Tickets**. Orders with someone checked in are not refunded, and this action cannot be undone; ticket sales cannot reopen for a cancelled show.
 
 ## Download the Door List
 
@@ -139,6 +145,6 @@ Still not there? That's the owner's call. Door staff see only the red **Not on t
 1. Type their name into **Find a name**. When you see **Not on the list**, a green **Add "Their Name" and check in** button appears under it.
 2. Tap it once. They're added and checked in, the count goes up, you'll see "Checked in: Their Name (walk-up)", and the search clears for the next person.
 
-Walk-ups land in the guest list section as **Walk-up, added by (your name)**, so everyone can see later who let each one in. The same line shows under **ALREADY IN** if someone searches them again. Door staff can't add walk-ups, even outside the door screen: the server refuses them. Walk-ups work even when the guest list is full or turned off, since the owner already said yes.
+Walk-ups land in the guest list section as **Walk-up, added by (your name)**, so everyone can see later who let each one in. The same line shows under **ALREADY IN** if someone searches them again. Door staff can't add walk-ups, even outside the door screen. Walk-ups work even when the guest list is full or turned off, since the owner already said yes.
 
 A host can also add names ahead of time in **Setup** under **Import list**. See [Hosting a Guest List](hosting-a-guest-list.md).
