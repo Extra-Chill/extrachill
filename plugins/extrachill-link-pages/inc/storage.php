@@ -284,15 +284,15 @@ function ec_normalize_link_page_links( $links, $link_page_id, $existing_ids, $ex
 
 		/*
 		 * Absent type = manual (back-compat): every existing all-manual
-		 * page keeps its exact historical section shape, since `type` /
-		 * `source_config` / `refreshed_at` are only ever added below for a
-		 * genuinely managed section (extrachill-link-pages#37).
+		 * page keeps its exact historical section shape. The only other
+		 * type is `feed`, whose items are read from its sources at render
+		 * time and are never stored as links.
 		 */
 		$type = isset( $section['type'] ) && is_string( $section['type'] ) ? sanitize_key( $section['type'] ) : '';
 		if ( '' === $type ) {
 			$type = 'manual';
 		}
-		if ( 1 !== preg_match( '/^[a-z0-9][a-z0-9_-]*$/', $type ) ) {
+		if ( ! in_array( $type, array( 'manual', 'feed' ), true ) ) {
 			return new WP_Error( 'invalid_link_page_section_type', 'A Link Page section type is invalid.' );
 		}
 
@@ -305,38 +305,18 @@ function ec_normalize_link_page_links( $links, $link_page_id, $existing_ids, $ex
 			'links'         => array(),
 		);
 
-		if ( 'manual' !== $type ) {
+		if ( 'feed' === $type ) {
 			$source_config = is_array( $existing_section['source_config'] ?? null ) ? $existing_section['source_config'] : array();
-			if ( ! $preview && array_key_exists( 'source_config', $section ) && ( 'feed' !== $type || ( $existing_section['source_config'] ?? null ) !== $section['source_config'] ) ) {
-				$source_config = 'feed' === $type ? ec_sanitize_link_page_feed_config( $section['source_config'] ) : ec_sanitize_link_page_section_source_config( $type, $section['source_config'] );
+			if ( ! $preview && array_key_exists( 'source_config', $section ) && ( $existing_section['source_config'] ?? null ) !== $section['source_config'] ) {
+				$source_config = ec_sanitize_link_page_feed_config( $section['source_config'] );
 				if ( is_wp_error( $source_config ) ) {
 					return $source_config;
 				}
 			}
 			$clean['type']          = $type;
 			$clean['source_config'] = $source_config;
-			$clean['refreshed_at']  = $existing_section['refreshed_at'] ?? null;
-
-			if ( $preview && ( $existing_section['type'] ?? null ) === $type ) {
-				$clean['links'] = $existing_section['links'];
-			} elseif ( $link_page_id ) {
-				/*
-				 * Managed links only ever change through the section-source
-				 * refresh write operation, never through a general save
-				 * (#37 rule: "the save path rejects manual edits to the
-				 * links of a managed section").
-				 */
-				$stored_links_for_section = is_array( $existing_section['links'] ?? null ) ? $existing_section['links'] : array();
-				$existing_type            = $existing_section['type'] ?? 'manual';
-				$existing_type            = '' === $existing_type ? 'manual' : $existing_type;
-				if ( $existing_section && $existing_type === $type ) {
-					if ( $incoming_links !== $stored_links_for_section ) {
-						return new WP_Error( 'link_page_managed_section_links_readonly', 'Managed Link Page section links can only change through the section source refresh operation.' );
-					}
-					$clean['links'] = $stored_links_for_section;
-				} elseif ( ! empty( $incoming_links ) ) {
-					return new WP_Error( 'link_page_managed_section_links_readonly', 'A new managed Link Page section must start with no links; its source populates them on first refresh.' );
-				}
+			if ( ! empty( $incoming_links ) ) {
+				return new WP_Error( 'link_page_feed_section_links_readonly', 'A feed section lists items from its sources; it cannot hold typed links.' );
 			}
 		} else {
 			if ( isset( $section['type'] ) ) {
@@ -601,9 +581,8 @@ function ec_link_page_links_count( $links ) {
 /**
  * Count links only inside `manual` sections (absent type = manual).
  *
- * Managed (push-source) sections are excluded from the silent-empty guard —
- * "no upcoming shows" legitimately empties an `upcoming_events` section. The
- * guard keeps protecting hand-typed manual links (extrachill-link-pages#37).
+ * Feed sections hold no typed links, so the silent-empty guard only ever
+ * protects the owner's hand-typed manual links (extrachill-link-pages#37).
  */
 function ec_link_page_manual_links_count( $links ) {
 	if ( ! is_array( $links ) || empty( $links ) ) {
