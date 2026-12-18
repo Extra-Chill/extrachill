@@ -2,7 +2,7 @@
 /** Judge UI observations against current DB state, checkpoints and fake provider activity. */
 $fixture = get_site_option( 'venue_selling_fixture' );
 $seen = get_site_option( 'venue_selling_browser', array() );
-$known_findings = array( 'zero-price' => 2602 );
+$known_findings = array();
 $results = $regressions = $unpin = array();
 // Prerequisites, used only to attribute a skip to the case that blocked it.
 $requires = array(
@@ -123,7 +123,7 @@ foreach ( array( 'zero-price' => '/price|positive/i', 'negative-price' => '/grea
 	$recorded = $seen[ $id ] ?? array();
 	$refused = $owner === $actor( $id ) && empty( $recorded['show']['offer']['tickets_enabled'] ) && $clean( $text( $id ) ) && 1 === preg_match( $copy, $text( $id ) );
 	$dead_end = str_contains( $recorded['value']['path'] ?? '', 'admin-post.php' );
-	$check( $id, 'The setup form refuses ' . $id . ' with a readable explanation and a way to correct it.', $setup_ready ? $refused && ! $dead_end : null, $recorded, $refused && $dead_end );
+	$check( $id, 'The setup form refuses ' . $id . ' with a readable explanation and a way to correct it.', $setup_ready ? $refused && ! $dead_end : null, $recorded );
 }
 $zero = $seen['zero-quantity']['show']['offer'] ?? array();
 $check( 'zero-quantity', 'The setup explains that zero uses guest list capacity and saves that fallback, not a literal zero inventory.', $setup_ready ? ( $owner === $actor( 'zero-quantity' ) && ! empty( $zero['tickets_enabled'] ) && 0 === ( $zero['ticket_quantity'] ?? null ) && str_contains( $text( 'zero-quantity' ), '0 uses guest list capacity' ) && str_contains( $text( 'zero-quantity' ), 'Tickets saved' ) ) : null, $seen['zero-quantity'] ?? null );
