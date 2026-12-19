@@ -318,6 +318,7 @@ require_once dirname( __DIR__ ) . '/inc/core/priority-boost-service-authority.ph
 require_once dirname( __DIR__ ) . '/inc/products/priority-boost.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/shop-stripe-status.php';
 
+require_once __DIR__ . '/fixtures/class-team-membership-repository.php';
 require_once __DIR__ . '/fixtures/class-priority-boost-test-item.php';
 require_once __DIR__ . '/fixtures/class-priority-boost-test-order.php';
 
