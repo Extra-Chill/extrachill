@@ -55,7 +55,8 @@ function extrachill_users_enqueue_avatar_menu_assets() {
 	}
 
 	$online_users_css_path = EXTRACHILL_USERS_PLUGIN_DIR . 'assets/css/online-users.css';
-	if ( file_exists( $online_users_css_path ) ) {
+	$online_stats_enabled  = function_exists( 'extrachill_users_online_stats_enabled' ) && extrachill_users_online_stats_enabled();
+	if ( $online_stats_enabled && file_exists( $online_users_css_path ) ) {
 		wp_enqueue_style(
 			'extrachill-users-online-users',
 			EXTRACHILL_USERS_PLUGIN_URL . 'assets/css/online-users.css',

@@ -34,6 +34,9 @@ parameters:
 	# helpers are callable here without extrachill-events (extrachill#2694).
 	scanFiles:
 		- ../extrachill-events/contract.php
+		- extrachill-users.php
+		# Constants owned by sibling Extra Chill plugins, not by WordPress.
+		- tests/phpstan-stubs.php
 	ignoreErrors:
 		-
 			identifier: require.fileNotFound
@@ -42,7 +45,3 @@ parameters:
 	paths:
 		- inc
 		- blocks
-	scanFiles:
-		- extrachill-users.php
-		# Constants owned by sibling Extra Chill plugins, not by WordPress.
-		- tests/phpstan-stubs.php
