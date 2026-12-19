@@ -138,10 +138,32 @@ abstract class EC_Artist_Platform_TestCase extends WP_UnitTestCase {
 	protected $ec_injected_filters = array();
 
 	/**
+	 * Run each test on the artist blog, the only site the plugin is active on.
+	 *
+	 * Plugin code assumes the artist blog is current instead of switching to
+	 * it, so suites that call that code directly opt in to the real runtime
+	 * context here (extrachill#2693).
+	 *
+	 * @var bool
+	 */
+	protected $ec_run_on_artist_blog = false;
+
+	/**
+	 * Whether setUp() switched to the artist blog and tearDown() must restore.
+	 *
+	 * @var bool
+	 */
+	private $ec_switched_to_artist_blog = false;
+
+	/**
 	 * Reset ambient state that plugin code persists in globals.
 	 */
 	protected function setUp(): void {
 		parent::setUp();
+		if ( $this->ec_run_on_artist_blog ) {
+			switch_to_blog( $this->artist_blog_id() );
+			$this->ec_switched_to_artist_blog = true;
+		}
 		wp_set_current_user( 0 );
 		unset(
 			$GLOBALS['ec_artist_binding_lock'],
@@ -163,6 +185,10 @@ abstract class EC_Artist_Platform_TestCase extends WP_UnitTestCase {
 			$this->ec_original_wpdb = null;
 		}
 		$this->ec_clear_injected_filters();
+		if ( $this->ec_switched_to_artist_blog ) {
+			restore_current_blog();
+			$this->ec_switched_to_artist_blog = false;
+		}
 		parent::tearDown();
 	}
 

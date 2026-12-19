@@ -54,12 +54,7 @@ function extrachill_artist_platform_ability_artist_public_projections( array $in
 			continue;
 		}
 
-		switch_to_blog( $blog_ids['artist'] );
-		try {
-			$url = get_permalink( $profile['id'] );
-		} finally {
-			restore_current_blog();
-		}
+		$url = get_permalink( $profile['id'] );
 
 		if ( ! is_string( $url ) || '' === $url ) {
 			return new WP_Error( 'artist_projection_permalink_unavailable', __( 'The canonical artist profile URL is unavailable.', 'extrachill-artist-platform' ) );
