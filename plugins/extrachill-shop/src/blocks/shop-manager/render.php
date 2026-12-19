@@ -59,6 +59,8 @@ $ec_shop_config = array(
 	'pageUrl'             => esc_url_raw( (string) get_permalink() ),
 	// Shown beside "Connect payouts"; one source of truth in inc/core/legal-documents.php.
 	'sellerAgreementUrl'  => esc_url_raw( extrachill_shop_legal_document( 'seller_agreement', 'url' ) ),
+	'payoutSetupDocsUrl'  => esc_url_raw( extrachill_shop_docs_url( 'connecting-your-payout-account' ) ),
+	'feesDocsUrl'         => esc_url_raw( extrachill_shop_docs_url( 'fees-payouts-and-taxes' ) ),
 	// Fee rates the Seller Agreement promises sellers see before listing: this seller's, overrides included.
 	'fees'                => extrachill_shop_seller_fee_rates(
 		array(
