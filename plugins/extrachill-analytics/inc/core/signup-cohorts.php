@@ -8,35 +8,6 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Map entry paths to ordered milestone predicates. Exact paths override sources.
- * Predicates receive the signup context and return whether the step was reached.
- *
- * @return array<string,array<string,callable>>
- */
-function extrachill_analytics_signup_next_steps(): array {
-	$attend = array( 'attendance_confirmed_or_pre_show_return' => 'extrachill_analytics_signup_attendance_reached' );
-	$email  = array( 'email_utm_return' => static fn( $signup ) => $signup['email_return'] );
-	$forum  = array( 'topic_reply_or_second_day_return' => 'extrachill_analytics_signup_community_reached' );
-	$steps  = array(
-		'event_attendance'   => $attend,
-		'event_rsvp'         => $attend,
-		'local_scene_digest' => $email,
-		'venue_show_updates' => $email,
-		'web/artist'         => array(
-			'artist_profile_created'       => static fn( $signup ) => extrachill_analytics_signup_ordered_events( $signup, array( EC_ANALYTICS_EVENT_ARTIST_PROFILE_CREATED ) ),
-			'artist_profile_first_publish' => static fn( $signup ) => extrachill_analytics_signup_ordered_events( $signup, array( EC_ANALYTICS_EVENT_ARTIST_PROFILE_CREATED, EC_ANALYTICS_EVENT_ARTIST_PROFILE_FIRST_PUBLISH ) ),
-			'artist_link_page_saved'       => static fn( $signup ) => extrachill_analytics_signup_ordered_events( $signup, array( EC_ANALYTICS_EVENT_ARTIST_PROFILE_CREATED, EC_ANALYTICS_EVENT_ARTIST_PROFILE_FIRST_PUBLISH, EC_ANALYTICS_EVENT_ARTIST_LINK_PAGE_SAVED ) ),
-		),
-		'event_submission'   => array( 'second_submission' => 'extrachill_analytics_signup_repeat_submission' ),
-		'community'          => $forum,
-		'web'                => $forum,
-		'photo_contest'      => array( 'post_contest_vote_return' => 'extrachill_analytics_signup_contest_reached' ),
-	);
-
-	return apply_filters( 'extrachill_analytics_signup_next_steps', $steps );
-}
-
-/**
  * Read a signup report as of a UTC timestamp (the ability uses the current time).
  *
  * @param array    $input Weeks and optional source or exact entry path.
@@ -75,7 +46,7 @@ function extrachill_analytics_compute_signup_cohorts( $input, ?int $as_of = null
 			$suspect = extrachill_analytics_signup_is_suspect( $signup['spam_shape'], $signup['has_history'], $signup['returned'] );
 			$week    = (int) strtotime( 'monday this week 00:00:00 UTC', $signup['time'] );
 			$key     = gmdate( 'Y-m-d', $week ) . '|' . $path . '|' . $signup['funnel'] . '|' . (int) $suspect;
-			$rules   = $steps[ $path ] ?? $steps[ $signup['funnel'] ] ?? $steps[ $signup['source'] ] ?? array();
+			$results = extrachill_analytics_evaluate_signup_steps( $steps, $signup );
 			if ( ! isset( $groups[ $key ] ) ) {
 				$groups[ $key ] = array(
 					'cohort_week_start' => gmdate( 'Y-m-d', $week ),
@@ -99,13 +70,13 @@ function extrachill_analytics_compute_signup_cohorts( $input, ?int $as_of = null
 				}
 			}
 			$progressing = true;
-			foreach ( $rules as $step => $reached ) {
+			foreach ( $results as $step => $reached ) {
 				$groups[ $key ]['next_steps'][ $step ] ??= array(
 					'reached'      => 0,
 					'not_reached'  => 0,
 					'dropped_here' => 0,
 				);
-				if ( $progressing && $reached( $signup ) ) {
+				if ( false !== $reached ) {
 					++$groups[ $key ]['next_steps'][ $step ]['reached'];
 					continue;
 				}

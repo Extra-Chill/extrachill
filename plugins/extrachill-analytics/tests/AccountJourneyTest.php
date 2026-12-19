@@ -82,9 +82,60 @@ final class AccountJourneyTest extends Extrachill_Analytics_TestCase {
 		$this->event( EC_ANALYTICS_EVENT_ARTIST_PROFILE_CREATED, '2026-01-01 10:05:00', 4, $user->ID );
 
 		$result = extrachill_analytics_get_account_journey( array( 'user_id' => $user->ID ) );
-		$this->assertSame( 'artist', $result['next_step']['entry_path'] );
-		$this->assertSame( 'publish_link_page', $result['next_step']['pending'] );
+		$this->assertSame( 'web/unknown', $result['next_step']['entry_path'] );
+		$this->assertSame( 'artist_profile_first_publish', $result['next_step']['pending'] );
 		$this->assertSame( 'not_reached', $result['next_step']['status'] );
+		$this->assertSame( array(
+			'artist_profile_created'       => '2026-01-01 10:05:00',
+			'artist_profile_first_publish' => null,
+			'artist_link_page_saved'       => null,
+		), $result['next_step']['milestones'] );
+	}
+
+	/** An exact-path override on the shared filter changes both reports. */
+	public function test_shared_next_step_filter_overrides_the_artist_funnel_in_both_reports(): void {
+		$date   = '2026-01-05 10:00:00';
+		$user   = self::factory()->user->create( array( 'user_registered' => $date ) );
+		$action = '2026-01-05 10:05:00';
+		update_user_meta( $user, 'onboarding_from_join', '1' );
+		$this->event( EC_ANALYTICS_EVENT_USER_REGISTRATION, $date, 1, $user, array(
+			'source' => 'web',
+			'method' => 'google',
+		) );
+		$this->event( EC_ANALYTICS_EVENT_ONBOARDING_COMPLETED, $action, 4, $user );
+
+		$filter = static function ( array $steps ): array {
+			$steps['web/google'] = array(
+				'custom_onboarding' => static fn( $signup ) => extrachill_analytics_signup_ordered_events( $signup, array( EC_ANALYTICS_EVENT_ONBOARDING_COMPLETED ) ),
+				'custom_pending'    => '__return_false',
+				'custom_later'      => '__return_true',
+			);
+			return $steps;
+		};
+		add_filter( 'extrachill_analytics_signup_next_steps', $filter );
+		try {
+			$cohorts = extrachill_analytics_compute_signup_cohorts( array( 'source' => 'web/google' ), strtotime( '2026-01-31 UTC' ) );
+			$journey = extrachill_analytics_get_account_journey( array( 'user_id' => $user ) );
+		} finally {
+			remove_filter( 'extrachill_analytics_signup_next_steps', $filter );
+		}
+
+		$cohort = $cohorts['cohorts'][0];
+		$this->assertSame( 'web/artist', $cohort['funnel'] );
+		$this->assertSame( array( 'custom_onboarding', 'custom_pending', 'custom_later' ), array_keys( $cohort['next_steps'] ) );
+		$this->assertSame( 1, $cohort['next_steps']['custom_onboarding']['reached'] );
+		$this->assertSame( 0, $cohort['next_steps']['custom_later']['reached'] );
+		$this->assertSame( 'custom_pending', $cohorts['biggest_drop_off']['step'] );
+		$this->assertSame( array(
+			'entry_path' => 'web/google',
+			'status'     => 'not_reached',
+			'pending'    => 'custom_pending',
+			'milestones' => array(
+				'custom_onboarding' => $action,
+				'custom_pending'    => null,
+				'custom_later'      => null,
+			),
+		), $journey['next_step'] );
 	}
 
 	/** Network-wide per-account reports are not in the team or public REST tier. */

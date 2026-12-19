@@ -64,15 +64,14 @@ function extrachill_analytics_journey_referrer_class( array $data ): string {
 }
 
 /**
- * Collapse ordered events into network-wide inactivity sessions and milestones.
+ * Collapse ordered events into network-wide inactivity sessions.
  *
  * @param array  $rows     Ordered post-signup human events.
  * @param string $signup   Registration date in UTC.
- * @param string $path     Entry path.
  * @param array  $surfaces Blog IDs mapped to surface names.
- * @return array Timeline, totals and milestone status.
+ * @return array Timeline and totals.
  */
-function extrachill_analytics_summarize_journey_activity( array $rows, string $signup, string $path, array $surfaces ): array {
+function extrachill_analytics_summarize_journey_activity( array $rows, string $signup, array $surfaces ): array {
 	$timeline     = array();
 	$totals       = array(
 		'events'          => count( $rows ),
@@ -83,10 +82,7 @@ function extrachill_analytics_summarize_journey_activity( array $rows, string $s
 	$previous     = strtotime( $signup . ' UTC' );
 	$last_active  = null;
 	$first_action = null;
-	$submissions  = 0;
 	$index        = -1;
-	$next_steps   = extrachill_analytics_account_journey_next_steps()[ $path ] ?? array();
-	$milestones   = array_fill_keys( array_keys( $next_steps ), null );
 
 	foreach ( $rows as $row ) {
 		$timestamp = strtotime( $row->created_at . ' UTC' );
@@ -115,19 +111,9 @@ function extrachill_analytics_summarize_journey_activity( array $rows, string $s
 			$timeline[ $index ]['surfaces'][] = $surface;
 		}
 
-		$signals = array();
-		if ( $is_return ) {
-			$signals[] = 'return_visit';
-		}
 		if ( EC_ANALYTICS_EVENT_PAGEVIEW === $row->event_type ) {
 			++$timeline[ $index ]['pageviews'];
 			++$totals['pageviews'];
-			if ( substr( $row->created_at, 0, 10 ) > substr( $signup, 0, 10 ) && $timeline[ $index ]['return'] ) {
-				$signals[] = 'later_day_visit';
-			}
-			if ( $timeline[ $index ]['return'] && 'email-utm' === extrachill_analytics_journey_referrer_class( $data ) ) {
-				$signals[] = 'email_return';
-			}
 		}
 
 		$action = extrachill_analytics_journey_notable_event( $row->event_type, $data );
@@ -135,21 +121,11 @@ function extrachill_analytics_summarize_journey_activity( array $rows, string $s
 			$actions            = &$timeline[ $index ]['notable_events'];
 			$actions[ $action ] = ( $actions[ $action ] ?? 0 ) + 1;
 			unset( $actions );
-			$signals[]    = $action;
 			$first_action = $first_action ?? array(
 				'event'   => $action,
 				'date'    => $row->created_at,
 				'surface' => $surface,
 			);
-			if ( EC_ANALYTICS_EVENT_SUBMISSION_RESULT === $action && ++$submissions >= 2 ) {
-				$signals[] = 'repeat_submission';
-			}
-		}
-
-		$step = array_key_first( $next_steps );
-		if ( null !== $step && array_intersect( $next_steps[ $step ], $signals ) ) {
-			$milestones[ $step ] = $row->created_at;
-			unset( $next_steps[ $step ] );
 		}
 	}
 	$totals['sessions'] = count( $timeline );
@@ -158,12 +134,30 @@ function extrachill_analytics_summarize_journey_activity( array $rows, string $s
 		'first_action' => $first_action,
 		'last_active'  => $last_active,
 		'totals'       => $totals,
-		'next_step'    => array(
-			'entry_path' => $path,
-			'status'     => ! $milestones ? 'not_mapped' : ( $next_steps ? 'not_reached' : 'reached' ),
-			'pending'    => array_key_first( $next_steps ),
-			'milestones' => $milestones,
-		),
+	);
+}
+
+/**
+ * Format the shared signup milestone results for an account journey.
+ *
+ * @param array $signup Signup observations.
+ * @return array Milestone status, first pending step, and UTC dates.
+ */
+function extrachill_analytics_summarize_journey_steps( array $signup ): array {
+	$results    = extrachill_analytics_evaluate_signup_steps( extrachill_analytics_signup_next_steps(), $signup );
+	$milestones = array();
+	$pending    = null;
+	foreach ( $results as $step => $reached ) {
+		$milestones[ $step ] = is_int( $reached ) ? gmdate( 'Y-m-d H:i:s', $reached ) : null;
+		if ( false === $reached ) {
+			$pending ??= $step;
+		}
+	}
+	return array(
+		'entry_path' => $signup['entry_path'],
+		'status'     => ! $results ? 'not_mapped' : ( null !== $pending ? 'not_reached' : 'reached' ),
+		'pending'    => $pending,
+		'milestones' => $milestones,
 	);
 }
 
