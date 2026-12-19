@@ -15,6 +15,7 @@ Required payload fields are `actor_id`, `type`, `title`, and `link`; `item_id` i
 | Producer | Idempotency key | Outcome policy |
 |----------|-----------------|----------------|
 | `extrachill-users.concert.show-reminder` | `user:{user}:event:{event}:blog:{blog}` | The scheduled callback accepts inserted/existing and preserves its prior no-retry behavior on failure. |
+| `extrachill-users.concert.show-rating-prompt` | `user:{user}:event:{event}:blog:{blog}` | Post-show "How was it?" email (`inc/concert-tracking/rating-prompt.php`), scheduled at mark time for ~10:00 events-site time the morning after the show ends and cancelled on unmark. Owns its email; `existing` sends nothing, a failed queue admission releases the receipt and retries up to three times. Star links carry a 14-day signed token and only save on the landing page's POST. |
 | `extrachill-users.concert.milestone` | `user:{user}:count:{count}` | Repeated milestone evaluation converges on one row; the mark operation is not failed by notification failure. |
 | `extrachill-users.publish-notify` | `context:{context}:blog:{blog}:post:{post}` | The post guard records every attempted valid recipient, including failed, preserving the observer's attempt-once/no-storm policy. |
 
