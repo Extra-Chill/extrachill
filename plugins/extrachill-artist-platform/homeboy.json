@@ -29,6 +29,12 @@
         ],
         "wp_codebox_extra_plugins": [
           {
+            "source": "../extrachill-events",
+            "slug": "extrachill-events",
+            "pluginFile": "extrachill-events/contract.php",
+            "activate": false
+          },
+          {
             "source": "tests/support/harness-topology",
             "slug": "ec-artist-harness-topology",
             "loadAs": "mu-plugin"

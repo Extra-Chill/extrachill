@@ -45,6 +45,12 @@ define( 'EXTRACHILL_NETWORK_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/blog-ids.php';
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/link-pages/cookie-domain.php';
 
+// Site contracts load between network-active and site-active plugins (on
+// muplugins_loaded), so owner helpers are callable on every blog. See
+// docs/site-contracts.md.
+require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/site-contracts.php';
+ec_boot_site_contracts();
+
 // Core sets the multisite cookie domain before plugins_loaded.
 if ( is_multisite() && ! defined( 'COOKIE_DOMAIN' ) && ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) ) {
 	define( 'COOKIE_DOMAIN', '' );

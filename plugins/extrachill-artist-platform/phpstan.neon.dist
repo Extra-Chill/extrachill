@@ -13,3 +13,7 @@ parameters:
 	dynamicConstantNames:
 		- WP_CLI
 		- EXTRCH_LINKPAGE_DEV
+	# Events site contract: extrachill-network loads it on every blog, so its
+	# helpers are callable here without extrachill-events (extrachill#2694).
+	scanFiles:
+		- ../extrachill-events/contract.php

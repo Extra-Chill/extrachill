@@ -18,18 +18,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 /** Analytics id shared by every submit CTA; placement tells them apart. */
 const EXTRACHILL_EVENTS_SUBMIT_CTA_TRACK = 'events_submit_cta';
 
-/**
- * Query-string arg names that carry submit prefill, keyed by prefill field.
- *
- * Namespaced on purpose: `venue` (and `location`, `artist`, `festival`, …) are
- * public taxonomy query vars, so a bare `?venue=` makes WordPress resolve
- * /submit/ as a venue archive instead of the submission page (#963).
- */
-const EXTRACHILL_EVENTS_SUBMIT_PREFILL_ARGS = array(
-	'venue'  => 'submit_venue',
-	'city'   => 'submit_city',
-	'lineup' => 'submit_lineup',
-);
+// extrachill_events_submit_url() and EXTRACHILL_EVENTS_SUBMIT_PREFILL_ARGS live
+// in the site contract so other blogs build the same Events /submit URL.
+require_once dirname( __DIR__, 2 ) . '/contract.php';
 
 // Block crawling prefilled CTA URLs without blocking the plain /submit page.
 add_filter(
@@ -42,31 +33,6 @@ add_filter(
 
 /** Longest prefill value accepted from the query string. */
 const EXTRACHILL_EVENTS_SUBMIT_PREFILL_MAX = 120;
-
-/**
- * Build the /submit/ URL carrying optional venue, city and lineup context.
- *
- * @param string $venue  Venue name, or ''.
- * @param string $city   City name, or ''.
- * @param string $lineup Lineup / headliners, or ''.
- * @return string
- */
-function extrachill_events_submit_url( string $venue = '', string $city = '', string $lineup = '' ): string {
-	$args = array();
-	if ( '' !== $venue ) {
-		$args[ EXTRACHILL_EVENTS_SUBMIT_PREFILL_ARGS['venue'] ] = $venue;
-	}
-	if ( '' !== $city ) {
-		$args[ EXTRACHILL_EVENTS_SUBMIT_PREFILL_ARGS['city'] ] = $city;
-	}
-
-	if ( '' !== $lineup ) {
-		$args[ EXTRACHILL_EVENTS_SUBMIT_PREFILL_ARGS['lineup'] ] = $lineup;
-	}
-
-	$url = home_url( '/submit' );
-	return $args ? add_query_arg( array_map( 'rawurlencode', $args ), $url ) : $url;
-}
 
 /**
  * Read venue/city/lineup prefill values from the current request.

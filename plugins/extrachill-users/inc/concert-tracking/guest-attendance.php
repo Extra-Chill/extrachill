@@ -295,35 +295,22 @@ function ec_users_deliver_guest_show_reminder( int $user_id, int $event_id, int 
 /**
  * Resolve the event's digest city (city-depth location term).
  *
- * The event taxonomy belongs to extrachill-events; its resolver is used when
- * loaded. The filter lets the composition (and tests) supply the city.
+ * The event taxonomy belongs to extrachill-events. Its site contract
+ * (extrachill-events/contract.php) is loaded on every blog by
+ * extrachill-network, so the resolver runs in-process from whichever blog
+ * handles the guest mark. The filter lets the composition (and tests) supply
+ * the city.
  *
  * @param int $event_id Event post ID.
  * @param int $blog_id  Events blog ID.
  * @return array{slug:string,name:string}|null
  */
 function ec_users_guest_attendance_digest_city( int $event_id, int $blog_id ): ?array {
-	$city = null;
-
-	if ( function_exists( 'extrachill_events_get_event_scene_term' ) ) {
-		$switched = get_current_blog_id() !== $blog_id;
-		if ( $switched ) {
-			switch_to_blog( $blog_id );
-		}
-		try {
-			$term = extrachill_events_get_event_scene_term( $event_id );
-			if ( $term instanceof WP_Term ) {
-				$city = array(
-					'slug' => (string) $term->slug,
-					'name' => (string) $term->name,
-				);
-			}
-		} finally {
-			if ( $switched ) {
-				restore_current_blog();
-			}
-		}
-	}
+	$scene = extrachill_events_event_scene_city( $event_id, $blog_id );
+	$city  = null === $scene ? null : array(
+		'slug' => $scene['slug'],
+		'name' => $scene['name'],
+	);
 
 	/**
 	 * Filters the city offered for the weekly digest on a guest attendance step.

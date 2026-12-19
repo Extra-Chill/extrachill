@@ -46,33 +46,10 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 require_once dirname( __DIR__ ) . '/core/interactivity.php';
+// extrachill_events_get_event_scene_term() lives in the site contract.
+require_once dirname( __DIR__, 2 ) . '/contract.php';
 
 const EXTRACHILL_EVENTS_EVENT_DIGEST_SURFACES = array( 'event_page', 'post_mark' );
-
-/**
- * Resolve the selectable city for an event.
- *
- * Events carry one canonical `location` term. Only city-depth terms (two or
- * more ancestors) are digest entities, matching the digest runner and the
- * archive prompt.
- *
- * @param int $post_id Event post ID.
- * @return WP_Term|null City term.
- */
-function extrachill_events_get_event_scene_term( int $post_id ): ?WP_Term {
-	$terms = $post_id > 0 ? get_the_terms( $post_id, 'location' ) : false;
-	if ( ! is_array( $terms ) ) {
-		return null;
-	}
-
-	foreach ( $terms as $term ) {
-		if ( count( get_ancestors( $term->term_id, 'location', 'taxonomy' ) ) >= 2 ) {
-			return $term;
-		}
-	}
-
-	return null;
-}
 
 /**
  * Request-scoped analytics context for a digest subscription about to be made.

@@ -31,6 +31,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// extrachill_events_get_state_abbreviation_map() lives in the site contract.
+require_once dirname( __DIR__, 2 ) . '/contract.php';
+
 add_action( 'datamachine_event_taxonomy_processed', 'extrachill_events_normalize_location' );
 add_filter( 'datamachine_taxonomy_assign_value', 'extrachill_events_prevent_dynamic_location_creation', 10, 3 );
 
@@ -645,84 +648,6 @@ function extrachill_events_get_location_terms_by_name( bool $reset = false ): ar
 	}
 
 	return $by_name;
-}
-
-/**
- * US state abbreviation → full name map.
- *
- * @return array<string, string>
- */
-function extrachill_events_get_state_abbreviation_map(): array {
-	return array(
-		'AL' => 'Alabama',
-		'AK' => 'Alaska',
-		'AZ' => 'Arizona',
-		'AR' => 'Arkansas',
-		'CA' => 'California',
-		'CO' => 'Colorado',
-		'CT' => 'Connecticut',
-		'DE' => 'Delaware',
-		'DC' => 'District of Columbia',
-		'FL' => 'Florida',
-		'GA' => 'Georgia',
-		'HI' => 'Hawaii',
-		'ID' => 'Idaho',
-		'IL' => 'Illinois',
-		'IN' => 'Indiana',
-		'IA' => 'Iowa',
-		'KS' => 'Kansas',
-		'KY' => 'Kentucky',
-		'LA' => 'Louisiana',
-		'ME' => 'Maine',
-		'MD' => 'Maryland',
-		'MA' => 'Massachusetts',
-		'MI' => 'Michigan',
-		'MN' => 'Minnesota',
-		'MS' => 'Mississippi',
-		'MO' => 'Missouri',
-		'MT' => 'Montana',
-		'NE' => 'Nebraska',
-		'NV' => 'Nevada',
-		'NH' => 'New Hampshire',
-		'NJ' => 'New Jersey',
-		'NM' => 'New Mexico',
-		'NY' => 'New York',
-		'NC' => 'North Carolina',
-		'ND' => 'North Dakota',
-		'OH' => 'Ohio',
-		'OK' => 'Oklahoma',
-		'OR' => 'Oregon',
-		'PA' => 'Pennsylvania',
-		'RI' => 'Rhode Island',
-		'SC' => 'South Carolina',
-		'SD' => 'South Dakota',
-		'TN' => 'Tennessee',
-		'TX' => 'Texas',
-		'UT' => 'Utah',
-		'VT' => 'Vermont',
-		'VA' => 'Virginia',
-		'WA' => 'Washington',
-		'WV' => 'West Virginia',
-		'WI' => 'Wisconsin',
-		'WY' => 'Wyoming',
-		// Canadian provinces — venue _venue_state stores the province
-		// abbreviation (e.g. "BC", "ON"); used to disambiguate same-named
-		// cities (e.g. Richmond, BC vs Richmond, VA) against the term's
-		// parent province term. See data-machine-events#379.
-		'AB' => 'Alberta',
-		'BC' => 'British Columbia',
-		'MB' => 'Manitoba',
-		'NB' => 'New Brunswick',
-		'NL' => 'Newfoundland and Labrador',
-		'NS' => 'Nova Scotia',
-		'NT' => 'Northwest Territories',
-		'NU' => 'Nunavut',
-		'ON' => 'Ontario',
-		'PE' => 'Prince Edward Island',
-		'QC' => 'Quebec',
-		'SK' => 'Saskatchewan',
-		'YT' => 'Yukon',
-	);
 }
 
 /**

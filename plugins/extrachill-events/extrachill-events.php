@@ -34,6 +34,10 @@ if ( file_exists( $extrachill_events_autoload ) ) {
 	require_once $extrachill_events_autoload;
 }
 
+// Site contract: extrachill-network already loads it on every blog; this is a
+// no-op then, and keeps the plugin whole when loaded without the network.
+require_once __DIR__ . '/contract.php';
+
 require_once __DIR__ . '/inc/Providers/IngestionProvider.php';
 require_once __DIR__ . '/inc/Providers/AdministrationProvider.php';
 require_once __DIR__ . '/inc/Providers/LifecycleProvider.php';

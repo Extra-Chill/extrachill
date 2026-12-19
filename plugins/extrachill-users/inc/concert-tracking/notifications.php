@@ -687,89 +687,19 @@ function ec_users_resolve_stale_show_reminders() {
 /**
  * Resolve event timing in the event's own blog context.
  *
+ * Reads through the Events site contract (extrachill-events/contract.php),
+ * which extrachill-network loads on every blog. It reads the same
+ * `datamachine_event_dates` row as data-machine-events'
+ * datamachine_get_event_timing(), in the Events site's local time. A missing
+ * or unparseable row counts as 'upcoming' so an unknown event never
+ * suppresses a live reminder.
+ *
  * @param int $event_id Event post ID.
  * @param int $blog_id  Blog ID the event lives on.
  * @return string 'upcoming' | 'ongoing' | 'past'
  */
 function ec_users_reminder_event_timing( int $event_id, int $blog_id ): string {
-	$switched     = false;
-	$current_blog = get_current_blog_id();
-	if ( $blog_id && $current_blog !== $blog_id ) {
-		switch_to_blog( $blog_id );
-		$switched = true;
-	}
-
-	try {
-		// Prefer the events plugin's primitive when it is actually loaded in
-		// this context. It is NOT network-activated, so on the cron/owner site
-		// (main/community) the function is undefined even after switch_to_blog()
-		// — switching tables/timezone does not load another site's plugins. In
-		// that case fall back to a direct dates-table read (equivalent logic),
-		// rather than the ec_users_get_event_timing() 'past' fallback which
-		// would wrongly mark every upcoming reminder stale.
-		if ( function_exists( 'datamachine_get_event_timing' ) ) {
-			return datamachine_get_event_timing( $event_id );
-		}
-
-		return ec_users_reminder_event_timing_direct( $event_id );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
-}
-
-/**
- * Compute event timing directly from the event_dates table (no plugin dep).
- *
- * Mirrors datamachine_get_event_timing() exactly for use in contexts where the
- * data-machine-events plugin is not loaded (e.g. the digest/sweep crons running
- * on the mail/owner site). MUST be called with the events blog already current
- * (the caller switch_to_blog()s) so both the table prefix and current_time()
- * resolve in the event's own timezone — start_datetime is stored in that local
- * timezone and compared against the local "now".
- *
- *   upcoming = start >= now
- *   ongoing  = start < now AND end >= now
- *   past     = start < now AND (end < now OR end IS NULL)
- *
- * Returns 'upcoming' when the row is missing/unparseable so an unknown event is
- * never wrongly treated as stale (fail-safe: never suppress a live reminder).
- *
- * @param int $event_id Event post ID.
- * @return string 'upcoming' | 'ongoing' | 'past'
- */
-function ec_users_reminder_event_timing_direct( int $event_id ): string {
-	global $wpdb;
-
-	$dates_table = $wpdb->prefix . 'datamachine_event_dates';
-
-	$row = $wpdb->get_row(
-		$wpdb->prepare(
-			"SELECT start_datetime, end_datetime FROM {$dates_table} WHERE post_id = %d LIMIT 1", // phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- table name from $wpdb->prefix.
-			$event_id
-		)
-	);
-
-	if ( ! $row || empty( $row->start_datetime ) || '0000-00-00 00:00:00' === $row->start_datetime ) {
-		// Unknown timing — fail safe toward 'upcoming' so a live reminder is
-		// never suppressed by a missing/bad dates row.
-		return 'upcoming';
-	}
-
-	$now   = current_time( 'mysql' );
-	$start = (string) $row->start_datetime;
-	$end   = ! empty( $row->end_datetime ) ? (string) $row->end_datetime : null;
-
-	if ( $start >= $now ) {
-		return 'upcoming';
-	}
-
-	if ( $end && $end >= $now ) {
-		return 'ongoing';
-	}
-
-	return 'past';
+	return extrachill_events_get_event_timing( $event_id, $blog_id, 'upcoming' );
 }
 
 /**
