@@ -36,6 +36,14 @@ header( 'Content-Type: text/html; charset=utf-8' );
 	<meta name="robots" content="noindex, nofollow">
 	<title>Something went wrong &mdash; Extra Chill</title>
 	<style>
+		@font-face {
+			font-family: 'Lobster';
+			src: url('/wp-content/themes/extrachill/assets/fonts/Lobster-Regular.woff2') format('woff2');
+			font-weight: 400;
+			font-style: normal;
+			font-display: swap;
+		}
+
 		* {
 			margin: 0;
 			padding: 0;
@@ -60,7 +68,7 @@ header( 'Content-Type: text/html; charset=utf-8' );
 		}
 
 		.brand {
-			font-family: cursive;
+			font-family: 'Lobster', cursive;
 			font-size: 2.25rem;
 			color: #000;
 			text-decoration: none;
