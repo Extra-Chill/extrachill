@@ -104,7 +104,7 @@ const GuestAttendanceForm = ( {
 		return (
 			<div className="notice notice-success" role="status">
 				{ __(
-					'Check your inbox and tap Confirm, and we will remind you before the show.',
+					'Check your inbox for the show details. Tap Count me in to save the show.',
 					'extrachill-users'
 				) }
 			</div>
