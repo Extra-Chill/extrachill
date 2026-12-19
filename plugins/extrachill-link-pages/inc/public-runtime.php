@@ -357,14 +357,11 @@ function ec_resolve_link_page_public_query() {
 		if ( $tab_path && function_exists( 'is_feed' ) && is_feed() ) {
 			return;
 		}
-		if ( $root ) {
-			status_header( 404 );
-		} else {
-			$redirected = ec_link_page_public_redirect( ec_link_page_public_base_url(), 301 );
-			if ( is_wp_error( $redirected ) ) {
-				status_header( 500 );
-			}
-		}
+		// Unknown slugs are a real 404, never a (browser-cached) redirect home:
+		// the slug may be claimed later, and redirect-to-home is a soft 404.
+		$wp_query->is_404 = true;
+		status_header( 404 );
+		nocache_headers();
 		return;
 	}
 	if ( $tool ) {
