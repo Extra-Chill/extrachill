@@ -152,18 +152,23 @@ function extrachill_shop_notify_seller( $seller, array $message ) {
 }
 
 /**
- * Look up artist-blog data needed for the notification.
+ * Look up the data needed for an artist seller notification.
  *
- * Performs a single `switch_to_blog()` to the artist blog to read:
- *   - Emails of roster members with finance access, via `ec_get_linked_members()`
- *     and `ec_can_manage_artist_finances()`: order mail is the artist's sales,
- *     which a bandmate without finance access does not see (extrachill#2672)
- *   - Artist post title via `get_post()`
+ *   - Emails of active roster members with finance access. The roster is
+ *     read from the network team store (`ec_team_members`, owned by the
+ *     network-active extrachill-users plugin) and filtered through
+ *     `ec_can_manage_artist_finances()`: order mail is the artist's sales,
+ *     which a bandmate without finance access does not see (extrachill#2672).
+ *     This deliberately does NOT call `ec_get_linked_members()`: that lives in
+ *     extrachill-artist-platform, which is only active on the artist blog, so
+ *     it is never loaded on the shop blog — `switch_to_blog()` switches tables,
+ *     not loaded code (extrachill#2692).
+ *   - Artist post title via `get_post()`, read while switched to the artist
+ *     blog. That switch is purely for DATA access — it does NOT affect mail
+ *     routing (`ec_send_email()` resolves its own mail site).
  *
- * Both reads live on the artist blog, so they're batched into one
- * switch/restore pair. This switch is purely for DATA access — it
- * does NOT affect mail routing (the `ec_send_email()` call happens
- * outside this scope and resolves its own mail site).
+ * An artist seller that resolves to no recipients is logged so a missed
+ * seller email is visible to operators.
  *
  * @param int $artist_id Artist profile ID.
  * @return array{recipients: string[], name: string}
@@ -179,21 +184,12 @@ function extrachill_shop_get_artist_notification_data( $artist_id ) {
 		return $result;
 	}
 
-	// DATA-CONTEXT switch: read roster + post title from the artist blog.
+	$result['recipients'] = extrachill_shop_get_artist_finance_recipients( $artist_id );
+
+	// DATA-CONTEXT switch: read the post title from the artist blog.
 	// NOT a mail-routing switch — `ec_send_email()` handles SMTP routing.
 	switch_to_blog( $artist_blog_id );
 	try {
-		if ( function_exists( 'ec_get_linked_members' ) && function_exists( 'ec_can_manage_artist_finances' ) ) {
-			$members = ec_get_linked_members( $artist_id );
-			$emails  = array();
-			foreach ( $members as $user ) {
-				if ( ! empty( $user->user_email ) && ec_can_manage_artist_finances( (int) ( $user->ID ?? 0 ), (int) $artist_id ) ) {
-					$emails[] = $user->user_email;
-				}
-			}
-			$result['recipients'] = array_values( array_unique( $emails ) );
-		}
-
 		$artist_post = get_post( $artist_id );
 		if ( $artist_post && '' !== (string) $artist_post->post_title ) {
 			$result['name'] = $artist_post->post_title;
@@ -202,7 +198,51 @@ function extrachill_shop_get_artist_notification_data( $artist_id ) {
 		restore_current_blog();
 	}
 
+	if ( empty( $result['recipients'] ) ) {
+		error_log( 'Extra Chill seller notification has no recipients (artist ' . (int) $artist_id . ')' ); // phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Operator visibility for a missed seller email.
+	}
+
 	return $result;
+}
+
+/**
+ * Emails of an artist's active members who may manage its money.
+ *
+ * Reads the network team store directly: it is network-wide storage owned by
+ * the network-active extrachill-users plugin, so it is loaded on every blog
+ * and needs no `switch_to_blog()`.
+ *
+ * @param int $artist_id Artist profile ID.
+ * @return string[] Unique recipient emails.
+ */
+function extrachill_shop_get_artist_finance_recipients( $artist_id ) {
+	$artist_id = (int) $artist_id;
+	if ( $artist_id < 1 || ! function_exists( 'ec_can_manage_artist_finances' ) || ! class_exists( '\\ExtraChill\\Users\\Teams\\TeamMembershipRepository' ) ) {
+		return array();
+	}
+
+	$repository = new \ExtraChill\Users\Teams\TeamMembershipRepository();
+	$rows       = $repository->select(
+		'artist',
+		array(
+			'term'   => $artist_id,
+			'status' => 'active',
+		),
+		'id ASC'
+	);
+
+	$emails = array();
+	foreach ( array_unique( array_map( 'intval', array_column( $rows, 'user_id' ) ) ) as $user_id ) {
+		if ( $user_id < 1 || ! ec_can_manage_artist_finances( $user_id, $artist_id ) ) {
+			continue;
+		}
+		$user = get_userdata( $user_id );
+		if ( $user && ! empty( $user->user_email ) ) {
+			$emails[] = $user->user_email;
+		}
+	}
+
+	return array_values( array_unique( $emails ) );
 }
 
 /**
