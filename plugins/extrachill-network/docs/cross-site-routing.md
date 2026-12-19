@@ -109,6 +109,10 @@ Loopback is selected:
 
 Loopback costs an extra FPM worker per call (see issue #11) — the deciding question for a consumer choosing whether to force it is always "does this handler's *correctness*, not just its existence, depend on the target's own bootstrap."
 
+### Site contracts: plain helpers without a hop
+
+When the caller only needs a value (an event's city, its timing, the Events `/submit` URL) and not a route or ability, neither transport is the right tool. A per-site plugin can publish a **site contract**: a small file of pure helpers that extrachill-network requires on every blog at `muplugins_loaded`. The helpers switch to the owner blog internally and return plain values, so callers on any site just call them, with no `function_exists()` guard and no HTTP hop. See [`docs/site-contracts.md`](site-contracts.md) for the registry, the rules a contract must follow, and the Events contract.
+
 ## Identity preservation
 
 Both transports exist specifically so that **per-user permission scoping keeps working across a cross-site hop** — a request forwarded from `community` to `events` still runs as the same user, with the same capabilities, on the target site.

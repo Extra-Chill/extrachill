@@ -70,6 +70,11 @@ function do_action( ...$args ) {
 	unset( $args );
 }
 
+function did_action( $hook ) {
+	unset( $hook );
+	return 0;
+}
+
 function get_site_option( $option, $default_value = false ) {
 	unset( $option );
 	return $default_value;

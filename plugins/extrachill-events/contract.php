@@ -1,0 +1,573 @@
+<?php
+/**
+ * Extra Chill Events site contract (extrachill#2694, Phase 1 of #2690).
+ *
+ * Loaded on EVERY blog by extrachill-network's site contract loader
+ * (inc/core/site-contracts.php, registry key `events`), and required by this
+ * plugin itself on the Events blog. Both paths require_once the same real
+ * file, so the second is a no-op.
+ *
+ * Contract rules (extrachill-network/docs/site-contracts.md):
+ * - pure functions and registrations only: no render hooks, admin, assets or
+ *   cron;
+ * - depends only on core plus network-active plugins (extrachill-network);
+ * - helpers that read Events data switch to the Events blog internally and
+ *   return plain values, so callers on any blog get the real answer.
+ *
+ * Event timing: datamachine_get_event_timing() is owned by data-machine-events,
+ * which is only active on the Events blog. extrachill_events_get_event_timing()
+ * reads the same `datamachine_event_dates` table with the same rules instead
+ * of editing data-machine-events.
+ *
+ * Every function is declared inside a function_exists() guard: conditional
+ * declarations are not compile-time bound, so a second copy of this file (or
+ * a test double declared first) can never cause a redeclare fatal. The
+ * sentinel below makes a second copy at a different path a no-op too.
+ *
+ * @package ExtraChillEvents
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+if ( defined( 'EXTRACHILL_EVENTS_CONTRACT_FILE' ) ) {
+	return;
+}
+define( 'EXTRACHILL_EVENTS_CONTRACT_FILE', __FILE__ );
+
+/*
+ * Query-string arg names that carry submit prefill, keyed by prefill field.
+ *
+ * Namespaced on purpose: `venue` (and `location`, `artist`, `festival`, …) are
+ * public taxonomy query vars, so a bare `?venue=` makes WordPress resolve
+ * /submit/ as a venue archive instead of the submission page (#963).
+ */
+if ( ! defined( 'EXTRACHILL_EVENTS_SUBMIT_PREFILL_ARGS' ) ) {
+	define(
+		'EXTRACHILL_EVENTS_SUBMIT_PREFILL_ARGS',
+		array(
+			'venue'  => 'submit_venue',
+			'city'   => 'submit_city',
+			'lineup' => 'submit_lineup',
+		)
+	);
+}
+
+// Transient prefix for an artist term's computed home city.
+if ( ! defined( 'EXTRACHILL_EVENTS_ARTIST_HOME_CITY_CACHE_PREFIX' ) ) {
+	define( 'EXTRACHILL_EVENTS_ARTIST_HOME_CITY_CACHE_PREFIX', 'ec_artist_home_city_' );
+}
+
+// How long a computed home city is reused.
+if ( ! defined( 'EXTRACHILL_EVENTS_ARTIST_HOME_CITY_TTL' ) ) {
+	define( 'EXTRACHILL_EVENTS_ARTIST_HOME_CITY_TTL', 12 * 3600 );
+}
+
+// ---- Owner-blog plumbing.
+if ( ! function_exists( 'extrachill_events_contract_blog_id' ) ) {
+	/**
+	 * The Events blog a contract helper reads from.
+	 *
+	 * @param int $blog_id Explicit Events blog ID, or 0 for the canonical one.
+	 * @return int 0 when no Events blog resolves (single-site, pure tests).
+	 */
+	function extrachill_events_contract_blog_id( int $blog_id = 0 ): int {
+		if ( $blog_id > 0 ) {
+			return $blog_id;
+		}
+
+		return function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'events' ) : 0;
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_run' ) ) {
+	/**
+	 * Run a callback on the Events blog and return its result.
+	 *
+	 * Reuses extrachill-network's ec_with_blog(), which skips the switch when
+	 * the Events blog is already current and restores the caller's blog in
+	 * `finally`. Without extrachill-network (single-site, pure tests) there is
+	 * no other blog to switch to, so the callback runs in place.
+	 *
+	 * @template T
+	 * @param callable(): T $callback Callback.
+	 * @param int           $blog_id  Explicit Events blog ID, or 0 for the canonical one.
+	 * @return T
+	 */
+	function extrachill_events_contract_run( callable $callback, int $blog_id = 0 ) {
+		$blog_id = extrachill_events_contract_blog_id( $blog_id );
+		if ( $blog_id < 1 || ! function_exists( 'ec_with_blog' ) ) {
+			return $callback();
+		}
+
+		return ec_with_blog( $blog_id, $callback );
+	}
+}
+
+// ---- Plain-value readers for other blogs.
+if ( ! function_exists( 'extrachill_events_event_scene_city' ) ) {
+	/**
+	 * An event's digest city (city-depth `location` term), from any blog.
+	 *
+	 * @param int $event_id Event post ID on the Events blog.
+	 * @param int $blog_id  Explicit Events blog ID, or 0 for the canonical one.
+	 * @return array{term_id:int,slug:string,name:string}|null
+	 */
+	function extrachill_events_event_scene_city( int $event_id, int $blog_id = 0 ): ?array {
+		return extrachill_events_contract_run(
+			static function () use ( $event_id ): ?array {
+				$term = extrachill_events_get_event_scene_term( $event_id );
+				if ( ! $term instanceof WP_Term ) {
+					return null;
+				}
+
+				return array(
+					'term_id' => (int) $term->term_id,
+					'slug'    => (string) $term->slug,
+					'name'    => (string) $term->name,
+				);
+			},
+			$blog_id
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_get_event_timing' ) ) {
+	/**
+	 * An event's timing state, from any blog.
+	 *
+	 * Same data and rules as data-machine-events' datamachine_get_event_timing()
+	 * (the `datamachine_event_dates` row, compared in the Events site's local
+	 * time, which is why the read runs on the Events blog):
+	 *   upcoming = start >= now
+	 *   ongoing  = start < now AND end >= now
+	 *   past     = start < now AND (end < now OR end IS NULL)
+	 *
+	 * @param int    $event_id Event post ID on the Events blog.
+	 * @param int    $blog_id  Explicit Events blog ID, or 0 for the canonical one.
+	 * @param string $unknown  State for a missing or empty dates row. Defaults to
+	 *                         'past', matching datamachine_get_event_timing().
+	 * @return string 'upcoming' | 'ongoing' | 'past' (or $unknown)
+	 */
+	function extrachill_events_get_event_timing( int $event_id, int $blog_id = 0, string $unknown = 'past' ): string {
+		return extrachill_events_contract_run(
+			static function () use ( $event_id, $unknown ): string {
+				global $wpdb;
+
+				$table = $wpdb->prefix . 'datamachine_event_dates';
+				// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Table name from $wpdb->prefix; one indexed row, same read as data-machine-events.
+				$row = $wpdb->get_row(
+					$wpdb->prepare( "SELECT start_datetime, end_datetime FROM {$table} WHERE post_id = %d LIMIT 1", $event_id )
+				);
+				// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+				if ( ! is_object( $row ) || empty( $row->start_datetime ) || '0000-00-00 00:00:00' === $row->start_datetime ) {
+					return $unknown;
+				}
+
+				$now   = current_time( 'mysql' );
+				$start = (string) $row->start_datetime;
+				$end   = ! empty( $row->end_datetime ) ? (string) $row->end_datetime : '';
+
+				if ( $start >= $now ) {
+					return 'upcoming';
+				}
+
+				return ( '' !== $end && $end >= $now ) ? 'ongoing' : 'past';
+			},
+			$blog_id
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_artist_home_city_for_term' ) ) {
+	/**
+	 * An Events artist term's home city for the where-to-play lookup, from any blog.
+	 *
+	 * Wraps extrachill_events_artist_home_city() on the Events blog, so the
+	 * per-term cache is the Events site's.
+	 *
+	 * @param int $artist_term_id Events artist term ID.
+	 * @param int $blog_id        Explicit Events blog ID, or 0 for the canonical one.
+	 * @return string City label such as "Charleston, SC", or ''.
+	 */
+	function extrachill_events_artist_home_city_for_term( int $artist_term_id, int $blog_id = 0 ): string {
+		if ( $artist_term_id < 1 ) {
+			return '';
+		}
+
+		return extrachill_events_contract_run(
+			static function () use ( $artist_term_id ): string {
+				$term = get_term( $artist_term_id, 'artist' );
+				return $term instanceof WP_Term ? extrachill_events_artist_home_city( $term ) : '';
+			},
+			$blog_id
+		);
+	}
+}
+
+// ---- Owner helpers (also used directly on the Events blog).
+// ---- extrachill_events_get_state_abbreviation_map
+if ( ! function_exists( 'extrachill_events_get_state_abbreviation_map' ) ) {
+	/**
+	 * US state abbreviation → full name map.
+	 *
+	 * @return array<string, string>
+	 */
+	function extrachill_events_get_state_abbreviation_map(): array {
+		return array(
+			'AL' => 'Alabama',
+			'AK' => 'Alaska',
+			'AZ' => 'Arizona',
+			'AR' => 'Arkansas',
+			'CA' => 'California',
+			'CO' => 'Colorado',
+			'CT' => 'Connecticut',
+			'DE' => 'Delaware',
+			'DC' => 'District of Columbia',
+			'FL' => 'Florida',
+			'GA' => 'Georgia',
+			'HI' => 'Hawaii',
+			'ID' => 'Idaho',
+			'IL' => 'Illinois',
+			'IN' => 'Indiana',
+			'IA' => 'Iowa',
+			'KS' => 'Kansas',
+			'KY' => 'Kentucky',
+			'LA' => 'Louisiana',
+			'ME' => 'Maine',
+			'MD' => 'Maryland',
+			'MA' => 'Massachusetts',
+			'MI' => 'Michigan',
+			'MN' => 'Minnesota',
+			'MS' => 'Mississippi',
+			'MO' => 'Missouri',
+			'MT' => 'Montana',
+			'NE' => 'Nebraska',
+			'NV' => 'Nevada',
+			'NH' => 'New Hampshire',
+			'NJ' => 'New Jersey',
+			'NM' => 'New Mexico',
+			'NY' => 'New York',
+			'NC' => 'North Carolina',
+			'ND' => 'North Dakota',
+			'OH' => 'Ohio',
+			'OK' => 'Oklahoma',
+			'OR' => 'Oregon',
+			'PA' => 'Pennsylvania',
+			'RI' => 'Rhode Island',
+			'SC' => 'South Carolina',
+			'SD' => 'South Dakota',
+			'TN' => 'Tennessee',
+			'TX' => 'Texas',
+			'UT' => 'Utah',
+			'VT' => 'Vermont',
+			'VA' => 'Virginia',
+			'WA' => 'Washington',
+			'WV' => 'West Virginia',
+			'WI' => 'Wisconsin',
+			'WY' => 'Wyoming',
+			// Canadian provinces — venue _venue_state stores the province
+			// abbreviation (e.g. "BC", "ON"); used to disambiguate same-named
+			// cities (e.g. Richmond, BC vs Richmond, VA) against the term's
+			// parent province term. See data-machine-events#379.
+			'AB' => 'Alberta',
+			'BC' => 'British Columbia',
+			'MB' => 'Manitoba',
+			'NB' => 'New Brunswick',
+			'NL' => 'Newfoundland and Labrador',
+			'NS' => 'Nova Scotia',
+			'NT' => 'Northwest Territories',
+			'NU' => 'Nunavut',
+			'ON' => 'Ontario',
+			'PE' => 'Prince Edward Island',
+			'QC' => 'Quebec',
+			'SK' => 'Saskatchewan',
+			'YT' => 'Yukon',
+		);
+	}
+}
+
+// ---- extrachill_events_get_event_scene_term
+if ( ! function_exists( 'extrachill_events_get_event_scene_term' ) ) {
+	/**
+	 * Resolve the selectable city for an event.
+	 *
+	 * Events carry one canonical `location` term. Only city-depth terms (two or
+	 * more ancestors) are digest entities, matching the digest runner and the
+	 * archive prompt.
+	 *
+	 * @param int $post_id Event post ID.
+	 * @return WP_Term|null City term.
+	 */
+	function extrachill_events_get_event_scene_term( int $post_id ): ?WP_Term {
+		$terms = $post_id > 0 ? get_the_terms( $post_id, 'location' ) : false;
+		if ( ! is_array( $terms ) ) {
+			return null;
+		}
+
+		foreach ( $terms as $term ) {
+			if ( count( get_ancestors( $term->term_id, 'location', 'taxonomy' ) ) >= 2 ) {
+				return $term;
+			}
+		}
+
+		return null;
+	}
+}
+
+// ---- extrachill_events_submit_url
+if ( ! function_exists( 'extrachill_events_submit_url' ) ) {
+	/**
+	 * Build the /submit/ URL carrying optional venue, city and lineup context.
+	 *
+	 * @param string $venue  Venue name, or ''.
+	 * @param string $city   City name, or ''.
+	 * @param string $lineup Lineup / headliners, or ''.
+	 * @return string
+	 */
+	function extrachill_events_submit_url( string $venue = '', string $city = '', string $lineup = '' ): string {
+		$args = array();
+		if ( '' !== $venue ) {
+			$args[ EXTRACHILL_EVENTS_SUBMIT_PREFILL_ARGS['venue'] ] = $venue;
+		}
+		if ( '' !== $city ) {
+			$args[ EXTRACHILL_EVENTS_SUBMIT_PREFILL_ARGS['city'] ] = $city;
+		}
+
+		if ( '' !== $lineup ) {
+			$args[ EXTRACHILL_EVENTS_SUBMIT_PREFILL_ARGS['lineup'] ] = $lineup;
+		}
+
+		// Always the Events site's /submit, from whichever blog builds the link.
+		$url = extrachill_events_contract_run( static fn() => home_url( '/submit' ) );
+		return $args ? add_query_arg( array_map( 'rawurlencode', $args ), $url ) : $url;
+	}
+}
+
+// ---- extrachill_events_artist_claim_term_state
+if ( ! function_exists( 'extrachill_events_artist_claim_term_state' ) ) {
+	/**
+	 * Where an Events artist term stands: its canonical term and bound profile.
+	 *
+	 * @param int $term_id Events artist term ID.
+	 * @return array{canonical_term_id:int,artist_id:int}|WP_Error
+	 */
+	function extrachill_events_artist_claim_term_state( int $term_id ) {
+		if ( $term_id < 1 ) {
+			return new WP_Error( 'artist_claim_state_invalid_term', 'Invalid artist term.', array( 'status' => 400 ) );
+		}
+		if ( ! function_exists( 'ec_artist_claim_term_state' ) ) {
+			return new WP_Error( 'artist_claim_state_unavailable', 'The shared artist claim resolver (extrachill-network) is unavailable.', array( 'status' => 503 ) );
+		}
+		$state = ec_artist_claim_term_state( $term_id );
+		return is_wp_error( $state ) ? $state : extrachill_events_normalize_artist_claim_term_state( $state );
+	}
+}
+
+// ---- extrachill_events_normalize_artist_claim_term_state
+if ( ! function_exists( 'extrachill_events_normalize_artist_claim_term_state' ) ) {
+	/**
+	 * Normalize a claim state to `{canonical_term_id:int, artist_id:int}`.
+	 *
+	 * @param mixed $state Raw state.
+	 * @return array{canonical_term_id:int,artist_id:int}|WP_Error
+	 */
+	function extrachill_events_normalize_artist_claim_term_state( $state ) {
+		if ( ! is_array( $state ) || ! isset( $state['artist_id'] ) || ! is_numeric( $state['artist_id'] ) ) {
+			return new WP_Error( 'artist_claim_state_malformed', 'The artist claim state could not be read.', array( 'status' => 502 ) );
+		}
+		return array(
+			'canonical_term_id' => max( 0, (int) ( $state['canonical_term_id'] ?? 0 ) ),
+			'artist_id'         => max( 0, (int) $state['artist_id'] ),
+		);
+	}
+}
+
+// ---- extrachill_events_pick_home_city_term
+if ( ! function_exists( 'extrachill_events_pick_home_city_term' ) ) {
+	/**
+	 * Pick the most frequent city-depth location from per-location show counts.
+	 *
+	 * Ties go to the lower term ID, so the pick is stable across renders.
+	 *
+	 * @param array<int,int> $counts  location term ID => show count.
+	 * @param callable       $is_city Receives a term ID, returns whether it is a city.
+	 * @return int Location term ID, or 0.
+	 */
+	function extrachill_events_pick_home_city_term( array $counts, callable $is_city ): int {
+		$best_id    = 0;
+		$best_count = 0;
+		foreach ( $counts as $term_id => $count ) {
+			$term_id = (int) $term_id;
+			$count   = (int) $count;
+			if ( $term_id < 1 || $count < 1 || ! $is_city( $term_id ) ) {
+				continue;
+			}
+			if ( $count > $best_count || ( $count === $best_count && $term_id < $best_id ) ) {
+				$best_id    = $term_id;
+				$best_count = $count;
+			}
+		}
+		return $best_id;
+	}
+}
+
+// ---- extrachill_events_artist_location_counts
+if ( ! function_exists( 'extrachill_events_artist_location_counts' ) ) {
+	/**
+	 * Published-show counts per location for one Events artist term.
+	 *
+	 * One grouped read over term relationships, capped.
+	 *
+	 * @param int $artist_term_id Events artist term ID.
+	 * @return array<int,int> location term ID => show count.
+	 */
+	function extrachill_events_artist_location_counts( int $artist_term_id ): array {
+		global $wpdb;
+		/**
+		 * WordPress database handle.
+		 *
+		 * @var \wpdb|null $wpdb
+		 */
+		if ( $artist_term_id < 1 || ! is_object( $wpdb ) ) {
+			return array();
+		}
+		$post_type = defined( 'DATA_MACHINE_EVENTS_POST_TYPE' ) ? DATA_MACHINE_EVENTS_POST_TYPE : 'data_machine_events';
+		// Table names come from $wpdb; all values are bound.
+		// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching -- Cached by the caller per term.
+		$rows = $wpdb->get_results(
+			$wpdb->prepare(
+				// @phpstan-ignore argument.type (Table names are trusted $wpdb core properties; every variable value is placeholder-bound.)
+				"SELECT lt.term_id AS term_id, COUNT(DISTINCT p.ID) AS shows
+				FROM {$wpdb->term_relationships} ar
+				JOIN {$wpdb->term_taxonomy} att ON att.term_taxonomy_id = ar.term_taxonomy_id
+				JOIN {$wpdb->posts} p ON p.ID = ar.object_id
+				JOIN {$wpdb->term_relationships} lr ON lr.object_id = ar.object_id
+				JOIN {$wpdb->term_taxonomy} lt ON lt.term_taxonomy_id = lr.term_taxonomy_id
+				WHERE att.taxonomy = 'artist' AND att.term_id = %d
+				AND lt.taxonomy = 'location'
+				AND p.post_type = %s AND p.post_status = 'publish'
+				GROUP BY lt.term_id
+				ORDER BY shows DESC
+				LIMIT 25",
+				$artist_term_id,
+				$post_type
+			)
+		);
+		// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+		$counts = array();
+		foreach ( (array) $rows as $row ) {
+			$row                             = (array) $row;
+			$counts[ (int) $row['term_id'] ] = (int) $row['shows'];
+		}
+		return $counts;
+	}
+}
+
+// ---- extrachill_events_location_is_city
+if ( ! function_exists( 'extrachill_events_location_is_city' ) ) {
+	/**
+	 * Whether a location term is a city (country > state > city).
+	 *
+	 * @param int $term_id Location term ID.
+	 */
+	function extrachill_events_location_is_city( int $term_id ): bool {
+		$ancestors = get_ancestors( $term_id, 'location', 'taxonomy' );
+		return count( $ancestors ) >= 2;
+	}
+}
+
+// ---- extrachill_events_location_city_label
+if ( ! function_exists( 'extrachill_events_location_city_label' ) ) {
+	/**
+	 * The lookup's city label for a location term: "City, ST" when the parent is
+	 * a US state, else the city name. Accepted by WhereToPlayGraph::resolve_city().
+	 *
+	 * @param int $term_id Location term ID.
+	 * @return string
+	 */
+	function extrachill_events_location_city_label( int $term_id ): string {
+		$term = get_term( $term_id, 'location' );
+		if ( ! $term instanceof WP_Term ) {
+			return '';
+		}
+		$name   = html_entity_decode( (string) $term->name, ENT_QUOTES, 'UTF-8' );
+		$parent = (int) $term->parent > 0 ? get_term( (int) $term->parent, 'location' ) : null;
+		if ( ! $parent instanceof WP_Term || ! function_exists( 'extrachill_events_get_state_abbreviation_map' ) ) {
+			return $name;
+		}
+		$code = array_search( html_entity_decode( (string) $parent->name, ENT_QUOTES, 'UTF-8' ), extrachill_events_get_state_abbreviation_map(), true );
+		return false === $code ? $name : $name . ', ' . $code;
+	}
+}
+
+// ---- extrachill_events_artist_profile_city
+if ( ! function_exists( 'extrachill_events_artist_profile_city' ) ) {
+	/**
+	 * The claimed artist profile's hometown, when the term is bound to one.
+	 *
+	 * Reads the profile's Local Scene (an Events location slug), else its
+	 * legacy free-text city, from the artist blog.
+	 *
+	 * @param WP_Term $term Events artist term.
+	 * @return string
+	 */
+	function extrachill_events_artist_profile_city( WP_Term $term ): string {
+		if ( ! function_exists( 'ec_get_blog_id' ) ) {
+			return '';
+		}
+		$state      = extrachill_events_artist_claim_term_state( (int) $term->term_id );
+		$profile_id = is_array( $state ) ? (int) $state['artist_id'] : 0;
+		$blog_id    = (int) ec_get_blog_id( 'artist' );
+		if ( $profile_id < 1 || $blog_id < 1 ) {
+			return '';
+		}
+		switch_to_blog( $blog_id );
+		try {
+			$scene  = (string) get_post_meta( $profile_id, '_local_support_scene', true );
+			$legacy = (string) get_post_meta( $profile_id, '_local_city', true );
+		} finally {
+			restore_current_blog();
+		}
+		if ( '' !== $scene ) {
+			$location = get_term_by( 'slug', sanitize_title( $scene ), 'location' );
+			if ( $location instanceof WP_Term ) {
+				return extrachill_events_location_city_label( (int) $location->term_id );
+			}
+		}
+		return trim( sanitize_text_field( $legacy ) );
+	}
+}
+
+// ---- extrachill_events_artist_home_city
+if ( ! function_exists( 'extrachill_events_artist_home_city' ) ) {
+	/**
+	 * An artist's home city for the lookup, cached per term.
+	 *
+	 * Most frequent event city first, then the claimed profile's hometown,
+	 * else '' (the link then prefills the artist only).
+	 *
+	 * @param WP_Term $term Events artist term.
+	 * @return string
+	 */
+	function extrachill_events_artist_home_city( WP_Term $term ): string {
+		$key    = EXTRACHILL_EVENTS_ARTIST_HOME_CITY_CACHE_PREFIX . (int) $term->term_id;
+		$cached = get_transient( $key );
+		if ( is_array( $cached ) && isset( $cached['city'] ) ) {
+			return (string) $cached['city'];
+		}
+
+		$city_id = extrachill_events_pick_home_city_term(
+			extrachill_events_artist_location_counts( (int) $term->term_id ),
+			'extrachill_events_location_is_city'
+		);
+		$city    = $city_id > 0 ? extrachill_events_location_city_label( $city_id ) : '';
+		if ( '' === $city ) {
+			$city = extrachill_events_artist_profile_city( $term );
+		}
+
+		set_transient( $key, array( 'city' => $city ), EXTRACHILL_EVENTS_ARTIST_HOME_CITY_TTL );
+		return $city;
+	}
+}

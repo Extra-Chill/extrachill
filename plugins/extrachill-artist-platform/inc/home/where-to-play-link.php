@@ -11,15 +11,13 @@
  * term `_extrachill_events_artist_term_id`, see
  * inc/artist-claims/artist-claim-binding.php), else the profile slug.
  *
- * The city is the profile's Local Scene label (else its legacy free-text
- * city), omitted when unknown. In production this plugin runs only on the
- * artist site and extrachill-events only on the Events site, so
- * extrachill_events_artist_home_city() is not loaded here and the Local
- * Scene is what the manager tab prefills. When both are loaded in one
- * process (single-site setups, tests) the Events home city of the bound
- * term (most frequent event city, then the Local Scene, cached per term) is
- * preferred. There is no cross-site home-city lookup; the artist can edit
- * the city in the tab before running the lookup.
+ * The city is the Events home city of the bound term (most frequent event
+ * city, then the claimed profile's Local Scene, cached per term), read from
+ * the artist site through the Events site contract that extrachill-network
+ * loads on every blog (extrachill#2694). Without a bound Events term it is
+ * the profile's Local Scene label (else its legacy free-text city), omitted
+ * when unknown. The artist can edit the city in the tab before running the
+ * lookup.
  *
  * Clicks are tracked by the analytics CTA listener: `data-ec-track` names the
  * CTA and `data-ec-track-placement` is the `artist_platform_manage` surface.
@@ -72,26 +70,20 @@ function extrachill_artist_platform_where_to_play_artist_slug( int $artist_id ):
 /**
  * The lookup city for a profile.
  *
- * Reuses the Events home-city resolution for the bound term when Events is
- * loaded in this process (not on the production artist site), else the
- * profile's Local Scene label.
+ * The Events home city of the bound term (most frequent event city, then the
+ * claimed profile's Local Scene, cached per term on the Events site), read
+ * in-process through the Events site contract; else the profile's Local
+ * Scene label when no Events term is bound.
  *
  * @param int $artist_id Artist profile ID (artist blog).
  * @return string '' when unknown.
  */
 function extrachill_artist_platform_where_to_play_city( int $artist_id ): string {
 	$events_term_id = extrachill_artist_platform_where_to_play_events_term_id( $artist_id );
-	$events_blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'events' ) : 0;
-	if ( $events_term_id > 0 && $events_blog_id > 0 && function_exists( 'extrachill_events_artist_home_city' ) ) {
-		switch_to_blog( $events_blog_id );
-		try {
-			$term = get_term( $events_term_id, 'artist' );
-			$city = $term instanceof WP_Term ? extrachill_events_artist_home_city( $term ) : '';
-		} finally {
-			restore_current_blog();
-		}
-		if ( '' !== trim( (string) $city ) ) {
-			return trim( sanitize_text_field( (string) $city ) );
+	if ( $events_term_id > 0 ) {
+		$city = trim( sanitize_text_field( extrachill_events_artist_home_city_for_term( $events_term_id ) ) );
+		if ( '' !== $city ) {
+			return $city;
 		}
 	}
 

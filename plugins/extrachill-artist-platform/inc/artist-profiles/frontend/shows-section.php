@@ -56,24 +56,14 @@ add_filter( 'ec_artist_profile_sections', 'ec_register_artist_profile_shows_sect
  *
  * Events currently supports only submit_venue and submit_city prefill, not
  * lineup. An artist's home city is not necessarily the show's city, so neither
- * is supplied here. switch_to_blog alone does not load the Events plugin.
+ * is supplied here. extrachill_events_submit_url() comes from the Events site
+ * contract, loaded on every blog by extrachill-network, and always builds the
+ * Events site's /submit URL.
  *
  * @return string Absolute submission URL.
  */
 function ec_artist_shows_submit_url() {
-	$events_blog_id = (int) ec_get_blog_id( 'events' );
-
-	if ( function_exists( 'extrachill_events_submit_url' ) && $events_blog_id ) {
-		switch_to_blog( $events_blog_id );
-		try {
-			return extrachill_events_submit_url( '', '' );
-		} finally {
-			restore_current_blog();
-		}
-	}
-
-	$base = $events_blog_id ? get_home_url( $events_blog_id ) : 'https://events.extrachill.com';
-	return untrailingslashit( $base ) . '/submit';
+	return extrachill_events_submit_url();
 }
 
 /**
