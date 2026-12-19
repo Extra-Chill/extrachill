@@ -16,7 +16,7 @@ final class GuestAttendanceCopyTest extends TestCase {
 
 		$this->assertStringContainsString( "'Enter your email and we will remind you before the show.'", $source );
 		$this->assertStringContainsString( "'Remind me'", $source );
-		$this->assertStringContainsString( "'Check your inbox and tap Confirm, and we will remind you before the show.'", $source );
+		$this->assertStringContainsString( "'Check your inbox for the show details. Tap Count me in to save the show.'", $source );
 		$this->assertDoesNotMatchRegularExpression( '/\b(?:your|my) spot\b/i', $source );
 	}
 
@@ -24,7 +24,7 @@ final class GuestAttendanceCopyTest extends TestCase {
 	public function test_confirmation_copy_asks_if_the_guest_is_going(): void {
 		$source = $this->read_source( 'inc/concert-tracking/guest-attendance.php' );
 
-		$this->assertStringContainsString( "'Confirm you\\'re going to %s'", $source );
+		$this->assertStringContainsString( "'You\\'re going to %s'", $source );
 		$this->assertStringContainsString( "'Confirm you\\'re going to %s?'", $source );
 		$this->assertDoesNotMatchRegularExpression( '/\b(?:your|my) spot\b/i', $source );
 	}
