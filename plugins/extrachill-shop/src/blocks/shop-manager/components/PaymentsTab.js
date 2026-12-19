@@ -7,6 +7,11 @@
  */
 import { ActionRow, InlineStatus, Panel } from '@extrachill/components';
 
+/**
+ * WordPress dependencies
+ */
+import { __ } from '@wordpress/i18n';
+
 const PaymentsTab = ( {
 	seller,
 	status,
@@ -14,6 +19,8 @@ const PaymentsTab = ( {
 	loading,
 	error,
 	sellerAgreementUrl,
+	payoutSetupDocsUrl,
+	feesDocsUrl,
 	sellerAgreementAccepted,
 	onSellerAgreementChange,
 	onConnect,
@@ -156,6 +163,14 @@ const PaymentsTab = ( {
 									: 'Connect payouts' }
 							</button>
 						) }
+						{ needsOnboarding && payoutSetupDocsUrl && (
+							<a
+								href={ payoutSetupDocsUrl }
+								data-ec-track="docs-help-connecting-your-payout-account"
+							>
+								{ __( 'How does this work?', 'extrachill-shop' ) }
+							</a>
+						) }
 						{ connected && (
 							<button
 								type="button"
@@ -175,6 +190,14 @@ const PaymentsTab = ( {
 							Refresh Status
 						</button>
 					</ActionRow>
+					{ feesDocsUrl && (
+						<a
+							href={ feesDocsUrl }
+							data-ec-track="docs-help-fees-payouts-and-taxes"
+						>
+							{ __( 'Fees, payouts and taxes', 'extrachill-shop' ) }
+						</a>
+					) }
 				</div>
 			) : (
 				<p>Select a shop to manage payments.</p>

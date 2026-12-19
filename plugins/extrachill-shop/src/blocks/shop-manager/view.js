@@ -322,6 +322,8 @@ const App = ( { config } ) => {
 						loading={ stripeLoading }
 						error={ stripeError }
 						sellerAgreementUrl={ config.sellerAgreementUrl || '' }
+						payoutSetupDocsUrl={ config.payoutSetupDocsUrl }
+						feesDocsUrl={ config.feesDocsUrl }
 						sellerAgreementAccepted={ sellerAgreementAccepted }
 						onSellerAgreementChange={ setSellerAgreementAccepted }
 						onConnect={ connectStripe }
