@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.57.1] - 2026-12-19
+
+### Fixed
+- 404 page padding, single-line buttons, per-site links
+
 ## [2.57.0] - 2026-12-19
 
 ### Added
