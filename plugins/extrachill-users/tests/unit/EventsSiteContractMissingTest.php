@@ -69,6 +69,26 @@ class Test_Events_Site_Contract_Missing extends WP_UnitTestCase {
 	}
 
 	/**
+	 * Runtime-independent: every events-contract call is behind function_exists().
+	 */
+	public function test_every_events_contract_call_is_guarded(): void {
+		$root  = dirname( __DIR__, 2 );
+		$files = array( 'inc/concert-tracking/guest-attendance.php', 'inc/concert-tracking/notifications.php' );
+		foreach ( $files as $file ) {
+			$source = (string) file_get_contents( $root . '/' . $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
+			preg_match_all( '/\\b(extrachill_events_[a-z_]+)\\s*\\(/', $source, $calls );
+			foreach ( array_unique( $calls[1] ) as $function ) {
+				$this->assertStringContainsString(
+					"function_exists( '" . $function . "' )",
+					$source,
+					$file . ' calls ' . $function . '() without a function_exists() guard.'
+				);
+			}
+			$this->assertNotEmpty( $calls[1], $file . ' should call the events contract.' );
+		}
+	}
+
+	/**
 	 * Run a plugin file and a snippet in a fresh PHP process without WordPress.
 	 *
 	 * @param string $file    Plugin-relative file to require.
@@ -76,6 +96,9 @@ class Test_Events_Site_Contract_Missing extends WP_UnitTestCase {
 	 * @return array Decoded `$out` plus filter-call bookkeeping.
 	 */
 	private function run_isolated( string $file, string $snippet ): array {
+		if ( '' === (string) PHP_BINARY || ! function_exists( 'exec' ) || ! is_executable( PHP_BINARY ) ) {
+			$this->markTestSkipped( 'No standalone PHP binary in this runtime; the source-level guard test covers it.' );
+		}
 		$path   = dirname( __DIR__, 2 ) . '/' . $file;
 		$script = '<?php
 define( "ABSPATH", "/tmp/" );
