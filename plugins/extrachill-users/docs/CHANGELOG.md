@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.92.0] - 2026-12-19
+
+### Added
+- send dedicated Going emails and guest reminders
+
 ## [0.91.2] - 2026-12-18
 
 ### Fixed
