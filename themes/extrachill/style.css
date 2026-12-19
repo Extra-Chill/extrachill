@@ -707,6 +707,43 @@ a.author.url.fn, .forum-meta a {
 
 
 
+/* 404 page body: side padding at every width so text never touches the screen edge. */
+.error-404 .page-content {
+	padding: 0 var(--spacing-md);
+	text-align: center;
+}
+
+/* 404 link buttons: wrapping row; each label stays on one line. */
+.error-404-links {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--spacing-sm);
+	margin: var(--spacing-md) 0 var(--spacing-lg);
+}
+
+.error-404-links a {
+	white-space: nowrap;
+}
+
+/* 404 search scope pill: options size to their labels instead of wrapping. */
+.error-404 .search-scope {
+	max-width: var(--form-width);
+	margin-left: auto;
+	margin-right: auto;
+}
+
+.error-404 .search-scope__option {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.error-404 .search-scope__label {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
+
 .error-404 .search-wrap {
 	display: flex;
 	justify-content: center;

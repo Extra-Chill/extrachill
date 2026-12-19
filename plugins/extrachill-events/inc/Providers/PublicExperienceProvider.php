@@ -60,6 +60,7 @@ final class PublicExperienceProvider {
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/search-suggestions.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/home-search.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/docs-links.php';
+		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/not-found-links.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/location-normalizer.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/core/calendar-stats.php';
 		require_once EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/admin/priority-venues.php';

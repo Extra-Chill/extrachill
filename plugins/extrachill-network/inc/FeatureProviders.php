@@ -108,6 +108,7 @@ function extrachill_network_boot_presentation_provider() {
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/site-title.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/admin-menu.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/404-content.php';
+	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/font-preload.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/dns-prefetch.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/emoji-deprecation.php';
 	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/theme/filter-bar.php';
