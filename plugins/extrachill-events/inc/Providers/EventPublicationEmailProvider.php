@@ -112,7 +112,7 @@ final class EventPublicationEmailProvider {
 			return '';
 		}
 
-		$url = rtrim( self::site_url( 'docs' ), '/' ) . '/selling-event-tickets/';
+		$url = rtrim( self::site_url( 'docs' ), '/' ) . '/shop/selling-event-tickets/';
 		if ( $user_id > 0 && function_exists( 'extrachill_events_user_can_manage_event' )
 			&& function_exists( 'extrachill_events_guest_list_host_tools_url' )
 			&& extrachill_events_user_can_manage_event( $user_id, $event_id ) ) {

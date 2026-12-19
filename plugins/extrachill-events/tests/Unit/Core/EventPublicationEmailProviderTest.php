@@ -124,7 +124,7 @@ final class EventPublicationEmailProviderTest extends TestCase {
 	public function test_ticket_offer_falls_back_to_docs_without_management_permission(): void {
 		$GLOBALS['event_mail_post_meta'][602] = array( '_datamachine_submitter_email' => 'guest@example.test' );
 		$context = EventPublicationEmailProvider::context( array(), $this->event_post( 602 ), 'guest@example.test', 'default' );
-		$this->assertStringContainsString( 'https://docs.example/selling-event-tickets/?', $context['body_html'] );
+		$this->assertStringContainsString( 'https://docs.example/shop/selling-event-tickets/?', $context['body_html'] );
 		$this->assertStringContainsString( 'placement=submission_email_tickets', $context['body_html'] );
 	}
 
