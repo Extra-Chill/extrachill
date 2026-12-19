@@ -211,6 +211,7 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 			<p class="notice notice-error" role="alert" hidden data-door-walk-up-result data-wp-bind--hidden="!context.doorWalkUpError" data-wp-text="context.doorWalkUpMessage"></p>
 		<?php endif; ?>
 	</header>
+	<p><a href="<?php echo esc_url( extrachill_events_docs_url( 'working-the-door' ) ); ?>" data-ec-track="docs-help-working-the-door"><?php esc_html_e( 'How does this work?', 'extrachill-events' ); ?></a></p>
 
 	<?php if ( empty( $door_rows ) ) : ?>
 		<?php if ( $has_guest_list ) : ?>

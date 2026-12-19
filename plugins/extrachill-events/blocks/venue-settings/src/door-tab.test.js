@@ -89,9 +89,14 @@ describe( 'DoorTab', () => {
 		container.remove();
 	} );
 
-	const mount = async () => {
+	const mount = async ( docsUrl ) => {
 		await act( async () =>
-			root.render( <DoorTab venue={ { id: 2, name: 'Royal' } } /> )
+			root.render(
+				<DoorTab
+					venue={ { id: 2, name: 'Royal' } }
+					docsUrl={ docsUrl }
+				/>
+			)
 		);
 		await flush();
 	};
@@ -197,6 +202,18 @@ describe( 'DoorTab', () => {
 				} ),
 			] ).map( ( item ) => item.event_id )
 		).toEqual( [ 1, 2, 3 ] );
+	} );
+
+	it( 'renders the tracked door guide even when there are no shows', async () => {
+		const docsUrl = 'https://docs.test/events-calendar/working-the-door';
+		runAbility.mockResolvedValue( { shows: [] } );
+		await mount( docsUrl );
+
+		const link = container.querySelector(
+			'a[data-ec-track="docs-help-working-the-door-venue"]'
+		);
+		expect( link?.href ).toBe( docsUrl );
+		expect( link?.textContent ).toBe( 'How does this work?' );
 	} );
 
 	it( 'shows an empty state when there are no shows in the window', async () => {

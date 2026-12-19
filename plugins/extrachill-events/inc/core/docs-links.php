@@ -8,16 +8,17 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * URL of an Events Calendar doc on the docs site.
+ * URL of a doc on the Extra Chill docs site.
  *
- * @param string $slug Doc page slug under the Events Calendar section.
+ * @param string $slug    Doc page slug.
+ * @param string $section Docs section slug.
  * @return string
  */
-function extrachill_events_docs_url( string $slug ): string {
+function extrachill_events_docs_url( string $slug, string $section = 'events-calendar' ): string {
 	$base = ec_get_site_url( 'docs' );
 	if ( ! is_string( $base ) || '' === $base ) {
 		$base = 'https://docs.extrachill.com';
 	}
 
-	return untrailingslashit( $base ) . '/events-calendar/' . trim( sanitize_title( $slug ), '/' );
+	return untrailingslashit( $base ) . '/' . sanitize_title( $section ) . '/' . trim( sanitize_title( $slug ), '/' );
 }

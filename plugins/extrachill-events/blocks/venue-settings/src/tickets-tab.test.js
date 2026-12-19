@@ -147,9 +147,11 @@ describe( 'TicketsTab', () => {
 		container.remove();
 	} );
 
-	const mount = async ( seller = { type: 'venue', id: 1524 } ) => {
+	const mount = async ( seller = { type: 'venue', id: 1524 }, docsUrls ) => {
 		await act( async () =>
-			root.render( <TicketsTab seller={ seller } /> )
+			root.render(
+				<TicketsTab seller={ seller } docsUrls={ docsUrls } />
+			)
 		);
 		await flush();
 	};
@@ -201,6 +203,28 @@ describe( 'TicketsTab', () => {
 		await mount();
 		expect( container.querySelector( 'h3' ) ).not.toBeNull();
 		expect( container.textContent ).not.toContain( 'Payouts' );
+	} );
+
+	it( 'renders tracked ticket and fee guides before any tickets are sold', async () => {
+		const docsUrls = {
+			selling_tickets: 'https://docs.test/shop/selling-event-tickets',
+			fees_and_payouts: 'https://docs.test/shop/fees-payouts-and-taxes',
+		};
+		apiFetch.mockResolvedValue( { events: [] } );
+		await mount( undefined, docsUrls );
+
+		const tickets = container.querySelector(
+			'a[data-ec-track="docs-help-selling-event-tickets"]'
+		);
+		expect( tickets?.href ).toBe( docsUrls.selling_tickets );
+		expect( tickets?.textContent ).toBe( 'How does this work?' );
+		const fees = container.querySelector(
+			'a[data-ec-track="docs-help-fees-payouts-and-taxes"]'
+		);
+		expect( fees?.href ).toBe( docsUrls.fees_and_payouts );
+		expect( fees?.parentElement.textContent ).toContain(
+			'Extra Chill fees'
+		);
 	} );
 
 	it( 'summarizes a show', () => {

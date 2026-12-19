@@ -247,6 +247,8 @@ if ( ! function_exists( 'sanitize_key' ) ) {
 
 require_once dirname( __DIR__, 3 ) . '/inc/admin/event-perks.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/event-management-authority.php';
+require_once __DIR__ . '/Stubs/wp-stubs.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/docs-links.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/guest-list-door.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-guest-service.php';
 

@@ -31,6 +31,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 <?php if ( '' === $part ) : ?>
 <section id="ec-guest-list-management" class="ec-surface-card ec-card-padding">
 	<h3><?php esc_html_e( 'Manage guest list', 'extrachill-events' ); ?></h3>
+	<p><a href="<?php echo esc_url( extrachill_events_docs_url( 'hosting-a-guest-list' ) ); ?>" data-ec-track="docs-help-hosting-a-guest-list-admin"><?php esc_html_e( 'How does this work?', 'extrachill-events' ); ?></a></p>
 <?php endif; ?>
 	<?php if ( $settings && 'settings' === $part ) : ?>
 	<form class="ec-form-stack" method="post" enctype="multipart/form-data" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -301,6 +302,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 		</form>
 	<?php endif; ?>
 	<?php if ( $settings && 'bands' === $part ) : ?>
+		<p><a href="<?php echo esc_url( extrachill_events_docs_url( 'inviting-bands-to-the-guest-list' ) ); ?>" data-ec-track="docs-help-inviting-bands-to-the-guest-list"><?php esc_html_e( 'How does this work?', 'extrachill-events' ); ?></a></p>
 		<?php if ( ! extrachill_events_has_guest_list_page( $event_id ) ) : ?>
 			<p><?php esc_html_e( 'Turn the guest list on in Guest list settings to invite bands.', 'extrachill-events' ); ?></p>
 		<?php else : ?>
