@@ -5,8 +5,9 @@
 # each monorepo package's latest <id>-vX.Y.Z release with production. The
 # queue keeps only one pending run, so every eligible trigger must cover both
 # scopes (#2147). Production runs releases only (#2465): unreleased monorepo
-# code ships only through the explicit unreleased_ref override. Production
-# never builds or polls.
+# code ships only through the explicit unreleased_ref override. Unattended
+# runs defer the monorepo scope while a release train is in flight, so one
+# merge's components ship together (#2714). Production never builds or polls.
 
 name: Deploy
 
@@ -269,6 +270,13 @@ jobs:
             fi
           fi
 
+          # #2714: unattended monorepo polls first check that no release train
+          # is in flight. Manual dispatches are explicit decisions and skip it.
+          train_check="false"
+          if [ "${EVENT}" != workflow_dispatch ] && [ -z "${component}" ] && [ "${monorepo_mode}" = release ]; then
+            train_check="true"
+          fi
+
           monorepo_flags="--verify"
           # Only the ref override is a dangerous deploy mode.
           [ "${monorepo_mode}" = release ] || monorepo_flags="--verify --confirm-dangerous"
@@ -280,6 +288,7 @@ jobs:
           {
             echo "monorepo_flags=${monorepo_flags}"
             echo "monorepo_mode=${monorepo_mode}"
+            echo "train_check=${train_check}"
             echo "unreleased_ref=${unreleased_ref}"
             echo "command=${command}"
             echo "resolve_command=${resolve_command}"
@@ -351,6 +360,41 @@ jobs:
             echo "deploy_command=deploy extrachill-monorepo ${selector}--outdated ${MONOREPO_FLAGS}"
           } >> "${GITHUB_OUTPUT}"
 
+      # #2714: one merge touching several components is released one component
+      # per Release run, and each run triggers this workflow. If the monorepo
+      # scope deploys after every run, a consumer can reach production before
+      # the provider it calls. While a Release run is still queued or running
+      # for components with unreleased commits on main, the monorepo scope is
+      # deferred. External releases still ship. The final Release run's
+      # completion ships the whole train. The 7,37 schedule picks it up if that
+      # run is cancelled, because a settled train (no Release run left) never
+      # defers. Unreleased means Release's own rule, read from homeboy-action's
+      # run-monorepo-releases.py, not a second copy (deploy/release-train.py).
+      - name: Check out Release's component rule
+        if: steps.plan.outputs.train_check == 'true'
+        uses: actions/checkout@v6
+        with:
+          repository: Extra-Chill/homeboy-action
+          ref: v2
+          path: .homeboy-action
+          sparse-checkout: scripts/release/run-monorepo-releases.py
+          sparse-checkout-cone-mode: false
+          persist-credentials: false
+
+      - name: Check monorepo release train
+        id: train
+        if: steps.plan.outputs.train_check == 'true'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SHA: ${{ steps.sha.outputs.sha }}
+          HOMEBOY_ACTION_DIR: ${{ github.workspace }}/.homeboy-action
+        run: |
+          set -euo pipefail
+          # Keep the workspace exactly as checked out for the deploy steps.
+          trap 'rm -rf .homeboy-action' EXIT
+          python3 deploy/release-train.py
+
       - name: Restore Homeboy build cache
         id: build-cache
         uses: actions/cache/restore@v5
@@ -392,6 +436,8 @@ jobs:
           SHA: ${{ steps.sha.outputs.sha }}
           MONOREPO_MODE: ${{ steps.plan.outputs.monorepo_mode }}
           MONOREPO_LABEL: ${{ steps.sha.outputs.label }}
+          MONOREPO_DEFERRED: ${{ steps.train.outputs.deferred }}
+          RELEASE_TRAIN: ${{ steps.train.outputs.message }}
           DRY_RUN: ${{ steps.plan.outputs.dry_run }}
         run: |
           set -euo pipefail
@@ -557,6 +603,8 @@ jobs:
           SHA: ${{ steps.sha.outputs.sha }}
           MONOREPO_MODE: ${{ steps.plan.outputs.monorepo_mode }}
           EDGE_REPORT: ${{ steps.edge.outputs.report }}
+          MONOREPO_DEFERRED: ${{ steps.train.outputs.deferred }}
+          RELEASE_TRAIN: ${{ steps.train.outputs.message }}
         run: |
           set -euo pipefail
           [ -n "${WEBHOOK:-}" ] || { echo "No webhook configured; skipping."; exit 0; }
@@ -715,6 +763,11 @@ jobs:
           if [ "${MONOREPO_MODE:-release}" = "unreleased" ]; then
             short_sha="${SHA:-unknown}"
             tail="${tail}"$'\n\n'":warning: Unreleased deploy from ${short_sha:0:12} (unreleased_ref override). Monorepo packages were built from that commit, not from their releases."
+          fi
+          # #2714: a deferral alone stays quiet (the train's final run ships
+          # it); when something else posts, say why the monorepo waited.
+          if [ "${MONOREPO_DEFERRED:-false}" = "true" ] && [ -n "${RELEASE_TRAIN:-}" ]; then
+            tail="${tail}"$'\n\n'":hourglass: ${RELEASE_TRAIN}"
           fi
           if [ "${GATE_BYPASSED:-false}" = "true" ]; then
             tail="${tail}"$'\n\n'":warning: Network gate bypass requested (skip_network_gate). The rig did not verify this combination of packages and releases."
