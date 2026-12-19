@@ -17,6 +17,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/core/post-types.php';
+
 /**
  * Add custom query variables for Festival Wire filtering
  *
@@ -46,7 +48,7 @@ add_filter( 'query_vars', 'festival_wire_add_query_vars' );
  */
 function festival_wire_modify_archive_query( $query ) {
 	// Target only Festival Wire archive pages on frontend
-	if ( ! is_admin() && $query->is_main_query() && is_post_type_archive( 'festival_wire' ) ) {
+	if ( ! is_admin() && $query->is_main_query() && is_post_type_archive( ec_news_wire_post_types() ) ) {
 
 		// Configure pagination for archive pages
 		$query->set( 'posts_per_page', 12 );
@@ -104,18 +106,20 @@ add_action( 'pre_get_posts', 'festival_wire_modify_archive_query' );
  */
 function festival_wire_include_in_archives( $query ) {
 	// Skip admin, non-main queries, and Festival Wire specific pages
-	if ( is_admin() || ! $query->is_main_query() || is_post_type_archive( 'festival_wire' ) ) {
+	if ( is_admin() || ! $query->is_main_query() || is_post_type_archive( ec_news_wire_post_types() ) ) {
 		return;
 	}
 
-	// Exclude Festival Wire when another integration explicitly adds it to the homepage.
+	$wire_types = ec_news_wire_post_types();
+
+	// Exclude News Wire when another integration explicitly adds it to the homepage.
 	if ( $query->is_home() ) {
 		$post_types = $query->get( 'post_type' );
-		// Remove Festival Wire from post type arrays
-		if ( is_array( $post_types ) && in_array( 'festival_wire', $post_types, true ) ) {
-			$post_types = array_diff( $post_types, array( 'festival_wire' ) );
+		// Remove News Wire types from post type arrays.
+		if ( is_array( $post_types ) && array_intersect( $wire_types, $post_types ) ) {
+			$post_types = array_diff( $post_types, $wire_types );
 			$query->set( 'post_type', $post_types );
-		} elseif ( is_string( $post_types ) && 'festival_wire' === $post_types ) {
+		} elseif ( is_string( $post_types ) && in_array( $post_types, $wire_types, true ) ) {
 			$query->set( 'post_type', 'post' );
 		}
 	}
@@ -123,41 +127,29 @@ function festival_wire_include_in_archives( $query ) {
 	// Exclude from the custom aggregate feed independently of homepage context.
 	if ( 'all' === $query->get( 'feed_type' ) ) {
 		$post_types = $query->get( 'post_type' );
-		if ( is_array( $post_types ) && in_array( 'festival_wire', $post_types, true ) ) {
-			$query->set( 'post_type', array_values( array_diff( $post_types, array( 'festival_wire' ) ) ) );
-		} elseif ( 'festival_wire' === $post_types ) {
+		if ( is_array( $post_types ) && array_intersect( $wire_types, $post_types ) ) {
+			$query->set( 'post_type', array_values( array_diff( $post_types, $wire_types ) ) );
+		} elseif ( is_string( $post_types ) && in_array( $post_types, $wire_types, true ) ) {
 			$query->set( 'post_type', 'post' );
 		}
 	}
 
 	if ( $query->is_tax( 'artist' ) ) {
-		$query->set( 'post_type', 'festival_wire' );
+		$query->set( 'post_type', $wire_types );
 		return;
 	}
 
-	// Include Festival Wire on location taxonomy archives.
-	if ( $query->is_tax( 'location' ) ) {
+	// Include News Wire on location taxonomy archives and author archives.
+	if ( $query->is_tax( 'location' ) || $query->is_author() ) {
 		$post_types = $query->get( 'post_type' );
 
-		if ( empty( $post_types ) || 'any' === $post_types ) {
-			$query->set( 'post_type', array( 'post', 'festival_wire' ) );
-		} elseif ( is_string( $post_types ) && 'post' === $post_types ) {
-			$query->set( 'post_type', array( 'post', 'festival_wire' ) );
-		} elseif ( is_array( $post_types ) && ! in_array( 'festival_wire', $post_types, true ) ) {
-			$post_types[] = 'festival_wire';
-			$query->set( 'post_type', $post_types );
-		}
-	} elseif ( $query->is_author() ) {
-		// Include Festival Wire in author archives only.
-		$post_types = $query->get( 'post_type' );
-
-		if ( empty( $post_types ) || 'any' === $post_types ) {
-			$query->set( 'post_type', array( 'post', 'festival_wire' ) );
-		} elseif ( is_string( $post_types ) && 'post' === $post_types ) {
-			$query->set( 'post_type', array( 'post', 'festival_wire' ) );
-		} elseif ( is_array($post_types) && ! in_array( 'festival_wire', $post_types, true ) ) {
-			$post_types[] = 'festival_wire';
-			$query->set( 'post_type', $post_types );
+		if ( empty( $post_types ) || 'any' === $post_types || ( is_string( $post_types ) && 'post' === $post_types ) ) {
+			$query->set( 'post_type', array_merge( array( 'post' ), $wire_types ) );
+		} elseif ( is_array( $post_types ) ) {
+			$missing = array_diff( $wire_types, $post_types );
+			if ( $missing ) {
+				$query->set( 'post_type', array_values( array_merge( $post_types, $missing ) ) );
+			}
 		}
 	}
 }

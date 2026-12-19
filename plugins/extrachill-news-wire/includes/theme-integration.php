@@ -14,13 +14,25 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/core/post-types.php';
+
 /**
- * Attach the shared network taxonomies to the Festival Wire post type.
+ * Attach the shared network taxonomies to the News Wire post types.
+ *
+ * news_wire also takes venue and genre, matching its network term policy.
+ * Each attachment is skipped when the taxonomy is not registered here.
  */
 function ec_news_wire_register_taxonomies_for_post_type() {
-	foreach ( array( 'artist', 'festival', 'location' ) as $taxonomy ) {
-		if ( taxonomy_exists( $taxonomy ) ) {
-			register_taxonomy_for_object_type( $taxonomy, 'festival_wire' );
+	$attachments = array(
+		EC_NEWS_WIRE_LEGACY_POST_TYPE => array( 'artist', 'festival', 'location' ),
+		EC_NEWS_WIRE_POST_TYPE        => array( 'artist', 'festival', 'location', 'venue', 'genre' ),
+	);
+
+	foreach ( $attachments as $post_type => $taxonomies ) {
+		foreach ( $taxonomies as $taxonomy ) {
+			if ( taxonomy_exists( $taxonomy ) ) {
+				register_taxonomy_for_object_type( $taxonomy, $post_type );
+			}
 		}
 	}
 }
@@ -33,8 +45,7 @@ add_action( 'init', 'ec_news_wire_register_taxonomies_for_post_type', 20 );
  * @return array Modified post types.
  */
 function ec_news_wire_single_post_style_types( $post_types ) {
-	$post_types[] = 'festival_wire';
-	return $post_types;
+	return array_merge( (array) $post_types, ec_news_wire_post_types() );
 }
 add_filter( 'extrachill_single_post_style_post_types', 'ec_news_wire_single_post_style_types' );
 
@@ -45,8 +56,7 @@ add_filter( 'extrachill_single_post_style_post_types', 'ec_news_wire_single_post
  * @return array Modified post types.
  */
 function ec_news_wire_sidebar_style_types( $post_types ) {
-	$post_types[] = 'festival_wire';
-	return $post_types;
+	return array_merge( (array) $post_types, ec_news_wire_post_types() );
 }
 add_filter( 'extrachill_sidebar_style_post_types', 'ec_news_wire_sidebar_style_types' );
 
@@ -57,13 +67,13 @@ add_filter( 'extrachill_sidebar_style_post_types', 'ec_news_wire_sidebar_style_t
  * @return string|false Modified content or false.
  */
 function ec_news_wire_sidebar_recent_posts( $content ) {
-	if ( ! is_singular( 'festival_wire' ) ) {
+	if ( ! is_singular( ec_news_wire_post_types() ) ) {
 		return $content;
 	}
 
 	$post_id = get_the_ID();
 	$args    = array(
-		'post_type'      => 'festival_wire',
+		'post_type'      => ec_news_wire_post_types(),
 		'posts_per_page' => 3,
 		'orderby'        => 'date',
 		'order'          => 'DESC',

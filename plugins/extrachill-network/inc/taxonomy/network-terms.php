@@ -24,7 +24,7 @@ $GLOBALS['extrachill_network_term_classifier_writing'] = false;
  * venue identity (see extrachill_get_taxonomy_canonical_config()).
  *
  * Genre is sourced from main and targets main/post, community/topic,
- * events/data_machine_events, and artist/artist_profile: genre is a
+ * events/data_machine_events, artist/artist_profile, and wire/news_wire: genre is a
  * network-wide artist fact, but Data Machine's import path can never write
  * it onto events (see inc/taxonomy/genre.php) — the events site only
  * receives it through approved projection.
@@ -38,7 +38,10 @@ function extrachill_network_get_term_policy() {
 			'targets' => array(
 				'main'      => array( 'post' => array( 'artist', 'festival', 'genre', 'location', 'venue' ) ),
 				'community' => array( 'topic' => array( 'artist', 'festival', 'genre', 'location' ) ),
-				'wire'      => array( 'festival_wire' => array( 'artist', 'festival', 'location' ) ),
+				'wire'      => array(
+					'festival_wire' => array( 'artist', 'festival', 'location' ),
+					'news_wire'     => array( 'artist', 'festival', 'location', 'venue', 'genre' ),
+				),
 				'events'    => array( 'data_machine_events' => array( 'genre' ) ),
 				'artist'    => array( 'artist_profile' => array( 'genre' ) ),
 				'studio'    => array( 'wiki' => array( 'venue', 'artist', 'location' ) ),

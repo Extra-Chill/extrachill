@@ -35,8 +35,8 @@ function extrachill_stories_filter_taxonomies() {
 /**
  * Register the list-stories and get-story abilities for a publication.
  *
- * @param string $post_type Publication post type.
- * @param string $category  Owning plugin ability category.
+ * @param string|string[] $post_type Publication post type, or several.
+ * @param string          $category  Owning plugin ability category.
  * @return void
  */
 function extrachill_register_stories_abilities( $post_type, $category ) {
@@ -289,7 +289,7 @@ function extrachill_stories_clamp( $value, $fallback, $max = 0 ) {
  * Only published, non-password-protected posts are ever selected.
  *
  * @param array<string, mixed>|null $input Ability input.
- * @param string                   $post_type Publication post type.
+ * @param string|string[]          $post_type Publication post type, or several.
  * @return array<string, mixed>
  */
 function extrachill_stories_query_args( $input, $post_type = 'post' ) {
@@ -340,13 +340,13 @@ function extrachill_stories_query_args( $input, $post_type = 'post' ) {
 /**
  * Whether a post may be exposed publicly as a story.
  *
- * @param mixed $post Candidate post.
- * @param string $post_type Publication post type.
+ * @param mixed           $post      Candidate post.
+ * @param string|string[] $post_type Publication post type, or several.
  * @return bool
  */
 function extrachill_is_public_story( $post, $post_type = 'post' ) {
 	return $post instanceof WP_Post
-		&& $post_type === $post->post_type
+		&& in_array( $post->post_type, (array) $post_type, true )
 		&& 'publish' === $post->post_status
 		&& '' === (string) $post->post_password;
 }
@@ -474,7 +474,7 @@ function extrachill_story_terms( $post ) {
  * Execute extrachill/list-stories.
  *
  * @param array<string, mixed>|null $input Ability input.
- * @param string                   $post_type Publication post type.
+ * @param string|string[]          $post_type Publication post type, or several.
  * @return array<string, mixed>
  */
 function extrachill_list_stories( $input = array(), $post_type = 'post' ) {
@@ -502,7 +502,7 @@ function extrachill_list_stories( $input = array(), $post_type = 'post' ) {
  * Execute extrachill/get-story.
  *
  * @param array<string, mixed>|null $input Ability input.
- * @param string                   $post_type Publication post type.
+ * @param string|string[]          $post_type Publication post type, or several.
  * @return array<string, mixed>|WP_Error
  */
 function extrachill_get_story( $input, $post_type = 'post' ) {

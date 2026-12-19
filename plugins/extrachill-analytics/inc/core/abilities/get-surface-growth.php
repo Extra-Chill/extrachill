@@ -109,7 +109,7 @@ function extrachill_analytics_register_surface_growth_ability() {
  * sessions are its demand signal. Blog IDs resolve from the
  * canonical extrachill-network map (single source of truth).
  *
- * @return array<string,array{label:string,blog_id:int,post_type:string,host:string,supply_unit:string}>
+ * @return array<string,array{label:string,blog_id:int,post_type:string|string[],host:string,supply_unit:string}>
  */
 function extrachill_analytics_surface_growth_map() {
 	$blog = function ( $key ) {
@@ -127,7 +127,8 @@ function extrachill_analytics_surface_growth_map() {
 		'wire'      => array(
 			'label'       => 'Festival Wire',
 			'blog_id'     => $blog( 'wire' ),
-			'post_type'   => 'festival_wire',
+			// Both types count during the festival_wire → news_wire migration.
+			'post_type'   => array( 'festival_wire', 'news_wire' ),
 			'host'        => 'wire.extrachill.com',
 			'supply_unit' => 'posts',
 		),
@@ -279,10 +280,10 @@ function extrachill_analytics_compute_surface_growth( $input ) {
 function extrachill_analytics_surface_supply_growth( $surface, $window_start, $days, $window_end = '' ) {
 	global $wpdb;
 
-	$blog_id   = (int) $surface['blog_id'];
-	$post_type = $surface['post_type'];
+	$blog_id    = (int) $surface['blog_id'];
+	$post_types = array_values( array_filter( array_map( 'strval', (array) $surface['post_type'] ) ) );
 
-	if ( $blog_id <= 0 || '' === $post_type ) {
+	if ( $blog_id <= 0 || empty( $post_types ) ) {
 		return extrachill_analytics_not_instrumented( 'Surface has no countable blog/post type.' );
 	}
 
@@ -304,23 +305,23 @@ function extrachill_analytics_surface_supply_growth( $surface, $window_start, $d
 	// $wpdb->get_blog_prefix() — never user input — and cannot be passed as a
 	// prepare() placeholder. Values are placeholdered. Direct aggregate reads
 	// are intentional (no cache layer for these cross-surface counts).
-	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	// $type_in is a list of %s placeholders, one per post type.
+	// phpcs:disable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	$type_in = implode( ', ', array_fill( 0, count( $post_types ), '%s' ) );
+
 	// New items inside the window.
 	if ( '' !== $window_end ) {
 		$new_count = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$table} WHERE post_type = %s AND post_status = 'publish' AND post_date_gmt >= %s AND post_date_gmt < %s",
-				$post_type,
-				$window_start,
-				$window_end
+				"SELECT COUNT(*) FROM {$table} WHERE post_type IN ({$type_in}) AND post_status = 'publish' AND post_date_gmt >= %s AND post_date_gmt < %s",
+				array_merge( $post_types, array( $window_start, $window_end ) )
 			)
 		);
 	} else {
 		$new_count = (int) $wpdb->get_var(
 			$wpdb->prepare(
-				"SELECT COUNT(*) FROM {$table} WHERE post_type = %s AND post_status = 'publish' AND post_date_gmt >= %s",
-				$post_type,
-				$window_start
+				"SELECT COUNT(*) FROM {$table} WHERE post_type IN ({$type_in}) AND post_status = 'publish' AND post_date_gmt >= %s",
+				array_merge( $post_types, array( $window_start ) )
 			)
 		);
 	}
@@ -329,12 +330,11 @@ function extrachill_analytics_surface_supply_growth( $surface, $window_start, $d
 	// percent-growth figure (new_in_window / prior_total).
 	$prior_total = (int) $wpdb->get_var(
 		$wpdb->prepare(
-			"SELECT COUNT(*) FROM {$table} WHERE post_type = %s AND post_status = 'publish' AND post_date_gmt < %s",
-			$post_type,
-			$window_start
+			"SELECT COUNT(*) FROM {$table} WHERE post_type IN ({$type_in}) AND post_status = 'publish' AND post_date_gmt < %s",
+			array_merge( $post_types, array( $window_start ) )
 		)
 	);
-	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
 
 	$weeks    = $days / 7;
 	$per_week = $weeks > 0 ? round( $new_count / $weeks, 2 ) : (float) $new_count;

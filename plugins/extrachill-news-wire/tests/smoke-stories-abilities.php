@@ -57,7 +57,7 @@ $stories_found_posts = 1;
 $wire_result         = call_user_func( $wire_list['execute_callback'], array() );
 stories_validate( $wire_result, $blog_abilities['extrachill/list-stories']['output_schema'] );
 stories_expect( array( 201 ) === array_column( $wire_result['items'], 'id' ), 'Wire list excludes other post types, unpublished and protected posts.' );
-stories_expect( 'festival_wire' === $stories_last_query_args['post_type'], 'Wire queries its own post type.' );
+stories_expect( array( 'festival_wire', 'news_wire' ) === $stories_last_query_args['post_type'], 'Wire queries both News Wire post types.' );
 stories_expect( 'publish' === $stories_last_query_args['post_status'] && false === $stories_last_query_args['has_password'], 'Wire query restricts public visibility.' );
 
 $wire_detail = call_user_func( $wire_get['execute_callback'], array( 'id' => 201 ) );
@@ -65,6 +65,19 @@ stories_validate( $wire_detail, $blog_abilities['extrachill/get-story']['output_
 stories_expect( 'Festival lineup & more' === $wire_detail['title'], 'Wire uses the shared projection.' );
 stories_expect( 'festival_wire' === $GLOBALS['stories_taxonomy_post_type'], 'Wire detail enumerates its own post type taxonomies.' );
 stories_expect( false !== strpos( $wire_detail['content_html'], 'Wire body' ), 'Wire get renders content.' );
+$news_post          = new WP_Post(
+	array(
+		'ID'           => 202,
+		'post_type'    => 'news_wire',
+		'post_title'   => 'Album announced',
+		'post_content' => 'News body',
+	)
+);
+$stories_posts[202] = $news_post;
+$news_detail        = call_user_func( $wire_get['execute_callback'], array( 'id' => 202 ) );
+stories_validate( $news_detail, $blog_abilities['extrachill/get-story']['output_schema'] );
+stories_expect( 'Album announced' === $news_detail['title'], 'Wire get serves news_wire posts during the transition.' );
+
 foreach ( array( 101, 999, 0 ) as $missing_id ) {
 	$missing_error = call_user_func( $wire_get['execute_callback'], array( 'id' => $missing_id ) );
 	stories_expect( $missing_error instanceof WP_Error && array( 'status' => 404 ) === $missing_error->data, 'Wire get rejects Blog posts and missing IDs.' );
