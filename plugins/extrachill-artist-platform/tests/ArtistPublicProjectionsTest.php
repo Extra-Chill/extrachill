@@ -3,6 +3,9 @@
 require_once __DIR__ . '/support/base-test-case.php';
 
 final class ArtistPublicProjectionsTest extends EC_Artist_Platform_TestCase {
+	/** The plugin runs on the artist blog; exercise it there. */
+	protected $ec_run_on_artist_blog = true;
+
 	private function addProjection( string $slug, string $name, string $status = 'publish', bool $bind = true ): array {
 		$profile_id = $this->create_artist_profile( $name, array(
 			'post_name'   => $slug,
@@ -81,6 +84,7 @@ final class ArtistPublicProjectionsTest extends EC_Artist_Platform_TestCase {
 		switch_to_blog( $this->artist_blog_id() );
 		$expected_url = get_permalink( $profile_id );
 		restore_current_blog();
+		$caller_stack = $GLOBALS['_wp_switched_stack'] ?? array();
 
 		$result = extrachill_artist_platform_ability_artist_public_projections(
 			array(
@@ -109,8 +113,8 @@ final class ArtistPublicProjectionsTest extends EC_Artist_Platform_TestCase {
 			),
 			$result
 		);
-		$this->assertSame( 1, get_current_blog_id() );
-		$this->assertSame( array(), $GLOBALS['_wp_switched_stack'] ?? array() );
+		$this->assertSame( $this->artist_blog_id(), get_current_blog_id() );
+		$this->assertSame( $caller_stack, $GLOBALS['_wp_switched_stack'] ?? array() );
 	}
 
 	public function test_missing_and_stale_bindings_do_not_fall_back_by_slug(): void {

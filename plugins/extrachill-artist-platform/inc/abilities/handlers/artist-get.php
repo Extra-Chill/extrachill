@@ -24,27 +24,13 @@ function extrachill_artist_platform_ability_artist_get( array $input ) {
 		return new WP_Error( 'missing_id', 'id is required.' );
 	}
 
-	$artist_blog_id = ec_get_blog_id( 'artist' );
-	$did_switch     = false;
+	$artist = get_post( $artist_id );
 
-	if ( $artist_blog_id && get_current_blog_id() !== $artist_blog_id ) {
-		switch_to_blog( $artist_blog_id );
-		$did_switch = true;
+	if ( ! $artist || 'artist_profile' !== $artist->post_type || 'publish' !== $artist->post_status ) {
+		return new WP_Error( 'invalid_artist', 'Artist not found.' );
 	}
 
-	try {
-		$artist = get_post( $artist_id );
-
-		if ( ! $artist || 'artist_profile' !== $artist->post_type || 'publish' !== $artist->post_status ) {
-			return new WP_Error( 'invalid_artist', 'Artist not found.' );
-		}
-
-		$data = ec_get_artist_profile_data( $artist_id );
-	} finally {
-		if ( $did_switch ) {
-			restore_current_blog();
-		}
-	}
+	$data = ec_get_artist_profile_data( $artist_id );
 
 	return array(
 		'id'                => (int) $artist_id,

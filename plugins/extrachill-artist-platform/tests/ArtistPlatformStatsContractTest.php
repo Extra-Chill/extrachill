@@ -3,6 +3,9 @@
 require_once __DIR__ . '/support/base-test-case.php';
 
 final class ArtistPlatformStatsContractTest extends EC_Artist_Platform_TestCase {
+	/** The plugin runs on the artist blog; exercise it there. */
+	protected $ec_run_on_artist_blog = true;
+
 	private $link_page_ids;
 
 	protected function setUp(): void {
@@ -177,7 +180,7 @@ final class ArtistPlatformStatsContractTest extends EC_Artist_Platform_TestCase 
 		// Core surfaces denied execution before the handler ever runs.
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'ability_invalid_permissions', $result->get_error_code() );
-		$this->assertSame( 1, get_current_blog_id() );
+		$this->assertSame( $this->artist_blog_id(), get_current_blog_id() );
 	}
 
 	public function test_inner_analytics_denial_is_preserved_not_silently_zeroed(): void {
@@ -197,6 +200,6 @@ final class ArtistPlatformStatsContractTest extends EC_Artist_Platform_TestCase 
 		$this->assertNull( $result['active_link_pages_recent'] );
 		$this->assertSame( 'error', $result['link_page_analytics_status'] );
 		$this->assertSame( 'ability_invalid_permissions', $result['link_page_analytics_error'] );
-		$this->assertSame( 1, get_current_blog_id() );
+		$this->assertSame( $this->artist_blog_id(), get_current_blog_id() );
 	}
 }

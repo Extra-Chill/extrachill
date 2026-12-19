@@ -29,19 +29,9 @@ class EC_CLI_MigrateGenreCommand {
 	 * Reads `_genre` and resolves it; performs no writes. Safe to call from
 	 * dry-run tooling and harnesses.
 	 *
-	 * @return array[]|WP_Error Rows: profile_id, name, input, resolved, status.
+	 * @return array[] Rows: profile_id, name, input, resolved, status.
 	 */
 	public static function collect_rows() {
-		$artist_blog_id = (int) ec_get_blog_id( 'artist' );
-		if ( $artist_blog_id <= 0 ) {
-			return new WP_Error( 'artist_site_unavailable', __( 'The artist site is unavailable.', 'extrachill-artist-platform' ) );
-		}
-
-		$did_switch = get_current_blog_id() !== $artist_blog_id;
-		if ( $did_switch ) {
-			switch_to_blog( $artist_blog_id );
-		}
-
 		$post_ids = get_posts(
 			array(
 				'post_type'        => 'artist_profile',
@@ -71,10 +61,6 @@ class EC_CLI_MigrateGenreCommand {
 				'resolved'   => $resolved,
 				'status'     => empty( $resolved ) ? 'unresolved' : 'resolved',
 			);
-		}
-
-		if ( $did_switch ) {
-			restore_current_blog();
 		}
 
 		return $rows;
@@ -110,10 +96,6 @@ class EC_CLI_MigrateGenreCommand {
 		}
 
 		$rows = self::collect_rows();
-		if ( is_wp_error( $rows ) ) {
-			WP_CLI::error( $rows->get_error_message() );
-			return; // WP_CLI::error() exits; this keeps $rows narrowed to an array below.
-		}
 
 		$table_rows = array();
 		foreach ( $rows as $row ) {
@@ -168,29 +150,19 @@ class EC_CLI_MigrateGenreCommand {
 			return;
 		}
 
-		$applied        = 0;
-		$failed         = 0;
-		$artist_blog_id = (int) ec_get_blog_id( 'artist' );
+		$applied = 0;
+		$failed  = 0;
 		foreach ( $resolved_rows as $row ) {
 			$profile_id = (int) $row['profile_id'];
-			$did_switch = get_current_blog_id() !== $artist_blog_id;
-			if ( $did_switch ) {
-				switch_to_blog( $artist_blog_id );
-			}
+
 			$assigned = wp_set_object_terms( $profile_id, $row['resolved'], 'genre', false );
 			if ( is_wp_error( $assigned ) ) {
 				++$failed;
 				WP_CLI::warning( sprintf( 'Profile %d: term assignment failed (%s).', $profile_id, $assigned->get_error_message() ) );
-				if ( $did_switch ) {
-					restore_current_blog();
-				}
 				continue;
 			}
 			ec_artist_mirror_genres_to_term( $profile_id );
 			$deleted = delete_post_meta( $profile_id, '_genre' );
-			if ( $did_switch ) {
-				restore_current_blog();
-			}
 			if ( ! $deleted ) {
 				++$failed;
 				WP_CLI::warning( sprintf( 'Profile %d: terms assigned but the legacy _genre meta could not be deleted.', $profile_id ) );
