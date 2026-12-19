@@ -217,6 +217,10 @@ final class ImportOrchestrator {
 		};
 		add_filter( 'datamachine_indexnow_skip_auto_submit', $suppress_indexnow );
 
+		// Imported history is not a live mark: never queue a post-show
+		// rating email for it, even if a source returns an upcoming date.
+		add_filter( 'extrachill_users_schedule_show_rating_prompt', '__return_false' );
+
 		// All event resolution + creation happens in the events-blog context.
 		// Switching once per page keeps the work atomic and avoids paying the
 		// switch_to_blog cost per-event. The EventMatcher will detect that we
@@ -289,6 +293,7 @@ final class ImportOrchestrator {
 				restore_current_blog();
 			}
 			remove_filter( 'datamachine_indexnow_skip_auto_submit', $suppress_indexnow );
+			remove_filter( 'extrachill_users_schedule_show_rating_prompt', '__return_false' );
 		}
 
 		self::increment_counters( $run_id, $seen, $matched, $created, $unmatched, $skipped );

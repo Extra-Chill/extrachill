@@ -1880,13 +1880,18 @@ function ec_users_search_events_for_marking( int $user_id, array $args = array()
  * be rated once it is past and the user has marked it. Unmarking the show
  * deletes the record, and the rating with it.
  *
- * @param int $user_id  User ID.
- * @param int $event_id Event post ID.
- * @param int $blog_id  Blog ID (default: canonical Events site).
- * @param int $rating   1–5 to set, 0 to clear.
+ * A stored 1–5 rating emits `show_rating_saved` with its source so the My
+ * Shows UI and the post-show email are counted the same way. The rating value
+ * stays out of analytics.
+ *
+ * @param int    $user_id  User ID.
+ * @param int    $event_id Event post ID.
+ * @param int    $blog_id  Blog ID (default: canonical Events site).
+ * @param int    $rating   1–5 to set, 0 to clear.
+ * @param string $source   Where the rating came from: my_shows|email.
  * @return int|WP_Error The stored rating (0 when cleared), or an error.
  */
-function ec_users_set_show_rating( int $user_id, int $event_id, int $blog_id, int $rating ) {
+function ec_users_set_show_rating( int $user_id, int $event_id, int $blog_id, int $rating, string $source = 'my_shows' ) {
 	global $wpdb;
 
 	if ( $rating < 0 || $rating > 5 ) {
@@ -1927,6 +1932,18 @@ function ec_users_set_show_rating( int $user_id, int $event_id, int $blog_id, in
 
 	if ( false === $updated ) {
 		return new WP_Error( 'rating_database_error', __( 'Your rating could not be saved.', 'extrachill-users' ), array( 'status' => 500 ) );
+	}
+
+	if ( $rating > 0 && function_exists( 'ec_users_emit_attendance_event' ) ) {
+		ec_users_emit_attendance_event(
+			'EC_ANALYTICS_EVENT_SHOW_RATING_SAVED',
+			array(
+				'user_id'  => $user_id,
+				'event_id' => $event_id,
+				'blog_id'  => $blog_id,
+				'source'   => 'email' === $source ? 'email' : 'my_shows',
+			)
+		);
 	}
 
 	return $rating;

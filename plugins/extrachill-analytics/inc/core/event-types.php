@@ -387,6 +387,20 @@ const EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED = 'attendance_guest_submitte
 const EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED = 'attendance_guest_confirmed';
 
 /**
+ * Private show rating events (Extra-Chill/extrachill#2705).
+ *
+ * Emitted server-side by extrachill-users. The rating value itself is private
+ * and never recorded.
+ * - `show_rating_prompted`: the post-show "How was it?" email was queued.
+ *   `user_id`, `event_id`, `blog_id`.
+ * - `show_rating_saved`: a 1-5 rating was stored through
+ *   ec_users_set_show_rating(). `user_id`, `event_id`, `blog_id`, `source`
+ *   (email|my_shows).
+ */
+const EC_ANALYTICS_EVENT_SHOW_RATING_PROMPTED = 'show_rating_prompted';
+const EC_ANALYTICS_EVENT_SHOW_RATING_SAVED    = 'show_rating_saved';
+
+/**
  * Local Scene digest subscription events (Extra-Chill/extrachill-events#962).
  *
  * Emitted server-side when a subscription to the weekly Local Scene digest
