@@ -25,13 +25,21 @@ define( 'EXTRACHILL_NEWSLETTER_TEMPLATES_DIR', EXTRACHILL_NEWSLETTER_PLUGIN_DIR 
 define( 'EXTRACHILL_NEWSLETTER_ASSETS_URL', EXTRACHILL_NEWSLETTER_PLUGIN_URL . 'assets/' );
 
 /**
- * Check if current site is the newsletter site
+ * Check if the current site is the newsletter site.
  *
  * @since 0.1.2
- * @return bool True if on newsletter.extrachill.com (blog ID 9)
+ * @return bool True if the current blog is the resolved newsletter site.
  */
 function is_newsletter_site() {
-	$newsletter_blog_id = ec_get_blog_id( 'newsletter' );
+	if ( function_exists( 'ec_get_blog_id' ) ) {
+		$newsletter_blog_id = ec_get_blog_id( 'newsletter' );
+	} elseif ( is_multisite() ) {
+		$newsletter_site    = get_site_by_path( 'newsletter.extrachill.com', '/' );
+		$newsletter_blog_id = $newsletter_site ? (int) $newsletter_site->blog_id : 0;
+	} else {
+		return false;
+	}
+
 	return $newsletter_blog_id && get_current_blog_id() === $newsletter_blog_id;
 }
 
@@ -80,7 +88,7 @@ add_filter( 'extrachill_sidebar_style_post_types', 'newsletter_sidebar_style_typ
 
 /**
  * Load newsletter-site-only components after multisite dependencies are available.
- * Fires on plugins_loaded priority 20 (after extrachill-multisite loads at priority 10).
+ * Runs at plugins_loaded priority 20, preferring the extrachill-network site map when available.
  */
 add_action( 'plugins_loaded', function() {
 	if ( is_newsletter_site() ) {
