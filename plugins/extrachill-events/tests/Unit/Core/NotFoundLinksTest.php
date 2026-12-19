@@ -29,7 +29,7 @@ final class NotFoundLinksTest extends TestCase {
 
 		$this->assertSame( array( 'Events Calendar', 'Shows Near Me', 'Submit an Event' ), array_column( $links, 'label' ) );
 		$this->assertSame( home_url( '/' ), $links[0]['url'] );
-		$this->assertSame( home_url( '/near-me/' ), $links[1]['url'] );
+		$this->assertSame( home_url( '/near-me' ), $links[1]['url'] );
 		$this->assertSame( home_url( '/submit/' ), $links[2]['url'] );
 	}
 

@@ -28,7 +28,7 @@ function extrachill_events_404_links( $links ): array { // phpcs:ignore Generic.
 		),
 		array(
 			'label' => __( 'Shows Near Me', 'extrachill-events' ),
-			'url'   => home_url( '/near-me/' ),
+			'url'   => home_url( '/near-me' ),
 		),
 		array(
 			'label' => __( 'Submit an Event', 'extrachill-events' ),
