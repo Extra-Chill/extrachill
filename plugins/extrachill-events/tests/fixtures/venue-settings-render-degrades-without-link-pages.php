@@ -147,6 +147,7 @@ namespace {
 		$ec_network_path = dirname( __DIR__, 3 ) . '/extrachill-network';
 	}
 	require_once rtrim( $ec_network_path, '/' ) . '/inc/core/blog-ids.php';
+	require_once dirname( __DIR__ ) . '/Unit/Core/Stubs/wp-stubs.php';
 
 	// The exact production precondition from #899: the Link Pages plugin's own
 	// editor assets are available (its runtime loaded fine), independent of
@@ -163,6 +164,7 @@ namespace {
 	}
 
 	require_once dirname( __DIR__, 2 ) . '/inc/core/venue-settings.php';
+	require_once dirname( __DIR__, 2 ) . '/inc/core/docs-links.php';
 
 	ob_start();
 	include dirname( __DIR__, 2 ) . '/blocks/venue-settings/render.php';
@@ -173,8 +175,9 @@ namespace {
 	echo json_encode(
 		array(
 			'link_page_status' => $context['venues'][0]['link_page']['status'] ?? null,
-			'venue_count'       => count( $context['venues'] ?? array() ),
-			'ability_methods'   => $boot_data['abilityMethods'] ?? null,
+			'venue_count'      => count( $context['venues'] ?? array() ),
+			'ability_methods'  => $boot_data['abilityMethods'] ?? null,
+			'docs_urls'        => $boot_data['docs_urls'] ?? null,
 		)
 	);
 }

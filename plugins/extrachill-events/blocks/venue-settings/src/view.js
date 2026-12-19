@@ -372,7 +372,12 @@ export function VenueSettingsApp( { context } ) {
 			);
 		}
 		if ( tab === 'door' ) {
-			return <DoorTab venue={ venue } />;
+			return (
+				<DoorTab
+					venue={ venue }
+					docsUrl={ context.docs_urls?.working_the_door }
+				/>
+			);
 		}
 		if ( tab === 'calendar-feed' ) {
 			return <CalendarFeedTab venue={ venue } />;
@@ -381,7 +386,12 @@ export function VenueSettingsApp( { context } ) {
 			return <GraphicsTab venue={ venue } />;
 		}
 		if ( tab === 'tickets' ) {
-			return <TicketsTab seller={ { type: 'venue', id: venue.id } } />;
+			return (
+				<TicketsTab
+					seller={ { type: 'venue', id: venue.id } }
+					docsUrls={ context.docs_urls }
+				/>
+			);
 		}
 		if ( tab === 'venue' ) {
 			if ( errors.profile ) {
@@ -402,6 +412,7 @@ export function VenueSettingsApp( { context } ) {
 			}
 			return profiles[ venue.id ] ? (
 				<ProfileTab
+					docsUrl={ context.docs_urls?.managing_a_venue }
 					profile={ profiles[ venue.id ] }
 					baseline={ profileBaselines[ venue.id ] }
 					setProfile={ ( value ) =>

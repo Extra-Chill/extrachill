@@ -263,6 +263,12 @@ if ( ! $promoter_mode ) {
 			'claim_venues'       => $claim_venues,
 			'missing_venue_url'  => ( ec_get_site_url( 'main' ) ? ec_get_site_url( 'main' ) : home_url() ) . '/contact-us/?subject=venue-link-page',
 			'selected_venue'     => $selected,
+			'docs_urls'          => array(
+				'selling_tickets'  => extrachill_events_docs_url( 'selling-event-tickets', 'shop' ),
+				'fees_and_payouts' => extrachill_events_docs_url( 'fees-payouts-and-taxes', 'shop' ),
+				'working_the_door' => extrachill_events_docs_url( 'working-the-door' ),
+				'managing_a_venue' => extrachill_events_docs_url( 'managing-a-venue' ),
+			),
 			'can_access'         => $can_access,
 			'can_manage'         => $can_manage,
 			'requested_venue_id' => in_array( $requested_venue_id, array_column( $claim_venues, 'id' ), true ) ? $requested_venue_id : 0,

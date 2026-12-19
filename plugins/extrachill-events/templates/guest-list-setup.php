@@ -78,6 +78,8 @@ $photo_names = null !== $image_review && $image_review['count'] > 0;
 		<?php endif; ?>
 	</p>
 
+	<p><a href="<?php echo esc_url( extrachill_events_docs_url( 'hosting-a-guest-list' ) ); ?>" data-ec-track="docs-help-hosting-a-guest-list"><?php esc_html_e( 'How does this work?', 'extrachill-events' ); ?></a></p>
+
 	<details id="ec-import-list" class="ec-surface-card ec-card-padding"<?php echo 'import-list' === $open_section || null !== $image_review ? ' open' : ''; ?>>
 		<summary><?php esc_html_e( 'Import list', 'extrachill-events' ); ?></summary>
 		<?php if ( null !== $added_counts ) : ?>

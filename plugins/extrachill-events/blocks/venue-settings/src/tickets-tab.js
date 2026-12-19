@@ -300,10 +300,11 @@ function ShowSales( {
  * Ticket sales for a venue, promoter or artist seller, with refunds until
  * check-in.
  *
- * @param {Object} props        Component props.
- * @param {Object} props.seller `{ type, id }` seller.
+ * @param {Object} props          Component props.
+ * @param {Object} props.seller   `{ type, id }` seller.
+ * @param {Object} props.docsUrls Ticket sales and payout guide URLs.
  */
-export function TicketsTab( { seller } ) {
+export function TicketsTab( { seller, docsUrls } ) {
 	const [ events, setEvents ] = useState( null );
 	const [ payouts, setPayouts ] = useState( null );
 	// undefined while loading, null when Shop could not answer.
@@ -443,6 +444,28 @@ export function TicketsTab( { seller } ) {
 				title="Ticket sales"
 				description="Tickets sold on your Extra Chill shows. You can refund an order until someone on it checks in. If a show is cancelled, refund everyone at once."
 			/>
+			{ docsUrls?.selling_tickets && (
+				<p>
+					<a
+						href={ docsUrls.selling_tickets }
+						data-ec-track="docs-help-selling-event-tickets"
+					>
+						How does this work?
+					</a>
+				</p>
+			) }
+			{ docsUrls?.fees_and_payouts && (
+				<p>
+					Sales totals break out Extra Chill fees from what buyers
+					paid.{ ' ' }
+					<a
+						href={ docsUrls.fees_and_payouts }
+						data-ec-track="docs-help-fees-payouts-and-taxes"
+					>
+						Learn about fees, payouts, and taxes
+					</a>
+				</p>
+			) }
 			{ payouts && (
 				<InlineStatus
 					tone={ payoutStatus === 'ready' ? 'success' : 'info' }
