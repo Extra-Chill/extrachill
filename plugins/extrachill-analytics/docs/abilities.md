@@ -13,7 +13,7 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Output:** `integer`: Event ID on success, 0 on failure. May return WP_Error on admission/validation failure.
 - **Permission:** `__return_true` (no authentication/capability check); execute-time public event admission still applies.
 - **Exposure:** `show_in_rest`: false. API: `/analytics/click`, `/analytics/impression`. CLI: none found.
-- **Side effects:** Writes an admitted event to the network-wide analytics events table.
+- **Side effects:** Writes an admitted event to the network-wide analytics events table. For server-owned event types with `account_outcome` enabled in [the event registry](../inc/core/event-types.php), a workflow-verified `event_data.user_id` that resolves to an existing account counts as authenticated analytics context even without a visitor cookie. This applies to registration, Local Scene digest subscriptions, guest attendance submission and confirmation, and attendance marks. Bot evidence still takes precedence, and bot-stamped account outcomes carry a `bot_reason`.
 
 ### `extrachill/track-page-view`
 

@@ -63,7 +63,7 @@ function extrachill_track_analytics_event( $event_type, $event_data = array(), $
 	// These server-owned outcomes carry the account verified by their owning
 	// workflow, before OAuth/email callbacks necessarily establish a session.
 	// Public browser writes cannot emit these event types.
-	$is_account_outcome = in_array( $event_type, array( EC_ANALYTICS_EVENT_USER_REGISTRATION, EC_ANALYTICS_EVENT_LOCAL_SCENE_DIGEST_SUBSCRIBED ), true );
+	$is_account_outcome = EC_ANALYTICS_EVENT_WRITE_POLICIES[ $event_type ]['account_outcome'] ?? false;
 	$outcome_user_id    = $is_account_outcome && isset( $event_data['user_id'] ) && is_numeric( $event_data['user_id'] )
 		? absint( $event_data['user_id'] ) : 0;
 	$verified_account   = $outcome_user_id > 0 && false !== get_user_by( 'id', $outcome_user_id );
@@ -73,10 +73,10 @@ function extrachill_track_analytics_event( $event_type, $event_data = array(), $
 	// each re-litigating the question (issue #57). This is the single source of
 	// truth — the verdict already factors UA, visitor cookie, and request origin
 	// (cli/cron/rest), which is what kills the #51 programmatic-search
-	// contamination at the source. The flag is only stamped when the caller
-	// hasn't already supplied one, so an explicit upstream classification (none
-	// today) would still win. We pass the resolved cookie state so the verdict
-	// uses the same visitor_id the row is stored under.
+	// contamination at the source. Reclassify account outcomes even when the
+	// caller supplied a verdict; otherwise preserve any upstream classification.
+	// Pass the resolved cookie state so the verdict uses the same visitor_id
+	// the row is stored under.
 	if ( ( $is_account_outcome || ! array_key_exists( 'is_bot', $event_data ) )
 		&& function_exists( 'extrachill_analytics_classify_request' )
 	) {
