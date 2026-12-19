@@ -93,6 +93,11 @@ function extrachill_network_activate() {
 	}
 }
 
+if ( is_multisite() ) {
+	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/dropins/php-error-installer.php';
+	add_action( 'plugins_loaded', 'extrachill_network_maybe_refresh_php_error_dropin' );
+}
+
 add_action( 'plugins_loaded', 'extrachill_network_init' );
 
 /**
