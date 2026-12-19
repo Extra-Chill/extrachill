@@ -163,7 +163,9 @@ try {
     assert.equal(plugin.activate, false, `${plugin.slug} must mount without wp-codebox's own activation; the rig activates plugins itself per-site`);
     assert.match(plugin.source, /^https:\/\//, `${plugin.slug} must default to a remote source`);
   }
-  assert.equal(withoutTheme.workflow.steps.length, 3 + 2 * topology.sites.length, 'network + per-site + report activation, assert, browser-probe-per-site (no theme step when extrachill_theme_source is unset)');
+  const deepProbeCount = topology.sites.reduce((count, site) => count + (site.probes?.length ?? 0), 0);
+  // Gate: PHP error log reset, cache purge, fixture seed, probes, fatal scan.
+  assert.equal(withoutTheme.workflow.steps.length, 3 + 2 * topology.sites.length + 4 + deepProbeCount, 'network + per-site + report activation, assert, gate reset + purge + seed, browser-probe-per-site, deep probes, fatal scan (no theme step when extrachill_theme_source is unset)');
   // Each site activates in its own PHP request: activating every site in one
   // process left Co-Authors Plus (extrachill.com) hooked but uninitialised
   // when WooCommerce's activation saved its Shop page on shop.extrachill.com.
@@ -299,6 +301,8 @@ try {
   assert.equal(kinds[kinds.indexOf('extrachill-network-assertion')], 'extrachill-network-assertion');
   assert.ok(firstJourneyIndex > kinds.indexOf('extrachill-network-assertion'), 'journeys run after activation and the per-site assertion');
   assert.ok(!kinds.includes('extrachill-network-baseline-page-load'), 'journey runs skip the gate-only homepage probes');
+  assert.ok(!kinds.some((kind) => kind.startsWith('extrachill-network-gate-') || kind === 'extrachill-network-deep-page-load'), 'journey runs skip the gate fixture, deep probes and fatal scan');
+  assert.ok(!withJourney.inputs.mounts.some((mount) => mount.metadata?.kind?.startsWith('extrachill-network-gate-')), 'journey runs do not mount the gate PHP error log');
   const gradeIndex = kinds.lastIndexOf('journey-grade');
   assert.ok(gradeIndex > firstJourneyIndex, 'grade runs after the journey steps');
   for (let i = firstJourneyIndex + 1; i < gradeIndex; ++i) {
