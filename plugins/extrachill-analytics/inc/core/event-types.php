@@ -562,6 +562,25 @@ const EC_ANALYTICS_LOCAL_SCENE_DIGEST_EVENTS = array(
 );
 
 /**
+ * Write policy for event types that opt in to special handling.
+ *
+ * `account_outcome` is reserved for server-only events whose owning workflow
+ * verifies the identity in event_data.user_id. The writer checks that the
+ * account exists and can use it as authenticated analytics context even when
+ * there is no session or visitor cookie. Never set this for browser writes.
+ * Events without this property use the standard request classification.
+ *
+ * @var array<string, array{account_outcome: bool}>
+ */
+const EC_ANALYTICS_EVENT_WRITE_POLICIES = array(
+	EC_ANALYTICS_EVENT_USER_REGISTRATION             => array( 'account_outcome' => true ),
+	EC_ANALYTICS_EVENT_LOCAL_SCENE_DIGEST_SUBSCRIBED => array( 'account_outcome' => true ),
+	EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED    => array( 'account_outcome' => true ),
+	EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED    => array( 'account_outcome' => true ),
+	EC_ANALYTICS_EVENT_ATTENDANCE_MARKED             => array( 'account_outcome' => true ),
+);
+
+/**
  * The artist-funnel event set.
  *
  * @var string[]
