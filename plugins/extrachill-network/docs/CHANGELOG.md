@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.56.0] - 2026-12-19
+
+### Added
+- manage the branded fatal-error drop-in
+
 ## [2.55.4] - 2026-12-18
 
 ### Fixed
