@@ -694,11 +694,19 @@ function ec_users_resolve_stale_show_reminders() {
  * or unparseable row counts as 'upcoming' so an unknown event never
  * suppresses a live reminder.
  *
+ * When the contract is not loaded yet (deploy order, Extra-Chill/extrachill#2713)
+ * the timing is unknown, so it resolves to the same 'upcoming' passed as the
+ * contract's `$unknown` state instead of fataling.
+ *
  * @param int $event_id Event post ID.
  * @param int $blog_id  Blog ID the event lives on.
  * @return string 'upcoming' | 'ongoing' | 'past'
  */
 function ec_users_reminder_event_timing( int $event_id, int $blog_id ): string {
+	if ( ! function_exists( 'extrachill_events_get_event_timing' ) ) {
+		return 'upcoming';
+	}
+
 	return extrachill_events_get_event_timing( $event_id, $blog_id, 'upcoming' );
 }
 
