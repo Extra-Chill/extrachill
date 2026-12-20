@@ -30,19 +30,7 @@ const EXTRACHILL_API_EVENT_SOURCE_SUBMIT_ABILITY  = 'extrachill-events/submit-ev
 const EXTRACHILL_API_EVENT_SOURCE_APPROVE_ABILITY = 'extrachill-events/approve-event-source-submission';
 const EXTRACHILL_API_EVENT_SOURCE_REJECT_ABILITY  = 'extrachill-events/reject-event-source-submission';
 
-add_filter( 'ec_route_site_affinity_map', 'extrachill_api_add_event_source_route_affinity' );
 add_action( 'extrachill_api_register_routes', 'extrachill_api_register_event_source_routes' );
-
-/**
- * Give the event-source routes events-site affinity.
- *
- * @param array $affinity_map Route prefix to site key map.
- * @return array
- */
-function extrachill_api_add_event_source_route_affinity( $affinity_map ) {
-	$affinity_map['/extrachill/v1/event-source/'] = 'events';
-	return $affinity_map;
-}
 
 /** Register the event-source intake and review adapters. */
 function extrachill_api_register_event_source_routes() {

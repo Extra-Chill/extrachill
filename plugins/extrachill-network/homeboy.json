@@ -17,6 +17,12 @@
             "slug": "extrachill-artist-platform",
             "pluginFile": "extrachill-artist-platform/contract.php",
             "activate": false
+          },
+          {
+            "source": "../extrachill-events",
+            "slug": "extrachill-events",
+            "pluginFile": "extrachill-events/contract.php",
+            "activate": false
           }
         ],
         "wp_codebox_phpunit_bootstrap_mode": "managed"

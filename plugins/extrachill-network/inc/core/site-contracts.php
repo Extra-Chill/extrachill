@@ -34,20 +34,28 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Built-in contract registry: site key => owning plugin dir + contract file.
+ * Built-in contract registry, with optional helper files and route prefixes.
  *
- * @return array<string,array{plugin:string,file:string}>
+ * @return array<string,array{plugin?:string,file?:string,routes:list<string>}>
  */
 function ec_default_site_contracts(): array {
 	return array(
-		'artist' => array(
+		'artist'    => array(
 			'plugin' => 'extrachill-artist-platform',
 			'file'   => 'contract.php',
+			'routes' => defined( 'EXTRACHILL_ARTIST_PLATFORM_CONTRACT_ROUTES' ) ? EXTRACHILL_ARTIST_PLATFORM_CONTRACT_ROUTES : array(),
 		),
-		'events' => array(
+		'events'    => array(
 			'plugin' => 'extrachill-events',
 			'file'   => 'contract.php',
+			'routes' => defined( 'EXTRACHILL_EVENTS_CONTRACT_ROUTES' ) ? EXTRACHILL_EVENTS_CONTRACT_ROUTES : array(),
 		),
+		'main'      => array( 'routes' => array( '/extrachill/v1/blog/' ) ),
+		'community' => array( 'routes' => array( '/extrachill/v1/community/' ) ),
+		'shop'      => array( 'routes' => array( '/extrachill/v1/shop/', '/extrachill/v1/events/tickets/checkout' ) ),
+		'wire'      => array( 'routes' => array( '/extrachill/v1/wire/' ) ),
+		'docs'      => array( 'routes' => array( '/extrachill/v1/docs/' ) ),
+		'studio'    => array( 'routes' => array( '/extrachill/v1/giveaway/', '/extrachill/v1/instagram/' ) ),
 	);
 }
 
@@ -64,6 +72,38 @@ function ec_site_contracts(): array {
 	$contracts = apply_filters( 'ec_site_contracts', ec_default_site_contracts() );
 
 	return is_array( $contracts ) ? $contracts : array();
+}
+
+/**
+ * Resolve ownership by the longest matching prefix declared in the contracts.
+ *
+ * @param string $route REST path, including the namespace and leading slash.
+ * @return string|null Owning site key, or null for a route without affinity.
+ */
+function ec_get_route_site_affinity( string $route ): ?string {
+	static $map = null;
+	if ( null === $map ) {
+		$map = array();
+		foreach ( ec_site_contracts() as $site_key => $contract ) {
+			$routes = is_array( $contract ) ? ( $contract['routes'] ?? null ) : null;
+			if ( ! is_string( $site_key ) || ! is_array( $routes ) ) {
+				continue;
+			}
+			foreach ( $routes as $prefix ) {
+				if ( is_string( $prefix ) && str_starts_with( $prefix, '/' ) ) {
+					$map[ $prefix ] = $site_key;
+				}
+			}
+		}
+		uksort( $map, static fn( $a, $b ) => strlen( $b ) <=> strlen( $a ) );
+	}
+
+	foreach ( $map as $prefix => $site_key ) {
+		if ( str_starts_with( $route, $prefix ) ) {
+			return $site_key;
+		}
+	}
+	return null;
 }
 
 /**
