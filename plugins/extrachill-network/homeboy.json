@@ -34,6 +34,7 @@
       "php tests/network-dropdown-experiment-smoke.php",
       "node tests/NetworkDropdownExperimentJsTest.js",
       "php tests/network-term-classification-smoke.php",
+      "php tests/legacy-wire-redirect-smoke.php",
       "php tests/experiment-assignment-smoke.php",
       "php tests/service-assertion-smoke.php",
       "node tests/ExperimentAssignmentJsTest.js",

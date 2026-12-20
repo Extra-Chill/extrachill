@@ -153,6 +153,9 @@
     },
     "tests/owner-projections-smoke.php": {
       "environment": "standalone-php"
+    },
+    "tests/legacy-wire-redirect-smoke.php": {
+      "environment": "standalone-php"
     }
   }
 }

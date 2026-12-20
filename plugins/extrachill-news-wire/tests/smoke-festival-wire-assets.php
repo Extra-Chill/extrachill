@@ -27,7 +27,7 @@ function apply_filters( $hook, $value ) { return $value; }
 function get_site_option( $name, $default = false ) { return $default; }
 function plugin_dir_path( $file ) { return dirname( $file ) . '/'; }
 function plugin_dir_url( $file )  { return 'https://example.test/' . basename( dirname( $file ) ) . '/'; }
-function is_post_type_archive( $post_type ) { global $is_archive; return $is_archive && 'festival_wire' === $post_type; }
+function is_post_type_archive( $post_type ) { global $is_archive; return $is_archive && in_array( 'festival_wire', (array) $post_type, true ); }
 function is_singular( $post_type ) { return false; }
 function is_front_page() { return false; }
 function is_home() { return false; }

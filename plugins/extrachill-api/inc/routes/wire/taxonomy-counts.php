@@ -91,7 +91,7 @@ function extrachill_api_wire_taxonomy_counts_handler( WP_REST_Request $request )
 		array(
 			'taxonomy'  => $taxonomy,
 			'site'      => 'wire',
-			'post_type' => 'festival_wire',
+			'post_type' => array( 'festival_wire', 'news_wire' ),
 		)
 	);
 
@@ -127,7 +127,7 @@ function extrachill_api_get_single_wire_term_count( $slug, $taxonomy ) {
 
 	$query = new WP_Query(
 		array(
-			'post_type'      => 'festival_wire',
+			'post_type'      => array( 'festival_wire', 'news_wire' ),
 			'post_status'    => 'publish',
 			'posts_per_page' => 1,
 			'fields'         => 'ids',

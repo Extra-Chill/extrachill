@@ -64,6 +64,8 @@ get_header(); ?>
 					?>
 				</div><!-- .entry-content -->
 
+				<?php ec_news_wire_render_credit( (int) get_the_ID() ); ?>
+
 			<?php do_action('extrachill_after_post_content'); ?>
 			</article><!-- #post-<?php the_ID(); ?> -->
 
@@ -81,7 +83,7 @@ get_header(); ?>
 
 		// Get related posts directly
 		$related_posts = get_posts(array(
-			'post_type'    => 'festival_wire',
+			'post_type'    => ec_news_wire_post_types(),
 			'numberposts'  => 6,
 			'post__not_in' => array( $current_post_id ),
 			'tax_query'    => array(
@@ -130,7 +132,7 @@ get_header(); ?>
 
 		<!-- Back to Archive Button -->
 		<div class="festival-wire-back-button-container">
-			<a href="<?php echo esc_url( (string) get_post_type_archive_link( 'festival_wire' ) ); ?>" class="button-tertiary button-medium">Back to Festival Wire</a>
+			<a href="<?php echo esc_url( ec_news_wire_archive_url() ); ?>" class="button-tertiary button-medium">Back to Festival Wire</a>
 		</div>
 
 	</div><!-- .content-column -->
