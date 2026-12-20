@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.94.1] - 2026-12-20
+
+### Fixed
+- gate footer online stats behind the admin rollout
+
 ## [0.94.0] - 2026-12-20
 
 ### Added
