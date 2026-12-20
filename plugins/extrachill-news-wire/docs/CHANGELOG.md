@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.10.0] - 2026-12-20
+
+### Added
+- notify entity subscribers when wire posts publish
+
 ## [0.9.1] - 2026-12-20
 
 ### Fixed
