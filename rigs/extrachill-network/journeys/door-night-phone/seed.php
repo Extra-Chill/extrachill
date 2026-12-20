@@ -245,6 +245,13 @@ foreach ( $people as $user_id => $person ) {
 
 wp_set_current_user( 1 );
 switch_to_blog( $events_blog_id );
+/*
+ * Run the Events site on the venue's clock, as production does. Event timing
+ * (upcoming / ongoing / past) uses the site timezone while "tonight" uses the
+ * venue's, so a UTC rig seeds tonight's show on the wrong day from 00:00 to
+ * 05:00 UTC, or closes it as already happened.
+ */
+update_option( 'timezone_string', 'America/New_York' );
 door_night_bootstrap();
 
 if ( ! class_exists( '\\ExtraChillEvents\\Core\\RsvpPassesTable' ) || ! \ExtraChillEvents\Core\RsvpPassesTable::table_exists() ) {
