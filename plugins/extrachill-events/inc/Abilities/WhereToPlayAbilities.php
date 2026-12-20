@@ -180,17 +180,6 @@ class WhereToPlayAbilities {
 			'surface' => '' !== $surface ? $surface : ( $trusted ? 'cli' : 'ability' ),
 		);
 
-		$events_blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'events' ) : 0;
-		$switched       = $events_blog_id > 0 && (int) get_current_blog_id() !== $events_blog_id;
-		if ( $switched ) {
-			switch_to_blog( $events_blog_id );
-		}
-		try {
-			return ( new WhereToPlayService() )->query( $input, $context );
-		} finally {
-			if ( $switched ) {
-				restore_current_blog();
-			}
-		}
+		return ( new WhereToPlayService() )->query( $input, $context );
 	}
 }

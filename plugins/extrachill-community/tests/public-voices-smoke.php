@@ -87,7 +87,6 @@ namespace {
 		$GLOBALS['_voice_meta']          = array();
 		$GLOBALS['_voice_principal']     = new AgentsAPI\AI\WP_Agent_Execution_Principal( 7 );
 		$GLOBALS['_voice_venue_mode']    = 'active';
-		$GLOBALS['_voice_public_venue_mode'] = 'active';
 		$GLOBALS['_voice_artist_active'] = true;
 		$GLOBALS['_voice_edit_type']     = '';
 		$GLOBALS['_voice_posts']         = array(
@@ -157,6 +156,16 @@ namespace {
 	function update_post_meta( $post_id, $key, $value ) { $GLOBALS['_voice_meta'][ $post_id ][ $key ] = $value; return true; }
 	function delete_post_meta( $post_id, $key ) { unset( $GLOBALS['_voice_meta'][ $post_id ][ $key ] ); return true; }
 
+	class WP_Term {
+		public $term_id  = 55;
+		public $taxonomy = 'venue';
+		public $name     = 'The Royal American';
+		public $slug     = 'the-royal-american';
+	}
+	function get_term( $id, $taxonomy ) { return 7 === get_current_blog_id() && 55 === $id && 'venue' === $taxonomy ? new WP_Term() : null; }
+	function get_option( $key ) { return 'permalink_structure' === $key ? '/%postname%/' : false; }
+	function home_url( $path ) { return 'https://events.example' . $path; }
+
 	function ec_cross_site_rest_request() {
 		$args = func_get_args();
 		$use_http = apply_filters( 'ec_cross_site_use_http_loopback', false, $args[0], $args[1], $args[2], $args[3] ?? array() );
@@ -183,12 +192,6 @@ namespace {
 					),
 				),
 			);
-		}
-		if ( '/wp/v2/venue/55' === $args[2] ) {
-			if ( 'failure' === $GLOBALS['_voice_public_venue_mode'] ) {
-				return new WP_Error( 'venue_unavailable', 'Venue unavailable.' );
-			}
-			return array( 'id' => 55, 'name' => 'The Royal American', 'link' => 'https://events.example/venue/the-royal-american/' );
 		}
 		return new WP_Error( 'unknown_route', 'Unknown route.' );
 	}
@@ -217,6 +220,7 @@ namespace {
 	function extrachill_community_maybe_convert_markdown( $content ) { return $content; }
 
 	voice_reset();
+	require __DIR__ . '/../../extrachill-events/contract.php';
 	require __DIR__ . '/artist-identity-fixture.php';
 	require __DIR__ . '/../inc/content/public-voice-contract.php';
 	require __DIR__ . '/../inc/content/public-voices.php';
@@ -227,6 +231,11 @@ namespace {
 	$artists = extrachill_community_get_managed_artist_voices( 7 );
 	voice_assert( isset( $artists['artist:101'] ) && 'Human Resources' === $artists['artist:101']['name'], 'Artist discovery must use the canonical managed profile.' );
 	voice_assert( 1 === get_current_blog_id() && array() === $GLOBALS['_voice_blog_stack'], 'Artist discovery must restore multisite context.' );
+
+	$public_venue = extrachill_community_resolve_public_voice( 'venue:55' );
+	voice_assert( array( 'reference' => 'venue:55', 'type' => 'venue', 'id' => 55, 'name' => 'The Royal American', 'url' => 'https://events.example/venue/the-royal-american/', 'avatar_url' => '' ) === $public_venue, 'Public venue rendering must use the canonical Events term and archive link.' );
+	voice_assert( null === extrachill_community_resolve_public_voice( 'venue:56' ), 'A missing Events term must not resolve to a Community term.' );
+	voice_assert( array() === $GLOBALS['_voice_cross_calls'] && 1 === get_current_blog_id() && array() === $GLOBALS['_voice_blog_stack'], 'Public venue rendering must not call REST or leak blog context.' );
 
 	$venues = extrachill_community_get_managed_venue_voices();
 	voice_assert( isset( $venues['venue:55'] ), 'Venue discovery must consume the direct voices envelope.' );
@@ -340,7 +349,6 @@ namespace {
 	voice_assert( empty( $GLOBALS['_voice_errors'] ) && 'venue:55' === get_post_meta( 20, EXTRACHILL_COMMUNITY_PUBLIC_VOICE_META, true ), 'Native edits must preserve current metadata during malformed Events responses.' );
 
 	$GLOBALS['_voice_venue_mode']        = 'failure';
-	$GLOBALS['_voice_public_venue_mode'] = 'failure';
 	update_post_meta( 20, EXTRACHILL_COMMUNITY_PUBLIC_VOICE_META, 'venue:56' );
 	ob_start();
 	extrachill_community_render_public_voice_selector( 'topic' );

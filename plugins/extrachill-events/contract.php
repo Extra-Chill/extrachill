@@ -205,6 +205,77 @@ if ( ! function_exists( 'extrachill_events_artist_home_city_for_term' ) ) {
 	}
 }
 
+if ( ! function_exists( 'extrachill_events_concert_stats' ) ) {
+	/**
+	 * Concert stats visible to the current viewer, or null when unavailable.
+	 *
+	 * Users is network-active and owns the privacy and aggregation logic. Use
+	 * its authorized callback, not the unfiltered stats query, and never run
+	 * it under the identity of the person whose profile is being viewed.
+	 *
+	 * @param int $user_id History owner ID.
+	 * @return array|null
+	 */
+	function extrachill_events_concert_stats( int $user_id ): ?array {
+		$blog_id = extrachill_events_contract_blog_id();
+		if ( $user_id < 1 || $blog_id < 1 || ! function_exists( 'extrachill_users_ability_get_user_concert_stats' ) ) {
+			return null;
+		}
+
+		return extrachill_events_contract_run(
+			static function () use ( $user_id ): ?array {
+				$result = extrachill_users_ability_get_user_concert_stats( array( 'user_id' => $user_id ) );
+				return is_array( $result ) ? $result : null;
+			},
+			$blog_id
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_public_venue' ) ) {
+	/**
+	 * Read the public identity fields Community consumed from wp/v2/venue.
+	 *
+	 * @param int $venue_id Events venue term ID.
+	 * @return array{id:int,name:string,link:string,avatar_url:string}|null
+	 */
+	function extrachill_events_public_venue( int $venue_id ): ?array {
+		$blog_id = extrachill_events_contract_blog_id();
+		if ( $venue_id < 1 || $blog_id < 1 ) {
+			return null;
+		}
+
+		return extrachill_events_contract_run(
+			static function () use ( $venue_id ): ?array {
+				$term = get_term( $venue_id, 'venue' );
+				if ( ! $term instanceof WP_Term || 'venue' !== $term->taxonomy || $venue_id !== (int) $term->term_id ) {
+					return null;
+				}
+
+				// The venue permastruct uses the front of the Events permalink
+				// structure. The global rewrite object still belongs to the caller.
+				$structure = (string) get_option( 'permalink_structure' );
+				if ( '' === $structure ) {
+					$link = home_url( '/?venue=' . $term->slug );
+				} else {
+					$front = substr( $structure, 0, (int) strpos( $structure, '%' ) );
+					$path  = rtrim( $front, '/' ) . '/venue/' . $term->slug;
+					$link  = home_url( $path . ( str_ends_with( $structure, '/' ) ? '/' : '' ) );
+				}
+
+				return array(
+					'id'         => (int) $term->term_id,
+					'name'       => (string) $term->name,
+					'link'       => $link,
+					// Core and the Events venue taxonomy expose no avatar_url field.
+					'avatar_url' => '',
+				);
+			},
+			$blog_id
+		);
+	}
+}
+
 // ---- Owner helpers (also used directly on the Events blog).
 // ---- extrachill_events_get_state_abbreviation_map
 if ( ! function_exists( 'extrachill_events_get_state_abbreviation_map' ) ) {

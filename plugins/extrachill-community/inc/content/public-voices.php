@@ -251,12 +251,12 @@ function extrachill_community_resolve_public_voice( $reference ) {
 				'avatar_url' => esc_url_raw( $artist['thumbnail_url'] ),
 			);
 		}
-	} elseif ( 'venue' === $type && function_exists( 'ec_cross_site_rest_request' ) ) {
-		$response = ec_cross_site_rest_request( 'events', 'GET', '/wp/v2/venue/' . $id );
-		if ( ! is_wp_error( $response ) && absint( $response['id'] ?? 0 ) === $id ) {
-			$name       = is_array( $response['name'] ?? null ) ? ( $response['name']['rendered'] ?? '' ) : ( $response['name'] ?? '' );
-			$url        = esc_url_raw( (string) ( $response['link'] ?? '' ) );
-			$avatar_url = esc_url_raw( (string) ( $response['avatar_url'] ?? '' ) );
+	} elseif ( 'venue' === $type ) {
+		$response = extrachill_events_public_venue( $id );
+		if ( null !== $response ) {
+			$name       = $response['name'];
+			$url        = esc_url_raw( $response['link'] );
+			$avatar_url = esc_url_raw( $response['avatar_url'] );
 			if ( '' !== sanitize_text_field( wp_strip_all_tags( (string) $name ) ) && '' !== $url ) {
 				$identity = array(
 					'reference'  => $reference,
