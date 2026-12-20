@@ -13,6 +13,8 @@
 
 namespace ExtraChillEvents\Abilities;
 
+use DataMachineEvents\Core\Venue_Taxonomy;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
@@ -269,8 +271,8 @@ class VenueDiscoveryAbilities {
 		}
 		$places = $search['places'];
 
-		// Get existing venue terms for cross-reference.
-		$existing_venues = $this->getExistingVenueNames();
+		// Only fetch a name index when the canonical resolver is unavailable.
+		$existing_venues = class_exists( Venue_Taxonomy::class ) ? null : $this->getExistingVenueNames();
 
 		// Classify results.
 		$venues      = array();
@@ -297,9 +299,11 @@ class VenueDiscoveryAbilities {
 			// Clean up Google's UTM-heavy website URLs.
 			$website = $this->cleanWebsiteUrl( $website );
 
-			// Check if venue already exists in taxonomy.
-			$known_term_id = $this->findKnownVenueId( $name, $existing_venues );
-			$is_known      = $known_term_id > 0;
+			// Use the place's geography, not the requested city's, for identity.
+			$geography            = array_intersect_key( $address_components, array_flip( array( 'city', 'state', 'zip', 'country' ) ) );
+			$geography['address'] = $address;
+			$known_term_id        = $this->findKnownVenueId( $name, $geography, $existing_venues );
+			$is_known             = $known_term_id > 0;
 
 			if ( $is_known ) {
 				++$known_count;
@@ -1074,9 +1078,9 @@ class VenueDiscoveryAbilities {
 	}
 
 	/**
-	 * Get all existing venue taxonomy term names (lowercased for matching).
+	 * Get venue names for exact matching when Data Machine Events is unavailable.
 	 *
-	 * @return array Map of lowercase name => term_id.
+	 * @return array Map of term ID => name.
 	 */
 	protected function getExistingVenueNames(): array {
 		$terms = get_terms(
@@ -1091,69 +1095,48 @@ class VenueDiscoveryAbilities {
 			return array();
 		}
 
-		$map = array();
-		foreach ( $terms as $id => $name ) {
-			$map[ strtolower( trim( $name ) ) ] = $id;
-		}
-
-		return $map;
+		return $terms;
 	}
 
 	/**
-	 * Check if a venue name matches an existing taxonomy term.
+	 * Resolve a Places venue to a single known venue term.
 	 *
-	 * Uses normalized comparison with common prefix/suffix stripping
-	 * (e.g. "The" prefix, "Nashville" suffix).
-	 *
-	 * @param string $name            Venue name from Places API.
-	 * @param array  $existing_venues Map of lowercase name => term_id.
+	 * @param string     $name            Venue name from Places.
+	 * @param array      $geography       Venue location from Places.
+	 * @param array|null $existing_venues Fallback term ID => name map, or null to use DME.
 	 * @return int Matched venue term ID, or zero when unknown.
 	 */
-	private function findKnownVenueId( string $name, array $existing_venues ): int {
-		$normalized = strtolower( trim( $name ) );
-
-		// Exact match.
-		if ( isset( $existing_venues[ $normalized ] ) ) {
-			return (int) $existing_venues[ $normalized ];
+	private function findKnownVenueId( string $name, array $geography, ?array $existing_venues ): int {
+		if ( null === $existing_venues ) {
+			$identity = Venue_Taxonomy::resolve_venue_identity( $name, $geography );
+			return 'matched' === $identity['match_status'] ? (int) ( $identity['term']->term_id ?? 0 ) : 0;
 		}
 
-		// Without "The" prefix.
-		$without_the = preg_replace( '/^the\s+/i', '', $normalized );
-		if ( $without_the !== $normalized && isset( $existing_venues[ $without_the ] ) ) {
-			return (int) $existing_venues[ $without_the ];
+		$city    = trim( $geography['city'] ?? '' );
+		$state   = trim( $geography['state'] ?? '' );
+		$country = trim( $geography['country'] ?? '' );
+		if ( '' === $city || '' === $state ) {
+			return 0;
 		}
 
-		// Check if any existing venue starts with the same name (handle "Exit/In" vs "EXIT/IN Nashville").
-		foreach ( $existing_venues as $existing_name => $term_id ) {
-			$existing_without_the = preg_replace( '/^the\s+/', '', $existing_name );
-
-			// One contains the other.
-			if ( str_contains( $normalized, $existing_without_the ) || str_contains( $existing_without_the, $without_the ) ) {
-				$shorter_name = strlen( $without_the ) <= strlen( $existing_without_the ) ? $without_the : $existing_without_the;
-				if ( $this->isDistinctiveVenueName( $shorter_name ) ) {
-					return (int) $term_id;
-				}
+		$matched_id = 0;
+		foreach ( $existing_venues as $term_id => $existing_name ) {
+			if ( 0 !== strcasecmp( trim( $name ), trim( $existing_name ) )
+				|| 0 !== strcasecmp( $city, trim( (string) get_term_meta( $term_id, '_venue_city', true ) ) )
+				|| 0 !== strcasecmp( $state, trim( (string) get_term_meta( $term_id, '_venue_state', true ) ) ) ) {
+				continue;
 			}
+			$stored_country = trim( (string) get_term_meta( $term_id, '_venue_country', true ) );
+			if ( '' !== $country && '' !== $stored_country && 0 !== strcasecmp( $country, $stored_country ) ) {
+				continue;
+			}
+			if ( $matched_id > 0 ) {
+				return 0;
+			}
+			$matched_id = (int) $term_id;
 		}
 
-		return 0;
-	}
-
-	/**
-	 * Reject generic contained names that commonly occur in unrelated venues.
-	 *
-	 * @param string $name Shorter normalized venue name.
-	 * @return bool Whether the name is distinctive enough for containment matching.
-	 */
-	private function isDistinctiveVenueName( string $name ): bool {
-		$split  = preg_split( '/[^a-z0-9]+/', $name );
-		$tokens = array_values( array_filter( false === $split ? array() : $split ) );
-		if ( count( $tokens ) > 1 ) {
-			return true;
-		}
-
-		$token = $tokens[0] ?? '';
-		return strlen( $token ) >= 4 && ! in_array( $token, array( 'bar', 'club', 'hall', 'live', 'music', 'rock', 'room', 'stage', 'theater', 'theatre', 'venue' ), true );
+		return $matched_id;
 	}
 
 	/** Extract canonical venue location fields from Places address components. */

@@ -7,6 +7,9 @@
 
 namespace ExtraChillEvents\Core;
 
+use DataMachineEvents\Core\Venue_Taxonomy;
+use DataMachineEvents\Core\VenueProfileMutations;
+
 defined( 'ABSPATH' ) || exit;
 
 /**
@@ -88,16 +91,7 @@ class VenueExpansionRunner {
 			return QualifyVerdictsTable::latest_for_url( $url );
 		};
 		$this->flow_for_url         = $flow_for_url ?? array( $this, 'findFlowForUrl' );
-		$this->known_venue_enricher = $known_venue_enricher ?? static function ( int $term_id, array $metadata ) {
-			if ( ! class_exists( '\DataMachineEvents\Core\VenueProfileMutations' ) ) {
-				return new \WP_Error( 'missing_venue_mutation_contract', 'Canonical venue metadata mutation is unavailable.' );
-			}
-			return \DataMachineEvents\Core\VenueProfileMutations::updateSystem(
-				$term_id,
-				$metadata,
-				\DataMachineEvents\Core\VenueProfileMutations::STRATEGY_FILL_EMPTY
-			);
-		};
+		$this->known_venue_enricher = $known_venue_enricher ?? array( $this, 'enrichKnownVenue' );
 	}
 
 	/**
@@ -260,6 +254,11 @@ class VenueExpansionRunner {
 				if ( ! empty( $metadata ) ) {
 					$enrichment = ( $this->known_venue_enricher )( $term_id, $metadata );
 					if ( is_wp_error( $enrichment ) ) {
+						if ( 'known_venue_geography_conflict' === $enrichment->get_error_code() ) {
+							// A stale candidate must not pin a new flow to this term either.
+							$this->reject( $report, $row, 'known_venue_geography_conflict' );
+							continue;
+						}
 						return $this->fail( $report, (string) $enrichment->get_error_code(), $enrichment->get_error_message() );
 					}
 					$row['enriched_fields'] = array_values( (array) ( $enrichment['updated_fields'] ?? array() ) );
@@ -348,6 +347,7 @@ class VenueExpansionRunner {
 				'city'        => sanitize_text_field( (string) ( ! empty( $venue['city'] ) ? $venue['city'] : $city ) ),
 				'state'       => sanitize_text_field( (string) ( $venue['state'] ?? '' ) ),
 				'zip'         => sanitize_text_field( (string) ( $venue['zip'] ?? '' ) ),
+				'country'     => sanitize_text_field( (string) ( $venue['country'] ?? '' ) ),
 				'interval'    => (string) ( $params['interval'] ?? 'daily' ),
 			);
 			if ( $is_known ) {
@@ -517,6 +517,51 @@ class VenueExpansionRunner {
 		$report['venues'][] = $row;
 		++$report['counts']['rejected'];
 		$report['rejection_reasons'][ $reason ] = 1 + (int) ( $report['rejection_reasons'][ $reason ] ?? 0 );
+	}
+
+	/** Enrich only compatible terms, using the canonical fill-empty writer. */
+	private function enrichKnownVenue( int $term_id, array $metadata ): array|\WP_Error {
+		if ( ! class_exists( VenueProfileMutations::class ) || ! class_exists( Venue_Taxonomy::class ) ) {
+			return new \WP_Error( 'missing_venue_mutation_contract', 'Canonical venue metadata mutation is unavailable.' );
+		}
+
+		$stored    = array();
+		$conflicts = array();
+		foreach ( array( 'city', 'state', 'country', 'address' ) as $field ) {
+			$stored[ $field ] = trim( (string) get_term_meta( $term_id, '_venue_' . $field, true ) );
+		}
+		foreach ( array( 'city', 'country' ) as $field ) {
+			if ( '' !== $stored[ $field ] && ! empty( $metadata[ $field ] )
+				&& Venue_Taxonomy::normalize_geographic_value( $stored[ $field ], $field ) !== Venue_Taxonomy::normalize_geographic_value( $metadata[ $field ], $field ) ) {
+				$conflicts[] = $field;
+			}
+		}
+		if ( Venue_Taxonomy::states_conflict( $stored['state'], $metadata['state'] ?? '', $stored['country'], $metadata['country'] ?? '' ) ) {
+			$conflicts[] = 'state';
+		}
+		$address = $metadata['address'] ?? '';
+		if ( Venue_Taxonomy::address_has_street_component( $address ) && Venue_Taxonomy::address_has_street_component( $stored['address'] ) ) {
+			$incoming_street = Venue_Taxonomy::street_identity_key( $address );
+			$stored_street   = Venue_Taxonomy::street_identity_key( $stored['address'] );
+			// A full address can include locality and postal code after the street.
+			if ( ! str_contains( " {$incoming_street} ", " {$stored_street} " ) && ! str_contains( " {$stored_street} ", " {$incoming_street} " ) ) {
+				$conflicts[] = 'address';
+			}
+		}
+		if ( $conflicts ) {
+			do_action(
+				'datamachine_log',
+				'warning',
+				'Known venue enrichment refused because Places geography conflicts with the existing term.',
+				array(
+					'term_id'            => $term_id,
+					'conflicting_fields' => $conflicts,
+				)
+			);
+			return new \WP_Error( 'known_venue_geography_conflict', 'Places geography conflicts with the known venue term.' );
+		}
+
+		return VenueProfileMutations::updateSystem( $term_id, $metadata, VenueProfileMutations::STRATEGY_FILL_EMPTY );
 	}
 
 	/** Build bounded canonical metadata supplied by Places for fill-empty enrichment. */
