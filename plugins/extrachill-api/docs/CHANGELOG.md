@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.78.0] - 2026-12-20
+
+### Added
+- offer attendance reminder after ticket clicks
+
 ## [0.77.1] - 2026-12-20
 
 ### Changed
