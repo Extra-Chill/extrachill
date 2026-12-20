@@ -247,19 +247,10 @@ function ec_events_get_venue_archive_workspace_action( int $venue_term_id, int $
 }
 
 /**
- * Render contextual venue management acquisition on canonical archives.
+ * Render the venue claim and management CTA above the calendar.
  *
- * Renders ABOVE the calendar on venue archives. #847 moved this below the
- * calendar alongside the map and the sign-in prompts, on the reasoning that
- * operator acquisition is not audience content. That reasoning holds for
- * location archives, where the reader wants shows — but a venue archive has a
- * second audience, and this disclosure is the claim entry point on all ~5,775
- * venue archives (the booking CTA beside it is gated to opted-in venues and is
- * currently live on one).
- *
- * The cost is small: it renders as a collapsed <details>, so it adds roughly a
- * heading's height rather than the ~600px map and stacked prompts that #847 was
- * actually built to move.
+ * The venue archive is the entry point for operators to claim their venue.
+ * Keep the action visible alongside the archive description.
  */
 function ec_events_render_venue_archive_workspace_action(): void {
 	$term = is_tax( 'venue' ) ? get_queried_object() : null;
@@ -272,13 +263,12 @@ function ec_events_render_venue_archive_workspace_action(): void {
 		return;
 	}
 	?>
-	<details class="venue-workspace-disclosure" data-venue-workspace-action>
-		<summary><?php esc_html_e( 'Own or manage this venue?', 'extrachill-booking' ); ?></summary>
-		<div class="venue-workspace-disclosure__content">
-			<p><?php esc_html_e( 'Venue operators can manage inquiries, calendar details, and team access.', 'extrachill-booking' ); ?></p>
-			<a class="button-tertiary button-small" href="<?php echo esc_url( $action['url'] ); ?>"><?php echo esc_html( $action['label'] ); ?></a>
-		</div>
-	</details>
+	<div class="notice notice-info" data-venue-workspace-action>
+		<h2><?php esc_html_e( 'Own or manage this venue?', 'extrachill-booking' ); ?></h2>
+		<p><?php esc_html_e( 'Claim your venue page to publish events and manage bookings.', 'extrachill-booking' ); ?></p>
+		<p><?php esc_html_e( 'For venue owners and staff. Playing here? Claim your artist page instead.', 'extrachill-booking' ); ?></p>
+		<a class="button-1 button-large button-block" href="<?php echo esc_url( $action['url'] ); ?>"><?php echo esc_html( $action['label'] ); ?></a>
+	</div>
 	<?php
 }
 add_action( 'extrachill_archive_below_description', 'ec_events_render_venue_archive_workspace_action', 8 );

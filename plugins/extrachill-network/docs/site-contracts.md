@@ -1,0 +1,100 @@
+# Site Contracts
+
+Domain plugins on the network are **site-active**. `extrachill-events`, for example, runs only on `events.extrachill.com`. `switch_to_blog()` switches database tables, not code. On every other blog an owner's helper functions simply don't exist, so cross-site callers used to wrap them in `function_exists()`. Those branches were silently skipped everywhere except the owner's blog, which hid the bug.
+
+A **site contract** fixes this. It is a small file of pure helpers that the owning plugin ships, and extrachill-network requires it on **every** blog. Callers on any site call the owner's helpers in-process. They need no guard and no HTTP hop. The owner keeps a single implementation.
+
+Contracts complement, and don't replace, the routing mechanisms in [`cross-site-routing.md`](cross-site-routing.md). Use a contract when a caller needs a **value** (a city, a timing state, a URL). Use a route or ability when it needs an **operation** that depends on the owner's full bootstrap.
+
+## The loader
+
+The loader is `inc/core/site-contracts.php`, booted from `extrachill-network.php`.
+
+| Function | Purpose |
+|---|---|
+| `ec_site_contracts()` | Registry: `site_key => [ 'plugin' => dir, 'file' => relative path ]`. Built-in entries come from `ec_default_site_contracts()`, and the whole registry is filterable through `ec_site_contracts`. |
+| `ec_site_contract_path( $entry )` | Resolves an entry to `realpath( WP_PLUGIN_DIR . "/$plugin/$file" )`. Returns `''` when the entry is malformed (plugin not a single dir name, file containing `..` or starting with `/`) or the file isn't installed. |
+| `ec_load_site_contracts()` | `require_once`s every installed contract and records what loaded. Idempotent. |
+| `ec_loaded_site_contracts()` / `ec_site_contract_loaded( $key )` | What loaded in this request. |
+| `ec_boot_site_contracts()` | Runs the loader now, or on `muplugins_loaded` (priority 0) if that hook hasn't fired yet. |
+
+**Load order.** `wp-settings.php` includes mu-plugins, fires `muplugins_loaded`, then includes network-active plugins, then site-active plugins. extrachill-network is network-active, so contracts load while it's being included. That is before any site-active plugin, including the contract's owner on its home blog. To change the registry for a request, add the `ec_site_contracts` filter from an mu-plugin.
+
+**Symlinks and double loads.** In production, plugin dirs are symlinks into release dirs. The loader requires the **real** path. On its home blog, the owning plugin also `require_once`s its own contract (`require_once __DIR__ . '/contract.php'`). PHP resolves both to the same real file, so the second require is a no-op.
+
+Two defences cover a copy of the contract at a *different* path, such as a stale release dir or a test fixture:
+
+- the contract returns early when its sentinel constant (for example `EXTRACHILL_EVENTS_CONTRACT_FILE`) is already defined;
+- every function is declared inside `if ( ! function_exists( ... ) )`.
+
+Conditional declarations are bound at runtime rather than compile time, so neither a second copy nor a test double declared first can cause a redeclare fatal.
+
+**Blog switching.** Use the existing `ec_with_blog( int $blog_id, callable $callback )` from `inc/core/blog-ids.php`. It skips the switch when the target blog is already current, and it restores the caller's blog in `finally`. Contracts resolve the owner blog with `ec_get_blog_id( '<site key>' )`.
+
+## Contract rules
+
+A contract is loaded into every request on every site, so it must stay inert and cheap.
+
+1. **Pure functions and registrations only.** Function and constant definitions are allowed, and so are registrations that every blog needs. A contract must not add render hooks (`the_content`, `wp_footer`, blocks), admin screens, asset enqueues, cron schedules or events, REST routes, or abilities. Those stay in the owning plugin, which loads only where it is active. Loading a contract should register no hooks at all, and `tests/site-contracts-smoke.php` asserts this for the Events contract.
+2. **Depend only on core plus network-active plugins.** Contract code runs on blogs where the owner's other files, its Composer autoloader and its site-active dependencies are absent. Inline what you need, or guard optional calls to network-active plugins with `function_exists()` so the contract still works in pure unit tests. Constants the contract uses are defined in the contract, each guarded with `defined()`.
+3. **Helpers that read owner data switch to the owner blog internally and return plain values.** The caller passes IDs, not `WP_Term` or `WP_Post` objects from the wrong blog, and gets back strings, ints, arrays or `null`. Return objects only from owner-side helpers that are meant to be called on the owner blog. Caches (transients, options) are therefore the owner blog's.
+4. **Keep it small.** Every request pays to compile it. Measure the boot cost when you add to a contract. The target for loader plus all contracts is **under 1 ms** per request.
+
+The owning plugin keeps its original function names working on its home blog. It moves the bodies into the contract and `require_once`s the contract from the files that used to declare them.
+
+## The Events contract: `extrachill-events/contract.php`
+
+Owner: `extrachill-events`. The registry entry is `events => [ 'plugin' => 'extrachill-events', 'file' => 'contract.php' ]`.
+
+**Plain-value readers for other blogs.** Each one switches to the Events blog internally.
+
+| Helper | Returns |
+|---|---|
+| `extrachill_events_event_scene_city( int $event_id, int $blog_id = 0 )` | The event's city-depth `location` term as `array{term_id, slug, name}`, or `null` |
+| `extrachill_events_get_event_timing( int $event_id, int $blog_id = 0, string $unknown = 'past' )` | `'upcoming'`, `'ongoing'` or `'past'` |
+| `extrachill_events_artist_home_city_for_term( int $artist_term_id, int $blog_id = 0 )` | An Events artist term's home city, such as `"Charleston, SC"`, or `''` |
+| `extrachill_events_submit_url( string $venue = '', string $city = '', string $lineup = '' )` | The Events site's `/submit` URL with namespaced prefill args |
+
+`$blog_id = 0` means the canonical Events blog (`ec_get_blog_id( 'events' )`). Callers that already carry an explicit Events blog ID (multisite tests, the users plugin's `extrachill_users_events_blog_id` filter) pass it through.
+
+**Owner helpers.** These moved here from the plugin's `inc/` files and keep their names. They expect to run on the Events blog.
+
+- `extrachill_events_get_event_scene_term()` returns a `WP_Term`.
+- `extrachill_events_artist_home_city()` takes a `WP_Term`.
+- The helpers behind `extrachill_events_artist_home_city()`:
+  - `extrachill_events_pick_home_city_term()`
+  - `extrachill_events_artist_location_counts()`
+  - `extrachill_events_location_is_city()`
+  - `extrachill_events_location_city_label()`
+  - `extrachill_events_artist_profile_city()`
+  - `extrachill_events_artist_claim_term_state()` and its normalizer
+  - `extrachill_events_get_state_abbreviation_map()`
+
+**Event timing.** `datamachine_get_event_timing()` belongs to data-machine-events, which is active only on the Events blog, and that plugin is not edited here. `extrachill_events_get_event_timing()` is our own reader over the same `{prefix}datamachine_event_dates` row and applies the same rules:
+
+- `upcoming`: start ≥ now;
+- `ongoing`: start < now and end ≥ now;
+- `past`: anything else.
+
+It compares against `current_time( 'mysql' )` on the Events blog. A missing row returns `$unknown`, which defaults to `'past'` like the original. The users reminder sweep passes `'upcoming'` so an unknown event never suppresses a live reminder.
+
+**Callers migrated in #2694.** Each call site lost its `function_exists()` guard and its dead fallback.
+
+| Plugin | Call site | Contract helper |
+|---|---|---|
+| extrachill-users | `ec_users_guest_attendance_digest_city()` (`inc/concert-tracking/guest-attendance.php`) | `extrachill_events_event_scene_city()` |
+| extrachill-users | `ec_users_reminder_event_timing()` (`inc/concert-tracking/notifications.php`). The copied `ec_users_reminder_event_timing_direct()` reader was deleted. | `extrachill_events_get_event_timing()` |
+| extrachill-artist-platform | `extrachill_artist_platform_where_to_play_city()` (`inc/home/where-to-play-link.php`) | `extrachill_events_artist_home_city_for_term()` |
+| extrachill-artist-platform | `ec_artist_shows_submit_url()` (`inc/artist-profiles/frontend/shows-section.php`) | `extrachill_events_submit_url()` |
+
+## Adding a contract
+
+1. Create `<plugin>/contract.php` with an `ABSPATH` guard, a sentinel constant with an early return, and every function and constant inside its own existence guard.
+2. Move the helper bodies into it, then `require_once` the contract from the files that used to declare them and from the plugin's main file.
+3. Register it by adding an entry to `ec_default_site_contracts()` in extrachill-network. For a temporary or experimental contract, use the `ec_site_contracts` filter from an mu-plugin instead.
+4. Make sure test runtimes for consumer plugins have the contract file at `WP_PLUGIN_DIR/<plugin>/contract.php`. For managed WP Codebox suites, mount the owner as an inactive extra plugin: `wp_codebox_extra_plugins: [ { "source": "../<plugin>", "slug": "<plugin>", "activate": false } ]`.
+5. Extend `tests/site-contracts-smoke.php` (loads on a blog without the owner, double load, no hooks, real values, boot cost), and add one test per migrated call site in the consumer plugin.
+
+## Boot cost
+
+`php tests/site-contracts-smoke.php` times the loader plus the Events contract in cold child processes with opcache disabled, which is an upper bound. It fails if the median reaches 1 ms. With opcache, the steady state in production is lower.

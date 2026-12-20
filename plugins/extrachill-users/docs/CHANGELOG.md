@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.93.0] - 2026-12-19
+
+### Added
+- site contract loader + events contract
+- post-show rating email with one-tap private rating
+
 ## [0.92.0] - 2026-12-19
 
 ### Added

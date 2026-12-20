@@ -90,6 +90,61 @@ final class WhereToPlayLinkTest extends EC_Artist_Platform_TestCase {
 		$this->assertSame( 'wtp-events-spelling', $events['slug'] );
 	}
 
+	/**
+	 * The Events home city is read from the artist blog through the Events site
+	 * contract (extrachill#2694), not skipped behind function_exists().
+	 */
+	public function test_bound_events_term_prefills_the_events_home_city_from_the_artist_blog(): void {
+		$this->assertTrue( function_exists( 'ec_site_contract_loaded' ) && ec_site_contract_loaded( 'events' ), 'extrachill-network loads the Events contract on every blog.' );
+		$this->assertFalse( function_exists( 'extrachill_events_where_to_play_url' ), 'extrachill-events itself is not active in this runtime.' );
+
+		$bound  = $this->create_bound_artist( 'Wtp Home City Band' );
+		$events = $this->events_term( 'Wtp Home City Events' );
+		switch_to_blog( $this->main_blog_id() );
+		update_term_meta( $bound['term_id'], EC_ARTIST_CLAIM_EVENTS_MAPPING_META, $events['id'] );
+		restore_current_blog();
+
+		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
+		try {
+			$country = wp_insert_term( 'Wtp United States', 'location' );
+			$state   = wp_insert_term( 'South Carolina', 'location', array( 'parent' => (int) $country['term_id'] ) );
+			$city    = wp_insert_term( 'Charleston', 'location', array( 'parent' => (int) $state['term_id'] ) );
+			$this->assertIsArray( $city );
+			foreach ( array( 1, 2 ) as $n ) {
+				$event = self::factory()->post->create(
+					array(
+						'post_type'   => 'data_machine_events',
+						'post_status' => 'publish',
+						'post_title'  => 'Wtp show ' . $n,
+					)
+				);
+				wp_set_object_terms( $event, array( $events['id'] ), 'artist' );
+				wp_set_object_terms( $event, array( (int) $state['term_id'], (int) $city['term_id'] ), 'location' );
+			}
+			delete_transient( EXTRACHILL_EVENTS_ARTIST_HOME_CITY_CACHE_PREFIX . $events['id'] );
+		} finally {
+			restore_current_blog();
+		}
+
+		$url = $this->on_artist_blog(
+			function () use ( $bound ) {
+				update_post_meta( $bound['profile_id'], '_local_city', 'Not The Events City' );
+				return extrachill_artist_platform_where_to_play_url( $bound['profile_id'] );
+			}
+		);
+
+		$this->assertSame( 'https://events.example.test/where-to-play/?artist=' . $events['slug'] . '&city=Charleston%2C%20SC', $url );
+	}
+
+	/**
+	 * The profile shows CTA builds the Events /submit URL through the contract.
+	 */
+	public function test_shows_submit_url_is_the_events_submit_page_from_the_artist_blog(): void {
+		$expected = get_home_url( (int) ec_get_blog_id( 'events' ), '/submit' );
+		$this->assertSame( $expected, $this->on_artist_blog( 'ec_artist_shows_submit_url' ) );
+		$this->assertStringNotContainsString( (string) get_home_url( $this->artist_blog_id() ), $expected );
+	}
+
 	public function test_profile_slug_is_used_without_an_events_term_and_city_is_omitted(): void {
 		$profile = $this->create_artist_profile( 'Wtp Unbound Band', array( 'post_name' => 'wtp-unbound-band' ) );
 

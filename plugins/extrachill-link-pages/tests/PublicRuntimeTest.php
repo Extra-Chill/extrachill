@@ -562,8 +562,19 @@ final class PublicRuntimeTest extends TestCase {
 		$GLOBALS['wp_query'] = (object) array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true );
 		$_SERVER['HTTP_HOST'] = 'www.extrachill.link';
 		$_SERVER['REQUEST_URI'] = '/missing/';
+		unset( $GLOBALS['ec_test']['redirect'], $GLOBALS['ec_test']['status'] );
 		ec_resolve_link_page_public_query();
-		$this->assertSame( array( 'https://extrachill.link/', 301, false ), $GLOBALS['ec_test']['redirect'] );
+		$this->assertArrayNotHasKey( 'redirect', $GLOBALS['ec_test'] );
+		$this->assertSame( 404, $GLOBALS['ec_test']['status'] );
+		$this->assertTrue( $GLOBALS['wp_query']->is_404 );
+
+		$GLOBALS['wp_query'] = (object) array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true );
+		$_SERVER['REQUEST_URI'] = '/missing/tab/';
+		unset( $GLOBALS['ec_test']['status'] );
+		ec_resolve_link_page_public_query();
+		$this->assertArrayNotHasKey( 'redirect', $GLOBALS['ec_test'] );
+		$this->assertSame( 404, $GLOBALS['ec_test']['status'] );
+		$this->assertTrue( $GLOBALS['wp_query']->is_404 );
 
 		unset( $GLOBALS['ec_test']['redirect'] );
 		$_SERVER['REQUEST_URI'] = '/extra-chill/';

@@ -64,6 +64,9 @@
     "tests/blog-ids-smoke.php": {
       "environment": "standalone-php"
     },
+    "tests/site-contracts-smoke.php": {
+      "environment": "standalone-php"
+    },
     "tests/bootstrap-architecture-smoke.php": {
       "environment": "standalone-php"
     },

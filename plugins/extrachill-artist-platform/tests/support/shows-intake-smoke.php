@@ -1,5 +1,5 @@
 <?php
-/** Standalone seam test: php tests/support/shows-intake-smoke.php [--helper]. */
+/** Standalone seam test: php tests/support/shows-intake-smoke.php. */
 define( 'ABSPATH', __DIR__ );
 $GLOBALS['viewer'] = 0;
 $GLOBALS['blog'] = 4;
@@ -26,12 +26,12 @@ function ec_cross_site_rest_request( ...$args ) {
 		'past' => 11 === $args[3]['body']['input']['artist_term_id'] ? array( array( 'title' => 'Old show', 'permalink' => 'https://events.example.test/old' ) ) : array(),
 	);
 }
-if ( in_array( '--helper', $argv, true ) ) {
-	function extrachill_events_submit_url( $venue, $city ) {
-		check( 3 === $GLOBALS['blog'], 'Helper must run on Events blog' );
-		check( '' === $venue && '' === $city, 'Do not guess event context' );
-		return 'https://events.example.test/submit';
-	}
+// Stand-in for the Events site contract (extrachill-events/contract.php),
+// which extrachill-network loads on every blog and which builds the Events
+// site's /submit URL itself.
+function extrachill_events_submit_url( $venue = '', $city = '', $lineup = '' ) {
+	check( '' === $venue && '' === $city && '' === $lineup, 'Do not guess event context' );
+	return 'https://events.example.test/submit';
 }
 function check( $condition, $message ) {
 	if ( ! $condition ) { throw new RuntimeException( $message ); }

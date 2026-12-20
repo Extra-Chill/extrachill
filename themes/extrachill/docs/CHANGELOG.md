@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.32.3] - 2026-12-19
+
+### Fixed
+- 404 page padding, single-line buttons, per-site links
+
 ## [2.32.2] - 2026-12-17
 
 ### Fixed
