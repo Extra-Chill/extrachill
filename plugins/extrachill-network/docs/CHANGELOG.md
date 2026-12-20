@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.59.1] - 2026-12-20
+
+### Changed
+- centralize route and ability ownership in site contracts
+
 ## [2.59.0] - 2026-12-20
 
 ### Added
