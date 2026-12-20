@@ -164,7 +164,7 @@ function extrachill_users_register_concert_tracking_abilities() {
 					),
 					'analytics_context' => array(
 						'type'        => 'string',
-						'enum'        => array( 'partner_rsvp' ),
+						'enum'        => EC_USERS_ATTENDANCE_ANALYTICS_CONTEXTS,
 						'description' => 'Optional path attribution. Analytics only.',
 					),
 				),
@@ -721,7 +721,7 @@ function extrachill_users_ability_set_event_mark( array $input ) {
 	$changed    = (bool) $write_result;
 	$first_mark = $marked && $changed && 1 === ec_users_get_user_event_count( $user_id );
 	$source     = 'intent' === ( $input['source'] ?? 'button' ) ? 'intent' : 'button';
-	$context    = 'partner_rsvp' === ( $input['analytics_context'] ?? '' ) ? 'partner_rsvp' : '';
+	$context    = (string) ( $input['analytics_context'] ?? '' );
 
 	ec_users_record_attendance_transition( $user_id, $event_id, $blog_id, $marked, $changed, $first_mark, $timing, $source, $context );
 

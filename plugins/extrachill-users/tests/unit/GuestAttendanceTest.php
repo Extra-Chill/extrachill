@@ -312,16 +312,22 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 		$this->assertSame( array(), $GLOBALS['ec_guest_attendance_digest'] );
 	}
 
-	public function test_funnel_events_cover_prompt_submit_and_confirm(): void {
+	public function test_funnel_events_cover_ticket_prompt_submit_and_confirm(): void {
 		$prompt = wp_get_ability( 'extrachill/record-guest-attendance-prompt' )->execute(
 			array(
 				'event_id'          => $this->event_id,
-				'analytics_context' => 'partner_rsvp',
+				'analytics_context' => 'ticket_click',
 			)
 		);
 		$this->assertSame( array( 'status' => 'recorded' ), $prompt );
 
-		$this->guest_mark( 'funnel@example.com', array( 'digest_opt_in' => true ) );
+		$this->guest_mark(
+			'funnel@example.com',
+			array(
+				'digest_opt_in'     => true,
+				'analytics_context' => 'ticket_click',
+			)
+		);
 		$user_id = get_user_by( 'email', 'funnel@example.com' )->ID;
 		ec_users_confirm_guest_attendance( $this->token( $GLOBALS['ec_guest_attendance_mail'][0]['context']['cta_url'] ) );
 
@@ -335,7 +341,7 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 				'event_id' => $this->event_id,
 				'blog_id'  => $this->events_blog_id,
 				'timing'   => 'upcoming',
-				'context'  => 'partner_rsvp',
+				'context'  => 'ticket_click',
 			),
 			$by_type[ EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED ][0]
 		);
@@ -346,6 +352,7 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 				'blog_id'       => $this->events_blog_id,
 				'timing'        => 'upcoming',
 				'digest_opt_in' => true,
+				'context'       => 'ticket_click',
 			),
 			$by_type[ EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED ][0]
 		);

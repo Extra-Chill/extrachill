@@ -364,7 +364,7 @@ function ec_users_guest_attendance_resend_key( int $user_id, int $event_id, int 
  *
  * @param int    $event_id Event post ID.
  * @param int    $blog_id  Requested blog ID, or zero for the canonical site.
- * @param string $context  Optional partner_rsvp attribution.
+ * @param string $context  Optional path attribution.
  * @return array{status:string}|WP_Error
  */
 function ec_users_record_guest_attendance_prompt( int $event_id, int $blog_id = 0, string $context = '' ) {
@@ -378,7 +378,7 @@ function ec_users_record_guest_attendance_prompt( int $event_id, int $blog_id = 
 		'blog_id'  => $blog_id,
 		'timing'   => ec_users_get_event_timing( $event_id, $blog_id ),
 	);
-	if ( 'partner_rsvp' === $context ) {
+	if ( in_array( $context, EC_USERS_ATTENDANCE_ANALYTICS_CONTEXTS, true ) ) {
 		$data['context'] = $context;
 	}
 	ec_users_emit_attendance_event( 'EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED', $data );
@@ -393,7 +393,7 @@ function ec_users_record_guest_attendance_prompt( int $event_id, int $blog_id = 
  * @param int    $event_id Event post ID.
  * @param int    $blog_id  Requested blog ID, or zero for the canonical site.
  * @param array  $args     Optional `digest_opt_in` (bool), `referrer` (string),
- *                         `utm` (array), `context` (partner_rsvp).
+ *                         `utm` (array), `context` (string) for analytics attribution.
  * @return array{status:string}|WP_Error
  */
 function ec_users_guest_mark_event( string $email, int $event_id, int $blog_id = 0, array $args = array() ) {
@@ -440,7 +440,7 @@ function ec_users_guest_mark_event( string $email, int $event_id, int $blog_id =
 	}
 
 	$digest_opt_in = ! empty( $args['digest_opt_in'] );
-	$context       = 'partner_rsvp' === ( $args['context'] ?? '' ) ? 'partner_rsvp' : '';
+	$context       = $args['context'] ?? '';
 
 	// Someone who already confirmed this show has nothing to confirm. Never
 	// tell the requester; just skip the pending record and the email.
@@ -465,7 +465,7 @@ function ec_users_guest_mark_event( string $email, int $event_id, int $blog_id =
 		'timing'        => ec_users_get_event_timing( $event_id, $blog_id ),
 		'digest_opt_in' => $digest_opt_in,
 	);
-	if ( '' !== $context ) {
+	if ( in_array( $context, EC_USERS_ATTENDANCE_ANALYTICS_CONTEXTS, true ) ) {
 		$submitted['context'] = $context;
 	}
 	ec_users_emit_attendance_event( 'EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED', $submitted );

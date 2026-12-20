@@ -35,7 +35,7 @@ function extrachill_users_register_guest_attendance_abilities() {
 		),
 		'analytics_context' => array(
 			'type'        => 'string',
-			'enum'        => array( 'partner_rsvp' ),
+			'enum'        => EC_USERS_ATTENDANCE_ANALYTICS_CONTEXTS,
 			'description' => __( 'Optional path attribution. Analytics only.', 'extrachill-users' ),
 		),
 	);
