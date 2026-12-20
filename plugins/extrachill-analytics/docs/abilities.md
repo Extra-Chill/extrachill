@@ -221,11 +221,12 @@ Cohorts use `user_registered` where available and fall back to the registration 
 
 ### `extrachill/get-bot-filter-impact`
 
-- **Purpose:** Deterministic guardrail: counts analytics events stamped is_bot:true that nonetheless carry a non-zero logged-in user_id, broken down by event_type — measuring how much authenticated human activity the visitor classifier is filtering out.
+- **Purpose:** Counts bot-flagged events attributed to an account as a guardrail. Separately counts anonymous events flagged `is_bot: true` with `bot_reason: datacenter`.
 - **Input:** `days` (integer, optional): Number of days to look back. 0 for all time. [default 28]; `blog_id` (integer, optional): Filter to a specific blog ID. 0 for all sites. [default 0]; `examples` (integer, optional): Number of example rows to return for spot-checking. 0 to skip. [default 10].
-- **Output:** `object`: Object with by_event_type breakdown, totals, example rows, and the exact UTC window.
+- **Output:** `object`: The existing `by_event_type`, `total_events`, `distinct_users`, and `examples` describe the account guardrail. `datacenter.total_events` and `datacenter.by_event_type` (event type and count) describe anonymous datacenter events under the same site and UTC window filters. Counts are based on persisted flags, not raw nginx logs, and do not reclassify historical events.
 - **Permission:** `extrachill_analytics_can_read_reports`: `manage_options` or `access_studio` capability, or an active `WP_CLI` context.
-- **Exposure:** `show_in_rest`: false. API: none found. CLI: `wp extrachill analytics bot-filter-impact`.
+- **Exposure:** `show_in_rest`: false. API: none found. CLI: `wp extrachill analytics bot-filter-impact` displays the account guardrail; use the ability result for the datacenter breakdown.
+- **Datacenter sources:** WP-Cron on the main site refreshes AWS `ip-ranges.json`, Google Cloud `cloud.json`, and the public Azure `AzureCloud` service tag daily. A failed refresh does not replace the last good network cache; a missing or expired cache adds no bot signal. Requests never fetch the lists. Classification uses `REMOTE_ADDR`, so a deployment behind a trusted proxy must normalize the client IP at the web server. This flag is for analytics only; it does not block requests or store the matched client IP.
 
 ## Funnels, links and experiments
 
