@@ -100,6 +100,12 @@
 
 		const reset = () => {
 			token = '';
+			const field = form.querySelector(
+				'input[name="cf-turnstile-response"]'
+			);
+			if ( field ) {
+				field.value = '';
+			}
 			if ( widgetId === undefined ) {
 				return;
 			}
@@ -129,7 +135,14 @@
 		}
 
 		return {
-			getToken: () => token,
+			// Standard Turnstile response field: honoured when present (e.g. an
+			// implicitly rendered widget or a solved token supplied by tooling).
+			getToken: () =>
+				token ||
+				(
+					form.querySelector( 'input[name="cf-turnstile-response"]' )
+						?.value || ''
+				).trim(),
 			reset,
 			scrollIntoView: () => {
 				const target =

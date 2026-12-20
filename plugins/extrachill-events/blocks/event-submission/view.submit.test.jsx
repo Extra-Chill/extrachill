@@ -138,6 +138,23 @@ describe( 'manual event submission', () => {
 		expect( status.textContent ).toBe( successMessage );
 	} );
 
+	it( 'uses a solved token from the standard response field without a refresh', async () => {
+		const { form, status } = setup();
+		const field = document.createElement( 'input' );
+		field.type = 'hidden';
+		field.name = 'cf-turnstile-response';
+		field.value = 'field-token';
+		form.appendChild( field );
+		dispatchSubmit( form );
+		await settle();
+
+		expect( window.turnstile.reset ).toHaveBeenCalledTimes( 1 );
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		expect( global.fetch.mock.calls[ 0 ][ 1 ].body.get( 'turnstile_response' ) ).toBe( 'field-token' );
+		expect( status.textContent ).toBe( successMessage );
+		expect( field.value ).toBe( '' );
+	} );
+
 	it( 'reports a failed refresh with its Turnstile error code and scrolls to the widget', async () => {
 		const { form, options, status, widget } = setup();
 		document.addEventListener( eventName, record );
