@@ -12,8 +12,7 @@
  *
  * The read-only resolution (ec_artist_claim_term_state(),
  * ec_artist_claim_canonical_term_id(), ec_artist_claim_read_events_term(),
- * ec_artist_claim_bound_profile_id()) lives in extrachill-network
- * (inc/core/artist-claim-state.php) so the Events site resolves claim state
+ * ec_artist_claim_bound_profile_id()) lives in the Artist Platform site contract so the Events site resolves claim state
  * in-process without this plugin (extrachill#2346). This file keeps the
  * mutating side.
  *

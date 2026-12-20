@@ -28,7 +28,7 @@ namespace {
 	function wp_cache_flush_runtime() {}
 	function datamachine_get_event_dates( $id ) { return $GLOBALS['background_dates'][ $id ] ?? null; }
 	function get_permalink( $id ) { return 'https://example.test/event/' . $id; }
-	function extrachill_cache_delete_url( $url ) { $GLOBALS['background_purged'][] = $url; }
+	function extrachill_cache_delete_url( $url, $blog_id = 0 ) { $GLOBALS['background_purged'][] = $url; }
 	class WP_CLI {
 		public static $commands = array();
 		public static $output;

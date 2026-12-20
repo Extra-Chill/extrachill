@@ -24,6 +24,12 @@
         "wordpress_runtime_php_version": "8.5",
         "wp_codebox_extra_plugins": [
           {
+            "source": "../extrachill-artist-platform",
+            "slug": "extrachill-artist-platform",
+            "pluginFile": "extrachill-artist-platform/contract.php",
+            "activate": false
+          },
+          {
             "source": "../extrachill-events",
             "slug": "extrachill-events",
             "pluginFile": "extrachill-events/contract.php",

@@ -2403,6 +2403,22 @@ require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingSchema.php';
 require_once __DIR__ . '/../../../extrachill-events/inc/core/VenueMembershipRepository.php';
 require_once __DIR__ . '/../../../extrachill-events/inc/core/TeamAuthorization.php';
 require_once __DIR__ . '/../../../extrachill-events/inc/core/TeamCapabilities.php';
+if ( ! function_exists( 'ec_with_blog' ) ) {
+	function ec_with_blog( int $blog_id, callable $callback ) {
+		switch_to_blog( $blog_id );
+		try {
+			return $callback();
+		} finally {
+			restore_current_blog();
+		}
+	}
+}
+if ( ! function_exists( 'ec_artist_active_member_ids' ) ) {
+	function ec_artist_active_member_ids( int $profile_id ): array {
+		return array_map( 'intval', array_keys( $GLOBALS['ec_artist_test']['artist_managers'][ $profile_id ] ?? array() ) );
+	}
+}
+require_once __DIR__ . '/../../../extrachill-artist-platform/contract.php';
 require_once __DIR__ . '/../../../extrachill-events/inc/core/ArtistAuthorization.php';
 require_once __DIR__ . '/../../../extrachill-events/inc/core/ArtistMappingLock.php';
 require_once dirname( __DIR__, 2 ) . '/inc/Core/BookingRepository.php';

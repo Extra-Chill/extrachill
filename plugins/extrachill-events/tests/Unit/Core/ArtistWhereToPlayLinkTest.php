@@ -200,6 +200,17 @@ if ( ! function_exists( 'extrachill_artist_platform_manager_url_for_events_term'
 	}
 }
 
+if ( ! function_exists( 'ec_with_blog' ) ) {
+	function ec_with_blog( int $blog_id, callable $callback ) {
+		switch_to_blog( $blog_id );
+		try {
+			return $callback();
+		} finally {
+			restore_current_blog();
+		}
+	}
+}
+require_once dirname( __DIR__, 4 ) . '/extrachill-artist-platform/contract.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/artist-claim-cta.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/artist-where-to-play-link.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/artist-manage-link.php';

@@ -71,6 +71,32 @@ class Test_Artist_Membership_Authorization extends WP_UnitTestCase {
 		return is_array( $revoked ) && \ExtraChill\Users\Teams\TeamMembershipRepository::STATUS_REVOKED === $revoked['status'];
 	}
 
+	public function test_admin_override_lists_only_published_artist_profiles_without_artist_bootstrap(): void {
+		$admin     = self::factory()->user->create( array( 'role' => 'administrator' ) );
+		$published = $this->create_artist( $admin );
+		$draft     = $this->create_artist( $admin, 'draft' );
+		$other     = $this->create_artist( $admin, 'publish', 'post' );
+		$origin    = get_current_blog_id();
+
+		$this->assertFalse( defined( 'EXTRACHILL_ARTIST_PLATFORM_VERSION' ) );
+		$profiles = ec_get_artists_for_user( $admin, true );
+		$this->assertContains( $published, $profiles );
+		$this->assertNotContains( $draft, $profiles );
+		$this->assertNotContains( $other, $profiles );
+		$this->assertSame( $origin, get_current_blog_id() );
+	}
+
+	public function test_cross_site_artist_search_excludes_active_roster_members(): void {
+		$user_id   = self::factory()->user->create( array( 'display_name' => 'Contract Roster Picker' ) );
+		$artist_id = $this->create_artist( $user_id );
+		update_user_meta( $user_id, 'user_is_artist', '1' );
+		$input = array( 'term' => 'Contract Roster Picker', 'exclude_artist_id' => $artist_id );
+
+		$this->assertContains( $user_id, array_map( 'intval', array_column( extrachill_users_ability_search_artist_capable( $input ), 'id' ) ) );
+		$this->set_artist_members( $artist_id, array( $user_id ) );
+		$this->assertNotContains( $user_id, array_map( 'intval', array_column( extrachill_users_ability_search_artist_capable( $input ), 'id' ) ) );
+	}
+
 	public function test_active_membership_can_manage_artist(): void {
 		$user_id   = self::factory()->user->create();
 		$artist_id = $this->create_artist( self::factory()->user->create() );

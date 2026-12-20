@@ -11,11 +11,6 @@
  * does NOT call `wp_mail()` and does NOT wrap the send in `switch_to_blog()`
  * — the wrapper handles SMTP context internally.
  *
- * NOTE on `switch_to_blog()` usage in this file: the only legitimate switch
- * is to the ARTIST blog to look up roster members + artist post title. That
- * switch is scoped tightly around the lookup, and is explicitly NOT used
- * to influence mail routing. See inline comments at each switch site.
- *
  * @package ExtraChillShop
  * @since 0.4.0
  */
@@ -47,13 +42,10 @@ function extrachill_shop_notify_sellers_of_order( $order_id ) {
 /**
  * Send one seller's order details to its authorized recipients.
  *
- * Resolution flow (note the explicit separation between data-context
- * `switch_to_blog()` and mail-context routing):
+ * Resolution flow:
  *
- *   1. Artists: switch to the artist blog ONCE to fetch artist-blog data
- *      (roster member emails + artist post title), then immediately
- *      restore. This switch exists purely for READ access to artist
- *      blog data — it has nothing to do with which site sends mail.
+ *   1. Artists: read the profile name and active roster through the artist
+ *      contract; notify only members who may manage its finances.
  *      Venues and promoters: read the public name only; Events sends
  *      the email to their finance owners (step 3).
  *   2. Build the email body using order data on the current (shop)
@@ -154,18 +146,9 @@ function extrachill_shop_notify_seller( $seller, array $message ) {
 /**
  * Look up the data needed for an artist seller notification.
  *
- *   - Emails of active roster members with finance access. The roster is
- *     read from the network team store (`ec_team_members`, owned by the
- *     network-active extrachill-users plugin) and filtered through
- *     `ec_can_manage_artist_finances()`: order mail is the artist's sales,
- *     which a bandmate without finance access does not see (extrachill#2672).
- *     This deliberately does NOT call `ec_get_linked_members()`: that lives in
- *     extrachill-artist-platform, which is only active on the artist blog, so
- *     it is never loaded on the shop blog — `switch_to_blog()` switches tables,
- *     not loaded code (extrachill#2692).
- *   - Artist post title via `get_post()`, read while switched to the artist
- *     blog. That switch is purely for DATA access — it does NOT affect mail
- *     routing (`ec_send_email()` resolves its own mail site).
+ * The artist contract reads the roster and profile; finance authorization
+ * remains with extrachill-users. Bandmates without finance access do not get
+ * sales mail (extrachill#2672).
  *
  * An artist seller that resolves to no recipients is logged so a missed
  * seller email is visible to operators.
@@ -179,23 +162,15 @@ function extrachill_shop_get_artist_notification_data( $artist_id ) {
 		'name'       => 'Artist',
 	);
 
-	$artist_blog_id = ec_get_blog_id( 'artist' );
+	$artist_blog_id = (int) ec_get_blog_id( 'artist' );
 	if ( ! $artist_blog_id ) {
 		return $result;
 	}
 
 	$result['recipients'] = extrachill_shop_get_artist_finance_recipients( $artist_id );
-
-	// DATA-CONTEXT switch: read the post title from the artist blog.
-	// NOT a mail-routing switch — `ec_send_email()` handles SMTP routing.
-	switch_to_blog( $artist_blog_id );
-	try {
-		$artist_post = get_post( $artist_id );
-		if ( $artist_post && '' !== (string) $artist_post->post_title ) {
-			$result['name'] = $artist_post->post_title;
-		}
-	} finally {
-		restore_current_blog();
+	$profile              = ec_artist_binding_read_profile( (int) $artist_id, $artist_blog_id );
+	if ( ! empty( $profile ) && '' !== $profile['title'] ) {
+		$result['name'] = $profile['title'];
 	}
 
 	if ( empty( $result['recipients'] ) ) {
@@ -208,36 +183,18 @@ function extrachill_shop_get_artist_notification_data( $artist_id ) {
 /**
  * Emails of an artist's active members who may manage its money.
  *
- * Reads the network team store directly: it is network-wide storage owned by
- * the network-active extrachill-users plugin, so it is loaded on every blog
- * and needs no `switch_to_blog()`.
- *
  * @param int $artist_id Artist profile ID.
  * @return string[] Unique recipient emails.
  */
 function extrachill_shop_get_artist_finance_recipients( $artist_id ) {
 	$artist_id = (int) $artist_id;
-	if ( $artist_id < 1 || ! function_exists( 'ec_can_manage_artist_finances' ) || ! class_exists( '\\ExtraChill\\Users\\Teams\\TeamMembershipRepository' ) ) {
+	if ( $artist_id < 1 || ! function_exists( 'ec_can_manage_artist_finances' ) ) {
 		return array();
 	}
 
-	$repository = new \ExtraChill\Users\Teams\TeamMembershipRepository();
-	$rows       = $repository->select(
-		'artist',
-		array(
-			'term'   => $artist_id,
-			'status' => 'active',
-		),
-		'id ASC'
-	);
-
 	$emails = array();
-	foreach ( array_unique( array_map( 'intval', array_column( $rows, 'user_id' ) ) ) as $user_id ) {
-		if ( $user_id < 1 || ! ec_can_manage_artist_finances( $user_id, $artist_id ) ) {
-			continue;
-		}
-		$user = get_userdata( $user_id );
-		if ( $user && ! empty( $user->user_email ) ) {
+	foreach ( ec_get_linked_members( $artist_id ) as $user ) {
+		if ( ! empty( $user->user_email ) && ec_can_manage_artist_finances( (int) $user->ID, $artist_id ) ) {
 			$emails[] = $user->user_email;
 		}
 	}

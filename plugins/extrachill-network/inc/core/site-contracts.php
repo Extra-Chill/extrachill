@@ -40,6 +40,10 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 function ec_default_site_contracts(): array {
 	return array(
+		'artist' => array(
+			'plugin' => 'extrachill-artist-platform',
+			'file'   => 'contract.php',
+		),
 		'events' => array(
 			'plugin' => 'extrachill-events',
 			'file'   => 'contract.php',

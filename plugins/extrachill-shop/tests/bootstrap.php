@@ -280,6 +280,18 @@ function get_post( $id ) {
 	if ( array_key_exists( $id, $GLOBALS['test_posts'] ?? array() ) ) {
 		return $GLOBALS['test_posts'][ $id ];
 	}
+	// Read through the artist contract (switched to the artist blog): an
+	// unregistered ID is a published artist profile, so roster doubles resolve.
+	$stack = $GLOBALS['test_blog_stack'] ?? array();
+	if ( 4 === (int) end( $stack ) ) {
+		return (object) array(
+			'ID'          => $id,
+			'post_title'  => 'Artist',
+			'post_name'   => 'artist-' . $id,
+			'post_type'   => 'artist_profile',
+			'post_status' => 'publish',
+		);
+	}
 	return (object) array(
 		'ID'         => $id,
 		'post_title' => 'Artist',

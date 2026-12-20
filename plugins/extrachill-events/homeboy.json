@@ -23,6 +23,14 @@
           "engine": "mysql"
         },
         "wp_codebox_multisite": true,
+        "wp_codebox_extra_plugins": [
+          {
+            "source": "../extrachill-artist-platform",
+            "slug": "extrachill-artist-platform",
+            "pluginFile": "extrachill-artist-platform/contract.php",
+            "activate": false
+          }
+        ],
         "wp_codebox_phpunit_bootstrap_mode": "managed",
         "wp_codebox_phpunit_suites": [
           {

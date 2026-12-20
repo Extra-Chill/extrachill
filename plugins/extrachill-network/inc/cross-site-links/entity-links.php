@@ -288,19 +288,16 @@ function extrachill_get_cross_site_user_links( $user_id ) {
 		}
 	}
 
-	// Check artist profiles user manages.
-	if ( 'artist' !== $current_site_key && function_exists( 'ec_get_artists_for_user' ) ) {
-		$artist_ids = ec_get_artists_for_user( $user_id );
-		if ( ! empty( $artist_ids ) && ec_get_blog_id( 'artist' ) ) {
-			foreach ( $artist_ids as $artist_id ) {
-				$identity = ec_get_artist_identity( array( 'profile_id' => (int) $artist_id ) );
-				if ( null !== $identity && 'publish' === $identity['status'] ) {
-					$links[] = array(
-						'type'  => 'artist_profile',
-						'url'   => $identity['permalink'],
-						'label' => $identity['name'],
-					);
-				}
+	// Check artist profiles the user actively belongs to.
+	if ( 'artist' !== $current_site_key ) {
+		foreach ( ec_artist_profile_ids_for_member( (int) $user_id ) as $artist_id ) {
+			$identity = ec_get_artist_identity( array( 'profile_id' => $artist_id ) );
+			if ( null !== $identity && 'publish' === $identity['status'] ) {
+				$links[] = array(
+					'type'  => 'artist_profile',
+					'url'   => $identity['permalink'],
+					'label' => $identity['name'],
+				);
 			}
 		}
 	}

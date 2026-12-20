@@ -2,7 +2,7 @@
 /**
  * Artist identity cache invalidation for artist profile lifecycle events.
  *
- * Extra Chill Network owns the cached identity read, ec_get_artist_identity().
+ * The Artist Platform site contract owns the cached read, ec_get_artist_identity().
  * Artist Platform owns the artist_profile post, so it forgets the cached
  * identity whenever the profile's name, slug, status, existence or image
  * changes. Binding mutations forget it in artist-term-binding.php, and the
