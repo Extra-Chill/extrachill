@@ -26,6 +26,12 @@ During the transition every in-plugin post type check goes through `ec_news_wire
 - **Migration**: the `news-wire.post-type` Data Machine migration (`datamachine_migrations`) changes `festival_wire` posts to `news_wire` in batches, keeping each post's slug and terms and adding the `festivals` topic. It is **gated**: until the `ec_news_wire_migration_enabled` option is set, `isComplete()` returns true and `apply()` does nothing. To run it, set the option (`wp option update ec_news_wire_migration_enabled 1`); the marker changes, so the runner picks the migration up again.
 - **Redirects**: on the wire site, `/festival-wire/<slug>/` returns a 301 to `/news/<slug>/` only once that slug belongs to a published `news_wire` post. `/festival-wire/` and its pages redirect to `/news/` only once no published `festival_wire` posts remain. The main site's `/festival-wire/*` redirects go straight to the final URL, so there are no chains.
 
+## Publish notifications
+
+When a Wire story first enters `publish`, News Wire sends one notification per user subscribed to any of its attached festival terms. Updates to published stories and republication after a successful send do not deliver again. Migrated stories with the old Festival Wire sent marker are also skipped.
+
+Artist terms are not yet notification audiences: the Users entity subscription service requires a registered artist identity and a separate opt-in for these alerts. Artist Platform mailing-list subscribers are not used. See [#2748](https://github.com/Extra-Chill/extrachill/issues/2748).
+
 ## Abilities
 
 The plugin exposes a public, read-only recent-activity projection for cross-site consumers. See [abilities.md](abilities.md).
