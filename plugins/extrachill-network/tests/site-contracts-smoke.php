@@ -17,7 +17,8 @@
  * - invalid or missing registry entries are ignored;
  * - Events contract helpers return the real Events values from the artist
  *   blog and restore the caller blog;
- * - boot cost: loader plus both contracts stay under 1 ms with cached contract bytecode.
+ * - route affinity matches the production snapshot, with longest prefix first;
+ * - boot cost: contracts and publisher registration stay under 1 ms with cached bytecode.
  *
  * Run: php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php
  *
@@ -79,6 +80,9 @@ function did_action( $hook ) {
 }
 function get_site_option( $key, $default = false ) {
 	return $default;
+}
+function wp_doing_cron() {
+	return false;
 }
 
 // ---- Blogs.
@@ -256,12 +260,13 @@ function ec_sc_cpu_us(): int {
 	return ( $usage['ru_utime.tv_sec'] + $usage['ru_stime.tv_sec'] ) * 1000000
 		+ $usage['ru_utime.tv_usec'] + $usage['ru_stime.tv_usec'];
 }
-$loader_file = dirname( __DIR__ ) . '/inc/core/site-contracts.php';
+$loader_file    = dirname( __DIR__ ) . '/inc/core/site-contracts.php';
+$publisher_file = dirname( __DIR__ ) . '/inc/core/ability-site-affinity.php';
 // Time request startup with warm bytecode, not the one-time deploy compilation.
 $warm = function_exists( 'opcache_compile_file' ) && (bool) ini_get( 'opcache.enable_cli' );
 if ( $warm ) {
 	foreach ( array( $artist_real, $contract_real ) as $file ) {
-		ec_sc_check( opcache_compile_file( $file ) && opcache_is_script_cached( $file ), 'The boot benchmark contract bytecode is cached.' );
+		ec_sc_check( opcache_compile_file( $file ) && opcache_is_script_cached( $file ), 'The boot benchmark bytecode is cached.' );
 	}
 }
 $started = ec_sc_cpu_us();
@@ -291,8 +296,13 @@ $hooks_before   = count( $GLOBALS['ec_sc_hooks'] );
 $filters_before = array_sum( array_map( 'count', $GLOBALS['ec_sc_filters'] ) );
 $started        = ec_sc_cpu_us();
 $loaded         = ec_load_site_contracts();
-$boot_ms        = ( $loader_us + ec_sc_cpu_us() - $started ) / 1000;
-printf( "INFO: loader + Artist and Events contracts: %.3f ms CPU (%s bytecode)\n", $boot_ms, $warm ? 'warm' : 'cold' );
+$contracts_us   = ec_sc_cpu_us() - $started;
+ec_sc_check( count( $GLOBALS['ec_sc_hooks'] ) === $hooks_before && array_sum( array_map( 'count', $GLOBALS['ec_sc_filters'] ) ) === $filters_before, 'Loading the contracts registers no hooks (no render, admin, asset or cron work).' );
+$started = ec_sc_cpu_us();
+require_once $publisher_file;
+ec_schedule_site_ability_publication_on_cron(); // Ordinary wp_loaded callback.
+$boot_ms = ( $loader_us + $contracts_us + ec_sc_cpu_us() - $started ) / 1000;
+printf( "INFO: contracts + ability publisher boot: %.3f ms CPU (%s owner bytecode)\n", $boot_ms, $warm ? 'warm' : 'cold' );
 if ( $warm ) {
 	ec_sc_check( $boot_ms < 1.0, 'Combined loader and contract boot takes under 1 ms.' );
 } else {
@@ -305,7 +315,23 @@ ec_sc_check( ! class_exists( 'ExtraChillEvents', false ) && ! defined( 'EXTRACHI
 foreach ( array( 'extrachill_events_get_event_scene_term', 'extrachill_events_event_scene_city', 'extrachill_events_get_event_timing', 'extrachill_events_artist_home_city', 'extrachill_events_artist_home_city_for_term', 'extrachill_events_submit_url', 'extrachill_events_concert_stats', 'extrachill_events_public_venue' ) as $fn ) {
 	ec_sc_check( function_exists( $fn ), "Contract defines {$fn}() on a blog without extrachill-events." );
 }
-ec_sc_check( count( $GLOBALS['ec_sc_hooks'] ) === $hooks_before && array_sum( array_map( 'count', $GLOBALS['ec_sc_filters'] ) ) === $filters_before, 'Loading the contracts registers no hooks (no render, admin, asset or cron work).' );
+
+// Route ownership resolves without loading either owner's main plugin file.
+add_filter( 'ec_site_contracts', static function ( array $contracts ): array {
+	$contracts['docs']['routes'][] = '/registry-smoke/';
+	return $contracts;
+} );
+ec_sc_check( 'docs' === ec_get_route_site_affinity( '/registry-smoke/test' ), 'The filtered contract declarations supply route prefixes.' );
+ec_sc_check( 'shop' === ec_get_route_site_affinity( '/extrachill/v1/events/tickets/checkout/session' ), 'Shop checkout takes precedence over the Events family.' );
+ec_sc_check( 'events' === ec_get_route_site_affinity( '/extrachill/v1/events/tickets/42/go' ), 'Non-checkout event ticket routes still belong to Events.' );
+$routes = json_decode( file_get_contents( __DIR__ . '/fixtures/route-affinity-snapshot.json' ), true, 512, JSON_THROW_ON_ERROR )['routes'];
+$mismatches = array();
+foreach ( $routes as $route => $owner ) {
+	if ( $owner !== ec_get_route_site_affinity( $route ) ) {
+		$mismatches[] = $route;
+	}
+}
+ec_sc_check( 186 === count( $routes ) && ! $mismatches, 'All 186 production routes retain their affinity. Mismatches: ' . implode( ', ', $mismatches ) );
 
 // ---- Double load is a no-op.
 ec_sc_check( $expected === ec_load_site_contracts(), 'Running the loader again is a no-op.' );

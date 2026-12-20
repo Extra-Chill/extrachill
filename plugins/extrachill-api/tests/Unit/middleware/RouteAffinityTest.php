@@ -146,13 +146,11 @@ class Route_AffinityTest extends WP_UnitTestCase {
 
 	/** Site-scoped handlers use their registered owner runtime. */
 	public function test_api_owned_site_scoped_route_affinity() {
-		$map = extrachill_api_add_artist_route_affinity( array() );
-
-		$this->assertSame( 'artist', $map['/extrachill/v1/admin/artist-relationships'] );
-		$this->assertSame( 'events', $map['/extrachill/v1/event-submissions'] );
-		$this->assertSame( 'events', $map['/extrachill/v1/partner/'] );
-		$this->assertSame( 'studio', $map['/extrachill/v1/giveaway/'] );
-		$this->assertSame( 'studio', $map['/extrachill/v1/instagram/'] );
+		$this->assertSame( 'artist', ec_get_route_site_affinity( '/extrachill/v1/admin/artist-relationships' ) );
+		$this->assertSame( 'events', ec_get_route_site_affinity( '/extrachill/v1/event-submissions' ) );
+		$this->assertSame( 'events', ec_get_route_site_affinity( '/extrachill/v1/partner/events' ) );
+		$this->assertSame( 'studio', ec_get_route_site_affinity( '/extrachill/v1/giveaway/run' ) );
+		$this->assertSame( 'studio', ec_get_route_site_affinity( '/extrachill/v1/instagram/resolve' ) );
 	}
 
 	/**
