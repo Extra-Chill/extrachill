@@ -42,6 +42,19 @@ A contract is loaded into every request on every site, so it must stay inert and
 
 The owning plugin keeps its original function names working on its home blog. It moves the bodies into the contract and `require_once`s the contract from the files that used to declare them.
 
+## Raw blog switch ratchet
+
+New cross-site reads go through the owner's contract; the ratchet test enforces it. It compares direct `switch_to_blog()` calls per PHP file under `plugins/*/` and `themes/*/`, excluding `vendor/`, `node_modules/`, `tests/`, and `build/`. A higher count or a call in a new file fails. The [baseline fixture](../tests/fixtures/switch-to-blog-baseline.json) lists the exact file exceptions and why they are allowed: the switch primitive and guard, contract plumbing and helpers, per-site maintenance CLI, and configuration reads. Don't add an exception to bypass a contract migration.
+
+A lower count also fails until the baseline records the removal. From the monorepo root, run:
+
+```sh
+php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php --update
+php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php
+```
+
+Commit the updated baseline with the removal. `--update` will not accept higher counts.
+
 ## The Events contract: `extrachill-events/contract.php`
 
 Owner: `extrachill-events`. The registry entry is `events => [ 'plugin' => 'extrachill-events', 'file' => 'contract.php' ]`.
