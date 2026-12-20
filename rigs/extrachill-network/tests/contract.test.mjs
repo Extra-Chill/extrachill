@@ -527,6 +527,15 @@ try {
     assert.equal(step?.command, 'wordpress.browser-actions', `venue-starts-selling includes ${id}`);
     if (id !== 'member-denied-finances') assert.ok(!step.args.some((arg) => arg.startsWith('auth=')), `${id} uses the public UI`);
   }
+  const signupAndClaim = sellingSteps.find((step) => step.metadata.step === 'register-and-claim');
+  const claimActions = JSON.parse(signupAndClaim.args.find((arg) => arg.startsWith('steps-json=')).slice('steps-json='.length));
+  const archive = claimActions.findIndex((action) => action.kind === 'navigate' && action.url.endsWith('/venue/signal-room-fixture/'));
+  assert.ok(archive >= 0, 'claim starts from the venue archive');
+  const entry = claimActions.findIndex((action, index) => index > archive && action.kind === 'click');
+  assert.deepEqual(claimActions[entry], { kind: 'click', selector: '[data-venue-workspace-action] a' }, 'click the always-visible archive CTA directly');
+  assert.equal(claimActions[entry + 1]?.kind, 'waitFor');
+  assert.equal(claimActions[entry + 1]?.selector, '#venue-claim-select', 'wait for the claimant form, not the staff queue');
+
   const sellingMounts = venueSelling.inputs.mounts.filter((mount) => mount.metadata?.journey === 'venue-starts-selling');
   assert.ok(sellingMounts.some((mount) => mount.source.endsWith('/ticket-night/stripe.php') && mount.mode === 'readonly'));
 
