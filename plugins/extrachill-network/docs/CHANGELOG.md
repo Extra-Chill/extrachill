@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.59.2] - 2026-12-20
+
+### Fixed
+- cache legacy redirects that replace 404s
+
 ## [2.59.1] - 2026-12-20
 
 ### Changed
