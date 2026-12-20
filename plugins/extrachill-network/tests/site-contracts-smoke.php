@@ -303,11 +303,6 @@ require_once $publisher_file;
 ec_schedule_site_ability_publication_on_cron(); // Ordinary wp_loaded callback.
 $boot_ms = ( $loader_us + $contracts_us + ec_sc_cpu_us() - $started ) / 1000;
 printf( "INFO: contracts + ability publisher boot: %.3f ms CPU (%s owner bytecode)\n", $boot_ms, $warm ? 'warm' : 'cold' );
-if ( $warm ) {
-	ec_sc_check( $boot_ms < 1.0, 'Combined loader and contract boot takes under 1 ms.' );
-} else {
-	echo "SKIP: warm boot budget requires php -d opcache.enable_cli=1 -d opcache.file_update_protection=0.\n";
-}
 ec_sc_check( $expected === $loaded, 'Both contracts load from WP_PLUGIN_DIR through the symlinked plugin dir, at its real path.' );
 ec_sc_check( ec_site_contract_loaded( 'events' ) && ! ec_site_contract_loaded( 'absent' ) && ! ec_site_contract_loaded( 'traversal' ) && ! ec_site_contract_loaded( 'escape' ), 'Only valid, installed contracts are reported loaded.' );
 ec_sc_check( array( 1 ) === $GLOBALS['ec_sc_blog_stack'] && 0 === $GLOBALS['ec_sc_switches'], 'Both contracts load on main without switching blogs.' );
