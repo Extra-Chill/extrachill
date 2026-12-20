@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.94.2] - 2026-12-20
+
+### Fixed
+- guard events-contract calls so deploy order cannot fatal
+
 ## [0.94.1] - 2026-12-20
 
 ### Fixed
