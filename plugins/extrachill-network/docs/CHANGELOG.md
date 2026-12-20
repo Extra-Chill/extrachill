@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.59.4] - 2026-12-20
+
+### Fixed
+- count wrapper calls in the blog switch ratchet
+
 ## [2.59.3] - 2026-12-20
 
 ### Fixed
