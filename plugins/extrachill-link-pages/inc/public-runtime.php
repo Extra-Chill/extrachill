@@ -353,13 +353,22 @@ function ec_resolve_link_page_public_query() {
 		status_header( 500 );
 		return;
 	}
+	$non_singular_flags = array( 'is_home', 'is_front_page', 'is_page', 'is_archive', 'is_posts_page', 'is_search', 'is_feed', 'is_paged', 'is_attachment', 'is_privacy_policy' );
 	if ( ! $resolved ) {
 		if ( $tab_path && function_exists( 'is_feed' ) && is_feed() ) {
 			return;
 		}
 		// Unknown slugs are a real 404, never a (browser-cached) redirect home:
 		// the slug may be claimed later, and redirect-to-home is a soft 404.
-		$wp_query->is_404 = true;
+		if ( is_object( $wp_query ) && method_exists( $wp_query, 'set_404' ) ) {
+			$wp_query->set_404();
+		} else {
+			// Standalone query stubs lack the core method.
+			foreach ( $non_singular_flags as $flag ) {
+				$wp_query->{$flag} = false;
+			}
+			$wp_query->is_404 = true;
+		}
 		status_header( 404 );
 		nocache_headers();
 		return;
@@ -416,8 +425,8 @@ function ec_resolve_link_page_public_query() {
 	// The request may have parsed as the blog home (no rewrite rule matches
 	// the bare slug on a dedicated site); clear every non-singular flag so
 	// is_home()/is_front_page() do not misreport the resolved Link Page.
-	foreach ( array( 'is_home', 'is_front_page', 'is_page', 'is_archive', 'is_posts_page', 'is_search', 'is_feed', 'is_paged', 'is_attachment', 'is_privacy_policy' ) as $ec_link_page_flag ) {
-		$wp_query->{$ec_link_page_flag} = false;
+	foreach ( $non_singular_flags as $flag ) {
+		$wp_query->{$flag} = false;
 	}
 	$wp_query->query_vars['name']      = $slug;
 	$wp_query->query_vars['post_type'] = ec_link_page_post_type( get_current_blog_id() );
