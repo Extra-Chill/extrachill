@@ -26,7 +26,7 @@ const EC_NEWS_WIRE_TOPIC_TAXONOMY = 'wire_topic';
 const EC_NEWS_WIRE_TOPIC_SEED_OPTION = 'ec_news_wire_topic_terms_seeded';
 
 /** Bump when the seeded topic list changes. */
-const EC_NEWS_WIRE_TOPIC_SEED_VERSION = '1';
+const EC_NEWS_WIRE_TOPIC_SEED_VERSION = '2';
 
 /**
  * Seeded wire_topic terms, slug => name.
@@ -40,6 +40,7 @@ function ec_news_wire_seed_topics() {
 		'tours'     => __( 'Tours', 'extrachill' ),
 		'industry'  => __( 'Industry', 'extrachill' ),
 		'scene'     => __( 'Scene', 'extrachill' ),
+		'pulse'     => __( 'Pulse', 'extrachill' ),
 	);
 }
 

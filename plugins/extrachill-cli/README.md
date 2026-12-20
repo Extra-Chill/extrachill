@@ -83,6 +83,17 @@ Running either command group against another network site exits with the exact
 owner URL. If the owner plugin is inactive or incomplete on that site, the
 command exits with an owner-plugin capability error.
 
+### Pulse chart snapshots
+
+News Wire owns both Pulse commands. `sources` lists the configured charts;
+`snapshot --dry-run` fetches and validates them without writing or pruning.
+Omit `--dry-run` to store today's snapshot and apply retention.
+
+```bash
+wp --url=https://wire.extrachill.com extrachill pulse sources
+wp --url=https://wire.extrachill.com extrachill pulse snapshot --dry-run
+```
+
 ### Venue booking contacts
 
 `wp extrachill venues booking-contact` is a thin adapter over the

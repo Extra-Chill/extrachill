@@ -167,8 +167,8 @@ nwm_expect( true === $taxonomy['args']['hierarchical'] && true === $taxonomy['ar
 nwm_expect( 'news/topic' === $taxonomy['args']['rewrite']['slug'], 'wire_topic archives live at /news/topic/.' );
 
 $seeded = array_keys( $GLOBALS['nwm_terms']['wire_topic'] ?? array() );
-nwm_expect( array( 'festivals', 'releases', 'tours', 'industry', 'scene' ) === $seeded, 'Seed topics are created.' );
-nwm_expect( '1' === get_option( 'ec_news_wire_topic_terms_seeded' ), 'Seeding records its version.' );
+nwm_expect( array( 'festivals', 'releases', 'tours', 'industry', 'scene', 'pulse' ) === $seeded, 'Seed topics are created.' );
+nwm_expect( '2' === get_option( 'ec_news_wire_topic_terms_seeded' ), 'Seeding records its version.' );
 $GLOBALS['nwm_terms']['wire_topic'] = array();
 ec_news_wire_maybe_seed_topic_terms();
 nwm_expect( array() === $GLOBALS['nwm_terms']['wire_topic'], 'Seeding runs once per version.' );

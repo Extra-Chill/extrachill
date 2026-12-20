@@ -32,7 +32,7 @@ function ec_news_wire_register_ability_category() {
 		'extrachill-news-wire',
 		array(
 			'label'       => __( 'Extra Chill News Wire', 'extrachill' ),
-			'description' => __( 'Public News Wire activity projections.', 'extrachill' ),
+			'description' => __( 'News Wire activity projections and operator tools.', 'extrachill' ),
 		)
 	);
 }

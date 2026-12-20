@@ -46,6 +46,12 @@ The build artifact is `build/extrachill-news-wire.zip`.
 3. Assign festival and location terms using the taxonomy metaboxes
 4. Set featured images and excerpts for optimal display
 
+### Pulse chart snapshots
+
+On Wire (blog 11), Pulse stores daily public chart snapshots and keeps entries
+through the day that is 400 days old. It does not publish rankings or stories.
+See [Pulse operations](docs/pulse.md) for chart configuration and manual runs.
+
 ### Frontend Display
 - **Archive**: Visit `/festival-wire/` for the complete Festival Wire archive
 - **Single Posts**: Individual festival wire posts display with enhanced metadata

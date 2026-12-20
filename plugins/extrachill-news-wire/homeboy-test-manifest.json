@@ -28,6 +28,9 @@
     "tests/smoke-news-wire-redirects.php": {
       "environment": "standalone-php"
     },
+    "tests/smoke-pulse.php": {
+      "environment": "standalone-php"
+    },
     "tests/smoke-news-wire-migration.php": {
       "environment": "standalone-php"
     }

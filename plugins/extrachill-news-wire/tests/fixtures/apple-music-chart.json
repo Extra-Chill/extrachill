@@ -1,0 +1,8 @@
+{
+  "feed": {
+    "results": [
+      { "artistName": "Beyoncé", "name": "Track One", "id": "100001", "kind": "songs" },
+      { "artistName": "Guns N’ Roses", "name": "Track Two", "id": "100002", "kind": "songs" }
+    ]
+  }
+}

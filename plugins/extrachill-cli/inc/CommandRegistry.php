@@ -107,6 +107,9 @@ class CommandRegistry {
 			'extrachill content photo-contest'            => Commands\Content\PhotoContestCommand::class,
 			'extrachill content adventure'                => Commands\Content\AdventureCommand::class,
 
+			// News Wire commands — run with --url to bootstrap the Wire site.
+			'extrachill pulse'                            => Commands\Pulse\PulseCommand::class,
+
 			// Tools commands.
 			'extrachill tools qr'                         => Commands\Tools\QRCodeCommand::class,
 

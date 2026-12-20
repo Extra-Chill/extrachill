@@ -31,6 +31,8 @@ require_once FESTIVAL_WIRE_INCLUDE_DIR . 'festival-metadata.php';
 require_once FESTIVAL_WIRE_INCLUDE_DIR . 'entity-notifications.php';
 require_once FESTIVAL_WIRE_INCLUDE_DIR . 'recent-activity-ability.php';
 require_once FESTIVAL_WIRE_INCLUDE_DIR . 'stories-abilities.php';
+require_once FESTIVAL_WIRE_INCLUDE_DIR . 'pulse/snapshots.php';
+register_deactivation_hook( __FILE__, 'ExtraChill\\NewsWire\\Pulse\\unschedule_snapshot' );
 require_once FESTIVAL_WIRE_INCLUDE_DIR . 'theme-integration.php';
 require_once FESTIVAL_WIRE_INCLUDE_DIR . 'core/breadcrumbs.php';
 require_once FESTIVAL_WIRE_INCLUDE_DIR . 'core/post-meta.php';
