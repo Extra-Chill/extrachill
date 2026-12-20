@@ -2,6 +2,11 @@
 
 All notable changes to this project will be documented in this file.
 
+## [1.18.0] - 2026-12-20
+
+### Added
+- artist site contract
+
 ## [1.17.2] - 2026-12-17
 
 ### Fixed
