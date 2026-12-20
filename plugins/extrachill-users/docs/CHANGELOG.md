@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.94.0] - 2026-12-20
+
+### Added
+- artist site contract
+
 ## [0.93.0] - 2026-12-19
 
 ### Added
