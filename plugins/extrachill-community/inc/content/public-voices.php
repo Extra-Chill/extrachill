@@ -255,8 +255,8 @@ function extrachill_community_resolve_public_voice( $reference ) {
 		$response = extrachill_events_public_venue( $id );
 		if ( null !== $response ) {
 			$name       = $response['name'];
-			$url        = esc_url_raw( (string) ( $response['link'] ?? '' ) );
-			$avatar_url = esc_url_raw( (string) ( $response['avatar_url'] ?? '' ) );
+			$url        = esc_url_raw( $response['link'] );
+			$avatar_url = esc_url_raw( $response['avatar_url'] );
 			if ( '' !== sanitize_text_field( wp_strip_all_tags( (string) $name ) ) && '' !== $url ) {
 				$identity = array(
 					'reference'  => $reference,
