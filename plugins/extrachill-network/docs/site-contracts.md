@@ -52,7 +52,7 @@ The owning plugin keeps its original function names working on its home blog. It
 
 ## Raw blog switch ratchet
 
-New cross-site reads go through the owner's contract; the ratchet test enforces it. It compares direct `switch_to_blog()` calls per PHP file under `plugins/*/` and `themes/*/`, excluding `vendor/`, `node_modules/`, `tests/`, and `build/`. A higher count or a call in a new file fails. The [baseline fixture](../tests/fixtures/switch-to-blog-baseline.json) lists the exact file exceptions and why they are allowed: the switch primitive and guard, contract plumbing and helpers, per-site maintenance CLI, and configuration reads. Don't add an exception to bypass a contract migration.
+New cross-site reads go through the owner's contract; the ratchet test enforces it. It compares the combined count of unqualified `switch_to_blog()` and `ec_with_blog()` calls per PHP file under `plugins/*/` and `themes/*/`, excluding `vendor/`, `node_modules/`, `tests/`, and `build/`. It counts calls, not mentions in comments, docblocks, or strings, and not declarations or method calls. Replacing a raw switch with `ec_with_blog()` does not lower the count. A higher count or a call in a new file fails. The [baseline fixture](../tests/fixtures/switch-to-blog-baseline.json) lists the exact file exceptions and why they are allowed: the switch primitive and guard, contract plumbing and helpers, per-site maintenance CLI, and configuration reads. Don't add an exception to bypass a contract migration.
 
 A lower count also fails until the baseline records the removal. From the monorepo root, run:
 
