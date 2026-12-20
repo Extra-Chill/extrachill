@@ -68,20 +68,26 @@ function ec_handle_legacy_path_redirects() {
 	// Archive root (/festival-wire or /festival-wire/) has no slug to validate;
 	// forward to whichever wire archive is canonical right now.
 	if ( '' === $slug ) {
-		wp_safe_redirect( ec_get_legacy_wire_archive_url( $wire_url ), 301 );
-		exit;
+		$target_url = ec_get_legacy_wire_archive_url( $wire_url );
+	} else {
+		$target = ec_resolve_festival_wire_target( $slug );
+
+		// Unresolved slugs should 404 here instead of forwarding to a 404 on wire.
+		if ( null === $target ) {
+			return;
+		}
+
+		$target_url = ec_build_legacy_wire_post_url( $wire_url, $target['post_type'], $target['slug'] );
 	}
 
-	$target = ec_resolve_festival_wire_target( $slug );
-
-	// Neither the requested slug nor a cleaned variant resolves to a published
-	// post on wire. Fall through and let the request 404 naturally rather than
-	// forwarding garbage to a guaranteed 404 on the subsite.
-	if ( null === $target ) {
-		return;
+	if ( is_404() && ! is_user_logged_in() ) {
+		// Replace the 404 cache policy now that the wire destination is known.
+		header_remove( 'Expires' );
+		header_remove( 'Pragma' );
+		header( 'Cache-Control: public, max-age=600' );
 	}
 
-	wp_safe_redirect( ec_build_legacy_wire_post_url( $wire_url, $target['post_type'], $target['slug'] ), 301 );
+	wp_safe_redirect( $target_url, 301 );
 	exit;
 }
 

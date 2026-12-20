@@ -19,7 +19,6 @@ const EXTRACHILL_API_BOOKING_MAX_FILES           = 5;
 const EXTRACHILL_API_BOOKING_MAX_FILE_BYTES      = 20 * MB_IN_BYTES;
 const EXTRACHILL_API_BOOKING_MAX_AGGREGATE_BYTES = 50 * MB_IN_BYTES;
 
-add_filter( 'ec_route_site_affinity_map', 'extrachill_api_add_booking_route_affinity' );
 add_filter( 'extrachill_api_route_affinity_signature_body', 'extrachill_api_booking_affinity_signature_body', 10, 2 );
 add_filter( 'extrachill_api_route_affinity_file_forward', 'extrachill_api_booking_affinity_file_forward', 10, 5 );
 add_filter( 'rest_post_dispatch', 'extrachill_api_booking_transport_error_headers', 20, 3 );
@@ -45,12 +44,6 @@ function extrachill_api_booking_transport_error_headers( $response, $server, $re
 	}
 
 	return $response;
-}
-
-/** Route booking inquiries to the Events site on a segment boundary. */
-function extrachill_api_add_booking_route_affinity( $affinity_map ) {
-	$affinity_map['/extrachill/v1/venues/'] = 'events';
-	return $affinity_map;
 }
 
 /** Register the protected public facade. */

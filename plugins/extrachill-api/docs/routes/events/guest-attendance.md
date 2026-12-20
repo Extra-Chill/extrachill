@@ -30,7 +30,7 @@ Both abilities are `show_in_rest: false`; these routes are their only public bou
 | `turnstile_response` | string | Yes in production | Consumed by admission, never forwarded. |
 | `blog_id` | integer | No | Defaults to the canonical Events site. |
 | `digest_opt_in` | boolean | No | Default `false`. Only an explicit `true` requests the digest. |
-| `analytics_context` | string | No | `partner_rsvp` attribution only. |
+| `analytics_context` | string | No | Optional `partner_rsvp` or `ticket_click` attribution. |
 | `referrer` | string | No | External referrer URL for attribution. |
 | `utm` | object | No | Only `utm_*` keys are forwarded, as sanitized text. |
 
@@ -39,7 +39,7 @@ Both abilities are `show_in_rest: false`; these routes are their only public bou
 | --- | --- | --- | --- |
 | `id` | integer (path) | Yes | Event post ID. Forwarded as `event_id`. |
 | `blog_id` | integer | No | Defaults to the canonical Events site. |
-| `analytics_context` | string | No | `partner_rsvp` attribution only. |
+| `analytics_context` | string | No | Optional `partner_rsvp` or `ticket_click` attribution. |
 
 ## Responses
 `guest-attendance` success is always opaque:

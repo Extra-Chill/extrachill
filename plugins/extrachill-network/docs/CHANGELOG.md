@@ -1,5 +1,20 @@
 # Changelog
 
+## [2.59.3] - 2026-12-20
+
+### Fixed
+- keep boot timing informational and fix the CLI probe
+
+## [2.59.2] - 2026-12-20
+
+### Fixed
+- cache legacy redirects that replace 404s
+
+## [2.59.1] - 2026-12-20
+
+### Changed
+- centralize route and ability ownership in site contracts
+
 ## [2.59.0] - 2026-12-20
 
 ### Added

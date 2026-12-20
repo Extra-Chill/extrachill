@@ -56,6 +56,13 @@ if ( defined( 'EXTRACHILL_ARTIST_PLATFORM_CONTRACT_FILE' ) ) {
 }
 define( 'EXTRACHILL_ARTIST_PLATFORM_CONTRACT_FILE', __FILE__ );
 
+if ( ! defined( 'EXTRACHILL_ARTIST_PLATFORM_CONTRACT_ROUTES' ) ) {
+	define(
+		'EXTRACHILL_ARTIST_PLATFORM_CONTRACT_ROUTES',
+		array( '/extrachill/v1/artists/', '/extrachill/v1/admin/artist-relationships' )
+	);
+}
+
 if ( ! defined( 'EC_ARTIST_IDENTITY_CACHE_GROUP' ) ) {
 	define( 'EC_ARTIST_IDENTITY_CACHE_GROUP', 'ec_artist_identity' );
 }

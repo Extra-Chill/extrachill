@@ -23,22 +23,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-const EXTRACHILL_API_WHERE_TO_PLAY_ROUTE   = '/extrachill/v1/where-to-play';
 const EXTRACHILL_API_WHERE_TO_PLAY_ABILITY = 'extrachill/booking-intel-query';
 
-add_filter( 'ec_route_site_affinity_map', 'extrachill_api_add_where_to_play_route_affinity' );
 add_action( 'extrachill_api_register_routes', 'extrachill_api_register_where_to_play_route' );
-
-/**
- * Give the lookup route events-site affinity.
- *
- * @param array $affinity_map Route prefix to site key map.
- * @return array
- */
-function extrachill_api_add_where_to_play_route_affinity( $affinity_map ) {
-	$affinity_map[ EXTRACHILL_API_WHERE_TO_PLAY_ROUTE ] = 'events';
-	return $affinity_map;
-}
 
 /** Register the lookup adapter. */
 function extrachill_api_register_where_to_play_route() {

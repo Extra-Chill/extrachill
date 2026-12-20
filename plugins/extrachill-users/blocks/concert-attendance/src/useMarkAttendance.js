@@ -19,7 +19,7 @@
  *   const result = await mark( { eventId, blogId, source } );
  *   // result === { marked: bool, changed: bool, first_mark: bool, count: number, count_label: string }
  *   // source: 'button' (default) or 'intent' when resuming a pre-login
- *   // continuation. Optional analyticsContext attributes a partner RSVP.
+ *   // continuation. Optional analyticsContext attributes a partner RSVP or ticket click.
  *   // Both are analytics only; the write is identical.
  *
  * The hook owns ONLY the network write + its in-flight / error state. The

@@ -301,13 +301,20 @@ function ec_users_deliver_guest_show_reminder( int $user_id, int $event_id, int 
  * handles the guest mark. The filter lets the composition (and tests) supply
  * the city.
  *
+ * The contract call is guarded so a deploy that lands this plugin before the
+ * extrachill-events / extrachill-network releases defining the contract cannot
+ * fatal (Extra-Chill/extrachill#2713): the resolved city is null and the
+ * filter still runs.
+ *
  * @param int $event_id Event post ID.
  * @param int $blog_id  Events blog ID.
  * @return array{slug:string,name:string}|null
  */
 function ec_users_guest_attendance_digest_city( int $event_id, int $blog_id ): ?array {
-	$scene = extrachill_events_event_scene_city( $event_id, $blog_id );
-	$city  = null === $scene ? null : array(
+	$scene = function_exists( 'extrachill_events_event_scene_city' )
+		? extrachill_events_event_scene_city( $event_id, $blog_id )
+		: null;
+	$city  = ! is_array( $scene ) ? null : array(
 		'slug' => $scene['slug'],
 		'name' => $scene['name'],
 	);
@@ -364,7 +371,7 @@ function ec_users_guest_attendance_resend_key( int $user_id, int $event_id, int 
  *
  * @param int    $event_id Event post ID.
  * @param int    $blog_id  Requested blog ID, or zero for the canonical site.
- * @param string $context  Optional partner_rsvp attribution.
+ * @param string $context  Optional path attribution.
  * @return array{status:string}|WP_Error
  */
 function ec_users_record_guest_attendance_prompt( int $event_id, int $blog_id = 0, string $context = '' ) {
@@ -378,7 +385,7 @@ function ec_users_record_guest_attendance_prompt( int $event_id, int $blog_id = 
 		'blog_id'  => $blog_id,
 		'timing'   => ec_users_get_event_timing( $event_id, $blog_id ),
 	);
-	if ( 'partner_rsvp' === $context ) {
+	if ( in_array( $context, EC_USERS_ATTENDANCE_ANALYTICS_CONTEXTS, true ) ) {
 		$data['context'] = $context;
 	}
 	ec_users_emit_attendance_event( 'EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED', $data );
@@ -393,7 +400,7 @@ function ec_users_record_guest_attendance_prompt( int $event_id, int $blog_id = 
  * @param int    $event_id Event post ID.
  * @param int    $blog_id  Requested blog ID, or zero for the canonical site.
  * @param array  $args     Optional `digest_opt_in` (bool), `referrer` (string),
- *                         `utm` (array), `context` (partner_rsvp).
+ *                         `utm` (array), `context` (string) for analytics attribution.
  * @return array{status:string}|WP_Error
  */
 function ec_users_guest_mark_event( string $email, int $event_id, int $blog_id = 0, array $args = array() ) {
@@ -440,7 +447,7 @@ function ec_users_guest_mark_event( string $email, int $event_id, int $blog_id =
 	}
 
 	$digest_opt_in = ! empty( $args['digest_opt_in'] );
-	$context       = 'partner_rsvp' === ( $args['context'] ?? '' ) ? 'partner_rsvp' : '';
+	$context       = $args['context'] ?? '';
 
 	// Someone who already confirmed this show has nothing to confirm. Never
 	// tell the requester; just skip the pending record and the email.
@@ -465,7 +472,7 @@ function ec_users_guest_mark_event( string $email, int $event_id, int $blog_id =
 		'timing'        => ec_users_get_event_timing( $event_id, $blog_id ),
 		'digest_opt_in' => $digest_opt_in,
 	);
-	if ( '' !== $context ) {
+	if ( in_array( $context, EC_USERS_ATTENDANCE_ANALYTICS_CONTEXTS, true ) ) {
 		$submitted['context'] = $context;
 	}
 	ec_users_emit_attendance_event( 'EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED', $submitted );

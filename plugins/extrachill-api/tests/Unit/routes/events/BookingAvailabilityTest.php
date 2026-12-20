@@ -53,7 +53,7 @@ class Booking_AvailabilityTest extends WP_UnitTestCase {
 		$route  = $routes['/extrachill/v1/venues/(?P<venue>\d+)/booking-availability'][0];
 
 		$this->assertSame( 'extrachill_api_booking_availability_permission', $route['permission_callback'] );
-		$this->assertSame( 'events', extrachill_api_add_booking_route_affinity( array() )['/extrachill/v1/venues/'] );
+		$this->assertSame( 'events', ec_get_route_site_affinity( '/extrachill/v1/venues/42/booking-availability' ) );
 	}
 
 	/** The controlled Events dependency is resolvable but remains REST-hidden. */

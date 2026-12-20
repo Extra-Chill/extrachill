@@ -55,6 +55,10 @@ function ec_feature_ceilings() {
 		// Shared brand social accounts: admin-only until a review workflow
 		// exists for the team (the official accounts post immediately live).
 		'brand_socials' => 'admin',
+		// Footer "Online Now / Total Members" card: code is ready for
+		// everyone, but it starts at `admin` (see ec_feature_default_tiers())
+		// because the online count nearly always reads zero.
+		'online_stats'  => 'public',
 	);
 
 	/**
@@ -108,7 +112,14 @@ function ec_feature_default_tiers() {
 	 *
 	 * @param array<string,string> $defaults feature slug => starting tier.
 	 */
-	$defaults = apply_filters( 'ec_feature_default_tiers', array() );
+	$defaults = apply_filters(
+		'ec_feature_default_tiers',
+		array(
+			// Footer online-stats card stays hidden until an operator runs
+			// `wp extrachill features set online_stats public`.
+			'online_stats' => 'admin',
+		)
+	);
 
 	return is_array( $defaults ) ? $defaults : array();
 }

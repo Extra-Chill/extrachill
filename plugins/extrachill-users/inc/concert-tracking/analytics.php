@@ -16,6 +16,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
+/** Supported values for the attendance analytics context, not authorization. */
+const EC_USERS_ATTENDANCE_ANALYTICS_CONTEXTS = array( 'partner_rsvp', 'ticket_click' );
+
 /**
  * Emit one attendance analytics event.
  *
@@ -64,7 +67,7 @@ function ec_users_emit_attendance_event( string $constant, array $event_data ): 
  * @param bool   $first_mark Whether this is the user's first-ever mark.
  * @param string $timing     upcoming|ongoing|past.
  * @param string $source     button|intent.
- * @param string $context    Optional partner_rsvp attribution (not authorization).
+ * @param string $context    Optional path attribution (not authorization).
  * @return string[] Constants emitted, in order (for tests and diagnostics).
  */
 function ec_users_record_attendance_transition( int $user_id, int $event_id, int $blog_id, bool $marked, bool $changed, bool $first_mark, string $timing, string $source, string $context = '' ): array {
@@ -75,7 +78,7 @@ function ec_users_record_attendance_transition( int $user_id, int $event_id, int
 	);
 	$emitted = array();
 
-	if ( 'partner_rsvp' === $context ) {
+	if ( in_array( $context, EC_USERS_ATTENDANCE_ANALYTICS_CONTEXTS, true ) ) {
 		$base['context'] = $context;
 	}
 

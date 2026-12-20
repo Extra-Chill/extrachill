@@ -163,7 +163,9 @@ try {
     assert.equal(plugin.activate, false, `${plugin.slug} must mount without wp-codebox's own activation; the rig activates plugins itself per-site`);
     assert.match(plugin.source, /^https:\/\//, `${plugin.slug} must default to a remote source`);
   }
-  assert.equal(withoutTheme.workflow.steps.length, 3 + 2 * topology.sites.length, 'network + per-site + report activation, assert, browser-probe-per-site (no theme step when extrachill_theme_source is unset)');
+  const deepProbeCount = topology.sites.reduce((count, site) => count + (site.probes?.length ?? 0), 0);
+  // Gate: PHP error log reset, cache purge, fixture seed, probes, fatal scan.
+  assert.equal(withoutTheme.workflow.steps.length, 3 + 2 * topology.sites.length + 4 + deepProbeCount, 'network + per-site + report activation, assert, gate reset + purge + seed, browser-probe-per-site, deep probes, fatal scan (no theme step when extrachill_theme_source is unset)');
   // Each site activates in its own PHP request: activating every site in one
   // process left Co-Authors Plus (extrachill.com) hooked but uninitialised
   // when WooCommerce's activation saved its Shop page on shop.extrachill.com.
@@ -299,6 +301,8 @@ try {
   assert.equal(kinds[kinds.indexOf('extrachill-network-assertion')], 'extrachill-network-assertion');
   assert.ok(firstJourneyIndex > kinds.indexOf('extrachill-network-assertion'), 'journeys run after activation and the per-site assertion');
   assert.ok(!kinds.includes('extrachill-network-baseline-page-load'), 'journey runs skip the gate-only homepage probes');
+  assert.ok(!kinds.some((kind) => kind.startsWith('extrachill-network-gate-') || kind === 'extrachill-network-deep-page-load'), 'journey runs skip the gate fixture, deep probes and fatal scan');
+  assert.ok(!withJourney.inputs.mounts.some((mount) => mount.metadata?.kind?.startsWith('extrachill-network-gate-')), 'journey runs do not mount the gate PHP error log');
   const gradeIndex = kinds.lastIndexOf('journey-grade');
   assert.ok(gradeIndex > firstJourneyIndex, 'grade runs after the journey steps');
   for (let i = firstJourneyIndex + 1; i < gradeIndex; ++i) {
@@ -527,6 +531,15 @@ try {
     assert.equal(step?.command, 'wordpress.browser-actions', `venue-starts-selling includes ${id}`);
     if (id !== 'member-denied-finances') assert.ok(!step.args.some((arg) => arg.startsWith('auth=')), `${id} uses the public UI`);
   }
+  const signupAndClaim = sellingSteps.find((step) => step.metadata.step === 'register-and-claim');
+  const claimActions = JSON.parse(signupAndClaim.args.find((arg) => arg.startsWith('steps-json=')).slice('steps-json='.length));
+  const archive = claimActions.findIndex((action) => action.kind === 'navigate' && action.url.endsWith('/venue/signal-room-fixture/'));
+  assert.ok(archive >= 0, 'claim starts from the venue archive');
+  const entry = claimActions.findIndex((action, index) => index > archive && action.kind === 'click');
+  assert.deepEqual(claimActions[entry], { kind: 'click', selector: '[data-venue-workspace-action] a' }, 'click the always-visible archive CTA directly');
+  assert.equal(claimActions[entry + 1]?.kind, 'waitFor');
+  assert.equal(claimActions[entry + 1]?.selector, '#venue-claim-select', 'wait for the claimant form, not the staff queue');
+
   const sellingMounts = venueSelling.inputs.mounts.filter((mount) => mount.metadata?.journey === 'venue-starts-selling');
   assert.ok(sellingMounts.some((mount) => mount.source.endsWith('/ticket-night/stripe.php') && mount.mode === 'readonly'));
 

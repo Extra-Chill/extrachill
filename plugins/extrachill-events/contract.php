@@ -34,6 +34,21 @@ if ( defined( 'EXTRACHILL_EVENTS_CONTRACT_FILE' ) ) {
 }
 define( 'EXTRACHILL_EVENTS_CONTRACT_FILE', __FILE__ );
 
+if ( ! defined( 'EXTRACHILL_EVENTS_CONTRACT_ROUTES' ) ) {
+	define(
+		'EXTRACHILL_EVENTS_CONTRACT_ROUTES',
+		array(
+			'/extrachill/v1/events/',
+			'/extrachill/v1/event-submissions',
+			'/extrachill/v1/partner/',
+			'/extrachill/v1/event-source/',
+			'/extrachill/v1/where-to-play',
+			'/extrachill/v1/local-scene-digest/unsubscribe',
+			'/extrachill/v1/venues/',
+		)
+	);
+}
+
 /*
  * Query-string arg names that carry submit prefill, keyed by prefill field.
  *

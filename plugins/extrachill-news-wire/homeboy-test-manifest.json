@@ -13,7 +13,7 @@
     "tests/smoke-festival-wire-filters.php": {
       "environment": "standalone-php"
     },
-    "tests/smoke-festival-wire-notifications.php": {
+    "tests/smoke-entity-notifications.php": {
       "environment": "standalone-php"
     },
     "tests/smoke-stories-abilities.php": {

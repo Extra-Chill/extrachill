@@ -12,7 +12,7 @@ There are two ways in.
 
 ### Claim Your Venue
 
-If your venue is already listed on the [Events Calendar](https://events.extrachill.com/), you can claim it.
+If your venue is already listed on the [Events Calendar](https://events.extrachill.com/), open its page. The page has a prominent **Own or manage this venue?** box with the next step for claiming or managing it. If you're a venue owner or staff member, choose **Claim or request access**. You'll need an account; if you're signed out, choose **Sign in to claim or manage** first. You can also open [Venue settings](https://events.extrachill.com/venue-settings) to claim a venue.
 
 1. Log in and open [Venue settings](https://events.extrachill.com/venue-settings).
 2. Under **Claim your venue**, choose your venue from the list.

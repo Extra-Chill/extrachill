@@ -9,6 +9,10 @@
 
 // phpcs:disable WordPress.Security.EscapeOutput.ExceptionNotEscaped -- CLI assertions, not HTML output.
 
+if ( 'cli' !== PHP_SAPI && 'cli-server' !== PHP_SAPI ) {
+	exit;
+}
+
 define( 'ABSPATH', __DIR__ . '/' );
 define( 'OBJECT', 'OBJECT' );
 
@@ -63,6 +67,26 @@ $GLOBALS['nwr_posts']['festival_wire']['still-legacy'] = new WP_Post( 'still-leg
 $GLOBALS['nwr_posts']['news_wire']['moved-story']      = new WP_Post( 'moved-story', 'news_wire' );
 $GLOBALS['nwr_posts']['news_wire']['draft-story']      = new WP_Post( 'draft-story', 'news_wire', 'draft' );
 
+if ( 'cli-server' === PHP_SAPI ) {
+	function is_singular() { return false; }
+	function is_404() { return true; }
+	function is_user_logged_in() { return isset( $_COOKIE['nwr_logged_in'] ); }
+	function esc_url_raw( $value ) { return $value; }
+	function wp_unslash( $value ) { return $value; }
+	function wp_parse_url( $value, $component ) { return parse_url( $value, $component ); }
+	function home_url( $path ) { return 'https://wire.extrachill.com' . $path; }
+	function untrailingslashit( $value ) { return rtrim( $value, '/' ); }
+	function wp_safe_redirect( $target, $status ) { header( 'Location: ' . $target, true, $status ); }
+
+	// Simulate the headers queued by WordPress before template_redirect.
+	http_response_code( 404 );
+	header( 'Cache-Control: no-cache, must-revalidate, max-age=0, no-store, private' );
+	header( 'Expires: Wed, 11 Jan 1984 05:00:00 GMT' );
+	header( 'Pragma: no-cache' );
+	ec_news_wire_legacy_redirect();
+	return;
+}
+
 // Before migration: nothing changes.
 nwr_expect( null === ec_news_wire_resolve_legacy_redirect( '/festival-wire/still-legacy/' ), 'Published festival_wire posts are never redirected.' );
 nwr_expect( null === ec_news_wire_resolve_legacy_redirect( '/festival-wire/' ), 'Archive stays while festival_wire posts remain.' );
@@ -84,5 +108,38 @@ ec_news_wire_has_published_legacy_posts( true );
 nwr_expect( 'https://wire.extrachill.com/news/' === ec_news_wire_resolve_legacy_redirect( '/festival-wire/' ), 'Archive 301s to /news/ once empty.' );
 nwr_expect( 'https://wire.extrachill.com/news/page/3/' === ec_news_wire_resolve_legacy_redirect( '/festival-wire/page/3/' ), 'Archive pagination keeps its page.' );
 nwr_expect( 'https://wire.extrachill.com/news/' === ec_news_wire_archive_url(), 'Archive links point at /news/ once festival_wire is empty.' );
+
+// The CLI SAPI does not retain headers. Run this file as a router under the
+// PHP HTTP server so the assertion sees the real header()/header_remove() calls.
+// phpcs:ignore WordPress.PHP.DiscouragedPHPFunctions.system_calls_proc_open -- Standalone loopback test server.
+$server = proc_open( array( PHP_BINARY, '-S', '127.0.0.1:0', __FILE__ ), array( 2 => array( 'pipe', 'w' ) ), $pipes );
+nwr_expect( is_resource( $server ), 'Could not start the PHP HTTP test server.' );
+try {
+	stream_set_timeout( $pipes[2], 5 );
+	$startup = fgets( $pipes[2] );
+	nwr_expect( is_string( $startup ) && 1 === preg_match( '#http://127\.0\.0\.1:\d+#', $startup, $address ), 'Could not read the loopback server address.' );
+
+	$context = stream_context_create( array( 'http' => array( 'follow_location' => 0, 'ignore_errors' => true, 'timeout' => 5 ) ) );
+	$headers = get_headers( $address[0] . '/festival-wire/moved-story/', false, $context );
+	nwr_expect( is_array( $headers ) && 1 === preg_match( '#^HTTP/\S+ 301\b#', $headers[0] ), 'Migrated 404 must become a 301.' );
+	nwr_expect( in_array( 'Location: https://wire.extrachill.com/news/moved-story/', $headers, true ), '301 must point at the migrated permalink.' );
+	nwr_expect( array( 'Cache-Control: public, max-age=600' ) === array_values( preg_grep( '/^Cache-Control:/i', $headers ) ), '301 must replace the no-store policy with a single public cache policy.' );
+	nwr_expect( array() === preg_grep( '/^(Expires|Pragma):/i', $headers ), '301 must remove the 404 Expires and Pragma headers.' );
+
+	$missing = get_headers( $address[0] . '/festival-wire/unknown/', false, $context );
+	nwr_expect( is_array( $missing ) && 1 === preg_match( '#^HTTP/\S+ 404\b#', $missing[0] ) && 1 === count( preg_grep( '/^Cache-Control: .*no-store/i', $missing ) ), 'Unknown legacy paths must keep the uncacheable 404.' );
+
+	$query = get_headers( $address[0] . '/festival-wire/moved-story/?utm_source=sample', false, $context );
+	nwr_expect( is_array( $query ) && in_array( 'Location: https://wire.extrachill.com/news/moved-story/?utm_source=sample', $query, true ), 'Redirects must preserve the original query string.' );
+	nwr_expect( 1 === count( preg_grep( '/^Cache-Control: .*no-store/i', $query ) ), 'A query reflected into Location must not be made publicly cacheable.' );
+
+	stream_context_set_option( $context, array( 'http' => array( 'header' => 'Cookie: nwr_logged_in=1' ) ) );
+	$logged_in = get_headers( $address[0] . '/festival-wire/moved-story/', false, $context );
+	nwr_expect( is_array( $logged_in ) && 1 === preg_match( '#^HTTP/\S+ 301\b#', $logged_in[0] ) && 1 === count( preg_grep( '/^Cache-Control: .*no-store/i', $logged_in ) ), 'Logged-in requests must redirect without becoming publicly cacheable.' );
+} finally {
+	proc_terminate( $server );
+	fclose( $pipes[2] );
+	proc_close( $server );
+}
 
 print "News Wire redirects smoke test passed.\n";

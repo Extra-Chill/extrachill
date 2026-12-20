@@ -16,6 +16,29 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
+ * Whether the footer online-stats card is live for the current viewer.
+ *
+ * Gated by the `online_stats` rollout feature (ceiling `public`, starting
+ * tier `admin`). Fails closed when the gating primitive is unavailable.
+ *
+ * @return bool
+ */
+function extrachill_users_online_stats_enabled() {
+	return function_exists( 'ec_feature_available' ) && ec_feature_available( 'online_stats' );
+}
+
+/**
+ * Render the footer online-stats card when the `online_stats` feature is live.
+ */
+function extrachill_users_maybe_display_online_stats() {
+	if ( ! extrachill_users_online_stats_enabled() ) {
+		return;
+	}
+
+	extrachill_users_display_online_stats();
+}
+
+/**
  * Display online users stats widget.
  */
 function extrachill_users_display_online_stats() {
@@ -54,4 +77,4 @@ function extrachill_users_display_online_stats() {
 	</div>
 	<?php
 }
-add_action( 'extrachill_before_footer', 'extrachill_users_display_online_stats' );
+add_action( 'extrachill_before_footer', 'extrachill_users_maybe_display_online_stats' );

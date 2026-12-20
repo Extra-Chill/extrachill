@@ -7,6 +7,7 @@ parameters:
     scanFiles:
         - stubs/abilities-api.php
         - ../extrachill-artist-platform/contract.php
+        - ../extrachill-events/contract.php
         - ../extrachill-artist-platform/inc/core/artist-contract-cache-hooks.php
     excludePaths:
         analyse:
