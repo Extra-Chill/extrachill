@@ -12,16 +12,21 @@ require_once dirname( __DIR__, 3 ) . '/inc/core/VenueExpansionRunner.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/VenueDiscoveryAbilities.php';
 
 class VenueExpansionRunnerTest extends TestCase {
-	public function test_discovery_returns_the_matched_known_term_id(): void {
+	public function test_discovery_fallback_does_not_match_partial_names(): void {
 		$method = new \ReflectionMethod( VenueDiscoveryAbilities::class, 'findKnownVenueId' );
 
-		$this->assertSame( 55, $method->invoke( new VenueDiscoveryAbilities(), 'The Lizard Lounge Boston', array( 'lizard lounge' => 55 ) ) );
-	}
-
-	public function test_discovery_does_not_match_unrelated_venues_on_a_generic_word(): void {
-		$method = new \ReflectionMethod( VenueDiscoveryAbilities::class, 'findKnownVenueId' );
-
-		$this->assertSame( 0, $method->invoke( new VenueDiscoveryAbilities(), 'Copper Blues Rock Pub & Kitchen', array( 'the rock' => 9770 ) ) );
+		$this->assertSame(
+			0,
+			$method->invoke(
+				new VenueDiscoveryAbilities(),
+				'Richmond Music Hall',
+				array(
+					'city'  => 'Richmond',
+					'state' => 'VA',
+				),
+				array( 109817 => 'The Music Hall' )
+			)
+		);
 	}
 
 	public function test_custom_discovery_query_keeps_the_requested_city(): void {
