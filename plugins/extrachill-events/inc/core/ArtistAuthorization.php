@@ -33,7 +33,7 @@ class ArtistAuthorization {
 		if ( is_wp_error( $profile_id ) ) {
 			return $profile_id;
 		}
-		if ( ! function_exists( 'ec_get_artists_for_user' ) || ! in_array( $profile_id, array_map( 'intval', ec_get_artists_for_user( $user_id ) ), true ) ) {
+		if ( ! in_array( $user_id, ec_artist_active_member_ids( $profile_id ), true ) ) {
 			return $this->denied();
 		}
 		return true;
@@ -64,14 +64,8 @@ class ArtistAuthorization {
 		if ( $profile_id < 1 ) {
 			return new \WP_Error( 'invalid_canonical_artist', __( 'The canonical artist has no bound profile.', 'extrachill-events' ), array( 'status' => 409 ) );
 		}
-		switch_to_blog( $artist_blog_id );
-		try {
-			$profile = get_post( $profile_id );
-			$bound   = absint( get_post_meta( $profile_id, '_artist_term_id', true ) );
-		} finally {
-			restore_current_blog();
-		}
-		if ( ! $profile || 'artist_profile' !== $profile->post_type || 'publish' !== $profile->post_status || $bound !== $artist_term_id ) {
+		$profile = ec_artist_binding_read_profile( $profile_id, $artist_blog_id );
+		if ( empty( $profile ) || 'publish' !== $profile['status'] || absint( $profile['term_id'] ) !== $artist_term_id ) {
 			return new \WP_Error( 'invalid_canonical_artist', __( 'The artist profile binding is invalid.', 'extrachill-events' ), array( 'status' => 409 ) );
 		}
 		return $profile_id;

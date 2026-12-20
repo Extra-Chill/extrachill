@@ -123,7 +123,7 @@ function get_term_meta( int $term_id, string $key, bool $single ) {
 	return '';
 }
 
-function ec_get_artists_for_user( $user_id ): array {
+function ec_artist_profile_ids_for_member( $user_id ): array {
 	unset( $user_id );
 	return $GLOBALS['aic_artist_ids'];
 }

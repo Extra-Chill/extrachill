@@ -11,6 +11,14 @@
         ],
         "wordpress_runtime_php_version": "8.5",
         "wp_codebox_multisite": true,
+        "wp_codebox_extra_plugins": [
+          {
+            "source": "../extrachill-artist-platform",
+            "slug": "extrachill-artist-platform",
+            "pluginFile": "extrachill-artist-platform/contract.php",
+            "activate": false
+          }
+        ],
         "wp_codebox_phpunit_bootstrap_mode": "managed"
       }
     }
@@ -25,6 +33,7 @@
     "test": [
       "php tests/signed-token-smoke.php",
       "php tests/artist-claim-state-smoke.php",
+      "php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php",
       "php tests/frontend-path-resolver-smoke.php",
       "php tests/ad-policy-smoke.php",
       "php tests/comment-policy-smoke.php",

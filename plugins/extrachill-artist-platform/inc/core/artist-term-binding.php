@@ -4,9 +4,8 @@
  *
  * The lock-free read helpers ec_artist_binding_blog_ids(),
  * ec_artist_binding_read_term() and ec_artist_binding_read_profile() live in
- * extrachill-network (inc/core/artist-claim-state.php), shared with the
- * Events site (extrachill#2346). They call the cache invalidation helpers
- * below when this plugin holds the binding lock.
+ * the Artist Platform site contract, shared with the Events site. They still
+ * invalidate the corresponding caches when this plugin holds the binding lock.
  *
  * @package ExtraChillArtistPlatform
  */
@@ -336,46 +335,6 @@ function ec_artist_binding_flush_identity_changes() {
 	}
 	foreach ( $changes as $change ) {
 		ec_forget_artist_identity( (int) $change[0], (int) $change[1] );
-	}
-}
-
-/**
- * Invalidate profile caches before an authoritative locked read.
- *
- * @param int $profile_id    Artist profile post ID.
- * @param int $artist_blog_id Artist blog ID.
- * @return void
- */
-function ec_artist_binding_invalidate_profile_cache( $profile_id, $artist_blog_id ) {
-	if ( empty( $GLOBALS['ec_artist_binding_lock'] ) ) {
-		return;
-	}
-	switch_to_blog( $artist_blog_id );
-	try {
-		clean_post_cache( (int) $profile_id );
-		wp_cache_delete( (int) $profile_id, 'post_meta' );
-	} finally {
-		restore_current_blog();
-	}
-}
-
-/**
- * Invalidate term caches before an authoritative locked read.
- *
- * @param int $term_id      Artist term ID.
- * @param int $main_blog_id Main blog ID.
- * @return void
- */
-function ec_artist_binding_invalidate_term_cache( $term_id, $main_blog_id ) {
-	if ( empty( $GLOBALS['ec_artist_binding_lock'] ) ) {
-		return;
-	}
-	switch_to_blog( $main_blog_id );
-	try {
-		clean_term_cache( (int) $term_id, 'artist' );
-		wp_cache_delete( (int) $term_id, 'term_meta' );
-	} finally {
-		restore_current_blog();
 	}
 }
 

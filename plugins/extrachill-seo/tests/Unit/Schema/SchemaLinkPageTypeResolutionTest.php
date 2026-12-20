@@ -27,6 +27,13 @@ final class SchemaLinkPageTypeResolutionTest extends TestCase {
 		self::assertStringContainsString( 'is_singular( $link_page_type )', $source );
 	}
 
+	public function test_artist_schema_uses_contract_identity(): void {
+		$source = $this->source();
+		self::assertStringContainsString( "ec_get_artist_identity( array( 'profile_id' => \$artist_id ) )", $source );
+		self::assertStringContainsString( "\$identity['permalink'] . '#musicgroup'", $source );
+		self::assertStringNotContainsString( 'switch_to_blog(', $source );
+	}
+
 	public function test_legacy_post_type_literal_is_gone(): void {
 		$source = $this->source();
 

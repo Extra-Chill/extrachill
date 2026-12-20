@@ -67,6 +67,9 @@
             "runtime": "host"
           }
         ],
+        "wp_config_defines": {
+          "EC_LINK_PAGE_STORAGE_BLOG_ID": 1
+        },
         "validation_dependencies": [
           {
             "source_type": "github",
@@ -85,6 +88,7 @@
           "../extrachill-users",
           "../extrachill-api",
           "../extrachill-network",
+          "../extrachill-artist-platform",
           "../extrachill-events"
         ],
         "local_workspace_dependencies": [

@@ -5,7 +5,7 @@
 			artist-claim-cta-cross-site: the "Claim this artist" CTA on the
 			Events site with extrachill-artist-platform NOT loaded, as in
 			production. The claim state comes from the real extrachill-network
-			shared resolver (inc/core/artist-claim-state.php), in-process, with
+			shared Artist Platform site contract, in-process, with
 			only multisite storage faked and HTTP forbidden (extrachill#2346).
 			Its own suite, so no other test's ec_artist_claim_term_state() stub
 			can leak in.

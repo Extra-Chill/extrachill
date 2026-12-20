@@ -35,26 +35,7 @@ function ec_get_artists_for_user( $user_id = null, $admin_override = false ) {
 
 	// Admin override: return ALL artists (only for management contexts).
 	if ( $admin_override && user_can( $user_id, 'manage_options' ) ) {
-		$artist_blog_id = ec_get_blog_id( 'artist' );
-		if ( ! $artist_blog_id ) {
-			return array();
-		}
-
-		switch_to_blog( $artist_blog_id );
-		try {
-			$artist_posts = get_posts(
-				array(
-					'post_type'   => 'artist_profile',
-					'post_status' => 'publish',
-					'numberposts' => -1,
-					'fields'      => 'ids',
-				)
-			);
-
-			return $artist_posts;
-		} finally {
-			restore_current_blog();
-		}
+		return ec_artist_published_profile_ids();
 	}
 
 	// Default: return user's owned artists (for regular users and frontend admins).

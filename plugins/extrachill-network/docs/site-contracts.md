@@ -102,6 +102,23 @@ It compares against `current_time( 'mysql' )` on the Events blog. A missing row 
 | extrachill-artist-platform | `extrachill_artist_platform_where_to_play_city()` (`inc/home/where-to-play-link.php`) | `extrachill_events_artist_home_city_for_term()` |
 | extrachill-artist-platform | `ec_artist_shows_submit_url()` (`inc/artist-profiles/frontend/shows-section.php`) | `extrachill_events_submit_url()` |
 
+## The Artist contract: `extrachill-artist-platform/contract.php`
+
+The loader registers this contract as `artist`. Callers do not need Artist Platform active on their blog, but the plugin files must be installed. The public function names did not change.
+
+| Helper | Returns |
+|---|---|
+| `ec_get_linked_members()` | Existing network users with active roster rows, only for a published `artist_profile`. |
+| `ec_artist_active_member_ids()` | Active roster user IDs, subject to the same published-profile check. Finance access is a separate policy. |
+| `ec_artist_profile_ids_for_member()` | Profile IDs for one user's active memberships; moderation can explicitly include unpublished profiles. |
+| `ec_artist_published_profile_ids()` | Published profile IDs for callers that already checked admin authority. |
+| `ec_get_artist_identity()` | Cached identity by profile ID, main-site term ID or published slug. Use `binding_valid` to check reciprocal pointers and `status` to enforce publication. |
+| `ec_artist_binding_read_profile()` / `ec_artist_binding_read_term()` | Live binding-side records, without acquiring a lock. |
+| `ec_artist_claim_term_state()` | An Events artist term's canonical main term and reciprocally bound Artist Platform profile. |
+| `ec_artist_profile_hometown()` | The profile's Events scene slug and legacy city label. |
+
+Artist reads run under `extrachill_artist_contract_run()`, backed by `ec_with_blog()`. Network wires up identity-cache invalidation separately because profile and term writes can originate on any blog. The contract itself adds no hooks. Hub-binding mutations and their lock stay in Artist Platform.
+
 ## Adding a contract
 
 1. Create `<plugin>/contract.php` with an `ABSPATH` guard, a sentinel constant with an early return, and every function and constant inside its own existence guard.
@@ -112,4 +129,4 @@ It compares against `current_time( 'mysql' )` on the Events blog. A missing row 
 
 ## Boot cost
 
-`php tests/site-contracts-smoke.php` times the loader plus the Events contract in cold child processes with opcache disabled, which is an upper bound. It fails if the median reaches 1 ms. With opcache, the steady state in production is lower.
+Run `php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php`. The smoke times the loader and both contracts in-process with cached contract bytecode, matching normal production requests rather than the first compile after a deployment. The combined CPU budget is under 1 ms. Without CLI OPcache, behavior is still tested and the warm-budget assertion is reported as skipped.

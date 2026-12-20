@@ -32,8 +32,6 @@ parameters:
 			- %currentWorkingDirectory%/../extrachill-api/tests/*
 	# Events site contract: extrachill-network loads it on every blog, so its
 	# helpers are callable here without extrachill-events (extrachill#2694).
-	scanFiles:
-		- ../extrachill-events/contract.php
 	ignoreErrors:
 		-
 			identifier: require.fileNotFound
@@ -44,5 +42,7 @@ parameters:
 		- blocks
 	scanFiles:
 		- extrachill-users.php
+		- ../extrachill-events/contract.php
+		- ../extrachill-artist-platform/contract.php
 		# Constants owned by sibling Extra Chill plugins, not by WordPress.
 		- tests/phpstan-stubs.php

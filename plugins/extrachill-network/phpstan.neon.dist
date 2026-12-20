@@ -6,6 +6,8 @@ parameters:
     # analysis — a stub declares a contract, it is not code under test.
     scanFiles:
         - stubs/abilities-api.php
+        - ../extrachill-artist-platform/contract.php
+        - ../extrachill-artist-platform/inc/core/artist-contract-cache-hooks.php
     excludePaths:
         analyse:
             - stubs/*

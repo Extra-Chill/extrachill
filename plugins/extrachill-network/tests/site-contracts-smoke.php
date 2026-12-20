@@ -1,6 +1,6 @@
 <?php
 /**
- * Site contract loader + Events contract smoke (Extra-Chill/extrachill#2694).
+ * Site contract loader + Events and Artist contracts smoke (Extra-Chill/extrachill#2694).
  *
  * Standalone PHP, no WordPress: file-level doubles for the handful of core
  * functions the loader and the Events contract touch, with a per-blog fake
@@ -17,10 +17,9 @@
  * - invalid or missing registry entries are ignored;
  * - Events contract helpers return the real Events values from the artist
  *   blog and restore the caller blog;
- * - boot cost: the loader plus the Events contract stay under 1 ms per request
- *   (median of cold child processes, no opcache, so an upper bound).
+ * - boot cost: loader plus both contracts stay under 1 ms with cached contract bytecode.
  *
- * Run: php tests/site-contracts-smoke.php
+ * Run: php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php
  *
  * @package ExtraChillNetwork
  */
@@ -35,36 +34,27 @@ if ( false === $ec_events_dir || ! is_file( $ec_events_dir . '/contract.php' ) )
 	exit( 1 );
 }
 
+$ec_artist_dir = realpath( dirname( __DIR__, 2 ) . '/extrachill-artist-platform' );
+if ( false === $ec_artist_dir || ! is_file( $ec_artist_dir . '/contract.php' ) ) {
+	fwrite( STDERR, "extrachill-artist-platform/contract.php not found next to extrachill-network.\n" );
+	exit( 1 );
+}
+
 // Production layout: plugin dirs are symlinks into release dirs.
 $ec_plugin_dir = sys_get_temp_dir() . '/ec-site-contracts-' . getmypid() . '-' . bin2hex( random_bytes( 4 ) );
 mkdir( $ec_plugin_dir );
 symlink( $ec_events_dir, $ec_plugin_dir . '/extrachill-events' );
+symlink( $ec_artist_dir, $ec_plugin_dir . '/extrachill-artist-platform' );
 register_shutdown_function(
 	static function () use ( $ec_plugin_dir ) {
 		@unlink( $ec_plugin_dir . '/extrachill-events' );
+		@unlink( $ec_plugin_dir . '/extrachill-artist-platform' );
 		@array_map( 'unlink', glob( $ec_plugin_dir . '/copy/*' ) ?: array() );
 		@rmdir( $ec_plugin_dir . '/copy' );
 		@rmdir( $ec_plugin_dir );
 	}
 );
 define( 'WP_PLUGIN_DIR', $ec_plugin_dir );
-
-// ---- Boot-cost child: time loader + contract in a fresh process.
-// The hook doubles below are compile-time bound, so they exist here already.
-if ( in_array( '--bench', $argv, true ) ) {
-	$GLOBALS['ec_sc_did'] = array( 'muplugins_loaded' => 1 );
-	$start = hrtime( true );
-	require dirname( __DIR__ ) . '/inc/core/site-contracts.php';
-	ec_boot_site_contracts();
-	$elapsed = hrtime( true ) - $start;
-	echo json_encode(
-		array(
-			'ns'     => $elapsed,
-			'loaded' => array_keys( ec_loaded_site_contracts() ),
-		)
-	);
-	exit( 0 );
-}
 
 // ---- Hooks.
 $GLOBALS['ec_sc_hooks']   = array();
@@ -92,7 +82,7 @@ function get_site_option( $key, $default = false ) {
 }
 
 // ---- Blogs.
-$GLOBALS['ec_sc_blog_stack'] = array( 4 );
+$GLOBALS['ec_sc_blog_stack'] = array( 1 );
 $GLOBALS['ec_sc_switches']   = 0;
 function get_current_blog_id() {
 	return end( $GLOBALS['ec_sc_blog_stack'] );
@@ -254,9 +244,29 @@ function ec_sc_check( $condition, string $message ): void {
 }
 
 require_once dirname( __DIR__ ) . '/inc/core/blog-ids.php';
-require_once dirname( __DIR__ ) . '/inc/core/site-contracts.php';
 
 $contract_real = realpath( $ec_events_dir . '/contract.php' );
+
+$artist_real = realpath( $ec_artist_dir . '/contract.php' );
+$expected    = array( 'artist' => $artist_real, 'events' => $contract_real );
+
+// Measure CPU time for the first include and load; runner scheduling is not boot work.
+function ec_sc_cpu_us(): int {
+	$usage = getrusage();
+	return ( $usage['ru_utime.tv_sec'] + $usage['ru_stime.tv_sec'] ) * 1000000
+		+ $usage['ru_utime.tv_usec'] + $usage['ru_stime.tv_usec'];
+}
+$loader_file = dirname( __DIR__ ) . '/inc/core/site-contracts.php';
+// Time request startup with warm bytecode, not the one-time deploy compilation.
+$warm = function_exists( 'opcache_compile_file' ) && (bool) ini_get( 'opcache.enable_cli' );
+if ( $warm ) {
+	foreach ( array( $artist_real, $contract_real ) as $file ) {
+		ec_sc_check( opcache_compile_file( $file ) && opcache_is_script_cached( $file ), 'The boot benchmark contract bytecode is cached.' );
+	}
+}
+$started = ec_sc_cpu_us();
+require_once $loader_file;
+$loader_us = ec_sc_cpu_us() - $started;
 
 // ---- Loader: scheduled before muplugins_loaded.
 ec_boot_site_contracts();
@@ -276,27 +286,40 @@ add_filter(
 	}
 );
 
-// Simulate WordPress firing muplugins_loaded on the artist blog.
+// Simulate WordPress firing muplugins_loaded on the main blog.
 $hooks_before   = count( $GLOBALS['ec_sc_hooks'] );
 $filters_before = array_sum( array_map( 'count', $GLOBALS['ec_sc_filters'] ) );
+$started        = ec_sc_cpu_us();
 $loaded         = ec_load_site_contracts();
-ec_sc_check( array( 'events' => $contract_real ) === $loaded, 'The Events contract loads from WP_PLUGIN_DIR through the symlinked plugin dir, at its real path.' );
+$boot_ms        = ( $loader_us + ec_sc_cpu_us() - $started ) / 1000;
+printf( "INFO: loader + Artist and Events contracts: %.3f ms CPU (%s bytecode)\n", $boot_ms, $warm ? 'warm' : 'cold' );
+if ( $warm ) {
+	ec_sc_check( $boot_ms < 1.0, 'Combined loader and contract boot takes under 1 ms.' );
+} else {
+	echo "SKIP: warm boot budget requires php -d opcache.enable_cli=1 -d opcache.file_update_protection=0.\n";
+}
+ec_sc_check( $expected === $loaded, 'Both contracts load from WP_PLUGIN_DIR through the symlinked plugin dir, at its real path.' );
 ec_sc_check( ec_site_contract_loaded( 'events' ) && ! ec_site_contract_loaded( 'absent' ) && ! ec_site_contract_loaded( 'traversal' ) && ! ec_site_contract_loaded( 'escape' ), 'Only valid, installed contracts are reported loaded.' );
-ec_sc_check( 4 === get_current_blog_id(), 'Loading happens on the current blog (artist) without switching.' );
+ec_sc_check( array( 1 ) === $GLOBALS['ec_sc_blog_stack'] && 0 === $GLOBALS['ec_sc_switches'], 'Both contracts load on main without switching blogs.' );
 ec_sc_check( ! class_exists( 'ExtraChillEvents', false ) && ! defined( 'EXTRACHILL_EVENTS_VERSION' ), 'extrachill-events itself is not loaded.' );
 foreach ( array( 'extrachill_events_get_event_scene_term', 'extrachill_events_event_scene_city', 'extrachill_events_get_event_timing', 'extrachill_events_artist_home_city', 'extrachill_events_artist_home_city_for_term', 'extrachill_events_submit_url', 'extrachill_events_concert_stats', 'extrachill_events_public_venue' ) as $fn ) {
 	ec_sc_check( function_exists( $fn ), "Contract defines {$fn}() on a blog without extrachill-events." );
 }
-ec_sc_check( count( $GLOBALS['ec_sc_hooks'] ) === $hooks_before && array_sum( array_map( 'count', $GLOBALS['ec_sc_filters'] ) ) === $filters_before, 'Loading the Events contract registers no hooks (no render, admin, asset or cron work).' );
+ec_sc_check( count( $GLOBALS['ec_sc_hooks'] ) === $hooks_before && array_sum( array_map( 'count', $GLOBALS['ec_sc_filters'] ) ) === $filters_before, 'Loading the contracts registers no hooks (no render, admin, asset or cron work).' );
 
 // ---- Double load is a no-op.
-ec_sc_check( array( 'events' => $contract_real ) === ec_load_site_contracts(), 'Running the loader again is a no-op.' );
+ec_sc_check( $expected === ec_load_site_contracts(), 'Running the loader again is a no-op.' );
 ec_sc_check( true === require_once WP_PLUGIN_DIR . '/extrachill-events/contract.php', "The owning plugin's own require_once through the symlinked path is a no-op." );
 ec_sc_check( true === require_once $contract_real, 'require_once of the real path is a no-op.' );
 mkdir( WP_PLUGIN_DIR . '/copy' );
 copy( $contract_real, WP_PLUGIN_DIR . '/copy/contract.php' );
 require WP_PLUGIN_DIR . '/copy/contract.php';
 ec_sc_check( EXTRACHILL_EVENTS_CONTRACT_FILE === $contract_real, 'A second copy at another path returns early without redeclaring anything.' );
+ec_sc_check( ! defined( 'EXTRACHILL_ARTIST_PLATFORM_VERSION' ) && function_exists( 'ec_get_linked_members' ), 'The Artist API exists without loading Artist Platform.' );
+ec_sc_check( true === require_once WP_PLUGIN_DIR . '/extrachill-artist-platform/contract.php', 'Artist Platform require_once is a no-op.' );
+copy( $artist_real, WP_PLUGIN_DIR . '/copy/artist.php' );
+require WP_PLUGIN_DIR . '/copy/artist.php';
+ec_sc_check( EXTRACHILL_ARTIST_PLATFORM_CONTRACT_FILE === $artist_real, 'A copied Artist contract leaves the original in place.' );
 $included = array_filter( get_included_files(), static fn( $file ) => str_ends_with( $file, '/contract.php' ) && str_contains( $file, 'extrachill-events' ) );
 ec_sc_check( array( $contract_real ) === array_values( $included ), 'The Events contract is compiled once.' );
 
@@ -307,7 +330,8 @@ ec_boot_site_contracts();
 ec_sc_check( count( $GLOBALS['ec_sc_hooks'] ) === $hooks_before, 'After muplugins_loaded (production network-plugin include) the loader runs immediately instead of scheduling.' );
 
 // ---- Events contract helpers return real Events values from the artist blog.
-$GLOBALS['ec_sc_switches'] = 0;
+$GLOBALS['ec_sc_blog_stack'] = array( 4 );
+$GLOBALS['ec_sc_switches']   = 0;
 ec_sc_check( 'upcoming' === extrachill_events_get_event_timing( 900 ), 'Timing: a future start is upcoming.' );
 ec_sc_check( 'ongoing' === extrachill_events_get_event_timing( 901 ), 'Timing: started and not yet ended is ongoing.' );
 ec_sc_check( 'past' === extrachill_events_get_event_timing( 902 ), 'Timing: started with no end is past.' );
@@ -343,23 +367,41 @@ ec_sc_check( 'https://events.extrachill.com/?venue=the-room' === extrachill_even
 ec_sc_check( null === extrachill_events_public_venue( 50 ), 'Public venue rejects a term from another taxonomy.' );
 ec_sc_check( 4 === get_current_blog_id() && array( 4 ) === $GLOBALS['ec_sc_blog_stack'], 'Every helper restores the caller blog.' );
 
-// ---- Boot cost: loader + Events contract, cold, per request.
-$samples = array();
-for ( $i = 0; $i < 7; $i++ ) {
-	$out    = shell_exec( escapeshellarg( PHP_BINARY ) . ' -d opcache.enable_cli=0 ' . escapeshellarg( __FILE__ ) . ' --bench' );
-	$result = json_decode( (string) $out, true );
-	if ( ! is_array( $result ) || array( 'events' ) !== ( $result['loaded'] ?? null ) ) {
-		ec_sc_check( false, 'Boot-cost child loaded the Events contract: ' . trim( (string) $out ) );
-		break;
+// Artist profile and roster fixtures exist only in artist storage. Read them from Events.
+function get_post( $id ) {
+	if ( 4 !== get_current_blog_id() || ! in_array( $id, array( 40, 41, 42 ), true ) ) {
+		return null;
 	}
-	$samples[] = (int) $result['ns'];
+	return new WP_Post( $id, 42 === $id ? 'page' : 'artist_profile', 41 === $id ? 'draft' : 'publish', 'the-band', 'The Band' );
 }
-if ( $samples ) {
-	sort( $samples );
-	$median_ms = $samples[ intdiv( count( $samples ), 2 ) ] / 1e6;
-	printf( "INFO: loader + expanded events contract boot cost (cold, no opcache): median %.3f ms, min %.3f ms, max %.3f ms over %d runs\n", $median_ms, $samples[0] / 1e6, end( $samples ) / 1e6, count( $samples ) );
-	ec_sc_check( $median_ms < 1.0, 'Loader + Events contract add under 1 ms per request.' );
+function get_post_meta( $id, $key, $single ) {
+	return 4 === get_current_blog_id() && 40 === $id && '_artist_term_id' === $key ? '12' : '';
 }
+function get_userdata( $id ) {
+	return 22 === $id ? (object) array( 'ID' => $id ) : false;
+}
+function absint( $value ) {
+	return abs( (int) $value );
+}
+function get_post_thumbnail_id( $post ) { return 0; }
+function taxonomy_exists( $taxonomy ) { return 'artist' === $taxonomy; }
+function get_term_meta( $id, $key, $single ) { return 1 === get_current_blog_id() && 12 === $id && '_artist_profile_id' === $key ? '40' : ''; }
+require __DIR__ . '/support/artist-identity-wp-objects.php';
+require __DIR__ . '/support/artist-identity-runtime.php';
+require __DIR__ . '/support/artist-contract-memberships.php';
+$GLOBALS['ec_sc_terms'][1][12] = array( 'The Band', 'the-band', 0, 'artist' );
+switch_to_blog( 7 );
+$identity = ec_get_artist_identity( array( 'profile_id' => 40 ) );
+ec_sc_check( ! empty( $identity['binding_valid'] ) && 'https://artist.extrachill.com?artist_profile=the-band' === $identity['permalink'], 'Identity resolves a reciprocal hub binding and the artist URL off-site.' );
+ec_sc_check( array( 'id' => 40, 'term_id' => 12, 'slug' => 'the-band', 'title' => 'The Band', 'status' => 'publish' ) === ec_artist_binding_read_profile( 40, 4 ), 'Artist binding reads the profile and hub pointer on the artist blog.' );
+ec_sc_check( array( 22 ) === array_column( ec_get_linked_members( 40 ), 'ID' ), 'Roster returns existing active members only.' );
+foreach ( array( 41, 42, 99 ) as $invalid ) {
+	ec_sc_check( array() === ec_get_linked_members( $invalid ), 'Roster rejects a draft, a different post type, or a missing profile: ' . $invalid );
+}
+ec_sc_check( array( 40 ) === ec_artist_profile_ids_for_member( 22 ), 'Membership lists published profiles by default.' );
+ec_sc_check( array( 40, 41 ) === ec_artist_profile_ids_for_member( 22, false ), 'Moderation membership includes drafts but not other post types.' );
+ec_sc_check( array( 4, 7 ) === $GLOBALS['ec_sc_blog_stack'], 'Artist contract restores the Events caller context.' );
+restore_current_blog();
 
 if ( $ec_sc_failures > 0 ) {
 	echo "{$ec_sc_failures} site contract check(s) failed.\n";

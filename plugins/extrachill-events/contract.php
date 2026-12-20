@@ -427,9 +427,6 @@ if ( ! function_exists( 'extrachill_events_artist_claim_term_state' ) ) {
 		if ( $term_id < 1 ) {
 			return new WP_Error( 'artist_claim_state_invalid_term', 'Invalid artist term.', array( 'status' => 400 ) );
 		}
-		if ( ! function_exists( 'ec_artist_claim_term_state' ) ) {
-			return new WP_Error( 'artist_claim_state_unavailable', 'The shared artist claim resolver (extrachill-network) is unavailable.', array( 'status' => 503 ) );
-		}
 		$state = ec_artist_claim_term_state( $term_id );
 		return is_wp_error( $state ) ? $state : extrachill_events_normalize_artist_claim_term_state( $state );
 	}
@@ -590,17 +587,12 @@ if ( ! function_exists( 'extrachill_events_artist_profile_city' ) ) {
 		}
 		$state      = extrachill_events_artist_claim_term_state( (int) $term->term_id );
 		$profile_id = is_array( $state ) ? (int) $state['artist_id'] : 0;
-		$blog_id    = (int) ec_get_blog_id( 'artist' );
-		if ( $profile_id < 1 || $blog_id < 1 ) {
+		if ( $profile_id < 1 ) {
 			return '';
 		}
-		switch_to_blog( $blog_id );
-		try {
-			$scene  = (string) get_post_meta( $profile_id, '_local_support_scene', true );
-			$legacy = (string) get_post_meta( $profile_id, '_local_city', true );
-		} finally {
-			restore_current_blog();
-		}
+		$hometown = ec_artist_profile_hometown( $profile_id );
+		$scene    = $hometown['scene'];
+		$legacy   = $hometown['legacy'];
 		if ( '' !== $scene ) {
 			$location = get_term_by( 'slug', sanitize_title( $scene ), 'location' );
 			if ( $location instanceof WP_Term ) {

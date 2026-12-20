@@ -16,6 +16,15 @@ namespace {
 		public function get_width() { return $GLOBALS['test_product_dims'][ $this->id ]['width'] ?? ''; }
 		public function get_height() { return $GLOBALS['test_product_dims'][ $this->id ]['height'] ?? ''; }
 	}; }
+	function ec_with_blog( int $blog_id, callable $callback ) {
+		switch_to_blog( $blog_id );
+		try {
+			return $callback();
+		} finally {
+			restore_current_blog();
+		}
+	}
+	require_once dirname( __DIR__, 2 ) . '/extrachill-artist-platform/contract.php';
 	// Reuse existing suite WordPress doubles when this file runs alone.
 	require_once __DIR__ . '/SellerCommerceTest.php';
 	require_once __DIR__ . '/TicketTest.php';
@@ -34,6 +43,10 @@ namespace {
 			$GLOBALS['notification_order_meta'] = array();
 			$GLOBALS['test_site_options']   = $GLOBALS['test_blog_options'] = array();
 			$GLOBALS['test_options']        = $GLOBALS['test_post_meta'] = array();
+			$GLOBALS['test_posts'][9] = (object) array(
+				'ID' => 9, 'post_title' => 'The Band', 'post_name' => 'the-band',
+				'post_type' => 'artist_profile', 'post_status' => 'publish',
+			);
 			// Users 4 and 5 own artist 9; user 6 is a bandmate without finance access.
 			$GLOBALS['test_artist_members']   = array( 4 => array( 9 ), 5 => array( 9 ), 6 => array( 9 ) );
 			$GLOBALS['test_artist_bandmates'] = array( 6 => array( 9 ) );
@@ -56,7 +69,7 @@ namespace {
 		}
 		protected function tearDown(): void {
 			// Other suites derive the roster from `test_artist_members`.
-			unset( $GLOBALS['test_team_rows'] );
+			unset( $GLOBALS['test_team_rows'], $GLOBALS['test_posts'][9] );
 		}
 		private function notify( array $types, $fee_minor = '' ): array {
 			$items = array();
@@ -106,12 +119,15 @@ namespace {
 		}
 		public function test_artist_recipients_resolve_without_artist_platform_loaded(): void {
 			// Shop runs on its own blog, where extrachill-artist-platform is not
-			// active; the resolver must not depend on its code (extrachill#2692).
-			$this->assertFalse( function_exists( 'ec_get_linked_members' ), 'Artist platform must not be loaded for this test.' );
+			// active; only its contract is available (extrachill#2707).
+			$this->assertFalse( defined( 'EXTRACHILL_ARTIST_PLATFORM_VERSION' ) );
 			$GLOBALS['test_artist_members'][7] = array( 9 );
 			$GLOBALS['test_artist_members'][8] = array( 10 );
 			$data = extrachill_shop_get_artist_notification_data( 9 );
 			$this->assertSame( array( 'user4@example.com', 'user5@example.com' ), $data['recipients'] );
+			$this->assertSame( 'The Band', $data['name'] );
+			$GLOBALS['test_posts'][9]->post_status = 'draft';
+			$this->assertSame( array(), extrachill_shop_get_artist_finance_recipients( 9 ) );
 			$this->assertSame( array( array( 'artist', array( 'term' => 9, 'status' => 'active' ) ) ), $GLOBALS['test_team_selects'] );
 			$this->assertSame( array(), $GLOBALS['test_blog_stack'] );
 		}
