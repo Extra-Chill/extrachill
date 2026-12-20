@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.95.0] - 2026-12-20
+
+### Added
+- offer attendance reminder after ticket clicks
+
 ## [0.94.2] - 2026-12-20
 
 ### Fixed
