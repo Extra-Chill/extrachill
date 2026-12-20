@@ -309,9 +309,14 @@ door_night_run(
 	DOOR_NIGHT_OWNER_ID
 );
 
-/* Tonight's show and tomorrow's, so the Door tab has a choice to make. */
-$today    = wp_date( 'Y-m-d' );
-$tomorrow = wp_date( 'Y-m-d', time() + DAY_IN_SECONDS );
+/*
+ * Tonight's show and tomorrow's, so the Door tab has a choice to make.
+ * "Tonight" is the venue's calendar day, not the site's: between midnight UTC
+ * and midnight Eastern a site-timezone date lands the show on tomorrow.
+ */
+$venue_now = new DateTimeImmutable( 'now', new DateTimeZone( 'America/New_York' ) );
+$today     = $venue_now->format( 'Y-m-d' );
+$tomorrow  = $venue_now->modify( '+1 day' )->format( 'Y-m-d' );
 $event_id = door_night_event( 'door-night-little-stranger-damn-skippy', 'Little Stranger + Damn Skippy (Door Test)', $today, $venue_id );
 $next_id  = door_night_event( 'door-night-susto', 'SUSTO (Door Test)', $tomorrow, $venue_id );
 
