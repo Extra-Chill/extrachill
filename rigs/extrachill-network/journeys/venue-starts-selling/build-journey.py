@@ -78,7 +78,7 @@ step('register-and-claim', AUTH, [nav(AUTH, '/login/'), click('a[href="#tab-regi
      observe('signup-form'), click('input[name=extrachill_register]'), wait('body.logged-in, #extrachill-onboarding-form', '60s'),
      nav(AUTH, '/'), wait('body.logged-in'), observe('signup')] + login(EVENTS) + [
      nav(EVENTS, '/venue/signal-room-fixture/'), observe('venue-found'),
-     click('.venue-workspace-disclosure summary'), click('[data-venue-workspace-action] a'),
+     click('[data-venue-workspace-action] a'),
      wait('#venue-claim-select'), js(f'''const select = document.querySelector('#venue-claim-select');
      const option = [...select.options].find(o => o.textContent.trim() === {json.dumps(VENUE)});
      if (!option) throw Error('Venue not listed'); select.value = option.value;
