@@ -3,10 +3,13 @@ name: Homeboy
 on:
   pull_request:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
 
 concurrency:
+  # Queue entries have distinct refs and no pull request number.
   group: homeboy-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
@@ -50,6 +53,8 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.merge_group.head_sha }}
       - uses: actions/setup-node@v6
         with:
           node-version: 24
