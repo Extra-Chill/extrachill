@@ -5,7 +5,7 @@ Your payout account is where buyers' money lands and how it reaches your bank. Y
 ## Connect Your Account
 
 1. Open the [shop manager](https://shop.extrachill.com/manage/) and choose the shop you're setting up.
-2. Go to the **Payments** tab.
+2. Go to the **Payments** tab. Choose **How does this work?** for payout setup help, or **Fees, payouts and taxes** for information about charges and payouts.
 3. Read the [Seller Agreement](https://extrachill.com/seller-agreement/), then check **I agree to the Seller Agreement**.
 4. Select **Connect payouts**. You'll go to a secure setup page run by our payment partner.
 5. Enter your details: who you are, your business details if you have them, and the bank account you want paid into.
