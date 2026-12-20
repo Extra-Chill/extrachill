@@ -32,14 +32,24 @@ def pause(ms=1000):
     return dict(kind='waitFor', waitFor='duration', duration=f'{ms}ms')
 
 
+def visible(selector, timeout='60s'):
+    return dict(kind='waitFor', selector=selector, timeout=timeout)
+
+
 def shot(name):
     return dict(kind='screenshot', name=name)
 
 
 def observe(label, code):
     return js('const value = await (async () => {' + code + '})();'
-              "const response = await fetch('/?ticket_web=observe', {method:'POST', body:JSON.stringify({label:"
-              + json.dumps(label) + ',value})}); if (!response.ok) throw Error("Evidence write failed");')
+              'const body = JSON.stringify({label:' + json.dumps(label) + ',value});'
+              '''// Retry storage only; never replay the UI action or the observation.
+for (let attempt = 0; attempt < 3; attempt++) {
+  const response = await fetch('/?ticket_web=observe', {method:'POST', body});
+  if (response.ok && await response.json() === true) return;
+  if (response.status !== 503) break;
+}
+throw Error('Evidence write failed');''')
 
 
 def step(label, host, actions, user=None):
@@ -183,23 +193,44 @@ if (a) {{ a.target = '_self'; a.dataset.ticketWebFollow = '1'; }}
 const response = await fetch(location.href);
 return {url:location.href,status:response.status, title:document.title};
 ''')], BUYER)
-step('seller-cancels', EVENTS, [route(EVENTS, 'manage'), pause(2500), shot('venue-tickets-before'),
+cancel_button = 'button:has-text("Show cancelled? Refund everyone")'
+venue_scope = '.ec-venue-settings__venue-scope'
+payout_result = (venue_scope + ':not(:has([data-sales-totals="loading"])) '
+                 '.ec-inline-status:is(:text("Payouts are ready"), '
+                 ':text("Payouts aren’t set up yet"), :text("Could not confirm payout status"))')
+# Opening Tickets starts two independent Shop reads. Let both settle before
+# asking Events to cancel and Shop to refund in the shared sandbox database.
+step('seller-cancels', EVENTS, [route(EVENTS, 'manage'), visible(cancel_button),
+     visible(payout_result), shot('venue-tickets-before'),
      js('''window.confirm = () => true;
 const send = window.fetch.bind(window);
-window.ticketWebCancel = new Promise(resolve => {
-  setTimeout(() => resolve({status:0, error:'No cancellation response observed'}), 80000);
-  window.fetch = async (...args) => {
-    const response = await send(...args);
-    if (String(args[0].url || args[0]).includes('/cancel-show-ticket-sales/run')) {
-      resolve({status:response.status, body:await response.clone().json().catch(() => null)});
-    }
-    return response;
-  };
-});'''), click('button:has-text("Show cancelled? Refund everyone")'),
-     observe('cancel', '''const response = await window.ticketWebCancel;
-// The tab reloads its sales after the ability answers.
-await new Promise(resolve => setTimeout(resolve, 2500));
-return {url:location.href,response,text:document.querySelector('.ec-venue-settings__root')?.innerText};'''), shot('venue-tickets-after')], SELLER)
+window.ticketWebShopReads = new Set();
+window.fetch = (...args) => {
+  const url = String(args[0].url || args[0]);
+  const request = send(...args);
+  if (url.includes('/cancel-show-ticket-sales/run')) {
+    window.ticketWebCancel = request.then(async response => ({
+      status:response.status, body:await response.clone().json().catch(() => null)
+    }), error => ({status:0, error:String(error)}));
+  }
+  if (/\\/shop\\/(tickets\\/sales-totals|stripe-connect\\/status)/.test(url)) {
+    const done = request.then(response => response.clone().text()).catch(() => null);
+    window.ticketWebShopReads.add(done);
+    done.then(() => window.ticketWebShopReads.delete(done));
+  }
+  return request;
+};'''), click(cancel_button),
+     visible(venue_scope + ' :is([role="status"], [role="alert"])[aria-live="polite"]:visible'),
+     observe('cancel', '''// The notice is rendered after the mutation and sales-list reload.
+// Drain the reload's separate Shop reads before writing fixture evidence.
+if (!window.ticketWebCancel) throw Error('No cancellation request observed');
+const settled = Promise.all([window.ticketWebCancel, ...window.ticketWebShopReads]);
+let timer;
+const [response] = await Promise.race([settled, new Promise((_, reject) => {
+  timer = setTimeout(() => reject(Error('Ticket sales reload did not settle')), 60000);
+})]).finally(() => clearTimeout(timer));
+const notice = document.querySelector('.ec-venue-settings__venue-scope :is([role="status"], [role="alert"])[aria-live="polite"]');
+return {url:location.href,response,text:notice?.innerText.trim()};'''), shot('venue-tickets-after')], SELLER)
 matrix('cancelled')
 step('stripe-after-cancel', SHOP, [nav(SHOP, '/'), observe('refunded', "return await (await fetch('/?ticket_web=sales',{method:'POST'})).json();")], SELLER)
 

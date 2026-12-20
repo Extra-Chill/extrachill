@@ -506,6 +506,14 @@ try {
       assert.ok(webIds.includes(`${phase}-${surface}`), `ticket-web includes ${phase}-${surface}`);
     }
   }
+  const cancelActions = JSON.parse(webSteps.find((step) => step.metadata.step === 'seller-cancels').args.find((arg) => arg.startsWith('steps-json=')).slice('steps-json='.length));
+  const cancelClick = cancelActions.findIndex((action) => action.kind === 'click' && action.selector.includes('Show cancelled? Refund everyone'));
+  const cancelEvidence = cancelActions.findIndex((action) => action.kind === 'evaluate' && action.expression.includes('label:"cancel"'));
+  assert.ok(cancelClick > 0 && cancelEvidence > cancelClick);
+  assert.ok(cancelActions.slice(0, cancelClick).some((action) => action.kind === 'waitFor' && action.selector?.includes('data-sales-totals') && action.selector.includes('Payouts are ready')), 'initial Shop reads settle before the cancel click');
+  assert.ok(cancelActions.slice(cancelClick + 1, cancelEvidence).some((action) => action.kind === 'waitFor' && action.selector?.includes('[role="status"]') && action.selector.includes('[role="alert"]')), 'the cancel result is rendered before evidence is written');
+  assert.ok(cancelActions.every((action) => action.waitFor !== 'duration'), 'no fixed cancellation sleeps');
+  assert.ok(webIds.indexOf('seller-cancels') < webIds.indexOf('cancelled-event') && webIds.indexOf('cancelled-machine') < webIds.indexOf('stripe-after-cancel'));
   assert.equal(ticketWeb.inputs.mounts.filter((mount) => mount.source === path.join(packageRoot, 'journeys/ticket-night/stripe.php')).length, 1, 'shared Stripe fake is mounted exactly once');
 
   const fan = await buildRecipe({ extrachill_journeys: ['ticket-night', 'fan-buys-tickets'] }, packageRoot);
