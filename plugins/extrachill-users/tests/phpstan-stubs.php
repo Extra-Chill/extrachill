@@ -68,6 +68,11 @@ namespace {
 	function wp_native_auth_get_session( int $user_id, string $device_id ): ?array {}
 
 	function wp_native_auth_register_challenge_policy( string $policy_id, callable $challenge_callback, callable $verify_callback ): bool {}
+	/**
+	 * @param array<string,mixed> $message
+	 * @return array<string,mixed>
+	 */
+	function wp_native_auth_send_push( int $user_id, array $message ): array {}
 }
 
 namespace DataMachine\Core\OAuth {

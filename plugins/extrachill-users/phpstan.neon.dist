@@ -38,6 +38,13 @@ parameters:
 		# Constants owned by sibling Extra Chill plugins, not by WordPress.
 		- tests/phpstan-stubs.php
 	ignoreErrors:
+		# Two Factor's non-rendering API (get_login_challenge(),
+		# verify_authentication_code()) is unreleased; every call sits behind
+		# extrachill_users_two_factor_api_available()'s is_callable() guard.
+		-
+			identifier: staticMethod.notFound
+			path: inc/auth-tokens/two-factor.php
+			count: 3
 		-
 			identifier: require.fileNotFound
 			path: inc/concert-tracking/buttons.php
