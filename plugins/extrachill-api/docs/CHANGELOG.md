@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.76.0] - 2026-12-20
+
+### Added
+- register news_wire alongside festival_wire with gated migration
+
 ## [0.75.2] - 2026-12-18
 
 ### Fixed
