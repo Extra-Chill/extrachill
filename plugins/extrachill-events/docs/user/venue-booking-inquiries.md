@@ -2,7 +2,7 @@
 
 Want to play a room? Some venues take booking inquiries through Extra Chill. You can check a date, pitch your show, and track the venue's answer in one place.
 
-If a venue takes inquiries, its page on [Extra Chill Events](https://events.extrachill.com/) shows a **Submit a booking inquiry** button. Some venues also put the same form on their own website.
+If a venue takes inquiries, its page on [Extra Chill Events](https://events.extrachill.com/) shows a **Submit a booking inquiry** button and a **How booking inquiries work** link. Choose the help link to read these steps before sending your request. Some venues also put the same form on their own website.
 
 ## Send an Inquiry
 
