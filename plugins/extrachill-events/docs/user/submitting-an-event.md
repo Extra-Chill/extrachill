@@ -25,3 +25,5 @@ If a pending or published listing needs a correction, share its event page and t
 ## After It Appears
 
 Share the event page with your audience. Signed-in fans can mark the show Going, add it to My Shows, and receive an in-app reminder before the event.
+
+When the event goes live, you'll receive an email with its page link and ideas for what to do next. Depending on the event's ticket setup, the email may also offer **Sell tickets for this show on Extra Chill**. That offer is left out when the event already has tickets enabled or a ticket link that uses another ticket seller.
