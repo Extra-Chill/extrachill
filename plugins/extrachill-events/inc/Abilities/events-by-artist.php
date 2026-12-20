@@ -132,21 +132,16 @@ function extrachill_events_query_events_by_term( array $input, bool $with_lineup
 		return new WP_Error( 'events_site_unresolved', __( 'Could not resolve the Events site.', 'extrachill-events' ), array( 'status' => 500 ) );
 	}
 
-	switch_to_blog( $events_blog_id );
-	try {
-		$result = $ability->execute( $input );
-		if ( $with_lineups && is_array( $result ) ) {
-			foreach ( $result['upcoming'] ?? array() as $index => $event ) {
-				$result['upcoming'][ $index ]['artist_names'] = extrachill_events_event_artist_names( (int) ( $event['event_id'] ?? 0 ) );
-			}
+	$result = $ability->execute( $input );
+	if ( $with_lineups && is_array( $result ) ) {
+		foreach ( $result['upcoming'] ?? array() as $index => $event ) {
+			$result['upcoming'][ $index ]['artist_names'] = extrachill_events_event_artist_names( (int) ( $event['event_id'] ?? 0 ) );
 		}
-		if ( is_array( $result ) && ! empty( $result['upcoming'] ) && is_array( $result['upcoming'] ) ) {
-			$result['upcoming'] = extrachill_events_attach_ticket_offers( $result['upcoming'] );
-		}
-		return $result;
-	} finally {
-		restore_current_blog();
 	}
+	if ( is_array( $result ) && ! empty( $result['upcoming'] ) && is_array( $result['upcoming'] ) ) {
+		$result['upcoming'] = extrachill_events_attach_ticket_offers( $result['upcoming'] );
+	}
+	return $result;
 }
 
 /**

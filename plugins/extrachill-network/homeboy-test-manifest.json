@@ -67,6 +67,9 @@
     "tests/site-contracts-smoke.php": {
       "environment": "standalone-php"
     },
+    "tests/switch-to-blog-ratchet-smoke.php": {
+      "environment": "standalone-php"
+    },
     "tests/bootstrap-architecture-smoke.php": {
       "environment": "standalone-php"
     },
@@ -152,6 +155,9 @@
       "environment": "standalone-php"
     },
     "tests/owner-projections-smoke.php": {
+      "environment": "standalone-php"
+    },
+    "tests/legacy-wire-redirect-smoke.php": {
       "environment": "standalone-php"
     }
   }

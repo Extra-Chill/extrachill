@@ -1,16 +1,16 @@
 <?php
 /**
- * Verify owners see an unavailable state without the cross-site dependency.
+ * Verify owners see an unavailable state without the Users stats dependency.
  *
- * Run: php tests/test-concert-history-dependency-absent.php
+ * Run: php tests/concert-history-dependency-absent-smoke.php
  */
 
 define( 'ABSPATH', __DIR__ );
 
 function add_action() {}
 
-function extrachill_users_can_view_concert_history() {
-	return true;
+function ec_get_blog_id() {
+	return 7;
 }
 
 function bbp_get_displayed_user_id() {
@@ -25,6 +25,7 @@ function esc_html_e( $value ) {
 	echo htmlspecialchars( $value, ENT_QUOTES, 'UTF-8' );
 }
 
+require __DIR__ . '/../../extrachill-events/contract.php';
 require __DIR__ . '/../inc/user-profiles/concert-history.php';
 
 ob_start();

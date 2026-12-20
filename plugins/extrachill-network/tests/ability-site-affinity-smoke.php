@@ -1,263 +1,116 @@
 <?php
 /**
- * Standalone tests for the ability -> site affinity primitive.
+ * Ability publication and production ownership parity, without WordPress.
+ *
+ * @package ExtraChillNetwork
  */
 
+// phpcs:disable -- Standalone smoke with file-level WordPress doubles.
+
 define( 'ABSPATH', __DIR__ . '/' );
-define( 'DAY_IN_SECONDS', 86400 );
 
-$GLOBALS['asa_cache']              = array();
-$GLOBALS['asa_global_groups']      = array();
-$GLOBALS['asa_filters']            = array();
-$GLOBALS['asa_local_abilities']    = array(
-	'extrachill/shared-thing' => true,
-	'extrachill/main-only'    => true,
-);
-$GLOBALS['asa_remote_requests']    = array();
-$GLOBALS['asa_remote_pages']       = array(
-	'events' => array(
-		1 => array(
-			array( 'name' => 'extrachill/add-venue' ),
-			array( 'name' => 'extrachill/multi-remote-thing' ),
-		),
-	),
-	'wire'   => array(
-		1 => array_merge(
-			array( array( 'name' => 'extrachill/multi-remote-thing' ) ),
-			array_map(
-				static function ( $i ) {
-					return array( 'name' => 'extrachill/wire-thing-' . $i );
-				},
-				range( 1, 99 )
-			)
-		),
-		2 => array_map(
-			static function ( $i ) {
-				return array( 'name' => 'extrachill/wire-thing-' . $i );
-			},
-			range( 100, 149 )
-		),
-	),
-);
-
-class WP_Error {
-	private string $code;
-	private string $message;
-
-	public function __construct( $code = '', $message = '' ) {
-		$this->code    = (string) $code;
-		$this->message = (string) $message;
-	}
-
-	public function get_error_code() {
-		return $this->code;
-	}
-
-	public function get_error_message() {
-		return $this->message;
-	}
+function add_action( $hook, $callback, $priority = 10 ) { $GLOBALS['hooks'][ $hook ] = $callback; }
+function add_filter( ...$args ) {}
+function is_multisite() { return true; }
+function ms_is_switched() { return $GLOBALS['switched'] ?? false; }
+function get_current_blog_id() { return $GLOBALS['blog_id'] ?? 1; }
+function get_sites( $args ) { return $GLOBALS['active_ids']; }
+function get_site_option( $key, $default = false ) {
+	++$GLOBALS['reads'];
+	return $GLOBALS['store'][ $key ] ?? $default;
 }
-
-function is_wp_error( $value ) {
-	return $value instanceof WP_Error;
+function update_site_option( $key, $value ) {
+	++$GLOBALS['writes'];
+	$GLOBALS['store'][ $key ] = $value;
 }
-
-function add_action() {}
-
-function add_filter( $hook, $callback ) {
-	$GLOBALS['asa_filters'][ $hook ][] = $callback;
+function wp_has_ability( $name ) { return isset( $GLOBALS['local'][ $name ] ); }
+function wp_get_abilities() {
+	++$GLOBALS['scans'];
+	return array_map( static fn( $visible ) => new class( $visible ) {
+		public function __construct( private bool $visible ) {}
+		public function get_meta_item( $key ) { return 'show_in_rest' === $key ? $this->visible : null; }
+	}, $GLOBALS['local'] );
 }
-
-function remove_filter( $hook, $callback ) {
-	if ( ! isset( $GLOBALS['asa_filters'][ $hook ] ) ) {
-		return;
-	}
-	foreach ( $GLOBALS['asa_filters'][ $hook ] as $index => $registered ) {
-		if ( $registered === $callback ) {
-			unset( $GLOBALS['asa_filters'][ $hook ][ $index ] );
-		}
-	}
-}
-
-function apply_filters( $hook, $value, ...$args ) {
-	foreach ( $GLOBALS['asa_filters'][ $hook ] ?? array() as $callback ) {
-		$value = $callback( $value, ...$args );
-	}
-	return $value;
-}
-
-function wp_cache_get( $key, $group = '' ) {
-	return $GLOBALS['asa_cache'][ $group ][ $key ] ?? false;
-}
-
-function wp_cache_set( $key, $value, $group = '', $ttl = 0 ) {
-	unset( $ttl );
-	$GLOBALS['asa_cache'][ $group ][ $key ] = $value;
-	return true;
-}
-
-function wp_cache_delete( $key, $group = '' ) {
-	unset( $GLOBALS['asa_cache'][ $group ][ $key ] );
-	return true;
-}
-
-function wp_cache_flush_group( $group ) {
-	unset( $GLOBALS['asa_cache'][ $group ] );
-	return true;
-}
-
-function wp_cache_add_global_groups( $groups ) {
-	$GLOBALS['asa_global_groups'] = array_merge( $GLOBALS['asa_global_groups'], (array) $groups );
-}
-
-function get_current_blog_id() {
-	return 1; // 'main'.
-}
-
-function wp_has_ability( $name ) {
-	return isset( $GLOBALS['asa_local_abilities'][ $name ] );
-}
-
-function wp_get_abilities( $args = array() ) {
-	unset( $args );
-	return $GLOBALS['asa_local_abilities'];
-}
-
-function ec_get_blog_slug_by_id( $blog_id ) {
-	$map = array(
-		1  => 'main',
-		7  => 'events',
-		11 => 'wire',
-	);
-	return $map[ (int) $blog_id ] ?? null;
-}
-
-function ec_get_all_site_ids() {
-	return array( 1, 7, 11 );
-}
-
-function get_super_admins() {
-	return array( 'admin' );
-}
-
-function get_user_by( $field, $value ) {
-	unset( $field, $value );
-	return (object) array( 'ID' => 1 );
-}
-
-function ec_cross_site_rest_request( $site_key, $method, $path, $args = array() ) {
-	unset( $method );
-	$page = $args['query']['page'] ?? 1;
-
-	$GLOBALS['asa_remote_requests'][] = array(
-		'site_key' => $site_key,
-		'path'     => $path,
-		'page'     => $page,
-		'per_page' => $args['query']['per_page'] ?? null,
-		'fields'   => $args['query']['_fields'] ?? null,
-		'user_id'  => $args['user_id'] ?? null,
-	);
-
-	if ( ! isset( $GLOBALS['asa_remote_pages'][ $site_key ] ) ) {
-		return new WP_Error( 'ec_unknown_site', 'no fixture for site' );
-	}
-
-	return $GLOBALS['asa_remote_pages'][ $site_key ][ $page ] ?? array();
-}
-
-require_once dirname( __DIR__ ) . '/inc/core/ability-site-affinity.php';
-
-function asa_assert( $condition, $message ) {
+function wp_doing_cron() { return $GLOBALS['doing_cron'] ?? false; }
+function wp_doing_ajax() { return $GLOBALS['doing_ajax'] ?? false; }
+function wp_next_scheduled( $hook ) { return isset( $GLOBALS['scheduled'][ $hook ] ); }
+function wp_schedule_event( $time, $schedule, $hook ) { $GLOBALS['scheduled'][ $hook ] = $schedule; }
+function wp_schedule_single_event( $time, $hook ) { $GLOBALS['scheduled'][ $hook ] = 'once'; }
+function wp_remote_request( ...$args ) { throw new LogicException( 'Unexpected HTTP request.' ); }
+function wp_remote_get( ...$args ) { throw new LogicException( 'Unexpected HTTP GET.' ); }
+function wp_remote_post( ...$args ) { throw new LogicException( 'Unexpected HTTP POST.' ); }
+function ec_cross_site_rest_request( ...$args ) { throw new LogicException( 'Unexpected cross-site dispatch.' ); }
+function switch_to_blog( ...$args ) { throw new LogicException( 'Unexpected blog switch.' ); }
+function check( $condition, $message ) {
 	if ( ! $condition ) {
-		fwrite( STDERR, "FAIL: {$message}\n" );
-		exit( 1 );
+		throw new RuntimeException( $message );
 	}
-	echo "PASS: {$message}\n";
 }
 
-// --- Known ability resolves to the right site key. ------------------------
+$reads = $writes = $scans = 0;
+require __DIR__ . '/../inc/core/blog-ids.php';
+$reads      = 0;
+$active_ids = array_values( ec_get_blog_ids() );
+$local      = array( 'external/local' => true, 'external/private' => false );
+require __DIR__ . '/../inc/core/ability-site-affinity.php';
+$hooks['wp_loaded']();
+check( 0 === $scans && 0 === $reads && empty( $scheduled ), 'Normal boot must not scan, read the store or schedule publication.' );
+check( array() === ec_get_network_ability_owner_index(), 'An empty store must not trigger discovery.' );
+$doing_ajax = true;
+$hooks['admin_init']();
+check( 0 === $scans, 'Front-end AJAX must not enumerate abilities.' );
+$doing_ajax = false;
+$hooks['admin_init']();
+check( 'daily' === $scheduled['ec_publish_site_abilities'], 'Admin seeds the daily event.' );
+check( array( 'external/local' ) === $store['ec_site_abilities_main']['names'], 'Admin seeds only REST-visible local names.' );
+$hooks['admin_init']();
+check( 1 === $scans && 1 === $writes, 'A routine admin visit does not rescan an already published site.' );
 
-asa_assert(
-	'events' === ec_get_ability_site_affinity( 'extrachill/add-venue' ),
-	'a single-owner remote ability resolves to its owning site key'
-);
+foreach ( array( 'activated_plugin', 'deactivated_plugin', 'upgrader_process_complete' ) as $hook ) {
+	unset( $scheduled['ec_refresh_site_abilities'] );
+	$hooks[ $hook ]();
+	check( 'once' === $scheduled['ec_refresh_site_abilities'] && 1 === $scans, "$hook queues a fresh bootstrap instead of publishing stale names." );
+}
+$hooks['ec_refresh_site_abilities']();
+check( 1 === $writes, 'An unchanged list does not write again.' );
+$blog_id = 7;
+$local   = array( 'external/events' => true, 'external/local' => true );
+unset( $scheduled['ec_publish_site_abilities'] );
+$doing_cron = true;
+$hooks['wp_loaded']();
+check( 'daily' === $scheduled['ec_publish_site_abilities'], 'Cron seeds the daily event on an admin-less site.' );
+$hooks['ec_publish_site_abilities']();
+check( 2 === $writes && isset( $store['ec_site_abilities_main'], $store['ec_site_abilities_events'] ), 'Publishing one site preserves other publications.' );
+$switched = true;
+$hooks['ec_publish_site_abilities']();
+check( 3 === $scans, 'A switched context must not scan or publish.' );
+$switched = false;
+$blog_id  = 1;
+$local    = array( 'external/events' => false );
+$reads    = 0;
+check( null === ec_get_ability_site_affinity( 'external/events' ) && 0 === $reads, 'Even a private local registration short-circuits store reads.' );
+check( array( 'external/events' => 'events' ) === ec_get_network_abilities(), 'Network listing omits ambiguous names and retains sole owners.' );
+check( array( 'main' => true, 'events' => true ) === ec_get_network_ability_owner_index()['external/local'], 'Raw index retains both owners.' );
+check( null === ec_get_ability_site_affinity( 'external/local' ), 'Ambiguous remote ownership is not guessed.' );
+$active_ids = array( 1 );
+check( array( 'external/local' => 'main' ) === ec_get_network_abilities(), 'Publications from inactive sites are ignored.' );
+$local = array();
+$hooks['ec_publish_site_abilities']();
+check( array() === ec_get_network_ability_owner_index(), 'An empty publication removes old claims after a plugin is disabled.' );
 
-// --- Unknown ability returns null. -----------------------------------------
-
-asa_assert(
-	null === ec_get_ability_site_affinity( 'extrachill/does-not-exist-anywhere' ),
-	'an ability registered nowhere in the network resolves to null'
-);
-
-// --- Local ability short-circuits to null without touching the index. -----
-
-asa_assert(
-	null === ec_get_ability_site_affinity( 'extrachill/main-only' ),
-	'an ability already registered locally resolves to null (no affinity needed)'
-);
-
-// --- Multi-owner ability is null by default, honours the override filter. -
-
-asa_assert(
-	null === ec_get_ability_site_affinity( 'extrachill/multi-remote-thing' ),
-	'an ability registered on multiple remote sites with no override resolves to null'
-);
-
-$override = static function ( $overrides ) {
-	$overrides['extrachill/multi-remote-thing'] = 'wire';
-	return $overrides;
-};
-add_filter( 'ec_ability_site_affinity_overrides', $override );
-
-asa_assert(
-	'wire' === ec_get_ability_site_affinity( 'extrachill/multi-remote-thing' ),
-	'the override filter names a preferred owner for an ambiguous ability'
-);
-
-remove_filter( 'ec_ability_site_affinity_overrides', $override );
-
-asa_assert(
-	null === ec_get_ability_site_affinity( 'extrachill/multi-remote-thing' ),
-	'removing the override reverts to the ambiguous null (overrides are not baked into the cached index)'
-);
-
-// --- Pagination collected every page from a remote site. -------------------
-
-$network_abilities = ec_get_network_abilities();
-asa_assert(
-	array_key_exists( 'extrachill/wire-thing-1', $network_abilities ) && array_key_exists( 'extrachill/wire-thing-149', $network_abilities ),
-	'multi-page remote responses are fully collected across pagination'
-);
-asa_assert(
-	'wire' === $network_abilities['extrachill/wire-thing-149'],
-	'an item from the second page of a paginated remote response resolves correctly'
-);
-
-$wire_requests = array_values( array_filter( $GLOBALS['asa_remote_requests'], static fn( $r ) => 'wire' === $r['site_key'] ) );
-asa_assert( 2 === count( $wire_requests ), 'a 150-item remote site is fetched across exactly two pages of 100' );
-asa_assert( 100 === $wire_requests[0]['per_page'] && 1 === $wire_requests[0]['page'], 'first page request uses the batch size and page 1' );
-asa_assert( 2 === $wire_requests[1]['page'], 'second page request advances the page number' );
-asa_assert( 'name' === $wire_requests[0]['fields'], 'remote requests are trimmed to the name field' );
-asa_assert( 1 === $wire_requests[0]['user_id'], 'remote requests authenticate as the resolved system user' );
-
-// --- Cache invalidation forces a rebuild. -----------------------------------
-
-$before_flush = count( $GLOBALS['asa_remote_requests'] );
-ec_get_network_abilities(); // still cached — no new remote requests.
-asa_assert( count( $GLOBALS['asa_remote_requests'] ) === $before_flush, 'a warm cache serves repeated reads without new remote requests' );
-
-ec_flush_network_ability_affinity_cache();
-asa_assert( false === wp_cache_get( EC_ABILITY_AFFINITY_CACHE_KEY, EC_ABILITY_AFFINITY_CACHE_GROUP ), 'flushing the cache clears the cached index' );
-
-ec_get_network_abilities();
-asa_assert( count( $GLOBALS['asa_remote_requests'] ) > $before_flush, 'a cache miss after flush rebuilds the index with new remote requests' );
-
-// --- The cache group is registered as global. -------------------------------
-
-ec_register_ability_affinity_cache_group();
-asa_assert(
-	in_array( EC_ABILITY_AFFINITY_CACHE_GROUP, $GLOBALS['asa_global_groups'], true ),
-	'the ability affinity cache group is registered as a global group'
-);
-
-echo "All ability site affinity tests passed.\n";
+$snapshot   = json_decode( file_get_contents( __DIR__ . '/fixtures/ability-affinity-snapshot.json' ), true, 512, JSON_THROW_ON_ERROR )['owner'];
+$store      = array();
+$active_ids = array_values( ec_get_blog_ids() );
+check( 990 === count( $snapshot ), 'Production snapshot must contain all 990 names.' );
+foreach ( $snapshot as $name => $expected ) {
+	if ( null !== $expected ) {
+		$store[ 'ec_site_abilities_' . $expected ]['names'][] = $name;
+	}
+}
+// A null in this snapshot doesn't distinguish local from ambiguous ownership.
+// Neither claims a remote owner in the seed; both behaviors are exercised above.
+foreach ( $snapshot as $name => $expected ) {
+	check( $expected === ec_get_ability_site_affinity( $name ), "Snapshot owner mismatch for $name." );
+}
+check( 4 === $scans, 'Ability resolution never enumerated the local registry.' );
+echo "Ability publication and all 990 production affinity cases passed (no HTTP or blog switching).\n";

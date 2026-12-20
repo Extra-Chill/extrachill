@@ -62,11 +62,8 @@ class Booking_InquiriesTest extends WP_UnitTestCase {
 	}
 
 	public function test_route_affinity_uses_events_segment_boundary() {
-		$map = extrachill_api_add_booking_route_affinity( array() );
-
-		$this->assertSame( 'events', $map['/extrachill/v1/venues/'] );
-		$this->assertStringStartsWith( '/extrachill/v1/venues/', '/extrachill/v1/venues/42/booking-inquiries' );
-		$this->assertStringStartsNotWith( '/extrachill/v1/venues/', '/extrachill/v1/venuesfoo/42/booking-inquiries' );
+		$this->assertSame( 'events', ec_get_route_site_affinity( '/extrachill/v1/venues/42/booking-inquiries' ) );
+		$this->assertNull( ec_get_route_site_affinity( '/extrachill/v1/venuesfoo/42/booking-inquiries' ) );
 	}
 
 	public function test_anonymous_submission_invokes_hidden_ability() {

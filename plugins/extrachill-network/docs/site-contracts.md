@@ -4,7 +4,7 @@ Domain plugins on the network are **site-active**. `extrachill-events`, for exam
 
 A **site contract** fixes this. It is a small file of pure helpers that the owning plugin ships, and extrachill-network requires it on **every** blog. Callers on any site call the owner's helpers in-process. They need no guard and no HTTP hop. The owner keeps a single implementation.
 
-Contracts complement, and don't replace, the routing mechanisms in [`cross-site-routing.md`](cross-site-routing.md). Use a contract when a caller needs a **value** (a city, a timing state, a URL). Use a route or ability when it needs an **operation** that depends on the owner's full bootstrap.
+Site contracts also declare who owns REST routes and abilities. The registry answers **where** an operation runs; [`cross-site-routing.md`](cross-site-routing.md) covers **how** it is dispatched. Use a plain helper when the caller only needs a value (a city, a timing state, a URL).
 
 ## The loader
 
@@ -12,7 +12,7 @@ The loader is `inc/core/site-contracts.php`, booted from `extrachill-network.php
 
 | Function | Purpose |
 |---|---|
-| `ec_site_contracts()` | Registry: `site_key => [ 'plugin' => dir, 'file' => relative path ]`. Built-in entries come from `ec_default_site_contracts()`, and the whole registry is filterable through `ec_site_contracts`. |
+| `ec_site_contracts()` | Registry: site key => declaration with `routes` and optional `plugin` + `file`. Defaults come from `ec_default_site_contracts()`; use the `ec_site_contracts` filter from an mu-plugin to change them. |
 | `ec_site_contract_path( $entry )` | Resolves an entry to `realpath( WP_PLUGIN_DIR . "/$plugin/$file" )`. Returns `''` when the entry is malformed (plugin not a single dir name, file containing `..` or starting with `/`) or the file isn't installed. |
 | `ec_load_site_contracts()` | `require_once`s every installed contract and records what loaded. Idempotent. |
 | `ec_loaded_site_contracts()` / `ec_site_contract_loaded( $key )` | What loaded in this request. |
@@ -31,6 +31,14 @@ Conditional declarations are bound at runtime rather than compile time, so neith
 
 **Blog switching.** Use the existing `ec_with_blog( int $blog_id, callable $callback )` from `inc/core/blog-ids.php`. It skips the switch when the target blog is already current, and it restores the caller's blog in `finally`. Contracts resolve the owner blog with `ec_get_blog_id( '<site key>' )`.
 
+## Ownership declarations
+
+**Routes.** Events and Artist declare their `routes` lists in their own contract files; routing-only sites use `ec_default_site_contracts()`. `ec_get_route_site_affinity()` merges those lists on first use, checking the longest prefix first so `/extrachill/v1/events/tickets/checkout` belongs to Shop and the broader `/extrachill/v1/events/` family belongs to Events. Keep the trailing slash for a route family. If two declarations claim the same prefix, the last one wins. An uninstalled contract supplies no prefixes; routes with no matching prefix stay local.
+
+**Abilities.** Each known site publishes its sorted REST-visible ability names to its own network option, `ec_site_abilities_<site_key>` (`hash` and `names`). Separate options avoid concurrent writes from different sites overwriting each other. The name hash means unchanged lists are not written again, even for external plugins and deployments outside the WordPress upgrader. Publication never switches blogs. The raw owner index inverts the publications from active sites; missing publications are empty. Local registrations win for single-name resolution, and multiple remote owners are never guessed. There is no ownership override filter; callers can select a site explicitly.
+
+**Refresh and rollout.** The first admin visit publishes a missing record and schedules a daily refresh. A WP-Cron bootstrap can also seed the daily event on sites without admin traffic. Plugin activation, deactivation, and upgrades queue an immediate single cron event on the affected request's site, since the update request can still have the old plugin set in memory. Other sites pick up network-wide changes on their next daily refresh. On deploy, make sure each site gets a WP-Cron run (or an admin visit for immediate initial publication); no request crawls the network to fill missing entries. Ordinary front-end requests neither enumerate abilities nor schedule publication.
+
 ## Contract rules
 
 A contract is loaded into every request on every site, so it must stay inert and cheap.
@@ -42,9 +50,22 @@ A contract is loaded into every request on every site, so it must stay inert and
 
 The owning plugin keeps its original function names working on its home blog. It moves the bodies into the contract and `require_once`s the contract from the files that used to declare them.
 
+## Raw blog switch ratchet
+
+New cross-site reads go through the owner's contract; the ratchet test enforces it. It compares direct `switch_to_blog()` calls per PHP file under `plugins/*/` and `themes/*/`, excluding `vendor/`, `node_modules/`, `tests/`, and `build/`. A higher count or a call in a new file fails. The [baseline fixture](../tests/fixtures/switch-to-blog-baseline.json) lists the exact file exceptions and why they are allowed: the switch primitive and guard, contract plumbing and helpers, per-site maintenance CLI, and configuration reads. Don't add an exception to bypass a contract migration.
+
+A lower count also fails until the baseline records the removal. From the monorepo root, run:
+
+```sh
+php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php --update
+php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php
+```
+
+Commit the updated baseline with the removal. `--update` will not accept higher counts.
+
 ## The Events contract: `extrachill-events/contract.php`
 
-Owner: `extrachill-events`. The registry entry is `events => [ 'plugin' => 'extrachill-events', 'file' => 'contract.php' ]`.
+Owner: `extrachill-events`, registered as `events`.
 
 **Plain-value readers for other blogs.** Each one switches to the Events blog internally.
 
@@ -54,6 +75,8 @@ Owner: `extrachill-events`. The registry entry is `events => [ 'plugin' => 'extr
 | `extrachill_events_get_event_timing( int $event_id, int $blog_id = 0, string $unknown = 'past' )` | `'upcoming'`, `'ongoing'` or `'past'` |
 | `extrachill_events_artist_home_city_for_term( int $artist_term_id, int $blog_id = 0 )` | An Events artist term's home city, such as `"Charleston, SC"`, or `''` |
 | `extrachill_events_submit_url( string $venue = '', string $city = '', string $lineup = '' )` | The Events site's `/submit` URL with namespaced prefill args |
+| `extrachill_events_concert_stats( int $user_id )` | The network-active Users stats payload for the current viewer, or `null` if unavailable or denied |
+| `extrachill_events_public_venue( int $venue_id )` | Public venue identity as `array{id, name, link, avatar_url}`, or `null` if missing |
 
 `$blog_id = 0` means the canonical Events blog (`ec_get_blog_id( 'events' )`). Callers that already carry an explicit Events blog ID (multisite tests, the users plugin's `extrachill_users_events_blog_id` filter) pass it through.
 
@@ -87,6 +110,23 @@ It compares against `current_time( 'mysql' )` on the Events blog. A missing row 
 | extrachill-artist-platform | `extrachill_artist_platform_where_to_play_city()` (`inc/home/where-to-play-link.php`) | `extrachill_events_artist_home_city_for_term()` |
 | extrachill-artist-platform | `ec_artist_shows_submit_url()` (`inc/artist-profiles/frontend/shows-section.php`) | `extrachill_events_submit_url()` |
 
+## The Artist contract: `extrachill-artist-platform/contract.php`
+
+The loader registers this contract as `artist`. Callers do not need Artist Platform active on their blog, but the plugin files must be installed. The public function names did not change.
+
+| Helper | Returns |
+|---|---|
+| `ec_get_linked_members()` | Existing network users with active roster rows, only for a published `artist_profile`. |
+| `ec_artist_active_member_ids()` | Active roster user IDs, subject to the same published-profile check. Finance access is a separate policy. |
+| `ec_artist_profile_ids_for_member()` | Profile IDs for one user's active memberships; moderation can explicitly include unpublished profiles. |
+| `ec_artist_published_profile_ids()` | Published profile IDs for callers that already checked admin authority. |
+| `ec_get_artist_identity()` | Cached identity by profile ID, main-site term ID or published slug. Use `binding_valid` to check reciprocal pointers and `status` to enforce publication. |
+| `ec_artist_binding_read_profile()` / `ec_artist_binding_read_term()` | Live binding-side records, without acquiring a lock. |
+| `ec_artist_claim_term_state()` | An Events artist term's canonical main term and reciprocally bound Artist Platform profile. |
+| `ec_artist_profile_hometown()` | The profile's Events scene slug and legacy city label. |
+
+Artist reads run under `extrachill_artist_contract_run()`, backed by `ec_with_blog()`. Network wires up identity-cache invalidation separately because profile and term writes can originate on any blog. The contract itself adds no hooks. Hub-binding mutations and their lock stay in Artist Platform.
+
 ## Adding a contract
 
 1. Create `<plugin>/contract.php` with an `ABSPATH` guard, a sentinel constant with an early return, and every function and constant inside its own existence guard.
@@ -97,4 +137,4 @@ It compares against `current_time( 'mysql' )` on the Events blog. A missing row 
 
 ## Boot cost
 
-`php tests/site-contracts-smoke.php` times the loader plus the Events contract in cold child processes with opcache disabled, which is an upper bound. It fails if the median reaches 1 ms. With opcache, the steady state in production is lower.
+Run `php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php`. The smoke times the loader, both contracts with cached bytecode, and the ability publisher's hook registration and normal-request guard. The combined CPU budget is under 1 ms. Without CLI OPcache, behavior is still tested and the warm-budget assertion is reported as skipped.

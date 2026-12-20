@@ -79,6 +79,11 @@ class Test_Moderation_Session_Revocation extends WP_UnitTestCase {
 		restore_current_blog();
 		ec_users_tests_set_user_artists( $user_id, array( $artist_id ) );
 
+		$origin  = get_current_blog_id();
+		$objects = extrachill_users_get_owned_artist_platform_objects( $user_id );
+		$this->assertContains( array( 'type' => 'post', 'blog_id' => $artist_blog_id, 'object_id' => $artist_id, 'post_type' => 'artist_profile' ), $objects );
+		$this->assertSame( $origin, get_current_blog_id() );
+
 		$result = extrachill_users_apply_moderation_action( $user_id, array( 'reason_key' => 'spam' ) );
 
 		$this->assertNotWPError( $result );

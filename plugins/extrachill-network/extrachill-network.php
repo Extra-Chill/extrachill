@@ -3,7 +3,7 @@
  * Plugin Name: Extra Chill Network
  * Plugin URI: https://extrachill.com
  * Description: Network administration foundation for the ExtraChill Platform. Provides network-wide Cloudflare Turnstile integration and consolidated network admin menu.
- * Version: 2.57.1
+ * Version: 2.59.1
  * Author: Chris Huber
  * Author URI: https://chubes.net
  * Network: true
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_NETWORK_VERSION', '2.57.1' );
+define( 'EXTRACHILL_NETWORK_VERSION', '2.59.1' );
 define( 'EXTRACHILL_NETWORK_PLUGIN_FILE', __FILE__ );
 define( 'EXTRACHILL_NETWORK_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_NETWORK_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -56,7 +56,11 @@ if ( is_multisite() && ! defined( 'COOKIE_DOMAIN' ) && ec_network_link_page_cook
 	define( 'COOKIE_DOMAIN', '' );
 }
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/artist-identity.php';
-require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/artist-claim-state.php';
+if ( did_action( 'muplugins_loaded' ) ) {
+	ec_artist_identity_boot_cache();
+} else {
+	add_action( 'muplugins_loaded', 'ec_artist_identity_boot_cache', 1 );
+}
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/stories.php';
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/rate-limit.php';
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/signed-token.php';

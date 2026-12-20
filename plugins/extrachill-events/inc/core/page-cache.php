@@ -55,14 +55,8 @@ function extrachill_events_purge_offer_listing_cache( $post_id ): void {
 	$owners      = extrachill_events_offer_listing_owners( $post_id );
 	$artist_blog = (int) ec_get_blog_id( 'artist' );
 	if ( $artist_blog > 0 && $owners['profiles'] && function_exists( 'extrachill_cache_delete_url' ) ) {
-		// Cache entries are stored per blog; the delete defaults to the current one.
-		switch_to_blog( $artist_blog );
-		try {
-			foreach ( $owners['profiles'] as $url ) {
-				extrachill_cache_delete_url( $url );
-			}
-		} finally {
-			restore_current_blog();
+		foreach ( $owners['profiles'] as $url ) {
+			extrachill_cache_delete_url( $url, $artist_blog );
 		}
 	}
 
@@ -110,7 +104,7 @@ function extrachill_events_offer_listing_owners( int $event_id ): array {
 				$owners['references'][] = sprintf( 'term:%d:%s:%d', $events_blog, $taxonomy, (int) $term->term_id );
 				continue;
 			}
-			if ( $main_blog < 1 || $artist_blog < 1 || ! function_exists( 'extrachill_events_read_artist_mapping_claims' ) || ! function_exists( 'ec_get_artist_identity' ) ) {
+			if ( $main_blog < 1 || $artist_blog < 1 || ! function_exists( 'extrachill_events_read_artist_mapping_claims' ) ) {
 				continue;
 			}
 			switch_to_blog( $main_blog );

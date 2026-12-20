@@ -129,8 +129,7 @@ final class NetworkDispatch {
 	 *
 	 * Returns null when the ability should be attempted locally: already
 	 * registered here, extrachill-network is inactive, the name is unknown
-	 * anywhere in the network index, or ownership is ambiguous with no
-	 * `ec_ability_site_affinity_overrides` entry. See
+	 * anywhere in the network index, or ownership is ambiguous. See
 	 * `ec_get_ability_site_affinity()`'s own docblock in extrachill-network
 	 * for why those distinct cases share one answer — a local attempt
 	 * naturally 404s for the "unknown anywhere" and "ambiguous" cases rather
@@ -148,7 +147,7 @@ final class NetworkDispatch {
 	 * Every site key the network ownership index records for an ability.
 	 *
 	 * `resolve_owner()` deliberately answers null for an ability registered
-	 * on more than one site with no override — this method exposes the
+	 * on more than one site — this method exposes the
 	 * underlying candidate list so callers can validate an explicit `site`
 	 * choice, or surface the candidates in an error instead of a misleading
 	 * "not registered" (Extra-Chill/extrachill-mcp#22).
@@ -207,9 +206,8 @@ final class NetworkDispatch {
 	 * of truth for which method it wanted.
 	 *
 	 * When `$force_http` is true the whole attempt runs under
-	 * extrachill-network's own `ec_cross_site_use_http_loopback` filter
-	 * (the same pattern its `ec_fetch_remote_ability_names()` uses), so the
-	 * target site answers from its OWN plugin bootstrap and registry. The
+	 * extrachill-network's `ec_cross_site_use_http_loopback` filter so the
+	 * target site answers from its own plugin bootstrap and registry. The
 	 * default in-process transport switches blogs but keeps THIS process's
 	 * registry loaded, which silently answers registry-introspection hops
 	 * (`agents/ability-search`) with the source site's abilities instead of

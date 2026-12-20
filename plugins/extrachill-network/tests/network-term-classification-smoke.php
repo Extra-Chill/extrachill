@@ -280,6 +280,9 @@ namespace {
 		ntc_assert( ! in_array( 'events', $policy['sources'][ $scraper_union_taxonomy ], true ), "Events is not an approved source for {$scraper_union_taxonomy}." );
 	}
 	ntc_assert_same( array( 'events' ), $policy['sources']['venue'], 'Venue identity is owned by the Events site.' );
+	ntc_assert_same( array( 'artist', 'festival', 'location' ), $policy['targets']['wire']['festival_wire'], 'Legacy festival_wire keeps its term targets.' );
+	ntc_assert_same( array( 'artist', 'festival', 'location', 'venue', 'genre' ), $policy['targets']['wire']['news_wire'], 'news_wire classifies against shared network terms.' );
+	ntc_assert( ! in_array( 'wire_topic', $policy['targets']['wire']['news_wire'], true ), 'wire_topic stays site-local and out of the network policy.' );
 
 	$GLOBALS['ntc_terms'][1]['artist']['phish']       = new WP_Term( 10, 'phish', 'Phish', 'Jam band' );
 	$GLOBALS['ntc_terms'][1]['artist']['radiohead']   = new WP_Term( 13, 'radiohead', 'Radiohead', 'Rock band' );

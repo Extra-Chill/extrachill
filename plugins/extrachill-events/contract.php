@@ -34,6 +34,21 @@ if ( defined( 'EXTRACHILL_EVENTS_CONTRACT_FILE' ) ) {
 }
 define( 'EXTRACHILL_EVENTS_CONTRACT_FILE', __FILE__ );
 
+if ( ! defined( 'EXTRACHILL_EVENTS_CONTRACT_ROUTES' ) ) {
+	define(
+		'EXTRACHILL_EVENTS_CONTRACT_ROUTES',
+		array(
+			'/extrachill/v1/events/',
+			'/extrachill/v1/event-submissions',
+			'/extrachill/v1/partner/',
+			'/extrachill/v1/event-source/',
+			'/extrachill/v1/where-to-play',
+			'/extrachill/v1/local-scene-digest/unsubscribe',
+			'/extrachill/v1/venues/',
+		)
+	);
+}
+
 /*
  * Query-string arg names that carry submit prefill, keyed by prefill field.
  *
@@ -205,6 +220,77 @@ if ( ! function_exists( 'extrachill_events_artist_home_city_for_term' ) ) {
 	}
 }
 
+if ( ! function_exists( 'extrachill_events_concert_stats' ) ) {
+	/**
+	 * Concert stats visible to the current viewer, or null when unavailable.
+	 *
+	 * Users is network-active and owns the privacy and aggregation logic. Use
+	 * its authorized callback, not the unfiltered stats query, and never run
+	 * it under the identity of the person whose profile is being viewed.
+	 *
+	 * @param int $user_id History owner ID.
+	 * @return array|null
+	 */
+	function extrachill_events_concert_stats( int $user_id ): ?array {
+		$blog_id = extrachill_events_contract_blog_id();
+		if ( $user_id < 1 || $blog_id < 1 || ! function_exists( 'extrachill_users_ability_get_user_concert_stats' ) ) {
+			return null;
+		}
+
+		return extrachill_events_contract_run(
+			static function () use ( $user_id ): ?array {
+				$result = extrachill_users_ability_get_user_concert_stats( array( 'user_id' => $user_id ) );
+				return is_array( $result ) ? $result : null;
+			},
+			$blog_id
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_public_venue' ) ) {
+	/**
+	 * Read the public identity fields Community consumed from wp/v2/venue.
+	 *
+	 * @param int $venue_id Events venue term ID.
+	 * @return array{id:int,name:string,link:string,avatar_url:string}|null
+	 */
+	function extrachill_events_public_venue( int $venue_id ): ?array {
+		$blog_id = extrachill_events_contract_blog_id();
+		if ( $venue_id < 1 || $blog_id < 1 ) {
+			return null;
+		}
+
+		return extrachill_events_contract_run(
+			static function () use ( $venue_id ): ?array {
+				$term = get_term( $venue_id, 'venue' );
+				if ( ! $term instanceof WP_Term || 'venue' !== $term->taxonomy || $venue_id !== (int) $term->term_id ) {
+					return null;
+				}
+
+				// The venue permastruct uses the front of the Events permalink
+				// structure. The global rewrite object still belongs to the caller.
+				$structure = (string) get_option( 'permalink_structure' );
+				if ( '' === $structure ) {
+					$link = home_url( '/?venue=' . $term->slug );
+				} else {
+					$front = substr( $structure, 0, (int) strpos( $structure, '%' ) );
+					$path  = rtrim( $front, '/' ) . '/venue/' . $term->slug;
+					$link  = home_url( $path . ( str_ends_with( $structure, '/' ) ? '/' : '' ) );
+				}
+
+				return array(
+					'id'         => (int) $term->term_id,
+					'name'       => (string) $term->name,
+					'link'       => $link,
+					// Core and the Events venue taxonomy expose no avatar_url field.
+					'avatar_url' => '',
+				);
+			},
+			$blog_id
+		);
+	}
+}
+
 // ---- Owner helpers (also used directly on the Events blog).
 // ---- extrachill_events_get_state_abbreviation_map
 if ( ! function_exists( 'extrachill_events_get_state_abbreviation_map' ) ) {
@@ -355,9 +441,6 @@ if ( ! function_exists( 'extrachill_events_artist_claim_term_state' ) ) {
 	function extrachill_events_artist_claim_term_state( int $term_id ) {
 		if ( $term_id < 1 ) {
 			return new WP_Error( 'artist_claim_state_invalid_term', 'Invalid artist term.', array( 'status' => 400 ) );
-		}
-		if ( ! function_exists( 'ec_artist_claim_term_state' ) ) {
-			return new WP_Error( 'artist_claim_state_unavailable', 'The shared artist claim resolver (extrachill-network) is unavailable.', array( 'status' => 503 ) );
 		}
 		$state = ec_artist_claim_term_state( $term_id );
 		return is_wp_error( $state ) ? $state : extrachill_events_normalize_artist_claim_term_state( $state );
@@ -519,17 +602,12 @@ if ( ! function_exists( 'extrachill_events_artist_profile_city' ) ) {
 		}
 		$state      = extrachill_events_artist_claim_term_state( (int) $term->term_id );
 		$profile_id = is_array( $state ) ? (int) $state['artist_id'] : 0;
-		$blog_id    = (int) ec_get_blog_id( 'artist' );
-		if ( $profile_id < 1 || $blog_id < 1 ) {
+		if ( $profile_id < 1 ) {
 			return '';
 		}
-		switch_to_blog( $blog_id );
-		try {
-			$scene  = (string) get_post_meta( $profile_id, '_local_support_scene', true );
-			$legacy = (string) get_post_meta( $profile_id, '_local_city', true );
-		} finally {
-			restore_current_blog();
-		}
+		$hometown = ec_artist_profile_hometown( $profile_id );
+		$scene    = $hometown['scene'];
+		$legacy   = $hometown['legacy'];
 		if ( '' !== $scene ) {
 			$location = get_term_by( 'slug', sanitize_title( $scene ), 'location' );
 			if ( $location instanceof WP_Term ) {

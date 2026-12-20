@@ -115,9 +115,9 @@ $source = ecn_contract_shape( $source_file );
 $stub   = ecn_contract_shape( __DIR__ . '/support/phpstan-network-contract.stub' );
 
 // The stub also declares the public artist identity API; internal helpers stay out.
-$identity_shape = ecn_contract_shape( dirname( __DIR__ ) . '/inc/core/artist-identity.php' );
+$identity_shape = ecn_contract_shape( dirname( __DIR__, 2 ) . '/extrachill-artist-platform/contract.php' );
 foreach ( array( 'ec_get_artist_identity', 'ec_forget_artist_identity' ) as $identity_function ) {
-	$assert( isset( $identity_shape['functions'][ $identity_function ] ), "artist-identity.php defines {$identity_function}()" );
+	$assert( isset( $identity_shape['functions'][ $identity_function ] ), "Artist contract defines {$identity_function}()" );
 	$source['functions'][ $identity_function ] = $identity_shape['functions'][ $identity_function ] ?? array();
 }
 ksort( $source['functions'] );

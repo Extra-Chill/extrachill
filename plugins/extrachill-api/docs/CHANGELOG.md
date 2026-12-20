@@ -2,6 +2,21 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.77.1] - 2026-12-20
+
+### Changed
+- centralize route and ability ownership in site contracts
+
+## [0.77.0] - 2026-12-20
+
+### Added
+- artist site contract
+
+## [0.76.0] - 2026-12-20
+
+### Added
+- register news_wire alongside festival_wire with gated migration
+
 ## [0.75.2] - 2026-12-18
 
 ### Fixed

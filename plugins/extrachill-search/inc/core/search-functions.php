@@ -189,7 +189,7 @@ function extrachill_get_site_post_types() {
 		ec_get_blog_id( 'events' )     => array( 'data_machine_events', 'page' ),       // events.extrachill.com (Data Machine)
 		ec_get_blog_id( 'newsletter' ) => array( 'newsletter' ),                       // newsletter.extrachill.com
 		ec_get_blog_id( 'docs' )       => array( 'page' ),                    // docs.extrachill.com
-		ec_get_blog_id( 'wire' )       => array( 'festival_wire', 'page' ),             // wire.extrachill.com
+		ec_get_blog_id( 'wire' )       => array( 'festival_wire', 'news_wire', 'page' ), // wire.extrachill.com
 	);
 
 	return apply_filters( 'extrachill_search_site_post_types_map', $site_post_types );

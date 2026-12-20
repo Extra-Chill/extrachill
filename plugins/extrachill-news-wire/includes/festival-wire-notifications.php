@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/core/post-types.php';
+
 const EC_NEWS_WIRE_FESTIVAL_NOTIFICATION_PRODUCER  = 'festival_wire';
 const EC_NEWS_WIRE_FESTIVAL_NOTIFICATION_SENT_META = '_ec_news_wire_festival_notification_sent';
 
@@ -31,7 +33,7 @@ add_filter( 'extrachill_users_entity_subscription_producer_authorized', 'ec_news
  * @return void
  */
 function ec_news_wire_notify_festival_subscribers_on_publish( $new_status, $old_status, $post ) {
-	if ( 'publish' !== $new_status || 'publish' === $old_status || 'festival_wire' !== $post->post_type ) {
+	if ( 'publish' !== $new_status || 'publish' === $old_status || ! ec_news_wire_is_wire_post_type( $post->post_type ) ) {
 		return;
 	}
 

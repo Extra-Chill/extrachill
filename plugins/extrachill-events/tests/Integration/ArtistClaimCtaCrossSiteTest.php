@@ -4,7 +4,7 @@
  *
  * In production extrachill-artist-platform is active only on the artist
  * site. The claim state resolver `ec_artist_claim_term_state()` lives in
- * extrachill-network (inc/core/artist-claim-state.php), which is loaded on
+ * extrachill-network (artist-platform contract.php), which is loaded on
  * every site. This test loads that real resolver and NOT artist-platform,
  * fakes only the multisite storage (`switch_to_blog()` plus term/post reads
  * per blog), and fails on any HTTP request: the Events site must never loop
@@ -148,8 +148,17 @@ if ( ! function_exists( 'wp_remote_request' ) ) {
 	}
 }
 
-$ec_network_root = getenv( 'EXTRACHILL_NETWORK_PATH' ) ? getenv( 'EXTRACHILL_NETWORK_PATH' ) : dirname( __DIR__, 3 ) . '/extrachill-network';
-require_once $ec_network_root . '/inc/core/artist-claim-state.php';
+if ( ! function_exists( 'ec_with_blog' ) ) {
+	function ec_with_blog( int $blog_id, callable $callback ) {
+		switch_to_blog( $blog_id );
+		try {
+			return $callback();
+		} finally {
+			restore_current_blog();
+		}
+	}
+}
+require_once dirname( __DIR__, 3 ) . '/extrachill-artist-platform/contract.php';
 require_once dirname( __DIR__, 2 ) . '/inc/core/artist-claim-cta.php';
 
 /**
@@ -212,6 +221,13 @@ final class ArtistClaimCtaCrossSiteTest extends TestCase {
 		ob_start();
 		extrachill_events_render_artist_claim_cta( $term );
 		return (string) ob_get_clean();
+	}
+
+	public function test_binding_profile_read_goes_through_the_artist_contract(): void {
+		$source = file_get_contents( dirname( __DIR__, 2 ) . '/inc/core/ArtistAuthorization.php' );
+		$this->assertMatchesRegularExpression( '/ec_artist_binding_read_profile\(\s*\$profile_id,\s*\$artist_blog_id\s*\)/', $source );
+		$this->assertStringContainsString( 'ec_artist_active_member_ids( $profile_id )', $source );
+		$this->assertStringNotContainsString( 'switch_to_blog( $artist_blog_id )', $source );
 	}
 
 	public function test_artist_platform_is_not_loaded_but_the_shared_resolver_is(): void {

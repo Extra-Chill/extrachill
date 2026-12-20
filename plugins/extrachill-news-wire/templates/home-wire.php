@@ -13,11 +13,11 @@ if ( function_exists( 'extrachill_breadcrumbs' ) ) {
 	extrachill_breadcrumbs();
 }
 
-$festival_wire_archive_url = get_post_type_archive_link( 'festival_wire' );
+$festival_wire_archive_url = ec_news_wire_archive_url();
 
 $latest_posts = get_posts(
 	array(
-		'post_type'      => 'festival_wire',
+		'post_type'      => ec_news_wire_post_types(),
 		'posts_per_page' => 10,
 		'post_status'    => 'publish',
 		'orderby'        => 'date',

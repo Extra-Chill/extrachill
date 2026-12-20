@@ -54,8 +54,9 @@ class TaxonomyCountAbilities {
 							'description' => __( 'Site key (e.g. "wire", "main", "shop"). Uses ec_get_blog_id().', 'extrachill-network' ),
 						),
 						'post_type' => array(
-							'type'        => 'string',
-							'description' => __( 'Post type to count. If omitted, uses all post types registered for the taxonomy.', 'extrachill-network' ),
+							'type'        => array( 'string', 'array' ),
+							'items'       => array( 'type' => 'string' ),
+							'description' => __( 'Post type, or list of post types, to count. If omitted, uses all post types registered for the taxonomy.', 'extrachill-network' ),
 						),
 						'number'    => array(
 							'type'        => 'integer',
@@ -132,7 +133,7 @@ class TaxonomyCountAbilities {
 	public function executeGetTaxonomyPostCounts( array $input ): array|\WP_Error {
 		$taxonomy  = $input['taxonomy'];
 		$site_key  = $input['site'];
-		$post_type = $input['post_type'] ?? null;
+		$post_type = self::normalizePostTypes( $input['post_type'] ?? null );
 		$slug      = isset( $input['slug'] ) ? sanitize_title( (string) $input['slug'] ) : '';
 
 		$blog_id = ec_get_blog_id( $site_key );
@@ -158,6 +159,27 @@ class TaxonomyCountAbilities {
 	}
 
 	/**
+	 * Normalize the post_type input to a list of post type slugs, or null.
+	 *
+	 * @param mixed $post_type A post type slug, a list of slugs, or null.
+	 * @return string[]|null
+	 */
+	private static function normalizePostTypes( $post_type ): ?array {
+		$post_types = array_values(
+			array_unique(
+				array_filter(
+					array_map(
+						static fn( $value ): string => is_string( $value ) ? trim( $value ) : '',
+						(array) $post_type
+					)
+				)
+			)
+		);
+
+		return empty( $post_types ) ? null : $post_types;
+	}
+
+	/**
 	 * Compute the published-post count for a single taxonomy term by slug.
 	 *
 	 * Mirrors computeCounts() but scopes to one term so cross-site link
@@ -167,11 +189,11 @@ class TaxonomyCountAbilities {
 	 *
 	 * @param string      $taxonomy  Taxonomy slug.
 	 * @param string      $site_key  Site key for the response.
-	 * @param string|null $post_type Optional explicit post type.
-	 * @param string      $slug      Term slug to count.
+	 * @param string[]|null $post_type Optional explicit post types.
+	 * @param string        $slug      Term slug to count.
 	 * @return array|\WP_Error Structured result (same shape as computeCounts), or an error.
 	 */
-	private function computeSingleCount( string $taxonomy, string $site_key, ?string $post_type, string $slug ): array|\WP_Error {
+	private function computeSingleCount( string $taxonomy, string $site_key, ?array $post_type, string $slug ): array|\WP_Error {
 		$tax_obj = get_taxonomy( $taxonomy );
 		if ( false === $tax_obj ) {
 			return new \WP_Error(
@@ -196,7 +218,7 @@ class TaxonomyCountAbilities {
 		}
 
 		if ( $post_type ) {
-			$post_types = array( $post_type );
+			$post_types = $post_type;
 		} else {
 			$post_types = $tax_obj->object_type;
 		}
@@ -251,11 +273,11 @@ class TaxonomyCountAbilities {
 	 *
 	 * @param string      $taxonomy  Taxonomy slug.
 	 * @param string      $site_key  Site key for the response.
-	 * @param string|null $post_type Optional explicit post type.
-	 * @param array       $input     Optional bulk filters and pagination.
+	 * @param string[]|null $post_type Optional explicit post types.
+	 * @param array         $input     Optional bulk filters and pagination.
 	 * @return array|\WP_Error Structured result, or an error.
 	 */
-	private function computeCounts( string $taxonomy, string $site_key, ?string $post_type, array $input ): array|\WP_Error {
+	private function computeCounts( string $taxonomy, string $site_key, ?array $post_type, array $input ): array|\WP_Error {
 		$tax_obj = get_taxonomy( $taxonomy );
 		if ( false === $tax_obj ) {
 			return new \WP_Error(
@@ -268,7 +290,7 @@ class TaxonomyCountAbilities {
 
 		// Resolve post types.
 		if ( $post_type ) {
-			$post_types = array( $post_type );
+			$post_types = $post_type;
 		} else {
 			$post_types = $tax_obj->object_type;
 		}

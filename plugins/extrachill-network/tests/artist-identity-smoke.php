@@ -158,7 +158,13 @@ function get_term_meta( int $term_id, string $key, bool $single ) {
 }
 
 require_once __DIR__ . '/support/network-contract.php';
+require_once dirname( __DIR__, 2 ) . '/extrachill-artist-platform/contract.php';
+require_once dirname( __DIR__, 2 ) . '/extrachill-artist-platform/inc/core/artist-contract-identity.php';
 require_once dirname( __DIR__ ) . '/inc/core/artist-identity.php';
+function ec_site_contract_loaded( $key ) {
+	return 'artist' === $key;
+}
+ec_artist_identity_boot_cache();
 
 $failures = 0;
 function ec_assert( bool $condition, string $message ): void {

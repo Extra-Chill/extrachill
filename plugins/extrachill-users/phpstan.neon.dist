@@ -30,24 +30,19 @@ parameters:
 		analyseAndScan:
 			- %currentWorkingDirectory%/../extrachill-network/tests/*
 			- %currentWorkingDirectory%/../extrachill-api/tests/*
-	# Events site contract: extrachill-network loads it on every blog, so its
-	# helpers are callable here without extrachill-events (extrachill#2694).
-	scanFiles:
-		- ../extrachill-events/contract.php
-		- extrachill-users.php
-		# Constants owned by sibling Extra Chill plugins, not by WordPress.
-		- tests/phpstan-stubs.php
+	# Site contracts (Events, Artist) are listed under scanFiles below: the
+	# network loads them on every blog, so their helpers are callable here.
+	# A second scanFiles key used to sit here; NEON rejects duplicate keys, so
+	# analysis never ran and the next two findings stayed hidden.
 	ignoreErrors:
-		# Two Factor's non-rendering API (get_login_challenge(),
-		# verify_authentication_code()) is unreleased; every call sits behind
-		# extrachill_users_two_factor_api_available()'s is_callable() guard.
 		-
+			# Two Factor's login-challenge API is newer than the wp.org stubs.
+			# extrachill_users_two_factor_api_available() guards every call.
 			identifier: staticMethod.notFound
+			message: '#^Call to an undefined static method Two_Factor_Core::(get_login_challenge|verify_authentication_code)\(\)\.$#'
 			path: inc/auth-tokens/two-factor.php
-			count: 3
-		# wp-native-auth is optional: push.php probes its push primitive at
-		# runtime with is_callable(), which PHPStan cannot see as either outcome.
 		-
+			# The push primitive belongs to optional wp-native-auth, which is not scanned.
 			identifier: function.impossibleType
 			path: inc/notifications/push.php
 			count: 1
@@ -58,3 +53,9 @@ parameters:
 	paths:
 		- inc
 		- blocks
+	scanFiles:
+		- extrachill-users.php
+		- ../extrachill-events/contract.php
+		- ../extrachill-artist-platform/contract.php
+		# Constants owned by sibling Extra Chill plugins, not by WordPress.
+		- tests/phpstan-stubs.php

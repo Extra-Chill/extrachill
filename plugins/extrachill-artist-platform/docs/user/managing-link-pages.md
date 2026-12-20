@@ -35,3 +35,7 @@ A signup does not enroll someone in an Extra Chill newsletter. Account notices a
 Wait for **Saved!** before leaving the editor. If a message says saving failed, correct anything it calls out and try again. Check that you selected the intended artist. Reload the public page and check again; if a destination fails, correct its address and save.
 
 For time-limited destinations and other choices, see [Advanced link page features](https://docs.extrachill.com/artist-platform/link-page-advanced-features). To understand visits and clicks, see [Link page analytics](https://docs.extrachill.com/artist-platform/understanding-link-page-analytics).
+
+## If a shared page address does not open
+
+An address that does not match a link page shows a not-found page; it does not send visitors to the home page. Check that the address is correct and share the current public link page address.

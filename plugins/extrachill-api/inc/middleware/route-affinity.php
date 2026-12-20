@@ -20,24 +20,6 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Add API-owned route families whose handlers require site-scoped plugins.
- *
- * @param array $affinity_map Route prefix to site key map.
- * @return array
- */
-function extrachill_api_add_artist_route_affinity( $affinity_map ) {
-	$affinity_map['/extrachill/v1/admin/artist-relationships'] = 'artist';
-	$affinity_map['/extrachill/v1/event-submissions']          = 'events';
-	$affinity_map['/extrachill/v1/partner/']                   = 'events';
-	$affinity_map['/extrachill/v1/giveaway/']                  = 'studio';
-	$affinity_map['/extrachill/v1/instagram/']                 = 'studio';
-	$affinity_map['/extrachill/v1/artists/']                   = 'artist';
-
-	return $affinity_map;
-}
-add_filter( 'ec_route_site_affinity_map', 'extrachill_api_add_artist_route_affinity' );
-
-/**
  * Normalize structured request data before hashing it.
  *
  * @param mixed $value Value to normalize.
@@ -319,8 +301,8 @@ function extrachill_api_route_affinity_dispatch( $result, WP_REST_Server $server
 		return $result;
 	}
 
-	// Determine which site this route belongs to.
-	$target_site = '/extrachill/v1/artists' === $route ? 'artist' : ec_get_route_site_affinity( $route );
+	// Preserve forwarding for the bare artists collection, whose contract claims the family prefix.
+	$target_site = ec_get_route_site_affinity( '/extrachill/v1/artists' === $route ? $route . '/' : $route );
 
 	if ( ! $target_site ) {
 		return $result; // No affinity — handle normally on current site.

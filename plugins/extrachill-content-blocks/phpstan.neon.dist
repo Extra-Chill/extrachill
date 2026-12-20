@@ -1,0 +1,7 @@
+# The WordPress environment and shared settings come from the Homeboy
+# wordpress extension. This file carries only what is specific to this component.
+parameters:
+	# The network loads the Artist site contract on every blog, so its helpers
+	# (ec_get_artist_identity()) are callable here without artist-platform.
+	scanFiles:
+		- ../extrachill-artist-platform/contract.php

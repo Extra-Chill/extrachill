@@ -1,5 +1,25 @@
 # Changelog
 
+## [2.59.1] - 2026-12-20
+
+### Changed
+- centralize route and ability ownership in site contracts
+
+## [2.59.0] - 2026-12-20
+
+### Added
+- artist site contract
+
+## [2.58.1] - 2026-12-20
+
+### Changed
+- move Community reads onto the Events contract
+
+## [2.58.0] - 2026-12-20
+
+### Added
+- register news_wire alongside festival_wire with gated migration
+
 ## [2.57.1] - 2026-12-19
 
 ### Fixed

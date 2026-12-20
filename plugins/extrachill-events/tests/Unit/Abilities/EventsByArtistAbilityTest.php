@@ -238,7 +238,8 @@ require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-by-artist.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/upcoming-shows-for-owner.php';
 
 final class EventsByArtistAbilityTest extends TestCase {
-	private int $starting_blog_id = 4;
+	private int $starting_blog_id = 7;
+	private bool $switched_to_events_blog = false;
 	private $original_ability_resolver;
 	private bool $registered_test_category = false;
 
@@ -249,7 +250,7 @@ final class EventsByArtistAbilityTest extends TestCase {
 		// The calendar ticket offers ability is absent unless a test supplies one.
 		$GLOBALS['ec_test_ability_resolver'] = static fn( $name = '' ) => 'extrachill/get-calendar-ticket-offers' === $name ? ( $GLOBALS['ec_artist_test']['offers_ability'] ?? null ) : ( $GLOBALS['ec_artist_test']['ability'] ?? null );
 		$GLOBALS['ec_artist_test']           = array(
-			'blog_id' => 4,
+			'blog_id' => 7,
 			'stack'   => array(),
 			'terms'   => array( 1 => array(), 7 => array() ),
 			'meta'    => array( 1 => array(), 7 => array() ),
@@ -260,6 +261,11 @@ final class EventsByArtistAbilityTest extends TestCase {
 		);
 		if ( ! class_exists( 'WP_UnitTestCase' ) ) {
 			$GLOBALS['wpdb'] = new EventsByArtistWpdb();
+		}
+		$events_blog_id = (int) ec_get_blog_id( 'events' );
+		if ( get_current_blog_id() !== $events_blog_id ) {
+			switch_to_blog( $events_blog_id );
+			$this->switched_to_events_blog = true;
 		}
 		$this->starting_blog_id = get_current_blog_id();
 		$GLOBALS['ec_artist_test']['ability'] = new class() {
@@ -353,6 +359,9 @@ final class EventsByArtistAbilityTest extends TestCase {
 			unset( $GLOBALS['ec_test_ability_resolver'] );
 		} else {
 			$GLOBALS['ec_test_ability_resolver'] = $this->original_ability_resolver;
+		}
+		if ( $this->switched_to_events_blog ) {
+			restore_current_blog();
 		}
 		unset( $GLOBALS['ec_artist_test'] );
 		parent::tearDown();
