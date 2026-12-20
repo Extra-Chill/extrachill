@@ -135,9 +135,11 @@ $GLOBALS['ec_sc_terms'] = array(
 		11 => array( 'South Carolina', 'south-carolina', 10, 'location' ),
 		12 => array( 'Charleston', 'charleston', 11, 'location' ),
 		50 => array( 'The Band', 'the-band', 0, 'artist' ),
+		55 => array( 'The Room', 'the-room', 0, 'venue' ),
 	),
 	4 => array(
 		12 => array( 'Wrong Blog', 'wrong-blog', 0, 'location' ),
+		55 => array( 'Wrong Venue', 'wrong-venue', 0, 'venue' ),
 	),
 );
 $GLOBALS['ec_sc_object_terms'] = array( 7 => array( 900 => array( 11, 12 ) ) );
@@ -189,6 +191,13 @@ function set_transient( $key, $value, $ttl = 0 ) {
 }
 function current_time( $type ) {
 	return '2026-06-15 12:00:00';
+}
+$GLOBALS['ec_sc_permalink_structure'] = '/shows/%postname%/';
+function get_option( $option ) {
+	return 'permalink_structure' === $option && 7 === get_current_blog_id() ? $GLOBALS['ec_sc_permalink_structure'] : false;
+}
+function extrachill_users_ability_get_user_concert_stats( array $input ) {
+	return 7 === get_current_blog_id() && array( 'user_id' => 70 ) === $input ? array( 'total_shows' => 3 ) : new WP_Error();
 }
 
 /** Per-blog fake $wpdb: event dates rows and artist location counts. */
@@ -275,7 +284,7 @@ ec_sc_check( array( 'events' => $contract_real ) === $loaded, 'The Events contra
 ec_sc_check( ec_site_contract_loaded( 'events' ) && ! ec_site_contract_loaded( 'absent' ) && ! ec_site_contract_loaded( 'traversal' ) && ! ec_site_contract_loaded( 'escape' ), 'Only valid, installed contracts are reported loaded.' );
 ec_sc_check( 4 === get_current_blog_id(), 'Loading happens on the current blog (artist) without switching.' );
 ec_sc_check( ! class_exists( 'ExtraChillEvents', false ) && ! defined( 'EXTRACHILL_EVENTS_VERSION' ), 'extrachill-events itself is not loaded.' );
-foreach ( array( 'extrachill_events_get_event_scene_term', 'extrachill_events_event_scene_city', 'extrachill_events_get_event_timing', 'extrachill_events_artist_home_city', 'extrachill_events_artist_home_city_for_term', 'extrachill_events_submit_url' ) as $fn ) {
+foreach ( array( 'extrachill_events_get_event_scene_term', 'extrachill_events_event_scene_city', 'extrachill_events_get_event_timing', 'extrachill_events_artist_home_city', 'extrachill_events_artist_home_city_for_term', 'extrachill_events_submit_url', 'extrachill_events_concert_stats', 'extrachill_events_public_venue' ) as $fn ) {
 	ec_sc_check( function_exists( $fn ), "Contract defines {$fn}() on a blog without extrachill-events." );
 }
 ec_sc_check( count( $GLOBALS['ec_sc_hooks'] ) === $hooks_before && array_sum( array_map( 'count', $GLOBALS['ec_sc_filters'] ) ) === $filters_before, 'Loading the Events contract registers no hooks (no render, admin, asset or cron work).' );
@@ -323,6 +332,15 @@ ec_sc_check( 'https://events.extrachill.com/submit?submit_venue=The%20Room&submi
 ec_sc_check( 'Charleston, SC' === extrachill_events_artist_home_city_for_term( 50 ), 'Home city: the most frequent city-depth event location, labelled with the state code.' );
 ec_sc_check( array( 'city' => 'Charleston, SC' ) === ( $GLOBALS['ec_sc_transients'][7]['ec_artist_home_city_50'] ?? null ) && empty( $GLOBALS['ec_sc_transients'][4] ), 'Home city: cached on the Events blog, not the caller blog.' );
 ec_sc_check( '' === extrachill_events_artist_home_city_for_term( 0 ), 'Home city: empty for an invalid term.' );
+ec_sc_check( array( 'total_shows' => 3 ) === extrachill_events_concert_stats( 70 ), 'Concert stats delegates to the network-active Users callback on Events.' );
+ec_sc_check( null === extrachill_events_concert_stats( 71 ), 'Concert stats returns null instead of exposing a WP_Error.' );
+ec_sc_check(
+	array( 'id' => 55, 'name' => 'The Room', 'link' => 'https://events.extrachill.com/shows/venue/the-room/', 'avatar_url' => '' ) === extrachill_events_public_venue( 55 ),
+	'Public venue uses the Events term and permalink structure, not the caller’s.'
+);
+$GLOBALS['ec_sc_permalink_structure'] = '';
+ec_sc_check( 'https://events.extrachill.com/?venue=the-room' === extrachill_events_public_venue( 55 )['link'], 'Public venue honours plain permalinks.' );
+ec_sc_check( null === extrachill_events_public_venue( 50 ), 'Public venue rejects a term from another taxonomy.' );
 ec_sc_check( 4 === get_current_blog_id() && array( 4 ) === $GLOBALS['ec_sc_blog_stack'], 'Every helper restores the caller blog.' );
 
 // ---- Boot cost: loader + Events contract, cold, per request.
@@ -339,7 +357,7 @@ for ( $i = 0; $i < 7; $i++ ) {
 if ( $samples ) {
 	sort( $samples );
 	$median_ms = $samples[ intdiv( count( $samples ), 2 ) ] / 1e6;
-	printf( "INFO: loader + events contract boot cost (cold, no opcache): median %.3f ms, min %.3f ms, max %.3f ms over %d runs\n", $median_ms, $samples[0] / 1e6, end( $samples ) / 1e6, count( $samples ) );
+	printf( "INFO: loader + expanded events contract boot cost (cold, no opcache): median %.3f ms, min %.3f ms, max %.3f ms over %d runs\n", $median_ms, $samples[0] / 1e6, end( $samples ) / 1e6, count( $samples ) );
 	ec_sc_check( $median_ms < 1.0, 'Loader + Events contract add under 1 ms per request.' );
 }
 

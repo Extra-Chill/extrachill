@@ -75,20 +75,10 @@ function ec_events_user_has_active_venue_membership( int $user_id ): bool {
 		return false;
 	}
 
-	$switched = get_current_blog_id() !== $events_blog_id;
-	if ( $switched ) {
-		switch_to_blog( $events_blog_id );
+	if ( ! BookingSchema::is_ready() ) {
+		return false;
 	}
-	try {
-		if ( ! BookingSchema::is_ready() ) {
-			return false;
-		}
-		return true === ( new VenueMembershipRepository() )->has_active_membership_for_user( $user_id );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
+	return true === ( new VenueMembershipRepository() )->has_active_membership_for_user( $user_id );
 }
 
 /**
