@@ -2,6 +2,11 @@
 
 Maintained by Homeboy. Do not edit by hand.
 
+## [0.5.3] - 2026-12-20
+
+### Changed
+- centralize route and ability ownership in site contracts
+
 ## [0.5.2] - 2026-12-17
 
 ### Fixed
