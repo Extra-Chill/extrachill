@@ -301,13 +301,20 @@ function ec_users_deliver_guest_show_reminder( int $user_id, int $event_id, int 
  * handles the guest mark. The filter lets the composition (and tests) supply
  * the city.
  *
+ * The contract call is guarded so a deploy that lands this plugin before the
+ * extrachill-events / extrachill-network releases defining the contract cannot
+ * fatal (Extra-Chill/extrachill#2713): the resolved city is null and the
+ * filter still runs.
+ *
  * @param int $event_id Event post ID.
  * @param int $blog_id  Events blog ID.
  * @return array{slug:string,name:string}|null
  */
 function ec_users_guest_attendance_digest_city( int $event_id, int $blog_id ): ?array {
-	$scene = extrachill_events_event_scene_city( $event_id, $blog_id );
-	$city  = null === $scene ? null : array(
+	$scene = function_exists( 'extrachill_events_event_scene_city' )
+		? extrachill_events_event_scene_city( $event_id, $blog_id )
+		: null;
+	$city  = ! is_array( $scene ) ? null : array(
 		'slug' => $scene['slug'],
 		'name' => $scene['name'],
 	);
