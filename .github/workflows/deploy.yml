@@ -66,7 +66,7 @@ env:
   HOMEBOY_VERSION: '0.554.22'
   HOMEBOY_SHA256: '1c7f206f6b8f8ffb96e7397300719e80e88fed17b764847989518466560f4281'
   # Pin the WordPress extension to an immutable release independently of the CLI.
-  HOMEBOY_EXTENSION_REF: wordpress-v4.0.0
+  HOMEBOY_EXTENSION_REF: wordpress-v4.3.5
   # Rig gate browser: the runner's preinstalled Chrome (see the Chrome check).
   WP_CODEBOX_BROWSER_CHANNEL: chrome
   # A failed frontend build or a missing block asset fails the package build
