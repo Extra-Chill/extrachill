@@ -1,6 +1,6 @@
 <?php
 /**
- * Tests for Surface Growth supply counting across both News Wire post types.
+ * Tests for Surface Growth supply counting by post type.
  *
  * @package ExtraChill\Analytics
  */
@@ -10,7 +10,7 @@ use PHPUnit\Framework\TestCase;
 require_once dirname( __DIR__ ) . '/inc/core/abilities/get-surface-growth.php';
 
 /**
- * The wire surface counts festival_wire and news_wire during the migration.
+ * The wire surface counts the News Wire post type.
  */
 final class SurfaceGrowthWirePostTypesTest extends TestCase {
 	/**
@@ -39,8 +39,8 @@ final class SurfaceGrowthWirePostTypesTest extends TestCase {
 
 		$result = extrachill_analytics_surface_supply_growth(
 			array(
-				'blog_id'     => 11,
-				'post_type'   => array( 'festival_wire', 'news_wire' ),
+				'blog_id'     => 1,
+				'post_type'   => array( 'post', 'page' ),
 				'supply_unit' => 'posts',
 			),
 			'2026-01-01 00:00:00',
@@ -54,9 +54,9 @@ final class SurfaceGrowthWirePostTypesTest extends TestCase {
 		$this->assertCount( 2, $fake->prepared );
 		foreach ( $fake->prepared as $prepared ) {
 			$this->assertStringContainsString( 'post_type IN (%s, %s)', $prepared['query'] );
-			$this->assertSame( array( 'festival_wire', 'news_wire' ), array_slice( $prepared['args'], 0, 2 ) );
+			$this->assertSame( array( 'post', 'page' ), array_slice( $prepared['args'], 0, 2 ) );
 		}
-		$this->assertSame( array( 'festival_wire', 'news_wire', '2026-01-01 00:00:00', '2026-01-08 00:00:00' ), $fake->prepared[0]['args'] );
+		$this->assertSame( array( 'post', 'page', '2026-01-01 00:00:00', '2026-01-08 00:00:00' ), $fake->prepared[0]['args'] );
 	}
 
 	/**
@@ -81,12 +81,12 @@ final class SurfaceGrowthWirePostTypesTest extends TestCase {
 	}
 
 	/**
-	 * The wire surface map lists both post types.
+	 * The wire surface map lists only News Wire.
 	 */
-	public function test_wire_surface_map_lists_both_post_types(): void {
-		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local source contract.
+	public function test_wire_surface_map_lists_only_news_wire(): void {
+		// phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local source contract independent of the network plugin.
 		$source = (string) file_get_contents( dirname( __DIR__ ) . '/inc/core/abilities/get-surface-growth.php' );
-		$this->assertStringContainsString( "'post_type'   => array( 'festival_wire', 'news_wire' ),", $source );
+		$this->assertStringContainsString( "'post_type'   => array( 'news_wire' ),", $source );
 	}
 
 	/**

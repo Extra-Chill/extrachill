@@ -1,6 +1,6 @@
 <?php
 /**
- * The template for displaying all single Festival Wire posts.
+ * The template for displaying all single News Wire posts.
  *
  * @link https://developer.wordpress.org/themes/basics/template-hierarchy/#single-post
  *
@@ -24,7 +24,7 @@ get_header(); ?>
 			the_post();
 			?>
 	
-<article id="post-<?php the_ID(); ?>" <?php post_class( array( 'single-post-card', 'ec-mobile-full-width-panel', 'festival-wire-single-post', 'single-post' ) ); ?>>
+<article id="post-<?php the_ID(); ?>" <?php post_class( array( 'single-post-card', 'ec-mobile-full-width-panel', 'news-wire-single-post', 'single-post' ) ); ?>>
 			<?php do_action('extrachill_before_post_content'); ?>
 				<header class="ec-edge-gutter">
 					<?php do_action( 'extrachill_above_post_title' ); ?>
@@ -40,7 +40,7 @@ get_header(); ?>
 				// Display featured image
 				if ( has_post_thumbnail() ) {
 					?>
-					<figure class="wp-block-image size-large festival-wire-featured-image">
+					<figure class="wp-block-image size-large news-wire-featured-image">
 						<?php the_post_thumbnail( 'large' ); ?>
 						<?php
 						// Display image caption if available
@@ -96,10 +96,10 @@ get_header(); ?>
 		));
 
 		if ( ! empty($related_posts) ) {
-			echo '<div class="related-tax-section related-festival-wire">';
+			echo '<div class="related-tax-section related-news-wire">';
 			/* translators: %s: festival name. */
 			echo '<h3 class="related-tax-header">' . sprintf(esc_html__('Related %s News', 'extrachill'), esc_html($festival_name)) . '</h3>';
-			echo '<div class="related-tax-grid festival-wire-grid">';
+			echo '<div class="related-tax-grid news-wire-grid">';
 
 			// Set up global post data for template parts
 			global $post;
@@ -120,8 +120,8 @@ get_header(); ?>
 				require __DIR__ . '/content-card.php';
 			}
 
-			echo '</div>'; // .festival-wire-grid
-			echo '</div>'; // .related-festival-wire
+			echo '</div>'; // .news-wire-grid
+			echo '</div>'; // .related-news-wire
 
 			wp_reset_postdata();
 		}
@@ -131,8 +131,8 @@ get_header(); ?>
 
 
 		<!-- Back to Archive Button -->
-		<div class="festival-wire-back-button-container">
-			<a href="<?php echo esc_url( ec_news_wire_archive_url() ); ?>" class="button-tertiary button-medium">Back to Festival Wire</a>
+		<div class="news-wire-back-button-container">
+			<a href="<?php echo esc_url( get_post_type_archive_link( EC_NEWS_WIRE_POST_TYPE ) ); ?>" class="button-tertiary button-medium">Back to News Wire</a>
 		</div>
 
 	</div><!-- .content-column -->

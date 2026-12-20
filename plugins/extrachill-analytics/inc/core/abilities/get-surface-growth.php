@@ -127,8 +127,7 @@ function extrachill_analytics_surface_growth_map() {
 		'wire'      => array(
 			'label'       => 'Festival Wire',
 			'blog_id'     => $blog( 'wire' ),
-			// Both types count during the festival_wire → news_wire migration.
-			'post_type'   => array( 'festival_wire', 'news_wire' ),
+			'post_type'   => array( 'news_wire' ),
 			'host'        => 'wire.extrachill.com',
 			'supply_unit' => 'posts',
 		),

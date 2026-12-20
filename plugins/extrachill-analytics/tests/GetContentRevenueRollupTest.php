@@ -207,7 +207,7 @@ final class GetContentRevenueRollupTest extends TestCase {
 				'format_eligible' => false,
 				'page_key'        => 'p11:10',
 				'content_blog_id' => 11,
-				'post_type'       => 'festival_wire',
+				'post_type'       => 'news_wire',
 				'format'          => 'listicle',
 				'categories'      => array( 'uncategorized' ),
 				'views'           => 2000,
@@ -226,7 +226,7 @@ final class GetContentRevenueRollupTest extends TestCase {
 		$this->assertSame( 7000, $result['non_editorial']['views'] );
 		$this->assertSame( 30.0, $result['non_editorial']['revenue'] );
 		$this->assertEqualsCanonicalizing(
-			array( 'blog-7:data_machine_events', 'blog-11:festival_wire' ),
+			array( 'blog-7:data_machine_events', 'blog-11:news_wire' ),
 			$this->pluck( $result['non_editorial']['by_content_type'], 'bucket' )
 		);
 	}

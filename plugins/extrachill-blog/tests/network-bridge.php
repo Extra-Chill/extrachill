@@ -206,8 +206,8 @@ assert_same( array( 'events', 'community' ), array_column( $cards, 'site_key' ),
 assert_same( 'ec_blog_network_bridge_geographic_', $test_resolver_calls[1]['cache_prefix'], 'Geography should use the shared cache path with a stable dedicated prefix.' );
 
 $artist_profile = bridge_card( 'artist', 'Kid Lake', 'artist' );
-$festival_wire  = bridge_card( 'wire', 'High Water', 'festival' );
-$cards          = resolve_cards( array( $artist_profile, $festival_wire ), array( $city_event, $community ) );
+$news_wire  = bridge_card( 'wire', 'High Water', 'festival' );
+$cards          = resolve_cards( array( $artist_profile, $news_wire ), array( $city_event, $community ) );
 assert_same( array( 'artist', 'events', 'wire', 'community' ), array_column( $cards, 'site_key' ), 'Mixed terms should preserve slot order while geography only fills capacity.' );
 assert_same( 'High Water', $cards[2]['term_name'], 'A location card must not displace a primary festival destination.' );
 assert_same( count( $cards ), count( array_unique( array_column( $cards, 'site_key' ) ) ), 'Treatment cards must not duplicate a destination slot.' );

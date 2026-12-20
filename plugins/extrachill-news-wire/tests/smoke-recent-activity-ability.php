@@ -45,7 +45,7 @@ function get_posts( $args ) {
 	);
 }
 function get_post_status( $post ) { return $post->post_status; }
-function get_permalink( $post ) { return 'https://wire.extrachill.com/festival-wire/item-' . $post->ID . '/'; }
+function get_permalink( $post ) { return 'https://wire.extrachill.com/news/item-' . $post->ID . '/'; }
 function get_the_title( $post ) { return 'Wire item ' . $post->ID; }
 function get_post_time( $format, $gmt, $post ) { return sprintf( '2026-08-%02dT12:00:00+00:00', $post->ID ); }
 function get_the_excerpt( $post ) { return 1 === $post->ID ? 'Projected summary.' : ''; }
@@ -89,7 +89,7 @@ $result = ec_news_wire_get_recent_activity( array( 'limit' => 5 ) );
 expect( 1 === count( $result['items'] ), 'Unpublished and password-protected items must never appear in the public projection.' );
 expect( 'publish' === $query['post_status'], 'The owner query must request only public items.' );
 expect( false === $query['has_password'], 'The owner query must exclude password-protected items.' );
-expect( 'https://wire.extrachill.com/festival-wire/item-1/' === $result['items'][0]['canonical_url'], 'Canonical links must come from WordPress permalinks.' );
+expect( 'https://wire.extrachill.com/news/item-1/' === $result['items'][0]['canonical_url'], 'Canonical links must come from WordPress permalinks.' );
 expect( $item_keys === array_keys( $result['items'][0] ), 'Returned items must match the exact schema.' );
 expect( 'Projected summary.' === $result['items'][0]['summary'], 'Available summaries must be projected.' );
 expect( 'https://wire.extrachill.com/item-1.jpg' === $result['items'][0]['image'], 'Available images must be projected.' );

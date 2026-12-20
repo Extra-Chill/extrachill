@@ -56,13 +56,13 @@ foreach ( array(
 extrachill_blog_request_cross_site_ability( 'wire', 'extrachill-news-wire/get-recent-activity', array( 'limit' => 10 ) );
 check( 4 === $GLOBALS['calls'], 'Different inputs fetch separately.' );
 $args = array( 'query' => array( 'per_page' => 1 ) );
-extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/festival_wire', $args );
-extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/festival_wire', $args );
+extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/news_wire', $args );
+extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/news_wire', $args );
 check( 5 === $GLOBALS['calls'], 'Direct REST reads are cached too.' );
 check( 3 === $GLOBALS['last_args']['timeout'], 'Public reads pass a short default timeout.' );
 check( array( 600 ) === array_values( array_unique( $GLOBALS['ttls'] ) ), 'Successful public reads use ten-minute TTL.' );
 $custom = array( 'query' => array( 'per_page' => 2 ), 'timeout' => 9 );
-extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/festival_wire', $custom );
+extrachill_blog_cached_cross_site_request( 'wire', 'GET', '/wp/v2/news_wire', $custom );
 check( 9 === $GLOBALS['last_args']['timeout'], 'Explicit caller timeout is preserved.' );
 check( 6 === $GLOBALS['calls'], 'Custom-timeout request fetched once.' );
 $GLOBALS['error'] = true;

@@ -49,7 +49,7 @@ The following items have been **completed** or **no longer exist**:
   - Improved graceful degradation - returns early if EC functions don't exist
   - Widget renders nothing without EC plugins (no broken markup)
 
-- ✅ **festival_wire Post Type Handling**
+- ✅ **News Wire Post Type Handling**
   - Removed from theme taxonomy registration (plugin handles via `register_taxonomy_for_object_type()`)
   - Asset loading made filterable via `extrachill_single_post_style_post_types` and `extrachill_sidebar_style_post_types`
   - Sidebar recent posts made filterable via `extrachill_sidebar_recent_posts_content`

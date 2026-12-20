@@ -1,6 +1,6 @@
 # ExtraChill News Wire
 
-WordPress plugin providing the Extra Chill Festival Wire content model, presentation, and Data Machine integration policy.
+WordPress plugin providing the Extra Chill News Wire content model, presentation, and Data Machine integration policy.
 
 ## Development Status
 
@@ -9,12 +9,12 @@ WordPress plugin providing the Extra Chill Festival Wire content model, presenta
 
 ## Overview
 
-ExtraChill News Wire provides festival news coverage for wire.extrachill.com. It owns the `festival_wire` content model and presentation while Data Machine owns generic fetch, AI, publishing, tracking, and job evidence.
+ExtraChill News Wire provides music news coverage for wire.extrachill.com. It owns the `news_wire` content model and presentation while Data Machine owns generic fetch, AI, publishing, tracking, and job evidence.
 
 ## Features
 
 ### Core Functionality
-- **Festival Wire Custom Post Type**: Dedicated content management for festival news and coverage
+- **News Wire Custom Post Type**: Music news organized by `wire_topic`
 - **Native Pagination**: Standard WordPress pagination using the theme's `extrachill_pagination()` function
 - **Shared Taxonomies**: Network-owned festival and location classification
 - **Template System**: Complete template hierarchy for archive and single post display
@@ -41,13 +41,13 @@ The build artifact is `build/extrachill-news-wire.zip`.
 ## Usage
 
 ### Content Management
-1. Navigate to **Festival Wire** in the WordPress admin menu
-2. Create new Festival Wire posts using the standard WordPress editor
-3. Assign festival and location terms using the taxonomy metaboxes
+1. Navigate to **News Wire** in the WordPress admin menu
+2. Create a story using the standard WordPress editor
+3. Assign a Wire topic and relevant shared taxonomy terms
 4. Set featured images and excerpts for optimal display
 
 ### Frontend Display
-- **Archive**: Visit `/festival-wire/` for the complete Festival Wire archive
+- **Archive**: Visit `/news/` for the complete News Wire archive
 - **Single Posts**: Individual festival wire posts display with enhanced metadata
 - **Homepage Integration**: Compatible with homepage ticker widgets (requires theme support)
 
@@ -57,8 +57,8 @@ The plugin provides complete template coverage:
 
 ```
 templates/
-├── archive-festival_wire.php    # Archive page template
-├── single-festival_wire.php     # Single post template
+├── archive-news_wire.php       # Archive page template
+├── single-news_wire.php        # Single post template
 └── content-card.php             # Content card component
 ```
 
@@ -69,17 +69,17 @@ Templates automatically override theme templates when present.
 ```
 extrachill-news-wire/
 ├── assets/                      # CSS and JavaScript files
-│   ├── festival-wire.css       # Plugin styles
-│   └── festival-wire.js        # Filter and FAQ accordion functionality
+│   ├── news-wire.css           # Plugin styles
+│   └── news-wire.js            # Filter and FAQ accordion functionality
 ├── includes/                    # Core functionality
-│   ├── festival-wire-post-type.php    # Custom post type registration
-│   ├── festival-wire-query-filters.php # Query modifications
+│   ├── news-wire-post-type.php     # Custom post type registration
+│   ├── news-wire-query-filters.php # Query modifications
 │   └── core/
 │       ├── breadcrumbs.php             # Breadcrumb integration
 │       └── post-meta.php               # Post meta handling
 ├── templates/                   # Template files
-│   ├── archive-festival_wire.php       # Archive template
-│   ├── single-festival_wire.php        # Single post template
+│   ├── archive-news_wire.php           # Archive template
+│   ├── single-news_wire.php            # Single post template
 │   ├── home-wire.php                   # Wire hub homepage
 │   └── content-card.php                # Content card component
 └── extrachill-news-wire.php     # Main plugin file
@@ -93,7 +93,7 @@ The plugin attaches these network-owned taxonomies:
 - **Location**: Geographic classification
 
 ### Custom Fields
-Festival Wire posts support all standard WordPress features:
+News Wire posts support these WordPress features:
 - Title and content editor
 - Featured images
 - Excerpts

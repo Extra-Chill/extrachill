@@ -260,7 +260,7 @@ projection_assert( false === strpos( $artist_source, "'post_type'           => '
 projection_assert( false === strpos( $artist_source, 'bbp_get_topic_permalink' ), 'Blog must not call Community permalink helpers.' );
 projection_assert( false === strpos( $artist_source, 'switch_to_blog' ), 'Artist activity must not switch directly into sibling sites.' );
 projection_assert( false === strpos( $artist_source, 'ec_cross_site_rest_request' ) && false === strpos( $artist_source, 'ec_cross_site_use_http_loopback' ) && false === strpos( $artist_source, 'extrachill_blog_request_cross_site_ability' ), 'Artist activity has no cross-site HTTP path.' );
-projection_assert( false === strpos( $home_source, "'post_type'   => 'festival_wire'" ), 'Blog must not query Wire storage.' );
+projection_assert( false === strpos( $home_source, "'post_type'   => 'news_wire'" ), 'Blog must not query Wire storage.' );
 projection_assert( false === strpos( $home_source, 'switch_to_blog' ), 'Homepage activity must not switch directly into Wire.' );
 
 fwrite( STDOUT, "Owner activity projection tests passed.\n" );

@@ -2,9 +2,7 @@
 /**
  * News Wire post type and wire_topic taxonomy.
  *
- * `news_wire` is the general News Wire post type (archive at /news/). It sits
- * beside `festival_wire`, which stays registered at /festival-wire/ until the
- * gated `news-wire.post-type` migration has moved every post across.
+ * `news_wire` is the general News Wire post type (archive at /news/).
  *
  * `wire_topic` is a hierarchical, wire-site-local taxonomy (it is not part of
  * the network term policy) with archives at /news/topic/<term>/.
@@ -90,8 +88,6 @@ add_action( 'init', 'ec_news_wire_register_topic_taxonomy', 0 );
 
 /**
  * Register the news_wire post type.
- *
- * Mirrors festival_wire's supports and visibility.
  *
  * @return void
  */

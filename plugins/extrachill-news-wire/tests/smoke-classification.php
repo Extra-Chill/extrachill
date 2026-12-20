@@ -21,7 +21,7 @@ $terms = array(
 		(object) array( 'term_id' => 394, 'name' => 'location:', 'slug' => 'location', 'taxonomy' => 'location', 'count' => 1 ),
 	),
 );
-$post_types = array( 7132 => 'festival_wire', 8047 => 'festival_wire', 10 => 'post' );
+$post_types = array( 7132 => 'news_wire', 8047 => 'news_wire', 10 => 'post' );
 $objects    = array( 'festival:356' => array( 7132 ), 'location:394' => array( 8047 ), 'location:363' => array( 10 ) );
 $mutations  = array();
 $set_result = array( 359 );

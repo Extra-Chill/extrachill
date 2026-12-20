@@ -2,8 +2,8 @@
 /**
  * Wire-posts metric provider.
  *
- * Counts published `festival_wire` and `news_wire` posts on the news-wire site
- * (blog 11) while both post types are live during the News Wire migration. Read
+ * Counts published `news_wire` posts on the news-wire site
+ * (blog 11). Read
  * directly from the shared DB via switch_to_blog(), so it works from any origin
  * site even though extrachill-news-wire is a per-site plugin.
  *
@@ -20,7 +20,7 @@ use ExtraChillNetwork\NetworkStats\AbstractMetricProvider;
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Count of published News Wire posts (festival_wire + news_wire).
+ * Count of published News Wire posts.
  */
 class WirePostsProvider extends AbstractMetricProvider {
 
@@ -35,15 +35,6 @@ class WirePostsProvider extends AbstractMetricProvider {
 	 * {@inheritDoc}
 	 */
 	public function value() {
-		$total = 0;
-		foreach ( array( 'festival_wire', 'news_wire' ) as $post_type ) {
-			$count = $this->count_published_posts( 'wire', $post_type );
-			if ( null === $count ) {
-				return null;
-			}
-			$total += $count;
-		}
-
-		return $total;
+		return $this->count_published_posts( 'wire', 'news_wire' );
 	}
 }

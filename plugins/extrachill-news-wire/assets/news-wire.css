@@ -4,19 +4,19 @@
  */
 
 /* General Styles */
-.festival-wire-page {
+.news-wire-page {
     width: 100%;
     margin: 0 auto;
     float: none;
 }
 
 /* Header and Filter Styles */
-.festival-wire-page .page-header {
+.news-wire-page .page-header {
     margin-bottom: 2rem;
     text-align: center;
 }
 
-.festival-wire-page .page-header .page-title {
+.news-wire-page .page-header .page-title {
     font-size: 2.5rem;
     margin-bottom: 1rem;
     margin-left: auto;
@@ -133,17 +133,17 @@
 }
 
 /* Grid Layout */
-.festival-wire-grid-container {
+.news-wire-grid-container {
     margin-bottom: 3rem;
 }
 
-.festival-wire-page article{
+.news-wire-page article{
     margin-bottom: 0;
     padding-top: 0;
     border: 1px solid var(--border-color);
 }
 
-.festival-wire-grid {
+.news-wire-grid {
     display: grid;
     grid-template-columns: repeat(auto-fill, minmax(min(100%, 300px), 1fr));
     gap: 1.5rem;
@@ -151,7 +151,7 @@
 }
 
 /* Card Styles */
-.festival-wire-card {
+.news-wire-card {
     background-color: var(--card-background);
     border-radius: 10px;
     overflow: hidden;
@@ -165,18 +165,18 @@
     position: relative;
 }
 
-.festival-wire-card:hover {
+.news-wire-card:hover {
     transform: translateY(-4px);
     box-shadow: var(--card-hover-shadow);
 }
 
-.festival-wire-card-image {
+.news-wire-card-image {
     position: relative;
     overflow: hidden;
     padding-top: 56.25%; /* 16:9 aspect ratio */
 }
 
-.festival-wire-card-image img {
+.news-wire-card-image img {
     position: absolute;
     top: 0;
     left: 0;
@@ -187,7 +187,7 @@
     margin-bottom: 0;
 }
 
-.festival-wire-card-image--fallback a {
+.news-wire-card-image--fallback a {
     position: absolute;
     inset: 0;
     display: flex;
@@ -198,18 +198,18 @@
     text-decoration: none;
 }
 
-.festival-wire-card-image--fallback span {
+.news-wire-card-image--fallback span {
     font-family: var(--font-family-heading);
     font-size: var(--font-size-lg);
     font-weight: var(--font-weight-bold);
     text-transform: uppercase;
 }
 
-.festival-wire-card:hover .festival-wire-card-image img {
+.news-wire-card:hover .news-wire-card-image img {
     transform: scale(1.05);
 }
 
-.festival-wire-card-content {
+.news-wire-card-content {
     padding: 1.25rem;
     display: flex;
     flex-direction: column;
@@ -232,26 +232,26 @@
 }
 
 
-.festival-wire-card h2 {
+.news-wire-card h2 {
     font-size: 1.3rem;
     margin-top: 0;
     margin-bottom: 0.75rem;
     line-height: 1.4;
 }
 
-.festival-wire-card h2 a {
+.news-wire-card h2 a {
     color: var(--post-title-link-color);
     text-decoration: none;
     transition: color 0.2s ease;
 }
 
-.festival-wire-card h2 a:hover {
+.news-wire-card h2 a:hover {
     color: var(--post-title-link-hover-color);
     text-decoration: underline;
     text-decoration-color: var(--link-color);
 }
 
-.festival-wire-card .entry-meta {
+.news-wire-card .entry-meta {
     font-size: 0.85rem;
     color: var(--muted-text);
     margin-bottom: 0.75rem;
@@ -259,20 +259,20 @@
     display: block;
 }
 
-.festival-wire-card .entry-summary {
+.news-wire-card .entry-summary {
     font-size: 0.95rem;
     line-height: 1.5;
     flex-grow: 1;
     margin-bottom: 0;
 }
 
-.festival-wire-card .entry-summary p {
+.news-wire-card .entry-summary p {
     margin-bottom: 0;
     color: var(--text-color);
 }
 
 /* Clickable Card Styles */
-.festival-wire-card h2 a.card-link-target::after {
+.news-wire-card h2 a.card-link-target::after {
     content: "";
     position: absolute;
     top: 0;
@@ -283,7 +283,7 @@
 }
 
 /* Single Post Styles - Plugin-specific overrides only */
-.festival-wire-featured-image img {
+.news-wire-featured-image img {
     width: 100%;
     height: auto;
     margin-bottom: 0;
@@ -325,14 +325,14 @@
 }
 
 /* Back to Archive Button Styling */
-.festival-wire-back-button-container {
+.news-wire-back-button-container {
     text-align: center; /* Center the button */
     margin: 2rem 0; /* Add space above and below */
 }
 
 /* Responsive Styles */
 @media screen and (max-width: 1023px) {
-    .festival-wire-grid {
+    .news-wire-grid {
         grid-template-columns: repeat(auto-fill, minmax(min(100%, 250px), 1fr));
     }
     
@@ -340,13 +340,13 @@
         font-size: 2.2rem;
     }
     
-    .festival-wire-single-post h1 {
+    .news-wire-single-post h1 {
         font-size: 1.8rem;
     }
 }
 
 @media screen and (max-width: 767px) {
-    .festival-wire-grid {
+    .news-wire-grid {
         grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr));
         gap: 1rem;
     }
@@ -392,18 +392,18 @@
         width: 100%;
     }
     
-    .festival-wire-single-post h1 {
+    .news-wire-single-post h1 {
         font-size: 1.6rem;
     }
     
 }
 
 @media screen and (max-width: 480px) {
-    .festival-wire-grid {
+    .news-wire-grid {
         grid-template-columns: 1fr;
     }
     
-    .festival-wire-card h2 {
+    .news-wire-card h2 {
         font-size: 1.2rem;
     }
     
@@ -411,14 +411,14 @@
         margin: 1rem 0;
     }
     
-    .festival-wire-single-post h1 {
+    .news-wire-single-post h1 {
         font-size: 1.4rem;
     }
 }
 
 /* Ensure individual badge links are also positioned correctly */
-.festival-wire-card .taxonomy-badges a,
-.festival-wire-single-post .taxonomy-badges a {
+.news-wire-card .taxonomy-badges a,
+.news-wire-single-post .taxonomy-badges a {
     position: relative;
     z-index: 2;
 }
@@ -426,7 +426,7 @@
 /* ==========================================================================
    Festival Wire FAQ Section
    ========================================================================== */
-.festival-wire-faq-container {
+.news-wire-faq-container {
     background-color: var(--card-background); /* Match Forum CTA */
     border: 1px solid var(--border-color);
     border-radius: 10px;
@@ -535,7 +535,7 @@
 }
 
 /* Last Updated Timestamp */
-.festival-wire-last-updated {
+.news-wire-last-updated {
     text-align: center;
     font-size: 0.85rem;
     color: var(--muted-text);

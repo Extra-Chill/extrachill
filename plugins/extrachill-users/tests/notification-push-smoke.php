@@ -196,7 +196,7 @@ push_check( ec_users_notification_push_enabled( 9 ) && '' === get_user_meta( 9, 
 
 // 5. Engagement / non-allow-listed types never push.
 $before = count( push_outbox() );
-foreach ( array( 'upvote', 'milestone', 'local_scene_digest', 'festival_wire_update' ) as $i => $type ) {
+foreach ( array( 'upvote', 'milestone', 'local_scene_digest', 'news_wire_update' ) as $i => $type ) {
 	ec_users_notify_with_receipts( 8, push_payload( array( 'type' => $type, 'idempotency_key' => 'nudge:' . $i ) ) );
 }
 push_check( count( push_outbox() ) === $before, 'non-allow-listed types do not push' );

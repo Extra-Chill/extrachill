@@ -123,10 +123,10 @@ apply_filters( 'transition_post_status', 'publish', 'draft', $post );
 expect( 2 === count( $notifications ) && ! isset( $meta[18] ), 'Unrelated post types must not notify.' );
 
 $post->ID = 19;
-$post->post_type = 'festival_wire';
+$post->post_type = 'news_wire';
 $failed = 1;
 apply_filters( 'transition_post_status', 'publish', 'draft', $post );
-expect( 3 === count( $notifications ) && ! metadata_exists( 'post', 19, '_ec_news_wire_notification_sent' ), 'Legacy Wire posts must also deliver, and receipt failures must release the claim.' );
+expect( 3 === count( $notifications ) && ! metadata_exists( 'post', 19, '_ec_news_wire_notification_sent' ), 'Receipt failures must release the claim.' );
 
 $failed = 0;
 apply_filters( 'transition_post_status', 'publish', 'draft', $post );

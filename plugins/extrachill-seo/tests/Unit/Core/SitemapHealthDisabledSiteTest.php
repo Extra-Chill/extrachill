@@ -47,6 +47,23 @@ final class SitemapHealthDisabledSiteTest extends TestCase {
 		$this->assertSame( array( $urls[2], $urls[0], $urls[3], $urls[4] ), ec_seo_parse_sitemap_sample_urls( $this->index( $urls ) ) );
 	}
 
+	public function test_wire_health_checks_the_advertised_news_wire_boundaries(): void {
+		$index = get_home_url( 11, '/wp-sitemap.xml' );
+		$first = get_home_url( 11, '/wp-sitemap-posts-news_wire-1.xml' );
+		$last  = get_home_url( 11, '/wp-sitemap-posts-news_wire-3.xml' );
+		$this->responses[ $index ] = array(
+			'response' => array( 'code' => 200 ),
+			'body'     => $this->index( array( $first, get_home_url( 11, '/wp-sitemap-posts-news_wire-2.xml' ), $last ) ),
+		);
+		$this->responses[ $last ] = array( 'response' => array( 'code' => 410 ), 'body' => '' );
+
+		$result = ec_seo_check_sitemap_health( array( 'blog_id' => 11 ) );
+
+		$this->assertSame( array( $index, $first, $last ), $this->requests );
+		$this->assertFalse( $result['healthy'] );
+		$this->assertSame( $last, $result['failures'][0]['url'] );
+	}
+
 	public function test_query_string_sitemaps_are_sampled_and_entities_decoded(): void {
 		$base = 'https://example.com/?sitemap=posts&sitemap-subtype=event&paged=';
 		$this->assertSame( array( $base . '1', $base . '12' ), ec_seo_parse_sitemap_sample_urls( $this->index( array( $base . '12', $base . '2', $base . '1' ) ) ) );

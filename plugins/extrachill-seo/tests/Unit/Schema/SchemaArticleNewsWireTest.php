@@ -7,14 +7,13 @@ namespace ExtraChill\SEO\Tests\Unit\Schema;
 use PHPUnit\Framework\TestCase;
 
 /**
- * Article schema must treat news_wire like festival_wire while both post
- * types are live during the News Wire migration (extrachill#2695).
+ * Article schema supports the canonical News Wire post type.
  */
 final class SchemaArticleNewsWireTest extends TestCase {
 
 	public function test_news_wire_is_an_article_post_type(): void {
 		self::assertStringContainsString(
-			"array( 'post', 'festival_wire', 'news_wire' )",
+			"array( 'post', 'news_wire' )",
 			$this->source(),
 			'news_wire singulars must emit Article schema.'
 		);
@@ -27,9 +26,9 @@ final class SchemaArticleNewsWireTest extends TestCase {
 		);
 	}
 
-	public function test_wire_enhancements_cover_both_types(): void {
+	public function test_wire_enhancements_cover_news_wire(): void {
 		self::assertStringContainsString(
-			"in_array( \$post->post_type, array( 'festival_wire', 'news_wire' ), true )",
+			"'news_wire' === \$post->post_type",
 			$this->source()
 		);
 	}

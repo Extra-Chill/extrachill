@@ -30,7 +30,7 @@ $probe = __DIR__ . '/FrontendPathResolverRuntimeProbe.php';
 $sites = array(
 	'extrachill.com'        => 'post',
 	'events.extrachill.com' => 'data_machine_events',
-	'wire.extrachill.com'   => 'festival_wire',
+	'wire.extrachill.com'   => 'news_wire',
 );
 foreach ( $sites as $site => $post_type ) {
 	$output  = array();

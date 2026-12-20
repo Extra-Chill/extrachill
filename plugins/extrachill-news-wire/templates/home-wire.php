@@ -13,7 +13,7 @@ if ( function_exists( 'extrachill_breadcrumbs' ) ) {
 	extrachill_breadcrumbs();
 }
 
-$festival_wire_archive_url = ec_news_wire_archive_url();
+$news_wire_archive_url = get_post_type_archive_link( EC_NEWS_WIRE_POST_TYPE );
 
 $latest_posts = get_posts(
 	array(
@@ -26,7 +26,7 @@ $latest_posts = get_posts(
 );
 ?>
 
-<div class="festival-wire-page">
+<div class="news-wire-page">
 	<div class="ec-edge-gutter">
 		<header class="page-header">
 			<h1 class="page-title">Extra Chill News Wire</h1>
@@ -35,15 +35,15 @@ $latest_posts = get_posts(
 	</div>
 
 	<section class="ec-wire-hub-card">
-		<h2>Festival Wire</h2>
-		<p>Music festival announcements, Reddit chatter, schedule drops, and lineup news.</p>
+		<h2>News Wire</h2>
+		<p>Music news covering festivals, releases, tours, the industry, and local scenes.</p>
 
-		<?php if ( $festival_wire_archive_url ) : ?>
-			<p><a class="button-primary button-medium" href="<?php echo esc_url( $festival_wire_archive_url ); ?>">View all Festival Wire</a></p>
+		<?php if ( $news_wire_archive_url ) : ?>
+			<p><a class="button-primary button-medium" href="<?php echo esc_url( $news_wire_archive_url ); ?>">View all News Wire</a></p>
 		<?php endif; ?>
 
-		<div class="festival-wire-grid-container">
-			<div class="festival-wire-grid">
+		<div class="news-wire-grid-container">
+			<div class="news-wire-grid">
 				<?php
 				global $post;
 				foreach ( $latest_posts as $post ) { // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- intentional loop swap so the shared content card reads each post via template tags; restored by wp_reset_postdata().

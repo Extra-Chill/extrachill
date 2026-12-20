@@ -114,7 +114,7 @@ $GLOBALS['ec_test_responses']['wire'] = array( 'status' => 'complete', 'results'
 $malformed = ec_resolve_frontend_paths( array( '/main/' ) );
 ec_test_assert( 'incomplete' === $malformed['results'][0]['status'] && 'malformed_response' === $malformed['scan']['failures'][0]['code'], 'Malformed target responses must be incomplete.' );
 
-$GLOBALS['ec_test_responses']['wire'] = ec_test_response( 11, array( '/shared/' ), array( '/shared/' => ec_test_candidate( 11, 30, 'festival_wire', '/shared/' ) ) );
+$GLOBALS['ec_test_responses']['wire'] = ec_test_response( 11, array( '/shared/' ), array( '/shared/' => ec_test_candidate( 11, 30, 'news_wire', '/shared/' ) ) );
 $GLOBALS['ec_test_responses']['main'] = ec_test_response( 1, array( '/shared/' ), array( '/shared/' => ec_test_candidate( 1, 10, 'post', '/shared/' ) ) );
 $GLOBALS['ec_test_responses']['events'] = ec_test_response( 7, array( '/shared/' ) );
 $ambiguous = ec_resolve_frontend_paths( array( '/shared/' ) );

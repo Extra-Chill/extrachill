@@ -1,6 +1,6 @@
 <?php
 /**
- * Stories contract parity and public-only Festival Wire reads.
+ * Stories contract parity and public-only News Wire reads.
  *
  * Reuses the Blog standalone harness (WordPress stubs and schema validator).
  * Run: php tests/smoke-stories-abilities.php
@@ -29,7 +29,7 @@ $wire_get  = $stories_abilities['extrachill/get-story'];
 $wire_post = new WP_Post(
 	array(
 		'ID'           => 201,
-		'post_type'    => 'festival_wire',
+		'post_type'    => 'news_wire',
 		'post_title'   => 'Festival lineup &amp; more',
 		'post_content' => 'Wire body',
 	)
@@ -42,7 +42,7 @@ foreach ( array( 'draft', 'pending', 'private', 'future', 'trash', 'auto-draft',
 	$hidden                      = new WP_Post(
 		array(
 			'ID'            => $hidden_id,
-			'post_type'     => 'festival_wire',
+			'post_type'     => 'news_wire',
 			'post_status'   => $hidden_status,
 			'post_password' => 'publish' === $hidden_status ? 'secret' : '',
 		)
@@ -57,13 +57,13 @@ $stories_found_posts = 1;
 $wire_result         = call_user_func( $wire_list['execute_callback'], array() );
 stories_validate( $wire_result, $blog_abilities['extrachill/list-stories']['output_schema'] );
 stories_expect( array( 201 ) === array_column( $wire_result['items'], 'id' ), 'Wire list excludes other post types, unpublished and protected posts.' );
-stories_expect( array( 'festival_wire', 'news_wire' ) === $stories_last_query_args['post_type'], 'Wire queries both News Wire post types.' );
+stories_expect( array( 'news_wire' ) === $stories_last_query_args['post_type'], 'Wire queries only the News Wire post type.' );
 stories_expect( 'publish' === $stories_last_query_args['post_status'] && false === $stories_last_query_args['has_password'], 'Wire query restricts public visibility.' );
 
 $wire_detail = call_user_func( $wire_get['execute_callback'], array( 'id' => 201 ) );
 stories_validate( $wire_detail, $blog_abilities['extrachill/get-story']['output_schema'] );
 stories_expect( 'Festival lineup & more' === $wire_detail['title'], 'Wire uses the shared projection.' );
-stories_expect( 'festival_wire' === $GLOBALS['stories_taxonomy_post_type'], 'Wire detail enumerates its own post type taxonomies.' );
+stories_expect( 'news_wire' === $GLOBALS['stories_taxonomy_post_type'], 'Wire detail enumerates its own post type taxonomies.' );
 stories_expect( false !== strpos( $wire_detail['content_html'], 'Wire body' ), 'Wire get renders content.' );
 $news_post          = new WP_Post(
 	array(
@@ -76,7 +76,7 @@ $news_post          = new WP_Post(
 $stories_posts[202] = $news_post;
 $news_detail        = call_user_func( $wire_get['execute_callback'], array( 'id' => 202 ) );
 stories_validate( $news_detail, $blog_abilities['extrachill/get-story']['output_schema'] );
-stories_expect( 'Album announced' === $news_detail['title'], 'Wire get serves news_wire posts during the transition.' );
+stories_expect( 'Album announced' === $news_detail['title'], 'Wire get serves non-festival News Wire stories.' );
 
 foreach ( array( 101, 999, 0 ) as $missing_id ) {
 	$missing_error = call_user_func( $wire_get['execute_callback'], array( 'id' => $missing_id ) );

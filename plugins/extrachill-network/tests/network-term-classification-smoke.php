@@ -98,11 +98,11 @@ namespace {
 	$GLOBALS['ntc_posts']         = array();
 	$GLOBALS['ntc_meta']          = array();
 	$GLOBALS['ntc_relationships'] = array();
-	$GLOBALS['ntc_post_types']    = array( 'topic', 'post', 'festival_wire' );
+	$GLOBALS['ntc_post_types']    = array( 'topic', 'post', 'news_wire' );
 	$GLOBALS['ntc_taxonomies']    = array(
-		'topic'         => array( 'artist', 'festival', 'location' ),
-		'post'          => array( 'artist', 'festival', 'location' ),
-		'festival_wire' => array( 'artist', 'festival', 'location' ),
+		'topic'     => array( 'artist', 'festival', 'location' ),
+		'post'      => array( 'artist', 'festival', 'location' ),
+		'news_wire' => array( 'artist', 'festival', 'location', 'venue', 'genre' ),
 	);
 	$GLOBALS['ntc_autosaves']     = array();
 	$GLOBALS['ntc_revisions']     = array();
@@ -280,7 +280,6 @@ namespace {
 		ntc_assert( ! in_array( 'events', $policy['sources'][ $scraper_union_taxonomy ], true ), "Events is not an approved source for {$scraper_union_taxonomy}." );
 	}
 	ntc_assert_same( array( 'events' ), $policy['sources']['venue'], 'Venue identity is owned by the Events site.' );
-	ntc_assert_same( array( 'artist', 'festival', 'location' ), $policy['targets']['wire']['festival_wire'], 'Legacy festival_wire keeps its term targets.' );
 	ntc_assert_same( array( 'artist', 'festival', 'location', 'venue', 'genre' ), $policy['targets']['wire']['news_wire'], 'news_wire classifies against shared network terms.' );
 	ntc_assert( ! in_array( 'wire_topic', $policy['targets']['wire']['news_wire'], true ), 'wire_topic stays site-local and out of the network policy.' );
 
@@ -539,7 +538,7 @@ namespace {
 	ntc_assert_same( array(), ntc_slugs( 2, 60, 'artist' ), 'Task undo reverses the task-owned relationship.' );
 
 	// Wire schedules the same task, with artist candidates sourced only from Main.
-	$GLOBALS['ntc_posts'][11][61] = new WP_Post( 61, 'festival_wire', 'publish', 'Phish and Noise Act at Bonnaroo', 'The new Bonnaroo lineup announcement includes both Phish and Noise Act.' );
+	$GLOBALS['ntc_posts'][11][61] = new WP_Post( 61, 'news_wire', 'publish', 'Phish and Noise Act at Bonnaroo', 'The new Bonnaroo lineup announcement includes both Phish and Noise Act.' );
 	$GLOBALS['ntc_terms'][11]['artist']['noise-act'] = new WP_Term( 11001, 'noise-act', 'Noise Act' );
 	switch_to_blog( 11 );
 	$scheduled = extrachill_network_schedule_term_classification( array( 'site' => 'wire', 'post_id' => 61 ) );

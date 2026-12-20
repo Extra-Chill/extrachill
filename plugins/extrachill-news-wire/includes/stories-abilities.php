@@ -1,6 +1,6 @@
 <?php
 /**
- * Public Stories abilities for Festival Wire.
+ * Public Stories abilities for News Wire.
  *
  * Uses the network foundation's shared Stories projection and schemas.
  *
@@ -17,7 +17,7 @@ add_action( 'wp_abilities_api_categories_init', 'ec_news_wire_register_ability_c
 add_action( 'wp_abilities_api_init', 'ec_news_wire_register_stories_abilities' );
 
 /**
- * Register Stories for published Festival Wire items.
+ * Register Stories for published News Wire items.
  *
  * @return void
  */

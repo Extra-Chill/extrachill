@@ -212,7 +212,7 @@ csl_assert_same( 10, csl_generation(), 'Coalescing guard re-arms after an extern
 
 // Unpublishing also bumps (publish was the old status).
 wp_cache_set( 'generation', 20, EXTRACHILL_CROSS_SITE_LINKS_CACHE_GROUP );
-csl_transition( 'trash', 'publish', csl_make_post( 202, 'festival_wire' ) );
+csl_transition( 'trash', 'publish', csl_make_post( 202, 'news_wire' ) );
 csl_assert_same( 21, csl_generation(), 'Unpublish transition bumps the generation.' );
 
 // wp_cache_incr failure falls back to wp_cache_set with generation + 1.

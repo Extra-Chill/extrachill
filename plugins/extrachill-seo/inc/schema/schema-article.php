@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return array Graph with the Article entity appended when applicable.
  */
 function ec_seo_emit_article_schema( $graph ) {
-		$post_types = array( 'post', 'festival_wire', 'news_wire' );
+		$post_types = array( 'post', 'news_wire' );
 		$post_types = apply_filters( 'extrachill_seo_article_post_types', $post_types );
 
 	if ( ! is_singular( $post_types ) ) {
@@ -35,9 +35,8 @@ function ec_seo_emit_article_schema( $graph ) {
 		$permalink     = get_permalink( $post->ID );
 
 		$schema_type_map = array(
-			'post'          => 'Article',
-			'festival_wire' => 'NewsArticle',
-			'news_wire'     => 'NewsArticle',
+			'post'      => 'Article',
+			'news_wire' => 'NewsArticle',
 		);
 		$schema_type_map = apply_filters( 'extrachill_seo_article_schema_type_map', $schema_type_map );
 
@@ -89,7 +88,7 @@ function ec_seo_emit_article_schema( $graph ) {
 		}
 
 		// News Wire specific enhancements
-		if ( in_array( $post->post_type, array( 'festival_wire', 'news_wire' ), true ) ) {
+		if ( 'news_wire' === $post->post_type ) {
 			$festivals = get_the_terms( $post->ID, 'festival' );
 
 			if ( $festivals && ! is_wp_error( $festivals ) ) {

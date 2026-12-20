@@ -6,7 +6,7 @@
     "php": ">=8.4"
   },
   "scripts": {
-    "test": "php tools/check-test-registration.php && php tests/smoke-classification.php && php tests/smoke-content-card.php && php tests/smoke-festival-wire-assets.php && php tests/smoke-festival-wire-filters.php && php tests/smoke-entity-notifications.php && php tests/smoke-news-wire-migration.php && php tests/smoke-news-wire-model.php && php tests/smoke-news-wire-redirects.php && php tests/smoke-recent-activity-ability.php && php tests/smoke-stories-abilities.php",
+    "test": "php tools/check-test-registration.php && php tests/smoke-classification.php && php tests/smoke-content-card.php && php tests/smoke-news-wire-assets.php && php tests/smoke-news-wire-filters.php && php tests/smoke-entity-notifications.php && php tests/smoke-news-wire-model.php && php tests/smoke-news-wire-redirects.php && php tests/smoke-recent-activity-ability.php && php tests/smoke-stories-abilities.php",
     "lint:php": "php tools/check-test-registration.php && find tests tools -name '*.php' -exec php -l {} \\;"
   }
 }

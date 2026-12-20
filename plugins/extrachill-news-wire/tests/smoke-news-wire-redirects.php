@@ -28,32 +28,18 @@ class WP_Post {
 	}
 }
 
-/**
- * Existence-check double.
- */
-class NWR_Fake_Wpdb {
-	public $posts        = 'wp_posts';
-	public $legacy_found = '10';
-
-	public function prepare( $query, ...$args ) {
-		return str_replace( '%s', "'" . $args[0] . "'", $query );
-	}
-
-	public function get_var( $query ) {
-		return str_contains( $query, "post_type = 'festival_wire'" ) ? $this->legacy_found : 'unexpected';
-	}
-}
-
-$GLOBALS['wpdb']      = new NWR_Fake_Wpdb();
 $GLOBALS['nwr_posts'] = array();
 
 function add_action() {}
 function get_current_blog_id() { return 11; }
 function trailingslashit( $value ) { return rtrim( $value, '/' ) . '/'; }
 function sanitize_title( $value ) { return strtolower( trim( preg_replace( '/[^a-z0-9]+/i', '-', (string) $value ), '-' ) ); }
-function get_page_by_path( $path, $output, $post_type ) { return $GLOBALS['nwr_posts'][ $post_type ][ $path ] ?? null; }
-function get_permalink( $post ) { return 'https://wire.extrachill.com/' . ( 'news_wire' === $post->post_type ? 'news' : 'festival-wire' ) . '/' . $post->post_name . '/'; }
-function get_post_type_archive_link( $post_type ) { return 'news_wire' === $post_type ? 'https://wire.extrachill.com/news/' : 'https://wire.extrachill.com/festival-wire/'; }
+function get_page_by_path( $path, $output, $post_types ) {
+	nwr_expect( array( 'news_wire' ) === $post_types, 'Only the registered wire type may be looked up.' );
+	return $GLOBALS['nwr_posts'][ $path ] ?? null;
+}
+function get_permalink( $post ) { return 'https://wire.extrachill.com/news/' . $post->post_name . '/'; }
+function get_post_type_archive_link( $post_type ) { return 'news_wire' === $post_type ? 'https://wire.extrachill.com/news/' : false; }
 
 require dirname( __DIR__ ) . '/includes/core/redirects.php';
 
@@ -63,9 +49,8 @@ function nwr_expect( $condition, $message ) {
 	}
 }
 
-$GLOBALS['nwr_posts']['festival_wire']['still-legacy'] = new WP_Post( 'still-legacy', 'festival_wire' );
-$GLOBALS['nwr_posts']['news_wire']['moved-story']      = new WP_Post( 'moved-story', 'news_wire' );
-$GLOBALS['nwr_posts']['news_wire']['draft-story']      = new WP_Post( 'draft-story', 'news_wire', 'draft' );
+$GLOBALS['nwr_posts']['moved-story'] = new WP_Post( 'moved-story', 'news_wire' );
+$GLOBALS['nwr_posts']['draft-story'] = new WP_Post( 'draft-story', 'news_wire', 'draft' );
 
 if ( 'cli-server' === PHP_SAPI ) {
 	function is_singular() { return false; }
@@ -87,12 +72,6 @@ if ( 'cli-server' === PHP_SAPI ) {
 	return;
 }
 
-// Before migration: nothing changes.
-nwr_expect( null === ec_news_wire_resolve_legacy_redirect( '/festival-wire/still-legacy/' ), 'Published festival_wire posts are never redirected.' );
-nwr_expect( null === ec_news_wire_resolve_legacy_redirect( '/festival-wire/' ), 'Archive stays while festival_wire posts remain.' );
-nwr_expect( null === ec_news_wire_resolve_legacy_redirect( '/festival-wire/page/2/' ), 'Archive pagination stays while festival_wire posts remain.' );
-nwr_expect( 'https://wire.extrachill.com/festival-wire/' === ec_news_wire_archive_url(), 'Archive links point at festival_wire while it has posts.' );
-
 // Migrated slugs go straight to their final /news/ permalink.
 nwr_expect( 'https://wire.extrachill.com/news/moved-story/' === ec_news_wire_resolve_legacy_redirect( '/festival-wire/moved-story/' ), 'Migrated slugs 301 to /news/.' );
 nwr_expect( 'https://wire.extrachill.com/news/moved-story/' === ec_news_wire_resolve_legacy_redirect( '/festival-wire/moved-story' ), 'Trailing slash is optional.' );
@@ -102,12 +81,9 @@ nwr_expect( null === ec_news_wire_resolve_legacy_redirect( '/festival-wire/a/b/'
 nwr_expect( null === ec_news_wire_resolve_legacy_redirect( '/news/moved-story/' ), 'Non-legacy paths are ignored.' );
 nwr_expect( null === ec_news_wire_resolve_legacy_redirect( '/festival-wire-extra/' ), 'Prefix-only matches are ignored.' );
 
-// After migration: archive moves to /news/ in one hop.
-$GLOBALS['wpdb']->legacy_found = null;
-ec_news_wire_has_published_legacy_posts( true );
-nwr_expect( 'https://wire.extrachill.com/news/' === ec_news_wire_resolve_legacy_redirect( '/festival-wire/' ), 'Archive 301s to /news/ once empty.' );
+nwr_expect( 'https://wire.extrachill.com/news/' === ec_news_wire_resolve_legacy_redirect( '/festival-wire/' ), 'The legacy archive goes directly to /news/.' );
 nwr_expect( 'https://wire.extrachill.com/news/page/3/' === ec_news_wire_resolve_legacy_redirect( '/festival-wire/page/3/' ), 'Archive pagination keeps its page.' );
-nwr_expect( 'https://wire.extrachill.com/news/' === ec_news_wire_archive_url(), 'Archive links point at /news/ once festival_wire is empty.' );
+
 
 // The CLI SAPI does not retain headers. Run this file as a router under the
 // PHP HTTP server so the assertion sees the real header()/header_remove() calls.
@@ -125,6 +101,9 @@ try {
 	nwr_expect( in_array( 'Location: https://wire.extrachill.com/news/moved-story/', $headers, true ), '301 must point at the migrated permalink.' );
 	nwr_expect( array( 'Cache-Control: public, max-age=600' ) === array_values( preg_grep( '/^Cache-Control:/i', $headers ) ), '301 must replace the no-store policy with a single public cache policy.' );
 	nwr_expect( array() === preg_grep( '/^(Expires|Pragma):/i', $headers ), '301 must remove the 404 Expires and Pragma headers.' );
+
+	$archive = get_headers( $address[0] . '/festival-wire/', false, $context );
+	nwr_expect( is_array( $archive ) && 1 === preg_match( '#^HTTP/\S+ 301\b#', $archive[0] ) && in_array( 'Location: https://wire.extrachill.com/news/', $archive, true ), 'Legacy archive requests must get a 301 to /news/.' );
 
 	$missing = get_headers( $address[0] . '/festival-wire/unknown/', false, $context );
 	nwr_expect( is_array( $missing ) && 1 === preg_match( '#^HTTP/\S+ 404\b#', $missing[0] ) && 1 === count( preg_grep( '/^Cache-Control: .*no-store/i', $missing ) ), 'Unknown legacy paths must keep the uncacheable 404.' );

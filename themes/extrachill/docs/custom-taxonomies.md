@@ -7,7 +7,7 @@ The theme registers four music-focused custom taxonomies with REST API support f
 | Taxonomy | Hierarchical | Slug | REST API | Applies To |
 |----------|--------------|------|----------|------------|
 | Location | Yes | `/location/` | Yes | `post` |
-| Festival | No | `/festival/` | Yes | `post`, `festival_wire` |
+| Festival | No | `/festival/` | Yes | `post`, `news_wire` |
 | Artist | No | `/artist/` | Yes | `post` |
 | Venue | No | `/venue/` | Yes | `post` |
 
@@ -33,7 +33,7 @@ Hierarchical taxonomy for geographical organization.
 
 Non-hierarchical taxonomy for festival tags.
 
-**Applies To**: `post`, `festival_wire`
+**Applies To**: `post`, `news_wire`
 
 **URL Structure**:
 ```

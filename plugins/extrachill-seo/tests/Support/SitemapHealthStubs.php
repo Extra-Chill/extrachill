@@ -19,7 +19,7 @@ function restore_current_blog() {
 }
 
 function get_home_url( $id, $path = '' ) {
-	$homes = array( 1 => 'https://extrachill.com', 3 => 'https://shop.extrachill.com', 7 => 'https://events.extrachill.com' );
+	$homes = array( 1 => 'https://extrachill.com', 3 => 'https://shop.extrachill.com', 7 => 'https://events.extrachill.com', 11 => 'https://wire.extrachill.com' );
 	return $homes[ $id ] . $path;
 }
 

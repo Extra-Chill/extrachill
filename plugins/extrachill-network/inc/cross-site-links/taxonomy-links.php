@@ -348,14 +348,14 @@ function extrachill_get_shop_taxonomy_count_via_api( $term_slug, $taxonomy ) {
 }
 
 /**
- * Get wire (festival_wire + news_wire) post count for a term (in-process).
+ * Get wire (news_wire) post count for a term (in-process).
  *
  * @param string $term_slug Term slug.
  * @param string $taxonomy  Taxonomy slug.
  * @return array|null Array with 'count' and 'url', or null if not found.
  */
 function extrachill_get_wire_taxonomy_count_via_api( $term_slug, $taxonomy ) {
-	return extrachill_get_taxonomy_count_via_ability( $term_slug, $taxonomy, 'wire', array( 'festival_wire', 'news_wire' ) );
+	return extrachill_get_taxonomy_count_via_ability( $term_slug, $taxonomy, 'wire', array( 'news_wire' ) );
 }
 
 /**
@@ -745,7 +745,6 @@ function extrachill_cross_site_links_invalidating_post_types() {
 		array(
 			'post',
 			'data_machine_events',
-			'festival_wire',
 			'news_wire',
 			'product',
 			'artist_profile',

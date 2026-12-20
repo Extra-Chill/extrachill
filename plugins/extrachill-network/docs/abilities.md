@@ -140,7 +140,7 @@ Source: [`ExperimentAssignmentAbility.php`](../inc/Abilities/ExperimentAssignmen
 
 ## Public stories
 
-Source: [`core/stories.php`](../inc/core/stories.php). Network owns the shared implementation, not an unconditional network registration: Blog registers for `post` in `extrachill-blog`; News Wire registers for `festival_wire` in `extrachill-news-wire`, in their respective runtimes. Both expose only published, non-password-protected stories.
+Source: [`core/stories.php`](../inc/core/stories.php). Network owns the shared implementation, not an unconditional network registration: Blog registers for `post` in `extrachill-blog`; News Wire registers for `news_wire` in `extrachill-news-wire`, in their respective runtimes. Both expose only published, non-password-protected stories.
 
 ### `extrachill/list-stories`
 
