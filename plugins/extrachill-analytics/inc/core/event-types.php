@@ -109,8 +109,8 @@ const EC_ANALYTICS_EVENT_REDIRECT_FIRE     = 'redirect_fire';
  *   use event_submission_result instead to measure accepted submissions.
  * - form_start: form (`events_submission_form`), once per page load on the
  *   first field edit or submit attempt in the manual event submission form.
- * - submit_blocked: form (`events_submission_form`), reason (`turnstile_missing`
- *   or `invalid_field:<name>` for a fixed form field). Never field values.
+ * - submit_blocked: form (`events_submission_form`), reason (a bounded
+ *   Turnstile diagnostic or `invalid_field:<name>`). Never field values.
  */
 const EC_ANALYTICS_EVENT_SHARE_CLICK       = 'share_click';
 const EC_ANALYTICS_EVENT_BRIDGE_CLICK      = 'bridge_click';
@@ -238,9 +238,14 @@ const EC_ANALYTICS_WHERE_TO_PLAY_LINK_SURFACES = array(
 	'artist_platform_manage',
 );
 
-const EC_ANALYTICS_EVENT_SUBMISSION_FORM     = 'events_submission_form';
-const EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS = array(
+// Only Cloudflare's six-digit diagnostic codes, never arbitrary browser text.
+const EC_ANALYTICS_EVENT_SUBMISSION_TURNSTILE_ERROR_PATTERN = '^turnstile_error:[0-9]{6}$';
+const EC_ANALYTICS_EVENT_SUBMISSION_FORM                    = 'events_submission_form';
+const EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS                = array(
 	'turnstile_missing',
+	'turnstile_refresh_failed',
+	'turnstile_timeout',
+	'turnstile_error:unknown',
 	'invalid_field:contact_name',
 	'invalid_field:contact_email',
 	'invalid_field:flyer',

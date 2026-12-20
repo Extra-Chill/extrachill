@@ -430,10 +430,13 @@ function extrachill_analytics_validate_public_event_data( $event_type, $event_da
 			return extrachill_analytics_validate_calendar_query( $event_data );
 		case EC_ANALYTICS_EVENT_FORM_START:
 		case EC_ANALYTICS_EVENT_SUBMIT_BLOCKED:
-			$blocked = EC_ANALYTICS_EVENT_SUBMIT_BLOCKED === $event_type;
+			$blocked      = EC_ANALYTICS_EVENT_SUBMIT_BLOCKED === $event_type;
+			$reason       = $event_data['reason'] ?? null;
+			$valid_reason = in_array( $reason, EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS, true )
+				|| ( is_string( $reason ) && 1 === preg_match( '/' . EC_ANALYTICS_EVENT_SUBMISSION_TURNSTILE_ERROR_PATTERN . '/D', $reason ) );
 			if ( EC_ANALYTICS_EVENT_SUBMISSION_FORM !== ( $event_data['form'] ?? null )
 				|| count( $event_data ) !== ( $blocked ? 2 : 1 )
-				|| ( $blocked && ! in_array( $event_data['reason'] ?? null, EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS, true ) ) ) {
+				|| ( $blocked && ! $valid_reason ) ) {
 				return new WP_Error( 'invalid_event_field', __( 'Invalid event submission step.', 'extrachill-analytics' ), array( 'status' => 400 ) );
 			}
 			return true;

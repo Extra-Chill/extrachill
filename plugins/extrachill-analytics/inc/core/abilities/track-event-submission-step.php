@@ -20,8 +20,17 @@ function extrachill_analytics_register_track_event_submission_step_ability(): vo
 				'additionalProperties' => false,
 				'properties'           => array(
 					'reason'     => array(
-						'type' => 'string',
-						'enum' => EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS,
+						'type'  => 'string',
+						'anyOf' => array(
+							array(
+								'type' => 'string',
+								'enum' => EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS,
+							),
+							array(
+								'type'    => 'string',
+								'pattern' => EC_ANALYTICS_EVENT_SUBMISSION_TURNSTILE_ERROR_PATTERN,
+							),
+						),
 					),
 					'source_url' => array(
 						'type'      => 'string',
