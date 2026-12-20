@@ -42,27 +42,151 @@
 		el.classList.toggle( 'is-error', Boolean( isError ) );
 	};
 
-	const resetTurnstile = ( form ) => {
-		if (
-			window.turnstile &&
-			typeof window.turnstile.reset === 'function'
-		) {
+	const TURNSTILE_WAIT_MS = 15000;
+
+	const initTurnstile = ( form ) => {
+		const widget = form.querySelector( '[data-ec-event-turnstile]' );
+		let widgetId;
+		let token = '';
+		let pending;
+
+		const finish = ( response ) => {
+			if ( pending ) {
+				const { resolve, timer } = pending;
+				pending = undefined;
+				window.clearTimeout( timer );
+				resolve( response );
+			}
+		};
+
+		const fail = ( reason ) => {
+			token = '';
+			track( reason );
+			finish( '' );
+		};
+
+		const render = () => {
+			if ( ! widget || ! window.turnstile || widgetId !== undefined ) {
+				return;
+			}
 			try {
-				window.turnstile.reset();
+				widgetId = window.turnstile.render( widget, {
+					sitekey: widget.dataset.sitekey,
+					execution: 'render',
+					appearance: widget.dataset.appearance,
+					'refresh-expired': 'auto',
+					'response-field': false,
+					callback: ( response ) => {
+						token = response;
+						finish( response );
+					},
+					'expired-callback': () => {
+						token = '';
+					},
+					'error-callback': ( code ) => {
+						const value = String( code );
+						fail(
+							/^\d{6}$/.test( value )
+								? `turnstile_error:${ value }`
+								: 'turnstile_error:unknown'
+						);
+						return true;
+					},
+				} ) ?? undefined;
 			} catch {
-				// no-op if reset fails
+				fail( 'turnstile_refresh_failed' );
+			}
+		};
+
+		const reset = () => {
+			token = '';
+			const field = form.querySelector(
+				'input[name="cf-turnstile-response"]'
+			);
+			if ( field ) {
+				field.value = '';
+			}
+			if ( widgetId === undefined ) {
+				return;
+			}
+			try {
+				// In render execution mode, reset starts a fresh challenge.
+				window.turnstile.reset( widgetId );
+			} catch {
+				fail( 'turnstile_refresh_failed' );
+			}
+		};
+
+		if ( widget ) {
+			render();
+			if ( widgetId === undefined && document.readyState !== 'complete' ) {
+				// This view can run before the shared Cloudflare script loads.
+				window.addEventListener(
+					'load',
+					() => {
+						render();
+						if ( pending && widgetId === undefined ) {
+							fail( 'turnstile_missing' );
+						}
+					},
+					{ once: true }
+				);
 			}
 		}
 
-		const tokenInput = form.querySelector(
-			'input[name="cf-turnstile-response"]'
-		);
-		if ( tokenInput ) {
-			tokenInput.value = '';
-		}
+		return {
+			// Standard Turnstile response field: honoured when present (e.g. an
+			// implicitly rendered widget or a solved token supplied by tooling).
+			getToken: () =>
+				token ||
+				(
+					form.querySelector( 'input[name="cf-turnstile-response"]' )
+						?.value || ''
+				).trim(),
+			reset,
+			scrollIntoView: () => {
+				const target =
+					widget || form.querySelector( '.ec-event-submission__turnstile' );
+				target?.scrollIntoView?.( { block: 'center' } );
+			},
+			refresh: () =>
+				new Promise( ( resolve ) => {
+					pending = {
+						resolve,
+						timer: window.setTimeout(
+							() => fail( 'turnstile_timeout' ),
+							TURNSTILE_WAIT_MS
+						),
+					};
+					if ( widgetId !== undefined ) {
+						reset();
+					} else {
+						render();
+						if (
+							pending &&
+							widgetId === undefined &&
+							( ! widget || document.readyState === 'complete' )
+						) {
+							fail( 'turnstile_missing' );
+						}
+					}
+				} ),
+		};
 	};
 
-	const handleSubmit = async ( event ) => {
+	const validateForm = ( form ) => {
+		// Keep native focus on the invalid field and track just the first blocker.
+		if ( form.reportValidity() ) {
+			return true;
+		}
+		const invalid = form.querySelector( ':invalid' );
+		if ( fields.has( invalid?.name ) ) {
+			track( `invalid_field:${ invalid.name }` );
+		}
+		return false;
+	};
+
+	const handleSubmit = async ( event, turnstile ) => {
 		event.preventDefault();
 
 		const form = event.currentTarget;
@@ -76,13 +200,7 @@
 		}
 
 		trackStart();
-		// Run native validation here so the browser still focuses the invalid
-		// field and we can record just the first blocker per submit attempt.
-		if ( ! form.reportValidity() ) {
-			const invalid = form.querySelector( ':invalid' );
-			if ( fields.has( invalid?.name ) ) {
-				track( `invalid_field:${ invalid.name }` );
-			}
+		if ( ! validateForm( form ) ) {
 			return;
 		}
 
@@ -101,23 +219,28 @@
 			return;
 		}
 
-		const turnstileInput = form.querySelector(
-			'input[name="cf-turnstile-response"]'
-		);
-		const turnstileResponse = turnstileInput
-			? turnstileInput.value.trim()
-			: '';
-		if ( ! turnstileResponse ) {
-			track( 'turnstile_missing' );
-			setStatus(
-				statusEl,
-				'Complete the security check before submitting.',
-				true
-			);
-			return;
-		}
-
 		form.dataset.submitting = 'true';
+		let turnstileResponse = turnstile.getToken();
+		if ( ! turnstileResponse ) {
+			setStatus( statusEl, 'Verifying…' );
+			turnstileResponse = await turnstile.refresh();
+			if ( ! turnstileResponse ) {
+				delete form.dataset.submitting;
+				setStatus(
+					statusEl,
+					'We couldn’t verify the security check. Complete it if prompted, then try submitting again. If the check doesn’t appear, reload the page.',
+					true
+				);
+				turnstile.scrollIntoView();
+				return;
+			}
+			// Details may have changed while the security check was running.
+			if ( ! validateForm( form ) ) {
+				delete form.dataset.submitting;
+				setStatus( statusEl, '' );
+				return;
+			}
+		}
 		form.classList.add( 'is-loading' );
 		setStatus( statusEl, 'Sending…' );
 
@@ -155,7 +278,6 @@
 			}
 
 			form.reset();
-			resetTurnstile( form );
 			setStatus( statusEl, successMessage, false );
 			// Link the docs URL without rendering configurable messages as HTML.
 			const docsUrl = 'https://docs.extrachill.com/selling-event-tickets/';
@@ -173,8 +295,8 @@
 					'Something went wrong. Please try again later.',
 				true
 			);
-			resetTurnstile( form );
 		} finally {
+			turnstile.reset();
 			delete form.dataset.submitting;
 			form.classList.remove( 'is-loading' );
 		}
@@ -787,7 +909,10 @@
 
 		form.dataset.ecSubmissionBound = 'true';
 		form.noValidate = true;
-		form.addEventListener( 'submit', handleSubmit );
+		const turnstile = initTurnstile( form );
+		form.addEventListener( 'submit', ( event ) =>
+			handleSubmit( event, turnstile )
+		);
 		const onEdit = ( event ) => {
 			if ( fields.has( event.target.name ) ) {
 				trackStart();
