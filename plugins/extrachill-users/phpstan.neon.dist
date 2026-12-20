@@ -45,6 +45,12 @@ parameters:
 			identifier: staticMethod.notFound
 			path: inc/auth-tokens/two-factor.php
 			count: 3
+		# wp-native-auth is optional: push.php probes its push primitive at
+		# runtime with is_callable(), which PHPStan cannot see as either outcome.
+		-
+			identifier: function.impossibleType
+			path: inc/notifications/push.php
+			count: 1
 		-
 			identifier: require.fileNotFound
 			path: inc/concert-tracking/buttons.php
