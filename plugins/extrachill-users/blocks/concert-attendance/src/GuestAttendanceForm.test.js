@@ -1,4 +1,4 @@
-/* global jest, describe, beforeAll, beforeEach, afterEach, test, expect */
+/* global jest, describe, beforeAll, beforeEach, afterEach, test, expect, MouseEvent */
 
 /**
  * External dependencies

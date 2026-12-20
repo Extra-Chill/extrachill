@@ -312,11 +312,10 @@ const AttendanceButton = ( {
 					"Got your tickets? We'll remind you before the show.",
 					'extrachill-users'
 				);
-	const label = memberTicketOffer
-		? __( 'Mark me going', 'extrachill-users' )
-		: marked
-			? labelActive
-			: labelDefault;
+	let label = marked ? labelActive : labelDefault;
+	if ( memberTicketOffer ) {
+		label = __( 'Mark me going', 'extrachill-users' );
+	}
 	const unmarkedClass = primary ? 'button-primary' : 'button-tertiary';
 	const buttonClass = marked ? 'button-secondary' : unmarkedClass;
 
