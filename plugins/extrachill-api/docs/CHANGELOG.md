@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.77.0] - 2026-12-20
+
+### Added
+- artist site contract
+
 ## [0.76.0] - 2026-12-20
 
 ### Added
