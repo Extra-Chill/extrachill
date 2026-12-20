@@ -10,6 +10,14 @@
           { "name": "@extrachill/components", "path": "../../packages/components" }
         ],
         "wordpress_runtime_php_version": "8.5",
+        "wp_codebox_extra_plugins": [
+          {
+            "source": "../extrachill-events",
+            "slug": "extrachill-events",
+            "pluginFile": "extrachill-events/contract.php",
+            "activate": false
+          }
+        ],
         "validation_dependencies": [
           {
             "source_type": "wp.org",

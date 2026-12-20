@@ -7,11 +7,8 @@
  * total shows, top artists/venues/cities — replacing the dead free-text
  * `top_concerts` usermeta field as the canonical concert record.
  *
- * Data source: the public `extrachill/get-user-concert-stats` ability,
- * dispatched cross-site to the events site via in-process REST
- * (ec_cross_site_rest_request). The tracking table is network-scoped, but the
- * taxonomy enrichment (artist/venue/city names) requires events-site context,
- * so we always route through the events site.
+ * The Events site contract runs the Users stats reader in Events context
+ * without changing the viewer's identity.
  *
  * @package ExtraChillCommunity
  * @since 0.x
@@ -22,10 +19,8 @@ defined( 'ABSPATH' ) || exit;
 /**
  * Fetch a user's aggregate concert stats from the events site.
  *
- * Calls the public get-user-concert-stats ability via in-process cross-site
- * REST dispatch. Returns null on any failure (missing primitive, cross-site
- * error, malformed payload) so the renderer can distinguish unavailable data
- * from a legitimate zero-show response.
+ * Returns null when the viewer cannot see the stats or the read is unavailable,
+ * so the renderer can distinguish unavailable data from zero shows.
  *
  * @param int $user_id User ID.
  * @return array|null Stats payload, or null on failure / unavailable.
@@ -35,24 +30,8 @@ function ec_community_get_concert_stats( int $user_id ): ?array {
 		return null;
 	}
 
-	// Authorization must precede the cross-site request so private data is never
-	// fetched for an unauthorized viewer.
-	if ( ! function_exists( 'extrachill_users_can_view_concert_history' ) || ! extrachill_users_can_view_concert_history( $user_id ) ) {
-		return null;
-	}
-
-	if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
-		return null;
-	}
-
-	$response = ec_cross_site_rest_request(
-		'events',
-		'GET',
-		'/extrachill/v1/concert-tracking/user/' . $user_id . '/stats',
-		array( 'user_id' => $user_id )
-	);
-
-	if ( is_wp_error( $response ) || ! is_array( $response ) || ! isset( $response['total_shows'] ) || ! is_numeric( $response['total_shows'] ) ) {
+	$response = extrachill_events_concert_stats( $user_id );
+	if ( ! isset( $response['total_shows'] ) || ! is_numeric( $response['total_shows'] ) ) {
 		return null;
 	}
 

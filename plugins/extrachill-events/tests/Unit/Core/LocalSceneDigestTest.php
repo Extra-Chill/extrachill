@@ -1244,11 +1244,11 @@ class LocalSceneDigestTest extends TestCase {
 
 	public function test_unsubscribe_get_is_scanner_safe_and_post_is_location_scoped(): void {
 		$expires = time() + 60;
-		$valid   = $this->unsubscribe_request( 7, 'austin', $expires );
+		parse_str( parse_url( extrachill_events_local_scene_digest_unsubscribe_url( 7, 'austin', $expires ), PHP_URL_QUERY ), $valid );
 		$confirmation = extrachill_events_local_scene_digest_unsubscribe_confirmation( $valid );
 		$this->assertSame( false, $confirmation['confirmed'] );
 		$this->assertStringContainsString( 'method="post"', $confirmation['html'] );
-		$this->assertStringContainsString( 'name="location" value="austin"', $confirmation['html'] );
+		$this->assertStringContainsString( 'name="token" value="' . $valid['token'] . '"', $confirmation['html'] );
 		$this->assertEmpty( $GLOBALS['local_scene_unsubscribes'], 'Signed GET must never mutate consent.' );
 
 		$result  = extrachill_events_local_scene_digest_unsubscribe( $valid );
@@ -1307,8 +1307,7 @@ class LocalSceneDigestTest extends TestCase {
 	}
 
 	public function test_unsubscribe_page_maps_each_outcome_without_get_mutation(): void {
-		$expires = time() + 60;
-		$valid   = $this->unsubscribe_request( 7, 'austin', $expires );
+		parse_str( parse_url( extrachill_events_local_scene_digest_unsubscribe_url( 7, 'austin' ), PHP_URL_QUERY ), $valid );
 
 		$confirm = extrachill_events_local_scene_digest_unsubscribe_page( $valid, false );
 		$this->assertSame( 'confirm', $confirm['status'] );
