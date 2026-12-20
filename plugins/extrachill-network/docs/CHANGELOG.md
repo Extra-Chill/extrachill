@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.58.1] - 2026-12-20
+
+### Changed
+- move Community reads onto the Events contract
+
 ## [2.58.0] - 2026-12-20
 
 ### Added
