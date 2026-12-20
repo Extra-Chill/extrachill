@@ -9,6 +9,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/core/post-types.php';
+
 /**
  * Normalize a classification for comparison.
  *
@@ -105,7 +107,7 @@ function ec_news_wire_find_canonical_term( $value, $taxonomy, $current_term_id =
 	$matches  = array();
 	if ( 0 === (int) $current_term_id && class_exists( $resolver ) ) {
 		$resolved = $resolver::resolve( (string) $value, $taxonomy, false, array(), true );
-		if ( ! empty( $resolved['success'] ) ) {
+		if ( is_array( $resolved ) && ! empty( $resolved['success'] ) ) {
 			$term = get_term( (int) $resolved['term_id'], $taxonomy );
 			if ( $term && ! is_wp_error( $term ) ) {
 				$matches[ (int) $term->term_id ] = $term;
@@ -223,7 +225,7 @@ function ec_news_wire_classify_value( $value, $taxonomy, $current_term_id = 0 ) 
  * @return mixed
  */
 function ec_news_wire_validate_classification( $taxonomy_value, $taxonomy_name, $post_id ) {
-	if ( ! in_array( $taxonomy_name, array( 'festival', 'location' ), true ) || 'festival_wire' !== get_post_type( $post_id ) ) {
+	if ( ! in_array( $taxonomy_name, array( 'festival', 'location' ), true ) || ! ec_news_wire_is_wire_post_type( get_post_type( $post_id ) ) ) {
 		return $taxonomy_value;
 	}
 
@@ -298,7 +300,7 @@ function ec_news_wire_audit_classifications( $apply = false ) {
 			$object_ids   = $object_error ? array() : array_filter(
 				array_map( 'intval', $object_ids ),
 				function ( $post_id ) {
-					return 'festival_wire' === get_post_type( $post_id );
+					return ec_news_wire_is_wire_post_type( get_post_type( $post_id ) );
 				}
 			);
 

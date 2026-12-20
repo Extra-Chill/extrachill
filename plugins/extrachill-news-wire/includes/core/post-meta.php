@@ -13,10 +13,12 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/post-types.php';
+
 add_filter( 'extrachill_post_meta_parts', 'festival_wire_hide_author_from_meta', 10, 3 );
 
 function festival_wire_hide_author_from_meta( $parts, $post_id, $post_type ) {
-	if ( 'festival_wire' === $post_type ) {
+	if ( ec_news_wire_is_wire_post_type( $post_type ) ) {
 		$author_key = array_search( 'author', $parts, true );
 		if ( false !== $author_key ) {
 			unset( $parts[ $author_key ] );

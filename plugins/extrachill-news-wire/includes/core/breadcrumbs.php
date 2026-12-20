@@ -12,6 +12,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/post-types.php';
+
 /**
  * Customize breadcrumb root for wire site
  *
@@ -85,7 +87,7 @@ function ec_wire_breadcrumb_trail_archives( $custom_trail ) {
 		}
 	}
 
-	if ( is_post_type_archive( 'festival_wire' ) ) {
+	if ( is_post_type_archive( ec_news_wire_post_types() ) ) {
 		return '<span>News Wire</span>';
 	}
 
@@ -107,7 +109,7 @@ add_filter( 'extrachill_breadcrumbs_override_trail', 'ec_wire_breadcrumb_trail_a
  * @since 0.1.0
  */
 function ec_wire_breadcrumb_trail_single( $custom_trail ) {
-	if ( get_current_blog_id() !== EC_BLOG_ID_WIRE || ! is_singular( 'festival_wire' ) ) {
+	if ( get_current_blog_id() !== EC_BLOG_ID_WIRE || ! is_singular( ec_news_wire_post_types() ) ) {
 		return $custom_trail;
 	}
 
@@ -175,7 +177,7 @@ function ec_wire_schema_breadcrumb_items( $items ) {
 	}
 
 	// Single festival wire post: Extra Chill → News Wire → Post Title
-	if ( is_singular( 'festival_wire' ) ) {
+	if ( is_singular( ec_news_wire_post_types() ) ) {
 		return array(
 			array(
 				'name' => 'Extra Chill',
@@ -214,7 +216,7 @@ function ec_wire_schema_breadcrumb_items( $items ) {
 	}
 
 	// Post type archive: Extra Chill → News Wire
-	if ( is_post_type_archive( 'festival_wire' ) ) {
+	if ( is_post_type_archive( ec_news_wire_post_types() ) ) {
 		return array(
 			array(
 				'name' => 'Extra Chill',

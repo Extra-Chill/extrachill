@@ -7,6 +7,8 @@
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/core/post-types.php';
+
 const EC_NEWS_WIRE_RECENT_ACTIVITY_SCHEMA_VERSION = '1';
 const EC_NEWS_WIRE_RECENT_ACTIVITY_DEFAULT_LIMIT  = 10;
 const EC_NEWS_WIRE_RECENT_ACTIVITY_MAX_LIMIT      = 20;
@@ -144,7 +146,7 @@ function ec_news_wire_get_recent_activity( $input = array() ) {
 
 	$posts = get_posts(
 		array(
-			'post_type'      => 'festival_wire',
+			'post_type'      => ec_news_wire_post_types(),
 			'post_status'    => 'publish',
 			'has_password'   => false,
 			'posts_per_page' => $limit,

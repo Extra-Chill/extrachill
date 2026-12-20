@@ -18,6 +18,11 @@ add_action( 'template_redirect', 'ec_handle_legacy_path_redirects', 1 );
  * requested slug against wire before redirecting so stale or duplicate slugs
  * fall through to a natural 404 instead of forwarding to a guaranteed 404.
  *
+ * Posts migrated from festival_wire to news_wire are sent straight to their
+ * final /news/<slug>/ URL, and the archive root goes straight to /news/ once
+ * no published festival_wire posts remain, so there is never a redirect chain
+ * through the wire site's own /festival-wire/ redirects.
+ *
  * @return void
  */
 function ec_handle_legacy_path_redirects() {
@@ -61,23 +66,81 @@ function ec_handle_legacy_path_redirects() {
 	}
 
 	// Archive root (/festival-wire or /festival-wire/) has no slug to validate;
-	// forward as-is so the wire archive handles it.
+	// forward to whichever wire archive is canonical right now.
 	if ( '' === $slug ) {
-		wp_safe_redirect( $wire_url . '/festival-wire/', 301 );
+		wp_safe_redirect( ec_get_legacy_wire_archive_url( $wire_url ), 301 );
 		exit;
 	}
 
-	$target_slug = ec_resolve_festival_wire_slug( $slug );
+	$target = ec_resolve_festival_wire_target( $slug );
 
 	// Neither the requested slug nor a cleaned variant resolves to a published
 	// post on wire. Fall through and let the request 404 naturally rather than
 	// forwarding garbage to a guaranteed 404 on the subsite.
-	if ( null === $target_slug ) {
+	if ( null === $target ) {
 		return;
 	}
 
-	wp_safe_redirect( trailingslashit( $wire_url . '/festival-wire/' . $target_slug ), 301 );
+	wp_safe_redirect( ec_build_legacy_wire_post_url( $wire_url, $target['post_type'], $target['slug'] ), 301 );
 	exit;
+}
+
+/**
+ * Final wire URL for a resolved legacy post.
+ *
+ * @param string $wire_url  Wire site URL.
+ * @param string $post_type Resolved post type (festival_wire or news_wire).
+ * @param string $slug      Resolved published slug.
+ * @return string
+ */
+function ec_build_legacy_wire_post_url( $wire_url, $post_type, $slug ) {
+	$base = 'news_wire' === $post_type ? '/news/' : '/festival-wire/';
+
+	return trailingslashit( untrailingslashit( $wire_url ) . $base . $slug );
+}
+
+/**
+ * Canonical wire archive for the legacy /festival-wire/ root.
+ *
+ * /festival-wire/ while published festival_wire posts remain on wire, /news/
+ * once the migration has moved them all (the wire site 301s its own
+ * /festival-wire/ archive to /news/ at that point).
+ *
+ * @param string $wire_url Wire site URL.
+ * @return string
+ */
+function ec_get_legacy_wire_archive_url( $wire_url ) {
+	$base = ec_wire_has_published_festival_wire_posts() ? '/festival-wire/' : '/news/';
+
+	return untrailingslashit( $wire_url ) . $base;
+}
+
+/**
+ * Whether the wire site still has published festival_wire posts.
+ *
+ * Reads the wire posts table directly: the post types are registered by a
+ * per-site plugin that is not loaded on the main site. Unknown (no wire blog)
+ * counts as "yes" so the legacy archive keeps its historical target.
+ *
+ * @return bool
+ */
+function ec_wire_has_published_festival_wire_posts() {
+	$wire_blog_id = ec_get_blog_id( 'wire' );
+	if ( null === $wire_blog_id ) {
+		return true;
+	}
+
+	global $wpdb;
+
+	switch_to_blog( $wire_blog_id );
+	try {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- One-row existence check on a redirect path.
+		$found = $wpdb->get_var( "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'festival_wire' AND post_status = 'publish' LIMIT 1" );
+	} finally {
+		restore_current_blog();
+	}
+
+	return null !== $found;
 }
 
 /**
@@ -92,6 +155,22 @@ function ec_handle_legacy_path_redirects() {
  * @return string|null Valid published slug on wire, or null if nothing resolves.
  */
 function ec_resolve_festival_wire_slug( $slug ) {
+	$target = ec_resolve_festival_wire_target( $slug );
+
+	return null === $target ? null : $target['slug'];
+}
+
+/**
+ * Resolve a festival-wire request slug to a published post on wire.
+ *
+ * Same candidates as ec_resolve_festival_wire_slug(), but looks at both
+ * festival_wire and news_wire (migrated posts keep their slug) and reports
+ * which post type matched so the caller can build the final URL.
+ *
+ * @param string $slug Requested festival-wire post slug (already sanitized).
+ * @return array{slug:string,post_type:string}|null
+ */
+function ec_resolve_festival_wire_target( $slug ) {
 	$wire_blog_id = ec_get_blog_id( 'wire' );
 	if ( null === $wire_blog_id ) {
 		return null;
@@ -109,10 +188,15 @@ function ec_resolve_festival_wire_slug( $slug ) {
 
 	switch_to_blog( $wire_blog_id );
 	foreach ( $candidates as $candidate ) {
-		$post = get_page_by_path( $candidate, OBJECT, 'festival_wire' );
-		if ( $post instanceof WP_Post && 'publish' === $post->post_status ) {
-			$resolved = $post->post_name;
-			break;
+		foreach ( array( 'festival_wire', 'news_wire' ) as $post_type ) {
+			$post = get_page_by_path( $candidate, OBJECT, $post_type );
+			if ( $post instanceof WP_Post && 'publish' === $post->post_status ) {
+				$resolved = array(
+					'slug'      => $post->post_name,
+					'post_type' => $post->post_type,
+				);
+				break 2;
+			}
 		}
 	}
 	restore_current_blog();

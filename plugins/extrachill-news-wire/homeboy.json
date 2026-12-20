@@ -10,6 +10,7 @@
           "tests/smoke-*.php"
         ],
         "validation_dependencies": [
+          "data-machine",
           "../extrachill-network"
         ],
         "wp_codebox_multisite": true,
