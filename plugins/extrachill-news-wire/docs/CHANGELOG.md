@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.9.0] - 2026-12-20
+
+### Added
+- register news_wire alongside festival_wire with gated migration
+
 ## [0.8.2] - 2026-12-17
 
 ### Fixed
