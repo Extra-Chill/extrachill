@@ -38,16 +38,9 @@
  * images land in main's library — not Studio's — avoiding the very migration
  * problem #75 set out to remove.
  *
- * Two dispatch strategies, by necessity:
- *   - JSON write/list routes (posts, autosaves, single-media GET) forward via
- *     `ec_cross_site_rest_request( 'main', ... )` and guard on that helper
- *     being available (`ec_studio_compose_require_cross_site()`).
- *   - Header-sensitive reads and file routes (single-post GET, media upload,
- *     media browse) do their own `switch_to_blog( main )`: the post read must
- *     preserve core response headers, a multipart `$_FILES` upload can't ride
- *     the in-process rest_do_request cleanly, and the browse grid needs the
- *     core controller's X-WP-Total pagination headers. These guard on
- *     `ec_get_blog_id()` instead.
+ * Writes and header-sensitive reads use the destination runtime. These routes
+ * previously used `switch_to_blog( main )` for single-post reads, media browse
+ * and uploads; they now use the shared REST dispatcher as well.
  *
  * @package    ExtraChillStudio
  * @subpackage Compose
@@ -414,6 +407,22 @@ function ec_studio_compose_relay_response( $response ) {
 }
 
 /**
+ * Relay a dispatcher result requested with the REST response envelope.
+ *
+ * @param array|string|\WP_Error $result Cross-site result.
+ * @return \WP_REST_Response|\WP_Error
+ */
+function ec_studio_compose_relay_envelope( $result ) {
+	if ( is_wp_error( $result ) ) {
+		return $result;
+	}
+	if ( ! is_array( $result ) || ! isset( $result['status'], $result['headers'] ) ) {
+		return new \WP_Error( 'ec_cross_site_error', __( 'Invalid response from the main site.', 'extrachill-studio' ), array( 'status' => 502 ) );
+	}
+	return new \WP_REST_Response( $result['data'], $result['status'], $result['headers'] );
+}
+
+/**
  * List the current user's drafts on main extrachill.com.
  *
  * Author-scoped so users with edit_others_posts (editors, admins) only see
@@ -484,8 +493,9 @@ function ec_studio_compose_create_post( \WP_REST_Request $request ) {
 		'POST',
 		'/wp/v2/posts',
 		array(
-			'body'    => $params,
-			'user_id' => $user_id,
+			'body'           => $params,
+			'target_runtime' => true,
+			'user_id'        => $user_id,
 		)
 	);
 
@@ -543,23 +553,18 @@ function ec_studio_compose_get_post( \WP_REST_Request $request ) {
 		$query,
 		array_flip( array( 'context', 'password', 'excerpt_length', '_fields', '_embed' ) )
 	);
-	$result  = null;
-
-	switch_to_blog( $main_blog_id );
-	try {
-		$sub_request = new \WP_REST_Request( 'GET', '/wp/v2/posts/' . $post_id );
-		$sub_request->set_query_params( $query );
-		$sub_request->add_header( 'X-EC-Forwarded', '1' );
-
-		$response = rest_do_request( $sub_request );
-		$result   = $response->is_error()
-			? $response->as_error()
-			: ec_studio_compose_relay_response( $response );
-	} finally {
-		restore_current_blog();
-	}
-
-	return $result;
+	return ec_studio_compose_relay_envelope(
+		ec_cross_site_rest_request(
+			'main',
+			'GET',
+			'/wp/v2/posts/' . $post_id,
+			array(
+				'query'          => $query,
+				'target_runtime' => true,
+				'rest_response'  => true,
+			)
+		)
+	);
 }
 
 /**
@@ -597,8 +602,9 @@ function ec_studio_compose_update_post( \WP_REST_Request $request ) {
 		'POST',
 		'/wp/v2/posts/' . $post_id,
 		array(
-			'body'    => $params,
-			'user_id' => $user_id,
+			'body'           => $params,
+			'target_runtime' => true,
+			'user_id'        => $user_id,
 		)
 	);
 
@@ -649,14 +655,8 @@ function ec_studio_compose_guard_reviewable_post( int $post_id ) {
 		);
 	}
 
-	switch_to_blog( $main_blog_id );
-	try {
-		$post = get_post( $post_id );
-	} finally {
-		restore_current_blog();
-	}
-
-	if ( ! $post instanceof \WP_Post ) {
+	$post_status = ec_blog_article_status( $post_id );
+	if ( '' === $post_status ) {
 		return new \WP_Error(
 			'rest_post_invalid_id',
 			__( 'Invalid post ID.', 'extrachill-studio' ),
@@ -664,13 +664,13 @@ function ec_studio_compose_guard_reviewable_post( int $post_id ) {
 		);
 	}
 
-	if ( ! in_array( $post->post_status, array( 'draft', 'pending' ), true ) ) {
+	if ( ! in_array( $post_status, array( 'draft', 'pending' ), true ) ) {
 		return new \WP_Error(
 			'ec_studio_compose_post_state_conflict',
 			__( 'This post has already moved out of Studio review. Refresh Studio before making further changes, or contact an editor.', 'extrachill-studio' ),
 			array(
 				'status'         => 409,
-				'current_status' => $post->post_status,
+				'current_status' => $post_status,
 			)
 		);
 	}
@@ -691,9 +691,9 @@ function ec_studio_compose_guard_reviewable_post( int $post_id ) {
  * @since 0.17.0
  *
  * @param array|string|\WP_Error $response  Cross-site write result.
- * @param string          $status    Resolved post status that was written.
- * @param int             $user_id   Acting/subject user id.
- * @param bool            $is_create Whether this was a create (vs update).
+ * @param string                 $status    Resolved post status that was written.
+ * @param int                    $user_id   Acting/subject user id.
+ * @param bool                   $is_create Whether this was a create (vs update).
  * @return void
  */
 function ec_studio_compose_emit_lifecycle_event( $response, string $status, int $user_id, bool $is_create ): void {
@@ -751,7 +751,7 @@ const EC_STUDIO_ORIGIN_BLOG_META = '_ec_studio_origin_blog';
  *     stranded on the Studio subsite) is observable instead of silent.
  *
  * The marker is server-authored provenance, not user input, and is set
- * directly under `switch_to_blog( main )` via update_post_meta — it does NOT
+ * via the Blog storage contract (previously directly under `switch_to_blog( main )`) — it does NOT
  * rely on the main-site post type registering these keys for REST, so it works
  * regardless of which plugins are active on main. Idempotent: `submitted_at`
  * is only written once (first stamp wins) so re-stamping on a later update
@@ -763,7 +763,7 @@ const EC_STUDIO_ORIGIN_BLOG_META = '_ec_studio_origin_blog';
  * @since 0.20.1
  *
  * @param array|string|\WP_Error $response Cross-site write result.
- * @param int             $user_id  Acting/subject user id.
+ * @param int                    $user_id  Acting/subject user id.
  * @return void
  */
 function ec_studio_compose_stamp_origin_meta( $response, int $user_id ): void {
@@ -776,36 +776,7 @@ function ec_studio_compose_stamp_origin_meta( $response, int $user_id ): void {
 		return;
 	}
 
-	$main_blog_id = (int) ec_get_blog_id( 'main' );
-	if ( $main_blog_id <= 0 ) {
-		return;
-	}
-
-	$origin_blog_id = (int) get_current_blog_id();
-
-	switch_to_blog( $main_blog_id );
-	try {
-		$existing = get_post_meta( $post_id, EC_STUDIO_SUBMISSION_META, true );
-
-		// Preserve the original submitted_at on re-stamp (first stamp wins).
-		$submitted_at = is_array( $existing ) && ! empty( $existing['submitted_at'] )
-			? (string) $existing['submitted_at']
-			: gmdate( 'c' );
-
-		update_post_meta(
-			$post_id,
-			EC_STUDIO_SUBMISSION_META,
-			array(
-				'user_id'      => $user_id,
-				'submitted_at' => $submitted_at,
-				'source'       => 'studio-compose',
-			)
-		);
-
-		update_post_meta( $post_id, EC_STUDIO_ORIGIN_BLOG_META, $origin_blog_id );
-	} finally {
-		restore_current_blog();
-	}
+	ec_blog_stamp_studio_submission( $post_id, $user_id, (int) get_current_blog_id() );
 }
 
 /**
@@ -880,8 +851,9 @@ function ec_studio_compose_create_autosave( \WP_REST_Request $request ) {
 		'POST',
 		'/wp/v2/posts/' . $post_id . '/autosaves',
 		array(
-			'body'    => $body,
-			'user_id' => $user_id,
+			'body'           => $body,
+			'target_runtime' => true,
+			'user_id'        => $user_id,
 		)
 	);
 
@@ -949,7 +921,8 @@ function ec_studio_compose_whitelist_post_params( $raw ): array {
  * All query params are forwarded verbatim so the editor's search, paging, and
  * media_type/mime_type filters work unchanged. The X-WP-Total /
  * X-WP-TotalPages headers the inserter relies on for pagination are emitted by
- * the core media controller during the in-process dispatch and surfaced here.
+ * the target's core media controller and surfaced here. This read previously
+ * ran `switch_to_blog( main )` with rest_do_request to retain those headers.
  *
  * @since 0.16.0
  *
@@ -957,31 +930,7 @@ function ec_studio_compose_whitelist_post_params( $raw ): array {
  * @return \WP_REST_Response|\WP_Error
  */
 function ec_studio_compose_list_media( \WP_REST_Request $request ) {
-	$query = $request->get_query_params();
-
-	// The core-data media grid reads X-WP-Total / X-WP-TotalPages headers off
-	// the raw response for pagination (apiFetch parse:false). The generic
-	// cross-site helper returns only the decoded body and strips those
-	// headers, so we dispatch in-process here and re-emit the pagination
-	// headers onto our own WP_REST_Response.
-	return ec_studio_compose_dispatch_media_list_on_main( $query );
-}
-
-/**
- * Dispatch a media-list query on main and return a paginated REST response.
- *
- * Runs `GET /wp/v2/media` inside `switch_to_blog( main )` via rest_do_request
- * so we can read the core controller's X-WP-Total / X-WP-TotalPages headers
- * and forward them — the inserter grid relies on them for pagination.
- *
- * @since 0.16.0
- *
- * @param array $query Query params forwarded from the editor.
- * @return \WP_REST_Response|\WP_Error
- */
-function ec_studio_compose_dispatch_media_list_on_main( array $query ) {
-	$main_blog_id = (int) ec_get_blog_id( 'main' );
-	if ( $main_blog_id <= 0 ) {
+	if ( (int) ec_get_blog_id( 'main' ) <= 0 ) {
 		return new \WP_Error(
 			'main_blog_unresolved',
 			__( 'Could not resolve the main site for media browse.', 'extrachill-studio' ),
@@ -989,44 +938,19 @@ function ec_studio_compose_dispatch_media_list_on_main( array $query ) {
 		);
 	}
 
-	$result = null;
-
-	switch_to_blog( $main_blog_id );
-	try {
-		$sub = new \WP_REST_Request( 'GET', '/wp/v2/media' );
-		$sub->set_query_params( $query );
-		$sub->add_header( 'X-EC-Forwarded', '1' );
-
-		$sub_response = rest_do_request( $sub );
-
-		if ( $sub_response->is_error() ) {
-			$error  = $sub_response->as_error();
-			$data   = $error->get_error_data();
-			$status = is_array( $data ) && isset( $data['status'] ) ? (int) $data['status'] : 500;
-			$result = new \WP_Error(
-				$error->get_error_code() ? $error->get_error_code() : 'ec_cross_site_error',
-				$error->get_error_message() ? $error->get_error_message() : __( 'Cross-site media browse failed.', 'extrachill-studio' ),
-				array( 'status' => $status )
-			);
-		} else {
-			$response = rest_ensure_response( $sub_response->get_data() );
-			if ( is_wp_error( $response ) ) {
-				return $response;
-			}
-			// Forward the pagination headers the grid reads via parse:false.
-			$headers = $sub_response->get_headers();
-			foreach ( array( 'X-WP-Total', 'X-WP-TotalPages' ) as $header ) {
-				if ( isset( $headers[ $header ] ) ) {
-					$response->header( $header, (string) $headers[ $header ] );
-				}
-			}
-			$result = $response;
-		}
-	} finally {
-		restore_current_blog();
-	}
-
-	return $result;
+	// Keep the pagination headers the media grid reads via parse:false.
+	return ec_studio_compose_relay_envelope(
+		ec_cross_site_rest_request(
+			'main',
+			'GET',
+			'/wp/v2/media',
+			array(
+				'query'          => $request->get_query_params(),
+				'target_runtime' => true,
+				'rest_response'  => true,
+			)
+		)
+	);
 }
 
 /**
@@ -1074,10 +998,8 @@ function ec_studio_compose_get_media_item( \WP_REST_Request $request ) {
  * blog-12 attachment URLs/IDs and recreate the cross-site migration problem
  * #75 set out to eliminate.
  *
- * The multipart upload (`$_FILES`) does not survive an in-process
- * rest_do_request dispatch cleanly, so this handler performs the upload
- * directly inside `switch_to_blog( main )` — the same approach
- * extrachill-api uses for product images that must land on the shop site.
+ * The upload previously ran directly inside `switch_to_blog( main )`.
+ * The proxy now forwards raw bytes to the destination's native media controller.
  * The response is shaped like core's `/wp/v2/media` create response
  * (`prepare_item_for_response`) so the editor consumes it unchanged.
  *
@@ -1087,11 +1009,7 @@ function ec_studio_compose_get_media_item( \WP_REST_Request $request ) {
  * @return \WP_REST_Response|\WP_Error
  */
 function ec_studio_compose_upload_media( \WP_REST_Request $request ) {
-	$files = $request->get_file_params(); // phpcs:ignore WordPress.Security.NonceVerification.Missing -- This authenticated REST route has a team-member permission callback; uploaded file fields are validated below.
-	// phpcs:ignore WordPress.Security.NonceVerification.Missing -- This authenticated REST route has a team-member permission callback; uploaded file fields are validated below.
-	if ( empty( $files['file'] ) && isset( $_FILES['file'] ) ) {
-		$files['file'] = $_FILES['file']; // phpcs:ignore WordPress.Security.NonceVerification.Missing -- REST cookie nonce already validated by the auth layer; file params are validated below.
-	}
+	$files = $request->get_file_params();
 
 	if ( empty( $files['file']['name'] ) ) {
 		return new \WP_Error(
@@ -1102,9 +1020,13 @@ function ec_studio_compose_upload_media( \WP_REST_Request $request ) {
 	}
 
 	$uploaded_file = $files['file'];
+	$path          = $uploaded_file['tmp_name'] ?? '';
+	if ( ! is_string( $path ) || ! is_uploaded_file( $path ) ) {
+		return new \WP_Error( 'upload_failed', __( 'Upload failed.', 'extrachill-studio' ), array( 'status' => 400 ) );
+	}
 
 	$allowed_types = array( 'image/jpeg', 'image/png', 'image/gif', 'image/webp' );
-	$file_type     = wp_check_filetype_and_ext( $uploaded_file['tmp_name'], $uploaded_file['name'] );
+	$file_type     = wp_check_filetype_and_ext( $path, $uploaded_file['name'] );
 
 	if ( ! in_array( $file_type['type'], $allowed_types, true ) ) {
 		return new \WP_Error(
@@ -1135,65 +1057,52 @@ function ec_studio_compose_upload_media( \WP_REST_Request $request ) {
 		return $size_error;
 	}
 
-	$user_id = (int) get_current_user_id();
-
-	// Optional caption/alt/title forwarded from the editor upload form.
-	$caption = $request->get_param( 'caption' );
-	$alt     = $request->get_param( 'alt_text' );
-	$title   = $request->get_param( 'title' );
-
-	$result = null;
-
-	switch_to_blog( $main_blog_id );
-	try {
-		if ( ! function_exists( 'wp_handle_upload' ) ) {
-			require_once ABSPATH . 'wp-admin/includes/file.php';
-		}
-
-		$upload_result = wp_handle_upload( $uploaded_file, array( 'test_form' => false ) );
-
-		if ( ! $upload_result || isset( $upload_result['error'] ) ) {
-			$result = new \WP_Error(
-				'upload_failed',
-				isset( $upload_result['error'] ) ? $upload_result['error'] : __( 'Upload failed.', 'extrachill-studio' ),
-				array( 'status' => 500 )
-			);
-		} else {
-			$attachment = array(
-				'guid'           => $upload_result['url'],
-				'post_author'    => $user_id,
-				'post_mime_type' => $upload_result['type'],
-				'post_title'     => $title ? sanitize_text_field( $title ) : preg_replace( '/\.[^.]+$/', '', basename( $upload_result['file'] ) ),
-				'post_content'   => '',
-				'post_excerpt'   => $caption ? sanitize_textarea_field( $caption ) : '',
-				'post_status'    => 'inherit',
-			);
-
-			$attachment_id = wp_insert_attachment( $attachment, $upload_result['file'], 0, true );
-
-			if ( is_wp_error( $attachment_id ) ) {
-				$result = $attachment_id;
-			} else {
-				require_once ABSPATH . 'wp-admin/includes/image.php';
-				$attach_data = wp_generate_attachment_metadata( $attachment_id, $upload_result['file'] );
-				wp_update_attachment_metadata( $attachment_id, $attach_data );
-
-				if ( $alt ) {
-					update_post_meta( $attachment_id, '_wp_attachment_image_alt', sanitize_text_field( $alt ) );
-				}
-
-				$result = ec_studio_compose_prepare_media_response( $attachment_id );
-			}
-		}
-	} finally {
-		restore_current_blog();
+	// Relay the validated file as a binary request. Core's media controller
+	// accepts raw uploads and runs attachment hooks on the destination.
+	$bytes = file_get_contents( $path ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Validated local PHP upload temporary file.
+	if ( false === $bytes || '' === $bytes ) {
+		return new \WP_Error( 'upload_failed', __( 'Upload failed.', 'extrachill-studio' ), array( 'status' => 400 ) );
 	}
 
-	if ( is_wp_error( $result ) ) {
-		return $result;
+	$query = array( 'context' => 'edit' );
+	foreach ( array( 'caption', 'alt_text', 'title' ) as $field ) {
+		$value = $request->get_param( $field );
+		if ( is_string( $value ) && '' !== $value ) {
+			$query[ $field ] = $value;
+		}
 	}
 
-	return rest_ensure_response( $result );
+	return ec_studio_compose_relay_image( $bytes, $uploaded_file['name'], $file_type['type'], $query );
+}
+
+/**
+ * Forward a validated image to the main-site media controller.
+ *
+ * @param string $bytes    Validated image bytes.
+ * @param string $filename Uploaded filename.
+ * @param string $mime     Validated image MIME type.
+ * @param array  $query    Allowed attachment fields.
+ * @return \WP_REST_Response|\WP_Error
+ */
+function ec_studio_compose_relay_image( string $bytes, string $filename, string $mime, array $query ) {
+	$filename = str_replace( array( '"', "\r", "\n" ), '', sanitize_file_name( $filename ) );
+	return ec_studio_compose_relay_envelope(
+		ec_cross_site_rest_request(
+			'main',
+			'POST',
+			'/wp/v2/media',
+			array(
+				'query'          => $query,
+				'target_runtime' => true,
+				'rest_response'  => true,
+				'raw_body'       => $bytes,
+				'headers'        => array(
+					'Content-Type'        => $mime,
+					'Content-Disposition' => 'attachment; filename="' . $filename . '"',
+				),
+			)
+		)
+	);
 }
 
 /**
@@ -1219,13 +1128,7 @@ function ec_studio_compose_upload_media( \WP_REST_Request $request ) {
  */
 function ec_studio_compose_check_upload_size( array $uploaded_file, int $main_blog_id ) {
 	$file_size = isset( $uploaded_file['size'] ) ? (int) $uploaded_file['size'] : 0;
-
-	switch_to_blog( $main_blog_id );
-	try {
-		$max_size = (int) wp_max_upload_size();
-	} finally {
-		restore_current_blog();
-	}
+	$max_size  = ec_site_max_upload_size( $main_blog_id );
 
 	if ( $max_size <= 0 || $file_size <= $max_size ) {
 		return true;
@@ -1241,28 +1144,4 @@ function ec_studio_compose_check_upload_size( array $uploaded_file, int $main_bl
 		),
 		array( 'status' => 413 )
 	);
-}
-
-/**
- * Build a `/wp/v2/media`-shaped response for a freshly uploaded attachment.
- *
- * Delegates to the core media REST controller's prepare method so the block
- * editor receives exactly the shape it expects from a normal media upload.
- * Must be called inside the target blog context.
- *
- * @since 0.16.0
- *
- * @param int $attachment_id Attachment id on the current (switched) blog.
- * @return array Prepared media response data.
- */
-function ec_studio_compose_prepare_media_response( int $attachment_id ): array {
-	$controller = new \WP_REST_Attachments_Controller( 'attachment' );
-	$request    = new \WP_REST_Request( 'GET', '/wp/v2/media/' . $attachment_id );
-	$request->set_param( 'context', 'edit' );
-
-	$response = $controller->prepare_item_for_response( get_post( $attachment_id ), $request );
-
-	$data = $response->get_data();
-
-	return is_array( $data ) ? $data : array( 'id' => $attachment_id );
 }

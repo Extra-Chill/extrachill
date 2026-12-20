@@ -65,9 +65,14 @@ Commit the updated baseline with the removal. `--update` will not accept higher 
 
 ## Canonical artist terms and Link Page storage
 
-The `main` contract is published by **extrachill-network**, which registers the `artist` taxonomy. It owns canonical term lookup and creation, inverse profile metadata, genre mirrors, and coverage projections. The Artist contract owns profile-side pointers and projections. Keep the binding lock, write order, verification and compensation orchestration in the Artist workflow; a contract helper does not independently acquire the binding lock.
+The `network` contract is published by **extrachill-network**, which registers the `artist` taxonomy. It owns canonical term lookup and creation, inverse profile metadata, genre mirrors, and coverage projections. The Artist contract owns profile-side pointers and projections. Keep the binding lock, write order, verification and compensation orchestration in the Artist workflow; a contract helper does not independently acquire the binding lock.
 
 The `link_pages` contract is published by **extrachill-link-pages**. Its background sampler reads attachments and caches image samples in Link Pages storage without booting the editor runtime.
+## The Blog contract: `extrachill-blog/contract.php`
+
+Registered as `main`. Studio uses it to read article status, review-queue rows and dispatch facts, resolve published article and legacy attachment URLs, and find an existing transcription draft. Its write helpers are limited to private metadata: submission provenance, review-dispatch markers and transcription stamps. None of these writes needs a post-save or status-transition hook.
+
+Creating or editing an article, creating attachments, and rendering the review article body use REST on the main-site runtime instead. The review endpoint checks both review permission and pending-team queue eligibility on main, including when called directly.
 
 ## The Events contract: `extrachill-events/contract.php`
 

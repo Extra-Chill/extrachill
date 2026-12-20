@@ -29,19 +29,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @return int Max upload size in bytes.
  */
 function extrachill_studio_compose_main_max_upload_size(): int {
-	$main_blog_id = (int) ec_get_blog_id( 'main' );
-	if ( $main_blog_id <= 0 ) {
-		return (int) wp_max_upload_size();
-	}
-
-	switch_to_blog( $main_blog_id );
-	try {
-		$max = (int) wp_max_upload_size();
-	} finally {
-		restore_current_blog();
-	}
-
-	return $max;
+	return ec_site_max_upload_size( (int) ec_get_blog_id( 'main' ) );
 }
 
 /**

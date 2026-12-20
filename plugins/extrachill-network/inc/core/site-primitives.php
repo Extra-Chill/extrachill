@@ -260,3 +260,90 @@ function ec_network_clear_site_cron_hook( string $hook, int $blog_id ): void {
 		wp_clear_scheduled_hook( $hook );
 	} );
 }
+
+/**
+ * Resolve WordPress's upload limit in the destination site's context.
+ *
+ * @param int $blog_id Site ID; zero uses the current site.
+ * @return int Limit in bytes.
+ */
+function ec_site_max_upload_size( int $blog_id ): int {
+	return ec_with_blog( $blog_id, static fn (): int => (int) wp_max_upload_size() );
+}
+
+/**
+ * Atomically add a non-autoloaded site option, or read the existing value.
+ *
+ * @param int    $blog_id Site ID.
+ * @param string $key     Option name.
+ * @param array  $value   Initial value.
+ * @return array{added:bool,value:mixed}
+ */
+function ec_site_option_add_or_read( int $blog_id, string $key, array $value ): array {
+	if ( $blog_id <= 0 || '' === $key ) {
+		return array(
+			'added' => false,
+			'value' => null,
+		);
+	}
+
+	return ec_with_blog(
+		$blog_id,
+		static function () use ( $key, $value ): array {
+			global $wpdb;
+			// add_option() uses an upsert, which can overwrite a concurrent claim.
+			$added = 1 === $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Unique option key is the claim boundary.
+				$wpdb->prepare(
+					'INSERT IGNORE INTO %i (option_name, option_value, autoload) VALUES (%s, %s, %s)',
+					$wpdb->options,
+					$key,
+					maybe_serialize( $value ),
+					'off'
+				)
+			);
+			wp_cache_delete( $key, 'options' );
+			wp_cache_delete( 'notoptions', 'options' );
+			return array(
+				'added' => $added,
+				'value' => $added ? $value : get_option( $key, null ),
+			);
+		}
+	);
+}
+
+/**
+ * Replace a non-autoloaded option only if its stored value still matches.
+ *
+ * @param int    $blog_id Site ID.
+ * @param string $key     Option name.
+ * @param array  $current Expected value.
+ * @param array  $next    Replacement value.
+ * @return bool Whether the value was replaced.
+ */
+function ec_site_option_compare_and_swap( int $blog_id, string $key, array $current, array $next ): bool {
+	if ( $blog_id <= 0 || '' === $key ) {
+		return false;
+	}
+
+	return ec_with_blog(
+		$blog_id,
+		static function () use ( $key, $current, $next ): bool {
+			global $wpdb;
+			$updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Atomic exact-value comparison cannot use the options API.
+				$wpdb->options,
+				array( 'option_value' => maybe_serialize( $next ) ),
+				array(
+					'option_name'  => $key,
+					'option_value' => maybe_serialize( $current ),
+				),
+				array( '%s' ),
+				array( '%s', '%s' )
+			);
+			if ( 1 !== $updated ) {
+				return false;
+			}
+			wp_cache_delete( $key, 'options' );
+			return true;
+		}
+	);
+}

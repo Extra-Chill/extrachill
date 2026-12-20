@@ -34,10 +34,10 @@ describe( 'Compose published-parent status guard', () => {
 
 	it( 'allows only draft and pending parents', () => {
 		expect( guard ).toContain(
-			"in_array( $post->post_status, array( 'draft', 'pending' ), true )"
+			"in_array( $post_status, array( 'draft', 'pending' ), true )"
 		);
 		expect( guard ).toContain( 'ec_studio_compose_post_state_conflict' );
 		expect( guard ).toContain( "'status'         => 409" );
-		expect( guard ).toContain( "'current_status' => $post->post_status" );
+		expect( guard ).toContain( "'current_status' => $post_status" );
 	} );
 } );

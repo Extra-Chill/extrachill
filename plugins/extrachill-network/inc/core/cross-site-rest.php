@@ -92,7 +92,10 @@ function ec_cross_site_rest_resolve_route( string $path ): string {
  *                         - 'timeout' => int           Request timeout (HTTP path only). Default 30 for reads, 15 otherwise.
  *                         - 'user_id' => int           Override user ID for auth. Default: current user.
  *                         - 'service_assertion' => array Explicit service_id and scope for HTTP authority.
- * @return array|string|WP_Error Decoded JSON response body, raw response body, or WP_Error on failure.
+ *                         - 'target_runtime' => bool Bootstrap the destination's plugins when crossing sites.
+ *                         - 'raw_body' => string Raw upload bytes; supply Content-Type and Content-Disposition in headers.
+ *                         - 'rest_response' => bool Include data, status and headers in a success envelope.
+ * @return array|string|WP_Error Response data, optional success envelope, or error.
  */
 function ec_cross_site_rest_request( string $site_key, string $method, string $path, array $args = array() ) {
 	/**
@@ -109,6 +112,7 @@ function ec_cross_site_rest_request( string $site_key, string $method, string $p
 	 * @param array  $args      Request arguments.
 	 */
 	$use_http = isset( $args['service_assertion'] )
+		|| ( ! empty( $args['target_runtime'] ) && (int) get_current_blog_id() !== (int) ec_get_blog_id( $site_key ) )
 		|| (bool) apply_filters( 'ec_cross_site_use_http_loopback', false, $site_key, $method, $path, $args );
 
 	if ( $use_http ) {
@@ -178,7 +182,7 @@ function ec_cross_site_rest_is_missing_runtime_error( $result ): bool {
  * @param string $method   HTTP method.
  * @param string $path     REST path without namespace.
  * @param array  $args     Request arguments.
- * @return array|WP_Error  Response data or WP_Error.
+ * @return array|string|WP_Error Response data, optional success envelope, or error.
  */
 function ec_cross_site_rest_request_in_process( string $site_key, string $method, string $path, array $args = array() ) {
 	$target_blog_id = ec_get_blog_id( $site_key );
@@ -239,7 +243,14 @@ function ec_cross_site_rest_request_in_process( string $site_key, string $method
 
 		// Body for write methods. Send as JSON-encoded body so REST handlers
 		// that read get_json_params() get the same shape they would over HTTP.
-		if ( in_array( $method, array( 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) && isset( $args['body'] ) ) {
+		if ( isset( $args['raw_body'] ) && is_string( $args['raw_body'] ) ) {
+			foreach ( array( 'Content-Type', 'Content-Disposition' ) as $name ) {
+				if ( isset( $args['headers'][ $name ] ) ) {
+					$request->set_header( $name, $args['headers'][ $name ] );
+				}
+			}
+			$request->set_body( $args['raw_body'] );
+		} elseif ( in_array( $method, array( 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) && isset( $args['body'] ) ) {
 			$body = $args['body'];
 			if ( is_array( $body ) ) {
 				$request->set_header( 'Content-Type', 'application/json' );
@@ -267,6 +278,12 @@ function ec_cross_site_rest_request_in_process( string $site_key, string $method
 				$error_code ? $error_code : 'ec_cross_site_error',
 				$error_message ? $error_message : 'Cross-site request failed',
 				array( 'status' => $status ) + ec_cross_site_confirmation_error_data( (string) $error_code, $data )
+			);
+		} elseif ( ! empty( $args['rest_response'] ) ) {
+			$result = array(
+				'data'    => $response->get_data(),
+				'status'  => $response->get_status(),
+				'headers' => $response->get_headers(),
 			);
 		} else {
 			$data = $response->get_data();
@@ -309,7 +326,7 @@ function ec_cross_site_rest_request_in_process( string $site_key, string $method
  * @param string $method   HTTP method.
  * @param string $path     REST path without namespace.
  * @param array  $args     Request arguments.
- * @return array|string|WP_Error Response data, raw response body, or WP_Error.
+ * @return array|string|WP_Error Response data, optional success envelope, or error.
  */
 function ec_cross_site_rest_request_http( string $site_key, string $method, string $path, array $args = array() ) {
 	$method   = strtoupper( $method );
@@ -410,12 +427,15 @@ function ec_cross_site_rest_request_http( string $site_key, string $method, stri
 		'sslverify' => false, // Localhost — skip certificate verification.
 	);
 
-	if ( null !== $confirmation ) {
+	if ( null !== $confirmation || ! empty( $args['target_runtime'] ) ) {
 		$request_args['redirection'] = 0;
 	}
 
 	// Attach body for POST/PUT/PATCH/DELETE.
-	if ( in_array( $method, array( 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) && isset( $args['body'] ) ) {
+	if ( isset( $args['raw_body'] ) && is_string( $args['raw_body'] ) ) {
+		$request_args['body']        = $args['raw_body'];
+		$request_args['redirection'] = 0;
+	} elseif ( in_array( $method, array( 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) && isset( $args['body'] ) ) {
 		$request_args['body'] = (string) wp_json_encode( $args['body'] );
 	}
 
@@ -509,8 +529,24 @@ function ec_cross_site_rest_request_http( string $site_key, string $method, stri
 		return new WP_Error( $error_code, $error_message, $error_data );
 	}
 
-	// Return decoded JSON, or the raw body if JSON parsing failed.
-	return is_array( $decoded ) ? $decoded : $body;
+	$data = is_array( $decoded ) ? $decoded : $body;
+	if ( empty( $args['rest_response'] ) ) {
+		return $data;
+	}
+
+	// Relay REST pagination, not transport headers (cookies, encoding, etc.).
+	$response_headers = array();
+	foreach ( array( 'X-WP-Total', 'X-WP-TotalPages', 'Link', 'Location' ) as $name ) {
+		$value = wp_remote_retrieve_header( $response, strtolower( $name ) );
+		if ( '' !== $value ) {
+			$response_headers[ $name ] = is_array( $value ) ? implode( ', ', $value ) : $value;
+		}
+	}
+	return array(
+		'data'    => $data,
+		'status'  => $status_code,
+		'headers' => $response_headers,
+	);
 }
 
 /**

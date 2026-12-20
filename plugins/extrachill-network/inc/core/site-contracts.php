@@ -51,9 +51,14 @@ function ec_default_site_contracts(): array {
 			'routes' => defined( 'EXTRACHILL_EVENTS_CONTRACT_ROUTES' ) ? EXTRACHILL_EVENTS_CONTRACT_ROUTES : array(),
 		),
 		'main'       => array(
-			'plugin' => 'extrachill-network',
+			'plugin' => 'extrachill-blog',
 			'file'   => 'contract.php',
 			'routes' => array( '/extrachill/v1/blog/' ),
+		),
+		'network'    => array(
+			'plugin' => 'extrachill-network',
+			'file'   => 'contract.php',
+			'routes' => array(),
 		),
 		'link_pages' => array(
 			'plugin' => 'extrachill-link-pages',
