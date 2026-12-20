@@ -190,6 +190,9 @@ function extrachill_analytics_ability_track_event( $input ) {
 				)
 			);
 			$event_data['is_bot'] = (bool) $verdict['is_bot'];
+			if ( 'datacenter' === $verdict['bot_reason'] ) {
+				$event_data['bot_reason'] = $verdict['bot_reason'];
+			}
 		}
 	}
 

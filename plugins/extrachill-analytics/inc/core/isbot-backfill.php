@@ -89,6 +89,8 @@ function extrachill_analytics_backfill_is_bot_verdict( $has_visitor_cookie ) {
 				'has_visitor_cookie' => (bool) $has_visitor_cookie,
 				'is_authenticated'   => false,
 				'request_origin'     => 'web',
+				// The current request IP is not evidence about historical rows.
+				'client_ip'          => '',
 				// Neutral browser-class UA so the UA signal doesn't veto the
 				// cookie signal (an empty string classifies as 'empty' == bot).
 				'user_agent'         => 'Mozilla/5.0',

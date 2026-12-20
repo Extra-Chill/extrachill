@@ -220,8 +220,18 @@ function extrachill_analytics_ability_track_page_view( array $input ) {
 		$visitor_id = extrachill_analytics_read_visitor_id();
 	}
 
-	// All-time view increment (post meta) is retained only for post-backed views.
-	if ( $post_id > 0 ) {
+	// Admitted beacons may be cookieless, but still use the canonical IP policy.
+	$verdict       = extrachill_analytics_classify_request(
+		array(
+			'user_agent'       => $user_agent,
+			'request_origin'   => 'web',
+			'allow_cookieless' => true,
+		)
+	);
+	$is_datacenter = 'datacenter' === $verdict['bot_reason'];
+
+	// Retain the classified row for impact reporting, but don't bump view counters.
+	if ( ! $is_datacenter && $post_id > 0 ) {
 		ec_track_post_views( $post_id );
 	}
 
@@ -270,7 +280,10 @@ function extrachill_analytics_ability_track_page_view( array $input ) {
 
 		// The generic REST/cookie policy would misclassify admitted anonymous
 		// beacons. Supply the verdict from this ability's pageview-specific gate.
-		$event_data['is_bot'] = false;
+		$event_data['is_bot'] = $is_datacenter;
+		if ( $is_datacenter ) {
+			$event_data['bot_reason'] = $verdict['bot_reason'];
+		}
 
 		extrachill_track_analytics_event(
 			defined( 'EC_ANALYTICS_EVENT_PAGEVIEW' ) ? EC_ANALYTICS_EVENT_PAGEVIEW : 'pageview',
@@ -287,7 +300,7 @@ function extrachill_analytics_ability_track_page_view( array $input ) {
 	// literal fallback covers requests where extrachill-link-pages is not
 	// loaded.
 	$link_page_post_type = function_exists( 'ec_link_page_post_type' ) ? ec_link_page_post_type() : 'ec_link_page';
-	if ( $post_id > 0 && get_post_type( $post_id ) === $link_page_post_type ) {
+	if ( ! $is_datacenter && $post_id > 0 && get_post_type( $post_id ) === $link_page_post_type ) {
 		do_action( 'extrachill_link_page_view_recorded', $post_id );
 	}
 

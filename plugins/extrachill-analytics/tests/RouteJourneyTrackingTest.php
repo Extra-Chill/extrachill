@@ -127,8 +127,8 @@ final class RouteJourneyTrackingTest extends Extrachill_Analytics_TestCase {
 	public function test_post_side_effects_remain_guarded_by_valid_post_id(): void {
 		$ability = $this->read_source( 'inc/core/abilities/track-page-view.php' );
 
-		$this->assertStringContainsString( 'if ( $post_id > 0 ) {', $ability );
-		$this->assertStringContainsString( "if ( \$post_id > 0 && get_post_type( \$post_id ) === \$link_page_post_type )", $ability );
+		$this->assertStringContainsString( 'if ( ! $is_datacenter && $post_id > 0 ) {', $ability );
+		$this->assertStringContainsString( "if ( ! \$is_datacenter && \$post_id > 0 && get_post_type( \$post_id ) === \$link_page_post_type )", $ability );
 		$this->assertStringContainsString(
 			"\$link_page_post_type = function_exists( 'ec_link_page_post_type' ) ? ec_link_page_post_type() : 'ec_link_page';",
 			$ability

@@ -84,9 +84,13 @@ function extrachill_track_analytics_event( $event_type, $event_data = array(), $
 			array(
 				'has_visitor_cookie' => null !== $stored_visitor_id,
 				'is_authenticated'   => $verified_account ? true : null,
+				'client_ip'          => $is_account_outcome ? '' : null,
 			)
 		);
 		$event_data['is_bot'] = (bool) $verdict['is_bot'];
+		if ( 'datacenter' === $verdict['bot_reason'] ) {
+			$event_data['bot_reason'] = $verdict['bot_reason'];
+		}
 	}
 
 	// Server-side bot evidence (Turnstile rejection, captcha-solver signature)

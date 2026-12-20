@@ -24,7 +24,8 @@
  *      browser ever ran, so it must not count as human demand.
  *   2. User-Agent class — a declared crawler UA, an implausible browser major,
  *      or an empty UA is NON-human.
- *   3. Visitor cookie presence — a real JS browser that executed and minted an
+ *   3. Datacenter IP — public cloud ranges override anonymous browser signals.
+ *   4. Visitor cookie presence — a real JS browser that executed and minted an
  *      `ec_vid` cookie is the strongest positive human signal. A cookieless
  *      request that is otherwise an interactive web request is treated as
  *      NON-human (suspect) by the default verdict, because a human who reached
@@ -32,7 +33,7 @@
  *      The `allow_cookieless` exception lets a validated interactive browser
  *      that opted out via GPC or DNT count as human without a visitor cookie.
  *
- * AUTHENTICATED-USER OVERRIDE (issue #103): the three signals above were
+ * AUTHENTICATED-USER OVERRIDE (issue #103): the signals above were
  * designed for ANONYMOUS front-end traffic, where rest/cli/cron == "no browser
  * ran" == not-a-human is correct. They are WRONG for an authenticated logged-in
  * user whose action is captured server-side: a Roadie team member's real tool
@@ -104,6 +105,7 @@ function extrachill_analytics_is_interactive_browser( $ua_class, $request_origin
  *         - request_origin === 'web', OR request_origin === 'rest' AND
  *           the request is a same-origin browser fetch (#275, #302)
  *         - ua_class === 'browser'          (not 'bot' and not 'empty')
+ *         - the client IP is not in a known datacenter range
  *         - has_visitor_cookie === true     (a real browser minted ec_vid),
  *           or the caller sets `allow_cookieless` for a validated browser
  *           that opted out via GPC or DNT and has no visitor cookie.
@@ -127,6 +129,8 @@ function extrachill_analytics_is_interactive_browser( $ua_class, $request_origin
  *     @type bool|null $is_authenticated    Whether the request is from a
  *                                          logged-in WP user. Defaults to
  *                                          reading is_user_logged_in().
+ *     @type string    $client_ip           Defaults to the server's REMOTE_ADDR.
+ *                                          Pass an empty string if not applicable.
  *     @type bool|null $is_browser_fetch    Whether the request is a
  *                                          same-origin fetch issued by a
  *                                          browser page. Defaults to reading
@@ -135,6 +139,7 @@ function extrachill_analytics_is_interactive_browser( $ua_class, $request_origin
  * @return array{
  *     is_human: bool,
  *     is_bot: bool,
+ *     bot_reason: string,
  *     signals: array{
  *         has_visitor_cookie: bool,
  *         ua_class: string,
@@ -196,17 +201,28 @@ function extrachill_analytics_classify_request( $context = array() ) {
 		&& ( $has_visitor_cookie || ! empty( $context['allow_cookieless'] ) )
 	);
 
+	$bot_reason = '';
 	if ( function_exists( 'extrachill_analytics_request_turnstile_rejected' )
 		&& extrachill_analytics_request_turnstile_rejected()
 	) {
 		$is_human                      = false;
+		$bot_reason                    = 'turnstile_rejected';
 		$signals['turnstile_rejected'] = true;
+	} elseif ( ! $is_authenticated && 'cli' !== $request_origin && 'cron' !== $request_origin ) {
+		// Trust the web server's resolved address, not caller-controlled forwarding headers.
+		$client_ip = $context['client_ip'] ?? ( isset( $_SERVER['REMOTE_ADDR'] )
+			? sanitize_text_field( wp_unslash( $_SERVER['REMOTE_ADDR'] ) ) : '' );
+		if ( extrachill_analytics_is_datacenter_ip( $client_ip ) ) {
+			$is_human   = false;
+			$bot_reason = 'datacenter';
+		}
 	}
 
 	return array(
-		'is_human' => $is_human,
-		'is_bot'   => ! $is_human,
-		'signals'  => $signals,
+		'is_human'   => $is_human,
+		'is_bot'     => ! $is_human,
+		'bot_reason' => $bot_reason,
+		'signals'    => $signals,
 	);
 }
 
