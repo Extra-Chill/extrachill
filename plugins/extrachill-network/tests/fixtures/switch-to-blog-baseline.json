@@ -75,7 +75,7 @@
         "plugins/extrachill-network/inc/core/cross-site-content-migration.php": 6,
         "plugins/extrachill-network/inc/core/cross-site-rest.php": 1,
         "plugins/extrachill-network/inc/core/human-confirmation.php": 1,
-        "plugins/extrachill-network/inc/core/legacy-path-redirects.php": 1,
+        "plugins/extrachill-network/inc/core/legacy-path-redirects.php": 2,
         "plugins/extrachill-network/inc/core/new-site-setup.php": 1,
         "plugins/extrachill-network/inc/cross-site-links/canonical-authority.php": 3,
         "plugins/extrachill-network/inc/cross-site-links/entity-links.php": 4,
