@@ -189,6 +189,22 @@ class Test_Attendance_Funnel_Analytics extends WP_UnitTestCase {
 		}
 	}
 
+	public function test_ticket_click_attribution_is_recorded_on_the_member_mark(): void {
+		$result = wp_get_ability( 'extrachill/set-event-mark' )->execute(
+			array(
+				'event_id'          => $this->event_ids[0],
+				'blog_id'           => $this->events_blog_id,
+				'marked'            => true,
+				'analytics_context' => 'ticket_click',
+			)
+		);
+		$this->assertTrue( $result['marked'] );
+		$events = $this->events();
+		$this->assertSame( array( EC_ANALYTICS_EVENT_ATTENDANCE_MARKED ), wp_list_pluck( $events, 'event_type' ) );
+		$this->assertSame( 'button', $events[0]['event_data']['source'] );
+		$this->assertSame( 'ticket_click', $events[0]['event_data']['context'] );
+	}
+
 	public function test_intent_on_already_marked_event_still_records_resume(): void {
 		$this->set( $this->event_ids[0], true );
 		$this->set( $this->event_ids[0], true, 'intent' );
