@@ -245,6 +245,13 @@ foreach ( $people as $user_id => $person ) {
 
 wp_set_current_user( 1 );
 switch_to_blog( $events_blog_id );
+/*
+ * Run the Events site on the venue's clock, as production does. Event timing
+ * (upcoming / ongoing / past) uses the site timezone while "tonight" uses the
+ * venue's, so a UTC rig seeds tonight's show on the wrong day from 00:00 to
+ * 05:00 UTC, or closes it as already happened.
+ */
+update_option( 'timezone_string', 'America/New_York' );
 door_night_bootstrap();
 
 if ( ! class_exists( '\\ExtraChillEvents\\Core\\RsvpPassesTable' ) || ! \ExtraChillEvents\Core\RsvpPassesTable::table_exists() ) {
@@ -309,14 +316,9 @@ door_night_run(
 	DOOR_NIGHT_OWNER_ID
 );
 
-/*
- * Tonight's show and tomorrow's, so the Door tab has a choice to make.
- * "Tonight" is the venue's calendar day, not the site's: between midnight UTC
- * and midnight Eastern a site-timezone date lands the show on tomorrow.
- */
-$venue_now = new DateTimeImmutable( 'now', new DateTimeZone( 'America/New_York' ) );
-$today     = $venue_now->format( 'Y-m-d' );
-$tomorrow  = $venue_now->modify( '+1 day' )->format( 'Y-m-d' );
+/* Tonight's show and tomorrow's, so the Door tab has a choice to make. */
+$today    = wp_date( 'Y-m-d' );
+$tomorrow = wp_date( 'Y-m-d', time() + DAY_IN_SECONDS );
 $event_id = door_night_event( 'door-night-little-stranger-damn-skippy', 'Little Stranger + Damn Skippy (Door Test)', $today, $venue_id );
 $next_id  = door_night_event( 'door-night-susto', 'SUSTO (Door Test)', $tomorrow, $venue_id );
 
