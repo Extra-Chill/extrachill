@@ -525,6 +525,38 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		$this->assertFalse( $result['recurring_eligible'] );
 	}
 
+	/** @return array<string, mixed> */
+	private function claimed_scope_evidence( array $binding ): array {
+		$method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'claimedScopeEvidence' );
+		return $method->invoke( $this->intake, 'https://www.instagram.com/charhousesocial/', 'instagram_account', $binding );
+	}
+
+	/** Regression for #2801: Instagram previews failed output validation on scope_evidence. */
+	public function test_claimed_source_scope_evidence_satisfies_output_schema(): void {
+		$schema_method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'qualificationOutputSchema' );
+		$schema        = $schema_method->invoke( $this->intake )['properties']['scope_evidence'];
+		$bound         = $this->claimed_scope_evidence( array( 'taxonomy' => 'venue', 'term_id' => 41, 'name' => 'The Room' ) );
+		$unbound       = $this->claimed_scope_evidence( array() );
+
+		foreach ( array( $bound, $unbound ) as $evidence ) {
+			foreach ( $schema['required'] as $key ) {
+				$this->assertArrayHasKey( $key, $evidence );
+			}
+			foreach ( $schema['properties'] as $key => $property ) {
+				if ( array_key_exists( $key, $evidence ) ) {
+					$actual = is_bool( $evidence[ $key ] ) ? 'boolean' : ( is_string( $evidence[ $key ] ) ? 'string' : gettype( $evidence[ $key ] ) );
+					$this->assertSame( $property['type'], $actual, $key );
+				}
+			}
+			$this->assertSame( 'www.instagram.com', $evidence['host'] );
+			$this->assertSame( 'instagram_account', $evidence['type'] );
+			$this->assertSame( 'instagram_account', $evidence['source_handler'] );
+		}
+
+		$this->assertTrue( $bound['bounded'] );
+		$this->assertFalse( $unbound['bounded'] );
+	}
+
 	public function test_preview_rejects_unreadable_claimed_source_without_scraper_copy(): void {
 		$intake                 = new TestableEventSourceIntake();
 		$intake->qualifications = array( $this->claimed_qualification( false, true ) );
