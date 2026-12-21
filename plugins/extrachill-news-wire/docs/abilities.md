@@ -17,6 +17,4 @@ Extra Chill News Wire exposes read-only abilities for published `news_wire` stor
 - **Permission:** `__return_true`, so it is public.
 - **Exposure:** `show_in_rest` true (annotations: readonly, idempotent, not destructive). No `extrachill-api` route or `wp extrachill` command found. In-repo caller: the Extra Chill Blog homepage (`extrachill_blog_get_wire_latest()` in `plugins/extrachill-blog/inc/home/homepage-queries.php`). It requests `GET /wp-abilities/v1/abilities/extrachill-news-wire/get-recent-activity/run` on the `wire` site through a cached cross-site loopback request.
 
-### `extrachill/list-stories` and `extrachill/get-story`
-
-Wire registers the network Stories contract in its own site runtime. Both abilities read only published, non-password-protected `news_wire` posts. See the [shared Stories contract](../../extrachill-network/docs/abilities.md) for the request and response shapes.
+Wire also registers the network Stories abilities (`extrachill/list-stories`, `extrachill/get-story`) through the shared network helper, so they are documented there. Both abilities read only published, non-password-protected `news_wire` posts. See the [shared Stories contract](../../extrachill-network/docs/abilities.md) for the request and response shapes.
