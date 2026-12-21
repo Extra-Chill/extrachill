@@ -52,7 +52,5 @@ require __DIR__ . '/partials/header.php';
 	</table>
 <?php endif; ?>
 
-<p style="margin:24px 0 0 0;font-size:16px;line-height:1.6;">Much love,<br>Extra Chill</p>
-
 <?php
 require __DIR__ . '/partials/footer.php';
