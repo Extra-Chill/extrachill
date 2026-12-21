@@ -7,6 +7,9 @@
  * `back-to-top` piece (assets/js/ui/back-to-top.js) reveals it on scroll,
  * scrolls to the top and moves focus to the masthead.
  *
+ * `data-ec-track` opts the button into extrachill-analytics' cta_click
+ * tracking under a stable `back-to-top` id, so clicks are countable per page.
+ *
  * @package ExtraChill
  * @since 2.26.0
  */
@@ -75,7 +78,7 @@ function extrachill_ui_back_to_top() {
 	extrachill_ui_back_to_top_enqueue();
 
 	$html = sprintf(
-		'<button class="back-to-top" type="button" aria-label="%1$s" aria-hidden="true" tabindex="-1" data-wp-interactive="%2$s" %3$s data-wp-init="callbacks.updateBackToTop" data-wp-on-async-window--scroll="callbacks.updateBackToTop" data-wp-class--is-visible="context.backToTopVisible" data-wp-bind--aria-hidden="state.isBackToTopHidden" data-wp-bind--tabindex="state.backToTopTabIndex" data-wp-on--click="actions.scrollToTop">%4$s</button>',
+		'<button class="back-to-top" type="button" aria-label="%1$s" aria-hidden="true" tabindex="-1" data-ec-track="back-to-top" data-ec-track-placement="floating" data-wp-interactive="%2$s" %3$s data-wp-init="callbacks.updateBackToTop" data-wp-on-async-window--scroll="callbacks.updateBackToTop" data-wp-class--is-visible="context.backToTopVisible" data-wp-bind--aria-hidden="state.isBackToTopHidden" data-wp-bind--tabindex="state.backToTopTabIndex" data-wp-on--click="actions.scrollToTop">%4$s</button>',
 		esc_attr__( 'Back to top', 'extrachill' ),
 		esc_attr( EXTRACHILL_UI_STORE ),
 		wp_interactivity_data_wp_context( array( 'backToTopVisible' => false ) ),
