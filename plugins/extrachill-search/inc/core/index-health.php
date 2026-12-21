@@ -10,20 +10,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Inspect the current site's posts-table FULLTEXT indexes.
+ * Inspect a site's posts-table FULLTEXT indexes.
  *
  * Readiness requires one FULLTEXT index whose ordered columns exactly match
  * every column used by MATCH(). The index name is intentionally irrelevant.
  *
- * @param bool $refresh Whether to bypass the request cache.
+ * @param bool     $refresh Whether to bypass the request cache.
+ * @param int|null $blog_id Site ID, or null for the current site.
  * @return array Index readiness details.
  */
-function extrachill_get_fulltext_index_status( $refresh = false ) {
+function extrachill_get_fulltext_index_status( $refresh = false, $blog_id = null ) {
 	global $wpdb;
 
 	static $cache = array();
 
-	$table = $wpdb->posts;
+	$current_blog_id = get_current_blog_id();
+	$blog_id         = $blog_id ? (int) $blog_id : $current_blog_id;
+	$table           = $blog_id === $current_blog_id ? $wpdb->posts : $wpdb->get_blog_prefix( $blog_id ) . 'posts';
 	if ( ! $refresh && isset( $cache[ $table ] ) ) {
 		return $cache[ $table ];
 	}
@@ -56,7 +59,7 @@ function extrachill_get_fulltext_index_status( $refresh = false ) {
 	}
 
 	$status = array(
-		'blog_id'          => get_current_blog_id(),
+		'blog_id'          => $blog_id,
 		'table'            => $table,
 		'ready'            => '' !== $ready_index,
 		'index_name'       => $ready_index,
@@ -118,51 +121,40 @@ function extrachill_report_fulltext_index_failure( $status ) {
 function extrachill_ensure_fulltext_index( $blog_id = null, $apply = false ) {
 	global $wpdb;
 
-	$switched = null !== $blog_id && get_current_blog_id() !== (int) $blog_id;
-	if ( $switched ) {
-		switch_to_blog( (int) $blog_id );
-	}
-
-	try {
-		$status = extrachill_get_fulltext_index_status( true );
-		if ( $status['ready'] ) {
-			$status['action']  = 'none';
-			$status['applied'] = false;
-			return $status;
-		}
-
-		$index_name = 'extrachill_search_fulltext';
-		$sql        = $wpdb->prepare(
-			'ALTER TABLE %i ADD FULLTEXT INDEX %i (post_title, post_excerpt, post_content)',
-			$wpdb->posts,
-			$index_name
-		);
-
-		$status['action']  = 'add_index';
+	$status = extrachill_get_fulltext_index_status( true, $blog_id );
+	if ( $status['ready'] ) {
+		$status['action']  = 'none';
 		$status['applied'] = false;
-		$status['sql']     = $sql;
-
-		if ( ! $apply ) {
-			return $status;
-		}
-
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange,WordPress.DB.PreparedSQL.NotPrepared
-		$result = $wpdb->query( $sql );
-		if ( false === $result ) {
-			$status['action'] = 'error';
-			$status['error']  = $wpdb->last_error;
-			return $status;
-		}
-
-		$status            = extrachill_get_fulltext_index_status( true );
-		$status['action']  = $status['ready'] ? 'installed' : 'error';
-		$status['applied'] = true;
 		return $status;
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
 	}
+
+	$index_name = 'extrachill_search_fulltext';
+	$sql        = $wpdb->prepare(
+		'ALTER TABLE %i ADD FULLTEXT INDEX %i (post_title, post_excerpt, post_content)',
+		$status['table'],
+		$index_name
+	);
+
+	$status['action']  = 'add_index';
+	$status['applied'] = false;
+	$status['sql']     = $sql;
+
+	if ( ! $apply ) {
+		return $status;
+	}
+
+	// phpcs:ignore WordPress.DB.DirectDatabaseQuery.SchemaChange,WordPress.DB.PreparedSQL.NotPrepared
+	$result = $wpdb->query( $sql );
+	if ( false === $result ) {
+		$status['action'] = 'error';
+		$status['error']  = $wpdb->last_error;
+		return $status;
+	}
+
+	$status            = extrachill_get_fulltext_index_status( true, $blog_id );
+	$status['action']  = $status['ready'] ? 'installed' : 'error';
+	$status['applied'] = true;
+	return $status;
 }
 
 /**
@@ -175,14 +167,9 @@ function extrachill_search_index_site_health_test() {
 
 	foreach ( extrachill_get_network_sites() as $site ) {
 		$blog_id = (int) $site['id'];
-		switch_to_blog( $blog_id );
-		try {
-			$status = extrachill_get_fulltext_index_status( true );
-			if ( ! $status['ready'] ) {
-				$failures[] = sprintf( '%s (blog %d: %s)', $site['url'], $blog_id, $status['reason'] );
-			}
-		} finally {
-			restore_current_blog();
+		$status  = extrachill_get_fulltext_index_status( true, $blog_id );
+		if ( ! $status['ready'] ) {
+			$failures[] = sprintf( '%s (blog %d: %s)', $site['url'], $blog_id, $status['reason'] );
 		}
 	}
 

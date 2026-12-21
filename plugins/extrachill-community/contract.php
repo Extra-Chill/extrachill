@@ -182,3 +182,36 @@ if ( ! function_exists( 'extrachill_community_artist_discussions' ) ) {
 		);
 	}
 }
+
+if ( ! function_exists( 'ec_community_has_published_contribution' ) ) {
+	/** Check for a published topic or reply within a UTC observation window. */
+	function ec_community_has_published_contribution( int $user_id, int $since, int $until ): bool {
+		$blog_id = (int) ec_get_blog_id( 'community' );
+		if ( $blog_id <= 0 || $user_id <= 0 || $since < 0 || $until <= $since ) {
+			return false;
+		}
+
+		return ec_with_blog(
+			$blog_id,
+			static function () use ( $user_id, $since, $until ): bool {
+				return (bool) get_posts(
+					array(
+						'post_type'   => array( 'topic', 'reply' ),
+						'post_status' => 'publish',
+						'author'      => $user_id,
+						'fields'      => 'ids',
+						'numberposts' => 1,
+						'date_query'  => array(
+							'column' => 'post_date_gmt',
+							array(
+								'after'     => gmdate( 'Y-m-d H:i:s', $since ),
+								'inclusive' => true,
+							),
+							array( 'before' => gmdate( 'Y-m-d H:i:s', $until ) ),
+						),
+					)
+				);
+			}
+		);
+	}
+}

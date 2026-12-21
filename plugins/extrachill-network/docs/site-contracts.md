@@ -151,6 +151,9 @@ Artist reads run under `extrachill_artist_contract_run()`, backed by `ec_with_bl
 | `community` | `extrachill_community_has_composer_term()` | Whether the exact destination entity term exists |
 | `wire` | `extrachill_wire_has_published_festival_posts()` | Whether legacy published festival posts remain, or `null` when Wire cannot be resolved |
 | `wire` | `extrachill_wire_legacy_post_target()` | Published slug and post type for a legacy redirect, or `null` when it cannot resolve |
+## The Community contract: `extrachill-community/contract.php`
+
+The loader registers this contract as `community`. `ec_community_has_published_contribution()` checks for a published bbPress topic or reply by a given user in a UTC observation window (inclusive start, exclusive end). It returns a boolean and keeps the Community query and its blog context out of the Analytics signup-cohort report.
 
 ## Adding a contract
 

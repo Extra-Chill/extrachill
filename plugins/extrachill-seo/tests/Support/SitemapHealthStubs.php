@@ -24,7 +24,7 @@ function get_home_url( $id, $path = '' ) {
 }
 
 function get_option( $name ) {
-	return $GLOBALS['ec_seo_test_blog_public'] ?? 1;
+	return $GLOBALS['ec_seo_test_private_blogs'][ get_current_blog_id() ] ?? $GLOBALS['ec_seo_test_blog_public'] ?? 1;
 }
 
 function wp_sitemaps_get_server() {

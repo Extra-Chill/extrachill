@@ -30,7 +30,7 @@ final class SitemapHealthDisabledSiteTest extends TestCase {
 	}
 
 	protected function tearDown(): void {
-		unset( $GLOBALS['ec_seo_test_filters']['pre_http_request'], $GLOBALS['ec_seo_test_blog_id'], $GLOBALS['ec_seo_test_blog_stack'], $GLOBALS['ec_seo_test_blog_public'], $GLOBALS['ec_seo_test_sitemaps_enabled'] );
+		unset( $GLOBALS['ec_seo_test_filters']['pre_http_request'], $GLOBALS['ec_seo_test_blog_id'], $GLOBALS['ec_seo_test_blog_stack'], $GLOBALS['ec_seo_test_blog_public'], $GLOBALS['ec_seo_test_sitemaps_enabled'], $GLOBALS['ec_seo_test_private_blogs'] );
 	}
 
 	private function index( array $urls ): string {
@@ -90,6 +90,15 @@ final class SitemapHealthDisabledSiteTest extends TestCase {
 			$this->assertSame( array( array( 'url' => $url, 'status' => $status, 'blog_id' => 7, 'label' => 'Extra Chill Events' ) ), $result['failures'] );
 			$this->assertSame( 1, $result['by_site'][7]['failures'] );
 		}
+	}
+
+	public function test_remote_private_site_is_skipped(): void {
+		$GLOBALS['ec_seo_test_private_blogs'] = array( 7 => 0 );
+		$result = ec_seo_check_sitemap_health( array( 'blog_id' => 7 ) );
+		$this->assertTrue( $result['healthy'] );
+		$this->assertSame( 0, $result['by_site'][7]['sampled'] );
+		$this->assertSame( array(), $this->requests );
+		$this->assertSame( 1, get_current_blog_id() );
 	}
 
 	public function test_disabled_sites_make_no_http_requests(): void {

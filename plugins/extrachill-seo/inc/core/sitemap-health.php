@@ -125,15 +125,10 @@ function ec_seo_check_sitemap_health( $args = array() ) {
 	$checked  = 0;
 
 	foreach ( $blog_ids as $id ) {
-		$switched = false;
-		if ( is_multisite() && get_current_blog_id() !== $id ) {
-			switch_to_blog( $id );
-			$switched = true;
-		}
-
-		$label         = get_bloginfo( 'name' );
+		$target        = ec_network_sitemap_target( is_multisite() ? $id : get_current_blog_id() );
+		$label         = $target['label'];
 		$index_failure = null;
-		$urls          = ec_seo_collect_sitemap_sample_urls( $index_failure );
+		$urls          = ec_seo_collect_sitemap_sample_urls( $index_failure, $target['index_url'] );
 
 		$site_failures = array();
 		if ( null !== $index_failure ) {
@@ -168,10 +163,6 @@ function ec_seo_check_sitemap_health( $args = array() ) {
 			'sampled'  => count( $urls ),
 			'failures' => count( $site_failures ),
 		);
-
-		if ( $switched ) {
-			restore_current_blog();
-		}
 	}
 
 	return array(
@@ -212,28 +203,27 @@ function ec_seo_sitemap_health_target_blog_ids( $blog_id = null ) {
 }
 
 /**
- * Collect a representative sample of sitemap sub-file URLs for the current site.
+ * Collect a representative sample of sitemap sub-file URLs for a target site.
  *
  * Reads the live core sitemap index, then for every post-type and taxonomy
  * provider samples the first and last page (deduplicated). Sampling the
  * boundaries keeps the check cheap on large networks (e.g. 40 event pages)
  * while still catching page-number-scoped edge rules.
  *
- * @param array|null $index_failure Set to URL and status on fetch/parse failure.
+ * @param array|null  $index_failure Set to URL and status on fetch/parse failure.
+ * @param string|null $index_url Index URL, empty when disabled or null to use the current site.
  * @return string[] Absolute sub-sitemap URLs to verify.
  */
-function ec_seo_collect_sitemap_sample_urls( &$index_failure = null ) {
+function ec_seo_collect_sitemap_sample_urls( &$index_failure = null, $index_url = null ) {
 	$index_failure = null;
-
-	// These checks read the switched site's options, not its registered types.
-	if ( ! get_option( 'blog_public' ) || ( function_exists( 'wp_sitemaps_get_server' ) && ! wp_sitemaps_get_server()->sitemaps_enabled() ) ) {
+	$index_url     = $index_url ?? ec_network_sitemap_target( get_current_blog_id() )['index_url'];
+	if ( '' === $index_url ) {
 		return array();
 	}
 
-	$index_url = get_home_url( get_current_blog_id(), '/wp-sitemap.xml' );
-	$response  = ec_seo_fetch_sitemap_response( $index_url );
-	$status    = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
-	$urls      = 200 === $status ? ec_seo_parse_sitemap_sample_urls( wp_remote_retrieve_body( $response ) ) : null;
+	$response = ec_seo_fetch_sitemap_response( $index_url );
+	$status   = is_wp_error( $response ) ? 0 : (int) wp_remote_retrieve_response_code( $response );
+	$urls     = 200 === $status ? ec_seo_parse_sitemap_sample_urls( wp_remote_retrieve_body( $response ) ) : null;
 
 	if ( null === $urls ) {
 		$index_failure = array(

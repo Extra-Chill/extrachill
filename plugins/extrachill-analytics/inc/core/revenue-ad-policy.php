@@ -44,9 +44,6 @@ function extrachill_analytics_revenue_get_ad_policy( array $context = array() ) 
 	}
 
 	$policy = extrachill_get_ad_policy( $context );
-	if ( function_exists( 'is_wp_error' ) && is_wp_error( $policy ) ) {
-		$policy = null;
-	}
 
 	return extrachill_analytics_revenue_normalize_ad_policy( $policy );
 }
