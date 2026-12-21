@@ -167,6 +167,10 @@ function wp_get_ability( $slug ) {
 	return null;
 }
 
+function wp_has_ability( $slug ) {
+	return null !== wp_get_ability( $slug );
+}
+
 require_once dirname( __DIR__ ) . '/inc/core/mail.php';
 
 function mail_assert( $condition, $message ) {
