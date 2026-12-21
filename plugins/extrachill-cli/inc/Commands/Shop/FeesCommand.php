@@ -43,8 +43,8 @@ class FeesCommand extends ShopCommandBase {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill shop fees get event:4521 --url=shop.extrachill.com --user=1
-	 *     wp extrachill shop fees get venue:1524 --url=shop.extrachill.com --user=1
+	 *     wp extrachill shop fees get event:4521 --url=shop.extrachill.com --user=admin
+	 *     wp extrachill shop fees get venue:1524 --url=shop.extrachill.com --user=admin
 	 *
 	 * @when after_wp_load
 	 */
@@ -86,8 +86,8 @@ class FeesCommand extends ShopCommandBase {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill shop fees set event:4521 --zero --url=shop.extrachill.com --user=1
-	 *     wp extrachill shop fees set venue:1524 --ticket_percent=2 --merch_percent=inherit --url=shop.extrachill.com --user=1
+	 *     wp extrachill shop fees set event:4521 --zero --url=shop.extrachill.com --user=admin
+	 *     wp extrachill shop fees set venue:1524 --ticket_percent=2 --merch_percent=inherit --url=shop.extrachill.com --user=admin
 	 *
 	 * @when after_wp_load
 	 */
@@ -146,7 +146,7 @@ class FeesCommand extends ShopCommandBase {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill shop fees clear event:4521 --url=shop.extrachill.com --user=1
+	 *     wp extrachill shop fees clear event:4521 --url=shop.extrachill.com --user=admin
 	 *
 	 * @when after_wp_load
 	 */

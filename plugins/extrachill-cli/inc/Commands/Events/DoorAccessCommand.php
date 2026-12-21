@@ -65,8 +65,8 @@ class DoorAccessCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events door-access grant door@example.com --event=628174 --user=1 --url=events.extrachill.com
-	 *     wp extrachill events door-access grant door@example.com --event=628174 --user-login=doorperson --user=1 --url=events.extrachill.com
+	 *     wp extrachill events door-access grant door@example.com --event=628174 --user=admin --url=events.extrachill.com
+	 *     wp extrachill events door-access grant door@example.com --event=628174 --user-login=doorperson --user=admin --url=events.extrachill.com
 	 *
 	 * @when after_wp_load
 	 */

@@ -37,7 +37,7 @@ class OrderCommand extends ShopCommandBase {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill shop order show 1234 --url=shop.extrachill.com --user=1
+	 *     wp extrachill shop order show 1234 --url=shop.extrachill.com --user=admin
 	 *
 	 * @when after_wp_load
 	 */
@@ -128,9 +128,9 @@ class OrderCommand extends ShopCommandBase {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill shop order refund 1234 --reason="Out of stock" --url=shop.extrachill.com --user=1
-	 *     wp extrachill shop order refund 1234 --yes --url=shop.extrachill.com --user=1
-	 *     wp extrachill shop order refund 1234 --amount=12.50 --reason="Partial" --url=shop.extrachill.com --user=1
+	 *     wp extrachill shop order refund 1234 --reason="Out of stock" --url=shop.extrachill.com --user=admin
+	 *     wp extrachill shop order refund 1234 --yes --url=shop.extrachill.com --user=admin
+	 *     wp extrachill shop order refund 1234 --amount=12.50 --reason="Partial" --url=shop.extrachill.com --user=admin
 	 *
 	 * @when after_wp_load
 	 */

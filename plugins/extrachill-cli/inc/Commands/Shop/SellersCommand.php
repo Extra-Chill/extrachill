@@ -45,8 +45,8 @@ class SellersCommand extends ShopCommandBase {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill shop sellers list --url=shop.extrachill.com --user=1
-	 *     wp extrachill shop sellers list --type=venue --format=json --url=shop.extrachill.com --user=1
+	 *     wp extrachill shop sellers list --url=shop.extrachill.com --user=admin
+	 *     wp extrachill shop sellers list --type=venue --format=json --url=shop.extrachill.com --user=admin
 	 *
 	 * @subcommand list
 	 * @when after_wp_load
