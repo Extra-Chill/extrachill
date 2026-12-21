@@ -8,6 +8,7 @@
         "plugins/extrachill-cli/inc/Commands/Events/ConcertTrackingCommand.php": "WP-CLI concert tracking maintenance resolves event records on the Events site.",
         "plugins/extrachill-cli/inc/Commands/Platform/HealthCommand.php": "WP-CLI health diagnostics inspect content on the selected site.",
         "plugins/extrachill-events/contract.php": "Owner-published contract helpers encapsulate their cross-site access.",
+        "plugins/extrachill-network/inc/NetworkStats/helpers.php": "Network stats owner helper: forgets a metric transient on the site that owns it.",
         "plugins/extrachill-network/inc/core/blog-ids.php": "Defines ec_with_blog(), the shared switch-and-restore primitive.",
         "plugins/extrachill-network/inc/core/blog-switch-guard.php": "The switch guard repairs the request's blog context after a leaked switch.",
         "plugins/extrachill-network/inc/core/mail.php": "Reads per-site SMTP configuration and sender defaults, not another site's content schema.",
