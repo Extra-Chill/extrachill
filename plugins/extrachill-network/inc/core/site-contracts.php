@@ -75,6 +75,11 @@ function ec_default_site_contracts(): array {
 			'file'   => 'contract.php',
 			'routes' => array( '/extrachill/v1/community/' ),
 		),
+		'newsletter' => array(
+			'plugin' => 'extrachill-newsletter',
+			'file'   => 'contract.php',
+			'routes' => array( '/extrachill/v1/newsletter/internal/delegated-campaign' ),
+		),
 		'shop'       => array(
 			'plugin' => 'extrachill-shop',
 			'file'   => 'contract.php',

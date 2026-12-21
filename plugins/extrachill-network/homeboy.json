@@ -41,6 +41,12 @@
             "slug": "extrachill-news-wire",
             "pluginFile": "extrachill-news-wire/contract.php",
             "activate": false
+          },
+          {
+            "source": "../extrachill-newsletter",
+            "slug": "extrachill-newsletter",
+            "pluginFile": "extrachill-newsletter/contract.php",
+            "activate": false
           }
         ],
         "wp_codebox_phpunit_bootstrap_mode": "managed"

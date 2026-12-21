@@ -74,6 +74,12 @@ if ( false === $ec_blog_dir || ! is_file( $ec_blog_dir . '/contract.php' ) ) {
 	exit( 1 );
 }
 
+$ec_newsletter_dir = realpath( dirname( __DIR__, 2 ) . '/extrachill-newsletter' );
+if ( false === $ec_newsletter_dir || ! is_file( $ec_newsletter_dir . '/contract.php' ) ) {
+	fwrite( STDERR, "extrachill-newsletter/contract.php not found next to extrachill-network.\n" );
+	exit( 1 );
+}
+
 // Production layout: plugin dirs are symlinks into release dirs.
 $ec_plugin_dir = sys_get_temp_dir() . '/ec-site-contracts-' . getmypid() . '-' . bin2hex( random_bytes( 4 ) );
 mkdir( $ec_plugin_dir );
@@ -88,6 +94,7 @@ symlink( $ec_network_dir, $ec_plugin_dir . '/extrachill-network' );
 symlink( $ec_link_pages_dir, $ec_plugin_dir . '/extrachill-link-pages' );
 symlink( $ec_booking_dir, $ec_plugin_dir . '/extrachill-booking' );
 symlink( $ec_blog_dir, $ec_plugin_dir . '/extrachill-blog' );
+symlink( $ec_newsletter_dir, $ec_plugin_dir . '/extrachill-newsletter' );
 register_shutdown_function(
 	static function () use ( $ec_plugin_dir ) {
 		@unlink( $ec_plugin_dir . '/extrachill-blog' );
@@ -99,6 +106,7 @@ register_shutdown_function(
 		@unlink( $ec_plugin_dir . '/extrachill-community' );
 		@unlink( $ec_plugin_dir . '/extrachill-network' );
 		@unlink( $ec_plugin_dir . '/extrachill-link-pages' );
+		@unlink( $ec_plugin_dir . '/extrachill-newsletter' );
 		@array_map( 'unlink', glob( $ec_plugin_dir . '/copy/*' ) ?: array() );
 		@rmdir( $ec_plugin_dir . '/copy' );
 		@rmdir( $ec_plugin_dir );
@@ -342,12 +350,13 @@ require_once dirname( __DIR__ ) . '/inc/core/blog-ids.php';
 $contract_real = realpath( $ec_events_dir . '/contract.php' );
 
 $artist_real = realpath( $ec_artist_dir . '/contract.php' );
+$newsletter_real = realpath( $ec_newsletter_dir . '/contract.php' );
 $shop_real   = realpath( $ec_shop_dir . '/contract.php' );
 $network_real = realpath( $ec_network_dir . '/contract.php' );
 $link_pages_real = realpath( $ec_link_pages_dir . '/contract.php' );
 $booking_real = realpath( $ec_booking_dir . '/contract.php' );
 $blog_real   = realpath( $ec_blog_dir . '/contract.php' );
-$expected    = array( 'artist' => $artist_real, 'events' => $contract_real, 'booking' => $booking_real, 'main' => $blog_real, 'network' => $network_real, 'link_pages' => $link_pages_real, 'community' => $community_real, 'shop' => $shop_real, 'wire' => $wire_real );
+$expected    = array( 'artist' => $artist_real, 'events' => $contract_real, 'booking' => $booking_real, 'main' => $blog_real, 'network' => $network_real, 'link_pages' => $link_pages_real, 'community' => $community_real, 'newsletter' => $newsletter_real, 'shop' => $shop_real, 'wire' => $wire_real );
 
 // Measure CPU time for the first include and load; runner scheduling is not boot work.
 function ec_sc_cpu_us(): int {
@@ -370,6 +379,18 @@ if ( $warm ) {
 $started = ec_sc_cpu_us();
 require_once $loader_file;
 $loader_us = ec_sc_cpu_us() - $started;
+
+// Measure each added contract individually before exercising loader discovery.
+$preload_hooks = $GLOBALS['ec_sc_hooks'];
+$preload_filters = $GLOBALS['ec_sc_filters'];
+foreach ( array( 'community' => $community_real, 'newsletter' => realpath( $ec_newsletter_dir . '/contract.php' ) ) as $owner => $file ) {
+	$before = ec_sc_cpu_us();
+	require_once $file;
+	$elapsed = ec_sc_cpu_us() - $before;
+	$loader_us += $elapsed;
+	printf( "INFO: %s contract: %.3f ms CPU\n", $owner, $elapsed / 1000 );
+}
+ec_sc_check( $preload_hooks === $GLOBALS['ec_sc_hooks'] && $preload_filters === $GLOBALS['ec_sc_filters'], 'Community and Newsletter register no hooks.' );
 
 // ---- Loader: scheduled before muplugins_loaded.
 ec_boot_site_contracts();
@@ -569,9 +590,15 @@ $online_users = new \ExtraChillNetwork\NetworkStats\Providers\OnlineUsersProvide
 ec_sc_check( 1 === $online_users->value() && $switches_before === $GLOBALS['ec_sc_switches'], 'Online users count recent network-wide activity without switching blogs.' );
 
 // Artist profile and roster fixtures exist only in artist storage. Read them from Events.
+function get_user_meta( $id, $key, $single ) {
+	return 22 === $id && 'ec_custom_title' === $key ? 'Scene Reporter' : '';
+}
 function get_post( $id ) {
 	if ( 7 === get_current_blog_id() && in_array( $id, array( 900, 901, 902 ), true ) ) {
 		return new WP_Post( $id, 902 === $id ? 'post' : 'data_machine_events', 901 === $id ? 'draft' : 'publish', 'the-show', 'The Show' );
+	}
+	if ( 2 === get_current_blog_id() && in_array( $id, array( 40, 41 ), true ) ) {
+		return (object) array( 'post_type' => 'topic', 'post_status' => 40 === $id ? 'publish' : 'closed', 'post_title' => 'Thread', 'post_content' => 'Community content', 'post_excerpt' => '' );
 	}
 	if ( 4 !== get_current_blog_id() || ! in_array( $id, array( 40, 41, 42 ), true ) ) {
 		return null;
@@ -636,6 +663,11 @@ ec_sc_check( array( 40 ) === ec_artist_profile_ids_for_member( 22 ), 'Membership
 ec_sc_check( array( 40, 41 ) === ec_artist_profile_ids_for_member( 22, false ), 'Moderation membership includes drafts but not other post types.' );
 ec_sc_check( array( 4, 7 ) === $GLOBALS['ec_sc_blog_stack'], 'Artist contract restores the Events caller context.' );
 restore_current_blog();
+require_once dirname( __DIR__ ) . '/inc/core/site-content.php';
+ec_sc_check( 'Community content' === ( extrachill_community_published_forum_source( 40 )['content'] ?? null ), 'Community reads a published topic on its owner site, not the colliding artist post.' );
+ec_sc_check( null === extrachill_community_published_forum_source( 41 ) && null === extrachill_community_published_forum_source( 0 ), 'Community excludes closed and invalid sources.' );
+ec_sc_check( 'Scene Reporter' === extrachill_community_member_title( 22 ) && '' === extrachill_community_member_title( 0 ), 'Community member title is plain network usermeta.' );
+ec_sc_check( array( 4 ) === $GLOBALS['ec_sc_blog_stack'], 'Community readers leave the caller context intact.' );
 
 // New-site setup deletes core defaults only on the initialized site.
 function get_comment( $id ) {

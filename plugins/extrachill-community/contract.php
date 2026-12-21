@@ -215,3 +215,32 @@ if ( ! function_exists( 'ec_community_has_published_contribution' ) ) {
 		);
 	}
 }
+
+if ( ! function_exists( 'extrachill_community_published_forum_source' ) ) {
+	/**
+	 * Read published fields for an already approved Community source.
+	 *
+	 * This covers forums, topics, replies and ordinary Community posts/pages.
+	 * Publication is not an access check; callers must authorize the source.
+	 * This deliberately does not treat bbPress's closed status as publish.
+	 *
+	 * @param int $post_id Community post ID.
+	 * @return array{site_id:int,post_id:int,title:string,content:string,excerpt:string}|null
+	 */
+	function extrachill_community_published_forum_source( int $post_id ): ?array {
+		$blog_id = (int) ec_get_blog_id( 'community' );
+		return ec_site_published_post_source( $blog_id, $post_id );
+	}
+}
+
+if ( ! function_exists( 'extrachill_community_member_title' ) ) {
+	/**
+	 * Read the member's custom Community title from network-wide usermeta.
+	 *
+	 * @param int $user_id Network user ID.
+	 */
+	function extrachill_community_member_title( int $user_id ): string {
+		$title = $user_id > 0 ? get_user_meta( $user_id, 'ec_custom_title', true ) : '';
+		return is_scalar( $title ) ? (string) $title : '';
+	}
+}

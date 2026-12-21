@@ -10,8 +10,6 @@
  * - User comments from main site blog
  * - Links to author archive: extrachill.com/author/{slug}/
  *
- * Integration: Always uses try/finally pattern with restore_current_blog() for safety.
- *
  * @package ExtraChillCommunity
  */
 
@@ -27,14 +25,7 @@ function extrachill_get_main_site_post_count( $user_id ) {
 		return 0;
 	}
 
-	switch_to_blog( $main_blog_id );
-	try {
-		$post_count = (int) count_user_posts( $user_id, 'post', true );
-	} finally {
-		restore_current_blog();
-	}
-
-	return $post_count;
+	return ec_site_user_post_count( (int) $main_blog_id, (int) $user_id );
 }
 
 /**
@@ -126,6 +117,6 @@ function override_bbp_user_role_after_bbp_load() {
 }
 
 function override_bbp_user_forum_role( $role, $user_id ) {
-	$custom_title = get_user_meta( $user_id, 'ec_custom_title', true );
+	$custom_title = extrachill_community_member_title( (int) $user_id );
 	return ! empty( $custom_title ) ? $custom_title : 'Extra Chillian';
 }

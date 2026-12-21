@@ -7,6 +7,8 @@
 
 define( 'ABSPATH', __DIR__ );
 
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/blog-ids.php';
+
 $GLOBALS['ec_blog_id']       = 1;
 $GLOBALS['ec_blog_stack']    = array();
 $GLOBALS['ec_switches']      = 0;
@@ -22,11 +24,12 @@ $GLOBALS['ec_newsletters']   = array(
 	),
 );
 
+function add_filter() {}
+function apply_filters( $hook, $value ) {
+	return $value;
+}
 function ec_get_blog_id( $key ) {
 	return 'newsletter' === $key ? 9 : 1;
-}
-function ec_get_site_url( $key ) {
-	return 'https://newsletter.extrachill.com';
 }
 function get_current_blog_id() {
 	return $GLOBALS['ec_blog_id'];
@@ -42,7 +45,7 @@ function restore_current_blog() {
 	return true;
 }
 function get_site_option( $key, $default = false ) {
-	return array_key_exists( $key, $GLOBALS['ec_site_options'] ) ? $GLOBALS['ec_site_options'][ $key ] : $default;
+	return array_key_exists( $key, $GLOBALS['ec_site_options'] ?? array() ) ? $GLOBALS['ec_site_options'][ $key ] : $default;
 }
 function update_site_option( $key, $value ) {
 	$GLOBALS['ec_site_options'][ $key ] = $value;

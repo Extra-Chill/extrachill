@@ -74,6 +74,7 @@ final class DelegatedCampaignDataMachineTest extends WP_UnitTestCase {
 			'newsletter' => $this->newsletter_blog,
 			'main'       => get_main_site_id(),
 		);
+		create_newsletter_post_type();
 		switch_to_blog( $this->events_blog );
 		$this->source_post = self::factory()->post->create(
 			array(

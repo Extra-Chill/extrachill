@@ -50,31 +50,7 @@ function extrachill_community_get_legacy_topic_redirect_url(): string {
 		return '';
 	}
 
-	switch_to_blog( $main_blog_id );
-	try {
-		$post = get_page_by_path( $slug, OBJECT, 'post' );
-
-		if ( ! $post || 'publish' !== get_post_status( $post ) ) {
-			$old_slug_posts = get_posts(
-				array(
-					'post_type'      => 'post',
-					'post_status'    => 'publish',
-					'posts_per_page' => 1,
-					'fields'         => 'ids',
-					'meta_key'       => '_wp_old_slug',
-					'meta_value'     => $slug,
-					'orderby'        => 'ID',
-					'order'          => 'DESC',
-					'no_found_rows'  => true,
-				)
-			);
-			$post           = ! empty( $old_slug_posts ) ? (int) $old_slug_posts[0] : null;
-		}
-
-		return $post ? (string) get_permalink( $post ) : '';
-	} finally {
-		restore_current_blog();
-	}
+	return ec_site_published_post_url_by_slug( $main_blog_id, $slug );
 }
 
 /**
@@ -137,31 +113,7 @@ function extrachill_community_get_legacy_shortlink_redirect_url(): string {
 		return '';
 	}
 
-	switch_to_blog( $main_blog_id );
-	try {
-		$post = get_post( $post_id );
-
-		if ( ! $post ) {
-			return '';
-		}
-
-		if ( 'attachment' === $post->post_type ) {
-			$parent = $post->post_parent ? get_post( (int) $post->post_parent ) : null;
-			if ( ! $parent || 'publish' !== get_post_status( $parent ) ) {
-				return '';
-			}
-
-			return (string) get_permalink( $parent );
-		}
-
-		if ( 'post' === $post->post_type && 'publish' === get_post_status( $post ) ) {
-			return (string) get_permalink( $post );
-		}
-
-		return '';
-	} finally {
-		restore_current_blog();
-	}
+	return ec_site_published_shortlink_url( $main_blog_id, $post_id );
 }
 
 /**
