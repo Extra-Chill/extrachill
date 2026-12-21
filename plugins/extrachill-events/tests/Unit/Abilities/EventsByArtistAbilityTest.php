@@ -233,6 +233,21 @@ if ( ! function_exists( 'wp_get_object_terms' ) ) {
 	}
 }
 
+if ( ! function_exists( 'ec_with_blog' ) ) {
+	function ec_with_blog( int $blog_id, callable $callback ) {
+		if ( get_current_blog_id() === $blog_id ) {
+			return $callback();
+		}
+		switch_to_blog( $blog_id );
+		try {
+			return $callback();
+		} finally {
+			restore_current_blog();
+		}
+	}
+}
+require_once dirname( __DIR__, 4 ) . '/extrachill-artist-platform/contract.php';
+require_once dirname( __DIR__, 3 ) . '/contract.php';
 require_once dirname( __DIR__, 4 ) . '/extrachill-link-pages/inc/owner-reference.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/events-by-artist.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/upcoming-shows-for-owner.php';

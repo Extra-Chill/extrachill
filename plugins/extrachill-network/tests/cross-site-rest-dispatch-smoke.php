@@ -196,6 +196,18 @@ function rest_do_request( WP_REST_Request $request ) {
 	);
 }
 
+function is_multisite() {
+	return true;
+}
+
+function get_current_network_id() {
+	return 1;
+}
+
+function get_site( $id ) {
+	return 5 === $id ? (object) array( 'site_id' => 1, 'public' => 1, 'archived' => 0, 'spam' => 0, 'deleted' => 0, 'domain' => 'target.example.test', 'path' => '/subsite/' ) : null;
+}
+
 function wp_remote_request( $url, $args ) {
 	$GLOBALS['csr_http_requests'][] = array(
 		'url'            => $url,
@@ -518,5 +530,23 @@ $GLOBALS['csr_http_responses']['/wp-json/example/v1/json-error'] = array(
 $error = ec_cross_site_rest_request_http( 'target', 'GET', '/example/v1/json-error' );
 csr_assert( 'target_failure' === $error->get_error_code() && 'Cross-site request to target /example/v1/json-error failed: private details' === $error->get_error_message(), 'JSON error code and upstream message are preserved' );
 csr_assert( array( 'status' => 503, 'site_key' => 'target', 'path' => '/example/v1/json-error', 'retryable' => false ) === $error->get_error_data(), 'JSON error metadata is not overridden by HTTP fallback or headers' );
+
+$before = count( $GLOBALS['csr_in_process'] );
+$result = ec_cross_site_rest_request( 'target', 'GET', '/example/v1/target-only', array( 'target_runtime' => true ) );
+csr_assert( 'site-activated-plugin' === $result['owner'] && $before === count( $GLOBALS['csr_in_process'] ), 'Runtime-required requests skip the source bootstrap even for shared routes' );
+
+$GLOBALS['csr_http_responses']['/subsite/wp-json/extrachill/v1/tools/markdown-export'] = array(
+	'response' => array( 'code' => 200 ),
+	'body'     => wp_json_encode( array( 'post_id' => 42, 'blog_id' => 5, 'markdown' => '# Target' ) ),
+);
+$_SERVER['HTTP_COOKIE'] = 'source_session=test';
+$result = ec_cross_site_rest_request( '', 'GET', '/tools/markdown-export', array( 'target_blog_id' => 5, 'user_id' => 0, 'query' => array( 'post_id' => 42 ) ) );
+unset( $_SERVER['HTTP_COOKIE'] );
+$last   = end( $GLOBALS['csr_http_requests'] );
+csr_assert( '# Target' === $result['markdown'] && 2 === get_current_blog_id(), 'Numeric dispatch uses the destination subdirectory without switching' );
+csr_assert( 'post_id=42' === parse_url( $last['url'], PHP_URL_QUERY ) && ! isset( $last['args']['headers']['X-EC-Internal-Signature'] ) && ! isset( $last['args']['headers']['Cookie'] ) && 0 === $last['args']['redirection'], 'Public numeric dispatch forwards the query without credentials or redirects' );
+$before = count( $GLOBALS['csr_http_requests'] );
+$error  = ec_cross_site_rest_request( '', 'GET', '/tools/markdown-export', array( 'target_blog_id' => 999 ) );
+csr_assert( 'invalid_blog_id' === $error->get_error_code() && $before === count( $GLOBALS['csr_http_requests'] ), 'Unknown numeric sites fail without making an HTTP request' );
 
 echo "All cross-site REST dispatch tests passed.\n";

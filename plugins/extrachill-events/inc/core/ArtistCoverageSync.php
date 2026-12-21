@@ -149,31 +149,7 @@ class ArtistCoverageSync {
 	 * @return array<int,string> term_id => name.
 	 */
 	public static function covered_artists( int $min_posts ): array {
-		$main_blog_id = (int) ec_get_blog_id( 'main' );
-		if ( $main_blog_id <= 0 ) {
-			return array();
-		}
-
-		switch_to_blog( $main_blog_id );
-		try {
-			$terms = get_terms(
-				array(
-					'taxonomy'   => 'artist',
-					'hide_empty' => true,
-				)
-			);
-		} finally {
-			restore_current_blog();
-		}
-
-		$artists = array();
-		foreach ( is_array( $terms ) ? $terms : array() as $term ) {
-			if ( (int) $term->count >= $min_posts ) {
-				$artists[ (int) $term->term_id ] = html_entity_decode( (string) $term->name, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
-			}
-		}
-
-		return $artists;
+		return ec_artist_covered_terms( $min_posts );
 	}
 
 	/**

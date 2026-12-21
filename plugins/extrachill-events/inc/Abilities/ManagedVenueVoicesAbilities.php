@@ -107,45 +107,38 @@ class ManagedVenueVoicesAbilities {
 			return new \WP_Error( 'events_site_unresolved', __( 'Could not resolve the Events site.', 'extrachill-events' ), array( 'status' => 500 ) );
 		}
 
-		$switched = get_current_blog_id() !== $events_blog_id;
-		if ( $switched ) {
-			switch_to_blog( $events_blog_id );
+		if ( $events_blog_id > 0 && get_current_blog_id() !== $events_blog_id ) {
+			return ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/get-managed-venue-voices/run', array( 'target_runtime' => true, 'query' => array( 'input' => $input ) ) );
 		}
 
-		try {
-			$venue_ids = $this->memberships->list_active_venue_ids_for_user( $user_id );
-			if ( is_wp_error( $venue_ids ) ) {
-				return $venue_ids;
-			}
-
-			$voices = array();
-			foreach ( $venue_ids as $venue_id ) {
-				$term = get_term( $venue_id, 'venue' );
-				if ( ! $term || is_wp_error( $term ) || 'venue' !== $term->taxonomy ) {
-					continue;
-				}
-
-				$url = get_term_link( $term );
-				if ( is_wp_error( $url ) ) {
-					continue;
-				}
-
-				$voices[] = array(
-					'reference'   => 'venue:' . (int) $term->term_id,
-					'term_id'     => (int) $term->term_id,
-					'name'        => sanitize_text_field( (string) $term->name ),
-					'slug'        => sanitize_title( (string) $term->slug ),
-					'url'         => esc_url_raw( $url ),
-					'description' => wp_strip_all_tags( (string) $term->description ),
-				);
-			}
-
-			return array( 'voices' => $voices );
-		} finally {
-			if ( $switched ) {
-				restore_current_blog();
-			}
+		$venue_ids = $this->memberships->list_active_venue_ids_for_user( $user_id );
+		if ( is_wp_error( $venue_ids ) ) {
+			return $venue_ids;
 		}
+
+		$voices = array();
+		foreach ( $venue_ids as $venue_id ) {
+			$term = get_term( $venue_id, 'venue' );
+			if ( ! $term || is_wp_error( $term ) || 'venue' !== $term->taxonomy ) {
+				continue;
+			}
+
+			$url = get_term_link( $term );
+			if ( is_wp_error( $url ) ) {
+				continue;
+			}
+
+			$voices[] = array(
+				'reference'   => 'venue:' . (int) $term->term_id,
+				'term_id'     => (int) $term->term_id,
+				'name'        => sanitize_text_field( (string) $term->name ),
+				'slug'        => sanitize_title( (string) $term->slug ),
+				'url'         => esc_url_raw( $url ),
+				'description' => wp_strip_all_tags( (string) $term->description ),
+			);
+		}
+
+		return array( 'voices' => $voices );
 	}
 
 	/** Return the exact public consumer contract for one venue voice. */

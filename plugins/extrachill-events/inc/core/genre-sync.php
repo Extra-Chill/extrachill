@@ -76,6 +76,7 @@ function extrachill_events_init_genre_sync() {
 
 	add_action( EXTRACHILL_EVENTS_GENRE_FANOUT_HOOK, 'extrachill_events_genre_fanout_worker', 10, 1 );
 	add_action( EXTRACHILL_EVENTS_GENRE_FANOUT_CRON_HOOK, 'extrachill_events_genre_fanout_worker', 10, 1 );
+	add_action( 'extrachill_events_genre_fanout_by_slug', 'extrachill_events_run_genre_fanout_by_slug', 10, 1 );
 }
 
 /**
@@ -231,26 +232,12 @@ function extrachill_events_bridge_artist_genres( array $term_ids ): array {
 	}
 
 	$resolved = array();
-
-	switch_to_blog( $main_blog_id );
-	try {
-		foreach ( $slugs_by_term_id as $term_id => $slug ) {
-			$identity = extrachill_network_resolve_term_identity( 'artist', $slug );
-			if ( is_wp_error( $identity ) || empty( $identity['source_term_id'] ) ) {
-				continue;
-			}
-
-			$slugs = \ExtraChillEvents\Core\GenreSync::decode_genre_slugs(
-				get_term_meta( (int) $identity['source_term_id'], '_genres', true )
-			);
-			if ( ! empty( $slugs ) ) {
-				$resolved[ $term_id ] = $slugs;
-			}
+	foreach ( ec_artist_genre_mirrors_by_slug( $slugs_by_term_id ) as $term_id => $mirror ) {
+		$slugs = \ExtraChillEvents\Core\GenreSync::decode_genre_slugs( $mirror );
+		if ( ! empty( $slugs ) ) {
+			$resolved[ $term_id ] = $slugs;
 		}
-	} finally {
-		restore_current_blog();
 	}
-
 	return $resolved;
 }
 
@@ -489,14 +476,17 @@ function extrachill_events_on_artist_genres_meta( $meta_id, $term_id, $meta_key 
 		return;
 	}
 
-	switch_to_blog( $events_blog_id );
-	try {
-		$events_term = get_term_by( 'slug', $term->slug, 'artist' );
-		if ( $events_term instanceof WP_Term ) {
-			extrachill_events_fanout_artist_genres( (int) $events_term->term_id );
-		}
-	} finally {
-		restore_current_blog();
+	ec_schedule_site_cron_event( 'events', 'extrachill_events_genre_fanout_by_slug', array( $term->slug ) );
+}
+
+/** Resolve the artist and run the fan-out policy on the Events runtime. */
+function extrachill_events_run_genre_fanout_by_slug( string $slug ): void {
+	if ( '' === $slug || get_current_blog_id() !== (int) ec_get_blog_id( 'events' ) ) {
+		return;
+	}
+	$term = get_term_by( 'slug', $slug, 'artist' );
+	if ( $term instanceof WP_Term ) {
+		extrachill_events_fanout_artist_genres( (int) $term->term_id );
 	}
 }
 

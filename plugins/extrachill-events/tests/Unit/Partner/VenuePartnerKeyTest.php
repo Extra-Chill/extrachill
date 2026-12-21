@@ -6,7 +6,7 @@ use PHPUnit\Framework\TestCase;
 final class VenuePartnerKeyTest extends TestCase {
 	protected function setUp(): void {
 		$GLOBALS['partner_meta'] = array();
-		$GLOBALS['partner_blog'] = 1;
+		$GLOBALS['partner_blog'] = 7;
 		$GLOBALS['partner_stack'] = array();
 		$GLOBALS['partner_allowed'] = true;
 		$GLOBALS['partner_writes'] = 0;
@@ -17,7 +17,7 @@ final class VenuePartnerKeyTest extends TestCase {
 		$this->assertMatchesRegularExpression( '/^ecpk_1524_[a-f0-9]{64}$/', $issued['key'] );
 		$this->assertSame( array( 38, 'venue', 1524, 'manage_members', 7 ), $GLOBALS['partner_authorization'] );
 		$this->assertStringNotContainsString( $issued['key'], serialize( $GLOBALS['partner_meta'] ) );
-		$this->assertSame( 1, get_current_blog_id() );
+		$this->assertSame( 7, get_current_blog_id() );
 		$this->assertSame( 1524, VenuePartnerKey::verify( $issued['key'] ) );
 		$writes = $GLOBALS['partner_writes'];
 		$this->assertSame( 1524, VenuePartnerKey::verify( $issued['key'] ) );
@@ -33,7 +33,7 @@ final class VenuePartnerKeyTest extends TestCase {
 		$this->assertSame( 1524, VenuePartnerKey::verify( $rotated['key'] ) );
 		$this->assertFalse( VenuePartnerKey::manage( 1524, 'revoke' )['active'] );
 		$this->assertSame( 401, VenuePartnerKey::verify( $rotated['key'] )->data['status'] );
-		$this->assertSame( 1, get_current_blog_id() );
+		$this->assertSame( 7, get_current_blog_id() );
 	}
 
 	public function test_forged_prefix_and_secret_fail(): void {
@@ -50,7 +50,7 @@ final class VenuePartnerKeyTest extends TestCase {
 		$GLOBALS['partner_allowed'] = false;
 		foreach ( array( 'issue', 'rotate', 'revoke', 'status' ) as $operation ) {
 			$this->assertSame( 'forbidden', VenuePartnerKey::manage( 1524, $operation )->code );
-			$this->assertSame( 1, get_current_blog_id() );
+			$this->assertSame( 7, get_current_blog_id() );
 		}
 		$this->assertSame( 0, $GLOBALS['partner_writes'] );
 	}

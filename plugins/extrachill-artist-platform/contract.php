@@ -427,6 +427,124 @@ if ( ! function_exists( 'ec_artist_binding_read_profile' ) ) {
 	}
 }
 
+if ( ! function_exists( 'ec_artist_genre_mirrors_by_slug' ) ) {
+	/**
+	 * Read the canonical artist genre mirrors for a batch of exact slugs.
+	 *
+	 * @param array<int,string> $slugs Caller term IDs mapped to artist slugs.
+	 * @return array<int,mixed> Caller term IDs mapped to stored genre mirrors.
+	 */
+	function ec_artist_genre_mirrors_by_slug( array $slugs ): array {
+		$main = (int) ec_get_blog_id( 'main' );
+		if ( $main < 1 || ! function_exists( 'extrachill_network_resolve_term_identity' ) ) {
+			return array();
+		}
+		return extrachill_artist_contract_run(
+			static function () use ( $slugs ): array {
+				$mirrors = array();
+				foreach ( $slugs as $term_id => $slug ) {
+					if ( $term_id < 1 || '' === $slug ) {
+						continue;
+					}
+					$identity = extrachill_network_resolve_term_identity( 'artist', $slug );
+					if ( ! is_wp_error( $identity ) && ! empty( $identity['source_term_id'] ) ) {
+						$mirrors[ $term_id ] = get_term_meta( (int) $identity['source_term_id'], '_genres', true );
+					}
+				}
+				return $mirrors;
+			},
+			$main
+		);
+	}
+}
+
+if ( ! function_exists( 'ec_artist_covered_terms' ) ) {
+	/**
+	 * Return main-site artist names with at least the requested post count.
+	 *
+	 * @param int $min_posts Minimum published post count.
+	 * @return array<int,string>
+	 */
+	function ec_artist_covered_terms( int $min_posts ): array {
+		$main = (int) ec_get_blog_id( 'main' );
+		if ( $main < 1 || $min_posts < 0 ) {
+			return array();
+		}
+		return extrachill_artist_contract_run(
+			static function () use ( $min_posts ): array {
+				$terms = get_terms(
+					array(
+						'taxonomy'   => 'artist',
+						'hide_empty' => true,
+					)
+				);
+				$names = array();
+				foreach ( is_array( $terms ) ? $terms : array() as $term ) {
+					if ( (int) $term->count >= $min_posts ) {
+						$names[ (int) $term->term_id ] = html_entity_decode( (string) $term->name, ENT_QUOTES | ENT_HTML5, 'UTF-8' );
+					}
+				}
+				return $names;
+			},
+			$main
+		);
+	}
+}
+
+if ( ! function_exists( 'ec_artist_booking_profile' ) ) {
+	/**
+	 * Read a published profile without coercing its stored term ID.
+	 *
+	 * @param int $profile_id Artist profile ID.
+	 * @return array{title:string,term_id:mixed}|null
+	 */
+	function ec_artist_booking_profile( int $profile_id ): ?array {
+		$blog_id = (int) ec_get_blog_id( 'artist' );
+		if ( $profile_id < 1 || $blog_id < 1 ) {
+			return null;
+		}
+		return extrachill_artist_contract_run(
+			static function () use ( $profile_id ): ?array {
+				$post = get_post( $profile_id );
+				return $post && 'artist_profile' === $post->post_type && 'publish' === $post->post_status
+					? array(
+						'title'   => (string) $post->post_title,
+						'term_id' => get_post_meta( $profile_id, '_artist_term_id', true ),
+					)
+					: null;
+			},
+			$blog_id
+		);
+	}
+}
+
+if ( ! function_exists( 'ec_artist_booking_term' ) ) {
+	/**
+	 * Read a canonical term without coercing its stored profile ID.
+	 *
+	 * @param int $term_id Main-site artist term ID.
+	 * @return array{name:string,profile_id:mixed}|null
+	 */
+	function ec_artist_booking_term( int $term_id ): ?array {
+		$blog_id = (int) ec_get_blog_id( 'main' );
+		if ( $term_id < 1 || $blog_id < 1 ) {
+			return null;
+		}
+		return extrachill_artist_contract_run(
+			static function () use ( $term_id ): ?array {
+				$term = get_term( $term_id, 'artist' );
+				return $term && ! is_wp_error( $term ) && 'artist' === $term->taxonomy
+					? array(
+						'name'       => (string) $term->name,
+						'profile_id' => get_term_meta( $term_id, '_artist_profile_id', true ),
+					)
+					: null;
+			},
+			$blog_id
+		);
+	}
+}
+
 if ( ! function_exists( 'ec_artist_binding_read_term' ) ) {
 	/**
 	 * Read and validate an artist term from the main blog.
@@ -526,5 +644,86 @@ if ( ! function_exists( 'ec_artist_claim_term_state' ) ) {
 	function ec_artist_claim_term_state( int $events_term_id ) {
 		require_once __DIR__ . '/inc/core/artist-contract-claim.php';
 		return ec_artist_contract_claim_term_state( $events_term_id );
+	}
+}
+
+if ( ! function_exists( 'ec_artist_resolve_events_term' ) ) {
+	/**
+	 * Resolve or lazily establish a canonical artist's Events binding.
+	 *
+	 * @param int  $term_id Canonical artist term ID.
+	 * @param bool $allow_mapping Whether a missing mapping may be created.
+	 * @return array{term_id:int,term_slug:string}|WP_Error
+	 */
+	function ec_artist_resolve_events_term( int $term_id, bool $allow_mapping ) {
+		if ( $term_id < 1 ) {
+			return new WP_Error( 'invalid_canonical_artist', __( 'The canonical artist term is missing or invalid.', 'extrachill-artist-platform' ), array( 'status' => 404 ) );
+		}
+		$plugins = defined( 'WP_PLUGIN_DIR' ) ? WP_PLUGIN_DIR : dirname( __DIR__ );
+		require_once $plugins . '/extrachill-events/inc/core/contract-artist-terms.php';
+		require_once $plugins . '/extrachill-events/inc/core/ArtistMappingLock.php';
+		require_once __DIR__ . '/inc/core/artist-contract-events-mapping.php';
+		return ec_artist_contract_resolve_events_term( $term_id, $allow_mapping );
+	}
+}
+
+if ( ! function_exists( 'ec_artist_events_mapping_claims' ) ) {
+	/** Read canonical claimant IDs for a positive Events artist ID. */
+	function ec_artist_events_mapping_claims( int $id ) {
+		$main = (int) ec_get_blog_id( 'main' );
+		if ( $main < 1 || $id < 1 ) {
+			return array();
+		}
+		require_once __DIR__ . '/inc/core/artist-contract-events-mapping.php';
+		return extrachill_artist_contract_run( static fn() => ec_artist_query_events_mapping_claims( $id ), $main );
+	}
+}
+
+if ( ! function_exists( 'ec_artist_canonical_slug_matches' ) ) {
+	/** Read at most two exact-slug canonical artists. */
+	function ec_artist_canonical_slug_matches( string $slug ) {
+		$main = (int) ec_get_blog_id( 'main' );
+		if ( $main < 1 || '' === $slug ) {
+			return array();
+		}
+		$plugins = defined( 'WP_PLUGIN_DIR' ) ? WP_PLUGIN_DIR : dirname( __DIR__ );
+		require_once $plugins . '/extrachill-events/inc/core/contract-artist-terms.php';
+		return extrachill_artist_contract_run( static fn() => extrachill_events_read_artist_slug_matches( $slug ), $main );
+	}
+}
+
+if ( ! function_exists( 'ec_artist_read_canonical_profile_pointer' ) ) {
+	/**
+	 * Read the main-site binding, distinguishing database failure from absence.
+	 *
+	 * @param int $term_id Canonical artist term ID.
+	 * @return int|WP_Error
+	 */
+	function ec_artist_read_canonical_profile_pointer( int $term_id ) {
+		$main = (int) ec_get_blog_id( 'main' );
+		if ( $term_id < 1 || $main < 1 ) {
+			return 0;
+		}
+		return extrachill_artist_contract_run(
+			static function () use ( $term_id ) {
+				global $wpdb;
+				$wpdb->flush();
+				$query = new WP_Term_Query();
+				$terms = $query->query(
+					array(
+						'taxonomy'      => 'artist',
+						'hide_empty'    => false,
+						'include'       => array( $term_id ),
+						'number'        => 1,
+						'cache_results' => false,
+					)
+				);
+				if ( '' !== (string) $wpdb->last_error || ! is_array( $terms ) ) {
+					return new WP_Error( 'canonical_artist_terms_unavailable', __( 'Artist taxonomy data could not be validated.', 'extrachill-artist-platform' ), array( 'status' => 503 ) );
+				}
+				return empty( $terms ) ? 0 : absint( get_term_meta( $term_id, '_artist_profile_id', true ) );
+			},
+			$main
+		);
 	}
 }

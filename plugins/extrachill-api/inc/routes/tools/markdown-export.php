@@ -331,64 +331,67 @@ function extrachill_api_get_markdown_export( $request ) {
 	$post_id = absint( $request->get_param( 'post_id' ) );
 	$blog_id = absint( $request->get_param( 'blog_id' ) );
 
-	$original_blog_id = get_current_blog_id();
-
-	$should_switch = is_multisite() && $blog_id && $blog_id !== $original_blog_id;
-
-	if ( $should_switch ) {
-		$switched = switch_to_blog( $blog_id );
-		if ( ! $switched ) {
-			return new WP_Error(
-				'invalid_blog_id',
-				'Unable to switch to the requested blog.',
-				array( 'status' => 400 )
-			);
-		}
-	}
-
-	try {
-		$post = get_post( $post_id );
-		if ( ! ( $post instanceof WP_Post ) ) {
-			return new WP_Error(
-				'not_found',
-				'Post not found.',
-				array( 'status' => 404 )
-			);
-		}
-
-		if ( 'publish' !== $post->post_status ) {
-			return new WP_Error(
-				'not_public',
-				'Only published content can be exported.',
-				array( 'status' => 403 )
-			);
-		}
-
-		$meta_lines = array();
-		if ( 'data_machine_events' === $post->post_type ) {
-			$meta_lines = extrachill_api_get_event_markdown_meta_lines( $post );
-		}
-
-		$header = extrachill_api_build_markdown_header( $post, $meta_lines );
-
-		$body = extrachill_api_build_markdown_body( $post );
-		if ( is_wp_error( $body ) ) {
-			return $body;
-		}
-
-		$markdown = trim( $header . "\n" . $body );
-
-		return rest_ensure_response(
+	if ( is_multisite() && $blog_id && $blog_id !== get_current_blog_id() ) {
+		$result = ec_cross_site_rest_request(
+			'',
+			'GET',
+			'/tools/markdown-export',
 			array(
-				'post_id'   => (int) $post_id,
-				'blog_id'   => (int) get_current_blog_id(),
-				'post_type' => (string) $post->post_type,
-				'markdown'  => $markdown,
+				'target_blog_id' => $blog_id,
+				'query'          => array( 'post_id' => $post_id ),
+				'user_id'        => 0,
 			)
 		);
-	} finally {
-		if ( $should_switch ) {
-			restore_current_blog();
-		}
+		return is_wp_error( $result ) ? $result : rest_ensure_response( $result );
 	}
+
+	return extrachill_api_export_local_post_markdown( $post_id );
+}
+
+/**
+ * Export published content using the current site's renderers.
+ *
+ * @param int $post_id Local post ID.
+ * @return WP_REST_Response|WP_Error
+ */
+function extrachill_api_export_local_post_markdown( int $post_id ) {
+	$post = get_post( $post_id );
+	if ( ! ( $post instanceof WP_Post ) ) {
+		return new WP_Error(
+			'not_found',
+			'Post not found.',
+			array( 'status' => 404 )
+		);
+	}
+
+	if ( 'publish' !== $post->post_status ) {
+		return new WP_Error(
+			'not_public',
+			'Only published content can be exported.',
+			array( 'status' => 403 )
+		);
+	}
+
+	$meta_lines = array();
+	if ( 'data_machine_events' === $post->post_type ) {
+		$meta_lines = extrachill_api_get_event_markdown_meta_lines( $post );
+	}
+
+	$header = extrachill_api_build_markdown_header( $post, $meta_lines );
+
+	$body = extrachill_api_build_markdown_body( $post );
+	if ( is_wp_error( $body ) ) {
+		return $body;
+	}
+
+	$markdown = trim( $header . "\n" . $body );
+
+	return rest_ensure_response(
+		array(
+			'post_id'   => (int) $post_id,
+			'blog_id'   => (int) get_current_blog_id(),
+			'post_type' => (string) $post->post_type,
+			'markdown'  => $markdown,
+		)
+	);
 }

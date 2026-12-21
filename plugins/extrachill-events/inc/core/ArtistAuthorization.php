@@ -51,15 +51,9 @@ class ArtistAuthorization {
 		if ( $main_blog_id < 1 || $artist_blog_id < 1 || $artist_term_id < 1 ) {
 			return new \WP_Error( 'invalid_canonical_artist', __( 'A valid canonical artist is required.', 'extrachill-events' ), array( 'status' => 400 ) );
 		}
-		switch_to_blog( $main_blog_id );
-		try {
-			$term = $this->read_term( $artist_term_id, 'artist', 'canonical_artist_terms_unavailable' );
-			if ( is_wp_error( $term ) ) {
-				return $term;
-			}
-			$profile_id = $term ? absint( get_term_meta( $artist_term_id, '_artist_profile_id', true ) ) : 0;
-		} finally {
-			restore_current_blog();
+		$profile_id = ec_artist_read_canonical_profile_pointer( $artist_term_id );
+		if ( is_wp_error( $profile_id ) ) {
+			return $profile_id;
 		}
 		if ( $profile_id < 1 ) {
 			return new \WP_Error( 'invalid_canonical_artist', __( 'The canonical artist has no bound profile.', 'extrachill-events' ), array( 'status' => 409 ) );
@@ -69,36 +63,6 @@ class ArtistAuthorization {
 			return new \WP_Error( 'invalid_canonical_artist', __( 'The artist profile binding is invalid.', 'extrachill-events' ), array( 'status' => 409 ) );
 		}
 		return $profile_id;
-	}
-
-	/**
-	 * Execute one uncached term read and preserve wpdb failures.
-	 *
-	 * @param int    $term_id    Term ID to read.
-	 * @param string $taxonomy   Taxonomy name.
-	 * @param string $error_code Error code returned on a database failure.
-	 * @return \WP_Term|null|\WP_Error Term, null when missing, or an error.
-	 */
-	private function read_term( int $term_id, string $taxonomy, string $error_code ) {
-		global $wpdb;
-
-		$wpdb->flush();
-		$query = new \WP_Term_Query();
-		/** @var \WP_Term[]|string $terms Default `fields => all` queries return WP_Term objects. */
-		$terms          = $query->query(
-			array(
-				'taxonomy'      => $taxonomy,
-				'hide_empty'    => false,
-				'include'       => array( $term_id ),
-				'number'        => 1,
-				'cache_results' => false,
-			)
-		);
-		$database_error = (string) $wpdb->last_error;
-		if ( '' !== $database_error || ! is_array( $terms ) ) {
-			return new \WP_Error( $error_code, __( 'Artist taxonomy data could not be validated.', 'extrachill-events' ), array( 'status' => 503 ) );
-		}
-		return empty( $terms ) ? null : reset( $terms );
 	}
 
 	/** Return a non-enumerating denial. */

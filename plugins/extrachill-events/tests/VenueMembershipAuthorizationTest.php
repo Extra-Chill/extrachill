@@ -136,6 +136,12 @@ if ( ! function_exists( 'ec_get_blog_id' ) ) {
 	function ec_get_blog_id( $site ) {
 		return 'events' === $site ? 7 : 0; }
 }
+if ( ! function_exists( 'ec_cross_site_rest_request' ) ) {
+	function ec_cross_site_rest_request( $site, $method, $path, $args ) {
+		$GLOBALS['venue_membership_test']['dispatch'] = array( $site, $method, $path, $args );
+		return array( 'voices' => array( array( 'reference' => 'venue:55' ) ) );
+	}
+}
 if ( ! function_exists( 'get_term' ) ) {
 	function get_term( $term_id, $taxonomy = '' ) {
 		$term = $GLOBALS['venue_membership_test']['terms'][ $term_id ] ?? null;
@@ -2475,7 +2481,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$this->assertSame( array(), $result['voices'] );
 	}
 
-	public function test_managed_venue_voices_restore_multisite_context(): void {
+	public function test_managed_venue_voices_dispatch_without_switching_context(): void {
 		$this->create_member( 55, 2, true );
 		$GLOBALS['venue_membership_test']['current_user_id'] = 2;
 		$GLOBALS['venue_membership_test']['current_blog_id'] = 1;
@@ -2484,6 +2490,7 @@ final class VenueMembershipAuthorizationTest extends BookingTestCase {
 		$result = ( new ManagedVenueVoicesAbilities() )->execute( array() );
 
 		$this->assertSame( 'venue:55', $result['voices'][0]['reference'] );
+		$this->assertSame( array( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/get-managed-venue-voices/run', array( 'target_runtime' => true, 'query' => array( 'input' => array() ) ) ), $GLOBALS['venue_membership_test']['dispatch'] );
 		$this->assertSame( 1, get_current_blog_id() );
 		$this->assertSame( array(), $GLOBALS['venue_membership_test']['blog_stack'] );
 	}

@@ -5,8 +5,6 @@
  * @package ExtraChillEvents
  */
 
-use ExtraChillEvents\Core\VenueBookingConfig;
-
 defined( 'ABSPATH' ) || exit;
 
 $events_blog_id = absint( ec_get_blog_id( 'events' ) );
@@ -15,63 +13,12 @@ if ( $venue_id < 1 && (int) get_current_blog_id() === $events_blog_id && is_tax(
 	$archive_venue = get_queried_object();
 	$venue_id      = $archive_venue instanceof WP_Term && 'venue' === $archive_venue->taxonomy ? (int) $archive_venue->term_id : 0;
 }
-if ( $events_blog_id < 1 || $venue_id < 1 || ! class_exists( VenueBookingConfig::class ) ) {
+if ( $events_blog_id < 1 || $venue_id < 1 ) {
 	return;
 }
 
-$canonical = ( static function () use ( $events_blog_id, $venue_id ) {
-	$switched = (int) get_current_blog_id() !== $events_blog_id;
-	if ( $switched ) {
-		if ( ! is_multisite() || ! get_site( $events_blog_id ) ) {
-			return null;
-		}
-		switch_to_blog( $events_blog_id );
-	}
-
-	try {
-		$venue = get_term( $venue_id, 'venue' );
-		if ( ! $venue instanceof WP_Term || 'venue' !== $venue->taxonomy ) {
-			return null;
-		}
-
-		$booking_config = ( new VenueBookingConfig() )->get_public_projection( $venue_id );
-		if ( is_wp_error( $booking_config ) || empty( $booking_config['enabled'] ) ) {
-			return null;
-		}
-
-		foreach ( $booking_config['fields'] as $field ) {
-			if ( ! in_array( $field['type'], VenueBookingConfig::INTAKE_FIELD_TYPES, true ) ) {
-				return null;
-			}
-		}
-
-		$profile  = function_exists( 'data_machine_events_get_venue_profile' ) ? data_machine_events_get_venue_profile( $venue_id ) : array();
-		$logo_url = is_array( $profile ) ? (string) ( $profile['logo_url'] ?? '' ) : '';
-		$logo_url = filter_var( $logo_url, FILTER_VALIDATE_URL ) ? $logo_url : '';
-
-		$venue_data = function_exists( 'data_machine_events_get_venue_data' ) ? data_machine_events_get_venue_data( $venue_id ) : array();
-		try {
-			$min_date = ( new DateTimeImmutable( 'now', new DateTimeZone( is_array( $venue_data ) ? (string) ( $venue_data['timezone'] ?? '' ) : '' ) ) )->format( 'Y-m-d' );
-		} catch ( Exception $exception ) {
-			$min_date = '';
-		}
-
-		return array(
-			'min_date'       => $min_date,
-			'booking_config' => $booking_config,
-			'venue'          => array(
-				'id'          => $venue_id,
-				'name'        => $venue->name,
-				'description' => wp_strip_all_tags( $venue->description ),
-				'logoUrl'     => $logo_url,
-			),
-		);
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
-} )();
+require_once dirname( __DIR__, 2 ) . '/contract.php';
+$canonical = ec_booking_public_inquiry( $venue_id );
 if ( ! is_array( $canonical ) ) {
 	return;
 }
