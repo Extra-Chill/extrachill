@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.59.12] - 2026-12-21
+
+### Changed
+- move Phase 4 cross-site work behind owner boundaries
+
 ## [2.59.11] - 2026-12-21
 
 ### Fixed
