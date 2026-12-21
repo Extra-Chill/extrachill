@@ -457,7 +457,7 @@ if ( ! function_exists( 'ec_network_artist_meta_values_match' ) ) {
 				);
 			}
 			$inserted = wp_insert_term( $name, 'artist', array( 'slug' => $slug ) );
-			$id       = is_wp_error( $inserted ) ? 0 : (int) ( $inserted['term_id'] ?? 0 );
+			$id       = is_wp_error( $inserted ) ? 0 : (int) $inserted['term_id'];
 			return array(
 				'id'      => $id,
 				'created' => $id > 0,

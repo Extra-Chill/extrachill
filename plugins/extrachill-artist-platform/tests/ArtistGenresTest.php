@@ -189,7 +189,14 @@ final class ArtistGenresTest extends EC_Artist_Platform_TestCase {
 	}
 
 	public function test_set_genres_rejects_non_artist_profiles(): void {
-		$regular_post_id = (int) self::factory()->post->create( array( 'post_title' => 'Just A Post' ) );
+		// Create the post on the artist blog: an ID minted on another blog can
+		// collide with an artist profile there.
+		switch_to_blog( $this->artist_blog_id() );
+		try {
+			$regular_post_id = (int) self::factory()->post->create( array( 'post_title' => 'Just A Post' ) );
+		} finally {
+			restore_current_blog();
+		}
 
 		$result = $this->set_genres( $regular_post_id, array( 'Rock' ) );
 
