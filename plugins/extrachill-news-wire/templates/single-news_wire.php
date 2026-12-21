@@ -132,7 +132,7 @@ get_header(); ?>
 
 		<!-- Back to Archive Button -->
 		<div class="news-wire-back-button-container">
-			<a href="<?php echo esc_url( get_post_type_archive_link( EC_NEWS_WIRE_POST_TYPE ) ); ?>" class="button-tertiary button-medium">Back to News Wire</a>
+			<a href="<?php echo esc_url( (string) get_post_type_archive_link( EC_NEWS_WIRE_POST_TYPE ) ); ?>" class="button-tertiary button-medium">Back to News Wire</a>
 		</div>
 
 	</div><!-- .content-column -->
