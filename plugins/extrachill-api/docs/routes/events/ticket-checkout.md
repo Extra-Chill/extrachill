@@ -7,9 +7,13 @@ per-client public-write limiter (`ticket-checkout`, default 5/minute; filter
 `extrachill_api_ticket_checkout_rate_limit`). Missing security support fails closed.
 
 Body: `{event: integer, quantity: integer (1–10), name: string, email: string,
-turnstile_response: string, ticket_type?: string (max 40), code?: string (max 32)}`.
+turnstile_response: string, ticket_type?: string (max 40), code?: string (max 32),
+expected_price?: string (max 64)}`.
 `ticket_type` is required when the show sells more than one type. A bad, used-up
 or inapplicable code returns 400 or 409 rather than charging full price.
+The Events form sends the `price_key` from Shop's price breakdown as
+`expected_price`. If the price changes before submission, Shop returns 409
+without creating an order or session.
 
 Returns `{checkout_url, session_id}`. Redirect the buyer to `checkout_url`.
 Sale closed, insufficient inventory, and seller payments unavailable return 409.

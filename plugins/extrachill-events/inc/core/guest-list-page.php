@@ -48,6 +48,32 @@ function extrachill_events_guest_list_rewrite_endpoint(): void {
 add_action( 'init', 'extrachill_events_guest_list_rewrite_endpoint' );
 
 /**
+ * Keep legacy named pass links from treating the guest name as a post slug.
+ *
+ * The event rewrite supplies the slug separately in its post type query var.
+ * The browser still has the original URL for pass hydration, but core's
+ * canonical redirect must not see the legacy name in $_GET either.
+ *
+ * @hook request
+ * @param array $query_vars Parsed request query vars.
+ * @return array
+ */
+function extrachill_events_guest_list_legacy_pass_request( array $query_vars ): array {
+	// phpcs:disable WordPress.Security.NonceVerification.Recommended -- Public link routing only; no state changes.
+	if ( isset( $query_vars[ EXTRACHILL_EVENTS_GUEST_LIST_ENDPOINT ], $query_vars['data_machine_events'], $_GET['pass'], $_GET['name'] )
+		&& is_string( $_GET['pass'] ) && '' !== $_GET['pass']
+	) {
+		// Keep WP_Query on the single event rather than the post type archive.
+		$query_vars['name'] = $query_vars['data_machine_events'];
+		unset( $_GET['name'] );
+	}
+	// phpcs:enable WordPress.Security.NonceVerification.Recommended
+
+	return $query_vars;
+}
+add_filter( 'request', 'extrachill_events_guest_list_legacy_pass_request' );
+
+/**
  * Public URL of an event's guest list page.
  *
  * @param int $event_id Event post ID.
@@ -142,7 +168,7 @@ function extrachill_events_guest_list_template_redirect(): void {
 		return;
 	}
 
-	if ( ! extrachill_events_user_can_reach_guest_list_page( (int) get_queried_object_id(), (int) get_current_user_id() ) ) {
+	if ( ! extrachill_events_user_can_reach_guest_list_page( (int) get_queried_object_id(), (int) get_current_user_id(), extrachill_events_guest_list_subview() ) ) {
 		global $wp_query;
 		$wp_query->set_404();
 		status_header( 404 );
@@ -170,7 +196,7 @@ function extrachill_events_guest_list_template( $template ) {
 		return $template;
 	}
 
-	return extrachill_events_user_can_reach_guest_list_page( (int) get_queried_object_id(), (int) get_current_user_id() )
+	return extrachill_events_user_can_reach_guest_list_page( (int) get_queried_object_id(), (int) get_current_user_id(), extrachill_events_guest_list_subview() )
 		? EXTRACHILL_EVENTS_PLUGIN_DIR . 'inc/templates/guest-list.php'
 		: $template;
 }

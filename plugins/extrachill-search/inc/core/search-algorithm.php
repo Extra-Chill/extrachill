@@ -574,6 +574,7 @@ function extrachill_get_fulltext_candidate_ids( $query_args, $search_term ) {
 function extrachill_word_level_search_fallback( $search_term, $blog_ids, $args ) {
 	$all_results     = array();
 	$site_post_types = extrachill_get_site_post_types();
+	$render_site_id  = ! empty( $args['group_threads'] ) ? (int) get_current_blog_id() : 0;
 
 	foreach ( $blog_ids as $blog_id ) {
 		$blog_details = get_blog_details( $blog_id );
@@ -661,7 +662,7 @@ function extrachill_word_level_search_fallback( $search_term, $blog_ids, $args )
 					$query->the_post();
 					global $post;
 
-					$all_results[] = extrachill_hydrate_search_result( $post, $blog_id, $blog_details, ! empty( $args['group_threads'] ) );
+					$all_results[] = extrachill_hydrate_search_result( $post, $blog_id, $blog_details, ! empty( $args['group_threads'] ), $render_site_id );
 				}
 				wp_reset_postdata();
 			}
@@ -754,9 +755,10 @@ function extrachill_get_search_reply_url_fallback( $reply, $topic ) {
  * @param int     $blog_id      Blog ID.
  * @param WP_Site $blog_details Blog details object.
  * @param bool    $full_content Whether to use content past teasers and page breaks for snippets.
+ * @param int     $render_site_id Site rendering badges, or zero for non-card consumers.
  * @return array Hydrated search result.
  */
-function extrachill_hydrate_search_result( $post, $blog_id, $blog_details, $full_content = false ) {
+function extrachill_hydrate_search_result( $post, $blog_id, $blog_details, $full_content = false, $render_site_id = 0 ) {
 	// Pass the post explicitly: callers only run setup_postdata(), which does
 	// not set the global $post these template tags fall back to.
 	$post_title = get_the_title( $post );
@@ -802,7 +804,7 @@ function extrachill_hydrate_search_result( $post, $blog_id, $blog_details, $full
 		);
 	}
 
-	return array(
+	$result = array(
 		'ID'            => $post->ID,
 		'post_title'    => $post_title,
 		'post_content'  => $content,
@@ -820,6 +822,12 @@ function extrachill_hydrate_search_result( $post, $blog_id, $blog_details, $full
 		'taxonomies'    => $taxonomies,
 		'thumbnail'     => $thumbnail_data,
 	);
+
+	if ( $render_site_id && function_exists( 'extrachill_collect_taxonomy_badges' ) ) {
+		$result['taxonomy_badges'] = extrachill_collect_taxonomy_badges( (int) $post->ID, $taxonomies, (int) $blog_id !== $render_site_id ? (int) $blog_id : 0 );
+	}
+
+	return $result;
 }
 
 /**
@@ -896,6 +904,7 @@ function extrachill_network_search( $search_term, $site_urls = array(), $args = 
 
 	$all_results     = array();
 	$site_post_types = extrachill_get_site_post_types();
+	$render_site_id  = ! empty( $args['group_threads'] ) ? (int) get_current_blog_id() : 0;
 
 	foreach ( $blog_ids as $blog_id ) {
 		$blog_details = get_blog_details( $blog_id );
@@ -945,7 +954,7 @@ function extrachill_network_search( $search_term, $site_urls = array(), $args = 
 					}
 
 					setup_postdata( $post );
-					$all_results[] = extrachill_hydrate_search_result( $post, $blog_id, $blog_details, ! empty( $args['group_threads'] ) );
+					$all_results[] = extrachill_hydrate_search_result( $post, $blog_id, $blog_details, ! empty( $args['group_threads'] ), $render_site_id );
 				}
 				wp_reset_postdata();
 			}

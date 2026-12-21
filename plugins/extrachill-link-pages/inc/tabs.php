@@ -153,9 +153,8 @@ function ec_render_link_page_tabs( $link_page_id, array $tabs, $active_id ) {
 /**
  * Whether a section has something to show.
  *
- * Manual sections always count (they are the owner's own). Managed sections
- * with stored links count when they have links; feed sections count when any
- * source has an item (see ec_link_page_feed_source_item_count()).
+ * Manual sections always count (they are the owner's own); feed sections
+ * count when any source has an item (see ec_link_page_feed_source_item_count()).
  *
  * @param array  $section         Stored section.
  * @param int    $link_page_id    Link Page ID.
@@ -163,12 +162,8 @@ function ec_render_link_page_tabs( $link_page_id, array $tabs, $active_id ) {
  * @return bool
  */
 function ec_link_page_section_has_content( $section, $link_page_id, $owner_reference ) {
-	$type = ! empty( $section['type'] ) ? (string) $section['type'] : 'manual';
-	if ( 'manual' === $type ) {
+	if ( 'feed' !== ( $section['type'] ?? '' ) ) {
 		return true;
-	}
-	if ( 'feed' !== $type ) {
-		return ! empty( $section['links'] );
 	}
 	foreach ( (array) ( $section['source_config']['sources'] ?? array() ) as $source ) {
 		if ( ec_link_page_feed_source_item_count( $link_page_id, $owner_reference, $source, 1 ) > 0 ) {
@@ -179,8 +174,8 @@ function ec_link_page_section_has_content( $section, $link_page_id, $owner_refer
 }
 
 /**
- * IDs of tabs left out of the public tab bar: every section on them is
- * managed and empty. A tab with no sections stays visible.
+ * IDs of tabs left out of the public tab bar: every section on them is a
+ * feed with nothing to show. A tab with no sections stays visible.
  *
  * @param int   $link_page_id Link Page ID.
  * @param array $tabs         Stored tabs.

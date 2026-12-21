@@ -36,7 +36,7 @@ function ec_record_user_activity() {
 
 	$community_blog_id = (int) ec_get_blog_id( 'community' );
 
-	if ( ! $community_blog_id || ! function_exists( 'switch_to_blog' ) ) {
+	if ( ! $community_blog_id ) {
 		return;
 	}
 
@@ -64,19 +64,7 @@ function ec_record_user_activity() {
 		return;
 	}
 
-	$switched = false;
-	if ( (int) get_current_blog_id() !== $community_blog_id ) {
-		switch_to_blog( $community_blog_id );
-		$switched = true;
-	}
-
-	try {
-		ec_network_stats_forget( 'online_users' );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
+	ec_network_stats_forget( 'online_users', $community_blog_id );
 }
 add_action( 'wp', 'ec_record_user_activity' );
 

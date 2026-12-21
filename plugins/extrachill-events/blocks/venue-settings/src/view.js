@@ -19,6 +19,7 @@ import {
  * Internal dependencies
  */
 import { errorDetails, runAbility, uploadVenueLogo } from './api';
+import { ArtistTicketSales } from './artist-ticket-sales';
 import { ClaimPanel, ClaimsTab } from './claims-tab';
 import {
 	ManagedIdentitySelector,
@@ -76,7 +77,9 @@ export function VenueSettingsApp( { context } ) {
 		selection: { reference: '', state: 'empty' },
 	};
 	const promoterMode = workspace.selection?.type === 'promoter';
-	const [ activeTab, setActiveTab ] = useState( 'door' );
+	const [ activeTab, setActiveTab ] = useState(
+		context.booking_id > 0 ? 'calendar' : 'door'
+	);
 	const [ loadErrors, setLoadErrors ] = useState( {} );
 	const [ profiles, setProfiles ] = useState( {} );
 	const [ profileBaselines, setProfileBaselines ] = useState( {} );
@@ -103,8 +106,11 @@ export function VenueSettingsApp( { context } ) {
 		typeof venue.can_manage === 'boolean'
 			? venue.can_manage
 			: selected?.id === venue.id && Boolean( context.can_manage );
+	const canWorkDoor = ( venue ) =>
+		canAccess( venue ) || Boolean( venue.can_work_door );
 	const accessibleVenues = scopedVenues.filter( canAccess );
 	const manageableVenues = scopedVenues.filter( canManage );
+	const doorVenues = scopedVenues.filter( canWorkDoor );
 	const setVenueState = ( setter, venueId, value ) =>
 		setter( ( current ) => ( { ...current, [ venueId ]: value } ) );
 	const setVenueError = ( venueId, key, value ) =>
@@ -328,7 +334,8 @@ export function VenueSettingsApp( { context } ) {
 		'extrachill.venueSettings.tabs',
 		defaultVenueTabs(
 			accessibleVenues.length > 0,
-			manageableVenues.length > 0
+			manageableVenues.length > 0,
+			doorVenues.length > 0
 		),
 		tabContext
 	).filter( ( tab ) => ! tab.isVisible || tab.isVisible( tabContext ) );
@@ -365,7 +372,12 @@ export function VenueSettingsApp( { context } ) {
 			);
 		}
 		if ( tab === 'door' ) {
-			return <DoorTab venue={ venue } />;
+			return (
+				<DoorTab
+					venue={ venue }
+					docsUrl={ context.docs_urls?.working_the_door }
+				/>
+			);
 		}
 		if ( tab === 'calendar-feed' ) {
 			return <CalendarFeedTab venue={ venue } />;
@@ -374,7 +386,12 @@ export function VenueSettingsApp( { context } ) {
 			return <GraphicsTab venue={ venue } />;
 		}
 		if ( tab === 'tickets' ) {
-			return <TicketsTab seller={ { type: 'venue', id: venue.id } } />;
+			return (
+				<TicketsTab
+					seller={ { type: 'venue', id: venue.id } }
+					docsUrls={ context.docs_urls }
+				/>
+			);
 		}
 		if ( tab === 'venue' ) {
 			if ( errors.profile ) {
@@ -395,6 +412,7 @@ export function VenueSettingsApp( { context } ) {
 			}
 			return profiles[ venue.id ] ? (
 				<ProfileTab
+					docsUrl={ context.docs_urls?.managing_a_venue }
 					profile={ profiles[ venue.id ] }
 					baseline={ profileBaselines[ venue.id ] }
 					setProfile={ ( value ) =>
@@ -446,7 +464,8 @@ export function VenueSettingsApp( { context } ) {
 				/>
 			);
 		}
-		const venues = tab === 'team' ? manageableVenues : accessibleVenues;
+		const venuesByTab = { team: manageableVenues, door: doorVenues };
+		const venues = venuesByTab[ tab ] || accessibleVenues;
 		return venues.map( ( venue ) => (
 			<section
 				className="ec-venue-settings__venue-scope"
@@ -498,7 +517,11 @@ export function VenueSettingsApp( { context } ) {
 				/>
 			);
 		}
-		if ( selected && ! canAccess( selected ) && ! canManage( selected ) ) {
+		if (
+			selected &&
+			! canWorkDoor( selected ) &&
+			! canManage( selected )
+		) {
 			if ( context.user.is_admin ) {
 				return claimsQueue;
 			}
@@ -582,10 +605,13 @@ document
 			return;
 		}
 		try {
+			const context = JSON.parse( contextElement.textContent );
 			createRoot( element ).render(
-				<VenueSettingsApp
-					context={ JSON.parse( contextElement.textContent ) }
-				/>
+				context.artist_sales ? (
+					<ArtistTicketSales context={ context } />
+				) : (
+					<VenueSettingsApp context={ context } />
+				)
 			);
 		} catch {
 			element.innerHTML =

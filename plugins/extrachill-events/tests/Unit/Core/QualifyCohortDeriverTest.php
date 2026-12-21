@@ -157,6 +157,33 @@ class QualifyCohortDeriverTest extends TestCase {
 		$this->assertSame( 'unsupported_source', $plain['reason'] );
 	}
 
+	public function test_brick_by_brick_fallbacks_land_in_platform_extractor_cohort(): void {
+		$fingerprint = json_decode( file_get_contents( __DIR__ . '/../../fixtures/ticketweb/brick-by-brick-fingerprint.json' ), true );
+		$source_url  = 'http://www.brickbybrick.com';
+
+		$legacy = QualifyCohortDeriver::derive( $fingerprint, QualifyVerdict::UNSUPPORTED_SOURCE, $source_url );
+		$this->assertSame( 'extractor', $legacy['category'] );
+		$this->assertSame( 'platform_extractor_empty', $legacy['reason'] );
+		$this->assertSame( 'TicketWebPluginExtractor', $legacy['extractor'] );
+
+		$fingerprint['extractor_attempts'][] = array(
+			'name'        => 'VisionExtractor',
+			'events'      => 1,
+			'source_type' => 'vision_flyer',
+		);
+		$fallback = QualifyCohortDeriver::derive( $fingerprint, QualifyVerdict::EXTRACTION_GAP, $source_url );
+		$this->assertSame( $legacy, $fallback );
+
+		$fingerprint['extractor_attempts'][] = array(
+			'name'                 => 'TicketWebPluginExtractor',
+			'events'               => 2,
+			'unique_source_events' => 2,
+		);
+		$structured = QualifyCohortDeriver::derive( $fingerprint, QualifyVerdict::UNSUPPORTED_SOURCE, $source_url );
+		$this->assertSame( 'non_actionable', $structured['category'] );
+		$this->assertSame( 'unsupported_source', $structured['reason'] );
+	}
+
 	/** Test stable ranking, URL ordering, URL caps, and output safety. */
 	public function test_grouping_has_stable_order_and_bounded_urls(): void {
 		$rows = array();

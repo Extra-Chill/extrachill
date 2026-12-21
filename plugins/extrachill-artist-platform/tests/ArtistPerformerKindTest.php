@@ -3,6 +3,9 @@
 require_once __DIR__ . '/support/base-test-case.php';
 
 final class ArtistPerformerKindTest extends EC_Artist_Platform_TestCase {
+	/** The plugin runs on the artist blog; exercise it there. */
+	protected $ec_run_on_artist_blog = true;
+
 	private $profile_id;
 
 	protected function setUp(): void {

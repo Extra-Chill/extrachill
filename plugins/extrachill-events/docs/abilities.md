@@ -389,13 +389,13 @@ Registration: [`TicketSalesAbilities.php`](../inc/Abilities/TicketSalesAbilities
 - **Output:** `object {refunded: integer, checked_in: integer, failed: integer}`.
 - **Permission:** Logged-in user with `can_manage_finances` for the seller; cancellation first validates the event and resolves its configured seller.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
-- **Side effects:** Disables ticket sales before calling the shop refund ability over authenticated cross-site HTTP; sales remain disabled if refunds fail.
+- **Side effects:** Records cancellation and disables ticket sales before calling the Shop refund ability over authenticated cross-site HTTP. Cancellation remains in effect if refunds fail; Shop refunds payments from sessions that complete after cancellation.
 
 ### `extrachill/list-seller-ticket-sales`
 
 - **Purpose:** Ticketed shows and orders for a venue or promoter seller, with refund eligibility. Requires finance authority on the seller.
 - **Input:** `type` (string, required); `id` (integer, required).
-- **Output:** `object {events: array<object {event_id: integer, title: string, url: string, manage_url: string, start: string, timing: string, tickets_enabled: boolean, price_minor: integer, currency: string, quantity: integer, sold: integer, checked_in: integer, refunded: integer, ticket_types: array<object {id: string, name: string, price_minor: integer, quantity: integer, sold: integer}>, orders: array<object {order_reference: string, name: string, ticket_type: string, quantity: integer, checked_in: integer, bought_at: string, status: string, refundable: boolean}>}>}`.
+- **Output:** `object {events: array<object {event_id: integer, title: string, url: string, manage_url: string, start: string, timing: string, tickets_enabled: boolean, price_minor: integer, currency: string, currency_exponent: integer, quantity: integer, sold: integer, checked_in: integer, refunded: integer, ticket_types: array<object {id: string, name: string, price_minor: integer, quantity: integer, sold: integer}>, orders: array<object {order_reference: string, name: string, ticket_type: string, quantity: integer, checked_in: integer, bought_at: string, status: string, refundable: boolean}>}>, shop_manager_url: string}`. The tab reads payout status from Shop's `/extrachill/v1/shop/stripe-connect/status` separately. It also reads each show's money totals (buyers paid, Extra Chill fees, refunds, what the seller keeps) separately from Shop's `/extrachill/v1/shop/tickets/sales-totals` (`extrachill/get-seller-ticket-sales-totals`), so a slow Shop never holds up the list. The Shop Manager URL is empty if the seller’s manager is unavailable to the caller. `currency_exponent` is the number of decimal places in the currency's minor unit (2 for cents, 0 for yen), so the tab formats `price_minor` without assuming cents.
 - **Permission:** Logged-in user with `can_manage_finances` for the seller; cancellation first validates the event and resolves its configured seller.
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 
@@ -757,7 +757,7 @@ Registration: [`EventPerkAbilities.php`](../inc/Abilities/EventPerkAbilities.php
 - **Purpose:** Enable or disable an RSVP perk on an event, set its attendee-facing description, and choose how guests get on the list (mode). Empty or omitted fields keep their current value.
 - **Input:** `tickets_enabled` (boolean, optional); `ticket_price_minor` (integer, optional); `ticket_currency` (string, optional); `ticket_quantity` (integer, optional); `ticket_seller` (object {type: string, id: integer}, optional); `ticket_types` (array, optional: up to 10 types; an omitted `id` is made from the name); `ticket_codes` (array, optional: up to 50 codes, 3–32 letters, digits or dashes); `event` (string, required); `enabled` (boolean, optional); `text` (string, optional); `clear_text` (boolean, optional, default false); `mode` (string, optional); `password` (string, optional); `clear_password` (boolean, optional, default false); `capacity` (integer, optional); `image_id` (integer, optional); `allotments_enabled` (boolean, optional).
 - **Output:** `object {success: boolean, event: object {tickets_enabled: boolean, ticket_price_minor: integer, ticket_currency: string, ticket_quantity: integer, ticket_seller: object {type: string, id: integer}, ticket_types: array<object {id: string, name: string, price_minor: integer, quantity: integer, hidden: boolean}>, ticket_codes: array<object {code: string, percent_off: integer, amount_off_minor: integer, max_uses: integer, ticket_types: array<string>}>, post_id: integer, title: string, enabled: boolean, text: string, password_required: boolean, mode: string, capacity: integer, allotments_enabled: boolean, image_id: integer, image_url: string, pass_image_url: string, pass_image_source: string}}`.
-- **Permission:** Resolves the event, then checks `extrachill_events_user_can_manage_event` for the current user. Returns 404 for a missing event, 503 if the authority helper is unavailable, or 403 on denial.
+- **Permission:** Event managers can configure the perk. Artists without event management access can submit ticket-only changes for their own published submission, with an explicit artist seller they manage, provided the show has no seller or already uses one of their artist sellers. Ticket setup accepts venue, promoter, and artist sellers, checks seller finance authority separately from show access, and asks Shop to confirm payout readiness before opening sales or switching a live offer to another seller. This does not grant artists guest list, door, or venue access.
 - **Exposure:** `show_in_rest: true`; `wp extrachill events guest-list` adapter.
 - **Side effects:** Writes event perk, guest-list and ticket settings; hashes passwords and may update artwork/capacity.
 
@@ -1100,10 +1100,21 @@ Registration: [`PendingEventSubmissionsAbility.php`](../inc/Abilities/PendingEve
 Registration: [`EventSubmissionAutoReview.php`](../inc/Abilities/EventSubmissionAutoReview.php).
 
 - **Purpose:** The Events Bot's decision tool (`events_bot_review_decision`) for one pending event submission: approve/reject resolve its pending action through `agents/resolve-pending-action`; escalate leaves it pending for a human.
-- **Input:** `post_id`, `decision` (`approve`, `reject`, `escalate`), `rationale`, `checks` (per-check `{status, detail}`).
+- **Input:** `post_id`, `decision` (`approve`, `reject`, `escalate`), `rationale`, `checks` (per-check `{status, detail}`; unreadable source checks can also supply `reason: source_unreadable` for the opt-in repeat-submitter policy).
 - **Output:** the resolver result, or `{success, decision: escalate}`; `WP_Error` when refused (missing evidence, kill switch off, incomplete checks, venue city mismatch, unjustified reject).
 - **Permission:** the configured Events Bot agent context, or `PermissionHelper::can_manage()`.
 - **Exposure:** `show_in_rest: false`; Data Machine pipeline tool `events_bot_review_decision`. The review workflow also projects `data-machine-events/get-event`, `get-venue`, `get-venue-events` and `query-events` as `events_get_event`, `events_get_venue`, `events_get_venue_events` and `events_query_events`.
+
+### `extrachill/events-bot-correct-submission`
+
+Registration: [`EventSubmissionAutoReview.php`](../inc/Abilities/EventSubmissionAutoReview.php).
+
+- **Purpose:** Apply a source-backed correction to a pending public event submission before deciding.
+- **Input:** `post_id`, `field` (`venue_city`, `venue_state`, `venue_address`, `performer`, `ticket_url`), `value` (string), `evidence` (source quote or event listing URL). For `performer`, supply the name the listing identifies as organizer, not a replacement performer.
+- **Output:** `{success, corrected_fields}` or `WP_Error`. Attempting to correct a shared venue requires escalation.
+- **Permission:** The configured Events Bot agent context or a Data Machine manager. Disabled when the bot's auto-decisions are off.
+- **Exposure:** `show_in_rest: false`; Data Machine pipeline tool `events_bot_correct_submission`.
+- **Side effects:** Updates the eligible venue field or Event Details block, removes only the matching organizer's artist relationship when applicable, and appends the correction audit entry to post meta.
 
 ## Qualify Digest
 
@@ -1219,11 +1230,27 @@ Registration: [`TicketAbilities.php`](../inc/Abilities/TicketAbilities.php).
 - **Permission:** Always allowed by the callback (no authentication check).
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 
+### `extrachill/get-calendar-ticket-offers`
+
+- **Purpose:** Read the current native ticket state for calendar cards without embedding inventory or prices in cached page HTML.
+- **Input:** `events` (required array of up to 30 event IDs or slugs).
+- **Output:** `object {offers: array<object {url: string, state: open|sold_out|cancelled, label: string}>}`. Open offers show the lowest currently available public ticket price, without applying codes or temporary checkout holds. Events without an applicable public offer are omitted.
+- **Permission:** Public, read-only. Only published, non-password-protected events are included.
+- **Exposure:** `show_in_rest: true`; use the core abilities run route with GET.
+
+### `extrachill/get-event-ticket-seller`
+
+- **Purpose:** Resolve the seller for Shop's refund and order report permission checks, even for an unpublished event.
+- **Input:** `event` (positive integer, required).
+- **Output:** `object {seller: object {type: string, id: integer} | null}`.
+- **Permission:** Verified ticket service authority (`extrachill_events_ticket_has_service_authority`).
+- **Exposure:** `show_in_rest: true`; API/CLI: none found.
+
 ### `extrachill/issue-ticket-passes`
 
 - **Purpose:** issue-ticket-passes See [existing guide](paid-tickets.md).
 - **Input:** `event` (string | integer, required); `quantity` (integer, required); `name` (string, required); `email` (string, required); `idempotency_key` (string, required); `order_reference` (string, required); `payment_reference` (string, required); `ticket_type` (string, optional, default `general`). The type's own quantity is enforced with show capacity; a type removed after payment still issues.
-- **Output:** `object {status: string, passes: array<object {code: string, url: string}>, emails_failed: integer}`.
+- **Output:** `object {status: issued|sold_out|show_unavailable, passes: array<object {code: string, url: string}>, emails_failed: integer}`. Cancelled, unpublished and disabled shows return `show_unavailable` without issuing passes.
 - **Permission:** Verified ticket service authority (`extrachill_events_ticket_has_service_authority`).
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 - **Side effects:** Issues idempotent ticket pass rows and emails newly issued passes; `emails_failed` counts emails that could not be queued.
@@ -1271,6 +1298,15 @@ Registration: [`TicketAbilities.php`](../inc/Abilities/TicketAbilities.php).
 - **Permission:** Verified ticket service authority (`extrachill_events_ticket_has_service_authority`).
 - **Exposure:** `show_in_rest: true`; API/CLI: none found.
 - **Side effects:** Emails the order's active passes to the buyer again (not idempotent).
+
+### `extrachill/email-recovered-ticket-passes`
+
+- **Purpose:** Send one recovery email containing active passes for the supplied paid ticket orders.
+- **Input:** `order_references` (array of strings, required); `email` (string, required). Shop scopes the references to this billing address before calling.
+- **Output:** `object {queued: boolean}`.
+- **Permission:** Verified ticket service authority (`extrachill_events_ticket_has_service_authority`).
+- **Exposure:** `show_in_rest: true`; Shop service only.
+- **Side effects:** Queues one email grouped by show when any of the references have active passes (not idempotent).
 
 ## Managed Event
 

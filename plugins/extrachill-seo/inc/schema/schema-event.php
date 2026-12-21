@@ -609,7 +609,8 @@ function ec_seo_build_event_schema( \WP_Post $post, array $attrs ): ?array {
 		$schema['organizer'] = $organizer;
 	}
 
-	// offers: skip entirely when no ticketUrl AND no price.
+	// Build the authored offer as a fallback for events without a native offer.
+	$offers     = array();
 	$ticket_url = isset( $attrs['ticketUrl'] ) ? trim( (string) $attrs['ticketUrl'] ) : '';
 	$price_raw  = isset( $attrs['price'] ) ? (string) $attrs['price'] : '';
 	$parsed     = ec_seo_parse_event_price( $price_raw );
@@ -640,7 +641,11 @@ function ec_seo_build_event_schema( \WP_Post $post, array $attrs ): ?array {
 		if ( '' !== $ticket_url ) {
 			$offers['url'] = esc_url_raw( ec_seo_resolve_offer_url( $ticket_url, $permalink ) );
 		}
+	}
 
+	// Reuse the Data Machine Events offer hook even when no ticket fields were authored.
+	$offers = (array) apply_filters( 'data_machine_events_offer_schema', $offers, (int) $post->ID, $attrs );
+	if ( ! empty( $offers['@type'] ) ) {
 		$schema['offers'] = $offers;
 	}
 

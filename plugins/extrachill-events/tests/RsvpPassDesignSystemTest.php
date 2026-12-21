@@ -63,6 +63,8 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		'notice-info',
 		'notice-success',
 		'notice-error',
+		'button-1',
+		'button-2',
 		'button-primary',
 		'button-secondary',
 		'button-tertiary',
@@ -243,7 +245,7 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 
 		foreach ( $buttons[0] as $button ) {
 			$this->assertMatchesRegularExpression(
-				'/class="[^"]*\bbutton-(primary|secondary|tertiary|danger|success)\b/',
+				'/class="[^"]*\bbutton-(1|2|3|primary|secondary|tertiary|danger|success)\b/',
 				$button,
 				"{$template}: a button has no theme button class: {$button}"
 			);
@@ -278,7 +280,7 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 		}
 		$css = (string) file_get_contents( $theme_css ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level stylesheet read; local theme file.
 
-		foreach ( array( 'button-primary', 'button-secondary', 'button-tertiary', 'button-danger', 'button-success', 'button-small', 'button-medium', 'button-large' ) as $class ) {
+		foreach ( array( 'button-1', 'button-2', 'button-primary', 'button-secondary', 'button-tertiary', 'button-danger', 'button-success', 'button-small', 'button-medium', 'button-large' ) as $class ) {
 			$this->assertMatchesRegularExpression( '/\\.' . preg_quote( $class, '/' ) . '(?![a-z0-9_-])[^{]*\\{/', $css, "theme style.css has no rule for .{$class}" );
 		}
 	}

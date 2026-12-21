@@ -75,11 +75,24 @@ multisite topology, release-zip mounting, and the theme-remote-sourcing gap).
   Chill Users registration, every extrachill-api public-write and public-read
   route, including photo-contest submit and vote) would fail closed with a
   503; the file answers its one store seam (`extrachill_rate_limit_store`,
-  increment/get/reset) with a site-option counter (#299). These are infrastructure substitutes, not
+  increment/get/reset) with a site-option counter (#299). (4) The SQLite
+  driver lacks some MySQL syntax the calendar uses, so the file registers
+  `SUBSTRING_INDEX()` and rewrites reads that use `<col> - INTERVAL n HOUR`
+  arithmetic or the `STRAIGHT_JOIN` hint (which hid the Past Events button).
+  These are infrastructure substitutes, not
   product behaviour. Redirects between the mapped domains and the fence that
   stops server-side HTTP from reaching the real production hostnames come
   from WP Codebox itself (v0.28.2+: Automattic/wp-codebox#2533, #2534), which
   the journeys workflow pins and the deploy gate requires.
+- **Server-side loopback** (#2572): every rig boot intercepts WordPress HTTP
+  API requests to loopback. Blocking `/wp-json` requests to `127.0.0.1` with
+  an exact sandbox site `Host` run in a fresh Playground PHP worker, using
+  that site's plugins, REST authentication, and shared SQLite database.
+  Unsupported loopback requests, redirects to loopback, and worker failures
+  return errors rather than using the network. The bridge does not follow
+  redirects from the worker and is not a general PHP network firewall.
+  To exercise it in a disposable two-site sandbox with WP Codebox, run
+  `node rigs/extrachill-network/tests/loopback-smoke.mjs` from the repo root.
 - **Journeys** (optional): full user journeys -- seeded personas, real
   browser interactions, persona-oracle grading -- that run after the baseline
   when selected via `extrachill_journeys`. See "The journey contract" below.
@@ -113,7 +126,7 @@ For a real `up`, supply a theme via `extrachill_theme_source` or the
 | `extrachill_component_source_overrides` | `{ "<slug>": "<local path or URL>" }`. Overrides one component's mount source, e.g. to test an unreleased branch of `extrachill-network` itself. |
 | `extrachill_release_set` | `{ "<slug>": { "ref": "<tag>" } }`. Pins a GitHub-hosted component to an explicit release tag instead of `latest`. There is no resolver that turns a `homeboy/release-set/v1` manifest into these entries yet -- a caller wanting deploy-parity pinning composes this map itself (see extrachill-network#223's spike notes on why `release-set/v1` is a gate, not a resolver). |
 | `extrachill_include_excluded_components` | Array of slugs from `components.json`'s `excludedComponents` list to force-include; requires a matching `extrachill_component_source_overrides` entry (no default source exists for those). |
-| `wordpress_runtime_php_version` | Overrides the default `8.4` (production's actual PHP major.minor, verified read-only via `wp eval 'echo PHP_VERSION;'`). |
+| `wordpress_runtime_php_version` | Overrides the rig's PHP `8.5` default. The declared floor remains `8.4` to match production. |
 | `wordpress_runtime_prepare_steps` / `wordpress_runtime_post_steps` | Consumer-owned recipe steps inserted before/after this rig's own workflow (same contract as `wordpress-multisite-e2e`). |
 
 ## The journey contract

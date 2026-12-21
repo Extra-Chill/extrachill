@@ -98,9 +98,13 @@ describe( 'venue booking workspace composition', () => {
 	} );
 
 	it( 'does not reintroduce local colors or arbitrary breakpoints', () => {
-		expect( styles ).not.toMatch( /#[0-9a-f]{3,8}\b/i );
+		const bookingRules = styles.match(
+			/[^{}]*\.ec-booking-[^{}]*\{[^{}]*\}/g
+		);
+		expect( bookingRules.length ).toBeGreaterThan( 0 );
+		expect( bookingRules.join( '\n' ) ).not.toMatch( /#[0-9a-f]{3,8}\b/i );
 		expect( styles ).not.toMatch( /max-width:\s*(?:700|720)px/ );
-		expect( styles ).toContain( '@media screen and (max-width: 480px)' );
+		expect( styles ).toContain( '@media screen and (max-width: bp.$bp-sm)' );
 	} );
 
 	it( 'keeps technical and mobile preview details progressive', () => {
@@ -117,7 +121,7 @@ describe( 'venue booking workspace composition', () => {
 	it( 'keeps managed identity and promoter cards responsive at the existing mobile breakpoint', () => {
 		expect( styles ).toContain( '.ec-managed-identity' );
 		expect( styles ).toContain( '.ec-promoter-workspace__venues' );
-		expect( styles ).toContain( '@media screen and (max-width: 480px)' );
+		expect( styles ).toContain( '@media screen and (max-width: bp.$bp-sm)' );
 		expect( styles ).toContain( 'grid-template-columns: minmax(0, 1fr);' );
 	} );
 

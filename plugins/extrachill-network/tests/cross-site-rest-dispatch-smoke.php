@@ -196,6 +196,18 @@ function rest_do_request( WP_REST_Request $request ) {
 	);
 }
 
+function is_multisite() {
+	return true;
+}
+
+function get_current_network_id() {
+	return 1;
+}
+
+function get_site( $id ) {
+	return 5 === $id ? (object) array( 'site_id' => 1, 'public' => 1, 'archived' => 0, 'spam' => 0, 'deleted' => 0, 'domain' => 'target.example.test', 'path' => '/subsite/' ) : null;
+}
+
 function wp_remote_request( $url, $args ) {
 	$GLOBALS['csr_http_requests'][] = array(
 		'url'            => $url,
@@ -318,6 +330,31 @@ csr_assert( 'seller_type=venue&seller_id=4' === $adapter['query'], 'ability_not_
 $adapter_fallback = end( $GLOBALS['csr_http_requests'] );
 csr_assert( 2 === $adapter_fallback['caller_blog_id'] && 17 === $adapter_fallback['caller_user_id'], 'caller context is restored before the ability_not_found fallback' );
 csr_assert( '31' === ( $adapter_fallback['args']['headers']['X-EC-Internal-User'] ?? '' ), 'ability_not_found fallback signs the requested user' );
+
+$GLOBALS['csr_http_responses']['/wp-json/wp/v2/media'] = array(
+	'response' => array( 'code' => 201 ),
+	'headers'  => array( 'x-wp-total' => '30', 'x-wp-totalpages' => '3', 'set-cookie' => 'private' ),
+	'body'     => '{"id":22}',
+);
+$in_process_before = count( $GLOBALS['csr_in_process'] );
+$bytes = "\x00\xFFimage";
+$upload = ec_cross_site_rest_request(
+	'target',
+	'POST',
+	'/wp/v2/media',
+	array(
+		'target_runtime' => true,
+		'rest_response'  => true,
+		'raw_body'       => $bytes,
+		'query'          => array( 'alt_text' => 'Cover shot' ),
+		'headers'        => array( 'Content-Type' => 'image/png', 'Content-Disposition' => 'attachment; filename="cover.png"' ),
+	)
+);
+$upload_request = end( $GLOBALS['csr_http_requests'] );
+csr_assert( $in_process_before === count( $GLOBALS['csr_in_process'] ), 'target runtime skips in-process REST even for core routes' );
+csr_assert( $bytes === $upload_request['args']['body'] && 'image/png' === $upload_request['args']['headers']['Content-Type'], 'binary upload is not JSON encoded' );
+csr_assert( 'alt_text=Cover+shot' === parse_url( $upload_request['url'], PHP_URL_QUERY ), 'upload forwards attachment fields' );
+csr_assert( array( 'data' => array( 'id' => 22 ), 'status' => 201, 'headers' => array( 'X-WP-Total' => '30', 'X-WP-TotalPages' => '3' ) ) === $upload, 'REST envelope preserves status and pagination, not cookies' );
 
 csr_assert( ec_cross_site_rest_is_missing_runtime_error( new WP_Error( 'rest_ability_not_found', 'x' ) ), 'core rest_ability_not_found counts as a missing target runtime' );
 csr_assert( ! ec_cross_site_rest_is_missing_runtime_error( new WP_Error( 'rest_forbidden', 'x' ) ), 'authorization errors do not retry over HTTP' );
@@ -493,5 +530,23 @@ $GLOBALS['csr_http_responses']['/wp-json/example/v1/json-error'] = array(
 $error = ec_cross_site_rest_request_http( 'target', 'GET', '/example/v1/json-error' );
 csr_assert( 'target_failure' === $error->get_error_code() && 'Cross-site request to target /example/v1/json-error failed: private details' === $error->get_error_message(), 'JSON error code and upstream message are preserved' );
 csr_assert( array( 'status' => 503, 'site_key' => 'target', 'path' => '/example/v1/json-error', 'retryable' => false ) === $error->get_error_data(), 'JSON error metadata is not overridden by HTTP fallback or headers' );
+
+$before = count( $GLOBALS['csr_in_process'] );
+$result = ec_cross_site_rest_request( 'target', 'GET', '/example/v1/target-only', array( 'target_runtime' => true ) );
+csr_assert( 'site-activated-plugin' === $result['owner'] && $before === count( $GLOBALS['csr_in_process'] ), 'Runtime-required requests skip the source bootstrap even for shared routes' );
+
+$GLOBALS['csr_http_responses']['/subsite/wp-json/extrachill/v1/tools/markdown-export'] = array(
+	'response' => array( 'code' => 200 ),
+	'body'     => wp_json_encode( array( 'post_id' => 42, 'blog_id' => 5, 'markdown' => '# Target' ) ),
+);
+$_SERVER['HTTP_COOKIE'] = 'source_session=test';
+$result = ec_cross_site_rest_request( '', 'GET', '/tools/markdown-export', array( 'target_blog_id' => 5, 'user_id' => 0, 'query' => array( 'post_id' => 42 ) ) );
+unset( $_SERVER['HTTP_COOKIE'] );
+$last   = end( $GLOBALS['csr_http_requests'] );
+csr_assert( '# Target' === $result['markdown'] && 2 === get_current_blog_id(), 'Numeric dispatch uses the destination subdirectory without switching' );
+csr_assert( 'post_id=42' === parse_url( $last['url'], PHP_URL_QUERY ) && ! isset( $last['args']['headers']['X-EC-Internal-Signature'] ) && ! isset( $last['args']['headers']['Cookie'] ) && 0 === $last['args']['redirection'], 'Public numeric dispatch forwards the query without credentials or redirects' );
+$before = count( $GLOBALS['csr_http_requests'] );
+$error  = ec_cross_site_rest_request( '', 'GET', '/tools/markdown-export', array( 'target_blog_id' => 999 ) );
+csr_assert( 'invalid_blog_id' === $error->get_error_code() && $before === count( $GLOBALS['csr_http_requests'] ), 'Unknown numeric sites fail without making an HTTP request' );
 
 echo "All cross-site REST dispatch tests passed.\n";

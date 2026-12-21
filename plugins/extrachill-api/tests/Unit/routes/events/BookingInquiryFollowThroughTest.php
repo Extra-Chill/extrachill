@@ -99,7 +99,7 @@ class Booking_Inquiry_Follow_Through_Test extends WP_UnitTestCase {
 			$this->assertSame( array( $ability_name ), $routes[ $route ][0]['_extrachill_abilities'] );
 			$this->assertFalse( wp_get_ability( $ability_name )->get_meta_item( 'show_in_rest' ) );
 		}
-		$this->assertSame( 'events', extrachill_api_add_booking_route_affinity( array() )['/extrachill/v1/venues/'] );
+		$this->assertSame( 'events', ec_get_route_site_affinity( '/extrachill/v1/venues/42/booking-inquiries/follow-through/status' ) );
 	}
 
 	public function test_status_accepts_lowercase_body_capability_and_uses_canonical_identity() {

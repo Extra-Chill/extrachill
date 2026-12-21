@@ -1,5 +1,25 @@
 # Changelog
 
+## [0.34.4] - 2026-12-21
+
+### Fixed
+- align sitemap health assignments
+
+## [0.34.3] - 2026-12-21
+
+### Fixed
+- model cross-site REST string responses in PHPStan
+
+## [0.34.2] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
+## [0.34.1] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
 ## [0.34.0] - 2026-12-11
 
 ### Added

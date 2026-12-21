@@ -52,8 +52,8 @@ class FeaturesCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp --user=1 extrachill features list
-	 *     wp --user=1 extrachill features list --format=json
+	 *     wp --user=admin extrachill features list
+	 *     wp --user=admin extrachill features list --format=json
 	 *
 	 * @subcommand list
 	 * @when after_wp_load
@@ -85,8 +85,8 @@ class FeaturesCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp --user=1 extrachill features set shop team
-	 *     wp --user=1 extrachill features set shop public
+	 *     wp --user=admin extrachill features set shop team
+	 *     wp --user=admin extrachill features set shop public
 	 *
 	 * @when after_wp_load
 	 */

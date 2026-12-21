@@ -247,6 +247,56 @@ add_filter(
 \t\treturn $query;
 \t}
 );
+
+/*
+ * 5. SQLite has no MySQL SUBSTRING_INDEX(), which the calendar's Near Me
+ *    radius query uses to split venue coordinates. Register it on this
+ *    connection with MySQL's semantics so the query runs as it does on MySQL.
+ */
+( static function () {
+\tglobal $wpdb;
+\t$driver = is_object( $wpdb ) ? $wpdb->dbh : null;
+\tif ( ! is_object( $driver ) || ! method_exists( $driver, 'get_connection' ) ) {
+\t\treturn;
+\t}
+\t$pdo = $driver->get_connection()->get_pdo();
+\t$substring_index = static function ( $value, $delimiter, $count ) {
+\t\tif ( null === $value || null === $delimiter || null === $count ) {
+\t\t\treturn null;
+\t\t}
+\t\t$value = (string) $value;
+\t\t$count = (int) $count;
+\t\tif ( '' === (string) $delimiter || 0 === $count ) {
+\t\t\treturn '';
+\t\t}
+\t\t$parts = explode( (string) $delimiter, $value );
+\t\tif ( abs( $count ) >= count( $parts ) ) {
+\t\t\treturn $value;
+\t\t}
+\t\treturn implode( (string) $delimiter, $count > 0 ? array_slice( $parts, 0, $count ) : array_slice( $parts, $count ) );
+\t};
+\tif ( method_exists( $pdo, 'createFunction' ) ) {
+\t\t$pdo->createFunction( 'SUBSTRING_INDEX', $substring_index, 3 );
+\t} else {
+\t\t$pdo->sqliteCreateFunction( 'SUBSTRING_INDEX', $substring_index, 3 );
+\t}
+} )();
+
+/*
+ * 6. STRAIGHT_JOIN is a MySQL join-order hint with INNER JOIN semantics. The
+ *    SQLite driver rejects it, so the calendar's past/upcoming counts (which
+ *    use it when no taxonomy join is present) fail and read as zero, hiding
+ *    the calendar's Past Events button. Drop the hint on reads.
+ */
+add_filter(
+\t'query',
+\tstatic function ( $query ) {
+\t\tif ( ! is_string( $query ) || false === stripos( $query, 'STRAIGHT_JOIN' ) || ! preg_match( '/^\\s*SELECT\\b/i', $query ) ) {
+\t\t\treturn $query;
+\t\t}
+\t\treturn preg_replace( '/\\bSTRAIGHT_JOIN\\b/i', 'INNER JOIN', $query );
+\t}
+);
 `;
 }
 
@@ -728,11 +778,15 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
   // Turnstile bypass filter, a provider HTTP stub, ...) lives entirely
   // inside the journey's own file, never in this rig.
   const journeyFixtureMuPluginMounts = [];
+  const mountedJourneyFixtures = new Set();
   for (const { journey, dir } of journeys) {
     for (const file of journey.fixtureMuPlugins ?? []) {
+      const source = path.join(dir, file);
+      if (mountedJourneyFixtures.has(source)) continue;
+      mountedJourneyFixtures.add(source);
       journeyFixtureMuPluginMounts.push({
         type: 'file',
-        source: path.join(dir, file),
+        source,
         target: `/wordpress/wp-content/mu-plugins/journey-${journey.id}-${path.basename(file)}`,
         mode: 'readonly',
         metadata: { kind: 'journey-fixture-mu-plugin', journey: journey.id, file },
@@ -783,9 +837,10 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
     ...(theme.activateStep ? [theme.activateStep] : []),
     activationAssertionStep(topology, activationMatrix, components.excludedComponents, includeExcluded),
     ...additionalPrepareSteps,
-    // Anonymous homepage probes are the deploy gate's check. A journey run
-    // judges its own pages, so it skips them (about 25 s per boot).
-    ...(journeys.length > 0 ? [] : topology.sites.map((site) => browserProbeStep(site))),
+    // The anonymous probes (homepages plus each site's declared deep
+    // templates) are the deploy gate's check. A journey run judges its own
+    // pages, so it skips them and the gate fixture.
+    ...(journeys.length > 0 ? [] : gateSteps(topology, cacheActive)),
     ...journeySteps,
     ...additionalPostSteps,
   ];
@@ -818,9 +873,24 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
           source: sandboxCompatPath,
           target: `/wordpress/wp-content/mu-plugins/${SANDBOX_COMPAT_MU_PLUGIN_FILENAME}`,
           mode: 'readonly',
-          metadata: { kind: 'extrachill-network-sandbox-compat', generated: true, note: 'http/https URL resolution, Redis-less rate-limiter stores, SQLite advisory-lock answers; see run.mjs sandboxCompatMuPluginSource.' },
+          metadata: { kind: 'extrachill-network-sandbox-compat', generated: true, note: 'http/https URL resolution, Redis-less rate-limiter stores, SQLite advisory-lock answers, SUBSTRING_INDEX and STRAIGHT_JOIN; see run.mjs sandboxCompatMuPluginSource.' },
+        },
+        {
+          type: 'file',
+          source: path.join(packageRoot, 'compat/loopback.php'),
+          target: '/wordpress/wp-content/mu-plugins/ec-rig-loopback.php',
+          mode: 'readonly',
+          metadata: { kind: 'extrachill-network-loopback-guard' },
+        },
+        {
+          type: 'file',
+          source: path.join(packageRoot, 'compat/loopback-worker.php'),
+          target: '/wordpress/wp-content/ec-rig-loopback-worker.php',
+          mode: 'readonly',
+          metadata: { kind: 'extrachill-network-loopback-worker' },
         },
         ...(theme.mounts ? theme.mounts : []),
+        ...(journeys.length > 0 ? [] : gateMounts()),
         ...journeyFixtureMuPluginMounts,
       ],
       siteSeeds: [{
@@ -1408,12 +1478,132 @@ function browserProbeStep(site) {
   };
 }
 
-// Production runs PHP 8.4.x (verified read-only via `wp eval 'echo PHP_VERSION;'`
-// on extrachill.com, 2026-09-23) and several network plugins (e.g.
-// extrachill-api) declare "Requires PHP: 8.4" and refuse to activate on
-// WP Codebox's own 8.3 default runtime. Default to 8.4; callers can still pin
-// a different supported version.
-const DEFAULT_PHP_VERSION = '8.4';
+export const GATE_PHP_ERROR_LOG_MU_PLUGIN_FILENAME = 'ec-rig-gate-php-error-log.php';
+export const GATE_PHP_ERROR_SCAN_TARGET = '/wordpress/wp-content/ec-rig-gate-php-error-scan.php';
+const PROBE_ID_PATTERN = /^[a-z0-9][a-z0-9-]*$/;
+
+/**
+ * Deep anonymous probes declared per site in network-topology.json
+ * (`sites[].probes`, extrachill#2715). Homepages alone let a single-event
+ * template fatal ship (#2713), so every site declares at least one key
+ * template the gate renders after gate/seed.php creates its fixture.
+ *
+ * @returns {Array<{ site: object, probe: { id: string, path: string, expect?: string } }>}
+ */
+export function gateProbes(topology) {
+  const probes = [];
+  for (const site of topology.sites) {
+    if (site.probes === undefined) continue;
+    if (!Array.isArray(site.probes)) {
+      throw new Error(`network-topology.json: ${site.domain} probes must be an array.`);
+    }
+    const seen = new Set();
+    for (const probe of site.probes) {
+      if (!isRecord(probe) || typeof probe.id !== 'string' || !PROBE_ID_PATTERN.test(probe.id)) {
+        throw new Error(`network-topology.json: ${site.domain} has a probe without a lowercase kebab-case id.`);
+      }
+      if (seen.has(probe.id)) {
+        throw new Error(`network-topology.json: ${site.domain} declares probe '${probe.id}' more than once.`);
+      }
+      seen.add(probe.id);
+      if (typeof probe.path !== 'string' || !/^\/[^\s?#]+$/.test(probe.path) || probe.path.startsWith('//')) {
+        throw new Error(`network-topology.json: ${site.domain} probe '${probe.id}' needs a site-relative path other than '/' (the homepage is always probed).`);
+      }
+      if (probe.expect !== undefined && (typeof probe.expect !== 'string' || probe.expect.trim() === '')) {
+        throw new Error(`network-topology.json: ${site.domain} probe '${probe.id}' expect must be a non-empty CSS selector.`);
+      }
+      probes.push({ site, probe });
+    }
+  }
+  return probes;
+}
+
+function deepProbeStep(site, probe) {
+  // Deep templates may pull assets the sandbox's network-policy=block fence
+  // refuses (maps, embeds), so console noise is evidence, not a failure.
+  // Page errors, the critical-error screen and a 404 fail the probe; the
+  // expect selector proves the declared template actually rendered.
+  return {
+    command: 'wordpress.browser-probe',
+    args: [
+      `url=http://${site.domain}${probe.path}`,
+      `route-host=${site.domain}`,
+      'network-policy=block',
+      `allow-host=${site.domain}`,
+      'assert=no-page-errors',
+      'assert=not-exists:.wp-die-message',
+      'assert=not-exists:body.error404',
+      ...(probe.expect ? [`assert=exists:${probe.expect}`] : []),
+      'capture=console,errors,html,network,screenshot',
+    ],
+    metadata: { kind: 'extrachill-network-deep-page-load', domain: site.domain, probe: probe.id, path: probe.path },
+    parallelGroup: 'baseline-page-loads',
+  };
+}
+
+function gatePhpErrorLogStep(mode) {
+  return {
+    command: 'wordpress.wp-cli',
+    args: [`command=eval-file ${GATE_PHP_ERROR_SCAN_TARGET} ${mode}`],
+    metadata: { kind: `extrachill-network-gate-php-errors-${mode}` },
+  };
+}
+
+/** Files only the deploy gate mounts: the PHP error log, its scanner, and offline avatars. */
+export function gateMounts() {
+  return [
+    {
+      type: 'file',
+      source: path.join(packageRoot, 'gate/php-error-log.php'),
+      target: `/wordpress/wp-content/mu-plugins/${GATE_PHP_ERROR_LOG_MU_PLUGIN_FILENAME}`,
+      mode: 'readonly',
+      metadata: { kind: 'extrachill-network-gate-php-error-log' },
+    },
+    {
+      type: 'file',
+      source: path.join(packageRoot, 'gate/php-error-scan.php'),
+      target: GATE_PHP_ERROR_SCAN_TARGET,
+      mode: 'readonly',
+      metadata: { kind: 'extrachill-network-gate-php-error-scan' },
+    },
+    {
+      type: 'file',
+      source: path.join(packageRoot, 'gate/offline-avatars.php'),
+      target: '/wordpress/wp-content/mu-plugins/ec-rig-gate-offline-avatars.php',
+      mode: 'readonly',
+      metadata: { kind: 'extrachill-network-gate-offline-avatars' },
+    },
+  ];
+}
+
+/**
+ * The deploy gate's checks, after activation and its assertion: reset the
+ * PHP error log, seed one fixture per key template, probe every homepage and
+ * declared deep path concurrently, then fail on any PHP fatal logged on the
+ * way. Every step is fatal; none may be skipped.
+ */
+export function gateSteps(topology, cacheActive = true) {
+  return [
+    gatePhpErrorLogStep('reset'),
+    // run-php looks like an anonymous primary-homepage GET to the page cache
+    // (see cachePurgeStep); nothing has warmed it yet, but purge anyway so
+    // the seed can never be answered from a cached page.
+    ...(cacheActive ? [{ ...cachePurgeStep('gate-fixture', 'seed'), metadata: { kind: 'extrachill-network-gate-cache-purge' } }] : []),
+    {
+      command: 'wordpress.run-php',
+      args: [`code-file=${path.join(packageRoot, 'gate/seed.php')}`],
+      timeoutMs: 300000,
+      metadata: { kind: 'extrachill-network-gate-seed' },
+    },
+    ...topology.sites.map((site) => browserProbeStep(site)),
+    ...gateProbes(topology).map(({ site, probe }) => deepProbeStep(site, probe)),
+    gatePhpErrorLogStep('scan'),
+  ];
+}
+
+// CI and the rig run PHP 8.5, the newest version WordPress Playground supports.
+// Production still runs PHP 8.4, so the declared floor remains 8.4.
+const DEFAULT_PHP_VERSION = '8.5';
 
 // Playground request workers. wp-codebox sizes its preview proxy to this, so
 // a page's parallel requests (editor REST fan-out, assets) run concurrently.

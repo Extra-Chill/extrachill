@@ -458,6 +458,20 @@ final class RsvpGuestListTest extends PHPUnit\Framework\TestCase {
 		return extrachill_events_guest_rsvp( self::EVENT_ID, $email, array(), $password );
 	}
 
+	/** The display name must not occupy WordPress's post-slug query arg. */
+	public function test_named_pass_link_uses_a_non_reserved_query_arg(): void {
+		$url = extrachill_events_guest_list_pass_link( self::EVENT_ID, 'ABCDE-FGH2J-K3LMN', 'Sam' );
+		parse_str( wp_parse_url( $url, PHP_URL_QUERY ), $args );
+
+		$this->assertSame(
+			array(
+				'pass'  => 'ABCDE-FGH2J-K3LMN',
+				'guest' => 'Sam',
+			),
+			$args
+		);
+	}
+
 	public function test_password_is_stored_hashed_never_plaintext(): void {
 		$stored = $GLOBALS['event_perk_test']['meta'][ self::EVENT_ID ][ EXTRACHILL_EVENTS_PERK_PASSWORD_META ];
 
@@ -999,6 +1013,31 @@ final class RsvpGuestListTest extends PHPUnit\Framework\TestCase {
 		$door = RsvpPassesTable::redeem_by_code( self::EVENT_ID, $pass['code'], 38 );
 		$this->assertSame( 'rsvp_pass_revoked', $door->get_error_code(), 'A removed guest does not get in.' );
 		$this->assertStringContainsString( 'Not on the list', $door->get_error_message() );
+	}
+
+	public function test_removing_a_paid_pass_requires_a_refund_and_leaves_it_active(): void {
+		$this->db->insert(
+			RsvpPassesTable::table_name(),
+			array(
+				'event_id'        => self::EVENT_ID,
+				'code'            => 'PAID-PASS',
+				'guest_name'      => 'Pat Buyer',
+				'status'          => RsvpPassesTable::STATUS_ACTIVE,
+				'order_reference' => 'order-1',
+			)
+		);
+		$original = $this->db->rows[0];
+
+		$result = extrachill_events_remove_guest_list_name( self::EVENT_ID, ' paid-pass ' );
+
+		$this->assertInstanceOf( WP_Error::class, $result );
+		$this->assertSame( 'paid_ticket_not_removable', $result->get_error_code() );
+		$this->assertStringContainsString( 'refund', $result->get_error_message() );
+		$this->assertSame( $original, $this->db->rows[0] );
+
+		// The write itself must reject paid passes, even without the service check.
+		$this->assertFalse( RsvpPassesTable::revoke_by_code( self::EVENT_ID, 'PAID-PASS' ) );
+		$this->assertSame( $original, $this->db->rows[0] );
 	}
 
 	public function test_removing_never_undoes_a_check_in_or_touches_other_events_or_accounts(): void {

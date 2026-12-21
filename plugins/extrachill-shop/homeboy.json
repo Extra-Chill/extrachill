@@ -1,9 +1,13 @@
 {
   "id": "extrachill-shop",
   "changelog_target": "docs/CHANGELOG.md",
+  "php_version": "8.5",
   "extensions": {
     "wordpress": {
       "settings": {
+        "wordpress_runtime_php_version": "8.5",
+        "standalone_php_test_paths": ["tests/ticket-webhooks-smoke.php", "tests/ticket-service-rest-contract-smoke.php"],
+        "standalone_php_requires_wordpress_core": true,
         "validation_dependencies": [
           { "source_type": "wp.org", "slug": "woocommerce" }
         ],

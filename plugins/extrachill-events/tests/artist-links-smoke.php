@@ -59,7 +59,7 @@ function is_wp_error( $value ) {
 	return $value instanceof WP_Error;
 }
 
-function extrachill_cache_delete_url( $url ) {
+function extrachill_cache_delete_url( $url, $blog_id = 0 ) {
 	$GLOBALS['artist_links_purged'][] = $url;
 }
 

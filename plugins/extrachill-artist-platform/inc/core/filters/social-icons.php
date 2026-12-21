@@ -66,25 +66,6 @@ class ExtraChillArtistPlatform_SocialLinks {
 	}
 
 	/**
-	 * Run a callback on the artist site, restoring the caller's site.
-	 *
-	 * @param callable $callback Callback.
-	 * @return mixed
-	 */
-	private function on_artist_blog( $callback ) {
-		$artist_blog_id = (int) ec_get_blog_id( 'artist' );
-		if ( ! $artist_blog_id || ! is_multisite() || get_current_blog_id() === $artist_blog_id ) {
-			return $callback();
-		}
-		switch_to_blog( $artist_blog_id );
-		try {
-			return $callback();
-		} finally {
-			restore_current_blog();
-		}
-	}
-
-	/**
 	 * Whether the Link Pages runtime (page storage + shared primitive) is loaded.
 	 *
 	 * Without it the plugin runs its rolling fallback runtime, where socials
@@ -130,11 +111,7 @@ class ExtraChillArtistPlatform_SocialLinks {
 	 * @return int Link Page ID, or 0.
 	 */
 	private function link_page_id( $artist_id ) {
-		return (int) $this->on_artist_blog(
-			static function () use ( $artist_id ) {
-				return function_exists( 'ec_get_link_page_for_artist' ) ? ec_get_link_page_for_artist( $artist_id ) : 0;
-			}
-		);
+		return ec_artist_contract_social_link_page_id( $artist_id );
 	}
 
 	/**
@@ -164,13 +141,7 @@ class ExtraChillArtistPlatform_SocialLinks {
 	 * @return array
 	 */
 	private function legacy_profile_socials( $artist_id ) {
-		$raw = $this->on_artist_blog(
-			static function () use ( $artist_id ) {
-				return get_post_meta( $artist_id, self::META_KEY, true );
-			}
-		);
-		$raw = is_array( $raw ) ? $raw : maybe_unserialize( $raw );
-		return is_array( $raw ) ? $raw : array();
+		return ec_artist_contract_legacy_socials( $artist_id );
 	}
 
 	/**
@@ -186,11 +157,7 @@ class ExtraChillArtistPlatform_SocialLinks {
 	 */
 	public function get( $artist_id ) {
 		$artist_id = absint( $artist_id );
-		$is_artist = $artist_id && 'artist_profile' === $this->on_artist_blog(
-			static function () use ( $artist_id ) {
-				return get_post_type( $artist_id );
-			}
-		);
+		$is_artist = $artist_id && ec_artist_contract_is_profile( $artist_id );
 		if ( ! $is_artist ) {
 			return array();
 		}
@@ -231,11 +198,7 @@ class ExtraChillArtistPlatform_SocialLinks {
 	 */
 	public function save( $artist_id, $social_links ) {
 		$artist_id = absint( $artist_id );
-		$is_artist = $artist_id && 'artist_profile' === $this->on_artist_blog(
-			static function () use ( $artist_id ) {
-				return get_post_type( $artist_id );
-			}
-		);
+		$is_artist = $artist_id && ec_artist_contract_is_profile( $artist_id );
 		if ( ! $is_artist ) {
 			return new WP_Error( 'invalid_artist', __( 'Invalid artist profile ID.', 'extrachill-artist-platform' ) );
 		}
@@ -263,11 +226,7 @@ class ExtraChillArtistPlatform_SocialLinks {
 		if ( $this->page_storage_available() ) {
 			$result = $this->write_page_socials( $artist_id, $sanitized_links );
 		} else {
-			$result = $this->on_artist_blog(
-				static function () use ( $artist_id, $sanitized_links ) {
-					return false !== update_post_meta( $artist_id, self::META_KEY, $sanitized_links ) || get_post_meta( $artist_id, self::META_KEY, true ) === $sanitized_links;
-				}
-			) ? true : new WP_Error( 'save_failed', __( 'Failed to save social links.', 'extrachill-artist-platform' ) );
+			$result = ec_artist_contract_save_legacy_socials( $artist_id, $sanitized_links ) ? true : new WP_Error( 'save_failed', __( 'Failed to save social links.', 'extrachill-artist-platform' ) );
 		}
 		if ( is_wp_error( $result ) ) {
 			return $result;
@@ -307,11 +266,7 @@ class ExtraChillArtistPlatform_SocialLinks {
 		// The page is now the only copy. Dropping the legacy profile copy
 		// keeps an emptied page (which deletes its meta) from falling back
 		// to stale profile socials.
-		$this->on_artist_blog(
-			static function () use ( $artist_id ) {
-				delete_post_meta( $artist_id, self::META_KEY );
-			}
-		);
+		ec_artist_contract_delete_legacy_socials( $artist_id );
 		return true;
 	}
 

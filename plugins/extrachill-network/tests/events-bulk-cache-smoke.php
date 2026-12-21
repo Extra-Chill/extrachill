@@ -22,6 +22,7 @@ function check( $condition, $message ) {
 	}
 }
 function add_action() {}
+function get_site_option( $key, $default = false ) { return $default; }
 function ec_get_blog_id( $site ) { return 7; }
 function get_current_blog_id() { return $GLOBALS['blog']; }
 function switch_to_blog( $id ) { $GLOBALS['stack'][] = $GLOBALS['blog']; $GLOBALS['blog'] = $id; }
@@ -47,6 +48,8 @@ function rest_do_request( $request ) {
 		public function get_data() { return $GLOBALS['rows']; }
 	};
 }
+require dirname( __DIR__ ) . '/inc/core/blog-ids.php';
+require dirname( __DIR__, 2 ) . '/extrachill-events/contract.php';
 require dirname( __DIR__ ) . '/inc/cross-site-links/taxonomy-links.php';
 check( 3 === extrachill_get_events_upcoming_count_via_api( 'first', 'artist' )['count'], 'Cold first term resolved.' );
 check( 5 === extrachill_get_events_upcoming_count_via_api( 'second', 'artist' )['count'], 'Second term resolved from bulk.' );

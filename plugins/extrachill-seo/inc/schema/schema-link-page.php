@@ -47,17 +47,9 @@ function ec_seo_emit_link_page_schema( $graph ) {
 	}
 	$artist_id = (int) $owner['object_id'];
 
-	// The artist profile lives on the Artist site, not the serving Link Pages site.
-	switch_to_blog( $artist_blog_id );
-	try {
-		$artist_post = get_post( $artist_id );
-		if ( ! $artist_post || 'artist_profile' !== $artist_post->post_type ) {
-			return $graph;
-		}
-		$artist_permalink = get_permalink( $artist_id );
-		$artist_title     = get_the_title( $artist_id );
-	} finally {
-		restore_current_blog();
+	$identity = ec_get_artist_identity( array( 'profile_id' => $artist_id ) );
+	if ( null === $identity || '' === $identity['permalink'] ) {
+		return $graph;
 	}
 
 	// Build canonical extrachill.link URL from post slug
@@ -67,9 +59,9 @@ function ec_seo_emit_link_page_schema( $graph ) {
 		'@type'      => 'ProfilePage',
 		'@id'        => $link_page_url . '#profilepage',
 		'url'        => $link_page_url,
-		'name'       => $artist_title,
+		'name'       => $identity['name'],
 		'mainEntity' => array(
-			'@id' => $artist_permalink . '#musicgroup',
+			'@id' => $identity['permalink'] . '#musicgroup',
 		),
 	);
 

@@ -17,10 +17,12 @@
 // phpcs:disable Generic.Files.OneObjectStructurePerFile,Universal.Files.SeparateFunctionsFromOO -- File intentionally pairs WP function shims with the test case class.
 
 use ExtraChillEvents\Abilities\EventPerkAbilities;
+use ExtraChillEvents\Abilities\TicketAbilities;
 
 if ( ! class_exists( 'WP_Post' ) ) {
 	final class WP_Post {
 		public $ID          = 0;
+		public $post_author = 0;
 		public $post_title  = '';
 		public $post_type   = 'post';
 		public $post_status = 'publish';
@@ -133,6 +135,30 @@ if ( ! function_exists( 'user_can' ) ) {
 	}
 }
 
+if ( ! function_exists( 'ec_get_artists_for_user' ) ) {
+	function ec_get_artists_for_user( $user_id ) {
+		return $GLOBALS['guest_list_mode_test']['artists'][ $user_id ] ?? array();
+	}
+}
+
+if ( ! function_exists( 'ec_can_manage_artist' ) ) {
+	function ec_can_manage_artist( $user_id, $artist_id ) {
+		return in_array( $artist_id, ec_get_artists_for_user( $user_id ), true );
+	}
+}
+
+if ( ! function_exists( 'ec_can_manage_artist_finances' ) ) {
+	function ec_can_manage_artist_finances( $user_id, $artist_id ) {
+		return in_array( $artist_id, ec_get_artists_for_user( $user_id ), true );
+	}
+}
+
+if ( ! function_exists( 'ec_feature_available' ) ) {
+	function ec_feature_available( $feature, $user_id = null ) {
+		return 'shop' === $feature && (bool) ec_get_artists_for_user( $user_id );
+	}
+}
+
 require_once dirname( __DIR__, 3 ) . '/inc/core/event-management-authority.php';
 require_once dirname( __DIR__, 3 ) . '/inc/admin/event-perks.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/TicketAbilities.php';
@@ -215,6 +241,60 @@ final class GuestListModeTest extends PHPUnit\Framework\TestCase {
 
 	private function set( array $input ) {
 		return $this->abilities->set_event_perk( array( 'event' => (string) self::EVENT_ID ) + $input );
+	}
+
+	/** A submitter can reach ticket setup and save only ticket fields without door or guest list access. */
+	public function test_artist_submitter_gets_ticket_setup_only(): void {
+		// The dedicated RSVP suite and the default suite load different current-user doubles first.
+		$previous_owner_actor                          = $GLOBALS['owner_list_test']['current_user'] ?? null;
+		$previous_test_actor                           = $GLOBALS['test_current_user_id'] ?? null;
+		$previous_import_actor                         = $GLOBALS['artist_import_notification_actor_id'] ?? null;
+		$GLOBALS['owner_list_test']['current_user']     = $this->guest_id;
+		$GLOBALS['test_current_user_id']                = $this->guest_id;
+		$GLOBALS['artist_import_notification_actor_id'] = $this->guest_id;
+		try {
+			$this->assert_artist_submitter_ticket_setup();
+		} finally {
+			$GLOBALS['owner_list_test']['current_user'] = $previous_owner_actor;
+			$GLOBALS['test_current_user_id'] = $previous_test_actor;
+			$GLOBALS['artist_import_notification_actor_id'] = $previous_import_actor;
+		}
+	}
+
+	/** Exercise the route and ability as the submitter. */
+	private function assert_artist_submitter_ticket_setup(): void {
+		get_post( self::EVENT_ID )->post_author = $this->guest_id;
+		update_post_meta( self::EVENT_ID, '_datamachine_submitted_by', $this->guest_id );
+		$GLOBALS['guest_list_mode_test']['user_id'] = $this->guest_id;
+		$GLOBALS['guest_list_mode_test']['artists'][ $this->guest_id ] = array( 21 );
+		$input = array(
+			'event'         => (string) self::EVENT_ID,
+			'ticket_seller' => array( 'type' => 'artist', 'id' => 21 ),
+		);
+
+		$this->assertTrue( extrachill_events_user_can_reach_guest_list_page( self::EVENT_ID, $this->guest_id, 'tickets' ) );
+		$this->assertSame( 'pass_only', extrachill_events_guest_list_page_view( self::EVENT_ID, $this->guest_id, 'setup' ) );
+		$this->assertSame( 'tickets', extrachill_events_guest_list_page_view( self::EVENT_ID, $this->guest_id, 'tickets' ) );
+		$this->assertFalse( extrachill_events_user_can_manage_event( $this->guest_id, self::EVENT_ID ) );
+		$this->assertFalse( extrachill_events_user_can_set_up_event( $this->guest_id, self::EVENT_ID ) );
+		$this->assertSame( 'event_perk_forbidden', $this->abilities->can_manage_event_perk( $input + array( 'enabled' => true ) )->get_error_code() );
+		$this->assertTrue( $this->abilities->can_manage_event_perk( $input ) );
+		$this->assertTrue( $this->abilities->set_event_perk( $input )['success'] );
+		$this->assertSame( $input['ticket_seller'], $this->meta( TicketAbilities::META_KEY )['ticket_seller'] );
+		$this->assertFalse( extrachill_events_perk_enabled( self::EVENT_ID ) );
+
+		// Now the artist sells the show, so they work its door (extrachill#2671),
+		// but setup and the guest list stay with the show's hosts.
+		$this->assertTrue( extrachill_events_user_can_manage_event( $this->guest_id, self::EVENT_ID ) );
+		$this->assertFalse( extrachill_events_user_hosts_event( $this->guest_id, self::EVENT_ID ) );
+		$this->assertFalse( extrachill_events_user_can_set_up_event( $this->guest_id, self::EVENT_ID ) );
+		$this->assertSame( 'door', extrachill_events_guest_list_page_view( self::EVENT_ID, $this->guest_id, 'setup' ) );
+		$this->assertSame( 'event_perk_forbidden', $this->abilities->can_manage_event_perk( $input + array( 'enabled' => true ) )->get_error_code() );
+
+		// A bandmate without finance access is not the seller.
+		$GLOBALS['guest_list_mode_test']['artists'][ $this->guest_id ] = array();
+		$this->assertFalse( extrachill_events_user_can_manage_event( $this->guest_id, self::EVENT_ID ) );
+		$this->assertSame( 'pass_only', extrachill_events_guest_list_page_view( self::EVENT_ID, $this->guest_id, '' ) );
 	}
 
 	// Migration mapping.

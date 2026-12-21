@@ -1,20 +1,16 @@
 <?php
-/** Events screens link to the docs page that explains them. */
+/**
+ * Events screens link to the docs page that explains them.
+ *
+ * @package ExtraChillEvents\Tests
+ */
 
 use PHPUnit\Framework\TestCase;
 
 if ( ! defined( 'ABSPATH' ) ) {
 	define( 'ABSPATH', '/tmp/' );
 }
-if ( ! function_exists( 'trailingslashit' ) ) {
-	function trailingslashit( $value ) { return rtrim( (string) $value, '/\\' ) . '/'; }
-}
-if ( ! function_exists( 'untrailingslashit' ) ) {
-	function untrailingslashit( $value ) { return rtrim( (string) $value, '/\\' ); }
-}
-if ( ! function_exists( 'sanitize_title' ) ) {
-	function sanitize_title( $title ) { return strtolower( trim( preg_replace( '/[^A-Za-z0-9]+/', '-', (string) $title ), '-' ) ); }
-}
+require_once __DIR__ . '/Stubs/wp-stubs.php';
 
 require_once dirname( __DIR__, 3 ) . '/inc/core/docs-links.php';
 
@@ -28,6 +24,11 @@ final class DocsLinksTest extends TestCase {
 
 	public function test_slug_is_sanitized(): void {
 		$this->assertStringEndsWith( '/events-calendar/venue-booking-inquiries', extrachill_events_docs_url( 'Venue Booking Inquiries' ) );
+	}
+
+	/** Shop docs use their own section on the same docs site. */
+	public function test_builds_shop_doc_url(): void {
+		$this->assertStringEndsWith( '/shop/selling-event-tickets', extrachill_events_docs_url( 'selling-event-tickets', 'Shop' ) );
 	}
 
 	/** @dataProvider screen_links */

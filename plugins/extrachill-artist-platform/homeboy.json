@@ -1,6 +1,7 @@
 {
   "auto_cleanup": false,
   "changelog_target": "docs/CHANGELOG.md",
+  "php_version": "8.5",
   "extensions": {
     "wordpress": {
       "database_type": "sqlite",
@@ -12,7 +13,7 @@
         ],
         "phpunit_no_tests": "fail",
         "runtime_wordpress_version": "7.0",
-        "wordpress_runtime_php_version": "8.4",
+        "wordpress_runtime_php_version": "8.5",
         "validation_dependencies": [
           "../extrachill-network",
           "../extrachill-api",
@@ -27,6 +28,12 @@
           "/wordpress/wp-content/plugins/extrachill-artist-platform/tests/support/managed-preload.php"
         ],
         "wp_codebox_extra_plugins": [
+          {
+            "source": "../extrachill-events",
+            "slug": "extrachill-events",
+            "pluginFile": "extrachill-events/contract.php",
+            "activate": false
+          },
           {
             "source": "tests/support/harness-topology",
             "slug": "ec-artist-harness-topology",

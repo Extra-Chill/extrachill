@@ -223,6 +223,92 @@ describe( 'AttendanceButton click', () => {
 		} );
 	} );
 
+	test( 'a ticket click offers one-tap marking without marking automatically', async () => {
+		const mark = jest.fn().mockResolvedValue( { marked: true, count: 1 } );
+		useMarkAttendance.mockReturnValue( { mark, isMarking: false } );
+		await act( async () => {
+			root.render(
+				<AttendanceButton { ...clickProps } timing="ongoing" />
+			);
+		} );
+
+		const ticket = document.createElement( 'a' );
+		ticket.className = 'ticket-button';
+		ticket.href = 'https://tickets.example/show';
+		ticket.target = '_blank';
+		container.before( ticket );
+		try {
+			await act( async () => ticket.click() );
+			expect( ticket.href ).toBe( 'https://tickets.example/show' );
+			expect( mark ).not.toHaveBeenCalled();
+			const button = container.querySelector( 'button' );
+			expect( button.textContent ).toBe( 'Mark me going' );
+
+			await act( async () => button.click() );
+			expect( mark ).toHaveBeenCalledTimes( 1 );
+			expect( mark ).toHaveBeenCalledWith( {
+				eventId: 123,
+				blogId: 7,
+				marked: true,
+				analyticsContext: 'ticket_click',
+			} );
+			expect( button.getAttribute( 'aria-pressed' ) ).toBe( 'true' );
+			expect( container.textContent ).not.toContain(
+				'Got your tickets?'
+			);
+
+			mark.mockResolvedValue( { marked: false, count: 0 } );
+			await act( async () => button.click() );
+			expect( mark ).toHaveBeenLastCalledWith( {
+				eventId: 123,
+				blogId: 7,
+				marked: false,
+			} );
+			await act( async () => ticket.click() );
+			expect( button.textContent ).toBe( 'Going' );
+		} finally {
+			ticket.remove();
+		}
+	} );
+
+	test.each( [
+		[ 'already marked', { initialMarked: true } ],
+		[ 'past', { timing: 'past' } ],
+		[ 'hidden ticket button', { hidden: true } ],
+	] )(
+		'does not prompt when %s',
+		async ( _scenario, { hidden, ...overrides } ) => {
+			const mark = jest.fn();
+			useMarkAttendance.mockReturnValue( { mark, isMarking: false } );
+			await act( async () => {
+				root.render(
+					<AttendanceButton
+						{ ...clickProps }
+						timing="upcoming"
+						{ ...overrides }
+					/>
+				);
+			} );
+
+			const ticket = document.createElement( 'a' );
+			ticket.className = 'ticket-button';
+			ticket.hidden = !! hidden;
+			container.before( ticket );
+			try {
+				await act( async () => ticket.click() );
+				expect( container.textContent ).not.toContain(
+					'Got your tickets?'
+				);
+				expect(
+					container.querySelector( 'button' ).textContent
+				).not.toBe( 'Mark me going' );
+				expect( mark ).not.toHaveBeenCalled();
+			} finally {
+				ticket.remove();
+			}
+		}
+	);
+
 	test( 'dispatches ec:attendance-changed with the server-reconciled marked state after a click', async () => {
 		const mark = jest.fn().mockResolvedValue( {
 			marked: true,

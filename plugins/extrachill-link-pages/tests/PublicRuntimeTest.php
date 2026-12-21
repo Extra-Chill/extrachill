@@ -8,7 +8,7 @@ final class PublicRuntimeTest extends TestCase {
 		$GLOBALS['ec_test']['blogs'][4]['posts'][40] = (object) array( 'ID' => 40, 'post_type' => 'ec_link_page', 'post_status' => 'publish', 'post_title' => 'Legacy Page', 'post_name' => 'legacy-page' );
 		$GLOBALS['ec_test']['blogs'][4]['posts'][20] = (object) array( 'ID' => 20, 'post_type' => 'profile', 'post_status' => 'publish', 'post_title' => 'Legacy Owner', 'post_name' => 'legacy-owner' );
 		$GLOBALS['ec_test']['blogs'][7]['terms'][30] = (object) array( 'term_id' => 30, 'taxonomy' => 'place' );
-		$GLOBALS['wp_query'] = (object) array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true );
+		$GLOBALS['wp_query'] = new EcTestQuery( array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true ) );
 		unset( $_SERVER['HTTP_HOST'], $_SERVER['SERVER_NAME'], $_SERVER['REQUEST_URI'], $_SERVER['QUERY_STRING'] );
 	}
 
@@ -504,7 +504,7 @@ final class PublicRuntimeTest extends TestCase {
 		$_SERVER['HTTP_HOST']   = 'extrachill.link';
 		$_SERVER['REQUEST_URI'] = '/wp-sitemap.xml';
 		$GLOBALS['ec_test']['query_vars']['sitemap'] = 'index';
-		$GLOBALS['wp_query'] = (object) array( 'posts' => array(), 'query_vars' => array(), 'is_404' => false );
+		$GLOBALS['wp_query'] = new EcTestQuery( array( 'posts' => array(), 'query_vars' => array(), 'is_404' => false ) );
 		$redirects = array();
 		$capture   = static function ( $terminate, $url ) use ( &$redirects ) {
 			$redirects[] = $url;
@@ -522,7 +522,7 @@ final class PublicRuntimeTest extends TestCase {
 		// home, so is_home() stayed true and analytics skipped view tracking.
 		$_SERVER['HTTP_HOST']   = 'extrachill.link';
 		$_SERVER['REQUEST_URI'] = '/legacy-page/';
-		$GLOBALS['wp_query']    = (object) array( 'posts' => array(), 'query_vars' => array(), 'is_404' => false, 'is_home' => true, 'is_archive' => true );
+		$GLOBALS['wp_query']    = new EcTestQuery( array( 'posts' => array(), 'query_vars' => array(), 'is_404' => false, 'is_home' => true, 'is_archive' => true ) );
 		ec_resolve_link_page_public_query();
 		$this->assertTrue( $GLOBALS['wp_query']->is_singular );
 		$this->assertFalse( $GLOBALS['wp_query']->is_home );
@@ -553,22 +553,58 @@ final class PublicRuntimeTest extends TestCase {
 		$this->assertFalse( ec_prevent_link_page_public_canonical_redirect( 'redirect', 'request' ) );
 
 		$GLOBALS['ec_test']['blogs'][4]['posts'][40]->post_name = 'extra-chill';
-		$GLOBALS['wp_query'] = (object) array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true );
+		$GLOBALS['wp_query'] = new EcTestQuery( array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true ) );
 		$_SERVER['REQUEST_URI'] = '/';
 		ec_resolve_link_page_public_query();
 		$this->assertSame( 40, $GLOBALS['wp_query']->queried_object_id );
 		$GLOBALS['ec_test']['blogs'][4]['posts'][40]->post_name = 'legacy-page';
 
-		$GLOBALS['wp_query'] = (object) array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true );
 		$_SERVER['HTTP_HOST'] = 'www.extrachill.link';
-		$_SERVER['REQUEST_URI'] = '/missing/';
-		ec_resolve_link_page_public_query();
-		$this->assertSame( array( 'https://extrachill.link/', 301, false ), $GLOBALS['ec_test']['redirect'] );
+		foreach ( array( '/missing/', '/missing/tab/' ) as $path ) {
+			$_SERVER['REQUEST_URI'] = $path;
+			$GLOBALS['wp_query']    = new EcTestQuery(
+				array(
+					'posts'         => array(),
+					'query_vars'    => array(),
+					'is_404'        => false,
+					'is_home'       => true,
+					'is_front_page' => true,
+				)
+			);
+			unset( $GLOBALS['ec_test']['redirect'], $GLOBALS['ec_test']['status'] );
+			ec_resolve_link_page_public_query();
+			$this->assertArrayNotHasKey( 'redirect', $GLOBALS['ec_test'], $path );
+			$this->assertSame( 404, $GLOBALS['ec_test']['status'], $path );
+			$this->assertTrue( $GLOBALS['wp_query']->is_404, $path );
+			$this->assertFalse( $GLOBALS['wp_query']->is_home, $path );
+			$this->assertFalse( $GLOBALS['wp_query']->is_front_page, $path );
+		}
 
 		unset( $GLOBALS['ec_test']['redirect'] );
 		$_SERVER['REQUEST_URI'] = '/extra-chill/';
 		ec_resolve_link_page_public_query();
 		$this->assertSame( array( 'https://extrachill.link/', 301, false ), $GLOBALS['ec_test']['redirect'] );
+	}
+
+	public function test_unknown_slug_delegates_to_query_set_404(): void {
+		$_SERVER['HTTP_HOST']   = 'extrachill.link';
+		$_SERVER['REQUEST_URI'] = '/missing/';
+		$query                 = new class() {
+			public $is_home = true;
+			public $is_404  = false;
+
+			public function set_404() {
+				$this->is_home = false;
+				$this->is_404  = true;
+				do_action( 'set_404', $this );
+			}
+		};
+		$GLOBALS['wp_query'] = $query;
+
+		ec_resolve_link_page_public_query();
+
+		$this->assertContains( array( 'set_404', array( $query ) ), $GLOBALS['ec_test']['fired_actions'] ?? array() );
+		$this->assertSame( 404, $GLOBALS['ec_test']['status'] );
 	}
 
 	public function test_resolved_public_query_sets_truthful_singular_post_contract(): void {

@@ -2,8 +2,7 @@
 // phpcs:disable -- Test doubles and WordPress/WooCommerce stubs.
 /** Seller order emails: artists directly, venues and promoters through Events. */
 namespace {
-	function get_userdata( $id ) { return (object) array( 'user_email' => "user$id@example.com" ); }
-	function ec_get_linked_members( $id ) { return array( get_userdata( 4 ), get_userdata( 4 ), get_userdata( 5 ) ); }
+	function get_userdata( $id ) { return (object) array( 'ID' => $id, 'user_email' => "user$id@example.com" ); }
 	if ( ! function_exists( 'esc_html' ) ) { function esc_html( $text ) { return htmlspecialchars( (string) $text ); } }
 	function ec_send_email( $data ) { $GLOBALS['notification_mail'][] = $data; }
 	// Products registered in `$GLOBALS['test_wc_products']` (Buy now tests) win.
@@ -17,6 +16,7 @@ namespace {
 		public function get_width() { return $GLOBALS['test_product_dims'][ $this->id ]['width'] ?? ''; }
 		public function get_height() { return $GLOBALS['test_product_dims'][ $this->id ]['height'] ?? ''; }
 	}; }
+	require_once dirname( __DIR__, 2 ) . '/extrachill-artist-platform/contract.php';
 	// Reuse existing suite WordPress doubles when this file runs alone.
 	require_once __DIR__ . '/SellerCommerceTest.php';
 	require_once __DIR__ . '/TicketTest.php';
@@ -35,6 +35,19 @@ namespace {
 			$GLOBALS['notification_order_meta'] = array();
 			$GLOBALS['test_site_options']   = $GLOBALS['test_blog_options'] = array();
 			$GLOBALS['test_options']        = $GLOBALS['test_post_meta'] = array();
+			$GLOBALS['test_posts'][9] = (object) array(
+				'ID' => 9, 'post_title' => 'The Band', 'post_name' => 'the-band',
+				'post_type' => 'artist_profile', 'post_status' => 'publish',
+			);
+			// Users 4 and 5 own artist 9; user 6 is a bandmate without finance access.
+			$GLOBALS['test_artist_members']   = array( 4 => array( 9 ), 5 => array( 9 ), 6 => array( 9 ) );
+			$GLOBALS['test_artist_bandmates'] = array( 6 => array( 9 ) );
+			// Artist 9's network roster; user 7 was revoked and user 8 belongs to another artist.
+			$GLOBALS['test_team_selects'] = array();
+			$GLOBALS['test_team_rows']    = array();
+			foreach ( array( array( 4, 9, 'active' ), array( 5, 9, 'active' ), array( 6, 9, 'active' ), array( 7, 9, 'revoked' ), array( 8, 10, 'active' ) ) as list( $user, $artist, $status ) ) {
+				$GLOBALS['test_team_rows'][] = array( 'team_type' => 'artist', 'artist_id' => $artist, 'user_id' => $user, 'status' => $status );
+			}
 			$GLOBALS['test_owner_callback'] = static function ( $site, $method, $route, $args ) {
 				if ( str_contains( $route, 'get-commerce-seller' ) ) {
 					return array( 'type' => $args['query']['input']['type'], 'id' => 77, 'name' => 'Lo-Fi' );
@@ -45,6 +58,10 @@ namespace {
 				}
 				return new WP_Error( 'unexpected', $route );
 			};
+		}
+		protected function tearDown(): void {
+			// Other suites derive the roster from `test_artist_members`.
+			unset( $GLOBALS['test_team_rows'], $GLOBALS['test_posts'][9] );
 		}
 		private function notify( array $types, $fee_minor = '' ): array {
 			$items = array();
@@ -87,10 +104,37 @@ namespace {
 			$this->assertSame( array(), $GLOBALS['test_blog_stack'] );
 			return $GLOBALS['notification_mail'];
 		}
-		public function test_artist_roster_is_unchanged(): void {
+		public function test_artist_order_mail_goes_only_to_members_with_finance_access(): void {
 			$mail = $this->notify( array( 'artist' ) );
-			$this->assertSame( array( 'user4@example.com', 'user5@example.com' ), array_column( $mail, 'to' ) );
+			$this->assertSame( array( 'user4@example.com', 'user5@example.com' ), array_column( $mail, 'to' ), 'The bandmate without finance access gets no sales mail.' );
 			$this->assertSame( 'https://shop.extrachill.com/manage/?seller=artist:9', $mail[0]['context']['cta_url'] );
+		}
+		public function test_artist_recipients_resolve_without_artist_platform_loaded(): void {
+			// Shop runs on its own blog, where extrachill-artist-platform is not
+			// active; only its contract is available (extrachill#2707).
+			$this->assertFalse( defined( 'EXTRACHILL_ARTIST_PLATFORM_VERSION' ) );
+			$GLOBALS['test_artist_members'][7] = array( 9 );
+			$GLOBALS['test_artist_members'][8] = array( 10 );
+			$data = extrachill_shop_get_artist_notification_data( 9 );
+			$this->assertSame( array( 'user4@example.com', 'user5@example.com' ), $data['recipients'] );
+			$this->assertSame( 'The Band', $data['name'] );
+			$GLOBALS['test_posts'][9]->post_status = 'draft';
+			$this->assertSame( array(), extrachill_shop_get_artist_finance_recipients( 9 ) );
+			$this->assertSame( array( array( 'artist', array( 'term' => 9, 'status' => 'active' ) ) ), $GLOBALS['test_team_selects'] );
+			$this->assertSame( array(), $GLOBALS['test_blog_stack'] );
+		}
+		public function test_artist_with_no_finance_member_resolves_empty(): void {
+			$GLOBALS['test_artist_bandmates'] = array( 4 => array( 9 ), 5 => array( 9 ), 6 => array( 9 ) );
+			$log = ini_get( 'error_log' );
+			$file = tempnam( sys_get_temp_dir(), 'ec-shop-log' );
+			ini_set( 'error_log', $file );
+			try {
+				$this->assertSame( array(), extrachill_shop_get_artist_notification_data( 9 )['recipients'] );
+			} finally {
+				ini_set( 'error_log', (string) $log );
+			}
+			$this->assertStringContainsString( 'seller notification has no recipients (artist 9)', (string) file_get_contents( $file ) );
+			unlink( $file );
 		}
 		private function events_message( $index = 0 ) {
 			list( $site, $args ) = $GLOBALS['notification_events'][ $index ];

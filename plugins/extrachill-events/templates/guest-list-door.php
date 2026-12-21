@@ -211,6 +211,7 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 			<p class="notice notice-error" role="alert" hidden data-door-walk-up-result data-wp-bind--hidden="!context.doorWalkUpError" data-wp-text="context.doorWalkUpMessage"></p>
 		<?php endif; ?>
 	</header>
+	<p><a href="<?php echo esc_url( extrachill_events_docs_url( 'working-the-door' ) ); ?>" data-ec-track="docs-help-working-the-door"><?php esc_html_e( 'How does this work?', 'extrachill-events' ); ?></a></p>
 
 	<?php if ( empty( $door_rows ) ) : ?>
 		<?php if ( $has_guest_list ) : ?>
@@ -323,7 +324,7 @@ $door_check_icon = '<svg class="ec-door-list__check-icon" width="16" height="16"
 									<button type="button" class="button-success button-medium ec-door-list__redeem" <?php echo $door_target; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped above. ?><?php echo $door_in_style; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static attribute. ?> data-wp-on--click="actions.redeemDoorRow" data-wp-bind--disabled="context.busy" data-wp-style--display="context.redeemDisplay"><?php esc_html_e( 'Check in', 'extrachill-events' ); ?></button>
 									<button type="button" class="button-success button-medium ec-door-list__checked-in" disabled<?php echo $door_out_style; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Static attribute. ?> data-wp-style--display="context.checkedDisplay" data-wp-bind--title="context.checkedTitle"><?php esc_html_e( 'Checked in', 'extrachill-events' ); ?></button>
 									<button type="button" class="button-secondary button-medium" data-door-undo<?php echo empty( $door_row_ctx['undoDisplay'] ) ? '' : ' style="display:none"'; ?> data-wp-on--click="actions.undoDoorRow" data-wp-bind--disabled="context.busy" data-wp-style--display="context.undoDisplay"><?php esc_html_e( 'Undo', 'extrachill-events' ); ?></button>
-									<?php if ( ! $door_row['checked_in'] && ! $is_attendee && empty( $door_row['owner_list'] ) ) : ?>
+									<?php if ( ! $door_row['checked_in'] && ! $is_attendee && empty( $door_row['owner_list'] ) && ! isset( $door_row['order_reference'] ) ) : ?>
 										<?php $guest_name = (string) ( $door_row['guest_name'] ?? '' ); ?>
 										<details class="ec-door-list__menu">
 											<summary aria-label="<?php /* translators: %s: guest name. */ echo esc_attr( sprintf( __( 'More for %s', 'extrachill-events' ), '' !== $guest_name ? $guest_name : __( 'this guest', 'extrachill-events' ) ) ); ?>"><?php esc_html_e( 'More', 'extrachill-events' ); ?></summary>

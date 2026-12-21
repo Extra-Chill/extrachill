@@ -26,7 +26,9 @@ function extrachill_shop_single_seller( array $product_ids ) {
 }
 
 function extrachill_shop_validate_add_to_cart( $valid, $product_id ) {
-	$ids    = array_column( WC()->cart ? WC()->cart->get_cart() : array(), 'product_id' );
+	/** @var WC_Cart|null $cart WooCommerce does not initialize the cart on every request. */
+	$cart   = WC()->cart;
+	$ids    = array_column( $cart ? $cart->get_cart() : array(), 'product_id' );
 	$ids[]  = $product_id;
 	$result = extrachill_shop_single_seller( $ids );
 	if ( is_wp_error( $result ) ) {
@@ -38,10 +40,12 @@ function extrachill_shop_validate_add_to_cart( $valid, $product_id ) {
 add_filter( 'woocommerce_add_to_cart_validation', 'extrachill_shop_validate_add_to_cart', 10, 2 );
 
 function extrachill_shop_validate_cart_at_checkout() {
-	if ( ! WC()->cart ) {
+	/** @var WC_Cart|null $cart WooCommerce does not initialize the cart on every request. */
+	$cart = WC()->cart;
+	if ( ! $cart ) {
 		return;
 	}
-	$seller = extrachill_shop_single_seller( array_column( WC()->cart->get_cart(), 'product_id' ) );
+	$seller = extrachill_shop_single_seller( array_column( $cart->get_cart(), 'product_id' ) );
 	if ( is_wp_error( $seller ) ) {
 		wc_add_notice( $seller->get_error_message(), 'error' );
 	} elseif ( $seller && ! extrachill_shop_seller_can_receive_payments( $seller ) ) {
@@ -150,7 +154,11 @@ function extrachill_shop_start_merch_checkout( $order ) {
 		$data['shipping_address_collection'] = array( 'allowed_countries' => extrachill_shop_shipping_countries() );
 	}
 	// A new key per attempt: Stripe would otherwise replay a Session expired above.
-	$options = array( 'idempotency_key' => 'ec-merch-' . $order->get_id() . '-' . count( $sessions ) . '-' . hash( 'sha256', wp_json_encode( array( $account, $data ) ) ) );
+	$encoded = wp_json_encode( array( $account, $data ) );
+	if ( false === $encoded ) {
+		return new WP_Error( 'merch_checkout_failed', 'Checkout failed. Please try again.' );
+	}
+	$options = array( 'idempotency_key' => 'ec-merch-' . $order->get_id() . '-' . count( $sessions ) . '-' . hash( 'sha256', $encoded ) );
 	if ( $account ) {
 		$options['stripe_account']                             = $account;
 		$data['payment_intent_data']['application_fee_amount'] = $fee;
@@ -324,6 +332,31 @@ function extrachill_shop_stripe_account_options( $account ) {
 }
 
 /**
+ * Read a PaymentIntent on the account that owns it.
+ *
+ * @param string $intent PaymentIntent ID.
+ * @param string $account Connected account ID.
+ * @param array  $expand Stripe fields to expand.
+ * @return \Stripe\PaymentIntent|WP_Error
+ */
+function extrachill_shop_retrieve_payment_intent( string $intent, string $account, array $expand = array() ) {
+	if ( '' === $intent ) {
+		return new WP_Error( 'stripe_payment_intent_missing', 'No Stripe PaymentIntent to verify.', array( 'status' => 409 ) );
+	}
+	try {
+		return \Stripe\PaymentIntent::retrieve(
+			array(
+				'id'     => $intent,
+				'expand' => $expand,
+			),
+			extrachill_shop_stripe_account_options( $account )
+		);
+	} catch ( \Exception $e ) {
+		return new WP_Error( 'stripe_payment_intent_lookup_failed', 'Could not verify the Stripe PaymentIntent.', array( 'status' => 502 ) );
+	}
+}
+
+/**
  * Expire the order's latest Session before starting another one.
  *
  * A buyer who comes back to checkout must not be able to pay an older
@@ -379,12 +412,13 @@ function extrachill_shop_checkout_session_expires_at() {
  */
 function extrachill_shop_get_session_order( $session, $account, $kind = 'extrachill_merch' ) {
 	/** @var WC_Order|false $order Session metadata names an order, never a refund. */
-	$order    = wc_get_order( (int) ( $session->metadata->order_id ?? 0 ) );
-	$sessions = $order ? extrachill_shop_order_checkout_sessions( $order ) : array();
-	$is_kind  = $order && ( EXTRACHILL_SHOP_TICKET_KIND === $kind
+	$order      = wc_get_order( (int) ( $session->metadata->order_id ?? 0 ) );
+	$sessions   = $order ? extrachill_shop_order_checkout_sessions( $order ) : array();
+	$is_kind    = $order && ( EXTRACHILL_SHOP_TICKET_KIND === $kind
 		? extrachill_shop_order_is_ticket( $order )
 		: 'extrachill_stripe_checkout' === $order->get_payment_method() );
-	if ( ! $is_kind || ! array_key_exists( (string) $session->id, $sessions ) || (string) $sessions[ $session->id ] !== (string) $account ) {
+	$session_id = (string) ( $session->id ?? '' );
+	if ( ! $is_kind || ! array_key_exists( $session_id, $sessions ) || (string) $sessions[ $session_id ] !== (string) $account ) {
 		$prefix = EXTRACHILL_SHOP_TICKET_KIND === $kind ? 'ticket' : 'merch';
 		return new WP_Error( $prefix . '_account_mismatch', 'Unknown ' . $prefix . ' order or account.', array( 'status' => 409 ) );
 	}
@@ -400,7 +434,7 @@ function extrachill_shop_get_session_order( $session, $account, $kind = 'extrach
  * @return true|WP_Error
  */
 function extrachill_shop_fulfil_merch_session( $session, $account ) {
-	if ( 'paid' !== $session->payment_status ) {
+	if ( 'paid' !== ( $session->payment_status ?? '' ) ) {
 		return true;
 	}
 	$order = extrachill_shop_get_session_order( $session, $account );
@@ -415,10 +449,11 @@ function extrachill_shop_fulfil_merch_session( $session, $account ) {
 		extrachill_shop_copy_session_buyer_to_order( $session, $order );
 	}
 	// Refunds go to the account that holds the paid charge.
+	$intent = (string) ( $session->payment_intent ?? '' );
 	$order->update_meta_data( '_extrachill_stripe_account', (string) $account );
-	$order->update_meta_data( '_extrachill_payment_intent', $session->payment_intent );
+	$order->update_meta_data( '_extrachill_payment_intent', $intent );
 	// Processing first, so the seller is notified as for any paid order.
-	$order->payment_complete( $session->payment_intent );
+	$order->payment_complete( $intent );
 	if ( $in_person ) {
 		// Nothing to ship or label: the seller hands it over at the sale.
 		$order->update_status( 'completed', 'Paid in person; handed over by the seller. No shipping or label.' );
@@ -449,14 +484,15 @@ function extrachill_shop_close_checkout_session( $session, $account, $outcome, $
 	if ( is_wp_error( $order ) ) {
 		return $order;
 	}
-	$sessions = extrachill_shop_order_checkout_sessions( $order );
-	if ( (string) array_key_last( $sessions ) !== (string) $session->id || $order->is_paid() || ! $order->has_status( array( 'pending', 'failed' ) ) ) {
+	$sessions   = extrachill_shop_order_checkout_sessions( $order );
+	$session_id = (string) ( $session->id ?? '' );
+	if ( (string) array_key_last( $sessions ) !== $session_id || $order->is_paid() || ! $order->has_status( array( 'pending', 'failed' ) ) ) {
 		return true;
 	}
 	if ( 'failed' === $outcome ) {
-		$order->update_status( 'failed', 'The Stripe payment failed after checkout (Session ' . $session->id . ').' );
+		$order->update_status( 'failed', 'The Stripe payment failed after checkout (Session ' . $session_id . ').' );
 	} else {
-		$order->update_status( 'cancelled', 'The Stripe Checkout Session expired before payment (Session ' . $session->id . ').' );
+		$order->update_status( 'cancelled', 'The Stripe Checkout Session expired before payment (Session ' . $session_id . ').' );
 	}
 	return true;
 }
@@ -480,7 +516,7 @@ function extrachill_shop_find_order_by_payment_intent( string $intent, $account 
 			'meta_value' => $intent, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_value -- One indexed lookup per webhook.
 		)
 	);
-	$order  = $orders ? $orders[0] : null;
+	$order  = is_array( $orders ) ? ( $orders[0] ?? null ) : null;
 	if ( ! $order || (string) $order->get_meta( '_extrachill_stripe_account' ) !== (string) $account ) {
 		return null;
 	}
@@ -508,7 +544,7 @@ function extrachill_shop_find_merch_order_by_payment_intent( string $intent, $ac
  *
  * @param object $dispute Stripe dispute.
  * @param string $account Connected account the charge is on.
- * @return true|WP_Error
+ * @return true
  */
 function extrachill_shop_merch_charge_disputed( $dispute, $account ) {
 	$order = extrachill_shop_find_merch_order_by_payment_intent( (string) ( $dispute->payment_intent ?? '' ), $account );

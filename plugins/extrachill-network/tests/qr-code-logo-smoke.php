@@ -31,7 +31,7 @@ imagesavealpha( $fixture, true );
 imagefilter( $fixture, IMG_FILTER_NEGATE );
 $brand_logo = $content_dir . '/uploads/2023/04/extra-chill-logo-no-bg.png';
 imagepng( $fixture, $brand_logo );
-imagedestroy( $fixture );
+unset( $fixture );
 copy( $brand_logo, $content_dir . '/uploads/2026/12/partner.png' );
 copy( $brand_logo, $content_dir . '/private/secret.png' );
 file_put_contents( $content_dir . '/uploads/2026/12/not-an-image.png', 'plain text' );

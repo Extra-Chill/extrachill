@@ -1,17 +1,43 @@
 {
   "$comment": "Read read-only from production via `wp site list --fields=blog_id,url,domain,path` on extrachill.com, 2026-09-23. Blog IDs are NOT reproduced in the disposable rig: WordPress assigns new sequential blog IDs to wp_insert_site() in a fresh install, so every part of this rig matches sites by domain, never by blog ID. `install` is subdomain per wp-config.php SUBDOMAIN_INSTALL=true; extrachill.link is a distinct core multisite domain, exactly as in production, which runs no sunrise.php drop-in (#1705) (see NETWORK-ARCHITECTURE.MD spike notes on extrachill-network#223).",
+  "probesComment": "Deploy-gate deep probes (extrachill#2715). Besides its homepage, the gate probes every path in a site's `probes` list anonymously, after gate/seed.php creates the fixture each path renders. `id` names the template in evidence; `expect` is an optional CSS selector that must exist (proving the template rendered, not a 404 or a redirect elsewhere). Every probe also asserts no page errors, no critical-error screen and no `body.error404`. Keep paths in sync with gate/seed.php; tests/gate-probes.test.mjs enforces it.",
   "install": "subdomain",
   "sites": [
-    { "domain": "extrachill.com", "path": "/", "title": "Extra Chill", "primary": true, "productionBlogId": 1 },
-    { "domain": "community.extrachill.com", "path": "/", "title": "Extra Chill Community", "productionBlogId": 2 },
-    { "domain": "shop.extrachill.com", "path": "/", "title": "Extra Chill Shop", "productionBlogId": 3 },
-    { "domain": "artist.extrachill.com", "path": "/", "title": "Extra Chill Artist Platform", "productionBlogId": 4 },
-    { "domain": "events.extrachill.com", "path": "/", "title": "Extra Chill Events", "productionBlogId": 7 },
-    { "domain": "newsletter.extrachill.com", "path": "/", "title": "Extra Chill Newsletter", "productionBlogId": 9 },
-    { "domain": "docs.extrachill.com", "path": "/", "title": "Extra Chill Docs", "productionBlogId": 10 },
-    { "domain": "wire.extrachill.com", "path": "/", "title": "Extra Chill News Wire", "productionBlogId": 11 },
-    { "domain": "studio.extrachill.com", "path": "/", "title": "Extra Chill Studio", "productionBlogId": 12 },
-    { "domain": "extrachill.link", "path": "/", "title": "Extra Chill Link Pages", "productionBlogId": 13, "expectedHomepageStatus": [200, 404], "expectedHomepageStatusNote": "extrachill-artist-platform renders extrachill.link's homepage through its link-page routing, which requires a provisioned link page (an artist claiming the root slug) to return 200 -- exactly like production 404s an unclaimed slug. A brand-new disposable site with no seeded link-page content 404s on '/' by design, not by rig defect; verified live via `homeboy rig up` on 2026-09-23." },
-    { "domain": "auth.extrachill.com", "path": "/", "title": "Extra Chill Auth", "productionBlogId": 14 }
+    { "domain": "extrachill.com", "path": "/", "title": "Extra Chill", "primary": true, "productionBlogId": 1, "probes": [
+      { "id": "single-post", "path": "/gate-probe-post/", "expect": "body.single-post" }
+    ] },
+    { "domain": "community.extrachill.com", "path": "/", "title": "Extra Chill Community", "productionBlogId": 2, "probes": [
+      { "id": "community-topic", "path": "/t/gate-probe-topic/" }
+    ] },
+    { "domain": "shop.extrachill.com", "path": "/", "title": "Extra Chill Shop", "productionBlogId": 3, "probes": [
+      { "id": "page", "path": "/gate-probe/", "expect": "body.page" }
+    ] },
+    { "domain": "artist.extrachill.com", "path": "/", "title": "Extra Chill Artist Platform", "productionBlogId": 4, "probes": [
+      { "id": "artist-profile", "path": "/artists/gate-probe-band/", "expect": "body.single-artist_profile" }
+    ] },
+    { "domain": "events.extrachill.com", "path": "/", "title": "Extra Chill Events", "productionBlogId": 7, "probes": [
+      { "id": "single-event", "path": "/events/gate-probe-show/", "expect": "body.single-data_machine_events" },
+      { "id": "venue", "path": "/venue/gate-probe-room/", "expect": "body.tax-venue" },
+      { "id": "artist-archive", "path": "/artist/gate-probe-band/", "expect": "body.tax-artist" },
+      { "id": "city", "path": "/location/usa/south-carolina/charleston/", "expect": "body.tax-location" }
+    ] },
+    { "domain": "newsletter.extrachill.com", "path": "/", "title": "Extra Chill Newsletter", "productionBlogId": 9, "probes": [
+      { "id": "page", "path": "/gate-probe/", "expect": "body.page" }
+    ] },
+    { "domain": "docs.extrachill.com", "path": "/", "title": "Extra Chill Docs", "productionBlogId": 10, "probes": [
+      { "id": "page", "path": "/gate-probe/", "expect": "body.page" }
+    ] },
+    { "domain": "wire.extrachill.com", "path": "/", "title": "Extra Chill News Wire", "productionBlogId": 11, "probes": [
+      { "id": "page", "path": "/gate-probe/", "expect": "body.page" }
+    ] },
+    { "domain": "studio.extrachill.com", "path": "/", "title": "Extra Chill Studio", "productionBlogId": 12, "probes": [
+      { "id": "page", "path": "/gate-probe/", "expect": "body.page" }
+    ] },
+    { "domain": "extrachill.link", "path": "/", "title": "Extra Chill Link Pages", "productionBlogId": 13, "expectedHomepageStatus": [200, 404], "expectedHomepageStatusNote": "extrachill-artist-platform renders extrachill.link's homepage through its link-page routing, which requires a provisioned link page (an artist claiming the root slug) to return 200 -- exactly like production 404s an unclaimed slug. A brand-new disposable site with no seeded link-page content 404s on '/' by design, not by rig defect; verified live via `homeboy rig up` on 2026-09-23.", "probes": [
+      { "id": "link-page", "path": "/gate-probe-band/", "expect": "body.extrch-link-page" }
+    ] },
+    { "domain": "auth.extrachill.com", "path": "/", "title": "Extra Chill Auth", "productionBlogId": 14, "probes": [
+      { "id": "page", "path": "/gate-probe/", "expect": "body.page" }
+    ] }
   ]
 }

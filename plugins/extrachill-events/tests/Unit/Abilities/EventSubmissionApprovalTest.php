@@ -116,6 +116,15 @@ namespace {
 	function get_the_title( $id ) {
 		return get_post( $id )->post_title;
 	}
+	function get_site_option( $name, $default = false ) {
+		return $default;
+	}
+	function wp_salt( $scheme ) {
+		return 'unit-test-salt';
+	}
+	function add_option( $name, $value, $deprecated, $autoload ) {
+		$GLOBALS['review_options'][ $name ] ??= $value;
+	}
 	function get_option( $name, $default = false ) {
 		return 'admin_email' === $name ? 'admin@example.test' : ( $GLOBALS['review_options'][ $name ] ?? $default );
 	}
@@ -392,9 +401,12 @@ namespace {
 					return true;
 				}
 			};
+			$GLOBALS['review_meta'][1]['_datamachine_event_source'] = 'event_submission';
 			$this->configureBot();
 			do_action( 'datamachine_pending_action_resolved', $action, $decision, 'system_task:6' );
 			$this->assertSame( 'trash', get_post( 1 )->post_status );
+			$key = '_extrachill_events_rejected_' . hash_hmac( 'sha256', 'fan@example.test', 'unit-test-salt' );
+			$this->assertSame( 1, get_option( $key ) );
 			get_post( 1 )->post_status = 'publish';
 			do_action( 'datamachine_pending_action_resolved', $action, $decision, 'system_task:6' );
 			$this->assertSame( 'publish', get_post( 1 )->post_status );

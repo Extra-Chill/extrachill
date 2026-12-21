@@ -12,7 +12,7 @@ There are two ways in.
 
 ### Claim Your Venue
 
-If your venue is already listed on the [Events Calendar](https://events.extrachill.com/), you can claim it.
+If your venue is already listed on the [Events Calendar](https://events.extrachill.com/), open its page. The page has a prominent **Own or manage this venue?** box with the next step for claiming or managing it. If you're a venue owner or staff member, choose **Claim or request access**. You'll need an account; if you're signed out, choose **Sign in to claim or manage** first. You can also open [Venue settings](https://events.extrachill.com/venue-settings) to claim a venue.
 
 1. Log in and open [Venue settings](https://events.extrachill.com/venue-settings).
 2. Under **Claim your venue**, choose your venue from the list.
@@ -111,7 +111,7 @@ Edit your venue's Link Page: one simple page with all your links that you can sh
 
 ### Tickets
 
-Set up paid tickets for a show on its **Ticket setup** page: tap **Guest / Attendee Check-In**, then **Setup**, open **Guest list settings**, and tap **Ticket setup**, or use **Ticket settings** next to the show in the Tickets tab. Choose **Enable tickets**, set the total number of tickets (enter 0 to use the guest list limit), add one or more ticket types with prices and quantities, and choose a seller. Ticket prices include tax, and the seller is responsible for tax. Only people who can manage the seller's money can choose that seller or view ticket sales and buyer details. The seller must finish payment setup before tickets can go on sale. Ticket sales are available to eligible venue teams; the Tickets tab shows sales for your shows. See [Working the Door](working-the-door.md) for the door ticket code and sales report, and [Hosting a Guest List](hosting-a-guest-list.md) for guest list settings.
+Set up paid tickets for a show on its **Ticket setup** page: tap **Guest / Attendee Check-In**, then **Setup**, open **Guest list settings**, and tap **Ticket setup**, or use **Ticket settings** next to the show in the Tickets tab. Choose **Enable tickets**, set the total number of tickets (enter 0 to use the guest list limit), add one or more ticket types with prices and quantities, and choose a seller. Ticket prices must be above zero; for free entry, use the guest list instead of tickets. Ticket prices include tax, and the seller is responsible for tax. Only people who can manage the seller's money can choose that seller or view ticket sales and buyer details. Artist members need finance access to sell as the artist or see its ticket sales; a manager with finance access can grant that access in **Profile Managers**. The seller must finish payment setup before tickets can go on sale. Ticket buyers see the ticket subtotal, service fee, and total before paying. Ticket sales are available to eligible venue teams; the Tickets tab shows sales for your shows. Turning sales off while paid tickets exist stops new sales but keeps those tickets valid and does not refund anyone. From the Tickets tab, refund an order only before anyone on it checks in. **Show cancelled? Refund everyone** stops ticket sales and refunds orders that have not checked in; orders with someone checked in are not refunded. This cannot be undone, and ticket sales cannot reopen for a cancelled show. See [Working the Door](working-the-door.md) for the door ticket code and sales report, and [Hosting a Guest List](hosting-a-guest-list.md) for guest list settings.
 
 ## Guest Lists for Your Venue
 

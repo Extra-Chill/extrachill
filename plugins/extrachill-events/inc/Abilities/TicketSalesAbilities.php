@@ -2,7 +2,8 @@
 /**
  * Ticket sales for a seller: shows, orders and refund eligibility.
  *
- * Read side of the venue/promoter Tickets tab. Events owns passes and ticket
+ * Read side of the venue/promoter Tickets tab and the artist ticket sales
+ * page (extrachill#2671). Events owns passes and ticket
  * settings; money and refunds stay with Shop (`extrachill/refund-ticket-order`).
  *
  * @package ExtraChillEvents\Abilities
@@ -33,13 +34,22 @@ class TicketSalesAbilities {
 	private $sellers;
 
 	/**
+	 * Data Machine Events' event update path, fn( array $update ): array|\WP_Error.
+	 *
+	 * @var callable
+	 */
+	private $updater;
+
+	/**
 	 * Construct the ability registrar.
 	 *
 	 * @param CommerceSellerAbilities|null $sellers  Seller resolver.
 	 * @param bool                         $register Hook registration (false in tests).
+	 * @param callable|null                $updater  Event update path; defaults to Data Machine Events.
 	 */
-	public function __construct( ?CommerceSellerAbilities $sellers = null, bool $register = true ) {
+	public function __construct( ?CommerceSellerAbilities $sellers = null, bool $register = true, ?callable $updater = null ) {
 		$this->sellers = $sellers ? $sellers : new CommerceSellerAbilities( null, false );
+		$this->updater = $updater ?? array( self::class, 'data_machine_update' );
 		if ( $register ) {
 			add_action( 'wp_abilities_api_init', array( $this, 'register' ) );
 		}
@@ -52,14 +62,14 @@ class TicketSalesAbilities {
 			'extrachill/list-seller-ticket-sales',
 			array(
 				'label'               => __( 'List Seller Ticket Sales', 'extrachill-events' ),
-				'description'         => __( 'Ticketed shows and orders for a venue or promoter seller, with refund eligibility. Requires finance authority on the seller.', 'extrachill-events' ),
+				'description'         => __( 'Ticketed shows and orders for a venue, promoter or artist seller, with refund eligibility. Requires finance authority on the seller.', 'extrachill-events' ),
 				'category'            => 'extrachill-events',
 				'input_schema'        => array(
 					'type'                 => 'object',
 					'properties'           => array(
 						'type' => array(
 							'type' => 'string',
-							'enum' => array( 'venue', 'promoter' ),
+							'enum' => TicketAbilities::SELLER_TYPES,
 						),
 						'id'   => array(
 							'type'    => 'integer',
@@ -72,26 +82,31 @@ class TicketSalesAbilities {
 				'output_schema'       => array(
 					'type'       => 'object',
 					'properties' => array(
-						'events' => array(
+						'shop_manager_url' => array( 'type' => 'string' ),
+						'events'           => array(
 							'type'  => 'array',
 							'items' => array(
 								'type'       => 'object',
 								'properties' => array(
-									'event_id'        => $count,
-									'title'           => array( 'type' => 'string' ),
-									'url'             => array( 'type' => 'string' ),
-									'manage_url'      => array( 'type' => 'string' ),
-									'start'           => array( 'type' => 'string' ),
-									'timing'          => array( 'type' => 'string' ),
-									'tickets_enabled' => array( 'type' => 'boolean' ),
-									'price_minor'     => $count,
-									'currency'        => array( 'type' => 'string' ),
-									'quantity'        => $count,
-									'sold'            => $count,
-									'checked_in'      => $count,
-									'refunded'        => $count,
+									'event_id'          => $count,
+									'title'             => array( 'type' => 'string' ),
+									'url'               => array( 'type' => 'string' ),
+									'manage_url'        => array( 'type' => 'string' ),
+									// The show's door list, to check buyers in.
+									'door_url'          => array( 'type' => 'string' ),
+									'start'             => array( 'type' => 'string' ),
+									'timing'            => array( 'type' => 'string' ),
+									'tickets_enabled'   => array( 'type' => 'boolean' ),
+									'price_minor'       => $count,
+									'currency'          => array( 'type' => 'string' ),
+									// Decimal places in the minor unit: 2 for cents, 0 for yen.
+									'currency_exponent' => $count,
+									'quantity'          => $count,
+									'sold'              => $count,
+									'checked_in'        => $count,
+									'refunded'          => $count,
 									// Live (sold, not refunded) passes per ticket type.
-									'ticket_types'    => array(
+									'ticket_types'      => array(
 										'type'  => 'array',
 										'items' => array(
 											'type'       => 'object',
@@ -104,7 +119,7 @@ class TicketSalesAbilities {
 											),
 										),
 									),
-									'orders'          => array(
+									'orders'            => array(
 										'type'  => 'array',
 										'items' => array(
 											'type'       => 'object',
@@ -145,7 +160,7 @@ class TicketSalesAbilities {
 			'extrachill/cancel-show-ticket-sales',
 			array(
 				'label'               => __( 'Cancel Show Ticket Sales', 'extrachill-events' ),
-				'description'         => __( 'Stop selling tickets for a show and refund every order nobody has checked in on. Requires finance authority on the show\'s ticket seller.', 'extrachill-events' ),
+				'description'         => __( 'Stop selling tickets for a show, mark it cancelled, and refund every order nobody has checked in on. Requires finance authority on the show\'s ticket seller.', 'extrachill-events' ),
 				'category'            => 'extrachill-events',
 				'input_schema'        => array(
 					'type'                 => 'object',
@@ -196,21 +211,33 @@ class TicketSalesAbilities {
 	}
 
 	/**
-	 * Stop sales, then have Shop refund every order nobody checked in on.
+	 * Stop sales, mark the show cancelled, then have Shop refund every order
+	 * nobody checked in on.
 	 *
 	 * Sales close first so nobody buys into a cancelled show while refunds
-	 * run. Shop owns the money and repeats its own seller and check-in checks
-	 * for each order, so running this again only picks up what's left.
+	 * run. The show's own event status then becomes EventCancelled, which the
+	 * calendar, partner feed, Event JSON-LD and share card all read, and its
+	 * save purges the cached pages. Shop owns the money and repeats its own
+	 * seller and check-in checks for each order, so running this again only
+	 * picks up what's left.
 	 *
 	 * @param array $input Ability input.
 	 * @return array|\WP_Error
 	 */
 	public function cancel_show( array $input ) {
 		$event_id = (int) $input['event_id'];
+		// Keep a separate marker so ordinary offer edits cannot undo cancellation.
+		if ( ! update_post_meta( $event_id, TicketAbilities::CANCELLED_META, '1' ) && ! get_post_meta( $event_id, TicketAbilities::CANCELLED_META, true ) ) {
+			return new \WP_Error( 'ticket_cancel_failed', __( 'Could not cancel ticket sales. Try again shortly.', 'extrachill-events' ), array( 'status' => 500 ) );
+		}
 		$settings = TicketAbilities::settings( $event_id );
 		if ( ! empty( $settings['tickets_enabled'] ) ) {
 			$settings['tickets_enabled'] = false;
 			update_post_meta( $event_id, TicketAbilities::META_KEY, $settings );
+		}
+		$status = $this->mark_cancelled( $event_id );
+		if ( is_wp_error( $status ) ) {
+			return $status;
 		}
 		if ( ! function_exists( 'ec_cross_site_rest_request_http' ) ) {
 			return new \WP_Error( 'ticket_refunds_unavailable', __( 'Sales are off, but refunds are unavailable right now. Try again shortly.', 'extrachill-events' ), array( 'status' => 503 ) );
@@ -235,6 +262,42 @@ class TicketSalesAbilities {
 	}
 
 	/**
+	 * Set the show's event status to EventCancelled through Data Machine Events.
+	 *
+	 * @param int $event_id Event post ID.
+	 * @return true|\WP_Error
+	 */
+	private function mark_cancelled( int $event_id ) {
+		$failed = new \WP_Error( 'event_cancel_status_failed', __( 'Sales are off, but the show could not be marked cancelled. Try again shortly.', 'extrachill-events' ), array( 'status' => 500 ) );
+		$result = ( $this->updater )(
+			array(
+				'event'       => $event_id,
+				'eventStatus' => 'EventCancelled',
+			)
+		);
+		if ( is_wp_error( $result ) ) {
+			return $failed;
+		}
+		$status = (string) ( $result['results'][0]['status'] ?? '' );
+		return in_array( $status, array( 'updated', 'no_change' ), true ) ? true : $failed;
+	}
+
+	/**
+	 * Data Machine Events' single-event update: the same block rewrite,
+	 * dates sync and save hooks (including page-cache purges) as any edit.
+	 * Authorization already happened in cancel_permission().
+	 *
+	 * @param array $update One event update.
+	 * @return array|\WP_Error
+	 */
+	public static function data_machine_update( array $update ) {
+		if ( ! class_exists( '\\DataMachineEvents\\Abilities\\EventUpdateAbilities' ) ) {
+			return new \WP_Error( 'event_update_unavailable', __( 'Event editing is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
+		}
+		return ( new \DataMachineEvents\Abilities\EventUpdateAbilities() )->executeUpdateEvent( $update );
+	}
+
+	/**
 	 * Require finance authority on the seller.
 	 *
 	 * @param array $input Ability input.
@@ -243,6 +306,11 @@ class TicketSalesAbilities {
 	public function permission( $input = array() ) {
 		if ( ! is_user_logged_in() ) {
 			return new \WP_Error( 'rest_forbidden', __( 'Log in to see ticket sales.', 'extrachill-events' ), array( 'status' => 401 ) );
+		}
+		$denied = new \WP_Error( 'cannot_manage_seller_finances', __( 'Only people who manage this seller\'s money can see ticket sales.', 'extrachill-events' ), array( 'status' => 403 ) );
+		// Artist sellers are not venue or promoter terms; use the same rule Shop uses for their payouts.
+		if ( 'artist' === ( $input['type'] ?? '' ) ) {
+			return $this->can_manage_artist_seller( get_current_user_id(), (int) ( $input['id'] ?? 0 ) ) ? true : $denied;
 		}
 		$seller = $this->sellers->execute(
 			array(
@@ -253,9 +321,18 @@ class TicketSalesAbilities {
 		if ( is_wp_error( $seller ) ) {
 			return $seller;
 		}
-		return empty( $seller['can_manage_finances'] )
-			? new \WP_Error( 'cannot_manage_seller_finances', __( 'Only people who manage this seller\'s money can see ticket sales.', 'extrachill-events' ), array( 'status' => 403 ) )
-			: true;
+		return empty( $seller['can_manage_finances'] ) ? $denied : true;
+	}
+
+	/**
+	 * Whether the user manages an artist seller's payouts.
+	 *
+	 * @param int $user_id   User ID.
+	 * @param int $artist_id Artist profile ID.
+	 * @return bool
+	 */
+	protected function can_manage_artist_seller( int $user_id, int $artist_id ): bool {
+		return TicketAbilities::can_manage_artist_seller( $user_id, $artist_id );
 	}
 
 	/**
@@ -294,6 +371,8 @@ class TicketSalesAbilities {
 					'url'        => $url,
 					// Ticket prices, types and codes have their own page off the guest list screens (extrachill#2231).
 					'manage_url' => '' === $url ? '' : ( function_exists( 'extrachill_events_ticket_setup_url' ) ? extrachill_events_ticket_setup_url( $event_id ) : $url . '#ec-ticket-setup' ),
+					// Sellers work their show's door (extrachill#2671).
+					'door_url'   => function_exists( 'extrachill_events_guest_list_url' ) ? (string) extrachill_events_guest_list_url( $event_id ) : '',
 					'start'      => $dates && ! empty( $dates->start_datetime ) ? (string) $dates->start_datetime : '',
 					'timing'     => function_exists( 'datamachine_get_event_timing' ) ? datamachine_get_event_timing( $event_id ) : 'past',
 				),
@@ -302,7 +381,36 @@ class TicketSalesAbilities {
 			);
 		}
 
-		return array( 'events' => self::sort_events( $out ) );
+		// Payout status is a cross-site Shop call; the tab loads it separately so
+		// the sales list never waits on it.
+		return array(
+			'events'           => self::sort_events( $out ),
+			'shop_manager_url' => $this->shop_manager_url( $seller['type'], $seller['id'] ),
+		);
+	}
+
+	/**
+	 * The seller's Shop manager link, for setting up payouts.
+	 *
+	 * Artists aren't venue or promoter terms, so their link comes straight
+	 * from Shop; permission() already checked their finance access.
+	 *
+	 * @param string $type Seller type.
+	 * @param int    $id   Seller ID.
+	 * @return string
+	 */
+	protected function shop_manager_url( string $type, int $id ): string {
+		if ( 'artist' !== $type ) {
+			return $this->sellers->shop_manager_url( $type, $id );
+		}
+		return function_exists( 'ec_get_shop_manager_url' )
+			? (string) ec_get_shop_manager_url(
+				array(
+					'type' => 'artist',
+					'id'   => $id,
+				)
+			)
+			: '';
 	}
 
 	/**
@@ -414,10 +522,11 @@ class TicketSalesAbilities {
 		}
 
 		return $event + array(
-			'tickets_enabled' => (bool) $settings['tickets_enabled'],
-			'price_minor'     => (int) $settings['ticket_price_minor'],
-			'currency'        => (string) $settings['ticket_currency'],
-			'quantity'        => (int) $settings['ticket_quantity'],
+			'tickets_enabled'   => (bool) $settings['tickets_enabled'],
+			'price_minor'       => (int) $settings['ticket_price_minor'],
+			'currency'          => (string) $settings['ticket_currency'],
+			'currency_exponent' => ec_currency_exponent( (string) $settings['ticket_currency'] ),
+			'quantity'          => (int) $settings['ticket_quantity'],
 		) + $counts + array(
 			'ticket_types' => array_values( $types ),
 			'orders'       => $order_list,

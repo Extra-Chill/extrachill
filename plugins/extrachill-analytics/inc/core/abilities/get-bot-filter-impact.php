@@ -47,6 +47,9 @@
  *   (which uses `IS NOT TRUE` to keep humans): here we WANT only the bot-flagged
  *   rows, so we use `IS TRUE`.
  *
+ * The separate datacenter section counts persisted anonymous events stamped
+ * with the datacenter reason, over the same site and time window.
+ *
  * @package ExtraChill\Analytics
  * @since 0.24.0
  */
@@ -61,7 +64,7 @@ function extrachill_analytics_register_bot_filter_impact_ability() {
 		'extrachill/get-bot-filter-impact',
 		array(
 			'label'               => __( 'Get Bot-Filter Impact', 'extrachill-analytics' ),
-			'description'         => __( 'Deterministic guardrail: counts analytics events stamped is_bot:true that nonetheless carry a non-zero logged-in user_id, broken down by event_type — measuring how much authenticated human activity the visitor classifier is filtering out.', 'extrachill-analytics' ),
+			'description'         => __( 'Counts bot-flagged events attributed to a logged-in user and separately reports anonymous datacenter events. Both are broken down by event type.', 'extrachill-analytics' ),
 			'category'            => 'extrachill-analytics',
 			'input_schema'        => array(
 				'type'       => 'object',
@@ -85,7 +88,7 @@ function extrachill_analytics_register_bot_filter_impact_ability() {
 			),
 			'output_schema'       => array(
 				'type'        => 'object',
-				'description' => __( 'Object with by_event_type breakdown, totals, example rows, and the exact UTC window.', 'extrachill-analytics' ),
+				'description' => __( 'Object with the logged-in guardrail, a datacenter breakdown and total, example rows, and the exact UTC window.', 'extrachill-analytics' ),
 			),
 			'execute_callback'    => 'extrachill_analytics_ability_get_bot_filter_impact',
 			'permission_callback' => 'extrachill_analytics_can_read_reports',
@@ -111,6 +114,7 @@ function extrachill_analytics_register_bot_filter_impact_ability() {
  *     'total_events'    => int,    // bot-flagged events carrying a logged-in user_id
  *     'distinct_users'  => int,    // distinct logged-in users mislabeled at least once
  *     'examples'        => [ ['event_type' => ..., 'user_id' => N, 'created_at' => ...], ... ],
+ *     'datacenter'      => [ 'total_events' => int, 'by_event_type' => [ ['event_type' => ..., 'count' => N], ... ] ],
  *     'days'            => int,
  *     'blog_id'         => int,
  *     'period'          => string,
@@ -145,6 +149,8 @@ function extrachill_analytics_ability_get_bot_filter_impact( $input ) {
 		$values[] = $blog_id;
 	}
 
+	$datacenter_where = $where ? implode( ' AND ', $where ) . ' AND ' : '';
+
 	// THE bot predicate. `is_bot` is a JSON boolean; on this MariaDB server only
 	// the ternary-aware `IS TRUE` reliably matches the literal JSON `true` (see
 	// #85/#87 — `= true`/COALESCE-to-false silently match nothing). This ability
@@ -159,9 +165,8 @@ function extrachill_analytics_ability_get_bot_filter_impact( $input ) {
 	// EITHER means the pipeline attributed this "bot" event to a real
 	// authenticated WordPress user.
 	$user_id_expr = "COALESCE(NULLIF(user_id, 0), CAST(JSON_EXTRACT(event_data, '$.user_id') AS SIGNED), 0)";
-	$where[]      = "{$user_id_expr} > 0";
-
-	$where_clause = implode( ' AND ', $where );
+	$bot_where    = implode( ' AND ', $where );
+	$where_clause = "{$bot_where} AND {$user_id_expr} > 0";
 
 	// Read-only aggregation over a custom analytics table. The table name and the
 	// JSON-extract expressions are interpolated from trusted, code-defined
@@ -209,7 +214,31 @@ function extrachill_analytics_ability_get_bot_filter_impact( $input ) {
 		$example_rows     = $wpdb->get_results( $wpdb->prepare( $example_sql, $example_values ) );
 	}
 
+	// Compare extracted values in the same representation on MariaDB and SQLite.
+	$datacenter_sql  = "SELECT event_type, COUNT(*) AS cnt
+		FROM {$table}
+		WHERE {$datacenter_where}CAST(JSON_EXTRACT(event_data, '$.is_bot') AS CHAR) = CAST(JSON_EXTRACT('true', '$') AS CHAR)
+		AND {$user_id_expr} = 0
+		AND CAST(JSON_EXTRACT(event_data, '$.bot_reason') AS CHAR) = CAST(JSON_EXTRACT('\"datacenter\"', '$') AS CHAR)
+		GROUP BY event_type
+		ORDER BY cnt DESC, event_type ASC";
+	$datacenter_rows = empty( $values )
+		? $wpdb->get_results( $datacenter_sql )
+		: $wpdb->get_results( $wpdb->prepare( $datacenter_sql, $values ) );
+
 	// phpcs:enable WordPress.DB.PreparedSQL.InterpolatedNotPrepared, WordPress.DB.PreparedSQL.NotPrepared, WordPress.DB.DirectDatabaseQuery.DirectQuery, WordPress.DB.DirectDatabaseQuery.NoCaching
+
+	$datacenter = array(
+		'total_events'  => 0,
+		'by_event_type' => array(),
+	);
+	foreach ( (array) $datacenter_rows as $row ) {
+		$datacenter['total_events']   += (int) $row->cnt;
+		$datacenter['by_event_type'][] = array(
+			'event_type' => (string) $row->event_type,
+			'count'      => (int) $row->cnt,
+		);
+	}
 
 	$by_event_type = array();
 	foreach ( (array) $breakdown_rows as $row ) {
@@ -234,6 +263,7 @@ function extrachill_analytics_ability_get_bot_filter_impact( $input ) {
 		'total_events'   => $total_row ? (int) $total_row->cnt : 0,
 		'distinct_users' => $total_row ? (int) $total_row->distinct_users : 0,
 		'examples'       => $examples_out,
+		'datacenter'     => $datacenter,
 		'days'           => $days,
 		'blog_id'        => $blog_id,
 		'period'         => $days > 0

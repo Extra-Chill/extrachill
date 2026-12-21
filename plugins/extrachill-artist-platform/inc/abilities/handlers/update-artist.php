@@ -68,32 +68,13 @@ function extrachill_artist_platform_ability_update_artist_under_lock( $input, $l
 		}
 	}
 
-	$artist_blog_id = ec_get_blog_id( 'artist' );
-	if ( ! $artist_blog_id ) {
-		return new WP_Error( 'dependency_missing', 'Multisite not configured.' );
-	}
-	$did_switch = get_current_blog_id() !== (int) $artist_blog_id;
-	if ( $did_switch ) {
-		// switch_to_blog() always returns true; verify the switch took effect instead.
-		switch_to_blog( $artist_blog_id );
-		if ( get_current_blog_id() !== (int) $artist_blog_id ) {
-			return new WP_Error( 'dependency_missing', 'Multisite not configured.' );
-		}
-	}
-
 	if ( get_post_type( $artist_id ) !== 'artist_profile' ) {
-		if ( $did_switch ) {
-			restore_current_blog();
-		}
 		return new WP_Error( 'invalid_artist', 'Artist not found.' );
 	}
 
 	if ( array_key_exists( 'local_scene', $input ) ) {
 		$scene = extrachill_artist_platform_set_local_scene( $artist_id, $input['local_scene'] );
 		if ( is_wp_error( $scene ) ) {
-			if ( $did_switch ) {
-				restore_current_blog();
-			}
 			return $scene;
 		}
 	}
@@ -124,9 +105,6 @@ function extrachill_artist_platform_ability_update_artist_under_lock( $input, $l
 	if ( array_key_exists( 'genres', $input ) ) {
 		$genre_result = ec_artist_set_genres( $artist_id, wp_unslash( $input['genres'] ) );
 		if ( is_wp_error( $genre_result ) ) {
-			if ( $did_switch ) {
-				restore_current_blog();
-			}
 			return $genre_result;
 		}
 	}
@@ -134,9 +112,6 @@ function extrachill_artist_platform_ability_update_artist_under_lock( $input, $l
 	if ( null !== $performer_kind ) {
 		$kind_result = ec_artist_set_performer_kind( $artist_id, $performer_kind );
 		if ( is_wp_error( $kind_result ) ) {
-			if ( $did_switch ) {
-				restore_current_blog();
-			}
 			return $kind_result;
 		}
 	}
@@ -162,9 +137,6 @@ function extrachill_artist_platform_ability_update_artist_under_lock( $input, $l
 	if ( $has_updates ) {
 		$result = wp_update_post( $post_data, true );
 		if ( is_wp_error( $result ) ) {
-			if ( $did_switch ) {
-				restore_current_blog();
-			}
 			return $result;
 		}
 	}
@@ -172,9 +144,6 @@ function extrachill_artist_platform_ability_update_artist_under_lock( $input, $l
 	if ( $link_page_id ) {
 		$sync_result = ec_artist_push_link_page_identity( $artist_id );
 		if ( is_wp_error( $sync_result ) ) {
-			if ( $did_switch ) {
-				restore_current_blog();
-			}
 			return $sync_result;
 		}
 		do_action( 'ec_link_page_save', $link_page_id );
@@ -182,12 +151,7 @@ function extrachill_artist_platform_ability_update_artist_under_lock( $input, $l
 
 	$get_ability = wp_get_ability( 'extrachill/get-artist-data' );
 	if ( $get_ability ) {
-		$response = $get_ability->execute( array( 'artist_id' => $artist_id ) );
-	} else {
-		$response = array( 'id' => (int) $artist_id );
+		return $get_ability->execute( array( 'artist_id' => $artist_id ) );
 	}
-	if ( $did_switch ) {
-		restore_current_blog();
-	}
-	return $response;
+	return array( 'id' => (int) $artist_id );
 }

@@ -108,6 +108,7 @@ class QualifyFingerprinterScraperPermissionTest extends TestCase {
 
 		$this->assertSame( 'raw', $this->ability->inputs[0]['output_mode'] );
 		$this->assertSame( 'https://artist.test/tour', $this->ability->inputs[0]['target_url'] );
+		$this->assertSame( 'event', $attempt['payload_type'] );
 		$this->assertSame( 3, $attempt['events'] );
 		$this->assertSame(
 			array(

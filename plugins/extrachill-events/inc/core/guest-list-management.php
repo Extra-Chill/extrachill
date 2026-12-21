@@ -19,14 +19,24 @@ require_once __DIR__ . '/interactivity-rsvp-pass.php';
  * and the wp-admin perk meta box renders the formless '' part. The event
  * page no longer shows it.
  *
- * Renders nothing unless the current user can manage the event.
+ * Ticket setup has its own access check; other parts require event management.
  *
  * @param int    $event_id Event post ID.
  * @param bool   $settings Whether forms may render (read by the template).
  * @param string $part     '' (meta box), 'settings', 'share', 'add', 'bands' or 'tickets' (read by the template).
  */
 function extrachill_events_render_guest_list_management( int $event_id, bool $settings = false, string $part = '' ): void { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- $settings and $part are read by the included template.
-	if ( 'data_machine_events' !== get_post_type( $event_id ) || ! extrachill_events_user_can_manage_event( get_current_user_id(), $event_id ) ) {
+	if ( 'data_machine_events' !== get_post_type( $event_id ) ) {
+		return;
+	}
+	if ( 'tickets' === $part ) {
+		if ( ! extrachill_events_user_can_set_up_tickets( get_current_user_id(), $event_id ) ) {
+			return;
+		}
+		include EXTRACHILL_EVENTS_PLUGIN_DIR . 'templates/guest-list-management.php';
+		return;
+	}
+	if ( ! extrachill_events_user_can_manage_event( get_current_user_id(), $event_id ) ) {
 		return;
 	}
 	// Copy buttons and Remove confirms: the guest-list-management piece.
@@ -66,6 +76,9 @@ function extrachill_events_save_guest_list_management(): void {
 
 	$input = array( 'event' => (string) $event_id );
 	if ( 'tickets' === $form ) {
+		if ( ! extrachill_events_user_can_set_up_tickets( get_current_user_id(), $event_id ) ) {
+			wp_die( esc_html__( 'You cannot set up tickets for this show.', 'extrachill-events' ), '', array( 'response' => 403 ) );
+		}
 		extrachill_events_save_ticket_setup( $ability, $input );
 		return;
 	}
@@ -120,8 +133,11 @@ function extrachill_events_save_ticket_setup( \WP_Ability $ability, array $input
 	$event_id                 = (int) $input['event'];
 	$input['tickets_enabled'] = ! empty( $_POST['tickets_enabled'] );
 	$input['ticket_quantity'] = isset( $_POST['ticket_quantity'] ) ? (int) $_POST['ticket_quantity'] : 0;
-	$input['ticket_types']    = extrachill_events_guest_list_posted_ticket_types( isset( $_POST['ticket_types'] ) ? wp_unslash( $_POST['ticket_types'] ) : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
-	$input['ticket_codes']    = extrachill_events_guest_list_posted_ticket_codes( isset( $_POST['ticket_codes'] ) ? wp_unslash( $_POST['ticket_codes'] ) : array() ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
+	$currency                 = (string) \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id )['ticket_currency'];
+	$typed_prices             = array();
+	$input['ticket_types']    = extrachill_events_guest_list_posted_ticket_types( isset( $_POST['ticket_types'] ) ? wp_unslash( $_POST['ticket_types'] ) : array(), $currency, $typed_prices ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
+	$code_kinds               = array();
+	$input['ticket_codes']    = extrachill_events_guest_list_posted_ticket_codes( isset( $_POST['ticket_codes'] ) ? wp_unslash( $_POST['ticket_codes'] ) : array(), $code_kinds, $currency ); // phpcs:ignore WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- Each field is sanitized in the parser; the ability validates.
 	if ( ! $input['ticket_types'] ) {
 		// No types left: there is nothing to sell.
 		$input['ticket_price_minor'] = 0;
@@ -133,42 +149,178 @@ function extrachill_events_save_ticket_setup( \WP_Ability $ability, array $input
 			'id'   => (int) ( $seller_parts[1] ?? 0 ),
 		);
 	}
+	// The seller confirmed turning sales off with paid tickets outstanding (extrachill#2613).
+	if ( ! empty( $_POST[ \ExtraChillEvents\Abilities\TicketAbilities::STOP_SALES_FLAG ] ) ) {
+		$input[ \ExtraChillEvents\Abilities\TicketAbilities::STOP_SALES_FLAG ] = true;
+	}
 	// phpcs:enable WordPress.Security.NonceVerification.Missing
 
 	$result = $ability->execute( $input );
+	$key    = extrachill_events_ticket_setup_draft_key( $event_id );
 	if ( is_wp_error( $result ) ) {
-		wp_die( esc_html( $result->get_error_message() ), '', array( 'response' => 400 ) );
+		$code = sanitize_key( (string) $result->get_error_code() );
+		$code = '' === $code ? 'ticket_setup_failed' : $code;
+		if ( extrachill_events_user_can_set_up_tickets( get_current_user_id(), $event_id ) ) {
+			set_transient(
+				$key,
+				array(
+					'code'         => $code,
+					'message'      => $result->get_error_message(),
+					'data'         => (array) $result->get_error_data(),
+					'input'        => array_diff_key( $input, array( \ExtraChillEvents\Abilities\TicketAbilities::STOP_SALES_FLAG => true ) ),
+					'code_kinds'   => $code_kinds,
+					'typed_prices' => $typed_prices,
+				),
+				30 * MINUTE_IN_SECONDS
+			);
+		}
+		wp_safe_redirect( extrachill_events_ticket_setup_url( $event_id, array( 'ec_ticket_error' => $code ) ), 303 );
+		exit;
 	}
 
+	delete_transient( $key );
 	wp_safe_redirect( extrachill_events_ticket_setup_url( $event_id, array( 'ec_tickets_saved' => '1' ) ) );
 	exit;
 }
 
 /**
- * Dollars typed into the host form, in cents. Blank is null.
+ * Key for an unsaved ticket form, private to its submitting host and show.
  *
- * @param mixed $value Posted value.
+ * @param int $event_id Event post ID.
+ */
+function extrachill_events_ticket_setup_draft_key( int $event_id ): string {
+	return 'ec_ticket_draft_' . get_current_user_id() . '_' . $event_id;
+}
+
+/**
+ * Read a failed submission, keeping it available if the host visits Stripe.
+ * Called only inside the authorized ticket form.
+ *
+ * @param int $event_id Event post ID.
+ */
+function extrachill_events_ticket_setup_feedback( int $event_id ): array {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only feedback for this host's draft.
+	$code = isset( $_GET['ec_ticket_error'] ) ? sanitize_key( wp_unslash( $_GET['ec_ticket_error'] ) ) : '';
+	if ( '' === $code ) {
+		return array();
+	}
+
+	$draft = get_transient( extrachill_events_ticket_setup_draft_key( $event_id ) );
+	if ( ! is_array( $draft ) || $code !== $draft['code'] ) {
+		return array( 'message' => __( 'Tickets were not saved. Please review the settings and try again.', 'extrachill-events' ) );
+	}
+	if ( 'ticket_seller_payments_unavailable' === $code ) {
+		$draft['message'] = __( 'Payouts aren’t set up yet. Set up payouts before putting tickets on sale, then return here and save again.', 'extrachill-events' );
+		$seller           = $draft['input']['ticket_seller'] ?? \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id )['ticket_seller'];
+		$manager_url      = '';
+		if ( 'artist' === $seller['type'] ) {
+			if ( function_exists( 'ec_get_shop_manager_url' ) && \ExtraChillEvents\Abilities\TicketAbilities::can_manage_artist_seller( get_current_user_id(), (int) $seller['id'] ) ) {
+				$manager_url = ec_get_shop_manager_url( $seller );
+			}
+		} else {
+			$resolver    = new \ExtraChillEvents\Abilities\CommerceSellerAbilities( null, false );
+			$manager_url = $resolver->shop_manager_url( $seller['type'], $seller['id'] );
+		}
+		if ( '' !== $manager_url ) {
+			$draft['payments_url'] = add_query_arg(
+				array(
+					'tab'       => 'payments',
+					'return_to' => rawurlencode( extrachill_events_ticket_setup_url( $event_id, array( 'ec_ticket_error' => $code ) ) ),
+				),
+				$manager_url
+			);
+		}
+	}
+	if ( 'ticket_sales_outstanding' === $code ) {
+		$draft = extrachill_events_ticket_setup_stop_sales_feedback( $event_id, $draft );
+	}
+	return $draft;
+}
+
+/**
+ * Explain what turning sales off does to paid tickets (extrachill#2613).
+ *
+ * The form keeps the seller's values; they confirm to only stop sales, or
+ * go to their ticket sales to cancel the show and refund buyers.
+ *
+ * @param int   $event_id Event post ID.
+ * @param array $draft    The refused submission.
+ * @return array Draft with the plain explanation and next steps.
+ */
+function extrachill_events_ticket_setup_stop_sales_feedback( int $event_id, array $draft ): array {
+	$paid = (int) ( $draft['data']['paid_tickets'] ?? 0 );
+	if ( $paid > 0 ) {
+		$draft['message'] = sprintf(
+			/* translators: %d: paid tickets for the show. */
+			_n( 'This show has %d paid ticket. If you turn sales off:', 'This show has %d paid tickets. If you turn sales off:', $paid, 'extrachill-events' ),
+			$paid
+		);
+	} else {
+		$draft['message'] = __( 'This show has paid tickets. If you turn sales off:', 'extrachill-events' );
+	}
+	$draft['stop_sales'] = array(
+		__( 'Tickets already sold stay valid and still get in at the door.', 'extrachill-events' ),
+		__( 'Nobody is refunded automatically.', 'extrachill-events' ),
+		__( 'No new tickets are sold.', 'extrachill-events' ),
+	);
+
+	// Cancelling and refunding lives in the seller's ticket sales, for
+	// people who manage that seller's money.
+	$seller = $draft['input']['ticket_seller'] ?? \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id )['ticket_seller'];
+	$type   = (string) ( $seller['type'] ?? '' );
+	$id     = (int) ( $seller['id'] ?? 0 );
+	$url    = '';
+	if ( $id > 0 && in_array( $type, array( 'venue', 'promoter' ), true ) ) {
+		$resolved = ( new \ExtraChillEvents\Abilities\CommerceSellerAbilities( null, false ) )->execute(
+			array(
+				'type' => $type,
+				'id'   => $id,
+			)
+		);
+		if ( ! is_wp_error( $resolved ) && ! empty( $resolved['can_manage_finances'] ) ) {
+			$url = \ExtraChillEvents\Abilities\CommerceSellerAbilities::settings_url( $type, $id );
+			$url = '' === $url || 'promoter' === $type ? $url : $url . '#tab-tickets';
+		}
+	}
+	if ( '' !== $url ) {
+		$draft['cancel_note'] = __( 'If the show is cancelled, don’t just turn sales off: cancel it from your ticket sales, which refunds every buyer who hasn’t checked in.', 'extrachill-events' );
+		$draft['cancel_url']  = $url;
+	} else {
+		$draft['cancel_note'] = __( 'If the show is cancelled, don’t just turn sales off: contact Extra Chill so every buyer is refunded.', 'extrachill-events' );
+		$main                 = function_exists( 'ec_get_site_url' ) ? (string) ec_get_site_url( 'main' ) : '';
+		$draft['contact_url'] = '' === $main ? '' : untrailingslashit( $main ) . '/contact-us/?subject=ticket-refunds';
+	}
+	return $draft;
+}
+
+/**
+ * An amount typed into the host form (dollars, or whole yen), in minor units. Blank is null.
+ *
+ * @param mixed  $value    Posted value.
+ * @param string $currency The show's ticket currency.
  * @return int|null
  */
-function extrachill_events_guest_list_posted_minor( $value ): ?int {
+function extrachill_events_guest_list_posted_minor( $value, string $currency = 'usd' ): ?int {
 	$value = is_scalar( $value ) ? trim( sanitize_text_field( (string) $value ) ) : '';
-	return '' === $value ? null : (int) round( (float) $value * 100 );
+	return '' === $value ? null : ec_currency_to_minor( $value, $currency );
 }
 
 /**
  * Ticket type rows from the host form. Fully blank rows are spare rows.
  *
- * @param mixed $rows Posted `ticket_types` rows.
+ * @param mixed      $rows     Posted `ticket_types` rows.
+ * @param string     $currency The show's ticket currency.
+ * @param array|null $typed    Collects each kept row's price as typed, so a refused form shows it unchanged.
  * @return array[] Types for the set-event-perk ability.
  */
-function extrachill_events_guest_list_posted_ticket_types( $rows ): array {
+function extrachill_events_guest_list_posted_ticket_types( $rows, string $currency = 'usd', ?array &$typed = null ): array {
 	$types = array();
 	foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 		if ( ! is_array( $row ) ) {
 			continue;
 		}
 		$name  = sanitize_text_field( (string) ( $row['name'] ?? '' ) );
-		$price = extrachill_events_guest_list_posted_minor( $row['price'] ?? '' );
+		$price = extrachill_events_guest_list_posted_minor( $row['price'] ?? '', $currency );
 		if ( '' === trim( $name ) && null === $price ) {
 			continue;
 		}
@@ -182,7 +334,8 @@ function extrachill_events_guest_list_posted_ticket_types( $rows ): array {
 		if ( '' !== $id ) {
 			$type['id'] = $id;
 		}
-		$types[] = $type;
+		$typed[ count( $types ) ] = is_scalar( $row['price'] ?? '' ) ? trim( sanitize_text_field( (string) ( $row['price'] ?? '' ) ) ) : '';
+		$types[]                  = $type;
 	}
 	return $types;
 }
@@ -193,10 +346,12 @@ function extrachill_events_guest_list_posted_ticket_types( $rows ): array {
  * Each row picks a kind: `percent` or `amount` off, or `access` (no discount,
  * only unlocks the hidden types it is limited to).
  *
- * @param mixed $rows Posted `ticket_codes` rows.
+ * @param mixed      $rows     Posted `ticket_codes` rows.
+ * @param array|null $kinds    Collects the chosen kinds for redisplaying invalid codes.
+ * @param string     $currency The show's ticket currency.
  * @return array[] Codes for the set-event-perk ability.
  */
-function extrachill_events_guest_list_posted_ticket_codes( $rows ): array {
+function extrachill_events_guest_list_posted_ticket_codes( $rows, ?array &$kinds = null, string $currency = 'usd' ): array {
 	$codes = array();
 	foreach ( is_array( $rows ) ? $rows : array() as $row ) {
 		if ( ! is_array( $row ) ) {
@@ -206,15 +361,18 @@ function extrachill_events_guest_list_posted_ticket_codes( $rows ): array {
 		if ( '' === trim( $text ) ) {
 			continue;
 		}
-		$kind    = sanitize_key( (string) ( $row['kind'] ?? 'percent' ) );
-		$value   = is_scalar( $row['value'] ?? '' ) ? trim( sanitize_text_field( (string) ( $row['value'] ?? '' ) ) ) : '';
-		$code    = array(
+		$kind  = sanitize_key( (string) ( $row['kind'] ?? 'percent' ) );
+		$value = is_scalar( $row['value'] ?? '' ) ? trim( sanitize_text_field( (string) ( $row['value'] ?? '' ) ) ) : '';
+		$code  = array(
 			'code'             => $text,
 			'percent_off'      => 'percent' === $kind ? (int) round( (float) $value ) : 0,
-			'amount_off_minor' => 'amount' === $kind ? (int) extrachill_events_guest_list_posted_minor( $value ) : 0,
+			'amount_off_minor' => 'amount' === $kind ? (int) extrachill_events_guest_list_posted_minor( $value, $currency ) : 0,
 			'max_uses'         => max( 0, (int) ( $row['max_uses'] ?? 0 ) ),
 			'ticket_types'     => array_values( array_filter( array_map( 'sanitize_key', array_map( 'strval', is_array( $row['types'] ?? null ) ? $row['types'] : array() ) ) ) ),
 		);
+		if ( null !== $kinds ) {
+			$kinds[] = $kind;
+		}
 		$codes[] = $code;
 	}
 	return $codes;

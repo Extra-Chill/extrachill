@@ -5,7 +5,7 @@
  * Network consumers of ec_get_artist_identity() are tested against the real
  * implementation, not a copy. This file supplies a per-process object cache
  * and the few constants the implementation needs, then loads
- * inc/core/artist-identity.php. Require it after the suite's own WordPress
+ * the Artist Platform contract. Require it after the suite's own WordPress
  * stubs and after support/network-contract.php. Every primitive is guarded,
  * so a suite that already stubs one keeps its own.
  *
@@ -88,4 +88,4 @@ if ( ! function_exists( 'sanitize_title' ) ) {
 	}
 }
 
-require_once dirname( __DIR__, 2 ) . '/inc/core/artist-identity.php';
+require_once dirname( __DIR__, 3 ) . '/extrachill-artist-platform/contract.php';

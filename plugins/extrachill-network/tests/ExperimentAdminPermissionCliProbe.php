@@ -17,6 +17,10 @@ function current_user_can() {
 	return false;
 }
 
+function wp_validate_boolean( $value ) {
+	return (bool) $value && ( ! is_string( $value ) || 'false' !== strtolower( $value ) );
+}
+
 require dirname( __DIR__ ) . '/inc/core/experiments.php';
 
 if ( ! extrachill_experiment_admin_permission() ) {

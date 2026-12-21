@@ -7,6 +7,11 @@
  */
 import { ActionRow, InlineStatus, Panel } from '@extrachill/components';
 
+/**
+ * WordPress dependencies
+ */
+import { __ } from '@wordpress/i18n';
+
 const PaymentsTab = ( {
 	seller,
 	status,
@@ -14,18 +19,26 @@ const PaymentsTab = ( {
 	loading,
 	error,
 	sellerAgreementUrl,
+	payoutSetupDocsUrl,
+	feesDocsUrl,
 	sellerAgreementAccepted,
 	onSellerAgreementChange,
 	onConnect,
 	onOpenDashboard,
 	onRefresh,
+	stripeRefresh,
 } ) => {
 	const connected = !! status?.connected;
 	const canReceivePayments = !! status?.can_receive_payments;
+	const needsOnboarding = status && ( ! canReceivePayments || stripeRefresh );
 
 	const showPaymentsNote = seller && connected && ! canReceivePayments;
+	// Artists sell their own shows too (extrachill#2654, #2671).
 	const sellsTickets =
-		seller && ( 'venue' === seller.type || 'promoter' === seller.type );
+		seller &&
+		( 'venue' === seller.type ||
+			'promoter' === seller.type ||
+			'artist' === seller.type );
 
 	return (
 		<Panel className="ec-asm__payments">
@@ -41,6 +54,13 @@ const PaymentsTab = ( {
 					This payout account also receives your ticket sales. Ticket
 					prices are set on each event; ticket payouts and refunds
 					show in your payout dashboard.
+					{ seller.ticket_sales_url && (
+						<>
+							{ ' ' }
+							See buyers and totals for each show on{ ' ' }
+							<a href={ seller.ticket_sales_url }>Ticket sales</a>.
+						</>
+					) }
 				</InlineStatus>
 			) }
 
@@ -98,7 +118,7 @@ const PaymentsTab = ( {
 						) : null }
 					</div>
 
-					{ ! connected && (
+					{ needsOnboarding && (
 						<label
 							className="ec-checkbox-row"
 							htmlFor="ec-asm-seller-agreement"
@@ -129,7 +149,7 @@ const PaymentsTab = ( {
 					) }
 
 					<ActionRow className="ec-asm__actions">
-						{ ! connected ? (
+						{ needsOnboarding && (
 							<button
 								type="button"
 								className="button-primary button-small"
@@ -138,9 +158,20 @@ const PaymentsTab = ( {
 									loading || ! sellerAgreementAccepted
 								}
 							>
-								Connect payouts
+								{ connected
+									? 'Continue payout setup'
+									: 'Connect payouts' }
 							</button>
-						) : (
+						) }
+						{ needsOnboarding && payoutSetupDocsUrl && (
+							<a
+								href={ payoutSetupDocsUrl }
+								data-ec-track="docs-help-connecting-your-payout-account"
+							>
+								{ __( 'How does this work?', 'extrachill-shop' ) }
+							</a>
+						) }
+						{ connected && (
 							<button
 								type="button"
 								className="button-secondary button-small"
@@ -159,6 +190,14 @@ const PaymentsTab = ( {
 							Refresh Status
 						</button>
 					</ActionRow>
+					{ feesDocsUrl && (
+						<a
+							href={ feesDocsUrl }
+							data-ec-track="docs-help-fees-payouts-and-taxes"
+						>
+							{ __( 'Fees, payouts and taxes', 'extrachill-shop' ) }
+						</a>
+					) }
 				</div>
 			) : (
 				<p>Select a shop to manage payments.</p>

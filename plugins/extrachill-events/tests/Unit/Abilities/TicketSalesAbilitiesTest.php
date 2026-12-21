@@ -166,8 +166,65 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$GLOBALS['ts_meta']        = array( 9 => array( '_extrachill_ticket_offer' => $this->settings() + array( 'ticket_seller' => array( 'type' => 'venue', 'id' => 1524 ) ) ) );
 			$GLOBALS['ts_shop_calls']  = array();
 			$GLOBALS['ts_shop_result'] = array( 'refunded' => 3, 'checked_in' => 1, 'failed' => 0 );
+			$GLOBALS['ts_updates']     = array();
+			$GLOBALS['ts_update_result'] = array( 'results' => array( array( 'status' => 'updated' ) ) );
 			$sellers->result           = array( 'can_manage_finances' => true );
-			return new TicketSalesAbilities( $sellers, false );
+			return new TicketSalesAbilities(
+				$sellers,
+				false,
+				static function ( array $update ) {
+					$GLOBALS['ts_updates'][] = array( 'update' => $update, 'shop_calls' => count( $GLOBALS['ts_shop_calls'] ) );
+					return $GLOBALS['ts_update_result'];
+				}
+			);
+		}
+
+		public function test_artist_seller_uses_artist_payout_authority_not_the_venue_resolver() {
+			$sellers         = new FakeSellers();
+			$sellers->result = array( 'can_manage_finances' => true );
+			$ability         = new class( $sellers, false ) extends TicketSalesAbilities {
+				public $artists = array();
+				protected function can_manage_artist_seller( int $user_id, int $artist_id ): bool {
+					return in_array( $artist_id, $this->artists[ $user_id ] ?? array(), true );
+				}
+			};
+			$GLOBALS['ts_logged_in']  = true;
+			$GLOBALS['ts_post_types'] = array( 9 => 'data_machine_events' );
+			$GLOBALS['ts_meta']       = array( 9 => array( '_extrachill_ticket_offer' => $this->settings() + array( 'ticket_seller' => array( 'type' => 'artist', 'id' => 21 ) ) ) );
+
+			// The venue/promoter resolver saying yes must not grant an artist's money.
+			$this->assertSame( 'cannot_manage_seller_finances', $ability->permission( array( 'type' => 'artist', 'id' => 21 ) )->get_error_code() );
+			$this->assertSame( 'cannot_manage_seller_finances', $ability->cancel_permission( array( 'event_id' => 9 ) )->get_error_code() );
+
+			$ability->artists = array( 7 => array( 22 ) );
+			$this->assertSame( 'cannot_manage_seller_finances', $ability->cancel_permission( array( 'event_id' => 9 ) )->get_error_code() );
+
+			$ability->artists = array( 7 => array( 21 ) );
+			$this->assertTrue( $ability->permission( array( 'type' => 'artist', 'id' => 21 ) ) );
+			$this->assertTrue( $ability->cancel_permission( array( 'event_id' => 9 ) ) );
+		}
+
+		public function test_artist_sales_link_payouts_to_the_artists_shop_manager() {
+			$GLOBALS['ts_impl']['ec_get_shop_manager_url'] = static fn( $seller ) => 'https://shop.test/manage/?seller=' . $seller['type'] . ':' . $seller['id'];
+			if ( ! function_exists( 'ec_get_shop_manager_url' ) ) {
+				eval( "function ec_get_shop_manager_url( ...\$a ) { return ( \$GLOBALS['ts_impl']['ec_get_shop_manager_url'] )( ...\$a ); }" );
+			}
+			$sellers = new class() extends FakeSellers {
+				public $asked = array();
+				public function shop_manager_url( string $type, int $id ): string {
+					$this->asked[] = array( $type, $id );
+					return 'venue-link';
+				}
+			};
+			$ability = new class( $sellers, false ) extends TicketSalesAbilities {
+				public function link( string $type, int $id ): string {
+					return $this->shop_manager_url( $type, $id );
+				}
+			};
+
+			$this->assertSame( 'https://shop.test/manage/?seller=artist:21', $ability->link( 'artist', 21 ) );
+			$this->assertSame( array(), $sellers->asked, 'Artists are not venue or promoter terms.' );
+			$this->assertSame( 'venue-link', $ability->link( 'venue', 5 ) );
 		}
 
 		public function test_cancel_permission_checks_the_shows_seller() {
@@ -184,6 +241,7 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$this->assertSame( array( 'refunded' => 3, 'checked_in' => 1, 'failed' => 0 ), $ability->cancel_show( array( 'event_id' => 9 ) ) );
 			$this->assertFalse( $GLOBALS['ts_meta'][9]['_extrachill_ticket_offer']['tickets_enabled'] );
 			$this->assertSame( 1500, $GLOBALS['ts_meta'][9]['_extrachill_ticket_offer']['ticket_price_minor'] );
+			$this->assertSame( '1', $GLOBALS['ts_meta'][9]['_extrachill_ticket_sales_cancelled'] );
 			list( $site, $method, $route, $args ) = $GLOBALS['ts_shop_calls'][0];
 			$this->assertSame( array( 'shop', 'POST' ), array( $site, $method ) );
 			$this->assertStringEndsWith( 'extrachill/refund-event-ticket-orders/run', $route );
@@ -191,10 +249,43 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$this->assertSame( array( 'event_id' => 9 ), $args['body']['input'] );
 		}
 
+		public function test_cancel_marks_the_show_cancelled_before_refunds() {
+			$ability = $this->cancel_setup( new FakeSellers() );
+			$ability->cancel_show( array( 'event_id' => 9 ) );
+			$this->assertSame(
+				array(
+					array(
+						'update'     => array( 'event' => 9, 'eventStatus' => 'EventCancelled' ),
+						'shop_calls' => 0,
+					),
+				),
+				$GLOBALS['ts_updates']
+			);
+		}
+
+		public function test_cancel_again_accepts_an_already_cancelled_status() {
+			$ability                     = $this->cancel_setup( new FakeSellers() );
+			$GLOBALS['ts_update_result'] = array( 'results' => array( array( 'status' => 'no_change' ) ) );
+			$this->assertSame( array( 'refunded' => 3, 'checked_in' => 1, 'failed' => 0 ), $ability->cancel_show( array( 'event_id' => 9 ) ) );
+		}
+
+		public function test_cancel_reports_a_failed_status_write_and_keeps_sales_off() {
+			foreach ( array( new \WP_Error( 'managed_event_update_unavailable', 'Down' ), array( 'results' => array( array( 'status' => 'failed' ) ) ) ) as $result ) {
+				$ability                     = $this->cancel_setup( new FakeSellers() );
+				$GLOBALS['ts_update_result'] = $result;
+				$this->assertSame( 'event_cancel_status_failed', $ability->cancel_show( array( 'event_id' => 9 ) )->get_error_code() );
+				$this->assertSame( '1', $GLOBALS['ts_meta'][9]['_extrachill_ticket_sales_cancelled'] );
+				$this->assertFalse( $GLOBALS['ts_meta'][9]['_extrachill_ticket_offer']['tickets_enabled'] );
+				$this->assertSame( array(), $GLOBALS['ts_shop_calls'], 'Refunds wait until the show is marked cancelled; a retry picks them up.' );
+			}
+		}
+
 		public function test_cancel_keeps_sales_off_when_shop_fails() {
 			$ability                   = $this->cancel_setup( new FakeSellers() );
+			$GLOBALS['ts_meta'][9]['_extrachill_ticket_offer']['tickets_enabled'] = false;
 			$GLOBALS['ts_shop_result'] = new \WP_Error( 'owner_runtime_unavailable', 'Down' );
 			$this->assertSame( 'owner_runtime_unavailable', $ability->cancel_show( array( 'event_id' => 9 ) )->get_error_code() );
+			$this->assertSame( '1', $GLOBALS['ts_meta'][9]['_extrachill_ticket_sales_cancelled'] );
 			$this->assertFalse( $GLOBALS['ts_meta'][9]['_extrachill_ticket_offer']['tickets_enabled'] );
 		}
 	}

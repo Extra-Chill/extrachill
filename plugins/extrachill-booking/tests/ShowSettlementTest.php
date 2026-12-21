@@ -112,6 +112,7 @@ final class ShowSettlementTest extends BookingTestCase {
 						'post_type'   => 'artist_profile',
 						'post_status' => 'publish',
 						'post_title'  => 'Settlement Artist',
+						'post_name'   => 'settlement-artist',
 					),
 				),
 				7 => array(

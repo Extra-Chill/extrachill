@@ -24,7 +24,7 @@ namespace ExtraChillEvents\Core {
 namespace {
 	foreach ( array(
 		'ec_get_blog_id'       => static fn( $site ) => 'events' === $site ? 7 : 3,
-		'get_current_blog_id'  => static fn() => 3,
+		'get_current_blog_id'  => static fn() => $GLOBALS['csn_blog'],
 		'switch_to_blog'       => static function ( $id ) { $GLOBALS['csn_blogs'][] = $id; },
 		'restore_current_blog' => static function () { array_pop( $GLOBALS['csn_blogs'] ); },
 		'get_term'             => static fn( $id, $type ) => (object) array( 'taxonomy' => $type, 'name' => ucfirst( $type ) ),
@@ -43,6 +43,7 @@ namespace {
 
 	final class CommerceSellerNotificationsTest extends \PHPUnit\Framework\TestCase {
 		protected function setUp(): void {
+			$GLOBALS['csn_blog']       = 7;
 			$GLOBALS['csn_blogs']      = array();
 			$GLOBALS['csn_org_status'] = 'active';
 			$GLOBALS['csn_members']    = array(
@@ -56,7 +57,13 @@ namespace {
 		public function test_venue_only_reaches_owners_with_finance_authority(): void {
 			$data = CommerceSellerNotifications::get_data( 'venue', 9 );
 			$this->assertSame( array( 'name' => 'Venue', 'recipients' => array( 'user1@example.com' ) ), $data );
-			$this->assertSame( array(), $GLOBALS['csn_blogs'], 'The blog switch is restored.' );
+			$this->assertSame( array(), $GLOBALS['csn_blogs'], 'Recipient resolution does not switch sites.' );
+		}
+
+		public function test_off_site_lookup_does_not_read_recipients(): void {
+			$GLOBALS['csn_blog'] = 3;
+			$this->assertSame( array( 'name' => '', 'recipients' => array() ), CommerceSellerNotifications::get_data( 'venue', 9 ) );
+			$this->assertSame( array(), $GLOBALS['csn_blogs'] );
 		}
 
 		public function test_promoter_reaches_active_owners(): void {

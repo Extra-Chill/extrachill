@@ -13,3 +13,13 @@ parameters:
 	dynamicConstantNames:
 		- WP_CLI
 		- EXTRCH_LINKPAGE_DEV
+	# Events site contract: extrachill-network loads it on every blog, so its
+	# helpers are callable here without booting the Events plugin (extrachill#2694).
+	# The mapping helpers also load the term queries and lock on demand.
+	scanFiles:
+		- ../extrachill-network/inc/core/site-primitives.php
+		- ../extrachill-network/inc/taxonomy/artist-hub-contract.php
+		- ../extrachill-link-pages/contract.php
+		- ../extrachill-events/contract.php
+		- ../extrachill-events/inc/core/contract-artist-terms.php
+		- ../extrachill-events/inc/core/ArtistMappingLock.php

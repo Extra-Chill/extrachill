@@ -37,89 +37,82 @@ function ec_provision_platform_artist() {
 	$existing_id = get_site_option( 'ec_platform_artist_id' );
 
 	$artist_blog_id = ec_get_blog_id( 'artist' );
-	if ( ! $artist_blog_id ) {
+	// Provisioning needs the Artist runtime (CPT and deletion hooks). Its callers run here.
+	if ( ! $artist_blog_id || (int) get_current_blog_id() !== (int) $artist_blog_id ) {
 		return false;
 	}
 
-	switch_to_blog( $artist_blog_id );
-
-	try {
-		// If we have a stored ID, validate it still exists.
-		if ( $existing_id ) {
-			$existing_post = get_post( $existing_id );
-			if ( $existing_post
-				&& 'artist_profile' === $existing_post->post_type
-				&& 'publish' === $existing_post->post_status ) {
-				if ( ! ec_ensure_super_admin_linked( $existing_id ) ) {
-					return false;
-				}
-				return is_wp_error( ec_sync_artist_profile_term_binding( $existing_id ) ) ? false : $existing_id;
-			}
-			// Invalid - clear and re-provision.
-			delete_site_option( 'ec_platform_artist_id' );
-		}
-
-		// Check if profile with slug 'extra-chill' already exists (backfill).
-		$existing_by_slug = get_page_by_path( 'extra-chill', OBJECT, 'artist_profile' );
-		if ( $existing_by_slug && 'publish' === $existing_by_slug->post_status ) {
-			$artist_id = $existing_by_slug->ID;
-			if ( ! ec_ensure_super_admin_linked( $artist_id ) ) {
+	// If we have a stored ID, validate it still exists.
+	if ( $existing_id ) {
+		$existing_post = get_post( $existing_id );
+		if ( $existing_post
+			&& 'artist_profile' === $existing_post->post_type
+			&& 'publish' === $existing_post->post_status ) {
+			if ( ! ec_ensure_super_admin_linked( $existing_id ) ) {
 				return false;
 			}
-			if ( is_wp_error( ec_sync_artist_profile_term_binding( $artist_id ) ) ) {
-				return false;
-			}
-			update_site_option( 'ec_platform_artist_id', $artist_id );
-			return $artist_id;
+			return is_wp_error( ec_sync_artist_profile_term_binding( $existing_id ) ) ? false : $existing_id;
 		}
+		// Invalid - clear and re-provision.
+		delete_site_option( 'ec_platform_artist_id' );
+	}
 
-		// Create new platform artist profile.
-		$super_admin_id = ec_get_super_admin_user_id();
-
-		$post_data = array(
-			'post_title'   => 'Extra Chill',
-			'post_name'    => 'extra-chill',
-			'post_content' => '',
-			'post_type'    => 'artist_profile',
-			'post_status'  => 'publish',
-			'post_author'  => $super_admin_id,
-		);
-
-		$artist_id = wp_insert_post( $post_data, true );
-
-		if ( is_wp_error( $artist_id ) ) {
-			return false;
-		}
-
+	// Check if profile with slug 'extra-chill' already exists (backfill).
+	$existing_by_slug = get_page_by_path( 'extra-chill', OBJECT, 'artist_profile' );
+	if ( $existing_by_slug && 'publish' === $existing_by_slug->post_status ) {
+		$artist_id = $existing_by_slug->ID;
 		if ( ! ec_ensure_super_admin_linked( $artist_id ) ) {
-			if ( ! wp_delete_post( $artist_id, true ) ) {
-				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Actionable provisioning rollback failure.
-				error_log( sprintf( 'Artist platform provisioning rollback failed for artist %d.', $artist_id ) );
-			}
 			return false;
 		}
-
 		if ( is_wp_error( ec_sync_artist_profile_term_binding( $artist_id ) ) ) {
-			$removed = function_exists( 'ec_remove_artist_membership' ) && ec_remove_artist_membership( $super_admin_id, $artist_id );
-			$deleted = wp_delete_post( $artist_id, true );
-			if ( ! $removed || ! $deleted ) {
-				// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Actionable provisioning rollback failure.
-				error_log( sprintf( 'Artist platform binding rollback incomplete for artist %d.', $artist_id ) );
-			}
 			return false;
 		}
-
 		update_site_option( 'ec_platform_artist_id', $artist_id );
+		return $artist_id;
+	}
 
-		// Trigger shop to re-sync lifetime membership product with new platform artist.
-		$shop_blog_id = ec_get_blog_id( 'shop' );
-		if ( $shop_blog_id ) {
-			switch_to_blog( $shop_blog_id );
-			update_option( 'extrachill_shop_needs_lifetime_membership_product_sync', 1 );
-			restore_current_blog();
+	// Create new platform artist profile.
+	$super_admin_id = ec_get_super_admin_user_id();
+
+	$post_data = array(
+		'post_title'   => 'Extra Chill',
+		'post_name'    => 'extra-chill',
+		'post_content' => '',
+		'post_type'    => 'artist_profile',
+		'post_status'  => 'publish',
+		'post_author'  => $super_admin_id,
+	);
+
+	$artist_id = wp_insert_post( $post_data, true );
+
+	if ( is_wp_error( $artist_id ) ) {
+		return false;
+	}
+
+	if ( ! ec_ensure_super_admin_linked( $artist_id ) ) {
+		if ( ! wp_delete_post( $artist_id, true ) ) {
+			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Actionable provisioning rollback failure.
+			error_log( sprintf( 'Artist platform provisioning rollback failed for artist %d.', $artist_id ) );
 		}
-	} finally {
-		restore_current_blog();
+		return false;
+	}
+
+	if ( is_wp_error( ec_sync_artist_profile_term_binding( $artist_id ) ) ) {
+		$removed = function_exists( 'ec_remove_artist_membership' ) && ec_remove_artist_membership( $super_admin_id, $artist_id );
+		$deleted = wp_delete_post( $artist_id, true );
+		if ( ! $removed || ! $deleted ) {
+			// phpcs:ignore WordPress.PHP.DevelopmentFunctions.error_log_error_log -- Actionable provisioning rollback failure.
+			error_log( sprintf( 'Artist platform binding rollback incomplete for artist %d.', $artist_id ) );
+		}
+		return false;
+	}
+
+	update_site_option( 'ec_platform_artist_id', $artist_id );
+
+	// Queue Shop's existing local WooCommerce sync; no WooCommerce runtime needed here.
+	$shop_blog_id = ec_get_blog_id( 'shop' );
+	if ( $shop_blog_id ) {
+		update_blog_option( $shop_blog_id, 'extrachill_shop_needs_lifetime_membership_product_sync', 1 );
 	}
 
 	return $artist_id;

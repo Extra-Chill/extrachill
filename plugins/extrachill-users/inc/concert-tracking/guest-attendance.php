@@ -13,8 +13,9 @@
  *      in the concert tracking table, so it never reaches verified draw:
  *      public attendee counts and lists, artist/venue proof, rank points and
  *      RSVP passes all read the table (or fire from `ec_users_event_marked`).
- *   3. Sends one signed confirm email (throttled per account and event, like
- *      the guest digest). The link lands on a scanner-safe page whose button
+ *   3. Sends show details with a signed confirm link (throttled per account
+ *      and event), plus at most one scheduled reminder while still pending.
+ *      The link lands on a scanner-safe page whose button
  *      POSTs the confirmation; confirming writes the real mark through
  *      `ec_users_mark_event()` and hands the inbox owner a fresh claim
  *      (set-password) link while the account is still unclaimed.
@@ -66,7 +67,7 @@ function ec_users_pending_attendance_key( int $event_id, int $blog_id ): string 
  * Read an account's pending guest attendance marks.
  *
  * @param int $user_id User ID.
- * @return array<string, array{event_id:int,blog_id:int,requested_at:int}>
+ * @return array<string, array{event_id:int,blog_id:int,requested_at:int,reminder_blog_id:int,reminder_attempted:bool}>
  */
 function ec_users_get_pending_attendance_marks( int $user_id ): array {
 	if ( $user_id <= 0 ) {
@@ -89,9 +90,11 @@ function ec_users_get_pending_attendance_marks( int $user_id ): array {
 			continue;
 		}
 		$marks[ ec_users_pending_attendance_key( $event_id, $blog_id ) ] = array(
-			'event_id'     => $event_id,
-			'blog_id'      => $blog_id,
-			'requested_at' => (int) ( $entry['requested_at'] ?? 0 ),
+			'event_id'           => $event_id,
+			'blog_id'            => $blog_id,
+			'requested_at'       => (int) ( $entry['requested_at'] ?? 0 ),
+			'reminder_blog_id'   => (int) ( $entry['reminder_blog_id'] ?? $blog_id ),
+			'reminder_attempted' => ! empty( $entry['reminder_attempted'] ),
 		);
 	}
 
@@ -147,16 +150,18 @@ function ec_users_save_pending_attendance_marks( int $user_id, array $marks ): v
 function ec_users_record_pending_attendance_mark( int $user_id, int $event_id, int $blog_id ): bool {
 	$marks = ec_users_get_pending_attendance_marks( $user_id );
 	$key   = ec_users_pending_attendance_key( $event_id, $blog_id );
-	if ( $user_id <= 0 || isset( $marks[ $key ] ) ) {
+	if ( $user_id <= 0 || $event_id <= 0 || $blog_id <= 0 || isset( $marks[ $key ] ) ) {
 		return false;
 	}
 
 	$marks[ $key ] = array(
-		'event_id'     => $event_id,
-		'blog_id'      => $blog_id,
-		'requested_at' => time(),
+		'event_id'         => $event_id,
+		'blog_id'          => $blog_id,
+		'requested_at'     => time(),
+		'reminder_blog_id' => get_current_blog_id(),
 	);
 	ec_users_save_pending_attendance_marks( $user_id, $marks );
+	ec_users_maybe_schedule_guest_show_reminder( $user_id, $event_id, $blog_id, $marks[ $key ]['requested_at'] );
 
 	return true;
 }
@@ -175,42 +180,144 @@ function ec_users_clear_pending_attendance_mark( int $user_id, int $event_id, in
 		return;
 	}
 
+	$pending = $marks[ $key ];
 	unset( $marks[ $key ] );
 	ec_users_save_pending_attendance_marks( $user_id, $marks );
+	ec_users_cancel_guest_show_reminder( $user_id, $pending );
+}
+
+/**
+ * Schedule one reminder for a new guest request, using the normal show slot.
+ *
+ * @param int $user_id      User ID.
+ * @param int $event_id     Event post ID.
+ * @param int $blog_id      Events blog ID.
+ * @param int $requested_at Pending mark generation.
+ */
+function ec_users_maybe_schedule_guest_show_reminder( int $user_id, int $event_id, int $blog_id, int $requested_at ): void {
+	if ( ! function_exists( 'as_schedule_single_action' ) ) {
+		return;
+	}
+
+	$fire_at = ec_users_show_reminder_fire_at( $event_id, $blog_id );
+	if ( null !== $fire_at ) {
+		as_schedule_single_action(
+			$fire_at,
+			EC_USERS_SHOW_REMINDER_GUEST_ACTION,
+			ec_users_show_reminder_args( $user_id, $event_id, $blog_id ) + array( 'requested_at' => $requested_at ),
+			EC_USERS_SHOW_REMINDER_GROUP,
+			true
+		);
+	}
+}
+
+/**
+ * Cancel on the site that originally handled the guest request.
+ *
+ * @param int   $user_id User ID.
+ * @param array $pending Pending mark.
+ */
+function ec_users_cancel_guest_show_reminder( int $user_id, array $pending ): void {
+	if ( ! function_exists( 'as_unschedule_all_actions' ) ) {
+		return;
+	}
+
+	$switched = get_current_blog_id() !== $pending['reminder_blog_id'];
+	if ( $switched ) {
+		switch_to_blog( $pending['reminder_blog_id'] );
+	}
+	try {
+		as_unschedule_all_actions(
+			EC_USERS_SHOW_REMINDER_GUEST_ACTION,
+			ec_users_show_reminder_args( $user_id, $pending['event_id'], $pending['blog_id'] ) + array( 'requested_at' => $pending['requested_at'] ),
+			EC_USERS_SHOW_REMINDER_GROUP
+		);
+	} finally {
+		if ( $switched ) {
+			restore_current_blog();
+		}
+	}
+}
+
+/**
+ * Deliver at most one reminder without turning the pending mark into a verified one.
+ *
+ * @param int $user_id      User ID.
+ * @param int $event_id     Event post ID.
+ * @param int $blog_id      Events blog ID.
+ * @param int $requested_at Pending mark generation.
+ */
+function ec_users_deliver_guest_show_reminder( int $user_id, int $event_id, int $blog_id, int $requested_at ): void {
+	if ( ! function_exists( 'ec_send_email_queued' ) || ec_users_is_event_marked( $user_id, $event_id, $blog_id ) || ! ec_users_notification_emails_enabled( $user_id ) ) {
+		return;
+	}
+
+	$stored = get_user_meta( $user_id, EC_USERS_GUEST_ATTENDANCE_META, true );
+	$key    = ec_users_pending_attendance_key( $event_id, $blog_id );
+	$mark   = is_array( $stored ) ? ( $stored[ $key ] ?? null ) : null;
+	if ( ! is_array( $mark ) || (int) ( $mark['requested_at'] ?? 0 ) !== $requested_at || ! empty( $mark['reminder_attempted'] ) ) {
+		return;
+	}
+
+	$details = ec_users_reminder_event_details( $event_id, $blog_id );
+	$user    = get_userdata( $user_id );
+	if ( null === $details || $details['start_ts'] <= time() || ! $user instanceof WP_User || ! is_email( $user->user_email ) ) {
+		return;
+	}
+
+	// Claim the attempt before handing off to the queue. No retry or later email
+	// is scheduled for this unproven address, even if this action is replayed.
+	$updated                               = $stored;
+	$updated[ $key ]['reminder_attempted'] = true;
+	if ( ! update_user_meta( $user_id, EC_USERS_GUEST_ATTENDANCE_META, $updated, $stored ) || ec_users_is_event_marked( $user_id, $event_id, $blog_id ) ) {
+		return;
+	}
+
+	$result = ec_send_email_queued(
+		array(
+			'to'        => $user->user_email,
+			/* translators: %s: Event title. */
+			'subject'   => sprintf( __( '%s is tomorrow: still going?', 'extrachill-users' ), $details['title'] ),
+			'from_name' => 'Extra Chill',
+			'template'  => 'extrachill/branded',
+			'context'   => array(
+				'body_html' => ec_users_render_show_email_details( $details ) . ec_notifications_email_unsubscribe_footer_html( $user_id ),
+				'cta_url'   => ec_users_guest_attendance_confirm_url( $user_id, $event_id, $blog_id ),
+				'cta_label' => __( 'Count me in', 'extrachill-users' ),
+			),
+		)
+	);
+	if ( empty( $result['success'] ) ) {
+		do_action( 'datamachine_log', 'error', 'Guest show reminder was not queued', array( 'user_id' => $user_id ) );
+	}
 }
 
 /**
  * Resolve the event's digest city (city-depth location term).
  *
- * The event taxonomy belongs to extrachill-events; its resolver is used when
- * loaded. The filter lets the composition (and tests) supply the city.
+ * The event taxonomy belongs to extrachill-events. Its site contract
+ * (extrachill-events/contract.php) is loaded on every blog by
+ * extrachill-network, so the resolver runs in-process from whichever blog
+ * handles the guest mark. The filter lets the composition (and tests) supply
+ * the city.
+ *
+ * The contract call is guarded so a deploy that lands this plugin before the
+ * extrachill-events / extrachill-network releases defining the contract cannot
+ * fatal (Extra-Chill/extrachill#2713): the resolved city is null and the
+ * filter still runs.
  *
  * @param int $event_id Event post ID.
  * @param int $blog_id  Events blog ID.
  * @return array{slug:string,name:string}|null
  */
 function ec_users_guest_attendance_digest_city( int $event_id, int $blog_id ): ?array {
-	$city = null;
-
-	if ( function_exists( 'extrachill_events_get_event_scene_term' ) ) {
-		$switched = get_current_blog_id() !== $blog_id;
-		if ( $switched ) {
-			switch_to_blog( $blog_id );
-		}
-		try {
-			$term = extrachill_events_get_event_scene_term( $event_id );
-			if ( $term instanceof WP_Term ) {
-				$city = array(
-					'slug' => (string) $term->slug,
-					'name' => (string) $term->name,
-				);
-			}
-		} finally {
-			if ( $switched ) {
-				restore_current_blog();
-			}
-		}
-	}
+	$scene = function_exists( 'extrachill_events_event_scene_city' )
+		? extrachill_events_event_scene_city( $event_id, $blog_id )
+		: null;
+	$city  = ! is_array( $scene ) ? null : array(
+		'slug' => $scene['slug'],
+		'name' => $scene['name'],
+	);
 
 	/**
 	 * Filters the city offered for the weekly digest on a guest attendance step.
@@ -264,7 +371,7 @@ function ec_users_guest_attendance_resend_key( int $user_id, int $event_id, int 
  *
  * @param int    $event_id Event post ID.
  * @param int    $blog_id  Requested blog ID, or zero for the canonical site.
- * @param string $context  Optional partner_rsvp attribution.
+ * @param string $context  Optional path attribution.
  * @return array{status:string}|WP_Error
  */
 function ec_users_record_guest_attendance_prompt( int $event_id, int $blog_id = 0, string $context = '' ) {
@@ -278,7 +385,7 @@ function ec_users_record_guest_attendance_prompt( int $event_id, int $blog_id = 
 		'blog_id'  => $blog_id,
 		'timing'   => ec_users_get_event_timing( $event_id, $blog_id ),
 	);
-	if ( 'partner_rsvp' === $context ) {
+	if ( in_array( $context, EC_USERS_ATTENDANCE_ANALYTICS_CONTEXTS, true ) ) {
 		$data['context'] = $context;
 	}
 	ec_users_emit_attendance_event( 'EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED', $data );
@@ -293,7 +400,7 @@ function ec_users_record_guest_attendance_prompt( int $event_id, int $blog_id = 
  * @param int    $event_id Event post ID.
  * @param int    $blog_id  Requested blog ID, or zero for the canonical site.
  * @param array  $args     Optional `digest_opt_in` (bool), `referrer` (string),
- *                         `utm` (array), `context` (partner_rsvp).
+ *                         `utm` (array), `context` (string) for analytics attribution.
  * @return array{status:string}|WP_Error
  */
 function ec_users_guest_mark_event( string $email, int $event_id, int $blog_id = 0, array $args = array() ) {
@@ -340,7 +447,7 @@ function ec_users_guest_mark_event( string $email, int $event_id, int $blog_id =
 	}
 
 	$digest_opt_in = ! empty( $args['digest_opt_in'] );
-	$context       = 'partner_rsvp' === ( $args['context'] ?? '' ) ? 'partner_rsvp' : '';
+	$context       = $args['context'] ?? '';
 
 	// Someone who already confirmed this show has nothing to confirm. Never
 	// tell the requester; just skip the pending record and the email.
@@ -348,8 +455,9 @@ function ec_users_guest_mark_event( string $email, int $event_id, int $blog_id =
 	if ( ! $already_confirmed ) {
 		ec_users_record_pending_attendance_mark( $user_id, $event_id, $blog_id );
 
+		$pending  = ec_users_get_pending_attendance_marks( $user_id )[ ec_users_pending_attendance_key( $event_id, $blog_id ) ] ?? array();
 		$throttle = ec_users_guest_attendance_resend_key( $user_id, $event_id, $blog_id );
-		if ( false === get_transient( $throttle ) ) {
+		if ( empty( $pending['reminder_attempted'] ) && false === get_transient( $throttle ) ) {
 			$sent = ec_users_send_guest_attendance_confirm_email( $user_id, $email, $event_id, $blog_id, (string) ( $account['claim_url'] ?? '' ) );
 			if ( $sent && ec_users_guest_attendance_resend_window() > 0 ) {
 				set_transient( $throttle, 1, ec_users_guest_attendance_resend_window() );
@@ -364,7 +472,7 @@ function ec_users_guest_mark_event( string $email, int $event_id, int $blog_id =
 		'timing'        => ec_users_get_event_timing( $event_id, $blog_id ),
 		'digest_opt_in' => $digest_opt_in,
 	);
-	if ( '' !== $context ) {
+	if ( in_array( $context, EC_USERS_ATTENDANCE_ANALYTICS_CONTEXTS, true ) ) {
 		$submitted['context'] = $context;
 	}
 	ec_users_emit_attendance_event( 'EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED', $submitted );
@@ -420,19 +528,7 @@ function ec_users_guest_attendance_request_digest( string $email, int $event_id,
  * @return string
  */
 function ec_users_guest_attendance_event_url( int $event_id, int $blog_id ): string {
-	$switched = get_current_blog_id() !== $blog_id;
-	if ( $switched ) {
-		switch_to_blog( $blog_id );
-	}
-	try {
-		$url = get_permalink( $event_id );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
-
-	return is_string( $url ) ? $url : '';
+	return function_exists( 'extrachill_events_event_permalink' ) ? extrachill_events_event_permalink( $event_id, $blog_id ) : '';
 }
 
 /**
@@ -443,19 +539,7 @@ function ec_users_guest_attendance_event_url( int $event_id, int $blog_id ): str
  * @return string
  */
 function ec_users_guest_attendance_event_title( int $event_id, int $blog_id ): string {
-	$switched = get_current_blog_id() !== $blog_id;
-	if ( $switched ) {
-		switch_to_blog( $blog_id );
-	}
-	try {
-		$title = get_the_title( $event_id );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
-
-	return wp_strip_all_tags( (string) $title );
+	return function_exists( 'extrachill_events_event_title' ) ? wp_strip_all_tags( extrachill_events_event_title( $event_id, $blog_id ) ) : '';
 }
 
 /**
@@ -573,16 +657,13 @@ function ec_users_confirm_guest_attendance( string $token ) {
 /**
  * Build the confirmation email body.
  *
- * @param string $event_title Event title.
- * @param string $confirm_url Signed confirm link.
- * @param string $claim_url   Optional set-password link for an unclaimed account.
+ * @param array  $details   Event details.
+ * @param string $claim_url Optional set-password link for an unclaimed account.
  * @return string
  */
-function ec_users_render_guest_attendance_email_body( string $event_title, string $confirm_url, string $claim_url = '' ): string {
-	/* translators: %s: Event title. */
-	$html  = '<p>' . sprintf( esc_html__( 'Confirm and we\'ll save %s to your shows.', 'extrachill-users' ), esc_html( $event_title ) ) . '</p>';
-	$html .= '<p><a href="' . esc_url( $confirm_url ) . '">' . esc_html__( 'Confirm my attendance', 'extrachill-users' ) . '</a></p>';
-	$html .= '<p>' . esc_html__( 'Didn\'t ask for this? Ignore this email and nothing happens.', 'extrachill-users' ) . '</p>';
+function ec_users_render_guest_attendance_email_body( array $details, string $claim_url = '' ): string {
+	$html  = ec_users_render_show_email_details( $details, true );
+	$html .= '<p>' . esc_html__( 'Count yourself in to save the show. If this wasn’t you, you can ignore this email.', 'extrachill-users' ) . '</p>';
 
 	if ( '' !== $claim_url ) {
 		$html .= '<hr><p>' . esc_html__( 'We made you an Extra Chill account with this email. Set a password any time to keep track of your shows:', 'extrachill-users' ) . '</p>';
@@ -603,19 +684,20 @@ function ec_users_render_guest_attendance_email_body( string $event_title, strin
  * @return bool Whether the send was queued.
  */
 function ec_users_send_guest_attendance_confirm_email( int $user_id, string $email, int $event_id, int $blog_id, string $claim_url = '' ): bool {
-	$title       = ec_users_guest_attendance_event_title( $event_id, $blog_id );
+	$details     = ec_users_reminder_event_details( $event_id, $blog_id ) ?? array();
+	$title       = $details['title'] ?? ec_users_guest_attendance_event_title( $event_id, $blog_id );
 	$confirm_url = ec_users_guest_attendance_confirm_url( $user_id, $event_id, $blog_id );
 	$result      = ec_send_email_queued(
 		array(
 			'to'        => $email,
 			/* translators: %s: Event title. */
-			'subject'   => sprintf( __( 'Confirm you\'re going to %s', 'extrachill-users' ), $title ),
+			'subject'   => sprintf( __( 'You\'re going to %s', 'extrachill-users' ), $title ),
 			'from_name' => 'Extra Chill',
 			'template'  => 'extrachill/branded',
 			'context'   => array(
-				'body_html' => ec_users_render_guest_attendance_email_body( $title, $confirm_url, $claim_url ),
+				'body_html' => ec_users_render_guest_attendance_email_body( $details, $claim_url ),
 				'cta_url'   => $confirm_url,
-				'cta_label' => __( 'Confirm', 'extrachill-users' ),
+				'cta_label' => __( 'Count me in', 'extrachill-users' ),
 			),
 		)
 	);

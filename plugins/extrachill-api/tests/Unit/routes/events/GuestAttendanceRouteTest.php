@@ -111,6 +111,24 @@ class GuestAttendanceRouteTest extends WP_UnitTestCase {
 		);
 	}
 
+	/** Both endpoints accept and forward ticket-click attribution. */
+	public function test_ticket_click_context_is_accepted_and_forwarded() {
+		$routes = rest_get_server()->get_routes();
+		foreach ( self::ABILITIES as $index => $ability ) {
+			$suffix  = $index ? '/prompt' : '';
+			$handler = $routes[ '/extrachill/v1/events/(?P<id>\d+)/guest-attendance' . $suffix ][0];
+			$this->assertContains( 'ticket_click', $handler['args']['analytics_context']['enum'] );
+
+			$request = new WP_REST_Request( 'POST', '/extrachill/v1/events/42/guest-attendance' . $suffix );
+			$request->set_param( 'id', 42 );
+			$request->set_param( 'email', 'guest@example.com' );
+			$request->set_param( 'analytics_context', 'ticket_click' );
+			call_user_func( $handler['callback'], $request );
+
+			$this->assertSame( 'ticket_click', $this->ability_inputs[ $ability ][0]['analytics_context'] );
+		}
+	}
+
 	/** Only an explicit truthy opt-in reaches the ability as true. */
 	public function test_digest_opt_in_is_forwarded_only_when_checked() {
 		foreach ( array( true, 'true', '1' ) as $value ) {

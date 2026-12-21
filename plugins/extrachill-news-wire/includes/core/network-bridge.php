@@ -26,6 +26,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+require_once __DIR__ . '/post-types.php';
+
 /**
  * Render the "From Around the Extra Chill Network" section on single wire posts.
  *
@@ -38,7 +40,7 @@ if ( ! defined( 'ABSPATH' ) ) {
  * shared primitive.
  */
 function ec_wire_network_bridge() {
-	if ( ! is_singular( 'festival_wire' ) ) {
+	if ( ! is_singular( ec_news_wire_post_types() ) ) {
 		return;
 	}
 

@@ -2,6 +2,21 @@
 
 Maintained by Homeboy. Do not edit by hand.
 
+## [0.5.3] - 2026-12-20
+
+### Changed
+- centralize route and ability ownership in site contracts
+
+## [0.5.2] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
+## [0.5.1] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
 ## [0.5.0] - 2026-12-11
 
 ### Added

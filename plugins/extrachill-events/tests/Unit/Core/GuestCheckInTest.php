@@ -247,6 +247,8 @@ if ( ! function_exists( 'sanitize_key' ) ) {
 
 require_once dirname( __DIR__, 3 ) . '/inc/admin/event-perks.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/event-management-authority.php';
+require_once __DIR__ . '/Stubs/wp-stubs.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/docs-links.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/guest-list-door.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-guest-service.php';
 
@@ -474,7 +476,7 @@ final class GuestCheckInTest extends PHPUnit\Framework\TestCase {
 		$page = $this->source( 'inc/core/guest-list-page.php' );
 
 		$this->assertStringContainsString( '( $has_tickets || extrachill_events_perk_enabled( $event_id ) )', $page, 'Guests keep the existing rule.' );
-		$this->assertSame( 2, substr_count( $page, 'extrachill_events_user_can_reach_guest_list_page( (int) get_queried_object_id(), (int) get_current_user_id() )' ), 'template_redirect and template_include both gate on it.' );
+		$this->assertSame( 2, substr_count( $page, 'extrachill_events_user_can_reach_guest_list_page( (int) get_queried_object_id(), (int) get_current_user_id(), extrachill_events_guest_list_subview() )' ), 'template_redirect and template_include both gate on it.' );
 	}
 
 	// The host screen.

@@ -196,7 +196,7 @@ dws_assert( str_contains( $selection, '"${MONOREPO_MODE:-release}" = release' ) 
 $host_conf = (string) file_get_contents( $root . '/deploy/wp-coding-agents/host.conf' );
 dws_assert( str_contains( $host_conf, 'SELF_UPGRADE_USERS=deploy' ), 'host opts deploy into bounded self-upgrade (#871)' );
 dws_assert( ! is_file( $root . '/deploy/wp-coding-agents/upgrade.sh' ) && ! preg_match( '/upgrade\.sh|coding_agents|CODING_AGENTS_|TOOLCHAIN_COMPONENT|wp-coding-agents upgrade failed/', $yaml ), 'no bespoke toolchain upgrade path remains (#2481)' );
-dws_assert( str_contains( $yaml, "HOMEBOY_VERSION: '0.552.1'" ) && str_contains( $yaml, 'HOMEBOY_EXTENSION_REF: wordpress-v4.0.0' ), 'command-capable Homeboy ships with the existing WordPress extension pin' );
+dws_assert( str_contains( $yaml, "HOMEBOY_VERSION: '0.554.22'" ) && str_contains( $yaml, 'HOMEBOY_EXTENSION_REF: wordpress-v4.3.5' ), 'command-capable Homeboy ships with the existing WordPress extension pin' );
 dws_assert( str_contains( $yaml, '[ "${deferred}" -eq 0 ]' ) && str_contains( $yaml, 'Deploy deferred - extrachill.com' ), 'a deferred-only deploy notifies without reporting a failure' );
 dws_assert( str_contains( $yaml, '[ -z "${EDGE_REPORT:-}" ]' ), 'nginx-only ticks notify while no-op ticks stay silent' );
 
@@ -204,6 +204,7 @@ dws_assert( str_contains( $yaml, '[ -z "${EDGE_REPORT:-}" ]' ), 'nginx-only tick
 $edge = (string) file_get_contents( $root . '/deploy/nginx/apply.sh' );
 dws_assert( str_contains( $yaml, 'run: bash deploy/nginx/apply.sh' ) && strpos( $yaml, '- name: Verify' ) < strpos( $yaml, 'id: edge' ), 'workflow applies nginx config after plugin deploy/verify' );
 dws_assert( str_contains( $edge, 'sudo -n /usr/local/sbin/homeboy-edge-apply $target' ) && strpos( $edge, 'extrachill-nginx-bots' ) < strpos( $edge, 'extrachill-nginx;' ), 'edge apply uses only the wrapper, bots before the server block' );
+dws_assert( str_contains( $edge, 'sudo -n /usr/local/sbin/homeboy-edge-apply homeboy-edge-apply' ) && strpos( $edge, 'homeboy-edge-apply homeboy-edge-apply' ) < strpos( $edge, 'extrachill-nginx-bots' ), 'edge apply updates the wrapper itself before the nginx targets' );
 dws_assert( str_contains( $edge, 'source deploy/lib/remote.sh' ) && str_contains( $edge, 'DRY_RUN' ), 'edge apply uses the verified deploy SSH and honours dry_run' );
 dws_assert( str_contains( $yaml, 'EDGE_REPORT: ${{ steps.edge.outputs.report }}' ), 'edge apply reports to Discord' );
 

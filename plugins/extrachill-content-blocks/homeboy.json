@@ -1,6 +1,7 @@
 {
   "auto_cleanup": false,
   "changelog_target": "docs/CHANGELOG.md",
+  "php_version": "8.5",
   "extensions": {
     "wordpress": {
       "wp_codebox_prepare_steps": [
@@ -13,6 +14,7 @@
         }
       ],
       "settings": {
+        "wordpress_runtime_php_version": "8.5",
         "local_workspace_dependencies": [
           {
             "name": "@extrachill/tokens",

@@ -8,7 +8,7 @@
  * `extrachill_artist_platform_manager_url*()` exist where Events artist pages
  * render. This test reproduces that: it defines none of them and asserts
  * they are absent. The bound profile comes from the real extrachill-network
- * shared resolver (inc/core/artist-claim-state.php), in-process, with only
+ * shared resolver (artist-platform contract.php), in-process, with only
  * multisite storage faked and HTTP forbidden (extrachill#2346).
  *
  * Guards:
@@ -180,8 +180,17 @@ if ( ! function_exists( 'wp_remote_request' ) ) {
 	}
 }
 
-$ec_network_root = getenv( 'EXTRACHILL_NETWORK_PATH' ) ? getenv( 'EXTRACHILL_NETWORK_PATH' ) : dirname( __DIR__, 3 ) . '/extrachill-network';
-require_once $ec_network_root . '/inc/core/artist-claim-state.php';
+if ( ! function_exists( 'ec_with_blog' ) ) {
+	function ec_with_blog( int $blog_id, callable $callback ) {
+		switch_to_blog( $blog_id );
+		try {
+			return $callback();
+		} finally {
+			restore_current_blog();
+		}
+	}
+}
+require_once dirname( __DIR__, 3 ) . '/extrachill-artist-platform/contract.php';
 require_once dirname( __DIR__, 2 ) . '/inc/core/artist-claim-cta.php';
 require_once dirname( __DIR__, 2 ) . '/inc/core/artist-manage-link.php';
 

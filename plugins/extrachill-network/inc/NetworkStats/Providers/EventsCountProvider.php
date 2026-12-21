@@ -13,9 +13,8 @@
  *    warmer running on blog 7), prefer the richer "upcoming" count via
  *    data_machine_events_query_events() — the number a calendar landing page
  *    actually wants.
- *  - Otherwise fall back to a plugin-independent UPCOMING count read directly
- *    from blog 7's `datamachine_event_dates` table (start today or later) —
- *    the count a calendar landing page wants, not the all-time published total.
+ *  - Otherwise get the upcoming count (start today or later) from the Events
+ *    site contract, not the all-time published total.
  *
  * Returns null only when the events site itself is unavailable.
  *
@@ -58,8 +57,6 @@ class EventsCountProvider extends AbstractMetricProvider {
 			}
 		}
 
-		// Plugin-independent fallback: UPCOMING count from blog 7's event-dates
-		// table (the calendar's own boundary), not the all-time published total.
-		return $this->count_upcoming_events( 'events' );
+		return function_exists( 'extrachill_events_upcoming_published_count' ) ? extrachill_events_upcoming_published_count() : null;
 	}
 }

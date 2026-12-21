@@ -68,6 +68,7 @@ namespace {
 
 	class WP_Error {
 		public function __construct( public string $code = '', public string $message = '', public $data = null ) {}
+		public function get_error_code(): string { return $this->code; }
 		public function get_error_message(): string { return $this->message; }
 		public function get_error_data( string $code = '' ) { return is_array( $this->data ) ? ( $this->data[ $code ] ?? $this->data ) : $this->data; }
 	}
@@ -128,6 +129,7 @@ namespace {
 	function is_wp_error( $value ): bool { return $value instanceof WP_Error; }
 	function get_current_blog_id(): int { return $GLOBALS['ntc_blog_id']; }
 	function switch_to_blog( $blog_id ): bool {
+		$GLOBALS['ntc_same_blog_switch_count'] = ( $GLOBALS['ntc_same_blog_switch_count'] ?? 0 ) + (int) ( (int) $blog_id === get_current_blog_id() );
 		$GLOBALS['ntc_blog_stack'][] = $GLOBALS['ntc_blog_id'];
 		$GLOBALS['ntc_blog_id']      = (int) $blog_id;
 		return true;
@@ -280,6 +282,9 @@ namespace {
 		ntc_assert( ! in_array( 'events', $policy['sources'][ $scraper_union_taxonomy ], true ), "Events is not an approved source for {$scraper_union_taxonomy}." );
 	}
 	ntc_assert_same( array( 'events' ), $policy['sources']['venue'], 'Venue identity is owned by the Events site.' );
+	ntc_assert_same( array( 'artist', 'festival', 'location' ), $policy['targets']['wire']['festival_wire'], 'Legacy festival_wire keeps its term targets.' );
+	ntc_assert_same( array( 'artist', 'festival', 'location', 'venue', 'genre' ), $policy['targets']['wire']['news_wire'], 'news_wire classifies against shared network terms.' );
+	ntc_assert( ! in_array( 'wire_topic', $policy['targets']['wire']['news_wire'], true ), 'wire_topic stays site-local and out of the network policy.' );
 
 	$GLOBALS['ntc_terms'][1]['artist']['phish']       = new WP_Term( 10, 'phish', 'Phish', 'Jam band' );
 	$GLOBALS['ntc_terms'][1]['artist']['radiohead']   = new WP_Term( 13, 'radiohead', 'Radiohead', 'Rock band' );
@@ -561,6 +566,17 @@ namespace {
 	ntc_assert_same( true, $abilities->canProject( array( 'site' => 'community', 'post_id' => 50 ) ), 'Community topic edit permission authorizes trusted projection without taxonomy creation caps.' );
 	$GLOBALS['ntc_can_edit'] = false;
 	ntc_assert_same( false, $abilities->canProject( array( 'site' => 'community', 'post_id' => 50 ) ), 'Community projection denies callers who cannot edit the topic.' );
+	$GLOBALS['ntc_can_edit'] = true;
+
+	$switches_before = $GLOBALS['ntc_same_blog_switch_count'];
+	$local_search    = $abilities->search( array( 'site' => 'community', 'post_type' => 'topic', 'taxonomy' => 'artist', 'query' => 'Phish' ) );
+	ntc_assert_same( 'community', $local_search['site'], 'Local search returns Community results.' );
+	$GLOBALS['ntc_can_edit'] = false;
+	$denied_projection = $abilities->project( array( 'site' => 'community', 'post_id' => 50, 'taxonomy' => 'artist', 'slug' => 'phish' ) );
+	ntc_assert_same( 'term_projection_forbidden', $denied_projection->get_error_code(), 'Local projection still checks edit permission.' );
+	$denied_classification = $abilities->classify( array( 'site' => 'community', 'post_id' => 50 ) );
+	ntc_assert_same( 'classification_forbidden', $denied_classification->get_error_code(), 'Local classification still checks edit permission.' );
+	ntc_assert_same( $switches_before, $GLOBALS['ntc_same_blog_switch_count'], 'Local search and permission checks do not switch to the current blog.' );
 	$GLOBALS['ntc_can_edit'] = true;
 
 	$GLOBALS['ntc_blog_id'] = 12;

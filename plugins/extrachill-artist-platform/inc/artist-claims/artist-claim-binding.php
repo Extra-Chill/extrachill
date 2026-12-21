@@ -12,8 +12,7 @@
  *
  * The read-only resolution (ec_artist_claim_term_state(),
  * ec_artist_claim_canonical_term_id(), ec_artist_claim_read_events_term(),
- * ec_artist_claim_bound_profile_id()) lives in extrachill-network
- * (inc/core/artist-claim-state.php) so the Events site resolves claim state
+ * ec_artist_claim_bound_profile_id()) lives in the Artist Platform site contract so the Events site resolves claim state
  * in-process without this plugin (extrachill#2346). This file keeps the
  * mutating side.
  *
@@ -167,15 +166,7 @@ function ec_artist_claim_bind( array $claim, int $artist_id = 0 ) {
 	if ( $events_blog_id > 0 ) {
 		$purge_page = function_exists( 'extrachill_cache_delete_url' ) && function_exists( 'ec_artist_claim_term_url' );
 		$events_url = $purge_page ? ec_artist_claim_term_url( $events_term_id ) : '';
-		switch_to_blog( $events_blog_id );
-		try {
-			delete_transient( EC_ARTIST_CLAIM_EVENTS_STATE_CACHE_PREFIX . $events_term_id );
-			if ( $purge_page ) {
-				extrachill_cache_delete_url( $events_url ); // Defaults to the current (Events) blog.
-			}
-		} finally {
-			restore_current_blog();
-		}
+		extrachill_events_invalidate_artist_claim_cache( $events_term_id, $events_url );
 	}
 
 	return array(
@@ -271,20 +262,11 @@ function ec_artist_claim_create_profile( string $name, int $claimant, int $canon
  * @return int|WP_Error
  */
 function ec_artist_claim_insert_canonical_term( array $events, int $main_blog_id ) {
-	switch_to_blog( $main_blog_id );
-	try {
-		$existing = get_term_by( 'slug', $events['slug'], 'artist' );
-		if ( $existing instanceof WP_Term ) {
-			return (int) $existing->term_id;
-		}
-		$inserted = wp_insert_term( $events['name'], 'artist', array( 'slug' => $events['slug'] ) );
-	} finally {
-		restore_current_blog();
-	}
-	if ( is_wp_error( $inserted ) || empty( $inserted['term_id'] ) ) {
+	$created = ec_network_artist_ensure_term( (string) ( $events['name'] ?? '' ), (string) ( $events['slug'] ?? '' ), $main_blog_id );
+	if ( ! $created['id'] ) {
 		return new WP_Error( 'artist_term_creation_failed', __( 'The canonical artist term could not be created.', 'extrachill-artist-platform' ), array( 'retryable' => true ) );
 	}
-	return (int) $inserted['term_id'];
+	return $created['id'];
 }
 
 /**
@@ -296,21 +278,11 @@ function ec_artist_claim_insert_canonical_term( array $events, int $main_blog_id
  * @return true|WP_Error
  */
 function ec_artist_claim_map_events_term( int $canonical, int $events_term_id, int $main_blog_id ) {
-	switch_to_blog( $main_blog_id );
-	try {
-		wp_cache_delete( $canonical, 'term_meta' );
-		$current = absint( get_term_meta( $canonical, EC_ARTIST_CLAIM_EVENTS_MAPPING_META, true ) );
-		if ( $current === $events_term_id ) {
-			return true;
-		}
-		if ( $current > 0 ) {
-			return ec_artist_claim_mapping_conflict_error();
-		}
-		$updated = update_term_meta( $canonical, EC_ARTIST_CLAIM_EVENTS_MAPPING_META, $events_term_id );
-	} finally {
-		restore_current_blog();
+	$status = ec_network_artist_set_events_mapping( $canonical, $events_term_id, $main_blog_id );
+	if ( 'conflict' === $status ) {
+		return ec_artist_claim_mapping_conflict_error();
 	}
-	return false === $updated || is_wp_error( $updated )
+	return 'saved' !== $status
 		? new WP_Error( 'artist_mapping_write_failed', __( 'The Events artist mapping could not be saved.', 'extrachill-artist-platform' ), array( 'status' => 503 ) )
 		: true;
 }

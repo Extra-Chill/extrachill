@@ -143,6 +143,7 @@ try {
   const withoutTheme = await buildRecipe({}, packageRoot);
   assert.equal(withoutTheme.schema, 'wp-codebox/workspace-recipe/v1');
   assert.equal(withoutTheme.runtime.backend, 'wordpress');
+  assert.equal(withoutTheme.runtime.phpVersion, '8.5');
   assert.equal(withoutTheme.inputs.extra_themes, undefined);
   for (const plugin of withoutTheme.inputs.extra_plugins) {
     if (Object.hasOwn(packages, plugin.slug)) continue;
@@ -162,7 +163,9 @@ try {
     assert.equal(plugin.activate, false, `${plugin.slug} must mount without wp-codebox's own activation; the rig activates plugins itself per-site`);
     assert.match(plugin.source, /^https:\/\//, `${plugin.slug} must default to a remote source`);
   }
-  assert.equal(withoutTheme.workflow.steps.length, 3 + 2 * topology.sites.length, 'network + per-site + report activation, assert, browser-probe-per-site (no theme step when extrachill_theme_source is unset)');
+  const deepProbeCount = topology.sites.reduce((count, site) => count + (site.probes?.length ?? 0), 0);
+  // Gate: PHP error log reset, cache purge, fixture seed, probes, fatal scan.
+  assert.equal(withoutTheme.workflow.steps.length, 3 + 2 * topology.sites.length + 4 + deepProbeCount, 'network + per-site + report activation, assert, gate reset + purge + seed, browser-probe-per-site, deep probes, fatal scan (no theme step when extrachill_theme_source is unset)');
   // Each site activates in its own PHP request: activating every site in one
   // process left Co-Authors Plus (extrachill.com) hooked but uninitialised
   // when WooCommerce's activation saved its Shop page on shop.extrachill.com.
@@ -197,6 +200,18 @@ try {
   assert.match(compatSource, /'ec_site_url_override'/);
   // Redirect hosts and the production egress fence are WP Codebox's job since v0.28.2 (#2533, #2534).
   assert.doesNotMatch(compatSource, /'allowed_redirect_hosts'|'pre_http_request'/);
+  // #2572: the separate loopback bridge ships on every boot, even without a journey.
+  for (const [kind, file, target] of [
+    ['guard', 'loopback.php', '/wordpress/wp-content/mu-plugins/ec-rig-loopback.php'],
+    ['worker', 'loopback-worker.php', '/wordpress/wp-content/ec-rig-loopback-worker.php'],
+  ]) {
+    const mount = withoutTheme.inputs.mounts.find((entry) => entry.metadata?.kind === `extrachill-network-loopback-${kind}`);
+    assert.ok(mount, `loopback ${kind} must be mounted on every boot`);
+    assert.equal(mount.source, path.join(packageRoot, 'compat', file));
+    assert.equal(mount.target, target);
+    assert.equal(mount.mode, 'readonly');
+    assert.match(await readFile(mount.source, 'utf8'), /^<\?php/);
+  }
   assert.match(compatSource, /'clean_url', 'ec_rig_downgrade_network_urls'/);
   assert.match(compatSource, /GET_LOCK\|RELEASE_LOCK\|IS_FREE_LOCK/);
   // One shared limiter store covers registration and every public REST route.
@@ -286,6 +301,8 @@ try {
   assert.equal(kinds[kinds.indexOf('extrachill-network-assertion')], 'extrachill-network-assertion');
   assert.ok(firstJourneyIndex > kinds.indexOf('extrachill-network-assertion'), 'journeys run after activation and the per-site assertion');
   assert.ok(!kinds.includes('extrachill-network-baseline-page-load'), 'journey runs skip the gate-only homepage probes');
+  assert.ok(!kinds.some((kind) => kind.startsWith('extrachill-network-gate-') || kind === 'extrachill-network-deep-page-load'), 'journey runs skip the gate fixture, deep probes and fatal scan');
+  assert.ok(!withJourney.inputs.mounts.some((mount) => mount.metadata?.kind?.startsWith('extrachill-network-gate-')), 'journey runs do not mount the gate PHP error log');
   const gradeIndex = kinds.lastIndexOf('journey-grade');
   assert.ok(gradeIndex > firstJourneyIndex, 'grade runs after the journey steps');
   for (let i = firstJourneyIndex + 1; i < gradeIndex; ++i) {
@@ -452,6 +469,87 @@ try {
   const musicianGrade = await readFile(path.join(packageRoot, 'journeys/musician-link-page-onboarding/grade.php'), 'utf8');
   assert.ok(!musicianGrade.includes("'create-artist-provisions-link-page'"));
   assert.ok(musicianGrade.includes("'link-page-created-only-after-cta'"));
+
+  const ticketNight = await buildRecipe({ extrachill_journeys: ['ticket-night'] }, packageRoot);
+  const ticketSteps = ticketNight.workflow.steps.filter((step) => step.metadata?.journey === 'ticket-night');
+  const ticketSeed = ticketSteps.findIndex((step) => step.metadata.kind === 'journey-seed');
+  const ticketBrowser = ticketSteps.findIndex((step) => step.metadata.kind === 'journey-browser-step');
+  assert.ok(ticketSeed >= 0 && ticketSeed < ticketBrowser, 'ticket-night seeds before opening the browser');
+  assert.equal(ticketSteps.at(-1).metadata.kind, 'journey-grade');
+  for (const id of ['seller-setup', 'anonymous-phone-checkout', 'complete-and-replay', 'checkout-admission', 'venue-refunds-and-cancellation', 'my-account-tickets']) {
+    assert.ok(ticketSteps.some((step) => step.command === 'wordpress.browser-actions' && step.metadata.step === id), `ticket-night includes ${id}`);
+  }
+
+  const artistShow = await buildRecipe({ extrachill_journeys: ['artist-sells-own-show'] }, packageRoot);
+  const artistSteps = artistShow.workflow.steps.filter((step) => step.metadata?.journey === 'artist-sells-own-show');
+  assert.deepEqual(artistSteps.filter((step) => step.command === 'wordpress.browser-actions').map((step) => step.metadata.step), ['artist-onboards-and-submits', 'seller-picker-control', 'fan-opens-public-link-page', 'staff-publishes-show', 'artist-sets-up-tickets', 'artist-lists-show-on-link-page', 'fan-discovers-and-buys', 'artist-sees-sales-and-door', 'artist-invites-bandmate', 'bandmate-joins']);
+  // Only the editorial reviewer is signed in by the rig; every artist, fan and bandmate step signs in or stays anonymous through the UI.
+  for (const step of artistSteps.filter((s) => s.command === 'wordpress.browser-actions' && !['seller-picker-control', 'staff-publishes-show'].includes(s.metadata.step))) {
+    assert.ok(!step.args.some((arg) => arg.startsWith('auth=')), `${step.metadata.step} must not use rig authentication`);
+  }
+  assert.ok(artistSteps.find((step) => step.metadata.step === 'staff-publishes-show').args.includes('auth-user-id=26041'));
+  assert.ok(artistSteps.some((step) => step.metadata.step === 'fan-opens-public-link-page' && step.args.includes('viewport=390x844')));
+  const personaStep = artistSteps.find((step) => step.metadata.step === 'artist-onboards-and-submits');
+  assert.ok(!personaStep.args.some((arg) => arg.startsWith('auth=')), 'the new artist must sign up through the UI');
+  assert.ok(artistSteps.findIndex((step) => step.metadata.kind === 'journey-seed') < artistSteps.indexOf(personaStep));
+  assert.equal(artistSteps.at(-1).metadata.kind, 'journey-grade');
+
+  const ticketWeb = await buildRecipe({ extrachill_journeys: ['ticket-night', 'ticket-web'] }, packageRoot);
+  const webSteps = ticketWeb.workflow.steps.filter((step) => step.metadata?.journey === 'ticket-web');
+  const webSeed = webSteps.findIndex((step) => step.metadata.kind === 'journey-seed');
+  const webBrowser = webSteps.findIndex((step) => step.metadata.step === 'initial-event');
+  assert.ok(webSeed >= 0 && webSeed < webBrowser, 'ticket-web seeds before opening the browser');
+  assert.equal(webSteps.at(-1).metadata.kind, 'journey-grade');
+  const webIds = webSteps.map((step) => step.metadata.step);
+  for (const phase of ['initial', 'repriced', 'sold-out', 'cancelled']) {
+    for (const surface of ['event', 'calendar', 'city', 'venue', 'artist', 'link', 'near', 'machine']) {
+      assert.ok(webIds.includes(`${phase}-${surface}`), `ticket-web includes ${phase}-${surface}`);
+    }
+  }
+  const cancelActions = JSON.parse(webSteps.find((step) => step.metadata.step === 'seller-cancels').args.find((arg) => arg.startsWith('steps-json=')).slice('steps-json='.length));
+  const cancelClick = cancelActions.findIndex((action) => action.kind === 'click' && action.selector.includes('Show cancelled? Refund everyone'));
+  const cancelEvidence = cancelActions.findIndex((action) => action.kind === 'evaluate' && action.expression.includes('label:"cancel"'));
+  assert.ok(cancelClick > 0 && cancelEvidence > cancelClick);
+  assert.ok(cancelActions.slice(0, cancelClick).some((action) => action.kind === 'waitFor' && action.selector?.includes('data-sales-totals') && action.selector.includes('Payouts are ready')), 'initial Shop reads settle before the cancel click');
+  assert.ok(cancelActions.slice(cancelClick + 1, cancelEvidence).some((action) => action.kind === 'waitFor' && action.selector?.includes('[role="status"]') && action.selector.includes('[role="alert"]')), 'the cancel result is rendered before evidence is written');
+  assert.ok(cancelActions.every((action) => action.waitFor !== 'duration'), 'no fixed cancellation sleeps');
+  assert.ok(webIds.indexOf('seller-cancels') < webIds.indexOf('cancelled-event') && webIds.indexOf('cancelled-machine') < webIds.indexOf('stripe-after-cancel'));
+  assert.equal(ticketWeb.inputs.mounts.filter((mount) => mount.source === path.join(packageRoot, 'journeys/ticket-night/stripe.php')).length, 1, 'shared Stripe fake is mounted exactly once');
+
+  const fan = await buildRecipe({ extrachill_journeys: ['ticket-night', 'fan-buys-tickets'] }, packageRoot);
+  const fanSteps = fan.workflow.steps.filter((step) => step.metadata?.journey === 'fan-buys-tickets');
+  assert.equal(fanSteps.filter((step) => step.metadata.kind === 'journey-seed').length, 1);
+  assert.equal(fanSteps.at(-1).metadata.kind, 'journey-grade');
+  for (const id of ['discover-calendar', 'discover-venue', 'discover-artist', 'validation', 'pay-and-refresh', 'open-mailed-pass', 'cancel-and-retry', 'expiry', 'show-sold', 'show-past', 'show-cancelled', 'desktop-signup']) {
+    const step = fanSteps.find((entry) => entry.metadata.step === id);
+    assert.equal(step?.command, 'wordpress.browser-actions', `fan-buys-tickets includes ${id}`);
+    assert.ok(step.args.includes('network-policy=block') && !step.args.some((arg) => arg.startsWith('auth=')));
+  }
+  for (const file of ['stripe.php', 'loopback.php']) {
+    assert.equal(fan.inputs.mounts.filter((mount) => mount.source?.endsWith(`/journeys/ticket-night/${file}`)).length, 1);
+  }
+
+  const venueSelling = await buildRecipe({ extrachill_journeys: ['venue-starts-selling'] }, packageRoot);
+  const sellingSteps = venueSelling.workflow.steps.filter((step) => step.metadata?.journey === 'venue-starts-selling');
+  assert.ok(sellingSteps.findIndex((step) => step.metadata.kind === 'journey-seed') >= 0);
+  assert.ok(sellingSteps.findIndex((step) => step.metadata.kind === 'journey-seed') < sellingSteps.findIndex((step) => step.command === 'wordpress.browser-actions'));
+  assert.equal(sellingSteps.at(-1).metadata.kind, 'journey-grade');
+  for (const id of ['register-and-claim', 'connect-payouts', 'door-buyer-pays', 'member-denied-finances', 'phone-check-in', 'refund-other-buyer']) {
+    const step = sellingSteps.find((candidate) => candidate.metadata.step === id);
+    assert.equal(step?.command, 'wordpress.browser-actions', `venue-starts-selling includes ${id}`);
+    if (id !== 'member-denied-finances') assert.ok(!step.args.some((arg) => arg.startsWith('auth=')), `${id} uses the public UI`);
+  }
+  const signupAndClaim = sellingSteps.find((step) => step.metadata.step === 'register-and-claim');
+  const claimActions = JSON.parse(signupAndClaim.args.find((arg) => arg.startsWith('steps-json=')).slice('steps-json='.length));
+  const archive = claimActions.findIndex((action) => action.kind === 'navigate' && action.url.endsWith('/venue/signal-room-fixture/'));
+  assert.ok(archive >= 0, 'claim starts from the venue archive');
+  const entry = claimActions.findIndex((action, index) => index > archive && action.kind === 'click');
+  assert.deepEqual(claimActions[entry], { kind: 'click', selector: '[data-venue-workspace-action] a' }, 'click the always-visible archive CTA directly');
+  assert.equal(claimActions[entry + 1]?.kind, 'waitFor');
+  assert.equal(claimActions[entry + 1]?.selector, '#venue-claim-select', 'wait for the claimant form, not the staff queue');
+
+  const sellingMounts = venueSelling.inputs.mounts.filter((mount) => mount.metadata?.journey === 'venue-starts-selling');
+  assert.ok(sellingMounts.some((mount) => mount.source.endsWith('/ticket-night/stripe.php') && mount.mode === 'readonly'));
 
   // 8d. fixtureMuPlugins: journey-owned files mount into mu-plugins/ under a
   // journey-namespaced target, generically -- the rig never inspects their

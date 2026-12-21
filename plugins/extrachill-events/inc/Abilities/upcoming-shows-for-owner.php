@@ -55,6 +55,18 @@ function extrachill_events_register_upcoming_shows_for_owner_ability(): void {
 									'type'  => 'array',
 									'items' => array( 'type' => 'string' ),
 								),
+								// Present only when the show has a native ticket offer.
+								'ticket_offer' => array(
+									'type'       => 'object',
+									'properties' => array(
+										'state' => array(
+											'type' => 'string',
+											'enum' => array( 'open', 'sold_out', 'cancelled' ),
+										),
+										'label' => array( 'type' => 'string' ),
+										'url'   => array( 'type' => 'string' ),
+									),
+								),
 							),
 						),
 					),
@@ -77,7 +89,8 @@ function extrachill_events_register_upcoming_shows_for_owner_ability(): void {
  * Resolve an owner to its Events-site term and return its upcoming shows.
  *
  * Each show carries the Events By Artist fields (including `time_display`,
- * empty when the start time is unknown) plus `artist_names` in lineup order.
+ * empty when the start time is unknown and `ticket_offer` when the show has
+ * native tickets) plus `artist_names` in lineup order.
  * `owner_type` (`artist`, `venue` or `promoter`) lets renderers pick a
  * subtitle that does not repeat the owner.
  *

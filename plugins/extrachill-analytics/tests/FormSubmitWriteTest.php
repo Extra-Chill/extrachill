@@ -97,10 +97,22 @@ final class FormSubmitWriteTest extends Extrachill_Analytics_TestCase {
 		$this->assertSame( 'invalid_field:contact_email', $data['reason'] );
 	}
 
+	/** Turnstile client codes survive both the ability schema and write gate. */
+	public function test_turnstile_client_error_is_recorded(): void {
+		$ability = wp_get_ability( 'extrachill/track-event-submission-step' );
+		$input   = array( 'source_url' => 'https://localhost/submit/' );
+		$reason  = 'turnstile_error:110600';
+		$this->assertGreaterThan( 0, $ability->execute( $input + array( 'reason' => $reason ) ) );
+		$this->assertSame( 1, $this->event_count( EC_ANALYTICS_EVENT_SUBMIT_BLOCKED ) );
+		$data = $this->event_data( $this->event_rows( EC_ANALYTICS_EVENT_SUBMIT_BLOCKED )[0] );
+		$this->assertSame( $reason, $data['reason'] );
+		$this->assertWPError( $ability->execute( $input + array( 'reason' => 'turnstile_error:private@example.test' ) ) );
+	}
+
 	/** Reject arbitrary blocker reasons and contact data. */
 	public function test_event_submission_steps_reject_unbounded_payloads(): void {
 		$form = array( 'form' => EC_ANALYTICS_EVENT_SUBMISSION_FORM );
-		foreach ( array( array(), array( 'reason' => 'invalid_field:private@example.test' ), array( 'reason' => 'turnstile_missing', 'email' => 'private@example.test' ) ) as $data ) {
+		foreach ( array( array(), array( 'reason' => 'invalid_field:private@example.test' ), array( 'reason' => 'turnstile_error:private@example.test' ), array( 'reason' => 'turnstile_missing', 'email' => 'private@example.test' ) ) as $data ) {
 			$result = extrachill_analytics_validate_public_event_data( EC_ANALYTICS_EVENT_SUBMIT_BLOCKED, $form + $data );
 			$this->assertWPError( $result );
 			$this->assertSame( 'invalid_event_field', $result->get_error_code() );

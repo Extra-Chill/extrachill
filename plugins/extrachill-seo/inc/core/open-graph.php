@@ -307,12 +307,7 @@ function ec_seo_get_default_image() {
 		$main_blog_id = ec_get_blog_id( 'main' );
 
 		if ( $main_blog_id && (int) get_current_blog_id() !== $main_blog_id ) {
-			try {
-				switch_to_blog( $main_blog_id );
-				$url = wp_get_attachment_image_url( $attachment_id, 'large' );
-			} finally {
-				restore_current_blog();
-			}
+			$url = ec_network_attachment_image_url( $main_blog_id, $attachment_id, 'large' );
 		}
 	}
 

@@ -1,6 +1,7 @@
 {
   "id": "extrachill-studio",
   "changelog_target": "docs/CHANGELOG.md",
+  "php_version": "8.5",
   "extensions": {
     "wordpress": {
       "database_type": "mysql",
@@ -12,6 +13,7 @@
         ],
         "validation_dependencies": [
           "../extrachill-network",
+          "../extrachill-blog",
           "../extrachill-users",
           "../extrachill-analytics",
           {
@@ -21,13 +23,14 @@
             "package_path": "plugins/wp-native-auth"
           }
         ],
+        "standalone_php_test_paths": ["tests/review-tab-access.php"],
         "wp_codebox_database_service": {
           "provider": "docker",
           "engine": "mysql"
         },
         "wp_codebox_multisite": true,
         "wp_codebox_phpunit_bootstrap_mode": "managed",
-        "wordpress_runtime_php_version": "8.4"
+        "wordpress_runtime_php_version": "8.5"
       }
     }
   },

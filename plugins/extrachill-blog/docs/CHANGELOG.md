@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.25.4] - 2026-12-21
+
+### Changed
+- remove raw cross-site switches from API, Booking, and Events
+
+## [0.25.3] - 2026-12-21
+
+### Fixed
+- model cross-site REST string responses in PHPStan
+
+## [0.25.2] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
+## [0.25.1] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
 ## [0.25.0] - 2026-12-08
 
 ### Added

@@ -22,20 +22,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 
 const EXTRACHILL_API_LOCAL_SCENE_DIGEST_UNSUBSCRIBE_ROUTE = '/extrachill/v1/local-scene-digest/unsubscribe';
 
-add_filter( 'ec_route_site_affinity_map', 'extrachill_api_add_local_scene_digest_unsubscribe_affinity' );
 add_filter( 'rest_pre_serve_request', 'extrachill_api_serve_local_scene_digest_unsubscribe_html', 10, 4 );
 add_action( 'extrachill_api_register_routes', 'extrachill_api_register_local_scene_digest_unsubscribe_route' );
-
-/**
- * Give the unsubscribe route events-site affinity.
- *
- * @param array $affinity_map Route prefix to site key map.
- * @return array
- */
-function extrachill_api_add_local_scene_digest_unsubscribe_affinity( $affinity_map ) {
-	$affinity_map[ EXTRACHILL_API_LOCAL_SCENE_DIGEST_UNSUBSCRIBE_ROUTE ] = 'events';
-	return $affinity_map;
-}
 
 /** Register the public, signature-authenticated one-click route. */
 function extrachill_api_register_local_scene_digest_unsubscribe_route() {

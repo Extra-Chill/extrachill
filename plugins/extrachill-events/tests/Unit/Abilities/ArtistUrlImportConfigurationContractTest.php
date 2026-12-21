@@ -38,7 +38,6 @@ final class ArtistUrlImportConfigurationContractTest extends BookingTestCase {
 
 	private function invoke( string $method, ...$arguments ) {
 		$reflection = new ReflectionMethod( ArtistUrlImportAbilities::class, $method );
-		$reflection->setAccessible( true );
 
 		return $reflection->invoke( $this->instance, ...$arguments );
 	}

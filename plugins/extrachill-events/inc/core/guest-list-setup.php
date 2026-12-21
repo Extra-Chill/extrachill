@@ -160,12 +160,14 @@ function extrachill_events_render_guest_list_setup( int $event_id ): void {
  * @param int $event_id Event post ID.
  */
 function extrachill_events_render_ticket_setup( int $event_id ): void {
-	if ( ! extrachill_events_user_can_set_up_event( (int) get_current_user_id(), $event_id ) ) {
+	$user_id = get_current_user_id();
+	if ( ! extrachill_events_user_can_set_up_tickets( $user_id, $event_id ) ) {
 		return;
 	}
 
 	$event_title = (string) get_the_title( $event_id );
-	$setup_url   = extrachill_events_guest_list_setup_url( $event_id );
+	$setup_url   = extrachill_events_user_can_set_up_event( $user_id, $event_id ) ? extrachill_events_guest_list_setup_url( $event_id ) : '';
+	$event_url   = '' === $setup_url ? (string) get_permalink( $event_id ) : '';
 	// phpcs:ignore WordPress.Security.NonceVerification.Recommended -- Display-only confirmation after our own redirect.
 	$saved = isset( $_GET['ec_tickets_saved'] );
 

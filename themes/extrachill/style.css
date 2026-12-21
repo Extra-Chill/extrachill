@@ -2,7 +2,8 @@
 Theme Name: Extra Chill
 Author: Chris Huber
 Author URI: https://chubes.net
-Version: 2.32.0
+Version: 2.33.1
+Requires PHP: 8.4
 Text Domain: extrachill
 License: GNU General Public License v2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
@@ -705,6 +706,43 @@ a.author.url.fn, .forum-meta a {
     }
 
 
+
+/* 404 page body: side padding at every width so text never touches the screen edge. */
+.error-404 .page-content {
+	padding: 0 var(--spacing-md);
+	text-align: center;
+}
+
+/* 404 link buttons: wrapping row; each label stays on one line. */
+.error-404-links {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: var(--spacing-sm);
+	margin: var(--spacing-md) 0 var(--spacing-lg);
+}
+
+.error-404-links a {
+	white-space: nowrap;
+}
+
+/* 404 search scope pill: options size to their labels instead of wrapping. */
+.error-404 .search-scope {
+	max-width: var(--form-width);
+	margin-left: auto;
+	margin-right: auto;
+}
+
+.error-404 .search-scope__option {
+	flex: 1 1 auto;
+	min-width: 0;
+}
+
+.error-404 .search-scope__label {
+	white-space: nowrap;
+	overflow: hidden;
+	text-overflow: ellipsis;
+}
 
 .error-404 .search-wrap {
 	display: flex;

@@ -1,5 +1,35 @@
 # Changelog
 
+## [0.10.1] - 2026-12-21
+
+### Changed
+- move cross-site reads into owner contracts
+
+## [0.10.0] - 2026-12-20
+
+### Added
+- notify entity subscribers when wire posts publish
+
+## [0.9.1] - 2026-12-20
+
+### Fixed
+- cache legacy redirects that replace 404s
+
+## [0.9.0] - 2026-12-20
+
+### Added
+- register news_wire alongside festival_wire with gated migration
+
+## [0.8.2] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
+## [0.8.1] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
 ## [0.8.0] - 2026-12-02
 
 ### Added

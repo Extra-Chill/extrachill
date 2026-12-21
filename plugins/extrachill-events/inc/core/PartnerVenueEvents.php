@@ -39,17 +39,29 @@ final class PartnerVenueEvents {
 			return new \WP_Error( 'extrachill_partner_events_limit', 'limit must be an integer from 1 to 50.', array( 'status' => 400 ) );
 		}
 
+		if ( ! ec_is_events_site() ) {
+			$result = ec_cross_site_rest_request(
+				'events',
+				'GET',
+				'/partner/events',
+				array(
+					'target_runtime' => true,
+					'query'          => array( 'limit' => $limit ),
+					'headers'        => array( 'X-Extrachill-Partner-Key' => $key ),
+				)
+			);
+			if ( is_string( $result ) ) {
+				return new \WP_Error( 'events_runtime_invalid_response', __( 'The Events site returned an invalid response.', 'extrachill-events' ), array( 'status' => 502 ) );
+			}
+			return $result;
+		}
+
 		$venue_id = VenuePartnerKey::verify( $key );
 		if ( is_wp_error( $venue_id ) ) {
 			return $venue_id;
 		}
 
-		$events_blog = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'events' ) : 0;
-		$build       = static function () use ( $venue_id, $limit ) {
-			return self::build( (int) $venue_id, $limit );
-		};
-
-		return function_exists( 'ec_with_blog' ) ? ec_with_blog( $events_blog, $build ) : $build();
+		return self::build( (int) $venue_id, $limit );
 	}
 
 	/**
@@ -402,9 +414,11 @@ final class PartnerVenueEvents {
 			return null;
 		}
 
-		$amount   = number_format( $minor / 100, 0 === $minor % 100 ? 0 : 2 );
 		$currency = strtoupper( (string) ( $offer['currency'] ?? '' ) );
-		return 'USD' === $currency || '' === $currency ? '$' . $amount : $amount . ' ' . $currency;
+		$currency = '' === $currency ? 'USD' : $currency;
+		$exponent = ec_currency_exponent( $currency );
+		$amount   = number_format( ec_currency_from_minor( $minor, $currency ), 0 === $minor % ( 10 ** $exponent ) ? 0 : $exponent );
+		return 'USD' === $currency ? '$' . $amount : $amount . ' ' . $currency;
 	}
 
 	/**

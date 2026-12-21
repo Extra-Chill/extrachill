@@ -29,12 +29,7 @@ function ec_add_artist_membership( $user_id, $artist_id ) {
 		) );
 		return false;
 	}
-	switch_to_blog( $blog_id );
-	try {
-		$valid = 'artist_profile' === get_post_type( $artist_id ) && 'publish' === get_post_status( $artist_id );
-	} finally {
-		restore_current_blog();
-	}
+	$valid = ec_artist_contract_is_published_profile( $artist_id );
 	if ( ! $valid ) {
 		ec_set_artist_membership_failure( 'invalid_artist_profile', __( 'The artist profile is unavailable.', 'extrachill-artist-platform' ), array(
 			'status'                => 404,
@@ -124,28 +119,4 @@ function ec_set_artist_membership_failure( $code = '', $message = '', $data = ar
 function ec_get_artist_membership_failure() {
 	$failure = $GLOBALS['ec_artist_membership_failure'] ?? null;
 	return $failure instanceof WP_Error ? $failure : null;
-}
-
-/** Return WP_User objects for active members of a published artist profile. */
-function ec_get_linked_members( $artist_profile_id ) {
-	$artist_profile_id = absint( $artist_profile_id );
-	$blog_id           = ec_get_blog_id( 'artist' );
-	if ( ! $artist_profile_id || ! $blog_id || ! class_exists( '\ExtraChill\Users\Teams\TeamMembershipRepository' ) ) {
-		return array();
-	}
-	switch_to_blog( $blog_id );
-	try {
-		$valid = 'artist_profile' === get_post_type( $artist_profile_id ) && 'publish' === get_post_status( $artist_profile_id );
-	} finally {
-		restore_current_blog();
-	}
-	if ( ! $valid ) {
-		return array();
-	}
-	$repository = new \ExtraChill\Users\Teams\TeamMembershipRepository();
-	$rows       = $repository->select( 'artist', array(
-		'term'   => $artist_profile_id,
-		'status' => 'active',
-	), 'id ASC' );
-	return array_values( array_filter( array_map( 'get_userdata', array_column( $rows, 'user_id' ) ) ) );
 }

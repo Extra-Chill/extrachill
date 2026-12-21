@@ -3,10 +3,13 @@ name: Homeboy
 on:
   pull_request:
     branches: [main]
+  merge_group:
+    types: [checks_requested]
   push:
     branches: [main]
 
 concurrency:
+  # Queue entries have distinct refs and no pull request number.
   group: homeboy-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
@@ -50,9 +53,20 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
+        with:
+          ref: ${{ github.event.merge_group.head_sha }}
       - uses: actions/setup-node@v6
         with:
           node-version: 24
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+      # Component tests are change-scoped; this rule also covers PRs that
+      # touch another plugin or theme without changing extrachill-network.
+      - name: Cross-site blog switch ratchet
+        run: php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php
+      - name: PHP floor is consistent across the monorepo
+        run: node --test tools/tests/php-floor.test.mjs
       - name: Deploy and server artifacts
         run: |
           set -euo pipefail

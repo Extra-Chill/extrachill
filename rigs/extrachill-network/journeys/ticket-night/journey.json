@@ -1,0 +1,326 @@
+{
+  "schema": "extrachill-network/journey/v1",
+  "id": "ticket-night",
+  "title": "Ticket Night",
+  "description": "Gardner sells, issues, checks in and refunds paid tickets with signed, local Stripe events.",
+  "sites": [
+    "events.extrachill.com",
+    "shop.extrachill.com"
+  ],
+  "persona": {
+    "id": "extra-chill-users/chris-gardner",
+    "version": "1.0.0",
+    "file": "gardner.v1.json"
+  },
+  "runtimeEnv": {
+    "WP_AGENT_RUNTIME": "1"
+  },
+  "fixtureMuPlugins": [
+    "loopback.php",
+    "stripe.php",
+    "browser.php"
+  ],
+  "seed": {
+    "codeFile": "seed.php",
+    "timeoutMs": 120000
+  },
+  "grade": {
+    "codeFile": "grade.php",
+    "timeoutMs": 120000
+  },
+  "steps": [
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "seller-setup"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com",
+        "allow-host=events.extrachill.com,shop.extrachill.com",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=120s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=201",
+        "steps-json=[{\"kind\": \"evaluate\", \"expression\": \"(async () => {await fetch('/?ticket_night=probe'); return true;})()\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_night=setup&show=main\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return location.href + \\\" \\\" + document.title;})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"setup-url\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return !!document.querySelector('#ec-ticket-setup-page form');})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"setup-form\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {\\nconst form = document.querySelector('#ec-ticket-setup-page form');\\nif (!form) return false;\\nconst value = (key, v) => {const field = form.elements.namedItem(key); if (field) field.value = v;};\\nconst check = key => {const field = form.elements.namedItem(key); if (field) field.checked = true;};\\ncheck('tickets_enabled'); value('ticket_quantity', '5');\\nfor (const [i, name, price] of [[0,'GA','20'],[1,'VIP','40']]) {\\n  value(`ticket_types[${i}][name]`, name); value(`ticket_types[${i}][price]`, price);\\n}\\ncheck('ticket_types[1][hidden]');\\nvalue('ticket_codes[0][code]', 'NIGHT25'); value('ticket_codes[0][kind]', 'percent');\\nvalue('ticket_codes[0][value]', '25'); value('ticket_codes[0][max_uses]', '2');\\nconst seller = form.elements.ticket_seller;\\nconst fixture = await (await fetch('/?ticket_night=data')).json();\\nseller.value = 'venue:' + fixture.venue;\\nform.requestSubmit(); return true;\\n})()\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"1600ms\"}, {\"kind\": \"screenshot\", \"name\": \"01-ticket-setup\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "anonymous-phone-checkout"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com",
+        "allow-host=events.extrachill.com,shop.extrachill.com",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=120s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_night=show&show=main\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst form = document.querySelector('[data-ticket-checkout]');\\nconst panel = form?.closest('details'); if (panel) panel.open = true;\\nreturn {form:!!form, text:panel?.innerText, width:innerWidth};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"phone-offer\\\",value})}); return r.ok;})()\"}, {\"kind\": \"screenshot\", \"name\": \"02-phone-offer\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {\\nconst form = document.querySelector('[data-ticket-checkout]');\\nif (!form) return false;\\nform.elements.name.value = 'Phone Buyer';\\nform.elements.email.value = 'phone-ticket-night@example.invalid';\\nform.elements.quantity.value = '4';\\nform.elements.terms_accepted.checked = true;\\n// Observe the real response before the product JS follows the fenced Stripe URL.\\nconst send = window.fetch.bind(window);\\n// Bridged Shop requests boot several PHP children, so wait for the real response.\\nlet observed;\\nconst done = new Promise(resolve => { observed = resolve; });\\nwindow.fetch = async (...args) => {\\n  const result = await send(...args);\\n  if (String(args[0].url || args[0]).includes('/events/tickets/checkout')) {\\n    await send('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:'phone-checkout',value:{status:result.status,body:await result.clone().json()}})});\\n    observed(true);\\n  }\\n  return result;\\n};\\nform.requestSubmit();\\nreturn await Promise.race([done, new Promise(resolve => setTimeout(() => resolve('timeout'), 60000))]);\\n})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "complete-and-replay"
+      },
+      "args": [
+        "url=http://shop.extrachill.com/",
+        "route-host=shop.extrachill.com,events.extrachill.com",
+        "allow-host=events.extrachill.com,shop.extrachill.com",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=120s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=201",
+        "steps-json=[{\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=snapshot&show=main', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"pending\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=main&stage=complete', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"main-complete\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=main&stage=complete', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"main-replay\\\",value})}); return r.ok;})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "return-and-pass"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com",
+        "allow-host=events.extrachill.com,shop.extrachill.com",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=120s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_night=return&show=main\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return document.body.innerText.includes('Your tickets are on the way');})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"success-page\\\",value})}); return r.ok;})()\"}, {\"kind\": \"screenshot\", \"name\": \"04-return\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_night=pass&show=main\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"4000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst hop = await fetch('/?ticket_night=pass&show=main', {redirect:'manual', credentials:'include'}).catch(e => null);\\nconst target = await fetch('/?ticket_night=pass&show=main', {credentials:'include'}).catch(e => null);\\nreturn {code: !!document.querySelector('.ec-rsvp-pass__code'), url: location.href, title: document.title,\\n  redirected: target ? {status: target.status, url: target.url, redirected: target.redirected} : null, hop: hop ? hop.type + ':' + hop.status : null,\\n  pass_nodes: document.querySelectorAll('[class*=rsvp-pass]').length, text: (document.querySelector('main')?.innerText || document.body.innerText).slice(0, 500)};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"pass-page\\\",value})}); return r.ok;})()\"}, {\"kind\": \"screenshot\", \"name\": \"04-pass\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "door-check-in"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com",
+        "allow-host=events.extrachill.com,shop.extrachill.com",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=120s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=201",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_night=door&show=main\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {[...document.querySelectorAll('.ec-door-list__redeem:not([disabled])')].find(b => b.getClientRects().length)?.click();})()\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"900ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const count = () => Number(document.querySelector('[data-door-count=all]')?.dataset.in || 0); const end = Date.now() + 15000; while (!count() && Date.now() < end) await new Promise(r => setTimeout(r, 200)); return count();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"door-check-in\\\",value})}); return r.ok;})()\"}, {\"kind\": \"screenshot\", \"name\": \"04-door\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "checkout-admission"
+      },
+      "args": [
+        "url=http://shop.extrachill.com/",
+        "route-host=shop.extrachill.com,events.extrachill.com",
+        "allow-host=events.extrachill.com,shop.extrachill.com",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=120s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "steps-json=[{\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=validation')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'validation-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{\\\"ticket_type\\\": \\\"vip\\\"}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"hidden\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=validation')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'validation-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{\\\"code\\\": \\\"INVALID\\\"}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"bad-code\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=validation')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'validation-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{\\\"code\\\": \\\"NIGHT25\\\", \\\"ticket_type\\\": \\\"vip\\\", \\\"quantity\\\": 2}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"use-code\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=validation')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'validation-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{\\\"code\\\": \\\"NIGHT25\\\", \\\"ticket_type\\\": \\\"vip\\\"}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"code-cap\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=validation')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'validation-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{\\\"quantity\\\": 11}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"quantity-high\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=validation')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'validation-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{\\\"quantity\\\": 0}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"quantity-zero\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=names')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'names-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{\\\"name\\\": \\\"AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA\\\"}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"long-ascii\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=names')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'names-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{\\\"name\\\": \\\"山山山山山山山山山山山山山山山山山山山山山山山山山山山山山山山山山山\\\"}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"long-cjk\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=validation')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'validation-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{\\\"terms_accepted\\\": false}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"no-terms\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=past')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'past-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"past\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=validation')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'validation-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{\\\"quantity\\\": 3}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"hold-last\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=validation')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'validation-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"held\\\",value})}); return r.ok;})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "provider-events"
+      },
+      "args": [
+        "url=http://shop.extrachill.com/",
+        "route-host=shop.extrachill.com,events.extrachill.com",
+        "allow-host=events.extrachill.com,shop.extrachill.com",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=120s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=201",
+        "steps-json=[{\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=jpy')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'jpy-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"jpy-checkout\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=snapshot&show=jpy', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"jpy-pending\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=seller')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'seller-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"seller-checkout\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=seller&stage=complete', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"seller-complete\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=dashboard')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'dashboard-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"dashboard-checkout\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=dashboard&stage=complete', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"dashboard-complete\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=dashboard&stage=refund', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"dashboard-refund\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=won')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'won-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"won-checkout\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=won&stage=complete', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"won-complete\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=won&stage=dispute', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"won-dispute\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=won&stage=won', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"won-won\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=lost')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'lost-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"lost-checkout\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=lost&stage=complete', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"lost-complete\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=lost&stage=dispute', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"lost-dispute\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=lost&stage=lost', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"lost-lost\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=early')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'early-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"early-checkout\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=early&stage=refund', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"early-refund\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=early&stage=complete', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"early-complete\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=early&stage=refund', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"early-refund-retry\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=cancel')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'cancel-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"omit\\\", headers:{'Content-Type':'application/json'}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"cancel-checkout\\\",value})}); return r.ok;})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "venue-refunds-and-cancellation"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com",
+        "allow-host=events.extrachill.com,shop.extrachill.com",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=120s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=201",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_night=venue&show=main\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"8000ms\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst root = document.querySelector('.ec-venue-settings__root');\\nconst ctx = root && document.getElementById(root.dataset.contextId);\\nlet context = null; try { context = JSON.parse(ctx?.textContent || 'null'); } catch (e) { context = String(e); }\\nconst errors = [];\\nconst onError = e => errors.push(String(e.error?.stack || e.message || e.reason?.stack || e.reason || e).slice(0, 900));\\nwindow.addEventListener('error', onError); window.addEventListener('unhandledrejection', onError);\\nconst original = [...document.scripts].find(s => s.src.includes('extrachill-events/build/venue-settings/view.js'));\\nif (original && root && !root.innerText.trim()) {\\n  const again = document.createElement('script');\\n  again.src = original.src + '&ticket_night_retry=1';\\n  if (original.type) again.type = original.type;\\n  await new Promise(resolve => { again.onload = again.onerror = resolve; document.body.appendChild(again); });\\n  await new Promise(resolve => setTimeout(resolve, 4000));\\n}\\nconst consoleErrors = [];\\nreturn {errors, retried:!!original, retryText:(root?.innerText || '').slice(0,300), url:location.href, root:!!root, rootHtml:(root?.innerHTML || '').slice(0,600), main:(document.querySelector('main')?.innerText || '').slice(0,400),\\n  venues:context?.venues, selected:context?.selected_venue, can_access:context?.can_access, scripts:[...document.scripts].map(s => s.src).filter(s => s.includes('venue-settings'))};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"venue-dom\\\",value})}); return r.ok;})()\"}, {\"kind\": \"screenshot\", \"name\": \"06-venue-tickets\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return document.body.innerText.includes('Ticket Night: Seller');})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"venue-tickets\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst end = Date.now() + 45000;\\nwhile (document.querySelector('[data-sales-totals=\\\"loading\\\"]') && Date.now() < end) await new Promise(r => setTimeout(r, 250));\\nconst shows = {};\\nfor (const key of ['main', 'dashboard', 'won', 'lost']) {\\n  const title = 'Ticket Night: ' + key[0].toUpperCase() + key.slice(1);\\n  const heading = [...document.querySelectorAll('h3')].find(h => h.textContent.trim() === title);\\n  shows[key] = heading ? heading.parentElement.innerText : null;\\n}\\nreturn shows;\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"venue-totals\\\",value})}); return r.ok;})()\"}, {\"kind\": \"screenshot\", \"name\": \"06-venue-totals\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const [title, buttonText, route] = [\\\"Ticket Night: Seller\\\", \\\"Refund\\\", \\\"/refund\\\"];\\nconst heading = [...document.querySelectorAll('h3')].find(h => h.textContent.trim() === title);\\nconst button = [...(heading?.parentElement.querySelectorAll('button') || [])].find(b => b.textContent.trim() === buttonText);\\nif (!button) return {status:0, error:'Ticket control not found'};\\nconst send = window.fetch.bind(window);\\nconst result = new Promise(resolve => {\\n  const timer = setTimeout(() => resolve({status:0, error:'No ticket request observed'}), 60000);\\n  window.fetch = async (...args) => {\\n    const response = await send(...args);\\n    if (String(args[0].url || args[0]).includes(route)) {\\n      clearTimeout(timer);\\n      resolve({status:response.status,body:await response.clone().json().catch(() => null)});\\n    }\\n    return response;\\n  };\\n});\\nconst confirm = window.confirm;\\ntry { window.confirm = () => true; button.click(); return await result; }\\nfinally { window.confirm = confirm; window.fetch = send; }\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"seller-refund-ui\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst f = await (await fetch('/?ticket_night=data&show=main')).json();\\nif (!f.session) return {skip:'No checkout session'};\\nconst response = await fetch(`/wp-json/extrachill/v1/events/tickets/orders/${f.session}/refund`, {method:'POST',headers:{'X-WP-Nonce':f.nonce}});\\nreturn {status:response.status, body:await response.json()};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"main-seller-refund\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {const [title, buttonText, route] = [\\\"Ticket Night: Cancel\\\", \\\"Show cancelled? Refund everyone\\\", \\\"/cancel-show-ticket-sales/run\\\"];\\nconst heading = [...document.querySelectorAll('h3')].find(h => h.textContent.trim() === title);\\nconst button = [...(heading?.parentElement.querySelectorAll('button') || [])].find(b => b.textContent.trim() === buttonText);\\nif (!button) return {status:0, error:'Ticket control not found'};\\nconst send = window.fetch.bind(window);\\nconst result = new Promise(resolve => {\\n  const timer = setTimeout(() => resolve({status:0, error:'No ticket request observed'}), 60000);\\n  window.fetch = async (...args) => {\\n    const response = await send(...args);\\n    if (String(args[0].url || args[0]).includes(route)) {\\n      clearTimeout(timer);\\n      resolve({status:response.status,body:await response.clone().json().catch(() => null)});\\n    }\\n    return response;\\n  };\\n});\\nconst confirm = window.confirm;\\ntry { window.confirm = () => true; button.click(); return await result; }\\nfinally { window.confirm = confirm; window.fetch = send; }\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"cancel-action\\\",value})}); return r.ok;})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "door-remove"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=events.extrachill.com,shop.extrachill.com",
+        "allow-host=events.extrachill.com,shop.extrachill.com",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=120s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=201",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?ticket_night=door&show=remove\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst button = document.querySelector('form:has([name=action][value=ec_guest_list_remove]) button[type=submit]');\\nreturn {door:!!document.querySelector('#ec-guest-list-door'), remove:!!button};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"remove-control\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {\\nconst form = document.querySelector('form:has([name=action][value=ec_guest_list_remove])');\\nif (!form) return false;\\nconst confirm = window.confirm;\\ntry { window.confirm = () => true; form.requestSubmit(); }\\nfinally { window.confirm = confirm; }\\nreturn true;\\n})()\"}, {\"kind\": \"waitFor\", \"waitFor\": \"duration\", \"duration\": \"900ms\"}, {\"kind\": \"screenshot\", \"name\": \"07-door-remove\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "complete-after-cancel"
+      },
+      "args": [
+        "url=http://shop.extrachill.com/",
+        "route-host=shop.extrachill.com,events.extrachill.com",
+        "allow-host=events.extrachill.com,shop.extrachill.com",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=120s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=201",
+        "steps-json=[{\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=snapshot&show=seller', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"seller-after-refund\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=snapshot&show=cancel', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"cancel-before-payment\\\",value})}); return r.ok;})()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=cancel&stage=complete', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"cancel-complete\\\",value})}); return r.ok;})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "account-checkout"
+      },
+      "args": [
+        "url=http://shop.extrachill.com/",
+        "route-host=shop.extrachill.com,events.extrachill.com",
+        "allow-host=events.extrachill.com,shop.extrachill.com",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=120s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=2574",
+        "steps-json=[{\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {\\nconst fixture = await (await fetch('/?ticket_night=data&show=account')).json();\\nconst payload = {event:fixture.event, name:'Ticket Night Buyer', email:'account-ticket-night@example.invalid', quantity:1, ticket_type:'ga', terms_accepted:true, ...{}};\\nconst response = await fetch('/wp-json/extrachill/v1/events/tickets/checkout', {method:'POST',\\n  credentials:\\\"same-origin\\\", headers:{'Content-Type':'application/json', 'X-WP-Nonce':fixture.nonce}, body:JSON.stringify(payload)});\\nreturn {status:response.status, body:await response.json(), user:fixture.user};\\n})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"account-checkout\\\",value})}); return r.ok;})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "account-webhook"
+      },
+      "args": [
+        "url=http://shop.extrachill.com/",
+        "route-host=shop.extrachill.com,events.extrachill.com",
+        "allow-host=events.extrachill.com,shop.extrachill.com",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=120s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=201",
+        "steps-json=[{\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return await (await fetch('/?ticket_night=deliver&show=account&stage=complete', {method:'POST'})).json();})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"account-complete\\\",value})}); return r.ok;})()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "my-account-tickets"
+      },
+      "args": [
+        "url=http://shop.extrachill.com/",
+        "route-host=shop.extrachill.com,events.extrachill.com",
+        "allow-host=events.extrachill.com,shop.extrachill.com",
+        "network-policy=block",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "step-timeout=120s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "auth=wordpress-admin",
+        "auth-user-id=2574",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://shop.extrachill.com/my-account/tickets/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => {const value = await (async () => {return {ticket:document.body.innerText.includes('Ticket Night: Account'), route:location.pathname, text:(document.querySelector('.woocommerce-MyAccount-content,main')?.innerText || document.body.innerText).slice(0,600)};})();const r = await fetch('/?ticket_night=observe', {method:'POST', body:JSON.stringify({label:\\\"account-page\\\",value})}); return r.ok;})()\"}, {\"kind\": \"screenshot\", \"name\": \"08-my-tickets\"}]"
+      ]
+    }
+  ]
+}

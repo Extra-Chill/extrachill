@@ -26,10 +26,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-$report_currency = strtoupper( (string) ( $ticket_report['currency'] ?? 'usd' ) );
-$report_money    = static function ( int $minor ) use ( $report_currency ): string {
-	return $report_currency . ' ' . number_format_i18n( $minor / 100, 2 );
-};
+$report_currency = (string) ( $ticket_report['currency'] ?? 'usd' );
+$report_money    = static fn( int $minor ): string => ec_currency_format( $minor, $report_currency );
 $report_open     = 'show-ticket-report' === $open_section;
 ?>
 <details id="ec-show-ticket-report" class="ec-surface-card ec-card-padding" <?php echo $report_open ? 'open' : ''; ?>>

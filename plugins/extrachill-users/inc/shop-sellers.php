@@ -3,8 +3,8 @@
  * Shop seller discovery.
  *
  * Lists the sellers (artists, venues, promoters) a user can manage in the
- * seller shop manager. Each owner stays authoritative: artist membership comes
- * from Users/Artist, venue and promoter finance authority from Events'
+ * seller shop manager. Each owner stays authoritative: artist finance access
+ * comes from Users/Artist, venue and promoter finance authority from Events'
  * `extrachill/list-commerce-sellers` ability. Shop stores no "who manages
  * what" state, and every Shop operation re-checks authority per seller.
  *
@@ -16,18 +16,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * Artist sellers the user is a member of.
+ * Artist sellers whose money the user manages.
+ *
+ * A bandmate without finance access is an artist member but not a seller
+ * here, like a venue member who is not an owner (extrachill#2672).
  *
  * @param int $user_id User ID.
  * @return array<int, array{type: string, id: int, name: string, manage_url: string}>
  */
 function ec_get_manageable_shop_artist_sellers( $user_id ) {
 	$user_id = (int) $user_id;
-	if ( $user_id < 1 || ! function_exists( 'ec_get_artists_for_user' ) ) {
+	if ( $user_id < 1 || ! function_exists( 'ec_get_artist_finance_ids_for_user' ) ) {
 		return array();
 	}
 
-	$artist_ids = array_map( 'intval', (array) ec_get_artists_for_user( $user_id ) );
+	$artist_ids = array_map( 'intval', (array) ec_get_artist_finance_ids_for_user( $user_id ) );
 	if ( empty( $artist_ids ) ) {
 		return array();
 	}
@@ -240,33 +243,10 @@ function ec_shop_seller_has_products( $seller ) {
 		return 'yes' === $cached;
 	}
 
-	$meta_query = array(
-		array(
-			'key'   => '_extrachill_shop_seller_type',
-			'value' => $ref['type'],
-		),
-		array(
-			'key'   => '_extrachill_shop_seller_id',
-			'value' => $ref['id'],
-		),
-	);
-
-	switch_to_blog( $shop_blog_id );
-	try {
-		$query = new WP_Query(
-			array(
-				'post_type'      => 'product',
-				'post_status'    => 'publish',
-				'posts_per_page' => 1,
-				'fields'         => 'ids',
-				'no_found_rows'  => true,
-				'meta_query'     => $meta_query, // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Seller identity is product meta.
-			)
-		);
-		$has   = ! empty( $query->posts );
-	} finally {
-		restore_current_blog();
+	if ( ! function_exists( 'extrachill_shop_published_seller_product_count' ) ) {
+		return false;
 	}
+	$has = extrachill_shop_published_seller_product_count( $ref['type'], array( $ref['id'] ), true ) > 0;
 
 	set_site_transient( $key, $has ? 'yes' : 'no', 10 * MINUTE_IN_SECONDS );
 	return $has;

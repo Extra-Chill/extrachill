@@ -105,73 +105,12 @@ function extrachill_artist_platform_preview_luminance( $color ) {
  * @return array|null RGBA average color, or null when unreadable.
  */
 function extrachill_artist_platform_preview_image_average( $styles, $settings ) {
-	$site     = function_exists( 'ec_get_link_page_storage_blog_id' ) ? ec_get_link_page_storage_blog_id() : 0;
-	$switched = $site && get_current_blog_id() !== $site;
-	if ( $switched ) {
-		switch_to_blog( $site );
+	$id  = (int) ( $settings['background_image_id'] ?? 0 );
+	$url = trim( $styles['--link-page-background-image-url'] ?? '' );
+	if ( preg_match( '/^url\([\'\"]?(.*?)[\'\"]?\)$/', $url, $match ) ) {
+		$url = $match[1];
 	}
-	try {
-		$id  = (int) ( $settings['background_image_id'] ?? 0 );
-		$url = trim( $styles['--link-page-background-image-url'] ?? '' );
-		if ( preg_match( '/^url\([\'\"]?(.*?)[\'\"]?\)$/', $url, $match ) ) {
-			$url = $match[1];
-		}
-		if ( ! $id && ! $url ) {
-			return null;
-		}
-		$file   = $id ? get_attached_file( $id ) : false;
-		$key    = 'ec_preview_average_' . md5( $id . '|' . $url . '|' . ( $file && is_file( $file ) ? filemtime( $file ) : '' ) );
-		$cached = get_transient( $key );
-		if ( false !== $cached ) {
-			return $cached['color'];
-		}
-		$bytes = false;
-		if ( $file && is_readable( $file ) ) {
-			$bytes = file_get_contents( $file ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local attachment file, not a URL.
-		} elseif ( $url ) {
-			$response = wp_safe_remote_get(
-				$url,
-				array(
-					'timeout'             => 5,
-					'limit_response_size' => 10 * 1024 * 1024,
-				)
-			);
-			if ( ! is_wp_error( $response ) && 200 === wp_remote_retrieve_response_code( $response ) ) {
-				$bytes = wp_remote_retrieve_body( $response );
-			}
-		}
-		$color = null;
-		if ( $bytes && function_exists( 'imagecreatefromstring' ) ) {
-			$image = getimagesizefromstring( $bytes ) ? imagecreatefromstring( $bytes ) : false;
-			if ( $image ) {
-				$sample = imagecreatetruecolor( 1, 1 );
-				imagecopyresampled( $sample, $image, 0, 0, 0, 0, 1, 1, imagesx( $image ), imagesy( $image ) );
-				$rgb   = imagecolorat( $sample, 0, 0 );
-				$color = array( ( $rgb >> 16 ) & 255, ( $rgb >> 8 ) & 255, $rgb & 255, 1.0 );
-				imagedestroy( $sample );
-				imagedestroy( $image );
-			}
-		} elseif ( $bytes && class_exists( 'Imagick' ) ) {
-			$image = new Imagick();
-			try {
-				$image->readImageBlob( $bytes );
-				$image->setIteratorIndex( 0 );
-				$image->scaleImage( 1, 1 );
-				$rgb   = $image->getImagePixelColor( 0, 0 )->getColor();
-				$color = array( $rgb['r'], $rgb['g'], $rgb['b'], 1.0 );
-			} catch ( Exception $exception ) {
-				$color = null;
-			} finally {
-				$image->clear();
-			}
-		}
-		set_transient( $key, array( 'color' => $color ), $color ? 86400 : 300 );
-		return $color;
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
+	return function_exists( 'extrachill_link_pages_sample_background' ) ? extrachill_link_pages_sample_background( $id, $url ) : null;
 }
 
 /**

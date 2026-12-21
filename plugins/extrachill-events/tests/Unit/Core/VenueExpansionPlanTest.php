@@ -170,7 +170,6 @@ class VenueExpansionPlanTest extends TestCase {
 
 	public function test_expansion_task_can_be_loaded_before_registry_hydration(): void {
 		$method = new \ReflectionMethod( VenueExpansionAbilities::class, 'ensureExpansionTaskAvailable' );
-		$method->setAccessible( true );
 
 		$this->assertTrue( $method->invoke( null ) );
 		$this->assertTrue( class_exists( \ExtraChillEvents\Steps\VenueExpansion\VenueExpansionSystemTask::class ) );

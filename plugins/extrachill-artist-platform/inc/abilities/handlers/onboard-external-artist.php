@@ -49,23 +49,11 @@ function extrachill_artist_platform_resolve_external_artist( $name, $profile_id 
 	}
 
 	if ( ! $term_id && $slug ) {
-		switch_to_blog( $blog_ids['main'] );
-		try {
-			/** @var \WP_Term|\WP_Error|false $matched_term get_term() inside get_term_by() is filterable. */
-			$matched_term = get_term_by( 'slug', $slug, 'artist' );
-			$term_id      = $matched_term && ! is_wp_error( $matched_term ) ? (int) $matched_term->term_id : 0;
-			$term         = $term_id ? ec_artist_binding_read_term( $term_id, $blog_ids['main'] ) : array();
-		} finally {
-			restore_current_blog();
-		}
+		$term_id = ec_network_artist_term_id_for_slug( $slug, $blog_ids['main'] );
+		$term    = $term_id ? ec_artist_binding_read_term( $term_id, $blog_ids['main'] ) : array();
 	}
 	if ( $term_id && ! $profile_id && 0 === (int) ( $term['profile_id'] ?? 0 ) && 0 === (int) ( $term['count'] ?? 0 ) ) {
-		switch_to_blog( $blog_ids['main'] );
-		try {
-			$recoverable_slug = (string) get_term_meta( $term_id, '_ec_artist_binding_recoverable', true );
-		} finally {
-			restore_current_blog();
-		}
+		$recoverable_slug = ec_network_artist_recoverable_slug( $term_id, $blog_ids['main'] );
 		if ( $slug === $recoverable_slug ) {
 			$term_id = 0;
 			$term    = array();
@@ -80,22 +68,17 @@ function extrachill_artist_platform_resolve_external_artist( $name, $profile_id 
 		}
 	}
 	if ( ! $profile_id && $slug ) {
-		switch_to_blog( $blog_ids['artist'] );
-		try {
-			$matches    = get_posts(
-				array(
-					'post_type'      => 'artist_profile',
-					'name'           => $slug,
-					'post_status'    => 'publish',
-					'posts_per_page' => 1,
-					'fields'         => 'ids',
-				)
-			);
-			$profile_id = empty( $matches ) ? 0 : (int) $matches[0];
-			$profile    = $profile_id ? ec_artist_binding_read_profile( $profile_id, $blog_ids['artist'] ) : array();
-		} finally {
-			restore_current_blog();
-		}
+		$matches    = get_posts(
+			array(
+				'post_type'      => 'artist_profile',
+				'name'           => $slug,
+				'post_status'    => 'publish',
+				'posts_per_page' => 1,
+				'fields'         => 'ids',
+			)
+		);
+		$profile_id = empty( $matches ) ? 0 : (int) $matches[0];
+		$profile    = $profile_id ? ec_artist_binding_read_profile( $profile_id, $blog_ids['artist'] ) : array();
 	}
 
 	if ( $profile_id ) {
@@ -461,114 +444,85 @@ function extrachill_artist_platform_ability_onboard_external_artist( $input ) {
 			$context['membership']['state'] = 'managed';
 		}
 
-		$artist_blog_id = ec_get_blog_id( 'artist' );
-		if ( ! $artist_blog_id ) {
-			return new WP_Error( 'artist_site_unavailable', __( 'The artist site is unavailable.', 'extrachill-artist-platform' ) );
+		$source_key      = hash( 'sha256', $source_type . ':' . $source_id );
+		$sources         = get_post_meta( $profile_id, '_ec_external_onboarding_sources', true );
+		$sources         = is_array( $sources ) ? $sources : array();
+		$existing_source = isset( $sources[ $source_key ] ) && is_array( $sources[ $source_key ] ) ? $sources[ $source_key ] : array();
+		$disclosures     = isset( $existing_source['disclosure_versions'] ) && is_array( $existing_source['disclosure_versions'] ) ? $existing_source['disclosure_versions'] : array();
+		if ( ! empty( $existing_source['disclosure_version'] ) ) {
+			$disclosures[] = $existing_source['disclosure_version'];
 		}
-		switch_to_blog( $artist_blog_id );
-		try {
-			$source_key      = hash( 'sha256', $source_type . ':' . $source_id );
-			$sources         = get_post_meta( $profile_id, '_ec_external_onboarding_sources', true );
-			$sources         = is_array( $sources ) ? $sources : array();
-			$existing_source = isset( $sources[ $source_key ] ) && is_array( $sources[ $source_key ] ) ? $sources[ $source_key ] : array();
-			$disclosures     = isset( $existing_source['disclosure_versions'] ) && is_array( $existing_source['disclosure_versions'] ) ? $existing_source['disclosure_versions'] : array();
-			if ( ! empty( $existing_source['disclosure_version'] ) ) {
-				$disclosures[] = $existing_source['disclosure_version'];
+		if ( $disclosure ) {
+			$disclosures[] = $disclosure;
+		}
+		$disclosures            = array_values( array_unique( array_filter( $disclosures ) ) );
+		$sources[ $source_key ] = array(
+			'type'                => $source_type,
+			'id'                  => $source_id,
+			'return_url'          => $existing_source['return_url'] ?? $return_url,
+			'profile_creation'    => ! empty( $existing_source['profile_creation'] ) || $profile_consent,
+			'link_page'           => ! empty( $existing_source['link_page'] ) || $link_consent,
+			'disclosure_versions' => $disclosures,
+		);
+		$source_updated         = update_post_meta( $profile_id, '_ec_external_onboarding_sources', $sources );
+		if ( ! $source_updated && maybe_serialize( get_post_meta( $profile_id, '_ec_external_onboarding_sources', true ) ) !== maybe_serialize( $sources ) ) {
+			if ( $artist_created ) {
+				$membership_removed = ec_remove_artist_membership( $user_id, $profile_id );
+				$profile_removed    = $membership_removed ? wp_delete_post( $profile_id, true ) : false;
+				if ( ! $membership_removed || ! $profile_removed ) {
+					return new WP_Error( 'artist_onboarding_rollback_failed', __( 'Artist onboarding provenance and rollback both failed. Manual reconciliation is required.', 'extrachill-artist-platform' ), array( 'retryable' => false ) );
+				}
 			}
-			if ( $disclosure ) {
-				$disclosures[] = $disclosure;
-			}
-			$disclosures            = array_values( array_unique( array_filter( $disclosures ) ) );
-			$sources[ $source_key ] = array(
-				'type'                => $source_type,
-				'id'                  => $source_id,
-				'return_url'          => $existing_source['return_url'] ?? $return_url,
-				'profile_creation'    => ! empty( $existing_source['profile_creation'] ) || $profile_consent,
-				'link_page'           => ! empty( $existing_source['link_page'] ) || $link_consent,
-				'disclosure_versions' => $disclosures,
-			);
-			$source_updated         = update_post_meta( $profile_id, '_ec_external_onboarding_sources', $sources );
-			if ( ! $source_updated && maybe_serialize( get_post_meta( $profile_id, '_ec_external_onboarding_sources', true ) ) !== maybe_serialize( $sources ) ) {
+			return new WP_Error( 'artist_onboarding_source_failed', __( 'Artist onboarding provenance could not be stored.', 'extrachill-artist-platform' ), array( 'retryable' => true ) );
+		}
+		if ( ! $term_id ) {
+			$binding_result = ec_sync_artist_profile_term_binding( $profile_id );
+			if ( is_wp_error( $binding_result ) ) {
+				if ( in_array( $binding_result->get_error_code(), array( 'artist_binding_compensation_failed', 'artist_term_binding_rollback_failed' ), true ) ) {
+					return $binding_result;
+				}
 				if ( $artist_created ) {
 					$membership_removed = ec_remove_artist_membership( $user_id, $profile_id );
 					$profile_removed    = $membership_removed ? wp_delete_post( $profile_id, true ) : false;
 					if ( ! $membership_removed || ! $profile_removed ) {
-						return new WP_Error( 'artist_onboarding_rollback_failed', __( 'Artist onboarding provenance and rollback both failed. Manual reconciliation is required.', 'extrachill-artist-platform' ), array( 'retryable' => false ) );
+						return new WP_Error( 'artist_onboarding_rollback_failed', __( 'Canonical artist binding and profile rollback both failed. Manual reconciliation is required.', 'extrachill-artist-platform' ), array( 'retryable' => false ) );
+					}
+					$main_blog_id        = ec_get_blog_id( 'main' );
+					$has_remaining_terms = ec_network_artist_has_inverse_references( $profile_id, (int) $main_blog_id );
+					if ( $has_remaining_terms ) {
+						return new WP_Error(
+							'artist_onboarding_rollback_failed',
+							__( 'The profile was removed, but canonical artist references remain. Manual reconciliation is required.', 'extrachill-artist-platform' ),
+							array(
+								'profile_id' => $profile_id,
+								'retryable'  => false,
+							)
+						);
 					}
 				}
-				return new WP_Error( 'artist_onboarding_source_failed', __( 'Artist onboarding provenance could not be stored.', 'extrachill-artist-platform' ), array( 'retryable' => true ) );
+				return $binding_result;
 			}
-			if ( ! $term_id ) {
-				$binding_result = ec_sync_artist_profile_term_binding( $profile_id );
-				if ( is_wp_error( $binding_result ) ) {
-					if ( in_array( $binding_result->get_error_code(), array( 'artist_binding_compensation_failed', 'artist_term_binding_rollback_failed' ), true ) ) {
-						return $binding_result;
-					}
-					if ( $artist_created ) {
-						$membership_removed = ec_remove_artist_membership( $user_id, $profile_id );
-						$profile_removed    = $membership_removed ? wp_delete_post( $profile_id, true ) : false;
-						if ( ! $membership_removed || ! $profile_removed ) {
-							return new WP_Error( 'artist_onboarding_rollback_failed', __( 'Canonical artist binding and profile rollback both failed. Manual reconciliation is required.', 'extrachill-artist-platform' ), array( 'retryable' => false ) );
-						}
-						$main_blog_id = ec_get_blog_id( 'main' );
-						switch_to_blog( $main_blog_id );
-						try {
-							$remaining_terms = get_terms(
-								array(
-									'taxonomy'   => 'artist',
-									'hide_empty' => false,
-									'fields'     => 'ids',
-									'number'     => 1,
-									'meta_query' => array(
-										array(
-											'key'     => '_artist_profile_id',
-											'value'   => $profile_id,
-											'compare' => '=',
-											'type'    => 'NUMERIC',
-										),
-									),
-								)
-							);
-						} finally {
-							restore_current_blog();
-						}
-						if ( is_wp_error( $remaining_terms ) || ! empty( $remaining_terms ) ) {
-							return new WP_Error(
-								'artist_onboarding_rollback_failed',
-								__( 'The profile was removed, but canonical artist references remain. Manual reconciliation is required.', 'extrachill-artist-platform' ),
-								array(
-									'profile_id' => $profile_id,
-									'retryable'  => false,
-								)
-							);
-						}
-					}
-					return $binding_result;
-				}
-				$term_id                      = (int) $binding_result;
-				$context['artist']['term_id'] = $term_id;
-			}
+			$term_id                      = (int) $binding_result;
+			$context['artist']['term_id'] = $term_id;
+		}
 
-			$existing_link_id = (int) ec_get_link_page_for_artist( $profile_id, true );
-			if ( $existing_link_id ) {
-				$context['link_page'] = array(
-					'state' => 'existing',
-					'id'    => $existing_link_id,
-				);
-			} elseif ( $link_consent ) {
-				$link_page_id = ec_create_link_page( $profile_id );
-				if ( is_wp_error( $link_page_id ) ) {
-					return $link_page_id;
-				}
-				$context['link_page'] = array(
-					'state' => 'created',
-					'id'    => (int) $link_page_id,
-				);
-			} else {
-				$context['link_page']['state'] = 'offered';
+		$existing_link_id = (int) ec_get_link_page_for_artist( $profile_id, true );
+		if ( $existing_link_id ) {
+			$context['link_page'] = array(
+				'state' => 'existing',
+				'id'    => $existing_link_id,
+			);
+		} elseif ( $link_consent ) {
+			$link_page_id = ec_create_link_page( $profile_id );
+			if ( is_wp_error( $link_page_id ) ) {
+				return $link_page_id;
 			}
-		} finally {
-			restore_current_blog();
+			$context['link_page'] = array(
+				'state' => 'created',
+				'id'    => (int) $link_page_id,
+			);
+		} else {
+			$context['link_page']['state'] = 'offered';
 		}
 
 		$context['next_action'] = 'manage_artist';

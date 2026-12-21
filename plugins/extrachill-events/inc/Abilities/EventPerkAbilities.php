@@ -36,7 +36,7 @@ class EventPerkAbilities {
 				'input_schema'        => array(
 					'type'       => 'object',
 					'properties' => array(
-						...TicketAbilities::fields(),
+						...TicketAbilities::input_fields(),
 						'event'              => array(
 							'type'        => 'string',
 							'description' => __( 'Event post slug or numeric ID.', 'extrachill-events' ),
@@ -204,13 +204,10 @@ class EventPerkAbilities {
 	}
 
 	/**
-	 * Authorize perk configuration: the same "can manage this event" check
-	 * shared with the door list and redemption
-	 * (extrachill_events_user_can_manage_event(), inc/core/event-management-authority.php).
-	 * Previously this checked only edit_post directly — a narrower,
-	 * duplicated definition of "host" that a promoter/venue team member
-	 * without edit_post on this specific post would have failed even
-	 * though they can already manage this event everywhere else.
+	 * Authorize perk configuration for the event's hosts. Artist submitters
+	 * have a separate, ticket-only path; seller finance authority is checked
+	 * when validating the ticket settings. An artist who sells the show works
+	 * its door but doesn't configure the guest list (extrachill#2671).
 	 *
 	 * @param array $input Ability input.
 	 * @return bool|\WP_Error
@@ -221,13 +218,16 @@ class EventPerkAbilities {
 			return new \WP_Error( 'event_not_found', __( 'The event could not be found.', 'extrachill-events' ), array( 'status' => 404 ) );
 		}
 
-		if ( ! function_exists( 'extrachill_events_user_can_manage_event' ) ) {
+		if ( ! function_exists( 'extrachill_events_user_hosts_event' ) ) {
 			return new \WP_Error( 'event_perk_authority_unavailable', __( 'Event management authority is temporarily unavailable.', 'extrachill-events' ), array( 'status' => 503 ) );
 		}
 
-		return extrachill_events_user_can_manage_event( get_current_user_id(), $post->ID )
-			? true
-			: new \WP_Error( 'event_perk_forbidden', __( 'You are not authorized to manage this event.', 'extrachill-events' ), array( 'status' => 403 ) );
+		$user_id = get_current_user_id();
+		if ( extrachill_events_user_hosts_event( $user_id, $post->ID ) || TicketAbilities::is_artist_ticket_update( $user_id, $post->ID, $input ) ) {
+			return true;
+		}
+
+		return new \WP_Error( 'event_perk_forbidden', __( 'You cannot change these settings for this show.', 'extrachill-events' ), array( 'status' => 403 ) );
 	}
 
 	/**
@@ -245,6 +245,12 @@ class EventPerkAbilities {
 		$ticket_settings = TicketAbilities::validate_settings( $post->ID, $input );
 		if ( is_wp_error( $ticket_settings ) ) {
 			return $ticket_settings;
+		}
+
+		// Artist-only access never touches the venue's guest list settings.
+		if ( TicketAbilities::is_artist_ticket_update( get_current_user_id(), $post->ID, $input ) ) {
+			update_post_meta( $post->ID, TicketAbilities::META_KEY, $ticket_settings );
+			return $this->settings_result( $post, $ticket_settings );
 		}
 
 		// Validate the artwork before writing anything, so a bad ID leaves
@@ -265,7 +271,7 @@ class EventPerkAbilities {
 			return new \WP_Error( 'perk_password_required', __( 'Set a guest list password to use password mode.', 'extrachill-events' ), array( 'status' => 400 ) );
 		}
 
-		update_post_meta( $post->ID, '_extrachill_ticket_offer', $ticket_settings );
+		update_post_meta( $post->ID, TicketAbilities::META_KEY, $ticket_settings );
 
 		// Empty or omitted fields mean unchanged (extrachill#1246): a caller
 		// that only sends a password or a capacity never wipes the perk text
@@ -305,6 +311,11 @@ class EventPerkAbilities {
 			delete_post_meta( $post->ID, EXTRACHILL_EVENTS_PERK_TEXT_META );
 		}
 
+		return $this->settings_result( $post, $ticket_settings );
+	}
+
+	/** Build the common response to a successful update. */
+	private function settings_result( \WP_Post $post, array $ticket_settings ): array {
 		return array(
 			'success' => true,
 			'event'   => array(

@@ -81,50 +81,20 @@ function extrachill_users_get_user_content_objects( int $user_id ): array {
 }
 
 function extrachill_users_get_owned_artist_platform_objects( int $user_id ): array {
-	$objects            = array();
-	$repository         = new \ExtraChill\Users\Teams\TeamMembershipRepository();
-	$artist_profile_ids = $repository->term_ids(
-		'artist',
-		array(
-			'user_id' => $user_id,
-			'status'  => 'active',
-		)
-	);
-
-	if ( empty( $artist_profile_ids ) ) {
+	$objects          = array();
+	$owned_artist_ids = ec_artist_profile_ids_for_member( $user_id, false );
+	if ( empty( $owned_artist_ids ) ) {
 		return $objects;
 	}
 
 	$artist_blog_id = (int) ec_get_blog_id( 'artist' );
-	if ( $artist_blog_id <= 0 ) {
-		return $objects;
-	}
-
-	$owned_artist_ids = array();
-
-	switch_to_blog( $artist_blog_id );
-	try {
-		foreach ( $artist_profile_ids as $artist_id ) {
-			$artist_id = (int) $artist_id;
-			if ( $artist_id <= 0 || get_post_type( $artist_id ) !== 'artist_profile' ) {
-				continue;
-			}
-
-			$objects[] = array(
-				'type'      => 'post',
-				'blog_id'   => $artist_blog_id,
-				'object_id' => $artist_id,
-				'post_type' => 'artist_profile',
-			);
-
-			$owned_artist_ids[] = $artist_id;
-		}
-	} finally {
-		restore_current_blog();
-	}
-
-	if ( empty( $owned_artist_ids ) ) {
-		return $objects;
+	foreach ( $owned_artist_ids as $artist_id ) {
+		$objects[] = array(
+			'type'      => 'post',
+			'blog_id'   => $artist_blog_id,
+			'object_id' => $artist_id,
+			'post_type' => 'artist_profile',
+		);
 	}
 
 	$link_page_type = function_exists( 'ec_link_page_post_type' ) ? ec_link_page_post_type() : 'ec_link_page';

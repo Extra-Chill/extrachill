@@ -225,6 +225,44 @@ function ec_mail_site_id() {
 }
 
 /**
+ * Use the resolved mail site's Easy WP SMTP identity for Data Machine mail.
+ *
+ * @param array{name: string, email: string} $sender Data Machine's default sender.
+ * @return array{name: string, email: string} Configured sender or the unchanged default.
+ */
+function extrachill_datamachine_email_site_sender( $sender ) {
+	$site_id  = extrachill_mail_site_id();
+	$switched = (int) get_current_blog_id() !== $site_id;
+	if ( $switched ) {
+		switch_to_blog( $site_id );
+	}
+
+	try {
+		$config = get_option( EXTRACHILL_EASY_WP_SMTP_OPTION );
+	} finally {
+		if ( $switched ) {
+			restore_current_blog();
+		}
+	}
+
+	if ( ! is_array( $config ) || ! isset( $config['mail'] ) || ! is_array( $config['mail'] ) ) {
+		return $sender;
+	}
+
+	$name  = $config['mail']['from_name'] ?? '';
+	$email = $config['mail']['from_email'] ?? '';
+	if ( ! is_string( $name ) || '' === trim( $name ) || strpbrk( $name, "\r\n" ) !== false || ! is_string( $email ) || ! is_email( $email ) ) {
+		return $sender;
+	}
+
+	return array(
+		'name'  => $name,
+		'email' => $email,
+	);
+}
+add_filter( 'datamachine_email_site_sender', 'extrachill_datamachine_email_site_sender' );
+
+/**
  * Send an EC-branded email via the `datamachine/send-email` ability.
  *
  * One-line migration target for plugins moving off raw `wp_mail()`. Wraps
@@ -266,7 +304,7 @@ function ec_send_email( array $args ) {
 		);
 	}
 
-	$ability = wp_get_ability( 'datamachine/send-email' );
+	$ability = wp_has_ability( 'datamachine/send-email' ) ? wp_get_ability( 'datamachine/send-email' ) : null;
 	if ( ! $ability ) {
 		return array(
 			'success' => false,
@@ -304,7 +342,7 @@ function ec_send_email_queued( array $args ) {
 		);
 	}
 
-	$ability = wp_get_ability( 'datamachine/send-email-queued' );
+	$ability = wp_has_ability( 'datamachine/send-email-queued' ) ? wp_get_ability( 'datamachine/send-email-queued' ) : null;
 	if ( ! $ability ) {
 		return array(
 			'success' => false,
@@ -379,7 +417,7 @@ function extrachill_mail_normalize_result( $result ) {
  *
  * Documented context keys (all optional, partials must provide defaults):
  *   - `subject_html`    Pre-escaped subject for the `<title>` tag.
- *   - `body_html`       Main message HTML, already sanitized.
+ *   - `body_html`       Main message HTML, already sanitized, including any caller-supplied sign-off.
  *   - `recipient_name`  Greeting personalization.
  *   - `cta_url`         Optional call-to-action URL.
  *   - `cta_label`       Optional call-to-action label.
@@ -407,6 +445,20 @@ function extrachill_register_email_templates( $templates ) {
 	return $templates;
 }
 add_filter( 'datamachine_email_templates', 'extrachill_register_email_templates' );
+
+/**
+ * Default eligible Data Machine site mail to the Extra Chill branded template.
+ *
+ * Data Machine applies this filter only to HTML sends without a template or
+ * an auth_ref. Preserve any default selected by an earlier callback.
+ *
+ * @param string $template Current default template ID, or an empty string.
+ * @return string Default template ID.
+ */
+function extrachill_datamachine_email_default_template( $template ) {
+	return '' === $template ? 'extrachill/branded' : $template;
+}
+add_filter( 'datamachine_email_default_template', 'extrachill_datamachine_email_default_template' );
 
 /**
  * Render a template partial with output buffering.

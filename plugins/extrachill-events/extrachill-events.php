@@ -3,7 +3,7 @@
  * Plugin Name: Extra Chill Events
  * Plugin URI: https://extrachill.com
  * Description: Calendar integration with template overrides, data-machine-events badge/button styling, breadcrumb system, and related events for events.extrachill.com.
- * Version: 0.179.3
+ * Version: 0.188.8
  * Author: Chris Huber
  * Author URI: https://chubes.net
  * Requires Plugins: data-machine, data-machine-events, extrachill-users
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_EVENTS_VERSION', '0.179.3' );
+define( 'EXTRACHILL_EVENTS_VERSION', '0.188.8' );
 define( 'EXTRACHILL_EVENTS_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_EVENTS_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'EXTRACHILL_EVENTS_PLUGIN_FILE', __FILE__ );
@@ -33,6 +33,10 @@ $extrachill_events_autoload = EXTRACHILL_EVENTS_PLUGIN_DIR . 'vendor/autoload.ph
 if ( file_exists( $extrachill_events_autoload ) ) {
 	require_once $extrachill_events_autoload;
 }
+
+// Site contract: extrachill-network already loads it on every blog; this is a
+// no-op then, and keeps the plugin whole when loaded without the network.
+require_once __DIR__ . '/contract.php';
 
 require_once __DIR__ . '/inc/Providers/IngestionProvider.php';
 require_once __DIR__ . '/inc/Providers/AdministrationProvider.php';
@@ -46,7 +50,6 @@ require_once __DIR__ . '/inc/Providers/PublicExperienceProvider.php';
 require_once __DIR__ . '/inc/Providers/AbilitiesProvider.php';
 require_once __DIR__ . '/inc/Providers/DataMachineEventsProvider.php';
 require_once __DIR__ . '/inc/core/Plugin.php';
-require_once __DIR__ . '/inc/core/link-page-upcoming-shows.php';
 
 /** Return the initialized Extra Chill Events facade. */
 function extrachill_events() {

@@ -246,7 +246,6 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$reflection = new ReflectionClass( EventSubmissionAbilities::class );
 			$instance   = $reflection->newInstanceWithoutConstructor();
 			$method     = $reflection->getMethod( 'executeDirect' );
-			$method->setAccessible( true );
 
 			return $method->invoke( $instance, $submission, null, '' );
 		}
@@ -335,7 +334,6 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$reflection = new ReflectionClass( EventSubmissionAbilities::class );
 			$instance   = $reflection->newInstanceWithoutConstructor();
 			$method     = $reflection->getMethod( 'dispatchEmail' );
-			$method->setAccessible( true );
 
 			try {
 				$method->invoke( $instance, array( 'to' => 'fan@example.com', 'subject' => 'Hi' ), 'submitter' );

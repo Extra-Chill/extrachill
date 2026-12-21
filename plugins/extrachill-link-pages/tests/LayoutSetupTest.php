@@ -287,11 +287,6 @@ final class LayoutSetupTest extends TestCase {
 				'source_config' => array( 'sources' => array( array( 'type' => 'shows' ) ) ),
 				'links'         => array(),
 			),
-			array(
-				'id'    => '40-section-3',
-				'type'  => 'stored_source',
-				'links' => array( array( 'link_text' => 'Stored' ) ),
-			),
 		);
 		$tabs     = array(
 			array(
@@ -306,16 +301,8 @@ final class LayoutSetupTest extends TestCase {
 				'slug'        => 'blank',
 				'section_ids' => array(),
 			),
-			array(
-				'id'          => 'c',
-				'label'       => 'Stored',
-				'slug'        => 'stored',
-				'section_ids' => array( '40-section-3' ),
-			),
 		);
 		$this->assertSame( array(), ec_link_page_hidden_tab_ids( 40, $tabs, $sections ) );
-		$sections[2]['links'] = array();
-		$this->assertSame( array( 'c' ), ec_link_page_hidden_tab_ids( 40, $tabs, $sections ) );
 	}
 
 	private function query() {

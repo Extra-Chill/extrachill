@@ -453,21 +453,7 @@ function extrachill_network_bridge_get_community_composer_url( $taxonomy, $slug 
 		return '';
 	}
 
-	$switched = false;
-	if ( (int) get_current_blog_id() !== $community_blog_id ) {
-		switch_to_blog( $community_blog_id );
-		$switched = true;
-	}
-
-	try {
-		$destination_term = get_term_by( 'slug', $slug, $taxonomy );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
-
-	if ( false === $destination_term || $destination_term->slug !== $slug ) {
+	if ( ! function_exists( 'extrachill_community_has_composer_term' ) || ! extrachill_community_has_composer_term( $taxonomy, $slug ) ) {
 		return '';
 	}
 
@@ -475,7 +461,7 @@ function extrachill_network_bridge_get_community_composer_url( $taxonomy, $slug 
 		array(
 			$contract['query_parameters']['action']   => $contract['action'],
 			$contract['query_parameters']['taxonomy'] => $taxonomy,
-			$contract['query_parameters']['slug']     => $destination_term->slug,
+			$contract['query_parameters']['slug']     => $slug,
 		),
 		trailingslashit( $community_url )
 	);

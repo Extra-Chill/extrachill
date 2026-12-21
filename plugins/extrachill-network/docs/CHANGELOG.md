@@ -1,5 +1,145 @@
 # Changelog
 
+## [2.59.12] - 2026-12-21
+
+### Changed
+- move Phase 4 cross-site work behind owner boundaries
+
+## [2.59.11] - 2026-12-21
+
+### Fixed
+- align sitemap health assignments
+
+## [2.59.10] - 2026-12-21
+
+### Changed
+- remove raw cross-site switches from API, Booking, and Events
+
+## [2.59.9] - 2026-12-21
+
+### Fixed
+- leave email sign-offs to the message body
+
+## [2.59.8] - 2026-12-21
+
+### Fixed
+- model cross-site REST string responses in PHPStan
+
+## [2.59.7] - 2026-12-21
+
+### Changed
+- route cross-site storage through owner contracts
+
+## [2.59.6] - 2026-12-21
+
+### Changed
+- move cross-site reads into owner contracts
+
+## [2.59.5] - 2026-12-21
+
+### Changed
+- route remaining cross-site reads through site contracts
+
+## [2.59.4] - 2026-12-20
+
+### Fixed
+- count wrapper calls in the blog switch ratchet
+
+## [2.59.3] - 2026-12-20
+
+### Fixed
+- keep boot timing informational and fix the CLI probe
+
+## [2.59.2] - 2026-12-20
+
+### Fixed
+- cache legacy redirects that replace 404s
+
+## [2.59.1] - 2026-12-20
+
+### Changed
+- centralize route and ability ownership in site contracts
+
+## [2.59.0] - 2026-12-20
+
+### Added
+- artist site contract
+
+## [2.58.1] - 2026-12-20
+
+### Changed
+- move Community reads onto the Events contract
+
+## [2.58.0] - 2026-12-20
+
+### Added
+- register news_wire alongside festival_wire with gated migration
+
+## [2.57.1] - 2026-12-19
+
+### Fixed
+- 404 page padding, single-line buttons, per-site links
+
+## [2.57.0] - 2026-12-19
+
+### Added
+- site contract loader + events contract
+
+## [2.56.0] - 2026-12-19
+
+### Added
+- manage the branded fatal-error drop-in
+
+## [2.55.4] - 2026-12-18
+
+### Fixed
+- don't fail internal auth on a transient replay-marker write error
+
+## [2.55.3] - 2026-12-18
+
+### Fixed
+- keep zero-decimal currencies in whole units end to end
+
+## [2.55.2] - 2026-12-17
+
+### Fixed
+- release the hold when a fan leaves Stripe via Back
+
+## [2.55.1] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
+## [2.55.0] - 2026-12-17
+
+### Added
+- let buyers recover paid tickets by email
+
+## [2.54.3] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
+## [2.54.2] - 2026-12-17
+
+### Fixed
+- match signed Shop requests to WordPress ability methods
+
+## [2.54.1] - 2026-12-17
+
+### Fixed
+- refund late payments for cancelled or unpublished shows
+
+## [2.54.0] - 2026-12-16
+
+### Added
+- default Data Machine site mail to the branded template
+
+## [2.53.3] - 2026-12-16
+
+### Fixed
+- use Yoda order for mail site comparison
+
 ## [2.53.2] - 2026-12-08
 
 ### Changed

@@ -3,13 +3,13 @@
  * Plugin Name: Extra Chill Network
  * Plugin URI: https://extrachill.com
  * Description: Network administration foundation for the ExtraChill Platform. Provides network-wide Cloudflare Turnstile integration and consolidated network admin menu.
- * Version: 2.53.2
+ * Version: 2.59.12
  * Author: Chris Huber
  * Author URI: https://chubes.net
  * Network: true
  * Requires at least: 5.0
  * Tested up to: 6.4
- * Requires PHP: 8.3
+ * Requires PHP: 8.4
  * Text Domain: extrachill-network
  * Domain Path: /languages
  *
@@ -20,7 +20,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_NETWORK_VERSION', '2.53.2' );
+define( 'EXTRACHILL_NETWORK_VERSION', '2.59.12' );
 define( 'EXTRACHILL_NETWORK_PLUGIN_FILE', __FILE__ );
 define( 'EXTRACHILL_NETWORK_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_NETWORK_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
@@ -43,14 +43,26 @@ define( 'EXTRACHILL_NETWORK_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
  * downstream changes.
  */
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/blog-ids.php';
+require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/site-primitives.php';
+require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/site-content.php';
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/link-pages/cookie-domain.php';
+
+// Site contracts load between network-active and site-active plugins (on
+// muplugins_loaded), so owner helpers are callable on every blog. See
+// docs/site-contracts.md.
+require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/site-contracts.php';
+ec_boot_site_contracts();
 
 // Core sets the multisite cookie domain before plugins_loaded.
 if ( is_multisite() && ! defined( 'COOKIE_DOMAIN' ) && ec_network_link_page_cookie_host( $_SERVER['HTTP_HOST'] ?? '' ) ) {
 	define( 'COOKIE_DOMAIN', '' );
 }
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/artist-identity.php';
-require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/artist-claim-state.php';
+if ( did_action( 'muplugins_loaded' ) ) {
+	ec_artist_identity_boot_cache();
+} else {
+	add_action( 'muplugins_loaded', 'ec_artist_identity_boot_cache', 1 );
+}
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/stories.php';
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/rate-limit.php';
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/signed-token.php';
@@ -91,6 +103,11 @@ function extrachill_network_activate() {
 	if ( $is_interactive_admin ) {
 		wp_die( 'Extra Chill Network plugin requires a WordPress multisite installation.' );
 	}
+}
+
+if ( is_multisite() ) {
+	require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/dropins/php-error-installer.php';
+	add_action( 'plugins_loaded', 'extrachill_network_maybe_refresh_php_error_dropin' );
 }
 
 add_action( 'plugins_loaded', 'extrachill_network_init' );

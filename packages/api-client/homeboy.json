@@ -1,6 +1,7 @@
 {
   "auto_cleanup": false,
   "changelog_target": "CHANGELOG.md",
+  "php_version": "8.5",
   "extensions": {
     "nodejs": {}
   },

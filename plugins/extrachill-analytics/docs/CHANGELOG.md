@@ -5,6 +5,66 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.70.3] - 2026-12-21
+
+### Fixed
+- align sitemap health assignments
+
+## [0.70.2] - 2026-12-20
+
+### Fixed
+- classify public-cloud datacenter IPs as bots
+
+## [0.70.1] - 2026-12-20
+
+### Fixed
+- recover show submissions when Turnstile tokens are missing
+
+## [0.70.0] - 2026-12-20
+
+### Added
+- register news_wire alongside festival_wire with gated migration
+
+## [0.69.0] - 2026-12-19
+
+### Added
+- post-show rating email with one-tap private rating
+
+## [0.68.2] - 2026-12-19
+
+### Fixed
+- align write-policy array double arrows for phpcs
+
+## [0.68.1] - 2026-12-19
+
+### Fixed
+- unify signup next steps across both reports
+
+## [0.68.0] - 2026-12-17
+
+### Added
+- account journey ability and CLI
+
+## [0.67.5] - 2026-12-17
+
+### Fixed
+- resolve signup cohort PHPStan findings
+
+## [0.67.4] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
+## [0.67.3] - 2026-12-17
+
+### Fixed
+- Normalize signup attribution table fields to strings
+
+## [0.67.2] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
 ## [0.67.1] - 2026-12-14
 
 ### Fixed

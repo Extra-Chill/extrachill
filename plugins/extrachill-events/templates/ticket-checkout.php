@@ -8,29 +8,46 @@
  * @var array $offer   Public ticket offer.
  * @var int   $maximum Largest quantity a buyer may pick.
  * @var int|null $available Remaining inventory less advisory checkout holds.
+ * @var array $prices Shop price breakdowns for available selections.
  * @var array[] $ticket_types Buyer-visible ticket types, remaining less holds.
  * @var string  $entered_code Code from the page URL ('' for none).
  * @var string  $purchase_class Button variant chosen by the checkout renderer.
  */
 defined( 'ABSPATH' ) || exit;
-$currency = strtoupper( $offer['currency'] );
-$decimals = in_array( strtolower( $currency ), array( 'bif', 'clp', 'djf', 'gnf', 'jpy', 'kmf', 'krw', 'mga', 'pyg', 'rwf', 'ugx', 'vnd', 'vuv', 'xaf', 'xof', 'xpf' ), true ) ? 0 : 2;
-if ( in_array( strtolower( $currency ), array( 'bhd', 'jod', 'kwd', 'omr', 'tnd' ), true ) ) {
-	$decimals = 3;
-}
-$format_price = static function ( int $minor ) use ( $currency, $decimals ): string {
-	return $currency . ' ' . number_format_i18n( $minor / pow( 10, $decimals ), $decimals );
-};
+$format_price = static fn( int $minor ): string => \ExtraChillEvents\Abilities\TicketTypes::format_price( $minor, $offer['currency'] );
 $code         = is_array( $offer['code'] ?? null ) ? $offer['code'] : null;
 $first_open   = null;
+$by_type      = array();
 foreach ( $ticket_types as $ticket_type ) {
-	if ( null === $ticket_type['remaining'] || $ticket_type['remaining'] > 0 ) {
+	$by_type[ $ticket_type['id'] ] = $ticket_type;
+	if ( null === $first_open && ( null === $ticket_type['remaining'] || $ticket_type['remaining'] > 0 ) ) {
+		$first_open = $ticket_type['id'];
+	}
+}
+$breakdowns = array();
+foreach ( $prices as $price ) {
+	$priced_type = $by_type[ $price['ticket_type'] ] ?? null;
+	$qty         = $price['quantity'];
+	if ( ! $priced_type || $qty > min( $maximum, $priced_type['remaining'] ?? $maximum ) || $priced_type['unit_price_minor'] * $qty !== $price['subtotal_minor'] ) {
+		continue;
+	}
+	$breakdowns[ $price['ticket_type'] ][ $qty ] = array(
+		'subtotal' => $format_price( $price['subtotal_minor'] ),
+		'fee'      => $format_price( $price['service_fee_minor'] ),
+		'total'    => $format_price( $price['total_minor'] ),
+		'key'      => $price['price_key'],
+	);
+}
+// A code may only price certain types. Start with a type the buyer can buy.
+foreach ( $ticket_types as $ticket_type ) {
+	if ( isset( $breakdowns[ $ticket_type['id'] ][1] ) ) {
 		$first_open = $ticket_type['id'];
 		break;
 	}
 }
+$initial = $breakdowns[ $first_open ][1] ?? null;
 ?>
-<details<?php echo '' !== $entered_code ? ' open' : ''; ?>>
+<details id="buy-tickets"<?php echo '' !== $entered_code ? ' open' : ''; ?>>
 	<summary class="button-secondary"><?php esc_html_e( 'Buy tickets', 'extrachill-events' ); ?></summary>
 	<?php if ( 1 === count( $ticket_types ) ) : ?>
 		<p><?php echo esc_html( $format_price( (int) $ticket_types[0]['unit_price_minor'] ) ); ?>
@@ -51,7 +68,7 @@ foreach ( $ticket_types as $ticket_type ) {
 		<p><label><?php esc_html_e( 'Have a code?', 'extrachill-events' ); ?> <input name="ticket_code" type="text" maxlength="32" autocomplete="off" value="<?php echo esc_attr( $entered_code ); ?>"></label>
 		<button class="button-tertiary button-small" type="submit"><?php esc_html_e( 'Apply', 'extrachill-events' ); ?></button></p>
 	</form>
-	<form data-ticket-checkout data-event="<?php echo esc_attr( (string) $post_id ); ?>">
+	<form data-ticket-checkout data-event="<?php echo esc_attr( (string) $post_id ); ?>" data-prices="<?php echo esc_attr( (string) wp_json_encode( $breakdowns ) ); ?>">
 		<?php if ( $code ) : ?>
 			<input type="hidden" name="code" value="<?php echo esc_attr( $code['code'] ); ?>">
 		<?php endif; ?>
@@ -80,6 +97,14 @@ foreach ( $ticket_types as $ticket_type ) {
 			</fieldset>
 		<?php endif; ?>
 		<p><label><?php esc_html_e( 'Quantity', 'extrachill-events' ); ?> <input name="quantity" type="number" min="1" max="<?php echo esc_attr( (string) $maximum ); ?>" value="1" required></label></p>
+		<div role="status">
+			<div data-ticket-prices <?php echo $initial ? '' : 'hidden'; ?>>
+				<p><?php esc_html_e( 'Ticket subtotal:', 'extrachill-events' ); ?> <span data-ticket-subtotal><?php echo esc_html( $initial['subtotal'] ?? '' ); ?></span></p>
+				<p><?php esc_html_e( 'Service fee:', 'extrachill-events' ); ?> <span data-ticket-fee><?php echo esc_html( $initial['fee'] ?? '' ); ?></span></p>
+				<p><strong><?php esc_html_e( 'Total:', 'extrachill-events' ); ?> <span data-ticket-total><?php echo esc_html( $initial['total'] ?? '' ); ?></span></strong></p>
+			</div>
+			<p class="notice notice-info" data-ticket-no-price <?php echo $initial ? 'hidden' : ''; ?>><?php esc_html_e( 'No price is available for this selection. Try another ticket type or quantity, or refresh the page.', 'extrachill-events' ); ?></p>
+		</div>
 		<p><label><?php esc_html_e( 'Name', 'extrachill-events' ); ?> <input name="name" type="text" autocomplete="name" maxlength="100" required></label></p>
 		<p><label><?php esc_html_e( 'Email', 'extrachill-events' ); ?> <input name="email" type="email" autocomplete="email" required></label></p>
 		<?php $venue = 'venue' === ( $offer['seller']['type'] ?? '' ) ? get_term( (int) $offer['seller']['id'], 'venue' ) : null; ?>
@@ -112,7 +137,8 @@ foreach ( $ticket_types as $ticket_type ) {
 			echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'interaction-only' ) ) );
 		}
 		?>
-		<button class="<?php echo esc_attr( $purchase_class ); ?>" type="submit"><?php esc_html_e( 'Buy tickets', 'extrachill-events' ); ?></button>
+		<p><?php esc_html_e( 'You’ll pay on Stripe.', 'extrachill-events' ); ?></p>
+		<button class="<?php echo esc_attr( $purchase_class ); ?>" type="submit" disabled><?php esc_html_e( 'Buy tickets', 'extrachill-events' ); ?></button>
 		<p class="notice notice-error" role="alert" data-ticket-error hidden></p>
 		<noscript><?php esc_html_e( 'Please enable JavaScript to buy tickets.', 'extrachill-events' ); ?></noscript>
 	</form>

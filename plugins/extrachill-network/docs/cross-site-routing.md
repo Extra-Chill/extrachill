@@ -39,7 +39,7 @@ The first two answer **"where"**; `BlogResolver` answers **"where, because I was
 ec_get_route_site_affinity( '/extrachill/v1/events/upcoming' ); // => 'events'
 ```
 
-Route prefixes partition cleanly by site (every `extrachill/v1/events/*` route belongs to the events site), so this is a small, hand-maintained map filtered through `ec_route_site_affinity_map`. `extrachill-api`'s route-affinity middleware (`inc/middleware/route-affinity.php`) is the consumer: it runs on `rest_pre_dispatch`, checks the current route against the map, and forwards to the owning site when the current site doesn't match. See "Registering new affinity" below for how a consumer adds a prefix.
+Route prefixes live in [site contracts](site-contracts.md). `extrachill-api`'s route-affinity middleware (`inc/middleware/route-affinity.php`) checks the longest matching prefix on `rest_pre_dispatch` and forwards when the current site doesn't match. The bare `/extrachill/v1/artists` collection is still forwarded by the middleware's exact-path exception; historically the prefix resolver itself returns `null` for it.
 
 Use this when you're routing an **incoming REST request** by its path and the route family is entirely owned by one site.
 
@@ -50,13 +50,13 @@ ec_get_ability_site_affinity( 'extrachill/add-venue' ); // => 'events'
 ec_get_ability_site_affinity( 'extrachill/get-user-profile' ); // => null (local, or ambiguous)
 ```
 
-Ability names do not partition by prefix the way routes do — measured on the live network, 129 `extrachill/` abilities are registered on both `main` and `events` while 120 are `events`-only, inside the *same* namespace. A static map would rot silently. Instead this is a real index, built by asking every other site what it has registered and cached network-wide. Full mechanics, including why the build requires touching every site's own PHP bootstrap and what that costs, are documented in `inc/core/ability-site-affinity.php`.
+Ability names do not partition by prefix. Each site publishes the REST-visible names from its own WordPress bootstrap. Ownership reads use only those [publications](site-contracts.md#ownership-declarations), not HTTP.
 
 Three outcomes, all explicit rather than guessed:
 
 - **Registered locally** → `null`. No affinity needed; call the ability directly.
 - **Registered on exactly one other (known) site** → that site's key.
-- **Registered nowhere in the index, or on more than one site with no override** → `null`. An ambiguous or unknown ability is not a guess this primitive makes for you — see "Registering new affinity" for how to resolve a genuine multi-owner case.
+- **Not published, or published by more than one site** → `null`. If ownership is ambiguous, use `ec_get_network_ability_owner_index()` to see the candidates and select a site explicitly.
 
 Use this when a consumer needs to invoke an ability by name and doesn't already know which site owns it — the case `BlogResolver` explicitly does not cover (below).
 
@@ -105,9 +105,15 @@ Loopback is selected:
 
 - **Automatically**, when the in-process attempt returns `rest_no_route` (the target route genuinely doesn't exist in this process — a missing route is loud, so the automatic fallback is safe).
 - **Automatically**, for the `/wp-abilities/v1/abilities/{name}/run` shape specifically, when `wp_has_ability()` is false locally — this avoids the abilities registry logging a "not found" notice before falling through to the correct 404, and skips straight to the site that actually has it.
-- **Explicitly**, via the `ec_cross_site_use_http_loopback` filter, whenever a consumer knows a route or ability's handler needs the target's own bootstrap but the request would otherwise succeed silently with the *wrong* (incomplete, in-process) result rather than 404. **This is the case ability-index building hits on every remote site**: `GET /wp-abilities/v1/abilities` is a core route that exists in every process, so an in-process call would return 200 with an incomplete list instead of `rest_no_route` — there's no automatic signal to fall back on. `ec_fetch_remote_ability_names()` in `inc/core/ability-site-affinity.php` forces the filter for exactly this reason, following the same pattern as `extrachill-api`'s route-affinity middleware forwarding `/events/*` routes and `NetworkStats\Providers\CommunityStatsProvider`'s community-stats delegation.
+- **Explicitly**, via the `target_runtime` request argument or the `ec_cross_site_use_http_loopback` filter, when in-process dispatch could succeed with the wrong result. Studio uses `target_runtime` for core post and attachment writes so the main site's editorial and media hooks run. When already on the destination, `target_runtime` alone does not force loopback.
+
+Studio's media relay sends validated upload bytes through `raw_body` with `Content-Type` and `Content-Disposition` headers. `rest_response` opts into a success envelope containing `data`, `status`, and `headers` instead of just the response body. Over HTTP only REST pagination and resource location headers are kept. Errors still return `WP_Error`.
 
 Loopback costs an extra FPM worker per call (see issue #11) — the deciding question for a consumer choosing whether to force it is always "does this handler's *correctness*, not just its existence, depend on the target's own bootstrap."
+
+### Site contracts: plain helpers without a hop
+
+When the caller only needs a value (an event's city, its timing, the Events `/submit` URL) and not a route or ability, neither transport is the right tool. A per-site plugin can publish a **site contract**: a small file of pure helpers that extrachill-network requires on every blog at `muplugins_loaded`. The helpers switch to the owner blog internally and return plain values, so callers on any site just call them, with no `function_exists()` guard and no HTTP hop. See [`docs/site-contracts.md`](site-contracts.md) for the registry, the rules a contract must follow, and the Events contract.
 
 ## Identity preservation
 
@@ -118,39 +124,9 @@ Both transports exist specifically so that **per-user permission scoping keeps w
 
 Either way, the target site's permission callbacks see the real calling user, not an anonymous or service identity — which is what makes it safe for a route or ability to apply its normal `current_user_can()` checks regardless of which site the request originated on. (Service assertions, documented separately in `docs/service-assertions.md`, are the deliberate exception: they authorize one exact machine-to-machine operation *without* a user identity, for cases where impersonating a user would be wrong.)
 
-The ability-affinity index build is the one system-level exception to "forward the calling user": listing another site's abilities requires `current_user_can( 'read' )` (a core requirement, not one this plugin adds), but index building runs in contexts with no real calling user to forward — a cron-triggered rebuild, or a cache miss on an anonymous page view. It authenticates as a network super admin instead (see `ec_ability_affinity_system_user_id()`), which is read-only, non-sensitive, and grants `current_user_can()` everywhere on the network via `is_super_admin()` regardless of blog membership — the same idiom `extrachill-artist-platform` already uses for its own internal provisioning calls.
-
 ## Registering new affinity
 
-### Routes
-
-Add a prefix to the `ec_route_site_affinity_map` filter:
-
-```php
-function my_plugin_add_route_affinity( $affinity_map ) {
-	$affinity_map['/extrachill/v1/my-feature/'] = 'my-site-key';
-	return $affinity_map;
-}
-add_filter( 'ec_route_site_affinity_map', 'my_plugin_add_route_affinity' );
-```
-
-`extrachill-api`'s `inc/middleware/route-affinity.php` is the worked example — it registers several API-owned route families this way (`extrachill_api_add_artist_route_affinity()`), then hooks `rest_pre_dispatch` to forward requests to the resolved site when the current site doesn't match.
-
-### Abilities
-
-Ability ownership is **discovered automatically** — there's no map to hand-maintain. The only thing a consumer registers is an override, for the two cases automatic discovery can't resolve on its own: an ability genuinely registered on more than one site that needs a definitive answer anyway, or forcing a specific owner ahead of the next cache rebuild.
-
-```php
-function my_plugin_ability_affinity_overrides( $overrides ) {
-	// extrachill/get-user-profile exists on several sites; prefer artist
-	// as the canonical owner for this consumer's purposes.
-	$overrides['extrachill/get-user-profile'] = 'artist';
-	return $overrides;
-}
-add_filter( 'ec_ability_site_affinity_overrides', 'my_plugin_ability_affinity_overrides' );
-```
-
-Overrides are applied on every read of `ec_get_network_abilities()`, not baked into the cached index — changing the filter takes effect immediately, with no cache flush required. Once a site key is resolved (automatically or by override), dispatch it the same way as any other cross-site call:
+Add REST prefixes to the owning site's `routes` declaration. Abilities need no manual ownership entry: register them on their owner and mark them `show_in_rest` where appropriate. Once a site key is resolved, dispatch through the existing transport:
 
 ```php
 $site_key = ec_get_ability_site_affinity( 'extrachill/add-venue' );
@@ -163,5 +139,3 @@ if ( $site_key ) {
 	);
 }
 ```
-
-The index itself never needs manual registration when a new ability is added to a per-site plugin — the next cache rebuild (daily, or immediately on that plugin's activation/deactivation or a site add/remove) picks it up. See `inc/core/ability-site-affinity.php` for the full cache invalidation contract.

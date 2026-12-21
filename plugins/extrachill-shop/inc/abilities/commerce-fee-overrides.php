@@ -227,10 +227,7 @@ function extrachill_shop_fee_override_target_exists( array $target ) {
 	if ( $blog_id < 1 ) {
 		return new WP_Error( 'events_site_unavailable', __( 'The Events site is unavailable.', 'extrachill-shop' ), array( 'status' => 503 ) );
 	}
-	switch_to_blog( $blog_id );
-	$type = get_post_type( (int) $target['target'] );
-	restore_current_blog();
-	return 'data_machine_events' === $type ? true : new WP_Error( 'event_not_found', __( 'Event not found.', 'extrachill-shop' ), array( 'status' => 404 ) );
+	return extrachill_events_event_exists( (int) $target['target'] ) ? true : new WP_Error( 'event_not_found', __( 'Event not found.', 'extrachill-shop' ), array( 'status' => 404 ) );
 }
 
 /**

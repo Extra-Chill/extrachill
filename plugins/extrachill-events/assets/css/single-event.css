@@ -380,7 +380,7 @@
 
 .ec-door-list .ec-door-list__menu > summary {
     cursor: pointer;
-    padding: var(--spacing-xs, 0.25rem) var(--spacing-sm, 0.5rem);
+    padding-inline: var(--spacing-sm, 0.5rem);
     font-size: var(--font-size-sm, 0.8125rem);
     color: var(--muted-text, #6b7280);
 }
@@ -589,6 +589,7 @@
 
 .ec-door-list .ec-door-section__heading {
     display: flex;
+    align-items: center;
     justify-content: space-between;
     gap: var(--spacing-sm, 0.5rem);
     cursor: pointer;
@@ -609,6 +610,42 @@
 .ec-guest-list-setup > details > summary {
     cursor: pointer;
     font-weight: 600;
+}
+
+/*
+ * Phone tap targets (extrachill#2399): every control on the door list and
+ * Setup is at least 44x44 CSS px, whatever theme button size it carries.
+ * Buttons center their own label. Links become inline flex boxes so the
+ * label stays centered; summaries keep their disclosure marker and get
+ * even padding around one 1.5 line. Inline display:none toggles on door
+ * buttons still win over these rules.
+ */
+.ec-door-list :is(a, button, select, summary, input[type="checkbox"], input[type="radio"]),
+.ec-guest-list-setup :is(a, button, select, summary, input[type="checkbox"], input[type="radio"]) {
+    box-sizing: border-box;
+    min-width: 44px;
+    min-height: 44px;
+}
+
+.ec-door-list a:not([hidden]),
+.ec-guest-list-setup a:not([hidden]) {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+}
+
+.ec-door-list summary,
+.ec-guest-list-setup summary {
+    line-height: 1.5;
+    padding-block: calc((44px - 1.5em) / 2);
+}
+
+.ec-door-list :is(input[type="checkbox"], input[type="radio"]),
+.ec-guest-list-setup :is(input[type="checkbox"], input[type="radio"]) {
+    width: 44px;
+    height: 44px;
+    margin-block: 0;
+    vertical-align: middle;
 }
 
 /* Farm Friends Promo Badge */

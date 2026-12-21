@@ -3,6 +3,9 @@
 require_once __DIR__ . '/support/base-test-case.php';
 
 final class ExternalArtistOnboardingTest extends EC_Artist_Platform_TestCase {
+	/** The plugin runs on the artist blog; exercise it there. */
+	protected $ec_run_on_artist_blog = true;
+
 	private $sent_claim_emails;
 
 	protected function setUp(): void {
@@ -109,7 +112,6 @@ final class ExternalArtistOnboardingTest extends EC_Artist_Platform_TestCase {
 	}
 
 	public function test_new_submitter_gets_one_unclaimed_account_and_claim_email_across_retries(): void {
-		$this->setExpectedIncorrectUsage( 'WP_Abilities_Registry::get_registered' );
 		$first  = extrachill_artist_platform_ability_onboard_external_artist( $this->input() );
 		$second = extrachill_artist_platform_ability_onboard_external_artist( $this->input() );
 

@@ -16,6 +16,16 @@
 	gap: var(--spacing-sm, 0.5rem);
 }
 
+/* Give the inline prompt its own line under the button and count. */
+.ec-attendance:has( > .ec-attendance__prompt ) {
+	flex-wrap: wrap;
+	max-width: 100%;
+}
+
+.ec-attendance__prompt {
+	width: 100%;
+}
+
 /* Check mark inside button — inherits button text color */
 .ec-attendance__check {
 	font-size: 0.85em;

@@ -2,7 +2,8 @@
 /**
  * Plugin Name: Extra Chill Newsletter
  * Description: Complete newsletter system with Sendy integration for email campaigns and subscriptions. Provides custom newsletter post type, multiple subscription forms, email template generation, and admin management tools.
- * Version: 0.11.9
+ * Version: 0.11.13
+ * Requires PHP: 8.4
  * Author: Chris Huber
  * Network: true
  * Text Domain: extrachill-newsletter
@@ -16,7 +17,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_NEWSLETTER_VERSION', '0.11.9' );
+define( 'EXTRACHILL_NEWSLETTER_VERSION', '0.11.13' );
 define( 'EXTRACHILL_NEWSLETTER_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_NEWSLETTER_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'EXTRACHILL_NEWSLETTER_INC_DIR', EXTRACHILL_NEWSLETTER_PLUGIN_DIR . 'inc/' );
@@ -24,15 +25,25 @@ define( 'EXTRACHILL_NEWSLETTER_TEMPLATES_DIR', EXTRACHILL_NEWSLETTER_PLUGIN_DIR 
 define( 'EXTRACHILL_NEWSLETTER_ASSETS_URL', EXTRACHILL_NEWSLETTER_PLUGIN_URL . 'assets/' );
 
 /**
- * Check if current site is the newsletter site
+ * Check if the current site is the newsletter site.
  *
  * @since 0.1.2
- * @return bool True if on newsletter.extrachill.com (blog ID 9)
+ * @return bool True if the current blog is the resolved newsletter site.
  */
 function is_newsletter_site() {
-	$newsletter_blog_id = ec_get_blog_id( 'newsletter' );
+	if ( function_exists( 'ec_get_blog_id' ) ) {
+		$newsletter_blog_id = ec_get_blog_id( 'newsletter' );
+	} elseif ( is_multisite() ) {
+		$newsletter_site    = get_site_by_path( 'newsletter.extrachill.com', '/' );
+		$newsletter_blog_id = $newsletter_site ? (int) $newsletter_site->blog_id : 0;
+	} else {
+		return false;
+	}
+
 	return $newsletter_blog_id && get_current_blog_id() === $newsletter_blog_id;
 }
+
+require_once __DIR__ . '/contract.php';
 
 // Core functionality (network-wide)
 require_once EXTRACHILL_NEWSLETTER_INC_DIR . 'core/assets.php';
@@ -79,7 +90,7 @@ add_filter( 'extrachill_sidebar_style_post_types', 'newsletter_sidebar_style_typ
 
 /**
  * Load newsletter-site-only components after multisite dependencies are available.
- * Fires on plugins_loaded priority 20 (after extrachill-multisite loads at priority 10).
+ * Runs at plugins_loaded priority 20, preferring the extrachill-network site map when available.
  */
 add_action( 'plugins_loaded', function() {
 	if ( is_newsletter_site() ) {

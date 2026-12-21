@@ -30,19 +30,14 @@ function extrachill_artist_platform_ability_artist_public_projections( array $in
 			'url'    => '',
 		);
 
-		switch_to_blog( $blog_ids['main'] );
-		try {
-			$term = get_term_by( 'slug', $slug, 'artist' );
-		} finally {
-			restore_current_blog();
-		}
+		$term_id = ec_network_artist_term_id_for_slug( $slug, $blog_ids['main'] );
 
-		if ( ! $term ) {
+		if ( ! $term_id ) {
 			$items[] = $item;
 			continue;
 		}
 
-		$binding = ec_artist_binding_read_term( (int) $term->term_id, $blog_ids['main'] );
+		$binding = ec_artist_binding_read_term( $term_id, $blog_ids['main'] );
 		if ( empty( $binding['profile_id'] ) ) {
 			$items[] = $item;
 			continue;
@@ -54,12 +49,7 @@ function extrachill_artist_platform_ability_artist_public_projections( array $in
 			continue;
 		}
 
-		switch_to_blog( $blog_ids['artist'] );
-		try {
-			$url = get_permalink( $profile['id'] );
-		} finally {
-			restore_current_blog();
-		}
+		$url = get_permalink( $profile['id'] );
 
 		if ( ! is_string( $url ) || '' === $url ) {
 			return new WP_Error( 'artist_projection_permalink_unavailable', __( 'The canonical artist profile URL is unavailable.', 'extrachill-artist-platform' ) );

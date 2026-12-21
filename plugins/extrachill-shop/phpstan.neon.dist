@@ -1,5 +1,10 @@
-# Commerce credentials (ec_commerce_credential) and fee settings (ec_commerce_fee_*) are supplied by the network foundation.
+# Commerce credentials, fee settings, currency units, site lookups, and mail dispatch are supplied by the network foundation.
 parameters:
 	scanFiles:
+		- ../extrachill-artist-platform/contract.php
+		- ../extrachill-events/contract.php
+		- ../extrachill-network/inc/core/blog-ids.php
 		- ../extrachill-network/inc/commerce/auth/bootstrap.php
 		- ../extrachill-network/inc/commerce/fee-settings.php
+		- ../extrachill-network/inc/commerce/currency.php
+		- ../extrachill-network/inc/core/mail.php

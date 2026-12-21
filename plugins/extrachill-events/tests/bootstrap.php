@@ -322,6 +322,11 @@ abstract class BookingTestCase extends PHPUnit\Framework\TestCase {
 	}
 }
 
+// Production loads the shared currency units from extrachill-network.
+if ( ! function_exists( 'ec_currency_exponent' ) ) {
+	require_once __DIR__ . '/../../extrachill-network/inc/commerce/currency.php';
+}
+
 // Load the units under test.
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamMembershipRepository.php';
 require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamInvitationToken.php';

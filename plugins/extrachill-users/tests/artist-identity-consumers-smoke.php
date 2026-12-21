@@ -44,7 +44,10 @@ ec_users_test_seed_identity( 13, 'No Image', 'publish' );
 $GLOBALS['ec_test_rosters'] = array(
 	7 => array( 10, 11, 12, 13, 14, 0, -3 ),
 	8 => array( 11 ),
+	9 => array( 10 ),
 );
+// User 9 is a bandmate of profile 10 without finance access (extrachill#2672).
+$GLOBALS['ec_test_bandmates'] = array( 9 => array( 10 ) );
 
 $GLOBALS['ec_test_switches'] = array();
 
@@ -58,6 +61,14 @@ ec_users_identity_assert( false === ec_can_manage_artist( 7, 14 ), 'a missing pr
 ec_users_identity_assert( false === ec_can_manage_artist( 8, 10 ), 'a non-member cannot manage a published profile' );
 ec_users_identity_assert( true === ec_can_manage_artist( 1, 13 ), 'an administrator manages any published profile' );
 ec_users_identity_assert( false === ec_can_manage_artist( 1, 11 ), 'an administrator cannot manage a draft profile' );
+
+ec_users_identity_assert( true === ec_can_manage_artist( 9, 10 ), 'a bandmate still manages the profile' );
+ec_users_identity_assert( false === ec_can_manage_artist_finances( 9, 10 ), 'a bandmate without finance access cannot manage its money' );
+ec_users_identity_assert( true === ec_can_manage_artist_finances( 7, 10 ), 'a member with finance access manages its money' );
+ec_users_identity_assert( false === ec_can_manage_artist_finances( 7, 11 ), 'nobody manages the money of a draft profile' );
+ec_users_identity_assert( true === ec_can_manage_artist_finances( 1, 13 ), 'an administrator manages any published profile\'s money' );
+ec_users_identity_assert( array() === ec_get_artist_finance_ids_for_user( 9 ), 'a bandmate has no finance artists' );
+ec_users_identity_assert( array() === ec_get_manageable_shop_artist_sellers( 9 ), 'a bandmate cannot pick the artist as a Shop seller' );
 
 $sellers = ec_get_manageable_shop_artist_sellers( 7 );
 ec_users_identity_assert(

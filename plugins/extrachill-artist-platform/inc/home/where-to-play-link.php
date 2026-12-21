@@ -11,15 +11,13 @@
  * term `_extrachill_events_artist_term_id`, see
  * inc/artist-claims/artist-claim-binding.php), else the profile slug.
  *
- * The city is the profile's Local Scene label (else its legacy free-text
- * city), omitted when unknown. In production this plugin runs only on the
- * artist site and extrachill-events only on the Events site, so
- * extrachill_events_artist_home_city() is not loaded here and the Local
- * Scene is what the manager tab prefills. When both are loaded in one
- * process (single-site setups, tests) the Events home city of the bound
- * term (most frequent event city, then the Local Scene, cached per term) is
- * preferred. There is no cross-site home-city lookup; the artist can edit
- * the city in the tab before running the lookup.
+ * The city is the Events home city of the bound term (most frequent event
+ * city, then the claimed profile's Local Scene, cached per term), read from
+ * the artist site through the Events site contract that extrachill-network
+ * loads on every blog (extrachill#2694). Without a bound Events term it is
+ * the profile's Local Scene label (else its legacy free-text city), omitted
+ * when unknown. The artist can edit the city in the tab before running the
+ * lookup.
  *
  * Clicks are tracked by the analytics CTA listener: `data-ec-track` names the
  * CTA and `data-ec-track-placement` is the `artist_platform_manage` surface.
@@ -28,77 +26,6 @@
  */
 
 defined( 'ABSPATH' ) || exit;
-
-/**
- * The Events artist term ID bound to a profile, or 0.
- *
- * @param int $artist_id Artist profile ID (artist blog).
- * @return int
- */
-function extrachill_artist_platform_where_to_play_events_term_id( int $artist_id ): int {
-	$main_term_id = (int) get_post_meta( $artist_id, '_artist_term_id', true );
-	$main_blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'main' ) : 0;
-	if ( $main_term_id < 1 || $main_blog_id < 1 || ! defined( 'EC_ARTIST_CLAIM_EVENTS_MAPPING_META' ) ) {
-		return 0;
-	}
-
-	switch_to_blog( $main_blog_id );
-	try {
-		return absint( get_term_meta( $main_term_id, EC_ARTIST_CLAIM_EVENTS_MAPPING_META, true ) );
-	} finally {
-		restore_current_blog();
-	}
-}
-
-/**
- * The Events artist slug for a profile: its bound Events term, else the profile slug.
- *
- * @param int $artist_id Artist profile ID (artist blog).
- * @return string
- */
-function extrachill_artist_platform_where_to_play_artist_slug( int $artist_id ): string {
-	$post_name    = get_post_field( 'post_name', $artist_id );
-	$profile_slug = is_string( $post_name ) ? $post_name : '';
-	if ( ! function_exists( 'ec_artist_claim_read_events_term' ) ) {
-		return $profile_slug;
-	}
-
-	$events_term_id = extrachill_artist_platform_where_to_play_events_term_id( $artist_id );
-	$events         = $events_term_id > 0 ? ec_artist_claim_read_events_term( $events_term_id ) : array();
-	$events_slug    = isset( $events['slug'] ) ? $events['slug'] : '';
-	return '' !== $events_slug ? $events_slug : $profile_slug;
-}
-
-/**
- * The lookup city for a profile.
- *
- * Reuses the Events home-city resolution for the bound term when Events is
- * loaded in this process (not on the production artist site), else the
- * profile's Local Scene label.
- *
- * @param int $artist_id Artist profile ID (artist blog).
- * @return string '' when unknown.
- */
-function extrachill_artist_platform_where_to_play_city( int $artist_id ): string {
-	$events_term_id = extrachill_artist_platform_where_to_play_events_term_id( $artist_id );
-	$events_blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'events' ) : 0;
-	if ( $events_term_id > 0 && $events_blog_id > 0 && function_exists( 'extrachill_events_artist_home_city' ) ) {
-		switch_to_blog( $events_blog_id );
-		try {
-			$term = get_term( $events_term_id, 'artist' );
-			$city = $term instanceof WP_Term ? extrachill_events_artist_home_city( $term ) : '';
-		} finally {
-			restore_current_blog();
-		}
-		if ( '' !== trim( (string) $city ) ) {
-			return trim( sanitize_text_field( (string) $city ) );
-		}
-	}
-
-	return function_exists( 'extrachill_artist_platform_get_local_scene_label' )
-		? trim( sanitize_text_field( (string) extrachill_artist_platform_get_local_scene_label( $artist_id ) ) )
-		: '';
-}
 
 /**
  * The lookup prefill for an artist profile.
@@ -110,21 +37,27 @@ function extrachill_artist_platform_where_to_play_city( int $artist_id ): string
  * @return array{artist:string,city:string} artist '' when no slug resolves.
  */
 function extrachill_artist_platform_where_to_play_prefill( int $artist_id ): array {
-	$artist_blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'artist' ) : 0;
-	$switched       = $artist_blog_id > 0 && (int) get_current_blog_id() !== $artist_blog_id;
-	if ( $switched ) {
-		switch_to_blog( $artist_blog_id );
-	}
-	try {
-		return array(
-			'artist' => sanitize_title( extrachill_artist_platform_where_to_play_artist_slug( $artist_id ) ),
-			'city'   => extrachill_artist_platform_where_to_play_city( $artist_id ),
-		);
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
+	$source         = ec_artist_contract_where_to_play_source( $artist_id );
+	$events_term_id = ec_network_artist_events_mapping( $source['term_id'], (int) ec_get_blog_id( 'main' ) );
+	$events         = $events_term_id > 0 ? ec_artist_claim_read_events_term( $events_term_id ) : array();
+	$slug           = $events['slug'] ?? '';
+	$city           = $events_term_id > 0 ? trim( sanitize_text_field( extrachill_events_artist_home_city_for_term( $events_term_id ) ) ) : '';
+	if ( '' === $city ) {
+		$hometown = ec_artist_profile_hometown( $artist_id );
+		$city     = $hometown['legacy'];
+		if ( '' !== $hometown['scene'] ) {
+			$scene = extrachill_artist_platform_resolve_local_support_scene( $hometown['scene'] );
+			if ( ! is_wp_error( $scene ) ) {
+				$city = $scene['hierarchy']['label'] ?? $scene['name'] ?? '';
+			}
 		}
+		$city = trim( sanitize_text_field( $city ) );
 	}
+
+	return array(
+		'artist' => sanitize_title( '' !== $slug ? $slug : $source['slug'] ),
+		'city'   => $city,
+	);
 }
 
 /**

@@ -5,12 +5,124 @@
  * @package ExtraChillEvents
  */
 
+use ExtraChillEvents\Abilities\TicketAbilities;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
 add_filter( 'extrachill_cache_post_change_urls', 'extrachill_events_cache_invalidation_urls', 10, 3 );
 add_action( 'extrachill_events_venue_booking_config_updated', 'extrachill_events_purge_booking_archive_cache', 10, 1 );
+
+/**
+ * Purge cached event pages when ticket settings or cancellation change.
+ *
+ * @param int|int[] $meta_ids Metadata row ID(s).
+ * @param int       $post_id  Changed post ID.
+ * @param string    $meta_key Changed metadata key.
+ */
+function extrachill_events_purge_ticket_offer_cache( $meta_ids, $post_id, $meta_key ): void {
+	if ( ! class_exists( TicketAbilities::class ) || ! in_array( $meta_key, array( TicketAbilities::META_KEY, TicketAbilities::CANCELLED_META ), true ) ) {
+		return;
+	}
+
+	if ( 'data_machine_events' === get_post_type( $post_id ) ) {
+		do_action( 'extrachill_cache_purge_post', (int) $post_id );
+	}
+}
+add_action( 'added_post_meta', 'extrachill_events_purge_ticket_offer_cache', 20, 3 );
+add_action( 'updated_post_meta', 'extrachill_events_purge_ticket_offer_cache', 20, 3 );
+add_action( 'deleted_post_meta', 'extrachill_events_purge_ticket_offer_cache', 20, 3 );
+
+/**
+ * Purge the off-site pages that list an event's ticket offer.
+ *
+ * Artist profiles and Link Pages show each upcoming show's native ticket offer
+ * from Events, and both are page-cached on their own sites. Every offer change
+ * (ticket settings, cancellation, sales, refunds) already requests a targeted
+ * purge of the event, so follow it with the profiles and Link Pages of the
+ * event's artists, venues and promoters. Stored Upcoming Shows sections are
+ * rebuilt as well, which purges their Link Page again.
+ *
+ * @param int $post_id Purged post ID.
+ */
+function extrachill_events_purge_offer_listing_cache( $post_id ): void {
+	$post_id = (int) $post_id;
+	if ( $post_id < 1 || ! function_exists( 'ec_get_blog_id' ) || get_current_blog_id() !== (int) ec_get_blog_id( 'events' ) || 'data_machine_events' !== get_post_type( $post_id ) ) {
+		return;
+	}
+
+	$owners      = extrachill_events_offer_listing_owners( $post_id );
+	$artist_blog = (int) ec_get_blog_id( 'artist' );
+	if ( $artist_blog > 0 && $owners['profiles'] && function_exists( 'extrachill_cache_delete_url' ) ) {
+		foreach ( $owners['profiles'] as $url ) {
+			extrachill_cache_delete_url( $url, $artist_blog );
+		}
+	}
+
+	if ( function_exists( 'ec_get_link_page_id_for_owner' ) && function_exists( 'ec_with_link_page_storage_blog' ) ) {
+		foreach ( $owners['references'] as $reference ) {
+			$link_page_id = ec_get_link_page_id_for_owner( $reference );
+			if ( is_int( $link_page_id ) && $link_page_id > 0 ) {
+				// Link Pages own their public URLs (including tabs) on their storage site.
+				ec_with_link_page_storage_blog(
+					static function () use ( $link_page_id ) {
+						do_action( 'extrachill_cache_purge_post', $link_page_id );
+					}
+				);
+			}
+		}
+	}
+}
+add_action( 'extrachill_cache_purge_post', 'extrachill_events_purge_offer_listing_cache', 20, 1 );
+
+/**
+ * Artist profiles and Link Page owners that list an event.
+ *
+ * Must be called on the Events site. Artists resolve through the canonical
+ * artist mapping to their bound, published profile.
+ *
+ * @param int $event_id Event post ID.
+ * @return array{profiles:string[],references:string[]} Profile URLs and Link Page owner references.
+ */
+function extrachill_events_offer_listing_owners( int $event_id ): array {
+	$owners      = array(
+		'profiles'   => array(),
+		'references' => array(),
+	);
+	$events_blog = get_current_blog_id();
+	$main_blog   = (int) ec_get_blog_id( 'main' );
+	$artist_blog = (int) ec_get_blog_id( 'artist' );
+
+	foreach ( array( 'artist', 'venue', 'promoter' ) as $taxonomy ) {
+		$terms = get_the_terms( $event_id, $taxonomy );
+		if ( empty( $terms ) || is_wp_error( $terms ) ) {
+			continue;
+		}
+		foreach ( $terms as $term ) {
+			if ( 'artist' !== $taxonomy ) {
+				$owners['references'][] = sprintf( 'term:%d:%s:%d', $events_blog, $taxonomy, (int) $term->term_id );
+				continue;
+			}
+			if ( $main_blog < 1 || $artist_blog < 1 || ! function_exists( 'ec_artist_events_mapping_claims' ) ) {
+				continue;
+			}
+			$claims = ec_artist_events_mapping_claims( (int) $term->term_id );
+			foreach ( is_wp_error( $claims ) ? array() : $claims as $canonical_id ) {
+				$identity = ec_get_artist_identity( array( 'term_id' => (int) $canonical_id ) );
+				if ( empty( $identity['profile_id'] ) || empty( $identity['binding_valid'] ) ) {
+					continue;
+				}
+				if ( ! empty( $identity['permalink'] ) ) {
+					$owners['profiles'][] = (string) $identity['permalink'];
+				}
+				$owners['references'][] = sprintf( 'post:%d:artist_profile:%d', $artist_blog, (int) $identity['profile_id'] );
+			}
+		}
+	}
+
+	return array_map( static fn( $values ) => array_values( array_unique( $values ) ), $owners );
+}
 
 /**
  * Purge an artist archive when its public links change without a term edit.

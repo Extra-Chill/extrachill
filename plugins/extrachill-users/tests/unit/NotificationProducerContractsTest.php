@@ -52,6 +52,7 @@ class Test_Notification_Producer_Contracts extends WP_UnitTestCase {
 			if ( ! post_type_exists( 'data_machine_events' ) ) {
 				register_post_type( 'data_machine_events', array( 'public' => true ) );
 			}
+			\DataMachineEvents\Core\EventDatesTable::create_table();
 			$this->event_id = self::factory()->post->create(
 				array(
 					'post_type'   => 'data_machine_events',
@@ -60,10 +61,9 @@ class Test_Notification_Producer_Contracts extends WP_UnitTestCase {
 				)
 			);
 
-			\DataMachineEvents\Core\EventDatesTable::create_table();
 			\DataMachineEvents\Core\EventDatesTable::upsert(
 				$this->event_id,
-				wp_date( 'Y-m-d H:i:s', time() + ( 5 * DAY_IN_SECONDS ) ),
+				wp_date( 'Y-m-d H:i:s', time() + ( 5 * DAY_IN_SECONDS ) + ( 12 * HOUR_IN_SECONDS ) ),
 				null,
 				'publish'
 			);
@@ -87,14 +87,114 @@ class Test_Notification_Producer_Contracts extends WP_UnitTestCase {
 	 * A retried reminder converges on its user/event/blog receipt.
 	 */
 	public function test_show_reminder_replay_uses_user_event_blog_contract(): void {
-		ec_users_deliver_show_reminder( $this->user_id, $this->event_id, $this->events_blog_id );
-		ec_users_deliver_show_reminder( $this->user_id, $this->event_id, $this->events_blog_id );
+		$mail = $this->capture_reminder_mail( function () {
+			ec_users_deliver_show_reminder( $this->user_id, $this->event_id, $this->events_blog_id );
+			ec_users_deliver_show_reminder( $this->user_id, $this->event_id, $this->events_blog_id );
+		} );
+		$this->assertCount( 1, $mail );
+		$this->assertSame( 'Producer Contract Show is in 5 days', $mail[0]['subject'] );
+		$this->assertSame( get_blog_permalink( $this->events_blog_id, $this->event_id ), $mail[0]['context']['cta_url'] );
+		$this->assertSame( 'extrachill/branded', $mail[0]['template'] );
+		$this->assertStringNotContainsString( 'Set your password', $mail[0]['context']['body_html'] );
+		$digest_mail = array();
+		$this->assertFalse(
+			ec_notifications_email_send_digest(
+				$this->user_id,
+				static function ( $args ) use ( &$digest_mail ) {
+					$digest_mail[] = $args;
+					return array( 'success' => true );
+				}
+			)
+		);
+		$this->assertSame( array(), $digest_mail );
 
 		$row = $this->notification_row( EC_USERS_SHOW_REMINDER_TYPE );
 
 		$this->assertSame( EC_USERS_SHOW_REMINDER_PRODUCER, $row['producer'] );
+		$this->assertSame( '1', $row['producer_owns_email'] );
 		$this->assertSame( sprintf( 'user:%d:event:%d:blog:%d', $this->user_id, $this->event_id, $this->events_blog_id ), $row['idempotency_key'] );
 		$this->assertSame( 1, $this->notification_count( EC_USERS_SHOW_REMINDER_TYPE ) );
+	}
+
+	/** An email-only account gets a claim link and an unsubscribe footer. */
+	public function test_show_reminder_has_claim_link_for_unclaimed_account(): void {
+		update_user_meta( $this->user_id, 'ec_unclaimed', 1 );
+		$mail = $this->capture_reminder_mail( function () {
+			ec_users_deliver_show_reminder( $this->user_id, $this->event_id, $this->events_blog_id );
+		} );
+		$this->assertCount( 1, $mail );
+		$this->assertStringContainsString( '/reset-password?', $mail[0]['context']['body_html'] );
+		$this->assertStringContainsString( 'Set your password', $mail[0]['context']['body_html'] );
+		$this->assertStringContainsString( 'Unsubscribe', $mail[0]['context']['body_html'] );
+	}
+
+	/** Opting out keeps the bell notification but prevents email admission. */
+	public function test_show_reminder_respects_notification_email_opt_out(): void {
+		ec_users_set_notification_emails_disabled( $this->user_id, true );
+		$mail = $this->capture_reminder_mail( function () {
+			ec_users_deliver_show_reminder( $this->user_id, $this->event_id, $this->events_blog_id );
+		} );
+		$this->assertSame( array(), $mail );
+		$this->assertSame( 1, $this->notification_count( EC_USERS_SHOW_REMINDER_TYPE ) );
+	}
+
+	/** A failed queue admission releases the receipt for the next attempt. */
+	public function test_show_reminder_releases_receipt_on_queue_failure(): void {
+		if ( ! function_exists( 'as_schedule_single_action' ) ) {
+			$this->markTestSkipped( 'Action Scheduler is not loaded in this environment.' );
+		}
+
+		$mail = $this->capture_reminder_mail(
+			function () {
+				ec_users_deliver_show_reminder( $this->user_id, $this->event_id, $this->events_blog_id );
+			},
+			false
+		);
+		$this->assertCount( 1, $mail );
+		$this->assertSame( 0, $this->notification_count( EC_USERS_SHOW_REMINDER_TYPE ) );
+		$args = ec_users_show_reminder_args( $this->user_id, $this->event_id, $this->events_blog_id ) + array( 'attempt' => 1 );
+		$this->assertNotFalse( as_next_scheduled_action( EC_USERS_SHOW_REMINDER_ACTION, $args, EC_USERS_SHOW_REMINDER_GROUP ) );
+		$this->assertCount( 1, $this->capture_reminder_mail( function () {
+			ec_users_deliver_show_reminder( $this->user_id, $this->event_id, $this->events_blog_id, 1 );
+		} ) );
+		ec_users_cancel_show_reminder( $this->user_id, $this->event_id, $this->events_blog_id );
+		$this->assertFalse( as_next_scheduled_action( EC_USERS_SHOW_REMINDER_ACTION, $args, EC_USERS_SHOW_REMINDER_GROUP ) );
+	}
+
+	/**
+	 * Capture queued mail without invoking a mail worker.
+	 *
+	 * @param callable $deliver Delivery to exercise.
+	 * @param bool     $success Whether the queue admits mail.
+	 * @return array
+	 */
+	private function capture_reminder_mail( callable $deliver, bool $success = true ): array {
+		require_once dirname( __DIR__ ) . '/support/fixtures.php';
+		require_once dirname( __DIR__ ) . '/support/email-queue-double.php';
+
+		$mail  = array();
+		$name  = 'datamachine/send-email-queued';
+		$owner = ec_users_tests_swap_ability(
+			$name,
+			array(
+				'label'               => 'Test queued mail',
+				'description'         => 'Captures email admission.',
+				'category'            => 'extrachill-users',
+				'input_schema'        => array( 'type' => 'object' ),
+				'output_schema'       => array( 'type' => 'object' ),
+				'permission_callback' => '__return_true',
+				'execute_callback'    => static function ( $input ) use ( &$mail, $success ) {
+					$mail[] = $input;
+					return array( 'success' => $success );
+				},
+			)
+		);
+		try {
+			$deliver();
+		} finally {
+			ec_users_tests_restore_ability( $name, $owner );
+		}
+		return $mail;
 	}
 
 	/**

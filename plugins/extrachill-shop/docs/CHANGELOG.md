@@ -5,6 +5,105 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.41.2] - 2026-12-21
+
+### Changed
+- move Phase 4 cross-site work behind owner boundaries
+
+## [0.41.1] - 2026-12-21
+
+### Changed
+- route remaining cross-site reads through site contracts
+
+## [0.41.0] - 2026-12-20
+
+### Added
+- artist site contract
+
+## [0.40.1] - 2026-12-19
+
+### Fixed
+- resolve artist seller order recipients without artist-platform code
+
+## [0.40.0] - 2026-12-19
+
+### Added
+- link docs from shop manager payments
+
+## [0.39.6] - 2026-12-18
+
+### Changed
+- Let artist sellers see their buyers, sales and door list
+
+## [0.39.5] - 2026-12-18
+
+### Fixed
+- only members with finance access see payouts and sell as the artist
+
+## [0.39.4] - 2026-12-18
+
+### Fixed
+- keep zero-decimal currencies in whole units end to end
+
+## [0.39.3] - 2026-12-17
+
+### Fixed
+- tell a fan when their checkout timed out
+
+## [0.39.2] - 2026-12-17
+
+### Fixed
+- release the hold when a fan leaves Stripe via Back
+
+## [0.39.1] - 2026-12-17
+
+### Fixed
+- show buyers paid, fees, refunds and net on the Tickets tab
+
+## [0.39.0] - 2026-12-17
+
+### Added
+- show ticket subtotal, service fee and total before Stripe
+
+## [0.38.1] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
+## [0.38.0] - 2026-12-17
+
+### Added
+- let buyers recover paid tickets by email
+
+### Fixed
+- show the payout setup path when tickets can't go on sale
+
+## [0.37.5] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
+## [0.37.4] - 2026-12-17
+
+### Fixed
+- match signed Shop requests to WordPress ability methods
+
+## [0.37.3] - 2026-12-17
+
+### Fixed
+- restore WooCommerce My Account pages
+- refund late payments for cancelled or unpublished shows
+
+## [0.37.2] - 2026-12-17
+
+### Fixed
+- reject overlong buyer names and refund failed issuance
+
+## [0.37.1] - 2026-12-17
+
+### Fixed
+- prevent ticket issuance after early refunds or disputes
+
 ## [0.37.0] - 2026-12-04
 
 ### Added

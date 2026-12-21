@@ -16,7 +16,7 @@ A comprehensive WordPress plugin for newsletter management and Sendy integration
 ## Requirements
 
 - WordPress 5.0 or higher
-- PHP 7.4 or higher
+- PHP 8.4 or higher
 - Active Sendy installation for email functionality
 - WordPress multisite (network-activated)
 
@@ -32,7 +32,7 @@ The build artifact is `build/extrachill-newsletter.zip`.
 ## Tests
 
 CI runs `phpunit.xml.dist` through Homeboy's managed WP Codebox PHPUnit
-bootstrap on PHP 8.4 with multisite MySQL. Validation loads `extrachill-network`
+bootstrap on PHP 8.5 with multisite MySQL. Validation loads `extrachill-network`
 and `data-machine`; the test runtime maps the events and newsletter sites to
 blog 1, matching the delegated campaign fixtures. `tests/bootstrap-integration.php`
 is preloaded for integration helpers, not for installing WordPress.

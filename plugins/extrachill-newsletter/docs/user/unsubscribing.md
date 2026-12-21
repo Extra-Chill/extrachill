@@ -19,7 +19,7 @@ Your subscription belongs to the email address you signed up with. To get the ne
 
 ## Deleting Your Account
 
-If you delete your Extra Chill account, we also take your account's email address off the newsletter.
+When you delete your Extra Chill account, we try to remove its email address from the newsletter.
 
 ## Artist Mailing Lists Are Separate
 

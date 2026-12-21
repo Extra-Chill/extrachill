@@ -247,24 +247,7 @@ function ec_owner_projection_key( $name, array $input ) {
  * @return array|null Envelope, or null on a miss or an invalid value.
  */
 function ec_read_owner_projection( string $site_key, string $key ) {
-	$blog_id = (int) ec_get_blog_id( $site_key );
-	if ( 0 >= $blog_id ) {
-		return null;
-	}
-
-	$switched = false;
-	if ( (int) get_current_blog_id() !== $blog_id ) {
-		switch_to_blog( $blog_id );
-		$switched = true;
-	}
-
-	try {
-		$value = get_transient( $key );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
+	$value = ec_owner_projection_on_blog( $site_key, static fn() => get_transient( $key ), null );
 
 	return ec_is_owner_projection( $value ) ? $value : null;
 }

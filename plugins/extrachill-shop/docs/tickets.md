@@ -222,12 +222,15 @@ stored account) or by PaymentIntent and account. None of them scan.
 - Configure `EXTRACHILL_SHOP_TICKET_SERVICE_ASSERTION_KEYS` (key-ID map) and
   `EXTRACHILL_SHOP_TICKET_SERVICE_ASSERTION_ACTIVE_KEY_ID`. Matching Events target
   grants must allow service `extrachill.events.tickets`, scope
-  `extrachill/events:tickets`, and the exact POST routes for issue-ticket-passes,
-  get-ticket-order-status, revoke-ticket-passes, restore-ticket-passes,
-  record-checkout-ticket-sales, notify-commerce-seller, and
-  resend-ticket-pass-emails. These are separate from
-  priority-boost keys. Without Events and its matching grants, issuance fails
-  and webhook delivery must be retried.
+  `extrachill/events:tickets`, and the exact method and route for each operation:
+  GET for `get-ticket-order-status`; DELETE for `revoke-ticket-passes`; POST for
+  `issue-ticket-passes`, `restore-ticket-passes`, `record-checkout-ticket-sales`,
+  `notify-commerce-seller`, and `resend-ticket-pass-emails`.
+  GET and DELETE send `input` in the query; POST sends it in the JSON body.
+  These grants are separate from priority-boost grants. Deploy Network, Events,
+  Booking, and Shop together: older ticket grants do not authorize the new methods.
+  Without Events and its matching grants, issuance fails and webhook delivery
+  must be retried.
 - Pilot seller: Lo-Fi Brewing. Ensure its canonical venue binding points to a
   charges-enabled connected account. Exercise test-mode checkout and webhook
   delivery before enabling a paid offer.
@@ -242,6 +245,17 @@ counted again with it included; if they exceed `remaining`, the order is
 deleted before any Session exists. Two checkouts racing for the last tickets
 then see each other's holds, so at worst both step back and neither oversells.
 Shows without a capacity (`remaining` null) skip the hold count.
+
+Stripe's Back link carries a signed token for that order and show (valid for a day past the hold),
+including for guest buyers. The Events return page calls Shop's
+`extrachill/cancel-ticket-checkout` ability and refreshes displayed availability
+on confirmation. Shop expires the Session on the original seller account before
+closing the unpaid order. If payment has already completed or Stripe cannot
+confirm expiry, the return does not release the hold or issue passes; the normal
+webhook and reconciliation paths still apply.
+Before expiring an open Session, Shop records that the fan used Back. A closed
+order without that mark timed out, so the show tells the fan their checkout
+expired, that the tickets were released, and whether they can try again.
 
 The ticket order binds the seller and connected account before the Session
 exists. If Stripe refuses the Session, the pending order is deleted. Events
@@ -267,9 +281,9 @@ orders each:
   minutes and less than 7 days after checkout (Stripe retries a webhook for 3
   days) are checked against their Checkout Session on the stored connected
   account. A paid Session goes through `extrachill_shop_fulfil_ticket_session()`,
-  the same idempotent path the webhook uses (store the PaymentIntent, record
-  the sale, issue passes keyed by the Session ID, complete the order; refund a
-  sold-out show). An expired Session cancels the order. An open Session, or a
+  the same idempotent path the webhook uses (record the sale, store the
+  PaymentIntent, verify the charge, issue passes keyed by the Session ID, then
+  complete the order; refund a sold-out show). An expired Session cancels the order. An open Session, or a
   delayed payment still in flight, is left for its webhook. A Stripe or Events
   failure leaves the order `pending` for the next run. A reconciled order gets
   `_extrachill_ticket_reconciled` (the Session ID) and an order note; a webhook
@@ -295,10 +309,18 @@ pass. A refund is never issued for an order with a checked-in pass. A failed Str
 complete it (passes stay revoked). This state requires operator attention if
 Stripe continues failing. This is not a distributed transaction.
 
-Refund webhooks also revoke passes (including partial refunds, conservatively).
-A refund already initiated externally after check-in cannot be undone: log the
-Events `ticket_already_redeemed` response and acknowledge the webhook. Payment
-webhooks that arrive before the completion/index write return a retryable error.
+Full dashboard refunds revoke passes; partial refunds are recorded without
+revoking passes. A refund already initiated externally after check-in cannot be
+undone: log the Events `ticket_already_redeemed` response and acknowledge the
+webhook.
+
+When a refund or dispute webhook arrives before the PaymentIntent is indexed,
+Shop checks the intent's metadata on the event's connected account. A ticket
+payment returns a retryable 409 until it is indexed; a failed lookup is also
+retryable. Fulfilment (including reconciliation) checks the latest charge on
+that account before issuing passes, because a Checkout Session can still say
+`paid` after a refund or dispute. A fully refunded charge is reconciled without
+issuing passes. An open or lost dispute blocks issuance.
 
 ## Disputes
 
@@ -318,7 +340,9 @@ through `notify-commerce-seller`:
   keeping their codes so the buyer's existing passes scan again, and emails each
   restored pass to the buyer. Passes revoked for a refund or removed by a host
   stay revoked. Capacity isn't re-checked. The order goes back to its prior
-  status (`completed`), so seller refunds and the show-wide refund work again.
+  status, so seller refunds work again for issued orders. If the order was
+  still awaiting fulfilment, Shop rechecks the paid Session and charge and
+  resumes fulfilment instead.
 - **Lost**: the passes stay revoked. The returned amount is recorded as a
   WooCommerce refund tagged with the dispute ID; a full loss leaves the order
   `refunded`, a partial one leaves it `on-hold` and still unrefundable. It is
@@ -329,7 +353,8 @@ through `notify-commerce-seller`:
 
 A failed Events call returns an error so Stripe retries before anything is
 recorded. Replays are no-ops, and the restore itself is idempotent, so the buyer
-is emailed once. Only orders still on hold for the dispute are restored or recorded.
+is emailed once. If a lost dispute's `closed` event arrives before `created`,
+Shop first revokes any passes and puts the order on hold, then records the loss.
 
 Tests: `phpunit -c plugins/extrachill-shop/phpunit.xml.dist` from workspace root.
 Stripe and the sibling Events contracts are mocked; live Connect configuration

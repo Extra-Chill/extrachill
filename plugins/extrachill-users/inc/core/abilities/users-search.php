@@ -192,15 +192,7 @@ function extrachill_users_ability_search_artist_capable( array $input ): array {
 	$can_view_emails   = extrachill_users_search_can_view_emails();
 
 	// Get existing roster member IDs to exclude.
-	$exclude_user_ids = array();
-	if ( $exclude_artist_id && function_exists( 'ec_get_linked_members' ) ) {
-		$linked_members = ec_get_linked_members( $exclude_artist_id );
-		if ( is_array( $linked_members ) ) {
-			foreach ( $linked_members as $member ) {
-				$exclude_user_ids[] = (int) $member->ID;
-			}
-		}
-	}
+	$exclude_user_ids = $exclude_artist_id ? ec_artist_active_member_ids( $exclude_artist_id ) : array();
 
 	$search_columns = $can_view_emails
 		? array( 'user_login', 'user_email', 'display_name' )

@@ -131,10 +131,11 @@ function DoorShow( { show } ) {
  * The venue's shows today through the next two weeks, each a one-tap link
  * to its /guest-list host screen.
  *
- * @param {Object} props       Component props.
- * @param {Object} props.venue Venue `{ id, name }`.
+ * @param {Object} props         Component props.
+ * @param {Object} props.venue   Venue `{ id, name }`.
+ * @param {string} props.docsUrl Door staff guide URL.
  */
-export function DoorTab( { venue } ) {
+export function DoorTab( { venue, docsUrl } ) {
 	const [ shows, setShows ] = useState( null );
 	const [ status, setStatus ] = useState( null );
 
@@ -172,6 +173,16 @@ export function DoorTab( { venue } ) {
 				title="Door"
 				description="Tap Check in to open a show's check-in list. Bookmark this page to get here in one tap."
 			/>
+			{ docsUrl && (
+				<p>
+					<a
+						href={ docsUrl }
+						data-ec-track="docs-help-working-the-door-venue"
+					>
+						How does this work?
+					</a>
+				</p>
+			) }
 			<Status state={ status } onRetry={ status ? load : undefined } />
 			{ shows.length === 0 && ! status && (
 				<p className="notice notice-info">

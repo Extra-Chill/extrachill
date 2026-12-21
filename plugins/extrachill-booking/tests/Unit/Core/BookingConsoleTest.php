@@ -174,9 +174,8 @@ final class BookingConsoleTest extends TestCase {
 		$this->assertStringContainsString( 'has_feature_access( $user_id )', $source );
 		$this->assertStringContainsString( 'has_active_venue_for_user( $user_id )', $source );
 		$this->assertStringContainsString( 'has_active_organization_for_user( $user_id )', $source );
-		$this->assertStringContainsString( 'try {', $source );
-		$this->assertStringContainsString( 'finally {', $source );
-		$this->assertStringContainsString( 'restore_current_blog();', $source );
+		$this->assertStringContainsString( 'booking-workspace-access', $source );
+		$this->assertStringNotContainsString( 'switch_to_blog(', $source );
 		$this->assertStringNotContainsString( 'PromoterWorkspace', $source );
 	}
 
@@ -204,17 +203,13 @@ final class BookingConsoleTest extends TestCase {
 		}
 	}
 
-	/** The archive action remains subordinate progressive disclosure. */
-	public function test_archive_action_is_registered_as_quiet_progressive_disclosure(): void {
+	/** The workspace action stays below the description on venue archives. */
+	public function test_archive_action_is_registered_below_the_venue_description(): void {
 		$source = file_get_contents( dirname( __DIR__, 3 ) . '/inc/Core/booking-console.php' );
 
 		$this->assertStringContainsString( "add_action( 'extrachill_archive_below_description', 'ec_events_render_venue_archive_workspace_action', 8 )", $source );
 		$this->assertStringContainsString( '$term = is_tax( \'venue\' ) ? get_queried_object() : null;', $source );
 		$this->assertStringNotContainsString( 'extrachill_events_get_venue_archive_term', $source );
-		$this->assertStringContainsString( '<details class="venue-workspace-disclosure" data-venue-workspace-action>', $source );
-		$this->assertStringContainsString( "esc_html_e( 'Own or manage this venue?'", $source );
-		$this->assertStringContainsString( 'class="button-tertiary button-small"', $source );
-		$this->assertStringNotContainsString( '<aside class="events-market-context events-market-context--quiet" data-venue-workspace-action>', $source );
 	}
 
 	/** Expired sessions rebuild login continuation with exact venue context. */

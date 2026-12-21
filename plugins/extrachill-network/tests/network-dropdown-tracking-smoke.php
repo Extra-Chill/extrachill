@@ -20,7 +20,7 @@ function wp_enqueue_script( $handle ) {}
 function esc_html( $value ) { return htmlspecialchars( $value, ENT_QUOTES, 'UTF-8' ); }
 function esc_url( $value ) { return htmlspecialchars( $value, ENT_QUOTES, 'UTF-8' ); }
 function esc_attr( $value ) { return htmlspecialchars( $value, ENT_QUOTES, 'UTF-8' ); }
-function ec_is_team_member() { return $GLOBALS['is_team_member']; }
+function ec_is_team_member( $user_id = 0 ) { return $GLOBALS['is_team_member']; }
 
 require __DIR__ . '/support/theme-ui-dropdown.php';
 require dirname( __DIR__ ) . '/inc/theme/network-dropdown.php';

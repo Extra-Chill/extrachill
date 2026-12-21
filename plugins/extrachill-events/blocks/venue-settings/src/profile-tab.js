@@ -63,6 +63,7 @@ export function ProfileTab( {
 	saving,
 	status,
 	idPrefix = '',
+	docsUrl,
 } ) {
 	const logoInput = useRef( null );
 	const dirty = hasProfileChanges( profile, baseline );
@@ -73,6 +74,16 @@ export function ProfileTab( {
 				title="Public venue profile"
 				description="These fields update the canonical Events venue profile."
 			/>
+			{ docsUrl && (
+				<p>
+					<a
+						href={ docsUrl }
+						data-ec-track="docs-help-managing-a-venue"
+					>
+						How does this work?
+					</a>
+				</p>
+			) }
 			<h3>Venue logo</h3>
 			<div className="ec-venue-settings__logo">
 				{ profile.logo?.url ? (

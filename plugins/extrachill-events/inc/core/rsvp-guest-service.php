@@ -445,8 +445,8 @@ function extrachill_events_issue_guest_list_pass( int $event_id, string $passwor
 function extrachill_events_guest_list_pass_link( int $event_id, string $code, string $name = '' ): string {
 	return add_query_arg(
 		array(
-			'pass' => rawurlencode( $code ),
-			'name' => rawurlencode( $name ),
+			'pass'  => rawurlencode( $code ),
+			'guest' => rawurlencode( $name ),
 		),
 		extrachill_events_guest_list_url( $event_id )
 	);
@@ -792,6 +792,11 @@ function extrachill_events_remove_guest_list_name( int $event_id, string $code )
 	}
 
 	$code = strtoupper( trim( $code ) );
+	$pass = '' === $code ? null : \ExtraChillEvents\Core\RsvpPassesTable::find_by_code( $code );
+	if ( $pass && (int) $pass['event_id'] === $event_id && isset( $pass['order_reference'] ) ) {
+		return new WP_Error( 'paid_ticket_not_removable', __( 'Paid tickets cannot be removed from the door list. A seller can refund the order under Ticket sales.', 'extrachill-events' ), array( 'status' => 409 ) );
+	}
+
 	if ( ! \ExtraChillEvents\Core\RsvpPassesTable::revoke_by_code( $event_id, $code ) ) {
 		return new WP_Error( 'guest_not_removable', __( 'That guest is not on this list, or has already checked in.', 'extrachill-events' ), array( 'status' => 404 ) );
 	}
@@ -876,19 +881,15 @@ function extrachill_events_send_guest_list_pass_email( int $event_id, string $em
 		return false;
 	}
 
-	$result = ec_send_email_queued(
+	$result = extrachill_events_queue_guest_pass_email(
+		$email,
+		/* translators: %s: Event title. */
+		'' !== $subject ? $subject : sprintf( __( 'Your guest list pass for %s', 'extrachill-events' ), extrachill_events_rsvp_pass_event_title( $post ) ),
 		array(
-			'to'        => $email,
-			/* translators: %s: Event title. */
-			'subject'   => '' !== $subject ? $subject : sprintf( __( 'Your guest list pass for %s', 'extrachill-events' ), extrachill_events_rsvp_pass_event_title( $post ) ),
-			'from_name' => 'Extra Chill Events',
-			'template'  => 'extrachill/branded',
-			'context'   => array(
-				'body_html'      => extrachill_events_render_rsvp_pass_email_body( $post, extrachill_events_get_perk_text( $event_id ), $code ),
-				'recipient_name' => $name,
-				'cta_url'        => extrachill_events_guest_list_pass_link( $event_id, $code, $name ),
-				'cta_label'      => __( 'Open my pass', 'extrachill-events' ),
-			),
+			'body_html'      => extrachill_events_render_rsvp_pass_email_body( $post, extrachill_events_get_perk_text( $event_id ), $code ),
+			'recipient_name' => $name,
+			'cta_url'        => extrachill_events_guest_list_pass_link( $event_id, $code, $name ),
+			'cta_label'      => __( 'Open my pass', 'extrachill-events' ),
 		)
 	);
 

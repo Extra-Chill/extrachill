@@ -62,20 +62,38 @@ on its next tick (`deploy/nginx/apply.sh`, within about 30 minutes of the merge)
 Every tick runs:
 
 ```
+sudo /usr/local/sbin/homeboy-edge-apply homeboy-edge-apply
 sudo /usr/local/sbin/homeboy-edge-apply extrachill-nginx-bots
 sudo /usr/local/sbin/homeboy-edge-apply extrachill-nginx
 ```
+
+The first one updates the wrapper itself from Homeboy's `main`, through the same
+reviewed-content path, so fixes to the wrapper ship like code too. A failed
+self-update rolls back and only warns; the nginx targets still run.
 
 An unchanged file is a no-op without a reload. A failed apply or a drifted
 live file fails the Deploy run and posts to Discord. To apply sooner, run the
 two commands on the host, or dispatch Deploy with `dry_run` off.
 
-The `deploy` account may run exactly those two invocations, with no commit or
+The `deploy` account may run exactly those three invocations, with no commit or
 `--adopt` argument, so CI can only converge production on `main`. The grant
 lives in `/etc/sudoers.d/homeboy-edge-apply` (install it with `visudo -f`):
 
 ```
-deploy ALL=(root) NOPASSWD: /usr/local/sbin/homeboy-edge-apply extrachill-nginx-bots, /usr/local/sbin/homeboy-edge-apply extrachill-nginx
+deploy ALL=(root) NOPASSWD: /usr/local/sbin/homeboy-edge-apply homeboy-edge-apply, /usr/local/sbin/homeboy-edge-apply extrachill-nginx-bots, /usr/local/sbin/homeboy-edge-apply extrachill-nginx
+```
+
+The self-update target is `/etc/homeboy-edge.d/homeboy-edge-apply.conf`
+(root:root, 0644). Anyone who can merge to Homeboy's `main` can change this
+root-run script, the same trust the nginx targets give this repository's `main`:
+
+```
+REPO_URL=https://github.com/Extra-Chill/homeboy.git
+SOURCE_PATH=scripts/homeboy-edge-apply
+DEST_PATH=/usr/local/sbin/homeboy-edge-apply
+DEST_MODE=0755
+VALIDATE_CMD=/bin/bash -n /usr/local/sbin/homeboy-edge-apply
+RELOAD_CMD=/bin/true
 ```
 
 Apply `extrachill-nginx-bots` before `extrachill-nginx`: the server block

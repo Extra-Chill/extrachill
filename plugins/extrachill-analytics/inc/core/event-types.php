@@ -109,8 +109,8 @@ const EC_ANALYTICS_EVENT_REDIRECT_FIRE     = 'redirect_fire';
  *   use event_submission_result instead to measure accepted submissions.
  * - form_start: form (`events_submission_form`), once per page load on the
  *   first field edit or submit attempt in the manual event submission form.
- * - submit_blocked: form (`events_submission_form`), reason (`turnstile_missing`
- *   or `invalid_field:<name>` for a fixed form field). Never field values.
+ * - submit_blocked: form (`events_submission_form`), reason (a bounded
+ *   Turnstile diagnostic or `invalid_field:<name>`). Never field values.
  */
 const EC_ANALYTICS_EVENT_SHARE_CLICK       = 'share_click';
 const EC_ANALYTICS_EVENT_BRIDGE_CLICK      = 'bridge_click';
@@ -238,9 +238,14 @@ const EC_ANALYTICS_WHERE_TO_PLAY_LINK_SURFACES = array(
 	'artist_platform_manage',
 );
 
-const EC_ANALYTICS_EVENT_SUBMISSION_FORM     = 'events_submission_form';
-const EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS = array(
+// Only Cloudflare's six-digit diagnostic codes, never arbitrary browser text.
+const EC_ANALYTICS_EVENT_SUBMISSION_TURNSTILE_ERROR_PATTERN = '^turnstile_error:[0-9]{6}$';
+const EC_ANALYTICS_EVENT_SUBMISSION_FORM                    = 'events_submission_form';
+const EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS                = array(
 	'turnstile_missing',
+	'turnstile_refresh_failed',
+	'turnstile_timeout',
+	'turnstile_error:unknown',
 	'invalid_field:contact_name',
 	'invalid_field:contact_email',
 	'invalid_field:flyer',
@@ -253,6 +258,10 @@ const EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS = array(
 	'invalid_field:event_link',
 	'invalid_field:notes',
 );
+
+/** Community writes recorded from bbPress creation hooks; no post content. */
+const EC_ANALYTICS_EVENT_COMMUNITY_TOPIC_CREATED = 'community_topic_created';
+const EC_ANALYTICS_EVENT_COMMUNITY_REPLY_CREATED = 'community_reply_created';
 
 /** Team-experience events (team membership + Studio usage; MCP defined below). */
 const EC_ANALYTICS_EVENT_TEAM_MEMBER_ADDED        = 'team_member_added';
@@ -381,6 +390,20 @@ const EC_ANALYTICS_ATTENDANCE_PROMPT_CONTEXTS = array( 'partner_rsvp', 'past_her
 const EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED  = 'attendance_guest_prompted';
 const EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED = 'attendance_guest_submitted';
 const EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED = 'attendance_guest_confirmed';
+
+/**
+ * Private show rating events (Extra-Chill/extrachill#2705).
+ *
+ * Emitted server-side by extrachill-users. The rating value itself is private
+ * and never recorded.
+ * - `show_rating_prompted`: the post-show "How was it?" email was queued.
+ *   `user_id`, `event_id`, `blog_id`.
+ * - `show_rating_saved`: a 1-5 rating was stored through
+ *   ec_users_set_show_rating(). `user_id`, `event_id`, `blog_id`, `source`
+ *   (email|my_shows).
+ */
+const EC_ANALYTICS_EVENT_SHOW_RATING_PROMPTED = 'show_rating_prompted';
+const EC_ANALYTICS_EVENT_SHOW_RATING_SAVED    = 'show_rating_saved';
 
 /**
  * Local Scene digest subscription events (Extra-Chill/extrachill-events#962).
@@ -555,6 +578,25 @@ const EC_ANALYTICS_ATTENDANCE_FUNNEL_EVENTS = array(
  */
 const EC_ANALYTICS_LOCAL_SCENE_DIGEST_EVENTS = array(
 	EC_ANALYTICS_EVENT_LOCAL_SCENE_DIGEST_SUBSCRIBED,
+);
+
+/**
+ * Write policy for event types that opt in to special handling.
+ *
+ * `account_outcome` is reserved for server-only events whose owning workflow
+ * verifies the identity in event_data.user_id. The writer checks that the
+ * account exists and can use it as authenticated analytics context even when
+ * there is no session or visitor cookie. Never set this for browser writes.
+ * Events without this property use the standard request classification.
+ *
+ * @var array<string, array{account_outcome: bool}>
+ */
+const EC_ANALYTICS_EVENT_WRITE_POLICIES = array(
+	EC_ANALYTICS_EVENT_USER_REGISTRATION             => array( 'account_outcome' => true ),
+	EC_ANALYTICS_EVENT_LOCAL_SCENE_DIGEST_SUBSCRIBED => array( 'account_outcome' => true ),
+	EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED    => array( 'account_outcome' => true ),
+	EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_CONFIRMED    => array( 'account_outcome' => true ),
+	EC_ANALYTICS_EVENT_ATTENDANCE_MARKED             => array( 'account_outcome' => true ),
 );
 
 /**

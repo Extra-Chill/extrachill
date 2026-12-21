@@ -5,6 +5,236 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0/).
 
+## [0.188.8] - 2026-12-21
+
+### Changed
+- move Phase 4 cross-site work behind owner boundaries
+
+## [0.188.7] - 2026-12-21
+
+### Changed
+- remove raw cross-site switches from API, Booking, and Events
+
+## [0.188.6] - 2026-12-21
+
+### Changed
+- route cross-site storage through owner contracts
+
+## [0.188.5] - 2026-12-21
+
+### Changed
+- move cross-site reads into owner contracts
+
+## [0.188.4] - 2026-12-21
+
+### Changed
+- route remaining cross-site reads through site contracts
+
+## [0.188.3] - 2026-12-20
+
+### Fixed
+- use Places geography to resolve known venues
+
+## [0.188.2] - 2026-12-20
+
+### Fixed
+- recover show submissions when Turnstile tokens are missing
+
+## [0.188.1] - 2026-12-20
+
+### Changed
+- centralize route and ability ownership in site contracts
+
+## [0.188.0] - 2026-12-20
+
+### Added
+- artist site contract
+
+## [0.187.2] - 2026-12-20
+
+### Changed
+- move Community reads onto the Events contract
+
+## [0.187.1] - 2026-12-19
+
+### Fixed
+- 404 page padding, single-line buttons, per-site links
+
+## [0.187.0] - 2026-12-19
+
+### Added
+- make the venue claim box a prominent CTA
+
+## [0.186.0] - 2026-12-19
+
+### Added
+- site contract loader + events contract
+
+## [0.185.0] - 2026-12-19
+
+### Added
+- link docs from guest list and venue settings surfaces
+
+## [0.184.0] - 2026-12-19
+
+### Added
+- offer 'sell tickets on Extra Chill' to event submitters
+
+## [0.183.15] - 2026-12-18
+
+### Changed
+- remove the duplicate upcoming_events Link Page source
+
+## [0.183.14] - 2026-12-18
+
+### Fixed
+- render the pass verify page that pass QR codes open
+
+## [0.183.13] - 2026-12-18
+
+### Changed
+- Let artist sellers see their buyers, sales and door list
+
+## [0.183.12] - 2026-12-18
+
+### Fixed
+- only members with finance access see payouts and sell as the artist
+
+## [0.183.11] - 2026-12-18
+
+### Fixed
+- door staff get the Door tab; 44px door and Setup tap targets
+
+## [0.183.10] - 2026-12-18
+
+### Fixed
+- show native ticket offers on artist profiles and Link Pages
+
+## [0.183.9] - 2026-12-18
+
+### Fixed
+- refuse a $0 or blank ticket price in plain words, keeping what was typed
+
+## [0.183.8] - 2026-12-18
+
+### Fixed
+- mark a show EventCancelled when the venue cancels it
+
+## [0.183.7] - 2026-12-18
+
+### Fixed
+- explain what turning sales off does when paid tickets exist
+
+## [0.183.6] - 2026-12-18
+
+### Fixed
+- keep zero-decimal currencies in whole units end to end
+
+## [0.183.5] - 2026-12-17
+
+### Fixed
+- show ticket price and status in event share metadata
+
+## [0.183.4] - 2026-12-17
+
+### Fixed
+- tell a fan when their checkout timed out
+
+## [0.183.3] - 2026-12-17
+
+### Fixed
+- release the hold when a fan leaves Stripe via Back
+
+## [0.183.2] - 2026-12-17
+
+### Fixed
+- show buyers paid, fees, refunds and net on the Tickets tab
+
+## [0.183.1] - 2026-12-17
+
+### Fixed
+- purge cached event pages when the ticket offer changes
+
+## [0.183.0] - 2026-12-17
+
+### Added
+- show ticket subtotal, service fee and total before Stripe
+
+## [0.182.2] - 2026-12-17
+
+### Fixed
+- let artists sell tickets for their own shows
+
+## [0.182.1] - 2026-12-17
+
+### Fixed
+- let approved venue owners open Venue Settings
+
+## [0.182.0] - 2026-12-17
+
+### Added
+- show a priced Buy tickets link on calendar listings
+
+## [0.181.2] - 2026-12-17
+
+### Fixed
+- close native checkout for cancelled shows
+
+## [0.181.1] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
+## [0.181.0] - 2026-12-17
+
+### Added
+- let buyers recover paid tickets by email
+
+### Fixed
+- show the payout setup path when tickets can't go on sale
+
+## [0.180.7] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
+## [0.180.6] - 2026-12-17
+
+### Fixed
+- derive venue settings ability methods from WordPress
+
+## [0.180.5] - 2026-12-17
+
+### Fixed
+- keep named passes on the guest list
+- match signed Shop requests to WordPress ability methods
+
+## [0.180.4] - 2026-12-17
+
+### Fixed
+- refund late payments for cancelled or unpublished shows
+
+## [0.180.3] - 2026-12-17
+
+### Fixed
+- keep paid tickets out of door removal
+- restore Venue Settings rendering
+
+## [0.180.2] - 2026-12-16
+
+### Fixed
+- keep fallbacks from masking extractor gaps
+
+## [0.180.1] - 2026-12-16
+
+### Fixed
+- country-aware submission city split and currency
+
+## [0.180.0] - 2026-12-16
+
+### Added
+- normalize submission location, organizer-presented events, source fallback
+
 ## [0.179.3] - 2026-12-14
 
 ### Fixed

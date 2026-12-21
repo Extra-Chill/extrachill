@@ -201,12 +201,7 @@ function ec_artist_genres_clear_term_mirror( $term_id ) {
 	if ( $main_blog_id <= 0 ) {
 		return;
 	}
-	switch_to_blog( $main_blog_id );
-	try {
-		delete_term_meta( $term_id, '_genres' );
-	} finally {
-		restore_current_blog();
-	}
+	ec_network_artist_set_genres( $term_id, array(), $main_blog_id );
 }
 
 /**
@@ -232,28 +227,13 @@ function ec_artist_mirror_genres_to_term( $profile_id ) {
 		return;
 	}
 
-	$did_switch = get_current_blog_id() !== $artist_blog_id;
-	if ( $did_switch ) {
-		switch_to_blog( $artist_blog_id );
-	}
-	$term_id = (int) get_post_meta( $profile_id, '_artist_term_id', true );
-	$slugs   = ec_artist_get_genres( $profile_id );
-	if ( $did_switch ) {
-		restore_current_blog();
-	}
+	$genre_binding = ec_artist_contract_read_genre_binding( $profile_id, $artist_blog_id );
+	$term_id       = $genre_binding['term_id'];
+	$slugs         = $genre_binding['slugs'];
 
 	if ( $term_id <= 0 ) {
 		return;
 	}
 
-	switch_to_blog( $main_blog_id );
-	try {
-		if ( empty( $slugs ) ) {
-			delete_term_meta( $term_id, '_genres' );
-		} else {
-			update_term_meta( $term_id, '_genres', wp_json_encode( array_values( $slugs ) ) );
-		}
-	} finally {
-		restore_current_blog();
-	}
+	ec_network_artist_set_genres( $term_id, $slugs, $main_blog_id );
 }

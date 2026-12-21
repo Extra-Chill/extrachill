@@ -293,10 +293,10 @@ function extrachill_get_cross_site_term_links_uncached( $term, $taxonomy ) {
  * correctly under switch_to_blog() — so unlike the events upcoming-count path,
  * this never needs the target site's per-site plugin stack.
  *
- * @param string      $term_slug Term slug.
- * @param string      $taxonomy  Taxonomy slug.
- * @param string      $site_key  Target site key (e.g. 'main', 'shop', 'wire').
- * @param string|null $post_type Optional explicit post type to count.
+ * @param string               $term_slug Term slug.
+ * @param string               $taxonomy  Taxonomy slug.
+ * @param string               $site_key  Target site key (e.g. 'main', 'shop', 'wire').
+ * @param string|string[]|null $post_type Optional explicit post type(s) to count.
  * @return array|null Array with 'count' and 'url', or null if not found.
  */
 function extrachill_get_taxonomy_count_via_ability( $term_slug, $taxonomy, $site_key, $post_type = null ) {
@@ -348,14 +348,14 @@ function extrachill_get_shop_taxonomy_count_via_api( $term_slug, $taxonomy ) {
 }
 
 /**
- * Get wire (festival_wire) post count for a term (in-process).
+ * Get wire (festival_wire + news_wire) post count for a term (in-process).
  *
  * @param string $term_slug Term slug.
  * @param string $taxonomy  Taxonomy slug.
  * @return array|null Array with 'count' and 'url', or null if not found.
  */
 function extrachill_get_wire_taxonomy_count_via_api( $term_slug, $taxonomy ) {
-	return extrachill_get_taxonomy_count_via_ability( $term_slug, $taxonomy, 'wire', 'festival_wire' );
+	return extrachill_get_taxonomy_count_via_ability( $term_slug, $taxonomy, 'wire', array( 'festival_wire', 'news_wire' ) );
 }
 
 /**
@@ -459,16 +459,8 @@ function extrachill_get_events_upcoming_count_via_api( $term_slug, $taxonomy ) {
 		return null;
 	}
 
-	$switched = (int) get_current_blog_id() !== (int) $events_blog_id;
-	if ( $switched ) {
-		switch_to_blog( $events_blog_id );
-	}
-	try {
-		set_transient( 'ec_upcoming_counts_' . $taxonomy, $data, 6 * HOUR_IN_SECONDS );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
+	if ( function_exists( 'extrachill_events_cache_upcoming_term_counts' ) ) {
+		extrachill_events_cache_upcoming_term_counts( $taxonomy, $data, (int) $events_blog_id );
 	}
 
 	// Answer from the list we just fetched (same shape the bulk cache reads).
@@ -505,21 +497,8 @@ function extrachill_get_events_upcoming_count_via_api( $term_slug, $taxonomy ) {
  * @return array|null Term data array, empty array (warm negative), or null (cold).
  */
 function extrachill_get_events_count_from_bulk_cache( $term_slug, $taxonomy, $events_blog_id ) {
-	$switched = false;
-	if ( (int) get_current_blog_id() !== (int) $events_blog_id ) {
-		switch_to_blog( $events_blog_id );
-		$switched = true;
-	}
-
-	try {
-		$terms = get_transient( 'ec_upcoming_counts_' . $taxonomy );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
-
-	if ( false === $terms || ! is_array( $terms ) ) {
+	$terms = function_exists( 'extrachill_events_read_upcoming_term_counts' ) ? extrachill_events_read_upcoming_term_counts( $taxonomy, (int) $events_blog_id ) : null;
+	if ( null === $terms ) {
 		return null; // Cold cache.
 	}
 
@@ -746,6 +725,7 @@ function extrachill_cross_site_links_invalidating_post_types() {
 			'post',
 			'data_machine_events',
 			'festival_wire',
+			'news_wire',
 			'product',
 			'artist_profile',
 			'forum',

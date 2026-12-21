@@ -20,9 +20,11 @@ function extrachill_api_register_ticket_checkout_route() {
 				'required' => true,
 			),
 			'name'               => array(
-				'type'      => 'string',
-				'required'  => true,
-				'maxLength' => 200,
+				'type'              => 'string',
+				'required'          => true,
+				'minLength'         => 1,
+				'maxLength'         => 100,
+				'validate_callback' => 'extrachill_api_validate_ticket_checkout_name',
 			),
 			'email'              => array(
 				'type'     => 'string',
@@ -43,9 +45,25 @@ function extrachill_api_register_ticket_checkout_route() {
 				'type'      => 'string',
 				'maxLength' => 32,
 			),
+			'expected_price'     => array(
+				'type'      => 'string',
+				'maxLength' => 64,
+			),
 		),
 	) );
 }
+/** Events stores at most 100 bytes; REST maxLength counts characters. */
+function extrachill_api_validate_ticket_checkout_name( $value, WP_REST_Request $request, string $param ) {
+	$valid = rest_validate_request_arg( $value, $request, $param );
+	if ( is_wp_error( $valid ) ) {
+		return $valid;
+	}
+	if ( strlen( $value ) > 100 ) {
+		return new WP_Error( 'invalid_ticket_name', 'Ticket buyer name must be at most 100 bytes.', array( 'status' => 400 ) );
+	}
+	return true;
+}
+
 function extrachill_api_ticket_checkout_permission( WP_REST_Request $request ) {
 	if ( ! function_exists( 'ec_turnstile_check_request' ) ) {
 		return new WP_Error( 'ticket_security_unavailable', 'Security verification unavailable.', array( 'status' => 503 ) ); }
@@ -68,7 +86,7 @@ function extrachill_api_ticket_checkout( WP_REST_Request $request ) {
 		'terms_accepted'     => true === $request->get_param( 'terms_accepted' ),
 		'venue_show_updates' => true === $request->get_param( 'venue_show_updates' ),
 	);
-	foreach ( array( 'ticket_type', 'code' ) as $key ) {
+	foreach ( array( 'ticket_type', 'code', 'expected_price' ) as $key ) {
 		$value = $request->get_param( $key );
 		if ( is_string( $value ) && '' !== trim( $value ) ) {
 			$input[ $key ] = sanitize_text_field( $value );

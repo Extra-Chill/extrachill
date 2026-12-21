@@ -28,7 +28,7 @@ function extrachill_breadcrumbs(): void {}
 /** @return array<string, mixed> */
 function ec_send_email( array $args ) {}
 
-/** @return array<string, mixed>|WP_Error */
+/** @return array<string, mixed>|string|WP_Error */
 function ec_cross_site_rest_request( string $site_key, string $method, string $path, array $args = array() ) {}
 
 function ec_is_team_member( $user_id = 0 ): bool {}

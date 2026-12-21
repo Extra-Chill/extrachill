@@ -1122,7 +1122,6 @@ final class RsvpPassesTable {
 			foreach ( $rows as &$row ) {
 				$row['pre_existing'] = false;
 			}
-			return $rows;
 		} finally {
 			if ( $transaction ) {
 				$wpdb->query( 'ROLLBACK' );
@@ -1132,6 +1131,10 @@ final class RsvpPassesTable {
 			}
 			$wpdb->get_var( $wpdb->prepare( 'SELECT RELEASE_LOCK(%s)', $key_lock ) );
 		}
+
+		// Invalidate only after the new inventory is visible and locks are released.
+		do_action( 'extrachill_cache_purge_post', $event_id );
+		return $rows;
 	}
 
 	/**
@@ -1174,11 +1177,15 @@ final class RsvpPassesTable {
 			if ( false === $count || false === $wpdb->query( 'COMMIT' ) ) {
 				throw new \RuntimeException( 'Could not revoke ticket order.' );
 			}
-			return array( 'revoked' => (int) $count );
 		} catch ( \Throwable $error ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new \WP_Error( 'ticket_storage_failed', $error->getMessage(), array( 'status' => 500 ) );
 		}
+
+		if ( $count > 0 ) {
+			do_action( 'extrachill_cache_purge_post', (int) $rows[0]['event_id'] );
+		}
+		return array( 'revoked' => (int) $count );
 	}
 
 	/**
@@ -1239,14 +1246,18 @@ final class RsvpPassesTable {
 			if ( false === $count || false === $wpdb->query( 'COMMIT' ) ) {
 				throw new \RuntimeException( 'Could not restore ticket order.' );
 			}
-			return array(
-				'restored' => (int) $count,
-				'rows'     => $restore,
-			);
 		} catch ( \Throwable $error ) {
 			$wpdb->query( 'ROLLBACK' );
 			return new \WP_Error( 'ticket_storage_failed', $error->getMessage(), array( 'status' => 500 ) );
 		}
+
+		if ( $count > 0 ) {
+			do_action( 'extrachill_cache_purge_post', (int) $restore[0]['event_id'] );
+		}
+		return array(
+			'restored' => (int) $count,
+			'rows'     => $restore,
+		);
 	}
 
 	/**
@@ -1575,9 +1586,8 @@ final class RsvpPassesTable {
 	}
 
 	/**
-	 * Revoke an active guest list pass (no account) by its code: a host
-	 * taking a name off the list. Frees the spot. A pass that was already
-	 * checked in stays checked in.
+	 * Revoke a guest list pass (no account or ticket order) by its code.
+	 * Frees the spot. A pass that was already checked in stays checked in.
 	 *
 	 * @param int    $event_id Event post ID the code must belong to.
 	 * @param string $code     Exact pass code.
@@ -1603,10 +1613,11 @@ final class RsvpPassesTable {
 					'updated_at' => $now,
 				),
 				array(
-					'event_id' => $event_id,
-					'code'     => $code,
-					'user_id'  => null,
-					'status'   => $status,
+					'event_id'        => $event_id,
+					'code'            => $code,
+					'user_id'         => null,
+					'order_reference' => null,
+					'status'          => $status,
 				)
 				+ ( $party_id > 0 ? array( 'party_id' => $party_id ) : array() )
 			);

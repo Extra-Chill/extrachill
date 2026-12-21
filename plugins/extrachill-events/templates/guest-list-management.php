@@ -31,6 +31,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 <?php if ( '' === $part ) : ?>
 <section id="ec-guest-list-management" class="ec-surface-card ec-card-padding">
 	<h3><?php esc_html_e( 'Manage guest list', 'extrachill-events' ); ?></h3>
+	<p><a href="<?php echo esc_url( extrachill_events_docs_url( 'hosting-a-guest-list' ) ); ?>" data-ec-track="docs-help-hosting-a-guest-list-admin"><?php esc_html_e( 'How does this work?', 'extrachill-events' ); ?></a></p>
 <?php endif; ?>
 	<?php if ( $settings && 'settings' === $part ) : ?>
 	<form class="ec-form-stack" method="post" enctype="multipart/form-data" action="<?php echo esc_url( admin_url( 'admin-post.php' ) ); ?>">
@@ -89,9 +90,36 @@ if ( ! defined( 'ABSPATH' ) ) {
 		<?php wp_nonce_field( 'ec_guest_list_settings_' . $event_id ); ?>
 		<input type="hidden" name="ec_settings_form" value="tickets">
 		<?php
-		$ticket_settings = \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id );
+		$feedback        = extrachill_events_ticket_setup_feedback( $event_id );
+		$ticket_settings = ( $feedback['input'] ?? array() ) + \ExtraChillEvents\Abilities\TicketAbilities::settings( $event_id );
 		$seller_resolver = new \ExtraChillEvents\Abilities\CommerceSellerAbilities( null, false );
+		$seller_types    = extrachill_events_user_can_set_up_event( get_current_user_id(), $event_id ) ? array( 'venue', 'promoter' ) : array();
+		$selected_seller = $ticket_settings['ticket_seller']['type'] . ':' . $ticket_settings['ticket_seller']['id'];
 		?>
+		<?php if ( ! empty( $feedback['message'] ) ) : ?>
+			<div class="notice notice-error" role="alert">
+				<p><?php echo esc_html( $feedback['message'] ); ?></p>
+				<?php if ( ! empty( $feedback['payments_url'] ) ) : ?>
+					<p><a class="button-1 button-small" href="<?php echo esc_url( $feedback['payments_url'] ); ?>"><?php esc_html_e( 'Set up payouts', 'extrachill-events' ); ?></a></p>
+				<?php endif; ?>
+				<?php if ( ! empty( $feedback['stop_sales'] ) ) : ?>
+					<ul>
+						<?php foreach ( $feedback['stop_sales'] as $stop_sales_line ) : ?>
+							<li><?php echo esc_html( $stop_sales_line ); ?></li>
+						<?php endforeach; ?>
+					</ul>
+					<p><?php echo esc_html( $feedback['cancel_note'] ); ?></p>
+					<?php if ( ! empty( $feedback['cancel_url'] ) ) : ?>
+						<p><a class="button-2 button-small" href="<?php echo esc_url( $feedback['cancel_url'] ); ?>"><?php esc_html_e( 'Cancel the show and refund buyers', 'extrachill-events' ); ?></a></p>
+					<?php elseif ( ! empty( $feedback['contact_url'] ) ) : ?>
+						<p><a class="button-2 button-small" href="<?php echo esc_url( $feedback['contact_url'] ); ?>"><?php esc_html_e( 'Contact Extra Chill', 'extrachill-events' ); ?></a></p>
+					<?php endif; ?>
+					<?php // A checkbox, not a button: pressing Enter in a field must never confirm. ?>
+					<p><label><input type="checkbox" name="<?php echo esc_attr( \ExtraChillEvents\Abilities\TicketAbilities::STOP_SALES_FLAG ); ?>" value="1"> <?php esc_html_e( 'Yes, only stop new sales. Sold tickets stay valid and nobody is refunded.', 'extrachill-events' ); ?></label></p>
+					<p><?php esc_html_e( 'Tick this, then save tickets again.', 'extrachill-events' ); ?></p>
+				<?php endif; ?>
+			</div>
+		<?php endif; ?>
 		<fieldset>
 			<legend><?php esc_html_e( 'Paid tickets (tax included; seller responsible for tax)', 'extrachill-events' ); ?></legend>
 			<label><input type="checkbox" name="tickets_enabled" value="1" <?php checked( $ticket_settings['tickets_enabled'] ); ?>> <?php esc_html_e( 'Enable tickets', 'extrachill-events' ); ?></label>
@@ -100,18 +128,23 @@ if ( ! defined( 'ABSPATH' ) ) {
 			$ticket_types = \ExtraChillEvents\Abilities\TicketTypes::effective( $ticket_settings );
 			$type_rows    = array_merge( $ticket_types, array_fill( 0, max( 1, min( 3, \ExtraChillEvents\Abilities\TicketTypes::MAX_TYPES - count( $ticket_types ) ) ), null ) );
 			$code_rows    = array_merge( (array) $ticket_settings['ticket_codes'], array_fill( 0, 2, null ) );
-			$money        = static fn( $minor ) => $minor ? number_format( $minor / 100, 2, '.', '' ) : '';
+			// Prices are typed in whole currency units: dollars and cents, or whole yen.
+			$currency   = (string) $ticket_settings['ticket_currency'];
+			$exponent   = ec_currency_exponent( $currency );
+			$money_step = 0 === $exponent ? '1' : '0.' . str_repeat( '0', $exponent - 1 ) . '1';
+			$money      = static fn( $minor ) => $minor ? number_format( ec_currency_from_minor( (int) $minor, $currency ), $exponent, '.', '' ) : '';
+			$money_unit = 'usd' === strtolower( $currency ) ? '$' : strtoupper( $currency );
 			?>
 			<fieldset>
 				<legend><?php esc_html_e( 'Ticket types', 'extrachill-events' ); ?></legend>
 				<p><?php esc_html_e( 'Sell one or more types, like early bird, general admission or VIP. Leave a row blank to skip it. A type limited to code holders only shows to buyers who enter a code for it.', 'extrachill-events' ); ?></p>
 				<?php foreach ( $type_rows as $i => $ticket_type ) : ?>
 					<div class="ec-form-stack">
-						<?php if ( $ticket_type ) : ?>
+						<?php if ( ! empty( $ticket_type['id'] ) ) : ?>
 							<input type="hidden" name="ticket_types[<?php echo (int) $i; ?>][id]" value="<?php echo esc_attr( $ticket_type['id'] ); ?>">
 						<?php endif; ?>
 						<label><?php esc_html_e( 'Name', 'extrachill-events' ); ?> <input type="text" name="ticket_types[<?php echo (int) $i; ?>][name]" maxlength="60" value="<?php echo esc_attr( $ticket_type['name'] ?? '' ); ?>"></label>
-						<label><?php esc_html_e( 'Price ($, tax included)', 'extrachill-events' ); ?> <input type="number" name="ticket_types[<?php echo (int) $i; ?>][price]" min="0" step="0.01" inputmode="decimal" value="<?php echo esc_attr( $money( (int) ( $ticket_type['price_minor'] ?? 0 ) ) ); ?>"></label>
+						<label><?php /* translators: %s: currency, such as $ or JPY. */ echo esc_html( sprintf( __( 'Price (%s, tax included)', 'extrachill-events' ), $money_unit ) ); ?> <input type="number" name="ticket_types[<?php echo (int) $i; ?>][price]" min="0" step="<?php echo esc_attr( $money_step ); ?>" inputmode="<?php echo 0 === $exponent ? 'numeric' : 'decimal'; ?>" value="<?php echo esc_attr( $feedback['typed_prices'][ $i ] ?? $money( (int) ( $ticket_type['price_minor'] ?? 0 ) ) ); ?>"></label>
 						<label><?php esc_html_e( 'Quantity (0 for no separate limit)', 'extrachill-events' ); ?> <input type="number" name="ticket_types[<?php echo (int) $i; ?>][quantity]" min="0" step="1" value="<?php echo esc_attr( (string) (int) ( $ticket_type['quantity'] ?? 0 ) ); ?>"></label>
 						<label><input type="checkbox" name="ticket_types[<?php echo (int) $i; ?>][hidden]" value="1" <?php checked( ! empty( $ticket_type['hidden'] ) ); ?>> <?php esc_html_e( 'Only with a code', 'extrachill-events' ); ?></label>
 					</div>
@@ -128,21 +161,22 @@ if ( ! defined( 'ABSPATH' ) ) {
 					} elseif ( $code && 0 === $code['percent_off'] ) {
 						$kind = 'access';
 					}
+					$kind = $feedback['code_kinds'][ $i ] ?? $kind;
 					?>
 					<div class="ec-form-stack">
 						<label><?php esc_html_e( 'Code', 'extrachill-events' ); ?> <input type="text" name="ticket_codes[<?php echo (int) $i; ?>][code]" maxlength="32" value="<?php echo esc_attr( $code['code'] ?? '' ); ?>"></label>
 						<label><?php esc_html_e( 'Kind', 'extrachill-events' ); ?>
 							<select name="ticket_codes[<?php echo (int) $i; ?>][kind]">
 								<option value="percent" <?php selected( $kind, 'percent' ); ?>><?php esc_html_e( 'Percent off', 'extrachill-events' ); ?></option>
-								<option value="amount" <?php selected( $kind, 'amount' ); ?>><?php esc_html_e( 'Dollars off each ticket', 'extrachill-events' ); ?></option>
+								<option value="amount" <?php selected( $kind, 'amount' ); ?>><?php /* translators: %s: currency, such as $ or JPY. */ echo esc_html( sprintf( __( 'Amount off each ticket (%s)', 'extrachill-events' ), $money_unit ) ); ?></option>
 								<option value="access" <?php selected( $kind, 'access' ); ?>><?php esc_html_e( 'Access only (no discount)', 'extrachill-events' ); ?></option>
 							</select>
 						</label>
-						<label><?php esc_html_e( 'Amount', 'extrachill-events' ); ?> <input type="number" name="ticket_codes[<?php echo (int) $i; ?>][value]" min="0" step="0.01" inputmode="decimal" value="<?php echo esc_attr( 'amount' === $kind ? $money( (int) $code['amount_off_minor'] ) : ( 'percent' === $kind && $code ? (string) $code['percent_off'] : '' ) ); ?>"></label>
+						<label><?php esc_html_e( 'Amount', 'extrachill-events' ); ?> <input type="number" name="ticket_codes[<?php echo (int) $i; ?>][value]" min="0" step="<?php echo esc_attr( $money_step ); ?>" inputmode="decimal" value="<?php echo esc_attr( 'amount' === $kind ? $money( (int) $code['amount_off_minor'] ) : ( 'percent' === $kind && $code ? (string) $code['percent_off'] : '' ) ); ?>"></label>
 						<label><?php esc_html_e( 'Ticket limit (0 for none)', 'extrachill-events' ); ?> <input type="number" name="ticket_codes[<?php echo (int) $i; ?>][max_uses]" min="0" step="1" value="<?php echo esc_attr( (string) (int) ( $code['max_uses'] ?? 0 ) ); ?>"></label>
 						<?php if ( $ticket_types ) : ?>
 							<p><?php esc_html_e( 'Works on (none checked means every type not limited to code holders):', 'extrachill-events' ); ?></p>
-							<?php foreach ( $ticket_types as $ticket_type ) : ?>
+							<?php foreach ( array_filter( $ticket_types, static fn( $type ) => ! empty( $type['id'] ) ) as $ticket_type ) : ?>
 								<label><input type="checkbox" name="ticket_codes[<?php echo (int) $i; ?>][types][]" value="<?php echo esc_attr( $ticket_type['id'] ); ?>" <?php checked( in_array( $ticket_type['id'], (array) ( $code['ticket_types'] ?? array() ), true ) ); ?>> <?php echo esc_html( $ticket_type['name'] ); ?></label>
 							<?php endforeach; ?>
 						<?php endif; ?>
@@ -152,7 +186,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 			<label><?php esc_html_e( 'Seller', 'extrachill-events' ); ?>
 			<select name="ticket_seller">
 				<option value=""><?php esc_html_e( 'Choose a seller', 'extrachill-events' ); ?></option>
-				<?php foreach ( array( 'venue', 'promoter' ) as $seller_type ) : ?>
+				<?php foreach ( $seller_types as $seller_type ) : ?>
 					<?php
 					$seller_terms = get_terms( array(
 						'taxonomy'   => $seller_type,
@@ -167,13 +201,16 @@ if ( ! defined( 'ABSPATH' ) ) {
 						) );
 						?>
 						<?php if ( ! is_wp_error( $seller ) && $seller['can_manage_finances'] ) : ?>
-							<option value="<?php echo esc_attr( $seller_type . ':' . $seller['id'] ); ?>" <?php selected( $ticket_settings['ticket_seller']['type'] . ':' . $ticket_settings['ticket_seller']['id'], $seller_type . ':' . $seller['id'] ); ?>><?php echo esc_html( $seller['name'] ); ?></option>
+							<option value="<?php echo esc_attr( $seller_type . ':' . $seller['id'] ); ?>" <?php selected( $selected_seller, $seller_type . ':' . $seller['id'] ); ?>><?php echo esc_html( $seller['name'] ); ?></option>
 						<?php endif; ?>
 					<?php endforeach; ?>
 				<?php endforeach; ?>
+				<?php foreach ( \ExtraChillEvents\Abilities\TicketAbilities::artist_sellers( get_current_user_id() ) as $seller ) : ?>
+					<option value="<?php echo esc_attr( 'artist:' . $seller['id'] ); ?>" <?php selected( $selected_seller, 'artist:' . $seller['id'] ); ?>><?php echo esc_html( $seller['name'] ); ?></option>
+				<?php endforeach; ?>
 			</select></label>
 		</fieldset>
-		<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Save tickets', 'extrachill-events' ); ?></button>
+		<button type="submit" class="button-1 button-small"><?php esc_html_e( 'Save tickets', 'extrachill-events' ); ?></button>
 	</form>
 	<?php endif; ?>
 	<?php if ( in_array( $part, array( '', 'settings' ), true ) ) : ?>
@@ -265,6 +302,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 		</form>
 	<?php endif; ?>
 	<?php if ( $settings && 'bands' === $part ) : ?>
+		<p><a href="<?php echo esc_url( extrachill_events_docs_url( 'inviting-bands-to-the-guest-list' ) ); ?>" data-ec-track="docs-help-inviting-bands-to-the-guest-list"><?php esc_html_e( 'How does this work?', 'extrachill-events' ); ?></a></p>
 		<?php if ( ! extrachill_events_has_guest_list_page( $event_id ) ) : ?>
 			<p><?php esc_html_e( 'Turn the guest list on in Guest list settings to invite bands.', 'extrachill-events' ); ?></p>
 		<?php else : ?>

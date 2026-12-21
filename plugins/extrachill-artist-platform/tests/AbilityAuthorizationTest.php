@@ -22,7 +22,6 @@ final class AbilityAuthorizationTest extends EC_Artist_Platform_TestCase {
 				continue;
 			}
 			$property = new ReflectionProperty( WP_Ability::class, 'permission_callback' );
-			$property->setAccessible( true );
 			$callback = $property->getValue( $ability );
 			if ( is_string( $callback ) ) {
 				$names[ $name ] = $callback;
@@ -192,6 +191,7 @@ final class AbilityAuthorizationTest extends EC_Artist_Platform_TestCase {
 			'extrachill/admin-list-orphan-artist-relationships',
 			'extrachill/admin-cleanup-artist-relationships',
 			'extrachill/artist-backfill-local-scenes',
+			'extrachill/artist-set-member-finance-access',
 		);
 
 		$expected_artist_abilities = array_keys( $this->artistAbilityMatrix() );

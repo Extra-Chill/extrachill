@@ -2,6 +2,66 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.78.1] - 2026-12-21
+
+### Changed
+- remove raw cross-site switches from API, Booking, and Events
+
+## [0.78.0] - 2026-12-20
+
+### Added
+- offer attendance reminder after ticket clicks
+
+## [0.77.1] - 2026-12-20
+
+### Changed
+- centralize route and ability ownership in site contracts
+
+## [0.77.0] - 2026-12-20
+
+### Added
+- artist site contract
+
+## [0.76.0] - 2026-12-20
+
+### Added
+- register news_wire alongside festival_wire with gated migration
+
+## [0.75.2] - 2026-12-18
+
+### Fixed
+- only members with finance access see payouts and sell as the artist
+
+## [0.75.1] - 2026-12-17
+
+### Fixed
+- show buyers paid, fees, refunds and net on the Tickets tab
+
+## [0.75.0] - 2026-12-17
+
+### Added
+- show ticket subtotal, service fee and total before Stripe
+
+## [0.74.4] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
+## [0.74.3] - 2026-12-17
+
+### Fixed
+- show the payout setup path when tickets can't go on sale
+
+## [0.74.2] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
+## [0.74.1] - 2026-12-17
+
+### Fixed
+- reject overlong buyer names and refund failed issuance
+
 ## [0.74.0] - 2026-12-11
 
 ### Added

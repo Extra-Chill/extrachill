@@ -10,8 +10,7 @@ clicking or submitting grants nothing.
    `extrachill_events_artist_archive_actions($term)` only while the term is not
    bound to an artist profile. This plugin is active only on the artist site,
    so the read-only state chain (`ec_artist_claim_term_state()`: Events term →
-   canonical main term → bound `artist_profile`) lives in extrachill-network
-   (`inc/core/artist-claim-state.php`), loaded on every site. The Events site
+   canonical main term → bound `artist_profile`) lives in Artist Platform’s `contract.php`, loaded on every site by extrachill-network. The Events site
    calls it in-process (`extrachill-events/inc/core/artist-claim-term-state.php`),
    a few `switch_to_blog()` reads with no HTTP loopback to the artist host
    (extrachill#2346). This plugin keeps the mutating side (binding lock, bind,

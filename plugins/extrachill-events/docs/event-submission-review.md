@@ -10,6 +10,14 @@ Data Machine owns signature verification, scanner-safe GET confirmation, POST re
 
 If signing is unavailable, the review email still supplies wp-admin review links. Mail delivery failures retain the existing dispatch logging behavior; this change does not add a mail retry queue.
 
+## Intake normalization
+
+Before the upsert, the submission handler splits city/state/ZIP strings and full US addresses entered in the city field. When no state is provided, it can fill missing location fields from a single structured ticket listing matching the title, date, and typed venue. It does not overwrite a typed city or the location of a selected venue term. Listings that do not match, or cannot be read, do not supply location data.
+
+An explicit country suffix lets intake split the city and region when unambiguous and seed a currency for mapped countries.
+
+If the matching listing has an organizer and no structured performer, intake treats the submission as organizer-presented when the lineup matches the organizer or no submitted act is named in the listing's title or description. It keeps the organizer and sends no lineup for artist assignment. The bot must still corroborate the presenter, date, and city before approving.
+
 ## Events Bot review
 
 The review is a Data Machine agent workflow, not Extra Chill infrastructure. `EventSubmissionAutoReview` only wires it up: the workflow config, the resolver grant, the kill switch, the decision tool's guard rails, and the escalation fallback.
@@ -21,14 +29,23 @@ The review is a Data Machine agent workflow, not Extra Chill infrastructure. `Ev
 - `web_fetch`: Data Machine's global tool; reads the ticket/info page.
 - `events_get_event`, `events_get_venue`, `events_get_venue_events`, `events_query_events`: the `data-machine-events/get-event`, `get-venue`, `get-venue-events` and `query-events` abilities, projected as pipeline tools through `datamachine_ability_tool_projections`. They supply venue facts and duplicate lookups.
 - `events_bot_review_decision`: the `extrachill/events-bot-review-decision` ability (below).
+- `events_bot_correct_submission`: the `extrachill/events-bot-correct-submission` ability. Corrects source-backed mistakes before deciding.
+
+If the submitted source is blocked or just a homepage, the bot can use a specific event listing on the venue's official calendar or another ticket link from the event post. A homepage or the submission itself is not corroboration.
 
 **Policy.** Approve only when it is a real music event, the date is today or later, the ticket page corroborates artist, date and city, the venue term's city/state matches the submitted city and the source, and it is not a duplicate. Reject only clear junk: spam, non-music, abuse, or a past date. Otherwise escalate by leaving the action pending.
+
+**Correction tool.** Restricted to the Events Bot agent context or a Data Machine manager, and only while auto-decisions are enabled. It accepts `post_id`, `field`, `value`, and `evidence` (a source quote or listing URL). It can correct venue city/state/address, set an HTTP(S) ticket URL, or remove a performer identified by the listing as the organizer. For performer removal, `value` is the organizer's name; only matching artist relationships on the pending post are removed, never the artist term itself. The bot must not invent values. Shared venue terms are not edited; an attempted edit requires escalation even when the other event is still pending.
+
+Applied changes are appended to `_extrachill_events_bot_correction` with field, old and new values, evidence and timestamp, and included in the review verdict. Intake facts remain intact. Persisted venue metadata, artist relationships and Event Details block attributes are the fields read by #2512's before/after telemetry; the report records names of changed fields, not evidence or values.
+
+**Repeat-submitter trust (off by default).** Set network option `extrachill_events_bot_trusted_repeat_submitters` to `{"enabled":true,"minimum_approvals":3}` to opt in. The threshold defaults to three if omitted. History is for the same submitter email on the Events site and only includes `event_submission` posts. Published submissions count as approvals. The submitted email is a history key, not proof of identity; leave this option off if that trade-off is unacceptable. Trashed submissions and durable pending-action rejection markers disqualify a submitter; rejections permanently deleted before this marker was introduced cannot be recovered from post history. This does not skip intake moderation. Only explicit `unknown` results on source checks with `reason: source_unreadable` and an explanation of the attempted sources qualify. Failed checks, missing checks, presenter corroboration, and the venue and duplicate guards are not waived.
 
 **Decision tool.** `extrachill/events-bot-review-decision` takes `post_id`, `decision` (`approve`, `reject`, `escalate`), `rationale` and `checks` (`music_event`, `not_junk`, `future_date`, `venue_city`, `source_artist`, `source_date`, `source_city`, `not_duplicate`, each `{status: pass|fail|unknown, detail}`). Only the Events Bot agent context (or a Data Machine manager) may call it. It refuses, independently of the prompt:
 
 - any decision without a rationale and checks (`events_bot_missing_evidence`);
 - approve or reject while the kill switch is off (`events_bot_auto_decisions_off`);
-- approve unless every check is `pass` (`events_bot_checks_incomplete`), or when the venue term's city/state does not match the submitted city (`events_bot_venue_city_mismatch`);
+- approve unless every check is `pass` or the repeat-submitter exception applies (`events_bot_checks_incomplete`), or when the venue term's city/state still does not match (`events_bot_venue_city_mismatch`);
 - reject without a failed `music_event`, `not_junk` or `future_date` check (`events_bot_reject_unjustified`).
 
 Approve and reject resolve the existing pending action through the canonical `agents/resolve-pending-action` ability with payload `{rationale, checks, decision}`, as the job's agent principal, so approval goes through `approve()` (normal publish transition, submitter email) and rejection through the trash observer. The bot's verdict (`decision`, `would_decide`, `rationale`, `checks`, `agent`, `reviewed_at`) is stored in `_extrachill_events_bot_review`; refusals are stored as an escalation with the refusal reason.

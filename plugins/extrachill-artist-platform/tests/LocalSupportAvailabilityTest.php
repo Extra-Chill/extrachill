@@ -3,6 +3,9 @@
 require_once __DIR__ . '/support/base-test-case.php';
 
 final class LocalSupportAvailabilityTest extends EC_Artist_Platform_TestCase {
+	/** The plugin runs on the artist blog; exercise it there. */
+	protected $ec_run_on_artist_blog = true;
+
 	public function test_shared_scene_survives_opt_out_and_drives_discovery(): void {
 		$artist_id = array_key_first( $this->profiles );
 		switch_to_blog( $this->artist_blog_id() );

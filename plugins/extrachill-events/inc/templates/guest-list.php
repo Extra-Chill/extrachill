@@ -143,6 +143,11 @@ ob_start();
 			<?php endif; ?>
 		</p>
 
+		<?php
+		if ( function_exists( 'extrachill_events_render_lost_tickets_link' ) ) {
+			extrachill_events_render_lost_tickets_link();
+		}
+		?>
 		<?php if ( $is_past ) : ?>
 			<p class="notice notice-info"><?php esc_html_e( 'This event has already happened.', 'extrachill-events' ); ?></p>
 		<?php elseif ( 'pass_only' === $view ) : ?>

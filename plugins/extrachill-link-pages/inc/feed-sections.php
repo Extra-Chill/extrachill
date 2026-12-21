@@ -12,6 +12,97 @@ function ec_link_page_feed_sources() {
 	return array_values( array_filter( ec_link_page_section_source_registry()->snapshot(), static fn( $source ) => is_callable( $source['feed_items'] ?? null ) ) );
 }
 
+/**
+ * Feed sources an owner can turn on with one switch.
+ *
+ * A source qualifies when it asks the owner for nothing: every required field
+ * is resolved by the platform (`ui: auto` or `hidden`), so its items come from
+ * the page owner alone (shows, shop products, coverage). Sources that need
+ * typed input, such as `rss`, stay in the Layout builder.
+ *
+ * @return array[] Registry descriptors.
+ */
+function ec_link_page_toggle_sources() {
+	return array_values(
+		array_filter(
+			ec_link_page_feed_sources(),
+			static function ( $source ) {
+				foreach ( (array) ( $source['feed_schema'] ?? array() ) as $field ) {
+					if ( ! empty( $field['required'] ) && empty( $field['ui'] ) ) {
+						return false;
+					}
+				}
+				return true;
+			}
+		)
+	);
+}
+
+/**
+ * Whether a save changes only feed sections that read one-switch sources.
+ *
+ * Every feed section the save adds, removes or changes must read only
+ * ec_link_page_toggle_sources(), before and after. Unchanged feed sections
+ * (including an RSS feed made in the Layout builder) are ignored.
+ *
+ * @param mixed $stored   Stored `_link_page_links`.
+ * @param mixed $incoming Incoming sections.
+ * @return bool
+ */
+function ec_link_page_feed_change_is_toggle_only( $stored, $incoming ) {
+	if ( ! is_array( $incoming ) ) {
+		return false;
+	}
+	$toggles   = array_column( ec_link_page_toggle_sources(), 'id' );
+	$free      = static function ( $section ) use ( $toggles ) {
+		foreach ( (array) ( $section['source_config']['sources'] ?? array() ) as $source ) {
+			if ( ! is_array( $source ) || ! in_array( (string) ( $source['type'] ?? '' ), $toggles, true ) ) {
+				return false;
+			}
+		}
+		return true;
+	};
+	$shape     = static fn( $section ) => array(
+		(string) ( $section['section_title'] ?? '' ),
+		$section['source_config'] ?? null,
+	);
+	$before    = array();
+	$after     = array();
+	$stored_id = array();
+	foreach ( ec_link_page_existing_sections( $stored ) as $section ) {
+		if ( is_array( $section ) && 'feed' === ( $section['type'] ?? '' ) ) {
+			$before[ (string) ( $section['id'] ?? '' ) ] = $section;
+		}
+		if ( is_array( $section ) ) {
+			$stored_id[ (string) ( $section['id'] ?? '' ) ] = 'feed' === ( $section['type'] ?? '' );
+		}
+	}
+	foreach ( $incoming as $section ) {
+		if ( ! is_array( $section ) ) {
+			continue;
+		}
+		$id      = (string) ( $section['id'] ?? '' );
+		$is_feed = 'feed' === ( $section['type'] ?? '' );
+		if ( ! empty( $stored_id[ $id ] ) && ! $is_feed ) {
+			return false; // A feed turned into a manual section is layout authoring.
+		}
+		if ( $is_feed ) {
+			$after[ $id ] = $section;
+		}
+	}
+	foreach ( array_unique( array_merge( array_keys( $before ), array_keys( $after ) ) ) as $id ) {
+		$old = $before[ $id ] ?? null;
+		$new = $after[ $id ] ?? null;
+		if ( $old && $new && $shape( $old ) === $shape( $new ) ) {
+			continue;
+		}
+		if ( ( $old && ! $free( $old ) ) || ( $new && ! $free( $new ) ) ) {
+			return false;
+		}
+	}
+	return true;
+}
+
 /** Register the external source; it reads only items stored by background ingestion. */
 function ec_register_link_page_feed_sources() {
 	ec_register_link_page_section_source(
@@ -136,6 +227,8 @@ function ec_merge_link_page_feed_items( array $groups, $limit = 10, $today = nul
 				'in_stock'          => ! isset( $item['in_stock'] ) || (bool) $item['in_stock'],
 				'presale_ships_by'  => is_string( $item['presale_ships_by'] ?? null ) ? $item['presale_ships_by'] : '',
 				'presale_remaining' => max( 0, (int) ( $item['presale_remaining'] ?? 0 ) ),
+				// Optional short status line, such as a show's ticket offer.
+				'status'            => is_string( $item['status'] ?? null ) ? $item['status'] : '',
 				'order'             => $order,
 				'source'            => $group['label'],
 				'source_index'      => $source_index,

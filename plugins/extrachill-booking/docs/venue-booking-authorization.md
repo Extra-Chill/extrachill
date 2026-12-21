@@ -6,41 +6,36 @@ identity remains the Events-site `venue` taxonomy term.
 
 ## Authorization
 
-Venue authorization composes two existing platform concepts:
+Venue access and finances require an active membership for the exact Events
+venue. An active owner can open Venue Settings and manage that venue’s finances
+without the `extra_chill_team` role or the `venue_booking` rollout. Approving a
+first-owner claim creates that membership; it does not assign a WordPress role
+or grant `access_events_admin`.
 
-1. WordPress answers whether the user may operate the feature. The
-   `extra_chill_team` role grants `access_events_admin`, and
-   `ec_feature_available( 'venue_booking' )` keeps the initial rollout on the
-   `team` rung.
-2. Extra Chill Events answers which venue the user may operate through an
-   active `venue` row in the site-scoped `ec_team_members` table.
+Non-owners still need both `access_events_admin` and the `venue_booking`
+rollout for venue access, and cannot manage finances. Agent execution retains
+the existing feature gate and capability ceiling even for owners. Staff and
+administrators can administer venue membership without a membership row, but
+have no override for venue access or finances.
 
-Both checks must pass. A team member without a venue relationship cannot access
-that venue, and a venue relationship does not grant the WordPress capability.
-Administrators retain an explicit `manage_options` override only for membership
-administration so they can bootstrap an owner without receiving a synthetic
-row. Ordinary venue operations still require the feature gate and an active
-membership for the exact venue.
+Working the door (`ec_work_venue_door`) needs only an active membership,
+owner or not. Door staff are plain members, so on a normal web request they get
+the Venue Settings Door tab and its door lists without the staff role or the
+rollout, and nothing else: no venue settings, team or finances. Agent execution
+still needs `access_events_admin` inside its capability ceiling.
 
-Membership has no operational role taxonomy. An active member may access the
-venue booking feature. The structural `is_owner` flag only determines whether
-that member may administer venue membership and perform the finance-finalizing
-actions introduced by ticket settlement. Recording, listing, and calculating
-sales evidence require ordinary venue access. Finalizing, marking paid, and
-voiding require an active owner relationship plus the existing booking feature
-capability and rollout gate. Administrators receive no finance bypass. Paid and
-void writes also revalidate the booking version under lock; payment is limited
-to completed bookings.
+Recording, listing, and calculating sales evidence require ordinary venue
+access. Finalizing, marking paid, and voiding require finance authority. Paid
+and void writes also revalidate the booking version under lock; payment is
+limited to completed bookings.
 
 Only `active` memberships authorize access. `invited`, `paused` (access
 switched off from the Team tab) and `revoked` rows authorize nothing and
-receive no booking notifications. Invitation acceptance and first-owner claim verification
-remain separate work; an administrator may bootstrap an unowned venue.
+receive no booking notifications.
 
 The final active owner cannot be demoted or revoked. Owner-removing mutations
 lock all memberships for the venue before checking this invariant. Every
-membership write also rechecks the actor's WordPress capability, rollout access,
-and active owner relationship while those rows are locked.
+membership write also rechecks the actor's authority while those rows are locked.
 
 Membership abilities are not registered until schema version 3 has been fully
 verified. Installation migrates the unreleased role column to `is_owner`,

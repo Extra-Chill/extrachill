@@ -22,6 +22,8 @@ function check( $condition, $message ) {
 		exit( 1 );
 	}
 }
+require dirname( __DIR__, 2 ) . '/extrachill-network/tests/support/network-contract.php';
+require dirname( __DIR__, 2 ) . '/extrachill-link-pages/contract.php';
 require dirname( __DIR__ ) . '/inc/abilities/handlers/preview-link-page.php';
 function report( $overrides = array(), $settings = array() ) {
 	$styles = array(
@@ -91,7 +93,7 @@ if ( function_exists( 'imagecreatetruecolor' ) ) {
 		$fixture = imagecreatetruecolor( 8, 8 );
 		imagefill( $fixture, 0, 0, imagecolorallocate( $fixture, 255, 255, 255 ) );
 		imagepng( $fixture, $file );
-		imagedestroy( $fixture );
+		unset( $fixture );
 		$GLOBALS['attachment_file'] = $file;
 		$decoded = report( $image, array( 'background_image_id' => 42 ) );
 		check( 21.0 === $decoded['page_text_on_background']['ratio'], 'GD must decode and sample attachment pixels.' );

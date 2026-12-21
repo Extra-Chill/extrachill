@@ -206,7 +206,6 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$reflection = new ReflectionClass( EventSubmissionAbilities::class );
 			$instance   = $reflection->newInstanceWithoutConstructor();
 			$method     = $reflection->getMethod( 'executeDirect' );
-			$method->setAccessible( true );
 
 			return $method->invoke( $instance, $submission, $flyer, '' );
 		}

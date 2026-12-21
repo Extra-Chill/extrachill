@@ -57,7 +57,12 @@ if [ "${SCOPE}" = --outdated ] || [ "${GATE_BYPASSED}" != true ]; then
     fi
   fi
   packages="$(jq -ce '.data.results | map({key: .id, value: {artifact_path, content_key}}) | from_entries' "${monorepo}")"
-  if [ "${SCOPE}" = --outdated ]; then
+  if [ "${SCOPE}" = --outdated ] && [ "${MONOREPO_DEFERRED:-false}" = true ]; then
+    # #2714: a release train is in flight. Ship nothing from the monorepo
+    # until its final Release run (or a later schedule tick) ships it whole.
+    # The plan above was still validated; its packages stay gate inputs.
+    monorepo_lines="  - deferred: ${RELEASE_TRAIN:-release train in flight; deferring monorepo deploy}"
+  elif [ "${SCOPE}" = --outdated ]; then
     monorepo_count="$(jq '[.data.results[] | select(.status == "planned")] | length' "${monorepo}")"
     monorepo_lines="$(jq -r '.data.results[] | select(.status == "planned") | "  - \(.id): \(.deployed_ref // "unknown ref")"' "${monorepo}")"
   fi

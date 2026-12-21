@@ -42,6 +42,17 @@ namespace DataMachineEvents\Core\Fetch {
 
 namespace DataMachineEvents\Core {
 
+	class VenueTimezoneResolver {
+
+		public static function normalizeCountry( string $country ): string {
+			return '';
+		}
+
+		public static function normalizeUsState( string $state ): string {
+			return '';
+		}
+	}
+
 	class TermLinks {
 
 		/** @return array<string, string> */
@@ -59,6 +70,17 @@ namespace DataMachineEvents\Core {
 
 	function is_bot_blocked_host( string $url ): bool {
 		return false;
+	}
+}
+
+namespace DataMachineEvents\Steps\EventImport\Handlers\WebScraper\Extractors {
+
+	class JsonLdExtractor {
+
+		/** @return array<int, array<string, mixed>> */
+		public function extract( string $html, string $source_url ): array {
+			return array();
+		}
 	}
 }
 

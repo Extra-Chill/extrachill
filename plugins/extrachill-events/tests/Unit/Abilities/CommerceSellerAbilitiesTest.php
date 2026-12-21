@@ -13,6 +13,10 @@ namespace {
 		'get_current_blog_id'  => static fn() => $GLOBALS['cs_blog'],
 		'wp_register_ability'  => static function ( $name, $args ) { $GLOBALS['cs_abilities'][ $name ] = $args; },
 		'ec_get_blog_id'       => static fn() => 7,
+		'ec_cross_site_rest_request' => static function ( $site, $method, $path, $args ) {
+			$GLOBALS['cs_dispatch'] = array( $site, $method, $path, $args );
+			return $GLOBALS['cs_dispatch_result'];
+		},
 		'get_term'             => static fn( $id, $tax ) => $GLOBALS['cs_terms'][ $tax ][ $id ] ?? null,
 		'get_term_by'          => static function ( $field, $value, $tax ) {
 			foreach ( $GLOBALS['cs_terms'][ $tax ] ?? array() as $term ) {
@@ -157,10 +161,11 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 
 		public function test_list_routes_to_events_and_restores_after_success_and_error(): void {
 			$GLOBALS['cs_blog'] = 4;
-			$this->assertCount( 2, $this->ability->execute_list()['sellers'] );
-			$this->assertSame( 7, $GLOBALS['cs_read_blog'] );
+			$GLOBALS['cs_dispatch_result'] = array( 'sellers' => array() );
+			$this->assertSame( $GLOBALS['cs_dispatch_result'], $this->ability->execute_list() );
+			$this->assertSame( array( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/list-commerce-sellers/run', array( 'target_runtime' => true ) ), $GLOBALS['cs_dispatch'] );
 			$this->assertSame( 4, $GLOBALS['cs_blog'] );
-			$GLOBALS['cs_venue_ids'] = new \WP_Error( 'read_failed' );
+			$GLOBALS['cs_dispatch_result'] = new \WP_Error( 'read_failed' );
 			$this->assertSame( 'read_failed', $this->ability->execute_list()->get_error_code() );
 			$this->assertSame( 4, $GLOBALS['cs_blog'] );
 		}

@@ -6,9 +6,9 @@ A profile helps other members recognize you and learn about your music or other 
 
 1. Sign in and open your profile.
 2. Choose **Edit Profile**.
-3. Add or change your picture, display name, custom title, and short bio.
-4. Add your area and any links you want to share, such as a website or music page. You can add more than one link and change their order.
-5. Save your changes, then choose **View Public Profile** to see what other members can see.
+3. Open **Avatar & Title** to change your picture or custom title, and **About** to add a short bio.
+4. Open **Your Links** to add links you want to share, such as a website or music page. You can add more than one link and change their order.
+5. Choose **Save Profile Changes**, then **View Public Profile** to see what other members can see.
 
 Your picture also appears beside your community posts. If you leave the custom title blank, it appears as **Extra Chillian**. You can manage artist profiles you have access to when that option appears on your profile.
 

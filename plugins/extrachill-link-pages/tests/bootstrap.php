@@ -17,6 +17,7 @@ require_once __DIR__ . '/support/class-ectestmultisiteapiunavailable.php';
 require_once __DIR__ . '/support/class-ectestwpdb.php';
 require_once __DIR__ . '/support/class-wp-block-type-registry.php';
 require_once __DIR__ . '/support/class-wp-styles.php';
+require_once __DIR__ . '/support/class-ectestquery.php';
 
 $GLOBALS['wpdb'] = new EcTestWpdb(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the harness installs its fake wpdb.
 
@@ -253,12 +254,10 @@ function ec_test_reset() {
 	foreach ( array( ec_link_page_owner_compatibility_registry(), ec_link_page_operation_provider_registry(), ec_link_page_public_projection_registry() ) as $registry ) {
 		$reflection = new ReflectionObject( $registry );
 		$property   = $reflection->getProperty( 'providers' );
-		$property->setAccessible( true );
 		$property->setValue( $registry, array() );
 	}
 	$section_source_registry = ec_link_page_section_source_registry();
 	$section_source_property = ( new ReflectionObject( $section_source_registry ) )->getProperty( 'sources' );
-	$section_source_property->setAccessible( true );
 	$section_source_property->setValue( $section_source_registry, array() );
 	add_filter(
 		'ec_link_page_terminate_request',
@@ -343,6 +342,9 @@ function ec_test_store( $key ) {
 function get_post( $post_id ) {
 	$posts = ec_test_store( 'posts' );
 	return $posts[ $post_id ] ?? null; }
+function get_blog_post( $blog_id, $post_id ) {
+	return $GLOBALS['ec_test']['blogs'][ $blog_id ]['posts'][ $post_id ] ?? null;
+}
 function get_post_type( $post_id ) {
 	// Core accepts a post object or an ID.
 	$post = is_object( $post_id ) ? $post_id : get_post( $post_id );

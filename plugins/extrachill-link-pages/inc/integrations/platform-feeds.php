@@ -16,6 +16,7 @@ function ec_register_link_page_platform_feed_sources() {
 			'icon'        => 'fas fa-ticket',
 			'description' => 'Your upcoming shows from the Extra Chill calendar.',
 			'feed_items'  => 'ec_link_page_shows_feed_items',
+			'connect'     => 'ec_link_page_shows_connect',
 			'order'       => 'upcoming',
 		)
 	);
@@ -148,13 +149,11 @@ function ec_link_page_owner_author_id( $reference ) {
 	$owner  = ec_parse_link_page_owner_reference( $reference );
 	$author = 0;
 	if ( is_array( $owner ) && 'post' === $owner['kind'] ) {
-		$switch = get_current_blog_id() !== $owner['blog_id'];
-		if ( $switch ) {
-			switch_to_blog( $owner['blog_id'] );
-		}
-		$author = (int) get_post_field( 'post_author', $owner['object_id'] );
-		if ( $switch ) {
-			restore_current_blog();
+		if ( get_current_blog_id() === $owner['blog_id'] ) {
+			$author = (int) get_post_field( 'post_author', $owner['object_id'] );
+		} else {
+			$post   = get_blog_post( $owner['blog_id'], $owner['object_id'] );
+			$author = $post ? (int) $post->post_author : 0;
 		}
 	}
 	/**
@@ -164,6 +163,43 @@ function ec_link_page_owner_author_id( $reference ) {
 	 * @param string $reference Owner reference.
 	 */
 	return max( 0, (int) apply_filters( 'ec_link_page_owner_author_id', $author, $reference ) );
+}
+
+/**
+ * Link an artist owner to their Events calendar when Upcoming Shows is added.
+ *
+ * Rendering reads shows through the read-only owner adapter, which never
+ * creates the canonical artist ↔ Events artist mapping. The artist profile's
+ * shows section creates it lazily on its first view, so a Link Page could
+ * stay empty until someone opened the profile. Adding the section is the
+ * owner's explicit, authorized save, so it asks the Events-owned
+ * `events-by-artist` adapter (which owns the mapping rules) to resolve the
+ * artist once. Failure never blocks the save: the section simply stays empty
+ * until Events can resolve the artist.
+ *
+ * @param array $source  Source being saved.
+ * @param array $context Save context with `owner_reference`.
+ * @return array The unchanged source.
+ */
+function ec_link_page_shows_connect( $source, $context ) {
+	$artist_term_id = ec_link_page_feed_artist_term( (string) ( $context['owner_reference'] ?? '' ) );
+	if ( $artist_term_id > 0 && function_exists( 'ec_cross_site_rest_request' ) ) {
+		ec_cross_site_rest_request(
+			'events',
+			'POST',
+			'/wp-abilities/v1/abilities/extrachill-events/events-by-artist/run',
+			array(
+				'body' => array(
+					'input' => array(
+						'artist_term_id' => $artist_term_id,
+						'scope'          => 'upcoming',
+						'limit'          => 1,
+					),
+				),
+			)
+		);
+	}
+	return $source;
 }
 
 /** Read upcoming shows for the page owner through the Events adapter. */
@@ -184,12 +220,23 @@ function ec_link_page_shows_feed_items( $context, $config, $limit ) {
 	}
 	$owner_type = (string) ( $result['owner_type'] ?? '' );
 	return array_map(
-		static fn( $show ) => array(
-			'title'   => $show['title'] ?? '',
-			'url'     => $show['permalink'] ?? '',
-			'date'    => $show['date_iso'] ?? '',
-			'excerpt' => ec_link_page_show_subtitle( is_array( $show ) ? $show : array(), $owner_type ),
-		),
+		static function ( $show ) use ( $owner_type ) {
+			$show = is_array( $show ) ? $show : array();
+			// Events owns the offer copy ("Buy tickets — USD 30.00", "Sold out",
+			// "Cancelled"); an open offer links to the show's checkout.
+			$offer = is_array( $show['ticket_offer'] ?? null ) ? $show['ticket_offer'] : array();
+			$item  = array(
+				'title'   => $show['title'] ?? '',
+				'url'     => $show['permalink'] ?? '',
+				'date'    => $show['date_iso'] ?? '',
+				'excerpt' => ec_link_page_show_subtitle( $show, $owner_type ),
+			);
+			if ( is_string( $offer['label'] ?? null ) && '' !== $offer['label'] ) {
+				$item['status'] = $offer['label'];
+				$item['url']    = is_string( $offer['url'] ?? null ) && '' !== $offer['url'] ? $offer['url'] : $item['url'];
+			}
+			return $item;
+		},
 		$result['upcoming'] ?? array()
 	);
 }

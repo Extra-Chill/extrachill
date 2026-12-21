@@ -8,6 +8,9 @@ require_once getenv( 'WP_TESTS_DIR' ) . '/includes/functions.php';
 tests_add_filter(
 	'muplugins_loaded',
 	static function (): void {
+		// Load the shared ticket contract and currency units without booting the full Network plugin.
+		require_once __DIR__ . '/../../../extrachill-network/inc/commerce/currency.php';
+		require_once __DIR__ . '/../../../extrachill-network/inc/commerce/ticket-service-contract.php';
 		// Events depends on the network team store owned by extrachill-users.
 		require __DIR__ . '/../../../extrachill-users/inc/teams/TeamMembershipRepository.php';
 		require __DIR__ . '/../../../extrachill-users/inc/teams/TeamInvitationToken.php';

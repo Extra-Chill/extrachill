@@ -92,7 +92,11 @@ function ec_cross_site_rest_resolve_route( string $path ): string {
  *                         - 'timeout' => int           Request timeout (HTTP path only). Default 30 for reads, 15 otherwise.
  *                         - 'user_id' => int           Override user ID for auth. Default: current user.
  *                         - 'service_assertion' => array Explicit service_id and scope for HTTP authority.
- * @return array|string|WP_Error Decoded JSON response body, raw response body, or WP_Error on failure.
+ *                         - 'target_runtime' => bool Bootstrap the destination's plugins when crossing sites.
+ *                         - 'target_blog_id' => int Dispatch to this site on the current network (HTTP only).
+ *                         - 'raw_body' => string Raw upload bytes; supply Content-Type and Content-Disposition in headers.
+ *                         - 'rest_response' => bool Include data, status and headers in a success envelope.
+ * @return array|string|WP_Error Response data, optional success envelope, or error.
  */
 function ec_cross_site_rest_request( string $site_key, string $method, string $path, array $args = array() ) {
 	/**
@@ -108,7 +112,9 @@ function ec_cross_site_rest_request( string $site_key, string $method, string $p
 	 * @param string $path      REST path.
 	 * @param array  $args      Request arguments.
 	 */
-	$use_http = isset( $args['service_assertion'] )
+	$use_http = isset( $args['target_blog_id'] )
+		|| isset( $args['service_assertion'] )
+		|| ( ! empty( $args['target_runtime'] ) && (int) get_current_blog_id() !== (int) ec_get_blog_id( $site_key ) )
 		|| (bool) apply_filters( 'ec_cross_site_use_http_loopback', false, $site_key, $method, $path, $args );
 
 	if ( $use_http ) {
@@ -178,7 +184,7 @@ function ec_cross_site_rest_is_missing_runtime_error( $result ): bool {
  * @param string $method   HTTP method.
  * @param string $path     REST path without namespace.
  * @param array  $args     Request arguments.
- * @return array|WP_Error  Response data or WP_Error.
+ * @return array|string|WP_Error Response data, optional success envelope, or error.
  */
 function ec_cross_site_rest_request_in_process( string $site_key, string $method, string $path, array $args = array() ) {
 	$target_blog_id = ec_get_blog_id( $site_key );
@@ -239,7 +245,14 @@ function ec_cross_site_rest_request_in_process( string $site_key, string $method
 
 		// Body for write methods. Send as JSON-encoded body so REST handlers
 		// that read get_json_params() get the same shape they would over HTTP.
-		if ( in_array( $method, array( 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) && isset( $args['body'] ) ) {
+		if ( isset( $args['raw_body'] ) && is_string( $args['raw_body'] ) ) {
+			foreach ( array( 'Content-Type', 'Content-Disposition' ) as $name ) {
+				if ( isset( $args['headers'][ $name ] ) ) {
+					$request->set_header( $name, $args['headers'][ $name ] );
+				}
+			}
+			$request->set_body( $args['raw_body'] );
+		} elseif ( in_array( $method, array( 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) && isset( $args['body'] ) ) {
 			$body = $args['body'];
 			if ( is_array( $body ) ) {
 				$request->set_header( 'Content-Type', 'application/json' );
@@ -267,6 +280,12 @@ function ec_cross_site_rest_request_in_process( string $site_key, string $method
 				$error_code ? $error_code : 'ec_cross_site_error',
 				$error_message ? $error_message : 'Cross-site request failed',
 				array( 'status' => $status ) + ec_cross_site_confirmation_error_data( (string) $error_code, $data )
+			);
+		} elseif ( ! empty( $args['rest_response'] ) ) {
+			$result = array(
+				'data'    => $response->get_data(),
+				'status'  => $response->get_status(),
+				'headers' => $response->get_headers(),
 			);
 		} else {
 			$data = $response->get_data();
@@ -309,11 +328,21 @@ function ec_cross_site_rest_request_in_process( string $site_key, string $method
  * @param string $method   HTTP method.
  * @param string $path     REST path without namespace.
  * @param array  $args     Request arguments.
- * @return array|string|WP_Error Response data, raw response body, or WP_Error.
+ * @return array|string|WP_Error Response data, optional success envelope, or error.
  */
 function ec_cross_site_rest_request_http( string $site_key, string $method, string $path, array $args = array() ) {
-	$method   = strtoupper( $method );
-	$site_url = ec_get_site_url( $site_key );
+	$method    = strtoupper( $method );
+	$site_path = '';
+	if ( isset( $args['target_blog_id'] ) ) {
+		$site = is_multisite() && is_int( $args['target_blog_id'] ) && $args['target_blog_id'] > 0 ? get_site( $args['target_blog_id'] ) : null;
+		if ( ! $site || get_current_network_id() !== (int) $site->site_id || ! $site->public || $site->archived || $site->spam || $site->deleted || isset( $args['service_assertion'] ) ) {
+			return new WP_Error( 'invalid_blog_id', 'The requested blog is unavailable.', array( 'status' => 400 ) );
+		}
+		$site_url  = 'https://' . $site->domain;
+		$site_path = rtrim( $site->path, '/' );
+	} else {
+		$site_url = ec_get_site_url( $site_key );
+	}
 
 	if ( ! $site_url ) {
 		return new WP_Error(
@@ -336,9 +365,9 @@ function ec_cross_site_rest_request_http( string $site_key, string $method, stri
 	// Build the localhost URL — route through 127.0.0.1 via HTTPS.
 	// `ec_cross_site_rest_resolve_route()` accepts both fully-qualified paths
 	// (`/wp/v2/posts`) and namespace-relative paths (`/community/topics`).
-	$rest_path = '/wp-json' . ec_cross_site_rest_resolve_route( $path );
+	$rest_path = $site_path . '/wp-json' . ec_cross_site_rest_resolve_route( $path );
 
-	// Append query parameters for GET requests.
+	// Append query parameters, including ability input for GET and DELETE.
 	if ( ! empty( $args['query'] ) && is_array( $args['query'] ) ) {
 		$rest_path .= '?' . http_build_query( $args['query'] );
 	}
@@ -354,7 +383,7 @@ function ec_cross_site_rest_request_http( string $site_key, string $method, stri
 
 	// Auth: determine user ID and build auth headers.
 	$user_id      = $args['user_id'] ?? get_current_user_id();
-	$auth_headers = ec_cross_site_build_auth_headers( $user_id );
+	$auth_headers = isset( $args['target_blog_id'] ) && 0 === $user_id ? array() : ec_cross_site_build_auth_headers( $user_id );
 	$headers      = array_merge( $headers, $auth_headers );
 
 	// Merge any additional headers.
@@ -410,12 +439,15 @@ function ec_cross_site_rest_request_http( string $site_key, string $method, stri
 		'sslverify' => false, // Localhost — skip certificate verification.
 	);
 
-	if ( null !== $confirmation ) {
+	if ( null !== $confirmation || ! empty( $args['target_runtime'] ) || isset( $args['target_blog_id'] ) ) {
 		$request_args['redirection'] = 0;
 	}
 
 	// Attach body for POST/PUT/PATCH/DELETE.
-	if ( in_array( $method, array( 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) && isset( $args['body'] ) ) {
+	if ( isset( $args['raw_body'] ) && is_string( $args['raw_body'] ) ) {
+		$request_args['body']        = $args['raw_body'];
+		$request_args['redirection'] = 0;
+	} elseif ( in_array( $method, array( 'POST', 'PUT', 'PATCH', 'DELETE' ), true ) && isset( $args['body'] ) ) {
 		$request_args['body'] = (string) wp_json_encode( $args['body'] );
 	}
 
@@ -509,8 +541,24 @@ function ec_cross_site_rest_request_http( string $site_key, string $method, stri
 		return new WP_Error( $error_code, $error_message, $error_data );
 	}
 
-	// Return decoded JSON, or the raw body if JSON parsing failed.
-	return is_array( $decoded ) ? $decoded : $body;
+	$data = is_array( $decoded ) ? $decoded : $body;
+	if ( empty( $args['rest_response'] ) ) {
+		return $data;
+	}
+
+	// Relay REST pagination, not transport headers (cookies, encoding, etc.).
+	$response_headers = array();
+	foreach ( array( 'X-WP-Total', 'X-WP-TotalPages', 'Link', 'Location' ) as $name ) {
+		$value = wp_remote_retrieve_header( $response, strtolower( $name ) );
+		if ( '' !== $value ) {
+			$response_headers[ $name ] = is_array( $value ) ? implode( ', ', $value ) : $value;
+		}
+	}
+	return array(
+		'data'    => $data,
+		'status'  => $status_code,
+		'headers' => $response_headers,
+	);
 }
 
 /**
@@ -628,43 +676,82 @@ function ec_cross_site_verify_signature( int $user_id, int $timestamp, string $s
  *
  * A network option uses a unique option_name in the main site's options table,
  * so simultaneous requests (even to different subsites) cannot both succeed.
- * Missing or failed persistent storage fails closed. Markers live until the
- * assertion's entire validity window, including allowed clock skew, has ended.
+ * Markers live until the assertion's entire validity window, including allowed
+ * clock skew, has ended.
+ *
+ * A write that errors is retried, bounded, before the request is denied
+ * (extrachill#2666): one marker write runs on every internal request, reads
+ * included, so a transient storage error (a MariaDB deadlock or lock wait, a
+ * SQLite I/O error under the rig's multi-process sandbox) must not read as a
+ * forged or replayed assertion.
+ *
+ * A write can report an error and still land (SQLite commits the row, then
+ * fails syncing the journal). Each consumer therefore stores its own random
+ * claim with the expiry ("<expiry>:<claim>"). When a write errors or inserts
+ * nothing, the stored value is read back: only this request's own claim
+ * admits it. Any other value is a replay and is denied at once, so a retry
+ * never admits a second request.
+ *
+ * @param string $signature Verified signature.
+ * @param int    $timestamp Signed timestamp.
+ * @return string 'consumed', 'replay' (another request holds the marker) or
+ *                'unavailable' (storage kept failing; fail closed).
  */
-function ec_cross_site_consume_internal_signature( string $signature, int $timestamp ): bool {
+function ec_cross_site_consume_internal_signature( string $signature, int $timestamp ): string {
 	global $wpdb;
 
 	if ( ! ( $wpdb instanceof wpdb ) ) {
-		return false;
+		return 'unavailable';
 	}
 
 	$table    = $wpdb->get_blog_prefix( get_main_site_id() ) . 'options';
 	$name     = '_ec_internal_replay_' . hash( 'sha256', $signature );
-	$inserted = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Unique key is the atomic replay boundary.
-		$wpdb->prepare(
-			'INSERT IGNORE INTO %i (`option_name`, `option_value`, `autoload`) VALUES (%s, %s, %s)',
-			$table,
-			$name,
-			(string) ( $timestamp + 300 ),
-			'off'
-		)
-	);
+	$claim    = sprintf( '%010d', $timestamp + 300 ) . ':' . bin2hex( random_bytes( 16 ) );
+	$attempts = 3;
+	for ( $attempt = 1; ; ++$attempt ) {
+		$inserted = $wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Unique key is the atomic replay boundary.
+			$wpdb->prepare(
+				'INSERT IGNORE INTO %i (`option_name`, `option_value`, `autoload`) VALUES (%s, %s, %s)',
+				$table,
+				$name,
+				$claim,
+				'off'
+			)
+		);
+		if ( 1 === $inserted && empty( $wpdb->last_error ) ) {
+			break;
+		}
 
-	if ( 1 !== $inserted || ! empty( $wpdb->last_error ) ) {
-		return false;
+		// Errored, or nothing inserted: whose marker is stored, if any?
+		$stored     = $wpdb->get_var( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Must read the replay boundary itself, uncached.
+			$wpdb->prepare( 'SELECT `option_value` FROM %i WHERE `option_name` = %s', $table, $name )
+		);
+		$read_error = ! empty( $wpdb->last_error );
+		if ( ! $read_error && is_string( $stored ) ) {
+			if ( hash_equals( $stored, $claim ) ) {
+				break; // This request's write landed.
+			}
+			return 'replay';
+		}
+		// The read failed, or no marker exists despite the write: retry.
+		if ( $attempt >= $attempts ) {
+			return 'unavailable';
+		}
+		usleep( 50000 * $attempt );
 	}
 
 	// Bounded cleanup of expired markers; never remove a still-valid assertion.
+	// Values start with a fixed-width expiry, so a string comparison orders them.
 	$wpdb->query( // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Internal replay marker garbage collection.
 		$wpdb->prepare(
-			'DELETE FROM %i WHERE option_name LIKE %s AND CAST(option_value AS UNSIGNED) < %d LIMIT 100',
+			'DELETE FROM %i WHERE option_name LIKE %s AND option_value < %s LIMIT 100',
 			$table,
 			$wpdb->esc_like( '_ec_internal_replay_' ) . '%',
-			time()
+			sprintf( '%010d', time() )
 		)
 	);
 
-	return true;
+	return 'consumed';
 }
 
 /**
@@ -720,7 +807,19 @@ function ec_cross_site_authenticate_internal_request( $result ) {
 
 	// Consume only after cryptographic and user checks. Plain signature verification
 	// remains side-effect-free for downstream permission callbacks.
-	if ( ! ec_cross_site_consume_internal_signature( $signature, $timestamp ) ) {
+	$consumed = ec_cross_site_consume_internal_signature( $signature, $timestamp );
+	if ( 'unavailable' === $consumed ) {
+		// Still denied, but as what it is: storage, not a bad assertion.
+		return new WP_Error(
+			'ec_internal_auth_unavailable',
+			'Internal cross-site authentication is temporarily unavailable.',
+			array(
+				'status'    => 503,
+				'retryable' => true,
+			)
+		);
+	}
+	if ( 'consumed' !== $consumed ) {
 		return new WP_Error(
 			'ec_internal_auth_failed',
 			'Internal cross-site authentication failed.',
@@ -734,44 +833,3 @@ function ec_cross_site_authenticate_internal_request( $result ) {
 	return true;
 }
 add_filter( 'rest_authentication_errors', 'ec_cross_site_authenticate_internal_request', 5 );
-
-/**
- * Get the site key for a given REST route path prefix.
- *
- * Used by the API route affinity middleware to determine which site
- * a route belongs to.
- *
- * @param string $route The REST route path (e.g. '/extrachill/v1/community/topics').
- * @return string|null  Site key (e.g. 'community') or null if route has no affinity.
- */
-function ec_get_route_site_affinity( string $route ): ?string {
-	/**
-	 * Filters the route-to-site affinity map.
-	 *
-	 * Keys are REST path prefixes (after /wp-json/), values are site keys.
-	 * The middleware checks if the current route starts with any prefix.
-	 *
-	 * @param array $affinity_map Route prefix => site key mapping.
-	 */
-	$affinity_map = apply_filters(
-		'ec_route_site_affinity_map',
-		array(
-			'/extrachill/v1/blog/'                   => 'main',
-			'/extrachill/v1/community/'              => 'community',
-			'/extrachill/v1/artists/'                => 'artist',
-			'/extrachill/v1/events/tickets/checkout' => 'shop',
-			'/extrachill/v1/events/'                 => 'events',
-			'/extrachill/v1/shop/'                   => 'shop',
-			'/extrachill/v1/wire/'                   => 'wire',
-			'/extrachill/v1/docs/'                   => 'docs',
-		)
-	);
-
-	foreach ( $affinity_map as $prefix => $site_key ) {
-		if ( str_starts_with( $route, $prefix ) ) {
-			return $site_key;
-		}
-	}
-
-	return null;
-}

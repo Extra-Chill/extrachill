@@ -19,7 +19,7 @@ defined( 'ABSPATH' ) || exit;
 function extrachill_analytics_query_event_stats( int $blog_id, array $pages, array $window, bool $group ) {
 	global $wpdb;
 
-	$empty    = array(
+	$empty = array(
 		'page_views'      => 0,
 		'unique_visitors' => 0,
 		'cta_clicks'      => array_fill_keys( array( 'get_tickets', 'going', 'add_to_calendar', 'event_link' ), 0 ),
@@ -60,7 +60,7 @@ function extrachill_analytics_query_event_stats( int $blog_id, array $pages, arr
 	// Keep type/date comparisons sargable against event_type_created. The
 	// cumulative branch reads from the earliest in-scope publication date.
 	// The literal check covers MariaDB versions that return JSON true as text.
-	// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL -- Code-defined CTE and predicates; all scope values are bound.
+	// phpcs:disable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber -- Code-defined CTE and predicates; all scope values are bound.
 	$rows = $wpdb->get_results(
 		$wpdb->prepare(
 			"WITH pages AS ({$page_sql}),
@@ -114,7 +114,7 @@ function extrachill_analytics_query_event_stats( int $blog_id, array $pages, arr
 		),
 		ARRAY_A
 	);
-	// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL
+	// phpcs:enable WordPress.DB.DirectDatabaseQuery, WordPress.DB.PreparedSQL, WordPress.DB.PreparedSQLPlaceholders.ReplacementsWrongNumber
 	if ( ! is_array( $rows ) || '' !== $wpdb->last_error ) {
 		return new WP_Error( 'event_stats_query_failed', __( 'Event stats could not be read.', 'extrachill-analytics' ), array( 'status' => 503 ) );
 	}

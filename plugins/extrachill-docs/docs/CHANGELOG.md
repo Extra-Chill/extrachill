@@ -1,5 +1,15 @@
 # 0.4.0 - Apr 19, 2026
 
+## [0.17.2] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
+## [0.17.1] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
 ## [0.17.0] - 2026-12-11
 
 ### Added

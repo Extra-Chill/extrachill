@@ -276,7 +276,16 @@ if ( $show_landing ) {
 			<div class="ec-event-submission__turnstile">
 				<?php
 				if ( function_exists( 'ec_render_turnstile_widget' ) ) {
-					echo wp_kses_post( ec_render_turnstile_widget( array( 'data-appearance' => 'always' ) ) );
+					// The block renders this widget itself to bind callbacks to this form.
+					echo wp_kses_post(
+						ec_render_turnstile_widget(
+							array(
+								'class'                   => '',
+								'data-ec-event-turnstile' => '1',
+								'data-appearance'         => 'always',
+							)
+						)
+					);
 				} else {
 					esc_html_e( 'Security challenge unavailable. Please contact support.', 'extrachill-events' );
 				}

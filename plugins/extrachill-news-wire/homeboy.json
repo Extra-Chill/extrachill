@@ -1,14 +1,18 @@
 {
   "auto_cleanup": false,
   "changelog_target": "docs/CHANGELOG.md",
+  "php_version": "8.5",
   "extensions": {
     "wordpress": {
       "settings": {
+        "wordpress_runtime_php_version": "8.5",
         "standalone_php_test_paths": [
           "tests/smoke-*.php"
         ],
         "validation_dependencies": [
-          "../extrachill-network"
+          "data-machine",
+          "../extrachill-network",
+          "../extrachill-users"
         ],
         "wp_codebox_multisite": true,
         "wp_codebox_phpunit_bootstrap_mode": "managed"

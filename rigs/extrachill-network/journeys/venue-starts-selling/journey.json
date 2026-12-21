@@ -1,0 +1,385 @@
+{
+  "schema": "extrachill-network/journey/v1",
+  "id": "venue-starts-selling",
+  "title": "Venue Starts Selling",
+  "description": "A new venue owner claims a scraped venue, sets up payouts, and sells and manages the first tickets.",
+  "sites": [
+    "auth.extrachill.com",
+    "events.extrachill.com",
+    "shop.extrachill.com",
+    "community.extrachill.com",
+    "extrachill.com"
+  ],
+  "runtimeEnv": {
+    "WP_AGENT_RUNTIME": "1"
+  },
+  "fixtureMuPlugins": [
+    "../ticket-night/loopback.php",
+    "../ticket-night/stripe.php",
+    "browser.php"
+  ],
+  "seed": {
+    "codeFile": "seed.php",
+    "timeoutMs": 120000
+  },
+  "grade": {
+    "codeFile": "grade.php",
+    "timeoutMs": 120000
+  },
+  "steps": [
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "register-and-claim"
+      },
+      "args": [
+        "url=http://auth.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://auth.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"click\", \"selector\": \"a[href=\\\"#tab-register\\\"]\"}, {\"kind\": \"fill\", \"selector\": \"#extrachill_email\", \"value\": \"venue-starts-selling@example.test\"}, {\"kind\": \"fill\", \"selector\": \"#extrachill_password\", \"value\": \"fixture-signal-room-passphrase\"}, {\"kind\": \"fill\", \"selector\": \"#extrachill_password_confirm\", \"value\": \"fixture-signal-room-passphrase\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"signup-form\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"click\", \"selector\": \"input[name=extrachill_register]\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in, #extrachill-onboarding-form\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://auth.extrachill.com/\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"signup\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/venue/signal-room-fixture/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"venue-found\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"click\", \"selector\": \"[data-venue-workspace-action] a\"}, {\"kind\": \"waitFor\", \"selector\": \"#venue-claim-select\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const select = document.querySelector('#venue-claim-select');\\n     const option = [...select.options].find(o => o.textContent.trim() === \\\"Signal Room Fixture\\\");\\n     if (!option) throw Error('Venue not listed'); select.value = option.value;\\n     select.dispatchEvent(new Event('change', {bubbles:true})); })()\"}, {\"kind\": \"click\", \"selector\": \"button:has-text(\\\"Submit claim\\\")\"}, {\"kind\": \"waitFor\", \"selector\": \"text=Thanks! We'll review your claim\", \"timeout\": \"45s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"claim\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"01-claim\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "staff-approves-claim"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "auth=wordpress-admin",
+        "auth-user-id=26031",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=claims\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"selector\": \"li:has-text(\\\"Signal Room Fixture\\\") button:has-text(\\\"Approve\\\")\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"claims-screen\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"click\", \"selector\": \"li:has-text(\\\"Signal Room Fixture\\\") button:has-text(\\\"Approve\\\")\"}, {\"kind\": \"expect\", \"selector\": \"li:has-text(\\\"Signal Room Fixture\\\") button:has-text(\\\"Approve\\\")\", \"state\": \"hidden\", \"timeout\": \"45s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (String(![...document.querySelectorAll(\\\"button\\\")].some(b => b.innerText.trim() === \\\"Approve\\\" && b.closest(\\\"li\\\")?.innerText.includes(\\\"Signal Room Fixture\\\")))).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"approved\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"02-approved\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "venue-settings-before-payouts"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://shop.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=settings\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"selector\": \".ec-venue-settings__shell\", \"timeout\": \"30s\"}, {\"kind\": \"waitFor\", \"selector\": \".ec-venue-settings__shell .ec-panel-header__title:text-is(\\\"Claim your venue\\\"), .ec-venue-settings__shell .ec-panel-header__title:text-is(\\\"Ticket sales\\\"), .ec-venue-settings__shell .ec-panel-header__title:text-is(\\\"Memberships\\\")\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"workspace\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"03-before-payouts\"}, {\"kind\": \"click\", \"selector\": \"a:text-is(\\\"Set up payouts\\\"), a:text-is(\\\"Connect payouts\\\"), button:text-is(\\\"Set up payouts\\\"), button:text-is(\\\"Connect payouts\\\")\"}, {\"kind\": \"waitFor\", \"selector\": \".ec-asm__payments\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"payout-entry\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "connect-payouts"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://shop.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=settings\", \"waitFor\": \"load\"}, {\"kind\": \"click\", \"selector\": \"a:text-is(\\\"Set up payouts\\\"), a:text-is(\\\"Connect payouts\\\"), button:text-is(\\\"Set up payouts\\\"), button:text-is(\\\"Connect payouts\\\")\"}, {\"kind\": \"click\", \"selector\": \"#ec-asm-seller-agreement\"}, {\"kind\": \"click\", \"selector\": \"button:has-text(\\\"Connect payouts\\\")\"}, {\"kind\": \"click\", \"selector\": \"button:has-text(\\\"Finish payout setup\\\")\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"stripe-return\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=settings\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"selector\": \".ec-venue-settings__shell .ec-panel-header__title:text-is(\\\"Ticket sales\\\")\", \"timeout\": \"30s\"}, {\"kind\": \"waitFor\", \"selector\": \".ec-venue-settings__shell :text-matches(\\\"Payouts are ready|Payouts aren.t set up yet|Could not confirm payout status\\\")\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"payouts-connected\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"04-connected\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "submit-show"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/submit/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { for (const [field, value] of [['contact_name', \\\"Signal Room Fixture\\\"], ['contact_email', \\\"venue-starts-selling@example.test\\\"]]) {\\n       const input = document.querySelector(`[name=${field}]`); if (input?.offsetWidth) input.value = value;\\n     } })()\"}, {\"kind\": \"fill\", \"selector\": \"[name=event_title]\", \"value\": \"First Sale at Signal Room\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const date = document.querySelector('[name=event_date]');\\n     date.valueAsNumber = Math.floor(Date.now() / 86400000 + 21) * 86400000;\\n     date.dispatchEvent(new Event('input', {bubbles:true})); date.dispatchEvent(new Event('change', {bubbles:true})); })()\"}, {\"kind\": \"fill\", \"selector\": \"[name=event_time]\", \"value\": \"20:00\"}, {\"kind\": \"fill\", \"selector\": \"[name=venue_name]\", \"value\": \"Signal Room Fixture\"}, {\"kind\": \"click\", \"selector\": \".ec-event-submission__venue-suggestion:has-text(\\\"Signal Room Fixture\\\")\"}, {\"kind\": \"fill\", \"selector\": \"[name=notes]\", \"value\": \"A local concert at the Signal Room.\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const form = document.querySelector('.ec-event-submission__form');\\n     let token = form.querySelector('input[name=\\\"cf-turnstile-response\\\"]');\\n     if (!token) { token = document.createElement('input'); token.type = 'hidden'; token.name = 'cf-turnstile-response'; form.appendChild(token); }\\n     token.value = 'rig-solved-widget-token'; })()\"}, {\"kind\": \"click\", \"selector\": \".ec-event-submission__form button[type=submit]\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const status = document.querySelector('.ec-event-submission__status'); const end = Date.now() + 60000;\\n     while (Date.now() < end && (!status.textContent.trim() || status.textContent.includes('Sending'))) await new Promise(r => setTimeout(r, 200)); })()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\".ec-event-submission__status\\\").innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"show-submission\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"05-show-submitted\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "staff-publishes-show"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "auth=wordpress-admin",
+        "auth-user-id=26031",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=review\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"selector\": \"#publish, .editor-post-publish-button__button, button:has-text(\\\"Switch to draft\\\")\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (!document.body.innerText.includes(\\\"Switch to draft\\\") && document.querySelector(\\\"#original_post_status\\\")?.value !== \\\"publish\\\") document.querySelector(\\\"#publish, .editor-post-publish-button__button\\\")?.click(); })()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const end = Date.now() + 5000; while (Date.now() < end) { const button = document.querySelector(\\\".editor-post-publish-panel .editor-post-publish-button\\\"); if (button) { button.click(); break; } if (document.querySelector(\\\"#message.updated\\\") || document.body.innerText.includes(\\\"Switch to draft\\\")) break; await new Promise(r => setTimeout(r, 100)); } })()\"}, {\"kind\": \"waitFor\", \"selector\": \"#message.updated, .editor-post-publish-panel__postpublish, .components-snackbar:has-text(\\\"published\\\"), button:has-text(\\\"Switch to draft\\\")\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"published\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "zero-price"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=setup\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"selector\": \"#ec-ticket-setup\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const select = document.querySelector(\\\"#ec-ticket-setup [name=\\\\\\\"ticket_seller\\\\\\\"]\\\");\\n    const seller = [...select.options].find(o => o.textContent.includes(\\\"Signal Room Fixture\\\"));\\n    if (!seller) throw Error('Venue missing from ticket seller list'); select.value = seller.value;\\n    const enabled = document.querySelector(\\\"#ec-ticket-setup [name=\\\\\\\"tickets_enabled\\\\\\\"]\\\"); if (!enabled.checked) enabled.click(); })()\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_quantity\\\"]\", \"value\": \"5\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_types[0][name]\\\"]\", \"value\": \"GA\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_types[0][price]\\\"]\", \"value\": \"0\"}, {\"kind\": \"click\", \"selector\": \"#ec-ticket-setup button:has-text(\\\"Save tickets\\\")\"}, {\"kind\": \"waitFor\", \"selector\": \".notice-success, .notice-error, #error-page\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: ([...document.querySelectorAll('#ec-ticket-setup input:invalid')].map(el => el.validationMessage).join(' ') || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"zero-price\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"zero-price\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "negative-price"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=setup\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"selector\": \"#ec-ticket-setup\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const select = document.querySelector(\\\"#ec-ticket-setup [name=\\\\\\\"ticket_seller\\\\\\\"]\\\");\\n    const seller = [...select.options].find(o => o.textContent.includes(\\\"Signal Room Fixture\\\"));\\n    if (!seller) throw Error('Venue missing from ticket seller list'); select.value = seller.value;\\n    const enabled = document.querySelector(\\\"#ec-ticket-setup [name=\\\\\\\"tickets_enabled\\\\\\\"]\\\"); if (!enabled.checked) enabled.click(); })()\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_quantity\\\"]\", \"value\": \"5\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_types[0][name]\\\"]\", \"value\": \"GA\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_types[0][price]\\\"]\", \"value\": \"-1\"}, {\"kind\": \"click\", \"selector\": \"#ec-ticket-setup button:has-text(\\\"Save tickets\\\")\"}, {\"kind\": \"waitFor\", \"selector\": \"#ec-ticket-setup input:invalid\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: ([...document.querySelectorAll('#ec-ticket-setup input:invalid')].map(el => el.validationMessage).join(' ') || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"negative-price\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"negative-price\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "zero-quantity"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=setup\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"selector\": \"#ec-ticket-setup\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const select = document.querySelector(\\\"#ec-ticket-setup [name=\\\\\\\"ticket_seller\\\\\\\"]\\\");\\n    const seller = [...select.options].find(o => o.textContent.includes(\\\"Signal Room Fixture\\\"));\\n    if (!seller) throw Error('Venue missing from ticket seller list'); select.value = seller.value;\\n    const enabled = document.querySelector(\\\"#ec-ticket-setup [name=\\\\\\\"tickets_enabled\\\\\\\"]\\\"); if (!enabled.checked) enabled.click(); })()\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_quantity\\\"]\", \"value\": \"0\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_types[0][name]\\\"]\", \"value\": \"GA\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_types[0][price]\\\"]\", \"value\": \"20\"}, {\"kind\": \"click\", \"selector\": \"#ec-ticket-setup button:has-text(\\\"Save tickets\\\")\"}, {\"kind\": \"waitFor\", \"selector\": \".notice-success, .notice-error, #error-page\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: ([...document.querySelectorAll('#ec-ticket-setup input:invalid')].map(el => el.validationMessage).join(' ') || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"zero-quantity\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"zero-quantity\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "configure-tickets"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=setup\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"selector\": \"#ec-ticket-setup\", \"timeout\": \"30s\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_types[1][name]\\\"]\", \"value\": \"VIP\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_types[1][price]\\\"]\", \"value\": \"40\"}, {\"kind\": \"click\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_types[1][hidden]\\\"]\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_codes[0][code]\\\"]\", \"value\": \"SIGNAL25\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_codes[0][value]\\\"]\", \"value\": \"25\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_codes[0][max_uses]\\\"]\", \"value\": \"2\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const select = document.querySelector(\\\"#ec-ticket-setup [name=\\\\\\\"ticket_seller\\\\\\\"]\\\");\\n    const seller = [...select.options].find(o => o.textContent.includes(\\\"Signal Room Fixture\\\"));\\n    if (!seller) throw Error('Venue missing from ticket seller list'); select.value = seller.value;\\n    const enabled = document.querySelector(\\\"#ec-ticket-setup [name=\\\\\\\"tickets_enabled\\\\\\\"]\\\"); if (!enabled.checked) enabled.click(); })()\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_quantity\\\"]\", \"value\": \"5\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_types[0][name]\\\"]\", \"value\": \"GA\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_types[0][price]\\\"]\", \"value\": \"20\"}, {\"kind\": \"click\", \"selector\": \"#ec-ticket-setup button:has-text(\\\"Save tickets\\\")\"}, {\"kind\": \"waitFor\", \"selector\": \".notice-success:has-text(\\\"Tickets saved\\\")\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"offer-saved\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"06-configured\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "door-buyer-pays"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=show\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const send = window.fetch.bind(window);\\nwindow.fetch = async (...args) => {\\n  const response = await send(...args);\\n  if (!String(args[0].url || args[0]).includes('/events/tickets/checkout') || !response.ok) return response;\\n  const result = await response.clone().json();\\n  const stripe = new URL(result.checkout_url);\\n  if (stripe.origin !== 'https://checkout.stripe.com' || !/^\\\\/c\\\\/pay\\\\/cs_ticket_night_\\\\d+$/.test(stripe.pathname)) return response;\\n  location.assign('http://shop.extrachill.com/?venue_selling=checkout&session=' + stripe.pathname.split('/').pop());\\n  // Navigation is now in progress; don't let product JS go to the live host.\\n  return new Promise(() => {});\\n}; })()\"}, {\"kind\": \"click\", \"selector\": \"details:has([data-ticket-checkout]) summary\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"[data-ticket-checkout]\\\").closest(\\\"details\\\").innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"door-offer\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"fill\", \"selector\": \"[data-ticket-checkout] [name=name]\", \"value\": \"Door Buyer\"}, {\"kind\": \"fill\", \"selector\": \"[data-ticket-checkout] [name=email]\", \"value\": \"door-signal-buyer@example.test\"}, {\"kind\": \"click\", \"selector\": \"[data-ticket-checkout] [name=terms_accepted]\"}, {\"kind\": \"fill\", \"selector\": \"[data-ticket-checkout] [name=quantity]\", \"value\": \"0\"}, {\"kind\": \"click\", \"selector\": \"[data-ticket-checkout] button[type=submit]\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"[data-ticket-checkout] [name=quantity]\\\").validationMessage).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"door-invalid-quantity\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"fill\", \"selector\": \"[data-ticket-checkout] [name=quantity]\", \"value\": \"1\"}, {\"kind\": \"click\", \"selector\": \"[data-ticket-checkout] button[type=submit]\"}, {\"kind\": \"waitFor\", \"selector\": \"button:has-text(\\\"Pay test order\\\")\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"door-total\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"click\", \"selector\": \"button:has-text(\\\"Pay test order\\\")\"}, {\"kind\": \"waitFor\", \"selector\": \"text=Your tickets are on the way\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"door-return\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"07-door-bought\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "refund-buyer-pays"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=show\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const send = window.fetch.bind(window);\\nwindow.fetch = async (...args) => {\\n  const response = await send(...args);\\n  if (!String(args[0].url || args[0]).includes('/events/tickets/checkout') || !response.ok) return response;\\n  const result = await response.clone().json();\\n  const stripe = new URL(result.checkout_url);\\n  if (stripe.origin !== 'https://checkout.stripe.com' || !/^\\\\/c\\\\/pay\\\\/cs_ticket_night_\\\\d+$/.test(stripe.pathname)) return response;\\n  location.assign('http://shop.extrachill.com/?venue_selling=checkout&session=' + stripe.pathname.split('/').pop());\\n  // Navigation is now in progress; don't let product JS go to the live host.\\n  return new Promise(() => {});\\n}; })()\"}, {\"kind\": \"click\", \"selector\": \"details:has([data-ticket-checkout]) summary\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"[data-ticket-checkout]\\\").closest(\\\"details\\\").innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"refund-offer\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"fill\", \"selector\": \"[data-ticket-checkout] [name=name]\", \"value\": \"Refund Buyer\"}, {\"kind\": \"fill\", \"selector\": \"[data-ticket-checkout] [name=email]\", \"value\": \"refund-signal-buyer@example.test\"}, {\"kind\": \"click\", \"selector\": \"[data-ticket-checkout] [name=terms_accepted]\"}, {\"kind\": \"fill\", \"selector\": \"[data-ticket-checkout] [name=quantity]\", \"value\": \"0\"}, {\"kind\": \"click\", \"selector\": \"[data-ticket-checkout] button[type=submit]\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"[data-ticket-checkout] [name=quantity]\\\").validationMessage).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"refund-invalid-quantity\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"fill\", \"selector\": \"[data-ticket-checkout] [name=quantity]\", \"value\": \"1\"}, {\"kind\": \"click\", \"selector\": \"[data-ticket-checkout] button[type=submit]\"}, {\"kind\": \"waitFor\", \"selector\": \"button:has-text(\\\"Pay test order\\\")\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"refund-total\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"click\", \"selector\": \"button:has-text(\\\"Pay test order\\\")\"}, {\"kind\": \"waitFor\", \"selector\": \"text=Your tickets are on the way\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"refund-return\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"07-refund-bought\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "seller-sees-sales"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=settings\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"selector\": \"h3:has-text(\\\"First Sale at Signal Room\\\")\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const end = Date.now() + 45000; while (document.querySelector('[data-sales-totals=\\\"loading\\\"]') && Date.now() < end) await new Promise(r => setTimeout(r, 250)); })()\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: ([...document.querySelectorAll(\\\"h3\\\")].find(h => h.innerText.includes(\\\"First Sale at Signal Room\\\")).parentElement.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"sales\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"08-sales\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "cannot-disable-with-sales"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=setup\", \"waitFor\": \"load\"}, {\"kind\": \"click\", \"selector\": \"#ec-ticket-setup [name=\\\"tickets_enabled\\\"]\"}, {\"kind\": \"click\", \"selector\": \"#ec-ticket-setup button:has-text(\\\"Save tickets\\\")\"}, {\"kind\": \"waitFor\", \"selector\": \".notice-success, .notice-error, #error-page\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"disable-with-sales\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"09-sales-outstanding\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "edit-price-after-sale"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=setup\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const select = document.querySelector(\\\"#ec-ticket-setup [name=\\\\\\\"ticket_seller\\\\\\\"]\\\");\\n    const seller = [...select.options].find(o => o.textContent.includes(\\\"Signal Room Fixture\\\"));\\n    if (!seller) throw Error('Venue missing from ticket seller list'); select.value = seller.value;\\n    const enabled = document.querySelector(\\\"#ec-ticket-setup [name=\\\\\\\"tickets_enabled\\\\\\\"]\\\"); if (!enabled.checked) enabled.click(); })()\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_quantity\\\"]\", \"value\": \"5\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_types[0][name]\\\"]\", \"value\": \"GA\"}, {\"kind\": \"fill\", \"selector\": \"#ec-ticket-setup [name=\\\"ticket_types[0][price]\\\"]\", \"value\": \"22\"}, {\"kind\": \"click\", \"selector\": \"#ec-ticket-setup button:has-text(\\\"Save tickets\\\")\"}, {\"kind\": \"waitFor\", \"selector\": \".notice-success:has-text(\\\"Tickets saved\\\")\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"edit-price\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "member-denied-finances"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "auth=wordpress-admin",
+        "auth-user-id=26032",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=settings\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"selector\": \"text=Only people who manage\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector('.ec-venue-settings__shell').innerText +\\n       '\\\\nRefund controls: ' + document.querySelectorAll('.ec-venue-settings__shell button.button-danger').length).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"member-finances\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"10-member-finances\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "phone-check-in"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=390x844",
+        "is-mobile=true",
+        "has-touch=true",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=door\", \"waitFor\": \"load\"}, {\"kind\": \"click\", \"selector\": \"tr:has-text(\\\"Door Buyer\\\") .ec-door-list__redeem, li:has-text(\\\"Door Buyer\\\") .ec-door-list__redeem\"}, {\"kind\": \"waitFor\", \"selector\": \"[data-door-count=all][data-in=\\\"1\\\"]\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"[data-door-count=all]\\\").innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"door-count\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"11-door\"}]"
+      ]
+    },
+    {
+      "command": "wordpress.browser-actions",
+      "allowFailure": true,
+      "metadata": {
+        "kind": "journey-browser-step",
+        "step": "refund-other-buyer"
+      },
+      "args": [
+        "url=http://events.extrachill.com/",
+        "route-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "allow-host=auth.extrachill.com,events.extrachill.com,shop.extrachill.com,community.extrachill.com,extrachill.com",
+        "network-policy=block",
+        "step-timeout=90s",
+        "timeout=360s",
+        "capture=steps,console,errors,network,screenshot",
+        "viewport=1280x900",
+        "steps-json=[{\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/login/\", \"waitFor\": \"load\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { if (document.body.classList.contains('logged-in')) return;\\n      const end = Date.now() + 30000;\\n      while (!document.querySelector('#loginform') && Date.now() < end) await new Promise(r => setTimeout(r, 150));\\n      const form = document.querySelector('#loginform');\\n      if (!form) throw Error('Login form did not appear');\\n      for (const [selector, value] of [['#user_login', \\\"venue-starts-selling@example.test\\\"], ['#user_pass', \\\"fixture-signal-room-passphrase\\\"]]) {\\n        const input = form.querySelector(selector);\\n        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(input, value);\\n        input.dispatchEvent(new Event('input', {bubbles:true}));\\n      }\\n      form.querySelector('[type=submit]').click(); })()\"}, {\"kind\": \"waitFor\", \"selector\": \"body.logged-in\", \"timeout\": \"60s\"}, {\"kind\": \"navigate\", \"url\": \"http://events.extrachill.com/?venue_selling=settings\", \"waitFor\": \"load\"}, {\"kind\": \"waitFor\", \"selector\": \"tr:has-text(\\\"Refund Buyer\\\")\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { window.confirm = () => true; })()\"}, {\"kind\": \"click\", \"selector\": \"tr:has-text(\\\"Refund Buyer\\\") button:has-text(\\\"Refund\\\")\"}, {\"kind\": \"waitFor\", \"selector\": \"tr:has-text(\\\"Refund Buyer\\\"):has-text(\\\"Refunded\\\")\", \"timeout\": \"30s\"}, {\"kind\": \"evaluate\", \"expression\": \"(async () => { const value = {text: (document.querySelector(\\\"main\\\")?.innerText || document.body.innerText).trim().slice(0, 3500), path: location.pathname};const r = await fetch(\\\"/?venue_selling=observe\\\", {method:\\\"POST\\\", body:JSON.stringify({label:\\\"refund\\\",value})}); if (!r.ok) throw Error(\\\"Evidence sink failed\\\"); })()\"}, {\"kind\": \"screenshot\", \"name\": \"12-refund\"}]"
+      ]
+    }
+  ]
+}

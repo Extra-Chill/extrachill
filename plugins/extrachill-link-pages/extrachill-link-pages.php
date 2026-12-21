@@ -3,21 +3,21 @@
  * Plugin Name: Extra Chill Link Pages
  * Plugin URI: https://extrachill.com
  * Description: Owner-neutral Link Page storage and operation runtime for the Extra Chill network.
- * Version: 0.36.0
+ * Version: 0.37.6
  * Author: Extra Chill
  * Author URI: https://extrachill.com
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  * Text Domain: extrachill-link-pages
  * Requires at least: 6.5
- * Requires PHP: 8.3
+ * Requires PHP: 8.4
  *
  * @package ExtraChillLinkPages
  */
 
 defined( 'ABSPATH' ) || exit;
 
-defined( 'EXTRACHILL_LINK_PAGES_VERSION' ) || define( 'EXTRACHILL_LINK_PAGES_VERSION', '0.36.0' );
+defined( 'EXTRACHILL_LINK_PAGES_VERSION' ) || define( 'EXTRACHILL_LINK_PAGES_VERSION', '0.37.6' );
 defined( 'EXTRACHILL_LINK_PAGES_PLUGIN_FILE' ) || define( 'EXTRACHILL_LINK_PAGES_PLUGIN_FILE', __FILE__ );
 defined( 'EXTRACHILL_LINK_PAGES_PLUGIN_DIR' ) || define( 'EXTRACHILL_LINK_PAGES_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 defined( 'EXTRACHILL_LINK_PAGES_PLUGIN_BASENAME' ) || define( 'EXTRACHILL_LINK_PAGES_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
@@ -708,28 +708,8 @@ function ec_link_pages_runtime_function_contract() {
 			'required' => 2,
 			'total'    => 2,
 		),
-		'ec_sanitize_link_page_section_source_config'    => array(
-			'required' => 2,
-			'total'    => 2,
-		),
 		'ec_invoke_link_page_section_source_callback'    => array(
 			'required' => 2,
-			'total'    => 2,
-		),
-		'ec_sanitize_link_page_section_source_links'     => array(
-			'required' => 2,
-			'total'    => 2,
-		),
-		'ec_refresh_link_page_section'                   => array(
-			'required' => 2,
-			'total'    => 2,
-		),
-		'ec_refresh_link_page_section_locked'            => array(
-			'required' => 2,
-			'total'    => 2,
-		),
-		'ec_refresh_link_page_sections_for_source'       => array(
-			'required' => 1,
 			'total'    => 2,
 		),
 		'ec_link_page_layout_editor_configuration'       => array(
@@ -793,91 +773,115 @@ function ec_link_pages_layout_component_contracts() {
 			),
 		),
 		'inc/feed-sections.php' => array(
-			'ec_link_page_feed_sources'          => array(
+			'ec_link_page_feed_sources'               => array(
 				'required' => 0,
 				'total'    => 0,
 			),
-			'ec_register_link_page_feed_sources' => array(
+			'ec_register_link_page_feed_sources'      => array(
 				'required' => 0,
 				'total'    => 0,
 			),
-			'ec_sanitize_link_page_feed_config'  => array(
+			'ec_sanitize_link_page_feed_config'       => array(
 				'required' => 1,
 				'total'    => 1,
 			),
-			'ec_link_page_feed_source_order'     => array(
+			'ec_link_page_feed_source_order'          => array(
 				'required' => 1,
 				'total'    => 1,
 			),
-			'ec_link_page_feed_order'            => array(
+			'ec_link_page_feed_order'                 => array(
 				'required' => 1,
 				'total'    => 1,
 			),
-			'ec_merge_link_page_feed_items'      => array(
+			'ec_merge_link_page_feed_items'           => array(
 				'required' => 1,
 				'total'    => 3,
 			),
-			'ec_render_link_page_feed'           => array(
+			'ec_link_page_toggle_sources'             => array(
+				'required' => 0,
+				'total'    => 0,
+			),
+			'ec_link_page_feed_change_is_toggle_only' => array(
+				'required' => 2,
+				'total'    => 2,
+			),
+			'ec_render_link_page_feed'                => array(
 				'required' => 2,
 				'total'    => 2,
 			),
 		),
 		'inc/tab-abilities.php' => array(
-			'ec_link_page_feed_config_schema'     => array(
+			'ec_link_page_feed_config_schema'         => array(
 				'required' => 0,
 				'total'    => 0,
 			),
-			'ec_link_page_tab_presets'            => array(
+			'ec_link_page_tab_presets'                => array(
 				'required' => 0,
 				'total'    => 0,
 			),
-			'ec_link_page_preset_feed_section'    => array(
+			'ec_link_page_preset_feed_section'        => array(
 				'required' => 2,
 				'total'    => 2,
 			),
-			'ec_seed_link_page_layout'            => array(
+			'ec_seed_link_page_layout'                => array(
 				'required' => 2,
 				'total'    => 2,
 			),
-			'ec_link_page_preset_candidates'      => array(
+			'ec_link_page_preset_candidates'          => array(
 				'required' => 1,
 				'total'    => 2,
 			),
-			'ec_link_page_layout_plan'            => array(
+			'ec_link_page_layout_plan'                => array(
 				'required' => 2,
 				'total'    => 2,
 			),
-			'ec_build_link_page_layout'           => array(
-				'required' => 1,
-				'total'    => 1,
-			),
-			'ec_link_page_tab_ability_specs'      => array(
-				'required' => 0,
-				'total'    => 0,
-			),
-			'ec_can_manage_link_page_tabs'        => array(
-				'required' => 2,
-				'total'    => 2,
-			),
-			'ec_register_link_page_tab_abilities' => array(
-				'required' => 0,
-				'total'    => 0,
-			),
-			'ec_link_page_layout_document'        => array(
+			'ec_build_link_page_layout'               => array(
 				'required' => 1,
 				'total'    => 1,
 			),
-			'ec_run_link_page_tab_ability'        => array(
+			'ec_link_page_tab_ability_specs'          => array(
+				'required' => 0,
+				'total'    => 0,
+			),
+			'ec_can_manage_link_page_tabs'            => array(
 				'required' => 2,
 				'total'    => 2,
 			),
-			'ec_mutate_link_page_layout_locked'   => array(
+			'ec_register_link_page_tab_abilities'     => array(
+				'required' => 0,
+				'total'    => 0,
+			),
+			'ec_link_page_layout_document'            => array(
+				'required' => 1,
+				'total'    => 1,
+			),
+			'ec_run_link_page_tab_ability'            => array(
+				'required' => 2,
+				'total'    => 2,
+			),
+			'ec_mutate_link_page_layout_locked'       => array(
 				'required' => 3,
 				'total'    => 3,
 			),
-			'ec_save_link_page_layout_locked'     => array(
+			'ec_save_link_page_layout_locked'         => array(
 				'required' => 2,
 				'total'    => 2,
+			),
+			'ec_can_manage_link_page_source_sections' => array(
+				'required' => 2,
+				'total'    => 2,
+			),
+			'ec_link_page_source_sections_document'   => array(
+				'required' => 1,
+				'total'    => 2,
+			),
+			'ec_set_link_page_source_section'         => array(
+				'required' => 1,
+				'total'    => 1,
+			),
+			'ec_set_link_page_source_section_locked'  => array(
+				'required' => 4,
+				'total'    => 4,
 			),
 		),
 	);
@@ -949,7 +953,7 @@ $ec_link_pages_public_contract          = $ec_link_pages_subset( array( 'ec_link
 $ec_link_pages_edit_entry_contract      = $ec_link_pages_subset( array( 'ec_get_link_page_edit_endpoints', 'ec_is_link_page_edit_request', 'ec_get_link_page_editor_configuration_for_user', 'ec_register_link_page_editor_configuration_ability', 'ec_enqueue_link_page_edit_shell', 'ec_link_page_edit_allow_route_view', 'ec_link_page_edit_document_title', 'ec_link_page_edit_robots', 'ec_link_page_layout_editor_configuration' ) );
 $ec_link_pages_social_types_contract    = $ec_link_pages_subset( array( 'ec_social_link_types', 'ec_link_page_social_types', 'ec_sanitize_social_links', 'ec_sanitize_link_page_social_links', 'ec_social_link_icon_class', 'ec_social_link_label', 'ec_render_social_links', 'ec_render_link_page_social_links' ) );
 $ec_link_pages_fonts_contract           = $ec_link_pages_subset( array( 'ec_link_page_font_catalog', 'ec_link_page_normalize_font_value', 'ec_link_page_font_stack', 'ec_link_page_google_font_param', 'ec_link_page_google_fonts_url', 'ec_link_page_local_font_face_url', 'ec_link_page_local_fonts_css', 'ec_enqueue_link_page_fonts' ) );
-$ec_link_pages_section_sources_contract = $ec_link_pages_subset( array( 'ec_link_page_section_source_registry', 'ec_register_link_page_section_source', 'ec_can_register_link_page_section_source', 'ec_sanitize_link_page_section_source_config', 'ec_invoke_link_page_section_source_callback', 'ec_sanitize_link_page_section_source_links', 'ec_refresh_link_page_section', 'ec_refresh_link_page_section_locked', 'ec_refresh_link_page_sections_for_source' ) );
+$ec_link_pages_section_sources_contract = $ec_link_pages_subset( array( 'ec_link_page_section_source_registry', 'ec_register_link_page_section_source', 'ec_can_register_link_page_section_source', 'ec_invoke_link_page_section_source_callback' ) );
 
 $ec_link_pages_lifecycle_result = ec_load_link_pages_runtime_component( $ec_link_pages_lifecycle_contract, EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'inc/post-type.php' );
 if ( is_wp_error( $ec_link_pages_lifecycle_result ) ) {

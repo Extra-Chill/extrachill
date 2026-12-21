@@ -1,4 +1,4 @@
-/* global jest, describe, beforeAll, beforeEach, afterEach, test, expect */
+/* global jest, describe, beforeAll, beforeEach, afterEach, test, expect, MouseEvent */
 
 /**
  * External dependencies
@@ -136,6 +136,86 @@ describe( 'Logged-out attendance email step', () => {
 			container.querySelector( 'button' ).click();
 		} );
 		expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+	} );
+
+	test( 'an href-less ticket click opens the existing step once without intercepting navigation', async () => {
+		await act( async () => {
+			root.render( <AttendanceButton { ...props } timing="upcoming" /> );
+		} );
+
+		// Insert after mount to exercise delegation and click a child of the link.
+		const ticket = document.createElement( 'a' );
+		ticket.className = 'ticket-button';
+		ticket.target = '_blank';
+		const label = ticket.appendChild( document.createElement( 'span' ) );
+		container.before( ticket );
+		try {
+			const click = new MouseEvent( 'click', {
+				bubbles: true,
+				cancelable: true,
+			} );
+			const preventDefault = jest.spyOn( click, 'preventDefault' );
+			await act( async () => label.dispatchEvent( click ) );
+			expect( preventDefault ).not.toHaveBeenCalled();
+			expect( click.defaultPrevented ).toBe( false );
+			expect( ticket.hasAttribute( 'href' ) ).toBe( false );
+			expect( ticket.target ).toBe( '_blank' );
+
+			const email = container.querySelector( 'input[type="email"]' );
+			expect( document.activeElement ).not.toBe( email );
+			expect( container.textContent ).toContain( 'Got your tickets?' );
+			expect( apiFetch ).toHaveBeenCalledWith( {
+				url: guest.promptEndpoint,
+				method: 'POST',
+				data: { blog_id: 7, analytics_context: 'ticket_click' },
+			} );
+
+			await act( async () => {
+				typeInto( email, 'guest@example.com' );
+				label.click();
+			} );
+			expect( container.querySelector( 'input[type="email"]' ) ).toBe(
+				email
+			);
+			expect( email.value ).toBe( 'guest@example.com' );
+			expect( apiFetch ).toHaveBeenCalledTimes( 1 );
+
+			await act( async () => {
+				container
+					.querySelector( 'form' )
+					.dispatchEvent(
+						new Event( 'submit', {
+							bubbles: true,
+							cancelable: true,
+						} )
+					);
+			} );
+			expect( apiFetch ).toHaveBeenLastCalledWith( {
+				url: guest.endpoint,
+				method: 'POST',
+				data: {
+					email: 'guest@example.com',
+					digest_opt_in: false,
+					turnstile_response: '',
+					blog_id: 7,
+					analytics_context: 'ticket_click',
+				},
+			} );
+			expect(
+				container.querySelector( '.notice-success' )
+			).not.toBeNull();
+
+			await act( async () =>
+				container.querySelector( 'button' ).click()
+			);
+			await act( async () => label.click() );
+			expect( container.textContent ).not.toContain(
+				'Got your tickets?'
+			);
+			expect( apiFetch ).toHaveBeenCalledTimes( 2 );
+		} finally {
+			ticket.remove();
+		}
 	} );
 
 	test( 'the digest opt-in is unchecked by default and submits false', async () => {

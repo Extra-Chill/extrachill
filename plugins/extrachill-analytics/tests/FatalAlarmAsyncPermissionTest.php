@@ -36,7 +36,6 @@ final class FatalAlarmAsyncPermissionTest extends Extrachill_Analytics_TestCase 
 	 */
 	private function set_depth( int $depth ): void {
 		$property = new ReflectionProperty( FatalRateAlarmTask::class, 'evaluation_depth' );
-		$property->setAccessible( true );
 		$property->setValue( null, $depth );
 	}
 

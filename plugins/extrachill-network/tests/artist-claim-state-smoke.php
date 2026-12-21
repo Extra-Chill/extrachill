@@ -2,7 +2,7 @@
 /**
  * Standalone checks for the shared read-only artist claim state (extrachill#2346).
  *
- * Covers inc/core/artist-claim-state.php: the Events term -> canonical main
+ * Covers the Artist Platform contract: the Events term -> canonical main
  * term -> bound artist_profile chain that extrachill-events resolves
  * in-process and extrachill-artist-platform reuses. Multisite storage is an
  * in-memory store per blog; the real blog-ID contract is loaded.
@@ -103,7 +103,7 @@ function get_post_meta( int $post_id, string $key, bool $single = false ) {
 	return ec_test_store( 'post_meta' )[ $post_id ][ $key ] ?? '';
 }
 
-require_once dirname( __DIR__ ) . '/inc/core/artist-claim-state.php';
+require_once dirname( __DIR__, 2 ) . '/extrachill-artist-platform/contract.php';
 
 const ECT_MAIN   = EC_BLOG_ID_MAIN;
 const ECT_ARTIST = EC_BLOG_ID_ARTIST;
@@ -241,20 +241,19 @@ ec_test_balanced( 'bound profile' );
 
 ec_test_assert( empty( $GLOBALS['ec_test']['invalidated'] ), 'Without artist-platform the read helpers skip cache invalidation.' );
 
-// Locked reads invalidate through artist-platform when it is loaded. Declared
-// conditionally so they are not hoisted above the checks before this point.
-if ( ! function_exists( 'ec_artist_binding_invalidate_term_cache' ) ) {
-	function ec_artist_binding_invalidate_term_cache( $term_id, $main_blog_id ): void {
-		$GLOBALS['ec_test']['invalidated'][] = array( 'term', $term_id, $main_blog_id );
-	}
-	function ec_artist_binding_invalidate_profile_cache( $profile_id, $artist_blog_id ): void {
-		$GLOBALS['ec_test']['invalidated'][] = array( 'profile', $profile_id, $artist_blog_id );
-	}
+// Locked reads must invalidate both sides before reading them.
+function clean_term_cache( $id, $taxonomy ): void {
+	$GLOBALS['ec_test']['invalidated'][] = array( 'term', $id, get_current_blog_id() );
 }
+function clean_post_cache( $id ): void {
+	$GLOBALS['ec_test']['invalidated'][] = array( 'profile', $id, get_current_blog_id() );
+}
+function wp_cache_delete( $id, $group ): void {}
+$GLOBALS['ec_artist_binding_lock'] = true;
 ec_artist_claim_bound_profile_id( 12 );
 ec_test_assert(
 	array( array( 'term', 12, ECT_MAIN ), array( 'profile', 77, ECT_ARTIST ) ) === $GLOBALS['ec_test']['invalidated'],
-	'Read helpers defer to artist-platform cache invalidation when it is loaded.'
+	'Read helpers invalidate the corresponding caches while the binding lock is held.'
 );
 
 fwrite( STDOUT, "ArtistClaimStateTest passed.\n" );

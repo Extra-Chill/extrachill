@@ -31,7 +31,12 @@ $ec_shop_ref       = null === $ec_shop_requested ? null : extrachill_shop_parse_
 $ec_shop_allowed = ( function_exists( 'ec_can_manage_shop' ) && ec_can_manage_shop() )
 	|| ( $ec_shop_ref && true === extrachill_shop_can_manage_seller( get_current_user_id(), $ec_shop_ref ) );
 if ( ! $ec_shop_allowed ) {
-	echo '<div class="notice notice-info"><p>' . esc_html__( 'Shop management is not available for your account.', 'extrachill-shop' ) . '</p></div>';
+	// An artist member without finance access: say why, and who can change it (extrachill#2672).
+	$ec_shop_bandmate = function_exists( 'ec_get_artists_for_user' ) && ! empty( ec_get_artists_for_user( get_current_user_id() ) );
+	$ec_shop_denied   = $ec_shop_bandmate
+		? __( 'Payouts, sales and the Shop are only for artist members with finance access. A manager who has finance access can give it to you in Profile Managers.', 'extrachill-shop' )
+		: __( 'Shop management is not available for your account.', 'extrachill-shop' );
+	echo '<div class="notice notice-info"><p>' . esc_html( $ec_shop_denied ) . '</p></div>';
 	return;
 }
 
@@ -54,6 +59,8 @@ $ec_shop_config = array(
 	'pageUrl'             => esc_url_raw( (string) get_permalink() ),
 	// Shown beside "Connect payouts"; one source of truth in inc/core/legal-documents.php.
 	'sellerAgreementUrl'  => esc_url_raw( extrachill_shop_legal_document( 'seller_agreement', 'url' ) ),
+	'payoutSetupDocsUrl'  => esc_url_raw( extrachill_shop_docs_url( 'connecting-your-payout-account' ) ),
+	'feesDocsUrl'         => esc_url_raw( extrachill_shop_docs_url( 'fees-payouts-and-taxes' ) ),
 	// Fee rates the Seller Agreement promises sellers see before listing: this seller's, overrides included.
 	'fees'                => extrachill_shop_seller_fee_rates(
 		array(

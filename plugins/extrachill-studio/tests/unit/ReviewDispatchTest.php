@@ -192,7 +192,9 @@ class Test_Review_Dispatch extends WP_UnitTestCase {
 		ec_studio_review_dispatch_run( $post_id, $token, $dispatcher );
 
 		// Re-submitted while still pending: no second session.
-		$this->assertSame( 'duplicate', ec_studio_review_dispatch_maybe_schedule( array( 'id' => $post_id ), 'pending', 'pending' ) );
+		$prior_status = ec_studio_review_dispatch_post_status( $post_id );
+		$this->assertSame( 'pending', $prior_status );
+		$this->assertSame( 'duplicate', ec_studio_review_dispatch_maybe_schedule( array( 'id' => $post_id ), 'pending', $prior_status ) );
 		// Running the original event again does not re-dispatch.
 		ec_studio_review_dispatch_run( $post_id, $token, $dispatcher );
 		$this->assertCount( 1, $dispatcher->requests );

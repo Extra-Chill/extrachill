@@ -31,6 +31,9 @@ import { __, sprintf } from '@wordpress/i18n';
  * @param {string}     props.turnstileHtml    Server-rendered Turnstile widget.
  * @param {string}     props.digestCity       City name for the digest opt-in, or ''.
  * @param {string}     props.analyticsContext Optional path attribution.
+ * @param {boolean}    props.autoFocusEmail   Focus the email input when the form opens.
+ * @param {string}     props.label            Optional email label when the offer supplies its own copy.
+ * @param {string}     props.submitLabel      Optional submit button copy.
  * @param {() => void} props.onLogin          Fallback to the login continuation.
  */
 const GuestAttendanceForm = ( {
@@ -40,6 +43,9 @@ const GuestAttendanceForm = ( {
 	turnstileHtml,
 	digestCity,
 	analyticsContext,
+	autoFocusEmail = true,
+	label,
+	submitLabel,
 	onLogin,
 } ) => {
 	const formRef = useRef( null );
@@ -51,7 +57,12 @@ const GuestAttendanceForm = ( {
 	const [ error, setError ] = useState( '' );
 
 	useEffect( () => {
-		emailRef.current?.focus();
+		if ( autoFocusEmail ) {
+			emailRef.current?.focus();
+		}
+	}, [ autoFocusEmail ] );
+
+	useEffect( () => {
 		if ( turnstileHtml && typeof window.ecTurnstileBoot === 'function' ) {
 			window.ecTurnstileBoot();
 		}
@@ -104,7 +115,7 @@ const GuestAttendanceForm = ( {
 		return (
 			<div className="notice notice-success" role="status">
 				{ __(
-					'Check your inbox and tap Confirm, and we will remind you before the show.',
+					'Check your inbox for the show details. Tap Count me in to save the show.',
 					'extrachill-users'
 				) }
 			</div>
@@ -122,10 +133,11 @@ const GuestAttendanceForm = ( {
 			noValidate
 		>
 			<label htmlFor={ emailId }>
-				{ __(
-					'Enter your email and we will remind you before the show.',
-					'extrachill-users'
-				) }
+				{ label ||
+					__(
+						'Enter your email and we will remind you before the show.',
+						'extrachill-users'
+					) }
 			</label>
 			<input
 				ref={ emailRef }
@@ -165,7 +177,7 @@ const GuestAttendanceForm = ( {
 			<button type="submit" className="button-1" disabled={ sending }>
 				{ sending
 					? __( 'Sending…', 'extrachill-users' )
-					: __( 'Remind me', 'extrachill-users' ) }
+					: submitLabel || __( 'Remind me', 'extrachill-users' ) }
 			</button>{ ' ' }
 			<button type="button" className="button-3" onClick={ onLogin }>
 				{ __( 'Log in instead', 'extrachill-users' ) }

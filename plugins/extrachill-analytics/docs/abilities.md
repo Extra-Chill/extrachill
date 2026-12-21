@@ -13,7 +13,7 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Output:** `integer`: Event ID on success, 0 on failure. May return WP_Error on admission/validation failure.
 - **Permission:** `__return_true` (no authentication/capability check); execute-time public event admission still applies.
 - **Exposure:** `show_in_rest`: false. API: `/analytics/click`, `/analytics/impression`. CLI: none found.
-- **Side effects:** Writes an admitted event to the network-wide analytics events table.
+- **Side effects:** Writes an admitted event to the network-wide analytics events table. For server-owned event types with `account_outcome` enabled in [the event registry](../inc/core/event-types.php), a workflow-verified `event_data.user_id` that resolves to an existing account counts as authenticated analytics context even without a visitor cookie. This applies to registration, Local Scene digest subscriptions, guest attendance submission and confirmation, and attendance marks. Bot evidence still takes precedence, and bot-stamped account outcomes carry a `bot_reason`.
 
 ### `extrachill/track-page-view`
 
@@ -55,7 +55,7 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 ### `extrachill/track-event-submission-step`
 
 - **Purpose:** Record a manual event submission funnel step from the browser: `form_start` (no reason) or `submit_blocked` (with a reason). Never carries field values.
-- **Input:** `reason` (string, optional): Client-side blocker. [one of `EC_ANALYTICS_EVENT_SUBMISSION_BLOCKERS`: turnstile_missing, invalid_field:<field>]; `source_url` (string, required): URL of the page with the form. [maxLength 2048].
+- **Input:** `reason` (string, optional): Client-side blocker. [`invalid_field:<fixed field name>`, `turnstile_missing`, `turnstile_refresh_failed`, `turnstile_timeout`, or `turnstile_error:<six-digit code or unknown>`]; `source_url` (string, required): URL of the page with the form. [maxLength 2048].
 - **Output:** `integer`: Event ID on success, 0 on failure. May return WP_Error on admission/validation failure.
 - **Permission:** `__return_true` (no authentication/capability check); execute-time public event admission still applies.
 - **Exposure:** `show_in_rest`: true. API: none found. CLI: none found.
@@ -115,6 +115,17 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Exposure:** `show_in_rest`: false. API: `/analytics/retention`. CLI: `wp extrachill analytics retention`.
 - **Side effects:** May populate the shared report cache; does not mutate source analytics.
 
+### `extrachill/get-signup-cohorts`
+
+- **Purpose:** Report network-wide engagement by UTC signup week and entry path. Web signups are split by registration method (for example `web/google`); artist-origin web signups have a separate funnel within their method.
+- **Input:** `weeks` (integer, 1–52, default 8) includes the current UTC week. Optional `source` matches a registration source or exact entry path.
+- **Output:** `cohorts` contains sizes, D1/D7/D14/D28 active shares (fractions from 0 to 1), counts of email-UTM returners, and per-step `reached`, `not_reached`, and `dropped_here` counts. `biggest_drop_off` ranks the first missed step per signer by absolute count across headline cohorts. Suspect signups have their own `suspect` bucket and are excluded from that ranking.
+- **Permission:** `extrachill_analytics_can_read_reports`. REST exposure is disabled. CLI: `wp extrachill analytics signup-cohorts [--weeks=8] [--source=web/google] [--format=table|json]`.
+
+Activity counts at or beyond each signup-relative threshold; the share stays `null` until the entire signup week could have reached that threshold. A return must be strictly more than 30 minutes after signup and match the account ID or its registration visitor ID. The report excludes bot-stamped events, does not count mail dispatches as engagement, and treats `last_active` as a separate logged-in fallback. Email return counts are based on pageviews with `utm_medium=email`, not email opens or per-recipient clicks.
+
+Cohorts use `user_registered` where available and fall back to the registration event timestamp. Accounts with a stored registration source but no event (including deferred email-only registrations) can still count; without a linked visitor ID, their logged-out returns are not observable. Both signup cohorts and account journeys use `extrachill_analytics_signup_next_steps`. This filter maps paths to ordered, named predicates. An exact entry path takes precedence over the funnel (such as `web/artist`), then the registration source. Predicates receive signup observations and return a UTC Unix timestamp for a reached step, `true` for a reached step without a date, or `false` for a missed step. Both reports stop advancing at the first missed step. The built-in rules combine tracked outcomes with existing first-party records where applicable (such as public forum posts, stored RSVP marks, or contest vote receipts). Milestones may be reached during signup; only returns must clear the session cutoff. The step counts are as observed to date, so a missed step can still be reached later.
+
 ### `extrachill/get-display-preferences`
 
 - **Purpose:** Dark, light and unknown counts and shares for pageviews and unique visitors, overall and by blog. See [display preferences](display-preferences.md).
@@ -140,6 +151,15 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Exposure:** `show_in_rest`: false. API: `/analytics/conversion-map`. CLI: `wp extrachill analytics conversion`.
 - **Side effects:** May populate the shared report cache; does not mutate source analytics.
 
+### `extrachill/get-account-journey`
+
+- **Purpose:** Operator diagnostics for one account. Use aggregate reports for routine reporting.
+- **Input:** Exactly one of `user_id` (positive integer) or `user_login` (string).
+- **Output:** Registration date, source, method, referrer host and trust; earliest retained anonymous pageview, landing and distinct visit days; cross-site session timeline, first notable action, last activity, totals and entry-path milestones. All times are UTC. Sessions split after more than 30 minutes of inactivity and can span sites. `last_active` also considers the account's last-active timestamp, which does not create a session.
+- **Attribution:** Identified events use the account ID. Anonymous events are linked only by the registration cookie; a cookie shared by multiple recorded signups is not stitched. `unattributed` or `no_history` means coverage is missing, not that no visit happened. The `next_step` section uses the same step names, entry-path lookup, and milestone rules as signup cohorts. Sessions describe inactivity gaps; milestone returns use the signup-relative cutoff instead. Milestone values are UTC dates when available, or `null` for pending or undated steps. Use `pending` to identify the first missed step; an undated reached step does not block progress.
+- **Permission:** `manage_network_options` on multisite, `manage_options` on single-site, or local WP-CLI. Not exposed through REST or MCP. CLI: `wp extrachill analytics account-journey <user> [--format=table|json]`.
+- **Privacy:** The main site's WordPress personal-data exporter and eraser cover account-owned events and anonymous events linked by the registration cookie. Export returns event metadata and curated attribution, not raw payloads. Email recipient-hash requests are still handled by the [email analytics exporter and eraser](email-analytics-privacy.md).
+
 ### `extrachill/get-conversion-sources`
 
 - **Purpose:** Rank acquisition sources by distinct converting visitors. First touch is the earliest non-bot pageview in available network history at or before the visitor's first matching conversion, including pageviews before the conversion window. Source precedence is `utm_source`, then normalized `referrer_host`, then `direct`.
@@ -147,6 +167,14 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 - **Output:** Ranked `sources` with distinct visitor counts and query-free `landing_paths`, `totals`, and the UTC `window`. `attempts` counts raw matching non-bot rows, not unique physical submissions or successful outcomes. Rows without a visitor ID count toward attempts only. Identified visitors with no eligible pageview are counted as `direct` with no path and tallied in `visitors_without_first_touch` to distinguish missing history from an observed direct landing. Legacy rows without an `is_bot` stamp are kept. No individual visitor IDs are returned.
 - **Permission:** `extrachill_analytics_can_read_reports`: `manage_options` or `access_studio` capability, or an active `WP_CLI` context.
 - **Exposure:** `show_in_rest`: false. CLI: `wp extrachill analytics conversion-sources form_submit --form=events_submission_form --days=90` (add `--format=json` for the full report).
+
+### `extrachill/get-signup-attribution`
+
+- **Purpose:** Link human registration events to earlier human pageviews on the same first-party visitor ID. The earliest retained pageview across the network wins, even before the registration window. Events in the same second are ordered by event ID. A visit means a distinct UTC day with a pre-signup pageview, not a session.
+- **Input:** `days` (1–364, default 28), `end_days_ago` (default 0), optional exact registration `source`, and `detail` (default false). The rolling UTC bounds filter registration time, not browsing history.
+- **Output:** `groups` and `suspect_groups` group registration events by source and method, with counts, medians, and the top ten first-touch surfaces, referrer classes, and signup pages. `unattributed` means no visitor ID; `no_history` means an ID was present but no earlier eligible pageviews were observed. The visit median excludes missing IDs but includes observed zeros; the time-to-signup median uses only observed first touches. Referrer classes use first-pageview email UTM and host signals: `email-utm`, `internal`, `ai`, `search`, `social`, `other`, or `direct` when no signal was retained. Registration referrers are not substituted for first-touch referrers.
+- **Suspects:** Accounts with a disposable or brand-pattern login and neither earlier browsing nor later observed human activity are counted separately from headline groups. Later activity can match either the account or the signup visitor ID through report execution time. This is a heuristic, not a moderation decision. Attribution coverage totals include suspects, so a suspect without an ID also counts as `unattributed`.
+- **Permission and exposure:** `extrachill_analytics_can_read_reports`; `show_in_rest`: false. CLI: `wp extrachill analytics signup-attribution --days=28 --source=web --format=json`. `--detail` adds individual registration and account IDs, query-free landing and signup URLs, and elapsed seconds. No raw visitor IDs or logins are returned. The report is read-only and uses existing first-party events.
 
 ### `extrachill/get-surface-growth`
 
@@ -193,11 +221,12 @@ Inputs below reflect `input_schema`; fields are optional unless marked required.
 
 ### `extrachill/get-bot-filter-impact`
 
-- **Purpose:** Deterministic guardrail: counts analytics events stamped is_bot:true that nonetheless carry a non-zero logged-in user_id, broken down by event_type — measuring how much authenticated human activity the visitor classifier is filtering out.
+- **Purpose:** Counts bot-flagged events attributed to an account as a guardrail. Separately counts anonymous events flagged `is_bot: true` with `bot_reason: datacenter`.
 - **Input:** `days` (integer, optional): Number of days to look back. 0 for all time. [default 28]; `blog_id` (integer, optional): Filter to a specific blog ID. 0 for all sites. [default 0]; `examples` (integer, optional): Number of example rows to return for spot-checking. 0 to skip. [default 10].
-- **Output:** `object`: Object with by_event_type breakdown, totals, example rows, and the exact UTC window.
+- **Output:** `object`: The existing `by_event_type`, `total_events`, `distinct_users`, and `examples` describe the account guardrail. `datacenter.total_events` and `datacenter.by_event_type` (event type and count) describe anonymous datacenter events under the same site and UTC window filters. Counts are based on persisted flags, not raw nginx logs, and do not reclassify historical events.
 - **Permission:** `extrachill_analytics_can_read_reports`: `manage_options` or `access_studio` capability, or an active `WP_CLI` context.
-- **Exposure:** `show_in_rest`: false. API: none found. CLI: `wp extrachill analytics bot-filter-impact`.
+- **Exposure:** `show_in_rest`: false. API: none found. CLI: `wp extrachill analytics bot-filter-impact` displays the account guardrail; use the ability result for the datacenter breakdown.
+- **Datacenter sources:** WP-Cron on the main site refreshes AWS `ip-ranges.json`, Google Cloud `cloud.json`, and the public Azure `AzureCloud` service tag daily. A failed refresh does not replace the last good network cache; a missing or expired cache adds no bot signal. Requests never fetch the lists. Classification uses `REMOTE_ADDR`, so a deployment behind a trusted proxy must normalize the client IP at the web server. This flag is for analytics only; it does not block requests or store the matched client IP.
 
 ## Funnels, links and experiments
 

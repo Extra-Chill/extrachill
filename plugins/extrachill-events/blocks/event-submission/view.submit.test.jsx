@@ -5,7 +5,17 @@ const successMessage = 'Thanks! We received your submission.';
 const missingContactMessage = 'Name and email are required.';
 const originalFetch = global.fetch;
 
-const submit = async ( { nonce, hasContactFields = false, ok = true } ) => {
+const eventName = 'extrachill:event-submission-step';
+const dispatchSubmit = ( form ) =>
+	form.dispatchEvent( new Event( 'submit', { cancelable: true } ) );
+const settle = async () => {
+	// Flush the refresh, fetch, and response JSON continuations.
+	for ( let i = 0; i < 5; i++ ) {
+		await Promise.resolve();
+	}
+};
+
+const setup = ( { nonce, hasContactFields = false, ok = true } = {} ) => {
 	const contactFields = hasContactFields
 		? `<input name="contact_name" value="Event Submitter" />
 		   <input name="contact_email" value="submitter@example.test" />`
@@ -16,7 +26,7 @@ const submit = async ( { nonce, hasContactFields = false, ok = true } ) => {
 			data-success-message="${ successMessage }"
 			${ nonce ? `data-rest-nonce="${ nonce }"` : '' }>
 			<form class="ec-event-submission__form">
-				<input name="cf-turnstile-response" value="test-token" />
+				<div data-ec-event-turnstile="1" data-sitekey="test-site-key"></div>
 				${ contactFields }
 				<div class="ec-event-submission__status"></div>
 			</form>
@@ -28,16 +38,33 @@ const submit = async ( { nonce, hasContactFields = false, ok = true } ) => {
 				? {}
 				: { code: 'missing_contact', message: missingContactMessage },
 	} );
+	window.turnstile = {
+		render: jest.fn().mockReturnValue( 'test-widget-id' ),
+		reset: jest.fn(),
+	};
 	jest.isolateModules( () => require( './view.js' ) );
 	document.dispatchEvent( new Event( 'DOMContentLoaded' ) );
 	const form = document.querySelector( 'form' );
-	form.dispatchEvent( new Event( 'submit', { cancelable: true } ) );
-	await new Promise( ( resolve ) => setTimeout( resolve, 0 ) );
-	return form.querySelector( '.ec-event-submission__status' );
+	const [ widget, options ] = window.turnstile.render.mock.calls[ 0 ];
+	widget.scrollIntoView = jest.fn();
+	return {
+		form,
+		widget,
+		options,
+		status: form.querySelector( '.ec-event-submission__status' ),
+	};
+};
+
+const submit = async ( args ) => {
+	const { form, options, status } = setup( args );
+	options.callback( 'test-token' );
+	dispatchSubmit( form );
+	await settle();
+	return status;
 };
 
 describe( 'manual event submission funnel', () => {
-	it( 'starts once and records only the first known blocker before each fetch', () => {
+	it( 'starts once and records only the first known blocker before each fetch', async () => {
 		document.body.innerHTML = `
 			<div class="ec-event-submission" data-endpoint="${ endpoint }">
 				<form>
@@ -49,7 +76,6 @@ describe( 'manual event submission funnel', () => {
 			</div>`;
 		const events = [];
 		const record = ( event ) => events.push( event.detail );
-		const eventName = 'extrachill:event-submission-step';
 		document.addEventListener( eventName, record );
 		global.fetch = jest.fn();
 		try {
@@ -67,6 +93,7 @@ describe( 'manual event submission funnel', () => {
 			title.value = 'Private event title';
 			title.dispatchEvent( new Event( 'input', { bubbles: true } ) );
 			button.click();
+			await settle();
 
 			expect( events ).toEqual( [
 				{},
@@ -83,9 +110,113 @@ describe( 'manual event submission funnel', () => {
 } );
 
 describe( 'manual event submission', () => {
+	const record = jest.fn();
 	afterEach( () => {
+		document.removeEventListener( eventName, record );
+		record.mockClear();
+		jest.useRealTimers();
+		delete window.turnstile;
 		global.fetch = originalFetch;
 		document.body.innerHTML = '';
+	} );
+
+	it( 'refreshes a missing token and auto-submits once when verified', async () => {
+		const { form, options, status, widget } = setup();
+		dispatchSubmit( form );
+		dispatchSubmit( form );
+
+		expect( status.textContent ).toBe( 'Verifying…' );
+		expect( window.turnstile.reset ).toHaveBeenCalledTimes( 1 );
+		expect( window.turnstile.reset ).toHaveBeenCalledWith( 'test-widget-id' );
+		expect( global.fetch ).not.toHaveBeenCalled();
+		expect( widget.scrollIntoView ).not.toHaveBeenCalled();
+
+		options.callback( 'fresh-token' );
+		await settle();
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		expect( global.fetch.mock.calls[ 0 ][ 1 ].body.get( 'turnstile_response' ) ).toBe( 'fresh-token' );
+		expect( status.textContent ).toBe( successMessage );
+	} );
+
+	it( 'uses a solved token from the standard response field without a refresh', async () => {
+		const { form, status } = setup();
+		const field = document.createElement( 'input' );
+		field.type = 'hidden';
+		field.name = 'cf-turnstile-response';
+		field.value = 'field-token';
+		form.appendChild( field );
+		dispatchSubmit( form );
+		await settle();
+
+		expect( window.turnstile.reset ).toHaveBeenCalledTimes( 1 );
+		expect( global.fetch ).toHaveBeenCalledTimes( 1 );
+		expect( global.fetch.mock.calls[ 0 ][ 1 ].body.get( 'turnstile_response' ) ).toBe( 'field-token' );
+		expect( status.textContent ).toBe( successMessage );
+		expect( field.value ).toBe( '' );
+	} );
+
+	it( 'reports a failed refresh with its Turnstile error code and scrolls to the widget', async () => {
+		const { form, options, status, widget } = setup();
+		document.addEventListener( eventName, record );
+		dispatchSubmit( form );
+		options[ 'error-callback' ]( '110600' );
+		await settle();
+
+		expect( status.textContent ).toMatch( /security check.*try submitting again/i );
+		expect( status.classList.contains( 'is-error' ) ).toBe( true );
+		expect( record.mock.calls.map( ( [ event ] ) => event.detail ) ).toEqual( [
+			{},
+			{ reason: 'turnstile_error:110600' },
+		] );
+		expect( widget.scrollIntoView ).toHaveBeenCalledWith( { block: 'center' } );
+		expect( form.dataset.submitting ).toBeUndefined();
+		expect( global.fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'ends the wait if Turnstile never responds without auto-submitting on a late callback', async () => {
+		jest.useFakeTimers();
+		const { form, options, status, widget } = setup();
+		document.addEventListener( eventName, record );
+		dispatchSubmit( form );
+		jest.advanceTimersByTime( 15000 );
+		await settle();
+		options.callback( 'late-token' );
+
+		expect( record ).toHaveBeenLastCalledWith( expect.objectContaining( {
+			detail: { reason: 'turnstile_timeout' },
+		} ) );
+		expect( status.classList.contains( 'is-error' ) ).toBe( true );
+		expect( widget.scrollIntoView ).toHaveBeenCalledTimes( 1 );
+		expect( global.fetch ).not.toHaveBeenCalled();
+	} );
+
+	it( 'resets its widget after success and accepts the next show with a fresh token', async () => {
+		const { form, options } = setup();
+		options.callback( 'first-token' );
+		dispatchSubmit( form );
+		await settle();
+		expect( window.turnstile.reset ).toHaveBeenCalledTimes( 1 );
+		expect( window.turnstile.reset ).toHaveBeenCalledWith( 'test-widget-id' );
+
+		options.callback( 'next-token' );
+		dispatchSubmit( form );
+		await settle();
+		expect( global.fetch.mock.calls.map( ( [ , request ] ) =>
+			request.body.get( 'turnstile_response' )
+		) ).toEqual( [ 'first-token', 'next-token' ] );
+		expect( window.turnstile.reset ).toHaveBeenCalledTimes( 2 );
+	} );
+
+	it( 'lets Turnstile refresh expired tokens and never sends the expired token', async () => {
+		const { form, options } = setup();
+		expect( options[ 'refresh-expired' ] ).toBe( 'auto' );
+		options.callback( 'expired-token' );
+		options[ 'expired-callback' ]();
+		dispatchSubmit( form );
+		expect( global.fetch ).not.toHaveBeenCalled();
+		options.callback( 'renewed-token' );
+		await settle();
+		expect( global.fetch.mock.calls[ 0 ][ 1 ].body.get( 'turnstile_response' ) ).toBe( 'renewed-token' );
 	} );
 
 	it( 'sends the REST nonce with same-origin credentials and multipart form data', async () => {

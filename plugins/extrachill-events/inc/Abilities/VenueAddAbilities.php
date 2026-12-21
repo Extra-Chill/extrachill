@@ -102,6 +102,10 @@ class VenueAddAbilities {
 								'type'        => 'string',
 								'description' => 'Venue zip code. Optional.',
 							),
+							'country'        => array(
+								'type'        => 'string',
+								'description' => 'Venue country code. Optional — used for venue identity.',
+							),
 							'website'        => array(
 								'type'        => 'string',
 								'description' => 'Venue homepage URL (may differ from events page URL). Optional.',
@@ -151,6 +155,7 @@ class VenueAddAbilities {
 		$city          = sanitize_text_field( $input['city'] ?? '' );
 		$state         = sanitize_text_field( $input['state'] ?? '' );
 		$zip           = sanitize_text_field( $input['zip'] ?? '' );
+		$country       = sanitize_text_field( $input['country'] ?? '' );
 		$website       = esc_url_raw( $input['website'] ?? '' );
 		$venue_term_id = (int) ( $input['venue_term_id'] ?? 0 );
 		$interval      = sanitize_text_field( $input['interval'] ?? self::DEFAULT_INTERVAL );
@@ -256,6 +261,7 @@ class VenueAddAbilities {
 				'city'    => $city,
 				'state'   => $state,
 				'zip'     => $zip,
+				'country' => $country,
 				'website' => $website,
 			)
 		);
@@ -652,7 +658,7 @@ class VenueAddAbilities {
 	 * reports venue_term_failed.
 	 *
 	 * @param string $name       Venue name.
-	 * @param array  $venue_data Venue evidence: address, city, state, zip, website.
+	 * @param array  $venue_data Venue evidence: address, city, state, zip, country, website.
 	 * @return int|null Term ID, or null when no single venue could be resolved.
 	 */
 	private function ensureVenueTerm( string $name, array $venue_data = array() ): ?int {

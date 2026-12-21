@@ -3,7 +3,7 @@
  * Plugin Name: Extra Chill Studio
  * Plugin URI: https://extrachill.com
  * Description: Internal studio workspace for the Extra Chill team with a team-gated block shell for publishing and AI-assisted workflows.
- * Version: 0.34.0
+ * Version: 0.34.4
  * Author: Chris Huber
  * Author URI: https://chubes.net
  * Requires Plugins: extrachill-users
@@ -12,7 +12,7 @@
  * Text Domain: extrachill-studio
  * Requires at least: 6.9
  * Tested up to: 6.9
- * Requires PHP: 8.3
+ * Requires PHP: 8.4
  * Network: false
  *
  * @package ExtraChillStudio
@@ -23,7 +23,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
-define( 'EXTRACHILL_STUDIO_VERSION', '0.34.0' );
+define( 'EXTRACHILL_STUDIO_VERSION', '0.34.4' );
 define( 'EXTRACHILL_STUDIO_PLUGIN_FILE', __FILE__ );
 define( 'EXTRACHILL_STUDIO_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_STUDIO_PLUGIN_URL', plugin_dir_url( __FILE__ ) );

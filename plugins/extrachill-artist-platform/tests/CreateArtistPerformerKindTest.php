@@ -11,6 +11,9 @@ require_once __DIR__ . '/support/base-test-case.php';
  * Covers explicit Comedy, invalid kinds, and the implicit Music default.
  */
 final class CreateArtistPerformerKindTest extends EC_Artist_Platform_TestCase {
+	/** The plugin runs on the artist blog; exercise it there. */
+	protected $ec_run_on_artist_blog = true;
+
 	/**
 	 * Authenticate as a user who can create artist profiles.
 	 */

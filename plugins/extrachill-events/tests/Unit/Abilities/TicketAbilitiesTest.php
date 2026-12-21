@@ -2,11 +2,23 @@
 /** Plain-PHP ticket lifecycle regression tests using the plugin bootstrap. */
 use ExtraChillEvents\Abilities\TicketAbilities;
 use ExtraChillEvents\Core\RsvpPassesTable;
+use PHPUnit\Framework\TestCase;
 
 require_once dirname( __DIR__, 3 ) . '/inc/core/ticket-checkout.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/page-cache.php';
+require_once dirname( __DIR__, 3 ) . '/inc/core/rsvp-pass-service.php';
 class WP_Term {
 	public $slug = 'lofi';
 }
+// phpcs:ignore Generic.Files.OneObjectStructurePerFile.MultipleFound -- WordPress double for the isolated ticket suite.
+class WP_Post {
+	public $ID            = 10;
+	public $post_status   = 'publish';
+	public $post_password = '';
+}
+// phpcs:ignore Universal.Files.SeparateFunctionsFromOO.Mixed -- WordPress doubles for the isolated ticket suite.
+function is_singular( $type ) { return 'data_machine_events' === $type && isset( $GLOBALS['ticket_share_post'] ); }
+function get_queried_object_id() { return isset( $GLOBALS['ticket_share_post'] ) ? $GLOBALS['ticket_share_post']->ID : 0; }
 function get_term( $id, $taxonomy ) { return 12 === $id ? new WP_Term() : null; }
 function extrachill_events_digest_scope( $scope ) { return array(
 	'entity'   => 'venue_show_updates',
@@ -18,7 +30,11 @@ require_once dirname( __DIR__, 3 ) . '/inc/core/RsvpPassesTable.php';
 require_once dirname( __DIR__, 3 ) . '/inc/Abilities/TicketAbilities.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/priority-boost-service-authority.php';
 require_once dirname( __DIR__, 3 ) . '/inc/core/ticket-service-authority.php';
+require_once dirname( __DIR__, 4 ) . '/extrachill-network/inc/commerce/ticket-service-contract.php';
 
+if ( ! defined( 'OBJECT' ) ) {
+	define( 'OBJECT', 'OBJECT' );
+}
 if ( ! defined( 'ARRAY_A' ) ) {
 	define( 'ARRAY_A', 'ARRAY_A' ); }
 // Network contract double: verified claims on the active request must match a registered target grant.
@@ -44,24 +60,54 @@ function extrachill_events_send_guest_list_pass_email( $id, $email, $code, $name
 	return empty( $GLOBALS['ticket_email_fail'] );
 }
 function datamachine_get_event_timing( int $id ): string { return $GLOBALS['ticket_timing'][ $id ] ?? 'past'; }
+function data_machine_events_parse_event_data( $post ): ?array {
+	return $GLOBALS['ticket_event_data'][ $post->ID ] ?? null;
+}
 function get_post_meta( $id, $key, $single = false ) { return $GLOBALS['ticket_meta'][ $id ][ $key ] ?? ''; }
 function get_post( $id ) { return (object) array(
 	'ID'          => (int) $id,
+	'post_author' => $GLOBALS['ticket_author'] ?? 0,
 	'post_type'   => 'data_machine_events',
-	'post_status' => 'publish',
+	'post_status' => $GLOBALS['ticket_post_status'],
 	'post_title'  => 'Test show',
 ); }
 function get_permalink( $id ) { return 'https://events.test/' . $id; }
+function get_page_by_path( $slug ) { return 'test-show' === $slug ? get_post( 10 ) : null; }
+function number_format_i18n( $number, $decimals = 0 ) { return number_format( $number, $decimals ); }
+function get_post_type( $id ) { return 10 === (int) $id ? 'data_machine_events' : 'post'; }
 function extrachill_events_get_perk_capacity( $id ) { return 3; }
 function ec_get_blog_id( $site ) { return 'events' === $site ? 7 : 8; }
 function ec_get_site_url( $site ) { return 'https://' . $site . '.test'; }
 function get_current_user_id() { return 1; }
-function extrachill_events_user_can_manage_event( $user, $event ) { return false; }
+// Off-site listing purge doubles: Events is blog 7, main and artist are blog 8.
+function get_current_blog_id() { return $GLOBALS['ticket_blog'] ?? 7; }
+function switch_to_blog( $id ) { $GLOBALS['ticket_blog_stack'][] = get_current_blog_id();
+	$GLOBALS['ticket_blog'] = (int) $id; }
+function restore_current_blog() { $GLOBALS['ticket_blog'] = array_pop( $GLOBALS['ticket_blog_stack'] ); }
+function get_the_terms( $id, $taxonomy ) { return $GLOBALS['ticket_event_terms'][ $id ][ $taxonomy ] ?? false; }
+function ec_artist_events_mapping_claims( int $local ) {
+	$GLOBALS['ticket_listing_log'][] = array( 'claims', get_current_blog_id(), $local );
+	return $GLOBALS['ticket_artist_claims'][ $local ] ?? array(); }
+function ec_get_artist_identity( array $by ) { return $GLOBALS['ticket_identities'][ $by['term_id'] ] ?? null; }
+function extrachill_cache_delete_url( $url, $blog_id = 0 ) { $GLOBALS['ticket_listing_log'][] = array( 'delete', $url, $blog_id ? $blog_id : get_current_blog_id() );
+	return 1; }
+function ec_get_link_page_id_for_owner( $reference ) { return $GLOBALS['ticket_link_pages'][ $reference ] ?? 0; }
+function ec_with_link_page_storage_blog( $callback ) { switch_to_blog( 9 );
+	try { return $callback( 9 ); } finally { restore_current_blog(); } }
+function extrachill_events_user_can_manage_event( $user, $event ) { return ! empty( $GLOBALS['ticket_event_manager'] ); }
+function extrachill_events_user_hosts_event( $user, $event ) { return ! empty( $GLOBALS['ticket_event_manager'] ); }
+function user_can( $user, $cap ) { return false; }
+function ec_feature_available( $feature, $user ) { return 'shop' === $feature; }
+function ec_get_artists_for_user( $user ) { return $GLOBALS['ticket_artist_memberships'][ $user ] ?? array(); }
+function ec_can_manage_artist( $user, $artist ) { return in_array( $artist, ec_get_artists_for_user( $user ), true ); }
+// Members own the artist's money unless listed as a bandmate without finance access (extrachill#2672).
+function ec_can_manage_artist_finances( $user, $artist ) { return ec_can_manage_artist( $user, $artist ) && ! in_array( $artist, $GLOBALS['ticket_artist_bandmates'][ $user ] ?? array(), true ); }
 function get_the_title( $id ) { return 'Test show'; }
 foreach ( array(
 	'_n'         => static fn( $one, $many, $n ) => 1 === $n ? $one : $many,
 	'esc_html'   => static fn( $t ) => $t,
 	'esc_html__' => static fn( $t ) => $t,
+	'esc_url'    => static fn( $t ) => $t,
 ) as $name => $impl ) {
 	if ( ! function_exists( $name ) ) {
 		$GLOBALS['ticket_impl'][ $name ] = $impl;
@@ -192,6 +238,10 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 	}
 
 	protected function setUp(): void {
+		$GLOBALS['ticket_author']     = 0;
+		$GLOBALS['ticket_event_manager'] = false;
+		$GLOBALS['ticket_artist_memberships'] = array();
+		$GLOBALS['ticket_artist_bandmates']   = array();
 		$GLOBALS['ticket_request']    = null;
 		$GLOBALS['ticket_claims']     = array();
 		$GLOBALS['ticket_emails']     = array();
@@ -200,6 +250,8 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$GLOBALS['dispute_mail']      = array();
 		$GLOBALS['wpdb']              = new TicketWpdb();
 		$GLOBALS['ticket_timing']     = array( 10 => 'upcoming' );
+		$GLOBALS['ticket_event_data'] = array();
+		$GLOBALS['ticket_post_status'] = 'publish';
 		$GLOBALS['shop_calls']        = array();
 		$GLOBALS['shop_call_args']    = array();
 		$GLOBALS['shop_status']       = array( 'can_receive_payments' => true );
@@ -220,6 +272,117 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 	private function issue( $quantity = 2, $key = 'key', $order = 'cs_123' ) {
 		return RsvpPassesTable::issue_tickets( 10, $quantity, 3, 0, 'Guest', $key, $order, 'pi_123' );
 	}
+	public function test_ticket_metadata_changes_purge_only_the_event(): void {
+		$purged = array();
+		$record = static function ( int $event_id ) use ( &$purged ): void {
+			$purged[] = $event_id;
+		};
+		add_action( 'extrachill_cache_purge_post', $record );
+		try {
+			foreach ( array( 'added_post_meta', 'updated_post_meta', 'deleted_post_meta' ) as $hook ) {
+				$meta_ids = 'deleted_post_meta' === $hook ? array( 123 ) : 123;
+				foreach ( array( TicketAbilities::META_KEY, TicketAbilities::CANCELLED_META ) as $key ) {
+					$purged = array();
+					do_action( $hook, $meta_ids, '10', $key, '1' );
+					$this->assertSame( array( 10 ), $purged, "$hook: $key" );
+				}
+			}
+			$purged = array();
+			do_action( 'updated_post_meta', 123, 10, '_unrelated', '1' );
+			do_action( 'updated_post_meta', 123, 11, TicketAbilities::META_KEY, array() );
+			$this->assertSame( array(), $purged );
+		} finally {
+			remove_action( 'extrachill_cache_purge_post', $record );
+		}
+	}
+
+	public function test_offer_purge_reaches_artist_profiles_and_link_pages(): void {
+		$GLOBALS['ticket_listing_log']  = array();
+		$GLOBALS['ticket_blog_stack']   = array();
+		$GLOBALS['ticket_event_terms']  = array(
+			10 => array(
+				'artist' => array( (object) array( 'term_id' => 51 ) ),
+				'venue'  => array( (object) array( 'term_id' => 12 ) ),
+			),
+		);
+		$GLOBALS['ticket_artist_claims'] = array( 51 => array( 101, 102 ) );
+		$GLOBALS['ticket_identities']    = array(
+			101 => array( 'profile_id' => 31, 'binding_valid' => true, 'permalink' => 'https://artist.test/band/' ),
+			// An unbound canonical claim has no profile to purge.
+			102 => array( 'profile_id' => 32, 'binding_valid' => false, 'permalink' => 'https://artist.test/other/' ),
+		);
+		$GLOBALS['ticket_link_pages']    = array( 'post:8:artist_profile:31' => 41, 'term:7:venue:12' => 42 );
+		$link_purges                     = array();
+		$record                          = static function ( $post_id ) use ( &$link_purges ): void {
+			if ( 9 === get_current_blog_id() ) {
+				$link_purges[] = $post_id;
+			}
+		};
+		add_action( 'extrachill_cache_purge_post', $record );
+		try {
+			do_action( 'extrachill_cache_purge_post', 10 );
+			$this->assertSame(
+				array(
+					array( 'claims', 7, 51 ),
+					array( 'delete', 'https://artist.test/band/', 8 ),
+				),
+				$GLOBALS['ticket_listing_log']
+			);
+			$this->assertSame( array( 41, 42 ), $link_purges, 'Both owners\' Link Pages are purged on their storage site.' );
+			$this->assertSame( 7, get_current_blog_id() );
+
+			// Other posts, and purges on other sites, do not fan out.
+			$GLOBALS['ticket_listing_log'] = array();
+			$link_purges                   = array();
+			do_action( 'extrachill_cache_purge_post', 11 );
+			$GLOBALS['ticket_blog'] = 9;
+			do_action( 'extrachill_cache_purge_post', 10 );
+			$this->assertSame( array(), $GLOBALS['ticket_listing_log'] );
+			$this->assertSame( array( 10 ), $link_purges, 'Only the direct Link Page purge ran.' );
+		} finally {
+			$GLOBALS['ticket_blog'] = 7;
+			unset( $GLOBALS['ticket_event_terms'] );
+			remove_action( 'extrachill_cache_purge_post', $record );
+		}
+	}
+
+	public function test_ticket_inventory_purges_after_committed_changes_only(): void {
+		$GLOBALS['ticket_meta'][10][TicketAbilities::META_KEY]['ticket_quantity'] = 1;
+		$purged = array();
+		$record = function ( int $event_id ) use ( &$purged ): void {
+			$this->assertFalse( $GLOBALS['wpdb']->in_transaction );
+			$this->assertFalse( $GLOBALS['wpdb']->capacity_locked );
+			$this->assertFalse( $GLOBALS['wpdb']->key_locked );
+			$offer    = ( new TicketAbilities() )->offer( array( 'event' => $event_id ) );
+			$purged[] = array( $event_id, $offer['remaining'], $offer['sale_open'] );
+		};
+		add_action( 'extrachill_cache_purge_post', $record );
+		try {
+			$GLOBALS['wpdb']->fail_insert = true;
+			$this->assertInstanceOf( WP_Error::class, RsvpPassesTable::issue_tickets( 10, 2, 0, 0, 'Guest', 'failed', 'cs_failed', 'pi_failed' ) );
+			$this->assertSame( array(), $purged );
+			$this->assertSame( array(), $GLOBALS['wpdb']->rows );
+			$GLOBALS['wpdb']->fail_insert = false;
+
+			$this->assertCount( 1, RsvpPassesTable::issue_tickets( 10, 1, 0, 1, 'Guest', 'key', 'cs_123', 'pi_123' ) );
+			$this->assertCount( 1, RsvpPassesTable::issue_tickets( 10, 1, 0, 1, 'Guest', 'key', 'cs_123', 'pi_123' ) );
+			$this->assertNull( RsvpPassesTable::issue_tickets( 10, 1, 0, 1, 'Guest', 'other', 'cs_other', 'pi_other' ) );
+			$this->assertSame( array( array( 10, 0, false ) ), $purged );
+
+			$this->assertSame( array( 'revoked' => 1 ), RsvpPassesTable::revoke_ticket_order( 'cs_123', 'seller_refund' ) );
+			$this->assertSame( array( 'revoked' => 0 ), RsvpPassesTable::revoke_ticket_order( 'cs_123', 'seller_refund' ) );
+			$this->assertSame( array( array( 10, 0, false ), array( 10, 1, true ) ), $purged );
+
+			$this->assertCount( 1, $this->issue( 1, 'other', 'cs_other' ) );
+			$this->assertSame( array( 'revoked' => 1 ), RsvpPassesTable::revoke_ticket_order( 'cs_other', 'dispute' ) );
+			$this->assertSame( 1, RsvpPassesTable::restore_ticket_order( 'cs_other', 'dispute' )['restored'] );
+			$this->assertSame( 0, RsvpPassesTable::restore_ticket_order( 'cs_other', 'dispute' )['restored'] );
+			$this->assertSame( array( array( 10, 0, false ), array( 10, 1, true ), array( 10, 0, false ), array( 10, 1, true ), array( 10, 0, false ) ), $purged );
+		} finally {
+			remove_action( 'extrachill_cache_purge_post', $record );
+		}
+	}
+
 	public function test_offer_and_defaults(): void {
 		$offer = ( new TicketAbilities() )->offer( array( 'event' => 10 ) );
 		$this->assertSame( 1500, $offer['price_minor'] );
@@ -227,6 +390,134 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( 3, $offer['remaining'] );
 		$this->assertTrue( $offer['sale_open'] );
 		$this->assertFalse( TicketAbilities::settings( 11 )['tickets_enabled'] );
+	}
+	public function test_imported_cancellation_closes_an_in_stock_offer_without_changing_settings(): void {
+		$ability = new TicketAbilities();
+		$input   = array( 'event' => 10 );
+		foreach ( array( 'EventCancelled', 'https://schema.org/EventCancelled' ) as $status ) {
+			$GLOBALS['ticket_event_data'][10] = array( 'eventStatus' => $status );
+			$offer = $ability->offer( $input );
+			$this->assertTrue( $offer['cancelled'] );
+			$this->assertFalse( $offer['enabled'] );
+			$this->assertFalse( $offer['sale_open'] );
+			$this->assertSame( 3, $offer['remaining'] );
+			$this->assertTrue( TicketAbilities::settings( 10 )['tickets_enabled'] );
+			$this->assertSame( '', get_post_meta( 10, TicketAbilities::CANCELLED_META, true ) );
+			$this->assertSame( 'ticket_show_cancelled', TicketAbilities::validate_settings( 10, array( 'tickets_enabled' => true ) )->get_error_code() );
+		}
+
+		$GLOBALS['ticket_event_data'][10] = array( 'eventStatus' => 'EventScheduled' );
+		$offer = $ability->offer( $input );
+		$this->assertFalse( $offer['cancelled'] );
+		$this->assertTrue( $offer['sale_open'] );
+	}
+
+	public function test_calendar_offer_follows_repricing_sellout_and_cancellation(): void {
+		$ability = new TicketAbilities();
+		$input   = array( 'events' => array( 'test-show', 10, 11, 'missing-show' ) );
+		$offer   = array(
+			'url'   => 'https://events.test/10',
+			'state' => 'open',
+			'label' => 'Buy tickets — USD 15.00',
+		);
+		$this->assertSame( array( 'offers' => array( $offer ) ), $ability->calendar_offers( $input ) );
+
+		$GLOBALS['ticket_meta'][10][ TicketAbilities::META_KEY ]['ticket_price_minor'] = 2275;
+		$offer['label'] = 'Buy tickets — USD 22.75';
+		$this->assertSame( array( 'offers' => array( $offer ) ), $ability->calendar_offers( $input ) );
+
+		$this->issue( 3 );
+		$offer['state'] = 'sold_out';
+		$offer['label'] = 'Sold out';
+		$this->assertSame( array( 'offers' => array( $offer ) ), $ability->calendar_offers( $input ) );
+
+		$GLOBALS['ticket_meta'][10][ TicketAbilities::META_KEY ]['tickets_enabled'] = false;
+		$GLOBALS['ticket_meta'][10][ TicketAbilities::CANCELLED_META ]             = '1';
+		$offer['state'] = 'cancelled';
+		$offer['label'] = 'Cancelled';
+		$this->assertSame( array( 'offers' => array( $offer ) ), $ability->calendar_offers( $input ) );
+
+		$GLOBALS['ticket_timing'][10] = 'past';
+		$this->assertSame( array( 'offers' => array() ), $ability->calendar_offers( $input ) );
+		$GLOBALS['ticket_timing'][10] = 'upcoming';
+
+		$GLOBALS['ticket_post_status'] = 'draft';
+		$this->assertSame( array( 'offers' => array() ), $ability->calendar_offers( $input ) );
+	}
+
+	public function test_calendar_offer_reports_an_imported_cancellation_without_a_buy_label(): void {
+		$ability = new TicketAbilities();
+		$GLOBALS['ticket_event_data'][10] = array( 'eventStatus' => 'https://schema.org/EventCancelled' );
+		$this->assertSame(
+			array( 'offers' => array( array( 'url' => 'https://events.test/10', 'state' => 'cancelled', 'label' => 'Cancelled' ) ) ),
+			$ability->calendar_offers( array( 'events' => array( 10 ) ) )
+		);
+
+		// A show that never sold native tickets gets no ticket state from Extra Chill.
+		$GLOBALS['ticket_meta'][10][ TicketAbilities::META_KEY ]['tickets_enabled'] = false;
+		$this->assertSame( array( 'offers' => array() ), $ability->calendar_offers( array( 'events' => array( 10 ) ) ) );
+	}
+
+	public function test_calendar_offer_uses_only_available_public_tiers(): void {
+		$this->tiered();
+		$ability = new TicketAbilities();
+		$input   = array( 'events' => array( 10 ) );
+		$this->assertSame( 'Buy tickets from USD 10.00', $ability->calendar_offers( $input )['offers'][0]['label'] );
+
+		RsvpPassesTable::issue_tickets( 10, 1, 3, 0, 'Guest', 'early', 'cs_early', 'pi_early', 'early-bird' );
+		$this->assertSame( 'Buy tickets — USD 15.00', $ability->calendar_offers( $input )['offers'][0]['label'] );
+
+		$GLOBALS['ticket_timing'][10] = 'past';
+		$this->assertSame( array( 'offers' => array() ), $ability->calendar_offers( $input ) );
+	}
+
+	public function test_share_description_tracks_native_ticket_changes(): void {
+		$GLOBALS['ticket_share_post']        = new WP_Post();
+		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => 'extrachill/get-calendar-ticket-offers' === $name
+			? new class() {
+				public function execute( array $input ) {
+					TestCase::assertSame( array( 'events' => array( 10 ) ), $input );
+					return ( new TicketAbilities() )->calendar_offers( $input );
+				}
+			}
+			: null;
+
+		$data = array(
+			'og:title'       => 'Test show',
+			'og:url'         => 'https://events.test/10',
+			'og:image'       => 'https://events.test/flyer.jpg',
+			'og:description' => 'A night of live music.',
+		);
+
+		$share_data = static fn() => apply_filters( 'extrachill_seo_open_graph_data', $data );
+		$settings   = &$GLOBALS['ticket_meta'][10][ TicketAbilities::META_KEY ];
+
+		try {
+			$this->assertSame( array_replace( $data, array( 'og:description' => 'Buy tickets — USD 15.00. A night of live music.' ) ), $share_data() );
+			$settings['ticket_price_minor'] = 3025;
+			$this->assertSame( 'Buy tickets — USD 30.25. A night of live music.', $share_data()['og:description'] );
+
+			$this->tiered();
+			$this->assertSame( 'Buy tickets from USD 10.00. A night of live music.', $share_data()['og:description'] );
+			unset( $settings['ticket_types'] );
+
+			$GLOBALS['ticket_timing'][10] = 'past';
+			$this->assertSame( $data, $share_data(), 'A finished show keeps its plain description.' );
+			$GLOBALS['ticket_timing'][10] = 'upcoming';
+
+			$this->issue( 3 );
+			$this->assertSame( 'Sold out. A night of live music.', $share_data()['og:description'] );
+
+			$settings['tickets_enabled'] = false;
+			$this->assertSame( $data, $share_data(), 'Turning tickets off is not cancellation.' );
+			$GLOBALS['ticket_meta'][10][ TicketAbilities::CANCELLED_META ] = '1';
+			$this->assertSame( 'Cancelled. A night of live music.', $share_data()['og:description'] );
+
+			$GLOBALS['ticket_share_post'] = null;
+			$this->assertSame( $data, $share_data(), 'Other pages are untouched.' );
+		} finally {
+			unset( $GLOBALS['ticket_share_post'], $GLOBALS['ec_test_ability_resolver'] );
+		}
 	}
 	public function test_output_reports_a_missing_seller_as_null_and_keeps_input_strict(): void {
 		$unset = TicketAbilities::output_settings( TicketAbilities::settings( 11 ) );
@@ -262,6 +553,80 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 			),
 		) )->get_error_code() );
 	}
+	public function test_artist_can_open_sales_on_their_published_submission(): void {
+		$GLOBALS['ticket_author'] = 1;
+		$GLOBALS['ticket_artist_memberships'] = array( 1 => array( 21 ) );
+		$GLOBALS['ticket_meta'][11]['_datamachine_submitted_by'] = '1';
+		$seller = array( 'type' => 'artist', 'id' => 21 );
+		$input  = array( 'event' => '11', 'ticket_seller' => $seller, 'tickets_enabled' => true, 'ticket_price_minor' => 1500 );
+
+		$this->assertTrue( TicketAbilities::can_set_up_as_artist( 1, 11 ) );
+		$this->assertFalse( extrachill_events_user_can_manage_event( 1, 11 ) );
+		$this->assertFalse( TicketAbilities::is_artist_ticket_update( 1, 11, $input + array( 'capacity' => 8 ) ) );
+		$settings = TicketAbilities::validate_settings( 11, $input );
+		$this->assertIsArray( $settings );
+		$this->assertSame( $seller, TicketAbilities::output_settings( $settings )['ticket_seller'] );
+		$this->assertContains( 'artist', TicketAbilities::fields()['ticket_seller']['properties']['type']['enum'] );
+		$this->assertSame( $seller, $GLOBALS['shop_calls'][0][3]['input']['seller'] );
+
+		$GLOBALS['shop_status'] = array( 'can_receive_payments' => false );
+		$this->assertSame( 'ticket_seller_payments_unavailable', TicketAbilities::validate_settings( 11, $input )->get_error_code() );
+	}
+
+	public function test_artist_ticket_setup_cannot_take_over_unrelated_events_or_sellers(): void {
+		$GLOBALS['ticket_author'] = 1;
+		$GLOBALS['ticket_artist_memberships'] = array( 1 => array( 21 ) );
+		$GLOBALS['ticket_meta'][11]['_datamachine_submitted_by'] = '1';
+		$this->assertFalse( TicketAbilities::can_set_up_as_artist( 1, 10 ), 'Authorship without a submission is not enough.' );
+		$GLOBALS['ticket_meta'][10]['_datamachine_submitted_by'] = '1';
+		$this->assertFalse( TicketAbilities::can_set_up_as_artist( 1, 10 ), 'An existing venue offer is not theirs to change.' );
+		$GLOBALS['ticket_post_status'] = 'pending';
+		$this->assertFalse( TicketAbilities::can_set_up_as_artist( 1, 11 ) );
+		$GLOBALS['ticket_post_status'] = 'publish';
+		$this->assertFalse( TicketAbilities::can_set_up_as_artist( 0, 11 ) );
+		$this->assertSame( 'ticket_seller_forbidden', TicketAbilities::validate_settings( 11, array( 'ticket_seller' => array( 'type' => 'venue', 'id' => 2 ) ) )->get_error_code() );
+		$this->assertSame( 'ticket_seller_forbidden', TicketAbilities::validate_settings( 11, array( 'ticket_seller' => array( 'type' => 'artist', 'id' => 22 ) ) )->get_error_code() );
+		$GLOBALS['ticket_event_manager'] = true;
+		$GLOBALS['ticket_meta'][11][ TicketAbilities::META_KEY ] = array( 'ticket_seller' => array( 'type' => 'artist', 'id' => 22 ) );
+		$this->assertSame( 'ticket_seller_forbidden', TicketAbilities::validate_settings( 11, array( 'ticket_quantity' => 5 ) )->get_error_code() );
+		$this->assertSame( array(), $GLOBALS['shop_calls'] );
+	}
+
+	/** extrachill#2672: membership edits the show; selling as the artist needs finance access. */
+	public function test_bandmate_without_finance_access_cannot_sell_as_the_artist(): void {
+		$GLOBALS['ticket_author'] = 1;
+		$GLOBALS['ticket_meta'][11]['_datamachine_submitted_by'] = '1';
+		$seller = array( 'type' => 'artist', 'id' => 21 );
+		$input  = array( 'event' => '11', 'ticket_seller' => $seller, 'tickets_enabled' => true, 'ticket_price_minor' => 1500 );
+
+		// Bandmate: an active member of artist 21 without finance access.
+		$GLOBALS['ticket_artist_memberships'] = array( 1 => array( 21 ) );
+		$GLOBALS['ticket_artist_bandmates']   = array( 1 => array( 21 ) );
+		$this->assertTrue( ec_can_manage_artist( 1, 21 ), 'The bandmate is still a profile manager.' );
+		$this->assertFalse( TicketAbilities::can_manage_artist_seller( 1, 21 ) );
+		$this->assertSame( array(), TicketAbilities::artist_sellers( 1 ), 'The artist is not offered as a seller.' );
+		$this->assertFalse( TicketAbilities::can_set_up_as_artist( 1, 11 ) );
+		$this->assertFalse( TicketAbilities::is_artist_ticket_update( 1, 11, $input ) );
+		$this->assertSame( 'ticket_seller_forbidden', TicketAbilities::validate_settings( 11, $input )->get_error_code(), 'The bandmate cannot sell as the artist.' );
+		// Even as the show's manager, the bandmate cannot pick the artist or change its offer.
+		$GLOBALS['ticket_event_manager'] = true;
+		$this->assertSame( 'ticket_seller_forbidden', TicketAbilities::validate_settings( 11, $input )->get_error_code() );
+		$GLOBALS['ticket_meta'][11][ TicketAbilities::META_KEY ] = array( 'tickets_enabled' => true, 'ticket_price_minor' => 1500, 'ticket_seller' => $seller );
+		$this->assertSame( 'ticket_seller_forbidden', TicketAbilities::validate_settings( 11, array( 'ticket_price_minor' => 100 ) )->get_error_code(), 'The bandmate cannot change the artist-sold offer.' );
+		$this->assertSame( array(), $GLOBALS['shop_calls'] );
+
+		// Owner, or a member the owner gave finance access: may sell as and change the artist offer.
+		$GLOBALS['ticket_artist_bandmates'] = array();
+		$this->assertTrue( TicketAbilities::can_manage_artist_seller( 1, 21 ) );
+		$this->assertTrue( TicketAbilities::can_set_up_as_artist( 1, 11 ) );
+		$this->assertIsArray( TicketAbilities::validate_settings( 11, array( 'ticket_price_minor' => 100 ) ) );
+		$this->assertIsArray( TicketAbilities::validate_settings( 11, $input ) );
+
+		// An outsider, and nobody logged in, never qualify.
+		$this->assertFalse( TicketAbilities::can_manage_artist_seller( 2, 21 ) );
+		$this->assertFalse( TicketAbilities::can_manage_artist_seller( 0, 21 ) );
+	}
+
 	private function off_sale(): array {
 		$GLOBALS['ticket_meta'][10]['_extrachill_ticket_offer']['tickets_enabled'] = false;
 		return array( 'tickets_enabled' => true );
@@ -326,6 +691,33 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$this->off_sale();
 		$this->assertFalse( TicketAbilities::validate_settings( 10, array( 'ticket_price_minor' => 2000 ) )['tickets_enabled'] );
 		$this->assertSame( array(), $GLOBALS['shop_calls'] );
+	}
+	public function test_turning_sales_off_with_paid_tickets_needs_confirmation(): void {
+		$this->issue();
+		$error = TicketAbilities::validate_settings( 10, array( 'tickets_enabled' => false ) );
+		$this->assertSame( 'ticket_sales_outstanding', $error->get_error_code() );
+		$this->assertSame( 409, $error->get_error_data()['status'] );
+		$this->assertSame( 2, $error->get_error_data()['paid_tickets'] );
+		foreach ( array( '2 paid tickets', 'keeps them valid', 'refunds nobody', 'stops new sales', 'refund buyers' ) as $copy ) {
+			$this->assertStringContainsString( $copy, $error->get_error_message() );
+		}
+
+		$settings = TicketAbilities::validate_settings( 10, array(
+			'tickets_enabled'                 => false,
+			TicketAbilities::STOP_SALES_FLAG => true,
+		) );
+		$this->assertFalse( $settings['tickets_enabled'] );
+		$this->assertArrayNotHasKey( TicketAbilities::STOP_SALES_FLAG, $settings, 'The confirmation is never stored.' );
+		$this->assertTrue( TicketAbilities::validate_settings( 10, array( 'ticket_quantity' => 50 ) )['tickets_enabled'], 'Other edits with sales on need no confirmation.' );
+		$this->off_sale();
+		$this->assertFalse( TicketAbilities::validate_settings( 10, array( 'tickets_enabled' => false ) )['tickets_enabled'], 'Already off: nothing to confirm.' );
+	}
+	public function test_refunded_tickets_do_not_need_confirmation_to_stop_sales(): void {
+		$this->issue();
+		foreach ( array_keys( $GLOBALS['wpdb']->rows ) as $i ) {
+			$GLOBALS['wpdb']->rows[ $i ]['status'] = 'revoked';
+		}
+		$this->assertFalse( TicketAbilities::validate_settings( 10, array( 'tickets_enabled' => false ) )['tickets_enabled'] );
 	}
 	public function test_replay_and_conflicting_key(): void {
 		$first = $this->issue();
@@ -470,6 +862,32 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		) ) );
 		$this->assertSame( array( $GLOBALS['wpdb']->rows[0]['code'] ), $GLOBALS['ticket_emails'] );
 	}
+	public function test_recovery_queues_one_email_with_only_active_passes_from_requested_orders(): void {
+		$this->service_context();
+		$GLOBALS['ticket_request']['route'] = '/wp-abilities/v1/abilities/extrachill/email-recovered-ticket-passes/run';
+		$this->issue( 3 );
+		RsvpPassesTable::issue_tickets( 11, 1, 10, 0, 'Guest', 'other', 'cs_456', 'pi_456' );
+		RsvpPassesTable::issue_tickets( 12, 1, 10, 0, 'Other buyer', 'third', 'cs_other', 'pi_other' );
+		$GLOBALS['wpdb']->rows[1]['status'] = 'revoked';
+		$GLOBALS['wpdb']->rows[2]['status'] = 'redeemed';
+
+		$abilities = new TicketAbilities();
+		$input     = array( 'email' => 'buyer@example.com', 'order_references' => array( 'cs_missing' ) );
+		$this->assertSame( array( 'queued' => false ), $abilities->email_recovered_passes( $input ) );
+		$this->assertSame( array(), $GLOBALS['dispute_mail'] );
+
+		$input['order_references'] = array( 'cs_123', 'cs_456', 'cs_123' );
+		$this->assertSame( array( 'queued' => true ), $abilities->email_recovered_passes( $input ) );
+		$this->assertCount( 1, $GLOBALS['dispute_mail'] );
+		$mail = $GLOBALS['dispute_mail'][0];
+		$this->assertSame( 'buyer@example.com', $mail['to'] );
+		$body = $mail['context']['body_html'];
+		$this->assertSame( 2, substr_count( $body, '<h2>Test show</h2>' ) );
+		foreach ( $GLOBALS['wpdb']->rows as $index => $row ) {
+			$url = extrachill_events_guest_list_pass_link( $row['event_id'], $row['code'] );
+			$this->assertSame( in_array( $index, array( 0, 3 ), true ) ? 1 : 0, substr_count( $body, $url ) );
+		}
+	}
 	public function test_concurrent_duplicate_waiting_for_last_tickets_sends_no_second_email(): void {
 		$this->service_context();
 		$abilities                        = new TicketAbilities();
@@ -497,10 +915,9 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertFalse( $GLOBALS['wpdb']->capacity_locked );
 		$this->assertFalse( $GLOBALS['wpdb']->in_transaction );
 	}
-	public function test_paid_fulfilment_after_event_end_and_disabling_sales(): void {
+	public function test_paid_fulfilment_after_event_end(): void {
 		$this->service_context();
 		$GLOBALS['ticket_timing'][10] = 'past';
-		$GLOBALS['ticket_meta'][10]['_extrachill_ticket_offer']['tickets_enabled'] = false;
 		$abilities = new TicketAbilities();
 		$this->assertFalse( $abilities->offer( array( 'event' => 10 ) )['sale_open'] );
 		$input = array(
@@ -516,6 +933,44 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( 'issued', $abilities->issue( $input )['status'] );
 		$this->assertCount( 2, $GLOBALS['ticket_emails'] );
 	}
+	public function test_paid_fulfilment_rejects_cancelled_disabled_and_unpublished_shows(): void {
+		$this->service_context();
+		$abilities = new TicketAbilities();
+		$input     = array(
+			'event'             => 10,
+			'quantity'          => 2,
+			'name'              => 'Guest',
+			'email'             => 'guest@example.com',
+			'idempotency_key'   => 'key',
+			'order_reference'   => 'cs_123',
+			'payment_reference' => 'pi_123',
+		);
+		$unavailable = array( 'status' => 'show_unavailable', 'passes' => array(), 'emails_failed' => 0 );
+
+		$GLOBALS['ticket_meta'][10][TicketAbilities::META_KEY]['tickets_enabled'] = false;
+		$this->assertSame( $unavailable, $abilities->issue( $input ) );
+
+		$GLOBALS['ticket_meta'][10][TicketAbilities::META_KEY]['tickets_enabled'] = true;
+		$GLOBALS['ticket_post_status']                                           = 'draft';
+		$this->assertSame( $unavailable, $abilities->issue( $input ) );
+		$this->assertSame( 'event_not_found', $abilities->offer( $input )->get_error_code() );
+		$GLOBALS['ticket_request']['route'] = '/wp-abilities/v1/abilities/extrachill/get-event-ticket-seller/run';
+		$this->assertSame( array( 'seller' => array( 'type' => 'venue', 'id' => 2 ) ), $abilities->order_seller( $input ) );
+
+		$GLOBALS['ticket_request']['route'] = '/wp-abilities/v1/abilities/extrachill/issue-ticket-passes/run';
+		$GLOBALS['ticket_post_status']      = 'publish';
+		$GLOBALS['ticket_event_data'][10]   = array( 'eventStatus' => 'EventCancelled' );
+		$this->assertSame( $unavailable, $abilities->issue( $input ) );
+		unset( $GLOBALS['ticket_event_data'][10] );
+
+		$GLOBALS['ticket_meta'][10][TicketAbilities::CANCELLED_META] = '1';
+		$this->assertTrue( $abilities->offer( $input )['cancelled'] );
+		$this->assertFalse( $abilities->offer( $input )['sale_open'] );
+		$this->assertSame( 'ticket_show_cancelled', TicketAbilities::validate_settings( 10, array( 'tickets_enabled' => true ) )->get_error_code() );
+		$this->assertSame( $unavailable, $abilities->issue( $input ) );
+		$this->assertSame( array(), $GLOBALS['wpdb']->rows );
+		$this->assertSame( array(), $GLOBALS['ticket_emails'] );
+	}
 	public function test_verified_claims_require_exact_service_and_scope(): void {
 		$this->service_context();
 		$this->assertTrue( ( new TicketAbilities() )->authorize() );
@@ -524,9 +979,25 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 	}
 	public function test_service_grant_covers_every_ticket_route_and_nothing_else(): void {
 		$this->service_context();
-		foreach ( array( 'issue-ticket-passes', 'get-ticket-order-status', 'revoke-ticket-passes', 'restore-ticket-passes', 'record-checkout-ticket-sales', 'notify-commerce-seller', 'resend-ticket-pass-emails' ) as $ability ) {
-			$GLOBALS['ticket_request']['route'] = '/wp-abilities/v1/abilities/extrachill/' . $ability . '/run';
+		$methods = array(
+			'get-event-ticket-seller'      => 'POST',
+			'issue-ticket-passes'          => 'POST',
+			'get-ticket-order-status'      => 'GET',
+			'revoke-ticket-passes'         => 'DELETE',
+			'restore-ticket-passes'        => 'POST',
+			'record-checkout-ticket-sales' => 'POST',
+			'notify-commerce-seller'       => 'POST',
+			'resend-ticket-pass-emails'    => 'POST',
+			'email-recovered-ticket-passes' => 'POST',
+		);
+		foreach ( $methods as $ability => $method ) {
+			$GLOBALS['ticket_request']['route']  = '/wp-abilities/v1/abilities/extrachill/' . $ability . '/run';
+			$GLOBALS['ticket_request']['method'] = $method;
 			$this->assertTrue( extrachill_events_ticket_has_service_authority(), $ability );
+			if ( 'POST' !== $method ) {
+				$GLOBALS['ticket_request']['method'] = 'POST';
+				$this->assertFalse( extrachill_events_ticket_has_service_authority(), $ability . ' must not grant POST' );
+			}
 		}
 		$GLOBALS['ticket_request']['route'] = '/wp-abilities/v1/abilities/extrachill/grant-event-priority-boost/run';
 		$this->assertFalse( extrachill_events_ticket_has_service_authority(), 'priority route' );
@@ -547,8 +1018,10 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		$this->assertSame( 'ticket_service_required', $abilities->authorize()->get_error_code() );
 		$this->assertSame( 'ticket_service_required', $abilities->order_status( array( 'order_reference' => 'cs_123' ) )->get_error_code() );
 		$this->assertSame( 'ticket_service_required', $abilities->issue( array() )->get_error_code() );
+		$this->assertSame( 'ticket_service_required', $abilities->order_seller( array( 'event' => 10 ) )->get_error_code() );
 		$this->assertSame( 'ticket_service_required', $abilities->revoke( array() )->get_error_code() );
 		$this->assertSame( 'ticket_service_required', $abilities->restore( array() )->get_error_code() );
+		$this->assertSame( 'ticket_service_required', $abilities->email_recovered_passes( array() )->get_error_code() );
 	}
 	public function test_dispute_revokes_and_emails_the_seller(): void {
 		$this->service_context();
@@ -953,6 +1426,39 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 		) )->get_error_code() );
 		$this->tiered( array( 'ticket_price_minor' => 0 ) );
 		$this->assertTrue( TicketAbilities::validate_settings( 10, array( 'ticket_quantity' => 5 ) )['tickets_enabled'] );
+	}
+
+	public function test_zero_or_blank_prices_are_refused_in_plain_words(): void {
+		// The ticket setup form posts a blank price as 0 (extrachill#2602).
+		foreach ( array( 0, -100, null ) as $price ) {
+			$error = TicketAbilities::validate_settings( 10, array(
+				'ticket_types' => array(
+					array(
+						'name'        => 'GA',
+						'price_minor' => $price,
+					),
+				),
+			) );
+			$this->assertSame( 'invalid_ticket_types', $error->get_error_code() );
+			$this->assertSame( 'Give GA a price above zero. For free entry, use the guest list instead of tickets.', $error->get_error_message() );
+		}
+		$this->assertSame( 'Give each ticket type a name.', TicketAbilities::validate_settings( 10, array(
+			'ticket_types' => array(
+				array(
+					'name'        => ' ',
+					'price_minor' => 100,
+				),
+			),
+		) )->get_error_message() );
+		$this->assertStringContainsString( 'Add a ticket type with a price above zero', TicketAbilities::validate_settings( 10, array(
+			'ticket_types'       => array(),
+			'ticket_price_minor' => 0,
+		) )->get_error_message() );
+		$GLOBALS['ticket_meta'][10][ TicketAbilities::META_KEY ]['ticket_seller'] = array(
+			'type' => 'venue',
+			'id'   => 0,
+		);
+		$this->assertSame( 'Choose who sells the tickets before turning them on.', TicketAbilities::validate_settings( 10, array( 'ticket_quantity' => 5 ) )->get_error_message() );
 	}
 
 	public function test_public_settings_hide_codes_and_code_only_types(): void {

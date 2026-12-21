@@ -56,26 +56,17 @@ function ec_seo_migrate_indexnow_key() {
 		return;
 	}
 
-	$site_ids        = get_sites( array(
+	$site_ids = get_sites( array(
 		'fields' => 'ids',
 		'number' => 0,
 	) );
-	$current_blog_id = get_current_blog_id();
 
 	foreach ( $site_ids as $site_id ) {
-		$switched = (int) $site_id !== $current_blog_id;
-		if ( $switched ) {
-			switch_to_blog( $site_id );
-		}
-
-		$settings = get_option( 'datamachine_settings', array() );
+		$settings = get_blog_option( (int) $site_id, 'datamachine_settings', array() );
 		if ( empty( $settings['indexnow_api_key'] ) ) {
 			$settings['indexnow_api_key'] = $legacy_key;
-			update_option( 'datamachine_settings', $settings );
-		}
-
-		if ( $switched ) {
-			restore_current_blog();
+			// Core runs update_option in the target context, including its cache invalidation hook.
+			update_blog_option( (int) $site_id, 'datamachine_settings', $settings );
 		}
 	}
 

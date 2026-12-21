@@ -1,6 +1,7 @@
 {
   "auto_cleanup": false,
   "changelog_target": "docs/CHANGELOG.md",
+  "php_version": "8.5",
   "extensions": {
     "wordpress": {
       "database_type": "mysql",
@@ -20,7 +21,27 @@
         },
         "wp_codebox_multisite": true,
         "wp_codebox_phpunit_bootstrap_mode": "managed",
-        "wordpress_runtime_php_version": "8.4"
+        "wordpress_runtime_php_version": "8.5",
+        "wp_codebox_extra_plugins": [
+          {
+            "source": "../extrachill-artist-platform",
+            "slug": "extrachill-artist-platform",
+            "pluginFile": "extrachill-artist-platform/contract.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-events",
+            "slug": "extrachill-events",
+            "pluginFile": "extrachill-events/contract.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-shop",
+            "slug": "extrachill-shop",
+            "pluginFile": "extrachill-shop/contract.php",
+            "activate": false
+          }
+        ]
       }
     }
   },

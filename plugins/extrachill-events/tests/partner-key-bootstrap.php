@@ -177,6 +177,7 @@ namespace ExtraChillEvents\Core {
 
 namespace {
 
+	require_once __DIR__ . '/../../extrachill-network/inc/commerce/currency.php';
 	require_once __DIR__ . '/../inc/core/VenuePartnerKey.php';
 	require_once __DIR__ . '/../inc/core/PartnerVenueEvents.php';
 	require_once __DIR__ . '/../inc/Abilities/PartnerVenueEventsAbilities.php';

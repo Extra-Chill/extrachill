@@ -15,7 +15,6 @@ define( 'ABSPATH', __DIR__ . '/' );
 define( 'HOUR_IN_SECONDS', 3600 );
 
 $current_blog_id = 1;
-$blog_stack      = array();
 $actions         = array();
 $is_admin        = false;
 
@@ -24,6 +23,10 @@ class Search_Index_Test_WPDB {
 	public $last_error = '';
 	public $rows = array();
 	public $queries = array();
+
+	public function get_blog_prefix( $blog_id ) {
+		return 1 === $blog_id ? 'c8c_' : 'c8c_' . $blog_id . '_';
+	}
 
 	public function prepare( $query, ...$args ) {
 		return preg_replace_callback(
@@ -43,6 +46,7 @@ class Search_Index_Test_WPDB {
 
 	public function query( $query ) {
 		$this->queries[] = $query;
+		$this->rows = fulltext_rows( 'extrachill_search_fulltext' );
 		return 0;
 	}
 
@@ -104,21 +108,6 @@ function fulltext_rows( $name = 'ft_search', $columns = array( 'post_title', 'po
 function get_current_blog_id() {
 	global $current_blog_id;
 	return $current_blog_id;
-}
-
-function switch_to_blog( $blog_id ) {
-	global $blog_stack, $current_blog_id, $wpdb;
-	$blog_stack[]    = $current_blog_id;
-	$current_blog_id = $blog_id;
-	$wpdb->posts     = 1 === $blog_id ? 'c8c_posts' : 'c8c_' . $blog_id . '_posts';
-	return true;
-}
-
-function restore_current_blog() {
-	global $blog_stack, $current_blog_id, $wpdb;
-	$current_blog_id = array_pop( $blog_stack );
-	$wpdb->posts     = 1 === $current_blog_id ? 'c8c_posts' : 'c8c_' . $current_blog_id . '_posts';
-	return true;
 }
 
 function do_action( $name, ...$args ) {
@@ -202,8 +191,22 @@ $repair        = extrachill_ensure_fulltext_index( 7, false );
 assert_same( 'add_index', $repair['action'], 'Missing index did not produce a repair preview.' );
 assert_same( false, $repair['applied'], 'Dry-run repair mutated schema.' );
 assert_contains( 'ALTER TABLE c8c_7_posts', $repair['sql'], 'Repair did not target the Events posts table.' );
-assert_same( 1, get_current_blog_id(), 'Repair leaked switched-blog state.' );
-$wpdb->rows = fulltext_rows();
+assert_contains( 'SHOW INDEX FROM c8c_7_posts', $wpdb->queries[0], 'Preview inspected the wrong table.' );
+assert_same( 1, count( $wpdb->queries ), 'Preview should only inspect indexes.' );
+assert_same( 7, $repair['blog_id'], 'Repair attributed the status to the current site.' );
+
+$health = extrachill_search_index_site_health_test();
+assert_same( 'critical', $health['status'], 'Site Health did not report the missing remote index.' );
+assert_contains( 'events.extrachill.com (blog 7: missing)', $health['description'], 'Site Health did not identify the remote failure.' );
+assert_contains( 'SHOW INDEX FROM c8c_7_posts', $wpdb->queries[1], 'Site Health inspected the current site instead of the target.' );
+
+$applied = extrachill_ensure_fulltext_index( 7, true );
+assert_same( 'installed', $applied['action'], 'Repair did not confirm the new index.' );
+assert_same( true, $applied['applied'], 'Repair did not record the schema change.' );
+assert_contains( 'ALTER TABLE c8c_7_posts', $wpdb->queries[3], 'Repair changed the wrong table.' );
+assert_contains( 'SHOW INDEX FROM c8c_7_posts', $wpdb->queries[4], 'Repair verified the wrong table.' );
+assert_same( 'c8c_posts', $wpdb->posts, 'Repair modified the current posts table binding.' );
+assert_same( 1, get_current_blog_id(), 'Repair changed the current site.' );
 $ready      = extrachill_ensure_fulltext_index( 7, false );
 assert_same( 'none', $ready['action'], 'Ready index did not make repair idempotent.' );
 

@@ -35,26 +35,7 @@ function ec_get_artists_for_user( $user_id = null, $admin_override = false ) {
 
 	// Admin override: return ALL artists (only for management contexts).
 	if ( $admin_override && user_can( $user_id, 'manage_options' ) ) {
-		$artist_blog_id = ec_get_blog_id( 'artist' );
-		if ( ! $artist_blog_id ) {
-			return array();
-		}
-
-		switch_to_blog( $artist_blog_id );
-		try {
-			$artist_posts = get_posts(
-				array(
-					'post_type'   => 'artist_profile',
-					'post_status' => 'publish',
-					'numberposts' => -1,
-					'fields'      => 'ids',
-				)
-			);
-
-			return $artist_posts;
-		} finally {
-			restore_current_blog();
-		}
+		return ec_artist_published_profile_ids();
 	}
 
 	// Default: return user's owned artists (for regular users and frontend admins).
@@ -266,6 +247,67 @@ function ec_can_manage_artist( $user_id = null, $artist_id = null ) {
 	}
 
 	return in_array( (int) $artist_id, ec_get_artists_for_user( $user_id ), true );
+}
+
+/**
+ * Artists whose money the user manages.
+ *
+ * Finance access is the artist's owner flag on the network team store, the
+ * same rule venues use: whoever creates or claims the artist is an owner, and
+ * an invited bandmate is not until an owner gives them finance access in
+ * Profile Managers (extrachill#2672). Only published artists the user is an
+ * active member of count.
+ *
+ * @param int|null $user_id User ID (defaults to current user).
+ * @return int[] Artist profile IDs.
+ */
+function ec_get_artist_finance_ids_for_user( $user_id = null ) {
+	$user_id = $user_id ? (int) $user_id : get_current_user_id();
+	if ( $user_id < 1 || ! class_exists( '\ExtraChill\Users\Teams\TeamMembershipRepository' ) ) {
+		return array();
+	}
+
+	$repository = new \ExtraChill\Users\Teams\TeamMembershipRepository();
+	$owned      = $repository->term_ids(
+		'artist',
+		array(
+			'user_id'  => $user_id,
+			'status'   => 'active',
+			'is_owner' => true,
+		)
+	);
+	if ( empty( $owned ) ) {
+		return array();
+	}
+
+	return array_values( array_intersect( array_map( 'intval', ec_get_artists_for_user( $user_id ) ), array_map( 'intval', $owned ) ) );
+}
+
+/**
+ * Whether a user may manage an artist's money.
+ *
+ * Money means the artist's payout account and payout dashboard, its sales
+ * and orders, its Shop, and choosing the artist as a ticket seller. Being a
+ * member (ec_can_manage_artist()) lets a bandmate edit the profile and shows;
+ * money also needs finance access (extrachill#2672). Network administrators
+ * always may.
+ *
+ * @param int|null $user_id   User ID (defaults to current user).
+ * @param int|null $artist_id Artist profile post ID.
+ * @return bool
+ */
+function ec_can_manage_artist_finances( $user_id = null, $artist_id = null ) {
+	$user_id   = $user_id ? (int) $user_id : get_current_user_id();
+	$artist_id = (int) $artist_id;
+	if ( $user_id < 1 || $artist_id < 1 || ! ec_can_manage_artist( $user_id, $artist_id ) ) {
+		return false;
+	}
+
+	if ( user_can( $user_id, 'manage_options' ) ) {
+		return true;
+	}
+
+	return in_array( $artist_id, ec_get_artist_finance_ids_for_user( $user_id ), true );
 }
 
 /**

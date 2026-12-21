@@ -1,6 +1,7 @@
 {
   "auto_cleanup": false,
   "changelog_target": "docs/CHANGELOG.md",
+  "php_version": "8.5",
   "extensions": {
     "wordpress": {
       "database_type": "mysql",
@@ -11,7 +12,7 @@
         },
         "wp_codebox_multisite": true,
         "wp_codebox_phpunit_bootstrap_mode": "managed",
-        "wordpress_runtime_php_version": "8.4",
+        "wordpress_runtime_php_version": "8.5",
         "validation_dependencies": [
           "../extrachill-network",
           "data-machine",

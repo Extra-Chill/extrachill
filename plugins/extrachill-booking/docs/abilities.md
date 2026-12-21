@@ -6,7 +6,7 @@ Extra Chill Booking's abilities cover public inquiry admission and artist follow
 
 Inputs below are objects; fields marked **required** must be present, and all other fields are optional. Schemas reject extra properties unless noted. IDs and expected versions are positive integers unless stated otherwise. Datetimes use `YYYY-MM-DD HH:MM:SS`. Errors return `WP_Error`, not the success shape described below.
 
-**Venue authorization** below means `TeamCapabilities::authorize('ec_access_venue', venue_term_id, get_current_user_id())`: the WordPress feature gate and exact active venue scope, not general post-edit authority. **Booking authorization** first loads the booking internally, then applies that check to its stored venue; missing bookings receive the same forbidden response. See [venue booking authorization](venue-booking-authorization.md).
+**Venue authorization** below means `TeamCapabilities::authorize('ec_access_venue', venue_term_id, get_current_user_id())`: exact active venue scope, with the feature gate still applied to non-owners and agent requests, not general post-edit authority. **Booking authorization** first loads the booking internally, then applies that check to its stored venue; missing bookings receive the same forbidden response. See [venue booking authorization](venue-booking-authorization.md).
 
 **Booking object** means the strict `VenueBookingAbilities::booking_schema()` projection: integer `id`, `venue_term_id`, `version`; UUID `public_id`; nullable integer `artist_term_id`, `artist_profile_id`, `submitter_user_id`, `event_id`; string `artist_name`, `status`, `created_at`, `updated_at`; nullable strings `contact_name`, `contact_email`, `contact_phone`, `requested_space_key`, `space_key`; nullable datetimes `requested_start_at`, `requested_end_at`, `performance_start_at`, `performance_end_at`; versioned `{version, data}` envelopes `intake`, `production`, `deal`, `confirmed_deal` (the last three nullable). All fields are required in output. Storage-only inquiry idempotency, request-hash, and admission-owner material is removed.
 
@@ -382,7 +382,7 @@ Registration: [`TicketSettlementAbilities.php`](../inc/Abilities/TicketSettlemen
 Shared rules:
 
 - **Permission:** Booking authorization (`ec_access_venue`) for reads, sales recording and CSV import. **Finance authorization** below means the same check with `ec_manage_venue_finances`. The services repeat the check internally.
-- **Exposure:** `show_in_rest: true`; annotations mark reads read-only and writes destructive. API/CLI none found.
+- **Exposure:** `show_in_rest: true`; annotations mark reads read-only and writes destructive, except checkout sales recording. API/CLI none found.
 - **Report object:** the strict sales-report projection: integer `id`, `booking_id`, `event_id`, `venue_term_id`; nullable `ticket_source_id`, `evidence_attachment_id`, `corrects_report_id`; `provider`, `external_report_id`, `source_type` (`manual`, `csv_certified`, `extrachill_checkout`), `period_start`, `period_end`; signed integers `tickets_sold`, `tickets_refunded`, `gross_minor`, `fees_minor`, `tax_minor`, `refunds_minor`, `net_minor`; `currency`; `source` redacted to `{redacted, attachment_id?, row?}`; `request_hash`, `created_by_user_id`, `created_at`.
 - **Settlement object:** the frozen settlement: ids, `status` (`finalized`, `paid`, `void`), `version`, `booking_version`, `basis`, `basis_points`, `currency`, `formula_version` (1–3), `included_report_ids`, `evidence_hash`, `integrity_hash`, `basis_amount_minor`, `adjustment_minor`, `amount_due_minor`, finalizer, nullable paid/void audit fields, timestamps.
 - **Paging input:** **Required:** `booking_id`. Optional: `limit` (1–200), `offset` (0–100000).
@@ -393,7 +393,7 @@ Shared rules:
 - **Input:** **Required:** `event_id` (integer), `external_report_id`, `order_reference` (strings, 1–191), `period_start` (string), `currency` (three letters), `tickets_sold`, `gross_minor`, `fees_minor` (integers).
 - **Output:** `{recorded: boolean}`; `false` when no booking is linked to the event.
 - **Permission:** Verified cross-site ticket service grant (`extrachill_events_ticket_has_service_authority()`), not a user capability.
-- **Exposure:** `show_in_rest: true`; called by the shop's Stripe ticket handlers through `extrachill_shop_execute_ticket_owner_ability()`.
+- **Exposure:** `show_in_rest: true`; a non-destructive, idempotent `POST` called by the shop's Stripe ticket handlers through `extrachill_shop_execute_ticket_owner_ability()`.
 - **Side effects:** Appends an `extrachill_checkout` report (provider `extrachill`, net = gross − fees). Exact retries return the prior report.
 
 ### `extrachill/register-booking-ticket-source`

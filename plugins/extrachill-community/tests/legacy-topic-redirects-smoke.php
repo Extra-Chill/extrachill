@@ -6,6 +6,13 @@
  */
 
 define( 'ABSPATH', __DIR__ );
+
+function get_site_option( $key, $default = false ) {
+	return $default;
+}
+
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/blog-ids.php';
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/site-content.php';
 define( 'OBJECT', 'OBJECT' );
 
 $GLOBALS['_test_actions']         = array();
@@ -67,8 +74,8 @@ function ec_get_blog_id( $site ) {
 	return 'main' === $site ? 1 : 2;
 }
 
-function ec_get_site_url( $site ) {
-	return 'main' === $site ? 'https://extrachill.com' : 'https://community.extrachill.com';
+function apply_filters( $hook, $value ) {
+	return $value;
 }
 
 function get_current_blog_id() {

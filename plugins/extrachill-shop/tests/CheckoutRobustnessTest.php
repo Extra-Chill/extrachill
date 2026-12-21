@@ -428,6 +428,9 @@ final class CheckoutRobustnessTest extends \PHPUnit\Framework\TestCase {
 	public function test_artist_merch_dispute_emails_the_roster(): void {
 		// An artist no other suite resolves, so the per-request artist cache stays cold for them.
 		$artist = array( 'type' => 'artist', 'id' => 19 );
+		// The roster double lists users 4 and 5; both own artist 19's money.
+		$GLOBALS['test_artist_members']   = array( 4 => array( 19 ), 5 => array( 19 ) );
+		$GLOBALS['test_artist_bandmates'] = array();
 		extrachill_shop_set_product_seller( 10, $artist );
 		extrachill_shop_set_seller_stripe_account_record( $artist, array( 'account_id' => 'acct_artist', 'status' => 'active', 'status_synced_at' => '2026-11-01T00:00:00+00:00' ) );
 		$GLOBALS['test_owner_callback'] = static fn() => array( 'id' => 19, 'name' => 'Artist' );

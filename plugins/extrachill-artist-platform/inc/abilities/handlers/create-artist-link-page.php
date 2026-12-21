@@ -18,51 +18,40 @@ defined( 'ABSPATH' ) || exit;
  * @return array|WP_Error { artist_id, link_page_id, edit_url }.
  */
 function extrachill_artist_platform_ability_create_artist_link_page( $input ) {
-	$artist_id      = isset( $input['artist_id'] ) ? absint( $input['artist_id'] ) : 0;
-	$artist_blog_id = (int) ec_get_blog_id( 'artist' );
-	if ( ! $artist_id || ! $artist_blog_id ) {
+	$artist_id = isset( $input['artist_id'] ) ? absint( $input['artist_id'] ) : 0;
+	if ( ! $artist_id ) {
 		return new WP_Error( 'invalid_artist_profile', 'A valid artist_id is required.', array( 'status' => 400 ) );
 	}
 	if ( ! extrachill_artist_platform_ability_artist_permission( $input ) ) {
 		return new WP_Error( 'artist_access_denied', 'You are not allowed to manage this artist.', array( 'status' => 403 ) );
 	}
-	$switched = get_current_blog_id() !== $artist_blog_id;
-	if ( $switched ) {
-		switch_to_blog( $artist_blog_id );
+	if ( 'artist_profile' !== get_post_type( $artist_id ) ) {
+		return new WP_Error( 'invalid_artist_profile', 'Artist profile not found.', array( 'status' => 404 ) );
 	}
-	try {
-		if ( 'artist_profile' !== get_post_type( $artist_id ) ) {
-			return new WP_Error( 'invalid_artist_profile', 'Artist profile not found.', array( 'status' => 404 ) );
+	$link_page_id = (int) ec_get_link_page_for_artist( $artist_id );
+	if ( ! $link_page_id ) {
+		$created = ec_create_link_page( $artist_id );
+		if ( is_wp_error( $created ) ) {
+			return $created;
 		}
-		$link_page_id = (int) ec_get_link_page_for_artist( $artist_id );
-		if ( ! $link_page_id ) {
-			$created = ec_create_link_page( $artist_id );
-			if ( is_wp_error( $created ) ) {
-				return $created;
-			}
-			$link_page_id = (int) $created;
-		}
+		$link_page_id = (int) $created;
+	}
 
-		// A deliberate create always ends live (#256). An owned page that
-		// already exists but is unpublished (a draft, or one moved to draft
-		// while empty) is returned as-is by ec_create_link_page(), which used
-		// to leave the musician looping on "Create my Link Page".
-		if ( ! ec_artist_link_page_is_published( $link_page_id ) ) {
-			$published = extrachill_artist_platform_publish_link_page( $link_page_id );
-			if ( is_wp_error( $published ) ) {
-				return $published;
-			}
-		}
-		return array(
-			'artist_id'    => $artist_id,
-			'link_page_id' => $link_page_id,
-			'edit_url'     => ec_get_artist_link_page_edit_url( $artist_id ),
-		);
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
+	// A deliberate create always ends live (#256). An owned page that
+	// already exists but is unpublished (a draft, or one moved to draft
+	// while empty) is returned as-is by ec_create_link_page(), which used
+	// to leave the musician looping on "Create my Link Page".
+	if ( ! ec_artist_link_page_is_published( $link_page_id ) ) {
+		$published = extrachill_artist_platform_publish_link_page( $link_page_id );
+		if ( is_wp_error( $published ) ) {
+			return $published;
 		}
 	}
+	return array(
+		'artist_id'    => $artist_id,
+		'link_page_id' => $link_page_id,
+		'edit_url'     => ec_get_artist_link_page_edit_url( $artist_id ),
+	);
 }
 
 /**

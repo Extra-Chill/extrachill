@@ -45,6 +45,9 @@ defined( 'ABSPATH' ) || exit;
 									<span aria-hidden="true"> · </span><span class="extrch-link-page-feed-excerpt"><?php echo esc_html( $item['excerpt'] ); ?></span>
 								<?php endif; ?>
 							</small>
+							<?php if ( '' !== (string) ( $item['status'] ?? '' ) ) : ?>
+								<small class="extrch-link-page-feed-meta extrch-link-page-feed-status"><?php echo esc_html( $item['status'] ); ?></small>
+							<?php endif; ?>
 						<?php elseif ( $item['image'] || $show_sources || '' !== $price ) : ?>
 							<small class="extrch-link-page-feed-meta">
 								<?php if ( $show_sources ) : ?>

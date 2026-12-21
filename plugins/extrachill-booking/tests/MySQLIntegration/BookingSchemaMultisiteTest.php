@@ -151,7 +151,6 @@ final class BookingSchemaMultisiteTest extends WP_UnitTestCase {
 		$reconciliation = new ExtraChillEvents\Core\TicketReconciliationService();
 		$settlements    = new ExtraChillEvents\Core\TicketSettlementService();
 		$row_hash       = new ReflectionMethod( ExtraChillEvents\Core\TicketReconciliationService::class, 'hash' );
-		$row_hash->setAccessible( true );
 		$source_row                 = array( 'id' => 73110, 'public_id' => wp_generate_uuid4(), 'booking_id' => 73001, 'event_id' => 73002, 'venue_term_id' => 73003, 'provider' => 'legacy-provider', 'source_key' => $source_key, 'canonical_url' => 'https://tickets.example.test/legacy', 'url_hash' => hash( 'sha256', 'https://tickets.example.test/legacy' ), 'created_by_user_id' => 1, 'created_at' => $created );
 		$source_row['request_hash'] = $row_hash->invoke( $reconciliation, $source_row, array( 'booking_id', 'event_id', 'venue_term_id', 'provider', 'source_key', 'canonical_url' ) );
 		$report_source               = array( 'certificate' => 'legacy-v13-proof' );
@@ -169,10 +168,8 @@ final class BookingSchemaMultisiteTest extends WP_UnitTestCase {
 			),
 		);
 		$evidence_hash               = new ReflectionMethod( ExtraChillEvents\Core\TicketSettlementService::class, 'evidence_hash' );
-		$evidence_hash->setAccessible( true );
 		$settlement_row              = array( 'id' => 73113, 'booking_id' => 73001, 'event_id' => 73002, 'venue_term_id' => 73003, 'status' => 'paid', 'version' => 2, 'booking_version' => 7, 'basis' => 'gross_ticket_sales', 'basis_points' => 2000, 'currency' => 'USD', 'formula_version' => 2, 'included_report_ids' => '[73111]', 'evidence_hash' => $evidence_hash->invoke( $settlements, $evidence ), 'basis_amount_minor' => 10000, 'adjustment_minor' => 0, 'amount_due_minor' => 2000, 'finalized_by_user_id' => 1, 'finalized_at' => '2026-07-02 00:00:00', 'paid_by_user_id' => 1, 'paid_at' => '2026-07-03 00:00:00', 'payment_reference' => 'legacy-payment-reference', 'created_at' => '2026-07-02 00:00:00', 'updated_at' => '2026-07-03 00:00:00' );
 		$integrity_hash              = new ReflectionMethod( ExtraChillEvents\Core\TicketSettlementService::class, 'settlement_integrity_hash' );
-		$integrity_hash->setAccessible( true );
 		$settlement_row['integrity_hash'] = $integrity_hash->invoke( $settlements, $settlement_row );
 		return array(
 			BookingSchema::bookings_table()              => array(
@@ -275,9 +272,6 @@ final class BookingSchemaMultisiteTest extends WP_UnitTestCase {
 		$hydrate_report = new ReflectionMethod( ExtraChillEvents\Core\TicketSettlementService::class, 'hydrate_report' );
 		$hydrate_settlement = new ReflectionMethod( ExtraChillEvents\Core\TicketSettlementService::class, 'hydrate_settlement' );
 		$verify_evidence = new ReflectionMethod( ExtraChillEvents\Core\TicketSettlementService::class, 'verify_settlement_evidence' );
-		foreach ( array( $hydrate_source, $hydrate_report, $hydrate_settlement, $verify_evidence ) as $method ) {
-			$method->setAccessible( true );
-		}
 		$source     = $hydrate_source->invoke( $reconciliation, $source_row );
 		$report     = $hydrate_report->invoke( $settlements, $report_row );
 		$settlement = $hydrate_settlement->invoke( $settlements, $settlement_row );

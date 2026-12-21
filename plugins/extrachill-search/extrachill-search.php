@@ -3,13 +3,13 @@
  * Plugin Name: ExtraChill Search
  * Plugin URI: https://extrachill.com
  * Description: Network-wide search across all nine sites using domain-based resolution
- * Version: 0.5.3
+ * Version: 0.6.2
  * Author: Chris Huber
  * Author URI: https://chubes.net
  * Network: true
  * Requires at least: 6.9
  * Tested up to: 6.9
- * Requires PHP: 8.3
+ * Requires PHP: 8.4
  * Text Domain: extrachill-search
  * Domain Path: /languages
  *

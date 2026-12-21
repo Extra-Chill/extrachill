@@ -31,11 +31,41 @@ namespace DataMachine\Abilities {
 
 namespace DataMachineEvents\Core {
 
+	if ( ! class_exists( VenueTimezoneResolver::class ) ) {
+		class VenueTimezoneResolver {
+			public static function normalizeCountry( string $country ): string {
+				$country = strtolower( trim( $country ) );
+				$aliases = array(
+					'australia'      => 'AU',
+					'france'         => 'FR',
+					'united kingdom' => 'GB',
+					'uk'             => 'GB',
+					'united states'  => 'US',
+					'usa'            => 'US',
+					'u.s.'           => 'US',
+				);
+				return $aliases[ $country ] ?? ( 2 === strlen( $country ) && ctype_alpha( $country ) ? strtoupper( $country ) : '' );
+			}
+
+			public static function normalizeUsState( string $state ): string {
+				return match ( strtolower( trim( $state ) ) ) {
+					'texas', 'tx' => 'TX',
+					'south carolina', 'sc' => 'SC',
+					default => '',
+				};
+			}
+		}
+	}
+
 	// Mirrors Data Machine Events' Venue_Taxonomy::extract_address_from_name()
 	// (the public parser the submission ability delegates to, #2494).
 	if ( ! class_exists( __NAMESPACE__ . '\\Venue_Taxonomy' ) ) {
 		class Venue_Taxonomy {
 			private const STATES = array( 'AL', 'AK', 'AZ', 'AR', 'CA', 'CO', 'CT', 'DE', 'DC', 'FL', 'GA', 'HI', 'ID', 'IL', 'IN', 'IA', 'KS', 'KY', 'LA', 'ME', 'MD', 'MA', 'MI', 'MN', 'MS', 'MO', 'MT', 'NE', 'NV', 'NH', 'NJ', 'NM', 'NY', 'NC', 'ND', 'OH', 'OK', 'OR', 'PA', 'RI', 'SC', 'SD', 'TN', 'TX', 'UT', 'VT', 'VA', 'WA', 'WV', 'WI', 'WY' );
+
+			public static function address_has_street_component( string $address ): bool {
+				return 1 === preg_match( '/^\d+\s.*\b(?:st|blvd|ave|rd)\b/i', $address );
+			}
 
 			public static function extract_address_from_name( string $venue_name ): array {
 				if ( false === strpos( $venue_name, ',' ) ) {
@@ -74,6 +104,12 @@ namespace DataMachineEvents\Core {
 }
 
 namespace {
+
+	if ( ! function_exists( 'remove_accents' ) ) {
+		function remove_accents( string $text ): string {
+			return strtr( $text, array( 'Î' => 'I' ) );
+		}
+	}
 
 	if ( ! class_exists( 'WP_Term' ) ) {
 		class WP_Term {
@@ -128,6 +164,7 @@ namespace {
 namespace ExtraChillEvents\Tests\Unit\Abilities {
 
 	use ExtraChillEvents\Abilities\EventSubmissionAbilities;
+	use ExtraChillEvents\Abilities\EventSubmissionSource;
 	use PHPUnit\Framework\TestCase;
 	use ReflectionClass;
 	use WP_Term;
@@ -206,7 +243,6 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$reflection = new ReflectionClass( EventSubmissionAbilities::class );
 			$instance   = $reflection->newInstanceWithoutConstructor();
 			$callable   = $reflection->getMethod( $method );
-			$callable->setAccessible( true );
 
 			return $callable->invoke( $instance, ...$args );
 		}
@@ -418,9 +454,9 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$this->assertSame( 'Recovery Room Tavern', $workflow['steps'][0]['handler_configs']['event_flyer']['venue_name'] );
 		}
 		/** Run the submission's venue pick and location split, then the workflow. */
-		private function submit_typed( array $submission, int $venue_term_id = 0 ): array {
+		private function submit_typed( array $submission, int $venue_term_id = 0, array $source_events = array() ): array {
 			$submission = $this->invoke( 'applyChosenVenue', $submission, $venue_term_id );
-			$submission = $this->invoke( 'splitTypedVenueLocation', $submission );
+			$submission = EventSubmissionSource::applyEvents( $this->invoke( 'splitTypedVenueLocation', $submission ), $source_events );
 			$result     = $this->invoke( 'executeDirect', $submission, null, '' );
 
 			$this->assertIsArray( $result );
@@ -482,7 +518,7 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 				$this->submission(
 					array(
 						'venue_name' => 'The Echo',
-						'event_city' => 'Los Angeles, CA',
+						'event_city' => 'Los Angeles, CA 90026',
 					)
 				)
 			);
@@ -491,7 +527,196 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$this->assertSame( 'CA', $call['initial_data']['submission']['venue_state'] );
 			$this->assertSame( 'Los Angeles', $call['initial_data']['venueCity'] );
 			$this->assertSame( 'CA', $call['initial_data']['venueState'] );
+			$this->assertSame( '90026', $call['initial_data']['venueZip'] );
+			$this->assertArrayNotHasKey( 'venueAddress', $call['initial_data'] );
 			$this->assertStringContainsString( "City: Los Angeles\nState: CA\n", self::ai_message( $call ) );
+		}
+
+		/** @dataProvider country_qualified_cities */
+		public function test_country_qualified_city_seeds_location_and_currency( array $input, string $city, string $region, string $country, string $currency ): void {
+			$call         = $this->submit_typed( $this->submission( $input ) );
+			$initial_data = $call['initial_data'];
+			$submission   = $initial_data['submission'];
+
+			$this->assertSame( $city, $submission['event_city'] );
+			$this->assertSame( $region, $submission['venue_state'] );
+			$this->assertSame( $country, $submission['venue_country'] );
+			$this->assertSame( $city, $initial_data['venueCity'] );
+			$this->assertSame( $region, $initial_data['venueState'] );
+			$this->assertSame( $country, $initial_data['venueCountry'] );
+			$this->assertSame( $currency, $initial_data['priceCurrency'] );
+			$this->assertStringContainsString( "City: {$city}\nState: {$region}\nCountry: {$country}\n", self::ai_message( $call ) );
+		}
+
+		public static function country_qualified_cities(): array {
+			return array(
+				'Australia'        => array( array( 'event_city' => 'Melbourne, Victoria, Australia' ), 'Melbourne', 'Victoria', 'AU', 'AUD' ),
+				'matching state'   => array( array( 'event_city' => 'Melbourne, Victoria, Australia', 'venue_state' => 'Victoria' ), 'Melbourne', 'Victoria', 'AU', 'AUD' ),
+				'matching country' => array( array( 'event_city' => 'London, England, United Kingdom', 'venue_country' => 'GB' ), 'London', 'England', 'GB', 'GBP' ),
+				'UK'               => array( array( 'event_city' => 'London, England, UK' ), 'London', 'England', 'GB', 'GBP' ),
+				'USA'              => array( array( 'event_city' => 'Austin, Texas, USA' ), 'Austin', 'Texas', 'US', 'USD' ),
+				'US state code'    => array( array( 'event_city' => 'Austin, Texas, U.S.', 'venue_state' => 'TX' ), 'Austin', 'TX', 'US', 'USD' ),
+				'accented region'  => array( array( 'event_city' => 'Paris, Île-de-France, France', 'venue_state' => 'ile-de-france' ), 'Paris', 'ile-de-france', 'FR', 'EUR' ),
+				'Finland'          => array( array( 'event_city' => 'Helsinki, Uusimaa, Finland' ), 'Helsinki', 'Uusimaa', 'FI', 'EUR' ),
+			);
+		}
+
+		/** @dataProvider ambiguous_cities */
+		public function test_ambiguous_city_is_not_rewritten( array $input, string $country ): void {
+			$call         = $this->submit_typed( $this->submission( $input ) );
+			$initial_data = $call['initial_data'];
+			$submission   = $initial_data['submission'];
+
+			$this->assertSame( $input['event_city'], $submission['event_city'] );
+			$this->assertSame( $input['venue_state'] ?? '', $submission['venue_state'] );
+			$this->assertSame( $country, $submission['venue_country'] );
+			if ( '' === $country ) {
+				$this->assertArrayNotHasKey( 'venueCountry', $initial_data );
+				$this->assertArrayNotHasKey( 'priceCurrency', $initial_data );
+				$this->assertStringNotContainsString( 'Country:', self::ai_message( $call ) );
+			}
+		}
+
+		public static function ambiguous_cities(): array {
+			return array(
+				'country conflict' => array( array( 'event_city' => 'Melbourne, Victoria, Australia', 'venue_country' => 'US' ), 'US' ),
+				'region conflict'  => array( array( 'event_city' => 'Melbourne, Victoria, Australia', 'venue_state' => 'Queensland' ), 'AU' ),
+				'no country'       => array( array( 'event_city' => 'Melbourne, Victoria' ), '' ),
+				'bare ISO code'    => array( array( 'event_city' => 'Melbourne, AU' ), '' ),
+				'non-US region'    => array( array( 'event_city' => 'Melbourne, Victoria, US' ), 'US' ),
+				'extra locality'   => array( array( 'event_city' => 'Carlton, Melbourne, Victoria, Australia' ), 'AU' ),
+			);
+		}
+
+		public function test_plain_us_city_and_zip_do_not_seed_country_or_currency(): void {
+			foreach ( array( 'Charleston, SC' => '', 'Charleston, SC 29401' => '29401' ) as $city => $zip ) {
+				$call         = $this->submit_typed( $this->submission( array( 'event_city' => $city ) ) );
+				$initial_data = $call['initial_data'];
+
+				$this->assertSame( 'Charleston', $initial_data['venueCity'] );
+				$this->assertSame( 'SC', $initial_data['venueState'] );
+				$this->assertSame( $zip, $initial_data['venueZip'] ?? '' );
+				$this->assertSame( '', $initial_data['submission']['venue_country'] );
+				$this->assertArrayNotHasKey( 'venueCountry', $initial_data );
+				$this->assertArrayNotHasKey( 'priceCurrency', $initial_data );
+			}
+		}
+
+		public function test_country_suffix_can_be_split_without_a_region(): void {
+			$call         = $this->submit_typed( $this->submission( array( 'event_city' => 'Melbourne, Australia' ) ) );
+			$initial_data = $call['initial_data'];
+
+			$this->assertSame( 'Melbourne', $initial_data['venueCity'] );
+			$this->assertArrayNotHasKey( 'venueState', $initial_data );
+			$this->assertSame( 'AU', $initial_data['venueCountry'] );
+			$this->assertSame( 'AUD', $initial_data['priceCurrency'] );
+		}
+
+		public function test_country_without_mapped_currency_does_not_seed_a_default(): void {
+			$call = $this->submit_typed( $this->submission( array( 'event_city' => 'Reykjavik', 'venue_country' => 'IS' ) ) );
+
+			$this->assertSame( 'IS', $call['initial_data']['venueCountry'] );
+			$this->assertArrayNotHasKey( 'priceCurrency', $call['initial_data'] );
+		}
+
+		public function test_poppy_address_in_the_city_field_is_split_before_upsert(): void {
+			$call = $this->submit_typed(
+				$this->submission(
+					array(
+						'event_title' => '2 Chainz NYE',
+						'venue_name'  => 'Poppy',
+						'event_city'  => '755 N La Cienega Blvd, Los Angeles, CA 90069',
+					)
+				)
+			);
+
+			$this->assertSame( 'Poppy', $call['initial_data']['venue'] );
+			$this->assertSame( '755 N La Cienega Blvd', $call['initial_data']['venueAddress'] );
+			$this->assertSame( 'Los Angeles', $call['initial_data']['venueCity'] );
+			$this->assertSame( 'CA', $call['initial_data']['venueState'] );
+			$this->assertSame( '90069', $call['initial_data']['venueZip'] );
+		}
+
+		public function test_street_without_a_state_is_not_seeded_as_the_city(): void {
+			$call = $this->submit_typed( $this->submission( array( 'event_city' => '755 N La Cienega Blvd' ) ) );
+
+			$this->assertSame( '755 N La Cienega Blvd', $call['initial_data']['venueAddress'] );
+			$this->assertArrayNotHasKey( 'venueCity', $call['initial_data'] );
+		}
+
+		public function test_ticket_listing_disambiguates_stateless_hollywood_before_upsert(): void {
+			$submission = $this->submission(
+				array(
+					'event_title' => 'W Hollywood NYE',
+					'event_date'  => '2026-12-31',
+					'venue_name'  => 'W Hollywood',
+					'event_city'  => 'Hollywood',
+				)
+			);
+			$listing    = array(
+				'title'        => 'W Hollywood NYE',
+				'startDate'    => '2026-12-31',
+				'venue'        => 'W Hollywood',
+				'venueCity'    => 'Hollywood',
+				'venueState'   => 'CA',
+				'venueAddress' => '6250 Hollywood Blvd',
+			);
+			$other      = array_merge( $listing, array( 'venue' => 'Other venue', 'venueState' => 'FL' ) );
+			$call       = $this->submit_typed( $submission, 0, array( $other, $listing ) );
+			$this->assertSame( 'Hollywood', $call['initial_data']['venueCity'] );
+			$this->assertSame( 'CA', $call['initial_data']['venueState'] );
+			$this->assertSame( '6250 Hollywood Blvd', $call['initial_data']['venueAddress'] );
+
+			$call = $this->submit_typed( $submission, 0, array( $other ) );
+			$this->assertArrayNotHasKey( 'venueState', $call['initial_data'] );
+		}
+
+		public function test_presenter_and_placeholder_are_not_passed_to_upsert_as_artists(): void {
+			$listing = array(
+				'title'     => 'NYE Takeover',
+				'startDate' => '2026-12-31',
+				'venue'     => 'Minglewood Hall',
+				'organizer' => 'Rising Frequency',
+			);
+			$listing['description'] = 'Featuring Earnest Artist, presented by Rising Frequency.';
+			foreach ( array( 'Rising Frequency', 'Local DJs', 'Earnest Artist', 'Rising Frequency, Earnest Artist' ) as $lineup ) {
+				$submission = $this->submission(
+					array(
+						'event_title'  => $listing['title'],
+						'event_date'   => $listing['startDate'],
+						'venue_name'   => $listing['venue'],
+						'event_lineup' => $lineup,
+					)
+				);
+				$call       = $this->submit_typed( $submission, 0, array( $listing ) );
+				if ( str_contains( $lineup, 'Earnest Artist' ) ) {
+					$this->assertSame( $lineup, $call['initial_data']['submission']['event_lineup'] );
+					continue;
+				}
+				$this->assertSame( 'Rising Frequency', $call['initial_data']['organizer'] );
+				$this->assertSame( '', $call['initial_data']['submission']['event_lineup'] );
+				$this->assertSame( 'skip', $call['workflow']['steps'][1]['handler_configs']['upsert_event']['taxonomy_artist_selection'] );
+				$this->assertStringNotContainsString( 'Lineup:', self::ai_message( $call ) );
+			}
+		}
+
+		public function test_structured_performer_prevents_organizer_presented_reclassification(): void {
+			$listing = array(
+				'title'     => 'NYE Takeover',
+				'startDate' => '2026-12-31',
+				'venue'     => 'Minglewood Hall',
+				'performer' => 'Earnest Artist',
+				'organizer' => 'Rising Frequency',
+			);
+			$submission = $this->submission(
+				array(
+					'event_title'  => $listing['title'],
+					'event_date'   => $listing['startDate'],
+					'venue_name'   => $listing['venue'],
+					'event_lineup' => 'Rising Frequency',
+				)
+			);
+			$this->assertSame( $submission, EventSubmissionSource::applyEvents( $submission, array( $listing ) ) );
 		}
 
 		public function test_plain_city_is_unchanged(): void {

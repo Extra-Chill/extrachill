@@ -43,6 +43,9 @@ class Session {
 	}
 
 	public function expire( $params = null, $options = null ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundBeforeLastUsed -- Signature mirrors the SDK.
+		if ( ! empty( $GLOBALS['stripe_session_expire_fail'] ) ) {
+			throw new \RuntimeException( 'Session could not be expired' );
+		}
 		$GLOBALS['stripe_session_expired'][] = array( $this->id, $options );
 		$this->status                        = 'expired';
 		return $this;

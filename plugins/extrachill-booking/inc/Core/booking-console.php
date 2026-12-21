@@ -75,20 +75,10 @@ function ec_events_user_has_active_venue_membership( int $user_id ): bool {
 		return false;
 	}
 
-	$switched = get_current_blog_id() !== $events_blog_id;
-	if ( $switched ) {
-		switch_to_blog( $events_blog_id );
+	if ( ! BookingSchema::is_ready() ) {
+		return false;
 	}
-	try {
-		if ( ! BookingSchema::is_ready() ) {
-			return false;
-		}
-		return true === ( new VenueMembershipRepository() )->has_active_membership_for_user( $user_id );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
+	return true === ( new VenueMembershipRepository() )->has_active_membership_for_user( $user_id );
 }
 
 /**
@@ -100,32 +90,47 @@ function ec_events_user_has_managed_identity( int $user_id ): bool {
 	if ( $user_id < 1 ) {
 		return false;
 	}
-	if ( ! class_exists( BookingSchema::class ) || ! class_exists( TeamAuthorization::class ) || ! class_exists( VenueMembershipRepository::class ) || ! class_exists( PromoterAuthorityRepository::class ) ) {
-		return false;
-	}
 	$events_blog_id = (int) ec_get_blog_id( 'events' );
 	if ( $events_blog_id < 1 ) {
 		return false;
 	}
 
-	$switched = get_current_blog_id() !== $events_blog_id;
-	if ( $switched ) {
-		switch_to_blog( $events_blog_id );
-	}
-	try {
-		if ( ! ( new TeamAuthorization() )->has_feature_access( $user_id ) ) {
+	if ( get_current_blog_id() !== $events_blog_id ) {
+		if ( get_current_user_id() !== $user_id || ! function_exists( 'ec_cross_site_rest_request' ) ) {
 			return false;
 		}
-		if ( BookingSchema::is_ready() && true === ( new VenueMembershipRepository() )->has_active_venue_for_user( $user_id ) ) {
-			return true;
-		}
-		return true === ( new PromoterAuthorityRepository() )->has_active_organization_for_user( $user_id );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
+		$result = ec_cross_site_rest_request( 'events', 'GET', '/events/booking-workspace-access', array( 'target_runtime' => true ) );
+		return is_array( $result ) && true === ( $result['allowed'] ?? false );
 	}
+
+	if ( ! class_exists( BookingSchema::class ) || ! class_exists( TeamAuthorization::class ) || ! class_exists( VenueMembershipRepository::class ) || ! class_exists( PromoterAuthorityRepository::class ) ) {
+		return false;
+	}
+	if ( ! ( new TeamAuthorization() )->has_feature_access( $user_id ) ) {
+		return false;
+	}
+	if ( BookingSchema::is_ready() && true === ( new VenueMembershipRepository() )->has_active_venue_for_user( $user_id ) ) {
+		return true;
+	}
+	return true === ( new PromoterAuthorityRepository() )->has_active_organization_for_user( $user_id );
 }
+
+/** Register the current user's workspace access check on Events. */
+function ec_booking_register_workspace_access_route(): void {
+	if ( get_current_blog_id() !== (int) ec_get_blog_id( 'events' ) ) {
+		return;
+	}
+	register_rest_route(
+		'extrachill/v1',
+		'/events/booking-workspace-access',
+		array(
+			'methods'             => WP_REST_Server::READABLE,
+			'permission_callback' => 'is_user_logged_in',
+			'callback'            => static fn() => array( 'allowed' => ec_events_user_has_managed_identity( get_current_user_id() ) ),
+		)
+	);
+}
+add_action( 'rest_api_init', 'ec_booking_register_workspace_access_route' );
 
 /**
  * Add one Events workspace to the shared avatar menu for active identities.
@@ -247,19 +252,10 @@ function ec_events_get_venue_archive_workspace_action( int $venue_term_id, int $
 }
 
 /**
- * Render contextual venue management acquisition on canonical archives.
+ * Render the venue claim and management CTA above the calendar.
  *
- * Renders ABOVE the calendar on venue archives. #847 moved this below the
- * calendar alongside the map and the sign-in prompts, on the reasoning that
- * operator acquisition is not audience content. That reasoning holds for
- * location archives, where the reader wants shows — but a venue archive has a
- * second audience, and this disclosure is the claim entry point on all ~5,775
- * venue archives (the booking CTA beside it is gated to opted-in venues and is
- * currently live on one).
- *
- * The cost is small: it renders as a collapsed <details>, so it adds roughly a
- * heading's height rather than the ~600px map and stacked prompts that #847 was
- * actually built to move.
+ * The venue archive is the entry point for operators to claim their venue.
+ * Keep the action visible alongside the archive description.
  */
 function ec_events_render_venue_archive_workspace_action(): void {
 	$term = is_tax( 'venue' ) ? get_queried_object() : null;
@@ -272,13 +268,12 @@ function ec_events_render_venue_archive_workspace_action(): void {
 		return;
 	}
 	?>
-	<details class="venue-workspace-disclosure" data-venue-workspace-action>
-		<summary><?php esc_html_e( 'Own or manage this venue?', 'extrachill-booking' ); ?></summary>
-		<div class="venue-workspace-disclosure__content">
-			<p><?php esc_html_e( 'Venue operators can manage inquiries, calendar details, and team access.', 'extrachill-booking' ); ?></p>
-			<a class="button-tertiary button-small" href="<?php echo esc_url( $action['url'] ); ?>"><?php echo esc_html( $action['label'] ); ?></a>
-		</div>
-	</details>
+	<div class="notice notice-info" data-venue-workspace-action>
+		<h2><?php esc_html_e( 'Own or manage this venue?', 'extrachill-booking' ); ?></h2>
+		<p><?php esc_html_e( 'Claim your venue page to publish events and manage bookings.', 'extrachill-booking' ); ?></p>
+		<p><?php esc_html_e( 'For venue owners and staff. Playing here? Claim your artist page instead.', 'extrachill-booking' ); ?></p>
+		<a class="button-1 button-large button-block" href="<?php echo esc_url( $action['url'] ); ?>"><?php echo esc_html( $action['label'] ); ?></a>
+	</div>
 	<?php
 }
 add_action( 'extrachill_archive_below_description', 'ec_events_render_venue_archive_workspace_action', 8 );

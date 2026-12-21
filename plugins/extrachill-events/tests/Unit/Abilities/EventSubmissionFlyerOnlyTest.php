@@ -42,7 +42,6 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$reflection = new ReflectionClass( EventSubmissionAbilities::class );
 			$instance   = $reflection->newInstanceWithoutConstructor();
 			$target     = $reflection->getMethod( $method );
-			$target->setAccessible( true );
 
 			return $target->invoke( $instance, ...$args );
 		}
@@ -143,8 +142,6 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			$reflection = new ReflectionClass( EventSubmissionAbilities::class );
 			$title      = $reflection->getMethod( 'displayTitle' );
 			$date       = $reflection->getMethod( 'displayDate' );
-			$title->setAccessible( true );
-			$date->setAccessible( true );
 
 			$this->assertSame( 'Your flyer submission', $title->invoke( null, $this->submission() ) );
 			$this->assertSame( 'Reading it from the flyer', $date->invoke( null, $this->submission() ) );

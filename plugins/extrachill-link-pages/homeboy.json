@@ -1,9 +1,11 @@
 {
   "auto_cleanup": false,
   "changelog_target": "docs/CHANGELOG.md",
+  "php_version": "8.5",
   "extensions": {
     "wordpress": {
       "settings": {
+        "wordpress_runtime_php_version": "8.5",
         "wordpress_js_test_script": "test",
         "local_workspace_dependencies": [
           { "name": "@extrachill/components", "path": "../../packages/components" },
@@ -21,6 +23,7 @@
           "/src/",
           "/phpunit.xml.dist",
           "/phpcs.xml.dist",
+          "/phpstan.neon.dist",
           "/homeboy.json",
           "/docs/",
           "/.claude/",

@@ -25,6 +25,9 @@ if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
+// Keep in sync with the owner abilities' attendance analytics contexts.
+const EXTRACHILL_API_GUEST_ATTENDANCE_CONTEXTS = array( 'partner_rsvp', 'ticket_click' );
+
 add_action( 'extrachill_api_register_routes', 'extrachill_api_register_guest_attendance_routes' );
 
 /** Register the public guest attendance adapters. */
@@ -41,7 +44,7 @@ function extrachill_api_register_guest_attendance_routes() {
 		),
 		'analytics_context' => array(
 			'type' => 'string',
-			'enum' => array( 'partner_rsvp' ),
+			'enum' => EXTRACHILL_API_GUEST_ATTENDANCE_CONTEXTS,
 		),
 	);
 
@@ -136,8 +139,9 @@ function extrachill_api_guest_attendance_event_input( WP_REST_Request $request )
 		'blog_id'  => absint( $request->get_param( 'blog_id' ) ),
 	);
 
-	if ( 'partner_rsvp' === $request->get_param( 'analytics_context' ) ) {
-		$input['analytics_context'] = 'partner_rsvp';
+	$context = $request->get_param( 'analytics_context' );
+	if ( in_array( $context, EXTRACHILL_API_GUEST_ATTENDANCE_CONTEXTS, true ) ) {
+		$input['analytics_context'] = $context;
 	}
 
 	return $input;

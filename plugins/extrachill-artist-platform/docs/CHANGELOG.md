@@ -5,6 +5,75 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.45.5] - 2026-12-21
+
+### Changed
+- remove raw cross-site switches from API, Booking, and Events
+
+## [1.45.4] - 2026-12-21
+
+### Fixed
+- model cross-site REST string responses in PHPStan
+
+## [1.45.3] - 2026-12-21
+
+### Changed
+- route cross-site storage through owner contracts
+
+## [1.45.2] - 2026-12-21
+
+### Changed
+- move cross-site reads into owner contracts
+
+## [1.45.1] - 2026-12-20
+
+### Changed
+- centralize route and ability ownership in site contracts
+
+## [1.45.0] - 2026-12-20
+
+### Added
+- artist site contract
+
+## [1.44.0] - 2026-12-19
+
+### Added
+- site contract loader + events contract
+- contact for booking from venue websites in where-to-play
+- rename managed QR codes to Short Links in labels, ability descriptions, entry points
+- link where-to-play from artist surfaces
+- team claims queue in the Studio Review tab, review_team_claims capability, claim notifications and CLI
+- Claim this artist CTA on events artist pages, on the team claim flow
+- default tab setting separate from tab order
+- add per-page /{slug}/edit and /{slug}/analytics owner tools
+- extrachill/ui modal piece; move Link Page tabs onto the Interactivity router
+- add extrachill/ui Interactivity store and server-rendered tabs
+- resolve artist platforms from one URL
+- choose performer kind when creating an artist
+- render the editor preview with the public Link Page template
+
+### Changed
+- drop no-op switches to the artist blog
+- Let artist sellers see their buyers, sales and door list
+- remove Artist Dispatch
+
+### Fixed
+- only members with finance access see payouts and sell as the artist
+- show native ticket offers on artist profiles and Link Pages
+- run monorepo CI and the network rig on PHP 8.5
+- POST the events-by-artist lookup so artist profiles list shows
+- raise the monorepo PHP floor to 8.4
+- resolve artist claim state in-process via shared network resolver
+- render artist manager owner links without artist-platform loaded
+- render artist claim CTA on events via cross-site claim abilities
+- align Events, Artist Platform, and Link Pages breakpoints
+- migrate artist platform, link pages, and docs buttons
+- page owns its title and image; seed once, no live owner push or render fallback
+- use components modal markup for share and subscribe modals
+- push Link Page identity once per artist save
+- page owns its bio — seed on create, backfill command, no render-time fallback, keep line breaks
+- resolve @extrachill workspace packages via file: specs
+
 ## [1.43.0] - 2026-11-28
 
 ### Added

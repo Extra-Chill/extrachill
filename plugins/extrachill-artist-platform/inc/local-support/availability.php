@@ -65,53 +65,39 @@ function extrachill_artist_platform_backfill_local_scenes( $apply = false ) {
 	if ( ! function_exists( 'extrachill_users_resolve_legacy_local_city' ) ) {
 		return new WP_Error( 'local_scene_dependency_missing', 'Legacy Local Scene resolution is unavailable.' );
 	}
-	$blog_id = absint( ec_get_blog_id( 'artist' ) );
-	if ( ! $blog_id ) {
-		return new WP_Error( 'dependency_missing', 'The artist site is unavailable.' );
-	}
-	$switched = get_current_blog_id() !== $blog_id;
-	if ( $switched ) {
-		switch_to_blog( $blog_id );
-	}
-	try {
-		$ids  = get_posts(
-			array(
-				'post_type'      => 'artist_profile',
-				'post_status'    => 'any',
-				'posts_per_page' => -1,
-				'fields'         => 'ids',
-			)
+	$ids  = get_posts(
+		array(
+			'post_type'      => 'artist_profile',
+			'post_status'    => 'any',
+			'posts_per_page' => -1,
+			'fields'         => 'ids',
+		)
+	);
+	$rows = array();
+	foreach ( $ids as $id ) {
+		if ( '' !== (string) get_post_meta( $id, EXTRACHILL_ARTIST_LOCAL_SCENE_META, true ) ) {
+			continue;
+		}
+		$label  = (string) get_post_meta( $id, '_local_city', true );
+		$result = extrachill_users_resolve_legacy_local_city( $label );
+		if ( is_wp_error( $result ) ) {
+			return $result;
+		}
+		$slug = $result['location']['slug'] ?? '';
+		if ( $apply && 'matched' === $result['status'] ) {
+			$saved = extrachill_artist_platform_set_local_scene( $id, $slug );
+			if ( is_wp_error( $saved ) ) {
+				return $saved;
+			}
+		}
+		$rows[] = array(
+			'artist_id'   => $id,
+			'local_city'  => $label,
+			'local_scene' => $slug,
+			'status'      => $result['status'],
 		);
-		$rows = array();
-		foreach ( $ids as $id ) {
-			if ( '' !== (string) get_post_meta( $id, EXTRACHILL_ARTIST_LOCAL_SCENE_META, true ) ) {
-				continue;
-			}
-			$label  = (string) get_post_meta( $id, '_local_city', true );
-			$result = extrachill_users_resolve_legacy_local_city( $label );
-			if ( is_wp_error( $result ) ) {
-				return $result;
-			}
-			$slug = $result['location']['slug'] ?? '';
-			if ( $apply && 'matched' === $result['status'] ) {
-				$saved = extrachill_artist_platform_set_local_scene( $id, $slug );
-				if ( is_wp_error( $saved ) ) {
-					return $saved;
-				}
-			}
-			$rows[] = array(
-				'artist_id'   => $id,
-				'local_city'  => $label,
-				'local_scene' => $slug,
-				'status'      => $result['status'],
-			);
-		}
-		return $rows;
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
 	}
+	return $rows;
 }
 
 /**
@@ -131,29 +117,17 @@ function extrachill_artist_platform_ability_backfill_local_scenes( $input = arra
  * @return array|WP_Error
  */
 function extrachill_artist_platform_get_local_support_availability( $artist_id ) {
-	$artist_id      = absint( $artist_id );
-	$artist_blog_id = absint( ec_get_blog_id( 'artist' ) );
-	if ( ! $artist_id || ! $artist_blog_id ) {
+	$artist_id = absint( $artist_id );
+	if ( ! $artist_id ) {
 		return new WP_Error( 'invalid_artist', __( 'A valid artist profile is required.', 'extrachill-artist-platform' ) );
 	}
 
-	$did_switch = get_current_blog_id() !== $artist_blog_id;
-	if ( $did_switch ) {
-		switch_to_blog( $artist_blog_id );
+	if ( 'artist_profile' !== get_post_type( $artist_id ) ) {
+		return new WP_Error( 'invalid_artist', __( 'A valid artist profile is required.', 'extrachill-artist-platform' ) );
 	}
 
-	try {
-		if ( 'artist_profile' !== get_post_type( $artist_id ) ) {
-			return new WP_Error( 'invalid_artist', __( 'A valid artist profile is required.', 'extrachill-artist-platform' ) );
-		}
-
-		$available  = '1' === (string) get_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SUPPORT_AVAILABLE_META, true );
-		$scene_slug = (string) get_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SUPPORT_SCENE_META, true );
-	} finally {
-		if ( $did_switch ) {
-			restore_current_blog();
-		}
-	}
+	$available  = '1' === (string) get_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SUPPORT_AVAILABLE_META, true );
+	$scene_slug = (string) get_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SUPPORT_SCENE_META, true );
 
 	$scene = null;
 	if ( '' !== $scene_slug ) {
@@ -186,35 +160,19 @@ function extrachill_artist_platform_update_local_support_availability( $artist_i
 		return new WP_Error( 'artist_access_denied', __( 'You are not allowed to manage this artist.', 'extrachill-artist-platform' ) );
 	}
 
-	$artist_blog_id = absint( ec_get_blog_id( 'artist' ) );
-	if ( ! $artist_blog_id ) {
-		return new WP_Error( 'dependency_missing', __( 'The artist site is unavailable.', 'extrachill-artist-platform' ) );
+	if ( 'artist_profile' !== get_post_type( $artist_id ) ) {
+		return new WP_Error( 'invalid_artist', __( 'A valid artist profile is required.', 'extrachill-artist-platform' ) );
 	}
 
-	$did_switch = get_current_blog_id() !== $artist_blog_id;
-	if ( $did_switch ) {
-		switch_to_blog( $artist_blog_id );
-	}
+	$artist_scene_slug = (string) get_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SCENE_META, true );
 
-	try {
-		if ( 'artist_profile' !== get_post_type( $artist_id ) ) {
-			return new WP_Error( 'invalid_artist', __( 'A valid artist profile is required.', 'extrachill-artist-platform' ) );
+	if ( ! $available ) {
+		delete_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SUPPORT_AVAILABLE_META );
+		if ( '' !== (string) get_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SUPPORT_AVAILABLE_META, true ) ) {
+			return new WP_Error( 'local_support_save_failed', __( 'Local support availability could not be disabled.', 'extrachill-artist-platform' ) );
 		}
-
-		$artist_scene_slug = (string) get_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SCENE_META, true );
-
-		if ( ! $available ) {
-			delete_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SUPPORT_AVAILABLE_META );
-			if ( '' !== (string) get_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SUPPORT_AVAILABLE_META, true ) ) {
-				return new WP_Error( 'local_support_save_failed', __( 'Local support availability could not be disabled.', 'extrachill-artist-platform' ) );
-			}
-			// Opting out must not erase the artist's hometown.
-			return extrachill_artist_platform_get_local_support_availability( $artist_id );
-		}
-	} finally {
-		if ( $did_switch ) {
-			restore_current_blog();
-		}
+		// Opting out must not erase the artist's hometown.
+		return extrachill_artist_platform_get_local_support_availability( $artist_id );
 	}
 
 	if ( null !== $scene_slug && '' !== trim( (string) $scene_slug ) ) {
@@ -235,25 +193,15 @@ function extrachill_artist_platform_update_local_support_availability( $artist_i
 	}
 
 	$scene_slug = sanitize_title( $scene['slug'] );
-	$did_switch = get_current_blog_id() !== $artist_blog_id;
-	if ( $did_switch ) {
-		switch_to_blog( $artist_blog_id );
+
+	$saved = extrachill_artist_platform_set_local_scene( $artist_id, $scene_slug );
+	if ( is_wp_error( $saved ) ) {
+		return $saved;
 	}
 
-	try {
-		$saved = extrachill_artist_platform_set_local_scene( $artist_id, $scene_slug );
-		if ( is_wp_error( $saved ) ) {
-			return $saved;
-		}
-
-		update_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SUPPORT_AVAILABLE_META, '1' );
-		if ( '1' !== (string) get_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SUPPORT_AVAILABLE_META, true ) ) {
-			return new WP_Error( 'local_support_save_failed', __( 'Local support availability could not be saved.', 'extrachill-artist-platform' ) );
-		}
-	} finally {
-		if ( $did_switch ) {
-			restore_current_blog();
-		}
+	update_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SUPPORT_AVAILABLE_META, '1' );
+	if ( '1' !== (string) get_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SUPPORT_AVAILABLE_META, true ) ) {
+		return new WP_Error( 'local_support_save_failed', __( 'Local support availability could not be saved.', 'extrachill-artist-platform' ) );
 	}
 
 	return array(
@@ -294,11 +242,6 @@ function extrachill_artist_platform_resolve_local_support_candidates( $producer,
 		return new WP_Error( 'local_support_producer_forbidden', __( 'This producer is not authorized to resolve local support candidates.', 'extrachill-artist-platform' ) );
 	}
 
-	$artist_blog_id = absint( ec_get_blog_id( 'artist' ) );
-	if ( ! $artist_blog_id ) {
-		return new WP_Error( 'dependency_missing', __( 'The artist site is unavailable.', 'extrachill-artist-platform' ) );
-	}
-
 	$requested_genre_values = ec_artist_normalize_genre_input( $genres );
 	if ( ! empty( $requested_genre_values ) && ! function_exists( 'extrachill_network_resolve_genre' ) ) {
 		return new WP_Error( 'genre_vocabulary_unavailable', __( 'The genre vocabulary is unavailable, so genres cannot be resolved.', 'extrachill-artist-platform' ) );
@@ -319,60 +262,51 @@ function extrachill_artist_platform_resolve_local_support_candidates( $producer,
 		);
 	}
 	$exclude_artist_ids = array_unique( array_filter( array_map( 'absint', (array) $exclude_artist_ids ) ) );
-	$did_switch         = get_current_blog_id() !== $artist_blog_id;
-	if ( $did_switch ) {
-		switch_to_blog( $artist_blog_id );
-	}
 
-	try {
-		$artist_ids = get_posts(
-			array(
-				'post_type'      => 'artist_profile',
-				'post_status'    => 'publish',
-				'posts_per_page' => -1,
-				'fields'         => 'ids',
-				'meta_key'       => EXTRACHILL_ARTIST_LOCAL_SUPPORT_AVAILABLE_META,
-				'meta_value'     => '1',
-			)
+	$artist_ids = get_posts(
+		array(
+			'post_type'      => 'artist_profile',
+			'post_status'    => 'publish',
+			'posts_per_page' => -1,
+			'fields'         => 'ids',
+			'meta_key'       => EXTRACHILL_ARTIST_LOCAL_SUPPORT_AVAILABLE_META,
+			'meta_value'     => '1',
+		)
+	);
+
+	$candidates = array();
+	foreach ( $artist_ids as $artist_id ) {
+		$artist_id = absint( $artist_id );
+		if ( in_array( $artist_id, $exclude_artist_ids, true ) || (string) get_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SUPPORT_SCENE_META, true ) !== (string) $scene['slug'] ) {
+			continue;
+		}
+
+		$artist_genres = ec_artist_get_genres( $artist_id );
+		if ( ! empty( $requested_genre_slugs ) && empty( array_intersect( $requested_genre_slugs, $artist_genres ) ) ) {
+			continue;
+		}
+
+		$manager_ids = extrachill_artist_platform_get_local_support_manager_ids( $artist_id );
+		$term_id     = function_exists( 'ec_get_artist_term_id' ) ? absint( ec_get_artist_term_id( $artist_id ) ) : 0;
+		if ( ! $term_id || empty( $manager_ids ) ) {
+			continue;
+		}
+
+		$profile_image_id = get_post_thumbnail_id( $artist_id );
+		$header_image_id  = absint( get_post_meta( $artist_id, '_artist_profile_header_image_id', true ) );
+		$candidates[]     = array(
+			'artist_profile_id' => $artist_id,
+			'artist_term_id'    => $term_id,
+			'name'              => get_the_title( $artist_id ),
+			'slug'              => get_post_field( 'post_name', $artist_id ),
+			'permalink'         => get_permalink( $artist_id ),
+			'genres'            => $artist_genres,
+			'genre_labels'      => ec_artist_get_genre_labels( $artist_id ),
+			'local_city'        => ( get_post_meta( $artist_id, '_local_city', true ) ? get_post_meta( $artist_id, '_local_city', true ) : null ),
+			'profile_image_url' => $profile_image_id ? wp_get_attachment_image_url( $profile_image_id, 'medium' ) : null,
+			'header_image_url'  => $header_image_id ? wp_get_attachment_image_url( $header_image_id, 'large' ) : null,
+			'manager_user_ids'  => $manager_ids,
 		);
-		$candidates = array();
-		foreach ( $artist_ids as $artist_id ) {
-			$artist_id = absint( $artist_id );
-			if ( in_array( $artist_id, $exclude_artist_ids, true ) || (string) get_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SUPPORT_SCENE_META, true ) !== (string) $scene['slug'] ) {
-				continue;
-			}
-
-			$artist_genres = ec_artist_get_genres( $artist_id );
-			if ( ! empty( $requested_genre_slugs ) && empty( array_intersect( $requested_genre_slugs, $artist_genres ) ) ) {
-				continue;
-			}
-
-			$manager_ids = extrachill_artist_platform_get_local_support_manager_ids( $artist_id );
-			$term_id     = function_exists( 'ec_get_artist_term_id' ) ? absint( ec_get_artist_term_id( $artist_id ) ) : 0;
-			if ( ! $term_id || empty( $manager_ids ) ) {
-				continue;
-			}
-
-			$profile_image_id = get_post_thumbnail_id( $artist_id );
-			$header_image_id  = absint( get_post_meta( $artist_id, '_artist_profile_header_image_id', true ) );
-			$candidates[]     = array(
-				'artist_profile_id' => $artist_id,
-				'artist_term_id'    => $term_id,
-				'name'              => get_the_title( $artist_id ),
-				'slug'              => get_post_field( 'post_name', $artist_id ),
-				'permalink'         => get_permalink( $artist_id ),
-				'genres'            => $artist_genres,
-				'genre_labels'      => ec_artist_get_genre_labels( $artist_id ),
-				'local_city'        => ( get_post_meta( $artist_id, '_local_city', true ) ? get_post_meta( $artist_id, '_local_city', true ) : null ),
-				'profile_image_url' => $profile_image_id ? wp_get_attachment_image_url( $profile_image_id, 'medium' ) : null,
-				'header_image_url'  => $header_image_id ? wp_get_attachment_image_url( $header_image_id, 'large' ) : null,
-				'manager_user_ids'  => $manager_ids,
-			);
-		}
-	} finally {
-		if ( $did_switch ) {
-			restore_current_blog();
-		}
 	}
 
 	return array(

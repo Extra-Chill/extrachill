@@ -13,14 +13,14 @@
  * Plugin Name: Extra Chill SEO
  * Plugin URI: https://extrachill.com
  * Description: Lean SEO plugin replacing Yoast with code-first meta tags, structured data, and robots directives
- * Version: 0.19.0
+ * Version: 0.21.1
  * Author: Extra Chill
  * Author URI: https://extrachill.com
  * Network: true
  * Text Domain: extrachill-seo
  * Domain Path: /languages
  * Requires: 6.0
- * Requires PHP: 8.1
+ * Requires PHP: 8.4
  * License: GPL v2 or later
  * License URI: https://www.gnu.org/licenses/gpl-2.0.html
  */
@@ -33,7 +33,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 // Define plugin constants.
-define( 'EXTRACHILL_SEO_VERSION', '0.19.0' );
+define( 'EXTRACHILL_SEO_VERSION', '0.21.1' );
 define( 'EXTRACHILL_SEO_PATH', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_SEO_URL', plugin_dir_url( __FILE__ ) );
 

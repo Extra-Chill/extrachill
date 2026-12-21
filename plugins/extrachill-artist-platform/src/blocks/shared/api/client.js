@@ -123,6 +123,25 @@ export const removeRosterMember = ( artistId, userId ) =>
 	client.artists.removeRosterMember( artistId, userId );
 export const cancelRosterInvite = ( artistId, inviteId ) =>
 	client.artists.cancelRosterInvite( artistId, inviteId );
+/**
+ * Give or remove a manager's finance access (payouts, sales, Shop, tickets).
+ *
+ * @param {number}  artistId      Artist profile ID.
+ * @param {number}  userId        Manager's user ID.
+ * @param {boolean} financeAccess New state.
+ */
+export const setRosterFinanceAccess = ( artistId, userId, financeAccess ) =>
+	apiFetch( {
+		path: abilityPath( 'extrachill/artist-set-member-finance-access' ),
+		method: 'POST',
+		data: {
+			input: {
+				id: artistId,
+				user_id: userId,
+				finance_access: financeAccess,
+			},
+		},
+	} );
 
 // ─── User search ────────────────────────────────────────────────────────────
 

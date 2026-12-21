@@ -24,14 +24,28 @@ parameters:
 	# `defined( 'WP_CLI' ) && WP_CLI` guard look always-true.
 	dynamicConstantNames:
 		- WP_CLI
-	# Production runs PHP 8.4. Allow PHPStan to recognise native PHP 8.0+
-	# union types (e.g. `null|WP_Error`) and matching narrowing semantics.
-	phpVersion: 80000
+	# Match the minimum supported PHP version.
+	phpVersion: 80400
 	excludePaths:
 		analyseAndScan:
 			- %currentWorkingDirectory%/../extrachill-network/tests/*
 			- %currentWorkingDirectory%/../extrachill-api/tests/*
+	# Site contracts (Events, Artist) are listed under scanFiles below: the
+	# network loads them on every blog, so their helpers are callable here.
+	# A second scanFiles key used to sit here; NEON rejects duplicate keys, so
+	# analysis never ran and the next two findings stayed hidden.
 	ignoreErrors:
+		-
+			# Two Factor's login-challenge API is newer than the wp.org stubs.
+			# extrachill_users_two_factor_api_available() guards every call.
+			identifier: staticMethod.notFound
+			message: '#^Call to an undefined static method Two_Factor_Core::(get_login_challenge|verify_authentication_code)\(\)\.$#'
+			path: inc/auth-tokens/two-factor.php
+		-
+			# The push primitive belongs to optional wp-native-auth, which is not scanned.
+			identifier: function.impossibleType
+			path: inc/notifications/push.php
+			count: 1
 		-
 			identifier: require.fileNotFound
 			path: inc/concert-tracking/buttons.php
@@ -41,5 +55,9 @@ parameters:
 		- blocks
 	scanFiles:
 		- extrachill-users.php
+		- ../extrachill-events/contract.php
+		- ../extrachill-artist-platform/contract.php
+		- ../extrachill-shop/contract.php
+		- ../extrachill-network/inc/core/site-primitives.php
 		# Constants owned by sibling Extra Chill plugins, not by WordPress.
 		- tests/phpstan-stubs.php

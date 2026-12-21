@@ -1,5 +1,66 @@
 # Changelog
 
+## [0.95.1] - 2026-12-21
+
+### Changed
+- route remaining cross-site reads through site contracts
+
+## [0.95.0] - 2026-12-20
+
+### Added
+- offer attendance reminder after ticket clicks
+
+## [0.94.2] - 2026-12-20
+
+### Fixed
+- guard events-contract calls so deploy order cannot fatal
+
+## [0.94.1] - 2026-12-20
+
+### Fixed
+- gate footer online stats behind the admin rollout
+
+## [0.94.0] - 2026-12-20
+
+### Added
+- artist site contract
+
+## [0.93.0] - 2026-12-19
+
+### Added
+- site contract loader + events contract
+- post-show rating email with one-tap private rating
+
+## [0.92.0] - 2026-12-19
+
+### Added
+- send dedicated Going emails and guest reminders
+
+## [0.91.2] - 2026-12-18
+
+### Fixed
+- only members with finance access see payouts and sell as the artist
+
+## [0.91.1] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
+## [0.91.0] - 2026-12-17
+
+### Added
+- let buyers recover paid tickets by email
+
+## [0.90.1] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
+## [0.90.0] - 2026-12-16
+
+### Added
+- grant Data Machine site email to team members
+
 ## [0.89.2] - 2026-12-14
 
 ### Fixed

@@ -24,13 +24,9 @@ if ( is_user_logged_in() && class_exists( \ExtraChill\Users\Teams\TeamMembership
 			)
 		) as $ec_qr_team_id ) {
 			$ec_qr_name = '';
-			if ( 'artist' === $ec_qr_type && function_exists( 'ec_get_blog_id' ) ) {
-				switch_to_blog( (int) ec_get_blog_id( 'artist' ) );
-				try {
-					$ec_qr_name = get_the_title( $ec_qr_team_id );
-				} finally {
-					restore_current_blog();
-				}
+			if ( 'artist' === $ec_qr_type ) {
+				$ec_qr_identity = ec_get_artist_identity( array( 'profile_id' => (int) $ec_qr_team_id ) );
+				$ec_qr_name     = $ec_qr_identity['name'] ?? '';
 			} else {
 				$ec_qr_term = get_term( $ec_qr_team_id, $ec_qr_type );
 				if ( $ec_qr_term instanceof WP_Term ) {

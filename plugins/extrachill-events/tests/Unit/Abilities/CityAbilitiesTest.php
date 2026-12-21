@@ -265,7 +265,6 @@ final class CityAbilitiesTest extends TestCase {
 		};
 
 		$build  = new ReflectionMethod( CityAbilities::class, 'buildUpsertEventConfig' );
-		$build->setAccessible( true );
 		$config = $build->invoke( $this->abilities, '42' );
 
 		$this->assertSame(

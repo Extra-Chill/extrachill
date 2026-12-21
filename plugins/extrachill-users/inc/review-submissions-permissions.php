@@ -41,25 +41,8 @@ function ec_users_set_review_submissions_grant( int $user_id, bool $grant ): arr
 
 	$changed = array();
 	foreach ( ec_users_get_network_site_ids() as $blog_id ) {
-		switch_to_blog( (int) $blog_id );
-		try {
-			$user = new WP_User( $user_id );
-			if ( ! $user->exists() ) {
-				continue;
-			}
-			// Inspect the explicit grant, not role-derived capabilities.
-			$present = ! empty( $user->caps['review_submissions'] );
-			if ( $present === $grant ) {
-				continue;
-			}
-			if ( $grant ) {
-				$user->add_cap( 'review_submissions' );
-			} else {
-				$user->remove_cap( 'review_submissions' );
-			}
+		if ( ec_site_set_explicit_user_cap( (int) $blog_id, $user_id, 'review_submissions', $grant ) ) {
 			$changed[] = (int) $blog_id;
-		} finally {
-			restore_current_blog();
 		}
 	}
 	return $changed;
@@ -75,11 +58,5 @@ function ec_can_review_submissions(): bool {
 	if ( $main_blog_id <= 0 ) {
 		return false;
 	}
-	switch_to_blog( $main_blog_id );
-	try {
-		// phpcs:ignore WordPress.WP.Capabilities.Unknown -- Explicit per-person grant above.
-		return current_user_can( 'review_submissions' ) || current_user_can( 'edit_others_posts' );
-	} finally {
-		restore_current_blog();
-	}
+	return ec_site_current_user_can_any( $main_blog_id, array( 'review_submissions', 'edit_others_posts' ) );
 }

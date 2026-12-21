@@ -31,6 +31,7 @@ import {
 	inviteRosterMember,
 	removeRosterMember,
 	cancelRosterInvite,
+	setRosterFinanceAccess,
 	searchArtistCapableUsers,
 	getSubscribers,
 	exportSubscribers,
@@ -234,6 +235,7 @@ const ManagersTab = ({ artistId }) => {
 	const [loading, setLoading] = useState(false);
 	const [roster, setRoster] = useState([]);
 	const [invites, setInvites] = useState([]);
+	const [canManageFinances, setCanManageFinances] = useState(false);
 	const [inputValue, setInputValue] = useState('');
 	// Member picked from search. Invited by user ID so the email address is
 	// resolved server-side and never handled by the browser.
@@ -252,6 +254,7 @@ const ManagersTab = ({ artistId }) => {
 			const data = await getRoster(artistId);
 			setRoster(Array.isArray(data.members) ? data.members : []);
 			setInvites(Array.isArray(data.invites) ? data.invites : []);
+			setCanManageFinances(Boolean(data.can_manage_finances));
 			setError('');
 		} catch {
 			setError('Could not load managers.');
@@ -360,6 +363,18 @@ const ManagersTab = ({ artistId }) => {
 		}
 	};
 
+	const setFinanceAccess = async (userId, financeAccess) => {
+		setLoading(true);
+		try {
+			await setRosterFinanceAccess(artistId, userId, financeAccess);
+			await load();
+		} catch (err) {
+			setError(err?.message || 'Could not change finance access.');
+		} finally {
+			setLoading(false);
+		}
+	};
+
 	const handleCancelInvite = async (inviteId) => {
 		setLoading(true);
 		try {
@@ -419,6 +434,10 @@ const ManagersTab = ({ artistId }) => {
 					Send Invite
 				</button>
 			</ActionRow>
+			<p className="ec-am__help">
+				Managers can edit this profile and its shows. Managers with finance access can also see payouts and sales, use the Shop, and sell tickets as this artist.
+				{!canManageFinances && ' Only a manager with finance access can change who has it.'}
+			</p>
 			<div className="ec-am__list">
 				{roster.map((member) => (
 					<div key={member.id} className="ec-am__list-item">
@@ -431,10 +450,25 @@ const ManagersTab = ({ artistId }) => {
 								<strong>{member.display_name}</strong>
 							)}
 							{member.status && <Badge tone="muted">{member.status}</Badge>}
+							{member.finance_access && <Badge tone="success">Finance access</Badge>}
 						</div>
-						<button type="button" className="button-danger button-small" onClick={() => remove(member.id)}>
-							Remove
-						</button>
+						<ActionRow>
+							{canManageFinances && (
+								<button
+									type="button"
+									className="button-2 button-small"
+									disabled={loading}
+									onClick={() => setFinanceAccess(member.id, !member.finance_access)}
+								>
+									{member.finance_access ? 'Remove finance access' : 'Give finance access'}
+								</button>
+							)}
+							{(canManageFinances || !member.finance_access) && (
+								<button type="button" className="button-danger button-small" onClick={() => remove(member.id)}>
+									Remove
+								</button>
+							)}
+						</ActionRow>
 					</div>
 				))}
 				{invites.map((inv) => (
@@ -685,6 +719,7 @@ const App = () => {
 					<ShowsTab
 						artistName={ config.userArtists.find( ( item ) => Number( item.id ) === selectedId )?.name || '' }
 						submitUrl={ config.eventsSubmitUrl }
+						ticketSalesUrl={ config.userArtists.find( ( item ) => Number( item.id ) === selectedId )?.ticketSalesUrl || '' }
 					/>
 				) : null;
 			case 'where-to-play': {

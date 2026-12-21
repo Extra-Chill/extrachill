@@ -4,7 +4,7 @@ Every order lands in one place, with the buyer's address, what they bought, and 
 
 ## When an Order Comes In
 
-As soon as a buyer pays, we email everyone who manages your shop. For an artist, that's every member of the artist profile. For a venue or promoter, it's the owners. The email shows:
+As soon as a buyer pays, we email the people who can manage the seller's finances. For an artist, that means artist members with finance access. For a venue or promoter, that means its finance owners. The email shows:
 
 - The items and quantities.
 - **Your Payout** for the order.

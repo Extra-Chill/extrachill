@@ -95,7 +95,7 @@ foreach ( $entrants as $i => $entrant ) {
 	imagestring( $img, 5, 40, 40, $entrant[0] . ' #' . $i . ' ' . wp_generate_password( 8, false ), imagecolorallocate( $img, 255, 255, 255 ) );
 	$tmp = wp_tempnam( 'seed.jpg' );
 	imagejpeg( $img, $tmp, 85 );
-	imagedestroy( $img );
+	unset( $img );
 
 	$result = extrachill_content_blocks_photo_contest_submit_entry(
 		array(

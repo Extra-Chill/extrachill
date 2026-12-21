@@ -1,6 +1,7 @@
 {
   "auto_cleanup": false,
   "changelog_target": "docs/CHANGELOG.md",
+  "php_version": "8.5",
   "extensions": {
     "wordpress": {
       "settings": {
@@ -8,8 +9,46 @@
         "test_path_excludes": [
           "tests/frontend-path-resolver-runtime-smoke.php"
         ],
-        "wordpress_runtime_php_version": "8.4",
+        "wordpress_runtime_php_version": "8.5",
         "wp_codebox_multisite": true,
+        "wp_codebox_extra_plugins": [
+          {
+            "source": "../extrachill-artist-platform",
+            "slug": "extrachill-artist-platform",
+            "pluginFile": "extrachill-artist-platform/contract.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-community",
+            "slug": "extrachill-community",
+            "pluginFile": "extrachill-community/contract.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-events",
+            "slug": "extrachill-events",
+            "pluginFile": "extrachill-events/contract.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-shop",
+            "slug": "extrachill-shop",
+            "pluginFile": "extrachill-shop/contract.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-news-wire",
+            "slug": "extrachill-news-wire",
+            "pluginFile": "extrachill-news-wire/contract.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-newsletter",
+            "slug": "extrachill-newsletter",
+            "pluginFile": "extrachill-newsletter/contract.php",
+            "activate": false
+          }
+        ],
         "wp_codebox_phpunit_bootstrap_mode": "managed"
       }
     }
@@ -24,6 +63,7 @@
     "test": [
       "php tests/signed-token-smoke.php",
       "php tests/artist-claim-state-smoke.php",
+      "php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php",
       "php tests/frontend-path-resolver-smoke.php",
       "php tests/ad-policy-smoke.php",
       "php tests/comment-policy-smoke.php",
@@ -33,6 +73,7 @@
       "php tests/network-dropdown-experiment-smoke.php",
       "node tests/NetworkDropdownExperimentJsTest.js",
       "php tests/network-term-classification-smoke.php",
+      "php tests/legacy-wire-redirect-smoke.php",
       "php tests/experiment-assignment-smoke.php",
       "php tests/service-assertion-smoke.php",
       "node tests/ExperimentAssignmentJsTest.js",

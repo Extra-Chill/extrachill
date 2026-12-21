@@ -384,7 +384,7 @@ These abilities use the plugin's `extrachill-users` category. Writes go through 
 ### `extrachill/set-event-mark`
 
 - **Purpose:** Idempotently mark or unmark an event for the current user, or for another user when authorized.
-- **Input:** `user_id` (integer; default 0, optional); `event_id` (integer, **required**); `blog_id` (integer; default 0, optional); `marked` (boolean, **required**); `source` (string; enum ["button", "intent"]; default "button", optional).
+- **Input:** `user_id` (integer; default 0, optional); `event_id` (integer, **required**); `blog_id` (integer; default 0, optional); `marked` (boolean, **required**); `source` (string; enum ["button", "intent"]; default "button", optional); `analytics_context` (string; enum ["partner_rsvp", "ticket_click"], optional).
 - **Output:** `object {user_id: integer, marked: boolean, changed: boolean, count: integer, count_label: string, timing: string, first_mark: boolean}`.
 - **Permission:** Requires login and a target that is the current user, unless the caller has `manage_network_options`.
 - **Exposure:** `show_in_rest: true`; CLI `wp extrachill shows mark`, `wp extrachill shows unmark`, `wp extrachill shows import`.
@@ -393,7 +393,7 @@ These abilities use the plugin's `extrachill-users` category. Writes go through 
 ### `extrachill/guest-mark-event`
 
 - **Purpose:** Mark attendance with only an email (logged-out Going / I Was There / Check in). Reuses or creates an email-only account, records the mark as pending confirmation, and emails a signed confirm link that confirms the mark and claims the account. Optionally asks for the event city's weekly Local Scene digest through `extrachill/guest-subscribe-local-scene-digest`.
-- **Input:** `event_id` (integer, **required**); `email` (string, **required**); `blog_id` (integer; default 0, optional); `digest_opt_in` (boolean; default false, optional); `referrer` (string, optional); `utm` (object, optional); `analytics_context` (string; enum ["partner_rsvp"], optional).
+- **Input:** `event_id` (integer, **required**); `email` (string, **required**); `blog_id` (integer; default 0, optional); `digest_opt_in` (boolean; default false, optional); `referrer` (string, optional); `utm` (object, optional); `analytics_context` (string; enum ["partner_rsvp", "ticket_click"], optional).
 - **Output:** `object {status: string}`; always `check_inbox` on success.
 - **Permission:** Always allows (`__return_true`). The public write boundary (Turnstile + rate limit) is the extrachill-api adapter.
 - **Exposure:** `show_in_rest: false`; REST `POST /extrachill/v1/events/{id}/guest-attendance`.
@@ -401,12 +401,12 @@ These abilities use the plugin's `extrachill-users` category. Writes go through 
 
 ### `extrachill/record-guest-attendance-prompt`
 
-- **Purpose:** Record that a logged-out visitor opened the inline email step on an attendance button.
-- **Input:** `event_id` (integer, **required**); `blog_id` (integer; default 0, optional); `analytics_context` (string; enum ["partner_rsvp"], optional).
+- **Purpose:** Record that a logged-out visitor opened the inline email step via Going or the ticket button.
+- **Input:** `event_id` (integer, **required**); `blog_id` (integer; default 0, optional); `analytics_context` (string; enum ["partner_rsvp", "ticket_click"], optional).
 - **Output:** `object {status: string}`.
 - **Permission:** Always allows (`__return_true`). The public write boundary (rate limit) is the extrachill-api adapter.
 - **Exposure:** `show_in_rest: false`; REST `POST /extrachill/v1/events/{id}/guest-attendance/prompt`.
-- **Side effects:** Emits the anonymous `attendance_guest_prompted` analytics event (event, blog, timing only).
+- **Side effects:** Emits the anonymous `attendance_guest_prompted` analytics event (event, blog, timing, optional context).
 
 ### `extrachill/toggle-event-mark`
 

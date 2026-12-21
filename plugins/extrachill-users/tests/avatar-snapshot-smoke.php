@@ -93,6 +93,19 @@ function avatar_smoke_reset_counters() {
 	$GLOBALS['avatar_smoke']['lookups']  = 0;
 }
 
+function ec_with_blog( int $blog_id, callable $callback ) {
+	if ( $blog_id === get_current_blog_id() ) {
+		return $callback();
+	}
+	switch_to_blog( $blog_id );
+	try {
+		return $callback();
+	} finally {
+		restore_current_blog();
+	}
+}
+
+require dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/site-primitives.php';
 require dirname( __DIR__ ) . '/inc/avatar-snapshot.php';
 require dirname( __DIR__ ) . '/inc/avatar-display.php';
 
@@ -165,7 +178,11 @@ $data = extrachill_custom_avatar_data( array( 'size' => 96 ), 6 );
 avatar_smoke_check( ! isset( $data['url'] ) && 1 === avatar_smoke_state( 'switches' ), 'Non-image avatar falls back to Gravatar.' );
 avatar_smoke_check( array() === extrachill_users_get_avatar_snapshot( 6 )['urls'], 'Non-image avatar is snapshotted with no URLs.' );
 
-// Backfill: dry run counts, real run writes with one switch per batch.
+avatar_smoke_reset_counters();
+avatar_smoke_check( 'https://community.example/20-full.jpg' === extrachill_get_avatar_url_cached( 20, 'full' ), 'A size outside the snapshot resolves from Community.' );
+avatar_smoke_check( 1 === avatar_smoke_state( 'switches' ) && 1 === avatar_smoke_state( 'blog' ), 'A direct size read restores the caller site.' );
+
+// Backfill: dry run counts, real run reads media once per batch with missing snapshots.
 avatar_smoke_set_meta( 81, 'custom_avatar_id', 81 );
 avatar_smoke_set_meta( 82, 'custom_avatar_id', 82 );
 avatar_smoke_set_meta( 83, 'custom_avatar_id', 83 );
@@ -185,7 +202,7 @@ $report = extrachill_users_backfill_avatar_snapshots(
 	)
 );
 avatar_smoke_check( 8 === $report['scanned'] && 3 === $report['written'] && 4 === $report['batches'], 'Backfill honours the limit and batch size.' );
-avatar_smoke_check( 4 === avatar_smoke_state( 'switches' ) && 1 === avatar_smoke_state( 'blog' ), 'Backfill switches once per batch and restores the blog.' );
+avatar_smoke_check( 2 === avatar_smoke_state( 'switches' ) && 1 === avatar_smoke_state( 'blog' ), 'Backfill switches only for batches that need media and restores the blog.' );
 avatar_smoke_check( null === avatar_smoke_meta( 83, 'ec_avatar_urls' ), 'Backfill stops at the limit.' );
 $report = extrachill_users_backfill_avatar_snapshots( array( 'batch_size' => 500 ) );
 avatar_smoke_check( 9 === $report['scanned'] && 1 === $report['written'] && 1 === $report['batches'], 'Backfill resumes idempotently.' );

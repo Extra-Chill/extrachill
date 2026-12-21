@@ -1,12 +1,13 @@
 {
   "auto_cleanup": false,
   "changelog_target": "docs/CHANGELOG.md",
+  "php_version": "8.5",
   "extensions": {
     "wordpress": {
-      "php": "8.4",
+      "php": "8.5",
       "database_type": "mysql",
       "settings": {
-        "wordpress_runtime_php_version": "8.4",
+        "wordpress_runtime_php_version": "8.5",
         "wp_codebox_multisite": true,
         "wp_codebox_phpunit_bootstrap_mode": "managed",
         "wp_codebox_phpunit_suites": [
@@ -59,12 +60,35 @@
             "name": "where-to-play-handoff",
             "config": "phpunit-where-to-play-handoff.xml.dist",
             "runtime": "host"
+          },
+          {
+            "name": "venue-claim-box",
+            "config": "phpunit-venue-claim-box.xml.dist",
+            "runtime": "host"
           }
         ],
+        "wp_config_defines": {
+          "EC_LINK_PAGE_STORAGE_BLOG_ID": 1
+        },
         "validation_dependencies": [
+          {
+            "source_type": "github",
+            "repo": "Extra-Chill/data-machine",
+            "slug": "data-machine",
+            "revision": "data-machine-v0.218.0",
+            "package_path": "plugins/data-machine"
+          },
+          {
+            "source_type": "github",
+            "repo": "Extra-Chill/data-machine",
+            "slug": "data-machine-events",
+            "revision": "data-machine-v0.218.0",
+            "package_path": "plugins/data-machine-events"
+          },
           "../extrachill-users",
           "../extrachill-api",
           "../extrachill-network",
+          "../extrachill-artist-platform",
           "../extrachill-events"
         ],
         "local_workspace_dependencies": [

@@ -22,11 +22,14 @@
 
 namespace ExtraChillEvents\Abilities;
 
+use DataMachineEvents\Core\VenueTimezoneResolver;
+
 if ( ! defined( 'ABSPATH' ) ) {
 	exit;
 }
 
 require_once __DIR__ . '/SubmissionTrustPolicy.php';
+require_once __DIR__ . '/EventSubmissionSource.php';
 
 class EventSubmissionAbilities {
 
@@ -52,6 +55,44 @@ class EventSubmissionAbilities {
 	 * never updates these; pending and draft events are updated in place.
 	 */
 	private const REVIEWED_STATUSES = array( 'publish', 'future', 'private', 'trash' );
+
+	/** Currency defaults only for explicitly identified venue countries. */
+	private const CURRENCY_BY_COUNTRY = array(
+		'US' => 'USD',
+		'GB' => 'GBP',
+		'AU' => 'AUD',
+		'NZ' => 'NZD',
+		'CA' => 'CAD',
+		'IE' => 'EUR',
+		'DE' => 'EUR',
+		'FR' => 'EUR',
+		'NL' => 'EUR',
+		'ES' => 'EUR',
+		'IT' => 'EUR',
+		'PT' => 'EUR',
+		'BE' => 'EUR',
+		'AT' => 'EUR',
+		'FI' => 'EUR',
+		'JP' => 'JPY',
+		'MX' => 'MXN',
+		'BR' => 'BRL',
+		'SE' => 'SEK',
+		'NO' => 'NOK',
+		'DK' => 'DKK',
+		'CH' => 'CHF',
+		'CZ' => 'CZK',
+		'HU' => 'HUF',
+	);
+
+	/** Country names needed by the currency map but not in DME's alias table. */
+	private const ADDITIONAL_COUNTRY_NAMES = array(
+		'austria'        => 'AT',
+		'finland'        => 'FI',
+		'switzerland'    => 'CH',
+		'czech republic' => 'CZ',
+		'czechia'        => 'CZ',
+		'hungary'        => 'HU',
+	);
 
 	public function __construct() {
 		if ( ! self::$registered ) {
@@ -226,10 +267,9 @@ class EventSubmissionAbilities {
 		// handed to the upsert, which assigns that term directly.
 		$submission = $this->applyChosenVenue( $submission, absint( $input['venue_term_id'] ?? 0 ) );
 
-		// 3c. Split a typed "Venue, street, City, ST zip" blob and a
-		// "City, ST" city into clean fields (#2494), so the AI step, the
-		// review facts, and the venue term all see the bare venue name.
-		$submission = $this->splitTypedVenueLocation( $submission );
+		// 3c. Normalize typed venue fields, then fill gaps using a matched
+		// ticket listing before the upsert can create or match a venue.
+		$submission = EventSubmissionSource::enrich( $this->splitTypedVenueLocation( $submission ) );
 
 		// 4. Execute ephemeral workflow.
 		return $this->executeDirect( $submission, $flyer, $account_claim );
@@ -256,6 +296,7 @@ class EventSubmissionAbilities {
 			'venueCity'    => 'event_city',
 			'venueState'   => 'venue_state',
 			'venueZip'     => 'venue_zip',
+			'venueCountry' => 'venue_country',
 		);
 		foreach ( $fields as $engine_key => $submission_key ) {
 			$value = trim( (string) ( $submission[ $submission_key ] ?? '' ) );
@@ -275,33 +316,53 @@ class EventSubmissionAbilities {
 	 * Venue_Taxonomy::extract_address_from_name(), the same parser the venue
 	 * upsert uses, so there is no second parser here. The clean name replaces
 	 * the typed one; address, state, and zip become submission fields, and an
-	 * empty city is filled from the address. A city typed as "City, ST" is
-	 * split into city and state through the same parser, given a placeholder
-	 * name segment (as Venue_Taxonomy::address_derived_city() does).
+	 * empty city is filled from the address. A city field containing a street
+	 * address or "City, ST ZIP" is parsed using the same parser, with a
+	 * placeholder venue name. An explicit country suffix is handled first.
 	 *
 	 * Values the submitter typed in their own field win over values parsed
 	 * from another field. A chosen venue term is authoritative and skips the
 	 * venue split. Without Data Machine Events the submission is unchanged.
 	 *
 	 * @param array $submission Sanitized submission.
-	 * @return array Submission with venue_address, venue_state, venue_zip set.
+	 * @return array Submission with venue_address, venue_state, venue_zip, venue_country set.
 	 */
 	private function splitTypedVenueLocation( array $submission ): array {
 		$submission['venue_address'] = (string) ( $submission['venue_address'] ?? '' );
 		$submission['venue_state']   = (string) ( $submission['venue_state'] ?? '' );
+		$submission['venue_country'] = (string) ( $submission['venue_country'] ?? '' );
 		$submission['venue_zip']     = (string) ( $submission['venue_zip'] ?? '' );
 
 		if ( ! class_exists( '\\DataMachineEvents\\Core\\Venue_Taxonomy' ) ) {
 			return $submission;
 		}
 
-		// "City, ST" typed into the city field.
-		$city = trim( (string) ( $submission['event_city'] ?? '' ) );
-		if ( '' !== $city ) {
+		$city             = trim( (string) ( $submission['event_city'] ?? '' ) );
+		$country_location = $this->splitCountryQualifiedCity( $submission, $city );
+		if ( null !== $country_location ) {
+			$submission = $country_location;
+		} elseif ( '' !== $city ) {
+			// Fall back to the existing US city/state/ZIP or street address parser.
 			$parsed = $this->parseVenueAddress( 'venue, ' . $city );
-			if ( ! empty( $parsed['state'] ) && '' !== trim( (string) ( $parsed['city'] ?? '' ) ) && '' === trim( (string) ( $parsed['address'] ?? '' ) ) ) {
+			if ( ! empty( $parsed['state'] ) && ! empty( $parsed['city'] )
+				&& \DataMachineEvents\Core\Venue_Taxonomy::address_has_street_component( (string) $parsed['city'] ) ) {
+				// "Street, ST ZIP" has no locality; the parser puts Street in city.
+				$parsed['address'] = $parsed['city'];
+				$parsed['city']    = '';
+			} elseif ( ! $parsed && \DataMachineEvents\Core\Venue_Taxonomy::address_has_street_component( $city ) ) {
+				// A street without a state is still address evidence, not a city.
+				$parts  = array_map( 'trim', explode( ',', $city, 2 ) );
+				$parsed = array(
+					'address' => $parts[0],
+					'city'    => $parts[1] ?? '',
+				);
+			}
+			if ( isset( $parsed['city'] ) && ( ! empty( $parsed['state'] ) || ! empty( $parsed['address'] ) ) ) {
 				$submission['event_city'] = trim( (string) $parsed['city'] );
-				if ( '' === $submission['venue_state'] ) {
+				if ( '' === $submission['venue_address'] && ! empty( $parsed['address'] ) ) {
+					$submission['venue_address'] = trim( (string) $parsed['address'] );
+				}
+				if ( '' === $submission['venue_state'] && ! empty( $parsed['state'] ) ) {
 					$submission['venue_state'] = (string) $parsed['state'];
 				}
 				if ( '' === $submission['venue_zip'] && ! empty( $parsed['zip'] ) ) {
@@ -335,6 +396,73 @@ class EventSubmissionAbilities {
 		}
 
 		return $submission;
+	}
+
+	/**
+	 * Split an explicitly country-qualified city without guessing its region.
+	 *
+	 * @return array|null Updated submission, or null when there is no country tail.
+	 */
+	private function splitCountryQualifiedCity( array $submission, string $city ): ?array {
+		$parts = array_map( 'trim', explode( ',', $city ) );
+		if ( count( $parts ) < 2 ) {
+			return null;
+		}
+
+		$tail = array_pop( $parts );
+		// DME accepts any two-letter code. Only UK and US are unambiguous here:
+		// a bare "CA" or "SC" could be a US state, not a country.
+		if ( 2 === strlen( $tail ) && ! in_array( strtoupper( $tail ), array( 'UK', 'US' ), true ) ) {
+			return null;
+		}
+		$country = self::normalizeVenueCountry( $tail );
+		if ( '' === $country ) {
+			return null;
+		}
+
+		$existing_country = trim( $submission['venue_country'] );
+		if ( '' !== $existing_country && self::normalizeVenueCountry( $existing_country ) !== $country ) {
+			return $submission;
+		}
+		if ( '' === $existing_country ) {
+			$submission['venue_country'] = $country;
+		}
+
+		// Keep the original city when the remaining components are ambiguous.
+		if ( count( $parts ) > 2 || in_array( '', $parts, true ) ) {
+			return $submission;
+		}
+		if ( 2 === count( $parts ) ) {
+			$region         = $parts[1];
+			$existing_state = trim( $submission['venue_state'] );
+			$region_key     = strtolower( remove_accents( $region ) );
+			$state_key      = strtolower( remove_accents( $existing_state ) );
+			if ( 'US' === $country ) {
+				$region_key = VenueTimezoneResolver::normalizeUsState( $region_key );
+				$state_key  = VenueTimezoneResolver::normalizeUsState( $state_key );
+				if ( '' === $region_key ) {
+					return $submission;
+				}
+			}
+			if ( '' !== $existing_state && $state_key !== $region_key ) {
+				return $submission;
+			}
+			if ( '' === $existing_state ) {
+				$submission['venue_state'] = $region;
+			}
+		}
+		$submission['event_city'] = $parts[0];
+
+		return $submission;
+	}
+
+	private static function normalizeVenueCountry( string $country ): string {
+		$country = trim( $country );
+		if ( '' === $country || ! class_exists( VenueTimezoneResolver::class ) ) {
+			return '';
+		}
+
+		return self::ADDITIONAL_COUNTRY_NAMES[ strtolower( $country ) ] ?? VenueTimezoneResolver::normalizeCountry( $country );
 	}
 
 	/**
@@ -591,6 +719,16 @@ class EventSubmissionAbilities {
 			$initial_data['venue_term_id'] = (int) $submission['venue_term_id'];
 		} else {
 			$initial_data = array_merge( $initial_data, $this->buildVenueSourceEvidence( $submission ) );
+		}
+
+		$country = self::normalizeVenueCountry( (string) ( $submission['venue_country'] ?? '' ) );
+		if ( isset( self::CURRENCY_BY_COUNTRY[ $country ] ) ) {
+			$initial_data['priceCurrency'] = self::CURRENCY_BY_COUNTRY[ $country ];
+		}
+
+		if ( ! empty( $submission['organizer_presented'] ) ) {
+			$initial_data['organizer'] = $submission['organizer'];
+			$initial_data['performer'] = '';
 		}
 
 		$item_identifier = $this->resolveSubmissionItemIdentifier( $submission );
@@ -916,7 +1054,8 @@ class EventSubmissionAbilities {
 
 		$default_prompt = 'You are processing an event submission. '
 			. 'Use the upsert_event tool to create the event with the details provided. '
-			. 'Do NOT ask for more information — use exactly what is given.';
+			. 'Do NOT ask for more information — use exactly what is given. '
+			. 'Do not guess a state or coordinates from a city name alone.';
 
 		$user_message = "Create this event using the upsert_event tool:\n\n";
 		if ( '' === (string) $submission['event_title'] || '' === (string) $submission['event_date'] ) {
@@ -945,7 +1084,16 @@ class EventSubmissionAbilities {
 		if ( ! empty( $submission['venue_state'] ) ) {
 			$user_message .= "State: {$submission['venue_state']}\n";
 		}
-		if ( ! empty( $submission['event_lineup'] ) ) {
+		$country = self::normalizeVenueCountry( (string) ( $submission['venue_country'] ?? '' ) );
+		if ( '' !== $country ) {
+			$user_message .= "Country: {$country}\n";
+		}
+		if ( ! empty( $submission['organizer'] ) ) {
+			$user_message .= "Organizer: {$submission['organizer']}\n";
+		}
+		if ( ! empty( $submission['organizer_presented'] ) ) {
+			$user_message .= "Organizer-presented event: leave performer and artist empty; do not infer a lineup.\n";
+		} elseif ( ! empty( $submission['event_lineup'] ) ) {
 			$user_message .= "Lineup: {$submission['event_lineup']}\n";
 		}
 		if ( ! empty( $submission['event_link'] ) ) {
@@ -962,15 +1110,17 @@ class EventSubmissionAbilities {
 			'enabled_tools' => array( 'upsert_event' ),
 		);
 
+		$upsert_config = array(
+			'post_status'    => $this->submissionPostStatus( (int) $submission['user_id'], ! empty( $submission['authenticated'] ) ),
+			'include_images' => ! empty( $stored_flyer ),
+		);
+		if ( ! empty( $submission['organizer_presented'] ) ) {
+			$upsert_config['taxonomy_artist_selection'] = 'skip';
+		}
 		$steps[] = array(
 			'step_type'       => 'upsert',
 			'handler_slugs'   => array( 'upsert_event' ),
-			'handler_configs' => array(
-				'upsert_event' => array(
-					'post_status'    => $this->submissionPostStatus( (int) $submission['user_id'], ! empty( $submission['authenticated'] ) ),
-					'include_images' => ! empty( $stored_flyer ),
-				),
-			),
+			'handler_configs' => array( 'upsert_event' => $upsert_config ),
 		);
 
 		return array( 'steps' => $steps );

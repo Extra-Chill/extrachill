@@ -8,8 +8,8 @@
 # to `-> version` when Homeboy reports no previous_version), and one
 # `- id deferred: reason` line per deferred component. With --log it adds
 # a `**Deployment log**` section: one flat list of the deployed `changes`, in
-# component order as deployed and newest version first, exact duplicates
-# dropped. The whole output stays within BUDGET characters; entries that do not
+# component order as deployed and newest version first; one change shipped by
+# several components is a single bullet naming all of them. Entry `details` render as indented sub-bullets of their parent. The whole output stays within BUDGET characters; entries that do not
 # fit are summarised as `+N more (see run)`. Older Homeboy releases report
 # neither previous_version nor changes, which simply omits the section.
 set -euo pipefail
@@ -41,16 +41,29 @@ done | jq -rs --argjson budget "${budget}" --argjson log "${log}" '
          (if (.previous_version | type) == "string" and .previous_version != ""
           then .previous_version + " → " else "-> " end) + (.local_version // "?")
        end);
+  def clean: gsub("\\s+"; " ") | ltrimstr(" ") | rtrimstr(" ");
+  # Nested details (e.g. upstream changes under a dependency bump) render
+  # under their parent without a label: they belong to the dependency, not
+  # to the deployed component.
   def bullets:
     [.[] | select(.status == "deployed") | .id as $id
      | (.changes | if type == "array" then .[] else empty end)
      | select(type == "object" and (.text | type) == "string")
-     | (.text | gsub("\\s+"; " ") | ltrimstr(" ") | rtrimstr(" ")) as $text
+     | (.text | clean) as $text
      | select($text != "")
-     | "• " + $text + " (" + $id + ")"]
-    | reduce .[] as $b ({seen: {}, list: []};
-        if .seen[$b] then . else .seen[$b] = true | .list += [$b] end)
-    | .list;
+     | {id: $id, text: $text,
+        details: ([.details // [] | .[] | strings | clean | select(. != "")])}]
+    # One change shipped in several components (a cross-plugin commit) is one
+    # bullet listing every component, in deploy order.
+    | reduce .[] as $e ({keys: [], by: {}};
+        ([$e.text, $e.details] | tojson) as $k
+        | if .by[$k] then
+            (if (.by[$k].ids | index($e.id)) then . else .by[$k].ids += [$e.id] end)
+          else .keys += [$k] | .by[$k] = {text: $e.text, details: $e.details, ids: [$e.id]} end)
+    | . as $acc
+    | [$acc.keys[] | $acc.by[.]
+       | "• " + .text + " (" + (.ids | join(", ")) + ")"
+         + ([.details[] | "\n\u2003◦ " + .] | join(""))];
   def render($versions; $items; $k):
     $versions + "\n\n**Deployment log**"
     + ($items[:$k] | map("\n" + .) | join(""))

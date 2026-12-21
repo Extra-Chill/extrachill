@@ -9,6 +9,9 @@
 
 define( 'ABSPATH', __DIR__ . '/' );
 
+require_once dirname( __DIR__, 2 ) . '/extrachill-events/contract.php';
+define( 'EXTRACHILL_SHOP_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
+
 $GLOBALS['test_filters'] = array();
 
 require_once __DIR__ . '/fixtures/class-wp-error.php';
@@ -35,6 +38,21 @@ function apply_filters( $hook, $value, ...$args ) {
 		);
 	}
 	return $value;
+}
+function is_product_taxonomy() {
+	return false;
+}
+function is_singular() {
+	return false;
+}
+function is_cart() {
+	return false;
+}
+function is_checkout() {
+	return false;
+}
+function is_account_page() {
+	return $GLOBALS['test_is_account_page'] ?? false;
 }
 function is_wp_error( $value ) {
 	return $value instanceof WP_Error;
@@ -166,6 +184,24 @@ function set_transient( $key, $value, $expiration = 0 ) { // phpcs:ignore Generi
 	$GLOBALS['test_transients'][ $key ] = $value;
 	return true;
 }
+function delete_transient( $key ) {
+	if ( ! isset( $GLOBALS['test_transients'][ $key ] ) ) {
+		return false;
+	}
+	unset( $GLOBALS['test_transients'][ $key ] );
+	return true;
+}
+function wp_salt( $scheme = 'auth' ) {
+	return 'test-salt-' . $scheme;
+}
+function ec_verify_turnstile_response( $response ) {
+	return 'accepted' === $response;
+}
+function as_enqueue_async_action( $hook, $args, $group ) {
+	if ( 'extrachill_shop_email_recovered_tickets' === $hook && 'extrachill-shop' === $group ) {
+		$GLOBALS['test_recovery_jobs'][] = $args;
+	}
+}
 function get_option( $key, $default_value = false ) {
 	return $GLOBALS['test_options'][ $key ] ?? $default_value;
 }
@@ -196,7 +232,10 @@ function get_blog_option( $blog_id, $key, $default_value = false ) {
 	return $GLOBALS['test_blog_options'][ $blog_id ][ $key ] ?? $default_value;
 }
 // Fee rates are a network setting owned by extrachill-network.
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/commerce/currency.php';
 require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/commerce/fee-settings.php';
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/commerce/ticket-service-contract.php';
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/signed-token.php';
 require_once dirname( __DIR__ ) . '/inc/core/commerce-fees.php';
 require_once dirname( __DIR__ ) . '/inc/shipping/shipping-recovery.php';
 require_once dirname( __DIR__ ) . '/inc/shipping/label-parcel.php';
@@ -243,6 +282,18 @@ function get_post( $id ) {
 	if ( array_key_exists( $id, $GLOBALS['test_posts'] ?? array() ) ) {
 		return $GLOBALS['test_posts'][ $id ];
 	}
+	// Read through the artist contract (switched to the artist blog): an
+	// unregistered ID is a published artist profile, so roster doubles resolve.
+	$stack = $GLOBALS['test_blog_stack'] ?? array();
+	if ( 4 === (int) end( $stack ) ) {
+		return (object) array(
+			'ID'          => $id,
+			'post_title'  => 'Artist',
+			'post_name'   => 'artist-' . $id,
+			'post_type'   => 'artist_profile',
+			'post_status' => 'publish',
+		);
+	}
 	return (object) array(
 		'ID'         => $id,
 		'post_title' => 'Artist',
@@ -263,6 +314,13 @@ function ec_can_manage_artist( $user_id, $artist_id ) {
 	$GLOBALS['test_artist_checks'][] = array( (int) $user_id, (int) $artist_id );
 	return in_array( (int) $artist_id, $GLOBALS['test_artist_members'][ (int) $user_id ] ?? array(), true );
 }
+// Artist members own the artist's money unless the test lists them as a
+// bandmate without finance access (extrachill#2672).
+function ec_can_manage_artist_finances( $user_id, $artist_id ) {
+	$GLOBALS['test_artist_checks'][] = array( (int) $user_id, (int) $artist_id );
+	return in_array( (int) $artist_id, $GLOBALS['test_artist_members'][ (int) $user_id ] ?? array(), true )
+		&& ! in_array( (int) $artist_id, $GLOBALS['test_artist_bandmates'][ (int) $user_id ] ?? array(), true );
+}
 
 // Real Network keyring so grant resolution is exercised without constants.
 require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/service-assertions.php';
@@ -274,9 +332,21 @@ require_once dirname( __DIR__ ) . '/inc/core/priority-boost-service-authority.ph
 require_once dirname( __DIR__ ) . '/inc/products/priority-boost.php';
 require_once dirname( __DIR__ ) . '/inc/abilities/shop-stripe-status.php';
 
+require_once __DIR__ . '/fixtures/class-team-membership-repository.php';
 require_once __DIR__ . '/fixtures/class-priority-boost-test-item.php';
 require_once __DIR__ . '/fixtures/class-priority-boost-test-order.php';
 
+function ec_with_blog( int $blog_id, callable $callback ) {
+	if ( get_current_blog_id() === $blog_id ) {
+		return $callback();
+	}
+	switch_to_blog( $blog_id );
+	try {
+		return $callback();
+	} finally {
+		restore_current_blog();
+	}
+}
 function switch_to_blog( $id ) {
 	$GLOBALS['test_blog_stack'][] = $id;
 }
@@ -300,7 +370,9 @@ if ( ! function_exists( 'get_post_meta' ) ) {
 	}
 }
 function get_post_type( $post_id ) {
-	return $GLOBALS['test_post_types'][ (int) $post_id ] ?? false;
+	$stack = $GLOBALS['test_blog_stack'] ?? array();
+	$blog  = $stack ? end( $stack ) : get_current_blog_id();
+	return $GLOBALS['test_post_types_by_blog'][ $blog ][ (int) $post_id ] ?? $GLOBALS['test_post_types'][ (int) $post_id ] ?? false;
 }
 function update_blog_option( $blog_id, $key, $value ) {
 	$GLOBALS['test_blog_options'][ $blog_id ][ $key ] = $value;
@@ -309,4 +381,14 @@ function update_blog_option( $blog_id, $key, $value ) {
 function delete_blog_option( $blog_id, $key ) {
 	unset( $GLOBALS['test_blog_options'][ $blog_id ][ $key ] );
 	return true;
+}
+if ( ! function_exists( 'extrachill_rate_limit_admit' ) ) {
+	// Mirrors extrachill-network's fixed-window limiter: true, retry seconds or WP_Error.
+	function extrachill_rate_limit_admit( $key, $limit, $window ) {
+		if ( ! empty( $GLOBALS['test_rate_limit_down'] ) ) {
+			return new WP_Error( 'rate_limiter_unavailable', 'Unavailable.' );
+		}
+		$GLOBALS['test_rate_limit_hits'][ $key ] = 1 + ( $GLOBALS['test_rate_limit_hits'][ $key ] ?? 0 );
+		return $GLOBALS['test_rate_limit_hits'][ $key ] <= $limit ? true : 42;
+	}
 }

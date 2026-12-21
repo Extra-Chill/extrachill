@@ -310,6 +310,9 @@ body {
 .extrch-link-page-feed-meta time {
   flex-shrink: 0;
 }
+.extrch-link-page-feed-copy .extrch-link-page-feed-status {
+  font-weight: 600;
+}
 .extrch-link-thumbnail {
   width: 64px;
   height: 64px;

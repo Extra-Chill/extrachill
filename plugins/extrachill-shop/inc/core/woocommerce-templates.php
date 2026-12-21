@@ -2,13 +2,12 @@
 /**
  * WooCommerce Template Integration
  *
- * Provides minimal WooCommerce template overrides for single products and template parts.
+ * Provides WooCommerce page and template part overrides.
  *
  * Architecture:
  * - Shop Homepage: Handled by extrachill_homepage_content action (see main plugin file)
- * - Single Products: Handled by template_include filter (this file)
+ * - Product Archives, Single Products, Cart, Checkout, My Account: Handled by template_include filter (this file)
  * - Template Parts: Handled by woocommerce_locate_template filter (this file)
- * - Cart/Checkout: Use WooCommerce defaults with woocommerce_locate_template support
  *
  * @package ExtraChillShop
  */
@@ -87,6 +86,14 @@ function extrachill_shop_woocommerce_template_loader( $template ) {
 	// Checkout page
 	if ( is_checkout() ) {
 		$plugin_template = EXTRACHILL_SHOP_PLUGIN_DIR . 'woocommerce/checkout.php';
+		if ( file_exists( $plugin_template ) ) {
+			return $plugin_template;
+		}
+	}
+
+	// My Account page and its endpoints.
+	if ( is_account_page() ) {
+		$plugin_template = EXTRACHILL_SHOP_PLUGIN_DIR . 'woocommerce/myaccount.php';
 		if ( file_exists( $plugin_template ) ) {
 			return $plugin_template;
 		}

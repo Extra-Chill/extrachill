@@ -174,20 +174,7 @@ function ec_studio_review_dispatch_configured(): bool {
  * @return string Status, or '' when missing/unresolvable.
  */
 function ec_studio_review_dispatch_post_status( int $post_id ): string {
-	$main_blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'main' ) : 0;
-	if ( $post_id <= 0 || $main_blog_id <= 0 ) {
-		return '';
-	}
-
-	$status = false;
-	switch_to_blog( $main_blog_id );
-	try {
-		$status = get_post_status( $post_id );
-	} finally {
-		restore_current_blog();
-	}
-
-	return is_string( $status ) ? $status : '';
+	return ec_blog_article_status( $post_id );
 }
 
 /**
@@ -213,27 +200,10 @@ function ec_studio_review_dispatch_maybe_schedule( $response, string $status, st
 		return 'unconfigured';
 	}
 
-	switch_to_blog( $main_blog_id );
-	try {
-		$marker = get_post_meta( $post_id, EC_STUDIO_REVIEW_DISPATCH_META, true );
-
-		// Re-submitted while still pending: the existing session covers it.
-		if ( is_array( $marker ) && ! empty( $marker ) && 'pending' === $prior_status ) {
-			return 'duplicate';
-		}
-
-		$token = wp_generate_uuid4();
-		update_post_meta(
-			$post_id,
-			EC_STUDIO_REVIEW_DISPATCH_META,
-			array(
-				'state'     => 'queued',
-				'token'     => $token,
-				'queued_at' => gmdate( 'c' ),
-			)
-		);
-	} finally {
-		restore_current_blog();
+	$token   = wp_generate_uuid4();
+	$outcome = ec_blog_queue_studio_review( $post_id, $token, $prior_status );
+	if ( 'queued' !== $outcome ) {
+		return $outcome;
 	}
 
 	// The token makes each submission's event unique and lets the job ignore
@@ -255,20 +225,7 @@ function ec_studio_review_dispatch_maybe_schedule( $response, string $status, st
  * @return void
  */
 function ec_studio_review_dispatch_clear_marker( int $post_id, string $token ): void {
-	$main_blog_id = (int) ec_get_blog_id( 'main' );
-	if ( $main_blog_id <= 0 ) {
-		return;
-	}
-
-	switch_to_blog( $main_blog_id );
-	try {
-		$marker = get_post_meta( $post_id, EC_STUDIO_REVIEW_DISPATCH_META, true );
-		if ( is_array( $marker ) && ( $marker['token'] ?? '' ) === $token ) {
-			delete_post_meta( $post_id, EC_STUDIO_REVIEW_DISPATCH_META );
-		}
-	} finally {
-		restore_current_blog();
-	}
+	ec_blog_finish_studio_review( $post_id, $token );
 }
 
 /**
@@ -301,23 +258,11 @@ function ec_studio_review_dispatch_run( $post_id, $token = '', $dispatcher = nul
 		return $result;
 	}
 
-	$marker  = null;
-	$context = null;
-	switch_to_blog( $main_blog_id );
-	try {
-		$marker = get_post_meta( $post_id, EC_STUDIO_REVIEW_DISPATCH_META, true );
-		$post   = get_post( $post_id );
-		if ( $post instanceof \WP_Post && 'pending' === $post->post_status ) {
-			$context = ec_studio_review_dispatch_context( $post, $main_blog_id );
-		}
-	} finally {
-		restore_current_blog();
-	}
-
-	// Superseded, already dispatched, or no longer pending.
-	if ( ! is_array( $marker ) || ( $marker['token'] ?? '' ) !== $token || 'queued' !== ( $marker['state'] ?? '' ) ) {
+	$job = ec_blog_studio_review_job( $post_id, $token );
+	if ( ! $job['queued'] ) {
 		return $result;
 	}
+	$context = $job['context'];
 	if ( null === $context ) {
 		ec_studio_review_dispatch_clear_marker( $post_id, $token );
 		$result['outcome'] = 'not_pending';
@@ -356,22 +301,7 @@ function ec_studio_review_dispatch_run( $post_id, $token = '', $dispatcher = nul
 		return $result;
 	}
 
-	switch_to_blog( $main_blog_id );
-	try {
-		update_post_meta(
-			$post_id,
-			EC_STUDIO_REVIEW_DISPATCH_META,
-			array(
-				'state'         => 'dispatched',
-				'token'         => $token,
-				'queued_at'     => (string) ( $marker['queued_at'] ?? '' ),
-				'dispatched_at' => gmdate( 'c' ),
-				'via'           => $result['dispatch'] ? 'dispatch' : 'notify',
-			)
-		);
-	} finally {
-		restore_current_blog();
-	}
+	ec_blog_finish_studio_review( $post_id, $token, $result['dispatch'] ? 'dispatch' : 'notify' );
 
 	$result['outcome'] = 'delivered';
 	return $result;
@@ -403,29 +333,6 @@ function ec_studio_review_dispatch_send( $dispatcher, string $channel, string $r
 	);
 
 	return is_array( $response ) && ! empty( $response['sent'] );
-}
-
-/**
- * Collect the submission facts for the prompt. Call while on the main site.
- *
- * @param \WP_Post $post         Main-site post.
- * @param int      $main_blog_id Main blog id.
- * @return array<string, mixed>
- */
-function ec_studio_review_dispatch_context( \WP_Post $post, int $main_blog_id ): array {
-	$submission   = get_post_meta( $post->ID, EC_STUDIO_SUBMISSION_META, true );
-	$author_id    = (int) $post->post_author;
-	$author       = $author_id > 0 ? get_userdata( $author_id ) : false;
-	$submitted_at = is_array( $submission ) && ! empty( $submission['submitted_at'] ) ? (string) $submission['submitted_at'] : '';
-
-	return array(
-		'post_id'      => (int) $post->ID,
-		'title'        => '' !== $post->post_title ? $post->post_title : '(untitled)',
-		'edit_url'     => get_admin_url( $main_blog_id, 'post.php?post=' . (int) $post->ID . '&action=edit' ),
-		'author_name'  => $author ? (string) $author->display_name : '(unknown)',
-		'author_id'    => $author_id,
-		'submitted_at' => $submitted_at,
-	);
 }
 
 /**

@@ -13,7 +13,7 @@ Lean SEO plugin for the Extra Chill Platform, replacing Yoast SEO with code-firs
 ## Requirements
 
 - WordPress 6.0+
-- PHP 8.1+
+- PHP 8.4+
 - WordPress Multisite
 
 ## Installation

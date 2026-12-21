@@ -55,6 +55,8 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 		switch_to_blog( $this->events_blog_id );
 		try {
 			EventDatesTable::create_table();
+			update_option( 'date_format', 'F j, Y' );
+			update_option( 'time_format', 'g:i a' );
 			$this->event_id = self::factory()->post->create(
 				array(
 					'post_type'   => 'data_machine_events',
@@ -63,6 +65,11 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 				)
 			);
 			EventDatesTable::upsert( $this->event_id, '2099-07-21 20:00:00', null, 'publish' );
+			update_post_meta( $this->event_id, '_datamachine_ticket_url', 'https://tickets.example.com/guest-show' );
+			if ( ! taxonomy_exists( 'venue' ) ) {
+				register_taxonomy( 'venue', 'data_machine_events' );
+			}
+			wp_set_object_terms( $this->event_id, 'The Music Farm', 'venue' );
 		} finally {
 			restore_current_blog();
 		}
@@ -142,6 +149,13 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 		$this->assertCount( 1, $GLOBALS['ec_guest_attendance_mail'] );
 		$mail = $GLOBALS['ec_guest_attendance_mail'][0];
 		$this->assertSame( 'new-guest@gmail.con', $mail['to'] );
+		$this->assertSame( "You're going to Guest Show", $mail['subject'] );
+		$this->assertSame( 'Count me in', $mail['context']['cta_label'] );
+		$this->assertStringContainsString( 'July 21, 2099', $mail['context']['body_html'] );
+		$this->assertStringContainsString( '8:00 pm', $mail['context']['body_html'] );
+		$this->assertStringContainsString( 'The Music Farm', $mail['context']['body_html'] );
+		$this->assertStringContainsString( 'https://tickets.example.com/guest-show', $mail['context']['body_html'] );
+		$this->assertStringContainsString( 'Add to Calendar', $mail['context']['body_html'] );
 		$this->assertSame( array(), $this->registration_events() );
 		$this->assertStringContainsString( EC_USERS_GUEST_ATTENDANCE_QUERY_VAR . '=1', $mail['context']['cta_url'] );
 		$this->assertStringContainsString( '/reset-password?', $mail['context']['body_html'] );
@@ -298,16 +312,22 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 		$this->assertSame( array(), $GLOBALS['ec_guest_attendance_digest'] );
 	}
 
-	public function test_funnel_events_cover_prompt_submit_and_confirm(): void {
+	public function test_funnel_events_cover_ticket_prompt_submit_and_confirm(): void {
 		$prompt = wp_get_ability( 'extrachill/record-guest-attendance-prompt' )->execute(
 			array(
 				'event_id'          => $this->event_id,
-				'analytics_context' => 'partner_rsvp',
+				'analytics_context' => 'ticket_click',
 			)
 		);
 		$this->assertSame( array( 'status' => 'recorded' ), $prompt );
 
-		$this->guest_mark( 'funnel@example.com', array( 'digest_opt_in' => true ) );
+		$this->guest_mark(
+			'funnel@example.com',
+			array(
+				'digest_opt_in'     => true,
+				'analytics_context' => 'ticket_click',
+			)
+		);
 		$user_id = get_user_by( 'email', 'funnel@example.com' )->ID;
 		ec_users_confirm_guest_attendance( $this->token( $GLOBALS['ec_guest_attendance_mail'][0]['context']['cta_url'] ) );
 
@@ -321,7 +341,7 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 				'event_id' => $this->event_id,
 				'blog_id'  => $this->events_blog_id,
 				'timing'   => 'upcoming',
-				'context'  => 'partner_rsvp',
+				'context'  => 'ticket_click',
 			),
 			$by_type[ EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_PROMPTED ][0]
 		);
@@ -332,6 +352,7 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 				'blog_id'       => $this->events_blog_id,
 				'timing'        => 'upcoming',
 				'digest_opt_in' => true,
+				'context'       => 'ticket_click',
 			),
 			$by_type[ EC_ANALYTICS_EVENT_ATTENDANCE_GUEST_SUBMITTED ][0]
 		);
@@ -362,6 +383,98 @@ class Test_Guest_Attendance extends WP_UnitTestCase {
 		$this->assertSame( array( 'status' => 'check_inbox' ), $this->guest_mark( 'repeat@example.com' ) );
 		$this->assertCount( 1, $GLOBALS['ec_guest_attendance_mail'] );
 		$this->assertFalse( ec_users_has_pending_attendance_mark( $user_id, $this->event_id, $this->events_blog_id ) );
+	}
+
+	/** Confirming from the event site cancels the original guest action. */
+	public function test_guest_reminder_is_unique_and_confirmation_cancels_it(): void {
+		if ( ! function_exists( 'as_get_scheduled_actions' ) ) {
+			$this->markTestSkipped( 'Action Scheduler is not loaded in this environment.' );
+		}
+		$this->guest_mark( 'cancel-reminder@example.com' );
+		$this->guest_mark( 'cancel-reminder@example.com' );
+		$user_id = get_user_by( 'email', 'cancel-reminder@example.com' )->ID;
+		$args    = $this->guest_reminder_args( $user_id );
+		$query   = array(
+			'hook'     => EC_USERS_SHOW_REMINDER_GUEST_ACTION,
+			'args'     => $args,
+			'group'    => EC_USERS_SHOW_REMINDER_GROUP,
+			'status'   => 'pending',
+			'per_page' => -1,
+		);
+		$this->assertCount( 1, as_get_scheduled_actions( $query, 'ids' ) );
+		$this->assertSame( ec_users_show_reminder_fire_at( $this->event_id, $this->events_blog_id ), as_next_scheduled_action( $query['hook'], $args, $query['group'] ) );
+
+		$token = $this->token( $GLOBALS['ec_guest_attendance_mail'][0]['context']['cta_url'] );
+		switch_to_blog( $this->events_blog_id );
+		try {
+			( new ActionScheduler_StoreSchema() )->register_tables();
+			( new ActionScheduler_LoggerSchema() )->register_tables();
+			$this->assertTrue( ec_users_confirm_guest_attendance( $token )['confirmed'] );
+			$this->assertNotFalse( as_next_scheduled_action( EC_USERS_SHOW_REMINDER_ACTION, ec_users_show_reminder_args( $user_id, $this->event_id, $this->events_blog_id ), EC_USERS_SHOW_REMINDER_GROUP ) );
+		} finally {
+			restore_current_blog();
+		}
+		$this->assertCount( 0, as_get_scheduled_actions( $query, 'ids' ) );
+
+		do_action( EC_USERS_SHOW_REMINDER_GUEST_ACTION, ...array_values( $args ) );
+		$this->assertCount( 1, $GLOBALS['ec_guest_attendance_mail'], 'A late worker must not send the cancelled guest reminder.' );
+	}
+
+	/** The worker may be replayed but an unconfirmed guest gets only one reminder. */
+	public function test_guest_reminder_is_the_last_automatic_email_without_confirmation(): void {
+		$this->guest_mark( 'one-reminder@example.com' );
+		$user_id = get_user_by( 'email', 'one-reminder@example.com' )->ID;
+		$args    = array_values( $this->guest_reminder_args( $user_id ) );
+		do_action( EC_USERS_SHOW_REMINDER_GUEST_ACTION, ...$args );
+		do_action( EC_USERS_SHOW_REMINDER_GUEST_ACTION, ...$args );
+		do_action( EC_USERS_SHOW_REMINDER_ACTION, $user_id, $this->event_id, $this->events_blog_id );
+
+		$this->assertCount( 2, $GLOBALS['ec_guest_attendance_mail'] );
+		$mail = $GLOBALS['ec_guest_attendance_mail'][1];
+		$this->assertSame( 'Guest Show is tomorrow: still going?', $mail['subject'] );
+		$token = $this->token( $mail['context']['cta_url'] );
+		$this->assertStringContainsString( '<form method="post"', ec_users_guest_attendance_confirm_page( $token, false )['action_html'] );
+		$this->assertSame( 0, ec_users_get_event_mark_count( $this->event_id, $this->events_blog_id ) );
+		delete_transient( ec_users_guest_attendance_resend_key( $user_id, $this->event_id, $this->events_blog_id ) );
+		$this->guest_mark( 'one-reminder@example.com' );
+		$this->assertCount( 2, $GLOBALS['ec_guest_attendance_mail'] );
+
+		$this->assertTrue( ec_users_confirm_guest_attendance( $token )['confirmed'] );
+		if ( function_exists( 'as_next_scheduled_action' ) ) {
+			$this->assertFalse( as_next_scheduled_action( EC_USERS_SHOW_REMINDER_ACTION, ec_users_show_reminder_args( $user_id, $this->event_id, $this->events_blog_id ), EC_USERS_SHOW_REMINDER_GROUP ), 'A late confirmation must not schedule a second reminder.' );
+		}
+	}
+
+	/** A late guest action is harmless if its event ended or its mark was cleared. */
+	public function test_guest_reminder_requires_an_upcoming_event_and_pending_mark(): void {
+		$this->guest_mark( 'cleared@example.com' );
+		$this->guest_mark( 'past@example.com' );
+		$cleared = get_user_by( 'email', 'cleared@example.com' )->ID;
+		$past    = get_user_by( 'email', 'past@example.com' )->ID;
+
+		$args = array_values( $this->guest_reminder_args( $cleared ) );
+		ec_users_clear_pending_attendance_mark( $cleared, $this->event_id, $this->events_blog_id );
+		do_action( EC_USERS_SHOW_REMINDER_GUEST_ACTION, ...$args );
+
+		switch_to_blog( $this->events_blog_id );
+		try {
+			EventDatesTable::upsert( $this->event_id, '2000-07-21 20:00:00', null, 'publish' );
+		} finally {
+			restore_current_blog();
+		}
+		do_action( EC_USERS_SHOW_REMINDER_GUEST_ACTION, ...array_values( $this->guest_reminder_args( $past ) ) );
+		$this->assertCount( 2, $GLOBALS['ec_guest_attendance_mail'] );
+	}
+
+	/**
+	 * Look up the exact scheduled identity.
+	 *
+	 * @param int $user_id Test guest.
+	 * @return array
+	 */
+	private function guest_reminder_args( int $user_id ): array {
+		$pending = ec_users_get_pending_attendance_marks( $user_id )[ ec_users_pending_attendance_key( $this->event_id, $this->events_blog_id ) ];
+		return ec_users_show_reminder_args( $user_id, $this->event_id, $this->events_blog_id ) + array( 'requested_at' => $pending['requested_at'] );
 	}
 
 	public function test_invalid_email_and_unknown_event_are_rejected(): void {

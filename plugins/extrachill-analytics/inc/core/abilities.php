@@ -36,6 +36,8 @@ add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_get_event_st
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_bridge_ctr_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_outbound_clicks_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_retention_stats_ability' );
+add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_signup_cohorts_ability' );
+add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_signup_attribution_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_display_preferences_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_surface_growth_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_demand_drill_ability' );
@@ -48,6 +50,7 @@ add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_crosslink_ta
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_crosslink_clicks_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_surface_stickiness_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_activation_funnel_ability' );
+add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_account_journey_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_content_revenue_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_content_revenue_pages_ability' );
 add_action( 'wp_abilities_api_init', 'extrachill_analytics_register_content_revenue_diagnostics_ability' );
@@ -187,6 +190,9 @@ function extrachill_analytics_ability_track_event( $input ) {
 				)
 			);
 			$event_data['is_bot'] = (bool) $verdict['is_bot'];
+			if ( 'datacenter' === $verdict['bot_reason'] ) {
+				$event_data['bot_reason'] = $verdict['bot_reason'];
+			}
 		}
 	}
 

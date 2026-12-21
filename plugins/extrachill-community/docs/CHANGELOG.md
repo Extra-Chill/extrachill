@@ -1,5 +1,35 @@
 # Changelog
 
+## [1.37.7] - 2026-12-21
+
+### Changed
+- move Phase 4 cross-site work behind owner boundaries
+
+## [1.37.6] - 2026-12-21
+
+### Fixed
+- align sitemap health assignments
+
+## [1.37.5] - 2026-12-21
+
+### Changed
+- move cross-site reads into owner contracts
+
+## [1.37.4] - 2026-12-20
+
+### Changed
+- move Community reads onto the Events contract
+
+## [1.37.3] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
+## [1.37.2] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
 ## [1.37.1] - 2026-12-02
 
 ### Fixed

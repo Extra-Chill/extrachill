@@ -28,6 +28,7 @@ final class SellerPermissionTest extends TestCase {
 	private const OUTSIDER = 22;
 	private const ADMIN    = 23;
 	private const GATED    = 24;
+	private const BANDMATE = 25;
 
 	protected function setUp(): void {
 		extrachill_shop_reset_seller_permission_cache();
@@ -41,8 +42,11 @@ final class SellerPermissionTest extends TestCase {
 		$GLOBALS['test_feature_denied'] = array( self::GATED );
 		$GLOBALS['test_artist_members'] = array(
 			self::MEMBER => array( 9 ),
-			self::GATED  => array( 9 ),
+			self::GATED    => array( 9 ),
+			self::BANDMATE => array( 9 ),
 		);
+		// The bandmate joined artist 9 from Profile Managers without finance access.
+		$GLOBALS['test_artist_bandmates'] = array( self::BANDMATE => array( 9 ) );
 		// Events reports finance authority per user: MEMBER and GATED run venue 1524 and promoter 88.
 		$GLOBALS['test_owner_callback'] = static function ( $site, $method, $route, $args ) {
 			if ( 'events' !== $site || ! str_contains( $route, 'extrachill/get-commerce-seller' ) ) {
@@ -74,6 +78,25 @@ final class SellerPermissionTest extends TestCase {
 		$this->assertSame( 'cannot_manage_seller', $this->can( self::OUTSIDER, 'artist', 9 )->get_error_code() );
 		$this->assertSame( 'cannot_manage_seller', $this->can( self::MEMBER, 'artist', 10 )->get_error_code() );
 		$this->assertSame( array(), $GLOBALS['test_owner_calls'], 'Artist membership is answered in-process.' );
+	}
+
+	public function test_artist_bandmate_without_finance_access_cannot_manage_the_artist_seller(): void {
+		$this->assertSame( 'cannot_manage_seller', $this->can( self::BANDMATE, 'artist', 9 )->get_error_code() );
+		$this->assertContains( array( self::BANDMATE, 9 ), $GLOBALS['test_artist_checks'], 'Finance access, not membership, decides.' );
+		$this->assertTrue( $this->can( self::MEMBER, 'artist', 9 ), 'The finance-capable member keeps access.' );
+		$this->assertTrue( $this->can( self::ADMIN, 'artist', 9 ) );
+		// Payout status, the payout dashboard link, orders, refunds and ticket
+		// sales totals all authorize through the seller input callback.
+		$input = array(
+			'seller' => array(
+				'type' => 'artist',
+				'id'   => 9,
+			),
+		);
+		$GLOBALS['test_user_id'] = self::BANDMATE;
+		$this->assertSame( 'cannot_manage_seller', extrachill_shop_authorize_seller_input( $input )->get_error_code() );
+		$GLOBALS['test_user_id'] = self::MEMBER;
+		$this->assertTrue( extrachill_shop_authorize_seller_input( $input ) );
 	}
 
 	public function test_venue_finance_authority_allowed_and_denied(): void {

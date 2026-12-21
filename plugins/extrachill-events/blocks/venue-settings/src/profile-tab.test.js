@@ -99,7 +99,7 @@ const logo = {
 	alt: 'Lo-Fi logo',
 };
 const withLogo = profile( { logo_attachment_id: 81, logo } );
-const renderApp = ( doc ) => {
+const renderApp = ( doc, docsUrls ) => {
 	apiFetch.mockResolvedValueOnce( doc );
 	return render(
 		<VenueSettingsApp
@@ -109,6 +109,7 @@ const renderApp = ( doc ) => {
 					name: doc.name,
 					can_access: true,
 				},
+				docs_urls: docsUrls,
 				venues: [],
 				user: {},
 			} }
@@ -149,6 +150,18 @@ describe( 'venue profile tab', () => {
 	beforeEach( () => {
 		document.body.innerHTML = '';
 		apiFetch.mockReset();
+	} );
+
+	it( 'renders the tracked venue guide from the settings context', async () => {
+		const url = 'https://docs.test/events-calendar/managing-a-venue';
+		const container = await renderApp( profile(), {
+			managing_a_venue: url,
+		} );
+		const link = container.querySelector(
+			'a[data-ec-track="docs-help-managing-a-venue"]'
+		);
+		expect( link?.href ).toBe( url );
+		expect( link?.textContent ).toBe( 'How does this work?' );
 	} );
 	afterEach( async () => {
 		await act( async () =>

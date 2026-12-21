@@ -4,6 +4,31 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.33.1] - 2026-12-21
+
+### Changed
+- move Phase 4 cross-site work behind owner boundaries
+
+## [2.33.0] - 2026-12-21
+
+### Added
+- track back-to-top clicks as cta_click
+
+## [2.32.3] - 2026-12-19
+
+### Fixed
+- 404 page padding, single-line buttons, per-site links
+
+## [2.32.2] - 2026-12-17
+
+### Fixed
+- run monorepo CI and the network rig on PHP 8.5
+
+## [2.32.1] - 2026-12-17
+
+### Fixed
+- raise the monorepo PHP floor to 8.4
+
 ## [2.32.0] - 2026-12-05
 
 ### Added

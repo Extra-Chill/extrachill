@@ -1445,13 +1445,20 @@ describe( '/guest-list claim page', () => {
 		expect( context.teaserHidden ).toBe( true );
 	} );
 
-	it( 'seeds storage from a ?pass= link and drops it from the address bar', () => {
+	it.each( [
+		'guest=Sam%20Lee',
+		'name=Sam%20Lee',
+		'guest=Sam%20Lee&name=Old',
+	] )( 'hydrates a pass link and cleans up the URL (%s)', ( nameParams ) => {
 		window.history.replaceState(
 			null,
 			'',
-			'/events/show/guest-list/?pass=LINK%20CODE&name=Sam&utm_source=sms'
+			`/events/show/guest-list/?pass=LINK%20CODE&${ nameParams }&utm_source=sms`
 		);
-		const context = pageContext( { teaserHidden: true, formHidden: true } );
+		const context = pageContext( {
+			teaserHidden: true,
+			formHidden: true,
+		} );
 		global.__ecContext = context;
 
 		callbacks.initGuestListPage();
@@ -1461,7 +1468,10 @@ describe( '/guest-list claim page', () => {
 		);
 		expect( window.location.search ).toBe( '?utm_source=sms' );
 		expect( context.code ).toBe( 'LINK CODE' );
-		expect( context.name ).toBe( 'Sam' );
+		expect( window.localStorage.getItem( STORAGE_KEY + ':name' ) ).toBe(
+			'Sam Lee'
+		);
+		expect( context.name ).toBe( 'Sam Lee' );
 		expect( context.qrSrc ).toBe(
 			QR_BASE + encodeURIComponent( 'LINK CODE' )
 		);
