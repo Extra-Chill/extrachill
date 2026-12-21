@@ -81,7 +81,7 @@ check( $blog === 12 && empty( $stack ), 'main context restored' );
 // Render the real block with the minimum WordPress presentation stubs.
 function wp_parse_args( $args, $defaults ) { return array_merge( $defaults, $args ); }
 function get_block_wrapper_attributes( $args ) { return ''; }
-function ec_is_team_member() { return false; }
+function ec_is_team_member( $user_id = 0 ) { return false; }
 function is_user_logged_in() { return true; }
 function wp_get_current_user() { return (object) array( 'display_name' => 'Reviewer' ); }
 function get_bloginfo( $key ) { return 'Studio'; }
