@@ -8,5 +8,6 @@ parameters:
 	# Rate limiting is supplied by the network foundation.
 	scanFiles:
 		- ../extrachill-network/inc/core/rate-limit.php
+		- ../extrachill-network/inc/core/blog-ids.php
 		# Events publishes its cross-site read helpers through its site contract.
 		- ../extrachill-events/contract.php

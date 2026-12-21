@@ -459,16 +459,8 @@ function extrachill_get_events_upcoming_count_via_api( $term_slug, $taxonomy ) {
 		return null;
 	}
 
-	$switched = (int) get_current_blog_id() !== (int) $events_blog_id;
-	if ( $switched ) {
-		switch_to_blog( $events_blog_id );
-	}
-	try {
-		set_transient( 'ec_upcoming_counts_' . $taxonomy, $data, 6 * HOUR_IN_SECONDS );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
+	if ( function_exists( 'extrachill_events_cache_upcoming_term_counts' ) ) {
+		extrachill_events_cache_upcoming_term_counts( $taxonomy, $data, (int) $events_blog_id );
 	}
 
 	// Answer from the list we just fetched (same shape the bulk cache reads).
@@ -505,21 +497,8 @@ function extrachill_get_events_upcoming_count_via_api( $term_slug, $taxonomy ) {
  * @return array|null Term data array, empty array (warm negative), or null (cold).
  */
 function extrachill_get_events_count_from_bulk_cache( $term_slug, $taxonomy, $events_blog_id ) {
-	$switched = false;
-	if ( (int) get_current_blog_id() !== (int) $events_blog_id ) {
-		switch_to_blog( $events_blog_id );
-		$switched = true;
-	}
-
-	try {
-		$terms = get_transient( 'ec_upcoming_counts_' . $taxonomy );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
-
-	if ( false === $terms || ! is_array( $terms ) ) {
+	$terms = function_exists( 'extrachill_events_read_upcoming_term_counts' ) ? extrachill_events_read_upcoming_term_counts( $taxonomy, (int) $events_blog_id ) : null;
+	if ( null === $terms ) {
 		return null; // Cold cache.
 	}
 

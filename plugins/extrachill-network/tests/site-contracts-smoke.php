@@ -1,6 +1,6 @@
 <?php
 /**
- * Site contract loader and Events, Artist, and Shop contract smoke.
+ * Site contract loader and owner contracts smoke (Extra-Chill/extrachill#2694).
  *
  * Standalone PHP, no WordPress: file-level doubles for the handful of core
  * functions the loader and the Events contract touch, with a per-blog fake
@@ -18,7 +18,7 @@
  * - Events contract helpers return the real Events values from the artist
  *   blog and restore the caller blog;
  * - route affinity matches the production snapshot, with longest prefix first;
- * - boot cost: contracts and publisher registration stay under 1 ms with cached bytecode.
+ * - boot cost: report CPU time for contracts and publisher registration.
  *
  * Run: php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php
  *
@@ -28,6 +28,7 @@
 // phpcs:disable -- Standalone CLI harness with file-level WordPress doubles.
 
 define( 'ABSPATH', __DIR__ . '/' );
+define( 'MINUTE_IN_SECONDS', 60 );
 
 $ec_events_dir = realpath( dirname( __DIR__, 2 ) . '/extrachill-events' );
 if ( false === $ec_events_dir || ! is_file( $ec_events_dir . '/contract.php' ) ) {
@@ -47,17 +48,35 @@ if ( false === $ec_shop_dir || ! is_file( $ec_shop_dir . '/contract.php' ) ) {
 	exit( 1 );
 }
 
+$ec_wire_dir = dirname( __DIR__, 2 ) . '/extrachill-news-wire';
+$wire_real   = realpath( $ec_wire_dir . '/contract.php' );
+if ( false === $wire_real ) {
+	fwrite( STDERR, "extrachill-news-wire/contract.php not found next to extrachill-network.\n" );
+	exit( 1 );
+}
+
+$ec_community_dir = dirname( __DIR__, 2 ) . '/extrachill-community';
+$community_real   = realpath( $ec_community_dir . '/contract.php' );
+if ( false === $community_real ) {
+	fwrite( STDERR, "extrachill-community/contract.php not found next to extrachill-network.\n" );
+	exit( 1 );
+}
+
 // Production layout: plugin dirs are symlinks into release dirs.
 $ec_plugin_dir = sys_get_temp_dir() . '/ec-site-contracts-' . getmypid() . '-' . bin2hex( random_bytes( 4 ) );
 mkdir( $ec_plugin_dir );
 symlink( $ec_events_dir, $ec_plugin_dir . '/extrachill-events' );
 symlink( $ec_artist_dir, $ec_plugin_dir . '/extrachill-artist-platform' );
 symlink( $ec_shop_dir, $ec_plugin_dir . '/extrachill-shop' );
+symlink( $ec_wire_dir, $ec_plugin_dir . '/extrachill-news-wire' );
+symlink( $ec_community_dir, $ec_plugin_dir . '/extrachill-community' );
 register_shutdown_function(
 	static function () use ( $ec_plugin_dir ) {
 		@unlink( $ec_plugin_dir . '/extrachill-events' );
 		@unlink( $ec_plugin_dir . '/extrachill-artist-platform' );
 		@unlink( $ec_plugin_dir . '/extrachill-shop' );
+		@unlink( $ec_plugin_dir . '/extrachill-news-wire' );
+		@unlink( $ec_plugin_dir . '/extrachill-community' );
 		@array_map( 'unlink', glob( $ec_plugin_dir . '/copy/*' ) ?: array() );
 		@rmdir( $ec_plugin_dir . '/copy' );
 		@rmdir( $ec_plugin_dir );
@@ -88,6 +107,9 @@ function did_action( $hook ) {
 }
 function get_site_option( $key, $default = false ) {
 	return $default;
+}
+function __( $message, $domain ) {
+	return $message;
 }
 function wp_doing_cron() {
 	return false;
@@ -192,7 +214,7 @@ function set_transient( $key, $value, $ttl = 0 ) {
 	return true;
 }
 function current_time( $type ) {
-	return '2026-06-15 12:00:00';
+	return 'Y-m-d' === $type && 7 === get_current_blog_id() ? '2026-06-15' : '2026-06-15 12:00:00';
 }
 $GLOBALS['ec_sc_permalink_structure'] = '/shows/%postname%/';
 function get_option( $option ) {
@@ -206,6 +228,7 @@ function extrachill_users_ability_get_user_concert_stats( array $input ) {
 class EC_SC_Wpdb {
 	public $prefix = 'wp_4_';
 	public $posts  = 'wp_posts';
+	public $usermeta = 'wp_usermeta';
 	public $term_relationships = 'wp_term_relationships';
 	public $term_taxonomy      = 'wp_term_taxonomy';
 	public $queries = array();
@@ -216,9 +239,25 @@ class EC_SC_Wpdb {
 			902 => array( '2026-06-01 20:00:00', null ),
 		),
 	);
+	public function esc_like( $value ) {
+		return addcslashes( $value, '_%\\' );
+	}
+	public function get_var( $query ) {
+		$this->queries[] = $query;
+		if ( str_starts_with( $query, 'SHOW TABLES' ) ) {
+			return isset( $this->dates[ $this->prefix . 'datamachine_event_dates' ] ) ? $this->prefix . 'datamachine_event_dates' : null;
+		}
+		if ( str_contains( $query, 'COUNT(DISTINCT post_id)' ) && str_contains( $query, "'2026-06-15 00:00:00'" ) && 'wp_7_' === $this->prefix ) {
+			return count( array_filter( $this->dates['wp_7_datamachine_event_dates'], static fn( $row ) => $row[0] >= '2026-06-15 00:00:00' ) );
+		}
+		if ( 4 === get_current_blog_id() && preg_match( "/FROM wp_usermeta WHERE meta_key = 'last_active' AND meta_value > (\\d+)/", $query, $matches ) ) {
+			return count( array_filter( array( time(), time() - 3600 ), static fn( $time ) => $time > (int) $matches[1] ) );
+		}
+		throw new RuntimeException( 'Unexpected query: ' . $query );
+	}
 	public function prepare( $query, ...$args ) {
 		foreach ( $args as $arg ) {
-			$query = preg_replace( '/%[ds]/', is_int( $arg ) ? (string) $arg : "'" . $arg . "'", $query, 1 );
+			$query = preg_replace( '/%[dsi]/', is_int( $arg ) ? (string) $arg : "'" . $arg . "'", $query, 1 );
 		}
 		return $query;
 	}
@@ -261,7 +300,7 @@ $contract_real = realpath( $ec_events_dir . '/contract.php' );
 
 $artist_real = realpath( $ec_artist_dir . '/contract.php' );
 $shop_real   = realpath( $ec_shop_dir . '/contract.php' );
-$expected    = array( 'artist' => $artist_real, 'events' => $contract_real, 'shop' => $shop_real );
+$expected    = array( 'artist' => $artist_real, 'events' => $contract_real, 'community' => $community_real, 'shop' => $shop_real, 'wire' => $wire_real );
 
 // Measure CPU time for the first include and load; runner scheduling is not boot work.
 function ec_sc_cpu_us(): int {
@@ -274,7 +313,7 @@ $publisher_file = dirname( __DIR__ ) . '/inc/core/ability-site-affinity.php';
 // Time request startup with warm bytecode, not the one-time deploy compilation.
 $warm = function_exists( 'opcache_compile_file' ) && (bool) ini_get( 'opcache.enable_cli' );
 if ( $warm ) {
-	foreach ( array( $artist_real, $contract_real, $shop_real ) as $file ) {
+	foreach ( $expected as $file ) {
 		ec_sc_check( opcache_compile_file( $file ) && opcache_is_script_cached( $file ), 'The boot benchmark bytecode is cached.' );
 	}
 }
@@ -312,7 +351,7 @@ require_once $publisher_file;
 ec_schedule_site_ability_publication_on_cron(); // Ordinary wp_loaded callback.
 $boot_ms = ( $loader_us + $contracts_us + ec_sc_cpu_us() - $started ) / 1000;
 printf( "INFO: contracts + ability publisher boot: %.3f ms CPU (%s owner bytecode)\n", $boot_ms, $warm ? 'warm' : 'cold' );
-ec_sc_check( $expected === $loaded, 'All contracts load from WP_PLUGIN_DIR through the symlinked plugin dir, at its real path.' );
+ec_sc_check( $expected === $loaded, 'All contracts load from WP_PLUGIN_DIR through symlinked plugin dirs, at their real paths.' );
 ec_sc_check( ec_site_contract_loaded( 'events' ) && ! ec_site_contract_loaded( 'absent' ) && ! ec_site_contract_loaded( 'traversal' ) && ! ec_site_contract_loaded( 'escape' ), 'Only valid, installed contracts are reported loaded.' );
 ec_sc_check( array( 1 ) === $GLOBALS['ec_sc_blog_stack'] && 0 === $GLOBALS['ec_sc_switches'], 'All contracts load on main without switching blogs.' );
 ec_sc_check( ! class_exists( 'ExtraChillEvents', false ) && ! defined( 'EXTRACHILL_EVENTS_VERSION' ), 'extrachill-events itself is not loaded.' );
@@ -354,6 +393,14 @@ ec_sc_check( EXTRACHILL_SHOP_CONTRACT_FILE === $shop_real, 'A copied Shop contra
 copy( $artist_real, WP_PLUGIN_DIR . '/copy/artist.php' );
 require WP_PLUGIN_DIR . '/copy/artist.php';
 ec_sc_check( EXTRACHILL_ARTIST_PLATFORM_CONTRACT_FILE === $artist_real, 'A copied Artist contract leaves the original in place.' );
+foreach ( array( 'extrachill-community' => 'EXTRACHILL_COMMUNITY_CONTRACT_FILE', 'extrachill-news-wire' => 'EXTRACHILL_NEWS_WIRE_CONTRACT_FILE' ) as $plugin => $sentinel ) {
+	$path = WP_PLUGIN_DIR . '/' . $plugin . '/contract.php';
+	ec_sc_check( true === require_once $path, "{$plugin} require_once is a no-op." );
+	$copy = WP_PLUGIN_DIR . '/copy/' . $plugin . '.php';
+	copy( $path, $copy );
+	require $copy;
+	ec_sc_check( realpath( $path ) === constant( $sentinel ), "A copied {$plugin} contract leaves the original in place." );
+}
 $included = array_filter( get_included_files(), static fn( $file ) => str_ends_with( $file, '/contract.php' ) && str_contains( $file, 'extrachill-events' ) );
 ec_sc_check( array( $contract_real ) === array_values( $included ), 'The Events contract is compiled once.' );
 
@@ -434,6 +481,19 @@ ec_sc_check( 1 === extrachill_shop_published_seller_product_count( 'artist', arr
 ec_sc_check( 0 === extrachill_shop_published_seller_product_count( 'venue', array( 40 ), true ), 'Shop does not conflate seller types.' );
 ec_sc_check( 0 === extrachill_shop_published_seller_product_count( 'unsupported', array( 40 ) ), 'Shop rejects unsupported seller types.' );
 ec_sc_check( array( 4 ) === $GLOBALS['ec_sc_blog_stack'], 'Shop restores the caller context.' );
+ec_sc_check( 2 === extrachill_events_upcoming_published_count(), 'The upcoming count includes earlier events today and excludes prior days.' );
+$GLOBALS['wpdb']->dates['wp_7_datamachine_event_dates'] = array();
+ec_sc_check( 0 === extrachill_events_upcoming_published_count(), 'An installed but empty dates table returns zero.' );
+unset( $GLOBALS['wpdb']->dates['wp_7_datamachine_event_dates'] );
+ec_sc_check( null === extrachill_events_upcoming_published_count(), 'A missing dates table returns null.' );
+ec_sc_check( array( 4 ) === $GLOBALS['ec_sc_blog_stack'], 'The upcoming count restores the caller blog on hits and misses.' );
+
+require __DIR__ . '/../inc/NetworkStats/MetricProvider.php';
+require __DIR__ . '/../inc/NetworkStats/AbstractMetricProvider.php';
+require __DIR__ . '/../inc/NetworkStats/Providers/OnlineUsersProvider.php';
+$switches_before = $GLOBALS['ec_sc_switches'];
+$online_users = new \ExtraChillNetwork\NetworkStats\Providers\OnlineUsersProvider();
+ec_sc_check( 1 === $online_users->value() && $switches_before === $GLOBALS['ec_sc_switches'], 'Online users count recent network-wide activity without switching blogs.' );
 
 // Artist profile and roster fixtures exist only in artist storage. Read them from Events.
 function get_post( $id ) {
@@ -489,6 +549,23 @@ foreach ( array( 41, 42, 99 ) as $invalid ) {
 ec_sc_check( array( 40 ) === ec_artist_profile_ids_for_member( 22 ), 'Membership lists published profiles by default.' );
 ec_sc_check( array( 40, 41 ) === ec_artist_profile_ids_for_member( 22, false ), 'Moderation membership includes drafts but not other post types.' );
 ec_sc_check( array( 4, 7 ) === $GLOBALS['ec_sc_blog_stack'], 'Artist contract restores the Events caller context.' );
+restore_current_blog();
+
+// New-site setup deletes core defaults only on the initialized site.
+function get_comment( $id ) {
+	return 9 === get_current_blog_id() && 1 === $id ? (object) array( 'comment_ID' => 1 ) : null;
+}
+function wp_delete_comment( $id, $force ) {
+	$GLOBALS['ec_sc_deleted_comments'][] = array( get_current_blog_id(), $id, $force );
+}
+require __DIR__ . '/../inc/core/new-site-setup.php';
+$new_site = (object) array( 'blog_id' => '9' );
+ec_remove_default_content_on_new_site( $new_site );
+ec_sc_check( array( array( 9, 1, true ) ) === $GLOBALS['ec_sc_deleted_comments'] && 4 === get_current_blog_id(), 'New-site setup deletes the sample comment on the destination and restores the caller.' );
+switch_to_blog( 9 );
+$switches_before = $GLOBALS['ec_sc_switches'];
+ec_remove_default_content_on_new_site( $new_site );
+ec_sc_check( $switches_before === $GLOBALS['ec_sc_switches'] && 9 === get_current_blog_id(), 'New-site setup does not switch when the destination is already current.' );
 restore_current_blog();
 
 if ( $ec_sc_failures > 0 ) {

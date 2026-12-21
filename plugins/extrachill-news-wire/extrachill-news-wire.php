@@ -21,6 +21,7 @@ define( 'FESTIVAL_WIRE_PLUGIN_DIR', plugin_dir_path(__FILE__) );
 define( 'FESTIVAL_WIRE_INCLUDE_DIR', FESTIVAL_WIRE_PLUGIN_DIR . 'includes/' );
 define( 'FESTIVAL_WIRE_TEMPLATE_DIR', FESTIVAL_WIRE_PLUGIN_DIR . 'templates/' );
 
+require_once __DIR__ . '/contract.php';
 require_once FESTIVAL_WIRE_INCLUDE_DIR . 'core/post-types.php';
 require_once FESTIVAL_WIRE_INCLUDE_DIR . 'festival-wire-post-type.php';
 require_once FESTIVAL_WIRE_INCLUDE_DIR . 'news-wire-post-type.php';

@@ -81,6 +81,45 @@ if ( ! function_exists( 'extrachill_artist_contract_run' ) ) {
 	}
 }
 
+if ( ! function_exists( 'extrachill_artist_remove_deleted_term_binding' ) ) {
+	/** Remove one reciprocal or unambiguous inverse binding to a deleted hub term. */
+	function extrachill_artist_remove_deleted_term_binding( int $term_id, int $profile_id ): void {
+		$blog_id = (int) ec_get_blog_id( 'artist' );
+		if ( $term_id < 1 || $blog_id < 1 ) {
+			return;
+		}
+
+		extrachill_artist_contract_run(
+			static function () use ( $term_id, $profile_id ): void {
+				if ( $profile_id > 0 ) {
+					$profile = get_post( $profile_id );
+					if ( $profile && 'artist_profile' === $profile->post_type && (int) get_post_meta( $profile_id, '_artist_term_id', true ) === $term_id ) {
+						delete_post_meta( $profile_id, '_artist_term_id', $term_id );
+						return;
+					}
+				}
+
+				$profile_ids = get_posts(
+					array(
+						'post_type'      => 'artist_profile',
+						'post_status'    => array( 'publish', 'future', 'draft', 'pending', 'private', 'trash', 'auto-draft' ),
+						'posts_per_page' => 2,
+						'fields'         => 'ids',
+						'no_found_rows'  => true,
+						'meta_key'       => '_artist_term_id',
+						'meta_value'     => (string) $term_id,
+					)
+				);
+
+				if ( 1 === count( $profile_ids ) ) {
+					delete_post_meta( (int) $profile_ids[0], '_artist_term_id', $term_id );
+				}
+			},
+			$blog_id
+		);
+	}
+}
+
 if ( ! function_exists( 'ec_artist_active_member_ids' ) ) {
 	/**
 	 * Return the active team user IDs for a published artist profile.

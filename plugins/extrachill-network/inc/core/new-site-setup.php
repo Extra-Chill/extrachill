@@ -31,9 +31,13 @@ if ( ! defined( 'ABSPATH' ) ) {
  * @param WP_Site $new_site The newly created site object.
  */
 function ec_remove_default_content_on_new_site( $new_site ) {
-	try {
-		switch_to_blog( (int) $new_site->blog_id );
+	$blog_id  = (int) $new_site->blog_id;
+	$switched = get_current_blog_id() !== $blog_id;
+	if ( $switched ) {
+		switch_to_blog( $blog_id );
+	}
 
+	try {
 		// Delete "Hello world!" post (always ID 1 on fresh sites).
 		$hello_world = get_post( 1 );
 		if ( $hello_world && 'hello-world' === $hello_world->post_name ) {
@@ -52,7 +56,9 @@ function ec_remove_default_content_on_new_site( $new_site ) {
 			wp_delete_comment( 1, true );
 		}
 	} finally {
-		restore_current_blog();
+		if ( $switched ) {
+			restore_current_blog();
+		}
 	}
 }
 add_action( 'wp_initialize_site', 'ec_remove_default_content_on_new_site', 900 );
