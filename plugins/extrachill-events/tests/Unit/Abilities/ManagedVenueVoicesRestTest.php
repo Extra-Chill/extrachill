@@ -82,7 +82,12 @@ final class ManagedVenueVoicesRestTest extends WP_UnitTestCase {
 		$this->assertSame( 'managed_venue_voice_authentication_required', $anonymous->get_data()['code'] );
 
 		wp_set_current_user( $this->member_user_id );
-		$authenticated = rest_do_request( new WP_REST_Request( 'GET', $route ) );
+		switch_to_blog( 7 );
+		try {
+			$authenticated = rest_do_request( new WP_REST_Request( 'GET', $route ) );
+		} finally {
+			restore_current_blog();
+		}
 		$this->assertSame( 200, $authenticated->get_status() );
 		$this->assertSame(
 			array(
@@ -99,6 +104,39 @@ final class ManagedVenueVoicesRestTest extends WP_UnitTestCase {
 			),
 			$authenticated->get_data()
 		);
+		$this->assertSame( $this->original_blog_id, get_current_blog_id() );
+	}
+
+	public function test_off_site_get_dispatches_to_events_runtime(): void {
+		if ( 7 === get_current_blog_id() ) {
+			$this->markTestSkipped( 'The suite runs on the Events blog.' );
+		}
+		$captured = null;
+		$capture  = static function ( $preempt, $args, $url ) use ( &$captured ) {
+			$captured = $url;
+			return array(
+				'headers'  => array( 'content-type' => 'application/json' ),
+				'body'     => wp_json_encode( array( 'voices' => array() ) ),
+				'response' => array(
+					'code'    => 200,
+					'message' => 'OK',
+				),
+				'cookies'  => array(),
+				'filename' => null,
+			);
+		};
+		add_filter( 'pre_http_request', $capture, 10, 3 );
+		wp_set_current_user( $this->member_user_id );
+		try {
+			$response = rest_do_request( new WP_REST_Request( 'GET', '/wp-abilities/v1/abilities/extrachill/get-managed-venue-voices/run' ) );
+		} finally {
+			remove_filter( 'pre_http_request', $capture, 10 );
+		}
+
+		$this->assertIsString( $captured );
+		$this->assertStringContainsString( '/wp-json/wp-abilities/v1/abilities/extrachill/get-managed-venue-voices/run', $captured );
+		$this->assertSame( 200, $response->get_status() );
+		$this->assertSame( array( 'voices' => array() ), $response->get_data() );
 		$this->assertSame( $this->original_blog_id, get_current_blog_id() );
 	}
 }

@@ -95,7 +95,7 @@ function ec_events_user_has_managed_identity( int $user_id ): bool {
 		return false;
 	}
 
-	if ( get_current_blog_id() !== $events_blog_id ) {
+	if ( $events_blog_id !== get_current_blog_id() ) {
 		if ( $user_id !== get_current_user_id() || ! function_exists( 'ec_cross_site_rest_request' ) ) {
 			return false;
 		}

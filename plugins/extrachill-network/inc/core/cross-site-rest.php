@@ -331,11 +331,11 @@ function ec_cross_site_rest_request_in_process( string $site_key, string $method
  * @return array|string|WP_Error Response data, optional success envelope, or error.
  */
 function ec_cross_site_rest_request_http( string $site_key, string $method, string $path, array $args = array() ) {
-	$method   = strtoupper( $method );
+	$method    = strtoupper( $method );
 	$site_path = '';
 	if ( isset( $args['target_blog_id'] ) ) {
 		$site = is_multisite() && is_int( $args['target_blog_id'] ) && $args['target_blog_id'] > 0 ? get_site( $args['target_blog_id'] ) : null;
-		if ( ! $site || (int) $site->site_id !== get_current_network_id() || ! $site->public || $site->archived || $site->spam || $site->deleted || isset( $args['service_assertion'] ) ) {
+		if ( ! $site || get_current_network_id() !== (int) $site->site_id || ! $site->public || $site->archived || $site->spam || $site->deleted || isset( $args['service_assertion'] ) ) {
 			return new WP_Error( 'invalid_blog_id', 'The requested blog is unavailable.', array( 'status' => 400 ) );
 		}
 		$site_url  = 'https://' . $site->domain;

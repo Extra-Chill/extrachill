@@ -122,7 +122,7 @@ if ( ! function_exists( 'ec_with_blog' ) ) {
  *
  * @param string $site_key Registered destination site.
  * @param string $hook Destination runtime hook.
- * @param array  $args Positional arguments to the hook.
+ * @param list<mixed> $args Positional arguments to the hook.
  */
 function ec_schedule_site_cron_event( string $site_key, string $hook, array $args ): bool {
 	$blog_id = (int) ec_get_blog_id( $site_key );
