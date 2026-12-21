@@ -6,9 +6,3 @@ parameters:
         - ../extrachill-network/inc/core/blog-ids.php
         - ../extrachill-network/inc/core/site-data.php
         - ../extrachill-community/contract.php
-    # WP-CLI defines WP_CLI at runtime. The extrachill-network validation
-    # dependency is scanned for declarations, and its CLI probes define WP_CLI
-    # as true, which would otherwise make `defined( 'WP_CLI' ) && WP_CLI` look
-    # always-true.
-    dynamicConstantNames:
-        - WP_CLI
