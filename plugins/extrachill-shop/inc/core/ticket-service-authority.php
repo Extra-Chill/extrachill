@@ -55,5 +55,11 @@ function extrachill_shop_execute_ticket_owner_ability( $operation, array $input 
 	);
 	$args[ 'POST' === $method ? 'body' : 'query' ] = array( 'input' => $input );
 
-	return ec_cross_site_rest_request_http( 'events', $method, $endpoint['route'], $args );
+	$result = ec_cross_site_rest_request_http( 'events', $method, $endpoint['route'], $args );
+	if ( is_wp_error( $result ) && 'ec_service_assertion_unavailable' === $result->get_error_code() ) {
+		// Events could not record the nonce, so the operation never ran.
+		// Retry once with a fresh assertion. Do not retry ambiguous transport errors or rejected assertions.
+		return ec_cross_site_rest_request_http( 'events', $method, $endpoint['route'], $args );
+	}
+	return $result;
 }

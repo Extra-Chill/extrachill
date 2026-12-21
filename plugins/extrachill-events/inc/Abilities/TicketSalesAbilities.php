@@ -26,6 +26,9 @@ class TicketSalesAbilities {
 	/** Most ticketed events read for one seller. */
 	const EVENT_LIMIT = 200;
 
+	/** Latest cancellation attempt whose refund sweep has not been confirmed. */
+	const REFUND_RETRY_META = '_extrachill_ticket_refunds_incomplete';
+
 	/**
 	 * Seller identity and finance-authority resolver.
 	 *
@@ -88,25 +91,26 @@ class TicketSalesAbilities {
 							'items' => array(
 								'type'       => 'object',
 								'properties' => array(
-									'event_id'          => $count,
-									'title'             => array( 'type' => 'string' ),
-									'url'               => array( 'type' => 'string' ),
-									'manage_url'        => array( 'type' => 'string' ),
+									'event_id'           => $count,
+									'title'              => array( 'type' => 'string' ),
+									'url'                => array( 'type' => 'string' ),
+									'manage_url'         => array( 'type' => 'string' ),
 									// The show's door list, to check buyers in.
-									'door_url'          => array( 'type' => 'string' ),
-									'start'             => array( 'type' => 'string' ),
-									'timing'            => array( 'type' => 'string' ),
-									'tickets_enabled'   => array( 'type' => 'boolean' ),
-									'price_minor'       => $count,
-									'currency'          => array( 'type' => 'string' ),
+									'door_url'           => array( 'type' => 'string' ),
+									'start'              => array( 'type' => 'string' ),
+									'timing'             => array( 'type' => 'string' ),
+									'tickets_enabled'    => array( 'type' => 'boolean' ),
+									'refunds_incomplete' => array( 'type' => 'boolean' ),
+									'price_minor'        => $count,
+									'currency'           => array( 'type' => 'string' ),
 									// Decimal places in the minor unit: 2 for cents, 0 for yen.
-									'currency_exponent' => $count,
-									'quantity'          => $count,
-									'sold'              => $count,
-									'checked_in'        => $count,
-									'refunded'          => $count,
+									'currency_exponent'  => $count,
+									'quantity'           => $count,
+									'sold'               => $count,
+									'checked_in'         => $count,
+									'refunded'           => $count,
 									// Live (sold, not refunded) passes per ticket type.
-									'ticket_types'      => array(
+									'ticket_types'       => array(
 										'type'  => 'array',
 										'items' => array(
 											'type'       => 'object',
@@ -119,7 +123,7 @@ class TicketSalesAbilities {
 											),
 										),
 									),
-									'orders'            => array(
+									'orders'             => array(
 										'type'  => 'array',
 										'items' => array(
 											'type'       => 'object',
@@ -226,6 +230,11 @@ class TicketSalesAbilities {
 	 */
 	public function cancel_show( array $input ) {
 		$event_id = (int) $input['event_id'];
+		$attempt  = wp_generate_uuid4();
+		// Save this before closing sales so even a lost response leaves a retry control.
+		if ( ! update_post_meta( $event_id, self::REFUND_RETRY_META, $attempt ) ) {
+			return new \WP_Error( 'ticket_cancel_failed', __( 'Could not start cancellation. Try again shortly.', 'extrachill-events' ), array( 'status' => 500 ) );
+		}
 		// Keep a separate marker so ordinary offer edits cannot undo cancellation.
 		if ( ! update_post_meta( $event_id, TicketAbilities::CANCELLED_META, '1' ) && ! get_post_meta( $event_id, TicketAbilities::CANCELLED_META, true ) ) {
 			return new \WP_Error( 'ticket_cancel_failed', __( 'Could not cancel ticket sales. Try again shortly.', 'extrachill-events' ), array( 'status' => 500 ) );
@@ -240,7 +249,7 @@ class TicketSalesAbilities {
 			return $status;
 		}
 		if ( ! function_exists( 'ec_cross_site_rest_request_http' ) ) {
-			return new \WP_Error( 'ticket_refunds_unavailable', __( 'Sales are off, but refunds are unavailable right now. Try again shortly.', 'extrachill-events' ), array( 'status' => 503 ) );
+			return self::unconfirmed_refunds();
 		}
 		$result = ec_cross_site_rest_request_http(
 			'shop',
@@ -252,12 +261,35 @@ class TicketSalesAbilities {
 			)
 		);
 		if ( is_wp_error( $result ) ) {
-			return $result;
+			return self::unconfirmed_refunds( (string) $result->get_error_code() );
 		}
-		return array(
-			'refunded'   => (int) ( $result['refunded'] ?? 0 ),
-			'checked_in' => (int) ( $result['checked_in'] ?? 0 ),
-			'failed'     => (int) ( $result['failed'] ?? 0 ),
+		$counts = array();
+		foreach ( array( 'refunded', 'checked_in', 'failed' ) as $key ) {
+			if ( ! is_array( $result ) || ! isset( $result[ $key ] ) || ! is_int( $result[ $key ] ) || $result[ $key ] < 0 ) {
+				return self::unconfirmed_refunds();
+			}
+			$counts[ $key ] = $result[ $key ];
+		}
+		if ( 0 === $counts['failed'] ) {
+			// An older sweep must not dismiss a newer attempt's warning.
+			delete_post_meta( $event_id, self::REFUND_RETRY_META, $attempt );
+		}
+		return $counts;
+	}
+
+	/**
+	 * Report an unconfirmed sweep without inventing a failed-order count.
+	 *
+	 * @param string $upstream_code Diagnostic error code from Shop, if available.
+	 */
+	private static function unconfirmed_refunds( string $upstream_code = '' ): \WP_Error {
+		return new \WP_Error(
+			'ticket_refunds_unconfirmed',
+			__( 'Ticket sales are off, but we could not confirm the refunds. Use Retry remaining refunds to try again safely.', 'extrachill-events' ),
+			array(
+				'status'        => 503,
+				'upstream_code' => $upstream_code,
+			)
 		);
 	}
 
@@ -375,7 +407,7 @@ class TicketSalesAbilities {
 					'door_url'   => function_exists( 'extrachill_events_guest_list_url' ) ? (string) extrachill_events_guest_list_url( $event_id ) : '',
 					'start'      => $dates && ! empty( $dates->start_datetime ) ? (string) $dates->start_datetime : '',
 					'timing'     => function_exists( 'datamachine_get_event_timing' ) ? datamachine_get_event_timing( $event_id ) : 'past',
-				),
+				) + array( 'refunds_incomplete' => (bool) get_post_meta( $event_id, self::REFUND_RETRY_META, true ) ),
 				$settings,
 				$rows_by_event[ $event_id ] ?? array()
 			);

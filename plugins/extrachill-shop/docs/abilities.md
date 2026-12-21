@@ -274,7 +274,7 @@ The [seller shop manager](shop-manager.md) doc explains how the manager uses the
 - **Output:** `{ refunded, checked_in, failed }` counts.
 - **Permission:** `extrachill_shop_event_ticket_refund_permission`: reads the show's seller reference from the Events ticket service, even for unpublished shows, and requires the user to manage that seller.
 - **Exposure:** `show_in_rest` true. Called cross-site through `/wp-abilities/v1` by the Events ability `extrachill/cancel-show-ticket-sales` (`plugins/extrachill-events/inc/Abilities/TicketSalesAbilities.php`). No `extrachill/v1` route or CLI command was found.
-- **Side effects:** Runs `extrachill/refund-ticket-order` logic for each order, with the same Stripe refunds and pass revocation. Includes orders with confirmed payment that are still pending fulfilment. Refunded orders drop out of the query, so a re-run only processes what is left.
+- **Side effects:** Runs `extrachill/refund-ticket-order` logic for each order, with the same Stripe refunds and pass revocation. Includes orders with confirmed payment that are still pending fulfilment. Refunded orders drop out of the query, so a re-run only processes what is left. `refunded` counts only refunds this sweep issued: if Stripe has already refunded an order but WooCommerce has not caught up, the sweep marks it done without counting it or refunding again. Per-order failures, including failed pass revocations, are counted in `failed`, and those orders remain retryable. If Events cannot store an assertion nonce (`ec_service_assertion_unavailable`), the request was rejected before it ran, so the Events call is retried once with a fresh assertion. Ambiguous transport errors and replays are not retried.
 
 ### `extrachill/get-event-ticket-order-report`
 

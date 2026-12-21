@@ -919,16 +919,17 @@ function extrachill_shop_event_ticket_refund_permission( array $input ) {
  * stays `refund_pending` and can be retried.
  *
  * @param array $input `{ order_reference }`.
- * @return array|WP_Error `{ refunded: true }`.
+ * @param bool  $report_replay Whether to distinguish an already refunded order.
+ * @return array|WP_Error `{ refunded: true }` (with `already_refunded` on reported replays).
  */
-function extrachill_shop_refund_ticket_order( array $input ) {
+function extrachill_shop_refund_ticket_order( array $input, bool $report_replay = false ) {
 	$reference = (string) ( $input['order_reference'] ?? '' );
 	$order     = extrachill_shop_get_ticket_order( $reference );
 	if ( ! $order ) {
 		return new WP_Error( 'ticket_order_not_found', 'Ticket order not found.', array( 'status' => 404 ) );
 	}
-	return extrachill_shop_with_ticket_order_lock( $order->get_id(), static function () use ( $reference ) {
-		return extrachill_shop_refund_locked_ticket_order( $reference );
+	return extrachill_shop_with_ticket_order_lock( $order->get_id(), static function () use ( $reference, $report_replay ) {
+		return extrachill_shop_refund_locked_ticket_order( $reference, $report_replay );
 	} );
 }
 
@@ -936,9 +937,10 @@ function extrachill_shop_refund_ticket_order( array $input ) {
  * Recheck current order state and seller permission under the order lock.
  *
  * @param string $reference Order reference.
+ * @param bool   $report_replay Whether to distinguish an already refunded order.
  * @return array|WP_Error
  */
-function extrachill_shop_refund_locked_ticket_order( string $reference ) {
+function extrachill_shop_refund_locked_ticket_order( string $reference, bool $report_replay = false ) {
 	$order = extrachill_shop_get_ticket_order( $reference );
 	if ( ! $order ) {
 		return new WP_Error( 'ticket_order_not_found', 'Ticket order not found.', array( 'status' => 404 ) );
@@ -948,8 +950,16 @@ function extrachill_shop_refund_locked_ticket_order( string $reference ) {
 		return $permission;
 	}
 	$state = extrachill_shop_ticket_order_state( $order );
-	if ( 'refunded' === $state ) {
-		return array( 'refunded' => true ); }
+	if ( 'refunded' === $state || '' !== (string) $order->get_meta( EXTRACHILL_SHOP_TICKET_REFUND_REASON_META ) ) {
+		// Stripe already returned the money, even if WooCommerce is waiting for webhook reconciliation.
+		if ( $report_replay ) {
+			return array(
+				'refunded'         => true,
+				'already_refunded' => true,
+			);
+		}
+		return array( 'refunded' => true );
+	}
 	// Stripe refuses refunds on a disputed charge; the bank decides it now.
 	if ( 'disputed' === $state ) {
 		return new WP_Error( 'ticket_disputed', 'This payment is disputed, so it can only be settled in your payout dashboard.', array( 'status' => 409 ) ); }
@@ -1295,9 +1305,11 @@ function extrachill_shop_refund_event_ticket_orders( array $input ) {
 		'failed'     => 0,
 	);
 	foreach ( extrachill_shop_get_event_ticket_orders( (int) $input['event_id'] ) as $order ) {
-		$result = extrachill_shop_refund_ticket_order( array( 'order_reference' => (string) $order->get_meta( EXTRACHILL_SHOP_TICKET_REFERENCE_META ) ) );
+		$result = extrachill_shop_refund_ticket_order( array( 'order_reference' => (string) $order->get_meta( EXTRACHILL_SHOP_TICKET_REFERENCE_META ) ), true );
 		if ( ! is_wp_error( $result ) ) {
-			++$counts['refunded'];
+			if ( empty( $result['already_refunded'] ) ) {
+				++$counts['refunded'];
+			}
 		} elseif ( 'ticket_already_redeemed' === $result->get_error_code() ) {
 			++$counts['checked_in'];
 		} else {

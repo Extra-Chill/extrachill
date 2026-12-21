@@ -14,6 +14,12 @@ namespace {
 		'get_post_type'     => static fn( $id ) => $GLOBALS['ts_post_types'][ $id ] ?? false,
 		'get_post_meta'     => static fn( $id, $key, $single = false ) => $GLOBALS['ts_meta'][ $id ][ $key ] ?? '',
 		'update_post_meta'  => static function ( $id, $key, $value ) { $GLOBALS['ts_meta'][ $id ][ $key ] = $value; return true; },
+		'delete_post_meta'  => static function ( $id, $key, $value ) {
+			if ( ( $GLOBALS['ts_meta'][ $id ][ $key ] ?? null ) === $value ) {
+				unset( $GLOBALS['ts_meta'][ $id ][ $key ] );
+			}
+		},
+		'wp_generate_uuid4' => static fn() => 'test-attempt',
 		'get_current_user_id' => static fn() => 7,
 		'ec_cross_site_rest_request_http' => static function ( ...$args ) { $GLOBALS['ts_shop_calls'][] = $args; return $GLOBALS['ts_shop_result']; },
 	) as $name => $impl ) {
@@ -280,13 +286,26 @@ namespace ExtraChillEvents\Tests\Unit\Abilities {
 			}
 		}
 
-		public function test_cancel_keeps_sales_off_when_shop_fails() {
-			$ability                   = $this->cancel_setup( new FakeSellers() );
-			$GLOBALS['ts_meta'][9]['_extrachill_ticket_offer']['tickets_enabled'] = false;
-			$GLOBALS['ts_shop_result'] = new \WP_Error( 'owner_runtime_unavailable', 'Down' );
-			$this->assertSame( 'owner_runtime_unavailable', $ability->cancel_show( array( 'event_id' => 9 ) )->get_error_code() );
-			$this->assertSame( '1', $GLOBALS['ts_meta'][9]['_extrachill_ticket_sales_cancelled'] );
-			$this->assertFalse( $GLOBALS['ts_meta'][9]['_extrachill_ticket_offer']['tickets_enabled'] );
+		public function test_cancel_keeps_retry_visible_until_shop_confirms_all_refunds() {
+			$ability = $this->cancel_setup( new FakeSellers() );
+			$input   = array( 'event_id' => 9 );
+			foreach ( array( 'owner_runtime_unavailable' => new \WP_Error( 'owner_runtime_unavailable', 'Down' ), '' => array( 'refunded' => 0 ) ) as $upstream => $result ) {
+				$GLOBALS['ts_shop_result'] = $result;
+				$error                     = $ability->cancel_show( $input );
+				$this->assertSame( 'ticket_refunds_unconfirmed', $error->get_error_code() );
+				$this->assertSame( (string) $upstream, $error->get_error_data()['upstream_code'] );
+				$this->assertSame( '1', $GLOBALS['ts_meta'][9]['_extrachill_ticket_sales_cancelled'] );
+				$this->assertFalse( $GLOBALS['ts_meta'][9]['_extrachill_ticket_offer']['tickets_enabled'] );
+				$this->assertArrayHasKey( TicketSalesAbilities::REFUND_RETRY_META, $GLOBALS['ts_meta'][9] );
+			}
+
+			$GLOBALS['ts_shop_result'] = array( 'refunded' => 2, 'checked_in' => 0, 'failed' => 1 );
+			$this->assertSame( $GLOBALS['ts_shop_result'], $ability->cancel_show( $input ) );
+			$this->assertArrayHasKey( TicketSalesAbilities::REFUND_RETRY_META, $GLOBALS['ts_meta'][9] );
+
+			$GLOBALS['ts_shop_result'] = array( 'refunded' => 1, 'checked_in' => 0, 'failed' => 0 );
+			$this->assertSame( $GLOBALS['ts_shop_result'], $ability->cancel_show( $input ) );
+			$this->assertArrayNotHasKey( TicketSalesAbilities::REFUND_RETRY_META, $GLOBALS['ts_meta'][9] );
 		}
 	}
 }
