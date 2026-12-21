@@ -25,6 +25,7 @@ function add_filter() {}
 function __( $text ) { return $text; }
 function esc_html( $text ) { return htmlspecialchars( $text, ENT_QUOTES, 'UTF-8', false ); }
 function get_current_blog_id() { return $GLOBALS['blog_id']; }
+function ec_get_blog_id( $key ) { return 'wire' === $key ? 11 : 0; }
 function current_datetime() { return $GLOBALS['today']; }
 function get_option( $key, $default = false ) { return $GLOBALS['options'][ $key ] ?? $default; }
 function update_option( $key, $value ) { $GLOBALS['options'][ $key ] = $value; }

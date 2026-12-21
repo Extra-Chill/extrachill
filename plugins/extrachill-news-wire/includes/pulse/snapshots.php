@@ -18,11 +18,10 @@ require_once __DIR__ . '/interface-chart-source.php';
 require_once __DIR__ . '/class-apple-music-source.php';
 require_once __DIR__ . '/class-chart-storage.php';
 
-const WIRE_BLOG_ID = 11;
-const CRON_HOOK    = 'ec_pulse_daily_snapshot';
+const CRON_HOOK = 'ec_pulse_daily_snapshot';
 
 function is_wire_site(): bool {
-	return WIRE_BLOG_ID === get_current_blog_id();
+	return function_exists( 'ec_get_blog_id' ) && (int) ec_get_blog_id( 'wire' ) === get_current_blog_id();
 }
 
 /** @return array Configured chart definitions, including any invalid entries for reporting. */
@@ -181,19 +180,10 @@ function schedule_snapshot(): void {
 }
 add_action( 'init', __NAMESPACE__ . '\\schedule_snapshot' );
 
-function unschedule_snapshot( bool $network_deactivating ): void {
-	$switched = $network_deactivating && is_multisite() && ! is_wire_site();
-	if ( $switched ) {
-		switch_to_blog( WIRE_BLOG_ID );
-	}
-	try {
-		if ( is_wire_site() ) {
-			wp_clear_scheduled_hook( CRON_HOOK );
-		}
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
+function unschedule_snapshot(): void {
+	// The plugin is site-active on the wire blog only, so deactivation runs there.
+	if ( is_wire_site() ) {
+		wp_clear_scheduled_hook( CRON_HOOK );
 	}
 }
 
