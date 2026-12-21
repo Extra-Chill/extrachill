@@ -22,6 +22,8 @@ function check( $condition, $message ) {
 		exit( 1 );
 	}
 }
+require dirname( __DIR__, 2 ) . '/extrachill-network/tests/support/network-contract.php';
+require dirname( __DIR__, 2 ) . '/extrachill-link-pages/contract.php';
 require dirname( __DIR__ ) . '/inc/abilities/handlers/preview-link-page.php';
 function report( $overrides = array(), $settings = array() ) {
 	$styles = array(

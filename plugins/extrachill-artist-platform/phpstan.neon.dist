@@ -16,4 +16,7 @@ parameters:
 	# Events site contract: extrachill-network loads it on every blog, so its
 	# helpers are callable here without extrachill-events (extrachill#2694).
 	scanFiles:
+		- ../extrachill-network/inc/core/site-primitives.php
+		- ../extrachill-network/inc/taxonomy/artist-hub-contract.php
+		- ../extrachill-link-pages/contract.php
 		- ../extrachill-events/contract.php

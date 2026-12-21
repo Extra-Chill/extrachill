@@ -49,23 +49,11 @@ function extrachill_artist_platform_resolve_external_artist( $name, $profile_id 
 	}
 
 	if ( ! $term_id && $slug ) {
-		switch_to_blog( $blog_ids['main'] );
-		try {
-			/** @var \WP_Term|\WP_Error|false $matched_term get_term() inside get_term_by() is filterable. */
-			$matched_term = get_term_by( 'slug', $slug, 'artist' );
-			$term_id      = $matched_term && ! is_wp_error( $matched_term ) ? (int) $matched_term->term_id : 0;
-			$term         = $term_id ? ec_artist_binding_read_term( $term_id, $blog_ids['main'] ) : array();
-		} finally {
-			restore_current_blog();
-		}
+		$term_id = ec_network_artist_term_id_for_slug( $slug, $blog_ids['main'] );
+		$term    = $term_id ? ec_artist_binding_read_term( $term_id, $blog_ids['main'] ) : array();
 	}
 	if ( $term_id && ! $profile_id && 0 === (int) ( $term['profile_id'] ?? 0 ) && 0 === (int) ( $term['count'] ?? 0 ) ) {
-		switch_to_blog( $blog_ids['main'] );
-		try {
-			$recoverable_slug = (string) get_term_meta( $term_id, '_ec_artist_binding_recoverable', true );
-		} finally {
-			restore_current_blog();
-		}
+		$recoverable_slug = ec_network_artist_recoverable_slug( $term_id, $blog_ids['main'] );
 		if ( $slug === $recoverable_slug ) {
 			$term_id = 0;
 			$term    = array();
@@ -499,29 +487,9 @@ function extrachill_artist_platform_ability_onboard_external_artist( $input ) {
 					if ( ! $membership_removed || ! $profile_removed ) {
 						return new WP_Error( 'artist_onboarding_rollback_failed', __( 'Canonical artist binding and profile rollback both failed. Manual reconciliation is required.', 'extrachill-artist-platform' ), array( 'retryable' => false ) );
 					}
-					$main_blog_id = ec_get_blog_id( 'main' );
-					switch_to_blog( $main_blog_id );
-					try {
-						$remaining_terms = get_terms(
-							array(
-								'taxonomy'   => 'artist',
-								'hide_empty' => false,
-								'fields'     => 'ids',
-								'number'     => 1,
-								'meta_query' => array(
-									array(
-										'key'     => '_artist_profile_id',
-										'value'   => $profile_id,
-										'compare' => '=',
-										'type'    => 'NUMERIC',
-									),
-								),
-							)
-						);
-					} finally {
-						restore_current_blog();
-					}
-					if ( is_wp_error( $remaining_terms ) || ! empty( $remaining_terms ) ) {
+					$main_blog_id        = ec_get_blog_id( 'main' );
+					$has_remaining_terms = ec_network_artist_has_inverse_references( $profile_id, (int) $main_blog_id );
+					if ( $has_remaining_terms ) {
 						return new WP_Error(
 							'artist_onboarding_rollback_failed',
 							__( 'The profile was removed, but canonical artist references remain. Manual reconciliation is required.', 'extrachill-artist-platform' ),

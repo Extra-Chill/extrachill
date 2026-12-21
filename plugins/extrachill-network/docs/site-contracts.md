@@ -63,6 +63,12 @@ php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php
 
 Commit the updated baseline with the removal. `--update` will not accept higher counts.
 
+## Canonical artist terms and Link Page storage
+
+The `main` contract is published by **extrachill-network**, which registers the `artist` taxonomy. It owns canonical term lookup and creation, inverse profile metadata, genre mirrors, and coverage projections. The Artist contract owns profile-side pointers and projections. Keep the binding lock, write order, verification and compensation orchestration in the Artist workflow; a contract helper does not independently acquire the binding lock.
+
+The `link_pages` contract is published by **extrachill-link-pages**. Its background sampler reads attachments and caches image samples in Link Pages storage without booting the editor runtime.
+
 ## The Events contract: `extrachill-events/contract.php`
 
 Owner: `extrachill-events`, registered as `events`.

@@ -792,3 +792,32 @@ if ( ! function_exists( 'extrachill_events_artist_home_city' ) ) {
 		return $city;
 	}
 }
+
+if ( ! function_exists( 'extrachill_events_artist_term_url' ) ) {
+	/** Return the Events artist archive, or the Events home URL on lookup failure. */
+	function extrachill_events_artist_term_url( int $term_id ): string {
+		if ( $term_id < 1 || ! ec_get_blog_id( 'events' ) ) {
+			return home_url( '/' );
+		}
+		return extrachill_events_contract_run( static function () use ( $term_id ): string {
+			$link = get_term_link( $term_id, 'artist' );
+			return is_wp_error( $link ) ? home_url( '/' ) : (string) $link;
+		} );
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_invalidate_artist_claim_cache' ) ) {
+	/** Purge the legacy Events transient and the optional public archive cache. */
+	function extrachill_events_invalidate_artist_claim_cache( int $term_id, string $archive_url ): void {
+		$blog_id = (int) ec_get_blog_id( 'events' );
+		if ( $term_id < 1 || $blog_id < 1 ) {
+			return;
+		}
+		extrachill_events_contract_run( static function () use ( $term_id ): void {
+			delete_transient( 'extrachill_events_artist_claim_state_' . $term_id );
+		} );
+		if ( '' !== $archive_url && function_exists( 'extrachill_cache_delete_url' ) ) {
+			extrachill_cache_delete_url( $archive_url, $blog_id );
+		}
+	}
+}
