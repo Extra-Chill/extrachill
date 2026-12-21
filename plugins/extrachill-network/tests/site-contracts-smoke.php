@@ -1,6 +1,6 @@
 <?php
 /**
- * Site contract loader + Events and Artist contracts smoke (Extra-Chill/extrachill#2694).
+ * Site contract loader and Events, Artist, and Shop contract smoke.
  *
  * Standalone PHP, no WordPress: file-level doubles for the handful of core
  * functions the loader and the Events contract touch, with a per-blog fake
@@ -41,15 +41,23 @@ if ( false === $ec_artist_dir || ! is_file( $ec_artist_dir . '/contract.php' ) )
 	exit( 1 );
 }
 
+$ec_shop_dir = realpath( dirname( __DIR__, 2 ) . '/extrachill-shop' );
+if ( false === $ec_shop_dir || ! is_file( $ec_shop_dir . '/contract.php' ) ) {
+	fwrite( STDERR, "extrachill-shop/contract.php not found next to extrachill-network.\n" );
+	exit( 1 );
+}
+
 // Production layout: plugin dirs are symlinks into release dirs.
 $ec_plugin_dir = sys_get_temp_dir() . '/ec-site-contracts-' . getmypid() . '-' . bin2hex( random_bytes( 4 ) );
 mkdir( $ec_plugin_dir );
 symlink( $ec_events_dir, $ec_plugin_dir . '/extrachill-events' );
 symlink( $ec_artist_dir, $ec_plugin_dir . '/extrachill-artist-platform' );
+symlink( $ec_shop_dir, $ec_plugin_dir . '/extrachill-shop' );
 register_shutdown_function(
 	static function () use ( $ec_plugin_dir ) {
 		@unlink( $ec_plugin_dir . '/extrachill-events' );
 		@unlink( $ec_plugin_dir . '/extrachill-artist-platform' );
+		@unlink( $ec_plugin_dir . '/extrachill-shop' );
 		@array_map( 'unlink', glob( $ec_plugin_dir . '/copy/*' ) ?: array() );
 		@rmdir( $ec_plugin_dir . '/copy' );
 		@rmdir( $ec_plugin_dir );
@@ -252,7 +260,8 @@ require_once dirname( __DIR__ ) . '/inc/core/blog-ids.php';
 $contract_real = realpath( $ec_events_dir . '/contract.php' );
 
 $artist_real = realpath( $ec_artist_dir . '/contract.php' );
-$expected    = array( 'artist' => $artist_real, 'events' => $contract_real );
+$shop_real   = realpath( $ec_shop_dir . '/contract.php' );
+$expected    = array( 'artist' => $artist_real, 'events' => $contract_real, 'shop' => $shop_real );
 
 // Measure CPU time for the first include and load; runner scheduling is not boot work.
 function ec_sc_cpu_us(): int {
@@ -265,7 +274,7 @@ $publisher_file = dirname( __DIR__ ) . '/inc/core/ability-site-affinity.php';
 // Time request startup with warm bytecode, not the one-time deploy compilation.
 $warm = function_exists( 'opcache_compile_file' ) && (bool) ini_get( 'opcache.enable_cli' );
 if ( $warm ) {
-	foreach ( array( $artist_real, $contract_real ) as $file ) {
+	foreach ( array( $artist_real, $contract_real, $shop_real ) as $file ) {
 		ec_sc_check( opcache_compile_file( $file ) && opcache_is_script_cached( $file ), 'The boot benchmark bytecode is cached.' );
 	}
 }
@@ -303,9 +312,9 @@ require_once $publisher_file;
 ec_schedule_site_ability_publication_on_cron(); // Ordinary wp_loaded callback.
 $boot_ms = ( $loader_us + $contracts_us + ec_sc_cpu_us() - $started ) / 1000;
 printf( "INFO: contracts + ability publisher boot: %.3f ms CPU (%s owner bytecode)\n", $boot_ms, $warm ? 'warm' : 'cold' );
-ec_sc_check( $expected === $loaded, 'Both contracts load from WP_PLUGIN_DIR through the symlinked plugin dir, at its real path.' );
+ec_sc_check( $expected === $loaded, 'All contracts load from WP_PLUGIN_DIR through the symlinked plugin dir, at its real path.' );
 ec_sc_check( ec_site_contract_loaded( 'events' ) && ! ec_site_contract_loaded( 'absent' ) && ! ec_site_contract_loaded( 'traversal' ) && ! ec_site_contract_loaded( 'escape' ), 'Only valid, installed contracts are reported loaded.' );
-ec_sc_check( array( 1 ) === $GLOBALS['ec_sc_blog_stack'] && 0 === $GLOBALS['ec_sc_switches'], 'Both contracts load on main without switching blogs.' );
+ec_sc_check( array( 1 ) === $GLOBALS['ec_sc_blog_stack'] && 0 === $GLOBALS['ec_sc_switches'], 'All contracts load on main without switching blogs.' );
 ec_sc_check( ! class_exists( 'ExtraChillEvents', false ) && ! defined( 'EXTRACHILL_EVENTS_VERSION' ), 'extrachill-events itself is not loaded.' );
 foreach ( array( 'extrachill_events_get_event_scene_term', 'extrachill_events_event_scene_city', 'extrachill_events_get_event_timing', 'extrachill_events_artist_home_city', 'extrachill_events_artist_home_city_for_term', 'extrachill_events_submit_url', 'extrachill_events_concert_stats', 'extrachill_events_public_venue' ) as $fn ) {
 	ec_sc_check( function_exists( $fn ), "Contract defines {$fn}() on a blog without extrachill-events." );
@@ -338,6 +347,10 @@ require WP_PLUGIN_DIR . '/copy/contract.php';
 ec_sc_check( EXTRACHILL_EVENTS_CONTRACT_FILE === $contract_real, 'A second copy at another path returns early without redeclaring anything.' );
 ec_sc_check( ! defined( 'EXTRACHILL_ARTIST_PLATFORM_VERSION' ) && function_exists( 'ec_get_linked_members' ), 'The Artist API exists without loading Artist Platform.' );
 ec_sc_check( true === require_once WP_PLUGIN_DIR . '/extrachill-artist-platform/contract.php', 'Artist Platform require_once is a no-op.' );
+ec_sc_check( true === require_once WP_PLUGIN_DIR . '/extrachill-shop/contract.php', 'Shop require_once is a no-op.' );
+copy( $shop_real, WP_PLUGIN_DIR . '/copy/shop.php' );
+require WP_PLUGIN_DIR . '/copy/shop.php';
+ec_sc_check( EXTRACHILL_SHOP_CONTRACT_FILE === $shop_real, 'A copied Shop contract leaves the original in place.' );
 copy( $artist_real, WP_PLUGIN_DIR . '/copy/artist.php' );
 require WP_PLUGIN_DIR . '/copy/artist.php';
 ec_sc_check( EXTRACHILL_ARTIST_PLATFORM_CONTRACT_FILE === $artist_real, 'A copied Artist contract leaves the original in place.' );
@@ -388,12 +401,67 @@ ec_sc_check( 'https://events.extrachill.com/?venue=the-room' === extrachill_even
 ec_sc_check( null === extrachill_events_public_venue( 50 ), 'Public venue rejects a term from another taxonomy.' );
 ec_sc_check( 4 === get_current_blog_id() && array( 4 ) === $GLOBALS['ec_sc_blog_stack'], 'Every helper restores the caller blog.' );
 
+require __DIR__ . '/support/artist-identity-wp-objects.php';
+
+ec_sc_check( 'published' === extrachill_events_attendance_target_state( 900, 7 ), 'Attendance recognizes a published event on the target site.' );
+ec_sc_check( 'event_not_published' === extrachill_events_attendance_target_state( 901, 7 ), 'Attendance rejects a draft event.' );
+ec_sc_check( 'invalid_event_post_type' === extrachill_events_attendance_target_state( 902, 7 ), 'Attendance rejects a regular WordPress post.' );
+ec_sc_check( 'event_not_found' === extrachill_events_attendance_target_state( 999, 7 ), 'Attendance reports a missing ID.' );
+ec_sc_check( 'The Show' === extrachill_events_event_title( 900, 7 ), 'Event title resolves in Events context.' );
+ec_sc_check( 'https://events.extrachill.com/shows/900' === extrachill_events_event_permalink( 900, 7 ), 'Event permalink resolves in Events context.' );
+ec_sc_check( 'https://events.extrachill.com/shows/venue/the-room/' === extrachill_events_term_archive_url( 'the-room', 'venue', 7 ), 'Venue archive uses the target site and term.' );
+ec_sc_check( '' === extrachill_events_term_archive_url( 'the-room', 'unsupported', 7 ), 'Archive rejects unsupported taxonomies.' );
+ec_sc_check( array( 4 ) === $GLOBALS['ec_sc_blog_stack'], 'Event projections restore the caller context.' );
+
+// Products exist only on Shop. The query double checks the request shape.
+class WP_Query {
+	public $posts = array();
+	public $found_posts = 0;
+	public function __construct( $args ) {
+		if ( get_current_blog_id() !== ec_get_blog_id( 'shop' ) || 'publish' !== $args['post_status'] || 'product' !== $args['post_type'] ) {
+			return;
+		}
+		$meta = $args['meta_query'];
+		if ( 'artist' !== $meta[0]['value'] || ! in_array( '40', array_map( 'strval', (array) $meta[1]['value'] ), true ) ) {
+			return;
+		}
+		$this->posts = array( 123 );
+		$this->found_posts = $args['no_found_rows'] ? 0 : 2;
+	}
+}
+ec_sc_check( 2 === extrachill_shop_published_seller_product_count( 'artist', array( 39, 40 ) ), 'Shop count matches a list of artist sellers.' );
+ec_sc_check( 1 === extrachill_shop_published_seller_product_count( 'artist', array( 40 ), true ), 'Shop existence does not rely on found rows.' );
+ec_sc_check( 0 === extrachill_shop_published_seller_product_count( 'venue', array( 40 ), true ), 'Shop does not conflate seller types.' );
+ec_sc_check( 0 === extrachill_shop_published_seller_product_count( 'unsupported', array( 40 ) ), 'Shop rejects unsupported seller types.' );
+ec_sc_check( array( 4 ) === $GLOBALS['ec_sc_blog_stack'], 'Shop restores the caller context.' );
+
 // Artist profile and roster fixtures exist only in artist storage. Read them from Events.
 function get_post( $id ) {
+	if ( 7 === get_current_blog_id() && in_array( $id, array( 900, 901, 902 ), true ) ) {
+		return new WP_Post( $id, 902 === $id ? 'post' : 'data_machine_events', 901 === $id ? 'draft' : 'publish', 'the-show', 'The Show' );
+	}
 	if ( 4 !== get_current_blog_id() || ! in_array( $id, array( 40, 41, 42 ), true ) ) {
 		return null;
 	}
 	return new WP_Post( $id, 42 === $id ? 'page' : 'artist_profile', 41 === $id ? 'draft' : 'publish', 'the-band', 'The Band' );
+}
+function get_permalink( $id ) {
+	return get_post( $id ) ? home_url( '/shows/' . $id ) : false;
+}
+function get_the_title( $id ) {
+	return get_post( $id )->post_title ?? '';
+}
+function get_term_by( $field, $value, $taxonomy ) {
+	foreach ( array_keys( $GLOBALS['ec_sc_terms'][ get_current_blog_id() ] ?? array() ) as $id ) {
+		$term = ec_sc_term( $id );
+		if ( $term && $term->taxonomy === $taxonomy && $term->$field === $value ) {
+			return $term;
+		}
+	}
+	return false;
+}
+function get_term_link( $term, $taxonomy ) {
+	return home_url( '/shows/' . $taxonomy . '/' . $term->slug . '/' );
 }
 function get_post_meta( $id, $key, $single ) {
 	return 4 === get_current_blog_id() && 40 === $id && '_artist_term_id' === $key ? '12' : '';
@@ -407,7 +475,6 @@ function absint( $value ) {
 function get_post_thumbnail_id( $post ) { return 0; }
 function taxonomy_exists( $taxonomy ) { return 'artist' === $taxonomy; }
 function get_term_meta( $id, $key, $single ) { return 1 === get_current_blog_id() && 12 === $id && '_artist_profile_id' === $key ? '40' : ''; }
-require __DIR__ . '/support/artist-identity-wp-objects.php';
 require __DIR__ . '/support/artist-identity-runtime.php';
 require __DIR__ . '/support/artist-contract-memberships.php';
 $GLOBALS['ec_sc_terms'][1][12] = array( 'The Band', 'the-band', 0, 'artist' );

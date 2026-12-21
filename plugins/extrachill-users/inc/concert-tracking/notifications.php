@@ -740,20 +740,12 @@ function ec_users_reminder_event_start_timestamp( int $event_id, int $blog_id ) 
 		return null;
 	}
 
-	$switched = $blog_id && get_current_blog_id() !== $blog_id;
-	if ( $switched ) {
-		switch_to_blog( $blog_id );
-	}
 	try {
-		$tz = wp_timezone();
+		$tz = ec_site_timezone( $blog_id );
 		$dt = new DateTimeImmutable( (string) $start, $tz );
 		return $dt->getTimestamp();
 	} catch ( Exception $e ) {
 		return null;
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
 	}
 }
 

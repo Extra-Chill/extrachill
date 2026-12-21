@@ -22,6 +22,7 @@ define( 'EXTRACHILL_SHOP_PLUGIN_FILE', __FILE__ );
 define( 'EXTRACHILL_SHOP_PLUGIN_DIR', plugin_dir_path( __FILE__ ) );
 define( 'EXTRACHILL_SHOP_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
 define( 'EXTRACHILL_SHOP_PLUGIN_BASENAME', plugin_basename( __FILE__ ) );
+require_once __DIR__ . '/contract.php';
 require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/class-extrachill-shop.php';
 
 require_once EXTRACHILL_SHOP_PLUGIN_DIR . 'inc/core/plugin-functions.php';

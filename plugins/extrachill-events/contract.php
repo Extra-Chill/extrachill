@@ -119,6 +119,68 @@ if ( ! function_exists( 'extrachill_events_contract_run' ) ) {
 }
 
 // ---- Plain-value readers for other blogs.
+if ( ! function_exists( 'extrachill_events_attendance_target_state' ) ) {
+	/** Read the event target state without passing a foreign post object to Users. */
+	function extrachill_events_attendance_target_state( int $event_id, int $blog_id ): string {
+		if ( $event_id < 1 ) {
+			return 'event_not_found';
+		}
+
+		return extrachill_events_contract_run(
+			static function () use ( $event_id ): string {
+				$post = get_post( $event_id );
+				if ( ! $post instanceof WP_Post ) {
+					return 'event_not_found';
+				}
+				if ( 'data_machine_events' !== $post->post_type ) {
+					return 'invalid_event_post_type';
+				}
+				return 'publish' === $post->post_status ? 'published' : 'event_not_published';
+			},
+			$blog_id
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_event_permalink' ) ) {
+	/** Resolve an event's permalink in its own site context. */
+	function extrachill_events_event_permalink( int $event_id, int $blog_id ): string {
+		if ( $event_id < 1 ) {
+			return '';
+		}
+		return extrachill_events_contract_run( static fn (): string => (string) get_permalink( $event_id ), $blog_id );
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_event_title' ) ) {
+	/** Resolve the formatted title in its own site context. */
+	function extrachill_events_event_title( int $event_id, int $blog_id ): string {
+		if ( $event_id < 1 ) {
+			return '';
+		}
+		return extrachill_events_contract_run( static fn (): string => get_the_title( $event_id ), $blog_id );
+	}
+}
+if ( ! function_exists( 'extrachill_events_term_archive_url' ) ) {
+	/** Resolve a supported Events taxonomy archive on the target site. */
+	function extrachill_events_term_archive_url( string $slug, string $taxonomy, int $blog_id ): string {
+		if ( '' === $slug || ! in_array( $taxonomy, array( 'artist', 'venue', 'location' ), true ) ) {
+			return '';
+		}
+		return extrachill_events_contract_run(
+			static function () use ( $slug, $taxonomy ): string {
+				$term = get_term_by( 'slug', $slug, $taxonomy );
+				if ( ! $term instanceof WP_Term ) {
+					return '';
+				}
+				$link = get_term_link( $term, $taxonomy );
+				return is_wp_error( $link ) ? '' : $link;
+			},
+			$blog_id
+		);
+	}
+}
+
 if ( ! function_exists( 'extrachill_events_event_scene_city' ) ) {
 	/**
 	 * An event's digest city (city-depth `location` term), from any blog.

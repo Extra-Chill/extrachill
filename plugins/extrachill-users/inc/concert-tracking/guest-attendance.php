@@ -528,19 +528,7 @@ function ec_users_guest_attendance_request_digest( string $email, int $event_id,
  * @return string
  */
 function ec_users_guest_attendance_event_url( int $event_id, int $blog_id ): string {
-	$switched = get_current_blog_id() !== $blog_id;
-	if ( $switched ) {
-		switch_to_blog( $blog_id );
-	}
-	try {
-		$url = get_permalink( $event_id );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
-
-	return is_string( $url ) ? $url : '';
+	return function_exists( 'extrachill_events_event_permalink' ) ? extrachill_events_event_permalink( $event_id, $blog_id ) : '';
 }
 
 /**
@@ -551,19 +539,7 @@ function ec_users_guest_attendance_event_url( int $event_id, int $blog_id ): str
  * @return string
  */
 function ec_users_guest_attendance_event_title( int $event_id, int $blog_id ): string {
-	$switched = get_current_blog_id() !== $blog_id;
-	if ( $switched ) {
-		switch_to_blog( $blog_id );
-	}
-	try {
-		$title = get_the_title( $event_id );
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
-	}
-
-	return wp_strip_all_tags( (string) $title );
+	return function_exists( 'extrachill_events_event_title' ) ? wp_strip_all_tags( extrachill_events_event_title( $event_id, $blog_id ) ) : '';
 }
 
 /**
