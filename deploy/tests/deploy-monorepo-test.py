@@ -579,12 +579,11 @@ class MonorepoDeployTest(unittest.TestCase):
             "- extrachill-cache 1.3.9 → 1.4.0",
         ]
         bullets = [
-            "• reject tracker emails in venue contact parser (data-machine-events)",
+            "• reject tracker emails in venue contact parser (data-machine-events, extrachill-events)",
             "• import Dice.fm lineups (data-machine-events)",
             "• Update homeboy to 0.548.0 (wp-coding-agents)\n\u2003◦ accept object-cache checkouts"
             "\n\u2003◦ name the missing destination",
             "• classify TicketWeb Event Discovery plugin venues (extrachill-events)",
-            "• reject tracker emails in venue contact parser (extrachill-events)",
         ]
         full = "\n".join(versions + ["", "**Deployment log**"] + bullets)
         self.assertEqual(self.deployment_log("--log", "4000"), full)
