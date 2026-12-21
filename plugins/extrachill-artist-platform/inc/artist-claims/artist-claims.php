@@ -254,13 +254,7 @@ function ec_artist_claim_term_url( int $events_term_id ): string {
 	if ( $events_blog_id < 1 || $events_term_id < 1 ) {
 		return home_url( '/' );
 	}
-	switch_to_blog( $events_blog_id );
-	try {
-		$link = get_term_link( $events_term_id, 'artist' );
-		return is_wp_error( $link ) ? home_url( '/' ) : (string) $link;
-	} finally {
-		restore_current_blog();
-	}
+	return extrachill_events_artist_term_url( $events_term_id );
 }
 
 /**

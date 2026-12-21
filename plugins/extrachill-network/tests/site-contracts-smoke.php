@@ -70,6 +70,10 @@ symlink( $ec_artist_dir, $ec_plugin_dir . '/extrachill-artist-platform' );
 symlink( $ec_shop_dir, $ec_plugin_dir . '/extrachill-shop' );
 symlink( $ec_wire_dir, $ec_plugin_dir . '/extrachill-news-wire' );
 symlink( $ec_community_dir, $ec_plugin_dir . '/extrachill-community' );
+$ec_link_pages_dir = dirname( __DIR__, 2 ) . '/extrachill-link-pages';
+$ec_network_dir = dirname( __DIR__ );
+symlink( $ec_network_dir, $ec_plugin_dir . '/extrachill-network' );
+symlink( $ec_link_pages_dir, $ec_plugin_dir . '/extrachill-link-pages' );
 register_shutdown_function(
 	static function () use ( $ec_plugin_dir ) {
 		@unlink( $ec_plugin_dir . '/extrachill-events' );
@@ -77,6 +81,8 @@ register_shutdown_function(
 		@unlink( $ec_plugin_dir . '/extrachill-shop' );
 		@unlink( $ec_plugin_dir . '/extrachill-news-wire' );
 		@unlink( $ec_plugin_dir . '/extrachill-community' );
+		@unlink( $ec_plugin_dir . '/extrachill-network' );
+		@unlink( $ec_plugin_dir . '/extrachill-link-pages' );
 		@array_map( 'unlink', glob( $ec_plugin_dir . '/copy/*' ) ?: array() );
 		@rmdir( $ec_plugin_dir . '/copy' );
 		@rmdir( $ec_plugin_dir );
@@ -213,6 +219,9 @@ function set_transient( $key, $value, $ttl = 0 ) {
 	$GLOBALS['ec_sc_transients'][ get_current_blog_id() ][ $key ] = $value;
 	return true;
 }
+function delete_transient( $key ) {
+	unset( $GLOBALS['ec_sc_transients'][ get_current_blog_id() ][ $key ] );
+}
 function current_time( $type ) {
 	return 'Y-m-d' === $type && 7 === get_current_blog_id() ? '2026-06-15' : '2026-06-15 12:00:00';
 }
@@ -300,7 +309,9 @@ $contract_real = realpath( $ec_events_dir . '/contract.php' );
 
 $artist_real = realpath( $ec_artist_dir . '/contract.php' );
 $shop_real   = realpath( $ec_shop_dir . '/contract.php' );
-$expected    = array( 'artist' => $artist_real, 'events' => $contract_real, 'community' => $community_real, 'shop' => $shop_real, 'wire' => $wire_real );
+$main_real = realpath( $ec_network_dir . '/contract.php' );
+$link_pages_real = realpath( $ec_link_pages_dir . '/contract.php' );
+$expected    = array( 'artist' => $artist_real, 'events' => $contract_real, 'main' => $main_real, 'link_pages' => $link_pages_real, 'community' => $community_real, 'shop' => $shop_real, 'wire' => $wire_real );
 
 // Measure CPU time for the first include and load; runner scheduling is not boot work.
 function ec_sc_cpu_us(): int {
@@ -313,7 +324,10 @@ $publisher_file = dirname( __DIR__ ) . '/inc/core/ability-site-affinity.php';
 // Time request startup with warm bytecode, not the one-time deploy compilation.
 $warm = function_exists( 'opcache_compile_file' ) && (bool) ini_get( 'opcache.enable_cli' );
 if ( $warm ) {
-	foreach ( $expected as $file ) {
+	foreach ( array_merge( array_values( $expected ), array(
+		$ec_artist_dir . '/inc/core/artist-contract-storage.php',
+		$ec_network_dir . '/inc/taxonomy/artist-hub-contract.php',
+	) ) as $file ) {
 		ec_sc_check( opcache_compile_file( $file ) && opcache_is_script_cached( $file ), 'The boot benchmark bytecode is cached.' );
 	}
 }
@@ -521,7 +535,13 @@ function get_term_by( $field, $value, $taxonomy ) {
 	return false;
 }
 function get_term_link( $term, $taxonomy ) {
-	return home_url( '/shows/' . $taxonomy . '/' . $term->slug . '/' );
+	if ( ! is_object( $term ) ) {
+		$term = get_term( $term, $taxonomy );
+		if ( ! $term ) {
+			return new WP_Error();
+		}
+	}
+	return 'artist' === $taxonomy ? home_url( '/artist/' . $term->slug ) : home_url( '/shows/' . $taxonomy . '/' . $term->slug . '/' );
 }
 function get_post_meta( $id, $key, $single ) {
 	return 4 === get_current_blog_id() && 40 === $id && '_artist_term_id' === $key ? '12' : '';
@@ -567,6 +587,17 @@ $switches_before = $GLOBALS['ec_sc_switches'];
 ec_remove_default_content_on_new_site( $new_site );
 ec_sc_check( $switches_before === $GLOBALS['ec_sc_switches'] && 9 === get_current_blog_id(), 'New-site setup does not switch when the destination is already current.' );
 restore_current_blog();
+// An identical slug may exist on all three sites with unrelated IDs.
+$GLOBALS['ec_sc_terms'][4][92] = array( 'Local Collision', 'the-band', 0, 'artist' );
+ec_sc_check( 12 === ec_network_artist_term_id_for_slug( 'the-band', 1 ), 'Artist slug lookup uses the canonical main-site taxonomy.' );
+ec_sc_check( array( 'id' => 12, 'created' => false ) === ec_network_artist_ensure_term( 'Canonical Band', 'the-band', 1 ), 'An existing canonical term is reused rather than created again.' );
+ec_sc_check( 'https://events.extrachill.com/artist/the-band' === extrachill_events_artist_term_url( 50 ), 'Event archive URL resolves in Events context.' );
+$claim_key = 'extrachill_events_artist_claim_state_50';
+$GLOBALS['ec_sc_transients'][7][ $claim_key ] = 'stale';
+$GLOBALS['ec_sc_transients'][4][ $claim_key ] = 'unrelated';
+extrachill_events_invalidate_artist_claim_cache( 50, '' );
+ec_sc_check( ! isset( $GLOBALS['ec_sc_transients'][7][ $claim_key ] ) && 'unrelated' === $GLOBALS['ec_sc_transients'][4][ $claim_key ], 'Claim cache invalidation only deletes the Events transient.' );
+ec_sc_check( 4 === get_current_blog_id(), 'Owner calls restore the Artist caller context.' );
 
 if ( $ec_sc_failures > 0 ) {
 	echo "{$ec_sc_failures} site contract check(s) failed.\n";

@@ -194,3 +194,69 @@ function ec_site_delete_transients( int $blog_id, array $keys ): void {
 		}
 	);
 }
+
+/** Atomically insert or replace an expired per-site option lease. */
+function ec_network_acquire_option_lease( string $option, array $payload, int $blog_id ): ?string {
+	if ( $blog_id < 1 || '' === $option || ! isset( $payload['owner'], $payload['expires'] ) ) {
+		return null;
+	}
+	return ec_with_blog( $blog_id, static function () use ( $option, $payload ) {
+		global $wpdb;
+		if ( ! add_option( $option, $payload, '', false ) ) {
+			$existing = get_option( $option, false );
+			if ( false === $existing ) {
+				return null;
+			}
+			if ( is_array( $existing ) && (int) ( $existing['expires'] ?? 0 ) > time() ) {
+				return '0';
+			}
+			$updated = $wpdb->query(
+				$wpdb->prepare(
+					"UPDATE {$wpdb->options} SET option_value = %s WHERE option_name = %s AND option_value = %s",
+					maybe_serialize( $payload ),
+					$option,
+					maybe_serialize( $existing )
+				)
+			); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Conditional update atomically replaces only the observed stale lock.
+			if ( false === $updated ) {
+				return null;
+			}
+			if ( 1 !== (int) $updated ) {
+				return '0';
+			}
+			wp_cache_delete( $option, 'options' );
+		}
+		return '1';
+	} );
+}
+
+/** Delete only the exact per-site option lease that was acquired. */
+function ec_network_release_option_lease( array $lock, int $blog_id ) {
+	if ( $blog_id < 1 || empty( $lock['option'] ) || ! isset( $lock['payload'] ) ) {
+		return false;
+	}
+	return ec_with_blog( $blog_id, static function () use ( $lock ) {
+		global $wpdb;
+		$deleted = $wpdb->query(
+			$wpdb->prepare(
+				"DELETE FROM {$wpdb->options} WHERE option_name = %s AND option_value = %s",
+				$lock['option'],
+				maybe_serialize( $lock['payload'] )
+			)
+		); // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Deletes only the exact owner payload acquired by this request.
+		if ( 1 === (int) $deleted ) {
+			wp_cache_delete( $lock['option'], 'options' );
+		}
+		return $deleted;
+	} );
+}
+
+/** Clear a scheduled hook in the specified site's core cron option. */
+function ec_network_clear_site_cron_hook( string $hook, int $blog_id ): void {
+	if ( $blog_id < 1 ) {
+		return;
+	}
+	ec_with_blog( $blog_id, static function () use ( $hook ) {
+		wp_clear_scheduled_hook( $hook );
+	} );
+}

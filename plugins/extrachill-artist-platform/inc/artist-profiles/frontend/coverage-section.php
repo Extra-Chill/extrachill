@@ -188,14 +188,8 @@ function ec_artist_coverage_archive_url( $slug ) {
  * Gather renderable coverage-card data for a bound artist, scoped to the main
  * blog.
  *
- * Runs the article query INSIDE the main-blog context (switch_to_blog) and
- * captures everything a card needs (permalink, title, thumbnail, date) while
- * still on the main blog, because permalinks and thumbnails read the current
- * blog. The `artist` taxonomy + `post` type resolve in the switched context
- * (registered network-wide — the same reason the taxonomy-post-counts ability
- * can query them cross-site), so this needs NO main-blog plugin loaded and no
- * new ability. Returned arrays are plain scalars safe to render after
- * restore_current_blog().
+ * The network taxonomy contract reads the tagged posts and projects the
+ * permalinks, titles, thumbnails and dates in the main site's context.
  *
  * @param string $slug  Shared artist slug (main-blog `artist` term slug).
  * @param int    $limit Max cards to gather.
@@ -213,72 +207,7 @@ function ec_artist_coverage_gather_cards( $slug, $limit = EC_ARTIST_COVERAGE_CAR
 		return array();
 	}
 
-	$cards = array();
-
-	switch_to_blog( (int) $main_blog_id );
-	try {
-		if ( ! taxonomy_exists( 'artist' ) ) {
-			return array();
-		}
-
-		$term = get_term_by( 'slug', $slug, 'artist' );
-		if ( ! ( $term instanceof WP_Term ) ) {
-			return array();
-		}
-
-		$query = new WP_Query(
-			array(
-				'post_type'           => 'post',
-				'post_status'         => 'publish',
-				'posts_per_page'      => $limit,
-				'orderby'             => 'date',
-				'order'               => 'DESC',
-				'ignore_sticky_posts' => true,
-				'no_found_rows'       => true,
-				'tax_query'           => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
-					array(
-						'taxonomy' => 'artist',
-						'field'    => 'term_id',
-						'terms'    => (int) $term->term_id,
-					),
-				),
-			)
-		);
-
-		foreach ( $query->posts as $article ) {
-			if ( ! ( $article instanceof WP_Post ) ) {
-				continue;
-			}
-			$cards[] = ec_artist_coverage_build_card( $article );
-		}
-	} finally {
-		restore_current_blog();
-	}
-
-	return $cards;
-}
-
-/**
- * Build the render-ready card payload for a single coverage article.
- *
- * MUST be called while switched to the main blog — it reads the permalink and
- * thumbnail, both of which resolve against the current blog.
- *
- * @param WP_Post $article Coverage article (main blog).
- * @return array{permalink:string,title:string,image_url:string,date_str:string}
- */
-function ec_artist_coverage_build_card( $article ) {
-	$permalink = get_permalink( $article );
-	$title     = get_the_title( $article );
-	$image_url = get_the_post_thumbnail_url( $article, 'medium_large' );
-	$date_str  = get_the_date( '', $article );
-
-	return array(
-		'permalink' => (string) $permalink,
-		'title'     => (string) $title,
-		'image_url' => $image_url ? (string) $image_url : '',
-		'date_str'  => (string) $date_str,
-	);
+	return ec_network_artist_coverage_cards( $slug, $limit, (int) $main_blog_id );
 }
 
 /**

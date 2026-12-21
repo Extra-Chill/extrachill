@@ -1,0 +1,3 @@
+parameters:
+	scanFiles:
+		- ../extrachill-network/inc/core/blog-ids.php

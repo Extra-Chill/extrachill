@@ -25,87 +25,7 @@ function ec_get_artist_relationships_for_admin( $view = 'artists', $search = '' 
 		return new WP_Error( 'no_artist_site', __( 'Artist site not configured.', 'extrachill-artist-platform' ), array( 'status' => 400 ) );
 	}
 
-	$view   = 'users' === $view ? 'users' : 'artists';
-	$search = sanitize_text_field( $search );
-	$items  = array();
-
-	switch_to_blog( $artist_blog_id );
-	try {
-		if ( 'artists' === $view ) {
-			$args = array(
-				'post_type'      => 'artist_profile',
-				'post_status'    => 'any',
-				'posts_per_page' => 50,
-				'orderby'        => 'title',
-				'order'          => 'ASC',
-			);
-			if ( '' !== $search ) {
-				$args['s'] = $search;
-			}
-
-			foreach ( get_posts( $args ) as $artist ) {
-				$members = array_map(
-					static function ( $member ) {
-						return array(
-							'ID'           => $member->ID,
-							'user_login'   => $member->user_login,
-							'display_name' => $member->display_name,
-						);
-					},
-					ec_get_linked_members( $artist->ID )
-				);
-				$items[] = array(
-					'id'      => $artist->ID,
-					'title'   => $artist->post_title,
-					'members' => $members,
-				);
-			}
-		} else {
-			$args = array(
-				'number'     => 50,
-				'meta_query' => array(
-					'relation' => 'OR',
-					array(
-						'key'     => 'user_is_artist',
-						'value'   => '1',
-						'compare' => '=',
-					),
-					array(
-						'key'     => 'user_is_professional',
-						'value'   => '1',
-						'compare' => '=',
-					),
-				),
-			);
-			if ( '' !== $search ) {
-				$args['search']         = '*' . $search . '*';
-				$args['search_columns'] = array( 'user_login', 'user_email', 'display_name' );
-			}
-
-			foreach ( ( new WP_User_Query( $args ) )->get_results() as $user ) {
-				$artists = array_map(
-					static function ( $artist ) {
-						return array(
-							'ID'         => $artist->ID,
-							'post_title' => $artist->post_title,
-						);
-					},
-					ec_get_user_artist_profiles( $user->ID )
-				);
-				$items[] = array(
-					'ID'           => $user->ID,
-					'user_login'   => $user->user_login,
-					'user_email'   => $user->user_email,
-					'display_name' => $user->display_name,
-					'artists'      => $artists,
-				);
-			}
-		}
-	} finally {
-		restore_current_blog();
-	}
-
-	return $items;
+	return ec_artist_contract_admin_relationships( 'users' === $view ? 'users' : 'artists', sanitize_text_field( $search ), (int) $artist_blog_id );
 }
 
 /**
@@ -119,28 +39,5 @@ function ec_get_orphaned_artist_relationships() {
 		return new WP_Error( 'no_artist_site', __( 'Artist site not configured.', 'extrachill-artist-platform' ), array( 'status' => 400 ) );
 	}
 
-	$orphans = array();
-	switch_to_blog( $artist_blog_id );
-	try {
-		$repository = new \ExtraChill\Users\Teams\TeamMembershipRepository();
-		foreach ( $repository->select( 'artist', array( 'status' => 'active' ), 'id ASC' ) as $row ) {
-			$artist_id = (int) $row['artist_id'];
-			if ( get_post( $artist_id ) && 'artist_profile' === get_post_type( $artist_id ) ) {
-				continue;
-			}
-			$user      = get_userdata( (int) $row['user_id'] );
-			$orphans[] = array(
-				'user'              => array(
-					'ID'           => (int) $row['user_id'],
-					'user_login'   => $user ? $user->user_login : '',
-					'display_name' => $user ? $user->display_name : '',
-				),
-				'invalid_artist_id' => $artist_id,
-			);
-		}
-	} finally {
-		restore_current_blog();
-	}
-
-	return $orphans;
+	return ec_artist_contract_orphaned_relationships( (int) $artist_blog_id );
 }

@@ -56,6 +56,8 @@ if ( defined( 'EXTRACHILL_ARTIST_PLATFORM_CONTRACT_FILE' ) ) {
 }
 define( 'EXTRACHILL_ARTIST_PLATFORM_CONTRACT_FILE', __FILE__ );
 
+require_once __DIR__ . '/inc/core/artist-contract-storage.php';
+
 if ( ! defined( 'EXTRACHILL_ARTIST_PLATFORM_CONTRACT_ROUTES' ) ) {
 	define(
 		'EXTRACHILL_ARTIST_PLATFORM_CONTRACT_ROUTES',

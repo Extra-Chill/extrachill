@@ -23,6 +23,7 @@
           "/src/",
           "/phpunit.xml.dist",
           "/phpcs.xml.dist",
+          "/phpstan.neon.dist",
           "/homeboy.json",
           "/docs/",
           "/.claude/",

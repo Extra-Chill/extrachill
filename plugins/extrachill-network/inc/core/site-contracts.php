@@ -40,34 +40,43 @@ if ( ! defined( 'ABSPATH' ) ) {
  */
 function ec_default_site_contracts(): array {
 	return array(
-		'artist'    => array(
+		'artist'     => array(
 			'plugin' => 'extrachill-artist-platform',
 			'file'   => 'contract.php',
 			'routes' => defined( 'EXTRACHILL_ARTIST_PLATFORM_CONTRACT_ROUTES' ) ? EXTRACHILL_ARTIST_PLATFORM_CONTRACT_ROUTES : array(),
 		),
-		'events'    => array(
+		'events'     => array(
 			'plugin' => 'extrachill-events',
 			'file'   => 'contract.php',
 			'routes' => defined( 'EXTRACHILL_EVENTS_CONTRACT_ROUTES' ) ? EXTRACHILL_EVENTS_CONTRACT_ROUTES : array(),
 		),
-		'main'      => array( 'routes' => array( '/extrachill/v1/blog/' ) ),
-		'community' => array(
+		'main'       => array(
+			'plugin' => 'extrachill-network',
+			'file'   => 'contract.php',
+			'routes' => array( '/extrachill/v1/blog/' ),
+		),
+		'link_pages' => array(
+			'plugin' => 'extrachill-link-pages',
+			'file'   => 'contract.php',
+			'routes' => array(),
+		),
+		'community'  => array(
 			'plugin' => 'extrachill-community',
 			'file'   => 'contract.php',
 			'routes' => array( '/extrachill/v1/community/' ),
 		),
-		'shop'      => array(
+		'shop'       => array(
 			'plugin' => 'extrachill-shop',
 			'file'   => 'contract.php',
 			'routes' => array( '/extrachill/v1/shop/', '/extrachill/v1/events/tickets/checkout' ),
 		),
-		'wire'      => array(
+		'wire'       => array(
 			'plugin' => 'extrachill-news-wire',
 			'file'   => 'contract.php',
 			'routes' => array( '/extrachill/v1/wire/' ),
 		),
-		'docs'      => array( 'routes' => array( '/extrachill/v1/docs/' ) ),
-		'studio'    => array( 'routes' => array( '/extrachill/v1/giveaway/', '/extrachill/v1/instagram/' ) ),
+		'docs'       => array( 'routes' => array( '/extrachill/v1/docs/' ) ),
+		'studio'     => array( 'routes' => array( '/extrachill/v1/giveaway/', '/extrachill/v1/instagram/' ) ),
 	);
 }
 
