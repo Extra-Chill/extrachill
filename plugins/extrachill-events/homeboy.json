@@ -144,6 +144,11 @@
             "runtime": "host"
           },
           {
+            "name": "music-event-policy-unit",
+            "config": "phpunit-music-event-policy-unit.xml.dist",
+            "runtime": "host"
+          },
+          {
             "name": "archive-layout-unit",
             "config": "phpunit-archive-layout-unit.xml.dist",
             "runtime": "host"
