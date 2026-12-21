@@ -63,6 +63,23 @@ php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php
 
 Commit the updated baseline with the removal. `--update` will not accept higher counts.
 
+## Test fakes ratchet
+
+Tests run on real WordPress via the Homeboy extension; don't define WordPress functions in tests. Hand-written fakes drift from core and sibling plugins, so a suite can pass on behavior production doesn't have ([#2761](https://github.com/Extra-Chill/extrachill/issues/2761)). The ratchet lets that surface only shrink. Under `plugins/*/` and `themes/*/`, excluding `vendor/` and `node_modules/`, it records:
+
+- **`functions`**: global function declarations per PHP file under `tests/`, including those inside `if ( ! function_exists() )` guards. Closures, methods, and any file that declares a `namespace` are not counted. Test helpers count too, so put new ones in the test class.
+- **`host_configs`**: `phpunit*.xml*` files whose root element has a `bootstrap` attribute, which lets the suite run without real WordPress.
+- **`bootstraps`**: the distinct files in the component that those attributes point to.
+
+A higher count or a new entry fails. A lower count or a removed entry also fails until the [baseline fixture](../tests/fixtures/test-fakes-baseline.json) records it. After converting tests to `WP_UnitTestCase` and deleting their fakes, run from the monorepo root:
+
+```sh
+php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --update
+php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php
+```
+
+Commit the updated baseline with the conversion. `--update` will not accept higher counts or new entries.
+
 ## Canonical artist terms and Link Page storage
 
 The `network` contract is published by **extrachill-network**, which registers the `artist` taxonomy. It owns canonical term lookup and creation, inverse profile metadata, genre mirrors, and coverage projections. The Artist contract owns profile-side pointers and projections. Keep the binding lock, write order, verification and compensation orchestration in the Artist workflow; a contract helper does not independently acquire the binding lock.

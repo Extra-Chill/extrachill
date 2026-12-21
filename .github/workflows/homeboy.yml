@@ -65,6 +65,8 @@ jobs:
       # touch another plugin or theme without changing extrachill-network.
       - name: Cross-site blog switch ratchet
         run: php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php
+      - name: Test fakes ratchet
+        run: php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php
       - name: PHP floor is consistent across the monorepo
         run: node --test tools/tests/php-floor.test.mjs
       - name: Deploy and server artifacts
