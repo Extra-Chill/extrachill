@@ -178,7 +178,14 @@ class CommerceSellerAbilities {
 
 		$events_blog_id = function_exists( 'ec_get_blog_id' ) ? absint( ec_get_blog_id( 'events' ) ) : 0;
 		if ( $events_blog_id > 0 && get_current_blog_id() !== $events_blog_id ) {
-			return ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/get-commerce-seller/run', array( 'target_runtime' => true, 'query' => array( 'input' => $input ) ) );
+			$result = ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/get-commerce-seller/run', array(
+				'target_runtime' => true,
+				'query'          => array( 'input' => $input ),
+			) );
+			if ( is_string( $result ) ) {
+				return new \WP_Error( 'events_runtime_invalid_response', __( 'The Events site returned an invalid response.', 'extrachill-events' ), array( 'status' => 502 ) );
+			}
+			return $result;
 		}
 
 		if ( '' !== $slug ) {
@@ -204,7 +211,11 @@ class CommerceSellerAbilities {
 
 		$events_blog_id = function_exists( 'ec_get_blog_id' ) ? absint( ec_get_blog_id( 'events' ) ) : 0;
 		if ( $events_blog_id > 0 && get_current_blog_id() !== $events_blog_id ) {
-			return ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/list-commerce-sellers/run', array( 'target_runtime' => true ) );
+			$result = ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/list-commerce-sellers/run', array( 'target_runtime' => true ) );
+			if ( is_string( $result ) ) {
+				return new \WP_Error( 'events_runtime_invalid_response', __( 'The Events site returned an invalid response.', 'extrachill-events' ), array( 'status' => 502 ) );
+			}
+			return $result;
 		}
 
 		$user_id   = get_current_user_id();

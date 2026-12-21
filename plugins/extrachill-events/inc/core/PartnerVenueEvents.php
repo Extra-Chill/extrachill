@@ -40,16 +40,20 @@ final class PartnerVenueEvents {
 		}
 
 		if ( ! ec_is_events_site() ) {
-			return ec_cross_site_rest_request(
+			$result = ec_cross_site_rest_request(
 				'events',
 				'GET',
 				'/partner/events',
 				array(
 					'target_runtime' => true,
-					'query'            => array( 'limit' => $limit ),
-					'headers'          => array( 'X-Extrachill-Partner-Key' => $key ),
+					'query'          => array( 'limit' => $limit ),
+					'headers'        => array( 'X-Extrachill-Partner-Key' => $key ),
 				)
 			);
+			if ( is_string( $result ) ) {
+				return new \WP_Error( 'events_runtime_invalid_response', __( 'The Events site returned an invalid response.', 'extrachill-events' ), array( 'status' => 502 ) );
+			}
+			return $result;
 		}
 
 		$venue_id = VenuePartnerKey::verify( $key );

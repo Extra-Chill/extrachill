@@ -831,7 +831,10 @@ if ( ! function_exists( 'extrachill_events_claim_subject' ) ) {
 	 * @return array{name:string,url:string}
 	 */
 	function extrachill_events_claim_subject( string $taxonomy, int $term_id ): array {
-		$empty = array( 'name' => '', 'url' => '' );
+		$empty = array(
+			'name' => '',
+			'url'  => '',
+		);
 		if ( $term_id < 1 || ! in_array( $taxonomy, array( 'venue', 'promoter' ), true ) ) {
 			return $empty;
 		}
@@ -842,7 +845,10 @@ if ( ! function_exists( 'extrachill_events_claim_subject' ) ) {
 					return $empty;
 				}
 				$link = get_term_link( $term );
-				return array( 'name' => (string) $term->name, 'url' => is_wp_error( $link ) ? '' : $link );
+				return array(
+					'name' => (string) $term->name,
+					'url'  => is_wp_error( $link ) ? '' : $link,
+				);
 			}
 		);
 	}

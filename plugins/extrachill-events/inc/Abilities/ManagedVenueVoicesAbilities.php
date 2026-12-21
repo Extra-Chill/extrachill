@@ -107,8 +107,15 @@ class ManagedVenueVoicesAbilities {
 			return new \WP_Error( 'events_site_unresolved', __( 'Could not resolve the Events site.', 'extrachill-events' ), array( 'status' => 500 ) );
 		}
 
-		if ( $events_blog_id > 0 && get_current_blog_id() !== $events_blog_id ) {
-			return ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/get-managed-venue-voices/run', array( 'target_runtime' => true, 'query' => array( 'input' => $input ) ) );
+		if ( get_current_blog_id() !== $events_blog_id ) {
+			$result = ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/get-managed-venue-voices/run', array(
+				'target_runtime' => true,
+				'query'          => array( 'input' => $input ),
+			) );
+			if ( is_string( $result ) ) {
+				return new \WP_Error( 'events_runtime_invalid_response', __( 'The Events site returned an invalid response.', 'extrachill-events' ), array( 'status' => 502 ) );
+			}
+			return $result;
 		}
 
 		$venue_ids = $this->memberships->list_active_venue_ids_for_user( $user_id );

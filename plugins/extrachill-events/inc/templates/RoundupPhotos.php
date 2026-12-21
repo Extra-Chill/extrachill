@@ -2,9 +2,9 @@
 /** Site-owned recap photos. Safety approval is required: composition cannot be inferred from dimensions. */
 namespace ExtraChillEvents\Templates;
 
-$plugins = defined( 'WP_PLUGIN_DIR' ) ? WP_PLUGIN_DIR : dirname( __DIR__, 3 );
-if ( ! function_exists( 'ec_blog_roundup_photo' ) && is_readable( $plugins . '/extrachill-blog/contract.php' ) ) {
-	require_once $plugins . '/extrachill-blog/contract.php';
+$ec_roundup_plugin_dir = defined( 'WP_PLUGIN_DIR' ) ? WP_PLUGIN_DIR : dirname( __DIR__, 3 );
+if ( ! function_exists( 'ec_blog_roundup_photo' ) && is_readable( $ec_roundup_plugin_dir . '/extrachill-blog/contract.php' ) ) {
+	require_once $ec_roundup_plugin_dir . '/extrachill-blog/contract.php';
 }
 
 class RoundupPhotos {

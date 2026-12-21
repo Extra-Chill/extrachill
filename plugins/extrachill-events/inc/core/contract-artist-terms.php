@@ -33,7 +33,10 @@ function extrachill_events_read_artist_slug_matches( string $slug ) {
 	$matches = array();
 	foreach ( $terms as $term ) {
 		if ( $term instanceof WP_Term && $slug === (string) $term->slug ) {
-			$matches[] = array( 'term_id' => (int) $term->term_id, 'slug' => (string) $term->slug );
+			$matches[] = array(
+				'term_id' => (int) $term->term_id,
+				'slug'    => (string) $term->slug,
+			);
 		}
 	}
 	return $matches;
@@ -65,5 +68,9 @@ function extrachill_events_read_artist_term( int $artist_term_id ) {
 		return new WP_Error( 'artist_term_query_failed', __( 'Artist taxonomy data could not be read.', 'extrachill-events' ), array( 'status' => 503 ) );
 	}
 	$term = reset( $terms );
-	return $term instanceof WP_Term ? array( 'term_id' => (int) $term->term_id, 'slug' => (string) $term->slug, 'taxonomy' => (string) $term->taxonomy ) : null;
+	return $term instanceof WP_Term ? array(
+		'term_id'  => (int) $term->term_id,
+		'slug'     => (string) $term->slug,
+		'taxonomy' => (string) $term->taxonomy,
+	) : null;
 }
