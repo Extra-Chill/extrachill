@@ -67,7 +67,7 @@ Commit the updated baseline with the removal. `--update` will not accept higher 
 
 Tests run on real WordPress via the Homeboy extension; don't define WordPress functions in tests. Hand-written fakes drift from core and sibling plugins, so a suite can pass on behavior production doesn't have ([#2761](https://github.com/Extra-Chill/extrachill/issues/2761)). The ratchet lets that surface only shrink. Under `plugins/*/` and `themes/*/`, excluding `vendor/` and `node_modules/`, it records:
 
-- **`functions`**: global function declarations per PHP file under `tests/`, including those inside `if ( ! function_exists() )` guards. Closures, methods, and any file that declares a `namespace` are not counted. Test helpers count too, so put new ones in the test class.
+- **`functions`**: global function declarations per PHP file under `tests/`, including those inside `if ( ! function_exists() )` guards. Closures and methods are not counted. Namespaced functions are, because they shadow core functions for code in that namespace. Test helpers count too, so put new ones in the test class.
 - **`host_configs`**: `phpunit*.xml*` files whose root element has a `bootstrap` attribute, which lets the suite run without real WordPress.
 - **`bootstraps`**: the distinct files in the component that those attributes point to.
 

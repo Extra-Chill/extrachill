@@ -17,7 +17,7 @@ if ( defined( 'ABSPATH' ) ) {
 	return;
 }
 
-/** Count named function declarations outside class bodies; a file with a namespace counts as zero. */
+/** Count named function declarations outside class bodies, in any namespace. */
 function ec_fakes_count_functions( string $source ): int {
 	if ( false === stripos( $source, 'function' ) ) {
 		return 0;
@@ -40,10 +40,6 @@ function ec_fakes_count_functions( string $source ): int {
 		$id   = is_array( $token ) ? $token[0] : null;
 		$text = is_array( $token ) ? $token[1] : $token;
 		$next = $tokens[ $i + 1 ] ?? null;
-
-		if ( T_NAMESPACE === $id ) {
-			return 0;
-		}
 
 		if ( '(' === $token ) {
 			++$parens;
@@ -123,7 +119,8 @@ function ec_fakes_smoke_cases(): int {
 		'function after nested'     => array( 1, '<?php class A { function b() { return new class { function c() {} }; } function d() {} } function e() {}' ),
 		'class name constant'       => array( 1, '<?php $a = A::class; if ( $a ) { function b() {} }' ),
 		'interpolated braces'       => array( 1, '<?php class A { function b() { return "{$c} ${d}"; } function e() {} } function f() {}' ),
-		'namespaced file'           => array( 0, '<?php namespace Fakes; function get_option() {}' ),
+		'global namespace block'    => array( 1, '<?php namespace Fakes { class A { function b() {} } } namespace { function get_option() {} }' ),
+		'namespaced declaration'    => array( 1, '<?php namespace Fakes; function get_option() {}' ),
 	);
 	foreach ( $cases as $label => list( $expected, $source ) ) {
 		$actual = ec_fakes_count_functions( $source );
