@@ -9,6 +9,7 @@ function add_filter( ...$args ) {}
 function __( $text, $domain = '' ) { return $text; }
 function get_site_option( $key, $default = false ) { return $default; }
 require __DIR__ . '/../../extrachill-network/inc/core/blog-ids.php';
+require __DIR__ . '/../../extrachill-network/inc/core/site-primitives.php';
 function get_current_blog_id() { return $GLOBALS['blog']; }
 function current_user_can_for_site( $id, $cap ) { return ! empty( $GLOBALS['caps'][$id][$cap] ); }
 function switch_to_blog( $id ) { global $blog, $stack; $stack[] = $blog; $blog = $id; }
