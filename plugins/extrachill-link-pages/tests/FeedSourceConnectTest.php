@@ -250,6 +250,17 @@ final class FeedSourceConnectTest extends TestCase {
 		$this->assertSame( array(), ec_link_page_coverage_auto_config( array( 'owner_reference' => '' ), array() ) );
 	}
 
+	public function test_author_lookup_uses_the_owner_site(): void {
+		switch_to_blog( 7 );
+		try {
+			$this->assertSame( 7, ec_link_page_owner_author_id( 'post:4:profile:20' ) );
+			$this->assertSame( 0, ec_link_page_owner_author_id( 'post:4:profile:999' ) );
+			$this->assertSame( 7, get_current_blog_id() );
+		} finally {
+			restore_current_blog();
+		}
+	}
+
 	public function test_descriptor_hints_are_validated_exposed_to_the_editor_and_kept_out_of_ability_schemas(): void {
 		$rss = ec_link_page_section_source_registry()->get( 'rss' );
 		$this->assertNotSame( '', $rss['icon'] );

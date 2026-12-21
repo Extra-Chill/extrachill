@@ -462,6 +462,26 @@ $hooks_before                            = count( $GLOBALS['ec_sc_hooks'] );
 ec_boot_site_contracts();
 ec_sc_check( count( $GLOBALS['ec_sc_hooks'] ) === $hooks_before, 'After muplugins_loaded (production network-plugin include) the loader runs immediately instead of scheduling.' );
 
+// ---- Community contract uses Community storage, not the current site's posts.
+function get_posts( $args ) {
+	$GLOBALS['ec_sc_community_query'] = $args;
+	return 2 === get_current_blog_id() && 42 === $args['author'] ? array( 11 ) : array();
+}
+
+$since = strtotime( '2026-08-01 UTC' );
+$until = strtotime( '2026-08-03 UTC' );
+ec_sc_check( ec_community_has_published_contribution( 42, $since, $until ), 'Community finds a published contribution from off-site.' );
+ec_sc_check( ! ec_community_has_published_contribution( 41, $since, $until ), 'Community does not attribute another author\'s posts.' );
+ec_sc_check( ! ec_community_has_published_contribution( 42, $until, $since ), 'Community rejects an inverted observation window.' );
+$query = $GLOBALS['ec_sc_community_query'];
+ec_sc_check( array( 'topic', 'reply' ) === $query['post_type'] && 'publish' === $query['post_status'] && 'ids' === $query['fields'] && 1 === $query['numberposts'], 'Community scopes the bounded query to published topics and replies.' );
+ec_sc_check( array( 'column' => 'post_date_gmt', array( 'after' => '2026-08-01 00:00:00', 'inclusive' => true ), array( 'before' => '2026-08-03 00:00:00' ) ) === $query['date_query'], 'Community preserves the inclusive start and exclusive end in UTC.' );
+ec_sc_check( array( 1 ) === $GLOBALS['ec_sc_blog_stack'], 'Community restores the caller context.' );
+ec_sc_check( true === require_once WP_PLUGIN_DIR . '/extrachill-community/contract.php', 'Community require_once is a no-op.' );
+copy( $community_real, WP_PLUGIN_DIR . '/copy/community.php' );
+require WP_PLUGIN_DIR . '/copy/community.php';
+ec_sc_check( EXTRACHILL_COMMUNITY_CONTRACT_FILE === $community_real, 'A copied Community contract leaves the original in place.' );
+
 // ---- Events contract helpers return real Events values from the artist blog.
 $GLOBALS['ec_sc_blog_stack'] = array( 4 );
 $GLOBALS['ec_sc_switches']   = 0;

@@ -258,6 +258,15 @@
       "php": "8.5",
       "settings": {
         "wordpress_runtime_php_version": "8.5",
+        "validation_dependencies": ["../extrachill-network"],
+        "wp_codebox_extra_plugins": [
+          {
+            "source": "../extrachill-community",
+            "slug": "extrachill-community",
+            "pluginFile": "extrachill-community/contract.php",
+            "activate": false
+          }
+        ],
         "phpunit_no_tests": "fail",
         "runtime_wordpress_version": "7.0",
         "wp_codebox_multisite": true,

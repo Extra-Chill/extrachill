@@ -137,6 +137,7 @@ function ec_schedule_site_cron_event( string $site_key, string $hook, array $arg
 		}
 	);
 }
+require_once __DIR__ . '/site-data.php';
 
 /** Canonical public Link Pages hostname. */
 function ec_network_link_page_public_host() {

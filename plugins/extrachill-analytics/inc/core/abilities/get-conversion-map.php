@@ -565,8 +565,7 @@ function extrachill_analytics_compute_conversion_map( $input ) {
 	$article_rank = array_slice( $article_rank, 0, $top_articles );
 	// Resolve identity only for the surviving top rows (blog 1 context).
 	foreach ( $article_rank as &$ar ) {
-		$post     = extrachill_analytics_get_blog_post( $entry_blog_id, (int) $ar['post_id'] );
-		$identity = extrachill_analytics_conversion_article_identity( $entry_blog_id, $post );
+		$identity = extrachill_analytics_conversion_article_identity( $entry_blog_id, (int) $ar['post_id'] );
 		$ar       = array_merge( $ar, $identity );
 	}
 	unset( $ar );
@@ -1050,24 +1049,13 @@ function extrachill_analytics_conversion_outcome_journey_stage( $outcome_ts, $jo
  */
 function extrachill_analytics_conversion_source_article_id( $source_url, $entry_blog_id, $author_id = 0 ) {
 	$source_host = strtolower( (string) wp_parse_url( $source_url, PHP_URL_HOST ) );
-	$switched    = false;
-	if ( is_multisite() && get_current_blog_id() !== (int) $entry_blog_id ) {
-		switch_to_blog( (int) $entry_blog_id );
-		$switched = true;
-	}
-	$entry_host = strtolower( (string) wp_parse_url( home_url( '/' ), PHP_URL_HOST ) );
+	$entry_host  = strtolower( (string) wp_parse_url( get_home_url( (int) $entry_blog_id, '/' ), PHP_URL_HOST ) );
 
 	if ( preg_replace( '/^www\./', '', $source_host ) !== preg_replace( '/^www\./', '', $entry_host ) ) {
-		if ( $switched ) {
-			restore_current_blog();
-		}
 		return 0;
 	}
 
-	$post_id = (int) url_to_postid( $source_url );
-	if ( $switched ) {
-		restore_current_blog();
-	}
+	$post_id = ec_network_url_to_post_id( (int) $entry_blog_id, $source_url );
 
 	return $post_id > 0 && extrachill_analytics_conversion_is_editorial_entry(
 		array(
@@ -1197,14 +1185,13 @@ function extrachill_analytics_conversion_outcome_row( $bucket, $coverage ) {
 function extrachill_analytics_conversion_rank_article_outcomes( $buckets, $coverage, $entry_blog_id, $limit ) {
 	$rows = array();
 	foreach ( $buckets as $post_id => $bucket ) {
-		$post   = extrachill_analytics_get_blog_post( $entry_blog_id, (int) $post_id );
 		$rows[] = array_merge(
 			array(
 				'post_id'             => (int) $post_id,
 				'attribution_signals' => extrachill_analytics_conversion_outcome_signal_total( $bucket ),
 				'outcomes'            => extrachill_analytics_conversion_outcome_row( $bucket, $coverage ),
 			),
-			extrachill_analytics_conversion_article_identity( $entry_blog_id, $post )
+			extrachill_analytics_conversion_article_identity( $entry_blog_id, (int) $post_id )
 		);
 	}
 	usort(
@@ -1264,12 +1251,13 @@ function extrachill_analytics_conversion_outcome_signal_total( $bucket ) {
 /**
  * Resolve stable identity for an article output row.
  *
- * @param int          $blog_id Entry blog ID.
- * @param WP_Post|null $post    Entry article post.
+ * @param int $blog_id Entry blog ID.
+ * @param int $post_id Entry article ID.
  * @return array{title:string,slug:string,url:string,path:string} Article identity.
  */
-function extrachill_analytics_conversion_article_identity( $blog_id, $post ) {
-	if ( ! $post instanceof WP_Post ) {
+function extrachill_analytics_conversion_article_identity( $blog_id, $post_id ) {
+	$post = ec_network_post_summary( (int) $blog_id, $post_id, true );
+	if ( null === $post ) {
 		return array(
 			'title' => '(unknown)',
 			'slug'  => '',
@@ -1278,25 +1266,15 @@ function extrachill_analytics_conversion_article_identity( $blog_id, $post ) {
 		);
 	}
 
-	$switched = false;
-	if ( is_multisite() && get_current_blog_id() !== (int) $blog_id ) {
-		switch_to_blog( (int) $blog_id );
-		$switched = true;
-	}
-
-	$url  = (string) get_permalink( $post );
+	$url  = $post['url'];
 	$path = (string) wp_parse_url( $url, PHP_URL_PATH );
 	if ( '' !== $path ) {
 		$path = '/' . ltrim( $path, '/' );
 	}
 
-	if ( $switched ) {
-		restore_current_blog();
-	}
-
 	return array(
-		'title' => (string) $post->post_title,
-		'slug'  => (string) $post->post_name,
+		'title' => $post['post_title'],
+		'slug'  => $post['post_name'],
 		'url'   => $url,
 		'path'  => $path,
 	);
@@ -1315,11 +1293,11 @@ function extrachill_analytics_conversion_is_editorial_entry( $event, $entry_blog
 		return false;
 	}
 
-	$post = extrachill_analytics_get_blog_post( $entry_blog_id, (int) ( $event['post_id'] ?? 0 ) );
-	return $post
-		&& 'post' === $post->post_type
-		&& 'publish' === $post->post_status
-		&& ( $author_id <= 0 || (int) $post->post_author === (int) $author_id );
+	$post = ec_network_post_summary( (int) $entry_blog_id, (int) ( $event['post_id'] ?? 0 ) );
+	return null !== $post
+		&& 'post' === $post['post_type']
+		&& 'publish' === $post['post_status']
+		&& ( $author_id <= 0 || $post['post_author'] === (int) $author_id );
 }
 
 /**
@@ -1359,9 +1337,9 @@ function extrachill_analytics_conversion_is_mature_surface_entry_session( $event
 	if ( $timestamp < strtotime( $since ) || $timestamp > strtotime( $mature_before ) || (int) ( $event['blog_id'] ?? 0 ) !== (int) $entry_blog_id ) {
 		return false;
 	}
-	$post = extrachill_analytics_get_blog_post( $entry_blog_id, (int) ( $event['post_id'] ?? 0 ) );
-	return $post && 'publish' === $post->post_status && 'attachment' !== $post->post_type
-		&& ( $author_id <= 0 || (int) $post->post_author === (int) $author_id );
+	$post = ec_network_post_summary( (int) $entry_blog_id, (int) ( $event['post_id'] ?? 0 ) );
+	return null !== $post && 'publish' === $post['post_status'] && 'attachment' !== $post['post_type']
+		&& ( $author_id <= 0 || $post['post_author'] === (int) $author_id );
 }
 
 /**
@@ -1479,51 +1457,6 @@ function extrachill_analytics_conversion_post_categories( $post_id ) {
 		$entry_blog_id = (int) $surfaces['entry_blog_id'];
 	}
 
-	$switched = false;
-	if ( is_multisite() && get_current_blog_id() !== $entry_blog_id ) {
-		switch_to_blog( $entry_blog_id );
-		$switched = true;
-	}
-
-	$terms = get_the_terms( $post_id, 'category' );
-	$map   = array();
-	if ( is_array( $terms ) ) {
-		foreach ( $terms as $term ) {
-			$map[ (int) $term->term_id ] = $term->name;
-		}
-	}
-
-	if ( $switched ) {
-		restore_current_blog();
-	}
-
-	$cache[ $post_id ] = $map;
-	return $map;
-}
-
-/**
- * Fetch a post from a specific blog without leaking the switch.
- *
- * @param int $blog_id Blog ID.
- * @param int $post_id Post ID.
- * @return WP_Post|null Post object or null.
- */
-function extrachill_analytics_get_blog_post( $blog_id, $post_id ) {
-	if ( $post_id <= 0 ) {
-		return null;
-	}
-
-	$switched = false;
-	if ( is_multisite() && get_current_blog_id() !== (int) $blog_id ) {
-		switch_to_blog( (int) $blog_id );
-		$switched = true;
-	}
-
-	$post = get_post( $post_id );
-
-	if ( $switched ) {
-		restore_current_blog();
-	}
-
-	return $post instanceof WP_Post ? $post : null;
+	$cache[ $post_id ] = ec_network_post_category_names( $entry_blog_id, $post_id );
+	return $cache[ $post_id ];
 }

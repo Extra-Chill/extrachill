@@ -19,6 +19,12 @@
             "activate": false
           },
           {
+            "source": "../extrachill-community",
+            "slug": "extrachill-community",
+            "pluginFile": "extrachill-community/contract.php",
+            "activate": false
+          },
+          {
             "source": "../extrachill-events",
             "slug": "extrachill-events",
             "pluginFile": "extrachill-events/contract.php",
