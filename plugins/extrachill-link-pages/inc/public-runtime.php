@@ -360,15 +360,7 @@ function ec_resolve_link_page_public_query() {
 		}
 		// Unknown slugs are a real 404, never a (browser-cached) redirect home:
 		// the slug may be claimed later, and redirect-to-home is a soft 404.
-		if ( is_object( $wp_query ) && method_exists( $wp_query, 'set_404' ) ) {
-			$wp_query->set_404();
-		} else {
-			// Standalone query stubs lack the core method.
-			foreach ( $non_singular_flags as $flag ) {
-				$wp_query->{$flag} = false;
-			}
-			$wp_query->is_404 = true;
-		}
+		$wp_query->set_404();
 		status_header( 404 );
 		nocache_headers();
 		return;

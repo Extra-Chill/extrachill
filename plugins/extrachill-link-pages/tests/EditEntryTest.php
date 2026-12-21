@@ -26,7 +26,7 @@ final class EditEntryTest extends TestCase {
 		);
 		$_SERVER['HTTP_HOST']   = 'extrachill.link';
 		$_SERVER['REQUEST_URI'] = $path;
-		$GLOBALS['wp_query']    = (object) array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true );
+		$GLOBALS['wp_query']    = new EcTestQuery( array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true ) );
 		add_filter( 'ec_link_page_terminate_request', '__return_false' );
 		ec_resolve_link_page_public_query();
 	}
@@ -67,7 +67,7 @@ final class EditEntryTest extends TestCase {
 	public function test_edit_path_on_public_host_serves_the_shell(): void {
 		$_SERVER['HTTP_HOST']   = 'extrachill.link';
 		$_SERVER['REQUEST_URI'] = '/edit';
-		$GLOBALS['wp_query']    = (object) array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true );
+		$GLOBALS['wp_query']    = new EcTestQuery( array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true ) );
 		ec_resolve_link_page_public_query();
 		$this->assertTrue( ec_is_link_page_edit_request() );
 		$this->assertFalse( $GLOBALS['wp_query']->is_404 );
@@ -85,7 +85,7 @@ final class EditEntryTest extends TestCase {
 	public function test_other_paths_are_not_the_edit_shell(): void {
 		$_SERVER['HTTP_HOST']   = 'extrachill.link';
 		$_SERVER['REQUEST_URI'] = '/editor-fan/';
-		$GLOBALS['wp_query']    = (object) array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true );
+		$GLOBALS['wp_query']    = new EcTestQuery( array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true ) );
 		add_filter( 'ec_link_page_terminate_request', '__return_false' );
 		ec_resolve_link_page_public_query();
 		$this->assertFalse( ec_is_link_page_edit_request() );
