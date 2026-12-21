@@ -2,7 +2,7 @@
 /**
  * Plugin Name: Extra Chill News Wire
  * Description: News Wire and Festival Wire post types for music news coverage with fast-loading archives and template overrides.
- * Version: 0.10.0
+ * Version: 0.10.1
  * Requires PHP: 8.4
  * Requires Plugins: data-machine
  * Author: Chris Huber
