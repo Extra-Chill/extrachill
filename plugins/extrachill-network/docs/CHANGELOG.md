@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.59.9] - 2026-12-21
+
+### Fixed
+- leave email sign-offs to the message body
+
 ## [2.59.8] - 2026-12-21
 
 ### Fixed
