@@ -156,13 +156,26 @@ const plural = ( count, one, many ) =>
  * @param {Object} result `{ refunded, checked_in, failed }` counts.
  * @return {Object} Status for the Status component.
  */
+const refundSummary = ( result ) => {
+	if ( result.refunded > 0 ) {
+		return `Refunded ${ plural( result.refunded, 'order', 'orders' ) }.`;
+	}
+	return result.failed > 0 || result.checked_in > 0
+		? 'No orders were refunded.'
+		: 'Nothing left to refund.';
+};
+
+const cancelLabel = ( event, cancelling ) => {
+	if ( cancelling === event.event_id ) {
+		return 'Refunding…';
+	}
+	return event.refunds_incomplete && ! event.tickets_enabled
+		? 'Retry remaining refunds'
+		: 'Show cancelled? Refund everyone';
+};
+
 export const cancelMessage = ( result ) => {
-	const parts = [
-		'Ticket sales are off.',
-		result.refunded > 0
-			? `Refunded ${ plural( result.refunded, 'order', 'orders' ) }.`
-			: 'Nothing left to refund.',
-	];
+	const parts = [ 'Ticket sales are off.', refundSummary( result ) ];
 	if ( result.checked_in > 0 ) {
 		parts.push(
 			`${ plural(
@@ -178,7 +191,7 @@ export const cancelMessage = ( result ) => {
 				result.failed,
 				'refund',
 				'refunds'
-			) } didn't go through. Tap the button again to retry them.`
+			) } didn't go through. Use Retry remaining refunds to try again.`
 		);
 	}
 	return {
@@ -251,6 +264,9 @@ function ShowSales( {
 					</>
 				) }
 			</p>
+			{ event.refunds_incomplete && (
+				<p>Some refunds may still be outstanding for this show.</p>
+			) }
 			<p>{ salesSummary( event ) }</p>
 			<SalesTotals
 				totals={ totals }
@@ -279,16 +295,16 @@ function ShowSales( {
 						Ticket settings
 					</a>
 				) }{ ' ' }
-				{ ( event.tickets_enabled || hasRefundable ) && (
+				{ ( event.tickets_enabled ||
+					hasRefundable ||
+					event.refunds_incomplete ) && (
 					<button
 						type="button"
 						className="button-danger button-small"
 						disabled={ cancelling === event.event_id }
 						onClick={ () => onCancel( event ) }
 					>
-						{ cancelling === event.event_id
-							? 'Refunding everyone…'
-							: 'Show cancelled? Refund everyone' }
+						{ cancelLabel( event, cancelling ) }
 					</button>
 				) }
 			</p>
@@ -339,24 +355,33 @@ export function TicketsTab( { seller, docsUrls } ) {
 		[ seller.type, seller.id ]
 	);
 
-	const load = useCallback( async () => {
-		try {
-			const result = await runAbility(
-				'extrachill/list-seller-ticket-sales',
-				{ type: seller.type, id: seller.id }
-			);
-			setEvents( result?.events || [] );
-			loadPayouts( result?.shop_manager_url || '' );
-			loadTotals();
-		} catch ( error ) {
-			setEvents( [] );
-			setPayouts( null );
-			setStatus( {
-				tone: 'error',
-				message: errorDetails( error ).message,
-			} );
-		}
-	}, [ seller.type, seller.id, loadPayouts, loadTotals ] );
+	const load = useCallback(
+		async ( { preserveOnError = false } = {} ) => {
+			try {
+				const result = await runAbility(
+					'extrachill/list-seller-ticket-sales',
+					{
+						type: seller.type,
+						id: seller.id,
+					}
+				);
+				setEvents( result?.events || [] );
+				loadPayouts( result?.shop_manager_url || '' );
+				loadTotals();
+			} catch ( error ) {
+				if ( preserveOnError ) {
+					return;
+				}
+				setEvents( [] );
+				setPayouts( null );
+				setStatus( {
+					tone: 'error',
+					message: errorDetails( error ).message,
+				} );
+			}
+		},
+		[ seller.type, seller.id, loadPayouts, loadTotals ]
+	);
 
 	useEffect( () => {
 		setEvents( null );
@@ -394,6 +419,19 @@ export function TicketsTab( { seller, docsUrls } ) {
 		}
 	};
 
+	const markCancelled = ( eventId, refundsIncomplete ) =>
+		setEvents( ( current ) =>
+			current?.map( ( show ) =>
+				show.event_id === eventId
+					? {
+							...show,
+							tickets_enabled: false,
+							refunds_incomplete: refundsIncomplete,
+						}
+					: show
+			)
+		);
+
 	const cancelShow = async ( event ) => {
 		// eslint-disable-next-line no-alert -- This refunds every buyer; confirm it.
 		const confirmed = window.confirm(
@@ -406,11 +444,19 @@ export function TicketsTab( { seller, docsUrls } ) {
 		try {
 			const result = await runAbility(
 				'extrachill/cancel-show-ticket-sales',
-				{ event_id: event.event_id }
+				{
+					event_id: event.event_id,
+				}
 			);
-			await load();
-			setStatus( cancelMessage( result || {} ) );
+			// Keep the retry control even if the reload below fails.
+			markCancelled( event.event_id, result.failed > 0 );
+			await load( { preserveOnError: true } );
+			setStatus( cancelMessage( result ) );
 		} catch ( error ) {
+			if ( error?.code === 'ticket_refunds_unconfirmed' ) {
+				markCancelled( event.event_id, true );
+			}
+			await load( { preserveOnError: true } );
 			setStatus( { tone: 'error', message: refundMessage( error ) } );
 		} finally {
 			setCancelling( 0 );

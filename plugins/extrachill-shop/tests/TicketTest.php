@@ -1712,6 +1712,58 @@ final class TicketTest extends \PHPUnit\Framework\TestCase {
 		$this->assertCount( 1, $GLOBALS['ticket_refunds'] );
 		unset( $GLOBALS['stripe_session_ids'] );
 	}
+	public function test_show_refund_retries_only_the_order_whose_pass_revocation_failed(): void {
+		$GLOBALS['stripe_session_ids'] = array( 'cs_ticket', 'cs_retry' );
+		try {
+			$this->checkout();
+			$this->mark_paid( 'cs_ticket', 'pi_ticket' );
+			$this->checkout();
+			$this->mark_paid( 'cs_retry', 'pi_retry' );
+		} finally {
+			unset( $GLOBALS['stripe_session_ids'] );
+		}
+
+		$callback = $GLOBALS['test_owner_callback'];
+		$revoked  = array();
+		$outage   = true;
+		$GLOBALS['test_owner_callback'] = static function ( $site, $method, $route, $args ) use ( $callback, &$outage, &$revoked ) {
+			if ( str_contains( $route, 'revoke-ticket-passes' ) ) {
+				$reference = $args['query']['input']['order_reference'];
+				if ( $outage && 'cs_retry' === $reference ) {
+					return new WP_Error( 'ec_service_assertion_unavailable', 'Service assertion could not be accepted.', array( 'status' => 503 ) );
+				}
+				$revoked[] = $reference;
+			}
+			return $callback( $site, $method, $route, $args );
+		};
+
+		$input = array( 'event_id' => 101 );
+		$this->assertSame( array( 'refunded' => 1, 'checked_in' => 0, 'failed' => 1 ), extrachill_shop_refund_event_ticket_orders( $input ) );
+		$this->assertSame( 'refund_pending', extrachill_shop_ticket_order_state( $this->order( 'cs_retry' ) ) );
+		$this->assertSame( array( 'cs_ticket' ), $revoked );
+		$this->assertCount( 3, $this->owner_calls( 'revoke-ticket-passes' ) );
+
+		$outage = false;
+		$this->assertSame( array( 'refunded' => 1, 'checked_in' => 0, 'failed' => 0 ), extrachill_shop_refund_event_ticket_orders( $input ) );
+		$this->assertSame( array( 'cs_ticket', 'cs_retry' ), $revoked );
+		$this->assertSame( 'refunded', $this->order( 'cs_retry' )->get_status() );
+		$this->assertSame( array( 'refunded' => 0, 'checked_in' => 0, 'failed' => 0 ), extrachill_shop_refund_event_ticket_orders( $input ) );
+		$this->assertSame( array( 'pi_ticket', 'pi_retry' ), array_map( static fn( $refund ) => $refund[0]['payment_intent'], $GLOBALS['ticket_refunds'] ) );
+	}
+
+	public function test_show_refund_retries_the_nested_seller_lookup_once_when_nonce_storage_is_unavailable(): void {
+		$callback = $GLOBALS['test_owner_callback'];
+		$calls    = 0;
+		$GLOBALS['test_owner_callback'] = static function ( $site, $method, $route, $args ) use ( $callback, &$calls ) {
+			if ( str_contains( $route, 'get-event-ticket-seller' ) && 1 === ++$calls ) {
+				return new WP_Error( 'ec_service_assertion_unavailable', 'Service assertion could not be accepted.', array( 'status' => 503 ) );
+			}
+			return $callback( $site, $method, $route, $args );
+		};
+		$this->assertSame( array( 'refunded' => 0, 'checked_in' => 0, 'failed' => 0 ), extrachill_shop_refund_event_ticket_orders( array( 'event_id' => 101 ) ) );
+		$this->assertSame( 2, $calls );
+	}
+
 	public function test_open_session_paid_after_show_cancellation_is_refunded_without_active_passes(): void {
 		$this->checkout();
 		$this->assertSame( 'pending', $this->order()->get_status() );

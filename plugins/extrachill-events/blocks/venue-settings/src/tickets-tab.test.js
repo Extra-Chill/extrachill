@@ -449,6 +449,58 @@ describe( 'TicketsTab', () => {
 		);
 	} );
 
+	it( 'keeps a retry control when passes are already revoked but payment refunds failed', async () => {
+		const closed = { ...show( [] ), tickets_enabled: false };
+		apiFetch
+			.mockResolvedValueOnce( { events: [ show( [ paid ] ) ] } )
+			.mockResolvedValueOnce( { refunded: 0, checked_in: 0, failed: 1 } )
+			.mockResolvedValueOnce( {
+				events: [ { ...closed, refunds_incomplete: true } ],
+			} )
+			.mockResolvedValueOnce( { refunded: 1, checked_in: 0, failed: 0 } )
+			.mockResolvedValueOnce( { events: [ closed ] } );
+		window.confirm = jest.fn( () => true );
+		await mount();
+
+		const button = ( text ) =>
+			[ ...container.querySelectorAll( 'button' ) ].find( ( item ) =>
+				item.textContent.includes( text )
+			);
+		await act( async () => button( 'Refund everyone' ).click() );
+		expect(
+			container.querySelector( '[role="alert"]' ).textContent
+		).toContain( "No orders were refunded. 1 refund didn't go through." );
+		await act( async () => button( 'Retry remaining refunds' ).click() );
+		expect( container.textContent ).toContain( 'Refunded 1 order.' );
+		expect( button( 'Retry remaining refunds' ) ).toBeUndefined();
+	} );
+
+	it( 'keeps retry visible when Shop cannot confirm refunds and reload fails', async () => {
+		const message =
+			'Ticket sales are off, but we could not confirm the refunds. Use Retry remaining refunds to try again safely.';
+		apiFetch
+			.mockResolvedValueOnce( { events: [ show( [] ) ] } )
+			.mockRejectedValueOnce( {
+				code: 'ticket_refunds_unconfirmed',
+				message,
+			} )
+			.mockRejectedValueOnce( { message: 'Reload failed.' } );
+		window.confirm = jest.fn( () => true );
+		await mount();
+
+		await act( async () =>
+			[ ...container.querySelectorAll( 'button' ) ]
+				.find( ( item ) =>
+					item.textContent.includes( 'Refund everyone' )
+				)
+				.click()
+		);
+		expect( container.querySelector( '[role="alert"]' ).textContent ).toBe(
+			message
+		);
+		expect( container.textContent ).toContain( 'Retry remaining refunds' );
+	} );
+
 	it( 'hides the cancel button once sales are off and nothing is refundable', async () => {
 		apiFetch.mockResolvedValue( {
 			events: [ { ...show( [ admitted ] ), tickets_enabled: false } ],
@@ -469,7 +521,7 @@ describe( 'TicketsTab', () => {
 		).toEqual( {
 			tone: 'error',
 			message:
-				"Ticket sales are off. Refunded 2 orders. 1 refund didn't go through. Tap the button again to retry them.",
+				"Ticket sales are off. Refunded 2 orders. 1 refund didn't go through. Use Retry remaining refunds to try again.",
 		} );
 	} );
 } );
