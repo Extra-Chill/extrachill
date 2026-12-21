@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.59.6] - 2026-12-21
+
+### Changed
+- move cross-site reads into owner contracts
+
 ## [2.59.5] - 2026-12-21
 
 ### Changed
