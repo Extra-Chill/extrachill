@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.34.3] - 2026-12-21
+
+### Fixed
+- model cross-site REST string responses in PHPStan
+
 ## [0.34.2] - 2026-12-17
 
 ### Fixed
