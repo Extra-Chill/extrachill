@@ -4,7 +4,7 @@
  * PermissionHelper::run_as_system() (data-machine#3572) and WP_Error results
  * are normalized into the documented array envelope. Also covers the site
  * sender identity filter, the default template filter, and minimal-context
- * branded rendering.
+ * branded rendering and caller-owned sign-offs in both templates.
  */
 
 namespace DataMachine\Abilities {
@@ -296,6 +296,20 @@ $body_end   = strpos( $html, '</body>' );
 $message_at = strpos( $html, $body );
 mail_assert( false !== $body_start && false !== $body_end && false !== $message_at && $body_start < $message_at && $message_at < $body_end && str_contains( $html, 'Explore the Platform' ), 'the message renders inside the branded wrapper without PHP diagnostics' );
 mail_assert( ! str_contains( $html, '>Hey ' ) && ! str_contains( $html, 'margin:24px 0;' ) && ! str_contains( $html, 'mso-hide:all' ), 'missing greeting, CTA and preheader do not render empty elements' );
+
+// --- Email templates leave the sign-off to the message body. -----------------
+
+$sign_off = '<p>Much love,<br>Extra Chill</p>';
+foreach ( array( 'extrachill/branded', 'extrachill/minimal' ) as $id ) {
+	mail_assert( is_callable( $templates[ $id ] ?? null ), "{$id} is registered" );
+
+	$unsigned_html = $templates[ $id ]( array( 'body_html' => $body ) );
+	mail_assert( str_contains( $unsigned_html, $body ), "{$id} renders the message body" );
+	mail_assert( 0 === substr_count( $unsigned_html, 'Much love' ), "{$id} does not add a sign-off" );
+
+	$signed_html = $templates[ $id ]( array( 'body_html' => $body . $sign_off ) );
+	mail_assert( 1 === substr_count( $signed_html, 'Much love' ), "{$id} renders exactly one caller-supplied sign-off" );
+}
 
 echo "mail-system-send-smoke: ok\n";
 }
