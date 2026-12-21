@@ -17,6 +17,7 @@ require_once __DIR__ . '/support/class-ectestmultisiteapiunavailable.php';
 require_once __DIR__ . '/support/class-ectestwpdb.php';
 require_once __DIR__ . '/support/class-wp-block-type-registry.php';
 require_once __DIR__ . '/support/class-wp-styles.php';
+require_once __DIR__ . '/support/class-ectestquery.php';
 
 $GLOBALS['wpdb'] = new EcTestWpdb(); // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- the harness installs its fake wpdb.
 
