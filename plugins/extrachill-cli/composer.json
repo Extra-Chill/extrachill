@@ -2,8 +2,17 @@
   "name": "extrachill/cli",
   "description": "WP-CLI adapters for Extra Chill feature plugins",
   "type": "wordpress-plugin",
+  "require": {
+    "php": ">=8.4"
+  },
   "scripts": {
-    "test": ["@php tests/PulseCommandTest.php", "@php tests/AbilityReferencesRegisteredTest.php"],
-    "lint:php": ["@php -l inc/Commands/Pulse/PulseCommand.php", "@php -l tests/PulseCommandTest.php"]
+    "test": [
+      "@php tests/PulseCommandTest.php",
+      "@php tests/AbilityReferencesRegisteredTest.php"
+    ],
+    "lint:php": [
+      "@php -l inc/Commands/Pulse/PulseCommand.php",
+      "@php -l tests/PulseCommandTest.php"
+    ]
   }
 }
