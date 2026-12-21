@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.33.0] - 2026-12-21
+
+### Added
+- track back-to-top clicks as cta_click
+
 ## [2.32.3] - 2026-12-19
 
 ### Fixed
