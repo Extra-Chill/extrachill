@@ -388,6 +388,7 @@
         "plugins/extrachill-cache/tests/bootstrap.php",
         "plugins/extrachill-content-blocks/tests/bootstrap.php",
         "plugins/extrachill-events/tests/bootstrap.php",
+        "plugins/extrachill-events/tests/fixtures/music-policy-bootstrap.php",
         "plugins/extrachill-events/tests/partner-key-bootstrap.php",
         "plugins/extrachill-link-pages/tests/bootstrap.php",
         "plugins/extrachill-newsletter/tests/bootstrap-integration.php",
@@ -433,6 +434,7 @@
         "plugins/extrachill-events/phpunit-managed.xml.dist",
         "plugins/extrachill-events/phpunit-market-report-unit.xml.dist",
         "plugins/extrachill-events/phpunit-membership.xml.dist",
+        "plugins/extrachill-events/phpunit-music-event-policy-unit.xml.dist",
         "plugins/extrachill-events/phpunit-near-me-unit.xml.dist",
         "plugins/extrachill-events/phpunit-onboarding.xml.dist",
         "plugins/extrachill-events/phpunit-partner-key-unit.xml.dist",
@@ -468,7 +470,7 @@
     "totals": {
         "functions": 4730,
         "function_files": 379,
-        "bootstraps": 12,
-        "host_configs": 69
+        "bootstraps": 13,
+        "host_configs": 70
     }
 }
