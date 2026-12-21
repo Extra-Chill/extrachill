@@ -2,6 +2,11 @@
 
 This file records notable changes in the ExtraChill API plugin.
 
+## [0.78.1] - 2026-12-21
+
+### Changed
+- remove raw cross-site switches from API, Booking, and Events
+
 ## [0.78.0] - 2026-12-20
 
 ### Added
