@@ -26,7 +26,7 @@ The [documentation map](docs/README.md) defines where user help, developer refer
 
 `homeboy.yml` runs each changed component's own lint and tests (homeboy-action `components: changed`), reported as one `homeboy / Components` check, plus a `Site infrastructure` job for `deploy/` and the rig. `journeys.yml` boots the network from this checkout and runs the user journeys when a change touches `plugins/`, `themes/`, `packages/` or the rig. Other changes pass its `Journeys on the network rig` check with "no journey-relevant changes".
 
-`main` merges through a squash merge queue. `homeboy / Components`, `Site infrastructure` and `Journeys on the network rig` are required, and each runs again on the queued merge commit (`merge_group`), so a PR can't land on results from a stale base. Queue a PR with `gh pr merge <n> --squash --auto` (or **Merge when ready**); direct merges to `main` are reserved for the bypass list.
+`main` merges through a squash merge queue. `homeboy / Components`, `Site infrastructure` and `Journeys on the network rig` are required, and each runs again on the queued merge commit (`merge_group`), so a PR can't land on results from a stale base. Queue a PR with **Merge when ready** on GitHub, or `gh pr merge <n>` with no strategy flag (auto-merge is off, so `--auto` fails). Changes outside the journey paths skip the journeys in the queue too. Direct merges to `main` are for the ruleset's bypass list only.
 
 ## Deploy model
 

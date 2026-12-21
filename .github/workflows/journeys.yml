@@ -72,17 +72,19 @@ jobs:
       journeys: ${{ steps.select.outputs.journeys }}
     steps:
       - uses: actions/checkout@v6
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
           fetch-depth: 0
           persist-credentials: false
       - name: Detect journey-relevant PR changes
         id: changes
-        if: github.event_name == 'pull_request'
+        # A queue entry is checked like its PR: diff the queued commit against
+        # the base the queue built it on.
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
         env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
         run: |
           set -euo pipefail
           # Compare from the PR merge base. Treat renames as delete + add so
@@ -108,7 +110,7 @@ jobs:
           RELEVANT: ${{ steps.changes.outputs.relevant }}
         run: |
           set -euo pipefail
-          if [ "${EVENT}" = "pull_request" ] && [ "${RELEVANT}" = "false" ]; then
+          if { [ "${EVENT}" = "pull_request" ] || [ "${EVENT}" = "merge_group" ]; } && [ "${RELEVANT}" = "false" ]; then
             echo 'journeys=[]' >> "${GITHUB_OUTPUT}"
             exit 0
           fi
