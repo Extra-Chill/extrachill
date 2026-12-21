@@ -9,12 +9,19 @@ $GLOBALS['uid']    = 1;
 $GLOBALS['object'] = null;
 $GLOBALS['admin']  = true;
 $GLOBALS['ajax']   = false;
+$GLOBALS['wpdb']   = new class() {
+	public function get_blog_prefix( $id ) { return 'site_' . $id . '_'; }
+};
+function get_user_meta( $id, $key, $single ) {
+	return preg_match( '/^site_(\d+)_capabilities$/', $key, $matches ) ? ( $GLOBALS['caps'][ (int) $matches[1] ][ $id ] ?? array() ) : '';
+}
 class WP_User {
 	public $ID;
 	public $caps;
 	public function __construct( $id ) { $this->ID = $id;
 		$this->caps                                = $GLOBALS['caps'][ $GLOBALS['site'] ][ $id ] ?? array(); }
 	public function exists() { return $this->ID > 0 && $this->ID <= 5; }
+	public function has_cap( $cap ) { return ! empty( $this->caps[ $cap ] ) || ! empty( $GLOBALS['role_caps'][ $GLOBALS['site'] ][ $this->ID ][ $cap ] ); }
 	public function add_cap( $cap ) { $GLOBALS['caps'][ $GLOBALS['site'] ][ $this->ID ][ $cap ] = true; }
 	public function remove_cap( $cap ) { unset( $GLOBALS['caps'][ $GLOBALS['site'] ][ $this->ID ][ $cap ] ); }
 }
@@ -45,7 +52,7 @@ function get_current_blog_id() { return $GLOBALS['site']; }
 function get_current_user_id() { return $GLOBALS['uid']; }
 function wp_get_current_user() { return new WP_User( get_current_user_id() ); }
 function ec_is_team_member( $id ) { return in_array( $id, array( 3, 4 ), true ); }
-function user_can( $user, $cap ) { return ( 1 === $user->ID && 'manage_options' === $cap ) || ( 3 === $user->ID && in_array( $cap, array( 'edit_post', 'edit_others_posts' ), true ) ); }
+function user_can( $user, $cap ) { return ! empty( $user->caps[ $cap ] ) || ( 1 === $user->ID && 'manage_options' === $cap ) || ( 3 === $user->ID && in_array( $cap, array( 'edit_post', 'edit_others_posts' ), true ) ); }
 function current_user_can( $cap, ...$args ) { return 'edit_user' === $cap ? is_super_admin() : user_can( wp_get_current_user(), $cap ); }
 function is_network_admin() { return $GLOBALS['network_admin'] ?? false; }
 function is_super_admin() { return $GLOBALS['super_admin'] ?? false; }
@@ -61,8 +68,22 @@ function wp_doing_ajax() { return $GLOBALS['ajax']; }
 function show_admin_bar( $show ) { $GLOBALS['bar'] = $show; }
 function wp_redirect( $url ) { throw new AdminRedirect( $url ); }
 function get_queried_object() { return $GLOBALS['object']; }
+function ec_with_blog( int $blog_id, callable $callback ) {
+	if ( $blog_id === get_current_blog_id() ) {
+		return $callback();
+	}
+	switch_to_blog( $blog_id );
+	try {
+		return $callback();
+	} finally {
+		restore_current_blog();
+	}
+}
+require dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/site-primitives.php';
 require dirname( __DIR__ ) . '/inc/team-members/role.php';
 require dirname( __DIR__ ) . '/inc/wp-admin-permissions.php';
+require dirname( __DIR__ ) . '/inc/review-submissions-permissions.php';
+require dirname( __DIR__ ) . '/inc/brand-socials-permissions.php';
 require dirname( __DIR__ ) . '/inc/core/email-change-confirmation.php';
 require dirname( __DIR__ ) . '/inc/admin-access-control.php';
 $failures = 0;
@@ -74,6 +95,19 @@ function check( $label, $condition ) {
 check( 'grant network-wide', array( 1, 2, 42 ) === ec_grant_wp_admin( 2 ) );
 check( 'grant idempotent', array() === ec_grant_wp_admin( 2 ) );
 check( 'explicit grant readable from any site', ec_user_has_wp_admin_grant( 2 ) && 2 === $GLOBALS['site'] );
+$GLOBALS['caps'][42][5][EC_WP_ADMIN_CAP] = false;
+check( 'revocation clears explicit denials', array( 42 ) === ec_revoke_wp_admin( 5 ) && ! array_key_exists( EC_WP_ADMIN_CAP, $GLOBALS['caps'][42][5] ) );
+check( 'capability writes restore the original site', 2 === $GLOBALS['site'] && array() === $GLOBALS['stack'] );
+$GLOBALS['uid'] = 5;
+$GLOBALS['caps'][2][5]['review_submissions'] = true;
+check( 'review ignores a subsite-only grant', ! ec_can_review_submissions() );
+check( 'review grants missing sites only', array( 1, 42 ) === ec_grant_review_submissions( 5 ) );
+check( 'review reads main grant from a subsite', ec_can_review_submissions() && 2 === get_current_blog_id() );
+check( 'review revokes from all sites', array( 1, 2, 42 ) === ec_revoke_review_submissions( 5 ) );
+$GLOBALS['role_caps'][2][5][EC_BRAND_SOCIALS_CAP] = true;
+check( 'brand socials skips an effective role grant', array( 1, 42 ) === ec_grant_brand_socials( 5 ) );
+check( 'brand socials grant is idempotent', array() === ec_grant_brand_socials( 5 ) );
+check( 'brand socials revoke preserves role-derived access', array( 1, 2, 42 ) === ec_revoke_brand_socials( 5 ) && ( new WP_User( 5 ) )->has_cap( EC_BRAND_SOCIALS_CAP ) );
 $pagenow = 'index.php';
 foreach ( array(
 	1 => true,

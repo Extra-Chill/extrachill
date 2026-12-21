@@ -73,35 +73,5 @@ function ec_get_shop_product_count_for_user( $user_id = null ) {
 	}
 
 	$user_artists = ec_get_artists_for_user( $user_id );
-	$shop_blog_id = ec_get_blog_id( 'shop' );
-	if ( empty( $user_artists ) || ! $shop_blog_id ) {
-		return 0;
-	}
-
-	switch_to_blog( $shop_blog_id );
-	try {
-		$query = new WP_Query(
-			array(
-				'post_type'      => 'product',
-				'post_status'    => 'publish',
-				'posts_per_page' => 1,
-				'fields'         => 'ids',
-				'meta_query'     => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_meta_query -- Seller identity is product meta.
-					array(
-						'key'   => '_extrachill_shop_seller_type',
-						'value' => 'artist',
-					),
-					array(
-						'key'     => '_extrachill_shop_seller_id',
-						'value'   => array_map( 'absint', $user_artists ),
-						'compare' => 'IN',
-						'type'    => 'NUMERIC',
-					),
-				),
-			)
-		);
-		return (int) $query->found_posts;
-	} finally {
-		restore_current_blog();
-	}
+	return function_exists( 'extrachill_shop_published_seller_product_count' ) ? extrachill_shop_published_seller_product_count( 'artist', $user_artists ) : 0;
 }

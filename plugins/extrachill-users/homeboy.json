@@ -34,6 +34,12 @@
             "slug": "extrachill-events",
             "pluginFile": "extrachill-events/contract.php",
             "activate": false
+          },
+          {
+            "source": "../extrachill-shop",
+            "slug": "extrachill-shop",
+            "pluginFile": "extrachill-shop/contract.php",
+            "activate": false
           }
         ]
       }

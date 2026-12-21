@@ -127,6 +127,10 @@ The loader registers this contract as `artist`. Callers do not need Artist Platf
 
 Artist reads run under `extrachill_artist_contract_run()`, backed by `ec_with_blog()`. Network wires up identity-cache invalidation separately because profile and term writes can originate on any blog. The contract itself adds no hooks. Hub-binding mutations and their lock stay in Artist Platform.
 
+## The Shop contract: `extrachill-shop/contract.php`
+
+`extrachill_shop_published_seller_product_count()` reads published products by typed seller ID without loading WooCommerce. It returns a count for a list of sellers of one type, or 0/1 for a single seller when only existence matters. The contract owns the seller metadata query; consumers still decide which seller IDs to query and whether to cache the result.
+
 ## Adding a contract
 
 1. Create `<plugin>/contract.php` with an `ABSPATH` guard, a sentinel constant with an early return, and every function and constant inside its own existence guard.
@@ -137,4 +141,4 @@ Artist reads run under `extrachill_artist_contract_run()`, backed by `ec_with_bl
 
 ## Boot cost
 
-Run `php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php`. The smoke times the loader, both contracts with cached bytecode, and the ability publisher's hook registration and normal-request guard. The combined CPU budget is under 1 ms. Without CLI OPcache, behavior is still tested and the warm-budget assertion is reported as skipped.
+Run `php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php`. The smoke times the loader, all contracts with cached bytecode, and the ability publisher's hook registration and normal-request guard. The combined CPU budget is under 1 ms. Without CLI OPcache, behavior is still tested and the warm-budget assertion is reported as skipped.

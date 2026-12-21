@@ -171,27 +171,9 @@ function ec_users_main_posts_contribution_events( $events, $user_id, $since_ymd 
 		return $events;
 	}
 
-	global $wpdb;
+	$rows = ec_site_public_post_dates( (int) $main_blog_id, (int) $user_id );
 
-	switch_to_blog( $main_blog_id );
-	try {
-		// SELECT the UTC-authoritative column; day computation is centralized
-		// in ec_bucket_utc_events_by_local_day(). A prolific author may have
-		// thousands of rows — that's trivial for PHP bucketing.
-		$rows = $wpdb->get_col(
-			$wpdb->prepare(
-				"SELECT post_date_gmt
-				 FROM {$wpdb->posts}
-				 WHERE post_author = %d AND post_type = 'post' AND post_status = 'publish'",
-				$user_id
-			)
-		);
-	} finally {
-		// Always restore blog context, even on exception.
-		restore_current_blog();
-	}
-
-	if ( ! is_array( $rows ) || empty( $rows ) ) {
+	if ( empty( $rows ) ) {
 		return $events;
 	}
 

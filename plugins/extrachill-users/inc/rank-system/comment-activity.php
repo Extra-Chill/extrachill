@@ -652,21 +652,12 @@ function ec_users_bust_comment_activity_caches( $comment ) {
 		return;
 	}
 
-	$bust = static function () use ( $user_id ) {
-		delete_transient( 'user_points_' . $user_id );
-		delete_transient( 'ec_contrib_calendar_' . $user_id );
-	};
-
-	$bust();
+	$keys = array( 'user_points_' . $user_id, 'ec_contrib_calendar_' . $user_id );
+	ec_site_delete_transients( get_current_blog_id(), $keys );
 
 	$community_blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'community' ) : 0;
 	if ( $community_blog_id > 0 && get_current_blog_id() !== $community_blog_id && get_site( $community_blog_id ) ) {
-		switch_to_blog( $community_blog_id );
-		try {
-			$bust();
-		} finally {
-			restore_current_blog();
-		}
+		ec_site_delete_transients( $community_blog_id, $keys );
 	}
 }
 

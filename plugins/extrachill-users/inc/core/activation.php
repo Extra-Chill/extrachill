@@ -230,33 +230,18 @@ function extrachill_users_create_login_pages_network() {
 			continue;
 		}
 
-		try {
-			switch_to_blog( $blog_id );
-			extrachill_users_create_login_page();
-		} finally {
-			restore_current_blog();
-		}
+		extrachill_users_create_login_page( $blog_id );
 	}
 }
 
 /**
  * Create login page with login-register block.
  * Skips if page already exists.
+ *
+ * @param int $blog_id Target site, or zero for the current site.
  */
-function extrachill_users_create_login_page() {
-	if ( get_page_by_path( 'login' ) ) {
-		return;
-	}
-
-	wp_insert_post(
-		array(
-			'post_type'    => 'page',
-			'post_title'   => 'Login',
-			'post_name'    => 'login',
-			'post_content' => '<!-- wp:extrachill/login-register /-->',
-			'post_status'  => 'publish',
-		)
-	);
+function extrachill_users_create_login_page( int $blog_id = 0 ) {
+	ec_site_ensure_page( $blog_id, 'login', 'Login', '<!-- wp:extrachill/login-register /-->' );
 }
 
 /**
@@ -268,13 +253,9 @@ function extrachill_users_create_login_page() {
  * @param WP_Site $new_site The newly created site object.
  */
 function extrachill_users_on_new_site( $new_site ) {
-	try {
-		switch_to_blog( (int) $new_site->blog_id );
-		extrachill_users_create_login_page();
-		update_option( 'extrachill_users_login_page_created', 1 );
-	} finally {
-		restore_current_blog();
-	}
+	$blog_id = (int) $new_site->blog_id;
+	extrachill_users_create_login_page( $blog_id );
+	update_blog_option( $blog_id, 'extrachill_users_login_page_created', 1 );
 }
 add_action( 'wp_initialize_site', 'extrachill_users_on_new_site', 200 );
 

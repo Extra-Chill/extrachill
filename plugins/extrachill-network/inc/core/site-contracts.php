@@ -52,7 +52,11 @@ function ec_default_site_contracts(): array {
 		),
 		'main'      => array( 'routes' => array( '/extrachill/v1/blog/' ) ),
 		'community' => array( 'routes' => array( '/extrachill/v1/community/' ) ),
-		'shop'      => array( 'routes' => array( '/extrachill/v1/shop/', '/extrachill/v1/events/tickets/checkout' ) ),
+		'shop'      => array(
+			'plugin' => 'extrachill-shop',
+			'file'   => 'contract.php',
+			'routes' => array( '/extrachill/v1/shop/', '/extrachill/v1/events/tickets/checkout' ),
+		),
 		'wire'      => array( 'routes' => array( '/extrachill/v1/wire/' ) ),
 		'docs'      => array( 'routes' => array( '/extrachill/v1/docs/' ) ),
 		'studio'    => array( 'routes' => array( '/extrachill/v1/giveaway/', '/extrachill/v1/instagram/' ) ),

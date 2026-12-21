@@ -103,23 +103,15 @@ function ec_users_show_rating_event_end( int $event_id, int $blog_id ): ?array {
 		return null;
 	}
 
-	$end      = ! empty( $row->end_datetime ) && '0000-00-00 00:00:00' !== $row->end_datetime ? (string) $row->end_datetime : (string) $row->start_datetime;
-	$switched = $blog_id && get_current_blog_id() !== $blog_id;
-	if ( $switched ) {
-		switch_to_blog( $blog_id );
-	}
+	$end = ! empty( $row->end_datetime ) && '0000-00-00 00:00:00' !== $row->end_datetime ? (string) $row->end_datetime : (string) $row->start_datetime;
 	try {
-		$timezone = wp_timezone();
+		$timezone = ec_site_timezone( $blog_id );
 		return array(
 			'end'      => ( new DateTimeImmutable( $end, $timezone ) )->getTimestamp(),
 			'timezone' => $timezone,
 		);
 	} catch ( Exception $e ) {
 		return null;
-	} finally {
-		if ( $switched ) {
-			restore_current_blog();
-		}
 	}
 }
 

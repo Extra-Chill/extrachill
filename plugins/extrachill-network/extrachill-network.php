@@ -43,6 +43,7 @@ define( 'EXTRACHILL_NETWORK_PLUGIN_URL', plugin_dir_url( __FILE__ ) );
  * downstream changes.
  */
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/blog-ids.php';
+require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/core/site-primitives.php';
 require_once EXTRACHILL_NETWORK_PLUGIN_DIR . 'inc/link-pages/cookie-domain.php';
 
 // Site contracts load between network-active and site-active plugins (on
