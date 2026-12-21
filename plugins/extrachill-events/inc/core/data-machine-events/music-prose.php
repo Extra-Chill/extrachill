@@ -80,12 +80,15 @@ final class ExtraChill_Events_Music_Prose {
 					$artist
 				) . '</a>';
 			}
-			$sections['tour'] = self::section(
-				'tour',
-				/* translators: %s: artist name. */
-				sprintf( __( 'More from %s', 'extrachill-events' ), $data['artist'] ),
-				$paragraph
-			);
+			// Tour dates lead the prose, ahead of the venue section.
+			$sections = array(
+				'tour' => self::section(
+					'tour',
+					/* translators: %s: artist name. */
+					sprintf( __( 'More from %s', 'extrachill-events' ), $data['artist'] ),
+					$paragraph
+				),
+			) + $sections;
 		}
 
 		if ( ! empty( $data['recent'] ) ) {

@@ -71,7 +71,7 @@ final class MusicEventPolicyTest extends TestCase {
 		$this->assertSame( array(), apply_filters( $hook, array() ) );
 	}
 
-	public function test_prose_appends_tour_then_local_history_after_venue(): void {
+	public function test_prose_puts_tour_before_venue_and_history_after(): void {
 		$GLOBALS['music_policy'] = array(
 			'terms'  => array(
 				10 => array( 'artist' => array( new WP_Term( 41, 'A & B' ) ) ),
@@ -108,7 +108,7 @@ final class MusicEventPolicyTest extends TestCase {
 		$context  = array( 'venue_data' => array( 'city' => 'Charleston' ) );
 		$sections = apply_filters( $hook, $venue, 10, $context );
 
-		$this->assertSame( array( 'venue', 'tour', 'artist_history' ), array_keys( $sections ) );
+		$this->assertSame( array( 'tour', 'venue', 'artist_history' ), array_keys( $sections ) );
 		$this->assertSame( $venue['venue'], $sections['venue'] );
 		$this->assertStringContainsString( 'event-prose--tour', $sections['tour'] );
 		$this->assertStringContainsString( 'Upcoming &lt;Show&gt;</a> (2027-01-01)', $sections['tour'] );
