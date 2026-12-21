@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.59.7] - 2026-12-21
+
+### Changed
+- route cross-site storage through owner contracts
+
 ## [2.59.6] - 2026-12-21
 
 ### Changed
