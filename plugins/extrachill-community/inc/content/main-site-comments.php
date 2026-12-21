@@ -52,49 +52,9 @@ function extrachill_community_get_user_network_comments( $user_id, $blog_ids = n
 	$comments = array();
 
 	foreach ( $blog_ids as $blog_id ) {
-		if ( $blog_id <= 0 ) {
-			continue;
-		}
-
-		switch_to_blog( $blog_id );
-		try {
-			$user_comments = get_comments(
-				array(
-					'user_id' => $user_id,
-					'status'  => 'approve',
-					'type'    => 'comment',
-					'order'   => 'DESC',
-					'orderby' => 'comment_date_gmt',
-				)
-			);
-
-			foreach ( (array) $user_comments as $comment ) {
-				if ( ! $comment instanceof WP_Comment ) {
-					continue;
-				}
-				$post = get_post( (int) $comment->comment_post_ID );
-				if ( ! $post ) {
-					continue;
-				}
-				$post_permalink = (string) get_permalink( $post->ID );
-				$comments[]     = array(
-					'blog_id'           => $blog_id,
-					'comment_ID'        => $comment->comment_ID,
-					'post_id'           => (int) $post->ID,
-					'post_type'         => (string) $post->post_type,
-					'post_permalink'    => $post_permalink,
-					'comment_permalink' => $post_permalink . '#comment-' . $comment->comment_ID,
-					'post_title'        => $post->post_title,
-					'comment_date_gmt'  => $comment->comment_date_gmt,
-					'comment_content'   => $comment->comment_content,
-					'author_id'         => $comment->user_id,
-					'author_name'       => get_the_author_meta( 'display_name', (int) $comment->user_id ),
-					'author_avatar'     => get_avatar_url( $comment->user_id, array( 'size' => 80 ) ),
-					'upvote_count'      => 0,
-				);
-			}
-		} finally {
-			restore_current_blog();
+		foreach ( ec_site_user_comments( $blog_id, $user_id ) as $comment ) {
+			$comment['upvote_count'] = 0;
+			$comments[]              = $comment;
 		}
 	}
 
@@ -216,20 +176,7 @@ function get_user_main_site_comment_count( $user_id ) {
 		return 0;
 	}
 
-	switch_to_blog( $main_blog_id );
-	try {
-		$count = get_comments(
-			array(
-				'user_id' => $user_id,
-				'count'   => true,
-				'status'  => 'approve',
-			)
-		);
-	} finally {
-		restore_current_blog();
-	}
-
-	return intval( $count );
+	return ec_site_user_comment_count( (int) $main_blog_id, $user_id );
 }
 
 /**

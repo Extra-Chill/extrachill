@@ -16,14 +16,6 @@ namespace {
 		public function get_width() { return $GLOBALS['test_product_dims'][ $this->id ]['width'] ?? ''; }
 		public function get_height() { return $GLOBALS['test_product_dims'][ $this->id ]['height'] ?? ''; }
 	}; }
-	function ec_with_blog( int $blog_id, callable $callback ) {
-		switch_to_blog( $blog_id );
-		try {
-			return $callback();
-		} finally {
-			restore_current_blog();
-		}
-	}
 	require_once dirname( __DIR__, 2 ) . '/extrachill-artist-platform/contract.php';
 	// Reuse existing suite WordPress doubles when this file runs alone.
 	require_once __DIR__ . '/SellerCommerceTest.php';

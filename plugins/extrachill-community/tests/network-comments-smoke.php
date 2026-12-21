@@ -11,6 +11,13 @@
 
 define( 'ABSPATH', __DIR__ );
 
+function get_site_option( $key, $default = false ) {
+	return $default;
+}
+
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/blog-ids.php';
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/site-content.php';
+
 class WP_Comment {
 	public function __construct( array $data ) {
 		foreach ( $data as $key => $value ) {
@@ -44,11 +51,18 @@ $GLOBALS['_hosts'] = array(
 );
 
 function add_filter() {}
+function add_action() {}
+function count_user_posts( $id, $type, $public_only ) {
+	return 1 === current_blog() && 42 === $id && 'post' === $type && $public_only ? 5 : 0;
+}
 function ec_users_get_comment_activity_blog_ids() {
 	return $GLOBALS['_hosting_blogs'];
 }
 function ec_get_blog_id( $key ) {
 	return 'main' === $key ? 1 : 0;
+}
+function get_current_blog_id() {
+	return current_blog();
 }
 function current_blog() {
 	return end( $GLOBALS['_blog_stack'] );
@@ -61,7 +75,8 @@ function restore_current_blog() {
 }
 function get_comments( $args ) {
 	$GLOBALS['_query_args'][ current_blog() ] = $args;
-	return $GLOBALS['_comments'][ current_blog() ] ?? array();
+	$comments = $GLOBALS['_comments'][ current_blog() ] ?? array();
+	return empty( $args['count'] ) ? $comments : count( $comments );
 }
 function get_post( $id ) {
 	return $GLOBALS['_posts'][ current_blog() ][ $id ] ?? null;
@@ -89,6 +104,7 @@ function set_query_var( $key, $value ) {
 function locate_template() {}
 
 require __DIR__ . '/../inc/content/main-site-comments.php';
+require __DIR__ . '/../inc/user-profiles/custom-user-profile.php';
 
 $failures = 0;
 
@@ -126,6 +142,10 @@ check( 'explicit blog list narrows the query', array( 7 ) === array_keys( $GLOBA
 $html = display_main_site_comments_for_user( 42 );
 check( 'legacy wrapper renders the network feed', 2 === count( $GLOBALS['_rendered'] ) && str_contains( $html, 'Comments Feed for' ) );
 check( 'legacy wrapper renders event comments too', '71' === $GLOBALS['_rendered'][0]['comment_ID'] );
+
+check( 'profile count reads only the main site, including approved comments of any type', 2 === get_user_main_site_comment_count( 42 ) && ! isset( $GLOBALS['_query_args'][1]['type'] ) );
+check( 'article count reads public core posts on main', 5 === extrachill_get_main_site_post_count( 42 ) );
+check( 'counts restore caller context', array( 3 ) === $GLOBALS['_blog_stack'] );
 
 $GLOBALS['_hosting_blogs'] = array();
 check( 'no hosting sites reports configuration', str_contains( extrachill_community_display_network_comments_for_user( 42 ), 'Comment sites not configured.' ) );

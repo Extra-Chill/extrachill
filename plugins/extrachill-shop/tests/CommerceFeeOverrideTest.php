@@ -209,6 +209,20 @@ final class CommerceFeeOverrideTest extends TestCase {
 		}
 	}
 
+	public function test_event_validation_uses_the_events_blog_not_a_colliding_shop_post(): void {
+		$GLOBALS['test_post_types_by_blog'] = array(
+			3 => array( self::EVENT => 'product', 202 => 'data_machine_events' ),
+			7 => array( self::EVENT => 'data_machine_events', 202 => 'post' ),
+		);
+		try {
+			$this->assertTrue( extrachill_shop_fee_override_target_exists( array( 'scope' => 'event', 'target' => self::EVENT ) ) );
+			$this->assertSame( 'event_not_found', extrachill_shop_fee_override_target_exists( array( 'scope' => 'event', 'target' => 202 ) )->get_error_code() );
+			$this->assertSame( array(), $GLOBALS['test_blog_stack'] );
+		} finally {
+			unset( $GLOBALS['test_post_types_by_blog'] );
+		}
+	}
+
 	public function test_set_get_and_clear_an_event_override(): void {
 		$result = extrachill_shop_ability_set_fee_override( array( 'scope' => 'event', 'event_id' => self::EVENT, 'fees' => self::ZERO ) );
 		$this->assertSame( 'event', $result['scope'] );

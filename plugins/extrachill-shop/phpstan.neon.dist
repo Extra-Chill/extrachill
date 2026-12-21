@@ -2,9 +2,9 @@
 parameters:
 	scanFiles:
 		- ../extrachill-artist-platform/contract.php
+		- ../extrachill-events/contract.php
 		- ../extrachill-network/inc/core/blog-ids.php
 		- ../extrachill-network/inc/commerce/auth/bootstrap.php
 		- ../extrachill-network/inc/commerce/fee-settings.php
 		- ../extrachill-network/inc/commerce/currency.php
 		- ../extrachill-network/inc/core/mail.php
-		- ../extrachill-network/inc/core/blog-ids.php

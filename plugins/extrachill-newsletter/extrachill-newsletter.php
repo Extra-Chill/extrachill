@@ -43,6 +43,8 @@ function is_newsletter_site() {
 	return $newsletter_blog_id && get_current_blog_id() === $newsletter_blog_id;
 }
 
+require_once __DIR__ . '/contract.php';
+
 // Core functionality (network-wide)
 require_once EXTRACHILL_NEWSLETTER_INC_DIR . 'core/assets.php';
 require_once EXTRACHILL_NEWSLETTER_INC_DIR . 'core/sendy-api.php';

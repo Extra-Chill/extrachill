@@ -920,3 +920,18 @@ if ( ! function_exists( 'extrachill_events_contract_artist_slug_matches' ) ) {
 		} ) : array();
 	}
 }
+
+if ( ! function_exists( 'extrachill_events_event_exists' ) ) {
+	/**
+	 * Check for an Events record regardless of publication status.
+	 *
+	 * @param int $event_id Events post ID.
+	 */
+	function extrachill_events_event_exists( int $event_id ): bool {
+		$blog_id = (int) ec_get_blog_id( 'events' );
+		return $blog_id > 0 && $event_id > 0 && ec_with_blog(
+			$blog_id,
+			static fn(): bool => 'data_machine_events' === get_post_type( $event_id )
+		);
+	}
+}

@@ -154,6 +154,11 @@ Artist reads run under `extrachill_artist_contract_run()`, backed by `ec_with_bl
 ## The Community contract: `extrachill-community/contract.php`
 
 The loader registers this contract as `community`. `ec_community_has_published_contribution()` checks for a published bbPress topic or reply by a given user in a UTC observation window (inclusive start, exclusive end). It returns a boolean and keeps the Community query and its blog context out of the Analytics signup-cohort report.
+## Community and Newsletter contracts
+
+- `extrachill_community_published_forum_source()` reads standard published post fields on Community, including bbPress content, for callers that have already authorized the source. A closed topic is not `publish`. `extrachill_community_member_title()` reads Community's custom member title from network-wide usermeta without switching.
+- `extrachill_newsletter_get_recent_snapshot()` serves the network snapshot and rebuilds it on the owner site on a cache miss. `extrachill_newsletter_get_operation_campaign_record()` validates the operation's identity and returns only the record and effect state needed for replay and reconciliation. Creating drafts and invoking Sendy require Newsletter's real runtime; the authorized worker dispatches that step to the owner via a short-lived, signed REST handoff instead of registering the post type on the worker.
+- Shop validates event IDs with `extrachill_events_event_exists()` on Events. Drafts and other non-public event statuses are accepted for fee setup.
 
 ## Adding a contract
 

@@ -7,6 +7,9 @@
 
 define( 'ABSPATH', __DIR__ );
 
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/blog-ids.php';
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/site-content.php';
+
 final class WP_Error {
 	private $code;
 	private $message;
@@ -104,7 +107,7 @@ function wp_generate_password( $length = 12, $special_chars = true, $extra_speci
 	return str_repeat( 's', $length );
 }
 function ec_get_blog_id( $key ) {
-	return 'newsletter' === $key ? 9 : null;
+	return array( 'newsletter' => 9, 'community' => 2 )[ $key ] ?? null;
 }
 function get_site_option( $key, $default = false ) {
 	return $GLOBALS['newsletter_test']['site_options'][ $key ] ?? $default;
@@ -119,6 +122,32 @@ function add_site_option( $key, $value ) {
 function update_site_option( $key, $value ) {
 	$GLOBALS['newsletter_test']['site_options'][ $key ] = $value;
 	return true;
+}
+function wp_salt( $scheme ) {
+	return 'newsletter-owner-smoke-only:' . $scheme;
+}
+class WP_REST_Request {
+	public function __construct( private array $json ) {}
+	public function get_json_params(): array {
+		return $this->json;
+	}
+}
+function ec_cross_site_rest_request( $site, $method, $path, $args ) {
+	if ( ! apply_filters( 'ec_cross_site_use_http_loopback', false, $site, $method, $path, $args ) ) {
+		throw new RuntimeException( 'Expected owner HTTP dispatch.' );
+	}
+	if ( ! empty( $GLOBALS['newsletter_test']['lose_owner_response'] ) ) {
+		return new WP_Error( 'cross_site_timeout', 'Timed out' );
+	}
+	// Stand in for a separate request with its own plugin registration.
+	switch_to_blog( 9 );
+	create_newsletter_post_type();
+	try {
+		return extrachill_newsletter_receive_delegated_campaign( new WP_REST_Request( $args['body'] ) );
+	} finally {
+		unregister_post_type( 'newsletter' );
+		restore_current_blog();
+	}
 }
 function switch_to_blog( $blog_id ) {
 	$GLOBALS['newsletter_test']['blog_stack'][] = $GLOBALS['newsletter_test']['blog_id'];
@@ -245,6 +274,8 @@ function extrachill_newsletter_ability_push_campaign( $input ) {
 	);
 }
 
+require_once dirname( __DIR__, 2 ) . '/extrachill-network/inc/core/signed-token.php';
+require_once dirname( __DIR__, 2 ) . '/extrachill-community/contract.php';
 require_once __DIR__ . '/support/delegated-campaign-owner-bootstrap.php';
 require_once dirname( __DIR__ ) . '/inc/core/delegated-campaign.php';
 
@@ -364,6 +395,24 @@ add_filter(
 	}
 );
 $assert( 7 === get_current_blog_id() && ! post_type_exists( 'newsletter' ), 'delegated execution starts without Newsletter globals on the Events site' );
+$GLOBALS['newsletter_test']['posts'][2][901] = (object) array(
+	'post_type'    => 'topic',
+	'post_status'  => 'publish',
+	'post_title'   => 'Community topic',
+	'post_content' => 'Approved Community content',
+	'post_excerpt' => '',
+);
+$community_source = extrachill_newsletter_get_delegated_campaign_source( array( 'site_id' => 2, 'post_id' => 901 ) );
+$assert( 'Approved Community content' === ( $community_source['content'] ?? null ) && 7 === get_current_blog_id(), 'Community source uses its contract and not the colliding Events post' );
+switch_to_blog( 9 );
+$assert( is_wp_error( extrachill_newsletter_receive_delegated_campaign( new WP_REST_Request( array( 'token' => 'untrusted' ) ) ) ), 'owner endpoint rejects an unsigned request even on Newsletter' );
+$assert( null === extrachill_newsletter_delegated_dispatch_claims( new WP_REST_Request( array() ) ), 'owner handoff requires a token' );
+$assert( null === extrachill_newsletter_delegated_dispatch_claims( new WP_REST_Request( array( 'token' => array( 'untrusted' ) ) ) ), 'owner handoff rejects a non-string token' );
+restore_current_blog();
+$GLOBALS['newsletter_test']['lose_owner_response'] = true;
+$lost_response = extrachill_newsletter_execute_delegated_campaign( $input );
+$assert( 'newsletter_campaign_reconciliation_required' === $lost_response['error_code'], 'a lost owner response is not reported as safe to retry' );
+unset( $GLOBALS['newsletter_test']['lose_owner_response'] );
 $result = extrachill_newsletter_execute_delegated_campaign( $input );
 $assert( 'executed' === $result['status'], 'published canonical source executes' );
 $assert( 1001 === $result['record']['newsletter_post_id'], 'execution returns the Newsletter-owned draft reference' );
