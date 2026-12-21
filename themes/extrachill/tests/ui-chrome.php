@@ -124,6 +124,8 @@ ui_test_require( array( 'backToTopVisible' => false ) === ui_test_context( $butt
 ui_test_require( str_contains( $button, 'data-wp-init="callbacks.updateBackToTop"' ) && str_contains( $button, 'data-wp-on-async-window--scroll="callbacks.updateBackToTop"' ), 'Visibility follows scroll from hydration on.' );
 ui_test_require( str_contains( $button, 'data-wp-class--is-visible="context.backToTopVisible"' ) && str_contains( $button, 'data-wp-bind--aria-hidden="state.isBackToTopHidden"' ) && str_contains( $button, 'data-wp-bind--tabindex="state.backToTopTabIndex"' ) && str_contains( $button, 'data-wp-on--click="actions.scrollToTop"' ), 'The button binds visibility, ARIA and tabindex and scrolls on click.' );
 
+ui_test_require( str_contains( $button, 'data-ec-track="back-to-top"' ) && str_contains( $button, 'data-ec-track-placement="floating"' ), 'Clicks are tracked as a back-to-top cta_click.' );
+
 $state                      = $GLOBALS['ui_test_state']['extrachill/ui'];
 $GLOBALS['ui_test_context'] = array( 'backToTopVisible' => false );
 ui_test_require( true === $state['isBackToTopHidden']() && '-1' === $state['backToTopTabIndex'](), 'Derived state hides the button until scrolled.' );
