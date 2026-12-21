@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.34.4] - 2026-12-21
+
+### Fixed
+- align sitemap health assignments
+
 ## [0.34.3] - 2026-12-21
 
 ### Fixed
