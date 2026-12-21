@@ -50,6 +50,11 @@ function ec_default_site_contracts(): array {
 			'file'   => 'contract.php',
 			'routes' => defined( 'EXTRACHILL_EVENTS_CONTRACT_ROUTES' ) ? EXTRACHILL_EVENTS_CONTRACT_ROUTES : array(),
 		),
+		'booking'    => array(
+			'plugin' => 'extrachill-booking',
+			'file'   => 'contract.php',
+			'routes' => array(),
+		),
 		'main'       => array(
 			'plugin' => 'extrachill-blog',
 			'file'   => 'contract.php',

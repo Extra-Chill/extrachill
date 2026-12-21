@@ -93,8 +93,8 @@ if ( $ticket_sales_mode ) {
 			array_filter( $artist_sellers, static fn( array $seller ): bool => (int) $seller['id'] !== $artist_sales['id'] )
 		)
 	);
-	$context_id = wp_unique_id( 'ec-venue-settings-context-' );
-	$context    = array(
+	$context_id             = wp_unique_id( 'ec-venue-settings-context-' );
+	$context                = array(
 		'artist_sales'     => $artist_sales,
 		'shop_manager_url' => function_exists( 'ec_get_shop_manager_url' ) ? (string) ec_get_shop_manager_url(
 			array(
@@ -176,11 +176,11 @@ if ( ! $promoter_mode && $is_admin ) {
 }
 
 foreach ( $managed_venues as &$venue ) {
-	$venue_id             = (int) $venue['id'];
-	$venue_term           = get_term( $venue_id, 'venue' );
-	$archive_url          = $venue_term instanceof WP_Term ? get_term_link( $venue_term ) : '';
-	$venue['can_access']  = user_can( $user_id, 'ec_access_venue', $venue_id ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Term-scoped meta capability mapped by TeamCapabilities.
-	$venue['can_manage']  = user_can( $user_id, 'ec_manage_venue_members', $venue_id ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Term-scoped meta capability mapped by TeamCapabilities.
+	$venue_id            = (int) $venue['id'];
+	$venue_term          = get_term( $venue_id, 'venue' );
+	$archive_url         = $venue_term instanceof WP_Term ? get_term_link( $venue_term ) : '';
+	$venue['can_access'] = user_can( $user_id, 'ec_access_venue', $venue_id ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Term-scoped meta capability mapped by TeamCapabilities.
+	$venue['can_manage'] = user_can( $user_id, 'ec_manage_venue_members', $venue_id ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Term-scoped meta capability mapped by TeamCapabilities.
 
 	// Door staff work the door without the rest of Venue Settings (extrachill#2398).
 	$venue['can_work_door'] = user_can( $user_id, 'ec_work_venue_door', $venue_id ); // phpcs:ignore WordPress.WP.Capabilities.Unknown -- Term-scoped meta capability mapped by TeamCapabilities.

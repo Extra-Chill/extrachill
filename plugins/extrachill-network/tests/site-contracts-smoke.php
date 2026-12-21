@@ -62,6 +62,12 @@ if ( false === $community_real ) {
 	exit( 1 );
 }
 
+$ec_booking_dir = realpath( dirname( __DIR__, 2 ) . '/extrachill-booking' );
+if ( false === $ec_booking_dir || ! is_file( $ec_booking_dir . '/contract.php' ) ) {
+	fwrite( STDERR, "Booking contract not found.\n" );
+	exit( 1 );
+}
+
 $ec_blog_dir = realpath( dirname( __DIR__, 2 ) . '/extrachill-blog' );
 if ( false === $ec_blog_dir || ! is_file( $ec_blog_dir . '/contract.php' ) ) {
 	fwrite( STDERR, "extrachill-blog/contract.php not found next to extrachill-network.\n" );
@@ -80,9 +86,12 @@ $ec_link_pages_dir = dirname( __DIR__, 2 ) . '/extrachill-link-pages';
 $ec_network_dir = dirname( __DIR__ );
 symlink( $ec_network_dir, $ec_plugin_dir . '/extrachill-network' );
 symlink( $ec_link_pages_dir, $ec_plugin_dir . '/extrachill-link-pages' );
+symlink( $ec_booking_dir, $ec_plugin_dir . '/extrachill-booking' );
 symlink( $ec_blog_dir, $ec_plugin_dir . '/extrachill-blog' );
 register_shutdown_function(
 	static function () use ( $ec_plugin_dir ) {
+		@unlink( $ec_plugin_dir . '/extrachill-blog' );
+		@unlink( $ec_plugin_dir . '/extrachill-booking' );
 		@unlink( $ec_plugin_dir . '/extrachill-events' );
 		@unlink( $ec_plugin_dir . '/extrachill-artist-platform' );
 		@unlink( $ec_plugin_dir . '/extrachill-shop' );
@@ -90,7 +99,6 @@ register_shutdown_function(
 		@unlink( $ec_plugin_dir . '/extrachill-community' );
 		@unlink( $ec_plugin_dir . '/extrachill-network' );
 		@unlink( $ec_plugin_dir . '/extrachill-link-pages' );
-		@unlink( $ec_plugin_dir . '/extrachill-blog' );
 		@array_map( 'unlink', glob( $ec_plugin_dir . '/copy/*' ) ?: array() );
 		@rmdir( $ec_plugin_dir . '/copy' );
 		@rmdir( $ec_plugin_dir );
@@ -147,6 +155,18 @@ function restore_current_blog() {
 	return true;
 }
 
+function get_site( $id ) {
+	return in_array( $id, array( 1, 4, 7 ), true ) ? (object) array( 'blog_id' => $id ) : null;
+}
+function wp_next_scheduled( $hook, $args ) {
+	return $GLOBALS['ec_sc_cron'][ get_current_blog_id() ][ $hook ][ json_encode( $args ) ] ?? false;
+}
+function wp_schedule_single_event( $time, $hook, $args ) {
+	++$GLOBALS['ec_sc_cron_writes'];
+	$GLOBALS['ec_sc_cron'][ get_current_blog_id() ][ $hook ][ json_encode( $args ) ] = $time;
+	return true;
+}
+
 // ---- Core doubles used by the Events contract.
 class WP_Term {
 	public $term_id;
@@ -154,6 +174,7 @@ class WP_Term {
 	public $slug;
 	public $parent;
 	public $taxonomy;
+	public $count;
 	public function __construct( array $data ) {
 		foreach ( $data as $key => $value ) {
 			$this->$key = $value;
@@ -193,12 +214,17 @@ function ec_sc_term( $term_id ) {
 			'slug'     => $row[1],
 			'parent'   => $row[2],
 			'taxonomy' => $row[3],
+			'count'    => $row[4] ?? 0,
 		)
 	);
 }
 function get_term( $term_id, $taxonomy = '' ) {
 	$term = ec_sc_term( $term_id );
 	return ( $term && ( '' === $taxonomy || $term->taxonomy === $taxonomy ) ) ? $term : null;
+}
+function get_terms( $args ) {
+	$terms = array_map( 'ec_sc_term', array_keys( $GLOBALS['ec_sc_terms'][ get_current_blog_id() ] ?? array() ) );
+	return array_values( array_filter( $terms, static fn( $term ) => $args['taxonomy'] === $term->taxonomy && ( ! $args['hide_empty'] || $term->count > 0 ) ) );
 }
 function get_the_terms( $post_id, $taxonomy ) {
 	$ids = $GLOBALS['ec_sc_object_terms'][ get_current_blog_id() ][ (int) $post_id ] ?? array();
@@ -319,8 +345,9 @@ $artist_real = realpath( $ec_artist_dir . '/contract.php' );
 $shop_real   = realpath( $ec_shop_dir . '/contract.php' );
 $network_real = realpath( $ec_network_dir . '/contract.php' );
 $link_pages_real = realpath( $ec_link_pages_dir . '/contract.php' );
+$booking_real = realpath( $ec_booking_dir . '/contract.php' );
 $blog_real   = realpath( $ec_blog_dir . '/contract.php' );
-$expected    = array( 'artist' => $artist_real, 'events' => $contract_real, 'main' => $blog_real, 'network' => $network_real, 'link_pages' => $link_pages_real, 'community' => $community_real, 'shop' => $shop_real, 'wire' => $wire_real );
+$expected    = array( 'artist' => $artist_real, 'events' => $contract_real, 'booking' => $booking_real, 'main' => $blog_real, 'network' => $network_real, 'link_pages' => $link_pages_real, 'community' => $community_real, 'shop' => $shop_real, 'wire' => $wire_real );
 
 // Measure CPU time for the first include and load; runner scheduling is not boot work.
 function ec_sc_cpu_us(): int {
@@ -468,6 +495,7 @@ ec_sc_check(
 	array( 'id' => 55, 'name' => 'The Room', 'link' => 'https://events.extrachill.com/shows/venue/the-room/', 'avatar_url' => '' ) === extrachill_events_public_venue( 55 ),
 	'Public venue uses the Events term and permalink structure, not the caller’s.'
 );
+ec_sc_check( array( 'name' => 'The Room', 'url' => 'https://events.extrachill.com/shows/venue/the-room/' ) === extrachill_events_claim_subject( 'venue', 55 ), 'Claim subject reads the canonical venue, not a colliding caller term.' );
 $GLOBALS['ec_sc_permalink_structure'] = '';
 ec_sc_check( 'https://events.extrachill.com/?venue=the-room' === extrachill_events_public_venue( 55 )['link'], 'Public venue honours plain permalinks.' );
 ec_sc_check( null === extrachill_events_public_venue( 50 ), 'Public venue rejects a term from another taxonomy.' );
@@ -545,13 +573,14 @@ function get_term_by( $field, $value, $taxonomy ) {
 	}
 	return false;
 }
-function get_term_link( $term, $taxonomy ) {
+function get_term_link( $term, $taxonomy = '' ) {
 	if ( ! is_object( $term ) ) {
 		$term = get_term( $term, $taxonomy );
 		if ( ! $term ) {
 			return new WP_Error();
 		}
 	}
+	$taxonomy = '' !== $taxonomy ? $taxonomy : $term->taxonomy;
 	return 'artist' === $taxonomy ? home_url( '/artist/' . $term->slug ) : home_url( '/shows/' . $taxonomy . '/' . $term->slug . '/' );
 }
 function get_post_meta( $id, $key, $single ) {
@@ -568,8 +597,14 @@ function taxonomy_exists( $taxonomy ) { return 'artist' === $taxonomy; }
 function get_term_meta( $id, $key, $single ) { return 1 === get_current_blog_id() && 12 === $id && '_artist_profile_id' === $key ? '40' : ''; }
 require __DIR__ . '/support/artist-identity-runtime.php';
 require __DIR__ . '/support/artist-contract-memberships.php';
-$GLOBALS['ec_sc_terms'][1][12] = array( 'The Band', 'the-band', 0, 'artist' );
+$GLOBALS['ec_sc_terms'][1][12] = array( 'The Band &amp; Co.', 'the-band', 0, 'artist', 3 );
+$GLOBALS['ec_sc_terms'][1][13] = array( 'One Post', 'one-post', 0, 'artist', 1 );
 switch_to_blog( 7 );
+ec_sc_check( array( 'title' => 'The Band', 'term_id' => '12' ) === ec_artist_booking_profile( 40 ), 'Booking profile preserves raw binding metadata from artist storage.' );
+ec_sc_check( null === ec_artist_booking_profile( 41 ) && null === ec_artist_booking_profile( 42 ), 'Booking profile rejects drafts and non-profile posts.' );
+ec_sc_check( array( 'name' => 'The Band &amp; Co.', 'profile_id' => '40' ) === ec_artist_booking_term( 12 ), 'Booking term reads the canonical artist, not the colliding Events location.' );
+ec_sc_check( null === ec_artist_booking_term( 50 ), 'Booking term does not fall back to an Events artist.' );
+ec_sc_check( array( 12 => 'The Band & Co.' ) === ec_artist_covered_terms( 2 ), 'Covered artists use the main-site count threshold and decode display names.' );
 $identity = ec_get_artist_identity( array( 'profile_id' => 40 ) );
 ec_sc_check( ! empty( $identity['binding_valid'] ) && 'https://artist.extrachill.com?artist_profile=the-band' === $identity['permalink'], 'Identity resolves a reciprocal hub binding and the artist URL off-site.' );
 ec_sc_check( array( 'id' => 40, 'term_id' => 12, 'slug' => 'the-band', 'title' => 'The Band', 'status' => 'publish' ) === ec_artist_binding_read_profile( 40, 4 ), 'Artist binding reads the profile and hub pointer on the artist blog.' );
@@ -609,6 +644,11 @@ $GLOBALS['ec_sc_transients'][4][ $claim_key ] = 'unrelated';
 extrachill_events_invalidate_artist_claim_cache( 50, '' );
 ec_sc_check( ! isset( $GLOBALS['ec_sc_transients'][7][ $claim_key ] ) && 'unrelated' === $GLOBALS['ec_sc_transients'][4][ $claim_key ], 'Claim cache invalidation only deletes the Events transient.' );
 ec_sc_check( 4 === get_current_blog_id(), 'Owner calls restore the Artist caller context.' );
+$stack = $GLOBALS['ec_sc_blog_stack'];
+$GLOBALS['ec_sc_cron_writes'] = 0;
+ec_sc_check( ec_schedule_site_cron_event( 'artist', 'artist_test_hook', array( 12 ) ), 'Cron handoff writes to the owner site.' );
+ec_sc_check( ec_schedule_site_cron_event( 'artist', 'artist_test_hook', array( 12 ) ), 'An identical pending handoff succeeds.' );
+ec_sc_check( isset( $GLOBALS['ec_sc_cron'][4]['artist_test_hook'] ) && 1 === $GLOBALS['ec_sc_cron_writes'] && $stack === $GLOBALS['ec_sc_blog_stack'], 'Cron handoff coalesces duplicates and restores context.' );
 
 if ( $ec_sc_failures > 0 ) {
 	echo "{$ec_sc_failures} site contract check(s) failed.\n";

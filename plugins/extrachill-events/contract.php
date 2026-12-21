@@ -821,3 +821,102 @@ if ( ! function_exists( 'extrachill_events_invalidate_artist_claim_cache' ) ) {
 		}
 	}
 }
+
+if ( ! function_exists( 'extrachill_events_claim_subject' ) ) {
+	/**
+	 * Resolve the public label and URL of a venue or promoter claim subject.
+	 *
+	 * @param string $taxonomy Venue or promoter taxonomy.
+	 * @param int    $term_id  Events term ID.
+	 * @return array{name:string,url:string}
+	 */
+	function extrachill_events_claim_subject( string $taxonomy, int $term_id ): array {
+		$empty = array(
+			'name' => '',
+			'url'  => '',
+		);
+		if ( $term_id < 1 || ! in_array( $taxonomy, array( 'venue', 'promoter' ), true ) ) {
+			return $empty;
+		}
+		return extrachill_events_contract_run(
+			static function () use ( $taxonomy, $term_id, $empty ): array {
+				$term = get_term( $term_id, $taxonomy );
+				if ( ! $term || is_wp_error( $term ) ) {
+					return $empty;
+				}
+				$link = get_term_link( $term );
+				return array(
+					'name' => (string) $term->name,
+					'url'  => is_wp_error( $link ) ? '' : $link,
+				);
+			}
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_canonical_locations' ) ) {
+	/**
+	 * Read canonical Events locations as plain projections.
+	 *
+	 * @param array $input Ability query fields.
+	 * @param int   $blog_id Canonical Events site ID.
+	 * @return array|WP_Error
+	 */
+	function extrachill_events_canonical_locations( array $input, int $blog_id ): array|WP_Error {
+		if ( $blog_id < 1 ) {
+			return new WP_Error( 'events_site_unavailable', __( 'The canonical Events site is unavailable.', 'extrachill-events' ), array( 'status' => 500 ) );
+		}
+		foreach ( array( 'mode', 'search', 'slug' ) as $field ) {
+			if ( isset( $input[ $field ] ) && ! is_string( $input[ $field ] ) ) {
+				return new WP_Error( 'invalid_location_input', __( 'Location query fields must be strings.', 'extrachill-events' ), array( 'status' => 400 ) );
+			}
+		}
+		require_once __DIR__ . '/inc/core/contract-public-entities.php';
+		return extrachill_events_contract_run( static fn() => extrachill_events_read_locations( $input ), $blog_id );
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_canonical_public_entity_projections' ) ) {
+	/**
+	 * Read canonical Events public entity projections as plain projections.
+	 *
+	 * @param array $input Ability query fields.
+	 * @param int   $blog_id Canonical Events site ID.
+	 * @return array|WP_Error
+	 */
+	function extrachill_events_canonical_public_entity_projections( array $input, int $blog_id ): array|WP_Error {
+		if ( $blog_id < 1 ) {
+			return new WP_Error( 'events_site_unavailable', __( 'The canonical Events site is unavailable.', 'extrachill-events' ), array( 'status' => 500 ) );
+		}
+		if ( ! isset( $input['items'] ) || ! is_array( $input['items'] ) ) {
+			return new WP_Error( 'invalid_projection_items', __( 'Projection items are required.', 'extrachill-events' ), array( 'status' => 400 ) );
+		}
+		foreach ( $input['items'] as $item ) {
+			if ( ! is_array( $item ) || ! in_array( $item['entity_type'] ?? null, array( 'venue', 'location', 'local_scene_digest' ), true ) || ! is_string( $item['slug'] ?? null ) || '' === $item['slug'] ) {
+				return new WP_Error( 'invalid_projection_items', __( 'Projection items require an entity type and slug.', 'extrachill-events' ), array( 'status' => 400 ) );
+			}
+		}
+		require_once __DIR__ . '/inc/core/contract-public-entities.php';
+		return extrachill_events_contract_run( static fn() => extrachill_events_read_public_entity_projections( $input ), $blog_id );
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_artist_term' ) ) {
+	/** Read one Events artist without leaking a term object across sites. */
+	function extrachill_events_contract_artist_term( int $id ) {
+		return $id > 0 ? extrachill_events_contract_run( static function () use ( $id ) {
+			require_once __DIR__ . '/inc/core/contract-artist-terms.php';
+			return extrachill_events_read_artist_term( $id );
+		} ) : null;
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_contract_artist_slug_matches' ) ) {
+	/** Read at most two exact-slug Events artists. */
+	function extrachill_events_contract_artist_slug_matches( string $slug ) {
+		return '' !== $slug ? extrachill_events_contract_run( static function () use ( $slug ) {
+			require_once __DIR__ . '/inc/core/contract-artist-terms.php';
+			return extrachill_events_read_artist_slug_matches( $slug );
+		} ) : array();
+	}
+}

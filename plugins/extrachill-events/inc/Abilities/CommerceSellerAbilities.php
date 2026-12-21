@@ -177,25 +177,25 @@ class CommerceSellerAbilities {
 		}
 
 		$events_blog_id = function_exists( 'ec_get_blog_id' ) ? absint( ec_get_blog_id( 'events' ) ) : 0;
-		$switched       = $events_blog_id > 0 && get_current_blog_id() !== $events_blog_id;
-		if ( $switched ) {
-			switch_to_blog( $events_blog_id );
+		if ( $events_blog_id > 0 && get_current_blog_id() !== $events_blog_id ) {
+			$result = ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/get-commerce-seller/run', array(
+				'target_runtime' => true,
+				'query'          => array( 'input' => $input ),
+			) );
+			if ( is_string( $result ) ) {
+				return new \WP_Error( 'events_runtime_invalid_response', __( 'The Events site returned an invalid response.', 'extrachill-events' ), array( 'status' => 502 ) );
+			}
+			return $result;
 		}
 
-		try {
-			if ( '' !== $slug ) {
-				$term = get_term_by( 'slug', $slug, $type );
-				if ( ! is_object( $term ) || empty( $term->term_id ) ) {
-					return new \WP_Error( 'commerce_seller_not_found', __( 'Seller not found.', 'extrachill-events' ), array( 'status' => 404 ) );
-				}
-				$id = (int) $term->term_id;
+		if ( '' !== $slug ) {
+			$term = get_term_by( 'slug', $slug, $type );
+			if ( ! is_object( $term ) || empty( $term->term_id ) ) {
+				return new \WP_Error( 'commerce_seller_not_found', __( 'Seller not found.', 'extrachill-events' ), array( 'status' => 404 ) );
 			}
-			return $this->resolve( $type, $id, get_current_user_id() );
-		} finally {
-			if ( $switched ) {
-				restore_current_blog();
-			}
+			$id = (int) $term->term_id;
 		}
+		return $this->resolve( $type, $id, get_current_user_id() );
 	}
 
 	/**
@@ -210,49 +210,46 @@ class CommerceSellerAbilities {
 		}
 
 		$events_blog_id = function_exists( 'ec_get_blog_id' ) ? absint( ec_get_blog_id( 'events' ) ) : 0;
-		$switched       = $events_blog_id > 0 && get_current_blog_id() !== $events_blog_id;
-		if ( $switched ) {
-			switch_to_blog( $events_blog_id );
+		if ( $events_blog_id > 0 && get_current_blog_id() !== $events_blog_id ) {
+			$result = ec_cross_site_rest_request( 'events', 'GET', '/wp-abilities/v1/abilities/extrachill/list-commerce-sellers/run', array( 'target_runtime' => true ) );
+			if ( is_string( $result ) ) {
+				return new \WP_Error( 'events_runtime_invalid_response', __( 'The Events site returned an invalid response.', 'extrachill-events' ), array( 'status' => 502 ) );
+			}
+			return $result;
 		}
 
-		try {
-			$user_id   = get_current_user_id();
-			$venue_ids = ( new VenueMembershipRepository() )->list_active_venue_ids_for_user( $user_id );
-			if ( is_wp_error( $venue_ids ) ) {
-				return $venue_ids;
-			}
-			$memberships = $this->promoters ? $this->promoters->list_active_memberships_for_user( $user_id ) : array();
-			if ( is_wp_error( $memberships ) ) {
-				return $memberships;
-			}
-			$candidates = array(
-				'venue'    => $venue_ids,
-				'promoter' => array_column( $memberships, 'promoter_term_id' ),
-			);
-			$sellers    = array();
-			foreach ( $candidates as $type => $ids ) {
-				foreach ( array_unique( $ids ) as $id ) {
-					$seller = $this->resolve( $type, (int) $id, $user_id );
-					if ( is_wp_error( $seller ) ) {
-						if ( 'commerce_seller_not_found' === $seller->get_error_code() ) {
-							continue;
-						}
-						return $seller;
+		$user_id   = get_current_user_id();
+		$venue_ids = ( new VenueMembershipRepository() )->list_active_venue_ids_for_user( $user_id );
+		if ( is_wp_error( $venue_ids ) ) {
+			return $venue_ids;
+		}
+		$memberships = $this->promoters ? $this->promoters->list_active_memberships_for_user( $user_id ) : array();
+		if ( is_wp_error( $memberships ) ) {
+			return $memberships;
+		}
+		$candidates = array(
+			'venue'    => $venue_ids,
+			'promoter' => array_column( $memberships, 'promoter_term_id' ),
+		);
+		$sellers    = array();
+		foreach ( $candidates as $type => $ids ) {
+			foreach ( array_unique( $ids ) as $id ) {
+				$seller = $this->resolve( $type, (int) $id, $user_id );
+				if ( is_wp_error( $seller ) ) {
+					if ( 'commerce_seller_not_found' === $seller->get_error_code() ) {
+						continue;
 					}
-					if ( $seller['can_manage_finances'] ) {
-						$sellers[] = $seller;
-					}
+					return $seller;
+				}
+				if ( $seller['can_manage_finances'] ) {
+					$sellers[] = $seller;
 				}
 			}
-			usort( $sellers, static function ( array $a, array $b ): int {
-				return array( strtolower( $a['name'] ), $a['type'], $a['id'] ) <=> array( strtolower( $b['name'] ), $b['type'], $b['id'] );
-			} );
-			return array( 'sellers' => $sellers );
-		} finally {
-			if ( $switched ) {
-				restore_current_blog();
-			}
 		}
+		usort( $sellers, static function ( array $a, array $b ): int {
+			return array( strtolower( $a['name'] ), $a['type'], $a['id'] ) <=> array( strtolower( $b['name'] ), $b['type'], $b['id'] );
+		} );
+		return array( 'sellers' => $sellers );
 	}
 
 	/**

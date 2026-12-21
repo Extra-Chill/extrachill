@@ -117,6 +117,27 @@ if ( ! function_exists( 'ec_with_blog' ) ) {
 	}
 }
 
+/**
+ * Queue a unique core cron event for execution by the destination runtime.
+ *
+ * @param string $site_key Registered destination site.
+ * @param string $hook Destination runtime hook.
+ * @param list<mixed> $args Positional arguments to the hook.
+ */
+function ec_schedule_site_cron_event( string $site_key, string $hook, array $args ): bool {
+	$blog_id = (int) ec_get_blog_id( $site_key );
+	if ( $blog_id < 1 || '' === $hook || ! get_site( $blog_id ) ) {
+		return false;
+	}
+
+	return ec_with_blog(
+		$blog_id,
+		static function () use ( $hook, $args ): bool {
+			return false !== wp_next_scheduled( $hook, $args ) || true === wp_schedule_single_event( time() + 1, $hook, $args );
+		}
+	);
+}
+
 /** Canonical public Link Pages hostname. */
 function ec_network_link_page_public_host() {
 	return 'extrachill.link';

@@ -17,6 +17,8 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /** Taxonomy anchor, Events authorization and invitation copy for team onboarding. */
+require_once dirname( __DIR__, 2 ) . '/contract.php';
+
 class VenueOnboardingAdapter implements TeamOnboardingAdapter, TeamClaimMessages {
 
 	/** @var array<string, mixed>|\WP_Error|null Organization read under the anchor lock. */
@@ -171,22 +173,7 @@ class VenueOnboardingAdapter implements TeamOnboardingAdapter, TeamClaimMessages
 	 */
 	public function claim_subject( array $claim ): array {
 		$team_id = (int) ( $claim['team_id'] ?? $claim['team_term_id'] ?? 0 );
-		return $this->on_events_blog(
-			function () use ( $team_id ): array {
-				$term = $team_id > 0 ? get_term( $team_id, $this->type ) : null;
-				if ( ! $term || is_wp_error( $term ) ) {
-					return array(
-						'name' => '',
-						'url'  => '',
-					);
-				}
-				$link = get_term_link( $term );
-				return array(
-					'name' => (string) $term->name,
-					'url'  => is_wp_error( $link ) ? '' : (string) $link,
-				);
-			}
-		);
+		return extrachill_events_claim_subject( $this->type, $team_id );
 	}
 
 	/**
@@ -221,15 +208,6 @@ class VenueOnboardingAdapter implements TeamOnboardingAdapter, TeamClaimMessages
 			'cta_label' => __( 'Manage your venue', 'extrachill-events' ),
 			'from_name' => 'Extra Chill Events',
 		);
-	}
-
-	/** Run a term read on the Events blog, where venue terms live. */
-	private function on_events_blog( callable $read ) { // phpcs:ignore Squiz.Commenting.FunctionComment.MissingParamTag -- Private read helper.
-		$blog_id = function_exists( 'ec_get_blog_id' ) ? (int) ec_get_blog_id( 'events' ) : 0;
-		if ( $blog_id < 1 || ! function_exists( 'ec_with_blog' ) ) {
-			return $read();
-		}
-		return ec_with_blog( $blog_id, $read );
 	}
 
 	/** Build the signed accept-route URL for one invitation. */

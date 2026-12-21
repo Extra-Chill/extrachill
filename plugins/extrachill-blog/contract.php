@@ -362,3 +362,41 @@ if ( ! defined( 'EXTRACHILL_BLOG_CONTRACT_FILE' ) ) {
 		return array( 'extra_chill_team', 'extra_chill_pending', 'administrator' );
 	}
 }
+
+if ( ! function_exists( 'ec_blog_roundup_photo' ) ) {
+	/**
+	 * Select a main-site recap photo and record its selection history.
+	 *
+	 * @param mixed  $ref      Attachment ID or 'auto'.
+	 * @param string $location Location term ID or slug.
+	 * @param int[]  $used     Attachments already selected for this roundup.
+	 * @return array
+	 */
+	function ec_blog_roundup_photo( $ref, string $location, array $used ): array {
+		$main = (int) ec_get_blog_id( 'main' );
+		if ( $main < 1 || ( 'auto' !== $ref && ( ! is_numeric( $ref ) || (int) $ref < 1 ) ) ) {
+			return array();
+		}
+		require_once __DIR__ . '/inc/core/contract-roundup-photos.php';
+		return ec_with_blog( $main, static fn() => ec_blog_select_local_roundup_photo( $ref, $location, $used ) );
+	}
+}
+
+if ( ! function_exists( 'ec_blog_roundup_photo_credit_for_content' ) ) {
+	/**
+	 * Extract a photo credit from an editorial recap or attachment metadata.
+	 *
+	 * @param string $content Recap HTML.
+	 * @param array  $meta    Attachment image metadata.
+	 * @param string $author  Fallback credit.
+	 * @return array{photographer_name:string,photographer_instagram:string}
+	 */
+	function ec_blog_roundup_photo_credit_for_content( string $content, array $meta, string $author ): array {
+		require_once __DIR__ . '/inc/core/contract-roundup-photos.php';
+		$credit = ec_blog_roundup_photo_credit( $content, $meta, $author );
+		return array(
+			'photographer_name'      => (string) ( $credit['photographer_name'] ?? '' ),
+			'photographer_instagram' => (string) ( $credit['photographer_instagram'] ?? '' ),
+		);
+	}
+}

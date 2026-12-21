@@ -85,7 +85,7 @@ function switch_to_blog( $id ) { $GLOBALS['ticket_blog_stack'][] = get_current_b
 	$GLOBALS['ticket_blog'] = (int) $id; }
 function restore_current_blog() { $GLOBALS['ticket_blog'] = array_pop( $GLOBALS['ticket_blog_stack'] ); }
 function get_the_terms( $id, $taxonomy ) { return $GLOBALS['ticket_event_terms'][ $id ][ $taxonomy ] ?? false; }
-function extrachill_events_read_artist_mapping_claims( int $local ) {
+function ec_artist_events_mapping_claims( int $local ) {
 	$GLOBALS['ticket_listing_log'][] = array( 'claims', get_current_blog_id(), $local );
 	return $GLOBALS['ticket_artist_claims'][ $local ] ?? array(); }
 function ec_get_artist_identity( array $by ) { return $GLOBALS['ticket_identities'][ $by['term_id'] ] ?? null; }
@@ -323,7 +323,7 @@ final class TicketAbilitiesTest extends \PHPUnit\Framework\TestCase {
 			do_action( 'extrachill_cache_purge_post', 10 );
 			$this->assertSame(
 				array(
-					array( 'claims', 8, 51 ),
+					array( 'claims', 7, 51 ),
 					array( 'delete', 'https://artist.test/band/', 8 ),
 				),
 				$GLOBALS['ticket_listing_log']

@@ -174,9 +174,8 @@ final class BookingConsoleTest extends TestCase {
 		$this->assertStringContainsString( 'has_feature_access( $user_id )', $source );
 		$this->assertStringContainsString( 'has_active_venue_for_user( $user_id )', $source );
 		$this->assertStringContainsString( 'has_active_organization_for_user( $user_id )', $source );
-		$this->assertStringContainsString( 'try {', $source );
-		$this->assertStringContainsString( 'finally {', $source );
-		$this->assertStringContainsString( 'restore_current_blog();', $source );
+		$this->assertStringContainsString( 'booking-workspace-access', $source );
+		$this->assertStringNotContainsString( 'switch_to_blog(', $source );
 		$this->assertStringNotContainsString( 'PromoterWorkspace', $source );
 	}
 

@@ -93,6 +93,7 @@ function ec_cross_site_rest_resolve_route( string $path ): string {
  *                         - 'user_id' => int           Override user ID for auth. Default: current user.
  *                         - 'service_assertion' => array Explicit service_id and scope for HTTP authority.
  *                         - 'target_runtime' => bool Bootstrap the destination's plugins when crossing sites.
+ *                         - 'target_blog_id' => int Dispatch to this site on the current network (HTTP only).
  *                         - 'raw_body' => string Raw upload bytes; supply Content-Type and Content-Disposition in headers.
  *                         - 'rest_response' => bool Include data, status and headers in a success envelope.
  * @return array|string|WP_Error Response data, optional success envelope, or error.
@@ -111,7 +112,8 @@ function ec_cross_site_rest_request( string $site_key, string $method, string $p
 	 * @param string $path      REST path.
 	 * @param array  $args      Request arguments.
 	 */
-	$use_http = isset( $args['service_assertion'] )
+	$use_http = isset( $args['target_blog_id'] )
+		|| isset( $args['service_assertion'] )
 		|| ( ! empty( $args['target_runtime'] ) && (int) get_current_blog_id() !== (int) ec_get_blog_id( $site_key ) )
 		|| (bool) apply_filters( 'ec_cross_site_use_http_loopback', false, $site_key, $method, $path, $args );
 
@@ -329,8 +331,18 @@ function ec_cross_site_rest_request_in_process( string $site_key, string $method
  * @return array|string|WP_Error Response data, optional success envelope, or error.
  */
 function ec_cross_site_rest_request_http( string $site_key, string $method, string $path, array $args = array() ) {
-	$method   = strtoupper( $method );
-	$site_url = ec_get_site_url( $site_key );
+	$method    = strtoupper( $method );
+	$site_path = '';
+	if ( isset( $args['target_blog_id'] ) ) {
+		$site = is_multisite() && is_int( $args['target_blog_id'] ) && $args['target_blog_id'] > 0 ? get_site( $args['target_blog_id'] ) : null;
+		if ( ! $site || get_current_network_id() !== (int) $site->site_id || ! $site->public || $site->archived || $site->spam || $site->deleted || isset( $args['service_assertion'] ) ) {
+			return new WP_Error( 'invalid_blog_id', 'The requested blog is unavailable.', array( 'status' => 400 ) );
+		}
+		$site_url  = 'https://' . $site->domain;
+		$site_path = rtrim( $site->path, '/' );
+	} else {
+		$site_url = ec_get_site_url( $site_key );
+	}
 
 	if ( ! $site_url ) {
 		return new WP_Error(
@@ -353,7 +365,7 @@ function ec_cross_site_rest_request_http( string $site_key, string $method, stri
 	// Build the localhost URL — route through 127.0.0.1 via HTTPS.
 	// `ec_cross_site_rest_resolve_route()` accepts both fully-qualified paths
 	// (`/wp/v2/posts`) and namespace-relative paths (`/community/topics`).
-	$rest_path = '/wp-json' . ec_cross_site_rest_resolve_route( $path );
+	$rest_path = $site_path . '/wp-json' . ec_cross_site_rest_resolve_route( $path );
 
 	// Append query parameters, including ability input for GET and DELETE.
 	if ( ! empty( $args['query'] ) && is_array( $args['query'] ) ) {
@@ -371,7 +383,7 @@ function ec_cross_site_rest_request_http( string $site_key, string $method, stri
 
 	// Auth: determine user ID and build auth headers.
 	$user_id      = $args['user_id'] ?? get_current_user_id();
-	$auth_headers = ec_cross_site_build_auth_headers( $user_id );
+	$auth_headers = isset( $args['target_blog_id'] ) && 0 === $user_id ? array() : ec_cross_site_build_auth_headers( $user_id );
 	$headers      = array_merge( $headers, $auth_headers );
 
 	// Merge any additional headers.
@@ -427,7 +439,7 @@ function ec_cross_site_rest_request_http( string $site_key, string $method, stri
 		'sslverify' => false, // Localhost — skip certificate verification.
 	);
 
-	if ( null !== $confirmation || ! empty( $args['target_runtime'] ) ) {
+	if ( null !== $confirmation || ! empty( $args['target_runtime'] ) || isset( $args['target_blog_id'] ) ) {
 		$request_args['redirection'] = 0;
 	}
 
