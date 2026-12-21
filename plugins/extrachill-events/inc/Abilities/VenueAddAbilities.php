@@ -339,19 +339,24 @@ class VenueAddAbilities {
 	}
 
 	/**
-	 * Find the city pipeline a venue's events belong to (#988).
+	 * Find the city pipeline for a venue (#988, #2541).
 	 *
-	 * The venue's city is the location term most of its events carry. The
-	 * pipeline is the one validateCityPipeline() binds to exactly that
-	 * location; pipelines named "{City} Events" are checked first.
+	 * Prefer the location term most of the venue's events carry. When no
+	 * event location is available, resolve the city from the venue address.
+	 * Pipelines named "{City} Events" are checked first, but must be bound
+	 * to the exact location term.
 	 *
 	 * @param int $venue_term_id Venue term ID.
 	 * @return array{pipeline_id:int,pipeline_name:string,location_term_id:int}|\WP_Error
 	 */
 	public function findCityPipelineForVenue( int $venue_term_id ) {
-		$location_id = $this->venueLocationTermId( $venue_term_id );
+		$location_id  = $this->venueLocationTermId( $venue_term_id );
+		$from_address = $location_id <= 0;
+		if ( $from_address ) {
+			$location_id = $this->venueAddressLocationTermId( $venue_term_id );
+		}
 		if ( $location_id <= 0 ) {
-			return new \WP_Error( 'venue_city_unknown', __( 'This venue has no events with a city yet, so its city pipeline cannot be found. Pick one under Change details.', 'extrachill-events' ), array( 'status' => 409 ) );
+			return new \WP_Error( 'venue_city_unknown', __( 'The city for this venue could not be determined from its events or address. Pick a pipeline under Change details.', 'extrachill-events' ), array( 'status' => 409 ) );
 		}
 
 		$location = get_term( $location_id, 'location' );
@@ -373,8 +378,9 @@ class VenueAddAbilities {
 			}
 		}
 
+		// An address without a matching pipeline still needs manual city selection.
 		return new \WP_Error(
-			'no_city_pipeline',
+			$from_address ? 'venue_city_unknown' : 'no_city_pipeline',
 			/* translators: %s: city name. */
 			sprintf( __( 'No city pipeline imports events for %s yet. Create one, or pick a pipeline under Change details.', 'extrachill-events' ), '' !== $name ? $name : '#' . $location_id ),
 			array( 'status' => 409 )
@@ -534,6 +540,37 @@ class VenueAddAbilities {
 				$venue_term_id
 			)
 		);
+	}
+
+	/** Resolve one existing city term from the venue address, or 0. */
+	private function venueAddressLocationTermId( int $venue_term_id ): int {
+		if ( $venue_term_id <= 0 ) {
+			return 0;
+		}
+
+		$city = trim( (string) get_term_meta( $venue_term_id, '_venue_city', true ) );
+		if ( '' === $city ) {
+			return 0;
+		}
+
+		$terms = get_terms(
+			array(
+				'taxonomy'   => 'location',
+				'name'       => $city,
+				'hide_empty' => false,
+			)
+		);
+		if ( ! is_array( $terms ) || empty( $terms ) ) {
+			return 0;
+		}
+
+		require_once dirname( __DIR__ ) . '/core/location-normalizer.php';
+
+		// Check the state even for a single name match: it may be in another state.
+		$state   = (string) get_term_meta( $venue_term_id, '_venue_state', true );
+		$matches = extrachill_events_filter_locations_by_hierarchy( $terms, $state, '' );
+
+		return 1 === count( $matches ) ? (int) $matches[0]->term_id : 0;
 	}
 
 	/**
