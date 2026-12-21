@@ -27,8 +27,8 @@
 }
 
 .user-avatar-toggle img.avatar {
-    width: 40px;
-    height: 40px;
+    width: var(--header-avatar-size, 40px);
+    height: var(--header-avatar-size, 40px);
     border-radius: 50%;
     border: 1px solid var(--accent-2);
     display: block;
@@ -102,7 +102,9 @@
 /* Mobile responsiveness */
 @media (max-width: 767px) {
     .user-dropdown-menu {
-        right: -1rem;
+        /* The phone header puts the account icon on the left. */
+        right: auto;
+        left: 0;
         min-width: 180px;
     }
 }

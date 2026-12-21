@@ -38,7 +38,7 @@ function extrachill_users_display_notification_bell() {
 	$notifications_url = ec_get_site_url( 'community' ) . '/notifications';
 	?>
 	<div class="notification-bell-icon header-right-icon">
-		<a href="<?php echo esc_url( $notifications_url ); ?>" title="Notifications">
+		<a href="<?php echo esc_url( $notifications_url ); ?>" title="Notifications" data-ec-track="notification-bell" data-ec-track-label="Notifications">
 			<?php
 			// ec_icon() is a theme helper (network-wide). Fall back to an inline
 			// SVG bell if it is unavailable so the bell never fatals.

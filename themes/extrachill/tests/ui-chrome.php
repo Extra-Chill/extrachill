@@ -88,6 +88,7 @@ ui_test_require( false === $GLOBALS['ui_test_state']['extrachill/ui']['searchOpe
 
 $search_toggle = ui_test_tag( $html, 'class="search-icon header-right-icon"' );
 ui_test_require( str_contains( $search_toggle, 'aria-haspopup="dialog"' ) && str_contains( $search_toggle, 'aria-controls="header-search-panel"' ) && str_contains( $search_toggle, 'aria-expanded="false"' ), 'The toggle announces the dialog it controls.' );
+ui_test_require( str_contains( $search_toggle, 'data-ec-track="header-search"' ), 'Search opens are tracked as a header-search cta_click.' );
 ui_test_require( str_contains( $search_toggle, 'data-wp-interactive="extrachill/ui"' ) && str_contains( $search_toggle, 'data-wp-on--click="actions.openSearch"' ) && str_contains( $search_toggle, 'data-wp-bind--aria-expanded="state.searchOpen"' ), 'The toggle opens the overlay and binds aria-expanded.' );
 ui_test_require( str_contains( $html, '<span class="screen-reader-text">Open site search</span>' ), 'The toggle has an accessible name.' );
 
