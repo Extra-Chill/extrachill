@@ -171,21 +171,16 @@ class NetworkTermAbilities {
 			return $routed;
 		}
 
-		switch_to_blog( $blog_id );
-		try {
-			if ( ! in_array( $taxonomy, \extrachill_network_get_eligible_term_taxonomies( $site_key, $post_type, array( $taxonomy ) ), true ) ) {
-				return new \WP_Error( 'unsupported_term_search', __( 'That taxonomy is not eligible for the target.', 'extrachill-network' ) );
-			}
-			$terms = \extrachill_network_search_terms( $taxonomy, $input['query'], $input['limit'] ?? 20 );
-			return is_wp_error( $terms ) ? $terms : array(
-				'site'      => $site_key,
-				'post_type' => $post_type,
-				'taxonomy'  => $taxonomy,
-				'terms'     => $terms,
-			);
-		} finally {
-			restore_current_blog();
+		if ( ! in_array( $taxonomy, \extrachill_network_get_eligible_term_taxonomies( $site_key, $post_type, array( $taxonomy ) ), true ) ) {
+			return new \WP_Error( 'unsupported_term_search', __( 'That taxonomy is not eligible for the target.', 'extrachill-network' ) );
 		}
+		$terms = \extrachill_network_search_terms( $taxonomy, $input['query'], $input['limit'] ?? 20 );
+		return is_wp_error( $terms ) ? $terms : array(
+			'site'      => $site_key,
+			'post_type' => $post_type,
+			'taxonomy'  => $taxonomy,
+			'terms'     => $terms,
+		);
 	}
 
 	/**
@@ -204,21 +199,16 @@ class NetworkTermAbilities {
 		if ( null !== $routed ) {
 			return $routed;
 		}
-		switch_to_blog( $blog_id );
-		try {
-			$post       = get_post( absint( $input['post_id'] ) );
-			$permission = $this->canEditTarget( $post );
-			if ( is_wp_error( $permission ) ) {
-				return $permission;
-			}
-			if ( ! $permission ) {
-				return new \WP_Error( 'term_projection_forbidden', __( 'You cannot edit that post.', 'extrachill-network' ), array( 'status' => 403 ) );
-			}
-			$taxonomy = sanitize_key( $input['taxonomy'] );
-			return \extrachill_network_project_term( $site_key, $post->post_type, $taxonomy, $input['slug'], ! empty( $input['dry_run'] ) );
-		} finally {
-			restore_current_blog();
+		$post       = get_post( absint( $input['post_id'] ) );
+		$permission = $this->canEditTarget( $post );
+		if ( is_wp_error( $permission ) ) {
+			return $permission;
 		}
+		if ( ! $permission ) {
+			return new \WP_Error( 'term_projection_forbidden', __( 'You cannot edit that post.', 'extrachill-network' ), array( 'status' => 403 ) );
+		}
+		$taxonomy = sanitize_key( $input['taxonomy'] );
+		return \extrachill_network_project_term( $site_key, $post->post_type, $taxonomy, $input['slug'], ! empty( $input['dry_run'] ) );
 	}
 
 	/**
@@ -237,18 +227,12 @@ class NetworkTermAbilities {
 		if ( null !== $routed ) {
 			return $routed;
 		}
-		switch_to_blog( $blog_id );
-		try {
-			$post       = get_post( absint( $input['post_id'] ) );
-			$permission = $this->canEditTarget( $post );
-			if ( is_wp_error( $permission ) ) {
-				return $permission;
-			}
-			if ( ! $permission ) {
-				return new \WP_Error( 'classification_forbidden', __( 'You cannot classify that post.', 'extrachill-network' ), array( 'status' => 403 ) );
-			}
-		} finally {
-			restore_current_blog();
+		$permission = $this->canEditTarget( get_post( absint( $input['post_id'] ) ) );
+		if ( is_wp_error( $permission ) ) {
+			return $permission;
+		}
+		if ( ! $permission ) {
+			return new \WP_Error( 'classification_forbidden', __( 'You cannot classify that post.', 'extrachill-network' ), array( 'status' => 403 ) );
 		}
 		return \extrachill_network_schedule_term_classification( $input );
 	}

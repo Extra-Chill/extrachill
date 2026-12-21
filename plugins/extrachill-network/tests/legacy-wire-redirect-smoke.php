@@ -46,7 +46,11 @@ $GLOBALS['lwr_posts'] = array();
 $GLOBALS['wpdb']      = new LWR_Fake_Wpdb();
 
 function add_action() {}
+function add_filter() {}
+function get_site_option( $key, $default = false ) { return $default; }
 function ec_get_blog_id( $key ) { return array( 'main' => 1, 'wire' => 11 )[ $key ] ?? null; }
+function get_current_blog_id() { return $GLOBALS['lwr_blog']; }
+function sanitize_title( $slug ) { return strtolower( trim( $slug ) ); }
 function switch_to_blog( $id ) { $GLOBALS['lwr_stack'][] = $GLOBALS['lwr_blog']; $GLOBALS['lwr_blog'] = $id; }
 function restore_current_blog() { $GLOBALS['lwr_blog'] = array_pop( $GLOBALS['lwr_stack'] ); }
 function trailingslashit( $value ) { return rtrim( $value, '/' ) . '/'; }
@@ -58,6 +62,8 @@ function get_page_by_path( $path, $output, $post_type ) {
 	return $GLOBALS['lwr_posts'][ $post_type ][ $path ] ?? null;
 }
 
+require dirname( __DIR__ ) . '/inc/core/blog-ids.php';
+require dirname( __DIR__, 2 ) . '/extrachill-news-wire/contract.php';
 require dirname( __DIR__ ) . '/inc/core/legacy-path-redirects.php';
 
 function lwr_expect( $condition, $message ) {

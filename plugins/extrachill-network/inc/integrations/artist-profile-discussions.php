@@ -10,9 +10,6 @@
 
 defined( 'ABSPATH' ) || exit;
 
-/** Maximum recent discussions rendered on an artist profile. */
-const EXTRACHILL_NETWORK_ARTIST_TOPIC_LIMIT = 4;
-
 /**
  * Register the cross-site discussion section through Artist Platform's seam.
  *
@@ -49,80 +46,6 @@ function extrachill_network_resolve_bound_artist_slug( $artist_term_id ) {
 	$identity = ec_get_artist_identity( array( 'term_id' => $artist_term_id ) );
 
 	return null === $identity ? '' : $identity['term_slug'];
-}
-
-/**
- * Resolve Community's persisted canonical topic route without bbPress code.
- *
- * This must run in Community blog context. The rewrite-rule check proves the
- * configured destination still maps to the `topic` post type; stale or missing
- * configuration fails closed rather than emitting a guessed URL.
- *
- * @return string Relative topic base, without leading or trailing slashes.
- */
-function extrachill_network_get_community_topic_base() {
-	$topic_slug = sanitize_title( (string) get_option( '_bbp_topic_slug', '' ) );
-	if ( '' === $topic_slug ) {
-		return '';
-	}
-
-	$parts = array();
-	if ( (bool) get_option( '_bbp_include_root', false ) ) {
-		$root_slug = sanitize_title( (string) get_option( '_bbp_root_slug', '' ) );
-		if ( '' === $root_slug ) {
-			return '';
-		}
-		$parts[] = $root_slug;
-	}
-	$parts[] = $topic_slug;
-	$base    = implode( '/', $parts );
-	$rules   = get_option( 'rewrite_rules', array() );
-
-	if ( ! is_array( $rules ) ) {
-		return '';
-	}
-
-	foreach ( $rules as $regex => $query ) {
-		if (
-			str_starts_with( (string) $regex, preg_quote( $base, '#' ) . '/' ) &&
-			preg_match( '/(?:^|[?&])topic=\\$matches\\[1\\](?:&|$)/', (string) $query )
-		) {
-			return $base;
-		}
-	}
-
-	return '';
-}
-
-/**
- * Build a canonical Community topic URL from destination-owned routing data.
- *
- * This must run in Community blog context.
- *
- * @param mixed   $topic      Community topic post; anything else yields ''.
- * @param string  $topic_base Verified topic route base.
- * @return string Canonical URL, or an empty string when invalid.
- */
-function extrachill_network_get_community_topic_url( $topic, $topic_base ) {
-	if (
-		! ( $topic instanceof WP_Post ) ||
-		'topic' !== $topic->post_type ||
-		! in_array( $topic->post_status, array( 'publish', 'closed' ), true ) ||
-		'' === (string) $topic->post_name ||
-		'' === $topic_base
-	) {
-		return '';
-	}
-
-	/** @var mixed $site_url Passes through the `site_url` filter. */
-	$site_url = get_site_url( get_current_blog_id() );
-	if ( ! is_string( $site_url ) || '' === $site_url ) {
-		return '';
-	}
-
-	return user_trailingslashit(
-		trailingslashit( $site_url ) . $topic_base . '/' . $topic->post_name
-	);
 }
 
 /**
@@ -170,64 +93,8 @@ function extrachill_network_get_artist_discussions( $artist_id, $artist_term_id 
 		return $empty;
 	}
 
-	switch_to_blog( $community_blog_id );
-	try {
-		if ( ! taxonomy_exists( 'artist' ) ) {
-			return $empty;
-		}
-
-		$term = get_term_by( 'slug', $slug, 'artist' );
-		if ( ! ( $term instanceof WP_Term ) ) {
-			return $empty;
-		}
-
-		$archive_url = get_term_link( $term );
-		$topic_base  = extrachill_network_get_community_topic_base();
-		if ( is_wp_error( $archive_url ) || '' === (string) $archive_url || '' === $topic_base ) {
-			return $empty;
-		}
-
-		$query = new WP_Query(
-			array(
-				'post_type'              => 'topic',
-				'post_status'            => array( 'publish', 'closed' ),
-				'posts_per_page'         => EXTRACHILL_NETWORK_ARTIST_TOPIC_LIMIT,
-				'orderby'                => 'date',
-				'order'                  => 'DESC',
-				'ignore_sticky_posts'    => true,
-				'no_found_rows'          => true,
-				'update_post_meta_cache' => false,
-				'tax_query'              => array( // phpcs:ignore WordPress.DB.SlowDBQuery.slow_db_query_tax_query
-					array(
-						'taxonomy' => 'artist',
-						'field'    => 'term_id',
-						'terms'    => (int) $term->term_id,
-					),
-				),
-			)
-		);
-
-		$topics = array();
-		foreach ( $query->posts as $topic ) {
-			$url = extrachill_network_get_community_topic_url( $topic, $topic_base );
-			if ( '' === $url ) {
-				continue;
-			}
-
-			$topics[] = array(
-				'url'   => $url,
-				'title' => wp_strip_all_tags( html_entity_decode( (string) get_the_title( $topic ), ENT_QUOTES, get_bloginfo( 'charset' ) ) ),
-				'date'  => (string) get_the_date( '', $topic ),
-			);
-		}
-
-		$memo[ $key ] = array(
-			'archive_url' => (string) $archive_url,
-			'artist_name' => (string) $term->name,
-			'topics'      => $topics,
-		);
-	} finally {
-		restore_current_blog();
+	if ( function_exists( 'extrachill_community_artist_discussions' ) ) {
+		$memo[ $key ] = extrachill_community_artist_discussions( $slug ) ?? $empty;
 	}
 
 	return $memo[ $key ];

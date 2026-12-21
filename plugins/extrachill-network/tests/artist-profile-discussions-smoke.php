@@ -133,6 +133,7 @@ function get_the_date( string $format, WP_Post $post ): string { return 'July ' 
 function get_bloginfo( string $show ): string { return 'UTF-8'; }
 function wp_strip_all_tags( string $text ): string { return strip_tags( $text ); }
 
+require_once dirname( __DIR__, 2 ) . '/extrachill-community/contract.php';
 require_once dirname( __DIR__ ) . '/inc/integrations/artist-profile-discussions.php';
 
 require_once __DIR__ . '/support/network-contract.php';

@@ -34,6 +34,44 @@ if ( defined( 'EXTRACHILL_EVENTS_CONTRACT_FILE' ) ) {
 }
 define( 'EXTRACHILL_EVENTS_CONTRACT_FILE', __FILE__ );
 
+if ( ! function_exists( 'extrachill_events_upcoming_published_count' ) ) {
+	/**
+	 * Count events starting today or later, or return null if storage is unavailable.
+	 *
+	 * The owner post type may not be registered in the origin process after
+	 * switch_to_blog(). Query the dates table against Events local midnight.
+	 */
+	function extrachill_events_upcoming_published_count(): ?int {
+		$blog_id = extrachill_events_contract_blog_id();
+		if ( $blog_id < 1 ) {
+			return null;
+		}
+
+		return extrachill_events_contract_run(
+			static function (): ?int {
+				global $wpdb;
+
+				$table = $wpdb->prefix . 'datamachine_event_dates';
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Check whether the owner schema is installed.
+				if ( $table !== $wpdb->get_var( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $table ) ) ) ) {
+					return null;
+				}
+
+				// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Landing-page metrics cache the result.
+				return (int) $wpdb->get_var(
+					$wpdb->prepare(
+						'SELECT COUNT(DISTINCT post_id) FROM %i WHERE post_status = %s AND start_datetime >= %s',
+						$table,
+						'publish',
+						current_time( 'Y-m-d' ) . ' 00:00:00'
+					)
+				);
+			},
+			$blog_id
+		);
+	}
+}
+
 if ( ! defined( 'EXTRACHILL_EVENTS_CONTRACT_ROUTES' ) ) {
 	define(
 		'EXTRACHILL_EVENTS_CONTRACT_ROUTES',
@@ -115,6 +153,49 @@ if ( ! function_exists( 'extrachill_events_contract_run' ) ) {
 		}
 
 		return ec_with_blog( $blog_id, $callback );
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_read_upcoming_term_counts' ) ) {
+	/**
+	 * Read the warm bulk term-count cache on Events, or null on a cold miss.
+	 *
+	 * @param string $taxonomy Taxonomy slug.
+	 * @param int    $blog_id  Events blog ID.
+	 * @return array|null
+	 */
+	function extrachill_events_read_upcoming_term_counts( string $taxonomy, int $blog_id ): ?array {
+		if ( $blog_id < 1 || ! preg_match( '/\A[a-z0-9_-]+\z/', $taxonomy ) ) {
+			return null;
+		}
+
+		return extrachill_events_contract_run(
+			static function () use ( $taxonomy ): ?array {
+				$terms = get_transient( 'ec_upcoming_counts_' . $taxonomy );
+				return is_array( $terms ) ? $terms : null;
+			},
+			$blog_id
+		);
+	}
+}
+
+if ( ! function_exists( 'extrachill_events_cache_upcoming_term_counts' ) ) {
+	/**
+	 * Cache the term rows returned by the Events bulk counts route.
+	 *
+	 * @param string $taxonomy Taxonomy slug.
+	 * @param array  $terms    Bulk count rows.
+	 * @param int    $blog_id  Events blog ID.
+	 */
+	function extrachill_events_cache_upcoming_term_counts( string $taxonomy, array $terms, int $blog_id ): void {
+		if ( $blog_id < 1 || ! preg_match( '/\A[a-z0-9_-]+\z/', $taxonomy ) ) {
+			return;
+		}
+
+		extrachill_events_contract_run(
+			static fn() => set_transient( 'ec_upcoming_counts_' . $taxonomy, $terms, 6 * HOUR_IN_SECONDS ),
+			$blog_id
+		);
 	}
 }
 

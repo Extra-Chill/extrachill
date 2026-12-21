@@ -79,6 +79,7 @@ function get_posts( array $args ): array {
 	return array_slice( $matches, 0, $args['posts_per_page'] );
 }
 
+require_once dirname( __DIR__, 2 ) . '/extrachill-artist-platform/contract.php';
 require_once dirname( __DIR__ ) . '/inc/integrations/artist-term-binding-deletion.php';
 
 function ec_test_reset( int $current_blog_id = 1 ): void {

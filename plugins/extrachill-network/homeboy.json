@@ -29,6 +29,18 @@
             "slug": "extrachill-shop",
             "pluginFile": "extrachill-shop/contract.php",
             "activate": false
+          },
+          {
+            "source": "../extrachill-community",
+            "slug": "extrachill-community",
+            "pluginFile": "extrachill-community/contract.php",
+            "activate": false
+          },
+          {
+            "source": "../extrachill-news-wire",
+            "slug": "extrachill-news-wire",
+            "pluginFile": "extrachill-news-wire/contract.php",
+            "activate": false
           }
         ],
         "wp_codebox_phpunit_bootstrap_mode": "managed"

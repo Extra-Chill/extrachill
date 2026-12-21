@@ -124,29 +124,12 @@ function ec_get_legacy_wire_archive_url( $wire_url ) {
 /**
  * Whether the wire site still has published festival_wire posts.
  *
- * Reads the wire posts table directly: the post types are registered by a
- * per-site plugin that is not loaded on the main site. Unknown (no wire blog)
- * counts as "yes" so the legacy archive keeps its historical target.
+ * An unavailable Wire contract or site keeps the historical archive target.
  *
  * @return bool
  */
 function ec_wire_has_published_festival_wire_posts() {
-	$wire_blog_id = ec_get_blog_id( 'wire' );
-	if ( null === $wire_blog_id ) {
-		return true;
-	}
-
-	global $wpdb;
-
-	switch_to_blog( $wire_blog_id );
-	try {
-		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- One-row existence check on a redirect path.
-		$found = $wpdb->get_var( "SELECT ID FROM {$wpdb->posts} WHERE post_type = 'festival_wire' AND post_status = 'publish' LIMIT 1" );
-	} finally {
-		restore_current_blog();
-	}
-
-	return null !== $found;
+	return ! function_exists( 'extrachill_wire_has_published_festival_posts' ) || ( extrachill_wire_has_published_festival_posts() ?? true );
 }
 
 /**
@@ -177,35 +160,5 @@ function ec_resolve_festival_wire_slug( $slug ) {
  * @return array{slug:string,post_type:string}|null
  */
 function ec_resolve_festival_wire_target( $slug ) {
-	$wire_blog_id = ec_get_blog_id( 'wire' );
-	if ( null === $wire_blog_id ) {
-		return null;
-	}
-
-	$candidates = array( $slug );
-
-	// Strip a trailing numeric disambiguation suffix (e.g. "...-tradition-2").
-	$clean = preg_replace( '/-\d+$/', '', $slug );
-	if ( is_string( $clean ) && '' !== $clean && $clean !== $slug ) {
-		$candidates[] = $clean;
-	}
-
-	$resolved = null;
-
-	switch_to_blog( $wire_blog_id );
-	foreach ( $candidates as $candidate ) {
-		foreach ( array( 'festival_wire', 'news_wire' ) as $post_type ) {
-			$post = get_page_by_path( $candidate, OBJECT, $post_type );
-			if ( $post instanceof WP_Post && 'publish' === $post->post_status ) {
-				$resolved = array(
-					'slug'      => $post->post_name,
-					'post_type' => $post->post_type,
-				);
-				break 2;
-			}
-		}
-	}
-	restore_current_blog();
-
-	return $resolved;
+	return function_exists( 'extrachill_wire_legacy_post_target' ) ? extrachill_wire_legacy_post_target( $slug ) : null;
 }

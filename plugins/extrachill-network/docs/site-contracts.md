@@ -77,6 +77,7 @@ Owner: `extrachill-events`, registered as `events`.
 | `extrachill_events_submit_url( string $venue = '', string $city = '', string $lineup = '' )` | The Events site's `/submit` URL with namespaced prefill args |
 | `extrachill_events_concert_stats( int $user_id )` | The network-active Users stats payload for the current viewer, or `null` if unavailable or denied |
 | `extrachill_events_public_venue( int $venue_id )` | Public venue identity as `array{id, name, link, avatar_url}`, or `null` if missing |
+| `extrachill_events_upcoming_published_count()` | Number of distinct published events starting today or later in the Events timezone, or `null` if the site or table is missing |
 
 `$blog_id = 0` means the canonical Events blog (`ec_get_blog_id( 'events' )`). Callers that already carry an explicit Events blog ID (multisite tests, the users plugin's `extrachill_users_events_blog_id` filter) pass it through.
 
@@ -124,12 +125,21 @@ The loader registers this contract as `artist`. Callers do not need Artist Platf
 | `ec_artist_binding_read_profile()` / `ec_artist_binding_read_term()` | Live binding-side records, without acquiring a lock. |
 | `ec_artist_claim_term_state()` | An Events artist term's canonical main term and reciprocally bound Artist Platform profile. |
 | `ec_artist_profile_hometown()` | The profile's Events scene slug and legacy city label. |
+| `extrachill_artist_remove_deleted_term_binding()` | Removes a reciprocal or uniquely identifiable Artist-side pointer when a hub term is deleted. |
 
 Artist reads run under `extrachill_artist_contract_run()`, backed by `ec_with_blog()`. Network wires up identity-cache invalidation separately because profile and term writes can originate on any blog. The contract itself adds no hooks. Hub-binding mutations and their lock stay in Artist Platform.
 
 ## The Shop contract: `extrachill-shop/contract.php`
 
 `extrachill_shop_published_seller_product_count()` reads published products by typed seller ID without loading WooCommerce. It returns a count for a list of sellers of one type, or 0/1 for a single seller when only existence matters. The contract owns the seller metadata query; consumers still decide which seller IDs to query and whether to cache the result.
+## Community and News Wire contracts
+
+| Site | Helper | Returns |
+|---|---|---|
+| `community` | `extrachill_community_artist_discussions()` | Artist archive URL, artist name and up to four topic cards, or `null` when the destination is unavailable |
+| `community` | `extrachill_community_has_composer_term()` | Whether the exact destination entity term exists |
+| `wire` | `extrachill_wire_has_published_festival_posts()` | Whether legacy published festival posts remain, or `null` when Wire cannot be resolved |
+| `wire` | `extrachill_wire_legacy_post_target()` | Published slug and post type for a legacy redirect, or `null` when it cannot resolve |
 
 ## Adding a contract
 
@@ -141,4 +151,4 @@ Artist reads run under `extrachill_artist_contract_run()`, backed by `ec_with_bl
 
 ## Boot cost
 
-Run `php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php`. The smoke times the loader, all contracts with cached bytecode, and the ability publisher's hook registration and normal-request guard. The combined CPU budget is under 1 ms. Without CLI OPcache, behavior is still tested and the warm-budget assertion is reported as skipped.
+Run `php -d opcache.enable_cli=1 -d opcache.file_update_protection=0 tests/site-contracts-smoke.php`. The smoke reports CPU time for the loader, the contracts, and the ability publisher's hook registration and normal-request guard. The combined target is under 1 ms with cached bytecode; timing is informational. Without CLI OPcache, behavior is still tested and timing is reported as cold.
