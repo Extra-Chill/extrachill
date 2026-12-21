@@ -94,9 +94,9 @@ class GuestListCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events guest-list set 640348 --text="Extra Chill guest list" --password=spooky --capacity=60 --user=1 --url=events.extrachill.com
-	 *     wp extrachill events guest-list set 640348 --mode=host_list --user=1 --url=events.extrachill.com
-	 *     wp extrachill events guest-list set 640348 --image-id=812345 --user=1 --url=events.extrachill.com
+	 *     wp extrachill events guest-list set 640348 --text="Extra Chill guest list" --password=spooky --capacity=60 --user=admin --url=events.extrachill.com
+	 *     wp extrachill events guest-list set 640348 --mode=host_list --user=admin --url=events.extrachill.com
+	 *     wp extrachill events guest-list set 640348 --image-id=812345 --user=admin --url=events.extrachill.com
 	 *
 	 * @when after_wp_load
 	 */
@@ -224,7 +224,7 @@ class GuestListCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events guest-list add 640348 "Jake +1" --user=1 --url=events.extrachill.com
+	 *     wp extrachill events guest-list add 640348 "Jake +1" --user=admin --url=events.extrachill.com
 	 *
 	 * @when after_wp_load
 	 */
@@ -261,7 +261,7 @@ class GuestListCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events guest-list remove 640348 ABCDE-FGH2J-K3LMN --user=1 --url=events.extrachill.com
+	 *     wp extrachill events guest-list remove 640348 ABCDE-FGH2J-K3LMN --user=admin --url=events.extrachill.com
 	 *
 	 * @when after_wp_load
 	 */
@@ -322,7 +322,7 @@ class GuestListCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events guest-list invite 640348 "Slim S.O.U.L." mgmt@example.com --user=1 --url=events.extrachill.com
+	 *     wp extrachill events guest-list invite 640348 "Slim S.O.U.L." mgmt@example.com --user=admin --url=events.extrachill.com
 	 *
 	 * @when after_wp_load
 	 */
@@ -368,7 +368,7 @@ class GuestListCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events guest-list parties 640348 --user=1 --url=events.extrachill.com
+	 *     wp extrachill events guest-list parties 640348 --user=admin --url=events.extrachill.com
 	 *
 	 * @when after_wp_load
 	 */
@@ -410,7 +410,7 @@ class GuestListCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events guest-list revoke-invite 640348 12 --user=1 --url=events.extrachill.com
+	 *     wp extrachill events guest-list revoke-invite 640348 12 --user=admin --url=events.extrachill.com
 	 *
 	 * @subcommand revoke-invite
 	 * @when after_wp_load
@@ -444,7 +444,7 @@ class GuestListCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events guest-list allot 640348 12 6 --user=1 --url=events.extrachill.com
+	 *     wp extrachill events guest-list allot 640348 12 6 --user=admin --url=events.extrachill.com
 	 *
 	 * @when after_wp_load
 	 */
@@ -486,7 +486,7 @@ class GuestListCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events guest-list requests 640348 --user=1 --url=events.extrachill.com
+	 *     wp extrachill events guest-list requests 640348 --user=admin --url=events.extrachill.com
 	 *
 	 * @when after_wp_load
 	 */
@@ -538,8 +538,8 @@ class GuestListCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events guest-list approve 640348 12 --user=1 --url=events.extrachill.com
-	 *     wp extrachill events guest-list approve 640348 12 --kind=spots --spots=2 --user=1 --url=events.extrachill.com
+	 *     wp extrachill events guest-list approve 640348 12 --user=admin --url=events.extrachill.com
+	 *     wp extrachill events guest-list approve 640348 12 --kind=spots --spots=2 --user=admin --url=events.extrachill.com
 	 *
 	 * @when after_wp_load
 	 */
@@ -592,7 +592,7 @@ class GuestListCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events guest-list deny 640348 12 --user=1 --url=events.extrachill.com
+	 *     wp extrachill events guest-list deny 640348 12 --user=admin --url=events.extrachill.com
 	 *
 	 * @when after_wp_load
 	 */
@@ -660,7 +660,7 @@ class GuestListCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events guest-list owner-list venue lo-fi-brewing --user=1 --url=events.extrachill.com
+	 *     wp extrachill events guest-list owner-list venue lo-fi-brewing --user=admin --url=events.extrachill.com
 	 *
 	 * @subcommand owner-list
 	 * @when after_wp_load
@@ -718,7 +718,7 @@ class GuestListCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events guest-list owner-add venue lo-fi-brewing "Sam the Engineer" --email=sam@example.com --user=1 --url=events.extrachill.com
+	 *     wp extrachill events guest-list owner-add venue lo-fi-brewing "Sam the Engineer" --email=sam@example.com --user=admin --url=events.extrachill.com
 	 *
 	 * @subcommand owner-add
 	 * @when after_wp_load
@@ -757,7 +757,7 @@ class GuestListCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill events guest-list owner-remove venue lo-fi-brewing 12 --user=1 --url=events.extrachill.com
+	 *     wp extrachill events guest-list owner-remove venue lo-fi-brewing 12 --user=admin --url=events.extrachill.com
 	 *
 	 * @subcommand owner-remove
 	 * @when after_wp_load

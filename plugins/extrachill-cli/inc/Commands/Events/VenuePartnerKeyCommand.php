@@ -25,7 +25,7 @@ final class VenuePartnerKeyCommand {
 	 *
 	 * ## EXAMPLES
 	 *
-	 *     wp extrachill venues partner-key issue 1524 --user=1 --url=events.extrachill.com
+	 *     wp extrachill venues partner-key issue 1524 --user=admin --url=events.extrachill.com
 	 *
 	 * @when after_wp_load
 	 */

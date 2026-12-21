@@ -52,12 +52,14 @@ Thin adapters over the `extrachill/list-feature-rollouts` and
 `extrachill/set-feature-rollout` abilities owned by extrachill-users. They read
 and write the live rollout tier (`ec_feature_tier_{feature}`) through the same
 code path as the Network Admin Feature Rollout screen. Both abilities require
-`manage_network_options`, so pass the global `--user` flag for a network admin:
+`manage_network_options`, so pass the global `--user` flag with a network admin's
+login (`admin` below). Prefer logins over numeric IDs: when a `user_login` is
+also a number, `--user=<id>` prints an `Ambiguous user match detected` warning.
 
 ```bash
-wp --user=1 extrachill features list
-wp --user=1 extrachill features list --format=json
-wp --user=1 extrachill features set shop team
+wp --user=admin extrachill features list
+wp --user=admin extrachill features list --format=json
+wp --user=admin extrachill features set shop team
 ```
 
 `list` shows each feature's code ceiling, starting tier, stored tier (empty when
@@ -104,10 +106,10 @@ Thin adapters over the `extrachill/add-city`, `extrachill/expand-venues` and
 against the Events site as an administrator:
 
 ```bash
-wp --url=https://events.extrachill.com --user=1 extrachill events add-city "Nashville, TN" --dry-run
-wp --url=https://events.extrachill.com --user=1 extrachill venues expand --cities-file=cities.txt
-wp --url=https://events.extrachill.com --user=1 extrachill venues expand --cities-file=cities.txt --apply
-wp --url=https://events.extrachill.com --user=1 extrachill venues expand-report --batch-job-id=123
+wp --url=https://events.extrachill.com --user=admin extrachill events add-city "Nashville, TN" --dry-run
+wp --url=https://events.extrachill.com --user=admin extrachill venues expand --cities-file=cities.txt
+wp --url=https://events.extrachill.com --user=admin extrachill venues expand --cities-file=cities.txt --apply
+wp --url=https://events.extrachill.com --user=admin extrachill venues expand-report --batch-job-id=123
 ```
 
 `venues expand` only prints the plan unless `--apply` is passed. Pass
@@ -126,8 +128,8 @@ or is bound to the venue). Works for any location (descendants included) or
 network-wide. Statuses are `no_flow`, `flow_inactive` and `flow_zero_yield`.
 
 ```bash
-wp --url=https://events.extrachill.com --user=1 extrachill venues uncovered --location=charleston
-wp --url=https://events.extrachill.com --user=1 extrachill venues uncovered --state=SC --format=json
+wp --url=https://events.extrachill.com --user=admin extrachill venues uncovered --location=charleston
+wp --url=https://events.extrachill.com --user=admin extrachill venues uncovered --state=SC --format=json
 ```
 
 ### Guest digest requests
@@ -137,8 +139,8 @@ ability. Lists every email-only weekly digest request with its confirm-email
 delivery record (`queued`, `sent` or `failed`, sends, reminder). Emails are masked.
 
 ```bash
-wp --url=https://events.extrachill.com --user=1 extrachill events digest-requests --status=pending
-wp --url=https://events.extrachill.com --user=1 extrachill events digest-requests --format=json
+wp --url=https://events.extrachill.com --user=admin extrachill events digest-requests --status=pending
+wp --url=https://events.extrachill.com --user=admin extrachill events digest-requests --format=json
 ```
 
 ### Shop
@@ -148,13 +150,13 @@ Operator commands for the Shop site. Each one is a thin adapter over an
 (`manage_woocommerce`):
 
 ```bash
-wp --url=https://shop.extrachill.com --user=1 extrachill shop sellers list
-wp --url=https://shop.extrachill.com --user=1 extrachill shop seller status artist:12
-wp --url=https://shop.extrachill.com --user=1 extrachill shop orders list --seller=venue:1524 --status=processing
-wp --url=https://shop.extrachill.com --user=1 extrachill shop order show 1234
-wp --url=https://shop.extrachill.com --user=1 extrachill shop order refund 1234 --reason="Out of stock"
-wp --url=https://shop.extrachill.com --user=1 extrachill shop webhook replay evt_123 --account=acct_123
-wp --url=https://shop.extrachill.com --user=1 extrachill shop boost retry 1234
+wp --url=https://shop.extrachill.com --user=admin extrachill shop sellers list
+wp --url=https://shop.extrachill.com --user=admin extrachill shop seller status artist:12
+wp --url=https://shop.extrachill.com --user=admin extrachill shop orders list --seller=venue:1524 --status=processing
+wp --url=https://shop.extrachill.com --user=admin extrachill shop order show 1234
+wp --url=https://shop.extrachill.com --user=admin extrachill shop order refund 1234 --reason="Out of stock"
+wp --url=https://shop.extrachill.com --user=admin extrachill shop webhook replay evt_123 --account=acct_123
+wp --url=https://shop.extrachill.com --user=admin extrachill shop boost retry 1234
 ```
 
 `order refund` asks for confirmation (`--yes` skips it) and refunds everything
