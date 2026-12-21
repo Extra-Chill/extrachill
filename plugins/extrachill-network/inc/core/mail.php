@@ -304,7 +304,7 @@ function ec_send_email( array $args ) {
 		);
 	}
 
-	$ability = wp_get_ability( 'datamachine/send-email' );
+	$ability = wp_has_ability( 'datamachine/send-email' ) ? wp_get_ability( 'datamachine/send-email' ) : null;
 	if ( ! $ability ) {
 		return array(
 			'success' => false,
@@ -342,7 +342,7 @@ function ec_send_email_queued( array $args ) {
 		);
 	}
 
-	$ability = wp_get_ability( 'datamachine/send-email-queued' );
+	$ability = wp_has_ability( 'datamachine/send-email-queued' ) ? wp_get_ability( 'datamachine/send-email-queued' ) : null;
 	if ( ! $ability ) {
 		return array(
 			'success' => false,

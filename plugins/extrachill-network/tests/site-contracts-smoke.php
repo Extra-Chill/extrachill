@@ -62,6 +62,12 @@ if ( false === $community_real ) {
 	exit( 1 );
 }
 
+$ec_blog_dir = realpath( dirname( __DIR__, 2 ) . '/extrachill-blog' );
+if ( false === $ec_blog_dir || ! is_file( $ec_blog_dir . '/contract.php' ) ) {
+	fwrite( STDERR, "extrachill-blog/contract.php not found next to extrachill-network.\n" );
+	exit( 1 );
+}
+
 // Production layout: plugin dirs are symlinks into release dirs.
 $ec_plugin_dir = sys_get_temp_dir() . '/ec-site-contracts-' . getmypid() . '-' . bin2hex( random_bytes( 4 ) );
 mkdir( $ec_plugin_dir );
@@ -74,6 +80,7 @@ $ec_link_pages_dir = dirname( __DIR__, 2 ) . '/extrachill-link-pages';
 $ec_network_dir = dirname( __DIR__ );
 symlink( $ec_network_dir, $ec_plugin_dir . '/extrachill-network' );
 symlink( $ec_link_pages_dir, $ec_plugin_dir . '/extrachill-link-pages' );
+symlink( $ec_blog_dir, $ec_plugin_dir . '/extrachill-blog' );
 register_shutdown_function(
 	static function () use ( $ec_plugin_dir ) {
 		@unlink( $ec_plugin_dir . '/extrachill-events' );
@@ -83,6 +90,7 @@ register_shutdown_function(
 		@unlink( $ec_plugin_dir . '/extrachill-community' );
 		@unlink( $ec_plugin_dir . '/extrachill-network' );
 		@unlink( $ec_plugin_dir . '/extrachill-link-pages' );
+		@unlink( $ec_plugin_dir . '/extrachill-blog' );
 		@array_map( 'unlink', glob( $ec_plugin_dir . '/copy/*' ) ?: array() );
 		@rmdir( $ec_plugin_dir . '/copy' );
 		@rmdir( $ec_plugin_dir );
@@ -309,9 +317,10 @@ $contract_real = realpath( $ec_events_dir . '/contract.php' );
 
 $artist_real = realpath( $ec_artist_dir . '/contract.php' );
 $shop_real   = realpath( $ec_shop_dir . '/contract.php' );
-$main_real = realpath( $ec_network_dir . '/contract.php' );
+$network_real = realpath( $ec_network_dir . '/contract.php' );
 $link_pages_real = realpath( $ec_link_pages_dir . '/contract.php' );
-$expected    = array( 'artist' => $artist_real, 'events' => $contract_real, 'main' => $main_real, 'link_pages' => $link_pages_real, 'community' => $community_real, 'shop' => $shop_real, 'wire' => $wire_real );
+$blog_real   = realpath( $ec_blog_dir . '/contract.php' );
+$expected    = array( 'artist' => $artist_real, 'events' => $contract_real, 'main' => $blog_real, 'network' => $network_real, 'link_pages' => $link_pages_real, 'community' => $community_real, 'shop' => $shop_real, 'wire' => $wire_real );
 
 // Measure CPU time for the first include and load; runner scheduling is not boot work.
 function ec_sc_cpu_us(): int {
@@ -366,6 +375,8 @@ ec_schedule_site_ability_publication_on_cron(); // Ordinary wp_loaded callback.
 $boot_ms = ( $loader_us + $contracts_us + ec_sc_cpu_us() - $started ) / 1000;
 printf( "INFO: contracts + ability publisher boot: %.3f ms CPU (%s owner bytecode)\n", $boot_ms, $warm ? 'warm' : 'cold' );
 ec_sc_check( $expected === $loaded, 'All contracts load from WP_PLUGIN_DIR through symlinked plugin dirs, at their real paths.' );
+ec_sc_check( function_exists( 'ec_blog_article_status' ) && ! defined( 'EXTRACHILL_BLOG_VERSION' ), 'Main publishes article helpers without loading the Blog runtime.' );
+printf( "INFO: owner contract loading: %.3f ms CPU\n", $contracts_us / 1000 );
 ec_sc_check( ec_site_contract_loaded( 'events' ) && ! ec_site_contract_loaded( 'absent' ) && ! ec_site_contract_loaded( 'traversal' ) && ! ec_site_contract_loaded( 'escape' ), 'Only valid, installed contracts are reported loaded.' );
 ec_sc_check( array( 1 ) === $GLOBALS['ec_sc_blog_stack'] && 0 === $GLOBALS['ec_sc_switches'], 'All contracts load on main without switching blogs.' );
 ec_sc_check( ! class_exists( 'ExtraChillEvents', false ) && ! defined( 'EXTRACHILL_EVENTS_VERSION' ), 'extrachill-events itself is not loaded.' );

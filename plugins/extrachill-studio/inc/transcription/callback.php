@@ -330,19 +330,15 @@ function ec_studio_transcription_callback_claim( int $user_id, string $job_id ) 
 		'email_sent'         => false,
 	);
 
-	switch_to_blog( $main_blog_id );
-	try {
-		if ( add_option( $key, $state, '', false ) ) {
-			return array(
-				'key'       => $key,
-				'state'     => $state,
-				'duplicate' => false,
-			);
-		}
-		$existing = get_option( $key, null );
-	} finally {
-		restore_current_blog();
+	$receipt = ec_site_option_add_or_read( $main_blog_id, $key, $state );
+	if ( $receipt['added'] ) {
+		return array(
+			'key'       => $key,
+			'state'     => $state,
+			'duplicate' => false,
+		);
 	}
+	$existing = $receipt['value'];
 
 	if ( ! is_array( $existing ) || (int) ( $existing['subject'] ?? 0 ) !== $user_id || (string) ( $existing['job_id'] ?? '' ) !== $job_id ) {
 		return new \WP_Error( 'callback_receipt_invalid', __( 'The existing callback receipt is invalid.', 'extrachill-studio' ), array( 'status' => 500 ) );
@@ -362,7 +358,7 @@ function ec_studio_transcription_callback_claim( int $user_id, string $job_id ) 
 	$state['status']     = 'processing';
 	$state['owner']      = $owner;
 	$state['updated_at'] = $now;
-	$claimed             = ec_studio_transcription_callback_replace( $main_blog_id, $key, $existing, $state );
+	$claimed             = ec_site_option_compare_and_swap( $main_blog_id, $key, $existing, $state );
 	if ( ! $claimed ) {
 		return new \WP_Error( 'callback_in_progress', __( 'This callback was claimed by another request. Retry shortly.', 'extrachill-studio' ), array( 'status' => 409 ) );
 	}
@@ -386,7 +382,7 @@ function ec_studio_transcription_callback_store( string $key, array $current, ar
 	$main_blog_id       = (int) ec_get_blog_id( 'main' );
 	$next['owner']      = (string) ( $current['owner'] ?? '' );
 	$next['updated_at'] = time();
-	if ( $main_blog_id <= 0 || ! ec_studio_transcription_callback_replace( $main_blog_id, $key, $current, $next ) ) {
+	if ( $main_blog_id <= 0 || ! ec_site_option_compare_and_swap( $main_blog_id, $key, $current, $next ) ) {
 		return new \WP_Error( 'callback_claim_lost', __( 'Callback ownership changed while processing. Retry shortly.', 'extrachill-studio' ), array( 'status' => 409 ) );
 	}
 	return true;
@@ -405,41 +401,7 @@ function ec_studio_transcription_callback_release( string $key, array $state ): 
 	$retry_state['updated_at'] = time();
 	$main_blog_id              = (int) ec_get_blog_id( 'main' );
 	if ( $main_blog_id > 0 ) {
-		ec_studio_transcription_callback_replace( $main_blog_id, $key, $state, $retry_state );
-	}
-}
-
-/**
- * Replace one exact option value, preventing stale workers from overwriting a new owner.
- *
- * @param int    $blog_id Blog containing the receipt.
- * @param string $key     Option key.
- * @param array  $current Expected state.
- * @param array  $next    Replacement state.
- * @return bool
- */
-function ec_studio_transcription_callback_replace( int $blog_id, string $key, array $current, array $next ): bool {
-	global $wpdb;
-
-	switch_to_blog( $blog_id );
-	try {
-		$updated = $wpdb->update( // phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery -- Exact-value CAS is required to transfer callback ownership safely.
-			$wpdb->options,
-			array( 'option_value' => maybe_serialize( $next ) ),
-			array(
-				'option_name'  => $key,
-				'option_value' => maybe_serialize( $current ),
-			),
-			array( '%s' ),
-			array( '%s', '%s' )
-		);
-		if ( 1 === (int) $updated ) {
-			wp_cache_delete( $key, 'options' );
-			return true;
-		}
-		return false;
-	} finally {
-		restore_current_blog();
+		ec_site_option_compare_and_swap( $main_blog_id, $key, $state, $retry_state );
 	}
 }
 
@@ -471,30 +433,7 @@ function ec_studio_transcription_callback_result( array $state ): array {
  * @return int Existing post ID, or zero.
  */
 function ec_studio_transcription_callback_find_draft( int $user_id, string $job_id ): int {
-	$main_blog_id = (int) ec_get_blog_id( 'main' );
-	if ( $main_blog_id <= 0 ) {
-		return 0;
-	}
-
-	switch_to_blog( $main_blog_id );
-	try {
-		$posts = get_posts(
-			array(
-				'author'         => $user_id,
-				'fields'         => 'ids',
-				'meta_key'       => '_studio_transcription_job_id',
-				'meta_value'     => $job_id,
-				'no_found_rows'  => true,
-				'order'          => 'ASC',
-				'orderby'        => 'ID',
-				'post_status'    => 'any',
-				'posts_per_page' => 1,
-			)
-		);
-		return isset( $posts[0] ) ? (int) $posts[0] : 0;
-	} finally {
-		restore_current_blog();
-	}
+	return ec_blog_find_transcription_article( $user_id, $job_id );
 }
 
 /**
@@ -532,10 +471,8 @@ function ec_studio_transcription_callback_pick_filename( array $body ): string {
 /**
  * Create the draft on main extrachill.com under the uploader's authorship.
  *
- * Uses the universal cross-site REST primitive from extrachill-multisite
- * v1.12.3+. Studio-specific post meta is set in a follow-up
- * `switch_to_blog` because `/wp/v2/posts`'s `meta` field only accepts keys
- * registered with `show_in_rest`.
+ * Core REST creates the post with the main-site runtime. The Blog contract
+ * stamps the private transcription metadata separately.
  *
  * @since 0.13.0
  *
@@ -572,13 +509,14 @@ function ec_studio_transcription_callback_create_draft(
 		'POST',
 		'/wp/v2/posts',
 		array(
-			'body'    => array(
+			'body'           => array(
 				'title'   => $title,
 				'status'  => 'draft',
 				'author'  => $user_id,
 				'content' => $transcript,
 			),
-			'user_id' => $user_id,
+			'user_id'        => $user_id,
+			'target_runtime' => true,
 		)
 	);
 
@@ -595,25 +533,7 @@ function ec_studio_transcription_callback_create_draft(
 		);
 	}
 
-	// Attach Studio-specific meta on the main site.
-	$main_blog_id = (int) ec_get_blog_id( 'main' );
-	if ( $main_blog_id > 0 ) {
-		// Switch is for post-context resolution, NOT for SMTP: the draft
-		// lives on main extrachill.com, so update_post_meta() must run in
-		// main's blog context to hit the correct postmeta table. SMTP
-		// routing for outgoing mail is handled separately by ec_send_email()
-		// via the mail_site_id input.
-		switch_to_blog( $main_blog_id );
-		try {
-			update_post_meta( $post_id, '_studio_source_filename', $filename );
-			update_post_meta( $post_id, '_studio_transcription_job_id', $job_id );
-			update_post_meta( $post_id, '_studio_transcription_segments', isset( $stats['segments'] ) ? (int) $stats['segments'] : 0 );
-			update_post_meta( $post_id, '_studio_transcription_duration_sec', isset( $stats['duration'] ) ? (float) $stats['duration'] : 0 );
-			update_post_meta( $post_id, '_studio_transcription_has_speakers', ! empty( $stats['speakers'] ) ? '1' : '0' );
-		} finally {
-			restore_current_blog();
-		}
-	}
+	ec_blog_stamp_transcription_article( $post_id, $filename, $job_id, $stats );
 
 	return $post_id;
 }
@@ -654,9 +574,7 @@ function ec_studio_transcription_draft_review_url(): string {
  *              (`ec_mail_site_id()`), retiring the manual
  *              `switch_to_blog( ec_get_blog_id('main') )` workaround
  *              previously needed because Easy WP SMTP stores its config
- *              per-site. The only remaining switch in this function is
- *              for resolving the post's edit URL in main's context — the
- *              draft lives there — which is unrelated to SMTP.
+ *              per-site. The CTA points to Studio without switching sites.
  *
  * @param \WP_User $user        Recipient.
  * @param int      $post_id     Draft post id on main.

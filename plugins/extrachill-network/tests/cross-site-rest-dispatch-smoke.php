@@ -319,6 +319,31 @@ $adapter_fallback = end( $GLOBALS['csr_http_requests'] );
 csr_assert( 2 === $adapter_fallback['caller_blog_id'] && 17 === $adapter_fallback['caller_user_id'], 'caller context is restored before the ability_not_found fallback' );
 csr_assert( '31' === ( $adapter_fallback['args']['headers']['X-EC-Internal-User'] ?? '' ), 'ability_not_found fallback signs the requested user' );
 
+$GLOBALS['csr_http_responses']['/wp-json/wp/v2/media'] = array(
+	'response' => array( 'code' => 201 ),
+	'headers'  => array( 'x-wp-total' => '30', 'x-wp-totalpages' => '3', 'set-cookie' => 'private' ),
+	'body'     => '{"id":22}',
+);
+$in_process_before = count( $GLOBALS['csr_in_process'] );
+$bytes = "\x00\xFFimage";
+$upload = ec_cross_site_rest_request(
+	'target',
+	'POST',
+	'/wp/v2/media',
+	array(
+		'target_runtime' => true,
+		'rest_response'  => true,
+		'raw_body'       => $bytes,
+		'query'          => array( 'alt_text' => 'Cover shot' ),
+		'headers'        => array( 'Content-Type' => 'image/png', 'Content-Disposition' => 'attachment; filename="cover.png"' ),
+	)
+);
+$upload_request = end( $GLOBALS['csr_http_requests'] );
+csr_assert( $in_process_before === count( $GLOBALS['csr_in_process'] ), 'target runtime skips in-process REST even for core routes' );
+csr_assert( $bytes === $upload_request['args']['body'] && 'image/png' === $upload_request['args']['headers']['Content-Type'], 'binary upload is not JSON encoded' );
+csr_assert( 'alt_text=Cover+shot' === parse_url( $upload_request['url'], PHP_URL_QUERY ), 'upload forwards attachment fields' );
+csr_assert( array( 'data' => array( 'id' => 22 ), 'status' => 201, 'headers' => array( 'X-WP-Total' => '30', 'X-WP-TotalPages' => '3' ) ) === $upload, 'REST envelope preserves status and pagination, not cookies' );
+
 csr_assert( ec_cross_site_rest_is_missing_runtime_error( new WP_Error( 'rest_ability_not_found', 'x' ) ), 'core rest_ability_not_found counts as a missing target runtime' );
 csr_assert( ! ec_cross_site_rest_is_missing_runtime_error( new WP_Error( 'rest_forbidden', 'x' ) ), 'authorization errors do not retry over HTTP' );
 csr_assert( ! ec_cross_site_rest_is_missing_runtime_error( array( 'ok' => true ) ), 'successful results do not retry over HTTP' );

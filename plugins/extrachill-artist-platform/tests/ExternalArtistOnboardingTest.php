@@ -112,7 +112,6 @@ final class ExternalArtistOnboardingTest extends EC_Artist_Platform_TestCase {
 	}
 
 	public function test_new_submitter_gets_one_unclaimed_account_and_claim_email_across_retries(): void {
-		$this->setExpectedIncorrectUsage( 'WP_Abilities_Registry::get_registered' );
 		$first  = extrachill_artist_platform_ability_onboard_external_artist( $this->input() );
 		$second = extrachill_artist_platform_ability_onboard_external_artist( $this->input() );
 

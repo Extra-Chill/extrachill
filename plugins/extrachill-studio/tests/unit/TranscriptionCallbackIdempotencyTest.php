@@ -4,7 +4,7 @@
  *
  * Ports the standalone tests/transcription-callback-idempotency.php harness
  * to real WordPress: real options-table CAS receipts on the main site, real
- * HMAC token verification, real in-process cross-site draft creation, and
+ * HMAC token verification, real draft creation on main, and
  * registered test-double abilities for the two true externals (the analytics
  * and mail abilities).
  *
@@ -215,8 +215,7 @@ class Test_Transcription_Callback_Idempotency extends WP_UnitTestCase {
 	}
 
 	public function fail_one_receipt_update( $query ) {
-		// Anchor on the UPDATE keyword: add_option() writes receipts with an
-		// INSERT ... ON DUPLICATE KEY UPDATE statement, which must pass through.
+		// Fail only the receipt CAS, not the initial insert.
 		if (
 			$this->fail_updates > 0
 			&& 0 === strpos( ltrim( (string) $query ), 'UPDATE' )
@@ -235,7 +234,11 @@ class Test_Transcription_Callback_Idempotency extends WP_UnitTestCase {
 		$this->assertInstanceOf( WP_REST_Response::class, $first, 'Sequential replay returns success.' );
 		$this->assertInstanceOf( WP_REST_Response::class, $second, 'Sequential replay returns success.' );
 		$this->assertSame( $first->data, $second->data, 'Sequential replay returns the prior result.' );
-		$this->assertCount( 1, $this->job_draft_ids( 'job-123' ), 'Sequential replay creates one draft.' );
+		$ids = $this->job_draft_ids( 'job-123' );
+		$this->assertCount( 1, $ids, 'Sequential replay creates one draft.' );
+		$this->assertSame( 'recording.wav', get_post_meta( $ids[0], '_studio_source_filename', true ) );
+		$this->assertSame( '2', get_post_meta( $ids[0], '_studio_transcription_segments', true ) );
+		$this->assertSame( '10', get_post_meta( $ids[0], '_studio_transcription_duration_sec', true ) );
 		$this->assertSame( 1, $this->analytics_count, 'Sequential replay emits analytics once.' );
 		$this->assertSame( 1, $this->email_attempts, 'Sequential replay sends one notification.' );
 	}
