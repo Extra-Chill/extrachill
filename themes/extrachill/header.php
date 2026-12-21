@@ -51,6 +51,7 @@ if ( function_exists( 'wp_body_open' ) ) {
 </header><!-- #masthead -->
 
 <?php do_action( 'extrachill_after_header' ); ?>
+<?php echo extrachill_ui_header_scroll(); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped in the renderer. ?>
 </div><!-- .site-header-sticky -->
 
 <main class="extrachill-content">

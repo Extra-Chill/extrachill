@@ -1082,6 +1082,24 @@ body.admin-bar.sticky-header .site-header-sticky {
 }
 
 @media (max-width: 767px) {
+    /*
+     * Slide away on scroll down, return on scroll up (assets/js/ui/header.js).
+     * No transform at rest: the fixed search overlay lives inside the header
+     * and must keep resolving against the viewport.
+     */
+    body.sticky-header .site-header-sticky {
+        transition: transform var(--transition-normal);
+    }
+
+    body.sticky-header .site-header-sticky.is-scrolled-away {
+        transform: translateY(-100%);
+    }
+
+    body.sticky-header .site-header-sticky.is-scrolled-away:has(:focus-visible),
+    body.sticky-header.search-overlay-open .site-header-sticky {
+        transform: none;
+    }
+
     /* Compact pinned header on phones; the logo keeps its size. */
     body.sticky-header h1.site-title,
     body.sticky-header p.site-title {
@@ -1092,6 +1110,12 @@ body.admin-bar.sticky-header .site-header-sticky {
     body.sticky-header .secondary-header {
         padding-top: var(--spacing-xs);
         padding-bottom: var(--spacing-xs);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    body.sticky-header .site-header-sticky {
+        transition: none;
     }
 }
 
