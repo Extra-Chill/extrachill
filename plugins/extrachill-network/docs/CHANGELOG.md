@@ -1,5 +1,10 @@
 # Changelog
 
+## [2.59.5] - 2026-12-21
+
+### Changed
+- route remaining cross-site reads through site contracts
+
 ## [2.59.4] - 2026-12-20
 
 ### Fixed
