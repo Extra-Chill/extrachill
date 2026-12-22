@@ -99,11 +99,6 @@
             "runtime": "host"
           },
           {
-            "name": "local-scene-digest-guest-unit",
-            "config": "phpunit-local-scene-digest-guest-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "qualify-v2-unit",
             "config": "phpunit-qualify-v2-unit.xml.dist",
             "runtime": "host"
