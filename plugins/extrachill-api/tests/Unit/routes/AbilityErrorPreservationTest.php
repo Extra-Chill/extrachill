@@ -18,6 +18,7 @@ final class AbilityErrorPreservationTest extends WP_UnitTestCase {
 		'extrachill/approve-artist-access',
 		'extrachill/generate-qr-code',
 		'extrachill/push-campaign',
+		'extrachill/update-artist',
 	);
 
 	/** Register controlled abilities for representative adapters. */
@@ -85,6 +86,36 @@ final class AbilityErrorPreservationTest extends WP_UnitTestCase {
 		$this->assertTrue( $post );
 		$this->assertFalse( function_exists( 'extrachill_api_generate_artist_access_token' ) );
 		$this->assertFalse( function_exists( 'extrachill_api_validate_artist_access_token' ) );
+	}
+
+	/** Ability input-validation failures on the artist route are client errors. */
+	public function test_artist_update_reports_invalid_input_as_bad_request() {
+		$this->ability_results['extrachill/update-artist'] = new WP_Error( 'ability_invalid_input', 'header_image_id is not of type integer.' );
+
+		$result = extrachill_api_artist_put_handler( $this->artist_update_request() );
+
+		$this->assertSame( 'ability_invalid_input', $result->get_error_code() );
+		$this->assertSame( 'header_image_id is not of type integer.', $result->get_error_message() );
+		$this->assertSame( 400, $result->get_error_data()['status'] );
+	}
+
+	/** Other artist update errors keep their canonical status. */
+	public function test_artist_update_preserves_other_errors() {
+		$error = $this->error( 'artist_conflict', 'Artist changed.', 409, array( 'field' => 'name' ) );
+		$this->ability_results['extrachill/update-artist'] = $error;
+
+		$this->assertSame( $error, extrachill_api_artist_put_handler( $this->artist_update_request() ) );
+		$this->assertSame( 409, $error->get_error_data( 'artist_conflict' )['status'] );
+	}
+
+	/** Build a JSON artist update request. */
+	private function artist_update_request() {
+		$request = new WP_REST_Request( 'POST' );
+		$request->set_param( 'id', 42 );
+		$request->set_header( 'Content-Type', 'application/json' );
+		$request->set_body( '{"bio":"New bio"}' );
+
+		return $request;
 	}
 
 	/** Conflict errors retain their canonical status and metadata. */

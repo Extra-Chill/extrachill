@@ -44,16 +44,17 @@ Supports partial updates. Only include fields you want to change.
 }
 ```
 
-`genres` accepts genre slugs or names (string array, max 3); they are resolved against the network genre vocabulary and unresolvable values are dropped. An empty array clears genres. There is no legacy `genre` string field.
+`genres` accepts genre slugs or names (string array, max 3); they are resolved against the network genre vocabulary and unresolvable values are dropped and listed in `unrecognized_genres` in the response. An empty array clears genres. There is no legacy `genre` string field.
 
 ### PUT Response
-Returns the full updated artist object with all fields (same structure as GET).
+Returns the full updated artist object with all fields (same structure as GET). When `genres` was sent, `unrecognized_genres` lists the submitted values that were not saved.
 
 ## Error Codes
 | Code | Status | Description |
 | --- | --- | --- |
 | `missing_permission` | 403 | Current user cannot manage this artist |
 | `invalid_artist_id` | 404 | Artist post not found |
+| `ability_invalid_input` | 400 | A field has the wrong type or too many values. Send `0`, not `null`, to clear an image |
 | `database_error` | 500 | Failed to save artist data |
 
 ## Implementation Notes

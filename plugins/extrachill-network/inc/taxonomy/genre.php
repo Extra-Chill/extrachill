@@ -245,6 +245,37 @@ function extrachill_network_resolve_genre( $value ) {
 }
 
 /**
+ * Split a free-form multi-genre value into its candidate pieces.
+ *
+ * @param mixed $value Raw string, or an already split array.
+ * @return array Candidate values.
+ */
+function extrachill_network_split_genres( $value ) {
+	$pieces = is_array( $value ) ? $value : preg_split( '/[,\/|+]|\s+&\s+|\s+and\s+/i', (string) $value );
+	return is_array( $pieces ) ? $pieces : array();
+}
+
+/**
+ * List the pieces of a free-form genre value the vocabulary cannot absorb.
+ *
+ * Splits exactly like extrachill_network_resolve_genres(), so it reports the
+ * values that function drops as unknown.
+ *
+ * @param mixed $value Raw value, e.g. "Rock, Shoegaze".
+ * @return string[] Trimmed unknown values in first-seen order.
+ */
+function extrachill_network_unrecognized_genres( $value ) {
+	$unrecognized = array();
+	foreach ( extrachill_network_split_genres( $value ) as $piece ) {
+		$piece = is_scalar( $piece ) ? trim( (string) $piece ) : '';
+		if ( '' !== $piece && '' === extrachill_network_resolve_genre( $piece ) && ! in_array( $piece, $unrecognized, true ) ) {
+			$unrecognized[] = $piece;
+		}
+	}
+	return $unrecognized;
+}
+
+/**
  * Resolve a free-form multi-genre string to canonical slugs.
  *
  * Splits on `,` `/` `|` `+`, whitespace-delimited `&`, and the word "and",
@@ -257,11 +288,7 @@ function extrachill_network_resolve_genre( $value ) {
  * @return string[] Canonical vocabulary slugs in first-seen order.
  */
 function extrachill_network_resolve_genres( $value, $cap = EXTRACHILL_NETWORK_GENRE_CAP ) {
-	$pieces = is_array( $value ) ? $value : preg_split( '/[,\/|+]|\s+&\s+|\s+and\s+/i', (string) $value );
-	if ( ! is_array( $pieces ) ) {
-		return array();
-	}
-
+	$pieces   = extrachill_network_split_genres( $value );
 	$cap      = max( 1, (int) $cap );
 	$resolved = array();
 	foreach ( $pieces as $piece ) {

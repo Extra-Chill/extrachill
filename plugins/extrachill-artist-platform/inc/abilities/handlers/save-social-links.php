@@ -57,7 +57,7 @@ function extrachill_artist_platform_ability_save_social_links( $input ) {
 					$enriched[]                = $social_link;
 				}
 			}
-			do_action( 'ec_link_page_save', $link_page_id );
+			\ExtraChillArtistPlatform\Artist_Link_Pages::announce_save( $link_page_id );
 			return array( 'social_links' => $enriched );
 		},
 		true
