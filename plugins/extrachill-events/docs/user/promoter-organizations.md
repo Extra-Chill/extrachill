@@ -1,50 +1,46 @@
 # Promoter Organizations
 
-Put on shows around town? A verified promoter organization gives your crew its own home on Extra Chill: a shared Link Page, a team, and guest lists for every show you put on.
+Put on shows around town? A promoter organization gives your crew a shared Link Page and guest lists for every show you put on.
 
-## Get Verified
+Promoter tools are open to a small number of organizations right now. If you don't see **Guest / Attendee Check-In** on your show, [contact Extra Chill](https://extrachill.com/contact-us/).
 
-The Extra Chill team verifies every promoter organization by hand. To get yours set up, [contact Extra Chill](https://extrachill.com/contact-us/). Tell us who should be the first owner.
+## What You Can Do Today
 
-## Your Promoter Team
+- **Ask us to set up your organization.** We verify every one by hand. [Contact Extra Chill](https://extrachill.com/contact-us/) and tell us who should be the first owner.
+- **Run the door for shows you added.** Whoever made the show can open its page and tap **Guest / Attendee Check-In**, even without promoter tools.
+- **Work with the venue.** Anyone on the venue's team can check people in at that venue's shows.
 
-Everyone on your promoter team is either a member or an organization owner.
-
-- **Members** can work in your promoter workspace and run guest lists for your shows.
-- **Organization owners** can also manage your money, like ticket sales and refunds.
-
-To add someone to your team or remove them, [contact Extra Chill](https://extrachill.com/contact-us/). Every organization keeps at least one owner, so the last owner can't leave until someone else takes over.
+The rest of this article is for organizations that have promoter tools.
 
 ## Open Your Promoter Workspace
 
 1. Log in and open [Venue settings](https://events.extrachill.com/venue-settings).
 2. Under **Active identity**, pick your organization from **Promoter organizations**.
 
-Switching identities only changes what you're looking at. It doesn't change what you're allowed to do.
+You can edit your organization's Link Page here. It's one simple page for all your links that you can share anywhere.
 
-Your workspace shows your organization's name and your role, either **Active member** or **Organization owner**.
+## Your Promoter Team
 
-## Your Promoter Link Page
+- **Members** can work in your promoter workspace and check people in at your shows.
+- **Organization owners** can also set up guest lists and manage ticket sales and refunds.
 
-Your organization gets its own Link Page: one simple page for all your links that you can share anywhere. Edit it right in your promoter workspace.
+To add or remove someone, [contact Extra Chill](https://extrachill.com/contact-us/). Every organization keeps at least one owner, so the last owner can't leave until someone else takes over.
 
-## Shows You Put On
+## Run the Door at Your Shows
 
-When a show on the [Events Calendar](https://events.extrachill.com/) lists your organization as its promoter, your team can run that show's guest list and check-in. Log in, open the show's page, and tap **Guest / Attendee Check-In** to get started.
+The show's page on the [Events Calendar](https://events.extrachill.com/) must list your organization as its promoter.
 
-You can also keep a standing list of people who get into every one of your shows. See:
+1. Log in and open the show's page.
+2. Tap **Guest / Attendee Check-In**.
 
-- [Venue and Promoter Guest Lists](venue-and-promoter-guest-lists.md)
-- [Hosting a Guest List](hosting-a-guest-list.md)
-- [Working the Door](working-the-door.md)
+See [Working the Door](working-the-door.md) and [Hosting a Guest List](hosting-a-guest-list.md). To keep a list of people who get into every one of your shows, see [Venue and Promoter Guest Lists](venue-and-promoter-guest-lists.md).
 
 ## Working With Venues
 
 A venue can let your organization help with certain things at that venue. Right now, the one thing a venue can share with you is organizing local support for their shows.
 
-
 The venue stays in charge of its own settings, booking inquiries, team, and money. Your organization can't see or change those.
 
 ## Ticket Sales
 
-Organization owners who can manage the promoter's money can set a promoter as the seller for a show's paid tickets and view its sales. The seller must finish payment setup before tickets can go on sale. Ticket prices must be above zero; for free entry, use the guest list instead of tickets. Ticket buyers see the ticket subtotal, service fee, and total before paying. Turning sales off while paid tickets exist stops new sales but keeps those tickets valid and does not refund anyone. Ticket prices include tax, and the seller is responsible for tax. From the Tickets tab, a seller can refund an order only before anyone on it checks in. **Show cancelled? Refund everyone** stops ticket sales and refunds orders that have not checked in; orders with someone checked in are not refunded. This cannot be undone, and ticket sales cannot reopen for a cancelled show. Set up paid tickets on the show's **Ticket setup** page: tap **Guest / Attendee Check-In**, then **Setup**, open **Guest list settings**, and tap **Ticket setup**, or use **Ticket settings** in the Tickets tab. Your team's ticket sales area shows sales for your shows. See [Managing a Venue](managing-a-venue.md) for the ticket settings and [Working the Door](working-the-door.md) for the door ticket code and sales report.
+Organization owners with promoter tools can sell tickets for their shows. See [Selling Event Tickets](https://docs.extrachill.com/shop/selling-event-tickets/).

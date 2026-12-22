@@ -1,21 +1,32 @@
 # Importing Eventbrite Buyers to Your Venue List
 
-Sold tickets on Eventbrite? If buyers said yes to organizer emails, you can invite them to get show updates from your venue on Extra Chill. This is separate from adding names to the door list.
+Sold tickets on Eventbrite? Invite buyers who said yes to organizer emails to get show updates from your venue on Extra Chill.
 
-## Export a Report With Consent
+Venue owners and whoever made the show can do this. It doesn't add anyone to the door list. For that, see [Hosting a Guest List](hosting-a-guest-list.md).
 
-1. In Eventbrite, open **Manage my events** and pick the show you sold tickets for.
-2. In the event dashboard, open **Reports** and choose the **Attendee** report. Customize the columns instead of using the standard **Attendee summary** export you’d use for the door list.
-3. Include the buyer’s **Email**, the answer to the organizer-email opt-in question (**Wants Organizer Email** or **Email Opt-In**), and **Unsubscribed**. If you don’t see the opt-in field, look for the buyer’s organizer-email question in the order form questions you can add to the report.
-4. Export the spreadsheet file. Open the file to check that all three columns are there. If the report is missing consent or unsubscribe information, don’t fill it in yourself. Ticket purchase alone isn’t permission to send updates.
+## Export the Right Report
 
-## Upload on Extra Chill
+1. In Eventbrite, open **Manage my events** and pick the show.
+2. Open **Reports** and choose the **Attendee** report. Don't use the standard **Attendee summary**.
+3. Customize the report so it has these three columns:
+   - **Email**
+   - **Wants Organizer Email** (sometimes **Email Opt-In**)
+   - **Unsubscribed**
+4. Export the spreadsheet and open it to check that all three columns are there.
 
-1. Log in with the account you use to manage the show. Open the same show on the [Events Calendar](https://events.extrachill.com/). The show has to be listed at exactly one venue.
-2. Tap **Guest / Attendee Check-In**, tap **Setup**, open **Import list**, and tap **Eventbrite and venue show-updates options**. You don’t need to turn on a guest list to use the venue option.
-3. Under **Import to**, choose **Venue show-updates list**. Check the venue name, choose your file, and tap **Import list**.
-4. Check the results. You’ll see how many confirmation requests were processed, how many rows were skipped (no consent, unsubscribed, already subscribed, or duplicates), and how many failed. If you see a message about missing columns, go back to Eventbrite and export a report that includes them.
+Can't find the opt-in column? Look for it in the order form questions you can add to the report. Don't fill in missing answers yourself. Buying a ticket isn't permission to send updates.
+
+## Upload It
+
+1. Log in and open the same show on the [Events Calendar](https://events.extrachill.com/). The show has to be listed at exactly one venue.
+2. Tap **Guest / Attendee Check-In**, then tap **Setup**. The guest list doesn't need to be on.
+3. Open **Import list** and tap **Eventbrite and venue show-updates options**.
+4. Under **Import to**, choose **Venue show-updates list**.
+5. Under **Buyer spreadsheet**, choose your file.
+6. Tap **Import buyers**.
+
+You'll see how many buyers were asked to confirm, how many were skipped and why, and how many failed. If a column is missing, export the report again with all three.
 
 ## What Buyers Get
 
-Only buyers who opted in and haven’t unsubscribed can get a confirmation email. A buyer who appears more than once in the file gets only one confirmation request, and people already on the venue’s list don’t get another invite. Nobody is subscribed until they click to confirm. This import doesn’t add anyone to the door list.
+Buyers who opted in and haven't unsubscribed get one email asking them to confirm. Nobody joins your list until they do. People already on it don't get another email.
