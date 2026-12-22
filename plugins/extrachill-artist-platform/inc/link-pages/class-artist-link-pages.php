@@ -394,11 +394,11 @@ final class Artist_Link_Pages extends \ExtraChill\LinkPages\Owned_Link_Pages {
 	public static function with_link_page_lock( int $artist_id, callable $callback, bool $require_link_page = false ) {
 		$caller_blog_id = (int) get_current_blog_id();
 		$run_callback   = static function ( int $link_page_id ) use ( $caller_blog_id, $callback ) {
-			return ec_with_blog(
-				$caller_blog_id,
+			return extrachill_artist_contract_run(
 				static function () use ( $callback, $link_page_id ) {
 					return call_user_func( $callback, $link_page_id );
-				}
+				},
+				$caller_blog_id
 			);
 		};
 		return ec_with_link_page_storage_blog(
