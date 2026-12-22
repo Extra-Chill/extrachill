@@ -86,7 +86,7 @@ function extrachill_docs_feedback_markup() {
 					<button type="submit" class="button-primary button-small"><?php esc_html_e( 'Send', 'extrachill-docs' ); ?></button>
 					<p class="notice notice-error" data-docs-feedback-error role="alert" hidden></p>
 				</form>
-				<p class="notice notice-success" data-docs-feedback-success role="status" tabindex="-1" hidden><?php esc_html_e( 'Thanks, this goes straight to the person who maintains these pages.', 'extrachill-docs' ); ?></p>
+				<p class="notice notice-success" data-docs-feedback-success role="status" tabindex="-1" hidden><?php esc_html_e( 'Thanks, this goes straight to the Extra Chill team.', 'extrachill-docs' ); ?></p>
 			<?php endif; ?>
 			<p>
 				<?php esc_html_e( 'For help, you can also ask in the', 'extrachill-docs' ); ?>

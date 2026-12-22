@@ -11,8 +11,12 @@ See the [README](../README.md) for the publishing path and deployment sequence. 
 - **Purpose:** Sends a report from the “Did this help?” form on a published docs child page.
 - **Input:** `post_id` (integer), `message` (required, up to 2,000 characters), `email` (optional for guests), and `turnstile_response`.
 - **Exposure:** `POST /wp-abilities/v1/abilities/extrachill/docs-feedback-submit/run` with JSON `{ "input": { ... } }`. The browser includes the WordPress REST nonce for signed-in readers. Both guests and signed-in readers must pass network Turnstile verification. The ability permits up to five attempts per hour per guest IP or signed-in account.
-- **Output:** `{ success: true }` after `wp_mail()` accepts the report, or a REST error if validation, verification, rate limiting, or mail fails.
-- **Delivery:** Sends plain text to the docs site's `admin_email` by default. The `extrachill_docs_feedback_recipient` filter receives the address and article ID. Reply-To is the signed-in account's email or the guest's optional address.
+- **Output:** `{ success: true }` once the report is queued for the team, or a REST error if validation, verification or rate limiting fails. If the report can't be queued it is emailed immediately, and a mail failure returns a 500.
+- **Delivery:** Runs in the background through the [team dispatch helper](../../extrachill-users/docs/team-dispatch.md) in `extrachill-users`.
+  - Signed-in reports go to the agent channel, then the notify-only channel, then email.
+  - Guest reports go to the notify-only channel, then email.
+  - Email addresses stay out of the channel. When a guest leaves a reply address, or the report text or display name contains an address, the team also gets the email.
+- **Email:** Plain text to the docs site's `admin_email` by default. The `extrachill_docs_feedback_recipient` filter receives the address and article ID. Reply-To is the signed-in account's email or the guest's optional address.
 
 ### `extrachill-docs/publish-plugin-docs`
 
