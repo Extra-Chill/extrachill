@@ -26,7 +26,8 @@
         "plugins/extrachill-network/inc/taxonomy/artist-hub-contract.php": "Network taxonomy contract owns main-site artist terms and their metadata.",
         "plugins/extrachill-news-wire/contract.php": "Owner-published readers for legacy Wire redirects.",
         "plugins/extrachill-newsletter/contract.php": "Newsletter-owned snapshot and campaign-receipt reads.",
-        "plugins/extrachill-shop/contract.php": "Shop-owned reads of published products and typed seller metadata."
+        "plugins/extrachill-shop/contract.php": "Shop-owned reads of published products and typed seller metadata.",
+        "plugins/extrachill-users/inc/core/team-dispatch.php": "Team dispatch stores and schedules its own jobs on the main site, the only one that can run the dispatch channels."
     },
     "counts": {
         "plugins/extrachill-analytics/inc/core/abilities/get-content-revenue.php": 1,

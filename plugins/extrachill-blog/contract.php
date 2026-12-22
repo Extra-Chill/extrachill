@@ -2,9 +2,9 @@
 /**
  * Main-site article storage contract for cross-site editorial consumers.
  *
- * Article attributes are projected to plain values. Studio provenance,
- * dispatch markers and transcription job data are storage-only metadata:
- * their writes do not require the Blog, SEO or co-author runtime hooks.
+ * Article attributes are projected to plain values. Studio provenance
+ * and transcription job data are storage-only metadata: their writes do not
+ * require the Blog, SEO or co-author runtime hooks.
  *
  * @package ExtraChillBlog
  */
@@ -96,130 +96,6 @@ if ( ! defined( 'EXTRACHILL_BLOG_CONTRACT_FILE' ) ) {
 					)
 				);
 				update_post_meta( $post_id, '_ec_studio_origin_blog', $origin_blog );
-			}
-		);
-	}
-
-	/**
-	 * Queue a dispatch marker unless the same pending submission already has one.
-	 *
-	 * @param int    $post_id      Article ID.
-	 * @param string $token        Submission token.
-	 * @param string $prior_status Article status before submission.
-	 * @return string queued|duplicate|failed.
-	 */
-	function ec_blog_queue_studio_review( int $post_id, string $token, string $prior_status ): string {
-		$main = (int) ec_get_blog_id( 'main' );
-		if ( $main <= 0 || $post_id <= 0 || '' === $token ) {
-			return 'failed';
-		}
-		return ec_with_blog(
-			$main,
-			static function () use ( $post_id, $token, $prior_status ): string {
-				if ( 'post' !== get_post_type( $post_id ) ) {
-					return 'failed';
-				}
-				$marker = get_post_meta( $post_id, '_ec_studio_review_dispatch', true );
-				if ( is_array( $marker ) && ! empty( $marker ) && 'pending' === $prior_status ) {
-					return 'duplicate';
-				}
-				return update_post_meta(
-					$post_id,
-					'_ec_studio_review_dispatch',
-					array(
-						'state'     => 'queued',
-						'token'     => $token,
-						'queued_at' => gmdate( 'c' ),
-					)
-				) ? 'queued' : 'failed';
-			}
-		);
-	}
-
-	/**
-	 * Finish or clear the review marker if it still belongs to this submission.
-	 *
-	 * @param int    $post_id Article ID.
-	 * @param string $token   Submission token.
-	 * @param string $via     Empty to clear; otherwise dispatch or notify.
-	 */
-	function ec_blog_finish_studio_review( int $post_id, string $token, string $via = '' ): void {
-		$main = (int) ec_get_blog_id( 'main' );
-		if ( $main <= 0 || $post_id <= 0 || '' === $token || ! in_array( $via, array( '', 'dispatch', 'notify' ), true ) ) {
-			return;
-		}
-		ec_with_blog(
-			$main,
-			static function () use ( $post_id, $token, $via ): void {
-				$marker = get_post_meta( $post_id, '_ec_studio_review_dispatch', true );
-				if ( ! is_array( $marker ) || ( $marker['token'] ?? '' ) !== $token ) {
-					return;
-				}
-				if ( '' === $via ) {
-					delete_post_meta( $post_id, '_ec_studio_review_dispatch' );
-					return;
-				}
-				update_post_meta(
-					$post_id,
-					'_ec_studio_review_dispatch',
-					array(
-						'state'         => 'dispatched',
-						'token'         => $token,
-						'queued_at'     => (string) ( $marker['queued_at'] ?? '' ),
-						'dispatched_at' => gmdate( 'c' ),
-						'via'           => $via,
-					)
-				);
-			}
-		);
-	}
-
-	/**
-	 * Collect the facts for an outstanding review job.
-	 *
-	 * @param int    $post_id Article ID.
-	 * @param string $token   Submission token.
-	 * @return array{queued:bool,context:?array<string,mixed>}
-	 */
-	function ec_blog_studio_review_job( int $post_id, string $token ): array {
-		$main = (int) ec_get_blog_id( 'main' );
-		if ( $main <= 0 || $post_id <= 0 || '' === $token ) {
-			return array(
-				'queued'  => false,
-				'context' => null,
-			);
-		}
-		return ec_with_blog(
-			$main,
-			static function () use ( $post_id, $token, $main ): array {
-				$marker = get_post_meta( $post_id, '_ec_studio_review_dispatch', true );
-				if ( ! is_array( $marker ) || ( $marker['token'] ?? '' ) !== $token || 'queued' !== ( $marker['state'] ?? '' ) ) {
-					return array(
-						'queued'  => false,
-						'context' => null,
-					);
-				}
-				$post = get_post( $post_id );
-				if ( ! $post instanceof WP_Post || 'pending' !== $post->post_status || 'post' !== $post->post_type ) {
-					return array(
-						'queued'  => true,
-						'context' => null,
-					);
-				}
-				$submission = get_post_meta( $post_id, '_ec_studio_submission', true );
-				$author_id  = (int) $post->post_author;
-				$author     = $author_id > 0 ? get_userdata( $author_id ) : false;
-				return array(
-					'queued'  => true,
-					'context' => array(
-						'post_id'      => $post_id,
-						'title'        => '' !== $post->post_title ? $post->post_title : '(untitled)',
-						'edit_url'     => get_admin_url( $main, 'post.php?post=' . $post_id . '&action=edit' ),
-						'author_name'  => $author ? (string) $author->display_name : '(unknown)',
-						'author_id'    => $author_id,
-						'submitted_at' => is_array( $submission ) && ! empty( $submission['submitted_at'] ) ? (string) $submission['submitted_at'] : '',
-					),
-				);
 			}
 		);
 	}

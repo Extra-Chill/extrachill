@@ -4,11 +4,14 @@
  *
  * A caller queues a notice; a cron job delivers it through the canonical
  * `agents/dispatch-message` ability, or by email when that is unconfigured,
- * unavailable or fails. The queued job is a non-autoloaded option on the queuing
- * site that holds the whole notice, and is deleted only once it is delivered.
+ * unavailable or fails. The queued job is a non-autoloaded option that holds the
+ * whole notice, and is deleted only once it is delivered.
  *
- * Channels and the recipient are network configuration (site option -> filter
- * -> ''). This file never names a chat vendor. See docs/team-dispatch.md.
+ * Jobs are stored and scheduled on the main site, whichever site queues them: it
+ * is the only site whose runtime can run the dispatch channels.
+ *
+ * Channels and the default recipient are network configuration (site option ->
+ * filter -> ''). This file never names a chat vendor. See docs/team-dispatch.md.
  *
  * @package ExtraChill\Users
  */
@@ -59,13 +62,13 @@ function ec_users_team_dispatch_notify_channel(): string {
 }
 
 /**
- * Recipient handed to the channel. Opaque to this plugin.
+ * Default recipient handed to the channel. Opaque to this plugin.
  *
  * @return string Recipient, or '' when unconfigured.
  */
 function ec_users_team_dispatch_recipient(): string {
 	/**
-	 * Filter the recipient team notices are delivered to.
+	 * Filter the recipient of team notices that do not name their own.
 	 *
 	 * @param string $recipient Recipient, or ''.
 	 */
@@ -165,6 +168,9 @@ function ec_users_team_dispatch_untrusted_block( string $label, string $text ): 
  *     @type string $kind           Short identifier, such as 'docs-feedback'.
  *     @type string $agent_message  Prompt for an agent session. '' to never start one.
  *     @type string $notice_message Plain notice for the notify-only channel.
+ *     @type string $recipient      Recipient for both channels, from configuration and
+ *                                  never from user input. Defaults to
+ *                                  ec_users_team_dispatch_recipient().
  *     @type array  $email          wp_mail() arguments: to, subject, message, headers.
  *     @type bool   $email_copy     Also send the email after a channel delivery, for
  *                                  details that must stay out of the channel.
@@ -185,6 +191,7 @@ function ec_users_queue_team_notice( array $notice ) {
 			'kind'           => (string) ( $notice['kind'] ?? '' ),
 			'agent_message'  => $agent_message,
 			'notice_message' => (string) $notice['notice_message'],
+			'recipient'      => trim( (string) ( $notice['recipient'] ?? '' ) ),
 			'email'          => array(
 				'to'      => $email['to'],
 				'subject' => (string) ( $email['subject'] ?? '' ),
@@ -199,15 +206,20 @@ function ec_users_queue_team_notice( array $notice ) {
 		)
 	);
 
-	if ( ! is_string( $job ) || ! add_option( EC_USERS_TEAM_DISPATCH_JOB_PREFIX . $job_id, $job, '', false ) ) {
-		return new WP_Error( 'ec_users_team_dispatch_not_stored', 'The team notice could not be stored.' );
-	}
-	if ( ! ec_users_team_dispatch_schedule( $job_id, time() ) ) {
-		delete_option( EC_USERS_TEAM_DISPATCH_JOB_PREFIX . $job_id );
-		return new WP_Error( 'ec_users_team_dispatch_not_scheduled', 'The team notice could not be scheduled.' );
-	}
+	return ec_with_blog(
+		(int) ec_get_blog_id( 'main' ),
+		static function () use ( $job_id, $job ) {
+			if ( ! is_string( $job ) || ! add_option( EC_USERS_TEAM_DISPATCH_JOB_PREFIX . $job_id, $job, '', false ) ) {
+				return new WP_Error( 'ec_users_team_dispatch_not_stored', 'The team notice could not be stored.' );
+			}
+			if ( ! ec_users_team_dispatch_schedule( $job_id, time() ) ) {
+				delete_option( EC_USERS_TEAM_DISPATCH_JOB_PREFIX . $job_id );
+				return new WP_Error( 'ec_users_team_dispatch_not_scheduled', 'The team notice could not be scheduled.' );
+			}
 
-	return true;
+			return true;
+		}
+	);
 }
 
 /**
@@ -272,7 +284,7 @@ function ec_users_team_dispatch_save( string $job_id, string &$stored, array $jo
 }
 
 /**
- * Cron callback: deliver one queued job.
+ * Cron callback: deliver one queued job from the current site.
  *
  * Each channel is struck off the job before it is tried, so no later run
  * repeats it. A run that dies partway is picked up when its lease expires and
@@ -358,7 +370,10 @@ function ec_users_team_dispatch_finish( string $job_id ): string {
  */
 function ec_users_team_dispatch_send( string $job_id, array $job, string $route, $dispatcher ): bool {
 	$channel   = 'agent' === $route ? ec_users_team_dispatch_channel() : ec_users_team_dispatch_notify_channel();
-	$recipient = ec_users_team_dispatch_recipient();
+	$recipient = (string) ( $job['recipient'] ?? '' );
+	if ( '' === $recipient ) {
+		$recipient = ec_users_team_dispatch_recipient();
+	}
 	if ( '' === $channel || '' === $recipient ) {
 		return false;
 	}

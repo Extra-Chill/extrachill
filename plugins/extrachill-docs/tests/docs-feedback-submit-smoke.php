@@ -40,6 +40,11 @@ class Docs_Feedback_Smoke_DB {
 class Docs_Feedback_Smoke_Dispatcher {
 	public function get_input_schema() { return array( 'properties' => array( 'connector' => array() ) ); }
 	public function execute( $input ) {
+		foreach ( array( 'connector', 'recipient', 'message' ) as $field ) {
+			if ( '' === ( $input[ $field ] ?? '' ) ) {
+				return new WP_Error( 'ability_invalid_input', $field . ' is required.' );
+			}
+		}
 		$GLOBALS['dispatched'][] = $input;
 		return array( 'sent' => in_array( $input['connector'], $GLOBALS['delivers'], true ) );
 	}
@@ -100,8 +105,6 @@ function esc_url_raw( $url ) { return $url; }
 function trailingslashit( $text ) { return rtrim( $text, '/' ) . '/'; }
 function rest_url( $path ) { return 'https://docs.example.test/wp-json/' . $path; }
 function wp_create_nonce( $action ) { return 'nonce-for-' . $action; }
-function ec_get_blog_id( $site ) { return 'docs' === $site ? 10 : 2; }
-function ec_get_site_url( $site ) { return 'https://' . $site . '.example.test'; }
 function get_current_blog_id() { return $GLOBALS['blog_id']; }
 function get_option( $key ) { return $GLOBALS['options'][ $key ] ?? false; }
 function get_post( $id ) { return $GLOBALS['posts'][ $id ] ?? null; }
@@ -148,6 +151,7 @@ function wp_mail( $to, $subject, $body, $headers ) {
 $dir = dirname( __DIR__ );
 // Fallbacks are logged; keep the expected ones out of the output.
 ini_set( 'error_log', '/dev/null' );
+require dirname( $dir ) . '/extrachill-network/inc/core/blog-ids.php';
 require $dir . '/inc/core/feedback.php';
 require $dir . '/inc/abilities/docs-feedback-submit.php';
 

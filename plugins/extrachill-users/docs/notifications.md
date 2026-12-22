@@ -18,6 +18,7 @@ Required payload fields are `actor_id`, `type`, `title`, and `link`; `item_id` i
 | `extrachill-users.concert.show-rating-prompt` | `user:{user}:event:{event}:blog:{blog}` | Post-show "How was it?" email (`inc/concert-tracking/rating-prompt.php`), scheduled at mark time for ~10:00 events-site time the morning after the show ends and cancelled on unmark. Owns its email; `existing` sends nothing, a failed queue admission releases the receipt and retries up to three times. Star links carry a 14-day signed token and only save on the landing page's POST. |
 | `extrachill-users.concert.milestone` | `user:{user}:count:{count}` | Repeated milestone evaluation converges on one row; the mark operation is not failed by notification failure. |
 | `extrachill-users.publish-notify` | `context:{context}:blog:{blog}:post:{post}` | The post guard records every attempted valid recipient, including failed, preserving the observer's attempt-once/no-storm policy. |
+| `extrachill-users/review-notify` | `blog:{blog}:post:{post}:submission:{id}` | One row per editorial submission; a resubmission gets a new ID. Owns its email: the [team notice](team-dispatch.md#editorial-submissions) falls back to it. The receipt is released, and up to three retries scheduled, only when the notice could be neither queued nor emailed. |
 
 Registered publish-notify contexts and blog IDs are part of the key because post IDs are only unique within a site and independent sources may watch the same post.
 
