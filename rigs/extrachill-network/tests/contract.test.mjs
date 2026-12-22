@@ -4,12 +4,15 @@
  * asserts the shape of the generated wp-codebox/workspace-recipe/v1 document.
  */
 import { strict as assert } from 'node:assert';
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { assembleDemoArgs, buildRecipe, demoEncodeArgs, demoClickLeadMs, demoLoadCuts, demoTrimmedTime, journeyMarkers, paceDemoSteps, domainIdsMuPluginSource, DOMAIN_IDS_MU_PLUGIN_FILENAME, SANDBOX_COMPAT_MU_PLUGIN_FILENAME, journeySeedSetting, journeySelection, latestPrefixedReleaseTag, pinMonorepoReleases, recipeRunArgs, recipeRunTimeout, setReleaseLookup, validateJourneyDocument } from '../run.mjs';
+import { assembleDemoArgs, buildRecipe, demoEncodeArgs, demoClickLeadMs, demoLoadCuts, demoTrimmedTime, journeyMarkers, paceDemoSteps, domainIdsMuPluginSource, DOMAIN_IDS_MU_PLUGIN_FILENAME, SANDBOX_COMPAT_MU_PLUGIN_FILENAME, journeySeedSetting, journeySelection, latestPrefixedReleaseTag, pinMonorepoReleases, recipeRunArgs, recipeRunTimeout, setReleaseLookup, validateJourneyDocument, wporgZipUrl } from '../run.mjs';
+import { refreshPins } from '../refresh-pins.mjs';
 
 const packageRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const topology = JSON.parse(await readFile(path.join(packageRoot, 'network-topology.json'), 'utf8'));
@@ -271,10 +274,68 @@ try {
   }, packageRoot);
   assert.ok(withIntelligence.inputs.extra_plugins.some((plugin) => plugin.slug === 'intelligence' && plugin.source === '/abs/local/intelligence'));
 
-  // 6. wp.org sources hit the always-allowed default download host with no
-  // extra WP_CODEBOX_ALLOWED_DOWNLOAD_HOSTS configuration required.
-  const woocommerce = withoutTheme.inputs.extra_plugins.find((plugin) => plugin.slug === 'woocommerce');
-  assert.equal(woocommerce.source, 'https://downloads.wordpress.org/plugin/woocommerce.zip');
+  // 6. Every wp.org component is pinned, and the versioned URL and hash reach
+  // the recipe, so WP Codebox can serve the zip from its source cache (#2838).
+  const wporg = components.plugins.filter((component) => component.source === 'wporg');
+  assert.ok(wporg.length > 0);
+  for (const { slug, wporgSlug, version, sha256 } of wporg) {
+    assert.match(version ?? '', /^\d+(\.\d+)+$/, `${slug} is pinned to a release`);
+    assert.match(sha256 ?? '', /^[a-f0-9]{64}$/, `${slug} is pinned to a hash`);
+    const plugin = withoutTheme.inputs.extra_plugins.find((entry) => entry.slug === slug);
+    assert.equal(plugin.source, `https://downloads.wordpress.org/plugin/${wporgSlug}.${version}.zip`);
+    assert.equal(plugin.sha256, sha256, slug);
+  }
+  assert.ok(withoutTheme.inputs.extra_plugins.every((plugin) => Object.hasOwn(plugin, 'sha256') === wporg.some(({ slug }) => slug === plugin.slug)), 'only wp.org sources carry a hash');
+  assert.throws(() => wporgZipUrl({ slug: 'x', wporgSlug: 'x' }), /x has no pinned version/);
+  // An override replaces the zip, so the pinned hash must not apply to it.
+  const overriddenWporg = (await buildRecipe({ extrachill_component_source_overrides: { woocommerce: '/abs/local/woocommerce.zip' } }, packageRoot))
+    .inputs.extra_plugins.find((plugin) => plugin.slug === 'woocommerce');
+  assert.equal(overriddenWporg.source, '/abs/local/woocommerce.zip');
+  assert.ok(!Object.hasOwn(overriddenWporg, 'sha256'));
+
+  // 6b. refresh-pins.mjs pins the stable version and the versioned zip's hash.
+  {
+    const stale = () => ({ plugins: [
+      { slug: 'a', wporgSlug: 'a', source: 'wporg', version: '1.0', sha256: 'old' },
+      { slug: 'b', wporgSlug: 'b', source: 'wporg', version: '1.0', sha256: 'old' },
+      { slug: 'c', source: 'github' },
+    ] });
+    const wordpressOrg = async (url) => {
+      if (url.startsWith('https://api.wordpress.org/')) return Response.json({ version: '2.0' });
+      assert.match(url, /^https:\/\/downloads\.wordpress\.org\/plugin\/[ab]\.2\.0\.zip$/);
+      return new Response('zip');
+    };
+    const pin = { version: '2.0', sha256: createHash('sha256').update('zip').digest('hex') };
+    const all = stale();
+    assert.equal((await refreshPins(all, [], wordpressOrg)).length, 2);
+    assert.deepEqual(all.plugins, stale().plugins.map((plugin) => (plugin.source === 'wporg' ? { ...plugin, ...pin } : plugin)));
+    assert.deepEqual(await refreshPins(all, [], wordpressOrg), [], 'a current pin does not change');
+    const one = stale();
+    await refreshPins(one, ['b'], wordpressOrg);
+    assert.deepEqual(one.plugins.map(({ version }) => version), ['1.0', '2.0', undefined]);
+    await assert.rejects(refreshPins(stale(), ['c'], wordpressOrg), /Not a WordPress\.org component.*: c/);
+    await assert.rejects(refreshPins(stale(), [], async () => new Response('', { status: 502 })), /HTTP 502/);
+  }
+
+  // 6c. A failed boot leaves WP Codebox's envelope for the job summary.
+  {
+    const bin = path.join(temporary, 'failing-wp-codebox');
+    const resultFile = path.join(temporary, 'failed', 'result.json');
+    const envelope = { success: false, error: { message: 'Failed to download recipe source' } };
+    await writeFile(bin, `#!/usr/bin/env node\nif (process.argv[2] === 'recipe-run') { console.log(${JSON.stringify(JSON.stringify(envelope))}); process.exitCode = 1; }\n`, { mode: 0o755 });
+    const overrides = Object.fromEntries(components.plugins.filter(({ releaseTagPrefix }) => releaseTagPrefix).map(({ slug }) => [slug, `/override/${slug}`]));
+    const run = spawnSync(process.execPath, [path.join(packageRoot, 'run.mjs')], {
+      encoding: 'utf8',
+      env: {
+        ...process.env,
+        HOMEBOY_WP_CODEBOX_BIN: bin,
+        HOMEBOY_NETWORK_RESULT_FILE: resultFile,
+        HOMEBOY_SETTINGS_JSON: JSON.stringify({ extrachill_component_source_overrides: overrides }),
+      },
+    });
+    assert.notEqual(run.status, 0, 'the boot still fails');
+    assert.deepEqual(JSON.parse(await readFile(resultFile, 'utf8')), envelope);
+  }
 
   // 7. Every browser-probe step targets a real declared site domain and
   // blocks all other network egress.

@@ -724,6 +724,8 @@ export async function buildRecipe(settings = {}, cwd = process.cwd()) {
   const pinnedReleaseSet = await pinMonorepoReleases(activePlugins, sources, releaseSet);
   const extraPlugins = activePlugins.map((component) => ({
     source: resolveComponentSource(component, sources, pinnedReleaseSet),
+    // The pin describes the WordPress.org zip, not an override of it.
+    ...(component.source === 'wporg' && !sources[component.slug] ? { sha256: component.sha256 } : {}),
     slug: component.slug,
     // wp-codebox validates a single pluginFile exists in the mounted source
     // regardless of activate:false; components whose main file does not
@@ -985,13 +987,19 @@ export async function latestPrefixedReleaseTag(repo, prefix, fetchImpl = fetch, 
   return null;
 }
 
+/** The pinned zip. The unversioned URL serves trunk, which can change at any time. */
+export function wporgZipUrl({ slug, wporgSlug, version }) {
+  if (!version) throw new Error(`WordPress.org component ${slug} has no pinned version; run refresh-pins.mjs.`);
+  return `https://downloads.wordpress.org/plugin/${wporgSlug}.${version}.zip`;
+}
+
 function resolveComponentSource(component, overrides, releaseSet) {
   if (overrides[component.slug]) {
     return overrides[component.slug];
   }
   const pin = releaseSet[component.slug];
   if (component.source === 'wporg') {
-    return `https://downloads.wordpress.org/plugin/${component.wporgSlug}.zip`;
+    return wporgZipUrl(component);
   }
   if (component.source === 'github') {
     if (pin?.ref) {
@@ -1671,6 +1679,14 @@ function isRecord(value) {
   return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
 }
 
+function isJson(text) {
+  try {
+    return isRecord(JSON.parse(text));
+  } catch {
+    return false;
+  }
+}
+
 async function main() {
   const dryRun = process.argv.includes('--dry-run');
   const settings = parseSettings(process.env.HOMEBOY_SETTINGS_JSON);
@@ -1685,8 +1701,15 @@ async function main() {
   try {
     runCodebox(['recipe', 'validate', '--recipe', recipePath, '--json'], true);
     const args = recipeRunArgs(recipePath, recipe.artifacts.directory, settings, { dryRun });
-    const result = runCodebox(args, true);
     await mkdir(path.dirname(resultPath), { recursive: true });
+    let result;
+    try {
+      result = runCodebox(args, true);
+    } catch (error) {
+      // A failed boot still prints its envelope; keep it so the caller can say why.
+      if (isJson(error.stdout)) await writeFile(resultPath, error.stdout);
+      throw error;
+    }
     await writeFile(resultPath, result.stdout);
     const envelope = JSON.parse(result.stdout);
     if (!dryRun && envelope.success !== true) {

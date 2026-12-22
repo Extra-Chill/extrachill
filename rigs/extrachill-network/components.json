@@ -1,5 +1,5 @@
 {
-  "$comment": "Component and activation-matrix data read read-only from production on 2026-09-23 via `wp plugin list --status=active-network --fields=name,file,version --format=json` and `wp --url=<site> plugin list --status=active --fields=name,file,version --format=json` for all 11 sites (see network-topology.json). `scope: \"network\"` means network-activated in production; an array of domains means activated on exactly those sites in production. Every plugin defaults to its owning repository's latest GitHub Release asset (`https://github.com/<repo>/releases/latest/download/<asset>`) or, for WordPress.org-hosted third-party plugins, `https://downloads.wordpress.org/plugin/<wporgSlug>.zip`. `homeboy rig up` never activates a plugin through wp-codebox's own extra_plugins activation (which can only pick network-wide vs the single current blog) -- run.mjs mounts every plugin with activate:false and applies this exact per-site/network activation matrix itself via fixtures/network-activate.php so multi-site products land on the right sites.",
+  "$comment": "Component and activation-matrix data read read-only from production on 2026-09-23 via `wp plugin list --status=active-network --fields=name,file,version --format=json` and `wp --url=<site> plugin list --status=active --fields=name,file,version --format=json` for all 11 sites (see network-topology.json). `scope: \"network\"` means network-activated in production; an array of domains means activated on exactly those sites in production. Every plugin defaults to its owning repository's latest GitHub Release asset (`https://github.com/<repo>/releases/latest/download/<asset>`) or, for WordPress.org-hosted third-party plugins, `https://downloads.wordpress.org/plugin/<wporgSlug>.<version>.zip`, pinned by `version` and `sha256` (update both with refresh-pins.mjs). `homeboy rig up` never activates a plugin through wp-codebox's own extra_plugins activation (which can only pick network-wide vs the single current blog) -- run.mjs mounts every plugin with activate:false and applies this exact per-site/network activation matrix itself via fixtures/network-activate.php so multi-site products land on the right sites.",
   "theme": {
     "slug": "extrachill",
     "repo": "Extra-Chill/extrachill-theme",
@@ -247,7 +247,9 @@
           "pluginFile": "ai-provider-for-anthropic/plugin.php",
           "scope": "network"
         }
-      ]
+      ],
+      "version": "1.0.6",
+      "sha256": "873819c19d994a88902dd0cb91384d6cf6d19ca1771fd6ff2ec64c2a490f24ff"
     },
     {
       "slug": "ai-provider-for-openai",
@@ -259,7 +261,9 @@
           "pluginFile": "ai-provider-for-openai/plugin.php",
           "scope": "network"
         }
-      ]
+      ],
+      "version": "1.3.1",
+      "sha256": "4a97fdda3dcc5ee6fb1d66e54dbd4330b906de073ce668597a4396e0601a5809"
     },
     {
       "slug": "easy-wp-smtp",
@@ -271,7 +275,9 @@
           "pluginFile": "easy-wp-smtp/easy-wp-smtp.php",
           "scope": "network"
         }
-      ]
+      ],
+      "version": "2.16.0",
+      "sha256": "5834209291237b36e1e852fc06351a1173be6b891443ad684895724e8003d654"
     },
     {
       "slug": "gutenberg",
@@ -283,7 +289,9 @@
           "pluginFile": "gutenberg/gutenberg.php",
           "scope": "network"
         }
-      ]
+      ],
+      "version": "24.6.0",
+      "sha256": "07bacd144da5fc2a61430a390522c812f23bcd967310da2b1cae86cd35588b73"
     },
     {
       "slug": "imagify",
@@ -295,7 +303,9 @@
           "pluginFile": "imagify/imagify.php",
           "scope": "network"
         }
-      ]
+      ],
+      "version": "2.3.6",
+      "sha256": "21e013ee13bf2f142148a18046c4daef8035bec13d90312773a53bd938c8536e"
     },
     {
       "slug": "two-factor",
@@ -307,7 +317,9 @@
           "pluginFile": "two-factor/two-factor.php",
           "scope": "network"
         }
-      ]
+      ],
+      "version": "0.17.0",
+      "sha256": "4d1b0f8e5d82e24876c2b4e86f119122e28a8dbaf76dfde495173226c3356f37"
     },
     {
       "slug": "wp-native-auth",
@@ -410,7 +422,9 @@
             "extrachill.com"
           ]
         }
-      ]
+      ],
+      "version": "4.2.4",
+      "sha256": "1812498cfabf52141506fe2ae7ae81da024fda113ebb2290104de86e8f3c9970"
     },
     {
       "slug": "bbpress",
@@ -424,7 +438,9 @@
             "community.extrachill.com"
           ]
         }
-      ]
+      ],
+      "version": "2.6.25",
+      "sha256": "4c4b2f453c726f0a2f54eb02ae6c8a2738c59d6b55e186fcac4813b945739ac8"
     },
     {
       "slug": "blocks-everywhere",
@@ -481,7 +497,9 @@
             "shop.extrachill.com"
           ]
         }
-      ]
+      ],
+      "version": "11.4.1",
+      "sha256": "6070f03b539574e8f74e1fecbe46f310f8319bdc5b75e67f2c080c1f0834b478"
     },
     {
       "slug": "extrachill-artist-platform",

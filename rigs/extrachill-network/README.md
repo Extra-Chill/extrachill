@@ -23,7 +23,8 @@ multisite topology, release-zip mounting, and the theme-remote-sourcing gap).
 - **Components** (`components.json`): every network-active and per-site plugin
   plus the shared theme, each defaulting to its owning repository's **latest
   GitHub Release zip** (`.../releases/latest/download/<asset>.zip`) or, for
-  WordPress.org-hosted third-party plugins, `downloads.wordpress.org`. A
+  WordPress.org-hosted third-party plugins, a pinned `downloads.wordpress.org`
+  zip (see "WordPress.org plugin pins" below). A
   component released from another monorepo declares `releaseTagPrefix` (the
   Data Machine extensions use `<slug>-v`, because `releases/latest` in
   `Extra-Chill/data-machine` belongs to core); the rig pins it to the newest
@@ -263,6 +264,10 @@ pinning its known findings to issues in its grade (see
 `journeys/musician-link-page-onboarding/README.md`), so a new finding, or a
 pinned one that now passes, fails the run.
 
+If the boot stops because a plugin, theme or WordPress zip could not be
+downloaded, the job summary says "Infrastructure failure", with the URL and
+HTTP status. No journey was judged; re-run the job.
+
 ### Demo Mode
 
 Any journey can opt into a walkthrough by declaring `demo.video` (`viewport`,
@@ -363,6 +368,31 @@ The package map takes precedence over individual source overrides for
 monorepo components. For external components, source overrides and release
 pins/defaults still work as before. Excluded components still require
 explicit opt-in and overrides.
+
+## WordPress.org plugin pins
+
+Every `"source": "wporg"` entry in `components.json` pins a `version` and the
+`sha256` of `https://downloads.wordpress.org/plugin/<slug>.<version>.zip`. The
+rig passes both to WP Codebox, which rejects any other zip. To move every pin
+to the current stable release, or only the slugs you name:
+
+```bash
+node rigs/extrachill-network/refresh-pins.mjs [slug ...]
+```
+
+Commit the `components.json` diff. Also run it if a boot fails with
+`sha256 mismatch`, which means WordPress.org rebuilt that version's zip. A pin
+follows the stable release, not the unversioned URL: that one serves trunk,
+which for bbPress is a 2.7 alpha.
+
+A source override replaces the pinned zip, and its hash is not checked.
+
+With WP Codebox 0.62.3 or later, set `WP_CODEBOX_SOURCE_CACHE_DIR` to a
+directory to reuse pinned zips between boots. The journeys workflow does this
+and keeps the directory in the Actions cache, keyed by the pinned hashes. The
+`anonymous-event-submission` job of a push to `main` saves it once it holds
+every pinned zip; every journey restores it. Older WP Codebox versions ignore
+the variable and download each time. WordPress itself is not pinned or cached.
 
 ## Theme sourcing
 
