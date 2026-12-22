@@ -44,7 +44,7 @@ registered abilities and cannot be measured from this repository alone.
 
 - `npm run build` succeeds (existing Sass deprecation warnings remain).
 - `npm run test:js -- --watch=false`: 7 suites, 25 tests pass (including anonymous pagination without discovery).
-- `php -d zend.assertions=1 -d assert.exception=1 tests/public-leaderboard-render-smoke.php`
+- `tests/LeaderboardRenderTest.php`, in the managed WordPress suite,
   checks anonymous initial rendering and safe JSON encoding.
 - `npx tsc --noEmit` remains blocked by existing missing WordPress declarations
   and block editor type errors.
