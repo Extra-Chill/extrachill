@@ -512,6 +512,26 @@ function ec_artist_claim_labeled_signals( array $claim ): array {
 	return $labeled;
 }
 
+/** What a reviewer checks when no signal matched or no link was given. */
+function ec_artist_claim_unverified_text(): string {
+	return __( "Not verified by link. Check for an Instagram DM from the band's real account, or confirm with someone who knows them.", 'extrachill-artist-platform' );
+}
+
+/**
+ * The Instagram profile we already hold for a claimed artist.
+ *
+ * Read from the Events artist term, leaving out an account the claimant
+ * submitted. Links on an artist profile are not used: its members edit them,
+ * and nothing records who added each one.
+ *
+ * @param int $events_term_id Events artist term ID.
+ * @param int $claimant       Claimant user ID.
+ * @return string Profile URL, or ''.
+ */
+function ec_artist_claim_known_instagram_url( int $events_term_id, int $claimant ): string {
+	return function_exists( 'extrachill_events_artist_instagram_url' ) ? extrachill_events_artist_instagram_url( $events_term_id, $claimant ) : '';
+}
+
 /**
  * Lowercase a host and drop a leading `www.`.
  *

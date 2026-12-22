@@ -158,6 +158,19 @@ final class ArtistClaimCtaTest extends TestCase {
 		$this->assertSame( 'artist_claim', $GLOBALS['artist_claim_cta_localized']['ecArtistClaim']['flag'] );
 	}
 
+	public function test_form_and_confirmation_offer_an_instagram_dm(): void {
+		$html = html_entity_decode( $this->render_as( 0, $this->term() ), ENT_QUOTES );
+		$text = "No website? Send @extrachill a DM on Instagram from your band's account and mention your claim.";
+
+		$this->assertStringContainsString( '(optional, helps us verify you)', $html );
+		$this->assertStringContainsString( 'aria-describedby="artist-claim-evidence-314-instagram"', $html );
+		$this->assertStringContainsString( '<p id="artist-claim-evidence-314-instagram">' . $text . '</p>', $html );
+		$this->assertSame(
+			'Claim #%d is pending review by the Extra Chill team. ' . $text,
+			$GLOBALS['artist_claim_cta_localized']['ecArtistClaim']['messages']['submitted']
+		);
+	}
+
 	public function test_claimed_or_foreign_terms_render_nothing(): void {
 		$GLOBALS['artist_claim_cta_bound'][314] = 77;
 		$this->assertSame( '', $this->render_as( 0, $this->term() ), 'An artist bound to a profile is already claimed.' );

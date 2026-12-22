@@ -6,6 +6,8 @@
 require_once __DIR__ . '/support/base-test-case.php';
 
 final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
+	private const UNVERIFIED = "Not verified by link. Check for an Instagram DM from the band's real account, or confirm with someone who knows them.";
+
 	/** @var int[] Events term IDs created by a test. */
 	private $events_terms = array();
 
@@ -387,6 +389,7 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 			array( 'List your shows on Extra Chill', 'Link page with fan email signups', 'Merch shop', 'Artist profile' ),
 			array_column( $email['sections'], 'heading' )
 		);
+		$this->assertSame( 'You now manage Playbill Artist on Extra Chill. Here is what you can do:', $email['intro'] );
 		$this->assertSame( ec_artist_claim_term_url( $term ), $email['sections'][0]['link_url'] );
 		$this->assertSame( 'https://extrachill.link/gavin-hamilton', $email['sections'][1]['link_url'] );
 		$this->assertSame( untrailingslashit( ec_get_site_url( 'artist' ) ) . '/tour', $email['secondary_url'] );
@@ -419,7 +422,7 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 		}
 
 		$headings = array_column( $this->decision_email( $term, 'approved' )['sections'], 'heading' );
-		$this->assertSame( 'Get found by people searching for live music in Playbill Charleston, SC', $headings[1] );
+		$this->assertSame( 'Your shows on the Playbill Charleston, SC calendar', $headings[1] );
 		$this->assertCount( 5, $headings );
 	}
 
@@ -662,8 +665,10 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 
 		$this->assertCount( 1, $this->mail );
 		$body = $this->mail[0]['context']['body_html'];
-		$this->assertStringContainsString( 'Claimant email appears on evidence page: yes', $body );
-		$this->assertStringContainsString( 'Email domain matches URL: no', $body );
+		$this->assertStringContainsString( 'Claimant email appears on evidence page', $body );
+		$this->assertStringContainsString( 'Claim #' . $claim['id'], $body );
+		$this->assertStringNotContainsString( 'Email domain matches URL', $body, 'Signals that did not match are not listed.' );
+		$this->assertStringNotContainsString( 'Not verified by link.', $body );
 
 		$this->page = new WP_Error( 'http_request_failed', 'Must not be fetched again.' );
 		ec_artist_claim_submit( $claimant, $term, $url );
@@ -691,11 +696,50 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 		$bare     = ec_artist_claim_submit( $claimant, $this->events_term( 'Bare Artist' ) );
 		$this->assertSame( array(), $this->fetched );
 		$this->assertArrayNotHasKey( 'checked_at', $this->evidence_record( $claimant, $bare['id'] ) );
+		$this->assertStringContainsString( esc_html( self::UNVERIFIED ), $this->mail[0]['context']['body_html'] );
+		$this->assertStringNotContainsString( 'Instagram we have on file', $this->mail[0]['context']['body_html'] );
 
-		$claim  = ec_artist_claim_submit( $claimant, $this->events_term( 'Absent Artist' ), 'https://absent.example/' );
+		$claim = ec_artist_claim_submit( $claimant, $this->events_term( 'Absent Artist' ), 'https://elsewhere.example/' );
+		$this->assertStringContainsString( esc_html( self::UNVERIFIED ), $this->mail[1]['context']['body_html'] );
+		$this->assertStringNotContainsString( 'Signals', $this->mail[1]['context']['body_html'] );
 		$record = $this->evidence_record( $claimant, $claim['id'] );
 		$this->assertFalse( $record['email_on_page'] );
 		$this->assertArrayNotHasKey( 'check_error', $record );
+	}
+
+	public function test_known_instagram_is_shown_only_when_the_claimant_did_not_supply_it(): void {
+		$reviewer = $this->create_claim_reviewer();
+		$claimant = (int) self::factory()->user->create();
+		$other    = (int) self::factory()->user->create();
+		$term     = $this->events_term( 'Handle Artist' );
+		$url      = 'https://www.instagram.com/handle.artist/';
+		$this->assertSame( '', ec_artist_claim_known_instagram_url( $term, $claimant ) );
+
+		// The contract call above loaded the submissions table class.
+		$table = '\ExtraChillEvents\Core\ArtistUrlSubmissionsTable';
+		$table::create_table();
+		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
+		update_term_meta( $term, 'instagram', '@Handle.Artist' );
+		restore_current_blog();
+		$source = array(
+			'user_id'  => $claimant,
+			'url'      => 'https://instagram.com/Handle.Artist?igsh=1',
+			'url_hash' => hash( 'sha256', 'handle-artist' ),
+		);
+		$row    = $table::insert( $source );
+		$this->assertIsInt( $row );
+
+		$claim = ec_artist_claim_submit( $claimant, $term, $url );
+		$this->assertStringContainsString( 'Instagram we have on file: <a href="' . $url . '">', $this->mail[0]['context']['body_html'] );
+		$listed = array_column( ec_artist_claim_list( $reviewer, 'pending' ), null, 'id' )[ $claim['id'] ];
+		$this->assertSame( $url, $listed['known_instagram_url'] );
+		foreach ( $listed['evidence_signals'] as $signal ) {
+			$this->assertIsBool( $signal );
+		}
+
+		$table::update( $row, array( 'status' => 'approved' ) );
+		$this->assertSame( '', ec_artist_claim_known_instagram_url( $term, $claimant ), 'An account the claimant submitted is not another source.' );
+		$this->assertSame( $url, ec_artist_claim_known_instagram_url( $term, $other ) );
 	}
 
 	public function test_failed_evidence_fetch_fails_closed_and_can_be_rechecked(): void {

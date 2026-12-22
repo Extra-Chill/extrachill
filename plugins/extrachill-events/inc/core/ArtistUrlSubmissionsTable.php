@@ -424,4 +424,20 @@ class ArtistUrlSubmissionsTable {
 			)
 		);
 	}
+
+	/**
+	 * URLs of a user's approved submissions.
+	 *
+	 * @param int $user_id WordPress user ID.
+	 * @return string[]|null Null when the table cannot be read.
+	 */
+	public static function approved_urls_by_user( int $user_id ): ?array {
+		global $wpdb;
+		$suppressed = $wpdb->suppress_errors();
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching -- Reviewer-only provenance read.
+		$urls   = $wpdb->get_col( $wpdb->prepare( 'SELECT url FROM %i WHERE user_id = %d AND status = %s', self::table_name(), $user_id, self::STATUS_APPROVED ) );
+		$failed = '' !== (string) $wpdb->last_error;
+		$wpdb->suppress_errors( $suppressed );
+		return $failed ? null : array_map( 'strval', $urls );
+	}
 }

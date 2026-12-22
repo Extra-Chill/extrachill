@@ -221,7 +221,7 @@ class ArtistClaimAdapter implements TeamOnboardingAdapter, TeamClaimResolver, Te
 			/* translators: %s: artist name. */
 			'subject'         => sprintf( __( 'Your claim on %s was approved', 'extrachill-artist-platform' ), $name ),
 			/* translators: %s: artist name. */
-			'intro'           => sprintf( __( 'Good news: you now manage %s on Extra Chill. Here is what you can do, all in one place.', 'extrachill-artist-platform' ), $name ),
+			'intro'           => sprintf( __( 'You now manage %s on Extra Chill. Here is what you can do:', 'extrachill-artist-platform' ), $name ),
 			'sections'        => $this->approval_sections( (int) ( $claim['team_id'] ?? 0 ), $subject['url'] ),
 			'secondary_url'   => '' !== $artist_site ? untrailingslashit( $artist_site ) . '/tour' : '',
 			'secondary_label' => __( 'See how it all works', 'extrachill-artist-platform' ),
@@ -253,7 +253,7 @@ class ArtistClaimAdapter implements TeamOnboardingAdapter, TeamClaimResolver, Te
 			$sections[] = $this->section(
 				'discovery',
 				/* translators: %s: city, e.g. "Charleston, SC". */
-				sprintf( __( 'Get found by people searching for live music in %s', 'extrachill-artist-platform' ), $city ),
+				sprintf( __( 'Your shows on the %s calendar', 'extrachill-artist-platform' ), $city ),
 				__( 'Your shows appear on the city calendar next to everything else happening there.', 'extrachill-artist-platform' )
 			);
 		}

@@ -833,6 +833,31 @@ if ( ! function_exists( 'extrachill_events_artist_term_url' ) ) {
 	}
 }
 
+if ( ! function_exists( 'extrachill_events_artist_instagram_url' ) ) {
+	/**
+	 * The Instagram profile stored on an Events artist term, from any blog.
+	 *
+	 * This is the link the artist archive shows. An approved Instagram event
+	 * source also fills it, so pass a user to leave out an account that user
+	 * submitted.
+	 *
+	 * @param int $term_id         Events artist term ID.
+	 * @param int $exclude_user_id User whose own submissions do not count, or 0.
+	 * @return string Profile URL, or '' when there is none.
+	 */
+	function extrachill_events_artist_instagram_url( int $term_id, int $exclude_user_id = 0 ): string {
+		if ( $term_id < 1 ) {
+			return '';
+		}
+		return extrachill_events_contract_run(
+			static function () use ( $term_id, $exclude_user_id ): string {
+				require_once __DIR__ . '/inc/core/contract-artist-instagram.php';
+				return extrachill_events_read_artist_instagram_url( $term_id, $exclude_user_id );
+			}
+		);
+	}
+}
+
 if ( ! function_exists( 'extrachill_events_invalidate_artist_claim_cache' ) ) {
 	/** Purge the legacy Events transient and the optional public archive cache. */
 	function extrachill_events_invalidate_artist_claim_cache( int $term_id, string $archive_url ): void {

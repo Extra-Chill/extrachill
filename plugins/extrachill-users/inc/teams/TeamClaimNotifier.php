@@ -38,7 +38,10 @@ class TeamClaimNotifier {
 	 * @param array $context Optional submit context: `evidence_url` is shown, and
 	 *                       `evidence_signals` is a callable taking the claim and
 	 *                       returning advisory results as label => bool. It runs
-	 *                       only when a notice is sent.
+	 *                       only when a notice is sent, and only matches are
+	 *                       listed. `unverified_text` is shown when none match.
+	 *                       `known_instagram_url` is an Instagram profile from a
+	 *                       source other than the claimant.
 	 * @return bool Whether the email was queued.
 	 */
 	public function submitted( array $claim, array $context = array() ): bool {
@@ -68,17 +71,19 @@ class TeamClaimNotifier {
 			esc_html( $label ),
 			$entity
 		) . '</p>';
+		/* translators: %d: claim number. */
+		$body   .= '<p>' . esc_html( sprintf( __( 'Claim #%d', 'extrachill-users' ), (int) $claim['id'] ) ) . '</p>';
 		$body   .= '' !== $evidence
 			? '<p>' . esc_html__( 'Evidence:', 'extrachill-users' ) . ' <a href="' . esc_url( $evidence ) . '">' . esc_html( $evidence ) . '</a></p>'
 			: '<p>' . esc_html__( 'No evidence link was provided.', 'extrachill-users' ) . '</p>';
 		$signals = is_callable( $context['evidence_signals'] ?? null ) ? (array) $context['evidence_signals']( $claim ) : array();
-		if ( ! empty( $signals ) ) {
-			$lines = array();
-			foreach ( $signals as $signal => $passed ) {
-				$lines[] = esc_html( $signal . ': ' . ( $passed ? __( 'yes', 'extrachill-users' ) : __( 'no', 'extrachill-users' ) ) );
-			}
-			$body .= '<p>' . esc_html__( 'Signals (advisory):', 'extrachill-users' ) . ' ' . implode( ' &middot; ', $lines ) . '</p>';
+		$matched = array_map( 'esc_html', array_map( 'strval', array_keys( array_filter( $signals ) ) ) );
+		if ( ! empty( $matched ) ) {
+			$body .= '<p>' . esc_html__( 'Signals (advisory):', 'extrachill-users' ) . ' ' . implode( ' &middot; ', $matched ) . '</p>';
+		} elseif ( ! empty( $context['unverified_text'] ) ) {
+			$body .= '<p>' . esc_html( (string) $context['unverified_text'] ) . '</p>';
 		}
+		$body .= $this->link_html( __( 'Instagram we have on file:', 'extrachill-users' ), (string) ( $context['known_instagram_url'] ?? '' ) );
 		$body .= '<p>' . esc_html__( 'Approve or reject it in the Studio Review tab.', 'extrachill-users' ) . '</p>';
 
 		/* translators: 1: claim type (artist or venue), 2: entity name. */

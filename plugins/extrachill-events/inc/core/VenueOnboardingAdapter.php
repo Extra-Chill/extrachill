@@ -203,7 +203,7 @@ class VenueOnboardingAdapter implements TeamOnboardingAdapter, TeamClaimMessages
 			/* translators: %s: Venue name. */
 			'subject'   => sprintf( __( 'Your claim on %s was approved', 'extrachill-events' ), $name ),
 			/* translators: %s: Venue name. */
-			'intro'     => sprintf( __( 'Good news: you now manage %s on Extra Chill. Here is what you can do, all in one place.', 'extrachill-events' ), $name ),
+			'intro'     => sprintf( __( 'You now manage %s on Extra Chill. Here is what you can do:', 'extrachill-events' ), $name ),
 			'sections'  => $this->approval_sections( $subject['url'] ),
 			'cta_url'   => function_exists( 'ec_events_get_venue_settings_url' ) ? ec_events_get_venue_settings_url( $team_id ) : $subject['url'],
 			'cta_label' => __( 'Manage your venue', 'extrachill-events' ),

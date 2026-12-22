@@ -48,7 +48,7 @@ beforeEach(() => {
     flag: "artist_claim",
     messages: {
       sending: "Sending…",
-      submitted: "Claim submitted.",
+      submitted: "Claim #%d is pending review.",
       failed: "Failed.",
       login: "Log in to claim.",
     },
@@ -80,7 +80,7 @@ test("a logged-in return opens the form and submits the claim with a fresh nonce
 
   fetchMock
     .mockResolvedValueOnce(response(true, "abcdef1234"))
-    .mockResolvedValueOnce(response(true, { status: "pending" }));
+    .mockResolvedValueOnce(response(true, { id: 42, status: "pending" }));
   form().querySelector("input").value = " https://jabbawockeez.com ";
   form().dispatchEvent(new Event("submit", { cancelable: true }));
   await flush();
@@ -97,7 +97,7 @@ test("a logged-in return opens the form and submits the claim with a fresh nonce
     evidence_url: "https://jabbawockeez.com",
   });
   expect(form().hidden).toBe(true);
-  expect(status().textContent).toBe("Claim submitted.");
+  expect(status().textContent).toBe("Claim #42 is pending review.");
   expect(status().classList.contains("notice-success")).toBe(true);
 });
 

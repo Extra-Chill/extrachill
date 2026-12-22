@@ -45,7 +45,26 @@ class TeamClaimsCommand {
 	);
 
 	/**
+	 * Reviewer-facing label for each artist claim signal.
+	 *
+	 * @var array<string, string>
+	 */
+	const SIGNAL_LABELS = array(
+		'email_domain_matches_url' => 'Email domain matches URL',
+		'url_matches_known_link'   => 'URL matches a known link',
+		'slug_in_url'              => 'Name appears in URL',
+		'email_on_evidence_page'   => 'Claimant email appears on evidence page',
+	);
+
+	/** Shown for an artist claim when no signal matched or no link was given. */
+	const UNVERIFIED_TEXT = "Not verified by link. Check for an Instagram DM from the band's real account, or confirm with someone who knows them.";
+
+	/**
 	 * List artist and venue claims.
+	 *
+	 * For artist claims, `signals` lists only the signals that matched and
+	 * `known_instagram` is the Instagram profile we already hold from a source
+	 * other than the claimant. Both are empty for venue claims.
 	 *
 	 * ## OPTIONS
 	 *
@@ -96,16 +115,18 @@ class TeamClaimsCommand {
 		$rows = array();
 		foreach ( $this->claims( $type, $status ) as $claim ) {
 			$rows[] = array(
-				'id'             => (int) $claim['id'],
-				'type'           => (string) ( $claim['claim_type'] ?? $claim['type'] ),
-				'name'           => (string) ( $claim['team_name'] ?? '' ),
-				'claimant'       => (string) ( $claim['claimant_name'] ?? '' ),
-				'claimant_email' => (string) ( $claim['claimant_email'] ?? '' ),
-				'evidence_url'   => (string) ( $claim['evidence_url'] ?? '' ),
-				'status'         => (string) ( $claim['status'] ?? '' ),
-				'version'        => (int) ( $claim['version'] ?? 0 ),
-				'created_at'     => (string) ( $claim['created_at'] ?? '' ),
-				'review_reason'  => (string) ( $claim['review_reason'] ?? '' ),
+				'id'              => (int) $claim['id'],
+				'type'            => (string) ( $claim['claim_type'] ?? $claim['type'] ),
+				'name'            => (string) ( $claim['team_name'] ?? '' ),
+				'claimant'        => (string) ( $claim['claimant_name'] ?? '' ),
+				'claimant_email'  => (string) ( $claim['claimant_email'] ?? '' ),
+				'evidence_url'    => (string) ( $claim['evidence_url'] ?? '' ),
+				'signals'         => 'artist' === $claim['type'] ? $this->signal_text( (array) ( $claim['evidence_signals'] ?? array() ) ) : '',
+				'known_instagram' => 'artist' === $claim['type'] ? (string) ( $claim['known_instagram_url'] ?? '' ) : '',
+				'status'          => (string) ( $claim['status'] ?? '' ),
+				'version'         => (int) ( $claim['version'] ?? 0 ),
+				'created_at'      => (string) ( $claim['created_at'] ?? '' ),
+				'review_reason'   => (string) ( $claim['review_reason'] ?? '' ),
 			);
 		}
 
@@ -114,7 +135,7 @@ class TeamClaimsCommand {
 			WP_CLI::log( 'No claims found.' );
 			return;
 		}
-		WP_CLI\Utils\format_items( $format, $rows, array( 'id', 'type', 'name', 'claimant', 'claimant_email', 'evidence_url', 'status', 'version', 'created_at', 'review_reason' ) );
+		WP_CLI\Utils\format_items( $format, $rows, array( 'id', 'type', 'name', 'claimant', 'claimant_email', 'evidence_url', 'signals', 'known_instagram', 'status', 'version', 'created_at', 'review_reason' ) );
 	}
 
 	/**
@@ -190,6 +211,19 @@ class TeamClaimsCommand {
 			WP_CLI::error( sprintf( 'Claim %1$d: %2$s could not be checked (%3$s).', $claim_id, (string) ( $result['evidence_url'] ?? '' ), $error ) );
 		}
 		WP_CLI::success( sprintf( 'Claim %1$d: claimant email on %2$s: %3$s.', $claim_id, (string) ( $result['evidence_url'] ?? '' ), ! empty( $result['evidence_signals']['email_on_evidence_page'] ) ? 'yes' : 'no' ) );
+	}
+
+	/**
+	 * The signals that matched, or how to verify the artist when none did.
+	 *
+	 * @param array<string, bool> $signals Signal key => whether it matched.
+	 */
+	private function signal_text( array $signals ): string {
+		$matched = array();
+		foreach ( array_keys( array_filter( $signals ) ) as $key ) {
+			$matched[] = self::SIGNAL_LABELS[ $key ] ?? (string) $key;
+		}
+		return empty( $matched ) ? self::UNVERIFIED_TEXT : implode( ' · ', $matched );
 	}
 
 	/**
