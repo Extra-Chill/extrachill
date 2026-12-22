@@ -7,19 +7,6 @@
 
 require_once dirname( __DIR__ ) . '/support/fixtures.php';
 
-if ( ! function_exists( 'ec_icon' ) ) {
-	/**
-	 * Stand in for the theme icon helper in the plugin-only test runtime.
-	 *
-	 * @param string $icon_id Icon identifier.
-	 * @param string $css_class Optional CSS class.
-	 * @return string Icon markup.
-	 */
-	function ec_icon( $icon_id, $css_class = '' ): string {
-		return '<svg></svg>';
-	}
-}
-
 /**
  * Verify the footer card and its stylesheet follow the `online_stats` rollout tier.
  */
@@ -27,6 +14,7 @@ class Test_Online_Stats_Feature_Gate extends WP_UnitTestCase {
 	// phpcs:disable Squiz.Commenting.FunctionComment.Missing
 
 	public static function wpSetUpBeforeClass(): void {
+		require_once WP_PLUGIN_DIR . '/extrachill/inc/core/icons.php';
 		ec_users_tests_ensure_site( (int) ec_get_blog_id( 'community' ) );
 	}
 
