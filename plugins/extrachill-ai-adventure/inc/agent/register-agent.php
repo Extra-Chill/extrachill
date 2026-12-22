@@ -30,17 +30,21 @@ function extrachill_ai_adventure_soul_path(): string {
  *
  * Cached per-request because it is consumed on every conversation turn.
  *
+ * SOUL.md is a bundled, read-only plugin file, so it is read directly with
+ * file_get_contents(). WP_Filesystem is intended for writes and its global is
+ * not initialized on REST requests, so it must not be used here.
+ *
  * @return string
  */
 function extrachill_ai_adventure_get_soul(): string {
-	global $wp_filesystem;
 	static $soul = null;
 	if ( null !== $soul ) {
 		return $soul;
 	}
 
-	$path = extrachill_ai_adventure_soul_path();
-	$soul = is_readable( $path ) ? (string) $wp_filesystem->get_contents( $path ) : '';
+	$path     = extrachill_ai_adventure_soul_path();
+	$contents = is_readable( $path ) ? file_get_contents( $path ) : false; // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Local read-only plugin file.
+	$soul     = false === $contents ? '' : (string) $contents;
 
 	return $soul;
 }

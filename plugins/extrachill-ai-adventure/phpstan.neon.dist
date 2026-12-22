@@ -1,0 +1,6 @@
+# The progress_story tool lives under inc/tools/, which the shared WordPress
+# PHPStan config excludes as tooling. Scan it so runtime callers resolve its
+# constants, declaration function, and executor class.
+parameters:
+	scanFiles:
+		- inc/tools/progress-story-tool.php
