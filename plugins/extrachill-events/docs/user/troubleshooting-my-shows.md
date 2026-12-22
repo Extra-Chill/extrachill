@@ -1,37 +1,34 @@
 # Troubleshooting My Shows
 
-Use these checks when a concert is missing, an import does not match, or a public history behaves differently than expected.
+Fix a missing show, an incomplete import, or a history other people can't see.
 
-## A Show Is Missing from Search
+## I Can't Find a Show in Search
 
-- Try the artist name without the venue or tour name.
-- Search for the venue instead of the artist.
-- Confirm that you are searching the Past tab for a past event.
-- Check the event date in case the listing uses a neighboring calendar day because of its local timezone.
+1. Search for just the artist, or just the venue.
+2. Check the tab. Use **Past** for shows that are over and **Upcoming** for shows still to come.
+3. Still not there? For an upcoming show, [submit it](submitting-an-event.md). For past shows you track on setlist.fm or phish.net, [import your history](importing-concert-history.md).
 
-If the event is not in Extra Chill, use [Submit Event](https://events.extrachill.com/submit/) or import an existing history so the importer can create supported missing events.
+## I Marked a Show but It Isn't in My Shows
 
-## A Mark Does Not Appear
+- Make sure you're signed in to the right account.
+- Marked it with just your email? Open the email we sent, tap **Count me in**, then **Yes, confirm**.
+- Reload My Shows and check both **Upcoming** and **Past**.
+- Set the year menu back to all years.
 
-- Confirm you are signed into the intended Extra Chill account.
-- Reload My Shows after marking from another browser tab.
-- Check the correct Upcoming or Past section based on the event's current timing.
-- Clear the year filter if one is active.
+## My Import Is Missing Shows
 
-## An Import Is Missing Shows
+Check the **Import** tab. Big imports can take several days. Also check that you entered the right username.
 
-Review the import run status and source username. Source records without enough date, artist, or venue information may not produce a confident match.
+Some shows on setlist.fm or phish.net are missing a date or venue, so we can't add them. If the show is on Extra Chill, [mark it by hand](marking-shows.md).
 
 ## A Concert Appears Twice
 
-My Shows prevents duplicate marks on the same Extra Chill event. Two entries usually mean the real-world concert exists as two separate event records. Send both event links to support so they can be reconciled.
+The show is probably listed twice on the calendar. Post both event links in [The Lab](https://community.extrachill.com/r/the-lab), the community help forum.
 
-## Another Person Cannot See My History
+## Someone Can't See My History
 
-Check **Concert History Visibility** in account settings. Event Attendance Visibility is a separate control and does not make the full history public.
-
-See [Concert History Privacy](https://docs.extrachill.com/events-calendar/concert-history-privacy/) for details.
+Open [your settings](https://community.extrachill.com/settings) and check that **Show my concert history publicly** is on under **Account Details**. **Show me in event attendee lists** is a separate choice and doesn't share your history. See [Concert History Privacy](concert-history-privacy.md).
 
 ## Get Help
 
-Post the event URL, expected date, and what you already tried in [The Lab](https://community.extrachill.com/r/the-lab), the community help forum. Do not include passwords or private source-account credentials.
+Post the event link, the show date, and what you've tried in [The Lab](https://community.extrachill.com/r/the-lab). Never share a password.

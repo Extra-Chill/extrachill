@@ -15,11 +15,14 @@ Some results also list local acts to share a bill with. **Open to local support 
 
 ## Contact a Room
 
-Choose a room to open its calendar page. If the room accepts booking inquiries, select **Send booking inquiry** to start one. Sending an inquiry does not hold the date or confirm a booking. See [Venue Booking Inquiries](venue-booking-inquiries.md) for what happens next.
+Under the room, tap **Send booking inquiry** if you see it. To see the room's calendar first, tap its name. Sending an inquiry does not hold the date or confirm a booking. See [Venue Booking Inquiries](venue-booking-inquiries.md) for what happens next.
 
 Some rooms show **Contact for booking** instead. This opens the booking email address or booking page the venue shares on its own website. An email link opens your email app; a booking page opens in a new tab. Contact the venue directly to ask about playing there.
 
-Some rooms show a link to tell the venue about Extra Chill or, when available, **Run this room? Claim it**. A claim is reviewed by the Extra Chill team; submitting one does not give you access right away.
+You may see these links too:
+
+- **Tell this venue about Extra Chill** opens the venue's page on the Events Calendar, so you can share it with them. It doesn't send a message.
+- **Run this room? Claim it** is for venue owners and staff. It opens [Managing a Venue](managing-a-venue.md), which explains how to claim your venue.
 
 ## If No Rooms Appear
 

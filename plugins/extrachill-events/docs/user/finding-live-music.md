@@ -1,37 +1,36 @@
 # Finding Live Music
 
-Extra Chill Events helps you move from a broad question like “what is happening tonight?” to the right show, artist, venue, or city.
+Find a show tonight, this weekend, or on your next trip. You don't need an account to search.
 
-## Start Near You
+## Find Shows Near You
 
-Open [Live Music Near Me](https://events.extrachill.com/near-me) and allow location access when prompted. Extra Chill uses your location to find relevant event markets without changing your saved profile location.
+1. Open [Live Music Near Me](https://events.extrachill.com/near-me).
+2. Allow location access when your browser asks. This doesn't change the city saved on your account.
+3. Prefer not to share your location? Pick a city from the list or search an area on the map.
 
-Once your location is found, the page address changes to a shareable nearby-results link, so you can bookmark it or send it to a friend. If location access is blocked, pick a city from the list or search an area on the map.
+Once your location is found, you can bookmark the page or send its link to a friend.
 
 ## Browse a City
 
-Location pages collect upcoming shows for a city or region. They are useful for planning a night out, checking a destination before traveling, or keeping up with a scene outside your hometown.
+Open a city's page to see its upcoming shows. Tap **Today**, **Tonight**, **This Weekend**, or **This Week** above the list to narrow it down. **All** brings everything back.
 
-Use the **Tonight**, **This Weekend**, and **This Week** tabs to narrow a city's calendar. Each tab has its own page address, and your browser's back button returns to the previous tab.
+See [Using Calendar Filters](using-calendar-filters.md) for more ways to narrow a list.
 
-## Search the Network
+## Look for an Artist, Venue, or Festival
 
-Use site search to look for an artist, venue, festival, or event title. Choose **This site** when you only want Events results or **Entire network** when you also want articles and community discussions.
+Use site search and type a name. Choose **This site** for events only, or **Entire network** to include articles and community discussions.
 
-## Explore Artists and Venues
+On any show, tap the artist, venue, festival, or city to see more of their shows. Shows that sell tickets on Extra Chill have a **Buy tickets** button, or say **Sold out** or **Cancelled**.
 
-Artist pages show known upcoming appearances and may show **Buy tickets**, **Sold out**, or **Cancelled** for ticketed shows. Venue pages provide a calendar for that room. Select artist, venue, festival, or location links on an event to keep exploring related listings. An event page may also show **Are you [artist name]? Claim this artist** beside the event actions when an artist profile is available to claim.
+## No Shows Listed?
 
-On some artist pages, artists can select **Are you [artist name]? Claim this artist**. Sign in or create an account, then provide an optional link to an official site or social profile and select **Submit claim for review**. If you do not have a website, send **@extrachill** a direct message on Instagram from your band's account and mention your claim. After you submit, the page shows a claim number; include it in your message so the team can match it to your request. The team reviews each claim; it does not take effect right away. Once a claim is approved, **Manage your profile** appears so you can open your artist tools.
+Artist, venue, and city pages suggest other shows or nearby cities to try. If you searched or picked dates, clear those first.
 
-## When a Calendar Has No Upcoming Shows
+## Save a Show
 
-An empty calendar can still help you find a show. On an artist page, you may see past shows and similar upcoming shows in the city of the artist's most recent show. On a venue page, look for nearby upcoming shows, past shows at that venue, and **Get show updates from [venue name]**. On a city or region page, look for nearby cities with upcoming shows and a weekly show email offer.
+Mark a show **Going** to keep it in [My Shows](https://events.extrachill.com/my-shows/). We'll remind you by email and on Extra Chill about two days before. See [Marking Shows](marking-shows.md).
 
-These suggestions appear when the full archive has no upcoming shows. If a search or date range has no matches, adjust or clear those choices to see other listings.
+## For Bands
 
-Bands planning a show can use [Where should my band play?](where-should-my-band-play.md) to look for rooms that book similar acts and local artists to share a bill with.
-
-## Save What Matters
-
-When you find the right event, mark it Going. It will appear in [My Shows](https://events.extrachill.com/my-shows/) with your other plans and can trigger an in-app reminder before showtime.
+- **Is this your artist page?** Tap **Are you [artist name]? Claim this artist** if you see it. You need an account, and our team reviews every claim. No website to link to? Message **@extrachill** on Instagram from your band's account and include your claim number. See [how artist claims work](https://docs.extrachill.com/artist-platform/artist-access-requirements).
+- **Planning a show?** [Where Should My Band Play?](where-should-my-band-play.md) helps you find rooms and local acts.

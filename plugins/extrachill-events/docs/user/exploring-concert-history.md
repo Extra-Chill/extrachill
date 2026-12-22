@@ -1,40 +1,21 @@
 # Exploring Your Concert History
 
-My Shows turns marked events into several views. Each view answers a different question about your live music life.
+Look back at every show you've marked, by date, on a map, or by the artists you've seen most. Sign in and open [My Shows](https://events.extrachill.com/my-shows/), then pick a tab. New here? Start with [Getting Started with My Shows](getting-started-with-my-shows.md).
 
-## Upcoming
+- **Upcoming:** shows you plan to see. Tap one to open its page.
+- **Past:** shows you've been to. You can [rate them](rating-your-shows.md) here.
+- **Calendar:** your shows month by month.
+- **Map:** the venues you've been to, joined in the order you went. A venue you've returned to lists each date.
+- **Stats:** your top artists, venues, and cities.
 
-Upcoming is your private concert itinerary. It contains future shows you marked Going and provides a direct path back to each event.
+## See One Year
 
-Other people cannot view this tab when looking at your concert history.
+Use the year menu at the top to focus on one year. If shows seem to be missing, check that it isn't still set to a single year.
 
-## Past
+## See Your Totals
 
-Past is your chronological archive. Use the year control to focus on one part of your history. The same tab includes search so you can add another concert without leaving the page.
+Your total shows, venues, artists, and cities appear above the tabs once you've added a show. Tap a number to see what's behind it.
 
-## Calendar
+## What Other People See
 
-Calendar places your tracked shows on a month grid. Move between months to revisit busy stretches, festival weekends, and quieter years.
-
-## Map
-
-Map plots tracked venues and connects them in chronological order. A venue can contain multiple dates when you returned for more than one show.
-
-## Stats
-
-Stats summarizes:
-
-- Total shows
-- Unique artists
-- Unique venues
-- Unique cities
-- Most-seen artists
-- Most-visited venues and cities
-
-Select a summary number to jump to the view that explains it.
-
-## Public Views
-
-When concert-history visibility is public, other people can see past shows and aggregate stats. They do not receive your upcoming itinerary, owner controls, imports, calendar, or route map.
-
-Read [Concert History Privacy](https://docs.extrachill.com/events-calendar/concert-history-privacy/) before sharing your history.
+If your history is public, other people see only your **Past** and **Stats** tabs. See [Concert History Privacy](concert-history-privacy.md) to change that.

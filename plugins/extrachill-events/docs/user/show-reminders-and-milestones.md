@@ -1,32 +1,25 @@
 # Show Reminders and Milestones
 
-My Shows uses in-app notifications to bring you back at useful moments without turning a historical import into a flood of alerts.
+Mark a show **Going** and we'll remind you before it starts. We'll also celebrate as your show count grows.
 
-## Upcoming Show Reminders
+## Show Reminders
 
-When you mark an upcoming event Going, Extra Chill schedules one reminder for approximately two days before the show.
+About two days before the show, we send you an email and a notification on Extra Chill. If the show is less than two days away when you mark it, the reminder comes about an hour later. If it starts within the hour, you won't get one.
 
-If the show is already less than two days away but still has enough lead time, the reminder is scheduled soon instead. Shows that have started do not receive an upcoming reminder.
+Past shows and shows you import don't get reminders.
 
-Removing the Going mark cancels the pending reminder.
+## Stop Reminders
 
-## Historical Shows
-
-Past shows and ongoing check-ins do not schedule reminders. Imports also do not schedule reminders because imported records represent historical attendance.
+- **For one show:** open its page and tap **Going** again to remove your mark.
+- **For all reminder emails:**
+  1. Open [your settings](https://community.extrachill.com/settings) and choose **Notifications**.
+  2. Uncheck **Email notifications**. This also stops other notification emails.
+  3. Tap **Save Preferences**. You'll still get reminders on Extra Chill.
 
 ## Milestones
 
-Extra Chill celebrates tracked-show totals at:
+You get a notification on Extra Chill for your 1st, 10th, 25th, 50th, and 100th show, then every 100 shows after that.
 
-- Your first show
-- 10 shows
-- 25 shows
-- 50 shows
-- 100 shows
-- Every additional 100 shows
+## Find Your Notifications
 
-Milestones appear as in-app notifications and link back to My Shows.
-
-## Finding Notifications
-
-While signed in, open the account menu and choose **Notifications**. Unread reminders remain there until viewed or until the event passes, when stale reminders are automatically resolved.
+While signed in, open the account menu and choose **Notifications**. Reminders for shows that are over clear themselves.
