@@ -31,6 +31,7 @@ const SIGNAL_LABELS: Record< string, string > = {
 	email_domain_matches_url: __( 'Email domain matches URL', 'extrachill-studio' ),
 	url_matches_known_link: __( 'URL matches a known link', 'extrachill-studio' ),
 	slug_in_url: __( 'Name appears in URL', 'extrachill-studio' ),
+	email_on_evidence_page: __( 'Claimant email appears on evidence page', 'extrachill-studio' ),
 };
 
 const typeLabel = ( claim: ClaimRow ): string =>

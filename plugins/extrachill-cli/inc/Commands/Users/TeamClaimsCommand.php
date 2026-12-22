@@ -21,20 +21,21 @@ if ( ! defined( 'ABSPATH' ) ) {
 }
 
 /**
- * List, approve, and reject artist and venue claims.
+ * List, approve, reject, and recheck artist and venue claims.
  */
 class TeamClaimsCommand {
 
 	/**
 	 * Owner site and abilities for each claim type.
 	 *
-	 * @var array<string, array{site: string, list: string, review: string}>
+	 * @var array<string, array{site: string, list: string, review: string, recheck?: string}>
 	 */
 	const TYPES = array(
 		'artist' => array(
-			'site'   => 'artist',
-			'list'   => 'extrachill/list-artist-claims',
-			'review' => 'extrachill/review-artist-claim',
+			'site'    => 'artist',
+			'list'    => 'extrachill/list-artist-claims',
+			'review'  => 'extrachill/review-artist-claim',
+			'recheck' => 'extrachill/recheck-artist-claim-evidence',
 		),
 		'venue'  => array(
 			'site'   => 'events',
@@ -158,6 +159,40 @@ class TeamClaimsCommand {
 	}
 
 	/**
+	 * Fetch a pending artist claim's evidence page again.
+	 *
+	 * Stores whether the claimant's email appears on the page. Advisory only:
+	 * the claim stays pending. Venue claims carry no evidence link.
+	 *
+	 * ## OPTIONS
+	 *
+	 * <id>
+	 * : Artist claim ID.
+	 *
+	 * ## EXAMPLES
+	 *
+	 *     wp extrachill users claims recheck 42 --user=chubes
+	 *
+	 * @when after_wp_load
+	 * @subcommand recheck
+	 */
+	public function recheck( $args, $assoc_args ) { // phpcs:ignore Generic.CodeAnalysis.UnusedFunctionParameter.FoundAfterLastUsed -- WP-CLI passes both arguments.
+		$claim_id = (int) ( $args[0] ?? 0 );
+		if ( $claim_id <= 0 ) {
+			WP_CLI::error( 'A positive claim ID is required.' );
+		}
+		$result = $this->run( 'artist', 'recheck', array( 'claim_id' => $claim_id ) );
+		if ( is_wp_error( $result ) ) {
+			WP_CLI::error( $result->get_error_message() );
+		}
+		$error = (string) ( $result['evidence_check_error'] ?? '' );
+		if ( '' !== $error ) {
+			WP_CLI::error( sprintf( 'Claim %1$d: %2$s could not be checked (%3$s).', $claim_id, (string) ( $result['evidence_url'] ?? '' ), $error ) );
+		}
+		WP_CLI::success( sprintf( 'Claim %1$d: claimant email on %2$s: %3$s.', $claim_id, (string) ( $result['evidence_url'] ?? '' ), ! empty( $result['evidence_signals']['email_on_evidence_page'] ) ? 'yes' : 'no' ) );
+	}
+
+	/**
 	 * Review one claim at its current version.
 	 *
 	 * @param int    $claim_id Claim ID.
@@ -226,7 +261,7 @@ class TeamClaimsCommand {
 	 * Run one claim ability on its owner site.
 	 *
 	 * @param string $type   Claim type.
-	 * @param string $action list or review.
+	 * @param string $action list, review or recheck.
 	 * @param array<string, mixed> $input Ability input.
 	 * @return mixed|\WP_Error
 	 */
@@ -238,9 +273,15 @@ class TeamClaimsCommand {
 			WP_CLI::error( 'Claim review runs as a user holding review_team_claims. Pass --user=<reviewer>.' );
 		}
 		$target = self::TYPES[ $type ];
-		$args   = empty( $input ) ? array() : array( 'query' => array( 'input' => $input ) );
+		// Readonly list abilities run over GET, the destructive review over DELETE,
+		// and the evidence recheck, which only writes, over POST.
+		$method = array(
+			'list'    => 'GET',
+			'review'  => 'DELETE',
+			'recheck' => 'POST',
+		)[ $action ];
+		$args   = empty( $input ) ? array() : array( 'POST' === $method ? 'body' : 'query' => array( 'input' => $input ) );
 
-		// Readonly list abilities run over GET; the destructive review over DELETE.
-		return ec_cross_site_rest_request( $target['site'], 'list' === $action ? 'GET' : 'DELETE', '/wp-abilities/v1/abilities/' . $target[ $action ] . '/run', $args );
+		return ec_cross_site_rest_request( $target['site'], $method, '/wp-abilities/v1/abilities/' . $target[ $action ] . '/run', $args );
 	}
 }

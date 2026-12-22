@@ -28,13 +28,18 @@ clicking or submitting grants nothing.
    preserves its error status; the ability stays authoritative for
    validation and permissions. The claimant may supply a URL as evidence. Emits
    `artist_claim_submitted`. The team review address is emailed a Studio
-   deep link (`?tab=review&claim=<id>`).
+   deep link (`?tab=review&claim=<id>`) and the evidence signals. The evidence
+   page is fetched once here (`wp_safe_remote_get()`, 4 seconds per request, two
+   redirects, 1 MB) to look for the claimant's email address.
 3. **Review** — a reviewer holding `review_team_claims` (the team role carries
    it; super admins pass) approves or rejects in the Studio Review tab or with
    `wp extrachill users claims`, both running `extrachill/list-artist-claims`
    and `extrachill/review-artist-claim`. The list carries advisory evidence
    signals (`email_domain_matches_url`, `url_matches_known_link`,
-   `slug_in_url`); they never approve anything. A rejection may carry a
+   `slug_in_url`, `email_on_evidence_page`); they never approve anything, and
+   listing never makes a network call.
+   `wp extrachill users claims recheck <id>` fetches a pending claim's evidence
+   page again. A rejection may carry a
    `reason`, stored on the claim. The claimant is emailed the decision.
 4. **Binding on approval** — before the review transaction,
    `ec_artist_claim_bind()` binds the Events term to an `artist_profile`: the
@@ -56,7 +61,13 @@ team type yet (#1258 Phase B).
 
 - Events term → profile mapping: term meta `_extrachill_events_artist_term_id`
   on the canonical artist term (never overwritten).
-- Claim evidence: user meta `ec_artist_claim_evidence` keyed by claim ID.
+- Claim evidence: user meta `ec_artist_claim_evidence` keyed by claim ID:
+  `url`, `version`, `email_on_page`, `checked_at` (UTC) and, when the page could
+  not be fetched or read in full, `check_error`. A failed check reads as no match.
+
+`email_on_evidence_page` matches the full address in page text or a `mailto:`
+link, including `[at]` / ` at ` spellings. Free-mail addresses count. Addresses
+added by JavaScript or hidden by a host's email protection are not seen.
 
 ## Filters
 

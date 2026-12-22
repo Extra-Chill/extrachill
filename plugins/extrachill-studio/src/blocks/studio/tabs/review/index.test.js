@@ -61,7 +61,7 @@ const artistClaim = {
 	claimant_name: 'Casey',
 	claimant_email: 'casey@thefakes.example',
 	evidence_url: 'https://thefakes.example/press',
-	evidence_signals: { email_domain_matches_url: true, slug_in_url: false },
+	evidence_signals: { email_domain_matches_url: true, slug_in_url: false, email_on_evidence_page: true },
 	created_at: '2026-11-15 12:00:00',
 };
 
@@ -167,6 +167,7 @@ describe( 'Studio Review pane claims queue', () => {
 		expect( row.querySelector( 'a[href="https://thefakes.example/press"]' ) ).not.toBeNull();
 		expect( row.textContent ).toContain( 'Email domain matches URL: yes' );
 		expect( row.textContent ).toContain( 'Name appears in URL: no' );
+		expect( row.textContent ).toContain( 'Claimant email appears on evidence page: yes' );
 		expect( row.textContent ).toContain( '2026-11-15 12:00:00' );
 		expect( claimRow( 9 ).textContent ).toContain( 'None provided' );
 	} );

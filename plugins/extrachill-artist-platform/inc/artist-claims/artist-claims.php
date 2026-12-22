@@ -66,26 +66,33 @@ function ec_artist_claim_submit( int $user_id, int $events_term_id, string $evid
 	if ( is_wp_error( $service ) ) {
 		return $service;
 	}
-	$claim = $service->submit_claim( $user_id, $events_term_id, array( 'evidence_url' => $evidence_url ) );
+	// The evidence page is fetched only once a claim is filed. The notifier asks
+	// for the signals while sending a new claim's notice, so the check runs then;
+	// otherwise (repeat submission, no review address) it runs below.
+	$recorded = null;
+	$record   = static function ( array $claim ) use ( &$recorded, $evidence_url ): void {
+		$recorded = $recorded ?? ec_artist_claim_record_evidence( $claim, $evidence_url );
+	};
+	$claim    = $service->submit_claim(
+		$user_id,
+		$events_term_id,
+		array(
+			'evidence_url'     => $evidence_url,
+			'evidence_signals' => static function ( array $claim ) use ( $record ): array {
+				$record( $claim );
+				return ec_artist_claim_labeled_signals( $claim );
+			},
+		)
+	);
 	if ( is_wp_error( $claim ) ) {
 		return $claim;
 	}
 
 	if ( \ExtraChill\Users\Teams\TeamOnboardingRepository::CLAIM_PENDING === $claim['status'] ) {
-		// One record per claim: the evidence URL and the version last counted,
-		// so a repeat submission of the same pending claim is not a new funnel step.
-		$stored = get_user_meta( $user_id, EC_ARTIST_CLAIM_EVIDENCE_META, true );
-		$stored = is_array( $stored ) ? $stored : array();
-		$record = isset( $stored[ (int) $claim['id'] ] ) && is_array( $stored[ (int) $claim['id'] ] ) ? $stored[ (int) $claim['id'] ] : array();
-		$is_new = (int) ( $record['version'] ?? 0 ) !== (int) $claim['version'];
+		$record( $claim );
 
-		$stored[ (int) $claim['id'] ] = array(
-			'url'     => '' !== $evidence_url ? $evidence_url : (string) ( $record['url'] ?? '' ),
-			'version' => (int) $claim['version'],
-		);
-		update_user_meta( $user_id, EC_ARTIST_CLAIM_EVIDENCE_META, $stored );
-
-		if ( $is_new ) {
+		// A repeat submission of the same pending claim is not a new funnel step.
+		if ( $recorded['is_new'] ) {
 			ec_artist_claim_track(
 				defined( 'EC_ANALYTICS_EVENT_ARTIST_CLAIM_SUBMITTED' ) ? EC_ANALYTICS_EVENT_ARTIST_CLAIM_SUBMITTED : 'artist_claim_submitted',
 				array(
@@ -169,6 +176,47 @@ function ec_artist_claim_review( int $actor_user_id, int $claim_id, string $deci
 		$public['binding'] = $binding;
 	}
 	return $public;
+}
+
+/**
+ * Fetch a pending claim's evidence page again and store the result.
+ *
+ * For claims filed before the page check existed, or whose check failed.
+ * Decides nothing: the claim stays pending.
+ *
+ * @param int $actor_user_id Operator.
+ * @param int $claim_id      Claim ID.
+ * @return array|WP_Error Public claim with its evidence and check result.
+ */
+function ec_artist_claim_recheck_evidence( int $actor_user_id, int $claim_id ) {
+	if ( $actor_user_id < 1 || ! function_exists( 'ec_users_can_review_team_claims' ) || ! ec_users_can_review_team_claims( $actor_user_id ) ) {
+		return new WP_Error( 'artist_action_forbidden', __( 'You are not authorized to perform this artist action.', 'extrachill-artist-platform' ), array( 'status' => 403 ) );
+	}
+	$service = ec_artist_claim_service();
+	if ( is_wp_error( $service ) ) {
+		return $service;
+	}
+	$claim = $service->get_claim( $actor_user_id, $claim_id );
+	if ( is_wp_error( $claim ) ) {
+		return $claim;
+	}
+	if ( \ExtraChill\Users\Teams\TeamOnboardingRepository::CLAIM_PENDING !== $claim['status'] ) {
+		return new WP_Error( 'artist_claim_not_pending', __( 'Only a pending claim can be rechecked.', 'extrachill-artist-platform' ), array( 'status' => 409 ) );
+	}
+	if ( '' === ec_artist_claim_evidence( $claim )['evidence_url'] ) {
+		return new WP_Error( 'artist_claim_no_evidence', __( 'This claim has no evidence link to check.', 'extrachill-artist-platform' ), array( 'status' => 409 ) );
+	}
+	$record   = ec_artist_claim_record_evidence( $claim, '', true )['record'];
+	$evidence = ec_artist_claim_evidence( $claim );
+	return array_merge(
+		ec_artist_claim_public( $claim ),
+		array(
+			'evidence_url'         => $evidence['evidence_url'],
+			'evidence_signals'     => $evidence['signals'],
+			'evidence_checked_at'  => (string) ( $record['checked_at'] ?? '' ),
+			'evidence_check_error' => (string) ( $record['check_error'] ?? '' ),
+		)
+	);
 }
 
 /**
@@ -370,6 +418,20 @@ function ec_artist_claim_register_abilities(): void {
 			},
 			'ec_artist_claim_permission_reviewer',
 			array( true, true, false )
+		)
+	);
+	wp_register_ability(
+		'extrachill/recheck-artist-claim-evidence',
+		ec_artist_claim_ability_args(
+			__( 'Recheck Artist Claim Evidence', 'extrachill-artist-platform' ),
+			__( 'Fetches a pending artist claim\'s evidence page again and stores whether the claimant\'s email appears on it. Advisory; never decides the claim.', 'extrachill-artist-platform' ),
+			array( 'claim_id' => $id ),
+			array( 'claim_id' ),
+			static function ( array $input ) {
+				return ec_artist_claim_recheck_evidence( get_current_user_id(), absint( $input['claim_id'] ?? 0 ) );
+			},
+			'ec_artist_claim_permission_reviewer',
+			array( false, true, false )
 		)
 	);
 	wp_register_ability(

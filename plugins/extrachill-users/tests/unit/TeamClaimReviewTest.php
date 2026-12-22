@@ -253,6 +253,27 @@ class Test_Team_Claim_Review extends WP_UnitTestCase {
 		$this->assertSame( ec_users_team_claim_review_url( $claim['id'] ), $email['context']['cta_url'] );
 	}
 
+	public function test_new_claim_notice_shows_advisory_signals_resolved_once(): void {
+		$claimant = self::factory()->user->create();
+		$claims   = array();
+		$context  = array(
+			'evidence_url'     => 'https://thefakes.example/press',
+			'evidence_signals' => static function ( array $claim ) use ( &$claims ): array {
+				$claims[] = (int) $claim['id'];
+				return array(
+					'Email <on> page' => true,
+					'Name in URL'     => false,
+				);
+			},
+		);
+
+		$claim = $this->service->submit_claim( $claimant, self::TEAM_ID, $context );
+		$this->service->submit_claim( $claimant, self::TEAM_ID, $context );
+
+		$this->assertSame( array( $claim['id'] ), $claims, 'Signals are resolved only for the notice that is sent.' );
+		$this->assertStringContainsString( 'Email &lt;on&gt; page: yes &middot; Name in URL: no', $this->mail[0]['context']['body_html'] );
+	}
+
 	public function test_rejection_stores_the_reason_and_emails_the_claimant_once(): void {
 		$claimant = self::factory()->user->create( array( 'user_email' => 'rejected@example.org' ) );
 		$claim    = $this->service->submit_claim( $claimant, self::TEAM_ID );

@@ -29,8 +29,22 @@ defined( 'ABSPATH' ) || exit;
 /** Claim anchor type stored in the network claims table. Not a membership team type. */
 const EC_ARTIST_CLAIM_TEAM_TYPE = 'events_artist';
 
-/** User meta: claim ID => { url: claimant-supplied evidence URL, version: claim version last counted }. */
+/**
+ * User meta: claim ID => {
+ *   url: claimant-supplied evidence URL,
+ *   version: claim version last counted,
+ *   email_on_page: whether the claimant's email was on the fetched evidence page,
+ *   checked_at: UTC time of that fetch,
+ *   check_error: why the page could not be checked, only when it could not
+ * }.
+ */
 const EC_ARTIST_CLAIM_EVIDENCE_META = 'ec_artist_claim_evidence';
+
+/** Seconds allowed per evidence page request (each redirect hop is one request). */
+const EC_ARTIST_CLAIM_EVIDENCE_TIMEOUT = 4;
+
+/** Most bytes of an evidence page that are read. */
+const EC_ARTIST_CLAIM_EVIDENCE_MAX_BYTES = 1048576;
 
 /** Events-site transient prefix for claim state cached by older Events builds (extrachill#2334). */
 const EC_ARTIST_CLAIM_EVENTS_STATE_CACHE_PREFIX = 'extrachill_events_artist_claim_state_';
@@ -296,6 +310,9 @@ function ec_artist_claim_map_events_term( int $canonical, int $events_term_id, i
  *   links (a bound profile's socials, or anything added via the
  *   `extrachill_artist_claim_known_urls` filter).
  * - `slug_in_url`: the artist slug appears in the supplied URL.
+ * - `email_on_evidence_page`: the claimant's email was on the supplied page
+ *   when it was last checked (free mail providers count). Read from the
+ *   evidence record; this function never makes a network call.
  *
  * @param array $claim Hydrated claim.
  * @return array{evidence_url:string,signals:array<string,bool>}
@@ -309,6 +326,7 @@ function ec_artist_claim_evidence( array $claim ): array {
 		'email_domain_matches_url' => false,
 		'url_matches_known_link'   => false,
 		'slug_in_url'              => false,
+		'email_on_evidence_page'   => ! empty( $record['email_on_page'] ),
 	);
 	if ( '' === $url ) {
 		return array(
@@ -357,6 +375,141 @@ function ec_artist_claim_evidence( array $claim ): array {
 		'evidence_url' => $url,
 		'signals'      => $signals,
 	);
+}
+
+/**
+ * Fetch an evidence page once and look for the claimant's email on it.
+ *
+ * Fails closed: a page that cannot be fetched is not a match, and the reason is
+ * recorded as `check_error`.
+ *
+ * @param string $url   Evidence URL.
+ * @param string $email Claimant email address.
+ * @return array{email_on_page:bool,checked_at:string,check_error?:string}
+ */
+function ec_artist_claim_check_evidence_page( string $url, string $email ): array {
+	$result   = array(
+		'email_on_page' => false,
+		'checked_at'    => gmdate( 'Y-m-d H:i:s' ),
+	);
+	$response = wp_safe_remote_get(
+		$url,
+		array(
+			'timeout'             => EC_ARTIST_CLAIM_EVIDENCE_TIMEOUT,
+			'redirection'         => 2,
+			'limit_response_size' => EC_ARTIST_CLAIM_EVIDENCE_MAX_BYTES,
+		)
+	);
+	if ( is_wp_error( $response ) ) {
+		$result['check_error'] = (string) $response->get_error_code();
+		return $result;
+	}
+	$status = (int) wp_remote_retrieve_response_code( $response );
+	if ( 200 !== $status ) {
+		$result['check_error'] = 'http_status_' . $status;
+		return $result;
+	}
+	$body                    = wp_remote_retrieve_body( $response );
+	$result['email_on_page'] = ec_artist_claim_html_has_email( $body, $email );
+	if ( ! $result['email_on_page'] && strlen( $body ) >= EC_ARTIST_CLAIM_EVIDENCE_MAX_BYTES ) {
+		// The rest of the page was never read, so "not found" is not a finding.
+		$result['check_error'] = 'page_too_large';
+	}
+	return $result;
+}
+
+/**
+ * Whether a page contains one full email address, in text or a `mailto:` link.
+ *
+ * Case-insensitive. Decodes HTML entities and percent-encoding, and accepts the
+ * simple `name [at] example [dot] com` and `name at example dot com` spellings.
+ * A longer address that merely contains this one does not count.
+ *
+ * @param string $html  Page HTML.
+ * @param string $email Email address.
+ */
+function ec_artist_claim_html_has_email( string $html, string $email ): bool {
+	$email = trim( $email );
+	$at    = strrpos( $email, '@' );
+	if ( ! $at || strlen( $email ) - 1 === $at ) {
+		return false;
+	}
+	$labels  = array_map(
+		static function ( string $label ): string {
+			return preg_quote( $label, '#' );
+		},
+		explode( '.', substr( $email, $at + 1 ) )
+	);
+	$pattern = '#(?<![a-z0-9._%+\-])' . preg_quote( substr( $email, 0, $at ), '#' )
+		. '(?:\s*(?:@|\[\s*at\s*\]|\(\s*at\s*\))\s*|\s+at\s+)'
+		. implode( '(?:\.|\s*(?:\[\s*dot\s*\]|\(\s*dot\s*\))\s*|\s+dot\s+)', $labels )
+		. '(?![a-z0-9\-]|\.[a-z0-9])#i';
+	// Decoded non-breaking spaces are ordinary spaces here.
+	$text = str_replace( "\u{00A0}", ' ', html_entity_decode( $html, ENT_QUOTES | ENT_HTML5, 'UTF-8' ) );
+	return 1 === preg_match( $pattern, $text ) || 1 === preg_match( $pattern, rawurldecode( $text ) );
+}
+
+/**
+ * Save a pending claim's evidence record, checking its page when it is new.
+ *
+ * The page is fetched once per claim version and URL: a repeat submission of
+ * the same pending claim reuses the stored result.
+ *
+ * @param array  $claim        Hydrated claim.
+ * @param string $evidence_url Sanitized evidence URL, or '' to keep the stored one.
+ * @param bool   $force        Check the page again even if it was already checked.
+ * @return array{record:array,is_new:bool} Stored record, and whether this claim version is newly counted.
+ */
+function ec_artist_claim_record_evidence( array $claim, string $evidence_url = '', bool $force = false ): array {
+	$claimant = (int) $claim['claimant_user_id'];
+	$claim_id = (int) $claim['id'];
+	$stored   = get_user_meta( $claimant, EC_ARTIST_CLAIM_EVIDENCE_META, true );
+	$stored   = is_array( $stored ) ? $stored : array();
+	$previous = isset( $stored[ $claim_id ] ) && is_array( $stored[ $claim_id ] ) ? $stored[ $claim_id ] : array();
+	$is_new   = (int) ( $previous['version'] ?? 0 ) !== (int) $claim['version'];
+	$url      = '' !== $evidence_url ? $evidence_url : (string) ( $previous['url'] ?? '' );
+	$record   = array(
+		'url'     => $url,
+		'version' => (int) $claim['version'],
+	);
+	if ( '' !== $url ) {
+		if ( $force || $is_new || (string) ( $previous['url'] ?? '' ) !== $url ) {
+			$user    = get_userdata( $claimant );
+			$record += ec_artist_claim_check_evidence_page( $url, $user ? (string) $user->user_email : '' );
+		} else {
+			$record += $previous;
+		}
+	}
+	$stored[ $claim_id ] = $record;
+	update_user_meta( $claimant, EC_ARTIST_CLAIM_EVIDENCE_META, $stored );
+	return array(
+		'record' => $record,
+		'is_new' => $is_new,
+	);
+}
+
+/**
+ * A claim's advisory signals keyed by reviewer-facing label, for the claim notice.
+ *
+ * @param array $claim Hydrated claim.
+ * @return array<string,bool> Empty when the claim has no evidence URL.
+ */
+function ec_artist_claim_labeled_signals( array $claim ): array {
+	$evidence = ec_artist_claim_evidence( $claim );
+	if ( '' === $evidence['evidence_url'] ) {
+		return array();
+	}
+	$labels  = array(
+		'email_domain_matches_url' => __( 'Email domain matches URL', 'extrachill-artist-platform' ),
+		'url_matches_known_link'   => __( 'URL matches a known link', 'extrachill-artist-platform' ),
+		'slug_in_url'              => __( 'Name appears in URL', 'extrachill-artist-platform' ),
+		'email_on_evidence_page'   => __( 'Claimant email appears on evidence page', 'extrachill-artist-platform' ),
+	);
+	$labeled = array();
+	foreach ( $evidence['signals'] as $key => $passed ) {
+		$labeled[ $labels[ $key ] ?? $key ] = $passed;
+	}
+	return $labeled;
 }
 
 /**

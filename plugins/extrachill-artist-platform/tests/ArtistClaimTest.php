@@ -18,8 +18,42 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 	/** @var array[] Funnel events captured by the analytics test double. */
 	private $events = array();
 
+	/** @var string[] Evidence page URLs requested. */
+	private $fetched = array();
+
+	/** @var array|WP_Error Response to every evidence page request. */
+	private $page;
+
+	/** @var array[] Queued claim emails. */
+	private $mail = array();
+
+	/** Answer every outbound request with the test's evidence page. */
+	public function serve_evidence_page( $preempt, $args, $url ) {
+		$this->fetched[] = $url;
+		return $this->page;
+	}
+
+	/** An HTTP response in the WordPress shape. */
+	private function page( string $body, int $status = 200 ): array {
+		return array(
+			'headers'  => array(),
+			'body'     => $body,
+			'response' => array(
+				'code'    => $status,
+				'message' => '',
+			),
+			'cookies'  => array(),
+			'filename' => null,
+		);
+	}
+
 	protected function setUp(): void {
 		parent::setUp();
+		$this->fetched = array();
+		$this->mail    = array();
+		$this->page    = $this->page( '<p>Nothing here.</p>' );
+		add_filter( 'pre_http_request', array( $this, 'serve_evidence_page' ), 10, 3 );
+		$mail = &$this->mail;
 		if ( function_exists( 'extrachill_users_install_teams_table' ) ) {
 			extrachill_users_install_teams_table();
 		}
@@ -48,7 +82,8 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 				'description'         => 'Accepts claim notifications without sending mail.',
 				'category'            => 'extrachill-artist-platform',
 				'input_schema'        => array( 'type' => 'object' ),
-				'execute_callback'    => static function () {
+				'execute_callback'    => static function ( $input ) use ( &$mail ) {
+					$mail[] = $input;
 					return array( 'success' => true );
 				},
 				'permission_callback' => '__return_true',
@@ -62,6 +97,7 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 	 */
 	protected function tearDown(): void {
 		global $wpdb;
+		remove_filter( 'pre_http_request', array( $this, 'serve_evidence_page' ), 10 );
 		$repository = '\ExtraChill\Users\Teams\TeamMembershipRepository';
 		$wpdb->query( $wpdb->prepare( 'DELETE FROM %i WHERE team_type = %s', $repository::claims_table(), EC_ARTIST_CLAIM_TEAM_TYPE ) );
 		foreach ( $this->profiles as $profile ) {
@@ -487,6 +523,7 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 				'email_domain_matches_url' => true,
 				'url_matches_known_link'   => true,
 				'slug_in_url'              => true,
+				'email_on_evidence_page'   => false,
 			),
 			$row['evidence_signals']
 		);
@@ -504,5 +541,134 @@ final class ArtistClaimTest extends EC_Artist_Platform_TestCase {
 			'team_id'          => $term,
 			'claimant_user_id' => $free,
 		) )['signals']['email_domain_matches_url'] );
+	}
+
+	private function evidence_record( int $claimant, int $claim_id ): array {
+		return get_user_meta( $claimant, EC_ARTIST_CLAIM_EVIDENCE_META, true )[ $claim_id ];
+	}
+
+	public function test_email_matcher_accepts_the_full_address_and_simple_obfuscation(): void {
+		$email = 'Little.Band@gmail.com';
+		foreach ( array(
+			'<p>email at little.band@GMAIL.com</p>',
+			'<a href="mailto:little.band@gmail.com?subject=Hi">Write</a>',
+			'<a href="mailto:little.band%40gmail.com">Write</a>',
+			'<p>little.band&#64;gmail&#46;com.</p>',
+			'<p>little.band [at] gmail.com</p>',
+			'<p>little.band(at)gmail(dot)com</p>',
+			'<p>little.band&nbsp;at gmail dot com</p>',
+		) as $html ) {
+			$this->assertTrue( ec_artist_claim_html_has_email( $html, $email ), $html );
+		}
+		foreach ( array(
+			'',
+			'<p>other@gmail.com</p>',
+			'<p>my-little.band@gmail.com</p>',
+			'<p>little.band@gmail.com.example</p>',
+			'<p>little.band@gmail.community</p>',
+			'<p>littlexband@gmail.com</p>',
+			'<p>little.band looks at gmail.com</p>',
+		) as $html ) {
+			$this->assertFalse( ec_artist_claim_html_has_email( $html, $email ), $html );
+		}
+		$this->assertFalse( ec_artist_claim_html_has_email( '<p>@gmail.com</p>', '' ) );
+	}
+
+	public function test_free_mail_claimant_on_evidence_page_is_checked_once_at_submission(): void {
+		$reviewer = $this->create_claim_reviewer();
+		$claimant = (int) self::factory()->user->create( array( 'user_email' => 'pageartist@gmail.com' ) );
+		$term     = $this->events_term( 'Page Artist' );
+		$url      = 'https://pageartist.example/';
+
+		$this->page = $this->page( '<footer>PageArtist@gmail.com</footer>' );
+		$claim      = ec_artist_claim_submit( $claimant, $term, $url );
+		$this->assertSame( 'pending', $claim['status'], 'The signal never approves a claim.' );
+		$this->assertSame( array( $url ), $this->fetched );
+		$this->assertSame( array( 'artist_claim_submitted' ), $this->event_types() );
+
+		$record = $this->evidence_record( $claimant, $claim['id'] );
+		$this->assertTrue( $record['email_on_page'] );
+		$this->assertMatchesRegularExpression( '/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/', $record['checked_at'] );
+		$this->assertArrayNotHasKey( 'check_error', $record );
+
+		$this->assertCount( 1, $this->mail );
+		$body = $this->mail[0]['context']['body_html'];
+		$this->assertStringContainsString( 'Claimant email appears on evidence page: yes', $body );
+		$this->assertStringContainsString( 'Email domain matches URL: no', $body );
+
+		$this->page = new WP_Error( 'http_request_failed', 'Must not be fetched again.' );
+		ec_artist_claim_submit( $claimant, $term, $url );
+		ec_artist_claim_submit( $claimant, $term );
+		$signals = ec_artist_claim_evidence(
+			array(
+				'id'               => $claim['id'],
+				'team_id'          => $term,
+				'claimant_user_id' => $claimant,
+			)
+		)['signals'];
+		$this->assertTrue( $signals['email_on_evidence_page'] );
+		$this->assertFalse( $signals['email_domain_matches_url'], 'Free mail still never counts as a domain match.' );
+		$this->assertIsArray( ec_artist_claim_list( $reviewer, 'pending' ) );
+		$this->assertCount( 1, $this->fetched, 'Repeat submissions and reads make no network call.' );
+
+		$this->page = $this->page( '<p>No contact.</p>' );
+		ec_artist_claim_submit( $claimant, $term, 'https://pageartist.example/other' );
+		$this->assertCount( 2, $this->fetched, 'New evidence is checked.' );
+		$this->assertFalse( $this->evidence_record( $claimant, $claim['id'] )['email_on_page'] );
+	}
+
+	public function test_claim_without_evidence_or_without_a_match_has_no_signal(): void {
+		$claimant = (int) self::factory()->user->create( array( 'user_email' => 'absent@gmail.com' ) );
+		$bare     = ec_artist_claim_submit( $claimant, $this->events_term( 'Bare Artist' ) );
+		$this->assertSame( array(), $this->fetched );
+		$this->assertArrayNotHasKey( 'checked_at', $this->evidence_record( $claimant, $bare['id'] ) );
+
+		$claim  = ec_artist_claim_submit( $claimant, $this->events_term( 'Absent Artist' ), 'https://absent.example/' );
+		$record = $this->evidence_record( $claimant, $claim['id'] );
+		$this->assertFalse( $record['email_on_page'] );
+		$this->assertArrayNotHasKey( 'check_error', $record );
+	}
+
+	public function test_failed_evidence_fetch_fails_closed_and_can_be_rechecked(): void {
+		$reviewer = $this->create_claim_reviewer();
+		$claimant = (int) self::factory()->user->create( array( 'user_email' => 'recheck@gmail.com' ) );
+		$term     = $this->events_term( 'Recheck Artist' );
+
+		$this->page = new WP_Error( 'http_request_failed', 'Timed out.' );
+		$claim      = ec_artist_claim_submit( $claimant, $term, 'https://recheck.example/' );
+		$this->assertSame( 'pending', $claim['status'], 'A failed fetch never blocks the claim.' );
+		$record = $this->evidence_record( $claimant, $claim['id'] );
+		$this->assertFalse( $record['email_on_page'] );
+		$this->assertSame( 'http_request_failed', $record['check_error'] );
+
+		$this->assertSame( 'artist_action_forbidden', ec_artist_claim_recheck_evidence( $claimant, $claim['id'] )->get_error_code() );
+		$this->assertCount( 1, $this->fetched );
+
+		$this->page = $this->page( 'recheck@gmail.com', 404 );
+		$failed     = ec_artist_claim_recheck_evidence( $reviewer, $claim['id'] );
+		$this->assertSame( 'http_status_404', $failed['evidence_check_error'] );
+		$this->assertFalse( $failed['evidence_signals']['email_on_evidence_page'] );
+
+		$this->page = $this->page( str_repeat( 'x', EC_ARTIST_CLAIM_EVIDENCE_MAX_BYTES ) );
+		$this->assertSame( 'page_too_large', ec_artist_claim_recheck_evidence( $reviewer, $claim['id'] )['evidence_check_error'] );
+
+		$this->page = $this->page( 'recheck [at] gmail.com' );
+		wp_set_current_user( $reviewer );
+		$checked = wp_get_ability( 'extrachill/recheck-artist-claim-evidence' )->execute( array( 'claim_id' => $claim['id'] ) );
+		wp_set_current_user( 0 );
+		$this->assertTrue( $checked['evidence_signals']['email_on_evidence_page'] );
+		$this->assertSame( '', $checked['evidence_check_error'] );
+		$this->assertSame( 'pending', $checked['status'] );
+		$this->assertSame( array( 'artist_claim_submitted' ), $this->event_types(), 'A recheck is not a funnel step.' );
+
+		ec_artist_claim_cancel( $claimant, $claim['id'], $claim['version'] );
+		$this->assertSame( 'artist_claim_not_pending', ec_artist_claim_recheck_evidence( $reviewer, $claim['id'] )->get_error_code() );
+	}
+
+	public function test_recheck_requires_an_evidence_url(): void {
+		$reviewer = $this->create_claim_reviewer();
+		$claim    = ec_artist_claim_submit( (int) self::factory()->user->create(), $this->events_term( 'Linkless Artist' ) );
+		$this->assertSame( 'artist_claim_no_evidence', ec_artist_claim_recheck_evidence( $reviewer, $claim['id'] )->get_error_code() );
+		$this->assertSame( array(), $this->fetched );
 	}
 }

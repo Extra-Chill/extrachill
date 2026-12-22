@@ -335,7 +335,7 @@ Claims on Events artist terms (`events.extrachill.com/artist/<slug>`) run on the
 - **Output:** Public claim: `id`, `public_id`, `artist_term_id`, `claimant_user_id`, `status`, `version`, `reviewed_by_user_id`, `created_at`, `resolved_at`. A claimant's repeat submission returns the existing pending claim.
 - **Permission:** Any logged-in user.
 - **Exposure:** `show_in_rest: true`. Registered only on the artist site; the Events artist page claim form reaches it through `POST /extrachill/v1/artist-claims` (extrachill-api), which forwards across sites as the current user.
-- **Side effects:** Inserts a pending claim row. Rejects with `artist_claim_already_bound` (409) when the artist is bound to a profile the claimant is not a member of, and `artist_claim_membership_exists` when they already are one. Stores the evidence URL on the claimant's user meta (`ec_artist_claim_evidence`) and emits `artist_claim_submitted` with the visitor ID.
+- **Side effects:** Inserts a pending claim row. Rejects with `artist_claim_already_bound` (409) when the artist is bound to a profile the claimant is not a member of, and `artist_claim_membership_exists` when they already are one. Stores the evidence URL on the claimant's user meta (`ec_artist_claim_evidence`), fetches that page once to record whether the claimant's email is on it, and emits `artist_claim_submitted` with the visitor ID.
 
 ### `extrachill/get-artist-claim-term-state`
 
@@ -355,6 +355,15 @@ Claims on Events artist terms (`events.extrachill.com/artist/<slug>`) run on the
 - **Exposure:** `show_in_rest: true`.
 - **Side effects:** Approval first binds, idempotently: it resolves the canonical main-site artist term (Events mapping, else exact slug), reuses a profile the term is already bound to when the claimant is a member, else the given `artist_id`, else creates one through `extrachill/create-artist` for the claimant. It binds through `ec_bind_artist_profile_to_term()`, records the Events mapping, and adds the claimant with `ec_add_artist_membership()`. A term bound to someone else's profile fails with `artist_claim_already_bound` and writes nothing. The review transaction then verifies the binding and records the decision. If it fails, the claim stays pending and re-approving is safe. Emits `artist_claim_approved` without a visitor ID. Rejection writes nothing else.
 
+### `extrachill/recheck-artist-claim-evidence`
+
+- **Purpose:** Fetch a pending claim's evidence page again and store whether the claimant's email appears on it.
+- **Input:** `claim_id` (integer, required).
+- **Output:** Public claim, plus `evidence_url`, `evidence_signals`, `evidence_checked_at` and `evidence_check_error` (empty when the page was checked).
+- **Permission:** `review_team_claims` (super admins pass).
+- **Exposure:** `show_in_rest: true`; `wp extrachill users claims recheck <id>`.
+- **Side effects:** One outbound page fetch and an update of the stored evidence record. The claim itself is unchanged. Fails with `artist_claim_not_pending` or `artist_claim_no_evidence` (409).
+
 ### `extrachill/cancel-artist-claim`
 
 - **Purpose:** Cancel a pending artist claim.
@@ -368,7 +377,7 @@ Claims on Events artist terms (`events.extrachill.com/artist/<slug>`) run on the
 
 - **Purpose:** List artist claims for operator review.
 - **Input:** `status` (claim status, optional).
-- **Output:** Array of public claims, each with `artist_name`, `artist_url`, `bound_artist_id`, `evidence_url` and `evidence_signals` (`email_domain_matches_url`, `url_matches_known_link`, `slug_in_url`). Signals are advisory only and never approve anything. Rows also carry `claim_type`, `team_name`, `team_url`, `claimant_name`, `claimant_email` and `review_url`.
+- **Output:** Array of public claims, each with `artist_name`, `artist_url`, `bound_artist_id`, `evidence_url` and `evidence_signals` (`email_domain_matches_url`, `url_matches_known_link`, `slug_in_url`, `email_on_evidence_page`). Signals are advisory only and never approve anything. Rows also carry `claim_type`, `team_name`, `team_url`, `claimant_name`, `claimant_email` and `review_url`.
 - **Permission:** `review_team_claims` (super admins pass).
 - **Exposure:** `show_in_rest: true`.
 - **Side effects:** None.
