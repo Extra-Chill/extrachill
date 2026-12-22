@@ -12,7 +12,7 @@ Implements #1104.
 
 ## Validation
 
-Run `php tests/fixtures/artist-local-scene-smoke.php` for isolated executable backend contracts. Real WordPress integration coverage is also included in `LocalSupportAvailabilityTest.php` for the managed WordPress PHPUnit harness.
+`tests/LocalSupportAvailabilityTest.php` covers saving, rejection, filtering, local support and the backfill in the managed WordPress suite.
 
 ## Artist manager and display
 

@@ -7,10 +7,13 @@ final class LinkPageOperationsTest extends EC_Artist_Platform_TestCase {
 	private $profile_id;
 	private $link_page_id;
 
+	/** @var array Providers the plugins registered at boot. */
+	private $boot_providers = array();
+
 	protected function setUp(): void {
 		parent::setUp();
 
-		$this->resetRegistry( ec_link_page_operation_provider_registry(), 'providers' );
+		$this->boot_providers = $this->resetRegistry( ec_link_page_operation_provider_registry(), 'providers' );
 		ec_register_link_page_operation_provider( 'artist-platform', array( \ExtraChillArtistPlatform\Artist_Link_Pages::class, 'operation_provider' ) );
 
 		$this->owner_id   = (int) self::factory()->user->create( array( 'role' => 'subscriber' ) );
@@ -32,14 +35,17 @@ final class LinkPageOperationsTest extends EC_Artist_Platform_TestCase {
 	}
 
 	protected function tearDown(): void {
-		$this->resetRegistry( ec_link_page_operation_provider_registry(), 'providers' );
+		// Later tests in this process need the providers the plugins registered.
+		$this->resetRegistry( ec_link_page_operation_provider_registry(), 'providers', $this->boot_providers );
 		parent::tearDown();
 	}
 
-	private function resetRegistry( $registry, $property_name ): void {
+	private function resetRegistry( $registry, $property_name, array $value = array() ): array {
 		$reflection = new ReflectionObject( $registry );
 		$property   = $reflection->getProperty( $property_name );
-		$property->setValue( $registry, array() );
+		$previous   = $property->getValue( $registry );
+		$property->setValue( $registry, $value );
+		return $previous;
 	}
 
 	private function authorizeOwner(): void {

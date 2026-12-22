@@ -31,13 +31,11 @@ stack. The response explicitly returns screenshot status `unavailable`, URL
 null, and the reason. Upstream live capture request:
 https://github.com/Automattic/wp-codebox/issues/2585
 
-## Standalone test
+## Tests
 
-From the monorepo root:
+`tests/PreviewLinkPageTest.php` covers the ability in the managed WordPress
+suite. From the monorepo root:
 
 ```sh
-php plugins/extrachill-artist-platform/tests/support/preview-link-page-smoke.php
+homeboy --placement local review test extrachill-artist-platform --path plugins/extrachill-artist-platform --skip-lint -- --filter PreviewLinkPageTest
 ```
-
-This runs the real registration, handler, permission-enforcing read handler,
-and canonical persistence/default derivation using minimal WordPress stubs.

@@ -69,6 +69,52 @@ final class LocalSupportAvailabilityTest extends EC_Artist_Platform_TestCase {
 		}
 	}
 
+	public function test_scene_writes_and_exact_list_filter(): void {
+		list( $first, , $austin, $opted_out ) = array_keys( $this->profiles );
+
+		$list = extrachill_artist_platform_ability_artists_list( array( 'local_scene' => 'Austin' ) );
+		$this->assertSame( 1, $list['total'] );
+		$this->assertSame( array( $austin ), array_column( $list['artists'], 'id' ) );
+		$this->assertWPError( extrachill_artist_platform_ability_artists_list( array( 'local_scene' => 'not-a-real-scene' ) ) );
+
+		$this->assertSame( 'austin', extrachill_artist_platform_set_local_scene( $first, 'Austin' )['slug'] );
+		$this->assertSame( 'austin', get_post_meta( $first, '_local_support_scene', true ) );
+		$this->assertWPError( extrachill_artist_platform_set_local_scene( $first, 'not-a-real-scene' ) );
+		$this->assertSame( 'austin', get_post_meta( $first, '_local_support_scene', true ) );
+
+		// The manager's own scene is only a default for an artist without one.
+		delete_post_meta( $opted_out, '_local_support_scene' );
+		$result = extrachill_artist_platform_update_local_support_availability( $opted_out, true, null, $this->manager_id );
+		$this->assertSame( 'charleston', $result['scene']['slug'] );
+		$this->assertSame( $this->artist_blog_id(), get_current_blog_id() );
+	}
+
+	public function test_backfill_reports_unmatched_labels_and_writes_only_on_apply(): void {
+		list( $matched, $unmatched, $existing ) = array_keys( $this->profiles );
+		foreach ( array(
+			$matched   => 'Charleston, SC',
+			$unmatched => 'Atlantis',
+		) as $artist_id => $label ) {
+			delete_post_meta( $artist_id, EXTRACHILL_ARTIST_LOCAL_SCENE_META );
+			update_post_meta( $artist_id, '_local_city', $label );
+		}
+		$read_meta = fn() => array_map( 'get_post_meta', array_keys( $this->profiles ) );
+		$before    = $read_meta();
+
+		$rows = extrachill_artist_platform_backfill_local_scenes();
+		$this->assertSame( $before, $read_meta(), 'A dry run writes nothing.' );
+		$statuses = array_column( $rows, 'status', 'artist_id' );
+		$this->assertCount( 2, $rows, 'Artists that have a scene are skipped.' );
+		$this->assertSame( 'matched', $statuses[ $matched ] );
+		$this->assertSame( 'unmatched', $statuses[ $unmatched ] );
+
+		extrachill_artist_platform_backfill_local_scenes( true );
+		$this->assertSame( 'charleston', get_post_meta( $matched, EXTRACHILL_ARTIST_LOCAL_SCENE_META, true ) );
+		$this->assertSame( 'austin', get_post_meta( $existing, EXTRACHILL_ARTIST_LOCAL_SCENE_META, true ) );
+		$this->assertSame( '', get_post_meta( $unmatched, EXTRACHILL_ARTIST_LOCAL_SCENE_META, true ) );
+		$this->assertSame( $this->artist_blog_id(), get_current_blog_id() );
+	}
+
 	private $manager_id;
 	private $stale_manager_id;
 	private $profiles;
