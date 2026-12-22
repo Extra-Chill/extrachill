@@ -4,6 +4,11 @@ All notable changes to this project will be documented in this file.
 
 This file records notable changes in this theme.
 
+## [2.33.2] - 2026-12-22
+
+### Fixed
+- pin masthead and secondary header while scrolling
+
 ## [2.33.1] - 2026-12-21
 
 ### Changed
