@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.35.0] - 2026-12-22
+
+### Added
+- check whether the claimant's email is on the evidence page
+
 ## [0.34.4] - 2026-12-21
 
 ### Fixed
