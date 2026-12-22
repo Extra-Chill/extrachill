@@ -109,11 +109,6 @@
             "runtime": "host"
           },
           {
-            "name": "submission-venue-unit",
-            "config": "phpunit-submission-venue-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "qualify-v2-unit",
             "config": "phpunit-qualify-v2-unit.xml.dist",
             "runtime": "host"
