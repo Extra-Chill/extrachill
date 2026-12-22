@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Tests on real WordPress. Cold-boot tests that spawn PHP processes run in phpunit-host.xml.dist. -->
+<phpunit colors="true" failOnWarning="true" failOnRisky="true">
+	<testsuites>
+		<testsuite name="managed-wordpress">
+			<directory>tests</directory>
+		</testsuite>
+	</testsuites>
+</phpunit>

@@ -5,23 +5,13 @@
  * @package ExtraChillLinkPages
  */
 
-use PHPUnit\Framework\TestCase;
+require_once __DIR__ . '/support/LinkPagesTestCase.php';
 
-final class TrackingIdsTest extends TestCase {
-	protected function setUp(): void {
-		ec_test_reset();
-		$GLOBALS['ec_test']['blogs'][4]['posts'][40] = (object) array(
-			'ID'          => 40,
-			'post_type'   => 'ec_link_page',
-			'post_status' => 'publish',
-			'post_title'  => 'Tracked Page',
-			'post_name'   => 'tracked-page',
-		);
-		$GLOBALS['ec_test']['blogs'][4]['posts'][20] = (object) array(
-			'ID'          => 20,
-			'post_type'   => 'profile',
-			'post_status' => 'publish',
-		);
+final class TrackingIdsTest extends LinkPagesTestCase {
+	public function set_up(): void {
+		parent::set_up();
+		$this->create_link_page( 40, array( 'post_title' => 'Tracked Page', 'post_name' => 'tracked-page' ) );
+		$this->create_profile();
 		$this->assertTrue( ec_assign_link_page_owner( 40, 'post:4:profile:20' ) );
 	}
 
@@ -123,7 +113,7 @@ final class TrackingIdsTest extends TestCase {
 
 	public function test_save_rejects_malformed_ids_without_writing(): void {
 		$this->assertIsArray( ec_save_link_page_persistence( 40, array( 'meta_pixel_id' => '1234567890123456', 'google_tag_id' => 'GT-ABCD123' ) ) );
-		$before = $GLOBALS['ec_test']['blogs'][4]['post_meta'];
+		$before = $this->stored_meta();
 
 		$pixel = ec_save_link_page_persistence( 40, array( 'meta_pixel_id' => 'fb-123' ) );
 		$this->assertInstanceOf( WP_Error::class, $pixel );
@@ -133,7 +123,7 @@ final class TrackingIdsTest extends TestCase {
 		$this->assertInstanceOf( WP_Error::class, $tag );
 		$this->assertSame( 'invalid_link_page_analytics_tag_id', $tag->get_error_code() );
 
-		$this->assertSame( $before, $GLOBALS['ec_test']['blogs'][4]['post_meta'] );
+		$this->assertSame( $before, $this->stored_meta() );
 		$this->assertSame( '1234567890123456', get_post_meta( 40, '_link_page_meta_pixel_id', true ) );
 		$this->assertSame( 'GT-ABCD123', get_post_meta( 40, '_link_page_google_tag_id', true ) );
 	}
@@ -176,14 +166,14 @@ final class TrackingIdsTest extends TestCase {
 	}
 
 	public function test_render_skips_malformed_stored_ids(): void {
-		$GLOBALS['ec_test']['blogs'][4]['post_meta'][40]['_link_page_google_tag_id']  = 'GT-STORED1';
-		$GLOBALS['ec_test']['blogs'][4]['post_meta'][40]['_link_page_meta_pixel_id'] = '123456789012345';
+		update_post_meta( 40, '_link_page_google_tag_id', 'GT-STORED1' );
+		update_post_meta( 40, '_link_page_meta_pixel_id', '123456789012345' );
 		$head = $this->render_head( array() );
 		$this->assertStringContainsString( 'gtag/js?id=GT-STORED1', $head );
 		$this->assertStringContainsString( 'fbq("init","123456789012345")', $head );
 
-		$GLOBALS['ec_test']['blogs'][4]['post_meta'][40]['_link_page_google_tag_id']  = 'g-lowercase';
-		$GLOBALS['ec_test']['blogs'][4]['post_meta'][40]['_link_page_meta_pixel_id'] = '12345';
+		update_post_meta( 40, '_link_page_google_tag_id', 'g-lowercase' );
+		update_post_meta( 40, '_link_page_meta_pixel_id', '12345' );
 		$head = $this->render_head( array() );
 		$this->assertStringNotContainsString( 'googletagmanager.com/gtag', $head );
 		$this->assertStringNotContainsString( 'fbq(', $head );

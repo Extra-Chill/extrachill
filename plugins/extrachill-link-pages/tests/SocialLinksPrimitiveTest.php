@@ -5,11 +5,11 @@
  * @package ExtraChillLinkPages
  */
 
-use PHPUnit\Framework\TestCase;
+require_once __DIR__ . '/support/LinkPagesTestCase.php';
 
-final class SocialLinksPrimitiveTest extends TestCase {
-	protected function setUp(): void {
-		ec_test_reset();
+final class SocialLinksPrimitiveTest extends LinkPagesTestCase {
+	public function set_up(): void {
+		parent::set_up();
 	}
 
 	public function test_link_page_catalog_is_the_shared_catalog(): void {

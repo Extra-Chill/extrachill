@@ -5,31 +5,24 @@
  * @package ExtraChillLinkPages
  */
 
-use PHPUnit\Framework\TestCase;
+require_once __DIR__ . '/support/LinkPagesTestCase.php';
 
 /** Verify that editor drafts are authorized, read-only public renders. */
-final class EditorPreviewTest extends TestCase {
-	protected function setUp(): void {
-		ec_test_reset();
-		$GLOBALS['ec_test']['blogs'][4]['posts'][40] = (object) array(
-			'ID'          => 40,
-			'post_type'   => 'ec_link_page',
-			'post_status' => 'publish',
-			'post_title'  => 'Public title',
-			'post_name'   => 'test-page',
-		);
-		$GLOBALS['ec_test']['blogs'][4]['posts'][20] = (object) array(
-			'ID'          => 20,
-			'post_type'   => 'profile',
-			'post_status' => 'publish',
-		);
+final class EditorPreviewTest extends LinkPagesTestCase {
+	/** Whether the owner's provider lets the user save. */
+	private bool $may_save = false;
+
+	public function set_up(): void {
+		parent::set_up();
+		$this->create_link_page( 40, array( 'post_title' => 'Public title', 'post_name' => 'test-page' ) );
+		$this->create_profile();
 		$this->assertTrue( ec_assign_link_page_owner( 40, 'post:4:profile:20' ) );
 		ec_register_link_page_operation_provider(
 			'test',
-			static function () {
+			function () {
 				return array(
-					'authorize' => static function ( $target, $operation ) {
-						return 40 === $target['link_page_id'] && 'save' === $operation && ! empty( $GLOBALS['ec_test']['preview_allowed'] );
+					'authorize' => function ( $target, $operation ) {
+						return 40 === $target['link_page_id'] && 'save' === $operation && $this->may_save;
 					},
 					'read'      => '__return_true',
 					'save'      => static function () {
@@ -76,7 +69,7 @@ final class EditorPreviewTest extends TestCase {
 	}
 
 	public function test_unsaved_draft_matches_public_body_without_writing(): void {
-		$GLOBALS['ec_test']['preview_allowed'] = true;
+		$this->may_save = true;
 		$links                                 = array(
 			array(
 				'id'            => 'temp-section-1',
@@ -95,7 +88,7 @@ final class EditorPreviewTest extends TestCase {
 			'--link-page-button-finish'     => 'gloss',
 			'--link-page-title-font-family' => 'Inter',
 		);
-		$writes                                = $GLOBALS['ec_test']['meta_write_calls'];
+		$writes                                = $this->stored_meta();
 		$preview                               = ec_render_link_page_editor_draft(
 			array(
 				'link_page_id' => 40,
@@ -111,7 +104,7 @@ final class EditorPreviewTest extends TestCase {
 			)
 		);
 		$this->assertIsArray( $preview, is_wp_error( $preview ) ? $preview->get_error_message() : '' );
-		$this->assertSame( $writes, $GLOBALS['ec_test']['meta_write_calls'] );
+		$this->assertSame( $writes, $this->stored_meta() );
 		$this->assertSame( '', ec_read_link_page_persistence( 40 )['bio'] );
 		$this->assertStringContainsString( 'New bio', $preview['html'] );
 		$this->assertStringContainsString( 'Public title', $preview['html'] );
@@ -137,35 +130,23 @@ final class EditorPreviewTest extends TestCase {
 			)
 		);
 		update_post_meta( 40, '_link_page_subscribe_display_mode', 'inline_form' );
-		$GLOBALS['wp_query'] = (object) array( 'queried_object' => get_post( 40 ) );
-		ob_start();
-		require EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'templates/single-link-page.php';
-		$public = ob_get_clean();
+		$this->request( '/test-page/', 'extrachill.link', array( 'queried_object' => get_post( 40 ) ) );
+		// The draft leaves out what network adds to the public page: analytics and script tags.
+		remove_all_actions( 'ec_link_page_public_body_open' );
+		$public = $this->render_page();
 		$this->assertStringContainsString( '<body', $public );
 		$this->assertStringContainsString( 'id="extrch-share-modal" class="ec-modal" role="dialog" aria-modal="true" aria-labelledby="extrch-share-modal-title" hidden', $public );
-		$this->assertSame( strstr( $public, '<body' ), strstr( $preview['html'], '<body' ) );
+		$body = preg_replace( '#(<script\b.*?</script>|<link rel="modulepreload"[^>]*>)\n#s', '', strstr( $public, '<body' ) );
+		$this->assertSame( $body, strstr( $preview['html'], '<body' ) );
 
 		// The public shell skips wp_footer(), so it loads the share and
 		// subscribe store and prints script modules (import map, the theme's
 		// extrachill/ui pieces, @wordpress/interactivity, state) itself.
-		$this->assertContains( 'extrachill-link-pages/store', $GLOBALS['ec_test']['enqueued_script_modules'] );
-		$module = $GLOBALS['ec_test']['registered_script_modules']['extrachill-link-pages/store'];
-		$this->assertStringEndsWith( 'assets/js/link-page-store.js', $module['src'] );
+		$this->assertMatchesRegularExpression( '#<script [^>]*src="[^"]*assets/js/link-page-store\.js[^>]*type="module"#', $public );
+		$this->assertMatchesRegularExpression( '#<script [^>]*type="importmap"[^>]*>[^<]*"@wordpress/interactivity"[^<]*"@wordpress/interactivity-router"#', $public );
 		// Tab navigation imports core's router on first use only.
-		$this->assertSame(
-			array(
-				array( 'id' => '@wordpress/interactivity' ),
-				array(
-					'id'     => '@wordpress/interactivity-router',
-					'import' => 'dynamic',
-				),
-			),
-			$module['deps']
-		);
-		$this->assertSame( 'Copied!', $GLOBALS['ec_test']['interactivity_state']['extrachill-link-pages']['copiedLabel'] );
-		$this->assertSame(
-			array( 'print_import_map', 'print_script_module_preloads', 'print_enqueued_script_modules', 'print_script_module_data' ),
-			$GLOBALS['ec_test']['script_module_printers']
-		);
+		$this->assertStringContainsString( 'rel="modulepreload"', $public );
+		$this->assertDoesNotMatchRegularExpression( '#<link rel="modulepreload"[^>]*interactivity-router#', $public );
+		$this->assertMatchesRegularExpression( '#<script [^>]*id="wp-script-module-data-@wordpress/interactivity"[^>]*>[^<]*"copiedLabel":"Copied!"#', $public );
 	}
 }

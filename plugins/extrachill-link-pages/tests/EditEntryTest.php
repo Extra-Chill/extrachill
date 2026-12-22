@@ -5,29 +5,24 @@
  * @package ExtraChillLinkPages
  */
 
-use PHPUnit\Framework\TestCase;
+require_once __DIR__ . '/support/LinkPagesTestCase.php';
 
-final class EditEntryTest extends TestCase {
-	protected function setUp(): void {
-		ec_test_reset();
+final class EditEntryTest extends LinkPagesTestCase {
+	public function set_up(): void {
+		parent::set_up();
 		unset( $GLOBALS['ec_link_page_edit_request'] );
 	}
 
-	protected function tearDown(): void {
+	public function tear_down(): void {
 		unset( $GLOBALS['ec_link_page_edit_request'], $GLOBALS['ec_link_page_tool_route'], $_GET['link_page'] );
+		parent::tear_down();
 	}
 
 	private function resolve_page_tool( string $path ): void {
-		$GLOBALS['ec_test']['blogs'][4]['posts'][40] = (object) array(
-			'ID'          => 40,
-			'post_type'   => 'ec_link_page',
-			'post_status' => 'publish',
-			'post_name'   => 'example',
-		);
-		$_SERVER['HTTP_HOST']   = 'extrachill.link';
-		$_SERVER['REQUEST_URI'] = $path;
-		$GLOBALS['wp_query']    = new EcTestQuery( array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true ) );
-		add_filter( 'ec_link_page_terminate_request', '__return_false' );
+		if ( ! get_post( 40 ) ) {
+			$this->create_link_page( 40, array( 'post_name' => 'example' ) );
+		}
+		$this->request( $path );
 		ec_resolve_link_page_public_query();
 	}
 
@@ -46,7 +41,7 @@ final class EditEntryTest extends TestCase {
 	public function test_legacy_edit_redirects_to_the_published_pages_editor(): void {
 		$_GET['link_page'] = '40';
 		$this->resolve_page_tool( '/edit?link_page=40' );
-		$this->assertSame( array( 'https://extrachill.link/example/edit', 301, false ), $GLOBALS['ec_test']['redirect'] );
+		$this->assertSame( array( 'https://extrachill.link/example/edit', 301, false ), $this->redirect );
 		$this->assertFalse( ec_is_link_page_edit_request() );
 	}
 
@@ -65,9 +60,7 @@ final class EditEntryTest extends TestCase {
 	}
 
 	public function test_edit_path_on_public_host_serves_the_shell(): void {
-		$_SERVER['HTTP_HOST']   = 'extrachill.link';
-		$_SERVER['REQUEST_URI'] = '/edit';
-		$GLOBALS['wp_query']    = new EcTestQuery( array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true ) );
+		$this->request( '/edit' );
 		ec_resolve_link_page_public_query();
 		$this->assertTrue( ec_is_link_page_edit_request() );
 		$this->assertFalse( $GLOBALS['wp_query']->is_404 );
@@ -83,16 +76,14 @@ final class EditEntryTest extends TestCase {
 	}
 
 	public function test_other_paths_are_not_the_edit_shell(): void {
-		$_SERVER['HTTP_HOST']   = 'extrachill.link';
-		$_SERVER['REQUEST_URI'] = '/editor-fan/';
-		$GLOBALS['wp_query']    = new EcTestQuery( array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true ) );
-		add_filter( 'ec_link_page_terminate_request', '__return_false' );
+		$this->request( '/editor-fan/' );
 		ec_resolve_link_page_public_query();
 		$this->assertFalse( ec_is_link_page_edit_request() );
 		$this->assertSame( 'x', ec_link_page_edit_document_title( 'x' ) );
 	}
 
 	public function test_endpoints_are_host_supplied_and_url_sanitized(): void {
+		remove_all_filters( 'ec_link_page_edit_endpoints' );
 		$this->assertSame( array( 'configuration_url' => '', 'token_url' => '' ), ec_get_link_page_edit_endpoints() );
 		add_filter( 'ec_link_page_edit_endpoints', static function () { return array( 'configuration_url' => 'https://host.example/wp-json/x', 'token_url' => 'javascript:alert(1)' ); } );
 		$endpoints = ec_get_link_page_edit_endpoints();

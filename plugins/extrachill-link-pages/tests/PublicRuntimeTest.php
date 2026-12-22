@@ -1,20 +1,14 @@
 <?php
 
-use PHPUnit\Framework\TestCase;
+require_once __DIR__ . '/support/LinkPagesTestCase.php';
 
-final class PublicRuntimeTest extends TestCase {
-	protected function setUp(): void {
-		ec_test_reset();
-		$GLOBALS['ec_test']['blogs'][4]['posts'][40] = (object) array( 'ID' => 40, 'post_type' => 'ec_link_page', 'post_status' => 'publish', 'post_title' => 'Legacy Page', 'post_name' => 'legacy-page' );
-		$GLOBALS['ec_test']['blogs'][4]['posts'][20] = (object) array( 'ID' => 20, 'post_type' => 'profile', 'post_status' => 'publish', 'post_title' => 'Legacy Owner', 'post_name' => 'legacy-owner' );
-		$GLOBALS['ec_test']['blogs'][7]['terms'][30] = (object) array( 'term_id' => 30, 'taxonomy' => 'place' );
-		$GLOBALS['wp_query'] = new EcTestQuery( array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true ) );
-		unset( $_SERVER['HTTP_HOST'], $_SERVER['SERVER_NAME'], $_SERVER['REQUEST_URI'], $_SERVER['QUERY_STRING'] );
-	}
-
-	private function errorCode( $result ): string {
-		$this->assertInstanceOf( WP_Error::class, $result );
-		return $result->get_error_code();
+final class PublicRuntimeTest extends LinkPagesTestCase {
+	public function set_up(): void {
+		parent::set_up();
+		$this->create_link_page( 40, array( 'post_title' => 'Legacy Page', 'post_name' => 'legacy-page' ) );
+		$this->create_profile();
+		$this->create_place();
+		$this->request( '/', 'example.test' );
 	}
 
 	private function assignPostOwner(): void {
@@ -22,15 +16,19 @@ final class PublicRuntimeTest extends TestCase {
 	}
 
 	public function test_generic_persistence_preserves_defaults_ids_and_does_not_write_on_read(): void {
+		$image = $this->create_image( 55 );
+		$page_saves = $this->spy_action( 'ec_link_page_save' );
+		$purges = $this->spy_action( 'extrachill_cache_purge_post' );
 		$this->assignPostOwner();
-		$before = $GLOBALS['ec_test']['blogs'][4]['post_meta'];
+		$saved_hooks = $this->spy_action( 'ec_link_page_persistence_saved' );
+		$before = $this->stored_meta();
 		$data = ec_read_link_page_persistence( 40 );
 		$this->assertSame( '#121212', $data['css_vars']['--link-page-background-color'] );
-		$this->assertSame( $before, $GLOBALS['ec_test']['blogs'][4]['post_meta'] );
+		$this->assertSame( $before, $this->stored_meta() );
 
 		$invalid = ec_save_link_page_persistence( 40, array( 'css_vars' => array( '--bad' => 'x' ) ) );
-		$this->assertSame( 'unsupported_link_page_css_var', $this->errorCode( $invalid ) );
-		$this->assertSame( $before, $GLOBALS['ec_test']['blogs'][4]['post_meta'] );
+		$this->assertSame( 'unsupported_link_page_css_var', $this->error_code( $invalid ) );
+		$this->assertSame( $before, $this->stored_meta() );
 
 		$saved = ec_save_link_page_persistence( 40, array(
 			'bio' => '<b>Short</b>',
@@ -44,43 +42,46 @@ final class PublicRuntimeTest extends TestCase {
 		$this->assertSame( '40-link-1', $saved['links'][0]['links'][0]['id'] );
 		$this->assertSame( 'Short', $saved['bio'] );
 		$this->assertArrayNotHasKey( '--bad', get_post_meta( 40, '_link_page_custom_css_vars', true ) );
-		$this->assertSame( 'https://media.example/55.jpg', $saved['background_image_url'] );
-		$this->assertCount( 1, array_filter( $GLOBALS['ec_test']['fired_actions'], static function ( $action ) { return 'ec_link_page_persistence_saved' === $action[0] && 40 === $action[1][0]; } ) );
-		$this->assertCount( 0, array_filter( $GLOBALS['ec_test']['fired_actions'], static function ( $action ) { return 'ec_link_page_save' === $action[0]; } ) );
-		$this->assertCount( 0, array_filter( $GLOBALS['ec_test']['fired_actions'], static function ( $action ) { return 'extrachill_cache_purge_post' === $action[0]; } ) );
+		$this->assertSame( $image, $saved['background_image_url'] );
+		$this->assertSame( array( 40 ), array_column( $saved_hooks->getArrayCopy(), 0 ) );
+		$this->assertCount( 0, $page_saves );
+		$this->assertCount( 0, $purges );
 	}
 
 	public function test_owner_neutral_creation_detects_slug_and_owner_collisions_and_compensates(): void {
 		$this->assignPostOwner();
 		$this->assertSame( 40, ec_create_owned_link_page( 'post:4:profile:20', 'Existing', 'unused' ) );
-		$this->assertSame( 'link_page_slug_conflict', $this->errorCode( ec_create_owned_link_page( 'term:7:place:30', 'Place', 'legacy-page' ) ) );
-		$GLOBALS['ec_test']['mutate_insert_slug'] = true;
-		$this->assertSame( 'link_page_slug_conflict', $this->errorCode( ec_create_owned_link_page( 'term:7:place:30', 'Place', 'place' ) ) );
-		$this->assertCount( 2, $GLOBALS['ec_test']['blogs'][4]['posts'] );
+		$this->assertSame( 'link_page_slug_conflict', $this->error_code( ec_create_owned_link_page( 'term:7:place:30', 'Place', 'legacy-page' ) ) );
+		$before = $this->stored_posts();
+		add_filter( 'wp_insert_post_data', static fn( $data ) => array( 'post_name' => $data['post_name'] . '-2' ) + $data );
+		$this->assertSame( 'link_page_slug_conflict', $this->error_code( ec_create_owned_link_page( 'term:7:place:30', 'Place', 'place' ) ) );
+		$this->assertSame( $before, $this->stored_posts() );
 	}
 
 	public function test_owner_locked_provisioning_reports_winner_without_breaking_integer_wrapper(): void {
 		$first = ec_provision_owned_link_page( 'term:7:place:30', 'Place', 'place' );
 		$this->assertTrue( $first['created'] );
 		$this->assertIsInt( $first['link_page_id'] );
-		$this->assertSame( 1, $GLOBALS['ec_test']['lock_acquires'] );
-		$this->assertSame( 1, $GLOBALS['ec_test']['lock_releases'] );
+		$this->assertSame( array( 'GET' => 1, 'RELEASE' => 1 ), array_count_values( $this->lock_queries ) );
 		$second = ec_provision_owned_link_page( 'term:7:place:30', 'Ignored', 'other' );
 		$this->assertFalse( $second['created'] );
 		$this->assertSame( $first['link_page_id'], $second['link_page_id'] );
-		$this->assertSame( 2, $GLOBALS['ec_test']['lock_acquires'] );
-		$this->assertSame( 2, $GLOBALS['ec_test']['lock_releases'] );
+		$this->assertSame( array( 'GET' => 2, 'RELEASE' => 2 ), array_count_values( $this->lock_queries ) );
 		$this->assertSame( $first['link_page_id'], ec_create_owned_link_page( 'term:7:place:30', 'Ignored', 'other' ) );
 	}
 
 	public function test_composed_save_finalizes_under_exact_lock_before_one_success_hook(): void {
+		$hooks = array();
+		foreach ( array( 'ec_test_owner_finalized', 'ec_link_page_persistence_saved' ) as $hook ) {
+			add_action( $hook, static function () use ( &$hooks, $hook ) { $hooks[] = $hook; } );
+		}
 		update_post_meta( 40, '_link_page_bio_text', 'Before' );
 		$result = ec_save_link_page_persistence_composed(
 			40,
 			array( 'bio' => 'After' ),
-			static function ( $link_page_id, $persistence ) {
-				$GLOBALS['ec_test']['finalizer_lock'] = array(
-					$GLOBALS['ec_test']['advisory_lock_held'],
+			function ( $link_page_id, $persistence ) use ( &$finalizer_lock ) {
+				$finalizer_lock = array(
+					$this->lock_is_held(),
 					$GLOBALS['ec_link_page_lock_scope']['link_page_id'] ?? 0,
 				);
 				do_action( 'ec_test_owner_finalized', $link_page_id, $persistence['bio'] );
@@ -89,13 +90,13 @@ final class PublicRuntimeTest extends TestCase {
 		);
 
 		$this->assertSame( 'After', $result['bio'] );
-		$this->assertSame( array( true, 40 ), $GLOBALS['ec_test']['finalizer_lock'] );
-		$hooks = array_values( array_filter( array_column( $GLOBALS['ec_test']['fired_actions'], 0 ), static function ( $hook ) { return in_array( $hook, array( 'ec_test_owner_finalized', 'ec_link_page_persistence_saved' ), true ); } ) );
+		$this->assertSame( array( true, 40 ), $finalizer_lock );
 		$this->assertSame( array( 'ec_test_owner_finalized', 'ec_link_page_persistence_saved' ), $hooks );
 		$this->assertSame( 1, count( array_keys( $hooks, 'ec_link_page_persistence_saved', true ) ) );
 	}
 
 	public function test_composed_save_finalizer_failure_restores_generic_storage_without_success_hook(): void {
+		$saved = $this->spy_action( 'ec_link_page_persistence_saved' );
 		update_post_meta( 40, '_link_page_bio_text', 'Before' );
 		$result = ec_save_link_page_persistence_composed(
 			40,
@@ -103,9 +104,9 @@ final class PublicRuntimeTest extends TestCase {
 			static function () { return new WP_Error( 'owner_finalization_failed', 'Failed.' ); }
 		);
 
-		$this->assertSame( 'owner_finalization_failed', $this->errorCode( $result ) );
+		$this->assertSame( 'owner_finalization_failed', $this->error_code( $result ) );
 		$this->assertSame( 'Before', get_post_meta( 40, '_link_page_bio_text', true ) );
-		$this->assertCount( 0, array_filter( $GLOBALS['ec_test']['fired_actions'] ?? array(), static function ( $action ) { return 'ec_link_page_persistence_saved' === $action[0]; } ) );
+		$this->assertCount( 0, $saved );
 	}
 
 	public function test_composed_profile_image_save_rolls_back_image_and_source_tracking(): void {
@@ -130,7 +131,7 @@ final class PublicRuntimeTest extends TestCase {
 			}
 		);
 
-		$this->assertSame( 'owner_finalization_failed', $this->errorCode( $result ) );
+		$this->assertSame( 'owner_finalization_failed', $this->error_code( $result ) );
 		$restored = ec_read_link_page_persistence( 40 );
 		$this->assertSame( 155, $restored['profile_image_id'] );
 		$this->assertFalse( $restored['profile_image_is_owned'] );
@@ -138,28 +139,32 @@ final class PublicRuntimeTest extends TestCase {
 	}
 
 	public function test_composed_save_reports_compensation_failure_with_finalizer_cause(): void {
+		$saved = $this->spy_action( 'ec_link_page_persistence_saved' );
 		update_post_meta( 40, '_link_page_bio_text', 'Before' );
-		$GLOBALS['ec_test']['meta_write_calls']     = 0;
-		$GLOBALS['ec_test']['fail_meta_write_calls'] = array( 2 );
+		$this->fail_meta_writes( 2 );
 		$result = ec_save_link_page_persistence_composed(
 			40,
 			array( 'bio' => 'After' ),
 			static function () { return new WP_Error( 'owner_finalization_failed', 'Failed.' ); }
 		);
 
-		$this->assertSame( 'link_page_save_compensation_failed', $this->errorCode( $result ) );
+		$this->assertSame( 'link_page_save_compensation_failed', $this->error_code( $result ) );
 		$this->assertSame( 'owner_finalization_failed', $result->get_error_data()['cause'] );
-		$this->assertCount( 0, array_filter( $GLOBALS['ec_test']['fired_actions'] ?? array(), static function ( $action ) { return 'ec_link_page_persistence_saved' === $action[0]; } ) );
+		$this->assertCount( 0, $saved );
 	}
 
 	public function test_composed_provision_finalizes_under_page_lock_before_one_creation_hook(): void {
+		$hooks = array();
+		foreach ( array( 'ec_test_owner_finalized', 'ec_owned_link_page_created' ) as $hook ) {
+			add_action( $hook, static function () use ( &$hooks, $hook ) { $hooks[] = $hook; } );
+		}
 		$result = ec_provision_owned_link_page_composed(
 			'term:7:place:30',
 			'Place',
 			'place',
-			static function ( $link_page_id, $owner_reference ) {
-				$GLOBALS['ec_test']['finalizer_lock'] = array(
-					$GLOBALS['ec_test']['advisory_lock_held'],
+			function ( $link_page_id, $owner_reference ) use ( &$finalizer_lock ) {
+				$finalizer_lock = array(
+					$this->lock_is_held(),
 					$GLOBALS['ec_link_page_lock_scope']['link_page_id'] ?? 0,
 				);
 				do_action( 'ec_test_owner_finalized', $link_page_id, $owner_reference );
@@ -168,29 +173,27 @@ final class PublicRuntimeTest extends TestCase {
 		);
 
 		$this->assertTrue( $result['created'] );
-		$this->assertSame( array( true, $result['link_page_id'] ), $GLOBALS['ec_test']['finalizer_lock'] );
-		$this->assertSame( 2, $GLOBALS['ec_test']['lock_acquires'] );
-		$this->assertSame( 2, $GLOBALS['ec_test']['lock_releases'] );
-		$this->assertFalse( $GLOBALS['ec_test']['advisory_lock_held'] );
-		$hooks = array_values( array_filter( array_column( $GLOBALS['ec_test']['fired_actions'], 0 ), static function ( $hook ) { return in_array( $hook, array( 'ec_test_owner_finalized', 'ec_owned_link_page_created' ), true ); } ) );
+		$this->assertSame( array( true, $result['link_page_id'] ), $finalizer_lock );
+		$this->assertSame( array( 'GET' => 2, 'RELEASE' => 2 ), array_count_values( $this->lock_queries ) );
+		$this->assertFalse( $this->lock_is_held() );
 		$this->assertSame( array( 'ec_test_owner_finalized', 'ec_owned_link_page_created' ), $hooks );
 		$this->assertSame( 1, count( array_keys( $hooks, 'ec_owned_link_page_created', true ) ) );
 	}
 
 	public function test_composed_existing_provision_finalizes_under_exact_lock_without_creation_hook(): void {
+		$created = $this->spy_action( 'ec_owned_link_page_created' );
 		$existing = ec_provision_owned_link_page( 'term:7:place:30', 'Place', 'place' );
-		$GLOBALS['ec_test']['fired_actions'] = array();
-		$GLOBALS['ec_test']['lock_acquires'] = 0;
-		$GLOBALS['ec_test']['lock_releases'] = 0;
+		$created->exchangeArray( array() );
+		$this->lock_queries = array();
 		$result = ec_provision_owned_link_page_composed(
 			'term:7:place:30',
 			'Ignored',
 			'other',
-			static function ( $link_page_id, $owner_reference ) {
-				$GLOBALS['ec_test']['existing_finalizer'] = array(
+			function ( $link_page_id, $owner_reference ) use ( &$existing_finalizer ) {
+				$existing_finalizer = array(
 					$link_page_id,
 					$owner_reference,
-					$GLOBALS['ec_test']['advisory_lock_held'],
+					$this->lock_is_held(),
 					$GLOBALS['ec_link_page_lock_scope']['link_page_id'] ?? 0,
 				);
 				return true;
@@ -198,17 +201,17 @@ final class PublicRuntimeTest extends TestCase {
 		);
 
 		$this->assertSame( array( 'link_page_id' => $existing['link_page_id'], 'created' => false ), $result );
-		$this->assertSame( array( $existing['link_page_id'], 'term:7:place:30', true, $existing['link_page_id'] ), $GLOBALS['ec_test']['existing_finalizer'] );
-		$this->assertSame( 2, $GLOBALS['ec_test']['lock_acquires'] );
-		$this->assertSame( 2, $GLOBALS['ec_test']['lock_releases'] );
-		$this->assertCount( 0, array_filter( $GLOBALS['ec_test']['fired_actions'], static function ( $action ) { return 'ec_owned_link_page_created' === $action[0]; } ) );
+		$this->assertSame( array( $existing['link_page_id'], 'term:7:place:30', true, $existing['link_page_id'] ), $existing_finalizer );
+		$this->assertSame( array( 'GET' => 2, 'RELEASE' => 2 ), array_count_values( $this->lock_queries ) );
+		$this->assertCount( 0, $created );
 	}
 
 	public function test_composed_existing_provision_finalizer_failure_preserves_page(): void {
+		$created = $this->spy_action( 'ec_owned_link_page_created' );
 		$existing = ec_provision_owned_link_page( 'term:7:place:30', 'Place', 'place' );
-		$before_posts = $GLOBALS['ec_test']['blogs'][4]['posts'];
-		$before_meta  = $GLOBALS['ec_test']['blogs'][4]['post_meta'];
-		$GLOBALS['ec_test']['fired_actions'] = array();
+		$before_posts = $this->stored_posts();
+		$before_meta  = $this->stored_meta();
+		$created->exchangeArray( array() );
 		$result = ec_provision_owned_link_page_composed(
 			'term:7:place:30',
 			'Ignored',
@@ -216,16 +219,16 @@ final class PublicRuntimeTest extends TestCase {
 			static function () { return new WP_Error( 'owner_finalization_failed', 'Failed.' ); }
 		);
 
-		$this->assertSame( 'owner_finalization_failed', $this->errorCode( $result ) );
-		$this->assertSame( $before_posts, $GLOBALS['ec_test']['blogs'][4]['posts'] );
-		$this->assertSame( $before_meta, $GLOBALS['ec_test']['blogs'][4]['post_meta'] );
+		$this->assertSame( 'owner_finalization_failed', $this->error_code( $result ) );
+		$this->assertSame( $before_posts, $this->stored_posts() );
+		$this->assertSame( $before_meta, $this->stored_meta() );
 		$this->assertSame( $existing['link_page_id'], ec_get_link_page_id_for_owner( 'term:7:place:30' ) );
-		$this->assertCount( 0, array_filter( $GLOBALS['ec_test']['fired_actions'], static function ( $action ) { return 'ec_owned_link_page_created' === $action[0]; } ) );
+		$this->assertCount( 0, $created );
 	}
 
 	public function test_composed_existing_provision_finalizer_context_leak_fails_closed(): void {
 		$existing = ec_provision_owned_link_page( 'term:7:place:30', 'Place', 'place' );
-		$before = $GLOBALS['ec_test']['blogs'][4]['posts'];
+		$before = $this->stored_posts();
 		$result = ec_provision_owned_link_page_composed(
 			'term:7:place:30',
 			'Ignored',
@@ -233,14 +236,15 @@ final class PublicRuntimeTest extends TestCase {
 			static function () { switch_to_blog( 7 ); return true; }
 		);
 
-		$this->assertSame( 'link_page_mutation_finalizer_context_leak', $this->errorCode( $result ) );
-		$this->assertSame( 4, get_current_blog_id() );
-		$this->assertSame( $before, $GLOBALS['ec_test']['blogs'][4]['posts'] );
+		$this->assertSame( 'link_page_mutation_finalizer_context_leak', $this->error_code( $result ) );
+		$this->assertSame( 13, get_current_blog_id() );
+		$this->assertSame( $before, $this->stored_posts() );
 		$this->assertSame( $existing['link_page_id'], ec_get_link_page_id_for_owner( 'term:7:place:30' ) );
 	}
 
 	public function test_composed_provision_finalizer_failure_removes_page_without_creation_hook(): void {
-		$before = $GLOBALS['ec_test']['blogs'][4]['posts'];
+		$created = $this->spy_action( 'ec_owned_link_page_created' );
+		$before = $this->stored_posts();
 		$result = ec_provision_owned_link_page_composed(
 			'term:7:place:30',
 			'Place',
@@ -248,14 +252,15 @@ final class PublicRuntimeTest extends TestCase {
 			static function () { return new WP_Error( 'owner_finalization_failed', 'Failed.' ); }
 		);
 
-		$this->assertSame( 'owner_finalization_failed', $this->errorCode( $result ) );
-		$this->assertSame( $before, $GLOBALS['ec_test']['blogs'][4]['posts'] );
-		$this->assertCount( 0, array_filter( $GLOBALS['ec_test']['fired_actions'] ?? array(), static function ( $action ) { return 'ec_owned_link_page_created' === $action[0]; } ) );
+		$this->assertSame( 'owner_finalization_failed', $this->error_code( $result ) );
+		$this->assertSame( $before, $this->stored_posts() );
+		$this->assertCount( 0, $created );
 	}
 
 	public function test_failed_composed_force_provision_restores_replaced_page(): void {
+		$created = $this->spy_action( 'ec_owned_link_page_created' );
 		$this->assignPostOwner();
-		$before = $GLOBALS['ec_test']['blogs'][4]['posts'];
+		$before = $this->stored_posts();
 		$result = ec_provision_owned_link_page_composed(
 			'post:4:profile:20',
 			'Replacement',
@@ -264,15 +269,16 @@ final class PublicRuntimeTest extends TestCase {
 			true
 		);
 
-		$this->assertSame( 'owner_finalization_failed', $this->errorCode( $result ) );
-		$this->assertSame( $before, $GLOBALS['ec_test']['blogs'][4]['posts'] );
+		$this->assertSame( 'owner_finalization_failed', $this->error_code( $result ) );
+		$this->assertSame( $before, $this->stored_posts() );
 		$this->assertSame( 'legacy-page', get_post_field( 'post_name', 40 ) );
 		$this->assertSame( array( 'post:4:profile:20' ), ec_get_stored_link_page_owner_references( 40 ) );
-		$this->assertCount( 0, array_filter( $GLOBALS['ec_test']['fired_actions'] ?? array(), static function ( $action ) { return 'ec_owned_link_page_created' === $action[0]; } ) );
+		$this->assertCount( 0, $created );
 	}
 
 	public function test_composed_provision_reports_creation_compensation_failure(): void {
-		$GLOBALS['ec_test']['fail_wp_delete_post'] = true;
+		$created = $this->spy_action( 'ec_owned_link_page_created' );
+		add_filter( 'pre_delete_post', '__return_false' );
 		$result = ec_provision_owned_link_page_composed(
 			'term:7:place:30',
 			'Place',
@@ -280,9 +286,9 @@ final class PublicRuntimeTest extends TestCase {
 			static function () { return new WP_Error( 'owner_finalization_failed', 'Failed.' ); }
 		);
 
-		$this->assertSame( 'link_page_creation_compensation_failed', $this->errorCode( $result ) );
+		$this->assertSame( 'link_page_creation_compensation_failed', $this->error_code( $result ) );
 		$this->assertSame( 'owner_finalization_failed', $result->get_error_data()['cause'] );
-		$this->assertCount( 0, array_filter( $GLOBALS['ec_test']['fired_actions'] ?? array(), static function ( $action ) { return 'ec_owned_link_page_created' === $action[0]; } ) );
+		$this->assertCount( 0, $created );
 	}
 
 	public function test_composed_mutation_api_signatures_and_finalizer_validation_are_exact(): void {
@@ -294,16 +300,17 @@ final class PublicRuntimeTest extends TestCase {
 			$reflection = new ReflectionFunction( $function );
 			$this->assertSame( $expected, array( $reflection->getNumberOfRequiredParameters(), $reflection->getNumberOfParameters() ) );
 		}
-		$this->assertSame( 'invalid_link_page_mutation_finalizer', $this->errorCode( ec_save_link_page_persistence_composed( 40, array(), null ) ) );
-		$this->assertSame( 'invalid_link_page_mutation_finalizer', $this->errorCode( ec_provision_owned_link_page_composed( 'term:7:place:30', 'Place', 'place', null ) ) );
+		$this->assertSame( 'invalid_link_page_mutation_finalizer', $this->error_code( ec_save_link_page_persistence_composed( 40, array(), null ) ) );
+		$this->assertSame( 'invalid_link_page_mutation_finalizer', $this->error_code( ec_provision_owned_link_page_composed( 'term:7:place:30', 'Place', 'place', null ) ) );
 	}
 
 	public function test_owner_locked_precondition_denial_creates_nothing(): void {
-		$before = $GLOBALS['ec_test']['blogs'][4]['posts'];
+		$created = $this->spy_action( 'ec_owned_link_page_created' );
+		$before = $this->stored_posts();
 		$result = ec_provision_owned_link_page( 'term:7:place:30', 'Denied', 'denied', false, static function () { return new WP_Error( 'revoked', 'Revoked.' ); } );
 		$this->assertSame( 'revoked', $result->get_error_code() );
-		$this->assertSame( $before, $GLOBALS['ec_test']['blogs'][4]['posts'] );
-		$this->assertCount( 0, array_filter( $GLOBALS['ec_test']['fired_actions'] ?? array(), static function ( $action ) { return 'ec_owned_link_page_created' === $action[0]; } ) );
+		$this->assertSame( $before, $this->stored_posts() );
+		$this->assertCount( 0, $created );
 	}
 
 	public function test_owner_locked_precondition_is_contained_and_fails_closed(): void {
@@ -313,14 +320,14 @@ final class PublicRuntimeTest extends TestCase {
 			'link_page_provision_precondition_invalid_result' => static function () { return 'yes'; },
 		);
 		foreach ( $cases as $code => $callback ) {
-			$before = $GLOBALS['ec_test']['blogs'][4]['posts'];
+			$before = $this->stored_posts();
 			$result = ec_provision_owned_link_page( 'term:7:place:30', 'Denied', 'denied', false, $callback );
 			$this->assertSame( $code, $result->get_error_code() );
-			$this->assertSame( $before, $GLOBALS['ec_test']['blogs'][4]['posts'] );
-			$this->assertSame( 4, get_current_blog_id() );
+			$this->assertSame( $before, $this->stored_posts() );
+			$this->assertSame( 13, get_current_blog_id() );
 		}
 
-		$before = $GLOBALS['ec_test']['blogs'][4]['posts'];
+		$before = $this->stored_posts();
 		$result = ec_provision_owned_link_page(
 			'term:7:place:30',
 			'Denied',
@@ -328,17 +335,20 @@ final class PublicRuntimeTest extends TestCase {
 			false,
 			static function () {
 				switch_to_blog( 7 );
-				$GLOBALS['ec_test']['blog_stack']       = array();
-				$GLOBALS['_wp_switched_stack']          = array();
-				$GLOBALS['ec_test']['fail_switch_to_blog'] = 4;
+				$GLOBALS['_wp_switched_stack'] = array();
+				add_action( 'switch_blog', static function (): void { $GLOBALS['blog_id'] = 7; } );
 				return true;
 			}
 		);
+		remove_all_actions( 'switch_blog' );
+		add_action( 'switch_blog', 'wp_switch_roles_and_user', 1, 2 );
+		$this->route_to( 13 );
 		$this->assertSame( 'link_page_provision_precondition_restore_failed', $result->get_error_code() );
-		$this->assertSame( $before, $GLOBALS['ec_test']['blogs'][4]['posts'] );
+		$this->assertSame( $before, $this->stored_posts() );
 	}
 
 	public function test_stored_projection_renders_without_owner_provider_and_rejects_corruption(): void {
+		$image = $this->create_image( 55 );
 		$id = ec_create_owned_link_page( 'term:7:place:30', 'Stored Place', 'stored-place' );
 		$record = ec_save_link_page_public_projection_snapshot(
 			$id,
@@ -366,8 +376,8 @@ final class PublicRuntimeTest extends TestCase {
 		$projection = ec_get_link_page_public_projection( $id );
 		$this->assertSame( "Page bio\n\nSecond paragraph", $projection['bio'] );
 		$this->assertSame( 'Page Title', $projection['display_title'] );
-		$this->assertSame( 'https://media.example/55.jpg', $projection['profile_img_url'] );
-		$this->assertSame( 'https://media.example/55.jpg', $projection['seo']['schema'][0]['image'] );
+		$this->assertSame( $image, $projection['profile_img_url'] );
+		$this->assertSame( $image, $projection['seo']['schema'][0]['image'] );
 		$this->assertSame( 'https://place.example/events/live%20music/', $projection['seo']['schema'][0]['url'] );
 		$this->assertSame( "Venue description\nSecond line", $projection['seo']['schema'][0]['description'] );
 		$this->assertSame( 'place', $projection['body_attributes']['data-owner-type'] );
@@ -441,10 +451,8 @@ final class PublicRuntimeTest extends TestCase {
 		$this->assertSame( 'Term Page', $projection['display_title'] );
 		$this->assertSame( 'https://extrachill.link/term-page/', $projection['_context']['public_url'] );
 		$this->assertIsArray( ec_save_link_page_persistence( $id, array( 'bio' => 'Saved' ) ) );
-		switch_to_blog( 7 );
-		unset( $GLOBALS['ec_test']['blogs'][7]['terms'][30] );
-		restore_current_blog();
-		$this->assertSame( 'invalid_link_page_owner_object', $this->errorCode( ec_get_link_page_public_projection( $id ) ) );
+		ec_with_blog( 7, static fn() => wp_delete_term( 30, 'place' ) );
+		$this->assertSame( 'invalid_link_page_owner_object', $this->error_code( ec_get_link_page_public_projection( $id ) ) );
 	}
 
 	public function test_legacy_fixture_projection_preserves_public_contract_without_generic_branches(): void {
@@ -477,19 +485,16 @@ final class PublicRuntimeTest extends TestCase {
 
 	public function test_projection_registry_is_deterministic_fail_closed_and_context_safe(): void {
 		$this->assignPostOwner();
-		ec_register_link_page_public_projection_provider( 'z', static function () { $GLOBALS['ec_test']['projection_order'][] = 'z'; return null; }, 20 );
-		ec_register_link_page_public_projection_provider( 'a', static function () { $GLOBALS['ec_test']['projection_order'][] = 'a'; return array( 'display_title' => 'Page' ); }, 5 );
+		ec_register_link_page_public_projection_provider( 'z', static function () use ( &$order ) { $order[] = 'z'; return null; }, 20 );
+		ec_register_link_page_public_projection_provider( 'a', static function () use ( &$order ) { $order[] = 'a'; return array( 'display_title' => 'Page' ); }, 5 );
 		$this->assertSame( 'Legacy Page', ec_get_link_page_public_projection( 40 )['display_title'] );
-		$this->assertSame( array( 'a', 'z' ), $GLOBALS['ec_test']['projection_order'] );
+		$this->assertSame( array( 'a', 'z' ), $order );
 		$this->assertFalse( method_exists( ec_link_page_public_projection_registry(), 'unregister' ) );
 
-		ec_test_reset();
-		$GLOBALS['ec_test']['blogs'][4]['posts'][40] = (object) array( 'ID' => 40, 'post_type' => 'ec_link_page', 'post_status' => 'publish', 'post_name' => 'page' );
-		$GLOBALS['ec_test']['blogs'][4]['posts'][20] = (object) array( 'ID' => 20, 'post_type' => 'profile', 'post_status' => 'publish' );
-		ec_assign_link_page_owner( 40, 'post:4:profile:20' );
+		$this->clear_providers();
 		ec_register_link_page_public_projection_provider( 'leak', static function () { switch_to_blog( 7 ); return array( 'display_title' => 'Unsafe' ); } );
-		$this->assertSame( 'link_page_public_projection_provider_context_leak', $this->errorCode( ec_get_link_page_public_projection( 40 ) ) );
-		$this->assertSame( 4, get_current_blog_id() );
+		$this->assertSame( 'link_page_public_projection_provider_context_leak', $this->error_code( ec_get_link_page_public_projection( 40 ) ) );
+		$this->assertSame( 13, get_current_blog_id() );
 	}
 
 	public function test_live_projection_provider_preserves_explicit_404_status(): void {
@@ -501,10 +506,8 @@ final class PublicRuntimeTest extends TestCase {
 	}
 
 	public function test_core_sitemap_requests_are_left_to_core(): void {
-		$_SERVER['HTTP_HOST']   = 'extrachill.link';
-		$_SERVER['REQUEST_URI'] = '/wp-sitemap.xml';
-		$GLOBALS['ec_test']['query_vars']['sitemap'] = 'index';
-		$GLOBALS['wp_query'] = new EcTestQuery( array( 'posts' => array(), 'query_vars' => array(), 'is_404' => false ) );
+		$this->request( '/wp-sitemap.xml', 'extrachill.link', array() );
+		set_query_var( 'sitemap', 'index' );
 		$redirects = array();
 		$capture   = static function ( $terminate, $url ) use ( &$redirects ) {
 			$redirects[] = $url;
@@ -512,17 +515,14 @@ final class PublicRuntimeTest extends TestCase {
 		};
 		add_filter( 'ec_link_page_terminate_request', $capture, 10, 2 );
 		ec_resolve_link_page_public_query();
-		unset( $GLOBALS['ec_test']['query_vars']['sitemap'] );
 		$this->assertSame( array(), $redirects );
-		$this->assertObjectNotHasProperty( 'queried_object_id', $GLOBALS['wp_query'] );
+		$this->assertFalse( isset( $GLOBALS['wp_query']->queried_object_id ) );
 	}
 
 	public function test_resolved_page_clears_home_flags(): void {
 		// Regression: on the dedicated site the bare slug parses as the blog
 		// home, so is_home() stayed true and analytics skipped view tracking.
-		$_SERVER['HTTP_HOST']   = 'extrachill.link';
-		$_SERVER['REQUEST_URI'] = '/legacy-page/';
-		$GLOBALS['wp_query']    = new EcTestQuery( array( 'posts' => array(), 'query_vars' => array(), 'is_404' => false, 'is_home' => true, 'is_archive' => true ) );
+		$this->request( '/legacy-page/', 'extrachill.link', array( 'is_home' => true, 'is_archive' => true ) );
 		ec_resolve_link_page_public_query();
 		$this->assertTrue( $GLOBALS['wp_query']->is_singular );
 		$this->assertFalse( $GLOBALS['wp_query']->is_home );
@@ -542,90 +542,63 @@ final class PublicRuntimeTest extends TestCase {
 	}
 
 	public function test_public_routing_root_valid_unknown_extra_chill_www_and_head_contracts(): void {
-		$_SERVER['HTTP_HOST'] = 'extrachill.link';
-		$_SERVER['SERVER_NAME'] = 'extrachill.link';
-		$_SERVER['REQUEST_URI'] = '/legacy-page/';
+		$this->request( '/legacy-page/' );
 		$_SERVER['REQUEST_METHOD'] = 'HEAD';
 		ec_resolve_link_page_public_query();
-		$this->assertSame( 200, $GLOBALS['ec_test']['status'] );
+		$this->assertSame( 200, $this->status );
 		$this->assertSame( 40, $GLOBALS['wp_query']->queried_object_id );
 		$this->assertFalse( $GLOBALS['wp_query']->is_404 );
 		$this->assertFalse( ec_prevent_link_page_public_canonical_redirect( 'redirect', 'request' ) );
 
-		$GLOBALS['ec_test']['blogs'][4]['posts'][40]->post_name = 'extra-chill';
-		$GLOBALS['wp_query'] = new EcTestQuery( array( 'posts' => array(), 'query_vars' => array(), 'is_404' => true ) );
-		$_SERVER['REQUEST_URI'] = '/';
+		wp_update_post( array( 'ID' => 40, 'post_name' => 'extra-chill' ) );
+		$this->request( '/' );
 		ec_resolve_link_page_public_query();
 		$this->assertSame( 40, $GLOBALS['wp_query']->queried_object_id );
-		$GLOBALS['ec_test']['blogs'][4]['posts'][40]->post_name = 'legacy-page';
+		wp_update_post( array( 'ID' => 40, 'post_name' => 'legacy-page' ) );
 
-		$_SERVER['HTTP_HOST'] = 'www.extrachill.link';
 		foreach ( array( '/missing/', '/missing/tab/' ) as $path ) {
-			$_SERVER['REQUEST_URI'] = $path;
-			$GLOBALS['wp_query']    = new EcTestQuery(
-				array(
-					'posts'         => array(),
-					'query_vars'    => array(),
-					'is_404'        => false,
-					'is_home'       => true,
-					'is_front_page' => true,
-				)
-			);
-			unset( $GLOBALS['ec_test']['redirect'], $GLOBALS['ec_test']['status'] );
+			$this->request( $path, 'www.extrachill.link', array( 'is_home' => true ) );
 			ec_resolve_link_page_public_query();
-			$this->assertArrayNotHasKey( 'redirect', $GLOBALS['ec_test'], $path );
-			$this->assertSame( 404, $GLOBALS['ec_test']['status'], $path );
+			$this->assertNull( $this->redirect, $path );
+			$this->assertSame( 404, $this->status, $path );
 			$this->assertTrue( $GLOBALS['wp_query']->is_404, $path );
 			$this->assertFalse( $GLOBALS['wp_query']->is_home, $path );
-			$this->assertFalse( $GLOBALS['wp_query']->is_front_page, $path );
+			$this->assertFalse( is_front_page(), $path );
 		}
 
-		unset( $GLOBALS['ec_test']['redirect'] );
-		$_SERVER['REQUEST_URI'] = '/extra-chill/';
+		$this->request( '/extra-chill/', 'www.extrachill.link' );
 		ec_resolve_link_page_public_query();
-		$this->assertSame( array( 'https://extrachill.link/', 301, false ), $GLOBALS['ec_test']['redirect'] );
+		$this->assertSame( array( 'https://extrachill.link/', 301, false ), $this->redirect );
 	}
 
 	public function test_unknown_slug_delegates_to_query_set_404(): void {
-		$_SERVER['HTTP_HOST']   = 'extrachill.link';
-		$_SERVER['REQUEST_URI'] = '/missing/';
-		$query                 = new class() {
-			public $is_home = true;
-			public $is_404  = false;
-
-			public function set_404() {
-				$this->is_home = false;
-				$this->is_404  = true;
-				do_action( 'set_404', $this );
-			}
-		};
-		$GLOBALS['wp_query'] = $query;
+		$this->request( '/missing/', 'extrachill.link', array( 'is_home' => true ) );
+		$delegated = $this->spy_action( 'set_404' );
 
 		ec_resolve_link_page_public_query();
 
-		$this->assertContains( array( 'set_404', array( $query ) ), $GLOBALS['ec_test']['fired_actions'] ?? array() );
-		$this->assertSame( 404, $GLOBALS['ec_test']['status'] );
+		$this->assertSame( array( array( $GLOBALS['wp_query'] ) ), $delegated->getArrayCopy() );
+		$this->assertSame( 404, $this->status );
 	}
 
 	public function test_resolved_public_query_sets_truthful_singular_post_contract(): void {
 		$this->assignPostOwner();
-		$GLOBALS['post'] = null;
-		$_SERVER['HTTP_HOST'] = 'extrachill.link';
-		$_SERVER['REQUEST_URI'] = '/legacy-page/';
+		$GLOBALS['post'] = null; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- a new request.
+		$setup           = $this->spy_action( 'the_post' );
+		$this->request( '/legacy-page/' );
 		$_SERVER['REQUEST_METHOD'] = 'GET';
 		ec_resolve_link_page_public_query();
-		$this->assertSame( 200, $GLOBALS['ec_test']['status'] );
+		$this->assertSame( 200, $this->status );
 		$this->assertSame( 40, get_the_ID() );
 		$this->assertSame( 40, $GLOBALS['post']->ID );
 		$this->assertSame( 40, $GLOBALS['wp_query']->post->ID );
 		$this->assertSame( -1, $GLOBALS['wp_query']->current_post );
-		$this->assertSame( array( 40 ), $GLOBALS['ec_test']['postdata_setup'] ?? array() );
+		$this->assertSame( array( 40 ), array_map( static fn( $call ) => $call[0]->ID, $setup->getArrayCopy() ) );
 	}
 
 	public function test_public_template_wins_over_theme_router_that_replaces_singular_template(): void {
 		$this->assignPostOwner();
-		$_SERVER['HTTP_HOST'] = 'extrachill.link';
-		$_SERVER['REQUEST_URI'] = '/legacy-page/';
+		$this->request( '/legacy-page/' );
 		$_SERVER['REQUEST_METHOD'] = 'GET';
 		ec_resolve_link_page_public_query();
 
@@ -640,14 +613,7 @@ final class PublicRuntimeTest extends TestCase {
 			10
 		);
 
-		$registrations = array_filter(
-			$GLOBALS['ec_test']['filters']['template_include'] ?? array(),
-			static function ( $filter ) {
-				return 'ec_link_page_public_template' === $filter[0];
-			}
-		);
-		$this->assertCount( 1, $registrations, 'The public template filter must be registered exactly once.' );
-		$this->assertSame( PHP_INT_MAX, array_values( $registrations )[0][1], 'The public template filter must run after every theme router.' );
+		$this->assertSame( PHP_INT_MAX, has_filter( 'template_include', 'ec_link_page_public_template' ), 'The public template filter must run after every theme router.' );
 
 		$template = apply_filters( 'template_include', '/theme/index.php' );
 		$this->assertSame( EXTRACHILL_LINK_PAGES_PLUGIN_DIR . 'templates/single-link-page.php', $template );
@@ -724,32 +690,33 @@ final class PublicRuntimeTest extends TestCase {
 
 	public function test_public_query_renders_normally_when_redirect_target_is_unset(): void {
 		$this->assignPostOwner();
-		$GLOBALS['ec_test']['posts_meta'] = $GLOBALS['ec_test']['posts_meta'] ?? array();
-		$_SERVER['HTTP_HOST'] = 'extrachill.link';
-		$_SERVER['REQUEST_URI'] = '/legacy-page/';
+		$terminations = $this->spy_action( 'ec_link_page_terminate_request' );
+		$this->request( '/legacy-page/' );
 		$_SERVER['REQUEST_METHOD'] = 'GET';
 
 		ec_resolve_link_page_public_query();
 
-		$this->assertSame( 200, $GLOBALS['ec_test']['status'], 'An unconfigured redirect must never downgrade a renderable page to an error status.' );
-		$this->assertSame( array(), $GLOBALS['ec_test']['terminations'] ?? array(), 'No redirect may be attempted without a usable target.' );
+		$this->assertSame( 200, $this->status, 'An unconfigured redirect must never downgrade a renderable page to an error status.' );
+		$this->assertCount( 0, $terminations, 'No redirect may be attempted without a usable target.' );
 	}
 
 	public function test_successful_redirect_invokes_production_termination_seam(): void {
-		$this->assertTrue( ec_link_page_public_redirect( 'https://example.com/target', 302, true ) );
-		$this->assertSame( array( 'https://example.com/target', 302 ), $GLOBALS['ec_test']['terminations'][0] );
-		$this->assertSame( array( 'https://example.com/target', 302, true ), $GLOBALS['ec_test']['redirect'] );
+		$terminations = $this->spy_action( 'ec_link_page_terminate_request' );
+		$this->assertTrue( ec_link_page_public_redirect( 'https://extrachill.link/target', 302, true ) );
+		$this->assertSame( array( 'https://extrachill.link/target', 302 ), array_slice( $terminations[0], 1 ) );
+		$this->assertSame( array( 'https://extrachill.link/target', 302, true ), $this->redirect );
 	}
 
 	public function test_failed_or_unsafe_redirect_never_terminates(): void {
+		$terminations = $this->spy_action( 'ec_link_page_terminate_request' );
 		$unsafe = ec_link_page_public_redirect( 'ftp://example.com/file', 302 );
-		$this->assertSame( 'invalid_link_page_redirect_url', $this->errorCode( $unsafe ) );
-		$this->assertSame( array(), $GLOBALS['ec_test']['terminations'] ?? array() );
+		$this->assertSame( 'invalid_link_page_redirect_url', $this->error_code( $unsafe ) );
+		$this->assertCount( 0, $terminations );
 
-		$GLOBALS['ec_test']['fail_redirect'] = true;
+		add_filter( 'wp_redirect', '__return_false', 99 );
 		$failed = ec_link_page_public_redirect( 'https://example.com/target', 302 );
-		$this->assertSame( 'link_page_redirect_failed', $this->errorCode( $failed ) );
-		$this->assertSame( array(), $GLOBALS['ec_test']['terminations'] ?? array() );
+		$this->assertSame( 'link_page_redirect_failed', $this->error_code( $failed ) );
+		$this->assertCount( 0, $terminations );
 	}
 
 	public function test_component_and_social_callback_failures_propagate(): void {
@@ -760,34 +727,37 @@ final class PublicRuntimeTest extends TestCase {
 			'social_links' => array(),
 		);
 		$result = ec_prepare_link_page_public_render( $projection, array( 'settings' => array( 'social_icons_position' => 'above' ) ) );
-		$this->assertSame( 'link_page_public_projection_provider_exception', $this->errorCode( $result ) );
+		$this->assertSame( 'link_page_public_projection_provider_exception', $this->error_code( $result ) );
 
 		$projection['components'] = array();
 		$projection['social_links'] = array( array( 'type' => 'web', 'url' => 'https://example.com' ) );
 		$projection['social_renderer'] = static function () { switch_to_blog( 7 ); return '<div></div>'; };
 		$result = ec_prepare_link_page_public_render( $projection, array( 'settings' => array( 'social_icons_position' => 'above' ) ) );
-		$this->assertSame( 'link_page_public_projection_provider_context_leak', $this->errorCode( $result ) );
+		$this->assertSame( 'link_page_public_projection_provider_context_leak', $this->error_code( $result ) );
 	}
 
 	public function test_deleted_canonical_owner_shape_carries_public_404_status(): void {
-		$GLOBALS['ec_test']['blogs'][4]['posts'][12714] = (object) array( 'ID' => 12714, 'post_type' => 'ec_link_page', 'post_status' => 'publish', 'post_name' => 'deleted-owner' );
+		$this->create_link_page( 12714, array( 'post_name' => 'deleted-owner' ) );
 		update_post_meta( 12714, EC_LINK_PAGE_OWNER_META_KEY, 'post:4:profile:12711' );
 		$result = ec_get_link_page_public_projection( 12714 );
-		$this->assertSame( 'invalid_link_page_owner_object', $this->errorCode( $result ) );
+		$this->assertSame( 'invalid_link_page_owner_object', $this->error_code( $result ) );
 		$this->assertSame( 404, $result->get_error_data()['status'] );
 	}
 
 	public function test_join_exclusions_direct_cpt_temporary_redirect_cache_canonical_and_sitemap(): void {
 		add_filter( 'ec_link_page_public_special_route', static function ( $route, $path ) { return 'join' === $path ? array( 'url' => 'https://owner.example/login/?from_join=true', 'status' => 301 ) : $route; }, 10, 2 );
 		add_filter( 'ec_link_page_public_exclusions', static function ( $excluded ) { $excluded[] = 'owner-management'; return $excluded; } );
-		$_SERVER['HTTP_HOST'] = 'extrachill.link';
-		$_SERVER['REQUEST_URI'] = '/join/';
+		$this->request( '/join/' );
 		ec_resolve_link_page_public_query();
-		$this->assertSame( 'https://owner.example/login/?from_join=true', $GLOBALS['ec_test']['redirect'][0] );
+		$this->assertSame( 'https://owner.example/login/?from_join=true', $this->redirect[0] );
 
+		$rules = $GLOBALS['wp_rewrite']->extra_rules_top;
+		$GLOBALS['wp_rewrite']->extra_rules_top = array();
 		ec_register_link_page_public_rewrites();
-		$this->assertStringContainsString( 'owner\-management', $GLOBALS['ec_test']['rewrite_rules'][0]['regex'] );
-		$regex = '#' . $GLOBALS['ec_test']['rewrite_rules'][0]['regex'] . '#';
+		$regex = (string) array_key_first( $GLOBALS['wp_rewrite']->extra_rules_top );
+		$GLOBALS['wp_rewrite']->extra_rules_top = $rules;
+		$this->assertStringContainsString( 'owner\-management', $regex );
+		$regex = '#' . $regex . '#';
 		$this->assertSame( 1, preg_match( $regex, 'band-name/' ) );
 		$this->assertSame( 0, preg_match( $regex, 'robots.txt' ) );
 		$this->assertSame( 0, preg_match( $regex, 'favicon.ico' ) );
@@ -796,26 +766,23 @@ final class PublicRuntimeTest extends TestCase {
 		$this->assertSame( ec_link_page_public_urls( 40 ), ec_link_page_cache_post_change_urls( null, 40, 'ec_link_page' ) );
 		$this->assertSame( 'https://extrachill.link/legacy-page/', ec_link_page_sitemap_urls( array() )[0]['loc'] );
 
-		$GLOBALS['ec_test']['singular'] = 'ec_link_page';
-		$GLOBALS['wp_query']->queried_object = get_post( 40 );
-		$_SERVER['HTTP_HOST'] = 'owner.example';
+		$this->request( '/', 'owner.example', array( 'is_singular' => true, 'queried_object' => get_post( 40 ) ) );
 		$_SERVER['QUERY_STRING'] = 'utm=1';
 		ec_redirect_direct_link_page_request();
-		$this->assertSame( array( 'https://extrachill.link/legacy-page/?utm=1', 301, true ), $GLOBALS['ec_test']['redirect'] );
+		$this->assertSame( array( 'https://extrachill.link/legacy-page/?utm=1', 301, true ), $this->redirect );
 
 		ec_save_link_page_persistence( 40, array( 'redirect_enabled' => true, 'redirect_target_url' => 'https://example.com/temporary' ) );
 		ec_redirect_direct_link_page_request();
-		$this->assertSame( array( 'https://example.com/temporary', 302, false ), $GLOBALS['ec_test']['redirect'] );
+		$this->assertSame( array( 'https://example.com/temporary', 302, false ), $this->redirect );
 	}
 
-	public function test_expiration_removes_only_expired_links_and_preserves_post_id_keys(): void {
+	public function test_expiration_removes_only_expired_links(): void {
 		$this->assignPostOwner();
-		$GLOBALS['ec_test']['now'] = strtotime( '2026-08-23 12:00:00 UTC' );
-		ec_save_link_page_persistence( 40, array( 'link_expiration_enabled' => true, 'links' => array( array( 'id' => '40-section-1', 'section_title' => '', 'links' => array( array( 'id' => '40-link-1', 'link_text' => 'Old', 'link_url' => 'https://old.example', 'expires_at' => '2026-08-22' ), array( 'id' => '40-link-2', 'link_text' => 'New', 'link_url' => 'https://new.example', 'expires_at' => '2026-08-24' ) ) ) ) ) );
+		ec_save_link_page_persistence( 40, array( 'link_expiration_enabled' => true, 'links' => array( array( 'id' => '40-section-1', 'section_title' => '', 'links' => array( array( 'id' => '40-link-1', 'link_text' => 'Old', 'link_url' => 'https://old.example', 'expires_at' => gmdate( 'Y-m-d', time() - 2 * DAY_IN_SECONDS ) ), array( 'id' => '40-link-2', 'link_text' => 'New', 'link_url' => 'https://new.example', 'expires_at' => gmdate( 'Y-m-d', time() + 2 * DAY_IN_SECONDS ) ) ) ) ) ) );
 		ec_cleanup_expired_link_page_links();
 		$links = get_post_meta( 40, '_link_page_links', true );
 		$this->assertSame( '40-link-2', $links[0]['links'][0]['id'] );
-		$this->assertArrayHasKey( 40, $GLOBALS['ec_test']['blogs'][4]['post_meta'] );
+		$this->assertCount( 1, $links[0]['links'] );
 	}
 
 	public function test_public_analytics_remains_browser_owned(): void {
@@ -828,11 +795,12 @@ final class PublicRuntimeTest extends TestCase {
 	public function test_cross_blog_operations_use_only_canonical_storage_and_restore_caller(): void {
 		$this->assignPostOwner();
 		switch_to_blog( 7 );
+		$other_site = $this->stored_meta();
 		$this->assertSame( 40, ec_get_link_page_id_for_owner( 'post:4:profile:20' ) );
 		$this->assertSame( 40, ec_read_link_page_persistence( 40 )['link_page_id'] );
 		$this->assertIsArray( ec_save_link_page_persistence( 40, array( 'bio' => 'Cross blog' ) ) );
 		$this->assertSame( 7, get_current_blog_id() );
-		$this->assertSame( array(), $GLOBALS['ec_test']['blogs'][7]['post_meta'] );
+		$this->assertSame( $other_site, $this->stored_meta() );
 		restore_current_blog();
 		$this->assertSame( 'Cross blog', get_post_meta( 40, '_link_page_bio_text', true ) );
 
@@ -840,28 +808,22 @@ final class PublicRuntimeTest extends TestCase {
 		// Public storage site: only its own sitemap lists Link Pages.
 		$this->assertSame( array(), ec_link_page_sitemap_urls( array() ) );
 		// Storage site with sitemaps off: fall back to listing them here.
-		$GLOBALS['ec_test']['blog_options'][4]['blog_public'] = 0;
+		update_blog_option( 13, 'blog_public', 0 );
 		$urls = ec_link_page_sitemap_urls( array() );
-		unset( $GLOBALS['ec_test']['blog_options'][4]['blog_public'] );
 		$this->assertSame( 'https://extrachill.link/legacy-page/', $urls[0]['loc'] );
 		$this->assertSame( 7, get_current_blog_id() );
 		restore_current_blog();
 	}
 
-	public function test_multisite_storage_without_provider_fails_closed_but_single_site_uses_current_blog(): void {
-		$GLOBALS['ec_test']['filters']['ec_link_page_storage_blog_id'] = array();
+	public function test_multisite_storage_without_provider_fails_closed(): void {
+		remove_all_filters( 'ec_link_page_storage_blog_id' );
 		$this->assertSame( 0, ec_get_link_page_storage_blog_id() );
-		$this->assertSame( 'link_page_storage_unavailable', $this->errorCode( ec_read_link_page_persistence( 40 ) ) );
-
-		$GLOBALS['ec_test']['multisite'] = false;
-		switch_to_blog( 7 );
-		$this->assertSame( 7, ec_get_link_page_storage_blog_id() );
-		restore_current_blog();
+		$this->assertSame( 'link_page_storage_unavailable', $this->error_code( ec_read_link_page_persistence( 40 ) ) );
 	}
 
 	public function test_persistent_ids_reject_cross_page_duplicates_and_lock_failure(): void {
 		$cross_page = ec_sanitize_link_page_links( array( array( 'id' => '41-section-1', 'links' => array() ) ), 40 );
-		$this->assertSame( 'invalid_link_page_element_id', $this->errorCode( $cross_page ) );
+		$this->assertSame( 'invalid_link_page_element_id', $this->error_code( $cross_page ) );
 
 		$duplicate = ec_sanitize_link_page_links(
 			array(
@@ -870,20 +832,18 @@ final class PublicRuntimeTest extends TestCase {
 			),
 			40
 		);
-		$this->assertSame( 'duplicate_link_page_element_id', $this->errorCode( $duplicate ) );
+		$this->assertSame( 'duplicate_link_page_element_id', $this->error_code( $duplicate ) );
 
-		$GLOBALS['ec_test']['fail_advisory_lock'] = true;
+		$allow_locks = $this->refuse_locks();
 		$locked = ec_sanitize_link_page_links( array(), 40 );
-		$this->assertSame( 'link_page_id_lock_failed', $this->errorCode( $locked ) );
-		$GLOBALS['ec_test']['fail_advisory_lock'] = false;
-		$GLOBALS['ec_test']['lock_acquires'] = 0;
-		$GLOBALS['ec_test']['lock_releases'] = 0;
+		$this->assertSame( 'link_page_id_lock_failed', $this->error_code( $locked ) );
+		$allow_locks();
+		$this->lock_queries = array();
 		$composed = ec_with_link_page_lock_scope( 40, static function () { return ec_with_link_page_id_lock( 40, '__return_true' ); } );
 		$this->assertTrue( $composed );
-		$this->assertSame( 1, $GLOBALS['ec_test']['lock_acquires'] );
-		$this->assertSame( 1, $GLOBALS['ec_test']['lock_releases'] );
+		$this->assertSame( array( 'GET' => 1, 'RELEASE' => 1 ), array_count_values( $this->lock_queries ) );
 		$conflict = ec_with_link_page_lock_scope( 40, static function () { return ec_with_link_page_lock_scope( 41, '__return_true' ); } );
-		$this->assertSame( 'link_page_lock_scope_conflict', $this->errorCode( $conflict ) );
+		$this->assertSame( 'link_page_lock_scope_conflict', $this->error_code( $conflict ) );
 	}
 
 	public function test_existing_production_legacy_ids_survive_but_new_legacy_ids_fail(): void {
@@ -904,7 +864,7 @@ final class PublicRuntimeTest extends TestCase {
 
 		$stored[0]['links'][] = array( 'id' => 'link_1763889580_NEWVALUE', 'link_text' => 'Injected', 'link_url' => 'https://example.com/new' );
 		$invalid = ec_save_link_page_persistence( 40, array( 'links' => $stored ) );
-		$this->assertSame( 'invalid_link_page_element_id', $this->errorCode( $invalid ) );
+		$this->assertSame( 'invalid_link_page_element_id', $this->error_code( $invalid ) );
 	}
 
 	public function test_existing_large_data_uri_is_preserved_but_cannot_be_introduced_or_changed(): void {
@@ -915,55 +875,56 @@ final class PublicRuntimeTest extends TestCase {
 		$this->assertSame( $data_uri, get_post_meta( 40, '_link_page_custom_css_vars', true )['--link-page-background-image-url'] );
 
 		$changed = ec_save_link_page_persistence( 40, array( 'css_vars' => array( '--link-page-background-image-url' => $data_uri . 'x' ) ) );
-		$this->assertSame( 'invalid_link_page_css_value', $this->errorCode( $changed ) );
+		$this->assertSame( 'invalid_link_page_css_value', $this->error_code( $changed ) );
 
 		delete_post_meta( 40, '_link_page_custom_css_vars' );
 		$introduced = ec_save_link_page_persistence( 40, array( 'css_vars' => array( '--link-page-background-image-url' => $data_uri ) ) );
-		$this->assertSame( 'invalid_link_page_css_value', $this->errorCode( $introduced ) );
+		$this->assertSame( 'invalid_link_page_css_value', $this->error_code( $introduced ) );
 	}
 
 	public function test_advisory_lock_remains_held_through_metadata_writes(): void {
-		$GLOBALS['ec_test']['require_advisory_lock'] = true;
+		$held = array();
+		add_filter( 'update_post_metadata', function ( $check ) use ( &$held ) { $held[] = $this->lock_is_held(); return $check; } );
 		$result = ec_save_link_page_persistence( 40, array( 'bio' => 'Locked write' ) );
 		$this->assertIsArray( $result );
-		$this->assertFalse( $GLOBALS['ec_test']['advisory_lock_held'] );
+		$this->assertSame( array( true ), array_unique( $held ), 'Every write happens under the lock.' );
+		$this->assertFalse( $this->lock_is_held() );
 	}
 
 	public function test_css_and_redirect_validation_fail_closed_without_writes(): void {
 		$this->assignPostOwner();
-		$before = $GLOBALS['ec_test']['blogs'][4]['post_meta'];
+		$before = $this->stored_meta();
 		foreach ( array( 'red;display:none', 'url(javascript:alert(1))', '/*breakout*/', 'red}' ) as $value ) {
 			$result = ec_save_link_page_persistence( 40, array( 'css_vars' => array( '--link-page-text-color' => $value ) ) );
-			$this->assertSame( 'invalid_link_page_css_value', $this->errorCode( $result ) );
+			$this->assertSame( 'invalid_link_page_css_value', $this->error_code( $result ) );
 		}
 		$redirect = ec_save_link_page_persistence( 40, array( 'redirect_target_url' => 'javascript:alert(1)' ) );
-		$this->assertSame( 'invalid_link_page_redirect_url', $this->errorCode( $redirect ) );
-		$this->assertSame( $before, $GLOBALS['ec_test']['blogs'][4]['post_meta'] );
+		$this->assertSame( 'invalid_link_page_redirect_url', $this->error_code( $redirect ) );
+		$this->assertSame( $before, $this->stored_meta() );
 	}
 
 	public function test_metadata_save_compensates_prior_writes_and_emits_no_success_hooks(): void {
 		$this->assignPostOwner();
 		update_post_meta( 40, '_link_page_custom_css_vars', array( '--link-page-text-color' => '#111111' ) );
 		update_post_meta( 40, '_link_page_bio_text', 'Before' );
-		$before = $GLOBALS['ec_test']['blogs'][4]['post_meta'][40];
-		$GLOBALS['ec_test']['meta_write_calls'] = 0;
-		$GLOBALS['ec_test']['fail_meta_write_calls'] = array( 2 );
+		$before = get_post_meta( 40 );
+		$this->fail_meta_writes( 2 );
+		$hooks = array_map( array( $this, 'spy_action' ), array( 'ec_link_page_persistence_saved', 'ec_link_page_save', 'extrachill_cache_purge_post' ) );
 		$result = ec_save_link_page_persistence( 40, array( 'css_vars' => array( '--link-page-text-color' => '#222222' ), 'bio' => 'After' ) );
-		$this->assertSame( 'link_page_save_failed', $this->errorCode( $result ) );
-		$this->assertSame( $before, $GLOBALS['ec_test']['blogs'][4]['post_meta'][40] );
-		$this->assertCount( 0, array_filter( $GLOBALS['ec_test']['fired_actions'] ?? array(), static function ( $action ) { return in_array( $action[0], array( 'ec_link_page_persistence_saved', 'ec_link_page_save', 'extrachill_cache_purge_post' ), true ); } ) );
+		$this->assertSame( 'link_page_save_failed', $this->error_code( $result ) );
+		$this->assertSame( $before, get_post_meta( 40 ) );
+		$this->assertSame( array( 0, 0, 0 ), array_map( 'count', $hooks ) );
 	}
 
 	public function test_expiration_removes_malformed_and_expired_flat_links(): void {
 		$this->assignPostOwner();
-		$GLOBALS['ec_test']['now'] = strtotime( '2026-08-23 12:00:00 UTC' );
 		update_post_meta( 40, '_link_expiration_enabled', '1' );
 		update_post_meta(
 			40,
 			'_link_page_links',
 			array(
 				array( 'id' => '40-link-1', 'link_text' => 'Malformed', 'link_url' => 'https://bad.example', 'expires_at' => 'not-a-date' ),
-				array( 'id' => '40-link-2', 'link_text' => 'Future', 'link_url' => 'https://future.example', 'expires_at' => '2026-08-24' ),
+				array( 'id' => '40-link-2', 'link_text' => 'Future', 'link_url' => 'https://future.example', 'expires_at' => gmdate( 'Y-m-d', time() + 2 * DAY_IN_SECONDS ) ),
 			)
 		);
 		$this->assertTrue( ec_cleanup_expired_link_page_links() );
@@ -975,22 +936,19 @@ final class PublicRuntimeTest extends TestCase {
 		$this->assignPostOwner();
 		update_post_meta( 40, '_link_page_custom_css_vars', array( '--link-page-text-color' => '#111111' ) );
 		update_post_meta( 40, '_link_page_bio_text', 'Before' );
-		$GLOBALS['ec_test']['meta_write_calls'] = 0;
-		$GLOBALS['ec_test']['fail_meta_write_calls'] = array( 2, 3 );
+		$this->fail_meta_writes( 2, 3 );
 		$result = ec_save_link_page_persistence( 40, array( 'css_vars' => array( '--link-page-text-color' => '#222222' ), 'bio' => 'After' ) );
-		$this->assertSame( 'link_page_save_compensation_failed', $this->errorCode( $result ) );
+		$this->assertSame( 'link_page_save_compensation_failed', $this->error_code( $result ) );
 		$this->assertSame( 'link_page_save_failed', $result->get_error_data()['cause'] );
 	}
 
 	public function test_create_and_delete_request_cache_contract_once(): void {
+		$purges = $this->spy_action( 'extrachill_cache_purge_post' );
 		$id = ec_create_owned_link_page( 'term:7:place:30', 'Cache Page', 'cache-page' );
-		$this->assertCount( 0, array_filter( $GLOBALS['ec_test']['fired_actions'], static function ( $action ) { return 'extrachill_cache_purge_post' === $action[0]; } ) );
-		$GLOBALS['ec_test']['execute_actions'] = true;
+		$this->assertCount( 0, $purges );
 		do_action( 'ec_link_page_save', $id );
-		$create_purges = array_values( array_filter( $GLOBALS['ec_test']['fired_actions'], static function ( $action ) use ( $id ) { return 'extrachill_cache_purge_post' === $action[0] && $id === $action[1][0]; } ) );
-		$this->assertCount( 1, $create_purges );
+		$this->assertSame( array( array( $id ) ), $purges->getArrayCopy() );
 		ec_purge_link_page_before_delete( $id );
-		$all_purges = array_values( array_filter( $GLOBALS['ec_test']['fired_actions'], static function ( $action ) use ( $id ) { return 'extrachill_cache_purge_post' === $action[0] && $id === $action[1][0]; } ) );
-		$this->assertCount( 2, $all_purges );
+		$this->assertSame( array( array( $id ), array( $id ) ), $purges->getArrayCopy() );
 	}
 }

@@ -18,8 +18,8 @@ composer.lock
 package.json
 package-lock.json
 src/
-phpunit.xml
-phpunit.xml.dist
+phpunit-host.xml.dist
+phpunit-managed.xml.dist
 phpcs.xml
 phpcs.xml.dist
 phpstan.neon.dist

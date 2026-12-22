@@ -5,6 +5,9 @@
  * Defines just enough of the WordPress API, backed by $GLOBALS['ec_test'],
  * to load the plugin and exercise it without a WordPress install.
  *
+ * Link Pages' own tests run on real WordPress. Only the Artist Platform and
+ * Events integration tests still load this file; #2924 moves them off it.
+ *
  * @package ExtraChillLinkPages
  */
 

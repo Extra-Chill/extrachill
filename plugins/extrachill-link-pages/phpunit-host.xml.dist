@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- Cold-boot tests that need fresh PHP processes; everything else runs in the managed WordPress suite. -->
+<phpunit colors="true" failOnWarning="true" failOnRisky="true">
+	<testsuites>
+		<testsuite name="host">
+			<file>tests/host/BootstrapAndPurity.php</file>
+		</testsuite>
+	</testsuites>
+</phpunit>
