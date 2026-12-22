@@ -2,8 +2,8 @@ name: Docs Agent
 
 on:
   # Nightly maintenance across every component with a runner block, at
-  # 07:00 UTC (US night). Components whose source (plugins/<component>/,
-  # excluding docs/) did not change on main in the last 24 hours are skipped.
+  # 07:00 UTC (US night). Components whose watched source (source_refs in
+  # platform-map.yml) did not change on main in the last 24 hours are skipped.
   schedule:
     - cron: '0 7 * * *'
   workflow_dispatch:
@@ -13,12 +13,19 @@ on:
         type: choice
         required: true
         options:
+          - extrachill-api
           - extrachill-artist-platform
           - extrachill-blog
           - extrachill-community
+          - extrachill-contact
+          - extrachill-content-blocks
+          - extrachill-docs
           - extrachill-events
+          - extrachill-news-wire
           - extrachill-newsletter
+          - extrachill-search
           - extrachill-shop
+          - extrachill-studio
           - extrachill-users
       dry_run:
         description: Validate the run without starting a live agent run

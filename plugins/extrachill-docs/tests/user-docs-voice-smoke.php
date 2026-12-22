@@ -43,6 +43,18 @@ $clean( 'Mark a show as going and we will remind you before it starts.' );
 $clean( 'See [Concert History Privacy](concert-history-privacy.md) for details.' );
 $clean( 'Read more at https://docs.extrachill.com/events-calendar/api-free-guide/.' );
 
+// Partner guides allow technical terms, but not vendors or a follow feature.
+$partner = ec_user_docs_patterns_for( 'plugins/extrachill-api/docs/partner/' );
+if ( ec_user_docs_voice_violations( 'Call the API from your WordPress plugin with `limit`.', $partner ) ) {
+	$failures[] = 'partner guides allow technical terms';
+}
+if ( 2 !== count( ec_user_docs_voice_violations( "Hosted on Cloudflare.\nGet notified about new followers.", $partner ) ) ) {
+	$failures[] = 'partner guides still forbid vendors and the follow feature';
+}
+if ( ec_user_docs_patterns_for( 'plugins/extrachill-shop/docs/user' ) !== ec_user_docs_forbidden_patterns() ) {
+	$failures[] = 'end-user help is checked against every pattern';
+}
+
 // Line numbers are 1-based.
 $lines = ec_user_docs_voice_violations( "Fine line.\nBuilt on WordPress." );
 if ( 2 !== ( $lines[0]['line'] ?? 0 ) ) {
