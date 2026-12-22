@@ -55,6 +55,8 @@ jobs:
       - uses: actions/checkout@v6
         with:
           ref: ${{ github.event.merge_group.head_sha }}
+          # The test fakes ratchet compares with the first parent.
+          fetch-depth: 2
       - uses: actions/setup-node@v6
         with:
           node-version: 24
@@ -65,8 +67,15 @@ jobs:
       # touch another plugin or theme without changing extrachill-network.
       - name: Cross-site blog switch ratchet
         run: php plugins/extrachill-network/tests/switch-to-blog-ratchet-smoke.php
+      # The first parent is the base branch for a PR, the previous entry in the
+      # merge queue, and the previous commit on main.
       - name: Test fakes ratchet
-        run: php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php
+        run: |
+          set -euo pipefail
+          base="$RUNNER_TEMP/test-fakes-base"
+          mkdir "$base"
+          git archive HEAD^1 plugins themes | tar -x -C "$base"
+          php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --base-dir="$base"
       - name: PHP floor is consistent across the monorepo
         run: node --test tools/tests/php-floor.test.mjs
       - name: Deploy and server artifacts

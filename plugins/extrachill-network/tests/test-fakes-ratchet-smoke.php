@@ -2,8 +2,8 @@
 /**
  * Standalone smoke: ratchet down hand-defined test fakes (Refs #2817, #2761).
  *
- * Run from a monorepo checkout: php tests/test-fakes-ratchet-smoke.php
- * Refresh after removing fakes: php tests/test-fakes-ratchet-smoke.php --update
+ * Count this checkout: php tests/test-fakes-ratchet-smoke.php
+ * Compare with the commit it builds on: php tests/test-fakes-ratchet-smoke.php --base-dir=<checkout>
  *
  * @package ExtraChillNetwork
  */
@@ -168,7 +168,7 @@ function ec_fakes_read( string $root, string $path ): string {
 
 /** Scan every plugin and theme. Bootstraps and configs are keyed by path. */
 function ec_fakes_scan( string $root ): array {
-	$self   = substr( __FILE__, strlen( $root ) + 1 );
+	$self   = 'plugins/extrachill-network/tests/' . basename( __FILE__ );
 	$result = array(
 		'functions'    => array(),
 		'bootstraps'   => array(),
@@ -219,96 +219,93 @@ function ec_fakes_scan( string $root ): array {
 	return $result;
 }
 
-/** Validate the baseline and key its lists by path, matching the scan. */
-function ec_fakes_parse_baseline( string $json ): array {
-	$baseline = json_decode( $json, false, 512, JSON_THROW_ON_ERROR );
-	if ( ! is_object( $baseline->functions ?? null ) || ! is_array( $baseline->bootstraps ?? null ) || ! is_array( $baseline->host_configs ?? null ) || ! is_object( $baseline->totals ?? null ) ) {
-		throw new RuntimeException( 'Expected functions and totals objects, and bootstraps and host_configs lists, in the baseline.' );
-	}
-	$functions = (array) $baseline->functions;
-	foreach ( $functions as $path => $count ) {
-		if ( ! is_int( $count ) || $count < 1 ) {
-			throw new RuntimeException( "Invalid baseline count for $path (expected a positive integer)." );
-		}
-	}
-
-	return array(
-		'functions'    => $functions,
-		'bootstraps'   => array_fill_keys( $baseline->bootstraps, 1 ),
-		'host_configs' => array_fill_keys( $baseline->host_configs, 1 ),
-		'totals'       => (array) $baseline->totals,
+/**
+ * Compare two scans. Only a higher total fails, so fakes may move between files.
+ *
+ * @return string[] One message per kind that grew, naming the files that grew.
+ */
+function ec_fakes_growth( array $before, array $after ): array {
+	$labels   = array(
+		'functions'    => 'global test functions',
+		'bootstraps'   => 'PHPUnit bootstraps',
+		'host_configs' => 'host-mode PHPUnit configs',
 	);
-}
-
-$args = array_slice( $argv, 1 );
-if ( array() !== $args && array( '--update' ) !== $args ) {
-	fwrite( STDERR, "Usage: php tests/test-fakes-ratchet-smoke.php [--update]\n" );
-	exit( 2 );
-}
-
-$update        = array( '--update' ) === $args;
-$baseline_path = __DIR__ . '/fixtures/test-fakes-baseline.json';
-$docs          = 'plugins/extrachill-network/docs/site-contracts.md';
-$fixture       = 'plugins/extrachill-network/tests/fixtures/test-fakes-baseline.json';
-$lock_in       = 'Run php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --update to lock in the improvement and commit the updated baseline.';
-$labels        = array(
-	'functions'    => 'global test function count',
-	'bootstraps'   => 'PHPUnit bootstrap count',
-	'host_configs' => 'host-mode PHPUnit config count',
-);
-
-try {
-	$case_count = ec_fakes_smoke_cases();
-	$actual     = ec_fakes_scan( dirname( __DIR__, 3 ) );
-	$totals     = array(
-		'functions'      => array_sum( $actual['functions'] ),
-		'function_files' => count( $actual['functions'] ),
-		'bootstraps'     => count( $actual['bootstraps'] ),
-		'host_configs'   => count( $actual['host_configs'] ),
-	);
-
-	// Only the first --update may run without a baseline.
-	$expected = $update && ! file_exists( $baseline_path )
-		? $actual
-		: ec_fakes_parse_baseline( (string) file_get_contents( $baseline_path ) );
-
-	$failed = false;
+	$messages = array();
 	foreach ( $labels as $kind => $label ) {
-		foreach ( $actual[ $kind ] + $expected[ $kind ] as $path => $_ ) {
-			$before = $expected[ $kind ][ $path ] ?? 0;
-			$after  = $actual[ $kind ][ $path ] ?? 0;
-			if ( $after > $before ) {
-				fwrite( STDERR, "FAIL: $path: $label increased ($before -> $after). Tests run on real WordPress via the Homeboy extension; use WP_UnitTestCase instead of fakes. See $docs.\n" );
-				$failed = true;
-			} elseif ( $after < $before && ! $update ) {
-				fwrite( STDERR, "FAIL: $path: $label decreased ($before -> $after). $lock_in\n" );
-				$failed = true;
+		$old = array_sum( $before[ $kind ] );
+		$new = array_sum( $after[ $kind ] );
+		if ( $new <= $old ) {
+			continue;
+		}
+		$message = "$label increased ($old -> $new).";
+		foreach ( $after[ $kind ] as $path => $count ) {
+			$was = $before[ $kind ][ $path ] ?? 0;
+			if ( $count > $was ) {
+				$message .= "\n  $path ($was -> $count)";
 			}
 		}
+		$messages[] = $message;
 	}
-	if ( ! $failed && ! $update && $totals !== $expected['totals'] ) {
-		fwrite( STDERR, "FAIL: $fixture: totals do not match its entries. Run php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --update and commit the updated baseline.\n" );
-		$failed = true;
+
+	return $messages;
+}
+
+/** Exercise the comparison on small scans. */
+function ec_fakes_growth_cases(): int {
+	$scan  = static fn ( array $functions, array $configs = array() ): array => array(
+		'functions'    => $functions,
+		'bootstraps'   => array(),
+		'host_configs' => $configs,
+	);
+	$cases = array(
+		'unchanged'       => array( array(), $scan( array( 'a' => 2 ) ), $scan( array( 'a' => 2 ) ) ),
+		'removed'         => array( array(), $scan( array( 'a' => 2 ) ), $scan( array() ) ),
+		'moved'           => array( array(), $scan( array( 'a' => 2 ) ), $scan( array( 'b' => 2 ) ) ),
+		'added'           => array( array( "global test functions increased (2 -> 5).\n  b (0 -> 3)" ), $scan( array( 'a' => 2 ) ), $scan( array( 'a' => 2, 'b' => 3 ) ) ),
+		'new host config' => array( array( "host-mode PHPUnit configs increased (0 -> 1).\n  c (0 -> 1)" ), $scan( array( 'a' => 2 ) ), $scan( array(), array( 'c' => 1 ) ) ),
+	);
+	foreach ( $cases as $label => list( $expected, $before, $after ) ) {
+		if ( ec_fakes_growth( $before, $after ) !== $expected ) {
+			throw new RuntimeException( "Comparison case failed: $label." );
+		}
 	}
-	if ( $failed ) {
+
+	return count( $cases );
+}
+
+$base_dir = null;
+foreach ( array_slice( $argv, 1 ) as $arg ) {
+	if ( null !== $base_dir || ! str_starts_with( $arg, '--base-dir=' ) ) {
+		fwrite( STDERR, "Usage: php tests/test-fakes-ratchet-smoke.php [--base-dir=<checkout>]\n" );
+		exit( 2 );
+	}
+	$base_dir = rtrim( substr( $arg, strlen( '--base-dir=' ) ), '/' );
+}
+
+try {
+	$case_count = ec_fakes_smoke_cases() + ec_fakes_growth_cases();
+	$actual     = ec_fakes_scan( dirname( __DIR__, 3 ) );
+	$growth     = null === $base_dir ? array() : ec_fakes_growth( ec_fakes_scan( $base_dir ), $actual );
+	foreach ( $growth as $message ) {
+		fwrite( STDERR, "FAIL: $message\n" );
+	}
+	if ( array() !== $growth ) {
+		fwrite( STDERR, "Tests run on real WordPress via the Homeboy extension. Use WP_UnitTestCase instead of fakes, and put helpers in the test class. See plugins/extrachill-network/docs/site-contracts.md.\n" );
 		exit( 1 );
 	}
 
-	if ( $update ) {
-		$baseline = array(
-			'functions'    => (object) $actual['functions'],
-			'bootstraps'   => array_keys( $actual['bootstraps'] ),
-			'host_configs' => array_keys( $actual['host_configs'] ),
-			'totals'       => $totals,
-		);
-		$json     = json_encode( $baseline, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR );
-		if ( false === file_put_contents( $baseline_path, $json . "\n" ) ) {
-			throw new RuntimeException( "Cannot write $fixture." );
-		}
-		fwrite( STDOUT, "Updated $fixture.\n" );
-	} else {
-		fwrite( STDOUT, sprintf( "Test fakes ratchet passed: %d functions in %d files; %d bootstraps; %d host-mode configs; %d parser cases.\n", $totals['functions'], $totals['function_files'], $totals['bootstraps'], $totals['host_configs'], $case_count ) );
-	}
+	fwrite(
+		STDOUT,
+		sprintf(
+			"Test fakes %s: %d functions in %d files; %d bootstraps; %d host-mode configs; %d self-checks.\n",
+			null === $base_dir ? 'counted (no --base-dir, nothing compared)' : 'ratchet passed',
+			array_sum( $actual['functions'] ),
+			count( $actual['functions'] ),
+			count( $actual['bootstraps'] ),
+			count( $actual['host_configs'] ),
+			$case_count
+		)
+	);
 } catch ( Throwable $error ) {
 	fwrite( STDERR, 'FAIL: test fakes ratchet: ' . $error->getMessage() . "\n" );
 	exit( 1 );

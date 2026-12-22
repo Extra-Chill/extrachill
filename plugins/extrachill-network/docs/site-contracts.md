@@ -65,20 +65,19 @@ Commit the updated baseline with the removal. `--update` will not accept higher 
 
 ## Test fakes ratchet
 
-Tests run on real WordPress via the Homeboy extension; don't define WordPress functions in tests. Hand-written fakes drift from core and sibling plugins, so a suite can pass on behavior production doesn't have ([#2761](https://github.com/Extra-Chill/extrachill/issues/2761)). The ratchet lets that surface only shrink. Under `plugins/*/` and `themes/*/`, excluding `vendor/` and `node_modules/`, it records:
+Tests run on real WordPress via the Homeboy extension; don't define WordPress functions in tests. Hand-written fakes drift from core and sibling plugins, so a suite can pass on behavior production doesn't have ([#2761](https://github.com/Extra-Chill/extrachill/issues/2761)). The ratchet lets that surface only shrink. Under `plugins/*/` and `themes/*/`, excluding `vendor/` and `node_modules/`, it counts:
 
-- **`functions`**: global function declarations per PHP file under `tests/`, including those inside `if ( ! function_exists() )` guards. Closures and methods are not counted. Namespaced functions are, because they shadow core functions for code in that namespace. Test helpers count too, so put new ones in the test class.
-- **`host_configs`**: `phpunit*.xml*` files whose root element has a `bootstrap` attribute, which lets the suite run without real WordPress.
-- **`bootstraps`**: the distinct files in the component that those attributes point to.
+- **Global test functions**: function declarations in PHP files under `tests/`, including those inside `if ( ! function_exists() )` guards. Closures and methods are not counted. Namespaced functions are, because they shadow core functions for code in that namespace. Test helpers count too, so put new ones in the test class.
+- **Host-mode configs**: `phpunit*.xml*` files whose root element has a `bootstrap` attribute, which lets the suite run without real WordPress.
+- **Bootstraps**: the distinct files in the component that those attributes point to.
 
-A higher count or a new entry fails. A lower count or a removed entry also fails until the [baseline fixture](../tests/fixtures/test-fakes-baseline.json) records it. After converting tests to `WP_UnitTestCase` and deleting their fakes, run from the monorepo root:
+CI counts each change and the commit it builds on, and fails when any total goes up. Fakes may move between files. No baseline is stored, so removing fakes needs no extra step. To compare a branch locally, run from the monorepo root:
 
 ```sh
-php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --update
-php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php
+base="$(mktemp -d)"
+git archive "$(git merge-base HEAD origin/main)" plugins themes | tar -x -C "$base"
+php plugins/extrachill-network/tests/test-fakes-ratchet-smoke.php --base-dir="$base"
 ```
-
-Commit the updated baseline with the conversion. `--update` will not accept higher counts or new entries.
 
 ## Canonical artist terms and Link Page storage
 
