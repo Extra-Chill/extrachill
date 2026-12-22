@@ -12,6 +12,8 @@ use DataMachineEvents\Core\VenueProfileMutations;
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/VenueInstagramConnector.php';
+
 /**
  * Reuse the existing city, discovery, qualification, and venue abilities.
  *
@@ -29,6 +31,10 @@ defined( 'ABSPATH' ) || exit;
  * cap, so the worst-case run length is budget + cap (150s by default,
  * 2 x MAX_TIME_BUDGET_SECONDS at most). One slow venue can therefore push a
  * run past its budget and trigger a continuation, which is intended.
+ *
+ * Connecting a flyer-only venue to Instagram starts only while run budget
+ * remains; otherwise the continuation resumes at that venue from its
+ * persisted verdict.
  */
 class VenueExpansionRunner {
 
@@ -62,6 +68,9 @@ class VenueExpansionRunner {
 	/** @var callable */
 	private $known_venue_enricher;
 
+	/** @var VenueInstagramConnector */
+	private $instagram;
+
 	/** @var callable Returns the current time in seconds. */
 	private $clock;
 
@@ -74,13 +83,14 @@ class VenueExpansionRunner {
 	/**
 	 * Inject narrow lookups so the orchestration remains independently testable.
 	 *
-	 * @param callable|null $ability_resolver     Ability lookup by name.
-	 * @param callable|null $latest_verdict       Latest persisted verdict lookup by URL.
-	 * @param callable|null $flow_for_url         Existing flow lookup by URL.
-	 * @param callable|null $known_venue_enricher Fill-empty metadata writer for known venues.
-	 * @param callable|null $clock                Wall-clock source returning Unix time as a float.
+	 * @param callable|null                $ability_resolver     Ability lookup by name.
+	 * @param callable|null                $latest_verdict       Latest persisted verdict lookup by URL.
+	 * @param callable|null                $flow_for_url         Existing flow lookup by URL.
+	 * @param callable|null                $known_venue_enricher Fill-empty metadata writer for known venues.
+	 * @param callable|null                $clock                Wall-clock source returning Unix time as a float.
+	 * @param VenueInstagramConnector|null $instagram            Connector for flyer-only venues.
 	 */
-	public function __construct( ?callable $ability_resolver = null, ?callable $latest_verdict = null, ?callable $flow_for_url = null, ?callable $known_venue_enricher = null, ?callable $clock = null ) {
+	public function __construct( ?callable $ability_resolver = null, ?callable $latest_verdict = null, ?callable $flow_for_url = null, ?callable $known_venue_enricher = null, ?callable $clock = null, ?VenueInstagramConnector $instagram = null ) {
 		$this->clock                = $clock ?? static function (): float {
 			return microtime( true );
 		};
@@ -92,6 +102,7 @@ class VenueExpansionRunner {
 		};
 		$this->flow_for_url         = $flow_for_url ?? array( $this, 'findFlowForUrl' );
 		$this->known_venue_enricher = $known_venue_enricher ?? array( $this, 'enrichKnownVenue' );
+		$this->instagram            = $instagram ?? new VenueInstagramConnector( $this->ability_resolver );
 	}
 
 	/**
@@ -321,6 +332,22 @@ class VenueExpansionRunner {
 			$verdict           = (string) ( $qualification['verdict'] ?? '' );
 			$row['verdict']    = $verdict;
 			$row['events_url'] = esc_url_raw( (string) ( $qualification['events_url'] ?? $website ) );
+			$venue_data        = array(
+				'website' => $website,
+				'address' => sanitize_text_field( (string) ( $venue['address'] ?? '' ) ),
+				'city'    => sanitize_text_field( (string) ( ! empty( $venue['city'] ) ? $venue['city'] : $city ) ),
+				'state'   => sanitize_text_field( (string) ( $venue['state'] ?? '' ) ),
+				'zip'     => sanitize_text_field( (string) ( $venue['zip'] ?? '' ) ),
+				'country' => sanitize_text_field( (string) ( $venue['country'] ?? '' ) ),
+			);
+			if ( QualifyVerdict::QUALIFIED_FOR_FLYER === $verdict ) {
+				// Qualification was this run's progress; resume here from its verdict.
+				if ( $qualification_performed && ( (float) ( $this->clock )() - $started_at ) >= $time_budget ) {
+					return $this->partial( $report, $venues, $index, $time_budget, $per_venue_timeout );
+				}
+				$this->connectInstagram( $report, $row, $venue, $venue_data, $is_known, $qualification_performed );
+				continue;
+			}
 			if ( QualifyVerdict::QUALIFIED_STRUCTURED !== $verdict ) {
 				$status = $is_known ? ( $qualification_performed ? 'known_qualified' : 'known_skipped_current' ) : 'rejected';
 				$this->reject( $report, $row, '' !== $verdict ? $verdict : 'missing_verdict', $status );
@@ -338,17 +365,14 @@ class VenueExpansionRunner {
 			}
 
 			++$report['counts']['qualified'];
-			$add_input = array(
-				'pipeline_id' => $report['pipeline']['id'],
-				'name'        => $name,
-				'url'         => $row['events_url'],
-				'website'     => $website,
-				'address'     => sanitize_text_field( (string) ( $venue['address'] ?? '' ) ),
-				'city'        => sanitize_text_field( (string) ( ! empty( $venue['city'] ) ? $venue['city'] : $city ) ),
-				'state'       => sanitize_text_field( (string) ( $venue['state'] ?? '' ) ),
-				'zip'         => sanitize_text_field( (string) ( $venue['zip'] ?? '' ) ),
-				'country'     => sanitize_text_field( (string) ( $venue['country'] ?? '' ) ),
-				'interval'    => (string) ( $params['interval'] ?? 'daily' ),
+			$add_input = array_merge(
+				$venue_data,
+				array(
+					'pipeline_id' => $report['pipeline']['id'],
+					'name'        => $name,
+					'url'         => $row['events_url'],
+					'interval'    => (string) ( $params['interval'] ?? 'daily' ),
+				)
 			);
 			if ( $is_known ) {
 				$add_input['venue_term_id'] = $term_id;
@@ -471,12 +495,13 @@ class VenueExpansionRunner {
 				'status' => 'unknown',
 			),
 			'counts'            => array(
-				'discovered' => 0,
-				'qualified'  => 0,
-				'enriched'   => 0,
-				'added'      => 0,
-				'rejected'   => 0,
-				'skipped'    => 0,
+				'discovered'      => 0,
+				'qualified'       => 0,
+				'enriched'        => 0,
+				'added'           => 0,
+				'added_instagram' => 0,
+				'rejected'        => 0,
+				'skipped'         => 0,
 			),
 			'rejection_reasons' => array(),
 			'rate'              => array(
@@ -517,6 +542,43 @@ class VenueExpansionRunner {
 		$report['venues'][] = $row;
 		++$report['counts']['rejected'];
 		$report['rejection_reasons'][ $reason ] = 1 + (int) ( $report['rejection_reasons'][ $reason ] ?? 0 );
+	}
+
+	/** Connect a flyer-only venue to Instagram, or reject it with the reason. */
+	private function connectInstagram( array &$report, array $row, array $venue, array $venue_data, bool $is_known, bool $qualification_performed ): void {
+		$result = $this->instagram->connect(
+			$venue,
+			(int) $row['known_term_id'],
+			$venue_data,
+			function ( string $url ): ?array {
+				return $this->findExistingFlow( $url );
+			}
+		);
+
+		$row['instagram'] = $result['handle'];
+		if ( '' !== $result['detail'] ) {
+			$row['instagram_detail'] = $result['detail'];
+		}
+		if ( VenueInstagramConnector::REJECTED === $result['status'] ) {
+			$row['rejection_reason'] = $result['reason'];
+			$status                  = $is_known ? ( $qualification_performed ? 'known_qualified' : 'known_skipped_current' ) : 'rejected';
+			$this->reject( $report, $row, $result['reason'], $status );
+			return;
+		}
+
+		$row['flow_id'] = $result['flow_id'];
+		if ( VenueInstagramConnector::COVERED === $result['status'] ) {
+			$row['status']         = $is_known ? 'known_skipped_current' : 'skipped_existing_flow';
+			$row['current_reason'] = $result['reason'];
+			++$report['counts']['skipped'];
+		} else {
+			$row['status']        = 'added_instagram';
+			$row['venue_term_id'] = $result['term_id'];
+			unset( $row['current_reason'] );
+			$this->rememberFlow( VenueInstagramConnector::profileUrl( $result['handle'] ), $row );
+			++$report['counts']['added_instagram'];
+		}
+		$report['venues'][] = $row;
 	}
 
 	/** Enrich only compatible terms, using the canonical fill-empty writer. */
@@ -649,6 +711,7 @@ class VenueExpansionRunner {
 			'tixr.com',
 			'spotify.com',
 			'facebook.com',
+			'instagram.com',
 			'jambase.com',
 			'songkick.com',
 			'allevents.in',
@@ -672,19 +735,23 @@ class VenueExpansionRunner {
 		}
 	}
 
-	/** Correlate a candidate URL with existing universal scraper flows. */
+	/** Correlate a candidate URL with existing scraper and Instagram account flows. */
 	private function findFlowForUrl( string $url ): ?array {
 		$canonical = QualifyVerdict::canonicalize_url( $url );
 		if ( null === $this->flows_by_url ) {
 			global $wpdb;
 			$table = $wpdb->prefix . 'datamachine_flows';
 			// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching,WordPress.DB.PreparedSQL.InterpolatedNotPrepared -- Trusted table name; candidate filtering is finalized by canonical URL comparison.
-			$rows               = $wpdb->get_results( "SELECT flow_id, flow_name, flow_config FROM {$table} WHERE flow_config LIKE '%universal_web_scraper%'", ARRAY_A );
+			$rows               = $wpdb->get_results( "SELECT flow_id, flow_name, flow_config FROM {$table} WHERE flow_config LIKE '%universal_web_scraper%' OR flow_config LIKE '%instagram_account%'", ARRAY_A );
 			$this->flows_by_url = array();
 			foreach ( (array) $rows as $row ) {
 				$config = json_decode( (string) ( $row['flow_config'] ?? '' ), true );
 				foreach ( (array) $config as $step ) {
-					$source     = (string) ( $step['handler_config']['source_url'] ?? $step['handler_configs']['universal_web_scraper']['source_url'] ?? '' );
+					$source   = (string) ( $step['handler_config']['source_url'] ?? $step['handler_configs']['universal_web_scraper']['source_url'] ?? '' );
+					$username = (string) ( $step['handler_configs']['instagram_account']['username'] ?? '' );
+					if ( '' === $source && '' !== $username ) {
+						$source = VenueInstagramConnector::profileUrl( strtolower( $username ) );
+					}
 					$source_key = QualifyVerdict::canonicalize_url( $source );
 					if ( '' !== $source_key ) {
 						$this->flows_by_url[ $source_key ] = array(

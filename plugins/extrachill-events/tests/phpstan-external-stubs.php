@@ -63,6 +63,10 @@ namespace DataMachineEvents\Core {
 
 	class InstagramHandle {
 
+		public static function normalize( mixed $value ): string|\WP_Error {
+			return '';
+		}
+
 		public static function read( int $term_id, string $taxonomy ): string {
 			return '';
 		}
