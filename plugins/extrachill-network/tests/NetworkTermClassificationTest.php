@@ -10,6 +10,7 @@
  */
 
 use DataMachine\Core\Bootstrap\ActivationServiceProvider;
+use DataMachine\Core\Bootstrap\RuntimeEnvironment;
 use DataMachine\Core\Database\Jobs\Jobs;
 use DataMachine\Core\NetworkSettings;
 use DataMachine\Core\PluginSettings;
@@ -523,6 +524,27 @@ final class NetworkTermClassificationTest extends WP_UnitTestCase {
 			'pending' => array( 'pending' ),
 			'publish' => array( 'publish' ),
 		);
+	}
+
+	/**
+	 * Data Machine loads everything under WordPress tests, so this checks that
+	 * scheduling asks for the runtime a front-end topic form does not load.
+	 */
+	public function test_scheduling_requests_the_runtime_front_end_requests_skip(): void {
+		$requested = new ReflectionProperty( RuntimeEnvironment::class, 'full_runtime_requested' );
+		$original  = $requested->getValue();
+		$requested->setValue( null, false );
+		try {
+			$this->create_topic();
+			$this->assertFalse( $requested->getValue(), 'Saves that schedule nothing do not load it.' );
+
+			$this->enable_provider();
+			$this->create_topic();
+			$this->assertTrue( $requested->getValue() );
+			$this->assertCount( 1, $this->jobs() );
+		} finally {
+			$requested->setValue( null, $original );
+		}
 	}
 
 	/** @dataProvider public_statuses */

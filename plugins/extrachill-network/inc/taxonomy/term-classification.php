@@ -105,6 +105,12 @@ function extrachill_network_schedule_term_classification( $args ) {
 
 		$key = sprintf( 'extrachill-network-terms:%s:%d:%s:%s:%s:%d', $site_key, $post_id, implode( ',', $taxonomies ), $fingerprint, $mode, $attempt );
 
+		// Data Machine skips its full runtime on front-end requests, where bbPress
+		// saves topics. Without it no step types exist and every job is rejected.
+		if ( function_exists( 'datamachine_activate_full_runtime' ) ) {
+			datamachine_activate_full_runtime( 'extrachill-network-term-classification' );
+		}
+
 		$job_id = \DataMachine\Engine\Tasks\TaskScheduler::schedule(
 			EXTRACHILL_NETWORK_TERM_CLASSIFICATION_TASK,
 			$params,
