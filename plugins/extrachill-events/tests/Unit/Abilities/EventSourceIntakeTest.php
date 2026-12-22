@@ -113,6 +113,13 @@ if ( ! function_exists( 'get_term_meta' ) ) {
 	}
 }
 
+if ( ! function_exists( 'update_term_meta' ) ) {
+	function update_term_meta( $term_id, $key, $value ) {
+		$GLOBALS['event_source_term_meta'][ (int) $term_id ][ $key ] = $value;
+		return true;
+	}
+}
+
 if ( ! function_exists( 'data_machine_events_get_venue_data' ) ) {
 	function data_machine_events_get_venue_data( int $term_id ): ?array {
 		return $GLOBALS['event_source_venue_data'][ $term_id ] ?? null;
@@ -252,6 +259,10 @@ if ( ! function_exists( 'untrailingslashit' ) ) {
 final class EventSourceWpdb {
 	public string $base_prefix = 'wp_';
 	public string $prefix = 'wp_';
+	public string $term_relationships = 'wp_term_relationships';
+	public string $term_taxonomy = 'wp_term_taxonomy';
+	/** @var array<int, int> Location term carried by each venue's events. */
+	public array $venue_locations = array();
 	public array $submissions = array();
 	public array $pipelines = array();
 	public array $flows = array();
@@ -282,6 +293,10 @@ final class EventSourceWpdb {
 		return null;
 	}
 
+	public function get_var( $prepared ) {
+		return $this->venue_locations[ (int) ( $prepared['args'][0] ?? 0 ) ] ?? null;
+	}
+
 	public function get_results( $prepared, $format = null ): array {
 		$query = is_array( $prepared ) ? $prepared['query'] : $prepared;
 		$args  = is_array( $prepared ) ? $prepared['args'] : array();
@@ -294,6 +309,9 @@ final class EventSourceWpdb {
 			}
 			$pipeline_id = (int) ( $args[0] ?? 0 );
 			return array_values( array_filter( $this->flows, static fn( $row ) => (int) $row['pipeline_id'] === $pipeline_id ) );
+		}
+		if ( str_contains( $query, 'datamachine_pipelines' ) ) {
+			return array_values( array_filter( $this->pipelines, static fn( $row ) => str_ends_with( $row['pipeline_name'], 'Events' ) ) );
 		}
 		return array();
 	}
@@ -363,6 +381,7 @@ final class EventSourceIntakeTest extends BookingTestCase {
 			'location:10'=> new WP_Term( 10, 'Charleston' ),
 		);
 		$GLOBALS['event_source_venue_data'] = array( 41 => array( 'website' => 'https://venue.test' ) );
+		$GLOBALS['event_source_term_meta'] = array();
 		$GLOBALS['event_source_registered_abilities'] = array();
 		$GLOBALS['event_source_analytics']            = array();
 		$GLOBALS['event_source_current_user']         = (object) array( 'user_email' => 'person@example.test', 'display_name' => 'Person', 'user_login' => 'person' );
@@ -441,10 +460,10 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		);
 	}
 
-	private function city_pipeline_fixture(): void {
-		$this->wpdb->pipelines[5] = array( 'pipeline_id' => 5, 'pipeline_name' => 'Display Name Is Not Identity' );
-		$this->wpdb->flows[]      = array(
-			'pipeline_id' => 5,
+	private function city_pipeline_fixture( int $pipeline_id = 5, string $name = 'Display Name Is Not Identity', int $location_id = 10 ): void {
+		$this->wpdb->pipelines[ $pipeline_id ] = array( 'pipeline_id' => $pipeline_id, 'pipeline_name' => $name );
+		$this->wpdb->flows[]                   = array(
+			'pipeline_id' => $pipeline_id,
 			'flow_config' => wp_json_encode(
 				array(
 					'import' => array(
@@ -453,11 +472,104 @@ final class EventSourceIntakeTest extends BookingTestCase {
 					),
 					'upsert' => array(
 						'step_type'       => 'upsert',
-						'handler_configs' => array( 'upsert_event' => array( 'taxonomy_location_selection' => '10' ) ),
+						'handler_configs' => array( 'upsert_event' => array( 'taxonomy_location_selection' => (string) $location_id ) ),
 					),
 				)
 			),
 		);
+	}
+
+	/** Submit a readable venue Instagram account through the real submit and approve path. */
+	private function submit_venue_account( array $input, bool $staff = true ): array {
+		$GLOBALS['event_source_current_user']->user_email                 = '';
+		$GLOBALS['ec_artist_test']['user_caps'][7]['access_events_admin'] = $staff;
+		$intake                 = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
+		$intake->qualifications = array( $this->claimed_qualification( true, true ), $this->claimed_qualification( true, true ) );
+		$add_venue              = new EventSourceAbilityDouble( array( 'flow_id' => 88, 'venue_term_id' => 41 ) );
+		$abilities              = array(
+			'extrachill/add-venue' => $add_venue,
+			'datamachine/run-flow' => new EventSourceAbilityDouble( array( 'success' => true ) ),
+		);
+		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => $abilities[ $name ] ?? null;
+
+		$result = $intake->executeSubmit( array( 'url' => 'https://www.instagram.com/charhousesocial/' ) + $input );
+		return array( $result, $add_venue->calls );
+	}
+
+	/** Expansion city (pipeline 31, Atlanta) plus a suburb term without a pipeline. */
+	private function expansion_pipeline_fixture(): void {
+		$GLOBALS['event_source_term_ids']['location:20'] = new WP_Term( 20, 'Atlanta' );
+		$GLOBALS['event_source_term_ids']['location:21'] = new WP_Term( 21, 'Tucker' );
+		$this->city_pipeline_fixture( 31, 'Atlanta Events', 20 );
+	}
+
+	public function test_new_venue_without_events_auto_approves_onto_the_given_pipeline(): void {
+		$this->expansion_pipeline_fixture();
+
+		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => 31 ) );
+
+		$this->assertTrue( $result['auto_approved'] );
+		$this->assertSame( 31, $result['pipeline_id'] );
+		$this->assertSame( 88, $result['flow_id'] );
+		$this->assertSame( 31, $added[0]['pipeline_id'] );
+		$this->assertSame( 41, $added[0]['venue_term_id'] );
+		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_APPROVED, $this->wpdb->submissions[1]['status'] );
+		$this->assertSame( 31, $this->wpdb->submissions[1]['pipeline_id'] );
+	}
+
+	public function test_suburb_venue_without_city_pipeline_auto_approves_onto_the_given_pipeline(): void {
+		$this->expansion_pipeline_fixture();
+		$this->wpdb->venue_locations[41] = 21;
+
+		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => 31 ) );
+
+		$this->assertTrue( $result['auto_approved'] );
+		$this->assertSame( 31, $added[0]['pipeline_id'] );
+	}
+
+	public function test_venue_keeps_its_own_city_pipeline_over_the_given_one(): void {
+		$this->expansion_pipeline_fixture();
+		$this->city_pipeline_fixture( 5, 'Charleston Events' );
+		$this->wpdb->venue_locations[41] = 10;
+
+		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => 31 ) );
+
+		$this->assertTrue( $result['auto_approved'] );
+		$this->assertSame( 5, $added[0]['pipeline_id'] );
+	}
+
+	public function test_staff_venue_submission_without_pipeline_keeps_waiting_for_review(): void {
+		$this->expansion_pipeline_fixture();
+
+		foreach ( array( 'venue_city_unknown' => 0, 'no_city_pipeline' => 21 ) as $code => $location_id ) {
+			$this->wpdb->submissions         = array();
+			$this->wpdb->venue_locations[41] = $location_id;
+
+			list( $result, $added ) = $this->submit_venue_account( array() );
+
+			$this->assertSame( ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW, $result['status'] );
+			$this->assertSame( $code, $result['auto_approve_error'] );
+			$this->assertSame( array(), $added );
+		}
+	}
+
+	public function test_invalid_given_pipeline_leaves_the_submission_in_review(): void {
+		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => 999 ) );
+
+		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW, $result['status'] );
+		$this->assertSame( 'pipeline_not_found', $result['auto_approve_error'] );
+		$this->assertSame( array(), $added );
+	}
+
+	public function test_non_staff_pipeline_is_ignored(): void {
+		$this->expansion_pipeline_fixture();
+
+		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => 31 ), false );
+
+		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW, $result['status'] );
+		$this->assertArrayNotHasKey( 'auto_approve_error', $result );
+		$this->assertSame( array(), $added );
+		$this->assertNull( $this->wpdb->submissions[1]['pipeline_id'] );
 	}
 
 	public function test_preview_returns_covered_source_with_zero_events(): void {

@@ -552,7 +552,8 @@ class VenueExpansionRunner {
 			$venue_data,
 			function ( string $url ): ?array {
 				return $this->findExistingFlow( $url );
-			}
+			},
+			(int) $report['pipeline']['id']
 		);
 
 		$row['instagram'] = $result['handle'];

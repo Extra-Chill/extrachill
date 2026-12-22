@@ -53,7 +53,7 @@ class VenueExpansionInstagramTest extends TestCase {
 				array( 'preflight', 'seaworldorlando' ),
 				array( 'term', 'SeaWorld Orlando' ),
 				array( 'update', array( 'venue' => '88', 'instagram' => 'seaworldorlando' ) ),
-				array( 'submit', array( 'url' => 'https://www.instagram.com/seaworldorlando/' ) ),
+				array( 'submit', array( 'url' => 'https://www.instagram.com/seaworldorlando/', 'pipeline_id' => 9 ) ),
 			),
 			$this->calls
 		);
@@ -82,7 +82,7 @@ class VenueExpansionInstagramTest extends TestCase {
 		$this->assertSame(
 			array(
 				array( 'preflight', 'stored.handle' ),
-				array( 'submit', array( 'url' => 'https://www.instagram.com/stored.handle/' ) ),
+				array( 'submit', array( 'url' => 'https://www.instagram.com/stored.handle/', 'pipeline_id' => 9 ) ),
 			),
 			$this->calls
 		);
@@ -94,7 +94,7 @@ class VenueExpansionInstagramTest extends TestCase {
 		$this->expand();
 
 		$this->assertNotContains( 'update', array_column( $this->calls, 0 ) );
-		$this->assertSame( array( 'submit', array( 'url' => 'https://www.instagram.com/curated/' ) ), end( $this->calls ) );
+		$this->assertSame( array( 'submit', array( 'url' => 'https://www.instagram.com/curated/', 'pipeline_id' => 9 ) ), end( $this->calls ) );
 	}
 
 	public function test_places_handle_is_the_last_resort(): void {
@@ -148,6 +148,15 @@ class VenueExpansionInstagramTest extends TestCase {
 		$this->assertSame( 0, $report['counts']['rejected'] );
 		$this->assertSame( 0, $report['counts']['added_instagram'] );
 		$this->assertSame( array(), $report['rejection_reasons'] );
+	}
+
+	public function test_tracked_account_waiting_for_review_is_reported_as_pending(): void {
+		$this->submission = new \WP_Error( 'url_already_tracked', 'Tracked.', array( 'existing_status' => 'pending_review' ) );
+		$report           = $this->expand();
+
+		$this->assertRejected( $report, 'instagram_pending_review' );
+		$this->assertSame( 'url_already_tracked', $report['venues'][0]['instagram_detail'] );
+		$this->assertSame( 0, $report['counts']['skipped'] );
 	}
 
 	public function test_existing_instagram_flow_is_covered_before_any_api_call(): void {

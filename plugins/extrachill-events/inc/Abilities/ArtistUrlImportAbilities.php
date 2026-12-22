@@ -280,6 +280,10 @@ class ArtistUrlImportAbilities {
 						),
 						'contact_email' => array( 'type' => 'string' ),
 						'contact_name'  => array( 'type' => 'string' ),
+						'pipeline_id'   => array(
+							'type'        => 'integer',
+							'description' => __( 'City pipeline for a staff venue submission whose own city pipeline cannot be found. Ignored for other submitters.', 'extrachill-events' ),
+						),
 					),
 				),
 				'output_schema'       => array(
@@ -1358,7 +1362,7 @@ class ArtistUrlImportAbilities {
 		// row stays pending and goes to review as usual.
 		$auto_approve_error = null;
 		if ( SubmissionTrustPolicy::isStaff( $user_id ) ) {
-			$approved = $this->autoApproveStaffSubmission( (int) $submission_id, $source_kind, $binding );
+			$approved = $this->autoApproveStaffSubmission( (int) $submission_id, $source_kind, $binding, (int) ( $input['pipeline_id'] ?? 0 ) );
 			if ( ! is_wp_error( $approved ) ) {
 				return array_merge(
 					$approved,
@@ -1430,9 +1434,10 @@ class ArtistUrlImportAbilities {
 	 * @param int                  $submission_id Pending submission row.
 	 * @param string               $source_kind   Qualified source kind.
 	 * @param array<string, mixed> $binding       Recommended binding from qualification.
+	 * @param int                  $pipeline_id   Pipeline for a venue without its own city pipeline, or 0.
 	 * @return array<string, mixed>|\WP_Error
 	 */
-	private function autoApproveStaffSubmission( int $submission_id, string $source_kind, array $binding ) {
+	private function autoApproveStaffSubmission( int $submission_id, string $source_kind, array $binding, int $pipeline_id = 0 ) {
 		$input = array(
 			'submission_id' => $submission_id,
 			'source_kind'   => $source_kind,
@@ -1444,6 +1449,17 @@ class ArtistUrlImportAbilities {
 		$term_id = (int) ( $binding['term_id'] ?? 0 );
 		if ( $term_id > 0 ) {
 			$input['entity_term_id'] = $term_id;
+		}
+		if ( $pipeline_id > 0 && 'venue' === $source_kind ) {
+			// The venue's own city pipeline wins. A venue without events, or in
+			// a suburb without a pipeline, uses the caller's. Any other error is
+			// left for executeApprove() to report.
+			$found = ( new VenueAddAbilities() )->findCityPipelineForVenue( $term_id );
+			if ( ! is_wp_error( $found ) ) {
+				$input['pipeline_id'] = (int) $found['pipeline_id'];
+			} elseif ( in_array( $found->get_error_code(), array( 'venue_city_unknown', 'no_city_pipeline' ), true ) ) {
+				$input['pipeline_id'] = $pipeline_id;
+			}
 		}
 		return $this->executeApprove( $input );
 	}

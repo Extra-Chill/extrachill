@@ -12,6 +12,7 @@ use DataMachineEvents\Core\Venue_Taxonomy;
 
 defined( 'ABSPATH' ) || exit;
 
+require_once __DIR__ . '/ArtistUrlSubmissionsTable.php';
 require_once __DIR__ . '/EventSourceHandler.php';
 
 /**
@@ -91,13 +92,14 @@ class VenueInstagramConnector {
 	/**
 	 * Connect one venue.
 	 *
-	 * @param array    $venue      Discovery (Places) candidate.
-	 * @param int      $term_id    Known venue term, or 0 when discovery matched none.
+	 * @param array    $venue       Discovery (Places) candidate.
+	 * @param int      $term_id     Known venue term, or 0 when discovery matched none.
 	 * @param array    $venue_data  Canonical venue fields: address, city, state, zip, country, website.
-	 * @param callable $find_flow  Existing flow lookup by source URL: fn( string $url ): ?array.
+	 * @param callable $find_flow   Existing flow lookup by source URL: fn( string $url ): ?array.
+	 * @param int      $pipeline_id Expansion pipeline, used when the venue has no city pipeline of its own.
 	 * @return array{status:string, handle:string, term_id:int, flow_id:int, reason:string, detail:string}
 	 */
-	public function connect( array $venue, int $term_id, array $venue_data, callable $find_flow ): array {
+	public function connect( array $venue, int $term_id, array $venue_data, callable $find_flow, int $pipeline_id = 0 ): array {
 		$name    = sanitize_text_field( (string) ( $venue['name'] ?? '' ) );
 		$website = (string) ( $venue_data['website'] ?? '' );
 		$stored  = $term_id > 0 ? (string) ( $this->stored_handle )( $term_id ) : '';
@@ -161,7 +163,11 @@ class VenueInstagramConnector {
 			}
 		}
 
-		return self::submissionResult( $submit->execute( array( 'url' => self::profileUrl( $handle ) ) ), $handle, $term_id );
+		$submission = array( 'url' => self::profileUrl( $handle ) );
+		if ( $pipeline_id > 0 ) {
+			$submission['pipeline_id'] = $pipeline_id;
+		}
+		return self::submissionResult( $submit->execute( $submission ), $handle, $term_id );
 	}
 
 	/** Canonical profile URL for a normalized handle. */
@@ -295,6 +301,10 @@ class VenueInstagramConnector {
 			$code = (string) $submission->get_error_code();
 			if ( in_array( $code, array( 'url_already_tracked', 'source_already_covered' ), true ) ) {
 				$data = (array) $submission->get_error_data();
+				// A tracked submission still waiting for review has no flow yet.
+				if ( ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW === ( $data['existing_status'] ?? '' ) ) {
+					return self::result( self::REJECTED, $handle, $term_id, 0, self::REASON_PENDING_REVIEW, $code );
+				}
 				return self::result( self::COVERED, $handle, $term_id, 0, $code, (string) ( $data['existing_status'] ?? '' ) );
 			}
 			$unreadable = 'source_not_admissible' === $code || str_starts_with( $code, 'instagram_' );
