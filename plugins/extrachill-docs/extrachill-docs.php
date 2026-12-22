@@ -47,6 +47,7 @@ require_once EXTRACHILL_DOCS_PLUGIN_DIR . 'inc/core/sidebar.php';
 
 // Custom rewrite rules for /{platform}/{doc}/ URL structure.
 require_once EXTRACHILL_DOCS_PLUGIN_DIR . 'inc/core/rewrite-rules.php';
+require_once EXTRACHILL_DOCS_PLUGIN_DIR . 'inc/core/search-rewrites.php';
 
 // Monorepo component-to-parent map.
 require_once EXTRACHILL_DOCS_PLUGIN_DIR . 'inc/core/platform-map.php';

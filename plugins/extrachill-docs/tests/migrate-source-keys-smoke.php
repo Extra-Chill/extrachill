@@ -4,7 +4,6 @@ define( 'ABSPATH', __DIR__ );
 define( 'OBJECT', 'OBJECT' );
 define( 'WP_PLUGIN_DIR', dirname( __DIR__, 2 ) );
 define( 'EXTRACHILL_DOCS_PLUGIN_DIR', dirname( __DIR__ ) . '/' );
-function add_filter( ...$args ) {}
 function add_action( ...$args ) {}
 function get_option( $key, $default = false ) { return $GLOBALS['options'][ $key ] ?? $default; }
 function update_option( $key, $value, ...$args ) { $GLOBALS['options'][ $key ] = $value; return true; }
