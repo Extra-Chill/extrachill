@@ -1,192 +1,291 @@
 <?php
 /**
- * Venue calendar feed sync scope tests.
+ * Venue calendar feed sync: what it imports, and which events it may never touch.
  *
- * The three scope rules are the load-bearing correctness property of feed
- * sync: a sync that could reach outside its own binding would be able to
- * unpublish a scraped event, overwrite a public submission awaiting review, or
- * mutate another venue's calendar.
- *
- * These assert the *query arguments* the runner builds rather than query
- * results, because the scope rules are precisely a statement about which rows
- * the sync is permitted to reach. Building the arguments is pure, so this runs
- * identically with or without WordPress loaded — no function stubs, which
- * cannot bind under the managed bootstrap.
+ * A sync that could reach outside its own binding would be able to unpublish a
+ * scraped event, publish a submission awaiting review, or change another venue's calendar.
  *
  * @package ExtraChillEvents\Tests
  */
 
-namespace ExtraChillEvents\Tests\Unit\Core;
-
+use ExtraChillEvents\Core\BookingSchema;
 use ExtraChillEvents\Core\VenueCalendarFeed;
 use ExtraChillEvents\Core\VenueCalendarFeedSync;
-use PHPUnit\Framework\TestCase;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-require_once dirname( __DIR__, 3 ) . '/inc/core/VenueCalendarFeed.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/RecurringScheduleGate.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/VenueCalendarFeedSync.php';
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
-class VenueCalendarFeedSyncTest extends TestCase {
-
-	private function query_args( string $method, array $args ): array {
-		$reflection = new \ReflectionMethod( VenueCalendarFeedSync::class, $method );
-		return $reflection->invokeArgs( null, $args );
+/** Syncs real ICS feeds, answered at the HTTP edge, into real events. */
+final class VenueCalendarFeedSyncTest extends WP_UnitTestCase {
+	use EventsSiteFixtures {
+		set_up as private enter_events_site;
+		set_up_before_class as private create_event_dates;
+		tear_down_after_class as private drop_event_dates;
 	}
 
-	private function meta_pairs( array $meta_query ): array {
-		$pairs = array();
-		foreach ( $meta_query as $clause ) {
-			if ( is_array( $clause ) && isset( $clause['key'] ) ) {
-				$pairs[ $clause['key'] ] = $clause['value'] ?? null;
-			}
+	private const FEED = 'https://calendar.example.com/royal/basic.ics';
+
+	/** @var int Bound venue. */
+	private int $venue;
+
+	/** @var array Next HTTP response: status code and body. */
+	private array $response = array( 200, '' );
+
+	/** @var int Feed requests made. */
+	private int $requests = 0;
+
+	/** Create the booking tables: publishing an event checks its venue for booking conflicts. */
+	public static function set_up_before_class(): void {
+		self::create_event_dates();
+		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
+		self::assertTrue( BookingSchema::install() );
+		restore_current_blog();
+	}
+
+	/** Drop the booking tables so other tests keep the default schema. */
+	public static function tear_down_after_class(): void {
+		global $wpdb;
+		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
+		foreach ( $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( $wpdb->prefix . 'ec_booking' ) . '%' ) ) as $table ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Disposable integration schema.
+			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Disposable integration schema.
 		}
-		return $pairs;
+		delete_option( BookingSchema::VERSION_OPTION );
+		restore_current_blog();
+		self::drop_event_dates();
 	}
 
-	/**
-	 * Scope rule 1. Without all three constraints together, a sync could adopt
-	 * an event created by a scraper or by a different venue's feed.
-	 */
-	public function test_owned_event_query_is_scoped_by_source_identity_and_venue(): void {
-		$args  = $this->query_args( 'owned_event_query', array( 1524, 'uid-abc::2026-09-10' ) );
-		$pairs = $this->meta_pairs( $args['meta_query'] );
+	/** Bind a venue to a feed and run as a member of the Events team. */
+	public function set_up(): void {
+		$this->enter_events_site();
+		$user_id = $this->create_user( 'administrator' );
+		get_user_by( 'id', $user_id )->add_cap( 'access_events_admin' );
+		wp_set_current_user( $user_id );
 
-		$this->assertSame( 'AND', $args['meta_query']['relation'] );
-		$this->assertSame( VenueCalendarFeed::SOURCE_NAME, $pairs['_datamachine_event_source'] );
-		$this->assertSame( 'uid-abc::2026-09-10', $pairs['_datamachine_event_source_id'] );
-		$this->assertSame( 1524, $pairs[ VenueCalendarFeedSync::META_FEED_VENUE ] );
+		$this->venue = $this->bind_venue( 'The Royal American' );
+		add_filter(
+			'pre_http_request',
+			function ( $response, array $args, string $url ) {
+				if ( self::FEED !== $url ) {
+					return new WP_Error( 'blocked', 'Only the feed may be fetched.' );
+				}
+				++$this->requests;
+				return array(
+					'headers'  => array(),
+					'body'     => $this->response[1],
+					'response' => array(
+						'code'    => $this->response[0],
+						'message' => '',
+					),
+					'cookies'  => array(),
+					'filename' => null,
+				);
+			},
+			10,
+			3
+		);
 	}
 
-	/**
-	 * Scope rule 3. Public submissions land pending for human review; a feed
-	 * sync adopting one would bypass that review entirely.
-	 */
-	public function test_owned_event_query_never_matches_pending_events(): void {
-		$args = $this->query_args( 'owned_event_query', array( 1524, 'uid-abc::2026-09-10' ) );
-
-		$this->assertNotContains( 'pending', $args['post_status'] );
+	/** Create a venue bound to the feed. Publishing at a venue requires its timezone. */
+	private function bind_venue( string $name ): int {
+		$venue = $this->create_term( 'venue', $name );
+		update_term_meta( $venue, '_venue_timezone', 'America/New_York' );
+		$this->assertTrue( VenueCalendarFeed::bind( $venue, self::FEED )['bound'] );
+		return $venue;
 	}
 
-	public function test_owned_event_query_is_limited_to_a_single_row(): void {
-		$args = $this->query_args( 'owned_event_query', array( 1524, 'uid-abc::2026-09-10' ) );
-
-		$this->assertSame( 1, $args['numberposts'] );
-		$this->assertSame( 'ids', $args['fields'] );
+	/** One show 30 days out, with any extra or replaced ICS lines. */
+	private function show( string $uid, array $lines = array() ): string {
+		$day    = current_datetime()->modify( '+30 days' )->format( 'Ymd' );
+		$lines += array(
+			'UID'      => $uid,
+			'DTSTAMP'  => gmdate( 'Ymd\THis\Z' ),
+			'DTSTART'  => $day . 'T210000',
+			'DTEND'    => $day . 'T230000',
+			'SUMMARY'  => 'Susto Album Release',
+			'LOCATION' => 'Some Other Room',
+		);
+		$out    = "BEGIN:VEVENT\r\n";
+		foreach ( $lines as $name => $value ) {
+			$out .= $name . ':' . $value . "\r\n";
+		}
+		return $out . "END:VEVENT\r\n";
 	}
 
-	/**
-	 * The cancellation scan must be scoped identically to the lookup, or a
-	 * sync could draft another venue's events.
-	 */
-	public function test_cancellation_query_is_scoped_to_this_venue_feed(): void {
-		$args  = $this->query_args( 'owned_events_query', array( 1524 ) );
-		$pairs = $this->meta_pairs( $args['meta_query'] );
-
-		$this->assertSame( 'AND', $args['meta_query']['relation'] );
-		$this->assertSame( VenueCalendarFeed::SOURCE_NAME, $pairs['_datamachine_event_source'] );
-		$this->assertSame( 1524, $pairs[ VenueCalendarFeedSync::META_FEED_VENUE ] );
+	/** Sync the bound venue from a feed holding these shows. */
+	private function sync( string ...$shows ): array {
+		$this->response = array( 200, "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Test//EN\r\n" . implode( '', $shows ) . "END:VCALENDAR\r\n" );
+		return VenueCalendarFeedSync::sync_venue( $this->venue );
 	}
 
-	/**
-	 * Only published events are candidates for cancellation. Drafts and
-	 * pending posts are deliberately out of reach.
-	 */
-	public function test_cancellation_query_considers_only_published_events(): void {
-		$args = $this->query_args( 'owned_events_query', array( 1524 ) );
-
-		$this->assertSame( 'publish', $args['post_status'] );
-	}
-
-	public function test_cancellation_query_is_bounded(): void {
-		$args = $this->query_args( 'owned_events_query', array( 1524 ) );
-
-		$this->assertSame( VenueCalendarFeedSync::MAX_TRACKED_EVENTS, $args['numberposts'] );
-	}
-
-	public function test_both_queries_target_the_event_post_type(): void {
-		$single = $this->query_args( 'owned_event_query', array( 1524, 'x' ) );
-		$many   = $this->query_args( 'owned_events_query', array( 1524 ) );
-
-		$this->assertSame( 'data_machine_events', $single['post_type'] );
-		$this->assertSame( 'data_machine_events', $many['post_type'] );
-	}
-
-	/**
-	 * A past event ageing out of a rolling feed window is normal and must not
-	 * be retroactively cancelled; a future event that disappeared upstream
-	 * should be.
-	 */
-	public function test_only_future_events_are_cancellation_candidates(): void {
-		$reflection = new \ReflectionMethod( VenueCalendarFeedSync::class, 'starts_after' );
-
-		$this->assertTrue( $reflection->invoke( null, '2026-12-01 20:00:00', '2026-09-03 12:00:00' ) );
-		$this->assertFalse( $reflection->invoke( null, '2026-01-01 20:00:00', '2026-09-03 12:00:00' ) );
-	}
-
-	/**
-	 * An event with no recorded identity cannot be proven absent from a feed,
-	 * so it is never a cancellation candidate.
-	 */
-	public function test_event_without_identity_is_never_a_candidate(): void {
-		$reflection = new \ReflectionMethod( VenueCalendarFeedSync::class, 'starts_after' );
-
-		$this->assertFalse( $reflection->invoke( null, '', '2026-09-03 12:00:00' ) );
-	}
-
-	/**
-	 * The source name pairs with the ICS occurrence identity to form a
-	 * namespace distinct from every other ingestion path.
-	 */
-	public function test_source_name_is_distinct(): void {
-		$this->assertSame( 'venue_calendar_feed', VenueCalendarFeed::SOURCE_NAME );
-	}
-
-	/**
-	 * Scope rule 2. The bound venue is pinned by term ID so DME never
-	 * re-resolves it by name; the name and address stay display data.
-	 */
-	public function test_event_payload_pins_the_bound_venue_term_id(): void {
-		$payload = $this->query_args(
-			'event_payload',
+	/** Every stored event ID. */
+	private function event_ids(): array {
+		return get_posts(
 			array(
-				1524,
-				'The Royal American',
-				array(
-					'title'     => 'Late Show',
-					'startDate' => '2026-09-10',
-					'startTime' => '21:00',
-				),
-				array(
-					'venueAddress' => '970 Morrison Dr',
-					'venueCity'    => 'Charleston',
-				),
+				'post_type'   => 'data_machine_events',
+				'post_status' => 'any',
+				'numberposts' => -1,
+				'fields'      => 'ids',
+				'orderby'     => 'ID',
+				'order'       => 'ASC',
 			)
 		);
-
-		$this->assertSame( 1524, $payload['venue_term_id'] );
-		$this->assertSame( 'The Royal American', $payload['venue'] );
-		$this->assertSame( '970 Morrison Dr', $payload['venueAddress'] );
-		$this->assertSame( 'Charleston', $payload['venueCity'] );
 	}
 
-	/** Blank feed fields are dropped so they never clear stored event data. */
-	public function test_event_payload_drops_blank_fields_but_keeps_the_venue_term_id(): void {
-		$payload = $this->query_args(
-			'event_payload',
-			array( 1524, 'The Royal American', array( 'title' => 'Late Show' ), array() )
-		);
-
-		$this->assertSame(
-			array(
-				'title'         => 'Late Show',
-				'venue'         => 'The Royal American',
-				'venue_term_id' => 1524,
-			),
-			$payload
-		);
+	/** Store an event recorded as coming from a source. */
+	private function sourced_event( string $source, int $feed_venue, string $status = 'publish', string $start = '+10 days' ): int {
+		$event_id = $this->create_event( array( 'post_status' => $status ), $start, array( 'venue' => $this->venue ) );
+		update_post_meta( $event_id, '_datamachine_event_source', $source );
+		update_post_meta( $event_id, '_datamachine_event_source_id', 'gone-' . $event_id );
+		if ( $feed_venue ) {
+			update_post_meta( $event_id, VenueCalendarFeedSync::META_FEED_VENUE, $feed_venue );
+		}
+		return $event_id;
 	}
 
-	public function test_failure_threshold_parks_only_after_repeated_failures(): void {
-		$this->assertGreaterThan( 1, VenueCalendarFeed::MAX_CONSECUTIVE_FAILURES );
+	public function test_new_show_waits_for_review_at_the_bound_venue(): void {
+		$result = $this->sync( $this->show( 'uid-1' ) );
+
+		$this->assertSame( 1, $result['created'] );
+		$this->assertCount( 1, $this->event_ids() );
+		$event_id = $this->event_ids()[0];
+		$this->assertSame( 'pending', get_post_status( $event_id ) );
+		$this->assertSame( 'Susto Album Release', get_post( $event_id )->post_title );
+		$this->assertSame( array( $this->venue ), wp_get_object_terms( $event_id, 'venue', array( 'fields' => 'ids' ) ), 'The binding picks the venue, not the feed location.' );
+		$this->assertSame( 'venue_calendar_feed', get_post_meta( $event_id, '_datamachine_event_source', true ) );
+		$this->assertSame( (string) $this->venue, get_post_meta( $event_id, VenueCalendarFeedSync::META_FEED_VENUE, true ) );
+		$this->assertNotSame( '', VenueCalendarFeed::get( $this->venue )['last_synced'] );
+	}
+
+	public function test_private_held_and_cancelled_entries_are_not_imported(): void {
+		$result = $this->sync(
+			$this->show( 'private', array( 'CLASS' => 'PRIVATE' ) ),
+			$this->show( 'hold', array( 'STATUS' => 'TENTATIVE' ) ),
+			$this->show( 'off', array( 'STATUS' => 'CANCELLED' ) )
+		);
+
+		$this->assertSame( 3, $result['excluded'] );
+		$this->assertSame( array(), $this->event_ids() );
+	}
+
+	public function test_a_published_show_is_updated_in_place(): void {
+		$this->sync( $this->show( 'uid-1' ) );
+		$event_id = $this->event_ids()[0];
+		wp_publish_post( $event_id );
+
+		$result = $this->sync( $this->show( 'uid-1', array( 'SUMMARY' => 'Susto Album Release Party' ) ) );
+
+		$this->assertSame( 1, $result['updated'] );
+		$this->assertSame( array( $event_id ), $this->event_ids() );
+		$this->assertSame( 'publish', get_post_status( $event_id ), 'A reviewed show does not go back to the queue.' );
+		$this->assertSame( 'Susto Album Release Party', get_post( $event_id )->post_title );
+	}
+
+	public function test_blank_feed_fields_are_not_sent_as_values(): void {
+		$sent = array();
+		add_action(
+			'wp_before_execute_ability',
+			static function ( $name, $input ) use ( &$sent ): void {
+				if ( 'data-machine-events/upsert-event' === $name ) {
+					$sent[] = $input['event'];
+				}
+			},
+			10,
+			2
+		);
+		$this->sync( $this->show( 'uid-1', array( 'DESCRIPTION' => '' ) ) );
+
+		$this->assertCount( 1, $sent );
+		$this->assertSame( $this->venue, $sent[0]['venue_term_id'] );
+		$this->assertSame( 'The Royal American', $sent[0]['venue'] );
+		$this->assertArrayNotHasKey( 'description', $sent[0] );
+		$this->assertNotContains( '', $sent[0] );
+	}
+
+	public function test_syncing_never_publishes_a_show_awaiting_review(): void {
+		$this->sync( $this->show( 'uid-1' ) );
+		$this->sync( $this->show( 'uid-1' ) );
+
+		$this->assertCount( 1, $this->event_ids() );
+		$this->assertSame( 'pending', get_post_status( $this->event_ids()[0] ) );
+	}
+
+	public function test_only_this_feeds_upcoming_published_shows_are_withdrawn(): void {
+		$other   = $this->create_term( 'venue', 'Tin Roof' );
+		$gone    = $this->sourced_event( VenueCalendarFeed::SOURCE_NAME, $this->venue );
+		$kept    = array(
+			$this->sourced_event( 'ticketmaster', 0 ),
+			$this->sourced_event( VenueCalendarFeed::SOURCE_NAME, $other ),
+			$this->sourced_event( VenueCalendarFeed::SOURCE_NAME, $this->venue, 'publish', '-10 days' ),
+			$this->sourced_event( VenueCalendarFeed::SOURCE_NAME, $this->venue, 'publish', '' ),
+			$this->create_event( array(), '+10 days', array( 'venue' => $this->venue ) ),
+		);
+		$waiting = $this->sourced_event( VenueCalendarFeed::SOURCE_NAME, $this->venue, 'pending' );
+
+		$result = $this->sync( $this->show( 'uid-1' ) );
+
+		$this->assertSame( 1, $result['cancelled'] );
+		$this->assertSame( 'draft', get_post_status( $gone ), 'A withdrawn show is kept as a draft.' );
+		$this->assertSame( array_fill( 0, 5, 'publish' ), array_map( 'get_post_status', $kept ) );
+		$this->assertSame( 'pending', get_post_status( $waiting ) );
+	}
+
+	public function test_a_listed_show_is_not_withdrawn_when_its_update_fails(): void {
+		$this->sync( $this->show( 'uid-1' ) );
+		$event_id = $this->event_ids()[0];
+		wp_publish_post( $event_id );
+		delete_term_meta( $this->venue, '_venue_timezone' );
+
+		$result = $this->sync( $this->show( 'uid-1', array( 'SUMMARY' => 'Susto Album Release Party' ) ) );
+
+		$this->assertSame( 1, $result['skipped'], 'Events cannot be published at a venue without a timezone.' );
+		$this->assertSame( 0, $result['cancelled'] );
+		$this->assertSame( 'publish', get_post_status( $event_id ) );
+	}
+
+	public function test_withdrawal_scan_is_bounded(): void {
+		$limits = array();
+		add_action(
+			'pre_get_posts',
+			static function ( WP_Query $query ) use ( &$limits ): void {
+				if ( 'publish' === $query->get( 'post_status' ) && VenueCalendarFeed::SOURCE_NAME === ( $query->get( 'meta_query' )[0]['value'] ?? '' ) ) {
+					$limits[] = $query->get( 'posts_per_page' );
+				}
+			}
+		);
+		$this->sync( $this->show( 'uid-1' ) );
+
+		$this->assertSame( array( VenueCalendarFeedSync::MAX_TRACKED_EVENTS ), $limits );
+	}
+
+	public function test_a_dead_feed_is_parked_after_repeated_failures(): void {
+		$published      = $this->sourced_event( VenueCalendarFeed::SOURCE_NAME, $this->venue );
+		$this->response = array( 500, '' );
+
+		VenueCalendarFeedSync::sync_venue( $this->venue );
+		$this->assertSame( 'active', VenueCalendarFeed::get( $this->venue )['status'], 'One failure does not park a feed.' );
+		$this->assertSame( 'The calendar feed returned HTTP 500.', VenueCalendarFeed::get( $this->venue )['last_error'] );
+
+		for ( $i = 1; $i < VenueCalendarFeed::MAX_CONSECUTIVE_FAILURES; $i++ ) {
+			VenueCalendarFeedSync::sync_venue( $this->venue );
+		}
+		$this->assertSame( 'error', VenueCalendarFeed::get( $this->venue )['status'] );
+		VenueCalendarFeedSync::sync_venue( $this->venue );
+		$this->assertSame( VenueCalendarFeed::MAX_CONSECUTIVE_FAILURES, $this->requests, 'A parked feed is not fetched.' );
+		$this->assertSame( 'publish', get_post_status( $published ), 'An unreachable feed withdraws nothing.' );
+	}
+
+	public function test_two_venues_sharing_an_entry_keep_separate_events(): void {
+		$this->sync( $this->show( 'uid-1' ) );
+		$first = $this->event_ids()[0];
+		wp_publish_post( $first );
+
+		$royal       = $this->venue;
+		$this->venue = $this->bind_venue( 'Tin Roof' );
+		$this->sync( $this->show( 'uid-1' ) );
+		$this->sync( $this->show( 'uid-1' ) );
+
+		$this->assertSame( array( $royal ), wp_get_object_terms( $first, 'venue', array( 'fields' => 'ids' ) ) );
+		$this->assertCount( 2, $this->event_ids() );
+		$this->assertSame( array( $this->venue ), wp_get_object_terms( $this->event_ids()[1], 'venue', array( 'fields' => 'ids' ) ) );
 	}
 }

@@ -7,10 +7,8 @@
 
 namespace ExtraChillEvents\Core\WhereToPlay;
 
-require_once dirname( __DIR__, 3 ) . '/inc/core/WhereToPlay/WhereToPlayRanker.php';
-
 /** Ranking order, small-room weighting, big-room cap and act order. */
-final class WhereToPlayRankerTest extends \BookingTestCase {
+final class WhereToPlayRankerTest extends \WP_UnitTestCase {
 
 	public function test_signal_order_is_cobill_then_shared_venue_then_genre(): void {
 		$cobill = WhereToPlayRanker::bill_weight( array( 'cobill' => true ) );

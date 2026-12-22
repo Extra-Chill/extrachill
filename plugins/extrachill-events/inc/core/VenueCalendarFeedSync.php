@@ -193,14 +193,16 @@ class VenueCalendarFeedSync {
 				continue;
 			}
 
+			$identity = self::source_id( $venue_term_id, $identity );
+			// Still in the feed even if this write fails, so never withdrawn as absent.
+			$seen[] = $identity;
+
 			$outcome = self::upsert_event( $venue_term_id, $term->name, $event, $identity );
 
 			if ( is_wp_error( $outcome ) ) {
 				++$result['skipped'];
 				continue;
 			}
-
-			$seen[] = $identity;
 
 			if ( isset( $result[ $outcome ] ) ) {
 				++$result[ $outcome ];
@@ -381,6 +383,41 @@ class VenueCalendarFeedSync {
 		}
 
 		return 'no_change' === $action ? 'unchanged' : 'updated';
+	}
+
+	/**
+	 * Source ID to store for one feed occurrence.
+	 *
+	 * Upsert matches on source name and ID alone, so two venues bound to one
+	 * calendar would otherwise move a single event back and forth. The first
+	 * venue keeps the bare identity; any other venue gets its own.
+	 *
+	 * @param int    $venue_term_id Venue term ID.
+	 * @param string $identity      Stable occurrence identity.
+	 * @return string Source ID unique to this venue's feed.
+	 */
+	private static function source_id( int $venue_term_id, string $identity ): string {
+		$scoped = $identity . '@venue-' . $venue_term_id;
+		$query  = self::owned_event_query( $venue_term_id, $identity );
+
+		$query['post_status']            = array( 'publish', 'future', 'draft', 'pending', 'private', 'trash' );
+		$query['numberposts']            = -1;
+		$query['meta_query'][1]['value'] = array( $identity, $scoped );
+		unset( $query['meta_query'][2] );
+
+		$source_id = $identity;
+		foreach ( get_posts( $query ) as $post ) {
+			$post_id = (int) ( is_object( $post ) ? $post->ID : $post );
+			$owner   = absint( get_post_meta( $post_id, self::META_FEED_VENUE, true ) );
+			if ( $owner === $venue_term_id ) {
+				return (string) get_post_meta( $post_id, '_datamachine_event_source_id', true );
+			}
+			if ( $owner ) {
+				$source_id = $scoped;
+			}
+		}
+
+		return $source_id;
 	}
 
 	/**

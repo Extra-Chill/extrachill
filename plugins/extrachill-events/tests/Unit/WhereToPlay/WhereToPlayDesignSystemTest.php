@@ -11,10 +11,8 @@
  * @package ExtraChillEvents
  */
 
-use PHPUnit\Framework\TestCase;
-
 /** Where-to-play class vocabulary (extrachill#2251). */
-final class WhereToPlayDesignSystemTest extends TestCase {
+final class WhereToPlayDesignSystemTest extends WP_UnitTestCase {
 
 	private const SOURCES = array(
 		'inc/templates/where-to-play.php',
@@ -80,11 +78,7 @@ final class WhereToPlayDesignSystemTest extends TestCase {
 	}
 
 	public function test_pinned_classes_exist_in_the_theme_stylesheet(): void {
-		$stylesheet = dirname( __DIR__, 5 ) . '/themes/extrachill/style.css';
-		if ( ! is_readable( $stylesheet ) ) {
-			$this->markTestSkipped( 'Theme stylesheet is not available outside the monorepo.' );
-		}
-		$css = (string) file_get_contents( $stylesheet ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level read of the theme stylesheet.
+		$css = (string) file_get_contents( WP_PLUGIN_DIR . '/extrachill-theme/style.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level read of the theme stylesheet.
 
 		foreach ( self::THEME_CLASSES as $class ) {
 			$this->assertMatchesRegularExpression( '/\.' . preg_quote( $class, '/' ) . '(?![\w-])/', $css, $class . ' is not defined in themes/extrachill/style.css.' );

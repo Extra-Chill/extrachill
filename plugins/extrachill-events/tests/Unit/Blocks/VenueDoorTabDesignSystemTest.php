@@ -13,10 +13,8 @@
  * @package ExtraChillEvents
  */
 
-use PHPUnit\Framework\TestCase;
-
 /** Door tab class vocabulary (extrachill#2174). */
-final class VenueDoorTabDesignSystemTest extends TestCase {
+final class VenueDoorTabDesignSystemTest extends WP_UnitTestCase {
 
 	private const SOURCE = 'blocks/venue-settings/src/door-tab.js';
 
@@ -94,11 +92,7 @@ final class VenueDoorTabDesignSystemTest extends TestCase {
 	}
 
 	public function test_pinned_classes_exist_in_theme_stylesheet(): void {
-		$theme_css = dirname( __DIR__, 5 ) . '/themes/extrachill/style.css';
-		if ( ! is_readable( $theme_css ) ) {
-			$this->markTestSkipped( 'Theme stylesheet not available in this checkout.' );
-		}
-		$css = (string) file_get_contents( $theme_css ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level read of a local theme file.
+		$css = (string) file_get_contents( WP_PLUGIN_DIR . '/extrachill-theme/style.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level read of a local theme file.
 
 		foreach ( self::THEME_CLASSES as $class ) {
 			$this->assertMatchesRegularExpression( '/\\.' . preg_quote( $class, '/' ) . '(?![a-z0-9_-])[^{]*\\{/', $css, "theme style.css has no rule for .{$class}" );

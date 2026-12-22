@@ -13,7 +13,15 @@ require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
 /** Verifies public upcoming counts always reflect the current event inventory. */
 final class EventsUpcomingCountsTest extends WP_UnitTestCase {
-	use EventsSiteFixtures;
+	use EventsSiteFixtures {
+		set_up as private enter_events_site;
+	}
+
+	/** Count artists even when the sandbox loads this plugin before Data Machine Events. */
+	public function set_up(): void {
+		$this->enter_events_site();
+		extrachill_events_init_music_ingestion();
+	}
 
 	/**
 	 * Every supported bulk request must read through to current inventory.

@@ -778,14 +778,10 @@ class WhereToPlayService {
 	 * @param array $event_data Bounded, privacy-safe payload.
 	 */
 	public static function default_tracker( array $event_data ): void {
-		if ( ! defined( 'EC_ANALYTICS_EVENT_BOOKING_INTEL_LOOKUP' ) || ! function_exists( 'wp_get_ability' ) ) {
+		if ( ! defined( 'EC_ANALYTICS_EVENT_BOOKING_INTEL_LOOKUP' ) || ! function_exists( 'wp_has_ability' ) || ! wp_has_ability( 'extrachill/track-analytics-event' ) ) {
 			return;
 		}
-		$ability = wp_get_ability( 'extrachill/track-analytics-event' );
-		if ( ! $ability ) {
-			return;
-		}
-		$ability->execute(
+		wp_get_ability( 'extrachill/track-analytics-event' )->execute(
 			array(
 				'event_type' => constant( 'EC_ANALYTICS_EVENT_BOOKING_INTEL_LOOKUP' ),
 				'event_data' => $event_data,

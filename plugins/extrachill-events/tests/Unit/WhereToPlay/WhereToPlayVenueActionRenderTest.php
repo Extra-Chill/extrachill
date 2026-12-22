@@ -5,35 +5,8 @@
  * @package ExtraChillEvents\Tests
  */
 
-// phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed
-
-if ( ! function_exists( 'esc_url' ) ) {
-	/** Test double. */
-	function esc_url( $url ) {
-		return htmlspecialchars( (string) $url, ENT_QUOTES );
-	}
-}
-if ( ! function_exists( 'esc_html' ) ) {
-	/** Test double. */
-	function esc_html( $text ) {
-		return htmlspecialchars( (string) $text, ENT_QUOTES );
-	}
-}
-if ( ! function_exists( 'esc_attr' ) ) {
-	/** Test double. */
-	function esc_attr( $text ) {
-		return htmlspecialchars( (string) $text, ENT_QUOTES );
-	}
-}
-if ( ! function_exists( 'esc_html_e' ) ) {
-	/** Test double. */
-	function esc_html_e( $text, $domain = 'default' ) {
-		echo htmlspecialchars( (string) $text, ENT_QUOTES ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped -- Escaped test double.
-	}
-}
-
 /** The action partial renders inquiry, contact and claim rows. */
-final class WhereToPlayVenueActionRenderTest extends BookingTestCase {
+final class WhereToPlayVenueActionRenderTest extends WP_UnitTestCase {
 
 	private function render( array $action, int $venue_id = 42 ): DOMXPath {
 		$ec_wtp_venue = array(

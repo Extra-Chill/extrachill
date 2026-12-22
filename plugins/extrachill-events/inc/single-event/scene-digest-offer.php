@@ -97,6 +97,9 @@ function extrachill_events_record_digest_subscription( $user_id, $entity ): bool
 	if ( ! is_array( $entity ) || ( $entity['entity_type'] ?? '' ) !== 'local_scene_digest' || ! defined( 'EC_ANALYTICS_EVENT_LOCAL_SCENE_DIGEST_SUBSCRIBED' ) || ! function_exists( 'wp_get_ability' ) ) {
 		return false;
 	}
+	if ( function_exists( 'wp_has_ability' ) && ! wp_has_ability( 'extrachill/track-analytics-event' ) ) {
+		return false;
+	}
 
 	$ability = wp_get_ability( 'extrachill/track-analytics-event' );
 	if ( ! $ability ) {
