@@ -28,6 +28,7 @@ php scripts/check-user-docs-voice.php ../extrachill-events/docs/user
 
 - `inc/abilities/publish-plugin-docs.php` discovers installed help and publishes pages.
 - `inc/core/mdi-layout.php` maps installed sources, visibility, hierarchy and internal links for MDI.
+- `inc/core/heading-ids.php` adds GitHub-style ids to article headings at render time, so `[Setup](#setup)` and `other-article.md#section` links work.
 - `inc/abilities/adopt-mdi-pages.php` adopts existing pages using metadata only (dry-run by default; `apply: true` to write).
 - `inc/core/platform-map.php` reads parent-page identities from the platform map.
 - `inc/core/sync-cleanup.php` performs one-shot cleanup of old scheduled jobs and page metadata; it does not publish documentation.
