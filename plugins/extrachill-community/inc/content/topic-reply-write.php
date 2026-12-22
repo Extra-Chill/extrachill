@@ -18,7 +18,7 @@ defined( 'ABSPATH' ) || exit;
  * @return bool
  */
 function extrachill_community_is_wp_cli_request() {
-	// The standalone regression defines WP_CLI midway through one process to test both contexts.
+	// The standalone WP-CLI test defines this constant as true.
 	// @phpstan-ignore-next-line booleanAnd.rightAlwaysTrue
 	return defined( 'WP_CLI' ) && (bool) constant( 'WP_CLI' );
 }

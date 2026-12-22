@@ -526,6 +526,8 @@ function extrachill_render_recent_feed($feed, $empty_notice = '') {
 	$previous_reply_id = isset($bbp->current_reply_id) ? $bbp->current_reply_id : 0;
 	$previous_topic_id = isset($bbp->current_topic_id) ? $bbp->current_topic_id : 0;
 	$previous_forum_id = isset($bbp->current_forum_id) ? $bbp->current_forum_id : 0;
+	$reply_query       = $bbp->reply_query;
+	$topic_query       = $bbp->topic_query;
 	?>
 	<div id="bbpress-forums" class="bbpress-wrapper">
 		<ul class="forums bbp-replies">
@@ -578,7 +580,18 @@ function extrachill_render_recent_feed($feed, $empty_notice = '') {
 					$bbp->current_topic_id = $topic_id;
 					$bbp->current_forum_id = $topic_id ? bbp_get_topic_forum_id($topic_id) : 0;
 
+					// Outside a single topic, bbPress only knows the card's reply and topic from its loops.
+					$bbp->reply_query              = new WP_Query();
+					$bbp->reply_query->post        = $post;
+					$bbp->reply_query->in_the_loop = true;
+					$bbp->topic_query              = new WP_Query();
+					$bbp->topic_query->post        = get_post( $topic_id );
+					$bbp->topic_query->in_the_loop = true;
+
 					bbp_get_template_part('loop', 'single-reply-card');
+
+					$bbp->reply_query = $reply_query;
+					$bbp->topic_query = $topic_query;
 
 					$bbp->current_reply_id = 0;
 					$bbp->current_topic_id = 0;

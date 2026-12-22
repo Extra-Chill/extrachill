@@ -102,7 +102,7 @@ function extrachill_community_display_network_comments_for_user( $community_user
 			set_query_var( 'comment_data', $comment );
 			set_query_var( 'is_main_site_comment', true );
 
-			locate_template( 'bbpress/loop-single-blog-comment-card.php', true, false );
+			bbp_get_template_part( 'loop', 'single-blog-comment-card' );
 		}
 		?>
 	</div>
