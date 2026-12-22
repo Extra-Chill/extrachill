@@ -11,6 +11,7 @@ use ArrayObject;
 use DataMachine\Core\Database\Flows\Flows;
 use DataMachine\Core\Database\Pipelines\Pipelines;
 use DataMachineEvents\Core\EventDatesTable;
+use ExtraChillEvents\Core\BookingSchema;
 use ExtraChill\Users\Teams\TeamMembershipRepository;
 
 /** Runs a WP_UnitTestCase on the Events site with real events, terms and team rows. */
@@ -37,6 +38,24 @@ trait EventsSiteFixtures {
 		$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', EventDatesTable::table_name() ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Disposable integration schema.
 		restore_current_blog();
 		parent::tear_down_after_class();
+	}
+
+	/** Install the booking tables: publishing an event at a venue checks them for conflicts and is refused when it cannot. */
+	private static function install_booking_tables(): void {
+		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
+		BookingSchema::install();
+		restore_current_blog();
+	}
+
+	/** Drop the booking tables. */
+	private static function drop_booking_tables(): void {
+		global $wpdb;
+		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
+		foreach ( $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( str_replace( 'bookings', '', BookingSchema::bookings_table() ) ) . '%' ) ) as $table ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Disposable integration schema.
+			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Disposable integration schema.
+		}
+		delete_option( BookingSchema::VERSION_OPTION );
+		restore_current_blog();
 	}
 
 	/**
@@ -90,10 +109,12 @@ trait EventsSiteFixtures {
 	 *
 	 * Their providers choose tables when constructed, which the sandbox does on the main site,
 	 * and Data Machine registers each provider only once. Swap in providers built here.
+	 *
+	 * @param string[] $names Abilities to rebind.
 	 */
-	private function bind_workflow_abilities(): void {
+	private function bind_workflow_abilities( array $names = array( 'datamachine/create-pipeline', 'datamachine/delete-pipeline', 'datamachine/create-flow' ) ): void {
 		$property = new \ReflectionProperty( \WP_Ability::class, 'execute_callback' );
-		foreach ( array( 'datamachine/create-pipeline', 'datamachine/delete-pipeline', 'datamachine/create-flow' ) as $name ) {
+		foreach ( $names as $name ) {
 			$ability  = wp_get_ability( $name );
 			$callback = $property->getValue( $ability );
 			$this->assertIsArray( $callback, "$name must run on a provider object." );
@@ -186,9 +207,9 @@ trait EventsSiteFixtures {
 	/**
 	 * Register an ability owned by a plugin this sandbox does not run, recording every input it receives.
 	 *
-	 * The test unregisters it in its own teardown.
+	 * The test unregisters it in its own teardown. Without a callback it returns the call count.
 	 */
-	private function record_ability( string $name ): ArrayObject {
+	private function record_ability( string $name, ?callable $callback = null ): ArrayObject {
 		global $wp_current_filter;
 		$calls               = new ArrayObject();
 		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Registration is only allowed during this action.
@@ -199,9 +220,9 @@ trait EventsSiteFixtures {
 				'description'         => 'Records calls for a test.',
 				'category'            => 'extrachill-events',
 				'input_schema'        => array( 'type' => 'object' ),
-				'execute_callback'    => static function ( $input ) use ( $calls ): int {
+				'execute_callback'    => static function ( $input ) use ( $calls, $callback ) {
 					$calls->append( $input );
-					return count( $calls );
+					return $callback ? $callback( $input ) : count( $calls );
 				},
 				'permission_callback' => '__return_true',
 			)

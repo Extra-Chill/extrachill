@@ -9,7 +9,6 @@ use AgentsAPI\AI\WP_Agent_Execution_Principal;
 use DataMachineEvents\Core\EventDatesTable;
 use DataMachineEvents\Core\EventOwnership;
 use ExtraChillEvents\Abilities\ManagedEventAbilities;
-use ExtraChillEvents\Core\BookingSchema;
 use ExtraChillEvents\Core\ManagedEventFinder;
 use ExtraChillEvents\Tests\Support\GuestListFixtures;
 
@@ -47,20 +46,12 @@ final class ManagedEventAbilitiesTest extends WP_UnitTestCase {
 	/** Install the booking schema too: an event update checks it for conflicts and is refused when it cannot. */
 	public static function wpSetUpBeforeClass(): void {
 		self::install_guest_list_schema();
-		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
-		BookingSchema::install();
-		restore_current_blog();
+		self::install_booking_tables();
 	}
 
 	public static function wpTearDownAfterClass(): void {
-		global $wpdb;
 		self::drop_guest_list_schema();
-		switch_to_blog( (int) ec_get_blog_id( 'events' ) );
-		foreach ( $wpdb->get_col( $wpdb->prepare( 'SHOW TABLES LIKE %s', $wpdb->esc_like( str_replace( 'bookings', '', BookingSchema::bookings_table() ) ) . '%' ) ) as $table ) { // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Disposable integration schema.
-			$wpdb->query( $wpdb->prepare( 'DROP TABLE IF EXISTS %i', $table ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Disposable integration schema.
-		}
-		delete_option( BookingSchema::VERSION_OPTION );
-		restore_current_blog();
+		self::drop_booking_tables();
 	}
 
 	public function set_up(): void {

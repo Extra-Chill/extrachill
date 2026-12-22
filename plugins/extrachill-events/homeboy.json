@@ -109,28 +109,8 @@
             "runtime": "host"
           },
           {
-            "name": "submission-venue-unit",
-            "config": "phpunit-submission-venue-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "event-submission-approval-unit",
-            "config": "phpunit-event-submission-approval-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "event-submission-auto-review-unit",
-            "config": "phpunit-event-submission-auto-review-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "qualify-v2-unit",
             "config": "phpunit-qualify-v2-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "event-source-intake-unit",
-            "config": "phpunit-event-source-intake-unit.xml.dist",
             "runtime": "host"
           },
           {

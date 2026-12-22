@@ -5,391 +5,253 @@
  * @package ExtraChillEvents\Tests
  */
 
-// phpcs:disable -- Isolated pure-unit fixtures intentionally declare WordPress doubles.
-
-require_once dirname( __DIR__, 3 ) . '/inc/core/ArtistUrlSubmissionsTable.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/VenueExpansionRunner.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/FlowLocationGuard.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/VenueAddAbilities.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/ArtistUrlImportAbilities.php';
-
+use DataMachine\Core\Database\Flows\Flows;
+use DataMachine\Core\Database\Pipelines\Pipelines;
 use ExtraChillEvents\Abilities\ArtistUrlImportAbilities;
 use ExtraChillEvents\Abilities\VenueAddAbilities;
 use ExtraChillEvents\Abilities\VenueQualificationAbilities;
 use ExtraChillEvents\Core\ArtistUrlSubmissionsTable;
 use ExtraChillEvents\Core\VenueExpansionRunner;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-if ( ! defined( 'ARRAY_A' ) ) {
-	define( 'ARRAY_A', 'ARRAY_A' );
-}
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
-if ( ! class_exists( 'WP_Term' ) ) {
-	class WP_Term {
-		public int $term_id;
-		public string $name;
-		public int $parent = 0;
-
-		public function __construct( int $term_id, string $name, int $parent = 0 ) {
-			$this->term_id = $term_id;
-			$this->name    = $name;
-			$this->parent  = $parent;
-		}
-	}
-}
-
-if ( ! class_exists( 'DataMachine\Core\Selection\SelectionMode' ) ) {
-	class EventSourceSelectionMode {
-		public const AI_DECIDES = 'ai_decides';
-		public const SKIP = 'skip';
-	}
-	class_alias( EventSourceSelectionMode::class, 'DataMachine\Core\Selection\SelectionMode' );
-}
-
-if ( ! function_exists( 'taxonomy_exists' ) ) {
-	function taxonomy_exists( $taxonomy ) {
-		return in_array( $taxonomy, array( 'artist', 'venue', 'location' ), true );
-	}
-}
-
-if ( ! function_exists( 'remove_accents' ) ) {
-	function remove_accents( $text ) {
-		return $text;
-	}
-}
-
-if ( ! function_exists( 'sanitize_title' ) ) {
-	function sanitize_title( $title ) {
-		return strtolower( trim( preg_replace( '/[^a-z0-9]+/i', '-', $title ), '-' ) );
-	}
-}
-
-if ( ! function_exists( 'sanitize_key' ) ) {
-	function sanitize_key( $key ) {
-		return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $key ) );
-	}
-}
-
-if ( ! function_exists( 'sanitize_email' ) ) {
-	function sanitize_email( $email ) {
-		return (string) $email;
-	}
-}
-
-if ( ! function_exists( 'get_term_by' ) ) {
-	function get_term_by( $field, $value, $taxonomy ) {
-		$key = $taxonomy . ':' . strtolower( (string) $value );
-		return $GLOBALS['event_source_terms'][ $key ] ?? false;
-	}
-}
-
-if ( ! function_exists( 'get_term' ) ) {
-	function get_term( $term_id, $taxonomy = '' ) {
-		return $GLOBALS['event_source_term_ids'][ $taxonomy . ':' . (int) $term_id ] ?? null;
-	}
-}
-
-if ( ! function_exists( 'get_terms' ) ) {
-	function get_terms( $args = array() ) {
-		if ( 'location' === ( $args['taxonomy'] ?? '' ) ) {
-			$terms = array_values( array_filter( $GLOBALS['event_source_term_ids'], static fn( $term, $key ) => str_starts_with( $key, 'location:' ), ARRAY_FILTER_USE_BOTH ) );
-			if ( isset( $args['name'] ) ) {
-				$terms = array_values( array_filter( $terms, static fn( $term ) => 0 === strcasecmp( $term->name, (string) $args['name'] ) ) );
-			}
-			return isset( $args['number'] ) && (int) $args['number'] > 0 ? array_slice( $terms, 0, (int) $args['number'] ) : $terms;
-		}
-		$terms = array();
-		foreach ( $GLOBALS['event_source_term_ids'] as $key => $term ) {
-			if ( str_starts_with( $key, 'artist:' ) ) {
-				$terms[ $term->term_id ] = $term->name;
-			}
-		}
-		return $terms;
-	}
-}
-
-if ( ! function_exists( 'get_term_meta' ) ) {
-	function get_term_meta( $term_id, $key ) {
-		return $GLOBALS['event_source_term_meta'][ (int) $term_id ][ $key ] ?? '';
-	}
-}
-
-if ( ! function_exists( 'update_term_meta' ) ) {
-	function update_term_meta( $term_id, $key, $value ) {
-		$GLOBALS['event_source_term_meta'][ (int) $term_id ][ $key ] = $value;
-		return true;
-	}
-}
-
-if ( ! function_exists( 'data_machine_events_get_venue_data' ) ) {
-	function data_machine_events_get_venue_data( int $term_id ): ?array {
-		return $GLOBALS['event_source_venue_data'][ $term_id ] ?? null;
-	}
-}
-
-if ( ! function_exists( 'wp_strip_all_tags' ) ) {
-	function wp_strip_all_tags( $text ) {
-		return strip_tags( $text );
-	}
-}
-
-if ( ! function_exists( 'get_current_user_id' ) ) {
-	function get_current_user_id(): int {
-		return 7;
-	}
-}
-
-if ( ! function_exists( '_n' ) ) {
-	function _n( $single, $plural, $number ) {
-		return 1 === (int) $number ? $single : $plural;
-	}
-}
-
-if ( ! function_exists( 'user_can' ) ) {
-	function user_can( $user_id, $capability ) {
-		return ! empty( $GLOBALS['ec_artist_test']['user_caps'][ (int) $user_id ][ $capability ] );
-	}
-}
-
-if ( ! function_exists( 'wp_get_current_user' ) ) {
-	function wp_get_current_user() {
-		return $GLOBALS['event_source_current_user'] ?? (object) array( 'user_email' => 'person@example.test', 'display_name' => 'Person', 'user_login' => 'person' );
-	}
-}
-
-if ( ! function_exists( 'delete_transient' ) ) {
-	function delete_transient() {}
-}
-
-if ( ! function_exists( 'get_term_link' ) ) {
-	function get_term_link( $term_id, $taxonomy ) {
-		return 'https://events.test/' . $taxonomy . '/' . $term_id;
-	}
-}
-
-if ( ! function_exists( 'home_url' ) ) {
-	function home_url( $path = '' ) {
-		return 'https://events.test' . $path;
-	}
-}
-
-if ( ! function_exists( 'get_option' ) ) {
-	function get_option( $name, $default = false ) {
-		return 'admin_email' === $name ? '' : $default;
-	}
-}
-
-if ( ! function_exists( 'is_email' ) ) {
-	function is_email( $email ) {
-		return false !== filter_var( $email, FILTER_VALIDATE_EMAIL ) ? $email : false;
-	}
-}
-
-if ( ! function_exists( 'wp_mail' ) ) {
-	function wp_mail() {
-		return true;
-	}
-}
-
-if ( ! function_exists( 'get_bloginfo' ) ) {
-	function get_bloginfo() {
-		return 'Events Test';
-	}
-}
-
-if ( ! function_exists( 'get_userdata' ) ) {
-	function get_userdata( $user_id ) {
-		return 0 < (int) $user_id ? (object) array( 'ID' => (int) $user_id ) : false;
-	}
-}
-
-// Same globals as ArtistUrlImportNotificationTest so either definition serves both.
-if ( ! function_exists( 'ec_users_notify_with_receipts' ) ) {
-	function ec_users_notify_with_receipts( $user_ids, array $data ) {
-		$GLOBALS['artist_import_notification_calls'][] = compact( 'user_ids', 'data' );
-		return $GLOBALS['artist_import_notification_receipt'] ?? array( 'requested' => 1, 'inserted' => 1, 'existing' => 0, 'failed' => 0, 'recipients' => array() );
-	}
-}
-
-if ( ! function_exists( 'wp_register_ability' ) ) {
-	function wp_register_ability( $name, $definition ) {
-		$GLOBALS['event_source_registered_abilities'][ $name ] = $definition;
-	}
-}
-
-if ( ! function_exists( 'extrachill_track_analytics_event' ) ) {
-	function extrachill_track_analytics_event( $event_type, $event_data ) {
-		$GLOBALS['event_source_analytics'][] = array( $event_type, $event_data );
-		return count( $GLOBALS['event_source_analytics'] );
-	}
-}
-
-// HTTP doubles for the homepage fetch qualification performs (#1427).
-if ( ! function_exists( 'wp_remote_get' ) ) {
-	function wp_remote_get( $url, $args = array() ) {
-		$GLOBALS['event_source_http_calls'][] = $url;
-		$page = $GLOBALS['event_source_http'][ $url ] ?? array( 'code' => 404, 'body' => '' );
-		return array( 'response' => array( 'code' => $page['code'] ), 'body' => $page['body'], 'headers' => array() );
-	}
-}
-
-if ( ! function_exists( 'wp_remote_retrieve_response_code' ) ) {
-	function wp_remote_retrieve_response_code( $response ) {
-		return $response['response']['code'] ?? '';
-	}
-}
-
-if ( ! function_exists( 'wp_remote_retrieve_body' ) ) {
-	function wp_remote_retrieve_body( $response ) {
-		return $response['body'] ?? '';
-	}
-}
-
-if ( ! function_exists( 'wp_remote_retrieve_header' ) ) {
-	function wp_remote_retrieve_header( $response, $header ) {
-		return $response['headers'][ $header ] ?? '';
-	}
-}
-
-if ( ! function_exists( 'untrailingslashit' ) ) {
-	function untrailingslashit( $value ) {
-		return rtrim( (string) $value, '/\\' );
-	}
-}
-
-final class EventSourceWpdb {
-	public string $base_prefix = 'wp_';
-	public string $prefix = 'wp_';
-	public string $term_relationships = 'wp_term_relationships';
-	public string $term_taxonomy = 'wp_term_taxonomy';
-	/** @var array<int, int> Location term carried by each venue's events. */
-	public array $venue_locations = array();
-	public array $submissions = array();
-	public array $pipelines = array();
-	public array $flows = array();
-	public array $updates = array();
-	public int $insert_id = 0;
-
-	public function prepare( $query, ...$args ) {
-		return array( 'query' => $query, 'args' => $args );
-	}
-
-	public function get_row( $prepared, $format = null ) {
-		$query = is_array( $prepared ) ? $prepared['query'] : $prepared;
-		$args  = is_array( $prepared ) ? $prepared['args'] : array();
-		if ( str_contains( $query, 'artist_url_submissions' ) ) {
-			if ( str_contains( $query, 'url_hash' ) ) {
-				foreach ( $this->submissions as $row ) {
-					if ( $row['url_hash'] === ( $args[0] ?? '' ) ) {
-						return $row;
-					}
-				}
-			} else {
-				return $this->submissions[ (int) ( $args[0] ?? 0 ) ] ?? null;
-			}
-		}
-		if ( str_contains( $query, 'datamachine_pipelines' ) ) {
-			return $this->pipelines[ (int) ( $args[0] ?? 0 ) ] ?? null;
-		}
-		return null;
-	}
-
-	public function get_var( $prepared ) {
-		return $this->venue_locations[ (int) ( $prepared['args'][0] ?? 0 ) ] ?? null;
-	}
-
-	public function get_results( $prepared, $format = null ): array {
-		$query = is_array( $prepared ) ? $prepared['query'] : $prepared;
-		$args  = is_array( $prepared ) ? $prepared['args'] : array();
-		if ( str_contains( $query, 'artist_url_submissions' ) ) {
-			return array_values( $this->submissions );
-		}
-		if ( str_contains( $query, 'datamachine_flows' ) ) {
-			if ( str_contains( $query, 'universal_web_scraper' ) ) {
-				return $this->flows;
-			}
-			$pipeline_id = (int) ( $args[0] ?? 0 );
-			return array_values( array_filter( $this->flows, static fn( $row ) => (int) $row['pipeline_id'] === $pipeline_id ) );
-		}
-		if ( str_contains( $query, 'datamachine_pipelines' ) ) {
-			return array_values( array_filter( $this->pipelines, static fn( $row ) => str_ends_with( $row['pipeline_name'], 'Events' ) ) );
-		}
-		return array();
-	}
-
-	public function insert( $table, array $row ) {
-		$this->insert_id                = count( $this->submissions ) + 1;
-		$row['id']                      = $this->insert_id;
-		$this->submissions[ $this->insert_id ] = $row;
-		return 1;
-	}
-
-	public function update( $table, array $data, array $where ) {
-		$id = (int) $where['id'];
-		$this->updates[] = compact( 'table', 'data', 'where' );
-		$this->submissions[ $id ] = array_merge( $this->submissions[ $id ] ?? array( 'id' => $id ), $data );
-		return 1;
-	}
-}
-
-final class EventSourceAbilityDouble {
-	public array $calls = array();
-	private $result;
-	private string $name;
-
-	public function __construct( $result, string $name = '' ) {
-		$this->result = $result;
-		$this->name   = $name;
-	}
-
-	public function get_name(): string {
-		return $this->name;
-	}
-	public function get_input_schema(): array {
-		return array();
-	}
-
-	public function execute( array $input ) {
-		$this->calls[] = $input;
-		return is_callable( $this->result ) ? ( $this->result )( $input ) : $this->result;
-	}
-}
-
+/** Answers the production admission seam with queued qualifications. */
 class TestableEventSourceIntake extends ArtistUrlImportAbilities {
+	/** @var array Qualifications returned in order. */
 	public array $qualifications = array();
 
+	/**
+	 * Return the next queued qualification.
+	 *
+	 * @param string $url Submitted URL.
+	 */
 	protected function qualifyForAdmission( string $url ) {
 		$result = array_shift( $this->qualifications );
 		return is_callable( $result ) ? $result( $url ) : $result;
 	}
 }
 
-final class EventSourceIntakeTest extends BookingTestCase {
-	private ArtistUrlImportAbilities $intake;
-	private EventSourceWpdb $wpdb;
+/** Classifies, records and approves event sources with real terms, users, submissions, pipelines and flows. */
+final class EventSourceIntakeTest extends WP_UnitTestCase {
+	use EventsSiteFixtures {
+		set_up as private enter_events_site;
+		tear_down as private leave_events_site;
+	}
 
-	protected function setUp(): void {
-		parent::setUp();
-		$GLOBALS['event_source_terms'] = array(
-			'venue:the room'  => new WP_Term( 41, 'The Room' ),
-			'artist:the band' => new WP_Term( 72, 'The Band' ),
-			'artist:other artist' => new WP_Term( 73, 'Other Artist' ),
+	private const SCRAPER     = 'data-machine-events/test-event-scraper';
+	private const LISTING_URL = 'https://mosplaceradio.com/bandschedules';
+
+	/**
+	 * Data Machine owner contracts production calls that the pinned Data Machine does not register.
+	 * They are registered here over the real pipeline and flow tables.
+	 */
+	private const CONFIGURATION_ABILITIES = array( 'datamachine/get-pipeline-configuration', 'datamachine/update-step-configuration' );
+
+	private ArtistUrlImportAbilities $intake;
+	private int $venue_id;
+	private int $band_id;
+	private int $location_id;
+	private int $user_id;
+
+	/** @var array<string,string> Page bodies by URL; every other request is refused. */
+	private array $pages = array();
+
+	/** @var string[] Requested URLs. */
+	private array $requests = array();
+
+	/** @var array<int,array> Submission rows as first stored. */
+	private array $stored = array();
+
+	/** @var WP_Ability|null Data Machine Events' own scraper ability while a test replaces it. */
+	private ?WP_Ability $scraper = null;
+
+	/** @var ArrayObject|null Inputs sent to datamachine/update-step-configuration. */
+	private ?ArrayObject $step_updates = null;
+
+	/** Install the network tables outside the per-test transaction. */
+	public static function wpSetUpBeforeClass(): void {
+		// The sandbox mounts extrachill-analytics without activating it; load only its event log.
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/database/events-db.php';
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/core/events.php';
+		extrachill_analytics_events_create_table();
+		ArtistUrlSubmissionsTable::maybe_install();
+	}
+
+	/** Enter the Events site as a logged-in member with a known venue, artists and city. */
+	public function set_up(): void {
+		$this->enter_events_site();
+		add_filter( 'pre_http_request', array( $this, 'answer_request' ), 10, 3 );
+		add_filter( 'pre_wp_mail', '__return_true' );
+		$this->venue_id = $this->create_term( 'venue', 'The Room' );
+		update_term_meta( $this->venue_id, '_venue_website', 'https://venue.test' );
+		$this->band_id = $this->create_term( 'artist', 'The Band' );
+		$this->create_term( 'artist', 'Other Artist' );
+		$this->location_id = $this->create_term( 'location', 'Charleston' );
+		$this->user_id     = $this->create_user();
+		wp_set_current_user( $this->user_id );
+		$this->intake = new ArtistUrlImportAbilities();
+	}
+
+	/** Remove the abilities this test registered. */
+	public function tear_down(): void {
+		if ( null !== $this->step_updates ) {
+			array_map( 'wp_unregister_ability', self::CONFIGURATION_ABILITIES );
+			$this->step_updates = null;
+		}
+		if ( null !== $this->scraper ) {
+			$abilities                   = new ReflectionProperty( WP_Abilities_Registry::class, 'registered_abilities' );
+			$registered                  = $abilities->getValue( WP_Abilities_Registry::get_instance() );
+			$registered[ self::SCRAPER ] = $this->scraper;
+			$abilities->setValue( WP_Abilities_Registry::get_instance(), $registered );
+			$this->scraper = null;
+		}
+		$this->leave_events_site();
+	}
+
+	/**
+	 * Serve a stored page or refuse the request.
+	 *
+	 * @param mixed  $response Short-circuit value.
+	 * @param array  $args     Request arguments.
+	 * @param string $url      Requested URL.
+	 */
+	public function answer_request( $response, array $args, string $url ) {
+		unset( $response, $args );
+		$this->requests[] = $url;
+		if ( ! isset( $this->pages[ $url ] ) ) {
+			return new WP_Error( 'http_blocked', 'Network disabled.' );
+		}
+		return array(
+			'response' => array(
+				'code'    => 200,
+				'message' => 'OK',
+			),
+			'headers'  => array(),
+			'cookies'  => array(),
+			'body'     => $this->pages[ $url ],
 		);
-		$GLOBALS['event_source_term_ids'] = array(
-			'venue:41'   => $GLOBALS['event_source_terms']['venue:the room'],
-			'artist:72'  => $GLOBALS['event_source_terms']['artist:the band'],
-			'artist:73'  => $GLOBALS['event_source_terms']['artist:other artist'],
-			'location:10'=> new WP_Term( 10, 'Charleston' ),
+	}
+
+	/** Make the submitting member events staff. */
+	private function make_staff(): void {
+		wp_get_current_user()->add_cap( 'access_events_admin' );
+	}
+
+	/** Build an intake whose admission seam answers with these qualifications in order. */
+	private function intake_with( ...$qualifications ): TestableEventSourceIntake {
+		$intake                 = new TestableEventSourceIntake();
+		$intake->qualifications = $qualifications;
+		return $intake;
+	}
+
+	/** Let approval create real pipelines, flows and jobs. */
+	private function bind_approval_workflow(): void {
+		$this->bind_workflow_abilities( array( 'datamachine/create-pipeline', 'datamachine/create-flow', 'datamachine/run-flow' ) );
+		foreach ( self::CONFIGURATION_ABILITIES as $name ) {
+			$this->assertFalse( wp_has_ability( $name ), "Data Machine now registers $name: bind the real ability instead." );
+		}
+		$this->record_ability( self::CONFIGURATION_ABILITIES[0], array( $this, 'describe_pipeline' ) );
+		$this->step_updates = $this->record_ability(
+			self::CONFIGURATION_ABILITIES[1],
+			static fn(): array => array(
+				'success'  => true,
+				'revision' => 'sha256:' . str_repeat( 'b', 64 ),
+			)
 		);
-		$GLOBALS['event_source_venue_data'] = array( 41 => array( 'website' => 'https://venue.test' ) );
-		$GLOBALS['event_source_term_meta'] = array();
-		$GLOBALS['event_source_registered_abilities'] = array();
-		$GLOBALS['event_source_analytics']            = array();
-		$GLOBALS['event_source_current_user']         = (object) array( 'user_email' => 'person@example.test', 'display_name' => 'Person', 'user_login' => 'person' );
-		$GLOBALS['ec_artist_test']['registered']      = array();
-		$GLOBALS['ec_artist_test']['user_caps'][7]    = array( 'manage_options' => false, 'access_events_admin' => false );
-		$this->wpdb = new EventSourceWpdb();
-		$GLOBALS['wpdb'] = $this->wpdb;
-		$this->intake = ( new ReflectionClass( ArtistUrlImportAbilities::class ) )->newInstanceWithoutConstructor();
+	}
+
+	/**
+	 * Describe a stored pipeline and its flows.
+	 *
+	 * @param array $selector Pipeline ID or exact name.
+	 */
+	public function describe_pipeline( array $selector ): array {
+		foreach ( ( new Pipelines() )->get_all_pipelines() as $pipeline ) {
+			if ( (int) ( $selector['pipeline_id'] ?? 0 ) !== (int) $pipeline['pipeline_id'] && ( $selector['pipeline_name'] ?? null ) !== $pipeline['pipeline_name'] ) {
+				continue;
+			}
+			$revision = 'sha256:' . str_repeat( 'a', 64 );
+			return array(
+				'success'  => true,
+				'pipeline' => array(
+					'pipeline_id' => (int) $pipeline['pipeline_id'],
+					'revision'    => $revision,
+				),
+				'flows'    => array_map(
+					static fn( array $flow ): array => array(
+						'flow_id'  => (int) $flow['flow_id'],
+						'revision' => $revision,
+						'steps'    => array_values( $flow['flow_config'] ),
+					),
+					( new Flows() )->get_flows_for_pipeline( (int) $pipeline['pipeline_id'] )
+				),
+			);
+		}
+		return array(
+			'success'    => false,
+			'error_code' => 'pipeline_not_found',
+			'error'      => 'Pipeline not found',
+			'status'     => 404,
+		);
+	}
+
+	/** Step updates sent to one target, in order. */
+	private function step_updates( string $target ): array {
+		return array_values( array_filter( $this->step_updates->getArrayCopy(), static fn( array $update ): bool => $target === $update['target'] ) );
+	}
+
+	/** Stored pipelines keyed by ID. */
+	private function pipelines(): array {
+		return array_column( ( new Pipelines() )->get_all_pipelines(), null, 'pipeline_id' );
+	}
+
+	/** Stored flows, newest last. */
+	private function flows(): array {
+		global $wpdb;
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i ORDER BY flow_id', $wpdb->prefix . 'datamachine_flows' ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Reads fixture state.
+	}
+
+	/** Count the runs started for a flow. */
+	private function runs( int $flow_id ): int {
+		global $wpdb;
+		return (int) $wpdb->get_var( $wpdb->prepare( 'SELECT COUNT(*) FROM %i WHERE flow_id = %d', $wpdb->prefix . 'datamachine_jobs', $flow_id ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Reads fixture state.
+	}
+
+	/** Every recorded submission. */
+	private function submissions(): array {
+		return ArtistUrlSubmissionsTable::list_by_status( 'all' );
+	}
+
+	/** Record a submission and remember it for assert_submission_untouched(). */
+	private function store_submission( array $row ): int {
+		$id = ArtistUrlSubmissionsTable::insert( $row );
+		$this->assertIsInt( $id );
+		$this->stored[ $id ] = ArtistUrlSubmissionsTable::get( $id );
+		return $id;
+	}
+
+	/** Assert that approval wrote nothing. */
+	private function assert_submission_untouched( int $id ): void {
+		$this->assertSame( $this->stored[ $id ], ArtistUrlSubmissionsTable::get( $id ) );
+		$this->assertSame( array(), $this->flows() );
+	}
+
+	/** Recorded preview events without the analytics plugin's own bot verdict. */
+	private function preview_events(): array {
+		$events = array();
+		foreach ( array_reverse( extrachill_get_analytics_events( array( 'event_type' => 'event_source_preview' ) ) ) as $event ) {
+			$data = (array) $event->event_data;
+			unset( $data['is_bot'], $data['bot_reason'] );
+			$events[] = $data;
+		}
+		return $events;
+	}
+
+	/** Notifications delivered to a user. */
+	private function notifications( int $user_id ): array {
+		global $wpdb;
+		return $wpdb->get_results( $wpdb->prepare( 'SELECT * FROM %i WHERE user_id = %d', extrachill_users_notifications_table_name(), $user_id ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Reads fixture state.
 	}
 
 	private function classification( array $events, string $url = 'https://venue.test/events', string $html = '', string $format = '' ): array {
@@ -409,7 +271,7 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	}
 
 	private function qualification( string $kind = 'artist', bool $eligible = true, string $url = 'https://source.test/events' ): array {
-		$term_id = 'venue' === $kind ? 41 : 72;
+		$term_id = 'venue' === $kind ? $this->venue_id : $this->band_id;
 		$name    = 'venue' === $kind ? 'The Room' : 'The Band';
 		return array(
 			'success'              => true,
@@ -421,8 +283,15 @@ final class EventSourceIntakeTest extends BookingTestCase {
 			'events_preview'       => array(),
 			'extraction_method'    => 'json_ld',
 			'source_kind'          => $kind,
-			'recommended_binding'  => array( 'taxonomy' => $kind, 'term_id' => $term_id, 'name' => $name ),
-			'existing_coverage'    => array( 'covered' => false, 'type' => 'none' ),
+			'recommended_binding'  => array(
+				'taxonomy' => $kind,
+				'term_id'  => $term_id,
+				'name'     => $name,
+			),
+			'existing_coverage'    => array(
+				'covered' => false,
+				'type'    => 'none',
+			),
 			'warnings'             => array(),
 			'recurring_eligible'   => $eligible,
 		);
@@ -430,131 +299,161 @@ final class EventSourceIntakeTest extends BookingTestCase {
 
 	private function pending_submission( string $kind ): array {
 		return array(
-			'id'                       => 1,
-			'user_id'                  => 0,
 			'url'                      => 'https://source.test/events',
 			'url_hash'                 => ArtistUrlSubmissionsTable::url_hash( 'https://source.test/events' ),
 			'canonical_url'            => 'https://source.test/events',
 			'source_kind'              => $kind,
 			'entity_taxonomy'          => $kind,
-			'entity_term_id'           => 'venue' === $kind ? 41 : 72,
+			'entity_term_id'           => 'venue' === $kind ? $this->venue_id : $this->band_id,
 			'entity_name'              => 'venue' === $kind ? 'The Room' : 'The Band',
-			'suggested_artist_term_id' => 'artist' === $kind ? 72 : null,
+			'suggested_artist_term_id' => 'artist' === $kind ? $this->band_id : null,
 			'status'                   => ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW,
 			'events_found_count'       => 3,
 		);
 	}
 
-	private function artist_flow_abilities( EventSourceAbilityDouble $create_flow ): array {
+	/** Store a pipeline with the event import, AI and upsert steps new flows are built from. */
+	private function event_pipeline( string $name ): int {
+		$steps = array();
+		foreach ( array( 'event_import', 'ai', 'upsert' ) as $order => $type ) {
+			$steps[ $type ] = array(
+				'pipeline_step_id' => $type,
+				'step_type'        => $type,
+				'execution_order'  => $order,
+			);
+		}
+		return $this->create_pipeline( $name, $steps );
+	}
+
+	/** One city flow importing at a location. */
+	private function city_flow( int $pipeline_id, $location ): int {
+		return $this->create_flow(
+			$pipeline_id,
+			array(
+				'import' => $this->import_step(),
+				'upsert' => $this->upsert_step( $location ),
+			)
+		);
+	}
+
+	private function import_step(): array {
 		return array(
-			'datamachine/get-pipeline-configuration' => new EventSourceAbilityDouble(
-				array(
-					'success'  => true,
-					'pipeline' => array( 'pipeline_id' => 42 ),
-					'flows'    => array( array( 'flow_id' => 77, 'revision' => 'sha256:' . str_repeat( 'a', 64 ) ) ),
-				)
-			),
-			'datamachine/create-flow' => $create_flow,
-			'datamachine/update-step-configuration' => new EventSourceAbilityDouble( array( 'success' => true, 'revision' => 'sha256:' . str_repeat( 'b', 64 ) ) ),
-			'datamachine/run-flow' => new EventSourceAbilityDouble( array( 'success' => true ) ),
+			'step_type'     => 'event_import',
+			'handler_slugs' => array( 'universal_web_scraper' ),
 		);
 	}
 
-	private function city_pipeline_fixture( int $pipeline_id = 5, string $name = 'Display Name Is Not Identity', int $location_id = 10 ): void {
-		$this->wpdb->pipelines[ $pipeline_id ] = array( 'pipeline_id' => $pipeline_id, 'pipeline_name' => $name );
-		$this->wpdb->flows[]                   = array(
-			'pipeline_id' => $pipeline_id,
-			'flow_config' => wp_json_encode(
-				array(
-					'import' => array(
-						'step_type'     => 'event_import',
-						'handler_slugs' => array( 'universal_web_scraper' ),
-					),
-					'upsert' => array(
-						'step_type'       => 'upsert',
-						'handler_configs' => array( 'upsert_event' => array( 'taxonomy_location_selection' => (string) $location_id ) ),
-					),
-				)
-			),
+	private function upsert_step( $location ): array {
+		return array(
+			'step_type'       => 'upsert',
+			'handler_configs' => array( 'upsert_event' => array( 'taxonomy_location_selection' => $location ) ),
 		);
 	}
 
-	/** Submit a readable venue Instagram account through the real submit and approve path. */
-	private function submit_venue_account( array $input, bool $staff = true ): array {
-		$GLOBALS['event_source_current_user']->user_email                 = '';
-		$GLOBALS['ec_artist_test']['user_caps'][7]['access_events_admin'] = $staff;
-		$intake                 = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$intake->qualifications = array( $this->claimed_qualification( true, true ), $this->claimed_qualification( true, true ) );
-		$add_venue              = new EventSourceAbilityDouble( array( 'flow_id' => 88, 'venue_term_id' => 41 ) );
-		$abilities              = array(
-			'extrachill/add-venue' => $add_venue,
-			'datamachine/run-flow' => new EventSourceAbilityDouble( array( 'success' => true ) ),
-		);
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => $abilities[ $name ] ?? null;
-
+	/**
+	 * Submit a readable venue Instagram account through the real submit and approve path.
+	 *
+	 * @return array{0:array,1:array} The result and the venue flows it created.
+	 */
+	private function submit_venue_account( array $input ): array {
+		$before = array_column( $this->flows(), 'flow_id' );
+		$intake = $this->intake_with( $this->claimed_qualification( true, true ), $this->claimed_qualification( true, true ) );
 		$result = $intake->executeSubmit( array( 'url' => 'https://www.instagram.com/charhousesocial/' ) + $input );
-		return array( $result, $add_venue->calls );
+		$this->assertIsArray( $result );
+		$added = array_filter( $this->flows(), static fn( array $flow ): bool => ! in_array( $flow['flow_id'], $before, true ) );
+		return array( $result, array_values( $added ) );
 	}
 
-	/** Expansion city (pipeline 31, Atlanta) plus a suburb term without a pipeline. */
-	private function expansion_pipeline_fixture(): void {
-		$GLOBALS['event_source_term_ids']['location:20'] = new WP_Term( 20, 'Atlanta' );
-		$GLOBALS['event_source_term_ids']['location:21'] = new WP_Term( 21, 'Tucker' );
-		$this->city_pipeline_fixture( 31, 'Atlanta Events', 20 );
+	/** Store the "{City} Events" pipeline that imports at a location. */
+	private function city_pipeline( string $name, int $location_id ): int {
+		$pipeline_id = $this->event_pipeline( $name );
+		$this->city_flow( $pipeline_id, (string) $location_id );
+		return $pipeline_id;
+	}
+
+	/** Submit as staff with a pipeline for Atlanta, the city being expanded. */
+	private function expand_atlanta(): int {
+		$this->make_staff();
+		$this->bind_approval_workflow();
+		return $this->city_pipeline( 'Atlanta Events', $this->create_term( 'location', 'Atlanta' ) );
+	}
+
+	/** Give the venue an event in a city. */
+	private function place_venue_in( int $location_id ): void {
+		$this->create_event(
+			array(),
+			'+7 days',
+			array(
+				'venue'    => $this->venue_id,
+				'location' => $location_id,
+			)
+		);
 	}
 
 	public function test_new_venue_without_events_auto_approves_onto_the_given_pipeline(): void {
-		$this->expansion_pipeline_fixture();
+		$pipeline_id = $this->expand_atlanta();
 
-		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => 31 ) );
+		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => $pipeline_id ) );
 
-		$this->assertTrue( $result['auto_approved'] );
-		$this->assertSame( 31, $result['pipeline_id'] );
-		$this->assertSame( 88, $result['flow_id'] );
-		$this->assertSame( 31, $added[0]['pipeline_id'] );
-		$this->assertSame( 41, $added[0]['venue_term_id'] );
-		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_APPROVED, $this->wpdb->submissions[1]['status'] );
-		$this->assertSame( 31, $this->wpdb->submissions[1]['pipeline_id'] );
+		$this->assertTrue( $result['auto_approved'] ?? false, wp_json_encode( $result ) );
+		$this->assertSame( $pipeline_id, $result['pipeline_id'] );
+		$this->assertSame( $this->venue_id, $result['venue_term_id'] );
+		$this->assertCount( 1, $added );
+		$this->assertSame( (int) $added[0]['flow_id'], $result['flow_id'] );
+		$this->assertSame( $pipeline_id, (int) $added[0]['pipeline_id'] );
+		$submission = $this->submissions()[0];
+		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_APPROVED, $submission['status'] );
+		$this->assertSame( $pipeline_id, (int) $submission['pipeline_id'] );
 	}
 
 	public function test_suburb_venue_without_city_pipeline_auto_approves_onto_the_given_pipeline(): void {
-		$this->expansion_pipeline_fixture();
-		$this->wpdb->venue_locations[41] = 21;
+		$pipeline_id = $this->expand_atlanta();
+		$this->place_venue_in( $this->create_term( 'location', 'Tucker' ) );
 
-		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => 31 ) );
+		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => $pipeline_id ) );
 
-		$this->assertTrue( $result['auto_approved'] );
-		$this->assertSame( 31, $added[0]['pipeline_id'] );
+		$this->assertTrue( $result['auto_approved'] ?? false, wp_json_encode( $result ) );
+		$this->assertCount( 1, $added );
+		$this->assertSame( $pipeline_id, (int) $added[0]['pipeline_id'] );
 	}
 
 	public function test_venue_keeps_its_own_city_pipeline_over_the_given_one(): void {
-		$this->expansion_pipeline_fixture();
-		$this->city_pipeline_fixture( 5, 'Charleston Events' );
-		$this->wpdb->venue_locations[41] = 10;
+		$pipeline_id = $this->expand_atlanta();
+		$own_id      = $this->city_pipeline( 'Charleston Events', $this->location_id );
+		$this->place_venue_in( $this->location_id );
 
-		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => 31 ) );
+		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => $pipeline_id ) );
 
-		$this->assertTrue( $result['auto_approved'] );
-		$this->assertSame( 5, $added[0]['pipeline_id'] );
+		$this->assertTrue( $result['auto_approved'] ?? false, wp_json_encode( $result ) );
+		$this->assertCount( 1, $added );
+		$this->assertSame( $own_id, (int) $added[0]['pipeline_id'] );
 	}
 
-	public function test_staff_venue_submission_without_pipeline_keeps_waiting_for_review(): void {
-		$this->expansion_pipeline_fixture();
+	public function test_staff_venue_submission_without_pipeline_or_known_city_waits_for_review(): void {
+		$this->expand_atlanta();
 
-		foreach ( array( 'venue_city_unknown' => 0, 'no_city_pipeline' => 21 ) as $code => $location_id ) {
-			$this->wpdb->submissions         = array();
-			$this->wpdb->venue_locations[41] = $location_id;
+		list( $result, $added ) = $this->submit_venue_account( array() );
 
-			list( $result, $added ) = $this->submit_venue_account( array() );
+		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW, $result['status'] );
+		$this->assertSame( 'venue_city_unknown', $result['auto_approve_error'] );
+		$this->assertSame( array(), $added );
+	}
 
-			$this->assertSame( ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW, $result['status'] );
-			$this->assertSame( $code, $result['auto_approve_error'] );
-			$this->assertSame( array(), $added );
-		}
+	public function test_staff_venue_submission_without_pipeline_for_its_city_waits_for_review(): void {
+		$this->expand_atlanta();
+		$this->place_venue_in( $this->create_term( 'location', 'Tucker' ) );
+
+		list( $result, $added ) = $this->submit_venue_account( array() );
+
+		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW, $result['status'] );
+		$this->assertSame( 'no_city_pipeline', $result['auto_approve_error'] );
+		$this->assertSame( array(), $added );
 	}
 
 	public function test_invalid_given_pipeline_leaves_the_submission_in_review(): void {
-		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => 999 ) );
+		$pipeline_id = $this->expand_atlanta();
+
+		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => $pipeline_id + 999 ) );
 
 		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW, $result['status'] );
 		$this->assertSame( 'pipeline_not_found', $result['auto_approve_error'] );
@@ -562,31 +461,35 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	}
 
 	public function test_non_staff_pipeline_is_ignored(): void {
-		$this->expansion_pipeline_fixture();
+		$this->bind_approval_workflow();
+		$pipeline_id = $this->city_pipeline( 'Atlanta Events', $this->create_term( 'location', 'Atlanta' ) );
 
-		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => 31 ), false );
+		list( $result, $added ) = $this->submit_venue_account( array( 'pipeline_id' => $pipeline_id ) );
 
 		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW, $result['status'] );
 		$this->assertArrayNotHasKey( 'auto_approve_error', $result );
 		$this->assertSame( array(), $added );
-		$this->assertNull( $this->wpdb->submissions[1]['pipeline_id'] );
+		$this->assertNull( $this->submissions()[0]['pipeline_id'] );
 	}
 
 	public function test_preview_returns_covered_source_with_zero_events(): void {
-		$intake                        = new TestableEventSourceIntake();
-		$covered                       = $this->qualification( 'venue', false, 'https://www.ticketmaster.com/venue/1' );
-		$covered['events_found']       = 0;
-		$covered['existing_coverage']  = array( 'covered' => true, 'type' => 'ticketmaster' );
-		$intake->qualifications        = array( $covered );
-		$result                        = $intake->executePreview( array( 'url' => 'https://www.ticketmaster.com/venue/1' ) );
+		$intake                       = new TestableEventSourceIntake();
+		$covered                      = $this->qualification( 'venue', false, 'https://www.ticketmaster.com/venue/1' );
+		$covered['events_found']      = 0;
+		$covered['existing_coverage'] = array(
+			'covered' => true,
+			'type'    => 'ticketmaster',
+		);
+		$intake->qualifications       = array( $covered );
+		$result                       = $intake->executePreview( array( 'url' => 'https://www.ticketmaster.com/venue/1' ) );
 
 		$this->assertIsArray( $result );
 		$this->assertTrue( $result['existing_coverage']['covered'] );
 
-		$uncovered                    = $this->qualification( 'venue', false, 'https://venue.test/empty' );
-		$uncovered['events_found']     = 0;
-		$intake->qualifications        = array( $uncovered );
-		$error                         = $intake->executePreview( array( 'url' => 'https://venue.test/empty' ) );
+		$uncovered                 = $this->qualification( 'venue', false, 'https://venue.test/empty' );
+		$uncovered['events_found'] = 0;
+		$intake->qualifications    = array( $uncovered );
+		$error                     = $intake->executePreview( array( 'url' => 'https://venue.test/empty' ) );
 
 		$this->assertInstanceOf( WP_Error::class, $error );
 		$this->assertSame( 'no_events_found', $error->get_error_code() );
@@ -594,7 +497,11 @@ final class EventSourceIntakeTest extends BookingTestCase {
 
 	private function claimed_qualification( bool $readable, bool $bound ): array {
 		$url     = 'https://www.instagram.com/charhousesocial/';
-		$binding = $bound ? array( 'taxonomy' => 'venue', 'term_id' => 41, 'name' => 'The Room' ) : array();
+		$binding = $bound ? array(
+			'taxonomy' => 'venue',
+			'term_id'  => $this->venue_id,
+			'name'     => 'The Room',
+		) : array();
 		return array(
 			'success'              => $readable,
 			'qualified'            => $readable,
@@ -606,7 +513,10 @@ final class EventSourceIntakeTest extends BookingTestCase {
 			'extraction_method'    => 'instagram_account',
 			'source_kind'          => $bound ? 'venue' : 'unknown',
 			'recommended_binding'  => $binding,
-			'existing_coverage'    => array( 'covered' => false, 'type' => 'none' ),
+			'existing_coverage'    => array(
+				'covered' => false,
+				'type'    => 'none',
+			),
 			'warnings'             => $bound ? array() : array( 'No canonical entity matches this account. Explicit review is required.' ),
 			'recurring_eligible'   => $readable && $bound,
 			'handler_slug'         => 'instagram_account',
@@ -623,7 +533,7 @@ final class EventSourceIntakeTest extends BookingTestCase {
 
 		$this->assertSame( $qualification, $result );
 		$this->assertTrue( $result['recurring_eligible'] );
-		$this->assertSame( 'success', $GLOBALS['event_source_analytics'][0][1]['outcome'] );
+		$this->assertSame( 'success', $this->preview_events()[0]['outcome'] );
 	}
 
 	public function test_preview_returns_readable_unbound_claimed_source_for_review(): void {
@@ -647,7 +557,13 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	public function test_claimed_source_scope_evidence_satisfies_output_schema(): void {
 		$schema_method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'qualificationOutputSchema' );
 		$schema        = $schema_method->invoke( $this->intake )['properties']['scope_evidence'];
-		$bound         = $this->claimed_scope_evidence( array( 'taxonomy' => 'venue', 'term_id' => 41, 'name' => 'The Room' ) );
+		$bound         = $this->claimed_scope_evidence(
+			array(
+				'taxonomy' => 'venue',
+				'term_id'  => $this->venue_id,
+				'name'     => 'The Room',
+			)
+		);
 		$unbound       = $this->claimed_scope_evidence( array() );
 
 		foreach ( array( $bound, $unbound ) as $evidence ) {
@@ -679,7 +595,7 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		$this->assertSame( 'source_unreadable', $error->get_error_code() );
 		$this->assertStringNotContainsString( "couldn't read events from that page", $error->get_error_message() );
 		$this->assertSame( 422, $error->get_error_data()['status'] );
-		$this->assertSame( 'source_unreadable', $GLOBALS['event_source_analytics'][0][1]['outcome'] );
+		$this->assertSame( 'source_unreadable', $this->preview_events()[0]['outcome'] );
 	}
 
 	public function test_preview_still_rejects_scraped_page_with_zero_events(): void {
@@ -707,11 +623,10 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		$this->assertSame( 'no_events_found', $intake->executePreview( array( 'url' => $url ) )->get_error_code() );
 		$this->assertSame( 'upstream_failure', $intake->executePreview( array( 'url' => $url ) )->get_error_code() );
 
-		$events = $GLOBALS['event_source_analytics'];
+		$events = $this->preview_events();
 		$this->assertCount( 3, $events );
 		foreach ( array( 'success', 'no_events_found', 'upstream_failure' ) as $index => $outcome ) {
-			[ $type, $data ] = $events[ $index ];
-			$this->assertSame( 'event_source_preview', $type );
+			$data = $events[ $index ];
 			$this->assertIsInt( $data['duration_ms'] );
 			$this->assertGreaterThanOrEqual( 0, $data['duration_ms'] );
 			unset( $data['duration_ms'] );
@@ -728,37 +643,45 @@ final class EventSourceIntakeTest extends BookingTestCase {
 				$data
 			);
 		}
-		$this->assertEmpty( $this->wpdb->submissions );
+		$this->assertSame( array(), $this->submissions() );
 	}
 
 	public function test_browser_timeout_records_without_qualifying_the_url(): void {
 		$intake = new TestableEventSourceIntake();
-		$result = $intake->executeRecordPreviewTimeout( array( 'url' => 'https://source.test/calendar?private=value', 'duration_ms' => 60005 ) );
+		$result = $intake->executeRecordPreviewTimeout(
+			array(
+				'url'         => 'https://source.test/calendar?private=value',
+				'duration_ms' => 60005,
+			)
+		);
 		$this->assertSame( array( 'recorded' => true ), $result );
 		$this->assertSame(
 			array(
 				array(
-					'event_source_preview',
-					array(
-						'url_host'          => 'source.test',
-						'url_path'          => '/calendar',
-						'outcome'           => 'timeout',
-						'origin'            => 'browser',
-						'verdict'           => null,
-						'extraction_method' => null,
-						'events_found'      => null,
-						'duration_ms'       => 60005,
-					),
+					'url_host'          => 'source.test',
+					'url_path'          => '/calendar',
+					'outcome'           => 'timeout',
+					'origin'            => 'browser',
+					'verdict'           => null,
+					'extraction_method' => null,
+					'events_found'      => null,
+					'duration_ms'       => 60005,
 				),
 			),
-			$GLOBALS['event_source_analytics']
+			$this->preview_events()
 		);
 	}
 
 	public function test_venue_requires_official_host_ownership(): void {
 		$events = array(
-			array( 'venue' => 'The Room', 'performer' => 'Artist A' ),
-			array( 'venue' => 'The Room', 'performer' => 'Artist B' ),
+			array(
+				'venue'     => 'The Room',
+				'performer' => 'Artist A',
+			),
+			array(
+				'venue'     => 'The Room',
+				'performer' => 'Artist B',
+			),
 		);
 		$this->assertSame( 'venue', $this->classification( $events )['source_kind'] );
 		$this->assertSame( 'unknown', $this->classification( $events, 'https://promoter.test/calendar' )['source_kind'] );
@@ -766,8 +689,14 @@ final class EventSourceIntakeTest extends BookingTestCase {
 
 	public function test_platform_and_aggregator_hosts_remain_unknown(): void {
 		$events = array(
-			array( 'venue' => 'The Room', 'performer' => 'Artist A' ),
-			array( 'venue' => 'The Room', 'performer' => 'Artist B' ),
+			array(
+				'venue'     => 'The Room',
+				'performer' => 'Artist A',
+			),
+			array(
+				'venue'     => 'The Room',
+				'performer' => 'Artist B',
+			),
 		);
 		$result = $this->classification( $events, 'https://www.eventbrite.com/o/promoter/events' );
 		$this->assertSame( 'unknown', $result['source_kind'] );
@@ -777,8 +706,14 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	public function test_artist_requires_repeated_single_performer_scope(): void {
 		$result = $this->classification(
 			array(
-				array( 'venue' => 'Room A', 'performer' => 'The Band' ),
-				array( 'venue' => 'Room B', 'performer' => 'The Band' ),
+				array(
+					'venue'     => 'Room A',
+					'performer' => 'The Band',
+				),
+				array(
+					'venue'     => 'Room B',
+					'performer' => 'The Band',
+				),
 			),
 			'https://the-band.test/tour'
 		);
@@ -787,51 +722,80 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	}
 
 	public function test_tounds_lineup_overrides_branding_and_reuses_existing_term(): void {
-		$term = new WP_Term( 1672, 'Tounds' );
-		$GLOBALS['event_source_terms']['artist:tounds'] = $term;
-		$GLOBALS['event_source_term_ids']['artist:1672'] = $term;
+		$tounds = $this->create_term( 'artist', 'Tounds' );
 		$result = $this->classification(
 			array(
-				array( 'venue' => 'Room A', 'artists' => array( array( 'title' => 'Tounds' ), array( 'title' => 'Support' ) ) ),
-				array( 'venue' => 'Room B', 'artists' => array( array( 'title' => 'Tounds' ) ) ),
+				array(
+					'venue'   => 'Room A',
+					'artists' => array( array( 'title' => 'Tounds' ), array( 'title' => 'Support' ) ),
+				),
+				array(
+					'venue'   => 'Room B',
+					'artists' => array( array( 'title' => 'Tounds' ) ),
+				),
 			),
 			'https://tounds.com/',
 			'<title>TOUNDS, a band</title>'
 		);
 		$this->assertSame( 'artist', $result['source_kind'] );
-		$this->assertSame( array( 'taxonomy' => 'artist', 'term_id' => 1672, 'name' => 'Tounds' ), $result['binding'] );
+		$this->assertSame(
+			array(
+				'taxonomy' => 'artist',
+				'term_id'  => $tounds,
+				'name'     => 'Tounds',
+			),
+			$result['binding']
+		);
 		$resolve = new ReflectionMethod( ArtistUrlImportAbilities::class, 'resolveArtistTerm' );
-		// No wp_insert_term double exists: attempting creation fails this test.
-		$this->assertSame( 1672, $resolve->invoke( $this->intake, 0, $result['binding']['name'], 0 ) );
+		$artists = wp_count_terms(
+			array(
+				'taxonomy'   => 'artist',
+				'hide_empty' => false,
+			)
+		);
+		$this->assertSame( $tounds, $resolve->invoke( $this->intake, 0, $result['binding']['name'], 0 ) );
+		$this->assertSame(
+			$artists,
+			wp_count_terms(
+				array(
+					'taxonomy'   => 'artist',
+					'hide_empty' => false,
+				)
+			),
+			'No second artist term is created.'
+		);
 
-		$GLOBALS['ec_artist_test']['user_caps'][7]['access_events_admin'] = true;
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$qualification = $this->qualification( 'artist', true, 'https://tounds.com/' );
-		$qualification['recommended_binding'] = $result['binding'];
-		$qualification['suggested_artist_name'] = 'Tounds';
-		$qualification['suggested_artist_term_id'] = 1672;
-		$intake->qualifications = array( $qualification, $qualification );
-		$create_flow = new EventSourceAbilityDouble( array( 'success' => true, 'flow_id' => 77 ) );
-		$abilities = $this->artist_flow_abilities( $create_flow );
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => $abilities[ $name ] ?? null;
+		$this->make_staff();
+		$intake                                    = new TestableEventSourceIntake();
+		$qualification                             = $this->qualification( 'artist', true, 'https://tounds.com/' );
+		$qualification['recommended_binding']      = $result['binding'];
+		$qualification['suggested_artist_name']    = 'Tounds';
+		$qualification['suggested_artist_term_id'] = $tounds;
+		$intake->qualifications                    = array( $qualification, $qualification );
+		$this->bind_approval_workflow();
 		$submission = $intake->executeSubmit( array( 'url' => 'https://tounds.com/' ) );
 		$this->assertTrue( $submission['auto_approved'] );
-		$this->assertSame( '1672', $create_flow->calls[0]['step_configs']['upsert']['handler_config']['taxonomy_artist_selection'] );
+		$this->assertSame( $tounds, $this->flow_steps( $submission['flow_id'] )['upsert']['handler_configs']['upsert_event']['taxonomy_artist_selection'] );
 	}
 
 	public function test_artist_normalized_identity_is_reused_before_creation(): void {
-		$term = new WP_Term( 1672, 'The Tounds!' );
-		$GLOBALS['event_source_term_ids']['artist:1672'] = $term;
+		$tounds  = $this->create_term( 'artist', 'The Tounds!' );
 		$resolve = new ReflectionMethod( ArtistUrlImportAbilities::class, 'resolveArtistTerm' );
-		$this->assertSame( 1672, $resolve->invoke( $this->intake, 0, 'TOUNDS', 0 ) );
+		$this->assertSame( $tounds, $resolve->invoke( $this->intake, 0, 'TOUNDS', 0 ) );
 		$result = $this->classification(
 			array(
-				array( 'venue' => 'Room A', 'performer' => array( array( 'name' => 'Tounds' ) ) ),
-				array( 'venue' => 'Room B', 'lineup' => array( 'TOUNDS' ) ),
+				array(
+					'venue'     => 'Room A',
+					'performer' => array( array( 'name' => 'Tounds' ) ),
+				),
+				array(
+					'venue'  => 'Room B',
+					'lineup' => array( 'TOUNDS' ),
+				),
 			),
 			'https://tounds.com/'
 		);
-		$this->assertSame( 1672, $result['binding']['term_id'] );
+		$this->assertSame( $tounds, $result['binding']['term_id'] );
 	}
 
 	public function test_site_title_decorations_are_removed_without_performers(): void {
@@ -845,8 +809,14 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	public function test_conflicting_headliners_do_not_establish_artist_scope(): void {
 		$result = $this->classification(
 			array(
-				array( 'venue' => 'Room A', 'artists' => array( array( 'title' => 'Tounds' ) ) ),
-				array( 'venue' => 'Room B', 'artists' => array( array( 'title' => 'Other Artist' ) ) ),
+				array(
+					'venue'   => 'Room A',
+					'artists' => array( array( 'title' => 'Tounds' ) ),
+				),
+				array(
+					'venue'   => 'Room B',
+					'artists' => array( array( 'title' => 'Other Artist' ) ),
+				),
 			),
 			'https://tounds.com/',
 			'<title>TOUNDS, a band</title>'
@@ -864,16 +834,22 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	}
 
 	public function test_seated_titles_bind_existing_artist_instead_of_generic_page_title(): void {
-		foreach ( array( 'Moon Taxi' => 'Official Site', 'The 502s' => 'Official Website' ) as $artist => $label ) {
-			$GLOBALS['event_source_terms'][ 'artist:' . strtolower( $artist ) ] = new WP_Term( 80, $artist );
-			$events = array();
+		foreach ( array(
+			'Moon Taxi' => 'Official Site',
+			'The 502s'  => 'Official Website',
+		) as $artist => $label ) {
+			$term_id = $this->create_term( 'artist', $artist );
+			$events  = array();
 			foreach ( range( 1, 8 ) as $number ) {
-				$events[] = array( 'title' => $artist, 'venue' => 'Room ' . $number );
+				$events[] = array(
+					'title' => $artist,
+					'venue' => 'Room ' . $number,
+				);
 			}
 			$result = $this->classification( $events, 'https://ridethemoontaxi.com/', '<title>' . $label . '</title>', 'seated' );
 			$this->assertSame( 'artist', $result['source_kind'] );
 			$this->assertSame( $artist, $result['binding']['name'] );
-			$this->assertSame( 80, $result['binding']['term_id'] );
+			$this->assertSame( $term_id, $result['binding']['term_id'] );
 			$this->assertSame( 'high', $result['confidence'] );
 		}
 	}
@@ -887,7 +863,15 @@ final class EventSourceIntakeTest extends BookingTestCase {
 			array( 'seated', array( array( 'title' => 'New Band' ), array() ), 'Fallback', 'page' ),
 			array( 'seated', array(), 'Fallback', 'page' ),
 		) as list( $format, $events, $name, $source ) ) {
-			$result = $method->invoke( $this->intake, 'https://source.test', array( 'detected_format' => $format, 'raw_events' => $events, 'page_html' => '<title>Fallback</title>' ) );
+			$result = $method->invoke(
+				$this->intake,
+				'https://source.test',
+				array(
+					'detected_format' => $format,
+					'raw_events'      => $events,
+					'page_html'       => '<title>Fallback</title>',
+				)
+			);
 			$this->assertSame( $name, $result['name'] );
 			$this->assertSame( $source, $result['source'] );
 		}
@@ -901,19 +885,23 @@ final class EventSourceIntakeTest extends BookingTestCase {
 			$this->assertSame( '', $strip->invoke( $this->intake, $label . ' | Home' ), $label );
 			$this->assertSame( 'The Band', $strip->invoke( $this->intake, 'The Band | ' . $label ), $label );
 			$result = $this->classification( $this->performerless_tour(), 'https://the-band.test', '<title>' . $label . '</title>' );
-			$this->assertSame( 72, $result['binding']['term_id'], $label );
+			$this->assertSame( $this->band_id, $result['binding']['term_id'], $label );
 		}
 	}
 
 	public function test_matched_candidate_wins_over_unmatched_structured_or_page_candidate(): void {
 		$method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'suggestArtist' );
 		foreach ( array( array(), array( 'performer' => 'Unrelated Performer' ) ) as $first ) {
-			$result = $method->invoke( $this->intake, 'https://source.test', array(
-				'raw_first_event' => $first,
-				'page_html' => '<meta property="og:title" content="Unrelated Label"><title>The Band | Official Website</title>',
-			) );
+			$result = $method->invoke(
+				$this->intake,
+				'https://source.test',
+				array(
+					'raw_first_event' => $first,
+					'page_html'       => '<meta property="og:title" content="Unrelated Label"><title>The Band | Official Website</title>',
+				)
+			);
 			$this->assertSame( 'The Band', $result['name'] );
-			$this->assertSame( 72, $result['term_id'] );
+			$this->assertSame( $this->band_id, $result['term_id'] );
 			$this->assertSame( 'page', $result['source'] );
 		}
 	}
@@ -926,7 +914,7 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		);
 		$this->assertSame( 'artist', $result['source_kind'] );
 		$this->assertSame( 'high', $result['confidence'] );
-		$this->assertSame( 72, $result['binding']['term_id'] );
+		$this->assertSame( $this->band_id, $result['binding']['term_id'] );
 		$this->assertSame( 'The Band', $result['binding']['name'] );
 		$this->assertTrue( $result['scope_evidence']['bounded'] );
 		$this->assertSame( 'site_artist_multiple_venues', $result['scope_evidence']['type'] );
@@ -952,7 +940,7 @@ final class EventSourceIntakeTest extends BookingTestCase {
 			'<html><head><title>Tour Dates</title></head><body><h1>Upcoming Shows</h1></body></html>'
 		);
 		$this->assertSame( 'artist', $result['source_kind'] );
-		$this->assertSame( 72, $result['binding']['term_id'] );
+		$this->assertSame( $this->band_id, $result['binding']['term_id'] );
 		$this->assertNotSame( 'Tour Dates', $result['binding']['name'] );
 	}
 
@@ -985,14 +973,24 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	}
 
 	public function test_shared_title_binds_existing_artist_without_site_metadata(): void {
-		$GLOBALS['event_source_terms']['artist:will overman'] = new WP_Term( 4424, 'Will Overman' );
-		$events = array();
+		$term_id = $this->create_term( 'artist', 'Will Overman' );
+		$events  = array();
 		foreach ( array( 'Kings', '118 North', 'The Music Hall', 'The Cardinal Music Hall', 'The Listening Room', 'Another Room' ) as $venue ) {
-			$events[] = array( 'title' => 'Will Overman', 'venue' => $venue );
+			$events[] = array(
+				'title' => 'Will Overman',
+				'venue' => $venue,
+			);
 		}
 		$result = $this->classification( $events, 'https://willovermanmusic.com' );
 		$this->assertSame( 'artist', $result['source_kind'] );
-		$this->assertSame( array( 'taxonomy' => 'artist', 'term_id' => 4424, 'name' => 'Will Overman' ), $result['binding'] );
+		$this->assertSame(
+			array(
+				'taxonomy' => 'artist',
+				'term_id'  => $term_id,
+				'name'     => 'Will Overman',
+			),
+			$result['binding']
+		);
 		$this->assertSame( 'shared_title_multiple_venues', $result['scope_evidence']['type'] );
 		$this->assertSame( $result['binding']['term_id'], $result['candidates'][0]['term_id'] );
 		$this->assertSame( array(), $result['warnings'] );
@@ -1007,8 +1005,14 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	public function test_shared_title_can_corroborate_site_candidate_without_term(): void {
 		$result = $this->classification(
 			array(
-				array( 'title' => 'Night Moves', 'venue' => 'Room A' ),
-				array( 'title' => 'Night Moves', 'venue' => 'Room B' ),
+				array(
+					'title' => 'Night Moves',
+					'venue' => 'Room A',
+				),
+				array(
+					'title' => 'Night Moves',
+					'venue' => 'Room B',
+				),
 			),
 			'https://night-moves.test'
 		);
@@ -1020,9 +1024,18 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	public function test_performerless_venue_calendar_does_not_classify_as_artist(): void {
 		$result = $this->classification(
 			array(
-				array( 'title' => 'The Band', 'venue' => 'The Room' ),
-				array( 'title' => 'Other Artist', 'venue' => 'The Room' ),
-				array( 'title' => 'Third Artist', 'venue' => 'The Room' ),
+				array(
+					'title' => 'The Band',
+					'venue' => 'The Room',
+				),
+				array(
+					'title' => 'Other Artist',
+					'venue' => 'The Room',
+				),
+				array(
+					'title' => 'Third Artist',
+					'venue' => 'The Room',
+				),
 			),
 			'https://venue.test/calendar'
 		);
@@ -1032,8 +1045,14 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	public function test_unmatched_shared_title_does_not_establish_artist_identity(): void {
 		$result = $this->classification(
 			array(
-				array( 'title' => 'Special Show', 'venue' => 'Room A' ),
-				array( 'title' => 'Special Show', 'venue' => 'Room B' ),
+				array(
+					'title' => 'Special Show',
+					'venue' => 'Room A',
+				),
+				array(
+					'title' => 'Special Show',
+					'venue' => 'Room B',
+				),
 			),
 			'https://unrelated.test'
 		);
@@ -1043,11 +1062,26 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	/** Modeled on mosplaceradio.com/bandschedules (#1347). */
 	private function mosplace_listing_events(): array {
 		return array(
-			array( 'title' => 'Carl Chloros', 'venue' => 'L Street Tavern' ),
-			array( 'title' => 'Chad Lamarsh', 'venue' => 'The Windham Restaurant' ),
-			array( 'title' => 'Open Mic', 'venue' => 'Far From The Tree' ),
-			array( 'title' => 'Joe Buford', 'venue' => 'Tour Golf & Grill' ),
-			array( 'title' => 'Karaoke', 'venue' => 'The Hong Kong' ),
+			array(
+				'title' => 'Carl Chloros',
+				'venue' => 'L Street Tavern',
+			),
+			array(
+				'title' => 'Chad Lamarsh',
+				'venue' => 'The Windham Restaurant',
+			),
+			array(
+				'title' => 'Open Mic',
+				'venue' => 'Far From The Tree',
+			),
+			array(
+				'title' => 'Joe Buford',
+				'venue' => 'Tour Golf & Grill',
+			),
+			array(
+				'title' => 'Karaoke',
+				'venue' => 'The Hong Kong',
+			),
 		);
 	}
 
@@ -1064,7 +1098,14 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		$this->assertSame( 'medium', $result['confidence'] );
 		$this->assertTrue( $result['scope_evidence']['bounded'] );
 		$this->assertSame( 'multi_artist_listing', $result['scope_evidence']['type'] );
-		$this->assertSame( array( 'taxonomy' => '', 'term_id' => null, 'name' => "Mo's Place Radio" ), $result['binding'] );
+		$this->assertSame(
+			array(
+				'taxonomy' => '',
+				'term_id'  => null,
+				'name'     => "Mo's Place Radio",
+			),
+			$result['binding']
+		);
 		$this->assertStringContainsString( 'multi-artist listings', implode( ' ', $result['warnings'] ) );
 	}
 
@@ -1081,10 +1122,19 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	public function test_page_dominated_by_one_act_is_not_a_listing(): void {
 		$events = array();
 		foreach ( array( 'Room A', 'Room B', 'Room C', 'Room D' ) as $venue ) {
-			$events[] = array( 'title' => 'Will Overman', 'venue' => $venue );
+			$events[] = array(
+				'title' => 'Will Overman',
+				'venue' => $venue,
+			);
 		}
-		$events[] = array( 'title' => 'Special Show', 'venue' => 'Room E' );
-		$events[] = array( 'title' => 'Another Show', 'venue' => 'Room F' );
+		$events[] = array(
+			'title' => 'Special Show',
+			'venue' => 'Room E',
+		);
+		$events[] = array(
+			'title' => 'Another Show',
+			'venue' => 'Room F',
+		);
 		$this->assertNotSame( 'listing', $this->classification( $events, 'https://unrelated-site.test' )['source_kind'] );
 	}
 
@@ -1093,10 +1143,22 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		// specially named shows must not flip the page to a listing.
 		$result = $this->classification(
 			array(
-				array( 'title' => 'Room A', 'venue' => 'Room A' ),
-				array( 'title' => 'Night Moves at Room B', 'venue' => 'Room B' ),
-				array( 'title' => 'Album Release Party', 'venue' => 'Room C' ),
-				array( 'title' => 'Holiday Spectacular', 'venue' => 'Room D' ),
+				array(
+					'title' => 'Room A',
+					'venue' => 'Room A',
+				),
+				array(
+					'title' => 'Night Moves at Room B',
+					'venue' => 'Room B',
+				),
+				array(
+					'title' => 'Album Release Party',
+					'venue' => 'Room C',
+				),
+				array(
+					'title' => 'Holiday Spectacular',
+					'venue' => 'Room D',
+				),
 				array( 'venue' => 'Room E' ),
 			),
 			'https://nightmoves.test/tour',
@@ -1108,20 +1170,19 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	}
 
 	public function test_submission_rejects_ineligible_source_without_queueing(): void {
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
+		$intake                   = new TestableEventSourceIntake();
 		$intake->qualifications[] = $this->qualification( 'artist', false );
-		$result = $intake->executeSubmit( array( 'url' => 'https://source.test/events' ) );
+		$result                   = $intake->executeSubmit( array( 'url' => 'https://source.test/events' ) );
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'source_not_admissible', $result->get_error_code() );
-		$this->assertSame( array(), $this->wpdb->submissions );
+		$this->assertSame( array(), $this->submissions() );
 	}
 
 	public function test_operational_query_url_is_qualified_and_persisted_while_hash_uses_identity(): void {
-		$GLOBALS['event_source_current_user']->user_email = '';
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$seen   = '';
-		$operational_url = 'https://source.test/events?view=calendar&utm_source=email';
+		$intake                   = new TestableEventSourceIntake();
+		$seen                     = '';
+		$operational_url          = 'https://source.test/events?view=calendar&utm_source=email';
 		$intake->qualifications[] = function ( string $url ) use ( &$seen, $operational_url ) {
 			$seen = $url;
 			return $this->qualification( 'artist', true, $operational_url );
@@ -1131,31 +1192,30 @@ final class EventSourceIntakeTest extends BookingTestCase {
 
 		$this->assertTrue( $result['success'] );
 		$this->assertSame( $operational_url, $seen );
-		$this->assertSame( $operational_url, $this->wpdb->submissions[1]['url'] );
-		$this->assertSame( $operational_url, $this->wpdb->submissions[1]['canonical_url'] );
+		$row = ArtistUrlSubmissionsTable::get( $result['submission_id'] );
+		$this->assertSame( $operational_url, $row['url'] );
+		$this->assertSame( $operational_url, $row['canonical_url'] );
 		$this->assertSame(
 			ArtistUrlSubmissionsTable::url_hash( 'https://source.test/events?view=calendar' ),
-			$this->wpdb->submissions[1]['url_hash']
+			$row['url_hash']
 		);
 	}
 
 	public function test_staff_submission_is_approved_without_review(): void {
-		$GLOBALS['ec_artist_test']['user_caps'][7]['access_events_admin'] = true;
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
+		$this->make_staff();
+		$intake                   = new TestableEventSourceIntake();
 		$intake->qualifications[] = $this->qualification( 'artist' );
 		$intake->qualifications[] = $this->qualification( 'artist' );
-		$create_flow = new EventSourceAbilityDouble( array( 'success' => true, 'flow_id' => 77 ) );
-		$abilities   = $this->artist_flow_abilities( $create_flow );
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => $abilities[ $name ] ?? null;
+		$this->bind_approval_workflow();
 
 		$result = $intake->executeSubmit( array( 'url' => 'https://source.test/events' ) );
 
 		$this->assertTrue( $result['success'] );
 		$this->assertTrue( $result['auto_approved'] );
 		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_APPROVED, $result['status'] );
-		$this->assertSame( 77, $result['flow_id'] );
-		$this->assertCount( 1, $create_flow->calls );
-		$this->assertSame( '72', $create_flow->calls[0]['step_configs']['upsert']['handler_config']['taxonomy_artist_selection'] );
+		$this->assertSame( array( $result['flow_id'] ), array_map( 'intval', array_column( $this->flows(), 'flow_id' ) ) );
+		$this->assertSame( 1, $this->runs( $result['flow_id'] ) );
+		$this->assertSame( $this->band_id, $this->flow_steps( $result['flow_id'] )['upsert']['handler_configs']['upsert_event']['taxonomy_artist_selection'] );
 		$this->assertSame( 'Added. 3 shows are importing now, and new dates will be checked automatically.', $result['message'] );
 	}
 
@@ -1169,39 +1229,33 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	}
 
 	public function test_administrator_submission_is_approved_without_review(): void {
-		$GLOBALS['ec_artist_test']['user_caps'][7]['manage_options'] = true;
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
+		wp_set_current_user( $this->create_user( 'administrator' ) );
+		$intake                   = new TestableEventSourceIntake();
 		$intake->qualifications[] = $this->qualification( 'artist' );
 		$intake->qualifications[] = $this->qualification( 'artist' );
-		$create_flow = new EventSourceAbilityDouble( array( 'success' => true, 'flow_id' => 77 ) );
-		$abilities   = $this->artist_flow_abilities( $create_flow );
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => $abilities[ $name ] ?? null;
+		$this->bind_approval_workflow();
 
 		$result = $intake->executeSubmit( array( 'url' => 'https://source.test/events' ) );
 
 		$this->assertTrue( $result['auto_approved'] );
-		$this->assertCount( 1, $create_flow->calls );
+		$this->assertCount( 1, $this->flows() );
 	}
 
 	public function test_non_staff_submission_waits_for_review(): void {
-		$GLOBALS['event_source_current_user']->user_email = '';
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
+		$intake                   = new TestableEventSourceIntake();
 		$intake->qualifications[] = $this->qualification( 'artist' );
-		$create_flow = new EventSourceAbilityDouble( array( 'success' => true, 'flow_id' => 77 ) );
-		$abilities   = $this->artist_flow_abilities( $create_flow );
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => $abilities[ $name ] ?? null;
+		$this->bind_approval_workflow();
 
 		$result = $intake->executeSubmit( array( 'url' => 'https://source.test/events' ) );
 
 		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW, $result['status'] );
 		$this->assertArrayNotHasKey( 'auto_approved', $result );
-		$this->assertSame( array(), $create_flow->calls );
+		$this->assertSame( array(), $this->flows() );
 	}
 
 	public function test_staff_submission_falls_back_to_review_when_approval_fails(): void {
-		$GLOBALS['event_source_current_user']->user_email = '';
-		$GLOBALS['ec_artist_test']['user_caps'][7]['access_events_admin'] = true;
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
+		$this->make_staff();
+		$intake                   = new TestableEventSourceIntake();
 		$intake->qualifications[] = $this->qualification( 'artist' );
 		$intake->qualifications[] = $this->qualification( 'artist', false );
 
@@ -1209,204 +1263,178 @@ final class EventSourceIntakeTest extends BookingTestCase {
 
 		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW, $result['status'] );
 		$this->assertSame( 'source_no_longer_admissible', $result['auto_approve_error'] );
-		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW, $this->wpdb->submissions[1]['status'] );
+		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW, ArtistUrlSubmissionsTable::get( $result['submission_id'] )['status'] );
 	}
 
 	public function test_approval_requalifies_and_blocks_stale_admission(): void {
-		$this->wpdb->submissions[1] = $this->pending_submission( 'artist' );
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$fresh = $this->qualification( 'artist', false );
-		$fresh['existing_coverage'] = array( 'covered' => true, 'type' => 'universal_scraper_flow' );
-		$intake->qualifications[] = $fresh;
-		$result = $intake->executeApprove( array( 'submission_id' => 1 ) );
+		$id                         = $this->store_submission( $this->pending_submission( 'artist' ) );
+		$intake                     = new TestableEventSourceIntake();
+		$fresh                      = $this->qualification( 'artist', false );
+		$fresh['existing_coverage'] = array(
+			'covered' => true,
+			'type'    => 'universal_scraper_flow',
+		);
+		$intake->qualifications[]   = $fresh;
+		$result                     = $intake->executeApprove( array( 'submission_id' => $id ) );
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'source_no_longer_admissible', $result->get_error_code() );
-		$this->assertSame( array(), $this->wpdb->updates );
+		$this->assert_submission_untouched( $id );
 	}
 
 	public function test_artist_approval_dispatches_only_after_fresh_admission(): void {
-		$this->wpdb->submissions[1] = $this->pending_submission( 'artist' );
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$operational_url = 'https://source.test/events?view=calendar&utm_source=approval';
+		$id                       = $this->store_submission( $this->pending_submission( 'artist' ) );
+		$intake                   = new TestableEventSourceIntake();
+		$operational_url          = 'https://source.test/events?view=calendar&utm_source=approval';
 		$intake->qualifications[] = $this->qualification( 'artist', true, $operational_url );
-		$create_flow = new EventSourceAbilityDouble( array( 'success' => true, 'flow_id' => 77 ) );
-		$abilities   = $this->artist_flow_abilities( $create_flow );
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => $abilities[ $name ] ?? null;
+		$this->bind_approval_workflow();
 
-		$result = $intake->executeApprove( array( 'submission_id' => 1 ) );
+		$result = $intake->executeApprove( array( 'submission_id' => $id ) );
 
 		$this->assertSame( 'artist', $result['source_kind'] );
-		$this->assertSame( '72', $create_flow->calls[0]['step_configs']['upsert']['handler_config']['taxonomy_artist_selection'] );
-		$this->assertSame( $operational_url, $create_flow->calls[0]['step_configs']['event_import']['handler_config']['source_url'] );
+		$this->assertSame( $this->band_id, $this->flow_steps( $result['flow_id'] )['upsert']['handler_configs']['upsert_event']['taxonomy_artist_selection'] );
+		$this->assertSame( $operational_url, $this->flow_steps( $result['flow_id'] )['event_import']['handler_configs']['universal_web_scraper']['source_url'] );
 	}
 
 	public function test_unmatched_fresh_artist_rejects_unrelated_explicit_term_without_side_effects(): void {
-		$row                         = $this->pending_submission( 'artist' );
-		$row['entity_term_id']       = null;
-		$row['entity_name']          = 'New Artist';
-		$this->wpdb->submissions[1] = $row;
-		$fresh                       = $this->qualification( 'artist', true );
-		$fresh['recommended_binding'] = array( 'taxonomy' => 'artist', 'term_id' => null, 'name' => 'New Artist' );
-		$intake                       = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
+		$row                          = $this->pending_submission( 'artist' );
+		$row['entity_term_id']        = null;
+		$row['entity_name']           = 'New Artist';
+		$id                           = $this->store_submission( $row );
+		$fresh                        = $this->qualification( 'artist', true );
+		$fresh['recommended_binding'] = array(
+			'taxonomy' => 'artist',
+			'term_id'  => null,
+			'name'     => 'New Artist',
+		);
+		$intake                       = new TestableEventSourceIntake();
 		$intake->qualifications[]     = $fresh;
 
-		$result = $intake->executeApprove( array( 'submission_id' => 1, 'artist_term_id' => 72 ) );
+		$result = $intake->executeApprove(
+			array(
+				'submission_id'  => $id,
+				'artist_term_id' => $this->band_id,
+			)
+		);
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'artist_identity_changed', $result->get_error_code() );
-		$this->assertSame( array(), $this->wpdb->updates );
+		$this->assert_submission_untouched( $id );
 	}
 
 	public function test_artist_row_no_longer_recurring_eligible_is_rejected_without_writes(): void {
-		$this->wpdb->submissions[1] = $this->pending_submission( 'artist' );
-		$intake                     = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$intake->qualifications[]   = $this->qualification( 'artist', false );
+		$id                       = $this->store_submission( $this->pending_submission( 'artist' ) );
+		$intake                   = new TestableEventSourceIntake();
+		$intake->qualifications[] = $this->qualification( 'artist', false );
 
-		$result = $intake->executeApprove( array( 'submission_id' => 1, 'artist_term_id' => 72 ) );
+		$result = $intake->executeApprove(
+			array(
+				'submission_id'  => $id,
+				'artist_term_id' => $this->band_id,
+			)
+		);
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'source_no_longer_admissible', $result->get_error_code() );
 		$this->assertSame( 409, $result->get_error_data()['status'] );
-		$this->assertSame( array(), $this->wpdb->updates );
+		$this->assert_submission_untouched( $id );
 	}
 
 	public function test_venue_approval_validates_pipeline_and_dispatches_owner(): void {
-		$this->city_pipeline_fixture();
-		$this->wpdb->submissions[1] = $this->pending_submission( 'venue' );
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$intake->qualifications[] = $this->qualification( 'venue', true );
-		$add_venue = new EventSourceAbilityDouble( array( 'flow_id' => 88, 'pipeline_id' => 5, 'venue_term_id' => 41 ) );
-		$run_flow  = new EventSourceAbilityDouble( array( 'success' => true ) );
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => array(
-			'extrachill/add-venue'     => $add_venue,
-			'datamachine/run-flow'     => $run_flow,
-		)[ $name ] ?? null;
+		$this->make_staff();
+		$this->bind_approval_workflow();
+		$pipeline_id = $this->event_pipeline( 'Display Name Is Not Identity' );
+		$this->city_flow( $pipeline_id, (string) $this->location_id );
+		$id = $this->store_submission( $this->pending_submission( 'venue' ) );
 
-		$result = $intake->executeApprove( array( 'submission_id' => 1, 'pipeline_id' => 5 ) );
+		$result = $this->intake_with( $this->qualification( 'venue', true ) )->executeApprove(
+			array(
+				'submission_id' => $id,
+				'pipeline_id'   => $pipeline_id,
+			)
+		);
 
+		$this->assertIsArray( $result );
 		$this->assertSame( 'venue', $result['source_kind'] );
-		$this->assertSame( 41, $add_venue->calls[0]['venue_term_id'] );
-		$this->assertSame( 5, $add_venue->calls[0]['pipeline_id'] );
+		$this->assertSame( $this->venue_id, $result['venue_term_id'] );
+		$this->assertSame( $pipeline_id, (int) ( new Flows() )->get_flow( $result['flow_id'] )['pipeline_id'] );
+		$this->assertSame( (string) $this->location_id, (string) $this->flow_steps( $result['flow_id'] )['upsert']['handler_configs']['upsert_event']['taxonomy_location_selection'] );
+		$this->assertSame( 1, $this->runs( $result['flow_id'] ) );
+		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_APPROVED, ArtistUrlSubmissionsTable::get( $id )['status'] );
 	}
+
 
 	public function test_arbitrary_or_ambiguous_pipeline_is_rejected(): void {
-		$this->wpdb->pipelines[9] = array( 'pipeline_id' => 9, 'pipeline_name' => 'Artist Tour Import' );
-		$validator = ( new ReflectionClass( VenueAddAbilities::class ) )->newInstanceWithoutConstructor();
-		$result    = $validator->validateCityPipeline( 9 );
+		$result = ( new VenueAddAbilities() )->validateCityPipeline( $this->create_pipeline( 'Artist Tour Import' ) );
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'invalid_city_pipeline', $result->get_error_code() );
 	}
+
 
 	public function test_mixed_import_and_located_upsert_flows_do_not_form_a_city_pipeline(): void {
-		$this->wpdb->pipelines[11] = array( 'pipeline_id' => 11, 'pipeline_name' => 'Mixed Events' );
-		$this->wpdb->flows[] = array(
-			'pipeline_id' => 11,
-			'flow_config' => wp_json_encode(
-				array(
-					'import' => array(
-						'step_type'     => 'event_import',
-						'handler_slugs' => array( 'universal_web_scraper' ),
-					),
-				)
-			),
-		);
-		$this->wpdb->flows[] = array(
-			'pipeline_id' => 11,
-			'flow_config' => wp_json_encode(
-				array(
-					'upsert' => array(
-						'step_type'       => 'upsert',
-						'handler_configs' => array( 'upsert_event' => array( 'taxonomy_location_selection' => '10' ) ),
-					),
-				)
-			),
-		);
-		$validator = ( new ReflectionClass( VenueAddAbilities::class ) )->newInstanceWithoutConstructor();
+		$pipeline_id = $this->create_pipeline( 'Mixed Events' );
+		$this->create_flow( $pipeline_id, array( 'import' => $this->import_step() ) );
+		$this->create_flow( $pipeline_id, array( 'upsert' => $this->upsert_step( (string) $this->location_id ) ) );
 
-		$result = $validator->validateCityPipeline( 11 );
+		$result = ( new VenueAddAbilities() )->validateCityPipeline( $pipeline_id );
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'invalid_city_pipeline', $result->get_error_code() );
 	}
 
-	public function test_city_pipeline_location_comes_from_bound_term_not_name(): void {
-		$this->city_pipeline_fixture();
-		$validator = ( new ReflectionClass( VenueAddAbilities::class ) )->newInstanceWithoutConstructor();
-		$result    = $validator->validateCityPipeline( 5 );
 
-		$this->assertSame( 10, $result['location_term_id'] );
+	public function test_city_pipeline_location_comes_from_bound_term_not_name(): void {
+		$pipeline_id = $this->create_pipeline( 'Display Name Is Not Identity' );
+		$this->city_flow( $pipeline_id, (string) $this->location_id );
+
+		$result = ( new VenueAddAbilities() )->validateCityPipeline( $pipeline_id );
+
+		$this->assertSame( $this->location_id, $result['location_term_id'] );
 		$this->assertSame( 'Charleston', $result['location']->name );
 	}
 
+
 	public function test_city_pipeline_normalizes_mixed_location_representations(): void {
-		$GLOBALS['event_source_term_ids']['location:7682'] = new WP_Term( 7682, 'Phoenix' );
-		$this->wpdb->pipelines[41]                         = array( 'pipeline_id' => 41, 'pipeline_name' => 'Phoenix Events' );
-		foreach ( array( 7682, '7682', 'Phoenix' ) as $value ) {
-			$this->wpdb->flows[] = array(
-				'pipeline_id' => 41,
-				'flow_config' => wp_json_encode(
-					array(
-						'import' => array(
-							'step_type'     => 'event_import',
-							'handler_slugs' => array( 'universal_web_scraper' ),
-						),
-						'upsert' => array(
-							'step_type'       => 'upsert',
-							'handler_configs' => array( 'upsert_event' => array( 'taxonomy_location_selection' => $value ) ),
-						),
-					)
-				),
-			);
+		$phoenix     = $this->create_term( 'location', 'Phoenix' );
+		$pipeline_id = $this->create_pipeline( 'Phoenix Events' );
+		foreach ( array( $phoenix, (string) $phoenix, 'Phoenix' ) as $value ) {
+			$this->city_flow( $pipeline_id, $value );
 		}
 
-		$validator = ( new ReflectionClass( VenueAddAbilities::class ) )->newInstanceWithoutConstructor();
-		$result    = $validator->validateCityPipeline( 41 );
+		$result = ( new VenueAddAbilities() )->validateCityPipeline( $pipeline_id );
 
-		$this->assertSame( 7682, $result['location_term_id'] );
+		$this->assertSame( $phoenix, $result['location_term_id'] );
 		$this->assertSame( 'Phoenix', $result['location']->name );
 	}
 
+
 	public function test_city_pipeline_rejects_conflicting_canonical_locations(): void {
-		$GLOBALS['event_source_term_ids']['location:7682'] = new WP_Term( 7682, 'Phoenix' );
-		$GLOBALS['event_source_term_ids']['location:7683'] = new WP_Term( 7683, 'Tucson' );
-		$this->wpdb->pipelines[41]                         = array( 'pipeline_id' => 41, 'pipeline_name' => 'Arizona Events' );
-		foreach ( array( 'Phoenix', 7683 ) as $value ) {
-			$this->wpdb->flows[] = array(
-				'pipeline_id' => 41,
-				'flow_config' => wp_json_encode(
-					array(
-						'import' => array(
-							'step_type'     => 'event_import',
-							'handler_slugs' => array( 'universal_web_scraper' ),
-						),
-						'upsert' => array(
-							'step_type'       => 'upsert',
-							'handler_configs' => array( 'upsert_event' => array( 'taxonomy_location_selection' => $value ) ),
-						),
-					)
-				),
-			);
+		$this->create_term( 'location', 'Phoenix' );
+		$tucson      = $this->create_term( 'location', 'Tucson' );
+		$pipeline_id = $this->create_pipeline( 'Arizona Events' );
+		foreach ( array( 'Phoenix', $tucson ) as $value ) {
+			$this->city_flow( $pipeline_id, $value );
 		}
 
-		$validator = ( new ReflectionClass( VenueAddAbilities::class ) )->newInstanceWithoutConstructor();
-		$result    = $validator->validateCityPipeline( 41 );
+		$result = ( new VenueAddAbilities() )->validateCityPipeline( $pipeline_id );
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'invalid_city_pipeline', $result->get_error_code() );
 	}
 
+
 	public function test_canonical_dedup_reads_legacy_tracking_variants(): void {
-		$this->wpdb->submissions[4] = array(
-			'id'        => 4,
-			'url'       => 'https://venue.test/events/?utm_source=email',
-			'url_hash'  => hash( 'sha256', 'legacy-value' ),
-			'status'    => ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW,
+		$id    = $this->store_submission(
+			array(
+				'url'      => 'https://venue.test/events/?utm_source=email',
+				'url_hash' => hash( 'sha256', 'legacy-value' ),
+				'status'   => ArtistUrlSubmissionsTable::STATUS_PENDING_REVIEW,
+			)
 		);
 		$found = ArtistUrlSubmissionsTable::find_tracked_by_url( 'https://venue.test/events#calendar' );
 
-		$this->assertSame( 4, $found['id'] );
+		$this->assertSame( $id, (int) $found['id'] );
 		$this->assertSame(
 			'https://venue.test/events',
 			ArtistUrlSubmissionsTable::normalize_url( 'https://venue.test:443/events/?utm_medium=social#calendar' )
@@ -1414,118 +1442,153 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	}
 
 	public function test_only_generic_ability_schemas_register(): void {
-		$method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'registerGenericAbilities' );
-		$method->invoke( $this->intake );
-		$registered = array_merge( $GLOBALS['event_source_registered_abilities'], $GLOBALS['ec_artist_test']['registered'] );
-		$qualify    = $registered['extrachill/qualify-event-source'];
-		$approve    = $registered['extrachill-events/approve-event-source-submission'];
-		$timeout    = $registered['extrachill-events/record-event-source-preview-timeout'];
-		$this->assertTrue( $timeout['meta']['show_in_rest'] );
-		$this->assertSame( array( $this->intake, 'permissionLoggedIn' ), $timeout['permission_callback'] );
-		$this->assertArrayHasKey( 'recurring_eligible', $qualify['output_schema']['properties'] );
-		$this->assertCount( 3, $approve['output_schema']['oneOf'] );
-		$this->assertContains( 'listing', $approve['input_schema']['properties']['source_kind']['enum'] );
-		$this->assertContains( 'listing', $qualify['output_schema']['properties']['source_kind']['enum'] );
-		$this->assertContains( 'listing', $registered['extrachill-events/submit-event-source']['output_schema']['properties']['source_kind']['enum'] );
-		$listing_branch = $approve['output_schema']['oneOf'][2];
+		$qualify = wp_get_ability( 'extrachill/qualify-event-source' )->get_output_schema();
+		$approve = wp_get_ability( 'extrachill-events/approve-event-source-submission' );
+		$submit  = wp_get_ability( 'extrachill-events/submit-event-source' )->get_output_schema();
+		$timeout = wp_get_ability( 'extrachill-events/record-event-source-preview-timeout' );
+		$input   = array(
+			'url'         => 'https://source.test/calendar',
+			'duration_ms' => 60005,
+		);
+		$this->assertTrue( $timeout->get_meta_item( 'show_in_rest' ) );
+		$this->assertTrue( $timeout->check_permissions( $input ) );
+		wp_set_current_user( 0 );
+		$this->assertFalse( $timeout->check_permissions( $input ) );
+		$this->assertArrayHasKey( 'recurring_eligible', $qualify['properties'] );
+		$this->assertCount( 3, $approve->get_output_schema()['oneOf'] );
+		$this->assertContains( 'listing', $approve->get_input_schema()['properties']['source_kind']['enum'] );
+		$this->assertContains( 'listing', $qualify['properties']['source_kind']['enum'] );
+		$this->assertContains( 'listing', $submit['properties']['source_kind']['enum'] );
+		$listing_branch = $approve->get_output_schema()['oneOf'][2];
 		$this->assertSame( array( 'listing', 'promoter' ), $listing_branch['properties']['source_kind']['enum'] );
 		$this->assertSame( array( 'success', 'pipeline_id', 'flow_id', 'source_kind' ), $listing_branch['required'] );
-		foreach ( array( 'preview', 'submit', 'approve', 'reject' ) as $action ) {
-			$this->assertArrayNotHasKey( "extrachill-events/{$action}-artist-url" . ( in_array( $action, array( 'approve', 'reject' ), true ) ? '-submission' : '' ), $registered );
-		}
-
-		foreach ( array_keys( $registered ) as $ability_name ) {
-			$this->assertStringNotContainsString( 'artist-url', $ability_name );
+		foreach ( wp_get_abilities() as $ability ) {
+			$this->assertStringNotContainsString( 'artist-url', $ability->get_name() );
 		}
 	}
 
+
 	public function test_venue_qualifier_discovers_canonical_navigation_candidate(): void {
-		$qualifier = ( new ReflectionClass( VenueQualificationAbilities::class ) )->newInstanceWithoutConstructor();
-		$method    = new ReflectionMethod( VenueQualificationAbilities::class, 'buildCandidateUrls' );
+		$qualifier  = new VenueQualificationAbilities();
+		$method     = new ReflectionMethod( VenueQualificationAbilities::class, 'buildCandidateUrls' );
 		$candidates = $method->invoke( $qualifier, 'https://venue.test', 'https://venue.test', '<nav><a href="/calendar">Upcoming shows</a></nav>' );
 		$this->assertContains( 'https://venue.test/calendar', array_column( $candidates, 'url' ) );
 	}
 
-	private function scraper_flow( string $url ): void {
-		$this->wpdb->flows = array(
+	/** Store one flow scraping a URL. */
+	private function scraper_flow( string $url ): int {
+		return $this->create_flow(
+			$this->create_pipeline( 'Existing Import' ),
 			array(
-				'flow_id' => 798,
-				'flow_name' => 'Easy Honey — Tour URL',
-				'flow_config' => wp_json_encode(
-					array(
-						array(
-							'handler_config' => array( 'source_url' => $url ),
-							'handler' => 'universal_web_scraper',
-						),
-					)
+				'import' => array(
+					'handler'        => 'universal_web_scraper',
+					'handler_config' => array( 'source_url' => $url ),
 				),
-			),
+			)
 		);
 	}
 
+
 	public function test_artist_host_coverage_ignores_scheme_www_and_path_and_submit_rejects(): void {
-		$this->scraper_flow( 'https://www.easyhoneymusic.com/tour/' );
-		$runner = new VenueExpansionRunner();
-		$url = 'http://easyhoneymusic.com';
+		$flow_id = $this->scraper_flow( 'https://www.easyhoneymusic.com/tour/' );
+		$runner  = new VenueExpansionRunner();
+		$url     = 'http://easyhoneymusic.com';
 		$this->assertNull( $runner->lookupExistingFlow( $url ) );
 		$flow = $runner->lookupExistingFlow( $url, true );
-		$this->assertSame( 798, $flow['flow_id'] );
-		$this->assertSame( 'Easy Honey — Tour URL', $flow['flow_name'] );
+		$this->assertSame( $flow_id, $flow['flow_id'] );
+		$this->assertSame( 'Flow', $flow['flow_name'] );
 		$this->assertNull( $runner->lookupExistingFlow( 'https://other.easyhoneymusic.com', true ) );
 
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$fresh = $this->qualification( 'artist', false, $url );
-		$fresh['existing_coverage'] = array_merge( array( 'covered' => true, 'type' => 'universal_scraper_flow' ), $flow );
-		$intake->qualifications = array( $fresh );
-		$result = $intake->executeSubmit( array( 'url' => $url ) );
+		$intake                     = new TestableEventSourceIntake();
+		$fresh                      = $this->qualification( 'artist', false, $url );
+		$fresh['existing_coverage'] = array_merge(
+			array(
+				'covered' => true,
+				'type'    => 'universal_scraper_flow',
+			),
+			$flow
+		);
+		$intake->qualifications     = array( $fresh );
+		$result                     = $intake->executeSubmit( array( 'url' => $url ) );
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'source_already_covered', $result->get_error_code() );
-		$this->assertSame( array(), $this->wpdb->submissions );
+		$this->assertSame( array(), $this->submissions() );
 	}
 
 	public function test_shared_hosts_keep_exact_url_matching_even_for_artists(): void {
 		foreach ( array( 'artist.bandcamp.com', 'linktr.ee', 'www.ticketmaster.com', 'eventbrite.com', 'dice.fm', 'axs.com' ) as $host ) {
-			$url = 'https://' . $host . '/artist-one';
-			$this->scraper_flow( $url );
-			$runner = new VenueExpansionRunner();
+			$url     = 'https://' . $host . '/artist-one';
+			$flow_id = $this->scraper_flow( $url );
+			$runner  = new VenueExpansionRunner();
 			$this->assertNull( $runner->lookupExistingFlow( 'https://' . $host . '/artist-two', true ), $host );
-			$this->assertSame( 798, $runner->lookupExistingFlow( $url, true )['flow_id'], $host );
+			$this->assertSame( $flow_id, $runner->lookupExistingFlow( $url, true )['flow_id'], $host );
 		}
 	}
 
 	public function test_existing_coverage_uses_venue_expansion_flow_lookup(): void {
-		$runner = new VenueExpansionRunner( null, null, static fn() => array( 'flow_id' => 99, 'flow_name' => 'Existing' ) );
+		$runner = new VenueExpansionRunner(
+			null,
+			null,
+			static fn() => array(
+				'flow_id'   => 99,
+				'flow_name' => 'Existing',
+			)
+		);
 		$this->assertSame( 99, $runner->lookupExistingFlow( 'https://venue.test/calendar' )['flow_id'] );
 	}
 
 	public function test_page_html_reuses_the_page_qualification_already_fetched(): void {
 		$method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'fetchPageHtml' );
-		$page = array(
+		$page   = array(
 			'url'         => 'https://venue.test',
 			'final_url'   => 'https://www.venue.test/',
 			'http_status' => 200,
 			'html'        => '<title>The Room</title>',
 		);
 
-		// No HTTP double is defined in this suite, so a second fetch would fatal.
 		$this->assertSame( '<title>The Room</title>', $method->invoke( $this->intake, 'https://venue.test', $page ) );
 		$this->assertSame( '<title>The Room</title>', $method->invoke( $this->intake, 'https://www.venue.test/', $page ) );
+
+		$this->assertSame( array(), $this->requests, 'The page is never fetched again.' );
 
 		$page['http_status'] = 404;
 		$this->assertSame( '', $method->invoke( $this->intake, 'https://venue.test', $page ) );
 	}
 
 	/**
-	 * Raw-mode test-event-scraper double: every submitted URL qualifies at
-	 * the direct candidate with three complete events.
+	 * Answer Data Machine Events' scraper ability, which fetches and may call AI: only the
+	 * submitted URL yields events, three complete ones. Returns every input it receives.
 	 */
-	private function raw_scraper_double(): EventSourceAbilityDouble {
+	private function stub_scraper(): ArrayObject {
 		$events = array(
-			array( 'title' => 'The Band at The Room', 'startDate' => '2030-01-01', 'startTime' => '20:00', 'venue' => 'The Room', 'ticketUrl' => 'https://tix.test/1', 'performer' => 'The Band' ),
-			array( 'title' => 'The Band at The Hall', 'startDate' => '2030-01-02', 'startTime' => '20:00', 'venue' => 'The Hall', 'ticketUrl' => 'https://tix.test/2', 'performer' => 'The Band' ),
-			array( 'title' => 'The Band at The Barn', 'startDate' => '2030-01-03', 'startTime' => '20:00', 'venue' => 'The Barn', 'ticketUrl' => 'https://tix.test/3', 'performer' => 'The Band' ),
+			array(
+				'title'     => 'The Band at The Room',
+				'startDate' => '2030-01-01',
+				'startTime' => '20:00',
+				'venue'     => 'The Room',
+				'ticketUrl' => 'https://tix.test/1',
+				'performer' => 'The Band',
+			),
+			array(
+				'title'     => 'The Band at The Hall',
+				'startDate' => '2030-01-02',
+				'startTime' => '20:00',
+				'venue'     => 'The Hall',
+				'ticketUrl' => 'https://tix.test/2',
+				'performer' => 'The Band',
+			),
+			array(
+				'title'     => 'The Band at The Barn',
+				'startDate' => '2030-01-03',
+				'startTime' => '20:00',
+				'venue'     => 'The Barn',
+				'ticketUrl' => 'https://tix.test/3',
+				'performer' => 'The Band',
+			),
 		);
-		return new EventSourceAbilityDouble(
+		$this->detach_scraper();
+		return $this->record_ability(
+			self::SCRAPER,
 			static function ( array $input ) use ( $events ) {
 				if ( 'https://source.test/events' !== $input['target_url'] ) {
 					return new WP_Error( 'scraper_failed', 'Scraper returned no results.' );
@@ -1536,14 +1599,21 @@ final class EventSourceIntakeTest extends BookingTestCase {
 						'type'      => 'event_import',
 						'timestamp' => 0,
 						'data'      => array( 'body' => wp_json_encode( array( 'event' => $event ) ) ),
-						'metadata'  => array( 'source_type' => 'universal_web_scraper', 'extraction_method' => 'jsonld' ),
+						'metadata'  => array(
+							'source_type'       => 'universal_web_scraper',
+							'extraction_method' => 'jsonld',
+						),
 					);
 				}
 				$result = array(
 					'success'         => true,
 					'status'          => 'ok',
 					'target_url'      => $input['target_url'],
-					'event_data'      => array( 'title' => $events[0]['title'], 'items' => $events, 'event_count' => 3 ),
+					'event_data'      => array(
+						'title'       => $events[0]['title'],
+						'items'       => $events,
+						'event_count' => 3,
+					),
 					'extraction_info' => array(
 						'source_type'               => 'universal_web_scraper',
 						'extraction_method'         => 'jsonld',
@@ -1563,29 +1633,29 @@ final class EventSourceIntakeTest extends BookingTestCase {
 					);
 				}
 				return $result;
-			},
-			'data-machine-events/test-event-scraper'
+			}
 		);
 	}
 
-	public function test_qualification_scrapes_each_submitted_url_once_and_probe_reuses_it(): void {
-		$scraper                             = $this->raw_scraper_double();
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => 'data-machine-events/test-event-scraper' === $name ? $scraper : null;
-		$GLOBALS['event_source_http']        = array(
-			'https://source.test/events' => array( 'code' => 200, 'body' => '<html><head><title>The Band</title></head><body>Tour</body></html>' ),
-		);
-		$GLOBALS['event_source_http_calls']  = array();
+	/**
+	 * Unregister the scraper ability; tear_down() puts the original back.
+	 *
+	 * Tests replace the whole ability because the Data Machine Events the sandbox mounts (0.78.0) predates the raw output mode.
+	 */
+	private function detach_scraper(): void {
+		$this->scraper = wp_unregister_ability( self::SCRAPER );
+	}
 
-		try {
-			$result = $this->intake->executeQualifyEventSource( array( 'url' => 'https://source.test/events' ) );
-		} finally {
-			unset( $GLOBALS['ec_test_ability_resolver'], $GLOBALS['event_source_http'] );
-		}
+	public function test_qualification_scrapes_each_submitted_url_once_and_probe_reuses_it(): void {
+		$scraper     = $this->stub_scraper();
+		$this->pages = array( 'https://source.test/events' => '<html><head><title>The Band</title></head><body>Tour</body></html>' );
+
+		$result = $this->intake->executeQualifyEventSource( array( 'url' => 'https://source.test/events' ) );
 
 		$this->assertIsArray( $result );
-		$this->assertCount( 1, $scraper->calls, 'The submitted URL must be scraped exactly once.' );
-		$this->assertSame( 'raw', $scraper->calls[0]['output_mode'] );
-		$this->assertSame( array( 'https://source.test/events' ), $GLOBALS['event_source_http_calls'], 'The page fetched by qualification is reused.' );
+		$this->assertCount( 1, $scraper, 'The submitted URL must be scraped exactly once.' );
+		$this->assertSame( 'raw', $scraper[0]['output_mode'] );
+		$this->assertSame( array( 'https://source.test/events' ), $this->requests, 'The page fetched by qualification is reused.' );
 
 		$this->assertTrue( $result['qualified'] );
 		$this->assertSame( 3, $result['events_found'] );
@@ -1594,7 +1664,13 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		$this->assertSame( 'universal_web_scraper', $result['source_metadata']['source_type'] );
 		$this->assertCount( 3, $result['events_preview'] );
 		$this->assertSame(
-			array( 'title' => 'The Band at The Room', 'startDate' => '2030-01-01', 'startTime' => '20:00', 'venue' => 'The Room', 'ticketUrl' => 'https://tix.test/1' ),
+			array(
+				'title'     => 'The Band at The Room',
+				'startDate' => '2030-01-01',
+				'startTime' => '20:00',
+				'venue'     => 'The Room',
+				'ticketUrl' => 'https://tix.test/1',
+			),
 			$result['events_preview'][0]
 		);
 		$this->assertSame( 'artist', $result['source_kind'] );
@@ -1605,20 +1681,16 @@ final class EventSourceIntakeTest extends BookingTestCase {
 	}
 
 	public function test_qualification_scrape_pass_through_stays_out_of_fingerprint_and_public_output(): void {
-		$scraper                             = $this->raw_scraper_double();
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => 'data-machine-events/test-event-scraper' === $name ? $scraper : null;
-		$GLOBALS['event_source_http']        = array(
-			'https://source.test/events' => array( 'code' => 200, 'body' => '<html><body>Tour</body></html>' ),
+		$scraper     = $this->stub_scraper();
+		$this->pages = array( 'https://source.test/events' => '<html><body>Tour</body></html>' );
+		$qualifier   = new VenueQualificationAbilities();
+		$input       = array(
+			'url'             => 'https://source.test/events',
+			'persist_verdict' => false,
 		);
-		$qualifier = ( new ReflectionClass( VenueQualificationAbilities::class ) )->newInstanceWithoutConstructor();
-		$input     = array( 'url' => 'https://source.test/events', 'persist_verdict' => false );
 
-		try {
-			$internal = $qualifier->qualifyWithPage( $input );
-			$public   = $qualifier->executeQualifyVenue( $input );
-		} finally {
-			unset( $GLOBALS['ec_test_ability_resolver'], $GLOBALS['event_source_http'] );
-		}
+		$internal = $qualifier->qualifyWithPage( $input );
+		$public   = $qualifier->executeQualifyVenue( $input );
 
 		$this->assertSame( 'https://source.test/events', $internal['scrape']['url'] );
 		$this->assertCount( 3, $internal['scrape']['raw_events'] );
@@ -1634,36 +1706,33 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		}
 		$this->assertArrayNotHasKey( 'scrape', $public );
 		$this->assertArrayNotHasKey( 'page', $public );
-		$this->assertCount( 2, $scraper->calls );
+		$this->assertCount( 2, $scraper );
 	}
 
 	public function test_probe_is_empty_when_qualification_did_not_scrape_the_events_url(): void {
-		$scraper                             = $this->raw_scraper_double();
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => 'data-machine-events/test-event-scraper' === $name ? $scraper : null;
-		$method                              = new ReflectionMethod( ArtistUrlImportAbilities::class, 'probeUrl' );
-		$scrape = array(
+		$scraper = $this->stub_scraper();
+		$method  = new ReflectionMethod( ArtistUrlImportAbilities::class, 'probeUrl' );
+		$scrape  = array(
 			'url'             => 'https://source.test/other',
 			'raw_events'      => array( array( 'title' => 'Elsewhere' ) ),
 			'source_metadata' => array( 'extraction_method' => 'jsonld' ),
 		);
 
-		try {
-			$mismatched = $method->invoke( $this->intake, 'https://source.test/events', array(), $scrape );
-			$missing    = $method->invoke( $this->intake, 'https://source.test/events', array(), array() );
-		} finally {
-			unset( $GLOBALS['ec_test_ability_resolver'] );
-		}
+		$mismatched = $method->invoke( $this->intake, 'https://source.test/events', array(), $scrape );
+		$missing    = $method->invoke( $this->intake, 'https://source.test/events', array(), array() );
 
 		foreach ( array( $mismatched, $missing ) as $probe ) {
 			$this->assertSame( 0, $probe['events_found'] );
 			$this->assertSame( '', $probe['detected_format'] );
 			$this->assertSame( array(), $probe['raw_events'] );
 		}
-		$this->assertCount( 0, $scraper->calls, 'The probe never scrapes on its own.' );
+		$this->assertCount( 0, $scraper, 'The probe never scrapes on its own.' );
 	}
 
 	public function test_probe_reports_unavailable_scraper(): void {
+		$this->setExpectedIncorrectUsage( 'WP_Abilities_Registry::get_registered' );
 		$method = new ReflectionMethod( ArtistUrlImportAbilities::class, 'probeUrl' );
+		$this->detach_scraper();
 
 		$probe = $method->invoke( $this->intake, 'https://source.test/events', array(), array() );
 
@@ -1671,11 +1740,13 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		$this->assertSame( 'scraper_unavailable', $probe->get_error_code() );
 	}
 
+
 	// ── Listings sources (#1515) ───────────────────────────────────────────
 
-	private const LISTING_URL = 'https://mosplaceradio.com/bandschedules';
-
-	private function listing_qualification( bool $eligible = true, array $coverage = array( 'covered' => false, 'type' => 'none' ), string $url = self::LISTING_URL ): array {
+	private function listing_qualification( bool $eligible = true, array $coverage = array(
+		'covered' => false,
+		'type'    => 'none',
+	), string $url = self::LISTING_URL ): array {
 		return array(
 			'success'              => true,
 			'qualified'            => true,
@@ -1686,17 +1757,20 @@ final class EventSourceIntakeTest extends BookingTestCase {
 			'events_preview'       => array(),
 			'extraction_method'    => 'jsonld',
 			'source_kind'          => 'listing',
-			'recommended_binding'  => array( 'taxonomy' => '', 'term_id' => null, 'name' => "Mo's Place Radio" ),
+			'recommended_binding'  => array(
+				'taxonomy' => '',
+				'term_id'  => null,
+				'name'     => "Mo's Place Radio",
+			),
 			'existing_coverage'    => $coverage,
 			'warnings'             => array(),
 			'recurring_eligible'   => $eligible,
 		);
 	}
 
-	private function pending_listing_submission( int $id, string $url = self::LISTING_URL, string $stored_kind = 'unknown' ): array {
+	private function pending_listing_submission( string $url = self::LISTING_URL, string $stored_kind = 'unknown' ): array {
 		return array(
-			'id'                 => $id,
-			'user_id'            => 1543,
+			'user_id'            => $this->user_id,
 			'url'                => $url,
 			'url_hash'           => ArtistUrlSubmissionsTable::url_hash( $url ),
 			'canonical_url'      => $url,
@@ -1709,93 +1783,63 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		);
 	}
 
-	/**
-	 * Stateful Data Machine doubles: an exact-name pipeline lookup, pipeline
-	 * creation, flow creation (flows become visible to later lookups), and
-	 * revisioned step updates.
-	 */
-	private function listing_abilities( array &$state ): array {
-		$state += array( 'pipeline_id' => null, 'flows' => array(), 'next_flow_id' => 1001 );
-		$revision = 'sha256:' . str_repeat( 'c', 64 );
-		return array(
-			'datamachine/get-pipeline-configuration' => new EventSourceAbilityDouble(
-				static function ( array $input ) use ( &$state, $revision ) {
-					if ( isset( $input['pipeline_name'] ) && ( 'Regional Listings Import' !== $input['pipeline_name'] || null === $state['pipeline_id'] ) ) {
-						return array( 'success' => false, 'error_code' => 'pipeline_not_found', 'error' => 'Pipeline not found', 'status' => 404 );
-					}
-					return array(
-						'success'  => true,
-						'pipeline' => array( 'pipeline_id' => $state['pipeline_id'], 'pipeline_name' => 'Regional Listings Import', 'revision' => $revision ),
-						'flows'    => array_values( $state['flows'] ),
-					);
-				}
-			),
-			'datamachine/create-pipeline' => new EventSourceAbilityDouble(
-				static function () use ( &$state ) {
-					$state['pipeline_id'] = 230;
-					return array( 'success' => true, 'pipeline_id' => 230 );
-				}
-			),
-			'datamachine/create-flow' => new EventSourceAbilityDouble(
-				static function ( array $input ) use ( &$state, $revision ) {
-					$flow_id                    = $state['next_flow_id']++;
-					$state['flows'][ $flow_id ] = array(
-						'flow_id'  => $flow_id,
-						'revision' => $revision,
-						'steps'    => array(
-							array(
-								'step_type'       => 'event_import',
-								'handler_configs' => array( 'universal_web_scraper' => $input['step_configs']['event_import']['handler_config'] ),
-							),
-						),
-					);
-					return array( 'success' => true, 'flow_id' => $flow_id );
-				}
-			),
-			'datamachine/update-step-configuration' => new EventSourceAbilityDouble( array( 'success' => true, 'revision' => 'sha256:' . str_repeat( 'd', 64 ) ) ),
-			'datamachine/run-flow' => new EventSourceAbilityDouble( array( 'success' => true ) ),
-		);
-	}
-
-	private function existing_listing_flow( int $flow_id, string $source_url ): array {
-		return array(
-			'flow_id'  => $flow_id,
-			'revision' => 'sha256:' . str_repeat( 'e', 64 ),
-			'steps'    => array(
-				array( 'step_type' => 'event_import', 'handler_configs' => array( 'universal_web_scraper' => array( 'source_url' => $source_url, 'search' => '', 'exclude_keywords' => '' ) ) ),
-				array( 'step_type' => 'ai', 'prompt_queue' => array() ),
-				array( 'step_type' => 'upsert', 'handler_configs' => array( 'upsert_event' => array( 'post_author' => 32 ) ) ),
-			),
+	/** Store a hand-built flow importing one listings page. */
+	private function existing_listing_flow( int $pipeline_id, string $source_url ): int {
+		return $this->create_flow(
+			$pipeline_id,
+			array(
+				'import' => array(
+					'step_type'       => 'event_import',
+					'handler_configs' => array( 'universal_web_scraper' => array( 'source_url' => $source_url ) ),
+				),
+				'ai'     => array(
+					'step_type'    => 'ai',
+					'prompt_queue' => array(),
+				),
+				'upsert' => array(
+					'step_type'       => 'upsert',
+					'handler_configs' => array( 'upsert_event' => array( 'post_author' => 32 ) ),
+				),
+			)
 		);
 	}
 
 	public function test_listing_approval_creates_shared_pipeline_and_configured_flow(): void {
-		$GLOBALS['artist_import_notification_calls'] = array();
-		$this->wpdb->submissions[1] = $this->pending_listing_submission( 1 );
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$intake->qualifications[] = $this->listing_qualification();
-		$state     = array();
-		$abilities = $this->listing_abilities( $state );
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => $abilities[ $name ] ?? null;
+		$this->bind_approval_workflow();
+		$id = $this->store_submission( $this->pending_listing_submission() );
+		wp_set_current_user( $this->create_user( 'administrator' ) );
 
-		$result = $intake->executeApprove( array( 'submission_id' => 1, 'source_kind' => 'listing' ) );
+		$result = $this->intake_with( $this->listing_qualification() )->executeApprove(
+			array(
+				'submission_id' => $id,
+				'source_kind'   => 'listing',
+			)
+		);
 
+		$this->assertIsArray( $result );
+		$pipelines = $this->pipelines();
+		$this->assertCount( 1, $pipelines );
+		$pipeline_id = (int) array_key_first( $pipelines );
+		$flow_id     = (int) $this->flows()[0]['flow_id'];
 		$this->assertSame(
-			array( 'success' => true, 'pipeline_id' => 230, 'flow_id' => 1001, 'source_kind' => 'listing', 'linked_existing_flow' => false ),
+			array(
+				'success'              => true,
+				'pipeline_id'          => $pipeline_id,
+				'flow_id'              => $flow_id,
+				'source_kind'          => 'listing',
+				'linked_existing_flow' => false,
+			),
 			$result
 		);
 
 		// Pipeline: created once by its stable name with the three-step scaffold.
-		$create_pipeline = $abilities['datamachine/create-pipeline']->calls;
-		$this->assertCount( 1, $create_pipeline );
-		$this->assertSame( 'Regional Listings Import', $create_pipeline[0]['pipeline_name'] );
-		$this->assertSame( array( 'event_import', 'ai', 'upsert' ), array_column( $create_pipeline[0]['steps'], 'step_type' ) );
+		$this->assertSame( 'Regional Listings Import', $pipelines[ $pipeline_id ]['pipeline_name'] );
+		$this->assertSame( array( 'event_import', 'ai', 'upsert' ), array_values( array_column( $pipelines[ $pipeline_id ]['pipeline_config'], 'step_type' ) ) );
 
 		// Pipeline AI system prompt: region-neutral and set once on creation.
-		$updates         = $abilities['datamachine/update-step-configuration']->calls;
-		$pipeline_update = array_values( array_filter( $updates, static fn( $u ) => 'pipeline' === $u['target'] ) );
+		$pipeline_update = $this->step_updates( 'pipeline' );
 		$this->assertCount( 1, $pipeline_update );
-		$this->assertSame( 230, $pipeline_update[0]['pipeline_id'] );
+		$this->assertSame( $pipeline_id, $pipeline_update[0]['pipeline_id'] );
 		$this->assertSame( 'ai', $pipeline_update[0]['step_type'] );
 		$this->assertSame(
 			"You process events from regional listings sources for the Extra Chill Events feed. A listings source is a curated gig list (a radio station's band schedule, a regional calendar) covering many venues across many towns, so each event can be at any venue in the region the source covers. No venue or city is pre-selected: identify the venue, city/location, performing artist(s), and festival (if any) for each event from the event data. Keep venue and city spelling exactly as extracted. Skip WordPress categories and post tags entirely.\n\nTitles: write the title as a reader would want to see it on a calendar, led by the performing act(s). Fold in support acts when the source gives them.",
@@ -1803,242 +1847,293 @@ final class EventSourceIntakeTest extends BookingTestCase {
 		);
 
 		// Flow: scraper → AI → upsert with nothing pinned, daily by default.
-		$create_flow = $abilities['datamachine/create-flow']->calls;
-		$this->assertCount( 1, $create_flow );
-		$flow = $create_flow[0];
-		$this->assertSame( 230, $flow['pipeline_id'] );
+		$this->assertCount( 1, $this->flows() );
+		$flow = ( new Flows() )->get_flow( $flow_id );
+		$this->assertSame( $pipeline_id, (int) $flow['pipeline_id'] );
 		$this->assertSame( "Mo's Place Radio — Listings", $flow['flow_name'] );
-		$this->assertSame( array( 'interval' => 'daily' ), $flow['scheduling_config'] );
-		$this->assertSame( 'universal_web_scraper', $flow['step_configs']['event_import']['handler_slug'] );
-		$this->assertSame( array( 'source_url' => self::LISTING_URL, 'search' => '', 'exclude_keywords' => '' ), $flow['step_configs']['event_import']['handler_config'] );
-		$this->assertSame( 'upsert_event', $flow['step_configs']['upsert']['handler_slug'] );
-		$this->assertSame(
-			array(
-				'post_status'                 => 'publish',
-				'include_images'              => false,
-				'post_author'                 => 32,
-				'taxonomy_location_selection' => 'ai_decides',
-				'taxonomy_artist_selection'   => 'ai_decides',
-				'taxonomy_festival_selection' => 'ai_decides',
-				'taxonomy_genre_selection'    => 'skip',
-				'taxonomy_promoter_selection' => 'skip',
-			),
-			$flow['step_configs']['upsert']['handler_config']
+		$this->assertSame( 'daily', $flow['scheduling_config']['interval'] );
+		$steps = $this->flow_steps( $flow_id );
+		$this->assertSame( array( 'universal_web_scraper' ), $steps['event_import']['handler_slugs'] );
+		$this->assertSame( self::LISTING_URL, $steps['event_import']['handler_configs']['universal_web_scraper']['source_url'] );
+		$this->assertSame( '', $steps['event_import']['handler_configs']['universal_web_scraper']['search'] );
+		$this->assertSame( '', $steps['event_import']['handler_configs']['universal_web_scraper']['exclude_keywords'] );
+		$this->assertSame( array( 'upsert_event' ), $steps['upsert']['handler_slugs'] );
+		$expected = array(
+			'post_status'                 => 'publish',
+			'include_images'              => false,
+			'post_author'                 => 32,
+			'taxonomy_location_selection' => 'ai_decides',
+			'taxonomy_artist_selection'   => 'ai_decides',
+			'taxonomy_festival_selection' => 'ai_decides',
+			'taxonomy_genre_selection'    => 'skip',
+			'taxonomy_promoter_selection' => 'skip',
 		);
-		$message = $flow['step_configs']['ai']['user_message'];
+		foreach ( $expected as $key => $value ) {
+			$this->assertSame( $value, $steps['upsert']['handler_configs']['upsert_event'][ $key ], $key );
+		}
+		$message = $steps['ai']['prompt_queue'][0]['prompt'];
 		$this->assertStringContainsString( "Mo's Place Radio", $message );
 		foreach ( array( 'venue', 'city', 'artist', 'festival' ) as $part ) {
 			$this->assertStringContainsString( $part, $message );
 		}
 
 		// Flow settings go through the revisioned owner contract too.
-		$flow_updates = array_values( array_filter( $updates, static fn( $u ) => 'flow' === $u['target'] ) );
+		$flow_updates = $this->step_updates( 'flow' );
 		$this->assertSame( array( 'event_import', 'upsert', 'ai' ), array_column( $flow_updates, 'step_type' ) );
-		$this->assertSame( 1001, $flow_updates[0]['flow_id'] );
+		$this->assertSame( $flow_id, $flow_updates[0]['flow_id'] );
+		$this->assertSame(
+			array(
+				'source_url'       => self::LISTING_URL,
+				'search'           => '',
+				'exclude_keywords' => '',
+			),
+			$flow_updates[0]['configuration']['handler_config']
+		);
+		$this->assertSame( $expected, $flow_updates[1]['configuration']['handler_config'] );
 
 		// Submission row: approved and linked.
-		$row = $this->wpdb->submissions[1];
+		$row = ArtistUrlSubmissionsTable::get( $id );
 		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_APPROVED, $row['status'] );
-		$this->assertSame( 230, $row['pipeline_id'] );
-		$this->assertSame( 1001, $row['flow_id'] );
+		$this->assertSame( $pipeline_id, (int) $row['pipeline_id'] );
+		$this->assertSame( $flow_id, (int) $row['flow_id'] );
 		$this->assertSame( 'listing', $row['source_kind'] );
 		$this->assertSame( "Mo's Place Radio", $row['entity_name'] );
 		$this->assertSame( '', $row['entity_taxonomy'] );
 		$this->assertNull( $row['entity_term_id'] );
 
 		// First scrape and submitter notification, like the other kinds.
-		$this->assertSame( array( array( 'flow_id' => 1001 ) ), $abilities['datamachine/run-flow']->calls );
-		$this->assertCount( 1, $GLOBALS['artist_import_notification_calls'] );
-		$notice = $GLOBALS['artist_import_notification_calls'][0];
-		$this->assertSame( array( 1543 ), $notice['user_ids'] );
-		$this->assertSame( 'event_source_approved', $notice['data']['type'] );
-		$this->assertSame( 'submission:1:event_source_approved', $notice['data']['idempotency_key'] );
-		$this->assertStringContainsString( "Mo's Place Radio", $notice['data']['title'] );
+		$this->assertSame( 1, $this->runs( $flow_id ) );
+		$notices = $this->notifications( $this->user_id );
+		$this->assertCount( 1, $notices );
+		$this->assertSame( 'event_source_approved', $notices[0]['type'] );
+		$this->assertSame( "submission:$id:event_source_approved", $notices[0]['idempotency_key'] );
+		$this->assertStringContainsString( "Mo's Place Radio", $notices[0]['title'] );
 	}
+
 
 	public function test_second_listing_reuses_the_shared_pipeline(): void {
-		$other_url = 'https://regional-calendar.test/gigs';
-		$this->wpdb->submissions[1] = $this->pending_listing_submission( 1 );
-		$this->wpdb->submissions[2] = $this->pending_listing_submission( 2, $other_url, 'listing' );
-		$second = $this->listing_qualification( true, array( 'covered' => false, 'type' => 'none' ), $other_url );
+		$other_url                             = 'https://regional-calendar.test/gigs';
+		$first_id                              = $this->store_submission( $this->pending_listing_submission() );
+		$second_id                             = $this->store_submission( $this->pending_listing_submission( $other_url, 'listing' ) );
+		$second                                = $this->listing_qualification(
+			true,
+			array(
+				'covered' => false,
+				'type'    => 'none',
+			),
+			$other_url
+		);
 		$second['recommended_binding']['name'] = 'Regional Calendar';
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$intake->qualifications = array( $this->listing_qualification(), $second );
-		$state     = array();
-		$abilities = $this->listing_abilities( $state );
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => $abilities[ $name ] ?? null;
+		$intake                                = $this->intake_with( $this->listing_qualification(), $second );
+		$this->bind_approval_workflow();
 
-		$first  = $intake->executeApprove( array( 'submission_id' => 1, 'source_kind' => 'listing' ) );
-		$result = $intake->executeApprove( array( 'submission_id' => 2, 'schedule_interval' => 'weekly' ) );
+		$first  = $intake->executeApprove(
+			array(
+				'submission_id' => $first_id,
+				'source_kind'   => 'listing',
+			)
+		);
+		$result = $intake->executeApprove(
+			array(
+				'submission_id'     => $second_id,
+				'schedule_interval' => 'weekly',
+			)
+		);
 
-		$this->assertSame( 230, $first['pipeline_id'] );
-		$this->assertSame( 230, $result['pipeline_id'] );
-		$this->assertSame( 1002, $result['flow_id'] );
+		$this->assertSame( array( $first['pipeline_id'] ), array_map( 'intval', array_keys( $this->pipelines() ) ) );
+		$this->assertSame( $first['pipeline_id'], $result['pipeline_id'] );
+		$this->assertNotSame( $first['flow_id'], $result['flow_id'] );
 		$this->assertFalse( $result['linked_existing_flow'] );
-		$this->assertCount( 1, $abilities['datamachine/create-pipeline']->calls );
-		$this->assertCount( 2, $abilities['datamachine/create-flow']->calls );
-		$flow = $abilities['datamachine/create-flow']->calls[1];
-		$this->assertSame( 230, $flow['pipeline_id'] );
+		$this->assertCount( 2, $this->flows() );
+		$flow = ( new Flows() )->get_flow( $result['flow_id'] );
+		$this->assertSame( $first['pipeline_id'], (int) $flow['pipeline_id'] );
 		$this->assertSame( 'Regional Calendar — Listings', $flow['flow_name'] );
-		$this->assertSame( array( 'interval' => 'weekly' ), $flow['scheduling_config'] );
-		$this->assertSame( $other_url, $flow['step_configs']['event_import']['handler_config']['source_url'] );
-		$this->assertCount( 1, array_filter( $abilities['datamachine/update-step-configuration']->calls, static fn( $u ) => 'pipeline' === $u['target'] ) );
-		$this->assertSame( 1002, $this->wpdb->submissions[2]['flow_id'] );
+		$this->assertSame( 'weekly', $flow['scheduling_config']['interval'] );
+		$this->assertSame( $other_url, $this->flow_steps( $result['flow_id'] )['event_import']['handler_configs']['universal_web_scraper']['source_url'] );
+		$this->assertCount( 1, $this->step_updates( 'pipeline' ) );
+		$this->assertSame( $result['flow_id'], (int) ArtistUrlSubmissionsTable::get( $second_id )['flow_id'] );
 	}
+
 
 	public function test_listing_with_existing_flow_links_it_without_creating_another(): void {
-		// Submission #21 against hand-built flow 983 on pipeline 230.
-		$GLOBALS['artist_import_notification_calls'] = array();
-		$this->wpdb->submissions[21] = $this->pending_listing_submission( 21 );
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$intake->qualifications[] = $this->listing_qualification(
-			false,
-			array( 'covered' => true, 'type' => 'universal_scraper_flow', 'flow_id' => 983, 'flow_name' => "Mo's Place Radio — Band Schedules" )
+		// Modeled on submission #21 against a hand-built flow on the shared pipeline.
+		$this->bind_approval_workflow();
+		$pipeline_id = $this->create_pipeline( 'Regional Listings Import' );
+		$flow_id     = $this->existing_listing_flow( $pipeline_id, 'https://mosplaceradio.com/bandschedules/' );
+		$flows       = $this->flows();
+		$id          = $this->store_submission( $this->pending_listing_submission() );
+		wp_set_current_user( $this->create_user( 'administrator' ) );
+		$intake = $this->intake_with(
+			$this->listing_qualification(
+				false,
+				array(
+					'covered'   => true,
+					'type'      => 'universal_scraper_flow',
+					'flow_id'   => $flow_id,
+					'flow_name' => "Mo's Place Radio — Band Schedules",
+				)
+			)
 		);
-		$state     = array(
-			'pipeline_id' => 230,
-			'flows'       => array( 983 => $this->existing_listing_flow( 983, 'https://mosplaceradio.com/bandschedules/' ) ),
-		);
-		$abilities = $this->listing_abilities( $state );
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => $abilities[ $name ] ?? null;
 
-		$result = $intake->executeApprove( array( 'submission_id' => 21, 'source_kind' => 'listing' ) );
+		$result = $intake->executeApprove(
+			array(
+				'submission_id' => $id,
+				'source_kind'   => 'listing',
+			)
+		);
 
 		$this->assertSame(
-			array( 'success' => true, 'pipeline_id' => 230, 'flow_id' => 983, 'source_kind' => 'listing', 'linked_existing_flow' => true ),
+			array(
+				'success'              => true,
+				'pipeline_id'          => $pipeline_id,
+				'flow_id'              => $flow_id,
+				'source_kind'          => 'listing',
+				'linked_existing_flow' => true,
+			),
 			$result
 		);
-		$this->assertSame( array(), $abilities['datamachine/create-pipeline']->calls );
-		$this->assertSame( array(), $abilities['datamachine/create-flow']->calls );
-		$this->assertSame( array(), $abilities['datamachine/update-step-configuration']->calls, 'The hand-built flow keeps its own configuration.' );
-		$this->assertSame( array(), $abilities['datamachine/run-flow']->calls, 'The linked flow is already scheduled.' );
-		$row = $this->wpdb->submissions[21];
+		$this->assertCount( 1, $this->pipelines() );
+		$this->assertSame( $flows, $this->flows(), 'The hand-built flow keeps its own configuration.' );
+		$this->assertCount( 0, $this->step_updates );
+		$this->assertSame( 0, $this->runs( $flow_id ), 'The linked flow is already scheduled.' );
+		$row = ArtistUrlSubmissionsTable::get( $id );
 		$this->assertSame( ArtistUrlSubmissionsTable::STATUS_APPROVED, $row['status'] );
-		$this->assertSame( 230, $row['pipeline_id'] );
-		$this->assertSame( 983, $row['flow_id'] );
+		$this->assertSame( $pipeline_id, (int) $row['pipeline_id'] );
+		$this->assertSame( $flow_id, (int) $row['flow_id'] );
 		$this->assertSame( 'listing', $row['source_kind'] );
-		$this->assertCount( 1, $GLOBALS['artist_import_notification_calls'] );
+		$this->assertCount( 1, $this->notifications( $this->user_id ) );
 	}
 
-	public function test_listing_covered_by_a_flow_outside_the_listings_pipeline_is_rejected(): void {
-		$this->wpdb->submissions[1] = $this->pending_listing_submission( 1 );
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$intake->qualifications[] = $this->listing_qualification( false, array( 'covered' => true, 'type' => 'universal_scraper_flow', 'flow_id' => 55 ) );
-		$state     = array( 'pipeline_id' => 230, 'flows' => array( 984 => $this->existing_listing_flow( 984, 'https://elsewhere.test/gigs' ) ) );
-		$abilities = $this->listing_abilities( $state );
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => $abilities[ $name ] ?? null;
 
-		$result = $intake->executeApprove( array( 'submission_id' => 1, 'source_kind' => 'listing' ) );
+	public function test_listing_covered_by_a_flow_outside_the_listings_pipeline_is_rejected(): void {
+		$this->bind_approval_workflow();
+		$this->existing_listing_flow( $this->create_pipeline( 'Regional Listings Import' ), 'https://elsewhere.test/gigs' );
+		$flows  = $this->flows();
+		$id     = $this->store_submission( $this->pending_listing_submission() );
+		$intake = $this->intake_with(
+			$this->listing_qualification(
+				false,
+				array(
+					'covered' => true,
+					'type'    => 'universal_scraper_flow',
+					'flow_id' => 55,
+				)
+			)
+		);
+
+		$result = $intake->executeApprove(
+			array(
+				'submission_id' => $id,
+				'source_kind'   => 'listing',
+			)
+		);
 
 		$this->assertInstanceOf( WP_Error::class, $result );
 		$this->assertSame( 'source_already_covered', $result->get_error_code() );
-		$this->assertSame( array(), $abilities['datamachine/create-flow']->calls );
-		$this->assertSame( array(), $this->wpdb->updates );
+		$this->assertSame( $flows, $this->flows() );
+		$this->assertSame( $this->stored[ $id ], ArtistUrlSubmissionsTable::get( $id ) );
 	}
 
-	public function test_coverage_never_relaxes_admission_for_artist_or_platform_coverage(): void {
-		$this->wpdb->submissions[1] = $this->pending_listing_submission( 1 );
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$intake->qualifications[] = $this->listing_qualification( false, array( 'covered' => true, 'type' => 'platform_pipeline' ) );
 
-		$result = $intake->executeApprove( array( 'submission_id' => 1, 'source_kind' => 'listing' ) );
+	public function test_coverage_never_relaxes_admission_for_artist_or_platform_coverage(): void {
+		$id                       = $this->store_submission( $this->pending_listing_submission() );
+		$intake                   = new TestableEventSourceIntake();
+		$intake->qualifications[] = $this->listing_qualification(
+			false,
+			array(
+				'covered' => true,
+				'type'    => 'platform_pipeline',
+			)
+		);
+
+		$result = $intake->executeApprove(
+			array(
+				'submission_id' => $id,
+				'source_kind'   => 'listing',
+			)
+		);
 
 		$this->assertSame( 'source_no_longer_admissible', $result->get_error_code() );
-		$this->assertSame( array(), $this->wpdb->updates );
+		$this->assert_submission_untouched( $id );
 	}
 
 	public function test_listing_approval_requires_fresh_listing_classification(): void {
-		$this->wpdb->submissions[1] = $this->pending_submission( 'artist' );
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
+		$id                       = $this->store_submission( $this->pending_submission( 'artist' ) );
+		$intake                   = new TestableEventSourceIntake();
 		$intake->qualifications[] = $this->qualification( 'artist' );
 
-		$result = $intake->executeApprove( array( 'submission_id' => 1, 'source_kind' => 'listing' ) );
+		$result = $intake->executeApprove(
+			array(
+				'submission_id' => $id,
+				'source_kind'   => 'listing',
+			)
+		);
 
 		$this->assertSame( 'source_kind_changed', $result->get_error_code() );
-		$this->assertSame( array(), $this->wpdb->updates );
+		$this->assert_submission_untouched( $id );
 	}
 
 	public function test_unknown_source_kind_still_requires_explicit_choice(): void {
-		$this->wpdb->submissions[1] = $this->pending_listing_submission( 1 );
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
+		$id                       = $this->store_submission( $this->pending_listing_submission() );
+		$intake                   = new TestableEventSourceIntake();
 		$intake->qualifications[] = $this->listing_qualification();
 
-		$result = $intake->executeApprove( array( 'submission_id' => 1 ) );
+		$result = $intake->executeApprove( array( 'submission_id' => $id ) );
 
 		$this->assertSame( 'explicit_source_kind_required', $result->get_error_code() );
-		$this->assertSame( array(), $this->wpdb->updates );
+		$this->assert_submission_untouched( $id );
 	}
 
 	public function test_staff_listing_submission_is_approved_without_review(): void {
-		$GLOBALS['ec_artist_test']['user_caps'][7]['access_events_admin'] = true;
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$intake->qualifications = array( $this->listing_qualification(), $this->listing_qualification() );
-		$state     = array();
-		$abilities = $this->listing_abilities( $state );
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => $abilities[ $name ] ?? null;
+		$this->make_staff();
+		$this->bind_approval_workflow();
 
-		$result = $intake->executeSubmit( array( 'url' => self::LISTING_URL ) );
+		$result = $this->intake_with( $this->listing_qualification(), $this->listing_qualification() )->executeSubmit( array( 'url' => self::LISTING_URL ) );
 
 		$this->assertTrue( $result['auto_approved'] );
 		$this->assertSame( 'listing', $result['source_kind'] );
-		$this->assertSame( 230, $result['pipeline_id'] );
-		$this->assertSame( 'listing', $this->wpdb->submissions[1]['source_kind'] );
-		$this->assertSame( "Mo's Place Radio — Listings", $abilities['datamachine/create-flow']->calls[0]['flow_name'] );
+		$this->assertSame( array( $result['pipeline_id'] ), array_map( 'intval', array_keys( $this->pipelines() ) ) );
+		$this->assertSame( 'listing', ArtistUrlSubmissionsTable::get( $result['submission_id'] )['source_kind'] );
+		$this->assertSame( "Mo's Place Radio — Listings", $this->flows()[0]['flow_name'] );
 	}
+
 
 	public function test_artist_web_flow_keeps_message_without_updating_shared_pipeline(): void {
-		$this->wpdb->submissions[1] = $this->pending_submission( 'artist' );
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$intake->qualifications[] = $this->qualification( 'artist' );
-		$abilities = $this->artist_flow_abilities( new EventSourceAbilityDouble( array( 'success' => true, 'flow_id' => 77 ) ) );
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => $abilities[ $name ] ?? null;
+		$this->bind_approval_workflow();
+		$pipeline_id = $this->event_pipeline( 'Artist Tour Import' );
+		$id          = $this->store_submission( $this->pending_submission( 'artist' ) );
 
-		$result = $intake->executeApprove( array( 'submission_id' => 1 ) );
+		$result = $this->intake_with( $this->qualification( 'artist' ) )->executeApprove( array( 'submission_id' => $id ) );
 
+		$this->assertIsArray( $result );
 		$this->assertSame( 'artist', $result['source_kind'] );
-		$flow = $abilities['datamachine/create-flow']->calls[0];
-		$message = $flow['step_configs']['ai']['user_message'];
+		$this->assertSame( $pipeline_id, $result['pipeline_id'] );
+		$updates = $this->step_updates( 'flow' );
+		$this->assertCount( 3, $updates );
+		$this->assertSame( array(), $this->step_updates( 'pipeline' ) );
+		$message = $updates[2]['configuration']['user_message'];
 		$this->assertStringContainsString( 'The artist is already known and pre-selected.', $message );
 		$this->assertStringContainsString( 'tour page.', $message );
-		$updates = $abilities['datamachine/update-step-configuration']->calls;
-		$this->assertSame( array( 'flow', 'flow', 'flow' ), array_column( $updates, 'target' ) );
-		$this->assertSame( $message, $updates[2]['configuration']['user_message'] );
 	}
 
+
 	public function test_artist_shared_pipeline_creation_keeps_artist_prompt(): void {
-		$this->wpdb->submissions[1] = $this->pending_submission( 'artist' );
-		$intake = ( new ReflectionClass( TestableEventSourceIntake::class ) )->newInstanceWithoutConstructor();
-		$intake->qualifications[] = $this->qualification( 'artist' );
-		$created   = false;
-		$revision  = 'sha256:' . str_repeat( 'a', 64 );
-		$selectors = array();
-		$abilities = $this->artist_flow_abilities( new EventSourceAbilityDouble( array( 'success' => true, 'flow_id' => 77 ) ) );
-		$abilities['datamachine/get-pipeline-configuration'] = new EventSourceAbilityDouble(
-			static function ( array $input ) use ( &$created, &$selectors, $revision ) {
-				$selectors[] = $input;
-				if ( isset( $input['pipeline_name'] ) && ! $created ) {
-					return array( 'success' => false, 'error_code' => 'pipeline_not_found', 'status' => 404 );
-				}
-				return array( 'success' => true, 'pipeline' => array( 'pipeline_id' => 42, 'revision' => $revision ), 'flows' => array( array( 'flow_id' => 77, 'revision' => $revision ) ) );
-			}
-		);
-		$abilities['datamachine/create-pipeline'] = new EventSourceAbilityDouble(
-			static function () use ( &$created ) {
-				$created = true;
-				return array( 'success' => true, 'pipeline_id' => 42 );
-			}
-		);
-		$GLOBALS['ec_test_ability_resolver'] = static fn( $name ) => $abilities[ $name ] ?? null;
+		update_option( 'blogname', 'Events Test' );
+		$this->bind_approval_workflow();
+		$id = $this->store_submission( $this->pending_submission( 'artist' ) );
 
-		$result = $intake->executeApprove( array( 'submission_id' => 1 ) );
+		$result = $this->intake_with( $this->qualification( 'artist' ) )->executeApprove( array( 'submission_id' => $id ) );
 
+		$this->assertIsArray( $result );
 		$this->assertSame( 'artist', $result['source_kind'] );
-		$this->assertSame( 42, $result['pipeline_id'] );
-		$this->assertSame( array( 'pipeline_name' => 'Artist Tour Import' ), $selectors[0] );
-		$this->assertSame( 'Artist Tour Import', $abilities['datamachine/create-pipeline']->calls[0]['pipeline_name'] );
-		$pipeline_update = array_values( array_filter( $abilities['datamachine/update-step-configuration']->calls, static fn( $u ) => 'pipeline' === $u['target'] ) );
-		$this->assertStringContainsString( 'tour/events pages for the Events Test events feed', $pipeline_update[0]['configuration']['system_prompt'] );
-		$this->assertSame( 'artist', $this->wpdb->submissions[1]['source_kind'] );
-		$this->assertSame( 72, $this->wpdb->submissions[1]['artist_term_id'] );
+		$pipelines = $this->pipelines();
+		$this->assertSame( array( $result['pipeline_id'] ), array_map( 'intval', array_keys( $pipelines ) ) );
+		$this->assertSame( 'Artist Tour Import', $pipelines[ $result['pipeline_id'] ]['pipeline_name'] );
+		$this->assertStringContainsString( 'tour/events pages for the Events Test events feed', $this->step_updates( 'pipeline' )[0]['configuration']['system_prompt'] );
+		$this->assertSame( $this->flows()[0]['flow_name'], 'The Band — Tour URL' );
+		$this->assertStringContainsString( 'pre-selected', $this->flow_steps( $result['flow_id'] )['ai']['prompt_queue'][0]['prompt'] );
+		$row = ArtistUrlSubmissionsTable::get( $id );
+		$this->assertSame( 'artist', $row['source_kind'] );
+		$this->assertSame( $this->band_id, (int) $row['artist_term_id'] );
 	}
 }
