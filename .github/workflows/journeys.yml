@@ -335,6 +335,7 @@ jobs:
           # tee: the table also lands in the job log, not only the step summary.
           node - "${result}" <<'NODE' | tee -a "${GITHUB_STEP_SUMMARY}"
           const fs = require('node:fs');
+          const path = require('node:path');
           const envelope = JSON.parse(fs.readFileSync(process.argv[2], 'utf8'));
           const out = [];
           let failed = false;
@@ -402,9 +403,47 @@ jobs:
               `- HTTP status: ${download[2]?.slice(5) ?? `none (${download[3]})`}`, '',
             );
           }
+          if (!judged || failed) out.push(...failureDiagnostics(envelope, path.join(path.dirname(process.argv[2]), 'artifacts/failed-browser-steps')));
           out.push(...timingSummary(envelope));
           console.log(judged || download ? out.join('\n') : ['No journey results were found (the boot may have failed before any journey ran).', ...out].join('\n'));
           if (!judged || failed) process.exitCode = 1;
+
+          // What a failed journey's evidence shows: the PHP fatals it logged and
+          // the server errors in each failed browser step. Never changes the
+          // outcome, so a passing journey that logged a fatal still passes.
+          function failureDiagnostics(envelope, stepsDirectory) {
+            const code = (text, limit) => `\`${String(text).replace(/[`\s]+/g, ' ').trim().slice(0, limit)}\``;
+            const lines = [];
+            for (const execution of envelope.executions ?? []) {
+              const meta = execution.recipeStepMetadata ?? {};
+              const encoded = meta.kind === 'php-error-log-export' && String(execution.stdout ?? '').match(/EXTRACHILL_PHP_ERROR_LOG:([A-Za-z0-9+/=]+)/)?.[1];
+              if (!encoded) continue;
+              let log;
+              try { log = JSON.parse(Buffer.from(encoded, 'base64').toString('utf8')); } catch { continue; }
+              lines.push(`## PHP fatals: ${meta.php_log_journey}`, '');
+              if (!log.exists) lines.push('The PHP error log is missing, so fatals cannot be ruled out.');
+              else if (!log.fatals.length) lines.push('None logged.');
+              for (const fatal of log.fatals.slice(0, 20)) lines.push(`- ${fatal.count}× ${code(fatal.message, 400)}`);
+              if (log.fatals.length > 20) lines.push(`- and ${log.fatals.length - 20} more`);
+              lines.push('', `Full log: \`php-errors-${meta.php_log_journey}.log\` in the artifact.`, '');
+            }
+            if (!lines.length) lines.push('## PHP fatals', '', 'No PHP error log was exported, so fatals cannot be ruled out.', '');
+
+            let steps = [];
+            try { steps = fs.readdirSync(stepsDirectory).sort((a, b) => parseInt(a, 10) - parseInt(b, 10)); } catch { /* No failed step left logs. */ }
+            if (steps.length) lines.push('## Failed browser steps', '', 'Network and console logs: `failed-browser-steps/` in the artifact.', '');
+            for (const step of steps) {
+              lines.push(`- ${code(step, 200)}`);
+              let errors = [];
+              try {
+                errors = fs.readFileSync(path.join(stepsDirectory, step, 'network.jsonl'), 'utf8').split('\n').filter(Boolean)
+                  .map((line) => JSON.parse(line)).filter((record) => record.status >= 500);
+              } catch { /* No network log. */ }
+              for (const record of errors.slice(0, 5)) lines.push(`  - ${record.status} ${code(`${record.method} ${record.url}`, 200)}`);
+              if (errors.length > 5) lines.push(`  - and ${errors.length - 5} more server errors`);
+            }
+            return [...lines, ''];
+          }
 
           // Informational rig boot and journey timings; never changes the outcome.
           function timingSummary(envelope) {
@@ -450,6 +489,8 @@ jobs:
             ${{ runner.temp }}/journeys/result.json
             ${{ runner.temp }}/journeys/artifacts/component-packages.json
             ${{ runner.temp }}/journeys/artifacts/runtime-*/files/browser/
+            ${{ runner.temp }}/journeys/artifacts/failed-browser-steps/
+            ${{ runner.temp }}/journeys/artifacts/php-errors-*.log
             rigs/extrachill-network/evidence/demo/
           if-no-files-found: warn
           retention-days: 14
