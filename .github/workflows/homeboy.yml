@@ -3,13 +3,12 @@ name: Homeboy
 on:
   pull_request:
     branches: [main]
-  merge_group:
-    types: [checks_requested]
+  # Pull requests are not re-tested on the merged result, so the push run
+  # catches ones that pass separately but break together.
   push:
     branches: [main]
 
 concurrency:
-  # Queue entries have distinct refs and no pull request number.
   group: homeboy-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: true
 
@@ -53,8 +52,6 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-        with:
-          ref: ${{ github.event.merge_group.head_sha }}
       - uses: actions/setup-node@v6
         with:
           node-version: 24
