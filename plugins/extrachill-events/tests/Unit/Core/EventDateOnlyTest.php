@@ -11,27 +11,21 @@
 
 declare( strict_types=1 );
 
+use DataMachineEvents\Core\EventDateOnly;
 use ExtraChillEvents\Abilities\EventRoundupAbilities;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-require_once dirname( __DIR__, 3 ) . '/inc/core/event-date-only.php';
-require_once dirname( __DIR__, 3 ) . '/inc/Abilities/EventRoundupAbilities.php';
-
-if ( ! class_exists( '\DataMachineEvents\Core\EventDateOnly' ) ) {
-	// phpcs:ignore Squiz.PHP.Eval.Discouraged -- Namespaced double for the data-machine-events canonical date-only signal.
-	eval( 'namespace DataMachineEvents\Core; class EventDateOnly { public static function is_date_only( int $post_id ): bool { return ! empty( $GLOBALS["ec_date_only_fixture_posts"][ $post_id ] ); } }' );
-}
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
 /** Verifies every surface reads the canonical date-only signal. */
-final class EventDateOnlyTest extends BookingTestCase {
+final class EventDateOnlyTest extends WP_UnitTestCase {
+	use EventsSiteFixtures;
 
-	protected function setUp(): void {
-		parent::setUp();
-		$GLOBALS['ec_date_only_fixture_posts'] = array();
-	}
-
-	protected function tearDown(): void {
-		$GLOBALS['ec_date_only_fixture_posts'] = array();
-		parent::tearDown();
+	/** Create an event stored without a start time. */
+	private function date_only_event(): int {
+		$event_id = $this->create_event();
+		EventDateOnly::mark( $event_id );
+		return $event_id;
 	}
 
 	public function test_parsed_date_only_flag_suppresses_time(): void {
@@ -47,15 +41,16 @@ final class EventDateOnlyTest extends BookingTestCase {
 	}
 
 	public function test_canonical_post_meta_signal_suppresses_time(): void {
-		$GLOBALS['ec_date_only_fixture_posts'][831961] = true;
+		$event_id = $this->date_only_event();
 
-		$this->assertTrue( extrachill_events_is_date_only( array( 'startTime' => '00:00:00' ), 831961 ) );
-		$this->assertSame( '', extrachill_events_format_start_time( array( 'startTime' => '00:00:00' ), 831961 ) );
+		$this->assertTrue( extrachill_events_is_date_only( array( 'startTime' => '00:00:00' ), $event_id ) );
+		$this->assertSame( '', extrachill_events_format_start_time( array( 'startTime' => '00:00:00' ), $event_id ) );
 	}
 
 	public function test_real_midnight_show_keeps_twelve_am(): void {
-		$this->assertFalse( extrachill_events_is_date_only( array( 'startTime' => '00:00:00' ), 42 ) );
-		$this->assertSame( '12:00 AM', extrachill_events_format_start_time( array( 'startTime' => '00:00:00' ), 42 ) );
+		$event_id = $this->create_event();
+		$this->assertFalse( extrachill_events_is_date_only( array( 'startTime' => '00:00:00' ), $event_id ) );
+		$this->assertSame( '12:00 AM', extrachill_events_format_start_time( array( 'startTime' => '00:00:00' ), $event_id ) );
 		$this->assertSame( '12:00 AM', extrachill_events_format_start_time( array( 'startTime' => '00:00' ) ) );
 		$this->assertSame( '7:30 PM', extrachill_events_format_start_time( array( 'startTime' => '19:30:00' ) ) );
 	}
@@ -66,7 +61,7 @@ final class EventDateOnlyTest extends BookingTestCase {
 	}
 
 	public function test_roundup_summary_omits_time_for_date_only_events(): void {
-		$GLOBALS['ec_date_only_fixture_posts'][831961] = true;
+		$event_id = $this->date_only_event();
 
 		$day_groups = array(
 			'2026-10-03' => array(
@@ -74,7 +69,7 @@ final class EventDateOnlyTest extends BookingTestCase {
 				'events'   => array(
 					array(
 						'post'       => (object) array(
-							'ID'         => 831961,
+							'ID'         => $event_id,
 							'post_title' => 'Nicky Jam',
 						),
 						'event_data' => array(
@@ -108,7 +103,7 @@ final class EventDateOnlyTest extends BookingTestCase {
 
 		$abilities = ( new ReflectionClass( EventRoundupAbilities::class ) )->newInstanceWithoutConstructor();
 		$method    = new ReflectionMethod( EventRoundupAbilities::class, 'buildEventSummary' );
-		$summary = (string) $method->invoke( $abilities, $day_groups );
+		$summary   = (string) $method->invoke( $abilities, $day_groups );
 
 		$this->assertStringContainsString( "- Nicky Jam @ SeaWorld Orlando\n", $summary );
 		$this->assertStringContainsString( "- Late Set @ Pour House (12:00 AM)\n", $summary );

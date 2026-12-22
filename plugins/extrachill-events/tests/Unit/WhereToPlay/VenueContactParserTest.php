@@ -7,10 +7,8 @@
 
 namespace ExtraChillEvents\Core\WhereToPlay;
 
-require_once dirname( __DIR__, 3 ) . '/inc/core/WhereToPlay/VenueContactParser.php';
-
 /** Pure parser rules: booking emails, booking pages, follow-up links. */
-final class VenueContactParserTest extends \BookingTestCase {
+final class VenueContactParserTest extends \WP_UnitTestCase {
 
 	private const PAGE = 'https://www.venue.com/';
 

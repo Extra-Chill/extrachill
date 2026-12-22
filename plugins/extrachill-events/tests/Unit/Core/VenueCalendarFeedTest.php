@@ -10,73 +10,9 @@
  * @package ExtraChillEvents\Tests
  */
 
-use PHPUnit\Framework\TestCase;
-
-if ( ! defined( 'ABSPATH' ) ) {
-	define( 'ABSPATH', '/tmp/' );
-}
-
-if ( ! class_exists( 'WP_Error' ) ) {
-	class WP_Error {
-		public $code;
-		public $message;
-		public $data;
-
-		public function __construct( $code = '', $message = '', $data = array() ) {
-			$this->code    = $code;
-			$this->message = $message;
-			$this->data    = $data;
-		}
-
-		public function get_error_code() {
-			return $this->code;
-		}
-
-		public function get_error_message() {
-			return $this->message;
-		}
-	}
-}
-
-if ( ! function_exists( 'is_wp_error' ) ) {
-	function is_wp_error( $thing ) {
-		return $thing instanceof WP_Error;
-	}
-}
-
-if ( ! function_exists( '__' ) ) {
-	function __( $text, $domain = null ) {
-		return $text;
-	}
-}
-
-if ( ! function_exists( 'wp_parse_url' ) ) {
-	function wp_parse_url( $url, $component = -1 ) {
-		return parse_url( $url, $component );
-	}
-}
-
-if ( ! function_exists( 'esc_url_raw' ) ) {
-	function esc_url_raw( $url, $protocols = null ) {
-		$scheme = strtolower( (string) parse_url( $url, PHP_URL_SCHEME ) );
-		if ( is_array( $protocols ) && ! in_array( $scheme, $protocols, true ) ) {
-			return '';
-		}
-		return filter_var( $url, FILTER_VALIDATE_URL ) ? $url : '';
-	}
-}
-
-if ( ! function_exists( 'sanitize_text_field' ) ) {
-	function sanitize_text_field( $str ) {
-		return trim( strip_tags( (string) $str ) );
-	}
-}
-
-require_once __DIR__ . '/../../../inc/core/VenueCalendarFeed.php';
-
 use ExtraChillEvents\Core\VenueCalendarFeed;
 
-class VenueCalendarFeedTest extends TestCase {
+class VenueCalendarFeedTest extends WP_UnitTestCase {
 
 	public function test_accepts_public_https_ics_url() {
 		$result = VenueCalendarFeed::normalize_url( 'https://calendar.google.com/calendar/ical/abc%40group.calendar.google.com/public/basic.ics' );
@@ -227,6 +163,7 @@ class VenueCalendarFeedTest extends TestCase {
 			'tentative hold'     => array( array( 'eventStatus' => 'TENTATIVE' ) ),
 			'cancelled show'     => array( array( 'eventStatus' => 'CANCELLED' ) ),
 			'lowercase cancelled' => array( array( 'eventStatus' => 'cancelled' ) ),
+			'schema cancelled'   => array( array( 'eventStatus' => 'EventCancelled' ) ),
 		);
 	}
 

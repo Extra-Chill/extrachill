@@ -6,262 +6,187 @@
  * @package ExtraChillEvents\Tests
  */
 
-namespace ExtraChillEvents\Core\WhereToPlay;
+use ExtraChillEvents\Core\WhereToPlay\VenueContactDiscovery;
+use ExtraChillEvents\Core\WhereToPlay\WhereToPlayService;
+use ExtraChillEvents\Tests\Support\EventsSiteFixtures;
 
-// phpcs:disable WordPress.Files.FileName, Universal.Files.SeparateFunctionsFromOO.Mixed, Generic.Files.OneObjectStructurePerFile
+require_once dirname( __DIR__, 2 ) . '/Support/EventsSiteFixtures.php';
 
-if ( ! function_exists( __NAMESPACE__ . '\\sanitize_key' ) ) {
-	/** Namespaced double: lowercase key. */
-	function sanitize_key( $key ) {
-		return preg_replace( '/[^a-z0-9_\-]/', '', strtolower( (string) $key ) );
+/** Lookups over real artists, rooms and shows, with the service's default collaborators. */
+final class WhereToPlayServiceTest extends WP_UnitTestCase {
+	use EventsSiteFixtures {
+		set_up as private enter_events_site;
+		tear_down as private leave_events_site;
 	}
-}
 
-require_once dirname( __DIR__, 3 ) . '/inc/core/WhereToPlay/WhereToPlayRanker.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/WhereToPlay/WhereToPlayGraph.php';
-require_once dirname( __DIR__, 3 ) . '/inc/core/WhereToPlay/WhereToPlayService.php';
+	private const LOCAL_SUPPORT = 'extrachill/artist-query-local-support-candidates';
+	private const TRACKER       = 'extrachill/track-analytics-event';
+	private const CLIENT        = '203.0.113.5';
 
-/** In-memory events graph for one artist + city fixture. */
-final class WhereToPlayFakeGraph implements WhereToPlayGraphInterface {
+	/** @var array<string,int> Artist, city and genre term IDs by slug. */
+	private array $terms = array();
 
-	/** @var array<string,int> Call counts by method. */
-	public array $calls = array();
+	/** @var array<string,int> Venue term IDs by slug. */
+	private array $venues = array();
 
-	/** @var array<int,array<string,array>> event_id => taxonomy => terms. */
-	public array $terms = array();
+	/** @var array<string,int> Rate-limit counts by window key. */
+	private array $counts = array();
 
-	/** @var array<int,array> City events. */
-	public array $city_events = array();
+	/** @var int[] Venues queued for contact discovery. */
+	private array $queued = array();
 
-	/** @var array<int,int> Venue show counts. */
-	public array $counts = array();
+	/** @var ArrayObject Recorded analytics events. */
+	private ArrayObject $tracked;
 
-	/** @var array<int,array> Venue details. */
-	public array $details = array();
+	/** @var array[] Artists who opted in to Local Support. */
+	private array $candidates = array();
 
-	/** @var array Last city_events() arguments. */
-	public array $city_args = array();
-
-	public function __construct() {
-		$t = static fn( int $id, string $slug ) => array(
-			$id => array(
-				'term_id' => $id,
-				'name'    => ucwords( str_replace( '-', ' ', $slug ) ),
-				'slug'    => $slug,
-			),
-		);
-
-		// Reference artist 1 played out of town with artist 2 (co-bill) and 3.
-		$this->terms[500] = array(
-			'artist' => $t( 1, 'ref-band' ) + $t( 2, 'cobill-band' ),
-			'venue'  => $t( 900, 'far-room' ),
-			'genre'  => $t( 50, 'indie' ),
-		);
-		$this->terms[501] = array(
-			'artist' => $t( 1, 'ref-band' ) + $t( 3, 'other-band' ),
-			'venue'  => $t( 901, 'far-club' ),
-		);
-
-		// City bills: co-bill at 10, shared-venue act at 20, genre at 30, co-bill at a big room 40.
-		$this->terms[600] = array(
-			'artist'   => $t( 2, 'cobill-band' ) + $t( 7, 'local-opener' ),
-			'venue'    => $t( 10, 'the-club' ),
-			'promoter' => $t( 70, 'good-promo' ),
-		);
-		$this->terms[601] = array(
-			'artist' => $t( 4, 'shared-band' ),
-			'venue'  => $t( 20, 'the-bar' ),
-		);
-		$this->terms[602] = array(
-			'artist' => $t( 8, 'genre-band' ),
-			'venue'  => $t( 30, 'the-listening-room' ),
-			'genre'  => $t( 50, 'indie' ),
-		);
-		$this->terms[604] = array(
-			'artist' => $t( 9, 'genre-band-two' ),
-			'venue'  => $t( 30, 'the-listening-room' ),
-			'genre'  => $t( 50, 'indie' ),
-		);
-		$this->terms[603] = array(
-			'artist' => $t( 2, 'cobill-band' ),
-			'venue'  => $t( 40, 'the-amphitheater' ),
-		);
-
-		foreach ( array( 600, 601, 602, 603, 604 ) as $id ) {
-			$this->city_events[ $id ] = array(
-				'event_id' => $id,
-				'title'    => 'Show ' . $id,
-				'start'    => '2030-01-01 20:00:00',
-				'url'      => 'https://events.example/event-' . $id . '/',
-			);
+	/**
+	 * Store the reference act's out-of-town bills and Austin's rooms.
+	 *
+	 * Ref Band shared bills with Cobill Band and Other Band, and a room with Shared Band.
+	 */
+	public function set_up(): void {
+		$this->enter_events_site();
+		require_once WP_PLUGIN_DIR . '/extrachill-analytics/inc/core/event-types.php';
+		foreach ( array( 'Ref Band', 'Cobill Band', 'Other Band', 'Shared Band', 'Local Opener', 'Genre Band', 'Genre Band Two' ) as $name ) {
+			$this->terms[ sanitize_title( $name ) ] = $this->create_term( 'artist', $name );
+		}
+		$this->terms['austin'] = $this->create_city( 'Austin', 'Texas' );
+		$this->terms['dallas'] = $this->create_city( 'Dallas', 'Texas' );
+		$this->terms['indie']  = $this->create_term( 'genre', 'Indie' );
+		$promoter              = $this->create_term( 'promoter', 'Good Promo' );
+		foreach ( array(
+			'Far Room'           => 'club',
+			'Far Club'           => 'club',
+			'The Club'           => 'club',
+			'The Bar'            => 'bar_gig',
+			'The Listening Room' => 'listening_room',
+			'The Amphitheater'   => 'amphitheater',
+		) as $name => $tier ) {
+			$venue_id = $this->create_term( 'venue', $name );
+			update_term_meta( $venue_id, '_venue_tier', $tier );
+			update_term_meta( $venue_id, VenueContactDiscovery::META_CHECKED_AT, time() );
+			$this->venues[ sanitize_title( $name ) ] = $venue_id;
 		}
 
-		$this->counts  = array(
-			10 => 3,
-			20 => 3,
-			30 => 3,
-			40 => 300,
-		);
-		$this->details = array(
-			10 => $this->detail( 'The Club', 'the-club', 'club' ),
-			20 => $this->detail( 'The Bar', 'the-bar', 'bar_gig' ),
-			30 => $this->detail( 'The Listening Room', 'the-listening-room', 'listening_room' ),
-			40 => $this->detail( 'The Amphitheater', 'the-amphitheater', 'amphitheater' ),
-		);
-	}
+		$this->show( 'far-room', '-60 days', array( 'ref-band', 'cobill-band' ), '', array( 'genre' => $this->terms['indie'] ) );
+		$this->show( 'far-club', '-50 days', array( 'ref-band', 'other-band' ), '' );
+		$this->show( 'far-club', '-40 days', array( 'shared-band' ), '' );
 
-	private function detail( string $name, string $slug, string $tier ): array {
-		return array(
-			'name' => $name,
-			'slug' => $slug,
-			'url'  => 'https://events.example/venue/' . $slug . '/',
-			'tier' => $tier,
-		);
-	}
-
-	private function hit( string $method ): void {
-		$this->calls[ $method ] = ( $this->calls[ $method ] ?? 0 ) + 1;
-	}
-
-	public function resolve_artist( string $slug ): ?array {
-		$this->hit( __FUNCTION__ );
-		return 'ref-band' === $slug ? array(
-			'term_id' => 1,
-			'name'    => 'Ref Band',
-			'slug'    => 'ref-band',
-		) : null;
-	}
-
-	public function resolve_city( string $slug ): ?array {
-		$this->hit( __FUNCTION__ );
-		$cities = array(
-			'austin' => 100,
-			'dallas' => 200,
-		);
-		return isset( $cities[ $slug ] ) ? array(
-			'term_id'  => $cities[ $slug ],
-			'name'     => ucfirst( $slug ),
-			'slug'     => $slug,
-			'term_ids' => array( $cities[ $slug ], $cities[ $slug ] + 1 ),
-		) : null;
-	}
-
-	public function reference_events( int $artist_id, string $since, string $until, int $limit ): array {
-		$this->hit( __FUNCTION__ );
-		return array( 500, 501 );
-	}
-
-	public function event_terms( array $event_ids, string $taxonomy ): array {
-		$this->hit( __FUNCTION__ );
-		$out = array();
-		foreach ( $event_ids as $id ) {
-			if ( isset( $this->terms[ $id ][ $taxonomy ] ) ) {
-				$out[ $id ] = $this->terms[ $id ][ $taxonomy ];
+		$this->show( 'the-club', '-10 days', array( 'local-opener', 'cobill-band' ), 'austin', array( 'promoter' => $promoter ) );
+		$this->show( 'the-bar', '-9 days', array( 'shared-band' ) );
+		$this->show( 'the-listening-room', '-8 days', array( 'genre-band' ), 'austin', array( 'genre' => $this->terms['indie'] ) );
+		$this->show( 'the-listening-room', '-7 days', array( 'genre-band-two' ), 'austin', array( 'genre' => $this->terms['indie'] ) );
+		$this->show( 'the-amphitheater', '-6 days', array( 'cobill-band' ) );
+		// Shows that do not match the reference act dilute each room's fit, most of all the big room's.
+		foreach ( array(
+			'the-club'           => 2,
+			'the-bar'            => 2,
+			'the-listening-room' => 1,
+			'the-amphitheater'   => 9,
+		) as $slug => $count ) {
+			for ( $i = 0; $i < $count; $i++ ) {
+				$this->show( $slug, '-20 days', array() );
 			}
 		}
-		return $out;
+
+		$this->tracked = $this->record_ability( self::TRACKER );
+		add_filter( 'extrachill_rate_limit_store', array( $this, 'rate_limit_store' ) );
+		add_filter( 'pre_as_enqueue_async_action', array( $this, 'record_queued' ), 10, 3 );
 	}
 
-	public function shared_venue_artists( array $venue_ids, string $since, string $until, array $exclude, int $limit ): array {
-		$this->hit( __FUNCTION__ );
-		return array( 4 );
-	}
-
-	public function city_events( array $location_ids, string $since, string $until, array $artist_ids, array $genre_ids, int $limit ): array {
-		$this->hit( __FUNCTION__ );
-		$this->city_args = compact( 'location_ids', 'since', 'until', 'artist_ids', 'genre_ids', 'limit' );
-		return 100 === $location_ids[0] ? $this->city_events : array();
-	}
-
-	public function venue_show_counts( array $venue_ids, string $since, string $until ): array {
-		$this->hit( __FUNCTION__ );
-		return array_intersect_key( $this->counts, array_flip( $venue_ids ) );
-	}
-
-	public function venue_details( array $venue_ids ): array {
-		$this->hit( __FUNCTION__ );
-		return array_intersect_key( $this->details, array_flip( $venue_ids ) );
-	}
-
-	public function artist_urls( array $artist_ids ): array {
-		$this->hit( __FUNCTION__ );
-		$out = array();
-		foreach ( $artist_ids as $id ) {
-			$out[ $id ] = 'https://events.example/artist/' . $id . '/';
+	/** Remove the abilities a test registered. */
+	public function tear_down(): void {
+		foreach ( array( self::TRACKER, self::LOCAL_SUPPORT ) as $name ) {
+			if ( wp_has_ability( $name ) ) {
+				wp_unregister_ability( $name );
+			}
 		}
-		return $out;
-	}
-}
-
-/** Service behavior over the fake graph. */
-final class WhereToPlayServiceTest extends \BookingTestCase {
-
-	private WhereToPlayFakeGraph $graph;
-
-	/** @var array<string,array> */
-	private array $cache = array();
-
-	/** @var array[] */
-	private array $tracked = array();
-
-	/** @var array[] */
-	private array $limiter_calls = array();
-
-	/** @var mixed */
-	private $limiter_result = true;
-
-	/** @var array[] */
-	private array $local_support = array();
-
-	/** @var callable|null */
-	private $venue_action = null;
-
-	/** @var array<int,array> Discovered contacts by venue ID. */
-	private array $contacts = array();
-
-	/** @var array[] Discovery scheduling calls. */
-	private array $scheduled = array();
-
-	protected function setUp(): void {
-		parent::setUp();
-		$this->graph                                  = new WhereToPlayFakeGraph();
-		$GLOBALS['extrachill_rate_limit_test_counts'] = array();
+		$this->leave_events_site();
 	}
 
-	private function service( array $overrides = array() ): WhereToPlayService {
-		return new WhereToPlayService(
-			$overrides + array(
-				'graph'         => $this->graph,
-				'cache_get'     => fn( string $key ) => $this->cache[ $key ] ?? false,
-				'cache_set'     => function ( string $key, array $value, int $ttl ): void {
-					$this->cache[ $key ] = $value;
-				},
-				'limiter'       => function ( string $key, int $limit, int $window ) {
-					$this->limiter_calls[] = compact( 'key', 'limit', 'window' );
-					return $this->limiter_result;
-				},
-				'tracker'       => function ( array $data ): void {
-					$this->tracked[] = $data;
-				},
-				'local_support' => fn( string $city, array $genres ) => $this->local_support,
-				'venue_action'  => fn( int $venue_id, array $fallback ) => $this->venue_action ? ( $this->venue_action )( $venue_id, $fallback ) : $fallback,
-				'venue_contact' => fn( int $venue_id ) => $this->contacts[ $venue_id ] ?? array( 'checked_at' => strtotime( '2030-05-01 00:00:00 UTC' ) ),
-				'schedule_contacts' => function ( array $venue_ids ): void {
-					$this->scheduled[] = $venue_ids;
-				},
-				'now'           => static fn(): int => strtotime( '2030-06-01 00:00:00 UTC' ),
+	/** Supply an atomic counter store; production uses the persistent object cache. */
+	public function rate_limit_store(): callable {
+		return function ( string $key, int $ttl, string $operation ): int {
+			$this->counts[ $key ] = ( $this->counts[ $key ] ?? 0 ) + ( 'increment' === $operation ? 1 : 0 );
+			return $this->counts[ $key ];
+		};
+	}
+
+	/**
+	 * Record a queued discovery instead of storing it.
+	 *
+	 * @param mixed  $action Short-circuit value.
+	 * @param string $hook   Action hook.
+	 * @param array  $args   Action arguments.
+	 */
+	public function record_queued( $action, string $hook, array $args ) {
+		if ( VenueContactDiscovery::HOOK !== $hook ) {
+			return $action;
+		}
+		$this->queued[] = $args[0];
+		return 1;
+	}
+
+	/** Store one show; `$city` is empty for shows outside the searched cities. */
+	private function show( string $venue, string $start, array $artists, string $city = 'austin', array $terms = array() ): int {
+		$terms['venue']  = $this->venues[ $venue ];
+		$terms['artist'] = array_map( fn( string $slug ): int => $this->terms[ $slug ], $artists );
+		if ( '' !== $city ) {
+			$terms['location'] = $this->terms[ $city ];
+		}
+		return $this->create_event( array(), $start, $terms );
+	}
+
+	/** Answer Local Support lookups, which belong to a plugin this sandbox does not run. */
+	private function register_local_support(): void {
+		global $wp_current_filter;
+		$wp_current_filter[] = 'wp_abilities_api_init'; // phpcs:ignore WordPress.WP.GlobalVariablesOverride.Prohibited -- Registration is only allowed during this action.
+		wp_register_ability(
+			self::LOCAL_SUPPORT,
+			array(
+				'label'               => 'Local Support',
+				'description'         => 'Answers candidates for a test.',
+				'category'            => 'extrachill-events',
+				'input_schema'        => array( 'type' => 'object' ),
+				'execute_callback'    => fn( array $input ): array => array(
+					'candidates' => 'booking_intel' === $input['producer'] && 'austin' === $input['scene_slug'] && array( 'indie' ) === $input['genres'] ? $this->candidates : array(),
+				),
+				'permission_callback' => '__return_true',
 			)
+		);
+		array_pop( $wp_current_filter );
+	}
+
+	/** Let one venue take booking inquiries, the way extrachill-booking does. */
+	private function enable_booking( string $slug ): void {
+		add_filter(
+			WhereToPlayService::VENUE_ACTION_FILTER,
+			fn( $action, $venue_id ) => $this->venues[ $slug ] === $venue_id ? array(
+				'type'  => 'inquiry',
+				'label' => 'Send booking inquiry',
+				'url'   => 'https://events.example/venue/' . $slug . '/#booking-inquiry',
+			) : $action,
+			10,
+			2
 		);
 	}
 
+	/** Look up Ref Band in Austin as an anonymous visitor. */
 	private function lookup( array $input = array(), array $context = array() ) {
-		return $this->service()->query(
+		return ( new WhereToPlayService() )->query(
 			$input + array(
 				'artist' => 'ref-band',
 				'city'   => 'austin',
 			),
-			$context + array( 'client' => '203.0.113.5' )
+			$context + array( 'client' => self::CLIENT )
 		);
+	}
+
+	/** Venue actions by slug. */
+	private function actions( array $result ): array {
+		return array_column( $result['venues'], 'action', 'slug' );
 	}
 
 	public function test_rooms_rank_by_fit_cobill_then_shared_venue_then_genre(): void {
@@ -274,7 +199,7 @@ final class WhereToPlayServiceTest extends \BookingTestCase {
 
 		$club = $result['venues'][0];
 		$this->assertSame( 1, $club['comparable_bills'] );
-		$this->assertSame( array( 'good-promo' ), array_map( 'strtolower', str_replace( ' ', '-', $club['promoters'] ) ) );
+		$this->assertSame( array( 'Good Promo' ), $club['promoters'] );
 		$this->assertSame( 'Cobill Band', $club['recent_bills'][0]['artists'][0], 'Similar artists lead the bill line.' );
 	}
 
@@ -285,16 +210,22 @@ final class WhereToPlayServiceTest extends \BookingTestCase {
 		}
 	}
 
-	public function test_city_reads_are_bounded_by_window_city_and_cap(): void {
-		$this->lookup();
-		$args = $this->graph->city_args;
+	public function test_city_reads_are_bounded_by_window_and_city(): void {
+		$this->terms['east-austin'] = $this->create_term( 'location', 'East Austin', $this->terms['austin'] );
+		foreach ( array( 'Neighborhood Room', 'Upcoming Room', 'Last Year Room', 'Next Year Room', 'Dallas Room' ) as $name ) {
+			$this->venues[ sanitize_title( $name ) ] = $this->create_term( 'venue', $name );
+		}
+		$this->show( 'neighborhood-room', '-5 days', array( 'cobill-band' ), 'east-austin' );
+		$this->show( 'upcoming-room', '+80 days', array( 'cobill-band' ) );
+		$this->show( 'last-year-room', '-370 days', array( 'cobill-band' ) );
+		$this->show( 'next-year-room', '+95 days', array( 'cobill-band' ) );
+		$this->show( 'dallas-room', '-5 days', array( 'cobill-band' ), 'dallas' );
 
-		$this->assertSame( array( 100, 101 ), $args['location_ids'] );
-		$this->assertSame( '2029-06-01 00:00:00', $args['since'] );
-		$this->assertSame( '2030-08-30 00:00:00', $args['until'] );
-		$this->assertSame( WhereToPlayService::CITY_EVENT_CAP, $args['limit'] );
-		$this->assertEqualsCanonicalizing( array( 1, 2, 3, 4 ), $args['artist_ids'] );
-		$this->assertSame( array( 50 ), $args['genre_ids'] );
+		$slugs = array_column( $this->lookup()['venues'], 'slug' );
+
+		$this->assertContains( 'neighborhood-room', $slugs, 'Neighborhoods count toward their city.' );
+		$this->assertContains( 'upcoming-room', $slugs );
+		$this->assertSame( array(), array_intersect( array( 'last-year-room', 'next-year-room', 'dallas-room' ), $slugs ) );
 	}
 
 	public function test_server_caps_venues_and_acts(): void {
@@ -311,24 +242,23 @@ final class WhereToPlayServiceTest extends \BookingTestCase {
 		$this->assertCount( 2, $result['venues'] );
 		$this->assertCount( 1, $result['acts'] );
 
-		$this->local_support = array();
+		$this->register_local_support();
 		for ( $i = 0; $i < 30; $i++ ) {
-			$this->local_support[] = array(
+			$this->candidates[] = array(
 				'slug' => 'local-' . $i,
 				'name' => 'Local ' . $i,
 			);
 		}
-		$this->cache = array();
-		$result      = $this->lookup( array( 'act_limit' => 999 ) );
-		$this->assertCount( WhereToPlayService::MAX_ACTS, $result['acts'] );
+		$this->assertCount( WhereToPlayService::MAX_ACTS, $this->lookup( array( 'act_limit' => 999 ) )['acts'] );
 	}
 
 	public function test_cached_rows_are_recapped(): void {
-		$full = $this->lookup( array( 'venue_limit' => 2 ) );
-		$key  = WhereToPlayService::cache_key( 1, 100, 2, 8 );
-
-		$this->assertArrayHasKey( $key, $this->cache );
-		$this->cache[ $key ]['venues'] = array_merge( $full['venues'], $full['venues'], $full['venues'] );
+		$this->lookup( array( 'venue_limit' => 2 ) );
+		$key    = WhereToPlayService::cache_key( $this->terms['ref-band'], $this->terms['austin'], 2, 8 );
+		$cached = get_transient( $key );
+		$this->assertIsArray( $cached );
+		$cached['venues'] = array_merge( $cached['venues'], $cached['venues'], $cached['venues'] );
+		set_transient( $key, $cached );
 
 		$result = $this->lookup( array( 'venue_limit' => 2 ) );
 		$this->assertCount( 2, $result['venues'] );
@@ -337,102 +267,97 @@ final class WhereToPlayServiceTest extends \BookingTestCase {
 
 	public function test_results_are_cached_per_reference_and_city(): void {
 		$first = $this->lookup();
-		$calls = $this->graph->calls['city_events'];
-
+		$this->show( 'the-club', '-3 days', array( 'cobill-band' ) );
 		$second = $this->lookup();
+
 		$this->assertFalse( $first['cached'] );
 		$this->assertTrue( $second['cached'] );
-		$this->assertSame( $calls, $this->graph->calls['city_events'], 'A cache hit runs no graph reads.' );
+		$this->assertSame( $first['venues'], $second['venues'], 'A cache hit does not reread the calendar.' );
 
 		$other = $this->lookup( array( 'city' => 'dallas' ) );
 		$this->assertFalse( $other['cached'] );
-		$this->assertNotSame( WhereToPlayService::cache_key( 1, 100, 8, 8 ), WhereToPlayService::cache_key( 1, 200, 8, 8 ) );
+		$this->assertSame( array(), $other['venues'] );
 	}
 
 	public function test_errors_are_not_cached(): void {
 		$result = $this->lookup( array( 'artist' => 'nobody' ) );
-		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertWPError( $result );
 		$this->assertSame( 404, $result->get_error_data()['status'] );
-		$this->assertSame( array(), $this->cache );
 
-		$missing = $this->lookup( array( 'city' => '' ) );
-		$this->assertSame( 'where_to_play_missing_input', $missing->get_error_code() );
+		$this->create_term( 'artist', 'Nobody' );
+		$this->assertFalse( $this->lookup( array( 'artist' => 'nobody' ) )['cached'], 'The artist resolves as soon as it exists.' );
+
+		$this->assertSame( 'where_to_play_missing_input', $this->lookup( array( 'city' => '' ) )->get_error_code() );
 	}
 
-	public function test_anonymous_lookups_are_rate_limited_per_ip(): void {
+	public function test_lookups_are_counted_per_visitor_or_member(): void {
 		$this->lookup();
-		$this->assertSame( WhereToPlayService::ANON_LIMIT, $this->limiter_calls[0]['limit'] );
-		$this->assertSame( WhereToPlayService::RATE_WINDOW, $this->limiter_calls[0]['window'] );
-		$this->assertStringStartsWith( 'ec_wtp_ip:', $this->limiter_calls[0]['key'] );
-		$this->assertStringNotContainsString( '203.0.113.5', $this->limiter_calls[0]['key'], 'IPs are hashed in limiter keys.' );
-
 		$this->lookup( array(), array( 'client' => '198.51.100.9' ) );
-		$this->assertNotSame( $this->limiter_calls[0]['key'], $this->limiter_calls[1]['key'] );
-
 		$this->lookup( array(), array( 'user_id' => 42 ) );
-		$this->assertSame( 'ec_wtp_user:42', $this->limiter_calls[2]['key'] );
-		$this->assertSame( WhereToPlayService::USER_LIMIT, $this->limiter_calls[2]['limit'] );
+
+		$this->assertSame( array( 1, 1, 1 ), array_values( $this->counts ), 'Each visitor and member has their own bucket.' );
+		$this->assertStringNotContainsString( self::CLIENT, (string) wp_json_encode( $this->counts ), 'IPs are hashed in limiter keys.' );
 	}
 
 	public function test_over_limit_returns_429_before_any_read(): void {
-		$this->limiter_result = 120;
-		$result               = $this->lookup();
+		global $wpdb;
+		add_filter( 'extrachill_rate_limit_store', static fn(): callable => static fn(): int => WhereToPlayService::ANON_LIMIT + 1, 20 );
+		$queries = $wpdb->num_queries;
+		$result  = $this->lookup();
 
-		$this->assertInstanceOf( \WP_Error::class, $result );
+		$this->assertSame( $queries, $wpdb->num_queries );
+		$this->assertWPError( $result );
 		$this->assertSame( 'where_to_play_rate_limited', $result->get_error_code() );
 		$this->assertSame( 429, $result->get_error_data()['status'] );
-		$this->assertSame( 120, $result->get_error_data()['retry_after'] );
-		$this->assertSame( array(), $this->graph->calls );
-		$this->assertSame( array(), $this->tracked );
+		$this->assertGreaterThan( 0, $result->get_error_data()['retry_after'] );
+		$this->assertLessThanOrEqual( WhereToPlayService::RATE_WINDOW, $result->get_error_data()['retry_after'] );
+		$this->assertCount( 0, $this->tracked );
 	}
 
 	public function test_limiter_outage_fails_closed(): void {
-		$this->limiter_result = new \WP_Error( 'rate_limit_store_unavailable', 'down' );
-		$result               = $this->lookup();
+		global $wpdb;
+		add_filter( 'extrachill_rate_limit_store', static fn(): callable => static fn(): WP_Error => new WP_Error( 'rate_limit_store_unavailable', 'down' ), 20 );
+		$queries = $wpdb->num_queries;
+		$result  = $this->lookup();
+
+		$this->assertSame( $queries, $wpdb->num_queries );
 		$this->assertSame( 503, $result->get_error_data()['status'] );
-		$this->assertSame( array(), $this->graph->calls );
 	}
 
 	public function test_default_limiter_counts_per_ip_window(): void {
-		$service = $this->service( array( 'limiter' => array( WhereToPlayService::class, 'default_limiter' ) ) );
+		$service = new WhereToPlayService();
 		for ( $i = 0; $i < WhereToPlayService::ANON_LIMIT; $i++ ) {
-			$this->assertTrue( $service->admit( array( 'client' => '203.0.113.5' ) ) );
+			$this->assertTrue( $service->admit( array( 'client' => self::CLIENT ) ) );
 		}
-		$blocked = $service->admit( array( 'client' => '203.0.113.5' ) );
-		$this->assertInstanceOf( \WP_Error::class, $blocked );
+		$blocked = $service->admit( array( 'client' => self::CLIENT ) );
+		$this->assertWPError( $blocked );
 		$this->assertSame( 429, $blocked->get_error_data()['status'] );
 		$this->assertTrue( $service->admit( array( 'client' => '198.51.100.9' ) ), 'Another IP has its own bucket.' );
 		$this->assertTrue( $service->admit( array( 'trusted' => true ) ), 'WP-CLI skips the limiter.' );
+
+		for ( $i = 0; $i <= WhereToPlayService::ANON_LIMIT; $i++ ) {
+			$this->assertTrue( $service->admit( array( 'user_id' => 42 ) ), 'Members get a higher limit.' );
+		}
 	}
 
 	public function test_booking_enabled_venue_gets_inquiry_handoff(): void {
-		$this->venue_action = static function ( int $venue_id, array $fallback ) {
-			return 20 === $venue_id ? array(
-				'type'  => 'inquiry',
-				'label' => 'Send booking inquiry',
-				'url'   => 'https://events.example/venue/the-bar/?ec_from=where-to-play#booking-inquiry',
-			) : $fallback;
-		};
+		$this->enable_booking( 'the-bar' );
 
-		$result  = $this->lookup();
-		$by_slug = array_column( $result['venues'], 'action', 'slug' );
+		$actions = $this->actions( $this->lookup() );
 
-		$this->assertSame( 'inquiry', $by_slug['the-bar']['type'] );
-		$this->assertSame( 'Send booking inquiry', $by_slug['the-bar']['label'] );
-		$this->assertStringContainsString( '#booking-inquiry', $by_slug['the-bar']['url'] );
-		$this->assertSame( 'claim', $by_slug['the-club']['type'] );
-		$this->assertSame( 'Tell this venue about Extra Chill', $by_slug['the-club']['label'] );
-		$this->assertSame( 'https://events.example/venue/the-club/', $by_slug['the-club']['url'] );
-		$this->assertCount( 4, $by_slug );
-		$this->assertSame( 1, $this->tracked[0]['inquiry_ready'] );
+		$this->assertCount( 4, $actions );
+		$this->assertSame( 'inquiry', $actions['the-bar']['type'] );
+		$this->assertSame( 'Send booking inquiry', $actions['the-bar']['label'] );
+		$this->assertStringContainsString( '#booking-inquiry', $actions['the-bar']['url'] );
+		$this->assertSame( 'claim', $actions['the-club']['type'] );
+		$this->assertSame( 'Tell this venue about Extra Chill', $actions['the-club']['label'] );
+		$this->assertSame( get_term_link( $this->venues['the-club'] ), $actions['the-club']['url'] );
+		$this->assertSame( 1, $this->tracked[0]['event_data']['inquiry_ready'] );
 	}
 
 	public function test_actions_resolve_after_the_cache(): void {
 		$this->lookup();
-		$this->venue_action = static fn( int $venue_id, array $fallback ) => array(
-			'type' => 'inquiry',
-			'url'  => 'https://events.example/inquiry/' . $venue_id,
-		);
+		$this->enable_booking( 'the-club' );
 
 		$result = $this->lookup();
 		$this->assertTrue( $result['cached'] );
@@ -440,32 +365,21 @@ final class WhereToPlayServiceTest extends \BookingTestCase {
 	}
 
 	public function test_malformed_handoff_falls_back_to_claim_path(): void {
-		foreach ( array( null, 'inquiry', array( 'type' => 'inquiry' ), array( 'type' => 'redirect', 'url' => 'https://evil.example' ) ) as $bad ) {
-			$this->venue_action = static fn() => $bad;
-			$this->cache        = array();
-			$result             = $this->lookup();
-			$this->assertSame( 'claim', $result['venues'][0]['action']['type'] );
+		$redirect = array(
+			'type' => 'redirect',
+			'url'  => 'https://evil.example',
+		);
+		foreach ( array( null, 'inquiry', array( 'type' => 'inquiry' ), $redirect ) as $bad ) {
+			$filter = static fn() => $bad;
+			add_filter( WhereToPlayService::VENUE_ACTION_FILTER, $filter );
+			$this->assertSame( 'claim', $this->lookup()['venues'][0]['action']['type'] );
+			remove_filter( WhereToPlayService::VENUE_ACTION_FILTER, $filter );
 		}
 	}
 
-	public function test_default_venue_action_uses_the_booking_filter(): void {
-		add_filter(
-			WhereToPlayService::VENUE_ACTION_FILTER,
-			static fn( $action, $venue_id ) => 10 === $venue_id ? array(
-				'type' => 'inquiry',
-				'url'  => 'https://events.example/x#booking-inquiry',
-			) : $action,
-			10,
-			2
-		);
-		$service = $this->service( array( 'venue_action' => array( WhereToPlayService::class, 'default_venue_action' ) ) );
-
-		$this->assertSame( 'inquiry', $service->resolve_action( array( 'venue_id' => 10, 'url' => 'u' ) )['type'] );
-		$this->assertSame( 'claim', $service->resolve_action( array( 'venue_id' => 11, 'url' => 'u' ) )['type'] );
-	}
-
 	public function test_local_support_candidates_join_and_are_flagged(): void {
-		$this->local_support = array(
+		$this->register_local_support();
+		$this->candidates = array(
 			array(
 				'slug'      => 'local-opener',
 				'name'      => 'Local Opener',
@@ -493,64 +407,49 @@ final class WhereToPlayServiceTest extends \BookingTestCase {
 		$this->lookup( array(), array( 'surface' => 'page' ) );
 
 		$this->assertCount( 2, $this->tracked );
+		$this->assertSame( 'booking_intel_lookup', $this->tracked[0]['event_type'] );
+		$data = $this->tracked[0]['event_data'];
 		$this->assertSame(
 			array( 'reference_type', 'artist_term_id', 'city_term_id', 'venue_count', 'act_count', 'inquiry_ready', 'contact_ready', 'cached', 'surface' ),
-			array_keys( $this->tracked[0] )
+			array_keys( $data )
 		);
-		$this->assertSame( 'page', $this->tracked[0]['surface'] );
-		$this->assertFalse( $this->tracked[0]['cached'] );
-		$this->assertTrue( $this->tracked[1]['cached'] );
-		$this->assertStringNotContainsString( '203.0.113.5', (string) wp_json_encode( $this->tracked ) );
+		$this->assertSame( $this->terms['ref-band'], $data['artist_term_id'] );
+		$this->assertSame( $this->terms['austin'], $data['city_term_id'] );
+		$this->assertSame( 4, $data['venue_count'] );
+		$this->assertSame( 'page', $data['surface'] );
+		$this->assertFalse( $data['cached'] );
+		$this->assertTrue( $this->tracked[1]['event_data']['cached'] );
+		$this->assertStringNotContainsString( self::CLIENT, (string) wp_json_encode( $this->tracked->getArrayCopy() ) );
 	}
 
 	public function test_action_precedence_is_inquiry_then_contact_then_claim(): void {
-		$checked              = strtotime( '2030-05-01 00:00:00 UTC' );
-		$this->contacts[10]   = array(
-			'email'      => 'booking@theclub.example',
-			'url'        => 'https://theclub.example/booking',
-			'checked_at' => $checked,
-		);
-		$this->contacts[20]   = array(
-			'email'      => 'booking@thebar.example',
-			'checked_at' => $checked,
-		);
-		$this->contacts[30]   = array(
-			'url'        => 'https://listening.example/book-a-show',
-			'checked_at' => $checked,
-		);
-		$this->venue_action = static fn( int $venue_id, array $fallback ) => 20 === $venue_id ? array(
-			'type'  => 'inquiry',
-			'label' => 'Send booking inquiry',
-			'url'   => 'https://events.example/venue/the-bar/#booking-inquiry',
-		) : $fallback;
+		update_term_meta( $this->venues['the-club'], VenueContactDiscovery::META_EMAIL, 'booking@theclub.example' );
+		update_term_meta( $this->venues['the-club'], VenueContactDiscovery::META_URL, 'https://theclub.example/booking' );
+		update_term_meta( $this->venues['the-bar'], VenueContactDiscovery::META_EMAIL, 'booking@thebar.example' );
+		update_term_meta( $this->venues['the-listening-room'], VenueContactDiscovery::META_URL, 'https://listening.example/book-a-show' );
+		$this->enable_booking( 'the-bar' );
 
-		$by_slug = array_column( $this->lookup()['venues'], 'action', 'slug' );
+		$actions = $this->actions( $this->lookup() );
 
-		$this->assertSame( 'inquiry', $by_slug['the-bar']['type'], 'Booking inquiry beats a discovered contact.' );
-		$this->assertArrayNotHasKey( 'contact_type', $by_slug['the-bar'] );
+		$this->assertSame( 'inquiry', $actions['the-bar']['type'], 'Booking inquiry beats a discovered contact.' );
+		$this->assertArrayNotHasKey( 'contact_type', $actions['the-bar'] );
 
-		$this->assertSame( 'contact', $by_slug['the-club']['type'] );
-		$this->assertSame( 'Contact for booking', $by_slug['the-club']['label'] );
-		$this->assertSame( 'mailto:booking@theclub.example', $by_slug['the-club']['url'], 'Email is preferred over the booking page.' );
-		$this->assertSame( 'email', $by_slug['the-club']['contact_type'] );
+		$this->assertSame( 'contact', $actions['the-club']['type'] );
+		$this->assertSame( 'Contact for booking', $actions['the-club']['label'] );
+		$this->assertSame( 'mailto:booking@theclub.example', $actions['the-club']['url'], 'Email is preferred over the booking page.' );
+		$this->assertSame( 'email', $actions['the-club']['contact_type'] );
 
-		$this->assertSame( 'contact', $by_slug['the-listening-room']['type'] );
-		$this->assertSame( 'https://listening.example/book-a-show', $by_slug['the-listening-room']['url'] );
-		$this->assertSame( 'url', $by_slug['the-listening-room']['contact_type'] );
+		$this->assertSame( 'contact', $actions['the-listening-room']['type'] );
+		$this->assertSame( 'https://listening.example/book-a-show', $actions['the-listening-room']['url'] );
+		$this->assertSame( 'url', $actions['the-listening-room']['contact_type'] );
 
-		$this->assertSame(
-			array(
-				'type'      => 'claim',
-				'label'     => 'Tell this venue about Extra Chill',
-				'url'       => 'https://events.example/venue/the-amphitheater/',
-				'claim_url' => '',
-			),
-			$by_slug['the-amphitheater'],
-			'Venues with neither keep the fallback exactly.'
-		);
+		$claim = $actions['the-amphitheater'];
+		$this->assertSame( array( 'type', 'label', 'url', 'claim_url' ), array_keys( $claim ), 'Venues with neither keep the fallback exactly.' );
+		$this->assertSame( 'claim', $claim['type'] );
+		$this->assertSame( get_term_link( $this->venues['the-amphitheater'] ), $claim['url'] );
 
-		$this->assertSame( 1, $this->tracked[0]['inquiry_ready'] );
-		$this->assertSame( 2, $this->tracked[0]['contact_ready'] );
+		$this->assertSame( 1, $this->tracked[0]['event_data']['inquiry_ready'] );
+		$this->assertSame( 2, $this->tracked[0]['event_data']['contact_ready'] );
 	}
 
 	public function test_contact_keeps_the_claim_link_and_rejects_bad_values(): void {
@@ -569,32 +468,23 @@ final class WhereToPlayServiceTest extends \BookingTestCase {
 		$this->assertNull( WhereToPlayService::contact_action( array(), $fallback ) );
 	}
 
-	public function test_unchecked_and_stale_venues_are_scheduled_once_per_lookup_and_capped(): void {
-		$now                = strtotime( '2030-06-01 00:00:00 UTC' );
-		$this->contacts[10] = array( 'checked_at' => 0 );
-		$this->contacts[20] = array( 'checked_at' => $now - 91 * 86400 );
-		$this->contacts[30] = array( 'checked_at' => $now - 10 * 86400 );
-		$this->contacts[40] = array();
-
+	public function test_unchecked_and_stale_venues_are_queued_and_capped(): void {
 		$this->lookup();
-		$this->assertSame( array( array( 10, 20, 40 ) ), $this->scheduled );
+		$this->assertSame( array(), $this->queued, 'Fresh checks queue nothing.' );
 
-		$this->scheduled    = array();
-		$this->venue_action = static fn( int $venue_id, array $fallback ) => 10 === $venue_id ? array(
-			'type' => 'inquiry',
-			'url'  => 'https://events.example/inquiry/10',
-		) : $fallback;
+		delete_term_meta( $this->venues['the-club'], VenueContactDiscovery::META_CHECKED_AT );
+		update_term_meta( $this->venues['the-bar'], VenueContactDiscovery::META_CHECKED_AT, time() - 91 * DAY_IN_SECONDS );
+		update_term_meta( $this->venues['the-listening-room'], VenueContactDiscovery::META_CHECKED_AT, time() - 10 * DAY_IN_SECONDS );
+		delete_term_meta( $this->venues['the-amphitheater'], VenueContactDiscovery::META_CHECKED_AT );
 		$this->lookup();
-		$this->assertSame( array( array( 20, 40 ) ), $this->scheduled, 'Booking-enabled venues never need discovery.' );
+		$this->assertSame( array( $this->venues['the-club'], $this->venues['the-bar'], $this->venues['the-amphitheater'] ), $this->queued );
 
-		$this->contacts  = array();
-		$this->scheduled = array();
+		$this->queued = array();
+		$this->enable_booking( 'the-club' );
 		$this->lookup();
-		$this->assertSame( array(), $this->scheduled, 'Fresh checks schedule nothing.' );
+		$this->assertSame( array( $this->venues['the-bar'], $this->venues['the-amphitheater'] ), $this->queued, 'Booking-enabled venues never need discovery.' );
 
-		for ( $id = 1; $id <= 10; $id++ ) {
-			$contacts[ $id ] = array( 'checked_at' => 0 );
-		}
-		$this->assertCount( VenueContactDiscovery::SCHEDULE_CAP, VenueContactDiscovery::due( $contacts, $now ) );
+		$contacts = array_fill( 1, 10, array( 'checked_at' => 0 ) );
+		$this->assertCount( VenueContactDiscovery::SCHEDULE_CAP, VenueContactDiscovery::due( $contacts, time() ) );
 	}
 }

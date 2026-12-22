@@ -274,11 +274,7 @@ class RsvpPassDesignSystemTest extends WP_UnitTestCase {
 	 * (button-success landed with extrachill#1246).
 	 */
 	public function test_theme_classes_exist_in_theme_stylesheet(): void {
-		$theme_css = dirname( EXTRACHILL_EVENTS_PLUGIN_DIR, 2 ) . '/themes/extrachill/style.css';
-		if ( ! is_readable( $theme_css ) ) {
-			$this->markTestSkipped( 'Theme stylesheet not available in this checkout.' );
-		}
-		$css = (string) file_get_contents( $theme_css ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level stylesheet read; local theme file.
+		$css = (string) file_get_contents( WP_PLUGIN_DIR . '/extrachill-theme/style.css' ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents -- Source-level stylesheet read; local theme file.
 
 		foreach ( array( 'button-1', 'button-2', 'button-primary', 'button-secondary', 'button-tertiary', 'button-danger', 'button-success', 'button-small', 'button-medium', 'button-large' ) as $class ) {
 			$this->assertMatchesRegularExpression( '/\\.' . preg_quote( $class, '/' ) . '(?![a-z0-9_-])[^{]*\\{/', $css, "theme style.css has no rule for .{$class}" );

@@ -317,7 +317,7 @@ class LocalSceneDigestTest extends WP_UnitTestCase {
 	public function test_candidate_query_failure_returns_privacy_safe_evidence(): void {
 		global $wpdb;
 		$this->show( 'Unreadable' );
-		add_filter( 'posts_request_ids', static fn( $sql, WP_Query $query ) => 'data_machine_events' === $query->get( 'post_type' ) ? 'SELECT broken FROM missing_digest_table' : $sql, 10, 2 );
+		add_filter( 'query', fn( string $sql ): string => $this->reads_candidates( $sql ) ? 'SELECT broken FROM missing_digest_table' : $sql );
 		$suppressed = $wpdb->suppress_errors();
 		$evidence   = array();
 
@@ -896,15 +896,28 @@ class LocalSceneDigestTest extends WP_UnitTestCase {
 	/** Record how many events each event query asks for. */
 	private function record_query_limits(): \ArrayObject {
 		$limits = new \ArrayObject();
-		add_action(
-			'pre_get_posts',
-			static function ( WP_Query $query ) use ( $limits ): void {
-				if ( 'data_machine_events' === $query->get( 'post_type' ) ) {
-					$limits->append( $query->get( 'posts_per_page' ) );
+		add_filter(
+			'query',
+			function ( string $sql ) use ( $limits ): string {
+				if ( $this->reads_candidates( $sql ) && preg_match( '/LIMIT (?:0, )?(\d+)/', $sql, $limit ) ) {
+					$limits->append( (int) $limit[1] );
 				}
+				return $sql;
 			}
 		);
 		return $limits;
+	}
+
+	/**
+	 * Whether SQL is the candidate read, however Data Machine Events builds it.
+	 *
+	 * @param string $sql Query about to run.
+	 */
+	private function reads_candidates( string $sql ): bool {
+		global $wpdb;
+		return 0 === stripos( ltrim( $sql ), 'SELECT' )
+			&& str_contains( $sql, \DataMachineEvents\Core\EventDatesTable::table_name() )
+			&& str_contains( $sql, $wpdb->posts );
 	}
 
 	/**

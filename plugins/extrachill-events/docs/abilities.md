@@ -1029,7 +1029,7 @@ Both `ga` and `gsc` include `archive` and `events` objects with the same metric 
 
 Opportunity formula (unchanged except for combined demand): `(5 * ga.sessions + 0.5 * gsc.impressions + 0.1 * events) * (10 / max(1, venue_scrapers + 1))`, rounded to one decimal. Venues and clicks do not affect the score.
 
-Targeted tests: `vendor/bin/phpunit -c phpunit-market-report-unit.xml.dist`.
+Tests: `tests/Unit/Abilities/MarketReportAbilitiesTest.php`, in the `managed-wordpress` suite.
 
 Each location also carries `subscriptions` (`digest_subscribers`, `pending_guest_requests`, `new_digest_subscribers` in the `days` window, and `venue_update_subscribers` summed over the location's venues) and `calendar_demand` (`archive_landings`, `zero_result_landings`, and `zero_result_scope_queries` from human `calendar_query` events; venue archives roll up to their locations). The top-level `uncovered_demand` lists location and venue archives with zero-result human traffic, ranked by count and capped at 50. Sort by `subscribers` or `demand`. Subscriber counts come from the counts-only `extrachill_users_entity_subscription_counts()` reader; calendar demand comes from `extrachill_analytics_calendar_archive_demand()`. Both degrade to zero when their owning plugin is absent.
 
@@ -1083,7 +1083,7 @@ Lazy and bounded: each where-to-play lookup queues `extrachill_events_discover_v
 - **Output:** `object {results: array<discover output>, summary: {checked, found_email, found_url, none, error}}`.
 - **Permission:** `manage_options` or WP-CLI. CLI: `wp extrachill venues booking-contact <venue>` and `wp extrachill venues booking-contact --backfill --limit=N [--city=<slug>] [--force] [--dry-run]`.
 
-Targeted tests: `vendor/bin/phpunit -c phpunit-where-to-play-unit.xml.dist`.
+Tests: `tests/Unit/WhereToPlay/`, in the `managed-wordpress` suite.
 
 ## Pending Event Submissions
 

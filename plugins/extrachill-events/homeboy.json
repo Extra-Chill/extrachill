@@ -59,6 +59,12 @@
             "slug": "extrachill-cache",
             "pluginFile": "extrachill-cache/extrachill-cache.php",
             "activate": false
+          },
+          {
+            "source": "../extrachill-blog",
+            "slug": "extrachill-blog",
+            "pluginFile": "extrachill-blog/contract.php",
+            "activate": false
           }
         ],
         "wp_codebox_phpunit_bootstrap_mode": "managed",
@@ -72,31 +78,6 @@
             "name": "qualify-v2-unit",
             "config": "phpunit-qualify-v2-unit.xml.dist",
             "runtime": "host"
-          },
-          {
-            "name": "market-report-unit",
-            "config": "phpunit-market-report-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "where-to-play-unit",
-            "config": "phpunit-where-to-play-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "venue-calendar-feed",
-            "config": "phpunit-venue-calendar-feed.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "events-calendar-unit",
-            "config": "phpunit-events-calendar-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "sweatpants-renderer-unit",
-            "config": "phpunit-sweatpants-renderer-unit.xml.dist",
-            "runtime": "host"
           }
         ],
         "wp_config_defines": {
@@ -104,8 +85,19 @@
         },
         "validation_dependencies": [
           "data-machine",
-          "data-machine-events",
+          {
+            "source_type": "github",
+            "repo": "Extra-Chill/data-machine",
+            "slug": "data-machine-events",
+            "package_path": "plugins/data-machine-events"
+          },
           "data-machine-socials",
+          {
+            "source_type": "github",
+            "repo": "Extra-Chill/wp-native",
+            "slug": "wp-native-auth",
+            "package_path": "plugins/wp-native-auth"
+          },
           "../extrachill-api",
           "../extrachill-newsletter",
           "../extrachill-link-pages",
