@@ -45,11 +45,11 @@ Run `.github/workflows/docs-agent.yml` with a `component` choice. `dry_run` defa
 
 See [../docs/docs-agent-runner.md](../docs/docs-agent-runner.md) for run settings, reading results, and review.
 
-To add a component, add its `runner` configuration to `platform-map.yml` and its name to the dispatch choices; the component then joins the nightly scheduled run (see `docs/docs-agent-runner.md`). Preserve the component's stable docs branch and constrain writable paths to its docs directory. Test locally from the monorepo root:
+To add a component, add its `runner` configuration to `platform-map.yml` and its name to the dispatch choices; the component then joins the nightly scheduled run (see `docs/docs-agent-runner.md`). Every component uses the same `docs_branch`, `docs-agent/user-docs`, so a night's changes land in one PR. Constrain writable paths to the component's own docs directory; `scripts/docs-agent-config.py` rejects anything else. Test locally from the monorepo root:
 
 ```sh
 python3 -m pip install PyYAML==6.0.3
-python3 -m unittest discover -s plugins/extrachill-docs/tests -p 'test_docs_agent_config.py'
+python3 -m unittest discover -s plugins/extrachill-docs/tests -p 'test_docs_agent_*.py'
 ```
 
 The CI workflow supplies the full per-plugin prompt, including the writing-rules path. The Data Machine execution mode below is a separate integration.

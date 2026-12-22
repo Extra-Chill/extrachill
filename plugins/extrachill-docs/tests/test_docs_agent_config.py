@@ -6,6 +6,9 @@ import unittest
 
 import yaml
 
+# Verification runs this file by name; importing the class runs those tests too.
+from test_docs_agent_publish_batch import PublishBatchTest  # noqa: F401
+
 ROOT = Path(__file__).resolve().parents[3]
 MAP = ROOT / "plugins/extrachill-docs/runner-configs/platform-map.yml"
 SPEC = importlib.util.spec_from_file_location(
@@ -27,6 +30,9 @@ class DocsAgentConfigTest(unittest.TestCase):
         for component in expected:
             settings = config.resolve(component, MAP)
             self.assertEqual(settings["audience"], "user")
+            # One nightly PR, but each run may only write its own docs/user/.
+            self.assertEqual(settings["docs_branch"], "docs-agent/user-docs")
+            self.assertEqual(settings["writable_paths"], f"plugins/{component}/docs/user/**")
             self.assertIn(f"plugins/{component}/", settings["prompt"])
             self.assertIn(f"Read source only under plugins/{component}/", settings["prompt"])
             for item in settings["source_delta"]:
@@ -58,6 +64,38 @@ class DocsAgentConfigTest(unittest.TestCase):
             with self.assertRaises(ValueError):
                 config.resolve("extrachill-shop", handle.name)
 
+    def test_rejects_a_component_specific_docs_branch(self):
+        import tempfile
+
+        platforms = yaml.safe_load(MAP.read_text())
+        platforms["plugins"]["plugins/extrachill-shop"]["runner"]["docs_branch"] = "docs-agent/extrachill-shop-user-docs"
+        with tempfile.NamedTemporaryFile("w", suffix=".yml") as handle:
+            yaml.safe_dump(platforms, handle)
+            handle.flush()
+            with self.assertRaises(ValueError):
+                config.resolve("extrachill-shop", handle.name)
+
+    def test_live_runs_batch_on_a_frozen_base_then_publish_once(self):
+        jobs = yaml.safe_load((ROOT / ".github/workflows/docs-agent.yml").read_text())["jobs"]
+        freeze = next(step for step in jobs["config"]["steps"] if step.get("id") == "batch")
+        self.assertIn("!inputs.dry_run", freeze["if"])
+        self.assertIn('sha="$GITHUB_SHA"', freeze["run"])
+        # Reruns need fresh branch names; the first attempt's are deleted.
+        self.assertIn("github.run_attempt", freeze["env"]["BATCH"])
+
+        component = jobs["docs-agent"]
+        self.assertTrue(component["with"]["base_ref"].startswith("${{ needs.config.outputs.batch_base ||"))
+        self.assertTrue(component["with"]["docs_branch"].startswith("${{ needs.config.outputs.batch_branch ||"))
+        # github.token PRs trigger no CI, so the internal batch PR stays quiet.
+        self.assertFalse([name for name in component["secrets"] if name.startswith("PUBLISH_")])
+
+        publish = jobs["publish"]
+        self.assertEqual(publish["needs"], ["config", "docs-agent"])
+        # A failed component must not stop the others from publishing.
+        self.assertIn("!cancelled()", publish["if"])
+        self.assertIn("needs.config.outputs.batch_branch != ''", publish["if"])
+        self.assertIn(f"--shared-branch {config.SHARED_DOCS_BRANCH} ", publish["steps"][-1]["run"])
+
     def test_max_turns_defaults_and_bounds(self):
         import tempfile
 
@@ -76,7 +114,7 @@ class DocsAgentConfigTest(unittest.TestCase):
 
     def test_pr_title_scope_and_pin(self):
         workflow = (ROOT / ".github/workflows/docs-agent.yml").read_text()
-        # Docs PRs are titled docs(<component>): user docs <run_kind>.
+        # Batch commits are titled docs(<component>): user docs <run_kind>.
         self.assertIn("docs_scope: ${{ matrix.component }}", workflow)
         pins = [line for line in workflow.splitlines() if "maintain-docs.yml@" in line]
         self.assertEqual(len(pins), 1)
@@ -94,7 +132,7 @@ class DocsAgentConfigTest(unittest.TestCase):
         job = workflow["jobs"]["docs-agent"]
         self.assertEqual(job["if"], "needs.config.outputs.has_components == 'true'")
         self.assertIs(job["strategy"]["fail-fast"], False)
-        self.assertEqual(job["strategy"]["max-parallel"], 2)
+        self.assertEqual(job["strategy"]["max-parallel"], 1)
         self.assertEqual(job["strategy"]["matrix"], "${{ fromJSON(needs.config.outputs.matrix) }}")
         self.assertEqual(job["concurrency"]["group"], "docs-agent-${{ matrix.component }}")
         self.assertIs(job["concurrency"]["cancel-in-progress"], False)

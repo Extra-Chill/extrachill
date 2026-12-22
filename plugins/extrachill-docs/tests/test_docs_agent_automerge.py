@@ -1,8 +1,11 @@
 """Pure-function tests for the Docs Agent auto-merge gates."""
 
+import contextlib
 import importlib.util
+import io
 from pathlib import Path
 import unittest
+from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[3]
 SPEC = importlib.util.spec_from_file_location(
@@ -150,7 +153,7 @@ class GateTest(unittest.TestCase):
 class EvaluateTest(unittest.TestCase):
     def test_2279_shape_passes(self):
         result = automerge.evaluate(PR_2279, FILES_2279, GREEN)
-        self.assertEqual(result, {"state": automerge.PASS, "component": "extrachill-events", "reasons": []})
+        self.assertEqual(result, {"state": automerge.PASS, "components": ["extrachill-events"], "reasons": []})
 
     def test_real_2279_counts_are_held(self):
         # Actual per-file counts of #2279: 30 added, 24 deleted.
@@ -162,7 +165,7 @@ class EvaluateTest(unittest.TestCase):
     def test_1493_held_for_large_deletion(self):
         result = automerge.evaluate(PR_1493, FILES_1493, GREEN)
         self.assertEqual(result["state"], automerge.HOLD)
-        self.assertEqual(result["component"], "extrachill-shop")
+        self.assertEqual(result["components"], ["extrachill-shop"])
         self.assertEqual(len(result["reasons"]), 2)
         self.assertTrue(all("delete" in reason for reason in result["reasons"]))
         body = automerge.hold_comment(result["reasons"])
@@ -182,9 +185,119 @@ class EvaluateTest(unittest.TestCase):
         self.assertEqual(result["state"], automerge.HOLD)
 
 
+SHARED_PR = {
+    "author": "homeboy-ci[bot]",
+    "head_ref": "docs-agent/user-docs",
+    "title": "docs: nightly user docs maintenance",
+}
+COMPONENTS = ("extrachill-blog", "extrachill-events", "extrachill-shop", "extrachill-users")
+
+
+class SharedPrTest(unittest.TestCase):
+    def evaluate(self, files, checks=GREEN, **pr):
+        return automerge.evaluate(dict(SHARED_PR, **pr), files, checks, COMPONENTS)
+
+    def test_several_components_pass_together(self):
+        result = self.evaluate(FILES_2279 + [doc("extrachill-shop", "checkout", 2, 0)])
+        self.assertEqual(result, {
+            "state": automerge.PASS, "components": ["extrachill-events", "extrachill-shop"], "reasons": [],
+        })
+
+    def test_deletion_limit_is_per_component(self):
+        # 16 deletions in total, but no component exceeds 10.
+        files = [doc("extrachill-shop", "a", 8, 8), doc("extrachill-blog", "b", 8, 8)]
+        self.assertEqual(self.evaluate(files)["state"], automerge.PASS)
+
+    def test_one_component_cannot_hide_behind_anothers_additions(self):
+        files = [doc("extrachill-shop", "a", 0, 4), doc("extrachill-blog", "b", 50, 0)]
+        result = self.evaluate(files)
+        self.assertEqual(result["state"], automerge.HOLD)
+        self.assertEqual(len(result["reasons"]), 1)
+        self.assertTrue(result["reasons"][0].startswith("`extrachill-shop`: deletes more lines"))
+        self.assertIn("`extrachill-shop`", automerge.hold_comment(result["reasons"]))
+
+    def test_paths_outside_configured_docs_are_held(self):
+        shop = doc("extrachill-shop", "a", 1, 0)
+        for path in (
+            "plugins/extrachill-shop/inc/a.php",
+            "plugins/extrachill-studio/docs/user/a.md",
+            "plugins/extrachill-shop/docs/user/../../inc/a.php",
+            "README.md",
+        ):
+            result = self.evaluate([shop, {"filename": path, "additions": 1, "deletions": 0}])
+            self.assertEqual(result["state"], automerge.HOLD, path)
+            self.assertIn(path, result["reasons"][0])
+
+    def test_rename_into_docs_or_across_components_is_held(self):
+        for old in ("plugins/extrachill-shop/inc/a.md", "plugins/extrachill-blog/docs/user/a.md"):
+            files = [dict(doc("extrachill-shop", "a", 0, 0), previous_filename=old)]
+            self.assertEqual(self.evaluate(files)["state"], automerge.HOLD, old)
+
+    def test_author_checks_and_empty_pr(self):
+        files = [doc("extrachill-shop", "a", 1, 0)]
+        self.assertEqual(self.evaluate(files, author="chubes4")["state"], automerge.HOLD)
+        self.assertEqual(self.evaluate(files, GREEN[:2])["state"], automerge.WAIT)
+        self.assertEqual(self.evaluate([])["state"], automerge.HOLD)
+
+    def test_commit_titles(self):
+        self.assertEqual(automerge.commit_title("docs-agent/user-docs", "edited", 7),
+                         "docs: nightly user docs maintenance (#7)")
+        self.assertEqual(automerge.commit_title(PR_1493["head_ref"], PR_1493["title"], 8),
+                         "docs(extrachill-shop): user docs maintenance (#8)")
+
+    def test_components_come_from_the_platform_map(self):
+        components = automerge.load_components()
+        self.assertIn("extrachill-shop", components)
+        self.assertNotIn("extrachill-studio", components)
+
+
+class MainTest(unittest.TestCase):
+    """main() against a fake API: what it merges, comments on, or leaves alone."""
+
+    def run_main(self, run_status, files):
+        calls = []
+        pull = {"number": 9, "created_at": "2026-12-22", "title": "x", "user": {"login": "homeboy-ci[bot]"},
+                "head": {"ref": "docs-agent/user-docs", "sha": "abc"}}
+
+        def request(_self, method, path, body=None):
+            if method != "GET":
+                calls.append((method, path, body))
+                return None
+            if "/actions/workflows/docs-agent.yml/runs" in path:
+                return {"workflow_runs": [{"id": 1, "status": run_status}, {"id": 0, "status": "completed"}]}
+            if "/check-runs" in path:
+                return {"check_runs": GREEN}
+            if "/files" in path:
+                return files
+            return [] if "/comments" in path else [pull]
+
+        with mock.patch.object(automerge.GitHub, "request", request), \
+                mock.patch.dict("os.environ", {"GH_TOKEN": "t"}), contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(automerge.main(["--repo", "o/r"]), 0)
+        return calls
+
+    def test_waits_while_a_docs_agent_run_is_active(self):
+        for status in ("queued", "in_progress", "waiting", "pending", "requested"):
+            for deletions in (0, 40):
+                self.assertEqual(self.run_main(status, [doc("extrachill-shop", "a", 1, deletions)]), [])
+
+    def test_merges_finished_batch_as_one_commit(self):
+        calls = self.run_main("completed", [doc("extrachill-shop", "a", 1, 0), doc("extrachill-blog", "b", 1, 0)])
+        self.assertEqual(calls, [("PUT", "/pulls/9/merge", {
+            "merge_method": "squash", "sha": "abc", "commit_title": "docs: nightly user docs maintenance (#9)",
+        })])
+
+    def test_failed_gate_leaves_one_comment_naming_the_component(self):
+        calls = self.run_main("completed", [doc("extrachill-shop", "a", 1, 40), doc("extrachill-blog", "b", 1, 0)])
+        self.assertEqual([call[:2] for call in calls], [("POST", "/issues/9/comments")])
+        self.assertIn("`extrachill-shop`: deletes 40 lines", calls[0][2]["body"])
+        self.assertNotIn("extrachill-blog", calls[0][2]["body"])
+
+
 class PlanTest(unittest.TestCase):
     def pr(self, number, created_at, component, state):
-        return {"number": number, "created_at": created_at, "component": component, "state": state}
+        components = [component] if isinstance(component, str) else component
+        return {"number": number, "created_at": created_at, "components": components, "state": state}
 
     def test_oldest_first_one_merge_per_component(self):
         actions = automerge.plan([
@@ -200,6 +313,13 @@ class PlanTest(unittest.TestCase):
             self.pr(1, "2026-12-01", "extrachill-blog", automerge.WAIT),
         ])
         self.assertEqual(actions, [(1, "wait"), (2, "queued")])
+
+    def test_shared_pr_queues_behind_an_older_pr_for_any_of_its_components(self):
+        shared = self.pr(3, "2026-12-03", ["extrachill-blog", "extrachill-shop"], automerge.PASS)
+        old = self.pr(1, "2026-12-01", "extrachill-shop", automerge.PASS)
+        other = self.pr(2, "2026-12-02", "extrachill-users", automerge.PASS)
+        self.assertEqual(automerge.plan([shared, old]), [(1, "merge"), (3, "queued")])
+        self.assertEqual(automerge.plan([shared, other]), [(2, "merge"), (3, "merge")])
 
     def test_held_older_does_not_block_newer(self):
         actions = automerge.plan([

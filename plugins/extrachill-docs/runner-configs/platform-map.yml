@@ -4,6 +4,7 @@
 # Keep prompts, bootstrap contracts, writable paths and lane settings here.
 # max_turns is optional (default 40); raise it only with run evidence.
 # Every runner block joins the nightly scheduled maintenance matrix.
+# docs_branch is the one shared nightly PR branch; it is the same everywhere.
 # Legacy OWNER/REPO identities are derived by the PHP loader for existing pages.
 plugins:
 
@@ -31,7 +32,7 @@ plugins:
       audience: "user"
       run_kind: "maintenance"
       base_ref: "main"
-      docs_branch: "docs-agent/extrachill-artist-platform-user-docs"
+      docs_branch: "docs-agent/user-docs"
       # Link pages live in plugins/extrachill-link-pages, so this run now reads two
       # plugins; community needed 79 of 80 turns over a similar surface (run 47541772678).
       max_turns: 80
@@ -52,7 +53,7 @@ plugins:
       audience: "user"
       run_kind: "maintenance"
       base_ref: "main"
-      docs_branch: "docs-agent/extrachill-community-user-docs"
+      docs_branch: "docs-agent/user-docs"
       # Runs 46282096794 and 46501984332 reached the 40-turn cap with edits to
       # 4-6 articles still in progress, so both nights' edits were discarded.
       max_turns: 80
@@ -73,7 +74,7 @@ plugins:
       audience: "user"
       run_kind: "maintenance"
       base_ref: "main"
-      docs_branch: "docs-agent/extrachill-events-user-docs"
+      docs_branch: "docs-agent/user-docs"
       # Events (with booking) is the largest surface; a 30-day backfill used all
       # 40 default turns on an 80-commit brief (run 47555133106).
       max_turns: 120
@@ -94,7 +95,7 @@ plugins:
       audience: "user"
       run_kind: "maintenance"
       base_ref: "main"
-      docs_branch: "docs-agent/extrachill-newsletter-user-docs"
+      docs_branch: "docs-agent/user-docs"
       writable_paths: "plugins/extrachill-newsletter/docs/user/**"
       context_repositories: []
       source_delta: [{"id": "newsletter-product-surface", "source_refs": ["plugins/extrachill-newsletter/inc/**", "plugins/extrachill-newsletter/assets/**"], "requires_documentation_change": false}]
@@ -112,7 +113,7 @@ plugins:
       audience: "user"
       run_kind: "maintenance"
       base_ref: "main"
-      docs_branch: "docs-agent/extrachill-shop-user-docs"
+      docs_branch: "docs-agent/user-docs"
       # 11 existing articles checked claim by claim: run 43733612403 made 23
       # successful edits (one per turn) and was still editing at the 40-turn cap.
       max_turns: 80
@@ -140,7 +141,7 @@ plugins:
       audience: "user"
       run_kind: "maintenance"
       base_ref: "main"
-      docs_branch: "docs-agent/extrachill-blog-user-docs"
+      docs_branch: "docs-agent/user-docs"
       max_turns: 80
       writable_paths: "plugins/extrachill-blog/docs/user/**"
       context_repositories: []
@@ -159,7 +160,7 @@ plugins:
       audience: "user"
       run_kind: "maintenance"
       base_ref: "main"
-      docs_branch: "docs-agent/extrachill-users-user-docs"
+      docs_branch: "docs-agent/user-docs"
       max_turns: 80
       writable_paths: "plugins/extrachill-users/docs/user/**"
       context_repositories: []
