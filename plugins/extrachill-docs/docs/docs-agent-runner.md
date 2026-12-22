@@ -50,6 +50,21 @@ To preview tonight's matrix locally:
 python3 plugins/extrachill-docs/scripts/docs-agent-config.py --event schedule --ref origin/main
 ```
 
+## When packaged docs disappear
+
+The hourly publisher (`extrachill_docs_publish_plugin_docs`) publishes the docs shipped inside installed plugins. If a mapped plugin published docs before but its installed copy now has no publishable files, or the plugin directory is gone, the publisher writes one line to the PHP error log:
+
+```text
+Extra Chill Docs: packaged user docs disappeared for plugins/extrachill-shop: the installed plugin has no publishable docs files. Existing pages were kept.
+```
+
+- It logs once per disappearance, not every hour. Reported repos are held in the `extrachill_docs_missing_docs_repos` option.
+- Existing pages and the stored fingerprint stay in place.
+- When the docs return, the flag clears. Unchanged docs are not republished; changed docs publish as usual.
+- A mapped plugin that never published docs is not reported.
+
+To fix it, check that the plugin's release package contains its docs folder, then redeploy.
+
 ## Runner settings
 
 | Setting | Meaning |
