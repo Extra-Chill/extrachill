@@ -39,7 +39,7 @@ Select **Back** to return to the list.
 ## Order Status
 
 - **processing:** paid and waiting for you to ship.
-- **on-hold:** paused.
+- **on-hold:** paused, usually over a payment question. Don't ship until the hold comes off.
 - **disputed:** the buyer disputed the payment with their bank (see below).
 - **completed:** shipped.
 - **refunded:** the buyer got their money back.

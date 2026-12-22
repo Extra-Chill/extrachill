@@ -8,7 +8,7 @@ Some shows on the [Extra Chill Events Calendar](https://events.extrachill.com/) 
 2. Select **Buy tickets**. You'll see the price and, if the show has a limit, how many tickets are left.
 3. If the show sells more than one kind of ticket, like general admission and VIP, pick your **Ticket type**.
 4. Choose a **Quantity**. You can buy up to 10 tickets in one order.
-5. Enter your **Name** and **Email**. The name goes on your passes, and the passes go to that email. Keep the name to 100 characters or fewer; longer names are rejected.
+5. Enter your **Name** and **Email**. The name goes on your passes, and the passes go to that email. If you're told the name is too long, shorten it. The limit is about 100 letters, or fewer if the name has accents or isn't in English letters.
 6. Check the box to agree to the [Terms of Service](https://extrachill.com/terms-of-service/). You can't continue without it.
 7. Select **Buy tickets** again. Before you go to the secure payment page, review the ticket subtotal, **Service fee**, and total. The fee is $1 per ticket plus the card processing cost.
 8. Pay on the secure payment page.
@@ -21,7 +21,7 @@ If you see "That code does not work for this show," check the spelling with whoe
 
 ## Paying
 
-The payment page stays open for 30 minutes. If you go back from it or leave, your ticket hold is released so other fans can buy those tickets. If your checkout times out, nothing is charged and you can start over from the event page.
+The payment page stays open for 30 minutes. Your tickets are held for you while it's open. Changed your mind? Use the back link on the payment page to let them go right away. If you just close the page, they stay held until the 30 minutes run out. Nothing is charged if you don't finish, and you can start over from the event page.
 
 You don't need an Extra Chill account to buy tickets.
 
@@ -59,4 +59,6 @@ A refund gives you back everything you paid, service fee included. Refunds go ba
 
 ## Sold Out or No Button?
 
-If the page says **Sold out**, there are no tickets left. If there's no **Buy tickets** button at all, the show isn't selling tickets on Extra Chill. It may link to another ticket seller instead.
+- **Sold out:** there are no tickets left.
+- **"All remaining tickets are being held in checkout. Check back in a few minutes."** Other fans are paying for the last tickets. If one of them doesn't finish, those tickets go back on sale.
+- **No Buy tickets button:** the show is over, or it isn't selling tickets on Extra Chill. It may link to another ticket seller instead.

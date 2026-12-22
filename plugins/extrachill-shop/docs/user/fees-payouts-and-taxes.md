@@ -1,92 +1,77 @@
 # Fees, Payouts, and Taxes
 
-Selling on Extra Chill works like a merch table at a festival. We bring the booth, the checkout, and the crowd. You bring the goods and keep the money, minus a small fee and card processing on merch. On tickets you keep the whole ticket price. Here's exactly what comes out of each sale and when you get paid.
+Here's what you get from each sale:
 
-## What Extra Chill Charges
+- **Sell a $25 shirt with $5 shipping** and you get **$21.33** with your shipping label paid for, or **$26.33** if you ship it yourself.
+- **Sell a $20 ticket** and you get **$20**.
 
-- **Merch:** 10% of the price of the items in each order, after any discount, plus card processing on the whole payment. There's no 10% fee on shipping.
-- **Tickets:** no ticket fee for sellers. Venues keep the full ticket price. Buyers pay a service fee of $1 per ticket plus card processing, grossed up so the seller nets the ticket price in the standard example below.
-- **Opening a shop, listing products, and printing labels:** free.
+Opening a shop and listing products is free. Fees come out when the buyer pays, so you never get a bill.
 
-The fee is taken automatically when the buyer pays. You never get a bill. The current rates are shown on the **Payments** tab of the shop manager, and the merch rate is shown under **Price** when you add a product. The default rates are set for Extra Chill as a whole, not separately by each shop. An individual seller or event can have a different rate. If fees ever go up, we'll give you at least 30 days' notice, and the new rate only applies to sales after it starts.
+## Merch Fees
 
-## Payment Processing Fees
+Two things come out of each merch order:
 
-Every card payment has a processing fee of about 2.9% plus 30¢, worked out on the whole amount the buyer pays.
+- **Extra Chill's fee:** 10% of the item price, after any discount. There's no 10% fee on shipping.
+- **Card processing:** about 2.9% plus 30¢ of everything the buyer pays, shipping included.
 
-- **Merch:** you pay it, on the whole payment, shipping included. It's taken when the buyer pays, at the same time as Extra Chill's fee, so you never get a bill. Depending on how your payout account is set up, your payout dashboard shows it either as part of Extra Chill's fee or as its own processing fee. Either way, you get the same amount. A refund does not return the processing fee on the original payment.
-- **Tickets:** buyers pay a service fee of $1 per ticket, grossed up to cover estimated processing on the whole payment. For one $20 ticket, the buyer pays a $1.94 service fee: $1 goes to Extra Chill and $0.94 covers estimated processing, leaving the venue with the full $20 ticket price. The four-ticket example below shows how the amounts round for a larger order.
+On that $25 shirt, the buyer pays $30. Extra Chill's fee is $2.50 and card processing is about $1.17. The $5 shipping is set aside, which leaves you $21.33.
 
-Processing is estimated at the usual card rate. A few cards, like ones from outside the US, cost more to process. Depending on how your payout account is set up, that extra cost can come out of your sale, so you may get a few cents less on merch or end up a few cents short of the full ticket price.
+What happens to the $5 is up to you:
 
-## What Happens to the Buyer's Shipping
-
-Buyers pay a flat $5 shipping charge on most orders. When the buyer pays, Extra Chill sets it aside.
-
-- **You print the label through Extra Chill:** the $5 pays for your label, so you pay nothing for postage.
-- **You ship it yourself and select Mark as Shipped:** the $5 goes back to you, since you paid the postage.
+- **Buy your label through Extra Chill:** the $5 pays for it.
+- **Ship it yourself and select Mark as Shipped:** the $5 is paid to you.
 
 See [Shipping Your Orders](shipping-your-orders.md).
 
-## An Example
-
-A fan buys a $25 shirt and pays $5 shipping. **The buyer pays $30.**
-
-- Extra Chill's fee is 10% of $25: **$2.50**.
-- Card processing on the $30 payment is about **$1.17**.
-- The $5 shipping is set aside.
-- **You get $21.33.**
-
-If you print the label through Extra Chill, you keep $21.33 and the label is paid for. If you ship it yourself and mark it shipped, the $5 comes back to you and you get **$26.33**.
-
-These figures use the default rates: a 10% merch fee on item prices after discounts (not shipping), plus estimated card processing of about 2.9% + 30¢ on the whole payment. Processing is charged to merch sellers. The **Payments** tab shows your shop's current rates. A single show can have its own ticket rate, which isn't shown there. The examples below keep the default rates.
-
-A few more orders:
-
-| Order | Buyer pays | Extra Chill's 10% | Card processing | You get (label printed through Extra Chill) | You get (you ship it yourself) |
+| Order | Buyer pays | Extra Chill's 10% | Card processing | You get (label bought through Extra Chill) | You get (you ship it yourself) |
 | --- | --- | --- | --- | --- | --- |
 | $25 shirt, $5 shipping | $30.00 | $2.50 | $1.17 | $21.33 | $26.33 |
 | $10 item, $5 shipping | $15.00 | $1.00 | $0.74 | $8.26 | $13.26 |
 | $3 sticker, free shipping | $3.00 | $0.30 | $0.39 | $2.31 | $2.31 |
 
-Processing can be a cent different from these amounts, and more on pricier cards.
+## Ticket Fees
 
-## A Ticket Example
+You keep the full ticket price. The buyer pays a service fee on top: $1 per ticket for Extra Chill, plus card processing.
 
-A fan buys one $20 ticket.
+| Order | Service fee | Buyer pays | You get |
+| --- | --- | --- | --- |
+| One $20 ticket | $1.94 | $21.94 | $20 |
+| Four $20 tickets | $6.82 | $86.82 | $80 |
 
-- The buyer pays $20 plus a **$1.94** service fee: **$21.94**.
-- Card processing on $21.94 is $0.94, and Extra Chill keeps $1.
-- **You get $20**, the full ticket price.
+## Your Rates
 
-Four $20 tickets: the buyer pays $80 plus a **$6.82** service fee, $86.82 in total. Processing is $2.82, Extra Chill keeps $4, and **you get $80**.
+These are our standard rates. Your shop's current rates are on the **Payments** tab of the [shop manager](https://shop.extrachill.com/manage/). A single show can have its own ticket rate, which isn't shown there.
+
+If fees ever go up, we'll give you at least 30 days' notice. The new rate only applies to sales after it starts.
 
 ## How Payouts Work
 
-- Every sale is paid straight into your payout account. Extra Chill never holds your money.
+- Sales are paid straight into your payout account, minus fees. The one part set aside is the buyer's shipping charge. It pays for your label, or comes back to you if you ship the order yourself.
 - Money moves from your payout account to your bank on its regular schedule.
-- Select **Open payout dashboard** on the **Payments** tab of the [shop manager](https://shop.extrachill.com/manage/) to see your balance, each payment, and upcoming payouts.
+- Select **Open payout dashboard** on the **Payments** tab to see your balance, each payment, and upcoming payouts.
 
 ## Refunds and Disputes
 
-When you refund an order, Extra Chill's 10% fee on it is returned to you. A partial refund returns the same share of the fee: refund $10 of a $25 order and $10/$25 of the fee comes back. This also applies to refunds you make from your payout dashboard. Card processing on the original payment doesn't come back. It was spent when the buyer paid, and refunding the buyer doesn't return it.
+- **Full merch refund:** Extra Chill's fee comes back to you. So does the $5 shipping, unless it already paid for a label.
+- **Partial merch refund:** you get back the same share of the fee. Refund $10 of a $25 order and $10/$25 of the fee comes back.
+- **Ticket refund:** the buyer gets back everything, service fee included. Extra Chill's share comes back to you.
 
-Say you fully refund the $30 shirt order above before you print a label. The buyer gets $30 back. The $2.50 fee and the $5 shipping come back to you, and the $1.17 processing doesn't.
-
-When you refund a ticket order, the buyer gets back everything they paid, service fee included, and Extra Chill's share comes back to you. Card processing on the original payment may not come back.
+Card processing on the original payment doesn't come back on merch refunds, and may not on ticket refunds. If you fully refund the $30 shirt order before buying a label, the buyer gets $30 and you're out the $1.17.
 
 If a buyer disputes a payment with their bank, the disputed amount and any dispute fee come out of your balance. See [Managing Orders and Refunds](managing-orders-and-refunds.md).
 
 ## Taxes
 
-You are responsible for your own taxes. That includes working out, collecting, reporting, and paying any sales, use, or admissions tax on your sales, plus income tax on what you earn.
+You're responsible for your own taxes. That includes any sales, use, or admissions tax on your sales, plus income tax on what you earn.
 
-- No sales tax is added at checkout. Treat the prices you set as including tax.
-- Ticket prices include tax too. Venues and promoters handle any admissions tax.
-- You may get a tax form for your sales where the law requires one. Keep your tax details up to date in your payout account when asked.
+- No sales tax is added at checkout, so set prices that include tax. This goes for tickets too.
+- You may get a tax form where the law requires one. Keep your tax details up to date in your payout account when asked.
 
 If the law ever requires Extra Chill to collect tax on your sales, we'll tell you in advance.
 
-## Your Products, Your Responsibility
+## Why Your Numbers May Differ a Little
 
-You're the seller on every sale. You're responsible for what you list, for shipping it, and for standing behind it. Read the [Seller Agreement](https://extrachill.com/seller-agreement/) for the full terms.
+- Card processing can be a cent off from these examples. A few cards, like ones from outside the US, cost more. Depending on your payout account, that extra can come out of your sale, tickets included.
+- Your payout dashboard may show card processing as its own fee or as part of Extra Chill's fee. You get the same amount either way.
+
+Read the [Seller Agreement](https://extrachill.com/seller-agreement/) for the full terms.
