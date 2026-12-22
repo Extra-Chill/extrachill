@@ -1,4 +1,7 @@
 name: Release
+# deploy/release-train.py reads this title: only a full run ("Release all")
+# has evaluated every component.
+run-name: "Release ${{ inputs.component || 'all' }}${{ inputs.dry-run && ' (dry run)' || '' }}"
 
 permissions:
   contents: write
@@ -6,15 +9,19 @@ permissions:
   pull-requests: write
   id-token: write
 
-# Monorepo releases (homeboy-action#555): every merge releases each component
-# with unreleased commits since its own `<id>-vX.Y.Z` tag, serially in one job,
-# each with its own version bump, changelog and GitHub Release. Components with
-# nothing to release are skipped, and a component missed by one run is picked
-# up by the next. Deploy polls both scopes on completion (#2147), building
-# monorepo packages at main's tip so it includes each merge's release bumps.
+# Monorepo releases (homeboy-action#555): merged changes are released hourly
+# (#2846). Each run releases every component with unreleased commits since its
+# own `<id>-vX.Y.Z` tag, serially in one job, each with its own version bump,
+# changelog and GitHub Release. Components with nothing to release are skipped,
+# and a component missed by one run is picked up by the next. Deploy runs when
+# a Release run completes and ships the new releases.
+#
+# To release right away: gh workflow run release.yml
 on:
-  push:
-    branches: [main]
+  schedule:
+    # Off-peak, and between deploy.yml's 7,37 polls. GitHub schedules are
+    # best-effort: a run can start late or be skipped.
+    - cron: '17 * * * *'
   workflow_dispatch:
     inputs:
       dry-run:
@@ -44,6 +51,9 @@ jobs:
       components: ${{ inputs.component == '' && 'all' || '' }}
       component: ${{ inputs.component }}
       args: ${{ inputs.component && inputs.bump && format('--bump {0} --force-lower-bump', inputs.bump) || '' }}
+      # Release main's tip when the job starts. The default, the triggering
+      # commit, is skipped as stale if main has moved, which costs an hour.
+      prepared-ref: ${{ inputs.component == '' && github.ref == 'refs/heads/main' && 'main' || '' }}
       dry-run: ${{ inputs.dry-run || false }}
       # Match the monorepo PHP floor and the production runtime.
       php-version: '8.5'

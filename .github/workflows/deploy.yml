@@ -5,9 +5,11 @@
 # each monorepo package's latest <id>-vX.Y.Z release with production. The
 # queue keeps only one pending run, so every eligible trigger must cover both
 # scopes (#2147). Production runs releases only (#2465): unreleased monorepo
-# code ships only through the explicit unreleased_ref override. Unattended
-# runs defer the monorepo scope while a release train is in flight, so one
-# merge's components ship together (#2714). Production never builds or polls.
+# code ships only through the explicit unreleased_ref override. Merged changes
+# are released hourly (release.yml), and each successful Release run starts a
+# deploy. Unattended runs defer the monorepo scope while a release train is
+# unfinished, so one merge's components ship together (#2714). Production never
+# builds or polls.
 
 name: Deploy
 
@@ -97,7 +99,7 @@ jobs:
     name: Route dispatched component
     # A Release run that was cancelled mid-batch (or failed) leaves releases
     # half-published; only a successful Release run starts a deploy. The
-    # schedule tick covers anything a skipped run leaves behind (#2465).
+    # schedule tick covers complete releases a skipped run leaves behind (#2465).
     if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -360,16 +362,15 @@ jobs:
             echo "deploy_command=deploy extrachill-monorepo ${selector}--outdated ${MONOREPO_FLAGS}"
           } >> "${GITHUB_OUTPUT}"
 
-      # #2714: one merge touching several components is released one component
-      # per Release run, and each run triggers this workflow. If the monorepo
-      # scope deploys after every run, a consumer can reach production before
-      # the provider it calls. While a Release run is still queued or running
-      # for components with unreleased commits on main, the monorepo scope is
-      # deferred. External releases still ship. The final Release run's
-      # completion ships the whole train. The 7,37 schedule picks it up if that
-      # run is cancelled, because a settled train (no Release run left) never
-      # defers. Unreleased means Release's own rule, read from homeboy-action's
-      # run-monorepo-releases.py, not a second copy (deploy/release-train.py).
+      # #2714: Release publishes components one at a time, so a poll can see one
+      # merge half released, with a consumer out before the provider it calls.
+      # The monorepo scope is deferred while a Release run is queued or running
+      # for components with unreleased commits on main, and while a merge stays
+      # half released because a run failed, was cancelled or released a single
+      # component. External releases still ship. Commits simply waiting for the
+      # next hourly Release run never defer (#2846). Unreleased means Release's
+      # own rule, read from homeboy-action's run-monorepo-releases.py, not a
+      # second copy (deploy/release-train.py).
       - name: Check out Release's component rule
         if: steps.plan.outputs.train_check == 'true'
         uses: actions/checkout@v6
@@ -764,7 +765,7 @@ jobs:
             short_sha="${SHA:-unknown}"
             tail="${tail}"$'\n\n'":warning: Unreleased deploy from ${short_sha:0:12} (unreleased_ref override). Monorepo packages were built from that commit, not from their releases."
           fi
-          # #2714: a deferral alone stays quiet (the train's final run ships
+          # #2714: a deferral alone stays quiet (a later Release run ships
           # it); when something else posts, say why the monorepo waited.
           if [ "${MONOREPO_DEFERRED:-false}" = "true" ] && [ -n "${RELEASE_TRAIN:-}" ]; then
             tail="${tail}"$'\n\n'":hourglass: ${RELEASE_TRAIN}"
