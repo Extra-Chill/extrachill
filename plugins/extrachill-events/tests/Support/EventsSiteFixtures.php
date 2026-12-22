@@ -7,12 +7,14 @@
 
 namespace ExtraChillEvents\Tests\Support;
 
+use AgentsAPI\AI\WP_Agent_Execution_Principal;
 use ArrayObject;
 use DataMachine\Core\Database\Flows\Flows;
 use DataMachine\Core\Database\Pipelines\Pipelines;
 use DataMachineEvents\Core\EventDatesTable;
 use ExtraChillEvents\Core\BookingSchema;
 use ExtraChill\Users\Teams\TeamMembershipRepository;
+use WP_Agent_Capability_Ceiling;
 
 /** Runs a WP_UnitTestCase on the Events site with real events, terms and team rows. */
 trait EventsSiteFixtures {
@@ -94,6 +96,7 @@ trait EventsSiteFixtures {
 	/** Leave the Events site and undo the taxonomy attachments. */
 	public function tear_down(): void {
 		remove_filter( 'query', array( $this, 'nest_transaction' ) );
+		$GLOBALS['wpdb']->suppress_errors( false );
 		foreach ( $this->attached_taxonomies as $taxonomy ) {
 			unregister_taxonomy_for_object_type( $taxonomy, 'data_machine_events' );
 		}
@@ -300,6 +303,111 @@ trait EventsSiteFixtures {
 			$args['user_email'] = $email;
 		}
 		return self::factory()->user->create( $args );
+	}
+
+	/** Create a user holding the Extra Chill team role, with the team rollout tier on. */
+	private function create_staff_user( string $email = '' ): int {
+		$user_id = $this->create_user( 'subscriber', $email );
+		$this->set_staff( $user_id );
+		return $user_id;
+	}
+
+	/** Give or take the Extra Chill team role, with the team rollout tier on. */
+	private function set_staff( int $user_id, bool $is_staff = true ): void {
+		$this->assertNotWPError( ec_feature_set_tier( 'venue_booking', 'team' ) );
+		foreach ( array( 'events', 'main' ) as $site ) {
+			$this->assertTrue( add_user_to_blog( (int) ec_get_blog_id( $site ), $user_id, $is_staff ? 'extra_chill_team' : 'subscriber' ) );
+		}
+	}
+
+	/**
+	 * Run as an agent acting for a user until the test ends.
+	 *
+	 * @param int           $user_id Represented user.
+	 * @param string[]|null $ceiling Capabilities the agent is limited to, or null for no limit.
+	 */
+	private function as_principal( int $user_id, ?array $ceiling = null ): void {
+		remove_all_filters( 'agents_api_execution_principal', 99 );
+		$principal = WP_Agent_Execution_Principal::user_session(
+			$user_id,
+			'test-agent',
+			WP_Agent_Execution_Principal::REQUEST_CONTEXT_REST,
+			array(),
+			null,
+			null,
+			null === $ceiling ? null : new WP_Agent_Capability_Ceiling( $user_id, $ceiling )
+		);
+		add_filter( 'agents_api_execution_principal', static fn() => $principal, 99 );
+	}
+
+	/** Stop acting as an agent. */
+	private function as_web_request(): void {
+		remove_all_filters( 'agents_api_execution_principal', 99 );
+	}
+
+	/**
+	 * Run a callback once, just before the next matching query, as another request would interleave.
+	 *
+	 * @param string   $pattern  Regular expression for the SQL.
+	 * @param callable $callback Change to make first.
+	 */
+	private function before_query( string $pattern, callable $callback ): void {
+		// Removing the filter while it runs makes WordPress skip nest_transaction() for that query.
+		$done = false;
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$done, $pattern, $callback ) {
+				if ( ! $done && preg_match( $pattern, $query ) ) {
+					$done = true;
+					$callback();
+				}
+				return $query;
+			},
+			5
+		);
+	}
+
+	/** Make the next matching query fail with a real database error. */
+	private function fail_query( string $pattern ): void {
+		$GLOBALS['wpdb']->suppress_errors( true );
+		$done = false;
+		add_filter(
+			'query',
+			static function ( $query ) use ( &$done, $pattern ) {
+				if ( $done || ! preg_match( $pattern, $query ) ) {
+					return $query;
+				}
+				$done = true;
+				return 'SELECT ec_simulated_failure';
+			},
+			6
+		);
+	}
+
+	/** Overwrite columns of one stored team relationship. */
+	private function set_team_member( string $team, int $term_id, int $user_id, array $fields ): void {
+		global $wpdb;
+		$where = array(
+			'team_type' => $team,
+			'team_id'   => $term_id,
+			'user_id'   => $user_id,
+		);
+		$this->assertSame( 1, $wpdb->update( TeamMembershipRepository::table(), $fields, $where ) ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Seeds stored state.
+	}
+
+	/**
+	 * Store many active, non-owner team relationships at once, to reach a hard limit.
+	 *
+	 * @param string $team     Team type.
+	 * @param int[]  $term_ids Team term IDs, paired by position with the users.
+	 * @param int[]  $user_ids User IDs, which need no account.
+	 */
+	private function add_team_rows( string $team, array $term_ids, array $user_ids ): void {
+		global $wpdb;
+		$repository = new TeamMembershipRepository();
+		foreach ( array_map( null, $term_ids, $user_ids ) as list( $term_id, $user_id ) ) {
+			$this->assertSame( 1, $repository->insert( $team, $repository->new_row( $team, $term_id, $user_id, false, 1, 'active' ) ), $wpdb->last_error );
+		}
 	}
 
 	/** Add one venue or promoter team relationship. */

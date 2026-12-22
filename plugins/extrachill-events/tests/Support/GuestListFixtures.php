@@ -288,9 +288,7 @@ trait GuestListFixtures {
 
 	/** Create a user who holds the staff role promoter access needs, with a membership in one promoter. */
 	private function create_promoter_member( int $promoter, bool $is_owner = false, string $status = 'active' ): int {
-		$this->assertNotWPError( ec_feature_set_tier( 'venue_booking', 'team' ) );
-		$user_id = $this->create_user( 'extra_chill_team' );
-		add_user_to_blog( (int) ec_get_blog_id( 'main' ), $user_id, 'extra_chill_team' );
+		$user_id = $this->create_staff_user();
 		$this->add_team_member( 'promoter', $promoter, $user_id, $is_owner, $status );
 		return $user_id;
 	}

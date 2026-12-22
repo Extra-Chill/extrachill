@@ -64,29 +64,9 @@
         "wp_codebox_phpunit_bootstrap_mode": "managed",
         "wp_codebox_phpunit_suites": [
           {
-            "name": "partner-key-unit",
-            "config": "phpunit-partner-key-unit.xml.dist",
-            "runtime": "host"
-          },
-          {
             "name": "managed-wordpress",
             "config": "phpunit-managed.xml.dist",
             "runtime": "sandbox"
-          },
-          {
-            "name": "membership",
-            "config": "phpunit-membership.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "promoter-authority",
-            "config": "phpunit-promoter-authority.xml.dist",
-            "runtime": "host"
-          },
-          {
-            "name": "venue-unit",
-            "config": "phpunit-venue-unit.xml.dist",
-            "runtime": "host"
           },
           {
             "name": "qualify-v2-unit",

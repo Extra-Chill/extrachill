@@ -101,7 +101,7 @@ class VenueOnboardingAdapter implements TeamOnboardingAdapter, TeamClaimMessages
 				}
 				if ( TeamAuthorization::principal_allows( $actor_user_id, TeamAuthorization::ACCESS_CAPABILITY ) ) {
 					foreach ( $members as $member ) {
-						if ( $actor_user_id === $member['user_id'] && $member['is_owner'] && TeamMembershipRepository::STATUS_ACTIVE === $member['status'] ) {
+						if ( $actor_user_id === (int) $member['user_id'] && $member['is_owner'] && TeamMembershipRepository::STATUS_ACTIVE === $member['status'] ) {
 							return true;
 						}
 					}

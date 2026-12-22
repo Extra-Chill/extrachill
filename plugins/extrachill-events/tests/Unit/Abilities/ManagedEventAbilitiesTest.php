@@ -5,7 +5,6 @@
  * @package ExtraChillEvents\Tests
  */
 
-use AgentsAPI\AI\WP_Agent_Execution_Principal;
 use DataMachineEvents\Core\EventDatesTable;
 use DataMachineEvents\Core\EventOwnership;
 use ExtraChillEvents\Abilities\ManagedEventAbilities;
@@ -108,21 +107,6 @@ final class ManagedEventAbilitiesTest extends WP_UnitTestCase {
 		$result = $this->ability->list_events( $input );
 		$this->assertIsArray( $result );
 		return array_column( $result['events'], 'id' );
-	}
-
-	/** Run as an agent acting for a user, optionally limited to some capabilities. */
-	private function as_principal( int $user_id, ?array $ceiling ): void {
-		remove_all_filters( 'agents_api_execution_principal', 99 );
-		$principal = WP_Agent_Execution_Principal::user_session(
-			$user_id,
-			'test-agent',
-			WP_Agent_Execution_Principal::REQUEST_CONTEXT_REST,
-			array(),
-			null,
-			null,
-			null === $ceiling ? null : new WP_Agent_Capability_Ceiling( $user_id, $ceiling )
-		);
-		add_filter( 'agents_api_execution_principal', static fn() => $principal, 99 );
 	}
 
 	/** Assert that no update reached any event. */

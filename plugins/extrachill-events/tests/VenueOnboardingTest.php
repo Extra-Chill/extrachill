@@ -5,24 +5,23 @@
  * @package ExtraChillEvents\Tests
  */
 
-// phpcs:disable Universal.Files.SeparateFunctionsFromOO.Mixed -- Standalone token tests include the WordPress salt stub.
-
 use ExtraChill\Users\Teams\TeamInvitationToken;
-use PHPUnit\Framework\TestCase;
+use ExtraChill\Users\Teams\TeamMembershipRepository;
+use ExtraChill\Users\Teams\TeamOnboardingAdapter;
+use ExtraChill\Users\Teams\TeamOnboardingRepository;
+use ExtraChillEvents\Core\VenueOnboardingAdapter;
+use ExtraChillEvents\Tests\Support\GuestListFixtures;
 
-if ( ! function_exists( 'wp_salt' ) ) {
-	function wp_salt( $scheme = 'auth' ) {
-		return 'test-' . $scheme . '-salt';
-	}
-}
+require_once __DIR__ . '/Support/EventsSiteFixtures.php';
+require_once __DIR__ . '/Support/GuestListFixtures.php';
 
-require_once __DIR__ . '/../../extrachill-users/inc/teams/TeamMembershipRepository.php';
-
-final class VenueOnboardingTest extends TestCase {
+/** Covers the onboarding adapters, invited rows and invitation tokens. */
+final class VenueOnboardingTest extends WP_UnitTestCase {
+	use GuestListFixtures;
 
 	public function test_error_codes_use_the_adapters_own_type(): void {
 		foreach ( array( 'venue', 'promoter' ) as $type ) {
-			$adapter = new \ExtraChillEvents\Core\VenueOnboardingAdapter( $type );
+			$adapter = new VenueOnboardingAdapter( $type );
 			$this->assertSame( $type . '_membership_last_owner', $adapter->error_code( 'team_membership_last_owner' ) );
 			$this->assertSame( $type . '_membership_exists', $adapter->error_code( 'team_membership_exists' ) );
 			$this->assertSame( $type . '_membership_limit_exceeded', $adapter->error_code( 'team_membership_limit_reached' ) );
@@ -34,115 +33,136 @@ final class VenueOnboardingTest extends TestCase {
 
 	/** The extracted store delegates the anchor lock and rolls back adapter failures. */
 	public function test_generic_repository_uses_adapter_lock_and_error_namespace(): void {
-		$adapter = new class implements \ExtraChill\Users\Teams\TeamOnboardingAdapter {
+		$adapter = new class() implements TeamOnboardingAdapter {
+			/** @var array[] Team checks as (team ID, locked). */
 			public $checks = array();
-			public function team_type(): string { return 'artist'; }
-			public function operations(): array { return array( 'invitations', 'claims' ); }
+			public function team_type(): string {
+				return 'artist';
+			}
+			public function operations(): array {
+				return array( 'invitations', 'claims' );
+			}
 			public function check_team( int $id, bool $lock ) {
 				$this->checks[] = array( $id, $lock );
 				return new WP_Error( 'artist_anchor_unavailable', 'Unavailable' );
 			}
-			public function authorize( int $actor, int $id ) { return true; }
-			public function authorize_locked( int $actor, int $id, array $members ) { return true; }
-			public function accepted_url( int $team_id, bool $accepted ): string { return ""; }
-			public function registration_source(): string { return 'artist_invitation'; }
-			public function invitation_email( array $invitation, string $token ) { return array(); }
-			public function error_code( string $code ): string { return str_replace( 'team', 'artist', $code ); }
-			public function public_record( array $record ): array { return $record; }
+			public function authorize( int $actor, int $id ) {
+				return $actor > 0 && $id > 0;
+			}
+			public function authorize_locked( int $actor, int $id, array $members ) {
+				return $actor > 0 && $id > 0 && is_array( $members );
+			}
+			public function accepted_url( int $team_id, bool $accepted ): string {
+				return $accepted ? (string) $team_id : '';
+			}
+			public function registration_source(): string {
+				return 'artist_invitation';
+			}
+			public function invitation_email( array $invitation, string $token ) {
+				return array( $invitation, $token );
+			}
+			public function error_code( string $code ): string {
+				return str_replace( 'team', 'artist', $code );
+			}
+			public function public_record( array $record ): array {
+				return $record;
+			}
 		};
-		$previous = $GLOBALS['wpdb'] ?? null;
-		$db = new class {
-			public $queries = array();
-			public function query( $sql ) { $this->queries[] = $sql; return 1; }
+		$queries = array();
+		$record  = static function ( $query ) use ( &$queries ) {
+			$queries[] = $query;
+			return $query;
 		};
-		$GLOBALS['wpdb'] = $db;
-		try {
-			$repository = new \ExtraChill\Users\Teams\TeamOnboardingRepository( $adapter );
-			$result = $repository->list_invitations( 1, 42 );
-			$this->assertSame( 'artist_anchor_unavailable', $result->get_error_code() );
-			$this->assertSame( array( array( 42, true ) ), $adapter->checks );
-			$this->assertSame( array( 'START TRANSACTION', 'ROLLBACK' ), $db->queries );
-		} finally {
-			$GLOBALS['wpdb'] = $previous;
-		}
+		add_filter( 'query', $record, 1 );
+		$result = ( new TeamOnboardingRepository( $adapter ) )->list_invitations( 1, 42 );
+		remove_filter( 'query', $record, 1 );
+
+		$this->assertWPError( $result );
+		$this->assertSame( 'artist_anchor_unavailable', $result->get_error_code() );
+		$this->assertSame( array( array( 42, true ) ), $adapter->checks );
+		$this->assertSame( array( 'START TRANSACTION', 'ROLLBACK' ), $queries );
 	}
 
 	/** All onboarding types preserve invited rows without treating them as active. */
 	public function test_invited_membership_rows_preserve_typed_identifiers(): void {
-		$repository = new \ExtraChill\Users\Teams\TeamMembershipRepository();
-		foreach ( array( 'artist' => 'artist_id', 'venue' => 'venue_term_id', 'promoter' => 'promoter_term_id' ) as $type => $key ) {
-			$row = $repository->new_row( $type, 42, 7, false, 1, 'invited' );
-			$row['id'] = 10;
-			$hydrated = $repository->hydrate( $type, $row );
-			$this->assertIsArray( $hydrated );
-			$this->assertSame( 42, $hydrated[ $key ] );
-			$this->assertSame( 'invited', $hydrated['status'] );
-			$this->assertNotSame( 'active', $hydrated['status'] );
+		$repository = new TeamMembershipRepository();
+		foreach ( array(
+			'artist'   => 'artist_id',
+			'venue'    => 'venue_term_id',
+			'promoter' => 'promoter_term_id',
+		) as $type => $key ) {
+			$this->add_team_member( $type, 42, 7, false, 'invited' );
+			$membership = $repository->get( $type, 42, 7 );
+			$this->assertIsArray( $membership );
+			$this->assertSame( 42, $membership[ $key ] );
+			$this->assertSame( 'invited', $membership['status'] );
+			$this->assertSame( array(), $repository->term_ids( $type, array( 'status' => 'active' ) ) );
 		}
 	}
 
 	/** The typed artist key becomes the canonical storage key on insert. */
 	public function test_artist_invited_row_is_inserted_with_canonical_team_id(): void {
-		$previous = $GLOBALS['wpdb'] ?? null;
-		$db = new class {
-			public $base_prefix = 'wp_';
-			public $stored;
-			public function insert( $table, $row ) {
-				$this->stored = $row;
-				return 1;
-			}
-		};
-		$GLOBALS['wpdb'] = $db;
-		try {
-			$repository = new \ExtraChill\Users\Teams\TeamMembershipRepository();
-			$row = $repository->new_row( 'artist', 42, 7, false, 1, 'invited' );
-			$this->assertSame( 1, $repository->insert( 'artist', $row ) );
-			$this->assertSame( 42, $db->stored['team_id'] );
-			$this->assertSame( 'artist', $db->stored['team_type'] );
-			$this->assertSame( 'invited', $db->stored['status'] );
-			$this->assertArrayNotHasKey( 'artist_id', $db->stored );
-			$this->assertArrayNotHasKey( 'artist_term_id', $db->stored );
-		} finally {
-			$GLOBALS['wpdb'] = $previous;
-		}
+		global $wpdb;
+		$this->add_team_member( 'artist', 42, 7, false, 'invited' );
+		$stored = $wpdb->get_row( $wpdb->prepare( 'SELECT * FROM %i WHERE user_id = 7', TeamMembershipRepository::table() ), ARRAY_A ); // phpcs:ignore WordPress.DB.DirectDatabaseQuery -- Reads stored state.
+		$this->assertSame( array( '42', 'artist', 'invited' ), array( $stored['team_id'], $stored['team_type'], $stored['status'] ) );
+		$this->assertArrayNotHasKey( 'artist_id', $stored );
+		$this->assertArrayNotHasKey( 'artist_term_id', $stored );
 	}
 
 	public function test_artist_adapter_authority_requires_active_membership_not_ownership(): void {
-		require_once __DIR__ . '/../../extrachill-artist-platform/inc/artist-profiles/roster/ArtistOnboardingAdapter.php';
+		if ( ! class_exists( \ExtraChillArtistPlatform\ArtistOnboardingAdapter::class ) ) {
+			// The artist platform is mounted here but not active.
+			require_once WP_PLUGIN_DIR . '/extrachill-artist-platform/inc/artist-profiles/roster/ArtistOnboardingAdapter.php';
+		}
 		$adapter = new \ExtraChillArtistPlatform\ArtistOnboardingAdapter();
+		$member  = $this->create_user();
+		$other   = $this->create_user();
+		$row     = static fn( string $status, bool $is_owner ): array => array(
+			array(
+				'user_id'  => $member,
+				'status'   => $status,
+				'is_owner' => $is_owner,
+			),
+		);
 		$this->assertSame( array( 'invitations' ), $adapter->operations() );
 		foreach ( array( 'invited', 'revoked' ) as $status ) {
-			$this->assertWPErrorDenied( $adapter->authorize_locked( 7, 42, array( array( 'user_id' => 7, 'status' => $status, 'is_owner' => true ) ) ) );
+			$this->assertPermissionDenied( $adapter->authorize_locked( $member, 42, $row( $status, true ) ) );
 		}
-		$this->assertTrue( $adapter->authorize_locked( 7, 42, array( array( 'user_id' => 7, 'status' => 'active', 'is_owner' => false ) ) ) );
-		$this->assertWPErrorDenied( $adapter->authorize_locked( 8, 42, array( array( 'user_id' => 7, 'status' => 'active' ) ) ) );
+		$this->assertTrue( $adapter->authorize_locked( $member, 42, $row( 'active', false ) ) );
+		$this->assertPermissionDenied( $adapter->authorize_locked( $other, 42, $row( 'active', false ) ) );
 		$this->assertSame( 'artist_invitation', $adapter->registration_source() );
 		$this->assertSame( 'invalid_artist_invitation', $adapter->error_code( 'invalid_team_invitation' ) );
 	}
 
-	private function assertWPErrorDenied( $result ): void {
-		$this->assertInstanceOf( WP_Error::class, $result );
+	private function assertPermissionDenied( $result ): void {
+		$this->assertWPError( $result );
 		$this->assertSame( 'permission_denied', $result->get_error_code() );
 	}
 
 	public function test_generic_accept_route_dispatches_failure_to_selected_adapter(): void {
-		require_once __DIR__ . '/../../extrachill-users/inc/teams/accept-invitation.php';
-		$adapter = new class extends \ExtraChillEvents\Core\VenueOnboardingAdapter {
+		$adapter = new class() extends VenueOnboardingAdapter {
 			public function accepted_url( int $team_id, bool $accepted ): string {
 				return 'selected:' . $team_id . ':' . ( $accepted ? 'accepted' : 'failed' );
 			}
 		};
-		$previous = $GLOBALS['wpdb'] ?? null;
-		$GLOBALS['wpdb'] = new VenueMembershipWpdb();
-		$filter = static function ( $adapters ) use ( $adapter ) { $adapters['venue'] = $adapter; return $adapters; };
-		add_filter( 'extrachill_users_team_onboarding_adapters', $filter );
-		try {
-			$this->assertSame( 'selected:42:failed', ec_users_team_invitation_target( array( 'team_type' => 'venue', 'team_id' => 42 ), 7 ) );
-			$this->assertInstanceOf( WP_Error::class, ec_users_team_invitation_target( array( 'team_type' => 'unknown' ), 7 ) );
-		} finally {
-			remove_filter( 'extrachill_users_team_onboarding_adapters', $filter );
-			$GLOBALS['wpdb'] = $previous;
-		}
+		add_filter(
+			'extrachill_users_team_onboarding_adapters',
+			static function ( $adapters ) use ( $adapter ) {
+				$adapters['venue'] = $adapter;
+				return $adapters;
+			},
+			99
+		);
+		$venue   = $this->create_term( 'venue', 'The Royal American' );
+		$user    = $this->create_user();
+		$request = array(
+			'team_type' => 'venue',
+			'team_id'   => $venue,
+		);
+		$this->assertSame( "selected:$venue:failed", ec_users_team_invitation_target( $request, $user ) );
+		$this->assertNull( ( new TeamMembershipRepository() )->get( 'venue', $venue, $user ) );
+		$this->assertWPError( ec_users_team_invitation_target( array( 'team_type' => 'unknown' ), $user ) );
 	}
 
 	private function invitation( array $overrides = array() ): array {
